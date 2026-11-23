@@ -1,0 +1,265 @@
+---
+description: Code quality — equality, truthiness, imports, file names, control flow, JSX conditionals
+globs: **/*.{ts,tsx,js,jsx,mjs,cjs}
+alwaysApply: true
+---
+
+# Common code quality
+
+## Strict equality only
+
+Never use `!=` or `==`. Use `!==` and `===`.
+
+Biome `noDoubleEquals` (`ignoreNull: false`) enforces this. There is no exception for `null`.
+
+```ts
+// ❌
+if (value != null) {}
+if (count == 1) {}
+
+// ✅ not nullish (what `!= null` used to mean)
+if (value !== null && value !== undefined) {}
+
+// ✅ a single sentinel
+if (value !== null) {}
+if (count === 1) {}
+```
+
+## Truthiness vs sentinels
+
+`!x` / `if (x)` is **not** the same as `x === undefined`. Prefer the check that matches the real absent set:
+
+- **Falsy-absent** (null, undefined, `""`, `0`, `false` all mean “skip”) → `!x` / `if (x)`.
+- **One sentinel** (only `null`, or only `undefined`) → `===` / `!==` that sentinel.
+- **Nullish only** (null | undefined, but `""` / `0` are real values) → `x == null` is banned; write `x === null || x === undefined` (or `x !== null && x !== undefined`).
+
+Do not expand a deliberate `!x` into `x === undefined && x !== ""` just to look strict — that is louder and usually wrong.
+
+```ts
+// ✅ falsy-absent string slot
+if (!item.eyebrow) return;
+{item.eyebrow && <p>{item.eyebrow}</p>}
+
+// ✅ ref / nullable object — null and undefined both mean missing
+if (!node) return;
+if (!host) return;
+
+// ✅ only null is missing; undefined would be a bug elsewhere
+if (openAsideStyle === null) return;
+
+// ✅ 0 is a real volume / index — don't use bare truthiness
+if (volume === 0) mute();
+if (index !== undefined) focusTileAt(index);
+```
+
+## Explicit local imports
+
+Local and alias (`@/…`) imports must name the **file** and its **extension**. Do not rely on directory `index` resolution or extensionless module resolution.
+
+```ts
+// ❌ bare directory (index implied)
+import Button from "@/components/ui/animated/form/button";
+import Navbar from "@/components/ui/animated/surface/navbars";
+
+// ❌ extension omitted
+import { LABS_NAV_ITEMS } from "@/components/ui/animated/surface/navbars/shared/utils";
+import { cn } from "@/utils/cn";
+
+// ✅
+import Button from "@/components/ui/animated/form/button/index.tsx";
+import Navbar from "@/components/ui/animated/surface/navbars/index.tsx";
+import { LABS_NAV_ITEMS } from "@/components/ui/animated/surface/navbars/shared/utils.ts";
+import { cn } from "@/utils/cn.ts";
+```
+
+- Use `.ts` / `.tsx` (or `.js` / `.jsx` / `.mjs` / `.cjs`) to match the real file.
+- Folder entrypoints are `…/index.ts` or `…/index.tsx` — never stop at the folder.
+- Package imports stay bare (`react`, `@tanstack/react-router`, `use-intl/react`) — this rule is local/`@/` only.
+- Prefer the real module path over barrels; when the module *is* an `index.*`, still write it out.
+
+## No component barrels
+
+Do **not** add barrel files that re-export siblings for shorter imports — not components, and not a grab-bag of types/constants from other modules in the same folder. Import the real file (with extension).
+
+Allowed:
+
+- A surface’s own entry (`BentoGrid.tsx` / `index.tsx`) that **is** the public root (or thin `Object.assign` compound wiring) — default-export the compound only.
+- End-of-file `// Re-Exports` of **types / values this same file defines** (see below). Do **not** re-export from `bento-types.ts`, `bento-motion.ts`, `parts/*`, etc. just so consumers can import one path.
+
+```ts
+// ❌ barrel of parts
+// parts/index.ts → export { BentoTile } from "./BentoTile.tsx"; …
+
+// ❌ surface entry used as a mega-export
+// BentoGrid.tsx → export type { BentoGridItem } from "./bento-types.ts";
+//               → export { BENTO_MOTION_PRESETS } from "./bento-motion.ts";
+
+// ❌
+import { BentoTile } from "@/components/ui/animated/surface/bento-grid/parts/index.ts";
+import BentoGrid, { type BentoGridItem, BENTO_MOTION_PRESETS } from "@/components/ui/animated/surface/bento-grid/BentoGrid.tsx";
+
+// ✅
+import BentoGrid from "@/components/ui/animated/surface/bento-grid/BentoGrid.tsx";
+import type { BentoGridItem } from "@/components/ui/animated/surface/bento-grid/bento-types.ts";
+import { BENTO_MOTION_PRESETS } from "@/components/ui/animated/surface/bento-grid/bento-motion.ts";
+import BentoTile from "@/components/ui/animated/surface/bento-grid/parts/BentoTile.tsx";
+```
+
+## PascalCase file names
+
+When creating or renaming **React component modules** (including `parts/`), use **PascalCase** filenames that match the primary export.
+
+```
+✅ MainNavbar.tsx          → export default function MainNavbar
+✅ MobileMenu.tsx          → export function MobileMenu
+✅ CascadeLabel.tsx
+
+❌ main-app-navbar.tsx
+❌ mobile-menu.tsx
+❌ cascade-label.tsx
+```
+
+- One primary component per file; filename = that component’s name.
+- Colocate under `parts/` when splitting a surface — still PascalCase.
+- Do **not** use kebab-case for component files.
+- Folders stay lowercase/plural as today (`navbars/`, `footers/`, `parts/`).
+- Non-component modules (hooks, data, pure utils) keep their existing style (`useNavLogoHoverFill.ts`, `nav-data.ts`) unless the user asks otherwise.
+
+## No god files
+
+A component module holds **one** React component (the one named by the file).
+
+Exception: **one** tiny private helper in the same file when it is trivial (glyph, one-line badge, pure presentational shell with no hooks/state) and exists only to serve that primary. Two real components with their own hooks/state/bands → split into `parts/` (or sibling PascalCase files).
+
+```
+✅ BentoFilmstrip.tsx          → Filmstrip only
+✅ BentoTile.tsx + PlayBadge   → badge is a tiny glyph helper
+
+❌ BentoGrid.tsx containing Root, Tile, Aside, Filmstrip, OpenMedia, VideoControls, …
+```
+
+- Count `function Foo(…): ReactNode` / `function Foo(…): JSX.Element` (and default exports) — not every inner `function` used as a non-UI helper.
+- Shared non-UI logic stays in `*.ts` modules (`bento-motion.ts`, `collectBentoChildren.ts`), not piled into the component file.
+- New work must not grow a god file; when touching one, prefer extracting the piece you need over adding a seventh neighbor.
+
+## Ternary for picks, `if` for guards
+
+A **guard** bails before the real work: missing/invalid input, `none`/empty, SSR, an effect that should not run. Keep `if` + early `return`.
+
+A **pick** is two complete values of the same kind. Do not write `if (cond) return A; return B`. Use a ternary. Prefer `??` / `||` when that is the actual operation.
+
+```ts
+// ❌ pick written as if/return
+if (blur <= 0) return { hidden: {}, visible: { transition } };
+return { hidden: { filter: `blur(${blur}px)` }, visible: { filter: "blur(0px)", transition } };
+
+// ✅
+return blur <= 0
+	? { hidden: {}, visible: { transition } }
+	: { hidden: { filter: `blur(${blur}px)` }, visible: { filter: "blur(0px)", transition } };
+
+// ✅ nullish default
+return config ?? { reduceMotion: false, preset: DEFAULT_MOTION_PRESET };
+
+// ✅ guard, then pick
+if (preset === "none") return INSTANT_SWAP_VARIANTS;
+return reduceMotion ? REDUCED_SWAP_VARIANTS : monthSwapFactory(direction, preset);
+
+// ✅ still a guard
+if (!el) return;
+if (!enabled) return;
+if (value === null || value === undefined) return fallback;
+```
+
+Do **not** nest 3+ way maps (`top` / `bottom` / `left` / default) into ternaries. For a single discriminant across 3+ equal cases, use `switch` (below). Stacked guards stay as `if`.
+
+## `switch` for discriminant maps
+
+When branching on **one** discriminant (enum / string-union / status / kind / preset) across **three or more** equal cases, use `switch`. Do not write a ladder of `if (x === …) return`.
+
+Stacked **guards** and unrelated predicates stay as `if` — this section is only for same-subject equality maps.
+
+```ts
+// ❌ discriminant map as if ladder
+if (kind === "link") return <LinkIcon />;
+if (kind === "image") return <ImageIcon />;
+if (kind === "audio") return <AudioIcon />;
+if (kind === "video") return <VideoIcon />;
+return <FileIcon />;
+
+// ✅
+switch (kind) {
+	case "link":
+		return <LinkIcon />;
+	case "image":
+		return <ImageIcon />;
+	case "audio":
+		return <AudioIcon />;
+	case "video":
+		return <VideoIcon />;
+	default:
+		return <FileIcon />;
+}
+
+// ✅ still guards — different predicates, not one discriminant
+if (!el) return;
+if (!enabled) return;
+if (value === null || value === undefined) return fallback;
+
+// ✅ two-way pick stays ternary
+return reduceMotion ? REDUCED : FULL;
+```
+
+Prefer a `default` that covers the remaining union members. When every member must be handled explicitly, use an exhaustive `never` check in `default` so new union members fail typecheck.
+
+## Conditional JSX: `&&` when the left is boolean
+
+Show a node or nothing with `{cond && <Node />}` when `cond` is a **boolean** (or a deliberate falsy-absent value that will not render — e.g. optional string). Prefer that over `cond ? <Node /> : null`.
+
+The only ban is a **non-boolean** left side that can leak into the tree (`0`, `""`): coerce or compare first.
+
+```tsx
+// ✅ boolean left
+{!disabled && <SortableItemHandle />}
+{failed && <span>Upload failed</span>}
+{wash.layer !== undefined && <m.div … />}
+
+// ✅ falsy-absent optional string (empty string should not render)
+{item.eyebrow && <p>{item.eyebrow}</p>}
+
+// ❌ number / length leaks `0`
+{items.length && <List />}
+{count && <Badge>{count}</Badge>}
+
+// ✅ coerce / compare first
+{items.length > 0 && <List />}
+{count > 0 && <Badge>{count}</Badge>}
+
+// ✅ still fine when both branches are real nodes (pick, not “or nothing”)
+{open ? <Editor /> : <Placeholder />}
+```
+
+Non-JSX boolean logic (`enabled && ready`) and `??` / `||` for values are unchanged.
+
+## Re-exports at the end
+
+When a file re-exports symbols that live in another module (`export { X } from "…"`, `export type { X } from "…"`, or `export type { X }` / `export { X }` of values imported only to surface them), those statements sit at the **end of the file**, under a `// Re-Exports` band.
+
+Imports used by this file’s own code stay at the top as usual. The band is only for the re-export statements themselves — not for compound attachments like `Object.assign(Root, { List })` or `Root.Item = Item`, which stay with the public API construction.
+
+```ts
+// ❌ re-exports mixed into the top / middle
+export type { TabsListProps, TabsVariant } from "./parts/utils.ts";
+
+function TabsRoot(...) {}
+const Tabs = Object.assign(TabsRoot, { List: TabsList });
+export default Tabs;
+
+// ✅ own API first; re-exports last
+function TabsRoot(...) {}
+const Tabs = Object.assign(TabsRoot, { List: TabsList });
+export default Tabs;
+
+// Re-Exports
+export type { TabsContentProps, TabsListProps, TabsTriggerProps, TabsVariant };
+```
