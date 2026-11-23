@@ -1,0 +1,40 @@
+---
+description: One commit per change, fix, feature, or improvement — never bundle unrelated work
+alwaysApply: true
+---
+
+# Atomic commits
+
+When creating commits in this repo, **one commit = one change**. Split unrelated work; do not squash distinct fixes/features into a single commit.
+
+## What counts as one change
+
+One of these, not a mix:
+
+- one bug fix
+- one feature or functionality addition
+- one improvement / refactor with a single purpose
+- one docs or rules update that stands alone
+
+## Do
+
+- Stage and commit each logical unit separately when the working tree has multiple.
+- Prefer a short sentence that states the *why* or outcome (match existing history style).
+- If the user asks to commit and the diff covers multiple units, split into multiple commits (or ask which units to include) — never one catch-all commit.
+
+## Do not
+
+- Bundle a feature with an unrelated fix, dependency bump, or drive-by cleanup.
+- Use vague messages like `fix stuff`, `wip`, or `updates`.
+- Commit secrets, lockfile-only noise next to product changes, or large binary assets unless that *is* the change.
+
+```text
+❌ one commit: "Add AttachmentUpload previews and fix Sortable corners and update bun.lock"
+
+✅ three commits:
+  Ship AttachmentUpload media previews and in-row audio playback.
+  Keep the last Sortable row's rounded corners visible.
+  Update dependencies in bun.lock and package.json.
+```
+
+Only create commits when the user explicitly asks. This rule governs *how* those commits are split, not when to commit.
