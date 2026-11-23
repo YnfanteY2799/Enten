@@ -1,0 +1,51 @@
+---
+description: Keep useEffect / useLayoutEffect / useCallback / useMemo / useImperativeHandle deps honest — no stale closures, no blind dep dumps, no suppressions
+globs: **/*.{ts,tsx,js,jsx}
+alwaysApply: true
+---
+
+# Hook dependency hygiene
+
+When you write or touch a hook that takes a dependency array, the array must match what the callback **actually captures**. Do not suppress the mismatch. Do not dump every identifier into the array. Read the callback first, then pick one root-cause fix.
+
+Applies to `useEffect`, `useLayoutEffect`, `useInsertionEffect`, `useCallback`, `useMemo`, `useImperativeHandle`.
+
+## Decision ladder (stop at the first that fits)
+
+1. **Event, not a trigger** — the value is only *used* when the effect already decided to run (timeout/interval tick, Escape handler, “on success redirect”). Wrap it in `useEffectEvent` and **do not** list it in deps.
+
+```tsx
+const redirectHome = useEffectEvent((): void => {
+	void navigate({ to: "/{-$locale}/Home" });
+});
+useEffect(() => {
+	if (phase !== "success") return;
+	const id = window.setTimeout(redirectHome, 5000);
+	return () => window.clearTimeout(id);
+}, [phase]);
+```
+
+2. **Identity churn that should not re-subscribe** — object/array/fn recreated each render but the effect should key off a stable semantic signal. Put the value in a ref (update each render), read the ref inside the effect, depend on the stable key (`colorsKey`, `sceneKey`, etc.).
+
+3. **Reactive input that should re-run the hook** — primitive, state, props, or a memoized callback the effect must see. Add it to the deps array. If it is a plain function/object rebuilt every render, **stabilize first** (`useCallback` / `useMemo`) then add it — never add a fresh identity that restarts the effect every paint.
+
+4. **Unused dep** — listed but never read in the callback. Remove it. (`useEffectEvent` results are stable; listing them is noise — remove them.)
+
+5. **Derived bag only used inside the effect** — build `{ isRequired, minLength, … }` inside the callback from primitives that are already in deps. Do not close over a render-scoped object.
+
+## Hard bans
+
+- No `eslint-disable`, oxlint ignore, or comment that silences a missing/extra dep.
+- No `useEffect(() => { setX(x + 1); }, [x])` — use the functional updater `setX((x) => x + 1)` when the next value comes from previous state.
+- No depending on `ref.current` — depend on the ref object, or read `.current` inside the callback / an effect event.
+- No spreading deps (`[...stuff]`) and no computed expressions in the array.
+
+## `useImperativeHandle`
+
+Prefer a handle factory that calls the latest local functions (omit the deps array so the handle refreshes each render), **or** expose thin wrappers over refs. Do not put render-rebuilt `function clearAll()` identities into the deps array — that forces a useless handle churn warning.
+
+## Checklist before leaving a hook edit
+
+- Every reactive capture is either in the deps array, moved inside, read via ref, or an effect event.
+- Nothing in the array is unused (for `useMemo` / `useCallback` this is required; for effects drop dead weight anyway).
+- Restarting the effect when a listed dep changes is intentional, not accidental identity thrash.
