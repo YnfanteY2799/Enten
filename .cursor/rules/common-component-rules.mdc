@@ -1,0 +1,133 @@
+---
+description: Component body layout, typed handlers and state, setState, public-component JSDoc, main component last in file, Motion-only animation
+globs: **/*.{ts,tsx,js,jsx}
+alwaysApply: true
+---
+
+# Common component rules
+
+Skip empty bands. Small nested components only get the bands they use (`PasswordInput` is just `// Hooks`).
+
+## Bands (in this order)
+
+1. **`// Props`** — only when the **signature** destructure would wrap past Biome `lineWidth` 160. If `{ a, b }: Props` fits on the function line, destructure in the args — no `props` param, no `// Props` band. Leftovers are `...rest`, never `...props`. If you spread the whole bag and pull nothing off, the param stays `props` (no band).
+
+```tsx
+// ✅ fits — args, no band
+export function TimeWheel({ value, onChange, hoursLabel, minutesLabel }: TimeWheelProps): ReactNode {}
+
+// ❌ same destructure parked in a band
+export function TimeWheel(props: TimeWheelProps): ReactNode {
+	// Props
+	const { value, onChange, hoursLabel, minutesLabel } = props;
+}
+
+// ✅ would wrap past 160
+export function Checkbox(props: CheckboxProps): ReactNode {
+	// Props
+	const { className, children, variant, size, label, /* … */ ...rest } = props;
+}
+
+// ✅ nothing pulled off
+export default function Button(props: ButtonProps): ReactNode {
+	return holdWanted ? <ButtonWithPressOverlay {...props} /> : <ButtonRoot {...props} />;
+}
+```
+
+2. **`// Refs`** — all `useRef`s, typed, even if the read/write is at the bottom of Functions or Effects.
+3. **`// State`** — this component’s `useState` only, always with an explicit type argument (never inferred from the initial value). State owned inside a custom hook (`useToggle`) is not this band.
+
+```tsx
+// ❌ inferred
+const [open, setOpen] = useState(false);
+const [tab, setTab] = useState("unread");
+
+// ✅ typed
+const [open, setOpen] = useState<boolean>(false);
+const [tab, setTab] = useState<"unread" | "all">("unread");
+```
+
+4. **`// Hooks`** — no component-derived input, or only **props** / module consts. Library hooks get their own label here when that helps scan (`// RHF`).
+5. **`// Memoized Constants`** — `useMemo`, always arrows, expression body when simple. Memoize when cost or identity matters, not `Boolean(x)`.
+6. **`// Constants`** — cheap derivations.
+7. **`// Dependant Hooks`** — hooks that need **state** or values derived in this component. Same for `useAutoHeight`: no deps → Hooks; deps → here. Cheap values unpacked from that hook stay next to it.
+8. **`// Memoized Functions`** — `useCallback` arrows, **above** Functions. Use when identity matters (passed into `memo` children). Expression body when it’s one job.
+9. **`// Functions`** — named `function` when memoization does not matter. **No JSX**, no `.map` to components, no ternary renders.
+10. **`// Effects`** — prefer `useEffect(fnFromAbove, deps)`. Cleanup may be nested when it has to close over an effect-local (`timeout id`).
+
+Early `return` where the guard exists. Hooks that still have to run sit **above** that return.
+
+`.map`, ternaries, and any component output live in the `return` only.
+
+## Functions and callbacks
+
+Obviously named. Every argument and return type is written out: `function markAllRead(): void {}`, `useCallback((id: string): void => …, [])`.
+
+More than 4 steps → short JSDoc on the *why*. No `@param` / `@returns` that repeat the types. Four steps or fewer stay undocumented.
+
+Do not wrap a call that is already the whole job. `onAnimationComplete={() => onComplete(id)}` stays at the call site.
+
+```tsx
+// ❌
+function completeRipple(id: number): void {
+	onComplete(id);
+}
+onAnimationComplete={() => completeRipple(id)}
+
+// ✅
+onAnimationComplete={() => onComplete(id)}
+```
+
+## Main component
+
+Last in the file: `export default`, or the export that matches the filename. Helpers, types, and private parts sit above it.
+
+That component gets a JSDoc block (why + traps + `@example`). A second example is ok only when a trap needs its own snippet (hold-to-confirm). No `@param` / `@returns` that repeat the types. File-private helpers (`ButtonRipples`, `IconSlot`) get neither the end slot nor the JSDoc.
+
+```tsx
+function ButtonRipples(...) {}
+function ButtonRoot(...) {}
+
+/**
+ * Pressable control. Hold swallows `onClick` — use `onHoldComplete`.
+ *
+ * @example
+ * ```tsx
+ * <Button type="button" holdDuration={800} onHoldComplete={deleteRow}>
+ *   Hold to delete
+ * </Button>
+ * ```
+ */
+export default function Button(props: ButtonProps): ReactNode {}
+```
+
+## `setState`
+
+Never `setX(() => value)`. That ignores previous state. It is `setX(value)` with extra noise.
+
+Use `setX((prev) => …)` only when the next value is built from `prev`:
+
+```ts
+setOpen((open) => !open);
+setWave((wave) => wave + 1);
+setItems((items) => items.filter((item) => item.id !== id));
+setItems((items) => [...items, next]);
+```
+
+Two writes to the **same** state in one turn that must stack: each updater sees the last.
+
+Use `setX(value)` when you already know the next value:
+
+```ts
+setTab("unread");
+setOpen(next);
+setClipList(true);
+setTingling(false);
+setLeave("swipe");
+```
+
+## Animation
+
+Animation must be done with **Motion** (`motion/react`) only — `m.*`, `animate`, `useAnimate`, `AnimatePresence`, springs/tweens on Motion props.
+
+No CSS animation of any kind: no `@keyframes`, no `animation` / `animation-*`, no Tailwind `animate-*` (including `animate-pulse`, `animate-spin`, arbitrary `animate-[…]`), no transition-driven motion tricks that stand in for enter/exit/looping animation. Static layout styles (color, gap, radius) stay in CSS/Tailwind; movement, opacity fades, scale, stagger, shimmer, and loaders go through Motion. Honor `useReducedMotion` — skip or freeze looping Motion when reduced.
