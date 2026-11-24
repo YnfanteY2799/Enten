@@ -1,7 +1,9 @@
-import { isPermissionGranted, requestPermission } from "@tauri-apps/plugin-notification";
-import AsciiSharks from "@/components/ui/animated/backgrounds/asciiEnten/index.tsx";
-import { useEffect, type ReactNode } from "react";
+import ThemeProvider from "./components/providers/ThemeProvider.tsx";
+import { RouterProvider, createBrowserRouter } from "react-router";
+import { TOTAL_APP_ROUTES } from "./components/pages/index.tsx";
 import "./App.css";
+
+import type { ReactNode } from "react";
 
 /**
  * Demo shell: greets via Rust and shows the reply.
@@ -15,23 +17,11 @@ import "./App.css";
  * ```
  */
 export default function App(): ReactNode {
-	// State
-
-	// Effects
-	useEffect(() => {
-		async function ensureNotificationPermission(): Promise<void> {
-			const granted = await isPermissionGranted();
-			if (!granted) {
-				await requestPermission();
-			}
-		}
-
-		void ensureNotificationPermission();
-	}, []);
+	const router = createBrowserRouter(TOTAL_APP_ROUTES);
 
 	return (
-		<main className="relative h-full w-full overflow-hidden bg-black font-sans">
-			<AsciiSharks variant="enten" decorations="full" easterEgg={{ idleMs: 10000 }} className="absolute inset-0" />
-		</main>
+		<ThemeProvider>
+			<RouterProvider router={router} />
+		</ThemeProvider>
 	);
 }

@@ -18,14 +18,16 @@
     "motion": "^14.14.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "react-query": "^3.39.3"
+    "react-query": "^3.39.3",
+    "react-router": "^8.5.2"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "@types/loadable__component": "^5.13.10",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^6.0.2",
     "typescript": "~6.0.3",
-    "vite": "^8.0.16",
-    "@tauri-apps/cli": "^2"
+    "vite": "^8.0.16"
   }
 }
