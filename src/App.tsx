@@ -5,17 +5,6 @@ import "./App.css";
 
 import type { ReactNode } from "react";
 
-/**
- * Demo shell: greets via Rust and shows the reply.
- *
- * Requests notification permission on mount so the Rust `greet` toast can show
- * (required on Android 13+; harmless on desktop when already allowed).
- *
- * @example
- * ```tsx
- * <App />
- * ```
- */
 export default function App(): ReactNode {
 	const router = createBrowserRouter(TOTAL_APP_ROUTES);
 
