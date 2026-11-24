@@ -1,9 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
-import reactLogo from "./assets/react.svg";
-import { invoke } from "@tauri-apps/api/core";
 import { isPermissionGranted, requestPermission } from "@tauri-apps/plugin-notification";
+import AsciiSharks from "@/components/ui/animated/backgrounds/asciiEnten/index.tsx";
+import { useEffect, type ReactNode } from "react";
 import "./App.css";
-import AsciiSharks from "./components/ui/animated/backgrounds/AsciiSharks";
 
 /**
  * Demo shell: greets via Rust and shows the reply.
@@ -18,13 +16,6 @@ import AsciiSharks from "./components/ui/animated/backgrounds/AsciiSharks";
  */
 export default function App(): ReactNode {
 	// State
-	const [greetMsg, setGreetMsg] = useState<string>("");
-	const [name, setName] = useState<string>("");
-
-	// Functions
-	async function greet(): Promise<void> {
-		setGreetMsg(await invoke<string>("greet", { name }));
-	}
 
 	// Effects
 	useEffect(() => {

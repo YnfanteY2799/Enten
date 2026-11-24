@@ -2,6 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import process from "node:process";
 const host = process.env.TAURI_DEV_HOST;
+import { fileURLToPath, URL } from "node:url";
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
@@ -19,5 +20,6 @@ export default defineConfig(() => ({
 		hmr: host ? { protocol: "ws", host, port: 1421 } : undefined,
 		// 3. tell Vite to ignore watching `src-tauri`
 		watch: { ignored: ["**/src-tauri/**"] },
+		resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
 	},
 }));
