@@ -1,0 +1,182 @@
+/* Enten · base shadcn/ui theme for Tailwind CSS v4
+   Default palette: 朱 Shu (Vermilion & Washi), the RC-03 colors.
+   <html class="dark" data-mode="anime|manga"> picks the theme and the mode. */
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Lets the mode switch cross-fade --primary instead of snapping */
+@property --primary {
+	inherits: true;
+	syntax: "<color>";
+	initial-value: #b8361e;
+}
+
+:root {
+	--radius: 0.625rem;
+
+	--background: #f2ede3;
+	--foreground: #1b1916;
+	--card: #fbf8f2;
+	--card-foreground: #1b1916;
+	--popover: #fbf8f2;
+	--popover-foreground: #1b1916;
+
+	/* Mode colors: anime = vermilion, manga = indigo */
+	--anime: #b8361e;
+	--anime-foreground: #fffaf5;
+	--manga: #2d4f86;
+	--manga-foreground: #f6f8fc;
+
+	--primary: var(--anime);
+	--primary-foreground: var(--anime-foreground);
+	--secondary: #e8e1d3;
+	--secondary-foreground: #1b1916;
+	--muted: #e9e3d6;
+	--muted-foreground: #6a6255;
+	--accent: #e9e3d6;
+	--accent-foreground: #1b1916;
+	--destructive: #d32f2f;
+
+	--border: #ddd5c5;
+	--input: #d6cdbb;
+	--ring: #1b1916;
+
+	--chart-1: var(--anime);
+	--chart-2: var(--manga);
+	--chart-3: #9c7a32;
+	--chart-4: #6a6255;
+	--chart-5: #d32f2f;
+
+	--sidebar: #ebe5d8;
+	--sidebar-foreground: #1b1916;
+	--sidebar-primary: var(--primary);
+	--sidebar-primary-foreground: var(--primary-foreground);
+	--sidebar-accent: #e8e1d3;
+	--sidebar-accent-foreground: #1b1916;
+	--sidebar-border: #ddd5c5;
+	--sidebar-ring: #1b1916;
+
+	/* Enten extras */
+	--paper: #f7f3ea;
+	--gold: #9c7a32;
+	--mode-wash: color-mix(in oklab, var(--primary) 14%, var(--background));
+	color-scheme: light;
+}
+
+.dark {
+	--background: #12110e;
+	--foreground: #ede6d6;
+	--card: #1c1a16;
+	--card-foreground: #ede6d6;
+	--popover: #201d19;
+	--popover-foreground: #ede6d6;
+
+	--anime: #e9664b;
+	--anime-foreground: #1a0d09;
+	--manga: #8fabe2;
+	--manga-foreground: #0d1422;
+
+	--secondary: #26231e;
+	--secondary-foreground: #ede6d6;
+	--muted: #221f1a;
+	--muted-foreground: #a39a87;
+	--accent: #26231e;
+	--accent-foreground: #ede6d6;
+	--destructive: #ff6b6b;
+
+	--border: #2c2924;
+	--input: #36322b;
+	--ring: #ede6d6;
+
+	--chart-3: #c7a257;
+	--chart-4: #a39a87;
+	--chart-5: #ff6b6b;
+
+	--sidebar: #161511;
+	--sidebar-foreground: #ede6d6;
+	--sidebar-accent: #26231e;
+	--sidebar-accent-foreground: #ede6d6;
+	--sidebar-border: #2c2924;
+	--sidebar-ring: #ede6d6;
+
+	--paper: #171612;
+	--gold: #c7a257;
+	color-scheme: dark;
+}
+
+/* The Mode switch: one attribute re-colors the whole app */
+[data-mode="anime"] {
+	--primary: var(--anime);
+	--primary-foreground: var(--anime-foreground);
+}
+[data-mode="manga"] {
+	--primary: var(--manga);
+	--primary-foreground: var(--manga-foreground);
+}
+
+@theme inline {
+	--font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+	--font-heading: "Shippori Mincho", "Yu Mincho", "Hiragino Mincho ProN", serif;
+	--font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+	--radius-sm: calc(var(--radius) - 4px);
+	--radius-md: calc(var(--radius) - 2px);
+	--radius-lg: var(--radius);
+	--radius-xl: calc(var(--radius) + 4px);
+
+	--color-background: var(--background);
+	--color-foreground: var(--foreground);
+	--color-card: var(--card);
+	--color-card-foreground: var(--card-foreground);
+	--color-popover: var(--popover);
+	--color-popover-foreground: var(--popover-foreground);
+	--color-primary: var(--primary);
+	--color-primary-foreground: var(--primary-foreground);
+	--color-secondary: var(--secondary);
+	--color-secondary-foreground: var(--secondary-foreground);
+	--color-muted: var(--muted);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-accent: var(--accent);
+	--color-accent-foreground: var(--accent-foreground);
+	--color-destructive: var(--destructive);
+	--color-border: var(--border);
+	--color-input: var(--input);
+	--color-ring: var(--ring);
+	--color-chart-1: var(--chart-1);
+	--color-chart-2: var(--chart-2);
+	--color-chart-3: var(--chart-3);
+	--color-chart-4: var(--chart-4);
+	--color-chart-5: var(--chart-5);
+	--color-sidebar: var(--sidebar);
+	--color-sidebar-foreground: var(--sidebar-foreground);
+	--color-sidebar-primary: var(--sidebar-primary);
+	--color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+	--color-sidebar-accent: var(--sidebar-accent);
+	--color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+	--color-sidebar-border: var(--sidebar-border);
+	--color-sidebar-ring: var(--sidebar-ring);
+
+	--color-anime: var(--anime);
+	--color-manga: var(--manga);
+	--color-paper: var(--paper);
+	--color-gold: var(--gold);
+	--color-mode-wash: var(--mode-wash);
+}
+
+@layer base {
+	* {
+		@apply border-border outline-ring/50;
+	}
+	html {
+		transition: --primary 700ms cubic-bezier(0.22, 1, 0.36, 1);
+	}
+	body {
+		@apply bg-background text-foreground font-sans antialiased;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		html {
+			transition: none;
+		}
+	}
+}

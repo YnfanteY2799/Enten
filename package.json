@@ -1,8 +1,8 @@
 {
   "name": "enten-app",
-  "private": true,
   "version": "0.1.0",
   "type": "module",
+  "private": true,
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@loadable/component": "^5.16.7",
+    "@tailwindcss/vite": "^4.3.5",
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-notification": "~2",
     "@tauri-apps/plugin-opener": "^2",
@@ -19,7 +20,8 @@
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-query": "^3.39.3",
-    "react-router": "^8.5.2"
+    "react-router": "^8.5.2",
+    "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2",
