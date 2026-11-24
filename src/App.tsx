@@ -3,6 +3,7 @@ import reactLogo from "./assets/react.svg";
 import { invoke } from "@tauri-apps/api/core";
 import { isPermissionGranted, requestPermission } from "@tauri-apps/plugin-notification";
 import "./App.css";
+import AsciiSharks from "./components/ui/animated/backgrounds/AsciiSharks";
 
 /**
  * Demo shell: greets via Rust and shows the reply.
@@ -38,32 +39,8 @@ export default function App(): ReactNode {
 	}, []);
 
 	return (
-		<main className="container">
-			<h1>Welcome to Tauri + React</h1>
-
-			<div className="row">
-				<a href="https://vite.dev" target="_blank" rel="noopener">
-					<img src="/vite.svg" className="logo vite" alt="Vite logo" />
-				</a>
-				<a href="https://tauri.app" target="_blank" rel="noopener">
-					<img src="/tauri.svg" className="logo tauri" alt="Tauri logo" />
-				</a>
-				<a href="https://react.dev" target="_blank" rel="noopener">
-					<img src={reactLogo} className="logo react" alt="React logo" />
-				</a>
-			</div>
-			<p>Click on the Tauri, Vite, and React logos to learn more.</p>
-
-			<form
-				className="row"
-				onSubmit={(e) => {
-					e.preventDefault();
-					void greet();
-				}}>
-				<input id="greet-input" onChange={(e) => setName(e.currentTarget.value)} placeholder="Enter a name..." />
-				<button type="submit">Greet</button>
-			</form>
-			<p>{greetMsg}</p>
+		<main className="relative h-full w-full overflow-hidden bg-black font-sans">
+			<AsciiSharks variant="enten" decorations="full" easterEgg={{ idleMs: 10000 }} className="absolute inset-0" />
 		</main>
 	);
 }

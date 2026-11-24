@@ -7,14 +7,18 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "dt": "tauri dev"
   },
   "dependencies": {
+    "@loadable/component": "^5.16.7",
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-notification": "~2",
     "@tauri-apps/plugin-opener": "^2",
+    "motion": "^14.14.0",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "react-query": "^3.39.3"
   },
   "devDependencies": {
     "@types/react": "^19.1.8",
