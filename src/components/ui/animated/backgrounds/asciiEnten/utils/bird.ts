@@ -15,9 +15,9 @@ export const B_HEAD = 90;
 export const B_FACE = 120;
 export const B_BEAK = 150;
 export const B_WING = 175;
+export const B_TAIL = 235;
 export const B_WINGBAR = 200;
 export const B_PRIMARY = 220;
-export const B_TAIL = 235;
 export const B_TAILBAR = 250;
 
 export const BIRD_TINT: Record<number, RGB> = {

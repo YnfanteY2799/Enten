@@ -74,7 +74,17 @@ export interface Pond {
 	sources: Array<[number, number]>;
 }
 
-export const EMPTY_POND: Pond = { level: 0, lilies: [], reeds: [], rocks: [], seaweed: [], moss: [], lantern: null, caustics: false, sources: [] };
+export const EMPTY_POND: Pond = {
+	level: 0,
+	lilies: [],
+	reeds: [],
+	rocks: [],
+	seaweed: [],
+	moss: [],
+	lantern: null,
+	caustics: false,
+	sources: [],
+};
 export type DecorConfig = Required<Omit<PondDecorations, "level">> & { level: number };
 
 /** An ellipse band kept clear of decorations (the Enten orbit). */

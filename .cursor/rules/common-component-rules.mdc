@@ -59,6 +59,12 @@ Early `return` where the guard exists. Hooks that still have to run sit **above*
 
 `.map`, ternaries, and any component output live in the `return` only.
 
+## Component structure
+
+- Never define a component inside another component. React remounts it and resets its state on every parent render. Move it to module scope or its own file.
+- A component over 300 lines is too big. Split its sections into child components.
+- A pure helper (no state, props, or closure values) goes at module scope above the component, not inside the Functions band.
+
 ## Functions and callbacks
 
 Obviously named. Every argument and return type is written out: `function markAllRead(): void {}`, `useCallback((id: string): void => …, [])`.

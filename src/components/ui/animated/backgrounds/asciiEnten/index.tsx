@@ -23,6 +23,14 @@ import type { AsciiSharksProps } from "./utils/types.ts";
  *
  * Layering, back to front: ghost sharks → rocks / ripples → fish (deepest
  * first) → reeds, lily pads and flowers (fish swim under the pads) → bubbles.
+ *
+ * Trap: live props (speed, paused, colors, entenSpeed, …) are read through a ref and never restart the sim.
+ * Count, size, species and seed changes rebuild the fish.
+ *
+ * @example
+ * ```tsx
+ * <AsciiSharks variant="enten" entenKoi={["aka", "kohaku"]} />
+ * ```
  */
 export default function AsciiSharks(props: AsciiSharksProps): ReactNode {
 	// Props
@@ -37,53 +45,60 @@ export default function AsciiSharks(props: AsciiSharksProps): ReactNode {
 		entenRadius,
 		entenSpeed = 62,
 		entenDirection = "cw",
-		entenKoi = DEFAULT_ENTEN_KOI,
-		appearOnIdle = false,
-		easterEgg = true,
 		kanjiEgg,
 		onEasterEgg,
-		water = "calm",
-		decorations = false,
-		safeArea = DEFAULT_SAFE,
-		cellWidth = 9,
-		cellHeight = 14,
-		speed = 1,
-		minLength = 320,
-		maxLength = 520,
 		species = ["hammerhead", "hammerhead", "reef", "leopard", "reef"],
-		glyphs = DEFAULT_GLYPHS,
-		accentColors = DEFAULT_ACCENTS,
-		accentChance = 0.06,
-		depth = true,
 		gridColor = "rgba(255,255,255,0.055)",
+		accentColors = DEFAULT_ACCENTS,
+		entenKoi = DEFAULT_ENTEN_KOI,
+		safeArea = DEFAULT_SAFE,
+		glyphs = DEFAULT_GLYPHS,
+		waterIntensity = "low",
+		appearOnIdle = false,
+		decorations = false,
+		accentChance = 0.06,
 		background = "#000",
 		interactive = false,
-		paused = false,
-		waterIntensity = "low",
 		transitions = true,
+		easterEgg = true,
+		minLength = 320,
+		maxLength = 520,
+		cellHeight = 14,
+		water = "calm",
+		paused = false,
+		cellWidth = 9,
+		depth = true,
+		speed = 1,
 		seed = 7,
 		className,
 		style,
 	} = props;
 
+	// Refs
 	const canvasRef = useRef<HTMLCanvasElement>(null);
+
+	// the fish survive decoration toggles; only counts / sizes / seed rebuild them
+	const simRef = useRef<SimState | null>(null);
+
+	// Constants
 	const preset = VARIANT_PRESETS[variant] ?? VARIANT_PRESETS.small;
 	const enten = variant === "enten";
 	const counts = {
-		sharks: sharkCount ?? preset.sharkCount,
-		koi: koiCount ?? preset.koiCount,
-		schools: schoolCount ?? preset.schoolCount,
-		schoolSize: schoolSize ?? preset.schoolSize,
-		ghosts: ghostCount ?? preset.ghostCount,
-		sharkScale: preset.sharkScale,
 		extra: NEW_SPECIES.map((sp) => Math.max(0, Math.round(speciesCounts?.[sp] ?? SPECIES_PRESETS[variant]?.[sp] ?? 0))),
-		enten,
+		schoolSize: schoolSize ?? preset.schoolSize,
+		schools: schoolCount ?? preset.schoolCount,
+		ghosts: ghostCount ?? preset.ghostCount,
+		sharks: sharkCount ?? preset.sharkCount,
 		entenKoi: enten ? entenKoi : null,
+		koi: koiCount ?? preset.koiCount,
+		sharkScale: preset.sharkScale,
+		enten,
 	};
+
 	const countsKey = JSON.stringify(counts);
 	const decor = resolveDecor(decorations);
 	const decorKey = JSON.stringify({ decor, safe: safeArea, ring: enten ? (entenRadius ?? null) : false });
-	// live-tunable values are read through a ref so prop changes don't restart the sim
+
 	const liveValues = {
 		speed,
 		paused,
@@ -106,11 +121,14 @@ export default function AsciiSharks(props: AsciiSharksProps): ReactNode {
 		waterIntensity,
 		transitions,
 	};
-	const live = useRef<LiveValues>(liveValues);
-	const speciesKey = species.join(",");
-	// the fish survive decoration toggles; only counts / sizes / seed rebuild them
-	const simRef = useRef<SimState | null>(null);
 
+	const speciesKey = species.join(",");
+
+	// Dependant Hooks
+	// live-tunable values are read through a ref so prop changes don't restart the sim
+	const live = useRef<LiveValues>(liveValues);
+
+	// Effects
 	// committed renders only; declared before the sim effect so it sees fresh values on first run
 	useEffect(() => {
 		live.current = liveValues;
