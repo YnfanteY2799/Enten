@@ -1,4 +1,4 @@
-import { createContext, ReactNode, useContext, useEffect, useState } from "react";
+import { createContext, ReactNode, useContext, useEffect, useMemo, useState } from "react";
 
 import type { Theme, ThemeProviderProps, ThemeProviderState } from "@/types";
 
@@ -22,13 +22,17 @@ export default function ThemeProvider(props: ThemeProviderProps): ReactNode {
 		root.dataset.theme = theme;
 	}, [theme]);
 
-	const value = {
-		theme,
-		setTheme: (theme: Theme) => {
-			localStorage.setItem(storageKey, theme);
-			setTheme(theme);
-		},
-	};
+	// Memoized Constants
+	const value = useMemo<ThemeProviderState>(
+		() => ({
+			theme,
+			setTheme: (nextTheme: Theme): void => {
+				localStorage.setItem(storageKey, nextTheme);
+				setTheme(nextTheme);
+			},
+		}),
+		[theme, storageKey],
+	);
 
 	return (
 		<ThemeProviderContext.Provider {...rest} value={value}>

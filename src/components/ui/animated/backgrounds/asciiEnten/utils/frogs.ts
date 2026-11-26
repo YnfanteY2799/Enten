@@ -6,7 +6,7 @@ export const FROG_G = 232;
 
 export const FROG_TONGUE = 245;
 export type FrogKind = "green" | "tree" | "toad" | "bull";
-export const FROG_KINDS: FrogKind[] = ["green", "tree", "toad", "bull"];
+export const FROG_KINDS: Array<FrogKind> = ["green", "tree", "toad", "bull"];
 
 export interface FrogLook {
 	tint: RGB;
@@ -120,7 +120,7 @@ export function drawFrogTongue(ctx: CanvasRenderingContext2D, f: Frog) {
  * E eye, H head, M mouth, B body, L pale belly / throat, K folded hind leg, F hind foot, f front foot,
  * T sticky toe pad (tree frog), W wart (toad). '.' = empty. The hop sprite kicks the hind legs out.
  */
-export const FROG_SPRITES: Record<FrogKind, { sit: string[]; hop: string[]; mouthRow: number }> = {
+export const FROG_SPRITES: Record<FrogKind, { sit: Array<string>; hop: Array<string>; mouthRow: number }> = {
 	green: { sit: [".E...E.", "HHMMMHH", "KBLLLBK", "FKf.fKF"], hop: [".E...E.", "HHMMMHH", "KBLLLBK", ".Kf.fK.", "F.....F"], mouthRow: 1 },
 	tree: { sit: ["E...E", "HMMMH", "TBLBT"], hop: ["E...E", "HMMMH", ".BLB.", "T...T"], mouthRow: 1 },
 	toad: { sit: [".E...E.", "WHMMMHW", "KWLLLWK", "FKf.fKF"], hop: [".E...E.", "WHMMMHW", "KWLLLWK", ".Kf.fK.", "F.....F"], mouthRow: 1 },

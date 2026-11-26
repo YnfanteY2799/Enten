@@ -91,7 +91,7 @@ export function drawBird(ctx: CanvasRenderingContext2D, b: Bird) {
 	const fill = (shade: number, flag: number) => `rgb(${Math.round(clamp(shade, 0, 1) * 255)},${BIRD_G},${flag})`;
 	const shape = (ox: number, oy: number, shadow: boolean) => {
 		const P = (fx: number, ly: number) => [ox + b.x + (c * fx - n * ly) * s, oy + b.y + (n * fx + c * ly) * s] as const;
-		const poly = (pts: [number, number][], style: string) => {
+		const poly = (pts: Array<[number, number]>, style: string) => {
 			ctx.fillStyle = style;
 			ctx.beginPath();
 			pts.forEach(([fx, ly], k) => {
@@ -116,7 +116,7 @@ export function drawBird(ctx: CanvasRenderingContext2D, b: Bird) {
 			const w = (9 * (1 - u) + 3.5) * side;
 			return [fx, w + Math.sin(b.t * 2.1 + u * 2.4) * 7 * u] as [number, number];
 		};
-		const tp: [number, number][] = [];
+		const tp: Array<[number, number]> = [];
 		for (let k = 0; k <= 10; k++) tp.push(tailPt(k / 10, 1));
 		for (let k = 10; k >= 0; k--) tp.push(tailPt(k / 10, -1));
 		poly(tp, sh(0.82, B_TAIL));
@@ -133,7 +133,7 @@ export function drawBird(ctx: CanvasRenderingContext2D, b: Bird) {
 			const L = span * 0.72;
 			// folded: the wing lies back along the body
 			const w = (fx: number, k: number): [number, number] => [fx + sweep * k - fold * 14 * k, (10 - 2 * fold + k * L) * sd];
-			const wing: [number, number][] = [
+			const wing: Array<[number, number]> = [
 				[15, 9 * sd],
 				w(12, 0.35),
 				w(6, 0.7),

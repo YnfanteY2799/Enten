@@ -14,15 +14,20 @@ Biome `noDoubleEquals` (`ignoreNull: false`) enforces this. There is no exceptio
 
 ```ts
 // ❌
-if (value != null) {}
-if (count == 1) {}
+if (value != null) {
+}
+if (count == 1) {
+}
 
 // ✅ not nullish (what `!= null` used to mean)
-if (value !== null && value !== undefined) {}
+if (value !== null && value !== undefined) {
+}
 
 // ✅ a single sentinel
-if (value !== null) {}
-if (count === 1) {}
+if (value !== null) {
+}
+if (count === 1) {
+}
 ```
 
 ## Truthiness vs sentinels
@@ -75,7 +80,7 @@ import { cn } from "@/utils/cn.ts";
 - Use `.ts` / `.tsx` (or `.js` / `.jsx` / `.mjs` / `.cjs`) to match the real file.
 - Folder entrypoints are `…/index.ts` or `…/index.tsx` — never stop at the folder.
 - Package imports stay bare (`react`, `@tanstack/react-router`, `use-intl/react`) — this rule is local/`@/` only.
-- Prefer the real module path over barrels; when the module *is* an `index.*`, still write it out.
+- Prefer the real module path over barrels; when the module _is_ an `index.*`, still write it out.
 
 ## No component barrels
 
@@ -262,4 +267,17 @@ export default Tabs;
 
 // Re-Exports
 export type { TabsContentProps, TabsListProps, TabsTriggerProps, TabsVariant };
+```
+
+## Array types
+
+Use `Array<T>` and `ReadonlyArray<T>`, not `T[]`.
+
+```ts
+// ❌
+const ids: string[] = [];
+function f(items: readonly User[]): void {}
+// ✅
+const ids: Array<string> = [];
+function f(items: ReadonlyArray<User>): void {}
 ```

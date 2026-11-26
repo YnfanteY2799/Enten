@@ -1,5 +1,7 @@
-import { ReactNode } from "react";
+import AsciiSharks from "@/components/ui/animated/backgrounds/asciiEnten/index.tsx";
+
+import type { ReactNode } from "react";
 
 export default function SplashPage(): ReactNode {
-	return <div className="">Splash Page </div>;
+	return <AsciiSharks variant="full" decorations="medium" />;
 }

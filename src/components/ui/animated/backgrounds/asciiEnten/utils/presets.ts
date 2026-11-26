@@ -19,7 +19,7 @@ export const SPECIES_PRESETS: Record<AsciiSharksVariant, Partial<Record<NewFishS
 	enten: {},
 };
 
-export const DEFAULT_ENTEN_KOI: readonly KoiVariety[] = ["aka", "kohaku", "karasu"];
+export const DEFAULT_ENTEN_KOI: ReadonlyArray<KoiVariety> = ["aka", "kohaku", "karasu"];
 
 export const DEFAULT_GLYPHS = {
 	dense: "@8#%X8",

@@ -150,7 +150,7 @@ export const SHAPES: Record<FishSpecies, Shape> = {
 	},
 };
 
-export const SPECIES_CODE: FishSpecies[] = ["hammerhead", "leopard", "reef", "koi", "minnow", "kodama", "saury", "tuna", "mackerel", "cod"];
+export const SPECIES_CODE: Array<FishSpecies> = ["hammerhead", "leopard", "reef", "koi", "minnow", "kodama", "saury", "tuna", "mackerel", "cod"];
 
 /** fish field green channel: species ×22 (+ koi variety ×3) + 8, kept below the frog code */
 export const SPECIES_STEP = 22;
@@ -160,8 +160,8 @@ export const speciesG = (sp: FishSpecies, variety = 0) => SPECIES_CODE.indexOf(s
 /** species drawn with the koi body (rounded fans, flowing tail, barbels) */
 export const koiLike = (s: FishSpecies) => s === "koi" || s === "kodama";
 
-export const NEW_SPECIES: NewFishSpecies[] = ["kodama", "saury", "tuna", "mackerel", "cod"];
-export const KOI_VARIETIES: KoiVariety[] = ["kohaku", "sanke", "showa", "ogon", "shiro", "aka", "karasu"];
+export const NEW_SPECIES: Array<NewFishSpecies> = ["kodama", "saury", "tuna", "mackerel", "cod"];
+export const KOI_VARIETIES: Array<KoiVariety> = ["kohaku", "sanke", "showa", "ogon", "shiro", "aka", "karasu"];
 
 // koi body base colour per variety, and pattern colours (flag ids in the blue channel)
 export const KOI_BASE: Record<KoiVariety, RGB> = {

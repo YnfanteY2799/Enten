@@ -71,9 +71,9 @@ export interface Fish {
 	length: number;
 	species: FishSpecies;
 	phase: number;
-	path: number[]; // flat [x0,y0,x1,y1,...], newest last
+	path: Array<number>; // flat [x0,y0,x1,y1,...], newest last
 	/** body markings: [s, lateral -1..1, radius rel. to L, colour flag] (koi patterns, leopard spots) */
-	spots: [number, number, number, number][];
+	spots: Array<[number, number, number, number]>;
 	ghost: boolean;
 	group: number; // school id, -1 = solo
 	variety: KoiVariety;
@@ -158,7 +158,7 @@ export interface World {
 	h: number;
 	rand: () => number;
 	schools: Map<number, School>;
-	obstacles: Obstacle[];
+	obstacles: Array<Obstacle>;
 	pointer: { x: number; y: number; vx: number; vy: number; active: boolean } | null;
 	/** lily pads koi can feed at */
 	pads: { x: number; y: number; r: number }[];

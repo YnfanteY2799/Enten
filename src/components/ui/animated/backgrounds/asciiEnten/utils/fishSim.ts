@@ -5,7 +5,7 @@ import { MODE_AMP, MOTION } from "@/components/ui/animated/backgrounds/asciiEnte
 import type { FishSpecies, KoiVariety } from "@/components/ui/animated/backgrounds/asciiEnten/utils/types.ts";
 
 export function prefillPath(f: Fish, rand: () => number, bendAmount: number) {
-	const path: number[] = [];
+	const path: Array<number> = [];
 	const bend = (rand() - 0.5) * bendAmount;
 	const n = Math.ceil((f.length * 1.3) / 3);
 	for (let i = n; i >= 0; i--) {
@@ -17,8 +17,8 @@ export function prefillPath(f: Fish, rand: () => number, bendAmount: number) {
 }
 
 /** Koi markings by variety, in body coordinates so they bend with the fish. */
-export function koiPattern(rand: () => number, variety: KoiVariety): [number, number, number, number][] {
-	const p: [number, number, number, number][] = [];
+export function koiPattern(rand: () => number, variety: KoiVariety): Array<[number, number, number, number]> {
+	const p: Array<[number, number, number, number]> = [];
 	const blobs = (n: number, s0: number, s1: number, lat: number, r0: number, r1: number, flag: number) => {
 		for (let i = 0; i < n; i++) p.push([lerp(s0, s1, rand()), (rand() * 2 - 1) * lat, lerp(r0, r1, rand()), flag]);
 	};
@@ -56,7 +56,7 @@ export function makeFish(
 	variety?: KoiVariety,
 ): Fish {
 	const m = MOTION[species];
-	const spots: [number, number, number, number][] = [];
+	const spots: Array<[number, number, number, number]> = [];
 	if (species === "leopard") for (let i = 0; i < 26; i++) spots.push([0.12 + rand() * 0.7, rand() * 2 - 1, 0.012 + rand() * 0.016, 0]);
 	const kv: KoiVariety = variety ?? (["kohaku", "kohaku", "sanke", "sanke", "showa", "ogon"] as const)[Math.floor(rand() * 6)];
 	if (species === "koi") spots.push(...koiPattern(rand, kv));
@@ -132,7 +132,7 @@ export function placement(rand: () => number, w: number, h: number, margin: numb
 }
 
 /** Pick a waypoint, preferring open water ahead; sometimes leave the screen. */
-export function pickWaypoint(from: { x: number; y: number; heading: number }, rand: () => number, w: number, h: number, others: Fish[], self?: Fish) {
+export function pickWaypoint(from: { x: number; y: number; heading: number }, rand: () => number, w: number, h: number, others: Array<Fish>, self?: Fish) {
 	if (rand() < 0.12) {
 		const a = from.heading + (rand() - 0.5) * 1.0;
 		return { x: from.x + Math.cos(a) * (w + h), y: from.y + Math.sin(a) * (w + h), exiting: true };
@@ -218,7 +218,7 @@ export function startle(f: Fish, awayX: number, awayY: number, rand: () => numbe
 	f.modeLeft = 0.4 + rand() * 0.3;
 }
 
-export function stepFish(f: Fish, dt: number, speedMul: number, world: World, layer: Fish[]) {
+export function stepFish(f: Fish, dt: number, speedMul: number, world: World, layer: Array<Fish>) {
 	const { w, h, rand } = world;
 	const m = MOTION[f.species];
 	const L = f.length;

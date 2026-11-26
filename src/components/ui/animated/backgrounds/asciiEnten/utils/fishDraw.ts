@@ -201,7 +201,7 @@ export function drawButterfly(ctx: CanvasRenderingContext2D, sh: Fish) {
 		ctx.closePath();
 	};
 	const lit = 0.05 * Math.abs(roll);
-	const bands: [number, number, number, number, number][] = [
+	const bands: Array<[number, number, number, number, number]> = [
 		[1, 0, BF_BODY, 0, 0.46],
 		[0.7, 0.01, BF_BODY * 0.92, 0.12, 0.64 + lit],
 		[0.42, 0.04, BF_BODY * 0.76, 0.22, 0.83 + lit],
@@ -440,7 +440,7 @@ export function drawFish(ctx: CanvasRenderingContext2D, sh: Fish, useDepth: bool
 
 	// ---- body: shaded in bands for volume (dark flanks → lit back)
 	const lit = 0.05 * Math.abs(roll);
-	const bands: [number, number, number, number, number][] = [
+	const bands: Array<[number, number, number, number, number]> = [
 		// scale, s0, s1, highlight shift, shade
 		[1, 0, SPINE_MAX, 0, 0.44],
 		[0.7, 0.02, 0.82, 0.12, 0.62 + lit],

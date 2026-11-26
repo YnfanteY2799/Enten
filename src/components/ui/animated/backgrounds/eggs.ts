@@ -19,7 +19,7 @@ export interface Blade {
 	ink: RGB;
 }
 /** The enchanted blades (妖刀) of Kagurabachi, in the order the egg cycles through them. */
-export const BLADES: Blade[] = [
+export const BLADES: Array<Blade> = [
 	{ id: "enten", kanji: "淵天", name: "Enten", note: "the seventh blade · goldfish: Kuro, Aka, Nishiki", ink: [214, 52, 46] },
 	{ id: "kuregumo", kanji: "刳雲", name: "Kuregumo · Cloud Gouger", note: "lightning, ice and mist: Mei, Yui, Kou", ink: [150, 196, 255] },
 	{ id: "magatsumi", kanji: "勾罪", name: "Magatsumi · Shinuchi", note: "spider, insects and Malediction flowers", ink: [196, 40, 70] },
@@ -40,8 +40,8 @@ export const ROKUHIRA: Blade = {
 	ink: [255, 156, 72],
 };
 
-export function resolveBlades(list?: readonly string[]): Blade[] {
-	if (!list?.length) return BLADES;
+export function resolveBlades(list: ReadonlyArray<string> = []): Array<Blade> {
+	if (!list.length) return BLADES;
 	const want = list.map((s) => s.toLowerCase());
 	const out = BLADES.filter((b) => want.some((w) => w === b.id || w === b.kanji || b.name.toLowerCase().includes(w)));
 	return out.length ? out : BLADES;
@@ -57,10 +57,12 @@ export function kanjiBitmap(ch: string, serif = false): Uint8Array {
 	if (bm) return bm;
 	const src = (serif ? KANJI_SERIF : KANJI_SANS)[ch] ?? KANJI_SANS[ch] ?? KANJI_SERIF[ch];
 	bm = new Uint8Array(KANJI_SIZE * KANJI_SIZE);
+
 	if (src) {
 		const bin = atob(src);
 		for (let i = 0; i < bm.length; i++) bm[i] = (bin.charCodeAt(i >> 3) >> (7 - (i & 7))) & 1;
 	}
+
 	bmCache.set(key, bm);
 	return bm;
 }
@@ -76,11 +78,18 @@ export interface KanjiTarget {
  * Exactly n fish targets spread evenly over the strokes of `chars` stacked vertically, each char `size` px square,
  * the column's top-left at (x0, y0). Centre-of-stroke points first, then a Poisson-style spacing, then farthest-point fill.
  */
-export function kanjiTargets(chars: string, n: number, x0: number, y0: number, size: number, seed = 1): { pts: KanjiTarget[]; spacing: number } {
+export function kanjiTargets(
+	chars: string,
+	n: number,
+	x0: number,
+	y0: number,
+	size: number,
+	seed = 1,
+): { pts: Array<KanjiTarget>; spacing: number } {
 	const N = KANJI_SIZE;
 	const k = size / N;
 	type C = { x: number; y: number; d: number; th: number };
-	const cands: C[] = [];
+	const cands: Array<C> = [];
 	[...chars].forEach((ch, ci) => {
 		const bm = kanjiBitmap(ch);
 		const at = (x: number, y: number) => (x < 0 || y < 0 || x >= N || y >= N ? 0 : bm[y * N + x]);
@@ -114,8 +123,8 @@ export function kanjiTargets(chars: string, n: number, x0: number, y0: number, s
 	cands.sort((a, b) => b.d - a.d);
 	const pick = (minD: number) => {
 		const cell = minD;
-		const grid = new Map<number, C[]>();
-		const out: C[] = [];
+		const grid = new Map<number, Array<C>>();
+		const out: Array<C> = [];
 		for (const c of cands) {
 			const gx = Math.floor(c.x / cell);
 			const gy = Math.floor(c.y / cell);
@@ -265,10 +274,10 @@ export interface FxBuf {
 	rows: number;
 	/** packed tile colour (r | g << 8 | b << 16), or -1 for none */
 	tile: Int32Array;
-	ch: string[];
+	ch: Array<string>;
 	ink: Uint8Array;
 	a: Float32Array;
-	touched: number[];
+	touched: Array<number>;
 }
 export function makeFxBuf(cols: number, rows: number): FxBuf {
 	const n = cols * rows;
@@ -778,7 +787,7 @@ export interface SwordCell {
 	along: number;
 }
 export interface SwordLayout {
-	cells: SwordCell[];
+	cells: Array<SwordCell>;
 	/** where the pheasant perches: just above the end of the tsuka (the kashira) */
 	perchX: number;
 	perchY: number;
@@ -896,10 +905,10 @@ export function entenSword(cx: number, cy: number, R: number, draw: number, cw: 
 	const c1 = Math.min(cols - 1, Math.ceil((Math.max(...ends.map((p) => p[0])) + pad) / cw));
 	const r0 = Math.max(0, Math.floor((Math.min(...ends.map((p) => p[1])) - pad) / ch));
 	const r1 = Math.min(rows - 1, Math.ceil((Math.max(...ends.map((p) => p[1])) + pad) / ch));
-	const cells: SwordCell[] = [];
+	const cells: Array<SwordCell> = [];
 	const N = 4;
-	const mats: (Mat | null)[] = new Array(N * N);
-	const alongs: number[] = new Array(N * N);
+	const mats: Array<Mat | null> = new Array(N * N);
+	const alongs: Array<number> = new Array(N * N);
 	for (let r = r0; r <= r1; r++)
 		for (let c = c0; c <= c1; c++) {
 			let cov = 0;

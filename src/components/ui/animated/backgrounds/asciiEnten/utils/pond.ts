@@ -73,12 +73,12 @@ export function layoutPond(seed: number, w: number, h: number, safe: SafeArea, c
 			break;
 		}
 	}
-	const lilies: Lily[] = [];
-	const reeds: Reed[] = [];
-	const rocks: Rock[] = [];
-	const seaweed: Reed[] = [];
-	const moss: Rock[] = [];
-	const sources: [number, number][] = [];
+	const lilies: Array<Lily> = [];
+	const reeds: Array<Reed> = [];
+	const rocks: Array<Rock> = [];
+	const seaweed: Array<Reed> = [];
+	const moss: Array<Rock> = [];
+	const sources: Array<[number, number]> = [];
 	const area = (w * h) / 1e6;
 	// per level: lily clusters per Mpx, min, max, spacing, pads base, pads range, flower chance (first pad, others)
 	const LILY = [
@@ -90,7 +90,7 @@ export function layoutPond(seed: number, w: number, h: number, safe: SafeArea, c
 
 	if (cfg.lilies) {
 		const clusters = clamp(Math.round(area * LILY[0]), LILY[1], LILY[2]);
-		const centers: [number, number][] = [];
+		const centers: Array<[number, number]> = [];
 		for (let c = 0; c < clusters; c++) {
 			for (let tries = 0; tries < 60; tries++) {
 				const x = w * (0.04 + rand() * 0.92);
@@ -143,7 +143,7 @@ export function layoutPond(seed: number, w: number, h: number, safe: SafeArea, c
 	}
 	if (cfg.reeds) {
 		// clumps rising from the bottom edge and the lower side edges
-		const spots: [number, number, number][] = [
+		const spots: Array<[number, number, number]> = [
 			[w * (0.04 + rand() * 0.1), h + 8, -Math.PI / 2 + 0.25],
 			[w * (0.86 + rand() * 0.1), h + 8, -Math.PI / 2 - 0.25],
 			[-8, h * (0.62 + rand() * 0.2), -1.0],
@@ -273,7 +273,7 @@ export const strandCode = (x0: number, y0: number, x1: number, y1: number) => {
 	return deg > 70 && deg < 110 ? 0 : deg >= 110 && deg < 155 ? 1 : deg > 25 && deg <= 70 ? 2 : 3;
 };
 
-export function drawStrands(ctx: CanvasRenderingContext2D, list: Reed[], kind: number, t: number, sway: number, freq: number, width: number) {
+export function drawStrands(ctx: CanvasRenderingContext2D, list: Array<Reed>, kind: number, t: number, sway: number, freq: number, width: number) {
 	for (const r of list) {
 		const segs = 6;
 		let x = r.x;
@@ -303,7 +303,7 @@ export function drawStrands(ctx: CanvasRenderingContext2D, list: Reed[], kind: n
 }
 
 /** Pond floor: caustics, seaweed, rocks, moss and ripples (all under the fish). */
-export function drawUnder(ctx: CanvasRenderingContext2D, pond: Pond, ripples: Ripple[], t: number, w: number, h: number) {
+export function drawUnder(ctx: CanvasRenderingContext2D, pond: Pond, ripples: Array<Ripple>, t: number, w: number, h: number) {
 	ctx.lineCap = "round";
 	if (pond.caustics) {
 		// drifting light lines (softened under the overlay by the renderer's feather, not clipped)
@@ -360,7 +360,7 @@ export function swell(x: number, y: number, t: number, mul: number) {
 }
 
 /** Above the fish: reeds, lily pads, flowers, drifting petals, the lantern. `sway` = px of swell on the pads. */
-export function drawOver(ctx: CanvasRenderingContext2D, pond: Pond, t: number, petals: Petal[], sway = 0, swayMul = 1) {
+export function drawOver(ctx: CanvasRenderingContext2D, pond: Pond, t: number, petals: Array<Petal>, sway = 0, swayMul = 1) {
 	// reeds: segmented stems; red channel carries the stroke direction for the glyph
 	ctx.lineCap = "round";
 	drawStrands(ctx, pond.reeds, K_REED, t, 0.05, 0.9, 6);

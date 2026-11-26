@@ -64,14 +64,14 @@ export interface Ripple {
 export interface Pond {
 	/** 0 none, 1 small, 2 medium, 3 full */
 	level: number;
-	lilies: Lily[];
-	reeds: Reed[];
-	rocks: Rock[];
-	seaweed: Reed[];
-	moss: Rock[];
+	lilies: Array<Lily>;
+	reeds: Array<Reed>;
+	rocks: Array<Rock>;
+	seaweed: Array<Reed>;
+	moss: Array<Rock>;
 	lantern: Lantern | null;
 	caustics: boolean;
-	sources: [number, number][];
+	sources: Array<[number, number]>;
 }
 
 export const EMPTY_POND: Pond = { level: 0, lilies: [], reeds: [], rocks: [], seaweed: [], moss: [], lantern: null, caustics: false, sources: [] };

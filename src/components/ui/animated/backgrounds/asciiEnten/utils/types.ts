@@ -78,7 +78,7 @@ export interface KanjiEggOptions {
 	/** ms of no pointer, key, wheel, scroll or touch activity before the minnows start forming kanji (default 15000) */
 	idleMs?: number;
 	/** which blades, in order (ids 'enten' | 'kuregumo' | 'magatsumi' | 'kumeyuri' | 'tobimune' | 'koyoi', names or kanji); default all six */
-	blades?: string[];
+	blades?: Array<string>;
 	/**
 	 * when the egg may run: 'variant-full' (default: variant="full", or any variant with minnow schools when kanjiEgg
 	 * is passed explicitly), 'water-high' (whenever waterIntensity="high"), 'always' (any variant except Enten)
@@ -143,7 +143,7 @@ export interface AsciiSharksProps {
 	/** Enten: orbit direction on screen (default 'cw', clockwise). */
 	entenDirection?: "cw" | "ccw";
 	/** Enten: the koi, evenly spaced on the circle (2 or 3; default ['aka', 'kohaku', 'karasu']). */
-	entenKoi?: readonly KoiVariety[];
+	entenKoi?: ReadonlyArray<KoiVariety>;
 	/**
 	 * Frogs hop onto the lily pads and rocks once the page has been idle a while,
 	 * blink, croak and hop around, and leave as soon as there is activity again.
@@ -203,11 +203,11 @@ export interface AsciiSharksProps {
 	minLength?: number;
 	maxLength?: number;
 	/** Shark species to draw from; repeated entries weight the pick. */
-	species?: FishSpecies[];
+	species?: Array<FishSpecies>;
 	/** Glyphs for dense / medium / sparse tiles. */
 	glyphs?: { dense: string; medium: string; light: string; edge: string };
 	/** Occasional glyph / tile accent colors. */
-	accentColors?: string[];
+	accentColors?: Array<string>;
 	/** Fraction of tiles that get an accent glyph (0..1). */
 	accentChance?: number;
 	/** Fish at different depths: deeper = dimmer and slightly slimmer (default true). */

@@ -1,7 +1,7 @@
 import type { RGB } from "@/components/ui/animated/backgrounds/asciiEnten/utils/types.ts";
 
 /** ink of the three finale columns: vermilion (vengeance), steel (sword), jade (peace) */
-export const FIN_TINT: RGB[] = [
+export const FIN_TINT: Array<RGB> = [
 	[0.93, 0.32, 0.22],
 	[0.86, 0.9, 0.96],
 	[0.58, 0.86, 0.7],
