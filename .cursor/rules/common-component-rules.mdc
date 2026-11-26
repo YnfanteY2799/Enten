@@ -64,6 +64,9 @@ Early `return` where the guard exists. Hooks that still have to run sit **above*
 - Never define a component inside another component. React remounts it and resets its state on every parent render. Move it to module scope or its own file.
 - A component over 300 lines is too big. Split its sections into child components.
 - A pure helper (no state, props, or closure values) goes at module scope above the component, not inside the Functions band.
+- A static value (constant, lookup table, config object that uses no props or state) goes at module scope too, not rebuilt on every render.
+- A component above 15 cyclomatic or cognitive complexity has its branches extracted into child components or hooks.
+- A component file exports only components. Move other exports out so Fast Refresh keeps state.
 
 ## Functions and callbacks
 
