@@ -20,6 +20,9 @@ export function hash(n: number) {
 	return (x >>> 0) / 4294967296;
 }
 
+/** sub-cell samples per cell edge for the glyph raster */
+export const SUB = 2;
+
 export const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 
 export const smoothstep = (a: number, b: number, v: number) => {

@@ -1,8 +1,16 @@
-import { DEFAULT_ACCENTS, DEFAULT_ENTEN_KOI, DEFAULT_GLYPHS, DEFAULT_SAFE, SPECIES_PRESETS, VARIANT_PRESETS } from "./utils/presets.ts";
 import { startAsciiSharks } from "./utils/startAsciiSharks.ts";
 import { useEffect, useRef, type ReactNode } from "react";
 import { NEW_SPECIES } from "./utils/species.ts";
 import { resolveDecor } from "./utils/pond.ts";
+import {
+	DEFAULT_ENTEN_KOI,
+	DEFAULT_ACCENTS,
+	DEFAULT_SPECIES,
+	SPECIES_PRESETS,
+	VARIANT_PRESETS,
+	DEFAULT_GLYPHS,
+	DEFAULT_SAFE,
+} from "./utils/presets.ts";
 
 import type { LiveValues, SimState } from "./utils/startAsciiSharks.ts";
 import type { AsciiSharksProps } from "./utils/types.ts";
@@ -35,42 +43,42 @@ import type { AsciiSharksProps } from "./utils/types.ts";
 export default function AsciiSharks(props: AsciiSharksProps): ReactNode {
 	// Props
 	const {
-		variant = "small",
-		sharkCount,
-		koiCount,
-		schoolCount,
-		schoolSize,
-		speciesCounts,
-		ghostCount,
-		entenRadius,
-		entenSpeed = 62,
-		entenDirection = "cw",
-		kanjiEgg,
-		onEasterEgg,
-		species = ["hammerhead", "hammerhead", "reef", "leopard", "reef"],
 		gridColor = "rgba(255,255,255,0.055)",
 		accentColors = DEFAULT_ACCENTS,
 		entenKoi = DEFAULT_ENTEN_KOI,
+		species = DEFAULT_SPECIES,
 		safeArea = DEFAULT_SAFE,
 		glyphs = DEFAULT_GLYPHS,
 		waterIntensity = "low",
+		entenDirection = "cw",
 		appearOnIdle = false,
 		decorations = false,
 		accentChance = 0.06,
 		background = "#000",
 		interactive = false,
 		transitions = true,
+		variant = "small",
 		easterEgg = true,
+		entenSpeed = 62,
 		minLength = 320,
 		maxLength = 520,
 		cellHeight = 14,
 		water = "calm",
 		paused = false,
 		cellWidth = 9,
+		speciesCounts,
 		depth = true,
+		entenRadius,
+		onEasterEgg,
+		schoolCount,
+		sharkCount,
+		schoolSize,
+		ghostCount,
 		speed = 1,
-		seed = 7,
 		className,
+		seed = 7,
+		kanjiEgg,
+		koiCount,
 		style,
 	} = props;
 
@@ -128,17 +136,22 @@ export default function AsciiSharks(props: AsciiSharksProps): ReactNode {
 	// live-tunable values are read through a ref so prop changes don't restart the sim
 	const live = useRef<LiveValues>(liveValues);
 
-	// Effects
-	// committed renders only; declared before the sim effect so it sees fresh values on first run
-	useEffect(() => {
+	// Functions
+	function syncLiveValues(): void {
 		live.current = liveValues;
-	});
+	}
 
-	useEffect(() => {
+	function runSim(): (() => void) | undefined {
 		const canvas = canvasRef.current;
 		if (!canvas) return;
 		return startAsciiSharks({ canvas, live, simRef, countsKey, decorKey, speciesKey, cellWidth, cellHeight, minLength, maxLength, seed });
-	}, [countsKey, decorKey, cellWidth, cellHeight, minLength, maxLength, speciesKey, seed]);
+	}
+
+	// Effects
+	// committed renders only; declared before the sim effect so it sees fresh values on first run
+	useEffect(syncLiveValues);
+
+	useEffect(runSim, [countsKey, decorKey, cellWidth, cellHeight, minLength, maxLength, speciesKey, seed]);
 
 	return (
 		<canvas ref={canvasRef} aria-hidden="true" className={className} style={{ display: "block", width: "100%", height: "100%", ...style }} />

@@ -1,0 +1,272 @@
+import { DECOR_GLYPHS, DECOR_TINT, K_CATTAIL, K_CENTER, K_LILY, K_MOSS, K_PETAL, K_ROCK, REED_GLYPHS, SUBCELL_GLYPHS } from "./decorConsts.ts";
+import { FX_CHARS, FX_INKS } from "./eggs.ts";
+import { FIN_TINT } from "./finale.ts";
+import { FROG_GLYPHS } from "./frogs.ts";
+import { clamp } from "./math.ts";
+import { packColor } from "./packColor.ts";
+
+export interface GlyphSet {
+	dense: string;
+	medium: string;
+	light: string;
+	edge: string;
+}
+
+// Atlas ink indices: the first entries of BASE_INKS, in this order (9 was the frog ink, unused since frogs became sprites).
+export const BLACK = 0;
+export const WHITE = 1;
+export const REED = 2;
+export const RIPPLE = 3;
+export const BUBBLE = 4;
+export const SEAWEED = 5;
+export const CAUSTIC = 6;
+export const DRAGON = 7;
+export const WING = 8;
+export const WATER_INK = 10;
+export const RING_INK = 11;
+export const TONGUE_INK = 12;
+export const FLY_INK = 13;
+export const CREST_INK = 14;
+export const CREST_HI = 15;
+export const GLINT = 16;
+export const CAUSTIC_LT = 17;
+export const DROP_INK = 18;
+export const BIRD_EDGE = 19;
+export const BIRD_IRIS = 20;
+
+const BASE_INKS: ReadonlyArray<string> = [
+	"#000",
+	"#fff",
+	"rgb(105,175,125)",
+	"rgb(150,185,200)",
+	"rgb(180,214,228)",
+	"rgb(70,165,140)",
+	"rgb(165,212,232)",
+	"rgb(80,215,205)",
+	"rgb(205,228,240)",
+	"rgb(128,210,108)",
+	"rgb(92,150,165)",
+	"rgb(150,196,212)",
+	"rgb(255,120,140)",
+	"rgb(196,196,178)",
+	"rgb(64,168,184)",
+	"rgb(140,226,240)",
+	"rgb(236,252,255)",
+	"rgb(80,156,176)",
+	"rgb(186,234,246)",
+	"rgb(196,168,120)",
+	"rgb(150,124,255)",
+];
+
+export interface GlyphLayer {
+	/** The offscreen canvas the stamped glyphs are uploaded to; draw it over the tiles. */
+	readonly canvas: HTMLCanvasElement;
+	/** Atlas ink per decoration kind. */
+	readonly decorInk: Record<number, number>;
+	/** First atlas ink of the accent colours. */
+	readonly accentInk: number;
+	/** First atlas ink of the kanji border effects (eggs.ts FX_INKS). */
+	readonly fxInk0: number;
+	/** First atlas ink of the finale's three ink colours. */
+	readonly finInk0: number;
+	/** Rebuild the atlas when the pixel ratio, accent colours or glyph sets changed (or when `force`, e.g. once the font arrives). */
+	build(dpr: number, accentColors: ReadonlyArray<string>, glyphs: GlyphSet, force?: boolean): void;
+	/** Size the draw lists and the pixel buffer for a canvas of `width`×`height` device px holding `cells` cells. */
+	resize(width: number, height: number, cells: number): void;
+	/** Start a frame's draw list. */
+	begin(): void;
+	/** Queue one glyph at (x, y) CSS px; faint or unknown glyphs are dropped. */
+	put(ch: string, ink: number, x: number, y: number, alpha: number): void;
+	/** Everything queued after this may share a cell with a glyph already queued, so stamping clears the cell first. */
+	endCellPass(): void;
+	/** Stamp every queued glyph into the pixel buffer and upload it to `canvas`. */
+	flush(dpr: number): void;
+}
+
+/** Every glyph pre-rendered once per ink colour, then blitted from per-character coverage masks. */
+export function createGlyphLayer(cellWidth: number, cellHeight: number): GlyphLayer {
+	const atlas = document.createElement("canvas");
+	const layer = document.createElement("canvas");
+	const layerContext = layer.getContext("2d")!;
+	const decorInk: Record<number, number> = {};
+	const charIndex = new Map<string, number>();
+
+	let accentInk = 0;
+	let fxInk0 = 0;
+	let finInk0 = 0;
+	let atlasKey = "";
+	/** ink colours as little-endian RGB words, ready to OR with an alpha byte */
+	let inkRGB = new Uint32Array(0);
+	let aw = 1;
+	let ah = 1;
+	// sparse copy of the coverage masks: only covered pixels, so stamping skips the empty ~75% of each cell
+	let maskStart = new Int32Array(0);
+	let maskY = new Uint8Array(0);
+	let maskX = new Uint8Array(0);
+	let maskV = new Uint8Array(0);
+
+	// per-frame draw lists (filled during the cell pass, flushed afterwards)
+	let gX = new Float32Array(0);
+	let gY = new Float32Array(0);
+	let gC = new Uint16Array(0);
+	let gI = new Uint8Array(0);
+	let gA = new Uint8Array(0);
+	let gN = 0;
+	let gCellN = 0;
+	// a CPU pixel buffer the glyphs are stamped into, uploaded once per frame
+	let glyphImg = new ImageData(1, 1);
+	let glyph32 = new Uint32Array(0);
+	let stamped = new Int32Array(0); // top-left pixel offset of last frame's stamps, to clear just those
+	let stampedN = 0;
+
+	function build(dpr: number, accentColors: ReadonlyArray<string>, glyphs: GlyphSet, force = false): void {
+		const key = `${dpr}|${cellWidth}|${cellHeight}|${accentColors.join()}|${Object.values(glyphs).join()}`;
+		if (!force && key === atlasKey) return;
+		atlasKey = key;
+		const inks = [...BASE_INKS];
+		for (const k of [K_ROCK, K_CATTAIL, K_LILY, K_PETAL, K_CENTER, K_MOSS]) {
+			decorInk[k] = inks.length;
+			const t = DECOR_TINT[k];
+			inks.push(`rgb(${(t[0] * 255) | 0},${(t[1] * 255) | 0},${(t[2] * 255) | 0})`);
+		}
+		fxInk0 = inks.length;
+		inks.push(...FX_INKS);
+		finInk0 = inks.length;
+		for (const c of FIN_TINT) inks.push(`rgb(${(c[0] * 255) | 0},${(c[1] * 255) | 0},${(c[2] * 255) | 0})`);
+		accentInk = inks.length;
+		inks.push(...accentColors);
+		inkRGB = new Uint32Array(inks.map((c) => packColor(c) & 0xffffff));
+		const chars = new Set<string>(
+			[
+				...Object.values(glyphs),
+				...Object.values(DECOR_GLYPHS),
+				...REED_GLYPHS,
+				...SUBCELL_GLYPHS,
+				"o.O~-=+x|/\\*,^'≈·‿⌒<>v#()w_@&%8",
+				FROG_GLYPHS,
+				FX_CHARS,
+			]
+				.join("")
+				.split(""),
+		);
+		charIndex.clear();
+		for (const ch of chars) charIndex.set(ch, charIndex.size);
+		aw = Math.ceil(cellWidth * dpr);
+		ah = Math.ceil(cellHeight * dpr);
+		atlas.width = aw * charIndex.size;
+		atlas.height = ah;
+		const a = atlas.getContext("2d", { willReadFrequently: true })!;
+		a.clearRect(0, 0, atlas.width, atlas.height);
+		a.font = `600 ${Math.round(cellHeight * 0.84 * dpr)}px 'Geist Mono Variable', 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace`;
+		a.textAlign = "center";
+		a.textBaseline = "middle";
+		a.fillStyle = "#fff";
+		for (const [ch, k] of charIndex) a.fillText(ch, (k + 0.5) * aw, (cellHeight / 2 + 0.5) * dpr);
+		const d = a.getImageData(0, 0, atlas.width, ah).data;
+		// one coverage mask (aw×ah bytes) per character, rasterised once with the real font
+		const masks = new Uint8Array(charIndex.size * aw * ah);
+		for (let k = 0; k < charIndex.size; k++)
+			for (let y = 0; y < ah; y++) for (let x = 0; x < aw; x++) masks[(k * ah + y) * aw + x] = d[(y * atlas.width + k * aw + x) * 4 + 3];
+		let nz = 0;
+		for (let q = 0; q < masks.length; q++) if (masks[q]) nz++;
+		maskStart = new Int32Array(charIndex.size + 1);
+		maskY = new Uint8Array(nz);
+		maskX = new Uint8Array(nz);
+		maskV = new Uint8Array(nz);
+		let w = 0;
+		for (let k = 0; k < charIndex.size; k++) {
+			maskStart[k] = w;
+			for (let y = 0; y < ah; y++)
+				for (let x = 0; x < aw; x++) {
+					const m = masks[(k * ah + y) * aw + x];
+					if (m) {
+						maskY[w] = y;
+						maskX[w] = x;
+						maskV[w++] = m;
+					}
+				}
+		}
+		maskStart[charIndex.size] = w;
+	}
+
+	function resize(width: number, height: number, cells: number): void {
+		const n = cells + 1024;
+		gX = new Float32Array(n);
+		gY = new Float32Array(n);
+		gC = new Uint16Array(n);
+		gI = new Uint8Array(n);
+		gA = new Uint8Array(n);
+		layer.width = width;
+		layer.height = height;
+		glyphImg = new ImageData(width, height);
+		glyph32 = new Uint32Array(glyphImg.data.buffer);
+		stamped = new Int32Array(n);
+		stampedN = 0;
+	}
+
+	function begin(): void {
+		gN = 0;
+	}
+
+	function put(ch: string, ink: number, x: number, y: number, alpha: number): void {
+		const k = charIndex.get(ch);
+		const lv = Math.round(clamp(alpha, 0, 1) * 255);
+		if (k === undefined || lv < 3 || gN >= gX.length) return;
+		gX[gN] = x;
+		gY[gN] = y;
+		gC[gN] = k;
+		gI[gN] = ink;
+		gA[gN] = lv;
+		gN++;
+	}
+
+	function endCellPass(): void {
+		gCellN = gN;
+	}
+
+	function flush(dpr: number): void {
+		// stamp glyphs into the pixel buffer (cells never overlap, so plain writes, no blending)
+		const CW = layer.width;
+		const CH = layer.height;
+		for (let k = 0; k < stampedN; k++) {
+			const o = stamped[k];
+			for (let yy = 0; yy < ah; yy++) glyph32.fill(0, o + yy * CW, o + yy * CW + aw);
+		}
+		stampedN = 0;
+		for (let k = 0; k < gN; k++) {
+			const ox = Math.round(gX[k] * dpr);
+			const oy = Math.round(gY[k] * dpr);
+			if (ox < 0 || oy < 0 || ox + aw > CW || oy + ah > CH) continue;
+			const o = oy * CW + ox;
+			stamped[stampedN++] = o;
+			// glyphs added after the cell pass (bubbles, dragonflies) may share a cell: clear it first
+			if (k >= gCellN) for (let yy = 0; yy < ah; yy++) glyph32.fill(0, o + yy * CW, o + yy * CW + aw);
+			const rgbw = inkRGB[gI[k]];
+			const al = gA[k] + 1;
+			const ch0 = gC[k];
+			for (let q = maskStart[ch0], qe = maskStart[ch0 + 1]; q < qe; q++)
+				glyph32[o + maskY[q] * CW + maskX[q]] = (rgbw | (((maskV[q] * al) >> 8) << 24)) >>> 0;
+		}
+		layerContext.putImageData(glyphImg, 0, 0);
+	}
+
+	return {
+		canvas: layer,
+		decorInk,
+		get accentInk(): number {
+			return accentInk;
+		},
+		get fxInk0(): number {
+			return fxInk0;
+		},
+		get finInk0(): number {
+			return finInk0;
+		},
+		build,
+		resize,
+		begin,
+		put,
+		endCellPass,
+		flush,
+	};
+}

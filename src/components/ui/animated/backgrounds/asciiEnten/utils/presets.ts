@@ -1,4 +1,4 @@
-import type { AsciiSharksVariant, KoiVariety, NewFishSpecies, SafeArea } from "../utils/types.ts";
+import type { AsciiSharksVariant, FishSpecies, KoiVariety, NewFishSpecies, SafeArea } from "../utils/types.ts";
 
 type TVariantPresets = Record<
 	AsciiSharksVariant,
@@ -21,6 +21,7 @@ export const SPECIES_PRESETS: Record<AsciiSharksVariant, Partial<Record<NewFishS
 	enten: {},
 };
 
+export const DEFAULT_SPECIES: Array<FishSpecies> = ["hammerhead", "hammerhead", "reef", "leopard", "reef"];
 export const DEFAULT_ACCENTS = ["#8b6cff", "#5b5bf0", "#3fd68f", "#2fc9b8", "#f0506e", "#e8c547", "#e0884a"];
 export const DEFAULT_GLYPHS = { dense: "@8#%X8", medium: "%SXtS%", light: "t%S;:", edge: ".,':;`" };
 export const DEFAULT_ENTEN_KOI: ReadonlyArray<KoiVariety> = ["aka", "kohaku", "karasu"];
