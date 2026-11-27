@@ -6,17 +6,17 @@
   "tailwind": {
     "config": "",
     "css": "src/css/App.css",
-    "baseColor": "zinc",
     "cssVariables": true,
+    "baseColor": "zinc",
     "prefix": ""
   },
   "iconLibrary": "phosphor",
   "rtl": true,
   "aliases": {
     "components": "@/components",
-    "utils": "@/lib/utils",
+    "utils": "@/utils",
     "ui": "@/components/ui",
-    "lib": "@/lib",
+    "lib": "@/utils/functions",
     "hooks": "@/hooks"
   },
   "menuColor": "default-translucent",
