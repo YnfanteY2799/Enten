@@ -100,7 +100,9 @@ export function makeFish(
 					? 0.15 + rand() * 0.4
 					: species === "cod"
 						? 0.35 + rand() * 0.2
-						: 0.1 + rand() * 0.45,
+						: species === "rainbow"
+							? rand() * 0.15
+							: 0.1 + rand() * 0.45,
 		brake: 0,
 		prevV: speed,
 		orbit: null,
@@ -181,13 +183,13 @@ export function nextMode(f: Fish, rand: () => number) {
 	const koi = koiLike(f.species) || f.species === "cod";
 	if (f.mode === "burst") {
 		f.mode = "glide";
-		f.modeLeft = f.kjExit ? 0.3 + rand() * 0.4 : koi ? 1.1 + rand() * 1.8 : 0.35 + rand() * 0.6;
-	} else if (f.mode === "glide" && !f.kjExit && rand() < m.hoverChance) {
+		f.modeLeft = f.departing ? 0.3 + rand() * 0.4 : koi ? 1.1 + rand() * 1.8 : 0.35 + rand() * 0.6;
+	} else if (f.mode === "glide" && !f.departing && rand() < m.hoverChance) {
 		f.mode = "hover";
 		f.vTarget = 3 + rand() * 6;
 		f.modeLeft = (2.5 + rand() * 4) * f.pers;
 		// a hovering koi sometimes rises to gulp at the surface
-		if (koi && !f.nibble && !f.kjExit && rand() < 0.35)
+		if (koi && !f.nibble && !f.departing && rand() < 0.35)
 			f.nibble = { x: f.x, y: f.y, px: NaN, py: NaN, left: f.modeLeft, feeding: true, gulp: 0.3, age: 0 };
 	} else if (f.mode === "glide" && koi && rand() < 0.35) {
 		f.mode = "cruise";
@@ -340,7 +342,7 @@ export function stepFish(f: Fish, dt: number, speedMul: number, world: World, la
 			}
 		}
 		// (a fish on its way out of the pond heads there firmly)
-		if (!f.nibble) add(f.tx - f.x, f.ty - f.y, f.kjExit ? 2.6 : f.mode === "hover" ? 0.25 : 1);
+		if (!f.nibble) add(f.tx - f.x, f.ty - f.y, f.departing ? 2.6 : f.mode === "hover" ? 0.25 : 1);
 	}
 	const nb = f.nibble;
 	if (nb) {
@@ -454,7 +456,7 @@ export function stepFish(f: Fish, dt: number, speedMul: number, world: World, la
 				const R = 460 * f.pers;
 				if (d < R) {
 					if (pv > 700 && d < 220 && f.scatterLeft <= 0) startle(f, p.x, p.y, rand, 0.4);
-					else if (pv < 450 && !f.nibble && !f.kjExit) {
+					else if (pv < 450 && !f.nibble && !f.departing) {
 						if (d > L * 0.55) add(p.x - f.x, p.y - f.y, 0.5 + 1.4 * (1 - d / R));
 						else add(f.x - p.x, f.y - p.y, 0.8);
 						if (d < L * 1.3 && f.mode !== "glide") f.vTarget = Math.min(f.vTarget, 6 + d * 0.08);

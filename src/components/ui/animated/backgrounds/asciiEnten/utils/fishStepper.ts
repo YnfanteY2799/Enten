@@ -21,10 +21,9 @@ export interface FishStepperEnv {
 	pond: () => Pond;
 	/** rocks and pads */
 	obstacles: () => Array<Obstacle>;
-	/** the kanji formation's no-go circles (none while it is off) */
-	kanjiObstacles: () => Array<Obstacle>;
 	stepLeap: (f: Fish, dt: number, speedMul: number) => void;
-	stepKanjiFish: (f: Fish, dt: number, speedMul: number) => void;
+	/** blades egg: a rainbow fish circling Magatsumi */
+	stepGuest: (f: Fish, dt: number, speedMul: number) => void;
 	width: () => number;
 	height: () => number;
 	/** simulation seconds */
@@ -82,6 +81,27 @@ export function createFishStepper(env: FishStepperEnv): FishStepper {
 		bodyUpdate(f, dt, speedMul, 0.5, false, false);
 	};
 
+	/** a small orbit round a point (f.circle): each fish holds its own lane, a little ahead of where it is */
+	const stepCircle = (f: Fish, dt: number, speedMul: number) => {
+		const o = f.circle!;
+		const sd = dt * speedMul;
+		const px = f.x;
+		const py = f.y;
+		o.ang += o.dir * (46 / ((o.rx + o.ry) / 2)) * sd * (0.9 + 0.2 * (o.lane - 1));
+		const rr = o.lane * (1 + 0.05 * Math.sin(env.time() * 0.6 + o.lane * 17));
+		const tx = o.cx + Math.cos(o.ang + o.dir * 0.3) * o.rx * rr;
+		const ty = o.cy + Math.sin(o.ang + o.dir * 0.3) * o.ry * rr;
+		const dist = Math.hypot(tx - f.x, ty - f.y);
+		const dh = wrapAngle(Math.atan2(ty - f.y, tx - f.x) - f.heading);
+		f.heading += clamp(dh, -3 * sd, 3 * sd);
+		const v = clamp(dist * 1.2, 30, 120);
+		f.x += Math.cos(f.heading) * v * sd;
+		f.y += Math.sin(f.heading) * v * sd;
+		f.angVel += (dh / Math.max(dt, 1e-3) / Math.max(speedMul, 0.05) - f.angVel) * Math.min(1, dt * 6);
+		f.v = Math.hypot(f.x - px, f.y - py) / Math.max(sd, 1e-4);
+		bodyUpdate(f, dt, speedMul, 0.6, false, false);
+	};
+
 	const stepEnten = (f: Fish, dt: number, speedMul: number) => {
 		const o = f.orbit!;
 		const g = orbitGeom();
@@ -113,13 +133,12 @@ export function createFishStepper(env: FishStepperEnv): FishStepper {
 	};
 
 	const prepare = (dt: number, speedMul: number): void => {
-		const kObs = env.kanjiObstacles();
 		world = {
 			w: env.width(),
 			h: env.height(),
 			rand,
 			schools,
-			obstacles: kObs.length ? [...env.obstacles(), ...kObs] : env.obstacles(),
+			obstacles: env.obstacles(),
 			pointer: live.current.interactive ? pointer : null,
 			pads: env.pond().lilies,
 			current,
@@ -183,19 +202,12 @@ export function createFishStepper(env: FishStepperEnv): FishStepper {
 	const stepAll = (dt: number, speedMul: number): void => {
 		for (const list of [fish, ghosts]) {
 			for (const s of list) {
-				if (s.carried) continue;
+				if (s.carried || s.grabbed || s.hooked) continue;
 				if (s.leap) env.stepLeap(s, dt, speedMul);
-				else if (s.kj) env.stepKanjiFish(s, dt, speedMul);
 				else if (s.orbit) stepEnten(s, dt, speedMul);
+				else if (s.rainbow?.circling) env.stepGuest(s, dt, speedMul);
+				else if (s.circle) stepCircle(s, dt, speedMul);
 				else stepFish(s, dt, speedMul, world, list);
-				if (s.lenTo !== undefined) {
-					// back to full size after the kanji egg
-					s.length += (s.lenTo - s.length) * Math.min(1, dt * 1.2);
-					if (Math.abs(s.lenTo - s.length) < 0.5) {
-						s.length = s.lenTo;
-						s.lenTo = undefined;
-					}
-				}
 				// slow drift up and down in the water column
 				s.depth = clamp(s.depthBase + 0.12 * Math.sin(env.time() * 0.06 + s.length), 0, 1) * (1 - s.surface);
 			}
@@ -206,11 +218,13 @@ export function createFishStepper(env: FishStepperEnv): FishStepper {
 			};
 			for (let k = 0; k < list.length; k++) {
 				const s = list[k];
-				if (s.orbit || s.carried || s.kj) continue;
-				if (s.kjExit) {
+				if (s.orbit || s.carried || s.grabbed || s.hooked) continue;
+				if (s.departing) {
 					if (out(s)) list.splice(k--, 1);
 					continue;
 				}
+				// the blades egg's rainbow fish come and go with the egg, never respawned
+				if (s.rainbow || s.circle) continue;
 				if (s.group < 0) {
 					if (out(s)) {
 						const sp = s.ghost || isShark(s.species) ? sharkSpecies[Math.floor(rand() * sharkSpecies.length)] : s.species;

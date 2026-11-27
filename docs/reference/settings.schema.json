@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "enten-settings.schema.json",
+  "title": "Enten settings.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "mode", "theme", "sidebar", "folders", "safety"],
+  "properties": {
+    "schema": { "const": 1 },
+    "setupDone": { "type": "boolean", "default": false },
+    "mode": { "enum": ["anime", "manga"] },
+    "theme": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["base", "palette"],
+      "properties": {
+        "base": { "enum": ["light", "dark", "system"] },
+        "palette": { "enum": ["shu", "ai", "matcha", "sakura", "kinzumi"] }
+      }
+    },
+    "sidebar": { "enum": ["expanded", "collapsed"], "default": "expanded" },
+    "locale": { "type": "string", "default": "en" },
+    "folders": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["anime", "manga"],
+      "properties": {
+        "anime": { "type": "string" },
+        "manga": { "type": "string" }
+      }
+    },
+    "safety": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level"],
+      "properties": {
+        "level": { "enum": ["strict", "balanced", "off"], "default": "balanced" },
+        "scanEnabled": { "type": "boolean", "default": true },
+        "blocklistUrls": { "type": "array", "items": { "type": "string" }, "default": [] }
+      }
+    },
+    "downloads": {
+      "type": "object",
+      "properties": {
+        "maxActive": { "type": "integer", "default": 3, "minimum": 1 },
+        "seedRatio": { "type": "number", "default": 1.0 },
+        "seedHours": { "type": "number", "default": 48 },
+        "port": { "type": "integer" },
+        "upnp": { "type": "boolean", "default": true },
+        "bindInterface": { "type": ["string", "null"] },
+        "limitDownKbps": { "type": ["integer", "null"] },
+        "limitUpKbps": { "type": ["integer", "null"] }
+      }
+    },
+    "bandwidth": { "type": "object" },
+    "player": { "type": "object" },
+    "reader": { "type": "object" },
+    "notifications": { "type": "object" },
+    "updates": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean", "default": true },
+        "channel": { "enum": ["stable", "beta"], "default": "stable" }
+      }
+    },
+    "nsfwSources": { "type": "boolean", "default": false }
+  }
+}

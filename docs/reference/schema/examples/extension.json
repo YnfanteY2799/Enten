@@ -1,0 +1,18 @@
+{
+  "$schema": "../source-manifest.v1.json",
+  "schema": 1,
+  "id": "example.lumiere",
+  "name": "Lumière",
+  "description": "Needs a signed request token per search, so it ships as a sandboxed WASM plugin (Later).",
+  "version": "0.6.4",
+  "minApp": "1.2.0",
+  "mode": "anime",
+  "lang": "fr",
+  "type": "extension",
+  "icon": { "glyph": "Lu", "hue": 260 },
+  "endpoints": { "base": "https://lumiere.example" },
+  "permissions": { "hosts": ["lumiere.example", "api.lumiere.example"] },
+  "wasm": { "module": "lumiere.wasm", "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "abi": "enten:source@1" },
+  "capabilities": ["search", "rss", "infohash", "magnet", "seeders", "size"],
+  "limits": { "rps": 1, "timeoutMs": 4000 }
+}

@@ -324,6 +324,11 @@ export function drawUnder(ctx: CanvasRenderingContext2D, pond: Pond, ripples: Ar
 	}
 	if (pond.seaweed.length) drawStrands(ctx, pond.seaweed, K_SEAWEED, t, 0.11, 1.15, 5);
 	for (const r of pond.rocks) {
+		// a darker underside, the stone, then its lit top
+		ctx.fillStyle = decoFill(Math.max(0.08, r.shade - 0.1), K_ROCK);
+		ctx.beginPath();
+		ctx.ellipse(r.x + r.rx * 0.08, r.y + r.ry * 0.14, r.rx, r.ry, r.rot, 0, Math.PI * 2);
+		ctx.fill();
 		ctx.fillStyle = decoFill(r.shade, K_ROCK);
 		ctx.beginPath();
 		ctx.ellipse(r.x, r.y, r.rx, r.ry, r.rot, 0, Math.PI * 2);
@@ -370,22 +375,37 @@ export function drawOver(ctx: CanvasRenderingContext2D, pond: Pond, t: number, p
 		const x = l.x + bob * 2.5 + sw * sway;
 		const y = l.y + Math.cos(t * 0.27 + l.phase) * 2 + sw * sway * 0.6;
 		const rot = l.rot + bob * 0.12 + sw * 0.03 * sway;
-		// pad with a notch
-		ctx.fillStyle = decoFill(0.42, K_LILY);
+		// pad with a notch: a dark rim, the body, a lighter heart, a few veins and a highlight
+		ctx.fillStyle = decoFill(0.36, K_LILY);
 		ctx.beginPath();
 		ctx.moveTo(x, y);
-		ctx.arc(x, y, l.r, rot + 0.32, rot + Math.PI * 2 - 0.32);
+		ctx.arc(x, y, l.r, rot + 0.3, rot + Math.PI * 2 - 0.3);
 		ctx.closePath();
 		ctx.fill();
-		ctx.fillStyle = decoFill(0.56, K_LILY);
+		ctx.fillStyle = decoFill(0.54, K_LILY);
 		ctx.beginPath();
 		ctx.moveTo(x, y);
-		ctx.arc(x, y, l.r * 0.66, rot + 0.5, rot + Math.PI * 2 - 0.5);
+		ctx.arc(x, y, l.r * 0.84, rot + 0.42, rot + Math.PI * 2 - 0.42);
 		ctx.closePath();
 		ctx.fill();
-		ctx.fillStyle = decoFill(0.68, K_LILY);
+		ctx.fillStyle = decoFill(0.64, K_LILY);
 		ctx.beginPath();
-		ctx.ellipse(x - l.r * 0.2, y - l.r * 0.2, l.r * 0.28, l.r * 0.22, rot, 0, Math.PI * 2);
+		ctx.moveTo(x, y);
+		ctx.arc(x, y, l.r * 0.52, rot + 0.6, rot + Math.PI * 2 - 0.6);
+		ctx.closePath();
+		ctx.fill();
+		ctx.strokeStyle = decoFill(0.44, K_LILY);
+		ctx.lineWidth = Math.max(2, l.r * 0.07);
+		ctx.beginPath();
+		for (let v = 1; v < 6; v++) {
+			const a = rot + (v / 6) * Math.PI * 2;
+			ctx.moveTo(x + Math.cos(a) * l.r * 0.18, y + Math.sin(a) * l.r * 0.18);
+			ctx.lineTo(x + Math.cos(a) * l.r * 0.8, y + Math.sin(a) * l.r * 0.8);
+		}
+		ctx.stroke();
+		ctx.fillStyle = decoFill(0.74, K_LILY);
+		ctx.beginPath();
+		ctx.ellipse(x - l.r * 0.28, y - l.r * 0.3, l.r * 0.22, l.r * 0.14, rot, 0, Math.PI * 2);
 		ctx.fill();
 		const f = l.flower;
 		if (f) {
@@ -402,7 +422,12 @@ export function drawOver(ctx: CanvasRenderingContext2D, pond: Pond, t: number, p
 					ctx.fill();
 				}
 			};
-			if (open > 0.45) petalRing(8, f.r * 0.62 * open, f.r * 0.55 * open, f.r * 0.3, 0, 0.72);
+			// a dark ring of shade under the flower, so it stands off its pad
+			ctx.fillStyle = decoFill(0.2, K_LILY);
+			ctx.beginPath();
+			ctx.arc(fx, fy + 2, f.r * (open > 0.45 ? 1.15 * open + 0.1 : 0.9), 0, Math.PI * 2);
+			ctx.fill();
+			if (open > 0.45) petalRing(8, f.r * 0.62 * open, f.r * 0.55 * open, f.r * 0.3, 0, 0.66);
 			petalRing(6, f.r * 0.36 * Math.max(0.45, open), f.r * 0.42 * Math.max(0.6, open), f.r * 0.26, 0.4, 0.92);
 			ctx.fillStyle = decoFill(0.95, K_CENTER);
 			ctx.beginPath();

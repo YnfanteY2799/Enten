@@ -3,5 +3,5 @@ import AsciiSharks from "@/components/ui/animated/backgrounds/asciiEnten/index.t
 import type { ReactNode } from "react";
 
 export default function SplashPage(): ReactNode {
-	return <AsciiSharks variant="small" decorations="medium" />;
+	return <AsciiSharks variant="enten" decorations="full" />;
 }

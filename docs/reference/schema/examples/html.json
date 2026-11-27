@@ -1,0 +1,39 @@
+{
+  "$schema": "../source-manifest.v1.json",
+  "schema": 1,
+  "id": "example.tankobon",
+  "name": "Tankōbon Index",
+  "description": "Scanlated and digital manga volumes and chapters.",
+  "version": "2.1.0",
+  "minApp": "0.6.0",
+  "mode": "manga",
+  "lang": "en",
+  "type": "html",
+  "icon": { "glyph": "Tk", "hue": 150 },
+  "endpoints": {
+    "base": "https://tankobon.example",
+    "search": "{base}/search?q={query}&cat={category}&p={page}",
+    "rss": "{base}/feed.xml?cat={category}"
+  },
+  "request": { "accept": "text/html" },
+  "categories": [
+    { "id": "lit-en", "label": "English-translated", "default": true },
+    { "id": "lit-raw", "label": "Raw" }
+  ],
+  "fields": {
+    "items": "table.results > tbody > tr",
+    "title": { "selector": "td.name a:not(.comments)", "attr": "title", "transform": ["trim"] },
+    "magnet": { "selector": "td.links a[href^='magnet:']", "attr": "href" },
+    "infohash": { "selector": "td.links a[href^='magnet:']", "attr": "href", "transform": ["magnet_to_infohash"] },
+    "torrent": { "selector": "td.links a[href$='.torrent']", "attr": "href", "transform": ["absolute_url"] },
+    "size": { "selector": "td.size", "transform": ["size"] },
+    "seeders": { "selector": "td.seeders", "transform": ["int"] },
+    "leechers": { "selector": "td.leechers", "transform": ["int"] },
+    "published": { "selector": "td.date", "attr": "data-timestamp", "transform": ["unix"] },
+    "trusted": { "selector": ":scope", "attr": "class", "regex": "\\b(trusted)\\b", "transform": ["bool"], "truthy": ["trusted"] },
+    "details": { "selector": "td.name a:not(.comments)", "attr": "href", "transform": ["absolute_url"] }
+  },
+  "pagination": { "style": "page", "start": 1, "pageSize": 75, "maxPages": 2 },
+  "capabilities": ["search", "rss", "infohash", "magnet", "torrent", "seeders", "leechers", "size", "trusted", "paging", "details"],
+  "limits": { "rps": 0.5, "timeoutMs": 5000, "cacheSec": 120 }
+}

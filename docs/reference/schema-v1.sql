@@ -1,0 +1,316 @@
+-- 0001_init.sql  ·  Enten schema v1
+-- Canonical copy of SPEC-technical.md §17.4, with one correction:
+-- sources.mode MAY be 'both' (a single installed plugin used in both modes).
+-- series.mode remains 'anime' | 'manga' only.
+-- Safety tables are in schema-v2-safety.sql (migration 0002).
+
+-- 0001_init.sql  ·  Enten schema v1 (draft)
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE schema_migrations (            -- mirrored by sqlx's _sqlx_migrations
+  version     INTEGER PRIMARY KEY,
+  name        TEXT NOT NULL,
+  checksum    BLOB NOT NULL,
+  applied_at  INTEGER NOT NULL
+);
+
+-- ── catalogue ───────────────────────────────────────────────────────────
+CREATE TABLE series (
+  id              INTEGER PRIMARY KEY,
+  mode            TEXT NOT NULL CHECK (mode IN ('anime','manga')),
+  anilist_id      INTEGER UNIQUE,
+  mal_id          INTEGER,
+  kitsu_id        INTEGER,
+  format          TEXT,                     -- TV, ONA, MOVIE, MANGA, ONE_SHOT…
+  title_romaji    TEXT NOT NULL,
+  title_english   TEXT,
+  title_native    TEXT,
+  title_user      TEXT,                     -- user override, shown first if set
+  synonyms        TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(synonyms)),
+  status          TEXT,                     -- RELEASING, FINISHED, NOT_YET_RELEASED, HIATUS, CANCELLED
+  season          TEXT, season_year INTEGER,
+  total_units     INTEGER,                  -- episodes or chapters, if known
+  total_volumes   INTEGER,
+  cover_url       TEXT, banner_url TEXT, cover_color TEXT,
+  palette         TEXT CHECK (palette IS NULL OR json_valid(palette)),   -- art palette for Ambient
+  country         TEXT,                     -- JP, KR, CN… (reader default)
+  next_airing_at  INTEGER, next_airing_unit REAL,
+  incognito       INTEGER NOT NULL DEFAULT 0,          -- F30
+  metadata_json   TEXT CHECK (metadata_json IS NULL OR json_valid(metadata_json)),
+  metadata_at     INTEGER,                  -- AniList cache time (24 h TTL)
+  created_at      INTEGER NOT NULL, updated_at INTEGER NOT NULL
+);
+CREATE INDEX series_mode_title ON series(mode, title_romaji);
+CREATE INDEX series_mal   ON series(mal_id)   WHERE mal_id   IS NOT NULL;
+CREATE INDEX series_kitsu ON series(kitsu_id) WHERE kitsu_id IS NOT NULL;
+
+CREATE TABLE series_aliases (               -- title-matching overrides (F2)
+  normalized  TEXT NOT NULL, series_id INTEGER NOT NULL REFERENCES series(id) ON DELETE CASCADE,
+  source      TEXT NOT NULL DEFAULT 'user', -- user | auto
+  PRIMARY KEY (normalized, series_id)
+);
+
+CREATE TABLE units (                        -- episodes, chapters, volumes
+  id          INTEGER PRIMARY KEY,
+  series_id   INTEGER NOT NULL REFERENCES series(id) ON DELETE CASCADE,
+  kind        TEXT NOT NULL CHECK (kind IN ('episode','chapter','volume','special')),
+  number      REAL NOT NULL,                -- 170.5 allowed
+  volume      INTEGER,                      -- chapter → volume link when known
+  title       TEXT,
+  aired_at    INTEGER,
+  duration_s  INTEGER,
+  marker      TEXT CHECK (marker IN ('canon','filler','recap','mixed')),   -- F27, NULL = unknown
+  marker_src  TEXT,                         -- 'user' | community-list id
+  UNIQUE (series_id, kind, number)
+);
+CREATE INDEX units_series ON units(series_id, kind, number);
+
+-- ── library & files ─────────────────────────────────────────────────────
+CREATE TABLE library_items (
+  id            INTEGER PRIMARY KEY,
+  series_id     INTEGER NOT NULL UNIQUE REFERENCES series(id) ON DELETE CASCADE,
+  list_status   TEXT NOT NULL DEFAULT 'current'
+                CHECK (list_status IN ('current','planning','completed','paused','dropped','repeating')),
+  favourite     INTEGER NOT NULL DEFAULT 0,
+  folder        TEXT,                       -- absolute path or SAF URI
+  score         REAL,                       -- 0–10 internal scale
+  started_at    INTEGER, completed_at INTEGER,
+  repeat_count  INTEGER NOT NULL DEFAULT 0,
+  tags          TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(tags)),
+  on_disk_units INTEGER NOT NULL DEFAULT 0, on_disk_bytes INTEGER NOT NULL DEFAULT 0,  -- rebuildable (F21)
+  added_at      INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+  deleted_at    INTEGER
+);
+CREATE INDEX library_status ON library_items(list_status) WHERE deleted_at IS NULL;
+
+CREATE TABLE torrents (
+  id            INTEGER PRIMARY KEY,
+  infohash      TEXT NOT NULL UNIQUE,       -- lower-case hex v1 (40) or v2 (64)
+  name          TEXT NOT NULL,
+  magnet        TEXT,
+  source_id     TEXT REFERENCES sources(id) ON DELETE SET NULL,
+  release_title TEXT,                       -- raw title as found
+  parsed_json   TEXT CHECK (parsed_json IS NULL OR json_valid(parsed_json)),
+  save_path     TEXT NOT NULL,
+  state         TEXT NOT NULL CHECK (state IN ('metadata','queued','downloading','paused','seeding','completed','error')),
+  queue_pos     INTEGER,
+  size_bytes    INTEGER, done_bytes INTEGER NOT NULL DEFAULT 0,
+  uploaded_bytes INTEGER NOT NULL DEFAULT 0,
+  seed_ratio    REAL, seed_hours REAL,      -- per-torrent overrides
+  rule_id       INTEGER REFERENCES follow_rules(id) ON DELETE SET NULL,
+  error         TEXT,
+  added_at      INTEGER NOT NULL, completed_at INTEGER
+);
+CREATE INDEX torrents_state ON torrents(state, queue_pos);
+
+CREATE TABLE files (
+  id          INTEGER PRIMARY KEY,
+  path        TEXT NOT NULL UNIQUE,         -- absolute path or SAF document URI
+  size_bytes  INTEGER NOT NULL,
+  mtime       INTEGER NOT NULL,
+  hash        TEXT,                         -- fast hash (xxh3 of first/last 1 MiB + size) for move detection
+  series_id   INTEGER REFERENCES series(id) ON DELETE SET NULL,
+  unit_id     INTEGER REFERENCES units(id)  ON DELETE SET NULL,
+  torrent_id  INTEGER REFERENCES torrents(id) ON DELETE SET NULL,
+  quality     TEXT CHECK (quality IS NULL OR json_valid(quality)),   -- {res, codec, group, version, bd}
+  superseded_by INTEGER REFERENCES files(id) ON DELETE SET NULL,     -- F25 upgrades
+  origin      TEXT NOT NULL DEFAULT 'download' CHECK (origin IN ('download','manual','import')),
+  seen_at     INTEGER NOT NULL              -- last scan that saw it
+);
+CREATE INDEX files_unit   ON files(unit_id);
+CREATE INDEX files_series ON files(series_id);
+CREATE INDEX files_hash   ON files(hash);
+
+-- ── progress & history ──────────────────────────────────────────────────
+CREATE TABLE progress (                     -- authoritative per-unit state
+  unit_id      INTEGER PRIMARY KEY REFERENCES units(id) ON DELETE CASCADE,
+  position_s   REAL,                        -- anime: seconds
+  page         INTEGER, pages INTEGER,      -- manga
+  fraction     REAL NOT NULL DEFAULT 0 CHECK (fraction BETWEEN 0 AND 1),
+  completed    INTEGER NOT NULL DEFAULT 0,
+  completed_at INTEGER,
+  updated_at   INTEGER NOT NULL
+);
+
+CREATE TABLE history (                      -- F19
+  id          INTEGER PRIMARY KEY,
+  unit_id     INTEGER NOT NULL REFERENCES units(id) ON DELETE CASCADE,
+  series_id   INTEGER NOT NULL REFERENCES series(id) ON DELETE CASCADE,
+  event       TEXT NOT NULL CHECK (event IN ('started','completed','storage_deleted','upgraded')),
+  at          INTEGER NOT NULL,
+  device      TEXT,
+  player      TEXT,                         -- mpv | vlc | mpc-hc | reader | android:<pkg>
+  deleted_at  INTEGER
+);
+CREATE INDEX history_at ON history(at DESC) WHERE deleted_at IS NULL;
+CREATE INDEX history_series ON history(series_id, at DESC);
+
+-- ── following, rules & release preferences ─────────────────────────────
+CREATE TABLE release_prefs (                -- NULL series_id = global defaults per mode (F25)
+  id            INTEGER PRIMARY KEY,
+  mode          TEXT NOT NULL CHECK (mode IN ('anime','manga')),
+  series_id     INTEGER UNIQUE REFERENCES series(id) ON DELETE CASCADE,
+  groups        TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(groups)),   -- [{name, fallback_after_min}]
+  resolution    TEXT, codec_include TEXT, codec_exclude TEXT,
+  audio         TEXT,                        -- 'any' | 'dual' | 'jp'
+  sub_lang      TEXT,
+  keywords_in   TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(keywords_in)),
+  keywords_out  TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(keywords_out)),
+  min_seeders   INTEGER, trusted_only INTEGER,
+  batch_policy  TEXT CHECK (batch_policy IN ('never','when_behind','prefer_finished')),
+  upgrade_v2    INTEGER NOT NULL DEFAULT 1,
+  upgrade_group INTEGER NOT NULL DEFAULT 1,
+  upgrade_bd    INTEGER NOT NULL DEFAULT 0,
+  upgrade_window_h INTEGER NOT NULL DEFAULT 6,
+  prefer_volumes INTEGER                     -- manga
+);
+CREATE UNIQUE INDEX release_prefs_global ON release_prefs(mode) WHERE series_id IS NULL;
+
+CREATE TABLE follow_rules (
+  id            INTEGER PRIMARY KEY,
+  series_id     INTEGER NOT NULL UNIQUE REFERENCES series(id) ON DELETE CASCADE,
+  enabled       INTEGER NOT NULL DEFAULT 1,
+  search_terms  TEXT NOT NULL CHECK (json_valid(search_terms)),
+  source_ids    TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(source_ids)),  -- [] = all auto-download sources
+  start_from    REAL,
+  save_template TEXT,
+  last_poll_at  INTEGER, last_grab_at INTEGER,
+  created_at    INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+  deleted_at    INTEGER
+);
+CREATE INDEX rules_enabled ON follow_rules(enabled) WHERE deleted_at IS NULL;
+
+CREATE TABLE rule_decisions (               -- dry run / "why did it skip?" log, 14-day retention
+  id INTEGER PRIMARY KEY, rule_id INTEGER NOT NULL REFERENCES follow_rules(id) ON DELETE CASCADE,
+  infohash TEXT, title TEXT NOT NULL, decision TEXT NOT NULL CHECK (decision IN ('grab','skip','upgrade')),
+  reason TEXT NOT NULL, at INTEGER NOT NULL
+);
+CREATE INDEX rule_decisions_rule ON rule_decisions(rule_id, at DESC);
+
+-- ── sources ─────────────────────────────────────────────────────────────
+CREATE TABLE repos (
+  url          TEXT PRIMARY KEY,
+  name         TEXT NOT NULL,
+  public_key   TEXT,                        -- pinned on first add (TOFU); NULL = unsigned
+  signed       INTEGER NOT NULL DEFAULT 0,
+  index_json   TEXT CHECK (index_json IS NULL OR json_valid(index_json)),
+  etag         TEXT, fetched_at INTEGER,
+  added_at     INTEGER NOT NULL, deleted_at INTEGER
+);
+
+CREATE TABLE sources (
+  id            TEXT PRIMARY KEY,           -- manifest id, e.g. "example.hikari" or "user.rss.<hash>"
+  mode          TEXT NOT NULL CHECK (mode IN ('anime','manga','both')),
+  type          TEXT NOT NULL CHECK (type IN ('rss','torznab','json','html','extension')),
+  name          TEXT NOT NULL,
+  version       TEXT,
+  repo_url      TEXT REFERENCES repos(url) ON DELETE SET NULL,   -- NULL = user-added
+  manifest_json TEXT NOT NULL CHECK (json_valid(manifest_json)),
+  manifest_sha  TEXT,
+  enabled       INTEGER NOT NULL DEFAULT 1,
+  priority      INTEGER NOT NULL,           -- drag order within mode, 0 = top
+  settings_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(settings_json)),  -- categories, trusted_only, min_seeders, auto_download…
+  secret_ref    TEXT,                       -- keychain key; never the secret itself
+  installed_at  INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+  deleted_at    INTEGER
+);
+CREATE INDEX sources_mode_priority ON sources(mode, priority) WHERE deleted_at IS NULL;
+
+CREATE TABLE source_health (                -- ring buffer: keep last 24 per source
+  id         INTEGER PRIMARY KEY,
+  source_id  TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+  at         INTEGER NOT NULL,
+  ok         INTEGER NOT NULL,
+  latency_ms INTEGER,
+  http_status INTEGER,
+  error      TEXT
+);
+CREATE INDEX source_health_src ON source_health(source_id, at DESC);
+
+CREATE TABLE search_cache (
+  source_id  TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+  query_key  TEXT NOT NULL,                 -- sha256(normalized query + category + page)
+  results    TEXT NOT NULL CHECK (json_valid(results)),
+  fetched_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  PRIMARY KEY (source_id, query_key)
+);
+CREATE INDEX search_cache_exp ON search_cache(expires_at);
+
+-- ── sync / tracking (§12) ───────────────────────────────────────────────
+CREATE TABLE sync_accounts (                -- tokens live in the keychain, never here
+  service     TEXT PRIMARY KEY CHECK (service IN ('anilist','mal','kitsu')),
+  user_id     TEXT, username TEXT,
+  score_format TEXT,                        -- e.g. POINT_100
+  is_primary  INTEGER NOT NULL DEFAULT 0,
+  secret_ref  TEXT NOT NULL,
+  token_expires_at INTEGER,
+  connected_at INTEGER NOT NULL, last_sync_at INTEGER
+);
+CREATE UNIQUE INDEX sync_one_primary ON sync_accounts(is_primary) WHERE is_primary = 1;
+
+CREATE TABLE sync_mappings (                -- which mode goes to which service (per-series remote ids live in sync_entries)
+  mode       TEXT NOT NULL CHECK (mode IN ('anime','manga')),
+  service    TEXT NOT NULL REFERENCES sync_accounts(service) ON DELETE CASCADE,
+  PRIMARY KEY (mode, service)
+);
+
+CREATE TABLE sync_entries (                 -- last known remote state per series per service (for 3-way diff)
+  series_id   INTEGER NOT NULL REFERENCES series(id) ON DELETE CASCADE,
+  service     TEXT NOT NULL REFERENCES sync_accounts(service) ON DELETE CASCADE,
+  remote_id   TEXT NOT NULL,
+  synced_json TEXT NOT NULL CHECK (json_valid(synced_json)),  -- {progress, status, score, started, completed, repeat}
+  synced_at   INTEGER NOT NULL,
+  PRIMARY KEY (series_id, service)
+);
+
+CREATE TABLE sync_queue (
+  id          INTEGER PRIMARY KEY,
+  service     TEXT NOT NULL REFERENCES sync_accounts(service) ON DELETE CASCADE,
+  series_id   INTEGER NOT NULL REFERENCES series(id) ON DELETE CASCADE,
+  field       TEXT NOT NULL,                -- progress | status | score | dates | repeat
+  value_json  TEXT NOT NULL CHECK (json_valid(value_json)),
+  attempts    INTEGER NOT NULL DEFAULT 0,
+  next_try_at INTEGER NOT NULL,
+  last_error  TEXT,
+  created_at  INTEGER NOT NULL,
+  UNIQUE (service, series_id, field)        -- dedupe: newer write replaces older
+);
+CREATE INDEX sync_queue_due ON sync_queue(next_try_at);
+
+CREATE TABLE sync_conflicts (
+  id          INTEGER PRIMARY KEY,
+  service     TEXT NOT NULL REFERENCES sync_accounts(service) ON DELETE CASCADE,
+  series_id   INTEGER NOT NULL REFERENCES series(id) ON DELETE CASCADE,
+  field       TEXT NOT NULL,
+  local_json  TEXT NOT NULL, local_at INTEGER NOT NULL,
+  remote_json TEXT NOT NULL, remote_at INTEGER NOT NULL,
+  resolution  TEXT CHECK (resolution IN ('local','remote','dismissed')),
+  resolved_at INTEGER,
+  created_at  INTEGER NOT NULL
+);
+CREATE INDEX sync_conflicts_open ON sync_conflicts(created_at) WHERE resolution IS NULL;
+
+CREATE TABLE sync_log (                     -- Activity tab, 90-day retention
+  id INTEGER PRIMARY KEY, service TEXT NOT NULL, series_id INTEGER, what TEXT NOT NULL,
+  ok INTEGER NOT NULL, at INTEGER NOT NULL
+);
+
+-- ── notifications & misc ────────────────────────────────────────────────
+CREATE TABLE notifications (
+  id         INTEGER PRIMARY KEY,
+  kind       TEXT NOT NULL,                 -- release_grabbed | download_done | source_unhealthy | disk_low | sync_conflict | update_available | backup_failed
+  series_id  INTEGER REFERENCES series(id) ON DELETE CASCADE,
+  payload    TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(payload)),
+  read_at    INTEGER,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX notifications_recent ON notifications(created_at DESC);
+
+CREATE TABLE community_lists (              -- F27 optional filler/recap lists, same trust model as repos
+  url TEXT PRIMARY KEY, name TEXT NOT NULL, public_key TEXT, fetched_at INTEGER, added_at INTEGER NOT NULL
+);
+
+CREATE TABLE app_state (                    -- small internal key/values (cursors, last-run times); user prefs stay in settings.json
+  key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL
+);

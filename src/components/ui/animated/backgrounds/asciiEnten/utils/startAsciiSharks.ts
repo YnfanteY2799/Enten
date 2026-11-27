@@ -1,21 +1,23 @@
-import { createFrogSystem, type FrogSite } from "./frogSystem.ts";
-import { createFishPopulation } from "./fishPopulation.ts";
-import { createSceneRenderer } from "./sceneRenderer.ts";
-import { createWaterSurface } from "./waterSurface.ts";
-import { createFishStepper } from "./fishStepper.ts";
-import { createKanjiEgg } from "./kanjiEgg.ts";
-import { createEntenEgg } from "./entenEgg.ts";
-import { createPondLife } from "./pondLife.ts";
-import { EMPTY_POND } from "./pondTypes.ts";
 import { FIN_SWORD_AT } from "./finale.ts";
 import { mulberry32 } from "./math.ts";
 import { layoutPond } from "./pond.ts";
+import { createEntenEgg } from "./entenEgg.ts";
+import { createBladesEgg, type BladeId } from "./bladesEgg.ts";
+import { createGrab } from "./grab.ts";
+import { createFishingEgg } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fishingEgg.ts";
+import { createFishPopulation } from "./fishPopulation.ts";
+import { createSceneRenderer } from "./sceneRenderer.ts";
+import { createFishStepper } from './fishStepper.ts';
+import { createPondLife } from "./pondLife.ts";
+import { createWaterSurface } from "./waterSurface.ts";
+import { createFrogSystem, type FrogSite } from "./frogSystem.ts";
+import { EMPTY_POND } from "./pondTypes.ts";
 
-import type { SafeArea, FishSpecies, EasterEggEvent, AsciiSharksProps } from "./types.ts";
+import type { Counts, Dragonfly } from "./simTypes.ts";
 import type { Bubble, DecorConfig, Petal, Pond, Ring, Ripple } from "./pondTypes.ts";
 import type { Fish, Obstacle, School } from "./fishTypes.ts";
-import type { Counts, Dragonfly } from "./simTypes.ts";
 import type { MutableRefObject } from "react";
+import type { SafeArea, FishSpecies, EasterEggEvent, AsciiSharksProps } from "./types.ts";
 
 /** Samples per cell along each axis in the offscreen fields. */
 /** Props that may change at runtime without restarting the sim. */
@@ -25,6 +27,7 @@ export type LiveValues = Required<
 		| "speed"
 		| "paused"
 		| "interactive"
+		| "grabbable"
 		| "glyphs"
 		| "accentColors"
 		| "accentChance"
@@ -41,13 +44,13 @@ export type LiveValues = Required<
 		| "transitions"
 	>
 > &
-	Pick<AsciiSharksProps, "entenRadius" | "kanjiEgg" | "onEasterEgg">;
+	Pick<AsciiSharksProps, "entenRadius" | "bladesEgg" | "fishingEgg" | "onEasterEgg">;
 
 export interface SimState {
 	schools: Map<number, School>;
 	ghosts: Array<Fish>;
-	fish: Array<Fish>;
 	ring: number;
+	fish: Array<Fish>;
 	key: string;
 	t: number;
 }
@@ -78,7 +81,6 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 	const C = JSON.parse(countsKey) as Counts;
 	const parsedDecor = JSON.parse(decorKey) as { decor: DecorConfig; safe: SafeArea } | null;
 	if (!parsedDecor) return;
-
 	const { decor: D, safe } = parsedDecor;
 	const hasDecor = D.level > 0;
 	const sharkSpecies = speciesKey.split(",") as Array<FishSpecies>;
@@ -97,19 +99,21 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 	// ------------------------------------------------ water surface (waterSurface.ts)
 	const water = createWaterSurface({
 		live,
+		reduceMotion,
 		rand,
 		cellWidth,
 		cellHeight,
-		reduceMotion,
+		fish: () => fish,
 		width: () => W,
 		height: () => H,
-		fish: () => fish,
 		cols: () => renderer.cols,
 		rows: () => renderer.rows,
 	});
 	const { waves, drops, waveSim, waterLevelN, waterConfig, addWave, swayOf } = water;
 
 	let lastActive = performance.now();
+	/** the last press that wasn't taken by a blade or a fish (the blades egg ends on one) */
+	let lastPress = performance.now();
 	const pointer = { x: 0, y: 0, vx: 0, vy: 0, t: 0, active: false };
 	const frogSystem = createFrogSystem({
 		rand,
@@ -178,9 +182,7 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 		for (const r of pond.rocks) if (Math.max(r.rx, r.ry) >= 13) sites.push({ x: r.x, y: r.y - r.ry * 0.15, lily: null });
 		// on screen, and never two spots so close that two frogs would overlap
 		frogSystem.reset(
-			sites.filter(
-				(p, k) => p.x > 20 && p.y > 20 && p.x < W - 20 && p.y < H - 20 && sites.slice(0, k).every((q) => Math.hypot(q.x - p.x, q.y - p.y) > 60),
-			),
+			sites.filter((p, k) => p.x > 20 && p.y > 20 && p.x < W - 20 && p.y < H - 20 && sites.slice(0, k).every((q) => Math.hypot(q.x - p.x, q.y - p.y) > 60)),
 		);
 	};
 
@@ -230,6 +232,7 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 		sendAway,
 		ringAngle: () => population.ringAngle,
 		originals: () => population.originals,
+		setOriginals: (list) => (population.originals = list),
 		sword: () => renderer.sword,
 		fish: () => fish,
 		width: () => W,
@@ -238,22 +241,43 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 		lastActive: () => lastActive,
 	});
 
-	// ------------------------------------------------ Kagurabachi kanji easter egg + the 六平 turtles (kanjiEgg.ts)
-	const kanjiEgg = createKanjiEgg({
+	// ------------------------------------------------ the blades egg: rainbow fish, then the five blades (bladesEgg.ts)
+	const blades = createBladesEgg({
 		rand,
 		live,
 		C,
 		reduceMotion,
-		bubbles,
+		cellHeight,
 		addWave,
 		notify,
+		sendAway,
 		fish: () => fish,
 		width: () => W,
 		height: () => H,
 		time: () => t,
 		lastActive: () => lastActive,
+		lastPress: () => lastPress,
+		busy: () => fishing.phase !== "off",
 	});
-	const { kegg, turtles } = kanjiEgg;
+
+	// ------------------------------------------------ the fishing egg: a line cast in, fish caught, sakura (fishingEgg.ts)
+	const fishing = createFishingEgg({
+		rand,
+		live,
+		C,
+		reduceMotion,
+		addWave,
+		splash: (x, y) => splash(x, y),
+		notify,
+		fish: () => fish,
+		spawn: (sp) => population.spawn(sp, false, false)[0],
+		reconcile: () => population.reconcile(),
+		busy: () => blades.phase !== "off",
+		width: () => W,
+		height: () => H,
+		time: () => t,
+		lastActive: () => lastActive,
+	});
 
 	// ------------------------------------------------ moving the fish (fishStepper.ts)
 	const fishStepper = createFishStepper({
@@ -267,9 +291,8 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 		events,
 		pond: () => pond,
 		obstacles: () => obstacles,
-		kanjiObstacles: kanjiEgg.obstacles,
 		stepLeap: egg.stepLeap,
-		stepKanjiFish: kanjiEgg.stepFish,
+		stepGuest: blades.stepGuest,
 		width: () => W,
 		height: () => H,
 		time: () => t,
@@ -289,7 +312,8 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 		frogSystem,
 		water,
 		egg,
-		kanjiEgg,
+		blades,
+		fishing,
 		petals,
 		dragonflies,
 		bubbles,
@@ -299,6 +323,27 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 		height: () => H,
 	});
 
+	// ------------------------------------------------ picking fish up (grab.ts)
+	/** a fish dropped back in: a ring and a few droplets */
+	const splash = (x: number, y: number) => {
+		addWave(x, y, 0.9, 44, 2.4);
+		if (reduceMotion.matches) return;
+		const n = 3 + Math.floor(rand() * 2);
+		for (let k = 0; k < n && drops.length < 16; k++) {
+			const a = rand() * Math.PI * 2;
+			const v = 40 + rand() * 40;
+			drops.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.8, z: 0, vz: 120 + rand() * 60 });
+		}
+	};
+	/** a press on a nailed blade plays its effect (and may theme the pond) instead of grabbing a fish */
+	const claimBlade = (x: number, y: number) => {
+		const id = blades.bladeAt(x, y);
+		if (!id) return false;
+		blades.click(id);
+		return true;
+	};
+	const grab = createGrab({ canvas, live, rand, fish: () => fish, addWave, splash, onActive: () => (lastActive = performance.now()), claim: claimBlade });
+
 	const step = (dt: number, speedMul: number) => {
 		t += dt;
 		// the current slowly turns and changes strength
@@ -307,8 +352,11 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 		events.length = 0;
 		fishStepper.prepare(dt, speedMul);
 		if (C.enten) egg.step(dt, speedMul);
-		else kanjiEgg.step(dt, speedMul);
-		if (turtles.length) kanjiEgg.stepTurtles(dt, speedMul);
+		else {
+			blades.step(dt, speedMul);
+			fishing.step(dt, speedMul);
+		}
+		grab.step(dt);
 		fishStepper.stepAll(dt, speedMul);
 		if (pointer.active) {
 			pointer.vx *= Math.exp(-dt * 8);
@@ -365,18 +413,6 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 			finale: () => {
 				if (C.enten && !egg.finaleDone) egg.startFinale();
 			},
-			kanji: kanjiEgg.forceKanji,
-			rokuhira: kanjiEgg.forceRoku,
-			turtles: () => turtles,
-			kanjiState: () => ({
-				phase: kegg.phase,
-				blade: kegg.blade.id,
-				roku: kegg.roku,
-				vis: kegg.vis,
-				members: kegg.members.length,
-				settled: kegg.members.filter((f) => f.kj?.settled).length,
-				turtles: turtles.length,
-			}),
 			taken: () => egg.takenCount,
 			sword: () => {
 				if (!C.enten) return;
@@ -384,6 +420,41 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 				egg.finT = Math.max(egg.finT, FIN_SWORD_AT - 0.3);
 			},
 			perch: () => egg.perch,
+			held: () => grab.held,
+			rainbow: blades.forceRainbow,
+			blades: blades.forceBlades,
+			lightning: blades.strike,
+			bladesState: () => ({
+				phase: blades.phase,
+				bladeT: blades.bladeT,
+				vis: blades.vis,
+				strikes: blades.strikes,
+				rainbow: fish.filter((f) => f.rainbow).length,
+				circling: fish.filter((f) => f.rainbow?.circling).length,
+				perchers: blades.perchers.map((p) => [p.kind, p.b.state]),
+				theme: blades.theme,
+				themeW: { ...blades.themeW },
+				effects: blades.effects.map((e) => e.id),
+				slots: blades.slots().map((sl) => ({ id: sl.id, ex: Math.round(sl.ex), ey: Math.round(sl.ey), cx: Math.round(sl.cx), cy: Math.round(sl.cy), L: Math.round(sl.L) })),
+			}),
+			/** a blade's click effect now (as if clicked; three in a row on one blade theme the pond) */
+			bladeClick: (id: BladeId) => blades.click(id),
+			/** theme the pond after a blade now (null clears it); needs the blades egg running */
+			bladeTheme: (id: BladeId | null) => blades.setTheme(id),
+			/** which blade (if any) a click at (x, y) would hit */
+			bladeAt: (x: number, y: number) => blades.bladeAt(x, y),
+			/** start the fishing egg now */
+			fishing: fishing.force,
+			fishingState: () => ({
+				phase: fishing.phase,
+				catches: fishing.catches,
+				hooked: fishing.hooked ? [fishing.hooked.species, fishing.hooked.hooked?.stage] : null,
+				bobber: { x: Math.round(fishing.bobber.x), y: Math.round(fishing.bobber.y), z: Math.round(fishing.bobber.z) },
+				petals: fishing.petals.length,
+				fish: fish.length,
+			}),
+			/** sakura petals now (fishing egg running) */
+			sakura: fishing.sakura,
 			leaps: () => fish.filter((f) => f.leapKoi).map((f) => [Math.round(f.x), Math.round(f.y), f.leap ? 1 : 0]),
 		});
 	// reduced motion: let the scene settle for a moment, then show one still frame
@@ -417,6 +488,11 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 	const onLeave = () => (pointer.active = false);
 	// any activity sends the frogs away and restarts the idle timer
 	const onActive = () => (lastActive = performance.now());
+	// a press (not one a blade or a fish took: grab's listener runs first and stamps those) or a key, wheel or scroll
+	const onPress = () => {
+		const now = performance.now();
+		if (now - grab.claimedAt > 40) lastPress = now;
+	};
 	// ripples: a click always rings the water; a moving pointer does too when lively (or water.pointer) and interactive
 	let lastRipple = { x: -1e9, y: -1e9 };
 	const onDown = (e: PointerEvent) => {
@@ -451,6 +527,9 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 	const activity = ["pointermove", "pointerdown", "keydown", "wheel", "touchstart"] as const;
 	for (const ev of activity) window.addEventListener(ev, onActive, { passive: true, capture: true });
 	window.addEventListener("scroll", onActive, { passive: true, capture: true });
+	const presses = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
+	for (const ev of presses) window.addEventListener(ev, onPress, { passive: true, capture: true });
+	window.addEventListener("scroll", onPress, { passive: true, capture: true });
 	window.addEventListener("pointermove", onMove, { passive: true });
 	document.addEventListener("pointerleave", onLeave);
 	let disposed = false;
@@ -464,12 +543,15 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 	return () => {
 		disposed = true;
 		cancelAnimationFrame(raf);
+		grab.dispose();
 		ro.disconnect();
 		window.removeEventListener("pointermove", onMove);
 		for (const ev of activity) window.removeEventListener(ev, onActive, { capture: true });
 		window.removeEventListener("pointerdown", onDown);
 		window.removeEventListener("pointermove", onMoveRipple);
 		window.removeEventListener("scroll", onActive, { capture: true });
+		for (const ev of presses) window.removeEventListener(ev, onPress, { capture: true });
+		window.removeEventListener("scroll", onPress, { capture: true });
 		document.removeEventListener("pointerleave", onLeave);
 	};
 }

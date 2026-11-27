@@ -1,4 +1,5 @@
 import { FIN_SWORD_AT, FIN_SWORD_REVEAL } from "./finale.ts";
+import { NAIL_AFTER, NAIL_TIME } from "./eggInk.ts";
 import { bodyUpdate, makeFish } from "./fishSim.ts";
 import { clamp, lerp, smoothstep, wrapAngle } from "./math.ts";
 import { DEFAULT_ENTEN_KOI } from "./presets.ts";
@@ -10,7 +11,7 @@ import type { Bubble, Ripple } from "./pondTypes.ts";
 import type { Counts } from "./simTypes.ts";
 import type { LiveValues } from "./startAsciiSharks.ts";
 import type { EasterEggEvent, KoiVariety } from "./types.ts";
-import type { SwordLayout } from "./eggs.ts";
+import type { SwordLayout } from "./bladeArt.ts";
 
 /** What the Enten egg needs from the scene. Getters, because these change on resize / every frame; the rest is stable. */
 export interface EntenEggEnv {
@@ -31,8 +32,10 @@ export interface EntenEggEnv {
 	respace: () => void;
 	sendAway: (f: Fish, list: Array<Fish>, tx: number, ty: number) => void;
 	ringAngle: () => number;
-	/** the koi that started on the ring */
+	/** the koi that started on the ring (the pheasant takes these first, in order) */
 	originals: () => Array<Fish>;
+	/** after an interrupted run the refilled ring becomes the new originals */
+	setOriginals: (list: Array<Fish>) => void;
 	/** the finale's sword, rebuilt by the renderer */
 	sword: () => SwordLayout | null;
 	fish: () => Array<Fish>;
@@ -47,12 +50,14 @@ export interface EntenEggEnv {
 export interface EntenEgg {
 	readonly bird: Bird | null;
 	readonly perch: Bird | null;
-	/** seconds since the finale's first reveal in this page load (−1 = not shown yet); writable for the debug hook */
+	/** seconds since the finale's reveal (−1 = not showing); writable for the debug hook */
 	finT: number;
 	/** 0..1: how visible the finale's kanji and sword are */
 	readonly finVis: number;
 	readonly takenCount: number;
 	readonly finaleDone: boolean;
+	/** an interrupted run is refilling the ring (the egg waits for the next idle once it is full) */
+	readonly restarting: boolean;
 	step: (dt: number, speedMul: number) => void;
 	/** one small koi's jump off the sword's edge */
 	stepLeap: (f: Fish, dt: number, speedMul: number) => void;
@@ -61,7 +66,11 @@ export interface EntenEgg {
 	forceEgg: () => void;
 }
 
-/** The Enten egg: a pheasant takes a koi from the ring, and once every original is gone the finale (kanji, sword, perched pheasant) plays. */
+/**
+ * The Enten egg: a pheasant takes a koi from the ring, and once every original is gone the finale (kanji, ripple ring,
+ * sword on top of the ring, perched pheasant) plays. Any activity mid-run starts it over: the finale fades, the ring
+ * fills back up to its koi, and the next idle begins again from the first pheasant.
+ */
 export function createEntenEgg(env: EntenEggEnv): EntenEgg {
 	const { rand, live, C, reduceMotion, ripples, bubbles, addWave, notify, orbitGeom, orbitPoint, entenLength, respace, sendAway } = env;
 	// ------------------------------------------------ Enten easter egg: a green pheasant takes a koi
@@ -72,55 +81,71 @@ export function createEntenEgg(env: EntenEggEnv): EntenEgg {
 		return {
 			idleMs: Math.max(0, o.idleMs ?? 45000),
 			respawnMs: Math.max(0, o.respawnMs ?? 5000),
-			persist: o.persist === undefined ? ("session" as const) : o.persist,
 		};
 	};
 	let bird: Bird | null = null;
 	let takenCount = 0;
 	let lastTakenVariety: KoiVariety | null = null;
 	// ---- the finale: once the original koi have all been taken, the next idle brings the kanji 復讐 · 剣 · 平和
-	// into the middle of the ring instead of another pheasant, and the pheasant never comes again
-	const FINALE_KEY = "ascii-sharks:enten-finale";
-	const store = (kind: "session" | "local" | false) => {
-		try {
-			return kind === "local" ? window.localStorage : kind === "session" ? window.sessionStorage : null;
-		} catch {
-			return null;
-		}
-	};
-	const initCfg = eggConfig();
-	let finaleDone = !!initCfg && store(initCfg.persist)?.getItem(FINALE_KEY) === "1";
-	/** seconds since the finale's first reveal in this page load (−1 = not shown yet) */
+	// into the middle of the ring, Enten on top of it, and the pheasant on its handle; it lasts until the idle breaks
+	let finaleDone = false;
+	/** seconds since the finale's reveal (−1 = not showing) */
 	let finT = -1;
 	let finVis = 0;
 	let finShown = false;
-	const FIN_REVEAL = 5.6;
+	/** performance.now() when the current run's first pheasant came (−1 = no run): activity after it starts the egg over */
+	let seqStart = -1;
+	/** an interrupted run: seconds until the next refill check (−1 = not refilling) */
+	let refillIn = -1;
+	/** the nailing's impact has happened during this showing */
+	let nailHit = false;
+	/** the koi circling the nailed sword swim off once the finale ends */
+	const releaseCirclers = () => {
+		for (const f of env.fish()) {
+			if (!f.circle) continue;
+			f.circle = undefined;
+			const edge = Math.floor(rand() * 4);
+			const far = 240;
+			const tx = edge === 0 ? -far : edge === 1 ? env.width() + far : rand() * env.width();
+			const ty = edge === 2 ? -far : edge === 3 ? env.height() + far : rand() * env.height();
+			sendAway(f, env.fish(), tx, ty);
+		}
+	};
 	const startFinale = () => {
 		finaleDone = true;
 		finT = 0;
-		const cfg = eggConfig();
-		try {
-			if (cfg) store(cfg.persist)?.setItem(FINALE_KEY, "1");
-		} catch {
-			/* storage may be unavailable */
-		}
+		if (seqStart < 0) seqStart = performance.now();
 	};
 	const finaleDue = () => {
 		if (env.originals().length === 0 || takenCount < env.originals().length) return false;
 		const alive = new Set(env.fish());
 		return !env.originals().some((f) => alive.has(f));
 	};
-	const stepFinale = (dt: number, speedMul: number, cfg: ReturnType<typeof eggConfig>) => {
-		if (!finaleDone) return;
-		const idle = performance.now() - env.lastActive() >= (cfg?.idleMs ?? 45000);
-		// after a reload (persisted), the first idle brings the kanji back with the brush reveal
-		if (finT < 0 && idle && cfg && !reduceMotion.matches) finT = 0;
-		if (finT >= 0) finT += dt * speedMul;
-		const want = finT >= 0 && (finT < FIN_REVEAL + 2 || idle);
+	const stepFinale = (dt: number, speedMul: number) => {
+		if (finT < 0) return;
+		finT += dt * speedMul;
+		// shown until the idle breaks, then it fades and the egg starts over
+		const want = finaleDone;
 		finVis += ((want ? 1 : 0) - finVis) * Math.min(1, dt * (want ? 3 : 0.9));
 		if (want !== finShown) {
 			finShown = want;
 			notify({ egg: "enten-finale", active: want });
+			if (!want) releaseCirclers();
+		}
+		// Enten driven into the pond: the impact
+		const sw = env.sword();
+		const nailed = want && !!sw && sw.entryY !== undefined;
+		if (nailed && !nailHit && sw) {
+			nailHit = true;
+			addWave(sw.entryX!, sw.entryY!, 0.9, 44, 2.4);
+			if (env.ripplesEnabled && ripples.length < 24) ripples.push({ x: sw.entryX!, y: sw.entryY!, r0: 4, age: 0 });
+			for (let k = 0; k < 4; k++)
+				bubbles.push({ x: sw.entryX! + (rand() - 0.5) * 30, y: sw.entryY! + (rand() - 0.5) * 16, vy: 14 + rand() * 12, phase: rand() * 10, age: 0, life: 0.8 + rand() * 0.6 });
+		}
+		if (!want) nailHit = false;
+		if (!want && finVis < 0.01) {
+			finVis = 0;
+			finT = -1;
 		}
 	};
 	// ---- the finale's pheasant: once Enten appears it flies in and sits on the handle until the user moves
@@ -169,7 +194,8 @@ export function createEntenEgg(env: EntenEggEnv): EntenEgg {
 			else if (
 				!perchDone &&
 				env.sword() &&
-				finT > FIN_SWORD_AT + FIN_SWORD_REVEAL * 0.8 &&
+				finT > FIN_SWORD_AT + FIN_SWORD_REVEAL + NAIL_AFTER + NAIL_TIME + 0.4 &&
+				env.sword()?.entryY !== undefined &&
 				!reduceMotion.matches &&
 				now - env.lastActive() > 600
 			)
@@ -181,6 +207,13 @@ export function createEntenEgg(env: EntenEggEnv): EntenEgg {
 		b.t += sd;
 		const px = b.x;
 		const py = b.y;
+		if (b.state === "land" && !finaleDone) {
+			// the finale ended while it was still gliding in: it turns away
+			b.state = "leave";
+			b.t = 0;
+			b.ex = b.x + (b.x < env.width() / 2 ? -1 : 1) * env.width();
+			b.ey = b.y - env.height();
+		}
 		if (b.state === "land") {
 			// a long glide in from the top right, then a flare and down onto the tsuka
 			const T = 3.4;
@@ -213,7 +246,7 @@ export function createEntenEgg(env: EntenEggEnv): EntenEgg {
 			b.look = pc > 6 && pc < 8 ? Math.sin(((pc - 6) / 2) * Math.PI * 2) * 0.9 : Math.sin(b.t * 0.37) * 0.2;
 			const bc = b.t % 1.7;
 			b.bob = bc < 0.35 ? Math.sin((bc / 0.35) * Math.PI) : 0;
-			if (env.lastActive() > perchStart) {
+			if (env.lastActive() > perchStart || !finaleDone) {
 				b.state = "leave";
 				b.t = 0;
 				const a = -Math.PI / 2 - 0.7 + rand() * 0.3;
@@ -251,7 +284,7 @@ export function createEntenEgg(env: EntenEggEnv): EntenEgg {
 	let eggForce = false;
 	let respawnIn = -1;
 	const startBird = () => {
-		const pool = env.fish().filter((f) => f.orbit && !f.orbit.joining);
+		const pool = env.fish().filter((f) => f.orbit && !f.orbit.joining && !f.grabbed);
 		if (!pool.length) return false;
 		// the original koi first, in order; after that never the same variety as last time
 		const poolSet = new Set(pool);
@@ -285,11 +318,11 @@ export function createEntenEgg(env: EntenEggEnv): EntenEgg {
 		};
 		return true;
 	};
-	// ---- while Enten is out, small koi leap off its edge into the pond and swim away to a random border
+	// ---- once Enten is nailed, small koi leap out of the water at its foot and circle it
 	let leapIn = 0.6;
-	const LEAP_MAX = 6;
+	const LEAP_MAX = 5;
 	const stepLeaps = (dt: number, speedMul: number) => {
-		const out = !!env.sword() && finShown && finVis > 0.6 && finT > FIN_SWORD_AT + FIN_SWORD_REVEAL * 0.9 && !reduceMotion.matches;
+		const out = env.sword()?.entryY !== undefined && finShown && finVis > 0.6 && !reduceMotion.matches;
 		if (!out) {
 			leapIn = 0.6;
 			return;
@@ -299,13 +332,13 @@ export function createEntenEgg(env: EntenEggEnv): EntenEgg {
 		leapIn = 1 + rand();
 		if (env.fish().filter((f) => f.leapKoi).length >= LEAP_MAX) return;
 		const sw = env.sword()!;
-		// a point along the edge, clear of the habaki and the point
-		const u = 0.08 + rand() * 0.8;
-		const [x0, y0] = sw.edgeAt(u);
-		const dist = 70 + rand() * 60;
-		const side = (rand() - 0.5) * 0.7; // a little forwards or back along the blade
-		const x1 = x0 + (sw.outX + sw.alongX * side) * dist;
-		const y1 = y0 + (sw.outY + sw.alongY * side) * dist;
+		// out of the water at the blade's foot, a short arc away from it
+		const a0 = rand() * Math.PI * 2;
+		const x0 = sw.entryX! + Math.cos(a0) * 10;
+		const y0 = sw.entryY! + Math.sin(a0) * 6;
+		const dist = 60 + rand() * 40;
+		const x1 = x0 + Math.cos(a0) * dist;
+		const y1 = y0 + Math.sin(a0) * dist * 0.6;
 		const ring = env
 			.fish()
 			.filter((f) => f.orbit)
@@ -357,6 +390,16 @@ export function createEntenEgg(env: EntenEggEnv): EntenEgg {
 				age: 0,
 				life: 0.8 + rand() * 0.6,
 			});
+		// then it circles the nailed sword (or swims off, if the finale is already over)
+		const sw = env.sword();
+		if (sw?.entryY !== undefined && finShown) {
+			const R = 70 + rand() * 10;
+			f.circle = { cx: sw.entryX!, cy: sw.entryY!, rx: R, ry: R * 0.62, ang: Math.atan2((f.y - sw.entryY!) / 0.62, f.x - sw.entryX!), lane: 0.8 + rand() * 0.45, dir: rand() < 0.5 ? 1 : -1 };
+			// they all go round the same way
+			const first = env.fish().find((q) => q.circle && q !== f);
+			if (first) f.circle.dir = first.circle!.dir;
+			return;
+		}
 		const edge = Math.floor(rand() * 4);
 		const far = 240;
 		const tx = edge === 0 ? -far : edge === 1 ? env.width() + far : rand() * env.width();
@@ -366,7 +409,7 @@ export function createEntenEgg(env: EntenEggEnv): EntenEgg {
 		f.vTarget = f.speed * 1.5;
 		f.modeLeft = 0.6;
 	};
-	const spawnJoiner = () => {
+	const spawnJoiner = (variety?: KoiVariety) => {
 		const g = orbitGeom();
 		const dir = live.current.entenDirection === "ccw" ? -1 : 1;
 		const side = Math.floor(rand() * 4);
@@ -401,7 +444,7 @@ export function createEntenEgg(env: EntenEggEnv): EntenEgg {
 		);
 		const choices = KOI_VARIETIES.filter((v) => !present.has(v) && v !== lastTakenVariety);
 		const pickFrom = choices.length ? choices : KOI_VARIETIES;
-		const f = makeFish(rand, "koi", len, x, y, h, false, pickFrom[Math.floor(rand() * pickFrom.length)]);
+		const f = makeFish(rand, "koi", len, x, y, h, false, variety ?? pickFrom[Math.floor(rand() * pickFrom.length)]);
 		f.butterfly = true;
 		f.depthBase = f.depth = 0;
 		f.speed = f.v = f.prevV = live.current.entenSpeed;
@@ -413,13 +456,62 @@ export function createEntenEgg(env: EntenEggEnv): EntenEgg {
 		env.fish().push(f);
 		respace();
 	};
+	/** the koi the ring is meant to have */
+	const ringKinds = () => C.entenKoi ?? DEFAULT_ENTEN_KOI;
+	/** activity mid-run: call off the swoop, fade the finale, reset the count, and refill the ring */
+	const resetRun = () => {
+		seqStart = -1;
+		takenCount = 0;
+		lastTakenVariety = null;
+		respawnIn = -1;
+		finaleDone = false; // (stepFinale fades the kanji and the sword out)
+		eggRunning = false;
+		const b = bird;
+		if (b && b.state === "in") {
+			// the pheasant pulls up and away without the koi
+			b.prey = null;
+			b.state = "out";
+			b.t = 0;
+			const a = Math.atan2(-1, b.x < env.width() / 2 ? -0.6 : 0.6);
+			b.ex = b.x + Math.cos(a) * (env.width() + env.height());
+			b.ey = b.y + Math.sin(a) * (env.width() + env.height());
+		}
+		refillIn = 0.8;
+	};
+	const stepRefill = (dt: number, speedMul: number) => {
+		if (refillIn < 0) return;
+		refillIn -= dt * speedMul;
+		if (refillIn >= 0) return;
+		const ring = env.fish().filter((f) => f.orbit);
+		const want = ringKinds();
+		if (ring.length < want.length) {
+			// the ring's own koi swim back in, one after another
+			const have = ring.map((f) => f.variety);
+			const missing = want.find((v) => {
+				const k = have.indexOf(v);
+				if (k < 0) return true;
+				have.splice(k, 1);
+				return false;
+			});
+			spawnJoiner(missing);
+			refillIn = 1.1;
+		} else if (ring.some((f) => f.orbit!.joining)) refillIn = 0.3;
+		else {
+			// full again: these are the koi the next run takes, and the idle clock starts over
+			env.setOriginals(ring.slice().sort((a, b) => a.orbit!.i - b.orbit!.i));
+			refillIn = -1;
+			eggRest = performance.now();
+		}
+	};
 	const stepEgg = (dt: number, speedMul: number) => {
 		const cfg = eggConfig();
 		const now = performance.now();
-		stepFinale(dt, speedMul, cfg);
+		if (seqStart >= 0 && env.lastActive() > seqStart) resetRun();
+		stepFinale(dt, speedMul);
 		stepPerch(dt, speedMul);
 		stepLeaps(dt, speedMul);
-		if (!bird && respawnIn < 0 && !env.fish().some((f) => f.orbit?.joining)) {
+		stepRefill(dt, speedMul);
+		if (!bird && respawnIn < 0 && refillIn < 0 && !env.fish().some((f) => f.orbit?.joining)) {
 			if (eggRunning) {
 				// the new koi has joined: the idle clock starts over
 				eggRunning = false;
@@ -428,7 +520,10 @@ export function createEntenEgg(env: EntenEggEnv): EntenEgg {
 			if (cfg && !reduceMotion.matches && !finaleDone && (eggForce || now - Math.max(env.lastActive(), eggRest) >= cfg.idleMs)) {
 				eggForce = false;
 				if (finaleDue()) startFinale();
-				else if (startBird()) eggRunning = true;
+				else if (startBird()) {
+					eggRunning = true;
+					if (seqStart < 0) seqStart = now;
+				}
 			}
 		}
 		if (respawnIn >= 0) {
@@ -441,8 +536,8 @@ export function createEntenEgg(env: EntenEggEnv): EntenEgg {
 		b.t += sd;
 		const px = b.x;
 		const py = b.y;
-		const prey = b.prey!;
-		if (b.state === "in") {
+		const prey = b.prey;
+		if (b.state === "in" && prey) {
 			// a swoop: a curve from off-screen down onto the koi (which keeps moving), gliding in the middle, flaring at the end
 			const T = 2.6;
 			const u = Math.min(1, b.t / T);
@@ -476,7 +571,7 @@ export function createEntenEgg(env: EntenEggEnv): EntenEgg {
 				respace();
 				respawnIn = (cfg?.respawnMs ?? 5000) / 1000;
 			}
-		} else if (b.state === "grab") {
+		} else if (b.state === "grab" && prey) {
 			// a beat of hard flapping right at the water, then up and away
 			b.flap = 1;
 			b.phase += sd * 15;
@@ -505,7 +600,7 @@ export function createEntenEgg(env: EntenEggEnv): EntenEgg {
 			b.phase += sd * 12;
 			const m = 420;
 			if (b.x < -m || b.y < -m || b.x > env.width() + m || b.y > env.height() + m) {
-				const k = env.fish().indexOf(prey);
+				const k = prey ? env.fish().indexOf(prey) : -1;
 				if (k >= 0) env.fish().splice(k, 1);
 				bird = null;
 				return;
@@ -513,7 +608,7 @@ export function createEntenEgg(env: EntenEggEnv): EntenEgg {
 		}
 		const mv = Math.hypot(b.x - px, b.y - py);
 		if (mv > 0.05 && b.state !== "grab") b.heading += wrapAngle(Math.atan2(b.y - py, b.x - px) - b.heading) * Math.min(1, sd * 8);
-		if (prey.carried) {
+		if (prey?.carried) {
 			// the koi hangs in its talons, wriggling, folding its fins as it leaves the water
 			prey.length = lerp(prey.carried.len0, prey.carried.len0 * 0.68, smoothstep(0, 0.9, b.state === "grab" ? b.t : 0.55 + b.t));
 			// gripped by the head under the body, so most of the koi trails out behind and wriggles
@@ -549,6 +644,9 @@ export function createEntenEgg(env: EntenEggEnv): EntenEgg {
 		},
 		get finaleDone() {
 			return finaleDone;
+		},
+		get restarting() {
+			return refillIn >= 0;
 		},
 		step: stepEgg,
 		stepLeap,

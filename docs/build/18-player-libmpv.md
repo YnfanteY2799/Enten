@@ -1,0 +1,37 @@
+# M18 — Built-in player ("Silver Screen", v1.4)
+
+## Goal
+
+Watch inside Enten via libmpv, with per-series audio/subtitle memory, intro skip, optional Anime4K, same progress pipeline as F20. External players remain supported. **Check libmpv build licensing (LGPL vs GPL) before shipping.**
+
+## Context
+
+ROADMAP-POLISHED 第五章; F20; design-system player (extend, do not copy a streaming-app skin).
+
+## Scope
+
+**In:** embed libmpv on desktop, track memory, skip intro/outro from chapters or user markers, shader presets, Enten-styled controls, incognito/sync compatibility.
+
+**Out:** Removing external player support, debrid, watch parties.
+
+## Tasks
+
+1. Legal/license note in the repo. Do not ship a GPL-incompatible combination.
+2. Integrate playback into `#/series` / a player route. Reuse `progress_set`.
+3. Accessibility: keyboard, reduced motion (no decorative shaders if reduced motion).
+
+## Acceptance criteria
+
+A full local episode plays with remembered tracks. Progress matches the external-player pipeline. CPU overhead stays documented vs standalone mpv (target ≤ 10% extra, from the roadmap).
+
+## Tests
+
+Progress integration tests with a tiny generated media file if codecs allow; otherwise manual + mocked mpv IPC.
+
+## Verification
+
+Desktop manual play + `cargo test`.
+
+## Done when
+
+Roadmap 第五章 "Done when" is met and the license decision is written down.

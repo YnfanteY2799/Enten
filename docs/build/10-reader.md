@@ -1,0 +1,46 @@
+# M10 — Manga reader (F8)
+
+## Goal
+
+Open a chapter or volume from Library / Series in the built-in reader: paged RTL spreads and webtoon scroll, progress, collapsed sidebar.
+
+## Context
+
+- SPEC §11 (read the full section when implementing)
+- design-system.md Reader PNGs
+- ipc.md `reader_open`, `reader_list_pages`
+
+## Scope
+
+**In:** CBZ (zip of images), image folders, PDF if already feasible (MUST work for CBZ and folders; PDF MAY follow in this milestone if a safe crate is used), CBR/RAR read-only if a license-safe crate exists — otherwise show a clear "RAR not supported yet" and do not invent a decoder. Layouts: paged RTL and webtoon. Keys: ←/→, J/K, N next chapter, F fullscreen. Progress on `progress.page`.
+
+**Out:** Light-novel EPUB typography (Later), copyrighted sample pages (use abstract images in tests).
+
+## Tasks
+
+1. Unpack/list pages in stable filename order. Do not write extracted images next to user files if you can stream from the archive.
+2. Reader route `#/read/:id` with no full shell; collapsed rail only.
+3. Remember layout per series. Double-page spreads on desktop when two pages fit, single on mobile.
+4. Preload neighbours. Honour reduced motion (no page-turn animation).
+5. Next/prev chapter from the same series. Write progress as fraction of pages.
+
+## Acceptance criteria
+
+- A test CBZ of 5 generated PNGs opens in paged and webtoon modes.
+- Closing and reopening restores the page.
+- The main sidebar preference is unchanged after leaving the reader.
+
+## Tests
+
+Archive ordering (page 1, 2, 10, 11 — natural sort). Progress restore.
+
+## Verification
+
+```bash
+cd src-tauri && cargo test reader::
+bun run typecheck
+```
+
+## Done when
+
+A filed manga chapter is readable end-to-end with saved progress.

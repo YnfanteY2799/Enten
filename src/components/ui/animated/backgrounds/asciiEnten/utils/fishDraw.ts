@@ -7,10 +7,12 @@ import {
 	P_BLACK,
 	P_GOLD,
 	P_WHITE,
+	RAINBOW_BANDS,
 	SHAPES,
 	bodyHalfWidth,
 	isShark,
 	koiLike,
+	rainbowFlag,
 	speciesG,
 } from "@/components/ui/animated/backgrounds/asciiEnten/utils/species.ts";
 import { MOTION } from "@/components/ui/animated/backgrounds/asciiEnten/utils/speciesMotion.ts";
@@ -448,8 +450,20 @@ export function drawFish(ctx: CanvasRenderingContext2D, sh: Fish, useDepth: bool
 		[0.2, 0.15, 0.52, 0.3, 0.97],
 	];
 	for (const [scale, s0, s1, shift, shade] of bands) {
+		if (sh.species === "rainbow") {
+			// iridescent: each band is cut into stretches along the body, flagged so the renderer can run the hue along it
+			for (let k = 0; k < RAINBOW_BANDS; k++) {
+				const a = Math.max(s0, (k / RAINBOW_BANDS) * SPINE_MAX);
+				const b = Math.min(s1, ((k + 1) / RAINBOW_BANDS) * SPINE_MAX + 0.004);
+				if (b <= a) continue;
+				ctx.fillStyle = fill(shade, rainbowFlag(k));
+				outline(scale, a, b, roll * shift);
+				ctx.fill();
+			}
+			continue;
+		}
 		// silvery flanks: the outer band takes the silver pattern colour
-		ctx.fillStyle = fill(shade, shape.flank && scale === 1 ? P_WHITE : sh.kj ? P_GOLD : 0);
+		ctx.fillStyle = fill(shade, shape.flank && scale === 1 ? P_WHITE : 0);
 		outline(scale, s0, s1, roll * shift);
 		ctx.fill();
 	}

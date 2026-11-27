@@ -97,12 +97,16 @@ export interface Fish {
 	};
 	/** Enten easter egg: this koi is being carried off by the pheasant */
 	carried?: { len0: number };
-	/** kanji easter egg: this fish is part of the formation (target + stroke direction, its own length to return to) */
-	kj?: { tx: number; ty: number; th: number; sx: number; sy: number; len0: number; extra: boolean; settled: boolean; ph: number };
-	/** eases the length back after the kanji egg */
-	lenTo?: number;
-	/** an extra kanji minnow swimming away: removed once off-screen (not respawned) */
-	kjExit?: boolean;
+	/** circling a point in a small orbit (the koi round the nailed Enten): ang = where on it, lane = radius × */
+	circle?: { cx: number; cy: number; rx: number; ry: number; ang: number; lane: number; dir: 1 | -1 };
+	/** held by the pointer (grab.ts): it skips its own steering until let go */
+	grabbed?: boolean;
+	/** fishing egg: on the hook (fishingEgg.ts steers it): swimming to the bobber, struggling, then reeled up and out */
+	hooked?: { stage: "approach" | "struggle" | "reel"; t: number };
+	/** blades egg: a rainbow fish; circling = holding its lane round Magatsumi (ang = where on the ring, lane = radius ×) */
+	rainbow?: { circling: boolean; ang: number; lane: number };
+	/** swimming away for good (a config change, a leap koi, an egg's guest): removed once off-screen, never respawned */
+	departing?: boolean;
 	/** Enten finale: a small koi leaping off the blade's edge (an arc out into the pond, then it swims off) */
 	leap?: { t: number; T: number; x0: number; y0: number; x1: number; y1: number; len0: number };
 	leapKoi?: boolean;

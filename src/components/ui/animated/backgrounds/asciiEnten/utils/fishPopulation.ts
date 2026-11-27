@@ -27,8 +27,8 @@ export interface FishPopulation {
 	readonly schools: Map<number, School>;
 	/** formation angle of the Enten ring (all koi share it, so the spacing stays even) */
 	ringAngle: number;
-	/** the koi the ring started with (the pheasant takes these first, in order) */
-	readonly originals: Array<Fish>;
+	/** the koi the ring started with (the pheasant takes these first, in order); reset when an interrupted run refills the ring */
+	originals: Array<Fish>;
 	orbitGeom: () => { cx: number; cy: number; rx: number; ry: number };
 	orbitPoint: (g: ReturnType<FishPopulation["orbitGeom"]>, a: number, i: number, tt: number) => readonly [number, number];
 	entenSlot: (o: NonNullable<Fish["orbit"]>, tt: number) => number;
@@ -40,7 +40,7 @@ export interface FishPopulation {
 	makeFishes: () => void;
 	/** from the previous counts to the new ones: add fish at the edges, send the extra ones off */
 	reconcile: () => void;
-	/** a kanji formation or a leap the previous run left half-done: let those fish go back to normal */
+	/** a leap the previous run left half-done: let those fish go back to normal */
 	settleLeftovers: () => void;
 	/** carry on from the previous sim's fish, schools and ring angle */
 	restore: (prev: SimState) => void;
@@ -87,7 +87,9 @@ export function createFishPopulation(env: FishPopulationEnv): FishPopulation {
 								? 115 + rand() * 30
 								: sp === "cod"
 									? 175 + rand() * 50
-									: (ghost ? 0.85 : 1) * C.sharkScale * lerp(minLength, maxLength, rand());
+									: sp === "rainbow"
+										? 135 + rand() * 40
+										: (ghost ? 0.85 : 1) * C.sharkScale * lerp(minLength, maxLength, rand());
 
 	/** Spawn a solo fish or a whole school; returns every new fish. */
 	const spawn = (sp: FishSpecies, ghost: boolean, inside: boolean, size = 1): Array<Fish> => {
@@ -245,13 +247,12 @@ export function createFishPopulation(env: FishPopulationEnv): FishPopulation {
 	/** send a fish off-screen to (tx, ty); it is removed once it is out (never respawned) */
 	const sendAway = (f: Fish, list: Array<Fish>, tx: number, ty: number) => {
 		f.orbit = null;
-		f.kj = undefined;
 		f.leap = undefined;
 		f.nibble = null;
 		f.group = -1;
 		f.leader = null;
 		for (const o of list) if (o.leader === f) o.leader = null;
-		f.kjExit = true;
+		f.departing = true;
 		f.exiting = true;
 		f.tx = tx;
 		f.ty = ty;
@@ -280,15 +281,14 @@ export function createFishPopulation(env: FishPopulationEnv): FishPopulation {
 		}
 		return a.slice(0, Math.max(0, n));
 	};
-	/** a kanji formation or a leap the previous run left half-done: let those fish go back to normal */
+	/** a leap the previous run left half-done: let those fish go back to normal */
 	const settleLeftovers = () => {
 		for (const list of [fish, ghosts])
 			for (const f of list.slice()) {
-				if (f.kj) {
-					const k = f.kj;
-					f.kj = undefined;
-					f.lenTo = k.len0;
-					if (k.extra) leave(f, list);
+				// a restart mid blades egg: its rainbow fish just swim off
+				if (f.rainbow) {
+					f.rainbow = undefined;
+					sendAway(f, list, f.x < env.width() / 2 ? -env.width() : env.width() * 2, f.y);
 				}
 				if (f.leap) {
 					f.length = f.leap.len0;
@@ -318,7 +318,7 @@ export function createFishPopulation(env: FishPopulationEnv): FishPopulation {
 	};
 	/** from the previous counts to the new ones: add fish at the edges, send the extra ones off */
 	const reconcile = () => {
-		const alive = (f: Fish) => !f.kjExit && !f.carried && !f.leap && !f.leapKoi;
+		const alive = (f: Fish) => !f.departing && !f.carried && !f.leap && !f.leapKoi;
 		// sharks and ghosts
 		for (const [list, ghost, want] of [
 			[fish, false, C.sharks],
@@ -359,7 +359,7 @@ export function createFishPopulation(env: FishPopulationEnv): FishPopulation {
 		// the extra species
 		NEW_SPECIES.forEach((sp, k) => {
 			const want = C.extra?.[k] ?? 0;
-			const have = fish.filter((f) => alive(f) && f.species === sp && !f.kj);
+			const have = fish.filter((f) => alive(f) && f.species === sp);
 			if (have.length > want) for (const f of pickN(have, have.length - want)) leave(f, fish);
 			const group = sp === "saury" ? 6 : sp === "mackerel" ? 5 : 1;
 			for (let i = have.length; i < want; i += group) fish.push(...spawn(sp, false, false, Math.min(group, want - i)));
@@ -410,6 +410,9 @@ export function createFishPopulation(env: FishPopulationEnv): FishPopulation {
 		},
 		get originals() {
 			return originals;
+		},
+		set originals(v: Array<Fish>) {
+			originals = v;
 		},
 		orbitGeom,
 		orbitPoint,

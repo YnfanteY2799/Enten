@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 
-export type FishSpecies = "hammerhead" | "leopard" | "reef" | "koi" | "minnow" | NewFishSpecies;
+/** (rainbow: the blades egg's guests only, never part of the counts) */
+export type FishSpecies = "hammerhead" | "leopard" | "reef" | "koi" | "minnow" | NewFishSpecies | "rainbow";
 
 /**
  * Extra species: kodama (small pale glowing spirit koi), saury (mackerel pike / sanma: needle-thin, fast, schooling),
@@ -73,38 +74,62 @@ export interface WaterConfig {
 	pointer?: boolean;
 }
 
-/** Kagurabachi kanji easter egg options (see `kanjiEgg`). */
-export interface KanjiEggOptions {
-	/** ms of no pointer, key, wheel, scroll or touch activity before the minnows start forming kanji (default 15000) */
+/** Kagurabachi enchanted-blades easter egg options (see `bladesEgg`). */
+export interface BladesEggOptions {
+	/** ms of no pointer, key, wheel, scroll or touch activity before the rainbow fish swim in (default 15000) */
 	idleMs?: number;
-	/** which blades, in order (ids 'enten' | 'kuregumo' | 'magatsumi' | 'kumeyuri' | 'tobimune' | 'koyoi', names or kanji); default all six */
-	blades?: Array<string>;
 	/**
-	 * when the egg may run: 'variant-full' (default: variant="full", or any variant with minnow schools when kanjiEgg
-	 * is passed explicitly), 'water-high' (whenever waterIntensity="high"), 'always' (any variant except Enten)
+	 * when the egg may run: 'variant-full' (default: variant="full", or any non-Enten variant when the option is passed
+	 * explicitly), 'water-high' (whenever waterIntensity="high"), 'always' (any variant except Enten)
 	 */
 	trigger?: "variant-full" | "water-high" | "always";
-	/** how long each kanji holds, ms (default 4500) */
-	holdMs?: number;
-	/** how many fish draw a kanji (default by screen area: 40–170, about 150 at 1920×1080) */
-	fish?: number;
+	/** how many rainbow fish swim in (default 10, 4–16) */
+	rainbowFish?: number;
+	/** ms from the rainbow fish arriving to the blades inking in (default 10000) */
+	bladesAfterMs?: number;
+	/** ms between the storm cloud's lightning strikes on Cloud Gouger (default 7000) */
+	lightningMs?: number;
 	/**
-	 * after this long idle (ms, counted from when the page went idle; default 60000) the blade cycle ends: the minnows
-	 * write 六平 (Rokuhira) and sea turtles start to appear until there is activity. false or 0 turns it off.
+	 * clicking a nailed blade plays its effect over the whole screen; three clicks in a row on the same blade theme the
+	 * pond after it until another blade is chosen the same way or the egg ends (default true; needs `interactive`)
 	 */
-	finaleMs?: number | false;
-	/** most turtles on screen at once during the 六平 ending (default 10) */
-	turtles?: number;
-	/** caption beside the kanji: 'kanji' (default: just the kanji, e.g. 淵天), 'full' (淵天 · Enten and a note), or false */
-	captions?: "kanji" | "full" | false;
+	clickable?: boolean;
 }
+
+export interface FishingEggOptions {
+	/** ms of no pointer, key, wheel, scroll or touch activity before the line is cast (default 10000) */
+	idleMs?: number;
+	/** when the egg may run: 'variant-medium' (default: variant="medium", or any non-Enten variant when the option is passed explicitly) or 'always' (any variant except Enten) */
+	trigger?: "variant-medium" | "always";
+	/** ms between bites (default 7000) */
+	catchEveryMs?: number;
+	/** every this many catches new fish swim in (default 3) */
+	restockEvery?: number;
+	/** how many swim in (random species and colours, default 4) */
+	restockCount?: number;
+	/** after this many catches in a row sakura petals start falling onto the water (default 10) */
+	sakuraAfter?: number;
+	/** ms each petal stays on the water before it fades or sinks (default 10000) */
+	petalMs?: number;
+}
+
+/** @deprecated the kanji formation egg was replaced by the blades egg; use `BladesEggOptions` */
+export type KanjiEggOptions = BladesEggOptions;
 
 /** Reported through `onEasterEgg` when an easter egg starts or ends (e.g. to fade your heading a little). */
 export interface EasterEggEvent {
-	egg: "kanji" | "enten-finale";
+	egg: "blades" | "enten-finale" | "fishing";
 	active: boolean;
-	/** kanji egg: the blade being drawn */
-	blade?: string;
+	/**
+	 * blades egg: the phase that just started ('rainbow' when the fish swim in, 'blades' when the swords ink in,
+	 * 'effect' when a blade is clicked, 'theme' when three clicks theme the pond after it).
+	 * fishing egg: 'cast' when the line lands, 'catch' on each catch, 'sakura' when the petals start to fall
+	 */
+	phase?: "rainbow" | "blades" | "effect" | "theme" | "cast" | "catch" | "sakura";
+	/** blades egg: the blade clicked / themed after */
+	blade?: "enten" | "magatsumi" | "tobimune" | "koyoi" | "kuregumo";
+	/** fishing egg: catches so far (in a row) */
+	catches?: number;
 }
 
 /** Fractions of the canvas kept free of decorations (e.g. where your UI sits). */
@@ -156,17 +181,40 @@ export interface AsciiSharksProps {
 	 * Enten only: an easter egg. After `idleMs` of no pointer, key, wheel, scroll or touch activity
 	 * (default 45 s), a green pheasant swoops down, grabs one of the koi and flies off with it; the
 	 * remaining koi re-space evenly, and `respawnMs` after the grab (default 5 s) a new koi swims in
-	 * from a random edge and joins the ring. Skipped with prefers-reduced-motion. Default on; false turns it off.
+	 * from a random edge and joins the ring. Once all of the ring's original koi are gone, the next idle plays the
+	 * finale: 復讐 · 剣 · 平和 inside the ring with a ring of ripples along the koi's path, Enten lying on top of the
+	 * ring and the pheasant perched on its handle. Any activity mid-run starts the egg over (the finale fades, the
+	 * ring's koi swim back in, the count resets). Skipped with prefers-reduced-motion. Default on; false turns it off.
+	 * (`persist` is deprecated and ignored: the finale is no longer remembered across reloads.)
 	 */
 	easterEgg?: boolean | { idleMs?: number; respawnMs?: number; persist?: "session" | "local" | false };
 	/**
-	 * Kagurabachi kanji easter egg: after `idleMs` idle (default 15 s) the minnows (plus extra minnows that swim in)
-	 * gather into the kanji of each enchanted blade's name in turn (淵天 Enten, 刳雲 Kuregumo, 勾罪 Magatsumi,
-	 * 酌揺 Kumeyuri, 飛宗 Tobimune, 枯夜 Koyoi), each with a themed border effect; any activity scatters them.
-	 * Default: on for variant="full" (see KanjiEggOptions.trigger to change when it runs). false turns it off.
+	 * Kagurabachi blades easter egg: after `idleMs` idle (default 15 s) rainbow fish swim in; 10 s later the five
+	 * enchanted blades ink in, nailed point-down into the pond (淵天 Enten top, 勾罪 Magatsumi centre, 飛宗 Tobimune
+	 * right, 枯夜 Koyoi left, 刳雲 Cloud Gouger bottom), each with its companion (pheasant, butterfly, crow, lily, storm
+	 * cloud), and the rainbow fish circle Magatsumi. Clicking a blade plays its effect over the whole screen; three
+	 * clicks in a row on one blade theme the pond after it (see BladesEggOptions.clickable). While the rainbow fish
+	 * wander any activity ends it; once the blades are in, a press on the water (not a blade or a fish), a key, the
+	 * wheel or a scroll does. It ends gracefully; it re-arms after the next idle.
+	 * Default: on for variant="full" (see BladesEggOptions.trigger). false turns it off.
 	 */
-	kanjiEgg?: boolean | KanjiEggOptions;
-	/** Called when an easter egg starts or ends (the kanji egg, or the Enten finale). */
+	bladesEgg?: boolean | BladesEggOptions;
+	/**
+	 * Fishing easter egg: after `idleMs` idle (default 10 s) a fishing line is cast in from an edge and the bobber
+	 * lands with a ring; every 7 s a fish takes it, struggles and is reeled up and out; every 3 catches 4 new fish
+	 * swim in; after 10 catches in a row sakura petals drift down onto the water (each floats 10 s, then fades or
+	 * sinks). Any activity ends it gracefully (the line reels in, the pond goes back to its usual fish); it re-arms
+	 * after the next idle. Default: on for variant="medium" (see FishingEggOptions.trigger). false turns it off.
+	 */
+	fishingEgg?: boolean | FishingEggOptions;
+	/** @deprecated renamed to `bladesEgg` (still read when `bladesEgg` is not set) */
+	kanjiEgg?: boolean | BladesEggOptions;
+	/**
+	 * Fish can be picked up and dragged with the pointer or a finger (needs `interactive`). Default true.
+	 * Where there is no fish, clicks and taps go through to the page as usual.
+	 */
+	grabbable?: boolean;
+	/** Called when an easter egg starts or ends (the blades egg, or the Enten finale). */
 	onEasterEgg?: (e: EasterEggEvent) => void;
 	/**
 	 * Water surface motion: a faint drifting shimmer, lily pads swaying with the swell,

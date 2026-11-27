@@ -42,5 +42,3 @@ export interface Drop {
 	z: number;
 	vz: number;
 }
-
-export type KanjiPhase = "off" | "gather" | "hold" | "scatter";

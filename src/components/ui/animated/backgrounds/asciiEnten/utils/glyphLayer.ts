@@ -65,7 +65,7 @@ export interface GlyphLayer {
 	readonly decorInk: Record<number, number>;
 	/** First atlas ink of the accent colours. */
 	readonly accentInk: number;
-	/** First atlas ink of the kanji border effects (eggs.ts FX_INKS). */
+	/** First atlas ink of the egg effects (eggs.ts FX_INKS). */
 	readonly fxInk0: number;
 	/** First atlas ink of the finale's three ink colours. */
 	readonly finInk0: number;

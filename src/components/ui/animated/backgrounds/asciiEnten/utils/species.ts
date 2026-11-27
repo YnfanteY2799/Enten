@@ -121,6 +121,18 @@ export const SHAPES: Record<FishSpecies, Shape> = {
 		flank: true,
 		pattern: { [P_WHITE]: [0.8, 0.85, 0.92], [P_GOLD]: [1.0, 0.85, 0.24] },
 	},
+	// rainbow fish (the blades egg): slender, iridescent; the hue runs along the body (see rainbowRgb)
+	rainbow: {
+		girth: 0.14,
+		snout: 0.19,
+		point: 0.4,
+		taperFrom: 0.42,
+		pec: [0.22, 0.28, 0.37, 0.11],
+		pelvic: true,
+		tail: [0.2, 0.17, 0.2, 0.17],
+		tint: [1, 1, 1],
+		finTint: [0.92, 0.94, 1.0],
+	},
 	// Atlantic mackerel: streamlined, green-blue back with dark wavy tiger bars, silver flanks
 	mackerel: {
 		girth: 0.085,
@@ -150,7 +162,7 @@ export const SHAPES: Record<FishSpecies, Shape> = {
 	},
 };
 
-export const SPECIES_CODE: Array<FishSpecies> = ["hammerhead", "leopard", "reef", "koi", "minnow", "kodama", "saury", "tuna", "mackerel", "cod"];
+export const SPECIES_CODE: Array<FishSpecies> = ["hammerhead", "leopard", "reef", "koi", "minnow", "kodama", "saury", "tuna", "mackerel", "cod", "rainbow"];
 
 /** fish field green channel: species ×22 (+ koi variety ×3) + 8, kept below the frog code */
 export const SPECIES_STEP = 22;
@@ -198,5 +210,20 @@ export function bodyHalfWidth(s: number, species: FishSpecies) {
 	const taper = 1 - smoothstep(sh.taperFrom, 0.9, s) * 0.84;
 	return sh.girth * (lerp(0.3, 0.08, sh.point) + lerp(0.7, 0.92, sh.point) * head) * taper;
 }
+
+/** rainbow fish: body flags (blue channel) mark where along the body a cell is, in RAINBOW_BANDS bands */
+export const RAINBOW_BANDS = 8;
+export const rainbowFlag = (k: number) => 30 + k * 24;
+export const rainbowBand = (flag: number) => clamp(Math.round((flag - 30) / 24), 0, RAINBOW_BANDS - 1);
+/** a saturated-but-soft spectrum, 64 steps (no allocation per cell) */
+const RAINBOW_LUT: Array<RGB> = Array.from({ length: 64 }, (_, k) => {
+	const h = (k / 64) * 6;
+	const x = 1 - Math.abs((h % 2) - 1);
+	const [r, g, b] = h < 1 ? [1, x, 0] : h < 2 ? [x, 1, 0] : h < 3 ? [0, 1, x] : h < 4 ? [0, x, 1] : h < 5 ? [x, 0, 1] : [1, 0, x];
+	// pastel a touch, so it sits with the rest of the palette
+	return [0.28 + 0.72 * r, 0.28 + 0.72 * g, 0.28 + 0.72 * b];
+});
+/** colour at hue u (any real; wraps) */
+export const rainbowRgb = (u: number): RGB => RAINBOW_LUT[(((Math.floor(u * 64) % 64) + 64) % 64)];
 
 export const isShark = (s: FishSpecies) => s === "hammerhead" || s === "leopard" || s === "reef";

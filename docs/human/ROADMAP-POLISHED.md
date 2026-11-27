@@ -1,0 +1,195 @@
+# Enten: from MVP to Polished (v1.x)
+
+> **TL;DR** The MVP works. Season 2 makes it *delightful*:
+> - every screen gets the full RC-03 treatment
+> - it gets faster and more accessible, in more languages, with smoother updates
+> - source authors get a proper toolkit
+> - Enten gains its own player, a phone remote, a yearly recap, collections and cleanup tools
+>
+> Roughly **5–6 months** after the MVP for one developer; the arcs are mostly independent, so they can be reordered. iOS gets a smart plan instead of a fight with the App Store.
+
+*Durations are rough. Dates in the chart are illustrative and start right after the MVP ships. "Season 2" is the polished v1.x line; each arc can ship as its own 1.x release.*
+
+```mermaid
+gantt
+    title Enten v1.x, "Season 2" (≈ 23 weeks)
+    dateFormat  YYYY-MM-DD
+    axisFormat  %b
+    section Polish
+    第一章 Fresh Ink (visual polish)        :p1, 2027-05-03, 21d
+    第二章 Feather-light (perf + a11y)       :p2, after p1, 14d
+    第三章 Every Language (i18n + updates)  :p3, after p2, 11d
+    section For builders
+    第四章 Open Workshop (source kit)       :p4, 2027-05-03, 14d
+    section Big features
+    第五章 Silver Screen (libmpv player)    :p5, after p3, 28d
+    第六章 Remote Control (LAN remote)      :p6, after p5, 18d
+    第七章 Year in Review (stats + recap)   :p7, after p6, 11d
+    第八章 Shelves & Tidying                :p8, after p7, 14d
+    section Across the sea
+    第九章 iOS plan                         :p9, after p6, 21d
+```
+
+**The rules of Season 2**
+- **Ship arcs as 1.x releases.** Nobody waits six months for a big bang.
+- **Polish first, features second.** A beautiful MVP beats a crowded one.
+- **Nothing breaks local-first.** No arc adds an Enten server, accounts or telemetry.
+- **Every new feature respects mode, palettes, reduced motion and incognito** from day one.
+
+---
+
+## 第一章 · Arc 1: "Fresh Ink" (RC-03 polish everywhere)
+**≈ 3 weeks** · *1.1*
+
+> **TL;DR** Downloads, Library and the Reader only got the new header and backgrounds in RC-02 and RC-03. This arc gives every screen the same love the Series page got.
+
+**At the end, you can now…** open *any* screen and feel it was designed, not assembled: themed backgrounds everywhere they make sense, consistent motion, and lovely empty states.
+
+- [ ] **Downloads redesign:** a live "torrent card" with a piece-map strip, per-series grouping, and speed graphs that breathe
+- [ ] **Library redesign:** a deeper anime grid (art-tinted shelves), a manga shelf with real spines, and smart filters
+- [ ] **Reader polish:** chapter transition cards, a page-turn motion option, a nicer thumbnail scrubber
+- [ ] Themed backgrounds tuned per screen (hero vs calm), with no contrast regressions
+- [ ] Motion audit: one timing language, nothing over 900 ms, and reduced motion is perfect
+- [ ] All 20 palette combinations re-checked on the new screens; empty and error states for every list
+
+**Done when:** a "screenshot every screen × mode × light/dark × 5 palettes" run has zero visual bugs and AA contrast everywhere.
+
+---
+
+
+- [ ] **Home, Polished (F32 extras):** tracker blocks (trending, seasonal, plan-to-watch / currently), more layouts, optional block resize, and a way to export / share a layout (no official gallery required)
+## 第二章 · Arc 2: "Feather-light" (performance + accessibility)
+**≈ 2 weeks** · *1.2*
+
+> **TL;DR** Make it feel instant and usable by everyone: keyboard, screen readers, big text, reduced motion.
+
+- [ ] Profile startup, library scroll, search fan-out and the reader; fix the top 5 hot spots
+- [ ] Virtualize everything that can grow; decode images off-thread everywhere
+- [ ] A cover cache that respects its size cap, and pre-sizes covers for lists
+- [ ] A screen-reader pass (NVDA, VoiceOver, TalkBack): labels, landmarks, live regions for download progress
+- [ ] Focus order and visible focus in every palette; 200 % text scaling without clipping
+- [ ] A perf budget check in CI (startup, idle memory, list fps)
+
+**Done when:** the budgets in SPEC §18 hold on a 2020 laptop and a mid-range Android, and a full keyboard-only + screen-reader walkthrough completes every core flow.
+
+---
+
+## 第三章 · Arc 3: "Every Language" (i18n + smoother updates)
+**≈ 1.5 weeks** · *1.3*
+
+> **TL;DR** Beyond English and Spanish: a translation workflow anyone can join, plus calmer updates.
+
+- [ ] An open translation workflow (string catalogs in the repo, contributor guide, pseudo-locale CI)
+- [ ] Next locales by demand (e.g. Português (BR), Français, Deutsch, 日本語)
+- [ ] Locale-aware sorting, dates and sizes everywhere; mode words via ICU `select`
+- [ ] Updater: a **beta channel**, release notes in-app, "remind me later", never during active downloads
+- [ ] Optional staged rollout (a static manifest per channel, still no server-side tracking)
+
+**Done when:** a new locale can be added with zero code changes, and an update never interrupts a download.
+
+---
+
+## 第四章 · Arc 4: "Open Workshop" (source developer kit + repo template)
+**≈ 2 weeks** · *can run in parallel with Arc 1*
+
+> **TL;DR** Make it a joy to build and publish sources, so the community, not you, covers the world's sites.
+
+**At the end, someone else can…** run `enten-source init --type html`, test it against a site with `test --query`, push it to a template repo, and have GitHub sign and publish a repo that anyone can paste into Enten.
+
+- [ ] The full `enten-source` CLI: `init`, `validate`, `test`, `probe`, `bench`, `keygen`, `sign`, `build-index`
+- [ ] Fixture record/replay so CI never hammers live sites
+- [ ] The repo template + GitHub Actions: validate → test → sign → publish to Pages
+- [ ] Key pinning, rotation via `nextPublicKey`, and clear "unsigned" UX in Enten
+- [ ] A "Writing a source" docs page with fictional example sites
+- [ ] The WASM plugin loader (`enten:source@1`) with a permission prompt (planned, not only a stretch)
+- [ ] Safety+: optional ClamAV (`clamdscan`), a signed blocklist feed, a signed revocation list (no Enten server)
+
+**Done when:** a developer who has never seen Enten publishes a working, signed repo in under an hour using only the docs.
+
+---
+
+## 第五章 · Arc 5: "Silver Screen" (built-in libmpv player)
+**≈ 4 weeks** · *1.4, the big one*
+
+> **TL;DR** Watch inside Enten with a player that knows anime: it remembers your audio and subtitle choice per series, skips intros, and does Anime4K upscaling. External players stay supported.
+
+- [ ] libmpv embedded via Tauri, with hardware decoding on every desktop platform
+- [ ] Remembers the audio and subtitle track per series ("always JP audio + EN subs from this group")
+- [ ] Skip intro/outro from file chapters or user-set markers, plus an "always skip" option
+- [ ] Shader presets: Anime4K and friends, with a quality/performance toggle
+- [ ] The same progress pipeline as F20, so history, Up Next, sync and incognito just work
+- [ ] A player UI in the Enten style: minimal, palette-aware, keyboard-first
+- [ ] Check the licensing of the libmpv build (LGPL vs GPL options) before shipping
+
+**Done when:** a full season can be watched start to finish without leaving Enten, with tracks remembered and intros skipped, at no more than 10 % extra CPU vs standalone mpv.
+
+---
+
+## 第六章 · Arc 6: "Remote Control" (mobile remote over LAN)
+**≈ 2.5 weeks** · *1.5*
+
+> **TL;DR** Your phone becomes a remote for desktop Enten: browse, queue, pause and check progress from the couch. It's LAN only, paired with a QR code, and there's still no server.
+
+- [ ] Pairing by QR code (a one-time key exchange), with an encrypted channel (e.g. Noise)
+- [ ] Desktop discovery on the LAN (mDNS); the remote is off by default and a toggle in Settings
+- [ ] Remote screens: Up Next, Downloads, Search → Get, Following
+- [ ] Per-device revoke; connections are visible in Settings → Network
+
+**Done when:** pairing takes under 30 seconds, and nothing is reachable off the LAN or by unpaired devices.
+
+---
+
+## 第七章 · Arc 7: "Year in Review" (statistics + yearly recap)
+**≈ 1.5 weeks** · *1.6, the fun one*
+
+> **TL;DR** How many hours of anime, how many chapters, your top genres, groups and streaks, plus a yearly recap card that's made locally and shared only if you want to.
+
+- [ ] A Stats page per mode: time, units, completion rate, genres, studios/authors, groups
+- [ ] Streaks and "your busiest day"
+- [ ] A yearly recap: a short animated story in your palette, exportable as an image
+- [ ] Incognito series are always excluded
+
+**Done when:** the recap is generated offline in under 2 seconds and contains nothing from incognito series.
+
+---
+
+## 第八章 · Arc 8: "Shelves & Tidying" (collections + cleanup tools)
+**≈ 2 weeks** · *1.7*
+
+> **TL;DR** Organize your way with collections and tags, and let Enten find duplicates and lower-quality copies to free space.
+
+- [ ] Collections ("Comfort shows", "Read with friends") and smart collections from filters
+- [ ] Custom tags, with tag filters across Library and Search
+- [ ] Duplicate finder: the same unit in several qualities or groups; keep the best by your release preferences
+- [ ] A cleanup report with sizes, and a one-click "move to trash"
+
+**Done when:** a 1,000-series library can be cleaned with nothing deleted that wasn't shown first.
+
+---
+
+## 第九章 · Arc 9: "Across the Sea" (the iOS plan)
+**≈ 3 weeks, including research** · *1.x, when the time is right*
+
+> **TL;DR** iOS kills background work and the App Store dislikes torrent clients, so don't fight it. Ship iOS as a **companion**: a LAN remote, a reader and a progress tracker, with torrenting only where it's allowed.
+
+- [ ] **iOS companion app:** the LAN remote from Arc 6, plus Up Next, sync and the manga reader for files you copy over
+- [ ] Torrenting on iOS only as a foreground "while open" mode, via TestFlight, sideloading or the EU alternative marketplaces
+- [ ] Files live in the app container and are visible in the Files app
+- [ ] An honest UI: "downloads pause when Enten is in the background"
+
+**Done when:** the companion passes App Store review on its own merits, and the torrent-capable build is documented for sideload/EU users.
+
+---
+
+## いつか · Someday (no promises, lots of love)
+- **Light novels:** an EPUB reader, as its own mode or a manga sub-mode
+- **Watch parties:** peer-to-peer playback sync with friends
+- **Streaming while downloading:** sequential pieces + the built-in player
+- **Debrid services:** for people who use them
+- **WASM source plugins**, fully on (once Arc 4's flag graduates)
+- **Private-tracker logins** per source
+- **Custom covers** per series, and **subtitle downloads**
+
+**Still never:** hosted content, bundled sources, an Enten cloud, telemetry. (See [SPEC.md](SPEC.md) §20.)
+
+*完. The full technical details live in [SPEC-technical.md](SPEC-technical.md). The MVP plan is in [ROADMAP-MVP.md](ROADMAP-MVP.md).*

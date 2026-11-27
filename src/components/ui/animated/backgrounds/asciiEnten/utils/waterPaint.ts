@@ -4,6 +4,18 @@ import { WAVE_TRAINS } from "./decorConsts.ts";
 import type { SafeArea } from "./types.ts";
 import type { WaterSurface } from "./waterSurface.ts";
 
+/** A thin, continuous elliptical ring of ripples (the Enten finale's ring along the koi's path). */
+export interface RippleRing {
+	cx: number;
+	cy: number;
+	rx: number;
+	ry: number;
+	/** strength 0..1 */
+	a: number;
+	/** phase: the ring's soft breaks drift around with it */
+	t: number;
+}
+
 /** The water's per-frame prep: swell tables for the shimmer, ripple rings rasterised along their circumference, moonlit crest lines and the simulated height field. Call `paint` once a frame; the buffers it fills are then read from the returned object. */
 export function createWaterPaint(env: { safe: SafeArea; reduceMotion: MediaQueryList; water: WaterSurface }) {
 	const { safe, reduceMotion, water } = env;
@@ -22,7 +34,7 @@ export function createWaterPaint(env: { safe: SafeArea; reduceMotion: MediaQuery
 	let moonC = new Float32Array(0);
 	let featherKey = "";
 
-	const paint = (p: { cols: number; rows: number; t: number; W: number; H: number; cw: number; ch: number }) => {
+	const paint = (p: { cols: number; rows: number; t: number; W: number; H: number; cw: number; ch: number; rings?: Array<RippleRing> }) => {
 		const { cols, rows, t, W, H, cw, ch } = p;
 		// --- water: swell tables for the shimmer, and ripple rings rasterised along their circumference
 		const wc = reduceMotion.matches ? null : waterConfig();
@@ -134,6 +146,25 @@ export function createWaterPaint(env: { safe: SafeArea; reduceMotion: MediaQuery
 					const deg = ((Math.atan2(Math.cos(ang) * 0.82, -Math.sin(ang)) * 180) / Math.PI + 360) % 180;
 					ringG[id] = deg < 25 || deg >= 155 ? 3 : deg < 70 ? 2 : deg < 110 ? 0 : 1;
 				}
+			}
+		}
+		for (const rg of p.rings ?? []) {
+			if (rg.a < 0.02) continue;
+			const n = Math.max(16, Math.ceil((Math.PI * (rg.rx + rg.ry)) / (cw * 0.6)));
+			for (let s2 = 0; s2 < n; s2++) {
+				const ang = (s2 / n) * Math.PI * 2;
+				// soft, slowly drifting breaks so it reads as rippling water, not a drawn line
+				const aq = rg.a * (0.55 + 0.45 * Math.sin(ang * 9 + rg.t * 1.1) * Math.sin(ang * 4 - rg.t * 0.6));
+				if (aq < 0.12) continue;
+				const cc = Math.floor((rg.cx + Math.cos(ang) * rg.rx) / cw);
+				const rr = Math.floor((rg.cy + Math.sin(ang) * rg.ry) / ch);
+				if (cc < 0 || rr < 0 || cc >= cols || rr >= rows) continue;
+				const id = rr * cols + cc;
+				if (aq <= ringA[id]) continue;
+				if (!ringA[id]) ringTouched.push(id);
+				ringA[id] = aq;
+				const deg = ((Math.atan2(Math.cos(ang) * rg.ry, -Math.sin(ang) * rg.rx) * 180) / Math.PI + 360) % 180;
+				ringG[id] = deg < 25 || deg >= 155 ? 3 : deg < 70 ? 2 : deg < 110 ? 0 : 1;
 			}
 		}
 		return { shimmer, shimmerThr, shimmerA, lvR, hCur, dispK, fH };
