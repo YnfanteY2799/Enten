@@ -1,18 +1,27 @@
 /* Enten · base shadcn/ui theme for Tailwind CSS v4
    Default palette: 朱 Shu (Vermilion & Washi), the RC-03 colors.
    <html class="dark" data-mode="anime|manga"> picks the theme and the mode. */
+/* Enten · shadcn/ui tokens for Tailwind CSS v4
+   Palettes: 朱 shu (default), 藍 ai, 抹茶 matcha, 桜 sakura, 金墨 kinzumi.
+   Apply on <html>: class="dark" (or not), data-mode="anime|manga", data-palette="shu|ai|matcha|sakura|kinzumi".
+   Do NOT import tw-animate-css. Motion is handled by motion/react.
+   Load fonts in index.html: Inter, Shippori Mincho, JetBrains Mono. */
+
 @import "tailwindcss";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/inter";
 
 @custom-variant dark (&:is(.dark *));
 
 /* Lets the mode switch cross-fade --primary instead of snapping */
 @property --primary {
-	inherits: true;
 	syntax: "<color>";
+	inherits: true;
 	initial-value: #b8361e;
 }
 
-:root {
+:root,
+[data-palette="shu"] {
 	--radius: 0.625rem;
 
 	--background: #f2ede3;
@@ -22,7 +31,6 @@
 	--popover: #fbf8f2;
 	--popover-foreground: #1b1916;
 
-	/* Mode colors: anime = vermilion, manga = indigo */
 	--anime: #b8361e;
 	--anime-foreground: #fffaf5;
 	--manga: #2d4f86;
@@ -57,14 +65,15 @@
 	--sidebar-border: #ddd5c5;
 	--sidebar-ring: #1b1916;
 
-	/* Enten extras */
 	--paper: #f7f3ea;
 	--gold: #9c7a32;
 	--mode-wash: color-mix(in oklab, var(--primary) 14%, var(--background));
 	color-scheme: light;
 }
 
-.dark {
+.dark,
+.dark[data-palette="shu"],
+[data-palette="shu"].dark {
 	--background: #12110e;
 	--foreground: #ede6d6;
 	--card: #1c1a16;
@@ -102,6 +111,258 @@
 
 	--paper: #171612;
 	--gold: #c7a257;
+	color-scheme: dark;
+}
+
+/* 藍 Ai · Indigo & Asagi — colors from SPEC-technical.md §16.1 */
+[data-palette="ai"] {
+	--background: #edf0f4;
+	--foreground: #121826;
+	--card: #fafbfc;
+	--card-foreground: #121826;
+	--popover: #fafbfc;
+	--popover-foreground: #121826;
+	--anime: #26437a;
+	--anime-foreground: #f4f7fd;
+	--manga: #146a72;
+	--manga-foreground: #f0fbfb;
+	--muted-foreground: #5a6477;
+	--secondary: #e2e6ed;
+	--secondary-foreground: #121826;
+	--muted: #e4e8ee;
+	--accent: #e4e8ee;
+	--accent-foreground: #121826;
+	--border: #d3d9e3;
+	--input: #c9d0dc;
+	--ring: #121826;
+	--sidebar: #e8ecf2;
+	--sidebar-foreground: #121826;
+	--sidebar-accent: #e2e6ed;
+	--sidebar-accent-foreground: #121826;
+	--sidebar-border: #d3d9e3;
+	--sidebar-ring: #121826;
+	--paper: #f4f6f9;
+	--gold: #9c7a32;
+	color-scheme: light;
+}
+.dark[data-palette="ai"],
+[data-palette="ai"].dark {
+	--background: #0c1018;
+	--foreground: #e5eaf3;
+	--card: #151b27;
+	--card-foreground: #e5eaf3;
+	--popover: #181f2c;
+	--popover-foreground: #e5eaf3;
+	--anime: #93acea;
+	--anime-foreground: #0b1222;
+	--manga: #5cc3c5;
+	--manga-foreground: #04191a;
+	--muted-foreground: #98a3b8;
+	--secondary: #1c2433;
+	--secondary-foreground: #e5eaf3;
+	--muted: #181f2c;
+	--accent: #1c2433;
+	--accent-foreground: #e5eaf3;
+	--border: #232b3c;
+	--input: #2a3346;
+	--ring: #e5eaf3;
+	--sidebar: #10151e;
+	--sidebar-foreground: #e5eaf3;
+	--sidebar-accent: #1c2433;
+	--sidebar-accent-foreground: #e5eaf3;
+	--sidebar-border: #232b3c;
+	--sidebar-ring: #e5eaf3;
+	--paper: #10151e;
+	--gold: #d6b062;
+	color-scheme: dark;
+}
+
+/* 抹茶 Matcha · Tea & Kogecha */
+[data-palette="matcha"] {
+	--background: #eeede3;
+	--foreground: #1b1e16;
+	--card: #fafaf3;
+	--card-foreground: #1b1e16;
+	--popover: #fafaf3;
+	--popover-foreground: #1b1e16;
+	--anime: #4a6522;
+	--anime-foreground: #f8fbf1;
+	--manga: #8a5527;
+	--manga-foreground: #fff8f1;
+	--muted-foreground: #5f6452;
+	--secondary: #e4e3d4;
+	--secondary-foreground: #1b1e16;
+	--muted: #e6e5d6;
+	--accent: #e6e5d6;
+	--accent-foreground: #1b1e16;
+	--border: #d5d4c4;
+	--input: #cccab8;
+	--ring: #1b1e16;
+	--sidebar: #e8e7da;
+	--sidebar-foreground: #1b1e16;
+	--sidebar-accent: #e4e3d4;
+	--sidebar-accent-foreground: #1b1e16;
+	--sidebar-border: #d5d4c4;
+	--sidebar-ring: #1b1e16;
+	--paper: #f5f5ec;
+	--gold: #9c7a32;
+	color-scheme: light;
+}
+.dark[data-palette="matcha"],
+[data-palette="matcha"].dark {
+	--background: #0f120d;
+	--foreground: #e5e8da;
+	--card: #191d15;
+	--card-foreground: #e5e8da;
+	--popover: #1c2118;
+	--popover-foreground: #e5e8da;
+	--anime: #a8c573;
+	--anime-foreground: #141c08;
+	--manga: #dca46c;
+	--manga-foreground: #1f1206;
+	--muted-foreground: #9fa58e;
+	--secondary: #23281d;
+	--secondary-foreground: #e5e8da;
+	--muted: #1c2118;
+	--accent: #23281d;
+	--accent-foreground: #e5e8da;
+	--border: #2a3023;
+	--input: #333a2a;
+	--ring: #e5e8da;
+	--sidebar: #13170f;
+	--sidebar-foreground: #e5e8da;
+	--sidebar-accent: #23281d;
+	--sidebar-accent-foreground: #e5e8da;
+	--sidebar-border: #2a3023;
+	--sidebar-ring: #e5e8da;
+	--paper: #13170f;
+	--gold: #d6b062;
+	color-scheme: dark;
+}
+
+/* 桜 Sakura · Blossom & Nezumi */
+[data-palette="sakura"] {
+	--background: #f5eff0;
+	--foreground: #241b1e;
+	--card: #fdf9fa;
+	--card-foreground: #241b1e;
+	--popover: #fdf9fa;
+	--popover-foreground: #241b1e;
+	--anime: #a8355c;
+	--anime-foreground: #fff6f9;
+	--manga: #4e566d;
+	--manga-foreground: #f5f6fa;
+	--muted-foreground: #6c5e63;
+	--secondary: #ece3e6;
+	--secondary-foreground: #241b1e;
+	--muted: #eee6e8;
+	--accent: #eee6e8;
+	--accent-foreground: #241b1e;
+	--border: #e0d4d8;
+	--input: #d6c8cd;
+	--ring: #241b1e;
+	--sidebar: #f0e8ea;
+	--sidebar-foreground: #241b1e;
+	--sidebar-accent: #ece3e6;
+	--sidebar-accent-foreground: #241b1e;
+	--sidebar-border: #e0d4d8;
+	--sidebar-ring: #241b1e;
+	--paper: #faf4f5;
+	--gold: #9c7a32;
+	color-scheme: light;
+}
+.dark[data-palette="sakura"],
+[data-palette="sakura"].dark {
+	--background: #141012;
+	--foreground: #f1e6ea;
+	--card: #1f191c;
+	--card-foreground: #f1e6ea;
+	--popover: #241c20;
+	--popover-foreground: #f1e6ea;
+	--anime: #f08fb1;
+	--anime-foreground: #2a0a16;
+	--manga: #adb5cc;
+	--manga-foreground: #141824;
+	--muted-foreground: #ad9ca3;
+	--secondary: #2a2226;
+	--secondary-foreground: #f1e6ea;
+	--muted: #241c20;
+	--accent: #2a2226;
+	--accent-foreground: #f1e6ea;
+	--border: #32282c;
+	--input: #3c3136;
+	--ring: #f1e6ea;
+	--sidebar: #181316;
+	--sidebar-foreground: #f1e6ea;
+	--sidebar-accent: #2a2226;
+	--sidebar-accent-foreground: #f1e6ea;
+	--sidebar-border: #32282c;
+	--sidebar-ring: #f1e6ea;
+	--paper: #181316;
+	--gold: #d6b062;
+	color-scheme: dark;
+}
+
+/* 金墨 Kinzumi · Sumi & Gold Leaf */
+[data-palette="kinzumi"] {
+	--background: #ecebe7;
+	--foreground: #141414;
+	--card: #f8f7f4;
+	--card-foreground: #141414;
+	--popover: #f8f7f4;
+	--popover-foreground: #141414;
+	--anime: #7d5f17;
+	--anime-foreground: #fffbf0;
+	--manga: #1d1d1d;
+	--manga-foreground: #f4f2ec;
+	--muted-foreground: #5d5c57;
+	--secondary: #e3e2dc;
+	--secondary-foreground: #141414;
+	--muted: #e5e4de;
+	--accent: #e5e4de;
+	--accent-foreground: #141414;
+	--border: #d4d3cd;
+	--input: #cbcac3;
+	--ring: #141414;
+	--sidebar: #e6e5e0;
+	--sidebar-foreground: #141414;
+	--sidebar-accent: #e3e2dc;
+	--sidebar-accent-foreground: #141414;
+	--sidebar-border: #d4d3cd;
+	--sidebar-ring: #141414;
+	--paper: #f3f2ee;
+	--gold: #7d5f17;
+	color-scheme: light;
+}
+.dark[data-palette="kinzumi"],
+[data-palette="kinzumi"].dark {
+	--background: #0b0b0b;
+	--foreground: #ecebe6;
+	--card: #161616;
+	--card-foreground: #ecebe6;
+	--popover: #1a1a1a;
+	--popover-foreground: #ecebe6;
+	--anime: #d6b062;
+	--anime-foreground: #1c1404;
+	--manga: #e6e2d6;
+	--manga-foreground: #141414;
+	--muted-foreground: #a09f99;
+	--secondary: #222222;
+	--secondary-foreground: #ecebe6;
+	--muted: #1a1a1a;
+	--accent: #222222;
+	--accent-foreground: #ecebe6;
+	--border: #2a2a2a;
+	--input: #333333;
+	--ring: #ecebe6;
+	--sidebar: #101010;
+	--sidebar-foreground: #ecebe6;
+	--sidebar-accent: #222222;
+	--sidebar-accent-foreground: #ecebe6;
+	--sidebar-border: #2a2a2a;
+	--sidebar-ring: #ecebe6;
+	--paper: #101010;
+	--gold: #d6b062;
 	color-scheme: dark;
 }
 
@@ -162,6 +423,9 @@
 	--color-paper: var(--paper);
 	--color-gold: var(--gold);
 	--color-mode-wash: var(--mode-wash);
+	--radius-2xl: calc(var(--radius) * 1.8);
+	--radius-3xl: calc(var(--radius) * 2.2);
+	--radius-4xl: calc(var(--radius) * 2.6);
 }
 
 @layer base {
@@ -170,13 +434,18 @@
 	}
 	html {
 		transition: --primary 700ms cubic-bezier(0.22, 1, 0.36, 1);
+		@apply font-sans;
 	}
 	body {
-		@apply bg-background text-foreground font-sans antialiased;
+		@apply font-sans antialiased bg-background text-foreground;
 	}
 	@media (prefers-reduced-motion: reduce) {
 		html {
 			transition: none;
 		}
+	}
+	button:not(:disabled),
+	[role="button"]:not(:disabled) {
+		cursor: pointer;
 	}
 }

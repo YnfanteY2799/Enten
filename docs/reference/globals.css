@@ -5,414 +5,444 @@
    Load fonts in index.html: Inter, Shippori Mincho, JetBrains Mono. */
 
 @import "tailwindcss";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/inter";
 
 @custom-variant dark (&:is(.dark *));
 
 /* Lets the mode switch cross-fade --primary instead of snapping */
-@property --primary { syntax: "<color>"; inherits: true; initial-value: #b8361e; }
+@property --primary {
+	syntax: "<color>";
+	inherits: true;
+	initial-value: #b8361e;
+}
 
 :root,
 [data-palette="shu"] {
-  --radius: 0.625rem;
+	--radius: 0.625rem;
 
-  --background: #f2ede3;
-  --foreground: #1b1916;
-  --card: #fbf8f2;
-  --card-foreground: #1b1916;
-  --popover: #fbf8f2;
-  --popover-foreground: #1b1916;
+	--background: #f2ede3;
+	--foreground: #1b1916;
+	--card: #fbf8f2;
+	--card-foreground: #1b1916;
+	--popover: #fbf8f2;
+	--popover-foreground: #1b1916;
 
-  --anime: #b8361e;
-  --anime-foreground: #fffaf5;
-  --manga: #2d4f86;
-  --manga-foreground: #f6f8fc;
+	--anime: #b8361e;
+	--anime-foreground: #fffaf5;
+	--manga: #2d4f86;
+	--manga-foreground: #f6f8fc;
 
-  --primary: var(--anime);
-  --primary-foreground: var(--anime-foreground);
-  --secondary: #e8e1d3;
-  --secondary-foreground: #1b1916;
-  --muted: #e9e3d6;
-  --muted-foreground: #6a6255;
-  --accent: #e9e3d6;
-  --accent-foreground: #1b1916;
-  --destructive: #d32f2f;
+	--primary: var(--anime);
+	--primary-foreground: var(--anime-foreground);
+	--secondary: #e8e1d3;
+	--secondary-foreground: #1b1916;
+	--muted: #e9e3d6;
+	--muted-foreground: #6a6255;
+	--accent: #e9e3d6;
+	--accent-foreground: #1b1916;
+	--destructive: #d32f2f;
 
-  --border: #ddd5c5;
-  --input: #d6cdbb;
-  --ring: #1b1916;
+	--border: #ddd5c5;
+	--input: #d6cdbb;
+	--ring: #1b1916;
 
-  --chart-1: var(--anime);
-  --chart-2: var(--manga);
-  --chart-3: #9c7a32;
-  --chart-4: #6a6255;
-  --chart-5: #d32f2f;
+	--chart-1: var(--anime);
+	--chart-2: var(--manga);
+	--chart-3: #9c7a32;
+	--chart-4: #6a6255;
+	--chart-5: #d32f2f;
 
-  --sidebar: #ebe5d8;
-  --sidebar-foreground: #1b1916;
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: #e8e1d3;
-  --sidebar-accent-foreground: #1b1916;
-  --sidebar-border: #ddd5c5;
-  --sidebar-ring: #1b1916;
+	--sidebar: #ebe5d8;
+	--sidebar-foreground: #1b1916;
+	--sidebar-primary: var(--primary);
+	--sidebar-primary-foreground: var(--primary-foreground);
+	--sidebar-accent: #e8e1d3;
+	--sidebar-accent-foreground: #1b1916;
+	--sidebar-border: #ddd5c5;
+	--sidebar-ring: #1b1916;
 
-  --paper: #f7f3ea;
-  --gold: #9c7a32;
-  --mode-wash: color-mix(in oklab, var(--primary) 14%, var(--background));
-  color-scheme: light;
+	--paper: #f7f3ea;
+	--gold: #9c7a32;
+	--mode-wash: color-mix(in oklab, var(--primary) 14%, var(--background));
+	color-scheme: light;
 }
 
 .dark,
 .dark[data-palette="shu"],
 [data-palette="shu"].dark {
-  --background: #12110e;
-  --foreground: #ede6d6;
-  --card: #1c1a16;
-  --card-foreground: #ede6d6;
-  --popover: #201d19;
-  --popover-foreground: #ede6d6;
+	--background: #12110e;
+	--foreground: #ede6d6;
+	--card: #1c1a16;
+	--card-foreground: #ede6d6;
+	--popover: #201d19;
+	--popover-foreground: #ede6d6;
 
-  --anime: #e9664b;
-  --anime-foreground: #1a0d09;
-  --manga: #8fabe2;
-  --manga-foreground: #0d1422;
+	--anime: #e9664b;
+	--anime-foreground: #1a0d09;
+	--manga: #8fabe2;
+	--manga-foreground: #0d1422;
 
-  --secondary: #26231e;
-  --secondary-foreground: #ede6d6;
-  --muted: #221f1a;
-  --muted-foreground: #a39a87;
-  --accent: #26231e;
-  --accent-foreground: #ede6d6;
-  --destructive: #ff6b6b;
+	--secondary: #26231e;
+	--secondary-foreground: #ede6d6;
+	--muted: #221f1a;
+	--muted-foreground: #a39a87;
+	--accent: #26231e;
+	--accent-foreground: #ede6d6;
+	--destructive: #ff6b6b;
 
-  --border: #2c2924;
-  --input: #36322b;
-  --ring: #ede6d6;
+	--border: #2c2924;
+	--input: #36322b;
+	--ring: #ede6d6;
 
-  --chart-3: #c7a257;
-  --chart-4: #a39a87;
-  --chart-5: #ff6b6b;
+	--chart-3: #c7a257;
+	--chart-4: #a39a87;
+	--chart-5: #ff6b6b;
 
-  --sidebar: #161511;
-  --sidebar-foreground: #ede6d6;
-  --sidebar-accent: #26231e;
-  --sidebar-accent-foreground: #ede6d6;
-  --sidebar-border: #2c2924;
-  --sidebar-ring: #ede6d6;
+	--sidebar: #161511;
+	--sidebar-foreground: #ede6d6;
+	--sidebar-accent: #26231e;
+	--sidebar-accent-foreground: #ede6d6;
+	--sidebar-border: #2c2924;
+	--sidebar-ring: #ede6d6;
 
-  --paper: #171612;
-  --gold: #c7a257;
-  color-scheme: dark;
+	--paper: #171612;
+	--gold: #c7a257;
+	color-scheme: dark;
 }
 
 /* 藍 Ai · Indigo & Asagi — colors from SPEC-technical.md §16.1 */
 [data-palette="ai"] {
-  --background: #edf0f4;
-  --foreground: #121826;
-  --card: #fafbfc;
-  --card-foreground: #121826;
-  --popover: #fafbfc;
-  --popover-foreground: #121826;
-  --anime: #26437a;
-  --anime-foreground: #f4f7fd;
-  --manga: #146a72;
-  --manga-foreground: #f0fbfb;
-  --muted-foreground: #5a6477;
-  --secondary: #e2e6ed;
-  --secondary-foreground: #121826;
-  --muted: #e4e8ee;
-  --accent: #e4e8ee;
-  --accent-foreground: #121826;
-  --border: #d3d9e3;
-  --input: #c9d0dc;
-  --ring: #121826;
-  --sidebar: #e8ecf2;
-  --sidebar-foreground: #121826;
-  --sidebar-accent: #e2e6ed;
-  --sidebar-accent-foreground: #121826;
-  --sidebar-border: #d3d9e3;
-  --sidebar-ring: #121826;
-  --paper: #f4f6f9;
-  --gold: #9c7a32;
-  color-scheme: light;
+	--background: #edf0f4;
+	--foreground: #121826;
+	--card: #fafbfc;
+	--card-foreground: #121826;
+	--popover: #fafbfc;
+	--popover-foreground: #121826;
+	--anime: #26437a;
+	--anime-foreground: #f4f7fd;
+	--manga: #146a72;
+	--manga-foreground: #f0fbfb;
+	--muted-foreground: #5a6477;
+	--secondary: #e2e6ed;
+	--secondary-foreground: #121826;
+	--muted: #e4e8ee;
+	--accent: #e4e8ee;
+	--accent-foreground: #121826;
+	--border: #d3d9e3;
+	--input: #c9d0dc;
+	--ring: #121826;
+	--sidebar: #e8ecf2;
+	--sidebar-foreground: #121826;
+	--sidebar-accent: #e2e6ed;
+	--sidebar-accent-foreground: #121826;
+	--sidebar-border: #d3d9e3;
+	--sidebar-ring: #121826;
+	--paper: #f4f6f9;
+	--gold: #9c7a32;
+	color-scheme: light;
 }
 .dark[data-palette="ai"],
 [data-palette="ai"].dark {
-  --background: #0c1018;
-  --foreground: #e5eaf3;
-  --card: #151b27;
-  --card-foreground: #e5eaf3;
-  --popover: #181f2c;
-  --popover-foreground: #e5eaf3;
-  --anime: #93acea;
-  --anime-foreground: #0b1222;
-  --manga: #5cc3c5;
-  --manga-foreground: #04191a;
-  --muted-foreground: #98a3b8;
-  --secondary: #1c2433;
-  --secondary-foreground: #e5eaf3;
-  --muted: #181f2c;
-  --accent: #1c2433;
-  --accent-foreground: #e5eaf3;
-  --border: #232b3c;
-  --input: #2a3346;
-  --ring: #e5eaf3;
-  --sidebar: #10151e;
-  --sidebar-foreground: #e5eaf3;
-  --sidebar-accent: #1c2433;
-  --sidebar-accent-foreground: #e5eaf3;
-  --sidebar-border: #232b3c;
-  --sidebar-ring: #e5eaf3;
-  --paper: #10151e;
-  --gold: #d6b062;
-  color-scheme: dark;
+	--background: #0c1018;
+	--foreground: #e5eaf3;
+	--card: #151b27;
+	--card-foreground: #e5eaf3;
+	--popover: #181f2c;
+	--popover-foreground: #e5eaf3;
+	--anime: #93acea;
+	--anime-foreground: #0b1222;
+	--manga: #5cc3c5;
+	--manga-foreground: #04191a;
+	--muted-foreground: #98a3b8;
+	--secondary: #1c2433;
+	--secondary-foreground: #e5eaf3;
+	--muted: #181f2c;
+	--accent: #1c2433;
+	--accent-foreground: #e5eaf3;
+	--border: #232b3c;
+	--input: #2a3346;
+	--ring: #e5eaf3;
+	--sidebar: #10151e;
+	--sidebar-foreground: #e5eaf3;
+	--sidebar-accent: #1c2433;
+	--sidebar-accent-foreground: #e5eaf3;
+	--sidebar-border: #232b3c;
+	--sidebar-ring: #e5eaf3;
+	--paper: #10151e;
+	--gold: #d6b062;
+	color-scheme: dark;
 }
 
 /* 抹茶 Matcha · Tea & Kogecha */
 [data-palette="matcha"] {
-  --background: #eeede3;
-  --foreground: #1b1e16;
-  --card: #fafaf3;
-  --card-foreground: #1b1e16;
-  --popover: #fafaf3;
-  --popover-foreground: #1b1e16;
-  --anime: #4a6522;
-  --anime-foreground: #f8fbf1;
-  --manga: #8a5527;
-  --manga-foreground: #fff8f1;
-  --muted-foreground: #5f6452;
-  --secondary: #e4e3d4;
-  --secondary-foreground: #1b1e16;
-  --muted: #e6e5d6;
-  --accent: #e6e5d6;
-  --accent-foreground: #1b1e16;
-  --border: #d5d4c4;
-  --input: #cccab8;
-  --ring: #1b1e16;
-  --sidebar: #e8e7da;
-  --sidebar-foreground: #1b1e16;
-  --sidebar-accent: #e4e3d4;
-  --sidebar-accent-foreground: #1b1e16;
-  --sidebar-border: #d5d4c4;
-  --sidebar-ring: #1b1e16;
-  --paper: #f5f5ec;
-  --gold: #9c7a32;
-  color-scheme: light;
+	--background: #eeede3;
+	--foreground: #1b1e16;
+	--card: #fafaf3;
+	--card-foreground: #1b1e16;
+	--popover: #fafaf3;
+	--popover-foreground: #1b1e16;
+	--anime: #4a6522;
+	--anime-foreground: #f8fbf1;
+	--manga: #8a5527;
+	--manga-foreground: #fff8f1;
+	--muted-foreground: #5f6452;
+	--secondary: #e4e3d4;
+	--secondary-foreground: #1b1e16;
+	--muted: #e6e5d6;
+	--accent: #e6e5d6;
+	--accent-foreground: #1b1e16;
+	--border: #d5d4c4;
+	--input: #cccab8;
+	--ring: #1b1e16;
+	--sidebar: #e8e7da;
+	--sidebar-foreground: #1b1e16;
+	--sidebar-accent: #e4e3d4;
+	--sidebar-accent-foreground: #1b1e16;
+	--sidebar-border: #d5d4c4;
+	--sidebar-ring: #1b1e16;
+	--paper: #f5f5ec;
+	--gold: #9c7a32;
+	color-scheme: light;
 }
 .dark[data-palette="matcha"],
 [data-palette="matcha"].dark {
-  --background: #0f120d;
-  --foreground: #e5e8da;
-  --card: #191d15;
-  --card-foreground: #e5e8da;
-  --popover: #1c2118;
-  --popover-foreground: #e5e8da;
-  --anime: #a8c573;
-  --anime-foreground: #141c08;
-  --manga: #dca46c;
-  --manga-foreground: #1f1206;
-  --muted-foreground: #9fa58e;
-  --secondary: #23281d;
-  --secondary-foreground: #e5e8da;
-  --muted: #1c2118;
-  --accent: #23281d;
-  --accent-foreground: #e5e8da;
-  --border: #2a3023;
-  --input: #333a2a;
-  --ring: #e5e8da;
-  --sidebar: #13170f;
-  --sidebar-foreground: #e5e8da;
-  --sidebar-accent: #23281d;
-  --sidebar-accent-foreground: #e5e8da;
-  --sidebar-border: #2a3023;
-  --sidebar-ring: #e5e8da;
-  --paper: #13170f;
-  --gold: #d6b062;
-  color-scheme: dark;
+	--background: #0f120d;
+	--foreground: #e5e8da;
+	--card: #191d15;
+	--card-foreground: #e5e8da;
+	--popover: #1c2118;
+	--popover-foreground: #e5e8da;
+	--anime: #a8c573;
+	--anime-foreground: #141c08;
+	--manga: #dca46c;
+	--manga-foreground: #1f1206;
+	--muted-foreground: #9fa58e;
+	--secondary: #23281d;
+	--secondary-foreground: #e5e8da;
+	--muted: #1c2118;
+	--accent: #23281d;
+	--accent-foreground: #e5e8da;
+	--border: #2a3023;
+	--input: #333a2a;
+	--ring: #e5e8da;
+	--sidebar: #13170f;
+	--sidebar-foreground: #e5e8da;
+	--sidebar-accent: #23281d;
+	--sidebar-accent-foreground: #e5e8da;
+	--sidebar-border: #2a3023;
+	--sidebar-ring: #e5e8da;
+	--paper: #13170f;
+	--gold: #d6b062;
+	color-scheme: dark;
 }
 
 /* 桜 Sakura · Blossom & Nezumi */
 [data-palette="sakura"] {
-  --background: #f5eff0;
-  --foreground: #241b1e;
-  --card: #fdf9fa;
-  --card-foreground: #241b1e;
-  --popover: #fdf9fa;
-  --popover-foreground: #241b1e;
-  --anime: #a8355c;
-  --anime-foreground: #fff6f9;
-  --manga: #4e566d;
-  --manga-foreground: #f5f6fa;
-  --muted-foreground: #6c5e63;
-  --secondary: #ece3e6;
-  --secondary-foreground: #241b1e;
-  --muted: #eee6e8;
-  --accent: #eee6e8;
-  --accent-foreground: #241b1e;
-  --border: #e0d4d8;
-  --input: #d6c8cd;
-  --ring: #241b1e;
-  --sidebar: #f0e8ea;
-  --sidebar-foreground: #241b1e;
-  --sidebar-accent: #ece3e6;
-  --sidebar-accent-foreground: #241b1e;
-  --sidebar-border: #e0d4d8;
-  --sidebar-ring: #241b1e;
-  --paper: #faf4f5;
-  --gold: #9c7a32;
-  color-scheme: light;
+	--background: #f5eff0;
+	--foreground: #241b1e;
+	--card: #fdf9fa;
+	--card-foreground: #241b1e;
+	--popover: #fdf9fa;
+	--popover-foreground: #241b1e;
+	--anime: #a8355c;
+	--anime-foreground: #fff6f9;
+	--manga: #4e566d;
+	--manga-foreground: #f5f6fa;
+	--muted-foreground: #6c5e63;
+	--secondary: #ece3e6;
+	--secondary-foreground: #241b1e;
+	--muted: #eee6e8;
+	--accent: #eee6e8;
+	--accent-foreground: #241b1e;
+	--border: #e0d4d8;
+	--input: #d6c8cd;
+	--ring: #241b1e;
+	--sidebar: #f0e8ea;
+	--sidebar-foreground: #241b1e;
+	--sidebar-accent: #ece3e6;
+	--sidebar-accent-foreground: #241b1e;
+	--sidebar-border: #e0d4d8;
+	--sidebar-ring: #241b1e;
+	--paper: #faf4f5;
+	--gold: #9c7a32;
+	color-scheme: light;
 }
 .dark[data-palette="sakura"],
 [data-palette="sakura"].dark {
-  --background: #141012;
-  --foreground: #f1e6ea;
-  --card: #1f191c;
-  --card-foreground: #f1e6ea;
-  --popover: #241c20;
-  --popover-foreground: #f1e6ea;
-  --anime: #f08fb1;
-  --anime-foreground: #2a0a16;
-  --manga: #adb5cc;
-  --manga-foreground: #141824;
-  --muted-foreground: #ad9ca3;
-  --secondary: #2a2226;
-  --secondary-foreground: #f1e6ea;
-  --muted: #241c20;
-  --accent: #2a2226;
-  --accent-foreground: #f1e6ea;
-  --border: #32282c;
-  --input: #3c3136;
-  --ring: #f1e6ea;
-  --sidebar: #181316;
-  --sidebar-foreground: #f1e6ea;
-  --sidebar-accent: #2a2226;
-  --sidebar-accent-foreground: #f1e6ea;
-  --sidebar-border: #32282c;
-  --sidebar-ring: #f1e6ea;
-  --paper: #181316;
-  --gold: #d6b062;
-  color-scheme: dark;
+	--background: #141012;
+	--foreground: #f1e6ea;
+	--card: #1f191c;
+	--card-foreground: #f1e6ea;
+	--popover: #241c20;
+	--popover-foreground: #f1e6ea;
+	--anime: #f08fb1;
+	--anime-foreground: #2a0a16;
+	--manga: #adb5cc;
+	--manga-foreground: #141824;
+	--muted-foreground: #ad9ca3;
+	--secondary: #2a2226;
+	--secondary-foreground: #f1e6ea;
+	--muted: #241c20;
+	--accent: #2a2226;
+	--accent-foreground: #f1e6ea;
+	--border: #32282c;
+	--input: #3c3136;
+	--ring: #f1e6ea;
+	--sidebar: #181316;
+	--sidebar-foreground: #f1e6ea;
+	--sidebar-accent: #2a2226;
+	--sidebar-accent-foreground: #f1e6ea;
+	--sidebar-border: #32282c;
+	--sidebar-ring: #f1e6ea;
+	--paper: #181316;
+	--gold: #d6b062;
+	color-scheme: dark;
 }
 
 /* 金墨 Kinzumi · Sumi & Gold Leaf */
 [data-palette="kinzumi"] {
-  --background: #ecebe7;
-  --foreground: #141414;
-  --card: #f8f7f4;
-  --card-foreground: #141414;
-  --popover: #f8f7f4;
-  --popover-foreground: #141414;
-  --anime: #7d5f17;
-  --anime-foreground: #fffbf0;
-  --manga: #1d1d1d;
-  --manga-foreground: #f4f2ec;
-  --muted-foreground: #5d5c57;
-  --secondary: #e3e2dc;
-  --secondary-foreground: #141414;
-  --muted: #e5e4de;
-  --accent: #e5e4de;
-  --accent-foreground: #141414;
-  --border: #d4d3cd;
-  --input: #cbcac3;
-  --ring: #141414;
-  --sidebar: #e6e5e0;
-  --sidebar-foreground: #141414;
-  --sidebar-accent: #e3e2dc;
-  --sidebar-accent-foreground: #141414;
-  --sidebar-border: #d4d3cd;
-  --sidebar-ring: #141414;
-  --paper: #f3f2ee;
-  --gold: #7d5f17;
-  color-scheme: light;
+	--background: #ecebe7;
+	--foreground: #141414;
+	--card: #f8f7f4;
+	--card-foreground: #141414;
+	--popover: #f8f7f4;
+	--popover-foreground: #141414;
+	--anime: #7d5f17;
+	--anime-foreground: #fffbf0;
+	--manga: #1d1d1d;
+	--manga-foreground: #f4f2ec;
+	--muted-foreground: #5d5c57;
+	--secondary: #e3e2dc;
+	--secondary-foreground: #141414;
+	--muted: #e5e4de;
+	--accent: #e5e4de;
+	--accent-foreground: #141414;
+	--border: #d4d3cd;
+	--input: #cbcac3;
+	--ring: #141414;
+	--sidebar: #e6e5e0;
+	--sidebar-foreground: #141414;
+	--sidebar-accent: #e3e2dc;
+	--sidebar-accent-foreground: #141414;
+	--sidebar-border: #d4d3cd;
+	--sidebar-ring: #141414;
+	--paper: #f3f2ee;
+	--gold: #7d5f17;
+	color-scheme: light;
 }
 .dark[data-palette="kinzumi"],
 [data-palette="kinzumi"].dark {
-  --background: #0b0b0b;
-  --foreground: #ecebe6;
-  --card: #161616;
-  --card-foreground: #ecebe6;
-  --popover: #1a1a1a;
-  --popover-foreground: #ecebe6;
-  --anime: #d6b062;
-  --anime-foreground: #1c1404;
-  --manga: #e6e2d6;
-  --manga-foreground: #141414;
-  --muted-foreground: #a09f99;
-  --secondary: #222222;
-  --secondary-foreground: #ecebe6;
-  --muted: #1a1a1a;
-  --accent: #222222;
-  --accent-foreground: #ecebe6;
-  --border: #2a2a2a;
-  --input: #333333;
-  --ring: #ecebe6;
-  --sidebar: #101010;
-  --sidebar-foreground: #ecebe6;
-  --sidebar-accent: #222222;
-  --sidebar-accent-foreground: #ecebe6;
-  --sidebar-border: #2a2a2a;
-  --sidebar-ring: #ecebe6;
-  --paper: #101010;
-  --gold: #d6b062;
-  color-scheme: dark;
+	--background: #0b0b0b;
+	--foreground: #ecebe6;
+	--card: #161616;
+	--card-foreground: #ecebe6;
+	--popover: #1a1a1a;
+	--popover-foreground: #ecebe6;
+	--anime: #d6b062;
+	--anime-foreground: #1c1404;
+	--manga: #e6e2d6;
+	--manga-foreground: #141414;
+	--muted-foreground: #a09f99;
+	--secondary: #222222;
+	--secondary-foreground: #ecebe6;
+	--muted: #1a1a1a;
+	--accent: #222222;
+	--accent-foreground: #ecebe6;
+	--border: #2a2a2a;
+	--input: #333333;
+	--ring: #ecebe6;
+	--sidebar: #101010;
+	--sidebar-foreground: #ecebe6;
+	--sidebar-accent: #222222;
+	--sidebar-accent-foreground: #ecebe6;
+	--sidebar-border: #2a2a2a;
+	--sidebar-ring: #ecebe6;
+	--paper: #101010;
+	--gold: #d6b062;
+	color-scheme: dark;
 }
 
 /* The Mode switch: one attribute re-colors the whole app */
-[data-mode="anime"] { --primary: var(--anime); --primary-foreground: var(--anime-foreground); }
-[data-mode="manga"] { --primary: var(--manga); --primary-foreground: var(--manga-foreground); }
+[data-mode="anime"] {
+	--primary: var(--anime);
+	--primary-foreground: var(--anime-foreground);
+}
+[data-mode="manga"] {
+	--primary: var(--manga);
+	--primary-foreground: var(--manga-foreground);
+}
 
 @theme inline {
-  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-heading: "Shippori Mincho", "Yu Mincho", "Hiragino Mincho ProN", serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+	--font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
+	--font-heading: "Shippori Mincho", "Yu Mincho", "Hiragino Mincho ProN", serif;
+	--font-mono: "JetBrains Mono", ui-monospace, monospace;
 
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+	--radius-sm: calc(var(--radius) - 4px);
+	--radius-md: calc(var(--radius) - 2px);
+	--radius-lg: var(--radius);
+	--radius-xl: calc(var(--radius) + 4px);
 
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
+	--color-background: var(--background);
+	--color-foreground: var(--foreground);
+	--color-card: var(--card);
+	--color-card-foreground: var(--card-foreground);
+	--color-popover: var(--popover);
+	--color-popover-foreground: var(--popover-foreground);
+	--color-primary: var(--primary);
+	--color-primary-foreground: var(--primary-foreground);
+	--color-secondary: var(--secondary);
+	--color-secondary-foreground: var(--secondary-foreground);
+	--color-muted: var(--muted);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-accent: var(--accent);
+	--color-accent-foreground: var(--accent-foreground);
+	--color-destructive: var(--destructive);
+	--color-border: var(--border);
+	--color-input: var(--input);
+	--color-ring: var(--ring);
+	--color-chart-1: var(--chart-1);
+	--color-chart-2: var(--chart-2);
+	--color-chart-3: var(--chart-3);
+	--color-chart-4: var(--chart-4);
+	--color-chart-5: var(--chart-5);
+	--color-sidebar: var(--sidebar);
+	--color-sidebar-foreground: var(--sidebar-foreground);
+	--color-sidebar-primary: var(--sidebar-primary);
+	--color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+	--color-sidebar-accent: var(--sidebar-accent);
+	--color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+	--color-sidebar-border: var(--sidebar-border);
+	--color-sidebar-ring: var(--sidebar-ring);
 
-  --color-anime: var(--anime);
-  --color-manga: var(--manga);
-  --color-paper: var(--paper);
-  --color-gold: var(--gold);
-  --color-mode-wash: var(--mode-wash);
+	--color-anime: var(--anime);
+	--color-manga: var(--manga);
+	--color-paper: var(--paper);
+	--color-gold: var(--gold);
+	--color-mode-wash: var(--mode-wash);
+	--radius-2xl: calc(var(--radius) * 1.8);
+	--radius-3xl: calc(var(--radius) * 2.2);
+	--radius-4xl: calc(var(--radius) * 2.6);
 }
 
 @layer base {
-  * { @apply border-border outline-ring/50; }
-  html { transition: --primary 700ms cubic-bezier(0.22, 1, 0.36, 1); }
-  body { @apply bg-background text-foreground font-sans antialiased; }
-  @media (prefers-reduced-motion: reduce) { html { transition: none; } }
+	* {
+		@apply border-border outline-ring/50;
+	}
+	html {
+		transition: --primary 700ms cubic-bezier(0.22, 1, 0.36, 1);
+		@apply font-sans;
+	}
+	body {
+		@apply font-sans antialiased bg-background text-foreground;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		html {
+			transition: none;
+		}
+	}
+	button:not(:disabled),
+	[role="button"]:not(:disabled) {
+		cursor: pointer;
+	}
 }
