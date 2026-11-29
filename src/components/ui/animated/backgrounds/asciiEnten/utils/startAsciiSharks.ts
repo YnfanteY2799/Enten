@@ -28,6 +28,7 @@ export type LiveValues = Required<
 		| "paused"
 		| "interactive"
 		| "grabbable"
+		| "eggEndsOn"
 		| "glyphs"
 		| "accentColors"
 		| "accentChance"
@@ -114,6 +115,16 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 	let lastActive = performance.now();
 	/** the last press that wasn't taken by a blade or a fish (the blades egg ends on one) */
 	let lastPress = performance.now();
+	/**
+	 * the last deliberate "leave" signal (a keypress, a wheel / scroll, focus moving into a field, the tab hiding).
+	 * Eggs that are running end on these; pointer moves, hovers, clicks, taps and fish grabs do not end them.
+	 */
+	let lastLeave = performance.now();
+	/** eggEndsOn="activity": the old behaviour, any activity ends a running egg */
+	const legacyEnds = () => live.current.eggEndsOn === "activity";
+	const lastBreak = () => (legacyEnds() ? Math.max(lastActive, lastLeave) : lastLeave);
+	/** the blades phase of the blades egg: the old rule was a press on empty water (or any activity when blades aren't clickable) */
+	const lastBreakBlades = (clickable: boolean) => (legacyEnds() ? Math.max(clickable ? lastPress : lastActive, lastLeave) : lastLeave);
 	const pointer = { x: 0, y: 0, vx: 0, vy: 0, t: 0, active: false };
 	const frogSystem = createFrogSystem({
 		rand,
@@ -239,6 +250,7 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 		height: () => H,
 		time: () => t,
 		lastActive: () => lastActive,
+		lastBreak,
 	});
 
 	// ------------------------------------------------ the blades egg: rainbow fish, then the five blades (bladesEgg.ts)
@@ -256,7 +268,8 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 		height: () => H,
 		time: () => t,
 		lastActive: () => lastActive,
-		lastPress: () => lastPress,
+		lastBreak,
+		lastBreakBlades,
 		busy: () => fishing.phase !== "off",
 	});
 
@@ -277,6 +290,7 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 		height: () => H,
 		time: () => t,
 		lastActive: () => lastActive,
+		lastBreak,
 	});
 
 	// ------------------------------------------------ moving the fish (fishStepper.ts)
@@ -414,6 +428,16 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 				if (C.enten && !egg.finaleDone) egg.startFinale();
 			},
 			taken: () => egg.takenCount,
+			entenState: () => ({
+				finT: Math.round(egg.finT * 10) / 10,
+				finVis: Math.round(egg.finVis * 100) / 100,
+				finaleDone: egg.finaleDone,
+				taken: egg.takenCount,
+				bird: egg.bird ? egg.bird.state : null,
+				perch: egg.perch ? egg.perch.state : null,
+				ring: fish.filter((f) => f.orbit).length,
+				joining: fish.filter((f) => f.orbit?.joining).length,
+			}),
 			sword: () => {
 				if (!C.enten) return;
 				if (!egg.finaleDone) egg.startFinale();
@@ -530,6 +554,24 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 	const presses = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
 	for (const ev of presses) window.addEventListener(ev, onPress, { passive: true, capture: true });
 	window.addEventListener("scroll", onPress, { passive: true, capture: true });
+	// the deliberate leave signals: typing, scrolling, a field taking focus, the tab hiding
+	const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "AltGraph", "CapsLock", "NumLock", "ScrollLock", "Fn", "OS"]);
+	const onLeaveKey = (e: KeyboardEvent) => {
+		if (!MODIFIERS.has(e.key)) lastLeave = performance.now();
+	};
+	const onLeaveScroll = () => (lastLeave = performance.now());
+	const onFocusIn = (e: FocusEvent) => {
+		const el = e.target;
+		if (el instanceof HTMLElement && (el.isContentEditable || el.matches("input,textarea,select"))) lastLeave = performance.now();
+	};
+	const onVisibility = () => {
+		if (document.visibilityState === "hidden") lastLeave = performance.now();
+	};
+	window.addEventListener("keydown", onLeaveKey, { passive: true, capture: true });
+	window.addEventListener("wheel", onLeaveScroll, { passive: true, capture: true });
+	window.addEventListener("scroll", onLeaveScroll, { passive: true, capture: true });
+	window.addEventListener("focusin", onFocusIn, { capture: true });
+	document.addEventListener("visibilitychange", onVisibility);
 	window.addEventListener("pointermove", onMove, { passive: true });
 	document.addEventListener("pointerleave", onLeave);
 	let disposed = false;
@@ -552,6 +594,11 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 		window.removeEventListener("scroll", onActive, { capture: true });
 		for (const ev of presses) window.removeEventListener(ev, onPress, { capture: true });
 		window.removeEventListener("scroll", onPress, { capture: true });
+		window.removeEventListener("keydown", onLeaveKey, { capture: true });
+		window.removeEventListener("wheel", onLeaveScroll, { capture: true });
+		window.removeEventListener("scroll", onLeaveScroll, { capture: true });
+		window.removeEventListener("focusin", onFocusIn, { capture: true });
+		document.removeEventListener("visibilitychange", onVisibility);
 		document.removeEventListener("pointerleave", onLeave);
 	};
 }

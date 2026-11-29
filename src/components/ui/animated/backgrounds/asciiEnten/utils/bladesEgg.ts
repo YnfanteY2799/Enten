@@ -83,7 +83,9 @@ export interface BladesEggEnv {
 	/** `performance.now()` of the last user activity */
 	lastActive: () => number;
 	/** `performance.now()` of the last press that wasn't on a blade or a fish (pointer down, key, wheel, scroll) */
-	lastPress: () => number;
+	lastBreak: () => number;
+	/** the blades phase: `clickable` as in BladesEggOptions */
+	lastBreakBlades: (clickable: boolean) => number;
 	/** another egg is running: wait */
 	busy: () => boolean;
 }
@@ -315,10 +317,10 @@ export function createBladesEgg(env: BladesEggEnv): BladesEgg {
 			}
 			return;
 		}
-		// it ends (gracefully) when turned off, on any activity while the rainbow fish wander, and once the blades are
-		// in on a press that isn't on a blade or a fish
-		if (phase === "rainbow" && (!cfg || env.lastActive() > startedAt)) end();
-		else if (phase === "blades" && (!cfg || env.lastPress() > startedAt || (!cfg.clickable && env.lastActive() > startedAt))) end();
+		// it ends (gracefully) when turned off or on a deliberate leave signal (a key, a scroll, a field taking focus, the
+		// tab hiding); pointer moves, clicks and fish grabs never end it (eggEndsOn="activity" restores the old rules)
+		if (phase === "rainbow" && (!cfg || env.lastBreak() > startedAt)) end();
+		else if (phase === "blades" && (!cfg || env.lastBreakBlades(cfg.clickable !== false) > startedAt)) end();
 		// effects run their course; the theme eases in (and back out when it changes or the egg ends)
 		for (let k = effects.length - 1; k >= 0; k--) if (env.time() - effects[k].t0 > EFFECT_DUR) effects.splice(k, 1);
 		for (const id of Object.keys(themeW) as Array<BladeId>) {

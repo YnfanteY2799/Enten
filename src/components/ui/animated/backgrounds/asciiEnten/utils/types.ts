@@ -183,8 +183,8 @@ export interface AsciiSharksProps {
 	 * remaining koi re-space evenly, and `respawnMs` after the grab (default 5 s) a new koi swims in
 	 * from a random edge and joins the ring. Once all of the ring's original koi are gone, the next idle plays the
 	 * finale: 復讐 · 剣 · 平和 inside the ring with a ring of ripples along the koi's path, Enten lying on top of the
-	 * ring and the pheasant perched on its handle. Any activity mid-run starts the egg over (the finale fades, the
-	 * ring's koi swim back in, the count resets). Skipped with prefers-reduced-motion. Default on; false turns it off.
+	 * ring and the pheasant perched on its handle. A leave signal mid-run (see `eggEndsOn`) starts the egg over (the
+	 * finale fades, the ring's koi swim back in, the count resets); moving, clicking or grabbing a koi does not. Skipped with prefers-reduced-motion. Default on; false turns it off.
 	 * (`persist` is deprecated and ignored: the finale is no longer remembered across reloads.)
 	 */
 	easterEgg?: boolean | { idleMs?: number; respawnMs?: number; persist?: "session" | "local" | false };
@@ -193,9 +193,9 @@ export interface AsciiSharksProps {
 	 * enchanted blades ink in, nailed point-down into the pond (淵天 Enten top, 勾罪 Magatsumi centre, 飛宗 Tobimune
 	 * right, 枯夜 Koyoi left, 刳雲 Cloud Gouger bottom), each with its companion (pheasant, butterfly, crow, lily, storm
 	 * cloud), and the rainbow fish circle Magatsumi. Clicking a blade plays its effect over the whole screen; three
-	 * clicks in a row on one blade theme the pond after it (see BladesEggOptions.clickable). While the rainbow fish
-	 * wander any activity ends it; once the blades are in, a press on the water (not a blade or a fish), a key, the
-	 * wheel or a scroll does. It ends gracefully; it re-arms after the next idle.
+	 * clicks in a row on one blade theme the pond after it (see BladesEggOptions.clickable). Moving, clicking
+	 * (water, blades, fish) and grabbing fish never end it; a leave signal does (see `eggEndsOn`). It ends gracefully;
+	 * it re-arms after the next idle.
 	 * Default: on for variant="full" (see BladesEggOptions.trigger). false turns it off.
 	 */
 	bladesEgg?: boolean | BladesEggOptions;
@@ -203,7 +203,7 @@ export interface AsciiSharksProps {
 	 * Fishing easter egg: after `idleMs` idle (default 10 s) a fishing line is cast in from an edge and the bobber
 	 * lands with a ring; every 7 s a fish takes it, struggles and is reeled up and out; every 3 catches 4 new fish
 	 * swim in; after 10 catches in a row sakura petals drift down onto the water (each floats 10 s, then fades or
-	 * sinks). Any activity ends it gracefully (the line reels in, the pond goes back to its usual fish); it re-arms
+	 * sinks). Only a leave signal (see `eggEndsOn`) ends it gracefully (the line reels in, the pond goes back to its usual fish); it re-arms
 	 * after the next idle. Default: on for variant="medium" (see FishingEggOptions.trigger). false turns it off.
 	 */
 	fishingEgg?: boolean | FishingEggOptions;
@@ -214,6 +214,16 @@ export interface AsciiSharksProps {
 	 * Where there is no fish, clicks and taps go through to the page as usual.
 	 */
 	grabbable?: boolean;
+	/**
+	 * What ends a running easter egg (the blades egg, the fishing egg, the Enten finale and its pheasant).
+	 * 'leave' (default): only a deliberate leave signal: a key press (modifier keys alone don't count), a mouse wheel
+	 * or any scroll, focus moving into an input / textarea / select / editable element, or the tab being hidden.
+	 * Pointer moves, hovering, clicks and taps (on blades, fish or open water), triple-clicks and fish grabs / drags
+	 * never end an egg, so you can play with it. 'activity': the old behaviour, any pointer, key, wheel, scroll or
+	 * touch activity ends it (for the blades egg a press on a blade or a fish is still its own).
+	 * Either way the idle timer that starts an egg resets on any activity.
+	 */
+	eggEndsOn?: "leave" | "activity";
 	/** Called when an easter egg starts or ends (the blades egg, or the Enten finale). */
 	onEasterEgg?: (e: EasterEggEvent) => void;
 	/**

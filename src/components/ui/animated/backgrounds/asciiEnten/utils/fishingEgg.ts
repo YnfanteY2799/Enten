@@ -61,6 +61,8 @@ export interface FishingEggEnv {
 	height: () => number;
 	time: () => number;
 	lastActive: () => number;
+	/** the last deliberate leave signal (or any activity with eggEndsOn="activity") */
+	lastBreak: () => number;
 }
 
 export interface FishingEgg {
@@ -329,7 +331,7 @@ export function createFishingEgg(env: FishingEggEnv): FishingEgg {
 			}
 			return;
 		}
-		if (phase !== "ending" && (!cfg || env.lastActive() > startedAt || env.busy())) end();
+		if (phase !== "ending" && (!cfg || env.lastBreak() > startedAt || env.busy())) end();
 		if (phase === "ending") {
 			// the line reels in; the egg is over once it's gone and the petals have faded
 			lineVis = Math.max(0, lineVis - sd * 1.2);

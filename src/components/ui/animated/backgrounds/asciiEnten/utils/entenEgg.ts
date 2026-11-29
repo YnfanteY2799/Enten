@@ -45,6 +45,8 @@ export interface EntenEggEnv {
 	time: () => number;
 	/** `performance.now()` of the last user activity */
 	lastActive: () => number;
+	/** the last deliberate leave signal (or any activity with eggEndsOn="activity") */
+	lastBreak: () => number;
 }
 
 export interface EntenEgg {
@@ -246,7 +248,7 @@ export function createEntenEgg(env: EntenEggEnv): EntenEgg {
 			b.look = pc > 6 && pc < 8 ? Math.sin(((pc - 6) / 2) * Math.PI * 2) * 0.9 : Math.sin(b.t * 0.37) * 0.2;
 			const bc = b.t % 1.7;
 			b.bob = bc < 0.35 ? Math.sin((bc / 0.35) * Math.PI) : 0;
-			if (env.lastActive() > perchStart || !finaleDone) {
+			if (env.lastBreak() > perchStart || !finaleDone) {
 				b.state = "leave";
 				b.t = 0;
 				const a = -Math.PI / 2 - 0.7 + rand() * 0.3;
@@ -506,7 +508,7 @@ export function createEntenEgg(env: EntenEggEnv): EntenEgg {
 	const stepEgg = (dt: number, speedMul: number) => {
 		const cfg = eggConfig();
 		const now = performance.now();
-		if (seqStart >= 0 && env.lastActive() > seqStart) resetRun();
+		if (seqStart >= 0 && env.lastBreak() > seqStart) resetRun();
 		stepFinale(dt, speedMul);
 		stepPerch(dt, speedMul);
 		stepLeaps(dt, speedMul);

@@ -87,7 +87,8 @@ export function createGrab(env: GrabEnv): Grab {
 	const pick = (x: number, y: number): { f: Fish; s: number } | null => {
 		let best: { f: Fish; s: number; key: number } | null = null;
 		for (const f of env.fish()) {
-			if (f.carried || f.leap || f.departing || f.length < 20) continue;
+			// (a fish on the fishing line is the egg's: it is reeled in, not dragged)
+			if (f.carried || f.leap || f.departing || f.hooked || f.length < 20) continue;
 			const h = bodyHit(f, x, y);
 			if (h.d > 1) continue;
 			const key = f.depth + h.d * 0.3;

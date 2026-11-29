@@ -22,7 +22,6 @@ export interface SwordCell {
 	/** 0..1 from the habaki to the tip (blade cells): where the glint is */
 	along: number;
 }
-
 export interface SwordLayout {
 	cells: Array<SwordCell>;
 	/** where a bird perches: just above the end of the tsuka (the kashira) */
@@ -113,7 +112,7 @@ const QUAD = ["", "`", "'", '"', ",", ":", "/", "/", ".", "\\", ":", "\\", "_", 
 
 /** a line glyph for a direction (screen coords) */
 const lineGlyph = (x: number, y: number) => {
-	const deg = ((((Math.atan2(-y, x) * 180) / Math.PI) % 180) + 180) % 180;
+	const deg = (((Math.atan2(-y, x) * 180) / Math.PI) % 180 + 180) % 180;
 	return deg < 22 || deg >= 158 ? "-" : deg < 68 ? "/" : deg < 112 ? "|" : "\\";
 };
 
@@ -263,8 +262,7 @@ export function layoutBlade(
 			let chr = " ";
 			let ink = main[1];
 			const has = (m: Mat) => counts.get(m) ?? 0;
-			if (main === p.ito)
-				chr = has(p.diamond) >= 4 ? "x" : "X"; // the ito crossing
+			if (main === p.ito) chr = has(p.diamond) >= 4 ? "x" : "X"; // the ito crossing
 			else if (main === p.steel) {
 				if (has(p.edge) >= 3) {
 					chr = p.edgeGlyph; // the hamon biting in
