@@ -142,7 +142,7 @@ One page, two layouts. Both share: the ambient backdrop at **hero** strength (§
 Route `#/setup`. Shown once (`setupDone` in prefs) after the splash, skippable, and always reachable at `#/setup`.
 - **Background:** the `SetupBackground` slot (below), full screen, always a dark night pond, in light mode too. Only the centre card follows the chosen theme and palette, so the pond keeps its contrast and the card shows the "look" step's choice live. A radial dark well sits behind the card so text stays AA over moving koi.
 - **Card:** 540 px, `bg-card`, 28 px radius, LISS `FormStepper` (`strategy="custom"`, `animation="blur"` + `blurHero`, `segmented` indicator, Continue / Back / **Open Enten**).
-- **Steps:** 1 ようこそ welcome (ensō draws) → 2 default mode (two cards inked with each mode's colour, 動 / 画 watermarks) → 3 download folders (one per mode) → 4 look: Light / Dark / System + the five palettes, applied to the whole app live → 5 sources (optional): add a repository, paste a feed with a live test, or skip (§6.6) → 6 done: summary, then Home.
+- **Steps:** 1 ようこそ welcome (ensō draws) → 2 default mode (two cards inked with each mode's colour, 動 / 画 watermarks) → 3 download folders (one per mode) → 4 look: Light / Dark / System + the eleven palettes, applied to the whole app live → 5 sources (optional): add a repository, paste a feed with a live test, or skip (§6.6) → 6 done: summary, then Home.
 - **Slot API** (`src/app/setup/SetupBackground.tsx`):
 ```ts
 export type SetupBackgroundProps = {
@@ -186,7 +186,7 @@ export type SetupBackgroundProps = {
 | F9 | **Home art direction** | The visual language of Home: a hero spotlight (often the current "Continue" item), New from Following (last 48 h, live download state), this-week schedule (AniList `airingSchedule` for anime, estimated cadence for manga), and optional seasonal strip. The *arrangement* of these as user-editable blocks is F32. |
 | F10 | **Notifications** | See §13. |
 | F11 | **Settings** | See §14. |
-| F12 | **Theming + mode** | Light / Dark / System × the five palettes (朱 Shu, 藍 Ai, 抹茶 Matcha, 桜 Sakura, 金墨 Kinzumi), each with an anime and a manga ink (§16.1). All 20 base × palette × mode combinations pass WCAG AA (checked in CI). Changes apply live, with no reload, and persist before first paint. The anime/manga mode switch re-inks the accent and swaps all content (§3.1). |
+| F12 | **Theming + mode** | Light / Dark / System × the eleven palettes (朱 Shu, 藍 Ai, 抹茶 Matcha, 桜 Sakura, 金墨 Kinzumi, Jazz, Jazz Night, Tokyo, Tokyo Jazz, Tokyo Night, Tokyo Jazz Night), each with an anime and a manga ink (§16.1). All 44 base × palette × mode combinations pass WCAG AA (checked in CI). Changes apply live, with no reload, and persist before first paint. The anime/manga mode switch re-inks the accent and swaps all content (§3.1). |
 | F13 | **Keyboard** (desktop) | ⌘/Ctrl-K command bar (search titles, jump to series, actions, Connections, sidebar). J/K moves through lists, Enter opens, Space pauses/resumes a download, Esc closes, ⌘/Ctrl-B toggles the sidebar. Reader: ←/→, J/K, N for next chapter, F for fullscreen. |
 | F14 | **Sources** (§6, §18) | Enten ships with zero sources. The user can add a repository URL, install, update and uninstall plugins, or add an RSS/Torznab feed that only saves after a passing Test. Per mode: drag to set priority, toggle, a detail sheet with trusted-only / min seeders / auto-download. Health refreshes every 15 min. Search fans out in parallel and merges by infohash (§6.5). NSFW plugins stay hidden until the user opts in. An unsigned repo needs an explicit confirm. |
 | F15 | **Sync / tracking** (§12) | Connect AniList, MAL and Kitsu via the system browser, with tokens in the keychain. Per-mode mapping, a primary tracker, a 70/80/90 % threshold, two-way or push-only, private mode. Writes are queued offline and retried. Conflicts follow §12.5 and are resolvable in one click. The series-page tracking chip edits status, progress and score. Disconnecting deletes the tokens and keeps local data. |
@@ -571,7 +571,7 @@ Use the Tauri notification plugin on desktop and Android. Grouped per series; qu
 
 Accordion groups, in order. Changes save live.
 - **General:** language (System / English / Español, F23), open Enten in (last / anime / manga), launch at login, close to tray, **Run setup again** (F16).
-- **Appearance:** base Light / Dark / System; **palette** 朱 Shu · 藍 Ai · 抹茶 Matcha · 桜 Sakura · 金墨 Kinzumi with a live preview (F12); density Comfortable / Compact; show native titles; reduce motion (follows the OS by default); sidebar starts collapsed (F17).
+- **Appearance:** base Light / Dark / System; **palette** 朱 Shu · 藍 Ai · 抹茶 Matcha · 桜 Sakura · 金墨 Kinzumi · Jazz · Jazz Night · Tokyo · Tokyo Jazz · Tokyo Night · Tokyo Jazz Night with a live preview (F12); density Comfortable / Compact; show native titles; reduce motion (follows the OS by default); sidebar starts collapsed (F17).
 - **Sources & sync:** links to **Sources (源)** and **Sync (同期)**, with live counts ("3 anime sources on · 1 failing", "AniList + MAL · 2 conflicts"). The settings themselves live on those screens; this is the mobile path to them (§3.2).
 - **<Mode> downloads:** folders for anime and manga (SAF picker on Android), queue size, seeding limits, delete .torrent after add, per-mode release preference defaults (F25).
 - **Safety (F31):** level Strict / Balanced (default) / Off, plus "scan when available". See `docs/reference/safety.md` and `settings.schema.json`.
@@ -616,7 +616,7 @@ Three independent axes, all stored in prefs and restored before first paint (an 
 | Axis | Values | Sets |
 |---|---|---|
 | **Base** | `light` · `dark` · `system` (follows `prefers-color-scheme` live) | `html.dark` class |
-| **Palette** | `shu` · `ai` · `matcha` · `sakura` · `kinzumi` | `html[data-palette]` |
+| **Palette** | `shu` · `ai` · `matcha` · `sakura` · `kinzumi` · `jazz` · `jazz-night` · `tokyo` · `tokyo-jazz` · `tokyo-night` · `tokyo-jazz-night` | `html[data-palette]` |
 | **Mode** | `anime` · `manga` | `html[data-mode]` |
 
 `src/app/theme.ts` generates one stylesheet (`<style id="enten-palettes">`): `html[data-palette=X]{…}` and `html.dark[data-palette=X]{…}` blocks that set every LISS token name (`--background --card --popover --foreground --muted --muted-foreground --secondary --border --input --ring --sidebar --skeleton-base …`). Because they use the LISS names, every LISS component re-skins with no changes. The selector specificity is higher than LISS's `:root` / `.dark`, which remain as the fallback.
@@ -628,7 +628,7 @@ html[data-mode="manga"] { --primary: var(--ink-manga); --primary-foreground: var
 html { --primary-hover: color-mix(in oklab, var(--primary) 86%, var(--foreground));
         --mode-wash:    color-mix(in oklab, var(--primary) 14%, var(--background)); }
 ```
-So there are 5 palettes × 2 bases × 2 modes = **20 designed combinations**, never a free mix. A palette's two inks are chosen to sit apart in hue, so the mode switch is always visible. The 14 colour tokens are registered with `@property … syntax:"<color>"` and transition over 700 ms on `html`, so changing palette, base or mode cross-fades the whole UI (off under reduced motion).
+So there are 11 palettes × 2 bases × 2 modes = **44 designed combinations**, never a free mix. A palette's two inks are chosen to sit apart in hue, so the mode switch is always visible. The 14 colour tokens are registered with `@property … syntax:"<color>"` and transition over 700 ms on `html`, so changing palette, base or mode cross-fades the whole UI (off under reduced motion).
 
 **Palettes** (all pass WCAG AA; checked by `node tools/check-contrast.ts`: foreground on background ≥ 7:1; muted text on background and card ≥ 4.5:1; each ink used as text ≥ 4.5:1; ink-fg on its ink ≥ 4.5:1):
 
@@ -644,8 +644,19 @@ So there are 5 palettes × 2 bases × 2 modes = **20 designed combinations**, ne
 | 桜 **Sakura** · Blossom & Nezumi | dark | `#141012` | `#1F191C` | `#F1E6EA` | `#AD9CA3` | `#F08FB1` / `#2A0A16` | `#ADB5CC` / `#141824` |
 | 金墨 **Kinzumi** · Sumi & Gold Leaf | light | `#ECEBE7` | `#F8F7F4` | `#141414` | `#5D5C57` | `#7D5F17` / `#FFFBF0` | `#1D1D1D` / `#F4F2EC` |
 | 金墨 **Kinzumi** · Sumi & Gold Leaf | dark | `#0B0B0B` | `#161616` | `#ECEBE6` | `#A09F99` | `#D6B062` / `#1C1404` | `#E6E2D6` / `#141414` |
-
-**Pickers.** Settings → Appearance: Light / Dark / System segment, a live `MiniApp` preview drawn in the selected palette (it cross-fades on change), and five swatches. Each swatch is a mini app in that palette's own colours, with a shared `layoutId` selection ring and a hover lift. Setup step 4 uses the compact swatches. ⌘K lists "Appearance: Light / Dark / Match system" and "Colours: <Romaji> <JP> · <EN>" for every palette that isn't active.
+| ジャズ **Jazz** · Kissa amber, brass, walnut & cream | light | `#F3EAD8` | `#FAF3E8` | `#1C140C` | `#6B5740` | `#9A4F12` / `#FFF8EE` | `#4A2E18` / `#FAF3E8` |
+| ジャズ **Jazz** · Kissa amber, brass, walnut & cream | dark | `#16110C` | `#1E1710` | `#F0E2C8` | `#C4AA88` | `#E0A45A` / `#1A1108` | `#D4B896` / `#1A120C` |
+| 夜ジャズ **Jazz Night** · Deep navy & indigo, brass | light | `#E8EDF4` | `#F4F7FB` | `#141A28` | `#4E5A70` | `#8A5A18` / `#FFF8EE` | `#2A3F6E` / `#F4F7FD` |
+| 夜ジャズ **Jazz Night** · Deep navy & indigo, brass | dark | `#0A0E18` | `#121826` | `#DCE3F0` | `#9AA8C4` | `#D4A04A` / `#15100A` | `#7EA0E0` / `#0B1220` |
+| 東京 **Tokyo** · Clean city day, signal red, JR navy | light | `#F3F4F6` | `#FBFBFC` | `#1A1C1F` | `#5C6168` | `#C41428` / `#FFFFFF` | `#1F4E99` / `#F5F8FF` |
+| 東京 **Tokyo** · Clean city day, signal red, JR navy | dark | `#15171A` | `#1C1E22` | `#ECEEF1` | `#A8ADB6` | `#FF4D5A` / `#1A0508` | `#6D93D6` / `#0A1220` |
+| 東京ジャズ **Tokyo Jazz** · Dusk city plus brass | light | `#EFE8E0` | `#F7F1EA` | `#1C1714` | `#6A5748` | `#AD461A` / `#FFF8F2` | `#3D4A7A` / `#F4F6FD` |
+| 東京ジャズ **Tokyo Jazz** · Dusk city plus brass | dark | `#16141C` | `#1E1B26` | `#EFE6D8` | `#C2AB90` | `#E8A05A` / `#1A1108` | `#8B9AD0` / `#10141F` |
+| 東京ナイト **Tokyo Night** · Electric indigo & cyan LED | light | `#ECE8F0` | `#F6F3F8` | `#16141C` | `#5C5668` | `#3E4EC8` / `#FFFFFF` | `#0B7480` / `#F0FFFE` |
+| 東京ナイト **Tokyo Night** · Electric indigo & cyan LED | dark | `#0A0A0E` | `#121218` | `#E8E6F0` | `#AAA6B8` | `#7C8CFF` / `#0A0C16` | `#4EC4D8` / `#041416` |
+| 東京夜ジャズ **Tokyo Jazz Night** · Neon, brass, rainy blue | light | `#E8E6EF` | `#F4F2F8` | `#16141C` | `#5A5668` | `#8A5A12` / `#FFF8EE` | `#2A4E7A` / `#F3F7FD` |
+| 東京夜ジャズ **Tokyo Jazz Night** · Neon, brass, rainy blue | dark | `#0A0C14` | `#12161F` | `#E8E0D0` | `#B8A890` | `#E8B84A` / `#1A1408` | `#4EC8E8` / `#041416` |
+**Pickers.** Settings → Appearance: Light / Dark / System segment, a live `MiniApp` preview drawn in the selected palette (it cross-fades on change), and eleven swatches. Each swatch is a mini app in that palette's own colours, with a shared `layoutId` selection ring and a hover lift. Setup step 4 uses the compact swatches. ⌘K lists "Appearance: Light / Dark / Match system" and "Colours: <Romaji> <JP> · <EN>" for every palette that isn't active.
 
 ### 16.2 Art palettes (build time)
 `tools/extract-art-palettes.py` (Pillow) reads each series' banner and cover and writes `src/app/art-palettes.json`: `{ vivid, accent2, base, deep, soft }` per series. Pixels are hue-bucketed (18 buckets of 20°, saturation-weighted). The top bucket becomes `vivid` and the strongest bucket ≥ 60° away becomes `accent2`, with lightness clamped to 0.32–0.62 so they work on both bases. In the product this runs when a series is added (Rust `image` crate) and is cached with the metadata. A runtime canvas fallback is possible but isn't needed.
@@ -1486,7 +1497,7 @@ Manifest side (validates today; the loader ships later):
 8. **M7 Polish + release (2 wk):**
    - **i18n EN + ES (F23)**
    - **Tauri updater with signed builds + log export (F22)**
-   - QA of both themes and all 20 palette combinations, keyboard, accessibility, perf budgets, packaging
+   - QA of both themes and all 44 palette combinations, keyboard, accessibility, perf budgets, packaging
 9. **M-SDK (1.5 wk, in parallel from M2):**
    - the `enten-source` CLI (§18.7) on the shared `core::sources` crate
    - publishing the JSON Schemas

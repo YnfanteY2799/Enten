@@ -7,7 +7,7 @@ The app looks like Enten before more screens are filled in: correct FOUC-free th
 ## Context
 
 - `AGENTS.md` §6 (FOUC contract, `enten.ui`)
-- `docs/reference/globals.css` — copy to `src/css/globals.css`
+- `docs/reference/globals.css` — copy over `src/css/app.css` (the repo's theme file; imported as `@/css/app.css`)
 - `docs/reference/design-system.md`
 - Prototype `#/setup`, `#/splash`, sidebar PNGs
 - Existing `asciiEnten` in the repo — **must** be wired into the `SetupBackground` slot. If the component is still exported as `AsciiSharks`, rename the export (keep a deprecated alias if anything already imports it) so the name matches the koi pond. The slot stays swappable: `SetupBackground` takes `component=` (or children) plus `idleDelayMs`, `paused`, `reducedMotion`, `density`, `safeArea`. Do not hard-code the pond inside Setup beyond passing it as the default background.
@@ -28,9 +28,8 @@ The app looks like Enten before more screens are filled in: correct FOUC-free th
 6. AppShell per design-system.md. Mode bloom + `ModeSwitch`. Ctrl/⌘+B. Reader route later will force collapsed rail; provide a prop now.
 7. Splash animation (ensō). Setup with LISS FormStepper and `SetupBackground`. Persist `setupDone`.
 8. Command palette (LISS) with nav, mode, appearance, collapse sidebar, "Sources", "Sync".
-9. Settings → Appearance (live MiniApp + five swatches). Settings → Safety controls can be a simple group already (level + scan toggle) bound to `settings.safety`.
-10. Add `tools/check-contrast.ts` for the 20 combinations; run in CI.
-11. Copy LISS animated components into `src/components/ui/animated/` if they are not already there. Do not change their behaviour.
+9. Settings → Appearance (live MiniApp + eleven swatches). Settings → Safety controls can be a simple group already (level + scan toggle) bound to `settings.safety`.
+10. Add `tools/check-contrast.ts` for the 44 combinations (11 palettes × 2 bases × 2 modes); run in CI.11. Copy LISS animated components into `src/components/ui/animated/` if they are not already there. Do not change their behaviour.
 
 ## Acceptance criteria
 

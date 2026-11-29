@@ -4,7 +4,7 @@ Match the prototype in `design/rc-03/enten-rc03.html` and the PNGs under `design
 
 ## Tokens and theme
 
-- Palettes: `shu` (default), `ai`, `matcha`, `sakura`, `kinzumi`. Bases: `light`, `dark`, `system`.
+- Palettes: `shu` (default), `ai`, `matcha`, `sakura`, `kinzumi`, `jazz`, `jazz-night`, `tokyo`, `tokyo-jazz`, `tokyo-night`, `tokyo-jazz-night`. The six newer ones also have a sidebar background scene (`THEME_SCENE_PALETTES` in `src/utils/consts/palettes.ts`). Bases: `light`, `dark`, `system`.
 - `<html class="dark"? data-mode="anime|manga" data-palette="…">`.
 - `--primary` follows the mode. `@property --primary` + 700 ms fade, disabled under reduced motion.
 - Fonts: Inter (UI), Shippori Mincho (`font-heading`, titles), JetBrains Mono (hashes, technical).
@@ -134,7 +134,7 @@ Customize (top right) opens edit mode: LISS Sortable handles, config gear, remov
 
 - `01-screens/anime-dark-07-settings.png`
 - `01-screens/manga-light-07-settings.png`
-- Accordion groups including **Safety** (Strict / Balanced / Off). Appearance: base + five swatches + MiniApp preview.
+- Accordion groups including **Safety** (Strict / Balanced / Off). Appearance: base + eleven swatches + MiniApp preview.
 
 ### Sources (`#/sources`)
 

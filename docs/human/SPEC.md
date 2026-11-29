@@ -20,7 +20,7 @@
 2. **No built-in sources.** Enten ships empty. You add repositories or RSS/Torznab feeds, Mihon-style. Enten hosts nothing and points nowhere.
 3. **Local-first.** No server and no accounts. Everything lives in one SQLite file on your disk, and secrets live in the OS keychain.
 4. **Sync with what you already use.** AniList, MyAnimeList or Kitsu keep your lists up to date as you watch and read.
-5. **Looks are a feature.** Light / Dark / System × 5 palettes, backgrounds tinted by each series' art, and motion everywhere (but calm).
+5. **Looks are a feature.** Light / Dark / System × 11 palettes, backgrounds tinted by each series' art, and motion everywhere (but calm).
 
 **Stack:** Tauri 2 · Rust core · librqbit (torrents) · React + TypeScript · the LISS animated components.
 
@@ -179,7 +179,7 @@ The prototype uses a hash router with deep links for every state (e.g. `#/source
 1. **ようこそ, welcome.** The ensō draws itself. There's also a "Restore from backup" link.
 2. **Default mode:** Anime or Manga.
 3. **Folders:** one for anime, one for manga.
-4. **Look:** Light / Dark / System + the five palettes, applied live to the whole app.
+4. **Look:** Light / Dark / System + the eleven palettes, applied live to the whole app.
 5. **Sources (optional):** add a repository, paste a feed (with a live test), or "Skip for now".
 6. **Done:** a summary, then Home.
 
@@ -451,9 +451,9 @@ A tiny taste:
 
 ## 16. Look and feel
 
-> **TL;DR** Editorial streaming app meets Japanese print. Light / Dark / System × five palettes, each with an anime ink and a manga ink. Backgrounds take their colours from each series' art. Motion is everywhere, but it never shouts.
+> **TL;DR** Editorial streaming app meets Japanese print. Light / Dark / System × eleven palettes, each with an anime ink and a manga ink. Backgrounds take their colours from each series' art. Motion is everywhere, but it never shouts.
 
-**The five palettes** (all 20 base × palette × mode combinations pass WCAG AA):
+**The eleven palettes** (all 44 base × palette × mode combinations must pass WCAG AA):
 
 | | Palette | Feels like | Anime ink · Manga ink |
 |---|---|---|---|
@@ -462,6 +462,14 @@ A tiny taste:
 | 抹茶 | **Matcha**: tea & kogecha | a tea house | green tea · roasted brown |
 | 桜 | **Sakura**: blossom & nezumi | spring, but grown-up | blossom pink · mouse grey |
 | 金墨 | **Kinzumi**: sumi & gold leaf | lacquer and gold | gold · ink black |
+| ジャズ | **Jazz**: kissa amber, brass, walnut & cream | a jazz kissa at closing time | amber · walnut |
+| 夜ジャズ | **Jazz Night**: deep navy & indigo, brass | the same kissa after dark | brass · smoky blue |
+| 東京 | **Tokyo**: clean city day, concrete, JR navy | a morning commute | signal red · JR navy |
+| 東京ジャズ | **Tokyo Jazz**: dusk city plus brass | golden hour over the tracks | burnt orange · dusk indigo |
+| 東京ナイト | **Tokyo Night**: electric indigo & cyan LED | wet asphalt, neon | electric indigo · cyan |
+| 東京夜ジャズ | **Tokyo Jazz Night**: neon, brass, rainy blue | a late set in the rain | brass · rainy blue |
+
+The six newer palettes (Jazz and the Tokyo family) also have a matching animated sidebar scene.
 
 **Themed backgrounds:** behind every page sits a soft wash of the current series' key art, blurred, with colour blobs drifting from its palette, a veil for readability, and a touch of grain. Hover a different cover and it cross-fades. It's stronger on Home and Series, calmer elsewhere.
 
@@ -571,7 +579,7 @@ There's a strict Tauri capability allowlist (fs is scoped to the library roots +
 
 **The app itself**
 - [ ] **F10 Notifications** · **F11 Settings** · **F13 Keyboard** (⌘K, J/K, ⌘B)
-- [ ] **F12 Theming + mode:** Light/Dark/System × 5 palettes × 2 mode inks, all AA
+- [ ] **F12 Theming + mode:** Light/Dark/System × 11 palettes × 2 mode inks, all AA
 - [ ] **F16 Setup:** six skippable steps, restore from backup, run again
 - [ ] **F17 Collapsible sidebar:** rail, tooltips, ⌘/Ctrl+B, remembered
 - [ ] **F22 Self-update + logs:** signed Tauri updates, redacted log export
@@ -610,7 +618,7 @@ Every F-entry has measurable acceptance criteria, e.g. F18 "export → wipe → 
 | **Torznab** | The feed standard spoken by Jackett and Prowlarr. |
 | **Infohash** | A torrent's fingerprint, used to merge duplicates. |
 | **Tracker (sync)** | AniList, MAL or Kitsu. Your watch/read list online. |
-| **Palette** | One of the five colour themes (Shu, Ai, Matcha, Sakura, Kinzumi). |
+| **Palette** | One of the eleven colour themes (Shu, Ai, Matcha, Sakura, Kinzumi, Jazz, Jazz Night, Tokyo, Tokyo Jazz, Tokyo Night, Tokyo Jazz Night). |
 | **Ink** | A palette's accent colour. There's one per mode. |
 | **Ensō 円相** | The one-stroke circle in the logo. |
 

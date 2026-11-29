@@ -1,6 +1,10 @@
+/* Enten · base shadcn/ui theme for Tailwind CSS v4
+   Default palette: 朱 Shu (Vermilion & Washi), the RC-03 colors.
+   <html class="dark" data-mode="anime|manga"> picks the theme and the mode. */
 /* Enten · shadcn/ui tokens for Tailwind CSS v4
-   Palettes: 朱 shu (default), 藍 ai, 抹茶 matcha, 桜 sakura, 金墨 kinzumi.
-   Apply on <html>: class="dark" (or not), data-mode="anime|manga", data-palette="shu|ai|matcha|sakura|kinzumi".
+   Palettes: 朱 shu (default), 藍 ai, 抹茶 matcha, 桜 sakura, 金墨 kinzumi,
+   Jazz, Jazz Night, Tokyo, Tokyo Jazz, Tokyo Night, Tokyo Jazz Night.
+   Apply on <html>: class="dark" (or not), data-mode="anime|manga", data-palette="shu|ai|matcha|sakura|kinzumi|jazz|jazz-night|tokyo|tokyo-jazz|tokyo-night|tokyo-jazz-night".
    Do NOT import tw-animate-css. Motion is handled by motion/react.
    Load fonts in index.html: Inter, Shippori Mincho, JetBrains Mono. */
 
@@ -360,6 +364,432 @@
 	--sidebar-ring: #ecebe6;
 	--paper: #101010;
 	--gold: #d6b062;
+	color-scheme: dark;
+}
+
+/* Jazz · Kissa amber, brass, walnut & cream */
+[data-palette="jazz"] {
+	--background: #f3ead8;
+	--foreground: #1c140c;
+	--card: #faf3e8;
+	--card-foreground: #1c140c;
+	--popover: #faf3e8;
+	--popover-foreground: #1c140c;
+	--anime: #9a4f12;
+	--anime-foreground: #fff8ee;
+	--manga: #4a2e18;
+	--manga-foreground: #faf3e8;
+	--muted-foreground: #6b5740;
+	--secondary: #eadcc4;
+	--secondary-foreground: #1c140c;
+	--muted: #eadcc4;
+	--accent: #eadcc4;
+	--accent-foreground: #1c140c;
+	--destructive: #c62828;
+	--border: #dccbb0;
+	--input: #d4c2a4;
+	--ring: #1c140c;
+	--chart-3: #c4a35a;
+	--chart-4: #6b5740;
+	--chart-5: #c62828;
+	--sidebar: #efe4ce;
+	--sidebar-foreground: #1c140c;
+	--sidebar-accent: #eadcc4;
+	--sidebar-accent-foreground: #1c140c;
+	--sidebar-border: #dccbb0;
+	--sidebar-ring: #1c140c;
+	--paper: #f7f0e2;
+	--gold: #c4a35a;
+	color-scheme: light;
+}
+.dark[data-palette="jazz"],
+[data-palette="jazz"].dark {
+	--background: #16110c;
+	--foreground: #f0e2c8;
+	--card: #1e1710;
+	--card-foreground: #f0e2c8;
+	--popover: #221b13;
+	--popover-foreground: #f0e2c8;
+	--anime: #e0a45a;
+	--anime-foreground: #1a1108;
+	--manga: #d4b896;
+	--manga-foreground: #1a120c;
+	--muted-foreground: #c4aa88;
+	--secondary: #2a2118;
+	--secondary-foreground: #f0e2c8;
+	--muted: #241c14;
+	--accent: #2a2118;
+	--accent-foreground: #f0e2c8;
+	--destructive: #ff6b6b;
+	--border: #32281e;
+	--input: #3a2f24;
+	--ring: #f0e2c8;
+	--chart-3: #e0a45a;
+	--chart-4: #c4aa88;
+	--chart-5: #ff6b6b;
+	--sidebar: #1a140e;
+	--sidebar-foreground: #f0e2c8;
+	--sidebar-accent: #2a2118;
+	--sidebar-accent-foreground: #f0e2c8;
+	--sidebar-border: #32281e;
+	--sidebar-ring: #f0e2c8;
+	--paper: #1a140e;
+	--gold: #e0a45a;
+	color-scheme: dark;
+}
+
+/* Jazz Night · Deep navy & indigo, brass, smoky blue */
+[data-palette="jazz-night"] {
+	--background: #e8edf4;
+	--foreground: #141a28;
+	--card: #f4f7fb;
+	--card-foreground: #141a28;
+	--popover: #f4f7fb;
+	--popover-foreground: #141a28;
+	--anime: #8a5a18;
+	--anime-foreground: #fff8ee;
+	--manga: #2a3f6e;
+	--manga-foreground: #f4f7fd;
+	--muted-foreground: #4e5a70;
+	--secondary: #dce3ee;
+	--secondary-foreground: #141a28;
+	--muted: #e0e6f0;
+	--accent: #dce3ee;
+	--accent-foreground: #141a28;
+	--destructive: #c62828;
+	--border: #c9d2e0;
+	--input: #bdc8d8;
+	--ring: #141a28;
+	--chart-3: #c4a35a;
+	--chart-4: #4e5a70;
+	--chart-5: #c62828;
+	--sidebar: #dfe6f0;
+	--sidebar-foreground: #141a28;
+	--sidebar-accent: #dce3ee;
+	--sidebar-accent-foreground: #141a28;
+	--sidebar-border: #c9d2e0;
+	--sidebar-ring: #141a28;
+	--paper: #eef2f8;
+	--gold: #c4a35a;
+	color-scheme: light;
+}
+.dark[data-palette="jazz-night"],
+[data-palette="jazz-night"].dark {
+	--background: #0a0e18;
+	--foreground: #dce3f0;
+	--card: #121826;
+	--card-foreground: #dce3f0;
+	--popover: #161d2c;
+	--popover-foreground: #dce3f0;
+	--anime: #d4a04a;
+	--anime-foreground: #15100a;
+	--manga: #7ea0e0;
+	--manga-foreground: #0b1220;
+	--muted-foreground: #9aa8c4;
+	--secondary: #1a2233;
+	--secondary-foreground: #dce3f0;
+	--muted: #151c2a;
+	--accent: #1a2233;
+	--accent-foreground: #dce3f0;
+	--destructive: #ff6b6b;
+	--border: #222a3c;
+	--input: #2a3348;
+	--ring: #dce3f0;
+	--chart-3: #d4a04a;
+	--chart-4: #9aa8c4;
+	--chart-5: #ff6b6b;
+	--sidebar: #0d1220;
+	--sidebar-foreground: #dce3f0;
+	--sidebar-accent: #1a2233;
+	--sidebar-accent-foreground: #dce3f0;
+	--sidebar-border: #222a3c;
+	--sidebar-ring: #dce3f0;
+	--paper: #0d1220;
+	--gold: #d4a04a;
+	color-scheme: dark;
+}
+
+/* Tokyo · Clean city day, signal red, concrete, JR navy */
+[data-palette="tokyo"] {
+	--background: #f3f4f6;
+	--foreground: #1a1c1f;
+	--card: #fbfbfc;
+	--card-foreground: #1a1c1f;
+	--popover: #fbfbfc;
+	--popover-foreground: #1a1c1f;
+	--anime: #c41428;
+	--anime-foreground: #ffffff;
+	--manga: #1f4e99;
+	--manga-foreground: #f5f8ff;
+	--muted-foreground: #5c6168;
+	--secondary: #e6e8ec;
+	--secondary-foreground: #1a1c1f;
+	--muted: #e8eaee;
+	--accent: #e8eaee;
+	--accent-foreground: #1a1c1f;
+	--destructive: #c41428;
+	--border: #d5d8dd;
+	--input: #cacdd3;
+	--ring: #1a1c1f;
+	--chart-3: #8a8f98;
+	--chart-4: #5c6168;
+	--chart-5: #c41428;
+	--sidebar: #eceef1;
+	--sidebar-foreground: #1a1c1f;
+	--sidebar-accent: #e6e8ec;
+	--sidebar-accent-foreground: #1a1c1f;
+	--sidebar-border: #d5d8dd;
+	--sidebar-ring: #1a1c1f;
+	--paper: #f7f8fa;
+	--gold: #8a8f98;
+	color-scheme: light;
+}
+.dark[data-palette="tokyo"],
+[data-palette="tokyo"].dark {
+	--background: #15171a;
+	--foreground: #eceef1;
+	--card: #1c1e22;
+	--card-foreground: #eceef1;
+	--popover: #202226;
+	--popover-foreground: #eceef1;
+	--anime: #ff4d5a;
+	--anime-foreground: #1a0508;
+	--manga: #6d93d6;
+	--manga-foreground: #0a1220;
+	--muted-foreground: #a8adb6;
+	--secondary: #24262b;
+	--secondary-foreground: #eceef1;
+	--muted: #1e2024;
+	--accent: #24262b;
+	--accent-foreground: #eceef1;
+	--destructive: #ff6b6b;
+	--border: #2c2e34;
+	--input: #35383f;
+	--ring: #eceef1;
+	--chart-3: #a8adb6;
+	--chart-4: #a8adb6;
+	--chart-5: #ff6b6b;
+	--sidebar: #1a1c20;
+	--sidebar-foreground: #eceef1;
+	--sidebar-accent: #24262b;
+	--sidebar-accent-foreground: #eceef1;
+	--sidebar-border: #2c2e34;
+	--sidebar-ring: #eceef1;
+	--paper: #17191c;
+	--gold: #c8ccd2;
+	color-scheme: dark;
+}
+
+/* Tokyo Jazz · Dusk city plus brass */
+[data-palette="tokyo-jazz"] {
+	--background: #efe8e0;
+	--foreground: #1c1714;
+	--card: #f7f1ea;
+	--card-foreground: #1c1714;
+	--popover: #f7f1ea;
+	--popover-foreground: #1c1714;
+	--anime: #ad461a;
+	--anime-foreground: #fff8f2;
+	--manga: #3d4a7a;
+	--manga-foreground: #f4f6fd;
+	--muted-foreground: #6a5748;
+	--secondary: #e6ddd3;
+	--secondary-foreground: #1c1714;
+	--muted: #e8dfd4;
+	--accent: #e6ddd3;
+	--accent-foreground: #1c1714;
+	--destructive: #c62828;
+	--border: #d6cabd;
+	--input: #ccbfb0;
+	--ring: #1c1714;
+	--chart-3: #c4a35a;
+	--chart-4: #6a5748;
+	--chart-5: #c62828;
+	--sidebar: #e9e0d6;
+	--sidebar-foreground: #1c1714;
+	--sidebar-accent: #e6ddd3;
+	--sidebar-accent-foreground: #1c1714;
+	--sidebar-border: #d6cabd;
+	--sidebar-ring: #1c1714;
+	--paper: #f3ece4;
+	--gold: #c4a35a;
+	color-scheme: light;
+}
+.dark[data-palette="tokyo-jazz"],
+[data-palette="tokyo-jazz"].dark {
+	--background: #16141c;
+	--foreground: #efe6d8;
+	--card: #1e1b26;
+	--card-foreground: #efe6d8;
+	--popover: #221f2a;
+	--popover-foreground: #efe6d8;
+	--anime: #e8a05a;
+	--anime-foreground: #1a1108;
+	--manga: #8b9ad0;
+	--manga-foreground: #10141f;
+	--muted-foreground: #c2ab90;
+	--secondary: #262232;
+	--secondary-foreground: #efe6d8;
+	--muted: #201c2a;
+	--accent: #262232;
+	--accent-foreground: #efe6d8;
+	--destructive: #ff6b6b;
+	--border: #302c3a;
+	--input: #3a3644;
+	--ring: #efe6d8;
+	--chart-3: #e8a05a;
+	--chart-4: #c2ab90;
+	--chart-5: #ff6b6b;
+	--sidebar: #1a1822;
+	--sidebar-foreground: #efe6d8;
+	--sidebar-accent: #262232;
+	--sidebar-accent-foreground: #efe6d8;
+	--sidebar-border: #302c3a;
+	--sidebar-ring: #efe6d8;
+	--paper: #1a1822;
+	--gold: #e8a05a;
+	color-scheme: dark;
+}
+
+/* Tokyo Night · Electric indigo & cool cyan-LED on wet asphalt */
+[data-palette="tokyo-night"] {
+	--background: #ece8f0;
+	--foreground: #16141c;
+	--card: #f6f3f8;
+	--card-foreground: #16141c;
+	--popover: #f6f3f8;
+	--popover-foreground: #16141c;
+	--anime: #3e4ec8;
+	--anime-foreground: #ffffff;
+	--manga: #0b7480;
+	--manga-foreground: #f0fffe;
+	--muted-foreground: #5c5668;
+	--secondary: #e4dfe8;
+	--secondary-foreground: #16141c;
+	--muted: #e6e1ea;
+	--accent: #e4dfe8;
+	--accent-foreground: #16141c;
+	--destructive: #c0143a;
+	--border: #d5d0da;
+	--input: #cac4d0;
+	--ring: #16141c;
+	--chart-3: #0b7480;
+	--chart-4: #5c5668;
+	--chart-5: #3e4ec8;
+	--sidebar: #e6e2ec;
+	--sidebar-foreground: #16141c;
+	--sidebar-accent: #e4dfe8;
+	--sidebar-accent-foreground: #16141c;
+	--sidebar-border: #d5d0da;
+	--sidebar-ring: #16141c;
+	--paper: #f2eef5;
+	--gold: #5a5a9a;
+	color-scheme: light;
+}
+.dark[data-palette="tokyo-night"],
+[data-palette="tokyo-night"].dark {
+	--background: #0a0a0e;
+	--foreground: #e8e6f0;
+	--card: #121218;
+	--card-foreground: #e8e6f0;
+	--popover: #16161e;
+	--popover-foreground: #e8e6f0;
+	--anime: #7c8cff;
+	--anime-foreground: #0a0c16;
+	--manga: #4ec4d8;
+	--manga-foreground: #041416;
+	--muted-foreground: #aaa6b8;
+	--secondary: #1a1a24;
+	--secondary-foreground: #e8e6f0;
+	--muted: #14141c;
+	--accent: #1a1a24;
+	--accent-foreground: #e8e6f0;
+	--destructive: #ff4d6d;
+	--border: #242430;
+	--input: #2e2e3c;
+	--ring: #e8e6f0;
+	--chart-3: #4ec4d8;
+	--chart-4: #aaa6b8;
+	--chart-5: #7c8cff;
+	--sidebar: #0e0e14;
+	--sidebar-foreground: #e8e6f0;
+	--sidebar-accent: #1a1a24;
+	--sidebar-accent-foreground: #e8e6f0;
+	--sidebar-border: #242430;
+	--sidebar-ring: #e8e6f0;
+	--paper: #0c0c12;
+	--gold: #7c8cff;
+	color-scheme: dark;
+}
+
+/* Tokyo Jazz Night · Neon, brass, rainy blue */
+[data-palette="tokyo-jazz-night"] {
+	--background: #e8e6ef;
+	--foreground: #16141c;
+	--card: #f4f2f8;
+	--card-foreground: #16141c;
+	--popover: #f4f2f8;
+	--popover-foreground: #16141c;
+	--anime: #8a5a12;
+	--anime-foreground: #fff8ee;
+	--manga: #2a4e7a;
+	--manga-foreground: #f3f7fd;
+	--muted-foreground: #5a5668;
+	--secondary: #dedce8;
+	--secondary-foreground: #16141c;
+	--muted: #e0deea;
+	--accent: #dedce8;
+	--accent-foreground: #16141c;
+	--destructive: #c62828;
+	--border: #d0cdd8;
+	--input: #c4c0ce;
+	--ring: #16141c;
+	--chart-3: #c4a35a;
+	--chart-4: #5a5668;
+	--chart-5: #c62828;
+	--sidebar: #e4e0ec;
+	--sidebar-foreground: #16141c;
+	--sidebar-accent: #dedce8;
+	--sidebar-accent-foreground: #16141c;
+	--sidebar-border: #d0cdd8;
+	--sidebar-ring: #16141c;
+	--paper: #efedf4;
+	--gold: #c4a35a;
+	color-scheme: light;
+}
+.dark[data-palette="tokyo-jazz-night"],
+[data-palette="tokyo-jazz-night"].dark {
+	--background: #0a0c14;
+	--foreground: #e8e0d0;
+	--card: #12161f;
+	--card-foreground: #e8e0d0;
+	--popover: #161a24;
+	--popover-foreground: #e8e0d0;
+	--anime: #e8b84a;
+	--anime-foreground: #1a1408;
+	--manga: #4ec8e8;
+	--manga-foreground: #041416;
+	--muted-foreground: #b8a890;
+	--secondary: #1a2030;
+	--secondary-foreground: #e8e0d0;
+	--muted: #141824;
+	--accent: #1a2030;
+	--accent-foreground: #e8e0d0;
+	--destructive: #ff6b6b;
+	--border: #242a3a;
+	--input: #2e3444;
+	--ring: #e8e0d0;
+	--chart-3: #e8b84a;
+	--chart-4: #b8a890;
+	--chart-5: #ff6b6b;
+	--sidebar: #0c1018;
+	--sidebar-foreground: #e8e0d0;
+	--sidebar-accent: #1a2030;
+	--sidebar-accent-foreground: #e8e0d0;
+	--sidebar-border: #242a3a;
+	--sidebar-ring: #e8e0d0;
+	--paper: #0c1018;
+	--gold: #e8b84a;
 	color-scheme: dark;
 }
 

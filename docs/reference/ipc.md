@@ -157,7 +157,9 @@ See also `docs/reference/SPEC-technical.md`. Abbreviated here so every milestone
 ```ts
 type Mode = "anime" | "manga";
 type ThemeBase = "light" | "dark" | "system";
-type PaletteId = "shu" | "ai" | "matcha" | "sakura" | "kinzumi";
+type PaletteId =
+  | "shu" | "ai" | "matcha" | "sakura" | "kinzumi"
+  | "jazz" | "jazz-night" | "tokyo" | "tokyo-jazz" | "tokyo-night" | "tokyo-jazz-night";
 type SafetyLevel = "strict" | "balanced" | "off";
 
 interface ParsedRelease {

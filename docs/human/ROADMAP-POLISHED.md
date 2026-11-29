@@ -50,9 +50,9 @@ gantt
 - [ ] **Reader polish:** chapter transition cards, a page-turn motion option, a nicer thumbnail scrubber
 - [ ] Themed backgrounds tuned per screen (hero vs calm), with no contrast regressions
 - [ ] Motion audit: one timing language, nothing over 900 ms, and reduced motion is perfect
-- [ ] All 20 palette combinations re-checked on the new screens; empty and error states for every list
+- [ ] All 44 palette combinations re-checked on the new screens; empty and error states for every list
 
-**Done when:** a "screenshot every screen × mode × light/dark × 5 palettes" run has zero visual bugs and AA contrast everywhere.
+**Done when:** a "screenshot every screen × mode × light/dark × 11 palettes" run has zero visual bugs and AA contrast everywhere.
 
 ---
 

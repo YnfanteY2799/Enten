@@ -72,7 +72,7 @@ gantt
 - search "frieren", see merged results with source tags, and hit **Get**, which really downloads it
 
 **Checklist**
-- [ ] Theme engine: Light/Dark/System × 5 palettes × mode inks (F12), contrast check in CI
+- [ ] Theme engine: Light/Dark/System × 11 palettes × mode inks (F12), contrast check in CI
 - [ ] App shell + mode switch + **collapsible sidebar** with ⌘/Ctrl+B (F17)
 - [ ] Setup, all six steps, with the `SetupBackground` slot (F16)
 - [ ] Sources screen: installed, browse repos, add dialog, detail sheet, empty state (F14)
@@ -202,7 +202,7 @@ gantt
 - [ ] i18n: EN + ES with ICU messages, a lint rule against hard-coded strings, pseudo-locale QA (F23)
 - [ ] Tauri updater with signed bundles; stable channel (F22). Signing keys are only needed when you distribute builds; local dev can ship the UI fail-closed
 - [ ] Log rotation, local crash capture, redacted "Export logs"
-- [ ] QA of the 20 palette × base × mode combinations, keyboard-only pass, reduced motion
+- [ ] QA of the 44 palette × base × mode combinations, keyboard-only pass, reduced motion
 - [ ] Perf budgets: ≤ 1.5 s startup, ≤ 200 MB idle, 60 fps lists
 - [ ] Installers for Windows, macOS and Linux, plus the Android APK; the legal note everywhere it belongs
 

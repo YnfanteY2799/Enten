@@ -1,12 +1,12 @@
-import loadable from "@loadable/component";
+import { lazy } from "react";
 
 import type { RouteObject } from "react-router";
 
 /* Imports Pages */
 
-const SplashPage = loadable(() => import("./Splash/index.tsx"));
-const SetupPage = loadable(() => import("./Setup/index.tsx"));
-const HomePage = loadable(() => import("./Home/index.tsx"));
+const SplashPage = lazy(() => import("./Splash/index.tsx"));
+const SetupPage = lazy(() => import("./Setup/index.tsx"));
+const HomePage = lazy(() => import("./Home/index.tsx"));
 
 /* Imports Pages */
 

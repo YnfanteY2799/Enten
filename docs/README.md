@@ -22,7 +22,7 @@ enten-docs/
     schema-v3-home.sql         Configurable Home tables (F32)
     home.md                   Configurable Home (F32)
     settings.schema.json      settings.json shape
-    globals.css               theme tokens (all 5 palettes, no tw-animate)
+    globals.css               theme tokens (all 11 palettes, no tw-animate)
     design-system.md          screens, LISS components, motion, PNG index
     sources.md                manifests, local import, Nyaa as a local example only
     safety.md                 Safety Check (F31)
