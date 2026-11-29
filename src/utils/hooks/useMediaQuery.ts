@@ -73,9 +73,5 @@ function getServerSnapshotTrue(): boolean {
  * ```
  */
 export default function useMediaQuery(query: string, defaultValue = false): boolean {
-	return useSyncExternalStore(
-		getSubscribe(query),
-		() => getMediaQuerySnapshot(query),
-		defaultValue ? getServerSnapshotTrue : getServerSnapshotFalse,
-	);
+	return useSyncExternalStore(getSubscribe(query), () => getMediaQuerySnapshot(query), defaultValue ? getServerSnapshotTrue : getServerSnapshotFalse);
 }

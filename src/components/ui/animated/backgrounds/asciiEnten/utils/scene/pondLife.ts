@@ -130,7 +130,10 @@ export function createPondLife(env: PondLifeEnv): PondLife {
 						d.tx = env.width() * (0.03 + rand() * 0.94);
 						d.ty = env.height() * (0.05 + rand() * 0.9);
 						const inSafe =
-							d.tx > safe.x * env.width() - 40 && d.tx < (safe.x + safe.w) * env.width() + 40 && d.ty > safe.y * env.height() - 40 && d.ty < (safe.y + safe.h) * env.height() + 40;
+							d.tx > safe.x * env.width() - 40 &&
+							d.tx < (safe.x + safe.w) * env.width() + 40 &&
+							d.ty > safe.y * env.height() - 40 &&
+							d.ty < (safe.y + safe.h) * env.height() + 40;
 						if (!inSafe && Math.hypot(d.tx - d.x, d.ty - d.y) > 150) break;
 					}
 				}

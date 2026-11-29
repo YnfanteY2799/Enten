@@ -4,7 +4,7 @@ import { buttonVariants } from "@/components/ui/animated/form/button/button-vari
 import { useButtonPress } from "@/components/ui/animated/form/button/useButtonPress.ts";
 import { isValidElement, type CSSProperties, type ReactNode } from "react";
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
-import { type VariantProps } from "class-variance-authority";
+import type { VariantProps } from "class-variance-authority";
 import { cn } from "@/utils/functions/helpers.ts";
 import { useReducedMotion } from "motion/react";
 
@@ -203,7 +203,8 @@ function ButtonRoot(props: ButtonRootProps): ReactNode {
 			)}
 			{...rest}
 			render={render}
-			nativeButton={resolvedNativeButton}>
+			nativeButton={resolvedNativeButton}
+		>
 			{pressOverlay}
 			<ButtonFace
 				icon={icon}
@@ -214,7 +215,8 @@ function ButtonRoot(props: ButtonRootProps): ReactNode {
 				successText={successText}
 				loadingText={loadingText}
 				stateDisplay={stateDisplay}
-				loadingSpinnerSize={loadingSpinnerSize}>
+				loadingSpinnerSize={loadingSpinnerSize}
+			>
 				{children}
 			</ButtonFace>
 		</ButtonPrimitive>

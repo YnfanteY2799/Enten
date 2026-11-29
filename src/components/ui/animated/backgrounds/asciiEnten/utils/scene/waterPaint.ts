@@ -121,7 +121,7 @@ export function createWaterPaint(env: { safe: SafeArea; reduceMotion: MediaQuery
 		}
 		for (const wv of waves) {
 			const k = wv.age / wv.life;
-			const al = wv.amp * Math.pow(1 - k, 1.4) * Math.min(1, wv.age * 6);
+			const al = wv.amp * (1 - k) ** 1.4 * Math.min(1, wv.age * 6);
 			if (al < 0.05) continue;
 			// low: one ring (two when lively); medium / high: three thin rings spaced apart, inner ones fainter
 			const rings = lvR ? 3 : wc?.lively ? 2 : 1;

@@ -22,7 +22,8 @@ export default function Spinner({ size, speed, reduce }: PartProps): ReactNode {
 			height={size}
 			viewBox={`0 0 ${size} ${size}`}
 			animate={reduce ? undefined : { rotate: 360 }}
-			transition={reduce ? undefined : { duration: speed, ease: "linear", repeat: Infinity }}>
+			transition={reduce ? undefined : { duration: speed, ease: "linear", repeat: Infinity }}
+		>
 			<circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="currentColor" strokeOpacity={0.2} strokeWidth={stroke} />
 			<path
 				fill="none"

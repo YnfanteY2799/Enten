@@ -22,7 +22,8 @@ export default function Comet({ size, speed, reduce }: PartProps): ReactNode {
 			<m.span
 				className="absolute inset-0"
 				animate={reduce ? undefined : { rotate: 360 }}
-				transition={reduce ? undefined : { duration: speed, ease: "linear", repeat: Infinity }}>
+				transition={reduce ? undefined : { duration: speed, ease: "linear", repeat: Infinity }}
+			>
 				{COMET_TRAIL.map((i) => {
 					const scale = 1 - i * 0.13;
 					const sz = head * scale;

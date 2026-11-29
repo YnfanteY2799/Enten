@@ -1,6 +1,27 @@
 import { FROG_G, FROG_TONGUE_TINT, drawFrogTongue, createFrogSprites } from "./frogSprites.ts";
 import { FIN_TINT, POPCOUNT4, FIN_SWORD_REVEAL } from "@/components/ui/animated/backgrounds/asciiEnten/utils/finale.ts";
-import { SUB, clamp, hash, hexToRgb, packColor, createSpriteHalo, DECOR_DESAT, DECOR_GLYPH_K, DECOR_LUM, FISH_GLYPH_K, FLOOR_K, GLINT_K, HALO_DECOR, HALO_EGG, EGG, HALO_RING, RIM_LUM, RING_K, WATER_K, desaturate } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
+import {
+	SUB,
+	clamp,
+	hash,
+	hexToRgb,
+	packColor,
+	createSpriteHalo,
+	DECOR_DESAT,
+	DECOR_GLYPH_K,
+	DECOR_LUM,
+	FISH_GLYPH_K,
+	FLOOR_K,
+	GLINT_K,
+	HALO_DECOR,
+	HALO_EGG,
+	EGG,
+	HALO_RING,
+	RIM_LUM,
+	RING_K,
+	WATER_K,
+	desaturate,
+} from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
 import { createEggInk } from "@/components/ui/animated/backgrounds/asciiEnten/utils/eggs/eggInk.ts";
 import { createBladesInk, fillThemeMix, makeThemeMix } from "@/components/ui/animated/backgrounds/asciiEnten/utils/blades/bladeThemes.ts";
 import { GROUND } from "@/components/ui/animated/backgrounds/asciiEnten/utils/blades/bladeEffects.ts";
@@ -9,10 +30,79 @@ import { createWaterPaint } from "./waterPaint.ts";
 import type { RippleRing } from "./waterPaint.ts";
 import { drawOver, drawUnder, strandCode } from "./pond.ts";
 import { drawFish } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/draw.ts";
-import { BLACK, BUBBLE, CAUSTIC, CAUSTIC_LT, CREST_HI, CREST_INK, DRAGON, DROP_INK, FLY_INK, GLINT, REED, RING_INK, RIPPLE, SEAWEED, TONGUE_INK, WATER_INK, WHITE, WING, createGlyphLayer, BIRD_EDGE, BIRD_IRIS } from "./glyphLayer.ts";
-import { drawBird, B_BACK, B_SHADOW, birdPart, B_PRIMARY, B_WINGBAR, B_TAILBAR, BIRD_TINT, B_BEAK, B_BODY, B_FACE, B_HEAD, B_TAIL, B_WING } from "@/components/ui/animated/backgrounds/asciiEnten/utils/bird.ts";
-import { SUBCELL_GLYPHS, DECOR_GLYPHS, REED_GLYPHS, RING_GLYPHS, WAVE_TRAINS, DECOR_TINT, K_SEAWEED, petalTint, KIND_STEP, K_CAUSTIC, K_RIPPLE, K_PETAL, K_LILY, K_MOSS, K_REED, K_ROCK, K_CENTER } from "@/components/ui/animated/backgrounds/asciiEnten/utils/decorConsts.ts";
-import { P_RED, SHAPES, P_GOLD, KOI_FIN, KOI_BASE, SPECIES_CODE, KOI_FIN_TINT, PATTERN_TINT, SPECIES_STEP, KOI_VARIETIES, RAINBOW_BANDS, rainbowBand, rainbowRgb } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/species.ts";
+import {
+	BLACK,
+	BUBBLE,
+	CAUSTIC,
+	CAUSTIC_LT,
+	CREST_HI,
+	CREST_INK,
+	DRAGON,
+	DROP_INK,
+	FLY_INK,
+	GLINT,
+	REED,
+	RING_INK,
+	RIPPLE,
+	SEAWEED,
+	TONGUE_INK,
+	WATER_INK,
+	WHITE,
+	WING,
+	createGlyphLayer,
+	BIRD_EDGE,
+	BIRD_IRIS,
+} from "./glyphLayer.ts";
+import {
+	drawBird,
+	B_BACK,
+	B_SHADOW,
+	birdPart,
+	B_PRIMARY,
+	B_WINGBAR,
+	B_TAILBAR,
+	BIRD_TINT,
+	B_BEAK,
+	B_BODY,
+	B_FACE,
+	B_HEAD,
+	B_TAIL,
+	B_WING,
+} from "@/components/ui/animated/backgrounds/asciiEnten/utils/bird.ts";
+import {
+	SUBCELL_GLYPHS,
+	DECOR_GLYPHS,
+	REED_GLYPHS,
+	RING_GLYPHS,
+	WAVE_TRAINS,
+	DECOR_TINT,
+	K_SEAWEED,
+	petalTint,
+	KIND_STEP,
+	K_CAUSTIC,
+	K_RIPPLE,
+	K_PETAL,
+	K_LILY,
+	K_MOSS,
+	K_REED,
+	K_ROCK,
+	K_CENTER,
+} from "@/components/ui/animated/backgrounds/asciiEnten/utils/decorConsts.ts";
+import {
+	P_RED,
+	SHAPES,
+	P_GOLD,
+	KOI_FIN,
+	KOI_BASE,
+	SPECIES_CODE,
+	KOI_FIN_TINT,
+	PATTERN_TINT,
+	SPECIES_STEP,
+	KOI_VARIETIES,
+	RAINBOW_BANDS,
+	rainbowBand,
+	rainbowRgb,
+} from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/species.ts";
 import type { Dragonfly, Bubble, Petal, Pond, Ripple, RGB, SafeArea, WaterSnapshot } from "@/components/ui/animated/backgrounds/asciiEnten/utils/types.ts";
 import type { SwordLayout } from "@/components/ui/animated/backgrounds/asciiEnten/utils/blades/bladeArt.ts";
 import type { FishPopulation } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/population.ts";
@@ -126,8 +216,8 @@ export function createSceneRenderer(env: SceneRendererEnv): SceneRenderer {
 		// identity channels come from the most-covered sample (no blending across fish)
 		let best = o0;
 		let ba = a0;
-		if (a1 > ba) ((best = o1), (ba = a1));
-		if (a2 > ba) ((best = o2), (ba = a2));
+		if (a1 > ba) (best = o1), (ba = a1);
+		if (a2 > ba) (best = o2), (ba = a2);
 		if (a3 > ba) best = o3;
 		S.g = d[best + 1];
 		S.b = d[best + 2];
@@ -349,7 +439,7 @@ export function createSceneRenderer(env: SceneRendererEnv): SceneRenderer {
 			desaturate(dsat, tr, tg, tb, DECOR_DESAT);
 			let shade = clamp(shadeIn + (hash(i * 31 + Math.floor(slow * 0.5 + hi * 3)) - 0.5) * 0.1, 0.15, 1);
 			if (a < 0.7) shade *= 0.75;
-			const lum = 255 * Math.pow(shade, 1.55);
+			const lum = 255 * shade ** 1.55;
 			const tl = lum * DECOR_LUM;
 			setTileRgb(i, tl * dsat[0], tl * dsat[1], tl * dsat[2]);
 			// pads, flowers and stones read by their shape: a quiet, steady texture that follows the shading (rim, body,
@@ -364,7 +454,13 @@ export function createSceneRenderer(env: SceneRendererEnv): SceneRenderer {
 			else if (kind === K_CENTER) glyph("@", BLACK, x, y, 0.5 * DECOR_GLYPH_K);
 			else {
 				const set = DECOR_GLYPHS[kind] ?? DECOR_GLYPHS[K_LILY];
-				glyph(set[Math.floor(hash(i * 2654435 + Math.floor(tick * 0.3) + Math.floor(hi * 50)) * set.length)], BLACK, x, y, (lum > 120 ? 0.58 : 0.4) * DECOR_GLYPH_K);
+				glyph(
+					set[Math.floor(hash(i * 2654435 + Math.floor(tick * 0.3) + Math.floor(hi * 50)) * set.length)],
+					BLACK,
+					x,
+					y,
+					(lum > 120 ? 0.58 : 0.4) * DECOR_GLYPH_K,
+				);
 			}
 		};
 
@@ -376,8 +472,7 @@ export function createSceneRenderer(env: SceneRendererEnv): SceneRenderer {
 			const spIdx = clamp(Math.floor(fgG / SPECIES_STEP), 0, SPECIES_CODE.length - 1);
 			const sp = SPECIES_CODE[spIdx];
 			const shp = SHAPES[sp];
-			const variety =
-				sp === "koi" ? KOI_VARIETIES[clamp(Math.round((fgG - spIdx * SPECIES_STEP - 8) / 3), 0, KOI_VARIETIES.length - 1)] : null;
+			const variety = sp === "koi" ? KOI_VARIETIES[clamp(Math.round((fgG - spIdx * SPECIES_STEP - 8) / 3), 0, KOI_VARIETIES.length - 1)] : null;
 			tSp = sp;
 			tVariety = variety;
 			if (fgB > 225) return variety ? (KOI_FIN_TINT[variety] ?? KOI_FIN) : (shp.finTint ?? shp.tint);
@@ -522,7 +617,7 @@ export function createSceneRenderer(env: SceneRendererEnv): SceneRenderer {
 							const crow = S.g < 185;
 							const tint = (crow ? CROW_TINT[part] : undefined) ?? BIRD_TINT[part];
 							const shade = clamp(S.r / 255 + (hash(i * 31 + Math.floor(slow * 2 + hi * 3)) - 0.5) * 0.12, 0.2, 1) * (S.a < 0.7 ? 0.85 : 1);
-							const lum = 255 * Math.pow(shade, 1.2);
+							const lum = 255 * shade ** 1.2;
 							setTileRgb(i, lum * tint[0], lum * tint[1], lum * tint[2]);
 							const roll = hash(i * 131 + Math.floor(t * 6 + hi * 9));
 							if (crow) {
@@ -530,12 +625,20 @@ export function createSceneRenderer(env: SceneRendererEnv): SceneRenderer {
 								if (part === B_HEAD && roll < 0.12) glyph("*", BIRD_IRIS, x, y, 0.9);
 								else {
 									const cg =
-										part === B_PRIMARY ? (hi < 0.5 ? "/" : "\\") : part === B_WING || part === B_TAIL ? "=" : part === B_BEAK ? ">" : part === B_BACK ? "~" : ":";
+										part === B_PRIMARY
+											? hi < 0.5
+												? "/"
+												: "\\"
+											: part === B_WING || part === B_TAIL
+												? "="
+												: part === B_BEAK
+													? ">"
+													: part === B_BACK
+														? "~"
+														: ":";
 									glyph(cg, WHITE, x, y, part === B_BACK ? 0.42 : 0.3);
 								}
-							}
-							else if ((part === B_HEAD || part === B_BODY) && roll < (part === B_HEAD ? 0.35 : 0.15))
-								glyph(roll < 0.08 ? "*" : "%", BIRD_IRIS, x, y, 0.9);
+							} else if ((part === B_HEAD || part === B_BODY) && roll < (part === B_HEAD ? 0.35 : 0.15)) glyph(roll < 0.08 ? "*" : "%", BIRD_IRIS, x, y, 0.9);
 							else {
 								const set =
 									part === B_HEAD
@@ -556,13 +659,7 @@ export function createSceneRenderer(env: SceneRendererEnv): SceneRenderer {
 																	? "##"
 																	: "%&8";
 								const dark = part === B_PRIMARY || part === B_TAILBAR;
-								glyph(
-									set[Math.floor(hash(i * 2654435 + Math.floor(t * 4) + Math.floor(hi * 50)) * set.length)],
-									dark ? WHITE : BLACK,
-									x,
-									y,
-									dark ? 0.32 : 0.5,
-								);
+								glyph(set[Math.floor(hash(i * 2654435 + Math.floor(t * 4) + Math.floor(hi * 50)) * set.length)], dark ? WHITE : BLACK, x, y, dark ? 0.32 : 0.5);
 							}
 							continue;
 						} else {
@@ -603,7 +700,8 @@ export function createSceneRenderer(env: SceneRendererEnv): SceneRenderer {
 								if (under) setTileRgb(i, sc.tile[0] * m * 0.5 + 20, sc.tile[1] * m * 0.65 + 34, sc.tile[2] * m * 0.85 + 52);
 								else setTileRgb(i, sc.tile[0] * m + gl * 60, sc.tile[1] * m + gl * 60, sc.tile[2] * m + gl * 60);
 							}
-							if (star || sc.ch !== " ") glyph(star ? "*" : sc.ch, star ? glyphLayer.fxInk0 + 26 : glyphLayer.fxInk0 + sc.ink, x, y, (sc.tile ? 0.9 : 0.85) * a);
+							if (star || sc.ch !== " ")
+								glyph(star ? "*" : sc.ch, star ? glyphLayer.fxInk0 + 26 : glyphLayer.fxInk0 + sc.ink, x, y, (sc.tile ? 0.9 : 0.85) * a);
 							continue;
 						}
 					}
@@ -680,7 +778,7 @@ export function createSceneRenderer(env: SceneRendererEnv): SceneRenderer {
 						const rc = rainbowRgb(u);
 						const flash = hash(i * 53 + Math.floor(t * 5 + hi * 7));
 						const sh2 = clamp(fr / 255 + (flash - 0.5) * 0.22, 0.25, 1) * (a < 0.7 ? 0.75 : 1);
-						const l2 = 255 * Math.pow(sh2, 1.1);
+						const l2 = 255 * sh2 ** 1.1;
 						const pale = fin ? 0.45 : 0;
 						setTileRgb(i, l2 * (rc[0] + (1 - rc[0]) * pale), l2 * (rc[1] + (1 - rc[1]) * pale), l2 * (rc[2] + (1 - rc[2]) * pale));
 						if (flash > 0.93) glyph(flash > 0.975 ? "*" : "+", WHITE, x, y, 0.95);
@@ -693,7 +791,7 @@ export function createSceneRenderer(env: SceneRendererEnv): SceneRenderer {
 					let shade = clamp(fr / 255 + shimmer, 0.12, 1);
 					if (a < 0.7) shade *= 0.72; // soft edge cells are dimmer
 					// koi scales are glossy: a flatter curve keeps their whites and reds bright
-					const lum = 255 * Math.pow(shade, sp === "koi" ? 1.2 : sp === "kodama" ? 0.85 : 1.55);
+					const lum = 255 * shade ** (sp === "koi" ? 1.2 : sp === "kodama" ? 0.85 : 1.55);
 					let tr = lum * tint[0];
 					let tg = lum * tint[1];
 					let tb = lum * tint[2];
@@ -865,13 +963,7 @@ export function createSceneRenderer(env: SceneRendererEnv): SceneRenderer {
 							const sh = clamp(Math.round(p0 * 2), -2, 2);
 							const web = Math.abs(caT[c + 4 + sh] + caT[cols + 8 + r + 4 - sh] + 0.3 * p1);
 							if (web < 0.06 + 0.2 * nd)
-								glyph(
-									web < 0.08 ? "·" : hi < 0.5 ? "." : ",",
-									web < 0.1 ? CREST_HI : CAUSTIC_LT,
-									x,
-									y,
-									(0.2 + 0.6 * nd) * (0.55 + 0.45 * tw) * kf * WATER_K,
-								);
+								glyph(web < 0.08 ? "·" : hi < 0.5 ? "." : ",", web < 0.1 ? CREST_HI : CAUSTIC_LT, x, y, (0.2 + 0.6 * nd) * (0.55 + 0.45 * tw) * kf * WATER_K);
 						}
 						continue;
 					}
@@ -957,8 +1049,7 @@ export function createSceneRenderer(env: SceneRendererEnv): SceneRenderer {
 				if (cc >= 0 && rr >= 0 && cc < cols && rr < rows) glyph(g, ink, cc * cw, rr * ch, al);
 			};
 			put(c, r, "o", DRAGON, 1);
-			for (let k = 1; k <= 2; k++)
-				put(Math.round(c - (hx * k * ch) / cw), Math.round(r - hy * k), k === 1 ? "=" : dirGlyph, DRAGON, 0.9 - k * 0.15);
+			for (let k = 1; k <= 2; k++) put(Math.round(c - (hx * k * ch) / cw), Math.round(r - hy * k), k === 1 ? "=" : dirGlyph, DRAGON, 0.9 - k * 0.15);
 			const flap = Math.sin(d.phase * 20) > 0;
 			const wx = Math.round((-hy * ch) / cw);
 			const wy = Math.round(hx);

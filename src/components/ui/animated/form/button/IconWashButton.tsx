@@ -32,7 +32,8 @@ export default function IconWashButton({ className, children, ...rest }: Compone
 				"group inline-flex size-8 items-center justify-center rounded-full p-0 text-muted-foreground/60 transition-colors hover:cursor-pointer hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
 				className,
 			)}
-			{...rest}>
+			{...rest}
+		>
 			{children}
 		</m.button>
 	);

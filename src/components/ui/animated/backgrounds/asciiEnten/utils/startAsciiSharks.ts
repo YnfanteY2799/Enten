@@ -16,20 +16,7 @@ import type { FrogSite } from "@/components/ui/animated/backgrounds/asciiEnten/u
 
 import { EMPTY_POND } from "./types.ts";
 
-import type {
-	Counts,
-	Dragonfly,
-	Bubble,
-	DecorConfig,
-	Petal,
-	Pond,
-	Ring,
-	Ripple,
-	SafeArea,
-	FishSpecies,
-	EasterEggEvent,
-	AsciiSharksProps,
-} from "./types.ts";
+import type { Counts, Dragonfly, Bubble, DecorConfig, Petal, Pond, Ring, Ripple, SafeArea, FishSpecies, EasterEggEvent, AsciiSharksProps } from "./types.ts";
 import type { Fish, Obstacle, School } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/species.ts";
 import type { MutableRefObject } from "react";
 
@@ -207,9 +194,7 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 		for (const r of pond.rocks) if (Math.max(r.rx, r.ry) >= 13) sites.push({ x: r.x, y: r.y - r.ry * 0.15, lily: null });
 		// on screen, and never two spots so close that two frogs would overlap
 		frogSystem.reset(
-			sites.filter(
-				(p, k) => p.x > 20 && p.y > 20 && p.x < W - 20 && p.y < H - 20 && sites.slice(0, k).every((q) => Math.hypot(q.x - p.x, q.y - p.y) > 60),
-			),
+			sites.filter((p, k) => p.x > 20 && p.y > 20 && p.x < W - 20 && p.y < H - 20 && sites.slice(0, k).every((q) => Math.hypot(q.x - p.x, q.y - p.y) > 60)),
 		);
 	};
 
@@ -484,16 +469,14 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 				theme: blades.theme,
 				themeW: { ...blades.themeW },
 				effects: blades.effects.map((e) => e.id),
-				slots: blades
-					.slots()
-					.map((sl) => ({
-						id: sl.id,
-						ex: Math.round(sl.ex),
-						ey: Math.round(sl.ey),
-						cx: Math.round(sl.cx),
-						cy: Math.round(sl.cy),
-						L: Math.round(sl.L),
-					})),
+				slots: blades.slots().map((sl) => ({
+					id: sl.id,
+					ex: Math.round(sl.ex),
+					ey: Math.round(sl.ey),
+					cx: Math.round(sl.cx),
+					cy: Math.round(sl.cy),
+					L: Math.round(sl.L),
+				})),
 			}),
 			/** a blade's click effect now (as if clicked; three in a row on one blade theme the pond) */
 			bladeClick: (id: BladeId) => blades.click(id),

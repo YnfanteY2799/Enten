@@ -1,7 +1,14 @@
 import { ENTEN, KOYOI, KUREGUMO, MAGATSUMI, NAIL_SUB, TOBIMUNE, bladeAxis } from "./bladeArt.ts";
 import type { BladeProfile } from "./bladeArt.ts";
 import { EFFECT_DUR } from "./bladeEffects.ts";
-import { leavePercher, makeBolt, makeDrifter, makePercher, stepDrifter, stepPercher } from "@/components/ui/animated/backgrounds/asciiEnten/utils/companions.ts";
+import {
+	leavePercher,
+	makeBolt,
+	makeDrifter,
+	makePercher,
+	stepDrifter,
+	stepPercher,
+} from "@/components/ui/animated/backgrounds/asciiEnten/utils/companions.ts";
 import type { Bolt, Drifter, Percher } from "@/components/ui/animated/backgrounds/asciiEnten/utils/companions.ts";
 import { bodyUpdate, makeFish, placement } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/sim.ts";
 import { clamp, wrapAngle } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
@@ -129,7 +136,8 @@ export function createBladesEgg(env: BladesEggEnv): BladesEgg {
 		const o: BladesEggOptions = typeof v === "object" ? v : {};
 		const trigger = o.trigger ?? "variant-full";
 		const explicit = v !== undefined;
-		const ok = trigger === "always" || (trigger === "water-high" && L.waterIntensity === "high") || (trigger === "variant-full" && (L.variant === "full" || explicit));
+		const ok =
+			trigger === "always" || (trigger === "water-high" && L.waterIntensity === "high") || (trigger === "variant-full" && (L.variant === "full" || explicit));
 		if (!ok) return null;
 		return {
 			idleMs: Math.max(0, o.idleMs ?? 15000),
@@ -146,7 +154,17 @@ export function createBladesEgg(env: BladesEggEnv): BladesEgg {
 	 * nailed point-down with a small lean, entering the water at its foot; sized to the viewport
 	 */
 	let slotCache: { W: number; H: number; list: Array<BladeSlot> } | null = null;
-	const nailed = (id: BladeId, kanji: string, profile: BladeProfile, ex: number, ey: number, lean: number, L: number, side: 1 | -1, delay: number): BladeSlot => {
+	const nailed = (
+		id: BladeId,
+		kanji: string,
+		profile: BladeProfile,
+		ex: number,
+		ey: number,
+		lean: number,
+		L: number,
+		side: 1 | -1,
+		delay: number,
+	): BladeSlot => {
 		const angle = Math.PI / 2 + lean;
 		const k = L * (0.5 - NAIL_SUB);
 		return { id, kanji, profile, ex, ey, cx: ex - Math.cos(angle) * k, cy: ey - Math.sin(angle) * k, angle, L, side, delay };
@@ -378,7 +396,8 @@ export function createBladesEgg(env: BladesEggEnv): BladesEgg {
 		}
 		if (butterfly && due("magatsumi")) {
 			const ph = butterfly.phase;
-			if (!stepDrifter(butterfly, sd, 3.2, (t) => [Math.sin(t * 0.7 + ph) * 46, Math.sin(t * 1.3 + ph) * 22 - Math.abs(Math.sin(t * 2.6)) * 8], false)) butterfly = null;
+			if (!stepDrifter(butterfly, sd, 3.2, (t) => [Math.sin(t * 0.7 + ph) * 46, Math.sin(t * 1.3 + ph) * 22 - Math.abs(Math.sin(t * 2.6)) * 8], false))
+				butterfly = null;
 		}
 		if (cloud && due("kuregumo")) {
 			if (!stepDrifter(cloud, sd, 2.2, (t) => [Math.sin(t * 0.21) * 24, Math.sin(t * 0.33) * 6], true)) cloud = null;

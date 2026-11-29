@@ -33,8 +33,7 @@ export const WHITE_PETAL: RGB = [1.0, 0.95, 0.97];
 export const LAVENDER_PETAL: RGB = [0.78, 0.62, 1.0];
 export const YELLOW_PETAL: RGB = [1.0, 0.86, 0.45];
 
-export const petalTint = (flag: number): RGB =>
-	flag > 220 ? WHITE_PETAL : flag > 120 ? LAVENDER_PETAL : flag > 40 ? YELLOW_PETAL : DECOR_TINT[K_PETAL];
+export const petalTint = (flag: number): RGB => (flag > 220 ? WHITE_PETAL : flag > 120 ? LAVENDER_PETAL : flag > 40 ? YELLOW_PETAL : DECOR_TINT[K_PETAL]);
 
 export const DECOR_GLYPHS: Record<number, string> = {
 	[K_ROCK]: ".:o%",

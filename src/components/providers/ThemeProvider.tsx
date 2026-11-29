@@ -1,5 +1,5 @@
 import { readAppPalette, writeAppPalette, type EntenPalette } from "@/utils/consts/palettes.ts";
-import { createContext, ReactNode, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 
 import type { Theme, ThemeProviderProps, ThemeProviderState } from "@/types/index.ts";
 

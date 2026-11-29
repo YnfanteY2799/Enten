@@ -265,7 +265,13 @@ export function createFishPopulation(env: FishPopulationEnv): FishPopulation {
 	const nearestExit = (x: number, y: number) => {
 		const far = env.width() + env.height();
 		const m = Math.min(x, env.width() - x, y, env.height() - y);
-		return m === x ? ([-far, y] as const) : m === env.width() - x ? ([env.width() + far, y] as const) : m === y ? ([x, -far] as const) : ([x, env.height() + far] as const);
+		return m === x
+			? ([-far, y] as const)
+			: m === env.width() - x
+				? ([env.width() + far, y] as const)
+				: m === y
+					? ([x, -far] as const)
+					: ([x, env.height() + far] as const);
 	};
 	const leave = (f: Fish, list: Array<Fish>) => {
 		const [tx, ty] = nearestExit(f.x, f.y);

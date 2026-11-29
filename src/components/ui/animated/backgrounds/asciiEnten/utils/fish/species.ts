@@ -378,7 +378,7 @@ export function bodyHalfWidth(s: number, species: FishSpecies) {
 	const sh = SHAPES[species];
 	const u = clamp(s / sh.snout, 0, 1);
 	// rounded (koi) to pointed (reef shark) nose
-	const head = lerp(Math.sqrt(u), Math.pow(u, 0.85), sh.point);
+	const head = lerp(Math.sqrt(u), u ** 0.85, sh.point);
 	const taper = 1 - smoothstep(sh.taperFrom, 0.9, s) * 0.84;
 	return sh.girth * (lerp(0.3, 0.08, sh.point) + lerp(0.7, 0.92, sh.point) * head) * taper;
 }
@@ -396,7 +396,7 @@ const RAINBOW_LUT: Array<RGB> = Array.from({ length: 64 }, (_, k) => {
 	return [0.28 + 0.72 * r, 0.28 + 0.72 * g, 0.28 + 0.72 * b];
 });
 /** colour at hue u (any real; wraps) */
-export const rainbowRgb = (u: number): RGB => RAINBOW_LUT[(((Math.floor(u * 64) % 64) + 64) % 64)];
+export const rainbowRgb = (u: number): RGB => RAINBOW_LUT[((Math.floor(u * 64) % 64) + 64) % 64];
 
 export const isShark = (s: FishSpecies) => s === "hammerhead" || s === "leopard" || s === "reef";
 

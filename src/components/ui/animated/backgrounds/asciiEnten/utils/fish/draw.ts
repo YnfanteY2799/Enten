@@ -1,5 +1,19 @@
 import { sampleSpine } from "./sim.ts";
-import { FLAG_FIN, KOI_VARIETIES, P_BLACK, P_GOLD, P_WHITE, RAINBOW_BANDS, SHAPES, bodyHalfWidth, isShark, koiLike, rainbowFlag, speciesG, MOTION } from "./species.ts";
+import {
+	FLAG_FIN,
+	KOI_VARIETIES,
+	P_BLACK,
+	P_GOLD,
+	P_WHITE,
+	RAINBOW_BANDS,
+	SHAPES,
+	bodyHalfWidth,
+	isShark,
+	koiLike,
+	rainbowFlag,
+	speciesG,
+	MOTION,
+} from "./species.ts";
 import type { Fish } from "./species.ts";
 import { clamp, lerp, smoothstep } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
 
@@ -73,7 +87,7 @@ export function drawButterfly(ctx: CanvasRenderingContext2D, sh: Fish) {
 		// lateral reach of the veil edge (fraction of L)
 		const reach = (s: number) => {
 			const u = clamp((s - T0) / (BF_MAX - T0), 0, 1);
-			const spread = Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.15)), 0.6) * 0.085 * (1 - 0.35 * u);
+			const spread = Math.sin(Math.PI * Math.min(1, u * 1.15)) ** 0.6 * 0.085 * (1 - 0.35 * u);
 			const flutter = Math.sin(ph * 0.9 - s * 13 + side * 0.8) * 0.014 * u;
 			return hw(Math.min(s, BF_BODY)) + spread + flutter;
 		};
@@ -143,15 +157,7 @@ export function drawButterfly(ctx: CanvasRenderingContext2D, sh: Fish) {
 		ctx.globalAlpha = 0.45;
 		ctx.fillStyle = fill(0.66, FLAG_FIN);
 		ctx.beginPath();
-		ctx.ellipse(
-			rx + dx * len * 0.78 + bx * len * 0.22,
-			ry + dy * len * 0.78 + by * len * 0.22,
-			len * 0.32,
-			len * 0.2,
-			ang + side * 0.5,
-			0,
-			Math.PI * 2,
-		);
+		ctx.ellipse(rx + dx * len * 0.78 + bx * len * 0.22, ry + dy * len * 0.78 + by * len * 0.22, len * 0.32, len * 0.2, ang + side * 0.5, 0, Math.PI * 2);
 		ctx.fill();
 		// pelvic fins: smaller, further back
 		const pq = at(0.27);

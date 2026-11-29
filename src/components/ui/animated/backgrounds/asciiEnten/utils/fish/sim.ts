@@ -188,8 +188,7 @@ export function nextMode(f: Fish, rand: () => number) {
 		f.vTarget = 3 + rand() * 6;
 		f.modeLeft = (2.5 + rand() * 4) * f.pers;
 		// a hovering koi sometimes rises to gulp at the surface
-		if (koi && !f.nibble && !f.departing && rand() < 0.35)
-			f.nibble = { x: f.x, y: f.y, px: NaN, py: NaN, left: f.modeLeft, feeding: true, gulp: 0.3, age: 0 };
+		if (koi && !f.nibble && !f.departing && rand() < 0.35) f.nibble = { x: f.x, y: f.y, px: NaN, py: NaN, left: f.modeLeft, feeding: true, gulp: 0.3, age: 0 };
 	} else if (f.mode === "glide" && koi && rand() < 0.35) {
 		f.mode = "cruise";
 		f.vTarget = f.speed * (0.8 + rand() * 0.3);
@@ -583,8 +582,7 @@ export function sampleSpine(sh: Fish, n: number, sMax: number) {
 			y = sh.y - ty * target;
 		}
 		// travelling body wave: ~zero at the head, growing toward the tail, moving backward
-		const off =
-			L * wave.amp * sh.ampScale * (0.05 + 0.95 * Math.pow(s / sMax, wave.stiffness)) * Math.sin(sh.phase - s * wave.waveLen * Math.PI * 2);
+		const off = L * wave.amp * sh.ampScale * (0.05 + 0.95 * (s / sMax) ** wave.stiffness) * Math.sin(sh.phase - s * wave.waveLen * Math.PI * 2);
 		pts[k * 4] = x - ty * off;
 		pts[k * 4 + 1] = y + tx * off;
 	}

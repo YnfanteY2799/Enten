@@ -42,7 +42,29 @@ export function makePercher(kind: Percher["kind"], sx: number, sy: number, ex: n
 	return {
 		kind,
 		rest,
-		b: { x: sx, y: sy, heading: Math.atan2(cy - sy, cx - sx), phase: 0, flap: 1, alt: 1, state: "land", t: 0, fold: 0, bob: 0, look: 0, shadow: 1, sx, sy, cx, cy, ex, ey, vx: 0, vy: 0, prey: null },
+		b: {
+			x: sx,
+			y: sy,
+			heading: Math.atan2(cy - sy, cx - sx),
+			phase: 0,
+			flap: 1,
+			alt: 1,
+			state: "land",
+			t: 0,
+			fold: 0,
+			bob: 0,
+			look: 0,
+			shadow: 1,
+			sx,
+			sy,
+			cx,
+			cy,
+			ex,
+			ey,
+			vx: 0,
+			vy: 0,
+			prey: null,
+		},
 	};
 }
 
@@ -180,7 +202,15 @@ export function drawCrow(ctx: CanvasRenderingContext2D, b: Bird) {
 		ell(0, 0, 22, 11, sh(0.74, B_BODY));
 		if (!shadow) ell(-2, 0, 12, 5, fill(0.88, B_BACK));
 		ell(21 + hb, hl, 10, 8, sh(0.82, B_HEAD));
-		if (!shadow) poly([[28 + hb, 4 + hl], [41 + hb * 1.2, hl * 1.6], [28 + hb, -4 + hl]], fill(0.95, B_BEAK));
+		if (!shadow)
+			poly(
+				[
+					[28 + hb, 4 + hl],
+					[41 + hb * 1.2, hl * 1.6],
+					[28 + hb, -4 + hl],
+				],
+				fill(0.95, B_BEAK),
+			);
 	};
 	const so = b.shadow ?? 1;
 	shape((20 + 90 * b.alt) * so, (26 + 120 * b.alt) * so, true);
@@ -386,7 +416,7 @@ export function paintBolt(fx: FxBuf, glow: Float32Array, touched: Array<number>,
 			const dx = pts[q + 2] - ax;
 			const dy = pts[q + 3] - ay;
 			const n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / (cw * 0.5)));
-			const deg = (((Math.atan2(-dy, dx) * 180) / Math.PI) % 180 + 180) % 180;
+			const deg = ((((Math.atan2(-dy, dx) * 180) / Math.PI) % 180) + 180) % 180;
 			const g = deg < 22 || deg >= 158 ? "-" : deg < 68 ? "/" : deg < 112 ? "|" : "\\";
 			for (let s = 0; s <= n; s++) {
 				const c = Math.floor((ax + (dx * s) / n) / cw);
@@ -433,11 +463,11 @@ export function paintLily(fx: FxBuf, d: Drifter, cw: number, ch: number, t: numb
 			return;
 		}
 		// six petals: long pointed lobes
-		const petal = R * (0.32 + 0.68 * Math.pow(Math.abs(Math.cos(th * 3)), 1.4));
+		const petal = R * (0.32 + 0.68 * Math.abs(Math.cos(th * 3)) ** 1.4);
 		if (rr > petal) return;
 		const base = rr < petal * 0.45;
 		const tile: RGB = base ? [236, 170, 196] : rr > petal * 0.8 ? [214, 212, 228] : [246, 244, 250];
-		const g = rr > petal * 0.8 ? ["-", "\\", "|", "/"][Math.floor((((th / Math.PI) * 4 + 4.5) % 4))] : "%";
+		const g = rr > petal * 0.8 ? ["-", "\\", "|", "/"][Math.floor(((th / Math.PI) * 4 + 4.5) % 4)] : "%";
 		fxPut(fx, c, r, g, base ? 9 : 2, k, tile, true);
 	});
 }

@@ -32,7 +32,13 @@ interface BladeTheme {
 
 export const THEMES: Record<BladeId, BladeTheme> = {
 	enten: {
-		tint: { [K_ROCK]: [0.75, 0.88, 0.95], [K_CATTAIL]: [0.7, 0.82, 0.86], [K_LILY]: [0.32, 0.86, 0.8], [K_CENTER]: [1.0, 0.95, 0.7], [K_MOSS]: [0.38, 0.8, 0.76] },
+		tint: {
+			[K_ROCK]: [0.75, 0.88, 0.95],
+			[K_CATTAIL]: [0.7, 0.82, 0.86],
+			[K_LILY]: [0.32, 0.86, 0.8],
+			[K_CENTER]: [1.0, 0.95, 0.7],
+			[K_MOSS]: [0.38, 0.8, 0.76],
+		},
 		petals: [
 			[1.0, 0.42, 0.22],
 			[1.0, 0.84, 0.5],
@@ -40,7 +46,13 @@ export const THEMES: Record<BladeId, BladeTheme> = {
 		wash: { rgb: [30, 120, 150], a: 0.05, add: true },
 	},
 	magatsumi: {
-		tint: { [K_ROCK]: [0.52, 0.46, 0.58], [K_CATTAIL]: [0.5, 0.3, 0.42], [K_LILY]: [0.34, 0.3, 0.42], [K_CENTER]: [1.0, 0.8, 0.36], [K_MOSS]: [0.4, 0.3, 0.46] },
+		tint: {
+			[K_ROCK]: [0.52, 0.46, 0.58],
+			[K_CATTAIL]: [0.5, 0.3, 0.42],
+			[K_LILY]: [0.34, 0.3, 0.42],
+			[K_CENTER]: [1.0, 0.8, 0.36],
+			[K_MOSS]: [0.4, 0.3, 0.46],
+		},
 		petals: [
 			[1.0, 0.14, 0.24],
 			[0.96, 0.38, 0.52],
@@ -48,7 +60,13 @@ export const THEMES: Record<BladeId, BladeTheme> = {
 		wash: { rgb: [16, 0, 24], a: 0.12, add: false },
 	},
 	tobimune: {
-		tint: { [K_ROCK]: [0.46, 0.43, 0.41], [K_CATTAIL]: [0.92, 0.42, 0.2], [K_LILY]: [0.52, 0.5, 0.46], [K_CENTER]: [1.0, 0.95, 0.6], [K_MOSS]: [0.6, 0.42, 0.26] },
+		tint: {
+			[K_ROCK]: [0.46, 0.43, 0.41],
+			[K_CATTAIL]: [0.92, 0.42, 0.2],
+			[K_LILY]: [0.52, 0.5, 0.46],
+			[K_CENTER]: [1.0, 0.95, 0.6],
+			[K_MOSS]: [0.6, 0.42, 0.26],
+		},
 		petals: [
 			[1.0, 0.48, 0.14],
 			[1.0, 0.8, 0.3],
@@ -56,7 +74,13 @@ export const THEMES: Record<BladeId, BladeTheme> = {
 		wash: { rgb: [255, 100, 30], a: 0.05, add: true },
 	},
 	koyoi: {
-		tint: { [K_ROCK]: [0.66, 0.72, 0.92], [K_CATTAIL]: [0.6, 0.66, 0.86], [K_LILY]: [0.34, 0.56, 0.78], [K_CENTER]: [1.0, 0.9, 0.3], [K_MOSS]: [0.4, 0.56, 0.78] },
+		tint: {
+			[K_ROCK]: [0.66, 0.72, 0.92],
+			[K_CATTAIL]: [0.6, 0.66, 0.86],
+			[K_LILY]: [0.34, 0.56, 0.78],
+			[K_CENTER]: [1.0, 0.9, 0.3],
+			[K_MOSS]: [0.4, 0.56, 0.78],
+		},
 		petals: [
 			[1.0, 1.0, 1.0],
 			[0.98, 0.92, 0.55],
@@ -64,7 +88,13 @@ export const THEMES: Record<BladeId, BladeTheme> = {
 		wash: { rgb: [50, 80, 160], a: 0.06, add: true },
 	},
 	kuregumo: {
-		tint: { [K_ROCK]: [0.8, 0.86, 0.96], [K_CATTAIL]: [0.6, 0.7, 0.82], [K_LILY]: [0.6, 0.76, 0.88], [K_CENTER]: [0.9, 0.96, 1.0], [K_MOSS]: [0.56, 0.7, 0.82] },
+		tint: {
+			[K_ROCK]: [0.8, 0.86, 0.96],
+			[K_CATTAIL]: [0.6, 0.7, 0.82],
+			[K_LILY]: [0.6, 0.76, 0.88],
+			[K_CENTER]: [0.9, 0.96, 1.0],
+			[K_MOSS]: [0.56, 0.7, 0.82],
+		},
 		petals: [
 			[0.7, 0.92, 1.0],
 			[0.86, 0.88, 1.0],
@@ -164,7 +194,7 @@ export function paintThemeProps(fx: FxBuf, w: Readonly<Record<BladeId, number>>,
 		// low mist drifting across, and now and then a glint of ice
 		for (let j = 0; j < Math.ceil(n / 2); j++) {
 			const y = h1(j * 2.3) * H;
-			const x0 = (h1(j * 5.7) * W + t * (14 + h1(j) * 10)) % (W + 200) - 100;
+			const x0 = ((h1(j * 5.7) * W + t * (14 + h1(j) * 10)) % (W + 200)) - 100;
 			for (let q = 0; q < 6; q++) put(x0 + q * cw, y + Math.sin(q * 0.9 + t + j) * 3, "~", 6, w.kuregumo * 0.55 * Math.sin(((q + 0.5) / 6) * Math.PI));
 		}
 		for (let j = 0; j < n; j++) {
@@ -278,7 +308,7 @@ export function createBladesInk(env: { blades: BladesEgg }) {
 					// the point under the water: dim, and blue with the water over it
 					const under = sc.part === 1 && sc.along > sub;
 					// under the page's own UI (the safe area) the blades step back a little
-					const a = vis * Math.min(1, rt * 4) * Math.pow(feather[sc.i] ?? 1, 0.6) * (under ? 0.5 : 1);
+					const a = vis * Math.min(1, rt * 4) * (feather[sc.i] ?? 1) ** 0.6 * (under ? 0.5 : 1);
 					const gl = sc.part === 1 && !under ? Math.exp(-(((sc.along - gp) / 0.05) ** 2)) : 0;
 					const star = gl > 0.5 && sc.tile !== null;
 					const c = sc.i % cols;
