@@ -7,14 +7,23 @@
 	},
 	"files": {
 		"ignoreUnknown": true,
-		"includes": ["**", "!!**/dist", "!!**/routeTree.gen.ts"]
+		"includes": [
+			"**",
+			"!!**/dist",
+			"!!**/routeTree.gen.ts"
+		]
 	},
 	"formatter": {
 		"enabled": true,
 		"indentStyle": "tab",
 		"lineWidth": 160,
 		"lineEnding": "lf",
-		"includes": ["**", "!**/package-lock.json", "!**/pnpm-lock.yaml", "!**/yarn.lock"]
+		"includes": [
+			"**",
+			"!**/package-lock.json",
+			"!**/pnpm-lock.yaml",
+			"!**/yarn.lock"
+		]
 	},
 	"linter": {
 		"enabled": true,
@@ -60,8 +69,12 @@
 		}
 	},
 	"tailwind": {
-		"stylesheet": "./src/css/styles.css",
-		"mergeFunctions": ["cn"],
-		"variantFunctions": ["cva"]
+		"stylesheet": "./src/css/app.css",
+		"mergeFunctions": [
+			"cn"
+		],
+		"variantFunctions": [
+			"cva"
+		]
 	}
 }
