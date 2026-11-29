@@ -1,19 +1,19 @@
-import { BookOpenTextIcon, TelevisionSimpleIcon } from "@phosphor-icons/react";
-import { m, useReducedMotion } from "motion/react";
-import { useId, type ReactNode } from "react";
-import { cn } from "@/lib/utils.ts";
 import { FOCUS_RING, MODE_BLOB, MODE_BTN, MODE_GOO, MODE_TRACK, tapProp } from "./utils/chrome.ts";
-import GooFilter from "./GooFilter.tsx";
+import { BookOpenTextIcon, TelevisionSimpleIcon } from "@phosphor-icons/react";
 import { DURATION, EASE_IN_OUT } from "./motion.ts";
+import { m, useReducedMotion } from "motion/react";
+import { cn } from "@/utils/functions/helpers.ts";
+import { useId, type ReactNode } from "react";
+import GooFilter from "./GooFilter.tsx";
 
 import type { Mode } from "./utils/types.ts";
 
 type ModeSwitchProps = {
 	mode: Mode;
-	onModeChange: (mode: Mode) => void;
 	/** Slim 動 / 画 control for the collapsed rail. */
 	compact?: boolean;
 	className?: string;
+	onModeChange: (mode: Mode) => void;
 };
 
 const SLOTS: ReadonlyArray<Mode> = ["anime", "manga"];
@@ -47,8 +47,7 @@ export default function ModeSwitch({ mode, onModeChange, compact = false, classN
 			aria-label="Mode"
 			data-mode={mode}
 			data-compact={compact ? "" : undefined}
-			className={cn("group/mode relative w-full", compact && "w-10 shrink-0", className)}
-		>
+			className={cn("group/mode relative w-full", compact && "w-10 shrink-0", className)}>
 			{!reduce && <GooFilter id={filterId} blur={compact ? 5 : 6} />}
 			<div className={MODE_TRACK}>
 				<div className={MODE_GOO} aria-hidden style={reduce ? undefined : { filter: `url(#${filterId})` }}>
@@ -61,15 +60,14 @@ export default function ModeSwitch({ mode, onModeChange, compact = false, classN
 					return (
 						<m.button
 							key={slot}
-							type="button"
 							role="radio"
+							title={label}
+							type="button"
 							aria-checked={on}
 							aria-label={label}
-							title={label}
-							onClick={(): void => onModeChange(slot)}
 							whileTap={tapProp(reduce)}
-							className={cn(MODE_BTN, FOCUS_RING, on && "text-primary-foreground")}
-						>
+							onClick={(): void => onModeChange(slot)}
+							className={cn(MODE_BTN, FOCUS_RING, on && "text-primary-foreground")}>
 							{compact ? (
 								<span className="block translate-y-[0.5px] leading-none">{slot === "anime" ? "動" : "画"}</span>
 							) : (

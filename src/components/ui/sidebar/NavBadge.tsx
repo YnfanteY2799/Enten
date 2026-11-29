@@ -1,20 +1,14 @@
-import { m, useReducedMotion } from "motion/react";
-import { cn } from "@/lib/utils.ts";
-import NavBadgeNumber from "./parts/NavBadgeNumber.tsx";
 import { BADGE, BADGE_DOT, BADGE_WARN } from "./utils/chrome.ts";
-import { EASE_OUT } from "./motion.ts";
+import NavBadgeNumber from "./parts/NavBadgeNumber.tsx";
+import { m, useReducedMotion } from "motion/react";
 import { useEntrance } from "./utils/entrance.ts";
+import { EASE_OUT } from "./motion.ts";
 
-import type { ReactNode } from "react";
 import type { NavBadgeProps } from "./sidebar-types.ts";
+import type { ReactNode } from "react";
+import { cn } from "@/utils/functions/helpers.ts";
 
-const POP = {
-	type: "spring" as const,
-	stiffness: 280,
-	damping: 16,
-	mass: 0.85,
-};
-
+const POP = { type: "spring" as const, stiffness: 280, damping: 16, mass: 0.85 };
 const ANCHOR = { x: "50%", y: "-50%" } as const;
 
 /**
@@ -42,12 +36,11 @@ export default function NavBadge({ n, tone = "count", enterIndex = 0 }: NavBadge
 
 	return (
 		<m.span
-			className={cn(BADGE, tone === "warn" && BADGE_WARN, tone === "dot" && BADGE_DOT)}
-			initial={reduce ? { opacity: 0, ...ANCHOR } : { opacity: 0, scale: 0.68, ...ANCHOR }}
-			animate={reduce ? { opacity: 1, ...ANCHOR } : { opacity: 1, scale: 1, ...ANCHOR }}
-			exit={reduce ? { opacity: 0, ...ANCHOR } : { opacity: 0, scale: 0.8, ...ANCHOR }}
 			transition={popTransition}
-		>
+			className={cn(BADGE, tone === "warn" && BADGE_WARN, tone === "dot" && BADGE_DOT)}
+			exit={reduce ? { opacity: 0, ...ANCHOR } : { opacity: 0, scale: 0.8, ...ANCHOR }}
+			animate={reduce ? { opacity: 1, ...ANCHOR } : { opacity: 1, scale: 1, ...ANCHOR }}
+			initial={reduce ? { opacity: 0, ...ANCHOR } : { opacity: 0, scale: 0.68, ...ANCHOR }}>
 			<NavBadgeNumber n={n} hidden={tone === "dot"} reduce={reduce} reduceDuration={entrance.timing.reduceDuration} />
 		</m.span>
 	);
