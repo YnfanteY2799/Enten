@@ -2,8 +2,31 @@
 <html lang="en">
 	<head>
 		<script nonce="JavaScript">
-			const theme = localStorage.getItem("theme") || "light";
-			document.documentElement.dataset.theme = theme;
+			(function () {
+				var root = document.documentElement;
+				var PALETTES = ["shu", "ai", "matcha", "sakura", "kinzumi"];
+				var prefs = null;
+				try {
+					prefs = JSON.parse(localStorage.getItem("enten.ui"));
+				} catch (e) {}
+				if (!prefs) {
+					var legacy = localStorage.getItem("appTheme") || localStorage.getItem("theme") || "light";
+					prefs = { base: legacy, palette: "shu", mode: "anime" };
+					localStorage.setItem("enten.ui", JSON.stringify(prefs));
+					localStorage.removeItem("appTheme");
+					localStorage.removeItem("theme");
+				}
+				var system = window.matchMedia("(prefers-color-scheme: dark)");
+				var isDark = prefs.base === "dark" || (prefs.base === "system" && system.matches);
+				root.classList.toggle("dark", isDark);
+				root.dataset.palette = PALETTES.indexOf(prefs.palette) >= 0 ? prefs.palette : "shu";
+				root.dataset.mode = prefs.mode === "manga" ? "manga" : "anime";
+				if (prefs.base === "system") {
+					system.addEventListener("change", function (e) {
+						root.classList.toggle("dark", e.matches);
+					});
+				}
+			})();
 		</script>
 		<meta charset="UTF-8" />
 		<meta http-equiv="X-UA-Compatible" content="IE=edge" />
