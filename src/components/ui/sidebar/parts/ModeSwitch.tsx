@@ -39,11 +39,8 @@ export default function ModeSwitch({ mode, onModeChange, compact = false, classN
 
 	// Functions
 	function bindCompact(): (() => void) | undefined {
-		const progress = collapse?.progress;
-		if (!progress) {
-			setCompactVisual(compact);
-			return;
-		}
+		if (!collapse) return;
+		const progress = collapse.progress;
 		function onChange(value: number): void {
 			const next = value < 0.45;
 			setCompactVisual((prev: boolean): boolean => (prev === next ? prev : next));
@@ -53,7 +50,7 @@ export default function ModeSwitch({ mode, onModeChange, compact = false, classN
 	}
 
 	// Effects
-	useEffect(bindCompact, [collapse, compact]);
+	useEffect(bindCompact, [collapse]);
 
 	// Constants
 	const filterId = `enten-goo-mode-${uid.replace(/:/g, "")}`;
