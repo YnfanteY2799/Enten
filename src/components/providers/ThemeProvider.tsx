@@ -1,8 +1,14 @@
+import { readAppPalette, writeAppPalette, type EntenPalette } from "@/utils/consts/palettes.ts";
 import { createContext, ReactNode, useContext, useEffect, useMemo, useState } from "react";
 
-import type { Theme, ThemeProviderProps, ThemeProviderState } from "@/types";
+import type { Theme, ThemeProviderProps, ThemeProviderState } from "@/types/index.ts";
 
-const ThemeProviderContext = createContext<ThemeProviderState>({ theme: "system", setTheme: () => null });
+const ThemeProviderContext = createContext<ThemeProviderState>({
+	theme: "system",
+	setTheme: () => null,
+	palette: "shu",
+	setPalette: () => null,
+});
 
 export default function ThemeProvider(props: ThemeProviderProps): ReactNode {
 	// Props
@@ -10,6 +16,7 @@ export default function ThemeProvider(props: ThemeProviderProps): ReactNode {
 
 	// State
 	const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem(storageKey) as Theme) || defaultTheme);
+	const [palette, setPaletteState] = useState<EntenPalette>(() => readAppPalette());
 
 	useEffect(() => {
 		const root = window.document.documentElement;
@@ -22,6 +29,10 @@ export default function ThemeProvider(props: ThemeProviderProps): ReactNode {
 		root.dataset.theme = theme;
 	}, [theme]);
 
+	useEffect(() => {
+		writeAppPalette(palette);
+	}, [palette]);
+
 	// Memoized Constants
 	const value = useMemo<ThemeProviderState>(
 		() => ({
@@ -30,8 +41,12 @@ export default function ThemeProvider(props: ThemeProviderProps): ReactNode {
 				localStorage.setItem(storageKey, nextTheme);
 				setTheme(nextTheme);
 			},
+			palette,
+			setPalette: (next: EntenPalette): void => {
+				setPaletteState(next);
+			},
 		}),
-		[theme, storageKey],
+		[theme, storageKey, palette],
 	);
 
 	return (
