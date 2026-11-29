@@ -1,15 +1,20 @@
 import { cloneElement, isValidElement, useRef, useState, type PointerEvent, type ReactElement, type ReactNode } from "react";
+import { FOCUS_RING, NAV_ITEM, NAV_ITEM_TILE, tapProp } from "../utils/chrome.ts";
 import { useCollapseChrome } from "../utils/useCollapseMotion.ts";
-import { FOCUS_RING, NAV_ICON, NAV_ITEM, NAV_ITEM_TILE, tapProp } from "../utils/chrome.ts";
-import { AnimatePresence, m, useReducedMotion } from "motion/react";
-import type { MotionStyle } from "motion/react";
+import SidebarItemLabel from "./SidebarItemLabel.tsx";
 import SidebarItemWash from "./SidebarItemWash.tsx";
+import SidebarItemIcon from "./SidebarItemIcon.tsx";
 import useFineHover from "../utils/useFineHover.ts";
 import { useRoleEnter } from "../utils/entrance.ts";
+import { m, useReducedMotion } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
+import type { MotionStyle } from "motion/react";
 
 import type { SidebarItemProps } from "../utils/sidebar-types.ts";
 import type { NavBadgeProps } from "../utils/sidebar-types.ts";
+
+const COLLAPSED_STYLE = { overflow: "hidden", width: 40, height: 40, marginLeft: 6, paddingLeft: 0, paddingRight: 0, gap: 0 } as MotionStyle;
+const EXPANDED_STYLE = { overflow: "hidden", marginLeft: 0 } as MotionStyle;
 
 /**
  * One sidebar row: icon, label, optional badge, hover wash and pointer sheen.
@@ -41,7 +46,6 @@ export default function SidebarItem(props: SidebarItemProps): ReactNode {
 	const label = useCollapseChrome(enterIndex);
 
 	// Constants
-	const Icon = item.icon;
 	const washOn = !active && (hovered || pressed);
 	const badge = isValidElement(item.badge) ? cloneElement(item.badge as ReactElement<NavBadgeProps>, { enterIndex, key: "badge" }) : item.badge;
 
@@ -77,17 +81,7 @@ export default function SidebarItem(props: SidebarItemProps): ReactNode {
 			onTapCancel={(): void => setPressed(false)}
 			whileHover={fineHover && !active ? { color: "var(--foreground)" } : undefined}
 			whileTap={tapProp(reduce)}
-			style={
-				{
-					overflow: "hidden",
-					width: collapsed ? 40 : undefined,
-					height: collapsed ? 40 : undefined,
-					marginLeft: collapsed ? 6 : 0,
-					paddingLeft: collapsed ? 0 : undefined,
-					paddingRight: collapsed ? 0 : undefined,
-					gap: collapsed ? 0 : undefined,
-				} as MotionStyle
-			}
+			style={collapsed ? COLLAPSED_STYLE : EXPANDED_STYLE}
 			className={cn(
 				NAV_ITEM,
 				FOCUS_RING,
@@ -96,23 +90,10 @@ export default function SidebarItem(props: SidebarItemProps): ReactNode {
 				collapsed && active && NAV_ITEM_TILE,
 				active ? "text-foreground" : "text-muted-foreground",
 			)}
-			{...enter}
-		>
+			{...enter}>
 			<SidebarItemWash active={active} washOn={washOn} reduce={reduce} sheenRef={sheenRef} />
-			<span className={cn(NAV_ICON, "shrink-0", active && "text-primary")}>
-				<Icon weight={active ? "fill" : "regular"} className="size-5" />
-				<AnimatePresence>{badge}</AnimatePresence>
-			</span>
-			<m.span
-				style={label as MotionStyle}
-				className={cn(
-					"relative flex min-w-0 flex-1 items-baseline gap-2 overflow-hidden whitespace-nowrap",
-					collapsed && "pointer-events-none absolute w-0 min-w-0 overflow-hidden opacity-0",
-				)}
-			>
-				<span className="truncate text-[13.5px] font-medium">{item.label}</span>
-				{item.hint && <span className="font-heading text-[11px] tracking-[0.14em] text-muted-foreground/80">{item.hint}</span>}
-			</m.span>
+			<SidebarItemIcon icon={item.icon} active={active} badge={badge} />
+			<SidebarItemLabel chrome={label as MotionStyle} collapsed={collapsed} text={item.label} hint={item.hint} />
 		</m.button>
 	);
 }
