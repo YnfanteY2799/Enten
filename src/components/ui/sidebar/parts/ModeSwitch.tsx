@@ -1,9 +1,10 @@
 import { FOCUS_RING, MODE_BLOB, MODE_BTN, MODE_GOO, MODE_TRACK, tapProp } from "../utils/chrome.ts";
 import { BookOpenTextIcon, TelevisionSimpleIcon } from "@phosphor-icons/react";
+import { useOptionalCollapseMotion } from "../utils/useCollapseMotion.ts";
 import { DURATION, EASE_IN_OUT } from "../utils/motion.ts";
 import { m, useReducedMotion } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import GooFilter from "./GooFilter.tsx";
 
 import type { Mode } from "../utils/types.ts";
@@ -33,11 +34,32 @@ export default function ModeSwitch({ mode, onModeChange, compact = false, classN
 	// Hooks
 	const reduce = Boolean(useReducedMotion());
 	const uid = useId();
+	const collapse = useOptionalCollapseMotion();
+	const [compactVisual, setCompactVisual] = useState<boolean>(compact);
+
+	// Functions
+	function bindCompact(): (() => void) | undefined {
+		const progress = collapse?.progress;
+		if (!progress) {
+			setCompactVisual(compact);
+			return;
+		}
+		function onChange(value: number): void {
+			const next = value < 0.45;
+			setCompactVisual((prev: boolean): boolean => (prev === next ? prev : next));
+		}
+		onChange(progress.get());
+		return progress.on("change", onChange);
+	}
+
+	// Effects
+	useEffect(bindCompact, [collapse, compact]);
 
 	// Constants
 	const filterId = `enten-goo-mode-${uid.replace(/:/g, "")}`;
 	const manga = mode === "manga";
-	const blob = compact ? { x: 0, y: manga ? "100%" : "0%" } : { x: manga ? "100%" : "0%", y: 0 };
+	const compactNow = collapse ? compactVisual : compact;
+	const blob = compactNow ? { x: 0, y: manga ? "100%" : "0%" } : { x: manga ? "100%" : "0%", y: 0 };
 	const tween = reduce ? { duration: 0 } : { duration: DURATION.goo, ease: EASE_IN_OUT };
 	const lagTween = reduce ? { duration: 0 } : { duration: DURATION.gooLag, ease: EASE_IN_OUT };
 
@@ -46,9 +68,10 @@ export default function ModeSwitch({ mode, onModeChange, compact = false, classN
 			role="radiogroup"
 			aria-label="Mode"
 			data-mode={mode}
-			data-compact={compact ? "" : undefined}
-			className={cn("group/mode relative w-full", compact && "w-10 shrink-0", className)}>
-			{!reduce && <GooFilter id={filterId} blur={compact ? 5 : 6} />}
+			data-compact={compactNow ? "" : undefined}
+			className={cn("group/mode relative w-full", compactNow && "w-10 shrink-0", className)}
+		>
+			{!reduce && <GooFilter id={filterId} blur={compactNow ? 5 : 6} />}
 			<div className={MODE_TRACK}>
 				<div className={MODE_GOO} aria-hidden style={reduce ? undefined : { filter: `url(#${filterId})` }}>
 					{!reduce && <m.span className={cn(MODE_BLOB, "opacity-95")} initial={false} animate={blob} transition={lagTween} />}
@@ -67,9 +90,10 @@ export default function ModeSwitch({ mode, onModeChange, compact = false, classN
 							aria-label={label}
 							whileTap={tapProp(reduce)}
 							onClick={(): void => onModeChange(slot)}
-							className={cn(MODE_BTN, FOCUS_RING, on && "text-primary-foreground")}>
-							{compact ? (
-								<span className="block translate-y-[0.5px] leading-none">{slot === "anime" ? "動" : "画"}</span>
+							className={cn(MODE_BTN, FOCUS_RING, on && "text-primary-foreground")}
+						>
+							{compactNow ? (
+								<span className="block leading-none">{slot === "anime" ? "動" : "画"}</span>
 							) : (
 								<span className="flex items-center justify-center gap-1.5">
 									{slot === "anime" ? (

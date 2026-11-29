@@ -1,3 +1,4 @@
+import { isShellSettling, onShellSettled, onShellSettlingChange } from "@/components/ui/sidebar/utils/shellSettling.ts";
 import { cityWeatherForDate, type CityWeather } from "./utils/cityWeather.ts";
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { localHour } from "./utils/cityLights.ts";
@@ -187,6 +188,11 @@ export default function SeasonalLayer(props: SeasonalLayerProps): ReactNode {
 		};
 
 		const onResize = (): void => {
+			if (isShellSettling()) return;
+			const r = host.getBoundingClientRect();
+			const nextW = Math.max(1, Math.floor(r.width));
+			const nextH = Math.max(1, Math.floor(r.height));
+			if (nextW === w && nextH === h) return;
 			const next = fit();
 			w = next.w;
 			h = next.h;
@@ -197,6 +203,11 @@ export default function SeasonalLayer(props: SeasonalLayerProps): ReactNode {
 
 		const ro = new ResizeObserver(onResize);
 		ro.observe(host);
+		const unsubSettled = onShellSettled(onResize);
+		const unsubSettling = onShellSettlingChange((next: boolean): void => {
+			if (next) stop();
+			else start();
+		});
 		const io = new IntersectionObserver((entries) => {
 			intersecting = entries.some((e) => e.isIntersecting);
 			if (intersecting) start();
@@ -238,6 +249,8 @@ export default function SeasonalLayer(props: SeasonalLayerProps): ReactNode {
 
 		return () => {
 			stop();
+			unsubSettled();
+			unsubSettling();
 			ro.disconnect();
 			io.disconnect();
 			themeWatch.disconnect();

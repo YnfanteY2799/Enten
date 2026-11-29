@@ -12,7 +12,7 @@ export const WASHI =
 	"pointer-events-none absolute inset-0 z-[2] bg-[image:repeating-linear-gradient(115deg,transparent_0_2px,rgb(80_60_40)_2.5px,transparent_3px),repeating-linear-gradient(-20deg,transparent_0_3px,rgb(80_60_40)_3.5px,transparent_5px)] bg-[length:17px_23px,29px_13px] opacity-[0.04] mix-blend-multiply dark:opacity-[0.06] dark:mix-blend-overlay";
 
 export const READ =
-	"pointer-events-none absolute inset-0 z-[3] [mask-image:linear-gradient(to_bottom,#000_0%,#000e_42%,#0008_72%,#0002_100%)] [-webkit-mask-image:linear-gradient(to_bottom,#000_0%,#000e_42%,#0008_72%,#0002_100%)] bg-[linear-gradient(to_bottom,color-mix(in_oklab,var(--sidebar)_72%,transparent)_0%,color-mix(in_oklab,var(--sidebar)_52%,transparent)_38%,color-mix(in_oklab,var(--sidebar)_22%,transparent)_68%,color-mix(in_oklab,var(--sidebar)_6%,transparent)_100%)] supports-[backdrop-filter]:bg-[linear-gradient(to_bottom,color-mix(in_oklab,var(--sidebar)_48%,transparent)_0%,color-mix(in_oklab,var(--sidebar)_28%,transparent)_42%,color-mix(in_oklab,var(--sidebar)_10%,transparent)_72%,color-mix(in_oklab,var(--sidebar)_2%,transparent)_100%)] supports-[backdrop-filter]:[backdrop-filter:blur(14px)_saturate(1.16)] supports-[backdrop-filter]:[-webkit-backdrop-filter:blur(14px)_saturate(1.16)] dark:bg-[linear-gradient(to_bottom,color-mix(in_oklab,var(--sidebar)_78%,transparent)_0%,color-mix(in_oklab,var(--sidebar)_56%,transparent)_38%,color-mix(in_oklab,var(--sidebar)_24%,transparent)_68%,color-mix(in_oklab,var(--sidebar)_8%,transparent)_100%)] dark:supports-[backdrop-filter]:bg-[linear-gradient(to_bottom,color-mix(in_oklab,var(--sidebar)_54%,transparent)_0%,color-mix(in_oklab,var(--sidebar)_32%,transparent)_42%,color-mix(in_oklab,var(--sidebar)_12%,transparent)_72%,color-mix(in_oklab,var(--sidebar)_3%,transparent)_100%)]";
+	"pointer-events-none absolute inset-0 z-[3] [mask-image:linear-gradient(to_bottom,#000_0%,#000e_42%,#0008_72%,#0002_100%)] [-webkit-mask-image:linear-gradient(to_bottom,#000_0%,#000e_42%,#0008_72%,#0002_100%)] bg-[linear-gradient(to_bottom,color-mix(in_oklab,var(--sidebar)_72%,transparent)_0%,color-mix(in_oklab,var(--sidebar)_52%,transparent)_38%,color-mix(in_oklab,var(--sidebar)_22%,transparent)_68%,color-mix(in_oklab,var(--sidebar)_6%,transparent)_100%)] supports-[backdrop-filter]:bg-[linear-gradient(to_bottom,color-mix(in_oklab,var(--sidebar)_48%,transparent)_0%,color-mix(in_oklab,var(--sidebar)_28%,transparent)_42%,color-mix(in_oklab,var(--sidebar)_10%,transparent)_72%,color-mix(in_oklab,var(--sidebar)_2%,transparent)_100%)] supports-[backdrop-filter]:[backdrop-filter:blur(14px)_saturate(1.16)] supports-[backdrop-filter]:[-webkit-backdrop-filter:blur(14px)_saturate(1.16)] dark:bg-[linear-gradient(to_bottom,color-mix(in_oklab,var(--sidebar)_78%,transparent)_0%,color-mix(in_oklab,var(--sidebar)_56%,transparent)_38%,color-mix(in_oklab,var(--sidebar)_24%,transparent)_68%,color-mix(in_oklab,var(--sidebar)_8%,transparent)_100%)] dark:supports-[backdrop-filter]:bg-[linear-gradient(to_bottom,color-mix(in_oklab,var(--sidebar)_54%,transparent)_0%,color-mix(in_oklab,var(--sidebar)_32%,transparent)_42%,color-mix(in_oklab,var(--sidebar)_12%,transparent)_72%,color-mix(in_oklab,var(--sidebar)_3%,transparent)_100%)] group-data-[settling]/shell:[backdrop-filter:none] group-data-[settling]/shell:[-webkit-backdrop-filter:none]";
 
 export const FLYOUT_GLASS =
 	"border border-[color-mix(in_oklab,var(--sidebar-border)_70%,white_14%)] bg-[color-mix(in_oklab,var(--popover)_82%,transparent)] shadow-[0_24px_50px_-24px_rgba(0,0,0,0.55),inset_0_1px_0_color-mix(in_oklab,white_30%,transparent)] supports-[backdrop-filter]:bg-[color-mix(in_oklab,var(--popover)_68%,transparent)] supports-[backdrop-filter]:[backdrop-filter:blur(16px)_saturate(1.2)] supports-[backdrop-filter]:[-webkit-backdrop-filter:blur(16px)_saturate(1.2)] dark:shadow-[0_24px_50px_-24px_rgba(0,0,0,0.55),inset_0_1px_0_color-mix(in_oklab,white_16%,transparent)]";
@@ -37,32 +37,32 @@ export const ENTER_NEON =
 export const SIDEBAR_ROOT =
 	"group/sidebar relative z-10 isolate flex h-full w-full shrink-0 flex-col overflow-hidden border-r border-[color-mix(in_oklab,var(--sidebar-border)_70%,white_14%)] bg-transparent text-sidebar-foreground";
 
-export const SIDEBAR_UI = "relative z-[4] flex h-full flex-col px-3 pt-5 pb-3 group-data-[collapsed]/sidebar:items-center";
+export const SIDEBAR_UI = "relative z-[4] flex h-full flex-col px-3 pt-5 pb-3";
 
 export const SIDEBAR_HEADER =
 	"mb-5 flex w-full items-center justify-between gap-2 group-data-[entrance-preset=shoji]/sidebar:origin-left group-data-[collapsed]/sidebar:flex-col group-data-[collapsed]/sidebar:items-center group-data-[collapsed]/sidebar:justify-start group-data-[collapsed]/sidebar:gap-3";
 
 export const BRAND =
-	"flex items-center gap-2.5 rounded-lg border-0 bg-transparent p-0 text-foreground group-data-[collapsed]/sidebar:grid group-data-[collapsed]/sidebar:size-10 group-data-[collapsed]/sidebar:place-items-center group-data-[collapsed]/sidebar:gap-0";
+	"flex items-center gap-2.5 rounded-lg border-0 bg-transparent p-0 leading-none text-foreground [&_svg]:block group-data-[collapsed]/sidebar:grid group-data-[collapsed]/sidebar:size-10 group-data-[collapsed]/sidebar:place-items-center group-data-[collapsed]/sidebar:gap-0";
 
 export const ICON_BTN =
-	"grid size-9 min-h-9 min-w-9 place-items-center rounded-full border-0 bg-transparent p-0 text-muted-foreground appearance-none group-data-[collapsed]/sidebar:size-10 group-data-[collapsed]/sidebar:min-h-10 group-data-[collapsed]/sidebar:min-w-10";
+	"grid size-9 min-h-9 min-w-9 place-items-center rounded-full border-0 bg-transparent p-0 leading-none text-muted-foreground appearance-none [&_svg]:block group-data-[collapsed]/sidebar:size-10 group-data-[collapsed]/sidebar:min-h-10 group-data-[collapsed]/sidebar:min-w-10 group-data-[collapsed]/sidebar:gap-0";
 
 export const PALETTE_BTN =
-	"flex items-center justify-center gap-1 rounded-full border-0 bg-transparent px-2 py-1 text-muted-foreground appearance-none group-data-[collapsed]/sidebar:size-10 group-data-[collapsed]/sidebar:min-h-10 group-data-[collapsed]/sidebar:min-w-10";
+	"inline-flex h-9 min-h-9 items-center justify-center gap-1 rounded-full border-0 bg-transparent px-1.5 leading-none text-muted-foreground appearance-none [&_svg]:block group-data-[collapsed]/sidebar:size-10 group-data-[collapsed]/sidebar:min-h-10 group-data-[collapsed]/sidebar:min-w-10 group-data-[collapsed]/sidebar:gap-0 group-data-[collapsed]/sidebar:px-0";
 
 export const FOOTER =
-	"flex w-full items-center justify-between p-0 group-data-[entrance-preset=shoji]/sidebar:origin-left group-data-[collapsed]/sidebar:w-10 group-data-[collapsed]/sidebar:flex-col group-data-[collapsed]/sidebar:items-center group-data-[collapsed]/sidebar:justify-start group-data-[collapsed]/sidebar:gap-1";
+	"flex w-full items-center justify-between p-0 group-data-[entrance-preset=shoji]/sidebar:origin-left group-data-[collapsed]/sidebar:ml-1.5 group-data-[collapsed]/sidebar:w-10 group-data-[collapsed]/sidebar:flex-col group-data-[collapsed]/sidebar:items-center group-data-[collapsed]/sidebar:justify-start group-data-[collapsed]/sidebar:gap-1";
 
 export const FOOTER_TOOLS =
-	"flex items-center gap-0.5 group-data-[collapsed]/sidebar:w-10 group-data-[collapsed]/sidebar:flex-col group-data-[collapsed]/sidebar:items-center group-data-[collapsed]/sidebar:justify-start group-data-[collapsed]/sidebar:gap-1";
+	"flex items-center gap-1 group-data-[collapsed]/sidebar:w-10 group-data-[collapsed]/sidebar:flex-col group-data-[collapsed]/sidebar:items-center group-data-[collapsed]/sidebar:justify-start group-data-[collapsed]/sidebar:gap-1";
 
-export const NAV_GROUP = "relative flex w-full flex-col gap-0.5 group-data-[collapsed]/sidebar:w-10";
+export const NAV_GROUP = "relative flex w-full flex-col gap-0.5";
 
 export const NAV_GOO = "pointer-events-none absolute top-0 bottom-0 left-0 z-0 w-[18px] overflow-hidden";
 
 export const HASHIRA_WASH =
-	"pointer-events-none absolute inset-x-0 top-0 z-0 h-11 rounded-[0.625rem] bg-[color-mix(in_oklab,var(--foreground)_6.5%,transparent)] shadow-[inset_0_1px_0_color-mix(in_oklab,white_16%,transparent)] dark:bg-[color-mix(in_oklab,var(--foreground)_9%,transparent)] group-data-[collapsed]/sidebar:left-0 group-data-[collapsed]/sidebar:h-10 group-data-[collapsed]/sidebar:w-10";
+	"pointer-events-none absolute top-0 left-0 z-0 h-11 rounded-[0.625rem] bg-[color-mix(in_oklab,var(--foreground)_6.5%,transparent)] shadow-[inset_0_1px_0_color-mix(in_oklab,white_16%,transparent)] dark:bg-[color-mix(in_oklab,var(--foreground)_9%,transparent)] group-data-[collapsed]/sidebar:h-10 group-data-[collapsed]/sidebar:w-10";
 
 export const HASHIRA_DROP = "pointer-events-none absolute top-[1.125rem] left-[0.1875rem] size-2 rounded-full bg-primary group-data-[collapsed]/sidebar:top-4";
 
@@ -72,10 +72,9 @@ export const HASHIRA_DROP_LAG =
 export const HASHIRA_BAR =
 	"pointer-events-none absolute top-2.5 left-[0.4375rem] z-[1] h-6 w-0.5 rounded-full bg-primary group-data-[collapsed]/sidebar:left-1.5 group-data-[collapsed]/sidebar:h-5";
 
-export const NAV_ITEM =
-	"relative z-[1] flex h-11 w-full items-center gap-3 rounded-xl border-0 bg-transparent px-3 group-data-[collapsed]/sidebar:w-10 group-data-[collapsed]/sidebar:justify-center group-data-[collapsed]/sidebar:p-0";
+export const NAV_ITEM = "relative z-[1] flex h-11 w-full items-center gap-3 rounded-xl border-0 bg-transparent px-3";
 
-export const NAV_ICON = "relative grid size-5 shrink-0 place-items-center";
+export const NAV_ICON = "relative grid size-5 shrink-0 place-items-center leading-none [&_svg]:block";
 
 export const NAV_CLIP = "pointer-events-none absolute inset-0 overflow-hidden rounded-[0.625rem]";
 
@@ -104,12 +103,12 @@ export const MODE_GOO = "pointer-events-none absolute inset-1 z-0 group-data-[co
 export const MODE_BLOB = "absolute top-0 left-0 h-full w-1/2 rounded-full bg-primary group-data-[compact]/mode:size-8";
 
 export const MODE_BTN =
-	"relative z-[1] grid h-9 w-full min-h-0 min-w-0 place-items-center rounded-full border-0 bg-transparent p-0 text-[13px] font-semibold leading-none text-muted-foreground appearance-none group-data-[compact]/mode:size-8 group-data-[compact]/mode:min-h-8 group-data-[compact]/mode:min-w-8 group-data-[compact]/mode:font-heading group-data-[compact]/mode:text-[15px] group-data-[compact]/mode:font-bold";
+	"relative z-[1] grid h-9 w-full min-h-0 min-w-0 place-items-center rounded-full border-0 bg-transparent p-0 text-[13px] font-semibold leading-none text-muted-foreground appearance-none [&_svg]:block group-data-[compact]/mode:size-8 group-data-[compact]/mode:min-h-8 group-data-[compact]/mode:min-w-8 group-data-[compact]/mode:font-heading group-data-[compact]/mode:text-[15px] group-data-[compact]/mode:font-bold";
 
 export const SEASON_LABEL =
-	"m-0 p-0 text-muted-foreground group-data-[collapsed]/sidebar:w-10 group-data-[collapsed]/sidebar:text-center group-data-[collapsed]/sidebar:text-[15px]";
+	"relative z-0 m-0 w-full p-0 leading-none text-muted-foreground group-data-[collapsed]/sidebar:ml-1.5 group-data-[collapsed]/sidebar:w-10 group-data-[collapsed]/sidebar:text-center group-data-[collapsed]/sidebar:text-[15px]";
 
-export const RAIL_RULE = "mx-auto mb-2 h-px w-6 bg-sidebar-border";
+export const RAIL_RULE = "mb-2 h-px w-6 bg-sidebar-border group-data-[collapsed]/sidebar:ml-[14px] group-data-[collapsed]/sidebar:mx-0";
 
 export const FLYOUT_ROOT = "isolate";
 

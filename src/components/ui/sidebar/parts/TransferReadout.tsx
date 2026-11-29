@@ -58,10 +58,11 @@ export default function TransferReadout(props: TransferReadoutProps): ReactNode 
 			whileHover={fineHover ? TRANSFER_HOVER : undefined}
 			whileTap={tapProp(reduce)}
 			className={cn(
-				"group flex w-full items-center gap-3 rounded-xl border text-left",
+				"group flex items-center gap-3 rounded-xl border text-left",
 				FOCUS_RING,
-				collapsed ? "justify-center border-transparent bg-transparent px-0 py-1" : "border-sidebar-border bg-card/60 px-3.5 py-3",
-			)}>
+				collapsed ? "ml-1.5 w-10 justify-center border-transparent bg-transparent px-0 py-1" : "w-full border-sidebar-border bg-card/60 px-3.5 py-3",
+			)}
+		>
 			<span className="relative grid size-9 shrink-0 place-items-center">
 				<svg viewBox="0 0 36 36" className="size-9 -rotate-90" aria-hidden>
 					<circle cx="18" cy="18" r={r} fill="none" stroke="currentColor" strokeWidth="2.5" className="text-foreground/10" />
@@ -85,9 +86,7 @@ export default function TransferReadout(props: TransferReadoutProps): ReactNode 
 					<span className="block text-[13px] font-semibold tabular-nums">
 						{speed.toFixed(1)} <span className="text-[11px] font-medium text-muted-foreground">MB/s</span>
 					</span>
-					<span className="block truncate text-[11.5px] text-muted-foreground">
-						{active.length > 0 ? `${active.length} downloading` : "Queue idle"}
-					</span>
+					<span className="block truncate text-[11.5px] text-muted-foreground">{active.length > 0 ? `${active.length} downloading` : "Queue idle"}</span>
 				</span>
 			)}
 		</m.button>

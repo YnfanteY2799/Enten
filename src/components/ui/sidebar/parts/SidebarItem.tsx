@@ -1,6 +1,8 @@
 import { cloneElement, isValidElement, useRef, useState, type PointerEvent, type ReactElement, type ReactNode } from "react";
+import { useCollapseChrome } from "../utils/useCollapseMotion.ts";
 import { FOCUS_RING, NAV_ICON, NAV_ITEM, tapProp } from "../utils/chrome.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
+import type { MotionStyle } from "motion/react";
 import SidebarItemWash from "./SidebarItemWash.tsx";
 import useFineHover from "../utils/useFineHover.ts";
 import { useRoleEnter } from "../utils/entrance.ts";
@@ -13,7 +15,8 @@ import type { NavBadgeProps } from "../utils/sidebar-types.ts";
  * One sidebar row: icon, label, optional badge, hover wash and pointer sheen.
  *
  * Trap: sheen tracking and hover styles run only for fine pointers. The badge
- * receives `enterIndex` so its pop can stagger with the row entrance.
+ * receives `enterIndex` so its pop can stagger with the row entrance. Labels
+ * stay mounted and fade with the collapse preset instead of `display: none`.
  *
  * @example
  * ```tsx
@@ -35,6 +38,7 @@ export default function SidebarItem(props: SidebarItemProps): ReactNode {
 	const fineHover = useFineHover();
 	const reduce = Boolean(useReducedMotion());
 	const enter = useRoleEnter("nav", enterIndex);
+	const label = useCollapseChrome(enterIndex);
 
 	// Constants
 	const Icon = item.icon;
@@ -73,22 +77,34 @@ export default function SidebarItem(props: SidebarItemProps): ReactNode {
 			onTapCancel={(): void => setPressed(false)}
 			whileHover={fineHover && !active ? { color: "var(--foreground)" } : undefined}
 			whileTap={tapProp(reduce)}
+			style={
+				{
+					overflow: "hidden",
+					width: collapsed ? 40 : undefined,
+					height: collapsed ? 40 : undefined,
+					marginLeft: collapsed ? 6 : 0,
+					paddingLeft: collapsed ? 10 : undefined,
+					paddingRight: collapsed ? 10 : undefined,
+					gap: collapsed ? 0 : undefined,
+				} as MotionStyle
+			}
 			className={cn(
 				NAV_ITEM,
 				FOCUS_RING,
 				"group/nav group-data-[entrance-preset=shoji]/sidebar:origin-left",
 				active ? "text-foreground" : "text-muted-foreground",
 			)}
-			{...enter}>
+			{...enter}
+		>
 			<SidebarItemWash active={active} washOn={washOn} reduce={reduce} sheenRef={sheenRef} />
-			<span className={cn(NAV_ICON, active && "text-primary")}>
+			<span className={cn(NAV_ICON, "shrink-0", active && "text-primary")}>
 				<Icon weight={active ? "fill" : "regular"} className="size-5" />
 				<AnimatePresence>{badge}</AnimatePresence>
 			</span>
-			<span className={cn("relative min-w-0 flex-1 items-baseline gap-2", collapsed ? "hidden" : "flex")}>
+			<m.span style={label as MotionStyle} className="relative flex min-w-0 flex-1 items-baseline gap-2 overflow-hidden whitespace-nowrap">
 				<span className="truncate text-[13.5px] font-medium">{item.label}</span>
 				{item.hint && <span className="font-heading text-[11px] tracking-[0.14em] text-muted-foreground/80">{item.hint}</span>}
-			</span>
+			</m.span>
 		</m.button>
 	);
 }

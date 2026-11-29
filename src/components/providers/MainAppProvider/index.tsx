@@ -1,5 +1,8 @@
+import { CollapseMotionContext, useCollapseProgress, useCollapseShell, useRailReady } from "@/components/ui/sidebar/utils/useCollapseMotion.ts";
+import { LazyMotion, MotionConfig, domMax, m, useMotionValue, useReducedMotion } from "motion/react";
+import { COLLAPSED_WIDTH, EXPANDED_WIDTH } from "@/components/ui/sidebar/utils/collapse.ts";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { LazyMotion, MotionConfig, domMax, useReducedMotion } from "motion/react";
+import { resolveEntrancePreset } from "@/components/ui/sidebar/utils/entrance.ts";
 import { useSidebarStore } from "@/stores/sidebarStore.ts";
 import { Outlet, useInRouterContext } from "react-router";
 import { readMode, writeMode } from "./utils/layoutMode";
@@ -11,6 +14,25 @@ import type { CollapseMotion, LayoutState } from "./utils/types.ts";
 import type { Mode } from "@/components/ui/sidebar/utils/types.ts";
 import { LayoutContext } from "./utils/useLayout.ts";
 
+/**
+ * App shell: sidebar plus main column, exposed to pages through `useLayout()`.
+ *
+ * Mount as a children-only wrapper (`<MainAppProvider>{page}</MainAppProvider>`)
+ * or as a route layout (no children → `<Outlet />`). A shared width motion
+ * value drives the sidebar. The main column is always laid out at the
+ * widest width (viewport minus the collapsed rail) and follows the sidebar
+ * with a transform, so page canvases are not resized during a toggle.
+ *
+ * Trap: ⌘/Ctrl+B is instant (it is a frequent shortcut). Pointer collapse
+ * follows the active entrance preset. Date follows the clock.
+ *
+ * @example
+ * ```tsx
+ * <MainAppProvider>
+ *   <HomePage />
+ * </MainAppProvider>
+ * ```
+ */
 export default function MainAppProvider({ children }: { children: ReactNode }): ReactNode {
 	// Refs
 	const mainRef = useRef<HTMLElement>(null);
@@ -23,7 +45,7 @@ export default function MainAppProvider({ children }: { children: ReactNode }): 
 	// Hooks
 	const setHemisphere = useSidebarStore((s) => s.setHemisphere);
 	const { theme, setTheme, palette, setPalette } = useTheme();
-	const setCollapsed = useSidebarStore((s) => s.setCollapsed);
+	const storeSetCollapsed = useSidebarStore((s) => s.setCollapsed);
 	const hemisphere = useSidebarStore((s) => s.hemisphere);
 	const collapsed = useSidebarStore((s) => s.collapsed);
 	const setScene = useSidebarStore((s) => s.setScene);
@@ -32,9 +54,16 @@ export default function MainAppProvider({ children }: { children: ReactNode }): 
 	const hour = useSidebarStore((s) => s.hour);
 	const reduce = Boolean(useReducedMotion());
 	const inRouter = useInRouterContext();
+	const width = useMotionValue<number>(collapsed ? COLLAPSED_WIDTH : EXPANDED_WIDTH);
+	const progress = useCollapseProgress(width);
 
 	// Constants
 	const collapseMotion: CollapseMotion = reduce ? "instant" : motionMode;
+	const instant = collapseMotion === "instant";
+	const preset = resolveEntrancePreset(entrance, palette);
+	// Hooks (width + rail)
+	useCollapseShell({ width, collapsed, instant, preset });
+	const railReady = useRailReady(width, collapsed);
 
 	// Memoized Functions
 	const setMode = useCallback((next: Mode): void => {
@@ -42,12 +71,25 @@ export default function MainAppProvider({ children }: { children: ReactNode }): 
 		writeMode(next);
 	}, []);
 
+	const setCollapsed = useCallback(
+		(next: boolean): void => {
+			setMotionMode("animate");
+			storeSetCollapsed(next);
+		},
+		[storeSetCollapsed],
+	);
+
 	const toggleCollapsed = useCallback(
 		(source: "pointer" | "keyboard" = "pointer"): void => {
 			setMotionMode(source === "keyboard" ? "instant" : "animate");
-			setCollapsed(!collapsed);
+			storeSetCollapsed(!collapsed);
 		},
-		[collapsed, setCollapsed],
+		[collapsed, storeSetCollapsed],
+	);
+
+	const collapseValue = useMemo(
+		() => ({ width, progress, collapsed, instant, preset, railReady }),
+		[width, progress, collapsed, instant, preset, railReady],
 	);
 
 	const value = useMemo<LayoutState>(
@@ -120,16 +162,25 @@ export default function MainAppProvider({ children }: { children: ReactNode }): 
 		<LazyMotion features={domMax} strict>
 			<MotionConfig reducedMotion="user">
 				<LayoutContext.Provider value={value}>
-					<div
-						data-mode={mode}
-						data-motion={collapseMotion}
-						data-collapsed={collapsed || undefined}
-						className="flex h-svh w-full overflow-hidden bg-background text-foreground">
-						<LayoutSidebar inRouter={inRouter} collapseMotion={collapseMotion} setMotionMode={setMotionMode} />
-						<main ref={mainRef} id="enten-main" className="relative z-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
-							{content}
-						</main>
-					</div>
+					<CollapseMotionContext.Provider value={collapseValue}>
+						<div
+							data-enten-shell
+							data-mode={mode}
+							data-motion={collapseMotion}
+							data-collapsed={collapsed || undefined}
+							className="group/shell relative h-svh w-full overflow-hidden bg-background text-foreground">
+							<div className="absolute inset-y-0 left-0 z-20">
+								<LayoutSidebar inRouter={inRouter} collapseMotion={collapseMotion} setMotionMode={setMotionMode} />
+							</div>
+							<m.main
+								ref={mainRef}
+								id="enten-main"
+								style={{ x: width, width: `calc(100% - ${String(COLLAPSED_WIDTH)}px)` }}
+								className="absolute inset-y-0 left-0 z-0 min-h-0 overflow-x-hidden overflow-y-auto group-data-settling/shell:will-change-transform">
+								{content}
+							</m.main>
+						</div>
+					</CollapseMotionContext.Provider>
 				</LayoutContext.Provider>
 			</MotionConfig>
 		</LazyMotion>

@@ -1,4 +1,5 @@
 import SeasonalLayer from "../../animated/backgrounds/seasonal/index.tsx";
+import { EXPANDED_WIDTH } from "../utils/collapse.ts";
 import { EASE_OUT } from "../utils/motion.ts";
 import { m } from "motion/react";
 
@@ -16,16 +17,10 @@ export default function SidebarScene({ season, ready, reduce, date, hemisphere, 
 			initial={{ opacity: 0 }}
 			animate={{ opacity: 1 }}
 			transition={{ duration: reduce ? 0.16 : 0.4, ease: EASE_OUT }}
-			className="pointer-events-none absolute inset-0 z-1 overflow-hidden">
-			<SeasonalLayer
-				className="block h-full w-full"
-				hemisphere={hemisphere}
-				reducedMotion={reduce}
-				id={season.id}
-				date={date}
-				hour={hour}
-				enabled
-			/>
+			style={{ width: EXPANDED_WIDTH }}
+			className="pointer-events-none absolute inset-y-0 left-0 z-1 overflow-hidden"
+		>
+			<SeasonalLayer className="block h-full w-full" hemisphere={hemisphere} reducedMotion={reduce} id={season.id} date={date} hour={hour} enabled />
 		</m.div>
 	);
 }

@@ -1,9 +1,10 @@
 import { FOCUS_RING, FOOTER, FOOTER_TOOLS, PALETTE_BTN, SEASON_LABEL, ICON_HOVER, tapProp } from "../utils/chrome.ts";
 import { CommandIcon, GearSixIcon, MoonIcon, SunIcon } from "@phosphor-icons/react";
+import { useCollapseChrome } from "../utils/useCollapseMotion.ts";
 import SidebarIconButton from "./SidebarIconButton.tsx";
 import TransferReadout from "./TransferReadout.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
-import { m } from "motion/react";
+import { m, type MotionStyle } from "motion/react";
 
 import type { Mode, SidebarData } from "../utils/types.ts";
 import type { SceneTheme } from "../../animated/backgrounds/seasonal/utils/types.ts";
@@ -61,65 +62,77 @@ export default function SidebarFooter(props: SidebarFooterProps): ReactNode {
 		footerEnter,
 	} = props;
 
+	// Hooks
+	const paletteKey = useCollapseChrome(12);
+
 	return (
-		<div className="mt-auto flex w-full flex-col items-center gap-3">
-			{backgroundOn && season && (
-				<m.p className={cn(SEASON_LABEL, collapsed ? "font-heading" : "flex items-baseline gap-2 self-start px-1 text-[11px]")} {...seasonEnter}>
-					{collapsed ? (
-						<span title={`${season.label} · ${season.labelJa}`}>{season.labelJa}</span>
-					) : (
-						<>
-							<span className="font-heading text-[13px] text-foreground/80">{season.labelJa}</span>
-							<span className="tracking-wide">{season.label}</span>
-						</>
-					)}
-				</m.p>
-			)}
-
-			<m.div className="w-full" {...transferEnter}>
-				<TransferReadout
-					mode={mode}
-					collapsed={collapsed}
-					buttonRef={readoutRef}
-					transfers={data.transfers}
-					onCloseFlyout={(): void => closeFlyout()}
-					onClick={(): void => onNavigate("downloads")}
-					onOpenFlyout={(): void => onHoverOpen("downloads")}
-				/>
-			</m.div>
-
-			<m.div className={FOOTER} {...footerEnter}>
-				<div className={FOOTER_TOOLS}>
-					<SidebarIconButton label="Settings" active={activeId === "settings"} onClick={(): void => onNavigate("settings")}>
-						<GearSixIcon weight={activeId === "settings" ? "fill" : "regular"} className="size-4.5" />
-					</SidebarIconButton>
-					{onThemeChange && (
-						<SidebarIconButton
-							label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-							onClick={(): void => onThemeChange(theme === "dark" ? "light" : "dark")}>
-							{theme === "dark" ? <MoonIcon className="size-4.5" /> : <SunIcon className="size-4.5" />}
-						</SidebarIconButton>
-					)}
-				</div>
-				{onOpenPalette && (
-					<m.button
-						type="button"
-						onClick={onOpenPalette}
-						whileTap={tapProp(reduce)}
-						aria-label="Command palette"
-						className={cn(PALETTE_BTN, FOCUS_RING)}
-						whileHover={fineHover ? ICON_HOVER : undefined}>
-						<kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] border border-border bg-card px-1 text-[10.5px]">
-							<CommandIcon className="size-3" />
-						</kbd>
-						{!collapsed && (
-							<kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] border border-border bg-card px-1 text-[10.5px]">
-								K
-							</kbd>
+		<div className="relative z-[1] mt-auto flex w-full flex-col gap-3">
+			<div
+				aria-hidden
+				className="pointer-events-none absolute inset-x-[-12px] -top-4 -bottom-3 z-0 bg-[linear-gradient(to_bottom,transparent,color-mix(in_oklab,var(--sidebar)_70%,transparent)_20%,color-mix(in_oklab,var(--sidebar)_90%,transparent)_50%,color-mix(in_oklab,var(--sidebar)_96%,transparent))] group-data-[collapsed]/sidebar:bg-[color-mix(in_oklab,var(--sidebar)_94%,transparent)]"
+			/>
+			<div className="relative z-[1] flex w-full flex-col gap-3">
+				{backgroundOn && season && (
+					<m.p className={cn(SEASON_LABEL, collapsed ? "font-heading" : "flex items-baseline gap-2 self-start px-1 text-[11px]")} {...seasonEnter}>
+						{collapsed ? (
+							<span title={`${season.label} · ${season.labelJa}`}>{season.labelJa}</span>
+						) : (
+							<>
+								<span className="font-heading text-[13px] leading-none text-foreground/80">{season.labelJa}</span>
+								<span className="tracking-wide">{season.label}</span>
+							</>
 						)}
-					</m.button>
+					</m.p>
 				)}
-			</m.div>
+
+				<m.div className="w-full" {...transferEnter}>
+					<TransferReadout
+						mode={mode}
+						collapsed={collapsed}
+						buttonRef={readoutRef}
+						transfers={data.transfers}
+						onCloseFlyout={(): void => closeFlyout()}
+						onClick={(): void => onNavigate("downloads")}
+						onOpenFlyout={(): void => onHoverOpen("downloads")}
+					/>
+				</m.div>
+
+				<m.div className={FOOTER} {...footerEnter}>
+					<div className={FOOTER_TOOLS}>
+						<SidebarIconButton label="Settings" active={activeId === "settings"} onClick={(): void => onNavigate("settings")}>
+							<GearSixIcon weight={activeId === "settings" ? "fill" : "regular"} className="size-4.5" />
+						</SidebarIconButton>
+						{onThemeChange && (
+							<SidebarIconButton
+								label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+								onClick={(): void => onThemeChange(theme === "dark" ? "light" : "dark")}
+							>
+								{theme === "dark" ? <MoonIcon className="size-4.5" /> : <SunIcon className="size-4.5" />}
+							</SidebarIconButton>
+						)}
+					</div>
+					{onOpenPalette && (
+						<m.button
+							type="button"
+							onClick={onOpenPalette}
+							whileTap={tapProp(reduce)}
+							aria-label="Command palette"
+							className={cn(PALETTE_BTN, FOCUS_RING)}
+							whileHover={fineHover ? ICON_HOVER : undefined}
+						>
+							<kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] border border-border bg-card px-1 text-[10.5px]">
+								<CommandIcon className="size-3" />
+							</kbd>
+							<m.span
+								style={{ maxWidth: paletteKey.maxWidth, opacity: paletteKey.opacity, overflow: "hidden" } as MotionStyle}
+								className="inline-flex h-5 shrink-0 items-center"
+							>
+								<kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] border border-border bg-card px-1 text-[10.5px]">K</kbd>
+							</m.span>
+						</m.button>
+					)}
+				</m.div>
+			</div>
 		</div>
 	);
 }
