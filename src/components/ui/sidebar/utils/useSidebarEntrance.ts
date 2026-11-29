@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
 import { getEntranceTiming, resolveEntrancePreset, type EntranceProp, type EntranceState } from "./entrance.ts";
+import { useEffect, useMemo, useState } from "react";
 
 import type { EntenPalette } from "@/utils/consts/palettes.ts";
 
@@ -20,7 +20,7 @@ type SidebarEntrance = {
 };
 
 /** Resolves the sidebar entrance preset, its context value, and marks it done once the timeline has played. */
-export function useSidebarEntrance({ entrance, animateOnMount, palette, reduce, inView }: Options): SidebarEntrance {
+export default function useSidebarEntrance({ entrance, animateOnMount, palette, reduce, inView }: Options): SidebarEntrance {
 	// State
 	const [entranceDone, setEntranceDone] = useState<boolean>(!(animateOnMount && entrance !== "none"));
 

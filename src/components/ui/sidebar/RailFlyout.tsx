@@ -1,19 +1,19 @@
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
+import FlyoutChrome from "./parts/FlyoutChrome.tsx";
+import { FLYOUT_GLASS } from "./utils/chrome.ts";
+import GooFlyout from "./parts/GooFlyout.tsx";
 import { useId, type ReactNode } from "react";
 import { EASE_OUT } from "./motion.ts";
-import { FLYOUT_GLASS } from "./utils/chrome.ts";
-import FlyoutChrome from "./parts/FlyoutChrome.tsx";
-import GooFlyout from "./parts/GooFlyout.tsx";
 
 import type { FlyoutState } from "./sidebar-types.ts";
 import type { SidebarData } from "./utils/types.ts";
 
 type RailFlyoutProps = {
-	flyout: FlyoutState;
-	data: SidebarData;
 	/** Keyboard / reduced-motion: fade only, no droplet travel. */
 	instant?: boolean;
+	data: SidebarData;
 	onEnter: () => void;
+	flyout: FlyoutState;
 	onLeave: () => void;
 };
 
@@ -45,17 +45,16 @@ export default function RailFlyout({ flyout, data, instant = false, onEnter, onL
 					<m.div
 						key={flyout.item.id}
 						role="tooltip"
-						id={`enten-flyout-${flyout.item.id}`}
 						onMouseEnter={onEnter}
 						onMouseLeave={onLeave}
 						initial={{ opacity: 0 }}
 						animate={{ opacity: 1 }}
-						exit={{ opacity: 0, transition: { duration: 0.14, ease } }}
-						transition={{ duration: 0.16, ease }}
-						style={{ top: flyout.top, left: flyout.left }}
 						data-flyout={flyout.item.id}
-						className={`text-popover-foreground fixed z-[60] w-[268px] overflow-hidden rounded-2xl ${FLYOUT_GLASS}`}
-					>
+						transition={{ duration: 0.16, ease }}
+						id={`enten-flyout-${flyout.item.id}`}
+						style={{ top: flyout.top, left: flyout.left }}
+						exit={{ opacity: 0, transition: { duration: 0.14, ease } }}
+						className={`fixed z-60 w-67 overflow-hidden rounded-2xl text-popover-foreground ${FLYOUT_GLASS}`}>
 						<FlyoutChrome item={flyout.item} data={data} />
 					</m.div>
 				) : (

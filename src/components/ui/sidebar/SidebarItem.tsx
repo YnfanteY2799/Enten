@@ -1,10 +1,10 @@
-import { FOCUS_RING, NAV_ICON, NAV_ITEM, tapProp } from "./utils/chrome.ts";
-import SidebarItemWash from "./parts/SidebarItemWash.tsx";
 import { cloneElement, isValidElement, useRef, useState, type PointerEvent, type ReactElement, type ReactNode } from "react";
+import { FOCUS_RING, NAV_ICON, NAV_ITEM, tapProp } from "./utils/chrome.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
-import { useFineHover } from "./utils/useFineHover.ts";
-import { cn } from "@/utils/functions/helpers.ts";
+import SidebarItemWash from "./parts/SidebarItemWash.tsx";
+import useFineHover from "./utils/useFineHover.ts";
 import { useRoleEnter } from "./utils/entrance.ts";
+import { cn } from "@/utils/functions/helpers.ts";
 
 import type { SidebarItemProps } from "./sidebar-types.ts";
 import type { NavBadgeProps } from "./sidebar-types.ts";
@@ -20,19 +20,10 @@ import type { NavBadgeProps } from "./sidebar-types.ts";
  * <SidebarItem item={item} active collapsed={false} onSelect={go} onOpenFlyout={open} onCloseFlyout={close} onFocus={focus} onKeyDown={onKey} />
  * ```
  */
-export default function SidebarItem({
-	item,
-	active,
-	collapsed,
-	enterIndex = 0,
-	buttonRef,
-	tabIndex = 0,
-	onSelect,
-	onOpenFlyout,
-	onCloseFlyout,
-	onFocus,
-	onKeyDown,
-}: SidebarItemProps): ReactNode {
+export default function SidebarItem(props: SidebarItemProps): ReactNode {
+	// Props
+	const { item, active, collapsed, enterIndex = 0, buttonRef, tabIndex = 0, onSelect, onOpenFlyout, onCloseFlyout, onFocus, onKeyDown } = props;
+
 	// Refs
 	const sheenRef = useRef<HTMLSpanElement>(null);
 
@@ -41,9 +32,9 @@ export default function SidebarItem({
 	const [pressed, setPressed] = useState<boolean>(false);
 
 	// Hooks
-	const enter = useRoleEnter("nav", enterIndex);
 	const fineHover = useFineHover();
 	const reduce = Boolean(useReducedMotion());
+	const enter = useRoleEnter("nav", enterIndex);
 
 	// Constants
 	const Icon = item.icon;

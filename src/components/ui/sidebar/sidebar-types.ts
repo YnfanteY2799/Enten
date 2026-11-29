@@ -1,16 +1,16 @@
-import type { Ref, KeyboardEvent } from "react";
-import type { EntranceProp } from "./utils/entrance.ts";
-import type { ScenePreference } from "../animated/backgrounds/seasonal/types.ts";
 import type { Hemisphere, Mode, SidebarData, SidebarItemDef } from "./utils/types.ts";
+import type { ScenePreference } from "../animated/backgrounds/seasonal/types.ts";
+import type { EntranceProp } from "./utils/entrance.ts";
+import type { Ref, KeyboardEvent } from "react";
 
-export type FlyoutState = {
+export type FlyoutState = null | {
 	item: SidebarItemDef;
 	top: number;
 	left: number;
 	/** Icon-center in viewport coords — the droplet buds from here. */
 	originX: number;
 	originY: number;
-} | null;
+};
 
 export type SidebarProps = {
 	items: Array<SidebarItemDef>;

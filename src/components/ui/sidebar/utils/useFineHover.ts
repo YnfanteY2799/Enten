@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 const QUERY = "(hover: hover) and (pointer: fine)";
 
 /** True when the pointer can hover (mouse / trackpad). Touch and coarse pointers stay false. */
-export function useFineHover(): boolean {
+export default function useFineHover(): boolean {
 	const [fine, setFine] = useState<boolean>(false);
 
 	function observeHover(): () => void {

@@ -16,7 +16,10 @@ type SidebarCollapse = {
 };
 
 /** Collapsed state, the pointer/keyboard toggle, and the ⌘/Ctrl+B shortcut. Keyboard and reduced motion collapse instantly. */
-export function useSidebarCollapse({ collapsedPref, forceCollapsed, onCollapsedChange, reduce, handleCollapseShortcut, collapseMotion }: Options): SidebarCollapse {
+export default function useSidebarCollapse(args: Options): SidebarCollapse {
+	// Args
+	const { collapsedPref, forceCollapsed, onCollapsedChange, reduce, handleCollapseShortcut, collapseMotion } = args;
+
 	// State
 	const [motionMode, setMotionMode] = useState<"animate" | "instant">("instant");
 

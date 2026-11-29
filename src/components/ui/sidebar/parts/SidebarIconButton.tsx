@@ -1,5 +1,5 @@
 import { FOCUS_RING, ICON_BTN, ICON_HOVER, tapProp } from "../utils/chrome.ts";
-import { useFineHover } from "../utils/useFineHover.ts";
+import useFineHover from "../utils/useFineHover.ts";
 import { m, useReducedMotion } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
 

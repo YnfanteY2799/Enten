@@ -2,7 +2,7 @@ import { readAppPalette, type EntenPalette } from "@/utils/consts/palettes.ts";
 import { useEffect, useState } from "react";
 
 /** Live `html[data-palette]`, so the sidebar can follow the app theme. */
-export function useAppPalette(): EntenPalette {
+export default function useAppPalette(): EntenPalette {
 	const [palette, setPalette] = useState<EntenPalette>(readAppPalette);
 
 	function observePalette(): () => void {
