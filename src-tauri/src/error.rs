@@ -1,0 +1,31 @@
+use serde::Serialize;
+
+/// The one error type every command returns. The UI reads `code` and `message`.
+#[derive(Debug, thiserror::Error, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[error("{message}")]
+pub struct IpcError {
+    pub code: String,
+    pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub details: Option<serde_json::Value>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::IpcError;
+
+    #[test]
+    fn serialises_to_code_and_message() {
+        let err = IpcError {
+            code: "low_disk".into(),
+            message: "Not enough space".into(),
+            details: None,
+        };
+        let json = serde_json::to_value(&err).expect("IpcError serialises");
+        assert_eq!(
+            json,
+            serde_json::json!({ "code": "low_disk", "message": "Not enough space" })
+        );
+    }
+}
