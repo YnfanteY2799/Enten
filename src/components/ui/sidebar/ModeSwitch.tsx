@@ -1,0 +1,91 @@
+import { BookOpenTextIcon, TelevisionSimpleIcon } from "@phosphor-icons/react";
+import { m, useReducedMotion } from "motion/react";
+import { useId, type ReactNode } from "react";
+import { cn } from "@/lib/utils.ts";
+import { FOCUS_RING, MODE_BLOB, MODE_BTN, MODE_GOO, MODE_TRACK, tapProp } from "./utils/chrome.ts";
+import GooFilter from "./GooFilter.tsx";
+import { DURATION, EASE_IN_OUT } from "./motion.ts";
+
+import type { Mode } from "./utils/types.ts";
+
+type ModeSwitchProps = {
+	mode: Mode;
+	onModeChange: (mode: Mode) => void;
+	/** Slim 動 / 画 control for the collapsed rail. */
+	compact?: boolean;
+	className?: string;
+};
+
+const SLOTS: ReadonlyArray<Mode> = ["anime", "manga"];
+
+/**
+ * Anime / manga mode switch. The ink blob morphs with a goo trail;
+ * reduced motion jumps instantly.
+ *
+ * Trap: the goo filter is applied only to the blob layer, never the labels.
+ *
+ * @example
+ * ```tsx
+ * <ModeSwitch mode={mode} onModeChange={setMode} compact={collapsed} />
+ * ```
+ */
+export default function ModeSwitch({ mode, onModeChange, compact = false, className }: ModeSwitchProps): ReactNode {
+	// Hooks
+	const reduce = Boolean(useReducedMotion());
+	const uid = useId();
+
+	// Constants
+	const filterId = `enten-goo-mode-${uid.replace(/:/g, "")}`;
+	const manga = mode === "manga";
+	const blob = compact ? { x: 0, y: manga ? "100%" : "0%" } : { x: manga ? "100%" : "0%", y: 0 };
+	const tween = reduce ? { duration: 0 } : { duration: DURATION.goo, ease: EASE_IN_OUT };
+	const lagTween = reduce ? { duration: 0 } : { duration: DURATION.gooLag, ease: EASE_IN_OUT };
+
+	return (
+		<div
+			role="radiogroup"
+			aria-label="Mode"
+			data-mode={mode}
+			data-compact={compact ? "" : undefined}
+			className={cn("group/mode relative w-full", compact && "w-10 shrink-0", className)}
+		>
+			{!reduce && <GooFilter id={filterId} blur={compact ? 5 : 6} />}
+			<div className={MODE_TRACK}>
+				<div className={MODE_GOO} aria-hidden style={reduce ? undefined : { filter: `url(#${filterId})` }}>
+					{!reduce && <m.span className={cn(MODE_BLOB, "opacity-95")} initial={false} animate={blob} transition={lagTween} />}
+					<m.span className={MODE_BLOB} initial={false} animate={blob} transition={tween} />
+				</div>
+				{SLOTS.map((slot: Mode) => {
+					const on = mode === slot;
+					const label = slot === "anime" ? "Anime" : "Manga";
+					return (
+						<m.button
+							key={slot}
+							type="button"
+							role="radio"
+							aria-checked={on}
+							aria-label={label}
+							title={label}
+							onClick={(): void => onModeChange(slot)}
+							whileTap={tapProp(reduce)}
+							className={cn(MODE_BTN, FOCUS_RING, on && "text-primary-foreground")}
+						>
+							{compact ? (
+								<span className="block translate-y-[0.5px] leading-none">{slot === "anime" ? "動" : "画"}</span>
+							) : (
+								<span className="flex items-center justify-center gap-1.5">
+									{slot === "anime" ? (
+										<TelevisionSimpleIcon weight={on ? "fill" : "regular"} className="size-4" />
+									) : (
+										<BookOpenTextIcon weight={on ? "fill" : "regular"} className="size-4" />
+									)}
+									{label}
+								</span>
+							)}
+						</m.button>
+					);
+				})}
+			</div>
+		</div>
+	);
+}

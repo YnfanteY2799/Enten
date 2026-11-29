@@ -1,0 +1,125 @@
+import { FOCUS_RING, FOOTER, FOOTER_TOOLS, PALETTE_BTN, SEASON_LABEL, ICON_HOVER, tapProp } from "../utils/chrome.ts";
+import { CommandIcon, GearSixIcon, MoonIcon, SunIcon } from "@phosphor-icons/react";
+import SidebarIconButton from "./SidebarIconButton.tsx";
+import TransferReadout from "../TransferReadout.tsx";
+import { cn } from "@/utils/functions/helpers.ts";
+import { m } from "motion/react";
+
+import type { Mode, SidebarData } from "../utils/types.ts";
+import type { SceneTheme } from "../../animated/backgrounds/seasonal/types.ts";
+import type { ReactNode, Ref } from "react";
+
+export type SidebarFooterProps = {
+	collapsed: boolean;
+	reduce: boolean;
+	fineHover: boolean;
+	backgroundOn: boolean;
+	season: SceneTheme | null;
+	data: SidebarData;
+	mode: Mode;
+	activeId: string;
+	theme: "light" | "dark";
+	onThemeChange?: (theme: "light" | "dark") => void;
+	onNavigate: (id: string) => void;
+	onOpenPalette?: () => void;
+	readoutRef: Ref<HTMLButtonElement>;
+	onHoverOpen: (id: string) => void;
+	closeFlyout: () => void;
+	seasonEnter: Record<string, unknown>;
+	transferEnter: Record<string, unknown>;
+	footerEnter: Record<string, unknown>;
+};
+
+/**
+ * Season label, transfer readout, and the settings / theme / command-palette row.
+ *
+ * @example
+ * ```tsx
+ * <SidebarFooter collapsed={collapsed} data={data} mode={mode} ... />
+ * ```
+ */
+export default function SidebarFooter(props: SidebarFooterProps): ReactNode {
+	// Props
+	const {
+		collapsed,
+		reduce,
+		fineHover,
+		backgroundOn,
+		season,
+		data,
+		mode,
+		activeId,
+		theme,
+		onThemeChange,
+		onNavigate,
+		onOpenPalette,
+		readoutRef,
+		onHoverOpen,
+		closeFlyout,
+		seasonEnter,
+		transferEnter,
+		footerEnter,
+	} = props;
+
+	return (
+		<div className="mt-auto flex w-full flex-col items-center gap-3">
+			{backgroundOn && season && (
+				<m.p className={cn(SEASON_LABEL, collapsed ? "font-heading" : "flex items-baseline gap-2 self-start px-1 text-[11px]")} {...seasonEnter}>
+					{collapsed ? (
+						<span title={`${season.label} · ${season.labelJa}`}>{season.labelJa}</span>
+					) : (
+						<>
+							<span className="font-heading text-[13px] text-foreground/80">{season.labelJa}</span>
+							<span className="tracking-wide">{season.label}</span>
+						</>
+					)}
+				</m.p>
+			)}
+
+			<m.div className="w-full" {...transferEnter}>
+				<TransferReadout
+					mode={mode}
+					collapsed={collapsed}
+					buttonRef={readoutRef}
+					transfers={data.transfers}
+					onCloseFlyout={(): void => closeFlyout()}
+					onClick={(): void => onNavigate("downloads")}
+					onOpenFlyout={(): void => onHoverOpen("downloads")}
+				/>
+			</m.div>
+
+			<m.div className={FOOTER} {...footerEnter}>
+				<div className={FOOTER_TOOLS}>
+					<SidebarIconButton label="Settings" active={activeId === "settings"} onClick={(): void => onNavigate("settings")}>
+						<GearSixIcon weight={activeId === "settings" ? "fill" : "regular"} className="size-4.5" />
+					</SidebarIconButton>
+					{onThemeChange && (
+						<SidebarIconButton
+							label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+							onClick={(): void => onThemeChange(theme === "dark" ? "light" : "dark")}>
+							{theme === "dark" ? <MoonIcon className="size-4.5" /> : <SunIcon className="size-4.5" />}
+						</SidebarIconButton>
+					)}
+				</div>
+				{onOpenPalette && (
+					<m.button
+						type="button"
+						onClick={onOpenPalette}
+						whileTap={tapProp(reduce)}
+						aria-label="Command palette"
+						className={cn(PALETTE_BTN, FOCUS_RING)}
+						whileHover={fineHover ? ICON_HOVER : undefined}>
+						<kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] border border-border bg-card px-1 text-[10.5px]">
+							<CommandIcon className="size-3" />
+						</kbd>
+						{!collapsed && (
+							<kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] border border-border bg-card px-1 text-[10.5px]">
+								K
+							</kbd>
+						)}
+					</m.button>
+				)}
+			</m.div>
+		</div>
+	);
+}

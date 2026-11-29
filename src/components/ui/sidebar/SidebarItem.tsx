@@ -1,0 +1,103 @@
+import { FOCUS_RING, NAV_ICON, NAV_ITEM, tapProp } from "./utils/chrome.ts";
+import SidebarItemWash from "./parts/SidebarItemWash.tsx";
+import { cloneElement, isValidElement, useRef, useState, type PointerEvent, type ReactElement, type ReactNode } from "react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
+import { useFineHover } from "./utils/useFineHover.ts";
+import { cn } from "@/utils/functions/helpers.ts";
+import { useRoleEnter } from "./utils/entrance.ts";
+
+import type { SidebarItemProps } from "./sidebar-types.ts";
+import type { NavBadgeProps } from "./sidebar-types.ts";
+
+/**
+ * One sidebar row: icon, label, optional badge, hover wash and pointer sheen.
+ *
+ * Trap: sheen tracking and hover styles run only for fine pointers. The badge
+ * receives `enterIndex` so its pop can stagger with the row entrance.
+ *
+ * @example
+ * ```tsx
+ * <SidebarItem item={item} active collapsed={false} onSelect={go} onOpenFlyout={open} onCloseFlyout={close} onFocus={focus} onKeyDown={onKey} />
+ * ```
+ */
+export default function SidebarItem({
+	item,
+	active,
+	collapsed,
+	enterIndex = 0,
+	buttonRef,
+	tabIndex = 0,
+	onSelect,
+	onOpenFlyout,
+	onCloseFlyout,
+	onFocus,
+	onKeyDown,
+}: SidebarItemProps): ReactNode {
+	// Refs
+	const sheenRef = useRef<HTMLSpanElement>(null);
+
+	// State
+	const [hovered, setHovered] = useState<boolean>(false);
+	const [pressed, setPressed] = useState<boolean>(false);
+
+	// Hooks
+	const enter = useRoleEnter("nav", enterIndex);
+	const fineHover = useFineHover();
+	const reduce = Boolean(useReducedMotion());
+
+	// Constants
+	const Icon = item.icon;
+	const washOn = !active && (hovered || pressed);
+	const badge = isValidElement(item.badge) ? cloneElement(item.badge as ReactElement<NavBadgeProps>, { enterIndex, key: "badge" }) : item.badge;
+
+	// Functions
+	function onPointerMove(e: PointerEvent<HTMLButtonElement>): void {
+		const sheen = sheenRef.current;
+		if (!sheen) return;
+		if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+		const r = e.currentTarget.getBoundingClientRect();
+		sheen.style.transform = `translate(${e.clientX - r.x}px, ${e.clientY - r.y}px) translate(-50%, -50%)`;
+	}
+
+	return (
+		<m.button
+			ref={buttonRef}
+			type="button"
+			id={`enten-nav-${item.id}`}
+			tabIndex={tabIndex}
+			aria-current={active ? "page" : undefined}
+			aria-label={collapsed ? item.label : undefined}
+			onClick={onSelect}
+			onFocus={onFocus}
+			onKeyDown={onKeyDown}
+			onMouseEnter={onOpenFlyout}
+			onMouseLeave={onCloseFlyout}
+			onPointerMove={onPointerMove}
+			onHoverStart={(): void => {
+				if (fineHover) setHovered(true);
+			}}
+			onHoverEnd={(): void => setHovered(false)}
+			onTapStart={(): void => setPressed(true)}
+			onTap={(): void => setPressed(false)}
+			onTapCancel={(): void => setPressed(false)}
+			whileHover={fineHover && !active ? { color: "var(--foreground)" } : undefined}
+			whileTap={tapProp(reduce)}
+			className={cn(
+				NAV_ITEM,
+				FOCUS_RING,
+				"group/nav group-data-[entrance-preset=shoji]/sidebar:origin-left",
+				active ? "text-foreground" : "text-muted-foreground",
+			)}
+			{...enter}>
+			<SidebarItemWash active={active} washOn={washOn} reduce={reduce} sheenRef={sheenRef} />
+			<span className={cn(NAV_ICON, active && "text-primary")}>
+				<Icon weight={active ? "fill" : "regular"} className="size-5" />
+				<AnimatePresence>{badge}</AnimatePresence>
+			</span>
+			<span className={cn("relative min-w-0 flex-1 items-baseline gap-2", collapsed ? "hidden" : "flex")}>
+				<span className="truncate text-[13.5px] font-medium">{item.label}</span>
+				{item.hint && <span className="font-heading text-[11px] tracking-[0.14em] text-muted-foreground/80">{item.hint}</span>}
+			</span>
+		</m.button>
+	);
+}

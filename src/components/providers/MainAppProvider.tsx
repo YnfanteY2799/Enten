@@ -1,5 +1,11 @@
+import { LazyMotion, domMax } from "motion/react";
+
 import type { ReactNode } from "react";
 
 export default function MainAppProvider({ children }: { children: ReactNode }): ReactNode {
-	return <>provider{children}</>;
+	return (
+		<LazyMotion features={domMax} strict>
+			provider{children}
+		</LazyMotion>
+	);
 }

@@ -1,0 +1,169 @@
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { MS } from "../motion.ts";
+
+import type { FlyoutState } from "../sidebar-types.ts";
+import type { SidebarItemDef } from "./types.ts";
+
+type Options = {
+	items: ReadonlyArray<SidebarItemDef>;
+	openFlyoutId?: string | null;
+	collapsed: boolean;
+	activeId: string;
+	reduce: boolean;
+};
+
+type RailFlyoutApi = {
+	focusId: string;
+	flyout: FlyoutState;
+	flyoutInstant: boolean;
+	cancelTimers: () => void;
+	setFocusId: (id: string) => void;
+	onHoverOpen: (id: string) => void;
+	closeFlyout: (delay?: number) => void;
+	readoutRef: RefObject<HTMLButtonElement | null>;
+	openFlyout: (id: string, immediate?: boolean) => void;
+	setItemRef: (id: string, el: HTMLButtonElement | null) => void;
+	onItemKey: (id: string) => (e: KeyboardEvent<HTMLButtonElement>) => void;
+};
+
+/**
+ * Collapsed-rail flyout timing, keyboard navigation, and item refs.
+ * First open waits `MS.firstFlyoutDelay`; a short "train" window lets
+ * adjacent icons open immediately so a fast swipe across the rail feels connected.
+ */
+export default function useRailFlyout({ items, collapsed, reduce, openFlyoutId, activeId }: Options): RailFlyoutApi {
+	// Refs
+	const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+	const openTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+	const trainTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+	const trainRef = useRef(false);
+	const itemRefs = useRef(new Map<string, HTMLButtonElement>());
+	const readoutRef = useRef<HTMLButtonElement>(null);
+
+	// State
+	const [focusId, setFocusId] = useState<string>(activeId);
+	const [flyout, setFlyout] = useState<FlyoutState>(null);
+	const [flyoutInstant, setFlyoutInstant] = useState<boolean>(false);
+
+	// Constants
+	const order: Array<string> = items.map((item) => item.id);
+
+	// Memoized Functions
+	const setItemRef = useCallback((id: string, el: HTMLButtonElement | null): void => {
+		if (el) itemRefs.current.set(id, el);
+		else itemRefs.current.delete(id);
+	}, []);
+
+	const cancelTimers = useCallback((): void => {
+		clearTimeout(closeTimer.current);
+		clearTimeout(openTimer.current);
+	}, []);
+
+	const markTrain = useCallback((): void => {
+		trainRef.current = true;
+		clearTimeout(trainTimer.current);
+		trainTimer.current = setTimeout((): void => {
+			trainRef.current = false;
+		}, MS.flyoutTrainMs);
+	}, []);
+
+	const openFlyout = useCallback(
+		(id: string, immediate: boolean = false): void => {
+			if (!collapsed) return;
+			const run = (): void => {
+				const el = itemRefs.current.get(id) ?? (id === "downloads" ? readoutRef.current : null);
+				const item = items.find((entry) => entry.id === id);
+				if (!el || !item) return;
+				const r = el.getBoundingClientRect();
+				const top = Math.max(12, Math.min(r.top, window.innerHeight - 280));
+				setFlyoutInstant(immediate || reduce);
+				setFlyout({ item, top, left: r.right + 10, originX: r.left + r.width / 2, originY: r.top + r.height / 2 });
+				markTrain();
+			};
+			cancelTimers();
+			if (immediate || reduce || trainRef.current) run();
+			else openTimer.current = setTimeout(run, MS.firstFlyoutDelay);
+		},
+		[collapsed, items, reduce, cancelTimers, markTrain],
+	);
+
+	const closeFlyout = useCallback(
+		(delay: number = MS.flyoutCloseDelay): void => {
+			clearTimeout(openTimer.current);
+			clearTimeout(closeTimer.current);
+			closeTimer.current = setTimeout((): void => {
+				setFlyout(null);
+				markTrain();
+			}, delay);
+		},
+		[markTrain],
+	);
+
+	// Functions
+	function focusItem(id: string | undefined): void {
+		if (id === undefined) return;
+		setFocusId(id);
+		itemRefs.current.get(id)?.focus();
+	}
+
+	function moveFocus(from: string, dir: 1 | -1): void {
+		focusItem(order[(order.indexOf(from) + dir + order.length) % order.length]);
+	}
+
+	function onItemKey(id: string): (e: KeyboardEvent<HTMLButtonElement>) => void {
+		return (e: KeyboardEvent<HTMLButtonElement>): void => {
+			if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+				e.preventDefault();
+				moveFocus(id, e.key === "ArrowDown" ? 1 : -1);
+			} else if (e.key === "Home") {
+				e.preventDefault();
+				focusItem(order[0]);
+			} else if (e.key === "End") {
+				e.preventDefault();
+				focusItem(order[order.length - 1]);
+			} else if (e.key === "ArrowRight" && collapsed) {
+				e.preventDefault();
+				openFlyout(id, true);
+			} else if (e.key === "Escape") {
+				setFlyout(null);
+			}
+		};
+	}
+
+	function onHoverOpen(id: string): void {
+		if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+		openFlyout(id);
+	}
+
+	function clearFlyoutTimers(): () => void {
+		return (): void => {
+			cancelTimers();
+			clearTimeout(trainTimer.current);
+		};
+	}
+
+	function openForcedFlyout(): (() => void) | undefined {
+		if (!collapsed || !openFlyoutId) return;
+		const id = openFlyoutId;
+		const t = requestAnimationFrame((): void => openFlyout(id, true));
+		return (): void => cancelAnimationFrame(t);
+	}
+
+	// Effects
+	useEffect(clearFlyoutTimers, [cancelTimers]);
+	useEffect(openForcedFlyout, [collapsed, openFlyoutId, openFlyout]);
+
+	return {
+		flyout: collapsed ? flyout : null,
+		flyoutInstant,
+		focusId,
+		setFocusId,
+		setItemRef,
+		readoutRef,
+		openFlyout,
+		closeFlyout,
+		cancelTimers,
+		onItemKey,
+		onHoverOpen,
+	};
+}

@@ -20,7 +20,8 @@
 		"rules": {
 			"preset": "recommended",
 			"correctness": {
-				"useHookAtTopLevel": "error"
+				"useHookAtTopLevel": "error",
+				"noComponentHookFactories": "off"
 			},
 			"suspicious": {
 				"noDoubleEquals": {
