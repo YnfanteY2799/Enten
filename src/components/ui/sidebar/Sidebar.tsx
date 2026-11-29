@@ -1,5 +1,5 @@
 import { PLATE, RAIL_RULE, READ, SIDEBAR_ROOT, SIDEBAR_UI, WASHI } from "./utils/chrome.ts";
-import { useSeason } from "../animated/backgrounds/seasonal/useSeason.ts";
+import useSeason from "@/components/ui/animated/backgrounds/seasonal/useSeason.ts";
 import { EntranceContext, makeEnterProps } from "./utils/entrance.ts";
 import { DURATION, EASE_OUT, SIDEBAR_WIDTH } from "./motion.ts";
 import useSidebarCollapse from "./utils/useSidebarCollapse.ts";
