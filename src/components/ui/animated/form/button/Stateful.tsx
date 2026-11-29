@@ -54,7 +54,8 @@ function IconSlot({ keyId, children, compact = false }: { keyId: string; childre
 			initial={reduce ? { opacity: 0 } : "initial"}
 			animate={reduce ? { opacity: 1 } : "animate"}
 			transition={reduce ? { duration: 0.15 } : undefined}
-			className={cn("inline-grid shrink-0 place-items-center", compact ? "size-4" : "size-6")}>
+			className={cn("inline-grid shrink-0 place-items-center", compact ? "size-4" : "size-6")}
+		>
 			{children}
 		</m.span>
 	);
@@ -72,21 +73,28 @@ function LabelSlot({ value, children }: { value: string; children: ReactNode }):
 	const reduce = Boolean(useReducedMotion());
 
 	// Functions
-	// ponytail: measure on content identity only; ResizeObserver if font-load shifts matter later
-	function measureLabelWidth(): void {
+	/** Measures now, then re-measures whenever the hidden label resizes (new text, font load). */
+	function observeLabelWidth(): (() => void) | undefined {
 		const node = measureRef.current;
 		if (!node) return;
-		const nextWidth = node.offsetWidth;
-		setWidth((current: number | undefined): number => (current === nextWidth ? current : nextWidth));
+		const measure = (): void => {
+			const nextWidth = node.offsetWidth;
+			setWidth((current: number | undefined): number => (current === nextWidth ? current : nextWidth));
+		};
+		measure();
+		const observer = new ResizeObserver(measure);
+		observer.observe(node);
+		return () => observer.disconnect();
 	}
 
 	// Effects
-	useLayoutEffect(measureLabelWidth, [value]);
+	useLayoutEffect(observeLabelWidth, []);
 
 	return (
 		<span
 			className="relative inline-flex items-center overflow-hidden whitespace-nowrap"
-			style={{ width, transition: reduce ? undefined : `width 220ms ${EASE_OUT_CSS}` }}>
+			style={{ width, transition: reduce ? undefined : `width 220ms ${EASE_OUT_CSS}` }}
+		>
 			{/* Button `leading-none` makes the em box shorter than Inter ink; pad so overflow-hidden doesn't chop caps/descenders. */}
 			<span ref={measureRef} aria-hidden className="invisible inline-block py-1 whitespace-nowrap">
 				{children}
@@ -98,7 +106,8 @@ function LabelSlot({ value, children }: { value: string; children: ReactNode }):
 					exit={reduce ? undefined : "exit"}
 					initial={reduce ? false : "initial"}
 					className="absolute inset-s-0 top-0 bottom-0 inline-flex items-center"
-					animate={reduce ? { opacity: 1, filter: "blur(0px)", scale: 1 } : "animate"}>
+					animate={reduce ? { opacity: 1, filter: "blur(0px)", scale: 1 } : "animate"}
+				>
 					{children}
 				</m.span>
 			</AnimatePresence>
@@ -209,12 +218,9 @@ function IconsFace({ state, loadingSpinnerSize, children, icon, reduce, statusAn
 						initial={reduce ? false : { opacity: 0, filter: "blur(6px)", scale: 0.96 }}
 						animate={reduce ? { opacity: 1 } : { opacity: 1, filter: "blur(0px)", scale: 1 }}
 						exit={reduce ? undefined : { opacity: 0, filter: "blur(6px)", scale: 0.96 }}
-						transition={{ duration: 0.2, ease: "easeInOut" }}>
-						{state === "idle" ? (
-							<IdleFace icon={icon}>{children}</IdleFace>
-						) : (
-							<StateGlyph state={state} loadingSpinnerSize={loadingSpinnerSize} />
-						)}
+						transition={{ duration: 0.2, ease: "easeInOut" }}
+					>
+						{state === "idle" ? <IdleFace icon={icon}>{children}</IdleFace> : <StateGlyph state={state} loadingSpinnerSize={loadingSpinnerSize} />}
 					</m.span>
 				</AnimatePresence>
 			</span>
