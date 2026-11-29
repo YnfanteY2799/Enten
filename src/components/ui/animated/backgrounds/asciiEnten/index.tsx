@@ -2,15 +2,7 @@ import { startAsciiSharks } from "./utils/startAsciiSharks.ts";
 import { useEffect, useRef, type ReactNode } from "react";
 import { NEW_SPECIES } from "./utils/fish/species.ts";
 import { resolveDecor } from "./utils/scene/pond.ts";
-import {
-	DEFAULT_ENTEN_KOI,
-	DEFAULT_ACCENTS,
-	DEFAULT_SPECIES,
-	SPECIES_PRESETS,
-	VARIANT_PRESETS,
-	DEFAULT_GLYPHS,
-	DEFAULT_SAFE,
-} from "./utils/presets.ts";
+import { DEFAULT_ENTEN_KOI, DEFAULT_ACCENTS, DEFAULT_SPECIES, SPECIES_PRESETS, VARIANT_PRESETS, DEFAULT_GLYPHS, DEFAULT_SAFE } from "./utils/presets.ts";
 
 import type { LiveValues, SimState } from "./utils/startAsciiSharks.ts";
 import type { AsciiSharksProps } from "./utils/types.ts";
@@ -159,7 +151,5 @@ export default function AsciiSharks(props: AsciiSharksProps): ReactNode {
 
 	useEffect(runSim, [countsKey, decorKey, cellWidth, cellHeight, minLength, maxLength, speciesKey, seed]);
 
-	return (
-		<canvas ref={canvasRef} aria-hidden="true" className={className} style={{ display: "block", width: "100%", height: "100%", ...style }} />
-	);
+	return <canvas ref={canvasRef} className={className} style={{ display: "block", width: "100%", height: "100%", ...style }} />;
 }

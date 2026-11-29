@@ -52,17 +52,8 @@ export default function Rings({ size, speed, reduce, accentRing }: PartProps): R
 
 	return (
 		<span className="relative inline-flex" style={{ width: size, height: size }}>
-			<svg ref={outerRef} width={size} height={size} className={cn("absolute inset-0", outerClass)} viewBox={`0 0 ${size} ${size}`}>
-				<circle
-					cx={cx}
-					cy={cy}
-					r={rOuter}
-					fill="none"
-					stroke="currentColor"
-					strokeWidth={stroke}
-					strokeLinecap="round"
-					strokeDasharray={dash(rOuter)}
-				/>
+			<svg ref={outerRef} aria-hidden="true" width={size} height={size} className={cn("absolute inset-0", outerClass)} viewBox={`0 0 ${size} ${size}`}>
+				<circle cx={cx} cy={cy} r={rOuter} fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeDasharray={dash(rOuter)} />
 				{reduce ? (
 					<circle
 						cx={cx}
@@ -80,7 +71,7 @@ export default function Rings({ size, speed, reduce, accentRing }: PartProps): R
 				) : null}
 			</svg>
 			{reduce ? null : (
-				<svg ref={innerRef} width={size} height={size} className={cn("absolute inset-0", innerClass)} viewBox={`0 0 ${size} ${size}`}>
+				<svg ref={innerRef} aria-hidden="true" width={size} height={size} className={cn("absolute inset-0", innerClass)} viewBox={`0 0 ${size} ${size}`}>
 					<circle
 						cx={cx}
 						cy={cy}
