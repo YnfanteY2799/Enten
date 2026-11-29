@@ -1,5 +1,5 @@
+import type { ScenePreference } from "../../animated/backgrounds/seasonal/utils/types.ts";
 import type { Hemisphere, Mode, SidebarData, SidebarItemDef } from "./types.ts";
-import type { ScenePreference } from "../../animated/backgrounds/seasonal/types.ts";
 import type { EntranceProp } from "./entrance.ts";
 import type { Ref, KeyboardEvent } from "react";
 

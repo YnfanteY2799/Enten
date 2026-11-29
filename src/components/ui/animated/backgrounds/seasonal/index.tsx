@@ -1,13 +1,13 @@
+import { cityWeatherForDate, type CityWeather } from "./utils/cityWeather.ts";
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
-import { mulberry32 } from "./math.ts";
-import { renderPaper } from "./paper.ts";
-import { SCENES } from "./scenes.ts";
-import { cityWeatherForDate, type CityWeather } from "./cityWeather.ts";
-import { localHour } from "./cityLights.ts";
+import { localHour } from "./utils/cityLights.ts";
+import { renderPaper } from "./utils/paper.ts";
+import { mulberry32 } from "./utils/math.ts";
+import { SCENES } from "./utils/scenes.ts";
 
-import type { Hemisphere, SceneId, ScenePointer } from "./types.ts";
+import type { Hemisphere, SceneId, ScenePointer } from "./utils/types.ts";
 
-type Props = {
+type SeasonalLayerProps = {
 	id: SceneId;
 	enabled: boolean;
 	reducedMotion: boolean;
@@ -51,7 +51,7 @@ function hashId(id: string): number {
  * <SeasonalLayer id="tokyo-night" enabled reducedMotion={false} hour={19.5} />
  * ```
  */
-export default function SeasonalLayer(props: Props): ReactNode {
+export default function SeasonalLayer(props: SeasonalLayerProps): ReactNode {
 	// Props
 	const { id, enabled, reducedMotion, className, date, hemisphere = "north", hour: hourOverride } = props;
 

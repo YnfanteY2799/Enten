@@ -1,6 +1,6 @@
-import { drawMaple, drawPetal } from "./sprites.ts";
+import { drawMaple, drawPetal } from "../sprites.ts";
 
-import type { Hemisphere } from "./types.ts";
+import type { Hemisphere } from "../types.ts";
 
 /** Seasonal weather overlay used by the Tokyo family of city scenes. */
 export type CityWeather = "spring" | "tsuyu" | "summer" | "autumn" | "winter";

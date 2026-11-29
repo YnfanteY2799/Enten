@@ -1,5 +1,5 @@
 import { PLATE, RAIL_RULE, READ, SIDEBAR_ROOT, SIDEBAR_UI, WASHI } from "./utils/chrome.ts";
-import useSeason from "@/components/ui/animated/backgrounds/seasonal/useSeason.ts";
+import useSeason from "@/components/ui/animated/backgrounds/seasonal/utils/useSeason.ts";
 import { EntranceContext, makeEnterProps } from "./utils/entrance.ts";
 import { DURATION, EASE_OUT, SIDEBAR_WIDTH } from "./utils/motion.ts";
 import useSidebarCollapse from "./utils/useSidebarCollapse.ts";
@@ -19,7 +19,7 @@ import { cn } from "@/utils/functions/helpers.ts";
 import ModeSwitch from "./parts/ModeSwitch.tsx";
 import RailFlyout from "./parts/RailFlyout.tsx";
 
-import type { ScenePreference } from "../animated/backgrounds/seasonal/types.ts";
+import type { ScenePreference } from "../animated/backgrounds/seasonal/utils/types.ts";
 import type { SidebarProps } from "./utils/sidebar-types.ts";
 
 /**

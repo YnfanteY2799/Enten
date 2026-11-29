@@ -1,6 +1,6 @@
 import { type EntenPalette, isThemeScenePalette } from "@/utils/consts/palettes.ts";
 
-import type { CalendarSceneId, Hemisphere, SceneId, ScenePreference, SceneTheme, UserSceneId } from "./types.ts";
+import type { CalendarSceneId, Hemisphere, SceneId, ScenePreference, SceneTheme, UserSceneId } from "../types.ts";
 
 const CALENDAR_META: Record<CalendarSceneId, Omit<SceneTheme, "reason">> = {
 	halloween: { id: "halloween", label: "Halloween", labelJa: "ハロウィン", range: "24 Oct – 2 Nov" },

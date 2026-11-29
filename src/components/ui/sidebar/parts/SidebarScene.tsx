@@ -1,8 +1,8 @@
-import SeasonalLayer from "../../animated/backgrounds/seasonal/SeasonalLayer.tsx";
+import SeasonalLayer from "../../animated/backgrounds/seasonal/index.tsx";
 import { EASE_OUT } from "../utils/motion.ts";
 import { m } from "motion/react";
 
-import type { Hemisphere, SceneTheme } from "../../animated/backgrounds/seasonal/types.ts";
+import type { Hemisphere, SceneTheme } from "../../animated/backgrounds/seasonal/utils/types.ts";
 import type { ReactNode } from "react";
 
 type SidebarSceneProps = { season: SceneTheme | null; ready: boolean; reduce: boolean; date?: Date; hemisphere: Hemisphere; hour?: number };
