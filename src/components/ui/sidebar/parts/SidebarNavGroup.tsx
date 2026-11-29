@@ -70,6 +70,7 @@ export default function SidebarNavGroup(props: SidebarNavGroupProps): ReactNode 
 	const washW = useMotionValue<number>(0);
 	const washH = useMotionValue<number>(0);
 	const barOpacity = useTransform(progress, [0, 0.45, 0.7], [0, 0, 1]);
+	const washOpacity = useTransform(progress, [0, 0.45, 0.7], [0, 0, 1]);
 
 	// Constants
 	const index = group.findIndex((item) => item.id === activeId);
@@ -141,7 +142,7 @@ export default function SidebarNavGroup(props: SidebarNavGroupProps): ReactNode 
 					</div>
 					<m.span
 						initial={false}
-						style={{ x: washX, y: washY, width: washW, height: washH }}
+						style={{ x: washX, y: washY, width: washW, height: washH, opacity: washOpacity }}
 						className={HASHIRA_WASH}
 						transition={reduce ? { duration: 0 } : { duration: DURATION.goo, ease: EASE_IN_OUT }}
 					/>

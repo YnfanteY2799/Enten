@@ -1,4 +1,5 @@
 import { FOCUS_RING, TRANSFER_HOVER, tapProp } from "../utils/chrome.ts";
+import TransferDetailList from "./TransferDetailList.tsx";
 import { m, useReducedMotion } from "motion/react";
 import useFineHover from "../utils/useFineHover.ts";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -58,7 +59,7 @@ export default function TransferReadout(props: TransferReadoutProps): ReactNode 
 			whileHover={fineHover ? TRANSFER_HOVER : undefined}
 			whileTap={tapProp(reduce)}
 			className={cn(
-				"group flex items-center gap-3 rounded-xl border text-left",
+				"group flex flex-wrap items-center gap-3 rounded-xl border text-left",
 				FOCUS_RING,
 				collapsed ? "ml-1.5 w-10 justify-center border-transparent bg-transparent px-0 py-1" : "w-full border-sidebar-border bg-card/60 px-3.5 py-3",
 			)}
@@ -86,7 +87,16 @@ export default function TransferReadout(props: TransferReadoutProps): ReactNode 
 					<span className="block text-[13px] font-semibold tabular-nums">
 						{speed.toFixed(1)} <span className="text-[11px] font-medium text-muted-foreground">MB/s</span>
 					</span>
-					<span className="block truncate text-[11.5px] text-muted-foreground">{active.length > 0 ? `${active.length} downloading` : "Queue idle"}</span>
+					<span className="block truncate text-[11.5px] text-muted-foreground">
+						{active.length > 0
+							? `${String(active.length)} downloading${transfers.some((transfer) => transfer.state === "queued") ? " · queued" : ""}`
+							: "Queue idle"}
+					</span>
+				</span>
+			)}
+			{!collapsed && transfers.length > 0 && (
+				<span className="w-full min-w-0 basis-full pt-2">
+					<TransferDetailList transfers={transfers} showTotals={false} />
 				</span>
 			)}
 		</m.button>

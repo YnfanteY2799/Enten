@@ -39,6 +39,7 @@ export default function useRailFlyout({ items, collapsed, reduce, openFlyoutId, 
 	const trainRef = useRef(false);
 	const itemRefs = useRef(new Map<string, HTMLButtonElement>());
 	const readoutRef = useRef<HTMLButtonElement>(null);
+	const generation = useRef<number>(0);
 
 	// State
 	const [focusId, setFocusId] = useState<string>(activeId);
@@ -71,13 +72,16 @@ export default function useRailFlyout({ items, collapsed, reduce, openFlyoutId, 
 		(id: string, immediate: boolean = false): void => {
 			if (!collapsed) return;
 			const run = (): void => {
-				const el = itemRefs.current.get(id) ?? (id === "downloads" ? readoutRef.current : null);
-				const item = items.find((entry) => entry.id === id);
+				const detail = id === "transfer-detail";
+				const el = detail ? readoutRef.current : (itemRefs.current.get(id) ?? (id === "downloads" ? readoutRef.current : null));
+				const source = items.find((entry) => entry.id === (detail ? "downloads" : id));
+				const item = source ? (detail ? { ...source, id: "transfer-detail", label: "Transfers", flyout: "transfer-detail" as const } : source) : undefined;
 				if (!el || !item) return;
 				const r = el.getBoundingClientRect();
-				const top = Math.max(12, Math.min(r.top, window.innerHeight - 280));
+				const top = Math.max(12, Math.min(r.top, window.innerHeight - (detail ? 420 : 280)));
+				generation.current += 1;
 				setFlyoutInstant(immediate || reduce);
-				setFlyout({ item, top, left: r.right + 10, originX: r.left + r.width / 2, originY: r.top + r.height / 2 });
+				setFlyout({ item, top, left: r.right + 10, originX: r.left + r.width / 2, originY: r.top + r.height / 2, generation: generation.current });
 				markTrain();
 			};
 			cancelTimers();

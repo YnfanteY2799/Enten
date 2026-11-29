@@ -1,6 +1,6 @@
 import { cloneElement, isValidElement, useRef, useState, type PointerEvent, type ReactElement, type ReactNode } from "react";
 import { useCollapseChrome } from "../utils/useCollapseMotion.ts";
-import { FOCUS_RING, NAV_ICON, NAV_ITEM, tapProp } from "../utils/chrome.ts";
+import { FOCUS_RING, NAV_ICON, NAV_ITEM, NAV_ITEM_TILE, tapProp } from "../utils/chrome.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import type { MotionStyle } from "motion/react";
 import SidebarItemWash from "./SidebarItemWash.tsx";
@@ -83,8 +83,8 @@ export default function SidebarItem(props: SidebarItemProps): ReactNode {
 					width: collapsed ? 40 : undefined,
 					height: collapsed ? 40 : undefined,
 					marginLeft: collapsed ? 6 : 0,
-					paddingLeft: collapsed ? 10 : undefined,
-					paddingRight: collapsed ? 10 : undefined,
+					paddingLeft: collapsed ? 0 : undefined,
+					paddingRight: collapsed ? 0 : undefined,
 					gap: collapsed ? 0 : undefined,
 				} as MotionStyle
 			}
@@ -92,6 +92,8 @@ export default function SidebarItem(props: SidebarItemProps): ReactNode {
 				NAV_ITEM,
 				FOCUS_RING,
 				"group/nav group-data-[entrance-preset=shoji]/sidebar:origin-left",
+				collapsed && "grid size-10 place-items-center p-0",
+				collapsed && active && NAV_ITEM_TILE,
 				active ? "text-foreground" : "text-muted-foreground",
 			)}
 			{...enter}
@@ -101,7 +103,13 @@ export default function SidebarItem(props: SidebarItemProps): ReactNode {
 				<Icon weight={active ? "fill" : "regular"} className="size-5" />
 				<AnimatePresence>{badge}</AnimatePresence>
 			</span>
-			<m.span style={label as MotionStyle} className="relative flex min-w-0 flex-1 items-baseline gap-2 overflow-hidden whitespace-nowrap">
+			<m.span
+				style={label as MotionStyle}
+				className={cn(
+					"relative flex min-w-0 flex-1 items-baseline gap-2 overflow-hidden whitespace-nowrap",
+					collapsed && "pointer-events-none absolute w-0 min-w-0 overflow-hidden opacity-0",
+				)}
+			>
 				<span className="truncate text-[13.5px] font-medium">{item.label}</span>
 				{item.hint && <span className="font-heading text-[11px] tracking-[0.14em] text-muted-foreground/80">{item.hint}</span>}
 			</m.span>

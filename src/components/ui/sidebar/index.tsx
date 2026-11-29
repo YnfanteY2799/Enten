@@ -20,10 +20,10 @@ import { cn } from "@/utils/functions/helpers.ts";
 import ModeSwitch from "./parts/ModeSwitch.tsx";
 import RailFlyout from "./parts/RailFlyout.tsx";
 import {
+	useOptionalCollapseMotion,
 	CollapseMotionContext,
 	useCollapseProgress,
 	useCollapseWidth,
-	useOptionalCollapseMotion,
 	useRailReady,
 } from "./utils/useCollapseMotion.ts";
 

@@ -10,6 +10,8 @@ export type FlyoutState = null | {
 	/** Icon-center in viewport coords — the droplet buds from here. */
 	originX: number;
 	originY: number;
+	/** Unique per open so a quick re-hover remounts a fresh flyout. */
+	generation: number;
 };
 
 export type SidebarProps = {

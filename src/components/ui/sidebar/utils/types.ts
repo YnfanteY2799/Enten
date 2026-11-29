@@ -4,7 +4,7 @@ export type Mode = "anime" | "manga";
 export type Hemisphere = "north" | "south";
 export type SidebarGroup = "main" | "connections";
 
-export type FlyoutKind = "tooltip" | "downloads" | "following" | "library" | "sources" | "sync";
+export type FlyoutKind = "tooltip" | "downloads" | "transfer-detail" | "following" | "library" | "sources" | "sync";
 
 export type SidebarItemDef = {
 	id: string;

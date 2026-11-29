@@ -1,4 +1,4 @@
-import { FLYOUT_BLOB, FLYOUT_GOO, FLYOUT_GOO_SURFACE, FLYOUT_ROOT, FLYOUT_SEED } from "../utils/chrome.ts";
+import { FLYOUT_BLOB, FLYOUT_GLASS, FLYOUT_GOO, FLYOUT_ROOT, FLYOUT_SEED } from "../utils/chrome.ts";
 import { useRef, useState, type ReactNode } from "react";
 import FlyoutChrome from "./FlyoutChrome.tsx";
 import GooFilter from "./GooFilter.tsx";
@@ -79,13 +79,15 @@ export default function GooFlyout({ flyout, data, filterId, ease, onEnter, onLea
 			}}
 			style={{ top: flyout.top, left: flyout.left }}
 			data-flyout={flyout.item.id}
-			className={`fixed z-60 ${FLYOUT_ROOT} w-67`}>
+			className={`fixed z-60 ${FLYOUT_ROOT} ${flyout.item.flyout === "transfer-detail" ? "w-80" : "w-67"}`}
+		>
 			<GooFilter id={filterId} blur={6} contrast={18} threshold={7} region="-20% -20% 140% 140%" />
 			<div
 				className={FLYOUT_GOO}
 				aria-hidden
 				data-filter={filterOn ? "on" : "off"}
-				style={{ filter: filterOn ? `url(#${filterId})` : "none", opacity: filterOn ? 1 : 0 }}>
+				style={{ filter: filterOn ? `url(#${filterId})` : "none", opacity: filterOn ? 1 : 0 }}
+			>
 				<m.span
 					className={FLYOUT_SEED}
 					style={{ left: seedX, top: seedY }}
@@ -102,10 +104,11 @@ export default function GooFlyout({ flyout, data, filterId, ease, onEnter, onLea
 				/>
 			</div>
 			<m.div
-				className={`relative overflow-hidden rounded-2xl text-popover-foreground ${FLYOUT_GOO_SURFACE}`}
+				className={`relative overflow-hidden rounded-2xl text-popover-foreground ${FLYOUT_GLASS}`}
 				initial={{ opacity: 0 }}
 				animate={{ opacity: 1, transition: { duration: DURATION.flyoutContent, ease, delay: 0.2 } }}
-				exit={{ opacity: 0, transition: { duration: 0.1, ease } }}>
+				exit={{ opacity: 0, transition: { duration: 0.1, ease } }}
+			>
 				<FlyoutChrome item={flyout.item} data={data} />
 			</m.div>
 		</m.div>

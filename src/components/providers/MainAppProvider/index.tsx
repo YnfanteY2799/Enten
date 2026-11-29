@@ -7,12 +7,12 @@ import { useSidebarStore } from "@/stores/sidebarStore.ts";
 import { Outlet, useInRouterContext } from "react-router";
 import { readMode, writeMode } from "./utils/layoutMode";
 import LayoutSidebar from "./parts/LayoutSidebar.tsx";
+import { LayoutContext } from "./utils/useLayout.ts";
 import { useTheme } from "../ThemeProvider";
 
 import type { EntranceProp } from "@/components/ui/sidebar/utils/entrance";
 import type { CollapseMotion, LayoutState } from "./utils/types.ts";
 import type { Mode } from "@/components/ui/sidebar/utils/types.ts";
-import { LayoutContext } from "./utils/useLayout.ts";
 
 /**
  * App shell: sidebar plus main column, exposed to pages through `useLayout()`.

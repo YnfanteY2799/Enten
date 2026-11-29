@@ -93,7 +93,7 @@ export default function SidebarFooter(props: SidebarFooterProps): ReactNode {
 						transfers={data.transfers}
 						onCloseFlyout={(): void => closeFlyout()}
 						onClick={(): void => onNavigate("downloads")}
-						onOpenFlyout={(): void => onHoverOpen("downloads")}
+						onOpenFlyout={(): void => onHoverOpen("transfer-detail")}
 					/>
 				</m.div>
 

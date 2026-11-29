@@ -43,7 +43,7 @@ export default function RailFlyout({ flyout, data, instant = false, onEnter, onL
 			{flyout &&
 				(reduce ? (
 					<m.div
-						key={flyout.item.id}
+						key={`${flyout.item.id}-${String(flyout.generation)}`}
 						role="tooltip"
 						onMouseEnter={onEnter}
 						onMouseLeave={onLeave}
@@ -54,11 +54,20 @@ export default function RailFlyout({ flyout, data, instant = false, onEnter, onL
 						id={`enten-flyout-${flyout.item.id}`}
 						style={{ top: flyout.top, left: flyout.left }}
 						exit={{ opacity: 0, transition: { duration: 0.14, ease } }}
-						className={`fixed z-60 w-67 overflow-hidden rounded-2xl text-popover-foreground ${FLYOUT_GLASS}`}>
+						className={`fixed z-60 overflow-hidden rounded-2xl text-popover-foreground ${flyout.item.flyout === "transfer-detail" ? "w-80" : "w-67"} ${FLYOUT_GLASS}`}
+					>
 						<FlyoutChrome item={flyout.item} data={data} />
 					</m.div>
 				) : (
-					<GooFlyout key={flyout.item.id} flyout={flyout} data={data} filterId={filterId} ease={ease} onEnter={onEnter} onLeave={onLeave} />
+					<GooFlyout
+						key={`${flyout.item.id}-${String(flyout.generation)}`}
+						flyout={flyout}
+						data={data}
+						filterId={filterId}
+						ease={ease}
+						onEnter={onEnter}
+						onLeave={onLeave}
+					/>
 				))}
 		</AnimatePresence>
 	);

@@ -74,6 +74,10 @@ export const HASHIRA_BAR =
 
 export const NAV_ITEM = "relative z-[1] flex h-11 w-full items-center gap-3 rounded-xl border-0 bg-transparent px-3";
 
+/** Active row fill, shared by the hashira wash and the collapsed Home tile. */
+export const NAV_ITEM_TILE =
+	"rounded-[0.625rem] bg-[color-mix(in_oklab,var(--foreground)_6.5%,transparent)] shadow-[inset_0_1px_0_color-mix(in_oklab,white_16%,transparent)] dark:bg-[color-mix(in_oklab,var(--foreground)_9%,transparent)]";
+
 export const NAV_ICON = "relative grid size-5 shrink-0 place-items-center leading-none [&_svg]:block";
 
 export const NAV_CLIP = "pointer-events-none absolute inset-0 overflow-hidden rounded-[0.625rem]";

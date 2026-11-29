@@ -1,3 +1,6 @@
+import TransferDetailList from "./TransferDetailList.tsx";
+import TransferGlance from "./TransferGlance.tsx";
+
 import type { FlyoutKind, SidebarData, SidebarItemDef, SourceHealth } from "../utils/types.ts";
 import type { ReactNode } from "react";
 
@@ -41,28 +44,10 @@ type FlyoutBodyProps = { kind: FlyoutKind; item: SidebarItemDef; data: SidebarDa
  */
 export default function FlyoutBody({ kind, item, data }: FlyoutBodyProps): ReactNode {
 	switch (kind) {
-		case "downloads": {
-			const rows = data.transfers.slice(0, 4);
-			if (!rows.length) return <Empty>Nothing in the queue.</Empty>;
-			return (
-				<ul className="flex flex-col gap-2">
-					{rows.map((transfer) => (
-						<li key={transfer.id} className="px-1">
-							<div className="flex items-baseline justify-between gap-2">
-								<span className="truncate text-[12.5px] font-medium">{transfer.title}</span>
-								<span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
-									{transfer.state === "downloading" ? `${transfer.speed.toFixed(1)} MB/s` : transfer.state === "paused" ? "Paused" : "Queued"}
-								</span>
-							</div>
-							<div className="mt-1.5 h-0.75 overflow-hidden rounded-full bg-foreground/10">
-								<div className="h-full rounded-full bg-primary" style={{ width: `${transfer.pct}%` }} />
-							</div>
-							<div className="mt-0.5 text-[11px] text-muted-foreground">{transfer.label}</div>
-						</li>
-					))}
-				</ul>
-			);
-		}
+		case "downloads":
+			return data.transfers.length === 0 ? <Empty>Nothing in the queue.</Empty> : <TransferGlance transfers={data.transfers} />;
+		case "transfer-detail":
+			return <TransferDetailList transfers={data.transfers} />;
 		case "following": {
 			const fresh = data.following.filter((entry) => entry.isNew);
 			return (
