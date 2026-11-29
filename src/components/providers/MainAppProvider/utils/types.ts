@@ -1,5 +1,5 @@
-import type { Hemisphere, Mode, SidebarData, SidebarItemDef } from "@/components/ui/sidebar/utils/types.ts";
 import type { ScenePreference } from "@/components/ui/animated/backgrounds/seasonal/utils/types.ts";
+import type { Hemisphere, Mode  } from "@/components/ui/sidebar/utils/types.ts";
 import type { EntranceProp } from "@/components/ui/sidebar/utils//entrance.ts";
 import type { EntenPalette } from "@/utils/consts/palettes.ts";
 import type { ReactNode, RefObject } from "react";
@@ -30,17 +30,26 @@ export type LayoutState = {
 export type AppLayoutProps = {
 	/** Page content. If omitted and the layout is mounted as a route, `<Outlet />` is used. */
 	children?: ReactNode;
-	items?: Array<SidebarItemDef>;
-	activeId?: string;
-	onNavigate?: (id: string) => void;
-	data?: SidebarData;
-	onOpenPalette?: () => void;
-	entrance?: EntranceProp;
-	scene?: ScenePreference;
-	forceCollapsed?: boolean;
-	/** Decimal hour override for city lights. `null` follows the clock. */
-	hour?: number | null;
-	date?: Date;
-	hemisphere?: Hemisphere;
-	className?: string;
 };
+
+export type CollapseMotion = "animate" | "instant";
+
+export type LayoutSidebarProps = {
+	inRouter: boolean;
+	collapseMotion: CollapseMotion;
+	setMotionMode: (mode: CollapseMotion) => void;
+};
+
+export type ShellSidebarProps = {
+	activeId: string;
+	onNavigate: (id: string) => void;
+	collapseMotion: CollapseMotion;
+	setMotionMode: (mode: CollapseMotion) => void;
+};
+
+declare global {
+	interface Window {
+		/** Debug handle for the current layout state, published by `MainAppProvider`. */
+		__entenLayout?: LayoutState;
+	}
+}

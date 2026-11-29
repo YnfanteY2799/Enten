@@ -2,13 +2,17 @@ import type { Mode } from "@/components/ui/sidebar/utils/types.ts";
 
 export const UI_KEY = "enten.ui";
 
+/** Event the command palette can subscribe to once it exists. */
+export const OPEN_PALETTE_EVENT = "enten:open-palette";
+
+export function openCommandPalette(): void {
+	if (typeof window === "undefined") return;
+	window.dispatchEvent(new CustomEvent(OPEN_PALETTE_EVENT));
+}
+
 export function idFromPath(pathname: string): string {
 	const part = pathname.replace(/^\//, "").split("/")[0];
 	return part && part.length > 0 ? part : "home";
-}
-
-export function noopNav(): void {
-	/* plain wrapper: the caller should pass onNavigate */
 }
 
 export function readMode(): Mode {

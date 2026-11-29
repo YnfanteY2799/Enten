@@ -1,9 +1,9 @@
 import { createSkyline, resizeSkyline, drawCitySilhouette, stepWindows, drawWindows, type CitySkyline, type LightTone } from "./cityLights.ts";
-import { drawLantern, drawMaple, drawMoon, drawNeonSign, drawNote, drawPetal, drawRails, drawSax, drawVending } from "../sprites.ts";
+import { drawLantern, drawMaple, drawMoon, drawNeonSign, drawNote, drawPetal, drawRails, drawSax, drawVending } from "../utils/sprites.ts";
 import { initCityWeather, retuneWeather, paintCityWeather, type CityWeatherState } from "./cityWeather.ts";
 import { INK_FONT, clamp } from "./math.ts";
 
-import type { SceneId, ScenePainter, SceneContext } from "../types.ts";
+import type { SceneId, ScenePainter, SceneContext } from "../utils/types.ts";
 
 type P = {
 	x: number;
