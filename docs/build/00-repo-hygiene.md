@@ -2,7 +2,7 @@
 
 ## Goal
 
-Make the existing scaffold safe to build on: Rust 1.90+, dependency cleanup, hash router at module scope, window metadata, Biome actually running, and a CI skeleton. No product features yet.
+Make the existing scaffold safe to build on: Rust 1.90+, dependency cleanup, hash router at module scope, window metadata, Biome actually running. CI is deferred until after the MVP. No product features yet.
 
 ## Context
 
@@ -11,7 +11,7 @@ Make the existing scaffold safe to build on: Rust 1.90+, dependency cleanup, has
 
 ## Scope
 
-**In:** toolchain, package.json, Cargo.toml metadata, biome, CI, router location, window title / product name, CSP starter, rustfmt/clippy, remove unused deps, add zustand and tanstack query (install only).
+**In:** toolchain, package.json, Cargo.toml metadata, biome, CI, router location, window title / product name, CSP starter, rustfmt/clippy, remove unused deps, add zustand and tanstack query (install only). CI is out of scope until after the MVP.
 
 **Out:** theme FOUC fix (M06), SQLite (M01), any screen UI, rust-analyzer ignored folders only if needed.
 
@@ -29,11 +29,11 @@ Make the existing scaffold safe to build on: Rust 1.90+, dependency cleanup, has
    - Remove `react-query` and `@loadable/component` (and `@types/loadable__component`).
    - Add `zustand`, `@tanstack/react-query` (v5).
    - Scripts: `"typecheck": "tsc --noEmit"`, `"lint": "biome check ."`, `"format": "biome check --write ."`.
-   - Keep `"dt": "tauri dev"` if present; keep Bun as the package manager (`bun install`).
+   - The dev script is `"td": "tauri dev"` (run with `bun run td`). Keep Bun as the package manager (`bun install`).
 4. Fix `biome.json`: enable the recommended rules (not `"none"`), include `src/**`, exclude `src-tauri/target`, `dist`, `node_modules`. Point CSS at the files that exist (`src/css/**`). Add `@biomejs/biome` as a devDependency.
 5. Move the router to module scope. Use `createHashRouter` from `react-router`. Placeholder route elements may remain, but the router object MUST NOT be created inside a component. Prefer `src/router.tsx`.
 6. `src-tauri/src/lib.rs`: keep `greet` only if tests still use it; otherwise delete it before M01 lands commands. Add a `src-tauri/src/error.rs` stub (`IpcError`) so later milestones share one type.
-7. Add `.github/workflows/ci.yml` (or the equivalent the repo already uses) that runs on push and pull request: `bun install`, `bun run typecheck`, `bun run lint`, `cargo test --manifest-path src-tauri/Cargo.toml`, `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`.
+7. **Deferred until the MVP is ready** (the app has one user for now). When picked up, add `.github/workflows/ci.yml` that runs on push and pull request: `bun install`, `bun run typecheck`, `bun run lint`, `cargo test --manifest-path src-tauri/Cargo.toml`, `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`. Until then, run the same commands locally.
 8. Add `.editorconfig` only if missing. Run `rustfmt`.
 
 ## Data contracts

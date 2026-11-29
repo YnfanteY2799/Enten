@@ -158,7 +158,7 @@ src-tauri/
     backup.rs
     ipc/mod.rs                 thin wrappers; business logic stays out of this file
   tests/                       Rust integration tests if they do not fit next to modules
-.github/workflows/ci.yml
+.github/workflows/ci.yml       deferred until after the MVP
 ```
 
 Frontend MUST import Rust work only through `@tauri-apps/api` (`invoke`, `listen`) using the names in `docs/reference/ipc.md`. MUST NOT open SQLite from TypeScript.
@@ -218,10 +218,10 @@ bun run dev                  # Vite only
 bunx tsc --noEmit
 bunx biome check .
 cd src-tauri && cargo test && cargo clippy --all-targets -- -D warnings
-bun run tauri dev            # or the existing "dt" script
+bun run td                   # runs tauri dev
 ```
 
-CI (Milestone 00) MUST run: `tsc --noEmit`, `biome check`, `cargo test`, `cargo clippy -D warnings`, and the contrast check once `tools/check-contrast.ts` exists (Milestone 06).
+CI (deferred until after the MVP) MUST run: `tsc --noEmit`, `biome check`, `cargo test`, `cargo clippy -D warnings`, and the contrast check once `tools/check-contrast.ts` exists (Milestone 06).
 
 Definition of done for a milestone is the **Done when** section of that file, not "it compiles".
 
