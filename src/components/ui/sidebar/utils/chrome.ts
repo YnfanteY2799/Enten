@@ -1,4 +1,4 @@
-import { EASE_OUT, DURATION, PRESS_SCALE } from "../motion.ts";
+import { EASE_OUT, DURATION, PRESS_SCALE } from "./motion.ts";
 
 /** Static (non-animated) Tailwind class strings for sidebar chrome. Motion handles every transition. */
 

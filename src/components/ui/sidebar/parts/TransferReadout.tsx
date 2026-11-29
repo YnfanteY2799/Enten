@@ -1,10 +1,10 @@
-import { FOCUS_RING, TRANSFER_HOVER, tapProp } from "./utils/chrome.ts";
+import { FOCUS_RING, TRANSFER_HOVER, tapProp } from "../utils/chrome.ts";
 import { m, useReducedMotion } from "motion/react";
-import useFineHover from "./utils/useFineHover.ts";
+import useFineHover from "../utils/useFineHover.ts";
 import { cn } from "@/utils/functions/helpers.ts";
-import { EASE_OUT, DURATION } from "./motion.ts";
+import { EASE_OUT, DURATION } from "../utils/motion.ts";
 
-import type { Mode, Transfer } from "./utils/types.ts";
+import type { Mode, Transfer } from "../utils/types.ts";
 import type { ReactNode, Ref } from "react";
 
 type TransferReadoutProps = {

@@ -1,5 +1,5 @@
 import SeasonalLayer from "../../animated/backgrounds/seasonal/SeasonalLayer.tsx";
-import { EASE_OUT } from "../motion.ts";
+import { EASE_OUT } from "../utils/motion.ts";
 import { m } from "motion/react";
 
 import type { Hemisphere, SceneTheme } from "../../animated/backgrounds/seasonal/types.ts";

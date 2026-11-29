@@ -1,10 +1,11 @@
 import { PLATE, RAIL_RULE, READ, SIDEBAR_ROOT, SIDEBAR_UI, WASHI } from "./utils/chrome.ts";
 import useSeason from "@/components/ui/animated/backgrounds/seasonal/useSeason.ts";
 import { EntranceContext, makeEnterProps } from "./utils/entrance.ts";
-import { DURATION, EASE_OUT, SIDEBAR_WIDTH } from "./motion.ts";
+import { DURATION, EASE_OUT, SIDEBAR_WIDTH } from "./utils/motion.ts";
 import useSidebarCollapse from "./utils/useSidebarCollapse.ts";
 import useSidebarEntrance from "./utils/useSidebarEntrance.ts";
 import { m, useInView, useReducedMotion } from "motion/react";
+import EntranceOverlay from "./parts/EntranceOverlay.tsx";
 import SidebarNavGroup from "./parts/SidebarNavGroup.tsx";
 import { useId, useRef, type ReactNode } from "react";
 import SidebarFooter from "./parts/SidebarFooter.tsx";
@@ -13,14 +14,13 @@ import { EMPTY_SIDEBAR_DATA } from "./utils/types.ts";
 import useAppPalette from "./utils/useAppPalette.ts";
 import useRailFlyout from "./utils/useRailFlyout.ts";
 import SidebarScene from "./parts/SidebarScene.tsx";
-import EntranceOverlay from "./EntranceOverlay.tsx";
 import useFineHover from "./utils/useFineHover.ts";
 import { cn } from "@/utils/functions/helpers.ts";
-import ModeSwitch from "./ModeSwitch.tsx";
-import RailFlyout from "./RailFlyout.tsx";
+import ModeSwitch from "./parts/ModeSwitch.tsx";
+import RailFlyout from "./parts/RailFlyout.tsx";
 
 import type { ScenePreference } from "../animated/backgrounds/seasonal/types.ts";
-import type { SidebarProps } from "./sidebar-types.ts";
+import type { SidebarProps } from "./utils/sidebar-types.ts";
 
 /**
  * Enten app sidebar: expanded list or collapsed interactive rail, with a

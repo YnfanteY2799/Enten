@@ -1,8 +1,8 @@
 import { HASHIRA_BAR, HASHIRA_DROP, HASHIRA_DROP_LAG, HASHIRA_WASH, NAV_GOO, NAV_GROUP } from "../utils/chrome.ts";
-import { DURATION, EASE_IN_OUT } from "../motion.ts";
+import { DURATION, EASE_IN_OUT } from "../utils/motion.ts";
 import { m, useReducedMotion } from "motion/react";
-import SidebarItem from "../SidebarItem.tsx";
-import GooFilter from "../GooFilter.tsx";
+import SidebarItem from "./SidebarItem.tsx";
+import GooFilter from "./GooFilter.tsx";
 
 import type { SidebarItemDef } from "../utils/types.ts";
 import type { ReactNode, KeyboardEvent } from "react";

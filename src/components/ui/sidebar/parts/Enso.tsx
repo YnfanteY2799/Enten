@@ -1,9 +1,9 @@
 import { useId, useMemo, type ReactNode } from "react";
 import { m, useReducedMotion } from "motion/react";
-import { DURATION, EASE_IN_OUT, EASE_OUT } from "./motion.ts";
-import { useEntrance } from "./utils/entrance.ts";
+import { DURATION, EASE_IN_OUT, EASE_OUT } from "../utils/motion.ts";
+import { useEntrance } from "../utils/entrance.ts";
 
-import type { Mode } from "./utils/types.ts";
+import type { Mode } from "../utils/types.ts";
 
 function ensoPath(cx: number, cy: number, r: number, w: number, seed = 3): string {
 	const start = -0.62 * Math.PI;
@@ -57,9 +57,9 @@ type Props = { size?: number; mode?: Mode; className?: string };
  */
 export default function Enso({ size = 30, mode = "anime", className }: Props): ReactNode {
 	// Hooks
-	const reducePref = Boolean(useReducedMotion());
 	const entrance = useEntrance();
 	const uid = useId().replace(/:/g, "");
+	const reducePref = Boolean(useReducedMotion());
 
 	// Memoized Constants
 	const d = useMemo((): string => ensoPath(50, 50, 35, 14), []);
@@ -98,19 +98,18 @@ export default function Enso({ size = 30, mode = "anime", className }: Props): R
 				initial={false}
 				animate={{ rotate: angle }}
 				transition={reduce ? { duration: 0 } : { duration: DURATION.morph, ease: EASE_IN_OUT }}
-				style={{ transformOrigin: "50px 50px" }}
-			>
+				style={{ transformOrigin: "50px 50px" }}>
 				<m.circle
+					r="9"
 					cx="50"
 					cy="15"
-					r="9"
 					fill="var(--primary)"
-					initial={draw ? { opacity: 0, scale: 0.7 } : false}
 					animate={{ opacity: visible ? 1 : 0, scale: 1 }}
+					initial={draw ? { opacity: 0, scale: 0.7 } : false}
 					transition={{
-						duration: reduce ? entrance.timing.reduceDuration : 0.28,
 						ease: EASE_OUT,
 						delay: reduce ? 0 : entrance.timing.enso.delay + 0.28,
+						duration: reduce ? entrance.timing.reduceDuration : 0.28,
 					}}
 					style={{ transformOrigin: "50px 15px" }}
 				/>

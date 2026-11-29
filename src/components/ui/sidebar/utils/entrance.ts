@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import { EASE_OUT } from "../motion.ts";
+import { EASE_OUT } from "./motion.ts";
 
 import type { EntenPalette } from "@/utils/consts/palettes.ts";
 import type { Transition } from "motion/react";

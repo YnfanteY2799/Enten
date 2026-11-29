@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
-import { MS } from "../motion.ts";
+import { MS } from "./motion.ts";
 
-import type { FlyoutState } from "../sidebar-types.ts";
+import type { FlyoutState } from "./sidebar-types.ts";
 import type { SidebarItemDef } from "./types.ts";
 
 type Options = {

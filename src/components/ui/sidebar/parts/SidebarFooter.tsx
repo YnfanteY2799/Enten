@@ -1,7 +1,7 @@
 import { FOCUS_RING, FOOTER, FOOTER_TOOLS, PALETTE_BTN, SEASON_LABEL, ICON_HOVER, tapProp } from "../utils/chrome.ts";
 import { CommandIcon, GearSixIcon, MoonIcon, SunIcon } from "@phosphor-icons/react";
 import SidebarIconButton from "./SidebarIconButton.tsx";
-import TransferReadout from "../TransferReadout.tsx";
+import TransferReadout from "./TransferReadout.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { m } from "motion/react";
 

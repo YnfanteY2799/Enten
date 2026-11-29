@@ -1,4 +1,4 @@
-import NavBadge from "./NavBadge.tsx";
+import NavBadge from "../parts/NavBadge.tsx";
 import {
 	BooksIcon,
 	HouseIcon,
@@ -9,7 +9,7 @@ import {
 	MagnifyingGlassIcon,
 } from "@phosphor-icons/react";
 
-import type { SidebarItemDef } from "./utils/types.ts";
+import type { SidebarItemDef } from "./types.ts";
 
 /** Enten's default sidebar items, matching the planned app routes. */
 export function defaultNav(opts?: { downloadCount?: number; syncConflicts?: number; sourceFailing?: boolean }): Array<SidebarItemDef> {

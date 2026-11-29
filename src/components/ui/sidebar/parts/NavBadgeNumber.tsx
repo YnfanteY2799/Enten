@@ -1,7 +1,7 @@
 import { BADGE_NUM, BADGE_NUM_WRAP } from "../utils/chrome.ts";
 import { AnimatePresence, m } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
-import { EASE_OUT } from "../motion.ts";
+import { EASE_OUT } from "../utils/motion.ts";
 
 import type { ReactNode } from "react";
 

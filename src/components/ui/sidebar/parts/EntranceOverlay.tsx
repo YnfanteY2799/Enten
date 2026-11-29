@@ -1,7 +1,7 @@
 import { m } from "motion/react";
-import { ENTER_INK, ENTER_KATANA, ENTER_NEON, ENTER_SHOJI, ENTER_SLASH } from "./utils/chrome.ts";
-import { EASE_OUT } from "./motion.ts";
-import { useEntrance } from "./utils/entrance.ts";
+import { ENTER_INK, ENTER_KATANA, ENTER_NEON, ENTER_SHOJI, ENTER_SLASH } from "../utils/chrome.ts";
+import { EASE_OUT } from "../utils/motion.ts";
+import { useEntrance } from "../utils/entrance.ts";
 
 import type { ReactNode } from "react";
 

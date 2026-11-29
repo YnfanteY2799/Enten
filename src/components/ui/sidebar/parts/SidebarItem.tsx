@@ -1,13 +1,13 @@
 import { cloneElement, isValidElement, useRef, useState, type PointerEvent, type ReactElement, type ReactNode } from "react";
-import { FOCUS_RING, NAV_ICON, NAV_ITEM, tapProp } from "./utils/chrome.ts";
+import { FOCUS_RING, NAV_ICON, NAV_ITEM, tapProp } from "../utils/chrome.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
-import SidebarItemWash from "./parts/SidebarItemWash.tsx";
-import useFineHover from "./utils/useFineHover.ts";
-import { useRoleEnter } from "./utils/entrance.ts";
+import SidebarItemWash from "./SidebarItemWash.tsx";
+import useFineHover from "../utils/useFineHover.ts";
+import { useRoleEnter } from "../utils/entrance.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 
-import type { SidebarItemProps } from "./sidebar-types.ts";
-import type { NavBadgeProps } from "./sidebar-types.ts";
+import type { SidebarItemProps } from "../utils/sidebar-types.ts";
+import type { NavBadgeProps } from "../utils/sidebar-types.ts";
 
 /**
  * One sidebar row: icon, label, optional badge, hover wash and pointer sheen.

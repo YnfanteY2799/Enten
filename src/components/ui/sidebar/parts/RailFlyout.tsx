@@ -1,12 +1,12 @@
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
-import FlyoutChrome from "./parts/FlyoutChrome.tsx";
-import { FLYOUT_GLASS } from "./utils/chrome.ts";
-import GooFlyout from "./parts/GooFlyout.tsx";
+import FlyoutChrome from "./FlyoutChrome.tsx";
+import { FLYOUT_GLASS } from "../utils/chrome.ts";
+import GooFlyout from "./GooFlyout.tsx";
 import { useId, type ReactNode } from "react";
-import { EASE_OUT } from "./motion.ts";
+import { EASE_OUT } from "../utils/motion.ts";
 
-import type { FlyoutState } from "./sidebar-types.ts";
-import type { SidebarData } from "./utils/types.ts";
+import type { FlyoutState } from "../utils/sidebar-types.ts";
+import type { SidebarData } from "../utils/types.ts";
 
 type RailFlyoutProps = {
 	/** Keyboard / reduced-motion: fade only, no droplet travel. */

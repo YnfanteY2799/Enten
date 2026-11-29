@@ -1,11 +1,11 @@
 import { FLYOUT_BLOB, FLYOUT_GOO, FLYOUT_GOO_SURFACE, FLYOUT_ROOT, FLYOUT_SEED } from "../utils/chrome.ts";
 import { useRef, useState, type ReactNode } from "react";
 import FlyoutChrome from "./FlyoutChrome.tsx";
-import GooFilter from "../GooFilter.tsx";
-import { DURATION } from "../motion.ts";
+import GooFilter from "./GooFilter.tsx";
+import { DURATION } from "../utils/motion.ts";
 import { m } from "motion/react";
 
-import type { FlyoutState } from "../sidebar-types.ts";
+import type { FlyoutState } from "../utils/sidebar-types.ts";
 import type { SidebarData } from "../utils/types.ts";
 
 type GooFlyoutProps = {

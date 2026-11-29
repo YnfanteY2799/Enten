@@ -2,7 +2,7 @@ import { BRAND, FOCUS_RING, ICON_BTN, ICON_HOVER, SIDEBAR_HEADER, tapProp } from
 import { SidebarSimpleIcon } from "@phosphor-icons/react";
 import { cn } from "@/utils/functions/helpers.ts";
 import { m } from "motion/react";
-import Enso from "../Enso.tsx";
+import Enso from "./Enso.tsx";
 
 import type { Mode } from "../utils/types.ts";
 import type { ReactNode } from "react";

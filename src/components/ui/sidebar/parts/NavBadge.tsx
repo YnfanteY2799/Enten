@@ -1,10 +1,10 @@
-import { BADGE, BADGE_DOT, BADGE_WARN } from "./utils/chrome.ts";
-import NavBadgeNumber from "./parts/NavBadgeNumber.tsx";
+import { BADGE, BADGE_DOT, BADGE_WARN } from "../utils/chrome.ts";
+import NavBadgeNumber from "./NavBadgeNumber.tsx";
 import { m, useReducedMotion } from "motion/react";
-import { useEntrance } from "./utils/entrance.ts";
-import { EASE_OUT } from "./motion.ts";
+import { useEntrance } from "../utils/entrance.ts";
+import { EASE_OUT } from "../utils/motion.ts";
 
-import type { NavBadgeProps } from "./sidebar-types.ts";
+import type { NavBadgeProps } from "../utils/sidebar-types.ts";
 import type { ReactNode } from "react";
 import { cn } from "@/utils/functions/helpers.ts";
 
