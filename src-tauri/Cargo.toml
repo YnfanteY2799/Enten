@@ -1,8 +1,8 @@
 [package]
 name = "enten-app"
 version = "0.1.0"
-description = "A Tauri App"
-authors = ["you"]
+description = "Enten is a clean, motion-rich desktop and mobile app for finding, downloading and organizing anime and manga torrents, with separate libraries for each and community-made sources."
+authors = ["YnfanteY2799"]
 edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
