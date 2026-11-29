@@ -39,7 +39,13 @@ export const BIRD_PARTS = [B_SHADOW, B_BODY, B_BACK, B_HEAD, B_FACE, B_BEAK, B_W
 export const birdPart = (b: number) => {
 	let best = B_BODY;
 	let bd = 1e9;
-	for (const p of BIRD_PARTS) if (Math.abs(p - b) < bd) ((bd = Math.abs(p - b)), (best = p));
+	for (const p of BIRD_PARTS) {
+		const d = Math.abs(p - b);
+		if (d < bd) {
+			bd = d;
+			best = p;
+		}
+	}
 	return best;
 };
 

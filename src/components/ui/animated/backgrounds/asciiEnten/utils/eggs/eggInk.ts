@@ -61,7 +61,9 @@ export function createEggInk(env: { orbitGeom: FishPopulation["orbitGeom"]; ente
 				swDraw = 1;
 				if (swIdx.length !== nCells) swIdx = new Int32Array(nCells);
 				swIdx.fill(-1);
-				sword.cells.forEach((sc, k) => (swIdx[sc.i] = k));
+				sword.cells.forEach((sc, k) => {
+					swIdx[sc.i] = k;
+				});
 			}
 		}
 		// the sword: inked in from the pommel to the tip once the three kanji are drawn, then a glint runs down the blade now and then
@@ -79,7 +81,9 @@ export function createEggInk(env: { orbitGeom: FishPopulation["orbitGeom"]; ente
 				swNail = n;
 				for (const sc of sword.cells) swIdx[sc.i] = -1;
 				sword = entenNailed(swGeom, koiHalf(), e, n, cw, ch, cols, rows);
-				sword.cells.forEach((sc, k) => (swIdx[sc.i] = k));
+				sword.cells.forEach((sc, k) => {
+					swIdx[sc.i] = k;
+				});
 			}
 		}
 		return { finOn, swT, swOn, glintPos };

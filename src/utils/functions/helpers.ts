@@ -70,7 +70,9 @@ export function groupBy<T, K extends PropertyKey>(arr: Array<T>, key: (item: T) 
 	const groups = {} as Record<K, Array<T>>;
 	for (const item of arr) {
 		const groupKey = key(item);
-		(groups[groupKey] ??= []).push(item);
+		const bucket = groups[groupKey] ?? [];
+		bucket.push(item);
+		groups[groupKey] = bucket;
 	}
 	return groups;
 }
