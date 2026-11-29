@@ -1,7 +1,5 @@
-import { clamp, wrapAngle } from "./math.ts";
-import type { Bubble, DecorConfig, Petal, Pond, Ripple } from "./pondTypes.ts";
-import type { Dragonfly } from "./simTypes.ts";
-import type { SafeArea } from "./types.ts";
+import { clamp, wrapAngle } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
+import type { Bubble, DecorConfig, Petal, Pond, Ripple, Dragonfly, SafeArea } from "@/components/ui/animated/backgrounds/asciiEnten/utils/types.ts";
 
 /** What the pond's small life needs from the scene. */
 export interface PondLifeEnv {

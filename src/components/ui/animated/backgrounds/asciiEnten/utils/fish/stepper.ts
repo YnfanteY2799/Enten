@@ -1,12 +1,10 @@
-import { bodyUpdate, pickWaypoint, startle, stepFish } from "./fishSim.ts";
-import { clamp, wrapAngle } from "./math.ts";
+import { bodyUpdate, pickWaypoint, startle, stepFish } from "./sim.ts";
+import { clamp, wrapAngle } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
 import { isShark } from "./species.ts";
-import type { Fish, Obstacle, World } from "./fishTypes.ts";
-import type { FishPopulation } from "./fishPopulation.ts";
-import type { Counts } from "./simTypes.ts";
-import type { LiveValues } from "./startAsciiSharks.ts";
-import type { Pond } from "./pondTypes.ts";
-import type { FishSpecies } from "./types.ts";
+import type { Fish, Obstacle, World } from "./species.ts";
+import type { FishPopulation } from "./population.ts";
+import type { Counts, Pond, FishSpecies } from "@/components/ui/animated/backgrounds/asciiEnten/utils/types.ts";
+import type { LiveValues } from "@/components/ui/animated/backgrounds/asciiEnten/utils/startAsciiSharks.ts";
 
 /** What the fish steppers need from the scene. */
 export interface FishStepperEnv {

@@ -113,9 +113,6 @@ export interface FishingEggOptions {
 	petalMs?: number;
 }
 
-/** @deprecated the kanji formation egg was replaced by the blades egg; use `BladesEggOptions` */
-export type KanjiEggOptions = BladesEggOptions;
-
 /** Reported through `onEasterEgg` when an easter egg starts or ends (e.g. to fade your heading a little). */
 export interface EasterEggEvent {
 	egg: "blades" | "enten-finale" | "fishing";
@@ -207,8 +204,6 @@ export interface AsciiSharksProps {
 	 * after the next idle. Default: on for variant="medium" (see FishingEggOptions.trigger). false turns it off.
 	 */
 	fishingEgg?: boolean | FishingEggOptions;
-	/** @deprecated renamed to `bladesEgg` (still read when `bladesEgg` is not set) */
-	kanjiEgg?: boolean | BladesEggOptions;
 	/**
 	 * Fish can be picked up and dragged with the pointer or a finger (needs `interactive`). Default true.
 	 * Where there is no fish, clicks and taps go through to the page as usual.
@@ -290,4 +285,144 @@ export type RGB = [number, number, number];
 export interface WaterSnapshot {
 	water: AsciiSharksProps["water"];
 	waterIntensity: WaterIntensity;
+}
+
+/** Counts and sizes parsed from `countsKey`; a change rebuilds (or reconciles) the fish. */
+export interface Counts {
+	koi: number;
+	sharks: number;
+	ghosts: number;
+	enten: boolean;
+	schools: number;
+	extra: Array<number>;
+	schoolSize: number;
+	sharkScale: number;
+	entenKoi: ReadonlyArray<KoiVariety> | null;
+}
+
+export interface Dragonfly {
+	x: number;
+	y: number;
+	tx: number;
+	ty: number;
+	heading: number;
+	rest: number;
+	phase: number;
+}
+
+/** A ripple ring on the water surface. */
+export interface Wave {
+	x: number;
+	y: number;
+	age: number;
+	life: number;
+	ringSpeed: number;
+	amp: number;
+}
+
+/** High water: a splash droplet thrown from a click. */
+export interface Drop {
+	x: number;
+	y: number;
+	vx: number;
+	vy: number;
+	z: number;
+	vz: number;
+}
+
+export interface Lily {
+	x: number;
+	y: number;
+	r: number;
+	rot: number;
+	phase: number;
+	/** colour = petal flag; bloom ≥ 0: the flower slowly opens and closes (phase), −1 = always open */
+	flower: null | { r: number; color: number; dx: number; dy: number; rot: number; bloom: number };
+}
+
+export interface Reed {
+	x: number;
+	y: number;
+	len: number;
+	lean: number;
+	phase: number;
+	cattail: boolean;
+}
+
+export interface Lantern {
+	x: number;
+	y: number;
+	s: number;
+}
+
+export interface Petal {
+	x: number;
+	y: number;
+	rot: number;
+	vr: number;
+	color: number;
+	age: number;
+	life: number;
+	phase: number;
+}
+
+export interface Rock {
+	x: number;
+	y: number;
+	rx: number;
+	ry: number;
+	rot: number;
+	shade: number;
+}
+
+export interface Bubble {
+	x: number;
+	y: number;
+	vy: number;
+	phase: number;
+	age: number;
+	life: number;
+}
+
+export interface Ripple {
+	x: number;
+	y: number;
+	r0: number;
+	age: number;
+}
+
+export interface Pond {
+	/** 0 none, 1 small, 2 medium, 3 full */
+	level: number;
+	lilies: Array<Lily>;
+	reeds: Array<Reed>;
+	rocks: Array<Rock>;
+	seaweed: Array<Reed>;
+	moss: Array<Rock>;
+	lantern: Lantern | null;
+	caustics: boolean;
+	sources: Array<[number, number]>;
+}
+
+export const EMPTY_POND: Pond = {
+	level: 0,
+	lilies: [],
+	reeds: [],
+	rocks: [],
+	seaweed: [],
+	moss: [],
+	lantern: null,
+	caustics: false,
+	sources: [],
+};
+
+export type DecorConfig = Required<Omit<PondDecorations, "level">> & { level: number };
+
+/** An ellipse band kept clear of decorations (the Enten orbit). */
+export interface Ring {
+	cx: number;
+	cy: number;
+	rx: number;
+	ry: number;
+	pad: number;
 }

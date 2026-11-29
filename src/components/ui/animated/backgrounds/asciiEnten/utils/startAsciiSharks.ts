@@ -1,23 +1,37 @@
 import { FIN_SWORD_AT } from "./finale.ts";
 import { mulberry32 } from "./math.ts";
-import { layoutPond } from "./pond.ts";
-import { createEntenEgg } from "./entenEgg.ts";
-import { createBladesEgg, type BladeId } from "./bladesEgg.ts";
+import { layoutPond } from "@/components/ui/animated/backgrounds/asciiEnten/utils/scene/pond.ts";
+import { createEntenEgg } from "@/components/ui/animated/backgrounds/asciiEnten/utils/eggs/entenEgg.ts";
+import { createBladesEgg } from "@/components/ui/animated/backgrounds/asciiEnten/utils/blades/bladesEgg.ts";
+import type { BladeId } from "@/components/ui/animated/backgrounds/asciiEnten/utils/blades/bladesEgg.ts";
 import { createGrab } from "./grab.ts";
-import { createFishingEgg } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fishingEgg.ts";
-import { createFishPopulation } from "./fishPopulation.ts";
-import { createSceneRenderer } from "./sceneRenderer.ts";
-import { createFishStepper } from './fishStepper.ts';
-import { createPondLife } from "./pondLife.ts";
-import { createWaterSurface } from "./waterSurface.ts";
-import { createFrogSystem, type FrogSite } from "./frogSystem.ts";
-import { EMPTY_POND } from "./pondTypes.ts";
+import { createFishingEgg } from "@/components/ui/animated/backgrounds/asciiEnten/utils/eggs/fishingEgg.ts";
+import { createFishPopulation } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/population.ts";
+import { createSceneRenderer } from "@/components/ui/animated/backgrounds/asciiEnten/utils/scene/sceneRenderer.ts";
+import { createFishStepper } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/stepper.ts";
+import { createPondLife } from "@/components/ui/animated/backgrounds/asciiEnten/utils/scene/pondLife.ts";
+import { createWaterSurface } from "@/components/ui/animated/backgrounds/asciiEnten/utils/scene/waterSurface.ts";
+import { createFrogSystem } from "@/components/ui/animated/backgrounds/asciiEnten/utils/scene/frogSystem.ts";
+import type { FrogSite } from "@/components/ui/animated/backgrounds/asciiEnten/utils/scene/frogSystem.ts";
 
-import type { Counts, Dragonfly } from "./simTypes.ts";
-import type { Bubble, DecorConfig, Petal, Pond, Ring, Ripple } from "./pondTypes.ts";
-import type { Fish, Obstacle, School } from "./fishTypes.ts";
+import { EMPTY_POND } from "./types.ts";
+
+import type {
+	Counts,
+	Dragonfly,
+	Bubble,
+	DecorConfig,
+	Petal,
+	Pond,
+	Ring,
+	Ripple,
+	SafeArea,
+	FishSpecies,
+	EasterEggEvent,
+	AsciiSharksProps,
+} from "./types.ts";
+import type { Fish, Obstacle, School } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/species.ts";
 import type { MutableRefObject } from "react";
-import type { SafeArea, FishSpecies, EasterEggEvent, AsciiSharksProps } from "./types.ts";
 
 /** Samples per cell along each axis in the offscreen fields. */
 /** Props that may change at runtime without restarting the sim. */
@@ -193,7 +207,9 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 		for (const r of pond.rocks) if (Math.max(r.rx, r.ry) >= 13) sites.push({ x: r.x, y: r.y - r.ry * 0.15, lily: null });
 		// on screen, and never two spots so close that two frogs would overlap
 		frogSystem.reset(
-			sites.filter((p, k) => p.x > 20 && p.y > 20 && p.x < W - 20 && p.y < H - 20 && sites.slice(0, k).every((q) => Math.hypot(q.x - p.x, q.y - p.y) > 60)),
+			sites.filter(
+				(p, k) => p.x > 20 && p.y > 20 && p.x < W - 20 && p.y < H - 20 && sites.slice(0, k).every((q) => Math.hypot(q.x - p.x, q.y - p.y) > 60),
+			),
 		);
 	};
 
@@ -356,7 +372,16 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 		blades.click(id);
 		return true;
 	};
-	const grab = createGrab({ canvas, live, rand, fish: () => fish, addWave, splash, onActive: () => (lastActive = performance.now()), claim: claimBlade });
+	const grab = createGrab({
+		canvas,
+		live,
+		rand,
+		fish: () => fish,
+		addWave,
+		splash,
+		onActive: () => (lastActive = performance.now()),
+		claim: claimBlade,
+	});
 
 	const step = (dt: number, speedMul: number) => {
 		t += dt;
@@ -459,7 +484,16 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 				theme: blades.theme,
 				themeW: { ...blades.themeW },
 				effects: blades.effects.map((e) => e.id),
-				slots: blades.slots().map((sl) => ({ id: sl.id, ex: Math.round(sl.ex), ey: Math.round(sl.ey), cx: Math.round(sl.cx), cy: Math.round(sl.cy), L: Math.round(sl.L) })),
+				slots: blades
+					.slots()
+					.map((sl) => ({
+						id: sl.id,
+						ex: Math.round(sl.ex),
+						ey: Math.round(sl.ey),
+						cx: Math.round(sl.cx),
+						cy: Math.round(sl.cy),
+						L: Math.round(sl.L),
+					})),
 			}),
 			/** a blade's click effect now (as if clicked; three in a row on one blade theme the pond) */
 			bladeClick: (id: BladeId) => blades.click(id),

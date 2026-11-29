@@ -1,12 +1,11 @@
-import { makeFish, pickWaypoint, placement } from "./fishSim.ts";
-import { BF_BODY, BF_MAX } from "./fishDraw.ts";
-import { clamp, lerp } from "./math.ts";
-import { DEFAULT_ENTEN_KOI } from "./presets.ts";
+import { makeFish, pickWaypoint, placement } from "./sim.ts";
+import { BF_BODY, BF_MAX } from "./draw.ts";
+import { clamp, lerp } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
+import { DEFAULT_ENTEN_KOI } from "@/components/ui/animated/backgrounds/asciiEnten/utils/presets.ts";
 import { NEW_SPECIES, isShark } from "./species.ts";
-import type { Fish, School } from "./fishTypes.ts";
-import type { Counts } from "./simTypes.ts";
-import type { LiveValues, SimState } from "./startAsciiSharks.ts";
-import type { FishSpecies, KoiVariety } from "./types.ts";
+import type { Fish, School } from "./species.ts";
+import type { Counts, FishSpecies, KoiVariety } from "@/components/ui/animated/backgrounds/asciiEnten/utils/types.ts";
+import type { LiveValues, SimState } from "@/components/ui/animated/backgrounds/asciiEnten/utils/startAsciiSharks.ts";
 
 /** What the population needs from the scene. */
 export interface FishPopulationEnv {

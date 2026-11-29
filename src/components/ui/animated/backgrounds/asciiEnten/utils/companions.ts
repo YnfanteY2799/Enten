@@ -1,12 +1,15 @@
+import { B_BACK, B_BEAK, B_BODY, B_HEAD, B_PRIMARY, B_SHADOW, B_TAIL, B_WING, BIRD_SCALE } from "./bird.ts";
+import type { Bird } from "./bird.ts";
+import { fxPut } from "@/components/ui/animated/backgrounds/asciiEnten/utils/eggs/eggs.ts";
+import type { FxBuf } from "@/components/ui/animated/backgrounds/asciiEnten/utils/eggs/eggs.ts";
+import { clamp, smoothstep, wrapAngle } from "./math.ts";
+import type { RGB } from "./types.ts";
+
 /**
  * The blades egg's companions, one per blade: the pheasant (Enten) and a crow (Tobimune) perch on their hilts and are
  * drawn in the bird field; a butterfly (Magatsumi), a storm cloud with its lightning (Cloud Gouger) and a lily
  * (Koyoi) are painted straight into the effect buffer, cell by cell.
  */
-import { B_BACK, B_BEAK, B_BODY, B_HEAD, B_PRIMARY, B_SHADOW, B_TAIL, B_WING, BIRD_SCALE, type Bird } from "@/components/ui/animated/backgrounds/asciiEnten/utils/bird.ts";
-import { fxPut, type FxBuf } from "@/components/ui/animated/backgrounds/asciiEnten/utils/eggs.ts";
-import { clamp, smoothstep, wrapAngle } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
-import type { RGB } from "@/components/ui/animated/backgrounds/asciiEnten/utils/types.ts";
 
 // ---------------------------------------------------------------- perching birds (pheasant, crow)
 

@@ -1,7 +1,6 @@
-import type { Fish, World } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fishTypes.ts";
+import { P_BLACK, P_RED, P_WHITE, SHAPES, isShark, koiLike, MODE_AMP, MOTION } from "./species.ts";
+import type { Fish, World } from "./species.ts";
 import { clamp, lerp, wrapAngle } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
-import { P_BLACK, P_RED, P_WHITE, SHAPES, isShark, koiLike } from "@/components/ui/animated/backgrounds/asciiEnten/utils/species.ts";
-import { MODE_AMP, MOTION } from "@/components/ui/animated/backgrounds/asciiEnten/utils/speciesMotion.ts";
 import type { FishSpecies, KoiVariety } from "@/components/ui/animated/backgrounds/asciiEnten/utils/types.ts";
 
 export function prefillPath(f: Fish, rand: () => number, bendAmount: number) {

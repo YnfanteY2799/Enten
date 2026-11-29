@@ -1,4 +1,4 @@
-import type { AsciiSharksVariant, FishSpecies, KoiVariety, NewFishSpecies, SafeArea } from "../utils/types.ts";
+import type { AsciiSharksVariant, FishSpecies, KoiVariety, NewFishSpecies, SafeArea } from "./types.ts";
 
 type TVariantPresets = Record<
 	AsciiSharksVariant,

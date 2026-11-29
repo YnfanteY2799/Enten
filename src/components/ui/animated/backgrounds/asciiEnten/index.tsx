@@ -1,7 +1,7 @@
 import { startAsciiSharks } from "./utils/startAsciiSharks.ts";
 import { useEffect, useRef, type ReactNode } from "react";
-import { NEW_SPECIES } from "./utils/species.ts";
-import { resolveDecor } from "./utils/pond.ts";
+import { NEW_SPECIES } from "./utils/fish/species.ts";
+import { resolveDecor } from "./utils/scene/pond.ts";
 import {
 	DEFAULT_ENTEN_KOI,
 	DEFAULT_ACCENTS,
@@ -54,7 +54,6 @@ export default function AsciiSharks(props: AsciiSharksProps): ReactNode {
 		entenSpeed = 62,
 		entenDirection = "cw",
 		bladesEgg,
-		kanjiEgg,
 		fishingEgg,
 		onEasterEgg,
 		species = DEFAULT_SPECIES,
@@ -126,8 +125,7 @@ export default function AsciiSharks(props: AsciiSharksProps): ReactNode {
 		entenRadius,
 		appearOnIdle,
 		easterEgg,
-		// `kanjiEgg` is the deprecated name of `bladesEgg`
-		bladesEgg: bladesEgg ?? kanjiEgg,
+		bladesEgg,
 		fishingEgg,
 		grabbable,
 		eggEndsOn,

@@ -1,13 +1,14 @@
+import { startle } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/sim.ts";
+import { clamp } from "./math.ts";
+import type { Fish } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/species.ts";
+import type { LiveValues } from "./startAsciiSharks.ts";
+
 /**
  * Grabbable fish: press on a fish to pick it up, drag it around (it trails from where it was held, wriggling and
  * flicking its tail), let go and it lands with a splash and darts off. An Enten koi swims back to its slot on the
  * ring. Listens on the window (the canvas is a background that lets clicks through): a press that misses every fish,
  * or lands on a link / button / field, is left alone for the page.
  */
-import { startle } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fishSim.ts";
-import { clamp } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
-import type { Fish } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fishTypes.ts";
-import type { LiveValues } from "@/components/ui/animated/backgrounds/asciiEnten/utils/startAsciiSharks.ts";
 
 /** points along the held body (head first) */
 const N = 14;

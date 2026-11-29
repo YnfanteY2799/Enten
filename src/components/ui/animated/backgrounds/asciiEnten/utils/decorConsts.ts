@@ -1,4 +1,4 @@
-import type { RGB } from "@/components/ui/animated/backgrounds/asciiEnten/utils/types.ts";
+import type { RGB } from "./types.ts";
 
 // decoration kinds, stored ×KIND_STEP in the green channel of the decor fields
 export const KIND_STEP = 24;

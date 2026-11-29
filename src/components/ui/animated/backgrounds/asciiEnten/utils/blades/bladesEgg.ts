@@ -1,3 +1,14 @@
+import { ENTEN, KOYOI, KUREGUMO, MAGATSUMI, NAIL_SUB, TOBIMUNE, bladeAxis } from "./bladeArt.ts";
+import type { BladeProfile } from "./bladeArt.ts";
+import { EFFECT_DUR } from "./bladeEffects.ts";
+import { leavePercher, makeBolt, makeDrifter, makePercher, stepDrifter, stepPercher } from "@/components/ui/animated/backgrounds/asciiEnten/utils/companions.ts";
+import type { Bolt, Drifter, Percher } from "@/components/ui/animated/backgrounds/asciiEnten/utils/companions.ts";
+import { bodyUpdate, makeFish, placement } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/sim.ts";
+import { clamp, wrapAngle } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
+import type { Fish } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/species.ts";
+import type { Counts, BladesEggOptions, EasterEggEvent } from "@/components/ui/animated/backgrounds/asciiEnten/utils/types.ts";
+import type { LiveValues } from "@/components/ui/animated/backgrounds/asciiEnten/utils/startAsciiSharks.ts";
+
 /**
  * The Kagurabachi blades egg (variant "full" by default): after a pause rainbow fish swim in; ten seconds later the
  * five enchanted blades ink in, nailed point-down into the pond around the screen, each with its companion, and the
@@ -7,25 +18,6 @@
  * companions leave, fish swim off, the theme eases back); the next idle starts it again.
  * The state lives here; bladesInk.ts paints it (bladeEffects.ts the effects, bladeThemes.ts the themes).
  */
-import { ENTEN, KOYOI, KUREGUMO, MAGATSUMI, NAIL_SUB, TOBIMUNE, bladeAxis, type BladeProfile } from "@/components/ui/animated/backgrounds/asciiEnten/utils/bladeArt.ts";
-import { EFFECT_DUR } from "@/components/ui/animated/backgrounds/asciiEnten/utils/bladeEffects.ts";
-import {
-	type Bolt,
-	type Drifter,
-	type Percher,
-	leavePercher,
-	makeBolt,
-	makeDrifter,
-	makePercher,
-	stepDrifter,
-	stepPercher,
-} from "@/components/ui/animated/backgrounds/asciiEnten/utils/companions.ts";
-import { bodyUpdate, makeFish, placement } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fishSim.ts";
-import { clamp, wrapAngle } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
-import type { Fish } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fishTypes.ts";
-import type { Counts } from "@/components/ui/animated/backgrounds/asciiEnten/utils/simTypes.ts";
-import type { LiveValues } from "@/components/ui/animated/backgrounds/asciiEnten/utils/startAsciiSharks.ts";
-import type { BladesEggOptions, EasterEggEvent } from "@/components/ui/animated/backgrounds/asciiEnten/utils/types.ts";
 
 export type BladeId = "enten" | "magatsumi" | "tobimune" | "koyoi" | "kuregumo";
 

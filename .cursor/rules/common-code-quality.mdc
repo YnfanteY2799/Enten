@@ -1,5 +1,5 @@
 ---
-description: Code quality — equality, truthiness, imports, file names, control flow, JSX conditionals
+description: Code quality — equality, truthiness, imports, file names, file granularity, control flow, JSX conditionals
 globs: **/*.{ts,tsx,js,jsx,mjs,cjs}
 alwaysApply: true
 ---
@@ -144,8 +144,51 @@ Exception: **one** tiny private helper in the same file when it is trivial (glyp
 ```
 
 - Count `function Foo(…): ReactNode` / `function Foo(…): JSX.Element` (and default exports) — not every inner `function` used as a non-UI helper.
-- Shared non-UI logic stays in `*.ts` modules (`bento-motion.ts`, `collectBentoChildren.ts`), not piled into the component file.
-- New work must not grow a god file; when touching one, prefer extracting the piece you need over adding a seventh neighbor.
+- Shared non-UI logic stays in `*.ts` modules grouped by domain (see "File granularity"), not piled into the component file.
+- New work must not grow a god file; when touching one, prefer extracting the piece you need over adding a seventh neighbor. Extract components into `parts/`; extract non-UI logic into the existing domain module before creating a new file.
+
+## File granularity (non-component modules)
+
+Split by **domain**, not by **kind**. A non-component module (`*.ts`) is cohesive:
+one reason to change, holding its own types, constants, helpers, and functions
+together. Components stay governed by "No god files" above.
+
+Create a new file only when at least one is true:
+
+1. It exceeds ~400 lines **and** has a clear seam (distinct responsibility).
+2. It is imported independently by 2+ other modules (genuinely shared).
+3. It crosses a runtime boundary (worker vs main thread, DOM vs pure logic, server vs client).
+4. It needs lazy loading or isolated testing.
+
+Merge files when any is true:
+
+- Under ~80 lines and only used by one sibling.
+- 3+ files share a name prefix (`fish*`, `frog*`, `pond*`): make it one module, or a folder.
+- It only holds types/constants for a single consumer: colocate them there.
+
+Types live next to the code that owns them. A shared `types.ts` per folder is
+allowed only for types used by 3+ modules.
+
+Targets: 150–500 lines per file, ~8–10 files per folder max. Past that, group
+into subfolders by domain. Do **not** add `index.ts` barrels to expose them;
+consumers import the real file (see "Explicit local imports").
+
+Never split just to satisfy a linter or size warning. Split along a domain seam,
+not by extracting arbitrary chunks.
+
+```ts
+// ❌ one concept spread across files by kind
+// fishDraw.ts, fishSim.ts, fishStepper.ts, fishTypes.ts, fishPopulation.ts
+
+// ✅ one domain module (types, constants, sim, draw together)
+// fish.ts
+
+// ✅ if fish.ts outgrows ~500 lines, split along a domain seam, in a folder
+// fish/sim.ts, fish/draw.ts
+
+// ✅ consumer imports the real file
+import { stepFish } from "@/components/ui/animated/background/utils/fish.ts";
+```
 
 ## Ternary for picks, `if` for guards
 

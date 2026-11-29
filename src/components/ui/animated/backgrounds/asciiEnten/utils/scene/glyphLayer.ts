@@ -1,9 +1,8 @@
-import { DECOR_GLYPHS, DECOR_TINT, K_CATTAIL, K_CENTER, K_LILY, K_MOSS, K_PETAL, K_ROCK, REED_GLYPHS, SUBCELL_GLYPHS } from "./decorConsts.ts";
-import { FX_CHARS, FX_INKS } from "./eggs.ts";
-import { FIN_TINT } from "./finale.ts";
-import { FROG_GLYPHS } from "./frogs.ts";
-import { clamp } from "./math.ts";
-import { packColor } from "./packColor.ts";
+import { DECOR_GLYPHS, DECOR_TINT, K_CATTAIL, K_CENTER, K_LILY, K_MOSS, K_PETAL, K_ROCK, REED_GLYPHS, SUBCELL_GLYPHS } from "@/components/ui/animated/backgrounds/asciiEnten/utils/decorConsts.ts";
+import { FX_CHARS, FX_INKS } from "@/components/ui/animated/backgrounds/asciiEnten/utils/eggs/eggs.ts";
+import { FIN_TINT } from "@/components/ui/animated/backgrounds/asciiEnten/utils/finale.ts";
+import { FROG_GLYPHS } from "./frogSprites.ts";
+import { clamp, packColor } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
 
 export interface GlyphSet {
 	dense: string;

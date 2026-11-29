@@ -1,21 +1,7 @@
-import { sampleSpine } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fishSim.ts";
-import type { Fish } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fishTypes.ts";
+import { sampleSpine } from "./sim.ts";
+import { FLAG_FIN, KOI_VARIETIES, P_BLACK, P_GOLD, P_WHITE, RAINBOW_BANDS, SHAPES, bodyHalfWidth, isShark, koiLike, rainbowFlag, speciesG, MOTION } from "./species.ts";
+import type { Fish } from "./species.ts";
 import { clamp, lerp, smoothstep } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
-import {
-	FLAG_FIN,
-	KOI_VARIETIES,
-	P_BLACK,
-	P_GOLD,
-	P_WHITE,
-	RAINBOW_BANDS,
-	SHAPES,
-	bodyHalfWidth,
-	isShark,
-	koiLike,
-	rainbowFlag,
-	speciesG,
-} from "@/components/ui/animated/backgrounds/asciiEnten/utils/species.ts";
-import { MOTION } from "@/components/ui/animated/backgrounds/asciiEnten/utils/speciesMotion.ts";
 
 export const SPINE_N = 30;
 export const SPINE_MAX = 0.9;

@@ -1,23 +1,6 @@
-import {
-	KIND_STEP,
-	K_CATTAIL,
-	K_CAUSTIC,
-	K_CENTER,
-	K_LILY,
-	K_MOSS,
-	K_PETAL,
-	K_REED,
-	K_RIPPLE,
-	K_ROCK,
-	K_SEAWEED,
-	PETAL_LAVENDER,
-	PETAL_PINK,
-	PETAL_WHITE,
-	PETAL_YELLOW,
-} from "@/components/ui/animated/backgrounds/asciiEnten/utils/decorConsts.ts";
+import { KIND_STEP, K_CATTAIL, K_CAUSTIC, K_CENTER, K_LILY, K_MOSS, K_PETAL, K_REED, K_RIPPLE, K_ROCK, K_SEAWEED, PETAL_LAVENDER, PETAL_PINK, PETAL_WHITE, PETAL_YELLOW } from "@/components/ui/animated/backgrounds/asciiEnten/utils/decorConsts.ts";
 import { clamp, mulberry32, smoothstep } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
-import type { DecorConfig, Lantern, Lily, Petal, Pond, Reed, Ring, Ripple, Rock } from "@/components/ui/animated/backgrounds/asciiEnten/utils/pondTypes.ts";
-import type { DecorationVariant, PondDecorations, SafeArea } from "@/components/ui/animated/backgrounds/asciiEnten/utils/types.ts";
+import type { DecorConfig, Lantern, Lily, Petal, Pond, Reed, Ring, Ripple, Rock, DecorationVariant, PondDecorations, SafeArea } from "@/components/ui/animated/backgrounds/asciiEnten/utils/types.ts";
 
 export const DECOR_LEVEL = { none: 0, small: 1, medium: 2, full: 3 } as const;
 

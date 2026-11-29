@@ -1,3 +1,11 @@
+import { boltLight, cells, makeBolt, paintBolt } from "@/components/ui/animated/backgrounds/asciiEnten/utils/companions.ts";
+import type { Bolt } from "@/components/ui/animated/backgrounds/asciiEnten/utils/companions.ts";
+import { fxPut } from "@/components/ui/animated/backgrounds/asciiEnten/utils/eggs/eggs.ts";
+import type { FxBuf } from "@/components/ui/animated/backgrounds/asciiEnten/utils/eggs/eggs.ts";
+import { clamp, smoothstep } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
+import type { BladeEffect, BladeId } from "./bladesEgg.ts";
+import type { RGB } from "@/components/ui/animated/backgrounds/asciiEnten/utils/types.ts";
+
 /**
  * The blades egg's click effects: a few seconds over the whole screen, each after its blade's powers.
  *   淵天 Enten     — water bursting up off the pond, the three spirit goldfish (Kuro, Aka, Nishiki) sweeping across, Kuro's flying slash
@@ -7,11 +15,6 @@
  *   刳雲 Kuregumo  — a cloud dragon sweeping across the sky, lightning striking the pond around it
  * `paint` writes glyphs and tiles into an effect buffer (over everything); `post` adds a light wash over the frame.
  */
-import { boltLight, cells, makeBolt, paintBolt, type Bolt } from "@/components/ui/animated/backgrounds/asciiEnten/utils/companions.ts";
-import { fxPut, type FxBuf } from "@/components/ui/animated/backgrounds/asciiEnten/utils/eggs.ts";
-import { clamp, smoothstep } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
-import type { BladeEffect, BladeId } from "@/components/ui/animated/backgrounds/asciiEnten/utils/bladesEgg.ts";
-import type { RGB } from "@/components/ui/animated/backgrounds/asciiEnten/utils/types.ts";
 
 /** seconds an effect plays */
 export const EFFECT_DUR = 3.2;

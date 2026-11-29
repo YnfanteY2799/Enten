@@ -1,9 +1,10 @@
-import { FIN_SWORD_AT, FIN_SWORD_REVEAL, FIN_WORDS } from "./finale.ts";
-import { clamp } from "./math.ts";
-import type { SwordLayout } from "./bladeArt.ts";
-import type { FishPopulation } from "./fishPopulation.ts";
+import { FIN_SWORD_AT, FIN_SWORD_REVEAL, FIN_WORDS } from "@/components/ui/animated/backgrounds/asciiEnten/utils/finale.ts";
+import { entenNailed } from "@/components/ui/animated/backgrounds/asciiEnten/utils/blades/bladeArt.ts";
+import { clamp } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
 import { inkCells } from "./eggs.ts";
-import { entenNailed } from "./bladeArt.ts";
+
+import type { FishPopulation } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/population.ts";
+import type { SwordLayout } from "@/components/ui/animated/backgrounds/asciiEnten/utils/blades/bladeArt.ts";
 
 /** seconds after Enten has fully appeared before it is driven point-down into the pond, and how long that takes */
 export const NAIL_AFTER = 2;

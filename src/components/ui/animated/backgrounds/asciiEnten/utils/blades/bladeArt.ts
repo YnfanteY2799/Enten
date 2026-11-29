@@ -1,9 +1,10 @@
+import { clamp } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
+
 /**
  * The enchanted blades drawn in cells: one generic katana layout (a smooth rotated shape sampled 4×4 per cell) and a
  * profile per blade (fittings, wrap, tsuba silhouette, steel and hamon). Enten keeps the approved look from the
  * user's reference photo; the others follow the Kagurabachi wiki (notes/blades.md). The saya is never drawn.
  */
-import { clamp } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
 
 type RGB = readonly [number, number, number];
 

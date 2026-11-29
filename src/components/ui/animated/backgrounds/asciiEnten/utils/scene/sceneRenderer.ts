@@ -1,49 +1,28 @@
-import { FROG_G, FROG_TONGUE_TINT, drawFrogTongue } from "./frogs.ts";
-import { FIN_TINT, POPCOUNT4, FIN_SWORD_REVEAL } from "./finale.ts";
-import { SUB, clamp, hash, hexToRgb } from "./math.ts";
-import { createEggInk } from "./eggInk.ts";
-import { createBladesInk } from "./bladesInk.ts";
-import { fillThemeMix, makeThemeMix } from "@/components/ui/animated/backgrounds/asciiEnten/utils/bladeThemes.ts";
-import { GROUND } from "@/components/ui/animated/backgrounds/asciiEnten/utils/bladeEffects.ts";
-import { CROW_TINT, drawCrow } from "./companions.ts";
-import { createFrogSprites } from "./frogSprites.ts";
-import { createWaterPaint, type RippleRing } from "./waterPaint.ts";
+import { FROG_G, FROG_TONGUE_TINT, drawFrogTongue, createFrogSprites } from "./frogSprites.ts";
+import { FIN_TINT, POPCOUNT4, FIN_SWORD_REVEAL } from "@/components/ui/animated/backgrounds/asciiEnten/utils/finale.ts";
+import { SUB, clamp, hash, hexToRgb, packColor, createSpriteHalo, DECOR_DESAT, DECOR_GLYPH_K, DECOR_LUM, FISH_GLYPH_K, FLOOR_K, GLINT_K, HALO_DECOR, HALO_EGG, EGG, HALO_RING, RIM_LUM, RING_K, WATER_K, desaturate } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
+import { createEggInk } from "@/components/ui/animated/backgrounds/asciiEnten/utils/eggs/eggInk.ts";
+import { createBladesInk, fillThemeMix, makeThemeMix } from "@/components/ui/animated/backgrounds/asciiEnten/utils/blades/bladeThemes.ts";
+import { GROUND } from "@/components/ui/animated/backgrounds/asciiEnten/utils/blades/bladeEffects.ts";
+import { CROW_TINT, drawCrow } from "@/components/ui/animated/backgrounds/asciiEnten/utils/companions.ts";
+import { createWaterPaint } from "./waterPaint.ts";
+import type { RippleRing } from "./waterPaint.ts";
 import { drawOver, drawUnder, strandCode } from "./pond.ts";
-import { drawFish } from "./fishDraw.ts";
-import { packColor } from "./packColor.ts";
+import { drawFish } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/draw.ts";
 import { BLACK, BUBBLE, CAUSTIC, CAUSTIC_LT, CREST_HI, CREST_INK, DRAGON, DROP_INK, FLY_INK, GLINT, REED, RING_INK, RIPPLE, SEAWEED, TONGUE_INK, WATER_INK, WHITE, WING, createGlyphLayer, BIRD_EDGE, BIRD_IRIS } from "./glyphLayer.ts";
-import { drawBird, B_BACK, B_SHADOW, birdPart, B_PRIMARY, B_WINGBAR, B_TAILBAR, BIRD_TINT, B_BEAK, B_BODY, B_FACE, B_HEAD, B_TAIL, B_WING } from "./bird.ts";
-import { SUBCELL_GLYPHS, DECOR_GLYPHS, REED_GLYPHS, RING_GLYPHS, WAVE_TRAINS, DECOR_TINT, K_SEAWEED, petalTint, KIND_STEP, K_CAUSTIC, K_RIPPLE, K_PETAL, K_LILY, K_MOSS, K_REED, K_ROCK, K_CENTER } from "./decorConsts.ts";
-import { P_RED, SHAPES, P_GOLD, KOI_FIN, KOI_BASE, SPECIES_CODE, KOI_FIN_TINT, PATTERN_TINT, SPECIES_STEP, KOI_VARIETIES, RAINBOW_BANDS, rainbowBand, rainbowRgb } from "./species.ts";
-import type { Dragonfly } from "./simTypes.ts";
-import type { Bubble, Petal, Pond, Ripple } from "./pondTypes.ts";
-import type { SwordLayout } from "./bladeArt.ts";
-import type { RGB, SafeArea, WaterSnapshot } from "./types.ts";
-import type { FishPopulation } from "./fishPopulation.ts";
+import { drawBird, B_BACK, B_SHADOW, birdPart, B_PRIMARY, B_WINGBAR, B_TAILBAR, BIRD_TINT, B_BEAK, B_BODY, B_FACE, B_HEAD, B_TAIL, B_WING } from "@/components/ui/animated/backgrounds/asciiEnten/utils/bird.ts";
+import { SUBCELL_GLYPHS, DECOR_GLYPHS, REED_GLYPHS, RING_GLYPHS, WAVE_TRAINS, DECOR_TINT, K_SEAWEED, petalTint, KIND_STEP, K_CAUSTIC, K_RIPPLE, K_PETAL, K_LILY, K_MOSS, K_REED, K_ROCK, K_CENTER } from "@/components/ui/animated/backgrounds/asciiEnten/utils/decorConsts.ts";
+import { P_RED, SHAPES, P_GOLD, KOI_FIN, KOI_BASE, SPECIES_CODE, KOI_FIN_TINT, PATTERN_TINT, SPECIES_STEP, KOI_VARIETIES, RAINBOW_BANDS, rainbowBand, rainbowRgb } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/species.ts";
+import type { Dragonfly, Bubble, Petal, Pond, Ripple, RGB, SafeArea, WaterSnapshot } from "@/components/ui/animated/backgrounds/asciiEnten/utils/types.ts";
+import type { SwordLayout } from "@/components/ui/animated/backgrounds/asciiEnten/utils/blades/bladeArt.ts";
+import type { FishPopulation } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/population.ts";
 import type { FrogSystem } from "./frogSystem.ts";
 import type { WaterSurface } from "./waterSurface.ts";
-import type { EntenEgg } from "./entenEgg.ts";
-import type { BladesEgg } from "./bladesEgg.ts";
-import type { FishingEgg } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fishingEgg.ts";
-import { createFishingInk } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fishingInk.ts";
-import type { LiveValues } from "./startAsciiSharks.ts";
-import { createSpriteHalo } from "@/components/ui/animated/backgrounds/asciiEnten/utils/spriteHalo.ts";
-import {
-	DECOR_DESAT,
-	DECOR_GLYPH_K,
-	DECOR_LUM,
-	FISH_GLYPH_K,
-	FLOOR_K,
-	GLINT_K,
-	HALO_DECOR,
-	HALO_EGG,
-	EGG,
-	HALO_RING,
-	RIM_LUM,
-	RING_K,
-	WATER_K,
-	desaturate,
-} from "@/components/ui/animated/backgrounds/asciiEnten/utils/contrast.ts";
+import type { EntenEgg } from "@/components/ui/animated/backgrounds/asciiEnten/utils/eggs/entenEgg.ts";
+import type { BladesEgg } from "@/components/ui/animated/backgrounds/asciiEnten/utils/blades/bladesEgg.ts";
+import { createFishingInk } from "@/components/ui/animated/backgrounds/asciiEnten/utils/eggs/fishingEgg.ts";
+import type { FishingEgg } from "@/components/ui/animated/backgrounds/asciiEnten/utils/eggs/fishingEgg.ts";
+import type { LiveValues } from "@/components/ui/animated/backgrounds/asciiEnten/utils/startAsciiSharks.ts";
 
 /** Samples per cell along each axis in the offscreen fields. */
 

@@ -1,8 +1,7 @@
-import { FROG_LOOK, frogMouth, type Frog, type FrogKind } from "./frogs.ts";
-import { clamp, lerp, smoothstep, wrapAngle } from "./math.ts";
-import type { Lily, Pond, Ripple } from "./pondTypes.ts";
-import type { AsciiSharksProps } from "./types.ts";
-import type { Dragonfly } from "./simTypes.ts";
+import { FROG_LOOK, frogMouth } from "./frogSprites.ts";
+import type { Frog, FrogKind } from "./frogSprites.ts";
+import { clamp, lerp, smoothstep, wrapAngle } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
+import type { Lily, Pond, Ripple, AsciiSharksProps, Dragonfly } from "@/components/ui/animated/backgrounds/asciiEnten/utils/types.ts";
 import { swell } from "./pond.ts";
 
 /** A spot frogs can sit on: a big lily pad or a large rock. */
