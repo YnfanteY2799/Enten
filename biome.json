@@ -1,5 +1,5 @@
 {
-	"$schema": "https://biomejs.dev/schemas/2.6.7/schema.json",
+	"$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
 	"vcs": {
 		"enabled": true,
 		"clientKind": "git",
@@ -7,28 +7,18 @@
 	},
 	"files": {
 		"ignoreUnknown": true,
-		"includes": [
-			"**",
-			"!!**/dist",
-			"!!**/routeTree.gen.ts"
-		]
+		"includes": ["src/**", "vite.config.ts", "biome.json", "!!**/dist", "!!**/node_modules", "!!**/src-tauri/target"]
 	},
 	"formatter": {
 		"enabled": true,
 		"indentStyle": "tab",
 		"lineWidth": 160,
-		"lineEnding": "lf",
-		"includes": [
-			"**",
-			"!**/package-lock.json",
-			"!**/pnpm-lock.yaml",
-			"!**/yarn.lock"
-		]
+		"lineEnding": "auto"
 	},
 	"linter": {
 		"enabled": true,
 		"rules": {
-			"preset": "none",
+			"preset": "recommended",
 			"correctness": {
 				"useHookAtTopLevel": "error"
 			},
@@ -70,11 +60,7 @@
 	},
 	"tailwind": {
 		"stylesheet": "./src/css/app.css",
-		"mergeFunctions": [
-			"cn"
-		],
-		"variantFunctions": [
-			"cva"
-		]
+		"mergeFunctions": ["cn"],
+		"variantFunctions": ["cva"]
 	}
 }
