@@ -1,3 +1,4 @@
+import { useOptionalCollapseMotion, CollapseMotionContext, useCollapseProgress, useCollapseWidth, useRailReady } from "./utils/useCollapseMotion.ts";
 import { PLATE, RAIL_RULE, READ, SIDEBAR_ROOT, SIDEBAR_UI, WASHI } from "./utils/chrome.ts";
 import useSeason from "@/components/ui/animated/backgrounds/seasonal/utils/useSeason.ts";
 import { useMotionValue, useReducedMotion, useInView, m } from "motion/react";
@@ -19,7 +20,6 @@ import useFineHover from "./utils/useFineHover.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import ModeSwitch from "./parts/ModeSwitch.tsx";
 import RailFlyout from "./parts/RailFlyout.tsx";
-import { useOptionalCollapseMotion, CollapseMotionContext, useCollapseProgress, useCollapseWidth, useRailReady } from "./utils/useCollapseMotion.ts";
 
 import type { ScenePreference } from "../animated/backgrounds/seasonal/utils/types.ts";
 import type { SidebarProps } from "./utils/sidebar-types.ts";

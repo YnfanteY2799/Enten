@@ -66,10 +66,10 @@ export default function SidebarFooter(props: SidebarFooterProps): ReactNode {
 	const paletteKey = useCollapseChrome(12);
 
 	return (
-		<div className="relative z-[1] mt-auto flex w-full flex-col gap-3">
+		<div className="relative z-1 mt-auto flex w-full flex-col gap-3">
 			<div
 				aria-hidden
-				className="pointer-events-none absolute inset-x-[-12px] -top-4 -bottom-3 z-0 bg-[linear-gradient(to_bottom,transparent,color-mix(in_oklab,var(--sidebar)_70%,transparent)_20%,color-mix(in_oklab,var(--sidebar)_90%,transparent)_50%,color-mix(in_oklab,var(--sidebar)_96%,transparent))] group-data-[collapsed]/sidebar:bg-[color-mix(in_oklab,var(--sidebar)_94%,transparent)]"
+				className="pointer-events-none absolute -inset-x-3 -top-4 -bottom-3 z-0 bg-[linear-gradient(to_bottom,transparent,color-mix(in_oklab,var(--sidebar)_70%,transparent)_20%,color-mix(in_oklab,var(--sidebar)_90%,transparent)_50%,color-mix(in_oklab,var(--sidebar)_96%,transparent))] group-data-[collapsed]/sidebar:bg-[color-mix(in_oklab,var(--sidebar)_94%,transparent)]"
 			/>
 			<div className="relative z-[1] flex w-full flex-col gap-3">
 				{backgroundOn && season && (
