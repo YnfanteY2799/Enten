@@ -1,19 +1,29 @@
-import { startle } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/sim.ts";
-import { clamp } from "./math.ts";
-import type { Fish } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/species.ts";
-import type { LiveValues } from "./startAsciiSharks.ts";
-
 /**
  * Grabbable fish: press on a fish to pick it up, drag it around (it trails from where it was held, wriggling and
  * flicking its tail), let go and it lands with a splash and darts off. An Enten koi swims back to its slot on the
- * ring. Listens on the window (the canvas is a background that lets clicks through): a press that misses every fish,
- * or lands on a link / button / field, is left alone for the page.
+ * ring. Works on its own (`grabbable`, default true; it does not need `interactive`). Listens on the window in the
+ * capture phase and hit-tests against the fish itself, so it works for a fixed background canvas with content layered
+ * above it and for a canvas with `pointer-events: none`. A press that misses every fish, or lands on a link, button,
+ * field, a `data-no-grab` element or anything that looks clickable (`cursor: pointer`), is left alone for the page.
  */
+import { startle } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/sim.ts";
+import { clamp } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
+import type { Fish } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/types.ts";
+import type { LiveValues } from "@/components/ui/animated/backgrounds/asciiEnten/utils/startAsciiSharks.ts";
 
 /** points along the held body (head first) */
 const N = 14;
 /** presses on these are the page's, never a grab */
-const PAGE_UI = "a,button,input,textarea,select,label,summary,[role=button],[role=link],[contenteditable=''],[contenteditable=true],[data-no-grab]";
+const PAGE_UI =
+	"a,button,input,textarea,select,label,summary,[role=button],[role=link],[role=menuitem],[role=tab],[role=checkbox],[role=switch],[contenteditable=''],[contenteditable=true],[data-no-grab]";
+/** an element the page made clickable some other way (a div with an onClick usually has `cursor: pointer`) */
+const looksClickable = (el: Element): boolean => {
+	try {
+		return getComputedStyle(el).cursor === "pointer";
+	} catch {
+		return false;
+	}
+};
 
 export interface GrabEnv {
 	canvas: HTMLCanvasElement;
@@ -89,7 +99,7 @@ export function createGrab(env: GrabEnv): Grab {
 		let best: { f: Fish; s: number; key: number } | null = null;
 		for (const f of env.fish()) {
 			// (a fish on the fishing line is the egg's: it is reeled in, not dragged)
-			if (f.carried || f.leap || f.departing || f.hooked || f.length < 20) continue;
+			if (f.carried || f.leap || f.departing || f.hooked || f.arrive || f.length < 20) continue;
 			const h = bodyHit(f, x, y);
 			if (h.d > 1) continue;
 			const key = f.depth + h.d * 0.3;
@@ -242,17 +252,20 @@ export function createGrab(env: GrabEnv): Grab {
 	let claimedAt = -1e9;
 	const onDown = (e: PointerEvent) => {
 		suppressClick = false;
-		if (held || !live.current.interactive) return;
+		if (held) return;
+		const L = live.current;
+		// (blade clicks belong to the blades egg and still need `interactive`; grabbing needs only `grabbable`)
+		if (!L.grabbable && !(L.interactive && env.claim)) return;
 		if (e.button !== 0 || !e.isPrimary) return;
 		const tgt = e.target as Element | null;
-		if (tgt?.closest?.(PAGE_UI)) return;
+		if (tgt?.closest?.(PAGE_UI) || (tgt && looksClickable(tgt))) return;
 		const { x, y, inside } = local(e);
 		if (!inside) return;
-		if (env.claim?.(x, y)) {
+		if (L.interactive && env.claim?.(x, y)) {
 			claimedAt = performance.now();
 			return;
 		}
-		if (!live.current.grabbable) return;
+		if (!L.grabbable) return;
 		const hit = pick(x, y);
 		if (!hit) return;
 		claimedAt = performance.now();

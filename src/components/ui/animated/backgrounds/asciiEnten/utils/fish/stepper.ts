@@ -1,10 +1,10 @@
-import { bodyUpdate, pickWaypoint, startle, stepFish } from "./sim.ts";
-import { clamp, wrapAngle } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
+import { bodyUpdate, pickWaypoint, prefillPath, startle, stepFish } from "./sim.ts";
+import { clamp, wrapAngle } from "../math.ts";
 import { isShark } from "./species.ts";
-import type { Fish, Obstacle, World } from "./species.ts";
+import type { Fish, Obstacle, World } from "./types.ts";
 import type { FishPopulation } from "./population.ts";
-import type { Counts, Pond, FishSpecies } from "@/components/ui/animated/backgrounds/asciiEnten/utils/types.ts";
-import type { LiveValues } from "@/components/ui/animated/backgrounds/asciiEnten/utils/startAsciiSharks.ts";
+import type { Counts, Pond, FishSpecies } from "../types.ts";
+import type { LiveValues } from "../startAsciiSharks.ts";
 
 /** What the fish steppers need from the scene. */
 export interface FishStepperEnv {
@@ -26,6 +26,8 @@ export interface FishStepperEnv {
 	height: () => number;
 	/** simulation seconds */
 	time: () => number;
+	/** a ripple ring on the water (the opening animation's entry splashes and wakes) */
+	addWave: (x: number, y: number, amp: number, rippleSpeed?: number, life?: number) => void;
 }
 
 export interface FishStepper {
@@ -85,7 +87,7 @@ export function createFishStepper(env: FishStepperEnv): FishStepper {
 		const sd = dt * speedMul;
 		const px = f.x;
 		const py = f.y;
-		o.ang += o.dir * (46 / ((o.rx + o.ry) / 2)) * sd * (0.9 + 0.2 * (o.lane - 1));
+		o.ang += o.dir * ((o.spd ?? 46) / ((o.rx + o.ry) / 2)) * sd * (0.9 + 0.2 * (o.lane - 1));
 		const rr = o.lane * (1 + 0.05 * Math.sin(env.time() * 0.6 + o.lane * 17));
 		const tx = o.cx + Math.cos(o.ang + o.dir * 0.3) * o.rx * rr;
 		const ty = o.cy + Math.sin(o.ang + o.dir * 0.3) * o.ry * rr;
@@ -98,6 +100,127 @@ export function createFishStepper(env: FishStepperEnv): FishStepper {
 		f.angVel += (dh / Math.max(dt, 1e-3) / Math.max(speedMul, 0.05) - f.angVel) * Math.min(1, dt * 6);
 		f.v = Math.hypot(f.x - px, f.y - py) / Math.max(sd, 1e-4);
 		bodyUpdate(f, dt, speedMul, 0.6, false, false);
+	};
+
+	/**
+	 * The opening animation (intro.ts): a scripted arrival. A curve fish darts in along a quadratic curve from off-screen
+	 * (fast at first, easing out to its own cruise speed where it settles); an Enten koi spirals in onto its slot on the
+	 * ring. Both are kinematic, so the body bends along the path like any swimming fish.
+	 */
+	const stepArrive = (f: Fish, dt: number, speedMul: number) => {
+		const a = f.arrive!;
+		a.t += dt;
+		if (a.t < 0) return; // waiting for its turn (off-screen or hidden)
+		const tau = clamp(a.t / a.dur, 0, 1);
+		const u = a.a * tau + (1 - a.a) * (1 - (1 - tau) * (1 - tau));
+		const W = env.width();
+		const H = env.height();
+		// an Enten koi's home is its slot on the ring, which keeps moving: aim for where it is now
+		let hx = a.hx;
+		let hy = a.hy;
+		let rho = 1;
+		let phi = 0;
+		let g: ReturnType<typeof orbitGeom> | null = null;
+		if (f.orbit) {
+			const o = f.orbit;
+			g = orbitGeom();
+			const turnRate = (live.current.entenSpeed * dt * speedMul) / (Math.PI * (g.rx + g.ry));
+			o.frac += clamp((o.target - o.frac) * Math.min(1, dt * speedMul * 0.75), -0.4 * turnRate, 0.7 * turnRate);
+			o.angle = entenSlot(o, env.time());
+			[hx, hy] = orbitPoint(g, o.angle, o.i, env.time());
+			const ux = (hx - g.cx) / g.rx;
+			const uy = (hy - g.cy) / g.ry;
+			rho = Math.hypot(ux, uy) || 1;
+			phi = Math.atan2(uy, ux);
+		}
+		const at = (u: number): [number, number] => {
+			let nx: number;
+			let ny: number;
+			if (a.kind === "curve") {
+				let cx = a.cx;
+				let cy = a.cy;
+				if (a.follow) {
+					const d = Math.hypot(hx - a.sx, hy - a.sy) || 1;
+					cx = (a.sx + hx) / 2 - ((hy - a.sy) / d) * a.bend * d;
+					cy = (a.sy + hy) / 2 + ((hx - a.sx) / d) * a.bend * d;
+				}
+				const w = 1 - u;
+				nx = w * w * a.sx + 2 * w * u * cx + u * u * hx;
+				ny = w * w * a.sy + 2 * w * u * cy + u * u * hy;
+			} else if (a.kind === "vortex" || a.kind === "twister") {
+				// out of the middle of the view (the whirlpool intro) or of a tornado's foot (the small egg): the home point
+				// swung round that centre while it grows out to it
+				const ox = a.kind === "twister" ? a.sx : W / 2;
+				const oy = a.kind === "twister" ? a.sy : H / 2;
+				const q = 1 - u;
+				const rot = -a.spin * q ** 1.4;
+				const sc = 0.03 + 0.97 * u;
+				const dx = (hx - ox) * sc;
+				const dy = (hy - oy) * sc;
+				nx = ox + dx * Math.cos(rot) - dy * Math.sin(rot);
+				ny = oy + dx * Math.sin(rot) + dy * Math.cos(rot);
+			} else {
+				// onto the ring: spiral in towards the slot from just outside the view
+				const gg = g!;
+				const q = 1 - u;
+				const out = (Math.hypot(W, H) / 2 + 0.7 * f.length) / Math.sqrt(gg.rx * gg.ry);
+				const r2 = rho + (Math.max(out, rho + 0.5) - rho) * q;
+				const p2 = phi - a.dir * a.spin * Math.PI * 2 * q ** 1.4;
+				nx = gg.cx + Math.cos(p2) * r2 * gg.rx;
+				ny = gg.cy + Math.sin(p2) * r2 * gg.ry;
+			}
+			return [nx, ny];
+		};
+		const [nx, ny] = at(u);
+		if (!a.live) {
+			// its turn has come: appear at the start of the path (not trailing a body from where it waited)
+			a.live = true;
+			f.x = nx;
+			f.y = ny;
+			// face along the path it is about to take, so the first frame of motion is not a turn
+			const [lx, ly] = at(Math.min(1, u + 0.004));
+			f.heading = Math.hypot(lx - nx, ly - ny) > 1e-3 ? Math.atan2(ly - ny, lx - nx) : Math.atan2(hy - ny, hx - nx);
+			prefillPath(f, rand, 0.2);
+		}
+		const px = f.x;
+		const py = f.y;
+		f.x = nx;
+		f.y = ny;
+		const mv = Math.hypot(f.x - px, f.y - py);
+		if (mv > 1e-3) {
+			const h = Math.atan2(f.y - py, f.x - px);
+			f.angVel += (wrapAngle(h - f.heading) / Math.max(dt, 1e-3) / Math.max(speedMul, 0.05) - f.angVel) * Math.min(1, dt * 6);
+			f.heading = h;
+		}
+		f.v = mv / Math.max(dt * speedMul, 1e-4);
+		f.depth = 0;
+		// a splash where it comes into view, and a faint wake behind the fast ones
+		const inside = f.x > 10 && f.y > 10 && f.x < W - 10 && f.y < H - 10;
+		if (inside && !a.entered) {
+			a.entered = true;
+			if (f.length > 120) env.addWave(f.x, f.y, 0.42, 40, 2);
+		}
+		a.wake -= dt;
+		if (inside && a.wake <= 0 && f.v > 150 && f.length >= 140) {
+			a.wake = 0.55;
+			env.addWave(f.x, f.y, 0.14, 26, 1.1);
+		}
+		bodyUpdate(f, dt, speedMul, clamp(0.5 + f.v / 500, 0.5, 1.25), false, false);
+		if (tau >= 1) {
+			if (f.orbit) {
+				f.orbit.joining = false;
+				f.orbit.off = null;
+				f.arrive = undefined;
+			} else {
+				f.arrive = undefined;
+				f.mode = "cruise";
+				f.vTarget = f.speed;
+				f.v = Math.min(f.v, f.speed * 1.6);
+				f.retargetIn = 0.25;
+				f.tx = f.x + Math.cos(f.heading) * 300;
+				f.ty = f.y + Math.sin(f.heading) * 300;
+			}
+		}
 	};
 
 	const stepEnten = (f: Fish, dt: number, speedMul: number) => {
@@ -201,7 +324,8 @@ export function createFishStepper(env: FishStepperEnv): FishStepper {
 		for (const list of [fish, ghosts]) {
 			for (const s of list) {
 				if (s.carried || s.grabbed || s.hooked) continue;
-				if (s.leap) env.stepLeap(s, dt, speedMul);
+				if (s.arrive) stepArrive(s, dt, speedMul);
+				else if (s.leap) env.stepLeap(s, dt, speedMul);
 				else if (s.orbit) stepEnten(s, dt, speedMul);
 				else if (s.rainbow?.circling) env.stepGuest(s, dt, speedMul);
 				else if (s.circle) stepCircle(s, dt, speedMul);
@@ -216,7 +340,7 @@ export function createFishStepper(env: FishStepperEnv): FishStepper {
 			};
 			for (let k = 0; k < list.length; k++) {
 				const s = list[k];
-				if (s.orbit || s.carried || s.grabbed || s.hooked) continue;
+				if (s.orbit || s.carried || s.grabbed || s.hooked || s.arrive) continue;
 				if (s.departing) {
 					if (out(s)) list.splice(k--, 1);
 					continue;
@@ -240,7 +364,7 @@ export function createFishStepper(env: FishStepperEnv): FishStepper {
 					}
 				} else {
 					const members = list.filter((m) => m.group === s.group);
-					if (members[0] === s && members.every(out)) {
+					if (members[0] === s && members.every(out) && !members.some((m) => m.arrive)) {
 						schools.delete(s.group);
 						const fresh = spawn(s.species, s.ghost, false, members.length);
 						let j = 0;

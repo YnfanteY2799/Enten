@@ -1,7 +1,6 @@
 import { BRAND, FOCUS_RING, ICON_BTN, ICON_HOVER, tapProp } from "../utils/chrome.ts";
 import { useCollapseChrome, useCollapseMotion } from "../utils/useCollapseMotion.ts";
-import { useTransform, m } from "motion/react";
-import type { MotionStyle } from "motion/react";
+import { type MotionStyle, useTransform, m } from "motion/react";
 import { SidebarSimpleIcon } from "@phosphor-icons/react";
 import { cn } from "@/utils/functions/helpers.ts";
 import Enso from "./Enso.tsx";
@@ -36,12 +35,12 @@ export default function SidebarHeader(props: SidebarHeaderProps): ReactNode {
 	const { mode, forceCollapsed, fineHover, reduce, headerEnter, onNavigateHome, onToggle } = props;
 
 	// Hooks
-	const { width, progress } = useCollapseMotion();
 	const title = useCollapseChrome(0);
+	const { width, progress } = useCollapseMotion();
 	const height = useTransform(progress, [0, 1], [92, 40]);
+	const toggleY = useTransform(progress, [0, 1], [52, 0]);
 	const brandX = useTransform([width, progress], (values: Array<number>): number => brandOffsetX(values[0] ?? 0, values[1] ?? 0));
 	const toggleX = useTransform([width, progress], (values: Array<number>): number => toggleOffsetX(values[0] ?? 0, values[1] ?? 0));
-	const toggleY = useTransform(progress, [0, 1], [52, 0]);
 
 	return (
 		<m.div className="relative mb-5 w-full" style={{ height }} {...headerEnter}>

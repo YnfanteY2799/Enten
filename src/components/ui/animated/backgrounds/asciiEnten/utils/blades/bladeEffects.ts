@@ -1,11 +1,3 @@
-import { boltLight, cells, makeBolt, paintBolt } from "@/components/ui/animated/backgrounds/asciiEnten/utils/companions.ts";
-import type { Bolt } from "@/components/ui/animated/backgrounds/asciiEnten/utils/companions.ts";
-import { fxPut } from "@/components/ui/animated/backgrounds/asciiEnten/utils/eggs/eggs.ts";
-import type { FxBuf } from "@/components/ui/animated/backgrounds/asciiEnten/utils/eggs/eggs.ts";
-import { clamp, smoothstep } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
-import type { BladeEffect, BladeId } from "./bladesEgg.ts";
-import type { RGB } from "@/components/ui/animated/backgrounds/asciiEnten/utils/types.ts";
-
 /**
  * The blades egg's click effects: a few seconds over the whole screen, each after its blade's powers.
  *   淵天 Enten     — water bursting up off the pond, the three spirit goldfish (Kuro, Aka, Nishiki) sweeping across, Kuro's flying slash
@@ -15,6 +7,12 @@ import type { RGB } from "@/components/ui/animated/backgrounds/asciiEnten/utils/
  *   刳雲 Kuregumo  — a cloud dragon sweeping across the sky, lightning striking the pond around it
  * `paint` writes glyphs and tiles into an effect buffer (over everything); `post` adds a light wash over the frame.
  */
+import { view } from "@/components/ui/animated/backgrounds/asciiEnten/utils/scene/lightPalette.ts";
+import { boltLight, cells, makeBolt, paintBolt, type Bolt } from "@/components/ui/animated/backgrounds/asciiEnten/utils/blades/companions.ts";
+import { fxPut, type FxBuf } from "@/components/ui/animated/backgrounds/asciiEnten/utils/eggs/eggs.ts";
+import { clamp, smoothstep } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
+import type { BladeEffect, BladeId } from "@/components/ui/animated/backgrounds/asciiEnten/utils/blades/bladesEgg.ts";
+import type { RGB } from "@/components/ui/animated/backgrounds/asciiEnten/utils/types.ts";
 
 /** seconds an effect plays */
 export const EFFECT_DUR = 3.2;
@@ -101,26 +99,13 @@ export function createBladeEffects() {
 			const x = fxE.x + Math.cos(ang) * d;
 			const y = fxE.y + Math.sin(ang) * d * 0.55 - lift;
 			const big = h1(j * 5.3) > 0.55;
-			fxPut(
-				e.fx,
-				Math.floor(x / e.cw),
-				Math.floor(y / e.ch),
-				big ? "o" : j % 3 ? "·" : "'",
-				big ? 26 : 20,
-				k * (1 - u * 0.6),
-				big ? [60, 140, 190] : null,
-				true,
-			);
+			fxPut(e.fx, Math.floor(x / e.cw), Math.floor(y / e.ch), big ? "o" : j % 3 ? "·" : "'", big ? 26 : 20, k * (1 - u * 0.6), big ? [60, 140, 190] : null, true);
 		}
 		// the three spirit goldfish, sweeping across in turn
 		const fish: Array<{ col: (al: number, ac: number) => RGB; edge: number }> = [
 			{ col: () => KURO, edge: 26 },
 			{ col: (al) => mix(AKA, [255, 180, 120], clamp(al * 0.4, 0, 0.5)), edge: 22 },
-			{
-				col: (al, ac) =>
-					h1(Math.floor(al * 3) * 7 + Math.floor(ac * 2) * 13) > 0.62 ? AKA : h1(Math.floor(al * 3) * 3 + Math.floor(ac * 2)) > 0.85 ? KURO : NISHIKI_W,
-				edge: 24,
-			},
+			{ col: (al, ac) => (h1(Math.floor(al * 3) * 7 + Math.floor(ac * 2) * 13) > 0.62 ? AKA : h1(Math.floor(al * 3) * 3 + Math.floor(ac * 2)) > 0.85 ? KURO : NISHIKI_W), edge: 24 },
 		];
 		fish.forEach((f, j) => {
 			const s = (u - j * 0.1) / 0.75;
@@ -235,15 +220,7 @@ export function createBladeEffects() {
 			for (let c = 0; c < cols; c++) {
 				const x = c * cw;
 				// tongues of flame: a few slow waves and a ragged flicker per column
-				const n = clamp(
-					0.5 +
-						0.18 * Math.sin(x * 0.013 + t * 2.1) +
-						0.14 * Math.sin(x * 0.037 - t * 3.7 + 1) +
-						0.1 * Math.sin(x * 0.091 + t * 6.3) +
-						0.16 * (h1(c * 7 + Math.floor(t * 9)) - 0.5),
-					0.15,
-					1,
-				);
+				const n = clamp(0.5 + 0.18 * Math.sin(x * 0.013 + t * 2.1) + 0.14 * Math.sin(x * 0.037 - t * 3.7 + 1) + 0.1 * Math.sin(x * 0.091 + t * 6.3) + 0.16 * (h1(c * 7 + Math.floor(t * 9)) - 0.5), 0.15, 1);
 				const top = H - hf * n;
 				for (let r = Math.max(0, Math.floor(top / ch)); r < rows; r++) {
 					const d = (r * ch - top) / Math.max(1, hf * n); // 0 at the flame tips .. 1 at the bottom
@@ -251,13 +228,7 @@ export function createBladeEffects() {
 					if (d > 0.45 && flick < 0.55) continue; // below the front it thins to embers
 					// Suzaku's black flames lick up through the fire here and there
 					const black = h1(Math.floor(c / 3) * 13 + Math.floor(t * 2)) > 0.8 && d < 0.3;
-					const col = black
-						? FLAME_K
-						: d < 0.12
-							? mix(FLAME_Y, FLAME_O, d / 0.12)
-							: d < 0.35
-								? mix(FLAME_O, FLAME_R, (d - 0.12) / 0.23)
-								: mix(FLAME_R, FLAME_K, clamp((d - 0.35) / 0.3, 0, 1));
+					const col = black ? FLAME_K : d < 0.12 ? mix(FLAME_Y, FLAME_O, d / 0.12) : d < 0.35 ? mix(FLAME_O, FLAME_R, (d - 0.12) / 0.23) : mix(FLAME_R, FLAME_K, clamp((d - 0.35) / 0.3, 0, 1));
 					const g = d < 0.12 ? (flick < 0.5 ? "^" : "'") : d < 0.35 ? "*" : flick < 0.8 ? " " : "^";
 					fxPut(e.fx, c, r, g, d < 0.2 ? 17 : d < 0.4 ? 16 : 21, k * (d < 0.2 ? 0.95 : GROUND * (d < 0.45 ? 1 : 0.8)), scale(col, 0.85 + 0.3 * flick));
 				}
@@ -323,16 +294,7 @@ export function createBladeEffects() {
 				const th = h1(j * 3.7 + p) * Math.PI * 2 + t * 0.3;
 				const rr = Math.sqrt(h1(j * 5.9 + p)) * R;
 				const pa = k * Math.sin(s * Math.PI);
-				fxPut(
-					e.fx,
-					Math.floor((cx + Math.cos(th) * rr) / cw),
-					Math.floor((cy + Math.sin(th) * rr * 0.7) / ch),
-					j % 3 ? "·" : "*",
-					19,
-					pa,
-					j % 4 ? null : [120, 100, 20],
-					true,
-				);
+				fxPut(e.fx, Math.floor((cx + Math.cos(th) * rr) / cw), Math.floor((cy + Math.sin(th) * rr * 0.7) / ch), j % 3 ? "·" : "*", 19, pa, j % 4 ? null : [120, 100, 20], true);
 			}
 		}
 	};
@@ -422,8 +384,8 @@ export function createBladeEffects() {
 			if (u < 0 || u >= 1) continue;
 			const w = WASH[fxE.id];
 			const k = envelope(u);
-			ctx.globalCompositeOperation = w.add ? "lighter" : "source-over";
-			ctx.fillStyle = `rgba(${w.rgb},${w.a * k})`;
+			ctx.globalCompositeOperation = w.add ? (view.light ? "multiply" : "lighter") : "source-over";
+			ctx.fillStyle = `rgba(${w.rgb},${w.a * k * (view.light && !w.add ? 0.5 : 1)})`;
 			ctx.fillRect(0, 0, W, H);
 			if (fxE.id === "kuregumo") {
 				// each strike flashes the sky
@@ -431,8 +393,8 @@ export function createBladeEffects() {
 				let fl = 0;
 				for (const bo of list2) if (t >= bo.t0) fl = Math.max(fl, boltLight(t - bo.t0));
 				if (fl > 0) {
-					ctx.globalCompositeOperation = "lighter";
-					ctx.fillStyle = `rgba(150,170,255,${0.16 * fl * k})`;
+					ctx.globalCompositeOperation = view.light ? "source-over" : "lighter";
+					ctx.fillStyle = view.light ? `rgba(255,255,255,${0.22 * fl * k})` : `rgba(150,170,255,${0.16 * fl * k})`;
 					ctx.fillRect(0, 0, W, H);
 				}
 			}

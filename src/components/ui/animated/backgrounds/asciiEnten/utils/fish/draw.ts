@@ -1,4 +1,6 @@
-import { sampleSpine } from "./sim.ts";
+import { sampleSpine } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/sim.ts";
+import type { Fish } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/types.ts";
+import { clamp, lerp, smoothstep } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
 import {
 	FLAG_FIN,
 	KOI_VARIETIES,
@@ -12,10 +14,8 @@ import {
 	koiLike,
 	rainbowFlag,
 	speciesG,
-	MOTION,
-} from "./species.ts";
-import type { Fish } from "./species.ts";
-import { clamp, lerp, smoothstep } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
+} from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/species.ts";
+import { MOTION } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/speciesMotion.ts";
 
 export const SPINE_N = 30;
 export const SPINE_MAX = 0.9;
@@ -157,7 +157,15 @@ export function drawButterfly(ctx: CanvasRenderingContext2D, sh: Fish) {
 		ctx.globalAlpha = 0.45;
 		ctx.fillStyle = fill(0.66, FLAG_FIN);
 		ctx.beginPath();
-		ctx.ellipse(rx + dx * len * 0.78 + bx * len * 0.22, ry + dy * len * 0.78 + by * len * 0.22, len * 0.32, len * 0.2, ang + side * 0.5, 0, Math.PI * 2);
+		ctx.ellipse(
+			rx + dx * len * 0.78 + bx * len * 0.22,
+			ry + dy * len * 0.78 + by * len * 0.22,
+			len * 0.32,
+			len * 0.2,
+			ang + side * 0.5,
+			0,
+			Math.PI * 2,
+		);
 		ctx.fill();
 		// pelvic fins: smaller, further back
 		const pq = at(0.27);

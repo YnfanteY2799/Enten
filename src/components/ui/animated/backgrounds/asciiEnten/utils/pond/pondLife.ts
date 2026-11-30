@@ -1,5 +1,5 @@
-import { clamp, wrapAngle } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
-import type { Bubble, DecorConfig, Petal, Pond, Ripple, Dragonfly, SafeArea } from "@/components/ui/animated/backgrounds/asciiEnten/utils/types.ts";
+import { clamp, wrapAngle } from "../math.ts";
+import type { Bubble, DecorConfig, Petal, Pond, Ripple, Dragonfly, SafeArea } from "../types.ts";
 
 /** What the pond's small life needs from the scene. */
 export interface PondLifeEnv {
@@ -130,10 +130,7 @@ export function createPondLife(env: PondLifeEnv): PondLife {
 						d.tx = env.width() * (0.03 + rand() * 0.94);
 						d.ty = env.height() * (0.05 + rand() * 0.9);
 						const inSafe =
-							d.tx > safe.x * env.width() - 40 &&
-							d.tx < (safe.x + safe.w) * env.width() + 40 &&
-							d.ty > safe.y * env.height() - 40 &&
-							d.ty < (safe.y + safe.h) * env.height() + 40;
+							d.tx > safe.x * env.width() - 40 && d.tx < (safe.x + safe.w) * env.width() + 40 && d.ty > safe.y * env.height() - 40 && d.ty < (safe.y + safe.h) * env.height() + 40;
 						if (!inSafe && Math.hypot(d.tx - d.x, d.ty - d.y) > 150) break;
 					}
 				}

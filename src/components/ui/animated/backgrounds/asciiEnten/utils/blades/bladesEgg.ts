@@ -1,21 +1,3 @@
-import { ENTEN, KOYOI, KUREGUMO, MAGATSUMI, NAIL_SUB, TOBIMUNE, bladeAxis } from "./bladeArt.ts";
-import type { BladeProfile } from "./bladeArt.ts";
-import { EFFECT_DUR } from "./bladeEffects.ts";
-import {
-	leavePercher,
-	makeBolt,
-	makeDrifter,
-	makePercher,
-	stepDrifter,
-	stepPercher,
-} from "@/components/ui/animated/backgrounds/asciiEnten/utils/companions.ts";
-import type { Bolt, Drifter, Percher } from "@/components/ui/animated/backgrounds/asciiEnten/utils/companions.ts";
-import { bodyUpdate, makeFish, placement } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/sim.ts";
-import { clamp, wrapAngle } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
-import type { Fish } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/species.ts";
-import type { Counts, BladesEggOptions, EasterEggEvent } from "@/components/ui/animated/backgrounds/asciiEnten/utils/types.ts";
-import type { LiveValues } from "@/components/ui/animated/backgrounds/asciiEnten/utils/startAsciiSharks.ts";
-
 /**
  * The Kagurabachi blades egg (variant "full" by default): after a pause rainbow fish swim in; ten seconds later the
  * five enchanted blades ink in, nailed point-down into the pond around the screen, each with its companion, and the
@@ -25,6 +7,24 @@ import type { LiveValues } from "@/components/ui/animated/backgrounds/asciiEnten
  * companions leave, fish swim off, the theme eases back); the next idle starts it again.
  * The state lives here; bladesInk.ts paints it (bladeEffects.ts the effects, bladeThemes.ts the themes).
  */
+import { ENTEN, KOYOI, KUREGUMO, MAGATSUMI, NAIL_SUB, TOBIMUNE, bladeAxis, type BladeProfile } from "@/components/ui/animated/backgrounds/asciiEnten/utils/blades/bladeArt.ts";
+import { EFFECT_DUR } from "@/components/ui/animated/backgrounds/asciiEnten/utils/blades/bladeEffects.ts";
+import {
+	type Bolt,
+	type Drifter,
+	type Percher,
+	leavePercher,
+	makeBolt,
+	makeDrifter,
+	makePercher,
+	stepDrifter,
+	stepPercher,
+} from "@/components/ui/animated/backgrounds/asciiEnten/utils/blades/companions.ts";
+import { bodyUpdate, makeFish, placement } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/sim.ts";
+import { clamp, wrapAngle } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
+import type { Fish } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/types.ts";
+import type { Counts, BladesEggOptions, EasterEggEvent } from "@/components/ui/animated/backgrounds/asciiEnten/utils/types.ts";
+import type { LiveValues } from "@/components/ui/animated/backgrounds/asciiEnten/utils/startAsciiSharks.ts";
 
 export type BladeId = "enten" | "magatsumi" | "tobimune" | "koyoi" | "kuregumo";
 
@@ -87,6 +87,8 @@ export interface BladesEggEnv {
 	lastBreakBlades: (clickable: boolean) => number;
 	/** another egg is running: wait */
 	busy: () => boolean;
+	/** the Enten ring's geometry (variant="progressive": the rainbow fish's ring slides onto it) */
+	ringTarget: () => { cx: number; cy: number; rx: number; ry: number };
 }
 
 export interface BladesEgg {
@@ -95,6 +97,10 @@ export interface BladesEgg {
 	readonly bladeT: number;
 	/** 0..1 how visible the blades are (fades out when the egg ends) */
 	readonly vis: number;
+	/** variant="progressive": 0..1 how far the blades but Enten have faded (during the ascent) */
+	readonly fade: number;
+	/** variant="progressive": seconds into Enten's ascent (−1: not started) */
+	readonly ascendT: number;
 	/** 0..1 how much the rest of the scene steps back (a little for the rainbow fish, more for the blades) */
 	readonly dim: number;
 	slots: () => Array<BladeSlot>;
@@ -127,22 +133,28 @@ export interface BladesEgg {
 	strike: () => void;
 }
 
+/** variant="progressive": seconds after the blades start inking in before Enten ascends, and how long the ascent takes */
+const ASCEND_AT = 11;
+const ASCEND_T = 5;
+
 export function createBladesEgg(env: BladesEggEnv): BladesEgg {
 	const { rand, live, C, reduceMotion, addWave, notify, sendAway } = env;
 	const config = (): BladesConfig | null => {
 		const L = live.current;
 		const v = L.bladesEgg;
 		if (v === false || C.enten) return null;
+		const P = L.progress;
+		// variant="progressive": this egg is the full stage's, and it ends with Enten glowing
+		if (P && P.stage !== "full") return null;
 		const o: BladesEggOptions = typeof v === "object" ? v : {};
 		const trigger = o.trigger ?? "variant-full";
 		const explicit = v !== undefined;
-		const ok =
-			trigger === "always" || (trigger === "water-high" && L.waterIntensity === "high") || (trigger === "variant-full" && (L.variant === "full" || explicit));
+		const ok = !!P || trigger === "always" || (trigger === "water-high" && L.waterIntensity === "high") || (trigger === "variant-full" && (L.variant === "full" || explicit));
 		if (!ok) return null;
 		return {
-			idleMs: Math.max(0, o.idleMs ?? 15000),
+			idleMs: Math.max(0, P ? P.idleMs : (o.idleMs ?? 15000)),
 			rainbowFish: clamp(Math.round(o.rainbowFish ?? 10), 4, 16),
-			bladesAfter: Math.max(0, o.bladesAfterMs ?? 10000) / 1000,
+			bladesAfter: Math.max(0, o.bladesAfterMs ?? (P ? 6000 : 10000)) / 1000,
 			lightningEvery: Math.max(1500, o.lightningMs ?? 7000) / 1000,
 			clickable: o.clickable !== false,
 		};
@@ -154,17 +166,7 @@ export function createBladesEgg(env: BladesEggEnv): BladesEgg {
 	 * nailed point-down with a small lean, entering the water at its foot; sized to the viewport
 	 */
 	let slotCache: { W: number; H: number; list: Array<BladeSlot> } | null = null;
-	const nailed = (
-		id: BladeId,
-		kanji: string,
-		profile: BladeProfile,
-		ex: number,
-		ey: number,
-		lean: number,
-		L: number,
-		side: 1 | -1,
-		delay: number,
-	): BladeSlot => {
+	const nailed = (id: BladeId, kanji: string, profile: BladeProfile, ex: number, ey: number, lean: number, L: number, side: 1 | -1, delay: number): BladeSlot => {
 		const angle = Math.PI / 2 + lean;
 		const k = L * (0.5 - NAIL_SUB);
 		return { id, kanji, profile, ex, ey, cx: ex - Math.cos(angle) * k, cy: ey - Math.sin(angle) * k, angle, L, side, delay };
@@ -198,7 +200,12 @@ export function createBladesEgg(env: BladesEggEnv): BladesEgg {
 	const ringGeom = () => {
 		const m = slotOf("magatsumi");
 		const rx = clamp(env.width() * 0.11, 120, 190);
-		return { cx: m.ex, cy: m.ey, rx, ry: rx * 0.55 };
+		const g = { cx: m.ex, cy: m.ey, rx, ry: rx * 0.55 };
+		if (ringMix <= 0) return g;
+		// during Enten's ascent the ring slides over onto the Enten ring's own track
+		const q = env.ringTarget();
+		const e = ringMix * ringMix * (3 - 2 * ringMix);
+		return { cx: g.cx + (q.cx - g.cx) * e, cy: g.cy + (q.cy - g.cy) * e, rx: g.rx + (q.rx - g.rx) * e, ry: g.ry + (q.ry - g.ry) * e };
 	};
 	/** the top of a blade, its kashira */
 	const kashira = (s: BladeSlot) => [s.cx - Math.cos(s.angle) * s.L * 0.5, s.cy - Math.sin(s.angle) * s.L * 0.5] as const;
@@ -207,6 +214,12 @@ export function createBladesEgg(env: BladesEggEnv): BladesEgg {
 	let phase: BladesPhase = "off";
 	let phaseT = 0;
 	let bladeT = -1;
+	/** variant="progressive": Enten's ascent: 0.. seconds since it began (−1: no), the other blades' fade, the ring's slide onto the Enten ring */
+	let ascendT = -1;
+	let fade = 0;
+	let ringMix = 0;
+	let advanced = false;
+	let leftCompanions = false;
 	let vis = 0;
 	let dim = 0;
 	let startedAt = 0;
@@ -259,6 +272,11 @@ export function createBladesEgg(env: BladesEggEnv): BladesEgg {
 	const startBlades = () => {
 		setPhase("blades");
 		bladeT = 0;
+		ascendT = -1;
+		fade = 0;
+		ringMix = 0;
+		advanced = false;
+		leftCompanions = false;
 		const W = env.width();
 		const H = env.height();
 		// the companions come in once their blade has inked in
@@ -362,6 +380,30 @@ export function createBladesEgg(env: BladesEggEnv): BladesEgg {
 		if (phase === "blades") {
 			bladeT += sd;
 			vis = Math.min(1, vis + sd * 2);
+			const P = live.current.progress;
+			if (P) {
+				// variant="progressive": once every blade is in and the fish have circled a while, Enten glows, the other blades
+				// and their companions fade, the ring of rainbow fish slides onto the Enten ring, and the pond becomes Enten's
+				if (ascendT < 0 && bladeT >= ASCEND_AT) {
+					ascendT = 0;
+					notify({ egg: "blades", active: true, phase: "ascend", blade: "enten" });
+					api.click("enten");
+				}
+				if (ascendT >= 0) {
+					ascendT += sd;
+					fade = clamp((ascendT - 0.8) / 2.2, 0, 1);
+					ringMix = clamp((ascendT - 0.6) / 3.6, 0, 1);
+					if (ascendT >= 0.5 && !leftCompanions) {
+						leftCompanions = true;
+						for (const p of perchers) if (p.kind !== "pheasant") leavePercher(p, env.width(), env.height(), rand);
+						for (const d of [butterfly, cloud, lily]) if (d) d.state = "out";
+					}
+					if (ascendT >= ASCEND_T && !advanced) {
+						advanced = true;
+						P.advance();
+					}
+				}
+			}
 			// one by one the rainbow fish leave off wandering and join the ring round Magatsumi
 			const g = ringGeom();
 			guests().forEach((f, k) => {
@@ -396,8 +438,7 @@ export function createBladesEgg(env: BladesEggEnv): BladesEgg {
 		}
 		if (butterfly && due("magatsumi")) {
 			const ph = butterfly.phase;
-			if (!stepDrifter(butterfly, sd, 3.2, (t) => [Math.sin(t * 0.7 + ph) * 46, Math.sin(t * 1.3 + ph) * 22 - Math.abs(Math.sin(t * 2.6)) * 8], false))
-				butterfly = null;
+			if (!stepDrifter(butterfly, sd, 3.2, (t) => [Math.sin(t * 0.7 + ph) * 46, Math.sin(t * 1.3 + ph) * 22 - Math.abs(Math.sin(t * 2.6)) * 8], false)) butterfly = null;
 		}
 		if (cloud && due("kuregumo")) {
 			if (!stepDrifter(cloud, sd, 2.2, (t) => [Math.sin(t * 0.21) * 24, Math.sin(t * 0.33) * 6], true)) cloud = null;
@@ -437,7 +478,13 @@ export function createBladesEgg(env: BladesEggEnv): BladesEgg {
 		bodyUpdate(f, dt, speedMul, 0.7, false, false);
 	};
 
-	return {
+	const api: BladesEgg = {
+		get fade() {
+			return fade;
+		},
+		get ascendT() {
+			return ascendT;
+		},
 		get phase() {
 			return phase;
 		},
@@ -534,4 +581,5 @@ export function createBladesEgg(env: BladesEggEnv): BladesEgg {
 			strikeNow = true;
 		},
 	};
+	return api;
 }

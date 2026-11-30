@@ -1,12 +1,3 @@
-import { bodyUpdate, startle } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/sim.ts";
-import { clamp, wrapAngle } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
-import { isShark } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/species.ts";
-import { fxPut, clearFx, makeFxBuf } from "./eggs.ts";
-
-import type { Counts, EasterEggEvent, FishSpecies, FishingEggOptions, RGB } from "../types.ts";
-import type { LiveValues } from "@/components/ui/animated/backgrounds/asciiEnten/utils/startAsciiSharks.ts";
-import type { Fish } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/species.ts";
-
 /**
  * The fishing egg (variant "medium" by default): after a while idle a line is cast in from an edge (the bobber
  * flies in an arc and lands with a ring). Every few seconds a nearby fish takes it: the bobber dips, the fish
@@ -15,6 +6,12 @@ import type { Fish } from "@/components/ui/animated/backgrounds/asciiEnten/utils
  * sinks. Any activity ends it gracefully (the line reels in, a hooked fish slips free, the pond goes back to its usual
  * fish); the next idle starts it again. The state lives here; fishingInk.ts paints it.
  */
+import { bodyUpdate, startle } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/sim.ts";
+import { isShark } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/species.ts";
+import { clamp, wrapAngle } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
+import type { Fish } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/types.ts";
+import type { Counts, EasterEggEvent, FishSpecies, FishingEggOptions } from "@/components/ui/animated/backgrounds/asciiEnten/utils/types.ts";
+import type { LiveValues } from "@/components/ui/animated/backgrounds/asciiEnten/utils/startAsciiSharks.ts";
 
 export type FishingPhase = "off" | "casting" | "fishing" | "ending";
 
@@ -47,6 +44,8 @@ export interface Petal {
 
 export interface FishingEggEnv {
 	rand: () => number;
+	/** how many more loose fish the pond may hold (the restock never takes it past the preset's count + 2) */
+	room: () => number;
 	live: { current: LiveValues };
 	C: Counts;
 	reduceMotion: MediaQueryList;
@@ -76,6 +75,7 @@ export interface FishingEgg {
 	/** 0..1 the line's visibility (reels in at the end); tension 0..1 = slack .. taut */
 	readonly lineVis: number;
 	readonly tension: number;
+	readonly snap: number;
 	/** the fish on the hook (the line ends at its mouth while it struggles and is reeled in) */
 	readonly hooked: Fish | null;
 	readonly catches: number;
@@ -89,6 +89,10 @@ export interface FishingEgg {
 const CAST_T = 1.1;
 const STRUGGLE_T = 1.8;
 const REEL_T = 1.5;
+/** variant="progressive": seconds of petals before the line strains, how long it strains, how long the cut end takes to whip back */
+const SNAP_AFTER = 5;
+const SNAP_AT = 1.1;
+const SNAP_T = 0.45;
 /** the fish that may swim in: species, weighted */
 const RESTOCK: ReadonlyArray<FishSpecies> = ["koi", "koi", "koi", "kodama", "saury", "mackerel", "cod", "minnow"];
 
@@ -98,16 +102,19 @@ export function createFishingEgg(env: FishingEggEnv): FishingEgg {
 		const L = live.current;
 		const v = L.fishingEgg;
 		if (v === false || C.enten) return null;
+		const P = L.progress;
+		// variant="progressive": this egg is the medium stage's; it runs a little quicker and ends with the line snapping
+		if (P && P.stage !== "medium") return null;
 		const o: FishingEggOptions = typeof v === "object" ? v : {};
 		const trigger = o.trigger ?? "variant-medium";
-		const ok = trigger === "always" || L.variant === "medium" || v !== undefined;
+		const ok = !!P || trigger === "always" || L.variant === "medium" || v !== undefined;
 		if (!ok) return null;
 		return {
-			idleMs: Math.max(0, o.idleMs ?? 10000),
-			catchEvery: Math.max(2500, o.catchEveryMs ?? 7000) / 1000,
+			idleMs: Math.max(0, P ? P.idleMs : (o.idleMs ?? 10000)),
+			catchEvery: Math.max(2500, o.catchEveryMs ?? (P ? 4000 : 7000)) / 1000,
 			restockEvery: Math.max(1, Math.round(o.restockEvery ?? 3)),
 			restockCount: clamp(Math.round(o.restockCount ?? 4), 0, 12),
-			sakuraAfter: Math.max(1, Math.round(o.sakuraAfter ?? 10)),
+			sakuraAfter: Math.max(1, Math.round(o.sakuraAfter ?? (P ? 5 : 10))),
 			petalLife: Math.max(2000, o.petalMs ?? 10000) / 1000,
 		};
 	};
@@ -129,6 +136,10 @@ export function createFishingEgg(env: FishingEggEnv): FishingEgg {
 	let catches = 0;
 	let sinceRestock = 0;
 	let sakuraOn = false;
+	/** variant="progressive": seconds the petals have been falling; then the line snaps (snapT counts from the strain) and the pond blooms */
+	let sakuraT = 0;
+	let snapT = -1;
+	let snapped = false;
 	let petalIn = 0;
 	let rippleIn = 0;
 	const petals: Array<Petal> = [];
@@ -169,6 +180,9 @@ export function createFishingEgg(env: FishingEggEnv): FishingEgg {
 		catches = 0;
 		sinceRestock = 0;
 		sakuraOn = false;
+		sakuraT = 0;
+		snapT = -1;
+		snapped = false;
 		lineVis = 1;
 		tension = 0;
 		cast(anchor.x, anchor.y);
@@ -193,20 +207,7 @@ export function createFishingEgg(env: FishingEggEnv): FishingEgg {
 	};
 	/** can this fish take the bait? */
 	const biteable = (f: Fish) =>
-		!f.ghost &&
-		!f.orbit &&
-		!f.rainbow &&
-		!f.carried &&
-		!f.grabbed &&
-		!f.hooked &&
-		!f.leap &&
-		!f.leapKoi &&
-		!f.departing &&
-		!f.circle &&
-		!f.exiting &&
-		!isShark(f.species) &&
-		f.species !== "tuna" &&
-		f.length < 300;
+		!f.ghost && !f.orbit && !f.rainbow && !f.carried && !f.grabbed && !f.hooked && !f.leap && !f.leapKoi && !f.departing && !f.circle && !f.exiting && !isShark(f.species) && f.species !== "tuna" && f.length < 300;
 	const hook = () => {
 		const list = env.fish().filter(biteable);
 		if (!list.length) return false;
@@ -221,23 +222,14 @@ export function createFishingEgg(env: FishingEggEnv): FishingEgg {
 		return true;
 	};
 	const restock = (n: number) => {
-		for (let k = 0; k < n; k++) env.fish().push(env.spawn(RESTOCK[Math.floor(rand() * RESTOCK.length)]));
+		const k0 = Math.min(n, Math.max(0, env.room()));
+		for (let k = 0; k < k0; k++) env.fish().push(env.spawn(RESTOCK[Math.floor(rand() * RESTOCK.length)]));
 	};
 	const dropPetal = () => {
 		const W = env.width();
 		const H = env.height();
 		if (petals.length >= 40) return;
-		petals.push({
-			x: W * (0.04 + rand() * 0.92),
-			y: H * (0.06 + rand() * 0.88),
-			z: 120 + rand() * 120,
-			vx: (rand() - 0.5) * 10,
-			vy: (rand() - 0.5) * 6,
-			t: -1,
-			ph: rand() * 6,
-			fade: rand() < 0.5,
-			vis: 1,
-		});
+		petals.push({ x: W * (0.04 + rand() * 0.92), y: H * (0.06 + rand() * 0.88), z: 120 + rand() * 120, vx: (rand() - 0.5) * 10, vy: (rand() - 0.5) * 6, t: -1, ph: rand() * 6, fade: rand() < 0.5, vis: 1 });
 	};
 
 	/** steer the hooked fish: to the bobber, thrashing on the line, then up and out along it */
@@ -398,9 +390,30 @@ export function createFishingEgg(env: FishingEggEnv): FishingEgg {
 			return;
 		}
 		// fishing: the bobber rides the water; every so often a fish takes it
-		if (!hooked && t >= nextHook) {
+		if (!hooked && snapT < 0 && t >= nextHook) {
 			if (hook()) nextHook = t + cfg!.catchEvery;
 			else nextHook = t + 1;
+		}
+		const P = live.current.progress;
+		if (P && sakuraOn) sakuraT += sd;
+		if (P && snapT < 0 && sakuraOn && !hooked && sakuraT >= SNAP_AFTER) snapT = 0;
+		if (snapT >= 0) {
+			// the line strains, then parts: its rod end whips back and the bobber is left to sink
+			snapT += sd;
+			if (snapT < SNAP_AT) {
+				tension += (1 - tension) * Math.min(1, sd * 5);
+				bobber.dip += (1 - bobber.dip) * Math.min(1, sd * 4);
+			} else {
+				if (!snapped) {
+					snapped = true;
+					tension = 0;
+					splash(bobber.x, bobber.y);
+					addWave(bobber.x, bobber.y, 1.1, 54, 2.6);
+					notify({ egg: "fishing", active: true, phase: "snap", catches });
+				}
+				if (snapT >= SNAP_AT + SNAP_T + 0.9 && P) P.advance();
+			}
+			return;
 		}
 		const st = hooked?.hooked?.stage;
 		const dipTo = st === "struggle" ? 1 : st === "approach" ? 0 : 0;
@@ -427,6 +440,10 @@ export function createFishingEgg(env: FishingEggEnv): FishingEgg {
 		get lineVis() {
 			return lineVis;
 		},
+		/** 0..1 how far the cut line has whipped back to the rod (−1: it is whole) */
+		get snap() {
+			return snapped ? Math.min(1, (snapT - SNAP_AT) / SNAP_T) : -1;
+		},
 		get tension() {
 			return tension;
 		},
@@ -444,117 +461,6 @@ export function createFishingEgg(env: FishingEggEnv): FishingEgg {
 		sakura: () => {
 			sakuraOn = true;
 			for (let k = 0; k < 8; k++) dropPetal();
-		},
-	};
-}
-
-/**
- * Paints the fishing egg into an effect buffer each frame (over the water and the fish): the line from the rod's tip
- * (slack, sagging while it waits, taut while a fish fights), the bobber (red over white, flying in on a cast, bobbing,
- * dipping under when a fish takes it, a little ring of foam round it) and the sakura petals (drifting down, then
- * floating; at the end of their time they fade on the surface, or sink, going dim and blue).
- */
-
-const LINE_INK = 32;
-const BOB_RED: RGB = [214, 52, 38];
-const BOB_WHITE: RGB = [232, 230, 222];
-const SAKURA: RGB = [255, 178, 196];
-const SAKURA_LT: RGB = [255, 214, 224];
-
-export function createFishingInk(env: { fishing: FishingEgg }) {
-	const { fishing } = env;
-	let fx = makeFxBuf(0, 0);
-
-	/** a glyph for a line running along (dx, dy) */
-	const lineGlyph = (dx: number, dy: number) => {
-		const ax = Math.abs(dx);
-		const ay = Math.abs(dy) * 1.55; // (cells are taller than wide)
-		if (ay < ax * 0.4) return "-";
-		if (ax < ay * 0.4) return "|";
-		return dx * dy > 0 ? "\\" : "/";
-	};
-
-	const paint = (p: { cols: number; rows: number; t: number; cw: number; ch: number }) => {
-		const { cols, rows, t, cw, ch } = p;
-		if (fx.cols !== cols || fx.rows !== rows) fx = makeFxBuf(cols, rows);
-		else clearFx(fx);
-		if (fishing.phase === "off" && !fishing.petals.length) return false;
-		const put = (x: number, y: number, g: string, ink: number, a: number, tile?: RGB | null, over = false) =>
-			fxPut(fx, Math.floor(x / cw), Math.floor(y / ch), g, ink, a, tile, over);
-
-		// the petals first (the line and the bobber go over them)
-		for (const pe of fishing.petals) {
-			const falling = pe.t < 0;
-			const life = falling ? 1 : 1;
-			const end = falling ? 0 : Math.max(0, (pe.t - 8.5) / 1.5); // the last moments: fading or sinking
-			const a = pe.vis * life * (falling ? Math.min(1, (240 - pe.z) / 60) : 1 - end * (pe.fade ? 1 : 0.6));
-			if (a <= 0.03) continue;
-			const x = pe.x;
-			const y = pe.y - pe.z * 0.55;
-			const turn = Math.sin(t * (falling ? 3 : 0.5) + pe.ph);
-			if (falling) {
-				// still in the air: a small turning petal, and its shadow on the water below
-				put(x, y, turn > 0 ? "(" : ")", 1, a, turn > 0.6 ? SAKURA_LT : SAKURA);
-				put(x + cw, y, turn > 0 ? ")" : "(", 9, a * 0.8, SAKURA_LT);
-				put(pe.x, pe.y, "·", 31, a * 0.35);
-			} else {
-				const sinking = !pe.fade && end > 0;
-				const col: RGB = sinking ? [SAKURA[0] * (1 - end * 0.6), SAKURA[1] * (1 - end * 0.4), SAKURA[2] * (1 - end * 0.1)] : SAKURA;
-				// on the water: a five-petal blossom seen small, two cells, lying still but turning slowly
-				const lt: RGB | null = sinking ? [col[0] * 0.85, col[1] * 0.9, col[2]] : SAKURA_LT;
-				put(x, y, "*", sinking ? 20 : 1, a, col);
-				put(x - cw, y, turn > 0 ? "(" : "<", 9, a * 0.85, lt);
-				put(x + cw, y, turn > 0 ? ")" : ">", 9, a * 0.85, lt);
-			}
-		}
-
-		const bo = fishing.bobber;
-		const lv = fishing.lineVis;
-		if (lv > 0.01) {
-			// the line: from the rod's tip down to the bobber (or the hooked fish's mouth), sagging while slack
-			const hk = fishing.hooked;
-			const st = hk?.hooked?.stage;
-			const ex = st === "struggle" || st === "reel" ? hk!.x : bo.x;
-			const ey = (st === "struggle" || st === "reel" ? hk!.y : bo.y) - bo.z * 0.55;
-			const ax = fishing.anchor.x;
-			const ay = fishing.anchor.y;
-			const sag = (1 - fishing.tension) * Math.min(160, Math.hypot(ex - ax, ey - ay) * 0.22);
-			const mx = (ax + ex) / 2;
-			const my = (ay + ey) / 2 + sag;
-			const len = Math.hypot(ex - ax, ey - ay) + sag;
-			const n = Math.max(8, Math.ceil(len / (cw * 0.6)));
-			for (let k = 0; k <= n; k++) {
-				const u = k / n;
-				const x = (1 - u) * (1 - u) * ax + 2 * u * (1 - u) * mx + u * u * ex;
-				const y = (1 - u) * (1 - u) * ay + 2 * u * (1 - u) * my + u * u * ey;
-				const dx = 2 * (1 - u) * (mx - ax) + 2 * u * (ex - mx);
-				const dy = 2 * (1 - u) * (my - ay) + 2 * u * (ey - my);
-				// a faint shimmer runs along it
-				const sh = 0.7 + 0.25 * Math.sin(u * 30 - t * 4);
-				put(x, y, lineGlyph(dx, dy), LINE_INK, lv * sh, [58 * sh, 58 * sh, 52 * sh], true);
-			}
-			if (st !== "reel" && st !== "struggle") {
-				// the bobber: red over white, bobbing on the swell (pulled under while a fish fights)
-				const bob = bo.z > 0 ? 0 : Math.sin(t * 2.2) * 1.5;
-				const by = bo.y - bo.z * 0.55 + bob;
-				const under = bo.dip;
-				put(bo.x, by - ch * 0.5, "^", 26, lv * (1 - under * 0.6), [BOB_RED[0] * (1 - under * 0.5), BOB_RED[1], BOB_RED[2]], true);
-				if (under < 0.5) put(bo.x, by + ch * 0.5, "o", 33, lv * (1 - under * 2), BOB_WHITE, true);
-				if (bo.z <= 0) {
-					// a little ring of foam round it on the water
-					const fa = lv * (0.45 + 0.25 * Math.sin(t * 2.2));
-					put(bo.x - cw, by + ch * 0.5, "(", 20, fa);
-					put(bo.x + cw, by + ch * 0.5, ")", 20, fa);
-				}
-			}
-		}
-		return fx.touched.length > 0;
-	};
-
-	return {
-		paint,
-		get fx() {
-			return fx;
 		},
 	};
 }

@@ -1,19 +1,9 @@
-import {
-	DECOR_GLYPHS,
-	DECOR_TINT,
-	K_CATTAIL,
-	K_CENTER,
-	K_LILY,
-	K_MOSS,
-	K_PETAL,
-	K_ROCK,
-	REED_GLYPHS,
-	SUBCELL_GLYPHS,
-} from "@/components/ui/animated/backgrounds/asciiEnten/utils/decorConsts.ts";
-import { FX_CHARS, FX_INKS } from "@/components/ui/animated/backgrounds/asciiEnten/utils/eggs/eggs.ts";
-import { FIN_TINT } from "@/components/ui/animated/backgrounds/asciiEnten/utils/finale.ts";
-import { FROG_GLYPHS } from "./frogSprites.ts";
-import { clamp, packColor } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
+import { DECOR_GLYPHS, DECOR_TINT, K_CATTAIL, K_CENTER, K_LILY, K_MOSS, K_PETAL, K_ROCK, REED_GLYPHS, SUBCELL_GLYPHS } from "./decorConsts.ts";
+import { FX_CHARS, FX_INKS, FIN_TINT } from "../eggs/eggs.ts";
+import { FROG_GLYPHS } from "../pond/frogs.ts";
+import { clamp } from "../math.ts";
+import { lightInk, packColor } from "./lightPalette.ts";
+import { SUB } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
 
 export interface GlyphSet {
 	dense: string;
@@ -43,6 +33,10 @@ export const CAUSTIC_LT = 17;
 export const DROP_INK = 18;
 export const BIRD_EDGE = 19;
 export const BIRD_IRIS = 20;
+
+/** the water's own marks: in light mode they are drawn fainter, in a blue-grey ink */
+const WATERISH = new Set([RIPPLE, BUBBLE, CAUSTIC, WATER_INK, RING_INK, CREST_INK, CREST_HI, GLINT, CAUSTIC_LT, DROP_INK]);
+export const isWaterInk = (ink: number) => WATERISH.has(ink);
 
 const BASE_INKS: ReadonlyArray<string> = [
 	"#000",
@@ -79,6 +73,8 @@ export interface GlyphLayer {
 	readonly fxInk0: number;
 	/** First atlas ink of the finale's three ink colours. */
 	readonly finInk0: number;
+	/** Draw with the light (ink on paper) colour table, or the dark one. Takes effect at the next flush. */
+	setLight(on: boolean): void;
 	/** Rebuild the atlas when the pixel ratio, accent colours or glyph sets changed (or when `force`, e.g. once the font arrives). */
 	build(dpr: number, accentColors: ReadonlyArray<string>, glyphs: GlyphSet, force?: boolean): void;
 	/** Size the draw lists and the pixel buffer for a canvas of `width`×`height` device px holding `cells` cells. */
@@ -105,8 +101,11 @@ export function createGlyphLayer(cellWidth: number, cellHeight: number): GlyphLa
 	let fxInk0 = 0;
 	let finInk0 = 0;
 	let atlasKey = "";
+	let lightOn = false;
 	/** ink colours as little-endian RGB words, ready to OR with an alpha byte */
 	let inkRGB = new Uint32Array(0);
+	let inkDark = new Uint32Array(0);
+	let inkLightRGB = new Uint32Array(0);
 	let aw = 1;
 	let ah = 1;
 	// sparse copy of the coverage masks: only covered pixels, so stamping skips the empty ~75% of each cell
@@ -145,9 +144,22 @@ export function createGlyphLayer(cellWidth: number, cellHeight: number): GlyphLa
 		for (const c of FIN_TINT) inks.push(`rgb(${(c[0] * 255) | 0},${(c[1] * 255) | 0},${(c[2] * 255) | 0})`);
 		accentInk = inks.length;
 		inks.push(...accentColors);
-		inkRGB = new Uint32Array(inks.map((c) => packColor(c) & 0xffffff));
+		inkDark = new Uint32Array(inks.map((c) => packColor(c) & 0xffffff));
+		// the light table: the same inks, flipped to darker-than-paper tones (black and white stay as they are)
+		inkLightRGB = new Uint32Array(
+			inkDark.map((p, i) => (i === BLACK || i === WHITE ? p : lightInk(p & 255, (p >> 8) & 255, (p >> 16) & 255, WATERISH.has(i)))),
+		);
+		inkRGB = lightOn ? inkLightRGB : inkDark;
 		const chars = new Set<string>(
-			[...Object.values(glyphs), ...Object.values(DECOR_GLYPHS), ...REED_GLYPHS, ...SUBCELL_GLYPHS, "o.O~-=+x|/\\*,^'≈·‿⌒<>v#()w_@&%8", FROG_GLYPHS, FX_CHARS]
+			[
+				...Object.values(glyphs),
+				...Object.values(DECOR_GLYPHS),
+				...REED_GLYPHS,
+				...SUBCELL_GLYPHS,
+				"o.O~-=+x|/\\*,^'≈·‿⌒<>v#()w_@&%8",
+				FROG_GLYPHS,
+				FX_CHARS,
+			]
 				.join("")
 				.split(""),
 		);
@@ -189,6 +201,11 @@ export function createGlyphLayer(cellWidth: number, cellHeight: number): GlyphLa
 				}
 		}
 		maskStart[charIndex.size] = w;
+	}
+
+	function setLight(on: boolean): void {
+		lightOn = on;
+		inkRGB = on ? inkLightRGB : inkDark;
 	}
 
 	function resize(width: number, height: number, cells: number): void {
@@ -246,7 +263,8 @@ export function createGlyphLayer(cellWidth: number, cellHeight: number): GlyphLa
 			const rgbw = inkRGB[gI[k]];
 			const al = gA[k] + 1;
 			const ch0 = gC[k];
-			for (let q = maskStart[ch0], qe = maskStart[ch0 + 1]; q < qe; q++) glyph32[o + maskY[q] * CW + maskX[q]] = (rgbw | (((maskV[q] * al) >> 8) << 24)) >>> 0;
+			for (let q = maskStart[ch0], qe = maskStart[ch0 + 1]; q < qe; q++)
+				glyph32[o + maskY[q] * CW + maskX[q]] = (rgbw | (((maskV[q] * al) >> 8) << 24)) >>> 0;
 		}
 		layerContext.putImageData(glyphImg, 0, 0);
 	}
@@ -264,10 +282,87 @@ export function createGlyphLayer(cellWidth: number, cellHeight: number): GlyphLa
 			return finInk0;
 		},
 		build,
+		setLight,
 		resize,
 		begin,
 		put,
 		endCellPass,
 		flush,
 	};
+}
+
+/**
+ * A thin dark band around every sprite (fish, frogs, birds, blades): the cells next to a sprite drop their water
+ * glyphs and dim their decor, so each silhouette stands clear of the water and of its neighbours.
+ *
+ * cov  — the cell holds a sprite: 1 a creature (fish, frog), 2 an egg element (blade, sword, bird)
+ * halo — the highest sprite level within HALO_DX columns / HALO_DY rows, when it is above the cell's own: a water
+ *        cell next to a fish gets 1, a fish next to a blade gets 2 (so egg elements stand clear of the fish too)
+ */
+export type SpriteHalo = {
+	cov: Uint8Array;
+	halo: Uint8Array;
+	begin(cols: number, rows: number): void;
+	/** mark every cell whose 2×2 block in a field is mostly covered */
+	addField(d: Uint8ClampedArray, fw: number, level?: number): void;
+	addCell(i: number, level?: number): void;
+	finish(): void;
+};
+
+const HALO_DX = 2; // cells are narrow (9 × 14 px), so the band runs a little wider sideways
+const HALO_DY = 1;
+const COVER_A = 70;
+
+export function createSpriteHalo(): SpriteHalo {
+	let cols = 0;
+	let rows = 0;
+	const self: SpriteHalo = {
+		cov: new Uint8Array(0),
+		halo: new Uint8Array(0),
+		begin(c: number, r: number) {
+			cols = c;
+			rows = r;
+			const n = c * r;
+			if (self.cov.length !== n) {
+				self.cov = new Uint8Array(n);
+				self.halo = new Uint8Array(n);
+			} else self.cov.fill(0);
+		},
+		addField(d: Uint8ClampedArray, fw: number, level = 1) {
+			const cov = self.cov;
+			for (let r = 0; r < rows; r++) {
+				const row = r * SUB * fw;
+				for (let c = 0; c < cols; c++) {
+					const o = (row + c * SUB) * 4 + 3;
+					const o2 = o + fw * 4;
+					// two of the four quarter-cells covered
+					const n = (d[o] > COVER_A ? 1 : 0) + (d[o + 4] > COVER_A ? 1 : 0) + (d[o2] > COVER_A ? 1 : 0) + (d[o2 + 4] > COVER_A ? 1 : 0);
+					const i = r * cols + c;
+					if (n >= 2 && cov[i] < level) cov[i] = level;
+				}
+			}
+		},
+		addCell(i: number, level = 1) {
+			if (self.cov[i] < level) self.cov[i] = level;
+		},
+		finish() {
+			const { cov, halo } = self;
+			halo.fill(0);
+			for (let r = 0; r < rows; r++)
+				for (let c = 0; c < cols; c++) {
+					const lv = cov[r * cols + c];
+					if (!lv) continue;
+					const r0 = Math.max(0, r - HALO_DY);
+					const r1 = Math.min(rows - 1, r + HALO_DY);
+					const c0 = Math.max(0, c - HALO_DX);
+					const c1 = Math.min(cols - 1, c + HALO_DX);
+					for (let rr = r0; rr <= r1; rr++)
+						for (let cc = c0; cc <= c1; cc++) {
+							const j = rr * cols + cc;
+							if (cov[j] < lv && halo[j] < lv) halo[j] = lv;
+						}
+				}
+		},
+	};
+	return self;
 }

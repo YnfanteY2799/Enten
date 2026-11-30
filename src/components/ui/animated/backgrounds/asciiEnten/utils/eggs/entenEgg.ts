@@ -1,15 +1,15 @@
-import { clamp, lerp, smoothstep, wrapAngle } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
-import { FIN_SWORD_AT, FIN_SWORD_REVEAL } from "@/components/ui/animated/backgrounds/asciiEnten/utils/finale.ts";
-import { bodyUpdate, makeFish } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/sim.ts";
-import { KOI_VARIETIES } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/species.ts";
-import { DEFAULT_ENTEN_KOI } from "@/components/ui/animated/backgrounds/asciiEnten/utils/presets.ts";
+import { FIN_SWORD_AT, FIN_SWORD_REVEAL } from "./eggs.ts";
 import { NAIL_AFTER, NAIL_TIME } from "./eggInk.ts";
+import { bodyUpdate, makeFish } from "../fish/sim.ts";
+import { clamp, lerp, smoothstep, wrapAngle } from "../math.ts";
+import { DEFAULT_ENTEN_KOI } from "../presets.ts";
+import { KOI_VARIETIES } from "../fish/species.ts";
 
-import type { Bubble, Ripple, Counts, EasterEggEvent, KoiVariety } from "@/components/ui/animated/backgrounds/asciiEnten/utils/types.ts";
-import type { LiveValues } from "@/components/ui/animated/backgrounds/asciiEnten/utils/startAsciiSharks.ts";
-import type { SwordLayout } from "@/components/ui/animated/backgrounds/asciiEnten/utils/blades/bladeArt.ts";
-import type { Fish } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/species.ts";
-import type { Bird } from "@/components/ui/animated/backgrounds/asciiEnten/utils/bird.ts";
+import type { Bird } from "../blades/bird.ts";
+import type { Fish } from "../fish/types.ts";
+import type { Bubble, Ripple, Counts, EasterEggEvent, KoiVariety } from "../types.ts";
+import type { LiveValues } from "../startAsciiSharks.ts";
+import type { SwordLayout } from "../blades/bladeArt.ts";
 
 /** What the Enten egg needs from the scene. Getters, because these change on resize / every frame; the rest is stable. */
 export interface EntenEggEnv {
@@ -79,7 +79,7 @@ export function createEntenEgg(env: EntenEggEnv): EntenEgg {
 		if (!C.enten || v === false) return null;
 		const o = typeof v === "object" ? v : {};
 		return {
-			idleMs: Math.max(0, o.idleMs ?? 45000),
+			idleMs: Math.max(0, live.current.progress ? live.current.progress.idleMs : (o.idleMs ?? 45000)),
 			respawnMs: Math.max(0, o.respawnMs ?? 5000),
 		};
 	};
@@ -140,14 +140,7 @@ export function createEntenEgg(env: EntenEggEnv): EntenEgg {
 			addWave(sw.entryX!, sw.entryY!, 0.9, 44, 2.4);
 			if (env.ripplesEnabled && ripples.length < 24) ripples.push({ x: sw.entryX!, y: sw.entryY!, r0: 4, age: 0 });
 			for (let k = 0; k < 4; k++)
-				bubbles.push({
-					x: sw.entryX! + (rand() - 0.5) * 30,
-					y: sw.entryY! + (rand() - 0.5) * 16,
-					vy: 14 + rand() * 12,
-					phase: rand() * 10,
-					age: 0,
-					life: 0.8 + rand() * 0.6,
-				});
+				bubbles.push({ x: sw.entryX! + (rand() - 0.5) * 30, y: sw.entryY! + (rand() - 0.5) * 16, vy: 14 + rand() * 12, phase: rand() * 10, age: 0, life: 0.8 + rand() * 0.6 });
 		}
 		if (!want) nailHit = false;
 		if (!want && finVis < 0.01) {
@@ -401,15 +394,7 @@ export function createEntenEgg(env: EntenEggEnv): EntenEgg {
 		const sw = env.sword();
 		if (sw?.entryY !== undefined && finShown) {
 			const R = 70 + rand() * 10;
-			f.circle = {
-				cx: sw.entryX!,
-				cy: sw.entryY!,
-				rx: R,
-				ry: R * 0.62,
-				ang: Math.atan2((f.y - sw.entryY!) / 0.62, f.x - sw.entryX!),
-				lane: 0.8 + rand() * 0.45,
-				dir: rand() < 0.5 ? 1 : -1,
-			};
+			f.circle = { cx: sw.entryX!, cy: sw.entryY!, rx: R, ry: R * 0.62, ang: Math.atan2((f.y - sw.entryY!) / 0.62, f.x - sw.entryX!), lane: 0.8 + rand() * 0.45, dir: rand() < 0.5 ? 1 : -1 };
 			// they all go round the same way
 			const first = env.fish().find((q) => q.circle && q !== f);
 			if (first) f.circle.dir = first.circle!.dir;

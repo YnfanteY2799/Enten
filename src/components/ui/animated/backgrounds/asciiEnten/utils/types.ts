@@ -13,6 +13,41 @@ export type NewFishSpecies = "kodama" | "saury" | "tuna" | "mackerel" | "cod";
 export type SharkSpecies = FishSpecies;
 
 export type AsciiSharksVariant = "small" | "medium" | "full" | "enten";
+/** what `variant` accepts: the four presets, or 'progressive' (small → medium → full → enten, advanced by the easter eggs, see `progressive`) */
+export type AsciiSharksVariantProp = AsciiSharksVariant | "progressive";
+/** the stages of variant="progressive", in order */
+export type ProgressiveStage = AsciiSharksVariant;
+
+/** Options of variant="progressive" (see the `progressive` prop). */
+export interface ProgressiveOptions {
+	/** ms of idle (no pointer, key, wheel or scroll) before a stage's egg starts (default 8000; replaces each egg's own idle) */
+	stageIdleMs?: number;
+	/** the stage to start at (default 'small') */
+	startAt?: ProgressiveStage;
+	/** after the Enten finale go back to 'small' and start over (default false: it stops at 'enten') */
+	loop?: boolean;
+	/**
+	 * a leave signal (see `eggEndsOn`) that interrupts a stage's egg sends the pond back to 'small' (default false:
+	 * progress is kept, and the stage's egg starts over after the next idle)
+	 */
+	resetOnActivity?: boolean;
+	/** called when the stage changes */
+	onStageChange?: (stage: ProgressiveStage, previous: ProgressiveStage) => void;
+}
+
+/** The small variant's egg (see `smallEgg`): it rains, lightning strikes, and in a progressive pond a tornado brings the next stage's fish. */
+export interface SmallEggOptions {
+	/** ms of no pointer, key, wheel, scroll or touch activity before it starts raining (default 20000; progressive: `stageIdleMs`) */
+	idleMs?: number;
+	/** when the egg may run: 'variant-small' (default: variant="small", or any non-Enten variant when the option is passed explicitly) or 'always' (any variant except Enten) */
+	trigger?: "variant-small" | "always";
+	/** ms between lightning strikes, the first one this long after the rain starts (default 14000) */
+	strikeEveryMs?: number;
+	/** variant="progressive": after this many strikes a tornado touches down and brings the medium stage's fish (default 4) */
+	strikesToTornado?: number;
+	/** variant="progressive": ms the funnel stands once it has touched the water (default 5500) */
+	tornadoMs?: number;
+}
 
 /** aka = deep solid red, karasu = solid black (drawn charcoal so it reads on a black page) */
 export type KoiVariety = "kohaku" | "sanke" | "showa" | "ogon" | "shiro" | "aka" | "karasu";
@@ -113,20 +148,67 @@ export interface FishingEggOptions {
 	petalMs?: number;
 }
 
+/** @deprecated the kanji formation egg was replaced by the blades egg; use `BladesEggOptions` */
+export type KanjiEggOptions = BladesEggOptions;
+
+/** How the opening animation plays (see `introAnimation`). */
+export type IntroStyle = "ripple" | "school" | "fade" | "koi-burst" | "tide" | "whirlpool" | "lantern" | "vagabond";
+
+/** Options of `renewable`. */
+export interface RenewableOptions {
+	/** ms between swaps (default 9000, at least 2000) */
+	everyMs?: number;
+	/** fish swapped per swap (default 2, 1–8) */
+	batch?: number;
+}
+
+/** The opening animation when the component is first revealed (see `AsciiSharksProps.introAnimation`). */
+export interface IntroAnimationOptions {
+	/** ms the whole choreography takes, after `delayMs` (default 3200, 1200–8000) */
+	durationMs?: number;
+	/** ms to wait (on black) before it starts (default 0) */
+	delayMs?: number;
+	/**
+	 * 'ripple' (default): a ripple ring sweeps out from the middle and unveils the water, the decorations bloom in, the
+	 * fish dart in as schools along curved paths (the Enten koi spiral onto their ring) and the frogs hop in last.
+	 * 'koi-burst': rings from the middle and the fish erupt from it in a radial bloom, then disperse.
+	 * 'tide': a wave sweeps the pond across the view and the fish ride in on its wake.
+	 * 'whirlpool': a vortex opens in the middle and everything spirals out of it.
+	 * 'lantern': dark, then a moonlit spot widens over the already swimming pond.
+	 * 'vagabond': a nod to Takehiko Inoue's sumi-e: dark ink-wash paper (or off-white, see `ink`) with a brushed 武蔵, a bold ink stroke and a second one
+	 * cut across it, the paper parts along the cut and the pond comes up out of ink, grey to colour, fish slipping out
+	 * of the cut and bamboo leaves drifting. (Its default is 4 s.)
+	 * 'school': the pond is there at once and only the fish dart in. 'fade': the whole pond fades in from the background.
+	 * prefers-reduced-motion always gets a short fade.
+	 */
+	style?: IntroStyle;
+	/**
+	 * The 'vagabond' style's palette, as you see it. 'light': bone-white ink (strokes, splatter, 武蔵, leaves) on dark
+	 * sumi paper in the pond's own background colour, so the hand-off is seamless. 'dark': dark ink on off-white washi.
+	 * Default: follows the colour scheme (bone ink on dark paper in dark mode, dark ink on pale paper in light mode).
+	 * Ignored by the other styles.
+	 */
+	ink?: "light" | "dark";
+	/** called once when the animation has finished */
+	onIntroEnd?: () => void;
+}
+
 /** Reported through `onEasterEgg` when an easter egg starts or ends (e.g. to fade your heading a little). */
 export interface EasterEggEvent {
-	egg: "blades" | "enten-finale" | "fishing";
+	egg: "blades" | "enten-finale" | "fishing" | "small";
 	active: boolean;
 	/**
 	 * blades egg: the phase that just started ('rainbow' when the fish swim in, 'blades' when the swords ink in,
 	 * 'effect' when a blade is clicked, 'theme' when three clicks theme the pond after it).
 	 * fishing egg: 'cast' when the line lands, 'catch' on each catch, 'sakura' when the petals start to fall
 	 */
-	phase?: "rainbow" | "blades" | "effect" | "theme" | "cast" | "catch" | "sakura";
+	phase?: "rainbow" | "blades" | "effect" | "theme" | "cast" | "catch" | "sakura" | "snap" | "ascend" | "rain" | "strike" | "tornado";
 	/** blades egg: the blade clicked / themed after */
 	blade?: "enten" | "magatsumi" | "tobimune" | "koyoi" | "kuregumo";
 	/** fishing egg: catches so far (in a row) */
 	catches?: number;
+	/** variant="progressive": the stage the pond is at */
+	stage?: ProgressiveStage;
 }
 
 /** Fractions of the canvas kept free of decorations (e.g. where your UI sits). */
@@ -142,7 +224,22 @@ export interface AsciiSharksProps {
 	 * Density preset: small = 5 sharks, medium ≈ 13 fish, full ≈ 36 fish,
 	 * enten = three butterfly koi chasing each other around the centre.
 	 */
-	variant?: AsciiSharksVariant;
+	variant?: AsciiSharksVariantProp;
+	/**
+	 * variant="progressive" only: the pond grows through small → medium → full → enten, each step taken by that
+	 * stage's easter egg: the small egg's lone shark and koi, then the fishing line snapping after the sakura, then the
+	 * blades egg ending with Enten glowing while its rainbow fish become the koi ring, then the Enten egg itself.
+	 * Decorations grow with it unless `decorations` is set. Stage eggs follow `eggEndsOn` / `interactive`; progress is
+	 * kept when someone interacts (unless `resetOnActivity`). See ProgressiveOptions.
+	 */
+	progressive?: ProgressiveOptions;
+	/**
+	 * Small variant egg: after `idleMs` idle (default 20 s) it rains over the pond (drops ring the water), and every
+	 * `strikeEveryMs` (14 s) lightning strikes: a bolt, a flash, a splash, and the fish nearby scatter. With
+	 * variant="progressive", after `strikesToTornado` (4) strikes a small tornado touches down and the next stage's fish
+	 * spin out of it. Default: on for variant="small" (see SmallEggOptions.trigger). false turns it off.
+	 */
+	smallEgg?: boolean | SmallEggOptions;
 	/** Overrides the preset's shark count. */
 	sharkCount?: number;
 	/** Overrides the preset's koi count. */
@@ -204,11 +301,33 @@ export interface AsciiSharksProps {
 	 * after the next idle. Default: on for variant="medium" (see FishingEggOptions.trigger). false turns it off.
 	 */
 	fishingEgg?: boolean | FishingEggOptions;
+	/** @deprecated renamed to `bladesEgg` (still read when `bladesEgg` is not set) */
+	kanjiEgg?: boolean | BladesEggOptions;
 	/**
-	 * Fish can be picked up and dragged with the pointer or a finger (needs `interactive`). Default true.
-	 * Where there is no fish, clicks and taps go through to the page as usual.
+	 * Fish can be picked up and dragged with the pointer or a finger. Default true. Works on its own: it does not need
+	 * `interactive` (that prop only adds the cursor ripples and the fish steering away from the pointer), and it works
+	 * with content layered above a fixed background canvas and with `pointer-events: none` on the canvas (presses are
+	 * hit-tested against the fish on the window). Presses that miss every fish, or land on a link, button, field,
+	 * `[data-no-grab]` element or anything with `cursor: pointer`, go through to the page as usual.
+	 * (The blades egg's clickable blades still need `interactive`.)
 	 */
 	grabbable?: boolean;
+	/**
+	 * The opening animation: it plays when this component first mounts (first reveal, or when you navigate from a page
+	 * without this background to one with it). It never plays for variant / config changes (those keep their smooth
+	 * hand-over) or when React StrictMode mounts the component twice. `true` (default) plays the default 'ripple'
+	 * style; `false` shows the pond immediately; an object sets `durationMs`, `delayMs`, `style` and `onIntroEnd`.
+	 * Replay it with `replayAsciiSharksIntro()`. Eggs' idle timers start after the intro ends.
+	 */
+	introAnimation?: boolean | IntroAnimationOptions;
+	/**
+	 * Keep the pond fresh: every `everyMs` (default 9000, min 2000) up to `batch` (default 2, 1–8) loose fish swim out
+	 * through the nearest edge and an equal number of new random fish (new colours, same mix) swim in from the edges as
+	 * they leave. The number of loose fish (not sharks, ghosts, schooling fish or Enten ring koi) never goes above the
+	 * preset's own, so the screen never gets crowded; the fishing egg's restock respects the same cap. Paused while an
+	 * easter egg or the intro runs. `true` = the defaults. Default off.
+	 */
+	renewable?: boolean | RenewableOptions;
 	/**
 	 * What ends a running easter egg (the blades egg, the fishing egg, the Enten finale and its pheasant).
 	 * 'leave' (default): only a deliberate leave signal: a key press (modifier keys alone don't count), a mouse wheel
@@ -217,6 +336,10 @@ export interface AsciiSharksProps {
 	 * never end an egg, so you can play with it. 'activity': the old behaviour, any pointer, key, wheel, scroll or
 	 * touch activity ends it (for the blades egg a press on a blade or a fish is still its own).
 	 * Either way the idle timer that starts an egg resets on any activity.
+	 * That is for `interactive` pages (the pointer plays with the pond). Without `interactive` the egg is an idle
+	 * screen: the pointer coming into the pond (moving over the page, or a tap that isn't a fish grab) ends it too and
+	 * restarts its idle cycle, so it comes back after the next idle period. Grabbing a fish (`grabbable`) does not
+	 * end it, nor do the pointer moves of the drag.
 	 */
 	eggEndsOn?: "leave" | "activity";
 	/** Called when an easter egg starts or ends (the blades egg, or the Enten finale). */
@@ -267,9 +390,32 @@ export interface AsciiSharksProps {
 	depth?: boolean;
 	/** Grid line color. Use 'transparent' to hide the grid. */
 	gridColor?: string;
-	/** Canvas background. */
+	/**
+	 * Which scheme to draw in. 'auto' (default) follows the app: the `light` / `dark` class on <html> (what your
+	 * ThemeProvider sets), else `data-theme`, else the OS's prefers-color-scheme, and it reacts live: a change cross-fades
+	 * in about 0.7 s, with no remount and no intro replay. 'light' / 'dark' pin it.
+	 * Light mode is the same scene drawn as ink on pale paper (see scheme.ts): fish, halos, water, decorations, frogs,
+	 * birds, blades, effects, themes, the fishing line, sakura, kanji ink and every intro style all follow.
+	 */
+	colorScheme?: "auto" | "light" | "dark";
+	/**
+	 * Canvas background in dark mode. Default: the app's `--background` CSS variable on <html> when it has one (see
+	 * `appColors`), else #000.
+	 */
 	background?: string;
-	/** React to the pointer: koi drift over curiously, minnows flee, sharks barely care. */
+	/** Canvas background in light mode. Default: the app's `--background` on <html> when it has one, else #f3efe6. */
+	backgroundLight?: string;
+	/**
+	 * Take the background from the app's own palette (`--background` on <html>, re-read when `class`, `data-palette`,
+	 * `data-mode` or `style` of <html> change), so the pond blends into the page in every palette. Default true.
+	 * `background` / `backgroundLight` override it.
+	 */
+	appColors?: boolean;
+	/**
+	 * React to the pointer: koi drift over curiously, minnows flee, sharks barely care, clicks and moves ring the water,
+	 * the blades egg's blades can be clicked, and a running easter egg is not ended by the pointer (see `eggEndsOn`).
+	 * Without it the pointer entering the pond (moving over the page) ends a running easter egg and restarts its idle cycle.
+	 */
 	interactive?: boolean;
 	/** Freeze the animation. Reduced-motion users get a still frame anyway. */
 	paused?: boolean;
@@ -415,7 +561,6 @@ export const EMPTY_POND: Pond = {
 	caustics: false,
 	sources: [],
 };
-
 export type DecorConfig = Required<Omit<PondDecorations, "level">> & { level: number };
 
 /** An ellipse band kept clear of decorations (the Enten orbit). */

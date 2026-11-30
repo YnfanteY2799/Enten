@@ -1,10 +1,9 @@
-import { clamp } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
-
 /**
  * The enchanted blades drawn in cells: one generic katana layout (a smooth rotated shape sampled 4×4 per cell) and a
  * profile per blade (fittings, wrap, tsuba silhouette, steel and hamon). Enten keeps the approved look from the
  * user's reference photo; the others follow the Kagurabachi wiki (notes/blades.md). The saya is never drawn.
  */
+import { clamp } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
 
 type RGB = readonly [number, number, number];
 
@@ -113,7 +112,7 @@ const QUAD = ["", "`", "'", '"', ",", ":", "/", "/", ".", "\\", ":", "\\", "_", 
 
 /** a line glyph for a direction (screen coords) */
 const lineGlyph = (x: number, y: number) => {
-	const deg = ((((Math.atan2(-y, x) * 180) / Math.PI) % 180) + 180) % 180;
+	const deg = (((Math.atan2(-y, x) * 180) / Math.PI) % 180 + 180) % 180;
 	return deg < 22 || deg >= 158 ? "-" : deg < 68 ? "/" : deg < 112 ? "|" : "\\";
 };
 
@@ -263,8 +262,7 @@ export function layoutBlade(
 			let chr = " ";
 			let ink = main[1];
 			const has = (m: Mat) => counts.get(m) ?? 0;
-			if (main === p.ito)
-				chr = has(p.diamond) >= 4 ? "x" : "X"; // the ito crossing
+			if (main === p.ito) chr = has(p.diamond) >= 4 ? "x" : "X"; // the ito crossing
 			else if (main === p.steel) {
 				if (has(p.edge) >= 3) {
 					chr = p.edgeGlyph; // the hamon biting in

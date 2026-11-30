@@ -8,10 +8,10 @@ import useFineHover from "../utils/useFineHover.ts";
 import { useRoleEnter } from "../utils/entrance.ts";
 import { m, useReducedMotion } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
-import type { MotionStyle } from "motion/react";
 
 import type { SidebarItemProps } from "../utils/sidebar-types.ts";
 import type { NavBadgeProps } from "../utils/sidebar-types.ts";
+import type { MotionStyle } from "motion/react";
 
 const COLLAPSED_STYLE = { overflow: "hidden", width: 40, height: 40, marginLeft: 6, paddingLeft: 0, paddingRight: 0, gap: 0 } as MotionStyle;
 const EXPANDED_STYLE = { overflow: "hidden", marginLeft: 0 } as MotionStyle;

@@ -1,11 +1,11 @@
 import { makeFish, pickWaypoint, placement } from "./sim.ts";
 import { BF_BODY, BF_MAX } from "./draw.ts";
-import { clamp, lerp } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
-import { DEFAULT_ENTEN_KOI } from "@/components/ui/animated/backgrounds/asciiEnten/utils/presets.ts";
+import { clamp, lerp } from "../math.ts";
+import { DEFAULT_ENTEN_KOI } from "../presets.ts";
 import { NEW_SPECIES, isShark } from "./species.ts";
-import type { Fish, School } from "./species.ts";
-import type { Counts, FishSpecies, KoiVariety } from "@/components/ui/animated/backgrounds/asciiEnten/utils/types.ts";
-import type { LiveValues, SimState } from "@/components/ui/animated/backgrounds/asciiEnten/utils/startAsciiSharks.ts";
+import type { Fish, School } from "./types.ts";
+import type { Counts, FishSpecies, KoiVariety } from "../types.ts";
+import type { LiveValues, SimState } from "../startAsciiSharks.ts";
 
 /** What the population needs from the scene. */
 export interface FishPopulationEnv {
@@ -35,6 +35,8 @@ export interface FishPopulation {
 	respace: () => void;
 	spawn: (sp: FishSpecies, ghost: boolean, inside: boolean, size?: number) => Array<Fish>;
 	sendAway: (f: Fish, list: Array<Fish>, tx: number, ty: number) => void;
+	/** a fish swims off through the nearest edge and is removed once it is out */
+	leaveByEdge: (f: Fish, list?: Array<Fish>) => void;
 	/** fill the pond from the counts */
 	makeFishes: () => void;
 	/** from the previous counts to the new ones: add fish at the edges, send the extra ones off */
@@ -259,19 +261,15 @@ export function createFishPopulation(env: FishPopulationEnv): FishPopulation {
 		// a little brisker on the way out, so leaving doesn't drag on
 		if (f.mode === "hover") f.mode = "cruise";
 		f.speed *= 1.4;
+		// (the blades egg's rainbow fish swim slowly while they circle: leaving, they need a real pace)
+		if (f.species === "rainbow") f.speed = Math.max(f.speed, 100);
 		f.vTarget = Math.max(f.vTarget, f.speed);
 	};
 	/** the nearest edge from (x, y), as a point well beyond it */
 	const nearestExit = (x: number, y: number) => {
 		const far = env.width() + env.height();
 		const m = Math.min(x, env.width() - x, y, env.height() - y);
-		return m === x
-			? ([-far, y] as const)
-			: m === env.width() - x
-				? ([env.width() + far, y] as const)
-				: m === y
-					? ([x, -far] as const)
-					: ([x, env.height() + far] as const);
+		return m === x ? ([-far, y] as const) : m === env.width() - x ? ([env.width() + far, y] as const) : m === y ? ([x, -far] as const) : ([x, env.height() + far] as const);
 	};
 	const leave = (f: Fish, list: Array<Fish>) => {
 		const [tx, ty] = nearestExit(f.x, f.y);
@@ -295,6 +293,8 @@ export function createFishPopulation(env: FishPopulationEnv): FishPopulation {
 					f.rainbow = undefined;
 					sendAway(f, list, f.x < env.width() / 2 ? -env.width() : env.width() * 2, f.y);
 				}
+				// a restart mid small egg: the circling shark and koi go back to wandering
+				if (f.circle?.nest) f.circle = undefined;
 				if (f.leap) {
 					f.length = f.leap.len0;
 					f.leap = undefined;
@@ -426,6 +426,7 @@ export function createFishPopulation(env: FishPopulationEnv): FishPopulation {
 		respace,
 		spawn,
 		sendAway,
+		leaveByEdge: (f, list = fish) => leave(f, list),
 		makeFishes,
 		reconcile,
 		settleLeftovers,

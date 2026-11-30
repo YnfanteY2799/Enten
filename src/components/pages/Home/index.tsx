@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 export default function HomePage(): ReactNode {
 	return (
 		<MainAppProvider>
-			<AsciiSharks variant="medium" decorations="full" grabbable interactive />
+			<AsciiSharks variant="progressive" decorations="full" grabbable interactive />
 		</MainAppProvider>
 	);
 }

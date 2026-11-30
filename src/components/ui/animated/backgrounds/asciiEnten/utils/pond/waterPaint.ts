@@ -1,6 +1,7 @@
-import { SUB, smoothstep } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
-import { WAVE_TRAINS } from "@/components/ui/animated/backgrounds/asciiEnten/utils/decorConsts.ts";
-import type { SafeArea } from "@/components/ui/animated/backgrounds/asciiEnten/utils/types.ts";
+import { SUB, smoothstep } from "../math.ts";
+import { WAVE_TRAINS } from "../scene/decorConsts.ts";
+
+import type { SafeArea } from "../types.ts";
 import type { WaterSurface } from "./waterSurface.ts";
 
 /** A thin, continuous elliptical ring of ripples (the Enten finale's ring along the koi's path). */

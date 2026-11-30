@@ -1,11 +1,12 @@
-import { startAsciiSharks } from "./utils/startAsciiSharks.ts";
-import { useEffect, useRef, type ReactNode } from "react";
-import { NEW_SPECIES } from "./utils/fish/species.ts";
-import { resolveDecor } from "./utils/scene/pond.ts";
-import { DEFAULT_ENTEN_KOI, DEFAULT_ACCENTS, DEFAULT_SPECIES, SPECIES_PRESETS, VARIANT_PRESETS, DEFAULT_GLYPHS, DEFAULT_SAFE } from "./utils/presets.ts";
+import { buildCounts, DEFAULT_ACCENTS, DEFAULT_ENTEN_KOI, DEFAULT_GLYPHS, DEFAULT_SAFE, DEFAULT_SPECIES, STAGE_DECOR } from "./utils/presets.ts";
+import { startAsciiSharks, type LiveValues, type SimState } from "./utils/startAsciiSharks.ts";
+import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { useProgressiveStage } from "./utils/useProgressiveStage.ts";
+import { resolveDecor } from "./utils/pond/pond.ts";
 
-import type { LiveValues, SimState } from "./utils/startAsciiSharks.ts";
-import type { AsciiSharksProps } from "./utils/types.ts";
+import type { AsciiSharksProps, ProgressiveStage } from "./utils/types.ts";
+
+const CANVAS_STYLE: CSSProperties = { display: "block", width: "100%", height: "100%" };
 
 /**
  * <AsciiSharks /> — fish swimming under a monospace grid, with an optional pond.
@@ -36,17 +37,15 @@ export default function AsciiSharks(props: AsciiSharksProps): ReactNode {
 	// Props
 	const {
 		variant = "small",
-		sharkCount,
-		koiCount,
-		schoolCount,
-		schoolSize,
-		speciesCounts,
-		ghostCount,
 		entenRadius,
 		entenSpeed = 62,
 		entenDirection = "cw",
 		bladesEgg,
+		kanjiEgg,
 		fishingEgg,
+		smallEgg,
+		progressive,
+		renewable,
 		onEasterEgg,
 		species = DEFAULT_SPECIES,
 		gridColor = "rgba(255,255,255,0.055)",
@@ -56,12 +55,16 @@ export default function AsciiSharks(props: AsciiSharksProps): ReactNode {
 		glyphs = DEFAULT_GLYPHS,
 		waterIntensity = "low",
 		appearOnIdle = false,
-		decorations = false,
+		decorations,
 		accentChance = 0.06,
-		background = "#000",
+		background,
+		backgroundLight,
+		appColors = true,
+		colorScheme = "auto",
 		interactive = false,
 		grabbable = true,
 		eggEndsOn = "leave",
+		introAnimation = true,
 		transitions = true,
 		easterEgg = true,
 		minLength = 320,
@@ -79,29 +82,21 @@ export default function AsciiSharks(props: AsciiSharksProps): ReactNode {
 
 	// Refs
 	const canvasRef = useRef<HTMLCanvasElement>(null);
-
 	// the fish survive decoration toggles; only counts / sizes / seed rebuild them
 	const simRef = useRef<SimState | null>(null);
 
+	// Hooks
+	const { isProgressive, prog, stage, shown, advance } = useProgressiveStage(variant, progressive);
+
 	// Constants
-	const preset = VARIANT_PRESETS[variant] ?? VARIANT_PRESETS.small;
-	const enten = variant === "enten";
-	const counts = {
-		extra: NEW_SPECIES.map((sp) => Math.max(0, Math.round(speciesCounts?.[sp] ?? SPECIES_PRESETS[variant]?.[sp] ?? 0))),
-		schoolSize: schoolSize ?? preset.schoolSize,
-		schools: schoolCount ?? preset.schoolCount,
-		ghosts: ghostCount ?? preset.ghostCount,
-		sharks: sharkCount ?? preset.sharkCount,
-		entenKoi: enten ? entenKoi : null,
-		koi: koiCount ?? preset.koiCount,
-		sharkScale: preset.sharkScale,
-		enten,
-	};
-
-	const countsKey = JSON.stringify(counts);
-	const decor = resolveDecor(decorations);
-	const decorKey = JSON.stringify({ decor, safe: safeArea, ring: enten ? (entenRadius ?? null) : false });
-
+	const enten = shown === "enten";
+	const countsKey = JSON.stringify(buildCounts(shown, props, entenKoi));
+	const decorKey = JSON.stringify({
+		decor: resolveDecor(decorations ?? (isProgressive ? STAGE_DECOR[shown] : false)),
+		safe: safeArea,
+		ring: enten ? (entenRadius ?? null) : false,
+	});
+	const speciesKey = species.join(",");
 	const liveValues = {
 		speed,
 		paused,
@@ -111,24 +106,38 @@ export default function AsciiSharks(props: AsciiSharksProps): ReactNode {
 		accentChance,
 		gridColor,
 		background,
+		backgroundLight,
+		colorScheme,
+		appColors,
 		depth,
 		entenSpeed,
 		entenDirection,
 		entenRadius,
 		appearOnIdle,
 		easterEgg,
-		bladesEgg,
+		// `kanjiEgg` is the deprecated name of `bladesEgg`
+		bladesEgg: bladesEgg ?? kanjiEgg,
 		fishingEgg,
+		smallEgg,
+		progress: isProgressive
+			? {
+					stage,
+					idleMs: prog.stageIdleMs,
+					loop: prog.loop,
+					resetOnActivity: prog.resetOnActivity,
+					advance: (to?: ProgressiveStage): void => advance(to, stage),
+				}
+			: undefined,
+		renewable,
 		grabbable,
 		eggEndsOn,
+		introAnimation,
 		onEasterEgg,
-		variant,
+		variant: shown,
 		water,
 		waterIntensity,
 		transitions,
 	};
-
-	const speciesKey = species.join(",");
 
 	// Dependant Hooks
 	// live-tunable values are read through a ref so prop changes don't restart the sim
@@ -151,5 +160,5 @@ export default function AsciiSharks(props: AsciiSharksProps): ReactNode {
 
 	useEffect(runSim, [countsKey, decorKey, cellWidth, cellHeight, minLength, maxLength, speciesKey, seed]);
 
-	return <canvas ref={canvasRef} className={className} style={{ display: "block", width: "100%", height: "100%", ...style }} />;
+	return <canvas ref={canvasRef} className={className} style={{ ...CANVAS_STYLE, ...style }} />;
 }

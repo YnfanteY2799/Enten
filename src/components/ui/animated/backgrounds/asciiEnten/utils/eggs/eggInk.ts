@@ -1,10 +1,7 @@
-import { FIN_SWORD_AT, FIN_SWORD_REVEAL, FIN_WORDS } from "@/components/ui/animated/backgrounds/asciiEnten/utils/finale.ts";
-import { entenNailed } from "@/components/ui/animated/backgrounds/asciiEnten/utils/blades/bladeArt.ts";
-import { clamp } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
-import { inkCells } from "./eggs.ts";
-
-import type { FishPopulation } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/population.ts";
-import type { SwordLayout } from "@/components/ui/animated/backgrounds/asciiEnten/utils/blades/bladeArt.ts";
+import { FIN_SWORD_AT, FIN_SWORD_REVEAL, FIN_WORDS, inkCells } from "./eggs.ts";
+import { clamp } from "../math.ts";
+import { type SwordLayout, entenNailed } from "../blades/bladeArt.ts";
+import type { FishPopulation } from "../fish/population.ts";
 
 /** seconds after Enten has fully appeared before it is driven point-down into the pond, and how long that takes */
 export const NAIL_AFTER = 2;
@@ -61,9 +58,7 @@ export function createEggInk(env: { orbitGeom: FishPopulation["orbitGeom"]; ente
 				swDraw = 1;
 				if (swIdx.length !== nCells) swIdx = new Int32Array(nCells);
 				swIdx.fill(-1);
-				sword.cells.forEach((sc, k) => {
-					swIdx[sc.i] = k;
-				});
+				for (const [k, sc] of sword.cells.entries()) swIdx[sc.i] = k;
 			}
 		}
 		// the sword: inked in from the pommel to the tip once the three kanji are drawn, then a glint runs down the blade now and then
@@ -81,9 +76,7 @@ export function createEggInk(env: { orbitGeom: FishPopulation["orbitGeom"]; ente
 				swNail = n;
 				for (const sc of sword.cells) swIdx[sc.i] = -1;
 				sword = entenNailed(swGeom, koiHalf(), e, n, cw, ch, cols, rows);
-				sword.cells.forEach((sc, k) => {
-					swIdx[sc.i] = k;
-				});
+				for (const [k, sc] of sword.cells.entries()) swIdx[sc.i] = k;
 			}
 		}
 		return { finOn, swT, swOn, glintPos };

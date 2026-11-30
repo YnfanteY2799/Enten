@@ -1,7 +1,6 @@
-import { FROG_LOOK, frogMouth } from "./frogSprites.ts";
-import type { Frog, FrogKind } from "./frogSprites.ts";
-import { clamp, lerp, smoothstep, wrapAngle } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
-import type { Lily, Pond, Ripple, AsciiSharksProps, Dragonfly } from "@/components/ui/animated/backgrounds/asciiEnten/utils/types.ts";
+import { FROG_LOOK, frogMouth, type Frog, type FrogKind } from "./frogs.ts";
+import { clamp, lerp, smoothstep, wrapAngle } from "../math.ts";
+import type { Lily, Pond, Ripple, Dragonfly, AsciiSharksProps } from "../types.ts";
 import { swell } from "./pond.ts";
 
 /** A spot frogs can sit on: a big lily pad or a large rock. */
@@ -39,6 +38,8 @@ export interface FrogEnv {
 	time: () => number;
 	/** `performance.now()` of the last user activity */
 	lastActive: () => number;
+	/** the opening animation brings the frogs in at once (as if the page had been idle) until there is activity */
+	hold?: () => boolean;
 	/** lily-pad sway (px) and swell speed for the current water level */
 	sway: () => ReadonlyArray<number>;
 }
@@ -49,6 +50,8 @@ export interface FrogSystem {
 	/** Set the spots frogs can sit on after a pond layout, and drop every frog. */
 	reset: (sites: Array<FrogSite>) => void;
 	step: (dt: number) => void;
+	/** spawn the next frog soon (the opening animation) */
+	kick: () => void;
 }
 
 /** Idle frogs: after a pause they hop onto lily pads and rocks, croak, catch flies, and leave at the first sign of activity. */
@@ -84,7 +87,8 @@ export function createFrogSystem(env: FrogEnv): FrogSystem {
 		const out: Array<number> = [];
 		for (let k = 0; k < frogSites.length; k++) {
 			const p = frogSites[k];
-			if (others.every((f) => f.site !== k && Math.hypot(frogSites[f.site].x - p.x, frogSites[f.site].y - p.y) > 40 * (f.size + 1.25))) out.push(k);
+			if (others.every((f) => f.site !== k && Math.hypot(frogSites[f.site].x - p.x, frogSites[f.site].y - p.y) > 40 * (f.size + 1.25)))
+				out.push(k);
 		}
 		return out;
 	};
@@ -167,7 +171,7 @@ export function createFrogSystem(env: FrogEnv): FrogSystem {
 	const stepFrogs = (dt: number) => {
 		const cfg = idleConfig();
 		const can = !!cfg && cfg.maxFrogs > 0 && env.pond().level > 0 && frogSites.length > 0;
-		const idle = can && performance.now() - env.lastActive() >= cfg!.delayMs;
+		const idle = can && (!!env.hold?.() || performance.now() - env.lastActive() >= cfg!.delayMs);
 		if (idle) {
 			frogClock -= dt;
 			const present = frogs.filter((f) => f.state !== "out").length;
@@ -295,7 +299,8 @@ export function createFrogSystem(env: FrogEnv): FrogSystem {
 			if (fly) {
 				// turn to the fly, then flick
 				f.face = Math.atan2(fly.y - f.y, fly.x - f.x);
-				if (f.tongueCd <= 0 && Math.abs(wrapAngle(f.face - f.heading)) < 0.25 && rand() < dt * 4) f.tongue = { tx: fly.x, ty: fly.y, u: 0, done: false };
+				if (f.tongueCd <= 0 && Math.abs(wrapAngle(f.face - f.heading)) < 0.25 && rand() < dt * 4)
+					f.tongue = { tx: fly.x, ty: fly.y, u: 0, done: false };
 				continue;
 			}
 			if (env.pond().level >= 2 && f.kind !== "tree") {
@@ -352,5 +357,8 @@ export function createFrogSystem(env: FrogEnv): FrogSystem {
 			frogs.length = 0;
 		},
 		step: stepFrogs,
+		kick: () => {
+			frogClock = Math.min(frogClock, 0.15);
+		},
 	};
 }

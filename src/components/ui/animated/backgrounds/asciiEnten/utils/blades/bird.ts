@@ -1,6 +1,6 @@
-import type { Fish } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/species.ts";
-import { clamp } from "./math.ts";
-import type { RGB } from "./types.ts";
+import type { Fish } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/types.ts";
+import { clamp } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
+import type { RGB } from "@/components/ui/animated/backgrounds/asciiEnten/utils/types.ts";
 
 /** bird field codes: green channel marks the bird, blue holds the part */
 export const BIRD_G = 200;
