@@ -177,7 +177,7 @@ export function clearFx(b: FxBuf) {
 	b.touched.length = 0;
 }
 
-const sat = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
+const sat = (x: number) => (x < 0 ? 0 : Math.min(x, 1));
 const pack = (r: number, g: number, b: number) =>
 	Math.round(sat(r / 255) * 255) | (Math.round(sat(g / 255) * 255) << 8) | (Math.round(sat(b / 255) * 255) << 16);
 
