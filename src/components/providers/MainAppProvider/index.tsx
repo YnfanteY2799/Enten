@@ -173,7 +173,10 @@ export default function MainAppProvider({ children }: { children: ReactNode }): 
 							<m.main
 								ref={mainRef}
 								id="enten-main"
-								style={{ x: width, width: `calc(100% - ${String(COLLAPSED_WIDTH)}px)` }}
+								style={{
+									x: width,
+									width: `calc(100% - ${String(COLLAPSED_WIDTH)}px)`,
+								}}
 								className="absolute inset-y-0 left-0 z-0 min-h-0 overflow-x-hidden overflow-y-auto group-data-settling/shell:will-change-transform"
 							>
 								{content}
