@@ -23,6 +23,9 @@
 				"useHookAtTopLevel": "error",
 				"noComponentHookFactories": "off"
 			},
+			"style": {
+				"noNonNullAssertion": "off"
+			},
 			"suspicious": {
 				"noDoubleEquals": {
 					"level": "error",
