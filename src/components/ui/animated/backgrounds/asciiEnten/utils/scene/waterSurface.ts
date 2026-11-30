@@ -156,7 +156,7 @@ export function createWaterSurface(env: WaterSurfaceEnv): WaterSurface {
 	/** a ripple ring on the surface (amp ~0.3 faint .. 1 strong) */
 	const addWave = (x: number, y: number, amp: number, rippleSpeed = 36, life = 2.2) => {
 		const wc = waterConfig();
-		if (!wc || !wc.ripples || reduceMotion.matches) return;
+		if (!wc?.ripples || reduceMotion.matches) return;
 		if (x < -40 || y < -40 || x > env.width() + 40 || y > env.height() + 40) return;
 		const lv = waterLevelN();
 		if (waves.length >= (lv ? 20 : 48)) waves.shift();
@@ -199,7 +199,7 @@ export function createWaterSurface(env: WaterSurfaceEnv): WaterSurface {
 		}
 		const wc = waterConfig();
 		const cdK = wc && waterLevelN() ? 1.8 : 1; // medium / high: fish ring the water less often
-		if (wc && wc.ripples) {
+		if (wc?.ripples) {
 			for (const f of env.fish()) {
 				f.rippleCd -= dt;
 				if (f.rippleCd > 0 || f.ghost || f.carried) continue;
