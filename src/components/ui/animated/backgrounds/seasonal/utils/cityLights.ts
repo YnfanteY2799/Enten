@@ -168,12 +168,7 @@ export function stepWindows(skyline: CitySkyline, hour: number, dt: number, t: n
 	}
 }
 
-export function drawWindows(
-	ctx: CanvasRenderingContext2D,
-	skyline: CitySkyline,
-	tone: LightTone,
-	opts?: { reflect?: boolean; dark?: boolean },
-): void {
+export function drawWindows(ctx: CanvasRenderingContext2D, skyline: CitySkyline, tone: LightTone, opts?: { reflect?: boolean; dark?: boolean }): void {
 	const reflect = opts?.reflect !== false;
 	for (const win of skyline.windows) {
 		if (win.lit < 0.03) continue;

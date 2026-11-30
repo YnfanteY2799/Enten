@@ -37,10 +37,7 @@ export default function ModeSwitch({ mode, onModeChange, compact = false, classN
 	const collapse = useOptionalCollapseMotion();
 
 	// Memoized Functions
-	const subscribeCompact = useCallback(
-		(notify: () => void): (() => void) => (collapse ? collapse.progress.on("change", notify) : (): void => {}),
-		[collapse],
-	);
+	const subscribeCompact = useCallback((notify: () => void): (() => void) => (collapse ? collapse.progress.on("change", notify) : (): void => {}), [collapse]);
 
 	const readCompact = useCallback((): boolean => (collapse ? collapse.progress.get() < 0.45 : compact), [collapse, compact]);
 
@@ -60,7 +57,8 @@ export default function ModeSwitch({ mode, onModeChange, compact = false, classN
 			aria-label="Mode"
 			data-mode={mode}
 			data-compact={compactNow ? "" : undefined}
-			className={cn("group/mode relative w-full", compactNow && "w-10 shrink-0", className)}>
+			className={cn("group/mode relative w-full", compactNow && "w-10 shrink-0", className)}
+		>
 			{!reduce && <GooFilter id={filterId} blur={compactNow ? 5 : 6} />}
 			<div className={MODE_TRACK}>
 				<div className={MODE_GOO} aria-hidden style={reduce ? undefined : { filter: `url(#${filterId})` }}>
@@ -80,7 +78,8 @@ export default function ModeSwitch({ mode, onModeChange, compact = false, classN
 							aria-label={label}
 							whileTap={tapProp(reduce)}
 							onClick={(): void => onModeChange(slot)}
-							className={cn(MODE_BTN, FOCUS_RING, on && "text-primary-foreground")}>
+							className={cn(MODE_BTN, FOCUS_RING, on && "text-primary-foreground")}
+						>
 							{compactNow ? (
 								<span className="block leading-none">{slot === "anime" ? "動" : "画"}</span>
 							) : (

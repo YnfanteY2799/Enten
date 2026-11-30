@@ -22,9 +22,7 @@ export default function FlyoutChrome({ item, data }: FlyoutChromeProps): ReactNo
 					{item.hint && <span className="text-[11px] tracking-[0.16em] text-muted-foreground">{item.hint}</span>}
 				</div>
 				{item.shortcut && (
-					<kbd className="rounded-[5px] border border-border bg-card px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-						{item.shortcut}
-					</kbd>
+					<kbd className="rounded-[5px] border border-border bg-card px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">{item.shortcut}</kbd>
 				)}
 			</header>
 			<div className="px-2.5 py-2.5">

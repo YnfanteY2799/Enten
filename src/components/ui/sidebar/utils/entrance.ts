@@ -154,15 +154,7 @@ export const ENTRANCE_PRESETS: Record<Exclude<EntranceName, "none" | "scene">, E
 /** @deprecated Use `getEntranceTiming("subtle")`. Kept as the default (subtle) table. */
 export const ENTRANCE = ENTRANCE_PRESETS.subtle;
 
-export const ENTRANCE_NAMES: Array<Exclude<EntranceName, "scene" | "none">> = [
-	"subtle",
-	"ink",
-	"shoji",
-	"sakura-scatter",
-	"katana",
-	"goo",
-	"neon",
-];
+export const ENTRANCE_NAMES: Array<Exclude<EntranceName, "scene" | "none">> = ["subtle", "ink", "shoji", "sakura-scatter", "katana", "goo", "neon"];
 
 export const PALETTE_ENTRANCE: Record<EntenPalette, Exclude<EntranceName, "auto" | "none" | "scene">> = {
 	shu: "ink",
@@ -269,9 +261,7 @@ export function fromForRole(preset: Exclude<EntranceName, "scene">, role: Entran
 			return {};
 		case "ink":
 			if (role === "plate") return { x: timing.plate.x, opacity: 0 };
-			return role === "nav" || role === "mode" || role === "header" || role === "label"
-				? { y: timing.navFromY, opacity: 0 }
-				: { y: 10, opacity: 0 };
+			return role === "nav" || role === "mode" || role === "header" || role === "label" ? { y: timing.navFromY, opacity: 0 } : { y: 10, opacity: 0 };
 		case "shoji":
 			if (role === "plate") return { x: timing.plate.x, opacity: 1 };
 			return role === "nav" || role === "label" || role === "mode" ? { x: -14, scaleX: 0.86, opacity: 0 } : { x: -10, opacity: 0 };

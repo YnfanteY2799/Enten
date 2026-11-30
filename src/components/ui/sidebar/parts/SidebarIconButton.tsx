@@ -31,7 +31,8 @@ export default function SidebarIconButton({ label, onClick, active, children }: 
 			aria-label={label}
 			whileTap={tapProp(reduce)}
 			whileHover={fineHover ? ICON_HOVER : undefined}
-			className={cn(ICON_BTN, FOCUS_RING, active && "bg-foreground/[0.07] text-foreground")}>
+			className={cn(ICON_BTN, FOCUS_RING, active && "bg-foreground/[0.07] text-foreground")}
+		>
 			{children}
 		</m.button>
 	);

@@ -26,12 +26,5 @@ export default function RoutedSidebar({ collapseMotion, setMotionMode }: RoutedS
 		void navigate(id === "home" ? "/" : `/${id}`);
 	}
 
-	return (
-		<ShellSidebar
-			onNavigate={onNavigate}
-			setMotionMode={setMotionMode}
-			collapseMotion={collapseMotion}
-			activeId={idFromPath(location.pathname)}
-		/>
-	);
+	return <ShellSidebar onNavigate={onNavigate} setMotionMode={setMotionMode} collapseMotion={collapseMotion} activeId={idFromPath(location.pathname)} />;
 }

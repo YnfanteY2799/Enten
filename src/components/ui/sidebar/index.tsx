@@ -19,13 +19,7 @@ import useFineHover from "./utils/useFineHover.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import ModeSwitch from "./parts/ModeSwitch.tsx";
 import RailFlyout from "./parts/RailFlyout.tsx";
-import {
-	useOptionalCollapseMotion,
-	CollapseMotionContext,
-	useCollapseProgress,
-	useCollapseWidth,
-	useRailReady,
-} from "./utils/useCollapseMotion.ts";
+import { useOptionalCollapseMotion, CollapseMotionContext, useCollapseProgress, useCollapseWidth, useRailReady } from "./utils/useCollapseMotion.ts";
 
 import type { ScenePreference } from "../animated/backgrounds/seasonal/utils/types.ts";
 import type { SidebarProps } from "./utils/sidebar-types.ts";
@@ -147,7 +141,8 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 				<m.div
 					ref={rootRef}
 					style={{ width }}
-					className="enten-sidebar-host relative h-full min-w-0 shrink-0 overflow-hidden group-data-settling/shell:will-change-[width]">
+					className="enten-sidebar-host relative h-full min-w-0 shrink-0 overflow-hidden group-data-settling/shell:will-change-[width]"
+				>
 					<m.aside
 						data-collapsed={collapsed || undefined}
 						data-motion={widthInstant ? "instant" : "animate"}
@@ -158,19 +153,13 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 						aria-label="Sidebar"
 						style={{ width: EXPANDED_WIDTH }}
 						className={cn("enten-sidebar", SIDEBAR_ROOT, className)}
-						{...plateEnter}>
+						{...plateEnter}
+					>
 						<div className={PLATE} aria-hidden />
 						<div className={WASHI} aria-hidden />
 						<EntranceOverlay />
 						<CollapseSheen />
-						<SidebarScene
-							ready={entranceDone || !entranceEnabled}
-							hemisphere={hemisphere}
-							season={season}
-							reduce={reduce}
-							date={date}
-							hour={hour}
-						/>
+						<SidebarScene ready={entranceDone || !entranceEnabled} hemisphere={hemisphere} season={season} reduce={reduce} date={date} hour={hour} />
 						<div className={READ} aria-hidden />
 
 						<div className={SIDEBAR_UI}>
@@ -212,9 +201,7 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 								{collapsed ? (
 									<m.div className={RAIL_RULE} {...connectionsLabelEnter} />
 								) : (
-									<m.div
-										className="mb-1.5 px-3 text-[10.5px] font-semibold tracking-[0.16em] text-muted-foreground/80 uppercase"
-										{...connectionsLabelEnter}>
+									<m.div className="mb-1.5 px-3 text-[10.5px] font-semibold tracking-[0.16em] text-muted-foreground/80 uppercase" {...connectionsLabelEnter}>
 										Connections
 									</m.div>
 								)}

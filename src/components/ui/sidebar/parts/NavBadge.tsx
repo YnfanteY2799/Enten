@@ -40,7 +40,8 @@ export default function NavBadge({ n, tone = "count", enterIndex = 0 }: NavBadge
 			className={cn(BADGE, tone === "warn" && BADGE_WARN, tone === "dot" && BADGE_DOT)}
 			exit={reduce ? { opacity: 0, ...ANCHOR } : { opacity: 0, scale: 0.8, ...ANCHOR }}
 			animate={reduce ? { opacity: 1, ...ANCHOR } : { opacity: 1, scale: 1, ...ANCHOR }}
-			initial={reduce ? { opacity: 0, ...ANCHOR } : { opacity: 0, scale: 0.68, ...ANCHOR }}>
+			initial={reduce ? { opacity: 0, ...ANCHOR } : { opacity: 0, scale: 0.68, ...ANCHOR }}
+		>
 			<NavBadgeNumber n={n} hidden={tone === "dot"} reduce={reduce} reduceDuration={entrance.timing.reduceDuration} />
 		</m.span>
 	);

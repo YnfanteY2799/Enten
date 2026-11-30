@@ -1,13 +1,5 @@
 import NavBadge from "../parts/NavBadge.tsx";
-import {
-	BooksIcon,
-	HouseIcon,
-	BellSimpleIcon,
-	DownloadSimpleIcon,
-	PlugsConnectedIcon,
-	ArrowsClockwiseIcon,
-	MagnifyingGlassIcon,
-} from "@phosphor-icons/react";
+import { BooksIcon, HouseIcon, BellSimpleIcon, DownloadSimpleIcon, PlugsConnectedIcon, ArrowsClockwiseIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
 
 import type { SidebarItemDef } from "./types.ts";
 

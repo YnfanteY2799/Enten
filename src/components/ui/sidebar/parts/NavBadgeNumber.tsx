@@ -19,7 +19,8 @@ export default function NavBadgeNumber({ n, hidden, reduce, reduceDuration }: Na
 						animate={{ opacity: 1, y: "0%" }}
 						exit={reduce ? { opacity: 0 } : { opacity: 0, y: "-45%" }}
 						initial={reduce ? { opacity: 0 } : { opacity: 0, y: "45%" }}
-						transition={{ duration: reduce ? reduceDuration : 0.22, ease: EASE_OUT }}>
+						transition={{ duration: reduce ? reduceDuration : 0.22, ease: EASE_OUT }}
+					>
 						{n}
 					</m.span>
 				)}

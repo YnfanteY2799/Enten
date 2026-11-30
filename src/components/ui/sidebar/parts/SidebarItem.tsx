@@ -90,7 +90,8 @@ export default function SidebarItem(props: SidebarItemProps): ReactNode {
 				collapsed && active && NAV_ITEM_TILE,
 				active ? "text-foreground" : "text-muted-foreground",
 			)}
-			{...enter}>
+			{...enter}
+		>
 			<SidebarItemWash active={active} washOn={washOn} reduce={reduce} sheenRef={sheenRef} />
 			<SidebarItemIcon icon={item.icon} active={active} badge={badge} />
 			<SidebarItemLabel chrome={label as MotionStyle} collapsed={collapsed} text={item.label} hint={item.hint} />

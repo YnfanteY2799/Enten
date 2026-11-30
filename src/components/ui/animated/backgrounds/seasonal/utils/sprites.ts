@@ -16,12 +16,7 @@ export function drawMaple(ctx: CanvasRenderingContext2D, x: number, y: number, s
 	ctx.moveTo(0, size * 0.12);
 	for (const [ang, mid, tip] of lobes) {
 		const a = -Math.PI / 2 + ang;
-		ctx.quadraticCurveTo(
-			Math.cos(a) * size * mid * 0.55,
-			Math.sin(a) * size * mid * 0.45,
-			Math.cos(a) * size * tip * 0.85,
-			Math.sin(a) * size * tip,
-		);
+		ctx.quadraticCurveTo(Math.cos(a) * size * mid * 0.55, Math.sin(a) * size * mid * 0.45, Math.cos(a) * size * tip * 0.85, Math.sin(a) * size * tip);
 	}
 	ctx.quadraticCurveTo(size * 0.12, size * 0.2, 0, size * 0.16);
 	ctx.closePath();

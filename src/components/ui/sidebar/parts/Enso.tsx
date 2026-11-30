@@ -98,7 +98,8 @@ export default function Enso({ size = 30, mode = "anime", className }: Props): R
 				initial={false}
 				animate={{ rotate: angle }}
 				transition={reduce ? { duration: 0 } : { duration: DURATION.morph, ease: EASE_IN_OUT }}
-				style={{ transformOrigin: "50px 50px" }}>
+				style={{ transformOrigin: "50px 50px" }}
+			>
 				<m.circle
 					r="9"
 					cx="50"
