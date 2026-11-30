@@ -216,8 +216,14 @@ export function createSceneRenderer(env: SceneRendererEnv): SceneRenderer {
 		// identity channels come from the most-covered sample (no blending across fish)
 		let best = o0;
 		let ba = a0;
-		if (a1 > ba) (best = o1), (ba = a1);
-		if (a2 > ba) (best = o2), (ba = a2);
+		if (a1 > ba) {
+			best = o1;
+			ba = a1;
+		}
+		if (a2 > ba) {
+			best = o2;
+			ba = a2;
+		}
 		if (a3 > ba) best = o3;
 		S.g = d[best + 1];
 		S.b = d[best + 2];
