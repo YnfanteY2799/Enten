@@ -12,7 +12,7 @@ use crate::error::IpcError;
 /// Typed `settings.json`. `deny_unknown_fields` enforces `additionalProperties: false` from `settings.schema.json`.
 /// ponytail: serde checks types, enums and unknown keys. The only range check is `maxActive >= 1` (NonZeroU32).
 /// Ceiling: no other range or pattern checks. Upgrade path: a JSON Schema validator crate.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Settings {
     pub schema: u32,
@@ -32,21 +32,21 @@ pub struct Settings {
     pub nsfw_sources: bool,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Mode {
     Anime,
     Manga,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Theme {
     pub base: ThemeBase,
     pub palette: Palette,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ThemeBase {
     Light,
@@ -54,7 +54,7 @@ pub enum ThemeBase {
     System,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Palette {
     Shu,
@@ -70,7 +70,7 @@ pub enum Palette {
     TokyoJazzNight,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Sidebar {
     Expanded,
@@ -84,7 +84,7 @@ pub struct Folders {
     pub manga: String,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Safety {
     pub level: SafetyLevel,
@@ -92,7 +92,7 @@ pub struct Safety {
     pub blocklist_urls: Vec<String>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SafetyLevel {
     Strict,
@@ -100,7 +100,7 @@ pub enum SafetyLevel {
     Off,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Downloads {
     pub max_active: NonZeroU32,
@@ -113,25 +113,25 @@ pub struct Downloads {
     pub limit_up_kbps: Option<i64>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Updates {
     pub enabled: bool,
     pub channel: UpdateChannel,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum UpdateChannel {
     Stable,
     Beta,
 }
 
-/// Owns `settings.json`. The lock keeps two `settings_set` calls from overwriting each other.
+/// Owns `settings.json`. The mutex caches the last good value and keeps two `set` calls from overwriting each other.
 pub struct SettingsStore {
     path: PathBuf,
     folders: Folders,
-    lock: Mutex<()>,
+    lock: Mutex<Option<Settings>>,
 }
 
 impl SettingsStore {
@@ -140,24 +140,33 @@ impl SettingsStore {
         Self {
             path,
             folders,
-            lock: Mutex::new(()),
+            lock: Mutex::new(None),
         }
     }
 
     /// Returns the saved settings. On first run this writes the defaults, so `settings.json` exists.
     pub async fn get(&self) -> Result<Settings, IpcError> {
-        let _guard = self.lock.lock().await;
-        self.load().await
+        let mut slot = self.lock.lock().await;
+        if let Some(settings) = slot.as_ref() {
+            return Ok(settings.clone());
+        }
+        let settings = self.load().await?;
+        *slot = Some(settings.clone());
+        Ok(settings)
     }
 
     /// Applies `patch` as an RFC 7386 merge patch, validates the result, writes it and returns it.
     pub async fn set(&self, patch: Value) -> Result<Settings, IpcError> {
-        let _guard = self.lock.lock().await;
-        let mut value =
-            serde_json::to_value(self.load().await?).map_err(|e| invalid(e.to_string()))?;
+        let mut slot = self.lock.lock().await;
+        let current = match slot.as_ref() {
+            Some(settings) => settings.clone(),
+            None => self.load().await?,
+        };
+        let mut value = serde_json::to_value(&current).map_err(|e| invalid(e.to_string()))?;
         merge(&mut value, patch);
         let settings = parse(value)?;
         write_atomic(&self.path, &settings).await?;
+        *slot = Some(settings.clone());
         Ok(settings)
     }
 
