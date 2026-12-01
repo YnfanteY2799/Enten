@@ -367,9 +367,27 @@ CREATE TABLE sync_queue (
   next_try_at INTEGER NOT NULL,
   last_error  TEXT,
   created_at  INTEGER NOT NULL,
-  UNIQUE (service, series_id, field)        -- dedupe: newer write replaces older
+  UNIQUE (service, series_id, field)
 );
 CREATE INDEX sync_queue_due ON sync_queue(next_try_at);
+
+-- The unique key rejects a second insert. This trigger makes that insert replace the queued payload.
+CREATE TRIGGER sync_queue_replace
+BEFORE INSERT ON sync_queue
+WHEN EXISTS (
+  SELECT 1 FROM sync_queue
+  WHERE service = NEW.service AND series_id = NEW.series_id AND field = NEW.field
+)
+BEGIN
+  UPDATE sync_queue SET
+    value_json = NEW.value_json,
+    attempts = NEW.attempts,
+    next_try_at = NEW.next_try_at,
+    last_error = NEW.last_error,
+    created_at = NEW.created_at
+  WHERE service = NEW.service AND series_id = NEW.series_id AND field = NEW.field;
+  SELECT RAISE(IGNORE);
+END;
 
 CREATE TABLE sync_conflicts (
   id          INTEGER PRIMARY KEY,
