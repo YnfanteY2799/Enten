@@ -167,7 +167,7 @@ Frontend MUST import Rust work only through `@tauri-apps/api` (`invoke`, `listen
 
 ## 6. Coding conventions
 
-- **Rust:** no `unwrap()` in library code; return `Result<T, Error>`. `sqlx::query` / `query_as` (runtime-checked; no `.sqlx/` cache and no build-time database), with every query covered by a test against a temp database. One DB writer task. Modules stay small and named as above.
+- **Rust:** no `unwrap()` in library code; return `Result<T, Error>`. `sqlx::query` / `query_as` (runtime-checked; no `.sqlx/` cache and no build-time database). One DB writer task. Modules stay small and named as above.
 - **TypeScript:** strict mode. Shared DTO types in `src/types/` MUST match the Rust serde structs (same field names, `camelCase` on the wire via `#[serde(rename_all = "camelCase")]`).
 - **IPC names** are the strings in `docs/reference/ipc.md`. MUST NOT invent parallel names. Add a new command only if a milestone says so, and update `ipc.md` in the same change.
 - **Router:** `createHashRouter` at **module scope** in `src/App.tsx` (or `src/router.tsx`). App routes are PascalCase: `#/Discover`, `#/Search`, `#/Library`, `#/Downloads`, `#/Following`, `#/Sources`, `#/Sync`, `#/Series/:id`, `#/Read/:id`, `#/Settings`, `#/Setup`, `#/Splash`, `#/History`. The RC-03 HTML prototype keeps its own lowercase hashes, so deep links into the prototype stay lowercase.
