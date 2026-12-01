@@ -127,11 +127,16 @@ pub enum UpdateChannel {
     Beta,
 }
 
-/// Owns `settings.json`. The mutex caches the last good value and keeps two `set` calls from overwriting each other.
+/// Owns `settings.json`.
+///
+/// `cache` holds the last good value. `set_gate` serialises writers so two patches
+/// cannot overwrite each other. Disk I/O runs without holding `cache`, so a slow
+/// write does not block `get`.
 pub struct SettingsStore {
     path: PathBuf,
     folders: Folders,
-    lock: Mutex<Option<Settings>>,
+    cache: Mutex<Option<Settings>>,
+    set_gate: Mutex<()>,
 }
 
 impl SettingsStore {
@@ -140,33 +145,34 @@ impl SettingsStore {
         Self {
             path,
             folders,
-            lock: Mutex::new(None),
+            cache: Mutex::new(None),
+            set_gate: Mutex::new(()),
         }
     }
 
     /// Returns the saved settings. On first run this writes the defaults, so `settings.json` exists.
     pub async fn get(&self) -> Result<Settings, IpcError> {
-        let mut slot = self.lock.lock().await;
-        if let Some(settings) = slot.as_ref() {
+        if let Some(settings) = self.cache.lock().await.as_ref() {
             return Ok(settings.clone());
         }
-        let settings = self.load().await?;
-        *slot = Some(settings.clone());
-        Ok(settings)
+        let loaded = self.load().await?;
+        let mut cache = self.cache.lock().await;
+        if let Some(settings) = cache.as_ref() {
+            return Ok(settings.clone());
+        }
+        *cache = Some(loaded.clone());
+        Ok(loaded)
     }
 
     /// Applies `patch` as an RFC 7386 merge patch, validates the result, writes it and returns it.
     pub async fn set(&self, patch: Value) -> Result<Settings, IpcError> {
-        let mut slot = self.lock.lock().await;
-        let current = match slot.as_ref() {
-            Some(settings) => settings.clone(),
-            None => self.load().await?,
-        };
+        let _gate = self.set_gate.lock().await;
+        let current = self.get().await?;
         let mut value = serde_json::to_value(&current).map_err(|e| invalid(e.to_string()))?;
         merge(&mut value, patch);
         let settings = parse(value)?;
         write_atomic(&self.path, &settings).await?;
-        *slot = Some(settings.clone());
+        *self.cache.lock().await = Some(settings.clone());
         Ok(settings)
     }
 
