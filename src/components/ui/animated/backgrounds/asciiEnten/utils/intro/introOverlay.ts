@@ -70,7 +70,19 @@ interface Palette {
 const BONE = "232,226,210";
 const palette = (ink: VagabondInk, bg: RGB): Palette =>
 	ink === "dark"
-		? { paper: "#ebe5d3", paperBase: true, ink: "rgb(16,16,18)", kanji: [24, 22, 22], wash: ["70,62,50", 0.13], leaf: "rgba(24,24,26,1)", vig: ["120,98,60", 0.3], bleed: "14,14,16", bleedK: 1, specks: ["90,70,40", "255,252,240"], fibre: "110,90,60" }
+		? {
+				paper: "#ebe5d3",
+				paperBase: true,
+				ink: "rgb(16,16,18)",
+				kanji: [24, 22, 22],
+				wash: ["70,62,50", 0.13],
+				leaf: "rgba(24,24,26,1)",
+				vig: ["120,98,60", 0.3],
+				bleed: "14,14,16",
+				bleedK: 1,
+				specks: ["90,70,40", "255,252,240"],
+				fibre: "110,90,60",
+			}
 		: {
 				// bone ink needs dark paper: on a light page (an explicit 'light' ink) the sumi paper is its own dark
 				paper: bg[0] + bg[1] + bg[2] > 384 ? "rgb(24,24,27)" : `rgb(${Math.min(255, bg[0] + 12)},${Math.min(255, bg[1] + 12)},${Math.min(255, bg[2] + 13)})`,
@@ -102,7 +114,9 @@ const paperPattern = (ctx: CanvasRenderingContext2D, ink: VagabondInk, pal: Pale
 		const x = hash(i * 3 + 1) * 192;
 		const y = hash(i * 3 + 2) * 192;
 		const dark = hash(i * 3 + 3) < 0.7;
-		g.fillStyle = dark ? `rgba(${pal.specks[0]},${(0.03 + hash(i + 77) * 0.07) * (ink === "dark" ? 1 : 2.2)})` : `rgba(${pal.specks[1]},${(0.05 + hash(i + 99) * 0.08) * (ink === "dark" ? 1 : 0.55)})`;
+		g.fillStyle = dark
+			? `rgba(${pal.specks[0]},${(0.03 + hash(i + 77) * 0.07) * (ink === "dark" ? 1 : 2.2)})`
+			: `rgba(${pal.specks[1]},${(0.05 + hash(i + 99) * 0.08) * (ink === "dark" ? 1 : 0.55)})`;
 		g.fillRect(x, y, 1 + hash(i + 5) * 1.4, 1);
 	}
 	// a few fibres
@@ -174,7 +188,18 @@ export interface VagabondArgs {
 }
 
 /** Brush stroke from x0 to x1 along `yAt`, swelling from `base` (half thickness) to a thin tip, with a dry-bristle drag. */
-function brush(ctx: CanvasRenderingContext2D, x0: number, x1: number, yAt: (x: number) => number, base: number, tipK: number, seed: number, alpha: number, dryColor: string, inkColor: string): void {
+function brush(
+	ctx: CanvasRenderingContext2D,
+	x0: number,
+	x1: number,
+	yAt: (x: number) => number,
+	base: number,
+	tipK: number,
+	seed: number,
+	alpha: number,
+	dryColor: string,
+	inkColor: string,
+): void {
 	if (x1 - x0 < 6) return;
 	const len = Math.max(1, x1 - x0);
 	const half = (x: number) => base * (1 - tipK * ((x - x0) / len) ** 1.25) + 1.2;
@@ -323,7 +348,7 @@ export function drawVagabond(ctx: CanvasRenderingContext2D, W: number, H: number
 			const size = Math.min(H * 0.34, W * 0.2);
 			const cxk = W / 2;
 			const cyk = (yc(W / 2) + H * 0.5) / 2 - H * 0.02;
-			['武', '蔵'].forEach((ch, i) => {
+			["武", "蔵"].forEach((ch, i) => {
 				const k = kanji(ch, a.ink, pal.kanji);
 				const dx = cxk + (i - 0.5) * size * 1.02 - size / 2 - (size * 8) / INTRO_KANJI_SIZE;
 				const dy = cyk - size / 2 - (size * 8) / INTRO_KANJI_SIZE;
@@ -356,7 +381,12 @@ export function drawVagabond(ctx: CanvasRenderingContext2D, W: number, H: number
 		if (aBleed > 0.01) {
 			ctx.save();
 			ctx.lineJoin = "round";
-			for (const [lw, al] of [[46, 0.05], [28, 0.09], [15, 0.18], [6, 0.5]] as const) {
+			for (const [lw, al] of [
+				[46, 0.05],
+				[28, 0.09],
+				[15, 0.18],
+				[6, 0.5],
+			] as const) {
 				ctx.lineWidth = lw;
 				ctx.strokeStyle = `rgba(${pal.bleed},${al * aBleed * pal.bleedK})`;
 				for (const sgn of [-1, 1]) {
@@ -415,7 +445,10 @@ export function drawVagabond(ctx: CanvasRenderingContext2D, W: number, H: number
 		ctx.globalAlpha = 1 - clamp((fl - 1) / 0.5, 0, 1);
 		ctx.strokeStyle = g;
 		ctx.lineCap = "round";
-		for (const [lw, al] of [[11, 0.22], [3, 1]] as const) {
+		for (const [lw, al] of [
+			[11, 0.22],
+			[3, 1],
+		] as const) {
 			ctx.lineWidth = lw;
 			ctx.globalAlpha *= al;
 			ctx.beginPath();

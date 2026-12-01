@@ -14,7 +14,22 @@ import { createFishStepper } from "./fish/stepper.ts";
 import { createPondLife } from "./pond/pondLife.ts";
 import { createWaterSurface } from "./pond/waterSurface.ts";
 import { createFrogSystem, type FrogSite } from "./pond/frogSystem.ts";
-import { EMPTY_POND, type Counts, type Dragonfly, type Bubble, type DecorConfig, type Petal, type Pond, type Ring, type Ripple, type SafeArea, type FishSpecies, type EasterEggEvent, type AsciiSharksProps, type AsciiSharksVariant } from "./types.ts";
+import {
+	EMPTY_POND,
+	type Counts,
+	type Dragonfly,
+	type Bubble,
+	type DecorConfig,
+	type Petal,
+	type Pond,
+	type Ring,
+	type Ripple,
+	type SafeArea,
+	type FishSpecies,
+	type EasterEggEvent,
+	type AsciiSharksProps,
+	type AsciiSharksVariant,
+} from "./types.ts";
 
 import type { Fish, Obstacle, School } from "./fish/types.ts";
 import type { MutableRefObject } from "react";
@@ -47,7 +62,10 @@ export type LiveValues = Required<
 		| "transitions"
 	>
 > &
-	Pick<AsciiSharksProps, "background" | "backgroundLight" | "appColors" | "entenRadius" | "bladesEgg" | "fishingEgg" | "smallEgg" | "renewable" | "onEasterEgg" | "introAnimation"> & {
+	Pick<
+		AsciiSharksProps,
+		"background" | "backgroundLight" | "appColors" | "entenRadius" | "bladesEgg" | "fishingEgg" | "smallEgg" | "renewable" | "onEasterEgg" | "introAnimation"
+	> & {
 		/** the variant being shown (for variant="progressive": the current stage) */
 		variant: AsciiSharksVariant;
 		/** variant="progressive": where the pond is and how to move it on */
@@ -144,8 +162,7 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 	const enterEnds = () => (live.current.interactive ? 0 : lastEnter);
 	const lastBreak = () => Math.max(legacyEnds() ? Math.max(lastActive, lastLeave) : lastLeave, enterEnds());
 	/** the blades phase of the blades egg: the old rule was a press on empty water (or any activity when blades aren't clickable) */
-	const lastBreakBlades = (clickable: boolean) =>
-		Math.max(legacyEnds() ? Math.max(clickable ? lastPress : lastActive, lastLeave) : lastLeave, enterEnds());
+	const lastBreakBlades = (clickable: boolean) => Math.max(legacyEnds() ? Math.max(clickable ? lastPress : lastActive, lastLeave) : lastLeave, enterEnds());
 	const pointer = { x: 0, y: 0, vx: 0, vy: 0, t: 0, active: false };
 	/** the opening animation brings the frogs in last; any activity after it started cancels that */
 	const frogHold = { on: false, broken: false };
@@ -220,7 +237,11 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 					// a tornado over the pond (variant="progressive", small → medium): the new fish come out of it
 					const had = prev.rain ? new Set(fish) : null;
 					population.reconcile();
-					if (had && prev.rain) small.adopt(prev.rain, fish.filter((f) => !had.has(f)));
+					if (had && prev.rain)
+						small.adopt(
+							prev.rain,
+							fish.filter((f) => !had.has(f)),
+						);
 				}
 				// a rebuilt engine carries on the opening animation (StrictMode, decorations); a config change ends it
 				if (prev.intro) {
@@ -365,7 +386,8 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 		spawn: (sp) => population.spawn(sp, false, false)[0],
 		width: () => W,
 		height: () => H,
-		busy: () => intro.active || blades.phase !== "off" || fishing.phase !== "off" || small.phase !== "off" || (C.enten && (!!egg.bird || !!egg.perch || egg.finaleDone)),
+		busy: () =>
+			intro.active || blades.phase !== "off" || fishing.phase !== "off" || small.phase !== "off" || (C.enten && (!!egg.bird || !!egg.perch || egg.finaleDone)),
 	});
 	const fishing = createFishingEgg({
 		rand,
@@ -497,7 +519,14 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 		blades.click(id);
 		return true;
 	};
-	const grab = createGrab({ canvas, live, rand, fish: () => fish, addWave, splash, onActive: () => {
+	const grab = createGrab({
+		canvas,
+		live,
+		rand,
+		fish: () => fish,
+		addWave,
+		splash,
+		onActive: () => {
 			lastActive = performance.now();
 			if (intro.active || frogHold.on) frogHold.broken = true;
 		},
@@ -626,7 +655,9 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 				theme: blades.theme,
 				themeW: { ...blades.themeW },
 				effects: blades.effects.map((e) => e.id),
-				slots: blades.slots().map((sl) => ({ id: sl.id, ex: Math.round(sl.ex), ey: Math.round(sl.ey), cx: Math.round(sl.cx), cy: Math.round(sl.cy), L: Math.round(sl.L) })),
+				slots: blades
+					.slots()
+					.map((sl) => ({ id: sl.id, ex: Math.round(sl.ex), ey: Math.round(sl.ey), cx: Math.round(sl.cx), cy: Math.round(sl.cy), L: Math.round(sl.L) })),
 			}),
 			/** a blade's click effect now (as if clicked; three in a row on one blade theme the pond) */
 			bladeClick: (id: BladeId) => blades.click(id),

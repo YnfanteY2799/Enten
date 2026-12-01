@@ -1,5 +1,16 @@
 import { NEW_SPECIES } from "./fish/species.ts";
-import type { AsciiSharksProps, AsciiSharksVariant, Counts, FishSpecies, KoiVariety, NewFishSpecies, SafeArea, DecorationVariant, ProgressiveOptions, ProgressiveStage } from "./types.ts";
+import type {
+	AsciiSharksProps,
+	AsciiSharksVariant,
+	Counts,
+	FishSpecies,
+	KoiVariety,
+	NewFishSpecies,
+	SafeArea,
+	DecorationVariant,
+	ProgressiveOptions,
+	ProgressiveStage,
+} from "./types.ts";
 
 type TVariantPresets = Record<
 	AsciiSharksVariant,

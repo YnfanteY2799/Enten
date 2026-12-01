@@ -151,15 +151,7 @@ export function createGlyphLayer(cellWidth: number, cellHeight: number): GlyphLa
 		);
 		inkRGB = lightOn ? inkLightRGB : inkDark;
 		const chars = new Set<string>(
-			[
-				...Object.values(glyphs),
-				...Object.values(DECOR_GLYPHS),
-				...REED_GLYPHS,
-				...SUBCELL_GLYPHS,
-				"o.O~-=+x|/\\*,^'≈·‿⌒<>v#()w_@&%8",
-				FROG_GLYPHS,
-				FX_CHARS,
-			]
+			[...Object.values(glyphs), ...Object.values(DECOR_GLYPHS), ...REED_GLYPHS, ...SUBCELL_GLYPHS, "o.O~-=+x|/\\*,^'≈·‿⌒<>v#()w_@&%8", FROG_GLYPHS, FX_CHARS]
 				.join("")
 				.split(""),
 		);
@@ -263,8 +255,7 @@ export function createGlyphLayer(cellWidth: number, cellHeight: number): GlyphLa
 			const rgbw = inkRGB[gI[k]];
 			const al = gA[k] + 1;
 			const ch0 = gC[k];
-			for (let q = maskStart[ch0], qe = maskStart[ch0 + 1]; q < qe; q++)
-				glyph32[o + maskY[q] * CW + maskX[q]] = (rgbw | (((maskV[q] * al) >> 8) << 24)) >>> 0;
+			for (let q = maskStart[ch0], qe = maskStart[ch0 + 1]; q < qe; q++) glyph32[o + maskY[q] * CW + maskX[q]] = (rgbw | (((maskV[q] * al) >> 8) << 24)) >>> 0;
 		}
 		layerContext.putImageData(glyphImg, 0, 0);
 	}

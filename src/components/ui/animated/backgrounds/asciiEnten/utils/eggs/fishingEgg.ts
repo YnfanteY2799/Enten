@@ -207,7 +207,20 @@ export function createFishingEgg(env: FishingEggEnv): FishingEgg {
 	};
 	/** can this fish take the bait? */
 	const biteable = (f: Fish) =>
-		!f.ghost && !f.orbit && !f.rainbow && !f.carried && !f.grabbed && !f.hooked && !f.leap && !f.leapKoi && !f.departing && !f.circle && !f.exiting && !isShark(f.species) && f.species !== "tuna" && f.length < 300;
+		!f.ghost &&
+		!f.orbit &&
+		!f.rainbow &&
+		!f.carried &&
+		!f.grabbed &&
+		!f.hooked &&
+		!f.leap &&
+		!f.leapKoi &&
+		!f.departing &&
+		!f.circle &&
+		!f.exiting &&
+		!isShark(f.species) &&
+		f.species !== "tuna" &&
+		f.length < 300;
 	const hook = () => {
 		const list = env.fish().filter(biteable);
 		if (!list.length) return false;
@@ -229,7 +242,17 @@ export function createFishingEgg(env: FishingEggEnv): FishingEgg {
 		const W = env.width();
 		const H = env.height();
 		if (petals.length >= 40) return;
-		petals.push({ x: W * (0.04 + rand() * 0.92), y: H * (0.06 + rand() * 0.88), z: 120 + rand() * 120, vx: (rand() - 0.5) * 10, vy: (rand() - 0.5) * 6, t: -1, ph: rand() * 6, fade: rand() < 0.5, vis: 1 });
+		petals.push({
+			x: W * (0.04 + rand() * 0.92),
+			y: H * (0.06 + rand() * 0.88),
+			z: 120 + rand() * 120,
+			vx: (rand() - 0.5) * 10,
+			vy: (rand() - 0.5) * 6,
+			t: -1,
+			ph: rand() * 6,
+			fade: rand() < 0.5,
+			vis: 1,
+		});
 	};
 
 	/** steer the hooked fish: to the bobber, thrashing on the line, then up and out along it */

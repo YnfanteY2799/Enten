@@ -153,7 +153,12 @@ export function resolveIntro(v: LiveValues["introAnimation"]): { durationMs: num
 	if (v === false) return null;
 	const o = v && typeof v === "object" ? v : {};
 	const style: IntroStyle = o.style && o.style in STYLES ? o.style : "ripple";
-	return { durationMs: clamp(o.durationMs ?? STYLES[style].ms, 1200, 8000), delayMs: Math.max(0, o.delayMs ?? 0), style, ink: o.ink === "dark" || o.ink === "light" ? o.ink : null };
+	return {
+		durationMs: clamp(o.durationMs ?? STYLES[style].ms, 1200, 8000),
+		delayMs: Math.max(0, o.delayMs ?? 0),
+		style,
+		ink: o.ink === "dark" || o.ink === "light" ? o.ink : null,
+	};
 }
 
 export function createIntro(env: IntroEnv): Intro {
@@ -256,7 +261,23 @@ export function createIntro(env: IntroEnv): Intro {
 		const fishes = env.fish().filter((f) => !(f.ghost || f.carried || f.leap || f.departing || f.hooked || f.grabbed || f.rainbow || f.circle || f.arrive));
 		const ringN = fishes.filter((f) => f.orbit).length;
 		let ringK = 0;
-		const base = { sx: 0, sy: 0, cx: 0, cy: 0, hx: 0, hy: 0, a: 0.2, spin: 0, dir: 1 as 1 | -1, wake: 0.2, entered: false, live: false, hide: false, follow: false, bend: 0 };
+		const base = {
+			sx: 0,
+			sy: 0,
+			cx: 0,
+			cy: 0,
+			hx: 0,
+			hy: 0,
+			a: 0.2,
+			spin: 0,
+			dir: 1 as 1 | -1,
+			wake: 0.2,
+			entered: false,
+			live: false,
+			hide: false,
+			follow: false,
+			bend: 0,
+		};
 		for (const f of fishes) {
 			f.nibble = null;
 			const hx = f.x;
@@ -296,7 +317,22 @@ export function createIntro(env: IntroEnv): Intro {
 					delay = delayS + (0.05 + 0.2 * fr) * D;
 				}
 				dur = Math.min(dur, 0.97 * D - (delay - delayS));
-				f.arrive = { ...base, t: -delay, dur, kind, sx, sy, hx, hy, a: 0.15, follow: true, bend: side * (0.2 + 0.2 * rand()), spin: kind === "vortex" ? dir * (1.6 + 0.4 * rand()) : 0, entered: true, hide: hid };
+				f.arrive = {
+					...base,
+					t: -delay,
+					dur,
+					kind,
+					sx,
+					sy,
+					hx,
+					hy,
+					a: 0.15,
+					follow: true,
+					bend: side * (0.2 + 0.2 * rand()),
+					spin: kind === "vortex" ? dir * (1.6 + 0.4 * rand()) : 0,
+					entered: true,
+					hide: hid,
+				};
 				if (hid) hide(f);
 				else {
 					f.x = sx;
@@ -344,8 +380,27 @@ export function createIntro(env: IntroEnv): Intro {
 				const cy = lead.cy + oy * 0.8;
 				const len = Math.hypot(hx - sx, hy - sy) * 1.1;
 				const room = 0.97 * D - (delay - delayS);
-				const A = plan === "tide" ? Math.min(room, Math.max(clamp(lead.arr - (delay - delayS), 0.5 * D, Math.max(0.5 * D, room)), (2 * Math.hypot(lead.sx - lead.hx, lead.sy - lead.hy)) / 800)) : Math.max(0.3 * D, Math.min(0.5 * D * (big ? 1.15 : 1), room));
-				f.arrive = { ...base, t: -delay, dur: A, kind: "curve", sx, sy, cx, cy, hx, hy, a: clamp((f.speed * A) / Math.max(len, 1), 0.03, 0.5), wake: 0.1 + rand() * 0.3 };
+				const A =
+					plan === "tide"
+						? Math.min(
+								room,
+								Math.max(clamp(lead.arr - (delay - delayS), 0.5 * D, Math.max(0.5 * D, room)), (2 * Math.hypot(lead.sx - lead.hx, lead.sy - lead.hy)) / 800),
+							)
+						: Math.max(0.3 * D, Math.min(0.5 * D * (big ? 1.15 : 1), room));
+				f.arrive = {
+					...base,
+					t: -delay,
+					dur: A,
+					kind: "curve",
+					sx,
+					sy,
+					cx,
+					cy,
+					hx,
+					hy,
+					a: clamp((f.speed * A) / Math.max(len, 1), 0.03, 0.5),
+					wake: 0.1 + rand() * 0.3,
+				};
 				f.x = sx;
 				f.y = sy;
 				f.heading = Math.atan2(cy - sy, cx - sx);
@@ -508,7 +563,18 @@ export function createIntro(env: IntroEnv): Intro {
 			const style: IntroStyle = reduced ? "fade" : cfg.style;
 			const D = (reduced ? REDUCED_MS : cfg.durationMs) / 1000;
 			const delayS = reduced ? 0 : cfg.delayMs / 1000;
-			st = { el: -delayS, D, style, ink: cfg.ink, active: true, frogged: false, waves: 0, p: [rand(), rand(), rand(), rand()], wallStart: performance.now(), wallEnd: 0 };
+			st = {
+				el: -delayS,
+				D,
+				style,
+				ink: cfg.ink,
+				active: true,
+				frogged: false,
+				waves: 0,
+				p: [rand(), rand(), rand(), rand()],
+				wallStart: performance.now(),
+				wallEnd: 0,
+			};
 			arm(delayS);
 			updateView();
 			return true;

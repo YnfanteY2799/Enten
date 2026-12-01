@@ -12,6 +12,6 @@ const HomePage = lazy(() => import("./Home/index.tsx"));
 
 export const TOTAL_APP_ROUTES: Array<RouteObject> = [
 	{ path: "/", element: <HomePage /> },
-	{ path: "/setup", element: <SetupPage /> },
-	{ path: "/splash", element: <SplashPage /> },
+	{ path: "/Setup", element: <SetupPage /> },
+	{ path: "/Splash", element: <SplashPage /> },
 ];

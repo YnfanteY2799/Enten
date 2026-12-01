@@ -2,7 +2,6 @@ import { FROG_PAINT, FROG_SPRITES, type Frog } from "./frogs.ts";
 import { clamp, hash, smoothstep } from "../math.ts";
 import type { RGB } from "../types.ts";
 
-
 /** Frog sprites, cell by cell: a soft dark halo around each (a glow while it has just arrived) and a shadow under a hop. Call `paint` once a frame; the buffers it fills are then read from the returned object. */
 export function createFrogSprites(env: { frogs: Array<Frog> }) {
 	const { frogs } = env;

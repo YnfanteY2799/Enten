@@ -189,8 +189,7 @@ export function nextMode(f: Fish, rand: () => number) {
 		f.vTarget = 3 + rand() * 6;
 		f.modeLeft = (2.5 + rand() * 4) * f.pers;
 		// a hovering koi sometimes rises to gulp at the surface
-		if (koi && !f.nibble && !f.departing && rand() < 0.35)
-			f.nibble = { x: f.x, y: f.y, px: NaN, py: NaN, left: f.modeLeft, feeding: true, gulp: 0.3, age: 0 };
+		if (koi && !f.nibble && !f.departing && rand() < 0.35) f.nibble = { x: f.x, y: f.y, px: NaN, py: NaN, left: f.modeLeft, feeding: true, gulp: 0.3, age: 0 };
 	} else if (f.mode === "glide" && koi && rand() < 0.35) {
 		f.mode = "cruise";
 		f.vTarget = f.speed * (0.8 + rand() * 0.3);
@@ -236,8 +235,11 @@ export function stepFish(f: Fish, dt: number, speedMul: number, world: World, la
 	} else {
 		// critically damped speed spring: accelerations ramp in and out instead of snapping
 		const wn =
-			(f.species === "minnow" || f.species === "saury" || f.species === "mackerel" ? 4.5 : (koiLike(f.species) || (f.departing && f.species === "rainbow")) ? 2.0 : 1.0) *
-			(f.scatterLeft > 0 || f.snap > 0 ? 2.5 : 1);
+			(f.species === "minnow" || f.species === "saury" || f.species === "mackerel"
+				? 4.5
+				: koiLike(f.species) || (f.departing && f.species === "rainbow")
+					? 2.0
+					: 1.0) * (f.scatterLeft > 0 || f.snap > 0 ? 2.5 : 1);
 		f.accV += (wn * wn * (f.vTarget - f.v) - 2 * wn * f.accV) * dt;
 		f.accV = clamp(f.accV, -m.accel * 1.5, m.accel * 1.5);
 		f.v = Math.max(0, f.v + f.accV * dt);
@@ -584,8 +586,7 @@ export function sampleSpine(sh: Fish, n: number, sMax: number) {
 			y = sh.y - ty * target;
 		}
 		// travelling body wave: ~zero at the head, growing toward the tail, moving backward
-		const off =
-			L * wave.amp * sh.ampScale * (0.05 + 0.95 * (s / sMax) ** wave.stiffness) * Math.sin(sh.phase - s * wave.waveLen * Math.PI * 2);
+		const off = L * wave.amp * sh.ampScale * (0.05 + 0.95 * (s / sMax) ** wave.stiffness) * Math.sin(sh.phase - s * wave.waveLen * Math.PI * 2);
 		pts[k * 4] = x - ty * off;
 		pts[k * 4 + 1] = y + tx * off;
 	}

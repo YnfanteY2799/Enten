@@ -224,6 +224,6 @@ const RAINBOW_LUT: Array<RGB> = Array.from({ length: 64 }, (_, k) => {
 	return [0.28 + 0.72 * r, 0.28 + 0.72 * g, 0.28 + 0.72 * b];
 });
 /** colour at hue u (any real; wraps) */
-export const rainbowRgb = (u: number): RGB => RAINBOW_LUT[(((Math.floor(u * 64) % 64) + 64) % 64)];
+export const rainbowRgb = (u: number): RGB => RAINBOW_LUT[((Math.floor(u * 64) % 64) + 64) % 64];
 
 export const isShark = (s: FishSpecies) => s === "hammerhead" || s === "leopard" || s === "reef";

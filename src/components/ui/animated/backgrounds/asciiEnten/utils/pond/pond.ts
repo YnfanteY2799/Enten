@@ -16,7 +16,20 @@ import {
 	PETAL_YELLOW,
 } from "@/components/ui/animated/backgrounds/asciiEnten/utils/scene/decorConsts.ts";
 import { clamp, mulberry32, smoothstep } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
-import type { DecorConfig, Lantern, Lily, Petal, Pond, Reed, Ring, Ripple, Rock, DecorationVariant, PondDecorations, SafeArea } from "@/components/ui/animated/backgrounds/asciiEnten/utils/types.ts";
+import type {
+	DecorConfig,
+	Lantern,
+	Lily,
+	Petal,
+	Pond,
+	Reed,
+	Ring,
+	Ripple,
+	Rock,
+	DecorationVariant,
+	PondDecorations,
+	SafeArea,
+} from "@/components/ui/animated/backgrounds/asciiEnten/utils/types.ts";
 
 export const DECOR_LEVEL = { none: 0, small: 1, medium: 2, full: 3 } as const;
 
@@ -184,8 +197,7 @@ export function layoutPond(seed: number, w: number, h: number, safe: SafeArea, c
 		}
 	}
 	if (cfg.rocks) {
-		const clusters =
-			lvl >= 3 ? clamp(Math.round(area * 5), 4, 8) : lvl === 2 ? clamp(Math.round(area * 4), 3, 6) : clamp(Math.round(area * 3), 2, 5);
+		const clusters = lvl >= 3 ? clamp(Math.round(area * 5), 4, 8) : lvl === 2 ? clamp(Math.round(area * 4), 3, 6) : clamp(Math.round(area * 3), 2, 5);
 		for (let c = 0; c < clusters; c++) {
 			for (let tries = 0; tries < 40; tries++) {
 				// hug the edges

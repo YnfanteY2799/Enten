@@ -87,8 +87,7 @@ export function createFrogSystem(env: FrogEnv): FrogSystem {
 		const out: Array<number> = [];
 		for (let k = 0; k < frogSites.length; k++) {
 			const p = frogSites[k];
-			if (others.every((f) => f.site !== k && Math.hypot(frogSites[f.site].x - p.x, frogSites[f.site].y - p.y) > 40 * (f.size + 1.25)))
-				out.push(k);
+			if (others.every((f) => f.site !== k && Math.hypot(frogSites[f.site].x - p.x, frogSites[f.site].y - p.y) > 40 * (f.size + 1.25))) out.push(k);
 		}
 		return out;
 	};
@@ -299,8 +298,7 @@ export function createFrogSystem(env: FrogEnv): FrogSystem {
 			if (fly) {
 				// turn to the fly, then flick
 				f.face = Math.atan2(fly.y - f.y, fly.x - f.x);
-				if (f.tongueCd <= 0 && Math.abs(wrapAngle(f.face - f.heading)) < 0.25 && rand() < dt * 4)
-					f.tongue = { tx: fly.x, ty: fly.y, u: 0, done: false };
+				if (f.tongueCd <= 0 && Math.abs(wrapAngle(f.face - f.heading)) < 0.25 && rand() < dt * 4) f.tongue = { tx: fly.x, ty: fly.y, u: 0, done: false };
 				continue;
 			}
 			if (env.pond().level >= 2 && f.kind !== "tree") {

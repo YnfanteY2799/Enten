@@ -266,7 +266,7 @@ export function lightInk(r: number, g: number, b: number, water: boolean): numbe
 	let s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
 	let h = 0;
 	if (d > 0) {
-		if (mx === r / 255) h = (((g - b) / 255 / d) % 6 + 6) % 6;
+		if (mx === r / 255) h = ((((g - b) / 255 / d) % 6) + 6) % 6;
 		else if (mx === g / 255) h = (b - r) / 255 / d + 2;
 		else h = (r - g) / 255 / d + 4;
 	}

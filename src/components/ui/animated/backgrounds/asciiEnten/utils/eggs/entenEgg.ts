@@ -140,7 +140,14 @@ export function createEntenEgg(env: EntenEggEnv): EntenEgg {
 			addWave(sw.entryX!, sw.entryY!, 0.9, 44, 2.4);
 			if (env.ripplesEnabled && ripples.length < 24) ripples.push({ x: sw.entryX!, y: sw.entryY!, r0: 4, age: 0 });
 			for (let k = 0; k < 4; k++)
-				bubbles.push({ x: sw.entryX! + (rand() - 0.5) * 30, y: sw.entryY! + (rand() - 0.5) * 16, vy: 14 + rand() * 12, phase: rand() * 10, age: 0, life: 0.8 + rand() * 0.6 });
+				bubbles.push({
+					x: sw.entryX! + (rand() - 0.5) * 30,
+					y: sw.entryY! + (rand() - 0.5) * 16,
+					vy: 14 + rand() * 12,
+					phase: rand() * 10,
+					age: 0,
+					life: 0.8 + rand() * 0.6,
+				});
 		}
 		if (!want) nailHit = false;
 		if (!want && finVis < 0.01) {
@@ -394,7 +401,15 @@ export function createEntenEgg(env: EntenEggEnv): EntenEgg {
 		const sw = env.sword();
 		if (sw?.entryY !== undefined && finShown) {
 			const R = 70 + rand() * 10;
-			f.circle = { cx: sw.entryX!, cy: sw.entryY!, rx: R, ry: R * 0.62, ang: Math.atan2((f.y - sw.entryY!) / 0.62, f.x - sw.entryX!), lane: 0.8 + rand() * 0.45, dir: rand() < 0.5 ? 1 : -1 };
+			f.circle = {
+				cx: sw.entryX!,
+				cy: sw.entryY!,
+				rx: R,
+				ry: R * 0.62,
+				ang: Math.atan2((f.y - sw.entryY!) / 0.62, f.x - sw.entryX!),
+				lane: 0.8 + rand() * 0.45,
+				dir: rand() < 0.5 ? 1 : -1,
+			};
 			// they all go round the same way
 			const first = env.fish().find((q) => q.circle && q !== f);
 			if (first) f.circle.dir = first.circle!.dir;

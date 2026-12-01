@@ -182,7 +182,14 @@ export const createRainInk = (env: { small: SmallEgg }) => {
 					const ph = t * 4.6 + (q / N) * Math.PI * 2;
 					const rr = (20 + 26 * hash(q * 31 + 5)) * (0.7 + 0.3 * Math.sin(t * 2 + q));
 					const lift = (hash(q * 17 + 3) * 0.5 + 0.5) * 14 * Math.sin(t * 3 + q * 2) ** 2;
-					put(tw.x + Math.cos(ph) * rr, tw.y + Math.sin(ph) * rr * 0.45 - lift, q % 3 === 0 ? "o" : q % 3 === 1 ? "*" : ".", light ? BLACK : RIPPLE, 0.65 * grow * lightK, true);
+					put(
+						tw.x + Math.cos(ph) * rr,
+						tw.y + Math.sin(ph) * rr * 0.45 - lift,
+						q % 3 === 0 ? "o" : q % 3 === 1 ? "*" : ".",
+						light ? BLACK : RIPPLE,
+						0.65 * grow * lightK,
+						true,
+					);
 				}
 				put(tw.x, tw.y, "@", light ? BLACK : fxInk0 + FX_SILVER, 0.7 * grow, true);
 			}

@@ -98,7 +98,17 @@ export interface Fish {
 	/** Enten easter egg: this koi is being carried off by the pheasant */
 	carried?: { len0: number };
 	/** circling a point in a small orbit (the koi round the nailed Enten): ang = where on it, lane = radius × */
-	circle?: { cx: number; cy: number; rx: number; ry: number; ang: number; lane: number; dir: 1 | -1; /** px/s along the ring (default 46) */ spd?: number; /** the small egg's pair (a rebuilt engine lets them go) */ nest?: boolean };
+	circle?: {
+		cx: number;
+		cy: number;
+		rx: number;
+		ry: number;
+		ang: number;
+		lane: number;
+		dir: 1 | -1 /** px/s along the ring (default 46) */;
+		spd?: number /** the small egg's pair (a rebuilt engine lets them go) */;
+		nest?: boolean;
+	};
 	/**
 	 * the opening animation (intro.ts) is bringing this fish in: it follows a scripted path (a curve from off-screen to
 	 * where it settles, or a spiral onto the Enten ring) instead of steering. t counts up from −delay.

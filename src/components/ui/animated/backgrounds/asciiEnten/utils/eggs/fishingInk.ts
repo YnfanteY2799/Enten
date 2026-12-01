@@ -32,7 +32,8 @@ export function createFishingInk(env: { fishing: FishingEgg }) {
 		if (fx.cols !== cols || fx.rows !== rows) fx = makeFxBuf(cols, rows);
 		else clearFx(fx);
 		if (fishing.phase === "off" && !fishing.petals.length) return false;
-		const put = (x: number, y: number, g: string, ink: number, a: number, tile?: RGB | null, over = false) => fxPut(fx, Math.floor(x / cw), Math.floor(y / ch), g, ink, a, tile, over);
+		const put = (x: number, y: number, g: string, ink: number, a: number, tile?: RGB | null, over = false) =>
+			fxPut(fx, Math.floor(x / cw), Math.floor(y / ch), g, ink, a, tile, over);
 
 		// the petals first (the line and the bobber go over them)
 		for (const pe of fishing.petals) {
@@ -75,7 +76,9 @@ export function createFishingInk(env: { fishing: FishingEgg }) {
 			const ey = ey0 + (fishing.anchor.y - ey0) * whip;
 			const ax = fishing.anchor.x;
 			const ay = fishing.anchor.y;
-			const sag = (1 - fishing.tension) * Math.min(160, Math.hypot(ex - ax, ey - ay) * 0.22) * (snap < 0 ? 1 : 1 - snap * 0.5) - (snap < 0 ? 0 : Math.sin(snap * Math.PI) * 40);
+			const sag =
+				(1 - fishing.tension) * Math.min(160, Math.hypot(ex - ax, ey - ay) * 0.22) * (snap < 0 ? 1 : 1 - snap * 0.5) -
+				(snap < 0 ? 0 : Math.sin(snap * Math.PI) * 40);
 			const mx = (ax + ex) / 2;
 			const my = (ay + ey) / 2 + sag;
 			const len = Math.hypot(ex - ax, ey - ay) + sag;
