@@ -36,8 +36,9 @@ CREATE TABLE series (
   updated_at      INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX series_mode_title ON series(mode, title_romaji);
-CREATE INDEX series_mal   ON series(mal_id)   WHERE mal_id   IS NOT NULL;
-CREATE INDEX series_kitsu ON series(kitsu_id) WHERE kitsu_id IS NOT NULL;
+-- MAL and Kitsu number anime and manga separately, so the same integer is two different works.
+CREATE UNIQUE INDEX series_mal_mode ON series(mode, mal_id) WHERE mal_id IS NOT NULL;
+CREATE UNIQUE INDEX series_kitsu_mode ON series(mode, kitsu_id) WHERE kitsu_id IS NOT NULL;
 
 CREATE TABLE series_aliases (               -- title-matching overrides (F2)
   normalized  TEXT NOT NULL,
