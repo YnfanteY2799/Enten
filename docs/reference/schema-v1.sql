@@ -84,6 +84,32 @@ CREATE TABLE library_items (
 );
 CREATE INDEX library_status ON library_items(list_status) WHERE deleted_at IS NULL;
 
+-- A soft-deleted row keeps series_id. Inserting that series again clears the tombstone
+-- and keeps the original id. RAISE(IGNORE) skips the new row, so RETURNING is empty.
+CREATE TRIGGER library_items_revive
+BEFORE INSERT ON library_items
+WHEN EXISTS (
+  SELECT 1 FROM library_items WHERE series_id = NEW.series_id AND deleted_at IS NOT NULL
+)
+BEGIN
+  UPDATE library_items SET
+    list_status = NEW.list_status,
+    favourite = NEW.favourite,
+    folder = NEW.folder,
+    score = NEW.score,
+    started_at = NEW.started_at,
+    completed_at = NEW.completed_at,
+    repeat_count = NEW.repeat_count,
+    tags = NEW.tags,
+    on_disk_units = NEW.on_disk_units,
+    on_disk_bytes = NEW.on_disk_bytes,
+    added_at = NEW.added_at,
+    updated_at = NEW.updated_at,
+    deleted_at = NULL
+  WHERE series_id = NEW.series_id;
+  SELECT RAISE(IGNORE);
+END;
+
 CREATE TABLE torrents (
   id            INTEGER PRIMARY KEY,
   infohash      TEXT NOT NULL UNIQUE,       -- lower-case hex v1 (40) or v2 (64)
@@ -182,6 +208,28 @@ CREATE TABLE follow_rules (
 );
 CREATE INDEX rules_enabled ON follow_rules(enabled) WHERE deleted_at IS NULL;
 
+-- See library_items_revive. Same tombstone rule, keyed by series_id.
+CREATE TRIGGER follow_rules_revive
+BEFORE INSERT ON follow_rules
+WHEN EXISTS (
+  SELECT 1 FROM follow_rules WHERE series_id = NEW.series_id AND deleted_at IS NOT NULL
+)
+BEGIN
+  UPDATE follow_rules SET
+    enabled = NEW.enabled,
+    search_terms = NEW.search_terms,
+    source_ids = NEW.source_ids,
+    start_from = NEW.start_from,
+    save_template = NEW.save_template,
+    last_poll_at = NEW.last_poll_at,
+    last_grab_at = NEW.last_grab_at,
+    created_at = NEW.created_at,
+    updated_at = NEW.updated_at,
+    deleted_at = NULL
+  WHERE series_id = NEW.series_id;
+  SELECT RAISE(IGNORE);
+END;
+
 CREATE TABLE rule_decisions (               -- dry run / "why did it skip?" log, 14-day retention
   id INTEGER PRIMARY KEY, rule_id INTEGER NOT NULL REFERENCES follow_rules(id) ON DELETE CASCADE,
   infohash TEXT, title TEXT NOT NULL, decision TEXT NOT NULL CHECK (decision IN ('grab','skip','upgrade')),
@@ -201,6 +249,24 @@ CREATE TABLE repos (
   added_at     INTEGER NOT NULL, deleted_at INTEGER
 );
 
+-- See library_items_revive. Keyed by the repo URL.
+CREATE TRIGGER repos_revive
+BEFORE INSERT ON repos
+WHEN EXISTS (SELECT 1 FROM repos WHERE url = NEW.url AND deleted_at IS NOT NULL)
+BEGIN
+  UPDATE repos SET
+    name = NEW.name,
+    public_key = NEW.public_key,
+    signed = NEW.signed,
+    index_json = NEW.index_json,
+    etag = NEW.etag,
+    fetched_at = NEW.fetched_at,
+    added_at = NEW.added_at,
+    deleted_at = NULL
+  WHERE url = NEW.url;
+  SELECT RAISE(IGNORE);
+END;
+
 CREATE TABLE sources (
   id            TEXT PRIMARY KEY,           -- manifest id, e.g. "example.hikari" or "user.rss.<hash>"
   mode          TEXT NOT NULL CHECK (mode IN ('anime','manga','both')),
@@ -218,6 +284,30 @@ CREATE TABLE sources (
   deleted_at    INTEGER
 );
 CREATE INDEX sources_mode_priority ON sources(mode, priority) WHERE deleted_at IS NULL;
+
+-- See library_items_revive. Keyed by the manifest id.
+CREATE TRIGGER sources_revive
+BEFORE INSERT ON sources
+WHEN EXISTS (SELECT 1 FROM sources WHERE id = NEW.id AND deleted_at IS NOT NULL)
+BEGIN
+  UPDATE sources SET
+    mode = NEW.mode,
+    type = NEW.type,
+    name = NEW.name,
+    version = NEW.version,
+    repo_url = NEW.repo_url,
+    manifest_json = NEW.manifest_json,
+    manifest_sha = NEW.manifest_sha,
+    enabled = NEW.enabled,
+    priority = NEW.priority,
+    settings_json = NEW.settings_json,
+    secret_ref = NEW.secret_ref,
+    installed_at = NEW.installed_at,
+    updated_at = NEW.updated_at,
+    deleted_at = NULL
+  WHERE id = NEW.id;
+  SELECT RAISE(IGNORE);
+END;
 
 CREATE TABLE source_health (                -- ring buffer: keep last 24 per source
   id         INTEGER PRIMARY KEY,
