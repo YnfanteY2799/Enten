@@ -54,14 +54,20 @@ pub enum ThemeBase {
     System,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Palette {
     Shu,
     Ai,
     Matcha,
     Sakura,
     Kinzumi,
+    Jazz,
+    JazzNight,
+    Tokyo,
+    TokyoJazz,
+    TokyoNight,
+    TokyoJazzNight,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

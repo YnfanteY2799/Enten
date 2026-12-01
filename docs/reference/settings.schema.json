@@ -15,7 +15,21 @@
       "required": ["base", "palette"],
       "properties": {
         "base": { "enum": ["light", "dark", "system"] },
-        "palette": { "enum": ["shu", "ai", "matcha", "sakura", "kinzumi"] }
+        "palette": {
+          "enum": [
+            "ai",
+            "shu",
+            "jazz",
+            "tokyo",
+            "matcha",
+            "sakura",
+            "kinzumi",
+            "tokyo-jazz",
+            "jazz-night",
+            "tokyo-night",
+            "tokyo-jazz-night"
+          ]
+        }
       }
     },
     "sidebar": { "enum": ["expanded", "collapsed"], "default": "expanded" },
