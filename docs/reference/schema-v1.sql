@@ -3,6 +3,7 @@
 -- sources.mode MAY be 'both' (a single installed plugin used in both modes).
 -- series.mode remains 'anime' | 'manga' only.
 -- Safety tables are in schema-v2-safety.sql (migration 0002).
+-- ENTEN_PATH is registered by the app before migrate. Raw sqlite3 cannot apply this file alone.
 
 -- 0001_init.sql  ·  Enten schema v1 (draft)
 PRAGMA foreign_keys = ON;
@@ -72,7 +73,7 @@ CREATE TABLE library_items (
   list_status   TEXT NOT NULL DEFAULT 'current'
                 CHECK (list_status IN ('current','planning','completed','paused','dropped','repeating')),
   favourite     INTEGER NOT NULL DEFAULT 0,
-  folder        TEXT,                       -- absolute path or SAF URI
+  folder        TEXT COLLATE ENTEN_PATH,    -- absolute path or SAF URI. ENTEN_PATH is registered by the app.
   score         REAL,                       -- 0–10 internal scale
   started_at    INTEGER, completed_at INTEGER,
   repeat_count  INTEGER NOT NULL DEFAULT 0,
@@ -91,7 +92,7 @@ CREATE TABLE torrents (
   source_id     TEXT REFERENCES sources(id) ON DELETE SET NULL,
   release_title TEXT,                       -- raw title as found
   parsed_json   TEXT CHECK (parsed_json IS NULL OR json_valid(parsed_json)),
-  save_path     TEXT NOT NULL,
+  save_path     TEXT NOT NULL COLLATE ENTEN_PATH,
   state         TEXT NOT NULL CHECK (state IN ('metadata','queued','downloading','paused','seeding','completed','error')),
   queue_pos     INTEGER,
   size_bytes    INTEGER, done_bytes INTEGER NOT NULL DEFAULT 0,
@@ -105,7 +106,7 @@ CREATE INDEX torrents_state ON torrents(state, queue_pos);
 
 CREATE TABLE files (
   id          INTEGER PRIMARY KEY,
-  path        TEXT NOT NULL UNIQUE,         -- absolute path or SAF document URI
+  path        TEXT NOT NULL UNIQUE COLLATE ENTEN_PATH, -- absolute path or SAF document URI
   size_bytes  INTEGER NOT NULL,
   mtime       INTEGER NOT NULL,
   hash        TEXT,                         -- fast hash (xxh3 of first/last 1 MiB + size) for move detection

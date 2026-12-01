@@ -2,6 +2,7 @@
 -- Timestamps are INTEGER unix milliseconds (UTC). JSON columns are TEXT checked with json_valid.
 -- Every table is STRICT: queries are runtime-checked, so SQLite rejects wrongly typed values at write time.
 -- Secrets never live here, only keychain references (secret_ref).
+-- ENTEN_PATH is registered by db::open before this file runs. It is the path-equality collation.
 
 -- ── catalogue ───────────────────────────────────────────────────────────
 CREATE TABLE series (
@@ -67,7 +68,7 @@ CREATE TABLE library_items (
   list_status   TEXT NOT NULL DEFAULT 'current'
                 CHECK (list_status IN ('current','planning','completed','paused','dropped','repeating')),
   favourite     INTEGER NOT NULL DEFAULT 0,
-  folder        TEXT,                       -- absolute path or SAF URI
+  folder        TEXT COLLATE ENTEN_PATH,    -- absolute path or SAF URI
   score         REAL,                       -- 0–10 internal scale
   started_at    INTEGER,
   completed_at  INTEGER,
@@ -89,7 +90,7 @@ CREATE TABLE torrents (
   source_id     TEXT REFERENCES sources(id) ON DELETE SET NULL,
   release_title TEXT,                       -- raw title as found
   parsed_json   TEXT CHECK (parsed_json IS NULL OR json_valid(parsed_json)),
-  save_path     TEXT NOT NULL,
+  save_path     TEXT NOT NULL COLLATE ENTEN_PATH,
   state         TEXT NOT NULL CHECK (state IN ('metadata','queued','downloading','paused','seeding','completed','error')),
   queue_pos     INTEGER,
   size_bytes    INTEGER,
@@ -106,7 +107,7 @@ CREATE INDEX torrents_state ON torrents(state, queue_pos);
 
 CREATE TABLE files (
   id            INTEGER PRIMARY KEY,
-  path          TEXT NOT NULL UNIQUE,       -- absolute path or SAF document URI
+  path          TEXT NOT NULL UNIQUE COLLATE ENTEN_PATH, -- absolute path or SAF document URI
   size_bytes    INTEGER NOT NULL,
   mtime         INTEGER NOT NULL,
   hash          TEXT,                       -- fast hash (xxh3 of first/last 1 MiB + size) for move detection

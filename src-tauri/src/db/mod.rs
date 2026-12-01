@@ -1,3 +1,5 @@
+mod path;
+
 use std::future::Future;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
@@ -142,6 +144,11 @@ pub async fn open(path: &Path) -> Result<Db, sqlx::Error> {
         .busy_timeout(Duration::from_millis(5000));
 
     let mut conn = options.connect().await?;
+    // Registered on every connection. `ENTEN_PATH` in the migrations is this collation.
+    {
+        let mut handle = conn.lock_handle().await?;
+        handle.create_collation("ENTEN_PATH", path::cmp)?;
+    }
     sqlx::migrate!("./migrations").run(&mut conn).await?;
 
     let (user, user_rx) = mpsc::channel(QUEUE_DEPTH);
@@ -156,6 +163,13 @@ pub async fn open(path: &Path) -> Result<Db, sqlx::Error> {
 
     let reader = SqlitePoolOptions::new()
         .max_connections(4)
+        .after_connect(|conn, _meta| {
+            Box::pin(async move {
+                let mut handle = conn.lock_handle().await?;
+                handle.create_collation("ENTEN_PATH", path::cmp)?;
+                Ok(())
+            })
+        })
         .connect_with(options.read_only(true))
         .await?;
 
