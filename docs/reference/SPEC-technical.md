@@ -759,7 +759,7 @@ Everything lives under Tauri's app data dir (`app_data_dir()`), except the media
 **Secrets** never touch these files. Tracker tokens, Torznab API keys and per-source secret settings go in the OS keychain: Windows Credential Manager, macOS Keychain, Secret Service on Linux, Android Keystore via the Tauri keyring plugin, with Stronghold as the fallback where no keychain exists. A row in the db stores only a `secret_ref` like `enten:source:home-jackett:apikey`.
 
 ### 17.3 Database
-- **SQLite** through **`sqlx`** with compile-time checked queries (`sqlx::query!`, offline mode with `.sqlx/` committed so CI builds without a database).
+- **SQLite** through **`sqlx`** with runtime-checked queries (`sqlx::query` / `query_as`). There is no build-time database and no `.sqlx/` cache; tests run each query against a temp database.
 - **WAL mode**, `foreign_keys=ON`, `busy_timeout=5000`, `synchronous=NORMAL`.
 - One writer task (an actor); readers come from a small pool.
 - **Versioned migrations** in `migrations/NNNN_name.sql`, applied at start-up inside a transaction and recorded in `schema_migrations` (sqlx's `_sqlx_migrations` table is used; the table below documents it). Migrations are forward-only. A newer db on an older app refuses to open with a clear message.

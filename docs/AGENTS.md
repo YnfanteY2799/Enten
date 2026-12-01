@@ -75,7 +75,7 @@ Package manager: **Bun** (`bun.lock` is already in the repo). MUST use `bun`, no
 ### MUST add (Tauri / Rust)
 
 - `rust-toolchain.toml` with `channel = "1.90"` (or newer stable if 1.90 is unavailable, but MUST be ≥ 1.90)
-- `sqlx` with `runtime-tokio-rustls`, `sqlite`, `migrate`, `macros`
+- `sqlx` with `runtime-tokio`, `sqlite`, `migrate`, `macros` (SQLite is bundled, no TLS needed)
 - `tokio` (full)
 - `thiserror`, `tracing`, `tracing-subscriber`
 - `reqwest` (rustls)
@@ -167,7 +167,7 @@ Frontend MUST import Rust work only through `@tauri-apps/api` (`invoke`, `listen
 
 ## 6. Coding conventions
 
-- **Rust:** no `unwrap()` in library code; return `Result<T, Error>`. `sqlx::query!` (or `query_as!`) with offline `.sqlx/` committed. One DB writer task. Modules stay small and named as above.
+- **Rust:** no `unwrap()` in library code; return `Result<T, Error>`. `sqlx::query` / `query_as` (runtime-checked; no `.sqlx/` cache and no build-time database), with every query covered by a test against a temp database. One DB writer task. Modules stay small and named as above.
 - **TypeScript:** strict mode. Shared DTO types in `src/types/` MUST match the Rust serde structs (same field names, `camelCase` on the wire via `#[serde(rename_all = "camelCase")]`).
 - **IPC names** are the strings in `docs/reference/ipc.md`. MUST NOT invent parallel names. Add a new command only if a milestone says so, and update `ipc.md` in the same change.
 - **Router:** `createHashRouter` at **module scope** in `src/App.tsx` (or `src/router.tsx`). Routes match RC-03: `#/discover`, `#/search`, `#/library`, `#/downloads`, `#/following`, `#/sources`, `#/sync`, `#/series/:id`, `#/read/:id`, `#/settings`, `#/setup`, `#/splash`, `#/history`.

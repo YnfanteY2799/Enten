@@ -21,8 +21,8 @@ Enten can persist data locally: `enten.db` (WAL, sqlx migrations), `settings.jso
 
 ## Tasks
 
-1. Add Rust deps: `sqlx` (sqlite, tokio rustls, macros, migrate), `tokio`, `thiserror`, `tracing`, `keyring`, `zip`, `sha2`.
-2. Copy `schema-v1.sql` to `src-tauri/migrations/0001_init.sql`, `schema-v2-safety.sql` to `src-tauri/migrations/0002_safety.sql`, and `schema-v3-home.sql` to `src-tauri/migrations/0003_home.sql`. Commit `.sqlx/` after `cargo sqlx prepare`. Collections (Polished, M21) are `0004_collections.sql` — do not use 0003 for that.
+1. Add Rust deps: `sqlx` (runtime-tokio, sqlite, migrate, macros), `tokio`, `thiserror`, `tracing`, `keyring`, `zip`, `sha2`.
+2. Copy `schema-v1.sql` to `src-tauri/migrations/0001_init.sql`, `schema-v2-safety.sql` to `src-tauri/migrations/0002_safety.sql`, and `schema-v3-home.sql` to `src-tauri/migrations/0003_home.sql`. Queries are runtime-checked, so there is no `.sqlx/` cache to commit. Collections (Polished, M21) are `0004_collections.sql` — do not use 0003 for that.
 3. Implement `src-tauri/src/db/mod.rs`:
    - Open `<app_data_dir>/enten.db`.
    - `PRAGMA journal_mode=WAL; foreign_keys=ON; busy_timeout=5000; synchronous=NORMAL`.
