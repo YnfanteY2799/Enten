@@ -41,8 +41,9 @@ pub struct Db {
 impl Db {
     /// Runs `work` on the writer task and returns its result.
     ///
-    /// Calling this again from inside `work` returns an error. The writer is
-    /// busy with `work` until it finishes, so the inner job would wait forever.
+    /// Do not await another `Db::write` from inside `work`, including across
+    /// `tokio::spawn`. Same-task re-entry returns an error. A spawned child that
+    /// `work` awaits still deadlocks: the writer is busy until `work` finishes.
     pub async fn write<T, F>(&self, priority: Priority, work: F) -> Result<T, sqlx::Error>
     where
         T: Send + 'static,
