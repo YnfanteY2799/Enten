@@ -1,5 +1,6 @@
 pub mod db;
 pub mod error;
+pub mod settings;
 
 use tauri::Manager;
 
@@ -13,6 +14,25 @@ pub fn run() {
             std::fs::create_dir_all(&dir)?;
             let db = tauri::async_runtime::block_on(db::open(&dir.join("enten.db")))?;
             app.manage(db);
+            let settings = settings::SettingsStore::new(
+                dir.join("settings.json"),
+                settings::Folders {
+                    anime: app
+                        .path()
+                        .video_dir()?
+                        .join("Enten")
+                        .to_string_lossy()
+                        .into_owned(),
+                    manga: app
+                        .path()
+                        .document_dir()?
+                        .join("Enten Manga")
+                        .to_string_lossy()
+                        .into_owned(),
+                },
+            );
+            tauri::async_runtime::block_on(settings.get())?;
+            app.manage(settings);
             Ok(())
         })
         .run(tauri::generate_context!())
