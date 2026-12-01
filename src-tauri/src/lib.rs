@@ -1,5 +1,6 @@
 pub mod db;
 pub mod error;
+pub mod keychain;
 pub mod settings;
 
 use tauri::Manager;
