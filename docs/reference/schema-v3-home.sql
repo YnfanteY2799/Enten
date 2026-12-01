@@ -23,7 +23,6 @@ CREATE TABLE home_blocks (
   config    TEXT NOT NULL DEFAULT '{}',
   UNIQUE (mode, position)
 );
-CREATE INDEX home_blocks_mode ON home_blocks(mode, position);
 
 -- Cached payloads for blocks that hit a source or tracker. Library-backed
 -- blocks may skip this table and query live. Offline reads return a row

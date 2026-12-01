@@ -14,7 +14,6 @@ CREATE TABLE torrent_files (
   safety_reason     TEXT,
   UNIQUE (torrent_id, index_in_torrent)
 ) STRICT;
-CREATE INDEX torrent_files_torrent ON torrent_files(torrent_id);
 
 CREATE TABLE safety_events (
   id               INTEGER PRIMARY KEY,
@@ -32,6 +31,7 @@ CREATE TABLE safety_events (
 ) STRICT;
 CREATE INDEX safety_events_torrent ON safety_events(torrent_id, at DESC);
 CREATE INDEX safety_events_at ON safety_events(at DESC);
+CREATE INDEX safety_events_infohash ON safety_events(infohash) WHERE infohash IS NOT NULL;
 
 -- Optional user-subscribed blocklist entries (Polished). Harmless if empty in MVP.
 CREATE TABLE safety_blocklist (

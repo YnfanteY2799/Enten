@@ -65,7 +65,6 @@ CREATE TABLE units (                        -- episodes, chapters, volumes
   marker_src  TEXT,                         -- 'user' | community-list id
   UNIQUE (series_id, kind, number)
 );
-CREATE INDEX units_series ON units(series_id, kind, number);
 
 -- ── library & files ─────────────────────────────────────────────────────
 CREATE TABLE library_items (
@@ -121,6 +120,7 @@ CREATE TABLE files (
 );
 CREATE INDEX files_unit   ON files(unit_id);
 CREATE INDEX files_series ON files(series_id);
+CREATE INDEX files_torrent ON files(torrent_id) WHERE torrent_id IS NOT NULL;
 CREATE INDEX files_hash   ON files(hash);
 
 -- ── progress & history ──────────────────────────────────────────────────
@@ -188,6 +188,7 @@ CREATE TABLE rule_decisions (               -- dry run / "why did it skip?" log,
   reason TEXT NOT NULL, at INTEGER NOT NULL
 );
 CREATE INDEX rule_decisions_rule ON rule_decisions(rule_id, at DESC);
+CREATE INDEX rule_decisions_at ON rule_decisions(at);
 
 -- ── sources ─────────────────────────────────────────────────────────────
 CREATE TABLE repos (
@@ -297,6 +298,7 @@ CREATE TABLE sync_log (                     -- Activity tab, 90-day retention
   id INTEGER PRIMARY KEY, service TEXT NOT NULL, series_id INTEGER, what TEXT NOT NULL,
   ok INTEGER NOT NULL, at INTEGER NOT NULL
 );
+CREATE INDEX sync_log_at ON sync_log(at);
 
 -- ── notifications & misc ────────────────────────────────────────────────
 CREATE TABLE notifications (
