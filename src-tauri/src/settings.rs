@@ -158,7 +158,16 @@ impl SettingsStore {
     async fn load(&self) -> Result<Settings, IpcError> {
         match tokio::fs::read_to_string(&self.path).await {
             Ok(text) => {
-                let saved = serde_json::from_str::<Value>(&text).unwrap_or(Value::Null);
+                let saved: Value = match serde_json::from_str(&text) {
+                    Ok(value) => value,
+                    Err(_) => return self.recover(Value::Null).await,
+                };
+                // A future app's file must stay untouched. A missing schema is an old/partial file and can be salvaged.
+                if let Some(schema) = saved.get("schema").filter(|value| !value.is_null())
+                    && schema.as_u64() != Some(1)
+                {
+                    return Err(invalid("settings.json schema must be 1"));
+                }
                 let mut value = defaults(&self.folders);
                 merge(&mut value, saved.clone());
                 match parse(value) {
