@@ -1,6 +1,9 @@
 use std::future::Future;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::pin::Pin;
+use std::sync::{Arc, Mutex as StdMutex};
+use std::task::Poll;
 use std::time::Duration;
 
 use sqlx::sqlite::{
@@ -8,6 +11,7 @@ use sqlx::sqlite::{
 };
 use sqlx::{ConnectOptions, SqlitePool};
 use tokio::sync::{mpsc, oneshot};
+use tokio::task::Id;
 
 /// Queue depth per lane. A full lane makes the caller wait instead of growing memory.
 const QUEUE_DEPTH: usize = 64;
@@ -29,10 +33,14 @@ pub struct Db {
     pub reader: SqlitePool,
     user: mpsc::Sender<Job>,
     background: mpsc::Sender<Job>,
+    writer: Arc<StdMutex<Option<Id>>>,
 }
 
 impl Db {
     /// Runs `work` on the writer task and returns its result.
+    ///
+    /// Calling this again from inside `work` returns an error. The writer is
+    /// busy with `work` until it finishes, so the inner job would wait forever.
     pub async fn write<T, F>(&self, priority: Priority, work: F) -> Result<T, sqlx::Error>
     where
         T: Send + 'static,
@@ -40,6 +48,11 @@ impl Db {
             + Send
             + 'static,
     {
+        if writer_is_current(&self.writer) {
+            return Err(sqlx::Error::Protocol(
+                "Db::write called from the writer task".into(),
+            ));
+        }
         let (reply, result) = oneshot::channel();
         let job: Job = Box::new(move |conn| {
             Box::pin(async move {
@@ -57,13 +70,30 @@ impl Db {
     }
 }
 
+fn writer_is_current(writer: &StdMutex<Option<Id>>) -> bool {
+    let Some(current) = tokio::task::try_id() else {
+        return false;
+    };
+    writer
+        .lock()
+        .map(|guard| guard.as_ref() == Some(&current))
+        .unwrap_or(false)
+}
+
 /// Runs jobs one at a time. `biased` checks the user lane first. It cannot stop a
 /// running job, so a user write waits for at most the one background job in progress.
+/// A panic in one job rolls the connection back and the task keeps taking jobs.
 async fn run_writer(
     mut conn: SqliteConnection,
     mut user: mpsc::Receiver<Job>,
     mut background: mpsc::Receiver<Job>,
+    writer: Arc<StdMutex<Option<Id>>>,
 ) {
+    if let Some(id) = tokio::task::try_id()
+        && let Ok(mut guard) = writer.lock()
+    {
+        *guard = Some(id);
+    }
     loop {
         let job = tokio::select! {
             biased;
@@ -71,8 +101,34 @@ async fn run_writer(
             Some(job) = background.recv() => job,
             else => break,
         };
-        job(&mut conn).await;
+        let panicked = {
+            let mut job = std::pin::pin!(job(&mut conn));
+            std::future::poll_fn(|cx| {
+                match catch_unwind(AssertUnwindSafe(|| job.as_mut().poll(cx))) {
+                    Ok(Poll::Pending) => Poll::Pending,
+                    Ok(Poll::Ready(())) => Poll::Ready(false),
+                    Err(payload) => {
+                        tracing::error!("{}", panic_message(&payload));
+                        Poll::Ready(true)
+                    }
+                }
+            })
+            .await
+        };
+        if panicked {
+            let _ = sqlx::query("ROLLBACK").execute(&mut conn).await;
+        }
     }
+}
+
+fn panic_message(payload: &Box<dyn std::any::Any + Send>) -> String {
+    if let Some(message) = payload.downcast_ref::<&str>() {
+        return (*message).to_owned();
+    }
+    if let Some(message) = payload.downcast_ref::<String>() {
+        return message.clone();
+    }
+    "writer job panicked".to_owned()
 }
 
 /// Opens `enten.db`, applies the WAL and safety pragmas, runs the migrations and starts the writer task.
@@ -90,7 +146,13 @@ pub async fn open(path: &Path) -> Result<Db, sqlx::Error> {
 
     let (user, user_rx) = mpsc::channel(QUEUE_DEPTH);
     let (background, background_rx) = mpsc::channel(QUEUE_DEPTH);
-    tokio::spawn(run_writer(conn, user_rx, background_rx));
+    let writer = Arc::new(StdMutex::new(None));
+    tokio::spawn(run_writer(
+        conn,
+        user_rx,
+        background_rx,
+        Arc::clone(&writer),
+    ));
 
     let reader = SqlitePoolOptions::new()
         .max_connections(4)
@@ -101,5 +163,6 @@ pub async fn open(path: &Path) -> Result<Db, sqlx::Error> {
         reader,
         user,
         background,
+        writer,
     })
 }
