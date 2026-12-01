@@ -21,6 +21,8 @@ CREATE TABLE home_blocks (
   -- JSON object: { title?, layout, limit, sourceId?, query?, filters?,
   --                 listKind?, provider? }
   config    TEXT NOT NULL DEFAULT '{}',
+  -- UNIQUE is immediate. SQLite cannot defer it, so a swap has to park every
+  -- row off its old position first: position = position + 1000000, then the finals.
   UNIQUE (mode, position)
 );
 

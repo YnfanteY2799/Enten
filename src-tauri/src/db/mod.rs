@@ -180,3 +180,19 @@ pub async fn open(path: &Path) -> Result<Db, sqlx::Error> {
         writer,
     })
 }
+
+/// Parks every Home block for `mode` at `position + 1_000_000`.
+///
+/// SQLite checks `UNIQUE (mode, position)` immediately, so two blocks cannot
+/// trade positions in place. Call this inside the write job, then assign the
+/// final positions. Those finals have to stay below 1_000_000.
+pub async fn shift_home_positions(
+    conn: &mut SqliteConnection,
+    mode: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE home_blocks SET position = position + 1000000 WHERE mode = ?")
+        .bind(mode)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
