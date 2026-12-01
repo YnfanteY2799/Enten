@@ -63,12 +63,12 @@ Presets from LISS `motion-presets.ts`: `MOTION_EASE_OUT [0.23,1,0.32,1]`, `SPRIN
 
 Paths are relative to `design/rc-03/png/`.
 
-### Splash (`#/splash`)
+### Splash (`#/Splash`)
 
 - `01-screens/00-splash.png`
 - Ink smoke, ensō in one stroke, ENTEN letter-spacing reveal. Auto-advance ~3.4 s on later runs. First run → Setup.
 
-### Setup (`#/setup`)
+### Setup (`#/Setup`)
 
 - `05-setup/setup-dark-step0.png` — welcome
 - `05-setup/setup-light-step3-matcha.png` — look (palette live on the card)
@@ -93,7 +93,7 @@ RC-03.1 turns the old static Discover into a configurable board. Anime and manga
 
 Customize (top right) opens edit mode: LISS Sortable handles, config gear, remove, Add a block (right sheet, grouped), Reset, Done. First-run product defaults are local blocks only; the prototype may show a source block because the mock profile already has sources. Mode-specific copy only.
 
-### Search (`#/search`)
+### Search (`#/Search`)
 
 - `01-screens/anime-light-02-search.png`
 - `01-screens/manga-dark-02-search.png`
@@ -101,7 +101,7 @@ Customize (top right) opens edit mode: LISS Sortable handles, config gear, remov
 - `02-sources/anime-light-no-sources.png`
 - Filters, source chips, merged `+N` tag. Empty-sources state explains how to add one. Get button: idle → loading → queued.
 
-### Series (`#/series/:id`)
+### Series (`#/Series/:id`)
 
 - `01-screens/anime-dark-03-series.png`
 - `01-screens/manga-light-03-series.png`
@@ -110,33 +110,33 @@ Customize (top right) opens edit mode: LISS Sortable handles, config gear, remov
 - `07-mobile/manga-dark-series.png`, `07-mobile/anime-dark-tracking.png`
 - Anime vs manga layouts: SPEC §3.4. No character art. Tracking popover uses LISS Popover.
 
-### Downloads (`#/downloads`)
+### Downloads (`#/Downloads`)
 
 - `01-screens/anime-light-04-downloads.png`
 - `01-screens/manga-dark-04-downloads.png`
 - `01-screens/manga-dark-09-add-magnet.png`
 - Tabs by state. File list, piece map. **Safety badges** (F31) on the row and in the file list. Add magnet dialog.
 
-### Library (`#/library`)
+### Library (`#/Library`)
 
 - `01-screens/anime-dark-05-library.png`
 - `01-screens/manga-light-05-library.png`
-- Anime cover grid; manga shelf. Tabs: Watching|Reading · Finished · Up next. History is a tab / `#/history`.
+- Anime cover grid; manga shelf. Tabs: Watching|Reading · Finished · Up next. History is a tab / `#/History`.
 
-### Following (`#/following`)
+### Following (`#/Following`)
 
 - `01-screens/anime-light-06-following.png`
 - `01-screens/manga-dark-06-following.png`
 - `01-screens/anime-light-08-follow-rule.png` — rule dialog
 - Week strip (anime) + rules list.
 
-### Settings (`#/settings`)
+### Settings (`#/Settings`)
 
 - `01-screens/anime-dark-07-settings.png`
 - `01-screens/manga-light-07-settings.png`
 - Accordion groups including **Safety** (Strict / Balanced / Off). Appearance: base + eleven swatches + MiniApp preview.
 
-### Sources (`#/sources`)
+### Sources (`#/Sources`)
 
 - `02-sources/anime-dark-01-installed.png`
 - `02-sources/manga-light-01-installed.png`
@@ -148,7 +148,7 @@ Customize (top right) opens edit mode: LISS Sortable handles, config gear, remov
 - `07-mobile/anime-dark-sources.png`, `anime-dark-add-source.png`
 - Sortable installed list, Browse, Add (Test must pass), detail sheet, empty illustration. Third-party repo warning.
 
-### Sync (`#/sync`)
+### Sync (`#/Sync`)
 
 - `03-sync/anime-light-01-connected.png`
 - `03-sync/anime-dark-02-disconnected.png`
@@ -156,7 +156,7 @@ Customize (top right) opens edit mode: LISS Sortable handles, config gear, remov
 - `07-mobile/anime-light-sync.png`, `manga-dark-conflicts.png`
 - No official tracker logos; typographic marks / monograms only (`TrackerMark`).
 
-### Reader (`#/read/:id`)
+### Reader (`#/Read/:id`)
 
 - `01-screens/manga-light-10-reader-paged.png`
 - `01-screens/manga-dark-11-reader-webtoon.png`

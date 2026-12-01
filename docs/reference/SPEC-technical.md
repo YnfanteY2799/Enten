@@ -139,7 +139,7 @@ One page, two layouts. Both share: the ambient backdrop at **hero** strength (§
 | Aside (sticky, 340 px) | Release options · Info | Countdown · Release options · Info |
 
 ### 3.5 Setup (first run)
-Route `#/setup`. Shown once (`setupDone` in prefs) after the splash, skippable, and always reachable at `#/setup`.
+Route `#/Setup`. Shown once (`setupDone` in prefs) after the splash, skippable, and always reachable at `#/Setup`.
 - **Background:** the `SetupBackground` slot (below), full screen, always a dark night pond, in light mode too. Only the centre card follows the chosen theme and palette, so the pond keeps its contrast and the card shows the "look" step's choice live. A radial dark well sits behind the card so text stays AA over moving koi.
 - **Card:** 540 px, `bg-card`, 28 px radius, LISS `FormStepper` (`strategy="custom"`, `animation="blur"` + `blurHero`, `segmented` indicator, Continue / Back / **Open Enten**).
 - **Steps:** 1 ようこそ welcome (ensō draws) → 2 default mode (two cards inked with each mode's colour, 動 / 画 watermarks) → 3 download folders (one per mode) → 4 look: Light / Dark / System + the eleven palettes, applied to the whole app live → 5 sources (optional): add a repository, paste a feed with a live test, or skip (§6.6) → 6 done: summary, then Home.
@@ -238,7 +238,7 @@ Why: a hard-coded index ties the app's fate to one site (outages, domain changes
 
 **Legal note**, shown on the empty state, under the installed list, in the Add dialog's footer and in Setup: *"You are responsible for the sources you add. Enten ships with none, hosts nothing and doesn't endorse any index or repository. Only add sources you trust and that are legal where you live."*
 
-### 6.2 Screen: Sources (`#/sources`, 源)
+### 6.2 Screen: Sources (`#/Sources`, 源)
 Per mode, like the rest of the app: anime sources and manga sources are separate lists with separate priorities.
 
 - **Header:** eyebrow "3 of 4 anime sources on · 1 repository", title Sources 源, primary action **Add source**.
@@ -497,7 +497,7 @@ Designs: `10-reader-paged`, `11-reader-webtoon`, `mobile/manga-light-reader-page
 - Covers and banners are cached on disk (`app_data/images/`, LRU 1 GB) so the library works offline.
 - The anime ↔ manga link uses `relations` (ADAPTATION/SOURCE) and powers "Also in your library" / "Adaptation" on series pages.
 
-### 12.2 Screen: Sync (`#/sync`, 同期)
+### 12.2 Screen: Sync (`#/Sync`, 同期)
 - **Account cards**, one each for AniList, MyAnimeList and Kitsu. Each shows a **text wordmark tile** (AL / MAL / K), never the official logo, plus the name and domain.
   - **Connected:** a green tick, "Connected as @user", the last sync time and what it covers, plus **Make primary** / **Disconnect**.
   - **Disconnected:** a dashed card explaining the sign-in, and **Connect with X ↗**. The button goes to "Waiting for browser…" while the system browser handles OAuth, then the card flips to connected.

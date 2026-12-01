@@ -19,7 +19,7 @@ Open a chapter or volume from Library / Series in the built-in reader: paged RTL
 ## Tasks
 
 1. Unpack/list pages in stable filename order. Do not write extracted images next to user files if you can stream from the archive.
-2. Reader route `#/read/:id` with no full shell; collapsed rail only.
+2. Reader route `#/Read/:id` with no full shell; collapsed rail only.
 3. Remember layout per series. Double-page spreads on desktop when two pages fit, single on mobile.
 4. Preload neighbours. Honour reduced motion (no page-turn animation).
 5. Next/prev chapter from the same series. Write progress as fraction of pages.

@@ -17,7 +17,7 @@ ROADMAP-POLISHED 第五章; F20; design-system player (extend, do not copy a str
 ## Tasks
 
 1. Legal/license note in the repo. Do not ship a GPL-incompatible combination.
-2. Integrate playback into `#/series` / a player route. Reuse `progress_set`.
+2. Integrate playback into `#/Series` / a player route. Reuse `progress_set`.
 3. Accessibility: keyboard, reduced motion (no decorative shaders if reduced motion).
 
 ## Acceptance criteria

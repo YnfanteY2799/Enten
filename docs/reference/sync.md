@@ -22,7 +22,7 @@ A conflict is stored in `sync_conflicts` when local and remote values for the sa
 
 Auto-update progress only when the remote is ahead by a small, documented threshold (SPEC: 7 days / one unit — implement exactly what §12.5 says; do not invent a different window). Otherwise open a conflict: Keep local / Keep remote / Dismiss.
 
-UI: `#/sync` with accounts, mapping, behaviour, activity, conflicts. Series page: tracking chip → popover (`docs/reference/design-system.md`).
+UI: `#/Sync` with accounts, mapping, behaviour, activity, conflicts. Series page: tracking chip → popover (`docs/reference/design-system.md`).
 
 ## Commands and events
 
