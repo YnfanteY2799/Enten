@@ -11,6 +11,7 @@ use tokio::sync::Mutex;
 use crate::error::IpcError;
 
 /// Typed `settings.json`. `deny_unknown_fields` enforces `additionalProperties: false` from `settings.schema.json`.
+/// Sections we do not type yet are kept as JSON objects so round-trips do not drop them.
 /// ponytail: serde checks types, enums and unknown keys. The only range check is `maxActive >= 1` (NonZeroU32).
 /// Ceiling: no other range or pattern checks. Upgrade path: a JSON Schema validator crate.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -25,12 +26,50 @@ pub struct Settings {
     pub folders: Folders,
     pub safety: Safety,
     pub downloads: Downloads,
+    #[serde(default)]
     pub bandwidth: Map<String, Value>,
+    #[serde(default)]
     pub player: Map<String, Value>,
+    #[serde(default)]
     pub reader: Map<String, Value>,
+    #[serde(default)]
     pub notifications: Map<String, Value>,
     pub updates: Updates,
     pub nsfw_sources: bool,
+    #[serde(default)]
+    pub accessibility: Map<String, Value>,
+    #[serde(default)]
+    pub calendar: Map<String, Value>,
+    #[serde(default)]
+    pub catchup: Map<String, Value>,
+    #[serde(default)]
+    pub compatibility: Map<String, Value>,
+    #[serde(default)]
+    pub filing: Map<String, Value>,
+    #[serde(default)]
+    pub image_search: Map<String, Value>,
+    #[serde(default)]
+    pub intake: Map<String, Value>,
+    #[serde(default)]
+    pub journal: Map<String, Value>,
+    #[serde(default)]
+    pub party: Map<String, Value>,
+    #[serde(default)]
+    pub prefetch: Map<String, Value>,
+    #[serde(default)]
+    pub profiles: Map<String, Value>,
+    #[serde(default)]
+    pub recommendations: Map<String, Value>,
+    #[serde(default)]
+    pub remote: Map<String, Value>,
+    #[serde(default)]
+    pub security: Map<String, Value>,
+    #[serde(default)]
+    pub source_audit: Map<String, Value>,
+    #[serde(default)]
+    pub spoilers: Map<String, Value>,
+    #[serde(default)]
+    pub stats: Map<String, Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -258,7 +297,24 @@ fn defaults(folders: &Folders) -> Value {
         "reader": {},
         "notifications": {},
         "updates": { "enabled": true, "channel": "stable" },
-        "nsfwSources": false
+        "nsfwSources": false,
+        "accessibility": {},
+        "calendar": {},
+        "catchup": {},
+        "compatibility": {},
+        "filing": {},
+        "imageSearch": {},
+        "intake": {},
+        "journal": {},
+        "party": {},
+        "prefetch": {},
+        "profiles": {},
+        "recommendations": {},
+        "remote": {},
+        "security": {},
+        "sourceAudit": {},
+        "spoilers": {},
+        "stats": {}
     })
 }
 
