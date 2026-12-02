@@ -1,5 +1,6 @@
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
+use std::process;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -129,14 +130,14 @@ pub enum UpdateChannel {
 
 /// Owns `settings.json`.
 ///
-/// `cache` holds the last good value. `set_gate` serialises writers so two patches
-/// cannot overwrite each other. Disk I/O runs without holding `cache`, so a slow
-/// write does not block `get`.
+/// `cache` holds the last good value. `file_gate` serialises every path that reads
+/// then writes the file (cold `get`, recover, `set`), so two cold loads cannot share
+/// one temp name or fight over renaming a corrupt file. A cache hit never takes the gate.
 pub struct SettingsStore {
     path: PathBuf,
     folders: Folders,
     cache: Mutex<Option<Settings>>,
-    set_gate: Mutex<()>,
+    file_gate: Mutex<()>,
 }
 
 impl SettingsStore {
@@ -146,7 +147,7 @@ impl SettingsStore {
             path,
             folders,
             cache: Mutex::new(None),
-            set_gate: Mutex::new(()),
+            file_gate: Mutex::new(()),
         }
     }
 
@@ -155,25 +156,30 @@ impl SettingsStore {
         if let Some(settings) = self.cache.lock().await.as_ref() {
             return Ok(settings.clone());
         }
-        let loaded = self.load().await?;
-        let mut cache = self.cache.lock().await;
-        if let Some(settings) = cache.as_ref() {
-            return Ok(settings.clone());
-        }
-        *cache = Some(loaded.clone());
-        Ok(loaded)
+        let _gate = self.file_gate.lock().await;
+        self.load_into_cache().await
     }
 
     /// Applies `patch` as an RFC 7386 merge patch, validates the result, writes it and returns it.
     pub async fn set(&self, patch: Value) -> Result<Settings, IpcError> {
-        let _gate = self.set_gate.lock().await;
-        let current = self.get().await?;
+        let _gate = self.file_gate.lock().await;
+        let current = self.load_into_cache().await?;
         let mut value = serde_json::to_value(&current).map_err(|e| invalid(e.to_string()))?;
         merge(&mut value, patch);
         let settings = parse(value)?;
         write_atomic(&self.path, &settings).await?;
         *self.cache.lock().await = Some(settings.clone());
         Ok(settings)
+    }
+
+    /// Caller must hold `file_gate` when the cache might be empty (cold load writes the file).
+    async fn load_into_cache(&self) -> Result<Settings, IpcError> {
+        if let Some(settings) = self.cache.lock().await.as_ref() {
+            return Ok(settings.clone());
+        }
+        let loaded = self.load().await?;
+        *self.cache.lock().await = Some(loaded.clone());
+        Ok(loaded)
     }
 
     async fn load(&self) -> Result<Settings, IpcError> {
@@ -281,10 +287,13 @@ fn merge(target: &mut Value, patch: Value) {
     }
 }
 
-/// Writes a temp file, fsyncs it, then renames it over the real file, so a crash never leaves a half-written file.
+/// Writes a unique temp file, fsyncs it, then renames it over the real file, so a crash never leaves a half-written file.
 async fn write_atomic(path: &Path, settings: &Settings) -> Result<(), IpcError> {
     let text = serde_json::to_string_pretty(settings).map_err(|e| invalid(e.to_string()))?;
-    let tmp = path.with_extension("json.tmp");
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let tmp = path.with_extension(format!("json.tmp-{}-{stamp}", process::id()));
     let mut file = tokio::fs::File::create(&tmp).await.map_err(io)?;
     file.write_all(text.as_bytes()).await.map_err(io)?;
     file.sync_all().await.map_err(io)?;
