@@ -1,20 +1,20 @@
 import { FOCUS_RING, TRANSFER_HOVER, tapProp } from "../utils/chrome.ts";
 import TransferDetailList from "./TransferDetailList.tsx";
-import { m, useReducedMotion } from "motion/react";
-import useFineHover from "../utils/useFineHover.ts";
-import { cn } from "@/utils/functions/helpers.ts";
 import { EASE_OUT, DURATION } from "../utils/motion.ts";
+import useFineHover from "../utils/useFineHover.ts";
+import { m, useReducedMotion } from "motion/react";
+import { cn } from "@/utils/functions/helpers.ts";
 
 import type { Mode, Transfer } from "../utils/types.ts";
 import type { ReactNode, Ref } from "react";
 
 type TransferReadoutProps = {
-	transfers: Array<Transfer>;
 	mode: Mode;
 	collapsed: boolean;
 	onClick: () => void;
 	onOpenFlyout?: () => void;
 	onCloseFlyout?: () => void;
+	transfers: Array<Transfer>;
 	buttonRef?: Ref<HTMLButtonElement>;
 };
 
@@ -49,15 +49,15 @@ export default function TransferReadout(props: TransferReadoutProps): ReactNode 
 
 	return (
 		<m.button
-			ref={buttonRef}
 			type="button"
-			aria-label={label}
+			ref={buttonRef}
 			onClick={onClick}
+			aria-label={label}
+			onFocus={onOpenFlyout}
+			whileTap={tapProp(reduce)}
 			onMouseEnter={onOpenFlyout}
 			onMouseLeave={onCloseFlyout}
-			onFocus={onOpenFlyout}
 			whileHover={fineHover ? TRANSFER_HOVER : undefined}
-			whileTap={tapProp(reduce)}
 			className={cn(
 				"group flex flex-wrap items-center gap-3 rounded-xl border text-left",
 				FOCUS_RING,
@@ -68,15 +68,15 @@ export default function TransferReadout(props: TransferReadoutProps): ReactNode 
 				<svg viewBox="0 0 36 36" className="size-9 -rotate-90" aria-hidden>
 					<circle cx="18" cy="18" r={r} fill="none" stroke="currentColor" strokeWidth="2.5" className="text-foreground/10" />
 					<m.circle
+						r={r}
 						cx="18"
 						cy="18"
-						r={r}
 						fill="none"
-						stroke="var(--primary)"
+						initial={false}
 						strokeWidth="2.5"
 						strokeLinecap="round"
 						strokeDasharray={circ}
-						initial={false}
+						stroke="var(--primary)"
 						animate={{ strokeDashoffset: offset }}
 						transition={reduce ? { duration: 0 } : { duration: DURATION.progress, ease: EASE_OUT }}
 					/>
