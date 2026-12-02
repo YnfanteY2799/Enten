@@ -4,19 +4,19 @@ import { useEffect, useMemo, useState } from "react";
 import type { EntenPalette } from "@/utils/consts/palettes.ts";
 
 type Options = {
-	entrance: EntranceProp;
-	animateOnMount: boolean;
-	palette: EntenPalette;
 	reduce: boolean;
 	inView: boolean;
+	palette: EntenPalette;
+	entrance: EntranceProp;
+	animateOnMount: boolean;
 };
 
 type SidebarEntrance = {
 	entranceDone: boolean;
 	entranceEnabled: boolean;
 	entranceValue: EntranceState;
-	resolvedEntrance: ReturnType<typeof resolveEntrancePreset>;
 	entrancePhase: "none" | "done" | "playing" | "pending";
+	resolvedEntrance: ReturnType<typeof resolveEntrancePreset>;
 };
 
 /** Resolves the sidebar entrance preset, its context value, and marks it done once the timeline has played. */
@@ -33,12 +33,12 @@ export default function useSidebarEntrance({ entrance, animateOnMount, palette, 
 	// Memoized Constants
 	const entranceValue = useMemo(
 		() => ({
-			enabled: entranceEnabled,
 			inView,
-			done: entranceDone || !entranceEnabled,
 			reduce,
-			preset: resolvedEntrance,
 			timing,
+			enabled: entranceEnabled,
+			preset: resolvedEntrance,
+			done: entranceDone || !entranceEnabled,
 			navDelay: (index: number): number => timing.navStart + index * timing.navStagger,
 			badgeDelay: (index: number): number => timing.navStart + index * timing.navStagger + timing.badgeAfter,
 		}),

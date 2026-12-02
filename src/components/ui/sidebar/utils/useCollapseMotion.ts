@@ -1,24 +1,24 @@
 import { animate, useMotionValue, useTransform, type MotionValue } from "motion/react";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import {
-	COLLAPSED_WIDTH,
 	EXPANDED_WIDTH,
-	collapseLabelDelay,
+	isWidthSettled,
+	COLLAPSED_WIDTH,
 	collapseLabelFrom,
+	collapseLabelDelay,
 	collapseLabelTransition,
 	collapseWidthTransition,
-	isWidthSettled,
 	type CollapsePreset,
 } from "./collapse.ts";
 import { setShellSettling } from "./shellSettling.ts";
 
 export type CollapseMotionValue = {
-	width: MotionValue<number>;
 	progress: MotionValue<number>;
-	collapsed: boolean;
-	instant: boolean;
+	width: MotionValue<number>;
 	preset: CollapsePreset;
 	railReady: boolean;
+	collapsed: boolean;
+	instant: boolean;
 };
 
 export const CollapseMotionContext = createContext<CollapseMotionValue | null>(null);
@@ -34,12 +34,7 @@ export function useOptionalCollapseMotion(): CollapseMotionValue | null {
 	return useContext(CollapseMotionContext);
 }
 
-type ShellOpts = {
-	width: MotionValue<number>;
-	collapsed: boolean;
-	instant: boolean;
-	preset: CollapsePreset;
-};
+type ShellOpts = { width: MotionValue<number>; preset: CollapsePreset; collapsed: boolean; instant: boolean };
 
 /**
  * Animates the shared sidebar width. The main column follows that value with
@@ -80,9 +75,7 @@ export function useCollapseShell(opts: ShellOpts): void {
 	}
 
 	function releaseOnUnmount(): () => void {
-		return (): void => {
-			setShellSettling(false);
-		};
+		return (): void => setShellSettling(false);
 	}
 
 	// Effects
@@ -92,11 +85,11 @@ export function useCollapseShell(opts: ShellOpts): void {
 
 type WidthOpts = {
 	width: MotionValue<number>;
-	collapsed: boolean;
-	instant: boolean;
 	preset: CollapsePreset;
+	collapsed: boolean;
 	/** When false, a parent already drives this motion value. */
 	enabled?: boolean;
+	instant: boolean;
 };
 
 /** Animates a shared width motion value when `collapsed` changes. Instant on first paint so a saved rail does not play a collapse. */
@@ -117,9 +110,7 @@ export function useCollapseWidth(opts: WidthOpts): void {
 			return;
 		}
 		const controls = animate(width, target, collapseWidthTransition(preset, instant));
-		return (): void => {
-			controls.stop();
-		};
+		return (): void => controls.stop();
 	}
 
 	// Effects
@@ -127,13 +118,13 @@ export function useCollapseWidth(opts: WidthOpts): void {
 }
 
 type Chrome = {
+	maxWidth: MotionValue<number>;
 	opacity: MotionValue<number>;
-	x: MotionValue<number>;
-	y: MotionValue<number>;
 	rotate: MotionValue<number>;
 	skewX: MotionValue<number>;
 	scale: MotionValue<number>;
-	maxWidth: MotionValue<number>;
+	x: MotionValue<number>;
+	y: MotionValue<number>;
 };
 
 /** Per-item label / chrome motion that staggers with the active entrance family. Retargetable. */
@@ -142,13 +133,14 @@ export function useCollapseChrome(index: number): Chrome {
 	const { collapsed, instant, preset } = useCollapseMotion();
 	const from = collapseLabelFrom(preset, index);
 	const hidden = collapsed;
-	const opacity = useMotionValue<number>(hidden ? 0 : 1);
-	const x = useMotionValue<number>(hidden ? from.x : 0);
-	const y = useMotionValue<number>(hidden ? from.y : 0);
+
 	const rotate = useMotionValue<number>(hidden ? from.rotate : 0);
 	const skewX = useMotionValue<number>(hidden ? from.skewX : 0);
 	const scale = useMotionValue<number>(hidden ? from.scale : 1);
 	const maxWidth = useMotionValue<number>(hidden ? 0 : 180);
+	const opacity = useMotionValue<number>(hidden ? 0 : 1);
+	const x = useMotionValue<number>(hidden ? from.x : 0);
+	const y = useMotionValue<number>(hidden ? from.y : 0);
 
 	// Refs
 	const booted = useRef<boolean>(false);

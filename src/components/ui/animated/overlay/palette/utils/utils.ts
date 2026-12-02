@@ -1,10 +1,5 @@
+import { MEDIA_QUERIES, getMediaQuerySnapshot, subscribeToMediaQuery, getDrawerLayoutServerSnapshot } from "../../shared/media-queries.ts";
 import { useCallback, useState, useSyncExternalStore } from "react";
-import {
-	MEDIA_QUERIES,
-	getMediaQuerySnapshot,
-	subscribeToMediaQuery,
-	getDrawerLayoutServerSnapshot,
-} from "@/components/ui/animated/overlay/shared/media-queries.ts";
 
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import type { Icon } from "@phosphor-icons/react";
@@ -16,10 +11,10 @@ export type CommandItem = {
 	hint?: string;
 	group?: string;
 	badge?: ReactNode;
-	keywords?: Array<string>;
 	/** Shown, but skipped by arrows and Enter. */
 	disabled?: boolean;
 	onSelect: () => void;
+	keywords?: Array<string>;
 };
 
 export type CommandPaletteWidth = "sm" | "md" | "lg";
@@ -56,10 +51,10 @@ export function trapTab(event: ReactKeyboardEvent, panel: HTMLElement): void {
 }
 
 type ShortcutOwner = {
+	getAnchor: () => HTMLElement | null;
 	readonly shortcut: string;
 	isOpen: () => boolean;
 	toggle: () => void;
-	getAnchor: () => HTMLElement | null;
 };
 
 const shortcutOwners: Array<ShortcutOwner> = [];
@@ -132,9 +127,7 @@ export function edgeIndex(items: Array<CommandItem>, end: boolean): number {
 	if (items.length === 0) return 0;
 	const start = end ? items.length - 1 : 0;
 	const direction = end ? -1 : 1;
-	for (let index = start; index >= 0 && index < items.length; index += direction) {
-		if (!items[index]?.disabled) return index;
-	}
+	for (let index = start; index >= 0 && index < items.length; index += direction) if (!items[index]?.disabled) return index;
 	return start;
 }
 

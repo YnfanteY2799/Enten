@@ -145,18 +145,18 @@ export default function SeasonalLayer(props: SeasonalLayerProps): ReactNode {
 			ctx.fillStyle = veil;
 			ctx.fillRect(0, 0, w, h);
 			scene.frame(state, {
-				ctx,
 				w,
 				h,
 				t,
 				dt,
+				ctx,
+				wind,
+				pointer,
+				hour: hourOf(),
 				dark: darkOf(),
 				primary: primaryOf(),
-				reduced: reducedMotion,
-				pointer,
-				wind,
-				hour: hourOf(),
 				weather: weatherOf(),
+				reduced: reducedMotion,
 			});
 		};
 

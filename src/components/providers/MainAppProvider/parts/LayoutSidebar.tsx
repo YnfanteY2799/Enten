@@ -14,9 +14,9 @@ export default function LayoutSidebar({ inRouter, collapseMotion, setMotionMode 
 	// State
 	const [activeId, setActiveId] = useState<string>("home");
 
-	if (inRouter) {
-		return <RoutedSidebar collapseMotion={collapseMotion} setMotionMode={setMotionMode} />;
-	}
-
-	return <ShellSidebar activeId={activeId} onNavigate={setActiveId} collapseMotion={collapseMotion} setMotionMode={setMotionMode} />;
+	return inRouter ? (
+		<RoutedSidebar collapseMotion={collapseMotion} setMotionMode={setMotionMode} />
+	) : (
+		<ShellSidebar activeId={activeId} onNavigate={setActiveId} collapseMotion={collapseMotion} setMotionMode={setMotionMode} />
+	);
 }

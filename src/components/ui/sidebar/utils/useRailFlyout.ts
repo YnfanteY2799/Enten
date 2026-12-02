@@ -36,14 +36,14 @@ export default function useRailFlyout({ items, collapsed, reduce, openFlyoutId, 
 	const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 	const openTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 	const trainTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-	const trainRef = useRef(false);
 	const itemRefs = useRef(new Map<string, HTMLButtonElement>());
 	const readoutRef = useRef<HTMLButtonElement>(null);
 	const generation = useRef<number>(0);
+	const trainRef = useRef(false);
 
 	// State
-	const [focusId, setFocusId] = useState<string>(activeId);
 	const [flyout, setFlyout] = useState<FlyoutState>(null);
+	const [focusId, setFocusId] = useState<string>(activeId);
 	const [flyoutInstant, setFlyoutInstant] = useState<boolean>(false);
 
 	// Constants

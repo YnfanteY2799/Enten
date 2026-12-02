@@ -1,29 +1,29 @@
 import { HASHIRA_BAR, HASHIRA_DROP, HASHIRA_DROP_LAG, HASHIRA_WASH, NAV_GOO, NAV_GROUP } from "../utils/chrome.ts";
+import { m, useMotionValue, useReducedMotion, useTransform } from "motion/react";
+import { useEffect, useRef, type ReactNode, type KeyboardEvent } from "react";
+import { isShellSettling, onShellSettled } from "../utils/shellSettling.ts";
 import { useCollapseMotion } from "../utils/useCollapseMotion.ts";
 import { DURATION, EASE_IN_OUT } from "../utils/motion.ts";
-import { m, useMotionValue, useReducedMotion, useTransform } from "motion/react";
-import { isShellSettling, onShellSettled } from "../utils/shellSettling.ts";
-import { useEffect, useRef, type ReactNode, type KeyboardEvent } from "react";
 import SidebarItem from "./SidebarItem.tsx";
 import GooFilter from "./GooFilter.tsx";
 
 import type { SidebarItemDef } from "../utils/types.ts";
 
 export type SidebarNavGroupProps = {
-	group: Array<SidebarItemDef>;
 	name: string;
-	indexOffset?: number;
+	gooId: string;
+	focusId: string;
 	activeId: string;
 	collapsed: boolean;
-	focusId: string;
-	gooId: string;
-	hashiraEnter: Record<string, unknown>;
-	setItemRef: (id: string, el: HTMLButtonElement | null) => void;
-	onNavigate: (id: string) => void;
-	onHoverOpen: (id: string) => void;
+	indexOffset?: number;
 	closeFlyout: () => void;
-	openFlyout: (id: string, immediate?: boolean) => void;
+	group: Array<SidebarItemDef>;
+	onNavigate: (id: string) => void;
 	setFocusId: (id: string) => void;
+	onHoverOpen: (id: string) => void;
+	hashiraEnter: Record<string, unknown>;
+	openFlyout: (id: string, immediate?: boolean) => void;
+	setItemRef: (id: string, el: HTMLButtonElement | null) => void;
 	onItemKey: (id: string) => (e: KeyboardEvent<HTMLButtonElement>) => void;
 };
 
@@ -42,21 +42,21 @@ export type SidebarNavGroupProps = {
 export default function SidebarNavGroup(props: SidebarNavGroupProps): ReactNode {
 	// Props
 	const {
-		group,
-		name,
 		indexOffset = 0,
-		activeId,
-		collapsed,
-		focusId,
-		gooId,
 		hashiraEnter,
-		setItemRef,
-		onNavigate,
 		onHoverOpen,
 		closeFlyout,
+		setItemRef,
+		onNavigate,
 		openFlyout,
 		setFocusId,
 		onItemKey,
+		collapsed,
+		activeId,
+		focusId,
+		gooId,
+		group,
+		name,
 	} = props;
 
 	// Refs
@@ -65,12 +65,12 @@ export default function SidebarNavGroup(props: SidebarNavGroupProps): ReactNode 
 	// Hooks
 	const reduce = Boolean(useReducedMotion());
 	const { width, progress } = useCollapseMotion();
+	const barOpacity = useTransform(progress, [0, 0.45, 0.7], [0, 0, 1]);
+	const washOpacity = useTransform(progress, [0, 0.45, 0.7], [0, 0, 1]);
 	const washX = useMotionValue<number>(0);
 	const washY = useMotionValue<number>(0);
 	const washW = useMotionValue<number>(0);
 	const washH = useMotionValue<number>(0);
-	const barOpacity = useTransform(progress, [0, 0.45, 0.7], [0, 0, 1]);
-	const washOpacity = useTransform(progress, [0, 0.45, 0.7], [0, 0, 1]);
 
 	// Constants
 	const index = group.findIndex((item) => item.id === activeId);
@@ -133,8 +133,8 @@ export default function SidebarNavGroup(props: SidebarNavGroupProps): ReactNode 
 						{!reduce && (
 							<m.span
 								initial={false}
-								style={{ y: washY, opacity: barOpacity }}
 								className={HASHIRA_DROP_LAG}
+								style={{ y: washY, opacity: barOpacity }}
 								transition={{ duration: DURATION.gooLag, ease: EASE_IN_OUT }}
 							/>
 						)}
@@ -142,8 +142,8 @@ export default function SidebarNavGroup(props: SidebarNavGroupProps): ReactNode 
 					</div>
 					<m.span
 						initial={false}
-						style={{ x: washX, y: washY, width: washW, height: washH, opacity: washOpacity }}
 						className={HASHIRA_WASH}
+						style={{ x: washX, y: washY, width: washW, height: washH, opacity: washOpacity }}
 						transition={reduce ? { duration: 0 } : { duration: DURATION.goo, ease: EASE_IN_OUT }}
 					/>
 					<m.span initial={false} style={{ y: washY, opacity: barOpacity }} className={HASHIRA_BAR} />
@@ -153,14 +153,14 @@ export default function SidebarNavGroup(props: SidebarNavGroupProps): ReactNode 
 				<SidebarItem
 					item={item}
 					key={item.id}
-					active={activeId === item.id}
 					collapsed={collapsed}
 					enterIndex={indexOffset + i}
-					buttonRef={(el: HTMLButtonElement | null): void => setItemRef(item.id, el)}
+					active={activeId === item.id}
 					tabIndex={focusId === item.id ? 0 : -1}
+					onCloseFlyout={(): void => closeFlyout()}
 					onSelect={(): void => onNavigate(item.id)}
 					onOpenFlyout={(): void => onHoverOpen(item.id)}
-					onCloseFlyout={(): void => closeFlyout()}
+					buttonRef={(el: HTMLButtonElement | null): void => setItemRef(item.id, el)}
 					onFocus={(): void => {
 						setFocusId(item.id);
 						if (collapsed) openFlyout(item.id, true);

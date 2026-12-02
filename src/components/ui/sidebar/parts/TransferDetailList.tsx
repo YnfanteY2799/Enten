@@ -47,11 +47,9 @@ export default function TransferDetailList({ transfers, showTotals = true }: Tra
 	if (totals.paused > 0) parts.push(`${String(totals.paused)} paused`);
 	if (parts.length === 1 && totals.active === 0) parts[0] = "Queue idle";
 
-	if (transfers.length === 0) {
-		return <p className="px-1 py-2 text-[12.5px] text-muted-foreground">Nothing in the queue.</p>;
-	}
-
-	return (
+	return transfers.length === 0 ? (
+		<p className="px-1 py-2 text-[12.5px] text-muted-foreground">Nothing in the queue.</p>
+	) : (
 		<div className="flex flex-col gap-3">
 			{showTotals && <p className="px-1 text-[11.5px] text-muted-foreground">{parts.join(" · ")}</p>}
 			<ul className="flex flex-col gap-3">

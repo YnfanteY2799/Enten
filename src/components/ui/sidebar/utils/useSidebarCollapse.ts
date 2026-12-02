@@ -1,19 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 
 type Options = {
+	reduce: boolean;
 	collapsedPref: boolean;
 	forceCollapsed: boolean;
-	onCollapsedChange: (next: boolean) => void;
-	reduce: boolean;
 	handleCollapseShortcut: boolean;
 	collapseMotion?: "animate" | "instant";
+	onCollapsedChange: (next: boolean) => void;
 };
 
-type SidebarCollapse = {
-	collapsed: boolean;
-	widthInstant: boolean;
-	toggle: (source: "pointer" | "keyboard") => void;
-};
+type SidebarCollapse = { collapsed: boolean; widthInstant: boolean; toggle: (source: "pointer" | "keyboard") => void };
 
 /** Collapsed state, the pointer/keyboard toggle, and the ⌘/Ctrl+B shortcut. Keyboard and reduced motion collapse instantly. */
 export default function useSidebarCollapse(args: Options): SidebarCollapse {
