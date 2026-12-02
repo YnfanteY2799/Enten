@@ -5,8 +5,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection, SqlitePoolOptions};
 use sqlx::Row;
+use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection, SqlitePoolOptions};
 use zip::ZipArchive;
 use zip::write::SimpleFileOptions;
 
@@ -386,7 +386,7 @@ async fn schema_version(conn: &mut SqliteConnection) -> Result<i64, sqlx::Error>
 
 fn latest_migration_version() -> i64 {
     // Keep in sync with src-tauri/migrations/. sqlx embeds the same set via migrate!.
-    3
+    4
 }
 
 fn staging_dir() -> Result<PathBuf, IpcError> {
