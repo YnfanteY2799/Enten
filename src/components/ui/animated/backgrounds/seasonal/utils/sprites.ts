@@ -53,6 +53,7 @@ export function drawNote(ctx: CanvasRenderingContext2D, x: number, y: number, si
 	ctx.lineTo(size * 0.36, -size * 0.95);
 	ctx.lineWidth = Math.max(1, size * 0.12);
 	ctx.stroke();
+
 	if (eighth) {
 		ctx.beginPath();
 		ctx.moveTo(size * 0.36, -size * 0.95);
@@ -60,6 +61,7 @@ export function drawNote(ctx: CanvasRenderingContext2D, x: number, y: number, si
 		ctx.lineWidth = Math.max(1, size * 0.1);
 		ctx.stroke();
 	}
+
 	ctx.restore();
 }
 

@@ -10,12 +10,12 @@ export type ScenePreference = "auto" | SceneId | "off";
 export type Hemisphere = "north" | "south";
 
 export type SceneTheme = {
-	id: SceneId;
-	label: string;
 	labelJa: string;
+	reason: string;
+	label: string;
 	/** Inclusive calendar window, or `"Manual"` for user-picked scenes. */
 	range: string;
-	reason: string;
+	id: SceneId;
 };
 
 export type ScenePointer = { x: number; y: number; inside: boolean };
@@ -41,14 +41,15 @@ export type SceneContext = {
 };
 
 export type ScenePainter<S = unknown> = {
-	id: SceneId;
+	resize?: (state: S, w: number, h: number, rng: () => number) => void;
+	init: (w: number, h: number, rng: () => number) => S;
+	frame: (state: S, c: SceneContext) => void;
 	/** Soft wash behind particles so labels stay readable. */
 	veil: { light: string; dark: string };
 	/** Sparse glyph-field punctuation, e.g. `、。・`. */
 	fieldGlyphs: string;
 	/** Signature hanging-scroll character, painted very faintly. */
 	kanji: string;
-	init: (w: number, h: number, rng: () => number) => S;
-	resize?: (state: S, w: number, h: number, rng: () => number) => void;
-	frame: (state: S, c: SceneContext) => void;
+
+	id: SceneId;
 };

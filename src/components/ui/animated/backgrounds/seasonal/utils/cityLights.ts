@@ -58,8 +58,7 @@ export function occupancyAt(hour: number): number {
 }
 
 function lerp(a: number, b: number, t: number): number {
-	const u = t < 0 ? 0 : Math.min(t, 1);
-	return a + (b - a) * u;
+	return a + (b - a) * (t < 0 ? 0 : Math.min(t, 1));
 }
 
 function mulberry(seed: number): () => number {

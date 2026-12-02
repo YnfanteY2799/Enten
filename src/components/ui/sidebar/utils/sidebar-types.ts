@@ -4,14 +4,14 @@ import type { EntranceProp } from "./entrance.ts";
 import type { Ref, KeyboardEvent } from "react";
 
 export type FlyoutState = null | {
-	item: SidebarItemDef;
-	top: number;
-	left: number;
 	/** Icon-center in viewport coords — the droplet buds from here. */
 	originX: number;
-	originY: number;
 	/** Unique per open so a quick re-hover remounts a fresh flyout. */
 	generation: number;
+	item: SidebarItemDef;
+	originY: number;
+	left: number;
+	top: number;
 };
 
 export type SidebarProps = {
@@ -56,7 +56,7 @@ export type SidebarProps = {
 	 * Decimal hour (0–24) override for city building lights. When omitted,
 	 * the scene uses the local clock and re-checks every minute.
 	 */
-	hour?: number;
+	hour?: number | null;
 	/** When false, the parent (AppLayout) owns ⌘/Ctrl+B. Default true. */
 	handleCollapseShortcut?: boolean;
 	/** When set, overrides the internal collapse motion (used by AppLayout for ⌘B). */
@@ -65,24 +65,24 @@ export type SidebarProps = {
 };
 
 export type SidebarItemProps = {
-	item: SidebarItemDef;
-	active: boolean;
-	collapsed: boolean;
-	enterIndex?: number;
-	buttonRef?: Ref<HTMLButtonElement>;
-	tabIndex?: number;
-	onSelect: () => void;
-	onOpenFlyout: () => void;
-	onCloseFlyout: () => void;
-	onFocus: () => void;
 	onKeyDown: (e: KeyboardEvent<HTMLButtonElement>) => void;
+	buttonRef?: Ref<HTMLButtonElement>;
+	onCloseFlyout: () => void;
+	onOpenFlyout: () => void;
+	item: SidebarItemDef;
+	onSelect: () => void;
+	enterIndex?: number;
+	onFocus: () => void;
+	collapsed: boolean;
+	tabIndex?: number;
+	active: boolean;
 };
 
 export type NavBadgeTone = "count" | "warn" | "dot";
 
 export type NavBadgeProps = {
-	n: number;
-	tone?: NavBadgeTone;
 	/** Stagger slot from the parent nav row, used only during the sidebar entrance. */
 	enterIndex?: number;
+	tone?: NavBadgeTone;
+	n: number;
 };

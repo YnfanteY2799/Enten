@@ -40,29 +40,29 @@ import type { SidebarProps } from "./utils/sidebar-types.ts";
 export default function Sidebar(props: SidebarProps): ReactNode {
 	// Props
 	const {
-		items,
-		activeId,
-		onNavigate,
-		mode,
-		onModeChange,
-		collapsed: collapsedPref,
-		onCollapsedChange,
-		scene = "auto",
-		seasonal = true,
-		date,
-		hemisphere = "north",
-		theme = "light",
-		onThemeChange,
-		data = EMPTY_SIDEBAR_DATA,
-		onOpenPalette,
-		forceCollapsed = false,
-		openFlyoutId = null,
-		entrance = "auto",
-		animateOnMount = true,
-		hour,
 		handleCollapseShortcut = true,
+		data = EMPTY_SIDEBAR_DATA,
+		collapsed: collapsedPref,
+		forceCollapsed = false,
+		animateOnMount = true,
+		hemisphere = "north",
+		openFlyoutId = null,
+		onCollapsedChange,
+		entrance = "auto",
+		seasonal = true,
+		theme = "light",
 		collapseMotion,
+		scene = "auto",
+		onThemeChange,
+		onOpenPalette,
+		onModeChange,
+		onNavigate,
 		className,
+		activeId,
+		items,
+		mode,
+		date,
+		hour,
 	} = props;
 
 	// Refs
@@ -70,24 +70,24 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 
 	// Hooks
 	const inView = useInView(rootRef, { once: true, amount: 0.15 });
+	const parentCollapse = useOptionalCollapseMotion();
 	const reduce = Boolean(useReducedMotion());
 	const fineHover = useFineHover();
 	const palette = useAppPalette();
 	const rawId = useId();
-	const parentCollapse = useOptionalCollapseMotion();
 
 	const { collapsed, widthInstant, toggle } = useSidebarCollapse({
-		collapsedPref,
-		forceCollapsed,
-		onCollapsedChange,
-		reduce,
 		handleCollapseShortcut,
+		onCollapsedChange,
 		collapseMotion,
+		forceCollapsed,
+		collapsedPref,
+		reduce,
 	});
 
 	const { entranceDone, entranceEnabled, entranceValue, resolvedEntrance, entrancePhase } = useSidebarEntrance({
-		entrance,
 		animateOnMount,
+		entrance,
 		palette,
 		reduce,
 		inView,
@@ -113,14 +113,7 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 
 	// Memoized Constants
 	const collapseValue = useMemo(
-		() => ({
-			width,
-			progress,
-			collapsed,
-			instant: widthInstant,
-			preset,
-			railReady,
-		}),
+		() => ({ width, progress, collapsed, instant: widthInstant, preset, railReady }),
 		[width, progress, collapsed, widthInstant, preset, railReady],
 	);
 
@@ -144,15 +137,15 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 					className="enten-sidebar-host relative h-full min-w-0 shrink-0 overflow-hidden group-data-settling/shell:will-change-[width]"
 				>
 					<m.aside
-						data-collapsed={collapsed || undefined}
-						data-motion={widthInstant ? "instant" : "animate"}
-						data-scene={season?.id ?? "off"}
 						data-hour={typeof hour === "number" ? hour.toFixed(2) : undefined}
-						data-entrance={entrancePhase}
-						data-entrance-preset={resolvedEntrance}
-						aria-label="Sidebar"
-						style={{ width: EXPANDED_WIDTH }}
 						className={cn("enten-sidebar", SIDEBAR_ROOT, className)}
+						data-motion={widthInstant ? "instant" : "animate"}
+						data-entrance-preset={resolvedEntrance}
+						data-collapsed={collapsed || undefined}
+						style={{ width: EXPANDED_WIDTH }}
+						data-scene={season?.id ?? "off"}
+						data-entrance={entrancePhase}
+						aria-label="Sidebar"
 						{...plateEnter}
 					>
 						<div className={PLATE} aria-hidden />
@@ -191,9 +184,9 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 									focusId={rail.focusId}
 									collapsed={collapsed}
 									activeId={activeId}
+									gooId={gooId}
 									group={main}
 									name="main"
-									gooId={gooId}
 								/>
 							</nav>
 
@@ -206,34 +199,25 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 									</m.div>
 								)}
 								<SidebarNavGroup
-									group={connections}
-									name="conn"
-									indexOffset={main.length}
-									activeId={activeId}
-									collapsed={collapsed}
-									focusId={rail.focusId}
-									gooId={gooId}
-									hashiraEnter={hashiraEnter}
-									setItemRef={rail.setItemRef}
-									onNavigate={onNavigate}
 									onHoverOpen={rail.onHoverOpen}
 									closeFlyout={rail.closeFlyout}
 									openFlyout={rail.openFlyout}
 									setFocusId={rail.setFocusId}
+									setItemRef={rail.setItemRef}
+									hashiraEnter={hashiraEnter}
 									onItemKey={rail.onItemKey}
+									indexOffset={main.length}
+									onNavigate={onNavigate}
+									focusId={rail.focusId}
+									collapsed={collapsed}
+									activeId={activeId}
+									group={connections}
+									gooId={gooId}
+									name="conn"
 								/>
 							</div>
 
 							<SidebarFooter
-								data={data}
-								mode={mode}
-								theme={theme}
-								season={season}
-								reduce={reduce}
-								activeId={activeId}
-								fineHover={fineHover}
-								collapsed={collapsed}
-								backgroundOn={sceneOn}
 								onHoverOpen={rail.onHoverOpen}
 								closeFlyout={rail.closeFlyout}
 								transferEnter={transferEnter}
@@ -243,6 +227,15 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 								seasonEnter={seasonEnter}
 								footerEnter={footerEnter}
 								onNavigate={onNavigate}
+								backgroundOn={sceneOn}
+								fineHover={fineHover}
+								collapsed={collapsed}
+								activeId={activeId}
+								season={season}
+								reduce={reduce}
+								theme={theme}
+								data={data}
+								mode={mode}
 							/>
 						</div>
 					</m.aside>

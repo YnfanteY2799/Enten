@@ -9,18 +9,18 @@ import { SCENES } from "./utils/scenes.ts";
 import type { Hemisphere, SceneId, ScenePointer } from "./utils/types.ts";
 
 type SeasonalLayerProps = {
-	id: SceneId;
-	enabled: boolean;
-	reducedMotion: boolean;
-	className?: string;
 	/** Calendar date used for city weather. Defaults to now. */
 	date?: Date;
+	id: SceneId;
+	enabled: boolean;
+	className?: string;
+	reducedMotion: boolean;
 	hemisphere?: Hemisphere;
 	/**
 	 * Decimal hour (0–24) override for building lights. When omitted, the
 	 * layer uses the local clock and re-checks every minute.
 	 */
-	hour?: number;
+	hour?: number | null;
 };
 
 const FRAME_MS = 1000 / 30;
@@ -59,9 +59,9 @@ export default function SeasonalLayer(props: SeasonalLayerProps): ReactNode {
 	// Refs
 	const canvasRef = useRef<HTMLCanvasElement>(null);
 	const wrapRef = useRef<HTMLDivElement>(null);
-	const dateRef = useRef(date);
-	const hemiRef = useRef(hemisphere);
 	const hourRef = useRef(hourOverride);
+	const hemiRef = useRef(hemisphere);
+	const dateRef = useRef(date);
 
 	// Functions
 	function syncLiveInputs(): void {
@@ -114,11 +114,11 @@ export default function SeasonalLayer(props: SeasonalLayerProps): ReactNode {
 			paper = renderPaper({
 				w: cw + 24,
 				h: ch + 24,
+				density: 0.11,
 				dark: darkOf(),
+				seed: hashId(id),
 				ink: inkOf(darkOf()),
 				fieldGlyphs: scene.fieldGlyphs,
-				seed: hashId(id),
-				density: 0.11,
 				fieldAlpha: darkOf() ? 0.2 : 0.22,
 			});
 		};
@@ -265,9 +265,7 @@ export default function SeasonalLayer(props: SeasonalLayerProps): ReactNode {
 	useLayoutEffect(syncLiveInputs, [date, hemisphere, hourOverride]);
 	useEffect(bindLayer, [id, enabled, reducedMotion]);
 
-	if (!enabled) return null;
-
-	return (
+	return !enabled ? null : (
 		<div ref={wrapRef} className={className} aria-hidden data-hour={hourOverride ?? undefined}>
 			<canvas ref={canvasRef} className="block h-full w-full" />
 		</div>

@@ -8,12 +8,12 @@ import type { SceneId, ScenePainter, SceneContext } from "../utils/types.ts";
 type P = {
 	x: number;
 	y: number;
-	vx: number;
-	vy: number;
 	s: number;
 	r: number;
-	vr: number;
 	a: number;
+	vx: number;
+	vy: number;
+	vr: number;
 	kind: number;
 	phase: number;
 	/** 0.35 back, 1 front — used for parallax and draw order. */
@@ -36,8 +36,7 @@ function wrap(p: P, w: number, h: number, pad: number): void {
 function withDepth(p: Omit<P, "z"> & { z?: number }, rng: () => number): P {
 	if (typeof p.z === "number") return p as P;
 	const roll = rng();
-	const z = roll < 0.3 ? 0.38 : roll < 0.65 ? 0.7 : 1;
-	return { ...p, z };
+	return { ...p, z: roll < 0.3 ? 0.38 : roll < 0.65 ? 0.7 : 1 };
 }
 
 function step(p: P, dt: number, w: number, h: number, pad: number, c?: SceneContext): void {
@@ -708,15 +707,7 @@ type CitySceneState = {
 
 function initCity(w: number, h: number, rng: () => number, seed: number): CitySceneState {
 	const skyline = createSkyline(w, h, seed);
-	return {
-		w,
-		h,
-		skyline,
-		weather: initCityWeather(w, h, skyline.base, "spring", rng),
-		angle: 0,
-		seed,
-		rng,
-	};
+	return { w, h, skyline, weather: initCityWeather(w, h, skyline.base, "spring", rng), angle: 0, seed, rng };
 }
 
 function resizeCity(s: CitySceneState, w: number, h: number): void {
@@ -733,14 +724,7 @@ function paintCityLayer(s: CitySceneState, c: SceneContext, opts: { ink: string;
 	drawCitySilhouette(c.ctx, s.skyline, opts.ink, opts.alpha);
 	stepWindows(s.skyline, c.hour, c.dt, c.t, c.reduced);
 	drawWindows(c.ctx, s.skyline, opts.tone, { dark: c.dark, reflect: true });
-	paintCityWeather(c.ctx, s.weather, {
-		dt: c.dt,
-		t: c.t,
-		wind: c.wind,
-		dark: c.dark,
-		reduced: c.reduced,
-		rng: s.rng,
-	});
+	paintCityWeather(c.ctx, s.weather, { dt: c.dt, t: c.t, wind: c.wind, dark: c.dark, reduced: c.reduced, rng: s.rng });
 }
 
 const tokyo: ScenePainter<CitySceneState> = {

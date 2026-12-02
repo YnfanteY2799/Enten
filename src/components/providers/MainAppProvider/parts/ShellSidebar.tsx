@@ -47,24 +47,24 @@ export default function ShellSidebar({ activeId, onNavigate, collapseMotion, set
 
 	return (
 		<Sidebar
-			key={String(entrance)}
-			items={items}
-			activeId={activeId}
-			onNavigate={onNavigate}
-			data={data}
-			mode={mode}
-			onModeChange={setMode}
-			theme={resolvedTheme}
-			onThemeChange={onThemeChange}
-			collapsed={collapsed}
 			onCollapsedChange={onCollapsedChange}
+			onOpenPalette={openCommandPalette}
 			collapseMotion={collapseMotion}
 			handleCollapseShortcut={false}
-			onOpenPalette={openCommandPalette}
+			onThemeChange={onThemeChange}
+			hemisphere={hemisphere}
+			onNavigate={onNavigate}
+			key={String(entrance)}
+			onModeChange={setMode}
+			theme={resolvedTheme}
+			collapsed={collapsed}
+			activeId={activeId}
 			entrance={entrance}
 			scene={scene}
-			hour={hour ?? undefined}
-			hemisphere={hemisphere}
+			items={items}
+			data={data}
+			mode={mode}
+			hour={hour}
 		/>
 	);
 }
