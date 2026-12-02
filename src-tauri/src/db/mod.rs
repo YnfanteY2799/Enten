@@ -1,5 +1,7 @@
 mod path;
 
+pub(crate) use path::cmp as path_cmp;
+
 use std::future::Future;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;

@@ -3,7 +3,7 @@ use std::cmp::Ordering;
 use std::path::{Component, Path};
 
 /// Comparison for the `ENTEN_PATH` SQLite collation.
-pub(super) fn cmp(left: &str, right: &str) -> Ordering {
+pub(crate) fn cmp(left: &str, right: &str) -> Ordering {
     storage_key(left).cmp(&storage_key(right))
 }
 
