@@ -1,6 +1,8 @@
-# Design system — agent spec (RC-03)
+# Design system — agent spec (RC-04)
 
-Match the prototype in `design/rc-03/enten-rc03.html` and the PNGs under `design/rc-03/png/`. Do not redesign. Tokens: `globals.css`. Motion: `motion/react` + LISS presets. MUST NOT use `tw-animate-css`.
+> **RC-04 (29 Nov 2026)** is canonical: `design/rc-04/enten-rc04.html` with PNGs in `design/rc-04/png/{anime-dark,manga-light,mobile,palettes}/` and the F1–F33 coverage table in `design/rc-04/README.md`. The visual language is unchanged from RC-03.1, so the tokens and rules below still apply. The RC-03 PNG index further down is kept for history.
+
+Match the prototype in `design/rc-04/enten-rc04.html` and the PNGs under `design/rc-04/png/` (index below). Do not redesign. Tokens: `globals.css`. Motion: `motion/react` + LISS presets. MUST NOT use `tw-animate-css`.
 
 ## Tokens and theme
 
@@ -59,9 +61,19 @@ Presets from LISS `motion-presets.ts`: `MOTION_EASE_OUT [0.23,1,0.32,1]`, `SPRIN
 - Reader and Splash have no shell. Reader forces the collapsed rail without writing `settings.sidebar`.
 - Shortcuts: ⌘/Ctrl+K, ⌘/Ctrl+B, J/K, Enter, Space on a download, Esc.
 
-## Screen-by-screen
 
-Paths are relative to `design/rc-03/png/`.
+## RC-04 screen index
+
+Paths are relative to `design/rc-04/png/`. In this package the PNGs are downscaled (desktop 960×600, mobile 390×844, 128 colours); full-size 1440×900 / 780×1688 shots are in `enten-rc04.zip`. The F-number → route → screenshot table is in `design/rc-04/README.md`.
+
+- `anime-dark/`: `01-home`, `02-home-edit`, `03-home-add-block`, `04-search`, `05-search-pick-series`, `06-search-safety-check`, `07-series`, `08-series-tools`, `09-series-release-prefs`, `10-downloads`, `11-downloads-quarantine`, `12-downloads-detail-files`, `13-add-magnet`, `14-library`, `15-following`, `16-following-rule`, `17-calendar`, `18-history`, `19-history-clear`, `20-notifications`, `21-notifications-panel`, `22-sources`, `23-sources-add-local`, `24-sync`, `25-sync-conflicts`, `26-sidebar-collapsed`, `27-incognito-on`, `28-lock-screen`, `29-spanish`, `30-update-dialog`, `31-free-up-space`, `32-backup-export`, `33-backup-import`, `34-logs`, `35-reset-settings`, `36-command-palette`, `37-playback-launch`, `39-setup-welcome-restore`, `40-settings-general`, `41-settings-appearance`, `42-settings-sources`, `43-settings-downloads`, `44-settings-safety`, `45-settings-bandwidth`, `46-settings-library`, `47-settings-playback`, `48-settings-storage`, `49-settings-history`, `50-settings-backup`, `51-settings-notifications`, `52-settings-network`, `53-settings-security`, `54-settings-updates`, `55-settings-advanced`, `56-settings-about`
+- `manga-light/`: `01-home`, `02-home-edit`, `04-search`, `06-search-safety-check`, `07-series`, `08-series-tools`, `10-downloads`, `11-downloads-quarantine`, `12-downloads-detail-warn`, `14-library`, `15-following`, `17-calendar-cadence`, `18-history`, `21-notifications-panel`, `22-sources`, `24-sync`, `28-lock-screen-pin`, `38-reader`, `40-settings-general`, `41-settings-appearance`, `42-settings-sources`, `43-settings-downloads`, `44-settings-safety`, `45-settings-bandwidth`, `46-settings-library`, `47-settings-reader`, `48-settings-storage`, `49-settings-history`, `50-settings-backup`, `51-settings-notifications`, `52-settings-network`, `53-settings-security`, `54-settings-updates`, `55-settings-advanced`, `56-settings-about`
+- `mobile/`: `01-home-anime`, `02-home-manga`, `03-search`, `04-series`, `05-downloads`, `06-library-manga`, `07-following`, `08-calendar`, `09-history`, `10-notifications`, `11-settings-list`, `12-settings-security`, `13-settings-bandwidth`, `14-lock`, `15-reader`, `16-incognito`
+- `palettes/`: `palettes-sheet`
+
+## Screen-by-screen (RC-03 notes, history)
+
+The behaviour notes below still hold. The RC-03 PNG paths they cite are **not shipped in this package** any more (size); they are in `enten-agent-docs-v0.7-rc03.zip`. For each screen use the RC-04 shot with the same name in the index above, or open `design/rc-03/enten-rc03.html` to see RC-03 live. Old paths were relative to `design/rc-03/png/`.
 
 ### Splash (`#/Splash`)
 
@@ -77,7 +89,7 @@ Paths are relative to `design/rc-03/png/`.
 - `05-setup/setup-light-step5-summary.png` — done
 - Full-screen `SetupBackground` (dark pond even in light mode). Card 540 px, 28 px radius, FormStepper. Steps: welcome → default mode → folders → look → sources (optional) → summary. Legal line about user-added sources on the sources step.
 
-### Home (`#/home`, alias `#/discover`) — F32
+### Home (`#/Home`, alias `#/Discover`) — F32
 
 RC-03.1 turns the old static Discover into a configurable board. Anime and manga each have their own layout.
 

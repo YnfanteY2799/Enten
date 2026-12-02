@@ -67,3 +67,7 @@ cd src-tauri && cargo test db:: settings:: backup:: keychain::
 ## Done when
 
 Acceptance criteria pass. No UI yet.
+
+## Added in docs v1.0: tracker list import (F35, MVP, M) and migration 0004
+
+Apply `docs/reference/schema-v4-mvp-additions.sql` as migration 0004 (`import_runs`, `intake_items`). Implement the F35 logic in core (AniList by username or account, MyAnimeList XML/XML.gz; preview, non-destructive merge, no fake history rows, `enten.db.pre-import` + Undo), reusing the F34 matcher. The Setup entry point is wired in M06. Contract: `docs/reference/polished-features.md` F35. Do **not** apply `schema-v4-polished-draft.sql`.

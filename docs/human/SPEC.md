@@ -2,9 +2,17 @@
 
 *An ensō (a circle drawn in one brush stroke) with a vermilion point in the middle. The circle is the loop of following a series; the point is the new episode or chapter that just landed.*
 
-> **Version 0.7 · design RC-03.1 · Nov 27, 2026 · owner: Yassett Jimenez**
+> **Version 1.0.1 · design RC-04 (F1–F33; F34+ have no prototype yet) · Dec 2, 2026 · owner: Yassett Jimenez**
 > This is the readable version. Every exact number, table and line of SQL lives in **[SPEC-technical.md](../reference/SPEC-technical.md)**. When the two disagree, the technical one and the agent contracts in `docs/reference/` win (and this one gets fixed).
-> Roadmaps: **[ROADMAP-MVP.md](ROADMAP-MVP.md)** · **[ROADMAP-POLISHED.md](ROADMAP-POLISHED.md)** · Extensions & Safety: **[EXTENSIONS.md](EXTENSIONS.md)** · Schemas: **[../reference/schema/](../reference/schema/)**
+> Roadmaps: **[ROADMAP-MVP.md](ROADMAP-MVP.md)** · **[ROADMAP-POLISHED.md](ROADMAP-POLISHED.md)** · **[ROADMAP-PHASES.md](ROADMAP-PHASES.md)** (every phase, in order, with dependencies) · Extensions & Safety: **[EXTENSIONS.md](EXTENSIONS.md)** · Schemas: **[../reference/schema/](../reference/schema/)**
+> v1.0.1 merges **Yassett's own edits made in the repo's `docs/`** (eleven palettes, PascalCase app routes, runtime-checked sqlx, CI deferred until after the MVP, schema fixes). See `MERGE-NOTES.md`.
+>
+> v1.0 adds **the whole polished-version plan (F35–F63)**: you approved every idea, so they are all in: skip intro, auto-play, subtitle tools, spoiler shield, watch party, reader image tools, bookmarks, stats and recap, relation map, recommendations, Create Source, household profiles and more. The **MVP grows by only three small things** (open-in-Enten + a drop folder, importing your AniList / MAL list, and an accessibility basics pass). Everything else comes after. See §19 and `docs/reference/polished-features.md`.
+>
+> v0.9 adds **Mihon compatibility (F34)**: shared source IDs, `.tachibk` backup import and export with automatic source mapping, a Keiyoushi-style repo index that can serve both apps, and tracker IDs so AniList / MAL stay in sync. A Suwayomi bridge is later, manga only. See `docs/reference/mihon-compat.md`.
+>
+> v0.8 adds **Security & privacy (F33)**, and the clickable prototype is now **RC-04**: every feature below has a working screen or dialog.
+>
 > v0.7 adds **Configurable Home (F32)** and makes **local source import** a first-class path. The clickable prototype is RC-03.1 (same look as RC-03, with a block-based Home). Safety Check (F31) remains.
 
 ---
@@ -47,7 +55,7 @@
 16. [Look and feel](#16-look-and-feel)
 17. [Notifications and settings](#17-notifications-and-settings)
 18. [The quality bar](#18-the-quality-bar)
-19. [Feature checklist (F1–F32)](#19-feature-checklist-f1f32)
+19. [Feature checklist (F1–F36 and the polished wave)](#19-feature-checklist-f1f36-and-the-polished-wave)
 20. [What we're not building](#20-what-were-not-building)
 21. [Words we use](#21-words-we-use)
 
@@ -68,7 +76,7 @@ What makes it Enten:
 
 - **Success metric:** follow 1 anime + 1 manga in < 2 min, and the next release lands with no input.
 - The legal line ("you're responsible for the sources you add…") appears in Setup, on the Sources screen and in the Add source dialog.
-- Technical: §1 of [SPEC-technical.md](SPEC-technical.md).
+- Technical: §1 of [SPEC-technical.md](../reference/SPEC-technical.md).
 </details>
 
 ---
@@ -279,6 +287,8 @@ Title matching normalizes romanization (ou/ō/oo) and uses Jaro-Winkler against 
 - **Library views:** anime gets a cover grid and manga a shelf list, with Watching/Reading · Finished · Up next.
 - **Storage management:** disk usage per series, "delete N days after watched/read", "keep the last N", never delete favourites, and a **Free up space** helper. Deleted files go to the OS trash.
 - **History:** everything you watched or read, by day. Pause it, clear it, or skip it per series with **incognito**.
+- **Security & privacy (F33):** lock Enten behind your fingerprint, face or a PIN after a few idle minutes; turn on **incognito** for a whole session (a badge shows while it's on); hide Enten's content in the app switcher; hide 18+ sources.
+- **Mihon compatibility (F34).** If you already use Mihon or Aniyomi, you can bring your library over — and write a backup those apps can read back. Sources with the same name get the same id, so mapping is automatic. Trackers keep progress in sync after the one-time import. Enten does not run their extensions.
 
 <details><summary>The nerdy details</summary>
 
@@ -443,7 +453,7 @@ A tiny taste:
 - **Limits:** ≤ 1 request/s to internet hosts by default, timeouts of 0.5–20 s, at most 10 pages. Hosts must be declared, and any redirect elsewhere fails.
 - **Trust:** a repo's public key is pinned when you first add it. A changed key is a hard stop, unless it was announced via `nextPublicKey`. Each manifest's sha256 must match the index, and signatures are ed25519 over the canonical JSON (RFC 8785).
 - **WASM plugins (later):** component model, `enten:source@1`, with fuel and memory limits, and fetching only through Enten's rate-limited, allowlisted client.
-- **Files:** [schema/source-manifest.v1.json](schema/source-manifest.v1.json), [schema/repo-index.v1.json](schema/repo-index.v1.json), with examples in [schema/examples/](schema/examples/) (all validate; the domains are fictional).
+- **Files:** [schema/source-manifest.v1.json](../reference/schema/source-manifest.v1.json), [schema/repo-index.v1.json](../reference/schema/repo-index.v1.json), with examples in [schema/examples/](../reference/schema/examples/) (all validate; the domains are fictional).
 - Technical: §18.
 </details>
 
@@ -540,9 +550,9 @@ There's a strict Tauri capability allowlist (fs is scoped to the library roots +
 
 ---
 
-## 19. Feature checklist (F1–F32)
+## 19. Feature checklist (F1–F36 and the polished wave)
 
-> **TL;DR** 30 features make the MVP. Each has hard acceptance criteria in the technical spec; here they are as a checklist, grouped by area.
+> **TL;DR** 36 features make the MVP. (The Suwayomi part of F34 and the finish of F36 are after the MVP; the backup and ID work is in.) Another 22 new features, plus extras on nine existing ones, make up the **polished version** (second checklist below). Each has hard acceptance criteria in the technical spec; here they are as a checklist, grouped by area.
 
 **Finding things**
 - [ ] **F1 Search:** all sources in parallel, parsed and filterable, in < 2 s
@@ -551,7 +561,7 @@ There's a strict Tauri capability allowlist (fs is scoped to the library roots +
 - [ ] **F28 Seasonal calendar:** this season by weekday, with Follow
 
 **Getting things**
-- [ ] **F3 Download engine:** librqbit, magnets, queue, limits, seeding
+- [ ] **F3 Download engine:** librqbit, magnets, queue, limits, seeding; **open magnet links and `.torrent` files with Enten, plus a drop folder** (opt-in)
 - [ ] **F4 Downloads screen:** states, stats, piece map, files, Safety badges
 - [ ] **F31 Safety Check:** pre-download file-list policy, quarantine, type check, OS scanner on desktop; default Balanced; never auto-open non-media
 - [ ] **F32 Configurable Home:** per-mode block layouts, edit mode, local blocks + source latest, cached offline, Safety badges on source items
@@ -572,19 +582,70 @@ There's a strict Tauri capability allowlist (fs is scoped to the library roots +
 - [ ] **F15 Sync:** AniList / MAL / Kitsu, mapping, conflicts, the tracking chip
 - [ ] **F19 History:** by day, with pause, clear and retention
 - [ ] **F30 Per-series incognito:** no history, no trackers, local progress kept
+- [ ] **F33 Security & privacy:** app lock (biometrics or PIN, lock after N min), session incognito with a visible badge, hide content in the app switcher, hide 18+ sources
 
 **Your stuff, your disk**
 - [ ] **F18 Backup & restore:** a `.enten-backup` file, no secrets, weekly auto-backup
+- [ ] **F35 Tracker list import:** bring your AniList list (username or account) or a MyAnimeList export, preview first, merge safely, undo
+- [ ] **F36 Accessibility (basics):** bigger text, a high-contrast option, visible focus, labelled controls, screen-reader pass on the main screens
+- [ ] **F34 Mihon compatibility:** same source IDs as Mihon, import and export `.tachibk` (and Aniyomi anime backups) with automatic source mapping, a repo index both apps can read, tracker IDs that match; Suwayomi bridge later
 - [ ] **F21 Storage management:** usage per series, auto-delete rules, "Free up space"
 
 **The app itself**
-- [ ] **F10 Notifications** · **F11 Settings** · **F13 Keyboard** (⌘K, J/K, ⌘B)
+- [ ] **F10 Notifications** · **F11 Settings** (18 groups, incl. Security & privacy) · **F13 Keyboard** (⌘K, J/K, ⌘B)
 - [ ] **F12 Theming + mode:** Light/Dark/System × 11 palettes × 2 mode inks, all AA
 - [ ] **F16 Setup:** six skippable steps, restore from backup, run again
 - [ ] **F17 Collapsible sidebar:** rail, tooltips, ⌘/Ctrl+B, remembered
 - [ ] **F22 Self-update + logs:** signed Tauri updates, redacted log export
 - [ ] **F23 Languages:** English + Español, ICU messages
 - [ ] **F24 Android:** SAF storage, foreground service, Android 15 limits
+
+### The polished version (approved, after the MVP)
+
+> **TL;DR** You approved all of these. They are written down with acceptance criteria in `docs/reference/polished-features.md` and ordered, with dependencies, in [ROADMAP-PHASES.md](ROADMAP-PHASES.md). *v1.x* = Season 2; *Polished 1.0* = the big wave. Effort: S small, M medium, L large.
+
+**v1.x (Season 2)**
+- [ ] **F37 Built-in player** (L): plays inside Enten, remembers audio and subtitles per series
+- [ ] **F38 Stats + yearly recap** (M): your year in anime / manga as a card you can save, made on your computer
+- [ ] **F39 Collections, tags, custom lists** (M): "comfort rewatch", "with friends"
+- [ ] **F40 Duplicate cleanup** (M): keep the best quality, free the rest
+- [ ] **F41 Phone remote over Wi-Fi** (L)
+- [ ] **F36 Accessibility, finished** (rest of the work)
+
+**Polished 1.0: watching anime**
+- [ ] **F42 Skip intro and credits** (M): from the file's chapters, your own markers, or AniSkip if you allow it
+- [ ] **F43 Next-up** (M): next episode counts down and plays; the next episodes and chapters download before you need them
+- [ ] **F44 Subtitle tools** (M): size, font, timing, full styled subtitles, remembered languages per show
+- [ ] **F45 Screenshot, clip and GIF** (M)
+- [ ] **F46 Spoiler shield** (S): unseen titles, thumbnails and summaries stay hidden
+- [ ] **F47 Watch party** (L): synced play with friends, each from their own copy; nothing is streamed
+- [ ] **F48 New season and movie alerts** (S)
+- [ ] **F27 Filler guide and canon-only mode** (extra on F27)
+
+**Polished 1.0: reading manga**
+- [ ] **F49 Reader image tools** (M): crop borders, remove black bars, sharpen or upscale, night invert
+- [ ] **F50 Bookmarks and panel notes** (M): a gallery of favourite pages and panels
+- [ ] **F8 Reader modes** (extra on F8): direction and mode remembered per series, detected automatically
+- [ ] **F7 Volume covers** (extra on F7)
+
+**Polished 1.0: both**
+- [ ] **F51 Time estimates and catch-up plan** (S): "about 12 min", "14 hours behind", a weekly plan
+- [ ] **F52 Journal** (M): your ratings and reviews, optional sync to your tracker's notes
+- [ ] **F53 Anime ↔ manga link-up** (M): "continue from chapter 88"; the two libraries still never mix
+- [ ] **F54 Relation map** (M): what to watch next, in order
+- [ ] **F55 Characters and voice actors** (M): names and initials, not character art; a voice actor's other roles
+- [ ] **F56 Discover from a screenshot or panel** (M): anime via trace.moe; manga is experimental
+- [ ] **F57 Recommendations** (M): "because you finished X", worked out on your computer
+- [ ] **F28 Seasonal chart with trailers, and `.ics` export** (extra on F28)
+
+**Polished 1.0: tools and platform**
+- [ ] **F58 Create Source** (L): a guided builder for people who don't write code, with no AI in it
+- [ ] **F59 Travel pack** (M): a season on a USB stick for a trip
+- [ ] **F60 Repair** (S): re-fetch only the files that went missing
+- [ ] **F61 Efficient filing** (M): hardlinks or reflinks, so one file lives in two places for free
+- [ ] **F62 Remote engine / seedbox** (L): your own qBittorrent, Transmission or home server does the downloading
+- [ ] **F63 Household profiles** (L): two people, one library, separate progress
+- [ ] **F10 phone push** · **F14 permission audit** · **F25 group trust from your history** · **F29 night-only and Wi-Fi-only presets** (small extras on existing features)
 
 <details><summary>The nerdy details</summary>
 
@@ -600,10 +661,10 @@ Every F-entry has measurable acceptance criteria, e.g. F18 "export → wipe → 
 - ❌ Hosting, mirroring or indexing content
 - ❌ Bundled sources, or an "official" source repository
 - ❌ An Enten-run cloud backend (accounts, cloud sync or backup on our servers). Trackers and backup files cover that.
-- ❌ Telemetry, social features, DRM'd stores, a torrent creation UI, a smart-TV app
+- ❌ Telemetry, social features (a watch party is a private session you start, not a social network), DRM'd stores, a torrent creation UI, a smart-TV app
 
-**Planned for later, not never:** a built-in player, the LAN remote, stats, collections, light novels, watch parties, streaming while downloading, debrid. See the roadmaps:
-→ [ROADMAP-MVP.md](ROADMAP-MVP.md) · [ROADMAP-POLISHED.md](ROADMAP-POLISHED.md)
+**Planned, in the spec, after the MVP:** the built-in player, the LAN remote, stats and recap, collections, watch parties and everything in the polished checklist (§19). **Planned for later, not approved yet:** light novels, streaming while downloading, debrid, WASM source plugins, per-source logins, custom covers, subtitle download, Kitsu list import. See the roadmaps:
+→ [ROADMAP-MVP.md](ROADMAP-MVP.md) · [ROADMAP-POLISHED.md](ROADMAP-POLISHED.md) · [ROADMAP-PHASES.md](ROADMAP-PHASES.md)
 
 ---
 
@@ -622,4 +683,4 @@ Every F-entry has measurable acceptance criteria, e.g. F18 "export → wipe → 
 | **Ink** | A palette's accent colour. There's one per mode. |
 | **Ensō 円相** | The one-stroke circle in the logo. |
 
-*おしまい. That's the whole app. The long version is in [SPEC-technical.md](SPEC-technical.md).*
+*おしまい. That's the whole app. The long version is in [SPEC-technical.md](../reference/SPEC-technical.md).*

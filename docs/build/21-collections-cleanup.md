@@ -35,3 +35,7 @@ A series with two qualities can be cleaned to one file, previewed first. Collect
 ## Done when
 
 Roadmap 第八章 "Done when" is met.
+
+## Feature numbers (docs v1.0)
+
+Feature numbers **F39** (collections, tags, custom lists; optional AniList custom-list mapping) and **F40** (duplicate and quality cleanup), docs v1.0.

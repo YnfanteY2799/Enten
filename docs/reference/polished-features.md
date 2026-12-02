@@ -1,0 +1,350 @@
+# Enten: features F35–F63 and the extensions to F3–F29 (contract)
+
+**Docs v1.0 · Dec 2, 2026 · owner: Yassett Jimenez.** Yassett approved every proposal from `IDEAS.md` and every viewer-side idea for the polished version of Enten (2 Dec 2026). This file is their contract. Phase ordering and dependencies are in `docs/human/ROADMAP-PHASES.md`. Draft SQL is in `schema-v4-polished-draft.sql` (the two MVP tables are in `schema-v4-mvp-additions.sql`); settings keys are in `settings.schema.json`.
+
+> **Agents:** do not implement anything here during the MVP milestones (`docs/build/00–13`) except the rows marked **MVP**. Features marked v1.x or Polished 1.0 have no prototype yet (RC-04 covers F1–F33 only; F34 has none either), so each needs a design pass (RC-05) before it is built. Nothing here changes a non-negotiable in `AGENTS.md` §2.
+
+## 0. How to read this file
+
+**Phases.** *MVP* = first release. *v1.x* = "Season 2" (`ROADMAP-POLISHED.md`, arcs 1–9). *Polished 1.0* = the approved feature wave that completes the product (`ROADMAP-PHASES.md`). *Later* = not approved yet. Phase names are milestone labels, not semver numbers; the version number of each release is decided when it ships. The spec document's own version (1.0) is unrelated to the product version.
+
+**Effort.** S = a few days · M = 2–3 weeks · L = 5–8 weeks, for one developer who already knows the codebase. Rough, not a promise.
+
+**Relation to existing features.**
+- **New** = new ID.
+- **Extends Fx** = new ID, because it is a new capability or a later phase, but it builds on Fx and must not duplicate it.
+- **Merged into Fx** = no new ID. The addition is written into Fx's row in `SPEC-technical.md` §5, tagged with its phase, and specified in §2 below.
+
+**Rules every feature here obeys** (so they are not repeated per feature):
+1. **Modes never mix.** Every list, plan, recommendation, recap, queue and notification is scoped to one mode. A cross-mode link is a *chip that switches mode* (the bloom), never an inline row from the other library.
+2. **Incognito (F30)** series never produce history, tracker writes, recap/stat rows, recommendations input, journal sync, system-notification titles, or optional network lookups (cache only).
+3. **No Enten server.** Optional third-party calls are listed in the ledger (§3), are **off until the user opts in**, send the minimum, and fail silently into the local-only behaviour.
+4. **Motion** is `motion/react`, honours reduced motion; all new UI follows the theme tokens, the 44 AA combinations, and F36.
+5. **Secrets** (API keys, tokens, relay secrets, PINs) live in the OS keychain; settings and the database store only a `secret_ref`.
+6. **AniList etiquette.** One shared token bucket (90 req/min nominal; the AniList docs currently warn of a *degraded 30 req/min*, so the client reads `X-RateLimit-*` and `Retry-After` and adapts). Batch with `Page(id_in)` (≤ 50). Cache 24 h (7 d for relations, characters and recommendations). The AniList terms forbid using the API as backup storage and mass collection of data, so Enten fetches only what the user's own library and screens need, on demand.
+7. **Loaders tolerate unknown settings.** The Rust settings loader must not reject keys it does not know (no `deny_unknown_fields`), so a newer `settings.json` still opens in an older build.
+8. **Schema v1 rules from the repo hold for every new table and rebuild (docs v1.0.1, from Yassett's own schema edits).** Path columns use `COLLATE ENTEN_PATH` (registered by the app before `migrate`; a raw `sqlite3` shell cannot apply `schema-v1.sql` alone). Soft-deleted rows in `library_items`, `follow_rules`, `repos`, `sources` are revived by `BEFORE INSERT` triggers and `sync_queue` is replaced by one, so `INSERT … RETURNING` returns no row there: read back by the natural key. `series(mode, mal_id)` and `series(mode, kitsu_id)` are UNIQUE (the same MAL integer is a different work in anime and manga), so F35 import and F34 mapping must look up by `(mode, id)`. The F63 table rebuilds below MUST recreate those triggers, collations and indexes.
+
+## 1. Index
+
+| ID | Feature | Mode | Phase | Effort | Relation |
+|---|---|---|---|---|---|
+| F35 | Tracker list import | both | **MVP** | M | New (sibling of F34) |
+| F36 | Accessibility | both | **MVP** slice, finished in v1.x | M | Extends F12, F13 |
+| F37 | Built-in player (libmpv) | anime | v1.x | L | Numbers the existing v1.x item |
+| F38 | Statistics + yearly recap | both | v1.x | M | Numbers the existing v1.x item |
+| F39 | Collections, tags, custom lists | both | v1.x | M | Numbers the existing v1.x item |
+| F40 | Duplicate & quality cleanup | both | v1.x | M | Numbers the existing v1.x item; extends F21, F25 |
+| F41 | Mobile remote over LAN | both | v1.x | L | Numbers the existing v1.x item |
+| F42 | Skip intro & credits | anime | Polished 1.0 | M | New; needs F37 |
+| F43 | Next-up: auto-play + pre-fetch | both | Polished 1.0 | M | Extends F26, F5, F7 |
+| F44 | Subtitle tools | anime | Polished 1.0 | M | Extends F37 |
+| F45 | Screenshot, clip & GIF | anime | Polished 1.0 | M | New; needs F37 |
+| F46 | Spoiler shield | both | Polished 1.0 | S | New |
+| F47 | Watch party | anime | Polished 1.0 | L | Promoted from *Later*; needs F37 |
+| F48 | New season & movie alerts | both | Polished 1.0 | S | Extends F10 |
+| F49 | Reader image tools | manga | Polished 1.0 | M | Extends F8 |
+| F50 | Bookmarks & panel notes | manga | Polished 1.0 | M | Extends F8 |
+| F51 | Time estimates & catch-up plan | both | Polished 1.0 | S | New (idea 4 + manga read-time) |
+| F52 | Journal: ratings & reviews | both | Polished 1.0 | M | Extends F15 |
+| F53 | Anime ↔ manga link-up | both | Polished 1.0 | M | Extends §12.1 adaptation link |
+| F54 | Relation map (watch order) | both | Polished 1.0 | M | New |
+| F55 | Characters & voice actors | both | Polished 1.0 | M | Extends F7 |
+| F56 | Discover from screenshot / panel | both | Polished 1.0 | M | New |
+| F57 | Local recommendations | both | Polished 1.0 | M | New (idea 5) |
+| F58 | Create Source builder | both | Polished 1.0 (last wave) | L | New (idea 6); extends F14 |
+| F59 | Travel / offline pack | both | Polished 1.0 | M | New (idea 8) |
+| F60 | Repair missing files | both | Polished 1.0 | S | New (idea 9); extends F6, F7 |
+| F61 | Efficient filing (hardlink / reflink) | both | Polished 1.0 | M | New (idea 10); extends §10 |
+| F62 | Remote engine / seedbox | both | Polished 1.0 | L | New (idea 13); extends F3 |
+| F63 | Household profiles | both | Polished 1.0 | L | New (idea 14) |
+
+**Merged into existing features (no new ID):**
+
+| Into | What was added | Phase | Effort | Source of the idea |
+|---|---|---|---|---|
+| F3 Download engine | OS handlers for `magnet:` and `.torrent`, Android share, watched drop folder | **MVP** | S | Idea 1 |
+| F7 Series detail | Volume covers and a volume view | Polished 1.0 | S | Manga: volume view |
+| F8 Manga reader | Per-series direction auto-detect, double-page offset memory, mode per series | Polished 1.0 | S | Manga: reader modes |
+| F10 Notifications | Phone push via the user's own ntfy; quiet hours as a documented setting | Polished 1.0 | S | Idea 12 |
+| F14 Sources | Per-source permission audit log | Polished 1.0 | S | Idea 15 |
+| F25 Release prefs | "Group trust from your history" suggestion | Polished 1.0 | S | Idea 11 |
+| F27 Filler / recap | Filler guide view and canon-only mode | Polished 1.0 | S | Anime: filler guide |
+| F28 Seasonal calendar | Seasonal chart with trailers + one-tap follow; `.ics` export | Polished 1.0 | M | Idea 7 + seasonal chart |
+| F29 Bandwidth schedules | Night-only and unmetered-only presets; *limit* (not only pause) while gaming | Polished 1.0 | S | Quiet hours & scheduling |
+
+Why these were merged rather than numbered: the capability already lives in that feature's screen and engine, so a second ID would split one acceptance test across two owners.
+
+## 2. Contracts
+
+Each block: **Value** (why a user cares) · **Scope / acceptance** · **Data** (SQLite tables, `settings.json` keys) · **External** (APIs, terms, limits) · **Privacy** · **Effort / phase**.
+
+### 2.1 MVP
+
+#### F35 · Tracker list import · New · M · MVP · anime + manga
+- **Value:** a new user with an AniList or MyAnimeList account (and no Mihon backup, so F34 does not help) brings their whole list in one step and starts with the right "watched up to episode N".
+- **Scope / acceptance:**
+  1. Entry points: Setup welcome step ("Import my list"), Settings → Backup → *Import from a tracker*, and ⌘K.
+  2. **AniList:** by public username (no sign-in; public lists are readable anonymously) or by the connected account (F15). Query `MediaListCollection(userName|userId, type: ANIME|MANGA)`; fields `status, score(format: POINT_100), progress, progressVolumes, repeat, notes, startedAt, completedAt, customLists, media{id idMal format episodes chapters volumes}`.
+  3. **MyAnimeList:** the official export file (`.xml` or `.xml.gz`). Anime entries are read from `series_animedb_id`, `my_watched_episodes`, `my_score`, `my_status`, `my_start_date`, `my_finish_date`, `my_times_watched`; manga entries from `manga_mangadb_id`, `my_read_chapters`, `my_read_volumes` (confirm the manga tag names against a real export when implementing). MAL ids are mapped to AniList through `Page.media(idMal_in: [...])` in batches of 50.
+  4. Anime entries go to the anime library and manga entries to the manga library. Never merged.
+  5. A **preview** shows counts per status and the rows that will change, with per-row skip, before anything is written.
+  6. **Non-destructive merge:** progress = max(local, imported); status and score only fill empty values; local rules, folders and sources are untouched; dates are filled only when empty. Unit rows `1..N` are created from the metadata if they do not exist; they show as *missing* until files arrive.
+  7. Imported units do **not** create `history` rows (there are no timestamps).
+  8. A snapshot `enten.db.pre-import` is kept until the next launch and **Undo import** restores it (same mechanism as F18).
+  9. Shares the series-matching and mapping code with F34 and `sync_mappings`, so a later tracker connect (F15) sees the same remote rows.
+- **Data:** `import_runs(id, kind, mode, source_ref, started_at, finished_at, summary_json, backup_path)` in `schema-v4-mvp-additions.sql`. Uses `series`, `units`, `progress`, `sync_entries`. No new settings.
+- **External:** `graphql.anilist.co` (rule 6). MAL file import is fully offline apart from the AniList id lookup. Kitsu import is *Later*.
+- **Privacy:** an AniList username lookup reveals only that public username to AniList. Nothing is uploaded; nothing is written to a tracker by import.
+
+#### F36 · Accessibility · Extends F12, F13 · M · MVP slice, finished in v1.x
+- **Value:** people with low vision, motor limits or screen readers can use every core flow, and everyone gets larger text and stronger contrast when they want it.
+- **MVP slice (must ship with the MVP):**
+  1. **Text size** 85–160 % (`accessibility.textScale`), applied through the root font size; no clipped labels at 150 % on any MVP screen (extends the F23 pseudo-locale QA).
+  2. **Contrast:** `system | normal | high`. *High* strengthens text, borders and focus rings beyond AA (target ≥ 7:1 body text); it follows the OS "increase contrast" when `system`.
+  3. **Focus:** a visible focus ring on every interactive element (a *strong* variant on request), a logical tab order, no keyboard traps, Esc closes every overlay, and focus returns to the opener.
+  4. **Names and roles:** every icon button has an accessible name; dialogs, tabs, switches and sliders use correct ARIA roles/states; live regions announce toasts and download completion.
+  5. **Not by colour alone:** status chips (downloading / queued / error / safe / warning) carry an icon or text as well as colour.
+  6. Reduced motion and reduced transparency are honoured (`prefers-reduced-motion`, `prefers-reduced-transparency`).
+  7. Screen-reader pass (NVDA + Narrator on Windows, VoiceOver on macOS, TalkBack on Android) on Setup, Search, Downloads, Library, Series and Settings, recorded in `docs/build/15-perf-a11y.md` results.
+- **Finished in v1.x (arc 2):** reader announcements (page changes, chapter end), full keyboard parity for drag interactions (Sortable gets keyboard reorder), the F37 player controls and subtitle size, and an automated axe pass in CI.
+- **Data:** none. **Settings:** `accessibility.textScale`, `accessibility.contrast`, `accessibility.strongFocus`, `accessibility.reduceTransparency`. Placed under Settings → Appearance (not a new group).
+- **External / Privacy:** none.
+
+### 2.2 v1.x: existing roadmap items, now numbered
+
+These entries replace the prose in the old §19. Their detailed milestones remain `docs/build/18–21`.
+
+#### F37 · Built-in player (libmpv) · L · v1.x · anime
+- **Value:** play inside Enten with remembered tracks and the same progress pipeline as F20, which also unlocks F42–F47.
+- **Scope:** embed libmpv on desktop (external players stay supported and the default until this ships). Enten-styled controls, keyboard map, per-series audio/subtitle track memory (`series_prefs`), chapters-based intro/outro skip and user markers (the F42 tiers build on this), Anime4K shader presets, progress through `progress_set` exactly like F20, incognito and sync compatible. **Android:** keeps the F24 external-player intents until a separate decision; the built-in player is desktop-first.
+- **Acceptance:** a full local episode plays with remembered tracks; progress matches the external-player pipeline; CPU overhead ≤ 10 % over standalone mpv.
+- **Data:** `series_prefs(profile_id, series_id, audio_langs, sub_langs, sub_delay_ms, audio_delay_ms, sub_style_json, canon_only, spoiler_shield, reader_mode, reader_direction, spread_offset, updated_at)`, one per-series, per-profile preferences row shared by F8, F27, F37, F44 and F46. **Settings:** `player.builtin`.
+- **External / licence:** libmpv is LGPL-2.1+ only when built without GPL components (`-Dgpl=false`) against an LGPL FFmpeg. Check the full chain before shipping (`docs/build/18`). Anime4K shaders are MIT.
+- **Privacy:** none.
+
+#### F38 · Statistics + yearly recap · M · v1.x · both (per mode)
+- **Value:** "your year in anime" and "your year in manga": hours watched or chapters read, top genres and release groups, streaks, a shareable card.
+- **Scope / acceptance:** a Stats page per mode from local `history`, `progress` and file durations: time per month, genres, studios/authors, release groups, streaks, busiest day, rewatches. A **recap card** (1080 × 1350 PNG) is rendered **locally** (SVG → PNG) and can be saved or copied; there is no upload and no link. Anime and manga recaps are separate cards; a combined card is not offered (modes never mix). Incognito series are excluded. Spoiler-safe by default: the card shows titles you finished, never plot text. A year is selectable once data exists.
+- **Data:** `stats_daily(day, mode, seconds, units, PRIMARY KEY(day, mode))` rolled up nightly from `history`; the rest is computed on demand. **Settings:** `stats.enabled`.
+- **External:** none (genres/studios come from the cached AniList metadata). **Privacy:** local only; turning stats off deletes `stats_daily`.
+
+#### F39 · Collections, tags, custom lists · M · v1.x · both
+- **Value:** "comfort rewatch", "with my girlfriend", "drop maybe": organisation beyond the five statuses.
+- **Scope / acceptance:** user **collections** (manual, ordered) and **tags** (free-form chips) per mode; **smart collections** saved from Library filters (stored as a filter JSON). Library filters and ⌘K accept `tag:` and `in:`. Drag to reorder. Optional **AniList custom-list mapping**: a collection with the same name as one of the user's AniList custom lists is pushed through `SaveMediaListEntry(customLists)`; default off, one-way, never creates lists on the tracker. Collections never span modes.
+- **Data:** `collections(id, mode, name, kind manual|smart, filter_json, sort, created_at)`, `collection_items(collection_id, series_id, position)`, `tags(id, mode, name, color)`, `series_tags(series_id, tag_id)`. Included in F18 backups and F34 exports as categories where Mihon has them.
+- **External:** AniList mutation only when the mapping is on. **Privacy:** local.
+
+#### F40 · Duplicate & quality cleanup · M · v1.x · both — extends F21, F25
+- **Value:** the same episode in three qualities is wasted disk.
+- **Scope / acceptance:** find units with several files (different group, resolution, codec), rank by the series' release preferences (F25), and propose keeping the best. Always a dry run first, then deletion through the OS trash and logged in History → Storage (F21). Never touches a unit marked "keep both". Files being seeded are skipped unless the user confirms.
+- **Data:** `cleanup_keep(unit_id PK, created_at)` for "keep both". **External / privacy:** none.
+
+#### F41 · Mobile remote over LAN · L · v1.x · both
+- **Value:** use the phone as a remote: browse, queue, pause, see progress.
+- **Scope / acceptance:** desktop pairs a phone by QR; the channel is Noise-encrypted, **LAN only, no relay**, and listens only while the toggle is on. Scopes: *view*, *control downloads*, *add*. Devices are revocable. The same protocol is the base of F62's optional headless-engine mode.
+- **Data:** `paired_devices(id, name, public_key, scopes, paired_at, last_seen_at, revoked_at)`. **Settings:** `remote.lan.enabled`, `remote.lan.port`.
+- **External:** none. **Privacy:** no mDNS announcement outside the pairing window; keys stay in the keychain.
+
+### 2.3 Polished 1.0: anime watching (all need F37 unless noted)
+
+#### F42 · Skip intro & credits · New · M · anime
+- **Value:** one tap (or none) past the opening, ending and recap.
+- **Scope / acceptance:** markers come from four tiers, tried in order, and the first hit wins per type: **(1) the file's own chapters** (MKV/MP4 chapter titles that match Opening/OP, Ending/ED, Recap/Preview); **(2) the user's own markers** (set from the player, saved per series, reusable for the next episodes by offset); **(3) AniSkip** (opt-in, below); **(4) local detection (experimental)**: compare the first ~5 minutes of two or more episodes of the same series on disk by audio fingerprint and propose the repeating span as the opening; proposals are shown as "detected, tap to confirm" and are never auto-skipped until confirmed once per series. UX: a "Skip opening" button appears for the interval, with `player.skip.mode` = `off | button | auto`; `auto` skips only the types in `player.skip.types` and shows a 2 s undo toast. Acceptance: with chapters present the button appears within 300 ms of entering the interval; skipping never seeks past the file end; markers are shown on the seek bar.
+- **Data:** `skip_markers(id, unit_id, type op|ed|recap|mixed-op|mixed-ed, start_s, end_s, origin chapters|user|aniskip|detected, confirmed, fetched_at)`. **Settings:** `player.skip.mode`, `player.skip.types`, `player.skip.aniskip`, `player.skip.detect`.
+- **External (AniSkip):** `GET https://api.aniskip.com/v2/skip-times/{malId}/{episode}?types=op&types=ed&types=recap&episodeLength={seconds}`. Needs the series' MAL id (`series.mal_id`). **Always send `episodeLength`:** it is a filter over release cuts, `0` means "any cut", and several cuts per episode are common, so send the file's real duration and fall back to `0` only if nothing matches, then pick the interval whose `episodeLength` is closest. Responses give `interval.startTime/endTime`, `skipType`, `skipId`, `episodeLength`. No published rate limit or SLA was found: the client sends at most 1 request/s, caches hits 30 days and misses 7 days, and degrades silently. Enten **never submits** markers to AniSkip. Community-run service; treat it as best-effort.
+- **Privacy:** an AniSkip lookup reveals the MAL id, episode number and episode length (and the IP) to a third party, so it is **off until the first use asks**, and it is cache-only for incognito series. Tiers 1, 2 and 4 are fully local.
+
+#### F43 · Next-up: auto-play + pre-fetch · Extends F26, F5, F7 · M · both
+- **Value:** the next thing is ready before you need it, and the next episode starts by itself.
+- **Scope / acceptance:**
+  1. **Pre-fetch (both modes):** when the current unit passes 50 % (episode) or the reader passes 50 % of the chapter, the next N units that are not on disk are requested through the same path as **Get missing** (F7) using the series' release preferences (F25), the Safety Check (F31), bandwidth schedules (F29) and F21 disk rules. Defaults: anime 1 episode, manga 3 chapters (`prefetch.animeNext`, `prefetch.mangaNext`); never on a metered network when `prefetch.unmeteredOnly`; never below `prefetch.minFreeGb`. It only runs for units a release exists for; it does not search endlessly. Decisions appear in the existing "why" log (`rule_decisions`, reason `prefetch`).
+  2. **Auto-play (anime, F37):** in the last 15 s or at the ending marker (F42) a card shows "Next: Episode N, starts in 8 s" with *Play now* / *Cancel*; `player.autoplay.countdownSec` 3–30. After `player.autoplay.stillWatchingAfter` episodes in a row (default 4, 0 = never) it asks "Still watching?". Honours F46 (title hidden when the shield is on) and canon-only mode (F27: filler is skipped).
+  3. Marks the finished unit watched through the F20 pipeline before the next one starts.
+- **Data:** none new. **Settings:** `prefetch.*`, `player.autoplay.*`. **External / privacy:** none beyond the sources the user already enabled.
+
+#### F44 · Subtitle tools · Extends F37 · M · anime
+- **Value:** readable subtitles, fixed timing, and the right audio and subtitle track without touching the menu each episode.
+- **Scope / acceptance:** (1) **style:** size 50–250 %, font, outline, optional background box, position; (2) **timing offset** ±, in 100 ms steps with hotkeys, remembered **per series** (with a per-episode override); (3) **ASS/SSA rendered fully** through libass inside libmpv, with the file's embedded fonts, and an "override styling for readability" switch (`player.subtitles.forceStyle`) that applies the user style on top of ASS; (4) **per-show remembered audio and subtitle language** (ordered preference lists such as `["ja"]` and `["en"]`), plus a "full dialogue over signs & songs" preference decided by track title; (5) external `.srt`/`.ass` files next to the video are picked up automatically. Acceptance: the second episode of a series opens with the same tracks and offset the first one ended with, with no clicks.
+- **Data:** `series_prefs` (F37). **Settings:** `player.subtitles.*`. **External:** none (subtitle *download* stays in *Later*). **Privacy:** none.
+
+#### F45 · Screenshot, clip & GIF · New · M · anime
+- **Value:** save a frame or a short loop from your own file in one key.
+- **Scope / acceptance:** `S` saves a still (with or without subtitles, PNG/JPG/WebP) to the capture folder and the clipboard; `I`/`O` mark in/out and **Save clip** writes MP4/WebM, or **GIF/animated WebP** (max 15 s, width ≤ 720, default 8 s and 480 px, palette-optimised). A per-series **Captures** gallery on the series page; notes per capture. File names carry series and timestamp, never the full source path. "Identify this frame" hands the still to F56 (always after a confirmation).
+- **Data:** `captures(id, series_id, unit_id, kind still|clip|gif, path, position_s, duration_s, note, created_at)`. **Settings:** `player.capture.*`.
+- **External:** an FFmpeg sidecar binary for clips (LGPL build; no `--enable-gpl`). Stills use libmpv's own screenshot. No upload and no share link: save and copy only. **Privacy:** files stay on disk; incognito series still capture locally but the gallery hides them behind the same cover blur.
+
+#### F46 · Spoiler shield · New · S · both
+- **Value:** browsing a series you are mid-way through no longer spoils it.
+- **Scope / acceptance:** when on, for units you have **not** completed (the next unit stays visible if `spoilers.revealNext`): episode and chapter **titles** become "Episode N", **thumbnails** and frame previews are blurred, and **synopses** are hidden behind "Show". Applies to the series page, Up Next, Home blocks, History previews of unseen units, the player's episode list, notifications (system and in-app show "Episode 28" only), and F54/F55 (later episodes' characters are not shown). A tap reveals one item for the session. A global default plus a **per-series override** (on / off / follow global). Acceptance: no unseen title string appears in the DOM when the shield is on (checked by a test over the series page).
+- **Data:** `series_prefs.spoiler_shield` (NULL = follow global). **Settings:** `spoilers.*`. **External / privacy:** none; purely local rendering.
+
+#### F47 · Watch party · Promoted from *Later* · L · anime
+- **Value:** watch together in sync, each person playing their **own local copy**; nothing is streamed.
+- **Scope / acceptance:** the host starts a party and gets a **share code**; guests paste it. Only **control messages** travel (play, pause, seek, rate, current unit id, a content fingerprint); **no media is ever sent**. Host-authoritative with a small drift corrector: gentle rate nudges (0.97–1.03×) under 2 s of drift, a seek beyond that. Everyone can pause by default (`party.guestControl`). On join, each peer's file is compared by duration and a fast hash of the first and last MB; a mismatch warns ("different cut, offset +1.2 s?") and offers a manual offset. Max 8 peers. The host approves each guest and a 4-digit check code is shown on both sides to rule out a wrong code. Reactions (emoji) only; no text chat in the first version. Desktop first, since it needs F37.
+- **Transport:** an **iroh** QUIC endpoint (MIT/Apache-2.0): the share code is an encoded connection ticket (endpoint id plus addresses plus relay URL). Direct peer-to-peer when possible, **relay** when not. **Relay choice** (`party.relay`): `ask` (default; explains the next sentence), `lan` (no relay), `public` (n0's public relays: free, but **hobby-grade: no SLA, rate-limited**, and the relay sees IP addresses, timing and volume, though not content, which is end-to-end encrypted), or `custom` (the user's own `iroh-relay`, MIT/Apache-2.0, ACME TLS built in). Enten hosts no relay.
+- **Data:** none persistent. **Settings:** `party.relay`, `party.customRelayUrl`, `party.displayName`, `party.guestControl`.
+- **Privacy:** with a direct connection peers see each other's IP address; say so in the join dialog. Progress made during a party is saved locally for each person as usual and respects each person's incognito flag. **Risk:** peer-to-peer networking on mobile and strict NATs; ship desktop-only first.
+
+#### F48 · New season & movie alerts · Extends F10 · S · both
+- **Value:** hear about the sequel, the movie, or the date, without checking.
+- **Scope / acceptance:** for followed and finished library series, a daily batch refresh (`Page(id_in: [...])`, ≤ 50 per request) diffs `status`, `nextAiringEpisode`, `startDate` and new `relations` edges (SEQUEL, SIDE_STORY, SPIN_OFF, ADAPTATION, format MOVIE/SPECIAL). New events: "A sequel to X was announced", "X season 2 airs on <date>", "A movie for X was announced", and in manga mode "An anime adaptation of X was announced" (informational, it does not mix libraries). Deduplicated through `season_alerts_seen`; one notification per event, grouped per series; each has *Follow* and *Dismiss*. Per-event toggles; push through F10's ntfy path if enabled; incognito series produce none.
+- **Data:** `season_alerts_seen(series_id, kind, key, seen_at, PRIMARY KEY(series_id, kind, key))`; `notifications.kind` gains `season_alert`. **Settings:** `notifications.seasonAlerts`.
+- **External:** AniList (rule 6); 50 series cost one request. **Privacy:** ids only.
+
+### 2.4 Polished 1.0: manga reading
+
+#### F49 · Reader image tools · Extends F8 · M · manga
+- **Value:** cleaner pages, readable low-quality scans, and night reading.
+- **Scope / acceptance:** all tools are **non-destructive** (the file on disk is never changed) and toggle from the reader menu, per series or globally. (1) **Border crop:** detect uniform white/black margins per page, with a safety limit so content is never cut (never crop more than 12 % per side; user can nudge). (2) **Letterbox removal:** trim black bars and webtoon separators. (3) **Sharpen:** off / light / strong (unsharp mask). (4) **Upscale** (desktop with Vulkan, optional): an on-device anime/line-art model (Real-ESRGAN-ncnn-vulkan or waifu2x-ncnn-vulkan, both MIT), applied to the next pages in the background and cached; never blocks page turns. (5) **Night invert:** off / on / auto (follows the dark theme), using a hue-preserving invert so colour pages stay readable. Acceptance: with tools on, page turn stays < 50 ms for preloaded pages (the §11 budget); the original archive checksum is unchanged; memory stays inside the §11 caps.
+- **Data:** `page_crops(unit_id, page, x, y, w, h, PRIMARY KEY(unit_id, page))` (normalised), computed on decode. Upscaled pages in `app_data/cache/upscaled/` (LRU, default 2 GB). **Settings:** `reader.imageTools.*`.
+- **External:** model files are **not** bundled except possibly the smallest one; others download once on first use from the upstream project's release page with a pinned sha256 (opt-in, no Enten server). Real-ESRGAN-ncnn-vulkan and waifu2x-ncnn-vulkan are MIT; keep their notices in About. **Risk:** Vulkan availability and speed vary a lot; show a one-time benchmark and disable on failure. Android: crop, letterbox, sharpen and invert only in the first version.
+- **Privacy:** fully local.
+
+#### F50 · Bookmarks & panel notes · Extends F8 · M · manga
+- **Value:** keep a favourite page or panel, with a note, and browse them later as a gallery.
+- **Scope / acceptance:** long-press / `B` bookmarks the page (webtoon: the scroll offset); drag a rectangle to bookmark a **panel**; add a note. A **Bookmarks** tab in the manga Library shows a masonry gallery with thumbnails, series and chapter, searchable by note text. Opening one jumps to the exact page. Missing files keep their stored thumbnail and show "file missing" (see F60). Incognito series' thumbnails use the blur.
+- **Data:** `bookmarks(id, series_id, unit_id, page, y_offset, rect_x, rect_y, rect_w, rect_h, note, thumb BLOB (≤ 40 KB WebP), created_at)` + FTS5 `bookmarks_fts(note)`. Included in F18 backups. **External / privacy:** none.
+
+### 2.5 Polished 1.0: both modes
+
+#### F51 · Time estimates & catch-up plan · New · S · both (per mode)
+- **Value:** "about 12 minutes for this chapter", "14 hours of backlog", and a paced plan after a break.
+- **Scope / acceptance:** **Estimates:** episode time = the file's actual duration when on disk, else AniList `duration`, else 24 min; chapter time = pages × the user's own **median seconds per page** (learned from their reading history; default 6 s; webtoons use screens), pages known from the archive when on disk, else the series median, else 18. Shown as "≈ 12 min" on chapters/episodes and as totals per series. **Catch-up plan:** per mode, from the unwatched/unread backlog of *followed* series, a weekly time budget (`catchup.<mode>.weeklyHours`), and optional target date, produce a day-by-day suggestion ("Mon: Frieren 28–30, 62 min") ordered by Up Next logic (F26) and skipping filler if canon-only is on. Shows "caught up in 4 weeks at 5 h/week". Plans are editable, never auto-download, and have a Home block (F32 `catchup`). Acceptance: the plan never schedules a unit that is not on disk without marking it "needs download"; totals never combine the two modes.
+- **Data:** `catchup_plans(id, mode, weekly_minutes, target_at, items_json, created_at)`; reading speed derived from `history`/`progress` timestamps and kept in `app_state` (`reading_speed.<mode>`). **Settings:** `catchup.anime.weeklyHours`, `catchup.manga.weeklyHours`. **External / privacy:** none.
+
+#### F52 · Journal: ratings & reviews · Extends F15 · M · both
+- **Value:** a private notebook per series: your rating, your review, notes per episode or chapter.
+- **Scope / acceptance:** per series: rating (the F15 score scale), review text (light Markdown), start/finish dates, rewatch/reread notes; per unit: a short note and an optional rating. A **Journal** list per mode with search (FTS5) and sort by rating/date. Local is the source of truth. **Optional sync** (`journal.syncNotes`, default off): the *series-level* note is mirrored to the tracker's notes field (AniList `notes`, max 6000 characters; MyAnimeList `comments` and Kitsu `notes` where the API accepts them; verify the exact field names against the current API when implementing) through the F15 write queue, conflict rules of §12.5, and **never** as storage for anything else (the AniList terms forbid using the API as a backup). Incognito series are not synced.
+- **Data:** `journal_entries(id, series_id, unit_id NULL, rating, body, updated_at, synced_at)` + FTS5 `journal_fts(body)`. Included in F18 backups; F34 export drops it (Mihon has no field). **Settings:** `journal.syncNotes`. **External:** tracker APIs only when sync is on. **Privacy:** local by default.
+
+#### F53 · Anime ↔ manga link-up · Extends §12.1 · M · both
+- **Value:** "I finished the anime, where do I continue in the manga?" and the reverse.
+- **Scope / acceptance:** §12.1 already uses AniList `relations` (ADAPTATION/SOURCE) for "Also in your library" and "Adaptation". F53 adds the **position**: "The anime covers up to chapter 87 → *Continue from chapter 88*". There is **no authoritative source for this mapping** (neither AniList nor the trackers expose it), so Enten does not invent one. Positions come from (a) **the user** ("my anime ended at ch 87", saved per pair), (b) an **optional community mapping list** the user adds by URL, with the same trust model as repos and F27 (`community_lists`, kind `adaptation`, signed), and (c) an **opt-in rough estimate** shown with "≈" and a warning. The chip is a **mode-switching link**: it switches mode (the bloom) and opens the other series at that unit. **The libraries stay separate:** no list, grid, count or queue ever shows the other mode's items inline, and the link row stores only two series ids and a number. Spoiler caution: the "continue from" chip is shown only once the user has reached the end of the covered range or asks.
+- **Data:** `series_links(anime_series_id, manga_series_id, relation, covered_through REAL, origin user|community|estimate, updated_at, PRIMARY KEY(anime_series_id, manga_series_id))`; `community_lists.kind` gains `adaptation`. **Settings:** none. **External:** AniList (already used), optional community list URL. **Privacy:** local.
+
+#### F54 · Relation map (watch order) · New · M · both
+- **Value:** which season, movie, OVA and spin-off comes next, in a sensible order.
+- **Scope / acceptance:** from AniList `relations` (PREQUEL, SEQUEL, PARENT, SIDE_STORY, SPIN_OFF, ALTERNATIVE, SUMMARY, ...) build the franchise graph for the current series (breadth-first, up to 3 hops, loaded lazily with a progress hint, ≤ ~20 requests, cached 7 days) and render a **timeline in recommended order**: main line by PREQUEL/SEQUEL, side stories and movies placed by release date, summaries and alternatives de-emphasised. Filters: include movies / OVAs / specials. Each node shows format, year, your status, and in-library state, with *Add / Follow*. Nodes of the other mode (adaptations) appear only as **link chips** (F53). The order can be overridden by the user and the override persists. Honours F46 (a node you have not reached is shown by title only, never synopsis).
+- **Data:** `relation_edges(from_anilist_id, to_anilist_id, relation_type, fetched_at, PRIMARY KEY(from_anilist_id, to_anilist_id, relation_type))`; User order overrides are stored in `anilist_cache` (kind `order`). **External:** AniList (rule 6). **Privacy:** ids only.
+
+#### F55 · Characters & voice actors · Extends F7 · M · both
+- **Value:** know who is who, and what else a voice actor has done.
+- **Scope / acceptance:** the series page shows main and supporting characters (role, and the Japanese voice actor for anime; author/artist for manga). Tapping a voice actor opens a sheet with their other roles (popular first) and **Add / Follow** on each. Data come from `Media.characters(sort: ROLE) { edges { role node{id name} voiceActors(language: JAPANESE){id name} } }` with the page cached 7 days, and `Staff(id){ characterMedia(sort: POPULARITY_DESC) }` on demand. **Per `AGENTS.md` rule 10, characters are shown as initials plus a silhouette, never their art.** An optional setting to load AniList portrait images is **off by default and needs Yassett's explicit decision** before it is built, because it brings copyrighted character art into the product UI. Spoiler shield (F46) hides characters that debut after the user's progress when AniList marks them (best effort).
+- **Data:** `anilist_cache(kind characters|staff, key, json, fetched_at)`. **Settings:** none. **External:** AniList (rule 6), on-demand only (no bulk crawl). **Privacy:** ids only.
+
+#### F56 · Discover from screenshot / panel · New · M · both
+- **Value:** "what is this show?" from a frame, "what is this manga?" from a page.
+- **Scope / acceptance:** inputs: drag and drop, paste, a file picker, "Identify this frame" from F45, and the Android share sheet. **Anime (trace.moe):** `POST https://api.trace.moe/search?anilistInfo&cutBorders` with the image bytes. The result shows the series, **episode, and timestamp**, with similarity; results below 0.90 carry a "low confidence" warning. Actions: open the series page, *Follow*, *Add to Planning*. Free limits: **100 searches per rolling 24 h per IP, 1 concurrent search, 100 requests/min per IP**; HTTP 402 means quota or concurrency, 429 means too many requests, 503 means a full queue; failed searches do not count. Check `GET /me` (free) before searching and show "N searches left today". **Manga:** there is **no trace.moe equivalent for manga pages**. The first version is **provider-pluggable and experimental**: `imageSearch.mangaProvider` supports SauceNAO with the *user's own free API key* (keychain); community reports describe roughly 100–150 searches/day and short-term limits for free keys, and its manga coverage varies, so verify both before promising anything in the UI. If verification fails at implementation time, F56 ships anime-only and the manga half moves to *Later*. A result is never added automatically.
+- **Data:** none persistent (quota read from `/me`). **Settings:** `imageSearch.animeProvider`, `imageSearch.mangaProvider`, `imageSearch.confirmEachUpload`, `imageSearch.maxWidth`.
+- **Privacy:** **the image leaves the device.** Off by default; every upload shows a confirmation with a preview of exactly what is sent (metadata stripped, downscaled to `maxWidth`, default 640 px). Frames from an incognito series ask once more. Adult frames are the user's responsibility under the provider's terms; the dialog says so. Nothing is stored by Enten after the result is shown.
+
+#### F57 · Local recommendations · New · M · both (per mode)
+- **Value:** "Because you finished Frieren": suggestions from your own taste, no account and no social feed.
+- **Scope / acceptance:** candidates come from AniList `recommendations` and `relations` edges of series the user has finished or scored (cached 7 days, fetched in batches only for the user's own library) plus genre/tag overlap, weighted by the user's scores (tracker scores, or the F52 rating). Excludes anything already in the library, dropped, or dismissed. Each card says why ("Because you finished X"). A Home block (F32 `recommended`) and a Library tab. Needs ≥ 5 finished series, else an empty state with the reason. Dismiss is remembered. Computed on device; nothing about taste is sent anywhere. Modes never mix; manga recommendations come from manga history only.
+- **Data:** `reco_dismissals(anilist_id, mode, dismissed_at)`; edges in `anilist_cache` kind `recommendations`. **Settings:** `recommendations.enabled`, `recommendations.useScores`. **External:** AniList (rule 6; this feature is the one most at risk of "mass collection", so it is capped at 50 media per day and only for owned series). **Privacy:** local; incognito series are not inputs.
+
+### 2.6 Polished 1.0: tools, files and platform
+
+#### F58 · Create Source builder · New · L · both · last wave of Polished 1.0
+*(Verdict from the proposal, accepted: build it **after** the declarative source types are stable.)*
+- **Value:** a non-developer can describe a site or feed they have the right to use, test it, and get a working **local** source, without writing JSON.
+- **Scope / acceptance:** a step-by-step wizard (Sources → Add → *Create*) that writes only the **declarative manifest types** (`rss`, `torznab`, `json`, `html`) validated against `source-manifest.v1.json`, never code. (1) **Generic templates** (RSS/Atom, Torznab, JSON search API, HTML list + detail); no site-branded templates, no public catalogue and no named-index example. (2) A **visual selector picker** for HTML: an embedded, **sandboxed** webview loads a URL the user typed; they click the title, the row, the magnet/link and the date, and Enten records CSS selectors (JSONPath for `json`). The webview has no IPC capability, no keychain, no engine access, an isolated data directory, and only the declared host. (3) A **live test panel** reusing the existing Test (sample query, parsed rows, clear failure); nothing installs until a test passes. (4) Output: install as a local source, export the manifest file, or publish into a local folder repo / `index.pb` (F34); it **never uploads**. (5) **Stops and explains** for Cloudflare challenges, CAPTCHAs, logins and JavaScript-only pages (detected from `cf-chl`/challenge markup, 401/403 + login form, or an empty server-rendered body) and points to the developer kit (§18), not a chatbot. (6) **No AI:** no page HTML, cookies or URLs are sent to any model. (7) The legal note from Add source is shown.
+- **Data:** `source_drafts(id, mode, name, manifest_json, step, updated_at)` for autosaved drafts. **Settings:** none.
+- **External:** only the site the user typed. **Prerequisites:** F14 types stable, `enten-source validate` available, Safety/health unchanged. **Privacy:** selector picking happens locally; cookies are not shared with the user's browser unless they import a session they control.
+
+#### F59 · Travel / offline pack · New · M · both
+- **Value:** take a season or a series on a trip without the library disk.
+- **Scope / acceptance:** pick a series (or unit range) in the current mode and a destination (folder, USB drive, or the Android SAF tree). Enten checks free space, copies the files, and writes `enten-pack.json` (series ids and titles, unit list with a fast hash, a progress snapshot) plus covers. On the other device, **Open pack** shows it as a read-only **pack library** for that mode only, with progress tracked in a `progress.jsonl` journal inside the pack. Back home, **Sync pack** merges that journal with max-wins rules (F35's merge). No transcoding. Packs are per mode.
+- **Data:** `packs(id, mode, path, created_at, last_synced_at)`, `pack_items(pack_id, unit_id, rel_path, size, fast_hash)`. **External / privacy:** none; the pack contains no tokens (same exclusion as F18).
+
+#### F60 · Repair missing files · New · S · both — extends F6, F7
+- **Value:** a unit shows as on disk but the file is gone; fix just that.
+- **Scope / acceptance:** F6's scan already marks missing files instead of deleting. **Repair** lists the missing units of a series and, for each, (1) re-adds the original torrent from `torrents` (if still known) with only that file selected and hash-checks it, else (2) falls back to the F7 **Get missing** search using the series' release preferences (F25). Every path goes through the Safety Check (F31). Dry run first. Acceptance: a deleted episode is restored without touching the others, and the library state flips back to *on disk* only after the file passes its checksum.
+- **Data:** `repairs(id, series_id, unit_id, method torrent|search, status, started_at, finished_at, note)`. **External:** the user's enabled sources. **Privacy:** none.
+
+#### F61 · Efficient filing (hardlink / reflink) · New · M · both — extends §10
+- **Value:** the file can be seeded under its original torrent layout *and* live in the library under a clean name, with one copy on disk.
+- **Scope / acceptance:** `filing.linkMode` = `move` (default, today's behaviour) | `hardlink` | `reflink` | `copy` | `auto` (reflink, then hardlink, then copy). Hardlinks require the same volume; reflink requires a copy-on-write filesystem (APFS, Btrfs, XFS with reflink, ReFS); Windows NTFS supports hardlinks; Android SAF generally supports neither, so Android keeps `move`. Deleting one name never deletes the data until the last link is removed, and F21's "free up space" accounts for link counts so it does not report space that will not be freed. The same-file detection used by F40 treats links as one file. Verify during implementation how librqbit tracks a file whose library name differs (relocation vs link); if it cannot, hardlink mode keeps the torrent in its own download folder.
+- **Data:** `files.stored_as TEXT` (`primary|hardlink|reflink|copy`) and `files.link_target TEXT`. **Settings:** `filing.linkMode`. **External / privacy:** none.
+
+#### F62 · Remote engine / seedbox · New · L · both — extends F3
+- **Value:** run the downloads on a NAS, home server or seedbox you own, and watch from your desktop.
+- **Scope / acceptance:** Enten stays the UI and the brain; a **remote engine** you control does the transfers. Clients: **qBittorrent** (Web API v2) and **Transmission** (RPC), configured with a URL and credentials in the keychain; plus a stretch mode that talks to a **headless Enten daemon** using the F41 protocol. The **Safety Check (F31) still runs locally**: Enten fetches the metadata with librqbit `list_only`, applies the policy, and sends only the approved magnet with a file selection to the remote engine. Finished files are reached through a **path mapping** (remote path → a local or mounted path, e.g. SMB/NFS) or pulled over SFTP into the library, then filed by F6/§10. The Downloads screen shows remote transfers with an engine badge. It must stay clearly "your machine or your box", never an Enten service, and the legal note applies.
+- **Data:** `remote_engines(id, kind, name, base_url, credential_ref, path_map_json, enabled, created_at)`; `torrents.engine_id` (NULL = local). **Settings:** engines live in the database; `remote.lan.*` is F41.
+- **External:** the user's own qBittorrent/Transmission API (documented, versioned); no third party. **Privacy:** credentials in the keychain; transport should be HTTPS or a VPN/tunnel, and the UI warns on plain HTTP outside a private network. **Risk:** large surface (auth, path mapping, partial files, version drift); ship qBittorrent first.
+
+#### F63 · Household profiles · New · L · both
+- **Value:** two people, one library folder and one set of downloads, with separate progress, follow rules, trackers and incognito.
+- **Scope / acceptance:** local profiles (name, colour, optional PIN via F33), chosen at launch or from the lock screen; **no accounts and no cloud**. **Shared:** `series`, `units`, `files`, `torrents`, `sources`, safety data, the media folders. **Per profile:** `progress`, `history`, `follow_rules`, `release_prefs`, tracker accounts/mappings/queue (`sync_*`), `notifications`, `home_blocks`, journal, collections/tags, bookmarks, catch-up plans, recommendations dismissals, and a settings overlay (theme, mode, locale, security, spoilers, player, reader). Downloads are de-duplicated by infohash; if two profiles follow the same series, one download serves both. **Conflicts stay local:** F21 auto-delete only removes a file once **every** profile has finished or ignored the unit (configurable), and a profile can never see another's history or incognito series. Backups (F18) include all profiles; a per-profile export exists. Schema change: add `profile_id INTEGER NOT NULL DEFAULT 1` to the per-profile tables through one migration (SQLite table rebuilds), then enforce in every query; new Polished tables already carry the column.
+- **Data:** `profiles(id, name, color, pin_ref, created_at, archived_at)`; `profile_id` columns (see the draft SQL). **Settings:** `profiles.enabled`, `profiles.askAtLaunch`, `profiles.activeId`; the rest of the overlay is in `profiles/<id>/settings.json`.
+- **External:** none. **Privacy:** profiles separate *views*, not security: files are shared on disk, and the PIN is a convenience gate, not encryption. Say so in the UI. **Risk:** it touches every query, so schedule it **first** in Polished 1.0 (see roadmap), before more per-user tables exist.
+
+### 2.7 Extensions merged into existing features
+
+These add to the feature's row in `SPEC-technical.md` §5. They have no ID of their own; reference them as "F3 (open-in-Enten)", "F28 (chart)", and so on.
+
+#### F3 (open-in-Enten + drop folder) · S · **MVP** · both
+- **Value:** magnets and `.torrent` files land in Enten without a paste. F3 already accepts a paste or a file drop *inside the app*; this adds the operating system.
+- **Scope / acceptance:** (1) **Handlers:** register `magnet:` and the `.torrent` file type (Tauri deep-link plugin and bundle file associations; Linux `.desktop` MIME entries; Android intent filters for `ACTION_VIEW` on `magnet:` and `application/x-bittorrent`, and `ACTION_SEND` of text containing a magnet). Registration is **opt-in** (`intake.registerMagnet`, `intake.registerTorrentFiles`, offered in Setup and Settings → Network); Enten never silently takes over the handler. (2) A handoff while Enten is running goes through the existing single-instance path and opens an **Add** sheet with the Safety Check (F31) result and the F2 series match **before** anything starts. The sheet infers the mode (parser + AniList type), switches to it if needed, and asks when unclear. (3) **Drop folder:** one watched folder (`intake.dropFolder.path`), debounced and size-stable for 2 s before reading; accepts `.torrent`, and `.magnet`/`.txt` files holding a magnet. Default action `ask` (items wait as cards in Downloads → Inbox), optionally `add`. Processed files are moved to a `processed/` subfolder, deleted, or left (`afterAdd`). (4) Hard limits: `.torrent` ≤ 10 MB, bencode depth limited, magnets ≤ 8 KB. Acceptance: double-clicking a `.torrent` with Enten closed opens it, shows the Safety result, and starts nothing until confirmed.
+- **Data:** `intake_items(id, kind magnet|torrent, ref, status pending|added|rejected, created_at)` in `schema-v4-mvp-additions.sql`. **Settings:** `intake.*`. **External / privacy:** none.
+
+#### F7 (volume view and covers) · S · Polished 1.0 · manga
+Manga series pages group chapters by real volume with a **volume cover**. The cover is the first image of the volume's archive or its `cover.*`/`ComicInfo.xml` front-cover page, extracted locally and cached; no network. Missing volumes show a dashed placeholder. Data: `units.cover_path` (rebuildable).
+
+#### F8 (reader modes, auto-detect) · S · Polished 1.0 · manga
+§11 already defines paged (RTL/LTR, single or double spread, offset-first-page) and webtoon. Added: the **mode and direction are remembered per series** (`series_prefs.reader_mode`, `.reader_direction`) and **auto-detected** the first time: AniList `countryOfOrigin` and format (KR/CN long-strip → webtoon vertical, JP → RTL paged), overridden by `ComicInfo.xml` `Manga` when present, and finally by page geometry (many very tall images → webtoon). The "offset first page" choice for double-page spreads is remembered per series. Settings: `reader.direction` = `auto | rtl | ltr` (default `auto`). Data: `series_prefs` columns `reader_mode`, `reader_direction`, `spread_offset`.
+
+#### F10 (phone push) · S · Polished 1.0
+Optional notifications to the user's phone through **ntfy** (their own topic or their own server); `notifications.push.provider` = `off | ntfy`. Enten publishes with `POST {server}/{topic}` and the title/priority/tags headers when the desktop app is running; it is a thin path, not a background service, and the F41 remote is the richer option. **Defaults to off.** The topic is generated as a random 128-bit value, stored in the keychain, and shown as a QR for the ntfy app, because on ntfy.sh without an account **the topic is effectively the password**. The default message carries no titles ("2 episodes are ready"); `includeTitles` is opt-in, and incognito titles are never included. A cap of 20 messages/day (`maxPerDay`) with digesting keeps well below the public server's limits: **ntfy.sh allows 250 messages/day per visitor (shared per IPv6 /64), a 60-request burst then one per 5 s, 4 KB per message**; a self-hosted server has no daily cap by default. iOS delivery on a self-hosted server needs the `upstream-base-url: https://ntfy.sh` poll-request relay, which sends only a message id. Quiet hours (`notifications.quietHours`) apply to push as well. Failures retry 3× with backoff and are logged, never shown as errors.
+
+#### F14 (permission audit) · S · Polished 1.0
+A readable log, per source, of what it was **allowed** and what it **did**: every outbound request records time, host, method, status, bytes, purpose (`search`, `test`, `health`, `details`, `update`) and whether the host was in the manifest's declared `hosts`. Requests to an undeclared host are **blocked and logged red** (the existing rule, now visible). Paths are logged without query strings so the user's search terms are not duplicated. The source detail sheet gets an **Activity** tab and a plain summary ("reaches 2 hosts, cannot read your files or library"); export as JSON. Ring buffer: last 500 rows per source and `sourceAudit.retentionDays` (default 30). Data: `source_requests`. Settings: `sourceAudit.enabled`, `sourceAudit.retentionDays`.
+
+#### F25 (group trust from your history) · S · Polished 1.0
+Per mode, Enten counts, for each release group, the releases the user **kept**, **finished**, **replaced via auto-upgrade** and **deleted early**, and suggests a group order for the F25 default ("You finished 41 of 44 releases from X"), with the evidence visible. It is a **suggestion only**: accepting writes the per-mode defaults; nothing changes automatically; no global reputation list is consulted or created. Needs ≥ 5 samples per group. Data: `group_stats(mode, group_name, samples, kept, finished, replaced, deleted_early, updated_at)`, rebuilt from `history` and `files`. No settings, no network.
+
+#### F27 (filler guide + canon-only) · S · Polished 1.0 · anime
+F27 still has **no data source**: markers come from the user or an optional community list URL (`community_lists`). Added: (1) a **Filler guide** view in the series page: runs of canon/filler/recap as a strip with ranges ("filler: 26–38"), built from whatever markers exist; (2) **canon-only mode** (per series and a global default under Settings → Playback): F43 auto-play skips filler and recap, F26 Up Next skips them (already specified), F51 plans exclude them, and the *Get missing* button gets an "only canon" toggle. Filler rules never delete anything. No new tables; the series flag is `series_prefs.canon_only`.
+
+#### F28 (seasonal chart + trailers + `.ics`) · M · Polished 1.0
+(1) **Chart:** the seasonal page gains a ranked **chart view** (by popularity, score, start date) beside the week view, and a **trailer** per show from AniList `trailer { id site thumbnail }`. Trailers are **click-to-load**: a consent card, then the privacy-enhanced YouTube player (`youtube-nocookie.com`) or Dailymotion, or "Open in browser"; nothing from the video host loads before the click, and the CSP is widened for those hosts only in that view. (2) **One-tap follow** already exists; the chart adds **Add to Planning** (tracker status through F15) next to it. (3) **`.ics` export:** write `anime.ics` and `manga.ics` (separate files, never combined) into `calendar.icsFolder`, rewritten when the calendar changes, so the user's calendar app can subscribe to the file or a synced folder. No localhost server and no cloud URL in the first version. Events use UTC times, stable UIDs, and show "Episode N" only when F46 is on. Settings: `calendar.icsFolder`.
+
+#### F29 (presets and "limit while gaming") · S · Polished 1.0
+F29 already has the weekly grid (full / limited / paused), pause while a game or full-screen app runs, pause on metered networks, and pause on low battery. Added as **presets over the same engine**: **Night only** (`bandwidth.nightWindow`: outside the window, pause or limit), **Unmetered only** (`bandwidth.pauseOnMetered`, surfaced as "Wi-Fi only"), and **limit instead of pause while gaming** (`bandwidth.onGame.action` = `off | pause | limit`, with `limitKbps`, default 512). Quiet hours for *notifications* are separate (`notifications.quietHours`).
+
+## 3. Network ledger (everything optional that leaves the device)
+
+All **off by default** unless noted; each is listed in Settings → Security & privacy → "Network services" with a switch and the exact data sent. This table also extends `SPEC-technical.md` §17.6.
+
+| Service | Feature | What is sent | Default | Limits / terms (verified 2 Dec 2026 unless noted) |
+|---|---|---|---|---|
+| `graphql.anilist.co` | F2, F12, F28, F35, F48, F53–F55, F57; F52 (account) | ids, titles, list queries; no account unless connected | On (metadata) | 90 req/min nominal, docs currently warn of **30/min** while degraded; 429 + `Retry-After`. Terms: free for non-commercial use; **no use as backup/storage, no mass collection, no use in competing tracker services**; naming rules ("for AniList", never "AniList" alone) |
+| `api.aniskip.com` | F42 | MAL id, episode number, episode length, IP | Off (asks on first use) | Community service, no published limit or SLA; client ≤ 1 req/s, caches 30 d / 7 d |
+| `api.trace.moe` | F56 | the image (downscaled, metadata stripped), IP | Off (confirm every upload) | Free: **100 searches/24 h per IP, 1 concurrent**, 100 req/min; 402/429/503 semantics as in F56; Patreon tiers raise it. Quota via `GET /me` |
+| SauceNAO | F56 manga | the image, the user's API key | Off, experimental | Free key reportedly ~100–150/day plus short-term limits (third-party reports, **unverified**) |
+| ntfy server (ntfy.sh or self-hosted) | F10 push | a short message; titles only if enabled | Off | ntfy.sh: 250 msg/day per visitor, 60-burst then 1/5 s, 4 KB; topic is the password |
+| iroh relay | F47 | encrypted traffic; relay sees IPs, timing, volume | `ask` | n0 public relays: hobby only, **no SLA, rate-limited**; self-host `iroh-relay` (MIT/Apache-2.0) |
+| YouTube-nocookie / Dailymotion | F28 trailers | the player request, after a click | Click-to-load | Provider terms apply to the embed |
+| Upstream release page (model files) | F49 upscaling | an HTTPS download, sha256 pinned | Off (opt-in) | MIT licences; or bundle the smallest model and skip the call |
+| User-added community-list URLs | F27, F53 | a GET | Off (user adds) | Signed lists, same trust model as repos |
+| User's remote engine | F62 | magnets, file selections, credentials in the keychain | Off | The user's own qBittorrent/Transmission/daemon |
+| Tracker APIs | F35, F39 (custom lists), F52 | list/notes fields for connected accounts | Off until connected | Per tracker terms; AniList rules above |
+
+## 4. Settings keys and schema
+
+All keys are in `settings.schema.json` (new top-level objects: `accessibility`, `intake`, `prefetch`, `spoilers`, `calendar`, `imageSearch`, `recommendations`, `journal`, `party`, `remote`, `filing`, `profiles`, `stats`, `sourceAudit`, `catchup`; extended objects: `player`, `reader`, `notifications`, `bandwidth`). The schema is strict for authoring (an unknown key is an error), but the Rust loader is lenient (rule 7): keys for features that have not shipped are **ignored** by older builds. New tables and columns are drafted in `schema-v4-polished-draft.sql`; real migrations are cut when each feature is scheduled, in roadmap order, and each new per-user table already carries `profile_id` so F63 does not rewrite them.
+
+## 5. Risks and open decisions
+
+1. **F63 is the most invasive** (every per-user query). Schedule it first in Polished 1.0.
+2. **AniList dependence and limits:** the API is currently degraded to 30 req/min and its terms forbid mass collection and storage use. F48, F54, F55 and F57 all lean on it; they are batched, cached and on-demand, but a worse limit would slow them. A fallback metadata source is not in the spec.
+3. **No authoritative anime→manga chapter mapping exists** (F53). Without a community list, users supply it themselves.
+4. **F55 character images:** `AGENTS.md` rule 10 forbids copyrighted character art in the UI. Initials plus silhouette is the default; loading AniList portraits needs an explicit decision from Yassett.
+5. **F56 manga half is unproven** (SauceNAO coverage and limits unverified). Anime half (trace.moe) is verified.
+6. **F47 depends on third-party relay infrastructure** unless the user runs one; ship desktop-only, default `ask`.
+7. **F37 libmpv and FFmpeg licensing** (LGPL build only) gates F42–F47. F45 also needs an LGPL FFmpeg sidecar.
+8. **F49 upscaling** depends on Vulkan and model downloads; keep it optional and benchmarked.
+9. **F62 is large** (two remote APIs, path mapping, partial files); ship qBittorrent first.
+10. **No prototype yet for F34–F63:** RC-04 is the F1–F33 design. Each Polished feature needs an RC-05 design pass before its milestone. The **MVP additions** (the F3 Add sheet and drop-folder Inbox, the F35 import flow, the F36 Accessibility section, and F34's import/export screens) need a small design pass before M02/M06 so the build does not invent UI.
+11. **Naming:** "Polished 1.0" and "v1.x" are phase labels; confirm the real version numbers before the first public build.

@@ -10,7 +10,7 @@ A user lands on a configurable Home (F32), can add a source in the UI, search th
 - `docs/reference/ipc.md` (`home_*`, search, sources, torrent, safety)
 - `docs/reference/schema-v3-home.sql` (already migrated in M01)
 - SPEC §6, §7 (matching), §8, F32
-- PNGs under `design/rc-03/png/08-home`, `02-sources`, and `01-screens/*search*`, `*downloads*`
+- PNGs under `design/rc-04/png/anime-dark/` and `manga-light/`: `01…03-home*`, `04…06-search*`, `10…13-downloads*`, `11-downloads-quarantine`, `22-sources`, `23-sources-add-local`
 
 ## Scope
 
@@ -26,7 +26,7 @@ A user lands on a configurable Home (F32), can add a source in the UI, search th
 
 1. Implement `home_list_blocks`, `home_save_layout`, `home_reset_layout`, `home_block_data` exactly as `ipc.md` / `home.md`. Persist in `home_blocks`. Cache network payloads in `home_cache` with the documented TTLs. Offline returns cached rows with `stale: true`.
 2. Seed default layouts (local five blocks only) the first time a mode is opened. Never auto-insert `source_latest`; after the first source is added, show a dismissible "Show the latest from {name} on Home?" prompt.
-3. Home UI matches RC-03.1: Spotlight hero, Continue, grids/lists, "Customize", edit mode (LISS Sortable handles, remove, config sheet, Add a block sheet, Reset, Done). `#/home` is canonical; `#/discover` aliases it. Nav and ⌘K label is **Home**.
+3. Home UI matches RC-03.1: Spotlight hero, Continue, grids/lists, "Customize", edit mode (LISS Sortable handles, remove, config sheet, Add a block sheet, Reset, Done). `#/Home` is canonical; `#/Discover` aliases it. Nav and ⌘K label is **Home**.
 4. Empty / loading / error states per block. Safety badges on `source_latest` items. Pull-to-refresh or a refresh control bypasses TTL.
 5. Per-mode layouts: switching Anime ⇄ Manga shows that mode's board, not a mixed one.
 

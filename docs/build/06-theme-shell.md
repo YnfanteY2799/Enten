@@ -29,7 +29,8 @@ The app looks like Enten before more screens are filled in: correct FOUC-free th
 7. Splash animation (ensō). Setup with LISS FormStepper and `SetupBackground`. Persist `setupDone`.
 8. Command palette (LISS) with nav, mode, appearance, collapse sidebar, "Sources", "Sync".
 9. Settings → Appearance (live MiniApp + eleven swatches). Settings → Safety controls can be a simple group already (level + scan toggle) bound to `settings.safety`.
-10. Add `tools/check-contrast.ts` for the 44 combinations (11 palettes × 2 bases × 2 modes); run in CI.11. Copy LISS animated components into `src/components/ui/animated/` if they are not already there. Do not change their behaviour.
+10. Add `tools/check-contrast.ts` for the 44 combinations (11 palettes × 2 bases × 2 modes); run in CI (CI is deferred until after the MVP, so run it locally until then).
+11. Copy LISS animated components into `src/components/ui/animated/` if they are not already there. Do not change their behaviour.
 
 ## Acceptance criteria
 
@@ -57,3 +58,7 @@ bunx tsx tools/check-contrast.ts
 ## Done when
 
 FOUC is gone, shell matches RC-03 chrome, Setup and Splash work, contrast CI is green.
+
+## Added in docs v1.0: accessibility slice (F36) and the Setup import entry
+
+Build the F36 rules into every shell component from the start: focus ring (and a strong variant), accessible names and roles, text scale 85–160 % (`accessibility.textScale`), contrast `system|normal|high`, status never by colour alone, reduced transparency. Settings → Appearance → Accessibility exposes the four keys. Setup's welcome step gets an "Import my list" entry that opens the F35 flow (logic is M01). Contract: `docs/reference/polished-features.md` F36.

@@ -12,7 +12,7 @@ Close remaining MVP features: notifications (F10), Settings completeness (F11), 
 
 ## Scope
 
-**In:** the feature list above, QA pass against F1–F32, crash log export, About screen.
+**In:** the feature list above, QA pass against F1–F36, crash log export, About screen.
 
 **Out:** Polished visual rewrite (M14), extra locales (M16), WASM (M17).
 
@@ -30,7 +30,7 @@ Close remaining MVP features: notifications (F10), Settings completeness (F11), 
    - When the user is ready to distribute, they generate the keypair once, keep the private key out of git, and pin the public key in the app. Only then is this task fully closed.
 7. Log export (F22). Rotated logs already at `<app_data>/logs/`.
 8. Weekly automatic backups (last 5) + backup before migration (hook if not done in M01).
-9. Walk F1–F32 and file gaps. F27 stays "no data source, user marker only".
+9. Walk F1–F36 and file gaps. F27 stays "no data source, user marker only".
 
 ## Acceptance criteria
 
@@ -38,7 +38,7 @@ Close remaining MVP features: notifications (F10), Settings completeness (F11), 
 - Incognito series: no history row, no sync write, no title in a system notification.
 - History lists completed units in reverse chronological order, per mode.
 - Update check can be disabled. When enabled, only signed bundles apply.
-- A manual QA checklist for F1–F32 is checked off or has a written gap.
+- A manual QA checklist for F1–F36 is checked off or has a written gap.
 
 ## Tests
 
@@ -55,3 +55,7 @@ cd src-tauri && cargo test
 ## Done when
 
 The desktop app meets the MVP definition in OVERVIEW.md: follow one anime and one manga, receive a safe download, play or read, optional sync. Android beta may still be rough but is not a blocker for a desktop MVP tag unless the user says otherwise.
+
+## Added in docs v1.0: F36 screen-reader pass
+
+Run and record the screen-reader pass (NVDA + Narrator on Windows, VoiceOver on macOS, TalkBack on Android) on Setup, Search, Downloads, Library, Series and Settings, and confirm no clipped labels at 150 % text. The remainder of F36 (reader announcements, keyboard reorder, player controls, axe in CI) is v1.x, `15-perf-a11y.md`.

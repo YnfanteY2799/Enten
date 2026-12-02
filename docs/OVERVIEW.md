@@ -22,7 +22,7 @@ Anime and Manga are separate worlds behind one switch. Each has its own library 
 
 ---
 
-## The screens (RC-03)
+## The screens (RC-04)
 
 Daily loop, in the sidebar (desktop) or the five-tab bar (mobile):
 
@@ -41,9 +41,11 @@ Set up once, check now and then, under **Connections**:
 | Sources 源 | Add a repo or a feed, drag to set priority, watch health |
 | Sync 同期 | Connect AniList / MAL / Kitsu, resolve conflicts |
 
-Plus: Setup (first run, over the koi pond), Series (the showpiece), Reader (manga), a player-launch dialog (anime opens your system player in the MVP), Settings, History, and ⌘/Ctrl+K.
+Below them: **Calendar** 暦 (the season by weekday; manga shows estimated cadence) and **History** 履歴.
 
-Click through them in `design/rc-03/enten-rc03.html`. Screenshots are in `design/rc-03/png/` and indexed in `docs/reference/design-system.md`.
+Plus: Setup (first run, over the koi pond, with Restore from backup), Series (the showpiece, with incognito, release preferences, storage and Get missing), Reader (manga), a player-launch dialog (anime opens your system player in the MVP), Settings (18 groups, including **Security & privacy**, F33), the notification centre (bell), the lock screen, the updater, and ⌘/Ctrl+K.
+
+Click through them in `design/rc-04/enten-rc04.html`. Screenshots are in `design/rc-04/png/`, and `design/rc-04/README.md` maps every feature (F1–F33) to a route and a screenshot. RC-03.1 stays in `design/rc-03/` as history.
 
 ---
 
@@ -51,7 +53,7 @@ Click through them in `design/rc-03/enten-rc03.html`. Screenshots are in `design
 
 ```mermaid
 flowchart LR
-  UI["React UI\nRC-03 + LISS + Motion"]
+  UI["React UI\nRC-04 + LISS + Motion"]
   IPC["Tauri commands\nand events"]
   CORE["Rust core"]
   UI <--> IPC
@@ -139,15 +141,18 @@ The important split: **the extension never touches the file.** The Safety Check 
 
 ## MVP vs Polished, at a glance
 
-| | MVP | Polished (v1.x) |
-|---|---|---|
-| Platforms | Desktop + Android beta | iOS plan; LAN remote |
-| Sources | Tier 1 manifests, user-added repos | `enten-source` CLI, repo template, WASM |
-| Safety | File-list check + Defender / macOS quarantine | ClamAV, blocklist feed, revocation list |
-| Watching / reading | System player + built-in manga reader | Built-in libmpv player |
-| Home | Configurable blocks from library + source latest (F32) | Tracker blocks, more layouts, shareable layouts |
-| Sync, rules, library | Yes | Collections, cleanup, yearly recap |
-| Languages / updates | English + Spanish, signed updater | More locales, beta channel |
+| | MVP | Season 2 (v1.x) | Polished 1.0 (approved wave) |
+|---|---|---|---|
+| Platforms | Desktop + Android beta | iOS plan; LAN remote (F41) | Travel packs (F59), remote engine (F62), household profiles (F63) |
+| Sources | Tier 1 manifests, user-added repos | `enten-source` CLI, repo template, WASM | Create Source builder (F58), permission audit |
+| Safety | File-list check + Defender / macOS quarantine | ClamAV, blocklist feed, revocation list | Repair re-checks every file (F60) |
+| Watching / reading | System player + built-in manga reader | Built-in libmpv player (F37) | Skip intro, auto-play, subtitles, capture, watch party, spoiler shield; reader image tools, bookmarks |
+| Home | Configurable blocks from library + source latest (F32) | Tracker blocks, more layouts, shareable layouts | Catch-up plan and recommendations blocks |
+| Sync, rules, library | Yes, plus list import (F35), open-in-Enten + drop folder (F3) | Collections, cleanup, yearly recap | Relation map, anime↔manga link-up, journal, characters, discover from screenshot |
+| Languages / updates | English + Spanish, signed updater | More locales, beta channel | |
+| Accessibility | F36 basics (text size, contrast, focus, names) | F36 finished | |
+
+Full list, order and dependencies: `docs/human/ROADMAP-PHASES.md`; contracts: `docs/reference/polished-features.md`.
 
 The build order in `docs/build/` puts the Rust foundation **before** the pretty shell. The earlier scaffold already had a router and a theme; the theme wiring is buggy, and `lib.rs` is still the Tauri `greet` template. An agent must fix hygiene and storage first, not jump to Home.
 
@@ -162,7 +167,7 @@ flowchart TB
   BL[docs/build/M00…M22 — do these in order]
   RF[docs/reference/ — contracts]
   HU[docs/human/ — readable SPEC, roadmaps, EXTENSIONS]
-  DE[design/rc-03/ — what it should look like]
+  DE[design/rc-04/ — what it should look like]
   OV --> AG
   AG --> BL
   BL --> RF
@@ -178,7 +183,7 @@ flowchart TB
 | Week-by-week plan in a friendlier voice | `docs/human/ROADMAP-MVP.md` and `ROADMAP-POLISHED.md` |
 | An agent to start building | `AGENTS.md` + `docs/build/00-repo-hygiene.md` |
 | Exact tables, commands, tokens | `docs/reference/` |
-| To click the design | `design/rc-03/enten-rc03.html` |
+| To click the design | `design/rc-04/enten-rc04.html` |
 
 ---
 
@@ -188,8 +193,10 @@ flowchart TB
 - Enten ships with **no sources** and has **no official repo**.
 - Local-first: one SQLite file, `settings.json`, secrets in the OS keychain, no Enten server.
 - Safety is F31, in the app core, default level **Balanced**.
-- MVP player is an external app (mpv / IINA / VLC / MPC). libmpv is Polished.
-- Design is RC-03. Do not redesign mid-build. Use LISS motion components and `motion/react`. Do not add `tw-animate-css`.
+- MVP player is an external app (mpv / IINA / VLC / MPC). The built-in libmpv player is F37 (v1.x) and gates F42–F47.
+- **docs v1.0 scope rule:** the MVP is F1–F36. F37–F63 are approved and specified (`docs/reference/polished-features.md`) but not scheduled; do not build them during the MVP.
+- Design is RC-04 (RC-03.1 look, every feature working). Do not redesign mid-build.
+- Mihon compatibility (F34) is in the v0.9 spec (`docs/reference/mihon-compat.md`): shared IDs, `.tachibk` backups, repo index, tracker IDs. Enten does not run Mihon APKs. Use LISS motion components and `motion/react`. Do not add `tw-animate-css`.
 - Theme tokens live in `docs/reference/globals.css`.
 
 Open questions that only you can close are listed at the bottom of `AGENTS.md`.

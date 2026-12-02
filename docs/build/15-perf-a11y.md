@@ -35,3 +35,7 @@ Manual a11y pass + `bun run typecheck` + `cargo test`.
 ## Done when
 
 Roadmap 第二章 "Done when" is met or gaps are explicit.
+
+## Added in docs v1.0: finish F36
+
+Complete the F36 items not in the MVP slice: reader announcements (page change, chapter end), keyboard parity for Sortable reorder, accessible player controls and subtitle size once F37 exists, and an automated axe pass in CI. Contract: `docs/reference/polished-features.md` F36.

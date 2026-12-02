@@ -82,4 +82,4 @@ See `ipc.md`. Commands: `home_list_blocks`, `home_save_layout`, `home_reset_layo
 
 ## Prototype vs product
 
-The clickable HTML at `design/rc-03/enten-rc03.html` (RC-03.1) persists layouts in `localStorage` key `enten-rc03-home` via zustand. Product persistence is SQLite `home_blocks`. Routes: `#/home` is canonical; `#/discover` remains an alias so old deep links and screenshots keep working. The nav label is **Home**.
+The clickable HTML at `design/rc-04/enten-rc04.html` (RC-04; earlier `design/rc-03/enten-rc03.html`, RC-03.1) persists layouts in `localStorage` key `enten-rc03-home` via zustand. Product persistence is SQLite `home_blocks`. Routes: `#/home` is canonical; `#/discover` remains an alias so old deep links and screenshots keep working. The nav label is **Home**.

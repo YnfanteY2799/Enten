@@ -35,3 +35,7 @@ Two-device manual test + unit tests.
 ## Done when
 
 Roadmap 第六章 "Done when" is met.
+
+## Feature numbers (docs v1.0)
+
+Feature number **F41** (docs v1.0). Its protocol is reused by F62's optional headless-engine mode (Polished 1.0).

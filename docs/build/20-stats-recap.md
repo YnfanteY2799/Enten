@@ -35,3 +35,7 @@ Aggregator tests with fixture histories.
 ## Done when
 
 Roadmap 第七章 "Done when" is met.
+
+## Feature numbers (docs v1.0)
+
+Feature number **F38** (docs v1.0): per mode, local-only card render, incognito excluded; table `stats_daily` (draft in `schema-v4-polished-draft.sql`).

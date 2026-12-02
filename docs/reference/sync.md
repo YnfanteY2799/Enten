@@ -29,3 +29,5 @@ UI: `#/Sync` with accounts, mapping, behaviour, activity, conflicts. Series page
 See `ipc.md`: `sync_connect`, `sync_disconnect`, `sync_now`, `sync_resolve`, `sync_accounts`, events `enten:sync-auth`, `enten:sync-event`.
 
 Metadata (search matching, Home, calendar) uses **AniList anonymously** and does not require a Sync account. Cache 24 h in `series.metadata_at`.
+
+A Mihon / Aniyomi `.tachibk` (F34) carries `BackupTracking.syncId` (1=MAL, 2=AniList, 3=Kitsu) and `mediaId`. Import attaches those to the series so F15 writes hit the same remote row. See `mihon-compat.md` §4.

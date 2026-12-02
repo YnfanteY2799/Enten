@@ -1,5 +1,7 @@
 # Enten: from MVP to Polished (v1.x)
 
+> **docs v1.0:** this page is **Season 2 (v1.x)**. The approved feature wave that completes the product (arcs 10–15, "Polished 1.0") and the dependency map are in **[ROADMAP-PHASES.md](ROADMAP-PHASES.md)**. The arcs below now carry feature numbers: Arc 2 also finishes **F36**, Arc 5 is **F37**, Arc 6 is **F41**, Arc 7 is **F38**, Arc 8 is **F39 + F40**.
+
 > **TL;DR** The MVP works. Season 2 makes it *delightful*:
 > - every screen gets the full RC-03 treatment
 > - it gets faster and more accessible, in more languages, with smoother updates
@@ -59,6 +61,8 @@ gantt
 
 - [ ] **Home, Polished (F32 extras):** tracker blocks (trending, seasonal, plan-to-watch / currently), more layouts, optional block resize, and a way to export / share a layout (no official gallery required)
 ## 第二章 · Arc 2: "Feather-light" (performance + accessibility)
+
+*Feature numbers: finishes **F36** (accessibility): reader announcements, keyboard reorder, axe in CI.*
 **≈ 2 weeks** · *1.2*
 
 > **TL;DR** Make it feel instant and usable by everyone: keyboard, screen readers, big text, reduced motion.
@@ -109,6 +113,8 @@ gantt
 ---
 
 ## 第五章 · Arc 5: "Silver Screen" (built-in libmpv player)
+
+*Feature number: **F37** (built-in player). Gate for F42–F47 in Polished 1.0.*
 **≈ 4 weeks** · *1.4, the big one*
 
 > **TL;DR** Watch inside Enten with a player that knows anime: it remembers your audio and subtitle choice per series, skips intros, and does Anime4K upscaling. External players stay supported.
@@ -126,6 +132,8 @@ gantt
 ---
 
 ## 第六章 · Arc 6: "Remote Control" (mobile remote over LAN)
+
+*Feature number: **F41**. Its protocol is also the base of the optional headless-engine mode of F62.*
 **≈ 2.5 weeks** · *1.5*
 
 > **TL;DR** Your phone becomes a remote for desktop Enten: browse, queue, pause and check progress from the couch. It's LAN only, paired with a QR code, and there's still no server.
@@ -140,6 +148,8 @@ gantt
 ---
 
 ## 第七章 · Arc 7: "Year in Review" (statistics + yearly recap)
+
+*Feature number: **F38**.*
 **≈ 1.5 weeks** · *1.6, the fun one*
 
 > **TL;DR** How many hours of anime, how many chapters, your top genres, groups and streaks, plus a yearly recap card that's made locally and shared only if you want to.
@@ -154,6 +164,8 @@ gantt
 ---
 
 ## 第八章 · Arc 8: "Shelves & Tidying" (collections + cleanup tools)
+
+*Feature numbers: **F39** (collections, tags, custom lists) and **F40** (duplicate and quality cleanup).*
 **≈ 2 weeks** · *1.7*
 
 > **TL;DR** Organize your way with collections and tags, and let Enten find duplicates and lower-quality copies to free space.
@@ -181,15 +193,30 @@ gantt
 
 ---
 
+## 第十〜十五章 · Polished 1.0 (approved, after Season 2)
+
+Yassett approved every proposed feature on 2 Dec 2026. They are ordered, with dependencies and rough sizes, in **[ROADMAP-PHASES.md](ROADMAP-PHASES.md)**; each has a contract in [`polished-features.md`](../reference/polished-features.md).
+
+| Arc | Name | Features |
+|---|---|---|
+| 10 | **Many Hands** | F63 household profiles (first, because it touches every query) |
+| 11 | **Know Your Shelf** | F54 relation map, F53 anime↔manga link-up, F55 characters & voice actors, F48 alerts, F28 chart + trailers + `.ics`, F46 spoiler shield, F51 time estimates + catch-up plan, F52 journal, F57 recommendations |
+| 12 | **On Screen** (needs the Arc 5 player) | F44 subtitles, F42 skip intro/credits, F27 canon-only, F43 next-up, F45 capture, F56 discover from a screenshot, F47 watch party |
+| 13 | **Reader Craft** (parallel) | F8 modes, F7 volume covers, F49 image tools, F50 bookmarks |
+| 14 | **Plumbing & Power** | F61 hardlink/reflink, F60 repair, F25 group trust, F29 presets, F10 phone push, F14 permission audit, F59 travel pack, F62 remote engine |
+| 15 | **Open Workshop II** | F58 Create Source builder (last) |
+
 ## いつか · Someday (no promises, lots of love)
 - **Light novels:** an EPUB reader, as its own mode or a manga sub-mode
-- **Watch parties:** peer-to-peer playback sync with friends
 - **Streaming while downloading:** sequential pieces + the built-in player
 - **Debrid services:** for people who use them
 - **WASM source plugins**, fully on (once Arc 4's flag graduates)
 - **Private-tracker logins** per source
-- **Custom covers** per series, and **subtitle downloads**
+- **Custom covers** per series, **subtitle downloads**, and **Kitsu list import**
+- **Suwayomi bridge** (F34, manga only)
+
+*Promoted out of Someday on 2 Dec 2026: watch parties (now F47) and the Create Source builder (now F58).*
 
 **Still never:** hosted content, bundled sources, an Enten cloud, telemetry. (See [SPEC.md](SPEC.md) §20.)
 
-*完. The full technical details live in [SPEC-technical.md](SPEC-technical.md). The MVP plan is in [ROADMAP-MVP.md](ROADMAP-MVP.md).*
+*完. The full technical details live in [SPEC-technical.md](../reference/SPEC-technical.md). The MVP plan is in [ROADMAP-MVP.md](ROADMAP-MVP.md).*

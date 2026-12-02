@@ -47,3 +47,7 @@ cd src-tauri && cargo test engine::
 ## Done when
 
 Inspect, add, pause, resume, remove, and stats events work against the engine trait and, if the environment allows, against librqbit.
+
+## Added in docs v1.0: open-in-Enten + drop folder (F3, MVP, S)
+
+Contract: `docs/reference/polished-features.md` F3 (open-in-Enten + drop folder). Register the `magnet:` scheme and `.torrent` type **only when the user opts in**; hand off through the existing single-instance path; show the Add sheet with the F31 Safety result **before anything starts**; watch one optional folder (size-stable for 2 s, ≤ 10 MB torrents, magnets ≤ 8 KB). Table: `intake_items` in `docs/reference/schema-v4-mvp-additions.sql`. Android intent filters land in M12. Do not add other v1.0 features here.

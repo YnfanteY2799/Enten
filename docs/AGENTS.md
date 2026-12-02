@@ -14,7 +14,7 @@ The repo is a **scaffold**, not a greenfield app. Do not throw it away. Do not s
 
 Enten is a local-first Tauri 2 app that finds, downloads, files and opens anime and manga from user-added torrent sources. Success for the MVP: a new user follows one anime and one manga in under two minutes, and the next release downloads, is safety-checked, filed, and ready to play or read with no extra clicks.
 
-Canonical design: RC-03 (`design/rc-03/` in this docs package). Canonical contracts: `docs/reference/`.
+Canonical design: **RC-04** (`design/rc-04/` in this docs package: `enten-rc04.html`, PNGs, and a README coverage table mapping every F1–F33 to a route and screenshot). RC-04 keeps the RC-03.1 visual language and makes every feature clickable; `design/rc-03/` is history. Where a build doc says "match RC-03", match RC-04. Canonical contracts: `docs/reference/`. **F34 Mihon compatibility** is specified in `docs/reference/mihon-compat.md` (v0.9); there is not yet an RC-04 screen for it.
 
 ---
 
@@ -27,13 +27,15 @@ MUST:
 3. **No built-in sources.** The shipped app contains zero manifests, zero repo URLs, and no Nyaa. The first-class MVP path is **local import** (a manifest file or a local folder repo, plus dev hot reload). A pasted RSS/Torznab URL also works. Remote signed repos are supported architecture, not a requirement. Do not publish, bundle, or document a public Nyaa repo. Test with fixtures, a local file, a user-pasted feed, or a local Jackett/Prowlarr.
 4. **Local-first. No Enten server.** No accounts, no telemetry, no cloud backup, no official catalogue, no analytics that leave the device.
 5. **Secrets stay in the OS keychain.** Never write tokens or API keys to SQLite, `settings.json`, logs, or crash reports. Store only a `secret_ref`.
-6. **Design-first.** Match RC-03. Use the owner's LISS animated components (copy them into the repo if needed). Do not change LISS component behaviour.
+6. **Design-first.** Match RC-04 (same look as RC-03.1). Use the owner's LISS animated components (copy them into the repo if needed). Do not change LISS component behaviour.
 7. **Motion is `motion/react` only.** MUST NOT add or import `tw-animate-css`.
 8. **Theme tokens** come from `docs/reference/globals.css` (already missing `tw-animate-css`; includes all eleven palettes). Copy into the app as `src/css/globals.css` (replace the current theme file; the repo's file is currently `src/css/app.css`, imported as `@/css/app.css`, so keep that lowercase name if you do not rename it).
 9. **Accessibility.** All 44 base × palette × mode combinations (11 palettes × 2 bases × 2 modes) MUST pass WCAG AA. Honour `prefers-reduced-motion` (instant sidebar, no bloom, no ambient drift, no `--primary` fade).
 10. **IP rules.** No official service logos (Nyaa, MAL, AniList, Kitsu, etc.). No copyrighted character art in the product UI; the characters strip uses initials + a silhouette. Mock data only in tests and screenshots you generate.
 11. **Safety is core (F31).** Extensions MUST NOT scan or touch downloaded files. The Safety Check runs for every source.
 12. **Do not invent APIs** for Windows Defender, AMSI, Gatekeeper, ClamAV, or Play Protect. Use only what `docs/reference/safety.md` specifies.
+13. **MVP scope is F1–F36 (docs v1.0).** F37–F63 and the polished extensions to F7, F8, F10, F14, F25, F27, F28, F29 are specified in `docs/reference/polished-features.md` but are **not scheduled**: do not implement, stub or add dependencies for them (libmpv, iroh, ffmpeg, upscaling models, ntfy clients, profiles) during the MVP milestones. The only v1.0 additions inside the MVP are open-in-Enten + the drop folder (F3), F35 and the F36 slice; the only schema for them is `docs/reference/schema-v4-mvp-additions.sql` (migration 0004).
+14. **Optional third-party calls** (AniSkip, trace.moe, SauceNAO, ntfy, iroh relays, trailer embeds, model downloads) must be listed in the network ledger (`polished-features.md` §3), **off or click-to-confirm by default**, and silent for incognito series. No new Enten-run service, ever.
 
 ---
 
@@ -172,7 +174,7 @@ Frontend MUST import Rust work only through `@tauri-apps/api` (`invoke`, `listen
 - **DB writes:** never await another `Db::write` from inside a write job, including across `tokio::spawn`. Same-task re-entry is rejected; a spawned child that the job awaits deadlocks the writer.
 - **TypeScript:** strict mode. Shared DTO types in `src/types/` MUST match the Rust serde structs (same field names, `camelCase` on the wire via `#[serde(rename_all = "camelCase")]`).
 - **IPC names** are the strings in `docs/reference/ipc.md`. MUST NOT invent parallel names. Add a new command only if a milestone says so, and update `ipc.md` in the same change.
-- **Router:** `createHashRouter` at **module scope** in `src/App.tsx` (or `src/router.tsx`). App routes are PascalCase: `#/Discover`, `#/Search`, `#/Library`, `#/Downloads`, `#/Following`, `#/Sources`, `#/Sync`, `#/Series/:id`, `#/Read/:id`, `#/Settings`, `#/Setup`, `#/Splash`, `#/History`. The RC-03 HTML prototype keeps its own lowercase hashes, so deep links into the prototype stay lowercase.
+- **Router:** `createHashRouter` at **module scope** in `src/App.tsx` (or `src/router.tsx`). App routes are PascalCase: `#/Home` (canonical; `#/Discover` aliases it), `#/Search`, `#/Library`, `#/Downloads`, `#/Following`, `#/Sources`, `#/Sync`, `#/Series/:id`, `#/Read/:id`, `#/Settings`, `#/Setup`, `#/Splash`, `#/History`. The RC-03 HTML prototype keeps its own lowercase hashes, so deep links into the prototype stay lowercase.
 - **Prefs / FOUC contract.** Authoritative copy of user prefs is `settings.json` (Rust). For first paint, also mirror `{ base, palette, mode, sidebar }` to `localStorage` key **`enten.ui`**. The inline script in `index.html` MUST:
   1. Read `enten.ui` (ignore any legacy `theme` / `appTheme` keys after a one-time migration).
   2. Set `class="dark"` when base is `dark`, or when base is `system` and `prefers-color-scheme: dark`.
@@ -236,19 +238,19 @@ MVP (do in this order):
 | # | File | Outcome |
 |---|---|---|
 | 00 | `docs/build/00-repo-hygiene.md` | Toolchain, deps, CI, window metadata, router at module scope |
-| 01 | `docs/build/01-storage.md` | SQLite, settings, keychain, backup F18 |
+| 01 | `docs/build/01-storage.md` | SQLite, settings, keychain, backup F18, tracker list import logic F35, migration 0004 |
 | 02 | `docs/build/02-parser.md` | Title parser + 500+ table tests |
 | 03 | `docs/build/03-sources.md` | Manifests, four adapters, aggregation F14 (core) |
-| 04 | `docs/build/04-torrent-engine.md` | librqbit, queue, events F3 |
+| 04 | `docs/build/04-torrent-engine.md` | librqbit, queue, events F3, open-in-Enten handlers + drop folder |
 | 05 | `docs/build/05-safety-check.md` | F31 pipeline, pre- and post-download |
-| 06 | `docs/build/06-theme-shell.md` | Theme FOUC fix, fonts, shell, Setup, ⌘K, F12 F16 F17 |
+| 06 | `docs/build/06-theme-shell.md` | Theme FOUC fix, fonts, shell, Setup (with F35 import entry), ⌘K, F12 F16 F17, F36 accessibility rules |
 | 07 | `docs/build/07-search-downloads.md` | Home (F32) + Search + Downloads UI wired to 03–05, F1 F2 F4 |
 | 08 | `docs/build/08-library-series-playback.md` | Library, Series, external player F6 F7 F20 |
 | 09 | `docs/build/09-rules-scheduling.md` | Following, prefs, calendar, bandwidth F5 F25 F26 F28 F29 |
 | 10 | `docs/build/10-reader.md` | Manga reader F8 |
 | 11 | `docs/build/11-sync.md` | AniList / MAL / Kitsu F15 |
 | 12 | `docs/build/12-android.md` | Android beta F24 |
-| 13 | `docs/build/13-mvp-polish.md` | i18n ES, updater, notifications, storage UI, incognito, F10 F11 F19 F21 F22 F23 F30 |
+| 13 | `docs/build/13-mvp-polish.md` | i18n ES, updater, notifications, storage UI, incognito, F10 F11 F19 F21 F22 F23 F30, F36 screen-reader pass |
 
 Polished (only after MVP):
 
@@ -263,6 +265,8 @@ Polished (only after MVP):
 | 20 | `docs/build/20-stats-recap.md` | Year in Review |
 | 21 | `docs/build/21-collections-cleanup.md` | Shelves & Tidying |
 | 22 | `docs/build/22-ios-plan.md` | Across the Sea (plan, not a rushed App Store build) |
+
+Polished 1.0 (approved 2 Dec 2026; **no build docs yet**): arcs 10–15 in `docs/human/ROADMAP-PHASES.md` (profiles → metadata and local intelligence → on-screen features → reader craft → plumbing → Create Source). Each arc gets its build docs (and an RC-05 design pass) when it is scheduled. Until then, `docs/reference/polished-features.md` is the contract and nothing in it is built.
 
 ---
 

@@ -13,9 +13,9 @@ The default way to add a source during development, and a supported path forever
 
 A pasted RSS / Torznab URL (`sources_add_feed`) still works. Adding a *remote* signed repo by URL is supported architecture, but it is not required to use Enten, and nothing in MVP assumes a public catalogue exists.
 
-## Remote repos (architecture)
+## Remote repos (architecture, F34)
 
-Signed `index.min.json` (ed25519 + sha256) remains the way a *community* can later share sources. Implement verification in M03 so the path exists. Do not ship a default repo URL. Do not write walkthroughs that publish a Nyaa manifest (or any specific index) to a public host.
+Remote catalogues use a Keiyoushi-style **`index.pb`** (gzip protobuf) or `index.json`. Enten reads `resources.entenUrl` + `entenSha256` and ignores `apkUrl`. One index may serve Mihon and Enten; see `mihon-compat.md` §5. Signed Enten-only `index.min.json` (ed25519 + sha256) remains valid, and is still what a local folder repo and `enten-source build-index` produce. Implement verification in M03 so the path exists. Do not ship a default repo URL. Do not write walkthroughs that publish a Nyaa manifest (or any specific index) to a public host.
 
 
 ## Rules
@@ -53,7 +53,7 @@ File: `schema/examples/community.nyaa-si.json`.
 
 ## Repos
 
-- Index file: `index.min.json`, schema `repo-index.v1.json`.
+- Remote index: `index.pb` / `index.json` (F34). Local / Enten-only index: `index.min.json`, schema `repo-index.v1.json`.
 - On add: TOFU-pin `publicKey`. Later fetches MUST verify ed25519 over JCS (RFC 8785). A changed key is a hard error unless `nextPublicKey` was announced.
 - Manifest sha256 MUST match the index entry.
 - Unsigned repos: allowed after an explicit confirm (`confirmUnsigned`). Show an "unsigned" badge. Confirm again on every install.

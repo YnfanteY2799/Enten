@@ -35,3 +35,7 @@ Desktop manual play + `cargo test`.
 ## Done when
 
 Roadmap 第五章 "Done when" is met and the license decision is written down.
+
+## Feature numbers (docs v1.0)
+
+Feature number **F37** (docs v1.0). This milestone gates the Polished 1.0 on-screen features F42 skip, F43 auto-play, F44 subtitles, F45 capture and F47 watch party (`docs/reference/polished-features.md`); keep the series-prefs table (`series_prefs`) and chapter/marker hooks in mind, but build none of those features here.

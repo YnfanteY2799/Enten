@@ -16,7 +16,7 @@ Every screen has the same finish as the Series page: Ambient levels, motion, emp
 
 ## Tasks
 
-1. Compare each screen to `design/rc-03/png/` and close gaps.
+1. Compare each screen to `design/rc-04/png/` and close gaps.
 2. Motion audit against design-system.md; reduced motion still instant.
 3. Re-run `tools/check-contrast.ts`. Add a screenshot script if useful; do not commit copyrighted art.
 

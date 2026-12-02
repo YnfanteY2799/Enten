@@ -47,3 +47,7 @@ cd src-tauri && cargo test
 ## Done when
 
 A debug APK installs, completes Setup, and shows mode-scoped Home/Search/Library/Downloads/Following. Known emulator gaps are written down, not hidden.
+
+## Added in docs v1.0
+
+Add the Android intent filters for F3 open-in-Enten (`ACTION_VIEW` on `magnet:` and `application/x-bittorrent`, `ACTION_SEND` of text containing a magnet), registered only when the user opts in. Verify TalkBack on the F36 screens.

@@ -1,8 +1,8 @@
 # Enten: the road to the MVP
 
-> **TL;DR** Eight "episodes", about **16–17 weeks** for one focused developer. At the end, Enten is a **usable desktop app (Windows, macOS, Linux) plus an Android beta**. You can add your own sources, follow anime and manga, have new releases download and file themselves, then watch them in your player or read them in the built-in reader, with progress synced to AniList, MAL or Kitsu. Everything stays on your disk.
+> **TL;DR** Eight "episodes", about **16–17 weeks** for one focused developer, **plus about 4–5 weeks** for the three small additions in docs v1.0 (open-in-Enten + drop folder, F35 tracker list import, the F36 accessibility slice). At the end, Enten is a **usable desktop app (Windows, macOS, Linux) plus an Android beta**. You can add your own sources, follow anime and manga, have new releases download and file themselves, then watch them in your player or read them in the built-in reader, with progress synced to AniList, MAL or Kitsu. Everything stays on your disk.
 
-*Durations are rough and assume one person working full time on it. Dates in the chart are illustrative (week 1 = whenever you start). The feature numbers (F1–F32) point to [SPEC.md](SPEC.md) §19 and the acceptance criteria in [SPEC-technical.md](SPEC-technical.md).*
+*Durations are rough and assume one person working full time on it. Dates in the chart are illustrative (week 1 = whenever you start). The feature numbers (F1–F36) point to [SPEC.md](SPEC.md) §19 and the acceptance criteria in [SPEC-technical.md](../reference/SPEC-technical.md).*
 
 ```mermaid
 gantt
@@ -23,7 +23,7 @@ gantt
 ```
 
 **The rules of the road**
-- **Design is done.** RC-03 is the reference for every screen. Build to it, and don't redesign mid-flight.
+- **Design is done.** RC-04 is the reference for every screen (`design/rc-04/`, RC-03.1 look with every feature working). Build to it, and don't redesign mid-flight.
 - **Each episode ends with something you can actually use,** even if it's ugly underneath.
 - **"Done" means the acceptance criteria pass,** not "the code compiles".
 - **The app never ships a source.** Test with your own feeds, a local Jackett/Prowlarr, or the fictional `*.example` fixtures.
@@ -54,6 +54,7 @@ gantt
 - [ ] Rate limiter, ETag caching and backoff per host
 - [ ] AniList client (metadata, cache with a 24 h TTL)
 - [ ] Backup & restore (F18) via `VACUUM INTO`
+- [ ] **Tracker list import logic (F35, added in docs v1.0):** AniList username/account and MyAnimeList XML, preview + non-destructive merge + undo, sharing the matcher with F34
 
 **Definition of done:** the parser and aggregation tests are green in CI; a backup round-trip (export → wipe → import) is byte-for-byte equivalent in content; no secret ever appears in the db or the logs.
 
@@ -82,6 +83,8 @@ gantt
 - [ ] **Configurable Home (F32):** per-mode boards, Customize / edit mode, local blocks, and "latest from a source" after you import one. (Tracker-filled blocks wait for Polished.)
 - [ ] **Local sources:** import a manifest file or a folder on disk; pasted RSS/Torznab still works. No public catalogue.
 - [ ] ⌘K palette + keyboard basics (F13)
+- [ ] **Open-in-Enten + drop folder (F3, added in docs v1.0):** opt-in `magnet:` / `.torrent` handlers, a watched drop folder with an Inbox; the Add sheet shows the Safety result before anything starts
+- [ ] **Accessibility rules from the first screen (F36 slice, added in docs v1.0):** focus ring, accessible names, text scale 85–160 %, contrast option
 
 **Definition of done:** a fresh install → setup → add a feed → search → download completes in under 2 minutes; every screen so far matches RC-03 in both modes, light and dark.
 
@@ -202,12 +205,13 @@ gantt
 - [ ] i18n: EN + ES with ICU messages, a lint rule against hard-coded strings, pseudo-locale QA (F23)
 - [ ] Tauri updater with signed bundles; stable channel (F22). Signing keys are only needed when you distribute builds; local dev can ship the UI fail-closed
 - [ ] Log rotation, local crash capture, redacted "Export logs"
+- [ ] **F36 screen-reader pass** (NVDA/Narrator, VoiceOver, TalkBack) on Setup, Search, Downloads, Library, Series and Settings; no clipped labels at 150 % text
 - [ ] QA of the 44 palette × base × mode combinations, keyboard-only pass, reduced motion
 - [ ] Perf budgets: ≤ 1.5 s startup, ≤ 200 MB idle, 60 fps lists
 - [ ] Installers for Windows, macOS and Linux, plus the Android APK; the legal note everywhere it belongs
 
 **Definition of done (the MVP):**
-- ✅ All of **F1–F30** meet their acceptance criteria.
+- ✅ All of **F1–F36** meet their acceptance criteria (F36 is the accessibility *slice*; F34's Suwayomi bridge is not MVP).
 - ✅ A brand-new user follows one anime + one manga in **under 2 minutes**, and the next release lands with **zero** further input.
 - ✅ The Android beta passes its long-batch test.
 - ✅ No telemetry, no bundled sources, no secret in any file outside the keychain.

@@ -2,7 +2,7 @@
 
 *How sources get made, how a community keeps them, and where the virus check actually belongs.*
 
-> **Companion to SPEC v0.7 · RC-03.1 · Nov 27, 2026 · owner: Yassett Jimenez**
+> **Companion to SPEC v1.0.1 · RC-04 · Dec 2, 2026 · owner: Yassett Jimenez**
 > This is the readable version of the extension model and the Safety Check. The contracts (manifest schema, repo index, CLI, WASM sketch) still live in **[SPEC-technical.md](../reference/SPEC-technical.md) §6 and §18** and **[schema/](../reference/schema/)**. When this file *refines* the spec, it says so, and [§9](#9-what-this-changes-in-the-spec) lists the sections to update.
 > Also: **[SPEC.md](SPEC.md)** · **[ROADMAP-MVP.md](ROADMAP-MVP.md)** · **[ROADMAP-POLISHED.md](ROADMAP-POLISHED.md)**
 > Agent-ready contracts and build order: **[../../AGENTS.md](../../AGENTS.md)** · `docs/reference/safety.md` · `docs/build/05-safety-check.md`
@@ -33,6 +33,7 @@
 7. [When it gets built](#7-when-it-gets-built)
 8. [Questions you are probably asking](#8-questions-you-are-probably-asking)
 9. [What this changes in the SPEC](#9-what-this-changes-in-the-spec)
+10. [Mihon compatibility (F34)](#10-mihon-compatibility-f34)
 
 ---
 
@@ -60,7 +61,7 @@
 | Platform | Android | Windows, macOS, Linux, then Android; iOS later and carefully |
 | What you install | A signed APK of Kotlin code | A signed JSON manifest (Tier 1), or later a WASM module (Tier 2) |
 | How much it can do | Runs inside the app, with broad access | Returns search results and metadata only. No files, no torrent engine, no keychain except its own settings |
-| Catalogue format | `index.pb` (and older JSON) | Signed `index.min.json` (ed25519, already in the spec) |
+| Catalogue format | `index.pb` (gzip protobuf; older `index.min.json` is now a placeholder) | The same `index.pb` / `index.json` for remote repos (F34), with an Enten package URL next to any APK URL so one index can serve both apps. Local repos still use signed `index.min.json` (ed25519) |
 | iOS | Not applicable | Apple does not let App Store apps load extra native code. Declarative manifests still work; WASM on iOS is a later, interpreter-only problem |
 
 The Mihon model is right for a Kotlin-on-Android reader. It is the wrong packaging for a cross-platform torrent client. The *ecosystem* shape — empty app, community repos, you don't maintain every site — is the part worth copying.
@@ -533,7 +534,7 @@ Tell the user, keep the allowlist and the quarantine, and do not pretend a scan 
 
 ## 9. What this changes in the SPEC
 
-> **TL;DR** Nothing here undoes SPEC v0.7. A few sections should grow so the Safety Check, Nyaa-ready RSS mapping, and community hygiene are official. Until they do, this file is the source of truth for those additions.
+> **TL;DR** F31 (Safety Check), F32, F33 and **F34 (Mihon compatibility)** are now in SPEC v0.9 and `docs/reference/`. This section is the historical v0.7 punch list; prefer the technical spec if a sentence disagrees.
 
 **Already consistent (no change needed, just point here):**
 
@@ -562,3 +563,22 @@ Until that pass lands, treat a conflict this way: the contracts in SPEC-technica
 ---
 
 おしまい
+
+---
+
+## 10. Mihon compatibility (F34)
+
+> **TL;DR** Enten should feel familiar to someone coming from Mihon, but it will not run Mihon extensions. What we share: source IDs, backup files, repo index shape, and tracker IDs. The contract is [`docs/reference/mihon-compat.md`](../reference/mihon-compat.md).
+
+**We do not run their APKs.** Mihon extensions are Kotlin Android packages. Enten is Tauri on the desktop (and later Android). Running them would mean shipping a Java runtime, which is what Suwayomi-Server already does. That is an optional, later bridge for manga only, and the user runs that server themselves.
+
+**What we do in v1**
+
+1. **The same source ID.** Mihon numbers a source from the MD5 of `name/lang/versionId` (first 8 bytes, sign bit cleared). Enten uses that formula too. If you have "XAnime" in both apps, it is the same id, and a backup maps with no questions.
+2. **Backup import and export.** Settings → Backup (and Setup → Restore) can read a Mihon `.tachibk` and an Aniyomi backup (anime included). Mapping is automatic: same id, then name and language, then the series URL, and only then a "pick the source" step. Enten can also write a `.tachibk` that current Mihon can read, so one library can live in both apps. Media, passwords and APKs are never in the file. Live progress after that first import is the trackers you already use (AniList, MAL, Kitsu).
+3. **The same kind of repo index.** A remote catalogue is a Keiyoushi-style `index.pb` (and a readable `index.json`). Each entry can point at a Mihon APK *and* an Enten package. Maintainers can publish both from one index. Enten still never ships a default repo URL, and it will not download an APK. A folder of sources you are writing still uses Enten's own `index.min.json`.
+
+**Later:** if you already run Suwayomi-Server, Enten can treat it as one more manga source and search through it. That is how someone could reach Mihon extensions without Enten containing any of them.
+
+A built-in **Create Source** wizard for non-developers is now approved as **F58** (Polished 1.0, the last arc): templates, a sandboxed click-to-pick selector tool, a live test panel, declarative output only, and no AI. Contract: [`docs/reference/polished-features.md`](../reference/polished-features.md) F58.
+

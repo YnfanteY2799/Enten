@@ -1,8 +1,16 @@
-# Enten: MVP spec
+# Enten: spec (MVP + polished)
 
 *円点 (en-ten): a circle and a point. The mark is an ensō, a circle drawn in one brush stroke, with a vermilion point at its center: the loop of following a series, and the one new episode or chapter that just landed.*
-Version 0.7 (design RC-03.1) · Nov 27, 2026 · Owner: Yassett Jimenez
+Version 1.0.1 (design RC-04 for F1–F33; F34+ have no prototype yet) · Dec 2, 2026 · Owner: Yassett Jimenez
 
+> **What changed in 1.0.1 (2 Dec 2026).** Merged Yassett's own edits to the repo docs (`MERGE-NOTES.md`): **eleven palettes** (44 designed combinations), **PascalCase app routes** (the prototype keeps lowercase hashes), **runtime-checked sqlx** (no `.sqlx/` cache), **CI deferred until after the MVP**, and the `schema-v1/v2/v3` fixes (path collation, per-mode MAL/Kitsu ids, revive/replace triggers, index changes).
+>
+> **What changed in 1.0 (2 Dec 2026).** Yassett approved **every** feature idea for the polished version of Enten. They are now in the spec: **F35–F63** (22 new features and the numbering of five existing v1.x items) plus **nine extensions to existing features** (F3, F7, F8, F10, F14, F25, F27, F28, F29). The **MVP grows by only three small items**: open-in-Enten and the drop folder (inside F3), **F35 tracker list import**, and the **F36 accessibility slice**. Everything else sits in v1.x or *Polished 1.0*. The contracts (value, acceptance, data, external APIs with their terms and limits, privacy, effort, phase) are in **`docs/reference/polished-features.md`**, the draft schema in `schema-v4-polished-draft.sql`, the settings keys in `settings.schema.json`, and the phase order and dependency map in `docs/human/ROADMAP-PHASES.md`. Agents must not build F37+ during the MVP milestones.
+>
+> **What changed in 0.9 (2 Dec 2026).** **F34 Mihon compatibility.** Enten does not run Mihon APKs. It does share Mihon's source-ID formula, import and export `.tachibk` backups (and Aniyomi anime backups) with automatic source mapping, use a Keiyoushi-style `index.pb` as the remote extension catalogue (entries may point at Enten packages so one index can serve both apps), and match tracker IDs so AniList / MAL / Kitsu stay in sync. A Suwayomi-Server bridge is documented as post-MVP, manga only. Agents follow `docs/reference/mihon-compat.md`.
+>
+> **What changed in 0.8 (29 Nov 2026).** Design RC-04: every F-entry has a working screen, dialog or state in the prototype (`design/rc-04/`). New **F33 Security & privacy** (app lock, session incognito, secure screen, hide 18+) with its own Settings group and `settings.schema.json` keys. §14 now lists 18 groups.
+>
 > **What changed in 0.7 (27 Nov 2026).** Configurable Home (F32) and local-first sources. The clickable prototype is RC-03.1 (same visual language as RC-03, with a block-based Home and edit mode).
 > - **F31 Safety Check:** pre-download file-list inspection (librqbit metadata-only), quarantine folder, magic-byte type check, OS scanner hand-off on desktop (Windows Defender `MpCmdRun -Scan -ScanType 3 -File`; macOS `com.apple.quarantine`). Default policy Balanced. Agents follow `docs/reference/safety.md`.
 > - **F32 Configurable Home:** per-mode block layouts, edit mode, SQLite `home_blocks` / `home_cache`. Agents follow `docs/reference/home.md`. Local source import is a first-class MVP path (`sources.md`).
@@ -168,45 +176,49 @@ export type SetupBackgroundProps = {
 7. **Read.** From Up Next or the chapter list, open the built-in reader (`10`/`11`). Progress saves per page; passing the threshold marks the chapter read and queues tracker updates.
 8. **Track.** Sync → Connect AniList, MAL or Kitsu (system browser) → map anime and manga to services → progress updates after the threshold. Conflicts wait in Sync → Conflicts (§12).
 9. **Manage transfers.** Downloads (`04-downloads`): pause/resume, remove (with or without files), select files, watch the piece map.
-10. **Back up and restore.** Settings → Backup → Export creates a `.enten-backup` file. On a new machine, Setup → "Restore from backup", or Settings → Backup → Import. Secrets are not in the file, so trackers and Torznab keys ask to reconnect (F18).
+10. **Back up and restore.** Settings → Backup → Export creates a `.enten-backup` file. On a new machine, Setup → "Restore from backup", or Settings → Backup → Import. Secrets are not in the file, so trackers and Torznab keys ask to reconnect (F18). A Mihon or Aniyomi `.tachibk` is imported through the same screen (F34), with automatic source mapping.
 
 ## 5. Feature list
 
-### MVP: must have
+### MVP: must have (F1–F36)
 | # | Feature | Acceptance criteria |
 |---|---|---|
 | F1 | **Search** (anime + manga) | Query returns parsed results from enabled sources in < 2 s (p50, warm). The current mode picks the source categories (no per-screen toggle). Filters: resolution, group, subtitle language, trusted only, episodes/batches, sort (seeders, size, date). Each row shows group, parsed episode/chapter/volume range, quality tags, size, seeders/leechers, age. Selecting a row shows the raw name, parsed fields, info hash, file list and save path. |
 | F2 | **Series matching** | Every result is matched to an AniList entry with a confidence score. Matches ≥ 0.85 auto-link; lower ones show "Pick series" with the top 5 candidates. The user can override, and the override persists per normalized title. |
-| F3 | **Download engine** | See §8. Add a magnet or a .torrent from search, a paste or a file drop. |
+| F3 | **Download engine** | See §8. Add a magnet or a .torrent from search, a paste or a file drop.  **Open-in-Enten + drop folder (MVP, S):** opt-in `magnet:` and `.torrent` handlers (desktop, and Android share), a watched drop folder with an Inbox, and the Add sheet shows the Safety Check before anything starts (`polished-features.md` F3). |
 | F4 | **Downloads screen** | Tabs: All / Downloading / Queued / Paused / Seeding / Completed. Each row: progress, done/total, down/up, peers/seeds, ETA, controls. Global stats with a 60 s speed sparkline. Detail panel: files (with checkboxes), piece map, peers, trackers. Updates ≥ 1×/s without jank. |
 | F5 | **Following + rules** | See §9. Per-series enable toggle, next-release ETA, dry run, Run now. |
 | F6 | **Library** | One library per mode, separate folders (anime: cover grid; manga: shelf list); tabs Watching/Reading · Finished · Up next; filters (unwatched/unread, downloaded, completed); sort; per-item progress. Scans the folders on launch and on file-system change (debounced 2 s). Files added by hand are picked up and matched. |
-| F7 | **Series detail** | Anime: an episode list with states *watched / in progress / on disk / downloading / available / missing*, the best available release per missing episode, and "Get missing". Manga: chapters grouped as "not yet in a volume" plus volumes, with states *read / reading / new / on disk / available*. Both show the rule summary, folder, synopsis and the linked adaptation or source work. |
-| F8 | **Manga reader** | See §11. |
+| F7 | **Series detail** | Anime: an episode list with states *watched / in progress / on disk / downloading / available / missing*, the best available release per missing episode, and "Get missing". Manga: chapters grouped as "not yet in a volume" plus volumes, with states *read / reading / new / on disk / available*. Both show the rule summary, folder, synopsis and the linked adaptation or source work.  *Polished 1.0:* manga **volume covers** extracted locally from the archive (F7 volume view). |
+| F8 | **Manga reader** | See §11.  *Polished 1.0:* mode and direction remembered per series and auto-detected (F8 reader modes); image tools are F49, bookmarks F50. |
 | F9 | **Home art direction** | The visual language of Home: a hero spotlight (often the current "Continue" item), New from Following (last 48 h, live download state), this-week schedule (AniList `airingSchedule` for anime, estimated cadence for manga), and optional seasonal strip. The *arrangement* of these as user-editable blocks is F32. |
-| F10 | **Notifications** | See §13. |
+| F10 | **Notifications** | See §13.  *Polished 1.0:* optional phone push through the user's own ntfy (F10 phone push); new-season and movie alerts are F48. |
 | F11 | **Settings** | See §14. |
 | F12 | **Theming + mode** | Light / Dark / System × the eleven palettes (朱 Shu, 藍 Ai, 抹茶 Matcha, 桜 Sakura, 金墨 Kinzumi, Jazz, Jazz Night, Tokyo, Tokyo Jazz, Tokyo Night, Tokyo Jazz Night), each with an anime and a manga ink (§16.1). All 44 base × palette × mode combinations pass WCAG AA (checked in CI). Changes apply live, with no reload, and persist before first paint. The anime/manga mode switch re-inks the accent and swaps all content (§3.1). |
 | F13 | **Keyboard** (desktop) | ⌘/Ctrl-K command bar (search titles, jump to series, actions, Connections, sidebar). J/K moves through lists, Enter opens, Space pauses/resumes a download, Esc closes, ⌘/Ctrl-B toggles the sidebar. Reader: ←/→, J/K, N for next chapter, F for fullscreen. |
-| F14 | **Sources** (§6, §18) | Enten ships with zero sources. The user can add a repository URL, install, update and uninstall plugins, or add an RSS/Torznab feed that only saves after a passing Test. Per mode: drag to set priority, toggle, a detail sheet with trusted-only / min seeders / auto-download. Health refreshes every 15 min. Search fans out in parallel and merges by infohash (§6.5). NSFW plugins stay hidden until the user opts in. An unsigned repo needs an explicit confirm. |
-| F15 | **Sync / tracking** (§12) | Connect AniList, MAL and Kitsu via the system browser, with tokens in the keychain. Per-mode mapping, a primary tracker, a 70/80/90 % threshold, two-way or push-only, private mode. Writes are queued offline and retried. Conflicts follow §12.5 and are resolvable in one click. The series-page tracking chip edits status, progress and score. Disconnecting deletes the tokens and keeps local data. |
+| F14 | **Sources** (§6, §18, F34) | Enten ships with zero sources. The user can add a repository URL (remote catalogues use a Keiyoushi-style `index.pb` / `index.json`; local folders still use `index.min.json`), install, update and uninstall plugins, or add an RSS/Torznab feed that only saves after a passing Test. Per mode: drag to set priority, toggle, a detail sheet with trusted-only / min seeders / auto-download. Health refreshes every 15 min. Search fans out in parallel and merges by infohash (§6.5). NSFW plugins stay hidden until the user opts in. An unsigned repo needs an explicit confirm.  *Polished 1.0:* a per-source **permission audit** log and an Activity tab (F14 permission audit); the Create Source builder is F58. |
+| F15 | **Sync / tracking** (§12, F34) | Connect AniList, MAL and Kitsu via the system browser, with tokens in the keychain. Mihon/Aniyomi tracker ids (1=MAL, 2=AniList, 3=Kitsu) and `mediaId` values imported from a `.tachibk` attach to the same remote rows. Per-mode mapping, a primary tracker, a 70/80/90 % threshold, two-way or push-only, private mode. Writes are queued offline and retried. Conflicts follow §12.5 and are resolvable in one click. The series-page tracking chip edits status, progress and score. Disconnecting deletes the tokens and keeps local data. |
 | F16 | **Setup (first run)** (§3.5) | Six steps, each skippable as a whole. It works fully offline, and the sources step is optional. "Restore from backup" is offered on the welcome step. "Run setup again" (Settings → General) re-runs it without touching the library, rules or sources unless the user changes them. |
 | F17 | **Collapsible sidebar** (§3.2) | 248 ↔ 76 px with a spring (instant under reduced motion). Toggle with the button, ⌘/Ctrl-B or ⌘K. The state persists. The rail shows tooltips with shortcuts, the compact mode toggle, the mini transfer ring and badges as dots. The Reader always uses the rail without changing the saved preference. |
-| F18 | **Backup & restore** (§17.5) | Export writes a `.enten-backup` (zip: `enten.db` snapshot via `VACUUM INTO`, `settings.json`, `manifest.json` with app/schema version and a sha256 per entry). It contains **no secrets** (tokens, API keys, signing keys) and no media. Import validates the checksums and the schema version, migrates older backups forward, shows a summary (series, rules, sources, history counts) before replacing anything, and keeps the previous db as `enten.db.pre-restore` until the next launch. Auto-backup: off / daily / weekly (default weekly), to a user-picked folder, keeping the last N (default 5). A restore on a new machine asks to re-enter tracker logins and Torznab keys. Acceptance: export → wipe app data → import restores identical library, progress, history, rules, sources and settings. |
+| F18 | **Backup & restore** (§17.5) | Export writes a `.enten-backup` (zip: `enten.db` snapshot via `VACUUM INTO`, `settings.json`, `manifest.json` with app/schema version and a sha256 per entry). It contains **no secrets** (tokens, API keys, signing keys) and no media. Import validates the checksums and the schema version, migrates older backups forward, shows a summary (series, rules, sources, history counts) before replacing anything, and keeps the previous db as `enten.db.pre-restore` until the next launch. Auto-backup: off / daily / weekly (default weekly), to a user-picked folder, keeping the last N (default 5). A restore on a new machine asks to re-enter tracker logins and Torznab keys. **Mihon / Aniyomi `.tachibk` import and export are F34**, a separate path next to this one (not a zip, no Enten checksum manifest). Acceptance: export → wipe app data → import restores identical library, progress, history, rules, sources and settings. |
 | F19 | **History** | A new screen (sidebar: under Library as a tab, and in ⌘K "History"). It shows a reverse-chronological list per mode of watched episodes and read chapters with time, progress and device, grouped by day. Actions: resume, remove one entry, clear a range, and pause history. Incognito series (F30) never appear. Kept for 365 days by default (configurable / forever). Acceptance: finishing an episode adds exactly one entry; rewatching adds a new entry and increments the rewatch count. |
 | F20 | **Anime watch progress** (§5.1) | Per player and platform, Enten launches the player and follows playback through a real control channel where one exists. Otherwise it falls back to a timed prompt. Progress is saved at ≥ 5 s granularity; "watched" fires at the threshold (default 85 %, or at the start of the ending when chapters say so). Resume opens at the saved position. Acceptance: with mpv, VLC and MPC-HC on Windows, and mpv on Linux/macOS, closing the player at 90 % marks the episode watched without any prompt. |
 | F21 | **Storage management** | Per-series and per-mode disk usage (Settings → Storage and a series-page footer), sorted by size. Rules: auto-delete *N days after watched/read* (off / 1 / 7 / 30), *keep last N unwatched*, *never delete favourites*, and seeding finishes first (honours ratio/hours) unless the disk is low. Deleting goes to the OS trash where available. A "free up space" assistant suggests watched, superseded (F25) and duplicate files with their sizes. Acceptance: nothing is deleted without either an enabled rule or a confirm, and every deletion is logged in History → Storage. |
 | F22 | **App self-update + logs** | Desktop: the Tauri updater plugin with signed update bundles (Tauri signing key; the public key is pinned in the app). Stable and beta channels; check on launch plus every 24 h; "Restart to update" with release notes. It never auto-installs during active downloads. Android: update notice only (store or sideload). **Logs:** rotating files (10 × 5 MB) with levels; crash reports are captured locally (panic hook + JS error boundary) and **never sent automatically**. Settings → Advanced → "Export logs" builds a zip with tokens, API keys, file paths under the user's home and search queries redacted. |
 | F23 | **Languages (i18n)** | English and Spanish at launch. All UI strings use ICU MessageFormat (plurals, select for mode words such as episode/chapter, gender-neutral). Catalogs live in `locales/{en,es}.json`. Dates, numbers and sizes are localized via `Intl`. The language follows the OS, with an override in Settings → General. Acceptance: no hard-coded UI strings (a lint rule); pseudo-locale QA shows no clipped labels on every screen; native titles and romaji remain untranslated. |
 | F24 | **Android platform** (§15, §17.2) | Media goes to a folder picked through the Storage Access Framework (persisted URI permission). Downloads write to app-specific storage and move into the SAF tree on completion. Active transfers run in a `dataSync` foreground service with a progress notification. Android 15's ~6 h/24 h `dataSync` limit is handled via `onTimeout` → checkpoint → resume through WorkManager when allowed. Rule polling uses WorkManager (≥ 15 min). Options: Wi-Fi only, charging only. POST_NOTIFICATIONS is requested on Android 13+. Acceptance: a 20 GB batch completes across several FGS windows without corruption or duplicate pieces. |
-| F25 | **Release preferences + auto-upgrade** | Each series can override the global preferences: group order, resolution, codec, audio (dual-audio on/off), subtitle language, batch policy. **Auto-upgrade:** a `v2` from the same group, a higher-preference group, or a BD release (configurable "upgrade to BD when it appears") replaces the existing file within the window (default 6 h for v2 / group; BD: up to 180 days after the finale). The old file goes to trash after the new one verifies. Upgrades never repeat for the same unit + quality tier. Acceptance: a v2 arriving 2 h later replaces v1 once; the history and progress of that episode are kept. |
+| F25 | **Release preferences + auto-upgrade** | Each series can override the global preferences: group order, resolution, codec, audio (dual-audio on/off), subtitle language, batch policy. **Auto-upgrade:** a `v2` from the same group, a higher-preference group, or a BD release (configurable "upgrade to BD when it appears") replaces the existing file within the window (default 6 h for v2 / group; BD: up to 180 days after the finale). The old file goes to trash after the new one verifies. Upgrades never repeat for the same unit + quality tier. Acceptance: a v2 arriving 2 h later replaces v1 once; the history and progress of that episode are kept.  *Polished 1.0:* a **group-trust suggestion** computed from the user's own history, suggestion only (F25 group trust). |
 | F26 | **Smart Up Next** | Per mode: the next unwatched/unread unit for each in-progress series, ordered by recency of activity with followed-and-new first. "Ready" (on disk), "downloading" and "not yet out" states. Finished-and-idle series fall off after 30 days. It skips units marked filler/recap if the user enabled skipping (F27). It lives on Home (the Continue block) and in the tray/menu-bar menu. Acceptance: finishing E27 when E28 is on disk puts E28 first within 1 s. |
-| F27 | **Filler / recap markers** — *needs a data source* | AniList and the trackers do **not** expose per-episode filler or recap flags, so Enten does not invent an API. Markers come from (a) the user (mark an episode filler / recap / mixed), or (b) an **optional community list** the user adds by URL, with the same trust model as source repos (signed JSON, `{anilistId: {filler:[…], recap:[…], mixed:[…]}}`), shown with its provenance. Recap heuristics from release names (e.g. "Recap", 総集編) can only *suggest*, never set. With no data, no markers are shown. Options: hide or skip filler in Up Next, and dim it in the episode grid. |
-| F28 | **Seasonal calendar** | A Home block, tab or page per season (Winter/Spring/Summer/Fall) built from AniList `Page.media(season, seasonYear, type: ANIME)` and `airingSchedules`. A week view in local time with a day/time per show, and "Follow" on each card, which creates a rule from defaults. Filters: format (TV/ONA/movie), genre, "only shows my sources have". Manga mode shows an estimated release cadence for followed series instead. Acceptance: following from the calendar creates a working rule and the show appears in Following → week strip. |
-| F29 | **Bandwidth schedules** | Weekly grid (30-min cells) with three states: full / limited (alt speeds) / paused, plus "pause while a game or full-screen app runs" (desktop, optional), "pause on metered networks" and "pause on battery below N %". Takes effect within 1 s of a boundary; the current state shows in the sidebar ring tooltip. Acceptance: a schedule edge mid-download changes the rate without restarting torrents. |
+| F27 | **Filler / recap markers** — *needs a data source* | AniList and the trackers do **not** expose per-episode filler or recap flags, so Enten does not invent an API. Markers come from (a) the user (mark an episode filler / recap / mixed), or (b) an **optional community list** the user adds by URL, with the same trust model as source repos (signed JSON, `{anilistId: {filler:[…], recap:[…], mixed:[…]}}`), shown with its provenance. Recap heuristics from release names (e.g. "Recap", 総集編) can only *suggest*, never set. With no data, no markers are shown. Options: hide or skip filler in Up Next, and dim it in the episode grid.  *Polished 1.0:* a **Filler guide** strip and **canon-only mode** (F27 filler guide), still without any invented data source. |
+| F28 | **Seasonal calendar** | A Home block, tab or page per season (Winter/Spring/Summer/Fall) built from AniList `Page.media(season, seasonYear, type: ANIME)` and `airingSchedules`. A week view in local time with a day/time per show, and "Follow" on each card, which creates a rule from defaults. Filters: format (TV/ONA/movie), genre, "only shows my sources have". Manga mode shows an estimated release cadence for followed series instead. Acceptance: following from the calendar creates a working rule and the show appears in Following → week strip.  *Polished 1.0:* a ranked **seasonal chart** with click-to-load trailers and Add-to-Planning, plus **`.ics` export** per mode (F28 chart). |
+| F29 | **Bandwidth schedules** | Weekly grid (30-min cells) with three states: full / limited (alt speeds) / paused, plus "pause while a game or full-screen app runs" (desktop, optional), "pause on metered networks" and "pause on battery below N %". Takes effect within 1 s of a boundary; the current state shows in the sidebar ring tooltip. Acceptance: a schedule edge mid-download changes the rate without restarting torrents.  *Polished 1.0:* presets **Night only** and **Unmetered only**, and **limit instead of pause** while gaming (F29 presets). |
 | F30 | **Per-series incognito** | Toggle on the series page (and globally from the tray for a session). When on: no tracker writes, no history entries, hidden from Up Next and Home "Continue"; local progress is still kept, so resume works. Covers can be blurred in Library. An eye-slash badge marks incognito series. Turning it off asks whether to push the current progress to trackers. Acceptance: with incognito on, the sync queue receives zero items for that series. |
 | F31 | **Safety Check** (`docs/reference/safety.md`) | Every torrent, from every source, is inspected before the payload is fetched (`list_only` metadata). Balanced (default) deselects executables, double extensions (e.g. `ep01.mkv.exe`), codec-pack/installer names, and mode/type mismatches; warns on archives and size anomalies; blocks those in Strict. Files download into a quarantine folder. After download: magic-byte type check (MZ is always a fail); Windows Defender via `MpCmdRun.exe -Scan -ScanType 3 -File` when available; macOS sets `com.apple.quarantine`. Missing scanner → `scan_unavailable`, never a silent pass. Level Off still never auto-opens non-media. Extensions MUST NOT implement scanning. Settings → Safety. Downloads show badges. ClamAV, blocklists and revocation are Polished. |
 | F32 | **Configurable Home** (`docs/reference/home.md`) | Per-mode Home built from blocks (hero, continue, followed_new, source_latest, recently_downloaded, airing_today). Edit mode: add / remove / reorder (LISS Sortable), config sheet, reset to default. First run is local-data blocks only, plus "Add a block". Source and tracker blocks after the user adds a source or connects a tracker (tracker fill is Polished). Layouts persist in `home_blocks`; network results cache in `home_cache`. Safety badges on source items. |
+| F33 | **Security & privacy** (§14) | App lock: biometrics (Windows Hello / Touch ID / Android BiometricPrompt) with a PIN fallback, "lock after" Immediately / 1 / 5 / 15 min of inactivity or backgrounding, and "Lock now" (⌘K, tray). Session **incognito**: pauses history and tracker writes for every series until turned off, with a visible indicator in the shell (sidebar badge, mobile top bar); per-series incognito stays F30. **Hide content in the app switcher / secure screen** (Android `FLAG_SECURE`; desktop blurs the window when it loses focus or is captured by the OS switcher). **Hide 18+ sources** from Sources, Search and Home (they stay installed). Blur covers of incognito series in Library. The PIN is stored as an Argon2id hash in the OS keychain, never in `settings.json` or backups; biometrics never leave the OS. Acceptance: with lock on and "after 1 min", 61 s of inactivity shows the lock screen and no series title is readable behind it; with session incognito on, the history table and the sync queue receive zero rows. |
+| F34 | **Mihon compatibility** (`docs/reference/mihon-compat.md`) | Enten does not load Mihon or Aniyomi APKs and does not ship a JVM. **(1) Shared source IDs.** Enten stores `sources.mihon_id` using Mihon's `HttpSource.generateId`: MD5 of UTF-8 `"${name.lowercase()}/$lang/$versionId"`, first 8 bytes as a big-endian Long, sign bit cleared (`AND Long.MAX_VALUE`). Fixture: `Example`/`en`/`1` → `4851548778462321757`. **(2) `.tachibk` import and export (MVP).** Read gzip protobuf backups from Mihon (manga) and Aniyomi (anime; current fields 501–503 and legacy 3/4/103). Map sources automatically: same id, then name+lang, then entry URL, then a manual Pick source step (remembered). Write a `.tachibk` Mihon 0.21 can read (fields 1, 2, 101) and an Aniyomi flavour with 5xx anime blocks. Progress, bookmarks, history, categories and tracker links round-trip. No media, no secrets, no APKs. Mihon 0.21 is the last major version officially restoring this format; a successor format is a later extension. **(3) Repo format.** The Keiyoushi-style `index.pb` (gzip protobuf `Index`) plus `index.json` is the remote distribution mechanism. Extension entries may carry `resources.entenUrl` + `entenSha256` (new fields Mihon ignores) pointing at an Enten package, and `resources.apkUrl` for Mihon, so one index can serve both apps. `sources[].id` is the shared Long. Local folder repos still use Enten's `index.min.json` (`repo-index.v1.json`). Enten never downloads APKs and ships no default repo URL. **(4) Trackers (MVP).** `BackupTracking.syncId` 1=MAL, 2=AniList, 3=Kitsu attach to F15 via `mediaId`, so live progress stays on the same remote row. Other syncIds are stored, not connected in the MVP. **(5) Suwayomi-Server bridge (post-MVP, manga only).** Optional adapter to a user-run local server (`POST /api/graphql`: search, chapters, pages). Enten does not start or bundle the server. Acceptance: the fixture id above matches a unit test; import of a fixture `.tachibk` whose sources share ids with the test sources restores library, chapter/episode progress and MAL/AniList links with no prompt; export is readable as Mihon gzip protobuf; a source renamed in Enten but keeping `mihon_id` still maps.  |
+| F35 | **Tracker list import** (`polished-features.md`) | Import an AniList list (by public username or the connected account) or a MyAnimeList export file into the matching mode, with a preview, a non-destructive merge (progress = max, fill-only status/score), no fake history rows, and an Undo backed by `enten.db.pre-import`. Anime and manga never merge. Shares matching and mapping with F34 and `sync_mappings`. |
+| F36 | **Accessibility** (MVP slice; finished in v1.x) | Text size 85–160 %, contrast system/normal/high, visible focus and logical tab order, accessible names and roles on every control, live-region announcements, status never by colour alone, reduced motion and transparency honoured, and a screen-reader pass on Setup, Search, Downloads, Library, Series and Settings. Acceptance: no clipped labels at 150 % text; every interactive element reachable and operable by keyboard. Remaining items (reader announcements, keyboard reorder, player controls, axe in CI) are in v1.x. |
 
 ### 5.1 Watch-progress strategy (F20)
 Enten does not ship a video player in the MVP; it drives the user's player. The table lists the control channel per player. *Verify the exact flags against each player's current docs during M3; versions change.*
@@ -223,8 +235,43 @@ Enten does not ship a video player in the MVP; it drives the user's player. The 
 
 Rules: every channel binds to localhost only with a per-launch secret where the player supports one. Polling stops when the player exits. Progress writes are debounced (5 s) and only the final state is sent to trackers.
 
-### 5.2 Later
-See §19 Roadmap.
+### 5.2 After the MVP
+
+Everything below is approved for the polished version (2 Dec 2026) but is **not** MVP. Full contracts: `docs/reference/polished-features.md`. Order and dependencies: `docs/human/ROADMAP-PHASES.md`. Effort S/M/L.
+
+| # | Feature | Mode | Phase | Effort |
+|---|---|---|---|---|
+| F37 | **Built-in player (libmpv)**: tracks, shaders, same progress pipeline as F20 | anime | v1.x | L |
+| F38 | **Statistics + yearly recap** with a locally rendered shareable card | both | v1.x | M |
+| F39 | **Collections, tags, custom lists** (optional AniList custom-list mapping) | both | v1.x | M |
+| F40 | **Duplicate & quality cleanup** (works with F21, F25) | both | v1.x | M |
+| F41 | **Mobile remote over LAN** (QR pairing, Noise, no relay) | both | v1.x | L |
+| F42 | **Skip intro & credits**: file chapters, user markers, AniSkip (opt-in), local detection | anime | Polished 1.0 | M |
+| F43 | **Next-up: auto-play + pre-fetch** of the next episodes/chapters | both | Polished 1.0 | M |
+| F44 | **Subtitle tools**: style, timing offset, full ASS, remembered audio/sub language | anime | Polished 1.0 | M |
+| F45 | **Screenshot, clip & GIF** from the player | anime | Polished 1.0 | M |
+| F46 | **Spoiler shield**: hide unseen titles, thumbnails, synopses | both | Polished 1.0 | S |
+| F47 | **Watch party**: synced playback over a share code, each plays a local copy | anime | Polished 1.0 | L |
+| F48 | **New season & movie alerts** | both | Polished 1.0 | S |
+| F49 | **Reader image tools**: border crop, letterbox, sharpen/upscale, night invert | manga | Polished 1.0 | M |
+| F50 | **Bookmarks & panel notes** gallery | manga | Polished 1.0 | M |
+| F51 | **Time estimates & catch-up plan** (includes manga read-time) | both | Polished 1.0 | S |
+| F52 | **Journal: ratings & reviews** (optional tracker notes sync) | both | Polished 1.0 | M |
+| F53 | **Anime ↔ manga link-up** ("continue from chapter X"; libraries never mix) | both | Polished 1.0 | M |
+| F54 | **Relation map** in watch order | both | Polished 1.0 | M |
+| F55 | **Characters & voice actors** (initials + silhouette per AGENTS rule 10) | both | Polished 1.0 | M |
+| F56 | **Discover from screenshot / panel** (trace.moe; manga experimental) | both | Polished 1.0 | M |
+| F57 | **Local recommendations** | both | Polished 1.0 | M |
+| F58 | **Create Source builder** (declarative, AI-free, last wave) | both | Polished 1.0 | L |
+| F59 | **Travel / offline pack** | both | Polished 1.0 | M |
+| F60 | **Repair missing files** | both | Polished 1.0 | S |
+| F61 | **Efficient filing** (hardlink / reflink) | both | Polished 1.0 | M |
+| F62 | **Remote engine / seedbox** (qBittorrent, Transmission, headless daemon) | both | Polished 1.0 | L |
+| F63 | **Household profiles** (schedule first in Polished) | both | Polished 1.0 | L |
+
+**Merged into existing features (no new ID):** F3 open-in-Enten + drop folder (**MVP**), F7 volume covers, F8 reader modes, F10 phone push, F14 permission audit, F25 group trust, F27 filler guide + canon-only, F28 chart + trailers + `.ics`, F29 presets (all others Polished 1.0). Each is appended to that feature's row above and specified in `polished-features.md` §2.7.
+
+Still *Later* (not approved): Suwayomi bridge (F34), light novels, streaming while downloading, debrid, WASM source plugins, per-source logins, custom covers, subtitle download, Kitsu list import. See §19.
 
 ## 6. Sources (user-managed, Mihon-style)
 
@@ -564,26 +611,30 @@ A conflict exists when a field changed **both** locally and remotely since the l
 | App update ready (F22) | On | "Enten 1.0.3 is ready, restart to update" |
 | Backup failed (F18) | On | Opens Settings → Backup |
 | Disk space low (< 5 GB) | On | Pauses the queue |
+| *Polished 1.0:* a sequel, movie or air date was announced for a followed series (F48) | On | "A sequel to Frieren was announced": Follow / Dismiss; none for incognito series |
 
-Use the Tauri notification plugin on desktop and Android. Grouped per series; quiet hours supported; incognito series (F30) never show titles in system notifications. An in-app bell lists the last 50 events (stored in `notifications`, §17.4). All texts are localized (F23).
+Use the Tauri notification plugin on desktop and Android. *Polished 1.0 (F10):* the same events can also go to the user's own ntfy topic (off by default, no titles unless enabled). Grouped per series; quiet hours supported; incognito series (F30) never show titles in system notifications. An in-app bell lists the last 50 events (stored in `notifications`, §17.4). All texts are localized (F23).
 
 ## 14. Settings (`07-settings`)
 
-Accordion groups, in order. Changes save live.
+Groups, in order (desktop: a sticky group index with one panel per group, `#/settings?g=<id>`; mobile: a list that opens one page per group, Mihon style). Changes save live. The mode rule applies: anime shows **Playback**, manga shows **Reader**, never both.
 - **General:** language (System / English / Español, F23), open Enten in (last / anime / manga), launch at login, close to tray, **Run setup again** (F16).
 - **Appearance:** base Light / Dark / System; **palette** 朱 Shu · 藍 Ai · 抹茶 Matcha · 桜 Sakura · 金墨 Kinzumi · Jazz · Jazz Night · Tokyo · Tokyo Jazz · Tokyo Night · Tokyo Jazz Night with a live preview (F12); density Comfortable / Compact; show native titles; reduce motion (follows the OS by default); sidebar starts collapsed (F17).
 - **Sources & sync:** links to **Sources (源)** and **Sync (同期)**, with live counts ("3 anime sources on · 1 failing", "AniList + MAL · 2 conflicts"). The settings themselves live on those screens; this is the mobile path to them (§3.2).
 - **<Mode> downloads:** folders for anime and manga (SAF picker on Android), queue size, seeding limits, delete .torrent after add, per-mode release preference defaults (F25).
 - **Safety (F31):** level Strict / Balanced (default) / Off, plus "scan when available". See `docs/reference/safety.md` and `settings.schema.json`.
-- **Bandwidth:** global limits, alt speeds, the weekly schedule grid, pause on metered / battery (F29).
-- **Library:** templates with a live preview, scan now, **Rebuild library**, prefer volumes, pack image folders to CBZ.
-- **Playback (anime):** player (mpv / IINA / VLC / MPC-HC / other), detect and test the control channel, watched threshold, filler handling (F20, F27).
-- **Reader (manga):** defaults for mode, direction, fit, background and tap zones; read threshold.
+- **Bandwidth:** global limits, alt speeds, the weekly schedule grid, pause on metered / battery (F29). *Polished 1.0:* **Night only** and **Unmetered only** presets, and *limit instead of pause* while gaming.
+- **Library:** templates with a live preview, scan now, **Rebuild library**, prefer volumes, pack image folders to CBZ. *Polished 1.0:* filing mode (move / hardlink / reflink / copy, F61), Repair (F60), travel packs (F59).
+- **Playback (anime):** player (mpv / IINA / VLC / MPC-HC / other), detect and test the control channel, watched threshold, filler handling (F20, F27). *v1.x / Polished 1.0:* built-in player toggle (F37), skip intro/credits (F42), auto-play and pre-fetch (F43), subtitles (F44), capture (F45), canon-only (F27).
+- **Reader (manga):** defaults for mode, direction, fit, background and tap zones; read threshold. *Polished 1.0:* direction *auto* (F8), image tools (F49).
 - **Storage:** disk usage per mode and series, auto-delete rules, "Free up space" (F21).
 - **History:** retention, pause history, clear (F19).
-- **Backup:** Export / Import, auto-backup schedule, folder, keep last N, last backup status (F18).
-- **Notifications:** per event (§13), quiet hours.
-- **Network:** port, UPnP/NAT-PMP, DHT, interface binding / VPN kill-switch, proxy.
+- **Backup:** Export / Import (`.enten-backup`, F18), **Import from Mihon / Aniyomi** and **Export for Mihon / Aniyomi** (`.tachibk`, F34), auto-backup schedule, folder, keep last N, last backup status.
+- **Notifications:** per event (§13), quiet hours. *Polished 1.0:* season/movie alerts (F48), phone push via ntfy (F10).
+- **Network:** port, UPnP/NAT-PMP, DHT, interface binding / VPN kill-switch, proxy. **MVP (F3):** *Open magnet links and .torrent files with Enten* (opt-in) and the **drop folder**. *v1.x / Polished 1.0:* mobile remote (F41), remote engines (F62).
+- **Appearance → Accessibility (F36, MVP slice):** text size, contrast, strong focus, reduce transparency.
+- **Spoilers (F46, Polished 1.0)** and **Profiles (F63, Polished 1.0)** are sections of Security & privacy and General; the **network services ledger** (`polished-features.md` §3, one switch per optional third-party call) is a section of Security & privacy.
+- **Security & privacy (F33):** app lock on/off, unlock with biometrics or PIN, lock after (Immediately / 1 / 5 / 15 min), Lock now; session incognito; hide content in the app switcher / secure screen; hide 18+ sources; blur incognito covers in Library.
 - **Updates:** channel (stable / beta), check now, auto-check on or off (F22).
 - **Advanced:** **Export logs** (redacted), open the data folder, reset settings, reset everything (with a backup first).
 - **About:** version, licences, the legal note (§6.1).
@@ -768,6 +819,9 @@ Everything lives under Tauri's app data dir (`app_data_dir()`), except the media
 - **Timestamps** are stored as INTEGER unix ms (UTC). JSON columns are TEXT checked with `json_valid`.
 
 ### 17.4 Schema (first draft)
+
+> **docs v1.0:** the MVP adds two small tables (`import_runs`, `intake_items`) in `schema-v4-mvp-additions.sql` (migration 0004). Tables for F35–F63 are drafted, not scheduled, in `schema-v4-polished-draft.sql`.
+
 ```sql
 -- 0001_init.sql  ·  Enten schema v1 (draft)
 PRAGMA foreign_keys = ON;
@@ -1104,9 +1158,14 @@ Notes:
   6. Atomically swap the files on the next launch.
   7. Rescan the media folders: paths that no longer exist are marked missing, not deleted.
 - **Automatic backups:** weekly by default, at idle, keeping the last 5, plus one before every schema migration and before every restore.
+- **Mihon / Aniyomi files (F34)** are a different format (gzip protobuf `.tachibk`). Settings → Backup and Setup → Restore accept them on a dedicated path: see `docs/reference/mihon-compat.md` and §17.5.1.
+
+### 17.5.1 Mihon / Aniyomi backups (F34)
+
+`.tachibk` import and export, the source-ID formula, the repo `index.pb` layout, tracker id mapping and the post-MVP Suwayomi bridge are specified in [`mihon-compat.md`](mihon-compat.md). This path is next to F18, not inside the `.enten-backup` zip. Media, secrets and APKs are never in the file.
 
 ### 17.6 What never leaves the device
-Search queries, the source list, library, history and files stay local. Trackers receive only the fields in §12.4 for mapped modes, and nothing for incognito series. AniList metadata requests carry titles/ids only, with no account. The updater sends the app version and platform.
+Search queries, the source list, library, history and files stay local. Trackers receive only the fields in §12.4 for mapped modes, and nothing for incognito series. AniList metadata requests carry titles/ids only, with no account. The updater sends the app version and platform. **Optional third-party calls added in docs v1.0** (AniSkip, trace.moe, SauceNAO, ntfy, an iroh relay, trailer embeds, model downloads, a remote engine) are all **off or click-to-confirm by default**, each has a switch and a description of exactly what it sends, and they are tabulated, with their limits and terms, in `polished-features.md` §3. Incognito series never trigger an optional lookup (cache only).
 
 ## 18. Writing a source (source developer kit)
 
@@ -1321,6 +1380,8 @@ A single Rust binary built from the **same `core::sources` crate as the app**, s
 | `enten-source build-index <dir> --name "…" --out dist/index.min.json [--key …]` | Collects the manifests, checks that ids are unique, writes a minified, sorted, signed index (§18.8), and copies the manifests to `dist/plugins/` |
 
 ### 18.8 Repositories
+Remote community catalogues use the Keiyoushi-style **`index.pb`** (gzip protobuf) described in F34 / `mihon-compat.md` §5. A single index can list Mihon APKs (`resources.apkUrl`) and Enten packages (`resources.entenUrl` + `entenSha256`); Enten never downloads APKs. Local folder repos, the CLI and Enten-only catalogues still use the signed **`index.min.json`** below (`repo-index.v1.json`).
+
 **Repo index** (`index.min.json`, schema `repo-index.v1.json`):
 ```json
 {
@@ -1446,11 +1507,14 @@ Manifest side (validates today; the loader ships later):
 
 ## 19. Roadmap
 
-| Release | Features |
+Phase names are milestone labels, not version numbers; real version numbers are decided at release. Order, dependencies and arcs: `docs/human/ROADMAP-PHASES.md`. Contracts: `docs/reference/polished-features.md`.
+
+| Phase | Features |
 |---|---|
-| **MVP (v1.0)** | F1–F32 (§5), including the desktop Safety Check and Configurable Home |
-| **v1.x** | **Mobile remote over LAN:** pair a phone with the desktop by QR (Noise-encrypted, LAN only, no relay) to browse, queue, pause and see progress. **Built-in player (libmpv):** remembers audio and subtitle tracks per series, skips intro/outro via chapters or user-set markers, Anime4K and other shaders, the same progress pipeline as F20. **Statistics + yearly recap:** hours watched, chapters read, top genres and groups, streaks, a shareable recap card generated locally. **Collections and tags:** user collections across a mode, smart collections from filters. **Duplicate and quality cleanup:** find the same unit in several qualities or groups, keep the best by release prefs, free the rest (works with F21). |
-| **Later** | Light novels (EPUB reader, its own mode or a sub-mode of manga); watch parties (P2P sync of playback); streaming while downloading (sequential piece priority + the built-in player); debrid services; WASM code plugins for sources (§18.9); per-source logins for private trackers; per-series custom covers; subtitle download. |
+| **MVP** | F1–F36 (§5), including the desktop Safety Check, Configurable Home, Security & privacy, Mihon compatibility (backup + ids + tracker mapping + reading `index.pb`; the Suwayomi bridge is post-MVP), **F35 tracker list import**, the **F36 accessibility slice**, and open-in-Enten + drop folder inside F3. |
+| **v1.x ("Season 2")** | Arcs 1–9 of `ROADMAP-POLISHED.md`. Feature numbers: **F37 Built-in player (libmpv)**: remembers audio and subtitle tracks per series, skips intro/outro via chapters or user-set markers, Anime4K and other shaders, the same progress pipeline as F20. **F38 Statistics + yearly recap:** hours watched, chapters read, top genres and groups, streaks, a shareable recap card generated locally. **F39 Collections, tags and custom lists.** **F40 Duplicate and quality cleanup** (works with F21). **F41 Mobile remote over LAN:** pair a phone by QR (Noise-encrypted, LAN only, no relay). Also finishes **F36**. |
+| **Polished 1.0** | The approved feature wave, arcs 10–15: **F63** profiles → **F54, F53, F55, F48, F46, F51, F52, F57** and the F28 chart/`.ics` → **F44, F42, F43, F45, F56, F47** and F27 canon-only (need F37) → **F8, F7, F49, F50** (reader; can run in parallel) → **F61, F60, F59, F62** and F25, F29, F10, F14 additions → **F58 Create Source builder** (last). |
+| **Later** | Suwayomi-Server bridge (F34, manga only); light novels (EPUB reader, its own mode or a sub-mode of manga); streaming while downloading (sequential piece priority + the built-in player); debrid services; WASM code plugins for sources (§18.9); per-source logins for private trackers; per-series custom covers; subtitle download; Kitsu list import. |
 
 ## 20. Out of scope
 
@@ -1459,7 +1523,7 @@ Manifest side (validates today; the loader ships later):
 - An official or curated source repository.
 - **An Enten-run cloud backend**: accounts, cloud sync or cloud backup on our servers. Tracker sync goes through AniList, MAL and Kitsu (§12), and backups are local files (F18).
 - Telemetry or analytics that leave the device.
-- Social features.
+- Social features (feeds, comments, public profiles). **Watch party (F47) is a private, code-based sync session between people the user invites, not a social network;** F63 profiles are local views of one machine, not accounts.
 - DRM'd stores (Kindle, Shonen Jump app).
 - A torrent creation or upload UI.
 - A smart-TV app.
@@ -1469,13 +1533,15 @@ Manifest side (validates today; the loader ships later):
 1. **M1 Core + storage (2.5 wk):**
    - the title parser with tests
    - **`enten.db` schema + sqlx migrations (§17.4)**, settings.json, keychain wrapper
-   - **backup/restore (F18)**
+   - **backup/restore (F18)** and `.tachibk` import/export (F34)
+   - **tracker list import logic (F35)**: AniList username/account and MAL XML, preview + merge + undo, sharing the matcher with F34
    - the manifest loader + rss/torznab/json/**html** adapters + aggregation (§6.5)
    - the AniList client
 2. **M2 Desktop shell + sources (2 wk):**
    - design tokens and the theme engine (F12), app shell + **collapsible sidebar (F17)**
-   - Setup (F16), Sources screen (F14), Search
-   - Downloads wired to librqbit
+   - Setup (F16, with the F35 import entry), Sources screen (F14), Search
+   - Downloads wired to librqbit, **open-in-Enten handlers and the drop folder (F3)**
+   - **accessibility rules from the first screen (F36 slice):** focus, names, text scale, contrast
 3. **M3 Library, series, playback (2.5 wk):**
    - scanner, templates, series pages, Home + **Up Next (F26)**, **History (F19)**
    - **watch progress for mpv / VLC / MPC-HC (F20, §5.1)**
@@ -1497,7 +1563,7 @@ Manifest side (validates today; the loader ships later):
 8. **M7 Polish + release (2 wk):**
    - **i18n EN + ES (F23)**
    - **Tauri updater with signed builds + log export (F22)**
-   - QA of both themes and all 44 palette combinations, keyboard, accessibility, perf budgets, packaging
+   - QA of both themes and all 44 palette combinations, keyboard, **the F36 screen-reader pass**, perf budgets, packaging
 9. **M-SDK (1.5 wk, in parallel from M2):**
    - the `enten-source` CLI (§18.7) on the shared `core::sources` crate
    - publishing the JSON Schemas
