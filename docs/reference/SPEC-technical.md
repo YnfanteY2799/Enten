@@ -1,8 +1,15 @@
 # Enten: spec (MVP + polished)
 
-*円点 (en-ten): a circle and a point. The mark is an ensō, a circle drawn in one brush stroke, with a vermilion point at its center: the loop of following a series, and the one new episode or chapter that just landed.*
-Version 1.0.1 (design RC-04 for F1–F33; F34+ have no prototype yet) · Dec 2, 2026 · Owner: Yassett Jimenez
+*淵天 (en-ten): the deep and the sky. The mark is an ensō, a circle drawn in one brush stroke, with a vermilion point at its center: the loop of following a series, and the one new episode or chapter that just landed.*
+Version 1.3 (design RC-08 covers F1–F79; RC-07 / RC-06 for unchanged screens) · Dec 3, 2026 · Owner: Yassett Jimenez
 
+> **What changed in 1.3 (3 Dec 2026).** No new IDs. Yassett's decisions are recorded: F73–F79 phases accepted (`ROADMAP-PHASES.md` §4.1), **F73 SeaDex opt-in / off by default**, **F76 filler data from own marks + user-added community lists**, **QuickJS approved for F65**; still open: F67–F70 in the MVP. Design **RC-08** (`design/rc-08/`): Stats (F78) redesigned story-first, Calendar (F77) with Timeline / art Week / cover Month / poster Season / Agenda, the **ink-tide** mode transition, and four palettes (Frieren Night, Journey Night, Akira, Akira Night) → 17.
+>
+> **What changed in 1.2 (3 Dec 2026).** Seven new IDs agreed with Yassett, prototyped in **RC-07** (`design/rc-07/`): **F73** SeaDex best-release picks (badges, auto-download preference, upgrade hints; `releases.moe`), **F74** season planner (extends F28), **F75** franchise watch order (extends F54), **F76** filler/canon guide with skip-filler (extends F27; community lists only, nothing bundled), **F77** calendar week/month/season views, countdowns, group delays, `.ics`, manga chapter schedule (extends F28), **F78** stats profile merging local + AniList/MAL/Kitsu (extends F38), **F79** direct source (JKAnime example) on the Series page (extends F64–F66). Also a richer Series page, **Frieren v2** and the new **Journey 旅路** palette (17 palettes, 68 AA combinations, contrast in `design/rc-08/contrast-rc8.md`). Contracts: `polished-features.md` §2.9; data: `schema-v6-planner-stats-draft.sql`; network calls: `polished-features.md` §3.
+
+> **What changed in 1.1 (3 Dec 2026).** Nine new features agreed with Yassett, prototyped in **RC-06** (`design/rc-06/`): **F64** DDL sources (manifest), **F65** script sources (sandboxed JS), **F66** host resolvers — all download-first, never streaming, and Enten still ships zero sources (`sources.md`, `mihon-compat.md` §3.3, `schema-v5-sources-draft.sql`); **F67** Plan to Watch / Read on Search, **F68** Home section builder (extends F32), **F69** OLED / true black, **F70** search filters + saved searches, **F71** Library list + bulk actions, **F72** History filters + CSV export. Also the **Frieren** palette (12 palettes, 48 AA combinations, contrast in `design/rc-06/contrast-rc6.md`) and the wide-screen layout rules (`design-system.md`). Yassett's repo (HEAD `a859ba1`, 3 Dec 2026) had no new doc edits since v1.0.1 (`MERGE-NOTES.md`).
+
+> **What changed in 1.0.2 (2 Dec 2026).** Design **RC-05** (`design/rc-05/`): a clickable screen, dialog or state for every feature F1–F63, with phase tags (MVP / v1.x / Polished 1.0 / Post-MVP), Yassett's eleven palettes, PascalCase hash routes (`#/Home`, `#/Import`, `#/Calendar`, …), and the animated 淵天 icon. The F1–F63 coverage table is in `design/rc-05/README.md`. RC-04 is kept as HTML + README only.
 > **What changed in 1.0.1 (2 Dec 2026).** Merged Yassett's own edits to the repo docs (`MERGE-NOTES.md`): **eleven palettes** (44 designed combinations), **PascalCase app routes** (the prototype keeps lowercase hashes), **runtime-checked sqlx** (no `.sqlx/` cache), **CI deferred until after the MVP**, and the `schema-v1/v2/v3` fixes (path collation, per-mode MAL/Kitsu ids, revive/replace triggers, index changes).
 >
 > **What changed in 1.0 (2 Dec 2026).** Yassett approved **every** feature idea for the polished version of Enten. They are now in the spec: **F35–F63** (22 new features and the numbering of five existing v1.x items) plus **nine extensions to existing features** (F3, F7, F8, F10, F14, F25, F27, F28, F29). The **MVP grows by only three small items**: open-in-Enten and the drop folder (inside F3), **F35 tracker list import**, and the **F36 accessibility slice**. Everything else sits in v1.x or *Polished 1.0*. The contracts (value, acceptance, data, external APIs with their terms and limits, privacy, effort, phase) are in **`docs/reference/polished-features.md`**, the draft schema in `schema-v4-polished-draft.sql`, the settings keys in `settings.schema.json`, and the phase order and dependency map in `docs/human/ROADMAP-PHASES.md`. Agents must not build F37+ during the MVP milestones.
@@ -194,7 +201,7 @@ export type SetupBackgroundProps = {
 | F9 | **Home art direction** | The visual language of Home: a hero spotlight (often the current "Continue" item), New from Following (last 48 h, live download state), this-week schedule (AniList `airingSchedule` for anime, estimated cadence for manga), and optional seasonal strip. The *arrangement* of these as user-editable blocks is F32. |
 | F10 | **Notifications** | See §13.  *Polished 1.0:* optional phone push through the user's own ntfy (F10 phone push); new-season and movie alerts are F48. |
 | F11 | **Settings** | See §14. |
-| F12 | **Theming + mode** | Light / Dark / System × the eleven palettes (朱 Shu, 藍 Ai, 抹茶 Matcha, 桜 Sakura, 金墨 Kinzumi, Jazz, Jazz Night, Tokyo, Tokyo Jazz, Tokyo Night, Tokyo Jazz Night), each with an anime and a manga ink (§16.1). All 44 base × palette × mode combinations pass WCAG AA (checked in CI). Changes apply live, with no reload, and persist before first paint. The anime/manga mode switch re-inks the accent and swaps all content (§3.1). |
+| F12 | **Theming + mode** | Light / Dark / System × the seventeen palettes (朱 Shu, 藍 Ai, 抹茶 Matcha, 桜 Sakura, 金墨 Kinzumi, Jazz, Jazz Night, Tokyo, Tokyo Jazz, Tokyo Night, Tokyo Jazz Night, 葬送 Frieren, 夜葬送 Frieren Night, 旅路 Journey, 夜旅路 Journey Night, アキラ Akira, 夜アキラ Akira Night), each with an anime and a manga ink (§16.1), plus OLED (F69). All 68 base × palette × mode combinations pass WCAG AA (checked in CI). Changes apply live, with no reload, and persist before first paint. The anime/manga mode switch re-inks the accent and swaps all content (§3.1). |
 | F13 | **Keyboard** (desktop) | ⌘/Ctrl-K command bar (search titles, jump to series, actions, Connections, sidebar). J/K moves through lists, Enter opens, Space pauses/resumes a download, Esc closes, ⌘/Ctrl-B toggles the sidebar. Reader: ←/→, J/K, N for next chapter, F for fullscreen. |
 | F14 | **Sources** (§6, §18, F34) | Enten ships with zero sources. The user can add a repository URL (remote catalogues use a Keiyoushi-style `index.pb` / `index.json`; local folders still use `index.min.json`), install, update and uninstall plugins, or add an RSS/Torznab feed that only saves after a passing Test. Per mode: drag to set priority, toggle, a detail sheet with trusted-only / min seeders / auto-download. Health refreshes every 15 min. Search fans out in parallel and merges by infohash (§6.5). NSFW plugins stay hidden until the user opts in. An unsigned repo needs an explicit confirm.  *Polished 1.0:* a per-source **permission audit** log and an Activity tab (F14 permission audit); the Create Source builder is F58. |
 | F15 | **Sync / tracking** (§12, F34) | Connect AniList, MAL and Kitsu via the system browser, with tokens in the keychain. Mihon/Aniyomi tracker ids (1=MAL, 2=AniList, 3=Kitsu) and `mediaId` values imported from a `.tachibk` attach to the same remote rows. Per-mode mapping, a primary tracker, a 70/80/90 % threshold, two-way or push-only, private mode. Writes are queued offline and retried. Conflicts follow §12.5 and are resolvable in one click. The series-page tracking chip edits status, progress and score. Disconnecting deletes the tokens and keeps local data. |
@@ -268,10 +275,26 @@ Everything below is approved for the polished version (2 Dec 2026) but is **not*
 | F61 | **Efficient filing** (hardlink / reflink) | both | Polished 1.0 | M |
 | F62 | **Remote engine / seedbox** (qBittorrent, Transmission, headless daemon) | both | Polished 1.0 | L |
 | F63 | **Household profiles** (schedule first in Polished) | both | Polished 1.0 | L |
+| F64 | **DDL sources** (declarative manifest returning file links; HTTP transfers into the same library) | anime + manga | v1.x (Arc 4) | M |
+| F65 | **Script sources** (one JS module, QuickJS sandbox, declared domains only, scaffold in Create Source) | anime + manga | v1.x (Arc 4) | L |
+| F66 | **Host resolvers** (separate add-ons shared by all sources; `direct` built in) | both | v1.x (Arc 4) | M |
+| F67 | **Plan to Watch / Read** list on Search (ordered, priority, Plan button on series) | both (per mode) | **MVP** | S |
+| F68 | **Home section builder** (extends F32: smart section types, hide/rename/reorder, presets; tracker types stay Polished) | both (per mode) | **MVP** | S |
+| F69 | **OLED / true black** (extends F12) | both | **MVP** | S |
+| F70 | **Search filters** (MVP) + **saved searches with notify** (v1.x) | both | MVP / v1.x | S |
+| F71 | **Library list view + bulk actions** | both | v1.x (Arc 8) | S |
+| F72 | **History filters + CSV export** | both | v1.x (Arc 7) | S |
+| F73 | **SeaDex best-release picks** (opt-in, off by default; badges in Search/Series, prefer for batches, upgrade suggestions; `releases.moe`, cached 7 d) | anime | v1.x (Arc 7) | S |
+| F74 | **Season planner** (extends F28: keep/maybe/skip → Plan to Watch, auto-follow on premiere, end-of-season recap) | anime | Polished 1.0 (Arc 11) | M |
+| F75 | **Franchise watch order** (extends F54: release/chronological, optional entries, cross-entry progress, plan the rest) | both | Polished 1.0 (Arc 11) | S |
+| F76 | **Filler / canon guide** (extends F27: per-episode badges, skip filler in queue + auto-download; user marks + community lists) | anime | Polished 1.0 (Arc 12); badges v1.x | S |
+| F77 | **Calendar views** (extends F28: week/month/season, local zone, filters, countdowns, group delays, `.ics`, manga schedule) | both | v1.x (Arc 7); week view stays MVP | M |
+| F78 | **Stats profile** (extends F38: local + AniList/MAL/Kitsu merged, charts, discrepancies with fixes, favourites, milestones) | both | v1.x (Arc 7) | M |
+| F79 | **Direct source on the Series page** (extends F64–F66: torrents ⇄ DDL switch, host links, resolver, inline progress) | anime | v1.x (Arc 4) | S |
 
 **Merged into existing features (no new ID):** F3 open-in-Enten + drop folder (**MVP**), F7 volume covers, F8 reader modes, F10 phone push, F14 permission audit, F25 group trust, F27 filler guide + canon-only, F28 chart + trailers + `.ics`, F29 presets (all others Polished 1.0). Each is appended to that feature's row above and specified in `polished-features.md` §2.7.
 
-Still *Later* (not approved): Suwayomi bridge (F34), light novels, streaming while downloading, debrid, WASM source plugins, per-source logins, custom covers, subtitle download, Kitsu list import. See §19.
+Still *Later* (not approved): Suwayomi bridge (F34), light novels, streaming while downloading (F64–F66 download only; streaming stays out), debrid, WASM source plugins, per-source logins, custom covers, subtitle download, Kitsu list import. See §19.
 
 ## 6. Sources (user-managed, Mihon-style)
 
@@ -619,7 +642,7 @@ Use the Tauri notification plugin on desktop and Android. *Polished 1.0 (F10):* 
 
 Groups, in order (desktop: a sticky group index with one panel per group, `#/settings?g=<id>`; mobile: a list that opens one page per group, Mihon style). Changes save live. The mode rule applies: anime shows **Playback**, manga shows **Reader**, never both.
 - **General:** language (System / English / Español, F23), open Enten in (last / anime / manga), launch at login, close to tray, **Run setup again** (F16).
-- **Appearance:** base Light / Dark / System; **palette** 朱 Shu · 藍 Ai · 抹茶 Matcha · 桜 Sakura · 金墨 Kinzumi · Jazz · Jazz Night · Tokyo · Tokyo Jazz · Tokyo Night · Tokyo Jazz Night with a live preview (F12); density Comfortable / Compact; show native titles; reduce motion (follows the OS by default); sidebar starts collapsed (F17).
+- **Appearance:** base Light / Dark / System; **palette** 朱 Shu · 藍 Ai · 抹茶 Matcha · 桜 Sakura · 金墨 Kinzumi · Jazz · Jazz Night · Tokyo · Tokyo Jazz · Tokyo Night · Tokyo Jazz Night · 葬送 Frieren · 夜葬送 Frieren Night · 旅路 Journey · 夜旅路 Journey Night · アキラ Akira · 夜アキラ Akira Night with a live preview and an OLED toggle (F12, F69); density Comfortable / Compact; show native titles; reduce motion (follows the OS by default); sidebar starts collapsed (F17).
 - **Sources & sync:** links to **Sources (源)** and **Sync (同期)**, with live counts ("3 anime sources on · 1 failing", "AniList + MAL · 2 conflicts"). The settings themselves live on those screens; this is the mobile path to them (§3.2).
 - **<Mode> downloads:** folders for anime and manga (SAF picker on Android), queue size, seeding limits, delete .torrent after add, per-mode release preference defaults (F25).
 - **Safety (F31):** level Strict / Balanced (default) / Off, plus "scan when available". See `docs/reference/safety.md` and `settings.schema.json`.
@@ -667,7 +690,7 @@ Three independent axes, all stored in prefs and restored before first paint (an 
 | Axis | Values | Sets |
 |---|---|---|
 | **Base** | `light` · `dark` · `system` (follows `prefers-color-scheme` live) | `html.dark` class |
-| **Palette** | `shu` · `ai` · `matcha` · `sakura` · `kinzumi` · `jazz` · `jazz-night` · `tokyo` · `tokyo-jazz` · `tokyo-night` · `tokyo-jazz-night` | `html[data-palette]` |
+| **Palette** | `shu` · `ai` · `matcha` · `sakura` · `kinzumi` · `jazz` · `jazz-night` · `tokyo` · `tokyo-jazz` · `tokyo-night` · `tokyo-jazz-night` · `frieren` · `frieren-night` · `journey` · `journey-night` · `akira` · `akira-night` (+ `html.dark.oled`) | `html[data-palette]` |
 | **Mode** | `anime` · `manga` | `html[data-mode]` |
 
 `src/app/theme.ts` generates one stylesheet (`<style id="enten-palettes">`): `html[data-palette=X]{…}` and `html.dark[data-palette=X]{…}` blocks that set every LISS token name (`--background --card --popover --foreground --muted --muted-foreground --secondary --border --input --ring --sidebar --skeleton-base …`). Because they use the LISS names, every LISS component re-skins with no changes. The selector specificity is higher than LISS's `:root` / `.dark`, which remain as the fallback.
@@ -679,7 +702,7 @@ html[data-mode="manga"] { --primary: var(--ink-manga); --primary-foreground: var
 html { --primary-hover: color-mix(in oklab, var(--primary) 86%, var(--foreground));
         --mode-wash:    color-mix(in oklab, var(--primary) 14%, var(--background)); }
 ```
-So there are 11 palettes × 2 bases × 2 modes = **44 designed combinations**, never a free mix. A palette's two inks are chosen to sit apart in hue, so the mode switch is always visible. The 14 colour tokens are registered with `@property … syntax:"<color>"` and transition over 700 ms on `html`, so changing palette, base or mode cross-fades the whole UI (off under reduced motion).
+So there are 17 palettes × 2 bases × 2 modes = **68 designed combinations** (plus the OLED variant of each dark base), never a free mix. A palette's two inks are chosen to sit apart in hue, so the mode switch is always visible. The 14 colour tokens are registered with `@property … syntax:"<color>"` and transition over 700 ms on `html`, so changing palette, base or mode cross-fades the whole UI (off under reduced motion).
 
 **Palettes** (all pass WCAG AA; checked by `node tools/check-contrast.ts`: foreground on background ≥ 7:1; muted text on background and card ≥ 4.5:1; each ink used as text ≥ 4.5:1; ink-fg on its ink ≥ 4.5:1):
 
@@ -707,7 +730,15 @@ So there are 11 palettes × 2 bases × 2 modes = **44 designed combinations**, n
 | 東京ナイト **Tokyo Night** · Electric indigo & cyan LED | dark | `#0A0A0E` | `#121218` | `#E8E6F0` | `#AAA6B8` | `#7C8CFF` / `#0A0C16` | `#4EC4D8` / `#041416` |
 | 東京夜ジャズ **Tokyo Jazz Night** · Neon, brass, rainy blue | light | `#E8E6EF` | `#F4F2F8` | `#16141C` | `#5A5668` | `#8A5A12` / `#FFF8EE` | `#2A4E7A` / `#F3F7FD` |
 | 東京夜ジャズ **Tokyo Jazz Night** · Neon, brass, rainy blue | dark | `#0A0C14` | `#12161F` | `#E8E0D0` | `#B8A890` | `#E8B84A` / `#1A1408` | `#4EC8E8` / `#041416` |
-**Pickers.** Settings → Appearance: Light / Dark / System segment, a live `MiniApp` preview drawn in the selected palette (it cross-fades on change), and eleven swatches. Each swatch is a mini app in that palette's own colours, with a shared `layoutId` selection ring and a hover lift. Setup step 4 uses the compact swatches. ⌘K lists "Appearance: Light / Dark / Match system" and "Colours: <Romaji> <JP> · <EN>" for every palette that isn't active.
+| 夜葬送 **Frieren Night** · Blue hour, moonlight, lilac flower fields (RC-08) | light | `#E8EBF2` | `#F5F7FB` | `#121A2B` | `#4F5A70` | `#3A4FA3` / `#F4F6FF` | `#6B4E9B` / `#FBF8FF` |
+| 夜葬送 **Frieren Night** · Blue hour, moonlight, lilac flower fields (RC-08) | dark | `#070D14` | `#101A24` | `#E6EEF5` | `#9FB0C2` | `#9FB8FF` / `#070C1C` | `#C9A7F2` / `#150A22` |
+| 夜旅路 **Journey Night** · Dusk road, lantern amber, Milky Way (RC-08) | light | `#EFE9E4` | `#FAF6F2` | `#221A24` | `#5F5260` | `#2F4F86` / `#F3F6FC` | `#B04A1A` / `#FFF5EE` |
+| 夜旅路 **Journey Night** · Dusk road, lantern amber, Milky Way (RC-08) | dark | `#0C0F1C` | `#151A2C` | `#EFE8DC` | `#B0AA9E` | `#FFB45E` / `#1C1004` | `#7FD1C9` / `#04161A` |
+| アキラ **Akira** · Kaneda red, concrete greys & Neo-Tokyo navy (RC-08) | light | `#EBE9E5` | `#F6F5F2` | `#141416` | `#57544F` | `#C1121F` / `#FFFFFF` | `#1E2A44` / `#F6F5F2` |
+| アキラ **Akira** · Kaneda red, concrete greys & Neo-Tokyo navy (RC-08) | dark | `#121214` | `#1B1B20` | `#ECEBE8` | `#A9A7A2` | `#FF3B3B` / `#160606` | `#D9D6CF` / `#141416` |
+| 夜アキラ **Akira Night** · Neon red & cyan over Neo-Tokyo smog (RC-08) | light | `#E9E7EF` | `#F4F3F8` | `#13121C` | `#55526A` | `#C8102E` / `#FFFFFF` | `#006D77` / `#FFFFFF` |
+| 夜アキラ **Akira Night** · Neon red & cyan over Neo-Tokyo smog (RC-08) | dark | `#0B0A12` | `#14121F` | `#ECE9F5` | `#A6A1BF` | `#FF2E4D` / `#12040A` | `#3EE6F0` / `#04161A` |
+**Pickers.** Settings → Appearance: Light / Dark / System segment, a live `MiniApp` preview drawn in the selected palette (it cross-fades on change), and seventeen swatches. Each swatch is a mini app in that palette's own colours, with a shared `layoutId` selection ring and a hover lift. Setup step 4 uses the compact swatches. ⌘K lists "Appearance: Light / Dark / Match system" and "Colours: <Romaji> <JP> · <EN>" for every palette that isn't active.
 
 ### 16.2 Art palettes (build time)
 `tools/extract-art-palettes.py` (Pillow) reads each series' banner and cover and writes `src/app/art-palettes.json`: `{ vivid, accent2, base, deep, soft }` per series. Pixels are hue-bucketed (18 buckets of 20°, saturation-weighted). The top bucket becomes `vivid` and the strongest bucket ≥ 60° away becomes `accent2`, with lightness clamped to 0.32–0.62 so they work on both bases. In the product this runs when a series is added (Rust `image` crate) and is cached with the metadata. A runtime canvas fallback is possible but isn't needed.

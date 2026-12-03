@@ -79,3 +79,67 @@ impl SourceEngine {
 ```
 
 Health (every 15 min, last 24 probes): OK = p50 < 600 ms and no errors; Slow = p50 ≥ 600 ms or a recent timeout; Failing = last 3 failed. Never auto-disable a failing source.
+
+## Direct-download and script sources (v1.x · F64–F66, docs v1.1)
+
+Enten is **download-first**. These source kinds exist so a site that offers *download links* (not torrents) can feed the same library. Nothing here streams. Enten still ships **zero** sources of any kind, and the project never publishes or maintains public ones (Yassett keeps a private Nyaa and a private JKAnime source on his own machine; neither is bundled, published or referenced by URL in the app).
+
+### Kinds
+
+| `kind` | Code? | What it returns | Phase |
+|---|---|---|---|
+| `rss` `torznab` `json` `html` | no | magnets / `.torrent` | MVP (unchanged) |
+| **`ddl`** | no | episode/chapter **file links**: a direct `https://…/file.mkv|.mp4|.cbz` or a file-host URL | v1.x (first wave, F64) |
+| **`script`** | sandboxed JS | the same results as `ddl`, for sites without a machine-readable index | v1.x (second wave, F65) |
+| **`resolver`** | sandboxed JS | turns one file-host link into a downloadable URL (+ headers, size, checksum if known) | v1.x (F66) |
+
+### DDL manifest (`kind: "ddl"`, F64)
+
+Declarative, like the JSON adapter, but the item fields are links instead of magnets.
+
+```json
+{
+  "id": "user.example-ddl", "name": "Example DDL", "mode": "anime", "lang": "en",
+  "kind": "ddl", "version": "1.0.0",
+  "domains": ["files.example"],
+  "index": "https://files.example/enten-index.json",
+  "search": { "url": "https://files.example/search.json?q={query}" },
+  "fields": { "title": "$.items[*].title", "episode": "$.items[*].ep", "links": "$.items[*].files" },
+  "hosts": ["direct", "mediafire"]
+}
+```
+
+- `domains` is the network allow-list (replaces `permissions.hosts` for these kinds). A redirect or request outside it fails with `NetworkDenied` and is logged in the F14 audit.
+- Each link is `{ host, url, quality?, size?, sha256? }`. `host` names a resolver id (`direct` is built in).
+- Example file: `schema/examples/ddl.json`.
+
+### Script sources (`kind: "script"`, F65)
+
+One ES module, `source.js`, next to a manifest block (or exported as `manifest`). It runs in **QuickJS (rquickjs) in a separate worker process**, one context per source:
+
+- **No filesystem, no process, no eval of fetched code, no timers beyond the call budget.** 64 MB heap, 10 s per call, 4 concurrent fetches.
+- **API (the whole surface):**
+
+| Call | Notes |
+|---|---|
+| `enten.fetch(url, { method, headers, body })` | Only `GET`/`POST` to a host in `manifest.domains`. Goes through the shared rate-limited client (`limits.rps`, default 1/s per host). Cookies are per source, in memory, cleared on restart. |
+| `enten.html(text)` | Parsed, read-only DOM: `querySelector(All)`, `.text`, `.attr(name)`. No script execution. |
+| `enten.json(text)` | Safe parse. |
+| `enten.log(...args)` | To the source log (Settings → Logs). Never sent anywhere. |
+
+- **Exports:** `search(query, page)` → `{ results: [{ title, url, episode?, cover? }] }`; `latest(page)` (optional); `episode(url)` → `{ links: [{ host, url, quality?, size? }] }`.
+- **Results are untrusted data.** The host maps them to series with F2 matching; the script never sees the library, settings, other sources or the user's history.
+- Logins, captchas and Cloudflare challenges are **not supported** (no browser, no WebView). A site that needs them stays unsupported.
+- Example file: `schema/examples/script-source.js`. Create Source (F58) can scaffold either kind (`#/Sources/Direct?tab=new`).
+
+### Host resolvers (`kind: "resolver"`, F66)
+
+Separate installable add-ons, **shared by every source**: one community Mega resolver serves every site that links to Mega. Same sandbox and declared-`domains` rule. Export: `resolve(url)` → `{ url, headers?, filename?, size?, sha256?, expiresAt? }`. Built in: `direct` (plain HTTPS with range requests). Others (Mega, MediaFire, Google Drive public links, Pixeldrain…) come from repos the user adds. A resolver receives only the link it must resolve.
+
+### Downloading (HTTP transfers)
+
+`http_transfers` (draft in `schema-v5-sources-draft.sql`) runs next to librqbit with the same queue, per-mode limits, pause/resume (HTTP `Range`), bandwidth schedule (F29) and filing. Before filing, the **Safety Check** applies: extension allow-list per mode (anime `.mkv .mp4 .ass .srt`, manga `.cbz .zip .pdf .epub`), MIME sniff, size sanity vs. the declared size, executables and archives-with-executables refused. Torrents are preferred when both exist (`sources.direct.preferTorrents`, default true).
+
+### Distribution and Mihon fit
+
+DDL, script and resolver packages install from the **same repo formats** (`index.pb` with `entenUrl`, or a local `index.min.json`), with `kind` on each package. Aniyomi backup mapping (mihon-compat §3.3) matches an Aniyomi source like “JKAnime (es)” to an installed Enten source of the same name + language, so the private JKAnime source maps automatically.

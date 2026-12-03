@@ -1,4 +1,4 @@
-# Enten 円点 — the big picture
+# Enten 淵天 — the big picture
 
 *For you. The agent has `AGENTS.md`. This page is the map of the whole app.*
 
@@ -22,14 +22,14 @@ Anime and Manga are separate worlds behind one switch. Each has its own library 
 
 ---
 
-## The screens (RC-04)
+## The screens (RC-08)
 
 Daily loop, in the sidebar (desktop) or the five-tab bar (mobile):
 
 | Screen | You go there to… |
 |---|---|
-| Home | A board you arrange: continue, new from following, latest from a source you added, and more |
-| Search | Query your sources, pick a release, hit Get |
+| Home | A board you arrange (`#/Home/Sections`): continue, plan, almost finished, by genre, custom filters, new from following, latest from a source, and more |
+| Search | Query your sources, filter and save searches, pick a release, hit Get; your **Plan to Watch / Read** list sits beside the results |
 | Library | Browse what you already have, per mode |
 | Downloads | Watch the queue, add a magnet, deal with Safety badges |
 | Following | Rules: which group, which quality, auto-download |
@@ -41,11 +41,11 @@ Set up once, check now and then, under **Connections**:
 | Sources 源 | Add a repo or a feed, drag to set priority, watch health |
 | Sync 同期 | Connect AniList / MAL / Kitsu, resolve conflicts |
 
-Below them: **Calendar** 暦 (the season by weekday; manga shows estimated cadence) and **History** 履歴.
+Below them: **Calendar** 暦 (week, month or season view in your time zone, countdowns, how late each group usually is, `.ics`, and a **Season planner**; manga shows the estimated chapter schedule), **Stats** 統計 (a profile page that merges Enten with AniList, MyAnimeList and Kitsu) and **History** 履歴.
 
-Plus: Setup (first run, over the koi pond, with Restore from backup), Series (the showpiece, with incognito, release preferences, storage and Get missing), Reader (manga), a player-launch dialog (anime opens your system player in the MVP), Settings (18 groups, including **Security & privacy**, F33), the notification centre (bell), the lock screen, the updater, and ⌘/Ctrl+K.
+Plus: Setup (first run, with Restore from backup), Series (the showpiece, with incognito, release preferences, storage, Get missing, and a **More** page for catch-up, the anime↔manga link, relations, characters, journal and group trust), the built-in player (skip intro, next-up, subtitles, clips, watch party), Reader (manga, with image tools and bookmarks), Settings (21 groups, including Accessibility, Drop folder & links, and Profiles & devices), **Import** (`.tachibk` and tracker lists), **Devices**, **Stats**, **For you**, the notification centre, the lock screen, household profiles, and ⌘/Ctrl+K.
 
-Click through them in `design/rc-04/enten-rc04.html`. Screenshots are in `design/rc-04/png/`, and `design/rc-04/README.md` maps every feature (F1–F33) to a route and a screenshot. RC-03.1 stays in `design/rc-03/` as history.
+Click through them in `design/rc-08/enten-rc08.html`. Start at `#/Map`. Screenshots are in `design/rc-08/png/` (RC-07 PNGs moved out of the package to save space), and `design/rc-07/README.md` maps every feature (F1–F79) to a route, a screenshot and a phase. RC-04 and RC-03.1 stay as history (HTML only).
 
 ---
 
@@ -53,7 +53,7 @@ Click through them in `design/rc-04/enten-rc04.html`. Screenshots are in `design
 
 ```mermaid
 flowchart LR
-  UI["React UI\nRC-04 + LISS + Motion"]
+  UI["React UI\nRC-08 + LISS + Motion"]
   IPC["Tauri commands\nand events"]
   CORE["Rust core"]
   UI <--> IPC
@@ -167,7 +167,7 @@ flowchart TB
   BL[docs/build/M00…M22 — do these in order]
   RF[docs/reference/ — contracts]
   HU[docs/human/ — readable SPEC, roadmaps, EXTENSIONS]
-  DE[design/rc-04/ — what it should look like]
+  DE[design/rc-06/ — what it should look like]
   OV --> AG
   AG --> BL
   BL --> RF
@@ -183,7 +183,7 @@ flowchart TB
 | Week-by-week plan in a friendlier voice | `docs/human/ROADMAP-MVP.md` and `ROADMAP-POLISHED.md` |
 | An agent to start building | `AGENTS.md` + `docs/build/00-repo-hygiene.md` |
 | Exact tables, commands, tokens | `docs/reference/` |
-| To click the design | `design/rc-04/enten-rc04.html` |
+| To click the design | `design/rc-06/enten-rc06.html` |
 
 ---
 
@@ -195,7 +195,7 @@ flowchart TB
 - Safety is F31, in the app core, default level **Balanced**.
 - MVP player is an external app (mpv / IINA / VLC / MPC). The built-in libmpv player is F37 (v1.x) and gates F42–F47.
 - **docs v1.0 scope rule:** the MVP is F1–F36. F37–F63 are approved and specified (`docs/reference/polished-features.md`) but not scheduled; do not build them during the MVP.
-- Design is RC-04 (RC-03.1 look, every feature working). Do not redesign mid-build.
+- Design is RC-08 (RC-03.1 look, every feature F1–F79 working; 17 palettes incl. Frieren / Journey and their Night variants, Akira, Akira Night; OLED; ink-tide mode flip). SeaDex is opt-in; filler data = own marks + user-added lists; QuickJS for script sources. Do not redesign mid-build.
 - Mihon compatibility (F34) is in the v0.9 spec (`docs/reference/mihon-compat.md`): shared IDs, `.tachibk` backups, repo index, tracker IDs. Enten does not run Mihon APKs. Use LISS motion components and `motion/react`. Do not add `tw-animate-css`.
 - Theme tokens live in `docs/reference/globals.css`.
 

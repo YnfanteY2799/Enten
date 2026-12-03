@@ -14,7 +14,7 @@ The repo is a **scaffold**, not a greenfield app. Do not throw it away. Do not s
 
 Enten is a local-first Tauri 2 app that finds, downloads, files and opens anime and manga from user-added torrent sources. Success for the MVP: a new user follows one anime and one manga in under two minutes, and the next release downloads, is safety-checked, filed, and ready to play or read with no extra clicks.
 
-Canonical design: **RC-04** (`design/rc-04/` in this docs package: `enten-rc04.html`, PNGs, and a README coverage table mapping every F1–F33 to a route and screenshot). RC-04 keeps the RC-03.1 visual language and makes every feature clickable; `design/rc-03/` is history. Where a build doc says "match RC-03", match RC-04. Canonical contracts: `docs/reference/`. **F34 Mihon compatibility** is specified in `docs/reference/mihon-compat.md` (v0.9); there is not yet an RC-04 screen for it.
+Canonical design: **RC-08** (`design/rc-08/`: `enten-rc08.html`, reduced PNGs, contrast table and a README coverage table for F1–F79). RC-08 is RC-07 with the story-first Stats page (F78), the redesigned Calendar (F77: Timeline, art Week, cover Month, poster Season, mobile Agenda), SeaDex opt-in (F73 off by default), the ink-tide mode transition and four new palettes (Frieren Night, Journey Night, Akira, Akira Night; 17 total); for any screen RC-08 did not change, RC-07 (`design/rc-07/`) is equivalent. RC-07 is RC-06 plus F73–F79, the Stats profile, the Calendar views, the season planner, a richer Series page, Frieren v2 and the Journey palette; for any screen RC-07 did not change, RC-06 (`design/rc-06/`, F1–F72) and RC-05 (`design/rc-05/`, F1–F63) are equivalent. RC-06 is RC-05 plus F64–F72, the Frieren palette, OLED and the wide-screen layout. RC-05 keeps the RC-03.1 / RC-04 visual language and makes every feature clickable, including F34–F63. `design/rc-04/` and `design/rc-03/` are history (HTML + README). Where a build doc says "match RC-03", "match RC-04", "match RC-05", "match RC-06" or "match RC-07", match RC-08. **Direct-download / script sources (F64–F66, v1.x)** are specified in `docs/reference/sources.md`; they download files, never stream, and Enten bundles no source of any kind. Canonical contracts: `docs/reference/`. **F34 Mihon compatibility** is specified in `docs/reference/mihon-compat.md` and shown in `#/Import` and `#/Sources/Repos`.
 
 ---
 
@@ -27,7 +27,7 @@ MUST:
 3. **No built-in sources.** The shipped app contains zero manifests, zero repo URLs, and no Nyaa. The first-class MVP path is **local import** (a manifest file or a local folder repo, plus dev hot reload). A pasted RSS/Torznab URL also works. Remote signed repos are supported architecture, not a requirement. Do not publish, bundle, or document a public Nyaa repo. Test with fixtures, a local file, a user-pasted feed, or a local Jackett/Prowlarr.
 4. **Local-first. No Enten server.** No accounts, no telemetry, no cloud backup, no official catalogue, no analytics that leave the device.
 5. **Secrets stay in the OS keychain.** Never write tokens or API keys to SQLite, `settings.json`, logs, or crash reports. Store only a `secret_ref`.
-6. **Design-first.** Match RC-04 (same look as RC-03.1). Use the owner's LISS animated components (copy them into the repo if needed). Do not change LISS component behaviour.
+6. **Design-first.** Match RC-08 (same look as RC-03.1 / RC-04). Use the owner's LISS animated components (copy them into the repo if needed). Do not change LISS component behaviour.
 7. **Motion is `motion/react` only.** MUST NOT add or import `tw-animate-css`.
 8. **Theme tokens** come from `docs/reference/globals.css` (already missing `tw-animate-css`; includes all eleven palettes). Copy into the app as `src/css/globals.css` (replace the current theme file; the repo's file is currently `src/css/app.css`, imported as `@/css/app.css`, so keep that lowercase name if you do not rename it).
 9. **Accessibility.** All 44 base × palette × mode combinations (11 palettes × 2 bases × 2 modes) MUST pass WCAG AA. Honour `prefers-reduced-motion` (instant sidebar, no bloom, no ambient drift, no `--primary` fade).
@@ -278,6 +278,11 @@ Polished 1.0 (approved 2 Dec 2026; **no build docs yet**): arcs 10–15 in `docs
 4. **No public Nyaa or community source repo for now.** Sources are added locally (file, folder, or pasted feed). Keep the generic signed-repo architecture in the code, but do not instruct anyone to publish a Nyaa manifest, and do not ship one.
 5. **Koi pond:** in Milestone 06, wire the existing `asciiEnten` component into the `SetupBackground` slot. Rename an `AsciiSharks` export if needed. Keep the slot swappable.
 6. **Configurable Home (F32)** is in the MVP (Milestone 07). Tracker-filled blocks, extra layouts and sharing layouts are Polished.
+7. **F73 SeaDex is opt-in, off by default** (3 Dec 2026). No request to `releases.moe` and no SeaDex badge until the user enables it.
+8. **F76 filler data = the user's own marks + community lists the user adds** (signed, user-chosen). Enten bundles and scrapes none.
+9. **F65 script sandbox = QuickJS (rquickjs)** in a worker process.
+10. **Phases for F73–F79** are as in `ROADMAP-PHASES.md` §4.1 (accepted 3 Dec 2026). Still open: whether F67–F70 stay in the MVP.
+11. **Palettes:** 17 (RC-08). Mode flips use the ink-tide transition (`design-system.md` → Motion); reduced motion = colour cross-fade only.
 
 ## 11. Needed later (not blockers before their milestone)
 

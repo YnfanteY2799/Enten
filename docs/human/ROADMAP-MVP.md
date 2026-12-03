@@ -23,7 +23,7 @@ gantt
 ```
 
 **The rules of the road**
-- **Design is done.** RC-04 is the reference for every screen (`design/rc-04/`, RC-03.1 look with every feature working). Build to it, and don't redesign mid-flight.
+- **Design is done.** RC-08 is the reference for every screen (`design/rc-08/`; RC-07 for screens it did not change; RC-03.1 look with F1–F79 working and phased; RC-06 / RC-05 for unchanged screens). v1.3 adds no MVP items either (the ink-tide mode flip and the four new palettes ride on F7/F12 in M06; ≈ 1.5 d). v1.2 adds no MVP items (F73–F79 are v1.x or Polished; the MVP Calendar keeps its week view). v1.1 adds four small MVP items: F67 Plan list, F68 section builder, F69 OLED, F70 search filters. Build to it, and don't redesign mid-flight.
 - **Each episode ends with something you can actually use,** even if it's ugly underneath.
 - **"Done" means the acceptance criteria pass,** not "the code compiles".
 - **The app never ships a source.** Test with your own feeds, a local Jackett/Prowlarr, or the fictional `*.example` fixtures.

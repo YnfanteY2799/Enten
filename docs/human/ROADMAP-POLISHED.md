@@ -112,6 +112,22 @@ gantt
 
 ---
 
+### Added in docs v1.1: direct-download, script sources and host resolvers (F64–F66)
+
+Some sites offer download links instead of torrents. Arc 4 makes them usable **without** Enten becoming a streaming app or shipping anyone's site:
+
+- **F64 DDL sources:** a manifest (no code) that returns file links; files go through the download manager into the same library, with the Safety Check.
+- **F66 host resolvers:** one add-on per file host (Mega, MediaFire, Google Drive, Pixeldrain…), shared by every source.
+- **F65 script sources:** one small JS file in a sandbox (no file access, only the domains it declares). Create Source scaffolds it, the format is documented, and anyone can write their own. Yassett's Nyaa and JKAnime sources stay private; the project maintains no public sources.
+
+### Added in docs v1.2: planner, watch order, filler guide, better calendar, stats profile, SeaDex (F73–F79)
+
+- **F73 SeaDex picks** (v1.x, Arc 7): a *SeaDex best* badge on releases, prefer it for batches, and a *better release available* hint on the series page.
+- **F77 Calendar views** (v1.x, Arc 7): week, month and season views in your time zone, countdowns, how late each group usually is, `.ics` export, and a chapter schedule for manga.
+- **F78 Stats profile** (v1.x, Arc 7): one statistics page that merges Enten with AniList, MyAnimeList and Kitsu, and shows where they disagree with a fix button.
+- **F79 Direct source on the series page** (v1.x, Arc 4): pick *Torrents* or a direct source (e.g. your private JKAnime) right in the episode list.
+- **F74 Season planner**, **F75 watch order**, **F76 filler guide** (Polished 1.0, Arcs 11–12): plan next season with keep / maybe / skip, see a franchise in release or chronological order, and skip filler in auto-download.
+
 ## 第五章 · Arc 5: "Silver Screen" (built-in libmpv player)
 
 *Feature number: **F37** (built-in player). Gate for F42–F47 in Polished 1.0.*

@@ -1,8 +1,8 @@
-# Enten 円点 — Extensions and Safety
+# Enten 淵天 — Extensions and Safety
 
 *How sources get made, how a community keeps them, and where the virus check actually belongs.*
 
-> **Companion to SPEC v1.0.1 · RC-04 · Dec 2, 2026 · owner: Yassett Jimenez**
+> **Companion to SPEC v1.3 · RC-08 · Dec 3, 2026 · owner: Yassett Jimenez** (v1.2: the Series page shows a direct source next to torrents, F79; see §11)
 > This is the readable version of the extension model and the Safety Check. The contracts (manifest schema, repo index, CLI, WASM sketch) still live in **[SPEC-technical.md](../reference/SPEC-technical.md) §6 and §18** and **[schema/](../reference/schema/)**. When this file *refines* the spec, it says so, and [§9](#9-what-this-changes-in-the-spec) lists the sections to update.
 > Also: **[SPEC.md](SPEC.md)** · **[ROADMAP-MVP.md](ROADMAP-MVP.md)** · **[ROADMAP-POLISHED.md](ROADMAP-POLISHED.md)**
 > Agent-ready contracts and build order: **[../../AGENTS.md](../../AGENTS.md)** · `docs/reference/safety.md` · `docs/build/05-safety-check.md`
@@ -582,3 +582,21 @@ Until that pass lands, treat a conflict this way: the contracts in SPEC-technica
 
 A built-in **Create Source** wizard for non-developers is now approved as **F58** (Polished 1.0, the last arc): templates, a sandboxed click-to-pick selector tool, a live test panel, declarative output only, and no AI. Contract: [`docs/reference/polished-features.md`](../reference/polished-features.md) F58.
 
+## 11. Sites with download links: DDL sources, script sources and host resolvers (v1.1)
+
+Some sites don't offer torrents. They offer **download links**: a plain `.mkv`/`.mp4`/`.cbz` file, or a link on a file host (Mega, MediaFire, Google Drive, Pixeldrain). In v1.x, Enten can use those, the Enten way:
+
+- **Download, never stream.** The file goes through the download manager (queue, pause/resume, schedule), gets the Safety Check (type, size, no executables), and lands in the same library as torrent downloads. The player and reader open it like any other file.
+- **DDL source (F64), no code.** A manifest that says where the site's list of files is and which fields to read. Same idea as the JSON source.
+- **Script source (F65), a little code, in a box.** For sites without a clean list, a source can include one small JavaScript file. It runs in a sandbox: **no access to your files or library**, only `fetch` / read HTML / return results, and **only to the domains it declares up front** (anything else is blocked and shows red in the source's Activity log). Anyone who knows a bit of JS can write one; Create Source makes the starting files and has a test console.
+- **Host resolvers (F66), shared.** The code that turns a Mega (or Pixeldrain, …) link into the actual file is its own small add-on. One community resolver works for every site that links to that host.
+- **Same repos, same Mihon fit.** These install from the same repo format as everything else. An Aniyomi backup entry from “JKAnime (es)” maps by name + language to an Enten source called “JKAnime”.
+
+**Why this keeps Enten clean.** Enten ships with **zero** sources, of any kind. The formats are documented so people can write their own for sites they choose; the project doesn't host, list or maintain any. Yassett's own Nyaa and JKAnime sources stay **private on his machine** and are never published. That is the same posture Mihon has: an app plus a public format, with sources coming from repos users add themselves.
+
+**What it won't do.** No streaming, no logins or captchas, no Cloudflare bypass, no hidden browser. A site that needs those stays unsupported.
+
+
+### 11.1 On the series page (v1.2, F79)
+
+Once a direct source matches a series, the Episodes tab gets a **Get from** switch: *Torrents (n sources)* or the direct source (RC-07 shows a private **JKAnime** script source: `#/Series/frieren?src=jkanime`). Each episode lists the host links the source returned (host · quality · size). Links whose host has no resolver installed are greyed out with *install resolver*. **Download** resolves the link through the host resolver (F66) and runs an HTTP transfer with progress in the row. The file goes through the Safety Check into the same series folder, then the row shows *In library · Play*. When torrents exist too, the note says which one auto-download prefers (`directSources.preferTorrents`). Nothing streams; Enten still ships no sources.

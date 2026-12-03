@@ -9,7 +9,7 @@
 2. **Nothing in the MVP waits for Polished.** Only the three MVP additions below are pulled in.
 3. **Dependencies decide order**, then value. Features that need the built-in player (F37) cannot start before it.
 4. **Schema-heavy first.** Household profiles (F63) rewrites per-user queries, so it goes first in Polished, before more per-user tables appear.
-5. **Design before code.** F35–F63 have no prototype yet; each arc starts with a design pass (RC-05, in the RC-04 visual language).
+5. **Design before code.** RC-08 (`design/rc-08/`; RC-07 where unchanged) is the prototype for F1–F79 (RC-06 / RC-05 for screens it did not change). Build each arc to those screens, in the same visual language; don't redesign mid-flight.
 
 ---
 
@@ -18,7 +18,7 @@
 | Phase | What ships | Features | Rough size |
 |---|---|---|---|
 | **MVP** | The usable desktop app + Android beta (`ROADMAP-MVP.md`) | F1–F36 (F34's Suwayomi bridge and the finish of F36 are not MVP) | 16.5 wk planned **+ ≈ 4–5 wk** for F3 open-in-Enten (1), F35 (2.5), F36 slice (1.5) |
-| **v1.x "Season 2"** | Polish, player, remote, recap, collections (`ROADMAP-POLISHED.md`, arcs 1–9) | F36 (finish), F37, F38, F39, F40, F41 | ≈ 23 wk (unchanged) |
+| **v1.x "Season 2"** | Polish, player, remote, recap, collections, direct/script sources (`ROADMAP-POLISHED.md`, arcs 1–9) | F36 (finish), F37, F38, F39, F40, F41, **F64–F66** (Arc 4), F70 saved searches, **F71** (Arc 8), **F72** (Arc 7) | ≈ 23 wk (unchanged) |
 | **Polished 1.0** | The approved feature wave (arcs 10–15 below) | F42–F63 plus the merged extensions to F7, F8, F10, F14, F25, F27, F28, F29 | ≈ 75 wk sequential; ≈ 68 wk with arc 13 in parallel |
 | **Later** | Not approved | Suwayomi bridge (F34), light novels, streaming while downloading, debrid, WASM plugins, per-source logins, custom covers, subtitle download, Kitsu list import | n/a |
 
@@ -120,20 +120,49 @@ flowchart LR
 | **F3 open-in-Enten + drop folder** | M2 (with Downloads and single-instance); Android intent filters in M6 | S |
 | **F35 tracker list import** | Logic in M1 (shares code with F34 and the AniList client); the Setup/Settings entry points in M2 and M7 | M |
 | **F36 accessibility slice** | Rules from M2 on (focus, names, tokens); screen-reader audit in M7 | M (spread out) |
+| **F67 Plan to Watch / Read** (v1.1) | M3 with Library and Search (`plan_order`); Plan button on Series | S (≈ 3 d) |
+| **F68 Home section builder** (v1.1) | M2/M3 with F32 Home (local block types + builder screen; tracker types stay Polished) | S (≈ 4 d) |
+| **F69 OLED** (v1.1) | M2 with theming (one class, generated tokens, contrast test) | S (≈ 1 d) |
+| **F70 search filters** (v1.1) | M2 with Search (URL-state filters); saved searches are v1.x | S (≈ 2 d) |
 
 Everything else approved is **not** in the MVP.
 
 ## 4. v1.x "Season 2" (unchanged arcs, now with feature numbers)
 
-Arc 2 *Feather-light* also **finishes F36**. Arc 5 *Silver Screen* = **F37** (the gate for F42–F47). Arc 6 *Remote Control* = **F41**. Arc 7 *Year in Review* = **F38**. Arc 8 *Shelves & Tidying* = **F39 + F40**. Details in `ROADMAP-POLISHED.md`.
+Arc 4 *Open Workshop* now also carries **F64 DDL sources** (first: manifest-only, reuses the JSON adapter + an HTTP transfer path), then **F66 host resolvers** and **F65 script sources** (the QuickJS sandbox is the big item, ≈ 4 wk). Arc 7 adds **F72**, Arc 8 adds **F71**, and saved searches (F70) ship with Arc 1. Arc 2 *Feather-light* also **finishes F36**. Arc 5 *Silver Screen* = **F37** (the gate for F42–F47). Arc 6 *Remote Control* = **F41**. Arc 7 *Year in Review* = **F38**. Arc 8 *Shelves & Tidying* = **F39 + F40**. Details in `ROADMAP-POLISHED.md`.
+
+
+### 4.1 Added in docs v1.2 (suggested phases, F73–F79)
+
+Placement **accepted** (see below). None of these touch the MVP milestones, except that the MVP Calendar keeps its week view.
+
+| Feature | Suggested phase / arc | Why there | Needs | Effort |
+|---|---|---|---|---|
+| **F73 SeaDex picks** | v1.x · Arc 7 (with F25 group trust inputs) | small, read-only, high value for batch quality | AniList ids (M1), release matching (F2) | S (≈ 4 d) |
+| **F77 Calendar views** | v1.x · Arc 7 | extends the MVP week view; group delays come from data the MVP already logs | F28 week view, F5 poll timestamps | M (≈ 2 wk) |
+| **F78 Stats profile** | v1.x · Arc 7, as part of F38 | same arc as stats/recap; tracker reads reuse F15/F35 clients | F38, F15 | M (≈ 2.5 wk) |
+| **F79 Direct source on Series** | v1.x · Arc 4, after F64 + F66 | UI over the DDL plumbing; no new backend | F64, F66 (F65 for JKAnime) | S (≈ 4 d) |
+| **F75 Franchise watch order** | Polished · Arc 11, right after F54 | the relation graph is F54's data | F54, F67 | S (≈ 5 d) |
+| **F74 Season planner** | Polished · Arc 11, with F28 chart | the chart is the planner's input | F28 chart, F67, F5 | M (≈ 2 wk) |
+| **F76 Filler/canon guide** | Polished · Arc 12 with F27 canon-only; badges + user marks can ship early in v1.x | skip logic hooks into the F5 queue; community lists share the repo trust code | F27, community_lists, F5 | S (≈ 5 d) |
+
+Arc 7 grows from ≈ 11 d to ≈ 6.5 wk with F73, F77 and F78; if that turns out to be too much, F77's month/season views are the part that can slide to Arc 11.
+
+**Decided by Yassett on 3 Dec 2026 (docs v1.3):** the phases below are **accepted as suggested** ("yes, let's do as you suggest"): F73 SeaDex, F77 Calendar views and F78 Stats profile in **v1.x Arc 7**; F79 in **Arc 4**; F74 Season planner and F75 Franchise watch order in **Polished Arc 11**; F76 Filler/canon in **Polished Arc 12**, with the badges and the user's own marks allowed to ship earlier in v1.x. **F73 SeaDex is off by default** (opt-in). **F76 data comes from both** the user's own marks and community lists the user adds. **QuickJS (rquickjs) is approved** as the F65 sandbox. **Still open:** whether F67–F70 stay in the MVP.
+
+### 4.2 Added in docs v1.3 (RC-08, no new feature IDs)
+
+- **F77 / F78 redesign** (design only; same contracts and phases): Stats becomes an editorial, story-first page (hero sentence, journey road, genre cover collages, studio/author rows, season shelves, ink charts, hanko milestones; all numbers one click away under *Behind the scenes*; tracker differences in a side drawer). Calendar gains a week **Timeline** with a live now-line, art-card Week, cover Month with a day drawer, poster Season grouped by weekday, a Today strip and a mobile Agenda.
+- **F12 palettes:** 17 (adds Frieren Night, Journey Night, Akira, Akira Night). MVP cost: tokens only (+½ d for contrast checks).
+- **Mode flip "ink tide"** (F7 shell motion, MVP M06 with the theme engine): ≈ 1 d.
 
 ## 5. Polished 1.0 arcs, in order
 
 | Arc | Name | Features | Needs | Size |
 |---|---|---|---|---|
 | **10 · 第十章** | **Many Hands** | **F63** household profiles | the MVP schema; do it before any other per-user table lands | L ≈ 6.5 wk |
-| **11 · 第十一章** | **Know Your Shelf** (metadata and local intelligence; no player needed) | **F54** relation map → **F53** link-up, **F55** characters & voice actors, **F48** season/movie alerts, **F28** chart + trailers + `.ics`, **F46** spoiler shield, **F51** time estimates + catch-up plan, **F52** journal, **F57** recommendations (after F54 and F38) | F2, F7, F15, F38 | 6 M + 3 S + F28 ≈ 18 wk |
-| **12 · 第十二章** | **On Screen** | **F44** subtitles, **F42** skip, **F27** canon-only, **F43** next-up (both modes), **F45** capture → **F56** discover, **F47** watch party last | **F37**, F26, F25 | ≈ 20 wk |
+| **11 · 第十一章** | **Know Your Shelf** (metadata and local intelligence; no player needed) | **F54** relation map → **F75** watch order → **F53** link-up, **F74** season planner (with F28), **F55** characters & voice actors, **F48** season/movie alerts, **F28** chart + trailers + `.ics`, **F46** spoiler shield, **F51** time estimates + catch-up plan, **F52** journal, **F57** recommendations (after F54 and F38) | F2, F7, F15, F38 | 6 M + 3 S + F28 ≈ 18 wk |
+| **12 · 第十二章** | **On Screen** | **F44** subtitles, **F42** skip, **F27** canon-only + **F76** skip filler, **F43** next-up (both modes), **F45** capture → **F56** discover, **F47** watch party last | **F37**, F26, F25 | ≈ 20 wk |
 | **13 · 第十三章** | **Reader Craft** (can run in parallel with 11 or 12) | **F8** modes/auto-detect, **F7** volume covers, **F49** image tools, **F50** bookmarks | F8 | ≈ 7 wk |
 | **14 · 第十四章** | **Plumbing & Power** | **F61** hardlink/reflink, **F60** repair, **F25** group trust, **F29** presets, **F10** phone push, **F14** permission audit, **F59** travel pack, **F62** remote engine (needs F41) | F31, F40, F41 | ≈ 16.5 wk |
 | **15 · 第十五章** | **Open Workshop II: Create Source** | **F58** builder | stable manifests, `enten-source validate`, F14 | L ≈ 6.5 wk |

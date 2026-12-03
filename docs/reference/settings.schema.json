@@ -53,8 +53,29 @@
             "tokyo-jazz",
             "jazz-night",
             "tokyo-night",
-            "tokyo-jazz-night"
-          ]
+            "tokyo-jazz-night",
+            "frieren",
+            "journey",
+            "frieren-night",
+            "journey-night",
+            "akira",
+            "akira-night"
+          ],
+          "description": "Docs v1.3: 17 palettes (adds frieren-night, journey-night, akira, akira-night)."
+        },
+        "oled": {
+          "type": "boolean",
+          "default": false,
+          "description": "F69 OLED / true black: pure #000 page, paper and sidebar on dark bases (class 'oled' on <html>)."
+        },
+        "modeTransition": {
+          "type": "string",
+          "enum": [
+            "tide",
+            "fade"
+          ],
+          "default": "tide",
+          "description": "RC-08 mode flip: 'tide' = ink-tide wipe (560 ms, swaps under cover); 'fade' = colour cross-fade only. Reduce motion forces 'fade'."
         }
       }
     },
@@ -762,6 +783,34 @@
           "type": "string",
           "default": "",
           "description": "F28. Folder for anime.ics / manga.ics; empty = off."
+        },
+        "view": {
+          "enum": [
+            "week",
+            "month",
+            "season"
+          ],
+          "default": "week",
+          "description": "F77. Manga shows 'season' as Cadence."
+        },
+        "list": {
+          "enum": [
+            "mine",
+            "plan",
+            "all"
+          ],
+          "default": "mine",
+          "description": "F77 filter."
+        },
+        "onMySources": {
+          "type": "boolean",
+          "default": false,
+          "description": "F77: only shows a source has returned results for."
+        },
+        "icsAlarm": {
+          "type": "boolean",
+          "default": true,
+          "description": "F77: VALARM at broadcast + learned group delay."
         }
       }
     },
@@ -921,6 +970,24 @@
         "enabled": {
           "type": "boolean",
           "default": true
+        },
+        "source": {
+          "enum": [
+            "merged",
+            "local",
+            "anilist",
+            "mal",
+            "kitsu"
+          ],
+          "default": "merged",
+          "description": "F78 default view."
+        },
+        "trackerCacheHours": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 168,
+          "default": 24,
+          "description": "F78 tracker_stats_cache TTL."
         }
       }
     },
@@ -969,6 +1036,217 @@
               "default": 3
             }
           }
+        }
+      }
+    },
+    "search": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "RC-06 / docs v1.1: F67, F70.",
+      "properties": {
+        "showPlanList": {
+          "type": "boolean",
+          "default": true,
+          "description": "F67 Plan to Watch / Read column on Search."
+        },
+        "defaultFilters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "quality": {
+              "enum": [
+                "any",
+                "2160p",
+                "1080p",
+                "720p",
+                "Digital"
+              ]
+            },
+            "trustedOnly": {
+              "type": "boolean",
+              "default": false
+            },
+            "minSeeders": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "sort": {
+              "enum": [
+                "seeders",
+                "new",
+                "size"
+              ],
+              "default": "seeders"
+            }
+          }
+        },
+        "savedSearchNotify": {
+          "type": "boolean",
+          "default": true,
+          "description": "F70: allow saved searches with the bell on to raise notifications."
+        }
+      }
+    },
+    "directSources": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "F64–F66 (v1.x).",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        },
+        "preferTorrents": {
+          "type": "boolean",
+          "default": true
+        },
+        "maxParallel": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8,
+          "default": 2
+        },
+        "allowedTypes": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "anime": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": [
+                ".mkv",
+                ".mp4",
+                ".ass",
+                ".srt"
+              ]
+            },
+            "manga": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": [
+                ".cbz",
+                ".zip",
+                ".pdf",
+                ".epub"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "heapMb": {
+              "type": "integer",
+              "default": 64
+            },
+            "callTimeoutMs": {
+              "type": "integer",
+              "default": 10000
+            }
+          }
+        }
+      }
+    },
+    "seadex": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "F73 SeaDex (releases.moe). Docs v1.3: OPT-IN, off by default (Yassett, 3 Dec 2026). No request and no SeaDex badge anywhere until enabled; the Series page shows a gentle opt-in card once (dismissable).",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Opt-in. Off = zero requests to releases.moe, no badges, prefer/suggest inert."
+        },
+        "prefer": {
+          "type": "boolean",
+          "default": true,
+          "description": "Prefer the SeaDex best for batches and BD upgrades."
+        },
+        "suggest": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show upgrade suggestions on the Series page."
+        },
+        "autoUpgrade": {
+          "type": "boolean",
+          "default": false,
+          "description": "Replace without asking (after the Safety Check)."
+        },
+        "cacheDays": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30,
+          "default": 7
+        },
+        "optinDismissed": {
+          "type": "boolean",
+          "default": false,
+          "description": "User chose 'Not now' on the Series-page opt-in card."
+        }
+      }
+    },
+    "filler": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "F76 filler / canon guide, docs v1.2. Docs v1.3: data comes from BOTH the user's own marks and community lists the user adds (signed, user-chosen URL). Enten bundles none and scrapes none.",
+      "properties": {
+        "skip": {
+          "type": "boolean",
+          "default": false,
+          "description": "Global default; each rule can override."
+        },
+        "countAsWatched": {
+          "type": "boolean",
+          "default": true,
+          "description": "Skipped filler counts as watched for tracker progress."
+        },
+        "suggestRecaps": {
+          "type": "boolean",
+          "default": true,
+          "description": "Suggest 'recap' from release names (総集編), needs confirmation."
+        }
+      }
+    },
+    "planner": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "F74 season planner, docs v1.2.",
+      "properties": {
+        "autoFollow": {
+          "type": "boolean",
+          "default": true,
+          "description": "Create an F5 rule for keeps on premiere."
+        },
+        "maybeCheckAfter": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6,
+          "default": 3,
+          "description": "Ask about maybes after this episode."
+        }
+      }
+    },
+    "franchise": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "F75 watch order, docs v1.2.",
+      "properties": {
+        "defaultOrder": {
+          "enum": [
+            "release",
+            "chronological"
+          ],
+          "default": "release"
+        },
+        "showOptional": {
+          "type": "boolean",
+          "default": true
         }
       }
     }

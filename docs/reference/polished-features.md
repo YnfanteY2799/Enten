@@ -1,8 +1,8 @@
-# Enten: features F35–F63 and the extensions to F3–F29 (contract)
+# Enten: features F35–F72 and the extensions to F3–F29 (contract)
 
-**Docs v1.0 · Dec 2, 2026 · owner: Yassett Jimenez.** Yassett approved every proposal from `IDEAS.md` and every viewer-side idea for the polished version of Enten (2 Dec 2026). This file is their contract. Phase ordering and dependencies are in `docs/human/ROADMAP-PHASES.md`. Draft SQL is in `schema-v4-polished-draft.sql` (the two MVP tables are in `schema-v4-mvp-additions.sql`); settings keys are in `settings.schema.json`.
+**Docs v1.2 · Dec 3, 2026 (F73–F79 added in v1.2; F64–F72 in v1.1; F35–F63 from v1.0, Dec 2) · owner: Yassett Jimenez.** Yassett approved every proposal from `IDEAS.md` and every viewer-side idea for the polished version of Enten (2 Dec 2026). This file is their contract. Phase ordering and dependencies are in `docs/human/ROADMAP-PHASES.md`. Draft SQL is in `schema-v4-polished-draft.sql` (the two MVP tables are in `schema-v4-mvp-additions.sql`); settings keys are in `settings.schema.json`.
 
-> **Agents:** do not implement anything here during the MVP milestones (`docs/build/00–13`) except the rows marked **MVP**. Features marked v1.x or Polished 1.0 have no prototype yet (RC-04 covers F1–F33 only; F34 has none either), so each needs a design pass (RC-05) before it is built. Nothing here changes a non-negotiable in `AGENTS.md` §2.
+> **Agents:** do not implement anything here during the MVP milestones (`docs/build/00–13`) except the rows marked **MVP**. The clickable prototype for every row is **RC-07** (`design/rc-07/`; RC-06 in `design/rc-06/` for screens RC-07 did not change) (`design/rc-06/`, coverage table in its README; RC-05 for screens RC-06 did not change). Build to those screens; don't invent a new UI. Nothing here changes a non-negotiable in `AGENTS.md` §2.
 
 ## 0. How to read this file
 
@@ -19,7 +19,7 @@
 1. **Modes never mix.** Every list, plan, recommendation, recap, queue and notification is scoped to one mode. A cross-mode link is a *chip that switches mode* (the bloom), never an inline row from the other library.
 2. **Incognito (F30)** series never produce history, tracker writes, recap/stat rows, recommendations input, journal sync, system-notification titles, or optional network lookups (cache only).
 3. **No Enten server.** Optional third-party calls are listed in the ledger (§3), are **off until the user opts in**, send the minimum, and fail silently into the local-only behaviour.
-4. **Motion** is `motion/react`, honours reduced motion; all new UI follows the theme tokens, the 44 AA combinations, and F36.
+4. **Motion** is `motion/react`, honours reduced motion; all new UI follows the theme tokens, the 68 AA combinations (17 palettes) plus OLED, and F36.
 5. **Secrets** (API keys, tokens, relay secrets, PINs) live in the OS keychain; settings and the database store only a `secret_ref`.
 6. **AniList etiquette.** One shared token bucket (90 req/min nominal; the AniList docs currently warn of a *degraded 30 req/min*, so the client reads `X-RateLimit-*` and `Retry-After` and adapts). Batch with `Page(id_in)` (≤ 50). Cache 24 h (7 d for relations, characters and recommendations). The AniList terms forbid using the API as backup storage and mass collection of data, so Enten fetches only what the user's own library and screens need, on demand.
 7. **Loaders tolerate unknown settings.** The Rust settings loader must not reject keys it does not know (no `deny_unknown_fields`), so a newer `settings.json` still opens in an older build.
@@ -313,6 +313,110 @@ F27 still has **no data source**: markers come from the user or an optional comm
 #### F29 (presets and "limit while gaming") · S · Polished 1.0
 F29 already has the weekly grid (full / limited / paused), pause while a game or full-screen app runs, pause on metered networks, and pause on low battery. Added as **presets over the same engine**: **Night only** (`bandwidth.nightWindow`: outside the window, pause or limit), **Unmetered only** (`bandwidth.pauseOnMetered`, surfaced as "Wi-Fi only"), and **limit instead of pause while gaming** (`bandwidth.onGame.action` = `off | pause | limit`, with `limitKbps`, default 512). Quiet hours for *notifications* are separate (`notifications.quietHours`).
 
+### 2.8 Docs v1.1 additions (3 Dec 2026): F64–F72
+
+Agreed with Yassett on 3 Dec 2026 (messages on JKAnime-style sites and screen functionality). Prototype: RC-06.
+
+#### F64 · DDL sources (manifest) · New · M · both · v1.x (Arc 4, first)
+A source kind (`kind: "ddl"`) whose results are **file links**, not magnets: a direct `https` file or a file-host URL, each `{ host, url, quality?, size?, sha256? }`. Declarative like the JSON adapter (index URL, search URL, JSONPath fields). Downloads run as **HTTP transfers** beside librqbit: same queue, per-mode limits, pause/resume with `Range`, F29 schedule, filing, Safety Check (extension allow-list per mode, MIME sniff, size check, executables refused). Torrents preferred when both exist. Results show as *Direct downloads* on Search and Series. **Download-first; nothing streams.** Contract: `sources.md` → “Direct-download and script sources”. Data: `source_kinds`, `http_transfers` (`schema-v5-sources-draft.sql`). Settings: `directSources.*`.
+
+#### F65 · Script sources (sandboxed JS) · New · L · both · v1.x (Arc 4, after F66)
+For sites with no machine-readable index: one ES module (`search`, `latest`, `episode`) run in **QuickJS (rquickjs) in a worker process**: no filesystem, no process, no remote code eval, 64 MB, 10 s per call. API: `enten.fetch` (only `manifest.domains`, shared rate limiter, per-source in-memory cookies), `enten.html`, `enten.json`, `enten.log`. No logins, captchas or Cloudflare (no browser). Results are untrusted and mapped by F2. **Accessible to anyone:** the format is documented (`schema/examples/script-source.js`), Create Source (F58) and `#/Sources/Direct?tab=new` scaffold a starter, a test console shows requests and denials. Every request is in the F14 audit. **Decision (Yassett, 3 Dec 2026): QuickJS (rquickjs) approved as the sandbox.**
+
+#### F66 · Host resolvers · New · M · both · v1.x (Arc 4)
+Separate add-ons (`kind: "resolver"`), one per file host, shared by every source: `resolve(url)` → `{ url, headers?, filename?, size?, sha256?, expiresAt? }`. Same sandbox and declared-domain rule; a resolver sees only the link. `direct` is built in; Mega, MediaFire, Google Drive (public links), Pixeldrain etc. come from repos the user adds. Optional API keys in the keychain. Data: `host_resolvers`.
+
+**Distribution and stance (F64–F66).** Packages install from the same repo formats as other sources (`index.pb` + `entenUrl`, or a local `index.min.json`), with `kind`. Aniyomi backups map by name + language (`mihon-compat.md` §3.3), so an Aniyomi “JKAnime (es)” maps to Yassett's private Enten “JKAnime”. **Enten ships zero sources, the project publishes and maintains none**, and the docs never name a public catalogue. Yassett's Nyaa and JKAnime sources stay private on his machine.
+
+#### F67 · Plan to Watch / Plan to Read on Search · New · S · both (per mode) · **MVP**
+A column on Search (stacked below on mobile) with the mode's plan list: user order (move up/down; drag in product), priority star, sort (my order / priority / shortest / newest), ≈ time left, *find releases*, remove with Undo, *start the next one*. Fed by library status `planned`; mirrors the tracker “Planning” list when F15 is connected. A **Plan** button on the Series page; Library bulk action (F71). Data: `plan_order`. Setting: `search.showPlanList`.
+
+#### F68 · Home section builder · Extends F32 · S · both (per mode) · **MVP** (local types) / Polished (tracker types)
+`#/Home/Sections`: list with rename, show/hide, reorder, remove; per-type editor with live preview; add gallery; presets (Default, Binge, Collector, Minimal). New local block types `plan_list`, `recently_added`, `almost_done`, `by_genre`, `because_you`, `custom_filter` (status, genre, year, sort, not-started). Contract: `home.md` → “Section builder”.
+
+#### F69 · OLED / true black · Extends F12 · S · both · **MVP**
+Settings → Appearance toggle. With the dark base, `class="dark oled"`: page, paper and sidebar `#000`; surfaces mixed toward black but keep the palette's hue; inks unchanged; ambience dimmed. Tokens generated per palette (`globals.css`), contrast verified for all 12 (`design/rc-06/contrast-rc6.md`). Setting: `theme.oled`.
+
+#### F70 · Search filters + saved searches · Extends F1 · S · both · filters **MVP**, saved searches v1.x
+Filters (quality, trusted groups only, minimum seeders, sort) kept in the URL state. *Save search* stores query + filters per mode; the bell turns on a notification when a new match appears (checked with the F5 poll, same rate limits, quiet hours apply). Data: `saved_searches`. Settings: `search.defaultFilters`, `search.savedSearchNotify`.
+
+#### F71 · Library list view + bulk actions · Extends F6 · S · both · v1.x (Arc 8)
+A table view (cover, title, progress, year, genres) with multi-select and bulk: add to plan, add to collection (F39), check sources now, mark finished. Undo for every bulk action.
+
+#### F72 · History filters + CSV export · Extends F19 · S · both · v1.x (Arc 7)
+Filter history by time (today / this week / all) and state (finished / unfinished); export the filtered rows as CSV to a local file. Incognito entries are never exported.
+
+**Palette (no new ID):** F12 gains **Frieren 葬送** (light + dark), making 12 palettes / 48 AA combinations (v1.2: 13 / 52, see §2.9).
+
+### 2.9 Docs v1.2 additions (3 Dec 2026): F73–F79
+
+Agreed with Yassett on 3 Dec 2026 ("let's add those 4, and also a better calendar screen"; plus the Stats, series-page and theme requests). Prototype: **RC-07** (`design/rc-07/`), redesigned in **RC-08** (`design/rc-08/`). F74–F78 extend features that already existed (F28, F54, F27, F28, F38); the new IDs exist so each extension has its own contract, phase and acceptance test.
+
+#### F73 · SeaDex best-release picks · New · S · anime · v1.x (Arc 7, with F25 group trust)
+SeaDex (`releases.moe`) is a community-curated list of the best release per anime, keyed by **AniList id**. Read-only, no account: `GET https://releases.moe/api/collections/entries/records?filter=alID=<id>&expand=trs` returns entries whose `trs` (torrents) carry `releaseGroup`, `tracker`, `infoHash`, `files[]`, `dualAudio`, `tags` and **`isBest`** (plus `theoreticalBest`, `incomplete`, `notes` on the entry). Enten matches by **infohash** first, then by group + file names. Uses:
+- **Badges:** *SeaDex best* (`isBest`) and *SeaDex alt* (listed, not best) on release rows in Search, the Series release picker and batches. Tooltip names the source; no score is invented.
+- **Auto-download preference:** a rule option *Prefer the SeaDex best release for batches* (default on once SeaDex itself is enabled) adds the pick to the top of the group order **for batches and BD upgrades only**; weekly airing episodes keep the user's group order (SeaDex mostly lists finished-season releases).
+- **Upgrade suggestions:** when the library holds a different release of a finished season and the SeaDex best is on the user's sources, the Series page shows *Better release available* with size and an **Upgrade** button. Replacement follows F21/F25 (new files pass the Safety Check before old ones go; progress is kept). Never automatic unless `seadex.autoUpgrade` is on.
+- **Cache and limits:** one request per series when its page opens or a batch is evaluated, cached 7 days in `seadex_cache` (no bulk mirroring of the catalogue). Redacted hashes (private trackers) are kept as "listed elsewhere" and never shown as grabbable. Off switch in Network services.
+- **Acceptance:** with SeaDex off, zero requests to `releases.moe`; with it on, a series page triggers at most one request per 7 days; a SeaDex best whose infohash matches a Nyaa result shows the badge in Search and the Series picker.
+- Settings: `seadex.enabled` (default **true**, listed in Network services), `seadex.prefer`, `seadex.suggest`, `seadex.autoUpgrade` (false).
+
+
+**Decision (Yassett, 3 Dec 2026, docs v1.3): opt-in, OFF by default.** `seadex.enabled = false` until the user turns it on (Settings → Downloads → Release preferences, or the one-time opt-in card on an anime Series page: *Turn on* / *Not now*). While off: zero requests to `releases.moe`, no SeaDex badges anywhere (Search, Series, batches, Calendar finales, Stats), and the *prefer* / *suggest* switches and the rule-dialog checkbox are hidden. Turning it off again clears `seadex_cache`.
+#### F74 · Season planner · Extends F28 · M · anime · Polished 1.0 (Arc 11, with F28 chart)
+`#/Calendar/Planner`. The next season's chart (AniList `Page.media(season, seasonYear, type: ANIME)`, cached 6 h) as cards: premiere date, sequel/new, source material, studio, genres and a local **fit** score (closeness to what the user finishes, from local history only, F57 logic). Each card has **Keep / Maybe / Skip**.
+- **Send keeps to Plan to Watch** (F67 order = planner order). **Auto-follow keeps on premiere** creates an F5 rule from defaults (incl. F73/F76 options) when the first episode airs. **Maybes** get a 3-episode check: followed, then a prompt after episode 3 (keep or drop).
+- Summary: counts, ≈ hours over the season, ≈ GB per week at the preferred quality.
+- **End-of-season recap** (`?tab=recap`): each pick's outcome (finished / behind n / dropped / not started), keep hit-rate, *carry over* (move the rule and plan entry into the next season), *rate*, *archive*; a locally rendered recap card (same renderer as F38).
+- Data: `season_picks(season, anime_id, pick, decided_at, outcome)`. Settings: `planner.autoFollow`, `planner.maybeCheckAfter` (3).
+- Acceptance: picking Keep on 3 shows and pressing *Send* adds exactly 3 plan rows in that order; with auto-follow on, an F5 rule appears within one poll of the premiere.
+
+#### F75 · Franchise watch order · Extends F54 · S · both · Polished 1.0 (Arc 11, after F54)
+On the Series page (*Watch order* / *Reading order*), built from AniList `relations` (PREQUEL, SEQUEL, SIDE_STORY, SPIN_OFF, SUMMARY, ALTERNATIVE excluded by default): every entry with format, year, relation and the user's progress. Toggle **Release** ↔ **Chronological** (chronological comes from an optional signed community list or the user's own drag order; AniList has no chronology field). *Optional* toggles side stories/recaps. Overall progress across the franchise (units done / total). **Plan the rest** adds unfinished entries to Plan to Watch in the shown order. Anime and manga franchises stay separate (manga uses Reading order; cross-mode links remain F53).
+- Data: `franchise_order(root_id, mode, entry_id, release_pos, chrono_pos, optional, source)`. Settings: `franchise.defaultOrder` (`release`), `franchise.showOptional` (true).
+- Acceptance: a franchise of 4 entries with 1 finished shows "n of N" and *Plan the rest* adds exactly the 3 unfinished ones.
+
+#### F76 · Filler / canon guide · Extends F27 · S · anime · Polished 1.0 (Arc 12 with F27; the badges alone can ship in v1.x)
+Every episode carries **canon / mixed / filler / recap** when, and only when, a source for it exists: (1) the user's own marks, (2) a **user-added community list** (signed JSON, same trust model as source repos; format `filler-list.v1`: `{ anilistId, episodes: { "44": "filler", … }, source, signedBy }`), (3) a recap suggestion from release names (e.g. 総集編), shown as *suggested · confirm?*. **Enten bundles no filler data and does not scrape filler sites**; a list maintainer may derive theirs from public guides under those sites' terms. Without a list the Series page says so and offers *Add a community list* or *mark episodes yourself*.
+- UI: badges on episode cards and DDL rows, a legend with counts, **Skip filler in queue & auto-download** (global default + per rule). Skipped episodes appear in the queue as *skipped · filler* with *get anyway*; progress sync skips them (trackers count them as watched only if the user chooses `filler.countAsWatched`).
+- Data: `filler_markers(anime_id, episode, kind, origin: user|list|suggested, list_id)`, `community_lists(id, url, kind: filler|chrono|mapping, signed_by, fetched_at)`. Settings: `filler.skip` (false), `filler.countAsWatched` (true).
+- Acceptance: with skip on and a list marking E44 filler, the F5 poll never queues E44 and the queue shows it as skipped.
+
+
+**Decision (Yassett, 3 Dec 2026, docs v1.3): both sources.** Data = the user's own per-episode marks **plus** community lists the user adds themselves (signed, from a URL or file the user chooses; same trust code as source repos). Own marks win on conflict. Enten bundles none, scrapes none and suggests no list.
+#### F77 · Calendar views · Extends F28 · M · both · v1.x (Arc 7; the MVP keeps the week view)
+`#/Calendar` gains **Week / Month / Season** views (manga: Week / Month / **Cadence**). All times in the device zone (shown in the header, e.g. *America/Santo_Domingo (UTC−4)*), from AniList `airingSchedule.airingAt` (UTC seconds).
+- Filters (URL state): **My list** (followed + watching) / **Plan** (F67 + F74 keeps) / **All**, format, **On my sources** (only shows a source has returned results for).
+- **Countdowns** on cards airing within 6 h and in an **Up next** panel; **expected release delay per group**: the median minutes from broadcast to the file appearing on the user's sources, learned locally from the last 8 episodes (`release_delays`), shown as "SubsPlease +32 min".
+- **Season view:** a 13-week gantt per show with the current week and the finale date. **Month view:** dots/rows per day, finales marked.
+- **Planner tie-in:** a teaser card and *Planned* tags on keeps (F74).
+- **.ics export:** the current filter set to a local file; optional reminder at broadcast + group delay (`VALARM`). No hosted feed (re-export to update). Stable `UID` per series+episode so re-imports update instead of duplicating.
+- **Manga chapter schedule:** estimated release day from the last 8 chapters the user's sources saw, magazine rhythm when the tracker has it, hiatus notices; labelled *estimated* with a confidence.
+- Settings: `calendar.view`, `calendar.list`, `calendar.onMySources`, `calendar.icsAlarm`.
+- Acceptance: switching the OS zone moves every time; the .ics imports into a calendar app with correct local times; a group with 8 samples shows a median.
+
+**RC-08 design (docs v1.3, same contract):** default view is a week **Timeline** (7 day rows on one time axis, cover chips at their time, live now-line, lanes for clashes); **Week** = day columns of art cards (episode number, countdown or availability: torrent found / DDL found / SeaDex when enabled / waiting); **Month** = cover thumbnails per day (finale ring) with a day drawer; **Season** = poster grid grouped by weekday with season progress. A **Today** strip sits on top. Hover / focus quick actions: Follow, Plan, Download (only when a source has it). Below 768 px Timeline/Week render as an **Agenda** (today first, sticky day headers). Manga: chapter estimates, *By day* instead of Season. Filters, `.ics`, Up next, group delays and the planner teaser are unchanged.
+
+#### F78 · Stats profile (local + trackers) · Extends F38 · M · both · v1.x (Arc 7, with F38)
+`#/Stats` becomes a profile page in the style of a MAL / AniList profile, per mode, with a **source picker**: **Merged** / Enten (local) / AniList / MyAnimeList / Kitsu, and a sync-state strip per service.
+- **Overview:** days watched (anime) or chapters read (manga), mean score, entries, rewatches/re-reads, status breakdown bar (watching, completed, on hold, dropped, plan), totals.
+- **Charts:** score distribution 1–10, format, release year, season watched (anime) / day read (manga), genres by time spent, studios + staff (anime) / authors + magazines (manga), tags, top voice actors (anime; initials avatars, AGENTS rule 10).
+- **Local only** (hidden for tracker views): activity heatmap (sessions; incognito never counts), storage, data downloaded and seeded, ratio, release groups kept (with SeaDex counts), sources used (incl. private DDL sources).
+- **Enten vs trackers:** discrepancies from the last sync (progress, score, status, missing) with fix actions (*push local*, *pull X*, *use one value everywhere*, *ignore*). Nothing is overwritten without a choice (same rules as `sync.md` conflicts).
+- **Favourites** (AniList favourites when connected, else top-rated local) and **milestones**.
+- Data sources: AniList `User.statistics.anime|manga` (count, meanScore, minutesWatched / chaptersRead, statuses, scores, formats, releaseYears, genres, tags, studios, staff, voiceActors), MAL v2 `GET /users/@me?fields=anime_statistics` (days, mean score, status counts) and list endpoints, Kitsu `stats` records (read-only). **Merged** = one entry per series: Enten wins for progress, the newest edit wins for score/status, conflicts are listed. Cached in `tracker_stats_cache` (24 h; manual *Sync now*).
+- Acceptance: Merged entries count = union of local + tracker lists by AniList/MAL id; every discrepancy row has a working action; turning a tracker off removes its view.
+
+**RC-08 design (docs v1.3, same contract):** story first, numbers second. Hero sentence ("Eighty-six days with 214 stories") with a kanji watermark, drifting ink koi and a fan of favourites; *The road so far* (finished / in-progress series as stations on a brush path); *What you love* (top genres as cover collages with % of time); studios / authors with their covers; voices (anime) or magazines (manga); season shelves (冬春夏秋); *How you score* as brush strokes with one sentence; status as an ink "river"; activity as ink drops; milestones as hanko stamps; *Behind the scenes* prose with every table (format, year, tags, groups, sources, storage) behind *Show all the numbers*. The source picker (Everything / Enten / AniList / MAL / Kitsu) and sync state stay in the hero; tracker differences move to a right-side drawer (*N notes from your trackers*) with the same fix actions.
+
+#### F79 · Direct source on the Series page · Extends F64–F66 · S · anime (manga later) · v1.x (Arc 4, after F64/F66)
+The Series page's Episodes tab gets a **Get from** switch: *Torrents (n sources)* / each matched DDL or script source (the prototype shows Yassett's private **JKAnime** script source). The direct view lists episodes with **host links** (host · quality · size), the chosen link pre-selected by host order, links needing a missing resolver disabled with *install resolver*; **Download** resolves via F66 and runs an HTTP transfer with inline progress (percent, host, speed) into the same library and naming, then *In library · Play*. A note says when torrents also exist and which one auto-download prefers (`directSources.preferTorrents`).
+- Acceptance: with JKAnime installed and matched, E28 shows 3 host links; downloading one creates an HTTP transfer in Downloads → Direct and the file lands under the series folder after the Safety Check.
+
+**Series page "juice" (no new ID, F7/F15):** a facts strip (score, rank, members, watch time, progress ring; numbers count up once, off with reduced motion), a *Trackers* card with per-service status and a one-click fix when a tracker is behind, SeaDex badges, filler legend, and the watch-order block. All motion uses `motion/react` and honours F36 reduced motion.
+
+**Palettes (F12, no new ID):** **Frieren v2** (silver hair, lilac robes, eye-green ink, gold trim; dark = meteor-shower night) and new **Journey 旅路** (meadow green, sky blue, warm earth, sunset; dark = campfire night): **17 palettes / 68 AA combinations**, all with OLED (`design/rc-08/contrast-rc8.md`).
+
 ## 3. Network ledger (everything optional that leaves the device)
 
 All **off by default** unless noted; each is listed in Settings → Security & privacy → "Network services" with a switch and the exact data sent. This table also extends `SPEC-technical.md` §17.6.
@@ -330,6 +434,13 @@ All **off by default** unless noted; each is listed in Settings → Security & p
 | User-added community-list URLs | F27, F53 | a GET | Off (user adds) | Signed lists, same trust model as repos |
 | User's remote engine | F62 | magnets, file selections, credentials in the keychain | Off | The user's own qBittorrent/Transmission/daemon |
 | Tracker APIs | F35, F39 (custom lists), F52 | list/notes fields for connected accounts | Off until connected | Per tracker terms; AniList rules above |
+| Sites declared by a user-installed DDL / script source | F64, F65 | search terms and page requests to the source's `domains` only | Off (nothing installed by default) | Per site; Enten's limiter ≤ 1 req/s per host; undeclared hosts blocked and logged (F14) |
+| File hosts via user-installed resolvers | F66 | the link being resolved, then the file download; optional API key | Off (only `direct` is built in) | Per host (e.g. Mega transfer quota); resumable where the host allows |
+| `releases.moe` (SeaDex, PocketBase API) | F73 | the AniList id of a series being viewed or evaluated; IP | **Off** (opt-in, decided 3 Dec 2026), own switch (no account) | Community-run, Cloudflare-fronted, **no published rate limit or SLA**: one request per series per 7 days, descriptive User-Agent, never bulk-mirrored; read-only, no auth (checked 3 Dec 2026) |
+| User-added community lists (filler, chronology) | F75, F76 | a GET of the list URL | Off (user adds) | Signed JSON (`filler-list.v1`), refreshed ≤ daily; Enten bundles and scrapes nothing |
+| AniList season / relations / statistics queries | F74, F75, F77, F78 | season + year, media ids, the viewer's stats (when connected) | On with metadata; stats only when connected | Same AniList limits and terms as above; season chart cached 6 h, stats 24 h |
+| MyAnimeList v2 / Kitsu stats | F78 | OAuth token, `GET /users/@me?fields=anime_statistics` and list pages; Kitsu stats records | Off until connected | Per tracker terms; cached 24 h; Kitsu read-only |
+| Saved-search checks | F70 | the saved query, to the user's enabled sources | Off per search (bell) | Same poll and limits as F5 |
 
 ## 4. Settings keys and schema
 
@@ -346,5 +457,12 @@ All keys are in `settings.schema.json` (new top-level objects: `accessibility`, 
 7. **F37 libmpv and FFmpeg licensing** (LGPL build only) gates F42–F47. F45 also needs an LGPL FFmpeg sidecar.
 8. **F49 upscaling** depends on Vulkan and model downloads; keep it optional and benchmarked.
 9. **F62 is large** (two remote APIs, path mapping, partial files); ship qBittorrent first.
-10. **No prototype yet for F34–F63:** RC-04 is the F1–F33 design. Each Polished feature needs an RC-05 design pass before its milestone. The **MVP additions** (the F3 Add sheet and drop-folder Inbox, the F35 import flow, the F36 Accessibility section, and F34's import/export screens) need a small design pass before M02/M06 so the build does not invent UI.
+10. **Prototype is RC-06.** Every feature F1–F72 has a screen, dialog or state in `design/rc-06/` (RC-05 for unchanged screens; RC-05 alone covers F1–F63 in `design/rc-05/`) (see its README coverage table). Build the **MVP additions** (F3 Open in Enten and the drop-folder Inbox, F34 `.tachibk` import/export, F35 tracker list import, F36 Accessibility) to those screens in M02/M06; do not invent a new UI.
 11. **Naming:** "Polished 1.0" and "v1.x" are phase labels; confirm the real version numbers before the first public build.
+12. **F65 sandbox cost and risk:** QuickJS in a worker process is the largest new item of v1.1 (≈ 4 wk). Sites that need logins, captchas or Cloudflare stay unsupported by design. Legal posture rests on shipping zero sources and never hosting a catalogue.
+13. **F64 file hosts:** host links expire and quotas vary; transfers store the page link and re-resolve on resume, never the tokenised URL.
+14. **F73 depends on a community service** with no SLA or published limits; if `releases.moe` is down or blocks the client, badges simply disappear (cache keeps the last answer for 7 days). Decided 3 Dec 2026: off by default, opt-in.
+15. **F76 has no clean public data source.** Filler guides are websites without an API and with their own terms; Enten will not scrape or bundle them. Coverage depends on community lists people choose to maintain, or on the user's own marks.
+16. **F75 chronological order is not in AniList.** Release order is reliable; chronological order needs a community list or the user's drag order.
+17. **F78 tracker stats differ by design** (MAL counts days from episode length, AniList from minutes, Kitsu from its own time); Merged recomputes from entries and labels any tracker-reported totals as theirs.
+18. **Prototype is RC-07** for F73–F79, Stats, Calendar and the Series page; RC-06 for everything else it did not change.

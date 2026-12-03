@@ -1,3 +1,84 @@
+# MERGE-NOTES (v1.3 · 3 Dec 2026, America/Santo_Domingo)
+
+## v1.3 — Yassett's decisions + design RC-08
+
+**Repo:** not re-read for v1.3; last read-only check HEAD `a859ba1`. Nothing in Yassett's repo was touched.
+
+**Decisions recorded (Yassett, 3 Dec 2026, t48u):**
+1. **Phases for F73–F79: accepted as suggested.** F73 SeaDex, F77 Calendar views, F78 Stats profile → v1.x Arc 7; F79 → Arc 4; F74 Season planner, F75 Franchise watch order → Polished Arc 11; F76 Filler/canon → Polished Arc 12 (badges + own marks may ship earlier in v1.x). `ROADMAP-PHASES.md` §4.1.
+2. **F73 SeaDex is opt-in, off by default.** `settings.schema.json` → `seadex.enabled: false` (+ `seadex.optinDismissed`); network ledger row now says **Off**; risk 14 closed. RC-08 hides every SeaDex badge until enabled and shows a one-time opt-in card on anime Series pages.
+3. **F76 filler data = both** the user's own marks and community lists the user adds (signed, user-chosen). Enten bundles none and scrapes none. `polished-features.md` F76, `settings.schema.json` `filler`.
+4. **QuickJS (rquickjs) approved** as the F65 script sandbox. `polished-features.md` F65.
+5. **Still open:** whether F67–F70 (Plan list, Home section builder, OLED, search filters) stay in the MVP.
+All five are also in `AGENTS.md` §10 (settled decisions 7–11).
+
+**Design RC-08 (t48u–t51u):**
+- **Stats (F78) redesigned story-first**: hero sentence with kanji watermark, ink koi and a favourites fan; journey road; genre cover collages; studios/authors; voices/magazines; season shelves; brush-stroke score chart; status river; ink-drop activity; hanko milestones; all tables behind *Show all the numbers*; tracker differences in a side drawer. Same contract and data.
+- **Calendar (F77) redesigned**: Today strip, week Timeline with now-line (new default), art-card Week, cover Month with day drawer, poster Season by weekday, mobile Agenda, availability chips (torrent / DDL / SeaDex-if-on / waiting), Follow / Plan / Download quick actions.
+- **Mode transition "ink tide"** (F7 shell motion): 560 ms brush wash in the new mode ink, direction by mode, 動/画 seal + koi ripples, store swaps under cover; reduced motion / `theme.modeTransition = "fade"` → colour fade only. Documented in `design-system.md` → Motion.
+- **Palettes 13 → 17**: Frieren Night, Journey Night, Akira, Akira Night (Jazz/Jazz Night pattern, each light + dark). 68 AA combinations + OLED, no failures (`design/rc-08/contrast-rc8.md`).
+
+**Files changed:** `AGENTS.md`, `README.md`, `OVERVIEW.md`, `MERGE-NOTES.md`, `docs/human/{SPEC,ROADMAP-PHASES,ROADMAP-MVP,EXTENSIONS}.md`, `docs/reference/{SPEC-technical,polished-features,design-system}.md`, `globals.css` (4 palette blocks + OLED rows), `settings.schema.json` (palette enum, `seadex.enabled` default false, `seadex.optinDismissed`, `filler` note, `theme.modeTransition`), new `design/rc-08/`. `design/rc-07/` keeps HTML, README and contrast; its PNGs moved out to stay under 25 MB (they are in `enten-agent-docs-v1.2.zip`).
+
+# Earlier notes (v1.2 · 3 Dec 2026, America/Santo_Domingo)
+
+## v1.2 — F73–F79 + design RC-07
+
+**Repo:** not re-read for v1.2; the last read-only check was HEAD `a859ba1` (v1.1, same day). Nothing in `C:\Users\yasse\Documents\Projects\LISS\Enten` was touched. v1.2 changes only this docs package.
+
+**What v1.2 adds (agreed with Yassett, 3 Dec 2026: "let's add those 4, and also, a better calendar screen too"):**
+- **F73 SeaDex best-release picks** (new; `releases.moe`): badges in Search / Series / batches, *prefer for batches* in rules, upgrade suggestions. Network ledger row added.
+- **F74 Season planner** (extends F28): keep / maybe / skip, send keeps to Plan to Watch, auto-follow on premiere, 3-episode check for maybes, end-of-season recap.
+- **F75 Franchise watch order** (extends F54): release / chronological, optional entries, progress across entries, *plan the rest*.
+- **F76 Filler / canon guide** (extends F27): per-episode badges, skip filler in queue + auto-download. Data only from the user's marks and user-added signed community lists; nothing bundled, nothing scraped.
+- **F77 Calendar views** (extends F28): week / month / season, device time zone, My list / Plan / All, on-my-sources filter, countdowns, learned group delays, `.ics` with reminders, manga chapter schedule.
+- **F78 Stats profile** (extends F38): local + AniList + MAL + Kitsu with a source picker and a merged view, sync state, charts, local-only library/data/groups/sources, discrepancies with fix actions, favourites, milestones.
+- **F79 Direct source on the Series page** (extends F64–F66): *Torrents* ⇄ *JKAnime (direct)* switch, host links per episode, resolver, inline progress into the library.
+- **Series page juice** (F7/F15, no ID): facts strip with count-up, trackers card with one-click fix, SeaDex upgrade hint, filler legend, watch-order block.
+- **Themes (F12):** Frieren v2 and the new Journey 旅路 palette → 13 palettes, 52 AA combinations + OLED, all passing (`design/rc-07/contrast-rc7.md`).
+
+**Files changed:** `SPEC-technical.md` (v1.2 note, §5.2 rows F73–F79, F12 / §14 / §16.1 palette counts), `polished-features.md` (§2.9 contracts, §3 ledger rows, §5 risks 14–18), `ROADMAP-PHASES.md` (§4.1 suggested phases, arcs 11/12), `ROADMAP-POLISHED.md`, `ROADMAP-MVP.md`, `SPEC.md`, `EXTENSIONS.md` (§11.1), new `schema-v6-planner-stats-draft.sql` (loads after v1–v5), `settings.schema.json` (`journey`; `seadex.*`, `filler.*`, `planner.*`, `franchise.*`, `calendar.*`, `stats.*`), `globals.css` (Frieren v2, Journey, OLED rows), `design-system.md` (RC-07 index), `README.md`, `AGENTS.md`, `OVERVIEW.md`, and `design/rc-07/`.
+
+**Design:** `design/rc-07/` is canonical (HTML, README coverage F1–F79, contrast table, reduced PNGs). `design/rc-06/` keeps its HTML, README and contrast table; its PNGs moved out of this package to stay under 25 MB (they are in `enten-agent-docs-v1.1.zip`).
+
+**For Yassett to decide:** the suggested phases for F73–F79 (`ROADMAP-PHASES.md` §4.1; Arc 7 grows to ≈ 6.5 wk); whether F73 SeaDex is on by default or asks first (it is a community service with no SLA); where filler data comes from (community lists you trust, or only your own marks); and still open from v1.1: whether F67–F70 stay in the MVP, and QuickJS for F65.
+
+# Earlier notes (v1.1 · 3 Dec 2026, America/Santo_Domingo)
+
+
+## v1.1 — repo re-sync + F64–F72 + design RC-06
+
+**Repo re-sync (read-only).** Yassett's repo `C:\Users\yasse\Documents\Projects\LISS\Enten` was read on 3 Dec 2026 without changing anything: HEAD **`a859ba1`**, 10 commits since `7fb34e9` (the v1.0.1 merge point), plus an uncommitted working tree (title-parser WIP in `src-tauri/src/parse/mod.rs` and `normalize.rs`). Its `docs/` folder, normalised for layout and line endings, is **identical to v1.0.1**, so there were no new doc edits to merge. His wording from v1.0.1 still wins everywhere it applies.
+
+**App progress seen in the repo (for context, not merged into the docs):**
+- Rust IPC with five commands: `settings_get`, `settings_set`, `backup_export`, `backup_import` (staged import), `parse_title`.
+- `.enten-backup` export and a staged import (`backup.rs`).
+- Migrations 0001–0004 (0004 = `import_runs` + `intake_items`, matching `schema-v4-mvp-additions.sql`).
+- A release-title parser with ≈ 1000 fixtures and 10 tests, with more parser work uncommitted.
+- A `/Settings` placeholder route, sidebar refactors and a Vite bump in the frontend.
+- Not yet: librqbit, sources/search, or frontend `invoke` calls. In milestone terms this is the M01 core (storage, settings, backup, parser) being finished; M02 has not started.
+
+**What v1.1 adds (agreed with Yassett, 3 Dec 2026):** F64 DDL sources, F65 script sources, F66 host resolvers (download-first; Enten ships zero sources; his Nyaa and JKAnime sources stay private), F67 Plan to Watch / Read on Search, F68 Home section builder, F69 OLED, F70 search filters + saved searches, F71 Library list + bulk, F72 History filters + CSV, the Frieren palette (12 palettes, 48 AA combinations, all OLED variants checked) and wide-screen layout rules. Files touched: `SPEC-technical.md` §5.2, `SPEC.md`, `polished-features.md` §2.8/§3/§5, `sources.md`, `mihon-compat.md` §3.3 and §5.2, `home.md`, `design-system.md`, `globals.css`, `settings.schema.json` (`theme.oled`, `frieren`, `search.*`, `directSources.*`), new `schema-v5-sources-draft.sql`, `schema/examples/{ddl.json,script-source.js,resolver.js}`, the three roadmaps, `EXTENSIONS.md` §11, `AGENTS.md`, `OVERVIEW.md`, `README.md`. Remaining 円点 titles now read 淵天.
+
+**Design:** `design/rc-06/` is canonical (HTML, README coverage F1–F72, contrast table, reduced PNGs). `design/rc-05/` keeps its HTML + README; its PNGs moved out of this package to stay under 25 MB (they are in `enten-agent-docs-v1.0.2.zip`).
+
+**For Yassett to decide:** whether F67–F70 really go in the MVP (they are small, ≈ 10 days together) or wait for v1.x; the sandbox choice for F65 (QuickJS proposed); and, still open from v1.0.2, the MAL/Kitsu unique-index migration risk and AniList portraits for F55.
+
+# Earlier notes (v1.0.2 · 2 Dec 2026, America/Santo_Domingo)
+
+## v1.0.2 — design RC-05
+
+v1.0.2 does not change the merged repo-docs text from v1.0.1. It adds the **RC-05 clickable prototype** so the docs match the approved feature set (F1–F63).
+
+- `design/rc-05/` — `enten-rc05.html` (single-file, offline), `README.md` (F1–F63 coverage: feature → route → screenshot → phase), and reduced PNGs (`png/{anime-dark,manga-light,mobile,palettes}/`, including all 11 palettes × light/dark and `palettes-sheet.png`). Full-size 1440×900 / 780×1688 shots are in the `enten-rc05-part*-of-4.zip` files, not in this docs zip (size).
+- `design/rc-04/` was trimmed to `enten-rc04.html` + `README.md` so the package stays under 25 MB.
+- The prototype now uses PascalCase hashes (`#/Home`, `#/Import`, `#/Calendar`, `#/Settings?g=…`); lowercase hashes are rewritten. All eleven palettes from `globals.css` are in the picker. The app mark is the animated 淵天 EntenIcon (some older doc titles still say 円点; the icon and the prototype say 淵天).
+- Open items from v1.0.1 §5 that RC-05 closes: (1) prototype deep links are PascalCase, and `#/Calendar` exists; (2) the six scene palettes are in the prototype. Still open: the CI contrast check waits on CI; the new unique MAL/Kitsu indexes could fail a migration that already has duplicate IDs; whether F55 may load AniList portraits is still your call (the prototype uses initials and silhouettes).
+
+The v1.0.1 merge notes follow, unchanged.
+
+---
+
 # MERGE-NOTES: docs v1.0 → v1.0.1 (2 Dec 2026, America/Santo_Domingo)
 
 **What this is.** v1.0 was built from the package copy of the docs, not from the docs inside your repo, so it lacked the edits you made in `C:\Users\yasse\Documents\Projects\LISS\Enten\docs`. v1.0.1 = v1.0 + all of your repo-docs edits. **Your edits win on every conflict.** Nothing you wrote was dropped; the only changes to your wording are the four small consistency adjustments listed in section 3.

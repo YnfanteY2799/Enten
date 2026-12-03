@@ -1,13 +1,13 @@
-# Design system — agent spec (RC-04)
+# Design system — agent spec (RC-08)
 
-> **RC-04 (29 Nov 2026)** is canonical: `design/rc-04/enten-rc04.html` with PNGs in `design/rc-04/png/{anime-dark,manga-light,mobile,palettes}/` and the F1–F33 coverage table in `design/rc-04/README.md`. The visual language is unchanged from RC-03.1, so the tokens and rules below still apply. The RC-03 PNG index further down is kept for history.
+> **RC-08 (3 Dec 2026)** is canonical: `design/rc-08/enten-rc08.html`, reduced PNGs in `design/rc-08/png/`, coverage F1–F79 in `design/rc-08/README.md`, contrast table in `design/rc-08/contrast-rc8.md`. RC-08 redesigns Stats (F78) and Calendar (F77), makes SeaDex opt-in, adds the ink-tide mode transition and four palettes (17). Previously **RC-07 (3 Dec 2026)** was canonical: `design/rc-07/enten-rc07.html`, reduced PNGs in `design/rc-07/png/`, coverage F1–F79 in `design/rc-07/README.md`, contrast table in `design/rc-08/contrast-rc8.md`. RC-07 adds F73–F79, the Stats profile, Calendar views and the season planner, the richer Series page (facts strip, trackers card, source switch, watch order, filler legend, SeaDex badges), Frieren v2 and Journey; everything else is RC-06. Previously **RC-06 (3 Dec 2026)** was canonical: `design/rc-06/enten-rc06.html`, reduced PNGs in `design/rc-06/png/`, coverage F1–F72 in `design/rc-06/README.md`, contrast table in `design/rc-06/contrast-rc6.md`. RC-06 adds F64–F72, the Frieren palette, OLED, and the wide-screen layout below; everything else is RC-05. Previously, **RC-05 (2 Dec 2026)** was canonical: `design/rc-05/enten-rc05.html` with reduced PNGs in `design/rc-05/png/{anime-dark,manga-light,mobile,palettes}/` and the F1–F63 coverage table in `design/rc-05/README.md`. The visual language is unchanged from RC-03.1 / RC-04, so the tokens and rules below still apply. RC-04 is kept as HTML + README only; the RC-03 PNG index further down is history.
 
-Match the prototype in `design/rc-04/enten-rc04.html` and the PNGs under `design/rc-04/png/` (index below). Do not redesign. Tokens: `globals.css`. Motion: `motion/react` + LISS presets. MUST NOT use `tw-animate-css`.
+Match the prototype in `design/rc-08/enten-rc08.html` and the PNGs under `design/rc-08/png/` (RC-07 / RC-06 / RC-05 HTML for unchanged screens). Do not redesign. Tokens: `globals.css` (seventeen palettes + OLED). Motion: `motion/react` + LISS presets. MUST NOT use `tw-animate-css`. Routes in the prototype are PascalCase (`#/Home`, `#/Library`, `#/Series/:id`, `#/Calendar`); lowercase hashes are rewritten.
 
 ## Tokens and theme
 
-- Palettes: `shu` (default), `ai`, `matcha`, `sakura`, `kinzumi`, `jazz`, `jazz-night`, `tokyo`, `tokyo-jazz`, `tokyo-night`, `tokyo-jazz-night`. The six newer ones also have a sidebar background scene (`THEME_SCENE_PALETTES` in `src/utils/consts/palettes.ts`). Bases: `light`, `dark`, `system`.
-- `<html class="dark"? data-mode="anime|manga" data-palette="…">`.
+- Palettes: `shu` (default), `ai`, `matcha`, `sakura`, `kinzumi`, `jazz`, `jazz-night`, `tokyo`, `tokyo-jazz`, `tokyo-night`, `tokyo-jazz-night`, **`frieren`** (v2 in RC-07: 葬送 Frieren, lilac-white paper `#f1eff6`, Frieren's eye-green anime ink `#256a57`, gold-trim manga ink `#80600f`; dark = meteor-shower night `#0a0c1b`, mint `#8fdcc4` and starlight gold `#efcd74`), **`journey`** (RC-07: 旅路 Journey, warm-earth paper `#f1f0e6`, meadow-green surfaces `#e2e9d6` / sidebar `#e8ecdd`, sky-blue anime ink `#245f8c`, sunset manga ink `#a3441b`; dark = campfire night `#0f1416`, sky `#8ec5ef` and ember `#f2a374`). 17 palettes × 2 bases × 2 modes = **68 AA combinations**, plus OLED for every dark base. The six scene palettes also have a sidebar background scene (`THEME_SCENE_PALETTES` in `src/utils/consts/palettes.ts`). Bases: `light`, `dark`, `system`. **RC-08 adds four (17 total):** **`frieren-night`** (夜葬送: blue-hour paper `#e8ebf2`, Zoltraak-blue anime ink `#3a4fa3`, lilac manga ink `#6b4e9b`; dark = moonlit flower field `#070d14`, moonlight `#9fb8ff`, lilac `#c9a7f2`), **`journey-night`** (夜旅路: dusk paper `#efe9e4`, indigo-sky anime ink `#2f4f86`, lantern manga ink `#b04a1a`; dark = night road under the Milky Way `#0c0f1c`, lantern amber `#ffb45e`, starlight teal `#7fd1c9`), **`akira`** (アキラ: concrete `#ebe9e5`, Kaneda red `#c1121f`, Neo-Tokyo navy `#1e2a44`; dark = asphalt `#121214`, tail-light `#ff3b3b`, concrete `#d9d6cf`), **`akira-night`** (夜アキラ: smog lilac-grey `#e9e7ef`, neon red `#c8102e`, sign cyan `#006d77`; dark = `#0b0a12`, `#ff2e4d`, `#3ee6f0`). Night variants follow the Jazz / Jazz Night pattern: a separate palette, each with its own light and dark base.
+- `<html class="dark"? data-mode="anime|manga" data-palette="…">`, plus class `oled` for **OLED / true black (F69)**: setting `theme.oled`, Settings → Appearance. Only with the dark base: `--background`, `--paper`, `--sidebar` = `#000`; card, popover, muted, secondary, border and input are mixed toward black (card 62 %, popover 50 %, muted 55 %, secondary 45 %, border 30 %, input 25 %) so surfaces keep a trace of the palette; inks and text are unchanged. Key-art ambience drops to 35 % opacity. All OLED text pairs pass (see `design/rc-06/contrast-rc6.md`; OLED card/bg ≈ 1.06:1, so separation relies on the subtle border — do not remove borders in OLED).
 - `--primary` follows the mode. `@property --primary` + 700 ms fade, disabled under reduced motion.
 - Fonts: Inter (UI), Shippori Mincho (`font-heading`, titles), JetBrains Mono (hashes, technical).
 - Contrast: foreground on background ≥ 7:1; muted and inks as text ≥ 4.5:1; ink-fg on ink ≥ 4.5:1. CI check in Milestone 06 (`tools/check-contrast.ts`).
@@ -48,7 +48,7 @@ Presets from LISS `motion-presets.ts`: `MOTION_EASE_OUT [0.23,1,0.32,1]`, `SPRIN
 |---|---|
 | Mode switch | Tabs spring; circular bloom from the click in the new ink; 220 px 動/画 watermark; `--primary` fade; page blur-slide. ≈ 0.9 s. Instant if reduced motion. |
 | Palette / base | Token transitions 700 ms; MiniApp cross-fade; swatch `layoutId` ring |
-| Sidebar | 248 px ↔ 76 px, spring stiffness 320 damping 34; instant if reduced motion |
+| Sidebar | 256 px ↔ 76 px, spring stiffness 320 damping 34; instant if reduced motion |
 | Cover → Series | `layoutId="cover-<id>"` morph, `SPRING_SOFT` |
 | Ambient retarget | 1.1 s cross-fade. Hero vs calm opacities: SPEC §16.3 |
 | Spotlight | 8 s auto-advance, pause on hover |
@@ -56,15 +56,74 @@ Presets from LISS `motion-presets.ts`: `MOTION_EASE_OUT [0.23,1,0.32,1]`, `SPRIN
 
 ## Shell
 
-- Desktop 1440×900: sidebar 248 / 76, Connections group under the five main items, transfer readout, gear / theme / ⌘K.
+- **Width (RC-06, "use the space"):** sidebar **256** / 76 px. Content column `max-width` 1520 px (standard) / **1640 px** (Home, Search, Series, Settings, RC-06 screens), padding 40 px (56 px at ≥ 1536 px), 16 px on mobile. Wide screens add columns rather than empty margins: Search → results + 380–420 px Plan column (xl+); Settings → 240 px grouped nav + content pane, the Appearance preview widens and swatches go to 6 per row at 2xl; Series side column 360/400 px. Check at 1280, 1440 and 1920 (`design/rc-06/png/*-1280|*-1920`).
+- Settings layout matches the reference: large serif title “Settings 設定”, a vertical grouped nav with icons (active item as a soft pill, NEW badges), content pane with its own serif section title and kanji.
+- Desktop 1440×900: sidebar 256 / 76, Connections group under the five main items, transfer readout, gear / theme / ⌘K.
 - Mobile 390×844: top bar + five-tab bar. Sources and Sync are not tabs (Settings → Sources & sync, and ⌘K).
 - Reader and Splash have no shell. Reader forces the collapsed rail without writing `settings.sidebar`.
 - Shortcuts: ⌘/Ctrl+K, ⌘/Ctrl+B, J/K, Enter, Space on a download, Esc.
 
 
-## RC-04 screen index
+## RC-08 screen index
 
-Paths are relative to `design/rc-04/png/`. In this package the PNGs are downscaled (desktop 960×600, mobile 390×844, 128 colours); full-size 1440×900 / 780×1688 shots are in `enten-rc04.zip`. The F-number → route → screenshot table is in `design/rc-04/README.md`.
+Paths relative to `design/rc-08/png/` (downscaled: desktop 960 wide, mobile 390×844, palette sheet 1024 wide). Full-size shots are in the RC-08 PNG zips.
+
+- `rc8/`: `stats`, `stats-light`, `stats-road`, `stats-love`, `stats-shelves`, `stats-score`, `stats-milestones`, `stats-numbers`, `stats-trackers` (drawer), `stats-recap`, `calendar-timeline`, `calendar-week`, `calendar-month`, `calendar-season`, `calendar-seadex`, `calendar-light`, `series-seadex-optin`, `series-optin-card`, `series-seadex-on`, `settings-downloads`, `settings-appearance`, `mode-tide-manga`, `mode-tide-anime`, `akira-*`, `akira-night-*`, `frieren-night-*`, `journey-night-*`, `akira-tide`, `journey-night-tide`, `frieren-stats`, `journey-calendar`
+- `rc8-manga/`: `stats`, `stats-road`, `stats-love`, `stats-trackers`, `calendar-timeline`, `calendar-week`, `calendar-month`, `calendar-byday`, `series`
+- `rc8-mobile/`: `stats`, `stats-love`, `calendar-agenda`, `calendar-month`, `calendar-season`, `manga-agenda`, `manga-stats`, `akira-night`, `tide`
+- `rc8-palettes/`: `palettes-sheet` (all 17, light | dark). The per-palette light / dark / OLED shots and the 1920 shots are only in the full-size RC-08 PNG zips.
+
+New states: `#/Stats?src=…&diff=1&numbers=1&recap=1` (F78), `#/Calendar?view=timeline|week|month|season` (F77, default `timeline`; < 768 px shows the Agenda), `?seadex=1` (forces F73 on for previews; the real switch is `seadex.enabled`, default off), `?modefx=0..1` (freezes the mode tide). Components: `src/app/rc8/Stats8.tsx`, `rc8/Calendar8.tsx`, `rc8/ink.tsx` (brush filter, koi, watermark, stroke), `ui/ModeTide.tsx`, `rc7/bits7.tsx` (`useSeaDex`).
+
+**Stats (F78) visual rules:** story first. One hero sentence in Shippori Mincho with the key numbers inline in the mode ink; supporting numbers as small text, never as tiles. Kanji section marks (道 好 匠 声 季 点 流 印 裏) in the mode ink. Covers carry the page (fan, road stations, collages, shelves, studio rows). Charts are ink: brush strokes (`#enten-ink` turbulence filter), ink-drop activity dots, a status "river" in tints of `--primary` (no rainbow). Milestones are hanko stamps. Raw tables only inside *Show all the numbers*. Tracker differences live in a right-side drawer.
+
+**Calendar (F77) visual rules:** weekday kanji (月火水木金土日) head every day; the current day is tinted with the mode ink and carries the now-line. Availability chips: torrent (emerald), DDL (sky), SeaDex (amber, only when enabled), waiting (neutral). Quick actions appear on hover / focus (always visible on the Agenda). Views cross-fade with a 4 px blur (280 ms); cards share `layoutId` between views.
+
+## Motion: mode flip "ink tide" 墨潮 (RC-08)
+
+Replaces the RC-05 radial ink bloom. Implemented in `ui/ModeTide.tsx`.
+
+- **What you see:** a single brush-edged wash in the **new** mode ink (88 % ink, 12 % page) sweeps across the stage (not the sidebar): **left → right into Anime** (a film pan), **right → left into Manga** (the way manga pages turn). A faint screentone rides on it. While the stage is covered, the 動 / 画 seal stamps in (scale 1.35 → 1, −3°) with two koi-ripple rings, then everything clears.
+- **Timing:** 560 ms total, ease `[0.7, 0, 0.3, 1]`. The store swaps the mode at **190 ms** (`flipMode()`), when the stage is covered, so the old screen never visibly morphs into the new one; the new screen enters at 240 ms (300 ms, x ±18 px, blur 6 → 0). `--primary` and the sidebar pill morph on their own (CSS `@property`, `SPRING_BOUNCE`).
+- **Performance:** the wash animates `transform: translateX()` so motion runs it on the compositor (WAAPI) while React mounts the new screen.
+- **Entry points:** sidebar pill, rail button, ⌘K "Switch to …", the Series cross-link. A mode change from anywhere else (deep link, Setup, another window) still plays the tide, just without the cover delay.
+- **Reduced motion** (OS or Settings → Accessibility): no tide and no delay; only the 700 ms colour cross-fade. Setting `theme.modeTransition = "fade"` does the same.
+- **Screenshots:** `?modefx=0.45` freezes a frame (0 = off-screen start, 1 = gone).
+
+## RC-07 screen index
+
+RC-07 screen index (historic). Its PNGs are no longer in the docs package (moved out in v1.3 to stay under 25 MB); full-size shots are in the RC-07 PNG zips. RC-08 reduced PNGs live in `design/rc-08/png/` (desktop 960 wide, 96 colours; mobile 390 wide; palette sheet 1024 wide); full-size in the RC-08 PNG zips.
+
+- `rc7/`: `stats`, `stats-anilist`, `stats-genres`, `stats-activity`, `stats-compare`, `stats-1920`, `calendar-week`, `calendar-month`, `calendar-season`, `calendar-ics`, `calendar-1920`, `planner`, `planner-recap`, `planner-1920`, `series`, `series-facts`, `series-episodes`, `series-ddl` (JKAnime direct, one download in progress), `series-filler`, `series-order`, `search-results` (SeaDex badge on the batch), `settings-appearance`, `settings-prefs`, `settings-seadex`, `map`, `frieren-light`, `frieren-dark`, `frieren-stats-dark`, `journey-light`, `journey-dark`, `journey-oled`, `journey-calendar-light`, `palettes-sheet` (13 × light / dark / OLED)
+- `rc7-manga/`: `stats`, `stats-compare`, `calendar-week`, `calendar-month`, `calendar-cadence`, `planner`, `series`, `series-order`
+- `rc7-mobile/`: `stats`, `calendar`, `planner`, `series`, `series-ddl`, `journey-dark`, `frieren-light`
+
+New routes: `#/Calendar/Planner?tab=plan|recap&pick=` (F74). New states: `#/Stats?src=merged|local|anilist|mal|kitsu` (F78), `#/Calendar?view=week|month|season&list=mine|plan|all&has=1&ics=1` (F77), `#/Series/:id?src=torrent|jkanime&dl=1&order=release|chronological` (F79, F75). Components: `src/app/rc7/` (`Stats7`, `Calendar7`, `Planner`, `SeriesJuice`: `HeroFacts`, `TrackerStatus`, `SourceSwitch`, `DdlEpisodes`, `FillerBar`, `FillerBadge`, `WatchOrder`, `UpgradeHint`, `SeaDexPill`, `CountUp`).
+
+**RC-07 motion rules:** numbers count up once when they scroll into view (1.1 s, ease-out), bars and rings grow on first view, the source switch slides a shared pill (`layoutId`), list filters cross-fade (`AnimatePresence mode="wait"`); all of it is off under reduced motion, and `?still=1` jumps to final values for screenshots.
+
+## RC-06 screen index
+
+Paths relative to `design/rc-06/png/` (downscaled: desktop 960×600, mobile 390×844, palette sheet 1024 wide). Full-size shots are in the RC-06 PNG zips.
+
+- `rc6/`: `home`, `home-1280`, `home-1920`, `home-oled`, `search-plan`, `search-1920`, `search-results` (filters + direct downloads), `home-sections`, `sections-1920`, `direct`, `direct-hosts`, `direct-script`, `direct-new`, `downloads-direct`, `library-list`, `history`, `import-jkanime`, `createsource`, `settings-appearance-oled`, `settings-1280`, `settings-1920`, `frieren-light`, `frieren-dark`, `frieren-dark-oled`, `frieren-settings-light`, `map`, `palettes-sheet`
+- `rc6-manga/`: `home`, `search-plan`, `search-results`, `home-sections`, `direct`, `library-list`
+- `rc6-mobile/`: `search-plan`, `home-sections`, `settings-oled`, `direct`, `frieren-dark`, `frieren-light`
+
+New routes: `#/Home/Sections` (F68), `#/Sources/Direct?tab=installed|hosts|script|new` (F64–F66). New states: Search `qual|trusted|seed|sort` (F70) and the Plan column (F67), `#/Library?view=list` (F71), History `when|state` + CSV (F72), `?oled=1` (F69).
+
+## RC-05 screen index
+
+Paths are relative to `design/rc-05/png/`. In this package the PNGs are downscaled (desktop 960×600, mobile 390×844, 128 colours); full-size 1440×900 / 780×1688 shots are in the RC-05 split zips. The F-number → route → screenshot → phase table is in `design/rc-05/README.md`. Every screen carries a phase tag (MVP / v1.x / Polished 1.0 / Post-MVP).
+
+- `anime-dark/`: `calendar`, `chart-ics`, `chart`, `cleanup`, `collections`, `createsource`, `devices-engines`, `devices`, `downloads`, `following`, `foryou`, `history`, `home`, `import-choose`, `import-done`, `import-export`, `import-map`, `import-pick`, `import-preview`, `inbox`, `library`, `map`, `more-characters`, `more-episodes`, `more-groups`, `more-journal`, `more-overview`, `more-relations`, `open-in-enten`, `profiles`, `repair`, `repos-add`, `repos-audit`, `repos-index`, `repos-suwayomi`, `screenshot`, `search`, `series`, `settings-accessibility`, `settings-appearance`, `settings-backup`, `settings-bandwidth`, `settings-household`, `settings-intake`, `settings-library`, `settings-notifications`, `settings-playback`, `settings-sources`, `settings`, `setup`, `sources`, `spanish-import`, `spanish-map`, `stats-recap`, `stats`, `sync`, `tracker-choose`, `tracker-mal`, `tracker-merged`, `tracker-preview`, `travelpack`, `watch-capture`, `watch-episodes`, `watch-next`, `watch-party`, `watch-skip`, `watch-subs`
+- `manga-light/`: `calendar-chart`, `cleanup`, `collections`, `createsource`, `foryou`, `home`, `import-map`, `import-preview`, `library`, `map`, `more-characters`, `more-overview`, `more-relations`, `more-volumes`, `profiles`, `reader-bookmarks`, `reader-detect`, `reader-image`, `reader-layout`, `repos-index`, `screenshot`, `series`, `settings-accessibility`, `settings-reader`, `stats`, `tracker-preview`, `travelpack`
+- `mobile/`: `chart`, `devices`, `home-anime`, `home-manga`, `import-map`, `inbox`, `map`, `profiles`, `reader-tools`, `repos`, `series-more`, `settings-accessibility`, `stats`, `tracker-preview`, `watch`
+- `palettes/`: `ai-dark`, `ai-light`, `jazz-dark`, `jazz-light`, `jazz-night-dark`, `jazz-night-light`, `kinzumi-dark`, `kinzumi-light`, `matcha-dark`, `matcha-light`, `palettes-sheet`, `picker`, `sakura-dark`, `sakura-light`, `shu-dark`, `shu-light`, `tokyo-dark`, `tokyo-jazz-dark`, `tokyo-jazz-light`, `tokyo-jazz-night-dark`, `tokyo-jazz-night-light`, `tokyo-light`, `tokyo-night-dark`, `tokyo-night-light`
+
+## RC-04 screen index (history)
+
+RC-04 PNGs are **not shipped in this package** any more (size); the HTML and the F1–F33 table remain in `design/rc-04/`. The list below is the RC-04 shot names, kept so older references still resolve — use the RC-05 shot of the same idea, or open `design/rc-04/enten-rc04.html`.
 
 - `anime-dark/`: `01-home`, `02-home-edit`, `03-home-add-block`, `04-search`, `05-search-pick-series`, `06-search-safety-check`, `07-series`, `08-series-tools`, `09-series-release-prefs`, `10-downloads`, `11-downloads-quarantine`, `12-downloads-detail-files`, `13-add-magnet`, `14-library`, `15-following`, `16-following-rule`, `17-calendar`, `18-history`, `19-history-clear`, `20-notifications`, `21-notifications-panel`, `22-sources`, `23-sources-add-local`, `24-sync`, `25-sync-conflicts`, `26-sidebar-collapsed`, `27-incognito-on`, `28-lock-screen`, `29-spanish`, `30-update-dialog`, `31-free-up-space`, `32-backup-export`, `33-backup-import`, `34-logs`, `35-reset-settings`, `36-command-palette`, `37-playback-launch`, `39-setup-welcome-restore`, `40-settings-general`, `41-settings-appearance`, `42-settings-sources`, `43-settings-downloads`, `44-settings-safety`, `45-settings-bandwidth`, `46-settings-library`, `47-settings-playback`, `48-settings-storage`, `49-settings-history`, `50-settings-backup`, `51-settings-notifications`, `52-settings-network`, `53-settings-security`, `54-settings-updates`, `55-settings-advanced`, `56-settings-about`
 - `manga-light/`: `01-home`, `02-home-edit`, `04-search`, `06-search-safety-check`, `07-series`, `08-series-tools`, `10-downloads`, `11-downloads-quarantine`, `12-downloads-detail-warn`, `14-library`, `15-following`, `17-calendar-cadence`, `18-history`, `21-notifications-panel`, `22-sources`, `24-sync`, `28-lock-screen-pin`, `38-reader`, `40-settings-general`, `41-settings-appearance`, `42-settings-sources`, `43-settings-downloads`, `44-settings-safety`, `45-settings-bandwidth`, `46-settings-library`, `47-settings-reader`, `48-settings-storage`, `49-settings-history`, `50-settings-backup`, `51-settings-notifications`, `52-settings-network`, `53-settings-security`, `54-settings-updates`, `55-settings-advanced`, `56-settings-about`
@@ -146,7 +205,7 @@ Customize (top right) opens edit mode: LISS Sortable handles, config gear, remov
 
 - `01-screens/anime-dark-07-settings.png`
 - `01-screens/manga-light-07-settings.png`
-- Accordion groups including **Safety** (Strict / Balanced / Off). Appearance: base + eleven swatches + MiniApp preview.
+- Accordion groups including **Safety** (Strict / Balanced / Off). Appearance: base + OLED toggle + seventeen swatches + MiniApp preview.
 
 ### Sources (`#/Sources`)
 

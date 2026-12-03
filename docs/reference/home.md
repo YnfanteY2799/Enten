@@ -17,6 +17,12 @@ See also: `schema-v3-home.sql`, `ipc.md` (`home_*`), `design-system.md` (Home), 
 | `tracker_trending` | **Polished** | Connected tracker | `grid` | 6 | Needs Sync (M11+). `config.provider`. |
 | `tracker_seasonal` | **Polished** | Connected tracker | `grid` | 6 | |
 | `tracker_list` | **Polished** | Connected tracker list | `grid` | 6 | `config.listKind`: `planning` or `current`. |
+| `plan_list` | yes (v1.1, F67/F68) | Local plan order (`plan_order`) | `grid` | 6 | Your Plan to Watch / Read in your own order. Same list as the Search column. |
+| `recently_added` | yes (F68) | Local library, newest added first | `grid` | 6 | |
+| `almost_done` | yes (F68) | Local library | `list` | 5 | In progress with ≤ max(4, 25 %) units left, fewest left first. |
+| `by_genre` | yes (F68) | Local library | `grid` | 6 | `config.genre` (genre or user tag). |
+| `because_you` | yes (F68) | Local library | `grid` | 6 | `config.seedSeriesId`; ranks by shared genres. Local only, not F57. |
+| `custom_filter` | yes (F68) | Local library query | `grid` | 6 | `config.filter` (below). A saved rule, not a saved list. |
 
 Layouts: `hero` (Spotlight only), `carousel`, `grid`, `list`. A block may switch among carousel / grid / list (not `hero` except on `hero` type). Resize of a block is Polished, not MVP.
 
@@ -32,6 +38,12 @@ interface HomeBlockConfig {
   filters?: SearchFilters; // subset of search filters
   listKind?: "planning" | "current"; // tracker_list
   provider?: "anilist" | "mal" | "kitsu";
+  // v1.1 (F68)
+  hidden?: boolean;        // kept in the layout, not rendered on Home
+  genre?: string;          // by_genre
+  seedSeriesId?: string;   // because_you
+  filter?: { status?: "any" | "active" | "planned" | "completed"; genre?: string; minYear?: number;
+             sort?: "recent" | "title" | "year" | "progress"; unwatchedOnly?: boolean }; // custom_filter
 }
 ```
 
@@ -80,6 +92,16 @@ Every block has all three. Empty copy is specific ("Pick a source", "Nothing in 
 
 See `ipc.md`. Commands: `home_list_blocks`, `home_save_layout`, `home_reset_layout`, `home_block_data`. No events required in MVP; a later `enten:home-block-updated` is optional if a follow rule wants to refresh a block.
 
+## Section builder (F68 · MVP · docs v1.1)
+
+A full-page editor at `#/Home/Sections` (button *Sections* on Home, next to *Customize*). It complements the in-place edit mode:
+
+- **List**, top to bottom: name (falls back to the locale default), type, layout, item count. Per row: show/hide, move up/down, remove. Hidden blocks keep their config and are skipped when Home renders.
+- **Editor** for the selected block: name, layout, items (3–12), and per-type options (genre chips, *based on* series, source, tracker list, or the custom filter rule with a live match count). A **live preview** renders the real block.
+- **Add a section** gallery grouped as Your library / Smart sections / Following / Sources / Trackers. Tracker types show *Needs Sync* until a tracker is connected.
+- **Presets:** Default, Binge (continue, almost finished, airing today, plan), Collector (spotlight, recently added, by genre, custom “Finished, newest first”), Minimal (continue + plan as lists). Applying a preset replaces this mode's layout (undo via Reset).
+- Per mode, always. Saved on change. Product persistence: `home_blocks` (type CHECK widened, see `schema-v5-sources-draft.sql`).
+
 ## Prototype vs product
 
-The clickable HTML at `design/rc-04/enten-rc04.html` (RC-04; earlier `design/rc-03/enten-rc03.html`, RC-03.1) persists layouts in `localStorage` key `enten-rc03-home` via zustand. Product persistence is SQLite `home_blocks`. Routes: `#/home` is canonical; `#/discover` remains an alias so old deep links and screenshots keep working. The nav label is **Home**.
+The clickable HTML at `design/rc-06/enten-rc06.html` (RC-06, with the section builder; earlier `design/rc-05/enten-rc05.html`; earlier `design/rc-04/enten-rc04.html` and `design/rc-03/enten-rc03.html`) persists layouts in `localStorage` key `enten-rc03-home` via zustand. Product persistence is SQLite `home_blocks`. Routes: `#/Home` is canonical; `#/Discover` remains an alias so old deep links and screenshots keep working (lowercase hashes are rewritten). The nav label is **Home**.

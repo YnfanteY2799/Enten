@@ -1,0 +1,18 @@
+{
+  "id": "user.example-ddl",
+  "name": "Example DDL",
+  "mode": "anime",
+  "lang": "en",
+  "kind": "ddl",
+  "version": "1.0.0",
+  "domains": ["files.example"],
+  "index": "https://files.example/enten-index.json",
+  "search": { "url": "https://files.example/search.json?q={query}" },
+  "fields": {
+    "title": "$.items[*].title",
+    "episode": "$.items[*].ep",
+    "links": "$.items[*].files"
+  },
+  "hosts": ["direct", "mediafire"],
+  "limits": { "rps": 1 }
+}

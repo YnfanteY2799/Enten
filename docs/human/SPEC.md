@@ -1,10 +1,17 @@
-# Enten 円点 — the friendly spec
+# Enten 淵天 — the friendly spec
 
 *An ensō (a circle drawn in one brush stroke) with a vermilion point in the middle. The circle is the loop of following a series; the point is the new episode or chapter that just landed.*
 
-> **Version 1.0.1 · design RC-04 (F1–F33; F34+ have no prototype yet) · Dec 2, 2026 · owner: Yassett Jimenez**
+> **Version 1.3 · design RC-08 (F1–F79, each with a clickable screen) · Dec 3, 2026 · owner: Yassett Jimenez**
+
+> v1.3 records your answers: the F73–F79 phases as suggested; **SeaDex stays off until you turn it on**; filler data from **your own marks and community lists you add**; **QuickJS** runs script sources. Still open: whether F67–F70 stay in the MVP. Design RC-08 redoes **Stats** as a story (your journey, the road of finished series, genre collages, season shelves, ink charts, stamps; every number still one click away; tracker differences in a drawer) and the **Calendar** (a week timeline with a now-line, art cards, cover month, poster season, a Today strip, a phone agenda). Switching Anime ⇄ Manga now plays a short **ink tide**. Four new themes: **Frieren Night, Journey Night, Akira, Akira Night** (17 in all).
+
+> v1.2 adds what you asked for after v1.1: a **real Stats page** (Enten + AniList + MyAnimeList + Kitsu, merged, with the differences and a fix button, F78), a **JKAnime example on the series page** (F79) and a richer series page, **SeaDex best releases** (F73), a **season planner** (F74), **franchise watch order** (F75), a **filler guide that can skip filler** (F76), a **better Calendar** (week / month / season, countdowns, group delays, `.ics`, manga schedule, F77), an improved **Frieren** theme and the new **Journey 旅路** theme (13 themes).
+>
+> v1.1 adds what you asked for on 3 Dec: **direct-download and script sources** for sites that offer download links (F64–F66: download-first, never streaming, and Enten still ships no sources — your Nyaa and JKAnime sources stay private), **Your Plan to Watch / Read** on Search (F67), a **Home section builder** (F68), **OLED / true black** (F69), **search filters and saved searches** (F70), a **Library list with bulk actions** (F71), **History filters and CSV export** (F72), and the **Frieren** palette with its dark mode. The prototype also uses wide screens properly now. See `design/rc-06/README.md`.
 > This is the readable version. Every exact number, table and line of SQL lives in **[SPEC-technical.md](../reference/SPEC-technical.md)**. When the two disagree, the technical one and the agent contracts in `docs/reference/` win (and this one gets fixed).
 > Roadmaps: **[ROADMAP-MVP.md](ROADMAP-MVP.md)** · **[ROADMAP-POLISHED.md](ROADMAP-POLISHED.md)** · **[ROADMAP-PHASES.md](ROADMAP-PHASES.md)** (every phase, in order, with dependencies) · Extensions & Safety: **[EXTENSIONS.md](EXTENSIONS.md)** · Schemas: **[../reference/schema/](../reference/schema/)**
+> v1.0.2 adds **design RC-05**: the clickable prototype now covers F1–F63 (Mihon `.tachibk` mapping, tracker list import, accessibility, the built-in player, and the rest of the polished plan), with eleven palettes, PascalCase routes, phase tags, and the 淵天 icon. See `design/rc-05/`.
 > v1.0.1 merges **Yassett's own edits made in the repo's `docs/`** (eleven palettes, PascalCase app routes, runtime-checked sqlx, CI deferred until after the MVP, schema fixes). See `MERGE-NOTES.md`.
 >
 > v1.0 adds **the whole polished-version plan (F35–F63)**: you approved every idea, so they are all in: skip intro, auto-play, subtitle tools, spoiler shield, watch party, reader image tools, bookmarks, stats and recap, relation map, recommendations, Create Source, household profiles and more. The **MVP grows by only three small things** (open-in-Enten + a drop folder, importing your AniList / MAL list, and an accessibility basics pass). Everything else comes after. See §19 and `docs/reference/polished-features.md`.
@@ -645,7 +652,27 @@ There's a strict Tauri capability allowlist (fs is scoped to the library roots +
 - [ ] **F61 Efficient filing** (M): hardlinks or reflinks, so one file lives in two places for free
 - [ ] **F62 Remote engine / seedbox** (L): your own qBittorrent, Transmission or home server does the downloading
 - [ ] **F63 Household profiles** (L): two people, one library, separate progress
+
+**Added in v1.1 (3 Dec 2026)**
+- [ ] **F67 Your Plan to Watch / Read** (S, MVP): your list on Search, in your own order, with priority and *start the next one*
+- [ ] **F68 Home section builder** (S, MVP): add, rename, hide and reorder sections, with smart types (almost finished, by genre, because you liked…, custom filter) and presets
+- [ ] **F69 OLED / true black** (S, MVP): pure black on every dark palette
+- [ ] **F70 Search filters** (MVP) and **saved searches that notify you** (v1.x)
+- [ ] **F64 Direct-download sources** (M, v1.x): sources that return file links instead of torrents
+- [ ] **F65 Script sources** (L, v1.x): a small sandboxed JS file for sites without an index; anyone can write one
+- [ ] **F66 Host resolvers** (M, v1.x): one add-on per file host (Mega, Pixeldrain…), shared by every source
+- [ ] **F71 Library list + bulk actions** (S, v1.x) · **F72 History filters + CSV export** (S, v1.x)
 - [ ] **F10 phone push** · **F14 permission audit** · **F25 group trust from your history** · **F29 night-only and Wi-Fi-only presets** (small extras on existing features)
+
+**Added in v1.2 (3 Dec 2026)**
+- [ ] **F73 SeaDex best releases** (S, v1.x): a *SeaDex best* tag on releases, preferred for batches, and upgrade hints
+- [ ] **F74 Season planner** (M, Polished): keep / maybe / skip next season, keeps go to Plan to Watch and auto-follow; a recap when the season ends
+- [ ] **F75 Franchise watch order** (S, Polished): release or chronological order, progress across every entry, *plan the rest*
+- [ ] **F76 Filler guide** (S, Polished): canon / mixed / filler / recap per episode from your marks or a community list; skip filler in auto-download
+- [ ] **F77 Better Calendar** (M, v1.x): week, month and season views, countdowns, group delays, `.ics`, manga chapter schedule
+- [ ] **F78 Stats profile** (M, v1.x): local + AniList + MyAnimeList + Kitsu in one page, with the differences and a fix for each
+- [ ] **F79 Direct source on the series page** (S, v1.x): torrents or your JKAnime source, host links, progress inline
+- [ ] **Themes:** Frieren v2 and Journey 旅路 (light, dark and OLED)
 
 <details><summary>The nerdy details</summary>
 
