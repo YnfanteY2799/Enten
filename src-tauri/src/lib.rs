@@ -3,6 +3,7 @@ pub mod commands;
 pub mod db;
 pub mod error;
 pub mod keychain;
+pub mod parse;
 pub mod settings;
 
 use std::path::{Path, PathBuf};
@@ -32,6 +33,7 @@ pub fn run() {
             commands::settings_set,
             commands::backup_export,
             commands::backup_import,
+            commands::parse_title,
         ])
         .setup(|app| {
             let dir = app.path().app_data_dir()?;

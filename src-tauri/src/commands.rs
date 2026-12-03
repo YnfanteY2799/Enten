@@ -6,7 +6,8 @@ use tauri::{AppHandle, Manager, State};
 use crate::backup::{self, ExportResult, ImportResult};
 use crate::db::Db;
 use crate::error::IpcError;
-use crate::settings::{Settings, SettingsStore};
+use crate::parse::{self, ParsedRelease};
+use crate::settings::{Mode, Settings, SettingsStore};
 
 #[tauri::command]
 pub async fn settings_get(store: State<'_, SettingsStore>) -> Result<Settings, IpcError> {
@@ -38,6 +39,11 @@ pub async fn backup_import(
     confirm: bool,
 ) -> Result<ImportResult, IpcError> {
     backup::import(&app_data(&app)?, &PathBuf::from(path), confirm).await
+}
+
+#[tauri::command]
+pub fn parse_title(title: String, mode: Mode) -> ParsedRelease {
+    parse::parse(&title, mode)
 }
 
 fn app_data(app: &AppHandle) -> Result<PathBuf, IpcError> {
