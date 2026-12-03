@@ -152,6 +152,15 @@ pub async fn import(
     confirm: bool,
 ) -> Result<ImportResult, IpcError> {
     let staging = staging_dir()?;
+    // Always wipe staging — hash/schema failures used to leak temp dirs.
+    struct StagingGuard(PathBuf);
+    impl Drop for StagingGuard {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let _staging_guard = StagingGuard(staging.clone());
+
     let archive = archive.to_path_buf();
     let staging_for_zip = staging.clone();
     tokio::task::spawn_blocking(move || unzip_backup(&archive, &staging_for_zip))
@@ -196,7 +205,6 @@ pub async fn import(
     }
 
     // Migrate the copy in place so the summary matches what will run after the swap.
-    // A pool (not `&mut Connection`) keeps the migrate future's lifetimes out of the IPC handler.
     let (counts, schema) = migrate_and_summarise(&db_path).await?;
 
     let summary = BackupSummary {
@@ -209,7 +217,6 @@ pub async fn import(
     };
 
     if !confirm {
-        let _ = tokio::fs::remove_dir_all(&staging).await;
         return Ok(ImportResult {
             summary,
             applied: false,
@@ -221,13 +228,14 @@ pub async fn import(
         tokio::fs::remove_dir_all(&pending).await.map_err(io)?;
     }
     tokio::fs::create_dir_all(&pending).await.map_err(io)?;
+    // Move both into pending before returning success — partial pending is cleaned on next launch.
     tokio::fs::rename(&db_path, pending.join("enten.db"))
         .await
         .map_err(io)?;
-    tokio::fs::rename(&settings_path, pending.join("settings.json"))
-        .await
-        .map_err(io)?;
-    let _ = tokio::fs::remove_dir_all(&staging).await;
+    if let Err(e) = tokio::fs::rename(&settings_path, pending.join("settings.json")).await {
+        let _ = tokio::fs::remove_dir_all(&pending).await;
+        return Err(io(e));
+    }
 
     Ok(ImportResult {
         summary,
@@ -250,23 +258,54 @@ pub fn apply_pending_on_launch(app_data: &Path) -> Result<(), IpcError> {
     let pending = app_data.join(PENDING_DIR);
     let pending_db = pending.join("enten.db");
     let pending_settings = pending.join("settings.json");
+    // Incomplete pending (only one file) from a crashed confirm — discard.
+    if pending.exists() && (!pending_db.is_file() || !pending_settings.is_file()) {
+        let _ = std::fs::remove_dir_all(&pending);
+        return Ok(());
+    }
     if !pending_db.is_file() || !pending_settings.is_file() {
         return Ok(());
     }
 
     let live_db = app_data.join("enten.db");
     let live_settings = app_data.join("settings.json");
+    let pre_db = app_data.join("enten.db.pre-restore");
+    let pre_settings = app_data.join("settings.json.pre-restore");
     remove_wal_files(&live_db);
 
+    // Park both live files first; on any failure restore what we moved.
+    let mut parked_db = false;
+    let mut parked_settings = false;
+    let rollback = |parked_db: bool, parked_settings: bool| {
+        if parked_db {
+            let _ = std::fs::rename(&pre_db, &live_db);
+        }
+        if parked_settings {
+            let _ = std::fs::rename(&pre_settings, &live_settings);
+        }
+    };
+
     if live_db.exists() {
-        std::fs::rename(&live_db, app_data.join("enten.db.pre-restore")).map_err(io)?;
+        std::fs::rename(&live_db, &pre_db).map_err(io)?;
+        parked_db = true;
     }
     if live_settings.exists() {
-        std::fs::rename(&live_settings, app_data.join("settings.json.pre-restore")).map_err(io)?;
+        if let Err(e) = std::fs::rename(&live_settings, &pre_settings) {
+            rollback(parked_db, parked_settings);
+            return Err(io(e));
+        }
+        parked_settings = true;
     }
 
-    std::fs::rename(&pending_db, &live_db).map_err(io)?;
-    std::fs::rename(&pending_settings, &live_settings).map_err(io)?;
+    if let Err(e) = std::fs::rename(&pending_db, &live_db) {
+        rollback(parked_db, parked_settings);
+        return Err(io(e));
+    }
+    if let Err(e) = std::fs::rename(&pending_settings, &live_settings) {
+        let _ = std::fs::remove_file(&live_db);
+        rollback(parked_db, parked_settings);
+        return Err(io(e));
+    }
     let _ = std::fs::remove_dir_all(&pending);
     std::fs::write(&clear_marker, b"1").map_err(io)?;
     Ok(())
@@ -385,8 +424,13 @@ async fn schema_version(conn: &mut SqliteConnection) -> Result<i64, sqlx::Error>
 }
 
 fn latest_migration_version() -> i64 {
-    // Keep in sync with src-tauri/migrations/. sqlx embeds the same set via migrate!.
-    4
+    // Derived from the same embed `migrate!` uses — no hand-synced constant.
+    sqlx::migrate!("./migrations")
+        .migrations
+        .iter()
+        .map(|m| m.version)
+        .max()
+        .unwrap_or(0)
 }
 
 fn staging_dir() -> Result<PathBuf, IpcError> {
