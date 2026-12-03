@@ -5,8 +5,15 @@ mod normalize;
 use serde::{Deserialize, Serialize};
 
 pub use normalize::normalize_title;
+use normalize::{fold_fullwidth_digits, is_cjk_kana_or_hangul};
 
 use crate::settings::Mode;
+
+/// Real release containers — never treat `H.264` / `H.265` as an extension.
+const CONTAINER_EXTS: &[&str] = &[
+    "mkv", "mp4", "avi", "m4v", "ts", "m2ts", "wmv", "mov", "webm", "flv", "mpg", "mpeg", "ogm",
+    "iso", "cbz", "cbr", "cb7", "pdf", "epub", "zip", "rar", "7z",
+];
 
 /// Inclusive numeric span. Chapters may use `.5`; episodes mostly whole numbers.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -67,28 +74,23 @@ pub struct ParsedRelease {
 
 /// Parses a release name for `mode`. Side-effect free.
 pub fn parse(title: &str, mode: Mode) -> ParsedRelease {
-    let mut work = decode_basic_entities(title.trim());
+    let mut work = fold_fullwidth_digits(&decode_basic_entities(title.trim()));
     let extension = take_extension(&mut work);
     let crc = take_crc(&mut work);
 
     let mut tags = TagBag::default();
     let mut version = None;
 
-    // Leading [Group] when it is not a known media tag.
     let group_leading = take_leading_group(&mut work);
 
-    // Peel `| alt` early so trailing `(tags)` are actually trailing.
-    let (mut work, mut early_alts) = split_alt_titles(&work);
-
-    // Walk bracket / paren tokens from the outside in until the title core remains.
+    // Peel brackets/parens before `|` so RHS tags (`v01-03 (group)`) stay attached to the string.
     loop {
-        let before = work.clone();
+        let len_before = work.len();
         if let Some(token) = take_trailing_bracket(&mut work) {
             apply_manga_bracket_or_token(&token, mode, &mut tags);
             continue;
         }
         if let Some(token) = take_trailing_paren(&mut work) {
-            // Rightmost trailing `(Group)` wins first (SPEC).
             if mode == Mode::Manga
                 && tags.group.is_none()
                 && looks_like_group_name(&token)
@@ -101,13 +103,13 @@ pub fn parse(title: &str, mode: Mode) -> ParsedRelease {
             apply_token(&token, mode, &mut tags);
             continue;
         }
-        if work == before {
+        if work.len() == len_before {
             break;
         }
     }
 
-    // Strip leftover known tags that sit mid-string as [..]
-    work = strip_inline_media_brackets(&work, &mut tags);
+    work = strip_inline_media_brackets(&work, mode, &mut tags);
+    let (mut work, mut early_alts) = split_alt_titles(&work);
 
     let mut episodes = None;
     let mut chapters = None;
@@ -116,7 +118,6 @@ pub fn parse(title: &str, mode: Mode) -> ParsedRelease {
 
     match mode {
         Mode::Anime => {
-            // Peel freeform quality tokens before episode so `EP1162 1080p …` matches.
             strip_trailing_media_words(&mut work, &mut tags);
             if group.is_none() {
                 group = take_trailing_scene_group(&mut work, &mut tags);
@@ -126,7 +127,7 @@ pub fn parse(title: &str, mode: Mode) -> ParsedRelease {
                 if let Some(v) = ep.version {
                     version = Some(v);
                 }
-            } else if let Some(range) = tags.episode_range.take() {
+            } else if let Some(range) = tags.num_bag.take() {
                 episodes = Some(range);
                 tags.is_batch = true;
             } else if let Some(range) = take_anime_episode_range(&mut work) {
@@ -136,18 +137,19 @@ pub fn parse(title: &str, mode: Mode) -> ParsedRelease {
             if tags.season.is_none() {
                 tags.season = take_season_from_title(&mut work);
             }
-            if work.to_ascii_lowercase().contains("batch")
-                || work.to_ascii_lowercase().contains("complete")
             {
-                tags.is_batch = true;
-                work = remove_word_ci(&work, "batch");
-                work = remove_word_ci(&work, "complete");
+                let lower = work.to_ascii_lowercase();
+                if lower.contains("batch") || lower.contains("complete") {
+                    tags.is_batch = true;
+                    work = remove_word_ci(&work, "batch");
+                    work = remove_word_ci(&work, "complete");
+                }
             }
-            // SPEC: Season N with no episode → batch.
             if episodes.is_none() && tags.season.is_some() {
                 tags.is_batch = true;
             }
             strip_trailing_media_words(&mut work, &mut tags);
+            strip_episode_tail_words(&mut work, &mut tags);
         }
         Mode::Manga => {
             if let Some(range) = take_japanese_volume(&mut work) {
@@ -164,9 +166,14 @@ pub fn parse(title: &str, mode: Mode) -> ParsedRelease {
                     tags.is_batch = true;
                 }
             }
-            // `(01-06)` bags land in episode_range during peel — treat as volumes for manga.
             if volumes.is_none()
-                && let Some(range) = tags.episode_range.take()
+                && let Some(range) = tags.num_bag.take()
+            {
+                volumes = Some(range);
+                tags.is_batch = range.start != range.end;
+            }
+            if volumes.is_none()
+                && let Some(range) = pull_volumes_from_alts(&mut early_alts)
             {
                 volumes = Some(range);
                 tags.is_batch = range.start != range.end;
@@ -181,11 +188,9 @@ pub fn parse(title: &str, mode: Mode) -> ParsedRelease {
                 tags.is_batch = true;
             } else if chapters.is_none() && volumes.is_none() {
                 if let Some(range) = take_trailing_bare_range(&mut work) {
-                    // `Tanya … 01-30` volume omnibus without 巻/vol marker.
                     volumes = Some(range);
                     tags.is_batch = range.start != range.end;
                 } else if let Some(ch) = take_trailing_bare_number(&mut work) {
-                    // `One Piece 1200` — bare trailing chapter when no volume token.
                     chapters = Some(NumRange::single(ch));
                 }
             }
@@ -245,16 +250,20 @@ struct TagBag {
     season: Option<u32>,
     extras: Vec<String>,
     alt_titles: Vec<String>,
-    episode_range: Option<NumRange>,
+    /// Bracket/paren numeric bag — anime episodes or manga volumes after peel.
+    num_bag: Option<NumRange>,
     group: Option<String>,
 }
 
 fn take_extension(work: &mut String) -> Option<String> {
     let (stem, ext) = work.rsplit_once('.')?;
-    if ext.is_empty() || ext.len() > 5 || !ext.chars().all(|c| c.is_ascii_alphanumeric()) {
+    if ext.is_empty() || !ext.chars().all(|c| c.is_ascii_alphanumeric()) {
         return None;
     }
     let ext = ext.to_ascii_lowercase();
+    if !CONTAINER_EXTS.iter().any(|c| *c == ext) {
+        return None;
+    }
     *work = stem.trim().to_owned();
     Some(ext)
 }
@@ -329,12 +338,13 @@ fn take_trailing_paren(work: &mut String) -> Option<String> {
 
 fn take_trailing_group_name(work: &mut String) -> Option<String> {
     let trimmed = work.trim_end();
-    // " - Group" at end
+    // " - Group" at end — single token only so "Show - Cool Subtitle" stays title.
     if let Some(idx) = trimmed.rfind(" - ") {
         let candidate = trimmed[idx + 3..].trim();
         if !candidate.is_empty()
+            && !candidate.contains(' ')
             && !candidate.chars().any(|c| c.is_ascii_digit())
-            && candidate.len() < 40
+            && looks_like_group_name(candidate)
         {
             let group = candidate.to_owned();
             *work = trimmed[..idx].trim_end().to_owned();
@@ -345,9 +355,8 @@ fn take_trailing_group_name(work: &mut String) -> Option<String> {
 }
 
 fn apply_token(token: &str, mode: Mode, tags: &mut TagBag) {
-    // `[01-54TV全集+剧场版]` style range bags.
     if let Some(range) = parse_leading_episode_range_token(token) {
-        tags.episode_range = Some(range);
+        tags.num_bag = Some(range);
         tags.is_batch = true;
         return;
     }
@@ -449,8 +458,8 @@ fn apply_token(token: &str, mode: Mode, tags: &mut TagBag) {
     }
 }
 
-fn strip_inline_media_brackets(work: &str, tags: &mut TagBag) -> String {
-    let mut out = String::new();
+fn strip_inline_media_brackets(work: &str, mode: Mode, tags: &mut TagBag) -> String {
+    let mut out = String::with_capacity(work.len());
     let mut rest = work;
     while let Some(start) = rest.find('[') {
         out.push_str(&rest[..start]);
@@ -459,7 +468,7 @@ fn strip_inline_media_brackets(work: &str, tags: &mut TagBag) -> String {
             return out;
         };
         let end = start + end_rel;
-        apply_token(&rest[start + 1..end], Mode::Anime, tags);
+        apply_manga_bracket_or_token(&rest[start + 1..end], mode, tags);
         rest = &rest[end + 1..];
     }
     out.push_str(rest);
@@ -472,7 +481,6 @@ struct TakenEpisode {
 }
 
 fn take_anime_episode(work: &mut String, tags: &mut TagBag) -> Option<TakenEpisode> {
-    // " - 28", " - 07v2", " - 28 ("
     let patterns: &[(&str, bool)] = &[
         (" - ", false),
         (" episode ", false),
@@ -486,14 +494,7 @@ fn take_anime_episode(work: &mut String, tags: &mut TagBag) -> Option<TakenEpiso
             if let Some((num, ver, consumed)) = read_number_version(after) {
                 let end = idx + marker.len() + (after.len() - after[consumed..].len());
                 let rem = work[end..].trim_start();
-                if rem.is_empty()
-                    || rem.starts_with('(')
-                    || rem.starts_with('[')
-                    || rem
-                        .split_whitespace()
-                        .next()
-                        .is_some_and(|w| absorb_media_word(w, &mut TagBag::default()))
-                {
+                if rem_allows_episode(rem) {
                     let mut new_work = work[..idx].trim_end().to_owned();
                     if !rem.is_empty() {
                         new_work.push(' ');
@@ -518,7 +519,8 @@ fn take_anime_episode(work: &mut String, tags: &mut TagBag) -> Option<TakenEpiso
         });
     }
     if let Some((num, idx, len)) = find_japanese_episode(work) {
-        let mut new_work = work[..idx].to_owned();
+        let mut new_work = String::with_capacity(work.len() - len);
+        new_work.push_str(&work[..idx]);
         new_work.push_str(&work[idx + len..]);
         *work = new_work;
         return Some(TakenEpisode {
@@ -527,6 +529,51 @@ fn take_anime_episode(work: &mut String, tags: &mut TagBag) -> Option<TakenEpiso
         });
     }
     None
+}
+
+fn rem_allows_episode(rem: &str) -> bool {
+    if rem.is_empty() || rem.starts_with('(') || rem.starts_with('[') {
+        return true;
+    }
+    rem.split_whitespace().all(|w| {
+        is_episode_tail_word(w)
+            || is_scene_site_tag(w)
+            || absorb_media_word(w, &mut TagBag::default())
+    })
+}
+
+fn is_episode_tail_word(w: &str) -> bool {
+    matches!(
+        w.to_ascii_lowercase().as_str(),
+        "uncensored"
+            | "censored"
+            | "end"
+            | "fin"
+            | "final"
+            | "ova"
+            | "ona"
+            | "oad"
+            | "special"
+            | "sp"
+            | "movie"
+            | "film"
+            | "part"
+            | "nc"
+    )
+}
+
+fn strip_episode_tail_words(work: &mut String, tags: &mut TagBag) {
+    loop {
+        let trimmed = work.trim_end();
+        let Some((head, last)) = trimmed.rsplit_once(|c: char| c.is_whitespace()) else {
+            break;
+        };
+        if !is_episode_tail_word(last) {
+            break;
+        }
+        tags.extras.push(last.to_owned());
+        *work = head.trim_end().to_owned();
+    }
 }
 
 fn find_last_episode_marker(work: &str, marker: &str, require_digit_after: bool) -> Option<usize> {
@@ -592,6 +639,7 @@ fn find_range(work: &str, prefix: &str) -> Option<(f64, f64, usize, usize)> {
         let after_sep = after_a[1..].strip_prefix(prefix).unwrap_or(&after_a[1..]);
         if let Some((b, b_len)) = read_int_prefix(after_sep)
             && b >= a
+            && !is_year_span(a, b)
         {
             let to = i + offset + a_len + 1 + (after_a.len() - 1 - after_sep.len()) + b_len;
             return Some((a as f64, b as f64, i, to));
@@ -634,8 +682,15 @@ fn find_sxxexx(work: &mut String) -> Option<(f64, Option<u32>, Option<u32>)> {
         let Some((ep, e_len)) = read_int_prefix(after_e) else {
             continue;
         };
-        let end = i + ch.len_utf8() + s_len + 1 + e_len;
-        // Require a boundary before `S` so "as" in titles does not match.
+        let mut end = i + ch.len_utf8() + s_len + 1 + e_len;
+        let mut ver = None;
+        if let Some(rest) = lower.get(end..)
+            && let Some(after_v) = rest.strip_prefix('v')
+            && let Some((v, v_len)) = read_int_prefix(after_v)
+        {
+            ver = Some(v);
+            end += 1 + v_len;
+        }
         let ok_before = i == 0
             || !work[..i]
                 .chars()
@@ -644,10 +699,11 @@ fn find_sxxexx(work: &mut String) -> Option<(f64, Option<u32>, Option<u32>)> {
         if !ok_before {
             continue;
         }
-        let mut new_work = work[..i].to_owned();
+        let mut new_work = String::with_capacity(work.len() - (end - i));
+        new_work.push_str(&work[..i]);
         new_work.push_str(&work[end..]);
         *work = new_work;
-        return Some((ep as f64, None, Some(season)));
+        return Some((ep as f64, ver, Some(season)));
     }
     None
 }
@@ -737,17 +793,29 @@ fn take_trailing_sxx(work: &mut String) -> Option<u32> {
 }
 
 fn parse_leading_episode_range_token(token: &str) -> Option<NumRange> {
-    // `01-54TV全集+剧场版` / `01-12`
+    // `01-54TV全集+剧场版` / `01-12` — reject year spans like `2021-2026`.
     let (a, a_len) = read_int_prefix(token)?;
     let rest = &token[a_len..];
     if !(rest.starts_with('-') || rest.starts_with('~')) {
         return None;
     }
     let (b, _) = read_int_prefix(&rest[1..])?;
-    if b < a {
+    if b < a || is_year_span(a, b) {
         return None;
     }
     Some(NumRange::span(a as f64, b as f64))
+}
+
+fn is_year_like(n: u32) -> bool {
+    (1900..=2100).contains(&n)
+}
+
+fn is_year_span(a: u32, b: u32) -> bool {
+    is_year_like(a) && is_year_like(b)
+}
+
+fn is_year_f64(n: f64) -> bool {
+    n.fract() == 0.0 && is_year_like(n as u32)
 }
 
 fn take_volume_range(work: &mut String) -> Option<NumRange> {
@@ -855,9 +923,14 @@ fn find_marker_before_digit(lower: &str, marker: &str) -> Option<usize> {
 fn remove_span(work: &mut String, start: usize, end: usize) {
     let end = end.min(work.len());
     let start = start.min(end);
-    let mut new_work = work[..start].to_owned();
+    let mut new_work = String::with_capacity(work.len() - (end - start));
+    new_work.push_str(&work[..start]);
     new_work.push_str(&work[end..]);
-    *work = new_work.split_whitespace().collect::<Vec<_>>().join(" ");
+    *work = collapse_spaces_owned(new_work);
+}
+
+fn collapse_spaces_owned(input: String) -> String {
+    collapse_title(&input)
 }
 
 fn read_number_version(s: &str) -> Option<(f64, Option<u32>, usize)> {
@@ -916,10 +989,25 @@ fn parse_resolution(token: &str) -> Option<String> {
             return Some(res.into());
         }
     }
-    if t.contains("1920x1080") || t.contains("1920×1080") {
-        return Some("1080p".into());
+    if let Some(h) = parse_wxh_height(&t) {
+        return Some(format!("{h}p"));
     }
     None
+}
+
+fn parse_wxh_height(t: &str) -> Option<u32> {
+    let (sep_at, sep_len) = t.char_indices().find_map(|(i, c)| match c {
+        'x' | '×' => Some((i, c.len_utf8())),
+        _ => None,
+    })?;
+    let (w, h) = (
+        t[..sep_at].parse::<u32>().ok()?,
+        t[sep_at + sep_len..].parse::<u32>().ok()?,
+    );
+    if !(320..=7680).contains(&w) || !(240..=4320).contains(&h) {
+        return None;
+    }
+    Some(h)
 }
 
 fn parse_codec(token: &str) -> Option<String> {
@@ -1028,30 +1116,19 @@ fn looks_like_native_alt(token: &str) -> bool {
     {
         return false;
     }
-    let has_cjk = t.chars().any(is_cjk_or_kana_char);
-    // CJK/kana paren = native title. Latin alts need a space (real title), not a group id.
-    // Romaji alts for long JP titles routinely exceed 80 bytes.
+    let has_cjk = t.chars().any(is_cjk_kana_or_hangul);
     if has_cjk {
         return t.len() < 300;
     }
-    t.contains(' ') && t.chars().any(|c| c.is_alphabetic()) && t.len() >= 5 && t.len() < 300
+    if t.contains(' ') {
+        return t.chars().any(|c| c.is_alphabetic()) && t.len() >= 5 && t.len() < 300;
+    }
+    // Single-word Latin alt (`Gwangjang`) — not group ids with digits/punctuation.
+    t.len() >= 4 && t.len() < 40 && t.chars().all(|c| c.is_ascii_alphabetic())
 }
 
 fn looks_like_title_fragment(token: &str) -> bool {
     looks_like_native_alt(token) || token.contains('/')
-}
-
-fn is_cjk_or_kana_char(c: char) -> bool {
-    matches!(
-        c,
-        '\u{3040}'..='\u{309F}'
-            | '\u{30A0}'..='\u{30FF}'
-            | '\u{31F0}'..='\u{31FF}'
-            | '\u{3400}'..='\u{4DBF}'
-            | '\u{4E00}'..='\u{9FFF}'
-            | '\u{F900}'..='\u{FAFF}'
-            | '\u{FF66}'..='\u{FF9D}'
-    )
 }
 
 fn is_mostly_latin(s: &str) -> bool {
@@ -1128,9 +1205,8 @@ fn apply_manga_bracket_or_token(token: &str, mode: Mode, tags: &mut TagBag) {
     if mode == Mode::Manga {
         // `[Romaji Title vol 01-09]` → alt + optional volumes.
         if let Some(range) = volume_range_in_text(token) {
-            if tags.episode_range.is_none() {
-                // Reuse bag for volumes in manga branch.
-                tags.episode_range = Some(range);
+            if tags.num_bag.is_none() {
+                tags.num_bag = Some(range);
                 if range.start != range.end {
                     tags.is_batch = true;
                 }
@@ -1184,7 +1260,12 @@ fn take_japanese_volume(work: &mut String) -> Option<NumRange> {
         }
         let start = chars[i].0;
         let mut j = i + 1;
-        while j < chars.len() && (chars[j].1.is_ascii_digit() || chars[j].1 == '-' || chars[j].1 == '~' || chars[j].1 == '－') {
+        while j < chars.len()
+            && (chars[j].1.is_ascii_digit()
+                || chars[j].1 == '-'
+                || chars[j].1 == '~'
+                || chars[j].1 == '－')
+        {
             j += 1;
         }
         if j < chars.len() && chars[j].1 == '巻' {
@@ -1243,7 +1324,8 @@ fn take_trailing_bare_number(work: &mut String) -> Option<f64> {
         return None;
     }
     let n: f64 = last.parse().ok()?;
-    if n <= 0.0 {
+    // Years are extras/context, not chapter numbers (`… November 2026`).
+    if n <= 0.0 || is_year_f64(n) {
         return None;
     }
     *work = head.trim_end().to_owned();
@@ -1259,11 +1341,26 @@ fn take_trailing_bare_range(work: &mut String) -> Option<NumRange> {
         return None;
     }
     let (b, b_len) = read_int_prefix(&rest[1..])?;
-    if b < a || a_len + 1 + b_len != last.len() {
+    if b < a || a_len + 1 + b_len != last.len() || is_year_span(a, b) {
         return None;
     }
     *work = head.trim_end().to_owned();
     Some(NumRange::span(a as f64, b as f64))
+}
+
+fn pull_volumes_from_alts(alts: &mut [String]) -> Option<NumRange> {
+    for alt in alts.iter_mut() {
+        let mut tmp = alt.clone();
+        if let Some(range) = take_volume_range(&mut tmp) {
+            *alt = collapse_title(&tmp);
+            return Some(range);
+        }
+        if let Some(range) = volume_range_in_text(alt) {
+            *alt = strip_vol_suffix_from_alt(alt);
+            return Some(range);
+        }
+    }
+    None
 }
 
 fn promote_title_if_empty(title: String, mut alts: Vec<String>) -> (String, Vec<String>) {
@@ -1290,7 +1387,7 @@ fn split_alt_titles(work: &str) -> (String, Vec<String>) {
                 buf.push(ch);
             }
             ')' | ']' => {
-                depth -= 1;
+                depth = depth.saturating_sub(1);
                 buf.push(ch);
             }
             '|' if depth == 0 => {
@@ -1374,10 +1471,55 @@ fn absorb_media_word(word: &str, tags: &mut TagBag) -> bool {
         tags.subs_lang = Some(w.to_owned());
         return true;
     }
-    matches!(
+    if matches!(
         lower.as_str(),
-        "multi" | "10bit" | "8bit" | "10-bit" | "8-bit" | "ddp2.0" | "aac2.0" | "cr" | "adn" | "hidive" | "bilibili" | "iq"
+        "multi"
+            | "10bit"
+            | "8bit"
+            | "10-bit"
+            | "8-bit"
+            | "ddp2.0"
+            | "aac2.0"
+            | "cr"
+            | "adn"
+            | "hidive"
+            | "bilibili"
+            | "iq"
+            | "amzn"
+            | "nf"
+            | "hmax"
+            | "dsnp"
+            | "atvp"
+            | "pcok"
+            | "hulu"
+            | "stan"
+            | "viki"
+            | "abema"
+            | "tver"
+            | "nhk"
+            | "fod"
+            | "unext"
+            | "dmm"
+            | "wowow"
+            | "sg"
+            | "sg.web"
     ) || matches!(stem, "aac" | "ddp" | "opus" | "flac" | "eac3" | "multi")
+    {
+        return true;
+    }
+    // Unknown short ALLCAPS scene/site tags (`AMZN`, `NF`) — strip without storing.
+    is_scene_site_tag(w)
+}
+
+fn is_scene_site_tag(w: &str) -> bool {
+    let t = w.trim();
+    let len = t.len();
+    // Letters/dots only — digits would eat `S01E17` / episode tails.
+    (2..=6).contains(&len)
+        && t.chars().all(|c| c.is_ascii_alphabetic() || c == '.')
+        && t.chars().any(|c| c.is_ascii_uppercase())
+        && parse_codec(t).is_none()
+        && parse_source(t).is_none()
 }
 
 fn looks_like_scene_group(token: &str) -> bool {
@@ -1427,7 +1569,17 @@ fn looks_like_group_name(token: &str) -> bool {
     if token.chars().all(|c| c.is_ascii_digit()) {
         return false; // years
     }
-    // Language-size tags like `JP` / `FR`.
+    // `2025-2026` year spans are not groups.
+    if let Some((a, a_len)) = read_int_prefix(token) {
+        let rest = &token[a_len..];
+        if (rest.starts_with('-') || rest.starts_with('~'))
+            && let Some((b, b_len)) = read_int_prefix(&rest[1..])
+            && a_len + 1 + b_len == token.len()
+            && (is_year_span(a, b) || is_year_like(a) || is_year_like(b))
+        {
+            return false;
+        }
+    }
     if token.len() <= 2 && token.chars().all(|c| c.is_ascii_alphabetic()) {
         return false;
     }
@@ -1435,17 +1587,34 @@ fn looks_like_group_name(token: &str) -> bool {
 }
 
 fn remove_word_ci(work: &str, word: &str) -> String {
-    work.split_whitespace()
-        .filter(|w| !w.eq_ignore_ascii_case(word))
-        .collect::<Vec<_>>()
-        .join(" ")
+    let mut out = String::with_capacity(work.len());
+    for w in work.split_whitespace() {
+        if w.eq_ignore_ascii_case(word) {
+            continue;
+        }
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(w);
+    }
+    out
 }
 
 fn collapse_title(work: &str) -> String {
-    work.split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .trim_matches(|c: char| matches!(c, '-' | '_' | '.' | ' '))
+    let mut out = String::with_capacity(work.len());
+    let mut gap = false;
+    for c in work.chars() {
+        if c.is_whitespace() {
+            gap = !out.is_empty();
+        } else {
+            if gap {
+                out.push(' ');
+                gap = false;
+            }
+            out.push(c);
+        }
+    }
+    out.trim_matches(|c: char| matches!(c, '-' | '_' | '.' | ' '))
         .to_owned()
 }
 
@@ -1465,7 +1634,8 @@ mod tests {
         for row in rows {
             let got = parse(&row.input, mode);
             assert_eq!(
-                got, row.expect,
+                got,
+                row.expect,
                 "parse mismatch\ninput: {}\ngot:    {}\nexpect: {}",
                 row.input,
                 serde_json::to_string(&got).unwrap_or_default(),
@@ -1552,6 +1722,98 @@ mod tests {
         assert_eq!(normalize_title("葬送のフリーレン"), "葬送のフリーレン");
         assert_eq!(normalize_title("アオのハコ Season 2"), "アオのハコ");
         assert_eq!(normalize_title("青之箱 第二季"), "青之箱");
+        assert_eq!(normalize_title("광장"), "광장");
+    }
+
+    #[test]
+    fn h264_is_codec_not_extension() {
+        let p = parse(
+            "[ToonsHub] Shin Tennis no Ouji-sama S05E10 1080p AMZN WEB-DL DDP2.0 H.264",
+            Mode::Anime,
+        );
+        assert_eq!(p.extension, None);
+        assert_eq!(p.video_codec.as_deref(), Some("AVC"));
+        assert_eq!(p.resolution.as_deref(), Some("1080p"));
+        assert_eq!(p.episodes, Some(NumRange::single(10.0)));
+        assert_eq!(p.season, Some(5));
+        assert!(!p.title.contains("1080p"));
+        assert!(!p.title.contains("AMZN"));
+    }
+
+    #[test]
+    fn year_is_not_a_manga_chapter() {
+        let p = parse(
+            "Monthly Emaqi Volumes Update - November 2026 (Digital) (Rillant)",
+            Mode::Manga,
+        );
+        assert!(p.chapters.is_none(), "year must not be a chapter: {:?}", p);
+        assert!(p.title.contains("2026") || p.extras.iter().any(|e| e == "2026"));
+    }
+
+    #[test]
+    fn pipe_rhs_still_yields_volumes() {
+        let p = parse(
+            "Saigo no Elf | The Last Elf v01-03 (2025-2026) (Digital) (group)",
+            Mode::Manga,
+        );
+        assert_eq!(p.volumes, Some(NumRange::span(1.0, 3.0)));
+        assert_ne!(p.group.as_deref(), Some("2025-2026"));
+        assert!(
+            p.extras.iter().any(|e| e.contains("2025")) || p.title.contains("2025"),
+            "year span should not become volumes: {:?}",
+            p
+        );
+    }
+
+    #[test]
+    fn uncensored_suffix_still_takes_episode() {
+        let p = parse("Title - 09 Uncensored (1080p)", Mode::Anime);
+        assert_eq!(p.episodes, Some(NumRange::single(9.0)));
+        assert_eq!(p.resolution.as_deref(), Some("1080p"));
+    }
+
+    #[test]
+    fn fullwidth_japanese_episode() {
+        let p = parse("名探偵プリキュア！ 第２８話", Mode::Anime);
+        assert_eq!(p.episodes, Some(NumRange::single(28.0)));
+    }
+
+    #[test]
+    fn wxh_resolution() {
+        let p = parse("[G] Show - 01 (1280x720).mkv", Mode::Anime);
+        assert_eq!(p.resolution.as_deref(), Some("720p"));
+    }
+
+    /// `REWRITE_FIXTURES=1 cargo test -p enten-app rewrite_fixtures -- --ignored`
+    #[test]
+    #[ignore = "run manually to rebaseline fixture expects after parser changes"]
+    fn rewrite_fixtures() {
+        fn rewrite(path: &str, mode: Mode) {
+            #[derive(Deserialize)]
+            struct Row {
+                input: String,
+            }
+            #[derive(Serialize)]
+            struct Out {
+                input: String,
+                expect: ParsedRelease,
+            }
+            let full = Path::new(env!("CARGO_MANIFEST_DIR")).join(path);
+            let rows: Vec<Row> =
+                serde_json::from_str(&std::fs::read_to_string(&full).unwrap()).unwrap();
+            let out: Vec<Out> = rows
+                .into_iter()
+                .map(|r| Out {
+                    expect: parse(&r.input, mode),
+                    input: r.input,
+                })
+                .collect();
+            let text = serde_json::to_string_pretty(&out).unwrap();
+            std::fs::write(full, text + "\n").unwrap();
+        }
+        use std::path::Path;
+        rewrite("src/parse/fixtures/anime.json", Mode::Anime);
+        rewrite("src/parse/fixtures/manga.json", Mode::Manga);
     }
 
     #[test]
@@ -1574,8 +1836,7 @@ mod tests {
             p
         );
         assert!(
-            p.alt_titles.iter().any(|a| a.contains("フリーレン"))
-                || p.title.contains("フリーレン"),
+            p.alt_titles.iter().any(|a| a.contains("フリーレン")) || p.title.contains("フリーレン"),
             "jp should surface: {:?}",
             p
         );

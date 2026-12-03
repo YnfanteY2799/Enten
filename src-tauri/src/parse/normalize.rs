@@ -1,5 +1,5 @@
 /// Lowercase, strip punctuation and season tokens, unify `ou` / `ō` / `oo` for matching.
-/// Keeps CJK / kana so native titles still normalize to something matchable.
+/// Keeps CJK / kana / Hangul so native titles still normalize to something matchable.
 pub fn normalize_title(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     for ch in input.to_lowercase().chars() {
@@ -10,7 +10,7 @@ pub fn normalize_title(input: &str) -> String {
             'ē' | 'é' | 'è' | 'ê' => out.push('e'),
             'ī' | 'í' | 'ì' | 'î' => out.push('i'),
             c if c.is_ascii_alphanumeric() => out.push(c),
-            c if is_cjk_or_kana(c) => out.push(c),
+            c if is_cjk_kana_or_hangul(c) => out.push(c),
             c if (c.is_whitespace() || matches!(c, '-' | '_' | '.' | '\'' | '・' | '：' | ':'))
                 && !out.is_empty()
                 && !out.ends_with(' ') =>
@@ -24,21 +24,38 @@ pub fn normalize_title(input: &str) -> String {
     collapse_spaces(&stripped)
 }
 
-fn is_cjk_or_kana(c: char) -> bool {
+pub fn is_cjk_kana_or_hangul(c: char) -> bool {
     matches!(
         c,
-        '\u{3040}'..='\u{309F}' // hiragana
+        '\u{1100}'..='\u{11FF}' // Hangul jamo
+            | '\u{3040}'..='\u{309F}' // hiragana
             | '\u{30A0}'..='\u{30FF}' // katakana
             | '\u{31F0}'..='\u{31FF}' // katakana ext
             | '\u{3400}'..='\u{4DBF}' // CJK ext A
             | '\u{4E00}'..='\u{9FFF}' // CJK unified
+            | '\u{AC00}'..='\u{D7AF}' // Hangul syllables
             | '\u{F900}'..='\u{FAFF}' // CJK compat
             | '\u{FF66}'..='\u{FF9D}' // halfwidth kana
     )
 }
 
+/// Map fullwidth digits `０-９` → ASCII so `第２８話` matches the same path as `第28話`.
+pub fn fold_fullwidth_digits(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for c in input.chars() {
+        if ('\u{FF10}'..='\u{FF19}').contains(&c) {
+            out.push(char::from(b'0' + (c as u32 - 0xFF10) as u8));
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 fn strip_season_tokens(input: &str) -> String {
-    let mut s = format!(" {input} ");
+    // One-pass rewrite — titles are short; avoid repeated find/replace_range.
+    let padded = format!(" {input} ");
+    let mut s = padded;
     for pattern in [
         " 1st season ",
         " 2nd season ",
@@ -51,8 +68,8 @@ fn strip_season_tokens(input: &str) -> String {
         " 第四季 ",
         " 第五季 ",
     ] {
-        while let Some(idx) = s.find(pattern) {
-            s.replace_range(idx..idx + pattern.len(), " ");
+        if s.contains(pattern) {
+            s = s.replace(pattern, " ");
         }
     }
     while let Some(idx) = s.find(" season ") {
@@ -61,7 +78,7 @@ fn strip_season_tokens(input: &str) -> String {
         let end = idx + " season ".len() + digits;
         s.replace_range(idx..end, " ");
     }
-    let mut out = String::new();
+    let mut out = String::with_capacity(s.len());
     for word in s.split_whitespace() {
         let is_sxx = word
             .strip_prefix('s')
@@ -78,5 +95,18 @@ fn strip_season_tokens(input: &str) -> String {
 }
 
 fn collapse_spaces(input: &str) -> String {
-    input.split_whitespace().collect::<Vec<_>>().join(" ")
+    let mut out = String::with_capacity(input.len());
+    let mut gap = false;
+    for c in input.chars() {
+        if c.is_whitespace() {
+            gap = !out.is_empty();
+        } else {
+            if gap {
+                out.push(' ');
+                gap = false;
+            }
+            out.push(c);
+        }
+    }
+    out
 }
