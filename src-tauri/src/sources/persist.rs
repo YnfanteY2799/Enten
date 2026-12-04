@@ -20,30 +20,13 @@ pub async fn list_sources(db: &Db, mode: Option<Mode>) -> Result<Vec<Source>, Ip
 
     let mut out = Vec::new();
     for r in records {
-        let mode_s: String = r.try_get("mode").map_err(db_err)?;
-        let sm = parse_mode(&mode_s)?;
+        let source = row_to_source(&r)?;
         if let Some(m) = mode
-            && !sm.matches(m)
+            && !source.mode.matches(m)
         {
             continue;
         }
-        let type_s: String = r.try_get("type").map_err(db_err)?;
-        let settings_s: String = r.try_get("settings_json").map_err(db_err)?;
-        let settings: serde_json::Value =
-            serde_json::from_str(&settings_s).unwrap_or_else(|_| serde_json::json!({}));
-        let unsigned_flag: i64 = r.try_get("unsigned_flag").unwrap_or(0);
-        out.push(Source {
-            id: r.try_get("id").map_err(db_err)?,
-            name: r.try_get("name").map_err(db_err)?,
-            mode: sm,
-            type_: parse_type(&type_s)?,
-            version: r.try_get("version").ok(),
-            repo_url: r.try_get("repo_url").ok(),
-            enabled: r.try_get::<i64, _>("enabled").map_err(db_err)? != 0,
-            priority: r.try_get("priority").map_err(db_err)?,
-            settings,
-            unsigned: unsigned_flag != 0,
-        });
+        out.push(source);
     }
     Ok(out)
 }
@@ -162,11 +145,17 @@ pub async fn replace_source_manifest(
 }
 
 pub async fn get_source(db: &Db, id: &str) -> Result<Source, IpcError> {
-    list_sources(db, None)
-        .await?
-        .into_iter()
-        .find(|s| s.id == id)
-        .ok_or_else(|| fail("not_found", format!("source `{id}` not found")))
+    let row = sqlx::query(
+        "SELECT id, mode, type, name, version, repo_url, enabled, priority, settings_json, \
+         COALESCE((SELECT CASE WHEN signed = 0 THEN 1 ELSE 0 END FROM repos WHERE url = sources.repo_url), 0) AS unsigned_flag \
+         FROM sources WHERE id = ?1 AND deleted_at IS NULL",
+    )
+    .bind(id)
+    .fetch_optional(&db.reader)
+    .await
+    .map_err(db_err)?
+    .ok_or_else(|| fail("not_found", format!("source `{id}` not found")))?;
+    row_to_source(&row)
 }
 
 struct SourceInsert<'a> {
@@ -319,22 +308,7 @@ pub async fn list_repos(db: &Db) -> Result<Vec<Repo>, IpcError> {
     .map_err(db_err)?;
     let mut out = Vec::new();
     for r in rows {
-        let index_json: Option<String> = r.try_get("index_json").ok();
-        let plugin_count = index_json
-            .as_deref()
-            .and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok())
-            .and_then(|v| v.get("plugins").and_then(|p| p.as_array()).map(|a| a.len() as u32))
-            .unwrap_or(0);
-        let url: String = r.try_get("url").map_err(db_err)?;
-        let local = url.starts_with("file:") || std::path::Path::new(&url).exists();
-        out.push(Repo {
-            url,
-            name: r.try_get("name").map_err(db_err)?,
-            signed: r.try_get::<i64, _>("signed").map_err(db_err)? != 0,
-            public_key: r.try_get("public_key").ok(),
-            plugin_count,
-            local,
-        });
+        out.push(row_to_repo(&r)?);
     }
     Ok(out)
 }
@@ -379,11 +353,15 @@ pub async fn upsert_repo(
 }
 
 pub async fn get_repo(db: &Db, url: &str) -> Result<Repo, IpcError> {
-    list_repos(db)
-        .await?
-        .into_iter()
-        .find(|r| r.url == url)
-        .ok_or_else(|| fail("not_found", format!("repo `{url}` not found")))
+    let row = sqlx::query(
+        "SELECT url, name, public_key, signed, index_json FROM repos WHERE url = ?1 AND deleted_at IS NULL",
+    )
+    .bind(url)
+    .fetch_optional(&db.reader)
+    .await
+    .map_err(db_err)?
+    .ok_or_else(|| fail("not_found", format!("repo `{url}` not found")))?;
+    row_to_repo(&row)
 }
 
 pub async fn remove_repo(db: &Db, url: &str) -> Result<(), IpcError> {
@@ -467,6 +445,46 @@ fn parse_type(s: &str) -> Result<SourceType, IpcError> {
         "extension" => Ok(SourceType::Extension),
         other => Err(fail("db", format!("bad type `{other}`"))),
     }
+}
+
+fn row_to_source(r: &sqlx::sqlite::SqliteRow) -> Result<Source, IpcError> {
+    let mode_s: String = r.try_get("mode").map_err(db_err)?;
+    let type_s: String = r.try_get("type").map_err(db_err)?;
+    let settings_s: String = r.try_get("settings_json").map_err(db_err)?;
+    let settings: serde_json::Value =
+        serde_json::from_str(&settings_s).unwrap_or_else(|_| serde_json::json!({}));
+    let unsigned_flag: i64 = r.try_get("unsigned_flag").unwrap_or(0);
+    Ok(Source {
+        id: r.try_get("id").map_err(db_err)?,
+        name: r.try_get("name").map_err(db_err)?,
+        mode: parse_mode(&mode_s)?,
+        type_: parse_type(&type_s)?,
+        version: r.try_get("version").ok(),
+        repo_url: r.try_get("repo_url").ok(),
+        enabled: r.try_get::<i64, _>("enabled").map_err(db_err)? != 0,
+        priority: r.try_get("priority").map_err(db_err)?,
+        settings,
+        unsigned: unsigned_flag != 0,
+    })
+}
+
+fn row_to_repo(r: &sqlx::sqlite::SqliteRow) -> Result<Repo, IpcError> {
+    let index_json: Option<String> = r.try_get("index_json").ok();
+    let plugin_count = index_json
+        .as_deref()
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok())
+        .and_then(|v| v.get("plugins").and_then(|p| p.as_array()).map(|a| a.len() as u32))
+        .unwrap_or(0);
+    let url: String = r.try_get("url").map_err(db_err)?;
+    let local = url.starts_with("file:") || std::path::Path::new(&url).exists();
+    Ok(Repo {
+        url,
+        name: r.try_get("name").map_err(db_err)?,
+        signed: r.try_get::<i64, _>("signed").map_err(db_err)? != 0,
+        public_key: r.try_get("public_key").ok(),
+        plugin_count,
+        local,
+    })
 }
 
 fn db_err(e: sqlx::Error) -> IpcError {
