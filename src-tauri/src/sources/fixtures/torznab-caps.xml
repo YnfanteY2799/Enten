@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<caps>
+  <server version="1.0" title="Home Prowlarr"/>
+  <limits max="100" default="100"/>
+  <searching>
+    <search available="yes"/>
+    <tv-search available="yes"/>
+    <book-search available="yes"/>
+  </searching>
+  <categories>
+    <category id="5000" name="TV">
+      <subcat id="5070" name="TV/Anime"/>
+    </category>
+    <category id="7000" name="Books">
+      <subcat id="7030" name="Books/Comics"/>
+    </category>
+  </categories>
+</caps>

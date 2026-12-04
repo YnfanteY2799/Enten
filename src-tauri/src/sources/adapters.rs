@@ -55,6 +55,103 @@ pub async fn latest(
     parse_body(manifest, &body, &url)
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct CapsInfo {
+    pub searching: Vec<String>,
+    pub categories: Vec<String>,
+}
+
+/// Torznab `t=caps` — fills searching modes and category ids for Test.
+pub async fn fetch_caps(
+    http: &SourceHttp,
+    manifest: &Manifest,
+    settings: &Value,
+) -> Result<CapsInfo, IpcError> {
+    if manifest.type_ != SourceType::Torznab {
+        return Ok(CapsInfo::default());
+    }
+    let url = match build_url(manifest, settings, "caps", "", None, 1) {
+        Ok(u) => u,
+        Err(_) => {
+            let search = build_url(manifest, settings, "search", "x", None, 1)?;
+            search
+                .replace("t=search", "t=caps")
+                .replace("&q=x", "")
+                .replace("?q=x&", "?")
+                .replace("?q=x", "?")
+        }
+    };
+    let body = http
+        .get(
+            &url,
+            &manifest.allow_hosts(),
+            manifest.limits.rps,
+            manifest.limits.timeout_ms,
+            manifest.limits.cache_sec,
+        )
+        .await?;
+    parse_caps(&body)
+}
+
+pub fn parse_caps(body: &[u8]) -> Result<CapsInfo, IpcError> {
+    let text = String::from_utf8_lossy(body);
+    let mut reader = Reader::from_str(&text);
+    reader.config_mut().trim_text(true);
+    let mut info = CapsInfo::default();
+    let mut buf = Vec::new();
+    let mut in_searching = false;
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(Event::Start(e)) | Ok(Event::Empty(e)) => {
+                let name = e.name().as_ref().to_string();
+                let local = local_name(&name);
+                if local == "searching" {
+                    in_searching = true;
+                } else if in_searching {
+                    let available = e
+                        .attributes()
+                        .flatten()
+                        .find(|a| a.key.as_ref() == "available")
+                        .map(|a| attr_value(&a))
+                        .unwrap_or_default();
+                    if parse_bool(&available) {
+                        info.searching.push(local.to_string());
+                    }
+                } else if (local == "category" || local == "subcat")
+                    && let Some(id) = e
+                        .attributes()
+                        .flatten()
+                        .find(|a| a.key.as_ref() == "id")
+                        .map(|a| attr_value(&a))
+                {
+                    let label = e
+                        .attributes()
+                        .flatten()
+                        .find(|a| a.key.as_ref() == "name")
+                        .map(|a| attr_value(&a))
+                        .unwrap_or_default();
+                    info.categories.push(if label.is_empty() {
+                        id
+                    } else {
+                        format!("{id} {label}")
+                    });
+                }
+            }
+            Ok(Event::End(e)) => {
+                let name = e.name().as_ref().to_string();
+                if local_name(&name) == "searching" {
+                    in_searching = false;
+                }
+            }
+            Ok(Event::Eof) => break,
+            Err(e) => return Err(fail("parse", format!("caps XML: {e}"))),
+            _ => {}
+        }
+        buf.clear();
+    }
+    Ok(info)
+}
+
 fn parse_body(manifest: &Manifest, body: &[u8], page_url: &str) -> Result<Vec<RawRelease>, IpcError> {
     match manifest.type_ {
         SourceType::Rss | SourceType::Torznab => parse_rss(manifest, body),
@@ -114,12 +211,14 @@ fn build_url(
 
     if let Some(obj) = settings.as_object() {
         for (k, v) in obj {
-            let needle = format!("{{setting.{k}}}");
             let val = match v {
                 Value::String(s) => s.clone(),
                 other => other.to_string().trim_matches('"').to_string(),
             };
-            out = out.replace(&needle, &urlencoding(&val));
+            let encoded = urlencoding(&val);
+            // Manifests use both `{setting.apikey}` and bare `{apikey}` (Torznab examples).
+            out = out.replace(&format!("{{setting.{k}}}"), &encoded);
+            out = out.replace(&format!("{{{k}}}"), &encoded);
         }
     }
     // Secrets / missing placeholders → empty (caller may fail later).
@@ -482,14 +581,17 @@ fn html_field(
             s = "trusted".into();
         }
     }
-    if let Some(transforms) = spec.get("transform").and_then(|v| v.as_array()) {
+    // truthy before bool transform — class token "trusted" must match before it becomes "true".
+    if let Some(truthy) = spec.get("truthy").and_then(|v| v.as_array()) {
+        let ok = truthy.iter().any(|t| {
+            t.as_str()
+                .is_some_and(|needle| s.split_whitespace().any(|w| w == needle) || s == needle)
+        });
+        s = if ok { "true".into() } else { "false".into() };
+    } else if let Some(transforms) = spec.get("transform").and_then(|v| v.as_array()) {
         for t in transforms {
             s = apply_transform(t.as_str().unwrap_or(""), &s, Some(page_url));
         }
-    }
-    if let Some(truthy) = spec.get("truthy").and_then(|v| v.as_array()) {
-        let ok = truthy.iter().any(|t| t.as_str() == Some(s.as_str()));
-        s = if ok { "true".into() } else { "false".into() };
     }
     Some(s.trim().to_string())
 }

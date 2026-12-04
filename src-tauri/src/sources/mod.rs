@@ -15,12 +15,18 @@ pub use types::{
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter};
+use tokio::sync::mpsc;
 use uuid::Uuid;
+
+/// Per-source search timeout default (SPEC §6.5); manifests may raise via `limits.timeoutMs`.
+const SEARCH_SOURCE_DEFAULT_MS: u64 = 4_000;
+/// Wall-clock budget before the UI should show what it has; late sources still stream.
+const SEARCH_OVERALL_BUDGET_MS: u64 = 6_000;
 
 use self::http::SourceHttp;
 use self::manifest::parse_manifest;
@@ -182,8 +188,6 @@ impl SourceEngine {
         api_key: Option<String>,
     ) -> Result<TestResult, IpcError> {
         let start = Instant::now();
-        let mode = Mode::Anime;
-        // Ephemeral in-memory path: build a tiny manifest and fetch once without persisting.
         let parsed = url::Url::parse(url).map_err(|e| fail("bad_url", e.to_string()))?;
         let host = match parsed.port() {
             Some(p) => format!("{}:{p}", parsed.host_str().unwrap_or("")),
@@ -193,6 +197,26 @@ impl SourceEngine {
         if let Some(k) = api_key {
             settings.insert("apikey".into(), serde_json::Value::String(k));
         }
+        let caps_url = if type_ == "torznab" {
+            Some(
+                url.replace("t=search", "t=caps")
+                    .replace("&q=", "&_q_drop=")
+                    .replace("?q=", "?"),
+            )
+        } else {
+            None
+        };
+        let mut endpoints = serde_json::json!({
+            "base": format!("{}://{}", parsed.scheme(), host),
+            "search": url,
+            "rss": url
+        });
+        if let Some(caps) = &caps_url {
+            endpoints
+                .as_object_mut()
+                .unwrap()
+                .insert("caps".into(), serde_json::Value::String(caps.clone()));
+        }
         let manifest_json = serde_json::json!({
             "schema": 1,
             "id": "user.test.ephemeral",
@@ -201,42 +225,51 @@ impl SourceEngine {
             "mode": "anime",
             "lang": "multi",
             "type": type_,
-            "endpoints": { "base": format!("{}://{}", parsed.scheme(), host), "search": url, "rss": url },
+            "endpoints": endpoints,
             "permissions": { "hosts": [host] },
             "limits": { "rps": 1.0, "timeoutMs": 8000, "cacheSec": 0 }
         });
         let manifest = parse_manifest(&manifest_json.to_string())?;
-        let items = adapters::latest(
-            &self.http,
-            &manifest,
-            &serde_json::Value::Object(settings),
-            None,
-        )
-        .await?;
-        let _ = mode;
-        Ok(TestResult {
-            ok: true,
-            item_count: items.len() as u32,
-            latency_ms: start.elapsed().as_millis() as u32,
-            capabilities: manifest.capabilities,
-            note: None,
-        })
+        let settings_v = serde_json::Value::Object(settings);
+        self.run_test(&manifest, &settings_v, start).await
     }
 
     pub async fn test_source(&self, db: &Db, source_id: &str) -> Result<TestResult, IpcError> {
         let start = Instant::now();
         let (manifest, settings) = persist::load_manifest(db, source_id).await?;
-        let items = adapters::latest(&self.http, &manifest, &settings, None).await?;
+        self.run_test(&manifest, &settings, start).await
+    }
+
+    async fn run_test(
+        &self,
+        manifest: &manifest::Manifest,
+        settings: &serde_json::Value,
+        start: Instant,
+    ) -> Result<TestResult, IpcError> {
+        let mut capabilities = manifest.capabilities.clone();
+        let mut note: Option<String> = None;
+        if manifest.type_ == SourceType::Torznab {
+            let caps = adapters::fetch_caps(&self.http, manifest, settings).await?;
+            for s in &caps.searching {
+                if !capabilities.iter().any(|c| c == s) {
+                    capabilities.push(s.clone());
+                }
+            }
+            if !caps.categories.is_empty() {
+                note = Some(format!("categories: {}", caps.categories.join(", ")));
+            }
+        }
+        let items = adapters::latest(&self.http, manifest, settings, None).await?;
         Ok(TestResult {
             ok: true,
             item_count: items.len() as u32,
             latency_ms: start.elapsed().as_millis() as u32,
-            capabilities: manifest.capabilities,
-            note: None,
+            capabilities,
+            note,
         })
     }
 
-    /// Fan-out search used by tests and by `search_query`.
+    /// Fan-out search used by tests — waits for every source (each capped by its timeout).
     pub async fn search_collect(
         &self,
         db: &Db,
@@ -244,18 +277,26 @@ impl SourceEngine {
         query: &str,
         filters: &SearchFilters,
     ) -> Result<Vec<SearchHit>, IpcError> {
-        let sources = persist::list_sources(db, Some(mode)).await?;
-        let mut raw = Vec::new();
-        for src in sources.into_iter().filter(|s| s.enabled) {
-            let Ok((manifest, settings)) = persist::load_manifest(db, &src.id).await else {
-                continue;
-            };
-            match adapters::search(&self.http, &manifest, &settings, query, None).await {
-                Ok(mut items) => raw.append(&mut items),
-                Err(_) => continue,
+        let handle = format!("collect-{}", Uuid::new_v4());
+        self.searches.lock().insert(handle.clone(), true);
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        self.spawn_search_workers(
+            db.clone(),
+            mode,
+            query.to_string(),
+            filters.clone(),
+            handle.clone(),
+            tx,
+        );
+        let mut last = Vec::new();
+        while let Some(update) = rx.recv().await {
+            last = update.items;
+            if update.status == "done" || update.status == "error" {
+                break;
             }
         }
-        Ok(aggregate::aggregate(raw, filters))
+        self.searches.lock().remove(&handle);
+        Ok(last)
     }
 
     pub fn search_query(
@@ -268,42 +309,191 @@ impl SourceEngine {
     ) -> SearchHandle {
         let handle = Uuid::new_v4().to_string();
         self.searches.lock().insert(handle.clone(), true);
+        let (tx, mut rx) = mpsc::unbounded_channel::<SearchUpdate>();
+        self.spawn_search_workers(db, mode, query, filters, handle.clone(), tx);
         let engine = self.clone();
         let handle_bg = handle.clone();
         tauri::async_runtime::spawn(async move {
-            let result = engine.search_collect(&db, mode, &query, &filters).await;
-            let alive = engine
-                .searches
-                .lock()
-                .get(&handle_bg)
-                .copied()
-                .unwrap_or(false);
-            if !alive {
-                return;
+            while let Some(update) = rx.recv().await {
+                let alive = engine
+                    .searches
+                    .lock()
+                    .get(&handle_bg)
+                    .copied()
+                    .unwrap_or(false);
+                if !alive {
+                    break;
+                }
+                let mut payload = serde_json::json!({
+                    "handle": handle_bg,
+                    "status": update.status,
+                    "items": update.items,
+                });
+                if !update.errors.is_empty() {
+                    payload
+                        .as_object_mut()
+                        .unwrap()
+                        .insert("errors".into(), serde_json::to_value(&update.errors).unwrap());
+                }
+                let _ = app.emit("enten:search-results", payload);
+                if update.status == "done" || update.status == "error" {
+                    break;
+                }
             }
-            let payload = match result {
-                Ok(items) => serde_json::json!({
-                    "handle": handle_bg,
-                    "status": "done",
-                    "items": items,
-                }),
-                Err(e) => serde_json::json!({
-                    "handle": handle_bg,
-                    "status": "error",
-                    "items": [],
-                    "errors": [e],
-                }),
-            };
-            let _ = app.emit("enten:search-results", payload);
             engine.searches.lock().remove(&handle_bg);
         });
         SearchHandle { handle }
+    }
+
+    fn spawn_search_workers(
+        &self,
+        db: Db,
+        mode: Mode,
+        query: String,
+        filters: SearchFilters,
+        handle: String,
+        tx: mpsc::UnboundedSender<SearchUpdate>,
+    ) {
+        let http = self.http.clone();
+        let searches = Arc::clone(&self.searches);
+        tauri::async_runtime::spawn(async move {
+            let sources = match persist::list_sources(&db, Some(mode)).await {
+                Ok(s) => s.into_iter().filter(|s| s.enabled).collect::<Vec<_>>(),
+                Err(e) => {
+                    let _ = tx.send(SearchUpdate {
+                        status: "error",
+                        items: Vec::new(),
+                        errors: vec![e],
+                    });
+                    return;
+                }
+            };
+
+            if sources.is_empty() {
+                let _ = tx.send(SearchUpdate {
+                    status: "done",
+                    items: Vec::new(),
+                    errors: Vec::new(),
+                });
+                return;
+            }
+
+            let (raw_tx, mut raw_rx) = mpsc::unbounded_channel::<Result<Vec<types::RawRelease>, IpcError>>();
+            let n = sources.len();
+            for src in sources {
+                let db = db.clone();
+                let http = http.clone();
+                let query = query.clone();
+                let raw_tx = raw_tx.clone();
+                tauri::async_runtime::spawn(async move {
+                    let result = async {
+                        let (manifest, settings) = persist::load_manifest(&db, &src.id).await?;
+                        let timeout = Duration::from_millis(if manifest.limits.timeout_ms > 0 {
+                            manifest.limits.timeout_ms
+                        } else {
+                            SEARCH_SOURCE_DEFAULT_MS
+                        });
+                        match tokio::time::timeout(
+                            timeout,
+                            adapters::search(&http, &manifest, &settings, &query, None),
+                        )
+                        .await
+                        {
+                            Ok(inner) => inner,
+                            Err(_) => Err(fail(
+                                "timeout",
+                                format!("source `{}` timed out after {}ms", src.id, timeout.as_millis()),
+                            )),
+                        }
+                    }
+                    .await;
+                    let _ = raw_tx.send(result);
+                });
+            }
+            drop(raw_tx);
+
+            let mut raw_acc: Vec<types::RawRelease> = Vec::new();
+            let mut errors: Vec<IpcError> = Vec::new();
+            let mut finished = 0usize;
+            let budget = tokio::time::sleep(Duration::from_millis(SEARCH_OVERALL_BUDGET_MS));
+            tokio::pin!(budget);
+            let mut budget_hit = false;
+
+            loop {
+                if !searches.lock().get(&handle).copied().unwrap_or(false) {
+                    break;
+                }
+                tokio::select! {
+                    biased;
+                    msg = raw_rx.recv() => {
+                        match msg {
+                            Some(Ok(mut items)) => {
+                                raw_acc.append(&mut items);
+                                finished += 1;
+                                let items = aggregate::aggregate(raw_acc.clone(), &filters);
+                                let status = if finished >= n { "done" } else { "partial" };
+                                let _ = tx.send(SearchUpdate {
+                                    status,
+                                    items,
+                                    errors: errors.clone(),
+                                });
+                                if finished >= n {
+                                    break;
+                                }
+                            }
+                            Some(Err(e)) => {
+                                errors.push(e);
+                                finished += 1;
+                                let items = aggregate::aggregate(raw_acc.clone(), &filters);
+                                let status = if finished >= n { "done" } else { "partial" };
+                                let _ = tx.send(SearchUpdate {
+                                    status,
+                                    items,
+                                    errors: errors.clone(),
+                                });
+                                if finished >= n {
+                                    break;
+                                }
+                            }
+                            None => {
+                                let items = aggregate::aggregate(raw_acc, &filters);
+                                let _ = tx.send(SearchUpdate {
+                                    status: "done",
+                                    items,
+                                    errors,
+                                });
+                                break;
+                            }
+                        }
+                    }
+                    _ = &mut budget, if !budget_hit => {
+                        budget_hit = true;
+                        // Show what we have; keep waiting for late sources (they still emit partial/done).
+                        let items = aggregate::aggregate(raw_acc.clone(), &filters);
+                        let _ = tx.send(SearchUpdate {
+                            status: if finished >= n { "done" } else { "partial" },
+                            items,
+                            errors: errors.clone(),
+                        });
+                        if finished >= n {
+                            break;
+                        }
+                    }
+                }
+            }
+        });
     }
 
     pub fn search_cancel(&self, handle: &str) -> Result<(), IpcError> {
         self.searches.lock().insert(handle.to_string(), false);
         Ok(())
     }
+}
+
+struct SearchUpdate {
+    status: &'static str,
+    items: Vec<SearchHit>,
+    errors: Vec<IpcError>,
 }
 
 fn fail(code: impl Into<String>, message: impl Into<String>) -> IpcError {
@@ -512,5 +702,214 @@ mod tests {
             .unwrap();
         let list = engine.sources_list(&db, None).await.unwrap();
         assert_eq!(list[0].name, "Watched Reloaded");
+    }
+
+    #[tokio::test]
+    async fn json_adapter_fixture() {
+        let (db, dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        let base = "https://api.hikari.example";
+        let man = serde_json::json!({
+            "schema": 1,
+            "id": "test.hikari",
+            "name": "Hikari",
+            "version": "1.0.0",
+            "mode": "anime",
+            "lang": "en",
+            "type": "json",
+            "endpoints": {
+                "base": base,
+                "search": format!("{base}/v2/search?q={{query}}&cat={{category}}&page={{page}}")
+            },
+            "categories": [{ "id": "episodes", "label": "Episodes", "default": true }],
+            "fields": {
+                "items": "$.results[*]",
+                "title": "$.name",
+                "infohash": { "path": "$.hash", "transform": ["lower"] },
+                "magnet": "$.links.magnet",
+                "size": { "path": "$.size_bytes", "transform": ["int"] },
+                "seeders": { "path": "$.stats.seeders", "transform": ["int"] },
+                "trusted": { "path": "$.uploader.trusted", "transform": ["bool"] }
+            },
+            "permissions": { "hosts": ["api.hikari.example"] },
+            "limits": { "rps": 10.0, "timeoutMs": 2000, "cacheSec": 0 }
+        });
+        let path = dir.path().join("hikari.json");
+        std::fs::write(&path, man.to_string()).unwrap();
+        engine
+            .import_manifest(&db, path.to_str().unwrap(), None)
+            .await
+            .unwrap();
+        let body = include_str!("fixtures/hikari-sample.json");
+        engine
+            .http()
+            .set_fixture(
+                "https://api.hikari.example/v2/search?q=frieren&cat=episodes&page=1",
+                body.as_bytes(),
+            );
+        let hits = engine
+            .search_collect(&db, Mode::Anime, "frieren", &SearchFilters::default())
+            .await
+            .unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(
+            hits[0].infohash.as_deref(),
+            Some("abcdef0123456789abcdef0123456789abcdef01")
+        );
+        assert!(hits[0].trusted);
+        assert_eq!(hits[0].seeders, Some(88));
+    }
+
+    #[tokio::test]
+    async fn html_adapter_fixture() {
+        let (db, dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        let base = "https://tankobon.example";
+        let man = serde_json::json!({
+            "schema": 1,
+            "id": "test.tankobon",
+            "name": "Tankobon",
+            "version": "1.0.0",
+            "mode": "manga",
+            "lang": "en",
+            "type": "html",
+            "endpoints": {
+                "base": base,
+                "search": format!("{base}/search?q={{query}}&cat={{category}}&p={{page}}")
+            },
+            "categories": [{ "id": "lit-en", "label": "EN", "default": true }],
+            "fields": {
+                "items": "table.results > tbody > tr",
+                "title": { "selector": "td.name a:not(.comments)", "attr": "title", "transform": ["trim"] },
+                "magnet": { "selector": "td.links a[href^='magnet:']", "attr": "href" },
+                "infohash": { "selector": "td.links a[href^='magnet:']", "attr": "href", "transform": ["magnet_to_infohash"] },
+                "size": { "selector": "td.size", "transform": ["size"] },
+                "seeders": { "selector": "td.seeders", "transform": ["int"] },
+                "trusted": { "selector": ":scope", "attr": "class", "regex": "\\b(trusted)\\b", "transform": ["bool"], "truthy": ["trusted"] }
+            },
+            "permissions": { "hosts": ["tankobon.example"] },
+            "limits": { "rps": 10.0, "timeoutMs": 2000, "cacheSec": 0 }
+        });
+        let path = dir.path().join("tankobon.json");
+        std::fs::write(&path, man.to_string()).unwrap();
+        engine
+            .import_manifest(&db, path.to_str().unwrap(), None)
+            .await
+            .unwrap();
+        let body = include_str!("fixtures/tankobon-sample.html");
+        engine.http().set_fixture(
+            "https://tankobon.example/search?q=dandadan&cat=lit-en&p=1",
+            body.as_bytes(),
+        );
+        let hits = engine
+            .search_collect(&db, Mode::Manga, "dandadan", &SearchFilters::default())
+            .await
+            .unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(
+            hits[0].infohash.as_deref(),
+            Some("fedcba9876543210fedcba9876543210fedcba98")
+        );
+        assert!(hits[0].trusted);
+        assert_eq!(hits[0].seeders, Some(15));
+    }
+
+    #[tokio::test]
+    async fn torznab_test_reads_caps() {
+        let (db, dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        let base = "http://192.168.1.20:9696/2";
+        let man = serde_json::json!({
+            "schema": 1,
+            "id": "test.prowlarr",
+            "name": "Prowlarr",
+            "version": "1.0.0",
+            "mode": "both",
+            "lang": "multi",
+            "type": "torznab",
+            "endpoints": {
+                "base": base,
+                "search": format!("{base}/api?t=search&q={{query}}&cat={{categories}}&apikey={{apikey}}"),
+                "rss": format!("{base}/api?t=search&cat={{categories}}&apikey={{apikey}}"),
+                "caps": format!("{base}/api?t=caps&apikey={{apikey}}")
+            },
+            "categories": [{ "id": "5070", "label": "TV/Anime", "mode": "anime", "default": true }],
+            "settings": [{ "key": "apikey", "label": "API key", "type": "secret", "default": "secret" }],
+            "permissions": { "hosts": ["192.168.1.20:9696"] },
+            "capabilities": ["search", "rss"],
+            "limits": { "rps": 10.0, "timeoutMs": 2000, "cacheSec": 0 }
+        });
+        let path = dir.path().join("prowlarr.json");
+        std::fs::write(&path, man.to_string()).unwrap();
+        engine
+            .import_manifest(&db, path.to_str().unwrap(), None)
+            .await
+            .unwrap();
+        engine.http().set_fixture(
+            "http://192.168.1.20:9696/2/api?t=caps&apikey=secret",
+            include_str!("fixtures/torznab-caps.xml").as_bytes(),
+        );
+        engine.http().set_fixture(
+            "http://192.168.1.20:9696/2/api?t=search&cat=5070&apikey=secret",
+            NYAA_RSS.as_bytes(),
+        );
+        let result = engine.test_source(&db, "test.prowlarr").await.unwrap();
+        assert!(result.ok);
+        assert!(result.capabilities.iter().any(|c| c == "search"));
+        assert!(result.capabilities.iter().any(|c| c == "tv-search"));
+        assert!(
+            result
+                .note
+                .as_deref()
+                .is_some_and(|n| n.contains("5070") && n.contains("7030"))
+        );
+        assert!(result.item_count >= 1);
+    }
+
+    #[tokio::test]
+    async fn search_streams_partial_then_done() {
+        let (db, dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        for (id, host) in [("test.fast", "fast.example"), ("test.slow", "slow.example")] {
+            let base = format!("https://{host}");
+            let path = dir.path().join(format!("{id}.json"));
+            std::fs::write(&path, fixture_manifest(id, &base)).unwrap();
+            engine
+                .import_manifest(&db, path.to_str().unwrap(), None)
+                .await
+                .unwrap();
+            let url = format!("{base}/?page=rss&q=frieren");
+            engine.http().set_fixture(&url, NYAA_RSS.as_bytes());
+        }
+
+        let handle = format!("stream-{}", Uuid::new_v4());
+        engine.searches.lock().insert(handle.clone(), true);
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        engine.spawn_search_workers(
+            db.clone(),
+            Mode::Anime,
+            "frieren".into(),
+            SearchFilters::default(),
+            handle.clone(),
+            tx,
+        );
+
+        let mut saw_partial = false;
+        let mut last_status = "";
+        let mut last_count = 0u32;
+        while let Some(update) = rx.recv().await {
+            if update.status == "partial" {
+                saw_partial = true;
+            }
+            last_status = update.status;
+            last_count = update.items.first().map(|h| h.source_count).unwrap_or(0);
+            if update.status == "done" || update.status == "error" {
+                break;
+            }
+        }
+        engine.searches.lock().remove(&handle);
+        assert_eq!(last_status, "done");
+        assert!(saw_partial, "expected at least one partial before done");
+        assert_eq!(last_count, 2);
     }
 }

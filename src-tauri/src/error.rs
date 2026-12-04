@@ -1,7 +1,7 @@
 use serde::Serialize;
 
 /// The one error type every command returns. The UI reads `code` and `message`.
-#[derive(Debug, thiserror::Error, Serialize)]
+#[derive(Debug, Clone, thiserror::Error, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[error("{message}")]
 pub struct IpcError {
