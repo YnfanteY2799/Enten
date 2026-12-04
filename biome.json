@@ -23,6 +23,9 @@
 				"useHookAtTopLevel": "error",
 				"noComponentHookFactories": "off"
 			},
+			"complexity": {
+				"useOptionalChain": "off"
+			},
 			"style": {
 				"noNonNullAssertion": "off"
 			},

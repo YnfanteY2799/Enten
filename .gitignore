@@ -12,6 +12,9 @@ dist
 dist-ssr
 *.local
 
+# Ad-hoc Cargo target (not src-tauri/target)
+.cargo-target/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
