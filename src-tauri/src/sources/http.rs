@@ -407,4 +407,15 @@ mod tests {
         let err = ensure_allowed(&url, &["tmp".into()]).unwrap_err();
         assert_eq!(err.code, "network_denied");
     }
+
+    #[test]
+    fn private_ip_requires_exact_allowlist_entry() {
+        let url = Url::parse("http://192.168.1.20:9696/api").unwrap();
+        // Redirect/hop to LAN is denied unless the IP (or host:port) is allowlisted — Torznab LAN stays opt-in.
+        assert_eq!(
+            ensure_allowed(&url, &["nyaa.si".into()]).unwrap_err().code,
+            "network_denied"
+        );
+        assert!(ensure_allowed(&url, &["192.168.1.20:9696".into()]).is_ok());
+    }
 }
