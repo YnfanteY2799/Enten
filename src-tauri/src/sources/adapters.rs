@@ -152,7 +152,11 @@ pub fn parse_caps(body: &[u8]) -> Result<CapsInfo, IpcError> {
     Ok(info)
 }
 
-fn parse_body(manifest: &Manifest, body: &[u8], page_url: &str) -> Result<Vec<RawRelease>, IpcError> {
+fn parse_body(
+    manifest: &Manifest,
+    body: &[u8],
+    page_url: &str,
+) -> Result<Vec<RawRelease>, IpcError> {
     match manifest.type_ {
         SourceType::Rss | SourceType::Torznab => parse_rss(manifest, body),
         SourceType::Json => parse_json(manifest, body),
@@ -333,10 +337,7 @@ fn attr_value(a: &quick_xml::events::attributes::Attribute<'_>) -> String {
 }
 
 fn item_to_release(manifest: &Manifest, cur: &HashMap<String, String>) -> Option<RawRelease> {
-    let title = cur
-        .get("title")
-        .cloned()
-        .filter(|s| !s.is_empty())?;
+    let title = cur.get("title").cloned().filter(|s| !s.is_empty())?;
 
     let mut infohash = cur
         .get("infoHash")
@@ -376,15 +377,10 @@ fn item_to_release(manifest: &Manifest, cur: &HashMap<String, String>) -> Option
         .or_else(|| cur.get("link").filter(|u| u.ends_with(".torrent")))
         .cloned();
 
-    let size_bytes = cur
-        .get("size")
-        .and_then(|s| parse_size(s));
+    let size_bytes = cur.get("size").and_then(|s| parse_size(s));
     let seeders = cur.get("seeders").and_then(|s| s.parse().ok());
     let leechers = cur.get("leechers").and_then(|s| s.parse().ok());
-    let trusted = cur
-        .get("trusted")
-        .map(|s| parse_bool(s))
-        .unwrap_or(false);
+    let trusted = cur.get("trusted").map(|s| parse_bool(s)).unwrap_or(false);
     let remake = cur.get("remake").map(|s| parse_bool(s)).unwrap_or(false);
     let published_unix = cur
         .get("pubDate")
@@ -412,6 +408,36 @@ fn item_to_release(manifest: &Manifest, cur: &HashMap<String, String>) -> Option
     })
 }
 
+const JSON_FIELD_KEYS: &[&str] = &[
+    "title",
+    "infohash",
+    "magnet",
+    "torrent",
+    "size",
+    "seeders",
+    "leechers",
+    "published",
+    "trusted",
+    "category",
+    "details",
+];
+const HTML_FIELD_KEYS: &[&str] = JSON_FIELD_KEYS;
+
+struct JsonField {
+    path: JsonPath,
+    transforms: Vec<String>,
+}
+
+struct HtmlField {
+    /// `None` means `:scope` (the item element itself).
+    selector: Option<Selector>,
+    attr: Option<String>,
+    /// Raw pattern until the regex crate lands in a follow-up.
+    regex: Option<String>,
+    truthy: Option<Vec<String>>,
+    transforms: Vec<String>,
+}
+
 fn parse_json(manifest: &Manifest, body: &[u8]) -> Result<Vec<RawRelease>, IpcError> {
     let fields = manifest
         .fields
@@ -423,18 +449,55 @@ fn parse_json(manifest: &Manifest, body: &[u8]) -> Result<Vec<RawRelease>, IpcEr
         .get("items")
         .and_then(|v| v.as_str())
         .ok_or_else(|| fail("manifest_invalid", "fields.items required"))?;
-    let path = JsonPath::parse(items_path).map_err(|e| fail("manifest_invalid", e.to_string()))?;
-    let nodes = path.query(&root);
+    let items = JsonPath::parse(items_path).map_err(|e| fail("manifest_invalid", e.to_string()))?;
+    let compiled = compile_json_fields(fields)?;
     let mut out = Vec::new();
-    for node in nodes.all() {
-        if let Some(rel) = json_item_to_release(manifest, fields, node) {
+    for node in items.query(&root).all() {
+        if let Some(rel) = json_item_to_release(manifest, &compiled, node) {
             out.push(rel);
         }
     }
     Ok(out)
 }
 
-fn json_item_to_release(manifest: &Manifest, fields: &Value, item: &Value) -> Option<RawRelease> {
+fn compile_json_fields(fields: &Value) -> Result<HashMap<&'static str, JsonField>, IpcError> {
+    let mut out = HashMap::new();
+    for &key in JSON_FIELD_KEYS {
+        let Some(spec) = fields.get(key) else {
+            continue;
+        };
+        let path_str = if let Some(s) = spec.as_str() {
+            s
+        } else {
+            spec.get("path")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| fail("manifest_invalid", format!("fields.{key} needs path")))?
+        };
+        let rel = path_str
+            .strip_prefix("$.")
+            .map(|s| format!("$.{s}"))
+            .unwrap_or_else(|| path_str.to_string());
+        let path = JsonPath::parse(&rel)
+            .map_err(|e| fail("manifest_invalid", format!("fields.{key}: {e}")))?;
+        let transforms = spec
+            .get("transform")
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|t| t.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default();
+        out.insert(key, JsonField { path, transforms });
+    }
+    Ok(out)
+}
+
+fn json_item_to_release(
+    manifest: &Manifest,
+    fields: &HashMap<&'static str, JsonField>,
+    item: &Value,
+) -> Option<RawRelease> {
     let title = field_string(fields, item, "title")?;
     let mut infohash = field_string(fields, item, "infohash").map(|s| s.to_ascii_lowercase());
     let mut magnet = field_string(fields, item, "magnet");
@@ -467,20 +530,13 @@ fn json_item_to_release(manifest: &Manifest, fields: &Value, item: &Value) -> Op
     })
 }
 
-fn field_string(fields: &Value, item: &Value, key: &str) -> Option<String> {
+fn field_string(
+    fields: &HashMap<&'static str, JsonField>,
+    item: &Value,
+    key: &str,
+) -> Option<String> {
     let spec = fields.get(key)?;
-    let path_str = if let Some(s) = spec.as_str() {
-        s
-    } else {
-        spec.get("path")?.as_str()?
-    };
-    // Relative to item: paths often start with `$.` — strip to relative.
-    let rel = path_str
-        .strip_prefix("$.")
-        .map(|s| format!("$.{s}"))
-        .unwrap_or_else(|| path_str.to_string());
-    let path = JsonPath::parse(&rel).ok()?;
-    let found = path.query(item);
+    let found = spec.path.query(item);
     let node = found.first()?;
     let mut s = match node {
         Value::String(s) => s.clone(),
@@ -488,15 +544,17 @@ fn field_string(fields: &Value, item: &Value, key: &str) -> Option<String> {
         Value::Bool(b) => b.to_string(),
         _ => node.to_string(),
     };
-    if let Some(transforms) = spec.get("transform").and_then(|v| v.as_array()) {
-        for t in transforms {
-            s = apply_transform(t.as_str().unwrap_or(""), &s, None);
-        }
+    for t in &spec.transforms {
+        s = apply_transform(t, &s, None);
     }
     Some(s)
 }
 
-fn parse_html(manifest: &Manifest, body: &[u8], page_url: &str) -> Result<Vec<RawRelease>, IpcError> {
+fn parse_html(
+    manifest: &Manifest,
+    body: &[u8],
+    page_url: &str,
+) -> Result<Vec<RawRelease>, IpcError> {
     let fields = manifest
         .fields
         .as_ref()
@@ -507,18 +565,73 @@ fn parse_html(manifest: &Manifest, body: &[u8], page_url: &str) -> Result<Vec<Ra
         .ok_or_else(|| fail("manifest_invalid", "fields.items selector required"))?;
     let html = Html::parse_document(&String::from_utf8_lossy(body));
     let items = Selector::parse(items_sel).map_err(|e| fail("manifest_invalid", e.to_string()))?;
+    let compiled = compile_html_fields(fields)?;
     let mut out = Vec::new();
     for el in html.select(&items) {
-        if let Some(rel) = html_item_to_release(manifest, fields, &el, page_url) {
+        if let Some(rel) = html_item_to_release(manifest, &compiled, &el, page_url) {
             out.push(rel);
         }
     }
     Ok(out)
 }
 
+fn compile_html_fields(fields: &Value) -> Result<HashMap<&'static str, HtmlField>, IpcError> {
+    let mut out = HashMap::new();
+    for &key in HTML_FIELD_KEYS {
+        let Some(spec) = fields.get(key) else {
+            continue;
+        };
+        let selector = spec
+            .get("selector")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| fail("manifest_invalid", format!("fields.{key} needs selector")))?;
+        let compiled_sel = if selector == ":scope" {
+            None
+        } else {
+            Some(
+                Selector::parse(selector)
+                    .map_err(|e| fail("manifest_invalid", format!("fields.{key}: {e}")))?,
+            )
+        };
+        let attr = spec
+            .get("attr")
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
+        let regex = spec
+            .get("regex")
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
+        let truthy = spec.get("truthy").and_then(|v| v.as_array()).map(|arr| {
+            arr.iter()
+                .filter_map(|t| t.as_str().map(str::to_string))
+                .collect()
+        });
+        let transforms = spec
+            .get("transform")
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|t| t.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default();
+        out.insert(
+            key,
+            HtmlField {
+                selector: compiled_sel,
+                attr,
+                regex,
+                truthy,
+                transforms,
+            },
+        );
+    }
+    Ok(out)
+}
+
 fn html_item_to_release(
     manifest: &Manifest,
-    fields: &Value,
+    fields: &HashMap<&'static str, HtmlField>,
     el: &scraper::ElementRef<'_>,
     page_url: &str,
 ) -> Option<RawRelease> {
@@ -543,9 +656,8 @@ fn html_item_to_release(
         size_bytes: html_field(fields, el, "size", page_url).and_then(|s| parse_size(&s)),
         seeders: html_field(fields, el, "seeders", page_url).and_then(|s| s.parse().ok()),
         leechers: html_field(fields, el, "leechers", page_url).and_then(|s| s.parse().ok()),
-        published_unix: html_field(fields, el, "published", page_url).and_then(|s| {
-            s.parse::<i64>().ok().or_else(|| parse_date(&s))
-        }),
+        published_unix: html_field(fields, el, "published", page_url)
+            .and_then(|s| s.parse::<i64>().ok().or_else(|| parse_date(&s))),
         trusted: html_field(fields, el, "trusted", page_url)
             .map(|s| parse_bool(&s))
             .unwrap_or(false),
@@ -557,40 +669,36 @@ fn html_item_to_release(
 }
 
 fn html_field(
-    fields: &Value,
+    fields: &HashMap<&'static str, HtmlField>,
     el: &scraper::ElementRef<'_>,
     key: &str,
     page_url: &str,
 ) -> Option<String> {
     let spec = fields.get(key)?;
-    let selector = spec.get("selector")?.as_str()?;
-    let sel = Selector::parse(selector).ok()?;
-    let node = if selector == ":scope" {
-        *el
-    } else {
-        el.select(&sel).next()?
+    let node = match &spec.selector {
+        None => *el,
+        Some(sel) => el.select(sel).next()?,
     };
-    let mut s = if let Some(attr) = spec.get("attr").and_then(|v| v.as_str()) {
+    let mut s = if let Some(attr) = &spec.attr {
         node.value().attr(attr)?.to_string()
     } else {
         node.text().collect::<String>()
     };
-    if let Some(re) = spec.get("regex").and_then(|v| v.as_str()) {
-        // ponytail: no regex crate yet — substring / simple \b(trusted)\b check for MVP truthy class.
+    if let Some(re) = &spec.regex {
+        // ponytail: substring stand-in until regex crate commit.
         if re.contains("trusted") && s.contains("trusted") {
             s = "trusted".into();
         }
     }
     // truthy before bool transform — class token "trusted" must match before it becomes "true".
-    if let Some(truthy) = spec.get("truthy").and_then(|v| v.as_array()) {
-        let ok = truthy.iter().any(|t| {
-            t.as_str()
-                .is_some_and(|needle| s.split_whitespace().any(|w| w == needle) || s == needle)
-        });
+    if let Some(truthy) = &spec.truthy {
+        let ok = truthy
+            .iter()
+            .any(|needle| s.split_whitespace().any(|w| w == needle) || s == *needle);
         s = if ok { "true".into() } else { "false".into() };
-    } else if let Some(transforms) = spec.get("transform").and_then(|v| v.as_array()) {
-        for t in transforms {
-            s = apply_transform(t.as_str().unwrap_or(""), &s, Some(page_url));
+    } else {
+        for t in &spec.transforms {
+            s = apply_transform(t, &s, Some(page_url));
         }
     }
     Some(s.trim().to_string())
@@ -600,12 +708,11 @@ fn apply_transform(name: &str, s: &str, base: Option<&str>) -> String {
     match name {
         "lower" => s.to_ascii_lowercase(),
         "trim" => s.trim().to_string(),
-        "int" => s
-            .chars()
-            .filter(|c| c.is_ascii_digit())
-            .collect::<String>(),
+        "int" => s.chars().filter(|c| c.is_ascii_digit()).collect::<String>(),
         "bool" => if parse_bool(s) { "true" } else { "false" }.into(),
-        "size" => parse_size(s).map(|n| n.to_string()).unwrap_or_else(|| s.into()),
+        "size" => parse_size(s)
+            .map(|n| n.to_string())
+            .unwrap_or_else(|| s.into()),
         "magnet_to_infohash" => infohash_from_magnet(s).unwrap_or_default(),
         "absolute_url" => match base.and_then(|b| url::Url::parse(b).ok()) {
             Some(b) => b
@@ -613,7 +720,7 @@ fn apply_transform(name: &str, s: &str, base: Option<&str>) -> String {
                 .map(|u| u.to_string())
                 .unwrap_or_else(|_| s.to_string()),
             None => s.to_string(),
-        }
+        },
         "unix" | "date" => s.to_string(),
         _ => s.to_string(),
     }
