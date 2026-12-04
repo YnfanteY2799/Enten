@@ -364,6 +364,29 @@ pub async fn get_repo(db: &Db, url: &str) -> Result<Repo, IpcError> {
     row_to_repo(&row)
 }
 
+/// Trust material for refresh: pinned TOFU key + last index (for announced `nextPublicKey`).
+pub struct RepoPin {
+    pub signed: bool,
+    pub public_key: Option<String>,
+    pub index_json: Option<String>,
+}
+
+pub async fn get_repo_pin(db: &Db, url: &str) -> Result<RepoPin, IpcError> {
+    let row = sqlx::query(
+        "SELECT public_key, signed, index_json FROM repos WHERE url = ?1 AND deleted_at IS NULL",
+    )
+    .bind(url)
+    .fetch_optional(&db.reader)
+    .await
+    .map_err(db_err)?
+    .ok_or_else(|| IpcError::new("not_found", format!("repo `{url}` not found")))?;
+    Ok(RepoPin {
+        signed: row.try_get::<i64, _>("signed").map_err(db_err)? != 0,
+        public_key: row.try_get("public_key").ok(),
+        index_json: row.try_get("index_json").ok(),
+    })
+}
+
 pub async fn remove_repo(db: &Db, url: &str) -> Result<(), IpcError> {
     let now = now_secs();
     let url_o = url.to_string();

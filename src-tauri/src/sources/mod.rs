@@ -620,8 +620,8 @@ impl SourceEngine {
             if repo.local {
                 continue;
             }
-            // Already installed — allow unsigned re-fetch without a second confirm.
-            let _ = repo::add_remote_url(&self.http, db, &repo.url, true).await?;
+            // Failures on one repo should not abort the rest; caller still gets the current list.
+            let _ = repo::refresh_remote_url(&self.http, db, &repo.url).await;
         }
         persist::list_repos(db).await
     }

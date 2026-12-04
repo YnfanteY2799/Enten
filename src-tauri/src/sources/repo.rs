@@ -63,18 +63,22 @@ pub fn parse_index_text(text: &str) -> Result<(RepoIndex, String), IpcError> {
     Ok((index, text.to_string()))
 }
 
-/// Verify signature when present; otherwise require `confirm_unsigned`.
-/// Tries `publicKey`, then `nextPublicKey` (rotation).
-pub fn verify_or_confirm(index: &RepoIndex, raw_json: &str, confirm_unsigned: bool) -> Result<bool, IpcError> {
-    match (&index.public_key, &index.signature) {
-        (Some(_), Some(sig)) => {
+/// First-add TOFU: verify with keys in the document, then pin the key that verified.
+/// Returns `(signed, pinned_public_key)`.
+pub fn verify_or_confirm(
+    index: &RepoIndex,
+    raw_json: &str,
+    confirm_unsigned: bool,
+) -> Result<(bool, Option<String>), IpcError> {
+    match &index.signature {
+        Some(sig) => {
             let keys = [index.public_key.as_deref(), index.next_public_key.as_deref()]
                 .into_iter()
                 .flatten();
             let mut last_err: Option<IpcError> = None;
             for pk in keys {
                 match verify_index_signature(raw_json, pk, sig) {
-                    Ok(()) => return Ok(true),
+                    Ok(()) => return Ok((true, Some(pk.to_string()))),
                     Err(e) => last_err = Some(e),
                 }
             }
@@ -82,16 +86,59 @@ pub fn verify_or_confirm(index: &RepoIndex, raw_json: &str, confirm_unsigned: bo
                 IpcError::new("repo_signature", "ed25519 signature verification failed")
             }))
         }
-        _ => {
+        None => {
             if !confirm_unsigned {
                 return Err(IpcError::new(
                     "unsigned_repo",
                     "this repository is unsigned; pass confirmUnsigned to continue",
                 ));
             }
-            Ok(false)
+            Ok((false, None))
         }
     }
+}
+
+/// Refresh path: verify only against the stored pin (and previously announced `nextPublicKey`).
+/// Never trusts `publicKey` from the fetched body for verification. Blocks signed→unsigned downgrade.
+/// Returns `(signed, pinned_public_key_to_store)`.
+pub fn verify_refresh(
+    index: &RepoIndex,
+    raw_json: &str,
+    pinned_key: Option<&str>,
+    was_signed: bool,
+    announced_next: Option<&str>,
+) -> Result<(bool, Option<String>), IpcError> {
+    if !was_signed {
+        // Already accepted as unsigned — allow staying unsigned, or TOFU-upgrade if a sig appears.
+        return verify_or_confirm(index, raw_json, true);
+    }
+
+    let pin = pinned_key.ok_or_else(|| {
+        IpcError::new(
+            "repo_signature",
+            "signed repo is missing a pinned public key",
+        )
+    })?;
+    let sig = index.signature.as_deref().ok_or_else(|| {
+        IpcError::new(
+            "repo_downgrade",
+            "signed repository cannot refresh as unsigned",
+        )
+    })?;
+
+    if verify_index_signature(raw_json, pin, sig).is_ok() {
+        return Ok((true, Some(pin.to_string())));
+    }
+    if let Some(next) = announced_next
+        && verify_index_signature(raw_json, next, sig).is_ok()
+    {
+        // Rotation: previous index announced nextPublicKey; new index verifies with it.
+        return Ok((true, Some(next.to_string())));
+    }
+    Err(IpcError::new(
+        "repo_signature",
+        "index signature does not match the pinned public key (or announced nextPublicKey)",
+    ))
 }
 
 pub fn verify_index_signature(raw_json: &str, public_key: &str, signature: &str) -> Result<(), IpcError> {
@@ -142,17 +189,9 @@ pub async fn add_local_folder(
 ) -> Result<Repo, IpcError> {
     let index_path = index_path_in(path)?;
     let (index, text) = load_index_file(&index_path)?;
-    let signed = verify_or_confirm(&index, &text, confirm_unsigned)?;
+    let (signed, pin) = verify_or_confirm(&index, &text, confirm_unsigned)?;
     let url = path_url(path);
-    persist::upsert_repo(
-        db,
-        &url,
-        &index.name,
-        index.public_key.as_deref(),
-        signed,
-        &text,
-    )
-    .await
+    persist::upsert_repo(db, &url, &index.name, pin.as_deref(), signed, &text).await
 }
 
 /// Fetch a remote `index.min.json` / `index.json` URL (not `index.pb` — protobuf lands later).
@@ -162,6 +201,38 @@ pub async fn add_remote_url(
     url: &str,
     confirm_unsigned: bool,
 ) -> Result<Repo, IpcError> {
+    let (fetch_url, host) = resolve_remote_fetch(url)?;
+    let body = http.get(&fetch_url, &[host], 1.0, 8000, 0).await?;
+    let text = String::from_utf8(body).map_err(|e| IpcError::new("repo_invalid", e.to_string()))?;
+    let (index, text) = parse_index_text(&text)?;
+    let (signed, pin) = verify_or_confirm(&index, &text, confirm_unsigned)?;
+    persist::upsert_repo(db, &fetch_url, &index.name, pin.as_deref(), signed, &text).await
+}
+
+/// Re-fetch a known remote repo; verifies against the stored TOFU pin (no unsigned downgrade).
+pub async fn refresh_remote_url(http: &SourceHttp, db: &Db, url: &str) -> Result<Repo, IpcError> {
+    let pin_row = persist::get_repo_pin(db, url).await?;
+    let announced_next = pin_row
+        .index_json
+        .as_deref()
+        .and_then(|j| serde_json::from_str::<RepoIndex>(j).ok())
+        .and_then(|prev| prev.next_public_key);
+
+    let (fetch_url, host) = resolve_remote_fetch(url)?;
+    let body = http.get(&fetch_url, &[host], 1.0, 8000, 0).await?;
+    let text = String::from_utf8(body).map_err(|e| IpcError::new("repo_invalid", e.to_string()))?;
+    let (index, text) = parse_index_text(&text)?;
+    let (signed, pin) = verify_refresh(
+        &index,
+        &text,
+        pin_row.public_key.as_deref(),
+        pin_row.signed,
+        announced_next.as_deref(),
+    )?;
+    persist::upsert_repo(db, &fetch_url, &index.name, pin.as_deref(), signed, &text).await
+}
+
+fn resolve_remote_fetch(url: &str) -> Result<(String, String), IpcError> {
     if url.ends_with(".pb") || url.contains("index.pb") {
         return Err(IpcError::new(
             "not_implemented",
@@ -178,21 +249,7 @@ pub async fn add_remote_url(
         Some(p) => format!("{}:{p}", parsed.host_str().unwrap_or("")),
         None => parsed.host_str().unwrap_or("").to_string(),
     };
-    let body = http
-        .get(&fetch_url, &[host], 1.0, 8000, 0)
-        .await?;
-    let text = String::from_utf8(body).map_err(|e| IpcError::new("repo_invalid", e.to_string()))?;
-    let (index, text) = parse_index_text(&text)?;
-    let signed = verify_or_confirm(&index, &text, confirm_unsigned)?;
-    persist::upsert_repo(
-        db,
-        &fetch_url,
-        &index.name,
-        index.public_key.as_deref(),
-        signed,
-        &text,
-    )
-    .await
+    Ok((fetch_url, host))
 }
 
 pub async fn install_plugin_from_local(
@@ -253,35 +310,38 @@ fn io(e: std::io::Error) -> IpcError {
     IpcError::new("io", e.to_string())
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use ed25519_dalek::{Signer, SigningKey};
 
-    #[test]
-    fn signed_index_verifies() {
-        // Deterministic key — no OsRng dependency for unit tests.
-        let signing = SigningKey::from_bytes(&[7u8; 32]);
-        let pk = format!("ed25519:{}", B64.encode(signing.verifying_key().as_bytes()));
-
-        let mut index = serde_json::json!({
-            "schema": 1,
-            "name": "Signed",
-            "updated": "2026-12-04T00:00:00Z",
-            "publicKey": pk,
-            "plugins": []
-        });
+    fn sign_index(signing: &SigningKey, mut index: Value) -> String {
         let canonical = serde_json_canonicalizer::to_vec(&index).unwrap();
         let sig = signing.sign(&canonical);
         let sig_s = format!("ed25519:{}", B64.encode(sig.to_bytes()));
         index
             .as_object_mut()
             .unwrap()
-            .insert("signature".into(), serde_json::Value::String(sig_s.clone()));
-        let text = index.to_string();
+            .insert("signature".into(), Value::String(sig_s));
+        index.to_string()
+    }
+
+    #[test]
+    fn signed_index_verifies() {
+        let signing = SigningKey::from_bytes(&[7u8; 32]);
+        let pk = format!("ed25519:{}", B64.encode(signing.verifying_key().as_bytes()));
+        let index = serde_json::json!({
+            "schema": 1,
+            "name": "Signed",
+            "updated": "2026-12-04T00:00:00Z",
+            "publicKey": pk,
+            "plugins": []
+        });
+        let text = sign_index(&signing, index);
         let (parsed, _) = parse_index_text(&text).unwrap();
-        assert!(verify_or_confirm(&parsed, &text, false).unwrap());
+        let (signed, pin) = verify_or_confirm(&parsed, &text, false).unwrap();
+        assert!(signed);
+        assert!(pin.is_some());
     }
 
     #[test]
@@ -298,5 +358,56 @@ mod tests {
         let (parsed, _) = parse_index_text(&text).unwrap();
         let err = verify_or_confirm(&parsed, &text, false).unwrap_err();
         assert_eq!(err.code, "repo_signature");
+    }
+
+    #[test]
+    fn refresh_rejects_self_signed_key_swap() {
+        let honest = SigningKey::from_bytes(&[7u8; 32]);
+        let attacker = SigningKey::from_bytes(&[9u8; 32]);
+        let pin = format!("ed25519:{}", B64.encode(honest.verifying_key().as_bytes()));
+        let attacker_pk = format!("ed25519:{}", B64.encode(attacker.verifying_key().as_bytes()));
+
+        let evil = serde_json::json!({
+            "schema": 1,
+            "name": "Evil",
+            "updated": "2026-12-04T00:00:00Z",
+            "publicKey": attacker_pk,
+            "plugins": []
+        });
+        let text = sign_index(&attacker, evil);
+        let (parsed, _) = parse_index_text(&text).unwrap();
+        let err = verify_refresh(&parsed, &text, Some(&pin), true, None).unwrap_err();
+        assert_eq!(err.code, "repo_signature");
+    }
+
+    #[test]
+    fn refresh_rejects_unsigned_downgrade() {
+        let pin = format!("ed25519:{}", B64.encode([7u8; 32]));
+        let text = r#"{"schema":1,"name":"Downgrade","updated":"2026-12-04T00:00:00Z","plugins":[]}"#;
+        let (parsed, _) = parse_index_text(text).unwrap();
+        let err = verify_refresh(&parsed, text, Some(&pin), true, None).unwrap_err();
+        assert_eq!(err.code, "repo_downgrade");
+    }
+
+    #[test]
+    fn refresh_rotates_to_announced_next_key() {
+        let old = SigningKey::from_bytes(&[7u8; 32]);
+        let next = SigningKey::from_bytes(&[8u8; 32]);
+        let pin = format!("ed25519:{}", B64.encode(old.verifying_key().as_bytes()));
+        let next_pk = format!("ed25519:{}", B64.encode(next.verifying_key().as_bytes()));
+
+        let rotated = serde_json::json!({
+            "schema": 1,
+            "name": "Rotated",
+            "updated": "2026-12-04T00:00:00Z",
+            "publicKey": next_pk,
+            "plugins": []
+        });
+        let text = sign_index(&next, rotated);
+        let (parsed, _) = parse_index_text(&text).unwrap();
+        let (signed, stored) =
+            verify_refresh(&parsed, &text, Some(&pin), true, Some(&next_pk)).unwrap();
+        assert!(signed);
+        assert_eq!(stored.as_deref(), Some(next_pk.as_str()));
     }
 }
