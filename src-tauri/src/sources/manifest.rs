@@ -149,13 +149,19 @@ fn manifest_schema() -> &'static Value {
     })
 }
 
+fn manifest_validator() -> &'static jsonschema::Validator {
+    static VALIDATOR: OnceLock<jsonschema::Validator> = OnceLock::new();
+    VALIDATOR.get_or_init(|| {
+        // Offline: schema `$ref`s are local `#/$defs/…`; do not fetch remote `$schema` meta.
+        jsonschema::options()
+            .offline()
+            .build(manifest_schema())
+            .expect("source-manifest.v1 schema compiles")
+    })
+}
+
 fn validate_against_schema(value: &Value) -> Result<(), IpcError> {
-    // Offline: schema `$ref`s are local `#/$defs/…`; do not fetch remote `$schema` meta.
-    let validator = jsonschema::options()
-        .offline()
-        .build(manifest_schema())
-        .map_err(|e| invalid(format!("schema load: {e}")))?;
-    if let Err(err) = validator.validate(value) {
+    if let Err(err) = manifest_validator().validate(value) {
         return Err(invalid(err.to_string()));
     }
     Ok(())

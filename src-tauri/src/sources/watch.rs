@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use parking_lot::Mutex;
+use tracing::warn;
 
 use super::manifest::parse_manifest;
 use super::persist;
@@ -27,19 +28,17 @@ impl LocalWatch {
         }
     }
 
-    pub fn set(
-        &self,
-        db: Db,
-        path: PathBuf,
-        enabled: bool,
-    ) -> Result<(), IpcError> {
+    pub fn set(&self, db: Db, path: PathBuf, enabled: bool) -> Result<(), IpcError> {
         let mut guard = self.inner.lock();
         *guard = None;
         if !enabled {
             return Ok(());
         }
         if !path.exists() {
-            return Err(fail("io", format!("path does not exist: {}", path.display())));
+            return Err(fail(
+                "io",
+                format!("path does not exist: {}", path.display()),
+            ));
         }
 
         let watch_path = path.clone();
@@ -47,44 +46,62 @@ impl LocalWatch {
         let last = Arc::new(Mutex::new(HashMap::<PathBuf, u64>::new()));
         let last_cb = Arc::clone(&last);
 
-        let mut watcher = notify::recommended_watcher(move |res: Result<notify::Event, notify::Error>| {
-            let Ok(event) = res else { return };
-            if !matches!(
-                event.kind,
-                EventKind::Modify(_) | EventKind::Create(_) | EventKind::Any
-            ) {
-                return;
-            }
-            for p in event.paths {
-                if p.extension().and_then(|e| e.to_str()) != Some("json") {
-                    continue;
+        let mut watcher =
+            notify::recommended_watcher(move |res: Result<notify::Event, notify::Error>| {
+                let Ok(event) = res else {
+                    return;
+                };
+                if !matches!(
+                    event.kind,
+                    EventKind::Modify(_) | EventKind::Create(_) | EventKind::Any
+                ) {
+                    return;
                 }
-                let Ok(meta) = std::fs::metadata(&p) else { continue };
-                let modified = meta
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                    .map(|d| d.as_secs())
-                    .unwrap_or(0);
-                {
-                    let mut map = last_cb.lock();
-                    if map.get(&p) == Some(&modified) {
+                for p in event.paths {
+                    if p.extension().and_then(|e| e.to_str()) != Some("json") {
                         continue;
                     }
-                    map.insert(p.clone(), modified);
+                    let Ok(meta) = std::fs::metadata(&p) else {
+                        continue;
+                    };
+                    let modified = meta
+                        .modified()
+                        .ok()
+                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                        .map(|d| d.as_secs())
+                        .unwrap_or(0);
+                    {
+                        let mut map = last_cb.lock();
+                        if map.get(&p) == Some(&modified) {
+                            continue;
+                        }
+                        map.insert(p.clone(), modified);
+                    }
+                    let Ok(text) = std::fs::read_to_string(&p) else {
+                        continue;
+                    };
+                    let Ok(manifest) = parse_manifest(&text) else {
+                        continue;
+                    };
+                    let settings = serde_json::Value::Object(manifest.default_settings());
+                    let db2 = db_for_cb.clone();
+                    let path_display = p.display().to_string();
+                    tauri::async_runtime::spawn(async move {
+                        if let Err(e) = persist::replace_source_manifest(
+                            &db2, &manifest, &text, None, settings,
+                        )
+                        .await
+                        {
+                            warn!(
+                                path = %path_display,
+                                error = %e.message,
+                                "local source watch reload failed"
+                            );
+                        }
+                    });
                 }
-                let Ok(text) = std::fs::read_to_string(&p) else { continue };
-                let Ok(manifest) = parse_manifest(&text) else { continue };
-                let settings = serde_json::Value::Object(manifest.default_settings());
-                let db2 = db_for_cb.clone();
-                let id = manifest.id.clone();
-                tauri::async_runtime::spawn(async move {
-                    let _ = persist::remove_source(&db2, &id).await;
-                    let _ = persist::insert_source(&db2, &manifest, &text, None, settings).await;
-                });
-            }
-        })
-        .map_err(|e| fail("watch", e.to_string()))?;
+            })
+            .map_err(|e| fail("watch", e.to_string()))?;
 
         let mode = if path.is_dir() {
             RecursiveMode::Recursive

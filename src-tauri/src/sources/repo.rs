@@ -64,11 +64,23 @@ pub fn parse_index_text(text: &str) -> Result<(RepoIndex, String), IpcError> {
 }
 
 /// Verify signature when present; otherwise require `confirm_unsigned`.
+/// Tries `publicKey`, then `nextPublicKey` (rotation).
 pub fn verify_or_confirm(index: &RepoIndex, raw_json: &str, confirm_unsigned: bool) -> Result<bool, IpcError> {
     match (&index.public_key, &index.signature) {
-        (Some(pk), Some(sig)) => {
-            verify_index_signature(raw_json, pk, sig)?;
-            Ok(true)
+        (Some(_), Some(sig)) => {
+            let keys = [index.public_key.as_deref(), index.next_public_key.as_deref()]
+                .into_iter()
+                .flatten();
+            let mut last_err: Option<IpcError> = None;
+            for pk in keys {
+                match verify_index_signature(raw_json, pk, sig) {
+                    Ok(()) => return Ok(true),
+                    Err(e) => last_err = Some(e),
+                }
+            }
+            Err(last_err.unwrap_or_else(|| {
+                fail("repo_signature", "ed25519 signature verification failed")
+            }))
         }
         _ => {
             if !confirm_unsigned {

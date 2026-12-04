@@ -91,18 +91,82 @@ pub async fn insert_source(
     .await
     .map_err(db_err)?;
 
-    Ok(Source {
-        id: manifest.id.clone(),
-        name: manifest.name.clone(),
-        mode: manifest.mode,
-        type_: manifest.type_,
-        version: Some(manifest.version.clone()),
-        repo_url: repo_url.map(str::to_string),
-        enabled: true,
-        priority,
-        settings,
-        unsigned: repo_url.is_none(),
+    get_source(db, &manifest.id).await
+}
+
+/// Update an existing source manifest in place (keeps enabled/priority), or insert if missing.
+pub async fn replace_source_manifest(
+    db: &Db,
+    manifest: &Manifest,
+    manifest_json: &str,
+    repo_url: Option<&str>,
+    settings: serde_json::Value,
+) -> Result<Source, IpcError> {
+    let sha = sha256_hex(manifest_json.as_bytes());
+    let now = now_secs();
+    let priority = next_priority(db, manifest.mode).await?;
+    let settings_s = settings.to_string();
+    let id = manifest.id.clone();
+    let name = manifest.name.clone();
+    let version = manifest.version.clone();
+    let mode = mode_str(manifest.mode).to_string();
+    let type_ = type_str(manifest.type_).to_string();
+    let repo = repo_url.map(str::to_string);
+    let manifest_owned = manifest_json.to_string();
+
+    db.write(Priority::User, move |conn| {
+        Box::pin(async move {
+            let updated = sqlx::query(
+                "UPDATE sources SET mode = ?1, type = ?2, name = ?3, version = ?4, repo_url = ?5, \
+                 manifest_json = ?6, manifest_sha = ?7, settings_json = ?8, updated_at = ?9, deleted_at = NULL \
+                 WHERE id = ?10",
+            )
+            .bind(&mode)
+            .bind(&type_)
+            .bind(&name)
+            .bind(&version)
+            .bind(repo.as_deref())
+            .bind(&manifest_owned)
+            .bind(&sha)
+            .bind(&settings_s)
+            .bind(now)
+            .bind(&id)
+            .execute(&mut *conn)
+            .await?;
+            if updated.rows_affected() == 0 {
+                insert_source_conn(
+                    conn,
+                    SourceInsert {
+                        id: &id,
+                        mode: &mode,
+                        type_: &type_,
+                        name: &name,
+                        version: &version,
+                        repo_url: repo.as_deref(),
+                        manifest_json: &manifest_owned,
+                        sha: &sha,
+                        priority,
+                        settings_json: &settings_s,
+                        now,
+                    },
+                )
+                .await?;
+            }
+            Ok(())
+        })
     })
+    .await
+    .map_err(db_err)?;
+
+    get_source(db, &manifest.id).await
+}
+
+pub async fn get_source(db: &Db, id: &str) -> Result<Source, IpcError> {
+    list_sources(db, None)
+        .await?
+        .into_iter()
+        .find(|s| s.id == id)
+        .ok_or_else(|| fail("not_found", format!("source `{id}` not found")))
 }
 
 struct SourceInsert<'a> {
@@ -176,11 +240,7 @@ pub async fn set_enabled(db: &Db, id: &str, enabled: bool) -> Result<Source, Ipc
     })
     .await
     .map_err(db_err)?;
-    list_sources(db, None)
-        .await?
-        .into_iter()
-        .find(|s| s.id == id)
-        .ok_or_else(|| fail("not_found", format!("source `{id}` not found")))
+    get_source(db, id).await
 }
 
 pub async fn remove_source(db: &Db, id: &str) -> Result<(), IpcError> {
@@ -247,11 +307,7 @@ pub async fn update_settings(
     })
     .await
     .map_err(db_err)?;
-    list_sources(db, None)
-        .await?
-        .into_iter()
-        .find(|s| s.id == id)
-        .ok_or_else(|| fail("not_found", format!("source `{id}` not found")))
+    get_source(db, id).await
 }
 
 pub async fn list_repos(db: &Db) -> Result<Vec<Repo>, IpcError> {
@@ -319,11 +375,15 @@ pub async fn upsert_repo(
     })
     .await
     .map_err(db_err)?;
+    get_repo(db, url).await
+}
+
+pub async fn get_repo(db: &Db, url: &str) -> Result<Repo, IpcError> {
     list_repos(db)
         .await?
         .into_iter()
         .find(|r| r.url == url)
-        .ok_or_else(|| fail("not_found", "repo missing after upsert"))
+        .ok_or_else(|| fail("not_found", format!("repo `{url}` not found")))
 }
 
 pub async fn remove_repo(db: &Db, url: &str) -> Result<(), IpcError> {

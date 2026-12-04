@@ -68,13 +68,16 @@ pub async fn status_for(db: &Db, source_id: &str) -> Result<Health, IpcError> {
         return Ok(Health::Ok);
     }
 
-    let last3: Vec<_> = rows.iter().take(3).collect();
-    let last3_failed = last3.len() == 3 && last3.iter().all(|r| r.get::<i64, _>("ok") == 0);
-    if last3_failed {
+    let fail_streak = rows
+        .iter()
+        .take_while(|r| r.get::<i64, _>("ok") == 0)
+        .count();
+    if fail_streak >= 3 {
         return Ok(Health::Failing);
     }
 
-    let any_timeout = last3.iter().any(|r| {
+    let recent: Vec<_> = rows.iter().take(3).collect();
+    let any_timeout = recent.iter().any(|r| {
         let err: Option<String> = r.try_get("error").ok().flatten();
         err.is_some_and(|e| e.contains("timeout") || e.contains("timed out"))
     });
@@ -127,15 +130,6 @@ mod tests {
     async fn health_failing_after_three_errors() {
         let dir = tempfile::tempdir().unwrap();
         let db = db::open(&dir.path().join("enten.db")).await.unwrap();
-        // Need a source row for FK — insert minimal via SQL bypassing revive complexity.
-        sqlx::query(
-            "INSERT INTO sources (id, mode, type, name, manifest_json, enabled, priority, settings_json, installed_at, updated_at) \
-             VALUES ('h1', 'anime', 'rss', 'H', '{}', 1, 0, '{}', 0, 0)",
-        )
-        .execute(&db.reader)
-        .await
-        .ok();
-        // FK may require writer — use write path
         db.write(Priority::User, |conn| {
             Box::pin(async move {
                 sqlx::query(

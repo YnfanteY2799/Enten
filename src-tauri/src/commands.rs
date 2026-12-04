@@ -83,10 +83,9 @@ pub async fn repos_remove(
 pub async fn repos_refresh(
     db: State<'_, Db>,
     engine: State<'_, SourceEngine>,
-    _url: Option<String>,
+    url: Option<String>,
 ) -> Result<Vec<Repo>, IpcError> {
-    // ponytail: refresh is a re-list until remote fetch is wired.
-    engine.repos_list(&db).await
+    engine.refresh_repos(&db, url.as_deref()).await
 }
 
 #[tauri::command]

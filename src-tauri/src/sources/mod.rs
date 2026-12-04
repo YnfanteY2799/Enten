@@ -171,7 +171,7 @@ impl SourceEngine {
         match result {
             Ok(()) => {
                 let ms = start.elapsed().as_millis() as u32;
-                health::record_probe(db, source_id, true, Some(ms), Some(200), None).await?;
+                health::record_probe(db, source_id, true, Some(ms), None, None).await?;
             }
             Err(e) => {
                 let ms = start.elapsed().as_millis() as u32;
@@ -452,48 +452,56 @@ impl SourceEngine {
                 return;
             }
 
-            let (raw_tx, mut raw_rx) = mpsc::unbounded_channel::<Result<Vec<types::RawRelease>, IpcError>>();
+            let (raw_tx, mut raw_rx) =
+                mpsc::unbounded_channel::<Result<Vec<types::RawRelease>, IpcError>>();
             let n = sources.len();
             for src in sources {
                 let db = db.clone();
                 let http = http.clone();
                 let query = query.clone();
                 let raw_tx = raw_tx.clone();
+                let searches_w = Arc::clone(&searches);
+                let handle_w = handle.clone();
                 tauri::async_runtime::spawn(async move {
                     let start = Instant::now();
-                    let result = async {
-                        let (manifest, settings) = persist::load_manifest(&db, &src.id).await?;
-                        let timeout = Duration::from_millis(if manifest.limits.timeout_ms > 0 {
-                            manifest.limits.timeout_ms
-                        } else {
-                            SEARCH_SOURCE_DEFAULT_MS
-                        });
-                        match tokio::time::timeout(
-                            timeout,
-                            adapters::search(&http, &manifest, &settings, &query, None),
-                        )
-                        .await
-                        {
-                            Ok(inner) => inner,
-                            Err(_) => Err(fail(
-                                "timeout",
-                                format!("source `{}` timed out after {}ms", src.id, timeout.as_millis()),
-                            )),
+                    let result = tokio::select! {
+                        biased;
+                        _ = wait_until_cancelled(&searches_w, &handle_w) => {
+                            return;
                         }
+                        result = async {
+                            let (manifest, settings) = persist::load_manifest(&db, &src.id).await?;
+                            let timeout = Duration::from_millis(if manifest.limits.timeout_ms > 0 {
+                                manifest.limits.timeout_ms
+                            } else {
+                                SEARCH_SOURCE_DEFAULT_MS
+                            });
+                            match tokio::time::timeout(
+                                timeout,
+                                adapters::search(&http, &manifest, &settings, &query, None),
+                            )
+                            .await
+                            {
+                                Ok(inner) => inner,
+                                Err(_) => Err(fail(
+                                    "timeout",
+                                    format!(
+                                        "source `{}` timed out after {}ms",
+                                        src.id,
+                                        timeout.as_millis()
+                                    ),
+                                )),
+                            }
+                        } => result,
+                    };
+                    if !searches_w.lock().get(&handle_w).copied().unwrap_or(false) {
+                        return;
                     }
-                    .await;
                     let ms = start.elapsed().as_millis() as u32;
                     match &result {
                         Ok(_) => {
-                            let _ = health::record_probe(
-                                &db,
-                                &src.id,
-                                true,
-                                Some(ms),
-                                Some(200),
-                                None,
-                            )
-                            .await;
+                            let _ =
+                                health::record_probe(&db, &src.id, true, Some(ms), None, None).await;
                         }
                         Err(e) => {
                             let _ = health::record_probe(
@@ -512,7 +520,8 @@ impl SourceEngine {
             }
             drop(raw_tx);
 
-            let mut raw_acc: Vec<types::RawRelease> = Vec::new();
+            let mut by_hash: HashMap<String, types::SearchHit> = HashMap::new();
+            let mut no_hash: Vec<types::SearchHit> = Vec::new();
             let mut errors: Vec<IpcError> = Vec::new();
             let mut finished = 0usize;
             let budget = tokio::time::sleep(Duration::from_millis(SEARCH_OVERALL_BUDGET_MS));
@@ -527,10 +536,16 @@ impl SourceEngine {
                     biased;
                     msg = raw_rx.recv() => {
                         match msg {
-                            Some(Ok(mut items)) => {
-                                raw_acc.append(&mut items);
+                            Some(Ok(items)) => {
+                                aggregate::fold_into(
+                                    &mut by_hash,
+                                    &mut no_hash,
+                                    items,
+                                    &filters,
+                                    mode,
+                                );
                                 finished += 1;
-                                let items = aggregate::aggregate(raw_acc.clone(), &filters);
+                                let items = aggregate::sorted_snapshot(&by_hash, &no_hash);
                                 let status = if finished >= n { "done" } else { "partial" };
                                 let _ = tx.send(SearchUpdate {
                                     status,
@@ -544,7 +559,7 @@ impl SourceEngine {
                             Some(Err(e)) => {
                                 errors.push(e);
                                 finished += 1;
-                                let items = aggregate::aggregate(raw_acc.clone(), &filters);
+                                let items = aggregate::sorted_snapshot(&by_hash, &no_hash);
                                 let status = if finished >= n { "done" } else { "partial" };
                                 let _ = tx.send(SearchUpdate {
                                     status,
@@ -556,7 +571,7 @@ impl SourceEngine {
                                 }
                             }
                             None => {
-                                let items = aggregate::aggregate(raw_acc, &filters);
+                                let items = aggregate::sorted_snapshot(&by_hash, &no_hash);
                                 let _ = tx.send(SearchUpdate {
                                     status: "done",
                                     items,
@@ -569,7 +584,7 @@ impl SourceEngine {
                     _ = &mut budget, if !budget_hit => {
                         budget_hit = true;
                         // Show what we have; keep waiting for late sources (they still emit partial/done).
-                        let items = aggregate::aggregate(raw_acc.clone(), &filters);
+                        let items = aggregate::sorted_snapshot(&by_hash, &no_hash);
                         let _ = tx.send(SearchUpdate {
                             status: if finished >= n { "done" } else { "partial" },
                             items,
@@ -585,8 +600,39 @@ impl SourceEngine {
     }
 
     pub fn search_cancel(&self, handle: &str) -> Result<(), IpcError> {
-        self.searches.lock().insert(handle.to_string(), false);
+        let mut map = self.searches.lock();
+        if let Some(flag) = map.get_mut(handle) {
+            *flag = false;
+        }
         Ok(())
+    }
+
+    pub async fn refresh_repos(
+        &self,
+        db: &Db,
+        url: Option<&str>,
+    ) -> Result<Vec<Repo>, IpcError> {
+        let repos = persist::list_repos(db).await?;
+        for repo in repos
+            .iter()
+            .filter(|r| url.map(|u| u == r.url).unwrap_or(true))
+        {
+            if repo.local {
+                continue;
+            }
+            // Already installed — allow unsigned re-fetch without a second confirm.
+            let _ = repo::add_remote_url(&self.http, db, &repo.url, true).await?;
+        }
+        persist::list_repos(db).await
+    }
+}
+
+async fn wait_until_cancelled(searches: &Mutex<HashMap<String, bool>>, handle: &str) {
+    loop {
+        if !searches.lock().get(handle).copied().unwrap_or(false) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(40)).await;
     }
 }
 
@@ -796,8 +842,7 @@ mod tests {
         let text = v2.to_string();
         let manifest = parse_manifest(&text).unwrap();
         let settings = serde_json::Value::Object(manifest.default_settings());
-        persist::remove_source(&db, &manifest.id).await.unwrap();
-        persist::insert_source(&db, &manifest, &text, None, settings)
+        persist::replace_source_manifest(&db, &manifest, &text, None, settings)
             .await
             .unwrap();
         let list = engine.sources_list(&db, None).await.unwrap();

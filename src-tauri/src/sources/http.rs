@@ -4,10 +4,15 @@ use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use reqwest::Client;
-use reqwest::header::{ETAG, IF_MODIFIED_SINCE, IF_NONE_MATCH, LAST_MODIFIED};
+use reqwest::header::{ETAG, IF_MODIFIED_SINCE, IF_NONE_MATCH, LAST_MODIFIED, LOCATION};
 use url::Url;
 
 use crate::error::IpcError;
+
+/// Hard cap on a single response body (search/probe/repo index).
+const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
+/// Soft cap on cached URL entries; expired rows are dropped first.
+const CACHE_MAX_ENTRIES: usize = 256;
 
 #[derive(Clone)]
 pub struct SourceHttp {
@@ -39,15 +44,10 @@ enum Fixture {
 
 impl SourceHttp {
     pub fn new() -> Result<Self, IpcError> {
+        // Manual redirects in `get` so every hop is allowlist + scheme checked.
         let client = Client::builder()
             .user_agent("Enten/0.1 (local; +https://enten.app)")
-            .redirect(reqwest::redirect::Policy::custom(|attempt| {
-                if attempt.previous().len() >= 5 {
-                    attempt.stop()
-                } else {
-                    attempt.follow()
-                }
-            }))
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|e| fail("http", e.to_string()))?;
         Ok(Self {
@@ -115,29 +115,29 @@ impl SourceHttp {
         let host_key = host_key(&parsed);
         throttle(&self.next_ok, &host_key, rps).await;
 
-        let (fresh_hit, etag, last_modified, stale_body) = {
+        let (etag, last_modified, stale_body) = {
             let cache = self.cache.lock();
             match cache.get(url) {
                 Some(hit) if hit.expires > Instant::now() && cache_sec > 0 => {
                     return Ok(hit.body.clone());
                 }
                 Some(hit) => (
-                    false,
                     hit.etag.clone(),
                     hit.last_modified.clone(),
                     Some(hit.body.clone()),
                 ),
-                None => (false, None, None, None),
+                None => (None, None, None),
             }
         };
-        let _ = fresh_hit;
 
+        let mut current = url.to_string();
+        let mut redirects = 0u32;
         let mut attempt = 0u32;
         loop {
             attempt += 1;
             let mut req = self
                 .client
-                .get(url)
+                .get(&current)
                 .timeout(Duration::from_millis(timeout_ms.max(1)));
             if let Some(ref tag) = etag {
                 req = req.header(IF_NONE_MATCH, tag.as_str());
@@ -148,6 +148,26 @@ impl SourceHttp {
 
             let resp = req.send().await.map_err(|e| fail("network", e.to_string()))?;
             let status = resp.status();
+
+            if status.is_redirection() {
+                redirects += 1;
+                if redirects > 5 {
+                    return Err(fail("network", format!("too many redirects for {url}")));
+                }
+                let loc = resp
+                    .headers()
+                    .get(LOCATION)
+                    .and_then(|v| v.to_str().ok())
+                    .ok_or_else(|| fail("network", format!("redirect without Location for {current}")))?;
+                let next = Url::parse(loc)
+                    .or_else(|_| Url::parse(&current).and_then(|base| base.join(loc)))
+                    .map_err(|e| fail("bad_url", e.to_string()))?;
+                ensure_allowed(&next, hosts)?;
+                current = next.to_string();
+                attempt = 0;
+                continue;
+            }
+
             if status.as_u16() == 304 {
                 return self.serve_not_modified(url, stale_body, etag, last_modified, cache_sec);
             }
@@ -176,11 +196,15 @@ impl SourceHttp {
                 .get(LAST_MODIFIED)
                 .and_then(|v| v.to_str().ok())
                 .map(str::to_string);
-            let body = resp
-                .bytes()
-                .await
-                .map_err(|e| fail("network", e.to_string()))?
-                .to_vec();
+            if let Some(cl) = resp.content_length()
+                && cl > MAX_BODY_BYTES as u64
+            {
+                return Err(fail(
+                    "network",
+                    format!("response larger than {MAX_BODY_BYTES} bytes for {url}"),
+                ));
+            }
+            let body = read_body_capped(resp).await?;
             self.store_cache(url, body.clone(), new_etag, new_lm, cache_sec);
             return Ok(body);
         }
@@ -223,7 +247,8 @@ impl SourceHttp {
         last_modified: Option<String>,
         cache_sec: u64,
     ) -> Result<Vec<u8>, IpcError> {
-        let body = body.ok_or_else(|| fail("network", format!("HTTP 304 with empty cache for {url}")))?;
+        let body =
+            body.ok_or_else(|| fail("network", format!("HTTP 304 with empty cache for {url}")))?;
         self.store_cache(url, body.clone(), etag, last_modified, cache_sec.max(1));
         Ok(body)
     }
@@ -240,7 +265,20 @@ impl SourceHttp {
             return;
         }
         let ttl = if cache_sec > 0 { cache_sec } else { 60 };
-        self.cache.lock().insert(
+        let mut cache = self.cache.lock();
+        if cache.len() >= CACHE_MAX_ENTRIES {
+            let now = Instant::now();
+            cache.retain(|_, v| v.expires > now);
+            if cache.len() >= CACHE_MAX_ENTRIES {
+                // ponytail: drop arbitrary keys when every entry is still fresh; LRU is the upgrade.
+                let overflow = cache.len() + 1 - CACHE_MAX_ENTRIES;
+                let drop_keys: Vec<String> = cache.keys().take(overflow).cloned().collect();
+                for k in drop_keys {
+                    cache.remove(&k);
+                }
+            }
+        }
+        cache.insert(
             url.to_string(),
             Cached {
                 body,
@@ -252,6 +290,27 @@ impl SourceHttp {
     }
 }
 
+async fn read_body_capped(mut resp: reqwest::Response) -> Result<Vec<u8>, IpcError> {
+    let mut body = Vec::new();
+    loop {
+        let chunk = resp
+            .chunk()
+            .await
+            .map_err(|e| fail("network", e.to_string()))?;
+        let Some(chunk) = chunk else {
+            break;
+        };
+        if body.len().saturating_add(chunk.len()) > MAX_BODY_BYTES {
+            return Err(fail(
+                "network",
+                format!("response larger than {MAX_BODY_BYTES} bytes"),
+            ));
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
+}
+
 fn host_key(url: &Url) -> String {
     let host = url.host_str().unwrap_or("").to_string();
     match url.port() {
@@ -261,9 +320,15 @@ fn host_key(url: &Url) -> String {
 }
 
 pub fn ensure_allowed(url: &Url, hosts: &[String]) -> Result<(), IpcError> {
+    if url.scheme() != "http" && url.scheme() != "https" {
+        return Err(fail(
+            "network_denied",
+            format!("scheme `{}` is not allowed (http/https only)", url.scheme()),
+        ));
+    }
     let key = host_key(url);
-    let host_only = url.host_str().unwrap_or("").to_string();
-    let ok = hosts.iter().any(|h| host_matches(h, &key, &host_only));
+    let host_only = url.host_str().unwrap_or("");
+    let ok = hosts.iter().any(|h| host_matches(h, &key, host_only));
     if ok {
         Ok(())
     } else {
@@ -279,7 +344,10 @@ fn host_matches(rule: &str, key: &str, host_only: &str) -> bool {
         return true;
     }
     if let Some(rest) = rule.strip_prefix("*.") {
-        return host_only == rest || host_only.ends_with(&format!(".{rest}"));
+        return host_only == rest
+            || host_only
+                .strip_suffix(rest)
+                .is_some_and(|prefix| prefix.ends_with('.'));
     }
     false
 }
@@ -290,21 +358,16 @@ async fn throttle(map: &Mutex<HashMap<String, Instant>>, host: &str, rps: f64) {
     } else {
         Duration::from_secs_f64(1.0 / rps)
     };
-    let wait = {
+    let wait_until = {
         let mut g = map.lock();
         let now = Instant::now();
-        let next = g.get(host).copied().unwrap_or(now);
-        if next > now {
-            let w = next - now;
-            g.insert(host.to_string(), next + gap);
-            Some(w)
-        } else {
-            g.insert(host.to_string(), now + gap);
-            None
-        }
+        let start = g.get(host).copied().unwrap_or(now).max(now);
+        g.insert(host.to_string(), start + gap);
+        start
     };
-    if let Some(w) = wait {
-        tokio::time::sleep(w).await;
+    let now = Instant::now();
+    if wait_until > now {
+        tokio::time::sleep(wait_until - now).await;
     }
 }
 
@@ -325,14 +388,23 @@ mod tests {
         let http = SourceHttp::new().unwrap();
         let url = "https://example.com/feed.xml";
         let hosts = vec!["example.com".into()];
-        http.set_fixture_with_validators(url, b"v1", Some("\"abc\""), Some("Wed, 01 Jan 2025 00:00:00 GMT"));
+        http.set_fixture_with_validators(
+            url,
+            b"v1",
+            Some("\"abc\""),
+            Some("Wed, 01 Jan 2025 00:00:00 GMT"),
+        );
         let first = http.get(url, &hosts, 10.0, 1000, 1).await.unwrap();
         assert_eq!(first, b"v1");
-        // Expire soft TTL by using cache_sec=0 on next call but keep validators via NotModified fixture.
         http.set_fixture_not_modified(url);
-        // Force cache entry stale: overwrite expires by storing with tiny ttl then sleeping — or just
-        // call apply_fixture NotModified path which reads body from cache regardless of expiry.
         let second = http.get(url, &hosts, 10.0, 1000, 0).await.unwrap();
         assert_eq!(second, b"v1");
+    }
+
+    #[test]
+    fn scheme_denied() {
+        let url = Url::parse("file:///tmp/x").unwrap();
+        let err = ensure_allowed(&url, &["tmp".into()]).unwrap_err();
+        assert_eq!(err.code, "network_denied");
     }
 }
