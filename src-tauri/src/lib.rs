@@ -58,7 +58,6 @@ pub fn run() {
             std::fs::create_dir_all(&dir)?;
             backup::apply_pending_on_launch(&dir)?;
             let db = tauri::async_runtime::block_on(db::open(&dir.join("enten.db")))?;
-            app.manage(db);
             let settings = settings::SettingsStore::new(
                 dir.join("settings.json"),
                 settings::Folders {
@@ -67,9 +66,11 @@ pub fn run() {
                 },
             );
             tauri::async_runtime::block_on(settings.get())?;
-            app.manage(settings);
             let engine = sources::SourceEngine::new()
                 .map_err(|e| std::io::Error::other(e.message))?;
+            engine.start_health_loop(app.handle().clone(), db.clone());
+            app.manage(db);
+            app.manage(settings);
             app.manage(engine);
             Ok(())
         })

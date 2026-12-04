@@ -61,18 +61,12 @@ pub async fn repos_add(
     url: String,
     confirm_unsigned: Option<bool>,
 ) -> Result<Repo, IpcError> {
-    // Remote URL add: for MVP treat as local path if it exists, else reject (architecture stub).
+    let confirm = confirm_unsigned.unwrap_or(false);
     let path = PathBuf::from(&url);
     if path.exists() {
-        return engine
-            .add_local_repo(&db, &url, confirm_unsigned.unwrap_or(false))
-            .await;
+        return engine.add_local_repo(&db, &url, confirm).await;
     }
-    Err(IpcError {
-        code: "not_implemented".into(),
-        message: "remote repo URL fetch lands with network catalogue support; use sources_add_local_repo for folders".into(),
-        details: None,
-    })
+    engine.add_remote_repo(&db, &url, confirm).await
 }
 
 #[tauri::command]

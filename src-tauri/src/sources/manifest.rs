@@ -1,8 +1,13 @@
+use std::sync::OnceLock;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::types::{SourceMode, SourceType};
 use crate::error::IpcError;
+
+const MANIFEST_SCHEMA_JSON: &str =
+    include_str!("../../../docs/reference/schema/source-manifest.v1.json");
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -122,47 +127,36 @@ pub struct Permissions {
     pub hosts: Vec<String>,
 }
 
-/// Parse + validate a source-manifest.v1 JSON document.
+/// Parse + validate a source-manifest.v1 JSON document against the published schema.
 pub fn parse_manifest(json: &str) -> Result<Manifest, IpcError> {
     let value: Value = serde_json::from_str(json).map_err(|e| invalid(format!("invalid JSON: {e}")))?;
-    validate_shape(&value)?;
+    validate_against_schema(&value)?;
     let manifest: Manifest =
         serde_json::from_value(value).map_err(|e| invalid(format!("manifest shape: {e}")))?;
-    if manifest.schema != 1 {
-        return Err(invalid("unsupported manifest schema version"));
-    }
     if manifest.type_ == SourceType::Extension {
         return Err(fail(
             "unsupported_source",
             "WASM extension sources are not supported yet (Milestone 17)",
         ));
     }
-    if matches!(manifest.type_, SourceType::Json | SourceType::Html) && manifest.fields.is_none() {
-        return Err(invalid("json/html manifests require fields"));
-    }
-    if matches!(manifest.type_, SourceType::Json | SourceType::Html)
-        && manifest.endpoints.search.is_none()
-    {
-        return Err(invalid("json/html manifests require endpoints.search"));
-    }
     Ok(manifest)
 }
 
-fn validate_shape(value: &Value) -> Result<(), IpcError> {
-    let obj = value
-        .as_object()
-        .ok_or_else(|| invalid("manifest must be an object"))?;
-    for key in ["schema", "id", "name", "version", "mode", "lang", "type", "endpoints"] {
-        if !obj.contains_key(key) {
-            return Err(invalid(format!("missing required field `{key}`")));
-        }
-    }
-    let type_ = obj.get("type").and_then(|v| v.as_str()).unwrap_or("");
-    match type_ {
-        "rss" | "torznab" | "json" | "html" | "extension" => {}
-        other => {
-            return Err(invalid(format!("unknown source type `{other}`")));
-        }
+fn manifest_schema() -> &'static Value {
+    static SCHEMA: OnceLock<Value> = OnceLock::new();
+    SCHEMA.get_or_init(|| {
+        serde_json::from_str(MANIFEST_SCHEMA_JSON).expect("source-manifest.v1.json embeds")
+    })
+}
+
+fn validate_against_schema(value: &Value) -> Result<(), IpcError> {
+    // Offline: schema `$ref`s are local `#/$defs/…`; do not fetch remote `$schema` meta.
+    let validator = jsonschema::options()
+        .offline()
+        .build(manifest_schema())
+        .map_err(|e| invalid(format!("schema load: {e}")))?;
+    if let Err(err) = validator.validate(value) {
+        return Err(invalid(err.to_string()));
     }
     Ok(())
 }
@@ -205,5 +199,30 @@ fn fail(code: impl Into<String>, message: impl Into<String>) -> IpcError {
         code: code.into(),
         message: message.into(),
         details: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn community_nyaa_passes_schema() {
+        let json = include_str!("../../../docs/reference/schema/examples/community.nyaa-si.json");
+        parse_manifest(json).expect("community.nyaa-si.json should validate");
+    }
+
+    #[test]
+    fn bad_id_rejected_by_schema() {
+        let err = parse_manifest(
+            r#"{
+              "schema":1,"id":"bad","name":"Bad","version":"1.0.0","mode":"anime","lang":"en","type":"rss",
+              "endpoints":{"base":"https://example.com","search":"https://example.com/?q={query}"},
+              "permissions":{"hosts":["example.com"]},
+              "capabilities":["search"]
+            }"#,
+        )
+        .unwrap_err();
+        assert_eq!(err.code, "manifest_invalid");
     }
 }

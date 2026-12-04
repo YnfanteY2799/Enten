@@ -1,5 +1,6 @@
 mod adapters;
 mod aggregate;
+mod health;
 mod http;
 pub mod manifest;
 mod persist;
@@ -139,6 +140,79 @@ impl SourceEngine {
         confirm_unsigned: bool,
     ) -> Result<Repo, IpcError> {
         repo::add_local_folder(db, PathBuf::from(path).as_path(), confirm_unsigned).await
+    }
+
+    pub async fn add_remote_repo(
+        &self,
+        db: &Db,
+        url: &str,
+        confirm_unsigned: bool,
+    ) -> Result<Repo, IpcError> {
+        repo::add_remote_url(&self.http, db, url, confirm_unsigned).await
+    }
+
+    /// Probe one source (rss or torznab caps), record health, return status.
+    pub async fn probe_source(
+        &self,
+        db: &Db,
+        source_id: &str,
+    ) -> Result<Health, IpcError> {
+        let start = Instant::now();
+        let (manifest, settings) = persist::load_manifest(db, source_id).await?;
+        let result = if manifest.type_ == SourceType::Torznab {
+            adapters::fetch_caps(&self.http, &manifest, &settings)
+                .await
+                .map(|_| ())
+        } else {
+            adapters::latest(&self.http, &manifest, &settings, None)
+                .await
+                .map(|_| ())
+        };
+        match result {
+            Ok(()) => {
+                let ms = start.elapsed().as_millis() as u32;
+                health::record_probe(db, source_id, true, Some(ms), Some(200), None).await?;
+            }
+            Err(e) => {
+                let ms = start.elapsed().as_millis() as u32;
+                health::record_probe(
+                    db,
+                    source_id,
+                    false,
+                    Some(ms),
+                    None,
+                    Some(&e.message),
+                )
+                .await?;
+            }
+        }
+        health::status_for(db, source_id).await
+    }
+
+    pub async fn probe_all_enabled(&self, app: Option<&AppHandle>, db: &Db) -> Result<(), IpcError> {
+        let sources = persist::list_sources(db, None).await?;
+        for src in sources.into_iter().filter(|s| s.enabled) {
+            let health = self.probe_source(db, &src.id).await.unwrap_or(Health::Failing);
+            if let Some(app) = app {
+                let _ = app.emit(
+                    "enten:source-health",
+                    serde_json::json!({ "sourceId": src.id, "health": health }),
+                );
+            }
+        }
+        Ok(())
+    }
+
+    pub fn start_health_loop(&self, app: AppHandle, db: Db) {
+        let engine = self.clone();
+        tauri::async_runtime::spawn(async move {
+            let mut interval = tokio::time::interval(Duration::from_secs(15 * 60));
+            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                interval.tick().await;
+                let _ = engine.probe_all_enabled(Some(&app), &db).await;
+            }
+        });
     }
 
     pub async fn watch_local(
@@ -386,6 +460,7 @@ impl SourceEngine {
                 let query = query.clone();
                 let raw_tx = raw_tx.clone();
                 tauri::async_runtime::spawn(async move {
+                    let start = Instant::now();
                     let result = async {
                         let (manifest, settings) = persist::load_manifest(&db, &src.id).await?;
                         let timeout = Duration::from_millis(if manifest.limits.timeout_ms > 0 {
@@ -407,6 +482,31 @@ impl SourceEngine {
                         }
                     }
                     .await;
+                    let ms = start.elapsed().as_millis() as u32;
+                    match &result {
+                        Ok(_) => {
+                            let _ = health::record_probe(
+                                &db,
+                                &src.id,
+                                true,
+                                Some(ms),
+                                Some(200),
+                                None,
+                            )
+                            .await;
+                        }
+                        Err(e) => {
+                            let _ = health::record_probe(
+                                &db,
+                                &src.id,
+                                false,
+                                Some(ms),
+                                None,
+                                Some(&e.message),
+                            )
+                            .await;
+                        }
+                    }
                     let _ = raw_tx.send(result);
                 });
             }
@@ -546,7 +646,7 @@ mod tests {
             },
             "permissions": { "hosts": [url::Url::parse(base).unwrap().host_str().unwrap()] },
             "capabilities": ["search", "rss", "infohash", "seeders", "size", "trusted"],
-            "limits": { "rps": 10.0, "timeoutMs": 2000, "cacheSec": 0 }
+            "limits": { "rps": 5.0, "timeoutMs": 2000, "cacheSec": 0 }
         })
         .to_string()
     }
@@ -732,7 +832,7 @@ mod tests {
                 "trusted": { "path": "$.uploader.trusted", "transform": ["bool"] }
             },
             "permissions": { "hosts": ["api.hikari.example"] },
-            "limits": { "rps": 10.0, "timeoutMs": 2000, "cacheSec": 0 }
+            "limits": { "rps": 5.0, "timeoutMs": 2000, "cacheSec": 0 }
         });
         let path = dir.path().join("hikari.json");
         std::fs::write(&path, man.to_string()).unwrap();
@@ -788,7 +888,7 @@ mod tests {
                 "trusted": { "selector": ":scope", "attr": "class", "regex": "\\b(trusted)\\b", "transform": ["bool"], "truthy": ["trusted"] }
             },
             "permissions": { "hosts": ["tankobon.example"] },
-            "limits": { "rps": 10.0, "timeoutMs": 2000, "cacheSec": 0 }
+            "limits": { "rps": 5.0, "timeoutMs": 2000, "cacheSec": 0 }
         });
         let path = dir.path().join("tankobon.json");
         std::fs::write(&path, man.to_string()).unwrap();
@@ -837,7 +937,7 @@ mod tests {
             "settings": [{ "key": "apikey", "label": "API key", "type": "secret", "default": "secret" }],
             "permissions": { "hosts": ["192.168.1.20:9696"] },
             "capabilities": ["search", "rss"],
-            "limits": { "rps": 10.0, "timeoutMs": 2000, "cacheSec": 0 }
+            "limits": { "rps": 5.0, "timeoutMs": 2000, "cacheSec": 0 }
         });
         let path = dir.path().join("prowlarr.json");
         std::fs::write(&path, man.to_string()).unwrap();
