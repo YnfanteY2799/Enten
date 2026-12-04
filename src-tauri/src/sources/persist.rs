@@ -2,6 +2,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use sqlx::{Row, SqliteConnection};
 
+use super::health;
 use super::manifest::{Manifest, parse_manifest};
 use super::types::{Repo, Source, SourceMode, SourceType};
 use crate::db::{Db, Priority};
@@ -20,7 +21,7 @@ pub async fn list_sources(db: &Db, mode: Option<Mode>) -> Result<Vec<Source>, Ip
 
     let mut out = Vec::new();
     for r in records {
-        let source = row_to_source(&r)?;
+        let source = row_to_source(&r, health::status_for(db, &r.try_get::<String, _>("id").map_err(db_err)?).await?)?;
         if let Some(m) = mode
             && !source.mode.matches(m)
         {
@@ -155,7 +156,8 @@ pub async fn get_source(db: &Db, id: &str) -> Result<Source, IpcError> {
     .await
     .map_err(db_err)?
     .ok_or_else(|| IpcError::new("not_found", format!("source `{id}` not found")))?;
-    row_to_source(&row)
+    let health = health::status_for(db, id).await?;
+    row_to_source(&row, health)
 }
 
 struct SourceInsert<'a> {
@@ -470,7 +472,7 @@ fn parse_type(s: &str) -> Result<SourceType, IpcError> {
     }
 }
 
-fn row_to_source(r: &sqlx::sqlite::SqliteRow) -> Result<Source, IpcError> {
+fn row_to_source(r: &sqlx::sqlite::SqliteRow, health: super::types::Health) -> Result<Source, IpcError> {
     let mode_s: String = r.try_get("mode").map_err(db_err)?;
     let type_s: String = r.try_get("type").map_err(db_err)?;
     let settings_s: String = r.try_get("settings_json").map_err(db_err)?;
@@ -486,6 +488,7 @@ fn row_to_source(r: &sqlx::sqlite::SqliteRow) -> Result<Source, IpcError> {
         repo_url: r.try_get("repo_url").ok(),
         enabled: r.try_get::<i64, _>("enabled").map_err(db_err)? != 0,
         priority: r.try_get("priority").map_err(db_err)?,
+        health,
         settings,
         unsigned: unsigned_flag != 0,
     })

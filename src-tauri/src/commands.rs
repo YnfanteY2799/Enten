@@ -175,24 +175,14 @@ pub async fn sources_install(
     id: String,
 ) -> Result<Source, IpcError> {
     let path = PathBuf::from(&repo_url);
-    if !path.exists() {
-        return Err(IpcError {
-            code: "not_implemented".into(),
-            message: "remote install not wired; pass a local repo folder path".into(),
-            details: None,
-        });
+    if path.exists() {
+        crate::sources::repo::install_plugin_from_local(&db, &path, &id).await?;
+    } else {
+        crate::sources::repo::install_plugin_from_remote(engine.http(), &db, &repo_url, &id).await?;
     }
-    crate::sources::repo::install_plugin_from_local(&db, &path, &id).await?;
     engine
-        .sources_list(&db, None)
-        .await?
-        .into_iter()
-        .find(|s| s.id == id)
-        .ok_or_else(|| IpcError {
-            code: "not_found".into(),
-            message: format!("source `{id}` missing after install"),
-            details: None,
-        })
+        .get_source(&db, &id)
+        .await
 }
 
 #[tauri::command]

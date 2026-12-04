@@ -53,7 +53,6 @@ impl SourceEngine {
         })
     }
 
-    #[cfg(test)]
     pub fn http(&self) -> &SourceHttp {
         &self.http
     }
@@ -64,6 +63,10 @@ impl SourceEngine {
 
     pub async fn repos_list(&self, db: &Db) -> Result<Vec<Repo>, IpcError> {
         persist::list_repos(db).await
+    }
+
+    pub async fn get_source(&self, db: &Db, id: &str) -> Result<Source, IpcError> {
+        persist::get_source(db, id).await
     }
 
     pub async fn import_manifest(
@@ -807,6 +810,67 @@ mod tests {
             .unwrap();
         assert!(!repo.signed);
         assert!(repo.local);
+    }
+
+    #[tokio::test]
+    async fn sources_list_includes_health() {
+        let (db, dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        let man_path = dir.path().join("health.json");
+        let base = "https://health.example";
+        std::fs::write(&man_path, fixture_manifest("test.health", base)).unwrap();
+        engine
+            .import_manifest(&db, man_path.to_str().unwrap(), None)
+            .await
+            .unwrap();
+        engine
+            .http()
+            .set_fixture("https://health.example/?page=rss&q=frieren", NYAA_RSS.as_bytes());
+        let _ = engine
+            .search_collect(&db, Mode::Anime, "frieren", &SearchFilters::default())
+            .await
+            .unwrap();
+
+        let list = engine.sources_list(&db, None).await.unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].health, Health::Ok);
+    }
+
+    #[tokio::test]
+    async fn remote_repo_install_fetches_manifest() {
+        let (db, _dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        let repo_url = "https://repo.example/index.min.json";
+        let manifest_json = fixture_manifest("remote.demo", "https://demo.example");
+        let manifest_sha = persist::sha256_hex(manifest_json.as_bytes());
+        let index = serde_json::json!({
+            "schema": 1,
+            "name": "Remote",
+            "updated": "2026-12-04T00:00:00Z",
+            "plugins": [{
+                "id": "remote.demo",
+                "name": "Remote Demo",
+                "version": "1.0.0",
+                "mode": "anime",
+                "lang": "en",
+                "type": "rss",
+                "manifest": "plugins/remote.demo.json",
+                "sha256": manifest_sha
+            }]
+        });
+        engine.http().set_fixture(repo_url, index.to_string().into_bytes());
+        engine
+            .http()
+            .set_fixture("https://repo.example/plugins/remote.demo.json", manifest_json.as_bytes());
+
+        let repo = engine.add_remote_repo(&db, repo_url, true).await.unwrap();
+        assert_eq!(repo.url, repo_url);
+        crate::sources::repo::install_plugin_from_remote(engine.http(), &db, repo_url, "remote.demo")
+            .await
+            .unwrap();
+
+        let source = engine.get_source(&db, "remote.demo").await.unwrap();
+        assert_eq!(source.repo_url.as_deref(), Some(repo_url));
     }
 
     #[tokio::test]

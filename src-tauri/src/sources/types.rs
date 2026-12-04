@@ -98,6 +98,7 @@ pub struct Source {
     pub repo_url: Option<String>,
     pub enabled: bool,
     pub priority: i64,
+    pub health: Health,
     pub settings: serde_json::Value,
     pub unsigned: bool,
 }

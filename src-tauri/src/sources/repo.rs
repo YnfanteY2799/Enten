@@ -266,22 +266,35 @@ pub async fn install_plugin_from_local(
         .ok_or_else(|| IpcError::new("not_found", format!("plugin `{plugin_id}` not in index")))?;
     let manifest_path = repo_path.join(&plugin.manifest);
     let bytes = std::fs::read(&manifest_path).map_err(io)?;
-    let digest = sha256_hex(&bytes);
-    if digest != plugin.sha256 {
-        return Err(IpcError::new(
-            "checksum_mismatch",
-            format!(
-                "manifest sha256 mismatch for `{}`: expected {}, got {}",
-                plugin.id, plugin.sha256, digest
-            ),
-        ));
-    }
-    let json = String::from_utf8(bytes).map_err(|e| IpcError::new("manifest_invalid", e.to_string()))?;
-    let manifest = super::manifest::parse_manifest(&json)?;
-    let settings = serde_json::Value::Object(manifest.default_settings());
-    let url = path_url(repo_path);
-    persist::insert_source(db, &manifest, &json, Some(&url), settings).await?;
-    Ok(())
+    install_plugin_bytes(db, &path_url(repo_path), plugin, bytes).await
+}
+
+pub async fn install_plugin_from_remote(
+    http: &SourceHttp,
+    db: &Db,
+    repo_url: &str,
+    plugin_id: &str,
+) -> Result<(), IpcError> {
+    let pin_row = persist::get_repo_pin(db, repo_url).await?;
+    let index_json = pin_row
+        .index_json
+        .ok_or_else(|| IpcError::new("repo_invalid", format!("repo `{repo_url}` has no stored index")))?;
+    let (index, _) = parse_index_text(&index_json)?;
+    let plugin = index
+        .plugins
+        .iter()
+        .find(|p| p.id == plugin_id)
+        .ok_or_else(|| IpcError::new("not_found", format!("plugin `{plugin_id}` not in index")))?;
+    let base = url::Url::parse(repo_url).map_err(|e| IpcError::new("bad_url", e.to_string()))?;
+    let manifest_url = base
+        .join(&plugin.manifest)
+        .map_err(|e| IpcError::new("repo_invalid", format!("manifest URL: {e}")))?;
+    let host = match manifest_url.port() {
+        Some(p) => format!("{}:{p}", manifest_url.host_str().unwrap_or("")),
+        None => manifest_url.host_str().unwrap_or("").to_string(),
+    };
+    let bytes = http.get(manifest_url.as_str(), &[host], 1.0, 8000, 0).await?;
+    install_plugin_bytes(db, repo_url, plugin, bytes).await
 }
 
 fn index_path_in(dir: &Path) -> Result<PathBuf, IpcError> {
@@ -308,6 +321,29 @@ fn path_url(path: &Path) -> String {
 
 fn io(e: std::io::Error) -> IpcError {
     IpcError::new("io", e.to_string())
+}
+
+async fn install_plugin_bytes(
+    db: &Db,
+    repo_url: &str,
+    plugin: &RepoPlugin,
+    bytes: Vec<u8>,
+) -> Result<(), IpcError> {
+    let digest = sha256_hex(&bytes);
+    if digest != plugin.sha256 {
+        return Err(IpcError::new(
+            "checksum_mismatch",
+            format!(
+                "manifest sha256 mismatch for `{}`: expected {}, got {}",
+                plugin.id, plugin.sha256, digest
+            ),
+        ));
+    }
+    let json = String::from_utf8(bytes).map_err(|e| IpcError::new("manifest_invalid", e.to_string()))?;
+    let manifest = super::manifest::parse_manifest(&json)?;
+    let settings = serde_json::Value::Object(manifest.default_settings());
+    persist::insert_source(db, &manifest, &json, Some(repo_url), settings).await?;
+    Ok(())
 }
 
 #[cfg(test)]
