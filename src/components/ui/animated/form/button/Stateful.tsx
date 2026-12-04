@@ -73,22 +73,16 @@ function LabelSlot({ value, children }: { value: string; children: ReactNode }):
 	const reduce = Boolean(useReducedMotion());
 
 	// Functions
-	/** Measures now, then re-measures whenever the hidden label resizes (new text, font load). */
-	function observeLabelWidth(): (() => void) | undefined {
+	// ponytail: measure on content identity only; ResizeObserver if font-load shifts matter later
+	function measureLabelWidth(): void {
 		const node = measureRef.current;
 		if (!node) return;
-		const measure = (): void => {
-			const nextWidth = node.offsetWidth;
-			setWidth((current: number | undefined): number => (current === nextWidth ? current : nextWidth));
-		};
-		measure();
-		const observer = new ResizeObserver(measure);
-		observer.observe(node);
-		return () => observer.disconnect();
+		const nextWidth = node.offsetWidth;
+		setWidth((current: number | undefined): number => (current === nextWidth ? current : nextWidth));
 	}
 
 	// Effects
-	useLayoutEffect(observeLabelWidth, []);
+	useLayoutEffect(measureLabelWidth);
 
 	return (
 		<span

@@ -1,5 +1,9 @@
 import { useHoldPress } from "@/components/ui/animated/form/button/useHoldPress.ts";
+import { closeSound } from "@/utils/sound/sounds/close.ts";
+import { deleteSound } from "@/utils/sound/sounds/delete.ts";
+import { tapSound } from "@/utils/sound/sounds/tap.ts";
 import { useCallback, useId, useRef, useState } from "react";
+import { useSound } from "@/utils/sound/index.tsx";
 import { useReducedMotion } from "motion/react";
 
 import type { ButtonPressOverlayProps } from "@/components/ui/animated/form/button/parts/ButtonPressOverlay.tsx";
@@ -67,6 +71,7 @@ export function useButtonPress(props: ButtonProps): ButtonPress {
 		onHoldComplete,
 		onPointerLeave,
 		onPointerCancel,
+		sound = false,
 		state: stateProp,
 	} = props;
 
@@ -84,17 +89,25 @@ export function useButtonPress(props: ButtonProps): ButtonPress {
 	// Constants
 	const isBusy = (stateProp ?? "idle") === "loading";
 	const holdEnabled = typeof holdDuration === "number" && holdDuration > 0 && !disabled && !isBusy;
+	const holdSound = sound && holdEnabled;
 	const rippleActive = Boolean(ripple && !reduce && !disabled && !isBusy && !holdEnabled);
 	const describedBy = [holdEnabled ? holdHintId : undefined, props["aria-describedby"]]
 		.filter((id): id is string => typeof id === "string" && id.length > 0)
 		.join(" ");
 
 	// Dependant Hooks
+	// Hold mirrors BeUI DeleteButton: tap to arm, close on cancel, crumple once confirmed.
+	const playHoldTap = useSound(tapSound, { enabled: holdSound });
+	const playHoldCancel = useSound(closeSound, { enabled: holdSound });
+	const playHoldDelete = useSound(deleteSound, { enabled: holdSound });
 	const hold = useHoldPress({
 		durationMs: holdDuration,
 		enabled: holdEnabled,
 		reduceMotion: reduce,
+		onBegin: playHoldTap,
+		onCancel: playHoldCancel,
 		onComplete: () => {
+			playHoldDelete();
 			setHoldAnnouncement("Confirmed");
 			onHoldComplete?.();
 		},

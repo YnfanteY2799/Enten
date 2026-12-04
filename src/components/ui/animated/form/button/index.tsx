@@ -4,10 +4,12 @@ import { buttonVariants } from "@/components/ui/animated/form/button/button-vari
 import { useButtonPress } from "@/components/ui/animated/form/button/useButtonPress.ts";
 import { isValidElement, type CSSProperties, type ReactNode } from "react";
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
-import type { VariantProps } from "class-variance-authority";
+import { pressSound } from "@/utils/sound/sounds/press.ts";
+import { useSound } from "@/utils/sound/index.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { useReducedMotion } from "motion/react";
 
+import type { VariantProps } from "class-variance-authority";
 import type { CommonFormStates } from "@/types/index.ts";
 
 type ButtonSize = NonNullable<VariantProps<typeof buttonVariants>["size"]>;
@@ -30,6 +32,11 @@ export type ButtonProps = ButtonPrimitive.Props &
 		pressScale?: number | false;
 		/** Material-style ripple from the press point. Off by default. */
 		ripple?: boolean;
+		/**
+		 * Soft press on click. With `holdDuration`, mirrors a delete confirm: tap to arm,
+		 * close on cancel, crumple on complete. Off by default; a `SoundProvider` can mute it app-wide.
+		 */
+		sound?: boolean;
 		/**
 		 * Parent already `mix-blend-difference`s as a group (navbar). Skips extra blend on
 		 * the button. Hover / open ink uses `--nav-logo-fill` (same gold pre-image as the logo).
@@ -80,9 +87,11 @@ function blendableSurfaceClass(variant: ButtonProps["variant"]): string {
 	if (variant === "link") {
 		return "border-transparent bg-transparent shadow-none hover:bg-transparent hover:text-(--btn-blend-fill) hover:underline";
 	}
+
 	if (variant === "ghost") {
 		return "border-transparent bg-transparent shadow-none hover:bg-(--btn-blend-fill)/18 hover:text-(--btn-blend-fill) aria-expanded:bg-(--btn-blend-fill)/18 aria-expanded:text-(--btn-blend-fill)";
 	}
+
 	return "border-(--btn-blend-fill)/30 bg-(--btn-blend-fill)/10 text-(--btn-blend-fill) shadow-none hover:bg-(--btn-blend-fill)/18 aria-expanded:bg-(--btn-blend-fill)/18";
 }
 
@@ -152,6 +161,7 @@ function ButtonRoot(props: ButtonRootProps): ReactNode {
 		onPointerCancel,
 		pressOverlay,
 		state: stateProp,
+		sound = false,
 		blendable = false,
 		stateDisplay = "labeled",
 		loadingSpinnerSize: loadingSpinnerSizeProp,
@@ -163,32 +173,40 @@ function ButtonRoot(props: ButtonRootProps): ReactNode {
 
 	// Hooks
 	const reduce = Boolean(useReducedMotion());
+	const holdWanted = typeof _holdDuration === "number" && _holdDuration > 0;
+	// Hold owns its own arm/cancel/delete sounds — skip the soft press there.
+	const play = useSound(pressSound, { enabled: sound && !holdWanted });
 
 	// Constants
 	const state = stateProp ?? "idle";
 	const isBusy = state === "loading";
 	const isStateful = isStatefulFace(stateProp, icon, stateDisplay);
-	const { pressEnabled, rootStyle } = resolveButtonRootStyle({
-		style,
-		pressScale,
-		blendable,
-		variant,
-		reduce,
-		"aria-haspopup": rest["aria-haspopup"],
-	});
+	const { pressEnabled, rootStyle } = resolveButtonRootStyle({ style, pressScale, blendable, variant, reduce, "aria-haspopup": rest["aria-haspopup"] });
 	const needsOverlay = pressOverlay !== null && pressOverlay !== undefined;
 	const loadingSpinnerSize = loadingSpinnerSizeProp ?? BUTTON_SPINNER_SIZE[size ?? "default"];
 	const resolvedNativeButton = nativeButton ?? inferNativeButton(render);
 
+	// Functions
+	function handlePointerDown(event: Parameters<NonNullable<ButtonProps["onPointerDown"]>>[0]): void {
+		play();
+		onPointerDown?.(event);
+	}
+
+	function handleClick(event: Parameters<NonNullable<ButtonProps["onClick"]>>[0]): void {
+		// `detail` is 0 for a click the keyboard made; a pointer press already sounded.
+		if (event.detail === 0) play();
+		onClick?.(event);
+	}
+
 	return (
 		<ButtonPrimitive
 			data-slot="button"
-			onClick={onClick}
+			onClick={handleClick}
 			onKeyUp={onKeyUp}
 			style={rootStyle}
 			onKeyDown={onKeyDown}
 			onPointerUp={onPointerUp}
-			onPointerDown={onPointerDown}
+			onPointerDown={handlePointerDown}
 			disabled={disabled || isBusy}
 			aria-busy={isBusy || undefined}
 			onPointerLeave={onPointerLeave}

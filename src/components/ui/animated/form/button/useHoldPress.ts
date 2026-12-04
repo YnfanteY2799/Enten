@@ -3,15 +3,16 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react"
 import type { FocusEvent, KeyboardEvent, MouseEvent, PointerEvent, RefObject } from "react";
 
 export type UseHoldPressOptions = {
-	onComplete?: () => void;
-
-	/** Skip fill interpolation; still wait `durationMs` before `onComplete`. */
-	reduceMotion?: boolean;
-
 	/** Hold length in ms before `onComplete`. Ignored when `enabled` is false. */
 	durationMs: number;
-
 	enabled: boolean;
+	onComplete?: () => void;
+	/** Fires when a hold gesture starts (primary-down / Space / Enter). */
+	onBegin?: () => void;
+	/** Fires when an in-progress hold aborts before `onComplete`. */
+	onCancel?: () => void;
+	/** Skip fill interpolation; still wait `durationMs` before `onComplete`. */
+	reduceMotion?: boolean;
 };
 
 /**
@@ -19,14 +20,14 @@ export type UseHoldPressOptions = {
  * `onClick` is always swallowed. `onPointerLeave` is a no-op — capture owns the gesture.
  */
 export type UseHoldPressBinders = {
-	onPointerCancel: (event: PointerEvent) => void;
-	onPointerLeave: (event: PointerEvent) => void;
 	onPointerDown: (event: PointerEvent) => void;
 	onPointerUp: (event: PointerEvent) => void;
+	onPointerCancel: (event: PointerEvent) => void;
+	onPointerLeave: (event: PointerEvent) => void;
 	onKeyDown: (event: KeyboardEvent) => void;
 	onKeyUp: (event: KeyboardEvent) => void;
-	onClick: (event: MouseEvent) => void;
 	onBlur: (event: FocusEvent) => void;
+	onClick: (event: MouseEvent) => void;
 };
 
 export type UseHoldPressResult = {
@@ -38,14 +39,14 @@ export type UseHoldPressResult = {
 const NOOP = (): void => undefined;
 
 const INERT_BINDERS: UseHoldPressBinders = {
-	onPointerCancel: NOOP,
-	onPointerLeave: NOOP,
 	onPointerDown: NOOP,
 	onPointerUp: NOOP,
+	onPointerCancel: NOOP,
+	onPointerLeave: NOOP,
 	onKeyDown: NOOP,
 	onKeyUp: NOOP,
-	onClick: NOOP,
 	onBlur: NOOP,
+	onClick: NOOP,
 };
 
 function isHoldKey(key: string): boolean {
@@ -72,14 +73,17 @@ function releasePointerCapture(node: HTMLElement | null, pointerId: number | nul
  * Does not gate implicit form submit (`Enter` in a field). Callers must use
  * `type="button"` and submit from `onComplete`.
  */
-export function useHoldPress({ durationMs, enabled, onComplete, reduceMotion = false }: UseHoldPressOptions): UseHoldPressResult {
+export function useHoldPress({ durationMs, enabled, onComplete, onBegin, onCancel, reduceMotion = false }: UseHoldPressOptions): UseHoldPressResult {
 	// Refs
 	const overlayRef = useRef<HTMLElement | null>(null);
 	const onCompleteRef = useRef(onComplete);
+	const onBeginRef = useRef(onBegin);
+	const onCancelRef = useRef(onCancel);
 	const reduceMotionRef = useRef(reduceMotion);
 	const startMsRef = useRef<number | null>(null);
 	const rafRef = useRef<number | null>(null);
 	const completedRef = useRef(false);
+	const beganRef = useRef(false);
 	const pointerActiveRef = useRef(false);
 	const keyActiveRef = useRef(false);
 	const capturedRef = useRef(false);
@@ -108,13 +112,16 @@ export function useHoldPress({ durationMs, enabled, onComplete, reduceMotion = f
 
 	/** Abort the gesture and rewind the fill. */
 	const reset = useCallback((): void => {
+		const shouldCancel = beganRef.current && !completedRef.current;
 		stopRaf();
 		dropCapture();
 		startMsRef.current = null;
 		completedRef.current = false;
+		beganRef.current = false;
 		pointerActiveRef.current = false;
 		keyActiveRef.current = false;
 		writeProgress(0);
+		if (shouldCancel) onCancelRef.current?.();
 	}, [dropCapture, stopRaf, writeProgress]);
 
 	/** Drive the fill until duration elapses, then fire `onComplete` once. */
@@ -141,9 +148,11 @@ export function useHoldPress({ durationMs, enabled, onComplete, reduceMotion = f
 		if (!enabled || durationMs <= 0) return;
 		stopRaf();
 		completedRef.current = false;
+		beganRef.current = true;
 		startMsRef.current = performance.now();
 		writeProgress(reduceMotion ? 1 : 0);
 		rafRef.current = requestAnimationFrame(tick);
+		onBeginRef.current?.();
 	}, [durationMs, enabled, reduceMotion, stopRaf, tick, writeProgress]);
 
 	/** Completed holds only drop capture; aborted holds reset the fill. */
@@ -155,6 +164,7 @@ export function useHoldPress({ durationMs, enabled, onComplete, reduceMotion = f
 			pointerActiveRef.current = false;
 			keyActiveRef.current = false;
 			completedRef.current = false;
+			beganRef.current = false;
 			writeProgress(0);
 			return;
 		}
@@ -272,8 +282,10 @@ export function useHoldPress({ durationMs, enabled, onComplete, reduceMotion = f
 	// Effects
 	useLayoutEffect(() => {
 		onCompleteRef.current = onComplete;
+		onBeginRef.current = onBegin;
+		onCancelRef.current = onCancel;
 		reduceMotionRef.current = reduceMotion;
-	}, [onComplete, reduceMotion]);
+	}, [onBegin, onCancel, onComplete, reduceMotion]);
 	useEffect(clearHoldOnUnmount, [dropCapture, stopRaf]);
 	useEffect(resetWhenDisabled, [enabled, reset]);
 	useEffect(syncPageAbortListeners, [enabled, reset]);
