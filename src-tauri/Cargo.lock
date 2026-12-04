@@ -1283,6 +1283,7 @@ dependencies = [
  "notify",
  "parking_lot 0.13.0",
  "quick-xml",
+ "regex",
  "reqwest",
  "scraper",
  "serde",

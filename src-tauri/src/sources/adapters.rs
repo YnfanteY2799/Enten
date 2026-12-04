@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use quick_xml::events::Event;
 use quick_xml::reader::Reader;
+use regex::Regex;
 use scraper::{Html, Selector};
 use serde_json::Value;
 use serde_json_path::JsonPath;
@@ -432,8 +433,7 @@ struct HtmlField {
     /// `None` means `:scope` (the item element itself).
     selector: Option<Selector>,
     attr: Option<String>,
-    /// Raw pattern until the regex crate lands in a follow-up.
-    regex: Option<String>,
+    regex: Option<Regex>,
     truthy: Option<Vec<String>>,
     transforms: Vec<String>,
 }
@@ -597,10 +597,13 @@ fn compile_html_fields(fields: &Value) -> Result<HashMap<&'static str, HtmlField
             .get("attr")
             .and_then(|v| v.as_str())
             .map(str::to_string);
-        let regex = spec
-            .get("regex")
-            .and_then(|v| v.as_str())
-            .map(str::to_string);
+        let regex = match spec.get("regex").and_then(|v| v.as_str()) {
+            Some(pat) => Some(
+                Regex::new(pat)
+                    .map_err(|e| fail("manifest_invalid", format!("fields.{key} regex: {e}")))?,
+            ),
+            None => None,
+        };
         let truthy = spec.get("truthy").and_then(|v| v.as_array()).map(|arr| {
             arr.iter()
                 .filter_map(|t| t.as_str().map(str::to_string))
@@ -685,10 +688,11 @@ fn html_field(
         node.text().collect::<String>()
     };
     if let Some(re) = &spec.regex {
-        // ponytail: substring stand-in until regex crate commit.
-        if re.contains("trusted") && s.contains("trusted") {
-            s = "trusted".into();
-        }
+        let caps = re.captures(&s)?;
+        s = caps
+            .get(1)
+            .or_else(|| caps.get(0))
+            .map(|m| m.as_str().to_string())?;
     }
     // truthy before bool transform — class token "trusted" must match before it becomes "true".
     if let Some(truthy) = &spec.truthy {
