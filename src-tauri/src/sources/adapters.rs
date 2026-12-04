@@ -75,11 +75,7 @@ pub async fn fetch_caps(
         Ok(u) => u,
         Err(_) => {
             let search = build_url(manifest, settings, "search", "x", None, 1)?;
-            search
-                .replace("t=search", "t=caps")
-                .replace("&q=x", "")
-                .replace("?q=x&", "?")
-                .replace("?q=x", "?")
+            search_url_to_caps(&search)?
         }
     };
     let body = http
@@ -167,6 +163,25 @@ fn parse_body(
             "WASM extension sources are not supported yet",
         )),
     }
+}
+
+/// Derive a Torznab `t=caps` URL from a search URL by rewriting query pairs (no string surgery).
+pub(crate) fn search_url_to_caps(search: &str) -> Result<String, IpcError> {
+    let mut url = url::Url::parse(search).map_err(|e| IpcError::new("bad_url", e.to_string()))?;
+    let kept: Vec<(String, String)> = url
+        .query_pairs()
+        .filter(|(k, _)| k != "t" && k != "q")
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
+    url.set_query(None);
+    {
+        let mut pairs = url.query_pairs_mut();
+        pairs.append_pair("t", "caps");
+        for (k, v) in &kept {
+            pairs.append_pair(k, v);
+        }
+    }
+    Ok(url.into())
 }
 
 fn build_url(
