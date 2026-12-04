@@ -134,7 +134,7 @@ pub fn parse_manifest(json: &str) -> Result<Manifest, IpcError> {
     let manifest: Manifest =
         serde_json::from_value(value).map_err(|e| invalid(format!("manifest shape: {e}")))?;
     if manifest.type_ == SourceType::Extension {
-        return Err(fail(
+        return Err(IpcError::new(
             "unsupported_source",
             "WASM extension sources are not supported yet (Milestone 17)",
         ));
@@ -197,16 +197,9 @@ impl Manifest {
 }
 
 fn invalid(message: impl Into<String>) -> IpcError {
-    fail("manifest_invalid", message)
+    IpcError::new("manifest_invalid", message)
 }
 
-fn fail(code: impl Into<String>, message: impl Into<String>) -> IpcError {
-    IpcError {
-        code: code.into(),
-        message: message.into(),
-        details: None,
-    }
-}
 
 #[cfg(test)]
 mod tests {

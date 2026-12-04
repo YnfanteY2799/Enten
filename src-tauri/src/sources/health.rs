@@ -49,7 +49,7 @@ pub async fn record_probe(
         })
     })
     .await
-    .map_err(|e| fail("db", e.to_string()))?;
+    .map_err(|e| IpcError::new("db", e.to_string()))?;
     Ok(())
 }
 
@@ -62,7 +62,7 @@ pub async fn status_for(db: &Db, source_id: &str) -> Result<Health, IpcError> {
     .bind(RING)
     .fetch_all(&db.reader)
     .await
-    .map_err(|e| fail("db", e.to_string()))?;
+    .map_err(|e| IpcError::new("db", e.to_string()))?;
 
     if rows.is_empty() {
         return Ok(Health::Ok);
@@ -113,13 +113,6 @@ fn now_secs() -> i64 {
         .unwrap_or(0)
 }
 
-fn fail(code: impl Into<String>, message: impl Into<String>) -> IpcError {
-    IpcError {
-        code: code.into(),
-        message: message.into(),
-        details: None,
-    }
-}
 
 #[cfg(test)]
 mod tests {

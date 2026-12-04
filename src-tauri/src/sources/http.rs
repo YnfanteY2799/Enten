@@ -49,7 +49,7 @@ impl SourceHttp {
             .user_agent("Enten/0.1 (local; +https://enten.app)")
             .redirect(reqwest::redirect::Policy::none())
             .build()
-            .map_err(|e| fail("http", e.to_string()))?;
+            .map_err(|e| IpcError::new("http", e.to_string()))?;
         Ok(Self {
             client,
             next_ok: Arc::new(Mutex::new(HashMap::new())),
@@ -104,7 +104,7 @@ impl SourceHttp {
         timeout_ms: u64,
         cache_sec: u64,
     ) -> Result<Vec<u8>, IpcError> {
-        let parsed = Url::parse(url).map_err(|e| fail("bad_url", e.to_string()))?;
+        let parsed = Url::parse(url).map_err(|e| IpcError::new("bad_url", e.to_string()))?;
         ensure_allowed(&parsed, hosts)?;
 
         #[cfg(test)]
@@ -146,22 +146,30 @@ impl SourceHttp {
                 req = req.header(IF_MODIFIED_SINCE, lm.as_str());
             }
 
-            let resp = req.send().await.map_err(|e| fail("network", e.to_string()))?;
+            let resp = req
+                .send()
+                .await
+                .map_err(|e| IpcError::new("network", e.to_string()))?;
             let status = resp.status();
 
             if status.is_redirection() {
                 redirects += 1;
                 if redirects > 5 {
-                    return Err(fail("network", format!("too many redirects for {url}")));
+                    return Err(IpcError::new("network", format!("too many redirects for {url}")));
                 }
                 let loc = resp
                     .headers()
                     .get(LOCATION)
                     .and_then(|v| v.to_str().ok())
-                    .ok_or_else(|| fail("network", format!("redirect without Location for {current}")))?;
+                    .ok_or_else(|| {
+                        IpcError::new(
+                            "network",
+                            format!("redirect without Location for {current}"),
+                        )
+                    })?;
                 let next = Url::parse(loc)
                     .or_else(|_| Url::parse(&current).and_then(|base| base.join(loc)))
-                    .map_err(|e| fail("bad_url", e.to_string()))?;
+                    .map_err(|e| IpcError::new("bad_url", e.to_string()))?;
                 ensure_allowed(&next, hosts)?;
                 current = next.to_string();
                 attempt = 0;
@@ -173,7 +181,7 @@ impl SourceHttp {
             }
             if status.as_u16() == 429 || status.is_server_error() {
                 if attempt >= 3 {
-                    return Err(fail(
+                    return Err(IpcError::new(
                         "network",
                         format!("HTTP {status} after retries for {url}"),
                     ));
@@ -183,7 +191,7 @@ impl SourceHttp {
                 continue;
             }
             if !status.is_success() {
-                return Err(fail("network", format!("HTTP {status} for {url}")));
+                return Err(IpcError::new("network", format!("HTTP {status} for {url}")));
             }
             ensure_allowed(resp.url(), hosts)?;
             let new_etag = resp
@@ -199,7 +207,7 @@ impl SourceHttp {
             if let Some(cl) = resp.content_length()
                 && cl > MAX_BODY_BYTES as u64
             {
-                return Err(fail(
+                return Err(IpcError::new(
                     "network",
                     format!("response larger than {MAX_BODY_BYTES} bytes for {url}"),
                 ));
@@ -211,12 +219,7 @@ impl SourceHttp {
     }
 
     #[cfg(test)]
-    fn apply_fixture(
-        &self,
-        url: &str,
-        fx: Fixture,
-        cache_sec: u64,
-    ) -> Result<Vec<u8>, IpcError> {
+    fn apply_fixture(&self, url: &str, fx: Fixture, cache_sec: u64) -> Result<Vec<u8>, IpcError> {
         match fx {
             Fixture::Body {
                 bytes,
@@ -230,9 +233,13 @@ impl SourceHttp {
                 let (body, etag, lm) = {
                     let cache = self.cache.lock();
                     let hit = cache.get(url).ok_or_else(|| {
-                        fail("network", format!("HTTP 304 with empty cache for {url}"))
+                        IpcError::new("network", format!("HTTP 304 with empty cache for {url}"))
                     })?;
-                    (hit.body.clone(), hit.etag.clone(), hit.last_modified.clone())
+                    (
+                        hit.body.clone(),
+                        hit.etag.clone(),
+                        hit.last_modified.clone(),
+                    )
                 };
                 self.serve_not_modified(url, Some(body), etag, lm, cache_sec.max(1))
             }
@@ -248,7 +255,7 @@ impl SourceHttp {
         cache_sec: u64,
     ) -> Result<Vec<u8>, IpcError> {
         let body =
-            body.ok_or_else(|| fail("network", format!("HTTP 304 with empty cache for {url}")))?;
+            body.ok_or_else(|| IpcError::new("network", format!("HTTP 304 with empty cache for {url}")))?;
         self.store_cache(url, body.clone(), etag, last_modified, cache_sec.max(1));
         Ok(body)
     }
@@ -296,12 +303,12 @@ async fn read_body_capped(mut resp: reqwest::Response) -> Result<Vec<u8>, IpcErr
         let chunk = resp
             .chunk()
             .await
-            .map_err(|e| fail("network", e.to_string()))?;
+            .map_err(|e| IpcError::new("network", e.to_string()))?;
         let Some(chunk) = chunk else {
             break;
         };
         if body.len().saturating_add(chunk.len()) > MAX_BODY_BYTES {
-            return Err(fail(
+            return Err(IpcError::new(
                 "network",
                 format!("response larger than {MAX_BODY_BYTES} bytes"),
             ));
@@ -321,7 +328,7 @@ fn host_key(url: &Url) -> String {
 
 pub fn ensure_allowed(url: &Url, hosts: &[String]) -> Result<(), IpcError> {
     if url.scheme() != "http" && url.scheme() != "https" {
-        return Err(fail(
+        return Err(IpcError::new(
             "network_denied",
             format!("scheme `{}` is not allowed (http/https only)", url.scheme()),
         ));
@@ -332,7 +339,7 @@ pub fn ensure_allowed(url: &Url, hosts: &[String]) -> Result<(), IpcError> {
     if ok {
         Ok(())
     } else {
-        Err(fail(
+        Err(IpcError::new(
             "network_denied",
             format!("host `{key}` is not on the source allowlist"),
         ))
@@ -371,13 +378,6 @@ async fn throttle(map: &Mutex<HashMap<String, Instant>>, host: &str, rps: f64) {
     }
 }
 
-fn fail(code: impl Into<String>, message: impl Into<String>) -> IpcError {
-    IpcError {
-        code: code.into(),
-        message: message.into(),
-        details: None,
-    }
-}
 
 #[cfg(test)]
 mod tests {

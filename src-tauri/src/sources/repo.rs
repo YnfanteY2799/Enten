@@ -56,9 +56,9 @@ pub fn load_index_file(path: &Path) -> Result<(RepoIndex, String), IpcError> {
 
 pub fn parse_index_text(text: &str) -> Result<(RepoIndex, String), IpcError> {
     let index: RepoIndex =
-        serde_json::from_str(text).map_err(|e| fail("repo_invalid", e.to_string()))?;
+        serde_json::from_str(text).map_err(|e| IpcError::new("repo_invalid", e.to_string()))?;
     if index.schema != 1 {
-        return Err(fail("repo_invalid", "unsupported repo index schema"));
+        return Err(IpcError::new("repo_invalid", "unsupported repo index schema"));
     }
     Ok((index, text.to_string()))
 }
@@ -79,12 +79,12 @@ pub fn verify_or_confirm(index: &RepoIndex, raw_json: &str, confirm_unsigned: bo
                 }
             }
             Err(last_err.unwrap_or_else(|| {
-                fail("repo_signature", "ed25519 signature verification failed")
+                IpcError::new("repo_signature", "ed25519 signature verification failed")
             }))
         }
         _ => {
             if !confirm_unsigned {
-                return Err(fail(
+                return Err(IpcError::new(
                     "unsigned_repo",
                     "this repository is unsigned; pass confirmUnsigned to continue",
                 ));
@@ -98,40 +98,40 @@ pub fn verify_index_signature(raw_json: &str, public_key: &str, signature: &str)
     let vk = parse_ed25519_key(public_key)?;
     let sig = parse_ed25519_sig(signature)?;
     let mut value: Value =
-        serde_json::from_str(raw_json).map_err(|e| fail("repo_invalid", e.to_string()))?;
+        serde_json::from_str(raw_json).map_err(|e| IpcError::new("repo_invalid", e.to_string()))?;
     if let Some(obj) = value.as_object_mut() {
         obj.remove("signature");
     }
     let canonical = serde_json_canonicalizer::to_vec(&value)
-        .map_err(|e| fail("repo_invalid", format!("JCS: {e}")))?;
+        .map_err(|e| IpcError::new("repo_invalid", format!("JCS: {e}")))?;
     vk.verify(&canonical, &sig)
-        .map_err(|_| fail("repo_signature", "ed25519 signature verification failed"))?;
+        .map_err(|_| IpcError::new("repo_signature", "ed25519 signature verification failed"))?;
     Ok(())
 }
 
 fn parse_ed25519_key(s: &str) -> Result<VerifyingKey, IpcError> {
     let b64 = s
         .strip_prefix("ed25519:")
-        .ok_or_else(|| fail("repo_invalid", "publicKey must start with ed25519:"))?;
+        .ok_or_else(|| IpcError::new("repo_invalid", "publicKey must start with ed25519:"))?;
     let bytes = B64
         .decode(b64.trim())
-        .map_err(|e| fail("repo_invalid", format!("publicKey base64: {e}")))?;
+        .map_err(|e| IpcError::new("repo_invalid", format!("publicKey base64: {e}")))?;
     let arr: [u8; 32] = bytes
         .try_into()
-        .map_err(|_| fail("repo_invalid", "publicKey must be 32 bytes"))?;
-    VerifyingKey::from_bytes(&arr).map_err(|e| fail("repo_invalid", e.to_string()))
+        .map_err(|_| IpcError::new("repo_invalid", "publicKey must be 32 bytes"))?;
+    VerifyingKey::from_bytes(&arr).map_err(|e| IpcError::new("repo_invalid", e.to_string()))
 }
 
 fn parse_ed25519_sig(s: &str) -> Result<Signature, IpcError> {
     let b64 = s
         .strip_prefix("ed25519:")
-        .ok_or_else(|| fail("repo_invalid", "signature must start with ed25519:"))?;
+        .ok_or_else(|| IpcError::new("repo_invalid", "signature must start with ed25519:"))?;
     let bytes = B64
         .decode(b64.trim())
-        .map_err(|e| fail("repo_invalid", format!("signature base64: {e}")))?;
+        .map_err(|e| IpcError::new("repo_invalid", format!("signature base64: {e}")))?;
     let arr: [u8; 64] = bytes
         .try_into()
-        .map_err(|_| fail("repo_invalid", "signature must be 64 bytes"))?;
+        .map_err(|_| IpcError::new("repo_invalid", "signature must be 64 bytes"))?;
     Ok(Signature::from_bytes(&arr))
 }
 
@@ -163,7 +163,7 @@ pub async fn add_remote_url(
     confirm_unsigned: bool,
 ) -> Result<Repo, IpcError> {
     if url.ends_with(".pb") || url.contains("index.pb") {
-        return Err(fail(
+        return Err(IpcError::new(
             "not_implemented",
             "Keiyoushi index.pb is not loaded yet; use index.min.json or index.json",
         ));
@@ -173,7 +173,7 @@ pub async fn add_remote_url(
     } else {
         url.to_string()
     };
-    let parsed = url::Url::parse(&fetch_url).map_err(|e| fail("bad_url", e.to_string()))?;
+    let parsed = url::Url::parse(&fetch_url).map_err(|e| IpcError::new("bad_url", e.to_string()))?;
     let host = match parsed.port() {
         Some(p) => format!("{}:{p}", parsed.host_str().unwrap_or("")),
         None => parsed.host_str().unwrap_or("").to_string(),
@@ -181,7 +181,7 @@ pub async fn add_remote_url(
     let body = http
         .get(&fetch_url, &[host], 1.0, 8000, 0)
         .await?;
-    let text = String::from_utf8(body).map_err(|e| fail("repo_invalid", e.to_string()))?;
+    let text = String::from_utf8(body).map_err(|e| IpcError::new("repo_invalid", e.to_string()))?;
     let (index, text) = parse_index_text(&text)?;
     let signed = verify_or_confirm(&index, &text, confirm_unsigned)?;
     persist::upsert_repo(
@@ -206,12 +206,12 @@ pub async fn install_plugin_from_local(
         .plugins
         .iter()
         .find(|p| p.id == plugin_id)
-        .ok_or_else(|| fail("not_found", format!("plugin `{plugin_id}` not in index")))?;
+        .ok_or_else(|| IpcError::new("not_found", format!("plugin `{plugin_id}` not in index")))?;
     let manifest_path = repo_path.join(&plugin.manifest);
     let bytes = std::fs::read(&manifest_path).map_err(io)?;
     let digest = sha256_hex(&bytes);
     if digest != plugin.sha256 {
-        return Err(fail(
+        return Err(IpcError::new(
             "checksum_mismatch",
             format!(
                 "manifest sha256 mismatch for `{}`: expected {}, got {}",
@@ -219,7 +219,7 @@ pub async fn install_plugin_from_local(
             ),
         ));
     }
-    let json = String::from_utf8(bytes).map_err(|e| fail("manifest_invalid", e.to_string()))?;
+    let json = String::from_utf8(bytes).map_err(|e| IpcError::new("manifest_invalid", e.to_string()))?;
     let manifest = super::manifest::parse_manifest(&json)?;
     let settings = serde_json::Value::Object(manifest.default_settings());
     let url = path_url(repo_path);
@@ -236,7 +236,7 @@ fn index_path_in(dir: &Path) -> Result<PathBuf, IpcError> {
     if plain.is_file() {
         return Ok(plain);
     }
-    Err(fail(
+    Err(IpcError::new(
         "repo_invalid",
         "folder has no index.min.json or index.json",
     ))
@@ -250,16 +250,9 @@ fn path_url(path: &Path) -> String {
 }
 
 fn io(e: std::io::Error) -> IpcError {
-    fail("io", e.to_string())
+    IpcError::new("io", e.to_string())
 }
 
-fn fail(code: impl Into<String>, message: impl Into<String>) -> IpcError {
-    IpcError {
-        code: code.into(),
-        message: message.into(),
-        details: None,
-    }
-}
 
 #[cfg(test)]
 mod tests {

@@ -11,6 +11,16 @@ pub struct IpcError {
     pub details: Option<serde_json::Value>,
 }
 
+impl IpcError {
+    pub fn new(code: impl Into<String>, message: impl Into<String>) -> Self {
+        Self {
+            code: code.into(),
+            message: message.into(),
+            details: None,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::IpcError;

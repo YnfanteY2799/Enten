@@ -134,8 +134,8 @@ pub async fn export(db: &Db, settings_path: &Path, dest: &Path) -> Result<Export
         )
     })
     .await
-    .map_err(|e| fail("backup", e.to_string()))?
-    .map_err(|e| fail("backup", e))?;
+    .map_err(|e| IpcError::new("backup", e.to_string()))?
+    .map_err(|e| IpcError::new("backup", e))?;
 
     let _ = tokio::fs::remove_dir_all(&staging).await;
     let bytes = tokio::fs::metadata(&out).await.map_err(io)?.len();
@@ -165,8 +165,8 @@ pub async fn import(
     let staging_for_zip = staging.clone();
     tokio::task::spawn_blocking(move || unzip_backup(&archive, &staging_for_zip))
         .await
-        .map_err(|e| fail("backup", e.to_string()))?
-        .map_err(|e| fail("backup_invalid", e))?;
+        .map_err(|e| IpcError::new("backup", e.to_string()))?
+        .map_err(|e| IpcError::new("backup_invalid", e))?;
 
     let db_path = staging.join("enten.db");
     let settings_path = staging.join("settings.json");
@@ -195,7 +195,7 @@ pub async fn import(
 
     let our_latest = latest_migration_version();
     if manifest.schema > our_latest {
-        return Err(fail(
+        return Err(IpcError::new(
             "backup_schema",
             format!(
                 "backup schema {} is newer than this app ({our_latest})",
@@ -386,7 +386,7 @@ async fn migrate_and_summarise(path: &Path) -> Result<(BackupCounts, i64), IpcEr
     sqlx::migrate!("./migrations")
         .run(&pool)
         .await
-        .map_err(|e| fail("backup_db", e.to_string()))?;
+        .map_err(|e| IpcError::new("backup_db", e.to_string()))?;
     let mut conn = pool.acquire().await.map_err(db_err)?;
     let counts = count_rows(&mut conn).await.map_err(db_err)?;
     let schema = schema_version(&mut conn).await.map_err(db_err)?;
@@ -477,21 +477,14 @@ fn unix_ms() -> i64 {
 }
 
 fn io(e: std::io::Error) -> IpcError {
-    fail("backup_io", e.to_string())
+    IpcError::new("backup_io", e.to_string())
 }
 
 fn db_err(e: sqlx::Error) -> IpcError {
-    fail("backup_db", e.to_string())
+    IpcError::new("backup_db", e.to_string())
 }
 
 fn invalid(message: impl Into<String>) -> IpcError {
-    fail("backup_invalid", message)
+    IpcError::new("backup_invalid", message)
 }
 
-fn fail(code: impl Into<String>, message: impl Into<String>) -> IpcError {
-    IpcError {
-        code: code.into(),
-        message: message.into(),
-        details: None,
-    }
-}

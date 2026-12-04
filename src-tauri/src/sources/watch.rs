@@ -35,7 +35,7 @@ impl LocalWatch {
             return Ok(());
         }
         if !path.exists() {
-            return Err(fail(
+            return Err(IpcError::new(
                 "io",
                 format!("path does not exist: {}", path.display()),
             ));
@@ -101,7 +101,7 @@ impl LocalWatch {
                     });
                 }
             })
-            .map_err(|e| fail("watch", e.to_string()))?;
+            .map_err(|e| IpcError::new("watch", e.to_string()))?;
 
         let mode = if path.is_dir() {
             RecursiveMode::Recursive
@@ -115,7 +115,7 @@ impl LocalWatch {
         };
         watcher
             .watch(&watch_target, mode)
-            .map_err(|e| fail("watch", e.to_string()))?;
+            .map_err(|e| IpcError::new("watch", e.to_string()))?;
 
         *guard = Some(WatchState {
             _path: watch_path,
@@ -125,10 +125,3 @@ impl LocalWatch {
     }
 }
 
-fn fail(code: impl Into<String>, message: impl Into<String>) -> IpcError {
-    IpcError {
-        code: code.into(),
-        message: message.into(),
-        details: None,
-    }
-}

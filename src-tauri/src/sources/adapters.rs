@@ -145,7 +145,7 @@ pub fn parse_caps(body: &[u8]) -> Result<CapsInfo, IpcError> {
                 }
             }
             Ok(Event::Eof) => break,
-            Err(e) => return Err(fail("parse", format!("caps XML: {e}"))),
+            Err(e) => return Err(IpcError::new("parse", format!("caps XML: {e}"))),
             _ => {}
         }
         buf.clear();
@@ -162,7 +162,7 @@ fn parse_body(
         SourceType::Rss | SourceType::Torznab => parse_rss(manifest, body),
         SourceType::Json => parse_json(manifest, body),
         SourceType::Html => parse_html(manifest, body, page_url),
-        SourceType::Extension => Err(fail(
+        SourceType::Extension => Err(IpcError::new(
             "unsupported_source",
             "WASM extension sources are not supported yet",
         )),
@@ -191,7 +191,7 @@ fn build_url(
         "caps" => manifest.endpoints.caps.as_deref(),
         _ => None,
     }
-    .ok_or_else(|| fail("manifest_invalid", format!("no `{kind}` endpoint")))?;
+    .ok_or_else(|| IpcError::new("manifest_invalid", format!("no `{kind}` endpoint")))?;
 
     let cat = category
         .map(str::to_string)
@@ -321,7 +321,7 @@ fn parse_rss(manifest: &Manifest, body: &[u8]) -> Result<Vec<RawRelease>, IpcErr
                 }
             }
             Ok(Event::Eof) => break,
-            Err(e) => return Err(fail("parse", format!("RSS/XML: {e}"))),
+            Err(e) => return Err(IpcError::new("parse", format!("RSS/XML: {e}"))),
             _ => {}
         }
         buf.clear();
@@ -442,14 +442,14 @@ fn parse_json(manifest: &Manifest, body: &[u8]) -> Result<Vec<RawRelease>, IpcEr
     let fields = manifest
         .fields
         .as_ref()
-        .ok_or_else(|| fail("manifest_invalid", "json source missing fields"))?;
+        .ok_or_else(|| IpcError::new("manifest_invalid", "json source missing fields"))?;
     let root: Value =
-        serde_json::from_slice(body).map_err(|e| fail("parse", format!("JSON: {e}")))?;
+        serde_json::from_slice(body).map_err(|e| IpcError::new("parse", format!("JSON: {e}")))?;
     let items_path = fields
         .get("items")
         .and_then(|v| v.as_str())
-        .ok_or_else(|| fail("manifest_invalid", "fields.items required"))?;
-    let items = JsonPath::parse(items_path).map_err(|e| fail("manifest_invalid", e.to_string()))?;
+        .ok_or_else(|| IpcError::new("manifest_invalid", "fields.items required"))?;
+    let items = JsonPath::parse(items_path).map_err(|e| IpcError::new("manifest_invalid", e.to_string()))?;
     let compiled = compile_json_fields(fields)?;
     let mut out = Vec::new();
     for node in items.query(&root).all() {
@@ -471,14 +471,14 @@ fn compile_json_fields(fields: &Value) -> Result<HashMap<&'static str, JsonField
         } else {
             spec.get("path")
                 .and_then(|v| v.as_str())
-                .ok_or_else(|| fail("manifest_invalid", format!("fields.{key} needs path")))?
+                .ok_or_else(|| IpcError::new("manifest_invalid", format!("fields.{key} needs path")))?
         };
         let rel = path_str
             .strip_prefix("$.")
             .map(|s| format!("$.{s}"))
             .unwrap_or_else(|| path_str.to_string());
         let path = JsonPath::parse(&rel)
-            .map_err(|e| fail("manifest_invalid", format!("fields.{key}: {e}")))?;
+            .map_err(|e| IpcError::new("manifest_invalid", format!("fields.{key}: {e}")))?;
         let transforms = spec
             .get("transform")
             .and_then(|v| v.as_array())
@@ -558,13 +558,13 @@ fn parse_html(
     let fields = manifest
         .fields
         .as_ref()
-        .ok_or_else(|| fail("manifest_invalid", "html source missing fields"))?;
+        .ok_or_else(|| IpcError::new("manifest_invalid", "html source missing fields"))?;
     let items_sel = fields
         .get("items")
         .and_then(|v| v.as_str())
-        .ok_or_else(|| fail("manifest_invalid", "fields.items selector required"))?;
+        .ok_or_else(|| IpcError::new("manifest_invalid", "fields.items selector required"))?;
     let html = Html::parse_document(&String::from_utf8_lossy(body));
-    let items = Selector::parse(items_sel).map_err(|e| fail("manifest_invalid", e.to_string()))?;
+    let items = Selector::parse(items_sel).map_err(|e| IpcError::new("manifest_invalid", e.to_string()))?;
     let compiled = compile_html_fields(fields)?;
     let mut out = Vec::new();
     for el in html.select(&items) {
@@ -584,13 +584,13 @@ fn compile_html_fields(fields: &Value) -> Result<HashMap<&'static str, HtmlField
         let selector = spec
             .get("selector")
             .and_then(|v| v.as_str())
-            .ok_or_else(|| fail("manifest_invalid", format!("fields.{key} needs selector")))?;
+            .ok_or_else(|| IpcError::new("manifest_invalid", format!("fields.{key} needs selector")))?;
         let compiled_sel = if selector == ":scope" {
             None
         } else {
             Some(
                 Selector::parse(selector)
-                    .map_err(|e| fail("manifest_invalid", format!("fields.{key}: {e}")))?,
+                    .map_err(|e| IpcError::new("manifest_invalid", format!("fields.{key}: {e}")))?,
             )
         };
         let attr = spec
@@ -600,7 +600,7 @@ fn compile_html_fields(fields: &Value) -> Result<HashMap<&'static str, HtmlField
         let regex = match spec.get("regex").and_then(|v| v.as_str()) {
             Some(pat) => Some(
                 Regex::new(pat)
-                    .map_err(|e| fail("manifest_invalid", format!("fields.{key} regex: {e}")))?,
+                    .map_err(|e| IpcError::new("manifest_invalid", format!("fields.{key} regex: {e}")))?,
             ),
             None => None,
         };
@@ -779,10 +779,3 @@ fn parse_date(s: &str) -> Option<i64> {
         .map(|d| d.timestamp())
 }
 
-fn fail(code: impl Into<String>, message: impl Into<String>) -> IpcError {
-    IpcError {
-        code: code.into(),
-        message: message.into(),
-        details: None,
-    }
-}

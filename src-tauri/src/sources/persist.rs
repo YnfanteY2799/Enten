@@ -154,7 +154,7 @@ pub async fn get_source(db: &Db, id: &str) -> Result<Source, IpcError> {
     .fetch_optional(&db.reader)
     .await
     .map_err(db_err)?
-    .ok_or_else(|| fail("not_found", format!("source `{id}` not found")))?;
+    .ok_or_else(|| IpcError::new("not_found", format!("source `{id}` not found")))?;
     row_to_source(&row)
 }
 
@@ -202,7 +202,7 @@ pub async fn load_manifest(db: &Db, id: &str) -> Result<(Manifest, serde_json::V
     .fetch_optional(&db.reader)
     .await
     .map_err(db_err)?
-    .ok_or_else(|| fail("not_found", format!("source `{id}` not found")))?;
+    .ok_or_else(|| IpcError::new("not_found", format!("source `{id}` not found")))?;
     let mj: String = row.try_get("manifest_json").map_err(db_err)?;
     let sj: String = row.try_get("settings_json").map_err(db_err)?;
     let settings: serde_json::Value =
@@ -360,7 +360,7 @@ pub async fn get_repo(db: &Db, url: &str) -> Result<Repo, IpcError> {
     .fetch_optional(&db.reader)
     .await
     .map_err(db_err)?
-    .ok_or_else(|| fail("not_found", format!("repo `{url}` not found")))?;
+    .ok_or_else(|| IpcError::new("not_found", format!("repo `{url}` not found")))?;
     row_to_repo(&row)
 }
 
@@ -432,7 +432,7 @@ fn parse_mode(s: &str) -> Result<SourceMode, IpcError> {
         "anime" => Ok(SourceMode::Anime),
         "manga" => Ok(SourceMode::Manga),
         "both" => Ok(SourceMode::Both),
-        other => Err(fail("db", format!("bad mode `{other}`"))),
+        other => Err(IpcError::new("db", format!("bad mode `{other}`"))),
     }
 }
 
@@ -443,7 +443,7 @@ fn parse_type(s: &str) -> Result<SourceType, IpcError> {
         "json" => Ok(SourceType::Json),
         "html" => Ok(SourceType::Html),
         "extension" => Ok(SourceType::Extension),
-        other => Err(fail("db", format!("bad type `{other}`"))),
+        other => Err(IpcError::new("db", format!("bad type `{other}`"))),
     }
 }
 
@@ -488,13 +488,6 @@ fn row_to_repo(r: &sqlx::sqlite::SqliteRow) -> Result<Repo, IpcError> {
 }
 
 fn db_err(e: sqlx::Error) -> IpcError {
-    fail("db", e.to_string())
+    IpcError::new("db", e.to_string())
 }
 
-fn fail(code: impl Into<String>, message: impl Into<String>) -> IpcError {
-    IpcError {
-        code: code.into(),
-        message: message.into(),
-        details: None,
-    }
-}

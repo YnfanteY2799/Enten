@@ -71,7 +71,7 @@ impl SourceEngine {
         path: &str,
         _mode: Option<Mode>,
     ) -> Result<Source, IpcError> {
-        let text = std::fs::read_to_string(path).map_err(|e| fail("io", e.to_string()))?;
+        let text = std::fs::read_to_string(path).map_err(|e| IpcError::new("io", e.to_string()))?;
         let manifest = parse_manifest(&text)?;
         let settings = serde_json::Value::Object(manifest.default_settings());
         persist::insert_source(db, &manifest, &text, None, settings).await
@@ -95,7 +95,7 @@ impl SourceEngine {
             Mode::Anime => SourceMode::Anime,
             Mode::Manga => SourceMode::Manga,
         };
-        let parsed = url::Url::parse(url).map_err(|e| fail("bad_url", e.to_string()))?;
+        let parsed = url::Url::parse(url).map_err(|e| IpcError::new("bad_url", e.to_string()))?;
         let host = match parsed.port() {
             Some(p) => format!("{}:{p}", parsed.host_str().unwrap_or("")),
             None => parsed.host_str().unwrap_or("").to_string(),
@@ -262,7 +262,7 @@ impl SourceEngine {
         api_key: Option<String>,
     ) -> Result<TestResult, IpcError> {
         let start = Instant::now();
-        let parsed = url::Url::parse(url).map_err(|e| fail("bad_url", e.to_string()))?;
+        let parsed = url::Url::parse(url).map_err(|e| IpcError::new("bad_url", e.to_string()))?;
         let host = match parsed.port() {
             Some(p) => format!("{}:{p}", parsed.host_str().unwrap_or("")),
             None => parsed.host_str().unwrap_or("").to_string(),
@@ -483,7 +483,7 @@ impl SourceEngine {
                             .await
                             {
                                 Ok(inner) => inner,
-                                Err(_) => Err(fail(
+                                Err(_) => Err(IpcError::new(
                                     "timeout",
                                     format!(
                                         "source `{}` timed out after {}ms",
@@ -642,13 +642,6 @@ struct SearchUpdate {
     errors: Vec<IpcError>,
 }
 
-fn fail(code: impl Into<String>, message: impl Into<String>) -> IpcError {
-    IpcError {
-        code: code.into(),
-        message: message.into(),
-        details: None,
-    }
-}
 
 #[cfg(test)]
 mod tests {
