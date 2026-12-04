@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:nyaa="https://nyaa.si/xmlns/nyaa">
+  <channel>
+    <title>Nyaa</title>
+    <item>
+      <title>[SubsPlease] Sousou no Frieren - 28 (1080p)</title>
+      <link>https://nyaa.si/view/1</link>
+      <guid>https://nyaa.si/view/1</guid>
+      <pubDate>Fri, 28 Nov 2025 12:00:00 -0000</pubDate>
+      <nyaa:seeders>120</nyaa:seeders>
+      <nyaa:leechers>4</nyaa:leechers>
+      <nyaa:infoHash>ABCDEF0123456789ABCDEF0123456789ABCDEF01</nyaa:infoHash>
+      <nyaa:size>1.4 GiB</nyaa:size>
+      <nyaa:trusted>Yes</nyaa:trusted>
+      <nyaa:remake>No</nyaa:remake>
+      <nyaa:categoryId>1_2</nyaa:categoryId>
+      <nyaa:category>Anime - English-translated</nyaa:category>
+    </item>
+  </channel>
+</rss>

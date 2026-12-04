@@ -1,0 +1,575 @@
+use std::collections::HashMap;
+
+use quick_xml::events::Event;
+use quick_xml::reader::Reader;
+use scraper::{Html, Selector};
+use serde_json::Value;
+use serde_json_path::JsonPath;
+
+use super::http::SourceHttp;
+use super::manifest::Manifest;
+use super::types::{RawRelease, SourceType};
+use crate::error::IpcError;
+
+pub async fn search(
+    http: &SourceHttp,
+    manifest: &Manifest,
+    settings: &Value,
+    query: &str,
+    category: Option<&str>,
+) -> Result<Vec<RawRelease>, IpcError> {
+    let url = build_url(manifest, settings, "search", query, category, 1)?;
+    let body = http
+        .get(
+            &url,
+            &manifest.allow_hosts(),
+            manifest.limits.rps,
+            manifest.limits.timeout_ms,
+            manifest.limits.cache_sec,
+        )
+        .await?;
+    parse_body(manifest, &body, &url)
+}
+
+pub async fn latest(
+    http: &SourceHttp,
+    manifest: &Manifest,
+    settings: &Value,
+    category: Option<&str>,
+) -> Result<Vec<RawRelease>, IpcError> {
+    let endpoint = if manifest.endpoints.rss.is_some() {
+        "rss"
+    } else {
+        "search"
+    };
+    let url = build_url(manifest, settings, endpoint, "", category, 1)?;
+    let body = http
+        .get(
+            &url,
+            &manifest.allow_hosts(),
+            manifest.limits.rps,
+            manifest.limits.timeout_ms,
+            manifest.limits.cache_sec,
+        )
+        .await?;
+    parse_body(manifest, &body, &url)
+}
+
+fn parse_body(manifest: &Manifest, body: &[u8], page_url: &str) -> Result<Vec<RawRelease>, IpcError> {
+    match manifest.type_ {
+        SourceType::Rss | SourceType::Torznab => parse_rss(manifest, body),
+        SourceType::Json => parse_json(manifest, body),
+        SourceType::Html => parse_html(manifest, body, page_url),
+        SourceType::Extension => Err(fail(
+            "unsupported_source",
+            "WASM extension sources are not supported yet",
+        )),
+    }
+}
+
+fn build_url(
+    manifest: &Manifest,
+    settings: &Value,
+    kind: &str,
+    query: &str,
+    category: Option<&str>,
+    page: u32,
+) -> Result<String, IpcError> {
+    let template = match kind {
+        "search" => manifest
+            .endpoints
+            .search
+            .as_deref()
+            .or(manifest.endpoints.rss.as_deref()),
+        "rss" => manifest
+            .endpoints
+            .rss
+            .as_deref()
+            .or(manifest.endpoints.search.as_deref()),
+        "caps" => manifest.endpoints.caps.as_deref(),
+        _ => None,
+    }
+    .ok_or_else(|| fail("manifest_invalid", format!("no `{kind}` endpoint")))?;
+
+    let cat = category
+        .map(str::to_string)
+        .or_else(|| {
+            manifest
+                .categories
+                .iter()
+                .find(|c| c.default)
+                .map(|c| c.id.clone())
+        })
+        .or_else(|| manifest.categories.first().map(|c| c.id.clone()))
+        .unwrap_or_default();
+
+    let mut out = template
+        .replace("{base}", &manifest.endpoints.base)
+        .replace("{query}", &urlencoding(query))
+        .replace("{category}", &urlencoding(&cat))
+        .replace("{categories}", &urlencoding(&cat))
+        .replace("{page}", &page.to_string())
+        .replace("{offset}", "0")
+        .replace("{limit}", "100");
+
+    if let Some(obj) = settings.as_object() {
+        for (k, v) in obj {
+            let needle = format!("{{setting.{k}}}");
+            let val = match v {
+                Value::String(s) => s.clone(),
+                other => other.to_string().trim_matches('"').to_string(),
+            };
+            out = out.replace(&needle, &urlencoding(&val));
+        }
+    }
+    // Secrets / missing placeholders → empty (caller may fail later).
+    while let Some(start) = out.find("{setting.") {
+        let rest = &out[start..];
+        let Some(end) = rest.find('}') else { break };
+        out.replace_range(start..start + end + 1, "");
+    }
+    out = out.replace("{apikey}", "");
+    Ok(out)
+}
+
+fn urlencoding(s: &str) -> String {
+    url::form_urlencoded::byte_serialize(s.as_bytes()).collect()
+}
+
+fn parse_rss(manifest: &Manifest, body: &[u8]) -> Result<Vec<RawRelease>, IpcError> {
+    let text = String::from_utf8_lossy(body);
+    let mut reader = Reader::from_str(&text);
+    reader.config_mut().trim_text(true);
+
+    let mut items = Vec::new();
+    let mut buf = Vec::new();
+    let mut in_item = false;
+    let mut cur: HashMap<String, String> = HashMap::new();
+    let mut path: Vec<String> = Vec::new();
+
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(Event::Start(e)) => {
+                let name = e.name().as_ref().to_string();
+                let local = local_name(&name).to_string();
+                if local == "item" || local == "entry" {
+                    in_item = true;
+                    cur.clear();
+                }
+                if in_item {
+                    path.push(local.clone());
+                    if local == "enclosure" {
+                        for a in e.attributes().flatten() {
+                            let key = a.key.as_ref().to_string();
+                            if local_name(&key) == "url" {
+                                cur.insert("enclosure".into(), attr_value(&a));
+                            }
+                        }
+                    }
+                }
+            }
+            Ok(Event::Empty(e)) => {
+                if !in_item {
+                    continue;
+                }
+                let name = e.name().as_ref().to_string();
+                if local_name(&name) == "enclosure" {
+                    for a in e.attributes().flatten() {
+                        let key = a.key.as_ref().to_string();
+                        if local_name(&key) == "url" {
+                            cur.insert("enclosure".into(), attr_value(&a));
+                        }
+                    }
+                }
+            }
+            Ok(Event::Text(t)) => {
+                if !in_item || path.is_empty() {
+                    continue;
+                }
+                let key = path.last().cloned().unwrap_or_default();
+                let text = t.as_ref().to_string();
+                if !text.is_empty() {
+                    cur.insert(key, text);
+                }
+            }
+            Ok(Event::CData(t)) => {
+                if !in_item || path.is_empty() {
+                    continue;
+                }
+                let key = path.last().cloned().unwrap_or_default();
+                let text = t.as_ref().to_string();
+                if !text.is_empty() {
+                    cur.insert(key, text);
+                }
+            }
+            Ok(Event::End(e)) => {
+                let name = e.name().as_ref().to_string();
+                let local = local_name(&name);
+                if local == "item" || local == "entry" {
+                    if let Some(rel) = item_to_release(manifest, &cur) {
+                        items.push(rel);
+                    }
+                    in_item = false;
+                    cur.clear();
+                    path.clear();
+                } else if in_item && path.last().map(|p| p.as_str()) == Some(local) {
+                    path.pop();
+                }
+            }
+            Ok(Event::Eof) => break,
+            Err(e) => return Err(fail("parse", format!("RSS/XML: {e}"))),
+            _ => {}
+        }
+        buf.clear();
+    }
+    Ok(items)
+}
+
+fn local_name(name: &str) -> &str {
+    name.rsplit([':', '}']).next().unwrap_or(name)
+}
+
+fn attr_value(a: &quick_xml::events::attributes::Attribute<'_>) -> String {
+    a.value.as_ref().to_string()
+}
+
+fn item_to_release(manifest: &Manifest, cur: &HashMap<String, String>) -> Option<RawRelease> {
+    let title = cur
+        .get("title")
+        .cloned()
+        .filter(|s| !s.is_empty())?;
+
+    let mut infohash = cur
+        .get("infoHash")
+        .or_else(|| cur.get("infohash"))
+        .map(|s| s.trim().to_ascii_lowercase());
+
+    let mut magnet = cur
+        .get("magneturl")
+        .or_else(|| cur.get("magnetUri"))
+        .or_else(|| cur.get("magnet"))
+        .cloned()
+        .or_else(|| {
+            cur.get("enclosure")
+                .filter(|u| u.starts_with("magnet:"))
+                .cloned()
+        })
+        .or_else(|| {
+            cur.get("link")
+                .filter(|u| u.starts_with("magnet:"))
+                .cloned()
+        });
+
+    if infohash.is_none()
+        && let Some(m) = &magnet
+    {
+        infohash = infohash_from_magnet(m);
+    }
+    if magnet.is_none()
+        && let Some(h) = &infohash
+    {
+        magnet = Some(format!("magnet:?xt=urn:btih:{h}"));
+    }
+
+    let torrent_url = cur
+        .get("enclosure")
+        .filter(|u| !u.starts_with("magnet:"))
+        .or_else(|| cur.get("link").filter(|u| u.ends_with(".torrent")))
+        .cloned();
+
+    let size_bytes = cur
+        .get("size")
+        .and_then(|s| parse_size(s));
+    let seeders = cur.get("seeders").and_then(|s| s.parse().ok());
+    let leechers = cur.get("leechers").and_then(|s| s.parse().ok());
+    let trusted = cur
+        .get("trusted")
+        .map(|s| parse_bool(s))
+        .unwrap_or(false);
+    let remake = cur.get("remake").map(|s| parse_bool(s)).unwrap_or(false);
+    let published_unix = cur
+        .get("pubDate")
+        .or_else(|| cur.get("updated"))
+        .or_else(|| cur.get("published"))
+        .and_then(|s| parse_date(s));
+
+    Some(RawRelease {
+        title,
+        magnet,
+        torrent_url,
+        infohash,
+        size_bytes,
+        seeders,
+        leechers,
+        published_unix,
+        trusted,
+        remake,
+        category: cur
+            .get("category")
+            .or_else(|| cur.get("categoryId"))
+            .cloned(),
+        details_url: cur.get("guid").or_else(|| cur.get("link")).cloned(),
+        source_id: manifest.id.clone(),
+    })
+}
+
+fn parse_json(manifest: &Manifest, body: &[u8]) -> Result<Vec<RawRelease>, IpcError> {
+    let fields = manifest
+        .fields
+        .as_ref()
+        .ok_or_else(|| fail("manifest_invalid", "json source missing fields"))?;
+    let root: Value =
+        serde_json::from_slice(body).map_err(|e| fail("parse", format!("JSON: {e}")))?;
+    let items_path = fields
+        .get("items")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| fail("manifest_invalid", "fields.items required"))?;
+    let path = JsonPath::parse(items_path).map_err(|e| fail("manifest_invalid", e.to_string()))?;
+    let nodes = path.query(&root);
+    let mut out = Vec::new();
+    for node in nodes.all() {
+        if let Some(rel) = json_item_to_release(manifest, fields, node) {
+            out.push(rel);
+        }
+    }
+    Ok(out)
+}
+
+fn json_item_to_release(manifest: &Manifest, fields: &Value, item: &Value) -> Option<RawRelease> {
+    let title = field_string(fields, item, "title")?;
+    let mut infohash = field_string(fields, item, "infohash").map(|s| s.to_ascii_lowercase());
+    let mut magnet = field_string(fields, item, "magnet");
+    if infohash.is_none()
+        && let Some(m) = &magnet
+    {
+        infohash = infohash_from_magnet(m);
+    }
+    if magnet.is_none()
+        && let Some(h) = &infohash
+    {
+        magnet = Some(format!("magnet:?xt=urn:btih:{h}"));
+    }
+    Some(RawRelease {
+        title,
+        magnet,
+        torrent_url: field_string(fields, item, "torrent"),
+        infohash,
+        size_bytes: field_string(fields, item, "size").and_then(|s| parse_size(&s)),
+        seeders: field_string(fields, item, "seeders").and_then(|s| s.parse().ok()),
+        leechers: field_string(fields, item, "leechers").and_then(|s| s.parse().ok()),
+        published_unix: field_string(fields, item, "published").and_then(|s| parse_date(&s)),
+        trusted: field_string(fields, item, "trusted")
+            .map(|s| parse_bool(&s))
+            .unwrap_or(false),
+        remake: false,
+        category: field_string(fields, item, "category"),
+        details_url: field_string(fields, item, "details"),
+        source_id: manifest.id.clone(),
+    })
+}
+
+fn field_string(fields: &Value, item: &Value, key: &str) -> Option<String> {
+    let spec = fields.get(key)?;
+    let path_str = if let Some(s) = spec.as_str() {
+        s
+    } else {
+        spec.get("path")?.as_str()?
+    };
+    // Relative to item: paths often start with `$.` — strip to relative.
+    let rel = path_str
+        .strip_prefix("$.")
+        .map(|s| format!("$.{s}"))
+        .unwrap_or_else(|| path_str.to_string());
+    let path = JsonPath::parse(&rel).ok()?;
+    let found = path.query(item);
+    let node = found.first()?;
+    let mut s = match node {
+        Value::String(s) => s.clone(),
+        Value::Number(n) => n.to_string(),
+        Value::Bool(b) => b.to_string(),
+        _ => node.to_string(),
+    };
+    if let Some(transforms) = spec.get("transform").and_then(|v| v.as_array()) {
+        for t in transforms {
+            s = apply_transform(t.as_str().unwrap_or(""), &s, None);
+        }
+    }
+    Some(s)
+}
+
+fn parse_html(manifest: &Manifest, body: &[u8], page_url: &str) -> Result<Vec<RawRelease>, IpcError> {
+    let fields = manifest
+        .fields
+        .as_ref()
+        .ok_or_else(|| fail("manifest_invalid", "html source missing fields"))?;
+    let items_sel = fields
+        .get("items")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| fail("manifest_invalid", "fields.items selector required"))?;
+    let html = Html::parse_document(&String::from_utf8_lossy(body));
+    let items = Selector::parse(items_sel).map_err(|e| fail("manifest_invalid", e.to_string()))?;
+    let mut out = Vec::new();
+    for el in html.select(&items) {
+        if let Some(rel) = html_item_to_release(manifest, fields, &el, page_url) {
+            out.push(rel);
+        }
+    }
+    Ok(out)
+}
+
+fn html_item_to_release(
+    manifest: &Manifest,
+    fields: &Value,
+    el: &scraper::ElementRef<'_>,
+    page_url: &str,
+) -> Option<RawRelease> {
+    let title = html_field(fields, el, "title", page_url)?;
+    let mut magnet = html_field(fields, el, "magnet", page_url);
+    let mut infohash = html_field(fields, el, "infohash", page_url).map(|s| s.to_ascii_lowercase());
+    if infohash.is_none()
+        && let Some(m) = &magnet
+    {
+        infohash = infohash_from_magnet(m);
+    }
+    if magnet.is_none()
+        && let Some(h) = &infohash
+    {
+        magnet = Some(format!("magnet:?xt=urn:btih:{h}"));
+    }
+    Some(RawRelease {
+        title,
+        magnet,
+        torrent_url: html_field(fields, el, "torrent", page_url),
+        infohash,
+        size_bytes: html_field(fields, el, "size", page_url).and_then(|s| parse_size(&s)),
+        seeders: html_field(fields, el, "seeders", page_url).and_then(|s| s.parse().ok()),
+        leechers: html_field(fields, el, "leechers", page_url).and_then(|s| s.parse().ok()),
+        published_unix: html_field(fields, el, "published", page_url).and_then(|s| {
+            s.parse::<i64>().ok().or_else(|| parse_date(&s))
+        }),
+        trusted: html_field(fields, el, "trusted", page_url)
+            .map(|s| parse_bool(&s))
+            .unwrap_or(false),
+        remake: false,
+        category: html_field(fields, el, "category", page_url),
+        details_url: html_field(fields, el, "details", page_url),
+        source_id: manifest.id.clone(),
+    })
+}
+
+fn html_field(
+    fields: &Value,
+    el: &scraper::ElementRef<'_>,
+    key: &str,
+    page_url: &str,
+) -> Option<String> {
+    let spec = fields.get(key)?;
+    let selector = spec.get("selector")?.as_str()?;
+    let sel = Selector::parse(selector).ok()?;
+    let node = if selector == ":scope" {
+        *el
+    } else {
+        el.select(&sel).next()?
+    };
+    let mut s = if let Some(attr) = spec.get("attr").and_then(|v| v.as_str()) {
+        node.value().attr(attr)?.to_string()
+    } else {
+        node.text().collect::<String>()
+    };
+    if let Some(re) = spec.get("regex").and_then(|v| v.as_str()) {
+        // ponytail: no regex crate yet — substring / simple \b(trusted)\b check for MVP truthy class.
+        if re.contains("trusted") && s.contains("trusted") {
+            s = "trusted".into();
+        }
+    }
+    if let Some(transforms) = spec.get("transform").and_then(|v| v.as_array()) {
+        for t in transforms {
+            s = apply_transform(t.as_str().unwrap_or(""), &s, Some(page_url));
+        }
+    }
+    if let Some(truthy) = spec.get("truthy").and_then(|v| v.as_array()) {
+        let ok = truthy.iter().any(|t| t.as_str() == Some(s.as_str()));
+        s = if ok { "true".into() } else { "false".into() };
+    }
+    Some(s.trim().to_string())
+}
+
+fn apply_transform(name: &str, s: &str, base: Option<&str>) -> String {
+    match name {
+        "lower" => s.to_ascii_lowercase(),
+        "trim" => s.trim().to_string(),
+        "int" => s
+            .chars()
+            .filter(|c| c.is_ascii_digit())
+            .collect::<String>(),
+        "bool" => if parse_bool(s) { "true" } else { "false" }.into(),
+        "size" => parse_size(s).map(|n| n.to_string()).unwrap_or_else(|| s.into()),
+        "magnet_to_infohash" => infohash_from_magnet(s).unwrap_or_default(),
+        "absolute_url" => match base.and_then(|b| url::Url::parse(b).ok()) {
+            Some(b) => b
+                .join(s)
+                .map(|u| u.to_string())
+                .unwrap_or_else(|_| s.to_string()),
+            None => s.to_string(),
+        }
+        "unix" | "date" => s.to_string(),
+        _ => s.to_string(),
+    }
+}
+
+pub fn infohash_from_magnet(magnet: &str) -> Option<String> {
+    let lower = magnet.to_ascii_lowercase();
+    let idx = lower.find("btih:")?;
+    let rest = &magnet[idx + 5..];
+    let end = rest.find(['&', '#']).unwrap_or(rest.len());
+    let hash = rest[..end].trim().to_ascii_lowercase();
+    if hash.len() == 40 || hash.len() == 64 {
+        Some(hash)
+    } else {
+        None
+    }
+}
+
+pub fn parse_bool(s: &str) -> bool {
+    matches!(
+        s.trim().to_ascii_lowercase().as_str(),
+        "yes" | "true" | "1" | "trusted"
+    )
+}
+
+pub fn parse_size(s: &str) -> Option<u64> {
+    let t = s.trim().replace(',', "");
+    if let Ok(n) = t.parse::<u64>() {
+        return Some(n);
+    }
+    let mut parts = t.split_whitespace();
+    let num: f64 = parts.next()?.parse().ok()?;
+    let unit = parts.next().unwrap_or("B").to_ascii_lowercase();
+    let mult = match unit.as_str() {
+        "b" => 1.0,
+        "kb" | "kib" => 1024.0,
+        "mb" | "mib" => 1024.0 * 1024.0,
+        "gb" | "gib" => 1024.0 * 1024.0 * 1024.0,
+        "tb" | "tib" => 1024.0 * 1024.0 * 1024.0 * 1024.0,
+        _ => return None,
+    };
+    Some((num * mult) as u64)
+}
+
+fn parse_date(s: &str) -> Option<i64> {
+    if let Ok(n) = s.parse::<i64>() {
+        return Some(n);
+    }
+    chrono::DateTime::parse_from_rfc2822(s)
+        .or_else(|_| chrono::DateTime::parse_from_rfc3339(s))
+        .ok()
+        .map(|d| d.timestamp())
+}
+
+fn fail(code: impl Into<String>, message: impl Into<String>) -> IpcError {
+    IpcError {
+        code: code.into(),
+        message: message.into(),
+        details: None,
+    }
+}

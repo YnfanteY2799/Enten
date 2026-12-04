@@ -1,0 +1,132 @@
+use serde::{Deserialize, Serialize};
+
+use crate::settings::Mode;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SourceType {
+    Rss,
+    Torznab,
+    Json,
+    Html,
+    Extension,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SourceMode {
+    Anime,
+    Manga,
+    Both,
+}
+
+impl SourceMode {
+    pub fn matches(self, mode: Mode) -> bool {
+        match self {
+            Self::Both => true,
+            Self::Anime => mode == Mode::Anime,
+            Self::Manga => mode == Mode::Manga,
+        }
+    }
+}
+
+/// One raw hit from an adapter before aggregation / parse.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RawRelease {
+    pub title: String,
+    pub magnet: Option<String>,
+    pub torrent_url: Option<String>,
+    pub infohash: Option<String>,
+    pub size_bytes: Option<u64>,
+    pub seeders: Option<u32>,
+    pub leechers: Option<u32>,
+    pub published_unix: Option<i64>,
+    pub trusted: bool,
+    pub remake: bool,
+    pub category: Option<String>,
+    pub details_url: Option<String>,
+    pub source_id: String,
+}
+
+/// Merged search row for the UI / event stream.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchHit {
+    pub title: String,
+    pub magnet: Option<String>,
+    pub torrent_url: Option<String>,
+    pub infohash: Option<String>,
+    pub size_bytes: Option<u64>,
+    pub seeders: Option<u32>,
+    pub leechers: Option<u32>,
+    pub published_unix: Option<i64>,
+    pub trusted: bool,
+    pub remake: bool,
+    pub category: Option<String>,
+    pub details_url: Option<String>,
+    pub source_id: String,
+    pub also_on: Vec<String>,
+    pub source_count: u32,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchFilters {
+    pub resolution: Option<String>,
+    pub group: Option<String>,
+    pub trusted_only: Option<bool>,
+    pub min_seeders: Option<u32>,
+    pub batches: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchHandle {
+    pub handle: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Source {
+    pub id: String,
+    pub name: String,
+    pub mode: SourceMode,
+    #[serde(rename = "type")]
+    pub type_: SourceType,
+    pub version: Option<String>,
+    pub repo_url: Option<String>,
+    pub enabled: bool,
+    pub priority: i64,
+    pub settings: serde_json::Value,
+    pub unsigned: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Repo {
+    pub url: String,
+    pub name: String,
+    pub signed: bool,
+    pub public_key: Option<String>,
+    pub plugin_count: u32,
+    pub local: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TestResult {
+    pub ok: bool,
+    pub item_count: u32,
+    pub latency_ms: u32,
+    pub capabilities: Vec<String>,
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Health {
+    Ok,
+    Slow,
+    Failing,
+}

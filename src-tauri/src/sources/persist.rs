@@ -1,0 +1,422 @@
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use sqlx::{Row, SqliteConnection};
+
+use super::manifest::{Manifest, parse_manifest};
+use super::types::{Repo, Source, SourceMode, SourceType};
+use crate::db::{Db, Priority};
+use crate::error::IpcError;
+use crate::settings::Mode;
+
+pub async fn list_sources(db: &Db, mode: Option<Mode>) -> Result<Vec<Source>, IpcError> {
+    let records = sqlx::query(
+        "SELECT id, mode, type, name, version, repo_url, enabled, priority, settings_json, \
+         COALESCE((SELECT CASE WHEN signed = 0 THEN 1 ELSE 0 END FROM repos WHERE url = sources.repo_url), 0) AS unsigned_flag \
+         FROM sources WHERE deleted_at IS NULL ORDER BY priority ASC",
+    )
+    .fetch_all(&db.reader)
+    .await
+    .map_err(db_err)?;
+
+    let mut out = Vec::new();
+    for r in records {
+        let mode_s: String = r.try_get("mode").map_err(db_err)?;
+        let sm = parse_mode(&mode_s)?;
+        if let Some(m) = mode
+            && !sm.matches(m)
+        {
+            continue;
+        }
+        let type_s: String = r.try_get("type").map_err(db_err)?;
+        let settings_s: String = r.try_get("settings_json").map_err(db_err)?;
+        let settings: serde_json::Value =
+            serde_json::from_str(&settings_s).unwrap_or_else(|_| serde_json::json!({}));
+        let unsigned_flag: i64 = r.try_get("unsigned_flag").unwrap_or(0);
+        out.push(Source {
+            id: r.try_get("id").map_err(db_err)?,
+            name: r.try_get("name").map_err(db_err)?,
+            mode: sm,
+            type_: parse_type(&type_s)?,
+            version: r.try_get("version").ok(),
+            repo_url: r.try_get("repo_url").ok(),
+            enabled: r.try_get::<i64, _>("enabled").map_err(db_err)? != 0,
+            priority: r.try_get("priority").map_err(db_err)?,
+            settings,
+            unsigned: unsigned_flag != 0,
+        });
+    }
+    Ok(out)
+}
+
+pub async fn insert_source(
+    db: &Db,
+    manifest: &Manifest,
+    manifest_json: &str,
+    repo_url: Option<&str>,
+    settings: serde_json::Value,
+) -> Result<Source, IpcError> {
+    let sha = sha256_hex(manifest_json.as_bytes());
+    let now = now_secs();
+    let priority = next_priority(db, manifest.mode).await?;
+    let settings_s = settings.to_string();
+    let id = manifest.id.clone();
+    let name = manifest.name.clone();
+    let version = manifest.version.clone();
+    let mode = mode_str(manifest.mode).to_string();
+    let type_ = type_str(manifest.type_).to_string();
+    let repo = repo_url.map(str::to_string);
+    let manifest_owned = manifest_json.to_string();
+
+    db.write(Priority::User, move |conn| {
+        Box::pin(async move {
+            insert_source_conn(
+                conn,
+                SourceInsert {
+                    id: &id,
+                    mode: &mode,
+                    type_: &type_,
+                    name: &name,
+                    version: &version,
+                    repo_url: repo.as_deref(),
+                    manifest_json: &manifest_owned,
+                    sha: &sha,
+                    priority,
+                    settings_json: &settings_s,
+                    now,
+                },
+            )
+            .await
+        })
+    })
+    .await
+    .map_err(db_err)?;
+
+    Ok(Source {
+        id: manifest.id.clone(),
+        name: manifest.name.clone(),
+        mode: manifest.mode,
+        type_: manifest.type_,
+        version: Some(manifest.version.clone()),
+        repo_url: repo_url.map(str::to_string),
+        enabled: true,
+        priority,
+        settings,
+        unsigned: repo_url.is_none(),
+    })
+}
+
+struct SourceInsert<'a> {
+    id: &'a str,
+    mode: &'a str,
+    type_: &'a str,
+    name: &'a str,
+    version: &'a str,
+    repo_url: Option<&'a str>,
+    manifest_json: &'a str,
+    sha: &'a str,
+    priority: i64,
+    settings_json: &'a str,
+    now: i64,
+}
+
+async fn insert_source_conn(conn: &mut SqliteConnection, row: SourceInsert<'_>) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO sources (id, mode, type, name, version, repo_url, manifest_json, manifest_sha, \
+         enabled, priority, settings_json, installed_at, updated_at) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1, ?9, ?10, ?11, ?11)",
+    )
+    .bind(row.id)
+    .bind(row.mode)
+    .bind(row.type_)
+    .bind(row.name)
+    .bind(row.version)
+    .bind(row.repo_url)
+    .bind(row.manifest_json)
+    .bind(row.sha)
+    .bind(row.priority)
+    .bind(row.settings_json)
+    .bind(row.now)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+pub async fn load_manifest(db: &Db, id: &str) -> Result<(Manifest, serde_json::Value), IpcError> {
+    let row = sqlx::query(
+        "SELECT manifest_json, settings_json FROM sources WHERE id = ?1 AND deleted_at IS NULL",
+    )
+    .bind(id)
+    .fetch_optional(&db.reader)
+    .await
+    .map_err(db_err)?
+    .ok_or_else(|| fail("not_found", format!("source `{id}` not found")))?;
+    let mj: String = row.try_get("manifest_json").map_err(db_err)?;
+    let sj: String = row.try_get("settings_json").map_err(db_err)?;
+    let settings: serde_json::Value =
+        serde_json::from_str(&sj).unwrap_or_else(|_| serde_json::json!({}));
+    Ok((parse_manifest(&mj)?, settings))
+}
+
+pub async fn set_enabled(db: &Db, id: &str, enabled: bool) -> Result<Source, IpcError> {
+    let now = now_secs();
+    let en = if enabled { 1i64 } else { 0 };
+    let id_owned = id.to_string();
+    db.write(Priority::User, move |conn| {
+        Box::pin(async move {
+            sqlx::query(
+                "UPDATE sources SET enabled = ?1, updated_at = ?2 WHERE id = ?3 AND deleted_at IS NULL",
+            )
+            .bind(en)
+            .bind(now)
+            .bind(&id_owned)
+            .execute(&mut *conn)
+            .await?;
+            Ok(())
+        })
+    })
+    .await
+    .map_err(db_err)?;
+    list_sources(db, None)
+        .await?
+        .into_iter()
+        .find(|s| s.id == id)
+        .ok_or_else(|| fail("not_found", format!("source `{id}` not found")))
+}
+
+pub async fn remove_source(db: &Db, id: &str) -> Result<(), IpcError> {
+    let now = now_secs();
+    let id_owned = id.to_string();
+    db.write(Priority::User, move |conn| {
+        Box::pin(async move {
+            sqlx::query("UPDATE sources SET deleted_at = ?1 WHERE id = ?2")
+                .bind(now)
+                .bind(&id_owned)
+                .execute(&mut *conn)
+                .await?;
+            Ok(())
+        })
+    })
+    .await
+    .map_err(db_err)?;
+    Ok(())
+}
+
+pub async fn reorder(db: &Db, mode: Mode, ids: &[String]) -> Result<Vec<Source>, IpcError> {
+    let now = now_secs();
+    let ids_owned = ids.to_vec();
+    db.write(Priority::User, move |conn| {
+        Box::pin(async move {
+            for (i, id) in ids_owned.iter().enumerate() {
+                sqlx::query(
+                    "UPDATE sources SET priority = ?1, updated_at = ?2 WHERE id = ?3 AND deleted_at IS NULL",
+                )
+                .bind(i as i64)
+                .bind(now)
+                .bind(id)
+                .execute(&mut *conn)
+                .await?;
+            }
+            Ok(())
+        })
+    })
+    .await
+    .map_err(db_err)?;
+    list_sources(db, Some(mode)).await
+}
+
+pub async fn update_settings(
+    db: &Db,
+    id: &str,
+    settings: serde_json::Value,
+) -> Result<Source, IpcError> {
+    let now = now_secs();
+    let id_owned = id.to_string();
+    let settings_s = settings.to_string();
+    db.write(Priority::User, move |conn| {
+        Box::pin(async move {
+            sqlx::query(
+                "UPDATE sources SET settings_json = ?1, updated_at = ?2 WHERE id = ?3 AND deleted_at IS NULL",
+            )
+            .bind(&settings_s)
+            .bind(now)
+            .bind(&id_owned)
+            .execute(&mut *conn)
+            .await?;
+            Ok(())
+        })
+    })
+    .await
+    .map_err(db_err)?;
+    list_sources(db, None)
+        .await?
+        .into_iter()
+        .find(|s| s.id == id)
+        .ok_or_else(|| fail("not_found", format!("source `{id}` not found")))
+}
+
+pub async fn list_repos(db: &Db) -> Result<Vec<Repo>, IpcError> {
+    let rows = sqlx::query(
+        "SELECT url, name, public_key, signed, index_json FROM repos WHERE deleted_at IS NULL",
+    )
+    .fetch_all(&db.reader)
+    .await
+    .map_err(db_err)?;
+    let mut out = Vec::new();
+    for r in rows {
+        let index_json: Option<String> = r.try_get("index_json").ok();
+        let plugin_count = index_json
+            .as_deref()
+            .and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok())
+            .and_then(|v| v.get("plugins").and_then(|p| p.as_array()).map(|a| a.len() as u32))
+            .unwrap_or(0);
+        let url: String = r.try_get("url").map_err(db_err)?;
+        let local = url.starts_with("file:") || std::path::Path::new(&url).exists();
+        out.push(Repo {
+            url,
+            name: r.try_get("name").map_err(db_err)?,
+            signed: r.try_get::<i64, _>("signed").map_err(db_err)? != 0,
+            public_key: r.try_get("public_key").ok(),
+            plugin_count,
+            local,
+        });
+    }
+    Ok(out)
+}
+
+pub async fn upsert_repo(
+    db: &Db,
+    url: &str,
+    name: &str,
+    public_key: Option<&str>,
+    signed: bool,
+    index_json: &str,
+) -> Result<Repo, IpcError> {
+    let now = now_secs();
+    let url_o = url.to_string();
+    let name_o = name.to_string();
+    let pk = public_key.map(str::to_string);
+    let index_o = index_json.to_string();
+    let signed_i = if signed { 1i64 } else { 0 };
+    db.write(Priority::User, move |conn| {
+        Box::pin(async move {
+            sqlx::query(
+                "INSERT INTO repos (url, name, public_key, signed, index_json, fetched_at, added_at) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6) \
+                 ON CONFLICT(url) DO UPDATE SET \
+                   name=excluded.name, public_key=excluded.public_key, signed=excluded.signed, \
+                   index_json=excluded.index_json, fetched_at=excluded.fetched_at, deleted_at=NULL",
+            )
+            .bind(&url_o)
+            .bind(&name_o)
+            .bind(pk.as_deref())
+            .bind(signed_i)
+            .bind(&index_o)
+            .bind(now)
+            .execute(&mut *conn)
+            .await?;
+            Ok(())
+        })
+    })
+    .await
+    .map_err(db_err)?;
+    list_repos(db)
+        .await?
+        .into_iter()
+        .find(|r| r.url == url)
+        .ok_or_else(|| fail("not_found", "repo missing after upsert"))
+}
+
+pub async fn remove_repo(db: &Db, url: &str) -> Result<(), IpcError> {
+    let now = now_secs();
+    let url_o = url.to_string();
+    db.write(Priority::User, move |conn| {
+        Box::pin(async move {
+            sqlx::query("UPDATE repos SET deleted_at = ?1 WHERE url = ?2")
+                .bind(now)
+                .bind(&url_o)
+                .execute(&mut *conn)
+                .await?;
+            Ok(())
+        })
+    })
+    .await
+    .map_err(db_err)?;
+    Ok(())
+}
+
+async fn next_priority(db: &Db, mode: SourceMode) -> Result<i64, IpcError> {
+    let mode_s = mode_str(mode);
+    let row = sqlx::query(
+        "SELECT COALESCE(MAX(priority), -1) + 1 AS p FROM sources \
+         WHERE deleted_at IS NULL AND (mode = ?1 OR mode = 'both')",
+    )
+    .bind(mode_s)
+    .fetch_one(&db.reader)
+    .await
+    .map_err(db_err)?;
+    row.try_get("p").map_err(db_err)
+}
+
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    h.update(bytes);
+    hex::encode(h.finalize())
+}
+
+fn now_secs() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+fn mode_str(m: SourceMode) -> &'static str {
+    match m {
+        SourceMode::Anime => "anime",
+        SourceMode::Manga => "manga",
+        SourceMode::Both => "both",
+    }
+}
+
+fn type_str(t: SourceType) -> &'static str {
+    match t {
+        SourceType::Rss => "rss",
+        SourceType::Torznab => "torznab",
+        SourceType::Json => "json",
+        SourceType::Html => "html",
+        SourceType::Extension => "extension",
+    }
+}
+
+fn parse_mode(s: &str) -> Result<SourceMode, IpcError> {
+    match s {
+        "anime" => Ok(SourceMode::Anime),
+        "manga" => Ok(SourceMode::Manga),
+        "both" => Ok(SourceMode::Both),
+        other => Err(fail("db", format!("bad mode `{other}`"))),
+    }
+}
+
+fn parse_type(s: &str) -> Result<SourceType, IpcError> {
+    match s {
+        "rss" => Ok(SourceType::Rss),
+        "torznab" => Ok(SourceType::Torznab),
+        "json" => Ok(SourceType::Json),
+        "html" => Ok(SourceType::Html),
+        "extension" => Ok(SourceType::Extension),
+        other => Err(fail("db", format!("bad type `{other}`"))),
+    }
+}
+
+fn db_err(e: sqlx::Error) -> IpcError {
+    fail("db", e.to_string())
+}
+
+fn fail(code: impl Into<String>, message: impl Into<String>) -> IpcError {
+    IpcError {
+        code: code.into(),
+        message: message.into(),
+        details: None,
+    }
+}

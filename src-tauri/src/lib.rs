@@ -5,6 +5,7 @@ pub mod error;
 pub mod keychain;
 pub mod parse;
 pub mod settings;
+pub mod sources;
 
 use std::path::{Path, PathBuf};
 
@@ -34,6 +35,23 @@ pub fn run() {
             commands::backup_export,
             commands::backup_import,
             commands::parse_title,
+            commands::repos_list,
+            commands::repos_add,
+            commands::repos_remove,
+            commands::repos_refresh,
+            commands::sources_list,
+            commands::sources_add_feed,
+            commands::sources_import_manifest,
+            commands::sources_add_local_repo,
+            commands::sources_watch_local,
+            commands::sources_test,
+            commands::sources_install,
+            commands::sources_remove,
+            commands::sources_set_enabled,
+            commands::sources_reorder,
+            commands::sources_update_settings,
+            commands::search_query,
+            commands::search_cancel,
         ])
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
@@ -50,6 +68,9 @@ pub fn run() {
             );
             tauri::async_runtime::block_on(settings.get())?;
             app.manage(settings);
+            let engine = sources::SourceEngine::new()
+                .map_err(|e| std::io::Error::other(e.message))?;
+            app.manage(engine);
             Ok(())
         })
         .run(tauri::generate_context!())
