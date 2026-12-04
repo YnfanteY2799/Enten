@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 use parking_lot::Mutex;
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch as live_watch};
 use uuid::Uuid;
 
 /// Per-source search timeout default (SPEC §6.5); manifests may raise via `limits.timeoutMs`.
@@ -40,7 +40,8 @@ use crate::settings::Mode;
 pub struct SourceEngine {
     http: SourceHttp,
     watch: Arc<LocalWatch>,
-    searches: Arc<Mutex<HashMap<String, bool>>>,
+    /// `true` while the search is live; `send(false)` cancels workers without polling.
+    searches: Arc<Mutex<HashMap<String, live_watch::Sender<bool>>>>,
 }
 
 impl SourceEngine {
@@ -272,11 +273,7 @@ impl SourceEngine {
             settings.insert("apikey".into(), serde_json::Value::String(k));
         }
         let caps_url = if type_ == "torznab" {
-            Some(
-                url.replace("t=search", "t=caps")
-                    .replace("&q=", "&_q_drop=")
-                    .replace("?q=", "?"),
-            )
+            Some(adapters::search_url_to_caps(url)?)
         } else {
             None
         };
@@ -352,7 +349,8 @@ impl SourceEngine {
         filters: &SearchFilters,
     ) -> Result<Vec<SearchHit>, IpcError> {
         let handle = format!("collect-{}", Uuid::new_v4());
-        self.searches.lock().insert(handle.clone(), true);
+        let (alive_tx, _) = live_watch::channel(true);
+        self.searches.lock().insert(handle.clone(), alive_tx);
         let (tx, mut rx) = mpsc::unbounded_channel();
         self.spawn_search_workers(
             db.clone(),
@@ -382,7 +380,8 @@ impl SourceEngine {
         filters: SearchFilters,
     ) -> SearchHandle {
         let handle = Uuid::new_v4().to_string();
-        self.searches.lock().insert(handle.clone(), true);
+        let (alive_tx, _) = live_watch::channel(true);
+        self.searches.lock().insert(handle.clone(), alive_tx);
         let (tx, mut rx) = mpsc::unbounded_channel::<SearchUpdate>();
         self.spawn_search_workers(db, mode, query, filters, handle.clone(), tx);
         let engine = self.clone();
@@ -393,8 +392,7 @@ impl SourceEngine {
                     .searches
                     .lock()
                     .get(&handle_bg)
-                    .copied()
-                    .unwrap_or(false);
+                    .is_some_and(|tx| *tx.borrow());
                 if !alive {
                     break;
                 }
@@ -430,7 +428,14 @@ impl SourceEngine {
     ) {
         let http = self.http.clone();
         let searches = Arc::clone(&self.searches);
+        let cancel_rx = searches
+            .lock()
+            .get(&handle)
+            .map(|tx| tx.subscribe());
         tauri::async_runtime::spawn(async move {
+            let Some(mut cancel_rx) = cancel_rx else {
+                return;
+            };
             let sources = match persist::list_sources(&db, Some(mode)).await {
                 Ok(s) => s.into_iter().filter(|s| s.enabled).collect::<Vec<_>>(),
                 Err(e) => {
@@ -460,13 +465,12 @@ impl SourceEngine {
                 let http = http.clone();
                 let query = query.clone();
                 let raw_tx = raw_tx.clone();
-                let searches_w = Arc::clone(&searches);
-                let handle_w = handle.clone();
+                let mut worker_cancel = cancel_rx.clone();
                 tauri::async_runtime::spawn(async move {
                     let start = Instant::now();
                     let result = tokio::select! {
                         biased;
-                        _ = wait_until_cancelled(&searches_w, &handle_w) => {
+                        _ = worker_cancel.wait_for(|alive| !*alive) => {
                             return;
                         }
                         result = async {
@@ -494,7 +498,7 @@ impl SourceEngine {
                             }
                         } => result,
                     };
-                    if !searches_w.lock().get(&handle_w).copied().unwrap_or(false) {
+                    if !*worker_cancel.borrow() {
                         return;
                     }
                     let ms = start.elapsed().as_millis() as u32;
@@ -529,11 +533,14 @@ impl SourceEngine {
             let mut budget_hit = false;
 
             loop {
-                if !searches.lock().get(&handle).copied().unwrap_or(false) {
+                if !*cancel_rx.borrow() {
                     break;
                 }
                 tokio::select! {
                     biased;
+                    _ = cancel_rx.wait_for(|alive| !*alive) => {
+                        break;
+                    }
                     msg = raw_rx.recv() => {
                         match msg {
                             Some(Ok(items)) => {
@@ -600,9 +607,8 @@ impl SourceEngine {
     }
 
     pub fn search_cancel(&self, handle: &str) -> Result<(), IpcError> {
-        let mut map = self.searches.lock();
-        if let Some(flag) = map.get_mut(handle) {
-            *flag = false;
+        if let Some(tx) = self.searches.lock().get(handle) {
+            let _ = tx.send(false);
         }
         Ok(())
     }
@@ -624,15 +630,6 @@ impl SourceEngine {
             let _ = repo::refresh_remote_url(&self.http, db, &repo.url).await;
         }
         persist::list_repos(db).await
-    }
-}
-
-async fn wait_until_cancelled(searches: &Mutex<HashMap<String, bool>>, handle: &str) {
-    loop {
-        if !searches.lock().get(handle).copied().unwrap_or(false) {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(40)).await;
     }
 }
 
@@ -1021,7 +1018,8 @@ mod tests {
         }
 
         let handle = format!("stream-{}", Uuid::new_v4());
-        engine.searches.lock().insert(handle.clone(), true);
+        let (alive_tx, _) = live_watch::channel(true);
+        engine.searches.lock().insert(handle.clone(), alive_tx);
         let (tx, mut rx) = mpsc::unbounded_channel();
         engine.spawn_search_workers(
             db.clone(),
