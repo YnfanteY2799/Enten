@@ -595,7 +595,7 @@
             15
           ],
           "default": 1,
-          "description": "Minutes of inactivity/backgrounding before locking; 0 = immediately."
+          "description": "Deprecated (v1.6): read security.autoLock. 0 → 'start', 1/5/15 → same minutes."
         },
         "incognito": {
           "type": "boolean",
@@ -616,6 +616,23 @@
           "type": "boolean",
           "default": true,
           "description": "Blur covers of incognito series (F30) in Library."
+        },
+        "autoLock": {
+          "enum": [
+            "start",
+            "30s",
+            "1",
+            "5",
+            "15",
+            "never"
+          ],
+          "default": "start",
+          "description": "F33 (v1.6): when Enten locks. All values except 'never' lock at launch; minutes/30s = idle without input. See security-profiles.md §1.2."
+        },
+        "passkey": {
+          "type": "boolean",
+          "default": true,
+          "description": "F33 (v1.6): offer Windows Hello / Touch ID / BiometricPrompt on the lock screen; the PIN always works."
         }
       }
     },
@@ -860,6 +877,32 @@
         }
       }
     },
+    "history": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "F19 History / F72 (RC-09 journal). Per mode. Incognito (session or per series) is never written, whatever these say.",
+      "properties": {
+        "paused": {
+          "type": "boolean",
+          "default": false,
+          "description": "Pause the journal: progress still saves (Continue works) but nothing new is listed."
+        },
+        "memories": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show one 'This time last year' memory at the top of History."
+        },
+        "groupBy": {
+          "type": "string",
+          "enum": [
+            "day",
+            "week"
+          ],
+          "default": "day",
+          "description": "Journal by day (ink entries) or by week (cover strips)."
+        }
+      }
+    },
     "journal": {
       "type": "object",
       "additionalProperties": false,
@@ -945,7 +988,7 @@
     "profiles": {
       "type": "object",
       "additionalProperties": false,
-      "description": "F63 household profiles. The per-profile overlay lives in profiles/<id>/settings.json.",
+      "description": "F63 household profiles. The per-profile overlay lives in profiles/<id>/settings.json. v1.6: per-profile fields (kids, maxRating, hideNsfw, library shared|separate, trackers, look) live in the profiles table and the overlay; see security-profiles.md §2.",
       "properties": {
         "enabled": {
           "type": "boolean",
@@ -953,7 +996,8 @@
         },
         "askAtLaunch": {
           "type": "boolean",
-          "default": true
+          "default": true,
+          "description": "Show Who's watching at launch when there are 2+ profiles (after the app lock)."
         },
         "activeId": {
           "type": "integer",
@@ -1247,6 +1291,33 @@
         "showOptional": {
           "type": "boolean",
           "default": true
+        }
+      }
+    },
+    "music": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "F80/F81 (v1.6). Metadata only; Enten bundles no audio or video. See music.md.",
+      "properties": {
+        "animethemes": {
+          "type": "boolean",
+          "default": false,
+          "description": "Fetch opening/ending titles, artists and episode ranges from api.animethemes.moe (AniList id only)."
+        },
+        "musicbrainz": {
+          "type": "boolean",
+          "default": false,
+          "description": "Fetch OST album metadata from MusicBrainz."
+        },
+        "detectInFiles": {
+          "type": "boolean",
+          "default": true,
+          "description": "Find OP/ED inside your own episode files (chapter marks, then an audio match). Local only."
+        },
+        "linkOut": {
+          "type": "boolean",
+          "default": true,
+          "description": "Without a local file, Play opens the AnimeThemes page in the browser."
         }
       }
     }

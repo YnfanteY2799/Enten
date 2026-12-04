@@ -1,8 +1,14 @@
-# Design system — agent spec (RC-08)
+# Design system — agent spec (RC-11)
 
-> **RC-08 (3 Dec 2026)** is canonical: `design/rc-08/enten-rc08.html`, reduced PNGs in `design/rc-08/png/`, coverage F1–F79 in `design/rc-08/README.md`, contrast table in `design/rc-08/contrast-rc8.md`. RC-08 redesigns Stats (F78) and Calendar (F77), makes SeaDex opt-in, adds the ink-tide mode transition and four palettes (17). Previously **RC-07 (3 Dec 2026)** was canonical: `design/rc-07/enten-rc07.html`, reduced PNGs in `design/rc-07/png/`, coverage F1–F79 in `design/rc-07/README.md`, contrast table in `design/rc-08/contrast-rc8.md`. RC-07 adds F73–F79, the Stats profile, Calendar views and the season planner, the richer Series page (facts strip, trackers card, source switch, watch order, filler legend, SeaDex badges), Frieren v2 and Journey; everything else is RC-06. Previously **RC-06 (3 Dec 2026)** was canonical: `design/rc-06/enten-rc06.html`, reduced PNGs in `design/rc-06/png/`, coverage F1–F72 in `design/rc-06/README.md`, contrast table in `design/rc-06/contrast-rc6.md`. RC-06 adds F64–F72, the Frieren palette, OLED, and the wide-screen layout below; everything else is RC-05. Previously, **RC-05 (2 Dec 2026)** was canonical: `design/rc-05/enten-rc05.html` with reduced PNGs in `design/rc-05/png/{anime-dark,manga-light,mobile,palettes}/` and the F1–F63 coverage table in `design/rc-05/README.md`. The visual language is unchanged from RC-03.1 / RC-04, so the tokens and rules below still apply. RC-04 is kept as HTML + README only; the RC-03 PNG index further down is history.
+> **RC-11 (4 Dec 2026)** is canonical: `design/rc-11/enten-rc11.html`, reduced PNGs in `design/rc-11/png/`, coverage F1–F81 in `design/rc-11/README.md`, contrast in `design/rc-11/contrast-rc11.md`.
+>
+> **RC-10 (4 Dec 2026)** for Following, Library, Downloads and Home presets (README and contrast stay in `design/rc-10/`; HTML and PNGs moved out in v1.6 for size): `design/rc-10/enten-rc10.html`, reduced PNGs in `design/rc-10/png/`, coverage F1–F79 and the welcome fix in `design/rc-10/README.md`, contrast table in `design/rc-10/contrast-rc10.md`.
+>
+> **RC-09 (4 Dec 2026)** for History, For you and Setup (README and contrast stay in `design/rc-09/`; its HTML and PNGs moved out of this package in v1.5 for size, see `README.md`): `design/rc-09/enten-rc09.html`, reduced PNGs in `design/rc-09/png/`, coverage F1–F79 and the Setup fixes in `design/rc-09/README.md`, contrast table in `design/rc-09/contrast-rc9.md`. RC-09 redesigns History (F19 + F72) and For you (F57) in the Stats language and fixes Setup (F16); everything else is RC-08.
+>
+> **RC-08 (3 Dec 2026)** for the screens RC-09 did not change: `design/rc-08/enten-rc08.html`, reduced PNGs in `design/rc-08/png/`, coverage F1–F79 in `design/rc-08/README.md`, contrast table in `design/rc-08/contrast-rc8.md`. RC-08 redesigns Stats (F78) and Calendar (F77), makes SeaDex opt-in, adds the ink-tide mode transition and four palettes (17). Previously **RC-07 (3 Dec 2026)** was canonical: `design/rc-07/enten-rc07.html`, reduced PNGs in `design/rc-07/png/`, coverage F1–F79 in `design/rc-07/README.md`, contrast table in `design/rc-08/contrast-rc8.md`. RC-07 adds F73–F79, the Stats profile, Calendar views and the season planner, the richer Series page (facts strip, trackers card, source switch, watch order, filler legend, SeaDex badges), Frieren v2 and Journey; everything else is RC-06. Previously **RC-06 (3 Dec 2026)** was canonical: `design/rc-06/enten-rc06.html`, reduced PNGs in `design/rc-06/png/`, coverage F1–F72 in `design/rc-06/README.md`, contrast table in `design/rc-06/contrast-rc6.md`. RC-06 adds F64–F72, the Frieren palette, OLED, and the wide-screen layout below; everything else is RC-05. Previously, **RC-05 (2 Dec 2026)** was canonical: `design/rc-05/enten-rc05.html` with reduced PNGs in `design/rc-05/png/{anime-dark,manga-light,mobile,palettes}/` and the F1–F63 coverage table in `design/rc-05/README.md`. The visual language is unchanged from RC-03.1 / RC-04, so the tokens and rules below still apply. RC-04 is kept as HTML + README only; the RC-03 PNG index further down is history.
 
-Match the prototype in `design/rc-08/enten-rc08.html` and the PNGs under `design/rc-08/png/` (RC-07 / RC-06 / RC-05 HTML for unchanged screens). Do not redesign. Tokens: `globals.css` (seventeen palettes + OLED). Motion: `motion/react` + LISS presets. MUST NOT use `tw-animate-css`. Routes in the prototype are PascalCase (`#/Home`, `#/Library`, `#/Series/:id`, `#/Calendar`); lowercase hashes are rewritten.
+Match the prototype in `design/rc-09/enten-rc09.html` and the PNGs under `design/rc-09/png/` (RC-08 / RC-07 / RC-06 / RC-05 HTML for unchanged screens). Do not redesign. Tokens: `globals.css` (seventeen palettes + OLED). Motion: `motion/react` + LISS presets. MUST NOT use `tw-animate-css`. Routes in the prototype are PascalCase (`#/Home`, `#/Library`, `#/Series/:id`, `#/Calendar`); lowercase hashes are rewritten.
 
 ## Tokens and theme
 
@@ -63,6 +69,46 @@ Presets from LISS `motion-presets.ts`: `MOTION_EASE_OUT [0.23,1,0.32,1]`, `SPRIN
 - Reader and Splash have no shell. Reader forces the collapsed rail without writing `settings.sidebar`.
 - Shortcuts: ⌘/Ctrl+K, ⌘/Ctrl+B, J/K, Enter, Space on a download, Esc.
 
+
+## RC-11 screen index
+
+Paths relative to `design/rc-11/png/` (desktop 960 wide, mobile 390 wide). Folders `rc11/`, `rc11-manga/`, `rc11-mobile/`; the names are listed in `design/rc-11/README.md`.
+
+New states: `#/Search?q=…&kind=single|batch&src=<id>&filters=1`, `?locked=1`, `#/Settings?g=security`, `#/Profiles?samples=1&manage=1&new=1&edit=<id>`, `?as=<profile>&pin=…`, `?who=0`, `#/Series/<id>/More?tab=music`, `#/Music`, `#/Music/<playlist id>|auto-following|auto-liked|auto-files`, `#/Watch/<id>?ep=5&at=90`.
+
+**Search (F1):** hero 探 with the question in Mincho, a 58 px search box on the card, and the recent searches as underlined words in a sentence. The match hero is the art gradient with the banner on the right, a 72 % → 15 % black scrim, white text, the cover at 112 px, and a white Follow pill. The quiet row is QuietTabs + source text toggles + a Filters pill (primary 10 % when active). Release groups use Head10 with 一括 / 話.
+**Lock screen (F33):** background + 7 % mode colour, two koi layers, a 420 px 鍵 watermark, a 76 px avatar ringed in the mode colour, the PIN pad (64 px keys, foreground 6 %; dots 14 px; error = red-500 dots + a 0.45 s x-shake), the passkey pill and the Forgot PIN link. **Who's watching (F63):** same surface with 淵 and 112 px round avatars (oklch 0.62/0.13 → 0.42/0.12 on the profile hue, a KIDS tag); the active profile has a 3 px primary ring. **Profile menu:** sidebar footer row (32 px avatar, name, "3 profiles", caret), popover 248 px.
+**Music (F80/F81):** hero 音 / 歌; theme rows (36 px round play, mono `OP1`, title · artist, a muted line with the episode range and a note, a heart, +); cover mosaic 2×2 at 14 px radius; mini-player 460 px wide, 20 px radius, popover 95 % with blur, InkBar progress, bottom right (80 px up on phones).
+
+## RC-10 screen index
+
+Paths relative to the RC-10 PNGs (moved out in v1.6: `/workspace/enten-docs-moved/rc-10/png/`; full-size shots in `enten-rc10-png.zip`).
+
+- `rc10/`: `following`, `following-light`, `following-rules`, `following-rule` (dialog), `library`, `library-light`, `library-list`, `library-planned`, `downloads`, `downloads-light`, `downloads-quarantine`, `downloads-direct`, `downloads-detail`, `home-sections`, `home-sections-presets`, `home-preset-tonight`, `home-preset-offline`, `home-preset-all`, `home-preset-all-2`, palette spot checks, `setup`, `setup-done`
+- `rc10-manga/`: `following`, `following-rules`, `library`, `library-dark`, `library-list`, `downloads`, `downloads-direct`, `home-sections`, `home-preset-all`
+- `rc10-mobile/`: `following`, `following-timeline`, `following-manga`, `library`, `library-manga`, `library-list`, `downloads`, `downloads-manga`, `home-sections`, `home-preset-tonight`, `setup`
+
+New states: `#/Following?rule=<id>`, `#/Library?tab=active|completed|planned&view=grid|list`, `#/Downloads?tab=all|downloading|queued|paused|seeding|done|direct|quarantine&t=<id>&magnet=1&ddl=0`, `#/Home?preset=tonight|offline|all`. Add `still=1` to freeze countdowns for screenshots.
+
+**Shared RC-10 pieces** (`src/app/rc10/ink10.tsx`, on top of `rc8/ink.tsx`): `Hero10` (ink-tint card, koi, 300 px kanji watermark, Mincho sentence 42 / 28 px, optional banner card on the right), `InkBar` (brush progress on `#enten-ink-u`, track = foreground 13 %, optional travelling light while active; static under reduced motion), `QuietTabs` (text tabs + count, 3 px ink underline that slides), `Ways` (links as a sentence with F-numbers in mono), `Head10` (Mincho section title + spaced kanji), `useNow` / `until` (countdowns; `still=1` freezes).
+
+**Following (F5):** hero 追; the week strip is one brush stroke (past part in the mode ink) with a "now" needle and 40 px round art chips; rules are sentences with the variable parts in semibold foreground; paused rows at 60 % opacity with "Resting." **Library (F6):** hero 棚; books = 22 px spine (art deep colour gradient, vertical Japanese title, 11 px Mincho; 16 px on phones) + cover with the left corners squared; plank line 5 px at 10 % foreground under each row; 6 / 5 / 4 / 3 / 2 columns by width. **Downloads (F4):** hero 流; speed card = one 30 px Mincho number + brushed 60-sample line; rows lead with a prose status; numbers drop to an 11.5 px muted line; direct transfers carry a link badge on the cover. **Home presets (F68):** gallery cards 20 px radius, 92 px kanji ghost, three cover previews with a 10.5 px phrase, *New* tag = primary 10 % with a primary ring.
+
+## RC-09 screen index
+
+Paths relative to the RC-09 PNGs (moved out in v1.5: `/workspace/enten-docs-moved/rc-09-png/`; full-size shots in the RC-09 PNG zip).
+
+- `rc9/`: `history`, `history-light`, `history-journal`, `history-week`, `history-tools` (drawer), `history-incognito`, `history-clear`, `foryou`, `foryou-light`, `foryou-mood`, `foryou-people`, `foryou-how`, `foryou-seadex`, palette spot checks (`history-akira-night-oled`, `history-tokyo-night`, `foryou-frieren-night`, `foryou-journey-light`), Setup (`setup`, `setup-es`, `setup-mode`, `setup-folders`, `setup-browse`, `setup-theme`, `setup-sources-feed`, `setup-sources-import`, `setup-done`)
+- `rc9-manga/`: `history`, `history-journal`, `history-week`, `history-tools`, `foryou`, `foryou-dark`, `foryou-mood`
+- `rc9-mobile/`: `history`, `history-manga`, `history-journal`, `history-tools`, `foryou`, `foryou-manga`, `foryou-shelf`, `setup`, `setup-theme`, `setup-sources`, `setup-done`
+
+New states: `#/History?group=day|week&when=all|today|week|month&state=all|done|partial&tools=1&clear=1&incognito=1`, `#/ForYou?mood=quiet|edge|light&how=1`, `#/Setup?step=0…5&src=repo|feed|import|skip&test=ok|fail&restore=1`.
+
+**History (F19 / F72) visual rules:** same language as Stats. Hero on the ink-tint surface (card + 9 % mode ink) with a 記 / 栞 watermark and the ink koi; one Mincho sentence with the count in the mode ink; the resume card is a banner photo with a white brush progress line. Day entries: date numeral 40 px Mincho (mode ink for today) + weekday kanji in a 112 px margin, a 3 px ink rule (`#enten-ink`) down the page, then one prose line (19 px Mincho) and quiet rows (44×64 cover, unit, brush progress when unfinished). Week view: cover strips on a shelf line with ×count. Controls stay in one slim sticky row (search, When, By day / By week); everything else is the right drawer. Rail ≥ 1280 px only. Phones: date inline above the day, one column.
+
+**For you (F57) visual rules:** the hero is split: copy on the ink-tint surface (薦 watermark, koi), banner art on the right with the cover tilted 3° in front. Reasons are sentences and small chips, never scores. Each shelf has a kanji mark (縁 静/烈/笑 匠 再 待 仕) and a plain heading; cards are 2:3 covers with the reason under the title; Plan / Not interested appear on hover (always visible on touch). Phones: shelves scroll sideways with snap. A privacy line (shield icon) sits under the title. SeaDex appears only as a hero pill when enabled.
+
+**Setup (F16) layout rules:** the pond stays full screen; header row (logo + Skip) is sticky inside a scroll container; the card (560 px max, 28 px radius) is centred when it fits and top-aligned on phones; the 17 palettes are a compact list (40 px swatch with first glyph + two mode dots, romaji + kanji), 3 columns, 2 on phones.
 
 ## RC-08 screen index
 

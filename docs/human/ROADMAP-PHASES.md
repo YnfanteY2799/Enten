@@ -156,6 +156,26 @@ Arc 7 grows from ≈ 11 d to ≈ 6.5 wk with F73, F77 and F78; if that turns out
 - **F12 palettes:** 17 (adds Frieren Night, Journey Night, Akira, Akira Night). MVP cost: tokens only (+½ d for contrast checks).
 - **Mode flip "ink tide"** (F7 shell motion, MVP M06 with the theme engine): ≈ 1 d.
 
+### 4.3 Added in docs v1.4 (RC-09, no new feature IDs)
+
+- **F19 / F72 History journal** (design only; same phases): hero sentence + resume card, "This time last year", day entries with prose, week strips, ink month rail; filters, pause, memories, CSV and clear in one quiet drawer. MVP cost over the plain list: ≈ 1.5 d (M13 with F19); the F72 drawer stays v1.x Arc 7.
+- **F57 For you shelf** (Polished Arc 11 with F54/F38 as before): hero pick with reason chips, because / mood / people / rewatch / plan shelves. ≈ 1 d over the plain grid.
+- **F16 Setup fixes** (MVP M06): the eight acceptance items in `polished-features.md` §2.10 (Skip reachable, scrollable stage, EN/ES live, Browse = Tauri folder dialog, draft + `?step=` survive Back/Next/reload, Mihon import option, full summary, 17-palette list). ≈ 1 d, mostly tests.
+
+### 4.4 Added in docs v1.5 (RC-10, no new feature IDs)
+
+- **F5 / F6 / F4 redesign** (design only; same contracts and phases): Following hero + live countdown + ink week + rules as sentences (≈ 1 d over the list, M10 with F5); Library shelf with spines (≈ ½ d, M08 with F6; F71 list unchanged); Downloads prose status, ink bars, speed line, direct beside torrents (≈ 1 d, M07 with F4; direct column lands with F64 in v1.1).
+- **F68 ready-made sections** (MVP with F68): five local block types + gallery with previews + Tonight / Offline presets. ≈ 1 d (queries are local; `finale_soon` needs season / volume length from metadata, falls back to the series total).
+- **F16 embedding rule** (MVP M06): no form submission, History-API navigation, storage that may throw; the sandboxed-iframe scenario in the Setup check. ≈ ½ d.
+
+### 4.5 Added in docs v1.6 (RC-11)
+
+- **Search redesign** (F1/F2/F67/F70, design only; MVP M09): question hero, match hero, grouped releases, filters drawer. ≈ 1 d.
+- **F33 Require lock** (MVP M14 with Security): Rust lock state, Argon2id + keychain, idle and session-lock events, PIN pad with backoff, Windows Hello / Touch ID / BiometricPrompt, recovery through the OS. ≈ 2 d.
+- **F63 Profiles** (Polished, Arc 11, unchanged): `profiles` + `profile_id` migration, Who's watching, editor, kids limits in queries, per-profile keychain entries and look. ≈ 4 d (was L).
+- **F80 Music** (new, Polished Arc 11 next to F75 / F55): AnimeThemes.moe client (opt-in), chapter and audio-match detection, More → Music, teaser, player hand-off. ≈ 2 d.
+- **F81 Theme playlists** (new, Polished Arc 11 after F80): tables, page, reorder, auto-playlists, `.m3u` export. ≈ 2 d.
+
 ## 5. Polished 1.0 arcs, in order
 
 | Arc | Name | Features | Needs | Size |

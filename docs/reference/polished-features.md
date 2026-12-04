@@ -1,6 +1,6 @@
 # Enten: features F35–F72 and the extensions to F3–F29 (contract)
 
-**Docs v1.2 · Dec 3, 2026 (F73–F79 added in v1.2; F64–F72 in v1.1; F35–F63 from v1.0, Dec 2) · owner: Yassett Jimenez.** Yassett approved every proposal from `IDEAS.md` and every viewer-side idea for the polished version of Enten (2 Dec 2026). This file is their contract. Phase ordering and dependencies are in `docs/human/ROADMAP-PHASES.md`. Draft SQL is in `schema-v4-polished-draft.sql` (the two MVP tables are in `schema-v4-mvp-additions.sql`); settings keys are in `settings.schema.json`.
+**Docs v1.6 · Dec 4, 2026 (RC-11: Search design, the working lock and profiles, new F80 Music and F81 theme playlists in v1.6, §2.12; docs v1.5 · RC-10 design contracts for F4, F5, F6, F71, F68 and the F16 sandboxed-viewer fix in v1.5, §2.11; RC-09 design contracts for F19, F57, F72 and F16 in v1.4, §2.10; F73–F79 added in v1.2; F64–F72 in v1.1; F35–F63 from v1.0, Dec 2) · owner: Yassett Jimenez.** Yassett approved every proposal from `IDEAS.md` and every viewer-side idea for the polished version of Enten (2 Dec 2026). This file is their contract. Phase ordering and dependencies are in `docs/human/ROADMAP-PHASES.md`. Draft SQL is in `schema-v4-polished-draft.sql` (the two MVP tables are in `schema-v4-mvp-additions.sql`); settings keys are in `settings.schema.json`.
 
 > **Agents:** do not implement anything here during the MVP milestones (`docs/build/00–13`) except the rows marked **MVP**. The clickable prototype for every row is **RC-07** (`design/rc-07/`; RC-06 in `design/rc-06/` for screens RC-07 did not change) (`design/rc-06/`, coverage table in its README; RC-05 for screens RC-06 did not change). Build to those screens; don't invent a new UI. Nothing here changes a non-negotiable in `AGENTS.md` §2.
 
@@ -58,6 +58,8 @@
 | F61 | Efficient filing (hardlink / reflink) | both | Polished 1.0 | M | New (idea 10); extends §10 |
 | F62 | Remote engine / seedbox | both | Polished 1.0 | L | New (idea 13); extends F3 |
 | F63 | Household profiles | both | Polished 1.0 | L | New (idea 14) |
+| F80 | Music: openings, endings and OST on the series page (v1.6) | anime | Polished 1.0 (Arc 11) | M | New (t58u) |
+| F81 | Theme playlists (v1.6) | anime | Polished 1.0 (Arc 11) | M | New (t58u) |
 
 **Merged into existing features (no new ID):**
 
@@ -332,7 +334,7 @@ Separate add-ons (`kind: "resolver"`), one per file host, shared by every source
 A column on Search (stacked below on mobile) with the mode's plan list: user order (move up/down; drag in product), priority star, sort (my order / priority / shortest / newest), ≈ time left, *find releases*, remove with Undo, *start the next one*. Fed by library status `planned`; mirrors the tracker “Planning” list when F15 is connected. A **Plan** button on the Series page; Library bulk action (F71). Data: `plan_order`. Setting: `search.showPlanList`.
 
 #### F68 · Home section builder · Extends F32 · S · both (per mode) · **MVP** (local types) / Polished (tracker types)
-`#/Home/Sections`: list with rename, show/hide, reorder, remove; per-type editor with live preview; add gallery; presets (Default, Binge, Collector, Minimal). New local block types `plan_list`, `recently_added`, `almost_done`, `by_genre`, `because_you`, `custom_filter` (status, genre, year, sort, not-started). Contract: `home.md` → “Section builder”.
+`#/Home/Sections`: list with rename, show/hide, reorder, remove; per-type editor with live preview; add gallery; presets (Default, Binge, Collector, **Tonight**, **Offline**, Minimal) and, since RC-10, a Ready-made sections gallery with live previews (five new types, §2.11). New local block types `plan_list`, `recently_added`, `almost_done`, `by_genre`, `because_you`, `custom_filter` (status, genre, year, sort, not-started). Contract: `home.md` → “Section builder”.
 
 #### F69 · OLED / true black · Extends F12 · S · both · **MVP**
 Settings → Appearance toggle. With the dark base, `class="dark oled"`: page, paper and sidebar `#000`; surfaces mixed toward black but keep the palette's hue; inks unchanged; ambience dimmed. Tokens generated per palette (`globals.css`), contrast verified for all 12 (`design/rc-06/contrast-rc6.md`). Setting: `theme.oled`.
@@ -346,7 +348,7 @@ A table view (cover, title, progress, year, genres) with multi-select and bulk: 
 #### F72 · History filters + CSV export · Extends F19 · S · both · v1.x (Arc 7)
 Filter history by time (today / this week / all) and state (finished / unfinished); export the filtered rows as CSV to a local file. Incognito entries are never exported.
 
-**Palette (no new ID):** F12 gains **Frieren 葬送** (light + dark), making 12 palettes / 48 AA combinations at v1.1 (v1.2: 13 / 52 with Journey; **v1.3 / RC-08: 17 / 68**, see §2.9).
+**Palette (no new ID):** F12 gains **Frieren 葬送** (light + dark), making 12 palettes / 48 AA combinations (v1.2: 13 / 52, see §2.9).
 
 ### 2.9 Docs v1.2 additions (3 Dec 2026): F73–F79
 
@@ -417,6 +419,119 @@ The Series page's Episodes tab gets a **Get from** switch: *Torrents (n sources)
 
 **Palettes (F12, no new ID):** **Frieren v2** (silver hair, lilac robes, eye-green ink, gold trim; dark = meteor-shower night) and new **Journey 旅路** (meadow green, sky blue, warm earth, sunset; dark = campfire night): **17 palettes / 68 AA combinations**, all with OLED (`design/rc-08/contrast-rc8.md`).
 
+### 2.10 Docs v1.4 additions (4 Dec 2026): RC-09 History, For you and Setup
+
+No new IDs. Yassett asked (4 Dec 2026) for History and For you to "feel and look Enten" like the RC-08 Stats page, and reported that onboarding "does not fully work". Prototype: **RC-09** (`design/rc-09/`). These paragraphs are the design contract for the existing F19, F57, F72 and F16; the behaviour in their original sections still applies.
+
+#### F19 · History as a journal (RC-09 design) · MVP
+- **Story first.** Hero = the week as one sentence ("Five evenings this week, 9 stories." / manga: "sittings", "chapters"), the mode colour on the count, a 記 (anime) / 栞 (manga) watermark and the RC-08 ink koi (`rc8/ink.tsx`). Beside it, a banner card for the most recent **unfinished** entry with a brush progress line and **Resume** (opens the player at the saved position / the reader at the saved page).
+- **去年 This time last year.** One memory from the same week a year earlier (started / finished / scored), with *Revisit*; hidden with one tap (`history.memories`). Never shown for incognito series, and only from this device's history.
+- **Journal by day** (default, `history.groupBy = "day"`): big mincho date numeral + weekday kanji in the margin, an ink rule down the page, one line of prose per day built from that day's entries ("Three episodes, mostly Frieren, late at night."), then quiet rows: cover, title, unit, *watched / read to the end* or *stopped at 11:32 / page 14 of 21*, a brush progress line when unfinished, **Resume** or **Watch E18 / Read Ch172**, and remove (with Undo; progress stays).
+- **By week:** a cover strip per week ("This week", "Last week", …) with ×count badges and one sentence.
+- **Wide screens:** a sticky side rail with *five weeks in ink* (an ink-drop month, today ringed) and *You keep coming back to*. Below 1280 px the rail is hidden; phones get the single column with the date inline.
+- **Privacy:** session incognito → nothing is written and the hero says so; per-series incognito entries are excluded and counted in a footnote; paused → progress saves, no new lines (banner with *Resume journal*).
+- **Acceptance:** Resume opens the right unit and position; removing a line never changes series progress; modes never mix; empty filters show an empty state with *Clear filters*.
+
+#### F72 · Filters and export, quiet (RC-09 design) · v1.x
+The slim sticky row keeps only *Find in your journal*, **When** (All / Today / This week / This month) and **By day / By week**. Everything else is one **Filters & export** drawer (right side, `?tools=1`): State (Everything / Finished / Unfinished), When, *Pause the journal*, *This time last year*, **Export N entries as CSV** (the filtered rows; columns `date,time,series,episode|chapter,percent`; incognito never exported) and *Clear … history* (range dialog: last hour / today / 7 days / all; progress and trackers untouched). An active state filter shows as a removable chip in the row.
+
+#### F57 · For you as an editorial shelf (RC-09 design) · Polished 1.0
+- **Tonight's pick** hero: banner + cover, the reason in one sentence ("Because you finished Goodnight Punpun."), 3–4 **reason chips** (shared genres with the seed, share of your time in that genre, length, studio / author), **Watch E1 / Read Ch1**, **Plan to Watch / Read** (writes the F67 plan; shows *In your plan* when already there) and **Not for me**.
+- **Shelves**, each with a kanji mark and a plain-language heading: 縁 *Because you finished X* (up to two seeds; each card states its reason), 静 / 烈 / 笑 **By mood** (Quiet evenings / Edge of your seat / Something light; moods are genre/tag groups, not a model), 匠 *The people behind it* (studios or authors: what you've seen, what's next from them), 再 *Worth a rewatch / re-read*, 待 *Waiting in Plan to Watch / Read* (start from here), 仕 *How picks are made* (plain words; weights on demand; *Reset "not interested"*).
+- **Every card:** Plan (bookmark) and **Not interested** (Undo, "fewer like this" → `reco_dismissals`). Desktop grid; phones swipe each shelf.
+- **Privacy note** at the top: worked out on this device; no account, no server; incognito series never count. **SeaDex** never appears unless `seadex.enabled` (then a pill on the hero only).
+- **Acceptance:** the reason shown is the one that ranked the item; a dismissed item disappears from every shelf at once; modes never mix; with < 5 finished series, the empty state explains why.
+
+#### F16 · Setup that works end to end (RC-09 fixes) · MVP
+Found by clicking through RC-08 on desktop and a 390 px phone; all are now acceptance tests (`tools/setup-check.mjs`, run by `tools/verify-rc9.sh`):
+1. **Skip setup** must be clickable (it was covered by the card layer).
+2. The stage **scrolls**: no step may push *Continue* off screen (17 palettes, 4 source options, phones, short laptops).
+3. **Language EN / ES** on the welcome step switches every Setup string, the step buttons and `<html lang>` live, and is saved to `locale` (`general.language` in the prototype).
+4. **Browse** opens the system folder dialog (Tauri `dialog.open({ directory: true })`); the prototype shows a list stand-in. Empty folder → inline hint; finishing with an empty folder uses the default.
+5. **Back / Next keep everything**; the current step is in the URL (`#/Setup?step=n`) and the in-progress choices are a session draft, so a reload resumes; the draft is cleared on finish.
+6. Sources step offers **Add repository**, **Paste a feed** (with Test), **Import from Mihon or Aniyomi** (`.tachibk` via F34/F35: library, categories, sources matched by name; unmatched ones wait in Import → Map sources) and **Skip for now**.
+7. The **All set** summary shows language, mode, theme + palette, both folders and sources, unclipped; **Open Enten** lands on Home with every choice applied (mode, theme, palette, folders, language) and a short toast that fits the choice. Restore from backup and Skip also land on Home.
+8. The look step lists all **17** palettes with full names (compact list; 3 columns, 2 on phones).
+
+### 2.11 Docs v1.5 additions (4 Dec 2026): RC-10 Following, Library, Downloads, Home presets, Setup in sandboxed viewers
+
+No new IDs. Yassett asked (4 Dec 2026, t56u) to fix Continue on the Setup welcome step ("I cannot click continue"), to make Following, Library and Downloads "look more Enten", and for "a couple more Home Section presets". Prototype: **RC-10** (`design/rc-10/`). Same language as Stats / History / For you: one story sentence first, a big kanji watermark, the ink koi, brush strokes for progress, quiet controls, prose before numbers, the mode colour as the only accent.
+
+#### F16 · Continue must work in any embedding (RC-10 fix) · MVP
+**Root cause:** the stepper's *Continue* was a `type="submit"` button inside a `<form>`, and the step change ran in `onSubmit`. Yassett opens the single-file HTML in an app side viewer, which is a **sandboxed iframe without `allow-forms`**; there the browser blocks form submission before `submit` fires ("Blocked form submission … 'allow-forms' permission is not set"), so Continue did nothing while Back (a plain button) worked. The scripted check loaded the page top-level, where forms are allowed, so it passed. A second issue showed up once Continue worked: in an opaque-origin frame, assigning `location.hash` is refused ("Not allowed to load local resource"), so *Open Enten* and every in-app link could not navigate.
+Acceptance (all in `tools/setup-check.mjs`, viewer scenario):
+1. No step action depends on form submission: Continue / Open Enten are plain buttons calling `goForward()`; Enter in a field triggers the same button. The same goes for every other form-like control (Search box, Add repository).
+2. Navigation uses `history.pushState` + a dispatched `hashchange` (fallback `location.hash`), and listens to `popstate`; `replaceState` calls are guarded.
+3. Web Storage may throw (opaque origin): the Setup draft falls back to memory, persisted stores keep working in memory, nothing throws into a click handler.
+4. Tested in `<iframe sandbox="allow-scripts">` (no `allow-forms`, no `allow-same-origin`) at 480×800, 640×700, 1280×800, in `about:srcdoc` at 640×560, and from `file://`: welcome → mode (Back and Continue) → folders → look → sources (Add) → done → **Open Enten** lands on Home, then Library / Downloads / Following navigate; no console errors. RC-09 fails this at step 0, RC-10 passes. In the Tauri app this is moot (no sandbox), but the rule stays: no `<form>` submission for app actions.
+
+#### F5 · Following as a week in ink (RC-10 design) · MVP
+- **Hero** on the ink-tint surface, 追 watermark: "Four stories air this week. Next, *Frieren*, in 13 h 40 min." plus one line about the rule run ("…takes only what your rules ask for. One rule is resting this week."). Right: the next release as a banner card with a **live countdown** (seconds), the rule in one line, *Edit rule*, *Open series*.
+- **This week, in ink:** seven day columns with kanji (月…日), one brush stroke across the week, the part already past inked in the mode colour, a vertical "now" needle on today; each release sits on its day as a round art chip with its time (manga: "expected"). Scrolls sideways on phones.
+- **Rules, in plain words:** each followed series reads as a sentence: "When episode 29 appears, take **SubsPlease** at **1080p** and download it straight away." / manga: "When chapter 179 appears, take the **digital** release from **LuCaZ or 1r0n**; swap chapters for the volume once it's out." Paused = "Resting." prefix + dimmed; completed = "Complete. Nothing new to fetch…". Countdown quiet on the right of the title; toggle + edit icon. Tapping the sentence opens the same rule dialog (quality, group, auto-download, BD batch / volume swap, delete-after, SeaDex when enabled, skip filler, **dry run**).
+- *Run now* stays the primary action; *Follow from calendar* is a ghost button and a closing sentence link. `?rule=<id>` opens a rule.
+
+#### F6 + F71 · Library as a bookshelf (RC-10 design) · MVP / v1.x
+- **Hero**, 棚 watermark: "Seventeen stories on the shelf. *Six* open, one nearly done." + "Closest to the end: …; five are waiting, still unopened." Right: *Where you left off* banner card with brush progress and *Resume*.
+- **Ways in** as one sentence of links (Collections F39 · Cleanup F40 · Stats F38 · Travel pack F59) instead of a pill row.
+- One sticky quiet bar: text tabs with counts and an ink underline (Watching / Finished / Up next; manga: Reading), filter chips, View (Grid / List), Sort.
+- **Grid = shelf:** each book is a coloured **spine** (the series' art "deep" colour, the Japanese title set vertically, episode count or 巻 count at the foot) joined to the cover; a soft plank line under each row; under the book the Mincho title, a brush progress bar, a quiet round play / read button, and one line of prose ("Episode 18 of 24", "Three left. Almost there", "Finished", "148 chapters on disk, unopened"). Incognito blur and badges as before; "E28 new" badge on the cover.
+- **List view (F71)** unchanged in behaviour: multi-select, sticky bulk bar (Plan to watch / read, Collection, Check now, Mark finished, clear).
+
+#### F4 · Downloads as a calm river (RC-10 design) · MVP (F64 direct · v1.x)
+- **Hero**, 流 watermark: "Three episodes on their way. *Dandadan* lands in about 1 min." + "Coming in from 310 peers, sharing 0.9 MB/s back. 412 GB still free in ~/Anime. Two files are held in quarantine until Safety is sure." Right: **the last minute** card: current speed as one Mincho number and the 60-second speed history as one brushed line; the bandwidth schedule as a link sentence.
+- **Ways in:** Inbox F3 · Repair F60 · Remote engines F62 · Direct sources F64.
+- Quiet tabs with counts: All · Arriving · Queued · Paused · Sharing · Completed · Direct · Quarantine (`?tab=` keeps working, incl. `direct`, `quarantine`).
+- **Rows:** cover, Mincho label, Safety tag, a prose status ("Arriving in about 1 min", "Resting at 8%. Resume whenever you like", "Waits for Sat 23:00, when your bandwidth schedule opens", "Sharing back with others · ratio 0.84", "Filed into your library, ready to watch"), a **flowing ink bar** (brush stroke with a slow light travelling along the filled part while active; static under reduced motion), then one muted line with % · size · speed · peers; the file name appears on hover. Pause / resume swap button; click → the same detail sheet (files, pieces, peers, trackers; `?t=`).
+- **Direct (F64)** HTTP transfers sit beside torrents (right column on wide screens, below on narrow) with a link badge on the cover, host in words ("direct · Mega · JKAnime"), same ink bar; `?ddl=0` hides them.
+- Quarantine tab: the explanation sentence, then rows with reason and Delete / Details.
+
+#### F68 · Ready-made Home sections (RC-10) · MVP
+Five new local section types, each a saved rule over the library (nothing leaves the device), plus two whole-layout presets:
+
+| type | Title (anime / manga) | Rule | Default layout · limit | Item phrase |
+|---|---|---|---|---|
+| `tonight_30` | Tonight's 30 minutes | started, not finished; shortest commitment first | carousel · 4 | "2 episodes · ~48 min" / "4 chapters · ~28 min" |
+| `followed_week` | New this week from Following | followed and released in the last 7 days | grid · 6 | the release label |
+| `finale_soon` | Season finale soon / Volume ends soon | in progress with ≤ 3 units left | list · 4 | "Finale in 2 episodes" / "Finale is next" |
+| `ready_offline` | Ready offline | on disk (progress > 0) and not finished; most left first | grid · 6 | "On disk · 13 episodes left" |
+| `unread_volumes` | Unwatched batches / Unread volumes | ≥ 6 episodes (anime) or ≥ 9 chapters (manga) unread on disk | carousel · 5 | "2 vols unread · 26 ch" |
+
+`almost_done` (Almost finished) stays as it was. The builder (`#/Home/Sections`) shows a **Ready-made sections** gallery: one card per type with its title, one sentence, a **live preview** of the first three covers with their phrase, and *Add to anime / manga Home* (marked "On Home · add again" once used); new types carry a *New* tag. Layout presets gain **Tonight** (continue, tonight_30, finale_soon, followed_week) and **Offline** (continue as list, ready_offline, unread_volumes). Each type also appears in the Add gallery, the per-type editor with live preview, and renders on Home. `#/Home?preset=tonight|offline|all` previews a layout without saving it.
+
+### 2.12 Docs v1.6 additions (4 Dec 2026): RC-11 Search, a working lock and profiles, F80 Music, F81 theme playlists
+
+Yassett asked (4 Dec 2026, t57u): "improve the Search page, to look more Enten like, also, make the Require lock and Profiles functions work in the demo, so I can see how it should work", and (t58u) "into the Anime details, can we add a section in which the users can see the ost, opening and endings ?, and also, make it so, the users are able to form their own opening/ending playlist ?". Prototype: **RC-11** (`design/rc-11/`).
+
+#### F1 · F2 · F67 · F70 · Search, the Enten way (RC-11 design) · MVP
+- **Before you search**: a hero on the ink tint with the 探 watermark and the koi.
+  - Question: "What are you in the mood to watch?" (manga: "What shall we read next?").
+  - A sentence on which sources are asked ("Enten asks Nyaa (RSS), Home Jackett and Hikari Index at once, folds duplicates into one row and puts the series first."), then the search box.
+  - Recent searches as a sentence of links ("Lately you looked for *frieren 1080p*, *dandadan* and *apothecary batch*.").
+  - Right: **Waiting in your Plan to Watch** (F67): three covers, then "Five series are waiting. *Solo Leveling* is first: 25 episodes." with *Find releases for Solo Leveling →*.
+  - Below: *Other ways in* as a sentence (screenshot F56, For you F57, the release chart, Sources).
+  - Then **Saved searches** (F70), one line each: "*frieren 1080p*, with two filters. Enten tells you when something new matches." with a bell and ×.
+  - Then *Fresh today* (quiet release rows), *Wander by genre* tiles, and the full Plan panel on the right.
+- **Results**: the matched series leads.
+  - A banner card with art colours, cover, `jp · studio · year`, the Mincho title, and one sentence on what's available ("Six releases from three sources. The healthiest is SubsPlease's 1080p, and there's a full batch by Judas.").
+  - Under it: *AniList match 0.97*, `28 episodes · next Fri 23:00`, *Not this one? Pick series…* (F2 picker below 0.85), and *Follow*.
+  - Then one **quiet row**: text tabs *Everything / Episodes / Batches* with counts, sources as text toggles with a monogram ("from all · Nyaa (RSS) · Home Jackett · Hikari Index", amber dot = slow), and **Filters** with the active count. The filters drawer (quality, trusted groups, ≥ 100 seeders, sort, *Save search*) stays closed unless a filter is set or `?filters=1`.
+  - Releases are grouped beneath: "The whole season in one" (一括; manga "Whole volumes") and "Episode by episode" (話; manga 章). Rows are unchanged: source attribution, group, quality, size, seeders, age, SeaDex pill only when SeaDex is on. **Direct downloads** (F64/F66) follow in the same column; the Plan panel is on the right.
+- **Nothing found**: "Nothing for “zzz” in anime." Anime and manga live apart, so the buttons are *Look in manga*, *Find from a screenshot* and *Clear*.
+- **Routes and params kept**: `?q`, `qual`, `trusted`, `seed`, `sort`, `pick=1`, `safety=1`, `delay`, `plansort`. New: `kind=single|batch`, `src=<source id>`, `filters=1`. Running a saved search restores its filters. The search box is still a `div role=search` with Enter handling (no form).
+
+#### F33 · Require lock works (RC-11) · MVP
+The full contract is in **`security-profiles.md` §1**: the states (off → set + confirm → unlocked ⇄ locked; the PIN is needed to turn it off), auto-lock (`start` / `30s` / `1` / `5` / `15` / `never`), the PIN pad (taps and keyboard, a shake on a wrong PIN, backoff), the mocked passkey / Windows Hello, *Lock now* in the sidebar, ⌘K and the profile menu, and an opaque lock screen that hides everything including incognito series. Also there: Forgot PIN recovery through the OS, and storage (Argon2id hash in the OS keychain, Rust-owned state, IPC refuses library data while locked).
+
+#### F63 · Household profiles work (RC-11) · Polished
+The full contract is in **`security-profiles.md` §2**: the fields (name, avatar, optional PIN, kids/restricted with an age limit, hide NSFW, shared or separate library, tracker accounts and look per profile), Who's watching at launch with 2+ profiles, the profile menu in the sidebar footer, the editor (create / edit / delete), what switching does, the restricted Settings, and storage (`profiles`, `library_membership`, `profile_id` columns; `schema-v7-profiles-music-draft.sql`).
+
+#### F80 · Music on the anime series page · New · M · anime · Polished (Arc 11)
+**Value:** see and play a series' openings, endings and soundtrack where you already are, using the episodes you have. **Acceptance and data:** `music.md` §1–§3, §5. AnimeThemes.moe is an **opt-in metadata provider** (`music.animethemes`, off by default). Enten bundles no audio or video. It plays the theme inside the user's own files (chapters or an audio match), or a file or link they add, and otherwise links out. Same no-piracy stance as torrents and DDL.
+
+#### F81 · Theme playlists · New · M · anime · Polished (Arc 11)
+**Value:** your own opening / ending playlists. **Acceptance:** `music.md` §4: create, rename, delete with Undo, drag plus ↑/↓ reordering, shuffle and repeat, three auto-playlists, cover mosaics, `.m3u` export (local start/stop times, links never point at media) and a plain-text share list, all per profile. **Data:** `playlists`, `playlist_items`, `theme_likes`.
+
 ## 3. Network ledger (everything optional that leaves the device)
 
 All **off by default** unless noted; each is listed in Settings → Security & privacy → "Network services" with a switch and the exact data sent. This table also extends `SPEC-technical.md` §17.6.
@@ -424,6 +539,7 @@ All **off by default** unless noted; each is listed in Settings → Security & p
 | Service | Feature | What is sent | Default | Limits / terms (verified 2 Dec 2026 unless noted) |
 |---|---|---|---|---|
 | `graphql.anilist.co` | F2, F12, F28, F35, F48, F53–F55, F57; F52 (account) | ids, titles, list queries; no account unless connected | On (metadata) | 90 req/min nominal, docs currently warn of **30/min** while degraded; 429 + `Retry-After`. Terms: free for non-commercial use; **no use as backup/storage, no mass collection, no use in competing tracker services**; naming rules ("for AniList", never "AniList" alone) |
+| `api.animethemes.moe` | F80 | AniList id only (theme titles, artists, episode ranges; never media) | Off (opt-in, `music.animethemes`) | ≤ 1 req/s client-side, 7-day cache with ETag; public API, no key (verify limits before v1.0) |
 | `api.aniskip.com` | F42 | MAL id, episode number, episode length, IP | Off (asks on first use) | Community service, no published limit or SLA; client ≤ 1 req/s, caches 30 d / 7 d |
 | `api.trace.moe` | F56 | the image (downscaled, metadata stripped), IP | Off (confirm every upload) | Free: **100 searches/24 h per IP, 1 concurrent**, 100 req/min; 402/429/503 semantics as in F56; Patreon tiers raise it. Quota via `GET /me` |
 | SauceNAO | F56 manga | the image, the user's API key | Off, experimental | Free key reportedly ~100–150/day plus short-term limits (third-party reports, **unverified**) |
@@ -457,7 +573,7 @@ All keys are in `settings.schema.json` (new top-level objects: `accessibility`, 
 7. **F37 libmpv and FFmpeg licensing** (LGPL build only) gates F42–F47. F45 also needs an LGPL FFmpeg sidecar.
 8. **F49 upscaling** depends on Vulkan and model downloads; keep it optional and benchmarked.
 9. **F62 is large** (two remote APIs, path mapping, partial files); ship qBittorrent first.
-10. **Prototype is RC-06.** Every feature F1–F72 has a screen, dialog or state in `design/rc-06/` (RC-05 for unchanged screens; RC-05 alone covers F1–F63 in `design/rc-05/`) (see its README coverage table). Build the **MVP additions** (F3 Open in Enten and the drop-folder Inbox, F34 `.tachibk` import/export, F35 tracker list import, F36 Accessibility) to those screens in M02/M06; do not invent a new UI.
+10. **Prototype is RC-11.** Every feature F1–F81 has a screen, dialog or state in `design/rc-11/` (RC-10 / RC-09 / RC-08 / RC-07 / RC-06 / RC-05 for screens unchanged since; RC-06 alone covers F1–F72 and RC-05 F1–F63) (see its README coverage table). Build the **MVP additions** (F3 Open in Enten and the drop-folder Inbox, F34 `.tachibk` import/export, F35 tracker list import, F36 Accessibility) to those screens in M02/M06; do not invent a new UI.
 11. **Naming:** "Polished 1.0" and "v1.x" are phase labels; confirm the real version numbers before the first public build.
 12. **F65 sandbox cost and risk:** QuickJS in a worker process is the largest new item of v1.1 (≈ 4 wk). Sites that need logins, captchas or Cloudflare stay unsupported by design. Legal posture rests on shipping zero sources and never hosting a catalogue.
 13. **F64 file hosts:** host links expire and quotas vary; transfers store the page link and re-resolve on resume, never the tokenised URL.

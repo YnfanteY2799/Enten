@@ -1,25 +1,51 @@
-# MERGE-NOTES (v1.3.1 · 3 Dec 2026, America/Santo_Domingo)
+# MERGE-NOTES (v1.6 · 4 Dec 2026, America/Santo_Domingo)
 
-## v1.3.1 — repo progress re-sync (after v1.3 docs)
+## v1.6 — design RC-11: Search, a working lock and profiles, F80 Music, F81 theme playlists
 
-**Repo checked:** HEAD after `a097f04` / docs commit `aedee52` (3 Dec 2026). Docs package stays at **v1.3** (RC-08); this note only refreshes *where the code is*.
+**Repo:** not re-read for v1.6; last read-only check HEAD `a859ba1`. Nothing in Yassett's repo was touched.
 
-**App progress (milestone terms):**
-- **M00** partial — `rust-toolchain.toml`, zustand + TanStack Query present; CI workflow still deferred; some hygiene leftovers remain for later.
-- **M01 done** — sqlx migrations `0001`–`0004`, settings, keychain, `.enten-backup` export / staged import; backup harden (`StagingGuard`, atomic pending, launch rollback, `migrate!` version sync) in `a097f04`.
-- **M02 done** — `parse_title` IPC; ≥1000 anime/manga fixtures; harden for years-as-chapters, container vs codec extensions, `|` peeling, CJK/Hangul/fullwidth (`0bbdc55` on top of `a859ba1`).
-- **M03 next** — sources engine not started (no `src-tauri/src/sources/`, no librqbit, frontend still barely invokes core).
-- Settings page is still a placeholder route; theme/shell remain M06.
+**Asked (4 Dec 2026):** t57u "improve the Search page, to look more Enten like, also, make the Require lock and Profiles functions work in the demo, so I can see how it should work"; t58u "into the Anime details … see the ost, opening and endings … form their own opening/ending playlist".
 
-**Doc nits fixed in-tree with this note:** palette counts → **17 / 68 AA** everywhere that stated the current contract; `AGENTS.md` §3 "current repo" rewritten off the old scaffold snapshot. Historical sections below still describe the counts that were true *when that version shipped*.
+1. **Search (F1/F2/F67/F70)**: story-first hero (探), a match hero, grouped releases, quiet filters drawer. Routes and params are kept, plus new `kind`, `src` and `filters`. See `polished-features.md` §2.12.
+2. **F33 Require lock** and **F63 Profiles** work in the prototype; the contract is the new `security-profiles.md`.
+3. **New IDs F80 Music** and **F81 Theme playlists** (Polished, Arc 11); the contract is the new `music.md`. AnimeThemes.moe is an opt-in metadata provider with no bundled media, in line with the no-piracy stance. It was added to the network ledger.
+4. **Settings:** `security.autoLock`, `security.passkey` and `music.{animethemes,musicbrainz,detectInFiles,linkOut}`; `security.after` is deprecated.
+5. **Files:**
+   - New: `security-profiles.md`, `music.md`, `schema-v7-profiles-music-draft.sql`, `design/rc-11/`.
+   - Edited: `polished-features.md` (index, §2.12, ledger), `SPEC-technical.md` (1.6 header, F80/F81 rows), `settings.schema.json`, `SPEC.md`, `design-system.md`, `AGENTS.md` (rule 14), `README.md`, `OVERVIEW.md`, `ROADMAP-PHASES.md` §4.5, `ROADMAP-MVP.md`, `EXTENSIONS.md`.
+   - To stay under 25 MB, the RC-10 HTML and PNGs moved out to `/workspace/enten-docs-moved/rc-10/` (they're still in `enten-agent-docs-v1.5.zip`).
 
----
 
-# Earlier notes (v1.3 · 3 Dec 2026, America/Santo_Domingo)
+
+## v1.5 — design RC-10: Following, Library, Downloads, Home presets, welcome Continue fix
+
+**Repo:** not re-read for v1.5; last read-only check HEAD `a859ba1`. Nothing in Yassett's repo was touched.
+
+**Asked (4 Dec 2026, t56u):** "On the initial screen where the welcome is, I cannot click continue, please fix this, and also, let's improve the Following, Library, and the Downloads pages to look more Enten like, and then let's add a couple more Home Section presets."
+
+1. **F16 welcome Continue** — root cause: Continue was `type="submit"` and advanced in `onSubmit`; the app side viewer is a sandboxed iframe without `allow-forms`, which blocks form submission, so Continue did nothing (Back, a plain button, worked). Once fixed, `location.hash =` was also refused in the opaque-origin frame, so Open Enten and in-app links could not navigate. Fix: plain buttons calling `goForward()`, History-API navigation, guarded `replaceState`, storage with an in-memory fallback, Search and Add-repository no longer `<form>`s. `setup-check.mjs` gained a viewer scenario (sandboxed iframe 480×800 / 640×700 / 1280×800, `about:srcdoc` 640×560, `file://`): fails on RC-09 at step 0, passes on RC-10.
+2. **F5 Following → a week in ink**, **F6 Library → a bookshelf**, **F4 Downloads → a calm river** (design; same contracts, phases and routes). See `polished-features.md` §2.11.
+3. **F68**: five ready-made section types (`tonight_30`, `followed_week`, `finale_soon`, `ready_offline`, `unread_volumes`) with a preview gallery in the builder, plus Tonight / Offline layout presets (`home.md`).
+4. **Files:** `polished-features.md` §2.11 (new) and F68 presets line, `home.md` (registry), `SPEC.md` (v1.5 note, F68 line), `SPEC-technical.md` (v1.5 header, §3.5 rule, F68 row), `design-system.md` (RC-10 index + shared pieces + visual rules), `ROADMAP-PHASES.md` §4.4, `ROADMAP-MVP.md`, `AGENTS.md` (canonical RC-10, rule 13), `README.md`, `OVERVIEW.md`, `EXTENSIONS.md`, `design/rc-10/` (new). Size: RC-09 HTML and PNGs moved out to `/workspace/enten-docs-moved/rc-09/` (they stay in `enten-agent-docs-v1.4.zip`).
+
+
+
+## v1.4 — design RC-09: History, For you, Setup fixes
+
+**Repo:** not re-read for v1.4; last read-only check HEAD `a859ba1`. Nothing in Yassett's repo was touched.
+
+**Asked (4 Dec 2026):** "improve the History and For you screens too, make them feel and look Enten" (t54u); "the onboarding does not fully work, please fix this" (t55u).
+
+1. **F19 History → a journal** (design, same contract + phase): hero sentence for the week, resume card, "This time last year", day entries with a prose line, week cover strips, ink month rail. **F72** filters / pause / memories / CSV / clear move into one drawer. New settings `history.paused`, `history.memories`, `history.groupBy` (`settings.schema.json`).
+2. **F57 For you → an editorial shelf**: tonight's pick with reason chips, because / mood / people / rewatch / waiting-in-plan shelves, how picks are made; Plan and Not interested on every card; SeaDex still opt-in.
+3. **F16 Setup fixed** after a scripted click-through of RC-08: Skip was not clickable, tall steps were cut off with no scroll (phones and short laptops), Español changed nothing, Browse was dead, Back/Next and reloads lost choices, the summary was clipped, the palette step still said "five" and truncated names, and there was no Mihon import. All fixed in RC-09 and written as an acceptance list (`polished-features.md` §2.10; `SPEC-technical.md` §3.5).
+4. **Files:** `polished-features.md` §2.10 (new), `SPEC.md` (v1.4 note, Setup and History text), `SPEC-technical.md` (v1.4 header, §3.5, F19 row), `design-system.md` (RC-09 index + visual rules), `ROADMAP-PHASES.md` §4.3, `ROADMAP-MVP.md`, `AGENTS.md` (canonical RC-09, rule 12), `README.md`, `OVERVIEW.md`, `EXTENSIONS.md`, `settings.schema.json`.
+5. **Design:** `design/rc-09/` (HTML, README with coverage + Setup fixes, contrast-rc9 with the ink-tint surface, reduced PNGs). `design/rc-08/` keeps its HTML, README, contrast and palettes sheet; its other PNGs moved out of the package (they are in `enten-agent-docs-v1.3.zip`).
+
 
 ## v1.3 — Yassett's decisions + design RC-08
 
-**Repo:** not re-read for v1.3; last read-only check at that time was HEAD `a859ba1`. Nothing in Yassett's repo was touched for the v1.3 package write. See **v1.3.1** above for the later code re-sync.
+**Repo:** not re-read for v1.3; last read-only check HEAD `a859ba1`. Nothing in Yassett's repo was touched.
 
 **Decisions recorded (Yassett, 3 Dec 2026, t48u):**
 1. **Phases for F73–F79: accepted as suggested.** F73 SeaDex, F77 Calendar views, F78 Stats profile → v1.x Arc 7; F79 → Arc 4; F74 Season planner, F75 Franchise watch order → Polished Arc 11; F76 Filler/canon → Polished Arc 12 (badges + own marks may ship earlier in v1.x). `ROADMAP-PHASES.md` §4.1.

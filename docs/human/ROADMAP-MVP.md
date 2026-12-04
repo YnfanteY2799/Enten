@@ -73,9 +73,9 @@ gantt
 - search "frieren", see merged results with source tags, and hit **Get**, which really downloads it
 
 **Checklist**
-- [ ] Theme engine: Light/Dark/System × 17 palettes × mode inks (F12), contrast check in CI
+- [ ] Theme engine: Light/Dark/System × 11 palettes × mode inks (F12), contrast check in CI
 - [ ] App shell + mode switch + **collapsible sidebar** with ⌘/Ctrl+B (F17)
-- [ ] Setup, all six steps, with the `SetupBackground` slot (F16)
+- [ ] Setup, all six steps, with the `SetupBackground` slot (F16); passes the RC-09 acceptance list, the RC-10 embedding rule and (M14) the F33 lock contract in `security-profiles.md` §1 (`polished-features.md` §2.10–§2.11: Continue / Open Enten work inside a sandboxed iframe; Skip reachable, scrollable stage, EN/ES live, Browse, Back/Next/reload keep choices, Mihon import option, full summary), desktop and phone
 - [ ] Sources screen: installed, browse repos, add dialog, detail sheet, empty state (F14)
 - [ ] Search with filters and source chips (F1), series matching (F2)
 - [ ] librqbit wired up and the Downloads screen (F3, F4)
@@ -106,7 +106,7 @@ gantt
 **Checklist**
 - [ ] Library scanner + naming templates + sidecars (F6)
 - [ ] Series detail, both layouts (F7). Home spotlight lives in F32 (already in Episode 2); keep it feeling like the RC-03.1 hero (F9 art direction)
-- [ ] Smart Up Next (F26) and History (F19)
+- [ ] Smart Up Next (F26) and History (F19, the RC-09 journal)
 - [ ] Watch progress via mpv IPC, VLC HTTP and the MPC-HC web interface (F20)
 - [ ] Storage management: usage per series, auto-delete rules, trash (F21)
 - [ ] Themed backgrounds (Ambient) from the series art

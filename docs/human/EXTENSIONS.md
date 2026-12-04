@@ -2,7 +2,7 @@
 
 *How sources get made, how a community keeps them, and where the virus check actually belongs.*
 
-> **Companion to SPEC v1.3 · RC-08 · Dec 3, 2026 · owner: Yassett Jimenez** (v1.2: the Series page shows a direct source next to torrents, F79; see §11)
+> **Companion to SPEC v1.6 · RC-11 · Dec 4, 2026 · owner: Yassett Jimenez** (v1.2: the Series page shows a direct source next to torrents, F79; see §11)
 > This is the readable version of the extension model and the Safety Check. The contracts (manifest schema, repo index, CLI, WASM sketch) still live in **[SPEC-technical.md](../reference/SPEC-technical.md) §6 and §18** and **[schema/](../reference/schema/)**. When this file *refines* the spec, it says so, and [§9](#9-what-this-changes-in-the-spec) lists the sections to update.
 > Also: **[SPEC.md](SPEC.md)** · **[ROADMAP-MVP.md](ROADMAP-MVP.md)** · **[ROADMAP-POLISHED.md](ROADMAP-POLISHED.md)**
 > Agent-ready contracts and build order: **[../../AGENTS.md](../../AGENTS.md)** · `docs/reference/safety.md` · `docs/build/05-safety-check.md`

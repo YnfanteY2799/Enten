@@ -23,6 +23,11 @@ See also: `schema-v3-home.sql`, `ipc.md` (`home_*`), `design-system.md` (Home), 
 | `by_genre` | yes (F68) | Local library | `grid` | 6 | `config.genre` (genre or user tag). |
 | `because_you` | yes (F68) | Local library | `grid` | 6 | `config.seedSeriesId`; ranks by shared genres. Local only, not F57. |
 | `custom_filter` | yes (F68) | Local library query | `grid` | 6 | `config.filter` (below). A saved rule, not a saved list. |
+| `tonight_30` | yes (F68, v1.5) | Local library | `carousel` | 4 | Started, not finished; shortest commitment first. Phrase "2 episodes · ~48 min" (24 min/ep, 7 min/ch). |
+| `followed_week` | yes (F68, v1.5) | Local following + release dates | `grid` | 6 | Followed series with a release in the last 7 days. |
+| `finale_soon` | yes (F68, v1.5) | Local library + season/volume length | `list` | 4 | In progress, ≤ 3 units to the season (volume) end. Manga title "Volume ends soon". |
+| `ready_offline` | yes (F68, v1.5) | Local files | `grid` | 6 | Files on disk, not finished; most left first. |
+| `unread_volumes` | yes (F68, v1.5) | Local files | `carousel` | 5 | ≥ 9 unread chapters (≈ a volume) on disk; anime title "Unwatched batches" (≥ 6 episodes). |
 
 Layouts: `hero` (Spotlight only), `carousel`, `grid`, `list`. A block may switch among carousel / grid / list (not `hero` except on `hero` type). Resize of a block is Polished, not MVP.
 

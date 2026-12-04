@@ -12,7 +12,7 @@
 
 **Is not:** a streaming site, a hosted index, a social network, or an antivirus. It does not come with Nyaa or any other source. You (and later, a community) add those.
 
-**The look:** ink on washi, Mincho titles, seventeen palettes, motion from your LISS components. Not Netflix, not Spotify, not "AI SaaS".
+**The look:** ink on washi, Mincho titles, eleven palettes, motion from your LISS components. Not Netflix, not Spotify, not "AI SaaS".
 
 ---
 
@@ -22,7 +22,7 @@ Anime and Manga are separate worlds behind one switch. Each has its own library 
 
 ---
 
-## The screens (RC-08)
+## The screens (RC-11)
 
 Daily loop, in the sidebar (desktop) or the five-tab bar (mobile):
 
@@ -45,7 +45,7 @@ Below them: **Calendar** 暦 (week, month or season view in your time zone, coun
 
 Plus: Setup (first run, with Restore from backup), Series (the showpiece, with incognito, release preferences, storage, Get missing, and a **More** page for catch-up, the anime↔manga link, relations, characters, journal and group trust), the built-in player (skip intro, next-up, subtitles, clips, watch party), Reader (manga, with image tools and bookmarks), Settings (21 groups, including Accessibility, Drop folder & links, and Profiles & devices), **Import** (`.tachibk` and tracker lists), **Devices**, **Stats**, **For you**, the notification centre, the lock screen, household profiles, and ⌘/Ctrl+K.
 
-Click through them in `design/rc-08/enten-rc08.html`. Start at `#/Map`. Screenshots are in `design/rc-08/png/` (RC-07 PNGs moved out of the package to save space), and `design/rc-07/README.md` maps every feature (F1–F79) to a route, a screenshot and a phase. RC-04 and RC-03.1 stay as history (HTML only).
+Click through them in `design/rc-09/enten-rc09.html`. Start at `#/Map`. Screenshots are in `design/rc-09/png/` (RC-07 PNGs moved out of the package to save space), and `design/rc-07/README.md` maps every feature (F1–F79) to a route, a screenshot and a phase. RC-04 and RC-03.1 stay as history (HTML only).
 
 ---
 
@@ -53,7 +53,7 @@ Click through them in `design/rc-08/enten-rc08.html`. Start at `#/Map`. Screensh
 
 ```mermaid
 flowchart LR
-  UI["React UI\nRC-08 + LISS + Motion"]
+  UI["React UI\nRC-11 + LISS + Motion"]
   IPC["Tauri commands\nand events"]
   CORE["Rust core"]
   UI <--> IPC
@@ -195,7 +195,7 @@ flowchart TB
 - Safety is F31, in the app core, default level **Balanced**.
 - MVP player is an external app (mpv / IINA / VLC / MPC). The built-in libmpv player is F37 (v1.x) and gates F42–F47.
 - **docs v1.0 scope rule:** the MVP is F1–F36. F37–F63 are approved and specified (`docs/reference/polished-features.md`) but not scheduled; do not build them during the MVP.
-- Design is RC-08 (RC-03.1 look, every feature F1–F79 working; 17 palettes incl. Frieren / Journey and their Night variants, Akira, Akira Night; OLED; ink-tide mode flip). SeaDex is opt-in; filler data = own marks + user-added lists; QuickJS for script sources. Do not redesign mid-build.
+- Design is RC-11 (RC-03.1 look, every feature F1–F81 working; Search led by the series, a working app lock and household profiles, Music and theme playlists on anime; Following as a week in ink, Library as a bookshelf, Downloads as a calm river, five ready-made Home sections; History as a journal, For you as an editorial shelf, Setup fixed end to end; 17 palettes incl. Frieren / Journey and their Night variants, Akira, Akira Night; OLED; ink-tide mode flip). SeaDex is opt-in; filler data = own marks + user-added lists; QuickJS for script sources. Do not redesign mid-build.
 - Mihon compatibility (F34) is in the v0.9 spec (`docs/reference/mihon-compat.md`): shared IDs, `.tachibk` backups, repo index, tracker IDs. Enten does not run Mihon APKs. Use LISS motion components and `motion/react`. Do not add `tw-animate-css`.
 - Theme tokens live in `docs/reference/globals.css`.
 

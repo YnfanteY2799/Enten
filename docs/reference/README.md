@@ -14,7 +14,7 @@ These files are normative for a coding agent. The friendly docs in `docs/human/`
 | [schema-v4-polished-draft.sql](schema-v4-polished-draft.sql) | **Draft, not a migration:** tables for F37–F63 (every per-user table has `profile_id`) |
 | [home.md](home.md) | Configurable Home (F32) |
 | [settings.schema.json](settings.schema.json) | `settings.json` |
-| [globals.css](globals.css) | Theme tokens, seventeen palettes, no `tw-animate-css` |
+| [globals.css](globals.css) | Theme tokens, eleven palettes, no `tw-animate-css` |
 | [design-system.md](design-system.md) | Screens, LISS map, motion, PNG index |
 | [sources.md](sources.md) | Manifests, local import, RSS mappings; Nyaa as a local example only |
 | [safety.md](safety.md) | F31 Safety Check |

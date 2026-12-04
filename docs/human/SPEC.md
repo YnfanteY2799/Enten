@@ -2,7 +2,19 @@
 
 *An ensō (a circle drawn in one brush stroke) with a vermilion point in the middle. The circle is the loop of following a series; the point is the new episode or chapter that just landed.*
 
-> **Version 1.3 · design RC-08 (F1–F79, each with a clickable screen) · Dec 3, 2026 · owner: Yassett Jimenez**
+> **Version 1.6 · design RC-11 (F1–F81, each with a clickable screen) · Dec 4, 2026 · owner: Yassett Jimenez**
+
+> v1.6 (4 Dec):
+> - **Search** asks a question first ("What are you in the mood to watch?"), with your recent and saved searches as sentences and your Plan list beside them. Results lead with the series and a sentence about what's out there; releases are grouped beneath, and filters sit in a drawer.
+> - **Require lock** and **Profiles** now work in the prototype: set a PIN, lock now or after idle, unlock with the pad, the keyboard or Windows Hello, and use "Forgot PIN". Create kids or separate profiles; switching changes the library, history, follows, Continue and the theme.
+> - **New: Music (F80):** openings, endings and soundtrack on every anime series, with "Jump to OP in E5" for themes already in your files.
+> - **New: Theme playlists (F81):** your own opening/ending playlists, auto-playlists, shuffle/repeat and .m3u export.
+>
+> Song data comes from AnimeThemes.moe only if you turn it on. Enten never ships or downloads music.
+
+> v1.5 (4 Dec): **Following** reads like the week ahead ("Four stories air this week. Next, Frieren, in 13 h 40 min", a live countdown, the week as one ink stroke, and every rule written as a sentence you can tap). **Library** is a bookshelf: coloured spines with the Japanese title next to each cover, a brush progress line and one line of prose; the list view and bulk actions are unchanged. **Downloads** is calm: one sentence about what's arriving, the last minute of speed as a brush line, transfers as flowing ink with plain-words status, direct downloads next to torrents. **Home** gets five ready-made sections, each with a preview: Tonight's 30 minutes, New this week from Following, Season finale soon, Ready offline, Unread volumes (plus Tonight and Offline layouts). And **Continue on the Setup welcome works** in side viewers and embedded previews (it was blocked there because it relied on a form submit).
+
+> v1.4 (4 Dec): **History** becomes a journal you read (the week in a sentence, pick up where you stopped, "this time last year", days as ink entries; filters and CSV export tucked into one drawer), **For you** becomes a shelf with a reason on every pick (tonight's pick, because you finished…, by mood, the people behind it, waiting in your plan), and **Setup works end to end** (Skip, Español, Browse, Mihon import, Back/Next and reloads keep your choices, and it fits a phone). See `design/rc-09/README.md`.
 
 > v1.3 records your answers: the F73–F79 phases as suggested; **SeaDex stays off until you turn it on**; filler data from **your own marks and community lists you add**; **QuickJS** runs script sources. Still open: whether F67–F70 stay in the MVP. Design RC-08 redoes **Stats** as a story (your journey, the road of finished series, genre collages, season shelves, ink charts, stamps; every number still one click away; tracker differences in a drawer) and the **Calendar** (a week timeline with a now-line, art cards, cover month, poster season, a Today strip, a phone agenda). Switching Anime ⇄ Manga now plays a short **ink tide**. Four new themes: **Frieren Night, Journey Night, Akira, Akira Night** (17 in all).
 
@@ -35,7 +47,7 @@
 2. **No built-in sources.** Enten ships empty. You add repositories or RSS/Torznab feeds, Mihon-style. Enten hosts nothing and points nowhere.
 3. **Local-first.** No server and no accounts. Everything lives in one SQLite file on your disk, and secrets live in the OS keychain.
 4. **Sync with what you already use.** AniList, MyAnimeList or Kitsu keep your lists up to date as you watch and read.
-5. **Looks are a feature.** Light / Dark / System × 17 palettes, backgrounds tinted by each series' art, and motion everywhere (but calm).
+5. **Looks are a feature.** Light / Dark / System × 11 palettes, backgrounds tinted by each series' art, and motion everywhere (but calm).
 
 **Stack:** Tauri 2 · Rust core · librqbit (torrents) · React + TypeScript · the LISS animated components.
 
@@ -191,12 +203,14 @@ The prototype uses a hash router with deep links for every state (e.g. `#/source
 
 > **TL;DR** Six friendly steps over a night-time koi pond: welcome → pick a default mode → folders → look → sources (optional!) → done. Every step can be skipped, and you can rerun it from Settings.
 
-1. **ようこそ, welcome.** The ensō draws itself. There's also a "Restore from backup" link.
+1. **ようこそ, welcome.** The ensō draws itself. Pick **English or Español** (the whole flow switches at once). There's also a "Restore from backup" link.
 2. **Default mode:** Anime or Manga.
 3. **Folders:** one for anime, one for manga.
-4. **Look:** Light / Dark / System + the seventeen palettes, applied live to the whole app.
-5. **Sources (optional):** add a repository, paste a feed (with a live test), or "Skip for now".
-6. **Done:** a summary, then Home.
+4. **Look:** Light / Dark / System + the 17 palettes, applied live to the whole app.
+5. **Sources (optional):** add a repository, paste a feed (with a live test), import a Mihon / Aniyomi backup, or "Skip for now".
+6. **Done:** a summary (language, mode, look, folders, sources), then Home with everything applied.
+
+Back and Continue never lose what you picked, and a reload brings you back to the same step. On a phone the card scrolls, so nothing is ever cut off.
 
 The pond (koi circling; frogs hop in when the mouse sits still and scatter when it moves) is a **slot**: Yassett's real component drops in via `<SetupBackground component={…} />`. The pond stays dark in every theme, and only the card follows your look.
 
@@ -293,7 +307,7 @@ Title matching normalizes romanization (ou/ō/oo) and uses Jaro-Winkler against 
 - **Files you add by hand** are picked up and matched, never moved without asking.
 - **Library views:** anime gets a cover grid and manga a shelf list, with Watching/Reading · Finished · Up next.
 - **Storage management:** disk usage per series, "delete N days after watched/read", "keep the last N", never delete favourites, and a **Free up space** helper. Deleted files go to the OS trash.
-- **History:** everything you watched or read, by day. Pause it, clear it, or skip it per series with **incognito**.
+- **History:** a journal of everything you watched or read: the week in one sentence, a card to resume what you stopped half-way, one memory from this week last year, and each day as a short line ("Three episodes, mostly Frieren, late at night.") with its episodes or chapters. Switch to weeks for cover strips. Filters, CSV export, pause and clear live in one quiet drawer. Incognito is never written down.
 - **Security & privacy (F33):** lock Enten behind your fingerprint, face or a PIN after a few idle minutes; turn on **incognito** for a whole session (a badge shows while it's on); hide Enten's content in the app switcher; hide 18+ sources.
 - **Mihon compatibility (F34).** If you already use Mihon or Aniyomi, you can bring your library over — and write a backup those apps can read back. Sources with the same name get the same id, so mapping is automatic. Trackers keep progress in sync after the one-time import. Enten does not run their extensions.
 
@@ -468,9 +482,9 @@ A tiny taste:
 
 ## 16. Look and feel
 
-> **TL;DR** Editorial streaming app meets Japanese print. Light / Dark / System × seventeen palettes, each with an anime ink and a manga ink. Backgrounds take their colours from each series' art. Motion is everywhere, but it never shouts.
+> **TL;DR** Editorial streaming app meets Japanese print. Light / Dark / System × eleven palettes, each with an anime ink and a manga ink. Backgrounds take their colours from each series' art. Motion is everywhere, but it never shouts.
 
-**The seventeen palettes** (all 68 base × palette × mode combinations must pass WCAG AA; contrast: `design/rc-08/contrast-rc8.md`):
+**The eleven palettes** (all 44 base × palette × mode combinations must pass WCAG AA):
 
 | | Palette | Feels like | Anime ink · Manga ink |
 |---|---|---|---|
@@ -485,14 +499,8 @@ A tiny taste:
 | 東京ジャズ | **Tokyo Jazz**: dusk city plus brass | golden hour over the tracks | burnt orange · dusk indigo |
 | 東京ナイト | **Tokyo Night**: electric indigo & cyan LED | wet asphalt, neon | electric indigo · cyan |
 | 東京夜ジャズ | **Tokyo Jazz Night**: neon, brass, rainy blue | a late set in the rain | brass · rainy blue |
-| 葬送 | **Frieren**: soft lilac paper & forest teal | a quiet journey under clear skies | teal · antique gold |
-| 夜葬送 | **Frieren Night**: blue hour & moonlight | lilac fields after dusk | deep indigo · soft violet |
-| 旅路 | **Journey**: sky, meadow & packed earth | the road between villages | sky blue · sunset clay |
-| 夜旅路 | **Journey Night**: campfire under a dark sky | rest after the day's walk | pale sky · ember |
-| アキラ | **Akira**: neo-Tokyo neon on concrete | megacity daylight | signal crimson · steel |
-| 夜アキラ | **Akira Night**: wet asphalt & neon rain | the city after curfew | hot magenta · cyan |
 
-Jazz, the Tokyo family, and the scene-backed newer palettes may use a matching animated sidebar scene when one exists.
+The six newer palettes (Jazz and the Tokyo family) also have a matching animated sidebar scene.
 
 **Themed backgrounds:** behind every page sits a soft wash of the current series' key art, blurred, with colour blobs drifting from its palette, a veil for readability, and a touch of grain. Hover a different cover and it cross-fades. It's stronger on Home and Series, calmer elsewhere.
 
@@ -593,7 +601,7 @@ There's a strict Tauri capability allowlist (fs is scoped to the library roots +
 
 **Keeping track**
 - [ ] **F15 Sync:** AniList / MAL / Kitsu, mapping, conflicts, the tracking chip
-- [ ] **F19 History:** by day, with pause, clear and retention
+- [ ] **F19 History:** a journal by day (or week), resume, this time last year, pause, clear and retention (RC-09)
 - [ ] **F30 Per-series incognito:** no history, no trackers, local progress kept
 - [ ] **F33 Security & privacy:** app lock (biometrics or PIN, lock after N min), session incognito with a visible badge, hide content in the app switcher, hide 18+ sources
 
@@ -606,8 +614,8 @@ There's a strict Tauri capability allowlist (fs is scoped to the library roots +
 
 **The app itself**
 - [ ] **F10 Notifications** · **F11 Settings** (18 groups, incl. Security & privacy) · **F13 Keyboard** (⌘K, J/K, ⌘B)
-- [ ] **F12 Theming + mode:** Light/Dark/System × 17 palettes × 2 mode inks, all AA
-- [ ] **F16 Setup:** six skippable steps, restore from backup, run again
+- [ ] **F12 Theming + mode:** Light/Dark/System × 11 palettes × 2 mode inks, all AA
+- [ ] **F16 Setup:** six skippable steps, EN/ES, restore from backup, Mihon import, keeps your choices on Back and reload, run again
 - [ ] **F17 Collapsible sidebar:** rail, tooltips, ⌘/Ctrl+B, remembered
 - [ ] **F22 Self-update + logs:** signed Tauri updates, redacted log export
 - [ ] **F23 Languages:** English + Español, ICU messages
@@ -648,7 +656,7 @@ There's a strict Tauri capability allowlist (fs is scoped to the library roots +
 - [ ] **F54 Relation map** (M): what to watch next, in order
 - [ ] **F55 Characters and voice actors** (M): names and initials, not character art; a voice actor's other roles
 - [ ] **F56 Discover from a screenshot or panel** (M): anime via trace.moe; manga is experimental
-- [ ] **F57 Recommendations** (M): "because you finished X", worked out on your computer
+- [ ] **F57 Recommendations** (M): "because you finished X", worked out on your computer; a shelf where every pick says why (RC-09)
 - [ ] **F28 Seasonal chart with trailers, and `.ics` export** (extra on F28)
 
 **Polished 1.0: tools and platform**
@@ -661,7 +669,7 @@ There's a strict Tauri capability allowlist (fs is scoped to the library roots +
 
 **Added in v1.1 (3 Dec 2026)**
 - [ ] **F67 Your Plan to Watch / Read** (S, MVP): your list on Search, in your own order, with priority and *start the next one*
-- [ ] **F68 Home section builder** (S, MVP): add, rename, hide and reorder sections, with smart types (almost finished, by genre, because you liked…, custom filter) and presets
+- [ ] **F68 Home section builder** (S, MVP): add, rename, hide and reorder sections, with smart types (almost finished, by genre, because you liked…, custom filter) and preset (v1.5: five ready-made sections with previews: tonight's 30 minutes, new this week from Following, season finale soon, ready offline, unread volumes) and presets
 - [ ] **F69 OLED / true black** (S, MVP): pure black on every dark palette
 - [ ] **F70 Search filters** (MVP) and **saved searches that notify you** (v1.x)
 - [ ] **F64 Direct-download sources** (M, v1.x): sources that return file links instead of torrents
@@ -679,6 +687,8 @@ There's a strict Tauri capability allowlist (fs is scoped to the library roots +
 - [ ] **F78 Stats profile** (M, v1.x): local + AniList + MyAnimeList + Kitsu in one page, with the differences and a fix for each
 - [ ] **F79 Direct source on the series page** (S, v1.x): torrents or your JKAnime source, host links, progress inline
 - [ ] **Themes:** Frieren v2 and Journey 旅路 (light, dark and OLED)
+- [ ] **F80 Music** (M, Polished): openings, endings and OST on each anime series; play what's in your files, jump to the OP; AnimeThemes.moe if you opt in
+- [ ] **F81 Theme playlists** (M, Polished): your own OP/ED playlists, auto-playlists, shuffle/repeat, .m3u export, per profile
 
 <details><summary>The nerdy details</summary>
 
@@ -712,7 +722,7 @@ Every F-entry has measurable acceptance criteria, e.g. F18 "export → wipe → 
 | **Torznab** | The feed standard spoken by Jackett and Prowlarr. |
 | **Infohash** | A torrent's fingerprint, used to merge duplicates. |
 | **Tracker (sync)** | AniList, MAL or Kitsu. Your watch/read list online. |
-| **Palette** | One of the seventeen colour themes (Shu … Tokyo Jazz Night, Frieren, Frieren Night, Journey, Journey Night, Akira, Akira Night). |
+| **Palette** | One of the eleven colour themes (Shu, Ai, Matcha, Sakura, Kinzumi, Jazz, Jazz Night, Tokyo, Tokyo Jazz, Tokyo Night, Tokyo Jazz Night). |
 | **Ink** | A palette's accent colour. There's one per mode. |
 | **Ensō 円相** | The one-stroke circle in the logo. |
 
