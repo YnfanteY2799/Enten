@@ -346,7 +346,7 @@ A table view (cover, title, progress, year, genres) with multi-select and bulk: 
 #### F72 · History filters + CSV export · Extends F19 · S · both · v1.x (Arc 7)
 Filter history by time (today / this week / all) and state (finished / unfinished); export the filtered rows as CSV to a local file. Incognito entries are never exported.
 
-**Palette (no new ID):** F12 gains **Frieren 葬送** (light + dark), making 12 palettes / 48 AA combinations (v1.2: 13 / 52, see §2.9).
+**Palette (no new ID):** F12 gains **Frieren 葬送** (light + dark), making 12 palettes / 48 AA combinations at v1.1 (v1.2: 13 / 52 with Journey; **v1.3 / RC-08: 17 / 68**, see §2.9).
 
 ### 2.9 Docs v1.2 additions (3 Dec 2026): F73–F79
 

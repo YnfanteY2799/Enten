@@ -73,7 +73,7 @@ gantt
 - search "frieren", see merged results with source tags, and hit **Get**, which really downloads it
 
 **Checklist**
-- [ ] Theme engine: Light/Dark/System × 11 palettes × mode inks (F12), contrast check in CI
+- [ ] Theme engine: Light/Dark/System × 17 palettes × mode inks (F12), contrast check in CI
 - [ ] App shell + mode switch + **collapsible sidebar** with ⌘/Ctrl+B (F17)
 - [ ] Setup, all six steps, with the `SetupBackground` slot (F16)
 - [ ] Sources screen: installed, browse repos, add dialog, detail sheet, empty state (F14)

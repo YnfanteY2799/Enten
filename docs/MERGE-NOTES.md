@@ -1,8 +1,25 @@
-# MERGE-NOTES (v1.3 · 3 Dec 2026, America/Santo_Domingo)
+# MERGE-NOTES (v1.3.1 · 3 Dec 2026, America/Santo_Domingo)
+
+## v1.3.1 — repo progress re-sync (after v1.3 docs)
+
+**Repo checked:** HEAD after `a097f04` / docs commit `aedee52` (3 Dec 2026). Docs package stays at **v1.3** (RC-08); this note only refreshes *where the code is*.
+
+**App progress (milestone terms):**
+- **M00** partial — `rust-toolchain.toml`, zustand + TanStack Query present; CI workflow still deferred; some hygiene leftovers remain for later.
+- **M01 done** — sqlx migrations `0001`–`0004`, settings, keychain, `.enten-backup` export / staged import; backup harden (`StagingGuard`, atomic pending, launch rollback, `migrate!` version sync) in `a097f04`.
+- **M02 done** — `parse_title` IPC; ≥1000 anime/manga fixtures; harden for years-as-chapters, container vs codec extensions, `|` peeling, CJK/Hangul/fullwidth (`0bbdc55` on top of `a859ba1`).
+- **M03 next** — sources engine not started (no `src-tauri/src/sources/`, no librqbit, frontend still barely invokes core).
+- Settings page is still a placeholder route; theme/shell remain M06.
+
+**Doc nits fixed in-tree with this note:** palette counts → **17 / 68 AA** everywhere that stated the current contract; `AGENTS.md` §3 "current repo" rewritten off the old scaffold snapshot. Historical sections below still describe the counts that were true *when that version shipped*.
+
+---
+
+# Earlier notes (v1.3 · 3 Dec 2026, America/Santo_Domingo)
 
 ## v1.3 — Yassett's decisions + design RC-08
 
-**Repo:** not re-read for v1.3; last read-only check HEAD `a859ba1`. Nothing in Yassett's repo was touched.
+**Repo:** not re-read for v1.3; last read-only check at that time was HEAD `a859ba1`. Nothing in Yassett's repo was touched for the v1.3 package write. See **v1.3.1** above for the later code re-sync.
 
 **Decisions recorded (Yassett, 3 Dec 2026, t48u):**
 1. **Phases for F73–F79: accepted as suggested.** F73 SeaDex, F77 Calendar views, F78 Stats profile → v1.x Arc 7; F79 → Arc 4; F74 Season planner, F75 Franchise watch order → Polished Arc 11; F76 Filler/canon → Polished Arc 12 (badges + own marks may ship earlier in v1.x). `ROADMAP-PHASES.md` §4.1.

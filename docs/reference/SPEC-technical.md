@@ -157,7 +157,7 @@ One page, two layouts. Both share: the ambient backdrop at **hero** strength (§
 Route `#/Setup`. Shown once (`setupDone` in prefs) after the splash, skippable, and always reachable at `#/Setup`.
 - **Background:** the `SetupBackground` slot (below), full screen, always a dark night pond, in light mode too. Only the centre card follows the chosen theme and palette, so the pond keeps its contrast and the card shows the "look" step's choice live. A radial dark well sits behind the card so text stays AA over moving koi.
 - **Card:** 540 px, `bg-card`, 28 px radius, LISS `FormStepper` (`strategy="custom"`, `animation="blur"` + `blurHero`, `segmented` indicator, Continue / Back / **Open Enten**).
-- **Steps:** 1 ようこそ welcome (ensō draws) → 2 default mode (two cards inked with each mode's colour, 動 / 画 watermarks) → 3 download folders (one per mode) → 4 look: Light / Dark / System + the eleven palettes, applied to the whole app live → 5 sources (optional): add a repository, paste a feed with a live test, or skip (§6.6) → 6 done: summary, then Home.
+- **Steps:** 1 ようこそ welcome (ensō draws) → 2 default mode (two cards inked with each mode's colour, 動 / 画 watermarks) → 3 download folders (one per mode) → 4 look: Light / Dark / System + the seventeen palettes, applied to the whole app live → 5 sources (optional): add a repository, paste a feed with a live test, or skip (§6.6) → 6 done: summary, then Home.
 - **Slot API** (`src/app/setup/SetupBackground.tsx`):
 ```ts
 export type SetupBackgroundProps = {

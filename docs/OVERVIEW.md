@@ -12,7 +12,7 @@
 
 **Is not:** a streaming site, a hosted index, a social network, or an antivirus. It does not come with Nyaa or any other source. You (and later, a community) add those.
 
-**The look:** ink on washi, Mincho titles, eleven palettes, motion from your LISS components. Not Netflix, not Spotify, not "AI SaaS".
+**The look:** ink on washi, Mincho titles, seventeen palettes, motion from your LISS components. Not Netflix, not Spotify, not "AI SaaS".
 
 ---
 

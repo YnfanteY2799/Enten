@@ -29,7 +29,7 @@ The app looks like Enten before more screens are filled in: correct FOUC-free th
 7. Splash animation (ensō). Setup with LISS FormStepper and `SetupBackground`. Persist `setupDone`.
 8. Command palette (LISS) with nav, mode, appearance, collapse sidebar, "Sources", "Sync".
 9. Settings → Appearance (live MiniApp + eleven swatches). Settings → Safety controls can be a simple group already (level + scan toggle) bound to `settings.safety`.
-10. Add `tools/check-contrast.ts` for the 44 combinations (11 palettes × 2 bases × 2 modes); run in CI (CI is deferred until after the MVP, so run it locally until then).
+10. Add `tools/check-contrast.ts` for the 68 combinations (17 palettes × 2 bases × 2 modes); run in CI (CI is deferred until after the MVP, so run it locally until then).
 11. Copy LISS animated components into `src/components/ui/animated/` if they are not already there. Do not change their behaviour.
 
 ## Acceptance criteria

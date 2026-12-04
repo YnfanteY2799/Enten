@@ -159,7 +159,8 @@ type Mode = "anime" | "manga";
 type ThemeBase = "light" | "dark" | "system";
 type PaletteId =
   | "shu" | "ai" | "matcha" | "sakura" | "kinzumi"
-  | "jazz" | "jazz-night" | "tokyo" | "tokyo-jazz" | "tokyo-night" | "tokyo-jazz-night";
+  | "jazz" | "jazz-night" | "tokyo" | "tokyo-jazz" | "tokyo-night" | "tokyo-jazz-night"
+  | "frieren" | "frieren-night" | "journey" | "journey-night" | "akira" | "akira-night";
 type SafetyLevel = "strict" | "balanced" | "off";
 
 interface ParsedRelease {

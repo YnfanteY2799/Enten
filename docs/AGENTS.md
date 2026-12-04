@@ -29,8 +29,8 @@ MUST:
 5. **Secrets stay in the OS keychain.** Never write tokens or API keys to SQLite, `settings.json`, logs, or crash reports. Store only a `secret_ref`.
 6. **Design-first.** Match RC-08 (same look as RC-03.1 / RC-04). Use the owner's LISS animated components (copy them into the repo if needed). Do not change LISS component behaviour.
 7. **Motion is `motion/react` only.** MUST NOT add or import `tw-animate-css`.
-8. **Theme tokens** come from `docs/reference/globals.css` (already missing `tw-animate-css`; includes all eleven palettes). Copy into the app as `src/css/globals.css` (replace the current theme file; the repo's file is currently `src/css/app.css`, imported as `@/css/app.css`, so keep that lowercase name if you do not rename it).
-9. **Accessibility.** All 44 base × palette × mode combinations (11 palettes × 2 bases × 2 modes) MUST pass WCAG AA. Honour `prefers-reduced-motion` (instant sidebar, no bloom, no ambient drift, no `--primary` fade).
+8. **Theme tokens** come from `docs/reference/globals.css` (already missing `tw-animate-css`; includes all **17** palettes). Copy into the app as `src/css/globals.css` (replace the current theme file; the repo's file is currently `src/css/app.css`, imported as `@/css/app.css`, so keep that lowercase name if you do not rename it).
+9. **Accessibility.** All **68** base × palette × mode combinations (17 palettes × 2 bases × 2 modes) MUST pass WCAG AA. Honour `prefers-reduced-motion` (instant sidebar, no bloom, no ambient drift, no `--primary` fade).
 10. **IP rules.** No official service logos (Nyaa, MAL, AniList, Kitsu, etc.). No copyrighted character art in the product UI; the characters strip uses initials + a silhouette. Mock data only in tests and screenshots you generate.
 11. **Safety is core (F31).** Extensions MUST NOT scan or touch downloaded files. The Safety Check runs for every source.
 12. **Do not invent APIs** for Windows Defender, AMSI, Gatekeeper, ClamAV, or Play Protect. Use only what `docs/reference/safety.md` specifies.
@@ -41,20 +41,20 @@ MUST:
 
 ## 3. Current repo — start from this state
 
-Observed in a copy of this repo (scaffold stage):
+Observed 3 Dec 2026 (after M01/M02; see `MERGE-NOTES.md` v1.3.1):
 
 | Area | State | Required action |
 |---|---|---|
-| Stack | Tauri 2, Bun, React 19, Vite 8, Tailwind v4 via `@tailwindcss/vite`, `react-router`, `motion` | Keep |
-| Rust | `src-tauri` is the template; `greet` only; no sqlx, no librqbit, no keychain | Milestone 01+ |
-| Theme | `index.html` reads `localStorage.theme` and sets `data-theme`; `ThemeProvider` uses `appTheme`; CSS reacts to `.dark`; first paint is always light; `data-mode` is never set; System does not follow OS changes; fonts not loaded | Milestone 06, after foundation. Do not "fix" theme by inventing a third storage key. Use the contract in §6 of this file. |
-| Deps | `react-query` v3 unused; `@loadable/component` unused; zustand missing; Biome file present but not in `package.json`, preset `"none"`, points at missing `styles.css` (real file is `App.css` / will become `globals.css`) | Milestone 00 |
-| Router | Created inside `App()` (will reset on re-render) | Module-level **hash** router (`createHashRouter`) |
-| Toolchain | No `rust-toolchain.toml`; Tauri 2.12.x needs Rust **1.90+** | Milestone 00 |
-| Window | Title still a template string; `csp` is `null`; `productName` is `enten-app` | Milestone 00 |
+| Stack | Tauri 2, Bun, React 19, Vite 8, Tailwind v4 via `@tailwindcss/vite`, hash router, `motion` | Keep |
+| Rust | sqlx + migrations `0001`–`0004`, settings, keychain, backup, title parser + `parse_title` IPC | **Milestone 03** (sources). No librqbit yet (M04) |
+| Theme | Still scaffold FOUC / `appTheme` / no `data-mode`; tokens not yet from `globals.css` (17 palettes) | Milestone 06 — do not invent a third storage key; use §6 |
+| Frontend IPC | Almost none; Settings page is a placeholder | Wire from M06/M07 onward |
+| Deps | zustand + `@tanstack/react-query` v5 present; Biome / leftover unused deps may still need M00 cleanup | Finish remaining Milestone 00 items when convenient |
+| Toolchain | `rust-toolchain.toml` present (≥ 1.90) | Keep |
+| Window / product | Check `tauri.conf` vs `productName` `Enten` / title | Finish any leftover Milestone 00 |
 | Splash | Placeholder text | Milestone 06 |
-| Tests / CI | None | Milestone 00 scaffolds them |
-| `asciiEnten/` | Koi-pond component | Wire into `SetupBackground` in Milestone 06 (rename `AsciiSharks` export if needed; keep the slot swappable) |
+| Tests / CI | Rust unit + fixture tests exist; CI workflow still deferred | Keep deferred until after MVP |
+| `asciiEnten/` | Koi-pond component | Wire into `SetupBackground` in Milestone 06 |
 
 ---
 

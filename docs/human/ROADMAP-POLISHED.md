@@ -54,7 +54,7 @@ gantt
 - [ ] Motion audit: one timing language, nothing over 900 ms, and reduced motion is perfect
 - [ ] All 44 palette combinations re-checked on the new screens; empty and error states for every list
 
-**Done when:** a "screenshot every screen × mode × light/dark × 11 palettes" run has zero visual bugs and AA contrast everywhere.
+**Done when:** a "screenshot every screen × mode × light/dark × 17 palettes" run has zero visual bugs and AA contrast everywhere.
 
 ---
 
