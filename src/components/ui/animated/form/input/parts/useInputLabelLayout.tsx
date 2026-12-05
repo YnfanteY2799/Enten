@@ -1,16 +1,16 @@
-import {
-	estimateLabelWidthPx,
-	getOutsideLabelFloatAnimate,
-	getOutsideLabelRestAnimate,
-	getOutsideLabelX,
-	INLINE_START_ADDON_RESERVE_PX,
-	LEFT_LABEL_LAYOUT,
-	OUTSIDE_LABEL_LAYOUT,
-	resolveInputSize,
-	type InputSize,
-} from "@/components/ui/animated/form/input/shared/input-shared.ts";
 import TextShimmer from "@/components/ui/animated/surface/text/Shimmer.tsx";
 import { useMemo, type CSSProperties, type ReactNode } from "react";
+import {
+	INLINE_START_ADDON_RESERVE_PX,
+	getOutsideLabelFloatAnimate,
+	getOutsideLabelRestAnimate,
+	estimateLabelWidthPx,
+	OUTSIDE_LABEL_LAYOUT,
+	LEFT_LABEL_LAYOUT,
+	resolveInputSize,
+	getOutsideLabelX,
+	type InputSize,
+} from "@/components/ui/animated/form/input/shared/input-shared.ts";
 
 import type { FormControlState } from "@/components/ui/animated/form/addons/form-control-state.ts";
 import type { TargetAndTransition } from "motion/react";

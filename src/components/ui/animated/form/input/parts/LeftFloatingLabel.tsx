@@ -1,14 +1,14 @@
-import {
-	MOTION_TRANSITION,
-	REDUCED_JUMP,
-	OUTSIDE_LABEL_FLOAT_CLASS,
-	OUTSIDE_LABEL_REST_CLASS,
-	type InputSize,
-} from "@/components/ui/animated/form/input/shared/input-shared.ts";
 import { getFieldLabelStateClass, type FormControlState } from "@/components/ui/animated/form/addons/form-control-state.ts";
 import { memo, useMemo, type ReactNode } from "react";
 import { cn } from "@/utils/functions/helpers.ts";
 import { m } from "motion/react";
+import {
+	OUTSIDE_LABEL_FLOAT_CLASS,
+	OUTSIDE_LABEL_REST_CLASS,
+	MOTION_TRANSITION,
+	REDUCED_JUMP,
+	type InputSize,
+} from "@/components/ui/animated/form/input/shared/input-shared.ts";
 
 import type { UseMeasureRef } from "@/types/hooks.ts";
 
