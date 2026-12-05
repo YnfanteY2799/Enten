@@ -65,12 +65,12 @@ export default function CommandPaletteList(props: CommandPaletteListProps): Reac
 
 	return (
 		<>
+			{/* ponytail: motion 15.0.1 crashes (isCorrecting read of undefined.x) when popLayout + list layout="size" + row layout="position" run together on filter exits. Drop list size layout; keep popLayout + row position. */}
 			<m.div
 				ref={listRef}
 				id={`${uid}-list`}
 				role="listbox"
 				aria-label={listLabel}
-				layout={layoutRows ? "size" : false}
 				layoutScroll={layoutRows}
 				transition={{ layout: filterLayout }}
 				className={cn(
