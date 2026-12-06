@@ -1,0 +1,215 @@
+import { SPRING_SNAPPY } from "@/components/ui/animated/shared/motion-presets.ts";
+import { RadioGroup } from "@base-ui/react/radio-group";
+import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { cn } from "@/utils/functions/helpers.ts";
+import { Radio } from "@base-ui/react/radio";
+import { m, useReducedMotion } from "motion/react";
+
+import type { KeyboardEvent, ReactNode } from "react";
+
+export type SegmentedOption<T extends string = string> = {
+	value: T;
+	label: ReactNode;
+	disabled?: boolean;
+};
+
+export type SegmentedSize = "sm" | "md";
+
+export type SegmentedProps<T extends string = string> = {
+	options: Array<SegmentedOption<T>>;
+	value?: T;
+	defaultValue?: T;
+	onValueChange?: (value: T) => void;
+	/** Accessible name when no visible label is tied to the group. */
+	"aria-label"?: string;
+	"aria-labelledby"?: string;
+	disabled?: boolean;
+	name?: string;
+	className?: string;
+	/** `sm` matches the compact RC-13 chrome (32 px pills). @default `"sm"` */
+	size?: SegmentedSize;
+};
+
+type ThumbBox = { x: number; y: number; width: number; height: number };
+
+const SIZE_CLASS: Record<SegmentedSize, { group: string; item: string }> = {
+	sm: { group: "p-[3px]", item: "h-8 px-3.5 text-[13px]" },
+	md: { group: "p-1", item: "h-9 px-4 text-sm" },
+};
+
+function readThumbBox(host: HTMLElement, value: string): ThumbBox | null {
+	const item = host.querySelector<HTMLElement>(`:scope > [data-segmented-value="${CSS.escape(value)}"]`);
+	if (!item) return null;
+	return { x: item.offsetLeft, y: item.offsetTop, width: item.offsetWidth, height: item.offsetHeight };
+}
+
+function SegmentedThumb({ box, animate }: { box: ThumbBox; animate: boolean }): ReactNode {
+	return animate ? (
+		<m.span
+			aria-hidden
+			layout
+			initial={false}
+			style={{ x: box.x, y: box.y, width: box.width, height: box.height, borderRadius: 9999 }}
+			transition={SPRING_SNAPPY}
+			className="pointer-events-none absolute top-0 left-0 z-0 rounded-full bg-foreground"
+		/>
+	) : (
+		<span
+			aria-hidden
+			className="pointer-events-none absolute top-0 left-0 z-0 rounded-full bg-foreground"
+			style={{ transform: `translate(${String(box.x)}px, ${String(box.y)}px)`, width: box.width, height: box.height }}
+		/>
+	);
+}
+
+/**
+ * A compact radio group with a sliding thumb: one choice among a short list, like "All at once / In order".
+ *
+ * Trap: arrow keys snap the thumb with no spring. This is a frequent keyboard action, so animating it would lag behind the hand.
+ * The thumb is measured from the selected option, not shared layout, so two groups on one screen never steal each other's pill.
+ *
+ * @example
+ * ```tsx
+ * <Segmented
+ *   aria-label="Search asks"
+ *   value={searchAsks}
+ *   onValueChange={setSearchAsks}
+ *   options={[
+ *     { value: "all", label: "All at once" },
+ *     { value: "ordered", label: "In order" },
+ *   ]}
+ * />
+ * ```
+ */
+export default function Segmented<T extends string>({
+	options,
+	value,
+	defaultValue,
+	onValueChange,
+	"aria-label": ariaLabel,
+	"aria-labelledby": ariaLabelledBy,
+	disabled = false,
+	name,
+	className,
+	size = "sm",
+}: SegmentedProps<T>): ReactNode {
+	// Refs
+	const hostRef = useRef<HTMLDivElement | null>(null);
+	const inputRef = useRef<"pointer" | "keyboard">("pointer");
+
+	// State
+	const [box, setBox] = useState<ThumbBox | null>(null);
+	const [animateThumb, setAnimateThumb] = useState<boolean>(false);
+
+	// Hooks
+	const reduce = Boolean(useReducedMotion());
+
+	// Constants
+	const selected = value ?? defaultValue ?? options[0]?.value;
+	const metrics = SIZE_CLASS[size];
+
+	// Functions
+	function measure(): void {
+		const host = hostRef.current;
+		if (!host || selected === undefined) return;
+		const next = readThumbBox(host, selected);
+		if (!next) return;
+		setBox((prev) => (prev && prev.x === next.x && prev.y === next.y && prev.width === next.width && prev.height === next.height ? prev : next));
+	}
+
+	function markPointer(): void {
+		inputRef.current = "pointer";
+	}
+
+	function markKeyboard(event: KeyboardEvent<HTMLDivElement>): void {
+		if (
+			event.key === "ArrowLeft" ||
+			event.key === "ArrowRight" ||
+			event.key === "ArrowUp" ||
+			event.key === "ArrowDown" ||
+			event.key === "Home" ||
+			event.key === "End"
+		) {
+			inputRef.current = "keyboard";
+		}
+	}
+
+	function handleValueChange(next: T): void {
+		setAnimateThumb(!reduce && inputRef.current === "pointer");
+		onValueChange?.(next);
+	}
+
+	// Dependant Hooks
+	const measureEvent = useEffectEvent(measure);
+
+	// Effects
+	useLayoutEffect(() => {
+		if (selected === undefined) return;
+		measureEvent();
+	}, [selected]);
+
+	useLayoutEffect(() => {
+		const host = hostRef.current;
+		if (!host) return;
+
+		const resize = new ResizeObserver(() => {
+			measureEvent();
+		});
+
+		function observeItems(): void {
+			const root = hostRef.current;
+			if (!root) return;
+			resize.disconnect();
+			resize.observe(root);
+			for (const item of root.querySelectorAll("[data-segmented-value]")) resize.observe(item);
+		}
+
+		observeItems();
+		const mutation = new MutationObserver(observeItems);
+		mutation.observe(host, { childList: true });
+		return () => {
+			resize.disconnect();
+			mutation.disconnect();
+		};
+	}, []);
+
+	return (
+		<RadioGroup
+			ref={hostRef}
+			name={name}
+			value={value}
+			disabled={disabled}
+			defaultValue={defaultValue}
+			aria-label={ariaLabel}
+			aria-labelledby={ariaLabelledBy}
+			onKeyDown={markKeyboard}
+			onPointerDown={markPointer}
+			onValueChange={(next) => {
+				if (typeof next === "string") handleValueChange(next as T);
+			}}
+			className={cn("relative inline-flex rounded-full border border-border bg-background/50", metrics.group, className)}
+		>
+			{box ? <SegmentedThumb box={box} animate={animateThumb && !reduce} /> : null}
+			{options.map((option) => {
+				const active = option.value === selected;
+				return (
+					<Radio.Root
+						key={option.value}
+						value={option.value}
+						disabled={option.disabled}
+						data-segmented-value={option.value}
+						className={cn(
+							"relative z-10 inline-flex cursor-pointer items-center justify-center rounded-full font-medium whitespace-nowrap outline-none",
+							"focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+							"data-disabled:cursor-not-allowed data-disabled:opacity-40",
+							active ? "text-background" : "text-muted-foreground hover:text-foreground",
+							metrics.item,
+						)}
+					>
+						{option.label}
+					</Radio.Root>
+				);
+			})}
+		</RadioGroup>
+	);
+}
