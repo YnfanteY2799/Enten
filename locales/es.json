@@ -1,0 +1,10 @@
+{
+	"sources.eyebrow.anime": "Fuentes de anime",
+	"sources.eyebrow.manga": "Fuentes de manga",
+	"sources.title": "Fuentes",
+	"sources.add": "Añadir fuente",
+	"sources.hero.shipNone": "Enten no incluye fuentes. Todas las de aquí las añadiste tú, o vinieron de un repositorio en el que decidiste confiar.",
+	"sources.hero.searchOrdered": "La búsqueda las consulta en orden y se detiene en la primera que tenga el título.",
+	"sources.hero.searchAll": "La búsqueda consulta todas a la vez; este orden solo desempata.",
+	"sources.hero.lastCheck": "Última comprobación: {when}."
+}
