@@ -1,14 +1,14 @@
-import { SIZES, toneCheckedIconClass, toneCheckedTrackClass, type SwitchSize, type SwitchTone } from "@/components/ui/animated/form/switch/utils/switch-shared";
-import { DEFAULT_SWITCH_MOTION, SWITCH_MOTION, type SwitchMotion } from "@/components/ui/animated/form/switch/utils/switch-motion";
+import { DEFAULT_SWITCH_MOTION, type SwitchMotion } from "@/components/ui/animated/form/switch/utils/switch-motion.ts";
+import { deriveSwitchView, resolveSwitchChecked } from "@/components/ui/animated/form/switch/utils/switch-derive.ts";
+import type { SwitchSize, SwitchTone } from "@/components/ui/animated/form/switch/utils/switch-shared.ts";
 import { SwitchFieldChrome } from "@/components/ui/animated/form/switch/parts/SwitchFieldChrome.tsx";
+import { SwitchControl } from "@/components/ui/animated/form/switch/parts/SwitchControl.tsx";
 import useFormControlState from "@/components/ui/animated/form/addons/use-form-control-state.ts";
 import { toggleOffSound, toggleOnSound } from "@/utils/sound/sounds/toggle.ts";
-import { useEffect, useId, useState, type ReactNode, type Ref } from "react";
-import Loader from "@/components/ui/animated/Icons/loaders/index.tsx";
+import { useId, useState, type ReactNode, type Ref } from "react";
 import useControlledState from "@/utils/hooks/useControlledState.ts";
-import { m, MotionConfig, useReducedMotion } from "motion/react";
+import { MotionConfig, useReducedMotion } from "motion/react";
 import { useSound } from "@/utils/sound/index.tsx";
-import { cn } from "@/utils/functions/helpers.ts";
 
 import type { FormControlState } from "@/components/ui/animated/form/addons/form-control-state.ts";
 
@@ -133,41 +133,45 @@ export function Switch(props: SwitchProps): ReactNode {
 
 	// State
 	const [isPressed, setIsPressed] = useState<boolean>(false);
-	const [shake, setShake] = useState<boolean>(false);
 
 	// Hooks
 	const generatedId = useId();
 	const reduce = useReducedMotion();
 	const playOn = useSound(toggleOnSound, { enabled: sound });
 	const playOff = useSound(toggleOffSound, { enabled: sound });
-	const prefersReducedMotion = Boolean(reduce);
 
 	// Constants
-	const id = idProp ?? generatedId;
-	const descriptionId = description ? `${id}-description` : undefined;
-	const errorId = `${id}-error`;
-	const successId = `${id}-success`;
-	const metrics = SIZES[size];
-	const motion = SWITCH_MOTION[motionPreset];
-	const staticMotion = reduce || motionPreset === "none";
-	const resolvedChecked = checkedProp ?? (typeof value === "boolean" ? value : undefined);
+	const resolvedChecked = resolveSwitchChecked(checkedProp, value);
 	const validationInvalid = invalid || ariaInvalidProp === true;
+
+	// Dependant Hooks
 	const { effectiveState, isBusy, dismissSuccessOnEdit } = useFormControlState({
 		state: stateProp,
 		validationInvalid,
 		onStateChange,
 	});
-	const busy = loading || isBusy;
-	const canInteract = !disabled && !busy && !readOnly;
-	const squish = canInteract && isPressed && !staticMotion;
-	const accessibleName = ariaLabel ?? (typeof label === "string" ? label : undefined);
-	const showError = effectiveState === "error" && Boolean(errorMessage);
-	const showSuccess = effectiveState === "success" && Boolean(successMessage);
-	const ariaInvalid = effectiveState === "error" ? true : ariaInvalidProp;
-	const ariaDescribedBy =
-		[ariaDescribedByProp, descriptionId, showError ? errorId : undefined, showSuccess ? successId : undefined].filter(Boolean).join(" ") || undefined;
-
-	// Dependant Hooks
+	const view = deriveSwitchView({
+		idProp,
+		generatedId,
+		description,
+		size,
+		motionPreset,
+		reduce,
+		loading,
+		isBusy,
+		disabled,
+		readOnly,
+		isPressed,
+		ariaLabel,
+		label,
+		effectiveState,
+		errorMessage,
+		successMessage,
+		ariaDescribedByProp,
+		ariaInvalidProp,
+		uncheckedIcon,
+		checkedIcon,
+	});
 	const [checked, setChecked] = useControlledState({
 		value: resolvedChecked,
 		defaultValue: defaultChecked,
@@ -187,145 +191,63 @@ export function Switch(props: SwitchProps): ReactNode {
 	}
 
 	function toggle(): void {
-		if (!canInteract) return;
+		if (!view.canInteract) return;
 		dismissSuccessOnEdit();
 		if (checked) playOff();
 		else playOn();
 		setChecked(!checked);
 	}
 
-	function clearShake(): void {
-		setShake(false);
-	}
-
-	// Effects
-	useEffect(() => {
-		if (staticMotion || !disabled || !isPressed) return;
-		setShake(true);
-	}, [disabled, isPressed, staticMotion]);
-
-	const control = (
-		<span className="relative inline-flex shrink-0">
-			{name !== undefined && name !== "" ? <input type="hidden" name={name} value={checked ? "true" : "false"} /> : null}
-			<m.button
-				ref={ref}
-				id={id}
-				type="button"
-				role="switch"
-				initial={false}
-				data-size={size}
-				data-motion={motionPreset}
-				onClick={toggle}
-				onPointerUp={release}
-				onPointerDown={press}
-				aria-checked={checked}
-				onPointerLeave={release}
-				onPointerCancel={release}
-				aria-label={accessibleName}
-				disabled={disabled || busy}
-				aria-busy={busy || undefined}
-				onAnimationComplete={clearShake}
-				aria-describedby={ariaDescribedBy}
-				data-loading={busy || undefined}
-				aria-readonly={readOnly || undefined}
-				aria-required={required || undefined}
-				aria-invalid={ariaInvalid}
-				data-readonly={readOnly || undefined}
-				data-state={checked ? "checked" : "unchecked"}
-				transition={staticMotion ? motion.press : { scale: motion.press, x: motion.shake }}
-				animate={
-					staticMotion
-						? undefined
-						: {
-								scale: squish ? motion.pressScale : 1,
-								x: shake ? [0, -3, 3, -2, 0] : 0,
-							}
-				}
-				className={cn(
-					"peer relative inline-flex shrink-0 cursor-pointer items-center rounded-full border border-transparent outline-none",
-					"focus-visible:ring-3 focus-visible:ring-ring/50",
-					"disabled:cursor-not-allowed disabled:opacity-60",
-					readOnly && "cursor-default",
-					busy && "cursor-wait",
-					effectiveState === "success" && "border-green-600/60 ring-3 ring-green-600/20 dark:border-green-500/60 dark:ring-green-500/25",
-					effectiveState === "error" && "border-destructive/60 ring-3 ring-destructive/20 dark:border-destructive/50 dark:ring-destructive/40",
-					metrics.track,
-				)}
-			>
-				<span aria-hidden className="absolute inset-0 rounded-full bg-muted-foreground/60" />
-				<m.span
-					aria-hidden
-					initial={false}
-					animate={{ opacity: checked ? 1 : 0 }}
-					transition={motion.track}
-					className={cn("absolute inset-0 rounded-full", toneCheckedTrackClass(tone))}
-				/>
-				{(uncheckedIcon || checkedIcon) && !busy ? (
-					<span aria-hidden className={cn("pointer-events-none absolute inset-0 flex items-center justify-between", metrics.iconInset)}>
-						<m.span
-							initial={false}
-							animate={{ opacity: checked ? 0 : 0.9 }}
-							transition={motion.track}
-							className={cn("grid place-items-center text-background", metrics.icon)}
-						>
-							{uncheckedIcon}
-						</m.span>
-						<m.span
-							initial={false}
-							animate={{ opacity: checked ? 0.9 : 0 }}
-							transition={motion.track}
-							className={cn("grid place-items-center", toneCheckedIconClass(tone), metrics.icon)}
-						>
-							{checkedIcon}
-						</m.span>
-					</span>
-				) : null}
-				<m.div
-					initial={false}
-					style={{ originX: checked ? 1 : 0, originY: 0.5 }}
-					transition={
-						staticMotion
-							? motion.thumb
-							: {
-									x: motion.thumb,
-									scaleX: motion.press,
-									scaleY: motion.press,
-								}
-					}
-					animate={{
-						x: checked ? metrics.travel : 0,
-						scaleX: squish ? motion.squishX : 1,
-						scaleY: squish ? motion.squishY : 1,
-					}}
-					className={cn("pointer-events-none absolute grid place-items-center rounded-full bg-background shadow-md will-change-transform", metrics.thumb)}
-				>
-					{busy ? <Loader variant="ascii-line" size={metrics.loader} className="text-muted-foreground" /> : null}
-				</m.div>
-			</m.button>
-		</span>
-	);
-
 	return (
 		<MotionConfig reducedMotion="user">
 			<SwitchFieldChrome
-				id={id}
-				control={control}
+				id={view.id}
+				control={
+					<SwitchControl
+						id={view.id}
+						name={name}
+						checked={checked}
+						busy={view.busy}
+						disabled={disabled}
+						readOnly={readOnly}
+						required={required}
+						tone={tone}
+						size={size}
+						motionPreset={motionPreset}
+						motion={view.motion}
+						staticMotion={view.staticMotion}
+						squish={view.squish}
+						shake={view.shake}
+						showIcons={view.showIcons}
+						effectiveState={effectiveState}
+						accessibleName={view.accessibleName}
+						ariaDescribedBy={view.ariaDescribedBy}
+						ariaInvalid={view.ariaInvalid}
+						uncheckedIcon={uncheckedIcon}
+						checkedIcon={checkedIcon}
+						metricsTrack={view.metrics.track}
+						ref={ref}
+						onToggle={toggle}
+						onPress={press}
+						onRelease={release}
+					/>
+				}
 				className={className}
 				label={label}
 				description={description}
-				descriptionId={descriptionId}
+				descriptionId={view.descriptionId}
 				layout={layout}
 				labelSide={labelSide}
 				effectiveState={effectiveState}
-				showError={showError}
-				showSuccess={showSuccess}
-				errorId={errorId}
-				successId={successId}
+				showError={view.showError}
+				showSuccess={view.showSuccess}
+				errorId={view.errorId}
+				successId={view.successId}
 				errorMessage={errorMessage}
 				successMessage={successMessage}
-				prefersReducedMotion={prefersReducedMotion}
-				isBusy={busy}
-				isDisabled={disabled || busy}
+				prefersReducedMotion={Boolean(reduce)}
+				isBusy={view.busy}
+				isDisabled={disabled || view.busy}
 				readOnly={readOnly}
 			/>
 		</MotionConfig>
@@ -333,7 +255,7 @@ export function Switch(props: SwitchProps): ReactNode {
 }
 
 // Re-Exports
-export type { SwitchMotion } from "@/components/ui/animated/form/switch/utils/switch-motion";
-export type { SwitchSize, SwitchTone } from "@/components/ui/animated/form/switch/utils/switch-shared";
-export { SWITCH_MOTIONS, DEFAULT_SWITCH_MOTION } from "@/components/ui/animated/form/switch/utils/switch-motion";
-export { SWITCH_TONES } from "@/components/ui/animated/form/switch/utils/switch-shared";
+export type { SwitchMotion } from "@/components/ui/animated/form/switch/utils/switch-motion.ts";
+export type { SwitchSize, SwitchTone } from "@/components/ui/animated/form/switch/utils/switch-shared.ts";
+export { SWITCH_MOTIONS, DEFAULT_SWITCH_MOTION } from "@/components/ui/animated/form/switch/utils/switch-motion.ts";
+export { SWITCH_TONES } from "@/components/ui/animated/form/switch/utils/switch-shared.ts";
