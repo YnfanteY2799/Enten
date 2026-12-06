@@ -1,0 +1,37 @@
+import { healthDotClass, sourceHealthLabel } from "../utils/flyoutMeta.ts";
+import { cn } from "@/utils/functions/helpers.ts";
+import FlyoutEmpty from "./FlyoutEmpty.tsx";
+import FlyoutRow from "./FlyoutRow.tsx";
+
+import type { SidebarData, SourceHealth } from "../utils/types.ts";
+import type { ReactNode } from "react";
+
+const ROW = "flex items-center gap-2.5 rounded-lg px-1.5 py-1.5";
+
+function sourceHealthClass(health: SourceHealth["health"]): string {
+	switch (health) {
+		case "failing":
+			return "font-semibold text-red-600 dark:text-red-400";
+		case "slow":
+			return "font-semibold text-amber-700 dark:text-amber-300";
+		case "ok":
+			return "text-muted-foreground";
+	}
+}
+
+/** Installed source rows for the sources flyout. */
+export default function FlyoutSourcesBody({ data }: { data: SidebarData }): ReactNode {
+	if (data.sources.length === 0) return <FlyoutEmpty>No sources yet. Add one to start searching.</FlyoutEmpty>;
+
+	return (
+		<ul className="flex flex-col">
+			{data.sources.map((source, i) => (
+				<FlyoutRow key={source.id} index={i} className={ROW}>
+					<span className={cn("size-1.5 shrink-0 rounded-full", healthDotClass(source.health))} />
+					<span className="min-w-0 flex-1 truncate text-[12.5px] font-medium">{source.name}</span>
+					<span className={cn("shrink-0 text-[11px] tabular-nums", sourceHealthClass(source.health))}>{sourceHealthLabel(source)}</span>
+				</FlyoutRow>
+			))}
+		</ul>
+	);
+}

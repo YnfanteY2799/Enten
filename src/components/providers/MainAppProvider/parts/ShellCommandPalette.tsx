@@ -1,6 +1,7 @@
-import { BookOpenTextIcon, GearSixIcon, MoonIcon, SunIcon, TelevisionSimpleIcon } from "@phosphor-icons/react";
+import { BellSimpleIcon, BookOpenTextIcon, EyeSlashIcon, GearSixIcon, LockKeyIcon, MoonIcon, SunIcon, TelevisionSimpleIcon } from "@phosphor-icons/react";
 import { CommandPalette } from "@/components/ui/animated/overlay/palette/index.tsx";
 import { defaultNav } from "@/components/ui/sidebar/utils/defaultNav.tsx";
+import { useSidebarSession } from "@/components/ui/sidebar/utils/sidebarPlaceholders.ts";
 import { useTheme } from "@/components/providers/ThemeProvider.tsx";
 import { OPEN_PALETTE_EVENT } from "../utils/layoutMode.ts";
 import { useEffect, useMemo, useState } from "react";
@@ -30,6 +31,7 @@ export default function ShellCommandPalette({ onNavigate }: ShellCommandPaletteP
 	// Hooks
 	const { mode, setMode } = useLayout();
 	const { theme, setTheme } = useTheme();
+	const incognito = useSidebarSession((state) => state.incognito);
 
 	// Memoized Constants
 	const items = useMemo<Array<CommandItem>>(() => {
@@ -65,8 +67,21 @@ export default function ShellCommandPalette({ onNavigate }: ShellCommandPaletteP
 				onSelect: (): void => setTheme(nextTheme),
 			},
 		];
-		return [...pages, settings, ...appearance];
-	}, [onNavigate, mode, setMode, theme, setTheme]);
+		const session = useSidebarSession.getState();
+		const actions: Array<CommandItem> = [
+			{ id: "nav-notif", label: "Notifications", icon: BellSimpleIcon, group: "Go to", onSelect: (): void => session.setPanelOpen(true) },
+			{
+				id: "act-incognito",
+				label: incognito ? "Turn incognito off" : "Turn incognito on (pause history)",
+				icon: EyeSlashIcon,
+				group: "Actions",
+				keywords: ["private", "privacy"],
+				onSelect: (): void => session.setIncognito(!incognito),
+			},
+			{ id: "act-lock", label: "Lock Enten now", icon: LockKeyIcon, group: "Actions", keywords: ["pin", "security"], onSelect: session.lock },
+		];
+		return [...pages, settings, ...actions, ...appearance];
+	}, [onNavigate, mode, setMode, theme, setTheme, incognito]);
 
 	// Functions
 	function bindOpenEvent(): () => void {

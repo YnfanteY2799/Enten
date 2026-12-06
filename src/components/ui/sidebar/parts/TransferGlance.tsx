@@ -1,4 +1,6 @@
-import { formatSpeed, splitTransferTitle, transferTotals } from "../utils/transferFormat.ts";
+import { formatSpeed, splitTransferTitle, transferStateLabel } from "../utils/transferFormat.ts";
+import FlyoutEmpty from "./FlyoutEmpty.tsx";
+import FlyoutRow from "./FlyoutRow.tsx";
 
 import type { Transfer } from "../utils/types.ts";
 import type { ReactNode } from "react";
@@ -6,35 +8,35 @@ import type { ReactNode } from "react";
 type TransferGlanceProps = { transfers: Array<Transfer> };
 
 /**
- * Compact Downloads flyout: how many are active, the current title, a thin
- * aggregate bar and speed, plus a hint that G D opens the full page.
+ * Compact Downloads flyout: the first three transfers with a thin bar each.
+ * The counts and total speed are in the flyout header line, so they are not repeated here.
+ *
+ * @example
+ * ```tsx
+ * <TransferGlance transfers={data.transfers} />
+ * ```
  */
 export default function TransferGlance({ transfers }: TransferGlanceProps): ReactNode {
-	// Constants
-	const totals = transferTotals(transfers);
-	const current = transfers.find((transfer) => transfer.state === "downloading");
-	const title = current ? splitTransferTitle(current.title).name : undefined;
-	const parts: Array<string> = [];
-	if (totals.active > 0) parts.push(`${String(totals.active)} downloading`);
-	if (totals.queued > 0) parts.push(`${String(totals.queued)} queued`);
-	if (totals.paused > 0) parts.push(`${String(totals.paused)} paused`);
-	const summary = parts.length > 0 ? parts.join(" · ") : "Queue idle";
-
-	return (
-		<div className="flex flex-col gap-2 px-1">
-			<p className="text-[11.5px] text-muted-foreground">{summary}</p>
-			{current && (
-				<>
-					<p className="truncate text-[12.5px] font-medium">{title}</p>
-					<div className="flex items-center gap-2">
-						<div className="h-0.5 min-w-0 flex-1 overflow-hidden rounded-full bg-foreground/10">
-							<div className="h-full rounded-full bg-primary" style={{ width: `${String(totals.pct)}%` }} />
-						</div>
-						<span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{formatSpeed(totals.speed)}</span>
+	return transfers.length === 0 ? (
+		<FlyoutEmpty>Nothing in the queue.</FlyoutEmpty>
+	) : (
+		<ul className="flex flex-col gap-0.5">
+			{transfers.slice(0, 3).map((transfer, i) => (
+				<FlyoutRow key={transfer.id} index={i} className="flex flex-col gap-1 rounded-lg px-1.5 py-1.5">
+					<div className="flex items-baseline justify-between gap-2">
+						<span className="truncate text-[12.5px] font-medium">{splitTransferTitle(transfer.title).name}</span>
+						<span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+							{transfer.state === "downloading" ? formatSpeed(transfer.speed) : transferStateLabel(transfer.state)}
+						</span>
 					</div>
-				</>
-			)}
-			<p className="text-[11px] text-muted-foreground">Open Downloads</p>
-		</div>
+					<div className="h-0.75 overflow-hidden rounded-full bg-foreground/10">
+						<div
+							className={transfer.state === "downloading" ? "h-full rounded-full bg-primary" : "h-full rounded-full bg-foreground/30"}
+							style={{ width: `${String(transfer.pct)}%` }}
+						/>
+					</div>
+				</FlyoutRow>
+			))}
+		</ul>
 	);
 }

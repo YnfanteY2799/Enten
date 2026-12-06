@@ -70,6 +70,8 @@ export type SidebarItemProps = {
 	onCloseFlyout: () => void;
 	onOpenFlyout: () => void;
 	item: SidebarItemDef;
+	/** Smaller expanded row for the `more` group and Connections. The rail tile stays 40px. */
+	dense?: boolean;
 	onSelect: () => void;
 	enterIndex?: number;
 	onFocus: () => void;

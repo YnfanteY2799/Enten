@@ -4,6 +4,7 @@ import { useEffect, useRef, type ReactNode, type KeyboardEvent } from "react";
 import { isShellSettling, onShellSettled } from "../utils/shellSettling.ts";
 import { useCollapseMotion } from "../utils/useCollapseMotion.ts";
 import { DURATION, EASE_IN_OUT } from "../utils/motion.ts";
+import { cn } from "@/utils/functions/helpers.ts";
 import SidebarItem from "./SidebarItem.tsx";
 import GooFilter from "./GooFilter.tsx";
 
@@ -11,6 +12,8 @@ import type { SidebarItemDef } from "../utils/types.ts";
 
 export type SidebarNavGroupProps = {
 	name: string;
+	/** Smaller rows (RC-12 `small`): the `more` group and Connections. */
+	dense?: boolean;
 	gooId: string;
 	focusId: string;
 	activeId: string;
@@ -28,7 +31,7 @@ export type SidebarNavGroupProps = {
 };
 
 /**
- * One nav section (main or connections) with the hashira marker and goo trail.
+ * One nav section (main, more or connections) with the hashira marker and goo trail.
  *
  * Trap: goo is applied only to the small ink droplet, never the wash, so the
  * active pill stays light. The left bar and droplet hide on the collapsed rail
@@ -43,6 +46,7 @@ export default function SidebarNavGroup(props: SidebarNavGroupProps): ReactNode 
 	// Props
 	const {
 		indexOffset = 0,
+		dense = false,
 		hashiraEnter,
 		onHoverOpen,
 		closeFlyout,
@@ -133,12 +137,12 @@ export default function SidebarNavGroup(props: SidebarNavGroupProps): ReactNode 
 						{!reduce && (
 							<m.span
 								initial={false}
-								className={HASHIRA_DROP_LAG}
+								className={cn(HASHIRA_DROP_LAG, dense && "top-4")}
 								style={{ y: washY, opacity: barOpacity }}
 								transition={{ duration: DURATION.gooLag, ease: EASE_IN_OUT }}
 							/>
 						)}
-						<m.span initial={false} style={{ y: washY, opacity: barOpacity }} className={HASHIRA_DROP} />
+						<m.span initial={false} style={{ y: washY, opacity: barOpacity }} className={cn(HASHIRA_DROP, dense && "top-4")} />
 					</div>
 					<m.span
 						initial={false}
@@ -146,13 +150,14 @@ export default function SidebarNavGroup(props: SidebarNavGroupProps): ReactNode 
 						style={{ x: washX, y: washY, width: washW, height: washH, opacity: washOpacity }}
 						transition={reduce ? { duration: 0 } : { duration: DURATION.goo, ease: EASE_IN_OUT }}
 					/>
-					<m.span initial={false} style={{ y: washY, opacity: barOpacity }} className={HASHIRA_BAR} />
+					<m.span initial={false} style={{ y: washY, opacity: barOpacity }} className={cn(HASHIRA_BAR, dense && "top-2")} />
 				</m.div>
 			)}
 			{group.map((item, i) => (
 				<SidebarItem
 					item={item}
 					key={item.id}
+					dense={dense}
 					collapsed={collapsed}
 					enterIndex={indexOffset + i}
 					active={activeId === item.id}

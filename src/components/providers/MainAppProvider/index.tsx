@@ -1,8 +1,9 @@
 import { CollapseMotionContext, useCollapseProgress, useCollapseShell, useRailReady } from "@/components/ui/sidebar/utils/useCollapseMotion.ts";
-import { LazyMotion, MotionConfig, domMax, m, useMotionValue, useReducedMotion } from "motion/react";
+import { LazyMotion, MotionConfig, domMax, m, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import { COLLAPSED_WIDTH, EXPANDED_WIDTH } from "@/components/ui/sidebar/utils/collapse.ts";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { resolveEntrancePreset } from "@/components/ui/sidebar/utils/entrance.ts";
+import { isTypingTarget } from "@/components/ui/sidebar/utils/isTypingTarget.ts";
 import { useSidebarStore } from "@/stores/sidebarStore.ts";
 import { Outlet, useInRouterContext } from "react-router";
 import { readMode, writeMode } from "./utils/layoutMode";
@@ -19,12 +20,14 @@ import type { Mode } from "@/components/ui/sidebar/utils/types.ts";
  *
  * Mount as a children-only wrapper (`<MainAppProvider>{page}</MainAppProvider>`)
  * or as a route layout (no children → `<Outlet />`). A shared width motion
- * value drives the sidebar. The main column is always laid out at the
- * widest width (viewport minus the collapsed rail) and follows the sidebar
- * with a transform, so page canvases are not resized during a toggle.
+ * value drives the sidebar. The main column is shifted by that same value and
+ * sized to the leftover viewport (`calc(100% - sidebar)`), so its right edge
+ * stays on screen while the sidebar opens or collapses.
  *
  * Trap: ⌘/Ctrl+B is instant (it is a frequent shortcut). Pointer collapse
- * follows the active entrance preset. Date follows the clock.
+ * follows the active entrance preset. Date follows the clock. Main width has
+ * to follow the live sidebar motion value — a fixed `100% - collapsed` width
+ * plus a translate overflows the viewport when the sidebar is open.
  *
  * @example
  * ```tsx
@@ -38,14 +41,14 @@ export default function MainAppProvider({ children }: { children: ReactNode }): 
 	const mainRef = useRef<HTMLElement>(null);
 
 	// State
-	const [mode, setModeState] = useState<Mode>(readMode);
-	const [entrance, setEntrance] = useState<EntranceProp>("auto");
 	const [motionMode, setMotionMode] = useState<CollapseMotion>("animate");
+	const [entrance, setEntrance] = useState<EntranceProp>("auto");
+	const [mode, setModeState] = useState<Mode>(readMode);
 
 	// Hooks
+	const storeSetCollapsed = useSidebarStore((s) => s.setCollapsed);
 	const setHemisphere = useSidebarStore((s) => s.setHemisphere);
 	const { theme, setTheme, palette, setPalette } = useTheme();
-	const storeSetCollapsed = useSidebarStore((s) => s.setCollapsed);
 	const hemisphere = useSidebarStore((s) => s.hemisphere);
 	const collapsed = useSidebarStore((s) => s.collapsed);
 	const setScene = useSidebarStore((s) => s.setScene);
@@ -54,13 +57,16 @@ export default function MainAppProvider({ children }: { children: ReactNode }): 
 	const hour = useSidebarStore((s) => s.hour);
 	const reduce = Boolean(useReducedMotion());
 	const inRouter = useInRouterContext();
+
 	const width = useMotionValue<number>(collapsed ? COLLAPSED_WIDTH : EXPANDED_WIDTH);
 	const progress = useCollapseProgress(width);
+	const mainWidth = useTransform(width, (sidebarWidth) => `calc(100% - ${sidebarWidth}px)`);
 
 	// Constants
 	const collapseMotion: CollapseMotion = reduce ? "instant" : motionMode;
-	const instant = collapseMotion === "instant";
 	const preset = resolveEntrancePreset(entrance, palette);
+	const instant = collapseMotion === "instant";
+
 	// Hooks (width + rail)
 	useCollapseShell({ width, collapsed, instant, preset });
 	const railReady = useRailReady(width, collapsed);
@@ -133,7 +139,7 @@ export default function MainAppProvider({ children }: { children: ReactNode }): 
 	// Functions
 	function bindCollapseShortcut(): () => void {
 		function onKey(event: KeyboardEvent): void {
-			if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "b") {
+			if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "b" && !isTypingTarget(event.target)) {
 				event.preventDefault();
 				toggleCollapsed("keyboard");
 			}
@@ -173,7 +179,7 @@ export default function MainAppProvider({ children }: { children: ReactNode }): 
 							<m.main
 								ref={mainRef}
 								id="enten-main"
-								style={{ x: width, width: `calc(100% - ${String(COLLAPSED_WIDTH)}px)` }}
+								style={{ x: width, width: mainWidth }}
 								className="absolute inset-y-0 left-0 z-0 min-h-0 overflow-x-hidden overflow-y-auto group-data-settling/shell:will-change-transform"
 							>
 								{content}

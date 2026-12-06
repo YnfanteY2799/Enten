@@ -3,8 +3,9 @@
  * Enter/exit uses the strong ease-out; on-screen morphs use the strong ease-in-out.
  * Frequent UI (hover, press, keyboard, ⌘B) stays under 300ms. Keyboard collapse
  * is instant. Pointer collapse is a decorative 300–520ms preset choreography.
- * Other decorative moments (entrance, flyouts, mode morph, badge pops) are slower
- * so they can be seen — 300–380ms for flyouts, 400–900ms for entrances.
+ * Rail flyouts open often, so they stay under ~250ms: a short spring in, a faster
+ * fade out. Other decorative moments (mode morph, badge pops) are slower so they
+ * can be seen; entrances run 400–900ms.
  */
 
 export const EASE_OUT = [0.23, 1, 0.32, 1] as const;
@@ -19,12 +20,6 @@ export const DURATION = {
 	press: 0.14,
 	/** Tooltips and the label fade on expand */
 	tooltip: 0.16,
-	/** Rail flyouts / small popovers (decorative, perceptible) */
-	flyout: 0.34,
-	/** Flyout close / reabsorb */
-	flyoutClose: 0.32,
-	/** Content fade after the flyout shape settles */
-	flyoutContent: 0.18,
 	/** Hashira and mode-pill morphs (on-screen, perceptible) */
 	morph: 0.32,
 	/** Leading goo blob */
@@ -40,9 +35,6 @@ export const DURATION = {
 export const MS = {
 	press: 140,
 	tooltip: 160,
-	flyout: 340,
-	flyoutClose: 320,
-	flyoutContent: 180,
 	morph: 320,
 	goo: 360,
 	gooLag: 440,
@@ -57,7 +49,19 @@ export const MS = {
 } as const;
 
 /** Popovers start here, never at scale(0). */
-export const SCALE_IN = 0.96;
+export const SCALE_IN = 0.94;
 export const PRESS_SCALE = 0.97;
 
 export const SIDEBAR_WIDTH = { expanded: 248, collapsed: 76 } as const;
+
+/** Rail flyout card: enters, moves and resizes on one spring so swapping items feels like one surface. */
+export const FLYOUT_SPRING = { type: "spring", visualDuration: 0.22, bounce: 0.14 } as const;
+
+/** Exit is quicker than entry and never waits on the spring, so a fast mouse-out never lags. */
+export const FLYOUT_EXIT = { duration: 0.12, ease: EASE_OUT } as const;
+
+/** Reduced motion and keyboard opens: opacity only. */
+export const FLYOUT_FADE = { duration: 0.14, ease: EASE_OUT } as const;
+
+/** Row stagger inside a flyout. Capped so a long list never takes longer than a short one. */
+export const FLYOUT_ROW = { lead: 0.03, step: 0.025, cap: 4, duration: 0.14 } as const;

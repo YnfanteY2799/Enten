@@ -17,9 +17,6 @@ export const READ =
 export const FLYOUT_GLASS =
 	"border border-[color-mix(in_oklab,var(--sidebar-border)_70%,white_14%)] bg-[color-mix(in_oklab,var(--popover)_82%,transparent)] shadow-[0_24px_50px_-24px_rgba(0,0,0,0.55),inset_0_1px_0_color-mix(in_oklab,white_30%,transparent)] supports-[backdrop-filter]:bg-[color-mix(in_oklab,var(--popover)_68%,transparent)] supports-[backdrop-filter]:[backdrop-filter:blur(16px)_saturate(1.2)] supports-[backdrop-filter]:[-webkit-backdrop-filter:blur(16px)_saturate(1.2)] dark:shadow-[0_24px_50px_-24px_rgba(0,0,0,0.55),inset_0_1px_0_color-mix(in_oklab,white_16%,transparent)]";
 
-export const FLYOUT_GOO_SURFACE =
-	"relative z-[1] border border-[color-mix(in_oklab,var(--sidebar-border)_55%,transparent)] bg-transparent shadow-none [backdrop-filter:none] [-webkit-backdrop-filter:none]";
-
 export const ENTER_INK =
 	"pointer-events-none absolute inset-0 z-[8] w-full bg-[linear-gradient(90deg,var(--sidebar)_0%,var(--sidebar)_72%,color-mix(in_oklab,var(--sidebar)_40%,transparent)_88%,transparent_100%)]";
 
@@ -113,15 +110,6 @@ export const SEASON_LABEL =
 	"relative z-0 m-0 w-full p-0 leading-none text-muted-foreground group-data-[collapsed]/sidebar:ml-1.5 group-data-[collapsed]/sidebar:w-10 group-data-[collapsed]/sidebar:text-center group-data-[collapsed]/sidebar:text-[15px]";
 
 export const RAIL_RULE = "mb-2 h-px w-6 bg-sidebar-border group-data-[collapsed]/sidebar:ml-[14px] group-data-[collapsed]/sidebar:mx-0";
-
-export const FLYOUT_ROOT = "isolate";
-
-export const FLYOUT_GOO = "pointer-events-none absolute inset-[-20px] z-0 overflow-visible";
-
-export const FLYOUT_SEED =
-	"pointer-events-none absolute -mt-[5px] -ml-[5px] size-2.5 rounded-full bg-[color-mix(in_oklab,var(--popover)_70%,var(--sidebar-border)_30%)]";
-
-export const FLYOUT_BLOB = "absolute inset-5 rounded-2xl bg-popover shadow-[inset_0_1px_0_color-mix(in_oklab,white_22%,transparent)]";
 
 export const TAP = {
 	scale: PRESS_SCALE,

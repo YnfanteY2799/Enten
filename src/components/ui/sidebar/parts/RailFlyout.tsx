@@ -1,16 +1,18 @@
+import { FLYOUT_EXIT, FLYOUT_FADE, FLYOUT_SPRING, SCALE_IN } from "../utils/motion.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
-import FlyoutChrome from "./FlyoutChrome.tsx";
 import { FLYOUT_GLASS } from "../utils/chrome.ts";
-import GooFlyout from "./GooFlyout.tsx";
-import { useId, type ReactNode } from "react";
-import { EASE_OUT } from "../utils/motion.ts";
+import FlyoutChrome from "./FlyoutChrome.tsx";
+import { cn } from "@/utils/functions/helpers.ts";
 
+import type { SceneTheme } from "../../animated/backgrounds/seasonal/utils/types.ts";
 import type { FlyoutState } from "../utils/sidebar-types.ts";
 import type { SidebarData } from "../utils/types.ts";
+import type { ReactNode } from "react";
 
 type RailFlyoutProps = {
-	/** Keyboard / reduced-motion: fade only, no droplet travel. */
+	/** Keyboard opens: fade only, no spring or morph. */
 	instant?: boolean;
+	season: SceneTheme | null;
 	data: SidebarData;
 	onEnter: () => void;
 	flyout: FlyoutState;
@@ -18,57 +20,51 @@ type RailFlyoutProps = {
 };
 
 /**
- * Collapsed-rail preview panel. Uses a gooey blob morph unless reduced motion
- * or an instant (keyboard) open is requested, in which case it fades only.
+ * Collapsed-rail preview card. One card lives for the whole hover session:
+ * it springs out of the hovered icon (scale from the icon's height, slide from
+ * the rail), and when the pointer moves to another icon it glides and resizes
+ * to the new item while the rows inside swap and re-stagger.
  *
- * Trap: the goo filter must be disabled before the exit finishes, or a leftover
- * droplet sits next to the icon.
+ * Trap: the card keeps one presence key; keying it per item would re-enter it
+ * on every hover. The inner `layout="position"` wrapper undoes the card's
+ * resize scale so text never stretches. Do not add `popLayout` or switch the
+ * card to `layout="size"`: that combo breaks motion 15.0.1.
+ * Reduced motion and keyboard opens fade only.
  *
  * @example
  * ```tsx
- * <RailFlyout flyout={flyout} data={data} instant={flyoutInstant} onEnter={cancelTimers} onLeave={(): void => closeFlyout(80)} />
+ * <RailFlyout flyout={flyout} data={data} season={season} instant={flyoutInstant} onEnter={cancelTimers} onLeave={(): void => closeFlyout(80)} />
  * ```
  */
-export default function RailFlyout({ flyout, data, instant = false, onEnter, onLeave }: RailFlyoutProps): ReactNode {
+export default function RailFlyout({ flyout, data, season, instant = false, onEnter, onLeave }: RailFlyoutProps): ReactNode {
 	// Hooks
-	const reduce = Boolean(useReducedMotion()) || instant;
-	const rawId = useId().replace(/:/g, "");
-
-	// Constants
-	const ease = [...EASE_OUT] as [number, number, number, number];
-	const filterId = `enten-goo-flyout-${rawId}`;
+	const calm = Boolean(useReducedMotion()) || instant;
 
 	return (
 		<AnimatePresence>
-			{flyout &&
-				(reduce ? (
-					<m.div
-						key={`${flyout.item.id}-${String(flyout.generation)}`}
-						role="tooltip"
-						onMouseEnter={onEnter}
-						onMouseLeave={onLeave}
-						initial={{ opacity: 0 }}
-						animate={{ opacity: 1 }}
-						data-flyout={flyout.item.id}
-						transition={{ duration: 0.16, ease }}
-						id={`enten-flyout-${flyout.item.id}`}
-						style={{ top: flyout.top, left: flyout.left }}
-						exit={{ opacity: 0, transition: { duration: 0.14, ease } }}
-						className={`fixed z-60 overflow-hidden rounded-2xl text-popover-foreground ${flyout.item.flyout === "transfer-detail" ? "w-80" : "w-67"} ${FLYOUT_GLASS}`}
-					>
-						<FlyoutChrome item={flyout.item} data={data} />
+			{flyout !== null && (
+				<m.div
+					key="rail-flyout"
+					role="tooltip"
+					layout={!calm}
+					onMouseEnter={onEnter}
+					onMouseLeave={onLeave}
+					data-flyout={flyout.item.id}
+					id={`enten-flyout-${flyout.item.id}`}
+					animate={{ opacity: 1, scale: 1, x: 0 }}
+					initial={calm ? { opacity: 0 } : { opacity: 0, scale: SCALE_IN, x: -8 }}
+					transition={calm ? FLYOUT_FADE : { ...FLYOUT_SPRING, opacity: FLYOUT_FADE }}
+					exit={calm ? { opacity: 0, transition: FLYOUT_EXIT } : { opacity: 0, scale: 0.97, x: -4, transition: FLYOUT_EXIT }}
+					style={{ top: flyout.top, left: flyout.left, borderRadius: 16, transformOrigin: `0px ${String(flyout.originY - flyout.top)}px` }}
+					className={cn("fixed z-60 overflow-hidden text-popover-foreground", flyout.item.flyout === "transfer-detail" ? "w-80" : "w-72", FLYOUT_GLASS)}
+				>
+					<m.div layout={calm ? false : "position"}>
+						<m.div key={flyout.item.id} initial="hidden" animate="show">
+							<FlyoutChrome item={flyout.item} data={data} season={season} />
+						</m.div>
 					</m.div>
-				) : (
-					<GooFlyout
-						key={`${flyout.item.id}-${String(flyout.generation)}`}
-						flyout={flyout}
-						data={data}
-						filterId={filterId}
-						ease={ease}
-						onEnter={onEnter}
-						onLeave={onLeave}
-					/>
-				))}
+				</m.div>
+			)}
 		</AnimatePresence>
 	);
 }

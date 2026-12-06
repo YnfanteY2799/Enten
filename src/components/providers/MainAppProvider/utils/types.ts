@@ -6,31 +6,29 @@ import type { ReactNode, RefObject } from "react";
 import type { Theme } from "@/types/index.ts";
 
 export type LayoutState = {
-	collapsed: boolean;
-	setCollapsed: (collapsed: boolean) => void;
 	toggleCollapsed: (source?: "pointer" | "keyboard") => void;
-	scene: ScenePreference;
-	setScene: (scene: ScenePreference) => void;
-	hemisphere: Hemisphere;
 	setHemisphere: (hemisphere: Hemisphere) => void;
-	palette: EntenPalette;
+	setEntrance: (entrance: EntranceProp) => void;
 	setPalette: (palette: EntenPalette) => void;
-	theme: Theme;
+	setCollapsed: (collapsed: boolean) => void;
+	setScene: (scene: ScenePreference) => void;
+	setHour: (hour: number | null) => void;
+	mainRef: RefObject<HTMLElement | null>;
 	setTheme: (theme: Theme) => void;
-	mode: Mode;
 	setMode: (mode: Mode) => void;
+	entrance: EntranceProp;
+	scene: ScenePreference;
+	hemisphere: Hemisphere;
+	palette: EntenPalette;
 	/** Decimal hour override for city lights. `null` follows the local clock. */
 	hour: number | null;
-	setHour: (hour: number | null) => void;
-	entrance: EntranceProp;
-	setEntrance: (entrance: EntranceProp) => void;
-	mainRef: RefObject<HTMLElement | null>;
+	collapsed: boolean;
+	theme: Theme;
+	mode: Mode;
 };
 
-export type AppLayoutProps = {
-	/** Page content. If omitted and the layout is mounted as a route, `<Outlet />` is used. */
-	children?: ReactNode;
-};
+/** Page content. If omitted and the layout is mounted as a route, `<Outlet />` is used. */
+export type AppLayoutProps = { children?: ReactNode };
 
 export type CollapseMotion = "animate" | "instant";
 
@@ -42,8 +40,8 @@ export type LayoutSidebarProps = {
 
 export type ShellSidebarProps = {
 	activeId: string;
-	onNavigate: (id: string) => void;
 	collapseMotion: CollapseMotion;
+	onNavigate: (id: string) => void;
 	setMotionMode: (mode: CollapseMotion) => void;
 };
 

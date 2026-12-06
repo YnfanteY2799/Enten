@@ -2,15 +2,18 @@ import type { ComponentType, ReactNode } from "react";
 
 export type Mode = "anime" | "manga";
 export type Hemisphere = "north" | "south";
-export type SidebarGroup = "main" | "connections";
-
-export type FlyoutKind = "tooltip" | "downloads" | "transfer-detail" | "following" | "library" | "sources" | "sync";
+/** `more` is RC-12's unlabeled second group (Calendar … Music); it and `connections` render as smaller rows. */
+export type SidebarGroup = "main" | "more" | "connections";
+export type FlyoutKind = "tooltip" | "search" | "downloads" | "transfer-detail" | "following" | "library" | "sources" | "sync";
 
 export type SidebarItemDef = {
 	id: string;
 	label: string;
 	/** Japanese ruby, e.g. 源 / 同期 */
 	hint?: string;
+	/** One line for the plain flyout: what this page is for. */
+	description?: string;
+	/** Only set a shortcut that is actually bound; the flyout and palette both print it. */
 	shortcut?: string;
 	badge?: ReactNode;
 	group: SidebarGroup;
@@ -32,12 +35,52 @@ export type SidebarData = {
 	sync: SyncPreview;
 };
 
+/** Kinds of event the bell panel lists. Mirrors RC-12's notice kinds. */
+export type NoticeKind = "completed" | "grabbed" | "nothing" | "source" | "conflict" | "reconnect" | "update" | "disk";
+
+export type SidebarNotice = {
+	kind: NoticeKind;
+	title: string;
+	read: boolean;
+	body: string;
+	id: string;
+
+	/** `HH:mm` for today, else a day name. The panel groups on that. */
+	at: string;
+
+	/** Where the row goes, as a route without the leading slash (`downloads`, `sync?tab=conflicts`). */
+	to?: string;
+};
+
+export type SidebarProfile = {
+	kids?: boolean;
+	glyph: string;
+	name: string;
+	id: string;
+
+	/** Switching to this profile asks for the placeholder PIN. */
+	pin?: boolean;
+
+	/** oklch hue for the avatar gradient. */
+	hue: number;
+};
+
+/** One half-hour of the bandwidth schedule: 0 full speed, 1 limited, 2 paused. */
+export type ScheduleCell = 0 | 1 | 2;
+
 export const DEFAULT_NAV_IDS = {
 	downloads: "downloads",
 	following: "following",
+	calendar: "calendar",
+	devices: "devices",
+	history: "history",
 	library: "library",
 	sources: "sources",
 	search: "search",
+	import: "import",
+	foryou: "foryou",
+	stats: "stats",
+	music: "music",
 	home: "home",
 	sync: "sync",
 } as const;
