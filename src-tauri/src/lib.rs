@@ -1,6 +1,7 @@
 pub mod backup;
 pub mod commands;
 pub mod db;
+pub mod engine;
 pub mod error;
 pub mod keychain;
 pub mod parse;
@@ -52,6 +53,14 @@ pub fn run() {
             commands::sources_update_settings,
             commands::search_query,
             commands::search_cancel,
+            commands::torrent_inspect,
+            commands::torrent_add,
+            commands::torrent_list,
+            commands::torrent_pause,
+            commands::torrent_resume,
+            commands::torrent_remove,
+            commands::torrent_reorder,
+            commands::torrent_set_files,
         ])
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
@@ -65,13 +74,18 @@ pub fn run() {
                     manga: default_media_folder(app.path().document_dir(), &dir, "Enten Manga"),
                 },
             );
-            tauri::async_runtime::block_on(settings.get())?;
+            let loaded = tauri::async_runtime::block_on(settings.get())?;
             let engine = sources::SourceEngine::new()
                 .map_err(|e| std::io::Error::other(e.message))?;
             engine.start_health_loop(app.handle().clone(), db.clone());
+            let torrent_engine =
+                tauri::async_runtime::block_on(engine::TorrentEngine::new(dir, &loaded.downloads))
+                    .map_err(|e| std::io::Error::other(e.message))?;
+            torrent_engine.start_stats_loop(app.handle().clone(), db.clone());
             app.manage(db);
             app.manage(settings);
             app.manage(engine);
+            app.manage(torrent_engine);
             Ok(())
         })
         .run(tauri::generate_context!())

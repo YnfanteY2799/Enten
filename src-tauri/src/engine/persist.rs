@@ -1,0 +1,349 @@
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use sqlx::{Row, sqlite::SqliteRow};
+
+use super::types::{MetaFile, Torrent, TorrentMetadata, TorrentState};
+use crate::db::{Db, Priority};
+use crate::error::IpcError;
+
+/// Inserts a torrent row and returns its SQLite id.
+pub async fn insert(
+    db: &Db,
+    meta: &TorrentMetadata,
+    magnet: Option<&str>,
+    save_path: &str,
+    state: TorrentState,
+    queue_pos: Option<i64>,
+) -> Result<i64, IpcError> {
+    let infohash = meta.infohash.clone();
+    let name = meta.name.clone();
+    let magnet = magnet.map(str::to_string);
+    let save_path = save_path.to_string();
+    let state = state.as_str();
+    let size = meta.total_bytes;
+    let now = now_ms();
+
+    db.write(Priority::User, move |conn| {
+        Box::pin(async move {
+            let res = sqlx::query(
+                "INSERT INTO torrents (infohash, name, magnet, save_path, state, queue_pos, size_bytes, done_bytes, added_at) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8)",
+            )
+            .bind(&infohash)
+            .bind(&name)
+            .bind(magnet.as_deref())
+            .bind(&save_path)
+            .bind(state)
+            .bind(queue_pos)
+            .bind(size)
+            .bind(now)
+            .execute(&mut *conn)
+            .await?;
+            Ok(res.last_insert_rowid())
+        })
+    })
+    .await
+    .map_err(db_err)
+}
+
+/// Upserts the per-file rows (keeps the `selected` flags each `MetaFile` carries).
+pub async fn insert_files(db: &Db, torrent_id: i64, files: &[MetaFile]) -> Result<(), IpcError> {
+    let files = files.to_vec();
+    db.write(Priority::User, move |conn| {
+        Box::pin(async move {
+            for f in &files {
+                sqlx::query(
+                    "INSERT INTO torrent_files (torrent_id, index_in_torrent, relative_path, size_bytes, selected) \
+                     VALUES (?1, ?2, ?3, ?4, ?5) \
+                     ON CONFLICT(torrent_id, index_in_torrent) DO UPDATE SET \
+                       relative_path = excluded.relative_path, \
+                       size_bytes = excluded.size_bytes, \
+                       selected = excluded.selected",
+                )
+                .bind(torrent_id)
+                .bind(i64::from(f.index))
+                .bind(&f.path)
+                .bind(f.size_bytes)
+                .bind(i64::from(f.selected))
+                .execute(&mut *conn)
+                .await?;
+            }
+            Ok(())
+        })
+    })
+    .await
+    .map_err(db_err)
+}
+
+pub async fn get(db: &Db, id: i64) -> Result<Torrent, IpcError> {
+    let row = sqlx::query(
+        "SELECT id, infohash, name, state, save_path, queue_pos, size_bytes, done_bytes, error, added_at, completed_at \
+         FROM torrents WHERE id = ?1",
+    )
+        .bind(id)
+        .fetch_optional(&db.reader)
+        .await
+        .map_err(db_err)?
+        .ok_or_else(|| IpcError::new("not_found", format!("torrent {id} not found")))?;
+    let files = files_for(db, id).await?;
+    row_to_torrent(&row, files)
+}
+
+pub async fn get_by_infohash(db: &Db, infohash: &str) -> Result<Option<Torrent>, IpcError> {
+    let row = sqlx::query(
+        "SELECT id, infohash, name, state, save_path, queue_pos, size_bytes, done_bytes, error, added_at, completed_at \
+         FROM torrents WHERE infohash = ?1",
+    )
+        .bind(infohash)
+        .fetch_optional(&db.reader)
+        .await
+        .map_err(db_err)?;
+    match row {
+        Some(row) => {
+            let id: i64 = row.try_get("id").map_err(db_err)?;
+            let files = files_for(db, id).await?;
+            Ok(Some(row_to_torrent(&row, files)?))
+        }
+        None => Ok(None),
+    }
+}
+
+/// ponytail: `mode` is accepted by the command but not filtered here — torrents
+/// gain a mode once they link to a series in M08. Ceiling: no per-mode scoping yet.
+pub async fn list(db: &Db) -> Result<Vec<Torrent>, IpcError> {
+    let rows = sqlx::query(
+        "SELECT id, infohash, name, state, save_path, queue_pos, size_bytes, done_bytes, error, added_at, completed_at \
+         FROM torrents ORDER BY added_at ASC, id ASC",
+    )
+        .fetch_all(&db.reader)
+        .await
+        .map_err(db_err)?;
+    rows_to_torrents(db, rows).await
+}
+
+/// Torrents that hold a backend slot: downloading or seeding.
+pub async fn list_active(db: &Db) -> Result<Vec<Torrent>, IpcError> {
+    let rows = sqlx::query(
+        "SELECT id, infohash, name, state, save_path, queue_pos, size_bytes, done_bytes, error, added_at, completed_at \
+         FROM torrents WHERE state IN ('downloading','seeding') ORDER BY id ASC",
+    )
+    .fetch_all(&db.reader)
+    .await
+    .map_err(db_err)?;
+    rows_to_torrents(db, rows).await
+}
+
+/// How many active download slots are in use (seeding does not count).
+pub async fn count_active(db: &Db) -> Result<u32, IpcError> {
+    let row = sqlx::query("SELECT COUNT(*) AS n FROM torrents WHERE state = 'downloading'")
+        .fetch_one(&db.reader)
+        .await
+        .map_err(db_err)?;
+    let n: i64 = row.try_get("n").map_err(db_err)?;
+    Ok(n.max(0) as u32)
+}
+
+/// The queued torrent with the lowest `queue_pos` (FIFO + manual order).
+pub async fn next_queued(db: &Db) -> Result<Option<Torrent>, IpcError> {
+    let row = sqlx::query(
+        "SELECT id, infohash, name, state, save_path, queue_pos, size_bytes, done_bytes, error, added_at, completed_at \
+         FROM torrents WHERE state = 'queued' ORDER BY queue_pos ASC, id ASC LIMIT 1",
+    )
+    .fetch_optional(&db.reader)
+    .await
+    .map_err(db_err)?;
+    match row {
+        Some(row) => {
+            let id: i64 = row.try_get("id").map_err(db_err)?;
+            let files = files_for(db, id).await?;
+            Ok(Some(row_to_torrent(&row, files)?))
+        }
+        None => Ok(None),
+    }
+}
+
+/// Next free slot at the back of the queue.
+pub async fn next_queue_pos(db: &Db) -> Result<i64, IpcError> {
+    let row = sqlx::query(
+        "SELECT COALESCE(MAX(queue_pos), -1) + 1 AS p FROM torrents WHERE state = 'queued'",
+    )
+    .fetch_one(&db.reader)
+    .await
+    .map_err(db_err)?;
+    row.try_get("p").map_err(db_err)
+}
+
+pub async fn update_state(
+    db: &Db,
+    id: i64,
+    state: TorrentState,
+    error: Option<String>,
+) -> Result<(), IpcError> {
+    let state = state.as_str();
+    db.write(Priority::User, move |conn| {
+        Box::pin(async move {
+            sqlx::query("UPDATE torrents SET state = ?1, error = ?2 WHERE id = ?3")
+                .bind(state)
+                .bind(error)
+                .bind(id)
+                .execute(&mut *conn)
+                .await?;
+            Ok(())
+        })
+    })
+    .await
+    .map_err(db_err)
+}
+
+pub async fn update_queue_pos(db: &Db, id: i64, pos: Option<i64>) -> Result<(), IpcError> {
+    db.write(Priority::User, move |conn| {
+        Box::pin(async move {
+            sqlx::query("UPDATE torrents SET queue_pos = ?1 WHERE id = ?2")
+                .bind(pos)
+                .bind(id)
+                .execute(&mut *conn)
+                .await?;
+            Ok(())
+        })
+    })
+    .await
+    .map_err(db_err)
+}
+
+/// Applies a user drag order: assigns `queue_pos` to the listed ids that are still queued.
+pub async fn set_queue_order(db: &Db, ids: &[i64]) -> Result<(), IpcError> {
+    let ids = ids.to_vec();
+    db.write(Priority::User, move |conn| {
+        Box::pin(async move {
+            for (i, id) in ids.iter().enumerate() {
+                sqlx::query("UPDATE torrents SET queue_pos = ?1 WHERE id = ?2 AND state = 'queued'")
+                    .bind(i as i64)
+                    .bind(id)
+                    .execute(&mut *conn)
+                    .await?;
+            }
+            Ok(())
+        })
+    })
+    .await
+    .map_err(db_err)
+}
+
+pub async fn set_completed(db: &Db, id: i64, done_bytes: i64) -> Result<(), IpcError> {
+    let now = now_ms();
+    db.write(Priority::User, move |conn| {
+        Box::pin(async move {
+            sqlx::query(
+                "UPDATE torrents SET state = 'completed', queue_pos = NULL, done_bytes = ?1, completed_at = ?2 WHERE id = ?3",
+            )
+            .bind(done_bytes)
+            .bind(now)
+            .bind(id)
+            .execute(&mut *conn)
+            .await?;
+            Ok(())
+        })
+    })
+    .await
+    .map_err(db_err)
+}
+
+/// Marks exactly the given indices selected, everything else deselected.
+pub async fn set_files_selected(db: &Db, torrent_id: i64, selected: &[usize]) -> Result<(), IpcError> {
+    let selected: Vec<i64> = selected.iter().map(|i| *i as i64).collect();
+    db.write(Priority::User, move |conn| {
+        Box::pin(async move {
+            sqlx::query("UPDATE torrent_files SET selected = 0 WHERE torrent_id = ?1")
+                .bind(torrent_id)
+                .execute(&mut *conn)
+                .await?;
+            for index in &selected {
+                sqlx::query(
+                    "UPDATE torrent_files SET selected = 1 WHERE torrent_id = ?1 AND index_in_torrent = ?2",
+                )
+                .bind(torrent_id)
+                .bind(index)
+                .execute(&mut *conn)
+                .await?;
+            }
+            Ok(())
+        })
+    })
+    .await
+    .map_err(db_err)
+}
+
+/// Hard delete (torrents has no tombstone). `torrent_files` cascades.
+pub async fn remove(db: &Db, id: i64) -> Result<(), IpcError> {
+    db.write(Priority::User, move |conn| {
+        Box::pin(async move {
+            sqlx::query("DELETE FROM torrents WHERE id = ?1")
+                .bind(id)
+                .execute(&mut *conn)
+                .await?;
+            Ok(())
+        })
+    })
+    .await
+    .map_err(db_err)
+}
+
+pub async fn files_for(db: &Db, torrent_id: i64) -> Result<Vec<MetaFile>, IpcError> {
+    let rows = sqlx::query(
+        "SELECT index_in_torrent, relative_path, size_bytes, selected FROM torrent_files \
+         WHERE torrent_id = ?1 ORDER BY index_in_torrent ASC",
+    )
+    .bind(torrent_id)
+    .fetch_all(&db.reader)
+    .await
+    .map_err(db_err)?;
+    let mut out = Vec::with_capacity(rows.len());
+    for r in rows {
+        out.push(MetaFile {
+            index: r.try_get::<i64, _>("index_in_torrent").map_err(db_err)? as u32,
+            path: r.try_get("relative_path").map_err(db_err)?,
+            size_bytes: r.try_get("size_bytes").map_err(db_err)?,
+            selected: r.try_get::<i64, _>("selected").map_err(db_err)? != 0,
+        });
+    }
+    Ok(out)
+}
+
+async fn rows_to_torrents(db: &Db, rows: Vec<SqliteRow>) -> Result<Vec<Torrent>, IpcError> {
+    let mut out = Vec::with_capacity(rows.len());
+    for row in rows {
+        let id: i64 = row.try_get("id").map_err(db_err)?;
+        let files = files_for(db, id).await?;
+        out.push(row_to_torrent(&row, files)?);
+    }
+    Ok(out)
+}
+
+fn row_to_torrent(row: &SqliteRow, files: Vec<MetaFile>) -> Result<Torrent, IpcError> {
+    let state: String = row.try_get("state").map_err(db_err)?;
+    Ok(Torrent {
+        id: row.try_get("id").map_err(db_err)?,
+        infohash: row.try_get("infohash").map_err(db_err)?,
+        name: row.try_get("name").map_err(db_err)?,
+        state: TorrentState::parse(&state)?,
+        save_path: row.try_get("save_path").map_err(db_err)?,
+        queue_pos: row.try_get("queue_pos").map_err(db_err)?,
+        size_bytes: row.try_get("size_bytes").map_err(db_err)?,
+        done_bytes: row.try_get("done_bytes").map_err(db_err)?,
+        error: row.try_get("error").map_err(db_err)?,
+        added_at: row.try_get("added_at").map_err(db_err)?,
+        completed_at: row.try_get("completed_at").map_err(db_err)?,
+        files,
+    })
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+fn db_err(e: sqlx::Error) -> IpcError {
+    IpcError::new("db", e.to_string())
+}

@@ -5,6 +5,7 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::backup::{self, ExportResult, ImportResult};
 use crate::db::Db;
+use crate::engine::{Torrent, TorrentEngine, TorrentMetadata};
 use crate::error::IpcError;
 use crate::parse::{self, ParsedRelease};
 use crate::settings::{Mode, Settings, SettingsStore};
@@ -250,6 +251,101 @@ pub async fn search_cancel(
 ) -> Result<OkTrue, IpcError> {
     engine.search_cancel(&handle)?;
     Ok(OkTrue { ok: true })
+}
+
+#[tauri::command]
+pub async fn torrent_inspect(
+    engine: State<'_, TorrentEngine>,
+    magnet: Option<String>,
+    torrent_path: Option<String>,
+) -> Result<TorrentMetadata, IpcError> {
+    engine.inspect(magnet, torrent_path).await
+}
+
+#[tauri::command]
+pub async fn torrent_add(
+    app: AppHandle,
+    db: State<'_, Db>,
+    engine: State<'_, TorrentEngine>,
+    settings: State<'_, SettingsStore>,
+    magnet: Option<String>,
+    torrent_path: Option<String>,
+    file_indexes: Option<Vec<usize>>,
+) -> Result<Torrent, IpcError> {
+    let max_active = settings.get().await?.downloads.max_active.get();
+    engine
+        .add(Some(&app), &db, max_active, magnet, torrent_path, file_indexes)
+        .await
+}
+
+#[tauri::command]
+pub async fn torrent_list(
+    db: State<'_, Db>,
+    engine: State<'_, TorrentEngine>,
+    mode: Option<Mode>,
+) -> Result<Vec<Torrent>, IpcError> {
+    engine.list(&db, mode).await
+}
+
+#[tauri::command]
+pub async fn torrent_pause(
+    app: AppHandle,
+    db: State<'_, Db>,
+    engine: State<'_, TorrentEngine>,
+    settings: State<'_, SettingsStore>,
+    id: i64,
+) -> Result<Torrent, IpcError> {
+    let max_active = settings.get().await?.downloads.max_active.get();
+    engine.pause(Some(&app), &db, max_active, id).await
+}
+
+#[tauri::command]
+pub async fn torrent_resume(
+    app: AppHandle,
+    db: State<'_, Db>,
+    engine: State<'_, TorrentEngine>,
+    settings: State<'_, SettingsStore>,
+    id: i64,
+) -> Result<Torrent, IpcError> {
+    let max_active = settings.get().await?.downloads.max_active.get();
+    engine.resume(Some(&app), &db, max_active, id).await
+}
+
+#[tauri::command]
+pub async fn torrent_remove(
+    app: AppHandle,
+    db: State<'_, Db>,
+    engine: State<'_, TorrentEngine>,
+    settings: State<'_, SettingsStore>,
+    id: i64,
+    delete_files: bool,
+) -> Result<OkTrue, IpcError> {
+    let max_active = settings.get().await?.downloads.max_active.get();
+    engine
+        .remove(Some(&app), &db, max_active, id, delete_files)
+        .await?;
+    Ok(OkTrue { ok: true })
+}
+
+#[tauri::command]
+pub async fn torrent_reorder(
+    app: AppHandle,
+    db: State<'_, Db>,
+    engine: State<'_, TorrentEngine>,
+    ids: Vec<i64>,
+) -> Result<Vec<Torrent>, IpcError> {
+    engine.reorder(Some(&app), &db, ids).await
+}
+
+#[tauri::command]
+pub async fn torrent_set_files(
+    app: AppHandle,
+    db: State<'_, Db>,
+    engine: State<'_, TorrentEngine>,
+    id: i64,
+    selected: Vec<usize>,
+) -> Result<Torrent, IpcError> {
+    engine.set_files(Some(&app), &db, id, selected).await
 }
 
 #[derive(serde::Serialize)]

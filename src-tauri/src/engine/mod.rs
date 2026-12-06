@@ -1,0 +1,587 @@
+//! M04 torrent engine: a librqbit session behind a small facade that owns the
+//! download queue, persists state to SQLite and streams stats to the UI.
+//!
+//! TODO(F3): open-in-Enten (`magnet:` / `.torrent` handlers) and the watched
+//! drop folder hand off through the single-instance path into `add` — wired in
+//! a later pass, not in M04 core.
+//!
+//! Safety (F31, M05) is intentionally NOT called from `add` yet; the inspect →
+//! add seam is where `safety_evaluate` will hook in.
+
+mod disk;
+mod live;
+mod magnet;
+#[cfg(test)]
+mod mock;
+mod persist;
+mod types;
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde_json::json;
+use tauri::{AppHandle, Emitter, Manager};
+use tokio::sync::Mutex;
+
+use crate::db::Db;
+use crate::error::IpcError;
+use crate::settings::{Downloads, Mode, SettingsStore};
+
+use self::live::LiveBackend;
+use self::types::{AddSource, BackendStats};
+
+pub use self::types::{MetaFile, Torrent, TorrentMetadata, TorrentState, TorrentStats};
+
+/// Fallback when settings cannot be read inside the stats loop.
+const DEFAULT_MAX_ACTIVE: u32 = 3;
+
+/// The backend that actually talks to torrents. `Mock` only exists in tests.
+#[derive(Clone)]
+enum Backend {
+    Live(LiveBackend),
+    #[cfg(test)]
+    Mock(mock::MockBackend),
+}
+
+impl Backend {
+    async fn inspect(&self, src: &AddSource) -> Result<TorrentMetadata, IpcError> {
+        match self {
+            Backend::Live(b) => b.inspect(src).await,
+            #[cfg(test)]
+            Backend::Mock(b) => b.inspect(src).await,
+        }
+    }
+
+    async fn add(
+        &self,
+        src: &AddSource,
+        meta: &TorrentMetadata,
+        output: &Path,
+        only_files: Option<Vec<usize>>,
+        paused: bool,
+    ) -> Result<(), IpcError> {
+        match self {
+            Backend::Live(b) => b.add(src, meta, output, only_files, paused).await,
+            #[cfg(test)]
+            Backend::Mock(b) => b.add(src, meta, output, only_files, paused).await,
+        }
+    }
+
+    async fn pause(&self, infohash: &str) -> Result<(), IpcError> {
+        match self {
+            Backend::Live(b) => b.pause(infohash).await,
+            #[cfg(test)]
+            Backend::Mock(b) => b.pause(infohash).await,
+        }
+    }
+
+    async fn resume(&self, infohash: &str) -> Result<(), IpcError> {
+        match self {
+            Backend::Live(b) => b.resume(infohash).await,
+            #[cfg(test)]
+            Backend::Mock(b) => b.resume(infohash).await,
+        }
+    }
+
+    async fn remove(&self, infohash: &str, delete_files: bool) -> Result<(), IpcError> {
+        match self {
+            Backend::Live(b) => b.remove(infohash, delete_files).await,
+            #[cfg(test)]
+            Backend::Mock(b) => b.remove(infohash, delete_files).await,
+        }
+    }
+
+    async fn set_files(&self, infohash: &str, selected: &[usize]) -> Result<(), IpcError> {
+        match self {
+            Backend::Live(b) => b.set_files(infohash, selected).await,
+            #[cfg(test)]
+            Backend::Mock(b) => b.set_files(infohash, selected).await,
+        }
+    }
+
+    fn stats(&self, infohash: &str) -> Option<BackendStats> {
+        match self {
+            Backend::Live(b) => b.stats(infohash),
+            #[cfg(test)]
+            Backend::Mock(b) => b.stats(infohash),
+        }
+    }
+}
+
+/// Facade managed by Tauri. Clone-cheap; the stats loop owns a clone.
+#[derive(Clone)]
+pub struct TorrentEngine {
+    backend: Backend,
+    app_data: PathBuf,
+    /// Serialises queue decisions so two adds cannot both claim the last slot.
+    /// ponytail: one global lock. Ceiling: fine for a single user's queue.
+    gate: Arc<Mutex<()>>,
+}
+
+impl TorrentEngine {
+    /// Starts the librqbit session and prepares the download/staging folders.
+    pub async fn new(app_data: PathBuf, downloads: &Downloads) -> Result<Self, IpcError> {
+        disk::ensure_dirs(&app_data)?;
+        let backend = Backend::Live(LiveBackend::new(&app_data, downloads).await?);
+        Ok(Self {
+            backend,
+            app_data,
+            gate: Arc::new(Mutex::new(())),
+        })
+    }
+
+    /// Metadata-only inspect (librqbit list-only). Writes no payload and persists nothing.
+    pub async fn inspect(
+        &self,
+        magnet: Option<String>,
+        torrent_path: Option<String>,
+    ) -> Result<TorrentMetadata, IpcError> {
+        let source = AddSource::from_args(magnet, torrent_path)?;
+        if let AddSource::Magnet(m) = &source {
+            magnet::validate_magnet(m)?;
+        }
+        self.backend.inspect(&source).await
+    }
+
+    /// Adds a torrent: persists it, then either starts it or queues it by `max_active`.
+    pub async fn add(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        max_active: u32,
+        magnet: Option<String>,
+        torrent_path: Option<String>,
+        file_indexes: Option<Vec<usize>>,
+    ) -> Result<Torrent, IpcError> {
+        let source = AddSource::from_args(magnet, torrent_path)?;
+        if let AddSource::Magnet(m) = &source {
+            magnet::validate_magnet(m)?;
+        }
+        let mut meta = self.backend.inspect(&source).await?;
+
+        let _gate = self.gate.lock().await;
+
+        // Adding the same infohash twice is a no-op that returns the existing row.
+        if let Some(existing) = persist::get_by_infohash(db, &meta.infohash).await? {
+            return Ok(existing);
+        }
+
+        // Apply the requested file selection before persisting / sizing.
+        if let Some(indexes) = &file_indexes {
+            let wanted: HashSet<usize> = indexes.iter().copied().collect();
+            for f in &mut meta.files {
+                f.selected = wanted.contains(&(f.index as usize));
+            }
+        }
+
+        let needed = MetaFile::selected_bytes(&meta.files);
+        disk::check_space(&self.app_data, needed)?;
+        let save_path = disk::incomplete_dir(&self.app_data, &meta.infohash);
+
+        let active = persist::count_active(db).await?;
+        let (state, paused, queue_pos) = if active < max_active {
+            (TorrentState::Downloading, false, None)
+        } else {
+            (
+                TorrentState::Queued,
+                true,
+                Some(persist::next_queue_pos(db).await?),
+            )
+        };
+
+        let magnet_str = match &source {
+            AddSource::Magnet(m) => Some(m.as_str()),
+            AddSource::TorrentFile(_) => None,
+        };
+        let save_path_str = save_path.to_string_lossy();
+        let id = persist::insert(db, &meta, magnet_str, save_path_str.as_ref(), state, queue_pos).await?;
+        persist::insert_files(db, id, &meta.files).await?;
+
+        self.backend
+            .add(&source, &meta, &save_path, file_indexes, paused)
+            .await?;
+
+        let torrent = persist::get(db, id).await?;
+        let kind = if state == TorrentState::Queued {
+            "queued"
+        } else {
+            "state"
+        };
+        self.emit_event(app, &torrent, kind);
+        Ok(torrent)
+    }
+
+    pub async fn list(&self, db: &Db, _mode: Option<Mode>) -> Result<Vec<Torrent>, IpcError> {
+        persist::list(db).await
+    }
+
+    pub async fn pause(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        max_active: u32,
+        id: i64,
+    ) -> Result<Torrent, IpcError> {
+        let _gate = self.gate.lock().await;
+        let current = persist::get(db, id).await?;
+        // A queued torrent is already paused in the backend; only stop a running one.
+        if matches!(
+            current.state,
+            TorrentState::Downloading | TorrentState::Seeding
+        ) {
+            self.backend.pause(&current.infohash).await?;
+        }
+        persist::update_state(db, id, TorrentState::Paused, None).await?;
+        persist::update_queue_pos(db, id, None).await?;
+        self.promote(app, db, max_active).await?;
+        let torrent = persist::get(db, id).await?;
+        self.emit_event(app, &torrent, "state");
+        Ok(torrent)
+    }
+
+    pub async fn resume(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        max_active: u32,
+        id: i64,
+    ) -> Result<Torrent, IpcError> {
+        let _gate = self.gate.lock().await;
+        let current = persist::get(db, id).await?;
+        let active = persist::count_active(db).await?;
+        if active < max_active {
+            self.backend.resume(&current.infohash).await?;
+            persist::update_state(db, id, TorrentState::Downloading, None).await?;
+            persist::update_queue_pos(db, id, None).await?;
+        } else {
+            // No free slot: keep it paused in the backend and park it in the queue.
+            let pos = persist::next_queue_pos(db).await?;
+            persist::update_state(db, id, TorrentState::Queued, None).await?;
+            persist::update_queue_pos(db, id, Some(pos)).await?;
+        }
+        let torrent = persist::get(db, id).await?;
+        let kind = if torrent.state == TorrentState::Queued {
+            "queued"
+        } else {
+            "state"
+        };
+        self.emit_event(app, &torrent, kind);
+        Ok(torrent)
+    }
+
+    pub async fn remove(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        max_active: u32,
+        id: i64,
+        delete_files: bool,
+    ) -> Result<(), IpcError> {
+        let _gate = self.gate.lock().await;
+        let current = persist::get(db, id).await?;
+        // Best-effort: the torrent may already be gone from the backend.
+        let _ = self.backend.remove(&current.infohash, delete_files).await;
+        if delete_files {
+            disk::remove_incomplete(&self.app_data, &current.infohash);
+        }
+        persist::remove(db, id).await?;
+        self.promote(app, db, max_active).await?;
+        self.emit_event(app, &current, "state");
+        Ok(())
+    }
+
+    pub async fn reorder(
+        &self,
+        _app: Option<&AppHandle>,
+        db: &Db,
+        ids: Vec<i64>,
+    ) -> Result<Vec<Torrent>, IpcError> {
+        let _gate = self.gate.lock().await;
+        persist::set_queue_order(db, &ids).await?;
+        persist::list(db).await
+    }
+
+    pub async fn set_files(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        id: i64,
+        selected: Vec<usize>,
+    ) -> Result<Torrent, IpcError> {
+        let _gate = self.gate.lock().await;
+        let current = persist::get(db, id).await?;
+        self.backend.set_files(&current.infohash, &selected).await?;
+        persist::set_files_selected(db, id, &selected).await?;
+        let torrent = persist::get(db, id).await?;
+        self.emit_event(app, &torrent, "state");
+        Ok(torrent)
+    }
+
+    /// Emits `enten:torrent-stats` once a second while any torrent is active,
+    /// and stages finished torrents out of `.incomplete`.
+    pub fn start_stats_loop(&self, app: AppHandle, db: Db) {
+        let engine = self.clone();
+        tauri::async_runtime::spawn(async move {
+            let mut interval = tokio::time::interval(Duration::from_secs(1));
+            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                interval.tick().await;
+                if let Err(e) = engine.tick(&app, &db).await {
+                    tracing::warn!(error = %e.message, "torrent stats tick failed");
+                }
+            }
+        });
+    }
+
+    async fn tick(&self, app: &AppHandle, db: &Db) -> Result<(), IpcError> {
+        let active = persist::list_active(db).await?;
+        if active.is_empty() {
+            return Ok(());
+        }
+        let mut items = Vec::new();
+        let mut finished = Vec::new();
+        for t in &active {
+            let Some(stats) = self.backend.stats(&t.infohash) else {
+                continue;
+            };
+            items.push(stats_item(t, &stats));
+            if stats.finished && t.state == TorrentState::Downloading {
+                finished.push((t.clone(), stats.total_bytes));
+            }
+        }
+        if !items.is_empty() {
+            let _ = app.emit("enten:torrent-stats", json!({ "items": items }));
+        }
+        if !finished.is_empty() {
+            for (torrent, total) in finished {
+                self.complete(Some(app), db, &torrent, total).await?;
+            }
+            let max_active = app
+                .state::<SettingsStore>()
+                .get()
+                .await
+                .map(|s| s.downloads.max_active.get())
+                .unwrap_or(DEFAULT_MAX_ACTIVE);
+            self.promote(Some(app), db, max_active).await?;
+        }
+        Ok(())
+    }
+
+    /// ponytail: M04 stops seeding on completion so the folder can be moved
+    /// safely into staging. Seed ratio/hours and the real library rename +
+    /// move are later milestones (M08); the `seeding` state stays unused here.
+    async fn complete(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        torrent: &Torrent,
+        total: i64,
+    ) -> Result<(), IpcError> {
+        let _ = self.backend.remove(&torrent.infohash, false).await;
+        disk::stage_completed(&self.app_data, &torrent.infohash)?;
+        persist::set_completed(db, torrent.id, total).await?;
+        let done = persist::get(db, torrent.id).await?;
+        self.emit_event(app, &done, "completed");
+        Ok(())
+    }
+
+    /// Promotes queued torrents into free download slots, lowest `queue_pos` first.
+    async fn promote(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        max_active: u32,
+    ) -> Result<(), IpcError> {
+        loop {
+            if persist::count_active(db).await? >= max_active {
+                break;
+            }
+            let Some(next) = persist::next_queued(db).await? else {
+                break;
+            };
+            self.backend.resume(&next.infohash).await?;
+            persist::update_state(db, next.id, TorrentState::Downloading, None).await?;
+            persist::update_queue_pos(db, next.id, None).await?;
+            let torrent = persist::get(db, next.id).await?;
+            self.emit_event(app, &torrent, "state");
+        }
+        Ok(())
+    }
+
+    fn emit_event(&self, app: Option<&AppHandle>, torrent: &Torrent, kind: &str) {
+        if let Some(app) = app {
+            let _ = app.emit(
+                "enten:torrent-event",
+                json!({ "id": torrent.id, "kind": kind, "torrent": torrent }),
+            );
+        }
+    }
+
+    #[cfg(test)]
+    fn with_mock(mock: mock::MockBackend, app_data: PathBuf) -> Self {
+        Self {
+            backend: Backend::Mock(mock),
+            app_data,
+            gate: Arc::new(Mutex::new(())),
+        }
+    }
+}
+
+fn stats_item(torrent: &Torrent, stats: &BackendStats) -> TorrentStats {
+    let done_fraction = if stats.total_bytes > 0 {
+        (stats.progress_bytes as f64 / stats.total_bytes as f64).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let remaining = stats.total_bytes - stats.progress_bytes;
+    let eta_secs = if stats.download_bps > 0 && remaining > 0 {
+        Some(remaining / stats.download_bps)
+    } else {
+        None
+    };
+    TorrentStats {
+        id: torrent.id,
+        state: torrent.state,
+        progress_bytes: stats.progress_bytes,
+        total_bytes: stats.total_bytes,
+        uploaded_bytes: stats.uploaded_bytes,
+        done_fraction,
+        download_bps: stats.download_bps,
+        upload_bps: stats.upload_bps,
+        peers: stats.peers,
+        seeds: stats.seeds,
+        eta_secs,
+        file_progress: stats.file_progress.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::mock::MockBackend;
+    use super::types::AddSource;
+    use super::*;
+    use crate::db;
+
+    const MAX_ONE: u32 = 1;
+    const MAX_THREE: u32 = 3;
+
+    fn magnet_for(infohash: &str) -> String {
+        format!("magnet:?xt=urn:btih:{infohash}")
+    }
+
+    fn meta(infohash: &str, files: &[(&str, i64)]) -> TorrentMetadata {
+        let total = files.iter().map(|(_, size)| *size).sum();
+        TorrentMetadata {
+            infohash: infohash.to_string(),
+            name: format!("torrent-{infohash}"),
+            total_bytes: total,
+            files: files
+                .iter()
+                .enumerate()
+                .map(|(index, (path, size))| MetaFile {
+                    index: index as u32,
+                    path: (*path).to_string(),
+                    size_bytes: *size,
+                    selected: true,
+                })
+                .collect(),
+        }
+    }
+
+    async fn temp() -> (Db, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        let db = db::open(&dir.path().join("enten.db")).await.unwrap();
+        (db, dir)
+    }
+
+    fn engine_with(mock: MockBackend, dir: &tempfile::TempDir) -> TorrentEngine {
+        TorrentEngine::with_mock(mock, dir.path().to_path_buf())
+    }
+
+    #[tokio::test]
+    async fn inspect_returns_files_and_downloads_nothing() {
+        let (db, dir) = temp().await;
+        let mock = MockBackend::default();
+        let infohash = "abcdef0123456789abcdef0123456789abcdef01";
+        let magnet = magnet_for(infohash);
+        mock.add_fixture(
+            &AddSource::Magnet(magnet.clone()),
+            meta(infohash, &[("a.mkv", 1024), ("b.mkv", 2048)]),
+        );
+        let engine = engine_with(mock, &dir);
+
+        let md = engine.inspect(Some(magnet), None).await.unwrap();
+        assert_eq!(md.infohash, infohash);
+        assert_eq!(md.files.len(), 2);
+        assert_eq!(md.total_bytes, 3072);
+
+        // Metadata-only: nothing is persisted and nothing is downloading.
+        assert!(engine.list(&db, None).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn add_pause_resume_and_queue_with_max_active_one() {
+        let (db, dir) = temp().await;
+        let mock = MockBackend::default();
+        let ih_a = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        let ih_b = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+        let mag_a = magnet_for(ih_a);
+        let mag_b = magnet_for(ih_b);
+        mock.add_fixture(&AddSource::Magnet(mag_a.clone()), meta(ih_a, &[("a.mkv", 4096)]));
+        mock.add_fixture(&AddSource::Magnet(mag_b.clone()), meta(ih_b, &[("b.mkv", 4096)]));
+        let engine = engine_with(mock.clone(), &dir);
+
+        // First add fills the single slot; second is queued.
+        let a = engine.add(None, &db, MAX_ONE, Some(mag_a), None, None).await.unwrap();
+        assert_eq!(a.state, TorrentState::Downloading);
+        let b = engine.add(None, &db, MAX_ONE, Some(mag_b), None, None).await.unwrap();
+        assert_eq!(b.state, TorrentState::Queued);
+        assert_eq!(b.queue_pos, Some(0));
+
+        // Pausing A frees the slot; B is promoted and started in the backend.
+        let a = engine.pause(None, &db, MAX_ONE, a.id).await.unwrap();
+        assert_eq!(a.state, TorrentState::Paused);
+        assert_eq!(mock.is_paused(ih_a), Some(true));
+        let b_after = engine
+            .list(&db, None)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|t| t.infohash == ih_b)
+            .unwrap();
+        assert_eq!(b_after.state, TorrentState::Downloading);
+        assert_eq!(mock.is_paused(ih_b), Some(false));
+
+        // Resuming A while B holds the only slot parks A back in the queue.
+        let a = engine.resume(None, &db, MAX_ONE, a.id).await.unwrap();
+        assert_eq!(a.state, TorrentState::Queued);
+        assert_eq!(mock.is_paused(ih_a), Some(true));
+    }
+
+    #[tokio::test]
+    async fn remove_forwards_delete_files_flag_both_ways() {
+        let (db, dir) = temp().await;
+        let mock = MockBackend::default();
+        let ih_keep = "1111111111111111111111111111111111111111";
+        let ih_wipe = "2222222222222222222222222222222222222222";
+        let mag_keep = magnet_for(ih_keep);
+        let mag_wipe = magnet_for(ih_wipe);
+        mock.add_fixture(&AddSource::Magnet(mag_keep.clone()), meta(ih_keep, &[("k.mkv", 10)]));
+        mock.add_fixture(&AddSource::Magnet(mag_wipe.clone()), meta(ih_wipe, &[("w.mkv", 10)]));
+        let engine = engine_with(mock.clone(), &dir);
+
+        let keep = engine.add(None, &db, MAX_THREE, Some(mag_keep), None, None).await.unwrap();
+        let wipe = engine.add(None, &db, MAX_THREE, Some(mag_wipe), None, None).await.unwrap();
+
+        engine.remove(None, &db, MAX_THREE, keep.id, false).await.unwrap();
+        engine.remove(None, &db, MAX_THREE, wipe.id, true).await.unwrap();
+
+        assert_eq!(
+            mock.removals(),
+            vec![(ih_keep.to_string(), false), (ih_wipe.to_string(), true)]
+        );
+        assert!(engine.list(&db, None).await.unwrap().is_empty());
+    }
+}
