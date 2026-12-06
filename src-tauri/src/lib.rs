@@ -20,11 +20,18 @@ pub fn run() {
 
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     {
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.show();
                 let _ = window.unminimize();
                 let _ = window.set_focus();
+            }
+            // F3: a magnet / `.torrent` handed to a second instance lands in the inbox.
+            if let (Some(engine), Some(db)) = (
+                app.try_state::<engine::TorrentEngine>(),
+                app.try_state::<db::Db>(),
+            ) {
+                engine.enqueue_cli_args(Some(app), db.inner(), &args);
             }
         }));
     }
@@ -61,6 +68,9 @@ pub fn run() {
             commands::torrent_remove,
             commands::torrent_reorder,
             commands::torrent_set_files,
+            commands::intake_list,
+            commands::intake_reject,
+            commands::intake_confirm,
         ])
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
@@ -82,6 +92,7 @@ pub fn run() {
                 tauri::async_runtime::block_on(engine::TorrentEngine::new(dir, &loaded.downloads))
                     .map_err(|e| std::io::Error::other(e.message))?;
             torrent_engine.start_stats_loop(app.handle().clone(), db.clone());
+            torrent_engine.start_intake(app.handle().clone(), db.clone(), &loaded);
             app.manage(db);
             app.manage(settings);
             app.manage(engine);

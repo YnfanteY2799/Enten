@@ -9,6 +9,7 @@
 //! add seam is where `safety_evaluate` will hook in.
 
 mod disk;
+mod intake;
 mod live;
 mod magnet;
 #[cfg(test)]
@@ -32,6 +33,7 @@ use crate::settings::{Downloads, Mode, SettingsStore};
 use self::live::LiveBackend;
 use self::types::{AddSource, BackendStats};
 
+pub use self::intake::IntakeItem;
 pub use self::types::{MetaFile, Torrent, TorrentMetadata, TorrentState, TorrentStats};
 
 /// Fallback when settings cannot be read inside the stats loop.
@@ -118,6 +120,8 @@ pub struct TorrentEngine {
     /// Serialises queue decisions so two adds cannot both claim the last slot.
     /// ponytail: one global lock. Ceiling: fine for a single user's queue.
     gate: Arc<Mutex<()>>,
+    /// F3 open-in-Enten + drop folder state (drop-folder watcher + pending map).
+    intake: Arc<intake::Intake>,
 }
 
 impl TorrentEngine {
@@ -129,6 +133,7 @@ impl TorrentEngine {
             backend,
             app_data,
             gate: Arc::new(Mutex::new(())),
+            intake: Arc::new(intake::Intake::new()),
         })
     }
 
@@ -425,6 +430,7 @@ impl TorrentEngine {
             backend: Backend::Mock(mock),
             app_data,
             gate: Arc::new(Mutex::new(())),
+            intake: Arc::new(intake::Intake::new()),
         }
     }
 }

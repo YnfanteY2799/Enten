@@ -5,7 +5,7 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::backup::{self, ExportResult, ImportResult};
 use crate::db::Db;
-use crate::engine::{Torrent, TorrentEngine, TorrentMetadata};
+use crate::engine::{IntakeItem, Torrent, TorrentEngine, TorrentMetadata};
 use crate::error::IpcError;
 use crate::parse::{self, ParsedRelease};
 use crate::settings::{Mode, Settings, SettingsStore};
@@ -20,10 +20,19 @@ pub async fn settings_get(store: State<'_, SettingsStore>) -> Result<Settings, I
 
 #[tauri::command]
 pub async fn settings_set(
+    app: AppHandle,
     store: State<'_, SettingsStore>,
+    engine: State<'_, TorrentEngine>,
+    db: State<'_, Db>,
     patch: Value,
 ) -> Result<Settings, IpcError> {
-    store.set(patch).await
+    let touches_intake = patch.get("intake").is_some();
+    let settings = store.set(patch).await?;
+    // F3: restart the drop folder / re-sync handlers when intake settings change.
+    if touches_intake {
+        engine.apply_intake_settings(&app, &db, &settings);
+    }
+    Ok(settings)
 }
 
 #[tauri::command]
@@ -346,6 +355,35 @@ pub async fn torrent_set_files(
     selected: Vec<usize>,
 ) -> Result<Torrent, IpcError> {
     engine.set_files(Some(&app), &db, id, selected).await
+}
+
+#[tauri::command]
+pub async fn intake_list(
+    db: State<'_, Db>,
+    engine: State<'_, TorrentEngine>,
+) -> Result<Vec<IntakeItem>, IpcError> {
+    engine.intake_list(&db).await
+}
+
+#[tauri::command]
+pub async fn intake_reject(
+    db: State<'_, Db>,
+    engine: State<'_, TorrentEngine>,
+    id: i64,
+) -> Result<IntakeItem, IpcError> {
+    engine.intake_reject(&db, id).await
+}
+
+#[tauri::command]
+pub async fn intake_confirm(
+    app: AppHandle,
+    db: State<'_, Db>,
+    engine: State<'_, TorrentEngine>,
+    settings: State<'_, SettingsStore>,
+    id: i64,
+) -> Result<Torrent, IpcError> {
+    let max_active = settings.get().await?.downloads.max_active.get();
+    engine.intake_confirm(Some(&app), &db, max_active, id).await
 }
 
 #[derive(serde::Serialize)]

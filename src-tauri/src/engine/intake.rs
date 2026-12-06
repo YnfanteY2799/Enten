@@ -1,0 +1,848 @@
+//! F3 open-in-Enten + drop folder.
+//!
+//! Two ways a magnet or `.torrent` reaches Enten from the OS: (a) argv on a cold
+//! launch and single-instance secondary args while running, (b) a watched drop
+//! folder. Each candidate becomes a pending `intake_items` row and an
+//! `enten:intake` event; the Add sheet (UI, later) confirms it through the normal
+//! `torrent_add` path. Safety (F31, M05) is deliberately NOT called here — it
+//! hooks in at the inspect → add seam once it exists.
+//!
+//! ponytail: OS scheme / file-association registration is a stub
+//! ([`sync_os_handlers`]); it lands with `tauri-plugin-deep-link` + bundle
+//! associations in a later pass so adding a plugin does not fight Windows/CI now.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+use parking_lot::Mutex;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sqlx::Row;
+use sqlx::sqlite::SqliteRow;
+use tauri::{AppHandle, Emitter, Manager};
+use tokio::sync::mpsc;
+use tracing::warn;
+
+use super::TorrentEngine;
+use super::magnet;
+use super::types::AddSource;
+use crate::db::{Db, Priority};
+use crate::error::IpcError;
+use crate::settings::{Settings, SettingsStore};
+
+/// F3 hard limit: a `.torrent` file is at most 10 MB.
+pub const MAX_TORRENT_BYTES: u64 = 10 * 1024 * 1024;
+/// F3 hard limit: a magnet URI (or the magnet inside a `.magnet` / `.txt`) is at most 8 KB.
+pub const MAX_MAGNET_BYTES: usize = 8 * 1024;
+/// A dropped file must hold the same size for this long before we read it.
+const STABLE_FOR: Duration = Duration::from_secs(2);
+/// How often the debounce poll re-stats a tracked drop-folder file.
+const STABLE_POLL: Duration = Duration::from_millis(500);
+
+/// `intake_items.kind`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum IntakeKind {
+    Magnet,
+    Torrent,
+}
+
+impl IntakeKind {
+    fn as_str(self) -> &'static str {
+        match self {
+            IntakeKind::Magnet => "magnet",
+            IntakeKind::Torrent => "torrent",
+        }
+    }
+
+    fn parse(s: &str) -> Result<Self, IpcError> {
+        match s {
+            "magnet" => Ok(IntakeKind::Magnet),
+            "torrent" => Ok(IntakeKind::Torrent),
+            other => Err(IpcError::new("db", format!("bad intake kind `{other}`"))),
+        }
+    }
+}
+
+/// `intake_items.status`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum IntakeStatus {
+    Pending,
+    Added,
+    Rejected,
+}
+
+impl IntakeStatus {
+    fn as_str(self) -> &'static str {
+        match self {
+            IntakeStatus::Pending => "pending",
+            IntakeStatus::Added => "added",
+            IntakeStatus::Rejected => "rejected",
+        }
+    }
+
+    fn parse(s: &str) -> Result<Self, IpcError> {
+        match s {
+            "pending" => Ok(IntakeStatus::Pending),
+            "added" => Ok(IntakeStatus::Added),
+            "rejected" => Ok(IntakeStatus::Rejected),
+            other => Err(IpcError::new("db", format!("bad intake status `{other}`"))),
+        }
+    }
+}
+
+/// One `intake_items` row. `ref_` is the infohash (magnet) or the file name
+/// (torrent) only — never a full path, which must stay out of the DB and logs.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IntakeItem {
+    pub id: i64,
+    pub kind: IntakeKind,
+    #[serde(rename = "ref")]
+    pub ref_: String,
+    pub status: IntakeStatus,
+    pub created_at: i64,
+}
+
+/// The resolved source behind a pending item, kept in memory so `intake_confirm`
+/// can run `torrent_add` without ever persisting the full magnet or path.
+///
+/// ponytail: in-memory only. Ceiling: a restart clears the queue, so pending
+/// rows from a previous session can no longer be confirmed and must be re-added.
+/// Upgrade path: a small keychain-backed side table keyed by item id.
+#[derive(Clone)]
+struct PendingIntake {
+    source: AddSource,
+    /// Drop-folder file to clean up after a successful add, if any.
+    origin_file: Option<PathBuf>,
+    after_add: AfterAdd,
+}
+
+/// Intake state owned by [`TorrentEngine`]: the drop-folder watcher and the
+/// pending-source map.
+pub struct Intake {
+    watcher: DropFolderWatcher,
+    pending: Mutex<HashMap<i64, PendingIntake>>,
+}
+
+impl Intake {
+    pub fn new() -> Self {
+        Self {
+            watcher: DropFolderWatcher::new(),
+            pending: Mutex::new(HashMap::new()),
+        }
+    }
+}
+
+impl Default for Intake {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// `settings.intake`, parsed leniently (unknown / missing keys fall back to
+/// schema defaults — matching the loader's rule-7 leniency).
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct IntakeConfig {
+    pub register_magnet: bool,
+    pub register_torrent_files: bool,
+    pub drop_folder: DropFolderConfig,
+}
+
+impl IntakeConfig {
+    pub fn from_settings(settings: &Settings) -> Self {
+        serde_json::from_value(Value::Object(settings.intake.clone())).unwrap_or_default()
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DropFolderConfig {
+    enabled: bool,
+    path: Option<String>,
+    action: DropAction,
+    after_add: AfterAdd,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum DropAction {
+    /// Park the item in the inbox and wait for the user (default).
+    #[default]
+    Ask,
+    /// Add it straight away.
+    Add,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum AfterAdd {
+    /// Move the processed file into a `processed/` subfolder (default).
+    #[default]
+    Move,
+    Delete,
+    Leave,
+}
+
+/// Opt-in OS registration for the `magnet:` scheme and the `.torrent` file type.
+///
+/// ponytail: stub. Enten never silently takes over a handler, so until the
+/// deep-link plugin + bundle file associations (desktop) and intent filters
+/// (Android, M12) land, this only logs intent when the user has opted in.
+/// Ceiling: nothing is registered yet. Upgrade path: `tauri-plugin-deep-link`.
+pub fn sync_os_handlers(register_magnet: bool, register_torrent_files: bool) -> Result<(), IpcError> {
+    if register_magnet || register_torrent_files {
+        tracing::info!(
+            register_magnet,
+            register_torrent_files,
+            "intake: OS handler registration requested; deferred to tauri-plugin-deep-link (TODO F3)"
+        );
+    }
+    Ok(())
+}
+
+// --- enqueue -------------------------------------------------------------------
+
+/// Validates a magnet (≤ 8 KB, parseable) and records a pending `magnet` row
+/// keyed by its infohash. Returns the row and the source to run later.
+pub async fn enqueue_magnet(
+    db: &Db,
+    app: Option<&AppHandle>,
+    magnet_uri: &str,
+) -> Result<(IntakeItem, AddSource), IpcError> {
+    if magnet_uri.len() > MAX_MAGNET_BYTES {
+        return Err(IpcError::new(
+            "intake_too_large",
+            format!("magnet is {} bytes; limit is {MAX_MAGNET_BYTES}", magnet_uri.len()),
+        ));
+    }
+    let infohash = magnet::infohash_from_magnet(magnet_uri)?;
+    let item = insert(db, IntakeKind::Magnet, &infohash, IntakeStatus::Pending).await?;
+    emit_intake(app, &item);
+    Ok((item, AddSource::Magnet(magnet_uri.to_string())))
+}
+
+/// Validates a `.torrent` path (≤ 10 MB) and records a pending `torrent` row
+/// keyed by its file name only. Returns the row and the source to run later.
+pub async fn enqueue_torrent_path(
+    db: &Db,
+    app: Option<&AppHandle>,
+    path: &Path,
+) -> Result<(IntakeItem, AddSource), IpcError> {
+    let meta = std::fs::metadata(path).map_err(io)?;
+    if meta.len() > MAX_TORRENT_BYTES {
+        return Err(IpcError::new(
+            "intake_too_large",
+            format!("torrent is {} bytes; limit is {MAX_TORRENT_BYTES}", meta.len()),
+        ));
+    }
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("torrent")
+        .to_string();
+    let item = insert(db, IntakeKind::Torrent, &name, IntakeStatus::Pending).await?;
+    emit_intake(app, &item);
+    Ok((item, AddSource::TorrentFile(path.to_path_buf())))
+}
+
+// --- drop folder ---------------------------------------------------------------
+
+/// Watches one folder and hands settled files to [`process_file`]. Off unless
+/// `intake.dropFolder.enabled` and a real directory is configured.
+pub struct DropFolderWatcher {
+    inner: Mutex<Option<WatchState>>,
+}
+
+struct WatchState {
+    _watcher: RecommendedWatcher,
+    poller: tauri::async_runtime::JoinHandle<()>,
+}
+
+impl Drop for WatchState {
+    fn drop(&mut self) {
+        // Stops the poll loop (and releases the engine clone it holds) on restart.
+        self.poller.abort();
+    }
+}
+
+impl DropFolderWatcher {
+    fn new() -> Self {
+        Self {
+            inner: Mutex::new(None),
+        }
+    }
+
+    /// (Re)starts the watcher from `cfg`. Replacing the old `WatchState` aborts the
+    /// previous poll loop. `engine` is cloned into the loop for the `add` action.
+    fn set(&self, engine: TorrentEngine, app: AppHandle, db: Db, cfg: DropFolderConfig) -> Result<(), IpcError> {
+        let mut guard = self.inner.lock();
+        *guard = None;
+        if !cfg.enabled {
+            return Ok(());
+        }
+        let Some(path) = cfg.path.as_deref().map(str::trim).filter(|p| !p.is_empty()) else {
+            return Ok(());
+        };
+        let path = PathBuf::from(path);
+        if !path.is_dir() {
+            return Err(IpcError::new(
+                "intake_watch",
+                format!("drop folder does not exist: {}", path.display()),
+            ));
+        }
+
+        let (tx, rx) = mpsc::unbounded_channel::<PathBuf>();
+        let mut watcher = notify::recommended_watcher(move |res: Result<notify::Event, notify::Error>| {
+            let Ok(event) = res else {
+                return;
+            };
+            if !matches!(
+                event.kind,
+                EventKind::Create(_) | EventKind::Modify(_) | EventKind::Any
+            ) {
+                return;
+            }
+            for p in event.paths {
+                if is_candidate(&p) {
+                    let _ = tx.send(p);
+                }
+            }
+        })
+        .map_err(|e| IpcError::new("intake_watch", e.to_string()))?;
+        watcher
+            .watch(&path, RecursiveMode::NonRecursive)
+            .map_err(|e| IpcError::new("intake_watch", e.to_string()))?;
+
+        // ponytail: the loop holds an engine clone, so engine -> Intake -> watcher
+        // -> loop -> engine is a cycle. The managed engine is immortal, and a
+        // restart drops this WatchState (aborting the loop), so it never grows.
+        let poller = tauri::async_runtime::spawn(run_poller(
+            engine,
+            app,
+            db,
+            rx,
+            cfg.action,
+            cfg.after_add,
+        ));
+        *guard = Some(WatchState {
+            _watcher: watcher,
+            poller,
+        });
+        Ok(())
+    }
+}
+
+/// Debounce loop: track each candidate's size, process it once it has been
+/// size-stable for [`STABLE_FOR`].
+async fn run_poller(
+    engine: TorrentEngine,
+    app: AppHandle,
+    db: Db,
+    mut rx: mpsc::UnboundedReceiver<PathBuf>,
+    action: DropAction,
+    after_add: AfterAdd,
+) {
+    let mut tracked: HashMap<PathBuf, (u64, Instant)> = HashMap::new();
+    let mut interval = tokio::time::interval(STABLE_POLL);
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tokio::select! {
+            maybe = rx.recv() => {
+                let Some(p) = maybe else { break };
+                let size = file_len(&p).unwrap_or(0);
+                tracked.insert(p, (size, Instant::now()));
+            }
+            _ = interval.tick() => {
+                let now = Instant::now();
+                let mut ready: Vec<PathBuf> = Vec::new();
+                tracked.retain(|p, (last, changed)| match file_len(p) {
+                    None => false,
+                    Some(size) => match settle(*last, now.duration_since(*changed), size) {
+                        Settle::Changed => {
+                            *last = size;
+                            *changed = now;
+                            true
+                        }
+                        Settle::Waiting => true,
+                        Settle::Ready => {
+                            ready.push(p.clone());
+                            false
+                        }
+                    },
+                });
+                for p in ready {
+                    process_file(&engine, &app, &db, &p, action, after_add).await;
+                }
+            }
+        }
+    }
+}
+
+/// Classifies a settled drop-folder file, records it, and either parks it (ask)
+/// or adds it now (add). Best-effort: a rejected file only warns.
+async fn process_file(
+    engine: &TorrentEngine,
+    app: &AppHandle,
+    db: &Db,
+    path: &Path,
+    action: DropAction,
+    after_add: AfterAdd,
+) {
+    let enqueued = match classify_and_enqueue(db, Some(app), path).await {
+        Ok(ok) => ok,
+        Err(e) => {
+            warn!(error = %e.message, "intake: dropped file rejected");
+            return;
+        }
+    };
+    let (item, source) = enqueued;
+    let origin = Some(path.to_path_buf());
+    match action {
+        DropAction::Ask => {
+            engine.intake_stash(item.id, source, origin, after_add);
+        }
+        DropAction::Add => {
+            let max_active = read_max_active(app).await;
+            let (magnet, torrent_path) = source_args(&source);
+            match engine
+                .add(Some(app), db, max_active, magnet, torrent_path, None)
+                .await
+            {
+                Ok(_) => {
+                    let _ = set_status(db, item.id, IntakeStatus::Added).await;
+                    if let Some(file) = origin {
+                        apply_after_add(&file, after_add);
+                    }
+                }
+                Err(e) => {
+                    warn!(error = %e.message, "intake: drop-folder auto-add failed");
+                    let _ = set_status(db, item.id, IntakeStatus::Rejected).await;
+                }
+            }
+        }
+    }
+}
+
+/// Reads a settled file by extension: `.torrent` as a torrent, `.magnet` / `.txt`
+/// as a text file holding a magnet.
+async fn classify_and_enqueue(
+    db: &Db,
+    app: Option<&AppHandle>,
+    path: &Path,
+) -> Result<(IntakeItem, AddSource), IpcError> {
+    match ext_lower(path).as_deref() {
+        Some("torrent") => enqueue_torrent_path(db, app, path).await,
+        Some("magnet") | Some("txt") => {
+            let meta = std::fs::metadata(path).map_err(io)?;
+            if meta.len() as usize > MAX_MAGNET_BYTES {
+                return Err(IpcError::new(
+                    "intake_too_large",
+                    format!("magnet file is {} bytes; limit is {MAX_MAGNET_BYTES}", meta.len()),
+                ));
+            }
+            let text = std::fs::read_to_string(path).map_err(io)?;
+            let magnet = magnet_from_text(&text)
+                .ok_or_else(|| IpcError::new("intake_no_magnet", "no magnet link in file"))?;
+            enqueue_magnet(db, app, magnet).await
+        }
+        _ => Err(IpcError::new("intake_unsupported", "unsupported drop file type")),
+    }
+}
+
+/// Moves the processed file into `processed/`, deletes it, or leaves it. Best-effort.
+fn apply_after_add(file: &Path, after: AfterAdd) {
+    match after {
+        AfterAdd::Leave => {}
+        AfterAdd::Delete => {
+            let _ = std::fs::remove_file(file);
+        }
+        AfterAdd::Move => {
+            let Some(dir) = file.parent() else {
+                return;
+            };
+            let processed = dir.join("processed");
+            if std::fs::create_dir_all(&processed).is_err() {
+                return;
+            }
+            if let Some(name) = file.file_name() {
+                let _ = std::fs::rename(file, processed.join(name));
+            }
+        }
+    }
+}
+
+/// Whether a watched path is an intake candidate (right extension, not already
+/// inside `processed/`).
+fn is_candidate(p: &Path) -> bool {
+    if p.components().any(|c| c.as_os_str().to_str() == Some("processed")) {
+        return false;
+    }
+    matches!(ext_lower(p).as_deref(), Some("torrent") | Some("magnet") | Some("txt"))
+}
+
+/// Debounce decision for one tracked file. `since` is how long its size has been
+/// unchanged; `current` is the size now.
+#[derive(Debug, PartialEq, Eq)]
+enum Settle {
+    Changed,
+    Waiting,
+    Ready,
+}
+
+fn settle(last: u64, since: Duration, current: u64) -> Settle {
+    if current != last {
+        Settle::Changed
+    } else if since >= STABLE_FOR {
+        Settle::Ready
+    } else {
+        Settle::Waiting
+    }
+}
+
+// --- argv / single-instance ----------------------------------------------------
+
+enum ArgCandidate {
+    Magnet(String),
+    Torrent(PathBuf),
+}
+
+fn classify_arg(arg: &str) -> Option<ArgCandidate> {
+    if arg.starts_with("magnet:") {
+        return Some(ArgCandidate::Magnet(arg.to_string()));
+    }
+    let p = Path::new(arg);
+    if ext_lower(p).as_deref() == Some("torrent") && p.is_file() {
+        return Some(ArgCandidate::Torrent(p.to_path_buf()));
+    }
+    None
+}
+
+// --- persistence ---------------------------------------------------------------
+
+async fn insert(
+    db: &Db,
+    kind: IntakeKind,
+    ref_: &str,
+    status: IntakeStatus,
+) -> Result<IntakeItem, IpcError> {
+    let kind_s = kind.as_str().to_string();
+    let ref_s = ref_.to_string();
+    let status_s = status.as_str().to_string();
+    let now = now_ms();
+    let id = db
+        .write(Priority::User, move |conn| {
+            Box::pin(async move {
+                let res = sqlx::query(
+                    "INSERT INTO intake_items (kind, ref, status, created_at) VALUES (?1, ?2, ?3, ?4)",
+                )
+                .bind(&kind_s)
+                .bind(&ref_s)
+                .bind(&status_s)
+                .bind(now)
+                .execute(&mut *conn)
+                .await?;
+                Ok(res.last_insert_rowid())
+            })
+        })
+        .await
+        .map_err(db_err)?;
+    Ok(IntakeItem {
+        id,
+        kind,
+        ref_: ref_.to_string(),
+        status,
+        created_at: now,
+    })
+}
+
+/// Pending first, then recently processed, newest within each. Capped so the
+/// inbox query stays cheap.
+pub async fn list(db: &Db) -> Result<Vec<IntakeItem>, IpcError> {
+    let rows = sqlx::query(
+        "SELECT id, kind, ref, status, created_at FROM intake_items \
+         ORDER BY (status = 'pending') DESC, created_at DESC, id DESC LIMIT 200",
+    )
+    .fetch_all(&db.reader)
+    .await
+    .map_err(db_err)?;
+    rows.iter().map(row_to_item).collect()
+}
+
+pub async fn get(db: &Db, id: i64) -> Result<IntakeItem, IpcError> {
+    let row = sqlx::query("SELECT id, kind, ref, status, created_at FROM intake_items WHERE id = ?1")
+        .bind(id)
+        .fetch_optional(&db.reader)
+        .await
+        .map_err(db_err)?
+        .ok_or_else(|| IpcError::new("not_found", format!("intake item {id} not found")))?;
+    row_to_item(&row)
+}
+
+async fn set_status(db: &Db, id: i64, status: IntakeStatus) -> Result<(), IpcError> {
+    let status_s = status.as_str().to_string();
+    db.write(Priority::User, move |conn| {
+        Box::pin(async move {
+            sqlx::query("UPDATE intake_items SET status = ?1 WHERE id = ?2")
+                .bind(&status_s)
+                .bind(id)
+                .execute(&mut *conn)
+                .await?;
+            Ok(())
+        })
+    })
+    .await
+    .map_err(db_err)
+}
+
+fn row_to_item(row: &SqliteRow) -> Result<IntakeItem, IpcError> {
+    let kind: String = row.try_get("kind").map_err(db_err)?;
+    let status: String = row.try_get("status").map_err(db_err)?;
+    Ok(IntakeItem {
+        id: row.try_get("id").map_err(db_err)?,
+        kind: IntakeKind::parse(&kind)?,
+        ref_: row.try_get("ref").map_err(db_err)?,
+        status: IntakeStatus::parse(&status)?,
+        created_at: row.try_get("created_at").map_err(db_err)?,
+    })
+}
+
+// --- helpers -------------------------------------------------------------------
+
+fn source_args(source: &AddSource) -> (Option<String>, Option<String>) {
+    match source {
+        AddSource::Magnet(m) => (Some(m.clone()), None),
+        AddSource::TorrentFile(p) => (None, Some(p.to_string_lossy().into_owned())),
+    }
+}
+
+fn emit_intake(app: Option<&AppHandle>, item: &IntakeItem) {
+    if let Some(app) = app {
+        let _ = app.emit("enten:intake", json!({ "item": item }));
+    }
+}
+
+/// First whitespace-delimited token that looks like a magnet URI.
+fn magnet_from_text(text: &str) -> Option<&str> {
+    text.split_whitespace().find(|t| t.starts_with("magnet:"))
+}
+
+fn ext_lower(p: &Path) -> Option<String> {
+    p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase())
+}
+
+fn file_len(p: &Path) -> Option<u64> {
+    std::fs::metadata(p).ok().map(|m| m.len())
+}
+
+async fn read_max_active(app: &AppHandle) -> u32 {
+    match app.try_state::<SettingsStore>() {
+        Some(store) => store
+            .get()
+            .await
+            .map(|s| s.downloads.max_active.get())
+            .unwrap_or(super::DEFAULT_MAX_ACTIVE),
+        None => super::DEFAULT_MAX_ACTIVE,
+    }
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+fn db_err(e: sqlx::Error) -> IpcError {
+    IpcError::new("db", e.to_string())
+}
+
+fn io(e: std::io::Error) -> IpcError {
+    IpcError::new("io", e.to_string())
+}
+
+// === TorrentEngine intake API ==================================================
+//
+// Lives here (not in mod.rs) so the whole F3 surface is one module. These methods
+// bridge the engine's queue/add logic to the intake persistence above.
+
+impl TorrentEngine {
+    /// Called once from app setup: scan this launch's argv, then start the drop
+    /// folder from the loaded settings.
+    pub fn start_intake(&self, app: AppHandle, db: Db, settings: &Settings) {
+        let args: Vec<String> = std::env::args().skip(1).collect();
+        self.enqueue_cli_args(Some(&app), &db, &args);
+        self.apply_intake_settings(&app, &db, settings);
+    }
+
+    /// Syncs OS handlers (stub) and (re)starts the drop folder. Called at boot and
+    /// whenever `settings_set` touches `intake`.
+    pub fn apply_intake_settings(&self, app: &AppHandle, db: &Db, settings: &Settings) {
+        let cfg = IntakeConfig::from_settings(settings);
+        if let Err(e) = sync_os_handlers(cfg.register_magnet, cfg.register_torrent_files) {
+            warn!(error = %e.message, "intake: OS handler sync failed");
+        }
+        if let Err(e) = self
+            .intake
+            .watcher
+            .set(self.clone(), app.clone(), db.clone(), cfg.drop_folder)
+        {
+            warn!(error = %e.message, "intake: drop folder watch failed");
+        }
+    }
+
+    /// Enqueues any magnets / `.torrent` paths found in `args` as pending items
+    /// (the Add sheet confirms them — argv/OS handoffs never auto-add).
+    pub fn enqueue_cli_args(&self, app: Option<&AppHandle>, db: &Db, args: &[String]) {
+        for raw in args {
+            let Some(candidate) = classify_arg(raw.trim()) else {
+                continue;
+            };
+            let engine = self.clone();
+            let db = db.clone();
+            let app = app.cloned();
+            tauri::async_runtime::spawn(async move {
+                let app_ref = app.as_ref();
+                let enqueued = match candidate {
+                    ArgCandidate::Magnet(m) => enqueue_magnet(&db, app_ref, &m).await,
+                    ArgCandidate::Torrent(p) => enqueue_torrent_path(&db, app_ref, &p).await,
+                };
+                match enqueued {
+                    Ok((item, source)) => engine.intake_stash(item.id, source, None, AfterAdd::Leave),
+                    Err(e) => warn!(error = %e.message, "intake: ignored CLI arg"),
+                }
+            });
+        }
+    }
+
+    fn intake_stash(&self, id: i64, source: AddSource, origin_file: Option<PathBuf>, after_add: AfterAdd) {
+        self.intake.pending.lock().insert(
+            id,
+            PendingIntake {
+                source,
+                origin_file,
+                after_add,
+            },
+        );
+    }
+
+    pub async fn intake_list(&self, db: &Db) -> Result<Vec<IntakeItem>, IpcError> {
+        list(db).await
+    }
+
+    pub async fn intake_reject(&self, db: &Db, id: i64) -> Result<IntakeItem, IpcError> {
+        set_status(db, id, IntakeStatus::Rejected).await?;
+        self.intake.pending.lock().remove(&id);
+        get(db, id).await
+    }
+
+    /// Inspect + add a parked item through the normal queue, then mark it `added`
+    /// and run its `afterAdd`. The pending entry survives an add failure so the
+    /// user can retry.
+    pub async fn intake_confirm(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        max_active: u32,
+        id: i64,
+    ) -> Result<super::Torrent, IpcError> {
+        let pending = self.intake.pending.lock().get(&id).cloned().ok_or_else(|| {
+            IpcError::new(
+                "intake_gone",
+                "this intake item is no longer available; re-add the magnet or file",
+            )
+        })?;
+        let (magnet, torrent_path) = source_args(&pending.source);
+        let torrent = self.add(app, db, max_active, magnet, torrent_path, None).await?;
+        set_status(db, id, IntakeStatus::Added).await?;
+        self.intake.pending.lock().remove(&id);
+        if let Some(file) = pending.origin_file {
+            apply_after_add(&file, pending.after_add);
+        }
+        Ok(torrent)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db;
+
+    const IH: &str = "abcdef0123456789abcdef0123456789abcdef01";
+
+    async fn temp() -> (Db, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        let db = db::open(&dir.path().join("enten.db")).await.unwrap();
+        (db, dir)
+    }
+
+    fn magnet_for(infohash: &str) -> String {
+        format!("magnet:?xt=urn:btih:{infohash}")
+    }
+
+    #[tokio::test]
+    async fn rejects_oversized_magnet() {
+        let (db, _dir) = temp().await;
+        let huge = format!("{}&dn={}", magnet_for(IH), "x".repeat(MAX_MAGNET_BYTES));
+        let err = enqueue_magnet(&db, None, &huge).await.unwrap_err();
+        assert_eq!(err.code, "intake_too_large");
+        // Nothing persisted.
+        assert!(list(&db).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn rejects_oversized_torrent() {
+        let (db, dir) = temp().await;
+        let path = dir.path().join("big.torrent");
+        let f = std::fs::File::create(&path).unwrap();
+        // Sparse: sets the reported length without writing 10 MB of bytes.
+        f.set_len(MAX_TORRENT_BYTES + 1).unwrap();
+        let err = enqueue_torrent_path(&db, None, &path).await.unwrap_err();
+        assert_eq!(err.code, "intake_too_large");
+        assert!(list(&db).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn enqueue_magnet_persists_pending_row() {
+        let (db, _dir) = temp().await;
+        let (item, source) = enqueue_magnet(&db, None, &magnet_for(IH)).await.unwrap();
+        assert_eq!(item.kind, IntakeKind::Magnet);
+        assert_eq!(item.status, IntakeStatus::Pending);
+        // `ref` is the normalised infohash, never the full magnet.
+        assert_eq!(item.ref_, IH);
+        assert!(matches!(source, AddSource::Magnet(_)));
+
+        let rows = list(&db).await.unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].id, item.id);
+        assert_eq!(rows[0].status, IntakeStatus::Pending);
+
+        // Rejecting flips the status.
+        let fetched = get(&db, item.id).await.unwrap();
+        assert_eq!(fetched.status, IntakeStatus::Pending);
+        set_status(&db, item.id, IntakeStatus::Rejected).await.unwrap();
+        assert_eq!(get(&db, item.id).await.unwrap().status, IntakeStatus::Rejected);
+    }
+
+    #[test]
+    fn size_stable_debounce() {
+        // Size changed: reset the clock.
+        assert_eq!(settle(10, Duration::from_secs(5), 20), Settle::Changed);
+        // Same size, not long enough yet.
+        assert_eq!(settle(10, Duration::from_millis(1500), 10), Settle::Waiting);
+        // Same size, held for the full window.
+        assert_eq!(settle(10, STABLE_FOR, 10), Settle::Ready);
+        assert_eq!(settle(10, Duration::from_secs(3), 10), Settle::Ready);
+    }
+
+    #[test]
+    fn magnet_extracted_from_text() {
+        let text = "# saved link\nmagnet:?xt=urn:btih:abc  trailing\n";
+        assert_eq!(magnet_from_text(text), Some("magnet:?xt=urn:btih:abc"));
+        assert_eq!(magnet_from_text("no link here"), None);
+    }
+}
