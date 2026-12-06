@@ -6,11 +6,16 @@
    Jazz, Jazz Night, Tokyo, Tokyo Jazz, Tokyo Night, Tokyo Jazz Night.
    Apply on <html>: class="dark" (or not), data-mode="anime|manga", data-palette="shu|ai|matcha|sakura|kinzumi|jazz|jazz-night|tokyo|tokyo-jazz|tokyo-night|tokyo-jazz-night".
    Do NOT import tw-animate-css. Motion is handled by motion/react.
-   Load fonts in index.html: Inter, Shippori Mincho, JetBrains Mono. */
+   Load fonts here via @fontsource: Inter Variable, Shippori Mincho. */
 
 @import "tailwindcss";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/inter";
+@import "@fontsource/shippori-mincho/400.css";
+@import "@fontsource/shippori-mincho/500.css";
+@import "@fontsource/shippori-mincho/600.css";
+@import "@fontsource/shippori-mincho/700.css";
+@import "@fontsource/shippori-mincho/800.css";
 
 @custom-variant dark (&:is(.dark *));
 
