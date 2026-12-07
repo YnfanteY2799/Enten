@@ -3,12 +3,12 @@ import { useCollapseChrome, useCollapseMotion } from "../utils/useCollapseMotion
 import { type MotionStyle, useTransform, m } from "motion/react";
 import { SidebarSimpleIcon } from "@phosphor-icons/react";
 import Tooltip from "@/components/ui/animated/overlay/tooltip/index.tsx";
-import { shortcutLabel } from "../utils/shortcutLabel.ts";
+import { shortcutLabel } from "../utils/utils.ts";
 import { DURATION, EASE_OUT } from "../utils/motion.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import Enso from "./Enso.tsx";
 
-import type { Mode } from "../utils/types.ts";
+import type { Mode } from "../utils/utils.ts";
 import type { ReactNode } from "react";
 
 type SidebarHeaderProps = {

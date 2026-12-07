@@ -1,7 +1,7 @@
 import { formatSpeed, transferTotals } from "./transferFormat.ts";
 import { effectiveSpeed, type ScheduleNow } from "./schedule.ts";
 
-import type { SidebarData, SidebarItemDef, SourceHealth, Transfer } from "./types.ts";
+import type { SidebarData, SidebarItemDef, SourceHealth, Transfer } from "./utils.ts";
 
 const PLURAL = new Intl.PluralRules("en");
 

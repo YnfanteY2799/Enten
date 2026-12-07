@@ -13,7 +13,7 @@ import { useTheme } from "../ThemeProvider";
 
 import type { EntranceProp } from "@/components/ui/sidebar/utils/entrance";
 import type { CollapseMotion, LayoutState } from "./utils/types.ts";
-import type { Mode } from "@/components/ui/sidebar/utils/types.ts";
+import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
 
 /**
  * App shell: sidebar plus main column, exposed to pages through `useLayout()`.

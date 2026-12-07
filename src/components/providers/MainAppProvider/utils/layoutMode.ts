@@ -1,4 +1,4 @@
-import type { Mode } from "@/components/ui/sidebar/utils/types.ts";
+import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
 
 export const UI_KEY = "enten.ui";
 

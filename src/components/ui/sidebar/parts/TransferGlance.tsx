@@ -2,7 +2,7 @@ import { formatSpeed, splitTransferTitle, transferStateLabel } from "../utils/tr
 import FlyoutEmpty from "./FlyoutEmpty.tsx";
 import FlyoutRow from "./FlyoutRow.tsx";
 
-import type { Transfer } from "../utils/types.ts";
+import type { Transfer } from "../utils/utils.ts";
 import type { ReactNode } from "react";
 
 type TransferGlanceProps = { transfers: Array<Transfer> };

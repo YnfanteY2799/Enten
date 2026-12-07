@@ -3,7 +3,7 @@ import { cn } from "@/utils/functions/helpers.ts";
 import FlyoutEmpty from "./FlyoutEmpty.tsx";
 import FlyoutRow from "./FlyoutRow.tsx";
 
-import type { SidebarData, SourceHealth } from "../utils/types.ts";
+import type { SidebarData, SourceHealth } from "../utils/utils.ts";
 import type { ReactNode } from "react";
 
 const ROW = "flex items-center gap-2.5 rounded-lg px-1.5 py-1.5";

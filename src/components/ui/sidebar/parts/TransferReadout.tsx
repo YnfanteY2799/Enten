@@ -8,7 +8,7 @@ import useFineHover from "../utils/useFineHover.ts";
 import { m, useReducedMotion } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
 
-import type { Mode, Transfer } from "../utils/types.ts";
+import type { Mode, Transfer } from "../utils/utils.ts";
 import type { ReactNode, Ref } from "react";
 
 type TransferReadoutProps = {

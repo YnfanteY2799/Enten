@@ -1,27 +1,32 @@
 import type { ScenePreference } from "../../animated/backgrounds/seasonal/utils/types.ts";
-import type { Hemisphere, Mode, SidebarData, SidebarItemDef } from "./types.ts";
+import type { Hemisphere, Mode, SidebarData, SidebarItemDef } from "./utils.ts";
 import type { EntranceProp } from "./entrance.ts";
 import type { Ref, KeyboardEvent } from "react";
 
 export type FlyoutState = null | {
-	/** Icon-center in viewport coords — the droplet buds from here. */
-	originX: number;
+	item: SidebarItemDef;
 	/** Unique per open so a quick re-hover remounts a fresh flyout. */
 	generation: number;
-	item: SidebarItemDef;
+
+	/** Icon-center in viewport coords — the droplet buds from here. */
+	originX: number;
+
 	originY: number;
 	left: number;
 	top: number;
 };
 
 export type SidebarProps = {
-	items: Array<SidebarItemDef>;
-	activeId: string;
-	onNavigate: (id: string) => void;
 	mode: Mode;
-	onModeChange: (mode: Mode) => void;
+	/** Calendar date used when `scene` is `"auto"`. Defaults to now. */
+	date?: Date;
+	activeId: string;
 	collapsed: boolean;
-	onCollapsedChange: (collapsed: boolean) => void;
+
+	/** When false, the canvas is not mounted. Overridden by `scene="off"`. Default true. */
+	seasonal?: boolean;
+	data?: SidebarData;
+
 	/**
 	 * Scene preference. `"auto"` follows the active app palette when it has a
 	 * matching scene (Jazz / Tokyo family), otherwise the calendar (festivals over seasons).
@@ -29,15 +34,15 @@ export type SidebarProps = {
 	 * Default `"auto"`.
 	 */
 	scene?: ScenePreference;
-	/** When false, the canvas is not mounted. Overridden by `scene="off"`. Default true. */
-	seasonal?: boolean;
-	/** Calendar date used when `scene` is `"auto"`. Defaults to now. */
-	date?: Date;
+
 	hemisphere?: Hemisphere;
 	theme?: "light" | "dark";
-	onThemeChange?: (theme: "light" | "dark") => void;
-	data?: SidebarData;
 	onOpenPalette?: () => void;
+	items: Array<SidebarItemDef>;
+	onNavigate: (id: string) => void;
+	onModeChange: (mode: Mode) => void;
+	onCollapsedChange: (collapsed: boolean) => void;
+	onThemeChange?: (theme: "light" | "dark") => void;
 	/** Force the rail (Reader). Does not write the saved preference. */
 	forceCollapsed?: boolean;
 	/** Open this item's flyout (collapsed rail only). Useful for tests and screenshots. */
@@ -70,14 +75,14 @@ export type SidebarItemProps = {
 	onCloseFlyout: () => void;
 	onOpenFlyout: () => void;
 	item: SidebarItemDef;
-	/** Smaller expanded row for the `more` group and Connections. The rail tile stays 40px. */
-	dense?: boolean;
 	onSelect: () => void;
 	enterIndex?: number;
 	onFocus: () => void;
 	collapsed: boolean;
 	tabIndex?: number;
 	active: boolean;
+	/** Smaller expanded row for the `more` group and Connections. The rail tile stays 40px. */
+	dense?: boolean;
 };
 
 export type NavBadgeTone = "count" | "warn" | "dot";

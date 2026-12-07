@@ -2,7 +2,7 @@ import { cn } from "@/utils/functions/helpers.ts";
 import { AnimatePresence } from "motion/react";
 import { NAV_ICON } from "../utils/chrome.ts";
 
-import type { SidebarItemDef } from "../utils/types.ts";
+import type { SidebarItemDef } from "../utils/utils.ts";
 import type { ReactNode } from "react";
 
 type SidebarItemIconProps = { icon: SidebarItemDef["icon"]; active: boolean; badge: ReactNode };

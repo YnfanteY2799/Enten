@@ -1,7 +1,7 @@
 import { useSearchParams } from "react-router";
 import { useMemo } from "react";
 
-import type { Mode } from "@/components/ui/sidebar/utils/types.ts";
+import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
 import type { SourceEntry } from "./types.ts";
 
 /*

@@ -1,10 +1,10 @@
-import type useRailFlyout from "../utils/useRailFlyout.ts";
 import { useRoleEnter } from "../utils/entrance.ts";
-import { RAIL_RULE } from "../utils/chrome.ts";
 import SidebarNavGroup from "./SidebarNavGroup.tsx";
+import { RAIL_RULE } from "../utils/chrome.ts";
 import { m } from "motion/react";
 
-import type { SidebarItemDef } from "../utils/types.ts";
+import type useRailFlyout from "../utils/useRailFlyout.ts";
+import type { SidebarItemDef } from "../utils/utils.ts";
 import type { ReactNode } from "react";
 
 type SidebarSectionsProps = {
@@ -50,11 +50,13 @@ export default function SidebarSections({ items, rail, hashiraEnter, onNavigate,
 		gooId,
 	};
 
+	console.log({ main });
+
 	// Dependant Hooks
 	const labelEnter = useRoleEnter("label", main.length + more.length);
 
 	return (
-		<div className="-mx-3 min-h-0 flex-1 [scrollbar-width:none] overflow-x-hidden overflow-y-auto overscroll-contain [mask-image:linear-gradient(to_bottom,#000_calc(100%-28px),transparent)] px-3 pt-1 pb-6 [&::-webkit-scrollbar]:hidden">
+		<div className="-mx-3 min-h-0 flex-1 scrollbar-none overflow-x-hidden overflow-y-auto overscroll-contain mask-[linear-gradient(to_bottom,#000_calc(100%-28px),transparent)] px-3 pt-1 pb-6 [&::-webkit-scrollbar]:hidden">
 			<nav aria-label="Sections">
 				<SidebarNavGroup {...shared} group={main} name="main" />
 			</nav>

@@ -3,7 +3,7 @@ import TabPlaceholder from "./TabPlaceholder.tsx";
 import EmptyState from "./EmptyState.tsx";
 import LegalNote from "./LegalNote.tsx";
 
-import type { Mode } from "@/components/ui/sidebar/utils/types.ts";
+import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
 import type { SourcesTab } from "../utils/types.ts";
 import type { ReactNode } from "react";
 

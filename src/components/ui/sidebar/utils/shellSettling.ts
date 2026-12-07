@@ -23,10 +23,10 @@ export function setShellSettling(next: boolean): void {
 		if (next) shell.dataset.settling = "";
 		else delete shell.dataset.settling;
 	}
+
 	for (const listener of settlingListeners) listener(next);
-	if (!next) {
-		for (const listener of settledListeners) listener();
-	}
+
+	if (!next) for (const listener of settledListeners) listener();
 }
 
 /** Fires on every settling change (true at toggle start, false when it finishes). */

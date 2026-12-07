@@ -1,7 +1,7 @@
 import FlyoutEmpty from "./FlyoutEmpty.tsx";
 import FlyoutRow from "./FlyoutRow.tsx";
 
-import type { SidebarData } from "../utils/types.ts";
+import type { SidebarData } from "../utils/utils.ts";
 import type { ReactNode } from "react";
 
 const PLURAL = new Intl.PluralRules("en");

@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 
-import type { Mode } from "@/components/ui/sidebar/utils/types";
+import type { Mode } from "@/components/ui/sidebar/utils/utils";
 import { queryOptions } from "@tanstack/react-query";
 
 export type Source = {

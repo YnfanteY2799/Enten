@@ -6,7 +6,7 @@ import FlyoutSearchBody from "./FlyoutSearchBody.tsx";
 import TransferGlance from "./TransferGlance.tsx";
 import FlyoutSyncBody from "./FlyoutSyncBody.tsx";
 
-import type { FlyoutKind, SidebarData } from "../utils/types.ts";
+import type { FlyoutKind, SidebarData } from "../utils/utils.ts";
 import type { ReactNode } from "react";
 
 type FlyoutBodyProps = { kind: FlyoutKind; data: SidebarData };

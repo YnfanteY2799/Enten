@@ -11,10 +11,10 @@ import useSidebarEntrance from "./utils/useSidebarEntrance.ts";
 import { useId, useMemo, useRef, type ReactNode } from "react";
 import EntranceOverlay from "./parts/EntranceOverlay.tsx";
 import SidebarSections from "./parts/SidebarSections.tsx";
+import { EMPTY_SIDEBAR_DATA } from "./utils/utils.ts";
 import CollapseSheen from "./parts/CollapseSheen.tsx";
 import SidebarFooter from "./parts/SidebarFooter.tsx";
 import SidebarHeader from "./parts/SidebarHeader.tsx";
-import { EMPTY_SIDEBAR_DATA } from "./utils/types.ts";
 import useAppPalette from "./utils/useAppPalette.ts";
 import useRailFlyout from "./utils/useRailFlyout.ts";
 import SidebarScene from "./parts/SidebarScene.tsx";
@@ -161,11 +161,10 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 						>
 							<div className={PLATE} aria-hidden />
 							<div className={WASHI} aria-hidden />
-							<EntranceOverlay />
+							<EntranceOverlay />x
 							<CollapseSheen />
 							<SidebarScene ready={entranceDone || !entranceEnabled} hemisphere={hemisphere} season={season} reduce={reduce} date={date} hour={hour} />
 							<div className={READ} aria-hidden />
-
 							<div className={SIDEBAR_UI}>
 								<SidebarHeader
 									onNavigateHome={(): void => onNavigate("home")}

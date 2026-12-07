@@ -1,7 +1,7 @@
 import { defaultSchedule } from "./schedule.ts";
 import { create } from "zustand";
 
-import type { ScheduleCell, SidebarNotice, SidebarProfile } from "./types.ts";
+import type { ScheduleCell, SidebarNotice, SidebarProfile } from "./utils.ts";
 
 /**
  * Placeholder sidebar state: notices, profiles, incognito, app lock and the
@@ -31,12 +31,12 @@ const NOTICES: Array<SidebarNotice> = [
 	},
 	{
 		id: "n2",
-		kind: "grabbed",
-		title: "Dandadan · Episode 19 is downloading",
-		body: "Rule matched SubsPlease 1080p from Nyaa (RSS).",
 		at: "06:58",
 		read: false,
+		kind: "grabbed",
 		to: "downloads",
+		title: "Dandadan · Episode 19 is downloading",
+		body: "Rule matched SubsPlease 1080p from Nyaa (RSS).",
 	},
 	{ id: "n3", kind: "completed", title: "Dandadan · Ch 178 ready to read", body: "34 MiB · CBZ verified", at: "06:40", read: false, to: "read/dandadan_m" },
 	{

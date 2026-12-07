@@ -6,7 +6,7 @@ import { cn } from "@/utils/functions/helpers.ts";
 import FlyoutBody from "./FlyoutBody.tsx";
 
 import type { SceneTheme } from "../../animated/backgrounds/seasonal/utils/types.ts";
-import type { SidebarData, SidebarItemDef } from "../utils/types.ts";
+import type { SidebarData, SidebarItemDef } from "../utils/utils.ts";
 import type { ReactNode } from "react";
 
 type FlyoutChromeProps = { item: SidebarItemDef; data: SidebarData; season: SceneTheme | null };

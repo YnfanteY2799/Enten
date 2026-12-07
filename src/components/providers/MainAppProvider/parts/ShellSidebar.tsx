@@ -1,10 +1,10 @@
 import { defaultNav } from "@/components/ui/sidebar/utils/defaultNav.tsx";
 import { useTheme } from "@/components/providers/ThemeProvider.tsx";
 import { openCommandPalette } from "../utils/layoutMode.ts";
+import ShellCommandPalette from "./ShellCommandPalette.tsx";
 import useTransfers from "@/utils/hooks/useTransfers.ts";
 import Sidebar from "@/components/ui/sidebar/index.tsx";
 import { useLayout } from "../utils/useLayout.ts";
-import ShellCommandPalette from "./ShellCommandPalette.tsx";
 import { useMemo, type ReactNode } from "react";
 
 import type { ShellSidebarProps } from "../utils/types.ts";

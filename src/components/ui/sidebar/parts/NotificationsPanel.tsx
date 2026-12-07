@@ -2,7 +2,7 @@ import { Content, Description, Dialog, Footer, Header, Title } from "@/component
 import { useSidebarSession } from "../utils/sidebarPlaceholders.ts";
 import NotificationRow from "./NotificationRow.tsx";
 
-import type { SidebarNotice } from "../utils/types.ts";
+import type { SidebarNotice } from "../utils/utils.ts";
 import type { ReactNode } from "react";
 
 type NotificationsPanelProps = { onNavigate: (id: string) => void };

@@ -1,7 +1,7 @@
 import TransferDetailRow from "./TransferDetailRow.tsx";
 import FlyoutEmpty from "./FlyoutEmpty.tsx";
 
-import type { Transfer } from "../utils/types.ts";
+import type { Transfer } from "../utils/utils.ts";
 import type { ReactNode } from "react";
 
 type TransferDetailListProps = { transfers: Array<Transfer> };

@@ -1,7 +1,7 @@
 import { formatSpeed, splitTransferTitle, transferEta, transferStateLabel } from "../utils/transferFormat.ts";
 import FlyoutRow from "./FlyoutRow.tsx";
 
-import type { Transfer } from "../utils/types.ts";
+import type { Transfer } from "../utils/utils.ts";
 import type { ReactNode } from "react";
 
 type TransferDetailRowProps = { transfer: Transfer; index: number };

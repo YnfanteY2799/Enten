@@ -1,5 +1,6 @@
 import MainAppProvider from "@/components/providers/MainAppProvider/index.tsx";
 import SourcesScreen from "./parts/SourcesScreen.tsx";
+
 import type { ReactNode } from "react";
 
 /**

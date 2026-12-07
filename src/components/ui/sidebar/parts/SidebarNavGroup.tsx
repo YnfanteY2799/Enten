@@ -8,7 +8,7 @@ import { cn } from "@/utils/functions/helpers.ts";
 import SidebarItem from "./SidebarItem.tsx";
 import GooFilter from "./GooFilter.tsx";
 
-import type { SidebarItemDef } from "../utils/types.ts";
+import type { SidebarItemDef } from "../utils/utils.ts";
 
 export type SidebarNavGroupProps = {
 	name: string;

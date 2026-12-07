@@ -16,7 +16,7 @@ import {
 } from "@phosphor-icons/react";
 import NavBadge from "../parts/NavBadge.tsx";
 
-import type { SidebarItemDef } from "./types.ts";
+import type { SidebarItemDef } from "./utils.ts";
 
 /**
  * Enten's sidebar items in RC-12 order: main, the unlabeled `more` group, then Connections.

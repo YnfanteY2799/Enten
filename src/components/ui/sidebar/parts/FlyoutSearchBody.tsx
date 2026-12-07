@@ -3,7 +3,7 @@ import { cn } from "@/utils/functions/helpers.ts";
 import FlyoutEmpty from "./FlyoutEmpty.tsx";
 import FlyoutRow from "./FlyoutRow.tsx";
 
-import type { SidebarData } from "../utils/types.ts";
+import type { SidebarData } from "../utils/utils.ts";
 import type { ReactNode } from "react";
 
 const CHIP = "inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-foreground/[0.04] px-2 py-0.5 text-[11.5px] font-medium";

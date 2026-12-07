@@ -1,16 +1,16 @@
 import { CaretUpDownIcon, CheckIcon, LockKeyIcon, PencilSimpleIcon } from "@phosphor-icons/react";
 import { useSidebarSession } from "../utils/sidebarPlaceholders.ts";
-import { AnimatePresence, m } from "motion/react";
-import { EASE_OUT, SCALE_IN } from "../utils/motion.ts";
-import { PLACEHOLDER_PIN } from "../utils/sidebarPlaceholders.ts";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { PLACEHOLDER_PIN } from "../utils/sidebarPlaceholders.ts";
+import { EASE_OUT, SCALE_IN } from "../utils/motion.ts";
+import { AnimatePresence, m } from "motion/react";
+import { cn } from "@/utils/functions/helpers.ts";
 import { FOCUS_RING } from "../utils/chrome.ts";
 import ProfileAvatar from "./ProfileAvatar.tsx";
-import { cn } from "@/utils/functions/helpers.ts";
 import { createPortal } from "react-dom";
 import PinPad from "./PinPad.tsx";
 
-import type { SidebarProfile } from "../utils/types.ts";
+import type { SidebarProfile } from "../utils/utils.ts";
 import type { ReactNode } from "react";
 
 type ProfileSwitcherProps = { collapsed: boolean; onNavigate: (id: string) => void };

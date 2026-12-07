@@ -1,15 +1,15 @@
+import { cn } from "@/utils/functions/helpers.ts";
 import {
 	ArrowsClockwiseIcon,
 	ArrowsLeftRightIcon,
-	CheckCircleIcon,
 	DownloadSimpleIcon,
-	HardDrivesIcon,
 	PlugsConnectedIcon,
+	CheckCircleIcon,
+	HardDrivesIcon,
 	WarningIcon,
 } from "@phosphor-icons/react";
-import { cn } from "@/utils/functions/helpers.ts";
 
-import type { NoticeKind, SidebarNotice } from "../utils/types.ts";
+import type { NoticeKind, SidebarNotice } from "../utils/utils.ts";
 import type { Icon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 

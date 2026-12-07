@@ -1,4 +1,4 @@
-import type { Transfer } from "./types.ts";
+import type { Transfer } from "./utils.ts";
 
 const TITLE_SPLIT = /\s+[—–-]\s+/;
 const SIZE_TOKEN = "([\\d.]+\\s*[KMGT]B)";
@@ -43,8 +43,7 @@ function formatDuration(seconds: number): string {
 export function transferEta(transfer: Transfer): string | undefined {
 	if (transfer.state !== "downloading" || transfer.speed <= 0) return undefined;
 	const { doneMb, totalMb } = parseProgressLabel(transfer.label);
-	if (doneMb === undefined || totalMb === undefined || totalMb <= doneMb) return undefined;
-	return formatDuration((totalMb - doneMb) / transfer.speed);
+	return doneMb === undefined || totalMb === undefined || totalMb <= doneMb ? undefined : formatDuration((totalMb - doneMb) / transfer.speed);
 }
 
 export function transferStateLabel(state: Transfer["state"]): string {

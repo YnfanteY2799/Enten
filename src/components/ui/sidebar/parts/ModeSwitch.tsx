@@ -9,7 +9,7 @@ import { m, useReducedMotion } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
 import GooFilter from "./GooFilter.tsx";
 
-import type { Mode } from "../utils/types.ts";
+import type { Mode } from "../utils/utils.ts";
 
 type ModeSwitchProps = {
 	mode: Mode;

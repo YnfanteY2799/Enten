@@ -6,7 +6,7 @@ import { cn } from "@/utils/functions/helpers.ts";
 
 import type { SceneTheme } from "../../animated/backgrounds/seasonal/utils/types.ts";
 import type { FlyoutState } from "../utils/sidebar-types.ts";
-import type { SidebarData } from "../utils/types.ts";
+import type { SidebarData } from "../utils/utils.ts";
 import type { ReactNode } from "react";
 
 type RailFlyoutProps = {

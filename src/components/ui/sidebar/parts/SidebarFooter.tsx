@@ -1,20 +1,20 @@
 import { FOCUS_RING, FOOTER, FOOTER_TOOLS, PALETTE_BTN, SEASON_LABEL, ICON_HOVER, tapProp } from "../utils/chrome.ts";
-import { CommandIcon, GearSixIcon } from "@phosphor-icons/react";
-import { useCollapseChrome } from "../utils/useCollapseMotion.ts";
 import Tooltip from "@/components/ui/animated/overlay/tooltip/index.tsx";
-import { shortcutLabel } from "../utils/shortcutLabel.ts";
+import { useCollapseChrome } from "../utils/useCollapseMotion.ts";
+import { CommandIcon, GearSixIcon } from "@phosphor-icons/react";
 import SidebarIconButton from "./SidebarIconButton.tsx";
 import NotificationsBell from "./NotificationsBell.tsx";
 import ProfileSwitcher from "./ProfileSwitcher.tsx";
 import TransferReadout from "./TransferReadout.tsx";
+import { m, type MotionStyle } from "motion/react";
+import { cn } from "@/utils/functions/helpers.ts";
+import { shortcutLabel } from "../utils/utils.ts";
 import IncognitoPill from "./IncognitoPill.tsx";
 import ThemeRollIcon from "./ThemeRollIcon.tsx";
 import LockButton from "./LockButton.tsx";
-import { cn } from "@/utils/functions/helpers.ts";
-import { m, type MotionStyle } from "motion/react";
 
-import type { Mode, SidebarData } from "../utils/types.ts";
 import type { SceneTheme } from "../../animated/backgrounds/seasonal/utils/types.ts";
+import type { Mode, SidebarData } from "../utils/utils.ts";
 import type { ReactNode, Ref } from "react";
 
 export type SidebarFooterProps = {
@@ -127,8 +127,8 @@ export default function SidebarFooter(props: SidebarFooterProps): ReactNode {
 					</div>
 					{onOpenPalette && (
 						<Tooltip.Trigger
-							label="Command palette"
 							disabled={!collapsed}
+							label="Command palette"
 							shortcut={shortcutLabel("K")}
 							render={
 								<m.button
