@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
 import type { ScenePreference } from "@/components/ui/animated/backgrounds/seasonal/utils/types";
-import type { Hemisphere } from "@/components/ui/sidebar/utils/types";
+import type { Hemisphere } from "@/components/ui/sidebar/utils/utils";
 
 const UI_KEY = "enten.ui";
 

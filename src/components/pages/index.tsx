@@ -1,3 +1,4 @@
+import { HouseIcon, MagnifyingGlassIcon } from "@phosphor-icons/react/dist/ssr";
 import { lazy } from "react";
 
 import type { RouteObject } from "react-router";
@@ -18,4 +19,9 @@ export const TOTAL_APP_ROUTES: Array<RouteObject> = [
 	{ path: "/Splash", element: <SplashPage /> },
 	{ path: "/Sources", element: <SourcesPage /> },
 	{ path: "/Settings", element: <SettingsPage /> },
+];
+
+export const totalAppNav: Array<unknown> = [
+	{ id: "home", label: "Home", icon: HouseIcon, group: "main", description: "Pick up where you left off and see what's new from Following." },
+	{ id: "search", label: "Search", icon: MagnifyingGlassIcon, group: "main", flyout: "search" },
 ];
