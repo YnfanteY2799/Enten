@@ -1,10 +1,10 @@
 import { BRAND, FOCUS_RING, ICON_BTN, ICON_HOVER, tapProp } from "../utils/chrome.ts";
 import { useCollapseChrome, useCollapseMotion } from "../utils/useCollapseMotion.ts";
+import Tooltip from "@/components/ui/animated/overlay/tooltip/index.tsx";
 import { type MotionStyle, useTransform, m } from "motion/react";
 import { SidebarSimpleIcon } from "@phosphor-icons/react";
-import Tooltip from "@/components/ui/animated/overlay/tooltip/index.tsx";
-import { shortcutLabel } from "../utils/utils.ts";
 import { DURATION, EASE_OUT } from "../utils/motion.ts";
+import { shortcutLabel } from "../utils/utils.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import Enso from "./Enso.tsx";
 

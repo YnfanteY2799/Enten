@@ -175,14 +175,12 @@ export function normalizeEntrance(name: EntranceName): Exclude<EntranceName, "sc
 }
 
 export function resolveEntrancePreset(pref: EntranceProp, palette: EntenPalette): Exclude<EntranceName, "scene"> {
-	if (pref === "auto") return PALETTE_ENTRANCE[palette] ?? "subtle";
-	return normalizeEntrance(pref);
+	return pref === "auto" ? (PALETTE_ENTRANCE[palette] ?? "subtle") : normalizeEntrance(pref);
 }
 
 export function getEntranceTiming(name: EntranceName): EntranceTiming {
 	const id = normalizeEntrance(name);
-	if (id === "none") return { ...ENTRANCE_PRESETS.subtle, total: 0 };
-	return ENTRANCE_PRESETS[id];
+	return id === "none" ? { ...ENTRANCE_PRESETS.subtle, total: 0 } : ENTRANCE_PRESETS[id];
 }
 
 export type EntranceRole = "plate" | "canvas" | "header" | "mode" | "nav" | "hashira" | "season" | "transfer" | "footer" | "label";
@@ -200,25 +198,25 @@ export type EnterFrom = {
 };
 
 export type EntranceState = {
-	enabled: boolean;
-	inView: boolean;
 	done: boolean;
+	inView: boolean;
 	reduce: boolean;
-	preset: Exclude<EntranceName, "scene">;
+	enabled: boolean;
 	timing: EntranceTiming;
 	navDelay: (index: number) => number;
 	badgeDelay: (index: number) => number;
+	preset: Exclude<EntranceName, "scene">;
 };
 
 const idle: EntranceState = {
-	enabled: false,
-	inView: true,
 	done: true,
+	inView: true,
 	reduce: false,
+	enabled: false,
 	preset: "none",
-	timing: ENTRANCE_PRESETS.subtle,
 	navDelay: () => 0,
 	badgeDelay: () => 0,
+	timing: ENTRANCE_PRESETS.subtle,
 };
 
 export const EntranceContext = createContext<EntranceState>(idle);
@@ -343,34 +341,22 @@ export function useEnterProps(
 
 	const activePreset = opts?.presetOverride ?? preset;
 	let animate: Record<string, number | string | Array<number> | Array<string>> = inView ? settled : hidden;
-	if (!reduce && inView && activePreset === "neon" && typeof settled.opacity === "number") {
-		animate = { ...settled, opacity: [0, 1, 0.18, 1] };
-	}
-
-	return {
-		initial: hidden,
-		animate,
-		transition: neonTransition(activePreset, inView ? delay : 0, duration, reduce, opts?.spring),
-	};
+	if (!reduce && inView && activePreset === "neon" && typeof settled.opacity === "number") animate = { ...settled, opacity: [0, 1, 0.18, 1] };
+	return { animate, initial: hidden, transition: neonTransition(activePreset, inView ? delay : 0, duration, reduce, opts?.spring) };
 }
 
 function neonTransition(preset: Exclude<EntranceName, "scene">, delay: number, duration: number, reduce: boolean, spring?: boolean): Transition {
 	if (reduce) return enterTransition(0, duration, true);
-	if (preset === "neon") {
-		return { duration, ease: EASE_OUT, delay, times: [0, 0.22, 0.38, 1] };
-	}
-	if (preset === "goo" && spring) {
-		return enterTransition(delay, duration, false, true);
-	}
+	if (preset === "neon") return { duration, ease: EASE_OUT, delay, times: [0, 0.22, 0.38, 1] };
+	if (preset === "goo" && spring) return enterTransition(delay, duration, false, true);
 	return enterTransition(delay, duration, false, spring);
 }
 
 export function useRoleEnter(role: EntranceRole, index = 0): ReturnType<typeof useEnterProps> {
 	const { timing, preset } = useEntrance();
-	const from = fromForRole(preset, role, timing, index);
 	const slot = roleTiming(role, timing, index);
-	const spring = preset === "goo" && (role === "nav" || role === "mode" || role === "header");
-	return useEnterProps(slot.delay, slot.duration, from, { spring });
+	const from = fromForRole(preset, role, timing, index);
+	return useEnterProps(slot.delay, slot.duration, from, { spring: preset === "goo" && (role === "nav" || role === "mode" || role === "header") });
 }
 
 export function makeEnterProps(state: EntranceState, role: EntranceRole, index = 0): ReturnType<typeof useEnterProps> {
@@ -383,12 +369,6 @@ export function makeEnterProps(state: EntranceState, role: EntranceRole, index =
 	if (!enabled) return { initial: false };
 	if (done) return { initial: false, animate: settled };
 	let animate: Record<string, number | string | Array<number> | Array<string>> = inView ? settled : hidden;
-	if (!reduce && inView && preset === "neon" && typeof settled.opacity === "number") {
-		animate = { ...settled, opacity: [0, 1, 0.18, 1] };
-	}
-	return {
-		initial: hidden,
-		animate,
-		transition: neonTransition(preset, inView ? slot.delay : 0, slot.duration, reduce, spring),
-	};
+	if (!reduce && inView && preset === "neon" && typeof settled.opacity === "number") animate = { ...settled, opacity: [0, 1, 0.18, 1] };
+	return { animate, initial: hidden, transition: neonTransition(preset, inView ? slot.delay : 0, slot.duration, reduce, spring) };
 }

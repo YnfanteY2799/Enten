@@ -33,7 +33,7 @@ export default function ProfileAvatar({ profile, size = 40, ring = false, classN
 			{profile.glyph}
 			{profile.kids === true && (
 				<span
-					className="absolute -right-0.5 -bottom-0.5 grid place-items-center rounded-full bg-background px-1 font-sans leading-[14px] font-bold text-foreground ring-1 ring-border"
+					className="absolute -right-0.5 -bottom-0.5 grid place-items-center rounded-full bg-background px-1 font-sans leading-3.5 font-bold text-foreground ring-1 ring-border"
 					style={{ fontSize: Math.max(8, size * 0.16) }}
 				>
 					KIDS

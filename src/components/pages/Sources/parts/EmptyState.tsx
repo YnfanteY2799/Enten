@@ -20,7 +20,7 @@ const BEADS = [60, 120, 180] as const;
 export default function EmptyState({ mode, onAddRepository }: { mode: Mode; onAddRepository: () => void }): ReactNode {
 	return (
 		<div className="relative overflow-hidden rounded-[28px] border border-dashed border-border px-10 py-14 text-center max-md:px-5">
-			<svg viewBox="0 0 240 70" className="mx-auto mb-6 h-[70px] w-[240px]" aria-hidden>
+			<svg viewBox="0 0 240 70" className="mx-auto mb-6 h-17.5 w-60" aria-hidden>
 				<path d="M10 35 H230" className="stroke-border" strokeWidth={2} strokeDasharray="4 6" fill="none" />
 				{BEADS.map((x, index) => (
 					<g key={x}>
@@ -36,12 +36,12 @@ export default function EmptyState({ mode, onAddRepository }: { mode: Mode; onAd
 			</p>
 			<div className="mt-7 flex flex-wrap justify-center gap-2.5">
 				<Button size="lg" className="h-11 rounded-full px-5" onClick={onAddRepository}>
-					<GlobeHemisphereEastIcon className="size-[18px]" />
+					<GlobeHemisphereEastIcon className="size-4.5" />
 					Add a repository
 				</Button>
 				{/* ponytail: placeholder. The paste-a-feed dialog lands in block 9. */}
 				<Button variant="outline" size="lg" className="h-11 rounded-full bg-transparent px-5">
-					<LinkSimpleIcon className="size-[18px]" />
+					<LinkSimpleIcon className="size-4.5" />
 					Paste a feed
 				</Button>
 			</div>
@@ -49,7 +49,7 @@ export default function EmptyState({ mode, onAddRepository }: { mode: Mode; onAd
 			<button type="button" className="mt-4 text-[13px] text-muted-foreground underline underline-offset-[3px] hover:text-foreground">
 				or import a list from another machine
 			</button>
-			<LegalNote className="mx-auto mt-8 max-w-[620px] text-left" />
+			<LegalNote className="mx-auto mt-8 max-w-155 text-left" />
 		</div>
 	);
 }
