@@ -1,6 +1,6 @@
 use std::fs::File;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use tokio::process::Command;
@@ -96,6 +96,30 @@ pub struct FileScanReport {
     pub type_check: ScanDecision,
     pub type_reason: Option<String>,
     pub os_scan: Option<ScanResult>,
+}
+
+/// Joins `relative` onto `root` only when the result cannot leave `root`.
+/// Absolute paths and `..` are rejected. Torrent names are not a path sandbox.
+pub fn contained_path(root: &Path, relative: &str) -> Option<PathBuf> {
+    if relative.is_empty() {
+        return None;
+    }
+    let rel = Path::new(relative);
+    if rel.is_absolute() {
+        return None;
+    }
+    let mut safe = PathBuf::new();
+    for component in rel.components() {
+        match component {
+            Component::Normal(part) => safe.push(part),
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => return None,
+        }
+    }
+    if safe.as_os_str().is_empty() {
+        return None;
+    }
+    Some(root.join(safe))
 }
 
 /// Inspects the leading bytes of a file and returns its `MediaKind`, if known.

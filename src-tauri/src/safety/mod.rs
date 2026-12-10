@@ -34,8 +34,8 @@ pub fn passed_report(infohash: &str, mode: Mode, level: SafetyLevel) -> SafetyRe
 }
 
 pub use self::scan::{
-    FileScanReport, MediaKind, Os, ScanDecision, ScanResult, check_file_type, magic_kind,
-    resolve_mpcmdrun, scan_file,
+    FileScanReport, MediaKind, Os, ScanDecision, ScanResult, check_file_type, contained_path,
+    magic_kind, resolve_mpcmdrun, scan_file,
 };
 
 /// Runs post-download magic-byte type check and optional OS scan on every
@@ -52,7 +52,29 @@ pub async fn scan_torrent_files(
     let mut fail_reason: Option<String> = None;
 
     for f in torrent.files.iter().filter(|f| f.selected) {
-        let full_path = root_dir.join(&f.path);
+        let Some(full_path) = contained_path(root_dir, &f.path) else {
+            fail_reason.get_or_insert_with(|| "path_escape".into());
+            record_event(
+                db,
+                Some(&torrent.infohash),
+                Some(torrent.id),
+                None,
+                Some(&f.path),
+                "type_check",
+                ScanDecision::Fail.as_str(),
+                Some("path_escape"),
+                Some("none"),
+            )
+            .await?;
+            scan_reports.push(FileScanReport {
+                index: f.index,
+                path: f.path.clone(),
+                type_check: ScanDecision::Fail,
+                type_reason: Some("path_escape".into()),
+                os_scan: None,
+            });
+            continue;
+        };
         let (type_decision, type_reason) = check_file_type(&full_path);
 
         record_event(
