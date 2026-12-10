@@ -144,6 +144,10 @@ impl LiveBackend {
             .map_err(|e| IpcError::new("torrent_set_files", e.to_string()))
     }
 
+    pub fn contains(&self, infohash: &str) -> bool {
+        self.handle(infohash).is_ok()
+    }
+
     pub fn stats(&self, infohash: &str) -> Option<BackendStats> {
         let handle = self.handle(infohash).ok()?;
         let s = handle.stats();

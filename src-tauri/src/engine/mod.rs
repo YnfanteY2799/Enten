@@ -111,6 +111,14 @@ impl Backend {
             Backend::Mock(b) => b.stats(infohash),
         }
     }
+
+    fn contains(&self, infohash: &str) -> bool {
+        match self {
+            Backend::Live(b) => b.contains(infohash),
+            #[cfg(test)]
+            Backend::Mock(b) => b.contains(infohash),
+        }
+    }
 }
 
 /// Facade managed by Tauri. Clone-cheap; the stats loop owns a clone.
@@ -212,6 +220,21 @@ impl TorrentEngine {
         let (id, state, paused) = {
             let _gate = self.gate.lock().await;
             if let Some(existing) = persist::get_by_infohash(db, &meta.infohash).await? {
+                if self.backend.contains(&existing.infohash) || !state_needs_backend(existing.state) {
+                    return Ok(existing);
+                }
+                let paused = !matches!(existing.state, TorrentState::Downloading | TorrentState::Seeding);
+                let indexes: Vec<usize> = existing
+                    .files
+                    .iter()
+                    .filter(|f| f.selected)
+                    .map(|f| f.index as usize)
+                    .collect();
+                let output = PathBuf::from(&existing.save_path);
+                drop(_gate);
+                self.backend
+                    .add(&source, &meta, &output, Some(indexes), paused)
+                    .await?;
                 return Ok(existing);
             }
             let active = persist::count_active(db).await?;
@@ -252,9 +275,16 @@ impl TorrentEngine {
             }
         }
 
-        self.backend
+        if let Err(e) = self
+            .backend
             .add(&source, &meta, &save_path, effective_indexes, paused)
-            .await?;
+            .await
+        {
+            let _gate = self.gate.lock().await;
+            let _ = persist::remove(db, id).await;
+            let _ = self.promote_locked(app, db, max_active).await;
+            return Err(e);
+        }
 
         let torrent = persist::get(db, id).await?;
         let kind = if state == TorrentState::Queued {
@@ -544,6 +574,13 @@ impl TorrentEngine {
             intake: Arc::new(intake::Intake::new()),
         }
     }
+}
+
+fn state_needs_backend(state: TorrentState) -> bool {
+    matches!(
+        state,
+        TorrentState::Downloading | TorrentState::Queued | TorrentState::Paused | TorrentState::Seeding
+    )
 }
 
 fn apply_selection(
