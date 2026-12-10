@@ -10,8 +10,13 @@ pub fn incomplete_root(app_data: &Path) -> PathBuf {
     app_data.join("incomplete")
 }
 
+/// Root for unverified downloads: `<app_data>/quarantine`.
+pub fn quarantine_root(app_data: &Path) -> PathBuf {
+    app_data.join("quarantine")
+}
+
 /// Staging root for finished torrents: `<app_data>/completed`.
-/// ponytail: M04 only stages here; M08 does the real library rename + move.
+/// ponytail: M04/M05 stage here after safety pass; M08 does the real library rename + move.
 pub fn completed_root(app_data: &Path) -> PathBuf {
     app_data.join("completed")
 }
@@ -21,9 +26,15 @@ pub fn incomplete_dir(app_data: &Path, infohash: &str) -> PathBuf {
     incomplete_root(app_data).join(infohash)
 }
 
-/// Creates the incomplete and completed roots if they are missing.
+/// Per-torrent quarantine folder: `<app_data>/quarantine/<infohash>`.
+pub fn quarantine_dir(app_data: &Path, infohash: &str) -> PathBuf {
+    quarantine_root(app_data).join(infohash)
+}
+
+/// Creates the incomplete, quarantine and completed roots if they are missing.
 pub fn ensure_dirs(app_data: &Path) -> Result<(), IpcError> {
     std::fs::create_dir_all(incomplete_root(app_data)).map_err(io)?;
+    std::fs::create_dir_all(quarantine_root(app_data)).map_err(io)?;
     std::fs::create_dir_all(completed_root(app_data)).map_err(io)?;
     Ok(())
 }
@@ -54,10 +65,15 @@ pub fn check_space(path: &Path, needed_bytes: i64) -> Result<(), IpcError> {
     ))
 }
 
-/// Moves a finished torrent's folder from `.incomplete` to the completed staging
+/// Moves a finished torrent's folder from quarantine (or `.incomplete`) to the completed staging
 /// root. Best-effort: a missing source (e.g. unit tests with no real files) is a no-op.
 pub fn stage_completed(app_data: &Path, infohash: &str) -> Result<(), IpcError> {
-    let from = incomplete_dir(app_data, infohash);
+    let q = quarantine_dir(app_data, infohash);
+    let from = if q.exists() {
+        q
+    } else {
+        incomplete_dir(app_data, infohash)
+    };
     if !from.exists() {
         return Ok(());
     }
@@ -69,9 +85,10 @@ pub fn stage_completed(app_data: &Path, infohash: &str) -> Result<(), IpcError> 
     std::fs::rename(&from, &to).map_err(io)
 }
 
-/// Removes a torrent's in-progress folder (used when the user deletes files).
+/// Removes a torrent's in-progress / quarantine folder (used when the user deletes files).
 pub fn remove_incomplete(app_data: &Path, infohash: &str) {
     let _ = std::fs::remove_dir_all(incomplete_dir(app_data, infohash));
+    let _ = std::fs::remove_dir_all(quarantine_dir(app_data, infohash));
 }
 
 fn io(e: std::io::Error) -> IpcError {
