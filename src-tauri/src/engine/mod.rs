@@ -168,6 +168,7 @@ impl TorrentEngine {
         magnet: Option<String>,
         torrent_path: Option<String>,
         file_indexes: Option<Vec<usize>>,
+        trust: TrustFlags,
     ) -> Result<Torrent, IpcError> {
         let (mode, level) = match app.and_then(|a| a.try_state::<SettingsStore>()) {
             Some(store) => match store.get().await {
@@ -185,11 +186,13 @@ impl TorrentEngine {
         // Policy and file selection do not take the queue lock. The lock only
         // covers the slot count and the insert, so a metadata fetch or a scan
         // event cannot stall pause and promotion.
-        let report = safety::evaluate(&meta, mode, level, TrustFlags::default());
+        let report = safety::evaluate(&meta, mode, level, trust);
         if let Some(app) = app {
             let _ = app.emit("enten:safety-status", &report);
         }
-        if report.blocked {
+        // An explicit file list is the UI override: strict still blocks when the
+        // caller did not choose files, and downloads only the indexes they did.
+        if report.blocked && file_indexes.is_none() {
             for f in &report.files {
                 if f.decision == safety::PreDecision::Block {
                     let _ = safety::record_event(
@@ -773,6 +776,7 @@ mod tests {
     use super::types::AddSource;
     use super::*;
     use crate::db;
+    use crate::safety::TrustFlags;
 
     const MAX_ONE: u32 = 1;
     const MAX_THREE: u32 = 3;
@@ -844,9 +848,15 @@ mod tests {
         let engine = engine_with(mock.clone(), &dir);
 
         // First add fills the single slot; second is queued.
-        let a = engine.add(None, &db, MAX_ONE, Some(mag_a), None, None).await.unwrap();
+        let a = engine
+            .add(None, &db, MAX_ONE, Some(mag_a), None, None, TrustFlags::default())
+            .await
+            .unwrap();
         assert_eq!(a.state, TorrentState::Downloading);
-        let b = engine.add(None, &db, MAX_ONE, Some(mag_b), None, None).await.unwrap();
+        let b = engine
+            .add(None, &db, MAX_ONE, Some(mag_b), None, None, TrustFlags::default())
+            .await
+            .unwrap();
         assert_eq!(b.state, TorrentState::Queued);
         assert_eq!(b.queue_pos, Some(0));
 
@@ -882,8 +892,14 @@ mod tests {
         mock.add_fixture(&AddSource::Magnet(mag_wipe.clone()), meta(ih_wipe, &[("w.mkv", 10)]));
         let engine = engine_with(mock.clone(), &dir);
 
-        let keep = engine.add(None, &db, MAX_THREE, Some(mag_keep), None, None).await.unwrap();
-        let wipe = engine.add(None, &db, MAX_THREE, Some(mag_wipe), None, None).await.unwrap();
+        let keep = engine
+            .add(None, &db, MAX_THREE, Some(mag_keep), None, None, TrustFlags::default())
+            .await
+            .unwrap();
+        let wipe = engine
+            .add(None, &db, MAX_THREE, Some(mag_wipe), None, None, TrustFlags::default())
+            .await
+            .unwrap();
 
         engine.remove(None, &db, MAX_THREE, keep.id, false).await.unwrap();
         engine.remove(None, &db, MAX_THREE, wipe.id, true).await.unwrap();

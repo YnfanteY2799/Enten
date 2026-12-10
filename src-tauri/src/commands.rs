@@ -281,10 +281,19 @@ pub async fn torrent_add(
     magnet: Option<String>,
     torrent_path: Option<String>,
     file_indexes: Option<Vec<usize>>,
+    trust: Option<TrustFlags>,
 ) -> Result<Torrent, IpcError> {
     let max_active = settings.get().await?.downloads.max_active.get();
     engine
-        .add(Some(&app), &db, max_active, magnet, torrent_path, file_indexes)
+        .add(
+            Some(&app),
+            &db,
+            max_active,
+            magnet,
+            torrent_path,
+            file_indexes,
+            trust.unwrap_or_default(),
+        )
         .await
 }
 
