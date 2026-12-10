@@ -264,7 +264,13 @@ pub(crate) async fn scan_windows_defender(path: &Path, binary: Option<PathBuf>) 
     };
 
     let mut cmd = Command::new(&bin);
-    cmd.arg("-Scan").arg("-ScanType").arg("3").arg("-File").arg(path);
+    // Dropping the timed-out `output()` future does not reap the child unless this is set.
+    cmd.kill_on_drop(true)
+        .arg("-Scan")
+        .arg("-ScanType")
+        .arg("3")
+        .arg("-File")
+        .arg(path);
 
     #[cfg(target_os = "windows")]
     {
