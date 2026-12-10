@@ -50,8 +50,6 @@ export default function SidebarSections({ items, rail, hashiraEnter, onNavigate,
 		gooId,
 	};
 
-	console.log({ main });
-
 	// Dependant Hooks
 	const labelEnter = useRoleEnter("label", main.length + more.length);
 

@@ -36,7 +36,7 @@ import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
  * </MainAppProvider>
  * ```
  */
-export default function MainAppProvider({ children }: { children: ReactNode }): ReactNode {
+export default function MainAppProvider({ children }: { children?: ReactNode }): ReactNode {
 	// Refs
 	const mainRef = useRef<HTMLElement>(null);
 

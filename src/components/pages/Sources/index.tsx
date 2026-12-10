@@ -1,4 +1,3 @@
-import MainAppProvider from "@/components/providers/MainAppProvider/index.tsx";
 import SourcesScreen from "./parts/SourcesScreen.tsx";
 
 import type { ReactNode } from "react";
@@ -14,9 +13,5 @@ import type { ReactNode } from "react";
  * ```
  */
 export default function SourcesPage(): ReactNode {
-	return (
-		<MainAppProvider>
-			<SourcesScreen />
-		</MainAppProvider>
-	);
+	return <SourcesScreen />;
 }

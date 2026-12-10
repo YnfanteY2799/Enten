@@ -88,7 +88,11 @@ export const ENTRANCE_PRESETS: Record<Exclude<EntranceName, "none" | "scene">, E
 	}),
 	"sakura-scatter": timing({
 		plate: { delay: 0, duration: 0.55, x: 0 },
+		transfer: { delay: 0.52, duration: 0.5 },
+		footer: { delay: 0.62, duration: 0.48 },
+		hashira: { delay: 0.7, duration: 0.45 },
 		canvas: { delay: 0.04, duration: 0.6 },
+		season: { delay: 0.36, duration: 0.5 },
 		enso: { delay: 0.1, duration: 0.55 },
 		mode: { delay: 0.2, duration: 0.5 },
 		navStart: 0.2,
@@ -96,26 +100,22 @@ export const ENTRANCE_PRESETS: Record<Exclude<EntranceName, "none" | "scene">, E
 		navDuration: 0.62,
 		navFromY: -24,
 		badgeAfter: 0.18,
-		hashira: { delay: 0.7, duration: 0.45 },
-		season: { delay: 0.36, duration: 0.5 },
-		transfer: { delay: 0.52, duration: 0.5 },
-		footer: { delay: 0.62, duration: 0.48 },
 		total: 0.92,
 	}),
 	katana: timing({
 		plate: { delay: 0, duration: 0.42, x: 0 },
+		transfer: { delay: 0.48, duration: 0.4 },
+		hashira: { delay: 0.62, duration: 0.36 },
 		canvas: { delay: 0.12, duration: 0.45 },
+		footer: { delay: 0.54, duration: 0.4 },
+		season: { delay: 0.4, duration: 0.4 },
 		enso: { delay: 0.18, duration: 0.4 },
 		mode: { delay: 0.24, duration: 0.4 },
-		navStart: 0.3,
-		navStagger: 0.06,
 		navDuration: 0.42,
-		navFromY: -10,
+		navStagger: 0.06,
 		badgeAfter: 0.14,
-		hashira: { delay: 0.62, duration: 0.36 },
-		season: { delay: 0.4, duration: 0.4 },
-		transfer: { delay: 0.48, duration: 0.4 },
-		footer: { delay: 0.54, duration: 0.4 },
+		navStart: 0.3,
+		navFromY: -10,
 		total: 0.82,
 	}),
 	goo: timing({
@@ -159,15 +159,15 @@ export const ENTRANCE_NAMES: Array<Exclude<EntranceName, "scene" | "none">> = ["
 
 export const PALETTE_ENTRANCE: Record<EntenPalette, Exclude<EntranceName, "auto" | "none" | "scene">> = {
 	shu: "ink",
+	jazz: "goo",
 	ai: "subtle",
 	matcha: "shoji",
-	sakura: "sakura-scatter",
-	kinzumi: "katana",
-	jazz: "goo",
-	"jazz-night": "neon",
 	tokyo: "katana",
+	kinzumi: "katana",
 	"tokyo-jazz": "ink",
+	"jazz-night": "neon",
 	"tokyo-night": "neon",
+	sakura: "sakura-scatter",
 	"tokyo-jazz-night": "neon",
 };
 
@@ -187,15 +187,15 @@ export function getEntranceTiming(name: EntranceName): EntranceTiming {
 export type EntranceRole = "plate" | "canvas" | "header" | "mode" | "nav" | "hashira" | "season" | "transfer" | "footer" | "label";
 
 export type EnterFrom = {
-	x?: number;
-	y?: number;
 	blur?: boolean | number;
-	rotate?: number;
-	scale?: number;
-	scaleX?: number;
-	skewX?: number;
 	clipPath?: string;
 	opacity?: number;
+	scaleX?: number;
+	rotate?: number;
+	scale?: number;
+	skewX?: number;
+	x?: number;
+	y?: number;
 };
 
 export type EntranceState = {
