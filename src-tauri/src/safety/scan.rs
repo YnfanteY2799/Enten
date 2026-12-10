@@ -234,7 +234,7 @@ pub fn resolve_mpcmdrun() -> Option<PathBuf> {
                 .map(|e| e.path().join("MpCmdRun.exe"))
                 .filter(|p| p.is_file())
                 .collect();
-            candidates.sort();
+            candidates.sort_by(|a, b| defender_version(a).cmp(&defender_version(b)));
             if let Some(latest) = candidates.pop() {
                 return Some(latest);
             }
@@ -297,10 +297,13 @@ pub(crate) async fn scan_windows_defender(path: &Path, binary: Option<PathBuf>) 
             scanner: "defender".into(),
             reason: None,
         },
-        Some(2) => ScanResult {
+        // Microsoft uses 2 for a threat and for a scan that could not run.
+        // A threat removes the file (handled above) or says so in the output.
+        // Anything else must stay scan_unavailable, or a locked file becomes a permanent error.
+        Some(2) if output_mentions_threat(&output) => ScanResult {
             decision: ScanDecision::Fail,
             scanner: "defender".into(),
-            reason: Some("defender_threat_or_error".into()),
+            reason: Some("defender_threat".into()),
         },
         _ => ScanResult {
             decision: ScanDecision::ScanUnavailable,
@@ -308,6 +311,24 @@ pub(crate) async fn scan_windows_defender(path: &Path, binary: Option<PathBuf>) 
             reason: Some("defender_unavailable".into()),
         },
     }
+}
+
+fn output_mentions_threat(output: &std::process::Output) -> bool {
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let text = format!("{stdout}\n{stderr}").to_ascii_lowercase();
+    text.contains("threat")
+}
+
+/// Platform folders are `4.18.24090.11-0`. Lexicographic order picks `.9` over `.11`.
+fn defender_version(path: &Path) -> Vec<u32> {
+    let Some(name) = path.parent().and_then(|dir| dir.file_name()).and_then(|n| n.to_str()) else {
+        return Vec::new();
+    };
+    name.split(|c: char| !c.is_ascii_digit())
+        .filter(|part| !part.is_empty())
+        .map(|part| part.parse::<u32>().unwrap_or(0))
+        .collect()
 }
 
 async fn scan_macos_quarantine(path: &Path) -> ScanResult {
