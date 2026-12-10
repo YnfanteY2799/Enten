@@ -338,21 +338,24 @@ fn is_mode_media(mode: Mode, ext: &str, size_bytes: i64) -> bool {
     }
 }
 
+fn matches_suspicious(token: &str) -> bool {
+    !token.is_empty() && SUSPICIOUS_TOKENS.iter().any(|flag| token.starts_with(flag))
+}
+
 fn has_suspicious_token(path: &str) -> bool {
     for segment in path.split(['/', '\\']) {
         let lower = segment.to_ascii_lowercase();
         let stem = lower.rsplit_once('.').map_or(lower.as_str(), |(s, _)| s);
-        if SUSPICIOUS_TOKENS.contains(&stem) {
+        if matches_suspicious(stem) {
             return true;
         }
-        // Check whole tokens separated by spaces, underscores, brackets, dots.
+        // Whole tokens, then hyphen parts so `k-lite` still matches as one token above.
         for tok in stem.split([' ', '_', '.', '[', ']', '(', ')']) {
-            if SUSPICIOUS_TOKENS.contains(&tok) {
+            if matches_suspicious(tok) {
                 return true;
             }
-            // Also check hyphen-separated parts for single-word tokens (keeping `k-lite` above).
             for sub in tok.split('-') {
-                if SUSPICIOUS_TOKENS.contains(&sub) {
+                if matches_suspicious(sub) {
                     return true;
                 }
             }
@@ -364,6 +367,25 @@ fn has_suspicious_token(path: &str) -> bool {
 const BONUS_TOKENS: &[&str] = &[
     "sample", "nced", "ncop", "credit", "credits", "preview", "trailer", "menu", "extra", "extras", "pv",
 ];
+
+fn is_volume_name(path: &str) -> bool {
+    for segment in path.split(['/', '\\']) {
+        let lower = segment.to_ascii_lowercase();
+        let stem = lower.rsplit_once('.').map_or(lower.as_str(), |(stem, _)| stem);
+        for tok in stem.split([' ', '_', '.', '[', ']', '(', ')', '-']) {
+            if tok == "vol" || tok == "volume" || tok == "omnibus" {
+                return true;
+            }
+            if let Some(rest) = tok.strip_prefix('v')
+                && !rest.is_empty()
+                && rest.chars().all(|c| c.is_ascii_digit())
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
 
 fn is_bonus_video(path: &str) -> bool {
     for segment in path.split(['/', '\\']) {
@@ -402,7 +424,7 @@ fn check_size_heuristic(
             }
         }
         Mode::Manga if MANGA_BOOK_EXTS.contains(&ext) => {
-            let is_volume = lower.contains("vol") || lower.contains("v0") || lower.contains("omnibus");
+            let is_volume = is_volume_name(path);
             if !is_volume && size_bytes > MAX_SINGLE_CHAPTER_BYTES {
                 return Some("size_heuristic");
             }
