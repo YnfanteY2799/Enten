@@ -156,6 +156,7 @@ impl TorrentEngine {
     }
 
     /// Adds a torrent: runs pre-download Safety Check, persists it, then either starts it or queues it.
+    #[allow(clippy::too_many_arguments)]
     pub async fn add(
         &self,
         app: Option<&AppHandle>,

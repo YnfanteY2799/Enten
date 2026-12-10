@@ -235,7 +235,7 @@ pub fn resolve_mpcmdrun() -> Option<PathBuf> {
                 .map(|e| e.path().join("MpCmdRun.exe"))
                 .filter(|p| p.is_file())
                 .collect();
-            candidates.sort_by(|a, b| defender_version(a).cmp(&defender_version(b)));
+            candidates.sort_by_key(|path| defender_version(path));
             if let Some(latest) = candidates.pop() {
                 return Some(latest);
             }

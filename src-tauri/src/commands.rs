@@ -273,6 +273,7 @@ pub async fn torrent_inspect(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn torrent_add(
     app: AppHandle,
     db: State<'_, Db>,
