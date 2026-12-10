@@ -311,7 +311,7 @@ impl TorrentEngine {
         }
         persist::update_state(db, id, TorrentState::Paused, None).await?;
         persist::update_queue_pos(db, id, None).await?;
-        self.promote(app, db, max_active).await?;
+        self.promote_locked(app, db, max_active).await?;
         let torrent = persist::get(db, id).await?;
         self.emit_event(app, &torrent, "state");
         Ok(torrent)
@@ -363,7 +363,7 @@ impl TorrentEngine {
             disk::remove_incomplete(&self.app_data, &current.infohash);
         }
         persist::remove(db, id).await?;
-        self.promote(app, db, max_active).await?;
+        self.promote_locked(app, db, max_active).await?;
         self.emit_event(app, &current, "state");
         Ok(())
     }
@@ -431,6 +431,13 @@ impl TorrentEngine {
             let _ = app.emit("enten:torrent-stats", json!({ "items": items }));
         }
         if !finished.is_empty() {
+            let max_active = app
+                .state::<SettingsStore>()
+                .get()
+                .await
+                .map(|s| s.downloads.max_active.get())
+                .unwrap_or(DEFAULT_MAX_ACTIVE);
+            let _gate = self.gate.lock().await;
             for (id, total) in finished {
                 let torrent = persist::get(db, id).await?;
                 if torrent.state != TorrentState::Downloading {
@@ -438,13 +445,7 @@ impl TorrentEngine {
                 }
                 self.complete(app, db, &torrent, total).await?;
             }
-            let max_active = app
-                .state::<SettingsStore>()
-                .get()
-                .await
-                .map(|s| s.downloads.max_active.get())
-                .unwrap_or(DEFAULT_MAX_ACTIVE);
-            self.promote(Some(app), db, max_active).await?;
+            self.promote_locked(Some(app), db, max_active).await?;
         }
         Ok(())
     }
@@ -525,7 +526,8 @@ impl TorrentEngine {
     }
 
     /// Promotes queued torrents into free download slots, lowest `queue_pos` first.
-    async fn promote(
+    /// Caller holds `gate` — this is the same lock `add` uses for the slot decision.
+    async fn promote_locked(
         &self,
         app: Option<&AppHandle>,
         db: &Db,
