@@ -127,7 +127,9 @@ pub fn evaluate(
                 path: f.path.clone(),
                 size_bytes: f.size_bytes,
                 decision: PreDecision::Allow,
-                selected: f.selected,
+                // Off does not block the torrent, but a non-media file is still
+                // not downloaded, so one exe cannot fail the episode beside it.
+                selected: f.selected && library_ready,
                 reason: None,
                 library_ready,
             });

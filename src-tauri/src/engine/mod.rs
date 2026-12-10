@@ -523,6 +523,12 @@ impl TorrentEngine {
                 }
             }
             Some(reason) => {
+                if !already_completed {
+                    let clean = clean_file_paths(&report, safety_cfg);
+                    if !clean.is_empty() {
+                        stage_clean_files(&self.app_data, &torrent.infohash, &clean)?;
+                    }
+                }
                 let error = format!("safety: {reason}");
                 persist::update_state(db, torrent.id, TorrentState::Error, Some(error)).await?;
             }
@@ -623,6 +629,52 @@ impl TorrentEngine {
             intake: Arc::new(intake::Intake::new()),
         }
     }
+}
+
+fn file_is_clean(file: &safety::FileScanReport, safety_cfg: &Safety) -> bool {
+    if file.type_check != safety::ScanDecision::Pass {
+        return false;
+    }
+    match &file.os_scan {
+        None => true,
+        Some(result) => match result.decision {
+            safety::ScanDecision::Pass => true,
+            safety::ScanDecision::ScanUnavailable => safety_cfg.level != SafetyLevel::Strict,
+            safety::ScanDecision::Fail => false,
+        },
+    }
+}
+
+fn clean_file_paths(report: &SafetyReport, safety_cfg: &Safety) -> Vec<String> {
+    report
+        .scan
+        .iter()
+        .flatten()
+        .filter(|file| file_is_clean(file, safety_cfg))
+        .map(|file| file.path.clone())
+        .collect()
+}
+
+fn stage_clean_files(app_data: &Path, infohash: &str, names: &[String]) -> Result<(), IpcError> {
+    let from_root = disk::quarantine_dir(app_data, infohash);
+    let to_root = disk::completed_root(app_data).join(infohash);
+    std::fs::create_dir_all(&to_root).map_err(|e| IpcError::new("disk_io", e.to_string()))?;
+    for name in names {
+        let Some(src) = safety::contained_path(&from_root, name) else {
+            continue;
+        };
+        let Some(dst) = safety::contained_path(&to_root, name) else {
+            continue;
+        };
+        if !src.is_file() {
+            continue;
+        }
+        if let Some(parent) = dst.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| IpcError::new("disk_io", e.to_string()))?;
+        }
+        std::fs::rename(&src, &dst).map_err(|e| IpcError::new("disk_io", e.to_string()))?;
+    }
+    Ok(())
 }
 
 fn download_files_dir(app_data: &Path, infohash: &str) -> Option<PathBuf> {
