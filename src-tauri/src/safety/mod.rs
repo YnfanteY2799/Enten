@@ -20,6 +20,19 @@ pub use self::policy::{
     FileReport, MAX_1080P_EPISODE_BYTES, MAX_SINGLE_CHAPTER_BYTES, MIN_1080P_EPISODE_BYTES,
     POLICY_VERSION, PreDecision, SafetyReport, TrustFlags, evaluate,
 };
+pub fn passed_report(infohash: &str, mode: Mode, level: SafetyLevel) -> SafetyReport {
+    SafetyReport {
+        policy_version: POLICY_VERSION,
+        infohash: infohash.to_string(),
+        mode,
+        level,
+        blocked: false,
+        files: Vec::new(),
+        warnings: Vec::new(),
+        scan: Some(Vec::new()),
+    }
+}
+
 pub use self::scan::{
     FileScanReport, MediaKind, Os, ScanDecision, ScanResult, check_file_type, magic_kind,
     resolve_mpcmdrun, scan_file,

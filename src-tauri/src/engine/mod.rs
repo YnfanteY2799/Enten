@@ -475,7 +475,29 @@ impl TorrentEngine {
         safety_cfg: &Safety,
     ) -> Result<SafetyReport, IpcError> {
         let torrent = persist::get(db, torrent_id).await?;
-        let root = disk::quarantine_dir(&self.app_data, &torrent.infohash);
+        if matches!(
+            torrent.state,
+            TorrentState::Metadata
+                | TorrentState::Queued
+                | TorrentState::Downloading
+                | TorrentState::Paused
+                | TorrentState::Seeding
+        ) {
+            return Err(IpcError::new(
+                "safety_busy",
+                "torrent is not ready for a safety scan",
+            ));
+        }
+        let Some(root) = download_files_dir(&self.app_data, &torrent.infohash) else {
+            if torrent.state == TorrentState::Completed {
+                return Ok(safety::passed_report(&torrent.infohash, mode, safety_cfg.level));
+            }
+            return Err(IpcError::new(
+                "safety_missing",
+                "downloaded files are not on disk",
+            ));
+        };
+        let already_completed = torrent.state == TorrentState::Completed;
         let (fail_reason, report) =
             safety::scan_torrent_files(db, &torrent, &root, mode, safety_cfg).await?;
 
@@ -484,6 +506,7 @@ impl TorrentEngine {
         }
 
         match fail_reason {
+            None if already_completed => {}
             None => {
                 disk::stage_completed(&self.app_data, &torrent.infohash)?;
                 let done = if torrent.done_bytes > 0 {
@@ -600,6 +623,15 @@ impl TorrentEngine {
             intake: Arc::new(intake::Intake::new()),
         }
     }
+}
+
+fn download_files_dir(app_data: &Path, infohash: &str) -> Option<PathBuf> {
+    let quarantine = disk::quarantine_dir(app_data, infohash);
+    if quarantine.exists() {
+        return Some(quarantine);
+    }
+    let completed = disk::completed_root(app_data).join(infohash);
+    completed.exists().then_some(completed)
 }
 
 fn default_safety() -> (Mode, Safety) {
