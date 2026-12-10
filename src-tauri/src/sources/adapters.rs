@@ -158,9 +158,9 @@ fn parse_body(
         SourceType::Rss | SourceType::Torznab => parse_rss(manifest, body),
         SourceType::Json => parse_json(manifest, body),
         SourceType::Html => parse_html(manifest, body, page_url),
-        SourceType::Extension => Err(IpcError::new(
+        SourceType::Wasm => Err(IpcError::new(
             "unsupported_source",
-            "WASM extension sources are not supported yet",
+            "WASM sources are not supported yet (Milestone 17)",
         )),
     }
 }

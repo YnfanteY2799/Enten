@@ -448,7 +448,7 @@ fn type_str(t: SourceType) -> &'static str {
         SourceType::Torznab => "torznab",
         SourceType::Json => "json",
         SourceType::Html => "html",
-        SourceType::Extension => "extension",
+        SourceType::Wasm => "wasm",
     }
 }
 
@@ -467,7 +467,7 @@ fn parse_type(s: &str) -> Result<SourceType, IpcError> {
         "torznab" => Ok(SourceType::Torznab),
         "json" => Ok(SourceType::Json),
         "html" => Ok(SourceType::Html),
-        "extension" => Ok(SourceType::Extension),
+        "wasm" | "extension" => Ok(SourceType::Wasm),
         other => Err(IpcError::new("db", format!("bad type `{other}`"))),
     }
 }
@@ -515,5 +515,92 @@ fn row_to_repo(r: &sqlx::sqlite::SqliteRow) -> Result<Repo, IpcError> {
 
 fn db_err(e: sqlx::Error) -> IpcError {
     IpcError::new("db", e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sqlx::Connection;
+    use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection};
+
+    #[test]
+    fn wasm_type_roundtrip_and_legacy_extension_read() {
+        assert_eq!(type_str(SourceType::Wasm), "wasm");
+        assert_eq!(parse_type("wasm").unwrap(), SourceType::Wasm);
+        assert_eq!(parse_type("extension").unwrap(), SourceType::Wasm);
+    }
+
+    #[tokio::test]
+    async fn migration_0005_renames_extension_to_wasm() {
+        let mut conn = SqliteConnection::connect_with(
+            &SqliteConnectOptions::new()
+                .in_memory(true)
+                .foreign_keys(true),
+        )
+        .await
+        .unwrap();
+        {
+            let mut handle = conn.lock_handle().await.unwrap();
+            handle
+                .create_collation("ENTEN_PATH", crate::db::path_cmp)
+                .unwrap();
+        }
+
+        // Apply 0001..0004 as an existing pre-v1.9 database.
+        for sql in [
+            include_str!("../../migrations/0001_init.sql"),
+            include_str!("../../migrations/0002_safety.sql"),
+            include_str!("../../migrations/0003_home.sql"),
+            include_str!("../../migrations/0004_mvp_additions.sql"),
+        ] {
+            sqlx::raw_sql(sql).execute(&mut conn).await.unwrap();
+        }
+
+        // Seed one legacy `extension` row, one `rss` row, and a dependent `source_health` row.
+        sqlx::query(
+            "INSERT INTO sources (id, mode, type, name, manifest_json, priority, installed_at, updated_at)
+             VALUES ('legacy.ext', 'anime', 'extension', 'Legacy', '{}', 0, 1, 1),
+                    ('keep.rss', 'anime', 'rss', 'Feed', '{}', 1, 1, 1)",
+        )
+        .execute(&mut conn)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO source_health (source_id, at, ok) VALUES ('legacy.ext', 1, 1)",
+        )
+        .execute(&mut conn)
+        .await
+        .unwrap();
+
+        // Apply 0005_source_type_wasm.sql.
+        sqlx::raw_sql(include_str!("../../migrations/0005_source_type_wasm.sql"))
+            .execute(&mut conn)
+            .await
+            .unwrap();
+
+        let ext_type: String = sqlx::query_scalar("SELECT type FROM sources WHERE id = 'legacy.ext'")
+            .fetch_one(&mut conn)
+            .await
+            .unwrap();
+        assert_eq!(ext_type, "wasm");
+
+        let source_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sources")
+            .fetch_one(&mut conn)
+            .await
+            .unwrap();
+        assert_eq!(source_count, 2);
+
+        let health_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM source_health")
+            .fetch_one(&mut conn)
+            .await
+            .unwrap();
+        assert_eq!(health_count, 1);
+
+        let fk_violations = sqlx::query("PRAGMA foreign_key_check")
+            .fetch_all(&mut conn)
+            .await
+            .unwrap();
+        assert!(fk_violations.is_empty(), "PRAGMA foreign_key_check must be empty");
+    }
 }
 

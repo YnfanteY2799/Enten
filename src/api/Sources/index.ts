@@ -4,7 +4,7 @@ import type { Mode } from "@/components/ui/sidebar/utils/utils";
 import { queryOptions } from "@tanstack/react-query";
 
 export type Source = {
-	type: "rss" | "torznab" | "json" | "html" | "extension";
+	type: "rss" | "torznab" | "json" | "html" | "wasm";
 	settings: Record<string, unknown>;
 	health: "ok" | "slow" | "failing";
 	mode: "anime" | "manga" | "both";
