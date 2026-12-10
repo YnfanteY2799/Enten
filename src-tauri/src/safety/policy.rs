@@ -361,6 +361,23 @@ fn has_suspicious_token(path: &str) -> bool {
     false
 }
 
+const BONUS_TOKENS: &[&str] = &[
+    "sample", "nced", "ncop", "credit", "credits", "preview", "trailer", "menu", "extra", "extras", "pv",
+];
+
+fn is_bonus_video(path: &str) -> bool {
+    for segment in path.split(['/', '\\']) {
+        let lower = segment.to_ascii_lowercase();
+        let stem = lower.rsplit_once('.').map_or(lower.as_str(), |(s, _)| s);
+        for tok in stem.split([' ', '_', '.', '[', ']', '(', ')', '-']) {
+            if BONUS_TOKENS.contains(&tok) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 fn check_size_heuristic(
     mode: Mode,
     ext: &str,
@@ -375,7 +392,12 @@ fn check_size_heuristic(
     match mode {
         Mode::Anime if ANIME_VIDEO_EXTS.contains(&ext) => {
             let is_1080p = torrent_is_1080p || lower.contains("1080p");
-            if is_1080p && !(MIN_1080P_EPISODE_BYTES..=MAX_1080P_EPISODE_BYTES).contains(&size_bytes) {
+            // A season titled 1080p also carries NCEDs and samples. The floor
+            // applies to the episode, not to those extras.
+            if is_1080p
+                && !is_bonus_video(path)
+                && !(MIN_1080P_EPISODE_BYTES..=MAX_1080P_EPISODE_BYTES).contains(&size_bytes)
+            {
                 return Some("size_heuristic");
             }
         }
