@@ -1,12 +1,8 @@
 //! M04 torrent engine: a librqbit session behind a small facade that owns the
 //! download queue, persists state to SQLite and streams stats to the UI.
 //!
-//! TODO(F3): open-in-Enten (`magnet:` / `.torrent` handlers) and the watched
-//! drop folder hand off through the single-instance path into `add` — wired in
-//! a later pass, not in M04 core.
-//!
-//! Safety (F31, M05) is intentionally NOT called from `add` yet; the inspect →
-//! add seam is where `safety_evaluate` will hook in.
+//! Open-in-Enten and the drop folder enter through `intake` and then `add`.
+//! `add` runs Safety Check before anything is downloaded.
 
 mod disk;
 mod intake;
