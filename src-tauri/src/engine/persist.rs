@@ -245,6 +245,34 @@ pub async fn set_queue_order(db: &Db, ids: &[i64]) -> Result<(), IpcError> {
     .map_err(db_err)
 }
 
+pub async fn set_done_bytes(db: &Db, id: i64, done_bytes: i64) -> Result<(), IpcError> {
+    db.write(Priority::User, move |conn| {
+        Box::pin(async move {
+            sqlx::query("UPDATE torrents SET done_bytes = ?1 WHERE id = ?2")
+                .bind(done_bytes)
+                .bind(id)
+                .execute(&mut *conn)
+                .await?;
+            Ok(())
+        })
+    })
+    .await
+    .map_err(db_err)
+}
+
+pub async fn ids_in_state(db: &Db, state: TorrentState) -> Result<Vec<i64>, IpcError> {
+    let rows = sqlx::query("SELECT id FROM torrents WHERE state = ?1 ORDER BY id ASC")
+        .bind(state.as_str())
+        .fetch_all(&db.reader)
+        .await
+        .map_err(db_err)?;
+    let mut ids = Vec::with_capacity(rows.len());
+    for row in rows {
+        ids.push(row.try_get("id").map_err(db_err)?);
+    }
+    Ok(ids)
+}
+
 pub async fn set_completed(db: &Db, id: i64, done_bytes: i64) -> Result<(), IpcError> {
     let now = now_ms();
     db.write(Priority::User, move |conn| {

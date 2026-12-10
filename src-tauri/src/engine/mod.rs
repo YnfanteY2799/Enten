@@ -333,6 +333,9 @@ impl TorrentEngine {
     ) -> Result<Torrent, IpcError> {
         let _gate = self.gate.lock().await;
         let current = persist::get(db, id).await?;
+        if current.state == TorrentState::Scanning {
+            return Ok(current);
+        }
         let active = persist::count_active(db).await?;
         if active < max_active {
             self.backend.resume(&current.infohash).await?;
@@ -407,6 +410,9 @@ impl TorrentEngine {
     pub fn start_stats_loop(&self, app: AppHandle, db: Db) {
         let engine = self.clone();
         tauri::async_runtime::spawn(async move {
+            if let Err(e) = engine.resume_safety_scans(&app, &db).await {
+                tracing::warn!(error = %e.message, "safety scan resume failed");
+            }
             let mut interval = tokio::time::interval(Duration::from_secs(1));
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             loop {
@@ -480,7 +486,12 @@ impl TorrentEngine {
         match fail_reason {
             None => {
                 disk::stage_completed(&self.app_data, &torrent.infohash)?;
-                persist::update_state(db, torrent.id, TorrentState::Completed, None).await?;
+                let done = if torrent.done_bytes > 0 {
+                    torrent.done_bytes
+                } else {
+                    torrent.size_bytes.unwrap_or(0)
+                };
+                persist::set_completed(db, torrent.id, done).await?;
                 if let Some(app) = app {
                     let _ = app.emit(
                         "enten:download-completed",
@@ -499,36 +510,51 @@ impl TorrentEngine {
         Ok(report)
     }
 
-    /// ponytail: M04/M05 stop seeding on completion. The Safety scan runs in a
-    /// background task so the 1 Hz stats loop and queue promotion never wait on
-    /// Defender. Seed ratio/hours and the real library move are M08.
+    /// ponytail: M04/M05 stop seeding on completion. The row stays `scanning`
+    /// until the scan passes, so a crash or a failed scan cannot look finished.
+    /// The scan itself runs in the background so the stats loop does not wait
+    /// on Defender. Seed ratio/hours and the real library move are M08.
     async fn complete(&self, app: &AppHandle, db: &Db, torrent: &Torrent, total: i64) -> Result<(), IpcError> {
+        persist::update_state(db, torrent.id, TorrentState::Scanning, None).await?;
+        persist::set_done_bytes(db, torrent.id, total).await?;
         let _ = self.backend.remove(&torrent.infohash, false).await;
-        persist::set_completed(db, torrent.id, total).await?;
+        if let Ok(updated) = persist::get(db, torrent.id).await {
+            self.emit_event(Some(app), &updated, "state");
+        }
         let engine = self.clone();
         let (app, db, id) = (app.clone(), db.clone(), torrent.id);
         tauri::async_runtime::spawn(async move {
-            let loaded = match app.try_state::<SettingsStore>() {
-                Some(store) => store.get().await.ok(),
-                None => None,
-            };
-            let (mode, safety_cfg) = loaded.map_or_else(
-                || {
-                    (
-                        Mode::Anime,
-                        Safety {
-                            level: SafetyLevel::Balanced,
-                            scan_enabled: true,
-                            blocklist_urls: Vec::new(),
-                        },
-                    )
-                },
-                |s| (s.mode, s.safety),
-            );
+            let (mode, safety_cfg) = safety_settings(&app).await;
             if let Err(e) = engine.scan_torrent(Some(&app), &db, id, mode, &safety_cfg).await {
                 tracing::warn!(error = %e.message, "safety scan failed");
+                let _ = persist::update_state(
+                    &db,
+                    id,
+                    TorrentState::Error,
+                    Some(format!("safety: {}", e.message)),
+                )
+                .await;
             }
         });
+        Ok(())
+    }
+
+    /// Re-runs Safety Check for rows left in `scanning` by a crash or a restart.
+    async fn resume_safety_scans(&self, app: &AppHandle, db: &Db) -> Result<(), IpcError> {
+        let ids = persist::ids_in_state(db, TorrentState::Scanning).await?;
+        for id in ids {
+            let (mode, safety_cfg) = safety_settings(app).await;
+            if let Err(e) = self.scan_torrent(Some(app), db, id, mode, &safety_cfg).await {
+                tracing::warn!(error = %e.message, "safety scan resume failed");
+                let _ = persist::update_state(
+                    db,
+                    id,
+                    TorrentState::Error,
+                    Some(format!("safety: {}", e.message)),
+                )
+                .await;
+            }
+        }
         Ok(())
     }
 
@@ -573,6 +599,24 @@ impl TorrentEngine {
             gate: Arc::new(Mutex::new(())),
             intake: Arc::new(intake::Intake::new()),
         }
+    }
+}
+
+fn default_safety() -> (Mode, Safety) {
+    (
+        Mode::Anime,
+        Safety {
+            level: SafetyLevel::Balanced,
+            scan_enabled: true,
+            blocklist_urls: Vec::new(),
+        },
+    )
+}
+
+async fn safety_settings(app: &AppHandle) -> (Mode, Safety) {
+    match app.try_state::<SettingsStore>() {
+        Some(store) => store.get().await.ok().map_or_else(default_safety, |s| (s.mode, s.safety)),
+        None => default_safety(),
     }
 }
 
