@@ -396,12 +396,20 @@ impl TorrentEngine {
 
     /// Emits `enten:torrent-stats` once a second while any torrent is active,
     /// and stages finished torrents out of `.incomplete`.
+    ///
+    /// Rows left in `scanning` resume on a separate task. Awaiting them here
+    /// would hold the first stats ticks until every resumed Defender pass finished.
     pub fn start_stats_loop(&self, app: AppHandle, db: Db) {
-        let engine = self.clone();
+        let resume = self.clone();
+        let (resume_app, resume_db) = (app.clone(), db.clone());
         tauri::async_runtime::spawn(async move {
-            if let Err(e) = engine.resume_safety_scans(&app, &db).await {
+            if let Err(e) = resume.resume_safety_scans(&resume_app, &resume_db).await {
                 tracing::warn!(error = %e.message, "safety scan resume failed");
             }
+        });
+
+        let engine = self.clone();
+        tauri::async_runtime::spawn(async move {
             let mut interval = tokio::time::interval(Duration::from_secs(1));
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             loop {
