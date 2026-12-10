@@ -1,13 +1,20 @@
 import { FOCUS_RING, FOOTER, FOOTER_TOOLS, PALETTE_BTN, SEASON_LABEL, ICON_HOVER, tapProp } from "../utils/chrome.ts";
-import { CommandIcon, GearSixIcon, MoonIcon, SunIcon } from "@phosphor-icons/react";
+import Tooltip from "@/components/ui/animated/overlay/tooltip/index.tsx";
 import { useCollapseChrome } from "../utils/useCollapseMotion.ts";
+import { CommandIcon, GearSixIcon } from "@phosphor-icons/react";
 import SidebarIconButton from "./SidebarIconButton.tsx";
+import NotificationsBell from "./NotificationsBell.tsx";
+import ProfileSwitcher from "./ProfileSwitcher.tsx";
 import TransferReadout from "./TransferReadout.tsx";
-import { cn } from "@/utils/functions/helpers.ts";
 import { m, type MotionStyle } from "motion/react";
+import { cn } from "@/utils/functions/helpers.ts";
+import { shortcutLabel } from "../utils/utils.ts";
+import IncognitoPill from "./IncognitoPill.tsx";
+import ThemeRollIcon from "./ThemeRollIcon.tsx";
+import LockButton from "./LockButton.tsx";
 
-import type { Mode, SidebarData } from "../utils/types.ts";
 import type { SceneTheme } from "../../animated/backgrounds/seasonal/utils/types.ts";
+import type { Mode, SidebarData } from "../utils/utils.ts";
 import type { ReactNode, Ref } from "react";
 
 export type SidebarFooterProps = {
@@ -32,7 +39,8 @@ export type SidebarFooterProps = {
 };
 
 /**
- * Season label, transfer readout, and the settings / theme / command-palette row.
+ * Season label, incognito pill, transfer readout, profile switcher, and the
+ * settings / theme / notifications / lock / command-palette row, in RC-12 order.
  *
  * @example
  * ```tsx
@@ -85,6 +93,8 @@ export default function SidebarFooter(props: SidebarFooterProps): ReactNode {
 					</m.p>
 				)}
 
+				<IncognitoPill collapsed={collapsed} />
+
 				<m.div className="w-full" {...transferEnter}>
 					<TransferReadout
 						mode={mode}
@@ -97,6 +107,8 @@ export default function SidebarFooter(props: SidebarFooterProps): ReactNode {
 					/>
 				</m.div>
 
+				<ProfileSwitcher collapsed={collapsed} onNavigate={onNavigate} />
+
 				<m.div className={FOOTER} {...footerEnter}>
 					<div className={FOOTER_TOOLS}>
 						<SidebarIconButton label="Settings" active={activeId === "settings"} onClick={(): void => onNavigate("settings")}>
@@ -107,29 +119,38 @@ export default function SidebarFooter(props: SidebarFooterProps): ReactNode {
 								label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
 								onClick={(): void => onThemeChange(theme === "dark" ? "light" : "dark")}
 							>
-								{theme === "dark" ? <MoonIcon className="size-4.5" /> : <SunIcon className="size-4.5" />}
+								<ThemeRollIcon theme={theme} />
 							</SidebarIconButton>
 						)}
+						<NotificationsBell />
+						<LockButton />
 					</div>
 					{onOpenPalette && (
-						<m.button
-							type="button"
-							onClick={onOpenPalette}
-							whileTap={tapProp(reduce)}
-							aria-label="Command palette"
-							className={cn(PALETTE_BTN, FOCUS_RING)}
-							whileHover={fineHover ? ICON_HOVER : undefined}
-						>
-							<kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] border border-border bg-card px-1 text-[10.5px]">
-								<CommandIcon className="size-3" />
-							</kbd>
-							<m.span
-								className="inline-flex h-5 shrink-0 items-center"
-								style={{ maxWidth: paletteKey.maxWidth, opacity: paletteKey.opacity, overflow: "hidden" } as MotionStyle}
-							>
-								<kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] border border-border bg-card px-1 text-[10.5px]">K</kbd>
-							</m.span>
-						</m.button>
+						<Tooltip.Trigger
+							disabled={!collapsed}
+							label="Command palette"
+							shortcut={shortcutLabel("K")}
+							render={
+								<m.button
+									type="button"
+									onClick={onOpenPalette}
+									whileTap={tapProp(reduce)}
+									aria-label="Command palette"
+									className={cn(PALETTE_BTN, FOCUS_RING)}
+									whileHover={fineHover ? ICON_HOVER : undefined}
+								>
+									<kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] border border-border bg-card px-1 text-[10.5px]">
+										<CommandIcon className="size-3" />
+									</kbd>
+									<m.span
+										className="inline-flex h-5 shrink-0 items-center"
+										style={{ maxWidth: paletteKey.maxWidth, opacity: paletteKey.opacity, overflow: "hidden" } as MotionStyle}
+									>
+										<kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] border border-border bg-card px-1 text-[10.5px]">K</kbd>
+									</m.span>
+								</m.button>
+							}
+						/>
 					)}
 				</m.div>
 			</div>

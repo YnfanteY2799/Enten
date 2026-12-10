@@ -2,12 +2,14 @@ import { FOCUS_RING, MODE_BLOB, MODE_BTN, MODE_GOO, MODE_TRACK, tapProp } from "
 import { useCallback, useId, useSyncExternalStore, type ReactNode } from "react";
 import { BookOpenTextIcon, TelevisionSimpleIcon } from "@phosphor-icons/react";
 import { useOptionalCollapseMotion } from "../utils/useCollapseMotion.ts";
+import Tooltip from "@/components/ui/animated/overlay/tooltip/index.tsx";
+import { COLLAPSED_WIDTH, EXPANDED_WIDTH } from "../utils/collapse.ts";
 import { DURATION, EASE_IN_OUT } from "../utils/motion.ts";
 import { m, useReducedMotion } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
 import GooFilter from "./GooFilter.tsx";
 
-import type { Mode } from "../utils/types.ts";
+import type { Mode } from "../utils/utils.ts";
 
 type ModeSwitchProps = {
 	mode: Mode;
@@ -19,11 +21,17 @@ type ModeSwitchProps = {
 
 const SLOTS: ReadonlyArray<Mode> = ["anime", "manga"];
 
+/** Same cut-off as "progress < 0.45", read from the width itself. */
+const COMPACT_BELOW_WIDTH = COLLAPSED_WIDTH + (EXPANDED_WIDTH - COLLAPSED_WIDTH) * 0.45;
+
 /**
  * Anime / manga mode switch. The ink blob morphs with a goo trail;
  * reduced motion jumps instantly.
  *
  * Trap: the goo filter is applied only to the blob layer, never the labels.
+ * It listens to the width, not `progress`: `progress` is a `useTransform` that
+ * `MainAppProvider` re-computes while rendering, and a subscriber on it gets
+ * notified mid-render ("Cannot update a component while rendering a different one").
  *
  * @example
  * ```tsx
@@ -32,14 +40,14 @@ const SLOTS: ReadonlyArray<Mode> = ["anime", "manga"];
  */
 export default function ModeSwitch({ mode, onModeChange, compact = false, className }: ModeSwitchProps): ReactNode {
 	// Hooks
-	const reduce = Boolean(useReducedMotion());
 	const uid = useId();
+	const reduce = Boolean(useReducedMotion());
 	const collapse = useOptionalCollapseMotion();
 
 	// Memoized Functions
-	const subscribeCompact = useCallback((notify: () => void): (() => void) => (collapse ? collapse.progress.on("change", notify) : (): void => {}), [collapse]);
+	const subscribeCompact = useCallback((notify: () => void): (() => void) => (collapse ? collapse.width.on("change", notify) : (): void => {}), [collapse]);
 
-	const readCompact = useCallback((): boolean => (collapse ? collapse.progress.get() < 0.45 : compact), [collapse, compact]);
+	const readCompact = useCallback((): boolean => (collapse ? collapse.width.get() < COMPACT_BELOW_WIDTH : compact), [collapse, compact]);
 
 	// Dependant Hooks
 	const compactNow = useSyncExternalStore(subscribeCompact, readCompact);
@@ -69,30 +77,35 @@ export default function ModeSwitch({ mode, onModeChange, compact = false, classN
 					const on = mode === slot;
 					const label = slot === "anime" ? "Anime" : "Manga";
 					return (
-						<m.button
+						<Tooltip.Trigger
 							key={slot}
-							role="radio"
-							title={label}
-							type="button"
-							aria-checked={on}
-							aria-label={label}
-							whileTap={tapProp(reduce)}
-							onClick={(): void => onModeChange(slot)}
-							className={cn(MODE_BTN, FOCUS_RING, on && "text-primary-foreground")}
-						>
-							{compactNow ? (
-								<span className="block leading-none">{slot === "anime" ? "動" : "画"}</span>
-							) : (
-								<span className="flex items-center justify-center gap-1.5">
-									{slot === "anime" ? (
-										<TelevisionSimpleIcon weight={on ? "fill" : "regular"} className="size-4" />
+							disabled={!compactNow}
+							label={on ? `${label} mode` : `Switch to ${label.toLowerCase()} mode`}
+							render={
+								<m.button
+									role="radio"
+									type="button"
+									aria-checked={on}
+									aria-label={label}
+									whileTap={tapProp(reduce)}
+									onClick={(): void => onModeChange(slot)}
+									className={cn(MODE_BTN, FOCUS_RING, on && "text-primary-foreground")}
+								>
+									{compactNow ? (
+										<span className="block leading-none">{slot === "anime" ? "動" : "画"}</span>
 									) : (
-										<BookOpenTextIcon weight={on ? "fill" : "regular"} className="size-4" />
+										<span className="flex items-center justify-center gap-1.5">
+											{slot === "anime" ? (
+												<TelevisionSimpleIcon weight={on ? "fill" : "regular"} className="size-4" />
+											) : (
+												<BookOpenTextIcon weight={on ? "fill" : "regular"} className="size-4" />
+											)}
+											{label}
+										</span>
 									)}
-									{label}
-								</span>
-							)}
-						</m.button>
+								</m.button>
+							}
+						/>
 					);
 				})}
 			</div>

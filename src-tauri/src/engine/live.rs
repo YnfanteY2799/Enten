@@ -1,0 +1,240 @@
+//! librqbit [`Session`] wrapper. Owns the live torrents and maps our lower-case
+//! hex infohash to the in-session handle.
+
+use std::collections::{HashMap, HashSet};
+use std::net::Ipv6Addr;
+use std::num::NonZeroU32;
+use std::path::Path;
+use std::sync::Arc;
+
+use librqbit::api::TorrentIdOrHash;
+use librqbit::limits::LimitsConfig;
+use librqbit::{
+    AddTorrent, AddTorrentOptions, AddTorrentResponse, ListOnlyResponse, ListenerOptions,
+    ManagedTorrent, Session, SessionOptions, SessionPersistenceConfig,
+};
+use parking_lot::Mutex;
+
+use super::disk;
+use super::types::{AddSource, BackendStats, MetaFile, TorrentMetadata};
+use crate::error::IpcError;
+use crate::settings::Downloads;
+
+type Handle = Arc<ManagedTorrent>;
+
+#[derive(Clone)]
+pub struct LiveBackend {
+    session: Arc<Session>,
+    handles: Arc<Mutex<HashMap<String, Handle>>>,
+}
+
+impl LiveBackend {
+    /// Starts a persistent session under `<app_data>/session`, downloading into
+    /// `<app_data>/incomplete`. Speed limits, port and UPnP come from settings.
+    pub async fn new(app_data: &Path, downloads: &Downloads) -> Result<Self, IpcError> {
+        let session_dir = app_data.join("session");
+        std::fs::create_dir_all(&session_dir).map_err(io)?;
+        let output = disk::incomplete_root(app_data);
+        std::fs::create_dir_all(&output).map_err(io)?;
+
+        let ratelimits = LimitsConfig {
+            download_bps: kib_to_bps(downloads.limit_down_kbps),
+            upload_bps: kib_to_bps(downloads.limit_up_kbps),
+        };
+        let listen = ListenerOptions {
+            listen_addr: (Ipv6Addr::UNSPECIFIED, downloads.port.unwrap_or(0)).into(),
+            enable_upnp_port_forwarding: downloads.upnp,
+            ..Default::default()
+        };
+        let opts = SessionOptions {
+            persistence: Some(SessionPersistenceConfig::Json {
+                folder: Some(session_dir),
+            }),
+            fastresume: true,
+            listen: Some(listen),
+            ratelimits,
+            ..Default::default()
+        };
+        let session = Session::new_with_opts(output, opts)
+            .await
+            .map_err(|e| IpcError::new("torrent_session", e.to_string()))?;
+        Ok(Self {
+            session,
+            handles: Arc::new(Mutex::new(HashMap::new())),
+        })
+    }
+
+    pub async fn inspect(&self, src: &AddSource) -> Result<TorrentMetadata, IpcError> {
+        let add = build_add(src)?;
+        let resp = self
+            .session
+            .add_torrent(
+                add,
+                Some(AddTorrentOptions {
+                    list_only: true,
+                    ..Default::default()
+                }),
+            )
+            .await
+            .map_err(|e| IpcError::new("torrent_metadata", e.to_string()))?;
+        match resp {
+            AddTorrentResponse::ListOnly(r) => Ok(metadata_from_list_only(&r)),
+            // list_only returns before the add path, so these are unreachable in practice.
+            _ => Err(IpcError::new(
+                "torrent_metadata",
+                "inspect unexpectedly started a download",
+            )),
+        }
+    }
+
+    pub async fn add(
+        &self,
+        src: &AddSource,
+        meta: &TorrentMetadata,
+        output: &Path,
+        only_files: Option<Vec<usize>>,
+        paused: bool,
+    ) -> Result<(), IpcError> {
+        let add = build_add(src)?;
+        let resp = self
+            .session
+            .add_torrent(
+                add,
+                Some(AddTorrentOptions {
+                    paused,
+                    overwrite: true,
+                    output_folder: Some(output.to_string_lossy().into_owned()),
+                    only_files,
+                    ..Default::default()
+                }),
+            )
+            .await
+            .map_err(|e| IpcError::new("torrent_add", e.to_string()))?;
+        let handle = resp
+            .into_handle()
+            .ok_or_else(|| IpcError::new("torrent_add", "session returned no handle"))?;
+        self.handles.lock().insert(meta.infohash.clone(), handle);
+        Ok(())
+    }
+
+    pub async fn pause(&self, infohash: &str) -> Result<(), IpcError> {
+        let handle = self.handle(infohash)?;
+        self.session
+            .pause(&handle)
+            .await
+            .map_err(|e| IpcError::new("torrent_pause", e.to_string()))
+    }
+
+    pub async fn resume(&self, infohash: &str) -> Result<(), IpcError> {
+        let handle = self.handle(infohash)?;
+        self.session
+            .unpause(&handle)
+            .await
+            .map_err(|e| IpcError::new("torrent_resume", e.to_string()))
+    }
+
+    pub async fn remove(&self, infohash: &str, delete_files: bool) -> Result<(), IpcError> {
+        let handle = self.handle(infohash)?;
+        self.session
+            .delete(TorrentIdOrHash::Id(handle.id()), delete_files)
+            .await
+            .map_err(|e| IpcError::new("torrent_remove", e.to_string()))?;
+        self.handles.lock().remove(infohash);
+        Ok(())
+    }
+
+    pub async fn set_files(&self, infohash: &str, selected: &[usize]) -> Result<(), IpcError> {
+        let handle = self.handle(infohash)?;
+        let set: HashSet<usize> = selected.iter().copied().collect();
+        self.session
+            .update_only_files(&handle, &set)
+            .await
+            .map_err(|e| IpcError::new("torrent_set_files", e.to_string()))
+    }
+
+    pub fn stats(&self, infohash: &str) -> Option<BackendStats> {
+        let handle = self.handles.lock().get(infohash)?.clone();
+        let s = handle.stats();
+        let (download_bps, upload_bps, peers, seeds) = match &s.live {
+            Some(l) => (
+                l.download_speed.as_bytes() as i64,
+                l.upload_speed.as_bytes() as i64,
+                l.snapshot.peer_stats.live,
+                l.snapshot.peer_stats.live_seeders,
+            ),
+            None => (0, 0, 0, 0),
+        };
+        Some(BackendStats {
+            progress_bytes: s.progress_bytes as i64,
+            total_bytes: s.total_bytes as i64,
+            uploaded_bytes: s.uploaded_bytes as i64,
+            download_bps,
+            upload_bps,
+            peers,
+            seeds,
+            finished: s.finished,
+            file_progress: s.file_progress.iter().map(|b| *b as i64).collect(),
+        })
+    }
+
+    fn handle(&self, infohash: &str) -> Result<Handle, IpcError> {
+        self.handles
+            .lock()
+            .get(infohash)
+            .cloned()
+            .ok_or_else(|| IpcError::new("not_found", format!("torrent `{infohash}` is not live")))
+    }
+}
+
+/// Reads the torrent source into an owned `AddTorrent` so no lifetime leaks out.
+fn build_add(src: &AddSource) -> Result<AddTorrent<'static>, IpcError> {
+    match src {
+        AddSource::Magnet(m) => Ok(AddTorrent::from_url(m.clone())),
+        AddSource::TorrentFile(p) => {
+            let bytes = std::fs::read(p).map_err(|e| IpcError::new("torrent_file", e.to_string()))?;
+            Ok(AddTorrent::from_bytes(bytes))
+        }
+    }
+}
+
+fn metadata_from_list_only(r: &ListOnlyResponse) -> TorrentMetadata {
+    let infohash = r.info_hash.as_string();
+    let name = r
+        .info
+        .name()
+        .map(|n| n.into_owned())
+        .unwrap_or_else(|| infohash.clone());
+    let total_bytes = r.info.lengths().total_length() as i64;
+    let files = r
+        .info
+        .iter_file_details()
+        .enumerate()
+        .map(|(index, d)| MetaFile {
+            index: index as u32,
+            path: d.filename.to_string(),
+            size_bytes: d.len as i64,
+            selected: true,
+        })
+        .collect();
+    TorrentMetadata {
+        infohash,
+        name,
+        total_bytes,
+        files,
+    }
+}
+
+/// Settings store down/up limits in KiB/s; librqbit's rate limiter wants bytes/s.
+/// ponytail: KiB/s is the assumed unit for `limit_*_kbps`; `0`/absent means unlimited.
+fn kib_to_bps(kib: Option<i64>) -> Option<NonZeroU32> {
+    let kib = kib?;
+    if kib <= 0 {
+        return None;
+    }
+    let bps = (kib as u64).saturating_mul(1024).min(u32::MAX as u64) as u32;
+    NonZeroU32::new(bps)
+}
+
+fn io(e: std::io::Error) -> IpcError {
+    IpcError::new("torrent_session", e.to_string())
+}

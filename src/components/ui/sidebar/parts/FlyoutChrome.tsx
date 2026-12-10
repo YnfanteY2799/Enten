@@ -1,33 +1,85 @@
+import { flyoutKanji, flyoutLine } from "../utils/flyoutMeta.ts";
+import useScheduleNow from "../utils/useScheduleNow.ts";
+import { EASE_OUT, FLYOUT_ROW } from "../utils/motion.ts";
+import { m, type Variants } from "motion/react";
+import { cn } from "@/utils/functions/helpers.ts";
 import FlyoutBody from "./FlyoutBody.tsx";
 
-import type { SidebarData, SidebarItemDef } from "../utils/types.ts";
+import type { SceneTheme } from "../../animated/backgrounds/seasonal/utils/types.ts";
+import type { SidebarData, SidebarItemDef } from "../utils/utils.ts";
 import type { ReactNode } from "react";
 
-type FlyoutChromeProps = { item: SidebarItemDef; data: SidebarData };
+type FlyoutChromeProps = { item: SidebarItemDef; data: SidebarData; season: SceneTheme | null };
+
+const HEADER: Variants = { hidden: { opacity: 0 }, show: { opacity: 1, transition: { duration: FLYOUT_ROW.duration, ease: EASE_OUT } } };
 
 /**
- * Flyout header (title, hint, shortcut) plus the kind-specific body.
+ * The Enten face of a rail flyout: icon tile, Mincho title with its kanji, a
+ * one-line meaning or live summary, an ink rule with the season stamp, then the
+ * kind-specific rows. A large kanji sits behind it all as a watermark.
+ *
+ * Trap: the header and rows read `hidden` / `show` from the keyed wrapper in
+ * `RailFlyout`; they never animate on their own.
  *
  * @example
  * ```tsx
- * <FlyoutChrome item={flyout.item} data={data} />
+ * <FlyoutChrome item={flyout.item} data={data} season={season} />
  * ```
  */
-export default function FlyoutChrome({ item, data }: FlyoutChromeProps): ReactNode {
+export default function FlyoutChrome({ item, data, season }: FlyoutChromeProps): ReactNode {
+	// Hooks
+	const schedule = useScheduleNow();
+
+	// Constants
+	const Icon = item.icon;
+	const kanji = flyoutKanji(item);
+	const kind = item.flyout ?? "tooltip";
+	const hasBody = kind !== "tooltip";
+	const showSchedule = kind === "downloads" || kind === "transfer-detail";
+
 	return (
-		<>
-			<header className="flex items-baseline justify-between gap-3 border-b border-sidebar-border/80 px-3.5 py-2.5">
-				<div className="flex items-baseline gap-2">
-					<span className="font-heading text-[16px] font-bold">{item.label}</span>
-					{item.hint && <span className="text-[11px] tracking-[0.16em] text-muted-foreground">{item.hint}</span>}
+		<div className="relative isolate">
+			<span
+				aria-hidden
+				className="pointer-events-none absolute inset-x-0 top-0 -z-1 h-16 bg-[linear-gradient(to_bottom,color-mix(in_oklab,var(--primary)_10%,transparent),transparent)]"
+			/>
+			{kanji !== undefined && (
+				<span
+					aria-hidden
+					className="pointer-events-none absolute -right-1.5 -bottom-4 -z-1 font-heading text-[92px] leading-none font-bold text-primary/[0.07] select-none"
+				>
+					{kanji.slice(0, 1)}
+				</span>
+			)}
+			<m.header variants={HEADER} className="flex items-start gap-3 px-3.5 pt-3 pb-2.5">
+				<span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/12 text-primary ring-1 ring-primary/20 ring-inset">
+					<Icon weight="fill" className="size-4.5" />
+				</span>
+				<div className="min-w-0 flex-1">
+					<div className="flex items-baseline gap-2">
+						<span className="font-heading text-[16px] leading-tight font-bold">{item.label}</span>
+						{kanji !== undefined && <span className="font-heading text-[12px] tracking-[0.25em] text-primary/80">{kanji}</span>}
+						{item.shortcut !== undefined && (
+							<kbd className="ml-auto rounded-[5px] border border-border bg-card px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+								{item.shortcut}
+							</kbd>
+						)}
+					</div>
+					<p className="mt-0.5 text-[12px] leading-snug text-muted-foreground">{flyoutLine(item, data, schedule)}</p>
+					{showSchedule && <p className={cn("mt-0.5 text-[11px] leading-snug font-medium", schedule.toneClass)}>{schedule.label}</p>}
 				</div>
-				{item.shortcut && (
-					<kbd className="rounded-[5px] border border-border bg-card px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">{item.shortcut}</kbd>
-				)}
-			</header>
-			<div className="px-2.5 py-2.5">
-				<FlyoutBody kind={item.flyout ?? "tooltip"} item={item} data={data} />
-			</div>
-		</>
+			</m.header>
+			{hasBody && (
+				<>
+					<div aria-hidden className="flex items-center gap-2 px-3.5">
+						<span className="h-px flex-1 bg-[linear-gradient(90deg,color-mix(in_oklab,var(--primary)_55%,transparent),transparent)]" />
+						{season !== null && <span className="font-heading text-[10px] leading-none tracking-[0.2em] text-muted-foreground/70">{season.labelJa}</span>}
+					</div>
+					<div className="px-2 pt-1.5 pb-2.5">
+						<FlyoutBody kind={kind} data={data} />
+					</div>
+				</>
+			)}
+		</div>
 	);
 }

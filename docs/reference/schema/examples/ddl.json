@@ -1,18 +1,43 @@
 {
-  "id": "user.example-ddl",
+  "$schema": "../source-manifest.v1.json",
+  "schema": 1,
+  "id": "example.files",
   "name": "Example DDL",
+  "description": "Declarative direct-download source (F64): a JSON API that returns file links. No code.",
+  "version": "1.0.0",
   "mode": "anime",
   "lang": "en",
+  "type": "json",
   "kind": "ddl",
-  "version": "1.0.0",
-  "domains": ["files.example"],
-  "index": "https://files.example/enten-index.json",
-  "search": { "url": "https://files.example/search.json?q={query}" },
-  "fields": {
-    "title": "$.items[*].title",
-    "episode": "$.items[*].ep",
-    "links": "$.items[*].files"
+  "endpoints": {
+    "base": "https://files.example",
+    "search": "{base}/search.json?q={query}&page={page}"
   },
-  "hosts": ["direct", "mediafire"],
-  "limits": { "rps": 1 }
+  "permissions": {
+    "hosts": [
+      "files.example"
+    ]
+  },
+  "fields": {
+    "items": "$.items[*]",
+    "title": "$.title",
+    "episode": "$.ep",
+    "link": "$.files[0].url",
+    "quality": "$.files[0].quality",
+    "size": {
+      "path": "$.files[0].bytes",
+      "transform": [
+        "int"
+      ]
+    }
+  },
+  "capabilities": [
+    "search",
+    "links",
+    "size",
+    "paging"
+  ],
+  "limits": {
+    "rps": 1
+  }
 }

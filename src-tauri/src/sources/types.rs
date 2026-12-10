@@ -9,7 +9,8 @@ pub enum SourceType {
     Torznab,
     Json,
     Html,
-    Extension,
+    #[serde(alias = "extension")]
+    Wasm,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -1,0 +1,10 @@
+{
+	"sources.eyebrow.anime": "Anime sources",
+	"sources.eyebrow.manga": "Manga sources",
+	"sources.title": "Sources",
+	"sources.add": "Add source",
+	"sources.hero.shipNone": "Enten ships no sources. Every one here was added by you, or came from a repository you chose to trust.",
+	"sources.hero.searchOrdered": "Search asks them in order and stops at the first that has the title.",
+	"sources.hero.searchAll": "Search asks every one at once; this order only breaks ties.",
+	"sources.hero.lastCheck": "Last check: {when}."
+}

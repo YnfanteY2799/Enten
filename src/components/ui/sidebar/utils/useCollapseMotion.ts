@@ -1,5 +1,6 @@
 import { animate, useMotionValue, useTransform, type MotionValue } from "motion/react";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { setShellSettling } from "./shellSettling.ts";
 import {
 	EXPANDED_WIDTH,
 	isWidthSettled,
@@ -10,7 +11,6 @@ import {
 	collapseWidthTransition,
 	type CollapsePreset,
 } from "./collapse.ts";
-import { setShellSettling } from "./shellSettling.ts";
 
 export type CollapseMotionValue = {
 	progress: MotionValue<number>;

@@ -1,0 +1,10 @@
+{
+	"$schema": "https://react.doctor/schema/config.json",
+	"ignore": {
+		// Cargo build-script output lives under …/out/, which the artifact scanner
+		// treats like a Next-style browser `out/` tree. src-tauri/target is native
+		// Rust output (gitignored) and is never shipped to the browser — keep
+		// artifact-secret-leak enabled for real client bundles.
+		"files": ["src-tauri/target/**"],
+	},
+}

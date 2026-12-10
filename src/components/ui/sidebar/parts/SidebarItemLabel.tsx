@@ -4,10 +4,10 @@ import { m } from "motion/react";
 import type { MotionStyle } from "motion/react";
 import type { ReactNode } from "react";
 
-type SidebarItemLabelProps = { chrome: MotionStyle; collapsed: boolean; text: string; hint?: string };
+type SidebarItemLabelProps = { chrome: MotionStyle; collapsed: boolean; text: string; hint?: string; dense?: boolean };
 
 /** Row label + hint. Stays mounted when collapsed and fades with the collapse preset (`chrome`) instead of `display: none`. */
-export default function SidebarItemLabel({ chrome, collapsed, text, hint }: SidebarItemLabelProps): ReactNode {
+export default function SidebarItemLabel({ chrome, collapsed, text, hint, dense = false }: SidebarItemLabelProps): ReactNode {
 	return (
 		<m.span
 			style={chrome}
@@ -16,8 +16,8 @@ export default function SidebarItemLabel({ chrome, collapsed, text, hint }: Side
 				collapsed && "pointer-events-none absolute w-0 min-w-0 overflow-hidden opacity-0",
 			)}
 		>
-			<span className="truncate text-[13.5px] font-medium">{text}</span>
-			{hint && <span className="font-heading text-[11px] tracking-[0.14em] text-muted-foreground/80">{hint}</span>}
+			<span className={cn("truncate font-medium", dense ? "text-[13px]" : "text-[13.5px]")}>{text}</span>
+			{hint !== undefined && <span className="font-heading text-[11px] tracking-[0.14em] text-muted-foreground/80">{hint}</span>}
 		</m.span>
 	);
 }

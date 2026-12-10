@@ -1,0 +1,128 @@
+//! In-memory backend for unit tests. Never touches the network or disk.
+
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::Arc;
+
+use parking_lot::Mutex;
+
+use super::types::{AddSource, BackendStats, TorrentMetadata};
+use crate::error::IpcError;
+
+#[derive(Clone)]
+struct MockTorrent {
+    meta: TorrentMetadata,
+    paused: bool,
+    finished: bool,
+    only_files: Option<Vec<usize>>,
+}
+
+#[derive(Default)]
+struct MockInner {
+    /// Metadata the test preloads, keyed by source (magnet string / file path).
+    fixtures: HashMap<String, TorrentMetadata>,
+    /// Added torrents keyed by infohash.
+    torrents: HashMap<String, MockTorrent>,
+    /// Every `remove` call, so tests can assert the `delete_files` flag.
+    removals: Vec<(String, bool)>,
+}
+
+/// Test double for [`super::live::LiveBackend`].
+#[derive(Clone, Default)]
+pub struct MockBackend {
+    inner: Arc<Mutex<MockInner>>,
+}
+
+fn key(src: &AddSource) -> String {
+    match src {
+        AddSource::Magnet(m) => m.clone(),
+        AddSource::TorrentFile(p) => p.to_string_lossy().into_owned(),
+    }
+}
+
+impl MockBackend {
+    /// Preloads the metadata `inspect` should return for a given source.
+    pub fn add_fixture(&self, src: &AddSource, meta: TorrentMetadata) {
+        self.inner.lock().fixtures.insert(key(src), meta);
+    }
+
+    /// The `(infohash, delete_files)` of every `remove` call, in order.
+    pub fn removals(&self) -> Vec<(String, bool)> {
+        self.inner.lock().removals.clone()
+    }
+
+    /// Whether a torrent is currently held (not removed) and paused.
+    pub fn is_paused(&self, infohash: &str) -> Option<bool> {
+        self.inner.lock().torrents.get(infohash).map(|t| t.paused)
+    }
+
+    pub async fn inspect(&self, src: &AddSource) -> Result<TorrentMetadata, IpcError> {
+        self.inner
+            .lock()
+            .fixtures
+            .get(&key(src))
+            .cloned()
+            .ok_or_else(|| IpcError::new("torrent_metadata", "no mock fixture for this source"))
+    }
+
+    pub async fn add(
+        &self,
+        src: &AddSource,
+        meta: &TorrentMetadata,
+        _output: &Path,
+        only_files: Option<Vec<usize>>,
+        paused: bool,
+    ) -> Result<(), IpcError> {
+        let _ = src;
+        self.inner.lock().torrents.insert(
+            meta.infohash.clone(),
+            MockTorrent {
+                meta: meta.clone(),
+                paused,
+                finished: false,
+                only_files,
+            },
+        );
+        Ok(())
+    }
+
+    pub async fn pause(&self, infohash: &str) -> Result<(), IpcError> {
+        if let Some(t) = self.inner.lock().torrents.get_mut(infohash) {
+            t.paused = true;
+        }
+        Ok(())
+    }
+
+    pub async fn resume(&self, infohash: &str) -> Result<(), IpcError> {
+        if let Some(t) = self.inner.lock().torrents.get_mut(infohash) {
+            t.paused = false;
+        }
+        Ok(())
+    }
+
+    pub async fn remove(&self, infohash: &str, delete_files: bool) -> Result<(), IpcError> {
+        let mut inner = self.inner.lock();
+        inner.torrents.remove(infohash);
+        inner.removals.push((infohash.to_string(), delete_files));
+        Ok(())
+    }
+
+    pub async fn set_files(&self, infohash: &str, selected: &[usize]) -> Result<(), IpcError> {
+        if let Some(t) = self.inner.lock().torrents.get_mut(infohash) {
+            t.only_files = Some(selected.to_vec());
+        }
+        Ok(())
+    }
+
+    pub fn stats(&self, infohash: &str) -> Option<BackendStats> {
+        let inner = self.inner.lock();
+        let t = inner.torrents.get(infohash)?;
+        let total = t.meta.total_bytes;
+        Some(BackendStats {
+            progress_bytes: if t.finished { total } else { 0 },
+            total_bytes: total,
+            finished: t.finished,
+            ..BackendStats::default()
+        })
+    }
+}

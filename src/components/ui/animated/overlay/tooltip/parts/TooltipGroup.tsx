@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, type ReactNode } from "react";
 import { cn } from "@/utils/functions/helpers.ts";
 import { useTooltip } from "./utils.ts";
 
@@ -13,18 +13,22 @@ export default function TooltipGroup({ children, className }: { children: ReactN
 	// Hooks
 	const { cancelHide, scheduleHide } = useTooltip();
 
+	// Memoized Functions
+	const onCancelHide = useEffectEvent(cancelHide);
+	const onScheduleHide = useEffectEvent(scheduleHide);
+
 	// Effects
 	useEffect(() => {
 		const el = rootRef.current;
 		if (!el) return;
 
-		el.addEventListener("mouseenter", cancelHide);
-		el.addEventListener("mouseleave", scheduleHide);
+		el.addEventListener("mouseenter", onCancelHide);
+		el.addEventListener("mouseleave", onScheduleHide);
 		return () => {
-			el.removeEventListener("mouseenter", cancelHide);
-			el.removeEventListener("mouseleave", scheduleHide);
+			el.removeEventListener("mouseenter", onCancelHide);
+			el.removeEventListener("mouseleave", onScheduleHide);
 		};
-	}, [cancelHide, scheduleHide]);
+	}, []);
 
 	return (
 		<div ref={rootRef} className={cn("relative inline-flex", className)}>

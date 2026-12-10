@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefO
 import { MS } from "./motion.ts";
 
 import type { FlyoutState } from "./sidebar-types.ts";
-import type { SidebarItemDef } from "./types.ts";
+import type { SidebarItemDef } from "./utils.ts";
 
 type Options = {
 	items: ReadonlyArray<SidebarItemDef>;

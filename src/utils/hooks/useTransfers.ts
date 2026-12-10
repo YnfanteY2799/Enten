@@ -1,4 +1,4 @@
-import type { SidebarData } from "@/components/ui/sidebar/utils/types.ts";
+import type { SidebarData } from "@/components/ui/sidebar/utils/utils.ts";
 
 /**
  * Placeholder queue + rail-preview data for the shell.

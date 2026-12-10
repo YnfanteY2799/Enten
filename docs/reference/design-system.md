@@ -1,6 +1,10 @@
-# Design system — agent spec (RC-11)
+# Design system — agent spec (RC-13)
 
-> **RC-11 (4 Dec 2026)** is canonical: `design/rc-11/enten-rc11.html`, reduced PNGs in `design/rc-11/png/`, coverage F1–F81 in `design/rc-11/README.md`, contrast in `design/rc-11/contrast-rc11.md`.
+> **RC-13 (5 Dec 2026)** is canonical: `design/rc-13/enten-rc13.html`, reduced PNGs in `design/rc-13/png/`, coverage F1–F89 in `design/rc-13/README.md`, contrast in `design/rc-13/contrast-rc13.md`. RC-13 is RC-12 plus the redesigned Sources page (F83–F89).
+>
+> **RC-12 (4 Dec 2026)** for the Downloads controls: `design/rc-12/enten-rc12.html`, reduced PNGs in `design/rc-12/png/`, coverage F1–F82 in `design/rc-12/README.md`, contrast in `design/rc-12/contrast-rc12.md`. RC-12 is RC-11 plus the Downloads controls and sheet (F82).
+>
+> **RC-11 (4 Dec 2026)** for Search, the lock, profiles and music: reference README and contrast in `design/rc-11/`; its HTML and PNGs left this package for size (`enten-agent-docs-v1.6.zip` has them). `design/rc-11/enten-rc11.html`, reduced PNGs in `design/rc-11/png/`, coverage F1–F81 in `design/rc-11/README.md`, contrast in `design/rc-11/contrast-rc11.md`.
 >
 > **RC-10 (4 Dec 2026)** for Following, Library, Downloads and Home presets (README and contrast stay in `design/rc-10/`; HTML and PNGs moved out in v1.6 for size): `design/rc-10/enten-rc10.html`, reduced PNGs in `design/rc-10/png/`, coverage F1–F79 and the welcome fix in `design/rc-10/README.md`, contrast table in `design/rc-10/contrast-rc10.md`.
 >
@@ -69,6 +73,28 @@ Presets from LISS `motion-presets.ts`: `MOTION_EASE_OUT [0.23,1,0.32,1]`, `SPRIN
 - Reader and Splash have no shell. Reader forces the collapsed rail without writing `settings.sidebar`.
 - Shortcuts: ⌘/Ctrl+K, ⌘/Ctrl+B, J/K, Enter, Space on a download, Esc.
 
+
+## RC-13 screen index
+
+Paths relative to `design/rc-13/png/` (desktop 960 wide, mobile 390 wide), folders `rc13/`, `rc13-manga/`, `rc13-mobile/`; names are listed in `design/rc-13/README.md`. Routes and test hooks: `docs/reference/sources-page.md` §1, §12.
+
+**Sources page (F83–F89), the Enten way.** It is a *Hero10* page like Following, Library and Downloads: the title row (Mincho *Sources 源*, one primary **Add source** pill), then the ink hero card with a sentence in Mincho 42 px ("Four sources on, **one slow today.**" with the accent phrase in the mode colour) and a 15 px muted paragraph (hidden on phones). The hero's right card (22 px radius, `bg-card/85`, blur) holds *Answering now* with the count in Mincho 30 px, one pill per source with a status dot (hidden on phones), the *Search asks* `Choice`, and **Check all**. Under it a *Ways* sentence ("Also here: …"), the optional *Start here* card (three numbered steps, ticks in the mode colour), `QuietTabs` (Installed / Available / Repositories), then content on the page background with hairline dividers, no cards around rows.
+
+**Source row:** a 6-dot handle (hidden on phones), the number in Mincho 19 px, a 42 px monogram (a 20 px foreground pin at its corner when *Always ask* is on), the name 15 px semibold with *type* and *language* pills, then **one status sentence** in 12.5 px (dot + words; amber / red text only for slow / failing, on the AA-checked colours `amber-800|400`, `red-700|400`), a 24-bar spark (`xl` and up), ↑/↓ buttons on hover or focus, **Check** (outline pill, hidden on phones) and the Toggle. Rows have 1 px `border-border/70` dividers and tint to `foreground/[0.025]` on hover. On phones the status sentence wraps to two lines.
+
+**Toolbar:** a full-radius filter box (40 px), **Select**, **Share**, the gear (40 px round); under it the chips *All / On / Resting / Needs a look n* (32 px, pressed = foreground fill) and a *Sort* select. **Bulk bar:** sticky 16 px above the bottom, `bg-card/95`, 16 px radius, outline pills, *Remove* in red text.
+
+**Per-source sheet:** right sheet 440 px (full-height on phones). Status card (16 px radius, `foreground/[0.025]`), then labelled sections (11 px tracked uppercase), setting rows in the Settings row pattern (title, 12 px hint, control), chip toggles for groups and categories, and the **What it may do** block (a 16 px radius outline, a definition list). **Dialogs:** *Look before you trust it*, *Move titles*, *Share your list* use the lift dialog (`animation="lift"`, `backdrop="blur"`), titles in Mincho 24 px.
+
+**Do not:** put cards around rows; show a number without a sentence; use red or amber for anything but health; add a form element (plain buttons only).
+
+## RC-12 screen index
+
+Paths relative to `design/rc-12/png/` (desktop 960 wide, mobile 390 wide). Folders `rc12/`, `rc12-manga/`, `rc12-mobile/`; the names are listed in `design/rc-12/README.md`. Routes: `#/Downloads?settings=1&group=<folders|transfers|seeding|connection|direct|auto|safety|storage|notify>` opens the sheet; `?id=<transfer>&tab=options` the per-transfer options; `#/Settings?g=downloads|bandwidth|network|storage|notifications` shows the same keys under **Also on the Downloads page**.
+
+**Downloads controls (F82):** inside the hero card, under the speed brush line, a quiet block with a divider: two rows of limit pills (28 px high, full-radius, `ring-border`, selected = foreground 10 % fill and foreground text; *Custom* adds a 64 px number box with `MB/s`), then *Pause all* (outline pill) and the gear (36 px round, `aria-label="Download settings"`). The schedule sentence is 13 px foreground with a tiny underlined *week* link and a small Toggle at the end of the line; under it the override pills (28 px, ring) read "Override: Full speed for 1 h · until tomorrow", or "Until 11:40 pm. Back to schedule" while active. *Only download while this computer is idle* is a 12.5 px muted line with a small Toggle. **Phones:** one compact bar (two lines of text, then *Pause all* and *Download settings* as pills); the sheet is full height with a *Speed* section on top.
+**Download settings sheet:** a right sheet 440 px wide (LISS `Dialog` `position="right"`), a title in Mincho 淵, then nine groups as collapsible cards (14 px radius, `border-border`): a kanji, the group name, a scope tag (*This profile* / *This device*, 11 px muted pill), and one summary sentence in 12.5 px muted; open rows use the Settings row pattern (title, hint, control) with − / + steppers, Toggles and Choice pills; each group ends with an underlined **All … settings →** link. Footer: *Close* and *All settings*. Toasts are sonner, bottom, 5 s, one per setting, with an *Undo* action.
+**Queue rows:** wrapped in a draggable `div role=listitem`; a 6-dot handle (hover/focus; hidden on phones), a *Move to top* icon button, ↑ / ↓ buttons, an **Up next** tag on the first waiting row (11 px, foreground text, a primary dot; foreground text because primary text failed AA on six palettes). Over-limit rows say "Next in line for a free slot"; paused-all rows "Paused by you"; schedule-paused rows "Waiting for gaming mode to end" (the text of the rule).
 
 ## RC-11 screen index
 

@@ -1,4 +1,6 @@
--- schema-v5-sources-draft.sql · DDL, script and resolver sources (F64–F66) + RC-06 MVP additions (F67–F72) (DRAFT, docs v1.1)
+-- schema-v5-sources-draft.sql · DDL, WASM and resolver sources (F64–F66) + RC-06 MVP additions (F67–F72) (DRAFT, docs v1.1; revised v1.9)
+-- v1.9: JavaScript 'script' sources are withdrawn (DECISIONS.md D-30). Code sources are type 'wasm' in a signed .enten
+--       package (enten-package.md); script_sha256 became package_sha256 and signer_fp was added.
 --
 -- NOT a migration. Cut real migrations when each feature is scheduled (ROADMAP-PHASES.md).
 -- Applies on top of schema-v1 … v4 drafts. Conventions as schema-v1.sql.
@@ -6,18 +8,19 @@
 
 PRAGMA foreign_keys = ON;
 
--- 1. sources.type gains 'ddl', 'script', 'resolver'. SQLite cannot alter a CHECK, so the real
---    migration rebuilds the table (12-step ALTER procedure). Draft shape of the new CHECK:
---    type IN ('rss','torznab','json','html','extension','ddl','script','resolver')
---    'resolver' rows have mode = 'both' and are never searched.
---    Here, the allow-list and script blob live in side tables so v1 stays untouched.
+-- 1. sources.type: the v1.9 rename migration (CHANGELOG v1.9 → Code follow-up) rebuilds the table with
+--    type IN ('rss','torznab','json','html','wasm') and rewrites old 'extension' rows to 'wasm'.
+--    The result kind (torrent | ddl) is NOT a type; it lives in source_kinds below.
+--    Resolvers live in host_resolvers, never in sources, and are never searched.
+--    Here, the allow-list and package hash live in side tables so v1 stays untouched.
 
 CREATE TABLE source_kinds (
   source_id     TEXT PRIMARY KEY REFERENCES sources(id) ON DELETE CASCADE,
-  kind          TEXT NOT NULL CHECK (kind IN ('torrent','ddl','script')),
-  domains_json  TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(domains_json)),   -- network allow-list
+  kind          TEXT NOT NULL CHECK (kind IN ('torrent','ddl')),
+  domains_json  TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(domains_json)),   -- network allow-list (= manifest permissions.hosts)
   hosts_json    TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(hosts_json)),     -- resolver ids it hands links to
-  script_sha256 TEXT,                                                          -- source.js hash (script only)
+  package_sha256 TEXT,                                                         -- .enten hash (wasm only)
+  signer_fp     TEXT,                                                          -- pinned author key fingerprint; NULL = unsigned
   private       INTEGER NOT NULL DEFAULT 0                                     -- user's own, never exported in share links
 );
 
@@ -27,7 +30,8 @@ CREATE TABLE host_resolvers (
   version       TEXT,
   repo_url      TEXT REFERENCES repos(url) ON DELETE SET NULL,
   domains_json  TEXT NOT NULL CHECK (json_valid(domains_json)),
-  script_sha256 TEXT,                           -- NULL for the built-in 'direct'
+  package_sha256 TEXT,                          -- .enten hash of the WASM resolver; NULL for the built-in 'direct'
+  signer_fp     TEXT,
   enabled       INTEGER NOT NULL DEFAULT 1,
   settings_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(settings_json)),
   secret_ref    TEXT,                           -- optional API key (keychain)

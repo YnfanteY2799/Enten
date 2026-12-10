@@ -1,6 +1,7 @@
 pub mod backup;
 pub mod commands;
 pub mod db;
+pub mod engine;
 pub mod error;
 pub mod keychain;
 pub mod parse;
@@ -19,11 +20,18 @@ pub fn run() {
 
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     {
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.show();
                 let _ = window.unminimize();
                 let _ = window.set_focus();
+            }
+            // F3: a magnet / `.torrent` handed to a second instance lands in the inbox.
+            if let (Some(engine), Some(db)) = (
+                app.try_state::<engine::TorrentEngine>(),
+                app.try_state::<db::Db>(),
+            ) {
+                engine.enqueue_cli_args(Some(app), db.inner(), &args);
             }
         }));
     }
@@ -52,6 +60,17 @@ pub fn run() {
             commands::sources_update_settings,
             commands::search_query,
             commands::search_cancel,
+            commands::torrent_inspect,
+            commands::torrent_add,
+            commands::torrent_list,
+            commands::torrent_pause,
+            commands::torrent_resume,
+            commands::torrent_remove,
+            commands::torrent_reorder,
+            commands::torrent_set_files,
+            commands::intake_list,
+            commands::intake_reject,
+            commands::intake_confirm,
         ])
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
@@ -65,13 +84,19 @@ pub fn run() {
                     manga: default_media_folder(app.path().document_dir(), &dir, "Enten Manga"),
                 },
             );
-            tauri::async_runtime::block_on(settings.get())?;
+            let loaded = tauri::async_runtime::block_on(settings.get())?;
             let engine = sources::SourceEngine::new()
                 .map_err(|e| std::io::Error::other(e.message))?;
             engine.start_health_loop(app.handle().clone(), db.clone());
+            let torrent_engine =
+                tauri::async_runtime::block_on(engine::TorrentEngine::new(dir, &loaded.downloads))
+                    .map_err(|e| std::io::Error::other(e.message))?;
+            torrent_engine.start_stats_loop(app.handle().clone(), db.clone());
+            torrent_engine.start_intake(app.handle().clone(), db.clone(), &loaded);
             app.manage(db);
             app.manage(settings);
             app.manage(engine);
+            app.manage(torrent_engine);
             Ok(())
         })
         .run(tauri::generate_context!())

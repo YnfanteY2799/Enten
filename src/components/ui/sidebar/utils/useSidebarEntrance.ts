@@ -3,13 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import type { EntenPalette } from "@/utils/consts/palettes.ts";
 
-type Options = {
-	reduce: boolean;
-	inView: boolean;
-	palette: EntenPalette;
-	entrance: EntranceProp;
-	animateOnMount: boolean;
-};
+type Options = { reduce: boolean; inView: boolean; palette: EntenPalette; entrance: EntranceProp; animateOnMount: boolean };
 
 type SidebarEntrance = {
 	entranceDone: boolean;

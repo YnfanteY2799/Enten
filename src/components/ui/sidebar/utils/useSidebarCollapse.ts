@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { isTypingTarget } from "./isTypingTarget.ts";
 
 type Options = {
 	reduce: boolean;
@@ -37,7 +38,7 @@ export default function useSidebarCollapse(args: Options): SidebarCollapse {
 	function onCollapseShortcut(): (() => void) | undefined {
 		if (!handleCollapseShortcut) return;
 		const onKey = (e: globalThis.KeyboardEvent): void => {
-			if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "b") {
+			if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "b" && !isTypingTarget(e.target)) {
 				e.preventDefault();
 				toggle("keyboard");
 			}

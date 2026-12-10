@@ -23,7 +23,7 @@ export function useProgressiveStage(variant: AsciiSharksVariantProp, progressive
 	const onStageChangeRef = useRef<ProgressiveOptions["onStageChange"]>(undefined);
 
 	// State
-	const [stage, setStage] = useState<ProgressiveStage>(resolveProgressive(progressive).startAt);
+	const [stage, setStage] = useState<ProgressiveStage>(() => resolveProgressive(progressive).startAt);
 
 	// Constants
 	const isProgressive = variant === "progressive";

@@ -30,7 +30,7 @@ const EXPANDED_STYLE = { overflow: "hidden", marginLeft: 0 } as MotionStyle;
  */
 export default function SidebarItem(props: SidebarItemProps): ReactNode {
 	// Props
-	const { item, active, collapsed, enterIndex = 0, buttonRef, tabIndex = 0, onSelect, onOpenFlyout, onCloseFlyout, onFocus, onKeyDown } = props;
+	const { item, active, collapsed, dense = false, enterIndex = 0, buttonRef, tabIndex = 0, onSelect, onOpenFlyout, onCloseFlyout, onFocus, onKeyDown } = props;
 
 	// Refs
 	const sheenRef = useRef<HTMLSpanElement>(null);
@@ -42,8 +42,8 @@ export default function SidebarItem(props: SidebarItemProps): ReactNode {
 	// Hooks
 	const fineHover = useFineHover();
 	const reduce = Boolean(useReducedMotion());
-	const enter = useRoleEnter("nav", enterIndex);
 	const label = useCollapseChrome(enterIndex);
+	const enter = useRoleEnter("nav", enterIndex);
 
 	// Constants
 	const washOn = !active && (hovered || pressed);
@@ -52,26 +52,25 @@ export default function SidebarItem(props: SidebarItemProps): ReactNode {
 	// Functions
 	function onPointerMove(e: PointerEvent<HTMLButtonElement>): void {
 		const sheen = sheenRef.current;
-		if (!sheen) return;
-		if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+		if (!sheen || !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
 		const r = e.currentTarget.getBoundingClientRect();
 		sheen.style.transform = `translate(${e.clientX - r.x}px, ${e.clientY - r.y}px) translate(-50%, -50%)`;
 	}
 
 	return (
 		<m.button
-			ref={buttonRef}
 			type="button"
-			id={`enten-nav-${item.id}`}
-			tabIndex={tabIndex}
-			aria-current={active ? "page" : undefined}
-			aria-label={collapsed ? item.label : undefined}
-			onClick={onSelect}
+			ref={buttonRef}
 			onFocus={onFocus}
+			onClick={onSelect}
+			tabIndex={tabIndex}
 			onKeyDown={onKeyDown}
+			id={`enten-nav-${item.id}`}
 			onMouseEnter={onOpenFlyout}
 			onMouseLeave={onCloseFlyout}
 			onPointerMove={onPointerMove}
+			aria-current={active ? "page" : undefined}
+			aria-label={collapsed ? item.label : undefined}
 			onHoverStart={(): void => {
 				if (fineHover) setHovered(true);
 			}}
@@ -84,6 +83,7 @@ export default function SidebarItem(props: SidebarItemProps): ReactNode {
 			style={collapsed ? COLLAPSED_STYLE : EXPANDED_STYLE}
 			className={cn(
 				NAV_ITEM,
+				dense && "h-10",
 				FOCUS_RING,
 				"group/nav group-data-[entrance-preset=shoji]/sidebar:origin-left",
 				collapsed && "grid size-10 place-items-center p-0",
@@ -94,7 +94,7 @@ export default function SidebarItem(props: SidebarItemProps): ReactNode {
 		>
 			<SidebarItemWash active={active} washOn={washOn} reduce={reduce} sheenRef={sheenRef} />
 			<SidebarItemIcon icon={item.icon} active={active} badge={badge} />
-			<SidebarItemLabel chrome={label as MotionStyle} collapsed={collapsed} text={item.label} hint={item.hint} />
+			<SidebarItemLabel chrome={label as MotionStyle} collapsed={collapsed} text={item.label} hint={item.hint} dense={dense} />
 		</m.button>
 	);
 }

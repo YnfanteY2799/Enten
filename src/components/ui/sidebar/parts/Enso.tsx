@@ -3,7 +3,7 @@ import { m, useReducedMotion } from "motion/react";
 import { DURATION, EASE_IN_OUT, EASE_OUT } from "../utils/motion.ts";
 import { useEntrance } from "../utils/entrance.ts";
 
-import type { Mode } from "../utils/types.ts";
+import type { Mode } from "../utils/utils.ts";
 
 function ensoPath(cx: number, cy: number, r: number, w: number, seed = 3): string {
 	const start = -0.62 * Math.PI;
@@ -66,11 +66,11 @@ export default function Enso({ size = 30, mode = "anime", className }: Props): R
 	const mid = useMemo((): string => ensoCenterline(50, 50, 35), []);
 
 	// Constants
+	const maskId = `enso-draw-${uid}`;
+	const angle = mode === "anime" ? 0 : 180;
 	const reduce = reducePref || entrance.reduce;
 	const draw = entrance.enabled && !entrance.done && !reduce;
 	const visible = !entrance.enabled || entrance.done || entrance.inView;
-	const maskId = `enso-draw-${uid}`;
-	const angle = mode === "anime" ? 0 : 180;
 
 	return (
 		<svg viewBox="0 0 100 100" width={size} height={size} className={className} aria-hidden>
@@ -97,14 +97,15 @@ export default function Enso({ size = 30, mode = "anime", className }: Props): R
 			<m.g
 				initial={false}
 				animate={{ rotate: angle }}
-				transition={reduce ? { duration: 0 } : { duration: DURATION.morph, ease: EASE_IN_OUT }}
 				style={{ transformOrigin: "50px 50px" }}
+				transition={reduce ? { duration: 0 } : { duration: DURATION.morph, ease: EASE_IN_OUT }}
 			>
 				<m.circle
 					r="9"
 					cx="50"
 					cy="15"
 					fill="var(--primary)"
+					style={{ transformOrigin: "50px 15px" }}
 					animate={{ opacity: visible ? 1 : 0, scale: 1 }}
 					initial={draw ? { opacity: 0, scale: 0.7 } : false}
 					transition={{
@@ -112,7 +113,6 @@ export default function Enso({ size = 30, mode = "anime", className }: Props): R
 						delay: reduce ? 0 : entrance.timing.enso.delay + 0.28,
 						duration: reduce ? entrance.timing.reduceDuration : 0.28,
 					}}
-					style={{ transformOrigin: "50px 15px" }}
 				/>
 			</m.g>
 		</svg>

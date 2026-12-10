@@ -133,10 +133,10 @@ pub fn parse_manifest(json: &str) -> Result<Manifest, IpcError> {
     validate_against_schema(&value)?;
     let manifest: Manifest =
         serde_json::from_value(value).map_err(|e| invalid(format!("manifest shape: {e}")))?;
-    if manifest.type_ == SourceType::Extension {
+    if manifest.type_ == SourceType::Wasm {
         return Err(IpcError::new(
             "unsupported_source",
-            "WASM extension sources are not supported yet (Milestone 17)",
+            "WASM sources are not supported yet (Milestone 17)",
         ));
     }
     Ok(manifest)
@@ -223,5 +223,39 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(err.code, "manifest_invalid");
+    }
+
+    const WASM_MANIFEST_TEMPLATE: &str = r#"{
+        "schema": 1,
+        "id": "example.lumiere",
+        "name": "Lumière",
+        "version": "0.6.4",
+        "mode": "anime",
+        "lang": "fr",
+        "type": "__TYPE__",
+        "endpoints": { "base": "https://lumiere.example" },
+        "permissions": { "hosts": ["lumiere.example"] },
+        "wasm": {
+            "module": "source.wasm",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "abi": "enten:source@1"
+        },
+        "capabilities": ["search"]
+    }"#;
+
+    #[test]
+    fn wasm_manifest_refused_as_unsupported() {
+        let json = WASM_MANIFEST_TEMPLATE.replace("__TYPE__", "wasm");
+        let err = parse_manifest(&json).unwrap_err();
+        assert_eq!(err.code, "unsupported_source");
+        assert!(err.message.contains("Milestone 17"));
+    }
+
+    #[test]
+    fn legacy_extension_manifest_refused_as_unsupported() {
+        let json = WASM_MANIFEST_TEMPLATE.replace("__TYPE__", "extension");
+        let err = parse_manifest(&json).unwrap_err();
+        assert_eq!(err.code, "unsupported_source");
+        assert!(err.message.contains("Milestone 17"));
     }
 }

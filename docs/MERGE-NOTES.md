@@ -1,4 +1,49 @@
-# MERGE-NOTES (v1.6 · 4 Dec 2026, America/Santo_Domingo)
+# MERGE-NOTES (v1.9 · 9 Dec 2026, America/Santo_Domingo)
+
+## v1.9 — sources and extensions revised; docs replaced in the repo
+
+**Repo:** read-only check on 9 Dec 2026, HEAD `55cd5e6` (46 commits after `a859ba1`; code read at `0d725f8`, the last commit only restyles 4 UI files). Milestones 01–04 built; findings in `STATUS.md`. The repo's `docs/` (v1.6) was backed up to the box and replaced with v1.9; nothing outside `docs/` was touched, nothing was committed. The working tree was clean before the docs were replaced (the earlier UI work was committed as `55cd5e6`).
+
+**Asked (9 Dec 2026):** t70u "Update the docs, ensure they have the current context from the project… easy to follow… replace the docs directly on Enten (don't add the designs)… give me a prompt… so the steps related to what we changed can be re-implemented correctly (but only if they are done in the app…)".
+
+1. Decisions of 6–9 Dec (t62u–t69u) written as D-30…D-39 in the new `DECISIONS.md`; full list of changes in `CHANGELOG.md` v1.9.
+2. Layout: the zip's `enten-docs/docs/` now mirrors the repo's `docs/` exactly (the root `AGENTS.md`, `OVERVIEW.md`, `README.md`, `MERGE-NOTES.md` moved inside `docs/`); `enten-docs/design/` stays in the zip only.
+3. Reconciled with code: `ipc.md` (registered vs planned, `repos_add`), `reference/README.md` (built migrations 0001–0004), `build/03` status, `AGENTS.md` §3 → `STATUS.md`.
+4. Only code impact: manifest type `extension` → `wasm` (steps in `CHANGELOG.md` → v1.9 → *Code follow-up*). The schema accepts both names, so the current code still compiles against the new embedded schema.
+
+
+## v1.8 — design RC-13: the Sources page (F83–F89)
+
+**Repo:** not re-read for v1.8; last read-only check HEAD `a859ba1`. Nothing in Yassett's repo was touched.
+
+**Asked (5 Dec 2026):** t60u "can you also improve the Sources page ? make it feel like Enten, and add things to it, that would make it work better, and be more confortable to use".
+
+1. **New IDs F83–F89** (all extend F34 / F64; MVP for health, order, repositories, language and quality, comfort; Polished for Move titles, Share your list and the permission summary). The contract is the new `sources-page.md`.
+2. **Settings:** a new `sources` object with `searchMode`, `lang` (profile), `autoUpdate`, `checkEvery`, `timeout`, `rate`. The Sources gear sheet and Settings → Sources & sync render the same keys.
+3. **Draft schema** `schema-v9-sources-page-draft.sql`: `source_prefs`, `source_health` (24-row ring), `repo_prefs`, `source_update_pending`. Move titles reuses `follow_rules.source_ids`.
+4. **IPC:** `sources_check`, `sources_try_search`, `sources_health`, `sources_set_prefs`, `sources_match_titles`, `sources_move_titles`, `sources_export`, `sources_import_read`, `sources_import_apply`, `sources_update_all`, `repos_preview`, `repos_add`, `repos_set_auto_update`, `repos_check_updates`; event `source_health`.
+5. **Files:**
+   - New: `sources-page.md`, `schema-v9-sources-page-draft.sql`, `design/rc-13/`.
+   - Edited: `polished-features.md` (index, §2.14, item 10), `SPEC-technical.md` (1.8 header, F83–F89 rows), `settings.schema.json`, `SPEC.md`, `design-system.md` (RC-13 screen index), `AGENTS.md` (rule 16), `README.md`, `OVERVIEW.md`, `ROADMAP-PHASES.md` §4.7, `ROADMAP-MVP.md`, `EXTENSIONS.md`, `ipc.md`, `sources.md` (pointer).
+   - To stay under 25 MB, the RC-12 HTML and PNGs moved out to `/workspace/enten-docs-moved/rc-12/` (still in `enten-agent-docs-v1.7.zip`); `design/rc-12/` keeps its README and contrast table.
+6. **Open points for the owner:** whether *Search asks: In order* ships in the MVP (needs sequential source calls in the Search merge); the per-title match call for Move titles on each adapter; what a script source's `ping()` should be (cheapest call vs an empty search); and the retention of health rows (24 per source in the draft).
+
+
+## v1.7 — design RC-12: Download controls on the Downloads page (F82)
+
+**Repo:** not re-read for v1.7; last read-only check HEAD `a859ba1`. Nothing in Yassett's repo was touched.
+
+**Asked (4 Dec 2026):** t59u "can we make it so, the Download related settings are tweakable from the same Downloads page ? idk something like Steam in their downloads page".
+
+1. **New ID F82 Download controls on the Downloads page** (extends F4 and F29; MVP for controls, sheet and queue; Direct group v1.x; per-profile Polished). The contract is the new `download-controls.md`.
+2. **Settings:** new keys `downloads.{incompletePath, queueOrder, perTransferLimits, sequentialNext, stopWhenDone, autoGrab, encryption, maxPeers, dht, killSwitch}`, `bandwidth.{scheduleEnabled, idleOnly, idleAfterMin, override}`, `directSources.{connectionsPerFile, perHost}`, a new `storage` object and `notifications.onDownloadFinished`. Per-profile ones are overlaid through `profile_settings`.
+3. **Draft schema** `schema-v8-download-controls-draft.sql`: `profile_settings`, `transfer_options`, `queue_order`.
+4. **Files:**
+   - New: `download-controls.md`, `schema-v8-download-controls-draft.sql`, `design/rc-12/`.
+   - Edited: `polished-features.md` (index, §2.13), `SPEC-technical.md` (1.7 header, F82 row), `settings.schema.json`, `SPEC.md`, `design-system.md` (RC-12 screen index), `AGENTS.md` (rule 15), `README.md`, `OVERVIEW.md`, `ROADMAP-PHASES.md` §4.6, `ROADMAP-MVP.md`, `EXTENSIONS.md`.
+   - To stay under 25 MB, the RC-11 HTML and PNGs moved out to `/workspace/enten-docs-moved/rc-11/` (they're still in `enten-agent-docs-v1.6.zip`); `design/rc-11/` keeps its README and contrast table.
+5. **Open points for the owner:** the librqbit rate-limit API (verify; fall back to Enten's own token bucket), per-OS idle detection, and whether *Only download while idle* ships in the MVP or v1.x.
+
 
 ## v1.6 — design RC-11: Search, a working lock and profiles, F80 Music, F81 theme playlists
 
@@ -16,7 +61,6 @@
    - To stay under 25 MB, the RC-10 HTML and PNGs moved out to `/workspace/enten-docs-moved/rc-10/` (they're still in `enten-agent-docs-v1.5.zip`).
 
 
-
 ## v1.5 — design RC-10: Following, Library, Downloads, Home presets, welcome Continue fix
 
 **Repo:** not re-read for v1.5; last read-only check HEAD `a859ba1`. Nothing in Yassett's repo was touched.
@@ -27,7 +71,6 @@
 2. **F5 Following → a week in ink**, **F6 Library → a bookshelf**, **F4 Downloads → a calm river** (design; same contracts, phases and routes). See `polished-features.md` §2.11.
 3. **F68**: five ready-made section types (`tonight_30`, `followed_week`, `finale_soon`, `ready_offline`, `unread_volumes`) with a preview gallery in the builder, plus Tonight / Offline layout presets (`home.md`).
 4. **Files:** `polished-features.md` §2.11 (new) and F68 presets line, `home.md` (registry), `SPEC.md` (v1.5 note, F68 line), `SPEC-technical.md` (v1.5 header, §3.5 rule, F68 row), `design-system.md` (RC-10 index + shared pieces + visual rules), `ROADMAP-PHASES.md` §4.4, `ROADMAP-MVP.md`, `AGENTS.md` (canonical RC-10, rule 13), `README.md`, `OVERVIEW.md`, `EXTENSIONS.md`, `design/rc-10/` (new). Size: RC-09 HTML and PNGs moved out to `/workspace/enten-docs-moved/rc-09/` (they stay in `enten-agent-docs-v1.4.zip`).
-
 
 
 ## v1.4 — design RC-09: History, For you, Setup fixes
@@ -51,7 +94,7 @@
 1. **Phases for F73–F79: accepted as suggested.** F73 SeaDex, F77 Calendar views, F78 Stats profile → v1.x Arc 7; F79 → Arc 4; F74 Season planner, F75 Franchise watch order → Polished Arc 11; F76 Filler/canon → Polished Arc 12 (badges + own marks may ship earlier in v1.x). `ROADMAP-PHASES.md` §4.1.
 2. **F73 SeaDex is opt-in, off by default.** `settings.schema.json` → `seadex.enabled: false` (+ `seadex.optinDismissed`); network ledger row now says **Off**; risk 14 closed. RC-08 hides every SeaDex badge until enabled and shows a one-time opt-in card on anime Series pages.
 3. **F76 filler data = both** the user's own marks and community lists the user adds (signed, user-chosen). Enten bundles none and scrapes none. `polished-features.md` F76, `settings.schema.json` `filler`.
-4. **QuickJS (rquickjs) approved** as the F65 script sandbox. `polished-features.md` F65.
+4. **QuickJS (rquickjs) approved** as the F65 script sandbox (*withdrawn in v1.9, D-30*). `polished-features.md` F65.
 5. **Still open:** whether F67–F70 (Plan list, Home section builder, OLED, search filters) stay in the MVP.
 All five are also in `AGENTS.md` §10 (settled decisions 7–11).
 
