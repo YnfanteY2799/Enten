@@ -6,5 +6,7 @@
 	"sources.hero.shipNone": "Enten no incluye fuentes. Todas las de aquí las añadiste tú, o vinieron de un repositorio en el que decidiste confiar.",
 	"sources.hero.searchOrdered": "La búsqueda las consulta en orden y se detiene en la primera que tenga el título.",
 	"sources.hero.searchAll": "La búsqueda consulta todas a la vez; este orden solo desempata.",
-	"sources.hero.lastCheck": "Última comprobación: {when}."
+	"sources.hero.lastCheck": "Última comprobación: {when}.",
+	"splash.tagline": "Anime y manga, primero en local",
+	"splash.skip": "Omitir pantalla de inicio"
 }
