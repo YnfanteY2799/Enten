@@ -174,20 +174,13 @@ impl TorrentEngine {
         }
         let mut meta = self.backend.inspect(&source).await?;
 
-        let _gate = self.gate.lock().await;
-
-        // Adding the same infohash twice is a no-op that returns the existing row.
-        if let Some(existing) = persist::get_by_infohash(db, &meta.infohash).await? {
-            return Ok(existing);
-        }
-
-        // Pre-download Safety Check always runs here; callers never supply a report.
+        // Policy and file selection do not take the queue lock. The lock only
+        // covers the slot count and the insert, so a metadata fetch or a scan
+        // event cannot stall pause and promotion.
         let report = safety::evaluate(&meta, mode, level, TrustFlags::default());
-
         if let Some(app) = app {
             let _ = app.emit("enten:safety-status", &report);
         }
-
         if report.blocked {
             for f in &report.files {
                 if f.decision == safety::PreDecision::Block {
@@ -211,53 +204,37 @@ impl TorrentEngine {
             ));
         }
 
-        // Apply file selection: explicit `file_indexes` if provided, otherwise SafetyReport's `selected`.
-        let effective_indexes: Option<Vec<usize>> = if let Some(indexes) = &file_indexes {
-            let wanted: HashSet<usize> = indexes.iter().copied().collect();
-            for f in &mut meta.files {
-                f.selected = wanted.contains(&(f.index as usize));
-            }
-            Some(indexes.clone())
-        } else {
-            let selected_set: HashSet<u32> = report
-                .files
-                .iter()
-                .filter(|f| f.selected)
-                .map(|f| f.index)
-                .collect();
-            let mut chosen = Vec::new();
-            for f in &mut meta.files {
-                f.selected = selected_set.contains(&f.index);
-                if f.selected {
-                    chosen.push(f.index as usize);
-                }
-            }
-            Some(chosen)
-        };
-
+        let effective_indexes = apply_selection(&mut meta, &report, file_indexes.as_deref());
         let needed = MetaFile::selected_bytes(&meta.files);
         disk::check_space(&self.app_data, needed)?;
         let save_path = disk::quarantine_dir(&self.app_data, &meta.infohash);
 
-        let active = persist::count_active(db).await?;
-        let (state, paused, queue_pos) = if active < max_active {
-            (TorrentState::Downloading, false, None)
-        } else {
-            (
-                TorrentState::Queued,
-                true,
-                Some(persist::next_queue_pos(db).await?),
-            )
+        let (id, state, paused) = {
+            let _gate = self.gate.lock().await;
+            if let Some(existing) = persist::get_by_infohash(db, &meta.infohash).await? {
+                return Ok(existing);
+            }
+            let active = persist::count_active(db).await?;
+            let (state, paused, queue_pos) = if active < max_active {
+                (TorrentState::Downloading, false, None)
+            } else {
+                (
+                    TorrentState::Queued,
+                    true,
+                    Some(persist::next_queue_pos(db).await?),
+                )
+            };
+            let magnet_str = match &source {
+                AddSource::Magnet(m) => Some(m.as_str()),
+                AddSource::TorrentFile(_) => None,
+            };
+            let save_path_str = save_path.to_string_lossy();
+            let id = persist::insert(db, &meta, magnet_str, save_path_str.as_ref(), state, queue_pos).await?;
+            persist::insert_files(db, id, &meta.files).await?;
+            safety::save_file_decisions(db, id, &report.files).await?;
+            (id, state, paused)
         };
 
-        let magnet_str = match &source {
-            AddSource::Magnet(m) => Some(m.as_str()),
-            AddSource::TorrentFile(_) => None,
-        };
-        let save_path_str = save_path.to_string_lossy();
-        let id = persist::insert(db, &meta, magnet_str, save_path_str.as_ref(), state, queue_pos).await?;
-        persist::insert_files(db, id, &meta.files).await?;
-        safety::save_file_decisions(db, id, &report.files).await?;
         for f in &report.files {
             if f.decision != safety::PreDecision::Allow {
                 let _ = safety::record_event(
@@ -567,6 +544,34 @@ impl TorrentEngine {
             intake: Arc::new(intake::Intake::new()),
         }
     }
+}
+
+fn apply_selection(
+    meta: &mut TorrentMetadata,
+    report: &SafetyReport,
+    file_indexes: Option<&[usize]>,
+) -> Option<Vec<usize>> {
+    if let Some(indexes) = file_indexes {
+        let wanted: HashSet<usize> = indexes.iter().copied().collect();
+        for f in &mut meta.files {
+            f.selected = wanted.contains(&(f.index as usize));
+        }
+        return Some(indexes.to_vec());
+    }
+    let selected_set: HashSet<u32> = report
+        .files
+        .iter()
+        .filter(|f| f.selected)
+        .map(|f| f.index)
+        .collect();
+    let mut chosen = Vec::new();
+    for f in &mut meta.files {
+        f.selected = selected_set.contains(&f.index);
+        if f.selected {
+            chosen.push(f.index as usize);
+        }
+    }
+    Some(chosen)
 }
 
 fn stats_item(id: i64, state: TorrentState, stats: &BackendStats) -> TorrentStats {
