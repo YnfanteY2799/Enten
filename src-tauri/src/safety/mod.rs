@@ -15,7 +15,9 @@ use crate::engine::Torrent;
 use crate::error::IpcError;
 use crate::settings::{Mode, Safety, SafetyLevel};
 
-pub use self::persist::{SafetyEvent, list_events, record_event, save_file_decisions};
+pub use self::persist::{
+    SafetyEvent, SafetyEventDraft, list_events, record_event, record_events, save_file_decisions,
+};
 pub use self::policy::{
     FileReport, MAX_1080P_EPISODE_BYTES, MAX_SINGLE_CHAPTER_BYTES, MIN_1080P_EPISODE_BYTES,
     POLICY_VERSION, PreDecision, SafetyReport, TrustFlags, evaluate,
@@ -48,94 +50,70 @@ pub async fn scan_torrent_files(
     mode: Mode,
     safety: &Safety,
 ) -> Result<(Option<String>, SafetyReport), IpcError> {
-    let mut scan_reports = Vec::new();
+    let mut checked = Vec::new();
+    let mut events = Vec::new();
     let mut fail_reason: Option<String> = None;
+    let mut any_type_pass = false;
 
     for f in torrent.files.iter().filter(|f| f.selected) {
-        let Some(full_path) = contained_path(root_dir, &f.path) else {
-            fail_reason.get_or_insert_with(|| "path_escape".into());
-            record_event(
-                db,
-                Some(&torrent.infohash),
-                Some(torrent.id),
-                None,
-                Some(&f.path),
-                "type_check",
-                ScanDecision::Fail.as_str(),
-                Some("path_escape"),
-                Some("none"),
-            )
-            .await?;
-            scan_reports.push(FileScanReport {
-                index: f.index,
-                path: f.path.clone(),
-                type_check: ScanDecision::Fail,
-                type_reason: Some("path_escape".into()),
-                os_scan: None,
-            });
-            continue;
+        let (type_decision, type_reason) = match contained_path(root_dir, &f.path) {
+            Some(full_path) => check_file_type(&full_path),
+            None => (ScanDecision::Fail, Some("path_escape".into())),
         };
-        let (type_decision, type_reason) = check_file_type(&full_path);
-
-        record_event(
-            db,
-            Some(&torrent.infohash),
-            Some(torrent.id),
-            None,
-            Some(&f.path),
+        events.push(event_draft(
+            torrent,
+            &f.path,
             "type_check",
             type_decision.as_str(),
             type_reason.as_deref(),
             Some("none"),
-        )
-        .await?;
-
-        if type_decision != ScanDecision::Pass {
+        ));
+        if type_decision == ScanDecision::Pass {
+            any_type_pass = true;
+        } else {
             fail_reason.get_or_insert_with(|| type_reason.clone().unwrap_or_else(|| "type_check".into()));
-            scan_reports.push(FileScanReport {
-                index: f.index,
-                path: f.path.clone(),
-                type_check: type_decision,
-                type_reason,
-                os_scan: None,
-            });
-            continue;
         }
+        checked.push((f.index, f.path.clone(), type_decision, type_reason));
+    }
 
-        let os_scan = if safety.scan_enabled && safety.level != SafetyLevel::Off {
-            let res = scan_file(&full_path, Os::current()).await;
-            record_event(
-                db,
-                Some(&torrent.infohash),
-                Some(torrent.id),
-                None,
-                Some(&f.path),
+    // One Defender process for the directory. Per-file spawns dominate a season pack.
+    let os_scan = if safety.scan_enabled && safety.level != SafetyLevel::Off && any_type_pass {
+        let res = scan_file(root_dir, Os::current()).await;
+        if res.decision == ScanDecision::Fail
+            || (res.decision == ScanDecision::ScanUnavailable && safety.level == SafetyLevel::Strict)
+        {
+            fail_reason.get_or_insert_with(|| res.reason.clone().unwrap_or_else(|| "os_scan".into()));
+        }
+        for (_, path, decision, _) in &checked {
+            if *decision != ScanDecision::Pass {
+                continue;
+            }
+            events.push(event_draft(
+                torrent,
+                path,
                 "os_scan",
                 res.decision.as_str(),
                 res.reason.as_deref(),
                 Some(&res.scanner),
-            )
-            .await?;
+            ));
+        }
+        Some(res)
+    } else {
+        None
+    };
 
-            if res.decision == ScanDecision::Fail
-                || (res.decision == ScanDecision::ScanUnavailable
-                    && safety.level == SafetyLevel::Strict)
-            {
-                fail_reason.get_or_insert_with(|| res.reason.clone().unwrap_or_else(|| "os_scan".into()));
-            }
-            Some(res)
-        } else {
-            None
-        };
+    record_events(db, events).await?;
 
-        scan_reports.push(FileScanReport {
-            index: f.index,
-            path: f.path.clone(),
-            type_check: type_decision,
+    let scan_reports = checked
+        .into_iter()
+        .map(|(index, path, type_check, type_reason)| FileScanReport {
+            index,
+            path,
+            type_check,
             type_reason,
-            os_scan,
-        });
-    }
+            os_scan: (type_check == ScanDecision::Pass).then(|| os_scan.clone()).flatten(),
+        })
+        .collect();
 
     let report = SafetyReport {
         policy_version: POLICY_VERSION,
@@ -149,6 +127,26 @@ pub async fn scan_torrent_files(
     };
 
     Ok((fail_reason, report))
+}
+
+fn event_draft(
+    torrent: &Torrent,
+    path: &str,
+    stage: &str,
+    decision: &str,
+    reason: Option<&str>,
+    scanner: Option<&str>,
+) -> SafetyEventDraft {
+    SafetyEventDraft {
+        infohash: Some(torrent.infohash.clone()),
+        torrent_id: Some(torrent.id),
+        torrent_file_id: None,
+        file_path: Some(path.to_string()),
+        stage: stage.to_string(),
+        decision: decision.to_string(),
+        reason: reason.map(str::to_string),
+        scanner: scanner.map(str::to_string),
+    }
 }
 
 #[cfg(test)]

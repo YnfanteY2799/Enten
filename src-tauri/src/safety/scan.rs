@@ -1,6 +1,7 @@
 use std::fs::File;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tokio::process::Command;
@@ -271,13 +272,20 @@ pub(crate) async fn scan_windows_defender(path: &Path, binary: Option<PathBuf>) 
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
 
-    let output = match cmd.output().await {
-        Ok(out) => out,
-        Err(_) => {
+    let output = match tokio::time::timeout(Duration::from_secs(120), cmd.output()).await {
+        Ok(Ok(out)) => out,
+        Ok(Err(_)) => {
             return ScanResult {
                 decision: ScanDecision::ScanUnavailable,
                 scanner: "defender".into(),
                 reason: Some("defender_exec_failed".into()),
+            };
+        }
+        Err(_) => {
+            return ScanResult {
+                decision: ScanDecision::ScanUnavailable,
+                scanner: "defender".into(),
+                reason: Some("defender_timeout".into()),
             };
         }
     };

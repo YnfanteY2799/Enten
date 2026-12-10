@@ -53,6 +53,50 @@ pub async fn save_file_decisions(
     .map_err(db_err)
 }
 
+/// One `safety_events` insert. A scan records the whole torrent in one write.
+pub struct SafetyEventDraft {
+    pub infohash: Option<String>,
+    pub torrent_id: Option<i64>,
+    pub torrent_file_id: Option<i64>,
+    pub file_path: Option<String>,
+    pub stage: String,
+    pub decision: String,
+    pub reason: Option<String>,
+    pub scanner: Option<String>,
+}
+
+pub async fn record_events(db: &Db, events: Vec<SafetyEventDraft>) -> Result<(), IpcError> {
+    if events.is_empty() {
+        return Ok(());
+    }
+    let at = now_ms();
+    db.write(Priority::User, move |conn| {
+        Box::pin(async move {
+            for event in &events {
+                sqlx::query(
+                    "INSERT INTO safety_events \
+                     (infohash, torrent_id, torrent_file_id, file_path, stage, decision, reason, scanner, at) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                )
+                .bind(event.infohash.as_deref())
+                .bind(event.torrent_id)
+                .bind(event.torrent_file_id)
+                .bind(event.file_path.as_deref())
+                .bind(&event.stage)
+                .bind(&event.decision)
+                .bind(event.reason.as_deref())
+                .bind(event.scanner.as_deref())
+                .bind(at)
+                .execute(&mut *conn)
+                .await?;
+            }
+            Ok(())
+        })
+    })
+    .await
+    .map_err(db_err)
+}
+
 /// Records a single row in `safety_events`.
 #[allow(clippy::too_many_arguments)]
 pub async fn record_event(
