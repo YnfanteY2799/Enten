@@ -71,12 +71,12 @@ export default function ShellCommandPalette({ onNavigate }: ShellCommandPaletteP
 		const actions: Array<CommandItem> = [
 			{ id: "nav-notif", label: "Notifications", icon: BellSimpleIcon, group: "Go to", onSelect: (): void => session.setPanelOpen(true) },
 			{
-				id: "act-incognito",
-				label: incognito ? "Turn incognito off" : "Turn incognito on (pause history)",
-				icon: EyeSlashIcon,
 				group: "Actions",
+				icon: EyeSlashIcon,
+				id: "act-incognito",
 				keywords: ["private", "privacy"],
 				onSelect: (): void => session.setIncognito(!incognito),
+				label: incognito ? "Turn incognito off" : "Turn incognito on (pause history)",
 			},
 			{ id: "act-lock", label: "Lock Enten now", icon: LockKeyIcon, group: "Actions", keywords: ["pin", "security"], onSelect: session.lock },
 		];
