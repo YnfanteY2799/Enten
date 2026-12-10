@@ -4,9 +4,9 @@ You are implementing **Enten** in the existing repo:
 
 `C:\Users\yasse\Documents\Projects\LISS\Enten`
 
-This file is the entry point. Read it once per session. Then open only the current milestone in `docs/build/`. Obey `docs/reference/` when a milestone and a human doc disagree.
+**Docs v1.9 · 9 Dec 2026.** This file is the entry point. Read it once per session, then [`STATUS.md`](STATUS.md) (what is built), then only the current milestone in `docs/build/`. Obey `docs/reference/` when a milestone and a human doc disagree, and [`DECISIONS.md`](DECISIONS.md) over both.
 
-The repo is a **scaffold**, not a greenfield app. Do not throw it away. Do not start with UI chrome. Follow the milestone order.
+The repo already has working storage, parser, sources and torrent engine (Milestones 01–04). Build on it; do not throw it away. Follow the milestone order from where `STATUS.md` says you are.
 
 ---
 
@@ -14,7 +14,7 @@ The repo is a **scaffold**, not a greenfield app. Do not throw it away. Do not s
 
 Enten is a local-first Tauri 2 app that finds, downloads, files and opens anime and manga from user-added torrent sources. Success for the MVP: a new user follows one anime and one manga in under two minutes, and the next release downloads, is safety-checked, filed, and ready to play or read with no extra clicks.
 
-Canonical design: **RC-11** (`design/rc-11/`: `enten-rc11.html`, reduced PNGs, contrast table and a README coverage table for F1–F81). RC-11 is RC-10 with Search redesigned, a working Require lock (F33) and Profiles (F63) (`security-profiles.md`), and the new F80 Music and F81 theme playlists (`music.md`). RC-10 was RC-09 with Following (F5), Library (F6) and Downloads (F4) redesigned, five ready-made Home sections (F68) and Continue working in sandboxed viewers (F16). RC-09 was RC-08 with History as a journal (F19 + F72 drawer), For you as an editorial shelf (F57) and a Setup flow fixed end to end (F16; acceptance list in `polished-features.md` §2.10, scripted by `tools/setup-check.mjs` in the prototype); for any screen RC-09 did not change, RC-08 (`design/rc-08/`) is equivalent. RC-08 is RC-07 with the story-first Stats page (F78), the redesigned Calendar (F77: Timeline, art Week, cover Month, poster Season, mobile Agenda), SeaDex opt-in (F73 off by default), the ink-tide mode transition and four new palettes (Frieren Night, Journey Night, Akira, Akira Night; 17 total); for any screen RC-08 did not change, RC-07 (`design/rc-07/`) is equivalent. RC-07 is RC-06 plus F73–F79, the Stats profile, the Calendar views, the season planner, a richer Series page, Frieren v2 and the Journey palette; for any screen RC-07 did not change, RC-06 (`design/rc-06/`, F1–F72) and RC-05 (`design/rc-05/`, F1–F63) are equivalent. RC-06 is RC-05 plus F64–F72, the Frieren palette, OLED and the wide-screen layout. RC-05 keeps the RC-03.1 / RC-04 visual language and makes every feature clickable, including F34–F63. `design/rc-04/` (HTML + README) and `design/rc-03/` (README; its HTML is in `enten-agent-docs-v0.7-rc03.zip`) are history. Where a build doc says "match RC-03", "match RC-04", "match RC-05", "match RC-06" or "match RC-07" or "match RC-08" or "match RC-09", match RC-10. **Direct-download / script sources (F64–F66, v1.x)** are specified in `docs/reference/sources.md`; they download files, never stream, and Enten bundles no source of any kind. Canonical contracts: `docs/reference/`. **F34 Mihon compatibility** is specified in `docs/reference/mihon-compat.md` and shown in `#/Import` and `#/Sources/Repos`.
+Canonical design: **RC-13** (`design/rc-13/` in the docs zip — designs are not copied into the repo; ask the owner for the zip if you need the prototype). Its README has a coverage table for F1–F89. For a screen RC-13 did not change, the newest RC that did is equivalent (RC-12 Downloads controls, RC-11 Search/lock/profiles/music, RC-10 Following/Library/Downloads, RC-09 History/For you/Setup, RC-08 Stats/Calendar, RC-07/06/05 everything else). Any build doc that says "match RC-0x" means "match RC-13". Contracts: `docs/reference/`. Sources and extensions: `docs/reference/sources.md` + `docs/reference/enten-package.md`. Mihon compatibility (F34): `docs/reference/mihon-compat.md`.
 
 ---
 
@@ -27,7 +27,7 @@ MUST:
 3. **No built-in sources.** The shipped app contains zero manifests, zero repo URLs, and no Nyaa. The first-class MVP path is **local import** (a manifest file or a local folder repo, plus dev hot reload). A pasted RSS/Torznab URL also works. Remote signed repos are supported architecture, not a requirement. Do not publish, bundle, or document a public Nyaa repo. Test with fixtures, a local file, a user-pasted feed, or a local Jackett/Prowlarr.
 4. **Local-first. No Enten server.** No accounts, no telemetry, no cloud backup, no official catalogue, no analytics that leave the device.
 5. **Secrets stay in the OS keychain.** Never write tokens or API keys to SQLite, `settings.json`, logs, or crash reports. Store only a `secret_ref`.
-6. **Design-first.** Match RC-11 (same look as RC-03.1 / RC-04). Use the owner's LISS animated components (copy them into the repo if needed). Do not change LISS component behaviour.
+6. **Design-first.** Match RC-13 (same look as RC-03.1 / RC-04). Use the owner's LISS animated components (copy them into the repo if needed). Do not change LISS component behaviour.
 7. **Motion is `motion/react` only.** MUST NOT add or import `tw-animate-css`.
 8. **Theme tokens** come from `docs/reference/globals.css` (already missing `tw-animate-css`; includes all eleven palettes). Copy into the app as `src/css/globals.css` (replace the current theme file; the repo's file is currently `src/css/app.css`, imported as `@/css/app.css`, so keep that lowercase name if you do not rename it).
 9. **Accessibility.** All 44 base × palette × mode combinations (11 palettes × 2 bases × 2 modes) MUST pass WCAG AA. Honour `prefers-reduced-motion` (instant sidebar, no bloom, no ambient drift, no `--primary` fade).
@@ -41,20 +41,12 @@ MUST:
 
 ## 3. Current repo — start from this state
 
-Observed in a copy of this repo (scaffold stage):
+The repo is past the scaffold stage. **Read [`STATUS.md`](STATUS.md) before you plan anything**: it lists, per milestone, what exists in code (checked at HEAD `55cd5e6`, 9 Dec 2026) and which IPC commands are registered. In short: Milestones 01–04 are built (storage, parser, sources with signed repos, librqbit engine with F3 intake); 05 (Safety Check) is not started; 06 (theme + shell) is in progress; the Sources page is an RC-13 shell with placeholder data.
 
-| Area | State | Required action |
-|---|---|---|
-| Stack | Tauri 2, Bun, React 19, Vite 8, Tailwind v4 via `@tailwindcss/vite`, `react-router`, `motion` | Keep |
-| Rust | `src-tauri` is the template; `greet` only; no sqlx, no librqbit, no keychain | Milestone 01+ |
-| Theme | `index.html` reads `localStorage.theme` and sets `data-theme`; `ThemeProvider` uses `appTheme`; CSS reacts to `.dark`; first paint is always light; `data-mode` is never set; System does not follow OS changes; fonts not loaded | Milestone 06, after foundation. Do not "fix" theme by inventing a third storage key. Use the contract in §6 of this file. |
-| Deps | `react-query` v3 unused; `@loadable/component` unused; zustand missing; Biome file present but not in `package.json`, preset `"none"`, points at missing `styles.css` (real file is `App.css` / will become `globals.css`) | Milestone 00 |
-| Router | Created inside `App()` (will reset on re-render) | Module-level **hash** router (`createHashRouter`) |
-| Toolchain | No `rust-toolchain.toml`; Tauri 2.12.x needs Rust **1.90+** | Milestone 00 |
-| Window | Title still a template string; `csp` is `null`; `productName` is `enten-app` | Milestone 00 |
-| Splash | Placeholder text | Milestone 06 |
-| Tests / CI | None | Milestone 00 scaffolds them |
-| `asciiEnten/` | Koi-pond component | Wire into `SetupBackground` in Milestone 06 (rename `AsciiSharks` export if needed; keep the slot swappable) |
+Two traps:
+
+- **`src-tauri/src/sources/manifest.rs` embeds `docs/reference/schema/source-manifest.v1.json` and a Rust test embeds `docs/reference/schema/examples/community.nyaa-si.json`** (`include_str!`). Changing or moving those files changes the build. Keep schema edits backward-compatible and run `cargo test` after any docs update.
+- The manifest type `extension` still exists in code; v1.9 renames it to `wasm` (`CHANGELOG.md` → v1.9 → *Code follow-up*). Until then the schema accepts both.
 
 ---
 
@@ -259,7 +251,7 @@ Polished (only after MVP):
 | 14 | `docs/build/14-visual-polish.md` | Fresh Ink |
 | 15 | `docs/build/15-perf-a11y.md` | Feather-light |
 | 16 | `docs/build/16-i18n-updates.md` | Every Language |
-| 17 | `docs/build/17-source-kit.md` | Open Workshop + WASM |
+| 17 | `docs/build/17-source-kit.md` | Open Workshop: source kit, `.enten` packages, WASM tier, JKAnime-style direct downloads (v1.x Arc 4, D-35) |
 | 18 | `docs/build/18-player-libmpv.md` | Silver Screen |
 | 19 | `docs/build/19-lan-remote.md` | Remote Control |
 | 20 | `docs/build/20-stats-recap.md` | Year in Review |
@@ -280,12 +272,18 @@ Polished 1.0 (approved 2 Dec 2026; **no build docs yet**): arcs 10–15 in `docs
 6. **Configurable Home (F32)** is in the MVP (Milestone 07). Tracker-filled blocks, extra layouts and sharing layouts are Polished.
 7. **F73 SeaDex is opt-in, off by default** (3 Dec 2026). No request to `releases.moe` and no SeaDex badge until the user enables it.
 8. **F76 filler data = the user's own marks + community lists the user adds** (signed, user-chosen). Enten bundles and scrapes none.
-9. **F65 script sandbox = QuickJS (rquickjs)** in a worker process.
+9. ~~F65 script sandbox = QuickJS (rquickjs).~~ **Superseded (6 Dec 2026, D-30):** no JavaScript sources. Code sources are **WASM** only, packaged as signed `.enten` extensions (`reference/enten-package.md`), scheduled for v1.x Arc 4 after torrents work (D-35). Do not add QuickJS, rquickjs, wasmtime or any script engine during the MVP.
 10. **Phases for F73–F79** are as in `ROADMAP-PHASES.md` §4.1 (accepted 3 Dec 2026). Still open: whether F67–F70 stay in the MVP.
-11. **Palettes:** 17 (RC-08, unchanged in RC-09, RC-10 and RC-11). Mode flips use the ink-tide transition (`design-system.md` → Motion); reduced motion = colour cross-fade only.
+11. **Palettes:** 17 (RC-08, unchanged in RC-09 to RC-13). Mode flips use the ink-tide transition (`design-system.md` → Motion); reduced motion = colour cross-fade only.
 12. **History, For you and Setup follow RC-09** (4 Dec 2026): story first, controls quiet (`polished-features.md` §2.10). Setup must pass every item of the F16 acceptance list there, desktop and phone, EN and ES.
 13. **Following, Library, Downloads and Home presets follow RC-10** (4 Dec 2026): sentence first, numbers quiet (`polished-features.md` §2.11). Never use `<form>` submission or `location.hash =` for app actions: plain buttons and the router's `navigate()` (History API), so the UI works in any embedding.
 14. **Lock, profiles and music follow `security-profiles.md` and `music.md`** (4 Dec 2026). PINs are Argon2id in the OS keychain and the lock state is owned by Rust. Profile filters (age limit, separate library) are applied in Rust queries. Enten never bundles, downloads or proxies music: it plays the user's own files and links out.
+15. **Download controls follow `download-controls.md`** (4 Dec 2026, F82). One settings store: the sheet on `#/Downloads` and Settings render the same keys (never duplicate a setting under a second name), every change is applied by the engine in Rust and the UI re-renders from the settings event (a failed apply must not leave a toggle lying). Queue order, *Active at once*, priorities and the schedule/override are decided in Rust; the UI only shows the result. The weekly grid, the manual limit and per-transfer limits combine as in §1 (override skips only the schedule). Plain `type="button"` controls only (sandboxed-viewer rule), and nothing here adds a network call. Profile-scoped keys use `profile_settings`; kids profiles do not see the Connection, Direct, Safety or Storage groups.
+16. **The Sources page follows `sources-page.md`** (5 Dec 2026, F83–F89). Opening it makes no network request; only Check, the `sources.checkEvery` schedule and *Try a search here* contact a source. A repository is added only after the preview and the user's trust tick; exports never contain secrets or script code; the 18+ switch obeys `security.hide18` and the profile limit; anime and manga lists never mix; every destructive action has an Undo; Settings and the page's gear render the same `sources.*` keys.
+
+17. **Sources and extensions follow `reference/enten-package.md` and `DECISIONS.md` D-30…D-39** (6–9 Dec 2026). Words: *extension* = the installed `.enten` / `.json`; *source* = one site in it. Tier 1 JSON manifests (built) and Tier 2 `wasm` (planned). Every install path, file, drag-and-drop, repo or list, goes through the same preview and permission sheet. Never bundle a source; never name a public catalogue.
+
+The full, dated list of decisions is [`DECISIONS.md`](DECISIONS.md); it wins over this section if they ever disagree.
 
 ## 11. Needed later (not blockers before their milestone)
 

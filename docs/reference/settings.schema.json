@@ -174,6 +174,69 @@
             "integer",
             "null"
           ]
+        },
+        "incompletePath": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null,
+          "description": "F82 (v1.7): where unfinished downloads live. null = a hidden .incomplete folder inside each library folder."
+        },
+        "queueOrder": {
+          "enum": [
+            "manual",
+            "newest",
+            "smallest"
+          ],
+          "default": "manual",
+          "description": "F82. Per profile and mode; 'manual' is the drag order stored in queue_order."
+        },
+        "perTransferLimits": {
+          "type": "boolean",
+          "default": true,
+          "description": "F82. Show the per-transfer speed limit in the detail sheet."
+        },
+        "sequentialNext": {
+          "type": "boolean",
+          "default": true,
+          "description": "F82. Fetch the first waiting transfer's pieces in order so it can start playing or reading early."
+        },
+        "stopWhenDone": {
+          "type": "boolean",
+          "default": false,
+          "description": "F82. Stop sharing as soon as a download finishes (overrides seedRatio / seedHours)."
+        },
+        "autoGrab": {
+          "type": "boolean",
+          "default": true,
+          "description": "F82. Per profile. Off turns auto-download rule matches into Inbox suggestions."
+        },
+        "encryption": {
+          "enum": [
+            "prefer",
+            "require",
+            "off"
+          ],
+          "default": "prefer",
+          "description": "F82. Peer-protocol encryption."
+        },
+        "maxPeers": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 500,
+          "default": 80,
+          "description": "F82. Peers per transfer."
+        },
+        "dht": {
+          "type": "boolean",
+          "default": true,
+          "description": "F82. DHT, PEX and local peer discovery."
+        },
+        "killSwitch": {
+          "type": "boolean",
+          "default": false,
+          "description": "F82 / F33. With a bound interface, stop all transfers when it goes away."
         }
       }
     },
@@ -231,6 +294,43 @@
                 "limit"
               ],
               "default": "limit"
+            }
+          }
+        },
+        "scheduleEnabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "F82 (v1.7). Off = the weekly grid is ignored (full speed); the grid itself is kept."
+        },
+        "idleOnly": {
+          "type": "boolean",
+          "default": false,
+          "description": "F82. Only download after idleAfterMin minutes without keyboard or mouse input."
+        },
+        "idleAfterMin": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60,
+          "default": 5
+        },
+        "override": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "default": null,
+          "description": "F82. A temporary 'ignore the schedule' set from the Downloads page; Rust clears it at 'until'.",
+          "properties": {
+            "kind": {
+              "enum": [
+                "full"
+              ],
+              "default": "full"
+            },
+            "until": {
+              "type": "integer",
+              "description": "Unix ms."
             }
           }
         }
@@ -547,6 +647,11 @@
               "default": 20
             }
           }
+        },
+        "onDownloadFinished": {
+          "type": "boolean",
+          "default": true,
+          "description": "F82. Per profile. A notification when an episode or chapter finishes downloading."
         }
       }
     },
@@ -1194,6 +1299,20 @@
               "default": 10000
             }
           }
+        },
+        "connectionsPerFile": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8,
+          "default": 4,
+          "description": "F82 / F64. Parallel connections for one file."
+        },
+        "perHost": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4,
+          "default": 1,
+          "description": "F82 / F66. Files at once from one host."
         }
       }
     },
@@ -1318,6 +1437,78 @@
           "type": "boolean",
           "default": true,
           "description": "Without a local file, Play opens the AnimeThemes page in the browser."
+        }
+      }
+    },
+    "storage": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "F82 / F21 (v1.7). Warnings are shown on Downloads and Home.",
+      "properties": {
+        "alertBelowGb": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "default": 10
+        },
+        "pauseWhenLow": {
+          "type": "boolean",
+          "default": true,
+          "description": "Pause the queue (not seeding) when free space is below the alert level."
+        }
+      }
+    },
+    "sources": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "F83–F86 (v1.8). The Sources page gear sheet and Settings → Sources & sync render these same keys.",
+      "properties": {
+        "searchMode": {
+          "enum": [
+            "all",
+            "ordered"
+          ],
+          "default": "all",
+          "description": "F84. 'ordered' asks enabled sources one by one and stops at the first that has the title; pinned sources are always asked."
+        },
+        "lang": {
+          "enum": [
+            "any",
+            "en",
+            "es",
+            "ja"
+          ],
+          "default": "any",
+          "description": "F86. Per profile. Results in other languages sink; nothing is hidden."
+        },
+        "autoUpdate": {
+          "type": "boolean",
+          "default": true,
+          "description": "F85. Update sources by themselves. Updates that change an extension's hosts or permissions always wait for approval."
+        },
+        "checkEvery": {
+          "enum": [
+            "15m",
+            "1h",
+            "6h",
+            "never"
+          ],
+          "default": "1h",
+          "description": "F83. How often enabled sources get a tiny health request."
+        },
+        "timeout": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 30,
+          "default": 8,
+          "description": "F83. Seconds before a source counts as not answering."
+        },
+        "rate": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "default": 2,
+          "description": "F86. Default requests per second to any one source; each source can lower it."
         }
       }
     }

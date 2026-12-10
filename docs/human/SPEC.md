@@ -2,7 +2,25 @@
 
 *An ensō (a circle drawn in one brush stroke) with a vermilion point in the middle. The circle is the loop of following a series; the point is the new episode or chapter that just landed.*
 
-> **Version 1.6 · design RC-11 (F1–F81, each with a clickable screen) · Dec 4, 2026 · owner: Yassett Jimenez**
+> **Version 1.9 · design RC-13 (F1–F89, each with a clickable screen) · Dec 9, 2026 · owner: Yassett Jimenez**
+
+> v1.9 (9 Dec), no new screens:
+> - **You can add a source from a file.** Pick or drag a `.enten`, a `.json`, a shared list or a repository file onto the Sources page. You always see what it is, who signed it and which sites it may reach before it installs.
+> - **No JavaScript sources.** Sources that need real logic (like JKAnime) will be small WebAssembly programs inside a signed `.enten` file. They can only reach the sites they declare and never touch your files.
+> - **Torrents first, then JKAnime.** Cloudflare-protected sites wait.
+> - Words: an *extension* is what you install; a *source* is one site inside it.
+
+> v1.8 (5 Dec):
+> - **A Sources page that feels like Enten.** One sentence tells you how your sources are doing ("Four sources on, one slow today."). Each source says whether it answers, how fast and how often, and you can press *Check* or even *Try a search here* on just that one.
+> - **You choose how Search asks.** All at once (the default) or in your order, stopping at the first source that has the title, with *Always ask* for the ones that should never be skipped. Drag a source, or use the arrows.
+> - **Adding a repository is a decision.** *Look inside* shows whether it is signed, what it holds, what it may reach and which sources are WASM extensions, and you tick that you trust it before it is added. An *Available* tab shows updates first and *Update all* applies them, with Undo.
+> - **Tune one source** (language, quality, preferred release groups, 18+, how polite to be) and see what it is allowed to do. **Move titles** to another source when one dies, **share your list** with another machine (no keys inside), filter and sort, select several, and Undo everything.
+
+> v1.7 (4 Dec):
+> - **Download settings from the Downloads page, a bit like Steam.** Next to the speed line you can set a download and upload limit, pause everything, see today's schedule as a sentence ("Gaming mode until 11 pm") and override it for an hour or until tomorrow, or only download while you're away. A gear opens a sheet with the rest in nine small groups: folders, transfers, seeding, connection, direct downloads, auto-download, safety, storage alerts and notifications. They are the same settings as in Settings, so a change shows on both pages, and every change has an Undo.
+> - **The queue is yours to order.** Drag an episode or chapter up, press *Move to top*, and the first waiting one wears *Up next*. Open one for its own speed limit, priority, how long to seed and which files to take.
+
+> v1.6 (4 Dec):
 
 > v1.6 (4 Dec):
 > - **Search** asks a question first ("What are you in the mood to watch?"), with your recent and saved searches as sentences and your Plan list beside them. Results lead with the series and a sentence about what's out there; releases are grouped beneath, and filters sit in a drawer.
@@ -16,11 +34,11 @@
 
 > v1.4 (4 Dec): **History** becomes a journal you read (the week in a sentence, pick up where you stopped, "this time last year", days as ink entries; filters and CSV export tucked into one drawer), **For you** becomes a shelf with a reason on every pick (tonight's pick, because you finished…, by mood, the people behind it, waiting in your plan), and **Setup works end to end** (Skip, Español, Browse, Mihon import, Back/Next and reloads keep your choices, and it fits a phone). See `design/rc-09/README.md`.
 
-> v1.3 records your answers: the F73–F79 phases as suggested; **SeaDex stays off until you turn it on**; filler data from **your own marks and community lists you add**; **QuickJS** runs script sources. Still open: whether F67–F70 stay in the MVP. Design RC-08 redoes **Stats** as a story (your journey, the road of finished series, genre collages, season shelves, ink charts, stamps; every number still one click away; tracker differences in a drawer) and the **Calendar** (a week timeline with a now-line, art cards, cover month, poster season, a Today strip, a phone agenda). Switching Anime ⇄ Manga now plays a short **ink tide**. Four new themes: **Frieren Night, Journey Night, Akira, Akira Night** (17 in all).
+> v1.3 records your answers: the F73–F79 phases as suggested; **SeaDex stays off until you turn it on**; filler data from **your own marks and community lists you add**; **QuickJS** runs script sources (*replaced in v1.9: code sources are WASM*). Still open: whether F67–F70 stay in the MVP. Design RC-08 redoes **Stats** as a story (your journey, the road of finished series, genre collages, season shelves, ink charts, stamps; every number still one click away; tracker differences in a drawer) and the **Calendar** (a week timeline with a now-line, art cards, cover month, poster season, a Today strip, a phone agenda). Switching Anime ⇄ Manga now plays a short **ink tide**. Four new themes: **Frieren Night, Journey Night, Akira, Akira Night** (17 in all).
 
 > v1.2 adds what you asked for after v1.1: a **real Stats page** (Enten + AniList + MyAnimeList + Kitsu, merged, with the differences and a fix button, F78), a **JKAnime example on the series page** (F79) and a richer series page, **SeaDex best releases** (F73), a **season planner** (F74), **franchise watch order** (F75), a **filler guide that can skip filler** (F76), a **better Calendar** (week / month / season, countdowns, group delays, `.ics`, manga schedule, F77), an improved **Frieren** theme and the new **Journey 旅路** theme (13 themes).
 >
-> v1.1 adds what you asked for on 3 Dec: **direct-download and script sources** for sites that offer download links (F64–F66: download-first, never streaming, and Enten still ships no sources — your Nyaa and JKAnime sources stay private), **Your Plan to Watch / Read** on Search (F67), a **Home section builder** (F68), **OLED / true black** (F69), **search filters and saved searches** (F70), a **Library list with bulk actions** (F71), **History filters and CSV export** (F72), and the **Frieren** palette with its dark mode. The prototype also uses wide screens properly now. See `design/rc-06/README.md`.
+> v1.1 adds what you asked for on 3 Dec: **direct-download and script sources** (*WASM since v1.9*) for sites that offer download links (F64–F66: download-first, never streaming, and Enten still ships no sources — your Nyaa and JKAnime sources stay private), **Your Plan to Watch / Read** on Search (F67), a **Home section builder** (F68), **OLED / true black** (F69), **search filters and saved searches** (F70), a **Library list with bulk actions** (F71), **History filters and CSV export** (F72), and the **Frieren** palette with its dark mode. The prototype also uses wide screens properly now. See `design/rc-06/README.md`.
 > This is the readable version. Every exact number, table and line of SQL lives in **[SPEC-technical.md](../reference/SPEC-technical.md)**. When the two disagree, the technical one and the agent contracts in `docs/reference/` win (and this one gets fixed).
 > Roadmaps: **[ROADMAP-MVP.md](ROADMAP-MVP.md)** · **[ROADMAP-POLISHED.md](ROADMAP-POLISHED.md)** · **[ROADMAP-PHASES.md](ROADMAP-PHASES.md)** (every phase, in order, with dependencies) · Extensions & Safety: **[EXTENSIONS.md](EXTENSIONS.md)** · Schemas: **[../reference/schema/](../reference/schema/)**
 > v1.0.2 adds **design RC-05**: the clickable prototype now covers F1–F63 (Mihon `.tachibk` mapping, tracker list import, accessibility, the built-in player, and the rest of the polished plan), with eleven palettes, PascalCase routes, phase tags, and the 淵天 icon. See `design/rc-05/`.
@@ -232,7 +250,7 @@ The card is LISS `FormStepper` (custom strategy, blur animation, segmented indic
 - **Feed.** Paste an RSS URL, or a Torznab URL + API key, then hit **Test**. It runs a little animated check ("Resolving host → Fetching feed → Parsing items") and shows what it found. A source can only be added once a test passes.
 
 **The Sources screen**, separate per mode:
-- **Your installed sources** in a list you **drag to set priority**. Each row shows the type (RSS / Torznab / Extension), its language, where it came from, its **health** (OK / Slow / Failing, with latency) and an on/off toggle.
+- **Your installed sources** in a list you **drag to set priority**. Each row shows the type (RSS / Torznab / JSON / HTML / WASM), its language, where it came from, its **health** (OK / Slow / Failing, with latency) and an on/off toggle.
 - **A side sheet per source:** base URL, categories, trusted-only, minimum seeders, "use for auto-download", the API key (stored in the keychain), and Test now.
 - **An empty state** that explains all this in one friendly line drawing.
 
@@ -446,7 +464,7 @@ Title matching normalizes romanization (ou/ō/oo) and uses Jaro-Winkler against 
 | `torznab` | are behind Jackett/Prowlarr | a base URL + an API key setting |
 | `json` | have a JSON API | URL templates + **JSONPath** for each field |
 | `html` *(new)* | only have HTML pages | URL templates + **CSS selectors** for each field |
-| `extension` *(later)* | need real logic | the manifest + a sandboxed WASM module |
+| `wasm` *(v1.x; was `extension`)* | need real logic | the manifest + a sandboxed WASM module, in a signed `.enten` file |
 
 A tiny taste:
 ```json
@@ -673,7 +691,7 @@ There's a strict Tauri capability allowlist (fs is scoped to the library roots +
 - [ ] **F69 OLED / true black** (S, MVP): pure black on every dark palette
 - [ ] **F70 Search filters** (MVP) and **saved searches that notify you** (v1.x)
 - [ ] **F64 Direct-download sources** (M, v1.x): sources that return file links instead of torrents
-- [ ] **F65 Script sources** (L, v1.x): a small sandboxed JS file for sites without an index; anyone can write one
+- [ ] **F65 WASM sources** (L, v1.x): a small sandboxed WebAssembly program in a signed `.enten` file for sites without an index; anyone can write one with the Rust kit
 - [ ] **F66 Host resolvers** (M, v1.x): one add-on per file host (Mega, Pixeldrain…), shared by every source
 - [ ] **F71 Library list + bulk actions** (S, v1.x) · **F72 History filters + CSV export** (S, v1.x)
 - [ ] **F10 phone push** · **F14 permission audit** · **F25 group trust from your history** · **F29 night-only and Wi-Fi-only presets** (small extras on existing features)
@@ -689,6 +707,14 @@ There's a strict Tauri capability allowlist (fs is scoped to the library roots +
 - [ ] **Themes:** Frieren v2 and Journey 旅路 (light, dark and OLED)
 - [ ] **F80 Music** (M, Polished): openings, endings and OST on each anime series; play what's in your files, jump to the OP; AnimeThemes.moe if you opt in
 - [ ] **F81 Theme playlists** (M, Polished): your own OP/ED playlists, auto-playlists, shuffle/repeat, .m3u export, per profile
+- [ ] **F82 Download controls on the Downloads page** (M, MVP): limits, pause all, the schedule as a sentence with a quick override, only-while-idle, a Download settings sheet that edits the same settings as Settings (with Undo), a queue you can order, and per-transfer options
+- [ ] **F83 Source health** (M, MVP): last check, speed, how often it answers, last error, Check / Check all, Try a search on one source
+- [ ] **F84 Source order and Search asks** (S, MVP): drag order, all-at-once or in-order search, Always ask
+- [ ] **F85 Repositories: look before you trust** (M, MVP): signature and contents preview, trust tick, Available tab, Update all, per-repo auto-update
+- [ ] **F86 Per-source settings** (M, MVP/Polished): language, quality, groups, categories, 18+ (respects profile limits), polite rate, permission summary
+- [ ] **F87 Move titles between sources** (S, Polished)
+- [ ] **F88 Share your list** (S, Polished): export / import sources and repositories, no secrets
+- [ ] **F89 Sources page comfort** (S, MVP): filter, sort, bulk select, Start here, Undo
 
 <details><summary>The nerdy details</summary>
 

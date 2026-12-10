@@ -112,13 +112,14 @@ gantt
 
 ---
 
-### Added in docs v1.1: direct-download, script sources and host resolvers (F64–F66)
+### Added in docs v1.1 (revised v1.9): direct-download, WASM sources and host resolvers (F64–F66)
 
 Some sites offer download links instead of torrents. Arc 4 makes them usable **without** Enten becoming a streaming app or shipping anyone's site:
 
 - **F64 DDL sources:** a manifest (no code) that returns file links; files go through the download manager into the same library, with the Safety Check.
-- **F66 host resolvers:** one add-on per file host (Mega, MediaFire, Google Drive, Pixeldrain…), shared by every source.
-- **F65 script sources:** one small JS file in a sandbox (no file access, only the domains it declares). Create Source scaffolds it, the format is documented, and anyone can write their own. Yassett's Nyaa and JKAnime sources stay private; the project maintains no public sources.
+- **F66 host resolvers:** one WASM add-on per file host (Mega, MediaFire, Google Drive, Pixeldrain…), shared by every source.
+- **F65 WASM sources:** a small WebAssembly program in a signed `.enten` file, for sites that need steps (like JKAnime). It can only reach the sites it declares and never touches your files. Written with the Rust kit and `enten-source` tool; the format is documented and anyone can write one. (Until 6 Dec this was a JavaScript file in QuickJS; that plan is dropped.)
+- **Order (8 Dec):** finish torrents first, then JKAnime. Cloudflare-protected sites wait. Yassett's Nyaa and JKAnime sources stay private; the project maintains no public sources.
 
 ### Added in docs v1.2: planner, watch order, filler guide, better calendar, stats profile, SeaDex (F73–F79)
 

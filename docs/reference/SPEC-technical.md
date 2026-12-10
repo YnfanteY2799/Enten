@@ -1,19 +1,25 @@
 # Enten: spec (MVP + polished)
 
 *淵天 (en-ten): the deep and the sky. The mark is an ensō, a circle drawn in one brush stroke, with a vermilion point at its center: the loop of following a series, and the one new episode or chapter that just landed.*
-Version 1.6 (design RC-11 covers F1–F81; RC-10 / RC-09 / RC-08 / RC-07 / RC-06 for unchanged screens) · Dec 4, 2026 · Owner: Yassett Jimenez
+Version 1.9 (design RC-13 covers F1–F89; older RCs for unchanged screens) · Dec 9, 2026 · Owner: Yassett Jimenez
 
+> **What changed in 1.9 (9 Dec 2026).** No new IDs, no new design. **Sources and extensions revised** (`DECISIONS.md` D-30…D-39, `enten-package.md`): JavaScript / QuickJS sources are withdrawn; **F65 becomes WASM sources** (Tier 2: a wasmtime component inside a signed `.enten` package, host functions only, no WASI); **F66 resolvers** become WASM too; manifest `type: "extension"` is renamed **`wasm`** (old name accepted as an alias); a new manifest field **`kind`** (`torrent` | `ddl`); **install from a file** (pick or drag `.enten`, `.json`, `enten-sources.json` or a repo index) joins the MVP Sources work. Order: torrents first, then JKAnime-style direct downloads (v1.x Arc 4). Cloudflare / captcha sites are deferred.
+>
+> **What changed in 1.8 (5 Dec 2026).** Design **RC-13** (`design/rc-13/`). The **Sources page** is rebuilt in the Enten look and gains **F83–F89**: source health with a test search (F83), order, *Search asks* all-at-once or in-order and *Always ask* (F84), repositories with a look-before-you-trust step, an Available tab and Update all (F85), a per-source sheet with language, quality, groups, 18+ and a permission summary (F86), Move titles between sources (F87), export / import of the list (F88), and filter, sort, bulk select, Start here and Undo (F89). Contract: `docs/reference/sources-page.md`; storage draft `schema-v9-sources-page-draft.sql`; six new settings under `sources`; IPC additions in `ipc.md`. No new network behaviour: nothing is contacted on opening the page.
+
+> **What changed in 1.7 (4 Dec 2026).** Design **RC-12** (`design/rc-12/`). New **F82 Download controls on the Downloads page** (extends F4 and F29): limits, *Pause all*, the schedule sentence with a quick override, *Only download while idle*, and a Download settings sheet of nine groups that edits the same settings as Settings, with Undo; queue ordering (*Up next*, drag, move to top, live *Active at once*) and per-transfer limit, priority, seed-until and file selection. Contract: `download-controls.md`. New settings keys under `downloads`, `bandwidth`, `directSources`, `storage` and `notifications`; draft tables `profile_settings`, `transfer_options`, `queue_order` in `schema-v8-download-controls-draft.sql`.
+>
 > **What changed in 1.6 (4 Dec 2026).** Design **RC-11** (`design/rc-11/`). **F1/F2/F67/F70 Search** redesigned: the series comes first and filters sit in a drawer (`polished-features.md` §2.12). **F33 Require lock** and **F63 Profiles** are now working contracts in a new file, `security-profiles.md` (Argon2id + OS keychain, idle lock, recovery, per-profile data, kids limits). New IDs **F80 Music** and **F81 Theme playlists** (`music.md`; AnimeThemes.moe opt-in metadata, no bundled media). New settings: `security.autoLock`, `security.passkey`, `music.*`. Schema draft: `schema-v7-profiles-music-draft.sql`.
 >
 > **What changed in 1.5 (4 Dec 2026).** No new IDs. Design **RC-10** (`design/rc-10/`): **F5 Following** as a week in ink (hero with live countdown, airing timeline, rules as sentences), **F6 Library** as a bookshelf (spines + covers, F71 list and bulk actions unchanged), **F4 Downloads** as a calm river (prose status, flowing ink bars, direct F64 transfers beside torrents), **F68** five ready-made Home section types (`tonight_30`, `followed_week`, `finale_soon`, `ready_offline`, `unread_volumes`; `home.md`) with previews and two layout presets. **F16 fix:** Continue must not depend on form submission and navigation must not depend on assigning `location.hash` (sandboxed embeddings block both; `polished-features.md` §2.11).
 >
 > **What changed in 1.4 (4 Dec 2026).** No new IDs. Design **RC-09** (`design/rc-09/`): **F19 History** as a journal and **F72** filters/export in one drawer, **F57 For you** as an editorial shelf with a reason on every pick, and **F16 Setup** fixed end to end with an acceptance list (`polished-features.md` §2.10; §3.5 below). Settings: `history.paused`, `history.memories`, `history.groupBy` (`settings.schema.json`).
 
-> **What changed in 1.3 (3 Dec 2026).** No new IDs. Yassett's decisions are recorded: F73–F79 phases accepted (`ROADMAP-PHASES.md` §4.1), **F73 SeaDex opt-in / off by default**, **F76 filler data from own marks + user-added community lists**, **QuickJS approved for F65**; still open: F67–F70 in the MVP. Design **RC-08** (`design/rc-08/`): Stats (F78) redesigned story-first, Calendar (F77) with Timeline / art Week / cover Month / poster Season / Agenda, the **ink-tide** mode transition, and four palettes (Frieren Night, Journey Night, Akira, Akira Night) → 17.
+> **What changed in 1.3 (3 Dec 2026).** No new IDs. Yassett's decisions are recorded: F73–F79 phases accepted (`ROADMAP-PHASES.md` §4.1), **F73 SeaDex opt-in / off by default**, **F76 filler data from own marks + user-added community lists**, **QuickJS approved for F65** (withdrawn in 1.9, D-30); still open: F67–F70 in the MVP. Design **RC-08** (`design/rc-08/`): Stats (F78) redesigned story-first, Calendar (F77) with Timeline / art Week / cover Month / poster Season / Agenda, the **ink-tide** mode transition, and four palettes (Frieren Night, Journey Night, Akira, Akira Night) → 17.
 >
 > **What changed in 1.2 (3 Dec 2026).** Seven new IDs agreed with Yassett, prototyped in **RC-07** (`design/rc-07/`): **F73** SeaDex best-release picks (badges, auto-download preference, upgrade hints; `releases.moe`), **F74** season planner (extends F28), **F75** franchise watch order (extends F54), **F76** filler/canon guide with skip-filler (extends F27; community lists only, nothing bundled), **F77** calendar week/month/season views, countdowns, group delays, `.ics`, manga chapter schedule (extends F28), **F78** stats profile merging local + AniList/MAL/Kitsu (extends F38), **F79** direct source (JKAnime example) on the Series page (extends F64–F66). Also a richer Series page, **Frieren v2** and the new **Journey 旅路** palette (17 palettes, 68 AA combinations, contrast in `design/rc-08/contrast-rc8.md`). Contracts: `polished-features.md` §2.9; data: `schema-v6-planner-stats-draft.sql`; network calls: `polished-features.md` §3.
 
-> **What changed in 1.1 (3 Dec 2026).** Nine new features agreed with Yassett, prototyped in **RC-06** (`design/rc-06/`): **F64** DDL sources (manifest), **F65** script sources (sandboxed JS), **F66** host resolvers — all download-first, never streaming, and Enten still ships zero sources (`sources.md`, `mihon-compat.md` §3.3, `schema-v5-sources-draft.sql`); **F67** Plan to Watch / Read on Search, **F68** Home section builder (extends F32), **F69** OLED / true black, **F70** search filters + saved searches, **F71** Library list + bulk actions, **F72** History filters + CSV export. Also the **Frieren** palette (12 palettes, 48 AA combinations, contrast in `design/rc-06/contrast-rc6.md`) and the wide-screen layout rules (`design-system.md`). Yassett's repo (HEAD `a859ba1`, 3 Dec 2026) had no new doc edits since v1.0.1 (`MERGE-NOTES.md`).
+> **What changed in 1.1 (3 Dec 2026).** Nine new features agreed with Yassett, prototyped in **RC-06** (`design/rc-06/`): **F64** DDL sources (manifest), **F65** script sources (sandboxed JS; WASM since 1.9), **F66** host resolvers — all download-first, never streaming, and Enten still ships zero sources (`sources.md`, `mihon-compat.md` §3.3, `schema-v5-sources-draft.sql`); **F67** Plan to Watch / Read on Search, **F68** Home section builder (extends F32), **F69** OLED / true black, **F70** search filters + saved searches, **F71** Library list + bulk actions, **F72** History filters + CSV export. Also the **Frieren** palette (12 palettes, 48 AA combinations, contrast in `design/rc-06/contrast-rc6.md`) and the wide-screen layout rules (`design-system.md`). Yassett's repo (HEAD `a859ba1`, 3 Dec 2026) had no new doc edits since v1.0.1 (`MERGE-NOTES.md`).
 
 > **What changed in 1.0.2 (2 Dec 2026).** Design **RC-05** (`design/rc-05/`): a clickable screen, dialog or state for every feature F1–F63, with phase tags (MVP / v1.x / Polished 1.0 / Post-MVP), Yassett's eleven palettes, PascalCase hash routes (`#/Home`, `#/Import`, `#/Calendar`, …), and the animated 淵天 icon. The F1–F63 coverage table is in `design/rc-05/README.md`. RC-04 is kept as HTML + README only.
 > **What changed in 1.0.1 (2 Dec 2026).** Merged Yassett's own edits to the repo docs (`MERGE-NOTES.md`): **eleven palettes** (44 designed combinations), **PascalCase app routes** (the prototype keeps lowercase hashes), **runtime-checked sqlx** (no `.sqlx/` cache), **CI deferred until after the MVP**, and the `schema-v1/v2/v3` fixes (path collation, per-mode MAL/Kitsu ids, revive/replace triggers, index changes).
@@ -284,8 +290,8 @@ Everything below is approved for the polished version (2 Dec 2026) but is **not*
 | F62 | **Remote engine / seedbox** (qBittorrent, Transmission, headless daemon) | both | Polished 1.0 | L |
 | F63 | **Household profiles** (schedule first in Polished) | both | Polished 1.0 | L |
 | F64 | **DDL sources** (declarative manifest returning file links; HTTP transfers into the same library) | anime + manga | v1.x (Arc 4) | M |
-| F65 | **Script sources** (one JS module, QuickJS sandbox, declared domains only, scaffold in Create Source) | anime + manga | v1.x (Arc 4) | L |
-| F66 | **Host resolvers** (separate add-ons shared by all sources; `direct` built in) | both | v1.x (Arc 4) | M |
+| F65 | **WASM sources** (Tier 2: wasmtime component in a signed `.enten`, host functions only, declared hosts only; Rust SDK + `enten-source` CLI; revised v1.9, replaces the withdrawn JS/QuickJS plan) | anime + manga | v1.x (Arc 4) | L |
+| F66 | **Host resolvers** (separate WASM add-ons shared by all sources; `direct` built in) | both | v1.x (Arc 4) | M |
 | F67 | **Plan to Watch / Read** list on Search (ordered, priority, Plan button on series) | both (per mode) | **MVP** | S |
 | F68 | **Home section builder** (extends F32: smart section types, hide/rename/reorder, presets incl. Tonight / Offline, five ready-made types since v1.5; tracker types stay Polished) | both (per mode) | **MVP** | S |
 | F69 | **OLED / true black** (extends F12) | both | **MVP** | S |
@@ -301,10 +307,18 @@ Everything below is approved for the polished version (2 Dec 2026) but is **not*
 | F79 | **Direct source on the Series page** (extends F64–F66: torrents ⇄ DDL switch, host links, resolver, inline progress) | anime | v1.x (Arc 4) | S |
 | F80 | **Music on the anime series page**: openings, endings by season, OST; themes found in your own files with *Jump to OP*; AnimeThemes.moe opt-in metadata, no bundled media (`music.md`) | anime | Polished (Arc 11) | M |
 | F81 | **Theme playlists**: create, reorder, shuffle/repeat, auto-playlists, `.m3u` export, per profile (`music.md` §4) | anime | Polished (Arc 11) | M |
+| F82 | **Download controls on the Downloads page**: limit pills (down/up, custom), *Pause all*, the F29 rule as a sentence with a switch and a 1 h / until-tomorrow override, *Only download while idle*; a Download settings sheet (Folders, Transfers, Seeding, Connection, Direct, Auto-download, Safety, Storage alerts, Notifications) that edits the same keys as Settings, with Undo; queue drag / move-to-top / *Up next* / live max-active; per-transfer limit, priority, seed-until, file selection | both | MVP (Direct v1.x, per-profile Polished) | M |
+| F83 | **Source health**: per source the last 24 checks (`source_health`), answered %, median latency, last error in plain words; Check, Check all, scheduled by `sources.checkEvery`, timeout `sources.timeout`; *Try a search here* runs one real search against one source. `sources-page.md` §2. | `sources_check`, `sources_try_search`, `sources_health` |
+| F84 | **Source order and Search asks**: drag order (`sources.priority`), `sources.searchMode` all / ordered (stop at the first source with the title), per-source *Always ask* (`source_prefs.pin`), *Used for* both / search / auto. §3. | `sources_reorder`, `sources_set_prefs` |
+| F85 | **Repositories**: look-before-you-trust preview (signature, counts, hosts, scripts), explicit trust tick, Available tab, Update all, per-repo auto-update, permission-changing updates wait for approval. §4. | `repos_preview`, `repos_add`, `repos_set_auto_update`, `repos_check_updates`, `sources_update_all` |
+| F86 | **Per-source sheet**: language, quality, preferred groups, categories, trusted only, min seeders, *Allow 18+* (obeys `security.hide18` and the profile limit), requests per second, sandbox permission summary. §5–§6. | `sources_set_prefs` |
+| F87 | **Move titles**: From / To, found / not found per title, rewrites `follow_rules.source_ids`, Undo. §7. | `sources_match_titles`, `sources_move_titles` |
+| F88 | **Share your list**: `enten-sources` v1 JSON, no secrets, import with preview, add or replace, Undo. §8. | `sources_export`, `sources_import_read`, `sources_import_apply` |
+| F89 | **Comfort**: filter, chips, sort, Select with a bulk bar, Start here, empty state, Undo on every destructive action, `sources.*` settings on the gear and in Settings. §9–§10. | (none new) |
 
 **Merged into existing features (no new ID):** F3 open-in-Enten + drop folder (**MVP**), F7 volume covers, F8 reader modes, F10 phone push, F14 permission audit, F25 group trust, F27 filler guide + canon-only, F28 chart + trailers + `.ics`, F29 presets (all others Polished 1.0). Each is appended to that feature's row above and specified in `polished-features.md` §2.7.
 
-Still *Later* (not approved): Suwayomi bridge (F34), light novels, streaming while downloading (F64–F66 download only; streaming stays out), debrid, WASM source plugins, per-source logins, custom covers, subtitle download, Kitsu list import. See §19.
+Still *Later* (not approved): Suwayomi bridge (F34), light novels, streaming while downloading (F64–F66 download only; streaming stays out), debrid, Cloudflare / captcha / login sites (D-36), per-source logins, custom covers, subtitle download, Kitsu list import. See §19.
 
 ## 6. Sources (user-managed, Mihon-style)
 
@@ -325,7 +339,7 @@ Per mode, like the rest of the app: anime sources and manga sources are separate
 - **Installed tab.** A LISS `Sortable` list; each row has:
   - the drag handle and priority number
   - a generated monogram tile (two letters on a hue gradient; never the site's logo)
-  - the name, with type (RSS / Torznab / Extension) and language pills
+  - the name, with type (RSS / Torznab / JSON / HTML / WASM) and language pills
   - provenance: "added by you" or "from community-repo.example"
   - the base URL
   - health: an OK / Slow / Failing dot that pings when failing, plus latency and "checked 5 min ago"
@@ -366,7 +380,7 @@ Per mode, like the rest of the app: anime sources and manga sources are separate
 - **Deep links (prototype):** `#/sources?tab=browse`, `?empty=1`, `?add=1&test=ok|fail`, `?sheet=<id>`.
 
 ### 6.3 Source manifest (JSON)
-One file per source, shipped inside a repo or generated locally when the user pastes a feed. A declarative manifest covers RSS, Torznab, JSON APIs (JSONPath) and HTML pages (CSS selectors) through `endpoints` + `fields`. Code plugins (`type: "extension"`) carry the same manifest plus a sandboxed WASM module (later; §18.9). Example (`schema/examples/json.json`, validates against the schema):
+One file per source, shipped inside a repo or generated locally when the user pastes a feed. A declarative manifest covers RSS, Torznab, JSON APIs (JSONPath) and HTML pages (CSS selectors) through `endpoints` + `fields`. Code sources (`type: "wasm"`, formerly `extension`) carry the same manifest plus a sandboxed WASM component inside a `.enten` package (v1.x; §18.9 and `enten-package.md`). Example (`schema/examples/json.json`, validates against the schema):
 
 ```json
 {
@@ -409,7 +423,7 @@ One file per source, shipped inside a repo or generated locally when the user pa
   "limits": { "rps": 1, "timeoutMs": 4000, "cacheSec": 60 }
 }
 ```
-- **The full format, including the `json` (JSONPath) and new `html` (CSS selector) types, is defined in §18 and by `schema/source-manifest.v1.json`.** In short: `type`: `rss` (RSS/Atom; `nyaa:*` fields `seeders`, `leechers`, `downloads`, `infoHash`, `categoryId`, `category`, `size`, `trusted`, `remake`, `comments`, plus `torrent:*` and enclosures, are mapped automatically; `Yes`/`No` are booleans; a missing magnet is synthesized as `magnet:?xt=urn:btih:{infohash}`), `torznab` (`endpoints.search` = `{base}/api?t=search&q={query}&cat={category}&apikey={apikey}`; `caps` is read on Test), or `extension`.
+- **The full format, including the `json` (JSONPath) and new `html` (CSS selector) types, is defined in §18 and by `schema/source-manifest.v1.json`.** In short: `type`: `rss` (RSS/Atom; `nyaa:*` fields `seeders`, `leechers`, `downloads`, `infoHash`, `categoryId`, `category`, `size`, `trusted`, `remake`, `comments`, plus `torrent:*` and enclosures, are mapped automatically; `Yes`/`No` are booleans; a missing magnet is synthesized as `magnet:?xt=urn:btih:{infohash}`), `torznab` (`endpoints.search` = `{base}/api?t=search&q={query}&cat={category}&apikey={apikey}`; `caps` is read on Test), or `wasm` (Tier 2, v1.x; the old name `extension` is a read-only alias).
 - Placeholders: `{base} {query} {category} {page} {apikey} {season} {episode}`. `{apikey}` is resolved from the OS keychain at request time and is never written into the manifest.
 - `capabilities` drives the UI: a source without `seeders` is never filtered by "min seeders", and one without `infohash` can't merge (§6.5), so its results are shown unmerged and ranked last within ties.
 - **Repo index** (`index.min.json`): `{ "name", "schema": 1, "updated", "publicKey": "ed25519:…", "plugins": [{ "id", "name", "version", "mode", "lang", "nsfw", "kind", "manifest": "plugins/hikari.json", "sha256" }] }`. A repo is "signed" when its plugins verify against `publicKey`. Unsigned repos work but show a warning badge and need a confirm before install.
@@ -465,7 +479,7 @@ It is optional and says so ("Where Enten looks for new releases. Optional."). Th
 The selected card expands with a height spring and the legal note sits underneath. The Done summary shows "Sources: 1 repository · 14 plugins", "1 feed · tested OK" or "None yet · add later". Deep links: `#/setup?step=4&src=repo|feed|skip&test=ok|fail&added=1`.
 
 ### 6.7 Later
-- WASM code plugins in a capability sandbox (ABI sketch in §18.9). The only network access is to hosts declared in the manifest, through the host's rate-limited client, with no filesystem.
+- WASM sources in a capability sandbox (v1.x Arc 4; `enten-package.md`, ABI sketch in §18.9). The only network access is to hosts declared in the manifest, through the host's rate-limited client, with no filesystem.
 - Per-source cookies/login for private trackers.
 - Sharing a single source as a link or QR code. The whole source list already travels in backups (F18).
 
@@ -1061,7 +1075,7 @@ CREATE TABLE repos (
 CREATE TABLE sources (
   id            TEXT PRIMARY KEY,           -- manifest id, e.g. "example.hikari" or "user.rss.<hash>"
   mode          TEXT NOT NULL CHECK (mode IN ('anime','manga','both')),
-  type          TEXT NOT NULL CHECK (type IN ('rss','torznab','json','html','extension')),
+  type          TEXT NOT NULL CHECK (type IN ('rss','torznab','json','html','extension')),  -- v1.9: a new migration widens this to 'wasm' and rewrites old rows (CHANGELOG v1.9 → Code follow-up)
   name          TEXT NOT NULL,
   version       TEXT,
   repo_url      TEXT REFERENCES repos(url) ON DELETE SET NULL,   -- NULL = user-added
@@ -1219,7 +1233,9 @@ This section is for people who publish sources. Enten itself ships none (§6.1).
 | `torznab` | Jackett, Prowlarr or any Torznab endpoint | the base URL; the API key comes from a `secret` setting | `t=caps` on Test (fills categories and capabilities), `t=search`, offset paging, `torznab:attr` mapping |
 | `json` | Sites with a JSON API | endpoints + `fields` as **JSONPath** (RFC 9535) | Requests, paging, transforms, rate limits |
 | `html` (**new in v0.6**) | Sites with only HTML result pages | endpoints + `fields` as **CSS selectors** (`items` = one row) with `attr`, `regex` and `transform` | Fetches, parses with a real HTML5 parser (`scraper`/`html5ever`), and does not run JavaScript |
-| `extension` (*Later*) | Sites that need logic (tokens, multi-step) | the manifest plus a sandboxed WASM module (§18.9) | Runs it under the capability limits in `permissions` |
+| `wasm` (v1.x; old name `extension`) | Sites that need logic (tokens, multi-step, mirror pages) | the manifest plus a WASM component, shipped as a signed `.enten` (§18.9, `enten-package.md`) | Runs it under the limits in `enten-package.md` §4 and the hosts in `permissions` |
+
+**`kind`** (v1.9, optional, default `torrent`): `torrent` results carry a magnet / `.torrent` / infohash; `ddl` results carry file links (`fields.link`) for the HTTP downloader (F64). Any type can declare either.
 
 **Choose the simplest type that works.** A site with RSS should use `rss` even if it also has HTML pages.
 
@@ -1491,7 +1507,9 @@ The users then add `https://<user>.github.io/<repo>/index.min.json` in Sources �
 
 **Responsibility.** Repo maintainers decide what they list. Enten doesn't curate, review or host repos and has no "official" repo. The template README carries the same legal note as the app (§6.1).
 
-### 18.9 WASM plugins (*Later*: ABI sketch)
+### 18.9 WASM sources (v1.x Arc 4: ABI sketch)
+**v1.9:** the authoritative contract is `enten-package.md` §4 (worlds `enten:source@1`, `enten:anime-source@1`, `enten:manga-source@1`; no WASI; fuel + epoch + memory limits; packaging and signatures). The torrent-shaped world below stays valid as `enten:source@1`.
+
 For sites that a declarative manifest can't describe. The module targets the WebAssembly component model and implements the WIT world below. It runs in `wasmtime` with fuel and memory limits (64 MB, 2 s CPU per call). Its only I/O is `host.fetch`, which goes through the same rate limiter, the `hosts` allowlist and the response cache. There is no filesystem, clock skew, threads or sockets.
 ```wit
 package enten:source@1.0.0;
@@ -1531,12 +1549,12 @@ Manifest side (validates today; the loader ships later):
   "schema": 1,
   "id": "example.lumiere",
   "name": "Lumière",
-  "description": "Needs a signed request token per search, so it ships as a sandboxed WASM plugin (Later).",
+  "description": "Needs a signed request token per search, so it ships as a sandboxed WASM source (v1.x).",
   "version": "0.6.4",
   "minApp": "1.2.0",
   "mode": "anime",
   "lang": "fr",
-  "type": "extension",
+  "type": "wasm",
   "icon": { "glyph": "Lu", "hue": 260 },
   "endpoints": { "base": "https://lumiere.example" },
   "permissions": { "hosts": ["lumiere.example", "api.lumiere.example"] },
@@ -1555,7 +1573,7 @@ Phase names are milestone labels, not version numbers; real version numbers are 
 | **MVP** | F1–F36 (§5), including the desktop Safety Check, Configurable Home, Security & privacy, Mihon compatibility (backup + ids + tracker mapping + reading `index.pb`; the Suwayomi bridge is post-MVP), **F35 tracker list import**, the **F36 accessibility slice**, and open-in-Enten + drop folder inside F3. |
 | **v1.x ("Season 2")** | Arcs 1–9 of `ROADMAP-POLISHED.md`. Feature numbers: **F37 Built-in player (libmpv)**: remembers audio and subtitle tracks per series, skips intro/outro via chapters or user-set markers, Anime4K and other shaders, the same progress pipeline as F20. **F38 Statistics + yearly recap:** hours watched, chapters read, top genres and groups, streaks, a shareable recap card generated locally. **F39 Collections, tags and custom lists.** **F40 Duplicate and quality cleanup** (works with F21). **F41 Mobile remote over LAN:** pair a phone by QR (Noise-encrypted, LAN only, no relay). Also finishes **F36**. |
 | **Polished 1.0** | The approved feature wave, arcs 10–15: **F63** profiles → **F54, F53, F55, F48, F46, F51, F52, F57** and the F28 chart/`.ics` → **F44, F42, F43, F45, F56, F47** and F27 canon-only (need F37) → **F8, F7, F49, F50** (reader; can run in parallel) → **F61, F60, F59, F62** and F25, F29, F10, F14 additions → **F58 Create Source builder** (last). |
-| **Later** | Suwayomi-Server bridge (F34, manga only); light novels (EPUB reader, its own mode or a sub-mode of manga); streaming while downloading (sequential piece priority + the built-in player); debrid services; WASM code plugins for sources (§18.9); per-source logins for private trackers; per-series custom covers; subtitle download; Kitsu list import. |
+| **Later** | Suwayomi-Server bridge (F34, manga only); light novels (EPUB reader, its own mode or a sub-mode of manga); streaming while downloading (sequential piece priority + the built-in player); debrid services; Cloudflare / captcha / login sites; per-source logins for private trackers; per-series custom covers; subtitle download; Kitsu list import. |
 
 ## 20. Out of scope
 

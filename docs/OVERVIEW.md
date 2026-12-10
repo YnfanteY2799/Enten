@@ -22,7 +22,7 @@ Anime and Manga are separate worlds behind one switch. Each has its own library 
 
 ---
 
-## The screens (RC-11)
+## The screens (RC-13)
 
 Daily loop, in the sidebar (desktop) or the five-tab bar (mobile):
 
@@ -53,7 +53,7 @@ Click through them in `design/rc-09/enten-rc09.html`. Start at `#/Map`. Screensh
 
 ```mermaid
 flowchart LR
-  UI["React UI\nRC-11 + LISS + Motion"]
+  UI["React UI\nRC-13 + LISS + Motion"]
   IPC["Tauri commands\nand events"]
   CORE["Rust core"]
   UI <--> IPC
@@ -75,21 +75,28 @@ The frontend never talks to the disk, the keychain, or the torrent engine direct
 ```mermaid
 flowchart TB
   APP["Enten app\nships with zero sources"]
-  LOCAL["Import a manifest file\nor a local folder"]
+  FILE["From a file: pick or drag\n.enten · .json · enten-sources.json · repo index"]
   FEED["Paste an RSS / Torznab URL"]
-  REPO["Optional later: signed repo URL"]
-  T1["Tier 1: JSON manifest\nrss / torznab / json / html"]
-  T2["Tier 2: WASM later\nsandboxed, no files"]
-  APP --> LOCAL --> T1
-  APP --> FEED --> T1
-  APP --> REPO --> T1
-  REPO --> T2
-  T1 -->|"titles, magnets, trust flags"| APP
+  REPO["Signed repo URL\n(key pinned on first add)"]
+  SHEET["Preview + permission sheet\nwho signed it · hosts it can reach"]
+  T1["Tier 1: JSON manifest\nrss / torznab / json / html · built"]
+  T2["Tier 2: WASM in a .enten\nsandboxed, host functions only · v1.x"]
+  APP --> FILE --> SHEET
+  APP --> FEED --> SHEET
+  APP --> REPO --> SHEET
+  SHEET --> T1
+  SHEET --> T2
+  T1 -->|"releases: magnets or file links"| APP
+  T2 -->|"same shape of results"| APP
 ```
 
-Like Mihon: empty app, you do not maintain every site, and later a community *can* share signed repos. Unlike Mihon: no Android APKs and no native code from the internet — Enten has to run on desktop and, later, iOS.
+Like Mihon: empty app, you don't maintain every site, and a community *can* share signed repos. Unlike Mihon: no Android APKs and no native code from the internet. An **extension** is what you install (a `.enten` file or a bare `.json`); a **source** is one site inside it.
 
-**Right now sources are local-first.** You add a manifest file, a folder on disk, or a pasted feed. There is no official catalogue and no public Nyaa repo in these docs. A Nyaa-shaped manifest can exist as a personal local example; it is not bundled and it is not something to publish. The signed-repo design stays in the architecture for later.
+- **Tier 1 (built in code):** JSON manifests for torrent indexes and simple sites. No code runs.
+- **Tier 2 (v1.x, after torrents work):** a WebAssembly component in a signed `.enten` zip. It can only call a few functions Enten gives it, such as a fetch limited to the hosts it declared. This is how a site like JKAnime will work. JavaScript sources (QuickJS) were dropped on 6 Dec 2026.
+- **Not yet:** sites behind Cloudflare checks, captchas or logins (Enten has no built-in browser).
+
+There is no official catalogue and no public Nyaa repo. Your own Nyaa and JKAnime sources stay private on your machine. Contract: `docs/reference/enten-package.md`; the reasoning and the Mihon analysis: `docs/reference/extensions-research.md`.
 
 Home is configurable (F32), in the Mihon spirit: you build the front page from blocks (continue, latest from a source you added, new episodes of what you follow, and later lists from a tracker). Anime Home and manga Home are separate.
 
@@ -167,7 +174,9 @@ flowchart TB
   BL[docs/build/M00…M22 — do these in order]
   RF[docs/reference/ — contracts]
   HU[docs/human/ — readable SPEC, roadmaps, EXTENSIONS]
-  DE[design/rc-06/ — what it should look like]
+  DE[design/rc-13/ in the docs zip — what it should look like]
+  ST[STATUS.md + DECISIONS.md — what is built, what is settled]
+  AG --> ST
   OV --> AG
   AG --> BL
   BL --> RF
@@ -181,9 +190,11 @@ flowchart TB
 | To understand the product in 10 minutes | this file, then `docs/human/SPEC.md` |
 | The extension / virus-check story | `docs/human/EXTENSIONS.md` |
 | Week-by-week plan in a friendlier voice | `docs/human/ROADMAP-MVP.md` and `ROADMAP-POLISHED.md` |
-| An agent to start building | `AGENTS.md` + `docs/build/00-repo-hygiene.md` |
+| An agent to start building | `docs/AGENTS.md` + `docs/STATUS.md`, then the milestone it names |
+| What is built today | `docs/STATUS.md` |
+| What is decided, with dates | `docs/DECISIONS.md` |
 | Exact tables, commands, tokens | `docs/reference/` |
-| To click the design | `design/rc-06/enten-rc06.html` |
+| To click the design | `design/rc-13/enten-rc13.html` (in the docs zip, not the repo) |
 
 ---
 
@@ -191,12 +202,13 @@ flowchart TB
 
 - Anime and manga stay separate modes.
 - Enten ships with **no sources** and has **no official repo**.
+- Sources: Tier 1 JSON (built), Tier 2 WASM in signed `.enten` extensions (v1.x, after torrents). No JavaScript sources.
 - Local-first: one SQLite file, `settings.json`, secrets in the OS keychain, no Enten server.
 - Safety is F31, in the app core, default level **Balanced**.
 - MVP player is an external app (mpv / IINA / VLC / MPC). The built-in libmpv player is F37 (v1.x) and gates F42–F47.
 - **docs v1.0 scope rule:** the MVP is F1–F36. F37–F63 are approved and specified (`docs/reference/polished-features.md`) but not scheduled; do not build them during the MVP.
-- Design is RC-11 (RC-03.1 look, every feature F1–F81 working; Search led by the series, a working app lock and household profiles, Music and theme playlists on anime; Following as a week in ink, Library as a bookshelf, Downloads as a calm river, five ready-made Home sections; History as a journal, For you as an editorial shelf, Setup fixed end to end; 17 palettes incl. Frieren / Journey and their Night variants, Akira, Akira Night; OLED; ink-tide mode flip). SeaDex is opt-in; filler data = own marks + user-added lists; QuickJS for script sources. Do not redesign mid-build.
+- Design is RC-13 (RC-03.1 look, every feature F1–F89 working; a Sources page with source health, a choice of how Search asks, repositories you look inside before you trust, per-source settings and Move titles; download limits, the schedule override, a Download settings sheet and a queue you can order right on the Downloads page; Search led by the series, a working app lock and household profiles, Music and theme playlists on anime; Following as a week in ink, Library as a bookshelf, Downloads as a calm river, five ready-made Home sections; History as a journal, For you as an editorial shelf, Setup fixed end to end; 17 palettes incl. Frieren / Journey and their Night variants, Akira, Akira Night; OLED; ink-tide mode flip). SeaDex is opt-in; filler data = own marks + user-added lists; code sources are WASM in signed `.enten` files (QuickJS withdrawn 6 Dec). Do not redesign mid-build.
 - Mihon compatibility (F34) is in the v0.9 spec (`docs/reference/mihon-compat.md`): shared IDs, `.tachibk` backups, repo index, tracker IDs. Enten does not run Mihon APKs. Use LISS motion components and `motion/react`. Do not add `tw-animate-css`.
 - Theme tokens live in `docs/reference/globals.css`.
 
-Open questions that only you can close are listed at the bottom of `AGENTS.md`.
+The full dated list is `docs/DECISIONS.md`. Open questions that only you can close are listed in `docs/CHANGELOG.md` (v1.9 → Open).

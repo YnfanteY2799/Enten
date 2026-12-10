@@ -18,7 +18,7 @@
 | Phase | What ships | Features | Rough size |
 |---|---|---|---|
 | **MVP** | The usable desktop app + Android beta (`ROADMAP-MVP.md`) | F1–F36 (F34's Suwayomi bridge and the finish of F36 are not MVP) | 16.5 wk planned **+ ≈ 4–5 wk** for F3 open-in-Enten (1), F35 (2.5), F36 slice (1.5) |
-| **v1.x "Season 2"** | Polish, player, remote, recap, collections, direct/script sources (`ROADMAP-POLISHED.md`, arcs 1–9) | F36 (finish), F37, F38, F39, F40, F41, **F64–F66** (Arc 4), F70 saved searches, **F71** (Arc 8), **F72** (Arc 7) | ≈ 23 wk (unchanged) |
+| **v1.x "Season 2"** | Polish, player, remote, recap, collections, direct-download and WASM sources (`ROADMAP-POLISHED.md`, arcs 1–9) | F36 (finish), F37, F38, F39, F40, F41, **F64–F66** (Arc 4), F70 saved searches, **F71** (Arc 8), **F72** (Arc 7) | ≈ 23 wk (unchanged) |
 | **Polished 1.0** | The approved feature wave (arcs 10–15 below) | F42–F63 plus the merged extensions to F7, F8, F10, F14, F25, F27, F28, F29 | ≈ 75 wk sequential; ≈ 68 wk with arc 13 in parallel |
 | **Later** | Not approved | Suwayomi bridge (F34), light novels, streaming while downloading, debrid, WASM plugins, per-source logins, custom covers, subtitle download, Kitsu list import | n/a |
 
@@ -129,7 +129,7 @@ Everything else approved is **not** in the MVP.
 
 ## 4. v1.x "Season 2" (unchanged arcs, now with feature numbers)
 
-Arc 4 *Open Workshop* now also carries **F64 DDL sources** (first: manifest-only, reuses the JSON adapter + an HTTP transfer path), then **F66 host resolvers** and **F65 script sources** (the QuickJS sandbox is the big item, ≈ 4 wk). Arc 7 adds **F72**, Arc 8 adds **F71**, and saved searches (F70) ship with Arc 1. Arc 2 *Feather-light* also **finishes F36**. Arc 5 *Silver Screen* = **F37** (the gate for F42–F47). Arc 6 *Remote Control* = **F41**. Arc 7 *Year in Review* = **F38**. Arc 8 *Shelves & Tidying* = **F39 + F40**. Details in `ROADMAP-POLISHED.md`.
+Arc 4 *Open Workshop* now also carries **F64 DDL sources** (first: manifest-only, reuses the JSON adapter + an HTTP transfer path), then **F65 WASM sources** and **F66 host resolvers** (the wasmtime host and `.enten` packages are the big item, spike first; revised docs v1.9 — QuickJS withdrawn). Arc 7 adds **F72**, Arc 8 adds **F71**, and saved searches (F70) ship with Arc 1. Arc 2 *Feather-light* also **finishes F36**. Arc 5 *Silver Screen* = **F37** (the gate for F42–F47). Arc 6 *Remote Control* = **F41**. Arc 7 *Year in Review* = **F38**. Arc 8 *Shelves & Tidying* = **F39 + F40**. Details in `ROADMAP-POLISHED.md`.
 
 
 ### 4.1 Added in docs v1.2 (suggested phases, F73–F79)
@@ -148,7 +148,7 @@ Placement **accepted** (see below). None of these touch the MVP milestones, exce
 
 Arc 7 grows from ≈ 11 d to ≈ 6.5 wk with F73, F77 and F78; if that turns out to be too much, F77's month/season views are the part that can slide to Arc 11.
 
-**Decided by Yassett on 3 Dec 2026 (docs v1.3):** the phases below are **accepted as suggested** ("yes, let's do as you suggest"): F73 SeaDex, F77 Calendar views and F78 Stats profile in **v1.x Arc 7**; F79 in **Arc 4**; F74 Season planner and F75 Franchise watch order in **Polished Arc 11**; F76 Filler/canon in **Polished Arc 12**, with the badges and the user's own marks allowed to ship earlier in v1.x. **F73 SeaDex is off by default** (opt-in). **F76 data comes from both** the user's own marks and community lists the user adds. **QuickJS (rquickjs) is approved** as the F65 sandbox. **Still open:** whether F67–F70 stay in the MVP.
+**Decided by Yassett on 3 Dec 2026 (docs v1.3):** the phases below are **accepted as suggested** ("yes, let's do as you suggest"): F73 SeaDex, F77 Calendar views and F78 Stats profile in **v1.x Arc 7**; F79 in **Arc 4**; F74 Season planner and F75 Franchise watch order in **Polished Arc 11**; F76 Filler/canon in **Polished Arc 12**, with the badges and the user's own marks allowed to ship earlier in v1.x. **F73 SeaDex is off by default** (opt-in). **F76 data comes from both** the user's own marks and community lists the user adds. **QuickJS (rquickjs) is approved** as the F65 sandbox (*withdrawn 6 Dec 2026: F65 is WASM, D-30*). **Still open:** whether F67–F70 stay in the MVP.
 
 ### 4.2 Added in docs v1.3 (RC-08, no new feature IDs)
 
@@ -175,6 +175,16 @@ Arc 7 grows from ≈ 11 d to ≈ 6.5 wk with F73, F77 and F78; if that turns out
 - **F63 Profiles** (Polished, Arc 11, unchanged): `profiles` + `profile_id` migration, Who's watching, editor, kids limits in queries, per-profile keychain entries and look. ≈ 4 d (was L).
 - **F80 Music** (new, Polished Arc 11 next to F75 / F55): AnimeThemes.moe client (opt-in), chapter and audio-match detection, More → Music, teaser, player hand-off. ≈ 2 d.
 - **F81 Theme playlists** (new, Polished Arc 11 after F80): tables, page, reorder, auto-playlists, `.m3u` export. ≈ 2 d.
+
+### 4.6 Added in docs v1.7 (RC-12)
+
+- **F82 Download controls** (MVP, part of M08 Downloads and F29): `downloads_set_limits`, pause/resume all, `bandwidth_rule_now` and the override timer, the Download settings sheet from the settings registry, queue order and live *Active at once*. ≈ 3 d. *Only download while idle* needs per-OS idle detection (≈ 1 d, can slip to v1.x). The *Direct downloads* group waits for F64/F66; per-profile values for F63.
+
+### 4.7 Added in docs v1.8 (RC-13)
+
+- **F83–F85, F89 Sources page (MVP, part of M03 Sources):** `sources_check` / `source_health` (24-row ring), `sources_try_search`, `repos_preview` + trust, Available / Update all, bulk actions in the UI. ≈ 3 d on top of the existing source list. `sources.searchMode = ordered` needs the Search merge to run sources sequentially (≈ 0.5 d).
+- **F86 per-source sheet:** language and quality preferences are MVP (they feed result ranking); preferred groups, polite rate and the permission summary are Polished (the summary needs F65's manifest permissions). ≈ 2 d.
+- **F87 Move titles, F88 Share your list (Polished):** ≈ 1.5 d together; F87 needs a per-source title match call (`sources_match_titles`).
 
 ## 5. Polished 1.0 arcs, in order
 

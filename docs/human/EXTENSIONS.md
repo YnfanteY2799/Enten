@@ -2,16 +2,16 @@
 
 *How sources get made, how a community keeps them, and where the virus check actually belongs.*
 
-> **Companion to SPEC v1.6 · RC-11 · Dec 4, 2026 · owner: Yassett Jimenez** (v1.2: the Series page shows a direct source next to torrents, F79; see §11)
+> **Companion to SPEC v1.9 · RC-13 · Dec 9, 2026 · owner: Yassett Jimenez** (v1.9: no JavaScript sources; code sources are WASM in a signed `.enten` file; you can install from a file — see §12)
 > This is the readable version of the extension model and the Safety Check. The contracts (manifest schema, repo index, CLI, WASM sketch) still live in **[SPEC-technical.md](../reference/SPEC-technical.md) §6 and §18** and **[schema/](../reference/schema/)**. When this file *refines* the spec, it says so, and [§9](#9-what-this-changes-in-the-spec) lists the sections to update.
 > Also: **[SPEC.md](SPEC.md)** · **[ROADMAP-MVP.md](ROADMAP-MVP.md)** · **[ROADMAP-POLISHED.md](ROADMAP-POLISHED.md)**
-> Agent-ready contracts and build order: **[../../AGENTS.md](../../AGENTS.md)** · `docs/reference/safety.md` · `docs/build/05-safety-check.md`
+> Agent-ready contracts and build order: **[AGENTS.md](../AGENTS.md)** · `docs/reference/safety.md` · `docs/build/05-safety-check.md`
 
 ---
 
 ## In 60 seconds
 
-**Yes, Enten can work like Mihon** — empty app, you paste a repository URL, a community (not you) maintains the catalogue. Your first source can be Nyaa (`nyaa.si`), and you do not have to keep writing the others.
+**Yes, Enten can work like Mihon** — empty app, you add a file or a repository URL, a community (not you) maintains the catalogue. Your first source can be Nyaa (`nyaa.si`), and you do not have to keep writing the others.
 
 **The one big difference:** Mihon extensions are Android APKs, which is Kotlin running with broad access to the app. Enten is a Tauri app on Windows, macOS, Linux and later Android (iOS is even stricter), so it cannot load native plugins the same way. Most sites, including Nyaa, are just a **JSON manifest** (Tier 1). Sites that need real logic later get a **sandboxed WASM module** (Tier 2). No APKs, no native code from the internet.
 
@@ -34,6 +34,8 @@
 8. [Questions you are probably asking](#8-questions-you-are-probably-asking)
 9. [What this changes in the SPEC](#9-what-this-changes-in-the-spec)
 10. [Mihon compatibility (F34)](#10-mihon-compatibility-f34)
+11. [Sites with download links](#11-sites-with-download-links-ddl-sources-wasm-sources-and-host-resolvers-v11-revised-v19)
+12. [What changed on 6–9 Dec 2026](#12-what-changed-on-69-dec-2026-docs-v19)
 
 ---
 
@@ -103,13 +105,14 @@ flowchart LR
 
 No code runs. Enten fills in the URL templates, fetches through its own rate-limited client, and parses the response. The published schema is [`schema/source-manifest.v1.json`](../reference/schema/source-manifest.v1.json).
 
-**Tier 2 — a WASM component** (*Later*, same idea as SPEC §18.9). For sites a template cannot describe. The module is a WebAssembly *component* (`enten:source@1`) and runs in [wasmtime](https://wasmtime.dev/) with the lights off:
+**Tier 2 — a WASM component** (v1.x Arc 4, after torrents work; full contract in [`enten-package.md`](../reference/enten-package.md)). It ships inside a signed **`.enten`** file. For sites a template cannot describe. The module is a WebAssembly *component* (`enten:source@1`) and runs in [wasmtime](https://wasmtime.dev/) with the lights off:
 
 - only the hosts listed in `permissions.hosts`
 - no filesystem
 - no sockets of its own — the only network call is `host.fetch`, which Enten allowlists, rate-limits and caches
 - no access to the torrent engine, the library, the keychain (except the source's own settings), or other plugins
-- fuel + memory caps (the sketch is 64 MB and 2 s of CPU per call)
+- fuel, time and memory caps (64 MB and 2 s of CPU per call by default)
+- no WASI at all: no clock, files, environment or random of its own
 
 The user sees a **permission prompt** the first time a WASM source is installed ("this source may contact `example.org`"), and again if an update adds hosts.
 
@@ -131,7 +134,8 @@ The user sees a **permission prompt** the first time a WASM source is installed 
 - The WIT world is already sketched in SPEC-technical.md §18.9 (`search`, `latest`, `probe`, plus `host.fetch` / `setting` / `log`). This document does not change that ABI; it just states the capability boundary in product language.
 - iOS is why native plugins are off the table: App Store apps cannot load extra unsigned native code, and a JIT is a problem. Tier 1 works everywhere. If WASM ever lands on iOS, it would have to be an interpreter path (Wasmtime's Pulley is the usual candidate), and that is a research item for the iOS plan, not a promise.
 - Android can run wasmtime more comfortably, but we still do not load native `.so` plugins from a repo. Same two tiers on every OS, so a source you install on your laptop is the same one on your phone.
-- `type: "extension"` already exists in the schema; the loader is what waits for the Polished phase.
+- `type: "wasm"` exists in the schema (the older name `extension` still reads as an alias); the loader waits for Milestone 17.
+- JavaScript in a sandbox (QuickJS) was the v1.1 plan for code sources. It was dropped on 6 Dec 2026: people don't trust scripts running on their machine, and one sandbox model (WASM) is easier to explain and audit.
 </details>
 
 ---
@@ -582,14 +586,14 @@ Until that pass lands, treat a conflict this way: the contracts in SPEC-technica
 
 A built-in **Create Source** wizard for non-developers is now approved as **F58** (Polished 1.0, the last arc): templates, a sandboxed click-to-pick selector tool, a live test panel, declarative output only, and no AI. Contract: [`docs/reference/polished-features.md`](../reference/polished-features.md) F58.
 
-## 11. Sites with download links: DDL sources, script sources and host resolvers (v1.1)
+## 11. Sites with download links: DDL sources, WASM sources and host resolvers (v1.1, revised v1.9)
 
 Some sites don't offer torrents. They offer **download links**: a plain `.mkv`/`.mp4`/`.cbz` file, or a link on a file host (Mega, MediaFire, Google Drive, Pixeldrain). In v1.x, Enten can use those, the Enten way:
 
 - **Download, never stream.** The file goes through the download manager (queue, pause/resume, schedule), gets the Safety Check (type, size, no executables), and lands in the same library as torrent downloads. The player and reader open it like any other file.
 - **DDL source (F64), no code.** A manifest that says where the site's list of files is and which fields to read. Same idea as the JSON source.
-- **Script source (F65), a little code, in a box.** For sites without a clean list, a source can include one small JavaScript file. It runs in a sandbox: **no access to your files or library**, only `fetch` / read HTML / return results, and **only to the domains it declares up front** (anything else is blocked and shows red in the source's Activity log). Anyone who knows a bit of JS can write one; Create Source makes the starting files and has a test console.
-- **Host resolvers (F66), shared.** The code that turns a Mega (or Pixeldrain, …) link into the actual file is its own small add-on. One community resolver works for every site that links to that host.
+- **WASM source (F65), a little code, in a box.** For sites without a clean list (like JKAnime), an extension can carry one small WebAssembly program. It runs in a sandbox: **no access to your files or library**, only `fetch` / read HTML / return results, and **only to the hosts it declares up front** (anything else is blocked and shows red in the source's Activity log). People write them with the Rust kit and the `enten-source` tool (TypeScript later); the tool makes the starting files and has a test console.
+- **Host resolvers (F66), shared.** The code that turns a Mega (or Pixeldrain, …) link into the actual file is its own small WASM add-on. One community resolver works for every site that links to that host.
 - **Same repos, same Mihon fit.** These install from the same repo format as everything else. An Aniyomi backup entry from “JKAnime (es)” maps by name + language to an Enten source called “JKAnime”.
 
 **Why this keeps Enten clean.** Enten ships with **zero** sources, of any kind. The formats are documented so people can write their own for sites they choose; the project doesn't host, list or maintain any. Yassett's own Nyaa and JKAnime sources stay **private on his machine** and are never published. That is the same posture Mihon has: an app plus a public format, with sources coming from repos users add themselves.
@@ -599,4 +603,18 @@ Some sites don't offer torrents. They offer **download links**: a plain `.mkv`/`
 
 ### 11.1 On the series page (v1.2, F79)
 
-Once a direct source matches a series, the Episodes tab gets a **Get from** switch: *Torrents (n sources)* or the direct source (RC-07 shows a private **JKAnime** script source: `#/Series/frieren?src=jkanime`). Each episode lists the host links the source returned (host · quality · size). Links whose host has no resolver installed are greyed out with *install resolver*. **Download** resolves the link through the host resolver (F66) and runs an HTTP transfer with progress in the row. The file goes through the Safety Check into the same series folder, then the row shows *In library · Play*. When torrents exist too, the note says which one auto-download prefers (`directSources.preferTorrents`). Nothing streams; Enten still ships no sources.
+Once a direct source matches a series, the Episodes tab gets a **Get from** switch: *Torrents (n sources)* or the direct source (RC-07 shows a private **JKAnime** source, labelled "script" in the prototype; read "WASM": `#/Series/frieren?src=jkanime`). Each episode lists the host links the source returned (host · quality · size). Links whose host has no resolver installed are greyed out with *install resolver*. **Download** resolves the link through the host resolver (F66) and runs an HTTP transfer with progress in the row. The file goes through the Safety Check into the same series folder, then the row shows *In library · Play*. When torrents exist too, the note says which one auto-download prefers (`directSources.preferTorrents`). Nothing streams; Enten still ships no sources.
+
+---
+
+## 12. What changed on 6–9 Dec 2026 (docs v1.9)
+
+**In one line:** no JavaScript; code sources are WASM in a signed `.enten` file; you can install a source from a file; torrents first, then JKAnime.
+
+- **Extension vs source.** An *extension* is the thing you install: a `.enten` file or a plain `.json`. A *source* is one site inside it. One extension can hold several sources.
+- **Add from a file.** On the Sources page, pick or drag a `.enten`, a `.json` manifest, a shared `enten-sources.json` list or a repository file. Enten shows what it is, who signed it and which sites it may reach; nothing installs until you confirm. Unsigned files work, behind a strong warning.
+- **Signed and pinned.** A signed `.enten` remembers its author key; an update signed by a different key is refused unless you approve it. Repos pin their key the same way (TOFU). New hosts in an update always ask again.
+- **Honest about limits.** The sandbox stops an extension from touching your files or reaching sites it did not declare. It cannot stop a bad author from misusing the sites it *did* declare, so install only from people you trust, and the sheet says so.
+- **Order.** Finish torrents (the MVP) first. Then JKAnime with WASM and direct downloads (Arc 4). Cloudflare-protected sites wait.
+
+Contract for agents: [`enten-package.md`](../reference/enten-package.md). Decisions with dates: [`DECISIONS.md`](../DECISIONS.md). Why WASM and how Mihon/Aniyomi do it: [`extensions-research.md`](../reference/extensions-research.md).

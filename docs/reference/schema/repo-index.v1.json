@@ -1,43 +1,190 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://enten.example/schema/repo-index.v1.json",
-  "title": "Enten source repository index v1 (index.min.json)",
+  "title": "Enten source repository index v1 (index.min.json / index.json)",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema", "name", "updated", "plugins"],
+  "required": [
+    "schema",
+    "name",
+    "updated",
+    "plugins"
+  ],
   "properties": {
-    "$schema": { "type": "string" },
-    "schema": { "const": 1 },
-    "name": { "type": "string", "minLength": 1, "maxLength": 60 },
-    "homepage": { "type": "string", "format": "uri" },
-    "updated": { "type": "string", "format": "date-time" },
-    "publicKey": { "type": "string", "pattern": "^ed25519:[A-Za-z0-9+/=]+$", "description": "Pinned by Enten when the repo is first added (TOFU)." },
-    "nextPublicKey": { "type": "string", "pattern": "^ed25519:[A-Za-z0-9+/=]+$", "description": "Key rotation: announce the next key; it must be present in an index signed by the current key." },
+    "$schema": {
+      "type": "string"
+    },
+    "schema": {
+      "const": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+    },
+    "homepage": {
+      "type": "string",
+      "format": "uri"
+    },
+    "updated": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "publicKey": {
+      "type": "string",
+      "pattern": "^ed25519:[A-Za-z0-9+/=]+$",
+      "description": "Pinned by Enten when the repo is first added (TOFU)."
+    },
+    "nextPublicKey": {
+      "type": "string",
+      "pattern": "^ed25519:[A-Za-z0-9+/=]+$",
+      "description": "Key rotation: announce the next key; it must be present in an index signed by the current key."
+    },
     "plugins": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "name", "version", "mode", "lang", "type", "manifest", "sha256"],
+        "required": [
+          "id",
+          "name",
+          "version",
+          "mode",
+          "lang",
+          "type",
+          "manifest",
+          "sha256"
+        ],
         "properties": {
-          "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*(\\.[a-z0-9][a-z0-9-]*)+$" },
-          "name": { "type": "string" },
-          "version": { "type": "string" },
-          "minApp": { "type": "string" },
-          "mode": { "enum": ["anime", "manga", "both"] },
-          "lang": { "type": "string" },
-          "type": { "enum": ["rss", "torznab", "json", "html", "extension"] },
-          "nsfw": { "type": "boolean", "default": false },
-          "kind": { "enum": ["torrent index", "rss bridge", "metadata"] },
-          "description": { "type": "string", "maxLength": 200 },
-          "icon": { "type": "object", "properties": { "glyph": { "type": "string" }, "hue": { "type": "integer" } } },
-          "manifest": { "type": "string", "description": "Path relative to the index URL." },
-          "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-          "deprecated": { "type": "string", "description": "Reason; Enten offers to uninstall." }
-        }
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*(\\.[a-z0-9][a-z0-9-]*)+$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "minApp": {
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "anime",
+              "manga",
+              "both"
+            ]
+          },
+          "lang": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "rss",
+              "torznab",
+              "json",
+              "html",
+              "wasm",
+              "extension"
+            ],
+            "description": "Same values as source-manifest.v1 'type'. 'extension' = deprecated name for 'wasm' (v1.9)."
+          },
+          "nsfw": {
+            "type": "boolean",
+            "default": false
+          },
+          "kind": {
+            "enum": [
+              "torrent index",
+              "rss bridge",
+              "metadata",
+              "direct download"
+            ],
+            "description": "Catalogue label shown in Available. Not the manifest's result kind (torrent | ddl)."
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "icon": {
+            "type": "object",
+            "properties": {
+              "glyph": {
+                "type": "string"
+              },
+              "hue": {
+                "type": "integer"
+              }
+            }
+          },
+          "manifest": {
+            "type": "string",
+            "description": "Path relative to the index URL."
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "package": {
+            "type": "string",
+            "description": "Path (relative to the index URL) of the signed .enten package. Required for type wasm; optional for declarative types, which may also be served as a bare manifest."
+          },
+          "packageSha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Copy of the manifest's permissions.hosts, so Available can show them before download."
+          },
+          "contentWarning": {
+            "enum": [
+              "safe",
+              "mixed",
+              "adult"
+            ]
+          },
+          "deprecated": {
+            "type": "string",
+            "description": "Reason; Enten offers to uninstall."
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "enum": [
+                    "wasm",
+                    "extension"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "package",
+                "packageSha256",
+                "hosts"
+              ]
+            }
+          }
+        ]
       }
     },
-    "signature": { "type": "string", "pattern": "^ed25519:[A-Za-z0-9+/=]+$", "description": "Over the JCS canonical form of the index without 'signature'." }
+    "signature": {
+      "type": "string",
+      "pattern": "^ed25519:[A-Za-z0-9+/=]+$",
+      "description": "Over the JCS canonical form of the index without 'signature'."
+    }
   },
-  "dependentRequired": { "signature": ["publicKey"] }
+  "dependentRequired": {
+    "signature": [
+      "publicKey"
+    ]
+  }
 }

@@ -189,9 +189,9 @@ Acceptance: import a fixture `.tachibk` whose sources share ids with the test so
 
 ### 3.3 Aniyomi anime sources that are not torrent sites (docs v1.1)
 
-Most Aniyomi anime extensions read streaming sites. Enten does not stream, but since v1.1 it has **DDL and script sources** (F64–F65, `sources.md`) that download the files such sites link to. Mapping is unchanged (§3.1): an Aniyomi “JKAnime” / `es` entry maps by **name + language** to an installed Enten source called “JKAnime” with `lang: "es"` (any kind), then by entry URL host against the source's `domains`. The Mihon id formula (§1) also applies to these sources, so a source that copies the Aniyomi name, language and `versionId` maps on step 1.
+Most Aniyomi anime extensions read streaming sites. Enten does not stream, but since v1.1 it plans **DDL and WASM sources** (F64–F65, v1.x; `sources.md`, `enten-package.md`) that download the files such sites link to. Mapping is unchanged (§3.1): an Aniyomi “JKAnime” / `es` entry maps by **name + language** to an installed Enten source called “JKAnime” with `lang: "es"` (any kind), then by entry URL host against the source's `permissions.hosts`. The Mihon id formula (§1) also applies to these sources, so a source that copies the Aniyomi name, language and `versionId` maps on step 1.
 
-Rules: the mapping never installs anything; if no Enten source matches, the entry goes to **Pick source** with “Don't have this source yet”. Episodes keep `seen` / `lastSecondSeen`. Enten does not translate Aniyomi extension code; a person writes the Enten source (the formats are public). Prototype: `#/Import?step=1` in RC-06 shows the JKAnime row.
+Rules: the mapping never installs anything; if no Enten source matches, the entry goes to **Pick source** with “Don't have this source yet”. Episodes keep `seen` / `lastSecondSeen`. Enten does not translate or run Aniyomi extension code (Kotlin/APK);  a person writes the Enten source (the formats are public). Prototype: `#/Import?step=1` in RC-06 shows the JKAnime row.
 
 ---
 
@@ -245,7 +245,7 @@ Legacy `index.min.json` array entries (when the file is a real catalogue, not th
 The Keiyoushi-style **`index.pb` / `index.json` is the remote distribution mechanism** for Enten extensions (F14). A repo maintainer can publish **one index that both apps read**:
 
 - Mihon reads `resources.apkUrl` and the APK signing key in `signingKey`. It ignores unknown fields.
-- Enten reads a new `Resources` field, **`entenUrl` (3)**, plus optional **`entenSha256` (4)** (hex sha256 of the package). `entenUrl` points at an **Enten package** (a `source-manifest.v1.json`, a DDL manifest, a script source or a host resolver — `kind` says which — or a zip of the manifest plus a later WASM module), never an APK. Enten does not download or load APKs.
+- Enten reads a new `Resources` field, **`entenUrl` (3)**, plus optional **`entenSha256` (4)** (hex sha256 of the package). `entenUrl` points at an **Enten package** (a bare `source-manifest.v1.json` — torrent or `kind: "ddl"` — or a signed `.enten` zip holding a manifest plus a WASM component for a source or a host resolver; `enten-package.md`), never an APK. Enten does not download or load APKs.
 - `sources[].id` is the shared Long from §1, so backup import and the two apps agree.
 - `contentWarning == 3` maps to Enten's `nsfw` / hide-18+ (F33).
 

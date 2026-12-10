@@ -78,7 +78,8 @@ gantt
 - [ ] Setup, all six steps, with the `SetupBackground` slot (F16); passes the RC-09 acceptance list, the RC-10 embedding rule and (M14) the F33 lock contract in `security-profiles.md` §1 (`polished-features.md` §2.10–§2.11: Continue / Open Enten work inside a sandboxed iframe; Skip reachable, scrollable stage, EN/ES live, Browse, Back/Next/reload keep choices, Mihon import option, full summary), desktop and phone
 - [ ] Sources screen: installed, browse repos, add dialog, detail sheet, empty state (F14)
 - [ ] Search with filters and source chips (F1), series matching (F2)
-- [ ] librqbit wired up and the Downloads screen (F3, F4)
+- [ ] Sources page to the RC-13 design: health, order and Search asks, repository preview + trust, Available / Update all, per-source language and quality (F83–F86, F89; `sources-page.md`)
+- [ ] librqbit wired up and the Downloads screen (F3, F4), with the F82 controls: limits, pause all, schedule sentence + override, Download settings sheet, queue order (`download-controls.md`)
 - [ ] **Safety Check (F31):** metadata-only file-list policy, quarantine folder, Defender / macOS quarantine on desktop, badges on Downloads, Settings → Safety (default Balanced)
 - [ ] **Configurable Home (F32):** per-mode boards, Customize / edit mode, local blocks, and "latest from a source" after you import one. (Tracker-filled blocks wait for Polished.)
 - [ ] **Local sources:** import a manifest file or a folder on disk; pasted RSS/Torznab still works. No public catalogue.

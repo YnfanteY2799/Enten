@@ -1,6 +1,10 @@
 # Sources and extensions — agent spec
 
-Narrative context: `docs/human/EXTENSIONS.md`. Contracts: `schema/source-manifest.v1.json`, `schema/repo-index.v1.json`, this file.
+The Sources page (health, order, repositories' trust step, per-source sheet, move titles, share list; F83–F89, v1.8) is specified in `sources-page.md`.
+
+Narrative context: `docs/human/EXTENSIONS.md`. Contracts: `schema/source-manifest.v1.json`, `schema/repo-index.v1.json`, this file, and **`enten-package.md`** (the `.enten` package, the WASM tier and install-from-file; v1.9).
+
+**Words (D-37):** an *extension* is what the user installs (a `.enten` file or a bare `.json` manifest); a *source* is one site inside it. **What is built** (see `../STATUS.md`): Tier 1 manifests, local import, feeds, local and signed remote repos. Everything about `ddl`, `wasm`, `.enten` and install-from-file below is planned.
 
 
 ## Local import (MVP, first-class)
@@ -22,7 +26,7 @@ Remote catalogues use a Keiyoushi-style **`index.pb`** (gzip protobuf) or `index
 
 - Enten ships with **zero** sources. MUST NOT vendor `community.nyaa-si.json` or any other live index into the app binary or default settings.
 - `community.nyaa-si.json` in `schema/examples/` is a **community example** for tests and docs only. Tests MUST load it as a fixture the user could have installed, not as a built-in.
-- Manifest types in the MVP (Tier 1): `rss`, `torznab`, `json`, `html`. Type `extension` (WASM) is parsed and rejected with `minApp` / "not supported yet" until Milestone 17.
+- Manifest types in the MVP (Tier 1): `rss`, `torznab`, `json`, `html`. Type **`wasm`** (Tier 2) is parsed and rejected with "not supported yet" until Milestone 17. The older name `extension` is a deprecated alias of `wasm`: accept it on read, never write it (the code still uses `extension` until the v1.9 rename; `CHANGELOG.md` → v1.9 → *Code follow-up*).
 - All HTTP from adapters goes through one rate-limited client (`limits.rps`, default 1 req/s per host, Enten clamps internet hosts to ≤ 1 unless the user raises it). Redirects to a host not in `permissions.hosts` (default: host of `endpoints.base`) MUST fail.
 - Search: fan out to every **enabled** source that applies to the current mode (`mode === current` OR `mode === "both"`), 4 s timeout per source, 6 s overall, late results stream on `enten:search-results`. Dedupe by lower-case v1 infohash. Keep the best seeder count; `trusted = any`. Rank: match, trusted, seeders, source priority, newest.
 
@@ -60,9 +64,13 @@ File: `schema/examples/community.nyaa-si.json`.
 - Adding any repo MUST show a third-party warning (Mihon-style): Enten does not review or endorse it.
 - Refresh on launch and every 24 h. Semver updates; new `hosts` or `settings` need confirmation. `minApp` too new → "Needs Enten x.y". `deprecated` offers uninstall.
 
-## WASM (Milestone 17 only)
+## Install from a file (MVP addition, D-38)
 
-See SPEC-technical.md §18.9. wasmtime, `enten:source@1`, 64 MB, 2 s CPU, `host.fetch` only, no filesystem, no torrent engine. Permission prompt on install and when hosts grow.
+The user can pick or drag a file onto the Sources page: a `.json` manifest, an `enten-sources.json` list (F88 share), a repo index (`index.min.json` / `index.json`) or a `.enten` package. Every path runs `sources_read_file` → the preview / permission sheet → `sources_install_package` (`enten-package.md` §5, §7). In the MVP only Tier 1 content installs; a `.enten` holding `source.wasm` shows "Needs a later Enten" until Milestone 17.
+
+## WASM (Tier 2, Milestone 17 only)
+
+Full contract: `enten-package.md` §4. wasmtime components, no WASI, host functions only (`fetch` limited to declared hosts, `html`, `json`, `log`, settings), fuel + epoch + 64 MB memory limits, compiled on the user's machine. A WASM source never touches files, the torrent engine or the library. Permission sheet on install and whenever `hosts` grow.
 
 ## Rust module sketch
 
@@ -80,61 +88,35 @@ impl SourceEngine {
 
 Health (every 15 min, last 24 probes): OK = p50 < 600 ms and no errors; Slow = p50 ≥ 600 ms or a recent timeout; Failing = last 3 failed. Never auto-disable a failing source.
 
-## Direct-download and script sources (v1.x · F64–F66, docs v1.1)
+## Direct-download sources (v1.x · F64, F66; revised in docs v1.9)
 
-Enten is **download-first**. These source kinds exist so a site that offers *download links* (not torrents) can feed the same library. Nothing here streams. Enten still ships **zero** sources of any kind, and the project never publishes or maintains public ones (Yassett keeps a private Nyaa and a private JKAnime source on his own machine; neither is bundled, published or referenced by URL in the app).
+Enten is **download-first**. Direct-download (DDL) sources exist so a site that offers *download links* (not torrents) can feed the same library. Nothing here streams. Enten still ships **zero** sources of any kind, and the project never publishes or maintains public ones (Yassett keeps a private Nyaa and a private JKAnime source on his own machine; neither is bundled, published or referenced by URL in the app or docs).
 
-### Kinds
+Order (D-35): finish torrents first, then JKAnime-style direct downloads in v1.x Arc 4.
 
-| `kind` | Code? | What it returns | Phase |
+### Two ways to build a DDL source
+
+| Tier | Manifest | Code? | When to use |
 |---|---|---|---|
-| `rss` `torznab` `json` `html` | no | magnets / `.torrent` | MVP (unchanged) |
-| **`ddl`** | no | episode/chapter **file links**: a direct `https://…/file.mkv|.mp4|.cbz` or a file-host URL | v1.x (first wave, F64) |
-| **`script`** | sandboxed JS | the same results as `ddl`, for sites without a machine-readable index | v1.x (second wave, F65) |
-| **`resolver`** | sandboxed JS | turns one file-host link into a downloadable URL (+ headers, size, checksum if known) | v1.x (F66) |
+| 1 | `type: "json"` or `"html"` + `kind: "ddl"` | no | the site has a JSON index or simple HTML where selectors find the links |
+| 2 | `type: "wasm"` + `kind: "ddl"` in a `.enten` | sandboxed WASM | the site needs steps (search page → episode page → mirror list), e.g. JKAnime |
 
-### DDL manifest (`kind: "ddl"`, F64)
+`kind` defaults to `torrent`. A `ddl` result is a list of file links instead of a magnet.
 
-Declarative, like the JSON adapter, but the item fields are links instead of magnets.
+### DDL manifest (Tier 1, F64)
 
-```json
-{
-  "id": "user.example-ddl", "name": "Example DDL", "mode": "anime", "lang": "en",
-  "kind": "ddl", "version": "1.0.0",
-  "domains": ["files.example"],
-  "index": "https://files.example/enten-index.json",
-  "search": { "url": "https://files.example/search.json?q={query}" },
-  "fields": { "title": "$.items[*].title", "episode": "$.items[*].ep", "links": "$.items[*].files" },
-  "hosts": ["direct", "mediafire"]
-}
-```
+Example: `schema/examples/ddl.json`. The manifest maps `fields.link` (and optionally `episode`, `quality`, `size`) instead of `magnet`. Each link the host receives is `{ host, url, quality?, size?, sha256? }`; `host` names a resolver (`direct` is built in).
 
-- `domains` is the network allow-list (replaces `permissions.hosts` for these kinds). A redirect or request outside it fails with `NetworkDenied` and is logged in the F14 audit.
-- Each link is `{ host, url, quality?, size?, sha256? }`. `host` names a resolver id (`direct` is built in).
-- Example file: `schema/examples/ddl.json`.
+- `permissions.hosts` is the network allow-list. A request or redirect outside it fails with `fetch_denied` and is logged in the F14 audit.
+- Logins, captchas and Cloudflare challenges are **not supported** (D-36). A site that needs them stays unsupported for now.
 
-### Script sources (`kind: "script"`, F65)
+### DDL with WASM (Tier 2)
 
-One ES module, `source.js`, next to a manifest block (or exported as `manifest`). It runs in **QuickJS (rquickjs) in a separate worker process**, one context per source:
+Example manifest: `schema/examples/wasm-ddl.json`. Exports `search`, `latest`, `episodes`, `links` (`enten-package.md` §4). Results are untrusted data: the host validates them, maps them to series with F2 matching, and the module never sees the library, settings of other sources or history.
 
-- **No filesystem, no process, no eval of fetched code, no timers beyond the call budget.** 64 MB heap, 10 s per call, 4 concurrent fetches.
-- **API (the whole surface):**
+### Host resolvers (F66)
 
-| Call | Notes |
-|---|---|
-| `enten.fetch(url, { method, headers, body })` | Only `GET`/`POST` to a host in `manifest.domains`. Goes through the shared rate-limited client (`limits.rps`, default 1/s per host). Cookies are per source, in memory, cleared on restart. |
-| `enten.html(text)` | Parsed, read-only DOM: `querySelector(All)`, `.text`, `.attr(name)`. No script execution. |
-| `enten.json(text)` | Safe parse. |
-| `enten.log(...args)` | To the source log (Settings → Logs). Never sent anywhere. |
-
-- **Exports:** `search(query, page)` → `{ results: [{ title, url, episode?, cover? }] }`; `latest(page)` (optional); `episode(url)` → `{ links: [{ host, url, quality?, size? }] }`.
-- **Results are untrusted data.** The host maps them to series with F2 matching; the script never sees the library, settings, other sources or the user's history.
-- Logins, captchas and Cloudflare challenges are **not supported** (no browser, no WebView). A site that needs them stays unsupported.
-- Example file: `schema/examples/script-source.js`. Create Source (F58) can scaffold either kind (`#/Sources/Direct?tab=new`).
-
-### Host resolvers (`kind: "resolver"`, F66)
-
-Separate installable add-ons, **shared by every source**: one community Mega resolver serves every site that links to Mega. Same sandbox and declared-`domains` rule. Export: `resolve(url)` → `{ url, headers?, filename?, size?, sha256?, expiresAt? }`. Built in: `direct` (plain HTTPS with range requests). Others (Mega, MediaFire, Google Drive public links, Pixeldrain…) come from repos the user adds. A resolver receives only the link it must resolve.
+A resolver turns a file-host page (Mega, MediaFire, Pixeldrain…) into a downloadable URL. Built in: `direct` (plain HTTPS with range requests). Other resolvers are **WASM extensions** with the `resolve(url)` export and their own host list, shared by every source; they come only from repos or files the user adds. (Before v1.9 they were planned as JavaScript; that plan is withdrawn, D-30.)
 
 ### Downloading (HTTP transfers)
 
@@ -142,4 +124,4 @@ Separate installable add-ons, **shared by every source**: one community Mega res
 
 ### Distribution and Mihon fit
 
-DDL, script and resolver packages install from the **same repo formats** (`index.pb` with `entenUrl`, or a local `index.min.json`), with `kind` on each package. Aniyomi backup mapping (mihon-compat §3.3) matches an Aniyomi source like “JKAnime (es)” to an installed Enten source of the same name + language, so the private JKAnime source maps automatically.
+DDL, WASM and resolver extensions install from the **same repo formats** (`index.pb` with `entenUrl`, or a local `index.min.json`), with `type` and `kind` on each entry (`wasm` entries carry `package`, `packageSha256` and `hosts`). Aniyomi backup mapping (mihon-compat §3.3) matches an Aniyomi source like “JKAnime (es)” to an installed Enten source of the same name + language, so the private JKAnime source maps automatically.

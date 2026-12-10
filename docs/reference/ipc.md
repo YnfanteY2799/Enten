@@ -16,6 +16,10 @@ pub struct IpcError { pub code: String, pub message: String, #[serde(skip_serial
 
 Do not expose raw `sqlx` or `reqwest` errors to the UI.
 
+### What is registered today (checked 9 Dec 2026, HEAD `55cd5e6`)
+
+33 commands are registered in `src-tauri/src/lib.rs`: `settings_get`, `settings_set`, `backup_export`, `backup_import`, `parse_title`, `repos_list`, `repos_add`, `repos_remove`, `repos_refresh`, `sources_list`, `sources_add_feed`, `sources_import_manifest`, `sources_add_local_repo`, `sources_watch_local`, `sources_test`, `sources_install`, `sources_remove`, `sources_set_enabled`, `sources_reorder`, `sources_update_settings`, `search_query`, `search_cancel`, `torrent_add`, `torrent_inspect`, `torrent_list`, `torrent_pause`, `torrent_resume`, `torrent_remove`, `torrent_reorder`, `torrent_set_files`, `intake_list`, `intake_confirm`, `intake_reject`. Every other command below is **planned**; rows marked *planned* in the Sources table belong to the Sources page (F83–F89) or to install-from-file (v1.9). When code and this file disagree on a built command, the code is the source of truth: fix this file.
+
 ---
 
 ## Commands
@@ -40,7 +44,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | Command | Args | Result | Milestone |
 |---|---|---|---|
 | `repos_list` | none | `Repo[]` | 03 |
-| `repos_add` | `{ url: string; confirmUnsigned?: boolean }` | `Repo` | 03 |
+| `repos_add` | `{ url: string; confirmUnsigned?: boolean }` (built). F85 adds the trust tick on the UI side: the UI calls `repos_preview` first and only calls `repos_add` after the user ticks trust; no extra arg is needed | `Repo` | 03 |
 | `repos_remove` | `{ url: string }` | `{ ok: true }` | 03 |
 | `repos_refresh` | `{ url?: string }` | `Repo[]` | 03 |
 | `sources_list` | `{ mode?: Mode }` | `Source[]` | 03 |
@@ -53,7 +57,23 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `sources_remove` | `{ id: string }` | `{ ok: true }` | 03 |
 | `sources_set_enabled` | `{ id: string; enabled: boolean }` | `Source` | 03 |
 | `sources_reorder` | `{ mode: Mode; ids: string[] }` | `Source[]` | 03 |
+| `sources_check` *(planned)* | `{ ids: string[]; timeoutSec?: number }` | `SourceHealth[]` (also emits `source_health`; F83, v1.8) | 03 |
+| `sources_try_search` *(planned)* | `{ id: string; query: string }` | `{ ok: boolean; ms: number; total: number; items: { name: string; group: string; quality: string; size: string }[]; error?: string }` (F83) | 03 | 03 |
+| `sources_health` *(planned)* | `{ mode: Mode }` | `{ id: string; history: number[]; lastError?: string; checkedAt: number }[]` (F83) | 03 |
+| `sources_set_prefs` *(planned)* | `{ id: string; prefs: SourcePrefs }` | `SourcePrefs` (F84, F86) | 03 |
+| `sources_match_titles` *(planned)* | `{ mode: Mode; from: string; to: string }` | `{ seriesId: number; found: boolean }[]` (F87) | 03 |
+| `sources_move_titles` *(planned)* | `{ mode: Mode; from: string; to: string; seriesIds: number[] }` | `{ moved: number; skipped: number[] }` (F87) | 03 |
+| `sources_export` *(planned)* | `{}` | `Exported` (`format: "enten-sources"`, no secrets; F88) | 03 |
+| `sources_import_read` *(planned)* | `{ text: string }` | `ImportRead` (F88) | 03 |
+| `sources_import_apply` *(planned)* | `{ data: Exported; pick: string[]; replace: boolean }` | `{ added: number; updated: number }` (F88) | 03 |
+| `sources_update_all` *(planned)* | `{ mode: Mode }` | `{ updated: number; waitingForApproval: string[] }` (F85) | 03 |
+| `repos_preview` *(planned)* | `{ url: string }` | `RepoPreview` (F85) | 03 |
+| `repos_set_auto_update` *(planned)* | `{ url: string; auto: boolean }` | `Repo` (F85) | 03 |
+| `repos_check_updates` *(planned)* | `{}` | `{ mode: Mode; id: string; from: string; to: string }[]` (F85) | 03 |
 | `sources_update_settings` | `{ id: string; settings: Record<string, unknown> }` | `Source` | 03 |
+| `sources_read_file` *(planned, v1.9)* | `{ path: string }` | `InstallPreview` (`kind: "package" \| "manifest" \| "list" \| "index"`, entries, signer, hosts, warnings); reads only, installs nothing | 03 (Tier 1) / 17 (`.enten` with WASM) |
+| `sources_install_package` *(planned, v1.9)* | `{ path: string; pick?: string[]; acceptUnsigned?: boolean }` | `Source[]` | 03 / 17 |
+| `sources_permissions` *(planned, v1.9)* | `{ id: string }` | `{ tier: 1 \| 2; hosts: string[]; signer?: string; unsigned: boolean }` (F86 summary) | 03 |
 | `search_query` | `{ mode: Mode; query: string; filters: SearchFilters }` | `SearchHandle` | 03 / 07 |
 | `search_cancel` | `{ handle: string }` | `{ ok: true }` | 03 |
 
@@ -71,6 +91,9 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `torrent_remove` | `{ id: number; deleteFiles: boolean }` | `{ ok: true }` | 04 |
 | `torrent_reorder` | `{ ids: number[] }` | `Torrent[]` | 04 |
 | `torrent_set_files` | `{ id: number; selected: number[] }` | `Torrent` | 04 / 05 |
+| `intake_list` | none | `IntakeItem[]` (F3 open-in-Enten / drop-folder items waiting for a decision) | 04 |
+| `intake_confirm` | `{ id: number }` | `Torrent` (inspects + adds through the normal queue, marks the item `added`) | 04 |
+| `intake_reject` | `{ id: number }` | `IntakeItem` | 04 |
 
 `torrent_inspect` is metadata-only (`list_only`). The Safety Check runs on this result before `torrent_add` unless `settings.safety.level === "off"` (files are still never auto-executed).
 
