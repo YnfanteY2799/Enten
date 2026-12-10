@@ -121,16 +121,32 @@ pub async fn list(db: &Db) -> Result<Vec<Torrent>, IpcError> {
     rows_to_torrents(db, rows).await
 }
 
+/// Identity of a torrent that holds a backend slot. The 1 Hz stats tick only
+/// needs these columns; file rows are loaded when a download actually finishes.
+pub struct ActiveRef {
+    pub id: i64,
+    pub infohash: String,
+    pub state: TorrentState,
+}
+
 /// Torrents that hold a backend slot: downloading or seeding.
-pub async fn list_active(db: &Db) -> Result<Vec<Torrent>, IpcError> {
+pub async fn list_active(db: &Db) -> Result<Vec<ActiveRef>, IpcError> {
     let rows = sqlx::query(
-        "SELECT id, infohash, name, state, save_path, queue_pos, size_bytes, done_bytes, error, added_at, completed_at \
-         FROM torrents WHERE state IN ('downloading','seeding') ORDER BY id ASC",
+        "SELECT id, infohash, state FROM torrents WHERE state IN ('downloading','seeding') ORDER BY id ASC",
     )
     .fetch_all(&db.reader)
     .await
     .map_err(db_err)?;
-    rows_to_torrents(db, rows).await
+    let mut out = Vec::with_capacity(rows.len());
+    for row in rows {
+        let state: String = row.try_get("state").map_err(db_err)?;
+        out.push(ActiveRef {
+            id: row.try_get("id").map_err(db_err)?,
+            infohash: row.try_get("infohash").map_err(db_err)?,
+            state: TorrentState::parse(&state)?,
+        });
+    }
+    Ok(out)
 }
 
 /// How many active download slots are in use (seeding does not count).

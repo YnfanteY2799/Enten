@@ -422,16 +422,20 @@ impl TorrentEngine {
             let Some(stats) = self.backend.stats(&t.infohash) else {
                 continue;
             };
-            items.push(stats_item(t, &stats));
+            items.push(stats_item(t.id, t.state, &stats));
             if stats.finished && t.state == TorrentState::Downloading {
-                finished.push((t.clone(), stats.total_bytes));
+                finished.push((t.id, stats.total_bytes));
             }
         }
         if !items.is_empty() {
             let _ = app.emit("enten:torrent-stats", json!({ "items": items }));
         }
         if !finished.is_empty() {
-            for (torrent, total) in finished {
+            for (id, total) in finished {
+                let torrent = persist::get(db, id).await?;
+                if torrent.state != TorrentState::Downloading {
+                    continue;
+                }
                 self.complete(app, db, &torrent, total).await?;
             }
             let max_active = app
@@ -563,7 +567,7 @@ impl TorrentEngine {
     }
 }
 
-fn stats_item(torrent: &Torrent, stats: &BackendStats) -> TorrentStats {
+fn stats_item(id: i64, state: TorrentState, stats: &BackendStats) -> TorrentStats {
     let done_fraction = if stats.total_bytes > 0 {
         (stats.progress_bytes as f64 / stats.total_bytes as f64).clamp(0.0, 1.0)
     } else {
@@ -576,8 +580,8 @@ fn stats_item(torrent: &Torrent, stats: &BackendStats) -> TorrentStats {
         None
     };
     TorrentStats {
-        id: torrent.id,
-        state: torrent.state,
+        id,
+        state,
         progress_bytes: stats.progress_bytes,
         total_bytes: stats.total_bytes,
         uploaded_bytes: stats.uploaded_bytes,
