@@ -179,7 +179,10 @@ impl TorrentEngine {
         };
         let source = AddSource::from_args(magnet, torrent_path)?;
         if let AddSource::Magnet(m) = &source {
-            magnet::validate_magnet(m)?;
+            let hash = magnet::infohash_from_magnet(m)?;
+            if let Some(existing) = persist::get_by_infohash(db, &hash).await? {
+                return reuse_existing(self, &source, existing).await;
+            }
         }
         let mut meta = self.backend.inspect(&source).await?;
 
@@ -223,22 +226,8 @@ impl TorrentEngine {
         let (id, state, paused) = {
             let _gate = self.gate.lock().await;
             if let Some(existing) = persist::get_by_infohash(db, &meta.infohash).await? {
-                if self.backend.contains(&existing.infohash) || !state_needs_backend(existing.state) {
-                    return Ok(existing);
-                }
-                let paused = !matches!(existing.state, TorrentState::Downloading | TorrentState::Seeding);
-                let indexes: Vec<usize> = existing
-                    .files
-                    .iter()
-                    .filter(|f| f.selected)
-                    .map(|f| f.index as usize)
-                    .collect();
-                let output = PathBuf::from(&existing.save_path);
                 drop(_gate);
-                self.backend
-                    .add(&source, &meta, &output, Some(indexes), paused)
-                    .await?;
-                return Ok(existing);
+                return reuse_existing(self, &source, existing).await;
             }
             let active = persist::count_active(db).await?;
             let (state, paused, queue_pos) = if active < max_active {
@@ -705,6 +694,37 @@ async fn safety_settings(app: &AppHandle) -> (Mode, Safety) {
         Some(store) => store.get().await.ok().map_or_else(default_safety, |s| (s.mode, s.safety)),
         None => default_safety(),
     }
+}
+
+async fn reuse_existing(
+    engine: &TorrentEngine,
+    source: &AddSource,
+    existing: Torrent,
+) -> Result<Torrent, IpcError> {
+    let _gate = engine.gate.lock().await;
+    if engine.backend.contains(&existing.infohash) || !state_needs_backend(existing.state) {
+        return Ok(existing);
+    }
+    let paused = !matches!(existing.state, TorrentState::Downloading | TorrentState::Seeding);
+    let indexes: Vec<usize> = existing
+        .files
+        .iter()
+        .filter(|file| file.selected)
+        .map(|file| file.index as usize)
+        .collect();
+    let output = PathBuf::from(&existing.save_path);
+    let meta = TorrentMetadata {
+        infohash: existing.infohash.clone(),
+        name: existing.name.clone(),
+        total_bytes: existing.size_bytes.unwrap_or(0),
+        files: existing.files.clone(),
+    };
+    drop(_gate);
+    engine
+        .backend
+        .add(source, &meta, &output, Some(indexes), paused)
+        .await?;
+    Ok(existing)
 }
 
 fn state_needs_backend(state: TorrentState) -> bool {
