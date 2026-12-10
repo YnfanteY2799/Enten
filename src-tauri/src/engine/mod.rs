@@ -28,7 +28,8 @@ use tokio::sync::Mutex;
 
 use crate::db::Db;
 use crate::error::IpcError;
-use crate::settings::{Downloads, Mode, SettingsStore};
+use crate::safety::{self, SafetyReport, TrustFlags};
+use crate::settings::{Downloads, Mode, Safety, SafetyLevel, SettingsStore};
 
 use self::live::LiveBackend;
 use self::types::{AddSource, BackendStats};
@@ -150,7 +151,7 @@ impl TorrentEngine {
         self.backend.inspect(&source).await
     }
 
-    /// Adds a torrent: persists it, then either starts it or queues it by `max_active`.
+    /// Adds a torrent: runs pre-download Safety Check, persists it, then either starts it or queues it.
     pub async fn add(
         &self,
         app: Option<&AppHandle>,
@@ -160,6 +161,13 @@ impl TorrentEngine {
         torrent_path: Option<String>,
         file_indexes: Option<Vec<usize>>,
     ) -> Result<Torrent, IpcError> {
+        let (mode, level) = match app.and_then(|a| a.try_state::<SettingsStore>()) {
+            Some(store) => match store.get().await {
+                Ok(s) => (s.mode, s.safety.level),
+                Err(_) => (Mode::Anime, SafetyLevel::Balanced),
+            },
+            None => (Mode::Anime, SafetyLevel::Balanced),
+        };
         let source = AddSource::from_args(magnet, torrent_path)?;
         if let AddSource::Magnet(m) = &source {
             magnet::validate_magnet(m)?;
@@ -173,17 +181,63 @@ impl TorrentEngine {
             return Ok(existing);
         }
 
-        // Apply the requested file selection before persisting / sizing.
-        if let Some(indexes) = &file_indexes {
+        // Pre-download Safety Check always runs here; callers never supply a report.
+        let report = safety::evaluate(&meta, mode, level, TrustFlags::default());
+
+        if let Some(app) = app {
+            let _ = app.emit("enten:safety-status", &report);
+        }
+
+        if report.blocked {
+            for f in &report.files {
+                if f.decision == safety::PreDecision::Block {
+                    let _ = safety::record_event(
+                        db,
+                        Some(&meta.infohash),
+                        None,
+                        None,
+                        Some(&f.path),
+                        "pre_download",
+                        "block",
+                        f.reason.as_deref(),
+                        None,
+                    )
+                    .await;
+                }
+            }
+            return Err(IpcError::new(
+                "safety_blocked",
+                "torrent blocked by Safety Check",
+            ));
+        }
+
+        // Apply file selection: explicit `file_indexes` if provided, otherwise SafetyReport's `selected`.
+        let effective_indexes: Option<Vec<usize>> = if let Some(indexes) = &file_indexes {
             let wanted: HashSet<usize> = indexes.iter().copied().collect();
             for f in &mut meta.files {
                 f.selected = wanted.contains(&(f.index as usize));
             }
-        }
+            Some(indexes.clone())
+        } else {
+            let selected_set: HashSet<u32> = report
+                .files
+                .iter()
+                .filter(|f| f.selected)
+                .map(|f| f.index)
+                .collect();
+            let mut chosen = Vec::new();
+            for f in &mut meta.files {
+                f.selected = selected_set.contains(&f.index);
+                if f.selected {
+                    chosen.push(f.index as usize);
+                }
+            }
+            Some(chosen)
+        };
 
         let needed = MetaFile::selected_bytes(&meta.files);
         disk::check_space(&self.app_data, needed)?;
-        let save_path = disk::incomplete_dir(&self.app_data, &meta.infohash);
+        let save_path = disk::quarantine_dir(&self.app_data, &meta.infohash);
 
         let active = persist::count_active(db).await?;
         let (state, paused, queue_pos) = if active < max_active {
@@ -203,9 +257,26 @@ impl TorrentEngine {
         let save_path_str = save_path.to_string_lossy();
         let id = persist::insert(db, &meta, magnet_str, save_path_str.as_ref(), state, queue_pos).await?;
         persist::insert_files(db, id, &meta.files).await?;
+        safety::save_file_decisions(db, id, &report.files).await?;
+        for f in &report.files {
+            if f.decision != safety::PreDecision::Allow {
+                let _ = safety::record_event(
+                    db,
+                    Some(&meta.infohash),
+                    Some(id),
+                    None,
+                    Some(&f.path),
+                    "pre_download",
+                    f.decision.as_str(),
+                    f.reason.as_deref(),
+                    None,
+                )
+                .await;
+            }
+        }
 
         self.backend
-            .add(&source, &meta, &save_path, file_indexes, paused)
+            .add(&source, &meta, &save_path, effective_indexes, paused)
             .await?;
 
         let torrent = persist::get(db, id).await?;
@@ -361,7 +432,7 @@ impl TorrentEngine {
         }
         if !finished.is_empty() {
             for (torrent, total) in finished {
-                self.complete(Some(app), db, &torrent, total).await?;
+                self.complete(app, db, &torrent, total).await?;
             }
             let max_active = app
                 .state::<SettingsStore>()
@@ -374,21 +445,78 @@ impl TorrentEngine {
         Ok(())
     }
 
-    /// ponytail: M04 stops seeding on completion so the folder can be moved
-    /// safely into staging. Seed ratio/hours and the real library rename +
-    /// move are later milestones (M08); the `seeding` state stays unused here.
-    async fn complete(
+    /// Runs post-download Safety Check (magic bytes + OS scan) on a torrent's
+    /// quarantined files. On pass, stages to `completed` and emits
+    /// `enten:download-completed`; on fail, the row goes to `error` as `safety: <reason>`.
+    pub async fn scan_torrent(
         &self,
         app: Option<&AppHandle>,
         db: &Db,
-        torrent: &Torrent,
-        total: i64,
-    ) -> Result<(), IpcError> {
-        let _ = self.backend.remove(&torrent.infohash, false).await;
-        disk::stage_completed(&self.app_data, &torrent.infohash)?;
-        persist::set_completed(db, torrent.id, total).await?;
+        torrent_id: i64,
+        mode: Mode,
+        safety_cfg: &Safety,
+    ) -> Result<SafetyReport, IpcError> {
+        let torrent = persist::get(db, torrent_id).await?;
+        let root = disk::quarantine_dir(&self.app_data, &torrent.infohash);
+        let (fail_reason, report) =
+            safety::scan_torrent_files(db, &torrent, &root, mode, safety_cfg).await?;
+
+        if let Some(app) = app {
+            let _ = app.emit("enten:safety-status", &report);
+        }
+
+        match fail_reason {
+            None => {
+                disk::stage_completed(&self.app_data, &torrent.infohash)?;
+                persist::update_state(db, torrent.id, TorrentState::Completed, None).await?;
+                if let Some(app) = app {
+                    let _ = app.emit(
+                        "enten:download-completed",
+                        json!({ "id": torrent.id, "unitIds": Vec::<i64>::new() }),
+                    );
+                }
+            }
+            Some(reason) => {
+                let error = format!("safety: {reason}");
+                persist::update_state(db, torrent.id, TorrentState::Error, Some(error)).await?;
+            }
+        }
+
         let done = persist::get(db, torrent.id).await?;
-        self.emit_event(app, &done, "completed");
+        self.emit_event(app, &done, if report.blocked { "error" } else { "completed" });
+        Ok(report)
+    }
+
+    /// ponytail: M04/M05 stop seeding on completion. The Safety scan runs in a
+    /// background task so the 1 Hz stats loop and queue promotion never wait on
+    /// Defender. Seed ratio/hours and the real library move are M08.
+    async fn complete(&self, app: &AppHandle, db: &Db, torrent: &Torrent, total: i64) -> Result<(), IpcError> {
+        let _ = self.backend.remove(&torrent.infohash, false).await;
+        persist::set_completed(db, torrent.id, total).await?;
+        let engine = self.clone();
+        let (app, db, id) = (app.clone(), db.clone(), torrent.id);
+        tauri::async_runtime::spawn(async move {
+            let loaded = match app.try_state::<SettingsStore>() {
+                Some(store) => store.get().await.ok(),
+                None => None,
+            };
+            let (mode, safety_cfg) = loaded.map_or_else(
+                || {
+                    (
+                        Mode::Anime,
+                        Safety {
+                            level: SafetyLevel::Balanced,
+                            scan_enabled: true,
+                            blocklist_urls: Vec::new(),
+                        },
+                    )
+                },
+                |s| (s.mode, s.safety),
+            );
+            if let Err(e) = engine.scan_torrent(Some(&app), &db, id, mode, &safety_cfg).await {
+                tracing::warn!(error = %e.message, "safety scan failed");
+            }
+        });
         Ok(())
     }
 
