@@ -1,10 +1,9 @@
-import { heroEyebrow } from "../utils/sourcesSummary.ts";
+import { heroEyebrow, type SearchAsks, type SourceEntry, type SourcesSummary } from "../utils/index.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import SourcesKoi from "./SourcesKoi.tsx";
 import StatusCard from "./StatusCard.tsx";
 import HeroTitle from "./HeroTitle.tsx";
 
-import type { SearchAsks, SourceEntry, SourcesSummary } from "../utils/types.ts";
 import type { ReactNode } from "react";
 
 type SourcesHeroProps = {

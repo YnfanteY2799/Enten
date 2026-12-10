@@ -1,6 +1,6 @@
 import { cn } from "@/utils/functions/helpers.ts";
 
-import type { SourceTone } from "../utils/types.ts";
+import type { SourceTone } from "../utils/index.ts";
 import type { ReactNode } from "react";
 
 const DOT_CLASS: Record<SourceTone, string> = {

@@ -1,15 +1,14 @@
+import { sourceTone, type SearchAsks, type SourceEntry, type SourceTone, type SourcesSummary } from "../utils/index.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import { sourceTone } from "../utils/sourcesSummary.ts";
 import SearchAsksChoice from "./SearchAsksChoice.tsx";
 import HealthDot from "./HealthDot.tsx";
 
-import type { SearchAsks, SourceEntry, SourceTone, SourcesSummary } from "../utils/types.ts";
 import type { ReactNode } from "react";
 
 type StatusCardProps = {
-	sources: ReadonlyArray<SourceEntry>;
-	summary: SourcesSummary;
 	searchAsks: SearchAsks;
+	summary: SourcesSummary;
+	sources: ReadonlyArray<SourceEntry>;
 	onSearchAsksChange: (next: SearchAsks) => void;
 };
 

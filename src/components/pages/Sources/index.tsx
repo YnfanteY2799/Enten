@@ -1,16 +1,13 @@
+import { PAGE_HOST, PAGE_ITEM, summarize, type SearchAsks, type SourceEntry, type SourcesTab } from "./utils/index.ts";
 import { useLayout } from "@/components/providers/MainAppProvider/utils/useLayout.ts";
-import { PAGE_HOST, PAGE_ITEM } from "./utils/sourcesMotion.ts";
 import { sourcesListOptions } from "@/api/Sources/index.ts";
 import { useMemo, useState, type ReactNode } from "react";
-import { summarize } from "./utils/sourcesSummary.ts";
 import SourcesHeader from "./parts/SourcesHeader.tsx";
 import SourcesTabs from "./parts/SourcesTabs.tsx";
 import SourcesHero from "./parts/SourcesHero.tsx";
 import { AnimatePresence, m } from "motion/react";
 import { useQuery } from "@tanstack/react-query";
 import StartGuide from "./parts/StartGuide.tsx";
-
-import type { SearchAsks, SourceEntry, SourcesTab } from "./utils/types.ts";
 
 /**
  * Sources page: where releases come from. Installed, available and repository sources, plus how Search asks them.

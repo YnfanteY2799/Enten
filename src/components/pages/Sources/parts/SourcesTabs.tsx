@@ -4,7 +4,7 @@ import EmptyState from "./EmptyState.tsx";
 import LegalNote from "./LegalNote.tsx";
 
 import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
-import type { SourcesTab } from "../utils/types.ts";
+import type { SourcesTab } from "../utils/index.ts";
 import type { ReactNode } from "react";
 
 type SourcesTabsProps = {

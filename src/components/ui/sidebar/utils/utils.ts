@@ -2,8 +2,8 @@ import type { ComponentType, ReactNode } from "react";
 
 // Types
 
-export type Mode = "anime" | "manga";
 export type Hemisphere = "north" | "south";
+export type Mode = "anime" | "manga";
 
 /** `more` is RC-12's unlabeled second group (Calendar … Music); it and `connections` render as smaller rows. */
 export type SidebarGroup = "main" | "more" | "connections";

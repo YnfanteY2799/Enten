@@ -1,6 +1,4 @@
-import { numberWord, statusTail } from "../utils/sourcesSummary.ts";
-
-import type { SourcesSummary } from "../utils/types.ts";
+import { type SourcesSummary, numberWord, statusTail } from "../utils/index.ts";
 import type { ReactNode } from "react";
 
 function Accent({ children }: { children: ReactNode }): ReactNode {
