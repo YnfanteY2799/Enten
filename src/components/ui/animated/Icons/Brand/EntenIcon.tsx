@@ -140,6 +140,8 @@ export type EntenIconProps = {
 	theme?: EntenIconTheme;
 	/** Test/recording hook: render this time (and synthetic clicks) and disable the internal clock. */
 	debug?: EntenIconDebug;
+	/** Skip the washi / print paper tile so the mark sits on whatever is behind the icon. @default false */
+	transparentBg?: boolean;
 };
 
 /**
@@ -181,7 +183,16 @@ export default memo(function EntenIcon(props: EntenIconProps): ReactNode {
 		turnSeconds = DEFAULT_TURN_SECONDS,
 		breakInterval = DEFAULT_BREAK_INTERVAL * 1000,
 	} = props;
-	const { optical = "auto", variant = "ink", title = "Enten", clickAnimation = DEFAULT_CLICK_STYLE, theme = "auto", onClick, debug } = props;
+	const {
+		optical = "auto",
+		variant = "ink",
+		title = "Enten",
+		clickAnimation = DEFAULT_CLICK_STYLE,
+		theme = "auto",
+		transparentBg = false,
+		onClick,
+		debug,
+	} = props;
 
 	// Refs
 	const ref = useRef<HTMLSpanElement>(null);
@@ -258,11 +269,13 @@ export default memo(function EntenIcon(props: EntenIconProps): ReactNode {
 								rotate: values.tileRotate,
 							}}
 						>
-							<LayerSvg>
-								<g clipPath={toUrl(ids.tile)}>
-									<PaperTile ids={ids} />
-								</g>
-							</LayerSvg>
+							{!transparentBg && (
+								<LayerSvg>
+									<g clipPath={toUrl(ids.tile)}>
+										<PaperTile ids={ids} />
+									</g>
+								</LayerSvg>
+							)}
 							<PrintBackLayer ids={ids} art={art} values={values} />
 							{breakLoop && <ClashBackLayer ids={ids} art={art} values={values} />}
 							<KoiLayer ids={ids} art={art} values={values} />
