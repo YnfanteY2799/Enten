@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { isEntenPalette, readAppPalette, writeAppPalette, type EntenPalette } from "@/utils/consts/palettes.ts";
-import { fetchSettings, readUiPrefs, syncSettingsPatch, writeUiPrefs } from "@/utils/uiPrefs.ts";
+import { applyAccessibilityPrefs, applyOledPref, fetchSettings, readUiPrefs, syncSettingsPatch, writeUiPrefs } from "@/utils/uiPrefs.ts";
 
 import type { Theme, ThemeProviderProps, ThemeProviderState } from "@/types/index.ts";
 
@@ -75,6 +75,13 @@ export default function ThemeProvider({ children, defaultTheme = "system", ...re
 	useEffect(() => {
 		writeAppPalette(palette);
 	}, [palette]);
+
+	// Restore OLED + F36 accessibility from `enten.ui` (FOUC script already applied once).
+	useEffect(() => {
+		const prefs = readUiPrefs();
+		applyOledPref(Boolean(prefs.oled));
+		applyAccessibilityPrefs(prefs.accessibility ?? {});
+	}, []);
 
 	useEffect(() => {
 		let cancelled = false;
