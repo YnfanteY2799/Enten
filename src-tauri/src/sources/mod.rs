@@ -212,6 +212,9 @@ impl SourceEngine {
         tauri::async_runtime::spawn(async move {
             let mut interval = tokio::time::interval(Duration::from_secs(15 * 60));
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            // `interval` completes its first tick immediately. Discard that one so
+            // launch does not contact every enabled source before the user asks.
+            interval.tick().await;
             loop {
                 interval.tick().await;
                 let _ = engine.probe_all_enabled(Some(&app), &db).await;
