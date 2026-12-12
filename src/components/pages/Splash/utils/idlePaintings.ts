@@ -23,10 +23,7 @@ export type IdlePainting = {
 
 export type HomagePhase = "paint" | "hold" | "erase";
 
-export type HomageState = {
-	painting: IdlePainting;
-	phase: HomagePhase;
-} | null;
+export type HomageState = { painting: IdlePainting; phase: HomagePhase } | null;
 
 const IDLE_MS = 30_000;
 const PAINT_MS = 10_000;
@@ -161,11 +158,76 @@ export const IDLE_PAINTINGS: ReadonlyArray<IdlePainting> = [
 		label: "Autumn Leaves — Yokoyama Taikan",
 		// Paint order: bank → deep water → ripples → gnarled limbs → maple canopy.
 		strokes: [
-			{ color: AUTUMN.rock, points: [[0.02, 0.12], [0.1, 0.28], [0.14, 0.48], [0.08, 0.62], [0.02, 0.55]], weight: 0.9, wash: true, sigma: 0.12, amount: 0.55 },
-			{ color: AUTUMN.moss, points: [[0.04, 0.22], [0.08, 0.34], [0.06, 0.44], [0.1, 0.52]], weight: 0.45, wash: true, sigma: 0.04, amount: 0.55 },
-			{ color: AUTUMN.waterDeep, points: [[0.2, 0.08], [0.45, 0.12], [0.7, 0.2], [0.55, 0.38], [0.3, 0.42], [0.18, 0.28]], weight: 1.6, wash: true, sigma: 0.2, amount: 0.7 },
-			{ color: AUTUMN.water, points: [[0.25, 0.18], [0.5, 0.22], [0.72, 0.32], [0.6, 0.48], [0.35, 0.5], [0.22, 0.36]], weight: 1.4, wash: true, sigma: 0.16, amount: 0.65 },
-			{ color: AUTUMN.water, points: [[0.4, 0.05], [0.65, 0.1], [0.8, 0.22], [0.7, 0.36]], weight: 0.9, wash: true, sigma: 0.14, amount: 0.5 },
+			{
+				color: AUTUMN.rock,
+				points: [
+					[0.02, 0.12],
+					[0.1, 0.28],
+					[0.14, 0.48],
+					[0.08, 0.62],
+					[0.02, 0.55],
+				],
+				weight: 0.9,
+				wash: true,
+				sigma: 0.12,
+				amount: 0.55,
+			},
+			{
+				color: AUTUMN.moss,
+				points: [
+					[0.04, 0.22],
+					[0.08, 0.34],
+					[0.06, 0.44],
+					[0.1, 0.52],
+				],
+				weight: 0.45,
+				wash: true,
+				sigma: 0.04,
+				amount: 0.55,
+			},
+			{
+				color: AUTUMN.waterDeep,
+				points: [
+					[0.2, 0.08],
+					[0.45, 0.12],
+					[0.7, 0.2],
+					[0.55, 0.38],
+					[0.3, 0.42],
+					[0.18, 0.28],
+				],
+				weight: 1.6,
+				wash: true,
+				sigma: 0.2,
+				amount: 0.7,
+			},
+			{
+				color: AUTUMN.water,
+				points: [
+					[0.25, 0.18],
+					[0.5, 0.22],
+					[0.72, 0.32],
+					[0.6, 0.48],
+					[0.35, 0.5],
+					[0.22, 0.36],
+				],
+				weight: 1.4,
+				wash: true,
+				sigma: 0.16,
+				amount: 0.65,
+			},
+			{
+				color: AUTUMN.water,
+				points: [
+					[0.4, 0.05],
+					[0.65, 0.1],
+					[0.8, 0.22],
+					[0.7, 0.36],
+				],
+				weight: 0.9,
+				wash: true,
+				sigma: 0.14,
+				amount: 0.5,
+			},
 			{ color: AUTUMN.ripple, points: crescent(0.32, 0.22, 0.05, 0.4), weight: 0.35, amount: 0.7, sigma: 0.02 },
 			{ color: AUTUMN.ripple, points: crescent(0.42, 0.18, 0.055, 0.15), weight: 0.35, amount: 0.7, sigma: 0.02 },
 			{ color: AUTUMN.ripple, points: crescent(0.52, 0.26, 0.06, -0.2), weight: 0.35, amount: 0.7, sigma: 0.02 },
@@ -175,12 +237,69 @@ export const IDLE_PAINTINGS: ReadonlyArray<IdlePainting> = [
 			{ color: AUTUMN.ripple, points: crescent(0.62, 0.34, 0.055, 0.1), weight: 0.3, amount: 0.65, sigma: 0.02 },
 			{ color: AUTUMN.ripple, points: crescent(0.28, 0.36, 0.04, 0.9), weight: 0.28, amount: 0.6, sigma: 0.018 },
 			{ color: AUTUMN.ripple, points: crescent(0.7, 0.28, 0.045, -0.35), weight: 0.28, amount: 0.6, sigma: 0.018 },
-			{ color: AUTUMN.foam, points: [[0.16, 0.3], [0.18, 0.34], [0.2, 0.28], [0.22, 0.36], [0.24, 0.3]], weight: 0.4, wash: true, sigma: 0.025, amount: 0.55 },
-			{ color: AUTUMN.branch, points: [[0.92, 0.88], [0.78, 0.8], [0.62, 0.72], [0.48, 0.68], [0.36, 0.62]], weight: 1.1 },
-			{ color: AUTUMN.branch, points: [[0.88, 0.95], [0.74, 0.9], [0.6, 0.84], [0.52, 0.76]], weight: 0.85 },
-			{ color: AUTUMN.branch, points: [[0.7, 0.78], [0.58, 0.64], [0.5, 0.52], [0.46, 0.42]], weight: 0.9 },
-			{ color: AUTUMN.branch, points: [[0.82, 0.7], [0.72, 0.58], [0.66, 0.46]], weight: 0.7 },
-			{ color: AUTUMN.branch, points: [[0.55, 0.7], [0.42, 0.58], [0.3, 0.52]], weight: 0.65 },
+			{
+				color: AUTUMN.foam,
+				points: [
+					[0.16, 0.3],
+					[0.18, 0.34],
+					[0.2, 0.28],
+					[0.22, 0.36],
+					[0.24, 0.3],
+				],
+				weight: 0.4,
+				wash: true,
+				sigma: 0.025,
+				amount: 0.55,
+			},
+			{
+				color: AUTUMN.branch,
+				points: [
+					[0.92, 0.88],
+					[0.78, 0.8],
+					[0.62, 0.72],
+					[0.48, 0.68],
+					[0.36, 0.62],
+				],
+				weight: 1.1,
+			},
+			{
+				color: AUTUMN.branch,
+				points: [
+					[0.88, 0.95],
+					[0.74, 0.9],
+					[0.6, 0.84],
+					[0.52, 0.76],
+				],
+				weight: 0.85,
+			},
+			{
+				color: AUTUMN.branch,
+				points: [
+					[0.7, 0.78],
+					[0.58, 0.64],
+					[0.5, 0.52],
+					[0.46, 0.42],
+				],
+				weight: 0.9,
+			},
+			{
+				color: AUTUMN.branch,
+				points: [
+					[0.82, 0.7],
+					[0.72, 0.58],
+					[0.66, 0.46],
+				],
+				weight: 0.7,
+			},
+			{
+				color: AUTUMN.branch,
+				points: [
+					[0.55, 0.7],
+					[0.42, 0.58],
+					[0.3, 0.52],
+				],
+				weight: 0.65,
+			},
 			leafStroke(AUTUMN.vermilion, 0.72, 0.88, 0.11, -0.9),
 			veinStroke(0.72, 0.88, 0.11, -0.9),
 			leafStroke(AUTUMN.terracotta, 0.84, 0.82, 0.1, -0.4),
@@ -205,9 +324,45 @@ export const IDLE_PAINTINGS: ReadonlyArray<IdlePainting> = [
 			leafStroke(AUTUMN.vermilion, 0.5, 0.58, 0.075, -0.95, 0.45),
 			leafStroke(AUTUMN.amber, 0.7, 0.48, 0.07, 0.1, 0.4),
 			leafStroke(AUTUMN.vermilion, 0.42, 0.48, 0.07, -0.4, 0.4),
-			{ color: AUTUMN.vermilion, points: [[0.55, 0.9], [0.7, 0.86], [0.82, 0.78], [0.75, 0.68], [0.6, 0.72]], weight: 1.1, wash: true, sigma: 0.1, amount: 0.45 },
-			{ color: AUTUMN.amber, points: [[0.48, 0.78], [0.58, 0.7], [0.68, 0.64], [0.62, 0.56]], weight: 0.8, wash: true, sigma: 0.08, amount: 0.4 },
-			{ color: AUTUMN.sage, points: [[0.78, 0.86], [0.88, 0.78], [0.86, 0.66]], weight: 0.6, wash: true, sigma: 0.07, amount: 0.35 },
+			{
+				color: AUTUMN.vermilion,
+				points: [
+					[0.55, 0.9],
+					[0.7, 0.86],
+					[0.82, 0.78],
+					[0.75, 0.68],
+					[0.6, 0.72],
+				],
+				weight: 1.1,
+				wash: true,
+				sigma: 0.1,
+				amount: 0.45,
+			},
+			{
+				color: AUTUMN.amber,
+				points: [
+					[0.48, 0.78],
+					[0.58, 0.7],
+					[0.68, 0.64],
+					[0.62, 0.56],
+				],
+				weight: 0.8,
+				wash: true,
+				sigma: 0.08,
+				amount: 0.4,
+			},
+			{
+				color: AUTUMN.sage,
+				points: [
+					[0.78, 0.86],
+					[0.88, 0.78],
+					[0.86, 0.66],
+				],
+				weight: 0.6,
+				wash: true,
+				sigma: 0.07,
+				amount: 0.35,
+			},
 		],
 	},
 	{
@@ -215,20 +370,67 @@ export const IDLE_PAINTINGS: ReadonlyArray<IdlePainting> = [
 		label: "White and Red Plum Blossoms — Ogata Kōrin",
 		strokes: [
 			{ color: PLUM.gold, points: arc(0.5, 0.5, 0.12, 0.46, -1.35, 1.35, 22), weight: 1.4, wash: true, sigma: 0.14, amount: 0.6 },
-			{ color: PLUM.stream, points: [[0.5, 0.04], [0.47, 0.22], [0.52, 0.4], [0.46, 0.58], [0.51, 0.76], [0.48, 0.96]], weight: 1.8 },
-			{ color: PLUM.stream, points: [[0.46, 0.08], [0.44, 0.3], [0.49, 0.5], [0.43, 0.7], [0.47, 0.92]], weight: 1.2 },
+			{
+				color: PLUM.stream,
+				points: [
+					[0.5, 0.04],
+					[0.47, 0.22],
+					[0.52, 0.4],
+					[0.46, 0.58],
+					[0.51, 0.76],
+					[0.48, 0.96],
+				],
+				weight: 1.8,
+			},
+			{
+				color: PLUM.stream,
+				points: [
+					[0.46, 0.08],
+					[0.44, 0.3],
+					[0.49, 0.5],
+					[0.43, 0.7],
+					[0.47, 0.92],
+				],
+				weight: 1.2,
+			},
 			{ color: PLUM.gold, points: arc(0.5, 0.32, 0.11, 0.07, 0, Math.PI * 2, 14), weight: 0.8, wash: true, sigma: 0.07, amount: 0.7 },
 			{ color: PLUM.gold, points: arc(0.5, 0.62, 0.09, 0.06, 0, Math.PI * 2, 12), weight: 0.7, wash: true, sigma: 0.06, amount: 0.65 },
 			{ color: PLUM.red, points: blossom(0.2, 0.72, 0.07), weight: 0.9 },
 			{ color: PLUM.red, points: blossom(0.28, 0.58, 0.06), weight: 0.8 },
 			{ color: PLUM.blush, points: blossom(0.16, 0.48, 0.055), weight: 0.75 },
 			{ color: PLUM.red, points: blossom(0.24, 0.36, 0.06), weight: 0.8 },
-			{ color: PLUM.red, points: [[0.18, 0.78], [0.22, 0.7], [0.26, 0.62], [0.2, 0.54], [0.28, 0.44]], weight: 1, wash: true, sigma: 0.08, amount: 0.75 },
+			{
+				color: PLUM.red,
+				points: [
+					[0.18, 0.78],
+					[0.22, 0.7],
+					[0.26, 0.62],
+					[0.2, 0.54],
+					[0.28, 0.44],
+				],
+				weight: 1,
+				wash: true,
+				sigma: 0.08,
+				amount: 0.75,
+			},
 			{ color: PLUM.white, points: blossom(0.8, 0.7, 0.07), weight: 0.9 },
 			{ color: PLUM.white, points: blossom(0.72, 0.56, 0.06), weight: 0.8 },
 			{ color: PLUM.white, points: blossom(0.84, 0.46, 0.055), weight: 0.75 },
 			{ color: PLUM.white, points: blossom(0.76, 0.34, 0.06), weight: 0.8 },
-			{ color: PLUM.white, points: [[0.78, 0.76], [0.82, 0.66], [0.74, 0.56], [0.8, 0.46], [0.72, 0.38]], weight: 1, wash: true, sigma: 0.08, amount: 0.7 },
+			{
+				color: PLUM.white,
+				points: [
+					[0.78, 0.76],
+					[0.82, 0.66],
+					[0.74, 0.56],
+					[0.8, 0.46],
+					[0.72, 0.38],
+				],
+				weight: 1,
+				wash: true,
+				sigma: 0.08,
+				amount: 0.7,
+			},
 		],
 	},
 	{
@@ -236,14 +438,83 @@ export const IDLE_PAINTINGS: ReadonlyArray<IdlePainting> = [
 		label: "Nihonga Masterpiece — Tomioka Tessai",
 		strokes: [
 			{ color: TESSAI.dust, points: arc(0.42, 0.55, 0.28, 0.22, 0.4, Math.PI + 0.2, 12), weight: 0.8, wash: true, sigma: 0.18, amount: 0.2 },
-			{ color: TESSAI.sumi, points: [[0.28, 0.92], [0.3, 0.7], [0.26, 0.45], [0.32, 0.22], [0.28, 0.08]], weight: 1.6 },
-			{ color: TESSAI.sumi, points: [[0.46, 0.9], [0.5, 0.62], [0.44, 0.38], [0.52, 0.16], [0.48, 0.06]], weight: 1.5 },
-			{ color: TESSAI.wet, points: [[0.62, 0.84], [0.68, 0.55], [0.6, 0.3], [0.66, 0.12]], weight: 1.2 },
-			{ color: TESSAI.sumi, points: [[0.22, 0.55], [0.4, 0.52], [0.58, 0.56], [0.74, 0.48]], weight: 1.1 },
+			{
+				color: TESSAI.sumi,
+				points: [
+					[0.28, 0.92],
+					[0.3, 0.7],
+					[0.26, 0.45],
+					[0.32, 0.22],
+					[0.28, 0.08],
+				],
+				weight: 1.6,
+			},
+			{
+				color: TESSAI.sumi,
+				points: [
+					[0.46, 0.9],
+					[0.5, 0.62],
+					[0.44, 0.38],
+					[0.52, 0.16],
+					[0.48, 0.06],
+				],
+				weight: 1.5,
+			},
+			{
+				color: TESSAI.wet,
+				points: [
+					[0.62, 0.84],
+					[0.68, 0.55],
+					[0.6, 0.3],
+					[0.66, 0.12],
+				],
+				weight: 1.2,
+			},
+			{
+				color: TESSAI.sumi,
+				points: [
+					[0.22, 0.55],
+					[0.4, 0.52],
+					[0.58, 0.56],
+					[0.74, 0.48],
+				],
+				weight: 1.1,
+			},
 			{ color: TESSAI.wet, points: arc(0.36, 0.4, 0.14, 0.05, 0.2, Math.PI - 0.1, 10), weight: 0.8 },
-			{ color: TESSAI.sumi, points: [[0.7, 0.78], [0.78, 0.6], [0.74, 0.42]], weight: 0.9 },
-			{ color: TESSAI.seal, points: [[0.8, 0.16], [0.84, 0.16], [0.84, 0.2], [0.8, 0.2], [0.8, 0.16]], weight: 0.7, wash: true, sigma: 0.035, amount: 0.95 },
-			{ color: TESSAI.seal, points: [[0.81, 0.17], [0.83, 0.19]], weight: 0.4, wash: true, sigma: 0.02, amount: 0.8 },
+			{
+				color: TESSAI.sumi,
+				points: [
+					[0.7, 0.78],
+					[0.78, 0.6],
+					[0.74, 0.42],
+				],
+				weight: 0.9,
+			},
+			{
+				color: TESSAI.seal,
+				points: [
+					[0.8, 0.16],
+					[0.84, 0.16],
+					[0.84, 0.2],
+					[0.8, 0.2],
+					[0.8, 0.16],
+				],
+				weight: 0.7,
+				wash: true,
+				sigma: 0.035,
+				amount: 0.95,
+			},
+			{
+				color: TESSAI.seal,
+				points: [
+					[0.81, 0.17],
+					[0.83, 0.19],
+				],
+				weight: 0.4,
+				wash: true,
+				sigma: 0.02,
+				amount: 0.8,
+			},
 		],
 	},
 	{
@@ -252,7 +523,18 @@ export const IDLE_PAINTINGS: ReadonlyArray<IdlePainting> = [
 		strokes: [
 			{ color: CYPRESS.gold, points: arc(0.5, 0.5, 0.55, 0.48, 0, Math.PI * 2, 28), weight: 1.6, wash: true, sigma: 0.32, amount: 0.55 },
 			{ color: CYPRESS.deepGold, points: line(0.05, 0.12, 0.95, 0.16, 12), weight: 0.8, wash: true, sigma: 0.16, amount: 0.4 },
-			{ color: CYPRESS.gold, points: [[0.12, 0.7], [0.2, 0.75], [0.16, 0.62]], weight: 0.5, wash: true, sigma: 0.12, amount: 0.35 },
+			{
+				color: CYPRESS.gold,
+				points: [
+					[0.12, 0.7],
+					[0.2, 0.75],
+					[0.16, 0.62],
+				],
+				weight: 0.5,
+				wash: true,
+				sigma: 0.12,
+				amount: 0.35,
+			},
 			{ color: CYPRESS.trunk, points: trunk(0.3, 0.04, 0.94, -0.04), weight: 1.8 },
 			{ color: CYPRESS.bark, points: trunk(0.34, 0.06, 0.9, -0.02, 14), weight: 1.2 },
 			{ color: CYPRESS.trunk, points: trunk(0.58, 0.02, 0.96, 0.05), weight: 1.8 },
@@ -261,8 +543,30 @@ export const IDLE_PAINTINGS: ReadonlyArray<IdlePainting> = [
 			{ color: CYPRESS.canopy, points: arc(0.32, 0.82, 0.16, 0.12, 0.2, Math.PI - 0.2, 14), weight: 1, wash: true, sigma: 0.12, amount: 0.7 },
 			{ color: CYPRESS.needle, points: arc(0.6, 0.86, 0.18, 0.13, 0.15, Math.PI - 0.15, 14), weight: 1, wash: true, sigma: 0.13, amount: 0.7 },
 			{ color: CYPRESS.canopy, points: arc(0.46, 0.74, 0.12, 0.08, 0.3, Math.PI - 0.2, 10), weight: 0.8, wash: true, sigma: 0.1, amount: 0.55 },
-			{ color: CYPRESS.needle, points: [[0.28, 0.9], [0.34, 0.78], [0.3, 0.7]], weight: 0.6, wash: true, sigma: 0.08, amount: 0.5 },
-			{ color: CYPRESS.needle, points: [[0.64, 0.92], [0.7, 0.8], [0.66, 0.72]], weight: 0.6, wash: true, sigma: 0.08, amount: 0.5 },
+			{
+				color: CYPRESS.needle,
+				points: [
+					[0.28, 0.9],
+					[0.34, 0.78],
+					[0.3, 0.7],
+				],
+				weight: 0.6,
+				wash: true,
+				sigma: 0.08,
+				amount: 0.5,
+			},
+			{
+				color: CYPRESS.needle,
+				points: [
+					[0.64, 0.92],
+					[0.7, 0.8],
+					[0.66, 0.72],
+				],
+				weight: 0.6,
+				wash: true,
+				sigma: 0.08,
+				amount: 0.5,
+			},
 		],
 	},
 ];
@@ -382,10 +686,7 @@ async function eraseCanvas(handle: InkHandle, signal: AbortSignal): Promise<void
  * After `IDLE_MS` without pointer/key activity, cycles stylized ink homages:
  * 10 s paint → 20 s hold → erase/clean → next.
  */
-export function startIdlePaintingLoop(
-	getHandle: () => InkHandle | null,
-	onHomage: (state: HomageState) => void,
-): () => void {
+export function startIdlePaintingLoop(getHandle: () => InkHandle | null, onHomage: (state: HomageState) => void): () => void {
 	let abort: AbortController | null = null;
 	let idleTimer = 0;
 	let running = false;
