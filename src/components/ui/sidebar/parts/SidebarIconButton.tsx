@@ -7,10 +7,10 @@ import MotionLink from "./MotionLink.ts";
 
 import type { ReactNode } from "react";
 
-/** `to` renders a router link (real href, active page), `onClick` a plain button. */
+/** `to` renders a router link (real href, active page), `onClick` a plain button. `onIntent` runs on hover / focus, before the click (to preload what it opens). */
 type SidebarIconButtonProps = { label: string; shortcut?: string; active?: boolean; children: ReactNode } & (
-	| { onClick: () => void; to?: never }
-	| { to: string; onClick?: never }
+	| { onClick: () => void; onIntent?: () => void; to?: never }
+	| { to: string; onClick?: never; onIntent?: never }
 );
 
 /**
@@ -26,7 +26,7 @@ type SidebarIconButtonProps = { label: string; shortcut?: string; active?: boole
  * </SidebarIconButton>
  * ```
  */
-export default function SidebarIconButton({ label, shortcut, onClick, to, active, children }: SidebarIconButtonProps): ReactNode {
+export default function SidebarIconButton({ label, shortcut, onClick, onIntent, to, active, children }: SidebarIconButtonProps): ReactNode {
 	// Hooks
 	const reduce = Boolean(useReducedMotion());
 	const fineHover = useFineHover();
@@ -43,7 +43,9 @@ export default function SidebarIconButton({ label, shortcut, onClick, to, active
 					<m.button
 						type="button"
 						onClick={onClick}
+						onFocus={onIntent}
 						aria-label={label}
+						onPointerEnter={onIntent}
 						className={className}
 						whileTap={tapProp(reduce)}
 						whileHover={fineHover ? ICON_HOVER : undefined}

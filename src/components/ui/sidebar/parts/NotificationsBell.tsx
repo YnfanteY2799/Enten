@@ -2,6 +2,7 @@ import { useSessionStore } from "@/stores/sessionStore.ts";
 import { AnimatePresence, m } from "motion/react";
 import { BellSimpleIcon } from "@phosphor-icons/react";
 import SidebarIconButton from "./SidebarIconButton.tsx";
+import { loadNotificationsPanel } from "@/components/session/utils/loaders.ts";
 
 import type { ReactNode } from "react";
 
@@ -20,7 +21,11 @@ export default function NotificationsBell(): ReactNode {
 	const setPanelOpen = useSessionStore((state) => state.setPanelOpen);
 
 	return (
-		<SidebarIconButton label={unread > 0 ? `Notifications, ${String(unread)} unread` : "Notifications"} onClick={(): void => setPanelOpen(true)}>
+		<SidebarIconButton
+			label={unread > 0 ? `Notifications, ${String(unread)} unread` : "Notifications"}
+			onIntent={(): void => void loadNotificationsPanel()}
+			onClick={(): void => setPanelOpen(true)}
+		>
 			<BellSimpleIcon className="size-4.5" />
 			<AnimatePresence initial={false}>
 				{unread > 0 && (
