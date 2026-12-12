@@ -64,7 +64,7 @@ function SegmentedThumb({ box, animate }: { box: ThumbBox; animate: boolean }): 
 			animate={{ x: box.x, y: box.y }}
 			style={{ width: box.width, height: box.height, borderRadius: 9999 }}
 			transition={SEGMENT_THUMB_TRANSITION}
-			className="pointer-events-none absolute top-0 left-0 z-0 rounded-full bg-foreground will-change-transform"
+			className="pointer-events-none absolute top-0 left-0 z-0 rounded-full bg-foreground"
 		/>
 	) : (
 		<span

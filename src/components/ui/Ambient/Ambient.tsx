@@ -63,6 +63,7 @@ export default function Ambient(): ReactNode {
 	const reduce = Boolean(useReducedMotion());
 	const parallaxX = useMotionValue(0);
 	const parallaxY = useMotionValue(0);
+
 	const springX = useSpring(parallaxX, { stiffness: 90, damping: 22, mass: 0.4 });
 	const springY = useSpring(parallaxY, { stiffness: 90, damping: 22, mass: 0.4 });
 	const meshTransform = useMotionTemplate`translate3d(${springX}px, ${springY}px, 0)`;
@@ -109,7 +110,7 @@ export default function Ambient(): ReactNode {
 					/>
 
 					{/* Palette mesh — three drifting blobs; --primary tracks the mode */}
-					<m.div className="absolute inset-0 will-change-transform" style={{ transform: meshTransform }}>
+					<m.div className="absolute inset-0" style={{ transform: meshTransform }}>
 						{BLOBS.map((blob, index) => (
 							<m.div
 								key={blob.duration}
