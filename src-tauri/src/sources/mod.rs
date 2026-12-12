@@ -34,6 +34,7 @@ use self::manifest::parse_manifest;
 use self::watch::LocalWatch;
 use crate::db::Db;
 use crate::error::IpcError;
+use crate::safety::ReleaseHints;
 use crate::settings::Mode;
 
 #[derive(Clone)]
@@ -42,14 +43,20 @@ pub struct SourceEngine {
     watch: Arc<LocalWatch>,
     /// `true` while the search is live; `send(false)` cancels workers without polling.
     searches: Arc<Mutex<HashMap<String, live_watch::Sender<bool>>>>,
+    hints: ReleaseHints,
 }
 
 impl SourceEngine {
     pub fn new() -> Result<Self, IpcError> {
+        Self::with_hints(ReleaseHints::new())
+    }
+
+    pub fn with_hints(hints: ReleaseHints) -> Result<Self, IpcError> {
         Ok(Self {
             http: SourceHttp::new()?,
             watch: Arc::new(LocalWatch::new()),
             searches: Arc::new(Mutex::new(HashMap::new())),
+            hints,
         })
     }
 
@@ -433,6 +440,7 @@ impl SourceEngine {
         tx: mpsc::UnboundedSender<SearchUpdate>,
     ) {
         let http = self.http.clone();
+        let hints = self.hints.clone();
         let searches = Arc::clone(&self.searches);
         let cancel_rx = searches
             .lock()
@@ -559,6 +567,7 @@ impl SourceEngine {
                                 );
                                 finished += 1;
                                 let items = aggregate::sorted_snapshot(&by_hash, &no_hash);
+                                note_hints(&hints, &items);
                                 let status = if finished >= n { "done" } else { "partial" };
                                 let _ = tx.send(SearchUpdate {
                                     status,
@@ -573,6 +582,7 @@ impl SourceEngine {
                                 errors.push(e);
                                 finished += 1;
                                 let items = aggregate::sorted_snapshot(&by_hash, &no_hash);
+                                note_hints(&hints, &items);
                                 let status = if finished >= n { "done" } else { "partial" };
                                 let _ = tx.send(SearchUpdate {
                                     status,
@@ -585,6 +595,7 @@ impl SourceEngine {
                             }
                             None => {
                                 let items = aggregate::sorted_snapshot(&by_hash, &no_hash);
+                                note_hints(&hints, &items);
                                 let _ = tx.send(SearchUpdate {
                                     status: "done",
                                     items,
@@ -598,6 +609,7 @@ impl SourceEngine {
                         budget_hit = true;
                         // Show what we have; keep waiting for late sources (they still emit partial/done).
                         let items = aggregate::sorted_snapshot(&by_hash, &no_hash);
+                        note_hints(&hints, &items);
                         let _ = tx.send(SearchUpdate {
                             status: if finished >= n { "done" } else { "partial" },
                             items,
@@ -636,6 +648,14 @@ impl SourceEngine {
             let _ = repo::refresh_remote_url(&self.http, db, &repo.url).await;
         }
         persist::list_repos(db).await
+    }
+}
+
+fn note_hints(hints: &ReleaseHints, items: &[types::SearchHit]) {
+    for hit in items {
+        if let Some(hash) = hit.infohash.as_deref() {
+            hints.record(hash, hit.trusted, hit.remake);
+        }
     }
 }
 

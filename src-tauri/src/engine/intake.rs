@@ -27,7 +27,6 @@ use tracing::warn;
 use super::TorrentEngine;
 use super::magnet;
 use super::types::AddSource;
-use crate::safety::TrustFlags;
 use crate::db::{Db, Priority};
 use crate::error::IpcError;
 use crate::settings::{Settings, SettingsStore};
@@ -416,7 +415,7 @@ async fn process_file(
             let max_active = read_max_active(app).await;
             let (magnet, torrent_path) = source_args(&source);
             match engine
-                .add(Some(app), db, max_active, magnet, torrent_path, None, TrustFlags::default())
+                .add(Some(app), db, max_active, magnet, torrent_path, None)
                 .await
             {
                 Ok(_) => {
@@ -764,7 +763,7 @@ impl TorrentEngine {
         })?;
         let (magnet, torrent_path) = source_args(&pending.source);
         let torrent = self
-            .add(app, db, max_active, magnet, torrent_path, None, TrustFlags::default())
+            .add(app, db, max_active, magnet, torrent_path, None)
             .await?;
         set_status(db, id, IntakeStatus::Added).await?;
         self.intake.pending.lock().remove(&id);

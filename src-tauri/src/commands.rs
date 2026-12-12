@@ -8,7 +8,7 @@ use crate::db::Db;
 use crate::engine::{IntakeItem, Torrent, TorrentEngine, TorrentMetadata};
 use crate::error::IpcError;
 use crate::parse::{self, ParsedRelease};
-use crate::safety::{self, SafetyEvent, SafetyReport, TrustFlags};
+use crate::safety::{self, ReleaseHints, SafetyEvent, SafetyReport};
 use crate::settings::{Mode, Settings, SettingsStore};
 use crate::sources::{
     Repo, SearchFilters, SearchHandle, Source, SourceEngine, TestResult,
@@ -282,7 +282,6 @@ pub async fn torrent_add(
     magnet: Option<String>,
     torrent_path: Option<String>,
     file_indexes: Option<Vec<usize>>,
-    trust: Option<TrustFlags>,
 ) -> Result<Torrent, IpcError> {
     let max_active = settings.get().await?.downloads.max_active.get();
     engine
@@ -293,7 +292,6 @@ pub async fn torrent_add(
             magnet,
             torrent_path,
             file_indexes,
-            trust.unwrap_or_default(),
         )
         .await
 }
@@ -399,13 +397,14 @@ pub async fn intake_confirm(
 
 #[tauri::command]
 pub async fn safety_evaluate(
+    hints: State<'_, ReleaseHints>,
     settings: State<'_, SettingsStore>,
     metadata: TorrentMetadata,
     mode: Mode,
-    trust: Option<TrustFlags>,
 ) -> Result<SafetyReport, IpcError> {
     let level = settings.get().await?.safety.level;
-    Ok(safety::evaluate(&metadata, mode, level, trust.unwrap_or_default()))
+    let trust = hints.get(&metadata.infohash);
+    Ok(safety::evaluate(&metadata, mode, level, trust))
 }
 
 #[tauri::command]

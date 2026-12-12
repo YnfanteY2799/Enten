@@ -4,6 +4,7 @@
 //! check (`magic_kind`, `check_file_type`), OS scanner dispatch (`scan_file`),
 //! and SQLite persistence for `torrent_files` and `safety_events`.
 
+mod hints;
 mod persist;
 mod policy;
 mod scan;
@@ -15,6 +16,7 @@ use crate::engine::Torrent;
 use crate::error::IpcError;
 use crate::settings::{Mode, Safety, SafetyLevel};
 
+pub use self::hints::ReleaseHints;
 pub use self::persist::{
     SafetyEvent, SafetyEventDraft, list_events, record_event, record_events, save_file_decisions,
 };

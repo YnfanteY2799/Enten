@@ -24,7 +24,7 @@ use tokio::sync::Mutex;
 
 use crate::db::Db;
 use crate::error::IpcError;
-use crate::safety::{self, SafetyReport, TrustFlags};
+use crate::safety::{self, ReleaseHints, SafetyReport};
 use crate::settings::{Downloads, Mode, Safety, SafetyLevel, SettingsStore};
 
 use self::live::LiveBackend;
@@ -127,11 +127,17 @@ pub struct TorrentEngine {
     gate: Arc<Mutex<()>>,
     /// F3 open-in-Enten + drop folder state (drop-folder watcher + pending map).
     intake: Arc<intake::Intake>,
+    /// Trust flags recorded by search. Shared with `SourceEngine`.
+    hints: ReleaseHints,
 }
 
 impl TorrentEngine {
     /// Starts the librqbit session and prepares the download/staging folders.
-    pub async fn new(app_data: PathBuf, downloads: &Downloads) -> Result<Self, IpcError> {
+    pub async fn new(
+        app_data: PathBuf,
+        downloads: &Downloads,
+        hints: ReleaseHints,
+    ) -> Result<Self, IpcError> {
         disk::ensure_dirs(&app_data)?;
         let backend = Backend::Live(LiveBackend::new(&app_data, downloads).await?);
         Ok(Self {
@@ -139,6 +145,7 @@ impl TorrentEngine {
             app_data,
             gate: Arc::new(Mutex::new(())),
             intake: Arc::new(intake::Intake::new()),
+            hints,
         })
     }
 
@@ -165,7 +172,6 @@ impl TorrentEngine {
         magnet: Option<String>,
         torrent_path: Option<String>,
         file_indexes: Option<Vec<usize>>,
-        trust: TrustFlags,
     ) -> Result<Torrent, IpcError> {
         let (mode, level) = match app {
             Some(app) => {
@@ -190,6 +196,7 @@ impl TorrentEngine {
         // Policy and file selection do not take the queue lock. The lock only
         // covers the slot count and the insert, so a metadata fetch or a scan
         // event cannot stall pause and promotion.
+        let trust = self.hints.get(&meta.infohash);
         let report = safety::evaluate(&meta, mode, level, trust);
         if let Some(app) = app {
             let _ = app.emit("enten:safety-status", &report);
@@ -622,6 +629,7 @@ impl TorrentEngine {
             app_data,
             gate: Arc::new(Mutex::new(())),
             intake: Arc::new(intake::Intake::new()),
+            hints: ReleaseHints::new(),
         }
     }
 }
@@ -757,7 +765,6 @@ mod tests {
     use super::types::AddSource;
     use super::*;
     use crate::db;
-    use crate::safety::TrustFlags;
 
     const MAX_ONE: u32 = 1;
     const MAX_THREE: u32 = 3;
@@ -830,12 +837,12 @@ mod tests {
 
         // First add fills the single slot; second is queued.
         let a = engine
-            .add(None, &db, MAX_ONE, Some(mag_a), None, None, TrustFlags::default())
+            .add(None, &db, MAX_ONE, Some(mag_a), None, None)
             .await
             .unwrap();
         assert_eq!(a.state, TorrentState::Downloading);
         let b = engine
-            .add(None, &db, MAX_ONE, Some(mag_b), None, None, TrustFlags::default())
+            .add(None, &db, MAX_ONE, Some(mag_b), None, None)
             .await
             .unwrap();
         assert_eq!(b.state, TorrentState::Queued);
@@ -874,11 +881,11 @@ mod tests {
         let engine = engine_with(mock.clone(), &dir);
 
         let keep = engine
-            .add(None, &db, MAX_THREE, Some(mag_keep), None, None, TrustFlags::default())
+            .add(None, &db, MAX_THREE, Some(mag_keep), None, None)
             .await
             .unwrap();
         let wipe = engine
-            .add(None, &db, MAX_THREE, Some(mag_wipe), None, None, TrustFlags::default())
+            .add(None, &db, MAX_THREE, Some(mag_wipe), None, None)
             .await
             .unwrap();
 

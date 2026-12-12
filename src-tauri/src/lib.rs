@@ -89,18 +89,23 @@ pub fn run() {
                 },
             );
             let loaded = tauri::async_runtime::block_on(settings.get())?;
-            let engine = sources::SourceEngine::new()
+            let hints = safety::ReleaseHints::new();
+            let engine = sources::SourceEngine::with_hints(hints.clone())
                 .map_err(|e| std::io::Error::other(e.message))?;
             engine.start_health_loop(app.handle().clone(), db.clone());
-            let torrent_engine =
-                tauri::async_runtime::block_on(engine::TorrentEngine::new(dir, &loaded.downloads))
-                    .map_err(|e| std::io::Error::other(e.message))?;
+            let torrent_engine = tauri::async_runtime::block_on(engine::TorrentEngine::new(
+                dir,
+                &loaded.downloads,
+                hints.clone(),
+            ))
+            .map_err(|e| std::io::Error::other(e.message))?;
             torrent_engine.start_stats_loop(app.handle().clone(), db.clone());
             torrent_engine.start_intake(app.handle().clone(), db.clone(), &loaded);
             app.manage(db);
             app.manage(settings);
             app.manage(engine);
             app.manage(torrent_engine);
+            app.manage(hints);
             Ok(())
         })
         .run(tauri::generate_context!())
