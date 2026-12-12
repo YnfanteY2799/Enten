@@ -11,7 +11,6 @@ type SidebarSectionsProps = {
 	items: Array<SidebarItemDef>;
 	rail: ReturnType<typeof useRailFlyout>;
 	hashiraEnter: Record<string, unknown>;
-	onNavigate: (id: string) => void;
 	collapsed: boolean;
 	activeId: string;
 	gooId: string;
@@ -27,10 +26,10 @@ type SidebarSectionsProps = {
  *
  * @example
  * ```tsx
- * <SidebarSections items={items} rail={rail} collapsed={collapsed} activeId={activeId} gooId={gooId} hashiraEnter={hashiraEnter} onNavigate={onNavigate} />
+ * <SidebarSections items={items} rail={rail} collapsed={collapsed} activeId={activeId} gooId={gooId} hashiraEnter={hashiraEnter} />
  * ```
  */
-export default function SidebarSections({ items, rail, hashiraEnter, onNavigate, collapsed, activeId, gooId }: SidebarSectionsProps): ReactNode {
+export default function SidebarSections({ items, rail, hashiraEnter, collapsed, activeId, gooId }: SidebarSectionsProps): ReactNode {
 	// Constants
 	const main = items.filter((item) => item.group === "main");
 	const more = items.filter((item) => item.group === "more");
@@ -44,7 +43,6 @@ export default function SidebarSections({ items, rail, hashiraEnter, onNavigate,
 		onItemKey: rail.onItemKey,
 		focusId: rail.focusId,
 		hashiraEnter,
-		onNavigate,
 		collapsed,
 		activeId,
 		gooId,

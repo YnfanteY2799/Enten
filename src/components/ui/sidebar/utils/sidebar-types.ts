@@ -39,7 +39,6 @@ export type SidebarProps = {
 	theme?: "light" | "dark";
 	onOpenPalette?: () => void;
 	items: Array<SidebarItemDef>;
-	onNavigate: (id: string) => void;
 	onModeChange: (mode: Mode) => void;
 	onCollapsedChange: (collapsed: boolean) => void;
 	onThemeChange?: (theme: "light" | "dark") => void;
@@ -70,12 +69,11 @@ export type SidebarProps = {
 };
 
 export type SidebarItemProps = {
-	onKeyDown: (e: KeyboardEvent<HTMLButtonElement>) => void;
-	buttonRef?: Ref<HTMLButtonElement>;
+	onKeyDown: (e: KeyboardEvent<HTMLAnchorElement>) => void;
+	itemRef?: Ref<HTMLAnchorElement>;
 	onCloseFlyout: () => void;
 	onOpenFlyout: () => void;
 	item: SidebarItemDef;
-	onSelect: () => void;
 	enterIndex?: number;
 	onFocus: () => void;
 	collapsed: boolean;

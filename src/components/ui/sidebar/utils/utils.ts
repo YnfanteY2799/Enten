@@ -115,3 +115,18 @@ const APPLE = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigat
 export function shortcutLabel(key: string): string {
 	return APPLE ? `⌘${key}` : `Ctrl ${key}`;
 }
+
+/**
+ * Router path for a nav id: `home` is `/`, everything else is the PascalCase app route with its query kept.
+ *
+ * @example
+ * ```ts
+ * pathForId("settings?g=general"); // "/Settings?g=general"
+ * ```
+ */
+export function pathForId(id: string): string {
+	if (id === "home") return "/";
+	const [path = "", query] = id.split("?");
+	const route = `/${path.slice(0, 1).toUpperCase()}${path.slice(1)}`;
+	return query ? `${route}?${query}` : route;
+}

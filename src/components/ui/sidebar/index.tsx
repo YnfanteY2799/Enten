@@ -47,7 +47,7 @@ import type { SidebarProps } from "./utils/sidebar-types.ts";
  *
  * @example
  * ```tsx
- * <Sidebar items={defaultNav()} activeId="library" onNavigate={setPage} mode={mode} onModeChange={setMode} collapsed={collapsed} onCollapsedChange={setCollapsed} />
+ * <Sidebar items={defaultNav()} activeId="library" mode={mode} onModeChange={setMode} collapsed={collapsed} onCollapsedChange={setCollapsed} />
  * ```
  */
 export default function Sidebar(props: SidebarProps): ReactNode {
@@ -69,7 +69,6 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 		onThemeChange,
 		onOpenPalette,
 		onModeChange,
-		onNavigate,
 		className,
 		activeId,
 		items,
@@ -167,7 +166,6 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 							<div className={READ} aria-hidden />
 							<div className={SIDEBAR_UI}>
 								<SidebarHeader
-									onNavigateHome={(): void => onNavigate("home")}
 									onToggle={(): void => toggle("pointer")}
 									forceCollapsed={forceCollapsed}
 									headerEnter={headerEnter}
@@ -181,15 +179,7 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 									<ModeSwitch mode={mode} onModeChange={onModeChange} compact={collapsed} />
 								</m.div>
 
-								<SidebarSections
-									hashiraEnter={hashiraEnter}
-									onNavigate={onNavigate}
-									collapsed={collapsed}
-									activeId={activeId}
-									gooId={gooId}
-									items={items}
-									rail={rail}
-								/>
+								<SidebarSections hashiraEnter={hashiraEnter} collapsed={collapsed} activeId={activeId} gooId={gooId} items={items} rail={rail} />
 
 								<SidebarFooter
 									onHoverOpen={rail.onHoverOpen}
@@ -200,7 +190,6 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 									readoutRef={rail.readoutRef}
 									seasonEnter={seasonEnter}
 									footerEnter={footerEnter}
-									onNavigate={onNavigate}
 									backgroundOn={sceneOn}
 									fineHover={fineHover}
 									collapsed={collapsed}
@@ -223,7 +212,7 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 						flyout={railReady ? rail.flyout : null}
 						onLeave={(): void => rail.closeFlyout(80)}
 					/>
-					<NotificationsPanel onNavigate={onNavigate} />
+					<NotificationsPanel />
 					<LockScreen />
 				</Tooltip.Provider>
 			</CollapseMotionContext.Provider>

@@ -20,10 +20,10 @@ type RailFlyoutApi = {
 	setFocusId: (id: string) => void;
 	onHoverOpen: (id: string) => void;
 	closeFlyout: (delay?: number) => void;
-	readoutRef: RefObject<HTMLButtonElement | null>;
+	readoutRef: RefObject<HTMLAnchorElement | null>;
 	openFlyout: (id: string, immediate?: boolean) => void;
-	setItemRef: (id: string, el: HTMLButtonElement | null) => void;
-	onItemKey: (id: string) => (e: KeyboardEvent<HTMLButtonElement>) => void;
+	setItemRef: (id: string, el: HTMLAnchorElement | null) => void;
+	onItemKey: (id: string) => (e: KeyboardEvent<HTMLAnchorElement>) => void;
 };
 
 /**
@@ -36,8 +36,8 @@ export default function useRailFlyout({ items, collapsed, reduce, openFlyoutId, 
 	const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 	const openTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 	const trainTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-	const itemRefs = useRef(new Map<string, HTMLButtonElement>());
-	const readoutRef = useRef<HTMLButtonElement>(null);
+	const itemRefs = useRef(new Map<string, HTMLAnchorElement>());
+	const readoutRef = useRef<HTMLAnchorElement>(null);
 	const generation = useRef<number>(0);
 	const trainRef = useRef(false);
 
@@ -50,7 +50,7 @@ export default function useRailFlyout({ items, collapsed, reduce, openFlyoutId, 
 	const order: Array<string> = items.map((item) => item.id);
 
 	// Memoized Functions
-	const setItemRef = useCallback((id: string, el: HTMLButtonElement | null): void => {
+	const setItemRef = useCallback((id: string, el: HTMLAnchorElement | null): void => {
 		if (el) itemRefs.current.set(id, el);
 		else itemRefs.current.delete(id);
 	}, []);
@@ -114,8 +114,8 @@ export default function useRailFlyout({ items, collapsed, reduce, openFlyoutId, 
 		focusItem(order[(order.indexOf(from) + dir + order.length) % order.length]);
 	}
 
-	function onItemKey(id: string): (e: KeyboardEvent<HTMLButtonElement>) => void {
-		return (e: KeyboardEvent<HTMLButtonElement>): void => {
+	function onItemKey(id: string): (e: KeyboardEvent<HTMLAnchorElement>) => void {
+		return (e: KeyboardEvent<HTMLAnchorElement>): void => {
 			if (e.key === "ArrowDown" || e.key === "ArrowUp") {
 				e.preventDefault();
 				moveFocus(id, e.key === "ArrowDown" ? 1 : -1);

@@ -6,8 +6,10 @@ import SidebarItemWash from "./SidebarItemWash.tsx";
 import SidebarItemIcon from "./SidebarItemIcon.tsx";
 import useFineHover from "../utils/useFineHover.ts";
 import { useRoleEnter } from "../utils/entrance.ts";
-import { m, useReducedMotion } from "motion/react";
+import { useReducedMotion } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
+import { pathForId } from "../utils/utils.ts";
+import MotionLink from "./MotionLink.ts";
 
 import type { SidebarItemProps } from "../utils/sidebar-types.ts";
 import type { NavBadgeProps } from "../utils/sidebar-types.ts";
@@ -27,12 +29,12 @@ const EXPANDED_STYLE = { overflow: "hidden", marginLeft: 0 } as MotionStyle;
  *
  * @example
  * ```tsx
- * <SidebarItem item={item} active collapsed={false} onSelect={go} onOpenFlyout={open} onCloseFlyout={close} onFocus={focus} onKeyDown={onKey} />
+ * <SidebarItem item={item} active collapsed={false} onOpenFlyout={open} onCloseFlyout={close} onFocus={focus} onKeyDown={onKey} />
  * ```
  */
 export default function SidebarItem(props: SidebarItemProps): ReactNode {
 	// Props
-	const { item, active, collapsed, dense = false, enterIndex = 0, buttonRef, tabIndex = 0, onSelect, onOpenFlyout, onCloseFlyout, onFocus, onKeyDown } = props;
+	const { item, active, collapsed, dense = false, enterIndex = 0, itemRef, tabIndex = 0, onOpenFlyout, onCloseFlyout, onFocus, onKeyDown } = props;
 
 	// Refs
 	const sheenRef = useRef<HTMLSpanElement>(null);
@@ -52,7 +54,7 @@ export default function SidebarItem(props: SidebarItemProps): ReactNode {
 	const badge = isValidElement(item.badge) ? cloneElement(item.badge as ReactElement<NavBadgeProps>, { enterIndex, key: "badge" }) : item.badge;
 
 	// Functions
-	function onPointerMove(e: PointerEvent<HTMLButtonElement>): void {
+	function onPointerMove(e: PointerEvent<HTMLAnchorElement>): void {
 		const sheen = sheenRef.current;
 		if (!sheen || !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
 		const r = e.currentTarget.getBoundingClientRect();
@@ -60,11 +62,11 @@ export default function SidebarItem(props: SidebarItemProps): ReactNode {
 	}
 
 	return (
-		<m.button
-			type="button"
-			ref={buttonRef}
+		<MotionLink
+			ref={itemRef}
+			draggable={false}
 			onFocus={onFocus}
-			onClick={onSelect}
+			to={pathForId(item.id)}
 			tabIndex={tabIndex}
 			onKeyDown={onKeyDown}
 			id={`enten-nav-${item.id}`}
@@ -97,6 +99,6 @@ export default function SidebarItem(props: SidebarItemProps): ReactNode {
 			<SidebarItemWash active={active} washOn={washOn} reduce={reduce} sheenRef={sheenRef} />
 			<SidebarItemIcon icon={item.icon} active={active} badge={badge} />
 			<SidebarItemLabel chrome={label as MotionStyle} collapsed={collapsed} text={item.label} hint={item.hint} dense={dense} />
-		</m.button>
+		</MotionLink>
 	);
 }

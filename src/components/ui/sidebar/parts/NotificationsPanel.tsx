@@ -1,11 +1,11 @@
 import { Content, Description, Dialog, Footer, Header, Title } from "@/components/ui/animated/overlay/dialog/index.tsx";
 import { useSidebarSession } from "../utils/sidebarPlaceholders.ts";
 import NotificationRow from "./NotificationRow.tsx";
+import { pathForId } from "../utils/utils.ts";
+import { useNavigate } from "react-router";
 
 import type { SidebarNotice } from "../utils/utils.ts";
 import type { ReactNode } from "react";
-
-type NotificationsPanelProps = { onNavigate: (id: string) => void };
 
 const TODAY = /\d\d:\d\d/;
 
@@ -19,11 +19,12 @@ const TODAY = /\d\d:\d\d/;
  *
  * @example
  * ```tsx
- * <NotificationsPanel onNavigate={onNavigate} />
+ * <NotificationsPanel />
  * ```
  */
-export default function NotificationsPanel({ onNavigate }: NotificationsPanelProps): ReactNode {
+export default function NotificationsPanel(): ReactNode {
 	// Hooks
+	const navigate = useNavigate();
 	const open = useSidebarSession((state) => state.panelOpen);
 	const setOpen = useSidebarSession((state) => state.setPanelOpen);
 	const notices = useSidebarSession((state) => state.notices);
@@ -38,7 +39,7 @@ export default function NotificationsPanel({ onNavigate }: NotificationsPanelPro
 	// Functions
 	function go(notice: SidebarNotice): void {
 		setOpen(false);
-		if (notice.to !== undefined) onNavigate(notice.to);
+		if (notice.to !== undefined) void navigate(pathForId(notice.to));
 	}
 
 	return (
@@ -67,7 +68,7 @@ export default function NotificationsPanel({ onNavigate }: NotificationsPanelPro
 						type="button"
 						onClick={(): void => {
 							setOpen(false);
-							onNavigate("settings?g=notifications");
+							void navigate(pathForId("settings?g=notifications"));
 						}}
 						className="inline-flex h-9 items-center rounded-full px-4 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
 					>

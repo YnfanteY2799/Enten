@@ -20,13 +20,12 @@ export type SidebarNavGroupProps = {
 	indexOffset?: number;
 	closeFlyout: () => void;
 	group: Array<SidebarItemDef>;
-	onNavigate: (id: string) => void;
 	setFocusId: (id: string) => void;
 	onHoverOpen: (id: string) => void;
 	hashiraEnter: Record<string, unknown>;
 	openFlyout: (id: string, immediate?: boolean) => void;
-	setItemRef: (id: string, el: HTMLButtonElement | null) => void;
-	onItemKey: (id: string) => (e: KeyboardEvent<HTMLButtonElement>) => void;
+	setItemRef: (id: string, el: HTMLAnchorElement | null) => void;
+	onItemKey: (id: string) => (e: KeyboardEvent<HTMLAnchorElement>) => void;
 };
 
 /**
@@ -51,7 +50,6 @@ export default function SidebarNavGroup(props: SidebarNavGroupProps): ReactNode 
 		onHoverOpen,
 		closeFlyout,
 		setItemRef,
-		onNavigate,
 		openFlyout,
 		setFocusId,
 		onItemKey,
@@ -153,9 +151,8 @@ export default function SidebarNavGroup(props: SidebarNavGroupProps): ReactNode 
 					active={activeId === item.id}
 					tabIndex={focusId === item.id ? 0 : -1}
 					onCloseFlyout={(): void => closeFlyout()}
-					onSelect={(): void => onNavigate(item.id)}
 					onOpenFlyout={(): void => onHoverOpen(item.id)}
-					buttonRef={(el: HTMLButtonElement | null): void => setItemRef(item.id, el)}
+					itemRef={(el: HTMLAnchorElement | null): void => setItemRef(item.id, el)}
 					onFocus={(): void => {
 						setFocusId(item.id);
 						if (collapsed) openFlyout(item.id, true);

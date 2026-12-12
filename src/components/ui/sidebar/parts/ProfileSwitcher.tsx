@@ -9,11 +9,13 @@ import { FOCUS_RING } from "../utils/chrome.ts";
 import ProfileAvatar from "./ProfileAvatar.tsx";
 import { createPortal } from "react-dom";
 import PinPad from "./PinPad.tsx";
+import { pathForId } from "../utils/utils.ts";
+import { Link } from "react-router";
 
 import type { SidebarProfile } from "../utils/utils.ts";
 import type { ReactNode } from "react";
 
-type ProfileSwitcherProps = { collapsed: boolean; onNavigate: (id: string) => void };
+type ProfileSwitcherProps = { collapsed: boolean };
 
 type MenuSpot = { left: number; bottom: number; width: number; collapsed: boolean };
 
@@ -32,10 +34,10 @@ const ITEM =
  *
  * @example
  * ```tsx
- * <ProfileSwitcher collapsed={collapsed} onNavigate={onNavigate} />
+ * <ProfileSwitcher collapsed={collapsed} />
  * ```
  */
-export default function ProfileSwitcher({ collapsed, onNavigate }: ProfileSwitcherProps): ReactNode {
+export default function ProfileSwitcher({ collapsed }: ProfileSwitcherProps): ReactNode {
 	// Refs
 	const buttonRef = useRef<HTMLButtonElement>(null);
 	const menuRef = useRef<HTMLDivElement>(null);
@@ -186,17 +188,9 @@ export default function ProfileSwitcher({ collapsed, onNavigate }: ProfileSwitch
 										</button>
 									))}
 									<div className="my-1 h-px bg-border" />
-									<button
-										type="button"
-										role="menuitem"
-										className={ITEM}
-										onClick={(): void => {
-											close();
-											onNavigate("profiles?manage=1");
-										}}
-									>
+									<Link to={pathForId("profiles?manage=1")} role="menuitem" draggable={false} className={ITEM} onClick={close}>
 										<PencilSimpleIcon className="size-4 text-muted-foreground" /> Manage profiles
-									</button>
+									</Link>
 									<button
 										type="button"
 										role="menuitem"

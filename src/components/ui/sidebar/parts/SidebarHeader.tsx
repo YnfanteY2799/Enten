@@ -6,13 +6,13 @@ import { SidebarSimpleIcon } from "@phosphor-icons/react";
 import { shortcutLabel } from "../utils/utils.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import Enso from "./Enso.tsx";
+import MotionLink from "./MotionLink.ts";
 
 import type { Mode } from "../utils/utils.ts";
 import type { ReactNode } from "react";
 
 type SidebarHeaderProps = {
 	headerEnter: Record<string, unknown>;
-	onNavigateHome: () => void;
 	forceCollapsed: boolean;
 	onToggle: () => void;
 	collapsed: boolean;
@@ -30,12 +30,12 @@ type SidebarHeaderProps = {
  *
  * @example
  * ```tsx
- * <SidebarHeader mode={mode} collapsed={collapsed} onNavigateHome={goHome} onToggle={toggle} ... />
+ * <SidebarHeader mode={mode} collapsed={collapsed} onToggle={toggle} ... />
  * ```
  */
 export default function SidebarHeader(props: SidebarHeaderProps): ReactNode {
 	// Props
-	const { mode, forceCollapsed, fineHover, reduce, headerEnter, onNavigateHome, onToggle } = props;
+	const { mode, forceCollapsed, fineHover, reduce, headerEnter, onToggle } = props;
 
 	// Hooks
 	const title = useCollapseChrome(0);
@@ -47,10 +47,10 @@ export default function SidebarHeader(props: SidebarHeaderProps): ReactNode {
 
 	return (
 		<m.div className="relative mb-5 w-full" style={{ height }} {...headerEnter}>
-			<m.button
-				type="button"
+			<MotionLink
+				to="/"
+				draggable={false}
 				aria-label="Enten home"
-				onClick={onNavigateHome}
 				whileTap={tapProp(reduce)}
 				style={{ x: brandX } as MotionStyle}
 				className={cn(BRAND, FOCUS_RING, "absolute top-0 left-0 h-10")}
@@ -63,7 +63,7 @@ export default function SidebarHeader(props: SidebarHeaderProps): ReactNode {
 					<span className="font-heading text-[21px] font-bold tracking-[0.18em]">ENTEN</span>
 					<span className="font-heading text-[11px] tracking-[0.2em] text-muted-foreground">淵天</span>
 				</m.span>
-			</m.button>
+			</MotionLink>
 			{!forceCollapsed && (
 				<Tooltip.Trigger
 					label={props.collapsed ? "Expand sidebar" : "Collapse sidebar"}

@@ -32,16 +32,8 @@ export type AppLayoutProps = { children?: ReactNode };
 
 export type CollapseMotion = "animate" | "instant";
 
-export type LayoutSidebarProps = {
-	inRouter: boolean;
-	collapseMotion: CollapseMotion;
-	setMotionMode: (mode: CollapseMotion) => void;
-};
-
 export type ShellSidebarProps = {
-	activeId: string;
 	collapseMotion: CollapseMotion;
-	onNavigate: (id: string) => void;
 	setMotionMode: (mode: CollapseMotion) => void;
 };
 

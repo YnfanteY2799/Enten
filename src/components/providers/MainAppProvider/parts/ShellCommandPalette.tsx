@@ -18,14 +18,12 @@ import { PALETTE_LABELS, type EntenPalette } from "@/utils/consts/palettes.ts";
 import { OPEN_PALETTE_EVENT } from "../utils/layoutMode.ts";
 import { useEffect, useMemo, useState } from "react";
 import { useLayout } from "../utils/useLayout.ts";
+import { pathForId } from "@/components/ui/sidebar/utils/utils.ts";
+import { useNavigate } from "react-router";
 
 import type { CommandItem } from "@/components/ui/animated/overlay/palette/utils/utils.ts";
 import type { Theme } from "@/types/index.ts";
 import type { ReactNode } from "react";
-
-type ShellCommandPaletteProps = {
-	onNavigate: (id: string) => void;
-};
 
 const APPEARANCE_BASES: ReadonlyArray<{ id: Theme; label: string; icon: CommandItem["icon"]; keywords: Array<string> }> = [
 	{ id: "light", label: "Appearance: Light", icon: SunIcon, keywords: ["theme", "day"] },
@@ -38,17 +36,18 @@ const APPEARANCE_BASES: ReadonlyArray<{ id: Theme; label: string; icon: CommandI
  * set appearance base and palette, collapse the sidebar, and session actions.
  *
  * Opens from the sidebar button (the `enten:palette` window event) and from ⌘/Ctrl+K,
- * which the palette primitive registers itself. Navigation goes through the same
- * `onNavigate` the sidebar uses, so a command lands exactly where its sidebar item does.
+ * which the palette primitive registers itself. Navigation uses the same
+ * `pathForId` as the sidebar links, so a command lands exactly where its sidebar item does.
  *
  * @example
- * <ShellCommandPalette onNavigate={onNavigate} />
+ * <ShellCommandPalette />
  */
-export default function ShellCommandPalette({ onNavigate }: ShellCommandPaletteProps): ReactNode {
+export default function ShellCommandPalette(): ReactNode {
 	// State
 	const [open, setOpen] = useState<boolean>(false);
 
 	// Hooks
+	const navigate = useNavigate();
 	const { mode, setMode, theme, setTheme, palette, setPalette, collapsed, toggleCollapsed } = useLayout();
 	const incognito = useSidebarSession((state) => state.incognito);
 
@@ -63,9 +62,15 @@ export default function ShellCommandPalette({ onNavigate }: ShellCommandPaletteP
 			keywords: hint ? [hint] : [],
 			// ponytail: every nav icon is a Phosphor icon; `SidebarItemDef.icon` is only typed wider than `CommandItem.icon`.
 			icon: icon as CommandItem["icon"],
-			onSelect: (): void => onNavigate(id),
+			onSelect: (): void => void navigate(pathForId(id)),
 		}));
-		const settings: CommandItem = { id: "settings", label: "Settings", icon: GearSixIcon, group: "Go to", onSelect: (): void => onNavigate("settings") };
+		const settings: CommandItem = {
+			id: "settings",
+			label: "Settings",
+			icon: GearSixIcon,
+			group: "Go to",
+			onSelect: (): void => void navigate(pathForId("settings")),
+		};
 		const appearance: Array<CommandItem> = [
 			{
 				id: "toggle-mode",
@@ -130,7 +135,7 @@ export default function ShellCommandPalette({ onNavigate }: ShellCommandPaletteP
 			},
 		];
 		return [...pages, settings, ...actions, ...appearance];
-	}, [onNavigate, mode, setMode, theme, setTheme, palette, setPalette, collapsed, toggleCollapsed, incognito]);
+	}, [navigate, mode, setMode, theme, setTheme, palette, setPalette, collapsed, toggleCollapsed, incognito]);
 
 	// Functions
 	function bindOpenEvent(): () => void {

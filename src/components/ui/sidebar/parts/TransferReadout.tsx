@@ -7,6 +7,7 @@ import { EASE_OUT, DURATION } from "../utils/motion.ts";
 import useFineHover from "../utils/useFineHover.ts";
 import { m, useReducedMotion } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
+import MotionLink from "./MotionLink.ts";
 
 import type { Mode, Transfer } from "../utils/utils.ts";
 import type { ReactNode, Ref } from "react";
@@ -14,11 +15,11 @@ import type { ReactNode, Ref } from "react";
 type TransferReadoutProps = {
 	mode: Mode;
 	collapsed: boolean;
-	onClick: () => void;
+	to: string;
 	onOpenFlyout?: () => void;
 	onCloseFlyout?: () => void;
 	transfers: Array<Transfer>;
-	buttonRef?: Ref<HTMLButtonElement>;
+	linkRef?: Ref<HTMLAnchorElement>;
 };
 
 const PLURAL = new Intl.PluralRules("en");
@@ -33,12 +34,12 @@ const PLURAL = new Intl.PluralRules("en");
  *
  * @example
  * ```tsx
- * <TransferReadout transfers={data.transfers} mode={mode} collapsed={collapsed} onClick={goDownloads} />
+ * <TransferReadout transfers={data.transfers} mode={mode} collapsed={collapsed} to="/Downloads" />
  * ```
  */
 export default function TransferReadout(props: TransferReadoutProps): ReactNode {
 	// Props
-	const { transfers, mode, collapsed, onClick, onOpenFlyout, onCloseFlyout, buttonRef } = props;
+	const { transfers, mode, collapsed, to, onOpenFlyout, onCloseFlyout, linkRef } = props;
 
 	// Hooks
 	const reduce = Boolean(useReducedMotion());
@@ -60,10 +61,10 @@ export default function TransferReadout(props: TransferReadoutProps): ReactNode 
 	const offset = circ * (1 - pct / 100);
 
 	return (
-		<m.button
-			type="button"
-			ref={buttonRef}
-			onClick={onClick}
+		<MotionLink
+			to={to}
+			ref={linkRef}
+			draggable={false}
 			aria-label={label}
 			onFocus={onOpenFlyout}
 			whileTap={tapProp(reduce)}
@@ -106,6 +107,6 @@ export default function TransferReadout(props: TransferReadoutProps): ReactNode 
 					<span className={cn("block truncate text-[10.5px]", schedule.toneClass)}>{schedule.label}</span>
 				</span>
 			)}
-		</m.button>
+		</MotionLink>
 	);
 }

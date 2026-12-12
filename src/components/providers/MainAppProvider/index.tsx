@@ -10,10 +10,9 @@ import { readMode, writeMode } from "./utils/layoutMode.ts";
 import { useSidebarStore } from "@/stores/sidebarStore.ts";
 import Ambient from "@/components/ui/Ambient/Ambient.tsx";
 import PageTransition from "./parts/PageTransition.tsx";
-import LayoutSidebar from "./parts/LayoutSidebar.tsx";
+import ShellSidebar from "./parts/ShellSidebar.tsx";
 import { LayoutContext } from "./utils/useLayout.ts";
 import { fetchSettings } from "@/utils/uiPrefs.ts";
-import { useInRouterContext } from "react-router";
 import { useTheme } from "../ThemeProvider.tsx";
 
 import type { EntranceProp } from "@/components/ui/sidebar/utils/entrance";
@@ -25,6 +24,7 @@ import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
  *
  * Mount as a children-only wrapper (`<MainAppProvider>{page}</MainAppProvider>`)
  * or as a route layout (no children → `<PageTransition />` over the outlet).
+ * Either way it must render inside the router: the sidebar rows are router links.
  * A shared width motion value drives the sidebar. The main column is shifted by
  * that same value and sized to the leftover viewport (`calc(100% - sidebar)`),
  * so its right edge stays on screen while the sidebar opens or collapses.
@@ -67,7 +67,6 @@ export default function MainAppProvider({ children, forceCollapsed = false }: { 
 	const scene = useSidebarStore((s) => s.scene);
 	const hour = useSidebarStore((s) => s.hour);
 	const reduce = Boolean(useReducedMotion());
-	const inRouter = useInRouterContext();
 
 	const collapsed = forceCollapsed || storeCollapsed;
 	const width = useMotionValue<number>(collapsed ? COLLAPSED_WIDTH : EXPANDED_WIDTH);
@@ -225,7 +224,7 @@ export default function MainAppProvider({ children, forceCollapsed = false }: { 
 		};
 	}, []);
 
-	const content = children ?? (inRouter ? <PageTransition /> : null);
+	const content = children ?? <PageTransition />;
 
 	return (
 		<LazyMotion features={domMax} strict>
@@ -240,7 +239,7 @@ export default function MainAppProvider({ children, forceCollapsed = false }: { 
 							className="group/shell relative h-svh w-full overflow-hidden bg-background text-foreground"
 						>
 							<div className="absolute inset-y-0 left-0 z-20">
-								<LayoutSidebar inRouter={inRouter} collapseMotion={collapseMotion} setMotionMode={setMotionMode} />
+								<ShellSidebar collapseMotion={collapseMotion} setMotionMode={setMotionMode} />
 							</div>
 							<m.div
 								style={{ x: width, width: mainWidth }}
