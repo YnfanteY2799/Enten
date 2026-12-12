@@ -6,7 +6,7 @@ import Loader from "@/components/ui/animated/Icons/loaders/index.tsx";
 import { CheckIcon, XIcon } from "@phosphor-icons/react/ssr";
 import { cn } from "@/utils/functions/helpers.ts";
 
-import type { CommonFormStates } from "@/types/index.ts";
+import type { CommonFormStates } from "@/types";
 
 function shimmerWhenLoading(state: CommonFormStates, text: ReactNode, reduce: boolean): ReactNode {
 	return state === "loading" && typeof text === "string" && !reduce ? <TextShimmer as="span">{text}</TextShimmer> : text;
