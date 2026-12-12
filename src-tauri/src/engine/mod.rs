@@ -167,11 +167,15 @@ impl TorrentEngine {
         file_indexes: Option<Vec<usize>>,
         trust: TrustFlags,
     ) -> Result<Torrent, IpcError> {
-        let (mode, level) = match app.and_then(|a| a.try_state::<SettingsStore>()) {
-            Some(store) => match store.get().await {
-                Ok(s) => (s.mode, s.safety.level),
-                Err(_) => (Mode::Anime, SafetyLevel::Balanced),
-            },
+        let (mode, level) = match app {
+            Some(app) => {
+                let store = app.try_state::<SettingsStore>().ok_or_else(|| {
+                    IpcError::new("settings_io", "settings are not loaded")
+                })?;
+                let settings = store.get().await?;
+                (settings.mode, settings.safety.level)
+            }
+            // Unit tests call add without a Tauri app. A live window always has one.
             None => (Mode::Anime, SafetyLevel::Balanced),
         };
         let source = AddSource::from_args(magnet, torrent_path)?;
