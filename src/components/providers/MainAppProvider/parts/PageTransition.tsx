@@ -96,22 +96,23 @@ function ResetMainScroll(): null {
  * ```
  */
 export default function PageTransition(): ReactNode {
-	// Refs
-	const directionRef = useRef<1 | -1>(1);
-	const prevPathRef = useRef<string | null>(null);
+	// Refs — path/direction snapshot; read in render, write only after commit.
+	const travelRef = useRef<{ path: string | null; direction: 1 | -1 }>({ path: null, direction: 1 });
 
 	// Hooks
 	const location = useLocation();
 	const outlet = useOutlet();
 	const reduce = Boolean(useReducedMotion());
 
-	// Constants — travel sign must update this render, before Presence clones exit.
-	const prevPath = prevPathRef.current;
-	if (prevPath !== null && prevPath !== location.pathname) {
-		directionRef.current = routeDirection(prevPath, location.pathname);
-	}
-	prevPathRef.current = location.pathname;
-	const direction = directionRef.current;
+	// Constants — travel sign for Presence exit; derive from last committed snapshot (no render writes).
+	const prevPath = travelRef.current.path;
+	const direction: 1 | -1 =
+		prevPath !== null && prevPath !== location.pathname ? routeDirection(prevPath, location.pathname) : travelRef.current.direction;
+
+	// Effects
+	useEffect(() => {
+		travelRef.current = { path: location.pathname, direction };
+	}, [location.pathname, direction]);
 
 	return (
 		<AnimatePresence mode="wait" initial={false} custom={direction}>
