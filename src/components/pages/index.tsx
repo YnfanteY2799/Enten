@@ -10,7 +10,7 @@ const SettingsPage = lazy(() => import("./Settings/index.tsx"));
 const SourcesPage = lazy(() => import("./Sources/index.tsx"));
 const SplashPage = lazy(() => import("./Splash/index.tsx"));
 const SetupPage = lazy(() => import("./Setup/index.tsx"));
-const HomePage = lazy(() => import("./Home/index.tsx"));
+const HomeRoute = lazy(() => import("./Home/HomeRoute.tsx"));
 
 // const totalAppNavOptions: Array<unknown> = [
 // 	{ id: "home", label: "Home", icon: HouseIcon, group: "main", description: "Pick up where you left off and see what's new from Following." },
@@ -25,7 +25,7 @@ export const TOTAL_APP_ROUTES: Array<RouteObject> = [
 	{
 		element: <MainAppProvider />,
 		children: [
-			{ path: "/", element: <HomePage /> },
+			{ path: "/", element: <HomeRoute /> },
 			{ path: "/Sources", element: <SourcesPage /> },
 			{ path: "/Settings", element: <SettingsPage /> },
 		],
