@@ -1,12 +1,12 @@
 import type { ScheduleCell } from "./utils.ts";
 
 /** Speed cap while a "limited" cell is active, in MB/s. RC-12 hard-codes 2. */
-export const LIMITED_SPEED = 2;
+const LIMITED_SPEED = 2;
 
 export type ScheduleNow = { cell: ScheduleCell; label: string; toneClass: string };
 
 /** 7 days × 48 half-hours, Monday first. */
-export const SCHEDULE_CELLS = 7 * 48;
+const SCHEDULE_CELLS = 7 * 48;
 
 /** RC-12's default week: limited 09:00–18:00 on weekdays, paused 20:00–23:00 on weekdays. */
 export function defaultSchedule(): Array<ScheduleCell> {

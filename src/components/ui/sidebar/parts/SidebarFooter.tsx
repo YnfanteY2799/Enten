@@ -17,7 +17,7 @@ import type { SceneTheme } from "../../animated/backgrounds/seasonal/utils/types
 import type { Mode, SidebarData } from "../utils/utils.ts";
 import type { ReactNode, Ref } from "react";
 
-export type SidebarFooterProps = {
+type SidebarFooterProps = {
 	collapsed: boolean;
 	reduce: boolean;
 	fineHover: boolean;

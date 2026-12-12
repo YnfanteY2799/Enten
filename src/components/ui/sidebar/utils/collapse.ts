@@ -9,10 +9,10 @@ export const COLLAPSED_WIDTH = SIDEBAR_WIDTH.collapsed;
 export const EXPANDED_WIDTH = SIDEBAR_WIDTH.expanded;
 
 /** Near-zero slack for treating the width motion value as settled. */
-export const WIDTH_SETTLE = 0.75;
+const WIDTH_SETTLE = 0.75;
 
 /** Reduced-motion collapse stays instant. */
-export const COLLAPSE_INSTANT: Transition = { duration: 0 };
+const COLLAPSE_INSTANT: Transition = { duration: 0 };
 
 /**
  * Width transition for a pointer-initiated collapse / expand.
@@ -41,7 +41,7 @@ export function collapseWidthTransition(preset: CollapsePreset, instant: boolean
 	}
 }
 
-export type CollapseLabelFrom = { x: number; y: number; rotate: number; skewX: number; scale: number };
+type CollapseLabelFrom = { x: number; y: number; rotate: number; skewX: number; scale: number };
 
 export function collapseLabelFrom(preset: CollapsePreset, index: number): CollapseLabelFrom {
 	switch (preset) {

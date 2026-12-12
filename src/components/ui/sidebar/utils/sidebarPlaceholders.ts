@@ -93,7 +93,7 @@ const PROFILES: Array<SidebarProfile> = [
 	{ id: "kids", name: "Mika", glyph: "M", hue: 145, kids: true },
 ];
 
-export type SidebarSession = {
+type SidebarSession = {
 	incognito: boolean;
 	setIncognito: (on: boolean) => void;
 	lockEnabled: boolean;

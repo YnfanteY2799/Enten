@@ -12,7 +12,7 @@ import {
 	type CollapsePreset,
 } from "./collapse.ts";
 
-export type CollapseMotionValue = {
+type CollapseMotionValue = {
 	progress: MotionValue<number>;
 	width: MotionValue<number>;
 	preset: CollapsePreset;

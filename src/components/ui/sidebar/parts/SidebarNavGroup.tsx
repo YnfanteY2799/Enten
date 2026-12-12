@@ -9,7 +9,7 @@ import GooFilter from "./GooFilter.tsx";
 
 import type { SidebarItemDef } from "../utils/utils.ts";
 
-export type SidebarNavGroupProps = {
+type SidebarNavGroupProps = {
 	name: string;
 	/** Smaller rows (RC-12 `small`): the `more` group and Connections. */
 	dense?: boolean;

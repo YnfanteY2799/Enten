@@ -6,7 +6,7 @@ export type Hemisphere = "north" | "south";
 export type Mode = "anime" | "manga";
 
 /** `more` is RC-12's unlabeled second group (Calendar … Music); it and `connections` render as smaller rows. */
-export type SidebarGroup = "main" | "more" | "connections";
+type SidebarGroup = "main" | "more" | "connections";
 export type FlyoutKind = "tooltip" | "search" | "downloads" | "transfer-detail" | "following" | "library" | "sources" | "sync";
 
 export type SidebarItemDef = {
@@ -31,9 +31,9 @@ export type SidebarItemDef = {
 
 export type Transfer = { id: string; title: string; label: string; pct: number; speed: number; state: "downloading" | "paused" | "queued" };
 export type SourceHealth = { id: string; name: string; health: "ok" | "slow" | "failing"; latency: number };
-export type SyncPreview = { connected: Array<string>; conflicts: number; lastSync?: string };
-export type FollowedItem = { id: string; title: string; meta: string; isNew?: boolean };
-export type LibraryItem = { id: string; title: string; progress: string; pct: number };
+type SyncPreview = { connected: Array<string>; conflicts: number; lastSync?: string };
+type FollowedItem = { id: string; title: string; meta: string; isNew?: boolean };
+type LibraryItem = { id: string; title: string; progress: string; pct: number };
 
 export type SidebarData = {
 	following: Array<FollowedItem>;
@@ -77,23 +77,6 @@ export type SidebarProfile = {
 export type ScheduleCell = 0 | 1 | 2;
 
 // Consts
-
-export const DEFAULT_NAV_IDS = {
-	downloads: "downloads",
-	following: "following",
-	calendar: "calendar",
-	devices: "devices",
-	history: "history",
-	library: "library",
-	sources: "sources",
-	search: "search",
-	import: "import",
-	foryou: "foryou",
-	stats: "stats",
-	music: "music",
-	home: "home",
-	sync: "sync",
-} as const;
 
 export const EMPTY_SIDEBAR_DATA: SidebarData = { sync: { connected: [], conflicts: 0 }, transfers: [], following: [], library: [], sources: [] };
 

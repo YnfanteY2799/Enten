@@ -66,7 +66,7 @@ export type SidebarItemProps = {
 	dense?: boolean;
 };
 
-export type NavBadgeTone = "count" | "warn" | "dot";
+type NavBadgeTone = "count" | "warn" | "dot";
 
 export type NavBadgeProps = {
 	/** Stagger slot from the parent nav row, used only during the sidebar entrance. */

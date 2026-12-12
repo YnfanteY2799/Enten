@@ -36,9 +36,6 @@ export const SIDEBAR_ROOT =
 
 export const SIDEBAR_UI = "relative z-[4] flex h-full flex-col px-3 pt-5 pb-3";
 
-export const SIDEBAR_HEADER =
-	"mb-5 flex w-full items-center justify-between gap-2 group-data-[entrance-preset=shoji]/sidebar:origin-left group-data-[collapsed]/sidebar:flex-col group-data-[collapsed]/sidebar:items-center group-data-[collapsed]/sidebar:justify-start group-data-[collapsed]/sidebar:gap-3";
-
 export const BRAND =
 	"flex items-center gap-2.5 rounded-lg border-0 bg-transparent p-0 leading-none text-foreground [&_svg]:block group-data-[collapsed]/sidebar:grid group-data-[collapsed]/sidebar:size-10 group-data-[collapsed]/sidebar:place-items-center group-data-[collapsed]/sidebar:gap-0";
 
@@ -111,7 +108,7 @@ export const SEASON_LABEL =
 
 export const RAIL_RULE = "mb-2 h-px w-6 bg-sidebar-border group-data-[collapsed]/sidebar:ml-[14px] group-data-[collapsed]/sidebar:mx-0";
 
-export const TAP = {
+const TAP = {
 	scale: PRESS_SCALE,
 	transition: { duration: DURATION.press, ease: EASE_OUT },
 } as const;

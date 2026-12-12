@@ -10,7 +10,7 @@ export type EntranceName = "subtle" | "ink" | "shoji" | "sakura-scatter" | "scen
 export type EntranceProp = "auto" | EntranceName;
 type CommonDelay = { delay: number; duration: number };
 
-export type EntranceTiming = {
+type EntranceTiming = {
 	plate: CommonDelay & { x: number };
 	reduceDuration: number;
 	transfer: CommonDelay;
@@ -52,7 +52,7 @@ function timing(partial: Partial<EntranceTiming> & { total: number }): EntranceT
 	return { ...BASE, ...partial, plate: { ...BASE.plate, ...(partial.plate ?? {}) } };
 }
 
-export const ENTRANCE_PRESETS: Record<Exclude<EntranceName, "none" | "scene">, EntranceTiming> = {
+const ENTRANCE_PRESETS: Record<Exclude<EntranceName, "none" | "scene">, EntranceTiming> = {
 	subtle: BASE,
 	ink: timing({
 		plate: { delay: 0, duration: 0.62, x: -8 },
@@ -153,11 +153,7 @@ export const ENTRANCE_PRESETS: Record<Exclude<EntranceName, "none" | "scene">, E
 };
 
 /** @deprecated Use `getEntranceTiming("subtle")`. Kept as the default (subtle) table. */
-export const ENTRANCE = ENTRANCE_PRESETS.subtle;
-
-export const ENTRANCE_NAMES: Array<Exclude<EntranceName, "scene" | "none">> = ["subtle", "ink", "shoji", "sakura-scatter", "katana", "goo", "neon"];
-
-export const PALETTE_ENTRANCE: Record<EntenPalette, Exclude<EntranceName, "auto" | "none" | "scene">> = {
+const PALETTE_ENTRANCE: Record<EntenPalette, Exclude<EntranceName, "auto" | "none" | "scene">> = {
 	shu: "ink",
 	jazz: "goo",
 	ai: "subtle",
@@ -177,7 +173,7 @@ export const PALETTE_ENTRANCE: Record<EntenPalette, Exclude<EntranceName, "auto"
 	"tokyo-jazz-night": "neon",
 };
 
-export function normalizeEntrance(name: EntranceName): Exclude<EntranceName, "scene"> {
+function normalizeEntrance(name: EntranceName): Exclude<EntranceName, "scene"> {
 	return name === "scene" ? "sakura-scatter" : name;
 }
 
@@ -190,9 +186,9 @@ export function getEntranceTiming(name: EntranceName): EntranceTiming {
 	return id === "none" ? { ...ENTRANCE_PRESETS.subtle, total: 0 } : ENTRANCE_PRESETS[id];
 }
 
-export type EntranceRole = "plate" | "canvas" | "header" | "mode" | "nav" | "hashira" | "season" | "transfer" | "footer" | "label";
+type EntranceRole = "plate" | "canvas" | "header" | "mode" | "nav" | "hashira" | "season" | "transfer" | "footer" | "label";
 
-export type EnterFrom = {
+type EnterFrom = {
 	blur?: boolean | number;
 	clipPath?: string;
 	opacity?: number;
@@ -232,7 +228,7 @@ export function useEntrance(): EntranceState {
 	return useContext(EntranceContext);
 }
 
-export function enterHidden(reduce: boolean, from: EnterFrom = {}): Record<string, number | string> {
+function enterHidden(reduce: boolean, from: EnterFrom = {}): Record<string, number | string> {
 	if (reduce) return { opacity: 0 };
 	const next: Record<string, number | string> = { opacity: typeof from.opacity === "number" ? from.opacity : 0 };
 	if (typeof from.x === "number") next.x = from.x;
@@ -244,7 +240,7 @@ export function enterHidden(reduce: boolean, from: EnterFrom = {}): Record<strin
 	return next;
 }
 
-export function enterVisible(from: EnterFrom = {}): Record<string, number | string> {
+function enterVisible(from: EnterFrom = {}): Record<string, number | string> {
 	const next: Record<string, number | string> = { opacity: 1 };
 	if (typeof from.x === "number") next.x = 0;
 	if (typeof from.y === "number") next.y = 0;
@@ -260,7 +256,7 @@ export function enterTransition(delay: number, duration: number, reduce: boolean
 	return spring ? { type: "spring", stiffness: 280, damping: 20, mass: 0.9, delay } : { duration, ease: EASE_OUT, delay };
 }
 
-export function fromForRole(preset: Exclude<EntranceName, "scene">, role: EntranceRole, timing: EntranceTiming, index = 0): EnterFrom {
+function fromForRole(preset: Exclude<EntranceName, "scene">, role: EntranceRole, timing: EntranceTiming, index = 0): EnterFrom {
 	switch (preset) {
 		case "none":
 			return {};
@@ -330,7 +326,7 @@ function reduceSettled(from: EnterFrom): Record<string, number | string> {
 	};
 }
 
-export function useEnterProps(
+function useEnterProps(
 	delay: number,
 	duration: number,
 	from: EnterFrom = {},
