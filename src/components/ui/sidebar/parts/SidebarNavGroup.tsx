@@ -116,7 +116,7 @@ export default function SidebarNavGroup(props: SidebarNavGroupProps): ReactNode 
 	}
 
 	// Effects
-	useEffect(measureWash, [width, progress, activeId, index, collapsed, washX, washY, washW, washH]);
+	useEffect(measureWash, [width, progress, activeId, index, washX, washY, washW, washH]);
 
 	return (
 		<div ref={groupRef} className={NAV_GROUP}>
