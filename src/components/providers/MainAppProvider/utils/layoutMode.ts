@@ -1,6 +1,8 @@
+import { readUiPrefs, syncSettingsPatch, UI_STORAGE_KEY, writeUiPrefs } from "@/utils/uiPrefs.ts";
+
 import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
 
-export const UI_KEY = "enten.ui";
+export const UI_KEY = UI_STORAGE_KEY;
 
 /** Window event that opens the shell command palette. Single source of truth for its name. */
 export const OPEN_PALETTE_EVENT = "enten:palette";
@@ -20,25 +22,11 @@ export function readMode(): Mode {
 		const live = document.documentElement.dataset.mode;
 		if (live === "manga" || live === "anime") return live;
 	}
-	if (typeof localStorage === "undefined") return "anime";
-	try {
-		const raw = localStorage.getItem(UI_KEY);
-		if (!raw) return "anime";
-		const parsed = JSON.parse(raw) as { mode?: string };
-		return parsed.mode === "manga" ? "manga" : "anime";
-	} catch {
-		return "anime";
-	}
+	return readUiPrefs().mode === "manga" ? "manga" : "anime";
 }
 
 export function writeMode(mode: Mode): void {
 	if (typeof document !== "undefined") document.documentElement.dataset.mode = mode;
-	if (typeof localStorage === "undefined") return;
-	try {
-		const raw = localStorage.getItem(UI_KEY);
-		const prev = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
-		localStorage.setItem(UI_KEY, JSON.stringify({ ...prev, mode }));
-	} catch {
-		/* ignore */
-	}
+	writeUiPrefs({ mode });
+	syncSettingsPatch({ mode });
 }
