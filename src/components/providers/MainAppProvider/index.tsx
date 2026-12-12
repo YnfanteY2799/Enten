@@ -44,9 +44,9 @@ import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
  */
 export default function MainAppProvider({ children, forceCollapsed = false }: { children?: ReactNode; forceCollapsed?: boolean }): ReactNode {
 	// Refs
-	const mainRef = useRef<HTMLElement>(null);
 	const tideSwapRef = useRef<number | null>(null);
 	const tideEndRef = useRef<number | null>(null);
+	const mainRef = useRef<HTMLElement>(null);
 
 	// State
 	const [motionMode, setMotionMode] = useState<CollapseMotion>("animate");

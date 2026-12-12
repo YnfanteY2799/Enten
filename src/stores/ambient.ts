@@ -17,6 +17,6 @@ export type AmbientState = {
 export const useAmbientStore = create<AmbientState>((set) => ({
 	focus: null,
 	level: "calm",
-	setFocus: (focus, level): void => set(level === undefined ? { focus } : { focus, level }),
 	setLevel: (level): void => set({ level }),
+	setFocus: (focus, level): void => set(level === undefined ? { focus } : { focus, level }),
 }));
