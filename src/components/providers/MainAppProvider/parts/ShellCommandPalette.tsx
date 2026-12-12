@@ -1,21 +1,41 @@
-import { BellSimpleIcon, BookOpenTextIcon, EyeSlashIcon, GearSixIcon, LockKeyIcon, MoonIcon, SunIcon, TelevisionSimpleIcon } from "@phosphor-icons/react";
+import {
+	BellSimpleIcon,
+	BookOpenTextIcon,
+	DesktopIcon,
+	EyeSlashIcon,
+	GearSixIcon,
+	LockKeyIcon,
+	MoonIcon,
+	PaletteIcon,
+	SidebarSimpleIcon,
+	SunIcon,
+	TelevisionSimpleIcon,
+} from "@phosphor-icons/react";
 import { CommandPalette } from "@/components/ui/animated/overlay/palette/index.tsx";
 import { defaultNav } from "@/components/ui/sidebar/utils/defaultNav.tsx";
 import { useSidebarSession } from "@/components/ui/sidebar/utils/sidebarPlaceholders.ts";
-import { useTheme } from "@/components/providers/ThemeProvider.tsx";
+import { PALETTE_LABELS, type EntenPalette } from "@/utils/consts/palettes.ts";
 import { OPEN_PALETTE_EVENT } from "../utils/layoutMode.ts";
 import { useEffect, useMemo, useState } from "react";
 import { useLayout } from "../utils/useLayout.ts";
 
 import type { CommandItem } from "@/components/ui/animated/overlay/palette/utils/utils.ts";
+import type { Theme } from "@/types/index.ts";
 import type { ReactNode } from "react";
 
 type ShellCommandPaletteProps = {
 	onNavigate: (id: string) => void;
 };
 
+const APPEARANCE_BASES: ReadonlyArray<{ id: Theme; label: string; icon: CommandItem["icon"]; keywords: Array<string> }> = [
+	{ id: "light", label: "Appearance: Light", icon: SunIcon, keywords: ["theme", "day"] },
+	{ id: "dark", label: "Appearance: Dark", icon: MoonIcon, keywords: ["theme", "night"] },
+	{ id: "system", label: "Appearance: Match system", icon: DesktopIcon, keywords: ["theme", "os", "auto"] },
+];
+
 /**
- * The shell's command palette: go to a page, switch anime / manga mode, switch light / dark.
+ * The shell's command palette: go to a page (incl. Sources / Sync), switch mode,
+ * set appearance base and palette, collapse the sidebar, and session actions.
  *
  * Opens from the sidebar button (the `enten:palette` window event) and from ⌘/Ctrl+K,
  * which the palette primitive registers itself. Navigation goes through the same
@@ -29,15 +49,12 @@ export default function ShellCommandPalette({ onNavigate }: ShellCommandPaletteP
 	const [open, setOpen] = useState<boolean>(false);
 
 	// Hooks
-	const { mode, setMode } = useLayout();
-	const { theme, setTheme } = useTheme();
+	const { mode, setMode, theme, setTheme, palette, setPalette, collapsed, toggleCollapsed } = useLayout();
 	const incognito = useSidebarSession((state) => state.incognito);
 
 	// Memoized Constants
 	const items = useMemo<Array<CommandItem>>(() => {
 		const nextMode = mode === "anime" ? "manga" : "anime";
-		const darkNow = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
-		const nextTheme = darkNow ? "light" : "dark";
 		const pages: Array<CommandItem> = defaultNav().map(({ id, label, shortcut, icon, hint }) => ({
 			id,
 			label,
@@ -58,18 +75,42 @@ export default function ShellCommandPalette({ onNavigate }: ShellCommandPaletteP
 				keywords: ["anime", "manga"],
 				onSelect: (): void => setMode(nextMode),
 			},
-			{
-				id: "toggle-theme",
-				label: `Switch to ${nextTheme} theme`,
-				icon: nextTheme === "dark" ? MoonIcon : SunIcon,
-				group: "Appearance",
-				keywords: ["light", "dark"],
-				onSelect: (): void => setTheme(nextTheme),
-			},
+			...APPEARANCE_BASES.filter((entry) => entry.id !== theme).map(
+				(entry): CommandItem => ({
+					id: `theme-${entry.id}`,
+					label: entry.label,
+					icon: entry.icon,
+					group: "Appearance",
+					keywords: entry.keywords,
+					onSelect: (): void => setTheme(entry.id),
+				}),
+			),
+			...(Object.keys(PALETTE_LABELS) as Array<EntenPalette>)
+				.filter((id) => id !== palette)
+				.map((id): CommandItem => {
+					const { en, ja } = PALETTE_LABELS[id];
+					return {
+						id: `palette-${id}`,
+						label: `Colours: ${en} ${ja}`,
+						icon: PaletteIcon,
+						group: "Appearance",
+						keywords: [en, ja, id, "palette", "colours", "colors"],
+						onSelect: (): void => setPalette(id),
+					};
+				}),
 		];
 		const session = useSidebarSession.getState();
 		const actions: Array<CommandItem> = [
 			{ id: "nav-notif", label: "Notifications", icon: BellSimpleIcon, group: "Go to", onSelect: (): void => session.setPanelOpen(true) },
+			{
+				id: "toggle-sidebar",
+				label: collapsed ? "Expand sidebar" : "Collapse sidebar",
+				icon: SidebarSimpleIcon,
+				group: "Actions",
+				hint: "⌘B",
+				keywords: ["rail", "sidebar", "collapse", "expand", "ctrl+b", "cmd+b"],
+				onSelect: (): void => toggleCollapsed("keyboard"),
+			},
 			{
 				group: "Actions",
 				icon: EyeSlashIcon,
@@ -78,10 +119,18 @@ export default function ShellCommandPalette({ onNavigate }: ShellCommandPaletteP
 				onSelect: (): void => session.setIncognito(!incognito),
 				label: incognito ? "Turn incognito off" : "Turn incognito on (pause history)",
 			},
-			{ id: "act-lock", label: "Lock Enten now", icon: LockKeyIcon, group: "Actions", keywords: ["pin", "security"], onSelect: session.lock },
+			{
+				id: "act-lock",
+				label: "Lock Enten now",
+				icon: LockKeyIcon,
+				group: "Actions",
+				hint: "⌘L",
+				keywords: ["pin", "security", "lock", "ctrl+l", "cmd+l"],
+				onSelect: session.lock,
+			},
 		];
 		return [...pages, settings, ...actions, ...appearance];
-	}, [onNavigate, mode, setMode, theme, setTheme, incognito]);
+	}, [onNavigate, mode, setMode, theme, setTheme, palette, setPalette, collapsed, toggleCollapsed, incognito]);
 
 	// Functions
 	function bindOpenEvent(): () => void {
