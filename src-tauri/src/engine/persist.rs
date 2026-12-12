@@ -192,6 +192,23 @@ pub async fn list_active(db: &Db) -> Result<Vec<ActiveRef>, IpcError> {
     Ok(out)
 }
 
+/// Newest downloading row. Demotion pauses this one first so older downloads keep their slot.
+pub async fn latest_downloading(db: &Db) -> Result<Option<(i64, String)>, IpcError> {
+    let row = sqlx::query(
+        "SELECT id, infohash FROM torrents WHERE state = 'downloading' ORDER BY id DESC LIMIT 1",
+    )
+    .fetch_optional(&db.reader)
+    .await
+    .map_err(db_err)?;
+    match row {
+        Some(row) => Ok(Some((
+            row.try_get("id").map_err(db_err)?,
+            row.try_get("infohash").map_err(db_err)?,
+        ))),
+        None => Ok(None),
+    }
+}
+
 /// How many active download slots are in use (seeding does not count).
 pub async fn count_active(db: &Db) -> Result<u32, IpcError> {
     let row = sqlx::query("SELECT COUNT(*) AS n FROM torrents WHERE state = 'downloading'")

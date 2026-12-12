@@ -28,10 +28,16 @@ pub async fn settings_set(
     patch: Value,
 ) -> Result<Settings, IpcError> {
     let touches_intake = patch.get("intake").is_some();
+    let touches_downloads = patch.get("downloads").is_some();
     let settings = store.set(patch).await?;
     // F3: restart the drop folder / re-sync handlers when intake settings change.
     if touches_intake {
         engine.apply_intake_settings(&app, &db, &settings);
+    }
+    if touches_downloads {
+        engine
+            .apply_downloads(Some(&app), &db, &settings.downloads)
+            .await?;
     }
     Ok(settings)
 }

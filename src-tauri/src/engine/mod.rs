@@ -123,6 +123,22 @@ impl Backend {
             Backend::Mock(_) => Vec::new(),
         }
     }
+
+    async fn apply_listen(&self, downloads: &Downloads) -> Result<bool, IpcError> {
+        match self {
+            Backend::Live(b) => b.apply_listen(downloads).await,
+            #[cfg(test)]
+            Backend::Mock(_) => Ok(false),
+        }
+    }
+
+    fn set_rate_limits(&self, downloads: &Downloads) {
+        match self {
+            Backend::Live(b) => b.set_rate_limits(downloads),
+            #[cfg(test)]
+            Backend::Mock(_) => {}
+        }
+    }
 }
 
 /// Facade managed by Tauri. Clone-cheap; the stats loop owns a clone.
@@ -215,6 +231,27 @@ impl TorrentEngine {
                 tracing::warn!(infohash = %row.infohash, error = %e.message, "re-adding a torrent failed");
             }
         }
+        Ok(())
+    }
+
+    /// Pushes download settings into the running session: rate limits immediately,
+    /// a new listen socket when the port, UPnP, or bind interface changed, and the
+    /// active-download cap by pausing the newest extras or starting queued ones.
+    pub async fn apply_downloads(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        downloads: &Downloads,
+    ) -> Result<(), IpcError> {
+        let restarted = self.backend.apply_listen(downloads).await?;
+        self.backend.set_rate_limits(downloads);
+        if restarted {
+            self.reconcile(db).await?;
+        }
+        let max_active = downloads.max_active.get();
+        let _gate = self.gate.lock().await;
+        self.demote_locked(app, db, max_active).await?;
+        self.promote_locked(app, db, max_active).await?;
         Ok(())
     }
 
@@ -659,6 +696,37 @@ impl TorrentEngine {
             }
         }
         Ok(())
+    }
+
+    /// Pauses the newest downloads until the active count fits `max_active`.
+    /// Caller holds `gate`.
+    async fn demote_locked(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        max_active: u32,
+    ) -> Result<(), IpcError> {
+        loop {
+            if persist::count_active(db).await? <= max_active {
+                return Ok(());
+            }
+            let Some((id, infohash)) = persist::latest_downloading(db).await? else {
+                return Ok(());
+            };
+            self.backend.pause(&infohash).await?;
+            let pos = persist::next_queue_pos(db).await?;
+            if let Err(e) = persist::update_state(db, id, TorrentState::Queued, None).await {
+                let _ = self.backend.resume(&infohash).await;
+                return Err(e);
+            }
+            if let Err(e) = persist::update_queue_pos(db, id, Some(pos)).await {
+                let _ = persist::update_state(db, id, TorrentState::Downloading, None).await;
+                let _ = self.backend.resume(&infohash).await;
+                return Err(e);
+            }
+            let torrent = persist::get(db, id).await?;
+            self.emit_event(app, &torrent, "queued");
+        }
     }
 
     /// Promotes queued torrents into free download slots, lowest `queue_pos` first.

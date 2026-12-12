@@ -4,8 +4,10 @@
 use std::collections::HashSet;
 use std::net::Ipv6Addr;
 use std::num::NonZeroU32;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+
+use parking_lot::RwLock;
 
 use librqbit::api::TorrentIdOrHash;
 use librqbit::limits::LimitsConfig;
@@ -21,48 +23,95 @@ use crate::settings::Downloads;
 
 type Handle = Arc<ManagedTorrent>;
 
+#[derive(Clone, PartialEq, Eq)]
+struct ListenCfg {
+    port: u16,
+    upnp: bool,
+    bind: Option<String>,
+    /// False after a restart stop succeeded and the replacement session did not.
+    alive: bool,
+}
+
+impl ListenCfg {
+    fn from_downloads(downloads: &Downloads) -> Self {
+        Self {
+            port: downloads.port.unwrap_or(0),
+            upnp: downloads.upnp,
+            bind: downloads
+                .bind_interface
+                .clone()
+                .filter(|name| !name.is_empty()),
+            alive: true,
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct LiveBackend {
-    session: Arc<Session>,
+    app_data: PathBuf,
+    sessions: Arc<RwLock<Arc<Session>>>,
+    /// Held across a listen restart so an add cannot land on the session being stopped.
+    op: Arc<tokio::sync::Mutex<()>>,
+    listen: Arc<parking_lot::Mutex<ListenCfg>>,
 }
 
 impl LiveBackend {
     /// Starts a persistent session under `<app_data>/session`, downloading into
     /// `<app_data>/incomplete`. Speed limits, port and UPnP come from settings.
     pub async fn new(app_data: &Path, downloads: &Downloads) -> Result<Self, IpcError> {
-        let session_dir = app_data.join("session");
-        std::fs::create_dir_all(&session_dir).map_err(io)?;
-        let output = disk::incomplete_root(app_data);
-        std::fs::create_dir_all(&output).map_err(io)?;
+        let session = open_session(app_data, downloads).await?;
+        Ok(Self {
+            app_data: app_data.to_path_buf(),
+            sessions: Arc::new(RwLock::new(session)),
+            op: Arc::new(tokio::sync::Mutex::new(())),
+            listen: Arc::new(parking_lot::Mutex::new(ListenCfg::from_downloads(downloads))),
+        })
+    }
 
-        let ratelimits = LimitsConfig {
-            download_bps: kib_to_bps(downloads.limit_down_kbps),
-            upload_bps: kib_to_bps(downloads.limit_up_kbps),
+    fn session(&self) -> Arc<Session> {
+        self.sessions.read().clone()
+    }
+
+    pub fn set_rate_limits(&self, downloads: &Downloads) {
+        let session = self.session();
+        session
+            .ratelimits
+            .set_download_bps(kib_to_bps(downloads.limit_down_kbps));
+        session
+            .ratelimits
+            .set_upload_bps(kib_to_bps(downloads.limit_up_kbps));
+    }
+
+    /// Restarts the session when the listen port, UPnP, or bind interface changed.
+    /// Returns whether a new session is now in place (callers re-add from SQLite).
+    pub async fn apply_listen(&self, downloads: &Downloads) -> Result<bool, IpcError> {
+        let next = ListenCfg::from_downloads(downloads);
+        if *self.listen.lock() == next {
+            return Ok(false);
+        }
+        let _op = self.op.lock().await;
+        if *self.listen.lock() == next {
+            return Ok(false);
+        }
+        let old = self.session();
+        old.stop().await;
+        let session = match open_session(&self.app_data, downloads).await {
+            Ok(session) => session,
+            Err(e) => {
+                self.listen.lock().alive = false;
+                return Err(e);
+            }
         };
-        let listen = ListenerOptions {
-            listen_addr: (Ipv6Addr::UNSPECIFIED, downloads.port.unwrap_or(0)).into(),
-            enable_upnp_port_forwarding: downloads.upnp,
-            ..Default::default()
-        };
-        let opts = SessionOptions {
-            persistence: Some(SessionPersistenceConfig::Json {
-                folder: Some(session_dir),
-            }),
-            fastresume: true,
-            listen: Some(listen),
-            ratelimits,
-            ..Default::default()
-        };
-        let session = Session::new_with_opts(output, opts)
-            .await
-            .map_err(|e| IpcError::new("torrent_session", e.to_string()))?;
-        Ok(Self { session })
+        *self.sessions.write() = session;
+        *self.listen.lock() = next;
+        Ok(true)
     }
 
     pub async fn inspect(&self, src: &AddSource) -> Result<TorrentMetadata, IpcError> {
+        let _op = self.op.lock().await;
         let add = build_add(src)?;
         let resp = self
-            .session
+            .session()
             .add_torrent(
                 add,
                 Some(AddTorrentOptions {
@@ -90,9 +139,10 @@ impl LiveBackend {
         only_files: Option<Vec<usize>>,
         paused: bool,
     ) -> Result<(), IpcError> {
+        let _op = self.op.lock().await;
         let add = build_add(src)?;
         let resp = self
-            .session
+            .session()
             .add_torrent(
                 add,
                 Some(AddTorrentOptions {
@@ -112,33 +162,37 @@ impl LiveBackend {
     }
 
     pub async fn pause(&self, infohash: &str) -> Result<(), IpcError> {
+        let _op = self.op.lock().await;
         let handle = self.handle(infohash)?;
-        self.session
+        self.session()
             .pause(&handle)
             .await
             .map_err(|e| IpcError::new("torrent_pause", e.to_string()))
     }
 
     pub async fn resume(&self, infohash: &str) -> Result<(), IpcError> {
+        let _op = self.op.lock().await;
         let handle = self.handle(infohash)?;
-        self.session
+        self.session()
             .unpause(&handle)
             .await
             .map_err(|e| IpcError::new("torrent_resume", e.to_string()))
     }
 
     pub async fn remove(&self, infohash: &str, delete_files: bool) -> Result<(), IpcError> {
+        let _op = self.op.lock().await;
         let id = torrent_id(infohash)?;
-        self.session
+        self.session()
             .delete(id, delete_files)
             .await
             .map_err(|e| IpcError::new("torrent_remove", e.to_string()))
     }
 
     pub async fn set_files(&self, infohash: &str, selected: &[usize]) -> Result<(), IpcError> {
+        let _op = self.op.lock().await;
         let handle = self.handle(infohash)?;
         let set: HashSet<usize> = selected.iter().copied().collect();
-        self.session
+        self.session()
             .update_only_files(&handle, &set)
             .await
             .map_err(|e| IpcError::new("torrent_set_files", e.to_string()))
@@ -149,7 +203,7 @@ impl LiveBackend {
     }
 
     pub fn infohashes(&self) -> Vec<String> {
-        self.session.with_torrents(|iter| {
+        self.session().with_torrents(|iter| {
             iter.map(|(_, handle)| handle.info_hash().as_string())
                 .collect()
         })
@@ -181,7 +235,7 @@ impl LiveBackend {
     }
 
     fn handle(&self, infohash: &str) -> Result<Handle, IpcError> {
-        self.session.get(torrent_id(infohash)?).ok_or_else(|| {
+        self.session().get(torrent_id(infohash)?).ok_or_else(|| {
             IpcError::new("not_found", format!("torrent `{infohash}` is not live"))
         })
     }
@@ -229,6 +283,34 @@ fn metadata_from_list_only(r: &ListOnlyResponse) -> TorrentMetadata {
         total_bytes,
         files,
     }
+}
+
+async fn open_session(app_data: &Path, downloads: &Downloads) -> Result<Arc<Session>, IpcError> {
+    let session_dir = app_data.join("session");
+    std::fs::create_dir_all(&session_dir).map_err(io)?;
+    let output = disk::incomplete_root(app_data);
+    std::fs::create_dir_all(&output).map_err(io)?;
+    let listen_cfg = ListenCfg::from_downloads(downloads);
+    let opts = SessionOptions {
+        persistence: Some(SessionPersistenceConfig::Json {
+            folder: Some(session_dir),
+        }),
+        fastresume: true,
+        listen: Some(ListenerOptions {
+            listen_addr: (Ipv6Addr::UNSPECIFIED, listen_cfg.port).into(),
+            enable_upnp_port_forwarding: listen_cfg.upnp,
+            ..Default::default()
+        }),
+        ratelimits: LimitsConfig {
+            download_bps: kib_to_bps(downloads.limit_down_kbps),
+            upload_bps: kib_to_bps(downloads.limit_up_kbps),
+        },
+        bind_device_name: listen_cfg.bind,
+        ..Default::default()
+    };
+    Session::new_with_opts(output, opts)
+        .await
+        .map_err(|e| IpcError::new("torrent_session", e.to_string()))
 }
 
 /// Settings store down/up limits in KiB/s; librqbit's rate limiter wants bytes/s.
