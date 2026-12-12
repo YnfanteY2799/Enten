@@ -1,18 +1,17 @@
-import { readMode, UI_KEY } from "@/components/providers/MainAppProvider/utils/layoutMode.ts";
-import Ink, { type InkColor } from "@/components/ui/animated/backgrounds/ink/Ink.tsx";
+import Ink, { type InkColor, type InkHandle } from "@/components/ui/animated/backgrounds/ink/Ink.tsx";
+import { startIdlePaintingLoop, type HomageState } from "./utils/idlePaintings.ts";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { UI_KEY } from "@/components/providers/MainAppProvider/utils/layoutMode.ts";
+import EntenIcon from "@/components/ui/animated/Icons/Brand/EntenIcon.tsx";
 import { useNavigate, useSearchParams } from "react-router";
-import { m, useReducedMotion } from "motion/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { m, useReducedMotion } from "motion/react";
 import { EASE_OUT } from "@/utils/consts/ease.ts";
 import { invoke } from "@tauri-apps/api/core";
-import SplashEnso from "./parts/SplashEnso.tsx";
 
 const EXIT_FADE_MS = 280;
-
-const THEME_INK_TOKENS = ["--primary", "--anime", "--manga", "--gold"] as const;
-
 const MAX_INK_CHANNEL = 0.48;
+const THEME_INK_TOKENS = ["--primary", "--anime", "--manga", "--gold"] as const;
 
 const FALLBACK_INK_COLORS: ReadonlyArray<InkColor> = [
 	[0.48, 0.14, 0.08],
@@ -32,16 +31,13 @@ function parseCssColor(raw: string): InkColor | null {
 	const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(value);
 	if (hex) {
 		const h = hex[1];
-		if (h.length === 3) {
-			return [parseInt(h[0] + h[0], 16) / 255, parseInt(h[1] + h[1], 16) / 255, parseInt(h[2] + h[2], 16) / 255];
-		}
-		return [parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255];
+		return h.length === 3
+			? [parseInt(h[0] + h[0], 16) / 255, parseInt(h[1] + h[1], 16) / 255, parseInt(h[2] + h[2], 16) / 255]
+			: [parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255];
 	}
 	const rgb = /^rgba?\(\s*(\d+(?:\.\d+)?)\s*[,\s]\s*(\d+(?:\.\d+)?)\s*[,\s]\s*(\d+(?:\.\d+)?)/i.exec(value);
-	if (rgb) {
-		return [Number(rgb[1]) / 255, Number(rgb[2]) / 255, Number(rgb[3]) / 255];
-	}
-	return null;
+
+	return rgb ? [Number(rgb[1]) / 255, Number(rgb[2]) / 255, Number(rgb[3]) / 255] : null;
 }
 
 function pickThemeInkColors(): ReadonlyArray<InkColor> {
@@ -84,8 +80,10 @@ async function resolveNextRoute(): Promise<string> {
 }
 
 /**
- * Full-screen launch splash: ink smoke, one-stroke ensō, and `ENTEN` letter-spacing reveal.
- * Auto-advances to `/Setup` on first run or `/` thereafter after 3.4 s unless `?hold=1` is set.
+ * Full-screen launch splash: theme ink dye, the Enten mark, and `ENTEN` letter-spacing reveal.
+ * After 30 s idle, Ink loops stylized homages (10 s paint → 20 s hold → erase/clean → next). Stays until
+ * dismissed (click / Enter / Space / Escape); `?hold=1` keeps it pinned. Next route is `/Setup` when
+ * `setupDone` is false, otherwise `/`.
  *
  * @example
  * ```tsx
@@ -96,10 +94,12 @@ export default function SplashPage(): ReactNode {
 	// Refs
 	const targetRef = useRef<string>("/");
 	const leavingRef = useRef<boolean>(false);
+	const inkRef = useRef<InkHandle | null>(null);
 
 	// State
 	const [leaving, setLeaving] = useState<boolean>(false);
 	const [inkColors] = useState<ReadonlyArray<InkColor>>(pickThemeInkColors);
+	const [homage, setHomage] = useState<HomageState>(null);
 
 	// Hooks
 	const t = useT();
@@ -108,13 +108,14 @@ export default function SplashPage(): ReactNode {
 	const reduce = Boolean(useReducedMotion());
 
 	// Constants
-	const mode = readMode();
 	const hold = searchParams.get("hold") === "1";
+	const phase = homage?.phase;
+	const inkDissipation = phase === "erase" ? 4.2 : phase === "hold" || phase === "paint" ? 0.22 : 0.95;
+	const inkAmbient = phase === undefined ? 1.8 : 0;
 
 	// Memoized Functions
-	const onAdvance = useEffectEvent((): void => {
-		advance();
-	});
+	const onAdvance = useEffectEvent((): void => advance());
+	const onHomage = useEffectEvent((next: HomageState): void => setHomage(next));
 
 	// Functions
 	function advance(): void {
@@ -153,26 +154,31 @@ export default function SplashPage(): ReactNode {
 		return () => window.removeEventListener("keydown", onKeyDown);
 	}, [hold]);
 
+	useEffect(() => {
+		if (reduce) return;
+		return startIdlePaintingLoop(() => inkRef.current, onHomage);
+	}, [reduce]);
+
 	return (
 		<m.main
-			className="relative flex min-h-dvh w-full flex-col items-center justify-center overflow-hidden bg-background text-foreground select-none"
 			initial={{ opacity: 1 }}
+			onClick={hold ? undefined : advance}
 			animate={{ opacity: leaving ? 0 : 1 }}
 			transition={reduce ? { duration: 0 } : { duration: EXIT_FADE_MS / 1000, ease: EASE_OUT }}
-			onClick={hold ? undefined : advance}
+			className="relative flex min-h-dvh w-full flex-col items-center justify-center overflow-hidden bg-background text-foreground select-none"
 		>
 			<div className="pointer-events-none absolute inset-0" aria-hidden>
-				<Ink colors={inkColors} ambientEvery={1.8} burstOnMount dissipation={0.95} />
+				<Ink ref={inkRef} colors={inkColors} burstOnMount ambientEvery={inkAmbient} dissipation={inkDissipation} />
 			</div>
 
 			<div className="relative z-10 flex flex-col items-center">
-				<SplashEnso mode={mode} size={132} />
+				<EntenIcon size="5xl" entranceAnimation="scenicUkiyoE" animateInView clickAnimation title="Enten" variant="ukiyoe" breakLoop />
 
 				<m.h1
-					className="mt-8 pl-[0.34em] font-heading text-3xl font-medium text-foreground sm:text-4xl"
-					initial={reduce ? { opacity: 1, letterSpacing: "0.34em" } : { opacity: 0, letterSpacing: "0.68em", filter: "blur(6px)" }}
 					animate={{ opacity: 1, letterSpacing: "0.34em", filter: "blur(0px)" }}
 					transition={reduce ? { duration: 0 } : { duration: 0.85, ease: EASE_OUT, delay: 0.85 }}
+					className="mt-8 pl-[0.34em] font-heading text-3xl font-medium text-foreground sm:text-4xl"
+					initial={reduce ? { opacity: 1, letterSpacing: "0.34em" } : { opacity: 0, letterSpacing: "0.68em", filter: "blur(6px)" }}
 				>
 					ENTEN
 				</m.h1>
@@ -186,6 +192,18 @@ export default function SplashPage(): ReactNode {
 					{t("splash.tagline")}
 				</m.p>
 			</div>
+
+			{homage && homage.phase !== "erase" && (
+				<m.p
+					key={homage.painting.id}
+					initial={{ opacity: 0, y: 6 }}
+					animate={{ opacity: 1, y: 0 }}
+					transition={{ duration: 0.45, ease: EASE_OUT }}
+					className="pointer-events-none absolute right-0 bottom-8 left-0 z-10 px-6 text-center font-heading text-sm text-muted-foreground"
+				>
+					{homage.painting.label}
+				</m.p>
+			)}
 
 			{!hold && (
 				<button

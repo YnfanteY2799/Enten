@@ -244,11 +244,23 @@ function floatTargets(gl: WebGL2RenderingContext): boolean {
 	return ok;
 }
 
+export type InkHandle = {
+	/** Break the current stroke so the next `drawTo` starts a new dab. */
+	lift: () => void;
+	/** Wipe dye and velocity fields clean (after an erase fade). */
+	clear: () => void;
+	/** Dye splat in UV space (0..1, y up from the bottom). */
+	splat: (x: number, y: number, color: InkColor, opts?: { sigma?: number; amount?: number; vx?: number; vy?: number }) => void;
+	/** Continue a stroke to UV (0..1, y up). Lifts first when there is no previous point. */
+	drawTo: (x: number, y: number, color: InkColor) => void;
+	destroy: () => void;
+};
+
 /**
  * Stable-fluids dye on the canvas. Pointer splats and the fade rate come from `getConfig` each step.
- * Returns a dispose function. No-ops when float render targets are missing.
+ * Returns a handle (or `null` when float render targets are missing).
  */
-export function mountInk(canvas: HTMLCanvasElement, getConfig: () => InkRuntimeConfig): () => void {
+export function mountInk(canvas: HTMLCanvasElement, getConfig: () => InkRuntimeConfig): InkHandle | null {
 	const context = canvas.getContext("webgl2", {
 		alpha: true,
 		depth: false,
@@ -258,7 +270,7 @@ export function mountInk(canvas: HTMLCanvasElement, getConfig: () => InkRuntimeC
 		powerPreference: "high-performance",
 	});
 
-	if (!context || !floatTargets(context)) return () => {};
+	if (!context || !floatTargets(context)) return null;
 	// Fresh binding so closures keep the narrowed context. Control-flow narrowing does not.
 	const gl = context;
 
@@ -278,7 +290,7 @@ export function mountInk(canvas: HTMLCanvasElement, getConfig: () => InkRuntimeC
 	const programs = [splatProg, advectProg, curlProg, vortProg, divProg, pressureProg, gradientProg, displayProg];
 	if (!splatProg || !advectProg || !curlProg || !vortProg || !divProg || !pressureProg || !gradientProg || !displayProg) {
 		for (const prog of programs) if (prog) gl.deleteProgram(prog);
-		return () => {};
+		return null;
 	}
 	// Same as `gl` above: closures do not keep the narrowed program types.
 	const linked = {
@@ -636,19 +648,70 @@ export function mountInk(canvas: HTMLCanvasElement, getConfig: () => InkRuntimeC
 	solve(STEP);
 	raf = requestAnimationFrame(frame);
 
-	return () => {
-		dead = true;
-		cancelAnimationFrame(raf);
-		observer.disconnect();
-		window.removeEventListener("pointermove", onPointer);
-		window.removeEventListener("pointerdown", onPointer);
-		window.removeEventListener("resize", onResize);
-		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-		gl.viewport(0, 0, canvas.width, canvas.height);
+	function clearField(slot: Tex | null, w: number, h: number): void {
+		if (!gl || !slot) return;
+		gl.bindFramebuffer(gl.FRAMEBUFFER, slot.fbo);
+		gl.viewport(0, 0, w, h);
 		gl.clearColor(0, 0, 0, 0);
 		gl.clear(gl.COLOR_BUFFER_BIT);
-		dropOwned();
-		if (quad) gl.deleteBuffer(quad);
-		for (const prog of programs) if (prog) gl.deleteProgram(prog);
+	}
+
+	function clearPair(pair: Pair | null): void {
+		if (!pair) return;
+		clearField(pair.read, pair.w, pair.h);
+		clearField(pair.write, pair.w, pair.h);
+	}
+
+	const handle: InkHandle = {
+		lift: (): void => {
+			prevX = Number.NaN;
+			prevY = Number.NaN;
+		},
+		clear: (): void => {
+			if (dead || !gl) return;
+			queue.length = 0;
+			prevX = Number.NaN;
+			prevY = Number.NaN;
+			clearPair(dye);
+			clearPair(velocity);
+			clearPair(pressure);
+			if (curlTex && velocity) clearField(curlTex, velocity.w, velocity.h);
+			if (divTex && velocity) clearField(divTex, velocity.w, velocity.h);
+			gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+			gl.viewport(0, 0, canvas.width, canvas.height);
+			gl.clearColor(0, 0, 0, 0);
+			gl.clear(gl.COLOR_BUFFER_BIT);
+		},
+		splat: (x, y, color, opts = {}): void => {
+			if (dead) return;
+			enqueue(x, y, opts.vx ?? 0, opts.vy ?? 0, color, opts.sigma ?? POINTER_SIGMA, opts.amount ?? POINTER_AMOUNT);
+			idle = 0;
+		},
+		drawTo: (x, y, color): void => {
+			if (dead) return;
+			if (Number.isNaN(prevX)) enqueue(x, y, 0, 0, color, POINTER_SIGMA, POINTER_AMOUNT);
+			else paint(x, y, x - prevX, y - prevY, color);
+			prevX = x;
+			prevY = y;
+			idle = 0;
+		},
+		destroy: (): void => {
+			if (dead) return;
+			dead = true;
+			cancelAnimationFrame(raf);
+			observer.disconnect();
+			window.removeEventListener("pointermove", onPointer);
+			window.removeEventListener("pointerdown", onPointer);
+			window.removeEventListener("resize", onResize);
+			gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+			gl.viewport(0, 0, canvas.width, canvas.height);
+			gl.clearColor(0, 0, 0, 0);
+			gl.clear(gl.COLOR_BUFFER_BIT);
+			dropOwned();
+			if (quad) gl.deleteBuffer(quad);
+			for (const prog of programs) if (prog) gl.deleteProgram(prog);
+		},
 	};
+
+	return handle;
 }
