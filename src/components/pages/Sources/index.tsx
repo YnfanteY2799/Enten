@@ -1,5 +1,6 @@
 import { PAGE_HOST, PAGE_ITEM, summarize, type SearchAsks, type SourceEntry, type SourcesTab } from "./utils/index.ts";
 import { useLayout } from "@/components/providers/MainAppProvider/utils/useLayout.ts";
+import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
 import { sourcesListOptions } from "@/api/Sources/index.ts";
 import { useMemo, useState, type ReactNode } from "react";
 import SourcesHeader from "./parts/SourcesHeader.tsx";
@@ -28,6 +29,7 @@ export default function SourcesPage(): ReactNode {
 	// Hooks
 	const { mode } = useLayout();
 	const { data = [] } = useQuery(sourcesListOptions(mode));
+	useAmbientFocus(null, "calm");
 
 	// Memoized Constants
 	const summary = useMemo(() => summarize(data as Array<SourceEntry>), [data]);

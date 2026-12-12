@@ -4,7 +4,9 @@ import { COLLAPSED_WIDTH, EXPANDED_WIDTH } from "@/components/ui/sidebar/utils/c
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import ModeTide, { MODE_TIDE_DURATION_MS, MODE_TIDE_SWAP_MS } from "./parts/ModeTide.tsx";
 import { resolveEntrancePreset } from "@/components/ui/sidebar/utils/entrance.ts";
+import { useSidebarSession } from "@/components/ui/sidebar/utils/sidebarPlaceholders.ts";
 import { isTypingTarget } from "@/components/ui/sidebar/utils/isTypingTarget.ts";
+import Ambient from "@/components/ui/Ambient/Ambient.tsx";
 import { useSidebarStore } from "@/stores/sidebarStore.ts";
 import { Outlet, useInRouterContext } from "react-router";
 import { readMode, writeMode } from "./utils/layoutMode.ts";
@@ -26,10 +28,11 @@ import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
  * sized to the leftover viewport (`calc(100% - sidebar)`), so its right edge
  * stays on screen while the sidebar opens or collapses.
  *
- * Trap: ⌘/Ctrl+B is instant (it is a frequent shortcut). Pointer collapse
- * follows the active entrance preset. Date follows the clock. Main width has
- * to follow the live sidebar motion value — a fixed `100% - collapsed` width
- * plus a translate overflows the viewport when the sidebar is open.
+ * Trap: ⌘/Ctrl+B is instant (it is a frequent shortcut); ⌘/Ctrl+L locks now.
+ * Pointer collapse follows the active entrance preset. Date follows the clock.
+ * Main width has to follow the live sidebar motion value — a fixed
+ * `100% - collapsed` width plus a translate overflows the viewport when the
+ * sidebar is open.
  *
  * @example
  * ```tsx
@@ -169,11 +172,18 @@ export default function MainAppProvider({ children, forceCollapsed = false }: { 
 	);
 
 	// Functions
-	function bindCollapseShortcut(): () => void {
+	function bindShellShortcuts(): () => void {
 		function onKey(event: KeyboardEvent): void {
-			if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "b" && !isTypingTarget(event.target)) {
+			if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || isTypingTarget(event.target)) return;
+			const key = event.key.toLowerCase();
+			if (key === "b") {
 				event.preventDefault();
 				toggleCollapsed("keyboard");
+				return;
+			}
+			if (key === "l") {
+				event.preventDefault();
+				useSidebarSession.getState().lock();
 			}
 		}
 		window.addEventListener("keydown", onKey);
@@ -188,7 +198,7 @@ export default function MainAppProvider({ children, forceCollapsed = false }: { 
 	}
 
 	// Effects
-	useEffect(bindCollapseShortcut, [toggleCollapsed]);
+	useEffect(bindShellShortcuts, [toggleCollapsed]);
 	useEffect(publishLayout, [value]);
 
 	useEffect(() => {
@@ -231,14 +241,15 @@ export default function MainAppProvider({ children, forceCollapsed = false }: { 
 							<div className="absolute inset-y-0 left-0 z-20">
 								<LayoutSidebar inRouter={inRouter} collapseMotion={collapseMotion} setMotionMode={setMotionMode} />
 							</div>
-							<m.main
-								ref={mainRef}
-								id="enten-main"
+							<m.div
 								style={{ x: width, width: mainWidth }}
-								className="absolute inset-y-0 left-0 z-0 min-h-0 overflow-x-hidden overflow-y-auto group-data-settling/shell:will-change-transform"
+								className="absolute inset-y-0 left-0 z-0 min-h-0 overflow-hidden group-data-settling/shell:will-change-transform"
 							>
-								{content}
-							</m.main>
+								<Ambient />
+								<main ref={mainRef} id="enten-main" className="relative z-10 h-full min-h-0 overflow-x-hidden overflow-y-auto bg-transparent">
+									{content}
+								</main>
+							</m.div>
 							<m.div style={{ x: width, width: mainWidth }} className="pointer-events-none absolute inset-y-0 left-0 z-30 overflow-hidden">
 								<ModeTide target={tideTarget} waveId={tideWave} />
 							</m.div>
