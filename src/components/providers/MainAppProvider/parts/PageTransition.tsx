@@ -1,17 +1,13 @@
 import { MOTION_EASE_EXIT, MOTION_EASE_SMOOTH, REDUCED_FADE_ENTER, REDUCED_FADE_EXIT } from "@/components/ui/animated/shared/motion-presets.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { Suspense, useEffect, useRef, type ReactNode } from "react";
-import { idFromPath } from "../utils/layoutMode.ts";
 import { useLocation, useOutlet } from "react-router";
+import { idFromPath } from "../utils/layoutMode.ts";
 
 import type { Transition, Variants } from "motion/react";
 
 /** Shell rail order — travel sign follows this, not the URL string. */
-const ROUTE_RANK: Record<string, number> = {
-	home: 0,
-	sources: 1,
-	settings: 2,
-};
+const ROUTE_RANK: Record<string, number> = { home: 0, sources: 1, settings: 2 };
 
 const ENTER_TRANSITION: Transition = {
 	opacity: { duration: 0.34, ease: MOTION_EASE_SMOOTH },
@@ -41,22 +37,22 @@ const PAGE_VARIANTS: Variants = {
 		filter: "blur(18px)",
 	}),
 	animate: {
-		opacity: 1,
 		x: 0,
 		y: 0,
 		scale: 1,
 		rotate: 0,
+		opacity: 1,
 		filter: "blur(0px)",
 		transition: ENTER_TRANSITION,
 		transitionEnd: { filter: "none" },
 	},
 	exit: (direction: number) => ({
 		opacity: 0,
+		scale: 1.015,
 		x: direction * -10,
 		y: direction * -16,
-		scale: 1.015,
-		rotate: direction * 0.4,
 		filter: "blur(14px)",
+		rotate: direction * 0.4,
 		transition: EXIT_TRANSITION,
 	}),
 };
@@ -71,6 +67,16 @@ function routeDirection(fromPath: string, toPath: string): 1 | -1 {
 	const from = ROUTE_RANK[idFromPath(fromPath).toLowerCase()] ?? 0;
 	const to = ROUTE_RANK[idFromPath(toPath).toLowerCase()] ?? 0;
 	return to >= from ? 1 : -1;
+}
+
+/** Remounts with the keyed page stage so empty-deps scroll reset stays correct. */
+function ResetMainScroll(): null {
+	// Effects
+	useEffect(() => {
+		document.getElementById("enten-main")?.scrollTo({ top: 0, left: 0, behavior: "instant" });
+	}, []);
+
+	return null;
 }
 
 /**
@@ -107,11 +113,6 @@ export default function PageTransition(): ReactNode {
 	prevPathRef.current = location.pathname;
 	const direction = directionRef.current;
 
-	// Effects
-	useEffect(() => {
-		document.getElementById("enten-main")?.scrollTo({ top: 0, left: 0, behavior: "instant" });
-	}, [location.pathname]);
-
 	return (
 		<AnimatePresence mode="wait" initial={false} custom={direction}>
 			<m.div
@@ -123,6 +124,7 @@ export default function PageTransition(): ReactNode {
 				variants={reduce ? PAGE_REDUCED : PAGE_VARIANTS}
 				className="min-h-full origin-center"
 			>
+				<ResetMainScroll />
 				<Suspense fallback={null}>{outlet}</Suspense>
 			</m.div>
 		</AnimatePresence>
