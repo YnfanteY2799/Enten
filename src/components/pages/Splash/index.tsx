@@ -1,13 +1,12 @@
 import Ink, { type InkColor, type InkHandle } from "@/components/ui/animated/backgrounds/ink/Ink.tsx";
 import { startIdlePaintingLoop, type HomageState } from "./utils/idlePaintings.ts";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
-import { UI_KEY } from "@/components/providers/MainAppProvider/utils/layoutMode.ts";
+import { resolvePostSplashRoute } from "@/components/pages/Setup/utils/setup.ts";
 import EntenIcon from "@/components/ui/animated/Icons/Brand/EntenIcon.tsx";
 import { useNavigate, useSearchParams } from "react-router";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { m, useReducedMotion } from "motion/react";
 import { EASE_OUT } from "@/utils/consts/ease.ts";
-import { invoke } from "@tauri-apps/api/core";
 
 const EXIT_FADE_MS = 280;
 const MAX_INK_CHANNEL = 0.48;
@@ -61,29 +60,11 @@ function pickThemeInkColors(): ReadonlyArray<InkColor> {
 	return colors;
 }
 
-async function resolveNextRoute(): Promise<string> {
-	try {
-		const settings = await invoke<{ setupDone?: boolean }>("settings_get");
-		if (settings.setupDone === false) return "/Setup";
-		return "/";
-	} catch {
-		if (typeof localStorage === "undefined") return "/";
-		try {
-			const raw = localStorage.getItem(UI_KEY);
-			if (!raw) return "/";
-			const parsed = JSON.parse(raw) as { setupDone?: boolean };
-			return parsed.setupDone === false ? "/Setup" : "/";
-		} catch {
-			return "/";
-		}
-	}
-}
-
 /**
  * Full-screen launch splash: theme ink dye, the Enten mark, and `ENTEN` letter-spacing reveal.
  * After 30 s idle, Ink loops stylized homages (10 s paint → 20 s hold → erase/clean → next). Stays until
- * dismissed (click / Enter / Space / Escape); `?hold=1` keeps it pinned. Next route is `/Setup` when
- * `setupDone` is false, otherwise `/`.
+ * dismissed (click / Enter / Space / Escape); `?hold=1` keeps it pinned. Next route is `/Setup` until
+ * `setupDone` is true, otherwise `/` — same `enten.ui` flag HomeRoute uses.
  *
  * @example
  * ```tsx
@@ -98,8 +79,8 @@ export default function SplashPage(): ReactNode {
 
 	// State
 	const [leaving, setLeaving] = useState<boolean>(false);
-	const [inkColors] = useState<ReadonlyArray<InkColor>>(pickThemeInkColors);
 	const [homage, setHomage] = useState<HomageState>(null);
+	const [inkColors] = useState<ReadonlyArray<InkColor>>(pickThemeInkColors);
 
 	// Hooks
 	const t = useT();
@@ -134,7 +115,7 @@ export default function SplashPage(): ReactNode {
 	// Effects
 	useEffect(() => {
 		let cancelled = false;
-		void resolveNextRoute().then((next) => {
+		void resolvePostSplashRoute().then((next) => {
 			if (!cancelled) targetRef.current = next;
 		});
 		return () => {
