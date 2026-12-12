@@ -16,6 +16,8 @@ use crate::error::IpcError;
 const FORMAT: u32 = 1;
 const PENDING_DIR: &str = "pending-restore";
 const CLEAR_PRE_RESTORE: &str = "clear-pre-restore";
+/// Uncompressed cap per backup entry. A zip bomb otherwise expands until the process dies.
+const MAX_ENTRY_BYTES: u64 = 512 * 1024 * 1024;
 
 /// Row counts shown before a restore. Taken from the backup db after forward migrations.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -350,6 +352,24 @@ fn write_zip(path: &Path, files: &[(&str, &[u8])]) -> Result<(), String> {
     Ok(())
 }
 
+fn read_entry_capped(entry: &mut impl Read) -> Result<Vec<u8>, String> {
+    let mut out = Vec::new();
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let n = entry.read(&mut buf).map_err(|e| e.to_string())?;
+        if n == 0 {
+            break;
+        }
+        if out.len() as u64 + n as u64 > MAX_ENTRY_BYTES {
+            return Err(format!(
+                "backup entry exceeds {MAX_ENTRY_BYTES} uncompressed bytes"
+            ));
+        }
+        out.extend_from_slice(&buf[..n]);
+    }
+    Ok(out)
+}
+
 fn unzip_backup(archive: &Path, dest: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dest).map_err(|e| e.to_string())?;
     let file = File::open(archive).map_err(|e| e.to_string())?;
@@ -359,8 +379,7 @@ fn unzip_backup(archive: &Path, dest: &Path) -> Result<(), String> {
             .by_name(name)
             .map_err(|_| format!("backup is missing {name}"))?;
         let mut out = File::create(dest.join(name)).map_err(|e| e.to_string())?;
-        let mut buf = Vec::new();
-        entry.read_to_end(&mut buf).map_err(|e| e.to_string())?;
+        let buf = read_entry_capped(&mut entry)?;
         out.write_all(&buf).map_err(|e| e.to_string())?;
     }
     Ok(())
