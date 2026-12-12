@@ -108,6 +108,12 @@ pub enum Palette {
     TokyoJazz,
     TokyoNight,
     TokyoJazzNight,
+    Frieren,
+    FrierenNight,
+    Journey,
+    JourneyNight,
+    Akira,
+    AkiraNight,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
