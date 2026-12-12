@@ -1,4 +1,4 @@
-import { PAGE_HOST, PAGE_ITEM, summarize, type SearchAsks, type SourceEntry, type SourcesTab } from "./utils/index.ts";
+import { summarize, type SearchAsks, type SourceEntry, type SourcesTab } from "./utils/index.ts";
 import { useLayout } from "@/components/providers/MainAppProvider/utils/useLayout.ts";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
 import { sourcesListOptions } from "@/api/Sources/index.ts";
@@ -6,7 +6,8 @@ import { useMemo, useState, type ReactNode } from "react";
 import SourcesHeader from "./parts/SourcesHeader.tsx";
 import SourcesTabs from "./parts/SourcesTabs.tsx";
 import SourcesHero from "./parts/SourcesHero.tsx";
-import { AnimatePresence, m } from "motion/react";
+import PageShell from "@/components/ui/Shell/Page.tsx";
+import { AnimatePresence } from "motion/react";
 import { useQuery } from "@tanstack/react-query";
 import StartGuide from "./parts/StartGuide.tsx";
 
@@ -38,18 +39,13 @@ export default function SourcesPage(): ReactNode {
 	const showStart = !hintsHidden && data.length === 0;
 
 	return (
-		<m.div
-			initial="hidden"
-			animate="visible"
-			variants={PAGE_HOST}
-			className="w-full px-10 pt-9 pb-16 max-md:px-4 max-md:pt-3 max-md:pb-8 2xl:px-14"
-		>
-			<m.div variants={PAGE_ITEM}>
+		<PageShell>
+			<PageShell.Item>
 				<SourcesHeader mode={mode} />
-			</m.div>
-			<m.div variants={PAGE_ITEM}>
+			</PageShell.Item>
+			<PageShell.Item>
 				<SourcesHero sources={data} summary={summary} lastCheck={"data.lastCheck"} searchAsks={searchAsks} onSearchAsksChange={setSearchAsks} />
-			</m.div>
+			</PageShell.Item>
 			<AnimatePresence initial={false}>
 				{showStart && (
 					<StartGuide
@@ -62,9 +58,9 @@ export default function SourcesPage(): ReactNode {
 					/>
 				)}
 			</AnimatePresence>
-			<m.div variants={PAGE_ITEM}>
+			<PageShell.Item>
 				<SourcesTabs tab={tab} mode={mode} onTabChange={setTab} repoCount={9} installedCount={data.length} onAddRepository={() => setTab("repos")} />
-			</m.div>
-		</m.div>
+			</PageShell.Item>
+		</PageShell>
 	);
 }
