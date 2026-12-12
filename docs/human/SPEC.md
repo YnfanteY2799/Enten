@@ -523,7 +523,7 @@ The six newer palettes (Jazz and the Tokyo family) also have a matching animated
 **Themed backgrounds:** behind every page sits a soft wash of the current series' key art, blurred, with colour blobs drifting from its palette, a veil for readability, and a touch of grain. Hover a different cover and it cross-fades. It's stronger on Home and Series, calmer elsewhere.
 
 **House rules:**
-- **Fonts:** Inter for UI, **Shippori Mincho** for titles and kanji marks (新着, 人気, 続きから…), JetBrains Mono for filenames.
+- **Fonts:** M PLUS 1 for UI, **Shippori Mincho** for titles and kanji marks (新着, 人気, 続きから…), M PLUS 1 Code for filenames.
 - **One primary action per screen;** everything else is ghost or outline.
 - **Imagery:** only covers and banners. Reader pages and character silhouettes are drawn in code.
 - **Not allowed:** purple gradients, glassmorphism everywhere, emoji icons, stock "AI SaaS" heroes. Translucency appears in exactly two places (the sidebar and the mobile tab bar).

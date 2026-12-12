@@ -704,7 +704,7 @@ Groups, in order (desktop: a sticky group index with one panel per group, `#/set
 ## 16. Visual design system and motion
 
 Direction: **editorial streaming app meets Japanese print.** Big Mincho titles, real key art, quiet surfaces, one ink per mode. Not allowed: purple gradients, glassmorphism everywhere, emoji icons, stock "AI SaaS" heroes. Translucency is used in exactly two places, the sidebar and the mobile tab bar, so the ambient wash can show through.
-- **Type.** Inter for UI, **Shippori Mincho** for titles, JP names, kanji section marks (新着, 人気, 続きから, 設定…) and the wordmark, JetBrains Mono for filenames. Tabular numbers for every counter.
+- **Type.** M PLUS 1 for UI, **Shippori Mincho** for titles, JP names, kanji section marks (新着, 人気, 続きから, 設定…) and the wordmark, M PLUS 1 Code for filenames. Tabular numbers for every counter.
 - **Marks.** Procedural brush ensō with a point in the mode ink; mode bloom with a 動/画 watermark (§16.4). Covers and banners are the only imagery. Reader pages and character silhouettes are drawn in code.
 - **Layout.** One primary action per screen (filled ink pill), ghost/outline for the rest, hairline row separators, 44 px Mincho page titles with a kanji tag.
 

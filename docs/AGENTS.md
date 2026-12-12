@@ -172,7 +172,7 @@ Frontend MUST import Rust work only through `@tauri-apps/api` (`invoke`, `listen
   2. Set `class="dark"` when base is `dark`, or when base is `system` and `prefers-color-scheme: dark`.
   3. Set `data-mode` and `data-palette`.
   4. Subscribe to `prefers-color-scheme` when base is `system`.
-- **Fonts:** load Inter, Shippori Mincho, and JetBrains Mono from a font CDN or self-host in `index.html`. `globals.css` already references them.
+- **Fonts:** self-host M PLUS 1 Variable (UI), Shippori Mincho (titles), and M PLUS 1 Code Variable (mono) via Fontsource — no CDN (offline). `globals.css` / `src/css/app.css` import them.
 - **i18n:** every user-visible string goes through ICU MessageFormat. Default locale `en`, second locale `es` (F23, MVP).
 - **Logging:** `tracing`. Redact secrets. No query parameters that contain API keys.
 - **Commits:** one logical change per commit. Prefix like `feat(sources):`, `fix(theme):`, `test(parse):`, `chore(ci):`. Do not bundle unrelated refactors.

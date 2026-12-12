@@ -89,7 +89,7 @@ function LabelSlot({ value, children }: { value: string; children: ReactNode }):
 			className="relative inline-flex items-center overflow-hidden whitespace-nowrap"
 			style={{ width, transition: reduce ? undefined : `width 220ms ${EASE_OUT_CSS}` }}
 		>
-			{/* Button `leading-none` makes the em box shorter than Inter ink; pad so overflow-hidden doesn't chop caps/descenders. */}
+			{/* Button `leading-none` makes the em box shorter than the UI font ink; pad so overflow-hidden doesn't chop caps/descenders. */}
 			<span ref={measureRef} aria-hidden className="invisible inline-block py-1 whitespace-nowrap">
 				{children}
 			</span>

@@ -7,7 +7,8 @@
       "dependencies": {
         "@base-ui/react": "^1.9.0",
         "@floating-ui/react": "^0.27.20",
-        "@fontsource-variable/inter": "^5.3.1",
+        "@fontsource-variable/m-plus-1": "^5.3.2",
+        "@fontsource-variable/m-plus-1-code": "^5.3.2",
         "@fontsource/shippori-mincho": "^5.3.1",
         "@formatjs/intl": "^6.2.1",
         "@phosphor-icons/react": "^2.1.10",
@@ -136,7 +137,9 @@
 
     "@floating-ui/utils": ["@floating-ui/utils@0.2.12", "", {}, "sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww=="],
 
-    "@fontsource-variable/inter": ["@fontsource-variable/inter@5.3.1", "", {}, "sha512-McJ04rv2/XRd98ijTMKdCTKTDn3DLEiKQ3ZwZ2/DZ+SZPLDVyBkmECYEOV322SwIljiiUzis+IZ6NxZ7+bUPQQ=="],
+    "@fontsource-variable/m-plus-1": ["@fontsource-variable/m-plus-1@5.3.2", "", {}, "sha512-FCnfIhmZxA97a9UK14FALQ1csTPSvxrU9AZiKKDGP72BGjvFDE8gfdEF15fcrwXug77onTVWxerTJ/CAwaAqdA=="],
+
+    "@fontsource-variable/m-plus-1-code": ["@fontsource-variable/m-plus-1-code@5.3.2", "", {}, "sha512-K0XmNUaskhczVzq78w+QlPUner8sixc+gY2/xUk69zF2p1IsnUCNG3HrVWXQkA5hJYAHDOQFhV24uZSvu6CHjA=="],
 
     "@fontsource/shippori-mincho": ["@fontsource/shippori-mincho@5.3.1", "", {}, "sha512-DaXHjE31B2TG8iuP7iW/RxwpzAa2pcPOQ6VHJDGkRIETO3gw5aLOHycL2Va1Kdft9t5TUyeBQqdrnjQK/57Ebw=="],
 
