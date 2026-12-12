@@ -1274,6 +1274,8 @@
 	html {
 		transition: --primary 700ms cubic-bezier(0.22, 1, 0.36, 1);
 		@apply font-sans;
+		--enten-focus-width: 1.5px;
+		--enten-focus-offset: 2px;
 	}
 	body {
 		@apply font-sans antialiased bg-background text-foreground;
@@ -1286,5 +1288,94 @@
 	button:not(:disabled),
 	[role="button"]:not(:disabled) {
 		cursor: pointer;
+	}
+}
+
+/* F36 shell rules — dials from Settings → Appearance → Accessibility (`enten.ui` / `applyAccessibilityPrefs`). */
+
+/* High contrast: push body text toward ≥ 7:1 and harden borders / focus ink. */
+html[data-contrast="high"] {
+	--muted-foreground: color-mix(in oklab, var(--foreground) 70%, var(--muted-foreground));
+	--border: color-mix(in oklab, var(--foreground) 30%, var(--border));
+	--input: color-mix(in oklab, var(--foreground) 24%, var(--input));
+	--sidebar-border: color-mix(in oklab, var(--sidebar-foreground) 28%, var(--sidebar-border));
+	--ring: var(--foreground);
+	--sidebar-ring: var(--sidebar-foreground);
+}
+@media (prefers-contrast: more) {
+	html[data-contrast="system"] {
+		--muted-foreground: color-mix(in oklab, var(--foreground) 70%, var(--muted-foreground));
+		--border: color-mix(in oklab, var(--foreground) 30%, var(--border));
+		--input: color-mix(in oklab, var(--foreground) 24%, var(--input));
+		--sidebar-border: color-mix(in oklab, var(--sidebar-foreground) 28%, var(--sidebar-border));
+		--ring: var(--foreground);
+		--sidebar-ring: var(--sidebar-foreground);
+	}
+}
+
+/* Strong focus: thicker outline on interactive controls (stacks with component rings).
+   `data-enten-focus="off"` opts out — palette search / other chrome where a box is noise. */
+html.strong-focus {
+	--enten-focus-width: 3px;
+	--enten-focus-offset: 3px;
+}
+html.strong-focus :where(
+	a,
+	button,
+	input,
+	select,
+	textarea,
+	summary,
+	[role="button"],
+	[role="tab"],
+	[role="option"],
+	[role="menuitem"],
+	[role="switch"],
+	[role="radio"],
+	[role="checkbox"],
+	[tabindex]:not([tabindex="-1"])
+):focus-visible:not([data-enten-focus="off"]) {
+	outline: var(--enten-focus-width) solid color-mix(in oklab, var(--ring) 88%, transparent);
+	outline-offset: var(--enten-focus-offset);
+}
+
+/* Reduce transparency: kill glass blur; solid sidebar / flyout; quiet ambient.
+   Unlayered — beats Tailwind `@layer utilities` without `!important`. */
+html.reduce-transparency *,
+html.reduce-transparency *::before,
+html.reduce-transparency *::after {
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
+}
+html.reduce-transparency [data-enten-glass="plate"],
+html.reduce-transparency [data-enten-glass="read"] {
+	background: var(--sidebar);
+	-webkit-mask-image: none;
+	mask-image: none;
+}
+html.reduce-transparency [data-enten-glass="flyout"] {
+	background: var(--popover);
+}
+html.reduce-transparency [data-ambient] {
+	opacity: 0.1;
+}
+@media (prefers-reduced-transparency: reduce) {
+	html:not(.reduce-transparency) *,
+	html:not(.reduce-transparency) *::before,
+	html:not(.reduce-transparency) *::after {
+		-webkit-backdrop-filter: none;
+		backdrop-filter: none;
+	}
+	html:not(.reduce-transparency) [data-enten-glass="plate"],
+	html:not(.reduce-transparency) [data-enten-glass="read"] {
+		background: var(--sidebar);
+		-webkit-mask-image: none;
+		mask-image: none;
+	}
+	html:not(.reduce-transparency) [data-enten-glass="flyout"] {
+		background: var(--popover);
+	}
+	html:not(.reduce-transparency) [data-ambient] {
+		opacity: 0.1;
 	}
 }
