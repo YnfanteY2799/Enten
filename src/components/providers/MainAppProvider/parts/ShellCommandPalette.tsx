@@ -12,12 +12,14 @@ import {
 	TelevisionSimpleIcon,
 } from "@phosphor-icons/react";
 import { CommandPalette } from "@/components/ui/animated/overlay/palette/index.tsx";
+import { groupsForMode } from "@/components/pages/Settings/utils/index.ts";
 import { defaultNav } from "@/components/ui/sidebar/utils/defaultNav.tsx";
 import { useSessionStore } from "@/stores/sessionStore.ts";
 import { PALETTE_LABELS, type EntenPalette } from "@/utils/consts/palettes.ts";
 import { OPEN_PALETTE_EVENT } from "../utils/layoutMode.ts";
 import { useEffect, useMemo, useState } from "react";
 import { useLayout } from "../utils/useLayout.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { pathForId } from "@/components/ui/sidebar/utils/utils.ts";
 import { useNavigate } from "react-router";
 
@@ -32,7 +34,7 @@ const APPEARANCE_BASES: ReadonlyArray<{ id: Theme; label: string; icon: CommandI
 ];
 
 /**
- * The shell's command palette: go to a page (incl. Sources / Sync), switch mode,
+ * The shell's command palette: go to a page (incl. Settings groups via `?g=`), switch mode,
  * set appearance base and palette, collapse the sidebar, and session actions.
  *
  * Opens from the sidebar button (the `enten:palette` window event) and from ⌘/Ctrl+K,
@@ -48,6 +50,7 @@ export default function ShellCommandPalette(): ReactNode {
 
 	// Hooks
 	const navigate = useNavigate();
+	const t = useT();
 	const { mode, setMode, theme, setTheme, palette, setPalette, collapsed, toggleCollapsed } = useLayout();
 	const incognito = useSessionStore((state) => state.incognito);
 
@@ -71,6 +74,17 @@ export default function ShellCommandPalette(): ReactNode {
 			group: "Go to",
 			onSelect: (): void => void navigate(pathForId("settings")),
 		};
+		const settingsGroups: Array<CommandItem> = groupsForMode(mode).map((group) => {
+			const label = t(group.labelKey);
+			return {
+				id: `settings-${group.id}`,
+				label: `Settings: ${label}`,
+				icon: group.icon,
+				group: "Settings",
+				keywords: [group.id, group.mark, label, t(group.titleKey)],
+				onSelect: (): void => void navigate(pathForId(`settings?g=${group.id}`)),
+			};
+		});
 		const appearance: Array<CommandItem> = [
 			{
 				id: "toggle-mode",
@@ -134,8 +148,8 @@ export default function ShellCommandPalette(): ReactNode {
 				onSelect: session.lock,
 			},
 		];
-		return [...pages, settings, ...actions, ...appearance];
-	}, [navigate, mode, setMode, theme, setTheme, palette, setPalette, collapsed, toggleCollapsed, incognito]);
+		return [...pages, settings, ...settingsGroups, ...actions, ...appearance];
+	}, [navigate, mode, setMode, theme, setTheme, palette, setPalette, collapsed, toggleCollapsed, incognito, t]);
 
 	// Functions
 	function bindOpenEvent(): () => void {
