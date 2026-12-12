@@ -3,16 +3,17 @@ import { LazyMotion, MotionConfig, domMax, m, useMotionValue, useReducedMotion, 
 import { COLLAPSED_WIDTH, EXPANDED_WIDTH } from "@/components/ui/sidebar/utils/collapse.ts";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import ModeTide, { MODE_TIDE_DURATION_MS, MODE_TIDE_SWAP_MS } from "./parts/ModeTide.tsx";
-import { resolveEntrancePreset } from "@/components/ui/sidebar/utils/entrance.ts";
 import { useSidebarSession } from "@/components/ui/sidebar/utils/sidebarPlaceholders.ts";
+import { resolveEntrancePreset } from "@/components/ui/sidebar/utils/entrance.ts";
 import { isTypingTarget } from "@/components/ui/sidebar/utils/isTypingTarget.ts";
-import Ambient from "@/components/ui/Ambient/Ambient.tsx";
-import { useSidebarStore } from "@/stores/sidebarStore.ts";
-import { Outlet, useInRouterContext } from "react-router";
 import { readMode, writeMode } from "./utils/layoutMode.ts";
+import { useSidebarStore } from "@/stores/sidebarStore.ts";
+import Ambient from "@/components/ui/Ambient/Ambient.tsx";
+import PageTransition from "./parts/PageTransition.tsx";
 import LayoutSidebar from "./parts/LayoutSidebar.tsx";
-import { fetchSettings } from "@/utils/uiPrefs.ts";
 import { LayoutContext } from "./utils/useLayout.ts";
+import { fetchSettings } from "@/utils/uiPrefs.ts";
+import { useInRouterContext } from "react-router";
 import { useTheme } from "../ThemeProvider.tsx";
 
 import type { EntranceProp } from "@/components/ui/sidebar/utils/entrance";
@@ -23,10 +24,10 @@ import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
  * App shell: sidebar plus main column, exposed to pages through `useLayout()`.
  *
  * Mount as a children-only wrapper (`<MainAppProvider>{page}</MainAppProvider>`)
- * or as a route layout (no children → `<Outlet />`). A shared width motion
- * value drives the sidebar. The main column is shifted by that same value and
- * sized to the leftover viewport (`calc(100% - sidebar)`), so its right edge
- * stays on screen while the sidebar opens or collapses.
+ * or as a route layout (no children → `<PageTransition />` over the outlet).
+ * A shared width motion value drives the sidebar. The main column is shifted by
+ * that same value and sized to the leftover viewport (`calc(100% - sidebar)`),
+ * so its right edge stays on screen while the sidebar opens or collapses.
  *
  * Trap: ⌘/Ctrl+B toggles the rail with the same spring as the pointer control;
  * ⌘/Ctrl+L locks now. Reduced motion stays instant. Date follows the clock.
@@ -49,9 +50,9 @@ export default function MainAppProvider({ children, forceCollapsed = false }: { 
 
 	// State
 	const [motionMode, setMotionMode] = useState<CollapseMotion>("animate");
+	const [tideTarget, setTideTarget] = useState<Mode | null>(null);
 	const [entrance, setEntrance] = useState<EntranceProp>("auto");
 	const [mode, setModeState] = useState<Mode>(readMode);
-	const [tideTarget, setTideTarget] = useState<Mode | null>(null);
 	const [tideWave, setTideWave] = useState<number>(0);
 	const modeRef = useRef<Mode>(mode);
 
@@ -59,8 +60,8 @@ export default function MainAppProvider({ children, forceCollapsed = false }: { 
 	const storeSetCollapsed = useSidebarStore((s) => s.setCollapsed);
 	const setHemisphere = useSidebarStore((s) => s.setHemisphere);
 	const { theme, setTheme, palette, setPalette } = useTheme();
-	const hemisphere = useSidebarStore((s) => s.hemisphere);
 	const storeCollapsed = useSidebarStore((s) => s.collapsed);
+	const hemisphere = useSidebarStore((s) => s.hemisphere);
 	const setScene = useSidebarStore((s) => s.setScene);
 	const setHour = useSidebarStore((s) => s.setHour);
 	const scene = useSidebarStore((s) => s.scene);
@@ -224,7 +225,7 @@ export default function MainAppProvider({ children, forceCollapsed = false }: { 
 		};
 	}, []);
 
-	const content = children ?? (inRouter ? <Outlet /> : null);
+	const content = children ?? (inRouter ? <PageTransition /> : null);
 
 	return (
 		<LazyMotion features={domMax} strict>

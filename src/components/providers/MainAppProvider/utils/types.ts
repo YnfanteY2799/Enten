@@ -27,7 +27,7 @@ export type LayoutState = {
 	mode: Mode;
 };
 
-/** Page content. If omitted and the layout is mounted as a route, `<Outlet />` is used. */
+/** Page content. If omitted and the layout is mounted as a route, `<PageTransition />` wraps the outlet. */
 export type AppLayoutProps = { children?: ReactNode };
 
 export type CollapseMotion = "animate" | "instant";
