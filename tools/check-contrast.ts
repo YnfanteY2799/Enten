@@ -1,6 +1,6 @@
 /**
- * WCAG AA contrast gate for Enten's 68 designed theme combinations
- * (17 palettes × light|dark × anime|manga).
+ * WCAG AA contrast gate for Enten's theme combinations
+ * (17 palettes × light|dark × anime|manga = 68, plus OLED dark = +34).
  *
  * Thresholds from `docs/reference/SPEC-technical.md` §16.1 / design-system.md:
  * - foreground on background ≥ 7:1
@@ -11,7 +11,7 @@
  * Tokens are read from `src/css/app.css` so a retune that breaks AA fails here.
  *
  * Usage:
- *   bunx tsx tools/check-contrast.ts
+ *   bun run contrast
  *   bun tools/check-contrast.ts
  */
 import { readFileSync } from "node:fs";
@@ -42,8 +42,9 @@ const PALETTES = [
 ] as const;
 
 type PaletteId = (typeof PALETTES)[number];
-type Base = "light" | "dark";
+type Base = "light" | "dark" | "oled";
 type Mode = "anime" | "manga";
+type ThemeBase = Exclude<Base, "oled">;
 
 type Rgb = { r: number; g: number; b: number };
 
@@ -126,14 +127,51 @@ function readCss(): string {
 	return readFileSync(CSS_PATH, "utf8");
 }
 
+function readHexVars(body: string): Partial<ThemeTokens> {
+	const vars: Partial<ThemeTokens> = {};
+	for (const line of body.split(";")) {
+		const m = /--([a-z-]+)\s*:\s*(#[0-9a-fA-F]{3,8})\s*$/.exec(line.trim());
+		if (!m) continue;
+		const [, name, hex] = m;
+		const value = hex.toLowerCase();
+		switch (name) {
+			case "background":
+				vars.background = value;
+				break;
+			case "foreground":
+				vars.foreground = value;
+				break;
+			case "card":
+				vars.card = value;
+				break;
+			case "muted-foreground":
+				vars.mutedForeground = value;
+				break;
+			case "anime":
+				vars.anime = value;
+				break;
+			case "anime-foreground":
+				vars.animeForeground = value;
+				break;
+			case "manga":
+				vars.manga = value;
+				break;
+			case "manga-foreground":
+				vars.mangaForeground = value;
+				break;
+		}
+	}
+	return vars;
+}
+
 /**
  * Pulls light/dark token bags per palette from `app.css`.
- * Skips OLED overrides (`.dark.oled…`) — those are a dark-base variant, not one of the 68.
+ * OLED overrides are parsed separately — they only retune surfaces; inks/text stay on dark.
  */
-export function parsePaletteTokens(css: string): Record<PaletteId, Record<Base, ThemeTokens>> {
-	const out = Object.fromEntries(PALETTES.map((id) => [id, {} as Partial<Record<Base, ThemeTokens>>])) as Record<
+export function parsePaletteTokens(css: string): Record<PaletteId, Record<ThemeBase, ThemeTokens>> {
+	const out = Object.fromEntries(PALETTES.map((id) => [id, {} as Partial<Record<ThemeBase, ThemeTokens>>])) as Record<
 		PaletteId,
-		Partial<Record<Base, ThemeTokens>>
+		Partial<Record<ThemeBase, ThemeTokens>>
 	>;
 
 	const blockRe = /([^{}/]+)\{([^{}]+)\}/g;
@@ -149,43 +187,10 @@ export function parsePaletteTokens(css: string): Record<PaletteId, Record<Base, 
 		const paletteId = (paletteMatch?.[1] ?? (selector === ".dark" || selector.startsWith(".dark,") ? "shu" : null)) as PaletteId | null;
 		if (!paletteId || !(PALETTES as ReadonlyArray<string>).includes(paletteId)) continue;
 
-		const vars: Partial<ThemeTokens> = {};
-		for (const line of body.split(";")) {
-			const m = /--([a-z-]+)\s*:\s*(#[0-9a-fA-F]{3,8})\s*$/.exec(line.trim());
-			if (!m) continue;
-			const [, name, hex] = m;
-			switch (name) {
-				case "background":
-					vars.background = hex.toLowerCase();
-					break;
-				case "foreground":
-					vars.foreground = hex.toLowerCase();
-					break;
-				case "card":
-					vars.card = hex.toLowerCase();
-					break;
-				case "muted-foreground":
-					vars.mutedForeground = hex.toLowerCase();
-					break;
-				case "anime":
-					vars.anime = hex.toLowerCase();
-					break;
-				case "anime-foreground":
-					vars.animeForeground = hex.toLowerCase();
-					break;
-				case "manga":
-					vars.manga = hex.toLowerCase();
-					break;
-				case "manga-foreground":
-					vars.mangaForeground = hex.toLowerCase();
-					break;
-			}
-		}
-
-		const base: Base = isDark ? "dark" : "light";
+		const vars = readHexVars(body);
+		const base: ThemeBase = isDark ? "dark" : "light";
 		const prev = out[paletteId][base] ?? ({} as ThemeTokens);
-		const merged = { ...prev, ...vars } as ThemeTokens;
-		out[paletteId][base] = merged;
+		out[paletteId][base] = { ...prev, ...vars } as ThemeTokens;
 	}
 
 	for (const id of PALETTES) {
@@ -198,7 +203,30 @@ export function parsePaletteTokens(css: string): Record<PaletteId, Record<Base, 
 		}
 	}
 
-	return out as Record<PaletteId, Record<Base, ThemeTokens>>;
+	return out as Record<PaletteId, Record<ThemeBase, ThemeTokens>>;
+}
+
+/** F69 OLED surface overrides (`.dark.oled[data-palette=…]`). Text / inks inherit dark. */
+export function parseOledOverrides(css: string): Record<PaletteId, Pick<ThemeTokens, "background" | "card">> {
+	const out = {} as Partial<Record<PaletteId, Pick<ThemeTokens, "background" | "card">>>;
+	const blockRe = /([^{}/]+)\{([^{}]+)\}/g;
+	let match: RegExpExecArray | null;
+	while ((match = blockRe.exec(css)) !== null) {
+		const selector = match[1].replace(/\s+/g, " ").trim();
+		if (!selector.includes(".oled")) continue;
+		const paletteMatch = /\[data-palette=["']([^"']+)["']\]/.exec(selector);
+		const paletteId = paletteMatch?.[1] as PaletteId | undefined;
+		if (!paletteId || !(PALETTES as ReadonlyArray<string>).includes(paletteId)) continue;
+		const vars = readHexVars(match[2]);
+		if (!vars.background || !vars.card) {
+			throw new Error(`OLED ${paletteId} needs --background and --card hex in ${CSS_PATH}`);
+		}
+		out[paletteId] = { background: vars.background, card: vars.card };
+	}
+	for (const id of PALETTES) {
+		if (!out[id]) throw new Error(`missing OLED tokens for palette "${id}" in ${CSS_PATH}`);
+	}
+	return out as Record<PaletteId, Pick<ThemeTokens, "background" | "card">>;
 }
 
 function checkPair(failures: Array<Failure>, palette: PaletteId, base: Base, mode: Mode, pair: string, fg: string, bg: string, needed: number): void {
@@ -208,21 +236,36 @@ function checkPair(failures: Array<Failure>, palette: PaletteId, base: Base, mod
 	}
 }
 
-export function checkAll(tokens: Record<PaletteId, Record<Base, ThemeTokens>>): Array<Failure> {
+function checkTheme(failures: Array<Failure>, palette: PaletteId, base: Base, mode: Mode, t: ThemeTokens): void {
+	const ink = mode === "anime" ? t.anime : t.manga;
+	const inkFg = mode === "anime" ? t.animeForeground : t.mangaForeground;
+	checkPair(failures, palette, base, mode, "foreground / background", t.foreground, t.background, 7);
+	checkPair(failures, palette, base, mode, "muted / background", t.mutedForeground, t.background, 4.5);
+	checkPair(failures, palette, base, mode, "muted / card", t.mutedForeground, t.card, 4.5);
+	checkPair(failures, palette, base, mode, `${mode} ink / background`, ink, t.background, 4.5);
+	checkPair(failures, palette, base, mode, `${mode}-fg / ${mode}`, inkFg, ink, 4.5);
+}
+
+export function checkAll(tokens: Record<PaletteId, Record<ThemeBase, ThemeTokens>>): Array<Failure> {
 	const failures: Array<Failure> = [];
 	for (const palette of PALETTES) {
 		for (const base of ["light", "dark"] as const) {
 			const t = tokens[palette][base];
-			for (const mode of ["anime", "manga"] as const) {
-				const ink = mode === "anime" ? t.anime : t.manga;
-				const inkFg = mode === "anime" ? t.animeForeground : t.mangaForeground;
-				checkPair(failures, palette, base, mode, "foreground / background", t.foreground, t.background, 7);
-				checkPair(failures, palette, base, mode, "muted / background", t.mutedForeground, t.background, 4.5);
-				checkPair(failures, palette, base, mode, "muted / card", t.mutedForeground, t.card, 4.5);
-				checkPair(failures, palette, base, mode, `${mode} ink / background`, ink, t.background, 4.5);
-				checkPair(failures, palette, base, mode, `${mode}-fg / ${mode}`, inkFg, ink, 4.5);
-			}
+			for (const mode of ["anime", "manga"] as const) checkTheme(failures, palette, base, mode, t);
 		}
+	}
+	return failures;
+}
+
+/** OLED: same AA pairs on dark text/inks over OLED background + card. */
+export function checkOled(
+	tokens: Record<PaletteId, Record<ThemeBase, ThemeTokens>>,
+	oled: Record<PaletteId, Pick<ThemeTokens, "background" | "card">>,
+): Array<Failure> {
+	const failures: Array<Failure> = [];
+	for (const palette of PALETTES) {
+		const t: ThemeTokens = { ...tokens[palette].dark, ...oled[palette] };
+		for (const mode of ["anime", "manga"] as const) checkTheme(failures, palette, "oled", mode, t);
 	}
 	return failures;
 }
@@ -238,12 +281,14 @@ function selfTest(): void {
 
 function main(): void {
 	selfTest();
-	const tokens = parsePaletteTokens(readCss());
-	const failures = checkAll(tokens);
-	const total = PALETTES.length * 2 * 2;
+	const css = readCss();
+	const tokens = parsePaletteTokens(css);
+	const oled = parseOledOverrides(css);
+	const failures = [...checkAll(tokens), ...checkOled(tokens, oled)];
+	const total = PALETTES.length * 2 * 2 + PALETTES.length * 2;
 
 	if (failures.length === 0) {
-		console.log(`check-contrast: ${String(total)} combinations OK (AA)`);
+		console.log(`check-contrast: ${String(total)} combinations OK (AA) — 68 base + 34 OLED`);
 		process.exit(0);
 	}
 
