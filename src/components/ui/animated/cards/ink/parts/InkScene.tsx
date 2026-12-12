@@ -94,25 +94,21 @@ export default function InkScene({
 		<>
 			<div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
 				<InkSky sky={sky} dark={dark} clock={clock} calm={level !== "full"} />
-				{measured && (
-					<>
-						<InkWater season={sky.season} seed={seed} width={width} height={height} dark={dark} clock={clock} koi={pond.koi} />
-						{level !== "calm" && (
-							<AnimatePresence initial={false}>
-								<m.div
-									key={`${sky.season}-${sky.phase}-${dark ? "d" : "l"}`}
-									initial={{ opacity: 0 }}
-									animate={{ opacity: 1 }}
-									exit={{ opacity: 0 }}
-									transition={{ duration: 1.2 }}
-									className="absolute inset-0"
-								>
-									<InkParticles sky={sky} seed={seed} width={width} height={height} dark={dark} clock={clock} />
-								</m.div>
-							</AnimatePresence>
-						)}
-					</>
-				)}
+				{measured && <InkWater season={sky.season} seed={seed} width={width} height={height} dark={dark} clock={clock} koi={pond.koi} />}
+				<AnimatePresence initial={false}>
+					{measured && level !== "calm" && (
+						<m.div
+							key={`${sky.season}-${sky.phase}-${dark ? "d" : "l"}`}
+							initial={{ opacity: 0 }}
+							animate={{ opacity: 1 }}
+							exit={{ opacity: 0 }}
+							transition={{ duration: 1.2 }}
+							className="absolute inset-0"
+						>
+							<InkParticles sky={sky} seed={seed} width={width} height={height} dark={dark} clock={clock} />
+						</m.div>
+					)}
+				</AnimatePresence>
 				{moving && <InkClockDriver clock={clock} />}
 			</div>
 			{pond.jump !== null &&
