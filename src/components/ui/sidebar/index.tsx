@@ -121,12 +121,12 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 						aria-label="Sidebar"
 						{...plateEnter}
 					>
-						<div className={PLATE} aria-hidden />
+						<div className={PLATE} data-enten-glass="plate" aria-hidden />
 						<div className={WASHI} aria-hidden />
 						<EntranceOverlay />
 						<CollapseSheen />
 						<SidebarScene ready={entranceDone || !entranceEnabled} hemisphere={hemisphere} season={season} reduce={reduce} hour={hour} />
-						<div className={READ} aria-hidden />
+						<div className={READ} data-enten-glass="read" aria-hidden />
 						<div className={SIDEBAR_UI}>
 							<SidebarHeader
 								onToggle={(): void => onCollapsedChange(!collapsed)}
