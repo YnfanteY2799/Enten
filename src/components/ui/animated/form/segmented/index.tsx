@@ -1,10 +1,12 @@
-import { SPRING_SNAPPY } from "@/components/ui/animated/shared/motion-presets.ts";
+import { SPRING_LAYOUT, SPRING_POP } from "@/components/ui/animated/shared/motion-presets.ts";
 import { RadioGroup } from "@base-ui/react/radio-group";
 import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { SPRING_PRESS } from "@/utils/consts/ease.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import { Radio } from "@base-ui/react/radio";
 import { m, useReducedMotion } from "motion/react";
 
+import type { HTMLMotionProps, Transition } from "motion/react";
 import type { KeyboardEvent, ReactNode } from "react";
 
 export type SegmentedOption<T extends string = string> = {
@@ -37,6 +39,16 @@ const SIZE_CLASS: Record<SegmentedSize, { group: string; item: string }> = {
 	md: { group: "p-1", item: "h-9 px-4 text-sm" },
 };
 
+/** Thumb glide — soft width morph; travel uses POP for a light overshoot settle. */
+const SEGMENT_THUMB_TRANSITION = {
+	height: SPRING_POP,
+	width: SPRING_LAYOUT,
+	x: SPRING_POP,
+	y: SPRING_POP,
+} as const satisfies Transition;
+
+const SEGMENT_TAP = { scale: 0.97 } as const;
+
 function readThumbBox(host: HTMLElement, value: string): ThumbBox | null {
 	const item = host.querySelector<HTMLElement>(`:scope > [data-segmented-value="${CSS.escape(value)}"]`);
 	if (!item) return null;
@@ -49,9 +61,10 @@ function SegmentedThumb({ box, animate }: { box: ThumbBox; animate: boolean }): 
 			aria-hidden
 			layout
 			initial={false}
-			style={{ x: box.x, y: box.y, width: box.width, height: box.height, borderRadius: 9999 }}
-			transition={SPRING_SNAPPY}
-			className="pointer-events-none absolute top-0 left-0 z-0 rounded-full bg-foreground"
+			animate={{ x: box.x, y: box.y }}
+			style={{ width: box.width, height: box.height, borderRadius: 9999 }}
+			transition={SEGMENT_THUMB_TRANSITION}
+			className="pointer-events-none absolute top-0 left-0 z-0 rounded-full bg-foreground will-change-transform"
 		/>
 	) : (
 		<span
@@ -107,6 +120,7 @@ export default function Segmented<T extends string>({
 	// Constants
 	const selected = value ?? defaultValue ?? options[0]?.value;
 	const metrics = SIZE_CLASS[size];
+	const motionOn = animateThumb && !reduce;
 
 	// Functions
 	function measure(): void {
@@ -189,9 +203,10 @@ export default function Segmented<T extends string>({
 			}}
 			className={cn("relative inline-flex rounded-full border border-border bg-background/50", metrics.group, className)}
 		>
-			{box ? <SegmentedThumb box={box} animate={animateThumb && !reduce} /> : null}
+			{box ? <SegmentedThumb box={box} animate={motionOn} /> : null}
 			{options.map((option) => {
 				const active = option.value === selected;
+				const itemDisabled = disabled || Boolean(option.disabled);
 				return (
 					<Radio.Root
 						key={option.value}
@@ -200,10 +215,18 @@ export default function Segmented<T extends string>({
 						data-segmented-value={option.value}
 						className={cn(
 							"relative z-10 inline-flex cursor-pointer items-center justify-center rounded-full font-medium whitespace-nowrap outline-none",
+							"transition-colors duration-200 ease-out",
 							"focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
 							"data-disabled:cursor-not-allowed data-disabled:opacity-40",
 							active ? "text-background" : "text-muted-foreground hover:text-foreground",
 							metrics.item,
+						)}
+						render={(renderProps) => (
+							<m.button
+								{...(renderProps as HTMLMotionProps<"button">)}
+								whileTap={itemDisabled || reduce ? undefined : SEGMENT_TAP}
+								transition={SPRING_PRESS}
+							/>
 						)}
 					>
 						{option.label}
