@@ -2,7 +2,7 @@
  * Enten app palettes (`html[data-palette]`). The FOUC boot script in
  * `index.html` reads the same list from `localStorage` key `enten.ui`.
  */
-const ENTEN_PALETTES: ReadonlyArray<string> = [
+export const ENTEN_PALETTES = [
 	"ai",
 	"shu",
 	"jazz",
@@ -25,16 +25,16 @@ const ENTEN_PALETTES: ReadonlyArray<string> = [
 export type EntenPalette = (typeof ENTEN_PALETTES)[number];
 
 /** Palettes that have a matching sidebar background scene. */
-export const THEME_SCENE_PALETTES: ReadonlyArray<string> = ["jazz", "jazz-night", "tokyo", "tokyo-jazz", "tokyo-night", "tokyo-jazz-night"] as const;
+export const THEME_SCENE_PALETTES = ["jazz", "jazz-night", "tokyo", "tokyo-jazz", "tokyo-night", "tokyo-jazz-night"] as const;
 
 export type ThemeSceneId = (typeof THEME_SCENE_PALETTES)[number];
 
 export function isEntenPalette(value: string): value is EntenPalette {
-	return ENTEN_PALETTES.includes(value);
+	return (ENTEN_PALETTES as ReadonlyArray<string>).includes(value);
 }
 
 export function isThemeScenePalette(value: string): value is ThemeSceneId {
-	return THEME_SCENE_PALETTES.includes(value);
+	return (THEME_SCENE_PALETTES as ReadonlyArray<string>).includes(value);
 }
 
 export const PALETTE_LABELS: Record<EntenPalette, { en: string; ja: string }> = {
