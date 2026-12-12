@@ -2,14 +2,16 @@ import { CollapseMotionContext, useCollapseProgress, useCollapseShell, useRailRe
 import { LazyMotion, MotionConfig, domMax, m, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import { COLLAPSED_WIDTH, EXPANDED_WIDTH } from "@/components/ui/sidebar/utils/collapse.ts";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import ModeTide, { MODE_TIDE_DURATION_MS, MODE_TIDE_SWAP_MS } from "./parts/ModeTide.tsx";
 import { resolveEntrancePreset } from "@/components/ui/sidebar/utils/entrance.ts";
 import { isTypingTarget } from "@/components/ui/sidebar/utils/isTypingTarget.ts";
 import { useSidebarStore } from "@/stores/sidebarStore.ts";
 import { Outlet, useInRouterContext } from "react-router";
-import { readMode, writeMode } from "./utils/layoutMode";
+import { readMode, writeMode } from "./utils/layoutMode.ts";
 import LayoutSidebar from "./parts/LayoutSidebar.tsx";
+import { fetchSettings } from "@/utils/uiPrefs.ts";
 import { LayoutContext } from "./utils/useLayout.ts";
-import { useTheme } from "../ThemeProvider";
+import { useTheme } from "../ThemeProvider.tsx";
 
 import type { EntranceProp } from "@/components/ui/sidebar/utils/entrance";
 import type { CollapseMotion, LayoutState } from "./utils/types.ts";
@@ -36,21 +38,26 @@ import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
  * </MainAppProvider>
  * ```
  */
-export default function MainAppProvider({ children }: { children?: ReactNode }): ReactNode {
+export default function MainAppProvider({ children, forceCollapsed = false }: { children?: ReactNode; forceCollapsed?: boolean }): ReactNode {
 	// Refs
 	const mainRef = useRef<HTMLElement>(null);
+	const tideSwapRef = useRef<number | null>(null);
+	const tideEndRef = useRef<number | null>(null);
+	const modeRef = useRef<Mode>(readMode());
 
 	// State
 	const [motionMode, setMotionMode] = useState<CollapseMotion>("animate");
 	const [entrance, setEntrance] = useState<EntranceProp>("auto");
 	const [mode, setModeState] = useState<Mode>(readMode);
+	const [tideTarget, setTideTarget] = useState<Mode | null>(null);
+	const [tideWave, setTideWave] = useState<number>(0);
 
 	// Hooks
 	const storeSetCollapsed = useSidebarStore((s) => s.setCollapsed);
 	const setHemisphere = useSidebarStore((s) => s.setHemisphere);
 	const { theme, setTheme, palette, setPalette } = useTheme();
 	const hemisphere = useSidebarStore((s) => s.hemisphere);
-	const collapsed = useSidebarStore((s) => s.collapsed);
+	const storeCollapsed = useSidebarStore((s) => s.collapsed);
 	const setScene = useSidebarStore((s) => s.setScene);
 	const setHour = useSidebarStore((s) => s.setHour);
 	const scene = useSidebarStore((s) => s.scene);
@@ -58,6 +65,7 @@ export default function MainAppProvider({ children }: { children?: ReactNode }):
 	const reduce = Boolean(useReducedMotion());
 	const inRouter = useInRouterContext();
 
+	const collapsed = forceCollapsed || storeCollapsed;
 	const width = useMotionValue<number>(collapsed ? COLLAPSED_WIDTH : EXPANDED_WIDTH);
 	const progress = useCollapseProgress(width);
 	const mainWidth = useTransform(width, (sidebarWidth) => `calc(100% - ${sidebarWidth}px)`);
@@ -72,10 +80,34 @@ export default function MainAppProvider({ children }: { children?: ReactNode }):
 	const railReady = useRailReady(width, collapsed);
 
 	// Memoized Functions
-	const setMode = useCallback((next: Mode): void => {
-		setModeState(next);
-		writeMode(next);
-	}, []);
+	const setMode = useCallback(
+		(next: Mode): void => {
+			if (next === modeRef.current) return;
+			if (tideSwapRef.current !== null) window.clearTimeout(tideSwapRef.current);
+			if (tideEndRef.current !== null) window.clearTimeout(tideEndRef.current);
+
+			if (reduce) {
+				modeRef.current = next;
+				setModeState(next);
+				writeMode(next);
+				return;
+			}
+
+			setTideTarget(next);
+			setTideWave((wave) => wave + 1);
+			tideSwapRef.current = window.setTimeout(() => {
+				modeRef.current = next;
+				setModeState(next);
+				writeMode(next);
+				tideSwapRef.current = null;
+			}, MODE_TIDE_SWAP_MS);
+			tideEndRef.current = window.setTimeout(() => {
+				setTideTarget(null);
+				tideEndRef.current = null;
+			}, MODE_TIDE_DURATION_MS);
+		},
+		[reduce],
+	);
 
 	const setCollapsed = useCallback(
 		(next: boolean): void => {
@@ -159,6 +191,29 @@ export default function MainAppProvider({ children }: { children?: ReactNode }):
 	useEffect(bindCollapseShortcut, [toggleCollapsed]);
 	useEffect(publishLayout, [value]);
 
+	useEffect(() => {
+		let cancelled = false;
+		void fetchSettings().then((settings) => {
+			if (cancelled || !settings) return;
+			if (settings.mode === "anime" || settings.mode === "manga") {
+				modeRef.current = settings.mode;
+				setModeState(settings.mode);
+				writeMode(settings.mode);
+			}
+			storeSetCollapsed(settings.sidebar === "collapsed");
+		});
+		return (): void => {
+			cancelled = true;
+		};
+	}, [storeSetCollapsed]);
+
+	useEffect(() => {
+		return (): void => {
+			if (tideSwapRef.current !== null) window.clearTimeout(tideSwapRef.current);
+			if (tideEndRef.current !== null) window.clearTimeout(tideEndRef.current);
+		};
+	}, []);
+
 	const content = children ?? (inRouter ? <Outlet /> : null);
 
 	return (
@@ -184,6 +239,9 @@ export default function MainAppProvider({ children }: { children?: ReactNode }):
 							>
 								{content}
 							</m.main>
+							<m.div style={{ x: width, width: mainWidth }} className="pointer-events-none absolute inset-y-0 left-0 z-30 overflow-hidden">
+								<ModeTide target={tideTarget} waveId={tideWave} />
+							</m.div>
 						</div>
 					</CollapseMotionContext.Provider>
 				</LayoutContext.Provider>
