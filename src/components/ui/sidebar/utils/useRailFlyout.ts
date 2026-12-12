@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { MS } from "./motion.ts";
 
 import type { FlyoutState } from "./sidebar-types.ts";
@@ -43,13 +43,15 @@ export default function useRailFlyout({ items, collapsed, reduce, activeId }: Op
 
 	// State
 	const [flyout, setFlyout] = useState<FlyoutState>(null);
-	const [focusId, setFocusId] = useState<string>(activeId);
+	const [focusId, setFocusId] = useState<string>(() => (items.some((item) => item.id === activeId) ? activeId : (items[0]?.id ?? activeId)));
 	const [flyoutInstant, setFlyoutInstant] = useState<boolean>(false);
 
 	// Constants
 	const order: Array<string> = items.map((item) => item.id);
 
 	// Memoized Functions
+	const isNavItem = useEffectEvent((id: string): boolean => items.some((item) => item.id === id));
+
 	const setItemRef = useCallback((id: string, el: HTMLAnchorElement | null): void => {
 		if (el) itemRefs.current.set(id, el);
 		else itemRefs.current.delete(id);
@@ -139,6 +141,11 @@ export default function useRailFlyout({ items, collapsed, reduce, activeId }: Op
 		openFlyout(id);
 	}
 
+	/** Keep the roving tab stop on the active row after a route change (pages outside the nav leave it where it is). */
+	function followActive(): void {
+		if (isNavItem(activeId)) setFocusId(activeId);
+	}
+
 	function clearFlyoutTimers(): () => void {
 		return (): void => {
 			cancelTimers();
@@ -148,6 +155,7 @@ export default function useRailFlyout({ items, collapsed, reduce, activeId }: Op
 
 	// Effects
 	useEffect(clearFlyoutTimers, [cancelTimers]);
+	useEffect(followActive, [activeId]);
 
 	return {
 		flyout: collapsed ? flyout : null,
