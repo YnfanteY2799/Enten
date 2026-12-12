@@ -20,6 +20,7 @@ type RailFlyoutApi = {
 	onHoverOpen: (id: string) => void;
 	closeFlyout: (delay?: number) => void;
 	readoutRef: RefObject<HTMLAnchorElement | null>;
+	itemRefs: RefObject<Map<string, HTMLAnchorElement>>;
 	openFlyout: (id: string, immediate?: boolean) => void;
 	setItemRef: (id: string, el: HTMLAnchorElement | null) => void;
 	onItemKey: (id: string) => (e: KeyboardEvent<HTMLAnchorElement>) => void;
@@ -154,6 +155,7 @@ export default function useRailFlyout({ items, collapsed, reduce, activeId }: Op
 		focusId,
 		setFocusId,
 		setItemRef,
+		itemRefs,
 		readoutRef,
 		openFlyout,
 		closeFlyout,

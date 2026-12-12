@@ -1,6 +1,6 @@
 import { HASHIRA_BAR, HASHIRA_DROP, HASHIRA_DROP_LAG, HASHIRA_WASH, NAV_GOO, NAV_GROUP } from "../utils/chrome.ts";
 import { m, useMotionValue, useReducedMotion, useTransform } from "motion/react";
-import { useEffect, useRef, type ReactNode, type KeyboardEvent } from "react";
+import { useEffect, type ReactNode, type KeyboardEvent, type RefObject } from "react";
 import { useCollapseMotion } from "../utils/useCollapseMotion.ts";
 import { DURATION, EASE_IN_OUT } from "../utils/motion.ts";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -25,6 +25,7 @@ type SidebarNavGroupProps = {
 	hashiraEnter: Record<string, unknown>;
 	openFlyout: (id: string, immediate?: boolean) => void;
 	setItemRef: (id: string, el: HTMLAnchorElement | null) => void;
+	itemRefs: RefObject<Map<string, HTMLAnchorElement>>;
 	onItemKey: (id: string) => (e: KeyboardEvent<HTMLAnchorElement>) => void;
 };
 
@@ -50,6 +51,7 @@ export default function SidebarNavGroup(props: SidebarNavGroupProps): ReactNode 
 		onHoverOpen,
 		closeFlyout,
 		setItemRef,
+		itemRefs,
 		openFlyout,
 		setFocusId,
 		onItemKey,
@@ -60,9 +62,6 @@ export default function SidebarNavGroup(props: SidebarNavGroupProps): ReactNode 
 		group,
 		name,
 	} = props;
-
-	// Refs
-	const groupRef = useRef<HTMLDivElement>(null);
 
 	// Hooks
 	const reduce = Boolean(useReducedMotion());
@@ -83,10 +82,8 @@ export default function SidebarNavGroup(props: SidebarNavGroupProps): ReactNode 
 	// Functions
 	function measureWash(): (() => void) | undefined {
 		function apply(): void {
-			const root = groupRef.current;
-			if (!root || index < 0) return;
-			const el = root.querySelector(`#enten-nav-${activeId}`);
-			if (!(el instanceof HTMLElement)) return;
+			const el = index < 0 ? undefined : itemRefs.current.get(activeId);
+			if (!el) return;
 			// Track the active row live — `collapsed` flips immediately, so offset*
 			// already matches tile vs full row. Skipping while settling left the
 			// wash stuck on the rail tile until the spring finished.
@@ -114,10 +111,10 @@ export default function SidebarNavGroup(props: SidebarNavGroupProps): ReactNode 
 	}
 
 	// Effects
-	useEffect(measureWash, [width, progress, activeId, index, washX, washY, washW, washH]);
+	useEffect(measureWash, [width, progress, activeId, index, itemRefs, washX, washY, washW, washH]);
 
 	return (
-		<div ref={groupRef} className={NAV_GROUP}>
+		<div className={NAV_GROUP}>
 			{!reduce && <GooFilter id={filterId} blur={3.5} />}
 			{index >= 0 && (
 				<m.div className="pointer-events-none absolute inset-0 z-0" aria-hidden {...hashiraEnter}>
