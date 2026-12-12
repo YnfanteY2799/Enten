@@ -1,13 +1,13 @@
-import { cn } from "@/utils/functions/helpers.ts";
-import { type ReactNode } from "react";
+import { useInkHeroScene } from "./utils/useInkHeroScene.ts";
 import InkHeroAside from "./parts/InkHeroAside.tsx";
+import { cn } from "@/utils/functions/helpers.ts";
 import InkHeroCopy from "./parts/InkHeroCopy.tsx";
 import InkScene from "./parts/InkScene.tsx";
-import { useInkHeroScene } from "./utils/useInkHeroScene.ts";
 
+import type { InkPhase, InkSceneLevel, InkSeason, KoiVarietyId } from "./utils/types.ts";
 import type { Hemisphere, Mode } from "@/components/ui/sidebar/utils/utils.ts";
 import type { KoiPaletteId } from "./utils/koiPalettes.ts";
-import type { InkPhase, InkSceneLevel, InkSeason, KoiVarietyId } from "./utils/types.ts";
+import type { ReactNode } from "react";
 
 export type InkHeroProps = {
 	/** Small uppercase line above the title. */
@@ -73,7 +73,7 @@ function InkTextWash(): ReactNode {
 	return (
 		<div
 			aria-hidden
-			className="pointer-events-none absolute inset-0 -z-[5] bg-[linear-gradient(to_right,color-mix(in_srgb,color-mix(in_oklab,var(--primary)_9%,var(--card))_92%,transparent)_0%,color-mix(in_srgb,color-mix(in_oklab,var(--primary)_9%,var(--card))_92%,transparent)_42%,transparent_64%)] max-md:bg-[linear-gradient(to_right,color-mix(in_srgb,color-mix(in_oklab,var(--primary)_9%,var(--card))_92%,transparent)_0%,color-mix(in_srgb,color-mix(in_oklab,var(--primary)_9%,var(--card))_92%,transparent)_70%,transparent_100%)]"
+			className="pointer-events-none absolute inset-0 z-[-5] bg-[linear-gradient(to_right,color-mix(in_srgb,color-mix(in_oklab,var(--primary)_9%,var(--card))_92%,transparent)_0%,color-mix(in_srgb,color-mix(in_oklab,var(--primary)_9%,var(--card))_92%,transparent)_42%,transparent_64%)] max-md:bg-[linear-gradient(to_right,color-mix(in_srgb,color-mix(in_oklab,var(--primary)_9%,var(--card))_92%,transparent)_0%,color-mix(in_srgb,color-mix(in_oklab,var(--primary)_9%,var(--card))_92%,transparent)_70%,transparent_100%)]"
 		/>
 	);
 }
@@ -186,8 +186,8 @@ export default function InkHero({
 				</div>
 			</section>
 			{/* A real box, not `clip-path`: clip-path only hides paint, and the jumper and its invisible falling drops still grew the scroll area of the page. */}
-			<div aria-hidden className="pointer-events-none absolute inset-x-0 -top-[600px] bottom-0 z-20 overflow-hidden rounded-b-[28px]">
-				<div ref={overlayRef} className="absolute inset-x-0 top-[600px] bottom-0" />
+			<div aria-hidden className="pointer-events-none absolute inset-x-0 -top-150 bottom-0 z-20 overflow-hidden rounded-b-[28px]">
+				<div ref={overlayRef} className="absolute inset-x-0 top-150 bottom-0" />
 			</div>
 		</div>
 	);
