@@ -194,9 +194,8 @@ impl TorrentEngine {
         if let Some(app) = app {
             let _ = app.emit("enten:safety-status", &report);
         }
-        // An explicit file list is the UI override: strict still blocks when the
-        // caller did not choose files, and downloads only the indexes they did.
-        if report.blocked && file_indexes.is_none() {
+        // A file list narrows the policy selection. It does not waive a strict block.
+        if report.blocked {
             for f in &report.files {
                 if f.decision == safety::PreDecision::Block {
                     let _ = safety::record_event(
@@ -697,22 +696,26 @@ fn apply_selection(
     report: &SafetyReport,
     file_indexes: Option<&[usize]>,
 ) -> Option<Vec<usize>> {
-    if let Some(indexes) = file_indexes {
-        let wanted: HashSet<usize> = indexes.iter().copied().collect();
-        for f in &mut meta.files {
-            f.selected = wanted.contains(&(f.index as usize));
-        }
-        return Some(indexes.to_vec());
-    }
-    let selected_set: HashSet<u32> = report
+    let allowed: HashSet<u32> = report
         .files
         .iter()
-        .filter(|f| f.selected)
+        .filter(|f| f.selected && f.decision != safety::PreDecision::Block)
         .map(|f| f.index)
         .collect();
+    let narrowed = file_indexes.map(|indexes| {
+        indexes
+            .iter()
+            .copied()
+            .filter(|index| allowed.contains(&(*index as u32)))
+            .collect::<HashSet<usize>>()
+    });
     let mut chosen = Vec::new();
     for f in &mut meta.files {
-        f.selected = selected_set.contains(&f.index);
+        let policy_ok = allowed.contains(&f.index);
+        f.selected = match &narrowed {
+            Some(wanted) => policy_ok && wanted.contains(&(f.index as usize)),
+            None => policy_ok,
+        };
         if f.selected {
             chosen.push(f.index as usize);
         }
