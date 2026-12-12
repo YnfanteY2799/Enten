@@ -191,7 +191,10 @@ export default function useInkPond({ school, seed, width, height, clock, moving,
 	});
 
 	// Effects
-	useEffect(() => clock.on("change", tick), [clock]);
+	useEffect(() => {
+		const unsubscribe = clock.on("change", tick);
+		return (): void => unsubscribe();
+	}, [clock]);
 
 	useEffect(() => {
 		if (trigger !== 0) requestJump();

@@ -103,7 +103,8 @@ export default function KoiBody({ spec, rig, shadow = false }: KoiBodyProps): Re
 		const nodes = collectNodes(svg);
 		const write = (): void => writeFrame(nodes, rig.frame);
 		write();
-		return rig.version.on("change", write);
+		const unsubscribe = rig.version.on("change", write);
+		return (): void => unsubscribe();
 	}, [rig]);
 
 	return (

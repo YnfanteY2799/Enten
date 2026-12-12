@@ -120,7 +120,8 @@ export default function KoiJump({ jump, koi, clock, dark }: KoiJumpProps): React
 			layerRef.current?.setAttribute("data-phase", sim.jump?.phase ?? "after");
 		};
 		write();
-		return koi.version.on("change", write);
+		const unsubscribe = koi.version.on("change", write);
+		return (): void => unsubscribe();
 	}, [koi, sim]);
 
 	return (
