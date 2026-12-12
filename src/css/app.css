@@ -1201,7 +1201,9 @@
 .dark.oled[data-palette="akira"] { --background: #000000; --paper: #000000; --sidebar: #000000; --card: #0a0a0c; --popover: #101013; --muted: #0f0f12; --accent: #0f0f12; --secondary: #151518; --sidebar-accent: #151518; --border: #1f1f24; --sidebar-border: #1f1f24; --input: #28282e; }
 .dark.oled[data-palette="akira-night"] { --background: #000000; --paper: #000000; --sidebar: #000000; --card: #08070c; --popover: #0c0c13; --muted: #0c0b12; --accent: #0c0b12; --secondary: #110f1a; --sidebar-accent: #110f1a; --border: #1b1829; --sidebar-border: #1b1829; --input: #242034; }
 .dark.oled body { background: #000; }
-.dark.oled [data-ambient] { opacity: 0.35; } /* key-art ambience dims so blacks stay black */
+:where(.dark.oled) [data-ambient] {
+	opacity: 0.35;
+} /* key-art ambience dims so blacks stay black; :where keeps a11y reduce-transparency able to override */
 
 /* The Mode switch: one attribute re-colors the whole app */
 [data-mode="anime"] {
