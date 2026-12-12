@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use sqlx::{Row, sqlite::SqliteRow};
@@ -343,24 +344,56 @@ pub async fn files_for(db: &Db, torrent_id: i64) -> Result<Vec<MetaFile>, IpcErr
     .map_err(db_err)?;
     let mut out = Vec::with_capacity(rows.len());
     for r in rows {
-        out.push(MetaFile {
-            index: r.try_get::<i64, _>("index_in_torrent").map_err(db_err)? as u32,
-            path: r.try_get("relative_path").map_err(db_err)?,
-            size_bytes: r.try_get("size_bytes").map_err(db_err)?,
-            selected: r.try_get::<i64, _>("selected").map_err(db_err)? != 0,
-        });
+        out.push(meta_file(&r)?);
     }
     Ok(out)
 }
 
 async fn rows_to_torrents(db: &Db, rows: Vec<SqliteRow>) -> Result<Vec<Torrent>, IpcError> {
+    let mut ids = Vec::with_capacity(rows.len());
+    for row in &rows {
+        ids.push(row.try_get("id").map_err(db_err)?);
+    }
+    let mut by_torrent = files_for_ids(db, &ids).await?;
     let mut out = Vec::with_capacity(rows.len());
     for row in rows {
         let id: i64 = row.try_get("id").map_err(db_err)?;
-        let files = files_for(db, id).await?;
+        let files = by_torrent.remove(&id).unwrap_or_default();
         out.push(row_to_torrent(&row, files)?);
     }
     Ok(out)
+}
+
+/// One read for every torrent in `ids`. `files_for` stays for a single row.
+async fn files_for_ids(db: &Db, ids: &[i64]) -> Result<HashMap<i64, Vec<MetaFile>>, IpcError> {
+    let mut out: HashMap<i64, Vec<MetaFile>> = HashMap::new();
+    if ids.is_empty() {
+        return Ok(out);
+    }
+    let ids_json = serde_json::to_string(ids).map_err(|e| IpcError::new("db", e.to_string()))?;
+    let rows = sqlx::query(
+        "SELECT torrent_id, index_in_torrent, relative_path, size_bytes, selected FROM torrent_files \
+         WHERE torrent_id IN (SELECT value FROM json_each(?1)) \
+         ORDER BY torrent_id ASC, index_in_torrent ASC",
+    )
+    .bind(ids_json)
+    .fetch_all(&db.reader)
+    .await
+    .map_err(db_err)?;
+    for r in rows {
+        let id: i64 = r.try_get("torrent_id").map_err(db_err)?;
+        out.entry(id).or_default().push(meta_file(&r)?);
+    }
+    Ok(out)
+}
+
+fn meta_file(r: &SqliteRow) -> Result<MetaFile, IpcError> {
+    Ok(MetaFile {
+        index: r.try_get::<i64, _>("index_in_torrent").map_err(db_err)? as u32,
+        path: r.try_get("relative_path").map_err(db_err)?,
+        size_bytes: r.try_get("size_bytes").map_err(db_err)?,
+        selected: r.try_get::<i64, _>("selected").map_err(db_err)? != 0,
+    })
 }
 
 fn row_to_torrent(row: &SqliteRow, files: Vec<MetaFile>) -> Result<Torrent, IpcError> {
