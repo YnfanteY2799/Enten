@@ -18,13 +18,7 @@ export type FlyoutState = null | {
 
 export type SidebarProps = {
 	mode: Mode;
-	/** Calendar date used when `scene` is `"auto"`. Defaults to now. */
-	date?: Date;
 	activeId: string;
-	collapsed: boolean;
-
-	/** When false, the canvas is not mounted. Overridden by `scene="off"`. Default true. */
-	seasonal?: boolean;
 	data?: SidebarData;
 
 	/**
@@ -42,10 +36,6 @@ export type SidebarProps = {
 	onModeChange: (mode: Mode) => void;
 	onCollapsedChange: (collapsed: boolean) => void;
 	onThemeChange?: (theme: "light" | "dark") => void;
-	/** Force the rail (Reader). Does not write the saved preference. */
-	forceCollapsed?: boolean;
-	/** Open this item's flyout (collapsed rail only). Useful for tests and screenshots. */
-	openFlyoutId?: string | null;
 	/**
 	 * First-mount / in-view entrance preset. `"auto"` picks a preset from the
 	 * active app palette. Named presets: `"subtle"`, `"ink"`, `"shoji"`,
@@ -54,18 +44,11 @@ export type SidebarProps = {
 	 * Default `"auto"`.
 	 */
 	entrance?: EntranceProp;
-	/** When false, same as `entrance="none"`. Default true. */
-	animateOnMount?: boolean;
 	/**
 	 * Decimal hour (0–24) override for city building lights. When omitted,
 	 * the scene uses the local clock and re-checks every minute.
 	 */
 	hour?: number | null;
-	/** When false, the parent (AppLayout) owns ⌘/Ctrl+B. Default true. */
-	handleCollapseShortcut?: boolean;
-	/** When set, overrides the internal collapse motion (used by AppLayout for ⌘B). */
-	collapseMotion?: "animate" | "instant";
-	className?: string;
 };
 
 export type SidebarItemProps = {

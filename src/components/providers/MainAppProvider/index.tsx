@@ -239,7 +239,7 @@ export default function MainAppProvider({ children, forceCollapsed = false }: { 
 							className="group/shell relative h-svh w-full overflow-hidden bg-background text-foreground"
 						>
 							<div className="absolute inset-y-0 left-0 z-20">
-								<ShellSidebar collapseMotion={collapseMotion} setMotionMode={setMotionMode} />
+								<ShellSidebar setMotionMode={setMotionMode} />
 							</div>
 							<m.div
 								style={{ x: width, width: mainWidth }}

@@ -6,7 +6,6 @@ import type { SidebarItemDef } from "./utils.ts";
 
 type Options = {
 	items: ReadonlyArray<SidebarItemDef>;
-	openFlyoutId?: string | null;
 	collapsed: boolean;
 	activeId: string;
 	reduce: boolean;
@@ -31,7 +30,7 @@ type RailFlyoutApi = {
  * First open waits `MS.firstFlyoutDelay`; a short "train" window lets
  * adjacent icons open immediately so a fast swipe across the rail feels connected.
  */
-export default function useRailFlyout({ items, collapsed, reduce, openFlyoutId, activeId }: Options): RailFlyoutApi {
+export default function useRailFlyout({ items, collapsed, reduce, activeId }: Options): RailFlyoutApi {
 	// Refs
 	const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 	const openTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -146,16 +145,8 @@ export default function useRailFlyout({ items, collapsed, reduce, openFlyoutId, 
 		};
 	}
 
-	function openForcedFlyout(): (() => void) | undefined {
-		if (!collapsed || !openFlyoutId) return;
-		const id = openFlyoutId;
-		const t = requestAnimationFrame((): void => openFlyout(id, true));
-		return (): void => cancelAnimationFrame(t);
-	}
-
 	// Effects
 	useEffect(clearFlyoutTimers, [cancelTimers]);
-	useEffect(openForcedFlyout, [collapsed, openFlyoutId, openFlyout]);
 
 	return {
 		flyout: collapsed ? flyout : null,

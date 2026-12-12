@@ -18,11 +18,11 @@ import type { ShellSidebarProps } from "../utils/types.ts";
  * beside the sidebar, listens for it. The active item follows the route.
  *
  * @example
- * <ShellSidebar collapseMotion="animate" setMotionMode={setMotionMode} />
+ * <ShellSidebar setMotionMode={setMotionMode} />
  */
-export default function ShellSidebar({ collapseMotion, setMotionMode }: ShellSidebarProps): ReactNode {
+export default function ShellSidebar({ setMotionMode }: ShellSidebarProps): ReactNode {
 	// Hooks
-	const { mode, setMode, collapsed, setCollapsed, scene, hemisphere, hour, entrance } = useLayout();
+	const { mode, setMode, setCollapsed, scene, hemisphere, hour, entrance } = useLayout();
 	const { theme, setTheme } = useTheme();
 	const data = useTransfers();
 	const location = useLocation();
@@ -54,14 +54,11 @@ export default function ShellSidebar({ collapseMotion, setMotionMode }: ShellSid
 			<Sidebar
 				onCollapsedChange={onCollapsedChange}
 				onOpenPalette={openCommandPalette}
-				collapseMotion={collapseMotion}
-				handleCollapseShortcut={false}
 				onThemeChange={onThemeChange}
 				hemisphere={hemisphere}
 				key={String(entrance)}
 				onModeChange={setMode}
 				theme={resolvedTheme}
-				collapsed={collapsed}
 				activeId={activeId}
 				entrance={entrance}
 				scene={scene}

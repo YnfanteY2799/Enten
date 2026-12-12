@@ -83,40 +83,6 @@ export function useCollapseShell(opts: ShellOpts): void {
 	useEffect(releaseOnUnmount, []);
 }
 
-type WidthOpts = {
-	width: MotionValue<number>;
-	preset: CollapsePreset;
-	collapsed: boolean;
-	/** When false, a parent already drives this motion value. */
-	enabled?: boolean;
-	instant: boolean;
-};
-
-/** Animates a shared width motion value when `collapsed` changes. Instant on first paint so a saved rail does not play a collapse. */
-export function useCollapseWidth(opts: WidthOpts): void {
-	// Args
-	const { width, collapsed, instant, preset, enabled = true } = opts;
-
-	// Refs
-	const booted = useRef<boolean>(false);
-
-	// Functions
-	function syncWidth(): (() => void) | undefined {
-		if (!enabled) return;
-		const target = collapsed ? COLLAPSED_WIDTH : EXPANDED_WIDTH;
-		if (!booted.current) {
-			booted.current = true;
-			width.set(target);
-			return;
-		}
-		const controls = animate(width, target, collapseWidthTransition(preset, instant));
-		return (): void => controls.stop();
-	}
-
-	// Effects
-	useEffect(syncWidth, [width, collapsed, instant, preset, enabled]);
-}
-
 type Chrome = {
 	maxWidth: MotionValue<number>;
 	opacity: MotionValue<number>;

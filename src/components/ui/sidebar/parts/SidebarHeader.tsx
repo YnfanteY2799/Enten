@@ -13,7 +13,6 @@ import type { ReactNode } from "react";
 
 type SidebarHeaderProps = {
 	headerEnter: Record<string, unknown>;
-	forceCollapsed: boolean;
 	onToggle: () => void;
 	collapsed: boolean;
 	fineHover: boolean;
@@ -35,7 +34,7 @@ type SidebarHeaderProps = {
  */
 export default function SidebarHeader(props: SidebarHeaderProps): ReactNode {
 	// Props
-	const { mode, forceCollapsed, fineHover, reduce, headerEnter, onToggle } = props;
+	const { mode, fineHover, reduce, headerEnter, onToggle } = props;
 
 	// Hooks
 	const title = useCollapseChrome(0);
@@ -64,34 +63,32 @@ export default function SidebarHeader(props: SidebarHeaderProps): ReactNode {
 					<span className="font-heading text-[11px] tracking-[0.2em] text-muted-foreground">淵天</span>
 				</m.span>
 			</MotionLink>
-			{!forceCollapsed && (
-				<Tooltip.Trigger
-					label={props.collapsed ? "Expand sidebar" : "Collapse sidebar"}
-					shortcut={shortcutLabel("B")}
-					render={
-						<m.button
-							type="button"
-							onClick={onToggle}
-							aria-expanded={!props.collapsed}
-							whileTap={tapProp(reduce)}
-							style={{ x: toggleX, y: toggleY } as MotionStyle}
-							aria-keyshortcuts="Control+B Meta+B"
-							className={cn(ICON_BTN, FOCUS_RING, "absolute top-0 left-0")}
-							whileHover={fineHover ? ICON_HOVER : undefined}
-							aria-label={props.collapsed ? "Expand sidebar" : "Collapse sidebar"}
+			<Tooltip.Trigger
+				label={props.collapsed ? "Expand sidebar" : "Collapse sidebar"}
+				shortcut={shortcutLabel("B")}
+				render={
+					<m.button
+						type="button"
+						onClick={onToggle}
+						aria-expanded={!props.collapsed}
+						whileTap={tapProp(reduce)}
+						style={{ x: toggleX, y: toggleY } as MotionStyle}
+						aria-keyshortcuts="Control+B Meta+B"
+						className={cn(ICON_BTN, FOCUS_RING, "absolute top-0 left-0")}
+						whileHover={fineHover ? ICON_HOVER : undefined}
+						aria-label={props.collapsed ? "Expand sidebar" : "Collapse sidebar"}
+					>
+						<m.span
+							initial={false}
+							className="grid place-items-center"
+							animate={{ rotate: props.collapsed ? 180 : 0 }}
+							transition={reduce ? { duration: 0 } : { type: "spring", visualDuration: 0.28, bounce: 0.35 }}
 						>
-							<m.span
-								initial={false}
-								className="grid place-items-center"
-								animate={{ rotate: props.collapsed ? 180 : 0 }}
-								transition={reduce ? { duration: 0 } : { type: "spring", visualDuration: 0.28, bounce: 0.35 }}
-							>
-								<SidebarSimpleIcon className="size-4.5" weight={props.collapsed ? "fill" : "regular"} />
-							</m.span>
-						</m.button>
-					}
-				/>
-			)}
+							<SidebarSimpleIcon className="size-4.5" weight={props.collapsed ? "fill" : "regular"} />
+						</m.span>
+					</m.button>
+				}
+			/>
 		</m.div>
 	);
 }

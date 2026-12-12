@@ -33,7 +33,6 @@ export type AppLayoutProps = { children?: ReactNode };
 export type CollapseMotion = "animate" | "instant";
 
 export type ShellSidebarProps = {
-	collapseMotion: CollapseMotion;
 	setMotionMode: (mode: CollapseMotion) => void;
 };
 
