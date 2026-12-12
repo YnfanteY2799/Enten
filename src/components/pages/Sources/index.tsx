@@ -42,7 +42,7 @@ export default function SourcesPage(): ReactNode {
 			initial="hidden"
 			animate="visible"
 			variants={PAGE_HOST}
-			className="mx-auto w-full max-w-380 px-10 pt-9 pb-16 max-md:px-4 max-md:pt-3 max-md:pb-8 2xl:px-14"
+			className="w-full px-10 pt-9 pb-16 max-md:px-4 max-md:pt-3 max-md:pb-8 2xl:px-14"
 		>
 			<m.div variants={PAGE_ITEM}>
 				<SourcesHeader mode={mode} />

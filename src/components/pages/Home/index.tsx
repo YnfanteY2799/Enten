@@ -30,7 +30,7 @@ export default function HomePage(): ReactNode {
 	}
 
 	return (
-		<div className="relative z-10 mx-auto flex min-h-full w-full max-w-3xl flex-col gap-8 px-8 py-10 max-md:px-5 max-md:py-8">
+		<div className="relative z-10 flex min-h-full w-full flex-col gap-8 px-8 py-10 max-md:px-5 max-md:py-8">
 			<header className="space-y-3">
 				<p className="text-[11.5px] font-semibold tracking-[0.2em] text-muted-foreground uppercase">Ambient · {level}</p>
 				<h1 className="font-heading text-4xl leading-tight font-bold text-balance max-md:text-3xl">The wash behind the page</h1>
