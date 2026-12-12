@@ -9,7 +9,7 @@ import {
 	WarningIcon,
 } from "@phosphor-icons/react";
 
-import type { NoticeKind, SidebarNotice } from "../utils/utils.ts";
+import type { NoticeKind, SidebarNotice } from "@/components/ui/sidebar/utils/utils.ts";
 import type { Icon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 

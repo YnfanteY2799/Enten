@@ -1,18 +1,17 @@
 import { CaretUpDownIcon, CheckIcon, LockKeyIcon, PencilSimpleIcon } from "@phosphor-icons/react";
-import { useSidebarSession } from "../utils/sidebarPlaceholders.ts";
+import { PLACEHOLDER_PIN, useSessionStore } from "@/stores/sessionStore.ts";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { PLACEHOLDER_PIN } from "../utils/sidebarPlaceholders.ts";
-import { EASE_OUT, SCALE_IN } from "../utils/motion.ts";
+import { EASE_OUT, SCALE_IN } from "@/components/ui/sidebar/utils/motion.ts";
 import { AnimatePresence, m } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
-import { FOCUS_RING } from "../utils/chrome.ts";
+import { FOCUS_RING } from "@/components/ui/sidebar/utils/chrome.ts";
 import ProfileAvatar from "./ProfileAvatar.tsx";
 import { createPortal } from "react-dom";
 import PinPad from "./PinPad.tsx";
-import { pathForId } from "../utils/utils.ts";
+import { pathForId } from "@/components/ui/sidebar/utils/utils.ts";
 import { Link } from "react-router";
 
-import type { SidebarProfile } from "../utils/utils.ts";
+import type { SidebarProfile } from "@/components/ui/sidebar/utils/utils.ts";
 import type { ReactNode } from "react";
 
 type ProfileSwitcherProps = { collapsed: boolean };
@@ -47,10 +46,10 @@ export default function ProfileSwitcher({ collapsed }: ProfileSwitcherProps): Re
 	const [pending, setPending] = useState<SidebarProfile | null>(null);
 
 	// Hooks
-	const profiles = useSidebarSession((state) => state.profiles);
-	const activeId = useSidebarSession((state) => state.activeProfileId);
-	const switchProfile = useSidebarSession((state) => state.switchProfile);
-	const lock = useSidebarSession((state) => state.lock);
+	const profiles = useSessionStore((state) => state.profiles);
+	const activeId = useSessionStore((state) => state.activeProfileId);
+	const switchProfile = useSessionStore((state) => state.switchProfile);
+	const lock = useSessionStore((state) => state.lock);
 
 	// Memoized Functions
 	const dismiss = useEffectEvent((): void => close());

@@ -1,4 +1,4 @@
-import { useSidebarSession } from "../utils/sidebarPlaceholders.ts";
+import { useSessionStore } from "@/stores/sessionStore.ts";
 import { AnimatePresence, m } from "motion/react";
 import { BellSimpleIcon } from "@phosphor-icons/react";
 import SidebarIconButton from "./SidebarIconButton.tsx";
@@ -16,8 +16,8 @@ import type { ReactNode } from "react";
  */
 export default function NotificationsBell(): ReactNode {
 	// Hooks
-	const unread = useSidebarSession((state) => state.notices.filter((notice) => !notice.read).length);
-	const setPanelOpen = useSidebarSession((state) => state.setPanelOpen);
+	const unread = useSessionStore((state) => state.notices.filter((notice) => !notice.read).length);
+	const setPanelOpen = useSessionStore((state) => state.setPanelOpen);
 
 	return (
 		<SidebarIconButton label={unread > 0 ? `Notifications, ${String(unread)} unread` : "Notifications"} onClick={(): void => setPanelOpen(true)}>

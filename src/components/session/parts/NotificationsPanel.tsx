@@ -1,10 +1,10 @@
 import { Content, Description, Dialog, Footer, Header, Title } from "@/components/ui/animated/overlay/dialog/index.tsx";
-import { useSidebarSession } from "../utils/sidebarPlaceholders.ts";
+import { useSessionStore } from "@/stores/sessionStore.ts";
 import NotificationRow from "./NotificationRow.tsx";
-import { pathForId } from "../utils/utils.ts";
+import { pathForId } from "@/components/ui/sidebar/utils/utils.ts";
 import { useNavigate } from "react-router";
 
-import type { SidebarNotice } from "../utils/utils.ts";
+import type { SidebarNotice } from "@/components/ui/sidebar/utils/utils.ts";
 import type { ReactNode } from "react";
 
 const TODAY = /\d\d:\d\d/;
@@ -25,10 +25,10 @@ const TODAY = /\d\d:\d\d/;
 export default function NotificationsPanel(): ReactNode {
 	// Hooks
 	const navigate = useNavigate();
-	const open = useSidebarSession((state) => state.panelOpen);
-	const setOpen = useSidebarSession((state) => state.setPanelOpen);
-	const notices = useSidebarSession((state) => state.notices);
-	const markAllRead = useSidebarSession((state) => state.markAllRead);
+	const open = useSessionStore((state) => state.panelOpen);
+	const setOpen = useSessionStore((state) => state.setPanelOpen);
+	const notices = useSessionStore((state) => state.notices);
+	const markAllRead = useSessionStore((state) => state.markAllRead);
 
 	// Constants
 	const groups: Array<[string, Array<SidebarNotice>]> = [

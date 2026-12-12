@@ -4,12 +4,12 @@ import { useCollapseChrome } from "../utils/useCollapseMotion.ts";
 import { CommandIcon, GearSixIcon } from "@phosphor-icons/react";
 import SidebarIconButton from "./SidebarIconButton.tsx";
 import NotificationsBell from "./NotificationsBell.tsx";
-import ProfileSwitcher from "./ProfileSwitcher.tsx";
+import ProfileSwitcher from "@/components/session/parts/ProfileSwitcher.tsx";
 import TransferReadout from "./TransferReadout.tsx";
 import { m, type MotionStyle } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
 import { pathForId, shortcutLabel } from "../utils/utils.ts";
-import IncognitoPill from "./IncognitoPill.tsx";
+import IncognitoPill from "@/components/session/parts/IncognitoPill.tsx";
 import ThemeRollIcon from "./ThemeRollIcon.tsx";
 import LockButton from "./LockButton.tsx";
 

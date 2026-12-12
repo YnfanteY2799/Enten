@@ -13,7 +13,7 @@ import {
 } from "@phosphor-icons/react";
 import { CommandPalette } from "@/components/ui/animated/overlay/palette/index.tsx";
 import { defaultNav } from "@/components/ui/sidebar/utils/defaultNav.tsx";
-import { useSidebarSession } from "@/components/ui/sidebar/utils/sidebarPlaceholders.ts";
+import { useSessionStore } from "@/stores/sessionStore.ts";
 import { PALETTE_LABELS, type EntenPalette } from "@/utils/consts/palettes.ts";
 import { OPEN_PALETTE_EVENT } from "../utils/layoutMode.ts";
 import { useEffect, useMemo, useState } from "react";
@@ -49,7 +49,7 @@ export default function ShellCommandPalette(): ReactNode {
 	// Hooks
 	const navigate = useNavigate();
 	const { mode, setMode, theme, setTheme, palette, setPalette, collapsed, toggleCollapsed } = useLayout();
-	const incognito = useSidebarSession((state) => state.incognito);
+	const incognito = useSessionStore((state) => state.incognito);
 
 	// Memoized Constants
 	const items = useMemo<Array<CommandItem>>(() => {
@@ -104,7 +104,7 @@ export default function ShellCommandPalette(): ReactNode {
 					};
 				}),
 		];
-		const session = useSidebarSession.getState();
+		const session = useSessionStore.getState();
 		const actions: Array<CommandItem> = [
 			{ id: "nav-notif", label: "Notifications", icon: BellSimpleIcon, group: "Go to", onSelect: (): void => session.setPanelOpen(true) },
 			{

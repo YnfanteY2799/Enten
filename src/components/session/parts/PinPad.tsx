@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { BackspaceIcon } from "@phosphor-icons/react";
 import { cn } from "@/utils/functions/helpers.ts";
-import { EASE_OUT } from "../utils/motion.ts";
+import { EASE_OUT } from "@/components/ui/sidebar/utils/motion.ts";
 import { m } from "motion/react";
 
 import type { ReactNode } from "react";

@@ -1,7 +1,7 @@
-import { PLACEHOLDER_PIN, useSidebarSession } from "../utils/sidebarPlaceholders.ts";
+import { PLACEHOLDER_PIN, useSessionStore } from "@/stores/sessionStore.ts";
 import { AnimatePresence, m } from "motion/react";
 import ProfileAvatar from "./ProfileAvatar.tsx";
-import { EASE_OUT } from "../utils/motion.ts";
+import { EASE_OUT } from "@/components/ui/sidebar/utils/motion.ts";
 import { createPortal } from "react-dom";
 import PinPad from "./PinPad.tsx";
 
@@ -22,9 +22,9 @@ import type { ReactNode } from "react";
  */
 export default function LockScreen(): ReactNode {
 	// Hooks
-	const locked = useSidebarSession((state) => state.locked);
-	const unlock = useSidebarSession((state) => state.unlock);
-	const profile = useSidebarSession((state) => state.profiles.find((entry) => entry.id === state.activeProfileId) ?? state.profiles[0]);
+	const locked = useSessionStore((state) => state.locked);
+	const unlock = useSessionStore((state) => state.unlock);
+	const profile = useSessionStore((state) => state.profiles.find((entry) => entry.id === state.activeProfileId) ?? state.profiles[0]);
 
 	return createPortal(
 		<AnimatePresence>

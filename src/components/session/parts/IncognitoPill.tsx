@@ -1,8 +1,8 @@
-import { DURATION, EASE_OUT } from "../utils/motion.ts";
-import { useSidebarSession } from "../utils/sidebarPlaceholders.ts";
+import { DURATION, EASE_OUT } from "@/components/ui/sidebar/utils/motion.ts";
+import { useSessionStore } from "@/stores/sessionStore.ts";
 import { AnimatePresence, m } from "motion/react";
 import { EyeSlashIcon } from "@phosphor-icons/react";
-import { FOCUS_RING } from "../utils/chrome.ts";
+import { FOCUS_RING } from "@/components/ui/sidebar/utils/chrome.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 
 import type { ReactNode } from "react";
@@ -19,8 +19,8 @@ import type { ReactNode } from "react";
  */
 export default function IncognitoPill({ collapsed }: { collapsed: boolean }): ReactNode {
 	// Hooks
-	const incognito = useSidebarSession((state) => state.incognito);
-	const setIncognito = useSidebarSession((state) => state.setIncognito);
+	const incognito = useSessionStore((state) => state.incognito);
+	const setIncognito = useSessionStore((state) => state.setIncognito);
 
 	return (
 		<AnimatePresence initial={false}>

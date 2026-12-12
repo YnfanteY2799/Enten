@@ -2,6 +2,7 @@ import { defaultNav } from "@/components/ui/sidebar/utils/defaultNav.tsx";
 import { useTheme } from "@/components/providers/ThemeProvider.tsx";
 import { idFromPath, openCommandPalette } from "../utils/layoutMode.ts";
 import ShellCommandPalette from "./ShellCommandPalette.tsx";
+import SessionOverlays from "@/components/session/index.tsx";
 import useTransfers from "@/utils/hooks/useTransfers.ts";
 import Sidebar from "@/components/ui/sidebar/index.tsx";
 import { useLayout } from "../utils/useLayout.ts";
@@ -67,6 +68,7 @@ export default function ShellSidebar({ setMotionMode }: ShellSidebarProps): Reac
 				mode={mode}
 				hour={hour}
 			/>
+			<SessionOverlays />
 			<ShellCommandPalette />
 		</>
 	);

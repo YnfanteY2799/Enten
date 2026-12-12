@@ -1,6 +1,6 @@
 import { cn } from "@/utils/functions/helpers.ts";
 
-import type { SidebarProfile } from "../utils/utils.ts";
+import type { SidebarProfile } from "@/components/ui/sidebar/utils/utils.ts";
 import type { ReactNode } from "react";
 
 type ProfileAvatarProps = { profile: SidebarProfile; size?: number; ring?: boolean; className?: string };

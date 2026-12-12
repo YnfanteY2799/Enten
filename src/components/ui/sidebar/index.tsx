@@ -5,7 +5,6 @@ import { useReducedMotion, useInView, m } from "motion/react";
 import Tooltip from "@/components/ui/animated/overlay/tooltip/index.tsx";
 import { EntranceContext, makeEnterProps } from "./utils/entrance.ts";
 import { EXPANDED_WIDTH } from "./utils/collapse.ts";
-import NotificationsPanel from "./parts/NotificationsPanel.tsx";
 import useSidebarEntrance from "./utils/useSidebarEntrance.ts";
 import { useId, useRef, type ReactNode } from "react";
 import EntranceOverlay from "./parts/EntranceOverlay.tsx";
@@ -21,7 +20,6 @@ import useFineHover from "./utils/useFineHover.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import ModeSwitch from "./parts/ModeSwitch.tsx";
 import RailFlyout from "./parts/RailFlyout.tsx";
-import LockScreen from "./parts/LockScreen.tsx";
 
 import type { SidebarProps } from "./utils/sidebar-types.ts";
 
@@ -39,9 +37,9 @@ import type { SidebarProps } from "./utils/sidebar-types.ts";
  * flyout instead, and expanded rows show their label, so neither gets a tooltip.
  * Nest no second provider under this one.
  *
- * The bell's notifications panel and the lock screen are mounted here too, so the
- * sidebar owns everything its buttons open. Their data is placeholder state in
- * `utils/sidebarPlaceholders.ts`.
+ * The bell's notifications panel and the lock screen live in `components/session`
+ * and are mounted by the shell beside the sidebar. Their data is placeholder state in
+ * `stores/sessionStore.ts`.
  *
  * @example
  * ```tsx
@@ -169,8 +167,6 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 					flyout={railReady ? rail.flyout : null}
 					onLeave={(): void => rail.closeFlyout(80)}
 				/>
-				<NotificationsPanel />
-				<LockScreen />
 			</Tooltip.Provider>
 		</EntranceContext.Provider>
 	);

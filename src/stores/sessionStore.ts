@@ -1,16 +1,16 @@
-import { defaultSchedule } from "./schedule.ts";
+import { defaultSchedule } from "@/components/ui/sidebar/utils/schedule.ts";
 import { create } from "zustand";
 
-import type { ScheduleCell, SidebarNotice, SidebarProfile } from "./utils.ts";
+import type { ScheduleCell, SidebarNotice, SidebarProfile } from "@/components/ui/sidebar/utils/utils.ts";
 
 /**
- * Placeholder sidebar state: notices, profiles, incognito, app lock and the
+ * Placeholder session state: notices, profiles, incognito, app lock and the
  * bandwidth schedule. Everything here is fake and lives only in memory.
  *
  * ponytail: this one file is the swap point. When the Tauri commands exist,
  * replace each field with a hook that reads them (notices from the events log,
  * profiles from the profile store, lock and schedule from settings) and keep
- * the same shape, so the sidebar parts do not change.
+ * the same shape, so the session parts and the sidebar do not change.
  */
 
 /** ponytail: the real lock hashes a PIN; the placeholder compares against this. */
@@ -93,7 +93,7 @@ const PROFILES: Array<SidebarProfile> = [
 	{ id: "kids", name: "Mika", glyph: "M", hue: 145, kids: true },
 ];
 
-type SidebarSession = {
+type SessionState = {
 	incognito: boolean;
 	setIncognito: (on: boolean) => void;
 	lockEnabled: boolean;
@@ -112,8 +112,8 @@ type SidebarSession = {
 	schedule: Array<ScheduleCell>;
 };
 
-/** Placeholder session state for the sidebar. See the file note on swapping it for real data. */
-export const useSidebarSession = create<SidebarSession>((set, get) => ({
+/** Placeholder session state (lock, notices, profiles, schedule). See the file note on swapping it for real data. */
+export const useSessionStore = create<SessionState>((set, get) => ({
 	incognito: false,
 	setIncognito: (incognito: boolean): void => set({ incognito }),
 	lockEnabled: LOCK_ENABLED,

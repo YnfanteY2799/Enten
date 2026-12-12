@@ -3,7 +3,7 @@ import { LazyMotion, MotionConfig, domMax, m, useMotionValue, useReducedMotion, 
 import { COLLAPSED_WIDTH, EXPANDED_WIDTH } from "@/components/ui/sidebar/utils/collapse.ts";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import ModeTide, { MODE_TIDE_DURATION_MS, MODE_TIDE_SWAP_MS } from "./parts/ModeTide.tsx";
-import { useSidebarSession } from "@/components/ui/sidebar/utils/sidebarPlaceholders.ts";
+import { useSessionStore } from "@/stores/sessionStore.ts";
 import { resolveEntrancePreset } from "@/components/ui/sidebar/utils/entrance.ts";
 import { isTypingTarget } from "@/components/ui/sidebar/utils/isTypingTarget.ts";
 import { readMode, writeMode } from "./utils/layoutMode.ts";
@@ -183,7 +183,7 @@ export default function MainAppProvider({ children, forceCollapsed = false }: { 
 			}
 			if (key === "l") {
 				event.preventDefault();
-				useSidebarSession.getState().lock();
+				useSessionStore.getState().lock();
 			}
 		}
 		window.addEventListener("keydown", onKey);
