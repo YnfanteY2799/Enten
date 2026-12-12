@@ -115,6 +115,14 @@ impl Backend {
             Backend::Mock(b) => b.contains(infohash),
         }
     }
+
+    fn infohashes(&self) -> Vec<String> {
+        match self {
+            Backend::Live(b) => b.infohashes(),
+            #[cfg(test)]
+            Backend::Mock(_) => Vec::new(),
+        }
+    }
 }
 
 /// Facade managed by Tauri. Clone-cheap; the stats loop owns a clone.
@@ -147,6 +155,67 @@ impl TorrentEngine {
             intake: Arc::new(intake::Intake::new()),
             hints,
         })
+    }
+
+    /// Drops session torrents SQLite no longer wants and re-adds rows the session lost.
+    /// Called once at startup, after librqbit has loaded its own JSON persistence.
+    pub async fn reconcile(&self, db: &Db) -> Result<(), IpcError> {
+        let wanted = persist::session_slots(db).await?;
+        let wanted_keys: HashSet<String> = wanted
+            .iter()
+            .map(|row| row.infohash.to_ascii_lowercase())
+            .collect();
+        let live = self.backend.infohashes();
+        for hash in &live {
+            if wanted_keys.contains(&hash.to_ascii_lowercase()) {
+                continue;
+            }
+            if let Err(e) = self.backend.remove(hash, false).await {
+                tracing::warn!(infohash = %hash, error = %e.message, "dropping a session torrent failed");
+            }
+        }
+        let live_keys: HashSet<String> = live.iter().map(|hash| hash.to_ascii_lowercase()).collect();
+        for row in wanted {
+            let key = row.infohash.to_ascii_lowercase();
+            if live_keys.contains(&key) {
+                continue;
+            }
+            // ponytail: a .torrent add stores no magnet, so it cannot be rebuilt. Ceiling: persist the torrent bytes.
+            let Some(magnet) = row.magnet else {
+                tracing::warn!(infohash = %row.infohash, "session is missing a torrent-file add and it cannot be re-added");
+                continue;
+            };
+            let paused = !matches!(
+                row.state,
+                TorrentState::Downloading | TorrentState::Seeding
+            );
+            let selected: Vec<usize> = row
+                .files
+                .iter()
+                .filter(|f| f.selected)
+                .map(|f| f.index as usize)
+                .collect();
+            let only_files = if row.files.is_empty() || selected.len() == row.files.len() {
+                None
+            } else {
+                Some(selected)
+            };
+            let meta = TorrentMetadata {
+                infohash: row.infohash.clone(),
+                name: row.name.clone(),
+                total_bytes: row.files.iter().map(|f| f.size_bytes).sum(),
+                files: row.files,
+            };
+            let output = PathBuf::from(&row.save_path);
+            if let Err(e) = self
+                .backend
+                .add(&AddSource::Magnet(magnet), &meta, &output, only_files, paused)
+                .await
+            {
+                tracing::warn!(infohash = %row.infohash, error = %e.message, "re-adding a torrent failed");
+            }
+        }
+        Ok(())
     }
 
     /// Metadata-only inspect (librqbit list-only). Writes no payload and persists nothing.

@@ -148,6 +148,13 @@ impl LiveBackend {
         self.handle(infohash).is_ok()
     }
 
+    pub fn infohashes(&self) -> Vec<String> {
+        self.session.with_torrents(|iter| {
+            iter.map(|(_, handle)| handle.info_hash().as_string())
+                .collect()
+        })
+    }
+
     pub fn stats(&self, infohash: &str) -> Option<BackendStats> {
         let handle = self.handle(infohash).ok()?;
         let s = handle.stats();
