@@ -1,8 +1,10 @@
+#[cfg(not(test))]
 use keyring::{Entry, Error};
 use tokio::task::JoinError;
 
 use crate::error::IpcError;
 
+#[cfg(not(test))]
 const SERVICE: &str = "Enten";
 
 /// Stores `secret` in the OS keychain under `ref_id` (`enten:source:<id>:<key>` or `enten:sync:<service>:token`).
@@ -38,29 +40,72 @@ where
 }
 
 fn set_sync(ref_id: &str, secret: &str) -> Result<(), IpcError> {
-    entry(ref_id)?.set_password(secret).map_err(keychain_error)
+    #[cfg(test)]
+    {
+        test_store()
+            .lock()
+            .expect("keychain test store")
+            .insert(ref_id.to_string(), secret.to_string());
+        return Ok(());
+    }
+    #[cfg(not(test))]
+    {
+        entry(ref_id)?.set_password(secret).map_err(keychain_error)
+    }
 }
 
 fn get_sync(ref_id: &str) -> Result<Option<String>, IpcError> {
-    match entry(ref_id)?.get_password() {
-        Ok(secret) => Ok(Some(secret)),
-        Err(Error::NoEntry) => Ok(None),
-        Err(error) => Err(keychain_error(error)),
+    #[cfg(test)]
+    {
+        return Ok(test_store()
+            .lock()
+            .expect("keychain test store")
+            .get(ref_id)
+            .cloned());
+    }
+    #[cfg(not(test))]
+    {
+        match entry(ref_id)?.get_password() {
+            Ok(secret) => Ok(Some(secret)),
+            Err(Error::NoEntry) => Ok(None),
+            Err(error) => Err(keychain_error(error)),
+        }
     }
 }
 
 fn delete_sync(ref_id: &str) -> Result<(), IpcError> {
-    match entry(ref_id)?.delete_credential() {
-        Ok(()) | Err(Error::NoEntry) => Ok(()),
-        Err(error) => Err(keychain_error(error)),
+    #[cfg(test)]
+    {
+        test_store()
+            .lock()
+            .expect("keychain test store")
+            .remove(ref_id);
+        return Ok(());
+    }
+    #[cfg(not(test))]
+    {
+        match entry(ref_id)?.delete_credential() {
+            Ok(()) | Err(Error::NoEntry) => Ok(()),
+            Err(error) => Err(keychain_error(error)),
+        }
     }
 }
 
+/// `cargo test` has no OS keychain. Production builds keep using the real one.
+#[cfg(test)]
+fn test_store() -> &'static std::sync::Mutex<std::collections::HashMap<String, String>> {
+    static STORE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, String>>> =
+        std::sync::OnceLock::new();
+    STORE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+#[cfg(not(test))]
 fn entry(ref_id: &str) -> Result<Entry, IpcError> {
     Entry::new(SERVICE, ref_id).map_err(keychain_error)
 }
 
 /// `BadEncoding` carries the stored bytes, so it gets a fixed message and the secret never reaches the UI or logs.
+#[cfg(not(test))]
 fn keychain_error(error: Error) -> IpcError {
     let (code, message) = match error {
         Error::NoDefaultStore => (

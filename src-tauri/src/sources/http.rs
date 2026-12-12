@@ -149,13 +149,16 @@ impl SourceHttp {
             let resp = req
                 .send()
                 .await
-                .map_err(|e| IpcError::new("network", e.to_string()))?;
+                .map_err(|e| IpcError::new("network", redact_reqwest(e)))?;
             let status = resp.status();
 
             if status.is_redirection() {
                 redirects += 1;
                 if redirects > 5 {
-                    return Err(IpcError::new("network", format!("too many redirects for {url}")));
+                    return Err(IpcError::new(
+                        "network",
+                        format!("too many redirects for {}", redact_url(url)),
+                    ));
                 }
                 let loc = resp
                     .headers()
@@ -164,7 +167,7 @@ impl SourceHttp {
                     .ok_or_else(|| {
                         IpcError::new(
                             "network",
-                            format!("redirect without Location for {current}"),
+                            format!("redirect without Location for {}", redact_url(&current)),
                         )
                     })?;
                 let next = Url::parse(loc)
@@ -183,7 +186,7 @@ impl SourceHttp {
                 if attempt >= 3 {
                     return Err(IpcError::new(
                         "network",
-                        format!("HTTP {status} after retries for {url}"),
+                        format!("HTTP {status} after retries for {}", redact_url(url)),
                     ));
                 }
                 let backoff = Duration::from_millis(200 * u64::from(attempt) * u64::from(attempt));
@@ -191,7 +194,10 @@ impl SourceHttp {
                 continue;
             }
             if !status.is_success() {
-                return Err(IpcError::new("network", format!("HTTP {status} for {url}")));
+                return Err(IpcError::new(
+                    "network",
+                    format!("HTTP {status} for {}", redact_url(url)),
+                ));
             }
             ensure_allowed(resp.url(), hosts)?;
             let new_etag = resp
@@ -209,7 +215,10 @@ impl SourceHttp {
             {
                 return Err(IpcError::new(
                     "network",
-                    format!("response larger than {MAX_BODY_BYTES} bytes for {url}"),
+                    format!(
+                        "response larger than {MAX_BODY_BYTES} bytes for {}",
+                        redact_url(url)
+                    ),
                 ));
             }
             let body = read_body_capped(resp).await?;
@@ -233,7 +242,10 @@ impl SourceHttp {
                 let (body, etag, lm) = {
                     let cache = self.cache.lock();
                     let hit = cache.get(url).ok_or_else(|| {
-                        IpcError::new("network", format!("HTTP 304 with empty cache for {url}"))
+                        IpcError::new(
+                            "network",
+                            format!("HTTP 304 with empty cache for {}", redact_url(url)),
+                        )
                     })?;
                     (
                         hit.body.clone(),
@@ -254,8 +266,12 @@ impl SourceHttp {
         last_modified: Option<String>,
         cache_sec: u64,
     ) -> Result<Vec<u8>, IpcError> {
-        let body =
-            body.ok_or_else(|| IpcError::new("network", format!("HTTP 304 with empty cache for {url}")))?;
+        let body = body.ok_or_else(|| {
+            IpcError::new(
+                "network",
+                format!("HTTP 304 with empty cache for {}", redact_url(url)),
+            )
+        })?;
         self.store_cache(url, body.clone(), etag, last_modified, cache_sec.max(1));
         Ok(body)
     }
@@ -303,7 +319,7 @@ async fn read_body_capped(mut resp: reqwest::Response) -> Result<Vec<u8>, IpcErr
         let chunk = resp
             .chunk()
             .await
-            .map_err(|e| IpcError::new("network", e.to_string()))?;
+            .map_err(|e| IpcError::new("network", redact_reqwest(e)))?;
         let Some(chunk) = chunk else {
             break;
         };
@@ -316,6 +332,56 @@ async fn read_body_capped(mut resp: reqwest::Response) -> Result<Vec<u8>, IpcErr
         body.extend_from_slice(&chunk);
     }
     Ok(body)
+}
+
+fn redact_reqwest(err: reqwest::Error) -> String {
+    let mut msg = err.to_string();
+    if let Some(url) = err.url() {
+        let raw = url.as_str();
+        msg = msg.replace(raw, &redact_url(raw));
+    }
+    msg
+}
+
+/// Drops query values that carry credentials before an error string leaves this module.
+fn redact_url(url: &str) -> String {
+    let Ok(mut parsed) = Url::parse(url) else {
+        return url.to_string();
+    };
+    if parsed.query().is_none() {
+        return parsed.to_string();
+    }
+    let pairs: Vec<(String, String)> = parsed
+        .query_pairs()
+        .map(|(key, value)| {
+            let key = key.into_owned();
+            let value = if secret_param(&key) {
+                "***".to_string()
+            } else {
+                value.into_owned()
+            };
+            (key, value)
+        })
+        .collect();
+    parsed.set_query(None);
+    {
+        let mut query = parsed.query_pairs_mut();
+        for (key, value) in &pairs {
+            query.append_pair(key, value);
+        }
+    }
+    parsed.to_string()
+}
+
+fn secret_param(key: &str) -> bool {
+    let key = key.to_ascii_lowercase();
+    matches!(
+        key.as_str(),
+        "apikey" | "api_key" | "token" | "password" | "pass" | "secret" | "key"
+    ) || key.contains("apikey")
+        || key.contains("token")
+        || key.contains("password")
+        || key.contains("secret")
 }
 
 fn host_key(url: &Url) -> String {
@@ -377,7 +443,6 @@ async fn throttle(map: &Mutex<HashMap<String, Instant>>, host: &str, rps: f64) {
         tokio::time::sleep(wait_until - now).await;
     }
 }
-
 
 #[cfg(test)]
 mod tests {

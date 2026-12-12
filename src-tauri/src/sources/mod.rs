@@ -5,6 +5,7 @@ mod http;
 pub mod manifest;
 mod persist;
 pub mod repo;
+mod secrets;
 mod types;
 mod watch;
 
@@ -115,7 +116,7 @@ impl SourceEngine {
         if let Some(k) = api_key {
             settings.insert("apikey".into(), serde_json::Value::String(k));
         }
-        let manifest_json = serde_json::json!({
+        let mut manifest_json = serde_json::json!({
             "schema": 1,
             "id": id,
             "name": format!("Feed {host}"),
@@ -132,6 +133,11 @@ impl SourceEngine {
             "capabilities": ["search", "rss", "infohash", "magnet", "seeders", "size"],
             "limits": { "rps": 1.0, "timeoutMs": 4000, "cacheSec": 60 }
         });
+        if settings.contains_key("apikey") {
+            manifest_json["settings"] = serde_json::json!([
+                { "key": "apikey", "label": "API key", "type": "secret" }
+            ]);
+        }
         let text = manifest_json.to_string();
         let manifest = parse_manifest(&text)?;
         persist::insert_source(
@@ -163,11 +169,7 @@ impl SourceEngine {
     }
 
     /// Probe one source (rss or torznab caps), record health, return status.
-    pub async fn probe_source(
-        &self,
-        db: &Db,
-        source_id: &str,
-    ) -> Result<Health, IpcError> {
+    pub async fn probe_source(&self, db: &Db, source_id: &str) -> Result<Health, IpcError> {
         let start = Instant::now();
         let (manifest, settings) = persist::load_manifest(db, source_id).await?;
         let result = if manifest.type_ == SourceType::Torznab {
@@ -186,24 +188,24 @@ impl SourceEngine {
             }
             Err(e) => {
                 let ms = start.elapsed().as_millis() as u32;
-                health::record_probe(
-                    db,
-                    source_id,
-                    false,
-                    Some(ms),
-                    None,
-                    Some(&e.message),
-                )
-                .await?;
+                health::record_probe(db, source_id, false, Some(ms), None, Some(&e.message))
+                    .await?;
             }
         }
         health::status_for(db, source_id).await
     }
 
-    pub async fn probe_all_enabled(&self, app: Option<&AppHandle>, db: &Db) -> Result<(), IpcError> {
+    pub async fn probe_all_enabled(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+    ) -> Result<(), IpcError> {
         let sources = persist::list_sources(db, None).await?;
         for src in sources.into_iter().filter(|s| s.enabled) {
-            let health = self.probe_source(db, &src.id).await.unwrap_or(Health::Failing);
+            let health = self
+                .probe_source(db, &src.id)
+                .await
+                .unwrap_or(Health::Failing);
             if let Some(app) = app {
                 let _ = app.emit(
                     "enten:source-health",
@@ -229,14 +231,8 @@ impl SourceEngine {
         });
     }
 
-    pub async fn watch_local(
-        &self,
-        db: &Db,
-        path: &str,
-        enabled: bool,
-    ) -> Result<(), IpcError> {
-        self.watch
-            .set(db.clone(), PathBuf::from(path), enabled)
+    pub async fn watch_local(&self, db: &Db, path: &str, enabled: bool) -> Result<(), IpcError> {
+        self.watch.set(db.clone(), PathBuf::from(path), enabled)
     }
 
     pub async fn remove_source(&self, db: &Db, id: &str) -> Result<(), IpcError> {
@@ -415,10 +411,10 @@ impl SourceEngine {
                     "items": update.items,
                 });
                 if !update.errors.is_empty() {
-                    payload
-                        .as_object_mut()
-                        .unwrap()
-                        .insert("errors".into(), serde_json::to_value(&update.errors).unwrap());
+                    payload.as_object_mut().unwrap().insert(
+                        "errors".into(),
+                        serde_json::to_value(&update.errors).unwrap(),
+                    );
                 }
                 let _ = app.emit("enten:search-results", payload);
                 if update.status == "done" || update.status == "error" {
@@ -442,10 +438,7 @@ impl SourceEngine {
         let http = self.http.clone();
         let hints = self.hints.clone();
         let searches = Arc::clone(&self.searches);
-        let cancel_rx = searches
-            .lock()
-            .get(&handle)
-            .map(|tx| tx.subscribe());
+        let cancel_rx = searches.lock().get(&handle).map(|tx| tx.subscribe());
         tauri::async_runtime::spawn(async move {
             let Some(mut cancel_rx) = cancel_rx else {
                 return;
@@ -518,8 +511,8 @@ impl SourceEngine {
                     let ms = start.elapsed().as_millis() as u32;
                     match &result {
                         Ok(_) => {
-                            let _ =
-                                health::record_probe(&db, &src.id, true, Some(ms), None, None).await;
+                            let _ = health::record_probe(&db, &src.id, true, Some(ms), None, None)
+                                .await;
                         }
                         Err(e) => {
                             let _ = health::record_probe(
@@ -631,11 +624,7 @@ impl SourceEngine {
         Ok(())
     }
 
-    pub async fn refresh_repos(
-        &self,
-        db: &Db,
-        url: Option<&str>,
-    ) -> Result<Vec<Repo>, IpcError> {
+    pub async fn refresh_repos(&self, db: &Db, url: Option<&str>) -> Result<Vec<Repo>, IpcError> {
         let repos = persist::list_repos(db).await?;
         for repo in repos
             .iter()
@@ -664,7 +653,6 @@ struct SearchUpdate {
     items: Vec<SearchHit>,
     errors: Vec<IpcError>,
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -846,9 +834,10 @@ mod tests {
             .import_manifest(&db, man_path.to_str().unwrap(), None)
             .await
             .unwrap();
-        engine
-            .http()
-            .set_fixture("https://health.example/?page=rss&q=frieren", NYAA_RSS.as_bytes());
+        engine.http().set_fixture(
+            "https://health.example/?page=rss&q=frieren",
+            NYAA_RSS.as_bytes(),
+        );
         let _ = engine
             .search_collect(&db, Mode::Anime, "frieren", &SearchFilters::default())
             .await
@@ -881,16 +870,24 @@ mod tests {
                 "sha256": manifest_sha
             }]
         });
-        engine.http().set_fixture(repo_url, index.to_string().into_bytes());
         engine
             .http()
-            .set_fixture("https://repo.example/plugins/remote.demo.json", manifest_json.as_bytes());
+            .set_fixture(repo_url, index.to_string().into_bytes());
+        engine.http().set_fixture(
+            "https://repo.example/plugins/remote.demo.json",
+            manifest_json.as_bytes(),
+        );
 
         let repo = engine.add_remote_repo(&db, repo_url, true).await.unwrap();
         assert_eq!(repo.url, repo_url);
-        crate::sources::repo::install_plugin_from_remote(engine.http(), &db, repo_url, "remote.demo")
-            .await
-            .unwrap();
+        crate::sources::repo::install_plugin_from_remote(
+            engine.http(),
+            &db,
+            repo_url,
+            "remote.demo",
+        )
+        .await
+        .unwrap();
 
         let source = engine.get_source(&db, "remote.demo").await.unwrap();
         assert_eq!(source.repo_url.as_deref(), Some(repo_url));
@@ -963,12 +960,10 @@ mod tests {
             .await
             .unwrap();
         let body = include_str!("fixtures/hikari-sample.json");
-        engine
-            .http()
-            .set_fixture(
-                "https://api.hikari.example/v2/search?q=frieren&cat=episodes&page=1",
-                body.as_bytes(),
-            );
+        engine.http().set_fixture(
+            "https://api.hikari.example/v2/search?q=frieren&cat=episodes&page=1",
+            body.as_bytes(),
+        );
         let hits = engine
             .search_collect(&db, Mode::Anime, "frieren", &SearchFilters::default())
             .await

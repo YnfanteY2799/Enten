@@ -11,7 +11,7 @@ use crate::settings::Mode;
 
 pub async fn list_sources(db: &Db, mode: Option<Mode>) -> Result<Vec<Source>, IpcError> {
     let records = sqlx::query(
-        "SELECT id, mode, type, name, version, repo_url, enabled, priority, settings_json, \
+        "SELECT id, mode, type, name, version, repo_url, enabled, priority, settings_json, manifest_json, \
          COALESCE((SELECT CASE WHEN signed = 0 THEN 1 ELSE 0 END FROM repos WHERE url = sources.repo_url), 0) AS unsigned_flag \
          FROM sources WHERE deleted_at IS NULL ORDER BY priority ASC",
     )
@@ -21,7 +21,10 @@ pub async fn list_sources(db: &Db, mode: Option<Mode>) -> Result<Vec<Source>, Ip
 
     let mut out = Vec::new();
     for r in records {
-        let source = row_to_source(&r, health::status_for(db, &r.try_get::<String, _>("id").map_err(db_err)?).await?)?;
+        let id: String = r.try_get("id").map_err(db_err)?;
+        let manifest_json: String = r.try_get("manifest_json").map_err(db_err)?;
+        let (_, settings) = seal_stored(db, &id, &manifest_json, stored_settings(&r)?).await?;
+        let source = row_to_source(&r, health::status_for(db, &id).await?, settings)?;
         if let Some(m) = mode
             && !source.mode.matches(m)
         {
@@ -39,6 +42,7 @@ pub async fn insert_source(
     repo_url: Option<&str>,
     settings: serde_json::Value,
 ) -> Result<Source, IpcError> {
+    let settings = super::secrets::seal(manifest, &manifest.id, settings).await?;
     let sha = sha256_hex(manifest_json.as_bytes());
     let now = now_secs();
     let priority = next_priority(db, manifest.mode).await?;
@@ -86,6 +90,7 @@ pub async fn replace_source_manifest(
     repo_url: Option<&str>,
     settings: serde_json::Value,
 ) -> Result<Source, IpcError> {
+    let settings = super::secrets::seal(manifest, &manifest.id, settings).await?;
     let sha = sha256_hex(manifest_json.as_bytes());
     let now = now_secs();
     let priority = next_priority(db, manifest.mode).await?;
@@ -147,7 +152,7 @@ pub async fn replace_source_manifest(
 
 pub async fn get_source(db: &Db, id: &str) -> Result<Source, IpcError> {
     let row = sqlx::query(
-        "SELECT id, mode, type, name, version, repo_url, enabled, priority, settings_json, \
+        "SELECT id, mode, type, name, version, repo_url, enabled, priority, settings_json, manifest_json, \
          COALESCE((SELECT CASE WHEN signed = 0 THEN 1 ELSE 0 END FROM repos WHERE url = sources.repo_url), 0) AS unsigned_flag \
          FROM sources WHERE id = ?1 AND deleted_at IS NULL",
     )
@@ -156,8 +161,11 @@ pub async fn get_source(db: &Db, id: &str) -> Result<Source, IpcError> {
     .await
     .map_err(db_err)?
     .ok_or_else(|| IpcError::new("not_found", format!("source `{id}` not found")))?;
+    let settings = stored_settings(&row)?;
+    let manifest_json: String = row.try_get("manifest_json").map_err(db_err)?;
+    let (_, settings) = seal_stored(db, id, &manifest_json, settings).await?;
     let health = health::status_for(db, id).await?;
-    row_to_source(&row, health)
+    row_to_source(&row, health, settings)
 }
 
 struct SourceInsert<'a> {
@@ -174,7 +182,10 @@ struct SourceInsert<'a> {
     now: i64,
 }
 
-async fn insert_source_conn(conn: &mut SqliteConnection, row: SourceInsert<'_>) -> Result<(), sqlx::Error> {
+async fn insert_source_conn(
+    conn: &mut SqliteConnection,
+    row: SourceInsert<'_>,
+) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO sources (id, mode, type, name, version, repo_url, manifest_json, manifest_sha, \
          enabled, priority, settings_json, installed_at, updated_at) \
@@ -209,7 +220,8 @@ pub async fn load_manifest(db: &Db, id: &str) -> Result<(Manifest, serde_json::V
     let sj: String = row.try_get("settings_json").map_err(db_err)?;
     let settings: serde_json::Value =
         serde_json::from_str(&sj).unwrap_or_else(|_| serde_json::json!({}));
-    Ok((parse_manifest(&mj)?, settings))
+    let (manifest, sealed) = seal_stored(db, id, &mj, settings).await?;
+    Ok((manifest, super::secrets::reveal(&sealed).await?))
 }
 
 pub async fn set_enabled(db: &Db, id: &str, enabled: bool) -> Result<Source, IpcError> {
@@ -280,6 +292,17 @@ pub async fn update_settings(
     id: &str,
     settings: serde_json::Value,
 ) -> Result<Source, IpcError> {
+    let (manifest, _) = load_manifest(db, id).await?;
+    let sealed = super::secrets::seal(&manifest, id, settings).await?;
+    write_settings_json(db, id, &sealed).await?;
+    get_source(db, id).await
+}
+
+async fn write_settings_json(
+    db: &Db,
+    id: &str,
+    settings: &serde_json::Value,
+) -> Result<(), IpcError> {
     let now = now_secs();
     let id_owned = id.to_string();
     let settings_s = settings.to_string();
@@ -297,8 +320,28 @@ pub async fn update_settings(
         })
     })
     .await
-    .map_err(db_err)?;
-    get_source(db, id).await
+    .map_err(db_err)
+}
+
+/// Moves a plaintext secret out of SQLite. Returns the sealed document.
+async fn seal_stored(
+    db: &Db,
+    id: &str,
+    manifest_json: &str,
+    settings: serde_json::Value,
+) -> Result<(super::manifest::Manifest, serde_json::Value), IpcError> {
+    let manifest = parse_manifest(manifest_json)?;
+    if !super::secrets::has_plaintext(&manifest, &settings) {
+        return Ok((manifest, settings));
+    }
+    let sealed = super::secrets::seal(&manifest, id, settings).await?;
+    write_settings_json(db, id, &sealed).await?;
+    Ok((manifest, sealed))
+}
+
+fn stored_settings(row: &sqlx::sqlite::SqliteRow) -> Result<serde_json::Value, IpcError> {
+    let settings_s: String = row.try_get("settings_json").map_err(db_err)?;
+    Ok(serde_json::from_str(&settings_s).unwrap_or_else(|_| serde_json::json!({})))
 }
 
 pub async fn list_repos(db: &Db) -> Result<Vec<Repo>, IpcError> {
@@ -472,12 +515,13 @@ fn parse_type(s: &str) -> Result<SourceType, IpcError> {
     }
 }
 
-fn row_to_source(r: &sqlx::sqlite::SqliteRow, health: super::types::Health) -> Result<Source, IpcError> {
+fn row_to_source(
+    r: &sqlx::sqlite::SqliteRow,
+    health: super::types::Health,
+    settings: serde_json::Value,
+) -> Result<Source, IpcError> {
     let mode_s: String = r.try_get("mode").map_err(db_err)?;
     let type_s: String = r.try_get("type").map_err(db_err)?;
-    let settings_s: String = r.try_get("settings_json").map_err(db_err)?;
-    let settings: serde_json::Value =
-        serde_json::from_str(&settings_s).unwrap_or_else(|_| serde_json::json!({}));
     let unsigned_flag: i64 = r.try_get("unsigned_flag").unwrap_or(0);
     Ok(Source {
         id: r.try_get("id").map_err(db_err)?,
@@ -499,7 +543,11 @@ fn row_to_repo(r: &sqlx::sqlite::SqliteRow) -> Result<Repo, IpcError> {
     let plugin_count = index_json
         .as_deref()
         .and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok())
-        .and_then(|v| v.get("plugins").and_then(|p| p.as_array()).map(|a| a.len() as u32))
+        .and_then(|v| {
+            v.get("plugins")
+                .and_then(|p| p.as_array())
+                .map(|a| a.len() as u32)
+        })
         .unwrap_or(0);
     let url: String = r.try_get("url").map_err(db_err)?;
     let local = url.starts_with("file:") || std::path::Path::new(&url).exists();
@@ -565,12 +613,10 @@ mod tests {
         .execute(&mut conn)
         .await
         .unwrap();
-        sqlx::query(
-            "INSERT INTO source_health (source_id, at, ok) VALUES ('legacy.ext', 1, 1)",
-        )
-        .execute(&mut conn)
-        .await
-        .unwrap();
+        sqlx::query("INSERT INTO source_health (source_id, at, ok) VALUES ('legacy.ext', 1, 1)")
+            .execute(&mut conn)
+            .await
+            .unwrap();
 
         // Apply 0005_source_type_wasm.sql.
         sqlx::raw_sql(include_str!("../../migrations/0005_source_type_wasm.sql"))
@@ -578,10 +624,11 @@ mod tests {
             .await
             .unwrap();
 
-        let ext_type: String = sqlx::query_scalar("SELECT type FROM sources WHERE id = 'legacy.ext'")
-            .fetch_one(&mut conn)
-            .await
-            .unwrap();
+        let ext_type: String =
+            sqlx::query_scalar("SELECT type FROM sources WHERE id = 'legacy.ext'")
+                .fetch_one(&mut conn)
+                .await
+                .unwrap();
         assert_eq!(ext_type, "wasm");
 
         let source_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sources")
@@ -600,7 +647,9 @@ mod tests {
             .fetch_all(&mut conn)
             .await
             .unwrap();
-        assert!(fk_violations.is_empty(), "PRAGMA foreign_key_check must be empty");
+        assert!(
+            fk_violations.is_empty(),
+            "PRAGMA foreign_key_check must be empty"
+        );
     }
 }
-
