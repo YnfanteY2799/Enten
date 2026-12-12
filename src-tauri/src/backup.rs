@@ -252,7 +252,10 @@ pub async fn import(
 pub fn apply_pending_on_launch(app_data: &Path) -> Result<(), IpcError> {
     let clear_marker = app_data.join(CLEAR_PRE_RESTORE);
     if clear_marker.exists() {
-        let _ = std::fs::remove_file(app_data.join("enten.db.pre-restore"));
+        let pre_db = app_data.join("enten.db.pre-restore");
+        let _ = std::fs::remove_file(&pre_db);
+        let _ = std::fs::remove_file(path_with_suffix(&pre_db, "-wal"));
+        let _ = std::fs::remove_file(path_with_suffix(&pre_db, "-shm"));
         let _ = std::fs::remove_file(app_data.join("settings.json.pre-restore"));
         let _ = std::fs::remove_file(&clear_marker);
     }
@@ -273,14 +276,26 @@ pub fn apply_pending_on_launch(app_data: &Path) -> Result<(), IpcError> {
     let live_settings = app_data.join("settings.json");
     let pre_db = app_data.join("enten.db.pre-restore");
     let pre_settings = app_data.join("settings.json.pre-restore");
-    remove_wal_files(&live_db);
+    let live_wal = path_with_suffix(&live_db, "-wal");
+    let live_shm = path_with_suffix(&live_db, "-shm");
+    let pre_wal = path_with_suffix(&pre_db, "-wal");
+    let pre_shm = path_with_suffix(&pre_db, "-shm");
 
-    // Park both live files first; on any failure restore what we moved.
+    // Park the live database and its WAL together. Deleting the WAL first drops
+    // commits that exist only there if a later rename fails and we roll back.
     let mut parked_db = false;
+    let mut parked_wal = false;
+    let mut parked_shm = false;
     let mut parked_settings = false;
-    let rollback = |parked_db: bool, parked_settings: bool| {
+    let rollback = |parked_db: bool, parked_wal: bool, parked_shm: bool, parked_settings: bool| {
         if parked_db {
             let _ = std::fs::rename(&pre_db, &live_db);
+        }
+        if parked_wal {
+            let _ = std::fs::rename(&pre_wal, &live_wal);
+        }
+        if parked_shm {
+            let _ = std::fs::rename(&pre_shm, &live_shm);
         }
         if parked_settings {
             let _ = std::fs::rename(&pre_settings, &live_settings);
@@ -291,31 +306,40 @@ pub fn apply_pending_on_launch(app_data: &Path) -> Result<(), IpcError> {
         std::fs::rename(&live_db, &pre_db).map_err(io)?;
         parked_db = true;
     }
+    if live_wal.is_file() {
+        if let Err(e) = std::fs::rename(&live_wal, &pre_wal) {
+            rollback(parked_db, parked_wal, parked_shm, parked_settings);
+            return Err(io(e));
+        }
+        parked_wal = true;
+    }
+    if live_shm.is_file() {
+        if let Err(e) = std::fs::rename(&live_shm, &pre_shm) {
+            rollback(parked_db, parked_wal, parked_shm, parked_settings);
+            return Err(io(e));
+        }
+        parked_shm = true;
+    }
     if live_settings.exists() {
         if let Err(e) = std::fs::rename(&live_settings, &pre_settings) {
-            rollback(parked_db, parked_settings);
+            rollback(parked_db, parked_wal, parked_shm, parked_settings);
             return Err(io(e));
         }
         parked_settings = true;
     }
 
     if let Err(e) = std::fs::rename(&pending_db, &live_db) {
-        rollback(parked_db, parked_settings);
+        rollback(parked_db, parked_wal, parked_shm, parked_settings);
         return Err(io(e));
     }
     if let Err(e) = std::fs::rename(&pending_settings, &live_settings) {
         let _ = std::fs::remove_file(&live_db);
-        rollback(parked_db, parked_settings);
+        rollback(parked_db, parked_wal, parked_shm, parked_settings);
         return Err(io(e));
     }
     let _ = std::fs::remove_dir_all(&pending);
     std::fs::write(&clear_marker, b"1").map_err(io)?;
     Ok(())
-}
-
-fn remove_wal_files(db: &Path) {
-    let _ = std::fs::remove_file(path_with_suffix(db, "-wal"));
-    let _ = std::fs::remove_file(path_with_suffix(db, "-shm"));
 }
 
 fn path_with_suffix(path: &Path, suffix: &str) -> PathBuf {
