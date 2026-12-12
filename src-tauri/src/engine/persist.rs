@@ -15,6 +15,7 @@ pub async fn insert(
     save_path: &str,
     state: TorrentState,
     queue_pos: Option<i64>,
+    mode: &str,
 ) -> Result<i64, IpcError> {
     let infohash = meta.infohash.clone();
     let name = meta.name.clone();
@@ -23,12 +24,13 @@ pub async fn insert(
     let state = state.as_str();
     let size = meta.total_bytes;
     let now = now_ms();
+    let mode = mode.to_string();
 
     db.write(Priority::User, move |conn| {
         Box::pin(async move {
             let res = sqlx::query(
-                "INSERT INTO torrents (infohash, name, magnet, save_path, state, queue_pos, size_bytes, done_bytes, added_at) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8)",
+                "INSERT INTO torrents (infohash, name, magnet, save_path, state, queue_pos, size_bytes, done_bytes, added_at, mode) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8, ?9)",
             )
             .bind(&infohash)
             .bind(&name)
@@ -38,6 +40,7 @@ pub async fn insert(
             .bind(queue_pos)
             .bind(size)
             .bind(now)
+            .bind(&mode)
             .execute(&mut *conn)
             .await?;
             Ok(res.last_insert_rowid())
@@ -109,13 +112,12 @@ pub async fn get_by_infohash(db: &Db, infohash: &str) -> Result<Option<Torrent>,
     }
 }
 
-/// ponytail: `mode` is accepted by the command but not filtered here — torrents
-/// gain a mode once they link to a series in M08. Ceiling: no per-mode scoping yet.
-pub async fn list(db: &Db) -> Result<Vec<Torrent>, IpcError> {
+pub async fn list(db: &Db, mode: Option<&str>) -> Result<Vec<Torrent>, IpcError> {
     let rows = sqlx::query(
         "SELECT id, infohash, name, state, save_path, queue_pos, size_bytes, done_bytes, error, added_at, completed_at \
-         FROM torrents ORDER BY added_at ASC, id ASC",
+         FROM torrents WHERE (?1 IS NULL OR mode = ?1) ORDER BY added_at ASC, id ASC",
     )
+        .bind(mode)
         .fetch_all(&db.reader)
         .await
         .map_err(db_err)?;
@@ -233,11 +235,13 @@ pub async fn set_queue_order(db: &Db, ids: &[i64]) -> Result<(), IpcError> {
     db.write(Priority::User, move |conn| {
         Box::pin(async move {
             for (i, id) in ids.iter().enumerate() {
-                sqlx::query("UPDATE torrents SET queue_pos = ?1 WHERE id = ?2 AND state = 'queued'")
-                    .bind(i as i64)
-                    .bind(id)
-                    .execute(&mut *conn)
-                    .await?;
+                sqlx::query(
+                    "UPDATE torrents SET queue_pos = ?1 WHERE id = ?2 AND state = 'queued'",
+                )
+                .bind(i as i64)
+                .bind(id)
+                .execute(&mut *conn)
+                .await?;
             }
             Ok(())
         })
@@ -294,7 +298,11 @@ pub async fn set_completed(db: &Db, id: i64, done_bytes: i64) -> Result<(), IpcE
 }
 
 /// Marks exactly the given indices selected, everything else deselected.
-pub async fn set_files_selected(db: &Db, torrent_id: i64, selected: &[usize]) -> Result<(), IpcError> {
+pub async fn set_files_selected(
+    db: &Db,
+    torrent_id: i64,
+    selected: &[usize],
+) -> Result<(), IpcError> {
     let selected: Vec<i64> = selected.iter().map(|i| *i as i64).collect();
     db.write(Priority::User, move |conn| {
         Box::pin(async move {

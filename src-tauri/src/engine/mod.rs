@@ -251,7 +251,10 @@ impl TorrentEngine {
                 AddSource::TorrentFile(_) => None,
             };
             let save_path_str = save_path.to_string_lossy();
-            let id = persist::insert(db, &meta, magnet_str, save_path_str.as_ref(), state, queue_pos).await?;
+            let id = persist::insert(
+                db, &meta, magnet_str, save_path_str.as_ref(), state, queue_pos, mode_label(mode),
+            )
+            .await?;
             persist::insert_files(db, id, &meta.files).await?;
             safety::save_file_decisions(db, id, &report.files).await?;
             (id, state, paused)
@@ -295,8 +298,8 @@ impl TorrentEngine {
         Ok(torrent)
     }
 
-    pub async fn list(&self, db: &Db, _mode: Option<Mode>) -> Result<Vec<Torrent>, IpcError> {
-        persist::list(db).await
+    pub async fn list(&self, db: &Db, mode: Option<Mode>) -> Result<Vec<Torrent>, IpcError> {
+        persist::list(db, mode.map(mode_label)).await
     }
 
     pub async fn pause(
@@ -385,7 +388,7 @@ impl TorrentEngine {
     ) -> Result<Vec<Torrent>, IpcError> {
         let _gate = self.gate.lock().await;
         persist::set_queue_order(db, &ids).await?;
-        persist::list(db).await
+        persist::list(db, None).await
     }
 
     pub async fn set_files(
@@ -641,6 +644,13 @@ fn download_files_dir(app_data: &Path, infohash: &str) -> Option<PathBuf> {
     }
     let completed = disk::completed_root(app_data).join(infohash);
     completed.exists().then_some(completed)
+}
+
+fn mode_label(mode: Mode) -> &'static str {
+    match mode {
+        Mode::Anime => "anime",
+        Mode::Manga => "manga",
+    }
 }
 
 fn default_safety() -> (Mode, Safety) {
