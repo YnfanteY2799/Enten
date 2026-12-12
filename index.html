@@ -44,6 +44,18 @@
 				root.dataset.palette =
 					PALETTES.indexOf(prefs.palette) >= 0 ? prefs.palette : "shu";
 				root.dataset.mode = prefs.mode === "manga" ? "manga" : "anime";
+				if (prefs.oled) root.classList.add("oled");
+				var a11y = prefs.accessibility || {};
+				var scale = typeof a11y.textScale === "number" ? a11y.textScale : 1;
+				if (scale < 0.85) scale = 0.85;
+				if (scale > 1.6) scale = 1.6;
+				root.style.fontSize = scale * 100 + "%";
+				root.dataset.contrast =
+					a11y.contrast === "high" || a11y.contrast === "normal"
+						? a11y.contrast
+						: "system";
+				if (a11y.strongFocus) root.classList.add("strong-focus");
+				if (a11y.reduceTransparency) root.classList.add("reduce-transparency");
 				if (prefs.base === "system") {
 					system.addEventListener("change", function (e) {
 						root.classList.toggle("dark", e.matches);
