@@ -20,7 +20,7 @@ export default function LockButton(): ReactNode {
 
 	return (
 		enabled && (
-			<SidebarIconButton label="Lock now" onClick={lock}>
+			<SidebarIconButton label="Lock now" shortcut="⌘L" onClick={lock}>
 				<LockKeyIcon className="size-4.5" />
 			</SidebarIconButton>
 		)
