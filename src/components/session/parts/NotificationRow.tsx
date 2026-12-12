@@ -8,6 +8,7 @@ import {
 	HardDrivesIcon,
 	WarningIcon,
 } from "@phosphor-icons/react";
+import { FOCUS_RING } from "@/components/ui/sidebar/utils/chrome.ts";
 
 import type { NoticeKind, SidebarNotice } from "@/components/ui/sidebar/utils/utils.ts";
 import type { Icon } from "@phosphor-icons/react";
@@ -49,9 +50,11 @@ export default function NotificationRow({ notice, onGo }: NotificationRowProps):
 		<button
 			type="button"
 			onClick={onGo}
-			className="flex w-full items-start gap-3 rounded-xl px-3 py-3 text-left transition-colors hover:bg-foreground/4 focus-visible:bg-foreground/4 focus-visible:outline-none"
+			aria-label={`${notice.kind}: ${notice.title}`}
+			className={cn("flex w-full items-start gap-3 rounded-xl px-3 py-3 text-left hover:bg-foreground/4 focus-visible:bg-foreground/4", FOCUS_RING)}
 		>
-			<span className={cn("grid size-9 shrink-0 place-items-center rounded-xl", tileClass(notice.kind))}>
+			{/* Kind icon + colour — F36: status never by colour alone. */}
+			<span className={cn("grid size-9 shrink-0 place-items-center rounded-xl", tileClass(notice.kind))} aria-hidden>
 				<KindIcon className="size-4.5" />
 			</span>
 			<span className="min-w-0 flex-1">
