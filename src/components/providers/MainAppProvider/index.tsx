@@ -43,7 +43,6 @@ export default function MainAppProvider({ children, forceCollapsed = false }: { 
 	const mainRef = useRef<HTMLElement>(null);
 	const tideSwapRef = useRef<number | null>(null);
 	const tideEndRef = useRef<number | null>(null);
-	const modeRef = useRef<Mode>(readMode());
 
 	// State
 	const [motionMode, setMotionMode] = useState<CollapseMotion>("animate");
@@ -51,6 +50,7 @@ export default function MainAppProvider({ children, forceCollapsed = false }: { 
 	const [mode, setModeState] = useState<Mode>(readMode);
 	const [tideTarget, setTideTarget] = useState<Mode | null>(null);
 	const [tideWave, setTideWave] = useState<number>(0);
+	const modeRef = useRef<Mode>(mode);
 
 	// Hooks
 	const storeSetCollapsed = useSidebarStore((s) => s.setCollapsed);
