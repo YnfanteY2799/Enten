@@ -1,16 +1,9 @@
-import { MEDIA_QUERIES } from "@/components/ui/animated/overlay/shared/media-queries.ts";
-import { MOTION_EASE_OUT } from "@/components/ui/animated/shared/motion-presets.ts";
-import { useOptionalLayout } from "@/components/providers/MainAppProvider/utils/useLayout.ts";
-import { useTheme } from "@/components/providers/ThemeProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
-import useMeasure from "@/utils/hooks/useMeasure.ts";
-import useMediaQuery from "@/utils/hooks/useMediaQuery.ts";
-import useMergedRefs from "@/utils/hooks/useMergedRefs.ts";
-import { m, useInView, useMotionValue, usePageInView, useReducedMotion } from "motion/react";
-import { type ReactNode, useMemo, useRef, useState } from "react";
-import InkScene, { STILL_T } from "./parts/InkScene.tsx";
-import { makeKoiSchool } from "./utils/koi.ts";
-import { useInkSky } from "./utils/sky.ts";
+import { type ReactNode } from "react";
+import InkHeroAside from "./parts/InkHeroAside.tsx";
+import InkHeroCopy from "./parts/InkHeroCopy.tsx";
+import InkScene from "./parts/InkScene.tsx";
+import { useInkHeroScene } from "./utils/useInkHeroScene.ts";
 
 import type { Hemisphere, Mode } from "@/components/ui/sidebar/utils/utils.ts";
 import type { KoiPaletteId } from "./utils/koiPalettes.ts";
@@ -131,43 +124,25 @@ export default function InkHero({
 	koiPalette,
 	seed: seedProp,
 	scene = "full",
-	titleAs: Title = "h2",
+	titleAs = "h2",
 	descriptionOnMobile = false,
 	jumpEvery = 35_000,
 	jumpTrigger = 0,
 	className,
 }: InkHeroProps): ReactNode {
-	// Refs
-	const hostRef = useRef<HTMLElement>(null);
-	const overlayRef = useRef<HTMLDivElement>(null);
-
-	// State
-	// Not reproducible on purpose: a fresh koi each mount is the point.
-	const [mountSeed] = useState<number>(() => Math.floor(Math.random() * 2 ** 31));
-
 	// Hooks
-	const layout = useOptionalLayout();
-	const { theme, palette } = useTheme();
-	const prefersDark = useMediaQuery(MEDIA_QUERIES.PREFERS_DARK);
-	const [measureRef, rect] = useMeasure<HTMLElement>();
-	const inView = useInView(hostRef, { margin: "120px" });
-	const pageVisible = usePageInView();
-	const reduced = Boolean(useReducedMotion());
-
-	// Constants
-	const seed = seedProp ?? mountSeed;
-	const favour = koiPalette === "auto" ? palette : koiPalette;
-	const dark = theme === "dark" || (theme === "system" && prefersDark);
-	const held = reduced || scene === "still";
-	const active = inView && pageVisible !== false;
-
-	// Dependant Hooks
-	const sky = useInkSky({ date, hour: hour ?? layout?.hour ?? undefined, time, season, hemisphere: hemisphere ?? layout?.hemisphere ?? "north" });
-	const hostRefs = useMergedRefs(hostRef, measureRef);
-	const clock = useMotionValue<number>(held ? STILL_T : 4 + (seed % 1000) / 25);
-
-	// Memoized Constants
-	const school = useMemo(() => makeKoiSchool(seed, koi, koiCount, favour), [seed, koi, koiCount, favour]);
+	const { hostRefs, overlayRef, sky, dark, school, seed, width, height, active, reduced, clock } = useInkHeroScene({
+		time,
+		season,
+		hour,
+		date,
+		hemisphere,
+		koi,
+		koiCount,
+		koiPalette,
+		seedProp,
+		scene,
+	});
 
 	return (
 		<div className={cn("relative mb-8 max-md:mb-6", className)}>
@@ -185,8 +160,8 @@ export default function InkHero({
 					level={scene}
 					school={school}
 					seed={seed}
-					width={Math.round(rect.width)}
-					height={Math.round(rect.height)}
+					width={width}
+					height={height}
 					active={active}
 					reduced={reduced}
 					clock={clock}
@@ -204,22 +179,10 @@ export default function InkHero({
 					</span>
 				)}
 				<div className={cn("grid items-center gap-8 max-lg:grid-cols-1", aside === undefined ? "grid-cols-1" : "grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]")}>
-					<div className="min-w-0">
-						{eyebrow !== undefined && <div className="text-[11.5px] font-semibold tracking-[0.2em] text-muted-foreground uppercase">{eyebrow}</div>}
-						<Title className="mt-3 font-heading text-[42px] leading-[1.1] font-bold text-balance max-md:text-[28px]">{title}</Title>
-						{children !== undefined && (
-							<p className={cn("mt-3 max-w-[50ch] text-[15px] leading-relaxed text-muted-foreground", !descriptionOnMobile && "max-md:hidden")}>{children}</p>
-						)}
-					</div>
-					{aside !== undefined && (
-						<m.div
-							initial={reduced ? false : { opacity: 0, y: 14 }}
-							animate={{ opacity: 1, y: 0 }}
-							transition={{ duration: 0.5, delay: 0.12, ease: MOTION_EASE_OUT }}
-						>
-							{aside}
-						</m.div>
-					)}
+					<InkHeroCopy eyebrow={eyebrow} title={title} titleAs={titleAs} descriptionOnMobile={descriptionOnMobile}>
+						{children}
+					</InkHeroCopy>
+					{aside !== undefined && <InkHeroAside aside={aside} reduced={reduced} />}
 				</div>
 			</section>
 			{/* A real box, not `clip-path`: clip-path only hides paint, and the jumper and its invisible falling drops still grew the scroll area of the page. */}
