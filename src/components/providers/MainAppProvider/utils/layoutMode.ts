@@ -14,7 +14,8 @@ export function openCommandPalette(): void {
 
 export function idFromPath(pathname: string): string {
 	const part = pathname.replace(/^\//, "").split("/")[0];
-	return part && part.length > 0 ? part : "home";
+	if (!part || part.length === 0) return "home";
+	return part.toLowerCase();
 }
 
 export function readMode(): Mode {
