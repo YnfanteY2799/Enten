@@ -33,6 +33,7 @@ export default function CommandPaletteSearch(props: CommandPaletteSearchProps): 
 					tabIndex={open ? 0 : -1}
 					placeholder={placeholder}
 					aria-controls={`${uid}-list`}
+					data-enten-focus="off"
 					onChange={(event) => onQueryChange(event.target.value)}
 					aria-activedescendant={resultCount > 0 ? `${uid}-opt-${activeIndex}` : undefined}
 					className="h-12 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
