@@ -1,8 +1,8 @@
 /**
  * Motion tokens for the Enten sidebar, from Emil Kowalski's animation standards.
  * Enter/exit uses the strong ease-out; on-screen morphs use the strong ease-in-out.
- * Frequent UI (hover, press, keyboard, ⌘B) stays under 300ms. Keyboard collapse
- * is instant. Pointer collapse is a decorative 300–520ms preset choreography.
+ * Frequent UI (hover, press) stays under 300ms. Sidebar collapse (pointer or
+ * ⌘B) is a springy preset choreography with light bounce; reduced motion is instant.
  * Rail flyouts open often, so they stay under ~250ms: a short spring in, a faster
  * fade out. Other decorative moments (mode morph, badge pops) are slower so they
  * can be seen; entrances run 400–900ms.
@@ -26,8 +26,8 @@ export const DURATION = {
 	goo: 0.36,
 	/** Trailing goo blob */
 	gooLag: 0.44,
-	/** Pointer collapse fallback when a preset has no spring of its own. Keyboard is instant. */
-	collapse: 0.42,
+	/** Sidebar collapse visualDuration baseline. */
+	collapse: 0.34,
 	/** Transfer ring, progress updates */
 	progress: 0.24,
 } as const;

@@ -22,6 +22,8 @@ const EXPANDED_STYLE = { overflow: "hidden", marginLeft: 0 } as MotionStyle;
  * Trap: sheen tracking and hover styles run only for fine pointers. The badge
  * receives `enterIndex` so its pop can stagger with the row entrance. Labels
  * stay mounted and fade with the collapse preset instead of `display: none`.
+ * Row size snaps with `collapsed`; the shell width spring carries the motion so
+ * we do not double-morph padding/width on every item.
  *
  * @example
  * ```tsx

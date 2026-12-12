@@ -3,7 +3,6 @@ import { useCollapseChrome, useCollapseMotion } from "../utils/useCollapseMotion
 import Tooltip from "@/components/ui/animated/overlay/tooltip/index.tsx";
 import { type MotionStyle, useTransform, m } from "motion/react";
 import { SidebarSimpleIcon } from "@phosphor-icons/react";
-import { DURATION, EASE_OUT } from "../utils/motion.ts";
 import { shortcutLabel } from "../utils/utils.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import Enso from "./Enso.tsx";
@@ -85,7 +84,7 @@ export default function SidebarHeader(props: SidebarHeaderProps): ReactNode {
 								initial={false}
 								className="grid place-items-center"
 								animate={{ rotate: props.collapsed ? 180 : 0 }}
-								transition={reduce ? { duration: 0 } : { duration: DURATION.tooltip, ease: EASE_OUT }}
+								transition={reduce ? { duration: 0 } : { type: "spring", visualDuration: 0.28, bounce: 0.35 }}
 							>
 								<SidebarSimpleIcon className="size-4.5" weight={props.collapsed ? "fill" : "regular"} />
 							</m.span>

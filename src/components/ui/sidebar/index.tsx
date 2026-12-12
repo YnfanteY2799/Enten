@@ -31,9 +31,9 @@ import type { SidebarProps } from "./utils/sidebar-types.ts";
  * Enten app sidebar: expanded list or collapsed interactive rail, with a
  * seasonal (or Jazz / Tokyo) canvas behind a frosted readability layer.
  *
- * Trap: ⌘/Ctrl+B is instant because it is a frequent shortcut. The pointer
- * toggle is a preset-matched choreography (width + staggered labels) driven
- * by a shared motion value so the main column can stay in sync.
+ * Trap: ⌘/Ctrl+B and the pointer toggle share the same preset-matched
+ * choreography (width + staggered labels) driven by a shared motion value so
+ * the main column stays in sync. Reduced motion stays instant.
  *
  * Tooltips: the icon-only controls (collapse toggle, mode switch in the rail,
  * settings, theme, palette in the rail) share one `Tooltip.Provider` placed on the
@@ -161,7 +161,7 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 						>
 							<div className={PLATE} aria-hidden />
 							<div className={WASHI} aria-hidden />
-							<EntranceOverlay />x
+							<EntranceOverlay />
 							<CollapseSheen />
 							<SidebarScene ready={entranceDone || !entranceEnabled} hemisphere={hemisphere} season={season} reduce={reduce} date={date} hour={hour} />
 							<div className={READ} aria-hidden />

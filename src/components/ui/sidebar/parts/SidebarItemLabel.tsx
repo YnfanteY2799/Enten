@@ -6,14 +6,19 @@ import type { ReactNode } from "react";
 
 type SidebarItemLabelProps = { chrome: MotionStyle; collapsed: boolean; text: string; hint?: string; dense?: boolean };
 
-/** Row label + hint. Stays mounted when collapsed and fades with the collapse preset (`chrome`) instead of `display: none`. */
+/**
+ * Row label + hint. Always absolutely parked beside the icon so collapse
+ * springs (x / y / scale / rotate) never shove the flex layout. The button
+ * clips the label while collapsed; chrome fades it back in on expand.
+ */
 export default function SidebarItemLabel({ chrome, collapsed, text, hint, dense = false }: SidebarItemLabelProps): ReactNode {
 	return (
 		<m.span
 			style={chrome}
+			aria-hidden={collapsed || undefined}
 			className={cn(
-				"relative flex min-w-0 flex-1 items-baseline gap-2 overflow-hidden whitespace-nowrap",
-				collapsed && "pointer-events-none absolute w-0 min-w-0 overflow-hidden opacity-0",
+				"pointer-events-none absolute top-0 right-3 bottom-0 left-11 flex items-center gap-2 overflow-hidden whitespace-nowrap",
+				!collapsed && "pointer-events-auto",
 			)}
 		>
 			<span className={cn("truncate font-medium", dense ? "text-[13px]" : "text-[13.5px]")}>{text}</span>

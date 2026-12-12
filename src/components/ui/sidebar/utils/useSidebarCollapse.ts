@@ -12,13 +12,13 @@ type Options = {
 
 type SidebarCollapse = { collapsed: boolean; widthInstant: boolean; toggle: (source: "pointer" | "keyboard") => void };
 
-/** Collapsed state, the pointer/keyboard toggle, and the ⌘/Ctrl+B shortcut. Keyboard and reduced motion collapse instantly. */
+/** Collapsed state, the pointer/keyboard toggle, and the ⌘/Ctrl+B shortcut. Reduced motion stays instant. */
 export default function useSidebarCollapse(args: Options): SidebarCollapse {
 	// Args
 	const { collapsedPref, forceCollapsed, onCollapsedChange, reduce, handleCollapseShortcut, collapseMotion } = args;
 
 	// State
-	const [motionMode, setMotionMode] = useState<"animate" | "instant">("instant");
+	const [motionMode, setMotionMode] = useState<"animate" | "instant">("animate");
 
 	// Constants
 	const collapsed = forceCollapsed || collapsedPref;
@@ -26,9 +26,9 @@ export default function useSidebarCollapse(args: Options): SidebarCollapse {
 
 	// Memoized Functions
 	const toggle = useCallback(
-		(source: "pointer" | "keyboard"): void => {
+		(_source: "pointer" | "keyboard"): void => {
 			if (forceCollapsed) return;
-			setMotionMode(source === "keyboard" || reduce ? "instant" : "animate");
+			setMotionMode(reduce ? "instant" : "animate");
 			onCollapsedChange(!collapsedPref);
 		},
 		[forceCollapsed, reduce, onCollapsedChange, collapsedPref],

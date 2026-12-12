@@ -160,11 +160,13 @@ export function useCollapseChrome(index: number): Chrome {
 			maxWidth.set(expanding ? 180 : 0);
 			return (): void => {};
 		}
-		maxWidth.set(expanding ? 180 : 0);
 		const delay = collapseLabelDelay(preset, index, expanding);
 		const tw = collapseLabelTransition(preset, instant, delay);
+		// ponytail: maxWidth must not bounce — overshoot reflows glyphs mid-spring.
+		const widthTw = instant ? tw : { ...tw, bounce: 0 };
 		const controls = [
 			animate(opacity, expanding ? 1 : 0, tw),
+			animate(maxWidth, expanding ? 180 : 0, widthTw),
 			animate(x, expanding ? 0 : nextFrom.x, tw),
 			animate(y, expanding ? 0 : nextFrom.y, tw),
 			animate(rotate, expanding ? 0 : nextFrom.rotate, tw),

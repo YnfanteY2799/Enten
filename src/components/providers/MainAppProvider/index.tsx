@@ -28,8 +28,8 @@ import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
  * sized to the leftover viewport (`calc(100% - sidebar)`), so its right edge
  * stays on screen while the sidebar opens or collapses.
  *
- * Trap: ⌘/Ctrl+B is instant (it is a frequent shortcut); ⌘/Ctrl+L locks now.
- * Pointer collapse follows the active entrance preset. Date follows the clock.
+ * Trap: ⌘/Ctrl+B toggles the rail with the same spring as the pointer control;
+ * ⌘/Ctrl+L locks now. Reduced motion stays instant. Date follows the clock.
  * Main width has to follow the live sidebar motion value — a fixed
  * `100% - collapsed` width plus a translate overflows the viewport when the
  * sidebar is open.
@@ -121,8 +121,8 @@ export default function MainAppProvider({ children, forceCollapsed = false }: { 
 	);
 
 	const toggleCollapsed = useCallback(
-		(source: "pointer" | "keyboard" = "pointer"): void => {
-			setMotionMode(source === "keyboard" ? "instant" : "animate");
+		(_source: "pointer" | "keyboard" = "pointer"): void => {
+			setMotionMode("animate");
 			storeSetCollapsed(!collapsed);
 		},
 		[collapsed, storeSetCollapsed],

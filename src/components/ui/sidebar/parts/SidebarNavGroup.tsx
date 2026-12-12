@@ -1,7 +1,6 @@
 import { HASHIRA_BAR, HASHIRA_DROP, HASHIRA_DROP_LAG, HASHIRA_WASH, NAV_GOO, NAV_GROUP } from "../utils/chrome.ts";
 import { m, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import { useEffect, useRef, type ReactNode, type KeyboardEvent } from "react";
-import { isShellSettling, onShellSettled } from "../utils/shellSettling.ts";
 import { useCollapseMotion } from "../utils/useCollapseMotion.ts";
 import { DURATION, EASE_IN_OUT } from "../utils/motion.ts";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -34,8 +33,9 @@ export type SidebarNavGroupProps = {
  * One nav section (main, more or connections) with the hashira marker and goo trail.
  *
  * Trap: goo is applied only to the small ink droplet, never the wash, so the
- * active pill stays light. The left bar and droplet hide on the collapsed rail
- * so the icon stays visually centered in the tile.
+ * active pill stays light. Wash opacity follows collapse progress (rail uses the
+ * item tile instead). Measure the active row live during the spring — freezing
+ * until settle left the pill on the old tile size.
  *
  * @example
  * ```tsx
@@ -69,8 +69,10 @@ export default function SidebarNavGroup(props: SidebarNavGroupProps): ReactNode 
 	// Hooks
 	const reduce = Boolean(useReducedMotion());
 	const { width, progress } = useCollapseMotion();
-	const barOpacity = useTransform(progress, [0, 0.45, 0.7], [0, 0, 1]);
-	const washOpacity = useTransform(progress, [0, 0.45, 0.7], [0, 0, 1]);
+	// Fade in once the rail is clearly opening — waiting past ~0.45 left the wash
+	// invisible for most of the spring, then popping in after settle.
+	const barOpacity = useTransform(progress, [0, 0.18, 0.42], [0, 0, 1]);
+	const washOpacity = useTransform(progress, [0, 0.18, 0.42], [0, 0, 1]);
 	const washX = useMotionValue<number>(0);
 	const washY = useMotionValue<number>(0);
 	const washW = useMotionValue<number>(0);
@@ -83,23 +85,13 @@ export default function SidebarNavGroup(props: SidebarNavGroupProps): ReactNode 
 	// Functions
 	function measureWash(): (() => void) | undefined {
 		function apply(): void {
-			if (isShellSettling()) return;
 			const root = groupRef.current;
 			if (!root || index < 0) return;
 			const el = root.querySelector(`#enten-nav-${activeId}`);
 			if (!(el instanceof HTMLElement)) return;
-			const p = progress.get();
-			const icon = el.querySelector("span.relative.grid.size-5, span.relative.grid");
-			if (p < 0.55 && icon instanceof HTMLElement) {
-				const ir = icon.getBoundingClientRect();
-				const rr = root.getBoundingClientRect();
-				const size = 40;
-				washX.set(ir.left - rr.left + ir.width / 2 - size / 2);
-				washY.set(ir.top - rr.top + ir.height / 2 - size / 2);
-				washW.set(size);
-				washH.set(size);
-				return;
-			}
+			// Track the active row live — `collapsed` flips immediately, so offset*
+			// already matches tile vs full row. Skipping while settling left the
+			// wash stuck on the rail tile until the spring finished.
 			washX.set(el.offsetLeft);
 			washY.set(el.offsetTop);
 			washW.set(el.offsetWidth);
@@ -116,17 +108,15 @@ export default function SidebarNavGroup(props: SidebarNavGroupProps): ReactNode 
 		}
 		const unsubWidth = width.on("change", schedule);
 		const unsubProgress = progress.on("change", schedule);
-		const unsubSettled = onShellSettled(apply);
 		return (): void => {
 			unsubWidth();
 			unsubProgress();
-			unsubSettled();
 			if (frame !== 0) cancelAnimationFrame(frame);
 		};
 	}
 
 	// Effects
-	useEffect(measureWash, [width, progress, activeId, index, washX, washY, washW, washH]);
+	useEffect(measureWash, [width, progress, activeId, index, collapsed, washX, washY, washW, washH]);
 
 	return (
 		<div ref={groupRef} className={NAV_GROUP}>
