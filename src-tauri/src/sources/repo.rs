@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
@@ -58,7 +58,10 @@ pub fn parse_index_text(text: &str) -> Result<(RepoIndex, String), IpcError> {
     let index: RepoIndex =
         serde_json::from_str(text).map_err(|e| IpcError::new("repo_invalid", e.to_string()))?;
     if index.schema != 1 {
-        return Err(IpcError::new("repo_invalid", "unsupported repo index schema"));
+        return Err(IpcError::new(
+            "repo_invalid",
+            "unsupported repo index schema",
+        ));
     }
     Ok((index, text.to_string()))
 }
@@ -72,9 +75,12 @@ pub fn verify_or_confirm(
 ) -> Result<(bool, Option<String>), IpcError> {
     match &index.signature {
         Some(sig) => {
-            let keys = [index.public_key.as_deref(), index.next_public_key.as_deref()]
-                .into_iter()
-                .flatten();
+            let keys = [
+                index.public_key.as_deref(),
+                index.next_public_key.as_deref(),
+            ]
+            .into_iter()
+            .flatten();
             let mut last_err: Option<IpcError> = None;
             for pk in keys {
                 match verify_index_signature(raw_json, pk, sig) {
@@ -141,7 +147,11 @@ pub fn verify_refresh(
     ))
 }
 
-pub fn verify_index_signature(raw_json: &str, public_key: &str, signature: &str) -> Result<(), IpcError> {
+pub fn verify_index_signature(
+    raw_json: &str,
+    public_key: &str,
+    signature: &str,
+) -> Result<(), IpcError> {
     let vk = parse_ed25519_key(public_key)?;
     let sig = parse_ed25519_sig(signature)?;
     let mut value: Value =
@@ -244,7 +254,8 @@ fn resolve_remote_fetch(url: &str) -> Result<(String, String), IpcError> {
     } else {
         url.to_string()
     };
-    let parsed = url::Url::parse(&fetch_url).map_err(|e| IpcError::new("bad_url", e.to_string()))?;
+    let parsed =
+        url::Url::parse(&fetch_url).map_err(|e| IpcError::new("bad_url", e.to_string()))?;
     let host = match parsed.port() {
         Some(p) => format!("{}:{p}", parsed.host_str().unwrap_or("")),
         None => parsed.host_str().unwrap_or("").to_string(),
@@ -264,7 +275,7 @@ pub async fn install_plugin_from_local(
         .iter()
         .find(|p| p.id == plugin_id)
         .ok_or_else(|| IpcError::new("not_found", format!("plugin `{plugin_id}` not in index")))?;
-    let manifest_path = repo_path.join(&plugin.manifest);
+    let manifest_path = manifest_path_in(repo_path, &plugin.manifest)?;
     let bytes = std::fs::read(&manifest_path).map_err(io)?;
     install_plugin_bytes(db, &path_url(repo_path), plugin, bytes).await
 }
@@ -276,25 +287,86 @@ pub async fn install_plugin_from_remote(
     plugin_id: &str,
 ) -> Result<(), IpcError> {
     let pin_row = persist::get_repo_pin(db, repo_url).await?;
-    let index_json = pin_row
-        .index_json
-        .ok_or_else(|| IpcError::new("repo_invalid", format!("repo `{repo_url}` has no stored index")))?;
+    let index_json = pin_row.index_json.ok_or_else(|| {
+        IpcError::new(
+            "repo_invalid",
+            format!("repo `{repo_url}` has no stored index"),
+        )
+    })?;
     let (index, _) = parse_index_text(&index_json)?;
     let plugin = index
         .plugins
         .iter()
         .find(|p| p.id == plugin_id)
         .ok_or_else(|| IpcError::new("not_found", format!("plugin `{plugin_id}` not in index")))?;
-    let base = url::Url::parse(repo_url).map_err(|e| IpcError::new("bad_url", e.to_string()))?;
-    let manifest_url = base
-        .join(&plugin.manifest)
-        .map_err(|e| IpcError::new("repo_invalid", format!("manifest URL: {e}")))?;
-    let host = match manifest_url.port() {
-        Some(p) => format!("{}:{p}", manifest_url.host_str().unwrap_or("")),
-        None => manifest_url.host_str().unwrap_or("").to_string(),
-    };
-    let bytes = http.get(manifest_url.as_str(), &[host], 1.0, 8000, 0).await?;
+    let (_, host) = resolve_remote_fetch(repo_url)?;
+    let manifest_url = manifest_url(repo_url, &plugin.manifest)?;
+    let bytes = http
+        .get(manifest_url.as_str(), &[host], 1.0, 8000, 0)
+        .await?;
     install_plugin_bytes(db, repo_url, plugin, bytes).await
+}
+
+fn manifest_path_in(repo: &Path, manifest: &str) -> Result<PathBuf, IpcError> {
+    reject_manifest_ref(manifest)?;
+    let rel = Path::new(manifest);
+    if rel.is_absolute()
+        || rel
+            .components()
+            .any(|c| !matches!(c, Component::Normal(_) | Component::CurDir))
+    {
+        return Err(IpcError::new(
+            "repo_invalid",
+            "plugin manifest path leaves the repo",
+        ));
+    }
+    Ok(repo.join(rel))
+}
+
+fn manifest_url(repo_url: &str, manifest: &str) -> Result<url::Url, IpcError> {
+    reject_manifest_ref(manifest)?;
+    let mut base =
+        url::Url::parse(repo_url).map_err(|e| IpcError::new("bad_url", e.to_string()))?;
+    let index_file = base
+        .path_segments()
+        .and_then(|mut segs| segs.next_back())
+        .is_some_and(|seg| seg == "index.min.json" || seg == "index.json" || seg == "index.pb");
+    if index_file && let Ok(mut segs) = base.path_segments_mut() {
+        segs.pop();
+        segs.push("");
+    }
+    let joined = base
+        .join(manifest)
+        .map_err(|e| IpcError::new("repo_invalid", format!("manifest URL: {e}")))?;
+    if joined.scheme() != base.scheme()
+        || joined.host() != base.host()
+        || joined.port_or_known_default() != base.port_or_known_default()
+    {
+        return Err(IpcError::new(
+            "repo_invalid",
+            "plugin manifest URL leaves the repo",
+        ));
+    }
+    Ok(joined)
+}
+
+fn reject_manifest_ref(manifest: &str) -> Result<(), IpcError> {
+    let bad = manifest.is_empty()
+        || manifest.contains("://")
+        || manifest.starts_with("//")
+        || manifest.starts_with('/')
+        || manifest.starts_with('\\')
+        || manifest
+            .split(['/', '\\'])
+            .any(|seg| seg == ".." || seg.contains(':'));
+    if bad {
+        Err(IpcError::new(
+            "repo_invalid",
+            "plugin manifest path leaves the repo",
+        ))
+    } else {
+        Ok(())
+    }
 }
 
 fn index_path_in(dir: &Path) -> Result<PathBuf, IpcError> {
@@ -339,7 +411,8 @@ async fn install_plugin_bytes(
             ),
         ));
     }
-    let json = String::from_utf8(bytes).map_err(|e| IpcError::new("manifest_invalid", e.to_string()))?;
+    let json =
+        String::from_utf8(bytes).map_err(|e| IpcError::new("manifest_invalid", e.to_string()))?;
     let manifest = super::manifest::parse_manifest(&json)?;
     let settings = serde_json::Value::Object(manifest.default_settings());
     persist::insert_source(db, &manifest, &json, Some(repo_url), settings).await?;
@@ -401,7 +474,10 @@ mod tests {
         let honest = SigningKey::from_bytes(&[7u8; 32]);
         let attacker = SigningKey::from_bytes(&[9u8; 32]);
         let pin = format!("ed25519:{}", B64.encode(honest.verifying_key().as_bytes()));
-        let attacker_pk = format!("ed25519:{}", B64.encode(attacker.verifying_key().as_bytes()));
+        let attacker_pk = format!(
+            "ed25519:{}",
+            B64.encode(attacker.verifying_key().as_bytes())
+        );
 
         let evil = serde_json::json!({
             "schema": 1,
@@ -419,7 +495,8 @@ mod tests {
     #[test]
     fn refresh_rejects_unsigned_downgrade() {
         let pin = format!("ed25519:{}", B64.encode([7u8; 32]));
-        let text = r#"{"schema":1,"name":"Downgrade","updated":"2026-12-04T00:00:00Z","plugins":[]}"#;
+        let text =
+            r#"{"schema":1,"name":"Downgrade","updated":"2026-12-04T00:00:00Z","plugins":[]}"#;
         let (parsed, _) = parse_index_text(text).unwrap();
         let err = verify_refresh(&parsed, text, Some(&pin), true, None).unwrap_err();
         assert_eq!(err.code, "repo_downgrade");
@@ -445,5 +522,29 @@ mod tests {
             verify_refresh(&parsed, &text, Some(&pin), true, Some(&next_pk)).unwrap();
         assert!(signed);
         assert_eq!(stored.as_deref(), Some(next_pk.as_str()));
+    }
+
+    #[test]
+    fn remote_manifest_stays_on_the_repo_host() {
+        let url = manifest_url(
+            "https://repo.example/packs/index.min.json",
+            "plugins/nyaa.json",
+        )
+        .unwrap();
+        assert_eq!(url.as_str(), "https://repo.example/packs/plugins/nyaa.json");
+        assert!(manifest_url("https://repo.example/packs/", "https://evil.test/x").is_err());
+        assert!(manifest_url("https://repo.example/packs/", "//evil.test/x").is_err());
+        assert!(manifest_url("https://repo.example/packs/", "../secrets").is_err());
+    }
+
+    #[test]
+    fn local_manifest_stays_inside_the_repo() {
+        let repo = Path::new("repo");
+        assert_eq!(
+            manifest_path_in(repo, "plugins/nyaa.json").unwrap(),
+            repo.join("plugins/nyaa.json")
+        );
+        assert!(manifest_path_in(repo, "../outside.json").is_err());
+        assert!(manifest_path_in(repo, "/etc/passwd").is_err());
     }
 }
