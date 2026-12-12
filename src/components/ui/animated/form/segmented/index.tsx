@@ -1,4 +1,4 @@
-import { SPRING_LAYOUT, SPRING_POP } from "@/components/ui/animated/shared/motion-presets.ts";
+import { SPRING_LAYOUT } from "@/components/ui/animated/shared/motion-presets.ts";
 import { RadioGroup } from "@base-ui/react/radio-group";
 import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { SPRING_PRESS } from "@/utils/consts/ease.ts";
@@ -39,12 +39,12 @@ const SIZE_CLASS: Record<SegmentedSize, { group: string; item: string }> = {
 	md: { group: "p-1", item: "h-9 px-4 text-sm" },
 };
 
-/** Thumb glide — soft width morph; travel uses POP for a light overshoot settle. */
+/** Thumb glide — one spring for travel + size so width morph never fights the x settle. */
 const SEGMENT_THUMB_TRANSITION = {
-	height: SPRING_POP,
+	height: SPRING_LAYOUT,
 	width: SPRING_LAYOUT,
-	x: SPRING_POP,
-	y: SPRING_POP,
+	x: SPRING_LAYOUT,
+	y: SPRING_LAYOUT,
 } as const satisfies Transition;
 
 const SEGMENT_TAP = { scale: 0.97 } as const;
@@ -59,10 +59,9 @@ function SegmentedThumb({ box, animate }: { box: ThumbBox; animate: boolean }): 
 	return animate ? (
 		<m.span
 			aria-hidden
-			layout
 			initial={false}
-			animate={{ x: box.x, y: box.y }}
-			style={{ width: box.width, height: box.height, borderRadius: 9999 }}
+			animate={{ x: box.x, y: box.y, width: box.width, height: box.height }}
+			style={{ borderRadius: 9999 }}
 			transition={SEGMENT_THUMB_TRANSITION}
 			className="pointer-events-none absolute top-0 left-0 z-0 rounded-full bg-foreground"
 		/>
