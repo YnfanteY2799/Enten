@@ -6,7 +6,7 @@ import Tooltip from "@/components/ui/animated/overlay/tooltip/index.tsx";
 import { EntranceContext, makeEnterProps } from "./utils/entrance.ts";
 import { EXPANDED_WIDTH } from "./utils/collapse.ts";
 import useSidebarEntrance from "./utils/useSidebarEntrance.ts";
-import { useId, useRef, type ReactNode } from "react";
+import { lazy, Suspense, useId, useRef, useState, type ReactNode } from "react";
 import EntranceOverlay from "./parts/EntranceOverlay.tsx";
 import SidebarSections from "./parts/SidebarSections.tsx";
 import { EMPTY_SIDEBAR_DATA } from "./utils/utils.ts";
@@ -19,9 +19,11 @@ import SidebarScene from "./parts/SidebarScene.tsx";
 import useFineHover from "./utils/useFineHover.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import ModeSwitch from "./parts/ModeSwitch.tsx";
-import RailFlyout from "./parts/RailFlyout.tsx";
 
 import type { SidebarProps } from "./utils/sidebar-types.ts";
+
+/** Flyouts only open on the collapsed rail, so their card and bodies are a separate chunk. */
+const RailFlyout = lazy(() => import("./parts/RailFlyout.tsx"));
 
 /**
  * Enten app sidebar: expanded list or collapsed interactive rail, with a
@@ -67,6 +69,9 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 	// Refs
 	const rootRef = useRef<HTMLDivElement>(null);
 
+	// State
+	const [flyoutMounted, setFlyoutMounted] = useState<boolean>(false);
+
 	// Hooks
 	const inView = useInView(rootRef, { once: true, amount: 0.15 });
 	const { width, collapsed, instant: widthInstant, railReady } = useCollapseMotion();
@@ -85,6 +90,8 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 	const rail = useRailFlyout({ items, collapsed: railReady, reduce, activeId });
 
 	// Constants (derived)
+	// ponytail: start loading the flyout chunk when the rail starts collapsing; the width spring covers the fetch.
+	if (collapsed && !flyoutMounted) setFlyoutMounted(true);
 	const sceneOn = season !== null;
 	const modeEnter = makeEnterProps(entranceValue, "mode");
 	const plateEnter = makeEnterProps(entranceValue, "plate");
@@ -159,14 +166,18 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 					</m.aside>
 				</m.div>
 
-				<RailFlyout
-					data={data}
-					season={season}
-					onEnter={rail.cancelTimers}
-					instant={rail.flyoutInstant}
-					flyout={railReady ? rail.flyout : null}
-					onLeave={(): void => rail.closeFlyout(80)}
-				/>
+				{flyoutMounted && (
+					<Suspense fallback={null}>
+						<RailFlyout
+							data={data}
+							season={season}
+							onEnter={rail.cancelTimers}
+							instant={rail.flyoutInstant}
+							flyout={railReady ? rail.flyout : null}
+							onLeave={(): void => rail.closeFlyout(80)}
+						/>
+					</Suspense>
+				)}
 			</Tooltip.Provider>
 		</EntranceContext.Provider>
 	);
