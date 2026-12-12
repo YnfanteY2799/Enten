@@ -18,7 +18,9 @@ pub enum TorrentState {
     Paused,
     /// Finished, still sharing. (M04 goes straight to `completed`; see mod.rs.)
     Seeding,
-    /// Finished and staged out of `.incomplete`.
+    /// Payload is on disk. Safety Check has not passed, so this is not done.
+    Scanning,
+    /// Finished and staged out of quarantine.
     Completed,
     /// Stopped on an error; `error` holds the message.
     Error,
@@ -32,6 +34,7 @@ impl TorrentState {
             TorrentState::Downloading => "downloading",
             TorrentState::Paused => "paused",
             TorrentState::Seeding => "seeding",
+            TorrentState::Scanning => "scanning",
             TorrentState::Completed => "completed",
             TorrentState::Error => "error",
         }
@@ -44,6 +47,7 @@ impl TorrentState {
             "downloading" => Ok(TorrentState::Downloading),
             "paused" => Ok(TorrentState::Paused),
             "seeding" => Ok(TorrentState::Seeding),
+            "scanning" => Ok(TorrentState::Scanning),
             "completed" => Ok(TorrentState::Completed),
             "error" => Ok(TorrentState::Error),
             other => Err(IpcError::new("db", format!("bad torrent state `{other}`"))),

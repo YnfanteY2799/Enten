@@ -10,7 +10,7 @@ import { cn } from "@/utils/functions/helpers.ts";
 import { useReducedMotion } from "motion/react";
 
 import type { VariantProps } from "class-variance-authority";
-import type { CommonFormStates } from "@/types/index.ts";
+import type { CommonFormStates } from "@/types";
 
 type ButtonSize = NonNullable<VariantProps<typeof buttonVariants>["size"]>;
 

@@ -8,6 +8,7 @@ use crate::db::Db;
 use crate::engine::{IntakeItem, Torrent, TorrentEngine, TorrentMetadata};
 use crate::error::IpcError;
 use crate::parse::{self, ParsedRelease};
+use crate::safety::{self, SafetyEvent, SafetyReport, TrustFlags};
 use crate::settings::{Mode, Settings, SettingsStore};
 use crate::sources::{
     Repo, SearchFilters, SearchHandle, Source, SourceEngine, TestResult,
@@ -272,6 +273,7 @@ pub async fn torrent_inspect(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn torrent_add(
     app: AppHandle,
     db: State<'_, Db>,
@@ -280,10 +282,19 @@ pub async fn torrent_add(
     magnet: Option<String>,
     torrent_path: Option<String>,
     file_indexes: Option<Vec<usize>>,
+    trust: Option<TrustFlags>,
 ) -> Result<Torrent, IpcError> {
     let max_active = settings.get().await?.downloads.max_active.get();
     engine
-        .add(Some(&app), &db, max_active, magnet, torrent_path, file_indexes)
+        .add(
+            Some(&app),
+            &db,
+            max_active,
+            magnet,
+            torrent_path,
+            file_indexes,
+            trust.unwrap_or_default(),
+        )
         .await
 }
 
@@ -384,6 +395,40 @@ pub async fn intake_confirm(
 ) -> Result<Torrent, IpcError> {
     let max_active = settings.get().await?.downloads.max_active.get();
     engine.intake_confirm(Some(&app), &db, max_active, id).await
+}
+
+#[tauri::command]
+pub async fn safety_evaluate(
+    settings: State<'_, SettingsStore>,
+    metadata: TorrentMetadata,
+    mode: Mode,
+    trust: Option<TrustFlags>,
+) -> Result<SafetyReport, IpcError> {
+    let level = settings.get().await?.safety.level;
+    Ok(safety::evaluate(&metadata, mode, level, trust.unwrap_or_default()))
+}
+
+#[tauri::command]
+pub async fn safety_scan(
+    app: AppHandle,
+    db: State<'_, Db>,
+    engine: State<'_, TorrentEngine>,
+    settings: State<'_, SettingsStore>,
+    torrent_id: i64,
+) -> Result<SafetyReport, IpcError> {
+    let loaded = settings.get().await?;
+    engine
+        .scan_torrent(Some(&app), &db, torrent_id, loaded.mode, &loaded.safety)
+        .await
+}
+
+#[tauri::command]
+pub async fn safety_events(
+    db: State<'_, Db>,
+    torrent_id: Option<i64>,
+    limit: Option<u32>,
+) -> Result<Vec<SafetyEvent>, IpcError> {
+    safety::list_events(&db, torrent_id, limit.unwrap_or(100)).await
 }
 
 #[derive(serde::Serialize)]

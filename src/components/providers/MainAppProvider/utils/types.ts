@@ -1,9 +1,9 @@
 import type { ScenePreference } from "@/components/ui/animated/backgrounds/seasonal/utils/types.ts";
 import type { Hemisphere, Mode } from "@/components/ui/sidebar/utils/utils.ts";
-import type { EntranceProp } from "@/components/ui/sidebar/utils//entrance.ts";
+import type { EntranceProp } from "@/components/ui/sidebar/utils/entrance.ts";
 import type { EntenPalette } from "@/utils/consts/palettes.ts";
 import type { ReactNode, RefObject } from "react";
-import type { Theme } from "@/types/index.ts";
+import type { Theme } from "@/types";
 
 export type LayoutState = {
 	toggleCollapsed: (source?: "pointer" | "keyboard") => void;
@@ -27,21 +27,12 @@ export type LayoutState = {
 	mode: Mode;
 };
 
-/** Page content. If omitted and the layout is mounted as a route, `<Outlet />` is used. */
+/** Page content. If omitted and the layout is mounted as a route, `<PageTransition />` wraps the outlet. */
 export type AppLayoutProps = { children?: ReactNode };
 
 export type CollapseMotion = "animate" | "instant";
 
-export type LayoutSidebarProps = {
-	inRouter: boolean;
-	collapseMotion: CollapseMotion;
-	setMotionMode: (mode: CollapseMotion) => void;
-};
-
 export type ShellSidebarProps = {
-	activeId: string;
-	collapseMotion: CollapseMotion;
-	onNavigate: (id: string) => void;
 	setMotionMode: (mode: CollapseMotion) => void;
 };
 

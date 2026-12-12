@@ -1,4 +1,4 @@
-import type { CommonFormStates } from "@/types/index.ts";
+import type { CommonFormStates } from "@/types";
 
 /** How long the success check icon stays in the input end slot before fading out. */
 export const FORM_SUCCESS_CHECK_VISIBLE_MS = 3_000;

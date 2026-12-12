@@ -1,12 +1,8 @@
 //! M04 torrent engine: a librqbit session behind a small facade that owns the
 //! download queue, persists state to SQLite and streams stats to the UI.
 //!
-//! TODO(F3): open-in-Enten (`magnet:` / `.torrent` handlers) and the watched
-//! drop folder hand off through the single-instance path into `add` — wired in
-//! a later pass, not in M04 core.
-//!
-//! Safety (F31, M05) is intentionally NOT called from `add` yet; the inspect →
-//! add seam is where `safety_evaluate` will hook in.
+//! Open-in-Enten and the drop folder enter through `intake` and then `add`.
+//! `add` runs Safety Check before anything is downloaded.
 
 mod disk;
 mod intake;
@@ -28,7 +24,8 @@ use tokio::sync::Mutex;
 
 use crate::db::Db;
 use crate::error::IpcError;
-use crate::settings::{Downloads, Mode, SettingsStore};
+use crate::safety::{self, SafetyReport, TrustFlags};
+use crate::settings::{Downloads, Mode, Safety, SafetyLevel, SettingsStore};
 
 use self::live::LiveBackend;
 use self::types::{AddSource, BackendStats};
@@ -110,6 +107,14 @@ impl Backend {
             Backend::Mock(b) => b.stats(infohash),
         }
     }
+
+    fn contains(&self, infohash: &str) -> bool {
+        match self {
+            Backend::Live(b) => b.contains(infohash),
+            #[cfg(test)]
+            Backend::Mock(b) => b.contains(infohash),
+        }
+    }
 }
 
 /// Facade managed by Tauri. Clone-cheap; the stats loop owns a clone.
@@ -150,7 +155,8 @@ impl TorrentEngine {
         self.backend.inspect(&source).await
     }
 
-    /// Adds a torrent: persists it, then either starts it or queues it by `max_active`.
+    /// Adds a torrent: runs pre-download Safety Check, persists it, then either starts it or queues it.
+    #[allow(clippy::too_many_arguments)]
     pub async fn add(
         &self,
         app: Option<&AppHandle>,
@@ -159,54 +165,115 @@ impl TorrentEngine {
         magnet: Option<String>,
         torrent_path: Option<String>,
         file_indexes: Option<Vec<usize>>,
+        trust: TrustFlags,
     ) -> Result<Torrent, IpcError> {
+        let (mode, level) = match app.and_then(|a| a.try_state::<SettingsStore>()) {
+            Some(store) => match store.get().await {
+                Ok(s) => (s.mode, s.safety.level),
+                Err(_) => (Mode::Anime, SafetyLevel::Balanced),
+            },
+            None => (Mode::Anime, SafetyLevel::Balanced),
+        };
         let source = AddSource::from_args(magnet, torrent_path)?;
         if let AddSource::Magnet(m) = &source {
-            magnet::validate_magnet(m)?;
+            let hash = magnet::infohash_from_magnet(m)?;
+            if let Some(existing) = persist::get_by_infohash(db, &hash).await? {
+                return reuse_existing(self, &source, existing).await;
+            }
         }
         let mut meta = self.backend.inspect(&source).await?;
 
-        let _gate = self.gate.lock().await;
-
-        // Adding the same infohash twice is a no-op that returns the existing row.
-        if let Some(existing) = persist::get_by_infohash(db, &meta.infohash).await? {
-            return Ok(existing);
+        // Policy and file selection do not take the queue lock. The lock only
+        // covers the slot count and the insert, so a metadata fetch or a scan
+        // event cannot stall pause and promotion.
+        let report = safety::evaluate(&meta, mode, level, trust);
+        if let Some(app) = app {
+            let _ = app.emit("enten:safety-status", &report);
+        }
+        // An explicit file list is the UI override: strict still blocks when the
+        // caller did not choose files, and downloads only the indexes they did.
+        if report.blocked && file_indexes.is_none() {
+            for f in &report.files {
+                if f.decision == safety::PreDecision::Block {
+                    let _ = safety::record_event(
+                        db,
+                        Some(&meta.infohash),
+                        None,
+                        None,
+                        Some(&f.path),
+                        "pre_download",
+                        "block",
+                        f.reason.as_deref(),
+                        None,
+                    )
+                    .await;
+                }
+            }
+            return Err(IpcError::new(
+                "safety_blocked",
+                "torrent blocked by Safety Check",
+            ));
         }
 
-        // Apply the requested file selection before persisting / sizing.
-        if let Some(indexes) = &file_indexes {
-            let wanted: HashSet<usize> = indexes.iter().copied().collect();
-            for f in &mut meta.files {
-                f.selected = wanted.contains(&(f.index as usize));
+        let effective_indexes = apply_selection(&mut meta, &report, file_indexes.as_deref());
+        let needed = MetaFile::selected_bytes(&meta.files);
+        disk::check_space(&self.app_data, needed)?;
+        let save_path = disk::quarantine_dir(&self.app_data, &meta.infohash);
+
+        let (id, state, paused) = {
+            let _gate = self.gate.lock().await;
+            if let Some(existing) = persist::get_by_infohash(db, &meta.infohash).await? {
+                drop(_gate);
+                return reuse_existing(self, &source, existing).await;
+            }
+            let active = persist::count_active(db).await?;
+            let (state, paused, queue_pos) = if active < max_active {
+                (TorrentState::Downloading, false, None)
+            } else {
+                (
+                    TorrentState::Queued,
+                    true,
+                    Some(persist::next_queue_pos(db).await?),
+                )
+            };
+            let magnet_str = match &source {
+                AddSource::Magnet(m) => Some(m.as_str()),
+                AddSource::TorrentFile(_) => None,
+            };
+            let save_path_str = save_path.to_string_lossy();
+            let id = persist::insert(db, &meta, magnet_str, save_path_str.as_ref(), state, queue_pos).await?;
+            persist::insert_files(db, id, &meta.files).await?;
+            safety::save_file_decisions(db, id, &report.files).await?;
+            (id, state, paused)
+        };
+
+        for f in &report.files {
+            if f.decision != safety::PreDecision::Allow {
+                let _ = safety::record_event(
+                    db,
+                    Some(&meta.infohash),
+                    Some(id),
+                    None,
+                    Some(&f.path),
+                    "pre_download",
+                    f.decision.as_str(),
+                    f.reason.as_deref(),
+                    None,
+                )
+                .await;
             }
         }
 
-        let needed = MetaFile::selected_bytes(&meta.files);
-        disk::check_space(&self.app_data, needed)?;
-        let save_path = disk::incomplete_dir(&self.app_data, &meta.infohash);
-
-        let active = persist::count_active(db).await?;
-        let (state, paused, queue_pos) = if active < max_active {
-            (TorrentState::Downloading, false, None)
-        } else {
-            (
-                TorrentState::Queued,
-                true,
-                Some(persist::next_queue_pos(db).await?),
-            )
-        };
-
-        let magnet_str = match &source {
-            AddSource::Magnet(m) => Some(m.as_str()),
-            AddSource::TorrentFile(_) => None,
-        };
-        let save_path_str = save_path.to_string_lossy();
-        let id = persist::insert(db, &meta, magnet_str, save_path_str.as_ref(), state, queue_pos).await?;
-        persist::insert_files(db, id, &meta.files).await?;
-
-        self.backend
-            .add(&source, &meta, &save_path, file_indexes, paused)
-            .await?;
+        if let Err(e) = self
+            .backend
+            .add(&source, &meta, &save_path, effective_indexes, paused)
+            .await
+        {
+            let _gate = self.gate.lock().await;
+            let _ = persist::remove(db, id).await;
+            let _ = self.promote_locked(app, db, max_active).await;
+            return Err(e);
+        }
 
         let torrent = persist::get(db, id).await?;
         let kind = if state == TorrentState::Queued {
@@ -240,7 +307,7 @@ impl TorrentEngine {
         }
         persist::update_state(db, id, TorrentState::Paused, None).await?;
         persist::update_queue_pos(db, id, None).await?;
-        self.promote(app, db, max_active).await?;
+        self.promote_locked(app, db, max_active).await?;
         let torrent = persist::get(db, id).await?;
         self.emit_event(app, &torrent, "state");
         Ok(torrent)
@@ -255,6 +322,9 @@ impl TorrentEngine {
     ) -> Result<Torrent, IpcError> {
         let _gate = self.gate.lock().await;
         let current = persist::get(db, id).await?;
+        if current.state == TorrentState::Scanning {
+            return Ok(current);
+        }
         let active = persist::count_active(db).await?;
         if active < max_active {
             self.backend.resume(&current.infohash).await?;
@@ -292,7 +362,7 @@ impl TorrentEngine {
             disk::remove_incomplete(&self.app_data, &current.infohash);
         }
         persist::remove(db, id).await?;
-        self.promote(app, db, max_active).await?;
+        self.promote_locked(app, db, max_active).await?;
         self.emit_event(app, &current, "state");
         Ok(())
     }
@@ -326,7 +396,18 @@ impl TorrentEngine {
 
     /// Emits `enten:torrent-stats` once a second while any torrent is active,
     /// and stages finished torrents out of `.incomplete`.
+    ///
+    /// Rows left in `scanning` resume on a separate task. Awaiting them here
+    /// would hold the first stats ticks until every resumed Defender pass finished.
     pub fn start_stats_loop(&self, app: AppHandle, db: Db) {
+        let resume = self.clone();
+        let (resume_app, resume_db) = (app.clone(), db.clone());
+        tauri::async_runtime::spawn(async move {
+            if let Err(e) = resume.resume_safety_scans(&resume_app, &resume_db).await {
+                tracing::warn!(error = %e.message, "safety scan resume failed");
+            }
+        });
+
         let engine = self.clone();
         tauri::async_runtime::spawn(async move {
             let mut interval = tokio::time::interval(Duration::from_secs(1));
@@ -351,49 +432,161 @@ impl TorrentEngine {
             let Some(stats) = self.backend.stats(&t.infohash) else {
                 continue;
             };
-            items.push(stats_item(t, &stats));
+            items.push(stats_item(t.id, t.state, &stats));
             if stats.finished && t.state == TorrentState::Downloading {
-                finished.push((t.clone(), stats.total_bytes));
+                finished.push((t.id, stats.total_bytes));
             }
         }
         if !items.is_empty() {
             let _ = app.emit("enten:torrent-stats", json!({ "items": items }));
         }
         if !finished.is_empty() {
-            for (torrent, total) in finished {
-                self.complete(Some(app), db, &torrent, total).await?;
-            }
             let max_active = app
                 .state::<SettingsStore>()
                 .get()
                 .await
                 .map(|s| s.downloads.max_active.get())
                 .unwrap_or(DEFAULT_MAX_ACTIVE);
-            self.promote(Some(app), db, max_active).await?;
+            let _gate = self.gate.lock().await;
+            for (id, total) in finished {
+                let torrent = persist::get(db, id).await?;
+                if torrent.state != TorrentState::Downloading {
+                    continue;
+                }
+                self.complete(app, db, &torrent, total).await?;
+            }
+            self.promote_locked(Some(app), db, max_active).await?;
         }
         Ok(())
     }
 
-    /// ponytail: M04 stops seeding on completion so the folder can be moved
-    /// safely into staging. Seed ratio/hours and the real library rename +
-    /// move are later milestones (M08); the `seeding` state stays unused here.
-    async fn complete(
+    /// Runs post-download Safety Check (magic bytes + OS scan) on a torrent's
+    /// quarantined files. On pass, stages to `completed` and emits
+    /// `enten:download-completed`; on fail, the row goes to `error` as `safety: <reason>`.
+    pub async fn scan_torrent(
         &self,
         app: Option<&AppHandle>,
         db: &Db,
-        torrent: &Torrent,
-        total: i64,
-    ) -> Result<(), IpcError> {
-        let _ = self.backend.remove(&torrent.infohash, false).await;
-        disk::stage_completed(&self.app_data, &torrent.infohash)?;
-        persist::set_completed(db, torrent.id, total).await?;
+        torrent_id: i64,
+        mode: Mode,
+        safety_cfg: &Safety,
+    ) -> Result<SafetyReport, IpcError> {
+        let torrent = persist::get(db, torrent_id).await?;
+        if matches!(
+            torrent.state,
+            TorrentState::Metadata
+                | TorrentState::Queued
+                | TorrentState::Downloading
+                | TorrentState::Paused
+                | TorrentState::Seeding
+        ) {
+            return Err(IpcError::new(
+                "safety_busy",
+                "torrent is not ready for a safety scan",
+            ));
+        }
+        let Some(root) = download_files_dir(&self.app_data, &torrent.infohash) else {
+            if torrent.state == TorrentState::Completed {
+                return Ok(safety::passed_report(&torrent.infohash, mode, safety_cfg.level));
+            }
+            return Err(IpcError::new(
+                "safety_missing",
+                "downloaded files are not on disk",
+            ));
+        };
+        let already_completed = torrent.state == TorrentState::Completed;
+        let (fail_reason, report) =
+            safety::scan_torrent_files(db, &torrent, &root, mode, safety_cfg).await?;
+
+        if let Some(app) = app {
+            let _ = app.emit("enten:safety-status", &report);
+        }
+
+        match fail_reason {
+            None if already_completed => {}
+            None => {
+                disk::stage_completed(&self.app_data, &torrent.infohash)?;
+                let done = if torrent.done_bytes > 0 {
+                    torrent.done_bytes
+                } else {
+                    torrent.size_bytes.unwrap_or(0)
+                };
+                persist::set_completed(db, torrent.id, done).await?;
+                if let Some(app) = app {
+                    let _ = app.emit(
+                        "enten:download-completed",
+                        json!({ "id": torrent.id, "unitIds": Vec::<i64>::new() }),
+                    );
+                }
+            }
+            Some(reason) => {
+                if !already_completed {
+                    let clean = clean_file_paths(&report, safety_cfg);
+                    if !clean.is_empty() {
+                        stage_clean_files(&self.app_data, &torrent.infohash, &clean)?;
+                    }
+                }
+                let error = format!("safety: {reason}");
+                persist::update_state(db, torrent.id, TorrentState::Error, Some(error)).await?;
+            }
+        }
+
         let done = persist::get(db, torrent.id).await?;
-        self.emit_event(app, &done, "completed");
+        self.emit_event(app, &done, if report.blocked { "error" } else { "completed" });
+        Ok(report)
+    }
+
+    /// ponytail: M04/M05 stop seeding on completion. The row stays `scanning`
+    /// until the scan passes, so a crash or a failed scan cannot look finished.
+    /// The scan itself runs in the background so the stats loop does not wait
+    /// on Defender. Seed ratio/hours and the real library move are M08.
+    async fn complete(&self, app: &AppHandle, db: &Db, torrent: &Torrent, total: i64) -> Result<(), IpcError> {
+        persist::update_state(db, torrent.id, TorrentState::Scanning, None).await?;
+        persist::set_done_bytes(db, torrent.id, total).await?;
+        let _ = self.backend.remove(&torrent.infohash, false).await;
+        if let Ok(updated) = persist::get(db, torrent.id).await {
+            self.emit_event(Some(app), &updated, "state");
+        }
+        let engine = self.clone();
+        let (app, db, id) = (app.clone(), db.clone(), torrent.id);
+        tauri::async_runtime::spawn(async move {
+            let (mode, safety_cfg) = safety_settings(&app).await;
+            if let Err(e) = engine.scan_torrent(Some(&app), &db, id, mode, &safety_cfg).await {
+                tracing::warn!(error = %e.message, "safety scan failed");
+                let _ = persist::update_state(
+                    &db,
+                    id,
+                    TorrentState::Error,
+                    Some(format!("safety: {}", e.message)),
+                )
+                .await;
+            }
+        });
+        Ok(())
+    }
+
+    /// Re-runs Safety Check for rows left in `scanning` by a crash or a restart.
+    async fn resume_safety_scans(&self, app: &AppHandle, db: &Db) -> Result<(), IpcError> {
+        let ids = persist::ids_in_state(db, TorrentState::Scanning).await?;
+        for id in ids {
+            let (mode, safety_cfg) = safety_settings(app).await;
+            if let Err(e) = self.scan_torrent(Some(app), db, id, mode, &safety_cfg).await {
+                tracing::warn!(error = %e.message, "safety scan resume failed");
+                let _ = persist::update_state(
+                    db,
+                    id,
+                    TorrentState::Error,
+                    Some(format!("safety: {}", e.message)),
+                )
+                .await;
+            }
+        }
         Ok(())
     }
 
     /// Promotes queued torrents into free download slots, lowest `queue_pos` first.
-    async fn promote(
+    /// Caller holds `gate` — this is the same lock `add` uses for the slot decision.
+    async fn promote_locked(
         &self,
         app: Option<&AppHandle>,
         db: &Db,
@@ -435,7 +628,146 @@ impl TorrentEngine {
     }
 }
 
-fn stats_item(torrent: &Torrent, stats: &BackendStats) -> TorrentStats {
+fn file_is_clean(file: &safety::FileScanReport, safety_cfg: &Safety) -> bool {
+    if file.type_check != safety::ScanDecision::Pass {
+        return false;
+    }
+    match &file.os_scan {
+        None => true,
+        Some(result) => match result.decision {
+            safety::ScanDecision::Pass => true,
+            safety::ScanDecision::ScanUnavailable => safety_cfg.level != SafetyLevel::Strict,
+            safety::ScanDecision::Fail => false,
+        },
+    }
+}
+
+fn clean_file_paths(report: &SafetyReport, safety_cfg: &Safety) -> Vec<String> {
+    report
+        .scan
+        .iter()
+        .flatten()
+        .filter(|file| file_is_clean(file, safety_cfg))
+        .map(|file| file.path.clone())
+        .collect()
+}
+
+fn stage_clean_files(app_data: &Path, infohash: &str, names: &[String]) -> Result<(), IpcError> {
+    let from_root = disk::quarantine_dir(app_data, infohash);
+    let to_root = disk::completed_root(app_data).join(infohash);
+    std::fs::create_dir_all(&to_root).map_err(|e| IpcError::new("disk_io", e.to_string()))?;
+    for name in names {
+        let Some(src) = safety::contained_path(&from_root, name) else {
+            continue;
+        };
+        let Some(dst) = safety::contained_path(&to_root, name) else {
+            continue;
+        };
+        if !src.is_file() {
+            continue;
+        }
+        if let Some(parent) = dst.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| IpcError::new("disk_io", e.to_string()))?;
+        }
+        std::fs::rename(&src, &dst).map_err(|e| IpcError::new("disk_io", e.to_string()))?;
+    }
+    Ok(())
+}
+
+fn download_files_dir(app_data: &Path, infohash: &str) -> Option<PathBuf> {
+    let quarantine = disk::quarantine_dir(app_data, infohash);
+    if quarantine.exists() {
+        return Some(quarantine);
+    }
+    let completed = disk::completed_root(app_data).join(infohash);
+    completed.exists().then_some(completed)
+}
+
+fn default_safety() -> (Mode, Safety) {
+    (
+        Mode::Anime,
+        Safety {
+            level: SafetyLevel::Balanced,
+            scan_enabled: true,
+            blocklist_urls: Vec::new(),
+        },
+    )
+}
+
+async fn safety_settings(app: &AppHandle) -> (Mode, Safety) {
+    match app.try_state::<SettingsStore>() {
+        Some(store) => store.get().await.ok().map_or_else(default_safety, |s| (s.mode, s.safety)),
+        None => default_safety(),
+    }
+}
+
+async fn reuse_existing(
+    engine: &TorrentEngine,
+    source: &AddSource,
+    existing: Torrent,
+) -> Result<Torrent, IpcError> {
+    let _gate = engine.gate.lock().await;
+    if engine.backend.contains(&existing.infohash) || !state_needs_backend(existing.state) {
+        return Ok(existing);
+    }
+    let paused = !matches!(existing.state, TorrentState::Downloading | TorrentState::Seeding);
+    let indexes: Vec<usize> = existing
+        .files
+        .iter()
+        .filter(|file| file.selected)
+        .map(|file| file.index as usize)
+        .collect();
+    let output = PathBuf::from(&existing.save_path);
+    let meta = TorrentMetadata {
+        infohash: existing.infohash.clone(),
+        name: existing.name.clone(),
+        total_bytes: existing.size_bytes.unwrap_or(0),
+        files: existing.files.clone(),
+    };
+    drop(_gate);
+    engine
+        .backend
+        .add(source, &meta, &output, Some(indexes), paused)
+        .await?;
+    Ok(existing)
+}
+
+fn state_needs_backend(state: TorrentState) -> bool {
+    matches!(
+        state,
+        TorrentState::Downloading | TorrentState::Queued | TorrentState::Paused | TorrentState::Seeding
+    )
+}
+
+fn apply_selection(
+    meta: &mut TorrentMetadata,
+    report: &SafetyReport,
+    file_indexes: Option<&[usize]>,
+) -> Option<Vec<usize>> {
+    if let Some(indexes) = file_indexes {
+        let wanted: HashSet<usize> = indexes.iter().copied().collect();
+        for f in &mut meta.files {
+            f.selected = wanted.contains(&(f.index as usize));
+        }
+        return Some(indexes.to_vec());
+    }
+    let selected_set: HashSet<u32> = report
+        .files
+        .iter()
+        .filter(|f| f.selected)
+        .map(|f| f.index)
+        .collect();
+    let mut chosen = Vec::new();
+    for f in &mut meta.files {
+        f.selected = selected_set.contains(&f.index);
+        if f.selected {
+            chosen.push(f.index as usize);
+        }
+    }
+    Some(chosen)
+}
+
+fn stats_item(id: i64, state: TorrentState, stats: &BackendStats) -> TorrentStats {
     let done_fraction = if stats.total_bytes > 0 {
         (stats.progress_bytes as f64 / stats.total_bytes as f64).clamp(0.0, 1.0)
     } else {
@@ -448,8 +780,8 @@ fn stats_item(torrent: &Torrent, stats: &BackendStats) -> TorrentStats {
         None
     };
     TorrentStats {
-        id: torrent.id,
-        state: torrent.state,
+        id,
+        state,
         progress_bytes: stats.progress_bytes,
         total_bytes: stats.total_bytes,
         uploaded_bytes: stats.uploaded_bytes,
@@ -469,6 +801,7 @@ mod tests {
     use super::types::AddSource;
     use super::*;
     use crate::db;
+    use crate::safety::TrustFlags;
 
     const MAX_ONE: u32 = 1;
     const MAX_THREE: u32 = 3;
@@ -540,9 +873,15 @@ mod tests {
         let engine = engine_with(mock.clone(), &dir);
 
         // First add fills the single slot; second is queued.
-        let a = engine.add(None, &db, MAX_ONE, Some(mag_a), None, None).await.unwrap();
+        let a = engine
+            .add(None, &db, MAX_ONE, Some(mag_a), None, None, TrustFlags::default())
+            .await
+            .unwrap();
         assert_eq!(a.state, TorrentState::Downloading);
-        let b = engine.add(None, &db, MAX_ONE, Some(mag_b), None, None).await.unwrap();
+        let b = engine
+            .add(None, &db, MAX_ONE, Some(mag_b), None, None, TrustFlags::default())
+            .await
+            .unwrap();
         assert_eq!(b.state, TorrentState::Queued);
         assert_eq!(b.queue_pos, Some(0));
 
@@ -578,8 +917,14 @@ mod tests {
         mock.add_fixture(&AddSource::Magnet(mag_wipe.clone()), meta(ih_wipe, &[("w.mkv", 10)]));
         let engine = engine_with(mock.clone(), &dir);
 
-        let keep = engine.add(None, &db, MAX_THREE, Some(mag_keep), None, None).await.unwrap();
-        let wipe = engine.add(None, &db, MAX_THREE, Some(mag_wipe), None, None).await.unwrap();
+        let keep = engine
+            .add(None, &db, MAX_THREE, Some(mag_keep), None, None, TrustFlags::default())
+            .await
+            .unwrap();
+        let wipe = engine
+            .add(None, &db, MAX_THREE, Some(mag_wipe), None, None, TrustFlags::default())
+            .await
+            .unwrap();
 
         engine.remove(None, &db, MAX_THREE, keep.id, false).await.unwrap();
         engine.remove(None, &db, MAX_THREE, wipe.id, true).await.unwrap();

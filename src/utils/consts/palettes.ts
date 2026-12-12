@@ -7,12 +7,18 @@ export const ENTEN_PALETTES = [
 	"shu",
 	"jazz",
 	"tokyo",
+	"akira",
 	"matcha",
 	"sakura",
 	"kinzumi",
+	"frieren",
+	"journey",
 	"tokyo-jazz",
 	"jazz-night",
 	"tokyo-night",
+	"akira-night",
+	"frieren-night",
+	"journey-night",
 	"tokyo-jazz-night",
 ] as const;
 
@@ -24,24 +30,30 @@ export const THEME_SCENE_PALETTES = ["jazz", "jazz-night", "tokyo", "tokyo-jazz"
 export type ThemeSceneId = (typeof THEME_SCENE_PALETTES)[number];
 
 export function isEntenPalette(value: string): value is EntenPalette {
-	return (ENTEN_PALETTES as readonly string[]).includes(value);
+	return (ENTEN_PALETTES as ReadonlyArray<string>).includes(value);
 }
 
 export function isThemeScenePalette(value: string): value is ThemeSceneId {
-	return (THEME_SCENE_PALETTES as readonly string[]).includes(value);
+	return (THEME_SCENE_PALETTES as ReadonlyArray<string>).includes(value);
 }
 
 export const PALETTE_LABELS: Record<EntenPalette, { en: string; ja: string }> = {
-	shu: { en: "Shu", ja: "朱" },
 	ai: { en: "Ai", ja: "藍" },
-	matcha: { en: "Matcha", ja: "抹茶" },
-	sakura: { en: "Sakura", ja: "桜" },
-	kinzumi: { en: "Kinzumi", ja: "金墨" },
+	shu: { en: "Shu", ja: "朱" },
 	jazz: { en: "Jazz", ja: "ジャズ" },
-	"jazz-night": { en: "Jazz Night", ja: "夜ジャズ" },
 	tokyo: { en: "Tokyo", ja: "東京" },
+	sakura: { en: "Sakura", ja: "桜" },
+	akira: { en: "Akira", ja: "アキラ" },
+	matcha: { en: "Matcha", ja: "抹茶" },
+	kinzumi: { en: "Kinzumi", ja: "金墨" },
+	frieren: { en: "Frieren", ja: "葬送" },
+	journey: { en: "Journey", ja: "旅路" },
+	"jazz-night": { en: "Jazz Night", ja: "夜ジャズ" },
 	"tokyo-jazz": { en: "Tokyo Jazz", ja: "東京ジャズ" },
+	"akira-night": { en: "Akira Night", ja: "夜アキラ" },
 	"tokyo-night": { en: "Tokyo Night", ja: "東京ナイト" },
+	"frieren-night": { en: "Frieren Night", ja: "夜葬送" },
+	"journey-night": { en: "Journey Night", ja: "夜旅路" },
 	"tokyo-jazz-night": { en: "Tokyo Jazz Night", ja: "東京夜ジャズ" },
 };
 
@@ -64,10 +76,9 @@ export function readAppPalette(): EntenPalette {
 }
 
 export function writeAppPalette(palette: EntenPalette): void {
-	if (typeof document !== "undefined") {
-		document.documentElement.dataset.palette = palette;
-	}
+	if (typeof document !== "undefined") document.documentElement.dataset.palette = palette;
 	if (typeof localStorage === "undefined") return;
+
 	try {
 		const raw = localStorage.getItem(UI_KEY);
 		const prev = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};

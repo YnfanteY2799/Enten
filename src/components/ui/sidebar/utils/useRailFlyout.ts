@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { MS } from "./motion.ts";
 
 import type { FlyoutState } from "./sidebar-types.ts";
@@ -6,7 +6,6 @@ import type { SidebarItemDef } from "./utils.ts";
 
 type Options = {
 	items: ReadonlyArray<SidebarItemDef>;
-	openFlyoutId?: string | null;
 	collapsed: boolean;
 	activeId: string;
 	reduce: boolean;
@@ -20,10 +19,11 @@ type RailFlyoutApi = {
 	setFocusId: (id: string) => void;
 	onHoverOpen: (id: string) => void;
 	closeFlyout: (delay?: number) => void;
-	readoutRef: RefObject<HTMLButtonElement | null>;
+	readoutRef: RefObject<HTMLAnchorElement | null>;
+	itemRefs: RefObject<Map<string, HTMLAnchorElement>>;
 	openFlyout: (id: string, immediate?: boolean) => void;
-	setItemRef: (id: string, el: HTMLButtonElement | null) => void;
-	onItemKey: (id: string) => (e: KeyboardEvent<HTMLButtonElement>) => void;
+	setItemRef: (id: string, el: HTMLAnchorElement | null) => void;
+	onItemKey: (id: string) => (e: KeyboardEvent<HTMLAnchorElement>) => void;
 };
 
 /**
@@ -31,26 +31,28 @@ type RailFlyoutApi = {
  * First open waits `MS.firstFlyoutDelay`; a short "train" window lets
  * adjacent icons open immediately so a fast swipe across the rail feels connected.
  */
-export default function useRailFlyout({ items, collapsed, reduce, openFlyoutId, activeId }: Options): RailFlyoutApi {
+export default function useRailFlyout({ items, collapsed, reduce, activeId }: Options): RailFlyoutApi {
 	// Refs
 	const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 	const openTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 	const trainTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-	const itemRefs = useRef(new Map<string, HTMLButtonElement>());
-	const readoutRef = useRef<HTMLButtonElement>(null);
+	const itemRefs = useRef(new Map<string, HTMLAnchorElement>());
+	const readoutRef = useRef<HTMLAnchorElement>(null);
 	const generation = useRef<number>(0);
 	const trainRef = useRef(false);
 
 	// State
 	const [flyout, setFlyout] = useState<FlyoutState>(null);
-	const [focusId, setFocusId] = useState<string>(activeId);
+	const [focusId, setFocusId] = useState<string>(() => (items.some((item) => item.id === activeId) ? activeId : (items[0]?.id ?? activeId)));
 	const [flyoutInstant, setFlyoutInstant] = useState<boolean>(false);
 
 	// Constants
 	const order: Array<string> = items.map((item) => item.id);
 
 	// Memoized Functions
-	const setItemRef = useCallback((id: string, el: HTMLButtonElement | null): void => {
+	const isNavItem = useEffectEvent((id: string): boolean => items.some((item) => item.id === id));
+
+	const setItemRef = useCallback((id: string, el: HTMLAnchorElement | null): void => {
 		if (el) itemRefs.current.set(id, el);
 		else itemRefs.current.delete(id);
 	}, []);
@@ -114,8 +116,8 @@ export default function useRailFlyout({ items, collapsed, reduce, openFlyoutId, 
 		focusItem(order[(order.indexOf(from) + dir + order.length) % order.length]);
 	}
 
-	function onItemKey(id: string): (e: KeyboardEvent<HTMLButtonElement>) => void {
-		return (e: KeyboardEvent<HTMLButtonElement>): void => {
+	function onItemKey(id: string): (e: KeyboardEvent<HTMLAnchorElement>) => void {
+		return (e: KeyboardEvent<HTMLAnchorElement>): void => {
 			if (e.key === "ArrowDown" || e.key === "ArrowUp") {
 				e.preventDefault();
 				moveFocus(id, e.key === "ArrowDown" ? 1 : -1);
@@ -139,6 +141,11 @@ export default function useRailFlyout({ items, collapsed, reduce, openFlyoutId, 
 		openFlyout(id);
 	}
 
+	/** Keep the roving tab stop on the active row after a route change (pages outside the nav leave it where it is). */
+	function followActive(): void {
+		if (isNavItem(activeId)) setFocusId(activeId);
+	}
+
 	function clearFlyoutTimers(): () => void {
 		return (): void => {
 			cancelTimers();
@@ -146,16 +153,9 @@ export default function useRailFlyout({ items, collapsed, reduce, openFlyoutId, 
 		};
 	}
 
-	function openForcedFlyout(): (() => void) | undefined {
-		if (!collapsed || !openFlyoutId) return;
-		const id = openFlyoutId;
-		const t = requestAnimationFrame((): void => openFlyout(id, true));
-		return (): void => cancelAnimationFrame(t);
-	}
-
 	// Effects
 	useEffect(clearFlyoutTimers, [cancelTimers]);
-	useEffect(openForcedFlyout, [collapsed, openFlyoutId, openFlyout]);
+	useEffect(followActive, [activeId]);
 
 	return {
 		flyout: collapsed ? flyout : null,
@@ -163,6 +163,7 @@ export default function useRailFlyout({ items, collapsed, reduce, openFlyoutId, 
 		focusId,
 		setFocusId,
 		setItemRef,
+		itemRefs,
 		readoutRef,
 		openFlyout,
 		closeFlyout,

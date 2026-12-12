@@ -1,7 +1,7 @@
 //! librqbit [`Session`] wrapper. Owns the live torrents and maps our lower-case
 //! hex infohash to the in-session handle.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::net::Ipv6Addr;
 use std::num::NonZeroU32;
 use std::path::Path;
@@ -13,7 +13,6 @@ use librqbit::{
     AddTorrent, AddTorrentOptions, AddTorrentResponse, ListOnlyResponse, ListenerOptions,
     ManagedTorrent, Session, SessionOptions, SessionPersistenceConfig,
 };
-use parking_lot::Mutex;
 
 use super::disk;
 use super::types::{AddSource, BackendStats, MetaFile, TorrentMetadata};
@@ -25,7 +24,6 @@ type Handle = Arc<ManagedTorrent>;
 #[derive(Clone)]
 pub struct LiveBackend {
     session: Arc<Session>,
-    handles: Arc<Mutex<HashMap<String, Handle>>>,
 }
 
 impl LiveBackend {
@@ -58,10 +56,7 @@ impl LiveBackend {
         let session = Session::new_with_opts(output, opts)
             .await
             .map_err(|e| IpcError::new("torrent_session", e.to_string()))?;
-        Ok(Self {
-            session,
-            handles: Arc::new(Mutex::new(HashMap::new())),
-        })
+        Ok(Self { session })
     }
 
     pub async fn inspect(&self, src: &AddSource) -> Result<TorrentMetadata, IpcError> {
@@ -90,7 +85,7 @@ impl LiveBackend {
     pub async fn add(
         &self,
         src: &AddSource,
-        meta: &TorrentMetadata,
+        _meta: &TorrentMetadata,
         output: &Path,
         only_files: Option<Vec<usize>>,
         paused: bool,
@@ -110,10 +105,9 @@ impl LiveBackend {
             )
             .await
             .map_err(|e| IpcError::new("torrent_add", e.to_string()))?;
-        let handle = resp
-            .into_handle()
-            .ok_or_else(|| IpcError::new("torrent_add", "session returned no handle"))?;
-        self.handles.lock().insert(meta.infohash.clone(), handle);
+        if resp.into_handle().is_none() {
+            return Err(IpcError::new("torrent_add", "session returned no handle"));
+        }
         Ok(())
     }
 
@@ -134,13 +128,11 @@ impl LiveBackend {
     }
 
     pub async fn remove(&self, infohash: &str, delete_files: bool) -> Result<(), IpcError> {
-        let handle = self.handle(infohash)?;
+        let id = torrent_id(infohash)?;
         self.session
-            .delete(TorrentIdOrHash::Id(handle.id()), delete_files)
+            .delete(id, delete_files)
             .await
-            .map_err(|e| IpcError::new("torrent_remove", e.to_string()))?;
-        self.handles.lock().remove(infohash);
-        Ok(())
+            .map_err(|e| IpcError::new("torrent_remove", e.to_string()))
     }
 
     pub async fn set_files(&self, infohash: &str, selected: &[usize]) -> Result<(), IpcError> {
@@ -152,8 +144,12 @@ impl LiveBackend {
             .map_err(|e| IpcError::new("torrent_set_files", e.to_string()))
     }
 
+    pub fn contains(&self, infohash: &str) -> bool {
+        self.handle(infohash).is_ok()
+    }
+
     pub fn stats(&self, infohash: &str) -> Option<BackendStats> {
-        let handle = self.handles.lock().get(infohash)?.clone();
+        let handle = self.handle(infohash).ok()?;
         let s = handle.stats();
         let (download_bps, upload_bps, peers, seeds) = match &s.live {
             Some(l) => (
@@ -178,12 +174,16 @@ impl LiveBackend {
     }
 
     fn handle(&self, infohash: &str) -> Result<Handle, IpcError> {
-        self.handles
-            .lock()
-            .get(infohash)
-            .cloned()
-            .ok_or_else(|| IpcError::new("not_found", format!("torrent `{infohash}` is not live")))
+        self.session.get(torrent_id(infohash)?).ok_or_else(|| {
+            IpcError::new("not_found", format!("torrent `{infohash}` is not live"))
+        })
     }
+}
+
+fn torrent_id(infohash: &str) -> Result<TorrentIdOrHash, IpcError> {
+    TorrentIdOrHash::parse(infohash).map_err(|_| {
+        IpcError::new("not_found", format!("torrent `{infohash}` is not live"))
+    })
 }
 
 /// Reads the torrent source into an owned `AddTorrent` so no lifetime leaks out.

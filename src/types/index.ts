@@ -1,10 +1,6 @@
 import type { EntenPalette } from "@/utils/consts/palettes.ts";
 import type { ReactNode } from "react";
 
-export interface CommonComponentProps {
-	children?: ReactNode;
-}
-
 export interface ThemeProviderProps {
 	storageKey?: string;
 	children: ReactNode;

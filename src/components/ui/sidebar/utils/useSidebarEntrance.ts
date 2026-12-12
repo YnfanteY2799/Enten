@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import type { EntenPalette } from "@/utils/consts/palettes.ts";
 
-type Options = { reduce: boolean; inView: boolean; palette: EntenPalette; entrance: EntranceProp; animateOnMount: boolean };
+type Options = { reduce: boolean; inView: boolean; palette: EntenPalette; entrance: EntranceProp };
 
 type SidebarEntrance = {
 	entranceDone: boolean;
@@ -14,14 +14,14 @@ type SidebarEntrance = {
 };
 
 /** Resolves the sidebar entrance preset, its context value, and marks it done once the timeline has played. */
-export default function useSidebarEntrance({ entrance, animateOnMount, palette, reduce, inView }: Options): SidebarEntrance {
+export default function useSidebarEntrance({ entrance, palette, reduce, inView }: Options): SidebarEntrance {
 	// State
-	const [entranceDone, setEntranceDone] = useState<boolean>(!(animateOnMount && entrance !== "none"));
+	const [entranceDone, setEntranceDone] = useState<boolean>(entrance === "none");
 
 	// Constants
 	const resolvedEntrance = resolveEntrancePreset(entrance, palette);
 	const timing = getEntranceTiming(resolvedEntrance);
-	const entranceEnabled = resolvedEntrance !== "none" && animateOnMount;
+	const entranceEnabled = resolvedEntrance !== "none";
 	const entrancePhase = !entranceEnabled ? "none" : entranceDone ? "done" : inView ? "playing" : "pending";
 
 	// Memoized Constants

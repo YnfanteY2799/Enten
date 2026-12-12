@@ -16,23 +16,46 @@
 					"tokyo-jazz",
 					"tokyo-night",
 					"tokyo-jazz-night",
+					"frieren",
+					"frieren-night",
+					"journey",
+					"journey-night",
+					"akira",
+					"akira-night",
 				];
 				var prefs = null;
 				try {
 					prefs = JSON.parse(localStorage.getItem("enten.ui"));
 				} catch (e) {}
 				if (!prefs) {
-					var legacy = localStorage.getItem("appTheme") || localStorage.getItem("theme") || "light";
+					var legacy =
+						localStorage.getItem("appTheme") ||
+						localStorage.getItem("theme") ||
+						"light";
 					prefs = { base: legacy, palette: "shu", mode: "anime" };
 					localStorage.setItem("enten.ui", JSON.stringify(prefs));
 					localStorage.removeItem("appTheme");
 					localStorage.removeItem("theme");
 				}
 				var system = window.matchMedia("(prefers-color-scheme: dark)");
-				var isDark = prefs.base === "dark" || (prefs.base === "system" && system.matches);
+				var isDark =
+					prefs.base === "dark" || (prefs.base === "system" && system.matches);
 				root.classList.toggle("dark", isDark);
-				root.dataset.palette = PALETTES.indexOf(prefs.palette) >= 0 ? prefs.palette : "shu";
+				root.dataset.palette =
+					PALETTES.indexOf(prefs.palette) >= 0 ? prefs.palette : "shu";
 				root.dataset.mode = prefs.mode === "manga" ? "manga" : "anime";
+				if (prefs.oled) root.classList.add("oled");
+				var a11y = prefs.accessibility || {};
+				var scale = typeof a11y.textScale === "number" ? a11y.textScale : 1;
+				if (scale < 0.85) scale = 0.85;
+				if (scale > 1.6) scale = 1.6;
+				root.style.fontSize = scale * 100 + "%";
+				root.dataset.contrast =
+					a11y.contrast === "high" || a11y.contrast === "normal"
+						? a11y.contrast
+						: "system";
+				if (a11y.strongFocus) root.classList.add("strong-focus");
+				if (a11y.reduceTransparency) root.classList.add("reduce-transparency");
 				if (prefs.base === "system") {
 					system.addEventListener("change", function (e) {
 						root.classList.toggle("dark", e.matches);
@@ -44,7 +67,7 @@
 		<meta http-equiv="X-UA-Compatible" content="IE=edge" />
 		<link rel="icon" type="image/svg+xml" href="/vite.svg" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-		<title>Tauri + React + Typescript</title>
+		<title>Enten</title>
 	</head>
 
 	<body>

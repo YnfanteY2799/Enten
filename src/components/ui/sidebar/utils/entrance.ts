@@ -8,42 +8,43 @@ import type { Transition } from "motion/react";
 export type EntranceName = "subtle" | "ink" | "shoji" | "sakura-scatter" | "scene" | "katana" | "goo" | "neon" | "none";
 
 export type EntranceProp = "auto" | EntranceName;
+type CommonDelay = { delay: number; duration: number };
 
-export type EntranceTiming = {
-	plate: { delay: number; duration: number; x: number };
-	canvas: { delay: number; duration: number };
-	enso: { delay: number; duration: number };
-	mode: { delay: number; duration: number };
-	navStart: number;
-	navStagger: number;
-	navDuration: number;
-	navFromY: number;
-	badgeAfter: number;
-	badgePop: number;
-	hashira: { delay: number; duration: number };
-	season: { delay: number; duration: number };
-	transfer: { delay: number; duration: number };
-	footer: { delay: number; duration: number };
+type EntranceTiming = {
+	plate: CommonDelay & { x: number };
 	reduceDuration: number;
+	transfer: CommonDelay;
+	hashira: CommonDelay;
+	canvas: CommonDelay;
+	season: CommonDelay;
+	footer: CommonDelay;
+	navDuration: number;
+	badgeAfter: number;
+	navStagger: number;
+	enso: CommonDelay;
+	mode: CommonDelay;
+	navStart: number;
+	navFromY: number;
+	badgePop: number;
 	total: number;
 };
 
 const BASE: EntranceTiming = {
 	plate: { delay: 0, duration: 0.55, x: -16 },
+	transfer: { delay: 0.52, duration: 0.45 },
+	hashira: { delay: 0.68, duration: 0.42 },
+	season: { delay: 0.42, duration: 0.44 },
+	footer: { delay: 0.6, duration: 0.42 },
 	canvas: { delay: 0.12, duration: 0.5 },
 	enso: { delay: 0.08, duration: 0.52 },
 	mode: { delay: 0.16, duration: 0.45 },
-	navStart: 0.22,
-	navStagger: 0.07,
-	navDuration: 0.42,
-	navFromY: 14,
-	badgeAfter: 0.16,
-	badgePop: 0.4,
-	hashira: { delay: 0.68, duration: 0.42 },
-	season: { delay: 0.42, duration: 0.44 },
-	transfer: { delay: 0.52, duration: 0.45 },
-	footer: { delay: 0.6, duration: 0.42 },
 	reduceDuration: 0.2,
+	navDuration: 0.42,
+	badgeAfter: 0.16,
+	navStagger: 0.07,
+	navStart: 0.22,
+	badgePop: 0.4,
+	navFromY: 14,
 	total: 0.88,
 };
 
@@ -51,43 +52,47 @@ function timing(partial: Partial<EntranceTiming> & { total: number }): EntranceT
 	return { ...BASE, ...partial, plate: { ...BASE.plate, ...(partial.plate ?? {}) } };
 }
 
-export const ENTRANCE_PRESETS: Record<Exclude<EntranceName, "none" | "scene">, EntranceTiming> = {
+const ENTRANCE_PRESETS: Record<Exclude<EntranceName, "none" | "scene">, EntranceTiming> = {
 	subtle: BASE,
 	ink: timing({
 		plate: { delay: 0, duration: 0.62, x: -8 },
+		transfer: { delay: 0.56, duration: 0.48 },
+		hashira: { delay: 0.72, duration: 0.45 },
+		season: { delay: 0.46, duration: 0.48 },
+		footer: { delay: 0.64, duration: 0.44 },
 		canvas: { delay: 0.1, duration: 0.55 },
 		enso: { delay: 0.12, duration: 0.62 },
 		mode: { delay: 0.22, duration: 0.48 },
-		navStart: 0.28,
 		navStagger: 0.075,
 		navDuration: 0.5,
-		navFromY: 10,
 		badgeAfter: 0.18,
-		hashira: { delay: 0.72, duration: 0.45 },
-		season: { delay: 0.46, duration: 0.48 },
-		transfer: { delay: 0.56, duration: 0.48 },
-		footer: { delay: 0.64, duration: 0.44 },
+		navStart: 0.28,
+		navFromY: 10,
 		total: 0.92,
 	}),
 	shoji: timing({
 		plate: { delay: 0, duration: 0.7, x: -72 },
-		canvas: { delay: 0.16, duration: 0.55 },
-		enso: { delay: 0.2, duration: 0.5 },
-		mode: { delay: 0.26, duration: 0.48 },
-		navStart: 0.3,
-		navStagger: 0.08,
-		navDuration: 0.48,
-		navFromY: 0,
-		badgeAfter: 0.16,
-		hashira: { delay: 0.74, duration: 0.42 },
-		season: { delay: 0.5, duration: 0.45 },
 		transfer: { delay: 0.58, duration: 0.46 },
+		hashira: { delay: 0.74, duration: 0.42 },
 		footer: { delay: 0.66, duration: 0.44 },
+		canvas: { delay: 0.16, duration: 0.55 },
+		season: { delay: 0.5, duration: 0.45 },
+		mode: { delay: 0.26, duration: 0.48 },
+		enso: { delay: 0.2, duration: 0.5 },
+		navDuration: 0.48,
+		badgeAfter: 0.16,
+		navStagger: 0.08,
+		navStart: 0.3,
+		navFromY: 0,
 		total: 0.94,
 	}),
 	"sakura-scatter": timing({
 		plate: { delay: 0, duration: 0.55, x: 0 },
+		transfer: { delay: 0.52, duration: 0.5 },
+		footer: { delay: 0.62, duration: 0.48 },
+		hashira: { delay: 0.7, duration: 0.45 },
 		canvas: { delay: 0.04, duration: 0.6 },
+		season: { delay: 0.36, duration: 0.5 },
 		enso: { delay: 0.1, duration: 0.55 },
 		mode: { delay: 0.2, duration: 0.5 },
 		navStart: 0.2,
@@ -95,26 +100,22 @@ export const ENTRANCE_PRESETS: Record<Exclude<EntranceName, "none" | "scene">, E
 		navDuration: 0.62,
 		navFromY: -24,
 		badgeAfter: 0.18,
-		hashira: { delay: 0.7, duration: 0.45 },
-		season: { delay: 0.36, duration: 0.5 },
-		transfer: { delay: 0.52, duration: 0.5 },
-		footer: { delay: 0.62, duration: 0.48 },
 		total: 0.92,
 	}),
 	katana: timing({
 		plate: { delay: 0, duration: 0.42, x: 0 },
+		transfer: { delay: 0.48, duration: 0.4 },
+		hashira: { delay: 0.62, duration: 0.36 },
 		canvas: { delay: 0.12, duration: 0.45 },
+		footer: { delay: 0.54, duration: 0.4 },
+		season: { delay: 0.4, duration: 0.4 },
 		enso: { delay: 0.18, duration: 0.4 },
 		mode: { delay: 0.24, duration: 0.4 },
-		navStart: 0.3,
-		navStagger: 0.06,
 		navDuration: 0.42,
-		navFromY: -10,
+		navStagger: 0.06,
 		badgeAfter: 0.14,
-		hashira: { delay: 0.62, duration: 0.36 },
-		season: { delay: 0.4, duration: 0.4 },
-		transfer: { delay: 0.48, duration: 0.4 },
-		footer: { delay: 0.54, duration: 0.4 },
+		navStart: 0.3,
+		navFromY: -10,
 		total: 0.82,
 	}),
 	goo: timing({
@@ -152,25 +153,27 @@ export const ENTRANCE_PRESETS: Record<Exclude<EntranceName, "none" | "scene">, E
 };
 
 /** @deprecated Use `getEntranceTiming("subtle")`. Kept as the default (subtle) table. */
-export const ENTRANCE = ENTRANCE_PRESETS.subtle;
-
-export const ENTRANCE_NAMES: Array<Exclude<EntranceName, "scene" | "none">> = ["subtle", "ink", "shoji", "sakura-scatter", "katana", "goo", "neon"];
-
-export const PALETTE_ENTRANCE: Record<EntenPalette, Exclude<EntranceName, "auto" | "none" | "scene">> = {
+const PALETTE_ENTRANCE: Record<EntenPalette, Exclude<EntranceName, "auto" | "none" | "scene">> = {
 	shu: "ink",
-	ai: "subtle",
-	matcha: "shoji",
-	sakura: "sakura-scatter",
-	kinzumi: "katana",
 	jazz: "goo",
-	"jazz-night": "neon",
+	ai: "subtle",
 	tokyo: "katana",
+	matcha: "shoji",
+	akira: "katana",
+	journey: "shoji",
+	kinzumi: "katana",
+	frieren: "subtle",
 	"tokyo-jazz": "ink",
+	"jazz-night": "neon",
+	"akira-night": "neon",
 	"tokyo-night": "neon",
+	"journey-night": "ink",
+	sakura: "sakura-scatter",
+	"frieren-night": "subtle",
 	"tokyo-jazz-night": "neon",
 };
 
-export function normalizeEntrance(name: EntranceName): Exclude<EntranceName, "scene"> {
+function normalizeEntrance(name: EntranceName): Exclude<EntranceName, "scene"> {
 	return name === "scene" ? "sakura-scatter" : name;
 }
 
@@ -183,18 +186,18 @@ export function getEntranceTiming(name: EntranceName): EntranceTiming {
 	return id === "none" ? { ...ENTRANCE_PRESETS.subtle, total: 0 } : ENTRANCE_PRESETS[id];
 }
 
-export type EntranceRole = "plate" | "canvas" | "header" | "mode" | "nav" | "hashira" | "season" | "transfer" | "footer" | "label";
+type EntranceRole = "plate" | "canvas" | "header" | "mode" | "nav" | "hashira" | "season" | "transfer" | "footer" | "label";
 
-export type EnterFrom = {
-	x?: number;
-	y?: number;
+type EnterFrom = {
 	blur?: boolean | number;
-	rotate?: number;
-	scale?: number;
-	scaleX?: number;
-	skewX?: number;
 	clipPath?: string;
 	opacity?: number;
+	scaleX?: number;
+	rotate?: number;
+	scale?: number;
+	skewX?: number;
+	x?: number;
+	y?: number;
 };
 
 export type EntranceState = {
@@ -225,7 +228,7 @@ export function useEntrance(): EntranceState {
 	return useContext(EntranceContext);
 }
 
-export function enterHidden(reduce: boolean, from: EnterFrom = {}): Record<string, number | string> {
+function enterHidden(reduce: boolean, from: EnterFrom = {}): Record<string, number | string> {
 	if (reduce) return { opacity: 0 };
 	const next: Record<string, number | string> = { opacity: typeof from.opacity === "number" ? from.opacity : 0 };
 	if (typeof from.x === "number") next.x = from.x;
@@ -237,7 +240,7 @@ export function enterHidden(reduce: boolean, from: EnterFrom = {}): Record<strin
 	return next;
 }
 
-export function enterVisible(from: EnterFrom = {}): Record<string, number | string> {
+function enterVisible(from: EnterFrom = {}): Record<string, number | string> {
 	const next: Record<string, number | string> = { opacity: 1 };
 	if (typeof from.x === "number") next.x = 0;
 	if (typeof from.y === "number") next.y = 0;
@@ -253,7 +256,7 @@ export function enterTransition(delay: number, duration: number, reduce: boolean
 	return spring ? { type: "spring", stiffness: 280, damping: 20, mass: 0.9, delay } : { duration, ease: EASE_OUT, delay };
 }
 
-export function fromForRole(preset: Exclude<EntranceName, "scene">, role: EntranceRole, timing: EntranceTiming, index = 0): EnterFrom {
+function fromForRole(preset: Exclude<EntranceName, "scene">, role: EntranceRole, timing: EntranceTiming, index = 0): EnterFrom {
 	switch (preset) {
 		case "none":
 			return {};
@@ -323,7 +326,7 @@ function reduceSettled(from: EnterFrom): Record<string, number | string> {
 	};
 }
 
-export function useEnterProps(
+function useEnterProps(
 	delay: number,
 	duration: number,
 	from: EnterFrom = {},

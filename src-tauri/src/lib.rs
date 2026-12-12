@@ -5,6 +5,7 @@ pub mod engine;
 pub mod error;
 pub mod keychain;
 pub mod parse;
+pub mod safety;
 pub mod settings;
 pub mod sources;
 
@@ -71,6 +72,9 @@ pub fn run() {
             commands::intake_list,
             commands::intake_reject,
             commands::intake_confirm,
+            commands::safety_evaluate,
+            commands::safety_scan,
+            commands::safety_events,
         ])
         .setup(|app| {
             let dir = app.path().app_data_dir()?;

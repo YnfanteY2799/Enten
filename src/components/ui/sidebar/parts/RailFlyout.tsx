@@ -56,6 +56,7 @@ export default function RailFlyout({ flyout, data, season, instant = false, onEn
 					transition={calm ? FLYOUT_FADE : { ...FLYOUT_SPRING, opacity: FLYOUT_FADE }}
 					exit={calm ? { opacity: 0, transition: FLYOUT_EXIT } : { opacity: 0, scale: 0.97, x: -4, transition: FLYOUT_EXIT }}
 					style={{ top: flyout.top, left: flyout.left, borderRadius: 16, transformOrigin: `0px ${String(flyout.originY - flyout.top)}px` }}
+					data-enten-glass="flyout"
 					className={cn("fixed z-60 overflow-hidden text-popover-foreground", flyout.item.flyout === "transfer-detail" ? "w-80" : "w-72", FLYOUT_GLASS)}
 				>
 					<m.div layout={calm ? false : "position"}>

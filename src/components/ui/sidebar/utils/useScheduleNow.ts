@@ -1,5 +1,5 @@
 import { scheduleNow, type ScheduleNow } from "./schedule.ts";
-import { useSidebarSession } from "./sidebarPlaceholders.ts";
+import { useSessionStore } from "@/stores/sessionStore.ts";
 import { useEffect, useState } from "react";
 
 const TICK_MS = 30_000;
@@ -10,7 +10,7 @@ export default function useScheduleNow(): ScheduleNow {
 	const [now, setNow] = useState<Date>(() => new Date());
 
 	// Hooks
-	const cells = useSidebarSession((state) => state.schedule);
+	const cells = useSessionStore((state) => state.schedule);
 
 	// Functions
 	function tick(): () => void {

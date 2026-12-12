@@ -4,8 +4,7 @@
 //! launch and single-instance secondary args while running, (b) a watched drop
 //! folder. Each candidate becomes a pending `intake_items` row and an
 //! `enten:intake` event; the Add sheet (UI, later) confirms it through the normal
-//! `torrent_add` path. Safety (F31, M05) is deliberately NOT called here — it
-//! hooks in at the inspect → add seam once it exists.
+//! `torrent_add` path. Safety Check runs inside `add`, not here.
 //!
 //! ponytail: OS scheme / file-association registration is a stub
 //! ([`sync_os_handlers`]); it lands with `tauri-plugin-deep-link` + bundle
@@ -28,6 +27,7 @@ use tracing::warn;
 use super::TorrentEngine;
 use super::magnet;
 use super::types::AddSource;
+use crate::safety::TrustFlags;
 use crate::db::{Db, Priority};
 use crate::error::IpcError;
 use crate::settings::{Settings, SettingsStore};
@@ -376,7 +376,13 @@ async fn run_poller(
                     },
                 });
                 for p in ready {
-                    process_file(&engine, &app, &db, &p, action, after_add).await;
+                    // A metadata fetch must not freeze the debounce loop.
+                    let engine = engine.clone();
+                    let app = app.clone();
+                    let db = db.clone();
+                    tauri::async_runtime::spawn(async move {
+                        process_file(&engine, &app, &db, &p, action, after_add).await;
+                    });
                 }
             }
         }
@@ -410,7 +416,7 @@ async fn process_file(
             let max_active = read_max_active(app).await;
             let (magnet, torrent_path) = source_args(&source);
             match engine
-                .add(Some(app), db, max_active, magnet, torrent_path, None)
+                .add(Some(app), db, max_active, magnet, torrent_path, None, TrustFlags::default())
                 .await
             {
                 Ok(_) => {
@@ -757,7 +763,9 @@ impl TorrentEngine {
             )
         })?;
         let (magnet, torrent_path) = source_args(&pending.source);
-        let torrent = self.add(app, db, max_active, magnet, torrent_path, None).await?;
+        let torrent = self
+            .add(app, db, max_active, magnet, torrent_path, None, TrustFlags::default())
+            .await?;
         set_status(db, id, IntakeStatus::Added).await?;
         self.intake.pending.lock().remove(&id);
         if let Some(file) = pending.origin_file {

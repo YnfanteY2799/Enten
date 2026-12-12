@@ -3,14 +3,16 @@
    <html class="dark" data-mode="anime|manga"> picks the theme and the mode. */
 /* Enten · shadcn/ui tokens for Tailwind CSS v4
    Palettes: 朱 shu (default), 藍 ai, 抹茶 matcha, 桜 sakura, 金墨 kinzumi,
-   Jazz, Jazz Night, Tokyo, Tokyo Jazz, Tokyo Night, Tokyo Jazz Night.
-   Apply on <html>: class="dark" (or not), data-mode="anime|manga", data-palette="shu|ai|matcha|sakura|kinzumi|jazz|jazz-night|tokyo|tokyo-jazz|tokyo-night|tokyo-jazz-night".
+   Jazz, Jazz Night, Tokyo, Tokyo Jazz, Tokyo Night, Tokyo Jazz Night,
+   葬送 Frieren, 夜葬送 Frieren Night, 旅路 Journey, 夜旅路 Journey Night, アキラ Akira, 夜アキラ Akira Night.
+   Apply on <html>: class="dark" (or not), data-mode="anime|manga", data-palette="shu|ai|matcha|sakura|kinzumi|jazz|jazz-night|tokyo|tokyo-jazz|tokyo-night|tokyo-jazz-night|frieren|frieren-night|journey|journey-night|akira|akira-night", plus class="dark oled" for true black.
    Do NOT import tw-animate-css. Motion is handled by motion/react.
-   Load fonts here via @fontsource: Inter Variable, Shippori Mincho. */
+   Load fonts here via @fontsource: M PLUS 1 Variable, M PLUS 1 Code Variable, Shippori Mincho. */
 
 @import "tailwindcss";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/inter";
+@import "@fontsource-variable/m-plus-1";
+@import "@fontsource-variable/m-plus-1-code";
 @import "@fontsource/shippori-mincho/400.css";
 @import "@fontsource/shippori-mincho/500.css";
 @import "@fontsource/shippori-mincho/600.css";
@@ -798,6 +800,411 @@
 	color-scheme: dark;
 }
 
+/* 葬送 Frieren v2 · silver hair, lilac robes, eye-green ink, gold trim (RC-07; replaces the RC-06 values).
+   Dark: the meteor-shower night — deep blue-violet, mint and starlight gold. */
+[data-palette="frieren"] {
+	--background: #f1eff6;
+	--foreground: #1b1a2a;
+	--card: #fdfcff;
+	--card-foreground: #1b1a2a;
+	--popover: #fdfcff;
+	--popover-foreground: #1b1a2a;
+	--anime: #256a57;
+	--anime-foreground: #f2fbf7;
+	--manga: #80600f;
+	--manga-foreground: #fffaee;
+	--muted-foreground: #5a5670;
+	--secondary: #e5e0f0;
+	--secondary-foreground: #1b1a2a;
+	--muted: #e8e4f1;
+	--accent: #e8e4f1;
+	--accent-foreground: #1b1a2a;
+	--border: #dad5e7;
+	--input: #cdc6de;
+	--ring: #1b1a2a;
+	--sidebar: #ebe7f4;
+	--sidebar-foreground: #1b1a2a;
+	--sidebar-accent: #e5e0f0;
+	--sidebar-accent-foreground: #1b1a2a;
+	--sidebar-border: #dad5e7;
+	--sidebar-ring: #1b1a2a;
+	--paper: #f8f7fb;
+	--gold: #9a7a2e;
+	color-scheme: light;
+}
+.dark[data-palette="frieren"],
+[data-palette="frieren"].dark {
+	--background: #0a0c1b;
+	--foreground: #ebe8f6;
+	--card: #141831;
+	--card-foreground: #ebe8f6;
+	--popover: #191e3a;
+	--popover-foreground: #ebe8f6;
+	--anime: #8fdcc4;
+	--anime-foreground: #04140f;
+	--manga: #efcd74;
+	--manga-foreground: #1a1406;
+	--muted-foreground: #a9abcb;
+	--secondary: #1b2040;
+	--secondary-foreground: #ebe8f6;
+	--muted: #151a33;
+	--accent: #151a33;
+	--accent-foreground: #ebe8f6;
+	--border: #252a48;
+	--input: #2e3456;
+	--ring: #ebe8f6;
+	--sidebar: #0d1022;
+	--sidebar-foreground: #ebe8f6;
+	--sidebar-accent: #1b2040;
+	--sidebar-accent-foreground: #ebe8f6;
+	--sidebar-border: #252a48;
+	--sidebar-ring: #ebe8f6;
+	--paper: #0d1022;
+	--gold: #efcd74;
+	color-scheme: dark;
+}
+
+/* 旅路 Journey · sky blue, meadow green, warm earth & sunset (RC-07). Light: the road between villages —
+   sky-blue anime ink, meadow-green surfaces, packed-earth paper, sunset manga ink. Dark: the campfire night. */
+[data-palette="journey"] {
+	--background: #f1f0e6;
+	--foreground: #1d2a22;
+	--card: #fdfcf6;
+	--card-foreground: #1d2a22;
+	--popover: #fdfcf6;
+	--popover-foreground: #1d2a22;
+	--anime: #245f8c;
+	--anime-foreground: #f2f8fd;
+	--manga: #a3441b;
+	--manga-foreground: #fff6ef;
+	--muted-foreground: #59614f;
+	--secondary: #e2e9d6;
+	--secondary-foreground: #1d2a22;
+	--muted: #e7e5d7;
+	--accent: #e7e5d7;
+	--accent-foreground: #1d2a22;
+	--border: #d9d6c4;
+	--input: #cac7b2;
+	--ring: #1d2a22;
+	--sidebar: #e8ecdd;
+	--sidebar-foreground: #1d2a22;
+	--sidebar-accent: #e2e9d6;
+	--sidebar-accent-foreground: #1d2a22;
+	--sidebar-border: #d9d6c4;
+	--sidebar-ring: #1d2a22;
+	--paper: #f7f6ee;
+	--gold: #a3441b;
+	color-scheme: light;
+}
+.dark[data-palette="journey"],
+[data-palette="journey"].dark {
+	--background: #0f1416;
+	--foreground: #ece7da;
+	--card: #182023;
+	--card-foreground: #ece7da;
+	--popover: #1d2629;
+	--popover-foreground: #ece7da;
+	--anime: #8ec5ef;
+	--anime-foreground: #06121c;
+	--manga: #f2a374;
+	--manga-foreground: #2a1206;
+	--muted-foreground: #a9ae9f;
+	--secondary: #1b2a22;
+	--secondary-foreground: #ece7da;
+	--muted: #172024;
+	--accent: #172024;
+	--accent-foreground: #ece7da;
+	--border: #263236;
+	--input: #304044;
+	--ring: #ece7da;
+	--sidebar: #12181a;
+	--sidebar-foreground: #ece7da;
+	--sidebar-accent: #1b2a22;
+	--sidebar-accent-foreground: #ece7da;
+	--sidebar-border: #263236;
+	--sidebar-ring: #ece7da;
+	--paper: #12181a;
+	--gold: #f2a374;
+	color-scheme: dark;
+}
+
+/* 夜葬送 Frieren Night · Blue hour, moonlight, lilac flower fields (RC-08). */
+[data-palette="frieren-night"] {
+	--background: #e8ebf2;
+	--foreground: #121a2b;
+	--card: #f5f7fb;
+	--card-foreground: #121a2b;
+	--popover: #f5f7fb;
+	--popover-foreground: #121a2b;
+	--anime: #3a4fa3;
+	--anime-foreground: #f4f6ff;
+	--manga: #6b4e9b;
+	--manga-foreground: #fbf8ff;
+	--muted-foreground: #4f5a70;
+	--secondary: #dde3ef;
+	--secondary-foreground: #121a2b;
+	--muted: #dde2ec;
+	--accent: #dde2ec;
+	--accent-foreground: #121a2b;
+	--border: #d0d7e4;
+	--input: #c3cbdb;
+	--ring: #121a2b;
+	--sidebar: #e1e6ef;
+	--sidebar-foreground: #121a2b;
+	--sidebar-accent: #dde3ef;
+	--sidebar-accent-foreground: #121a2b;
+	--sidebar-border: #d0d7e4;
+	--sidebar-ring: #121a2b;
+	--paper: #eef0f6;
+	--gold: #6b4e9b;
+	color-scheme: light;
+}
+.dark[data-palette="frieren-night"],
+[data-palette="frieren-night"].dark {
+	--background: #070d14;
+	--foreground: #e6eef5;
+	--card: #101a24;
+	--card-foreground: #e6eef5;
+	--popover: #15202c;
+	--popover-foreground: #e6eef5;
+	--anime: #9fb8ff;
+	--anime-foreground: #070c1c;
+	--manga: #c9a7f2;
+	--manga-foreground: #150a22;
+	--muted-foreground: #9fb0c2;
+	--secondary: #142230;
+	--secondary-foreground: #e6eef5;
+	--muted: #0f1922;
+	--accent: #0f1922;
+	--accent-foreground: #e6eef5;
+	--border: #1d2b38;
+	--input: #263646;
+	--ring: #e6eef5;
+	--sidebar: #0a1119;
+	--sidebar-foreground: #e6eef5;
+	--sidebar-accent: #142230;
+	--sidebar-accent-foreground: #e6eef5;
+	--sidebar-border: #1d2b38;
+	--sidebar-ring: #e6eef5;
+	--paper: #0a1119;
+	--gold: #c9a7f2;
+	color-scheme: dark;
+}
+
+/* 夜旅路 Journey Night · Dusk road, lantern amber, Milky Way (RC-08). */
+[data-palette="journey-night"] {
+	--background: #efe9e4;
+	--foreground: #221a24;
+	--card: #faf6f2;
+	--card-foreground: #221a24;
+	--popover: #faf6f2;
+	--popover-foreground: #221a24;
+	--anime: #2f4f86;
+	--anime-foreground: #f3f6fc;
+	--manga: #b04a1a;
+	--manga-foreground: #fff5ee;
+	--muted-foreground: #5f5260;
+	--secondary: #e5dde0;
+	--secondary-foreground: #221a24;
+	--muted: #e6ddd6;
+	--accent: #e6ddd6;
+	--accent-foreground: #221a24;
+	--border: #dbd0ca;
+	--input: #cfc2bb;
+	--ring: #221a24;
+	--sidebar: #ebe3dd;
+	--sidebar-foreground: #221a24;
+	--sidebar-accent: #e5dde0;
+	--sidebar-accent-foreground: #221a24;
+	--sidebar-border: #dbd0ca;
+	--sidebar-ring: #221a24;
+	--paper: #f4efea;
+	--gold: #b04a1a;
+	color-scheme: light;
+}
+.dark[data-palette="journey-night"],
+[data-palette="journey-night"].dark {
+	--background: #0c0f1c;
+	--foreground: #efe8dc;
+	--card: #151a2c;
+	--card-foreground: #efe8dc;
+	--popover: #1a2034;
+	--popover-foreground: #efe8dc;
+	--anime: #ffb45e;
+	--anime-foreground: #1c1004;
+	--manga: #7fd1c9;
+	--manga-foreground: #04161a;
+	--muted-foreground: #b0aa9e;
+	--secondary: #1a2033;
+	--secondary-foreground: #efe8dc;
+	--muted: #141a2a;
+	--accent: #141a2a;
+	--accent-foreground: #efe8dc;
+	--border: #242a3f;
+	--input: #2e354c;
+	--ring: #efe8dc;
+	--sidebar: #0f1322;
+	--sidebar-foreground: #efe8dc;
+	--sidebar-accent: #1a2033;
+	--sidebar-accent-foreground: #efe8dc;
+	--sidebar-border: #242a3f;
+	--sidebar-ring: #efe8dc;
+	--paper: #0f1322;
+	--gold: #7fd1c9;
+	color-scheme: dark;
+}
+
+/* アキラ Akira · Kaneda red, concrete greys & Neo-Tokyo navy (RC-08). */
+[data-palette="akira"] {
+	--background: #ebe9e5;
+	--foreground: #141416;
+	--card: #f6f5f2;
+	--card-foreground: #141416;
+	--popover: #f6f5f2;
+	--popover-foreground: #141416;
+	--anime: #c1121f;
+	--anime-foreground: #ffffff;
+	--manga: #1e2a44;
+	--manga-foreground: #f6f5f2;
+	--muted-foreground: #57544f;
+	--secondary: #e1ded8;
+	--secondary-foreground: #141416;
+	--muted: #dfdcd6;
+	--accent: #dfdcd6;
+	--accent-foreground: #141416;
+	--border: #d2cec7;
+	--input: #c8c3bb;
+	--ring: #141416;
+	--sidebar: #e5e2dd;
+	--sidebar-foreground: #141416;
+	--sidebar-accent: #e1ded8;
+	--sidebar-accent-foreground: #141416;
+	--sidebar-border: #d2cec7;
+	--sidebar-ring: #141416;
+	--paper: #f0eeea;
+	--gold: #1e2a44;
+	color-scheme: light;
+}
+.dark[data-palette="akira"],
+[data-palette="akira"].dark {
+	--background: #121214;
+	--foreground: #ecebe8;
+	--card: #1b1b20;
+	--card-foreground: #ecebe8;
+	--popover: #202026;
+	--popover-foreground: #ecebe8;
+	--anime: #ff3b3b;
+	--anime-foreground: #160606;
+	--manga: #d9d6cf;
+	--manga-foreground: #141416;
+	--muted-foreground: #a9a7a2;
+	--secondary: #26262c;
+	--secondary-foreground: #ecebe8;
+	--muted: #222228;
+	--accent: #222228;
+	--accent-foreground: #ecebe8;
+	--border: #2c2c33;
+	--input: #36363e;
+	--ring: #ecebe8;
+	--sidebar: #151518;
+	--sidebar-foreground: #ecebe8;
+	--sidebar-accent: #26262c;
+	--sidebar-accent-foreground: #ecebe8;
+	--sidebar-border: #2c2c33;
+	--sidebar-ring: #ecebe8;
+	--paper: #16161a;
+	--gold: #d9d6cf;
+	color-scheme: dark;
+}
+
+/* 夜アキラ Akira Night · Neon red & cyan over Neo-Tokyo smog (RC-08). */
+[data-palette="akira-night"] {
+	--background: #e9e7ef;
+	--foreground: #13121c;
+	--card: #f4f3f8;
+	--card-foreground: #13121c;
+	--popover: #f4f3f8;
+	--popover-foreground: #13121c;
+	--anime: #c8102e;
+	--anime-foreground: #ffffff;
+	--manga: #006d77;
+	--manga-foreground: #ffffff;
+	--muted-foreground: #55526a;
+	--secondary: #dfdce8;
+	--secondary-foreground: #13121c;
+	--muted: #dddbe6;
+	--accent: #dddbe6;
+	--accent-foreground: #13121c;
+	--border: #d0ccdc;
+	--input: #c5c0d4;
+	--ring: #13121c;
+	--sidebar: #e3e0eb;
+	--sidebar-foreground: #13121c;
+	--sidebar-accent: #dfdce8;
+	--sidebar-accent-foreground: #13121c;
+	--sidebar-border: #d0ccdc;
+	--sidebar-ring: #13121c;
+	--paper: #eeedf3;
+	--gold: #006d77;
+	color-scheme: light;
+}
+.dark[data-palette="akira-night"],
+[data-palette="akira-night"].dark {
+	--background: #0b0a12;
+	--foreground: #ece9f5;
+	--card: #14121f;
+	--card-foreground: #ece9f5;
+	--popover: #191726;
+	--popover-foreground: #ece9f5;
+	--anime: #ff2e4d;
+	--anime-foreground: #12040a;
+	--manga: #3ee6f0;
+	--manga-foreground: #04161a;
+	--muted-foreground: #a6a1bf;
+	--secondary: #1f1c30;
+	--secondary-foreground: #ece9f5;
+	--muted: #1a1828;
+	--accent: #1a1828;
+	--accent-foreground: #ece9f5;
+	--border: #26223a;
+	--input: #302b46;
+	--ring: #ece9f5;
+	--sidebar: #0e0c17;
+	--sidebar-foreground: #ece9f5;
+	--sidebar-accent: #1f1c30;
+	--sidebar-accent-foreground: #ece9f5;
+	--sidebar-border: #26223a;
+	--sidebar-ring: #ece9f5;
+	--paper: #0f0e18;
+	--gold: #3ee6f0;
+	color-scheme: dark;
+}
+
+/* F69 OLED / true black (RC-06). <html class="dark oled">. Page, paper and sidebar go to #000; surfaces keep a
+   trace of each palette (card 38%, popover 50%, muted 45%, border 70% of the dark value) so they still separate.
+   Text and mode colours are unchanged, so every AA pair still passes (see design/rc-08/contrast-rc8.md). */
+.dark.oled[data-palette="shu"] { --background: #000000; --paper: #000000; --sidebar: #000000; --card: #0b0a08; --popover: #100e0c; --muted: #0f0e0c; --accent: #11100e; --secondary: #151310; --sidebar-accent: #151310; --border: #1f1d19; --sidebar-border: #1f1d19; --input: #282620; }
+.dark.oled[data-palette="ai"] { --background: #000000; --paper: #000000; --sidebar: #000000; --card: #080a0f; --popover: #0c1016; --muted: #0b0e14; --accent: #0d1017; --secondary: #0f141c; --sidebar-accent: #0f141c; --border: #181e2a; --sidebar-border: #181e2a; --input: #202634; }
+.dark.oled[data-palette="matcha"] { --background: #000000; --paper: #000000; --sidebar: #000000; --card: #0a0b08; --popover: #0e100c; --muted: #0d0f0b; --accent: #10120d; --secondary: #131610; --sidebar-accent: #131610; --border: #1d2218; --sidebar-border: #1d2218; --input: #262c20; }
+.dark.oled[data-palette="sakura"] { --background: #000000; --paper: #000000; --sidebar: #000000; --card: #0c0a0b; --popover: #120e10; --muted: #100d0e; --accent: #130f11; --secondary: #171315; --sidebar-accent: #171315; --border: #231c1f; --sidebar-border: #231c1f; --input: #2d2528; }
+.dark.oled[data-palette="kinzumi"] { --background: #000000; --paper: #000000; --sidebar: #000000; --card: #080808; --popover: #0d0d0d; --muted: #0c0c0c; --accent: #0f0f0f; --secondary: #131313; --sidebar-accent: #131313; --border: #1d1d1d; --sidebar-border: #1d1d1d; --input: #262626; }
+.dark.oled[data-palette="jazz"] { --background: #000000; --paper: #000000; --sidebar: #000000; --card: #0b0906; --popover: #110e0a; --muted: #100d09; --accent: #130f0b; --secondary: #17120d; --sidebar-accent: #17120d; --border: #231c15; --sidebar-border: #231c15; --input: #2c231b; }
+.dark.oled[data-palette="jazz-night"] { --background: #000000; --paper: #000000; --sidebar: #000000; --card: #07090e; --popover: #0b0e16; --muted: #090d13; --accent: #0c0f17; --secondary: #0e131c; --sidebar-accent: #0e131c; --border: #181d2a; --sidebar-border: #181d2a; --input: #202636; }
+.dark.oled[data-palette="tokyo"] { --background: #000000; --paper: #000000; --sidebar: #000000; --card: #0b0b0d; --popover: #101113; --muted: #0e0e10; --accent: #101113; --secondary: #141518; --sidebar-accent: #141518; --border: #1f2024; --sidebar-border: #1f2024; --input: #282a2f; }
+.dark.oled[data-palette="tokyo-jazz"] { --background: #000000; --paper: #000000; --sidebar: #000000; --card: #0b0a0e; --popover: #111015; --muted: #0e0d13; --accent: #110f16; --secondary: #15131c; --sidebar-accent: #15131c; --border: #221f29; --sidebar-border: #221f29; --input: #2c2833; }
+.dark.oled[data-palette="tokyo-night"] { --background: #000000; --paper: #000000; --sidebar: #000000; --card: #070709; --popover: #0b0b0f; --muted: #09090d; --accent: #0c0c10; --secondary: #0e0e14; --sidebar-accent: #0e0e14; --border: #191922; --sidebar-border: #191922; --input: #22222d; }
+.dark.oled[data-palette="tokyo-jazz-night"] { --background: #000000; --paper: #000000; --sidebar: #000000; --card: #07080c; --popover: #0b0d12; --muted: #090b10; --accent: #0c0e16; --secondary: #0e121a; --sidebar-accent: #0e121a; --border: #191d29; --sidebar-border: #191d29; --input: #222733; }
+.dark.oled[data-palette="frieren"] { --background: #000000; --paper: #000000; --sidebar: #000000; --card: #080913; --popover: #0d0f1d; --muted: #090c17; --accent: #090c17; --secondary: #0f1223; --sidebar-accent: #0f1223; --border: #1a1d32; --sidebar-border: #1a1d32; --input: #232741; }
+.dark.oled[data-palette="journey"] { --background: #000000; --paper: #000000; --sidebar: #000000; --card: #090c0d; --popover: #0f1315; --muted: #0a0e10; --accent: #0a0e10; --secondary: #0f1713; --sidebar-accent: #0f1713; --border: #1b2326; --sidebar-border: #1b2326; --input: #243033; }
+.dark.oled[data-palette="frieren-night"] { --background: #000000; --paper: #000000; --sidebar: #000000; --card: #060a0e; --popover: #0a1016; --muted: #070b0f; --accent: #070b0f; --secondary: #0b131a; --sidebar-accent: #0b131a; --border: #141e27; --sidebar-border: #141e27; --input: #1c2834; }
+.dark.oled[data-palette="journey-night"] { --background: #000000; --paper: #000000; --sidebar: #000000; --card: #080a11; --popover: #0d101a; --muted: #090c13; --accent: #090c13; --secondary: #0e121c; --sidebar-accent: #0e121c; --border: #191d2c; --sidebar-border: #191d2c; --input: #222839; }
+.dark.oled[data-palette="akira"] { --background: #000000; --paper: #000000; --sidebar: #000000; --card: #0a0a0c; --popover: #101013; --muted: #0f0f12; --accent: #0f0f12; --secondary: #151518; --sidebar-accent: #151518; --border: #1f1f24; --sidebar-border: #1f1f24; --input: #28282e; }
+.dark.oled[data-palette="akira-night"] { --background: #000000; --paper: #000000; --sidebar: #000000; --card: #08070c; --popover: #0c0c13; --muted: #0c0b12; --accent: #0c0b12; --secondary: #110f1a; --sidebar-accent: #110f1a; --border: #1b1829; --sidebar-border: #1b1829; --input: #242034; }
+.dark.oled body { background: #000; }
+:where(.dark.oled) [data-ambient] {
+	opacity: 0.35;
+} /* key-art ambience dims so blacks stay black; :where keeps a11y reduce-transparency able to override */
+
 /* The Mode switch: one attribute re-colors the whole app */
 [data-mode="anime"] {
 	--primary: var(--anime);
@@ -809,9 +1216,9 @@
 }
 
 @theme inline {
-	--font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
+	--font-sans: "M PLUS 1 Variable", "M PLUS 1", system-ui, sans-serif;
 	--font-heading: "Shippori Mincho", "Yu Mincho", "Hiragino Mincho ProN", serif;
-	--font-mono: "JetBrains Mono", ui-monospace, monospace;
+	--font-mono: "M PLUS 1 Code Variable", "M PLUS 1 Code", ui-monospace, monospace;
 
 	--radius-sm: calc(var(--radius) - 4px);
 	--radius-md: calc(var(--radius) - 2px);
@@ -867,6 +1274,8 @@
 	html {
 		transition: --primary 700ms cubic-bezier(0.22, 1, 0.36, 1);
 		@apply font-sans;
+		--enten-focus-width: 1.5px;
+		--enten-focus-offset: 2px;
 	}
 	body {
 		@apply font-sans antialiased bg-background text-foreground;
@@ -879,5 +1288,94 @@
 	button:not(:disabled),
 	[role="button"]:not(:disabled) {
 		cursor: pointer;
+	}
+}
+
+/* F36 shell rules — dials from Settings → Appearance → Accessibility (`enten.ui` / `applyAccessibilityPrefs`). */
+
+/* High contrast: push body text toward ≥ 7:1 and harden borders / focus ink. */
+html[data-contrast="high"] {
+	--muted-foreground: color-mix(in oklab, var(--foreground) 70%, var(--muted-foreground));
+	--border: color-mix(in oklab, var(--foreground) 30%, var(--border));
+	--input: color-mix(in oklab, var(--foreground) 24%, var(--input));
+	--sidebar-border: color-mix(in oklab, var(--sidebar-foreground) 28%, var(--sidebar-border));
+	--ring: var(--foreground);
+	--sidebar-ring: var(--sidebar-foreground);
+}
+@media (prefers-contrast: more) {
+	html[data-contrast="system"] {
+		--muted-foreground: color-mix(in oklab, var(--foreground) 70%, var(--muted-foreground));
+		--border: color-mix(in oklab, var(--foreground) 30%, var(--border));
+		--input: color-mix(in oklab, var(--foreground) 24%, var(--input));
+		--sidebar-border: color-mix(in oklab, var(--sidebar-foreground) 28%, var(--sidebar-border));
+		--ring: var(--foreground);
+		--sidebar-ring: var(--sidebar-foreground);
+	}
+}
+
+/* Strong focus: thicker outline on interactive controls (stacks with component rings).
+   `data-enten-focus="off"` opts out — palette search / other chrome where a box is noise. */
+html.strong-focus {
+	--enten-focus-width: 3px;
+	--enten-focus-offset: 3px;
+}
+html.strong-focus :where(
+	a,
+	button,
+	input,
+	select,
+	textarea,
+	summary,
+	[role="button"],
+	[role="tab"],
+	[role="option"],
+	[role="menuitem"],
+	[role="switch"],
+	[role="radio"],
+	[role="checkbox"],
+	[tabindex]:not([tabindex="-1"])
+):focus-visible:not([data-enten-focus="off"]) {
+	outline: var(--enten-focus-width) solid color-mix(in oklab, var(--ring) 88%, transparent);
+	outline-offset: var(--enten-focus-offset);
+}
+
+/* Reduce transparency: kill glass blur; solid sidebar / flyout; quiet ambient.
+   Unlayered — beats Tailwind `@layer utilities` without `!important`. */
+html.reduce-transparency *,
+html.reduce-transparency *::before,
+html.reduce-transparency *::after {
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
+}
+html.reduce-transparency [data-enten-glass="plate"],
+html.reduce-transparency [data-enten-glass="read"] {
+	background: var(--sidebar);
+	-webkit-mask-image: none;
+	mask-image: none;
+}
+html.reduce-transparency [data-enten-glass="flyout"] {
+	background: var(--popover);
+}
+html.reduce-transparency [data-ambient] {
+	opacity: 0.1;
+}
+@media (prefers-reduced-transparency: reduce) {
+	html:not(.reduce-transparency) *,
+	html:not(.reduce-transparency) *::before,
+	html:not(.reduce-transparency) *::after {
+		-webkit-backdrop-filter: none;
+		backdrop-filter: none;
+	}
+	html:not(.reduce-transparency) [data-enten-glass="plate"],
+	html:not(.reduce-transparency) [data-enten-glass="read"] {
+		background: var(--sidebar);
+		-webkit-mask-image: none;
+		mask-image: none;
+	}
+	html:not(.reduce-transparency) [data-enten-glass="flyout"] {
+		background: var(--popover);
+	}
+	html:not(.reduce-transparency) [data-ambient] {
+		opacity: 0.1;
 	}
 }

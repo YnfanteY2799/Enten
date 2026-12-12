@@ -34,7 +34,7 @@ export function flyoutKanji(item: SidebarItemDef): string | undefined {
 }
 
 /** "2 downloading · 1 queued · 4.2 MB/s" (the speed after the schedule), or "Queue idle". */
-export function transferSummary(transfers: ReadonlyArray<Transfer>, schedule: ScheduleNow): string {
+function transferSummary(transfers: ReadonlyArray<Transfer>, schedule: ScheduleNow): string {
 	const totals = transferTotals(transfers);
 	const parts: Array<string> = [];
 	if (totals.active > 0) parts.push(`${String(totals.active)} downloading`);

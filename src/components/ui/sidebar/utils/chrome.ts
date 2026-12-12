@@ -2,8 +2,9 @@ import { EASE_OUT, DURATION, PRESS_SCALE } from "./motion.ts";
 
 /** Static (non-animated) Tailwind class strings for sidebar chrome. Motion handles every transition. */
 
+/** Uses `--enten-focus-*` so `.strong-focus` (F36) thickens the ring without per-control forks. */
 export const FOCUS_RING =
-	"outline-none focus-visible:outline focus-visible:outline-[1.5px] focus-visible:outline-offset-2 focus-visible:outline-[color-mix(in_oklab,var(--sidebar-ring)_75%,transparent)]";
+	"outline-none focus-visible:outline focus-visible:outline-[length:var(--enten-focus-width)] focus-visible:outline-offset-[var(--enten-focus-offset)] focus-visible:outline-[color-mix(in_oklab,var(--sidebar-ring)_75%,transparent)]";
 
 export const PLATE =
 	"pointer-events-none absolute inset-0 z-0 bg-[color-mix(in_oklab,var(--sidebar)_58%,transparent)] shadow-[inset_1px_0_0_color-mix(in_oklab,white_38%,transparent),inset_0_1px_0_color-mix(in_oklab,white_30%,transparent),inset_-1px_0_0_color-mix(in_oklab,black_8%,transparent)] dark:shadow-[inset_1px_0_0_color-mix(in_oklab,white_22%,transparent),inset_0_1px_0_color-mix(in_oklab,white_16%,transparent),inset_-1px_0_0_color-mix(in_oklab,black_8%,transparent)]";
@@ -35,9 +36,6 @@ export const SIDEBAR_ROOT =
 	"group/sidebar relative z-10 isolate flex h-full w-full shrink-0 flex-col overflow-hidden border-r border-[color-mix(in_oklab,var(--sidebar-border)_70%,white_14%)] bg-transparent text-sidebar-foreground";
 
 export const SIDEBAR_UI = "relative z-[4] flex h-full flex-col px-3 pt-5 pb-3";
-
-export const SIDEBAR_HEADER =
-	"mb-5 flex w-full items-center justify-between gap-2 group-data-[entrance-preset=shoji]/sidebar:origin-left group-data-[collapsed]/sidebar:flex-col group-data-[collapsed]/sidebar:items-center group-data-[collapsed]/sidebar:justify-start group-data-[collapsed]/sidebar:gap-3";
 
 export const BRAND =
 	"flex items-center gap-2.5 rounded-lg border-0 bg-transparent p-0 leading-none text-foreground [&_svg]:block group-data-[collapsed]/sidebar:grid group-data-[collapsed]/sidebar:size-10 group-data-[collapsed]/sidebar:place-items-center group-data-[collapsed]/sidebar:gap-0";
@@ -96,10 +94,11 @@ export const BADGE_NUM_WRAP = "relative grid h-4 min-w-[1ch] place-items-center 
 
 export const BADGE_NUM = "block leading-none tabular-nums";
 
+/** Compact rail sizes are rem so F36 text scale keeps the blob on the 動/画 cells. */
 export const MODE_TRACK =
-	"relative grid w-full grid-cols-2 overflow-hidden rounded-full box-border border border-[color-mix(in_oklab,var(--sidebar-border)_70%,white_14%)] bg-[color-mix(in_oklab,var(--foreground)_8%,color-mix(in_oklab,var(--sidebar)_36%,transparent))] p-1 shadow-[inset_0_1px_0_color-mix(in_oklab,white_30%,transparent)] dark:shadow-[inset_0_1px_0_color-mix(in_oklab,white_16%,transparent)] group-data-[compact]/mode:h-[72px] group-data-[compact]/mode:w-10 group-data-[compact]/mode:grid-cols-[32px] group-data-[compact]/mode:grid-rows-[32px_32px] group-data-[compact]/mode:justify-center group-data-[compact]/mode:justify-items-center group-data-[compact]/mode:p-[3px]";
+	"relative grid w-full grid-cols-2 overflow-hidden rounded-full box-border border border-[color-mix(in_oklab,var(--sidebar-border)_70%,white_14%)] bg-[color-mix(in_oklab,var(--foreground)_8%,color-mix(in_oklab,var(--sidebar)_36%,transparent))] p-1 shadow-[inset_0_1px_0_color-mix(in_oklab,white_30%,transparent)] dark:shadow-[inset_0_1px_0_color-mix(in_oklab,white_16%,transparent)] group-data-[compact]/mode:h-[4.5rem] group-data-[compact]/mode:w-10 group-data-[compact]/mode:grid-cols-[2rem] group-data-[compact]/mode:grid-rows-[2rem_2rem] group-data-[compact]/mode:justify-center group-data-[compact]/mode:justify-items-center group-data-[compact]/mode:p-[0.1875rem]";
 
-export const MODE_GOO = "pointer-events-none absolute inset-1 z-0 group-data-[compact]/mode:inset-[3px]";
+export const MODE_GOO = "pointer-events-none absolute inset-1 z-0 group-data-[compact]/mode:inset-[0.1875rem]";
 
 export const MODE_BLOB = "absolute top-0 left-0 h-full w-1/2 rounded-full bg-primary group-data-[compact]/mode:size-8";
 
@@ -111,7 +110,7 @@ export const SEASON_LABEL =
 
 export const RAIL_RULE = "mb-2 h-px w-6 bg-sidebar-border group-data-[collapsed]/sidebar:ml-[14px] group-data-[collapsed]/sidebar:mx-0";
 
-export const TAP = {
+const TAP = {
 	scale: PRESS_SCALE,
 	transition: { duration: DURATION.press, ease: EASE_OUT },
 } as const;

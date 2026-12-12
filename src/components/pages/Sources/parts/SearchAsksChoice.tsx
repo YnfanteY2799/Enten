@@ -1,6 +1,6 @@
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 
-import type { SearchAsks } from "../utils/types.ts";
+import type { SearchAsks } from "../utils/index.ts";
 import type { ReactNode } from "react";
 
 const SEARCH_ASKS_OPTIONS: Array<{ value: SearchAsks; label: string }> = [

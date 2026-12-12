@@ -4,12 +4,12 @@ import { useCollapseChrome } from "../utils/useCollapseMotion.ts";
 import { CommandIcon, GearSixIcon } from "@phosphor-icons/react";
 import SidebarIconButton from "./SidebarIconButton.tsx";
 import NotificationsBell from "./NotificationsBell.tsx";
-import ProfileSwitcher from "./ProfileSwitcher.tsx";
+import ProfileSwitcher from "@/components/session/parts/ProfileSwitcher.tsx";
 import TransferReadout from "./TransferReadout.tsx";
 import { m, type MotionStyle } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
-import { shortcutLabel } from "../utils/utils.ts";
-import IncognitoPill from "./IncognitoPill.tsx";
+import { pathForId, shortcutLabel } from "../utils/utils.ts";
+import IncognitoPill from "@/components/session/parts/IncognitoPill.tsx";
 import ThemeRollIcon from "./ThemeRollIcon.tsx";
 import LockButton from "./LockButton.tsx";
 
@@ -17,7 +17,7 @@ import type { SceneTheme } from "../../animated/backgrounds/seasonal/utils/types
 import type { Mode, SidebarData } from "../utils/utils.ts";
 import type { ReactNode, Ref } from "react";
 
-export type SidebarFooterProps = {
+type SidebarFooterProps = {
 	collapsed: boolean;
 	reduce: boolean;
 	fineHover: boolean;
@@ -28,9 +28,8 @@ export type SidebarFooterProps = {
 	activeId: string;
 	theme: "light" | "dark";
 	onThemeChange?: (theme: "light" | "dark") => void;
-	onNavigate: (id: string) => void;
 	onOpenPalette?: () => void;
-	readoutRef: Ref<HTMLButtonElement>;
+	readoutRef: Ref<HTMLAnchorElement>;
 	onHoverOpen: (id: string) => void;
 	closeFlyout: () => void;
 	seasonEnter: Record<string, unknown>;
@@ -60,7 +59,6 @@ export default function SidebarFooter(props: SidebarFooterProps): ReactNode {
 		activeId,
 		theme,
 		onThemeChange,
-		onNavigate,
 		onOpenPalette,
 		readoutRef,
 		onHoverOpen,
@@ -99,19 +97,19 @@ export default function SidebarFooter(props: SidebarFooterProps): ReactNode {
 					<TransferReadout
 						mode={mode}
 						collapsed={collapsed}
-						buttonRef={readoutRef}
+						linkRef={readoutRef}
 						transfers={data.transfers}
 						onCloseFlyout={(): void => closeFlyout()}
-						onClick={(): void => onNavigate("downloads")}
+						to={pathForId("downloads")}
 						onOpenFlyout={(): void => onHoverOpen("transfer-detail")}
 					/>
 				</m.div>
 
-				<ProfileSwitcher collapsed={collapsed} onNavigate={onNavigate} />
+				<ProfileSwitcher collapsed={collapsed} />
 
 				<m.div className={FOOTER} {...footerEnter}>
 					<div className={FOOTER_TOOLS}>
-						<SidebarIconButton label="Settings" active={activeId === "settings"} onClick={(): void => onNavigate("settings")}>
+						<SidebarIconButton label="Settings" active={activeId === "settings"} to={pathForId("settings")}>
 							<GearSixIcon weight={activeId === "settings" ? "fill" : "regular"} className="size-4.5" />
 						</SidebarIconButton>
 						{onThemeChange && (

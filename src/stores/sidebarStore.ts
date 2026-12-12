@@ -1,35 +1,8 @@
+import { readUiPrefs, syncSettingsPatch, writeUiPrefs } from "@/utils/uiPrefs.ts";
 import { create } from "zustand";
 
-import type { ScenePreference } from "@/components/ui/animated/backgrounds/seasonal/utils/types";
-import type { Hemisphere } from "@/components/ui/sidebar/utils/utils";
-
-const UI_KEY = "enten.ui";
-
-type UiSlice = { collapsed?: boolean; scene?: ScenePreference; hemisphere?: Hemisphere };
-
-function readUi(): UiSlice {
-	if (typeof localStorage === "undefined") return {};
-
-	try {
-		const raw = localStorage.getItem(UI_KEY);
-
-		if (!raw) return {};
-
-		return JSON.parse(raw) as UiSlice;
-	} catch {
-		return {};
-	}
-}
-
-function writeUi(patch: UiSlice): void {
-	if (typeof localStorage === "undefined") return;
-
-	try {
-		const prev = readUi();
-		localStorage.setItem(UI_KEY, JSON.stringify({ ...prev, ...patch }));
-		/* ignore quota / private mode */
-	} catch {}
-}
+import type { ScenePreference } from "@/components/ui/animated/backgrounds/seasonal/utils/types.ts";
+import type { Hemisphere } from "@/components/ui/sidebar/utils/utils.ts";
 
 export type SidebarUiState = {
 	collapsed: boolean;
@@ -43,24 +16,25 @@ export type SidebarUiState = {
 	setHemisphere: (hemisphere: Hemisphere) => void;
 };
 
-/** Shared UI state. Collapsed / scene / hemisphere persist in `enten.ui`. */
+/** Shared UI state. Collapsed / scene / hemisphere persist in `enten.ui` and sync sidebar to `settings.json`. */
 export const useSidebarStore = create<SidebarUiState>((set) => {
-	const saved = readUi();
+	const saved = readUiPrefs();
 	return {
 		scene: saved.scene ?? "auto",
 		collapsed: saved.collapsed === true,
 		hemisphere: saved.hemisphere === "south" ? "south" : "north",
 		hour: null,
 		setCollapsed: (collapsed: boolean): void => {
-			writeUi({ collapsed });
+			writeUiPrefs({ collapsed });
+			syncSettingsPatch({ sidebar: collapsed ? "collapsed" : "expanded" });
 			set({ collapsed });
 		},
 		setScene: (scene: ScenePreference): void => {
-			writeUi({ scene });
+			writeUiPrefs({ scene });
 			set({ scene });
 		},
 		setHemisphere: (hemisphere: Hemisphere): void => {
-			writeUi({ hemisphere });
+			writeUiPrefs({ hemisphere });
 			set({ hemisphere });
 		},
 		setHour: (hour: number | null): void => set({ hour }),

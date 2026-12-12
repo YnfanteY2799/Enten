@@ -1,0 +1,74 @@
+import { MOTION_DURATION, MOTION_EASE_EXIT, MOTION_EASE_OUT, REDUCED_FADE_ENTER, REDUCED_FADE_EXIT } from "@/components/ui/animated/shared/motion-presets.ts";
+
+import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Icon } from "@phosphor-icons/react";
+import type { Variants } from "motion/react";
+import { BookOpenIcon, GearSixIcon, HardDrivesIcon, InfoIcon, PaletteIcon, PlayCircleIcon, PlugsConnectedIcon, ShieldCheckIcon } from "@phosphor-icons/react";
+
+/** Settings groups shown in the sticky index (`#/Settings?g=<id>`). */
+export type SettingsGroupId = "general" | "appearance" | "sources" | "downloads" | "safety" | "playback" | "reader" | "about";
+
+export type SettingsGroup = {
+	id: SettingsGroupId;
+	/** ICU message id for the nav label. */
+	labelKey: string;
+	/** Kanji / short mark beside the pane title. */
+	mark: string;
+	/** ICU message id for the pane eyebrow. */
+	titleKey: string;
+	icon: Icon;
+	/** When set, the group only appears in that mode. */
+	mode?: Mode;
+};
+
+export const SETTINGS_GROUPS: ReadonlyArray<SettingsGroup> = [
+	{ id: "general", labelKey: "settings.nav.general", titleKey: "settings.general.title", mark: "一般", icon: GearSixIcon },
+	{ id: "appearance", labelKey: "settings.nav.appearance", titleKey: "settings.appearance.title", mark: "外見", icon: PaletteIcon },
+	{ id: "sources", labelKey: "settings.nav.sources", titleKey: "settings.sources.title", mark: "源", icon: PlugsConnectedIcon },
+	{ id: "downloads", labelKey: "settings.nav.downloads", titleKey: "settings.downloads.title", mark: "取得", icon: HardDrivesIcon },
+	{ id: "safety", labelKey: "settings.nav.safety", titleKey: "settings.safety.title", mark: "安全", icon: ShieldCheckIcon },
+	{ id: "playback", labelKey: "settings.nav.playback", titleKey: "settings.playback.title", mark: "再生", icon: PlayCircleIcon, mode: "anime" },
+	{ id: "reader", labelKey: "settings.nav.reader", titleKey: "settings.reader.title", mark: "読書", icon: BookOpenIcon, mode: "manga" },
+	{ id: "about", labelKey: "settings.nav.about", titleKey: "settings.about.title", mark: "情報", icon: InfoIcon },
+];
+
+const GROUP_IDS = new Set<string>(SETTINGS_GROUPS.map((group) => group.id));
+
+export function groupsForMode(mode: Mode): ReadonlyArray<SettingsGroup> {
+	return SETTINGS_GROUPS.filter((group) => group.mode === undefined || group.mode === mode);
+}
+
+export function isSettingsGroupId(value: string): value is SettingsGroupId {
+	return GROUP_IDS.has(value);
+}
+
+/** Resolve `?g=` against the mode-visible list; fall back to Appearance. */
+export function parseSettingsGroup(raw: string | null, mode: Mode): SettingsGroupId {
+	const visible = groupsForMode(mode);
+	if (raw && isSettingsGroupId(raw) && visible.some((group) => group.id === raw)) return raw;
+	return "appearance";
+}
+
+/** Directional pane swap — `custom` is travel sign (`1` down the nav, `-1` up). */
+export const SECTION_VARIANTS: Variants = {
+	enter: (direction: number) => ({
+		opacity: 0,
+		x: direction * 28,
+	}),
+	center: {
+		opacity: 1,
+		x: 0,
+		transition: { duration: MOTION_DURATION.enter, ease: MOTION_EASE_OUT },
+	},
+	exit: (direction: number) => ({
+		opacity: 0,
+		x: direction * -20,
+		transition: { duration: MOTION_DURATION.exit, ease: MOTION_EASE_EXIT },
+	}),
+};
+
+export const SECTION_REDUCED: Variants = {
+	enter: { opacity: 0 },
+	center: { opacity: 1, transition: REDUCED_FADE_ENTER },
+	exit: { opacity: 0, transition: REDUCED_FADE_EXIT },
+};

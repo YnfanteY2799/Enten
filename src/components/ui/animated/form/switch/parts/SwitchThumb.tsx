@@ -28,7 +28,7 @@ export function SwitchThumb({ checked, busy, squish, staticMotion, size, motion 
 			style={{ originX: checked ? 1 : 0, originY: 0.5 }}
 			transition={staticMotion ? motion.thumb : { x: motion.thumb, scaleX: motion.press, scaleY: motion.press }}
 			animate={{
-				x: checked ? metrics.travel : 0,
+				x: checked ? metrics.travel : "0rem",
 				scaleX: squish ? motion.squishX : 1,
 				scaleY: squish ? motion.squishY : 1,
 			}}

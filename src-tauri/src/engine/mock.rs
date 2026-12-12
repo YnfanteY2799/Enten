@@ -114,6 +114,10 @@ impl MockBackend {
         Ok(())
     }
 
+    pub fn contains(&self, infohash: &str) -> bool {
+        self.inner.lock().torrents.contains_key(infohash)
+    }
+
     pub fn stats(&self, infohash: &str) -> Option<BackendStats> {
         let inner = self.inner.lock();
         let t = inner.torrents.get(infohash)?;

@@ -6,8 +6,8 @@ const SIZE_PART = /^([\d.]+)\s*(KB|MB|GB|TB)$/i;
 const PROGRESS_LABEL = new RegExp(`^${SIZE_TOKEN}\\s+of\\s+${SIZE_TOKEN}$`, "i");
 const TO_MB: Record<string, number> = { KB: 1 / 1024, MB: 1, GB: 1024, TB: 1024 * 1024 };
 
-export type TransferTotals = { active: number; queued: number; paused: number; speed: number; pct: number };
-export type TransferTitleParts = { name: string; episode?: string };
+type TransferTotals = { active: number; queued: number; paused: number; speed: number; pct: number };
+type TransferTitleParts = { name: string; episode?: string };
 
 /** Split a title like "Frieren — S2E04" into the series name and episode tag. */
 export function splitTransferTitle(title: string): TransferTitleParts {
@@ -23,7 +23,7 @@ function parseMb(token: string): number | undefined {
 }
 
 /** Read "340 MB of 1.2 GB" into megabytes. Other labels (e.g. "Queued") yield nothing. */
-export function parseProgressLabel(label: string): { doneMb?: number; totalMb?: number } {
+function parseProgressLabel(label: string): { doneMb?: number; totalMb?: number } {
 	const match = label.match(PROGRESS_LABEL);
 	return !match ? {} : { doneMb: parseMb(match[1]), totalMb: parseMb(match[2]) };
 }
