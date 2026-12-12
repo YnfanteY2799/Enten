@@ -1,6 +1,6 @@
 import { m, useTransform, type MotionValue } from "motion/react";
 import type { ReactNode } from "react";
-import { toUrl, type EntenIconIds } from "./EntenIconDefs.tsx";
+import { toUrl, type EntenIconIds } from "../enten-icon-svg.ts";
 import { PALETTE } from "../art/palette.ts";
 import type { EntenArt } from "../enten-icon-art.ts";
 import type { EntenIconValues, RingValues, SlashValues } from "../enten-icon-values.ts";
