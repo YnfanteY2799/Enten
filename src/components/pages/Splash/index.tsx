@@ -111,8 +111,13 @@ export default function SplashPage(): ReactNode {
 	const mode = readMode();
 	const hold = searchParams.get("hold") === "1";
 
+	// Memoized Functions
+	const onAdvance = useEffectEvent((): void => {
+		advance();
+	});
+
 	// Functions
-	const advance = useEffectEvent((): void => {
+	function advance(): void {
 		if (hold || leavingRef.current) return;
 		leavingRef.current = true;
 		if (reduce) {
@@ -123,7 +128,7 @@ export default function SplashPage(): ReactNode {
 		window.setTimeout(() => {
 			void navigate(targetRef.current, { replace: true });
 		}, EXIT_FADE_MS);
-	});
+	}
 
 	// Effects
 	useEffect(() => {
@@ -141,7 +146,7 @@ export default function SplashPage(): ReactNode {
 		function onKeyDown(event: KeyboardEvent): void {
 			if (event.key === "Enter" || event.key === " " || event.key === "Escape") {
 				event.preventDefault();
-				advance();
+				onAdvance();
 			}
 		}
 		window.addEventListener("keydown", onKeyDown);
