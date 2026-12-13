@@ -49,6 +49,23 @@ function readRingBox(host: HTMLElement, value: Mode): RingBox | null {
 	return { x: item.offsetLeft, y: item.offsetTop, width: item.offsetWidth, height: item.offsetHeight };
 }
 
+function sameBox(a: RingBox, b: RingBox): boolean {
+	return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+}
+
+function sameBoxes(prev: Partial<Record<Mode, RingBox>>, next: Partial<Record<Mode, RingBox>>): boolean {
+	for (const option of OPTIONS) {
+		const a = prev[option.value];
+		const b = next[option.value];
+		if (a === undefined || b === undefined) {
+			if (a !== b) return false;
+			continue;
+		}
+		if (!sameBox(a, b)) return false;
+	}
+	return true;
+}
+
 /**
  * Setup step 1 — default mode. Two inked cards (動 / 画); writes the same `mode`
  * pref as Settings → General → Open Enten in (and the sidebar switch).
@@ -67,22 +84,28 @@ export default function ModeStep(): ReactNode {
 
 	// State
 	const [mode, setMode] = useState<Mode>(readMode);
-	const [box, setBox] = useState<RingBox | null>(null);
+	const [boxes, setBoxes] = useState<Partial<Record<Mode, RingBox>>>({});
 	const [ringReady, setRingReady] = useState<boolean>(false);
 
 	// Hooks
 	const reduce = Boolean(useReducedMotion());
 	const t = useT();
-	const applyRingBox = useEffectEvent((value: Mode): void => {
+	const measureBoxes = useEffectEvent((): void => {
 		const host = hostRef.current;
 		if (!host) return;
-		const next = readRingBox(host, value);
-		if (!next) return;
-		setBox((prev) => (prev && prev.x === next.x && prev.y === next.y && prev.width === next.width && prev.height === next.height ? prev : next));
+		const next: Partial<Record<Mode, RingBox>> = {};
+		for (const option of OPTIONS) {
+			const measured = readRingBox(host, option.value);
+			if (measured) next[option.value] = measured;
+		}
+		if (Object.keys(next).length === 0) return;
+		setBoxes((prev) => (sameBoxes(prev, next) ? prev : next));
+		setRingReady(true);
 	});
 
 	// Constants
 	const inkVar = mode === "manga" ? "var(--manga)" : "var(--anime)";
+	const box = boxes[mode] ?? null;
 
 	// Functions
 	function pick(next: Mode): void {
@@ -90,23 +113,15 @@ export default function ModeStep(): ReactNode {
 		writeMode(next);
 	}
 
-	// Dependant Hooks
-	const measureEvent = useEffectEvent((): void => {
-		applyRingBox(mode);
-	});
-
 	// Effects
 	useLayoutEffect(() => {
-		applyRingBox(mode);
-		setRingReady(true);
-	}, [mode]);
+		measureBoxes();
 
-	useLayoutEffect(() => {
 		const host = hostRef.current;
 		if (!host) return;
 
 		const resize = new ResizeObserver(() => {
-			measureEvent();
+			measureBoxes();
 		});
 		resize.observe(host);
 		for (const item of host.querySelectorAll("[data-mode-value]")) resize.observe(item);
@@ -139,11 +154,14 @@ export default function ModeStep(): ReactNode {
 					) : (
 						<m.span
 							aria-hidden
+							layout
 							initial={false}
-							animate={{ x: box.x, y: box.y, width: box.width, height: box.height }}
+							animate={{ x: box.x, y: box.y }}
 							transition={RING_TRANSITION}
 							className="pointer-events-none absolute top-0 left-0 z-10 rounded-2xl border-2"
 							style={{
+								width: box.width,
+								height: box.height,
 								borderColor: inkVar,
 								boxShadow: `0 0 0 1px color-mix(in oklab, ${inkVar} 40%, transparent)`,
 							}}
