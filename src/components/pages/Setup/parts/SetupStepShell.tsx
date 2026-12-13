@@ -1,14 +1,11 @@
 import useAutoHeight from "@/utils/hooks/useAutoHeight.ts";
-import { m, useReducedMotion } from "motion/react";
 import { useEffect, useRef, type ReactNode } from "react";
+import { m, useReducedMotion } from "motion/react";
 
 import type { Transition } from "motion/react";
 
-type SetupStepShellProps = {
-	/** Remeasure when the active step (or its body) changes. */
-	layoutKey: string | number;
-	children: ReactNode;
-};
+/** Remeasure when the active step (or its body) changes. */
+type SetupStepShellProps = { layoutKey: string | number; children: ReactNode };
 
 /**
  * Card body height — critically damped, a touch heavy. Interruptible on locale
@@ -48,10 +45,11 @@ export default function SetupStepShell({ layoutKey, children }: SetupStepShellPr
 		<div className="w-full">{children}</div>
 	) : (
 		<m.div
-			layout
 			initial={false}
-			style={{ height: target > 0 ? target : "auto" }}
-			transition={{ layout: SETUP_HEIGHT_SPRING }}
+			// One-shot measured accordion: real height (not layout/scale) so step copy does not squash.
+			// react-doctor-disable-next-line react-doctor/no-layout-property-animation
+			animate={{ height: target > 0 ? target : "auto" }}
+			transition={{ height: SETUP_HEIGHT_SPRING }}
 			className="w-full overflow-hidden"
 		>
 			<div ref={ref} className="w-full">
