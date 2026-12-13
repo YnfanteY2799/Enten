@@ -130,8 +130,24 @@ export default function WelcomeStep({ onRestored }: WelcomeStepProps): ReactNode
 			</div>
 
 			<div className="flex flex-col gap-2">
-				<input ref={restoreInputRef} type="file" accept=".enten-backup,.tachibk,.zip" className="sr-only" tabIndex={-1} onChange={onRestoreFile} />
-				<input ref={importInputRef} type="file" accept=".xml,.json,.csv,.tachibk" className="sr-only" tabIndex={-1} onChange={onImportFile} />
+				<input
+					ref={restoreInputRef}
+					type="file"
+					accept=".enten-backup,.tachibk,.zip"
+					className="sr-only"
+					tabIndex={-1}
+					aria-label={t("setup.welcome.restoreAction")}
+					onChange={onRestoreFile}
+				/>
+				<input
+					ref={importInputRef}
+					type="file"
+					accept=".xml,.json,.csv,.tachibk"
+					className="sr-only"
+					tabIndex={-1}
+					aria-label={t("setup.welcome.importList")}
+					onChange={onImportFile}
+				/>
 				<button
 					type="button"
 					disabled={busy !== null}
