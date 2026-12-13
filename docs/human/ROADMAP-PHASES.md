@@ -8,7 +8,7 @@
 1. **Local-first and no Enten server** never bends (SPEC §20). Every optional network call is in the ledger (`polished-features.md` §3) and off by default.
 2. **Nothing in the MVP waits for Polished.** Only the three MVP additions below are pulled in.
 3. **Dependencies decide order**, then value. Features that need the built-in player (F37) cannot start before it.
-4. **Schema-heavy first.** Household profiles (F63) rewrites per-user queries, so it goes first in Polished, before more per-user tables appear.
+4. ~~**Schema-heavy first.** Household profiles (F63)~~ Withdrawn in v1.12 (D-55): Enten is single-user, so no table carries a `profile_id` and there is nothing to schedule first.
 5. **Design before code.** RC-08 (`design/rc-08/`; RC-07 where unchanged) is the prototype for F1–F79 (RC-06 / RC-05 for screens it did not change). Build each arc to those screens, in the same visual language; don't redesign mid-flight.
 
 ---
@@ -51,7 +51,7 @@ flowchart LR
     F36b[F36 a11y finish]
   end
   subgraph P1[Polished 1.0]
-    F63[F63 profiles]
+    F63[F63 withdrawn]
     F54[F54 relation map]
     F53[F53 link-up]
     F55[F55 characters]
@@ -105,7 +105,6 @@ flowchart LR
   F15 --> F52
   F46 -.-> F43
   F46 -.-> F54
-  F63 -.->|"profile_id on new tables"| P1
   SDK[source SDK + stable manifests, v1.x arc 4] --> F58
   F14[F14 sources]:::m --> F58
   classDef m fill:#eee,stroke:#999;
@@ -172,7 +171,7 @@ Arc 7 grows from ≈ 11 d to ≈ 6.5 wk with F73, F77 and F78; if that turns out
 
 - **Search redesign** (F1/F2/F67/F70, design only; MVP M09): question hero, match hero, grouped releases, filters drawer. ≈ 1 d.
 - **F33 Require lock** (MVP M14 with Security): Rust lock state, Argon2id + keychain, idle and session-lock events, PIN pad with backoff, Windows Hello / Touch ID / BiometricPrompt, recovery through the OS. ≈ 2 d.
-- **F63 Profiles** (Polished, Arc 11, unchanged): `profiles` + `profile_id` migration, Who's watching, editor, kids limits in queries, per-profile keychain entries and look. ≈ 4 d (was L).
+- ~~**F63 Profiles**~~ **Withdrawn in v1.12 (D-55).** Nothing to build; the estimate is gone.
 - **F80 Music** (new, Polished Arc 11 next to F75 / F55): AnimeThemes.moe client (opt-in), chapter and audio-match detection, More → Music, teaser, player hand-off. ≈ 2 d.
 - **F81 Theme playlists** (new, Polished Arc 11 after F80): tables, page, reorder, auto-playlists, `.m3u` export. ≈ 2 d.
 
@@ -186,11 +185,45 @@ Arc 7 grows from ≈ 11 d to ≈ 6.5 wk with F73, F77 and F78; if that turns out
 - **F86 per-source sheet:** language and quality preferences are MVP (they feed result ranking); preferred groups, polite rate and the permission summary are Polished (the summary needs F65's manifest permissions). ≈ 2 d.
 - **F87 Move titles, F88 Share your list (Polished):** ≈ 1.5 d together; F87 needs a per-source title match call (`sources_match_titles`).
 
+### 4.8 Added in docs v1.10 (RC-14, 12 Dec 2026)
+
+- **F90 Setup → Lock** (MVP, Milestone 06b): optional PIN in Setup; 7 steps. ≈ 0.5 d on top of the Setup shell.
+- **F92 Lock settings** (MVP, Milestone 06b): Settings → Security and Devices, `lock_*` commands, Argon2id in the keychain, wrong-try pause in Rust, OS events for minimise / session lock, opaque curtain. ≈ 3 d.
+- ~~**F91 Profile screen**~~ **Withdrawn in v1.12 (D-55).** Removing the repo's profile placeholder is ≈ 0.5 d inside 06b.
+
+### 4.9 Added in docs v1.11 (RC-15, 12 Dec 2026)
+
+Order after M06: **06b → 06c → 04b → 07** (D-52). No migration for F93–F108, and none for the lock or sync (v1.12: no `0007_profiles`, no `0008_profile_sync`; the next migration number goes to the next feature that really needs one).
+
+| F | Feature | Phase | Milestone | Size |
+|---|---|---|---|---|
+| F93 | VPN guard (formalises `bindInterface` / `killSwitch`) | MVP | 04b | ≈ 1.5 d |
+| F94 | Connection check | v1.x | 07 | ≈ 1.5 d |
+| F95 | Stalled release swap | v1.x | 07 | ≈ 1.5 d |
+| F96 | Peer blocklists | v1.x | 04b | ≈ 1 d |
+| F97 | Tray icon + close-to-tray | MVP | 06c | ≈ 1.5 d |
+| F98 | When downloads finish | v1.x | 06c | ≈ 1 d |
+| F99 | OS media controls | v1.x | 06c (OS) + 18 (player) | ≈ 1 d |
+| F100 | Proxy (SOCKS5 / HTTP) | v1.x | 04b | ≈ 1.5 d |
+| F101 | Laptop & metered rules (supersedes `pauseOnMetered`) | v1.x | 04b | ≈ 1 d |
+| F102 | Disk guard (part of F21) | MVP | 04b | ≈ 0.5 d |
+| F103 | Seeding end action (part of F82) | MVP | 04b | ≈ 0.5 d |
+| F104 | Import from qBittorrent | v1.x | 07 | ≈ 1.5 d |
+| F105 | Start with the system | MVP | 06c | ≈ 0.5 d |
+| F106 | Clipboard magnets (opt-in) | v1.x | 06c | ≈ 0.5 d |
+| F107 | Global shortcuts | v1.x | 06c | ≈ 0.5 d |
+| F108 | Anime4K upscaling | Polished | 18 | ≈ 2 d |
+| F109 | The road so far: hover + four layouts (v1.13) | v1.x | 20 | ≈ 2 d |
+| F110 | Recap story, nine cards (v1.13) | v1.x | 20 | ≈ 4 d |
+| F111 | Recap share image (v1.13) | Polished | 20 | ≈ 1 d |
+
+Also in v1.11: kids profiles removed (D-48). v1.12 (D-55) removed profiles altogether; accessibility, download folder, Home layout and sync are plain app-wide data (the ≈ 1.5 d + ≈ 1 d of per-profile work in v1.11 is gone).
+
 ## 5. Polished 1.0 arcs, in order
 
 | Arc | Name | Features | Needs | Size |
 |---|---|---|---|---|
-| **10 · 第十章** | **Many Hands** | **F63** household profiles | the MVP schema; do it before any other per-user table lands | L ≈ 6.5 wk |
+| ~~**10 · 第十章**~~ | ~~**Many Hands**~~ | ~~**F63** household profiles~~ withdrawn in v1.12 (D-55) | n/a | 0 |
 | **11 · 第十一章** | **Know Your Shelf** (metadata and local intelligence; no player needed) | **F54** relation map → **F75** watch order → **F53** link-up, **F74** season planner (with F28), **F55** characters & voice actors, **F48** season/movie alerts, **F28** chart + trailers + `.ics`, **F46** spoiler shield, **F51** time estimates + catch-up plan, **F52** journal, **F57** recommendations (after F54 and F38) | F2, F7, F15, F38 | 6 M + 3 S + F28 ≈ 18 wk |
 | **12 · 第十二章** | **On Screen** | **F44** subtitles, **F42** skip, **F27** canon-only + **F76** skip filler, **F43** next-up (both modes), **F45** capture → **F56** discover, **F47** watch party last | **F37**, F26, F25 | ≈ 20 wk |
 | **13 · 第十三章** | **Reader Craft** (can run in parallel with 11 or 12) | **F8** modes/auto-detect, **F7** volume covers, **F49** image tools, **F50** bookmarks | F8 | ≈ 7 wk |
@@ -198,7 +231,7 @@ Arc 7 grows from ≈ 11 d to ≈ 6.5 wk with F73, F77 and F78; if that turns out
 | **15 · 第十五章** | **Open Workshop II: Create Source** | **F58** builder | stable manifests, `enten-source validate`, F14 | L ≈ 6.5 wk |
 
 **Why this order**
-- Arc 10 first: profiles touch every query; paying that cost once, early, avoids reworking later tables.
+- Arc 10 (profiles) was withdrawn in v1.12 (D-55); the arcs keep their numbers.
 - Arc 11 next: biggest value for watchers and readers, needs nothing but AniList and the MVP.
 - Arc 12 needs the v1.x player; it is the arc people will feel most.
 - Arc 13 is independent and small, so it fills gaps (or runs alongside).
@@ -211,7 +244,6 @@ gantt
     dateFormat  YYYY-MM-DD
     axisFormat  %b %y
     section Foundations
-    10 Many Hands (profiles)        :a10, 2028-01-03, 46d
     section Metadata & intelligence
     11 Know Your Shelf              :a11, after a10, 126d
     section Player features
@@ -226,7 +258,7 @@ gantt
 
 ## 6. Biggest risks to the schedule
 
-1. **F63** touches every per-user query; if it slips, everything behind it slips.
+1. ~~F63 touches every per-user query~~ Withdrawn in v1.12 (D-55): no per-user query layer.
 2. **AniList** is currently degraded to 30 requests/minute and forbids mass collection; arc 11 leans on it (batched, cached, on-demand).
 3. **libmpv + FFmpeg licensing** (LGPL builds only) gates arc 12.
 4. **F47 watch party** needs relay infrastructure the user must provide or accept (default: ask).

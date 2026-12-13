@@ -2,7 +2,23 @@
 
 *An ensō (a circle drawn in one brush stroke) with a vermilion point in the middle. The circle is the loop of following a series; the point is the new episode or chapter that just landed.*
 
-> **Version 1.9 · design RC-13 (F1–F89, each with a clickable screen) · Dec 9, 2026 · owner: Yassett Jimenez**
+> **Version 1.13 · design RC-17 (F1–F111, each with a clickable screen; F63 and F91 withdrawn) · Dec 12, 2026 · owner: Yassett Jimenez**
+
+> v1.13 (12 Dec), design RC-17:
+> - **The road so far comes alive.** Hover a cover on Stats (or tap it on a phone) and the road fills up to it, its neighbours lift, its month gets a brush underline, a little card tells you episodes or chapters, hours, your score and whether it's still airing, and an ink circle is brushed around the stop. Four layouts: **Road**, **Mountain path** (great on a phone), **Seasons** and **Constellation** (by genre).
+> - **Recap.** *Recap 2026* plays your year as nine full-screen cards, Wrapped-style: hours, the show that kept you company, your genre, your busiest month, your longest binge, what kind of watcher you were, your road, and a summary you can save as an image. Tap or use the arrow keys, hold to pause. Anime and manga each get their own; nothing is uploaded.
+
+> v1.12 (12 Dec), design RC-16:
+> - **Enten is a single-user app.** No profiles, no "Who's watching", no Profile screen, no household. Accessibility, the download folders, Home layout, sync, look and preferences are simply yours.
+> - **The app lock stays**, as an optional 4-digit PIN (Setup now has a *Lock* step instead of *You*). Settings gets **Devices** (phone remote, remote engines) where *Household* was.
+> - **Connection check is passive:** the port counts as reachable when other peers have connected to you; Enten never asks a website to test it.
+> - **Disk guard reserve is yours to set** in Settings → Downloads (default 15 GB, 5 to 500). `Ctrl+Alt+E` and `Ctrl+Alt+P` are the confirmed global shortcuts.
+
+> v1.11 (12 Dec), design RC-15 (the profile parts below were withdrawn in v1.12):
+> - **16 new features (F93–F108):** a **VPN guard** that pauses everything if your VPN drops, a one-button **connection check**, a **stalled release swap**, **peer blocklists**, a **proxy**, **laptop and metered rules**, a **disk guard**, a choice of what happens when **sharing ends**, **import from qBittorrent**, a **tray icon**, **start with the system**, an action **when downloads finish**, **clipboard magnets** (opt-in), **global shortcuts**, **media keys** and **Anime4K**.
+> - **No kids profiles.** Every profile sees everything.
+> - **Per profile:** accessibility, download folder, Home layout and sync. A new profile starts with a copy of the owner's accessibility and folders; deleting a profile never deletes its files.
+> - Page transitions only slide and fade.
 
 > v1.9 (9 Dec), no new screens:
 > - **You can add a source from a file.** Pick or drag a `.enten`, a `.json`, a shared list or a repository file onto the Sources page. You always see what it is, who signed it and which sites it may reach before it installs.
@@ -24,7 +40,7 @@
 
 > v1.6 (4 Dec):
 > - **Search** asks a question first ("What are you in the mood to watch?"), with your recent and saved searches as sentences and your Plan list beside them. Results lead with the series and a sentence about what's out there; releases are grouped beneath, and filters sit in a drawer.
-> - **Require lock** and **Profiles** now work in the prototype: set a PIN, lock now or after idle, unlock with the pad, the keyboard or Windows Hello, and use "Forgot PIN". Create kids or separate profiles; switching changes the library, history, follows, Continue and the theme.
+> - **Require lock** works in the prototype: set a PIN, lock now or after idle, unlock with the pad, the keyboard or Windows Hello, and use "Forgot PIN". (v1.6 also had profiles; they were withdrawn in v1.12.)
 > - **New: Music (F80):** openings, endings and soundtrack on every anime series, with "Jump to OP in E5" for themes already in your files.
 > - **New: Theme playlists (F81):** your own opening/ending playlists, auto-playlists, shuffle/repeat and .m3u export.
 >
@@ -188,7 +204,7 @@ Spring: stiffness 320, damping 34; instant under reduced motion. Deep link `?sid
 
 | # | Screen | The one main thing you do | Notes |
 |---|---|---|---|
-| S0–S5 | **Setup** | Continue → Open Enten | Over the koi-pond background |
+| S0–S6 | **Setup** | Continue → Open Enten | Over the koi-pond background |
 | 00 | **Splash** | (wait 3 s) | Ink smoke, an ensō drawn in one stroke |
 | 01 | **Home** | Resume / Read the spotlight; Customize | Per-mode board of blocks: spotlight, continue, new from following, latest from a source you added, recently downloaded, airing today. You add, remove and reorder them. |
 | 02 | **Search** | Get a release | Asks all your sources at once, merges duplicates, has source chips |
@@ -219,14 +235,15 @@ The prototype uses a hash router with deep links for every state (e.g. `#/source
 
 ## 6. First run (Setup)
 
-> **TL;DR** Six friendly steps over a night-time koi pond: welcome → pick a default mode → folders → look → sources (optional!) → done. Every step can be skipped, and you can rerun it from Settings.
+> **TL;DR** Seven friendly steps over a night-time koi pond: welcome → pick a default mode → folders → look → you (your profile and the lock) → sources (optional!) → done (v1.10). Every step can be skipped, and you can rerun it from Settings.
 
 1. **ようこそ, welcome.** The ensō draws itself. Pick **English or Español** (the whole flow switches at once). There's also a "Restore from backup" link.
 2. **Default mode:** Anime or Manga.
 3. **Folders:** one for anime, one for manga.
 4. **Look:** Light / Dark / System + the 17 palettes, applied live to the whole app.
-5. **Sources (optional):** add a repository, paste a feed (with a live test), import a Mihon / Aniyomi backup, or "Skip for now".
-6. **Done:** a summary (language, mode, look, folders, sources), then Home with everything applied.
+5. **Lock (v1.12; was *You* in v1.10–v1.11):** whether Enten locks: None or a 4-digit PIN, typed twice. There is no name, colour or "other people" switch (Enten is single-user, D-55). Nothing locks while Setup runs.
+6. **Sources (optional):** add a repository, paste a feed (with a live test), import a Mihon / Aniyomi backup, or "Skip for now".
+7. **Done:** a summary (language, mode, look, folders, lock, sources), then Home with everything applied.
 
 Back and Continue never lose what you picked, and a reload brings you back to the same step. On a phone the card scrolls, so nothing is ever cut off.
 
@@ -234,7 +251,7 @@ The pond (koi circling; frogs hop in when the mouse sits still and scatter when 
 
 <details><summary>The nerdy details</summary>
 
-The card is LISS `FormStepper` (custom strategy, blur animation, segmented indicator) at 540 px. The slot API has `idleDelayMs`, `paused`, `reducedMotion`, `density` and `safeArea`. Setup works fully offline. Technical: §3.5, §6.6, F16.
+The card (540 px) uses Enten's own light step pattern rather than the LISS `FormStepper`, which was too heavy for seven simple steps (D-41): a progress rail, the card height springing between steps, opacity and slide only (no blur). The slot API has `idleDelayMs`, `paused`, `reducedMotion`, `density` and `safeArea`. Setup works fully offline. Technical: §3.5, §6.6, F16.
 </details>
 
 ---
@@ -535,7 +552,7 @@ The six newer palettes (Jazz and the Tokyo family) also have a matching animated
 - The colour tokens are registered with `@property`, so a palette, base or mode change cross-fades the whole UI over 700 ms.
 - Art palettes are extracted from the banner and cover at build time (later: when a series is added).
 - Ambient layers: art wash → palette mesh → veil → grain → pointer parallax.
-- **LISS components used:** Tabs, ActionSwap, NumberTicker, Button, Dialog, CommandPalette, Input, Checkbox, Accordion, FormStepper, GridReveal, Avatar, Skeleton, Loader, TextShimmer, Tooltip, Sortable, Popover. Their behaviour is unchanged.
+- **LISS components used:** Tabs, ActionSwap, NumberTicker, Button, Dialog, CommandPalette, Input, Checkbox, Accordion, GridReveal, Avatar, Skeleton, Loader, TextShimmer, Tooltip, Sortable, Popover. Their behaviour is unchanged.
 - Hex values and the motion timing table: technical §16.
 </details>
 
@@ -633,11 +650,26 @@ There's a strict Tauri capability allowlist (fs is scoped to the library roots +
 **The app itself**
 - [ ] **F10 Notifications** · **F11 Settings** (18 groups, incl. Security & privacy) · **F13 Keyboard** (⌘K, J/K, ⌘B)
 - [ ] **F12 Theming + mode:** Light/Dark/System × 11 palettes × 2 mode inks, all AA
-- [ ] **F16 Setup:** six skippable steps, EN/ES, restore from backup, Mihon import, keeps your choices on Back and reload, run again
+- [ ] **F90 Setup → Lock:** lock None / PIN (v1.12: no name or profile)
+- ~~**F91 Profile screen**~~ withdrawn in v1.12 (D-55)
+- [ ] **F92 Lock settings:** Settings → Security and Devices, triggers, wrong-try pause, honest forgot, one 18+ switch
+- [ ] **F93 VPN guard:** pick the VPN adapter; if it drops, every download pauses at once and resumes when it's back (v1.11, Milestone 04b)
+- [ ] **F97 Tray icon:** speed, Pause all, when-done and Airing today from the tray; close keeps Enten running (v1.11, Milestone 06c)
+- [ ] **F102 Disk guard:** keep N GB free (you choose, default 15 GB); a download that would cross it waits and says why (v1.11, Milestone 04b)
+- [ ] **F103 When sharing ends:** pause or remove at the ratio/time goal, keep seeding private trackers (v1.11, Milestone 04b)
+- [ ] **F105 Start with the system:** optional, can start in the tray (v1.11, Milestone 06c)
+- [ ] **F16 Setup:** seven skippable steps (Welcome, Mode, Folders, Look, Lock, Sources, Ready), EN/ES, restore from backup, Mihon import, keeps your choices on Back and reload, run again
 - [ ] **F17 Collapsible sidebar:** rail, tooltips, ⌘/Ctrl+B, remembered
 - [ ] **F22 Self-update + logs:** signed Tauri updates, redacted log export
 - [ ] **F23 Languages:** English + Español, ICU messages
 - [ ] **F24 Android:** SAF storage, foreground service, Android 15 limits
+
+**Added in docs v1.11 (RC-15, 12 Dec 2026; v1.x unless marked above)**
+- [ ] **F94 Connection check** (one button: internet, VPN, whether peers can reach you, DHT, trackers, one plain diagnosis; passive, no website asked) · **F95 Stalled release swap** (same episode, Safety-checked, ask first) · **F104 Import from qBittorrent** (keeps files and seeding) — Milestone 07
+- [ ] **F96 Peer blocklists** · **F100 Proxy** (SOCKS5 / HTTP, fail-closed) · **F101 Laptop & metered** (battery and metered rules) — Milestone 04b
+- [ ] **F98 When downloads finish** (nothing / sleep / shut down / quit, 60 s countdown) · **F99 OS media controls** (media keys, system panel, incognito-safe) · **F106 Clipboard magnets** (opt-in) · **F107 Global shortcuts** — Milestone 06c (F99's player half in M18)
+- [ ] **F108 Anime4K upscaling** (built-in player, Polished) — Milestone 18
+- Kids profiles are gone (D-48); see `DECISIONS.md` D-48…D-54.
 
 ### The polished version (approved, after the MVP)
 
@@ -646,6 +678,7 @@ There's a strict Tauri capability allowlist (fs is scoped to the library roots +
 **v1.x (Season 2)**
 - [ ] **F37 Built-in player** (L): plays inside Enten, remembers audio and subtitles per series
 - [ ] **F38 Stats + yearly recap** (M): your year in anime / manga as a card you can save, made on your computer
+- [ ] **F109 The road so far, alive** (S): hover-aware road with four layouts · **F110 Recap story** (M): nine animated cards · **F111 Recap image** (Polished, XS) — all Milestone 20
 - [ ] **F39 Collections, tags, custom lists** (M): "comfort rewatch", "with friends"
 - [ ] **F40 Duplicate cleanup** (M): keep the best quality, free the rest
 - [ ] **F41 Phone remote over Wi-Fi** (L)
@@ -683,7 +716,7 @@ There's a strict Tauri capability allowlist (fs is scoped to the library roots +
 - [ ] **F60 Repair** (S): re-fetch only the files that went missing
 - [ ] **F61 Efficient filing** (M): hardlinks or reflinks, so one file lives in two places for free
 - [ ] **F62 Remote engine / seedbox** (L): your own qBittorrent, Transmission or home server does the downloading
-- [ ] **F63 Household profiles** (L): two people, one library, separate progress
+- ~~**F63 Household profiles**~~ withdrawn in v1.12: Enten is a single-user app
 
 **Added in v1.1 (3 Dec 2026)**
 - [ ] **F67 Your Plan to Watch / Read** (S, MVP): your list on Search, in your own order, with priority and *start the next one*
@@ -706,12 +739,12 @@ There's a strict Tauri capability allowlist (fs is scoped to the library roots +
 - [ ] **F79 Direct source on the series page** (S, v1.x): torrents or your JKAnime source, host links, progress inline
 - [ ] **Themes:** Frieren v2 and Journey 旅路 (light, dark and OLED)
 - [ ] **F80 Music** (M, Polished): openings, endings and OST on each anime series; play what's in your files, jump to the OP; AnimeThemes.moe if you opt in
-- [ ] **F81 Theme playlists** (M, Polished): your own OP/ED playlists, auto-playlists, shuffle/repeat, .m3u export, per profile
+- [ ] **F81 Theme playlists** (M, Polished): your own OP/ED playlists, auto-playlists, shuffle/repeat, .m3u export
 - [ ] **F82 Download controls on the Downloads page** (M, MVP): limits, pause all, the schedule as a sentence with a quick override, only-while-idle, a Download settings sheet that edits the same settings as Settings (with Undo), a queue you can order, and per-transfer options
 - [ ] **F83 Source health** (M, MVP): last check, speed, how often it answers, last error, Check / Check all, Try a search on one source
 - [ ] **F84 Source order and Search asks** (S, MVP): drag order, all-at-once or in-order search, Always ask
 - [ ] **F85 Repositories: look before you trust** (M, MVP): signature and contents preview, trust tick, Available tab, Update all, per-repo auto-update
-- [ ] **F86 Per-source settings** (M, MVP/Polished): language, quality, groups, categories, 18+ (respects profile limits), polite rate, permission summary
+- [ ] **F86 Per-source settings** (M, MVP/Polished): language, quality, groups, categories, 18+ (follows Settings → Security), polite rate, permission summary
 - [ ] **F87 Move titles between sources** (S, Polished)
 - [ ] **F88 Share your list** (S, Polished): export / import sources and repositories, no secrets
 - [ ] **F89 Sources page comfort** (S, MVP): filter, sort, bulk select, Start here, Undo

@@ -1,4 +1,46 @@
-# MERGE-NOTES (v1.9 · 9 Dec 2026, America/Santo_Domingo)
+# MERGE-NOTES (v1.13 · 12 Dec 2026, America/Santo_Domingo)
+
+## v1.13 — RC-17: road so far + Recap
+
+**Repo:** read-only, still `dd1dc2f`; nothing in the repo was touched. Base = docs v1.12 (backed up as `enten-agent-docs-v1.12.zip`).
+
+**Asked:** t89u (see CHANGELOG v1.13).
+
+1. **Kept from the code (D-40):** the repo has no Stats screen yet, only the sidebar entry (`sidebar/utils/defaultNav.tsx`) and `stats: Map<String, Value>` in `settings.rs` (so `stats.roadVariant` / `stats.recapAutoplay` pass `deny_unknown_fields` today).
+2. **Merged:** F38's recap card (1080 × 1350) becomes the last card of the F110 story and the F111 export; the RC-16 recap dialog is gone. The aggregation reuses `history` / `units` / `series` / `library_items` from `0001_init.sql`; `stats_daily` stays the F38 draft.
+3. **Not merged:** a music bed for the Recap (note only, later with F80).
+
+
+## v1.12 — RC-16: single user
+
+**Repo:** read-only, still `dd1dc2f`; nothing newer was read; nothing in the repo was touched. Base = docs v1.11 (backed up as `enten-agent-docs-v1.11.zip`).
+
+**Asked:** pt87u (see CHANGELOG v1.12).
+
+1. **Kept from the code (D-40):** the repo's `sessionStore` is still the swap point; v1.12 only changes what it swaps to (a plain `{ locked }` lock session instead of profiles + lock). `keychain.rs` ref `enten:lock` stays; `enten:profile:<id>:pin` is gone.
+2. **Removed instead of merged:** `security-profiles.md` is replaced by `security-lock.md` (the lock text was kept, the profile text deleted); the 0007 / 0008 drafts were deleted rather than emptied.
+3. **Not changed:** D-54's decorative scale micro-interactions (Yassett: they stay, closed in D-57 d); D-50's Network group stays the real app's 11th group (Security + Devices + Network + his 8).
+4. **Code impact before 06b:** `settings.rs` still denies unknown fields; v1.12 adds only `storage.reserveGb` beyond v1.11 (and removes keys that were never in the struct).
+
+
+## v1.11 — RC-15: F93–F108, no kids profiles, per-profile scope
+
+**Repo:** read-only, still `dd1dc2f` (nothing newer was read; nothing in the repo was touched). Base = docs v1.10 (backed up as `enten-agent-docs-v1.10.zip`).
+
+**Asked:** t84u, pt85u and the 07:18 UTC-4 decision on per-profile scope (see CHANGELOG v1.11).
+
+1. **Kept from the code (D-40):** the repo's `downloads.bindInterface`, `seedRatio`, `seedHours`, `port`, `upnp` keys are extended, not renamed; `safety.blocklistUrls` stays the Safety Check's file-name list (peer lists are separate); accessibility keeps its FOUC path through `localStorage["enten.ui"]`, now filled from the active profile.
+2. **Merged instead of added (D-51):** F102 into F21's storage guard, F103 into F82's sharing limits, F93 is the formal name for bind + kill switch, F101 replaces `bandwidth.pauseOnMetered` (still read for old files), `desktop.autostart` / `desktop.closeToTray` replace the prototype's `general.launchAtLogin` / `closeToTray`.
+3. **Not merged, flagged:** the real app gets an 11th Settings group, **Network**, where the prototype put the same sections in its existing Network group (D-50); the outside port test needs an opt-in third-party checker; SOCKS5 can't carry uTP / UDP trackers; decorative scale micro-interactions that are not transitions remain (listed in `design/rc-15/README.md`).
+4. **Code impact before 06b:** `settings.rs` denies unknown fields, so new keys need struct fields first (STATUS v1.11 table).
+
+## v1.10 — RC-14: profiles and the lock in Setup, the Profile screen, lock settings
+
+**Repo:** read-only, `dd1dc2f` (12 Dec 2026, 03:57 UTC-4). The repo's `docs/` at that commit (newer than the v1.9 zip: STATUS at `d5fcc13`, M PLUS fonts in AGENTS, design-system, SPEC-technical, globals.css) was taken as the base, then v1.10 was applied on top. Line endings normalised to LF.
+
+**Asked:** GAP-20 + t81u (see CHANGELOG v1.10).
+
+**Deliberate divergences found in the code and followed (D-40):** no LISS FormStepper (Setup uses `AnimatePresence` + `SetupStepShell`); the repo's own trimmed kit for settings and setup; M PLUS 1 / M PLUS 1 Code fonts; Settings groups in a sticky pill nav with `?g=`; `setupDone` in `enten.ui` + `settings_set`; `react-router` `createHashRouter`; keychain service `Enten` with `enten:*` refs. **Not followed:** the blur in `SETUP_STEP_VARIANTS` (D-46), and the switch off track at 60 % (fails 3:1 on light bases).
 
 ## v1.9 — sources and extensions revised; docs replaced in the repo
 

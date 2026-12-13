@@ -23,19 +23,19 @@ Inside the "The last minute" card, under the speed brush line (`Downloads10`, `S
 
 ## 2. The Download settings sheet
 
-A right-side sheet (a full-height sheet on phones; the speed controls appear at its top there, and the page keeps a one-line compact bar: "↓ No limit · ↑ 2 MB/s", the rule sentence, *Pause all* and the gear). Nine collapsible groups; each header shows **one sentence** about the current values ("Up to 3 episodes at once, in the order you set."), a scope tag (*This profile* / *This device*), and opens to a few rows. Each group ends with a link to the full page: **All download settings → `#/Settings?g=downloads`** (or network, safety, storage, notifications, Sources → Direct, Following).
+A right-side sheet (a full-height sheet on phones; the speed controls appear at its top there, and the page keeps a one-line compact bar: "↓ No limit · ↑ 2 MB/s", the rule sentence, *Pause all* and the gear). Nine collapsible groups; each header shows **one sentence** about the current values ("Up to 3 episodes at once, in the order you set."), and opens to a few rows. Each group ends with a link to the full page: **All download settings → `#/Settings?g=downloads`** (or network, safety, storage, notifications, Sources → Direct, Following).
 
 | Group | Rows (setting) | Scope | Feature |
 |---|---|---|---|
-| **Folders** | Anime folder, Manga folder (`folders.anime`, `folders.manga`), Incomplete folder (`downloads.incompletePath`), Efficient filing copy / move / hardlink / reflink (`filing.linkMode`) | profile (folders, filing), device (incomplete) | F3, F61 |
-| **Transfers** | Active at once (`downloads.maxActive`), Queue order mine / newest / smallest (`downloads.queueOrder`), Limits on single transfers (`downloads.perTransferLimits`), Sequential for the next-up one (`downloads.sequentialNext`) | device, profile (order, sequential) | F4 |
+| **Folders** | Anime folder, Manga folder (`folders.anime`, `folders.manga`), Incomplete folder (`downloads.incompletePath`), Efficient filing copy / move / hardlink / reflink (`filing.linkMode`) | device | F3, F61 |
+| **Transfers** | Active at once (`downloads.maxActive`), Queue order mine / newest / smallest (`downloads.queueOrder`), Limits on single transfers (`downloads.perTransferLimits`), Sequential for the next-up one (`downloads.sequentialNext`) | device | F4 |
 | **Seeding** | Share back until ratio (`downloads.seedRatio`), …or this many hours (`downloads.seedHours`), Stop sharing as soon as it finishes (`downloads.stopWhenDone`) | device | F4 |
 | **Connection** | Port, UPnP (`downloads.port`, `downloads.upnp`), Encryption prefer / require / off (`downloads.encryption`), Peers per transfer (`downloads.maxPeers`), DHT/PEX/LPD (`downloads.dht`), Bind to interface, VPN kill-switch (`downloads.bindInterface`, `downloads.killSwitch`) | device | F33 (VPN) |
 | **Direct downloads** | Connections per file (`directSources.connectionsPerFile`, new, 1–8, default 4; `directSources.maxParallel` stays the files-at-once cap), Files at once per host (`directSources.perHost`, new); host resolvers link to Sources → Direct | device | F64, F66 |
-| **Auto-download & rules** | Grab new episodes/chapters automatically (`downloads.autoGrab`; off turns rule matches into Inbox suggestions); link to Following | profile | F5, F25 |
+| **Auto-download & rules** | Grab new episodes/chapters automatically (`downloads.autoGrab`; off turns rule matches into Inbox suggestions); link to Following | device | F5, F25 |
 | **Quarantine & safety** | Safety check strict / balanced / off (`safety.level`), Quarantine folder | device | F31 |
 | **Storage alerts** | Warn me below N GB free (`storage.alertBelowGb`), Pause the queue when it runs out (`storage.pauseWhenLow`) | device | F21 |
-| **When it finishes** | Tell me when an episode/chapter finishes (`notifications.onDownloadFinished`) | profile | F10 |
+| **When it finishes** | Tell me when an episode/chapter finishes (`notifications.onDownloadFinished`) | device | F10 |
 
 Wording follows the mode: *episodes* / *chapters*, "the next episode can start playing early" / "the next chapter can be opened while it arrives". Number rows have − / + buttons and a box (Enter or blur commits, clamped to the range); text rows commit on Enter or blur and never save an empty value.
 
@@ -45,7 +45,7 @@ Wording follows the mode: *episodes* / *chapters*, "the next episode can start p
 - The first waiting transfer wears an **Up next** tag.
 - **Active at once** is a live rule: the first N non-paused transfers run, the rest wait ("Next in line for a free slot"). A queued transfer moved above a running one *jumps the line* and starts; one that stays below keeps its schedule wait ("Waits for Sat 23:00").
 - Any manual move switches *Queue order* to **Mine** (and Undo restores the previous order). Newest first / Smallest first re-sort every time.
-- Order is stored per profile and mode (`queue_order`).
+- Order is stored per mode (`queue_order`).
 
 ## 4. Per transfer
 
@@ -61,7 +61,7 @@ The transfer detail sheet gains an **Options** tab, and the Files tab gains chec
 ## 5. Undo, storage and failure
 
 - Every change shows a small toast "*Setting: value*" with **Undo** (5 s; one toast per setting, so typing never stacks them). Undo restores the exact previous value, including a queue order.
-- **Prototype storage:** the shared settings store never throws (memory when the viewer blocks Web Storage), all buttons are plain `type="button"` (no forms), so the page works in a sandboxed viewer. The prototype scopes "profile" keys as `key@profileId` (the owner keeps the plain key).
+- **Prototype storage:** the shared settings store never throws (memory when the viewer blocks Web Storage), all buttons are plain `type="button"` (no forms), so the page works in a sandboxed viewer.
 - **Real app:** the engine owns the truth. The UI sends one IPC command per change (below) and re-renders from the settings event, so a failed apply never leaves the toggle lying.
 
 ## 6. Rust, IPC and Tauri notes
@@ -72,13 +72,13 @@ The transfer detail sheet gains an **Options** tab, and the Files tab gains chec
 | `downloads_pause_all` / `downloads_resume_all` | Pauses and resumes every torrent and direct transfer; state is emitted as an event. |
 | `bandwidth_set_override { kind, until }` / `bandwidth_clear_override` | Stores the override; a timer in Rust clears it at `until` (not in the UI). |
 | `bandwidth_rule_now` | Returns the sentence data (state, end time, limit) so the UI and the tray tooltip agree. |
-| `downloads_set_order { ids[] }` | Persists the queue order per profile and mode. |
+| `downloads_set_order { ids[] }` | Persists the queue order per mode. |
 | `transfer_set_options { id, limit?, priority?, seed_until?, skipped_files? }` | Per-transfer options (`transfer_options`). |
 | `settings_set { key, value }` | Everything else, through the existing settings loader (unknown keys tolerated). |
 
 - **Idle detection:** Windows `GetLastInputInfo`, macOS `CGEventSourceSecondsSinceLastEventType`, Linux through the session's idle API (logind `IdleHint` or the idle-inhibit portal, to be verified per desktop); Android uses "device idle" constraints in WorkManager. If idle cannot be detected, the switch is shown disabled with a sentence, never silently off.
 - **Priorities and slots** are decided in Rust; the UI only displays the result so two windows never disagree.
-- **Profiles:** profile-scoped values live in `profile_settings(profile_id, key, value)` and fall back to the device value; kids profiles hide this sheet's Connection, Direct, Safety and Storage groups (they are hidden from Settings already).
+- **One user (D-55):** every key in this sheet is app-wide, including the download folders. There is no profile overlay and no scope tag. The **disk reserve** (`storage.reserveGb`, F102) is edited in Settings → Downloads → Disk guard (default 15 GB, 5–500, D-57).
 
 ## 7. Settings parity
 
@@ -92,9 +92,9 @@ The prototype keeps one registry (`src/app/rc12/dlkeys.ts`) of every download-re
 4. Change *Active at once* to 1 in the sheet: one transfer runs, the others say "Next in line"; Settings → Downloads shows 1; Undo returns to the old value.
 5. Drag a transfer to the top, press ↓ on it, drag another onto the first, Undo; the order survives leaving and returning.
 6. A per-transfer limit and *seed until* survive closing the sheet; unticking a file changes "N of M files selected".
-7. Change the Anime folder as one profile; another profile with a separate library still has its own.
+7. Change the Anime folder: it is kept after leaving and coming back, and files already saved don't move.
 8. All of it works in a sandboxed viewer and on a phone (compact bar + full-height sheet), in light, dark and OLED, for 17 palettes.
 
 ## 9. Schema (draft)
 
-See `schema-v8-download-controls-draft.sql`: `profile_settings`, `transfer_options`, `queue_order`. Settings keys are in `settings.schema.json` (`downloads.*`, `bandwidth.scheduleEnabled`, `bandwidth.idleOnly`, `bandwidth.idleAfterMin`, `bandwidth.override`, `storage`, `notifications.onDownloadFinished`).
+See `schema-v8-download-controls-draft.sql`: `transfer_options`, `queue_order` (no `profile_settings` table since v1.12). Settings keys are in `settings.schema.json` (`downloads.*`, `bandwidth.scheduleEnabled`, `bandwidth.idleOnly`, `bandwidth.idleAfterMin`, `bandwidth.override`, `storage`, `notifications.onDownloadFinished`).

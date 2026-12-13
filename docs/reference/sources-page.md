@@ -9,7 +9,7 @@ This file is the contract for `#/Sources`. Narrative: `docs/human/EXTENSIONS.md`
 1. **Enten ships zero sources.** Every row was added by the user or came from a repository the user chose to trust. The page says so, and ends with the legal note.
 2. **Anime and manga never mix.** The page shows the sources of the current mode only; the list, order, health history, repositories' "updates" badge and Move titles are all per mode. Switching mode switches the list. (A repository can hold both; only its current-mode sources appear.)
 3. **No secrets leave the machine.** Torznab keys live in the keychain (`secret_ref`). Export never contains them, nor any extension package.
-4. **18+ stays hidden unless the user and the active profile allow it** (§6.5).
+4. **18+ stays hidden unless the user allows it** (§6.5).
 5. **Everything destructive has an Undo.** Remove, bulk remove, Update all, bulk turn off, move titles, import, repository add and remove: a 6–8 s toast with *Undo* that restores the exact previous state (sources, repositories, per-source prefs and title moves).
 6. **No network on opening the page.** Health comes from checks the user asked for or the schedule (`sources.checkEvery`), never from a search.
 7. **Viewer constraints (prototype):** plain buttons, no `<form>`; navigation by `pushState` + `hashchange`; storage never throws (`rc11/safe.ts`); drag is HTML5 drag **plus** ↑/↓ buttons, so it works with a keyboard and in sandboxed iframes.
@@ -41,7 +41,7 @@ Deep links (hash, all combinable): `#/Sources?tab=installed|available|repos`, `&
 | **Status sentence** | ok: "Answers in 310 ms · 100% of the last 24 checks." slow: "Slow today: 504 ms · …" failing: "Not answering since 2 h ago: timed out after 8 s." off: "Off, and it wasn't answering." (an *off* source is never checked unless the user presses Check) |
 
 - **Check** (row button, sheet *Check now*, bulk *Check*, hero *Check all*): one tiny request per source (`HEAD` or the cheapest feed call; for a WASM source one call of its `probe()` export; never a real search). While running the row says "Checking…". Results append to the history and set `sources.health/latency/last_checked`.
-- **Schedule** (`sources.checkEvery`: 15 min / 1 h (default) / 6 h / only when I ask): only enabled sources, staggered, never while on battery saver, never in kids profiles' name (checks are device-wide).
+- **Schedule** (`sources.checkEvery`: 15 min / 1 h (default) / 6 h / only when I ask): only enabled sources, staggered, never while on battery saver, and checks are app-wide.
 - **Last error** is shown in plain words in the sheet ("timed out after 8 s", "the server answered 403", "the feed is not valid RSS", "the extension stopped with an error: …"), with the raw text under *Details* (v1.x).
 - **Try a search here** (sheet): runs the real search for a title the user types against this one source only and lists up to three release names with quality and size, or says "Answered in 120 ms, with nothing for “…”." or shows the error. It uses the same adapter as Search, with `sources.timeout`, and is not stored.
 - **Spark** (24 thin bars, 0 = no answer, red) is decoration with `aria-hidden`; the sentence carries the meaning.
@@ -92,7 +92,7 @@ Opened by clicking a row, a bead, or `?sheet=<id>`. Right sheet on desktop (440 
 7. **Titles:** how many followed titles use this source and **Move titles…** (F87).
 8. Footer: **Remove** (with Undo; if titles use it the toast offers **Move titles**) and **Done**.
 
-**18+ rule (6.5):** the *Allow 18+ results* switch is off and disabled, with the reason, when `security.hide18` is on **or** the active profile has `maxRating` below 18+ or `hideNsfw` or is a kids profile. Otherwise it is a per-source opt-in (default off).
+**18+ rule (6.5):** the *Allow 18+ results* switch is off and disabled, with the reason, when `security.hide18` is on (the single 18+ switch, D-55). Otherwise it is a per-source opt-in (default off).
 
 ## 7. F87 · Move titles to another source
 
@@ -131,7 +131,7 @@ Defined once (`rc12/dlkeys.ts`, group `sources`), shown on the page's gear sheet
 | Key | Type / default | Scope | Feature |
 |---|---|---|---|
 | `sources.searchMode` | `all` \| `ordered` (`all`) | device | F84 |
-| `sources.lang` | `any` \| `en` \| `es` \| `ja` (`any`) | profile | F86 |
+| `sources.lang` | `any` \| `en` \| `es` \| `ja` (`any`) | app | F86 |
 | `sources.autoUpdate` | boolean (`true`) | device | F85 |
 | `sources.checkEvery` | `15m` \| `1h` \| `6h` \| `never` (`1h`) | device | F83 |
 | `sources.timeout` | integer seconds 2–30 (`8`) | device | F83 |
@@ -174,7 +174,7 @@ Event: `source_health` `{ id, ok, latencyMs, error? }`.
 - [ ] Health: sentence, spark, error text and *Needs a look* agree with the stored history; a failed check never leaves "Checking…" on the row.
 - [ ] Order: drag, ↑/↓, Ask first and the sheet agree; `ordered` search stops at the first source that has the title and still asks pinned sources.
 - [ ] Repositories: nothing is added without the look and the trust tick; an unsigned repository is labelled everywhere; extension updates that change hosts or permissions wait for approval.
-- [ ] Per-source prefs apply to Search ranking and to rules; the 18+ switch obeys `security.hide18` and the profile limit.
+- [ ] Per-source prefs apply to Search ranking and to rules; the 18+ switch obeys `security.hide18`.
 - [ ] (v1.9) A dropped or picked file always opens the install sheet first; nothing installs without *Install*; unsigned needs its own tick; a WASM extension is refused clearly until Milestone 17.
 - [ ] Move titles never moves a title the target can't find; Undo restores `follow_rules.source_ids`.
 - [ ] Export contains no secrets; import previews, can add or replace, and is undoable.

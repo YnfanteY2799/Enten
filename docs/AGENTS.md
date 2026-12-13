@@ -14,7 +14,7 @@ The repo already has working storage, parser, sources and torrent engine (Milest
 
 Enten is a local-first Tauri 2 app that finds, downloads, files and opens anime and manga from user-added torrent sources. Success for the MVP: a new user follows one anime and one manga in under two minutes, and the next release downloads, is safety-checked, filed, and ready to play or read with no extra clicks.
 
-Canonical design: **RC-13** (`design/rc-13/` in the docs zip — designs are not copied into the repo; ask the owner for the zip if you need the prototype). Its README has a coverage table for F1–F89. For a screen RC-13 did not change, the newest RC that did is equivalent (RC-12 Downloads controls, RC-11 Search/lock/profiles/music, RC-10 Following/Library/Downloads, RC-09 History/For you/Setup, RC-08 Stats/Calendar, RC-07/06/05 everything else). Any build doc that says "match RC-0x" means "match RC-13". Contracts: `docs/reference/`. Sources and extensions: `docs/reference/sources.md` + `docs/reference/enten-package.md`. Mihon compatibility (F34): `docs/reference/mihon-compat.md`.
+Canonical design: **RC-17** (`design/rc-17/enten-rc17.html`, F1–F111 except the withdrawn F63 and F91; RC-16 / RC-15 / RC-14 for kit notes) and, for screens neither changed, **RC-13** (`design/rc-13/` in the docs zip — designs are not copied into the repo; ask the owner for the zip if you need the prototype). Its README has a coverage table for F1–F89. For a screen RC-13 did not change, the newest RC that did is equivalent (RC-12 Downloads controls, RC-11 Search/lock/profiles/music, RC-10 Following/Library/Downloads, RC-09 History/For you/Setup, RC-08 Stats/Calendar, RC-07/06/05 everything else). Any build doc that says "match RC-0x" means "match RC-13" (as a design base, not pixel-perfect: the repo's own look wins, D-57). Contracts: `docs/reference/`. Sources and extensions: `docs/reference/sources.md` + `docs/reference/enten-package.md`. Mihon compatibility (F34): `docs/reference/mihon-compat.md`.
 
 ---
 
@@ -34,7 +34,7 @@ MUST:
 10. **IP rules.** No official service logos (Nyaa, MAL, AniList, Kitsu, etc.). No copyrighted character art in the product UI; the characters strip uses initials + a silhouette. Mock data only in tests and screenshots you generate.
 11. **Safety is core (F31).** Extensions MUST NOT scan or touch downloaded files. The Safety Check runs for every source.
 12. **Do not invent APIs** for Windows Defender, AMSI, Gatekeeper, ClamAV, or Play Protect. Use only what `docs/reference/safety.md` specifies.
-13. **MVP scope is F1–F36 (docs v1.0).** F37–F63 and the polished extensions to F7, F8, F10, F14, F25, F27, F28, F29 are specified in `docs/reference/polished-features.md` but are **not scheduled**: do not implement, stub or add dependencies for them (libmpv, iroh, ffmpeg, upscaling models, ntfy clients, profiles) during the MVP milestones. The only v1.0 additions inside the MVP are open-in-Enten + the drop folder (F3), F35 and the F36 slice; the only schema for them is `docs/reference/schema-v4-mvp-additions.sql` (migration 0004).
+13. **MVP scope is F1–F36 (docs v1.0).** F37–F63 and the polished extensions to F7, F8, F10, F14, F25, F27, F28, F29 are specified in `docs/reference/polished-features.md` but are **not scheduled**: do not implement, stub or add dependencies for them (libmpv, iroh, ffmpeg, upscaling models, ntfy clients) during the MVP milestones. The only v1.0 additions inside the MVP are open-in-Enten + the drop folder (F3), F35 and the F36 slice; the only schema for them is `docs/reference/schema-v4-mvp-additions.sql` (migration 0004).
 14. **Optional third-party calls** (AniSkip, trace.moe, SauceNAO, ntfy, iroh relays, trailer embeds, model downloads) must be listed in the network ledger (`polished-features.md` §3), **off or click-to-confirm by default**, and silent for incognito series. No new Enten-run service, ever.
 
 ---
@@ -62,7 +62,7 @@ Package manager: **Bun** (`bun.lock` is already in the repo). MUST use `bun`, no
 - `@phosphor-icons/react`
 - `class-variance-authority`
 - `clsx` and `tailwind-merge` (for `cn`)
-- `react-hook-form` (LISS FormStepper)
+- ~~`react-hook-form` (LISS FormStepper)~~ not used: Setup uses the repo's own light step pattern (D-41, v1.10); the repo has no `react-hook-form`
 - `@dnd-kit/core` `@dnd-kit/sortable` `@dnd-kit/utilities`
 - `@formatjs/intl` (ICU MessageFormat; F23)
 
@@ -236,7 +236,10 @@ MVP (do in this order):
 | 04 | `docs/build/04-torrent-engine.md` | librqbit, queue, events F3, open-in-Enten handlers + drop folder |
 | 05 | `docs/build/05-safety-check.md` | F31 pipeline, pre- and post-download |
 | 06 | `docs/build/06-theme-shell.md` | Theme FOUC fix, fonts, shell, Setup (with F35 import entry), ⌘K, F12 F16 F17, F36 accessibility rules |
-| 07 | `docs/build/07-search-downloads.md` | Home (F32) + Search + Downloads UI wired to 03–05, F1 F2 F4 |
+| 06b | `docs/build/06b-setup-lock.md` | Setup steps 2–6 incl. **Lock** (optional PIN), Settings → Security and Devices, `lock_*` commands, remove the profile placeholder, no migration; F16 F33 F90 F92 (v1.10, single-user since v1.12) |
+| 06c | `docs/build/06c-desktop-integration.md` | Tray + close-to-tray, start with the system, when downloads finish, OS media session, clipboard magnets (opt-in), global shortcuts; F97 F98 F99 (OS half) F105 F106 F107 (v1.11) |
+| 04b | `docs/build/04b-engine-network.md` | Engine follow-up, done after 06c and before 07: VPN guard, peer blocklists, SOCKS5 proxy, laptop/metered rules, disk guard, seeding end action; Settings → **Network**; F93 F96 F100 F101 F102 F103 (v1.11) |
+| 07 | `docs/build/07-search-downloads.md` | Home (F32) + Search + Downloads UI wired to 03–05, F1 F2 F4; v1.11: connection check F94, stalled swap F95, qBittorrent import F104 |
 | 08 | `docs/build/08-library-series-playback.md` | Library, Series, external player F6 F7 F20 |
 | 09 | `docs/build/09-rules-scheduling.md` | Following, prefs, calendar, bandwidth F5 F25 F26 F28 F29 |
 | 10 | `docs/build/10-reader.md` | Manga reader F8 |
@@ -252,13 +255,13 @@ Polished (only after MVP):
 | 15 | `docs/build/15-perf-a11y.md` | Feather-light |
 | 16 | `docs/build/16-i18n-updates.md` | Every Language |
 | 17 | `docs/build/17-source-kit.md` | Open Workshop: source kit, `.enten` packages, WASM tier, JKAnime-style direct downloads (v1.x Arc 4, D-35) |
-| 18 | `docs/build/18-player-libmpv.md` | Silver Screen |
+| 18 | `docs/build/18-player-libmpv.md` | Silver Screen (+ Anime4K F108 and the player half of F99, v1.11) |
 | 19 | `docs/build/19-lan-remote.md` | Remote Control |
 | 20 | `docs/build/20-stats-recap.md` | Year in Review |
 | 21 | `docs/build/21-collections-cleanup.md` | Shelves & Tidying |
 | 22 | `docs/build/22-ios-plan.md` | Across the Sea (plan, not a rushed App Store build) |
 
-Polished 1.0 (approved 2 Dec 2026; **no build docs yet**): arcs 10–15 in `docs/human/ROADMAP-PHASES.md` (profiles → metadata and local intelligence → on-screen features → reader craft → plumbing → Create Source). Each arc gets its build docs (and an RC-05 design pass) when it is scheduled. Until then, `docs/reference/polished-features.md` is the contract and nothing in it is built.
+Polished 1.0 (approved 2 Dec 2026; **no build docs yet**): arcs 10–15 in `docs/human/ROADMAP-PHASES.md` (metadata and local intelligence → on-screen features → reader craft → plumbing → Create Source). Each arc gets its build docs (and an RC-05 design pass) when it is scheduled. Until then, `docs/reference/polished-features.md` is the contract and nothing in it is built.
 
 ---
 
@@ -277,11 +280,12 @@ Polished 1.0 (approved 2 Dec 2026; **no build docs yet**): arcs 10–15 in `docs
 11. **Palettes:** 17 (RC-08, unchanged in RC-09 to RC-13). Mode flips use the ink-tide transition (`design-system.md` → Motion); reduced motion = colour cross-fade only.
 12. **History, For you and Setup follow RC-09** (4 Dec 2026): story first, controls quiet (`polished-features.md` §2.10). Setup must pass every item of the F16 acceptance list there, desktop and phone, EN and ES.
 13. **Following, Library, Downloads and Home presets follow RC-10** (4 Dec 2026): sentence first, numbers quiet (`polished-features.md` §2.11). Never use `<form>` submission or `location.hash =` for app actions: plain buttons and the router's `navigate()` (History API), so the UI works in any embedding.
-14. **Lock, profiles and music follow `security-profiles.md` and `music.md`** (4 Dec 2026). PINs are Argon2id in the OS keychain and the lock state is owned by Rust. Profile filters (age limit, separate library) are applied in Rust queries. Enten never bundles, downloads or proxies music: it plays the user's own files and links out.
-15. **Download controls follow `download-controls.md`** (4 Dec 2026, F82). One settings store: the sheet on `#/Downloads` and Settings render the same keys (never duplicate a setting under a second name), every change is applied by the engine in Rust and the UI re-renders from the settings event (a failed apply must not leave a toggle lying). Queue order, *Active at once*, priorities and the schedule/override are decided in Rust; the UI only shows the result. The weekly grid, the manual limit and per-transfer limits combine as in §1 (override skips only the schedule). Plain `type="button"` controls only (sandboxed-viewer rule), and nothing here adds a network call. Profile-scoped keys use `profile_settings`; kids profiles do not see the Connection, Direct, Safety or Storage groups.
+14. **Lock and music follow `security-lock.md` and `music.md`** (4 Dec 2026; profiles removed in v1.12). The PIN is Argon2id in the OS keychain and the lock state is owned by Rust. The 18+ filter (`security.hide18` + the source flag) is applied in Rust queries. Enten never bundles, downloads or proxies music: it plays the user's own files and links out.
+15. **Download controls follow `download-controls.md`** (4 Dec 2026, F82). One settings store: the sheet on `#/Downloads` and Settings render the same keys (never duplicate a setting under a second name), every change is applied by the engine in Rust and the UI re-renders from the settings event (a failed apply must not leave a toggle lying). Queue order, *Active at once*, priorities and the schedule/override are decided in Rust; the UI only shows the result. The weekly grid, the manual limit and per-transfer limits combine as in §1 (override skips only the schedule). Plain `type="button"` controls only (sandboxed-viewer rule), and nothing here adds a network call. Profile-scoped keys live in the profile overlay (`profiles/<id>/settings.json`, D-49); there are no kids profiles (D-48), so every profile sees every group.
 16. **The Sources page follows `sources-page.md`** (5 Dec 2026, F83–F89). Opening it makes no network request; only Check, the `sources.checkEvery` schedule and *Try a search here* contact a source. A repository is added only after the preview and the user's trust tick; exports never contain secrets or script code; the 18+ switch obeys `security.hide18` and the profile limit; anime and manga lists never mix; every destructive action has an Undo; Settings and the page's gear render the same `sources.*` keys.
 
 17. **Sources and extensions follow `reference/enten-package.md` and `DECISIONS.md` D-30…D-39** (6–9 Dec 2026). Words: *extension* = the installed `.enten` / `.json`; *source* = one site in it. Tier 1 JSON manifests (built) and Tier 2 `wasm` (planned). Every install path, file, drag-and-drop, repo or list, goes through the same preview and permission sheet. Never bundle a source; never name a public catalogue.
+18. **The lock and the RC-15 / RC-16 / RC-17 features follow `DECISIONS.md` D-40…D-58** (12 Dec 2026). Stats → *The road so far* (F109) and the Recap story (F110, F111) follow `stats-road-recap.md` and build with Milestone 20 (D-58). The repo is the source of truth (D-40); no LISS FormStepper (D-41). **Enten is a single-user app (D-55): no profiles, no `profile_id`, no per-profile overlay; accessibility, download folders, Home layout and tracker/device sync are app-wide**; downloads keep the folder chosen when they were added. The port check is passive (D-56) and the disk reserve is configurable, default 15 GB (D-57). F93–F108 live where D-50 says (Settings → **Network** is the 11th group, confirmed) and build in M06c, M04b, M07 and M18 (D-52) with the safe defaults of D-53. Transitions animate translate + `opacity` only — no blur, scale or shadow, reduced motion → fades (D-46, D-54).
 
 The full, dated list of decisions is [`DECISIONS.md`](DECISIONS.md); it wins over this section if they ever disagree.
 

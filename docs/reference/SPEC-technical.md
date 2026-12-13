@@ -1,15 +1,23 @@
 # Enten: spec (MVP + polished)
 
 *淵天 (en-ten): the deep and the sky. The mark is an ensō, a circle drawn in one brush stroke, with a vermilion point at its center: the loop of following a series, and the one new episode or chapter that just landed.*
-Version 1.9 (design RC-13 covers F1–F89; older RCs for unchanged screens) · Dec 9, 2026 · Owner: Yassett Jimenez
+Version 1.13 (design RC-17 covers F1–F111 except the withdrawn F63 and F91; older RCs for unchanged screens) · Dec 12, 2026 · Owner: Yassett Jimenez
 
+> **What changed in 1.13 (12 Dec 2026).** Design **RC-17** (`design/rc-17/`). Stats → *The road so far* becomes **F109** (hover / focus / tap lights the road to a stop with neighbours, month label, a detail chip, dimming and an ink ensō; four layouts: Road, Mountain path, Seasons ribbon, Constellation) and the recap becomes **F110**, a nine-card full-screen story at `#/Stats/recap`, with **F111** the on-device share image (Polished). Contract: `stats-road-recap.md`; IPC `stats_road`, `stats_recap`, `stats_recap_export`; settings `stats.roadVariant`, `stats.recapAutoplay`; no migration (D-58).
+
+> **What changed in 1.12 (12 Dec 2026).** Design **RC-16** (`design/rc-16/`). **Enten is a single-user app (D-55).** Profiles are gone: no profile picker, no Profile screen, no household, no profile PINs, no `profile_id`, no migrations 0007 / 0008. F63 and F91 are withdrawn; F90 is Setup → **Lock**; F92 is lock settings plus a **Devices** group. Accessibility, download folders, Home layout and sync are **app-wide** again. The app lock is an optional 4-digit PIN (`security-lock.md`, which replaces `security-profiles.md`). **F94's port check is passive** (inbound peers seen, no outside service, D-56). **The disk reserve is configurable** (`storage.reserveGb`, default 15 GB, 5–500, D-57); `Ctrl+Alt+E` / `Ctrl+Alt+P` and D-50 (Network as the 11th Settings group) are confirmed.
+
+> **What changed in 1.11 (12 Dec 2026).** Design **RC-15** (`design/rc-15/`). Sixteen new IDs, **F93–F108** (`polished-features.md` §2.17): VPN guard, connection check, stalled release swap, peer blocklists, tray icon, when downloads finish, OS media controls, proxy, laptop & metered, disk guard, when sharing ends, import from qBittorrent, start with the system, clipboard magnets, global shortcuts, Anime4K. New milestones **M06c** (desktop integration) and **M04b** (engine follow-up); F94/F95/F104 join M07, F108 joins M18 (`DECISIONS.md` D-50…D-53). **Kids profiles are removed** (D-48). (v1.11 made accessibility, download folders, Home layout and sync per profile (D-49); v1.12 withdrew that, D-55.) Transitions animate translate + opacity only (D-54).
+>
+> **What changed in 1.10 (12 Dec 2026).** Design **RC-14**: F90 Setup → You, F91 Profile screen, F92 lock and profile settings; milestone M06b; the repo at `dd1dc2f` is the source of truth (D-40…D-47).
+>
 > **What changed in 1.9 (9 Dec 2026).** No new IDs, no new design. **Sources and extensions revised** (`DECISIONS.md` D-30…D-39, `enten-package.md`): JavaScript / QuickJS sources are withdrawn; **F65 becomes WASM sources** (Tier 2: a wasmtime component inside a signed `.enten` package, host functions only, no WASI); **F66 resolvers** become WASM too; manifest `type: "extension"` is renamed **`wasm`** (old name accepted as an alias); a new manifest field **`kind`** (`torrent` | `ddl`); **install from a file** (pick or drag `.enten`, `.json`, `enten-sources.json` or a repo index) joins the MVP Sources work. Order: torrents first, then JKAnime-style direct downloads (v1.x Arc 4). Cloudflare / captcha sites are deferred.
 >
 > **What changed in 1.8 (5 Dec 2026).** Design **RC-13** (`design/rc-13/`). The **Sources page** is rebuilt in the Enten look and gains **F83–F89**: source health with a test search (F83), order, *Search asks* all-at-once or in-order and *Always ask* (F84), repositories with a look-before-you-trust step, an Available tab and Update all (F85), a per-source sheet with language, quality, groups, 18+ and a permission summary (F86), Move titles between sources (F87), export / import of the list (F88), and filter, sort, bulk select, Start here and Undo (F89). Contract: `docs/reference/sources-page.md`; storage draft `schema-v9-sources-page-draft.sql`; six new settings under `sources`; IPC additions in `ipc.md`. No new network behaviour: nothing is contacted on opening the page.
 
 > **What changed in 1.7 (4 Dec 2026).** Design **RC-12** (`design/rc-12/`). New **F82 Download controls on the Downloads page** (extends F4 and F29): limits, *Pause all*, the schedule sentence with a quick override, *Only download while idle*, and a Download settings sheet of nine groups that edits the same settings as Settings, with Undo; queue ordering (*Up next*, drag, move to top, live *Active at once*) and per-transfer limit, priority, seed-until and file selection. Contract: `download-controls.md`. New settings keys under `downloads`, `bandwidth`, `directSources`, `storage` and `notifications`; draft tables `profile_settings`, `transfer_options`, `queue_order` in `schema-v8-download-controls-draft.sql`.
 >
-> **What changed in 1.6 (4 Dec 2026).** Design **RC-11** (`design/rc-11/`). **F1/F2/F67/F70 Search** redesigned: the series comes first and filters sit in a drawer (`polished-features.md` §2.12). **F33 Require lock** and **F63 Profiles** are now working contracts in a new file, `security-profiles.md` (Argon2id + OS keychain, idle lock, recovery, per-profile data, kids limits). New IDs **F80 Music** and **F81 Theme playlists** (`music.md`; AnimeThemes.moe opt-in metadata, no bundled media). New settings: `security.autoLock`, `security.passkey`, `music.*`. Schema draft: `schema-v7-profiles-music-draft.sql`.
+> **What changed in 1.6 (4 Dec 2026).** Design **RC-11** (`design/rc-11/`). **F1/F2/F67/F70 Search** redesigned: the series comes first and filters sit in a drawer (`polished-features.md` §2.12). **F33 Require lock** and **F63 Profiles** became working contracts in `security-profiles.md` (v1.12: the lock lives on in `security-lock.md`, profiles were withdrawn, D-55). New IDs **F80 Music** and **F81 Theme playlists** (`music.md`; AnimeThemes.moe opt-in metadata, no bundled media). New settings: `security.autoLock`, `security.passkey`, `music.*`. Schema draft: `schema-v7-profiles-music-draft.sql`.
 >
 > **What changed in 1.5 (4 Dec 2026).** No new IDs. Design **RC-10** (`design/rc-10/`): **F5 Following** as a week in ink (hero with live countdown, airing timeline, rules as sentences), **F6 Library** as a bookshelf (spines + covers, F71 list and bulk actions unchanged), **F4 Downloads** as a calm river (prose status, flowing ink bars, direct F64 transfers beside torrents), **F68** five ready-made Home section types (`tonight_30`, `followed_week`, `finale_soon`, `ready_offline`, `unread_volumes`; `home.md`) with previews and two layout presets. **F16 fix:** Continue must not depend on form submission and navigation must not depend on assigning `location.hash` (sandboxed embeddings block both; `polished-features.md` §2.11).
 >
@@ -168,7 +176,7 @@ One page, two layouts. Both share: the ambient backdrop at **hero** strength (§
 ### 3.5 Setup (first run)
 Route `#/Setup`. Shown once (`setupDone` in prefs) after the splash, skippable, and always reachable at `#/Setup`.
 - **Background:** the `SetupBackground` slot (below), full screen, always a dark night pond, in light mode too. Only the centre card follows the chosen theme and palette, so the pond keeps its contrast and the card shows the "look" step's choice live. A radial dark well sits behind the card so text stays AA over moving koi.
-- **Card:** 540 px, `bg-card`, 28 px radius, LISS `FormStepper` (`strategy="custom"`, `animation="blur"` + `blurHero`, `segmented` indicator, Continue / Back / **Open Enten**).
+- **Card:** 540 px, `bg-card`, 28 px radius, the repo's own step pattern, not LISS `FormStepper` (D-41, v1.10): `AnimatePresence` + `SetupStepShell` height spring + `SetupProgress` rail; Continue / Back / **Open Enten**; opacity + transform only, no blur (D-46).
 - **Steps:** 1 ようこそ welcome (ensō draws) → 2 default mode (two cards inked with each mode's colour, 動 / 画 watermarks) → 3 download folders (one per mode) → 4 look: Light / Dark / System + the 17 palettes, applied to the whole app live → 5 sources (optional): add a repository, paste a feed with a live test, or skip (§6.6) → 6 done: summary, then Home.
 - **RC-10 rule (F16):** step actions are plain buttons calling the stepper's `goForward()` (never `type="submit"`/`onSubmit`), Enter in a field presses the same button; it must work inside `<iframe sandbox="allow-scripts">` and `about:srcdoc` (scripted in `setup-check.mjs`).
 - **RC-09 behaviour (acceptance, F16):** welcome has **EN / ES** (switches every string, the step buttons and `<html lang>` live; saved to `locale`); **Skip setup** sits in its own sticky header row (never under the card layer); the stage is a scroll container (card centred when it fits, top-aligned on phones), so no step can push *Continue* off screen; **Browse** = Tauri `dialog.open({ directory: true })`; empty folder → inline hint, default on finish; sources step = repository · feed (Test) · **Import from Mihon or Aniyomi** (`.tachibk`, F34/F35) · skip; the current step lives in `#/Setup?step=n` and the in-progress choices in a session draft (cleared on finish), so Back / Next / reload keep them; the summary lists language, mode, theme + palette, both folders, sources; *Open Enten*, *Skip* and *Restore* all land on Home with the choices applied. The palette step is a compact 3-column list (2 on phones) with full names.
@@ -263,7 +271,7 @@ Everything below is approved for the polished version (2 Dec 2026) but is **not*
 | # | Feature | Mode | Phase | Effort |
 |---|---|---|---|---|
 | F37 | **Built-in player (libmpv)**: tracks, shaders, same progress pipeline as F20 | anime | v1.x | L |
-| F38 | **Statistics + yearly recap** with a locally rendered shareable card | both | v1.x | M |
+| F38 | **Statistics + yearly recap** with a locally rendered shareable card (v1.13: the road is F109, the recap story F110, the image F111) | both | v1.x | M |
 | F39 | **Collections, tags, custom lists** (optional AniList custom-list mapping) | both | v1.x | M |
 | F40 | **Duplicate & quality cleanup** (works with F21, F25) | both | v1.x | M |
 | F41 | **Mobile remote over LAN** (QR pairing, Noise, no relay) | both | v1.x | L |
@@ -288,7 +296,7 @@ Everything below is approved for the polished version (2 Dec 2026) but is **not*
 | F60 | **Repair missing files** | both | Polished 1.0 | S |
 | F61 | **Efficient filing** (hardlink / reflink) | both | Polished 1.0 | M |
 | F62 | **Remote engine / seedbox** (qBittorrent, Transmission, headless daemon) | both | Polished 1.0 | L |
-| F63 | **Household profiles** (schedule first in Polished) | both | Polished 1.0 | L |
+| ~~F63~~ | ~~Household profiles~~ **Withdrawn in v1.12 (D-55)** | n/a | n/a | n/a |
 | F64 | **DDL sources** (declarative manifest returning file links; HTTP transfers into the same library) | anime + manga | v1.x (Arc 4) | M |
 | F65 | **WASM sources** (Tier 2: wasmtime component in a signed `.enten`, host functions only, declared hosts only; Rust SDK + `enten-source` CLI; revised v1.9, replaces the withdrawn JS/QuickJS plan) | anime + manga | v1.x (Arc 4) | L |
 | F66 | **Host resolvers** (separate WASM add-ons shared by all sources; `direct` built in) | both | v1.x (Arc 4) | M |
@@ -306,15 +314,37 @@ Everything below is approved for the polished version (2 Dec 2026) but is **not*
 | F78 | **Stats profile** (extends F38: local + AniList/MAL/Kitsu merged, charts, discrepancies with fixes, favourites, milestones) | both | v1.x (Arc 7) | M |
 | F79 | **Direct source on the Series page** (extends F64–F66: torrents ⇄ DDL switch, host links, resolver, inline progress) | anime | v1.x (Arc 4) | S |
 | F80 | **Music on the anime series page**: openings, endings by season, OST; themes found in your own files with *Jump to OP*; AnimeThemes.moe opt-in metadata, no bundled media (`music.md`) | anime | Polished (Arc 11) | M |
-| F81 | **Theme playlists**: create, reorder, shuffle/repeat, auto-playlists, `.m3u` export, per profile (`music.md` §4) | anime | Polished (Arc 11) | M |
+| F81 | **Theme playlists**: create, reorder, shuffle/repeat, auto-playlists, `.m3u` export, app-wide (`music.md` §4) | anime | Polished (Arc 11) | M |
 | F82 | **Download controls on the Downloads page**: limit pills (down/up, custom), *Pause all*, the F29 rule as a sentence with a switch and a 1 h / until-tomorrow override, *Only download while idle*; a Download settings sheet (Folders, Transfers, Seeding, Connection, Direct, Auto-download, Safety, Storage alerts, Notifications) that edits the same keys as Settings, with Undo; queue drag / move-to-top / *Up next* / live max-active; per-transfer limit, priority, seed-until, file selection | both | MVP (Direct v1.x, per-profile Polished) | M |
 | F83 | **Source health**: per source the last 24 checks (`source_health`), answered %, median latency, last error in plain words; Check, Check all, scheduled by `sources.checkEvery`, timeout `sources.timeout`; *Try a search here* runs one real search against one source. `sources-page.md` §2. | `sources_check`, `sources_try_search`, `sources_health` |
 | F84 | **Source order and Search asks**: drag order (`sources.priority`), `sources.searchMode` all / ordered (stop at the first source with the title), per-source *Always ask* (`source_prefs.pin`), *Used for* both / search / auto. §3. | `sources_reorder`, `sources_set_prefs` |
 | F85 | **Repositories**: look-before-you-trust preview (signature, counts, hosts, scripts), explicit trust tick, Available tab, Update all, per-repo auto-update, permission-changing updates wait for approval. §4. | `repos_preview`, `repos_add`, `repos_set_auto_update`, `repos_check_updates`, `sources_update_all` |
-| F86 | **Per-source sheet**: language, quality, preferred groups, categories, trusted only, min seeders, *Allow 18+* (obeys `security.hide18` and the profile limit), requests per second, sandbox permission summary. §5–§6. | `sources_set_prefs` |
+| F86 | **Per-source sheet**: language, quality, preferred groups, categories, trusted only, min seeders, *Allow 18+* (obeys `security.hide18`), requests per second, sandbox permission summary. §5–§6. | `sources_set_prefs` |
 | F87 | **Move titles**: From / To, found / not found per title, rewrites `follow_rules.source_ids`, Undo. §7. | `sources_match_titles`, `sources_move_titles` |
 | F88 | **Share your list**: `enten-sources` v1 JSON, no secrets, import with preview, add or replace, Undo. §8. | `sources_export`, `sources_import_read`, `sources_import_apply` |
 | F89 | **Comfort**: filter, chips, sort, Select with a bulk bar, Start here, empty state, Undo on every destructive action, `sources.*` settings on the gear and in Settings. §9–§10. | (none new) |
+| F90 | **Setup → Lock**: lock None / PIN in Setup step 4 (`security-lock.md`; v1.12: no name, colour or profile) | both | **MVP** (M06b) | S |
+| ~~F91~~ | ~~Profile screen~~ **Withdrawn in v1.12 (D-55)** | n/a | n/a | n/a |
+| F92 | **Lock settings**: Settings → Security and Devices, triggers, wrong-try pause, honest forgot, one 18+ switch | both | **MVP** (M06b) | M |
+| F93 | **VPN guard**: bind to an adapter; if it drops, pause everything at once, resume or wait (formalises `bindInterface` / `killSwitch`) | both | **MVP** (M04b) | S |
+| F94 | **Connection check**: internet, which connection, inbound connections on the port (**passive**, D-56), UPnP, DHT, trackers → one diagnosis | both | v1.x (M07) | S |
+| F95 | **Stalled release swap**: same episode, F25 preferences, Safety-checked, ask first or auto | both | v1.x (M07) | S |
+| F96 | **Peer blocklists**: P2P / DAT / gz lists by URL or file, refresh, blocked-peer count | both | v1.x (M04b) | S |
+| F97 | **Tray icon**: speed, Pause all, when-done, Airing today, close to tray | desktop | **MVP** (M06c) | S |
+| F98 | **When downloads finish**: nothing / sleep / shut down / quit after queue + Safety + filing, 60 s countdown | desktop | v1.x (M06c) | S |
+| F99 | **OS media controls**: media keys, SMTC / MPRIS / Now Playing, incognito-safe | anime | v1.x (M06c + M18) | S |
+| F100 | **Proxy**: SOCKS5 / HTTP for peers, trackers and sources, remote DNS, fail-closed | both | v1.x (M04b) | S |
+| F101 | **Laptop & metered**: on battery / metered → keep / throttle / pause (supersedes `bandwidth.pauseOnMetered`) | both | v1.x (M04b) | S |
+| F102 | **Disk guard** (part of F21): keep N GB free (**configurable, default 15, 5–500**, D-57), preflight, *Waiting for space* | both | **MVP** (M04b) | XS |
+| F103 | **When sharing ends** (part of F82): pause or remove at the goal, keep private trackers seeding | both | **MVP** (M04b) | XS |
+| F104 | **Import from qBittorrent**: torrents + resume data, files and seeding kept, series matched | both | v1.x (M07) | S |
+| F105 | **Start with the system**, optionally hidden in the tray | desktop | **MVP** (M06c) | XS |
+| F106 | **Clipboard magnets** (opt-in): offer to add a copied magnet; nothing stored | desktop | v1.x (M06c) | XS |
+| F107 | **Global shortcuts**: show / hide, pause all | desktop | v1.x (M06c) | XS |
+| F108 | **Anime4K upscaling** in the built-in player: presets, off on battery / frame drops | anime | Polished (M18) | S |
+| F109 | **The road so far, alive**: hover-aware decorations and four layouts (Road, Mountain path, Seasons, Constellation) on Stats | both | v1.x (M20) | S |
+| F110 | **Recap story**: nine full-screen cards for the year, tap / keys / hold, per mode | both | v1.x (M20) | M |
+| F111 | **Recap share image**: summary card as a local PNG (story / post) | both | Polished (M20) | XS |
 
 **Merged into existing features (no new ID):** F3 open-in-Enten + drop folder (**MVP**), F7 volume covers, F8 reader modes, F10 phone push, F14 permission audit, F25 group trust, F27 filler guide + canon-only, F28 chart + trailers + `.ics`, F29 presets (all others Polished 1.0). Each is appended to that feature's row above and specified in `polished-features.md` §2.7.
 
@@ -665,22 +695,22 @@ Use the Tauri notification plugin on desktop and Android. *Polished 1.0 (F10):* 
 ## 14. Settings (`07-settings`)
 
 Groups, in order (desktop: a sticky group index with one panel per group, `#/settings?g=<id>`; mobile: a list that opens one page per group, Mihon style). Changes save live. The mode rule applies: anime shows **Playback**, manga shows **Reader**, never both.
-- **General:** language (System / English / Español, F23), open Enten in (last / anime / manga), launch at login, close to tray, **Run setup again** (F16).
+- **General:** language (System / English / Español, F23), open Enten in (last / anime / manga), **Run setup again** (F16); *Tray & startup* (F97, F105: tray icon, close to tray, start with the system, start hidden), *Clipboard* (F106, opt-in), *Global shortcuts* (F107).
 - **Appearance:** base Light / Dark / System; **palette** 朱 Shu · 藍 Ai · 抹茶 Matcha · 桜 Sakura · 金墨 Kinzumi · Jazz · Jazz Night · Tokyo · Tokyo Jazz · Tokyo Night · Tokyo Jazz Night · 葬送 Frieren · 夜葬送 Frieren Night · 旅路 Journey · 夜旅路 Journey Night · アキラ Akira · 夜アキラ Akira Night with a live preview and an OLED toggle (F12, F69); density Comfortable / Compact; show native titles; reduce motion (follows the OS by default); sidebar starts collapsed (F17).
 - **Sources & sync:** links to **Sources (源)** and **Sync (同期)**, with live counts ("3 anime sources on · 1 failing", "AniList + MAL · 2 conflicts"). The settings themselves live on those screens; this is the mobile path to them (§3.2).
-- **<Mode> downloads:** folders for anime and manga (SAF picker on Android), queue size, seeding limits, delete .torrent after add, per-mode release preference defaults (F25).
+- **<Mode> downloads:** folders for anime and manga (app-wide; SAF picker on Android), queue size, seeding limits and what happens at the goal (F103), disk guard (F102), stalled releases (F95), when everything is done (F98), import from qBittorrent (F104), delete .torrent after add, per-mode release preference defaults (F25).
 - **Safety (F31):** level Strict / Balanced (default) / Off, plus "scan when available". See `docs/reference/safety.md` and `settings.schema.json`.
-- **Bandwidth:** global limits, alt speeds, the weekly schedule grid, pause on metered / battery (F29). *Polished 1.0:* **Night only** and **Unmetered only** presets, and *limit instead of pause* while gaming.
+- **Bandwidth:** global limits, alt speeds, the weekly schedule grid (F29); battery / metered rules moved to Network → *Laptop & metered* (F101). *Polished 1.0:* **Night only** and **Unmetered only** presets, and *limit instead of pause* while gaming.
 - **Library:** templates with a live preview, scan now, **Rebuild library**, prefer volumes, pack image folders to CBZ. *Polished 1.0:* filing mode (move / hardlink / reflink / copy, F61), Repair (F60), travel packs (F59).
-- **Playback (anime):** player (mpv / IINA / VLC / MPC-HC / other), detect and test the control channel, watched threshold, filler handling (F20, F27). *v1.x / Polished 1.0:* built-in player toggle (F37), skip intro/credits (F42), auto-play and pre-fetch (F43), subtitles (F44), capture (F45), canon-only (F27).
+- **Playback (anime):** player (mpv / IINA / VLC / MPC-HC / other), detect and test the control channel, watched threshold, filler handling (F20, F27). *v1.x / Polished 1.0:* built-in player toggle (F37), skip intro/credits (F42), auto-play and pre-fetch (F43), subtitles (F44), capture (F45), canon-only (F27). *v1.11:* media keys & system controls (F99), Anime4K with the built-in player (F108, Polished).
 - **Reader (manga):** defaults for mode, direction, fit, background and tap zones; read threshold. *Polished 1.0:* direction *auto* (F8), image tools (F49).
-- **Storage:** disk usage per mode and series, auto-delete rules, "Free up space" (F21).
+- **Storage:** disk usage per mode and series, auto-delete rules, "Free up space" (F21); the disk guard (F102) sits in Downloads.
 - **History:** retention, pause history, clear (F19).
 - **Backup:** Export / Import (`.enten-backup`, F18), **Import from Mihon / Aniyomi** and **Export for Mihon / Aniyomi** (`.tachibk`, F34), auto-backup schedule, folder, keep last N, last backup status.
 - **Notifications:** per event (§13), quiet hours. *Polished 1.0:* season/movie alerts (F48), phone push via ntfy (F10).
-- **Network:** port, UPnP/NAT-PMP, DHT, interface binding / VPN kill-switch, proxy. **MVP (F3):** *Open magnet links and .torrent files with Enten* (opt-in) and the **drop folder**. *v1.x / Polished 1.0:* mobile remote (F41), remote engines (F62).
-- **Appearance → Accessibility (F36, MVP slice):** text size, contrast, strong focus, reduce transparency.
-- **Spoilers (F46, Polished 1.0)** and **Profiles (F63, Polished 1.0)** are sections of Security & privacy and General; the **network services ledger** (`polished-features.md` §3, one switch per optional third-party call) is a section of Security & privacy.
+- **Network:** VPN guard (F93), Connection check (F94), port, UPnP/NAT-PMP, DHT, encryption, proxy (F100), peer blocklists (F96), laptop & metered (F101). **MVP (F3):** *Open magnet links and .torrent files with Enten* (opt-in) and the **drop folder**. *v1.x / Polished 1.0:* mobile remote (F41), remote engines (F62).
+- **Appearance → Accessibility (F36, MVP slice):** text size, contrast, strong focus, reduce transparency, reduce motion — app-wide (single user, D-55).
+- **Spoilers (F46, Polished 1.0)** is a section of Security & privacy and General; there is no Profiles section (F63 withdrawn, D-55); **Devices** (phone remote, remote engines) is its own group; the **network services ledger** (`polished-features.md` §3, one switch per optional third-party call) is a section of Security & privacy.
 - **Security & privacy (F33):** app lock on/off, unlock with biometrics or PIN, lock after (Immediately / 1 / 5 / 15 min), Lock now; session incognito; hide content in the app switcher / secure screen; hide 18+ sources; blur incognito covers in Library.
 - **Updates:** channel (stable / beta), check now, auto-check on or off (F22).
 - **Advanced:** **Export logs** (redacted), open the data folder, reset settings, reset everything (with a backup first).
@@ -794,7 +824,7 @@ LISS presets (`animated/shared/motion-presets.ts`): `MOTION_EASE_OUT [0.23,1,0.3
 | **Reveals** | Sections stagger 60–100 ms (`staggerItem`: 14 px rise + 4 px blur); GridReveal mosaic on the anime header | on mount |
 | **Hover** | Covers: 3D tilt ±7° + moving glare (springs, mouse only); cards and tiles lift 2–3 px | springs |
 | **Countdown** | Rolling digits per unit | 1 s tick |
-| **Setup** | FormStepper blur transitions + segmented progress; card enters with rise + blur (no scale, so the stepper's height measure stays exact) | LISS defaults |
+| **Setup** | Step swap = opacity + y with direction (no blur, D-46) + progress rail; card height springs in `SetupStepShell`; card enters with a rise (no scale, so the height measure stays exact) | repo pattern (D-41) |
 | Route change, dialogs, buttons, numbers, reader, splash | As in RC-01 (blur-slide routes, LISS Dialog/Button/NumberTicker, RTL page turn, Ink splash) | |
 
 ### 16.5 Component map (LISS components used)
@@ -821,7 +851,7 @@ LISS presets (`animated/shared/motion-presets.ts`): `MOTION_EASE_OUT [0.23,1,0.3
 Enten-side pieces (in `src/app`): `Ambient`, `ModeBloom`, `Spotlight`, `ContinueCard`, `CoverRow`, `Cover` (tilt + glare), `Book`, `Shelf`, `EpisodeCard`, `ChapterRow`, `ReleasePicker`, `Countdown`/`RollNumber`, `Synopsis`, `Cast`, `CompactBar`, `WeekStrip`, `MiniApp`/`PaletteSwatches`, `SetupBackground`/`KoiPondPlaceholder`; RC-03: `Monogram`, `TrackerMark`, `Toggle`, `HealthBadge`, `Choice`, `TestResult`, `SourceTag`, `TrackingChip`, `TransferReadout` (mini ring), `ModeToggleCompact`.
 
 ### 16.6 Prototype stubs (LISS internals not in the shared folder)
-Copied verbatim: `src/at/components/ui/animated/**` and LISS `styles.css`. Minimal stand-ins for imports that live elsewhere in the LISS repo: `@/utils/functions/helpers` (`cn`), `@/utils/consts/ease`, `@/utils/consts/env`, `@/types` (incl. `UseMeasureRect`), `GetStrictContext`, hooks (`useHoverCapable`, `useMediaQuery`, `useAncestorHover`, `useMergedRefs`, `useIsomorphicLayout`, `useControlledState`, `useMeasure`, `useVisibleInView`, `useAutoHeight`), `primitives/label`, and `@tanstack/react-router` (`ScriptOnce` → null). `react-hook-form` was added for FormStepper; `@dnd-kit/core`, `@dnd-kit/sortable` and `@dnd-kit/utilities` for Sortable (RC-03). No LISS component behaviour was changed.
+Copied verbatim: `src/at/components/ui/animated/**` and LISS `styles.css`. Minimal stand-ins for imports that live elsewhere in the LISS repo: `@/utils/functions/helpers` (`cn`), `@/utils/consts/ease`, `@/utils/consts/env`, `@/types` (incl. `UseMeasureRect`), `GetStrictContext`, hooks (`useHoverCapable`, `useMediaQuery`, `useAncestorHover`, `useMergedRefs`, `useIsomorphicLayout`, `useControlledState`, `useMeasure`, `useVisibleInView`, `useAutoHeight`), `primitives/label`, and `@tanstack/react-router` (`ScriptOnce` → null). (`react-hook-form` was planned for FormStepper; the repo dropped FormStepper for Setup, D-41.) `@dnd-kit/core`, `@dnd-kit/sortable` and `@dnd-kit/utilities` for Sortable (RC-03). No LISS component behaviour was changed.
 
 ## 17. Data & storage (local-first)
 
@@ -1572,7 +1602,7 @@ Phase names are milestone labels, not version numbers; real version numbers are 
 |---|---|
 | **MVP** | F1–F36 (§5), including the desktop Safety Check, Configurable Home, Security & privacy, Mihon compatibility (backup + ids + tracker mapping + reading `index.pb`; the Suwayomi bridge is post-MVP), **F35 tracker list import**, the **F36 accessibility slice**, and open-in-Enten + drop folder inside F3. |
 | **v1.x ("Season 2")** | Arcs 1–9 of `ROADMAP-POLISHED.md`. Feature numbers: **F37 Built-in player (libmpv)**: remembers audio and subtitle tracks per series, skips intro/outro via chapters or user-set markers, Anime4K and other shaders, the same progress pipeline as F20. **F38 Statistics + yearly recap:** hours watched, chapters read, top genres and groups, streaks, a shareable recap card generated locally. **F39 Collections, tags and custom lists.** **F40 Duplicate and quality cleanup** (works with F21). **F41 Mobile remote over LAN:** pair a phone by QR (Noise-encrypted, LAN only, no relay). Also finishes **F36**. |
-| **Polished 1.0** | The approved feature wave, arcs 10–15: **F63** profiles → **F54, F53, F55, F48, F46, F51, F52, F57** and the F28 chart/`.ics` → **F44, F42, F43, F45, F56, F47** and F27 canon-only (need F37) → **F8, F7, F49, F50** (reader; can run in parallel) → **F61, F60, F59, F62** and F25, F29, F10, F14 additions → **F58 Create Source builder** (last). |
+| **Polished 1.0** | The approved feature wave, arcs 10–15: **F54, F53, F55, F48, F46, F51, F52, F57** and the F28 chart/`.ics` → **F44, F42, F43, F45, F56, F47** and F27 canon-only (need F37) → **F8, F7, F49, F50** (reader; can run in parallel) → **F61, F60, F59, F62** and F25, F29, F10, F14 additions → **F58 Create Source builder** (last). |
 | **Later** | Suwayomi-Server bridge (F34, manga only); light novels (EPUB reader, its own mode or a sub-mode of manga); streaming while downloading (sequential piece priority + the built-in player); debrid services; Cloudflare / captcha / login sites; per-source logins for private trackers; per-series custom covers; subtitle download; Kitsu list import. |
 
 ## 20. Out of scope
@@ -1582,7 +1612,7 @@ Phase names are milestone labels, not version numbers; real version numbers are 
 - An official or curated source repository.
 - **An Enten-run cloud backend**: accounts, cloud sync or cloud backup on our servers. Tracker sync goes through AniList, MAL and Kitsu (§12), and backups are local files (F18).
 - Telemetry or analytics that leave the device.
-- Social features (feeds, comments, public profiles). **Watch party (F47) is a private, code-based sync session between people the user invites, not a social network;** F63 profiles are local views of one machine, not accounts.
+- Social features (feeds, comments, public profiles). **Watch party (F47) is a private, code-based sync session between people the user invites, not a social network;** Enten has no profiles or accounts (D-55).
 - DRM'd stores (Kindle, Shonen Jump app).
 - A torrent creation or upload UI.
 - A smart-TV app.

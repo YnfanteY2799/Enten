@@ -20,6 +20,11 @@ ROADMAP-POLISHED 第五章; F20; design-system player (extend, do not copy a str
 2. Integrate playback into `#/Series` / a player route. Reuse `progress_set`.
 3. Accessibility: keyboard, reduced motion (no decorative shaders if reduced motion).
 
+### RC-15 additions (docs v1.11, D-52)
+
+- **F108 Anime4K.** Ship the Anime4K GLSL shaders (MIT) with the app; presets Off / Fast / Balanced / Quality map to shader chains via libmpv `glsl-shaders`; `player.anime4k.offOnBattery` (uses M04b `power_status`), `offOnDrops` (watch `frame-drop-count`; step down a preset, then off, with a toast), `Ctrl+4` toggle; integrated GPUs offer Fast at most; Android Fast only; skip on HDR / 4K. `player_anime4k`. Design: `#/Settings?g=playback`.
+- **F99 player half.** Subscribe to `enten:media-key` (play / pause / next / previous / stop) and push `media_session_update` on play state and episode change (the OS session object is M06c). Incognito sends the generic title, no art.
+
 ## Acceptance criteria
 
 A full local episode plays with remembered tracks. Progress matches the external-player pipeline. CPU overhead stays documented vs standalone mpv (target ≤ 10% extra, from the roadmap).

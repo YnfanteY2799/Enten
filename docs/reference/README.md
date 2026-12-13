@@ -6,13 +6,14 @@ These files are normative for a coding agent. The friendly docs in `docs/human/`
 
 | File | What it defines |
 |---|---|
-| [SPEC-technical.md](SPEC-technical.md) | Full product spec (v1.9): F1–F89, data model, sources (§6, §18), roadmap (§19) |
+| [SPEC-technical.md](SPEC-technical.md) | Full product spec (v1.13): F1–F111 (F63 and F91 withdrawn), data model, sources (§6, §18), roadmap (§19) |
 | [polished-features.md](polished-features.md) | Contracts for F35–F89 and the extensions to F3–F29: value, acceptance, data, external APIs, privacy, network ledger (§3) |
 | [design-system.md](design-system.md) | Screens, LISS component map, motion, PNG index (the PNGs and HTML are in the docs zip, not the repo) |
 | [globals.css](globals.css) | Theme tokens and palettes; no `tw-animate-css` |
 | [home.md](home.md) | Configurable Home (F32) |
 | [download-controls.md](download-controls.md) | Downloads page controls and the Download settings sheet (F82) |
-| [security-profiles.md](security-profiles.md) | Require lock (F33) and household profiles (F63) |
+| [stats-road-recap.md](stats-road-recap.md) | Stats → *The road so far* (F109: hover-aware decorations, four layouts) and the Recap story (F110) + share image (F111): cards, controls, look, `stats_road` / `stats_recap`, aggregation SQL, settings (v1.13, D-58) |
+| [security-lock.md](security-lock.md) | The app lock (F33, F90, F92): PIN, triggers, recovery, the single 18+ switch, and what to delete from the repo's profile placeholder. **Replaces `security-profiles.md`** (v1.12, single user, D-55) |
 | [music.md](music.md) | Music (F80) and theme playlists (F81) |
 | [safety.md](safety.md) | F31 Safety Check (also applies to direct downloads) |
 | [sync.md](sync.md) | AniList / MAL / Kitsu |
@@ -41,8 +42,8 @@ These files are normative for a coding agent. The friendly docs in `docs/human/`
 | [schema-v4-polished-draft.sql](schema-v4-polished-draft.sql) | Draft: tables for F37–F63 |
 | [schema-v5-sources-draft.sql](schema-v5-sources-draft.sql) | Draft: direct downloads, WASM package hashes, resolvers, HTTP transfers (F64–F66, revised v1.9) and F67–F72 |
 | [schema-v6-planner-stats-draft.sql](schema-v6-planner-stats-draft.sql) | Draft: F73–F79 |
-| [schema-v7-profiles-music-draft.sql](schema-v7-profiles-music-draft.sql) | Draft: F63 profiles, F80–F81 |
+| [schema-v7-music-draft.sql](schema-v7-music-draft.sql) | Draft: F80–F81 music and playlists (v1.12: profiles removed) |
 | [schema-v8-download-controls-draft.sql](schema-v8-download-controls-draft.sql) | Draft: F82 |
 | [schema-v9-sources-page-draft.sql](schema-v9-sources-page-draft.sql) | Draft: F83–F89 |
 
-Drafts are not migrations. Cut a new numbered migration when a feature is scheduled; never edit a migration that has shipped. The next free number is `0005`. Known overlap to reconcile when cutting migrations: `profiles` is defined in both the v4-polished and v7 drafts, and `source_health` in `schema-v1.sql` (built) and the v9 draft (so v9 must become a table rebuild or `ALTER`, not a `CREATE`).
+Drafts are not migrations. Cut a new numbered migration when a feature is scheduled; never edit a migration that has shipped. The next free number is **`0007`** and nothing is reserved for it (v1.12 removed the `0007_profiles` and `0008_profile_sync` drafts: Enten is single-user, D-55; the lock needs no table). Known overlap to reconcile when cutting migrations: `source_health` is in `schema-v1.sql` (built) and in the v9 draft (so v9 must become a table rebuild or `ALTER`, not a `CREATE`; `tools/migration-check.py` reports it). No draft has a `profiles` table or a `profile_id` column.

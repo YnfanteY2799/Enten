@@ -1,6 +1,6 @@
 # Enten: features F35–F72 and the extensions to F3–F29 (contract)
 
-**Docs v1.9 · Dec 9, 2026: sources revised — F65 is now WASM sources, F66 resolvers are WASM, install from a file joins the MVP (§2.15, `enten-package.md`).** **Docs v1.8 · Dec 5, 2026 (RC-13: the Sources page, new F83–F89 in v1.8, §2.14; docs v1.7 · Dec 4, 2026 (RC-12: download controls on the Downloads page, new F82 in v1.7, §2.13; docs v1.6 · RC-11: Search design, the working lock and profiles, new F80 Music and F81 theme playlists in v1.6, §2.12; docs v1.5 · RC-10 design contracts for F4, F5, F6, F71, F68 and the F16 sandboxed-viewer fix in v1.5, §2.11; RC-09 design contracts for F19, F57, F72 and F16 in v1.4, §2.10; F73–F79 added in v1.2; F64–F72 in v1.1; F35–F63 from v1.0, Dec 2) · owner: Yassett Jimenez.** Yassett approved every proposal from `IDEAS.md` and every viewer-side idea for the polished version of Enten (2 Dec 2026). This file is their contract. Phase ordering and dependencies are in `docs/human/ROADMAP-PHASES.md`. Draft SQL is in `schema-v4-polished-draft.sql` (the two MVP tables are in `schema-v4-mvp-additions.sql`); settings keys are in `settings.schema.json`.
+**Docs v1.13 · Dec 12, 2026: RC-17 adds F109 (living road, four layouts), F110 (Recap story) and F111 (Recap share image) to Stats (D-58, §2.19, `stats-road-recap.md`).** **Docs v1.12 · Dec 12, 2026: RC-16 makes Enten a single-user app (D-55, §2.18): no profiles, so F63 and F91 are withdrawn, F90 becomes Setup → Lock and F92 becomes lock settings; F94's port check is passive (D-56); the disk reserve is configurable (D-57).** **Docs v1.10 · Dec 12, 2026: RC-14 added F90 Setup → You, F91 the Profile screen and F92 lock and profile settings (§2.16).** **Docs v1.9 · Dec 9, 2026: sources revised — F65 is now WASM sources, F66 resolvers are WASM, install from a file joins the MVP (§2.15, `enten-package.md`).** **Docs v1.8 · Dec 5, 2026 (RC-13: the Sources page, new F83–F89 in v1.8, §2.14; docs v1.7 · Dec 4, 2026 (RC-12: download controls on the Downloads page, new F82 in v1.7, §2.13; docs v1.6 · RC-11: Search design, the working lock and profiles, new F80 Music and F81 theme playlists in v1.6, §2.12; docs v1.5 · RC-10 design contracts for F4, F5, F6, F71, F68 and the F16 sandboxed-viewer fix in v1.5, §2.11; RC-09 design contracts for F19, F57, F72 and F16 in v1.4, §2.10; F73–F79 added in v1.2; F64–F72 in v1.1; F35–F63 from v1.0, Dec 2) · owner: Yassett Jimenez.** Yassett approved every proposal from `IDEAS.md` and every viewer-side idea for the polished version of Enten (2 Dec 2026). This file is their contract. Phase ordering and dependencies are in `docs/human/ROADMAP-PHASES.md`. Draft SQL is in `schema-v4-polished-draft.sql` (the two MVP tables are in `schema-v4-mvp-additions.sql`); settings keys are in `settings.schema.json`.
 
 > **Agents:** do not implement anything here during the MVP milestones (`docs/build/00–13`) except the rows marked **MVP**. The clickable prototype for every row is **RC-07** (`design/rc-07/`; RC-06 in `design/rc-06/` for screens RC-07 did not change) (`design/rc-06/`, coverage table in its README; RC-05 for screens RC-06 did not change). Build to those screens; don't invent a new UI. Nothing here changes a non-negotiable in `AGENTS.md` §2.
 
@@ -57,10 +57,10 @@
 | F60 | Repair missing files | both | Polished 1.0 | S | New (idea 9); extends F6, F7 |
 | F61 | Efficient filing (hardlink / reflink) | both | Polished 1.0 | M | New (idea 10); extends §10 |
 | F62 | Remote engine / seedbox | both | Polished 1.0 | L | New (idea 13); extends F3 |
-| F63 | Household profiles | both | Polished 1.0 | L | New (idea 14) |
+| ~~F63~~ | ~~Household profiles~~ **Withdrawn in v1.12 (D-55): Enten is a single-user app** | n/a | n/a | n/a | Was New (idea 14) |
 | F80 | Music: openings, endings and OST on the series page (v1.6) | anime | Polished 1.0 (Arc 11) | M | New (t58u) |
 | F81 | Theme playlists (v1.6) | anime | Polished 1.0 (Arc 11) | M | New (t58u) |
-| F82 | Download controls on the Downloads page (v1.7) | both | **MVP** (Direct group v1.x; per-profile Polished) | M | Extends F4, F29 (t59u) |
+| F82 | Download controls on the Downloads page (v1.7) | both | **MVP** (Direct group v1.x) | M | Extends F4, F29 (t59u) |
 | F83 | Source health: last check, speed, answered %, last error, Check / Check all, Try a search (v1.8) | both | **MVP** | M | Extends F34, F64 (t60u) |
 | F84 | Source order, Search asks (all / in order), Always ask (v1.8) | both | **MVP** | S | Extends F2, F5 (t60u) |
 | F85 | Repositories: look before you trust, Available tab, Update all, per-repo auto-update (v1.8) | both | **MVP** | M | Extends F34 (t60u) |
@@ -68,6 +68,9 @@
 | F87 | Move titles between sources (v1.8) | both | Polished 1.0 | S | Extends F5 (t60u) |
 | F88 | Share your list: export / import sources and repositories (v1.8) | both | Polished 1.0 | S | Extends F34 (t60u) |
 | F89 | Sources page comfort: filter, sort, bulk select, Start here, Undo everywhere (v1.8) | both | **MVP** | S | Extends F34 (t60u) |
+| F90 | Setup step "Lock": optional PIN in Setup (v1.10 as "You"; v1.12: no profile, D-55) | both | **MVP** | S | Extends F16, F33 (GAP-20) |
+| ~~F91~~ | ~~Profile screen~~ **Withdrawn in v1.12 (D-55).** Stats and History stay on their own pages | n/a | n/a | n/a | Was GAP-20 |
+| F92 | Lock settings: Security group (PIN, triggers, wrong-try pause, 18+ switch) and Devices group (v1.10; v1.12: no profiles, D-55) | both | **MVP** | M | Extends F33 (GAP-20) |
 
 **Merged into existing features (no new ID):**
 
@@ -129,7 +132,7 @@ These entries replace the prose in the old §19. Their detailed milestones remai
 - **Value:** play inside Enten with remembered tracks and the same progress pipeline as F20, which also unlocks F42–F47.
 - **Scope:** embed libmpv on desktop (external players stay supported and the default until this ships). Enten-styled controls, keyboard map, per-series audio/subtitle track memory (`series_prefs`), chapters-based intro/outro skip and user markers (the F42 tiers build on this), Anime4K shader presets, progress through `progress_set` exactly like F20, incognito and sync compatible. **Android:** keeps the F24 external-player intents until a separate decision; the built-in player is desktop-first.
 - **Acceptance:** a full local episode plays with remembered tracks; progress matches the external-player pipeline; CPU overhead ≤ 10 % over standalone mpv.
-- **Data:** `series_prefs(profile_id, series_id, audio_langs, sub_langs, sub_delay_ms, audio_delay_ms, sub_style_json, canon_only, spoiler_shield, reader_mode, reader_direction, spread_offset, updated_at)`, one per-series, per-profile preferences row shared by F8, F27, F37, F44 and F46. **Settings:** `player.builtin`.
+- **Data:** `series_prefs(series_id, audio_langs, sub_langs, sub_delay_ms, audio_delay_ms, sub_style_json, canon_only, spoiler_shield, reader_mode, reader_direction, spread_offset, updated_at)`, one per-series preferences row shared by F8, F27, F37, F44 and F46. **Settings:** `player.builtin`.
 - **External / licence:** libmpv is LGPL-2.1+ only when built without GPL components (`-Dgpl=false`) against an LGPL FFmpeg. Check the full chain before shipping (`docs/build/18`). Anime4K shaders are MIT.
 - **Privacy:** none.
 
@@ -284,15 +287,8 @@ These entries replace the prose in the old §19. Their detailed milestones remai
 - **Data:** `remote_engines(id, kind, name, base_url, credential_ref, path_map_json, enabled, created_at)`; `torrents.engine_id` (NULL = local). **Settings:** engines live in the database; `remote.lan.*` is F41.
 - **External:** the user's own qBittorrent/Transmission API (documented, versioned); no third party. **Privacy:** credentials in the keychain; transport should be HTTPS or a VPN/tunnel, and the UI warns on plain HTTP outside a private network. **Risk:** large surface (auth, path mapping, partial files, version drift); ship qBittorrent first.
 
-#### F63 · Household profiles · New · L · both
-- **Value:** two people, one library folder and one set of downloads, with separate progress, follow rules, trackers and incognito.
-- **Scope / acceptance:** local profiles (name, colour, optional PIN via F33), chosen at launch or from the lock screen; **no accounts and no cloud**. **Shared:** `series`, `units`, `files`, `torrents`, `sources`, safety data, the media folders. **Per profile:** `progress`, `history`, `follow_rules`, `release_prefs`, tracker accounts/mappings/queue (`sync_*`), `notifications`, `home_blocks`, journal, collections/tags, bookmarks, catch-up plans, recommendations dismissals, and a settings overlay (theme, mode, locale, security, spoilers, player, reader). Downloads are de-duplicated by infohash; if two profiles follow the same series, one download serves both. **Conflicts stay local:** F21 auto-delete only removes a file once **every** profile has finished or ignored the unit (configurable), and a profile can never see another's history or incognito series. Backups (F18) include all profiles; a per-profile export exists. Schema change: add `profile_id INTEGER NOT NULL DEFAULT 1` to the per-profile tables through one migration (SQLite table rebuilds), then enforce in every query; new Polished tables already carry the column.
-- **Data:** `profiles(id, name, color, pin_ref, created_at, archived_at)`; `profile_id` columns (see the draft SQL). **Settings:** `profiles.enabled`, `profiles.askAtLaunch`, `profiles.activeId`; the rest of the overlay is in `profiles/<id>/settings.json`.
-- **External:** none. **Privacy:** profiles separate *views*, not security: files are shared on disk, and the PIN is a convenience gate, not encryption. Say so in the UI. **Risk:** it touches every query, so schedule it **first** in Polished 1.0 (see roadmap), before more per-user tables exist.
-
-### 2.7 Extensions merged into existing features
-
-These add to the feature's row in `SPEC-technical.md` §5. They have no ID of their own; reference them as "F3 (open-in-Enten)", "F28 (chart)", and so on.
+#### F63 · Household profiles · **Withdrawn in v1.12 (D-55)**
+Enten is a single-user app. There are no profiles, no `profile_id` columns, no per-profile overlay and no Who's watching. Everything the old text said was "per profile" is app-wide: progress, follows, rules, history, Home, trackers, accessibility, folders. Keep the app lock (F33). The old contract is in the docs v1.11 zip (`REIMPLEMENT-PROMPT-v1.11.md`) for history only.
 
 #### F3 (open-in-Enten + drop folder) · S · **MVP** · both
 - **Value:** magnets and `.torrent` files land in Enten without a paste. F3 already accepts a paste or a file drop *inside the app*; this adds the operating system.
@@ -529,10 +525,10 @@ Yassett asked (4 Dec 2026, t57u): "improve the Search page, to look more Enten l
 - **Routes and params kept**: `?q`, `qual`, `trusted`, `seed`, `sort`, `pick=1`, `safety=1`, `delay`, `plansort`. New: `kind=single|batch`, `src=<source id>`, `filters=1`. Running a saved search restores its filters. The search box is still a `div role=search` with Enter handling (no form).
 
 #### F33 · Require lock works (RC-11) · MVP
-The full contract is in **`security-profiles.md` §1**: the states (off → set + confirm → unlocked ⇄ locked; the PIN is needed to turn it off), auto-lock (`start` / `30s` / `1` / `5` / `15` / `never`), the PIN pad (taps and keyboard, a shake on a wrong PIN, backoff), the mocked passkey / Windows Hello, *Lock now* in the sidebar, ⌘K and the profile menu, and an opaque lock screen that hides everything including incognito series. Also there: Forgot PIN recovery through the OS, and storage (Argon2id hash in the OS keychain, Rust-owned state, IPC refuses library data while locked).
+The full contract is in **`security-lock.md` §1**: the states (off → set + confirm → unlocked ⇄ locked; the PIN is needed to turn it off), auto-lock (`start` / `30s` / `1` / `5` / `15` / `never`), the PIN pad (taps and keyboard, a shake on a wrong PIN, backoff), the mocked passkey / Windows Hello, *Lock now* in the sidebar, ⌘K and the tray menu, and an opaque lock screen that hides everything including incognito series. Also there: Forgot PIN recovery through the OS, and storage (Argon2id hash in the OS keychain, Rust-owned state, IPC refuses library data while locked).
 
-#### F63 · Household profiles work (RC-11) · Polished
-The full contract is in **`security-profiles.md` §2**: the fields (name, avatar, optional PIN, kids/restricted with an age limit, hide NSFW, shared or separate library, tracker accounts and look per profile), Who's watching at launch with 2+ profiles, the profile menu in the sidebar footer, the editor (create / edit / delete), what switching does, the restricted Settings, and storage (`profiles`, `library_membership`, `profile_id` columns; `schema-v7-profiles-music-draft.sql`).
+#### F63 · Household profiles work (RC-11) · **withdrawn in v1.12**
+Superseded by D-55: no profiles. See §2.18 and `security-lock.md` §0.
 
 #### F80 · Music on the anime series page · New · M · anime · Polished (Arc 11)
 **Value:** see and play a series' openings, endings and soundtrack where you already are, using the episodes you have. **Acceptance and data:** `music.md` §1–§3, §5. AnimeThemes.moe is an **opt-in metadata provider** (`music.animethemes`, off by default). Enten bundles no audio or video. It plays the theme inside the user's own files (chapters or an audio match), or a file or link they add, and otherwise links out. Same no-piracy stance as torrents and DDL.
@@ -544,7 +540,7 @@ The full contract is in **`security-profiles.md` §2**: the fields (name, avatar
 
 Yassett asked (4 Dec 2026, t59u): "can we make it so, the Download related settings are tweakable from the same Downloads page ? idk something like Steam in their downloads page".
 
-#### F82 · Download controls on the Downloads page · Extends F4, F29 · M · both · MVP (Direct group v1.x, per-profile values Polished)
+#### F82 · Download controls on the Downloads page · Extends F4, F29 · M · both · MVP (Direct group v1.x)
 **Value:** change the speed, the schedule, the queue and the common download settings without leaving the page, the way Steam's Downloads page does, and without turning Downloads into a settings screen. **Acceptance and layout:** `download-controls.md` §1–§8. Short form:
 - **On the page:** download and upload limit pills with a custom value, *Pause all*, the schedule as one sentence ("Gaming mode until 11 pm") with a switch and a quick override (*Full speed for 1 h* / *until tomorrow*), *Only download while idle*, and a gear.
 - **Download settings sheet:** nine collapsible groups (Folders, Transfers, Seeding, Connection, Direct downloads, Auto-download, Quarantine & safety, Storage alerts, When it finishes), each with a one-sentence summary and a link to the full Settings page. The same keys are shown in Settings, so a change shows on both pages. Undo toast on every change.
@@ -566,7 +562,7 @@ Contract: `sources-page.md` (§1 anatomy, §2–§9 one section per feature, §1
 #### F85 · Repositories: look before you trust · Extends F34 · M · both · MVP
 **Value:** adding someone's repository is a decision, so show what it is. **Acceptance:** **Look inside** previews signature (fingerprint or "unsigned"), counts by mode, language and 18+, hosts, WASM extensions and sandbox limits; the user must tick trust before **Add repository**; *Available* tab with updates first, **Update all** with Undo, per-repository **Auto-update**, an *n updates* pill; updates that change an extension's hosts or permissions wait for approval; removing a repository keeps installed sources.
 #### F86 · Per-source settings sheet · Extends F34, F64 · M · both · Polished (language and quality preferences in MVP)
-**Value:** tune one source without touching the others. **Acceptance:** status card, language, quality, preferred groups, categories, trusted only, minimum seeders, **Allow 18+ results** (off and explained when Hide 18+ or the profile limit applies), requests per second, and a **What it may do** permission summary (network hosts, files, signature, no logins) with links to the audit and a read-only view of the manifest (for a WASM extension: who signed it, its hosts and limits; never an editor).
+**Value:** tune one source without touching the others. **Acceptance:** status card, language, quality, preferred groups, categories, trusted only, minimum seeders, **Allow 18+ results** (off and explained when Hide 18+ in Settings → Security applies), requests per second, and a **What it may do** permission summary (network hosts, files, signature, no logins) with links to the audit and a read-only view of the manifest (for a WASM extension: who signed it, its hosts and limits; never an editor).
 #### F87 · Move titles between sources · Extends F5 · S · both · Polished
 **Value:** a source died; keep following. **Acceptance:** From / To, a list of followed titles with *Found on / Not found on*, only found ones are moved, *Move n titles* with Undo; offered when removing a source that titles use.
 #### F88 · Share your list · Extends F34 · S · both · Polished
@@ -584,6 +580,93 @@ No new feature IDs. Decisions: `../DECISIONS.md` D-30…D-39. Contract: `enten-p
 - **F58 Create Source** still writes only Tier 1 manifests; for code it points to the Rust SDK / `enten-source` CLI (`build/17-source-kit.md`).
 - **F79, F85, F86:** wording only — "script" reads "WASM extension"; permission-changing updates (new hosts) wait for approval.
 - **Words:** *extension* = the installed package; *source* = one site inside it.
+### 2.16 Docs v1.10 additions (12 Dec 2026): RC-14, lock in Setup, lock settings (F90–F92); profiles and the Profile screen withdrawn in v1.12
+
+Yassett (12 Dec 2026): the app has users, a profile switcher and a lock screen, but Setup, Settings and a profile screen did nothing with them. Full contract: `security-lock.md`. Design: `design/rc-14/` (profiles part superseded by `design/rc-16/`).
+
+#### F90 · Setup step "Lock" · MVP (Milestone 06b)
+Step 5 of 7 (`#/Setup?step=4`). *App lock*: No lock / PIN (pad + confirm). One line says the lock hides Enten's window and doesn't encrypt files. The lock never engages during Setup. Ready shows "Lock · PIN at start" or "No lock". v1.12 (D-55): the name, colour, *Other people use this computer* and the Password option are gone. **Acceptance:** Back / reload keep the lock choice (the PIN itself is kept only in memory until Finish, then handed to `lock_set_pin`); a PIN mismatch says "Those PINs didn't match" and restarts; Skip leaves the lock off.
+
+#### F91 · Profile screen · **Withdrawn in v1.12 (D-55)**
+There is no Profile screen. Stats stay on `#/Stats` and History on `#/History`; look, preferences and accessibility are in Settings.
+
+#### F92 · Lock settings · MVP (Milestone 06b)
+Settings → **Security 鍵** and **Devices 端末** (phone remote, remote engines; replaces Household 家). **Acceptance:** changing the PIN asks the current one first; 5 wrong tries → "Wait 30 s" doubling to 15 min, counted in Rust; *Hide in the app switcher* shows an opaque curtain (no blur); *Forgot?* shows the honest two-step text and never promises file encryption; the 18+ text matches §2.1 of `security-lock.md`; there is no per-profile unlock and no scope table.
+
+### 2.17 Docs v1.11 additions (12 Dec 2026): RC-15, network, desktop and player features (F93–F108), kids removed (the per-profile scope of v1.11 was withdrawn in v1.12)
+
+Yassett picked these on 12 Dec 2026 (t84u: "VPN Guard, Connection Check, Stalled Release swap, peer blocklist, Tray Icon, Download finish behavior, OS Media control"; pt85u: "I like those, add them!" for the rest). Kids profiles are gone (D-48); accessibility, folders, sync and Home were made per profile in v1.11 (D-49) and are app-wide again since v1.12 (D-55). Design: `design/rc-15/`, superseded by `design/rc-16/`. Placement: D-50. Merges: D-51. Milestones: D-52. Safe defaults: D-53.
+
+Each entry: what it does · settings (`settings.schema.json`) · IPC (`ipc.md`) · DB · OS notes · acceptance.
+
+#### F93 · VPN guard · MVP · Milestone 04b (engine) + 06c (tray status)
+Binds librqbit's listen and outgoing sockets to one adapter and pauses **every** transfer the instant it goes down; resumes when it's back. Shows status on Downloads (pill + red alert while holding) and in the tray (icon badge + "Paused · VPN down"). Formalises the existing keys (D-51). **Settings:** `downloads.bindInterface` (adapter or null), `downloads.killSwitch` (guard on), `downloads.guardAutoResume` (true), `downloads.guardBlockStart` (true). **IPC:** `net_interfaces`, `net_guard_status`; event `enten:vpn-guard`; error `GuardHolding` when the user resumes while held. **DB:** none. **OS:** Windows/macOS/Linux poll the adapter (and listen for route changes) every 1 s and bind by interface name/IP; Android cannot bind to an adapter, so the guard watches `ConnectivityManager` `TRANSPORT_VPN` and pauses when it disappears. **Acceptance:** with wg0 chosen and guard on, pulling the VPN pauses all transfers within 1 s and no packet leaves on another adapter (test with a fake interface); with auto-resume on they resume when wg0 is back; with `guardBlockStart` nothing starts if wg0 is missing at launch; *Pause all* state is kept separately (the guard never un-pauses what the user paused).
+
+#### F94 · Connection check · v1.x · Milestone 07
+One button (Settings → Network) runs: internet, which connection, **inbound connections on the listening port** (passive), UPnP / NAT-PMP mapping, DHT nodes, tracker answers; then one plain sentence. **Passive (D-56, v1.12):** the port counts as **reachable** when the engine has seen inbound peer connections (a count over the last hour, "Reachable: 4 peers connected to you in the last hour"). If none has been seen the step is a **warning**, not "closed": "No peer has connected to you yet. That doesn't prove the port is closed." **No outside service is asked**: no port-check website, no helper server, no peer-based guess; the check works offline and sends nothing. The UPnP / NAT-PMP row stays as its own status (mapped, refused, off). The Listening port row in Settings → Network shows the same passive status. **Settings:** none. **IPC:** `net_check_run`, event `enten:net-check`. **DB:** none. **OS:** same everywhere; Android skips UPnP. **Acceptance:** finishes in < 10 s; every step shows ok / warn / bad with a reason; the diagnosis picks the worst cause and never claims a port is closed from outside; nothing is downloaded; works offline (says "No internet").
+
+#### F95 · Stalled release swap · v1.x · Milestone 07
+After `stalledAfterMin` (30) at 0 seeders with no progress, Downloads shows a card offering the **next best release of the same episode** (F25 group order, resolution, codec) that passes the Safety Check, with seeders and size. *Swap* adds it and pauses the stalled one until the new one finishes, then removes the stalled torrent (files of the old one deleted only if incomplete). *Keep waiting* hides the offer for that torrent. **Settings:** `downloads.stalledAfterMin`, `downloads.stalledAction` (offer · auto · off; default offer, D-53). **IPC:** `stalled_list`, `stalled_swap`, `stalled_keep`; event `enten:stalled`. **DB:** none (offers in memory; the swap is two normal torrent rows). **Acceptance:** never offers a different episode, a batch for a single episode, or a release that fails Safety; *auto* only when chosen; a swapped torrent's progress counts once in history.
+
+#### F96 · Peer blocklists · v1.x · Milestone 04b
+Add lists (P2P / DAT / gz) from a URL or a file; refresh daily / weekly / manually; see how many ranges are loaded and how many peers were blocked this session. Nothing is fetched until a list is added (no default list ships, D-53). **Settings:** `network.blocklists.{enabled, lists[], refreshDays}`. **IPC:** `blocklist_add / remove / toggle / refresh / stats`; error `BadBlocklist`. **DB:** none; parsed lists cached in `blocklists/<id>.p2p` in the data folder, merged into an interval tree used by the engine's peer filter. **Acceptance:** 200 k ranges load in < 1 s; a blocked peer never completes a handshake; a bad list is refused with the line number; refresh keeps the old list if the download fails.
+
+#### F97 · Tray icon · MVP · Milestone 06c
+Tray / menu-bar icon with a native menu: speed and active count, VPN guard state, *Pause all / Resume all*, *When downloads finish*, *Airing today* (3 items), *Open Enten*, *Quit*. Closing the window keeps Enten running (first time: a one-off note). **Settings:** `desktop.tray`, `desktop.closeToTray`, `desktop.trayFirstClose`. **IPC:** `desktop_status`; menu actions call existing commands. **OS:** Windows: left-click opens, right-click menu, pause badge. macOS: template image, any click opens the menu, Dock icon hidden while only the tray is open. Linux: StatusNotifierItem / AppIndicator; without it (stock GNOME) closing quits. Android: no tray; an ongoing download notification with speed, Pause all and Open. **Acceptance:** menu reflects state within 1 s; Quit stops the engine cleanly; the app lock still applies when the window is reopened from the tray (`lockOnMinimize`).
+
+#### F98 · When downloads finish · v1.x · Milestone 06c
+Nothing / Sleep / Shut down / Quit Enten once the queue is empty **and** Safety Check and filing are done. A 60 s countdown card (and tray item) with *Cancel* comes first; *Only this time* resets it to Nothing after one run. **Settings:** `desktop.whenDone`, `desktop.whenDoneOnce`. **IPC:** `when_done_set`, `when_done_cancel`; event `enten:when-done`. **OS:** Windows `SetSuspendState` / `shutdown /s /t 0`; macOS `pmset sleepnow` / AppleScript shutdown (asks permission once); Linux logind D-Bus `Suspend` / `PowerOff`; Android: Nothing / Quit only. **Acceptance:** never fires while anything is downloading, scanning or filing; Cancel always wins; seeding stops before sleep or shutdown; the choice shows on Downloads while armed.
+
+#### F99 · OS media controls · v1.x · Milestone 06c (OS session) + 18 (player wiring)
+Media keys, headphone buttons and the OS panel control the built-in player: play/pause, next / previous episode, stop. The panel shows title, episode and cover — **incognito sessions and incognito series show "A series you follow" and no cover** (D-53). **Settings:** `player.mediaControls.{enabled, showTitles}`. **IPC:** `media_session_update`; event `enten:media-key`. **OS:** Windows SMTC (`souvlaki` or windows-rs), Linux MPRIS (D-Bus), macOS MPNowPlayingInfoCenter / MPRemoteCommandCenter, Android MediaSession. External players keep their own integration. **Acceptance:** keys work with Enten unfocused; nothing is published when off; titles never leak in incognito.
+
+#### F100 · SOCKS5 proxy · v1.x · Milestone 04b
+SOCKS5 (or HTTP for web requests only) for peers, trackers, sources/metadata and DNS, each with its own switch; *If the proxy fails, stop* (default on). Password in the keychain (`enten:proxy`). **Settings:** `network.proxy.{kind, host, port, username, peers, trackers, sources, remoteDns, failClosed}`. **IPC:** `proxy_test`; error `ProxyFailed`. **OS:** same everywhere. **Note:** UDP trackers and uTP can't go through SOCKS5 here, so while peers go through the proxy Enten uses TCP only (said in the hint). **Acceptance:** with fail-closed, killing the proxy stops traffic rather than going direct; the test button reports latency or a plain error; the password never appears in settings.json, logs or backups.
+
+#### F101 · Laptop awareness · v1.x · Milestone 04b
+On battery and on metered connections: keep going, slow down (to `throttlePct` % of the normal limits) or pause; back to normal on power. Supersedes `bandwidth.pauseOnMetered` (D-51). **Settings:** `power.{onBattery, onMetered, throttlePct, resumeOnPower}`. **IPC:** `power_status`; event `enten:power`. **OS:** Windows `GetSystemPowerStatus` + `NetworkCostType`; macOS IOKit power sources + `NWPath.isExpensive`; Linux UPower + NetworkManager `Metered`; Android `BatteryManager` + `isActiveNetworkMetered`. **Acceptance:** unplugging applies the rule within 5 s; the Downloads hero says why it's slow or paused; plugging back restores the previous state, not the user's manual pause.
+
+#### F102 · Disk space guard · MVP · Milestone 04b (extends F21)
+Always keep `reserveGb` free: a download that would go below waits (state "Waiting for space") with an explanation and *Free up space* (F21 suggestions). Checks room before starting (`preflight`). Keeps the F21 alert (`alertBelowGb`) and *pause when low*. **Settings:** `storage.reserveGb` (**user-configurable, default 15 GB, minimum 5, maximum 500, step 5**; Settings → Downloads → Disk guard → *Always keep free*, D-57), `storage.preflight` (true) + existing `storage.alertBelowGb`, `storage.pauseWhenLow`. **IPC:** `disk_status`; `torrent_add` may return `DiskReserve`; event `enten:disk-guard`. **DB:** none. **OS:** free space per target volume (`statvfs` / `GetDiskFreeSpaceEx`; SAF on Android via `StorageStatsManager`). **Acceptance:** the reserve can be changed in Settings and applies to the next download check without a restart; it is clamped to 5–500 GB; never fills a disk below the reserve; seeding continues; the alert names the drive, the free space and the download that waits.
+
+#### F103 · Seeding rules · MVP · Milestone 04b (extends F82)
+F82 already had stop-at ratio / hours and *stop when done*; F103 adds what happens then (**pause** or **remove**, files stay) and a private-tracker exception (keeps seeding regardless). **Settings:** existing `downloads.seedRatio`, `seedHours`, `stopWhenDone` + new `downloads.seedAction`, `downloads.seedPrivate`. **IPC:** none new (engine applies on the stats tick). **DB:** none (`torrents.seed_ratio` / `seed_hours` per torrent already exist in 0006). **Acceptance:** whichever limit comes first ends sharing; *remove* never deletes files; private torrents are detected from the `private` flag.
+
+#### F104 · Import from qBittorrent · v1.x · Milestone 07
+Finds qBittorrent's `BT_backup`, lists torrents (seeding / finished / partial / missing files), and imports the chosen ones with their save paths and fast-resume data; files are rechecked in place, **nothing is downloaded again**; finished ones keep seeding; optional match to library series; optional pause in qBittorrent afterwards (via its Web API only if enabled; otherwise asks to close qBittorrent). Offered in Setup → Sources, Settings → Downloads and Import. **Settings:** none. **IPC:** `qb_detect`, `qb_scan`, `qb_import`; event `enten:qb-import`; error `QbNotFound`. **DB:** normal `torrents` rows. **OS:** Windows `%LOCALAPPDATA%\qBittorrent\BT_backup`, macOS `~/Library/Application Support/qBittorrent/BT_backup`, Linux `~/.local/share/qBittorrent/BT_backup` (and the Flatpak path); Android: not offered. **Acceptance:** an imported finished torrent seeds without re-downloading; a partial one resumes at its percentage; duplicates (same infohash) are skipped and listed; missing files are not imported.
+
+#### F105 · Start with the system · MVP · Milestone 06c
+Start at sign-in, optionally straight to the tray without a window. Replaces `general.launchAtLogin` (D-51). **Settings:** `desktop.autostart`, `desktop.autostartTray`. **IPC:** `desktop_set_autostart`. **OS:** `tauri-plugin-autostart` (Windows Run key, macOS Login Items, Linux XDG autostart); Android: not offered. **Acceptance:** toggling updates the OS entry immediately; the tray-only start still runs follow rules and the app lock applies when the window opens.
+
+#### F106 · Magnet from clipboard · v1.x · Milestone 06c
+Opt-in (off by default, D-53). While Enten is focused or in the tray, a copied `magnet:` link shows a small card: *Add to Enten* / *Not now*. Only text starting with `magnet:` is looked at; nothing is stored or sent; each magnet is offered once. **Settings:** `intake.clipboard`. **IPC:** `clipboard_watch`; event `enten:clipboard-magnet`. **OS:** desktop clipboard plugin; Android: not offered (Android 10+ blocks background clipboard reads). **Acceptance:** off = no clipboard reads at all; adding goes through `torrent_inspect` + Safety Check like any magnet.
+
+#### F107 · Global shortcuts · v1.x · Milestone 06c
+`Ctrl+Alt+E` (⌃⌥E on macOS) shows / hides Enten; `Ctrl+Alt+P` pauses / resumes everything. **Confirmed defaults (D-57).** Can be turned off or rebound when they clash. **Settings:** `desktop.shortcuts.{enabled, show, pauseAll}`. **IPC:** `desktop_register_shortcuts`; event `enten:shortcut`. **OS:** `tauri-plugin-global-shortcut`; Wayland may need the portal and ask once; Android: not offered. **Acceptance:** a conflict is reported, not silently ignored; the shortcuts work with the window hidden.
+
+#### F108 · Anime4K in the built-in player · Polished · Milestone 18
+Anime4K GLSL shaders (MIT) in libmpv: Off / Fast / Balanced / Quality, off on battery, steps down then off when frames drop, `Ctrl+4` toggles. External players untouched. **Settings:** `player.anime4k.{preset, offOnBattery, offOnDrops, toggleKey}`. **IPC:** `player_anime4k`. **DB:** none. **OS:** desktop GPUs via libmpv `glsl-shaders`; integrated GPUs get Fast at most; Android: Fast only and off on battery; HDR / 4K sources skip it. **Acceptance:** switching presets doesn't restart playback; dropped frames trigger the step-down within 5 s with a toast; the shaders ship with the app (no download).
+
+### 2.18 Docs v1.12 additions (12 Dec 2026): RC-16, single user
+
+Yassett (pt87u): "Remove the profile thing, I don't see it useful when from the beginning Enten is a single main user app." Decisions D-55, D-56, D-57.
+- **D-55:** F63 and F91 withdrawn; F90 → Setup → Lock; F92 → lock settings + Devices; one 18+ switch (`security.hide18`) plus the source flag; no `profile_id`, no overlay, no `x-profileScoped`; accessibility, folders, sync and Home are app-wide. Contract: `security-lock.md`.
+- **D-56:** F94's port check is passive (inbound peers seen); no outside service.
+- **D-57:** `Ctrl+Alt+E` / `Ctrl+Alt+P` confirmed; `storage.reserveGb` is user-configurable (default 15, 5–500); D-50 confirmed.
+
+### 2.19 Docs v1.13 additions (12 Dec 2026): RC-17, Stats road and Recap (F109–F111)
+
+Yassett (t89u): "can we improve this component and make it more dynamic, has a 'hovered item aware decorations', and even more dynamic variants, also, let's add a 'Recap' functionality on this session, that makes a really well animated 'Spotify Wrapped' like animation/thing." Decision D-58. Full contract: `stats-road-recap.md`. Design: `design/rc-17/` (`#/Stats?hover=3`, `?road=path|seasons|stars`, `#/Stats/recap`).
+
+#### F109 · The road so far, alive · v1.x · Milestone 20 · extends F38
+Hover, focus or tap a cover: the road fills to it, neighbours lift, the month label is underlined, a chip shows units · hours · score · status, the rest dims, an ink ensō circles the stop. Four layouts in a Segmented: Road (desktop default), Mountain path (phone default), Seasons ribbon, Constellation; draw-on entry, gliding changes, Reduced-motion fallback. **Acceptance:** first tap lights / second opens on touch; Tab + Enter work; incognito never shown. **Settings:** `stats.roadVariant` (auto). **Data:** `stats_road(year, mode)`.
+
+#### F110 · Recap story · v1.x · Milestone 20 · extends F38
+Nine full-screen cards per mode and year: intro, hours, top show, top genre, busiest month, longest binge, watcher type, road montage, summary. Tap / ← → / hold / Space / Esc, progress bars (6.5 s per card), Replay, Close. Palette-tinted ink cards, mincho numbers that count up, covers that slide in; Reduced motion = crossfades and static counts. Anime and manga recaps never mix. **Settings:** `stats.recapAutoplay`. **Data:** `stats_recap(year, mode)`, computed from `history` / `units` / `series` / `library_items`; no migration.
+
+#### F111 · Recap share image · Polished · Milestone 20
+The summary card rendered on the device as PNG (1080 × 1920 story, 1080 × 1350 post), saved to Pictures, file name shown. No upload, no link, no plot text, no incognito titles. **IPC:** `stats_recap_export`.
+
 ## 3. Network ledger (everything optional that leaves the device)
 
 All **off by default** unless noted; each is listed in Settings → Security & privacy → "Network services" with a switch and the exact data sent. This table also extends `SPEC-technical.md` §17.6.
@@ -609,14 +692,16 @@ All **off by default** unless noted; each is listed in Settings → Security & p
 | AniList season / relations / statistics queries | F74, F75, F77, F78 | season + year, media ids, the viewer's stats (when connected) | On with metadata; stats only when connected | Same AniList limits and terms as above; season chart cached 6 h, stats 24 h |
 | MyAnimeList v2 / Kitsu stats | F78 | OAuth token, `GET /users/@me?fields=anime_statistics` and list pages; Kitsu stats records | Off until connected | Per tracker terms; cached 24 h; Kitsu read-only |
 | Saved-search checks | F70 | the saved query, to the user's enabled sources | Off per search (bell) | Same poll and limits as F5 |
+| User-added peer blocklist URLs | F96 | a GET of the list URL on add and on refresh | Off (user adds; no default list) | Whatever the list host allows; refresh ≤ daily |
+| User's SOCKS5 / HTTP proxy | F100 | the traffic chosen in the proxy switches | Off | The user's own provider |
 
 ## 4. Settings keys and schema
 
-All keys are in `settings.schema.json` (new top-level objects: `accessibility`, `intake`, `prefetch`, `spoilers`, `calendar`, `imageSearch`, `recommendations`, `journal`, `party`, `remote`, `filing`, `profiles`, `stats`, `sourceAudit`, `catchup`; extended objects: `player`, `reader`, `notifications`, `bandwidth`). The schema is strict for authoring (an unknown key is an error), but the Rust loader is lenient (rule 7): keys for features that have not shipped are **ignored** by older builds. New tables and columns are drafted in `schema-v4-polished-draft.sql`; real migrations are cut when each feature is scheduled, in roadmap order, and each new per-user table already carries `profile_id` so F63 does not rewrite them.
+All keys are in `settings.schema.json` (new top-level objects: `accessibility`, `intake`, `prefetch`, `spoilers`, `calendar`, `imageSearch`, `recommendations`, `journal`, `party`, `remote`, `filing`, `stats`, `sourceAudit`, `catchup`; extended objects: `player`, `reader`, `notifications`, `bandwidth`). The schema is strict for authoring (an unknown key is an error), but the Rust loader is lenient (rule 7): keys for features that have not shipped are **ignored** by older builds. New tables and columns are drafted in `schema-v4-polished-draft.sql`; real migrations are cut when each feature is scheduled, in roadmap order, and each new per-user table already carries `profile_id` so F63 does not rewrite them.
 
 ## 5. Risks and open decisions
 
-1. **F63 is the most invasive** (every per-user query). Schedule it first in Polished 1.0.
+1. ~~F63 is the most invasive~~ Withdrawn in v1.12 (D-55): there is no per-user query layer to schedule.
 2. **AniList dependence and limits:** the API is currently degraded to 30 req/min and its terms forbid mass collection and storage use. F48, F54, F55 and F57 all lean on it; they are batched, cached and on-demand, but a worse limit would slow them. A fallback metadata source is not in the spec.
 3. **No authoritative anime→manga chapter mapping exists** (F53). Without a community list, users supply it themselves.
 4. **F55 character images:** `AGENTS.md` rule 10 forbids copyrighted character art in the UI. Initials plus silhouette is the default; loading AniList portraits needs an explicit decision from Yassett.
@@ -625,7 +710,7 @@ All keys are in `settings.schema.json` (new top-level objects: `accessibility`, 
 7. **F37 libmpv and FFmpeg licensing** (LGPL build only) gates F42–F47. F45 also needs an LGPL FFmpeg sidecar.
 8. **F49 upscaling** depends on Vulkan and model downloads; keep it optional and benchmarked.
 9. **F62 is large** (two remote APIs, path mapping, partial files); ship qBittorrent first.
-10. **Prototype is RC-13.** Every feature F1–F89 has a screen, dialog or state in `design/rc-13/` (RC-12 / RC-11 / RC-10 / RC-09 / RC-08 / RC-07 / RC-06 / RC-05 for screens unchanged since; RC-06 alone covers F1–F72 and RC-05 F1–F63) (see its README coverage table). Build the **MVP additions** (F3 Open in Enten and the drop-folder Inbox, F34 `.tachibk` import/export, F35 tracker list import, F36 Accessibility) to those screens in M02/M06; do not invent a new UI.
+10. **Prototype is RC-17** (v1.13). Every feature F1–F111 except the withdrawn F63 and F91 has a screen, dialog or state in `design/rc-17/`; RC-16, RC-15 and RC-14 (archived html) for the kit; RC-13 for the rest (RC-12 / RC-11 / RC-10 / RC-09 / RC-08 / RC-07 / RC-06 / RC-05 for screens unchanged since; RC-06 alone covers F1–F72 and RC-05 F1–F63) (see its README coverage table). Build the **MVP additions** (F3 Open in Enten and the drop-folder Inbox, F34 `.tachibk` import/export, F35 tracker list import, F36 Accessibility) to those screens in M02/M06; do not invent a new UI.
 11. **Naming:** "Polished 1.0" and "v1.x" are phase labels; confirm the real version numbers before the first public build.
 12. **F65 sandbox cost and risk:** the wasmtime host is the largest new item of Arc 4 (spike first: binary size per OS, iOS needs the Pulley interpreter). QuickJS was withdrawn on 6 Dec 2026. Sites that need logins, captchas or Cloudflare stay unsupported by design. Legal posture rests on shipping zero sources and never hosting a catalogue.
 13. **F64 file hosts:** host links expire and quotas vary; transfers store the page link and re-resolve on resume, never the tokenised URL.

@@ -75,7 +75,10 @@ gantt
 **Checklist**
 - [ ] Theme engine: Light/Dark/System × 11 palettes × mode inks (F12), contrast check in CI
 - [ ] App shell + mode switch + **collapsible sidebar** with ⌘/Ctrl+B (F17)
-- [ ] Setup, all six steps, with the `SetupBackground` slot (F16); passes the RC-09 acceptance list, the RC-10 embedding rule and (M14) the F33 lock contract in `security-profiles.md` §1 (`polished-features.md` §2.10–§2.11: Continue / Open Enten work inside a sandboxed iframe; Skip reachable, scrollable stage, EN/ES live, Browse, Back/Next/reload keep choices, Mihon import option, full summary), desktop and phone
+- [ ] Setup, all seven steps (v1.10: + a lock step, F90; Milestone 06b), with the `SetupBackground` slot (F16); passes the RC-09 acceptance list, the RC-10 embedding rule and (M14) the F33 lock contract in `security-lock.md` §1 (`polished-features.md` §2.10–§2.11: Continue / Open Enten work inside a sandboxed iframe; Skip reachable, scrollable stage, EN/ES live, Browse, Back/Next/reload keep choices, Mihon import option, full summary), desktop and phone
+- [ ] **App lock to RC-16** (Milestone 06b, `build/06b-setup-lock.md`): Settings → Security (PIN, auto-lock, start / minimise / system lock, wrong-try pause, hide in the app switcher, honest forgot) and Devices; Setup's Lock step; the profile placeholder removed from the repo; no migration (F33, F90, F92). Enten is single-user (D-55): no profiles, no Profile screen, F63 and F91 withdrawn
+- [ ] **Desktop integration** (Milestone 06c, v1.11): tray + close-to-tray (F97) and start with the system (F105); v1.x extras in the same milestone: when downloads finish F98, media keys F99, clipboard magnets F106, global shortcuts F107
+- [ ] **Engine follow-up** (Milestone 04b, v1.11): VPN guard F93, disk guard F102, seeding end action F103 and Settings → Network; v1.x extras: blocklists F96, proxy F100, laptop & metered F101
 - [ ] Sources screen: installed, browse repos, add dialog, detail sheet, empty state (F14)
 - [ ] Search with filters and source chips (F1), series matching (F2)
 - [ ] Sources page to the RC-13 design: health, order and Search asks, repository preview + trust, Available / Update all, per-source language and quality (F83–F86, F89; `sources-page.md`)

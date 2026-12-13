@@ -123,7 +123,7 @@ flowchart LR
   TRK[Trackers later] -.-> A3
 ```
 
-You rearrange this in Customize: add, remove, drag, and configure. Defaults on a fresh profile are local-only; a source block appears after you add a source and accept a prompt.
+You rearrange this in Customize: add, remove, drag, and configure. Defaults on a fresh install are local-only; a source block appears after you add a source and accept a prompt.
 
 ## A release's journey
 
@@ -150,7 +150,7 @@ The important split: **the extension never touches the file.** The Safety Check 
 
 | | MVP | Season 2 (v1.x) | Polished 1.0 (approved wave) |
 |---|---|---|---|
-| Platforms | Desktop + Android beta | iOS plan; LAN remote (F41) | Travel packs (F59), remote engine (F62), household profiles (F63) |
+| Platforms | Desktop + Android beta | iOS plan; LAN remote (F41) | Travel packs (F59), remote engine (F62) |
 | Sources | Tier 1 manifests, user-added repos | `enten-source` CLI, repo template, WASM | Create Source builder (F58), permission audit |
 | Safety | File-list check + Defender / macOS quarantine | ClamAV, blocklist feed, revocation list | Repair re-checks every file (F60) |
 | Watching / reading | System player + built-in manga reader | Built-in libmpv player (F37) | Skip intro, auto-play, subtitles, capture, watch party, spoiler shield; reader image tools, bookmarks |
@@ -207,7 +207,7 @@ flowchart TB
 - Safety is F31, in the app core, default level **Balanced**.
 - MVP player is an external app (mpv / IINA / VLC / MPC). The built-in libmpv player is F37 (v1.x) and gates F42–F47.
 - **docs v1.0 scope rule:** the MVP is F1–F36. F37–F63 are approved and specified (`docs/reference/polished-features.md`) but not scheduled; do not build them during the MVP.
-- Design is RC-13 (RC-03.1 look, every feature F1–F89 working; a Sources page with source health, a choice of how Search asks, repositories you look inside before you trust, per-source settings and Move titles; download limits, the schedule override, a Download settings sheet and a queue you can order right on the Downloads page; Search led by the series, a working app lock and household profiles, Music and theme playlists on anime; Following as a week in ink, Library as a bookshelf, Downloads as a calm river, five ready-made Home sections; History as a journal, For you as an editorial shelf, Setup fixed end to end; 17 palettes incl. Frieren / Journey and their Night variants, Akira, Akira Night; OLED; ink-tide mode flip). SeaDex is opt-in; filler data = own marks + user-added lists; code sources are WASM in signed `.enten` files (QuickJS withdrawn 6 Dec). Do not redesign mid-build.
+- Design is RC-17 (v1.13: Stats → *The road so far* reacts to the hovered cover and has four layouts; a nine-card Recap story; F109–F111) on top of RC-16 (v1.12: Enten is single-user, no profiles; the app lock is a PIN; Settings → Devices; passive connection check; configurable disk reserve) on top of RC-15 (v1.11: F93–F108 — VPN guard, connection check, stalled swap, blocklists, tray, when-done, media keys, proxy, laptop & metered, disk guard, seeding end, qBittorrent import, autostart, clipboard, shortcuts, Anime4K; no kids profiles) on top of RC-14 (v1.10: Setup's lock step, Security settings, F90–F92; its profile parts withdrawn), on top of RC-13 (RC-03.1 look, every feature F1–F89 working; a Sources page with source health, a choice of how Search asks, repositories you look inside before you trust, per-source settings and Move titles; download limits, the schedule override, a Download settings sheet and a queue you can order right on the Downloads page; Search led by the series, a working app lock, Music and theme playlists on anime; Following as a week in ink, Library as a bookshelf, Downloads as a calm river, five ready-made Home sections; History as a journal, For you as an editorial shelf, Setup fixed end to end; 17 palettes incl. Frieren / Journey and their Night variants, Akira, Akira Night; OLED; ink-tide mode flip). SeaDex is opt-in; filler data = own marks + user-added lists; code sources are WASM in signed `.enten` files (QuickJS withdrawn 6 Dec). Do not redesign mid-build.
 - Mihon compatibility (F34) is in the v0.9 spec (`docs/reference/mihon-compat.md`): shared IDs, `.tachibk` backups, repo index, tracker IDs. Enten does not run Mihon APKs. Use LISS motion components and `motion/react`. Do not add `tw-animate-css`.
 - Theme tokens live in `docs/reference/globals.css`.
 

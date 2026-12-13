@@ -1,6 +1,12 @@
-# Design system — agent spec (RC-13)
+# Design system — agent spec (RC-13; RC-17 notes on top)
 
-> **RC-13 (5 Dec 2026)** is canonical: `design/rc-13/enten-rc13.html`, reduced PNGs in `design/rc-13/png/`, coverage F1–F89 in `design/rc-13/README.md`, contrast in `design/rc-13/contrast-rc13.md`. RC-13 is RC-12 plus the redesigned Sources page (F83–F89).
+> **RC-17 (12 Dec 2026)** is canonical: `design/rc-17/enten-rc17.html`, PNGs in `design/rc-17/png/`, README in `design/rc-17/README.md`, contrast in `design/rc-17/contrast-rc17.md`. RC-17 changes Stats only: **The road so far** (F109) with hover-aware decorations (lit road via stroke progress, neighbours lift 3 px, others at 42 %, month label in the mode colour with a brush underline, a popover chip, an ink ensō on `#enten-ink-u`) and four layouts in the repo's Segmented (Road 道 · Mountain path 山 · Seasons 季 · Constellation 星); and the **Recap** story (F110) at `#/Stats/recap`: a 9 : 16 frame (full screen on phones, portal above the shell), card tints = mode colour 8–28 % in oklab into sumi `#0f0d0b` (gold 26 % for the busiest month), paper-white text at 95 / 85 %, mincho numbers, hanko stamp, kanji watermarks, progress bars moved by `translateX`. Contract: `stats-road-recap.md`.
+
+> **RC-16 (12 Dec 2026)** (previous): its HTML is archived outside this zip; README in `design/rc-16/README.md`, contrast in `design/rc-16/contrast-rc16.md`. RC-16 makes Enten **single-user (D-55)**: no profile picker or switcher, no Profile screen, no Household group; Setup step 5 is **Lock**; Settings gets **Devices**; the lock screen shows the Enten mark and the PIN pad only; the connection check is passive (D-56); Disk guard has a configurable *Always keep free* (D-57). Everything below about profiles describes RC-14 / RC-15 and is superseded; the kit notes still hold.
+
+> **RC-15 (12 Dec 2026)** (previous, superseded for profiles):  its HTML and PNGs are archived outside this zip; README in `design/rc-15/README.md`, contrast in `design/rc-15/contrast-rc15.md`. RC-15 adds F93–F108 (Network, Downloads, General and Playback sections, the tray menu mockup, guard / disk / stalled / when-done alerts), removes kids profiles (D-48), makes accessibility, folders, Home and sync per profile (D-49; Profile → Accessibility tab, *Home, folders & sync*) and animates transitions with translate + opacity only (D-54). The notes below on RC-14 still describe the kit. RC-14 (HTML archived outside the zip) is RC-13 plus Setup → You (F90), the Profile screen (F91) and Security / Household settings (F92), rebuilt in the repo's own kit (D-41), with the v7.1 icon and M PLUS fonts.
+>
+> **RC-13 (5 Dec 2026)** for the screens RC-14 did not change: its HTML and PNGs are in the v1.9 docs zip (`enten-agent-docs-v1.9.zip`, `design/rc-13/`); `design/rc-13/README.md` and its contrast table stay here. RC-13 is RC-12 plus the redesigned Sources page (F83–F89).
 >
 > **RC-12 (4 Dec 2026)** for the Downloads controls: `design/rc-12/enten-rc12.html`, reduced PNGs in `design/rc-12/png/`, coverage F1–F82 in `design/rc-12/README.md`, contrast in `design/rc-12/contrast-rc12.md`. RC-12 is RC-11 plus the Downloads controls and sheet (F82).
 >
@@ -74,6 +80,33 @@ Presets from LISS `motion-presets.ts`: `MOTION_EASE_OUT [0.23,1,0.32,1]`, `SPRIN
 - Shortcuts: ⌘/Ctrl+K, ⌘/Ctrl+B, J/K, Enter, Space on a download, Esc.
 
 
+## The Enten kit (v1.10, read from the repo at `dd1dc2f`)
+
+New pages (Setup steps, Security and Devices) use the repo's own trimmed components, not heavier LISS ones (D-41). Measurements as in the repo:
+
+| part | repo file | look |
+|---|---|---|
+| Section | `Settings/parts/SettingSection.tsx` | title font-heading 28 px bold, tracking −0.02em, with a kanji mark 13 px, tracking 0.28em, `text-primary/80`; card `rounded-[16px] border-border/70 bg-foreground/1.5 px-4` |
+| Row | `Settings/parts/SettingRow.tsx` | `py-3.5 border-b border-border/50`; title 13.5 px medium, hint 12 px muted |
+| Segmented (sm) | `ui/animated/form/segmented` | `rounded-full border bg-background/50 p-[3px]`, items `h-8 px-3.5 text-[13px]`, sliding thumb `bg-foreground`, active text `text-background` |
+| Switch | `ui/animated/form/switch` | track `h-7 w-12`, on `bg-primary`, thumb `bg-background shadow-md`; off track **`bg-muted-foreground/75`** (the repo's `/60` is 2.40–2.63:1 on light bases, below 3:1) |
+| Setup card | `Setup/index.tsx` | `max-w-135 rounded-[28px] border-border/60 bg-card p-6 sm:p-8 gap-6`; rail `h-1 rounded-full` primary vs `muted-foreground/25`; step heading font-heading 28 px; body 14 px muted `max-w-[42ch]`; Back secondary + caret, Continue primary filling the row |
+| Page header | `Settings/index.tsx` | eyebrow caps, h1 44 px "Settings 設定", sticky pill nav with a shared `layoutId` thumb |
+
+Motion: opacity + transform only, never `filter: blur` in a transition (D-46); reduced motion = fades.
+
+**Icon (D-47):** Enten v7.1 koi from `enten-icon-release/` — `tauri/` (all Tauri sizes), `web/` favicons for light and dark, `react/EntenIcon` (props `intro`, `animateInView`, `clickAnimation`, `title`). The ukiyo-e variants (`tauri-ukiyoe/`, `web-ukiyoe/`) are optional alternates.
+
+## RC-14 screen index
+
+Paths relative to `design/rc-14/png/` (desktop 1440 wide, mobile 390 wide). Routes and test hooks: `security-lock.md` (RC-16: §5).
+
+- **Setup:** `#/Setup?step=0…6` (step 4 = Lock in RC-16: `data-lock-step`, `data-e-seg="lock"`, `data-lock-ready`; RC-14 had You with `data-you-step`, `data-setup-name`, `data-hue`).
+- ~~**Profile:** `#/Profile?tab=…`~~ removed in RC-16 (D-55).
+- **Security:** `#/Settings?g=security` (`data-security14`, `data-e-seg="lock-method"` (Off / PIN), `data-after`, `data-forgot-panel` on the lock screen).
+- **Devices:** `#/Settings?g=devices` (RC-16; the old `?g=household` link redirects here).
+- **Lock screen:** `?locked=1`; "Wait N s"; privacy curtain `data-privacy-curtain`.
+
 ## RC-13 screen index
 
 Paths relative to `design/rc-13/png/` (desktop 960 wide, mobile 390 wide), folders `rc13/`, `rc13-manga/`, `rc13-mobile/`; names are listed in `design/rc-13/README.md`. Routes and test hooks: `docs/reference/sources-page.md` §1, §12.
@@ -93,17 +126,17 @@ Paths relative to `design/rc-13/png/` (desktop 960 wide, mobile 390 wide), folde
 Paths relative to `design/rc-12/png/` (desktop 960 wide, mobile 390 wide). Folders `rc12/`, `rc12-manga/`, `rc12-mobile/`; the names are listed in `design/rc-12/README.md`. Routes: `#/Downloads?settings=1&group=<folders|transfers|seeding|connection|direct|auto|safety|storage|notify>` opens the sheet; `?id=<transfer>&tab=options` the per-transfer options; `#/Settings?g=downloads|bandwidth|network|storage|notifications` shows the same keys under **Also on the Downloads page**.
 
 **Downloads controls (F82):** inside the hero card, under the speed brush line, a quiet block with a divider: two rows of limit pills (28 px high, full-radius, `ring-border`, selected = foreground 10 % fill and foreground text; *Custom* adds a 64 px number box with `MB/s`), then *Pause all* (outline pill) and the gear (36 px round, `aria-label="Download settings"`). The schedule sentence is 13 px foreground with a tiny underlined *week* link and a small Toggle at the end of the line; under it the override pills (28 px, ring) read "Override: Full speed for 1 h · until tomorrow", or "Until 11:40 pm. Back to schedule" while active. *Only download while this computer is idle* is a 12.5 px muted line with a small Toggle. **Phones:** one compact bar (two lines of text, then *Pause all* and *Download settings* as pills); the sheet is full height with a *Speed* section on top.
-**Download settings sheet:** a right sheet 440 px wide (LISS `Dialog` `position="right"`), a title in Mincho 淵, then nine groups as collapsible cards (14 px radius, `border-border`): a kanji, the group name, a scope tag (*This profile* / *This device*, 11 px muted pill), and one summary sentence in 12.5 px muted; open rows use the Settings row pattern (title, hint, control) with − / + steppers, Toggles and Choice pills; each group ends with an underlined **All … settings →** link. Footer: *Close* and *All settings*. Toasts are sonner, bottom, 5 s, one per setting, with an *Undo* action.
+**Download settings sheet:** a right sheet 440 px wide (LISS `Dialog` `position="right"`), a title in Mincho 淵, then nine groups as collapsible cards (14 px radius, `border-border`): a kanji, the group name, and one summary sentence in 12.5 px muted; open rows use the Settings row pattern (title, hint, control) with − / + steppers, Toggles and Choice pills; each group ends with an underlined **All … settings →** link. Footer: *Close* and *All settings*. Toasts are sonner, bottom, 5 s, one per setting, with an *Undo* action.
 **Queue rows:** wrapped in a draggable `div role=listitem`; a 6-dot handle (hover/focus; hidden on phones), a *Move to top* icon button, ↑ / ↓ buttons, an **Up next** tag on the first waiting row (11 px, foreground text, a primary dot; foreground text because primary text failed AA on six palettes). Over-limit rows say "Next in line for a free slot"; paused-all rows "Paused by you"; schedule-paused rows "Waiting for gaming mode to end" (the text of the rule).
 
 ## RC-11 screen index
 
 Paths relative to `design/rc-11/png/` (desktop 960 wide, mobile 390 wide). Folders `rc11/`, `rc11-manga/`, `rc11-mobile/`; the names are listed in `design/rc-11/README.md`.
 
-New states: `#/Search?q=…&kind=single|batch&src=<id>&filters=1`, `?locked=1`, `#/Settings?g=security`, `#/Profiles?samples=1&manage=1&new=1&edit=<id>`, `?as=<profile>&pin=…`, `?who=0`, `#/Series/<id>/More?tab=music`, `#/Music`, `#/Music/<playlist id>|auto-following|auto-liked|auto-files`, `#/Watch/<id>?ep=5&at=90`.
+New states: `#/Search?q=…&kind=single|batch&src=<id>&filters=1`, `?locked=1`, `#/Settings?g=security`, `#/Series/<id>/More?tab=music`, `#/Music`, `#/Music/<playlist id>|auto-following|auto-liked|auto-files`, `#/Watch/<id>?ep=5&at=90`.
 
 **Search (F1):** hero 探 with the question in Mincho, a 58 px search box on the card, and the recent searches as underlined words in a sentence. The match hero is the art gradient with the banner on the right, a 72 % → 15 % black scrim, white text, the cover at 112 px, and a white Follow pill. The quiet row is QuietTabs + source text toggles + a Filters pill (primary 10 % when active). Release groups use Head10 with 一括 / 話.
-**Lock screen (F33):** background + 7 % mode colour, two koi layers, a 420 px 鍵 watermark, a 76 px avatar ringed in the mode colour, the PIN pad (64 px keys, foreground 6 %; dots 14 px; error = red-500 dots + a 0.45 s x-shake), the passkey pill and the Forgot PIN link. **Who's watching (F63):** same surface with 淵 and 112 px round avatars (oklch 0.62/0.13 → 0.42/0.12 on the profile hue, a KIDS tag); the active profile has a 3 px primary ring. **Profile menu:** sidebar footer row (32 px avatar, name, "3 profiles", caret), popover 248 px.
+**Lock screen (F33):** background + 7 % mode colour, two koi layers, a 420 px 鍵 watermark, the Enten mark in a ring (RC-16; RC-14 had a 76 px avatar), the PIN pad (64 px keys, foreground 6 %; dots 14 px; error = red-500 dots + a 0.45 s x-shake), the passkey pill and the Forgot PIN link. (RC-14 / RC-15 also drew *Who's watching* and a sidebar profile menu; both were removed in RC-16, D-55.)
 **Music (F80/F81):** hero 音 / 歌; theme rows (36 px round play, mono `OP1`, title · artist, a muted line with the episode range and a note, a heart, +); cover mosaic 2×2 at 14 px radius; mini-player 460 px wide, 20 px radius, popover 95 % with blur, InkBar progress, bottom right (80 px up on phones).
 
 ## RC-10 screen index
@@ -218,7 +251,7 @@ The behaviour notes below still hold. The RC-03 PNG paths they cite are **not sh
 - `05-setup/setup-dark-sources-01-repo.png` — optional sources, repo
 - `05-setup/setup-light-sources-03-feed-ok.png` — feed test OK
 - `05-setup/setup-light-step5-summary.png` — done
-- Full-screen `SetupBackground` (dark pond even in light mode). Card 540 px, 28 px radius, FormStepper. Steps: welcome → default mode → folders → look → sources (optional) → summary. Legal line about user-added sources on the sources step.
+- Full-screen `SetupBackground` (dark pond even in light mode). Card 540 px (`max-w-135`), 28 px radius, the repo's own step pattern (no FormStepper, D-41): `AnimatePresence mode="wait"` + `SetupStepShell` height spring (stiffness 160, damping 26, mass 1.15), progress rail `h-1` (primary vs `muted-foreground/25`), Back = secondary with a caret, Continue = primary filling the row; transitions opacity + y only, no blur (D-46). Steps (v1.10): welcome → default mode → folders → look → **you** (first profile + lock) → sources (optional) → ready. Legal line about user-added sources on the sources step.
 
 ### Home (`#/Home`, alias `#/Discover`) — F32
 
@@ -234,7 +267,7 @@ RC-03.1 turns the old static Discover into a configurable board. Anime and manga
 - `08-home/anime-dark-19-home-mobile.png` — mobile view
 - Palette / older deep-link shots may still say Discover (`06-palettes/sakura-light-anime-discover.png`, `07-mobile/anime-light-discover.png`); the route alias keeps them valid.
 
-Customize (top right) opens edit mode: LISS Sortable handles, config gear, remove, Add a block (right sheet, grouped), Reset, Done. First-run product defaults are local blocks only; the prototype may show a source block because the mock profile already has sources. Mode-specific copy only.
+Customize (top right) opens edit mode: LISS Sortable handles, config gear, remove, Add a block (right sheet, grouped), Reset, Done. First-run product defaults are local blocks only; the prototype may show a source block because the demo data already has sources. Mode-specific copy only.
 
 ### Search (`#/Search`)
 

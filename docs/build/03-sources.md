@@ -47,7 +47,7 @@ Enten can load manifests, talk to RSS / Torznab / JSON / HTML sources, test a fe
 - RSS fixture with `nyaa:infoHash` and `nyaa:trusted>Yes</…>` produces lower-case infohash, `trusted: true`, and a magnet.
 - Parallel search of two fixtures that share an infohash returns one merged row with a source count of 2.
 - Host not on the allowlist is not requested.
-- No source is present on a fresh profile.
+- No source is present on a fresh install.
 - A local manifest file can be imported and then searched without any repo URL.
 - A local folder repo can be added (unsigned only with `confirmUnsigned`).
 - `sources_watch_local` reloads a changed fixture manifest in dev (unit or integration test with a temp dir is enough).

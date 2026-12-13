@@ -173,6 +173,8 @@ Some sites offer download links instead of torrents. Arc 4 makes them usable **w
 
 - [ ] A Stats page per mode: time, units, completion rate, genres, studios/authors, groups
 - [ ] Streaks and "your busiest day"
+- [ ] **F109** (v1.13): *The road so far* lights up toward the hovered cover and has four layouts (Road, Mountain path, Seasons, Constellation)
+- [ ] **F110** (v1.13): the recap is a nine-card full-screen story (tap / keys / hold), per mode; **F111** (Polished): save it as an image
 - [ ] A yearly recap: a short animated story in your palette, exportable as an image
 - [ ] Incognito series are always excluded
 
@@ -216,7 +218,7 @@ Yassett approved every proposed feature on 2 Dec 2026. They are ordered, with de
 
 | Arc | Name | Features |
 |---|---|---|
-| 10 | **Many Hands** | F63 household profiles (first, because it touches every query) |
+| ~~10~~ | ~~**Many Hands**~~ | ~~F63 household profiles~~ withdrawn in v1.12 (D-55) |
 | 11 | **Know Your Shelf** | F54 relation map, F53 anime↔manga link-up, F55 characters & voice actors, F48 alerts, F28 chart + trailers + `.ics`, F46 spoiler shield, F51 time estimates + catch-up plan, F52 journal, F57 recommendations |
 | 12 | **On Screen** (needs the Arc 5 player) | F44 subtitles, F42 skip intro/credits, F27 canon-only, F43 next-up, F45 capture, F56 discover from a screenshot, F47 watch party |
 | 13 | **Reader Craft** (parallel) | F8 modes, F7 volume covers, F49 image tools, F50 bookmarks |

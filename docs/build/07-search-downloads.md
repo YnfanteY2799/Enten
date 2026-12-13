@@ -39,9 +39,15 @@ A user lands on a configurable Home (F32), can add a source in the UI, search th
 5. Add magnet dialog; file-drop of `.torrent` via a Tauri dialog or drop event.
 6. Space pauses/resumes the selected row. J/K move the list.
 
+### RC-15 additions (docs v1.11, D-52; F94 passive since v1.12)
+
+5. **Connection check (F94).** Settings → Network → *Connection check*: `net_check_run` streams steps (internet, which connection, inbound connections on the port, UPnP / NAT-PMP, DHT, trackers) on `enten:net-check`, then one plain diagnosis. **Passive (D-56):** the port is reachable when the engine has seen inbound peers (count over the last hour); none seen is a warning ("no peer has connected to you yet"), never "closed". No outside service, no checker in the network ledger. Design: `#/Settings?g=network&check=done`.
+6. **Stalled release swap (F95).** After `downloads.stalledAfterMin` at 0 seeders and no progress, search the same episode with the F25 preferences, run the Safety Check on the candidate, and show the Downloads card (*Swap* / *Keep waiting*); `auto` swaps by itself. `stalled_list` / `stalled_swap` / `stalled_keep`, event `enten:stalled`. Design: `#/Downloads?stalled=1`.
+7. **Import from qBittorrent (F104).** `qb_detect` / `qb_scan` / `qb_import` read `BT_backup` (`.torrent` + `.fastresume`), add with the saved path and resume data, recheck in place (nothing re-downloads), keep seeding finished ones, skip duplicates and missing files, optionally match series. Entry points: Setup → Sources callout, Settings → Downloads → *Coming from another app*, Import. Design: `#/Downloads?qb=1`, `#/Setup?step=5`.
+
 ## Acceptance criteria
 
-- Fresh profile: Home shows the five local blocks (some may be empty) and no source block until a source exists.
+- Fresh install: Home shows the five local blocks (some may be empty) and no source block until a source exists.
 - Reorder, add, remove, reset, and config persist after a restart (SQLite).
 - Anime and manga layouts are independent.
 - After importing a local manifest, the prompt can add a `source_latest` block; `home_block_data` returns items (fixtures are enough) with Safety badges when applicable.
@@ -50,7 +56,9 @@ A user lands on a configurable Home (F32), can add a source in the UI, search th
 - Two sources with the same infohash show one row and a `+1` (or `+N`) tag.
 - Get on a torrent with an `.exe` extra does not download that file (balanced).
 - Downloads updates at least once per second while active without freezing the UI.
-- No source is pre-installed on a fresh profile walking through Setup → Sources.
+- No source is pre-installed on a fresh install walking through Setup → Sources.
+
+- (v1.11) Connection check finishes in < 10 s with a diagnosis; a stalled torrent gets an offer only for the same episode and only for a release that passes Safety; an imported finished qBittorrent torrent seeds without downloading.
 
 ## Tests
 

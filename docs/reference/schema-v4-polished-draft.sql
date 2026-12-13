@@ -4,29 +4,17 @@
 -- are in schema-v4-mvp-additions.sql). Real migrations are cut
 -- per feature, in the order of docs/human/ROADMAP-PHASES.md, numbered after the
 -- last shipped one (0004+). This file shows the target shape so that
---   * every new per-user table already carries profile_id (F63), and
---   * nothing in the MVP schema has to be rewritten later except the old
---     per-profile tables listed at the bottom.
+--   * nothing in the MVP schema has to be rewritten later.
+-- docs v1.12 (D-55): Enten is single-user. The profiles table, every profile_id column and the
+-- F63 rebuild list are gone; primary keys and uniques lost their profile_id part.
 -- Conventions follow schema-v1.sql: INTEGER unix seconds, JSON as TEXT with
 -- json_valid(), no secrets (only *_ref keychain handles).
 -- Verified: loads cleanly on top of schema-v1/v2/v3 (sqlite 3.46, FTS5).
 
 PRAGMA foreign_keys = ON;
 
--- ── F63 profiles (created by the first Polished migration) ─────────────────
-CREATE TABLE profiles (
-  id          INTEGER PRIMARY KEY,
-  name        TEXT NOT NULL,
-  color       TEXT,
-  pin_ref     TEXT,                         -- keychain handle; PIN is a convenience gate, not encryption
-  created_at  INTEGER NOT NULL,
-  archived_at INTEGER
-);
-INSERT INTO profiles (id, name, created_at) VALUES (1, 'Me', 0);
-
--- ── per-series, per-profile preferences (F8, F27, F37, F44, F46) ───────────
+-- ── per-series preferences (F8, F27, F37, F44, F46) ───────────
 CREATE TABLE series_prefs (
-  profile_id      INTEGER NOT NULL DEFAULT 1 REFERENCES profiles(id),
   series_id       INTEGER NOT NULL REFERENCES series(id) ON DELETE CASCADE,
   audio_langs     TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(audio_langs)),
   sub_langs       TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(sub_langs)),
@@ -39,26 +27,24 @@ CREATE TABLE series_prefs (
   reader_direction TEXT CHECK (reader_direction IN ('rtl','ltr')),
   spread_offset   INTEGER NOT NULL DEFAULT 0,
   updated_at      INTEGER NOT NULL,
-  PRIMARY KEY (profile_id, series_id)
+  PRIMARY KEY (series_id)
 );
 
 -- ── [MVP] F35 import_runs and F3 intake_items are in schema-v4-mvp-additions.sql
---    (migration 0004). F63 adds profile_id to import_runs when profiles ship.
+--    (migration 0004). (no profile_id: single user, D-55).
 
 -- ── F38 statistics ─────────────────────────────────────────────────────────
 CREATE TABLE stats_daily (
-  profile_id INTEGER NOT NULL DEFAULT 1 REFERENCES profiles(id),
   day        TEXT NOT NULL,                 -- YYYY-MM-DD, local
   mode       TEXT NOT NULL CHECK (mode IN ('anime','manga')),
   seconds    INTEGER NOT NULL DEFAULT 0,
   units      INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (profile_id, day, mode)
+  PRIMARY KEY (day, mode)
 );
 
 -- ── F39 collections, tags ──────────────────────────────────────────────────
 CREATE TABLE collections (
   id          INTEGER PRIMARY KEY,
-  profile_id  INTEGER NOT NULL DEFAULT 1 REFERENCES profiles(id),
   mode        TEXT NOT NULL CHECK (mode IN ('anime','manga')),
   name        TEXT NOT NULL,
   kind        TEXT NOT NULL DEFAULT 'manual' CHECK (kind IN ('manual','smart')),
@@ -74,11 +60,10 @@ CREATE TABLE collection_items (
 );
 CREATE TABLE tags (
   id         INTEGER PRIMARY KEY,
-  profile_id INTEGER NOT NULL DEFAULT 1 REFERENCES profiles(id),
   mode       TEXT NOT NULL CHECK (mode IN ('anime','manga')),
   name       TEXT NOT NULL,
   color      TEXT,
-  UNIQUE (profile_id, mode, name)
+  UNIQUE (mode, name)
 );
 CREATE TABLE series_tags (
   series_id INTEGER NOT NULL REFERENCES series(id) ON DELETE CASCADE,
@@ -119,7 +104,6 @@ CREATE INDEX skip_markers_unit ON skip_markers(unit_id, type);
 -- ── F45 captures ───────────────────────────────────────────────────────────
 CREATE TABLE captures (
   id         INTEGER PRIMARY KEY,
-  profile_id INTEGER NOT NULL DEFAULT 1 REFERENCES profiles(id),
   series_id  INTEGER NOT NULL REFERENCES series(id) ON DELETE CASCADE,
   unit_id    INTEGER REFERENCES units(id) ON DELETE SET NULL,
   kind       TEXT NOT NULL CHECK (kind IN ('still','clip','gif')),
@@ -132,12 +116,11 @@ CREATE TABLE captures (
 
 -- ── F48 season alerts (dedupe) ─────────────────────────────────────────────
 CREATE TABLE season_alerts_seen (
-  profile_id INTEGER NOT NULL DEFAULT 1 REFERENCES profiles(id),
   series_id  INTEGER NOT NULL REFERENCES series(id) ON DELETE CASCADE,
   kind       TEXT NOT NULL,                 -- sequel | movie | airing_date | adaptation
   key        TEXT NOT NULL,                 -- e.g. the related AniList id
   seen_at    INTEGER NOT NULL,
-  PRIMARY KEY (profile_id, series_id, kind, key)
+  PRIMARY KEY (series_id, kind, key)
 );
 
 -- ── F49 reader image tools ─────────────────────────────────────────────────
@@ -151,7 +134,6 @@ CREATE TABLE page_crops (                   -- rebuildable cache, normalised 0..
 -- ── F50 bookmarks & panel notes ────────────────────────────────────────────
 CREATE TABLE bookmarks (
   id         INTEGER PRIMARY KEY,
-  profile_id INTEGER NOT NULL DEFAULT 1 REFERENCES profiles(id),
   series_id  INTEGER NOT NULL REFERENCES series(id) ON DELETE CASCADE,
   unit_id    INTEGER NOT NULL REFERENCES units(id) ON DELETE CASCADE,
   page       INTEGER NOT NULL,
@@ -166,7 +148,6 @@ CREATE VIRTUAL TABLE bookmarks_fts USING fts5(note, content='bookmarks', content
 -- ── F51 catch-up plan ──────────────────────────────────────────────────────
 CREATE TABLE catchup_plans (
   id             INTEGER PRIMARY KEY,
-  profile_id     INTEGER NOT NULL DEFAULT 1 REFERENCES profiles(id),
   mode           TEXT NOT NULL CHECK (mode IN ('anime','manga')),
   weekly_minutes INTEGER NOT NULL,
   target_at      INTEGER,
@@ -177,7 +158,6 @@ CREATE TABLE catchup_plans (
 -- ── F52 journal ────────────────────────────────────────────────────────────
 CREATE TABLE journal_entries (
   id         INTEGER PRIMARY KEY,
-  profile_id INTEGER NOT NULL DEFAULT 1 REFERENCES profiles(id),
   series_id  INTEGER NOT NULL REFERENCES series(id) ON DELETE CASCADE,
   unit_id    INTEGER REFERENCES units(id) ON DELETE CASCADE,   -- NULL = series-level
   rating     REAL CHECK (rating IS NULL OR rating BETWEEN 0 AND 100),
@@ -214,11 +194,10 @@ CREATE TABLE anilist_cache (
   PRIMARY KEY (kind, key)
 );
 CREATE TABLE reco_dismissals (
-  profile_id   INTEGER NOT NULL DEFAULT 1 REFERENCES profiles(id),
   mode         TEXT NOT NULL CHECK (mode IN ('anime','manga')),
   anilist_id   INTEGER NOT NULL,
   dismissed_at INTEGER NOT NULL,
-  PRIMARY KEY (profile_id, mode, anilist_id)
+  PRIMARY KEY (mode, anilist_id)
 );
 
 -- ── F58 Create Source drafts ───────────────────────────────────────────────
@@ -285,7 +264,6 @@ CREATE TABLE source_requests (               -- ring buffer: last 500 per source
 CREATE INDEX source_requests_src ON source_requests(source_id, at DESC);
 
 CREATE TABLE group_stats (
-  profile_id    INTEGER NOT NULL DEFAULT 1 REFERENCES profiles(id),
   mode          TEXT NOT NULL CHECK (mode IN ('anime','manga')),
   group_name    TEXT NOT NULL,
   samples       INTEGER NOT NULL DEFAULT 0,
@@ -294,7 +272,7 @@ CREATE TABLE group_stats (
   replaced      INTEGER NOT NULL DEFAULT 0,
   deleted_early INTEGER NOT NULL DEFAULT 0,
   updated_at    INTEGER NOT NULL,
-  PRIMARY KEY (profile_id, mode, group_name)
+  PRIMARY KEY (mode, group_name)
 );
 
 -- ── column additions to existing tables ────────────────────────────────────
@@ -306,13 +284,9 @@ ALTER TABLE torrents       ADD COLUMN engine_id INTEGER REFERENCES remote_engine
 ALTER TABLE community_lists ADD COLUMN kind TEXT NOT NULL DEFAULT 'filler'
                              CHECK (kind IN ('filler','adaptation'));                          -- F27, F53
 
--- ── F63: tables that gain profile_id when profiles ship (table rebuilds) ───
--- import_runs, progress, history, follow_rules, release_prefs, sync_accounts, sync_mappings,
--- sync_entries, sync_queue, sync_conflicts, sync_log, notifications, home_blocks,
--- home_cache. series.incognito moves to a per-profile table at the same time.
--- Shared: series, units, files, torrents, torrent_files, sources, repos,
--- source_health, search_cache, safety_*, community_lists, app_state.
--- docs v1.0.1: every rebuild above MUST carry over the schema-v1 pieces added in the repo:
+-- ── (v1.12) No profile rebuilds. F63 was withdrawn (D-55): none of the tables below gets a profile_id.
+-- series.incognito stays on series. ──
+-- docs v1.0.1: any future rebuild MUST carry over the schema-v1 pieces added in the repo:
 -- COLLATE ENTEN_PATH on path columns, the *_revive triggers (library_items,
 -- follow_rules, repos, sources) and sync_queue_replace, the json_valid CHECKs on
 -- sync_conflicts, and the unique (mode, mal_id) / (mode, kitsu_id) series indexes.

@@ -104,7 +104,8 @@
         "manga": {
           "type": "string"
         }
-      }
+      },
+      "description": "Library folders per mode. App-wide (single user, D-55): resolved when a torrent is added and written to torrents.save_path; changing it never moves files already saved."
     },
     "safety": {
       "type": "object",
@@ -161,7 +162,8 @@
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "description": "F93. Adapter name (wg0, tun0, …) the engine binds to; null = any. Android: not bindable, the guard watches the system VPN state instead."
         },
         "limitDownKbps": {
           "type": [
@@ -190,7 +192,7 @@
             "smallest"
           ],
           "default": "manual",
-          "description": "F82. Per profile and mode; 'manual' is the drag order stored in queue_order."
+          "description": "F82. Per mode; 'manual' is the drag order stored in queue_order."
         },
         "perTransferLimits": {
           "type": "boolean",
@@ -210,7 +212,7 @@
         "autoGrab": {
           "type": "boolean",
           "default": true,
-          "description": "F82. Per profile. Off turns auto-download rule matches into Inbox suggestions."
+          "description": "F82. Off turns auto-download rule matches into Inbox suggestions."
         },
         "encryption": {
           "enum": [
@@ -236,7 +238,46 @@
         "killSwitch": {
           "type": "boolean",
           "default": false,
-          "description": "F82 / F33. With a bound interface, stop all transfers when it goes away."
+          "description": "F93 VPN guard (v1.11; was labelled F82 / F33). With a bound interface (bindInterface), pause every transfer the moment it goes away."
+        },
+        "guardAutoResume": {
+          "type": "boolean",
+          "default": true,
+          "description": "F93. Resume transfers the guard paused once the interface is back."
+        },
+        "guardBlockStart": {
+          "type": "boolean",
+          "default": true,
+          "description": "F93. If the interface is missing at launch, transfers wait instead of starting."
+        },
+        "seedAction": {
+          "enum": [
+            "pause",
+            "remove"
+          ],
+          "default": "pause",
+          "description": "F103 (extends F82). What happens when seedRatio / seedHours is reached: pause (keep the torrent) or remove it (files stay)."
+        },
+        "seedPrivate": {
+          "type": "boolean",
+          "default": true,
+          "description": "F103. Torrents from private trackers ignore seedRatio / seedHours and keep seeding."
+        },
+        "stalledAfterMin": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 720,
+          "default": 30,
+          "description": "F95. Minutes at 0 seeders with no progress before a download counts as stalled."
+        },
+        "stalledAction": {
+          "enum": [
+            "offer",
+            "auto",
+            "off"
+          ],
+          "default": "offer",
+          "description": "F95. offer = suggest the next best release (F25 order + Safety Check); auto = swap and keep the stalled one paused until the new one finishes."
         }
       }
     },
@@ -246,7 +287,8 @@
       "properties": {
         "pauseOnMetered": {
           "type": "boolean",
-          "default": false
+          "default": false,
+          "description": "Deprecated in v1.11: superseded by power.onMetered (F101). On read, true maps to power.onMetered = 'pause' when power is absent."
         },
         "onGame": {
           "type": "object",
@@ -529,6 +571,52 @@
               }
             }
           }
+        },
+        "anime4k": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "F108 (M18). Anime4K GLSL shaders in the built-in libmpv player only.",
+          "properties": {
+            "preset": {
+              "enum": [
+                "off",
+                "fast",
+                "balanced",
+                "quality"
+              ],
+              "default": "off"
+            },
+            "offOnBattery": {
+              "type": "boolean",
+              "default": true
+            },
+            "offOnDrops": {
+              "type": "boolean",
+              "default": true,
+              "description": "Step down a preset, then off, when frames drop for a few seconds."
+            },
+            "toggleKey": {
+              "type": "boolean",
+              "default": true,
+              "description": "Ctrl+4 toggles it while watching."
+            }
+          }
+        },
+        "mediaControls": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "F99. OS media session: SMTC (Windows), MPRIS (Linux), MPNowPlayingInfoCenter (macOS), MediaSession (Android).",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": true
+            },
+            "showTitles": {
+              "type": "boolean",
+              "default": true,
+              "description": "Title and cover in the OS panel. Incognito (session or series) always shows 'A series you follow' with no cover."
+            }
+          }
         }
       }
     },
@@ -651,7 +739,7 @@
         "onDownloadFinished": {
           "type": "boolean",
           "default": true,
-          "description": "F82. Per profile. A notification when an episode or chapter finishes downloading."
+          "description": "F82. A notification when an episode or chapter finishes downloading."
         }
       }
     },
@@ -679,18 +767,11 @@
     "security": {
       "type": "object",
       "additionalProperties": false,
-      "description": "F33 Security & privacy. The PIN itself is an Argon2id hash in the OS keychain, never here.",
+      "description": "F33 Security & privacy (single user, D-55). The PIN is 4 digits, stored only as an Argon2id hash in the OS keychain (enten:lock), never here. v1.12 removed `method` (password mode) and `perProfileUnlock`.",
       "properties": {
         "lock": {
           "type": "boolean",
           "default": false
-        },
-        "method": {
-          "enum": [
-            "biometric",
-            "pin"
-          ],
-          "default": "biometric"
         },
         "after": {
           "enum": [
@@ -710,12 +791,12 @@
         "secureScreen": {
           "type": "boolean",
           "default": false,
-          "description": "Hide content in the app switcher; Android FLAG_SECURE."
+          "description": "Hide content when Enten is in the background or the app switcher: an opaque curtain (never blur), Windows SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE), macOS NSWindow.sharingType = none, Android FLAG_SECURE."
         },
         "hide18": {
           "type": "boolean",
           "default": true,
-          "description": "Hide 18+ sources from Sources, Search and Home."
+          "description": "Hide 18+ sources and 18+ titles everywhere. The one 18+ switch (single user, D-55): there is no per-profile hide and no age limit (security-lock.md §2.1)."
         },
         "blurIncognito": {
           "type": "boolean",
@@ -724,20 +805,35 @@
         },
         "autoLock": {
           "enum": [
-            "start",
             "30s",
             "1",
             "5",
             "15",
-            "never"
+            "never",
+            "start"
           ],
-          "default": "start",
-          "description": "F33 (v1.6): when Enten locks. All values except 'never' lock at launch; minutes/30s = idle without input. See security-profiles.md §1.2."
+          "default": "5",
+          "description": "F33 (v1.10): idle time before Enten locks, without input. Launch is no longer folded in here: see security.lockOnStart. 'start' is a deprecated v1.6 value; read it as lockOnStart = true and autoLock = 'never'. See security-lock.md §1.2."
         },
         "passkey": {
           "type": "boolean",
           "default": true,
           "description": "F33 (v1.6): offer Windows Hello / Touch ID / BiometricPrompt on the lock screen; the PIN always works."
+        },
+        "lockOnStart": {
+          "type": "boolean",
+          "default": true,
+          "description": "F33 (v1.10): lock every time Enten starts."
+        },
+        "lockOnMinimize": {
+          "type": "boolean",
+          "default": false,
+          "description": "F33 (v1.10): lock when the window is minimised or hidden (tray)."
+        },
+        "lockOnSystemLock": {
+          "type": "boolean",
+          "default": true,
+          "description": "F33 (v1.10): lock when the OS session locks or the device sleeps (WTS_SESSION_LOCK, NSWorkspaceScreensDidSleep, Android screen off)."
         }
       }
     },
@@ -764,7 +860,7 @@
     "accessibility": {
       "type": "object",
       "additionalProperties": false,
-      "description": "F36 (MVP slice).",
+      "description": "F36. App-wide (single user, D-55): one set of accessibility values in settings.json.",
       "properties": {
         "textScale": {
           "type": "number",
@@ -787,6 +883,20 @@
         "reduceTransparency": {
           "type": "boolean",
           "default": false
+        },
+        "reduceMotion": {
+          "enum": [
+            "system",
+            "on",
+            "off"
+          ],
+          "default": "system",
+          "description": "F36 (v1.11). System follows the OS. Replaces the prototype's appearance.reduceMotion."
+        },
+        "announce": {
+          "type": "boolean",
+          "default": true,
+          "description": "F36 (v1.11). Polite live-region messages for finished downloads and imports."
         }
       }
     },
@@ -834,6 +944,11 @@
               "default": "move"
             }
           }
+        },
+        "clipboard": {
+          "type": "boolean",
+          "default": false,
+          "description": "F106. Offer to add magnet: links found on the clipboard while Enten is focused or in the tray. Nothing is stored or sent; asks before adding."
         }
       }
     },
@@ -1090,31 +1205,10 @@
         }
       }
     },
-    "profiles": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "F63 household profiles. The per-profile overlay lives in profiles/<id>/settings.json. v1.6: per-profile fields (kids, maxRating, hideNsfw, library shared|separate, trackers, look) live in the profiles table and the overlay; see security-profiles.md §2.",
-      "properties": {
-        "enabled": {
-          "type": "boolean",
-          "default": false
-        },
-        "askAtLaunch": {
-          "type": "boolean",
-          "default": true,
-          "description": "Show Who's watching at launch when there are 2+ profiles (after the app lock)."
-        },
-        "activeId": {
-          "type": "integer",
-          "minimum": 1,
-          "default": 1
-        }
-      }
-    },
     "stats": {
       "type": "object",
       "additionalProperties": false,
-      "description": "F38",
+      "description": "F38 · F78 · F109–F111",
       "properties": {
         "enabled": {
           "type": "boolean",
@@ -1137,6 +1231,22 @@
           "maximum": 168,
           "default": 24,
           "description": "F78 tracker_stats_cache TTL."
+        },
+        "roadVariant": {
+          "enum": [
+            "auto",
+            "road",
+            "path",
+            "seasons",
+            "stars"
+          ],
+          "default": "auto",
+          "description": "F109 (D-58): layout of The road so far. auto = Road on wide windows, Mountain path on phones. Written when the user picks a layout."
+        },
+        "recapAutoplay": {
+          "type": "boolean",
+          "default": true,
+          "description": "F110: the Recap story advances by itself (6.5 s per card). Off = it waits for taps."
         }
       }
     },
@@ -1455,6 +1565,19 @@
           "type": "boolean",
           "default": true,
           "description": "Pause the queue (not seeding) when free space is below the alert level."
+        },
+        "reserveGb": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 500,
+          "default": 15,
+          "description": "F102 (extends F21). Free space always kept on the download drive; a download that would go below waits. User-configurable in Settings → Downloads → Disk guard (D-57). Default 15 GB, 5 to 500 in steps of 5.",
+          "multipleOf": 5
+        },
+        "preflight": {
+          "type": "boolean",
+          "default": true,
+          "description": "F102. Compare the release size with free space on the target drive before starting."
         }
       }
     },
@@ -1479,7 +1602,7 @@
             "ja"
           ],
           "default": "any",
-          "description": "F86. Per profile. Results in other languages sink; nothing is hidden."
+          "description": "F86. Results in other languages sink; nothing is hidden."
         },
         "autoUpdate": {
           "type": "boolean",
@@ -1509,6 +1632,224 @@
           "maximum": 10,
           "default": 2,
           "description": "F86. Default requests per second to any one source; each source can lower it."
+        }
+      }
+    },
+    "network": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "v1.11 (RC-15). Settings → Network. Port, UPnP, DHT, encryption, bind and the VPN guard stay under downloads.* (existing keys).",
+      "properties": {
+        "proxy": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "F100. The password is in the keychain (service Enten, ref enten:proxy), never here.",
+          "properties": {
+            "kind": {
+              "enum": [
+                "none",
+                "socks5",
+                "http"
+              ],
+              "default": "none"
+            },
+            "host": {
+              "type": "string",
+              "default": ""
+            },
+            "port": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535,
+              "default": 1080
+            },
+            "username": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "peers": {
+              "type": "boolean",
+              "default": true,
+              "description": "SOCKS5 only. TCP peers through the proxy; uTP and UDP trackers are off while on."
+            },
+            "trackers": {
+              "type": "boolean",
+              "default": true,
+              "description": "SOCKS5 only."
+            },
+            "sources": {
+              "type": "boolean",
+              "default": true,
+              "description": "Source, metadata and tracker-API requests (SOCKS5 or HTTP)."
+            },
+            "remoteDns": {
+              "type": "boolean",
+              "default": true,
+              "description": "SOCKS5 only. Resolve names through the proxy."
+            },
+            "failClosed": {
+              "type": "boolean",
+              "default": true,
+              "description": "If the proxy fails, stop instead of going direct."
+            }
+          }
+        },
+        "blocklists": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "F96. Lists are cached as files in the data folder (blocklists/<id>.p2p); nothing is fetched until a list is added. Separate from safety.blocklistUrls (file-name rules).",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": true
+            },
+            "lists": {
+              "type": "array",
+              "default": [],
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "src",
+                  "kind"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "src": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "enum": [
+                      "url",
+                      "file"
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "default": true
+                  }
+                }
+              }
+            },
+            "refreshDays": {
+              "enum": [
+                0,
+                1,
+                7
+              ],
+              "default": 7,
+              "description": "0 = manually."
+            }
+          }
+        }
+      }
+    },
+    "power": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "F101 laptop awareness (v1.11). Replaces bandwidth.pauseOnMetered.",
+      "properties": {
+        "onBattery": {
+          "enum": [
+            "none",
+            "throttle",
+            "pause"
+          ],
+          "default": "throttle"
+        },
+        "onMetered": {
+          "enum": [
+            "none",
+            "throttle",
+            "pause"
+          ],
+          "default": "pause"
+        },
+        "throttlePct": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 90,
+          "default": 30,
+          "description": "Percent of the normal limits while throttled."
+        },
+        "resumeOnPower": {
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "desktop": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "v1.11 desktop integration (M06c). Android ignores tray / autostart / shortcuts / sleep and shutdown.",
+      "properties": {
+        "tray": {
+          "type": "boolean",
+          "default": true,
+          "description": "F97. Tray / menu-bar icon."
+        },
+        "closeToTray": {
+          "type": "boolean",
+          "default": true,
+          "description": "F97. Closing the window keeps Enten running (needs tray)."
+        },
+        "trayFirstClose": {
+          "type": "boolean",
+          "default": true,
+          "description": "F97. One-off note the first time the window closes to the tray."
+        },
+        "autostart": {
+          "type": "boolean",
+          "default": false,
+          "description": "F105. Start at sign-in (tauri-plugin-autostart)."
+        },
+        "autostartTray": {
+          "type": "boolean",
+          "default": true,
+          "description": "F105. Start hidden in the tray."
+        },
+        "shortcuts": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "F107 (tauri-plugin-global-shortcut).",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": true
+            },
+            "show": {
+              "type": "string",
+              "default": "CommandOrControl+Alt+E"
+            },
+            "pauseAll": {
+              "type": "string",
+              "default": "CommandOrControl+Alt+P"
+            }
+          }
+        },
+        "whenDone": {
+          "enum": [
+            "none",
+            "sleep",
+            "shutdown",
+            "quit"
+          ],
+          "default": "none",
+          "description": "F98. After the queue empties, Safety Check and filing finish, a 60 s cancellable countdown runs first."
+        },
+        "whenDoneOnce": {
+          "type": "boolean",
+          "default": true,
+          "description": "F98. Reset whenDone to none after it runs once."
         }
       }
     }

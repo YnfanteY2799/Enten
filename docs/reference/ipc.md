@@ -16,11 +16,9 @@ pub struct IpcError { pub code: String, pub message: String, #[serde(skip_serial
 
 Do not expose raw `sqlx` or `reqwest` errors to the UI.
 
-### What is registered today (checked 9 Dec 2026, HEAD `55cd5e6`)
+### What is registered today (checked 12 Dec 2026, HEAD `dd1dc2f`)
 
-33 commands are registered in `src-tauri/src/lib.rs`: `settings_get`, `settings_set`, `backup_export`, `backup_import`, `parse_title`, `repos_list`, `repos_add`, `repos_remove`, `repos_refresh`, `sources_list`, `sources_add_feed`, `sources_import_manifest`, `sources_add_local_repo`, `sources_watch_local`, `sources_test`, `sources_install`, `sources_remove`, `sources_set_enabled`, `sources_reorder`, `sources_update_settings`, `search_query`, `search_cancel`, `torrent_add`, `torrent_inspect`, `torrent_list`, `torrent_pause`, `torrent_resume`, `torrent_remove`, `torrent_reorder`, `torrent_set_files`, `intake_list`, `intake_confirm`, `intake_reject`. Every other command below is **planned**; rows marked *planned* in the Sources table belong to the Sources page (F83–F89) or to install-from-file (v1.9). When code and this file disagree on a built command, the code is the source of truth: fix this file.
-
----
+36 commands are registered in `src-tauri/src/lib.rs`: `settings_get`, `settings_set`, `backup_export`, `backup_import`, `parse_title`, `repos_list`, `repos_add`, `repos_remove`, `repos_refresh`, `sources_list`, `sources_add_feed`, `sources_import_manifest`, `sources_add_local_repo`, `sources_watch_local`, `sources_test`, `sources_install`, `sources_remove`, `sources_set_enabled`, `sources_reorder`, `sources_update_settings`, `search_query`, `search_cancel`, `torrent_inspect`, `torrent_add`, `torrent_list`, `torrent_pause`, `torrent_resume`, `torrent_remove`, `torrent_reorder`, `torrent_set_files`, `intake_list`, `intake_reject`, `intake_confirm`, `safety_evaluate`, `safety_scan`, `safety_events`. Everything else below is specified, not built. No `lock_*` command exists yet: the lock screen, PIN pad and profile switcher in `src/components/session/` read the in-memory placeholder `src/stores/sessionStore.ts`.
 
 ## Commands
 
@@ -84,7 +82,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | Command | Args | Result | Milestone |
 |---|---|---|---|
 | `torrent_inspect` | `{ magnet?: string; torrentPath?: string }` | `TorrentMetadata` | 04 / 05 |
-| `torrent_add` | `{ magnet?: string; torrentPath?: string; sourceId?: string; seriesId?: number; unitIds?: number[]; fileIndexes?: number[] }` | `Torrent` | 04 |
+| `torrent_add` | `{ magnet?: string; torrentPath?: string; sourceId?: string; seriesId?: number; unitIds?: number[]; fileIndexes?: number[] }` | `Torrent` (`save_path` from `folders.<mode>`; `DiskReserve { needGb, freeGb }` when the F102 preflight fails, using `storage.reserveGb`, default 15) | 04 |
 | `torrent_list` | `{ mode?: Mode }` | `Torrent[]` | 04 |
 | `torrent_pause` | `{ id: number }` | `Torrent` | 04 |
 | `torrent_resume` | `{ id: number }` | `Torrent` | 04 |
@@ -97,6 +95,56 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 
 `torrent_inspect` is metadata-only (`list_only`). The Safety Check runs on this result before `torrent_add` unless `settings.safety.level === "off"` (files are still never auto-executed).
 
+### Network, power and seeding (F93–F96, F100–F104) — Milestone 04 follow-up (04b) / 07 (v1.11)
+
+| Command | Args | Result | Milestone |
+|---|---|---|---|
+| `net_interfaces` | — | `{ name: string; label: string; up: boolean; vpnLikely: boolean }[]` (adapters for the bind picker; Android returns the system VPN state only) | 04b |
+| `net_guard_status` | — | `{ enabled: boolean; iface: string \| null; up: boolean; holding: boolean; since: number }` | 04b |
+| `net_check_run` | — | `{ handle: string }`; steps stream on `enten:net-check`. **Passive (D-56):** the port step reads the engine's inbound-connection counter (peers that connected to us in the last hour) and the UPnP / NAT-PMP mapping status; it never calls an outside service | 07 |
+| `blocklist_add` | `{ src: string; kind: "url" \| "file" }` | `Blocklist` (`{ id, name, src, kind, enabled, ranges, updatedAt }`; `BadBlocklist` if it doesn't parse) | 04b |
+| `blocklist_remove` / `blocklist_toggle` | `{ id }` / `{ id; enabled: boolean }` | `Blocklist[]` | 04b |
+| `blocklist_refresh` | `{ id?: string }` | `Blocklist[]` | 04b |
+| `blocklist_stats` | — | `{ ranges: number; blockedSession: number }` | 04b |
+| `proxy_test` | `{ proxy: ProxySettings; password?: string }` | `{ ok: boolean; latencyMs?: number; error?: IpcError }` (password goes to the keychain `enten:proxy` on save, never settings.json) | 04b |
+| `power_status` | — | `{ onBattery: boolean; batteryPct: number \| null; metered: boolean; applied: "none" \| "throttle" \| "pause" }` | 04b |
+| `stalled_list` | — | `StalledOffer[]` (`{ torrentId; since; seeders: 0; candidate: SearchHit & { safety: SafetyReport } \| null }`) | 07 |
+| `stalled_swap` / `stalled_keep` | `{ torrentId }` | `Torrent` (swap = add the candidate, pause the stalled one until it finishes, then remove it, files kept) / `{ ok: true }` | 07 |
+| `disk_status` | `{ path?: string }` | `{ freeGb: number; reserveGb: number; waiting: number[] }` | 04b |
+| `qb_detect` | — | `{ found: boolean; path: string \| null; version?: string }` (qBittorrent `BT_backup` folder: `%LOCALAPPDATA%\qBittorrent\BT_backup`, `~/Library/Application Support/qBittorrent/BT_backup`, `~/.local/share/qBittorrent/BT_backup`) | 07 |
+| `qb_scan` | `{ path?: string }` | `QbItem[]` (`{ infohash; name; savePath; sizeBytes; progress; state: "seeding" \| "done" \| "partial" \| "missing"; category?; tags[] }`) | 07 |
+| `qb_import` | `{ infohashes: string[]; keepSeeding: boolean; matchLibrary: boolean }` | `{ imported: number; skipped: { infohash; reason }[] }` (adds with the existing `save_path` + fast-resume, then rechecks files in place; nothing is re-downloaded; existing infohashes are skipped) | 07 |
+
+New `IpcError` variants: `DiskReserve { needGb, freeGb }`, `BadBlocklist`, `ProxyFailed`, `GuardHolding` (a resume while the guard holds), `QbNotFound`.
+
+### Desktop integration (F97–F99, F105–F107) — Milestone 06c (v1.11)
+
+| Command | Args | Result | Milestone |
+|---|---|---|---|
+| `desktop_status` | — | `{ tray: boolean; trayAvailable: boolean; autostart: boolean; shortcuts: { show: string; pauseAll: string; registered: boolean } }` | 06c |
+| `desktop_set_autostart` | `{ enabled: boolean; hidden: boolean }` | `desktop_status` result | 06c |
+| `desktop_register_shortcuts` | `{ show: string; pauseAll: string } \| null` | `{ registered: boolean; conflict?: string }` | 06c |
+| `when_done_set` | `{ action: "none" \| "sleep" \| "shutdown" \| "quit"; once: boolean }` | `{ ok: true }` | 06c |
+| `when_done_cancel` | — | `{ ok: true }` (cancels a running countdown) | 06c |
+| `clipboard_watch` | `{ enabled: boolean }` | `{ ok: true }` (magnet: only, focus/tray only, nothing stored; offers arrive on `enten:clipboard-magnet`) | 06c |
+| `media_session_update` | `{ title: string; subtitle?: string; artUrl?: string; playing: boolean } \| null` | `{ ok: true }` (webview → OS panel; incognito sends the generic title and no art) | 06c / 18 |
+
+### Player (F108) — Milestone 18
+
+| Command | Args | Result | Milestone |
+|---|---|---|---|
+| `player_anime4k` | `{ preset: "off" \| "fast" \| "balanced" \| "quality" }` | `{ applied: string; reason?: "battery" \| "drops" \| "unsupported" }` | 18 |
+
+### Stats road and Recap (F109–F111) — Milestone 20 (v1.13, D-58)
+
+Contract and aggregation: `stats-road-recap.md` §3. Computed in Rust from `history`, `units`, `series`, `library_items`; incognito series and deleted history are excluded; no new table.
+
+| Command | Args | Returns | Milestone |
+|---|---|---|---|
+| `stats_road` | `{ year: number; mode: Mode }` | `RoadStop[]` (`seriesId, title, titleNative, cover, month, units, totalUnits, hours, score?, status, ring, season, genre`), in first-touch order | 20 |
+| `stats_recap` | `{ year: number; mode: Mode }` | `Recap` (`stats-road-recap.md` §3.1) | 20 |
+| `stats_recap_export` | `{ year: number; mode: Mode; size: "story" \| "post" }` | `{ path: string }` (F111, Polished) | 20 |
+
 ### Safety
 
 | Command | Args | Result | Milestone |
@@ -104,6 +152,25 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `safety_evaluate` | `{ metadata: TorrentMetadata; mode: Mode }` | `SafetyReport` | 05 |
 | `safety_scan` | `{ torrentId: number }` | `SafetyReport` | 05 |
 | `safety_events` | `{ torrentId?: number; limit?: number }` | `SafetyEvent[]` | 05 |
+
+### App lock (F33, F90, F92) — Milestone 06b (v1.12: single user, no profiles, D-55)
+
+Rust owns every secret and the wrong-try counter; the webview never sees a hash. While locked, commands that return library data fail with `Locked` (downloads keep running). Contract: `security-lock.md`. PIN only (4 digits); the v1.10 password mode, `perProfileUnlock` and every `profiles_*` command are gone.
+
+| Command | Args | Result | Milestone |
+|---|---|---|---|
+| `lock_status` | — | `{ enabled: boolean; locked: boolean; waitS: number; flags: LockFlags }` | 06b |
+| `lock_set_pin` | `{ pin: string }` (only when the lock is off) | `LockStatus` | 06b |
+| `lock_change` | `{ old: string; pin: string }` | `LockStatus` or `WrongSecret` | 06b |
+| `lock_disable` | `{ pin: string }` | `LockStatus` or `WrongSecret` | 06b |
+| `lock_check` | `{ pin: string }` | `LockStatus` or `WrongSecret { triesLeft }` / `Wait { seconds }` | 06b |
+| `lock_now` | — | `LockStatus` | 06b |
+| `lock_set_flags` | `Partial<LockFlags>` = `{ autoLock, lockOnStart, lockOnMinimize, lockOnSystemLock, passkey, secureScreen }` | `LockStatus` | 06b |
+| `lock_os_verify` | — (Windows Hello / OS password, Touch ID, BiometricPrompt) | `{ ok: boolean }`; ok lets the next `lock_set_pin` run without the old PIN | 06b |
+
+New `IpcError` variants: `Locked`, `WrongSecret { triesLeft: number }`, `Wait { seconds: number }`. (`ProfileIsOwner` and `TooManyProfiles` were removed in v1.12.)
+
+**App-wide settings (v1.12, D-55).** `settings_get` / `settings_set` read and write one `settings.json`: accessibility (`accessibility.*`), `folders.<mode>`, look, preferences and the lock flags are plain keys, with no overlay and no `x-profileScoped`. `home_*` and `sync_*` act on the single set of tables (no `profile_id`). `torrent_add` resolves `save_path` from `folders.<mode>` at add time and stores it in `torrents.save_path`; changing a folder later never moves files.
 
 ### Home (F32) — Milestone 07 (tracker payloads: 11 / 14)
 
@@ -170,6 +237,17 @@ Listen with `listen(name, handler)` from `@tauri-apps/api/event`.
 | `enten:sync-auth` | `{ service: string; ok: boolean; username?: string; error?: IpcError }` | OAuth finished |
 | `enten:sync-event` | `{ service: string; phase: string; counts?: Record<string, number> }` | during sync |
 | `enten:notification` | `AppNotification` | when a notification is stored |
+| `enten:vpn-guard` | `{ up: boolean; iface: string; holding: boolean }` | F93 · on change (also drives the tray icon) |
+| `enten:net-check` | `{ handle: string; step: { id; state: "run" \| "ok" \| "warn" \| "bad"; detail }; diagnosis?: string }` | F94 · per step |
+| `enten:stalled` | `StalledOffer` | F95 · when a torrent crosses `stalledAfterMin` |
+| `enten:power` | `{ onBattery: boolean; metered: boolean; applied: string }` | F101 · on change |
+| `enten:disk-guard` | `{ freeGb: number; reserveGb: number; waiting: number[] }` | F102 · on change |
+| `enten:when-done` | `{ action: string; endsAt: number } \| { cancelled: true }` | F98 · countdown start / cancel |
+| `enten:clipboard-magnet` | `{ magnet: string; name?: string }` | F106 · only when `intake.clipboard` |
+| `enten:media-key` | `{ key: "play" \| "pause" \| "next" \| "previous" \| "stop" }` | F99 · OS media session → player |
+| `enten:shortcut` | `{ id: "show" \| "pauseAll" }` | F107 · default `Ctrl+Alt+E` / `Ctrl+Alt+P` (confirmed, D-57) |
+| `enten:lock-changed` | `{ locked: boolean }` | F33 · after lock / unlock (the webview's lock session follows it) |
+| `enten:qb-import` | `{ done: number; total: number; current?: string }` | F104 · progress |
 
 ---
 

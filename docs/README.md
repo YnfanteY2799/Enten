@@ -1,6 +1,6 @@
 # Enten docs — start here
 
-**Docs v1.9 · 9 Dec 2026 (America/Santo_Domingo).** Enten 淵天 is a local-first Tauri 2 app (Rust + librqbit, React 19 + TypeScript) that finds, downloads, files and opens **anime and manga** from sources the user adds. It ships no sources.
+**Docs v1.13 · 12 Dec 2026 (America/Santo_Domingo).** Enten 淵天 is a local-first Tauri 2 app (Rust + librqbit, React 19 + TypeScript) that finds, downloads, files and opens **anime and manga** from sources the user adds. It ships no sources.
 
 This folder is the repo's `docs/`. Paths written like `docs/reference/ipc.md` are relative to the **repo root**; links are relative to the file.
 
@@ -10,7 +10,7 @@ This folder is the repo's `docs/`. Paths written like `docs/reference/ipc.md` ar
 
 1. [`OVERVIEW.md`](OVERVIEW.md) — the big picture in one page.
 2. [`STATUS.md`](STATUS.md) — what is actually built in the repo today.
-3. [`DECISIONS.md`](DECISIONS.md) — everything settled, with dates. Newest: the `.enten` / WASM source model.
+3. [`DECISIONS.md`](DECISIONS.md) — everything settled, with dates. Newest: D-58 (Stats road with hover decorations and four layouts, the Recap story). Before that D-55…D-57 (single user, no profiles; passive port check; configurable disk reserve, confirmed shortcuts and Network group). Before that D-48…D-54 (F93–F108 placement and milestones, no blur/scale transitions).
 4. [`CHANGELOG.md`](CHANGELOG.md) — what changed in each docs version.
 5. Friendly reading in [`human/`](human/): [`SPEC.md`](human/SPEC.md), [`EXTENSIONS.md`](human/EXTENSIONS.md) (sources and safety), the roadmaps.
 
@@ -31,13 +31,13 @@ This folder is the repo's `docs/`. Paths written like `docs/reference/ipc.md` ar
 | `DECISIONS.md` | Single decisions log |
 | `CHANGELOG.md` | Docs versions, newest first |
 | `MERGE-NOTES.md` | Detailed per-version notes (history; CHANGELOG is the short form) |
-| `build/00…22-*.md` | One file per milestone, in order (00–13 MVP, 14–22 Polished) |
+| `build/00…22-*.md` | One file per milestone, in order (00–13 MVP, 14–22 Polished; plus 06b, 06c and 04b, done in the order 06b → 06c → 04b → 07) |
 | `human/` | Friendly SPEC, EXTENSIONS (sources + safety), ROADMAP-MVP, ROADMAP-PHASES, ROADMAP-POLISHED |
-| `reference/` | Contracts: `SPEC-technical.md`, `ipc.md`, `sources.md`, **`enten-package.md`** (new), `extensions-research.md` (background), `mihon-compat.md`, `safety.md`, `security-profiles.md`, `sources-page.md`, `download-controls.md`, `music.md`, `home.md`, `sync.md`, `polished-features.md`, `design-system.md`, `globals.css`, `settings.schema.json`, SQL schemas and drafts |
+| `reference/` | Contracts: `SPEC-technical.md`, `ipc.md`, `sources.md`, **`enten-package.md`** (new), `extensions-research.md` (background), `mihon-compat.md`, `safety.md`, `security-lock.md`, `stats-road-recap.md`, `sources-page.md`, `download-controls.md`, `music.md`, `home.md`, `sync.md`, `polished-features.md`, `design-system.md`, `globals.css`, `settings.schema.json`, SQL schemas and drafts |
 | `reference/schema/` | JSON Schemas (source manifest, repo index) and examples. **The app embeds `source-manifest.v1.json` at build time.** |
 | `proposals/` | Closed idea list mapped to feature numbers |
 
-Designs (`design/rc-*`, clickable HTML prototypes, PNGs) are **not** in the repo. They live next to `docs/` in the docs zip; the current one is **RC-13**.
+Designs (`design/rc-*`, clickable HTML prototypes, PNGs) are **not** in the repo. They live next to `docs/` in the docs zip; the current one is **RC-17** (Stats: a road that reacts to the hovered cover, four layouts, a Recap story), built on RC-16 (single user: no profiles, a PIN lock, Settings → Devices, passive connection check, configurable disk reserve), RC-15 (network, desktop and player features F93–F108) and RC-14 (the lock in Setup, Security settings). The prototype is a design base and reference, not a pixel-perfect spec; the repo's look wins (D-57).
 
 ## The source model in 30 seconds (v1.9)
 

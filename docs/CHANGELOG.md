@@ -4,6 +4,113 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.13 · 12 Dec 2026 — RC-17: the road so far comes alive, and a Recap story
+
+**Why:** Yassett (t89u): "can we improve this component and make it more dynamic, has a 'hovered item aware decorations', and even more dynamic variants, also, let's add a 'Recap' functionality on this session, that makes a really well animated 'Spotify Wrapped' like animation/thing". The component is Stats → *The road so far* (道).
+
+### What changed
+
+- **Design RC-17** (`design/rc-17/`): Stats → *The road so far* lights up toward the cover you hover, focus or tap (the road fills to it, neighbours lift, the month label is underlined, a detail chip shows units · hours · score · status, the rest dims, an ink ensō circles the stop) and has four layouts: **Road**, **Mountain path**, **Seasons**, **Constellation**, with draw-on entry and gliding changes. **Recap 2026** opens a nine-card full-screen story at `#/Stats/recap`.
+- **New IDs:** **F109** road variants + hover (v1.x), **F110** Recap story (v1.x), **F111** Recap share image (Polished). All with Milestone 20.
+- **New contract:** `reference/stats-road-recap.md` (layouts, decorations, cards, controls, look, data, aggregation SQL, settings, tests).
+- **IPC:** `stats_road`, `stats_recap`, `stats_recap_export` (`ipc.md`, Milestone 20). No new table, no migration.
+- **Settings:** `stats.roadVariant` (`auto` · road · path · seasons · stars), `stats.recapAutoplay` (default on).
+- **Decision:** D-58. Updated: `polished-features.md` §2.19, `SPEC-technical.md`, `build/20-stats-recap.md`, `human/SPEC.md`, the roadmaps, `AGENTS.md`, `OVERVIEW.md`, `STATUS.md`, `design-system.md`, READMEs.
+- **Prompt:** `REIMPLEMENT-PROMPT-v1.13.md` (same order as v1.12, plus the M20 part for F109–F111).
+- **Checks:** new `road-check.mjs` and `recap-check.mjs`; contrast adds the Recap pairs.
+
+---
+
+## v1.12 · 12 Dec 2026 — RC-16: single user (no profiles), passive port check, configurable disk reserve
+
+**Why:** Yassett (pt87u): "Remove the profile thing, I don't see it useful when from the beginning Enten is a single main user app", and he answered the open questions: the shortcuts are fine (`Ctrl+Alt+E` / `Ctrl+Alt+P`), and the disk-guard reserve should be configurable, 15 GB by default.
+
+### What changed
+
+**Decisions (D-55 … D-57, `DECISIONS.md`; D-57 also records that the scale effects stay and that the prototype is a base, not a pixel-perfect clone)**
+- **D-55 · Enten is a single-user app.** Profiles are removed completely: the picker and "Who's watching?", the Profile screen, household management, profile PINs, per-profile 18+ and library, the `profiles` / `library_membership` tables, every `profile_id`, `x-profileScoped`, overlay files, `profiles_*` IPC, `profiles.*` settings, the 0007 / 0008 profile migrations and Setup's name / colour / "other people" controls. Accessibility, download folders, device sync, Home layout, look and preferences are app-wide. The **app lock stays** as an optional PIN (no password mode, no per-profile unlock). Settings → **Devices** replaces Household. Supersedes D-48, D-49 and the profile parts of D-42…D-45 and D-47.
+- **D-56 · The port check (F94) is passive.** The port is reachable when inbound peer connections were seen; none seen is a warning, never "closed"; UPnP / NAT-PMP status stays; no outside service.
+- **D-57 · Confirmed:** `Ctrl+Alt+E` / `Ctrl+Alt+P` (F107) and D-50 (Network as the 11th Settings group). **New setting:** `storage.reserveGb` is user-configurable in Settings → Downloads → Disk guard (default 15, min 5, max 500, step 5).
+
+**Features:** F63 and F91 withdrawn. F90 is Setup → **Lock** (None / PIN). F92 is lock settings (Security) plus Devices. F94 passive. F102 configurable.
+
+**Contracts**
+- `reference/security-lock.md` (new; replaces `security-profiles.md`): the PIN-only lock, triggers, recovery, the single 18+ switch, what is app-wide, and **what to delete from the repo** (the `sessionStore` profile placeholder, `ProfileSwitcher`, `ProfileAvatar`, `SidebarProfile`, the lock screen's avatar and "Welcome back").
+- `ipc.md`: lock commands are PIN-only (`lock_set_pin`, no `lock_set_secret`); every `profiles_*` command, `ProfileIsOwner`, `TooManyProfiles` and `enten:profile-switched` are gone; new `enten:lock-changed`; `net_check_run` is passive.
+- `settings.schema.json`: no `profiles` object, no `x-profileScoped`, no `security.method` / `perProfileUnlock`; `storage.reserveGb` has `minimum 5`, `maximum 500`, `multipleOf 5`, default 15.
+- SQL drafts: `schema-v10-profiles-lock-draft.sql` and `schema-v11-profile-sync-draft.sql` **deleted** (no 0007 / 0008); `schema-v7-profiles-music-draft.sql` renamed `schema-v7-music-draft.sql`; v4 polished, v7, v8 and v9 lost their `profiles`, `profile_settings`, `library_membership` and every `profile_id` (primary keys shortened). The next migration number is 0007, unreserved.
+- `polished-features.md`, `SPEC-technical.md`, `human/SPEC.md`, the roadmaps, `AGENTS.md` (rule 18), `OVERVIEW.md`, `STATUS.md` (the "vs the code" table now says to turn the `sessionStore` profile placeholder into a plain lock session), `download-controls.md`, `music.md`, `sources-page.md`, `design-system.md`.
+- `build/06b-setup-profiles-lock.md` → `build/06b-setup-lock.md` (lock only, no migration).
+
+**Prototype RC-16** (`design/rc-16/`): no profile menu, picker, Profile screen or Household; Setup's fifth step is Lock; the lock screen shows the Enten mark and the pad; Settings → Devices; Network shows a passive port status and the connection check reads "Inbound connections on port 51413"; Disk guard has a 15 GB (5–500) stepper; `?g=household` redirects to Devices. The map says F63 and F91 were withdrawn.
+
+**Checks (RC-16):** `tools/verify-rc16.sh` (routes ×4, setup, lock, music, downloads, sources, system, contrast), `tools/migration-check.py` (real 0001–0006 + every draft, no `profile` anywhere), `tools/schema-check.mjs` (profile keys rejected, reserve 5–500). `profile-check.mjs` and `perprofile-check.mjs` were removed.
+
+**Closed (t88u):** the decorative scale micro-interactions stay (D-57 d); no open questions are left. Also noted: the RC prototype is a design base and reference, not a pixel-perfect spec, and his repo's look wins.
+
+**Zip:** `design/rc-15/` html and PNGs were archived out of the zip to stay under 25 MB; `design/rc-16/` is the canonical design.
+
+---
+
+## v1.11 · 12 Dec 2026 — RC-15: network, desktop and player features (F93–F108), no kids profiles, per-profile accessibility / folders / Home / sync
+
+**Why:** Yassett (12 Dec 2026): asked what Enten is missing as a torrent app (t82u–t83u), then picked VPN guard, connection check, stalled release swap, peer blocklists, tray icon, download-finish behaviour and OS media controls, and asked to remove everything about kids profiles (t84u); then approved the rest of the list (proxy, laptop & metered, disk guard, seeding rules, qBittorrent import, start with the system, clipboard magnets, global shortcuts, Anime4K) and said go ahead (pt85u). Later the same morning (07:18 UTC-4) he decided that each profile has its own accessibility settings, download folder, device sync and Home layout.
+
+### What changed
+
+**Decisions (D-48 … D-54, `DECISIONS.md`)**: kids profiles removed (D-48; D-43/D-45 parts struck through); accessibility, download folders, Home layout and sync are per profile, with seeding of new profiles and the folder rules (D-49); where F93–F108 live in Settings, including the real app's new 11th group **Network** (D-50); merges — F102 ⊂ F21, F103 ⊂ F82, F93 formalises `bindInterface` / `killSwitch`, F101 supersedes `bandwidth.pauseOnMetered`, `desktop.autostart` / `desktop.closeToTray` replace the prototype's `general.*` keys (D-51); milestones (D-52); safe defaults (D-53); no blur, scale or shadow in transitions (D-54).
+
+**New feature IDs (16)**: F93 VPN guard · F94 Connection check · F95 Stalled release swap · F96 Peer blocklists · F97 Tray icon · F98 When downloads finish · F99 OS media controls · F100 Proxy · F101 Laptop & metered · F102 Disk guard · F103 When sharing ends · F104 Import from qBittorrent · F105 Start with the system · F106 Clipboard magnets · F107 Global shortcuts · F108 Anime4K. MVP: F93, F97, F102, F103, F105; Polished: F108; the rest v1.x. Full specs in `polished-features.md` §2.17; table in `human/ROADMAP-PHASES.md` §4.9.
+
+**New files**
+- `build/04b-engine-network.md` — M04b engine follow-up: F93, F96, F100–F103, Settings → Network.
+- `build/06c-desktop-integration.md` — M06c desktop integration: F97, F98, F99 (OS half), F105–F107.
+- `reference/schema-v11-profile-sync-draft.sql` — becomes `0008_profile_sync.sql` with M11: sync tables keyed by `profile_id`.
+
+**Changed files**
+- `reference/schema-v10-profiles-lock-draft.sql` (0007) — no `kids` / `max_rating`; `home_blocks` rebuilt with `profile_id` and `UNIQUE(profile_id, mode, position)`; `torrents.profile_id` + index + `profiles_delete_torrents` trigger (torrents go to the owner; files untouched). Applied on top of the real `0001`…`0006` from `dd1dc2f`, then `0008`, in SQLite (`design/rc-15/checks/verify-migrations.txt`).
+- `reference/settings.schema.json` — root `x-profileScoped` (`accessibility.*`, `folders.*`; Home and sync are tables); `accessibility.reduceMotion`, `announce`; `profiles.kidsMax` removed; `downloads.guardAutoResume`, `guardBlockStart`, `seedAction`, `seedPrivate`, `stalledAfterMin`, `stalledAction`; `storage.reserveGb`, `preflight`; `bandwidth.pauseOnMetered` deprecated; `intake.clipboard`; `player.anime4k`, `player.mediaControls`; new `network` (proxy, blocklists), `power`, `desktop` objects.
+- `reference/ipc.md` — profiles without kids; `profiles_create` seeds, `profiles_delete` hands torrents to the owner; per-profile resolution paragraph; new sections *Network, power and seeding* (M04b / M07), *Desktop integration* (M06c), *Player* (M18); new errors and events.
+- `reference/security-profiles.md` — new §00 (D-48, D-49); kids removed; 18+ chain 3 steps; scope table with no open rows; §5 no open questions; §7 RC-15 checks.
+- `reference/polished-features.md` — §2.17 (F93–F108 with settings / IPC / DB / OS / acceptance; F90–F92 changes); network ledger rows (blocklist URLs, the opt-in outside port checker, the proxy).
+- `build/06b-setup-profiles-lock.md` — no kids; D-49 tasks (overlay resolution, seeding, `home_blocks` / `torrents.profile_id`, switch applies accessibility / Home / folders), acceptance and tests; design → RC-15.
+- `build/07-search-downloads.md` (+ F94, F95, F104), `build/18-player-libmpv.md` (+ F108, F99 player half).
+- `AGENTS.md` — milestone map (06c, 04b; 07/18 notes), rule 18 (D-40…D-54), the download-controls rule without kids.
+- `STATUS.md` — M06b revised, M06c and M04b rows, a v1.11-vs-code table (incl. `deny_unknown_fields` in `settings.rs` and the localStorage accessibility path).
+- `human/SPEC.md`, `human/ROADMAP-MVP.md`, `human/ROADMAP-PHASES.md`, `design-system.md`, `download-controls.md`, `sources-page.md`, `music.md` — F93–F108, profile tabs, kids lines removed.
+
+**Design**: `design/rc-15/` (in the zip only): `enten-rc15.html`, screenshots, checks (routes ×4 passes, setup, lock, music, downloads, sources, profiles, per-profile, system 116 asserts, contrast for 17 palettes, migrations, schema). `design/rc-14/` html and screenshots moved out of the zip to keep it under 25 MB (its README and checks stay).
+
+### Code follow-up
+Use `enten-rc15-implement-prompt.md` (next to the zip, and inside it as `REIMPLEMENT-PROMPT-v1.11.md`). Order: 06b (with D-48/D-49) → 06c → 04b → 07 → 18. Migrations: `0007_profiles.sql` (new file from the v10 draft) now; `0008_profile_sync.sql` with M11. F93–F108 need no migration.
+
+## v1.10 · 12 Dec 2026 — profiles and the lock in Setup, a Profile screen, lock settings; the repo as source of truth
+
+**Why:** Yassett (12 Dec 2026, GAP-20): the app has users, a profile switcher and a lock screen, but Setup, Settings and a profile screen don't use them; he is almost done with M06 at `dd1dc2f`, has 2 Setup steps, and there is a new icon. Follow-up (t81u): treat the current Enten code as the source of truth (e.g. the LISS FormStepper was dropped as too heavy) and make the new pages look like Enten. Design **RC-14** is canonical from this release.
+
+### What changed
+
+**Decisions (D-40 … D-47, `DECISIONS.md`)**: repo as source of truth (D-40); no FormStepper, the repo's light kit for new pages (D-41); seven-step Setup with *You* (D-42); Profile screen + Security / Household settings (D-43); lock method, triggers, wrong-try pause, profile-PIN unlock, curtain, honest forgot (D-44); the 18+ chain (D-45); no blur in transitions (D-46); icon v7.1, M PLUS fonts, migration 0007 next (D-47). D-14 narrowed.
+
+**New feature IDs**: F90 Setup → You (MVP), F91 Profile screen (Polished; screen in the MVP shell), F92 Lock and profile settings (MVP). `polished-features.md` §2.16, index rows, roadmaps §4.8.
+
+**New files**
+- `build/06b-setup-profiles-lock.md` — new milestone between 06 and 07: Setup 2–6, migration 0007, `lock_*` / `profiles_*`, session-store swap, Security / Household, Profile screen, OS hooks, tests.
+- `reference/schema-v10-profiles-lock-draft.sql` — becomes `0007_profiles.sql`; verified on 12 Dec 2026 by applying `0001`…`0006` from `dd1dc2f` and then the draft in SQLite 3.46 on an empty database (owner insert, owner-delete trigger, kids ≤ PG-13 check, empty `foreign_key_check`); a populated-database test is part of M06b.
+
+**Changed files**
+- `STATUS.md` — read at `dd1dc2f`; Setup 2/6, placeholder session store, no lock settings; M06b row; a v1.10-vs-code table.
+- `security-profiles.md` — §0 (what RC-14 changed), §1.2 triggers table, §1.5 commands and keychain refs (`enten:lock`, `enten:profile:<id>:pin`, following `keychain.rs`), §2.4 the 18+ chain, §2.5 scope table, §5 open questions, §6 checks.
+- `ipc.md` — registered list updated to the 36 commands at `dd1dc2f`; new *Lock and profiles* table and error variants.
+- `settings.schema.json` — `security.method` (pin | password), `autoLock` (idle only, default 5), `lockOnStart`, `lockOnMinimize`, `lockOnSystemLock`, `perProfileUnlock`; `profiles.default`, `newLibrary`, `kidsMax`; wording.
+- Setup without FormStepper in `build/06-theme-shell.md`, `design-system.md`, `SPEC-technical.md`, `human/SPEC.md`, `AGENTS.md` (dependency list and milestone map).
+- `design-system.md` — the Enten kit (setting cards, rows, segmented, switch with a 75 % off track), the RC-14 screen index, the v7.1 icon.
+
+**Design**: `design/rc-14/` (in the zip only): `enten-rc14.html`, screenshots, contrast for 17 palettes × light / dark / OLED (0 failures; the repo switch's 60 % off track fails 3:1 on light bases, RC-14 uses 75 %). The JKAnime example is labelled **WASM** now (was "script").
+
+### Code follow-up
+Use `enten-rc14-implement-prompt.md` (next to the zip). Migration: new file `0007_profiles.sql` only.
+
 ## v1.9 · 9 Dec 2026 — sources and extensions revised; docs moved into the repo
 
 **Why:** between 6 and 9 Dec Yassett asked for manual installs of sources (including non-torrent sites like JKAnime), rejected JavaScript / QuickJS sources for security and public perception, asked how Mihon does it, picked WASM and `.enten`, and set the order: torrents first, then JKAnime, Cloudflare later. v1.9 writes those decisions into every doc, removes the contradictions, and makes the set easier to follow. No new feature IDs and no new design (RC-13 stays canonical).

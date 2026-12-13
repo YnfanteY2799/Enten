@@ -394,7 +394,7 @@ Phase 0 is the gate: if the numbers or the component tooling disappoint, the fal
 - `SPEC-technical.md` §18.9 and the "Later" row in §19: promote to v1.x; extend the WIT beyond the torrent-shaped `release`; add the host rules from §8.3.
 - `sources.md` ("Direct-download and script sources") and `human/EXTENSIONS.md` Tier 2: describe `.enten`, the permission sheet and manual install.
 - `schema/source-manifest.v1.json`: add `mode`, `kind` values, `author`, `contentWarning`; keep `wasm`.
-- `safety.md` / `security-profiles.md`: add the malicious-author rules (§5.3).
+- `safety.md` / `security-lock.md` (was `security-profiles.md`): add the malicious-author rules (§5.3).
 
 ---
 
