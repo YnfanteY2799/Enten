@@ -39,10 +39,9 @@ const SIZE_CLASS: Record<SegmentedSize, { group: string; item: string }> = {
 	md: { group: "p-1", item: "h-9 px-4 text-sm" },
 };
 
-/** Thumb glide — one spring for travel + size so width morph never fights the x settle. */
+/** Thumb glide — travel via transform; size via layout projection (not width/height springs). */
 const SEGMENT_THUMB_TRANSITION = {
-	height: SPRING_LAYOUT,
-	width: SPRING_LAYOUT,
+	layout: SPRING_LAYOUT,
 	x: SPRING_LAYOUT,
 	y: SPRING_LAYOUT,
 } as const satisfies Transition;
@@ -59,9 +58,10 @@ function SegmentedThumb({ box, animate }: { box: ThumbBox; animate: boolean }): 
 	return animate ? (
 		<m.span
 			aria-hidden
+			layout
 			initial={false}
-			animate={{ x: box.x, y: box.y, width: box.width, height: box.height }}
-			style={{ borderRadius: 9999 }}
+			animate={{ x: box.x, y: box.y }}
+			style={{ width: box.width, height: box.height, borderRadius: 9999 }}
 			transition={SEGMENT_THUMB_TRANSITION}
 			className="pointer-events-none absolute top-0 left-0 z-0 rounded-full bg-foreground"
 		/>

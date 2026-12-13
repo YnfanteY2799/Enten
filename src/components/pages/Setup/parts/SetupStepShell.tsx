@@ -1,6 +1,6 @@
 import useAutoHeight from "@/utils/hooks/useAutoHeight.ts";
 import { m, useReducedMotion } from "motion/react";
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 import type { Transition } from "motion/react";
 
@@ -37,16 +37,21 @@ export default function SetupStepShell({ layoutKey, children }: SetupStepShellPr
 	const { ref, height } = useAutoHeight<HTMLDivElement>([layoutKey], { includeParentBox: false, includeSelfBox: false });
 
 	// Constants
-	if (height > 0) heldHeightRef.current = height;
 	const target = height > 0 ? height : heldHeightRef.current;
+
+	// Effects
+	useEffect(() => {
+		if (height > 0) heldHeightRef.current = height;
+	}, [height]);
 
 	return reduce ? (
 		<div className="w-full">{children}</div>
 	) : (
 		<m.div
+			layout
 			initial={false}
-			animate={{ height: target > 0 ? target : "auto" }}
-			transition={{ height: SETUP_HEIGHT_SPRING }}
+			style={{ height: target > 0 ? target : "auto" }}
+			transition={{ layout: SETUP_HEIGHT_SPRING }}
 			className="w-full overflow-hidden"
 		>
 			<div ref={ref} className="w-full">
