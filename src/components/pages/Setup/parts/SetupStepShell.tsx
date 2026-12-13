@@ -48,10 +48,9 @@ export default function SetupStepShell({ layoutKey, children }: SetupStepShellPr
 		<div className="w-full">{children}</div>
 	) : (
 		<m.div
-			layout
 			initial={false}
-			style={{ height: target > 0 ? target : "auto" }}
-			transition={{ layout: SETUP_HEIGHT_SPRING }}
+			animate={{ height: target > 0 ? target : "auto" }}
+			transition={{ height: SETUP_HEIGHT_SPRING }}
 			className="w-full overflow-hidden"
 		>
 			<div ref={ref} className="w-full">
