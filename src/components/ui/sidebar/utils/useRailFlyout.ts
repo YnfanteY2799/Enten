@@ -141,11 +141,6 @@ export default function useRailFlyout({ items, collapsed, reduce, activeId }: Op
 		openFlyout(id);
 	}
 
-	/** Keep the roving tab stop on the active row after a route change (pages outside the nav leave it where it is). */
-	function followActive(): void {
-		if (isNavItem(activeId)) setFocusId(activeId);
-	}
-
 	function clearFlyoutTimers(): () => void {
 		return (): void => {
 			cancelTimers();
@@ -155,7 +150,10 @@ export default function useRailFlyout({ items, collapsed, reduce, activeId }: Op
 
 	// Effects
 	useEffect(clearFlyoutTimers, [cancelTimers]);
-	useEffect(followActive, [activeId]);
+	/** Keep the roving tab stop on the active row after a route change (pages outside the nav leave it where it is). */
+	useEffect(() => {
+		if (isNavItem(activeId)) setFocusId(activeId);
+	}, [activeId]);
 
 	return {
 		flyout: collapsed ? flyout : null,
