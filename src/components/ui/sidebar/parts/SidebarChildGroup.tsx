@@ -1,4 +1,4 @@
-import { childGroupHeight, childGroupId } from "../utils/navTree.ts";
+import { childGroupId } from "../utils/navTree.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { EASE_IN_OUT } from "../utils/motion.ts";
 import SidebarChildItem from "./SidebarChildItem.tsx";
@@ -23,10 +23,12 @@ const OPEN = { duration: 0.26, ease: EASE_IN_OUT } as const;
 const INSTANT = { duration: 0 } as const;
 
 /**
- * A parent's child rows with the tree connector. Opens and closes by animating a
- * known pixel height, so the rows below slide instead of jumping.
+ * A parent's child rows with the tree connector. Opens and closes with `scaleY`
+ * from the top (no height tween), so layout stays compositor-friendly.
  *
- * Trap: the height comes from `CHILD_ROW`; change a child row's size there, not only in the class (`pt-1` here is `CHILD_ROW.top`).
+ * Trap: list `pt-1` must stay in step with `CHILD_ROW.top` in `navTree.ts` (tree
+ * geometry still derives from that). Rows below keep the slot until exit finishes,
+ * then snap up — same trade as StartGuide.
  *
  * @example
  * ```tsx
@@ -41,7 +43,6 @@ export default function SidebarChildGroup(props: SidebarChildGroupProps): ReactN
 	const reduce = Boolean(useReducedMotion());
 
 	// Constants
-	const height = childGroupHeight(kids.length);
 	const activeIndex = kids.findIndex((child) => child.id === activeChildId);
 
 	return (
@@ -53,9 +54,10 @@ export default function SidebarChildGroup(props: SidebarChildGroupProps): ReactN
 					aria-label={label}
 					id={childGroupId(parentId)}
 					className="relative overflow-hidden"
-					initial={{ height: 0, opacity: 0 }}
-					animate={{ height, opacity: 1 }}
-					exit={{ height: 0, opacity: 0 }}
+					style={{ transformOrigin: "top" }}
+					initial={{ scaleY: 0, opacity: 0 }}
+					animate={{ scaleY: 1, opacity: 1 }}
+					exit={{ scaleY: 0, opacity: 0 }}
 					transition={reduce ? INSTANT : OPEN}
 				>
 					<SidebarNavTree ids={kids.map((child) => child.id)} activeIndex={activeIndex} reduce={reduce} />
