@@ -67,7 +67,8 @@ export const HASHIRA_DROP_LAG =
 export const HASHIRA_BAR =
 	"pointer-events-none absolute top-2.5 left-[0.4375rem] z-[1] h-6 w-0.5 rounded-full bg-primary group-data-[collapsed]/sidebar:left-1.5 group-data-[collapsed]/sidebar:h-5";
 
-export const NAV_ITEM = "relative z-[1] flex h-11 w-full items-center gap-3 rounded-xl border-0 bg-transparent px-3";
+/** Expanded rows start the icon at 18px so it clears the hashira bar and drop (they end near 11px). */
+export const NAV_ITEM = "relative z-[1] flex h-11 w-full items-center gap-3 rounded-xl border-0 bg-transparent pr-3 pl-4.5";
 
 /** Active row fill, shared by the hashira wash and the collapsed Home tile. */
 export const NAV_ITEM_TILE =

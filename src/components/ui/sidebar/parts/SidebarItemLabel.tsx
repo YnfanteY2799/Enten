@@ -17,7 +17,7 @@ export default function SidebarItemLabel({ chrome, collapsed, text, hint, dense 
 			style={chrome}
 			aria-hidden={collapsed || undefined}
 			className={cn(
-				"pointer-events-none absolute top-0 right-3 bottom-0 left-11 flex items-center gap-2 overflow-hidden whitespace-nowrap",
+				"pointer-events-none absolute top-0 right-3 bottom-0 left-[3.125rem] flex items-center gap-2 overflow-hidden whitespace-nowrap",
 				!collapsed && "pointer-events-auto",
 			)}
 		>
