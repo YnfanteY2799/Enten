@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { transitionPalette } from "@/components/ui/sidebar/utils/themeTransition.ts";
 import { isEntenPalette, readAppPalette, writeAppPalette, type EntenPalette } from "@/utils/consts/palettes.ts";
 import { applyAccessibilityPrefs, applyOledPref, fetchSettings, readUiPrefs, syncSettingsPatch, writeUiPrefs } from "@/utils/uiPrefs.ts";
 
@@ -52,9 +53,14 @@ export default function ThemeProvider({ children, defaultTheme = "system", ...re
 	}, []);
 
 	const setPalette = useCallback((nextPalette: EntenPalette): void => {
-		writeAppPalette(nextPalette);
+		function apply(): void {
+			writeAppPalette(nextPalette);
+			setPaletteState(nextPalette);
+		}
+		// Every palette path (⌘K, Settings swatches) lands here, so they all share one transition.
+		if (nextPalette === readAppPalette()) apply();
+		else transitionPalette(apply);
 		syncSettingsPatch({ theme: { palette: nextPalette } });
-		setPaletteState(nextPalette);
 	}, []);
 
 	// Memoized Constants

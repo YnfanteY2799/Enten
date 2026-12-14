@@ -35,6 +35,13 @@
 	initial-value: 0px;
 }
 
+/* Palette switch (ThemeProvider.setPalette): progress of the soft top-to-bottom wipe, in px of the page height plus its feather. */
+@property --palette-p {
+	syntax: "<length>";
+	inherits: false;
+	initial-value: 0px;
+}
+
 html.theme-switching,
 html.theme-switching *,
 html.theme-switching *::before,
@@ -51,6 +58,17 @@ html.theme-reveal::view-transition-new(root) {
 
 html.theme-reveal::view-transition-new(root) {
 	mask-image: radial-gradient(circle at var(--theme-x, 50%) var(--theme-y, 50%), #000 calc(var(--theme-r) - 96px), transparent var(--theme-r));
+}
+
+html.palette-wipe::view-transition-group(root),
+html.palette-wipe::view-transition-old(root),
+html.palette-wipe::view-transition-new(root) {
+	animation: none;
+	mix-blend-mode: normal;
+}
+
+html.palette-wipe::view-transition-new(root) {
+	mask-image: linear-gradient(180deg, #000 calc(var(--palette-p) - 280px), transparent var(--palette-p));
 }
 
 html.theme-fade::view-transition-group(root),

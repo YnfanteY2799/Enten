@@ -26,6 +26,9 @@ import type { CommandItem } from "@/components/ui/animated/overlay/palette/utils
 import type { Theme } from "@/types/index.ts";
 import type { ReactNode } from "react";
 
+/** The palette dialog closes first; the palette wipe starts once it is gone so its blurred backdrop is not in the old snapshot. */
+const PALETTE_AFTER_CLOSE_MS = 160;
+
 const APPEARANCE_BASES: ReadonlyArray<{ id: Theme; label: string; icon: CommandItem["icon"]; keywords: Array<string> }> = [
 	{ id: "light", label: "Appearance: Light", icon: SunIcon, keywords: ["theme", "day"] },
 	{ id: "dark", label: "Appearance: Dark", icon: MoonIcon, keywords: ["theme", "night"] },
@@ -128,7 +131,7 @@ export default function ShellCommandPalette(): ReactNode {
 						icon: PaletteIcon,
 						group: "Appearance",
 						keywords: [en, ja, id, "palette", "colours", "colors"],
-						onSelect: (): void => setPalette(id),
+						onSelect: (): void => void window.setTimeout((): void => setPalette(id), PALETTE_AFTER_CLOSE_MS),
 					};
 				}),
 		];
