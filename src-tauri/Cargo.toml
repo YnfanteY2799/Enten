@@ -50,6 +50,7 @@ fs4 = "1.1.1"
 if-addrs = "0.13"
 flate2 = "1"
 tauri-plugin-dialog = "2"
+argon2 = { version = "0.5", features = ["password-hash", "std"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
@@ -62,6 +63,23 @@ strip = true
 
 [target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))'.dependencies]
 tauri-plugin-single-instance = "2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_RemoteDesktop", "Win32_Graphics_Gdi"] }
+# UserConsentVerifier (Windows Hello) for lock unlock / Forgot PIN.
+windows = { version = "0.62", features = [
+	"Security_Credentials_UI",
+	"Foundation",
+	"Win32_Foundation",
+	"Win32_Graphics_Gdi",
+	"Win32_Security",
+	"Win32_Security_Credentials",
+	"Win32_System_Com",
+	"Win32_System_WindowsProgramming",
+	"Win32_System_WinRT",
+	"Win32_UI_WindowsAndMessaging",
+] }
+windows-future = "0.3" # IAsyncOperation::join for UserConsentVerifier
 
 [dev-dependencies]
 tempfile = "3.27.0"
