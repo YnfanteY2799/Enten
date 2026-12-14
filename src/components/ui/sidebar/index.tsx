@@ -170,6 +170,7 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 					<Suspense fallback={null}>
 						<RailFlyout
 							data={data}
+							items={items}
 							season={season}
 							onEnter={rail.cancelTimers}
 							instant={rail.flyoutInstant}

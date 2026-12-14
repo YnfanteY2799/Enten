@@ -1,12 +1,15 @@
 import { FLYOUT_EXIT, FLYOUT_FADE, FLYOUT_SPRING, SCALE_IN } from "../utils/motion.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
+import { TRANSFER_DETAIL_SLOT } from "../utils/flyoutSlots.ts";
+import { preloadSlot } from "../utils/slotCache.ts";
 import { FLYOUT_GLASS } from "../utils/chrome.ts";
 import FlyoutChrome from "./FlyoutChrome.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
+import { useEffect } from "react";
 
 import type { SceneTheme } from "../../animated/backgrounds/seasonal/utils/types.ts";
 import type { FlyoutState } from "../utils/sidebar-types.ts";
-import type { SidebarData } from "../utils/utils.ts";
+import type { SidebarData, SidebarItemDef } from "../utils/utils.ts";
 import type { ReactNode } from "react";
 
 type RailFlyoutProps = {
@@ -14,6 +17,8 @@ type RailFlyoutProps = {
 	instant?: boolean;
 	season: SceneTheme | null;
 	data: SidebarData;
+	/** Nav items; their flyout slot bodies are fetched as soon as the rail mounts. */
+	items: ReadonlyArray<SidebarItemDef>;
 	onEnter: () => void;
 	flyout: FlyoutState;
 	onLeave: () => void;
@@ -30,15 +35,25 @@ type RailFlyoutProps = {
  * resize scale so text never stretches. Do not add `popLayout` or switch the
  * card to `layout="size"`: that combo breaks motion 15.0.1.
  * Reduced motion and keyboard opens fade only.
+ * Slot bodies preload on mount so the first hover renders them without a Suspense gap.
  *
  * @example
  * ```tsx
- * <RailFlyout flyout={flyout} data={data} season={season} instant={flyoutInstant} onEnter={cancelTimers} onLeave={(): void => closeFlyout(80)} />
+ * <RailFlyout flyout={flyout} items={items} data={data} season={season} instant={flyoutInstant} onEnter={cancelTimers} onLeave={(): void => closeFlyout(80)} />
  * ```
  */
-export default function RailFlyout({ flyout, data, season, instant = false, onEnter, onLeave }: RailFlyoutProps): ReactNode {
+export default function RailFlyout({ flyout, items, data, season, instant = false, onEnter, onLeave }: RailFlyoutProps): ReactNode {
 	// Hooks
 	const calm = Boolean(useReducedMotion()) || instant;
+
+	// Functions
+	function preloadSlots(): void {
+		preloadSlot(TRANSFER_DETAIL_SLOT.load);
+		for (const item of items) if (item.flyout) preloadSlot(item.flyout.load);
+	}
+
+	// Effects
+	useEffect(preloadSlots, [items]);
 
 	return (
 		<AnimatePresence>
@@ -57,7 +72,7 @@ export default function RailFlyout({ flyout, data, season, instant = false, onEn
 					exit={calm ? { opacity: 0, transition: FLYOUT_EXIT } : { opacity: 0, scale: 0.97, x: -4, transition: FLYOUT_EXIT }}
 					style={{ top: flyout.top, left: flyout.left, borderRadius: 16, transformOrigin: `0px ${String(flyout.originY - flyout.top)}px` }}
 					data-enten-glass="flyout"
-					className={cn("fixed z-60 overflow-hidden text-popover-foreground", flyout.item.flyout === "transfer-detail" ? "w-80" : "w-72", FLYOUT_GLASS)}
+					className={cn("fixed z-60 overflow-hidden text-popover-foreground", flyout.item.flyout?.wide === true ? "w-80" : "w-72", FLYOUT_GLASS)}
 				>
 					<m.div layout={calm ? false : "position"}>
 						<m.div key={flyout.item.id} initial="hidden" animate="show">

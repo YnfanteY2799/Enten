@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { TRANSFER_DETAIL_SLOT } from "./flyoutSlots.ts";
 import { MS } from "./motion.ts";
 
 import type { FlyoutState } from "./sidebar-types.ts";
@@ -77,7 +78,11 @@ export default function useRailFlyout({ items, collapsed, reduce, activeId }: Op
 				const detail = id === "transfer-detail";
 				const el = detail ? readoutRef.current : (itemRefs.current.get(id) ?? (id === "downloads" ? readoutRef.current : null));
 				const source = items.find((entry) => entry.id === (detail ? "downloads" : id));
-				const item = source ? (detail ? { ...source, id: "transfer-detail", label: "Transfers", flyout: "transfer-detail" as const } : source) : undefined;
+				const item = source
+					? detail
+						? { ...source, id: "transfer-detail", label: "Transfers", kanji: "転送", flyout: TRANSFER_DETAIL_SLOT }
+						: source
+					: undefined;
 				if (!el || !item) return;
 				const r = el.getBoundingClientRect();
 				const top = Math.max(12, Math.min(r.top, window.innerHeight - (detail ? 420 : 280)));

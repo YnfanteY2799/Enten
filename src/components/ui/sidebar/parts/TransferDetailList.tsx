@@ -1,10 +1,10 @@
 import TransferDetailRow from "./TransferDetailRow.tsx";
 import FlyoutEmpty from "./FlyoutEmpty.tsx";
 
-import type { Transfer } from "../utils/utils.ts";
+import type { SidebarData } from "../utils/utils.ts";
 import type { ReactNode } from "react";
 
-type TransferDetailListProps = { transfers: Array<Transfer> };
+type TransferDetailListProps = { data: SidebarData };
 
 /**
  * Per-transfer detail list for the Transfers flyout. The totals live in the flyout header line.
@@ -12,10 +12,13 @@ type TransferDetailListProps = { transfers: Array<Transfer> };
  *
  * @example
  * ```tsx
- * <TransferDetailList transfers={data.transfers} />
+ * <TransferDetailList data={data} />
  * ```
  */
-export default function TransferDetailList({ transfers }: TransferDetailListProps): ReactNode {
+export default function TransferDetailList({ data }: TransferDetailListProps): ReactNode {
+	// Constants
+	const transfers = data.transfers;
+
 	return transfers.length === 0 ? (
 		<FlyoutEmpty>Nothing in the queue. Downloads you start show up here.</FlyoutEmpty>
 	) : (

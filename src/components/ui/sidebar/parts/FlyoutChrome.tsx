@@ -16,7 +16,7 @@ const HEADER: Variants = { hidden: { opacity: 0 }, show: { opacity: 1, transitio
 /**
  * The Enten face of a rail flyout: icon tile, Mincho title with its kanji, a
  * one-line meaning or live summary, an ink rule with the season stamp, then the
- * kind-specific rows. A large kanji sits behind it all as a watermark.
+ * item's flyout slot rows. A large kanji sits behind it all as a watermark.
  *
  * Trap: the header and rows read `hidden` / `show` from the keyed wrapper in
  * `RailFlyout`; they never animate on their own.
@@ -33,9 +33,8 @@ export default function FlyoutChrome({ item, data, season }: FlyoutChromeProps):
 	// Constants
 	const Icon = item.icon;
 	const kanji = flyoutKanji(item);
-	const kind = item.flyout ?? "tooltip";
-	const hasBody = kind !== "tooltip";
-	const showSchedule = kind === "downloads" || kind === "transfer-detail";
+	const slot = item.flyout;
+	const showSchedule = slot?.schedule === true;
 
 	return (
 		<div className="relative isolate">
@@ -69,14 +68,14 @@ export default function FlyoutChrome({ item, data, season }: FlyoutChromeProps):
 					{showSchedule && <p className={cn("mt-0.5 text-[11px] leading-snug font-medium", schedule.toneClass)}>{schedule.label}</p>}
 				</div>
 			</m.header>
-			{hasBody && (
+			{slot !== undefined && (
 				<>
 					<div aria-hidden className="flex items-center gap-2 px-3.5">
 						<span className="h-px flex-1 bg-[linear-gradient(90deg,color-mix(in_oklab,var(--primary)_55%,transparent),transparent)]" />
 						{season !== null && <span className="font-heading text-[10px] leading-none tracking-[0.2em] text-muted-foreground/70">{season.labelJa}</span>}
 					</div>
 					<div className="px-2 pt-1.5 pb-2.5">
-						<FlyoutBody kind={kind} data={data} />
+						<FlyoutBody slot={slot} item={item} data={data} />
 					</div>
 				</>
 			)}

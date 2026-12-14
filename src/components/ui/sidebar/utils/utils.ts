@@ -1,4 +1,5 @@
 import type { ComponentType, ReactNode } from "react";
+import type { ScheduleNow } from "./schedule.ts";
 
 // Types
 
@@ -7,7 +8,22 @@ export type Mode = "anime" | "manga";
 
 /** `more` is RC-12's unlabeled second group (Calendar … Music); it and `connections` render as smaller rows. */
 type SidebarGroup = "main" | "more" | "connections";
-export type FlyoutKind = "tooltip" | "search" | "downloads" | "transfer-detail" | "following" | "library" | "sources" | "sync";
+export type FlyoutBodyProps = { data: SidebarData; item: SidebarItemDef };
+
+/**
+ * A nav item's rail flyout card body. Items without one get the plain card (title, kanji, description).
+ * Built-ins live in `FLYOUT_SLOTS`; a new section can declare its own beside its nav item.
+ */
+export type FlyoutSlot = {
+	/** Dynamic import of the body component, so it stays out of the main chunk. */
+	load: () => Promise<{ default: ComponentType<FlyoutBodyProps> }>;
+	/** Live summary under the title. Defaults to the item's `description`. */
+	line?: (data: SidebarData, schedule: ScheduleNow) => string;
+	/** Print the download schedule state under the summary. */
+	schedule?: boolean;
+	/** Wider card for long rows. */
+	wide?: boolean;
+};
 
 export type SidebarItemDef = {
 	id: string;
@@ -21,7 +37,10 @@ export type SidebarItemDef = {
 
 	badge?: ReactNode;
 	group: SidebarGroup;
-	flyout?: FlyoutKind;
+	flyout?: FlyoutSlot;
+
+	/** Section kanji for the flyout header and watermark. `hint` wins when both are set. */
+	kanji?: string;
 
 	/** One line for the plain flyout: what this page is for. */
 	description?: string;

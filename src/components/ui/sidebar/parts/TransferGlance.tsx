@@ -2,10 +2,10 @@ import { formatSpeed, splitTransferTitle, transferStateLabel } from "../utils/tr
 import FlyoutEmpty from "./FlyoutEmpty.tsx";
 import FlyoutRow from "./FlyoutRow.tsx";
 
-import type { Transfer } from "../utils/utils.ts";
+import type { SidebarData } from "../utils/utils.ts";
 import type { ReactNode } from "react";
 
-type TransferGlanceProps = { transfers: Array<Transfer> };
+type TransferGlanceProps = { data: SidebarData };
 
 /**
  * Compact Downloads flyout: the first three transfers with a thin bar each.
@@ -13,10 +13,13 @@ type TransferGlanceProps = { transfers: Array<Transfer> };
  *
  * @example
  * ```tsx
- * <TransferGlance transfers={data.transfers} />
+ * <TransferGlance data={data} />
  * ```
  */
-export default function TransferGlance({ transfers }: TransferGlanceProps): ReactNode {
+export default function TransferGlance({ data }: TransferGlanceProps): ReactNode {
+	// Constants
+	const transfers = data.transfers;
+
 	return transfers.length === 0 ? (
 		<FlyoutEmpty>Nothing in the queue.</FlyoutEmpty>
 	) : (
