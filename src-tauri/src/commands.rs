@@ -6,17 +6,15 @@ use tauri::{AppHandle, Manager, State};
 use crate::backup::{self, ExportResult, ImportResult};
 use crate::db::Db;
 use crate::engine::{
-    Blocklist, BlocklistStats, DiskStatus, GuardStatus, IntakeItem, NetInterface, PowerStatus, ProxyTestResult,
-    Torrent, TorrentEngine, TorrentMetadata,
+    Blocklist, BlocklistStats, DiskStatus, GuardStatus, IntakeItem, NetInterface, PowerStatus,
+    ProxyTestResult, Torrent, TorrentEngine, TorrentMetadata,
 };
 use crate::error::IpcError;
 use crate::lock::LockService;
 use crate::parse::{self, ParsedRelease};
 use crate::safety::{self, ReleaseHints, SafetyEvent, SafetyReport};
 use crate::settings::{BlocklistSourceKind, BlocklistsSettings, Mode, Settings, SettingsStore};
-use crate::sources::{
-    Repo, SearchFilters, SearchHandle, Source, SourceEngine, TestResult,
-};
+use crate::sources::{Repo, SearchFilters, SearchHandle, Source, SourceEngine, TestResult};
 
 #[tauri::command]
 pub async fn settings_get(store: State<'_, SettingsStore>) -> Result<Settings, IpcError> {
@@ -78,7 +76,9 @@ async fn save_blocklists(
     db: &Db,
     lists: &BlocklistsSettings,
 ) -> Result<Settings, IpcError> {
-    let settings = store.set(json!({ "network": { "blocklists": lists } })).await?;
+    let settings = store
+        .set(json!({ "network": { "blocklists": lists } }))
+        .await?;
     engine.reload_blocklists(db, &settings).await?;
     Ok(settings)
 }
@@ -88,7 +88,9 @@ pub async fn blocklist_list(
     store: State<'_, SettingsStore>,
     engine: State<'_, TorrentEngine>,
 ) -> Result<Vec<Blocklist>, IpcError> {
-    Ok(engine.blocklists().list(&store.get().await?.network.blocklists))
+    Ok(engine
+        .blocklists()
+        .list(&store.get().await?.network.blocklists))
 }
 
 #[tauri::command]
@@ -203,8 +205,10 @@ pub async fn disk_status(
 pub async fn backup_export(
     app: AppHandle,
     db: State<'_, Db>,
+    lock: State<'_, LockService>,
     path: String,
 ) -> Result<ExportResult, IpcError> {
+    lock.require_unlocked()?;
     let settings_path = app_data(&app)?.join("settings.json");
     backup::export(&db, &settings_path, &PathBuf::from(path)).await
 }
@@ -212,9 +216,11 @@ pub async fn backup_export(
 #[tauri::command]
 pub async fn backup_import(
     app: AppHandle,
+    lock: State<'_, LockService>,
     path: String,
     confirm: bool,
 ) -> Result<ImportResult, IpcError> {
+    lock.require_unlocked()?;
     backup::import(&app_data(&app)?, &PathBuf::from(path), confirm).await
 }
 
@@ -379,7 +385,8 @@ pub async fn sources_install(
     if path.exists() {
         crate::sources::repo::install_plugin_from_local(&db, &path, &id).await?;
     } else {
-        crate::sources::repo::install_plugin_from_remote(engine.http(), &db, &repo_url, &id).await?;
+        crate::sources::repo::install_plugin_from_remote(engine.http(), &db, &repo_url, &id)
+            .await?;
     }
     engine.get_source(&db, &id).await
 }
@@ -467,9 +474,11 @@ pub async fn search_cancel(
 #[tauri::command]
 pub async fn torrent_inspect(
     engine: State<'_, TorrentEngine>,
+    lock: State<'_, LockService>,
     magnet: Option<String>,
     torrent_path: Option<String>,
 ) -> Result<TorrentMetadata, IpcError> {
+    lock.require_unlocked()?;
     engine.inspect(magnet, torrent_path).await
 }
 
@@ -480,10 +489,12 @@ pub async fn torrent_add(
     db: State<'_, Db>,
     engine: State<'_, TorrentEngine>,
     settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
     magnet: Option<String>,
     torrent_path: Option<String>,
     file_indexes: Option<Vec<usize>>,
 ) -> Result<Torrent, IpcError> {
+    lock.require_unlocked()?;
     let max_active = settings.get().await?.downloads.max_active.get();
     engine
         .add(
@@ -501,8 +512,10 @@ pub async fn torrent_add(
 pub async fn torrent_list(
     db: State<'_, Db>,
     engine: State<'_, TorrentEngine>,
+    lock: State<'_, LockService>,
     mode: Option<Mode>,
 ) -> Result<Vec<Torrent>, IpcError> {
+    lock.require_unlocked()?;
     engine.list(&db, mode).await
 }
 
@@ -512,8 +525,10 @@ pub async fn torrent_pause(
     db: State<'_, Db>,
     engine: State<'_, TorrentEngine>,
     settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
     id: i64,
 ) -> Result<Torrent, IpcError> {
+    lock.require_unlocked()?;
     let max_active = settings.get().await?.downloads.max_active.get();
     engine.pause(Some(&app), &db, max_active, id).await
 }
@@ -524,8 +539,10 @@ pub async fn torrent_resume(
     db: State<'_, Db>,
     engine: State<'_, TorrentEngine>,
     settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
     id: i64,
 ) -> Result<Torrent, IpcError> {
+    lock.require_unlocked()?;
     let max_active = settings.get().await?.downloads.max_active.get();
     engine.resume(Some(&app), &db, max_active, id).await
 }
@@ -536,9 +553,11 @@ pub async fn torrent_remove(
     db: State<'_, Db>,
     engine: State<'_, TorrentEngine>,
     settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
     id: i64,
     delete_files: bool,
 ) -> Result<OkTrue, IpcError> {
+    lock.require_unlocked()?;
     let max_active = settings.get().await?.downloads.max_active.get();
     engine
         .remove(Some(&app), &db, max_active, id, delete_files)
@@ -551,8 +570,10 @@ pub async fn torrent_reorder(
     app: AppHandle,
     db: State<'_, Db>,
     engine: State<'_, TorrentEngine>,
+    lock: State<'_, LockService>,
     ids: Vec<i64>,
 ) -> Result<Vec<Torrent>, IpcError> {
+    lock.require_unlocked()?;
     engine.reorder(Some(&app), &db, ids).await
 }
 
@@ -561,9 +582,11 @@ pub async fn torrent_set_files(
     app: AppHandle,
     db: State<'_, Db>,
     engine: State<'_, TorrentEngine>,
+    lock: State<'_, LockService>,
     id: i64,
     selected: Vec<usize>,
 ) -> Result<Torrent, IpcError> {
+    lock.require_unlocked()?;
     engine.set_files(Some(&app), &db, id, selected).await
 }
 
@@ -571,7 +594,9 @@ pub async fn torrent_set_files(
 pub async fn intake_list(
     db: State<'_, Db>,
     engine: State<'_, TorrentEngine>,
+    lock: State<'_, LockService>,
 ) -> Result<Vec<IntakeItem>, IpcError> {
+    lock.require_unlocked()?;
     engine.intake_list(&db).await
 }
 
@@ -579,8 +604,10 @@ pub async fn intake_list(
 pub async fn intake_reject(
     db: State<'_, Db>,
     engine: State<'_, TorrentEngine>,
+    lock: State<'_, LockService>,
     id: i64,
 ) -> Result<IntakeItem, IpcError> {
+    lock.require_unlocked()?;
     engine.intake_reject(&db, id).await
 }
 
@@ -590,8 +617,10 @@ pub async fn intake_confirm(
     db: State<'_, Db>,
     engine: State<'_, TorrentEngine>,
     settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
     id: i64,
 ) -> Result<Torrent, IpcError> {
+    lock.require_unlocked()?;
     let max_active = settings.get().await?.downloads.max_active.get();
     engine.intake_confirm(Some(&app), &db, max_active, id).await
 }
@@ -600,9 +629,11 @@ pub async fn intake_confirm(
 pub async fn safety_evaluate(
     hints: State<'_, ReleaseHints>,
     settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
     metadata: TorrentMetadata,
     mode: Mode,
 ) -> Result<SafetyReport, IpcError> {
+    lock.require_unlocked()?;
     let level = settings.get().await?.safety.level;
     let trust = hints.get(&metadata.infohash);
     Ok(safety::evaluate(&metadata, mode, level, trust))
@@ -614,8 +645,10 @@ pub async fn safety_scan(
     db: State<'_, Db>,
     engine: State<'_, TorrentEngine>,
     settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
     torrent_id: i64,
 ) -> Result<SafetyReport, IpcError> {
+    lock.require_unlocked()?;
     let loaded = settings.get().await?;
     engine
         .scan_torrent(Some(&app), &db, torrent_id, loaded.mode, &loaded.safety)
@@ -625,9 +658,11 @@ pub async fn safety_scan(
 #[tauri::command]
 pub async fn safety_events(
     db: State<'_, Db>,
+    lock: State<'_, LockService>,
     torrent_id: Option<i64>,
     limit: Option<u32>,
 ) -> Result<Vec<SafetyEvent>, IpcError> {
+    lock.require_unlocked()?;
     safety::list_events(&db, torrent_id, limit.unwrap_or(100)).await
 }
 
