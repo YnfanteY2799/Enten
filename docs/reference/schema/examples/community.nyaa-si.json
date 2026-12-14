@@ -1,0 +1,102 @@
+{
+  "$schema": "../source-manifest.v1.json",
+  "schema": 1,
+  "id": "community.nyaa-si",
+  "name": "Nyaa",
+  "description": "Anime and literature RSS from nyaa.si. Community-maintained; not bundled with Enten.",
+  "version": "1.0.0",
+  "minApp": "0.6.0",
+  "mode": "both",
+  "lang": "multi",
+  "type": "rss",
+  "nsfw": false,
+  "icon": {
+    "glyph": "Ny",
+    "hue": 12
+  },
+  "homepage": "https://nyaa.si/",
+  "endpoints": {
+    "base": "https://nyaa.si",
+    "search": "{base}/?page=rss&q={query}&c={category}&f={setting.filter}",
+    "rss": "{base}/?page=rss&c={category}&f={setting.filter}"
+  },
+  "categories": [
+    {
+      "id": "1_2",
+      "label": "Anime \u00b7 English-translated",
+      "mode": "anime",
+      "default": true
+    },
+    {
+      "id": "1_3",
+      "label": "Anime \u00b7 Non-English-translated",
+      "mode": "anime"
+    },
+    {
+      "id": "1_4",
+      "label": "Anime \u00b7 Raw",
+      "mode": "anime"
+    },
+    {
+      "id": "3_1",
+      "label": "Literature \u00b7 English-translated",
+      "mode": "manga",
+      "default": true
+    },
+    {
+      "id": "3_2",
+      "label": "Literature \u00b7 Non-English-translated",
+      "mode": "manga"
+    },
+    {
+      "id": "3_3",
+      "label": "Literature \u00b7 Raw",
+      "mode": "manga"
+    }
+  ],
+  "settings": [
+    {
+      "key": "filter",
+      "label": "Filter",
+      "type": "select",
+      "default": "0",
+      "options": [
+        {
+          "value": "0",
+          "label": "No filter"
+        },
+        {
+          "value": "1",
+          "label": "No remakes"
+        },
+        {
+          "value": "2",
+          "label": "Trusted only"
+        }
+      ]
+    }
+  ],
+  "permissions": {
+    "hosts": [
+      "nyaa.si"
+    ]
+  },
+  "capabilities": [
+    "search",
+    "rss",
+    "infohash",
+    "magnet",
+    "torrent",
+    "seeders",
+    "leechers",
+    "size",
+    "trusted",
+    "categories"
+  ],
+  "limits": {
+    "rps": 1,
+    "timeoutMs": 4000,
+    "cacheSec": 60,
+    "pollMinMin": 15
+  }
+}

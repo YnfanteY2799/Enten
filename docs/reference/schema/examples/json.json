@@ -1,0 +1,39 @@
+{
+  "$schema": "../source-manifest.v1.json",
+  "schema": 1,
+  "id": "example.hikari",
+  "name": "Hikari Index",
+  "description": "Fansub releases, episodes and batches.",
+  "version": "1.4.3",
+  "minApp": "0.6.0",
+  "mode": "anime",
+  "lang": "multi",
+  "type": "json",
+  "icon": { "glyph": "Hk", "hue": 340 },
+  "homepage": "https://hikari.example",
+  "endpoints": {
+    "base": "https://api.hikari.example",
+    "search": "{base}/v2/search?q={query}&cat={category}&page={page}&per_page=50",
+    "rss": "{base}/v2/latest?cat={category}",
+    "details": "https://hikari.example/t/{id}"
+  },
+  "categories": [
+    { "id": "episodes", "label": "Episodes", "kind": "single", "default": true },
+    { "id": "batches", "label": "Batches", "kind": "batch", "default": true }
+  ],
+  "fields": {
+    "items": "$.results[*]",
+    "title": "$.name",
+    "infohash": { "path": "$.hash", "transform": ["lower"] },
+    "magnet": "$.links.magnet",
+    "size": { "path": "$.size_bytes", "transform": ["int"] },
+    "seeders": { "path": "$.stats.seeders", "transform": ["int"] },
+    "leechers": { "path": "$.stats.leechers", "transform": ["int"] },
+    "published": { "path": "$.created_at", "transform": ["date"] },
+    "trusted": { "path": "$.uploader.trusted", "transform": ["bool"] },
+    "category": "$.category"
+  },
+  "pagination": { "style": "page", "start": 1, "pageSize": 50, "maxPages": 3 },
+  "capabilities": ["search", "rss", "infohash", "magnet", "seeders", "leechers", "size", "trusted", "batches", "paging"],
+  "limits": { "rps": 1, "timeoutMs": 4000, "cacheSec": 60 }
+}

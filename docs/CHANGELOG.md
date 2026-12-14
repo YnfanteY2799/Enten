@@ -1,0 +1,266 @@
+# Changelog — Enten docs
+
+Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each change, with dates, are in [`DECISIONS.md`](DECISIONS.md); what is in the code is in [`STATUS.md`](STATUS.md).
+
+---
+
+## v1.16 · 13 Dec 2026 — RC-19: People, Journal, Watch Party, one player, Design switcher, Favorites, daily touches, card styles, Settings search
+
+**Why:** Yassett asked for these from t102u to t108u and gave the go-ahead (pt108u: "go ahead, if anything comes up, I think we will have the RC-20").
+
+### What changed
+
+- **Design RC-19** (`design/rc-19/enten-rc19.html`): F149–F174. Contract `reference/rc19-screens.md`.
+- **New contracts:** `watch-party.md` (D-68), `people.md` (D-66), `favorites.md` (D-67).
+- **Decisions D-65…D-74:** scope and phase placement; People model; Favorites; Watch Party protocol; unified player and streaming gate; Design switcher; card styles; Settings search; inbox / undo / drop; setup steps.
+- **Migration 0007 draft** `schema-v10-rc19-draft.sql`: `people`, `people_credits`, `people_follows`, `favorites`, `notifications.mode` / `archived_at`.
+- **Settings schema:** new sections `ui`, `people`, `favorites`, `home`; new keys in `library` (design, cardStyle, hoverCard, sort, unwatchedBadge), `following` (design, newSince, newSinceReset), `party` (enabled, network, reactions, missingEpisode, waitForAll, keepChat; guestControl default → host), `player` (streamWhileDownloading, streamSafety, miniPlayer, external, volumeBoostMax, cast), `reader` (spreads, timeEstimate, readWhileDownloading, novel), `downloads` (groupBySeries, autoPriorityNext, readyAt), `search` (recent, libraryFirst), `storage.favourites`, `notifications.inbox`, `intake.dropAnywhere`. Each with its Rust field.
+- **Roadmap:** `ROADMAP-PHASES.md` §8 places F149–F174 in phases 1, 2, 3 and 5.
+- **Build docs:** RC-19 notes in 06, 06b, 07, 08, 09, 10, 11, 18, 19, 21.
+- **Prompt:** `REIMPLEMENT-PROMPT-v1.16.md`.
+
+---
+
+## v1.15 · 13 Dec 2026 — RC-18: Library, Following, sidebar sub-menus, kaomoji, blur strength; the approved backlog in phases
+
+**Why:** Yassett asked (t95u–t100u) for a livelier Library and Following, sub-menus, Mihon-style kaomoji, more blur, and approved a long backlog (streaming, safety, formats, the most complete player, external players, light novels, Home life, global music, Journal, People, Discover, tracker extras, Kitsu, LAN sync, reading aids; casting, volume boost and accessibility last). t101u: "Yeah, go ahead".
+
+### What changed
+
+- **Design RC-18** (`design/rc-18/enten-rc18.html`): F113–F119. Contract `reference/library-following.md`.
+- **D-60** blur strength (Small 4 / Medium 8 / High 14 px, default High; High may soften hero backdrops; still a pre-blurred still layer, opacity only).
+- **D-61** iPhone / iPad out of scope (Milestone 22 and Arc 9 withdrawn).
+- **D-62** RC-18 screen rules and keys (`library.view`, `library.groupFranchises`, `following.view`, `following.lastSeen`; sidebar groups in device UI state).
+- **D-63** approved backlog **F120–F148** in seven phases (`ROADMAP-PHASES.md` §7; contracts `polished-features.md` §2.22):
+  1. **RC-18 delta:** F113 Blur strength, F114 Library, redesigned, F115 Franchise grouping, F116 Following, redesigned, F117 Kaomoji empty states, F118 Sidebar sub-menus, F119 Follow a studio or author
+  2. **Play and read while it downloads, safely:** F121 Malware hardening, F120 Watch or read while downloading, F122 File formats, F124 External players, F123 Player extras, F125 Reader auto-scroll and auto page turn, F126 Skip duplicate chapters, F127 Light novels (EPUB), F128 Custom covers
+  3. **Home, library life and people:** F129 Home blocks, F130 Music, redesigned, with a global strip, F131 Journal screen, F132 Themed collections, F55, F133 People page
+  4. **Discover and community:** F134 Discover, F135 Blended suggestions, F136 News feeds (RSS), F137 Community reviews
+  5. **Trackers, import and sync:** F138 Review and notes sync, F139 MAL tags, priority and comments, F140 Tracker categories → collections, F141 Tracker episode offset, F142 Kitsu list import, F143 Kotatsu / Komikku import + CSV export, F144 LAN sync PC ↔ Android
+  6. **Reading aids:** F145 Japanese reading aids
+  7. **Last:** F146 Cast to a TV, F147 Volume boost, F148 Small accessibility touches
+- **D-64** safety for streaming + the nine malware additions (antivirus on by default when a scanner is present).
+- **Later list fixed:** subtitle download, debrid, Cloudflare / captcha / login sites, Suwayomi bridge, TypeScript authoring, out-of-process WASM host. "WASM plugins" removed from Later (F65 is approved). **Dropped for now:** extra sync services. **Not picked:** dual subtitles + Anki, local metadata editing.
+- **OS unlock** confirmed as F33 `security.passkey` (note in `security-lock.md`).
+- **Settings schema:** `theme.blurLevel`, `library`, `following`. **IPC:** `franchise_groups`, `following_overview`, `people_follows`, `people_follow_set` (`ipc.md`).
+- **Prompt:** `REIMPLEMENT-PROMPT-v1.15.md` (RC-18 delta only).
+
+---
+
+## v1.14 · 12 Dec 2026 — RC-17.1: blur in transitions, small and conditional
+
+**Why:** Yassett (t90u) asked why Enten can't have blur in animations and whether it is a Linux issue tied to specific versions; (t91u) agreed to a small point update instead of a full RC: allow blur on Windows and macOS on small elements at 2–6 px; on Linux keep fade and slide by default with blur as an opt-in setting, reading the WebKitGTK version at runtime; prefer a pre-blurred layer whose opacity alone animates.
+
+### What changed
+
+- **D-59** (supersedes D-46's blanket ban; D-54 still bans animated scale and shadow). Full text in `DECISIONS.md`.
+- **F112 · Blur effects · v1.x:** Settings → Appearance → *Blur effects*: Auto / On / Off (`theme.blurEffects`, default `auto`).
+- **Setting:** `theme.blurEffects` in `settings.schema.json`. The repo's `Settings` has no `appearance` section; `Theme` is typed with `deny_unknown_fields`, so it gains `blur_effects: BlurEffects` (`#[serde(default)]`). No migration.
+- **IPC:** new read-only command `platform_info` → `{ platform: "windows" | "macos" | "linux" | "other", webkitgtk: { major, minor, micro } | null }` (`ipc.md`).
+- **Design rules:** `design-system.md` motion line, SPEC-technical, `build/06b` note, AGENTS rule 18.
+- **Prototype:** RC-17.1 (`design/rc-17.1/enten-rc17-1.html`): the setting, a prototype-only platform simulator, and the pre-blurred fade-in on the Setup step swap and the Recap card entrance. New `blur-check.mjs`.
+- **Prompt:** `REIMPLEMENT-PROMPT-v1.14.md` (only this delta).
+
+---
+
+## v1.13 · 12 Dec 2026 — RC-17: the road so far comes alive, and a Recap story
+
+**Why:** Yassett (t89u): "can we improve this component and make it more dynamic, has a 'hovered item aware decorations', and even more dynamic variants, also, let's add a 'Recap' functionality on this session, that makes a really well animated 'Spotify Wrapped' like animation/thing". The component is Stats → *The road so far* (道).
+
+### What changed
+
+- **Design RC-17** (`design/rc-17/`): Stats → *The road so far* lights up toward the cover you hover, focus or tap (the road fills to it, neighbours lift, the month label is underlined, a detail chip shows units · hours · score · status, the rest dims, an ink ensō circles the stop) and has four layouts: **Road**, **Mountain path**, **Seasons**, **Constellation**, with draw-on entry and gliding changes. **Recap 2026** opens a nine-card full-screen story at `#/Stats/recap`.
+- **New IDs:** **F109** road variants + hover (v1.x), **F110** Recap story (v1.x), **F111** Recap share image (Polished). All with Milestone 20.
+- **New contract:** `reference/stats-road-recap.md` (layouts, decorations, cards, controls, look, data, aggregation SQL, settings, tests).
+- **IPC:** `stats_road`, `stats_recap`, `stats_recap_export` (`ipc.md`, Milestone 20). No new table, no migration.
+- **Settings:** `stats.roadVariant` (`auto` · road · path · seasons · stars), `stats.recapAutoplay` (default on).
+- **Decision:** D-58. Updated: `polished-features.md` §2.19, `SPEC-technical.md`, `build/20-stats-recap.md`, `human/SPEC.md`, the roadmaps, `AGENTS.md`, `OVERVIEW.md`, `STATUS.md`, `design-system.md`, READMEs.
+- **Prompt:** `REIMPLEMENT-PROMPT-v1.13.md` (same order as v1.12, plus the M20 part for F109–F111).
+- **Checks:** new `road-check.mjs` and `recap-check.mjs`; contrast adds the Recap pairs.
+
+---
+
+## v1.12 · 12 Dec 2026 — RC-16: single user (no profiles), passive port check, configurable disk reserve
+
+**Why:** Yassett (pt87u): "Remove the profile thing, I don't see it useful when from the beginning Enten is a single main user app", and he answered the open questions: the shortcuts are fine (`Ctrl+Alt+E` / `Ctrl+Alt+P`), and the disk-guard reserve should be configurable, 15 GB by default.
+
+### What changed
+
+**Decisions (D-55 … D-57, `DECISIONS.md`; D-57 also records that the scale effects stay and that the prototype is a base, not a pixel-perfect clone)**
+- **D-55 · Enten is a single-user app.** Profiles are removed completely: the picker and "Who's watching?", the Profile screen, household management, profile PINs, per-profile 18+ and library, the `profiles` / `library_membership` tables, every `profile_id`, `x-profileScoped`, overlay files, `profiles_*` IPC, `profiles.*` settings, the 0007 / 0008 profile migrations and Setup's name / colour / "other people" controls. Accessibility, download folders, device sync, Home layout, look and preferences are app-wide. The **app lock stays** as an optional PIN (no password mode, no per-profile unlock). Settings → **Devices** replaces Household. Supersedes D-48, D-49 and the profile parts of D-42…D-45 and D-47.
+- **D-56 · The port check (F94) is passive.** The port is reachable when inbound peer connections were seen; none seen is a warning, never "closed"; UPnP / NAT-PMP status stays; no outside service.
+- **D-57 · Confirmed:** `Ctrl+Alt+E` / `Ctrl+Alt+P` (F107) and D-50 (Network as the 11th Settings group). **New setting:** `storage.reserveGb` is user-configurable in Settings → Downloads → Disk guard (default 15, min 5, max 500, step 5).
+
+**Features:** F63 and F91 withdrawn. F90 is Setup → **Lock** (None / PIN). F92 is lock settings (Security) plus Devices. F94 passive. F102 configurable.
+
+**Contracts**
+- `reference/security-lock.md` (new; replaces `security-profiles.md`): the PIN-only lock, triggers, recovery, the single 18+ switch, what is app-wide, and **what to delete from the repo** (the `sessionStore` profile placeholder, `ProfileSwitcher`, `ProfileAvatar`, `SidebarProfile`, the lock screen's avatar and "Welcome back").
+- `ipc.md`: lock commands are PIN-only (`lock_set_pin`, no `lock_set_secret`); every `profiles_*` command, `ProfileIsOwner`, `TooManyProfiles` and `enten:profile-switched` are gone; new `enten:lock-changed`; `net_check_run` is passive.
+- `settings.schema.json`: no `profiles` object, no `x-profileScoped`, no `security.method` / `perProfileUnlock`; `storage.reserveGb` has `minimum 5`, `maximum 500`, `multipleOf 5`, default 15.
+- SQL drafts: `schema-v10-profiles-lock-draft.sql` and `schema-v11-profile-sync-draft.sql` **deleted** (no 0007 / 0008); `schema-v7-profiles-music-draft.sql` renamed `schema-v7-music-draft.sql`; v4 polished, v7, v8 and v9 lost their `profiles`, `profile_settings`, `library_membership` and every `profile_id` (primary keys shortened). The next migration number is 0007, unreserved.
+- `polished-features.md`, `SPEC-technical.md`, `human/SPEC.md`, the roadmaps, `AGENTS.md` (rule 18), `OVERVIEW.md`, `STATUS.md` (the "vs the code" table now says to turn the `sessionStore` profile placeholder into a plain lock session), `download-controls.md`, `music.md`, `sources-page.md`, `design-system.md`.
+- `build/06b-setup-profiles-lock.md` → `build/06b-setup-lock.md` (lock only, no migration).
+
+**Prototype RC-16** (`design/rc-16/`): no profile menu, picker, Profile screen or Household; Setup's fifth step is Lock; the lock screen shows the Enten mark and the pad; Settings → Devices; Network shows a passive port status and the connection check reads "Inbound connections on port 51413"; Disk guard has a 15 GB (5–500) stepper; `?g=household` redirects to Devices. The map says F63 and F91 were withdrawn.
+
+**Checks (RC-16):** `tools/verify-rc16.sh` (routes ×4, setup, lock, music, downloads, sources, system, contrast), `tools/migration-check.py` (real 0001–0006 + every draft, no `profile` anywhere), `tools/schema-check.mjs` (profile keys rejected, reserve 5–500). `profile-check.mjs` and `perprofile-check.mjs` were removed.
+
+**Closed (t88u):** the decorative scale micro-interactions stay (D-57 d); no open questions are left. Also noted: the RC prototype is a design base and reference, not a pixel-perfect spec, and his repo's look wins.
+
+**Zip:** `design/rc-15/` html and PNGs were archived out of the zip to stay under 25 MB; `design/rc-16/` is the canonical design.
+
+---
+
+## v1.11 · 12 Dec 2026 — RC-15: network, desktop and player features (F93–F108), no kids profiles, per-profile accessibility / folders / Home / sync
+
+**Why:** Yassett (12 Dec 2026): asked what Enten is missing as a torrent app (t82u–t83u), then picked VPN guard, connection check, stalled release swap, peer blocklists, tray icon, download-finish behaviour and OS media controls, and asked to remove everything about kids profiles (t84u); then approved the rest of the list (proxy, laptop & metered, disk guard, seeding rules, qBittorrent import, start with the system, clipboard magnets, global shortcuts, Anime4K) and said go ahead (pt85u). Later the same morning (07:18 UTC-4) he decided that each profile has its own accessibility settings, download folder, device sync and Home layout.
+
+### What changed
+
+**Decisions (D-48 … D-54, `DECISIONS.md`)**: kids profiles removed (D-48; D-43/D-45 parts struck through); accessibility, download folders, Home layout and sync are per profile, with seeding of new profiles and the folder rules (D-49); where F93–F108 live in Settings, including the real app's new 11th group **Network** (D-50); merges — F102 ⊂ F21, F103 ⊂ F82, F93 formalises `bindInterface` / `killSwitch`, F101 supersedes `bandwidth.pauseOnMetered`, `desktop.autostart` / `desktop.closeToTray` replace the prototype's `general.*` keys (D-51); milestones (D-52); safe defaults (D-53); no blur, scale or shadow in transitions (D-54).
+
+**New feature IDs (16)**: F93 VPN guard · F94 Connection check · F95 Stalled release swap · F96 Peer blocklists · F97 Tray icon · F98 When downloads finish · F99 OS media controls · F100 Proxy · F101 Laptop & metered · F102 Disk guard · F103 When sharing ends · F104 Import from qBittorrent · F105 Start with the system · F106 Clipboard magnets · F107 Global shortcuts · F108 Anime4K. MVP: F93, F97, F102, F103, F105; Polished: F108; the rest v1.x. Full specs in `polished-features.md` §2.17; table in `human/ROADMAP-PHASES.md` §4.9.
+
+**New files**
+- `build/04b-engine-network.md` — M04b engine follow-up: F93, F96, F100–F103, Settings → Network.
+- `build/06c-desktop-integration.md` — M06c desktop integration: F97, F98, F99 (OS half), F105–F107.
+- `reference/schema-v11-profile-sync-draft.sql` — becomes `0008_profile_sync.sql` with M11: sync tables keyed by `profile_id`.
+
+**Changed files**
+- `reference/schema-v10-profiles-lock-draft.sql` (0007) — no `kids` / `max_rating`; `home_blocks` rebuilt with `profile_id` and `UNIQUE(profile_id, mode, position)`; `torrents.profile_id` + index + `profiles_delete_torrents` trigger (torrents go to the owner; files untouched). Applied on top of the real `0001`…`0006` from `dd1dc2f`, then `0008`, in SQLite (`design/rc-15/checks/verify-migrations.txt`).
+- `reference/settings.schema.json` — root `x-profileScoped` (`accessibility.*`, `folders.*`; Home and sync are tables); `accessibility.reduceMotion`, `announce`; `profiles.kidsMax` removed; `downloads.guardAutoResume`, `guardBlockStart`, `seedAction`, `seedPrivate`, `stalledAfterMin`, `stalledAction`; `storage.reserveGb`, `preflight`; `bandwidth.pauseOnMetered` deprecated; `intake.clipboard`; `player.anime4k`, `player.mediaControls`; new `network` (proxy, blocklists), `power`, `desktop` objects.
+- `reference/ipc.md` — profiles without kids; `profiles_create` seeds, `profiles_delete` hands torrents to the owner; per-profile resolution paragraph; new sections *Network, power and seeding* (M04b / M07), *Desktop integration* (M06c), *Player* (M18); new errors and events.
+- `reference/security-profiles.md` — new §00 (D-48, D-49); kids removed; 18+ chain 3 steps; scope table with no open rows; §5 no open questions; §7 RC-15 checks.
+- `reference/polished-features.md` — §2.17 (F93–F108 with settings / IPC / DB / OS / acceptance; F90–F92 changes); network ledger rows (blocklist URLs, the opt-in outside port checker, the proxy).
+- `build/06b-setup-profiles-lock.md` — no kids; D-49 tasks (overlay resolution, seeding, `home_blocks` / `torrents.profile_id`, switch applies accessibility / Home / folders), acceptance and tests; design → RC-15.
+- `build/07-search-downloads.md` (+ F94, F95, F104), `build/18-player-libmpv.md` (+ F108, F99 player half).
+- `AGENTS.md` — milestone map (06c, 04b; 07/18 notes), rule 18 (D-40…D-54), the download-controls rule without kids.
+- `STATUS.md` — M06b revised, M06c and M04b rows, a v1.11-vs-code table (incl. `deny_unknown_fields` in `settings.rs` and the localStorage accessibility path).
+- `human/SPEC.md`, `human/ROADMAP-MVP.md`, `human/ROADMAP-PHASES.md`, `design-system.md`, `download-controls.md`, `sources-page.md`, `music.md` — F93–F108, profile tabs, kids lines removed.
+
+**Design**: `design/rc-15/` (in the zip only): `enten-rc15.html`, screenshots, checks (routes ×4 passes, setup, lock, music, downloads, sources, profiles, per-profile, system 116 asserts, contrast for 17 palettes, migrations, schema). `design/rc-14/` html and screenshots moved out of the zip to keep it under 25 MB (its README and checks stay).
+
+### Code follow-up
+Use `enten-rc15-implement-prompt.md` (next to the zip, and inside it as `REIMPLEMENT-PROMPT-v1.11.md`). Order: 06b (with D-48/D-49) → 06c → 04b → 07 → 18. Migrations: `0007_profiles.sql` (new file from the v10 draft) now; `0008_profile_sync.sql` with M11. F93–F108 need no migration.
+
+## v1.10 · 12 Dec 2026 — profiles and the lock in Setup, a Profile screen, lock settings; the repo as source of truth
+
+**Why:** Yassett (12 Dec 2026, GAP-20): the app has users, a profile switcher and a lock screen, but Setup, Settings and a profile screen don't use them; he is almost done with M06 at `dd1dc2f`, has 2 Setup steps, and there is a new icon. Follow-up (t81u): treat the current Enten code as the source of truth (e.g. the LISS FormStepper was dropped as too heavy) and make the new pages look like Enten. Design **RC-14** is canonical from this release.
+
+### What changed
+
+**Decisions (D-40 … D-47, `DECISIONS.md`)**: repo as source of truth (D-40); no FormStepper, the repo's light kit for new pages (D-41); seven-step Setup with *You* (D-42); Profile screen + Security / Household settings (D-43); lock method, triggers, wrong-try pause, profile-PIN unlock, curtain, honest forgot (D-44); the 18+ chain (D-45); no blur in transitions (D-46); icon v7.1, M PLUS fonts, migration 0007 next (D-47). D-14 narrowed.
+
+**New feature IDs**: F90 Setup → You (MVP), F91 Profile screen (Polished; screen in the MVP shell), F92 Lock and profile settings (MVP). `polished-features.md` §2.16, index rows, roadmaps §4.8.
+
+**New files**
+- `build/06b-setup-profiles-lock.md` — new milestone between 06 and 07: Setup 2–6, migration 0007, `lock_*` / `profiles_*`, session-store swap, Security / Household, Profile screen, OS hooks, tests.
+- `reference/schema-v10-profiles-lock-draft.sql` — becomes `0007_profiles.sql`; verified on 12 Dec 2026 by applying `0001`…`0006` from `dd1dc2f` and then the draft in SQLite 3.46 on an empty database (owner insert, owner-delete trigger, kids ≤ PG-13 check, empty `foreign_key_check`); a populated-database test is part of M06b.
+
+**Changed files**
+- `STATUS.md` — read at `dd1dc2f`; Setup 2/6, placeholder session store, no lock settings; M06b row; a v1.10-vs-code table.
+- `security-profiles.md` — §0 (what RC-14 changed), §1.2 triggers table, §1.5 commands and keychain refs (`enten:lock`, `enten:profile:<id>:pin`, following `keychain.rs`), §2.4 the 18+ chain, §2.5 scope table, §5 open questions, §6 checks.
+- `ipc.md` — registered list updated to the 36 commands at `dd1dc2f`; new *Lock and profiles* table and error variants.
+- `settings.schema.json` — `security.method` (pin | password), `autoLock` (idle only, default 5), `lockOnStart`, `lockOnMinimize`, `lockOnSystemLock`, `perProfileUnlock`; `profiles.default`, `newLibrary`, `kidsMax`; wording.
+- Setup without FormStepper in `build/06-theme-shell.md`, `design-system.md`, `SPEC-technical.md`, `human/SPEC.md`, `AGENTS.md` (dependency list and milestone map).
+- `design-system.md` — the Enten kit (setting cards, rows, segmented, switch with a 75 % off track), the RC-14 screen index, the v7.1 icon.
+
+**Design**: `design/rc-14/` (in the zip only): `enten-rc14.html`, screenshots, contrast for 17 palettes × light / dark / OLED (0 failures; the repo switch's 60 % off track fails 3:1 on light bases, RC-14 uses 75 %). The JKAnime example is labelled **WASM** now (was "script").
+
+### Code follow-up
+Use `enten-rc14-implement-prompt.md` (next to the zip). Migration: new file `0007_profiles.sql` only.
+
+## v1.9 · 9 Dec 2026 — sources and extensions revised; docs moved into the repo
+
+**Why:** between 6 and 9 Dec Yassett asked for manual installs of sources (including non-torrent sites like JKAnime), rejected JavaScript / QuickJS sources for security and public perception, asked how Mihon does it, picked WASM and `.enten`, and set the order: torrents first, then JKAnime, Cloudflare later. v1.9 writes those decisions into every doc, removes the contradictions, and makes the set easier to follow. No new feature IDs and no new design (RC-13 stays canonical).
+
+### What changed
+
+**Decisions (D-30 … D-39, `DECISIONS.md`)**
+- QuickJS / JavaScript sources are withdrawn (D-30). F65 is now **WASM sources**; F66 resolvers are WASM too.
+- Two tiers (D-31): Tier 1 JSON manifests (`rss`, `torznab`, `json`, `html`, now with `kind: "ddl"` for direct downloads); Tier 2 **`wasm`** — a wasmtime component, host functions only, no WASI, fuel + epoch + memory limits, compiled locally.
+- The package is a signed **`.enten`** zip (D-31/D-32). Unsigned manual installs are allowed behind a strong warning; signed packages pin the author key; repos pin their key; new hosts always ask again.
+- Authoring: Rust SDK + `enten-source` CLI first, TypeScript later (D-33); generic theme parsers that name no site (D-34).
+- Order (D-35): finish torrents, then JKAnime (v1.x Arc 4). Cloudflare / captcha / login sites deferred; download-first stays (D-36).
+- Words (D-37): *extension* = the installed package; *source* = one site inside it. Manifest `type: "extension"` is renamed **`wasm`**.
+- Install from a file (D-38): pick or drag `.enten`, `.json`, `enten-sources.json` or a repo index; everything goes through one preview / permission sheet.
+- The docs live in the repo's `docs/` and each release replaces them; designs live only in the docs zip (D-39).
+
+**New files**
+- `docs/STATUS.md` — what is built, per milestone, checked against HEAD `55cd5e6`.
+- `docs/DECISIONS.md` — every settled decision with its date and where it came from.
+- `docs/CHANGELOG.md` — this file (the version history that used to sit in `README.md`).
+- `docs/reference/enten-package.md` — the `.enten` package, signatures, WASM contract and limits, host functions, WIT worlds, install sheet, trust rules, planned IPC and errors.
+- `docs/reference/extensions-research.md` — the Mihon / Aniyomi research (background, not a contract).
+- `docs/reference/schema/examples/wasm-torrent.json` (was `extension.json`) and `wasm-ddl.json`.
+
+**Removed files**
+- `docs/reference/schema/examples/script-source.js` and `resolver.js` (JavaScript sources are withdrawn).
+- `docs/reference/schema/examples/extension.json` (renamed to `wasm-torrent.json`).
+
+**Schemas (all changes additive: every manifest valid in v1.8 is still valid. Verified 9 Dec 2026: with v1.9 in the repo, `cargo test` = 58 passed, 1 ignored, 0 failed)**
+- `source-manifest.v1.json`: `type` adds `wasm` (keeps `extension` as a deprecated alias); new `kind` (`torrent` | `ddl`); `author`, `contentWarning`; `wasm.abi` adds `enten:anime-source@1`, `enten:manga-source@1`; capabilities add `latest`, `episodes`, `chapters`, `links`; fields add `link`, `episode`, `quality` (a `ddl` manifest maps `link` instead of `magnet`).
+- `repo-index.v1.json`: `type` adds `wasm`; `package`, `packageSha256`, `hosts`, `contentWarning`; `wasm` entries must carry `package`, `packageSha256` and `hosts`.
+- `examples/ddl.json` rewritten as a valid `json` + `ddl` manifest; `index.min.json` gains a package entry; `schema/README.md` rewritten.
+- `schema-v5-sources-draft.sql`: no `script` kind; `script_sha256` → `package_sha256` + `signer_fp`. `schema-v9-sources-page-draft.sql`: `script_sha256` → `package_sha256`. `settings.schema.json`: wording.
+
+**Edited docs (wording and contracts brought in line)**
+- `README.md` — now the start-here index (what to read, in what order, for a person and for an agent).
+- `AGENTS.md` — points to `STATUS.md` instead of a stale repo table; warns about the schema files the code embeds; settled decision 9 (QuickJS) marked superseded; new rule 17 for sources and extensions; Milestone 17 renamed; the long design-history paragraph shortened.
+- `OVERVIEW.md` — new extension diagram (file / feed / repo → one sheet → Tier 1 or Tier 2), status and doc map updated.
+- `reference/sources.md` — words, what is built, `wasm` type, install from a file, the WASM tier, a rewritten direct-download section (Tier 1 or Tier 2), WASM resolvers.
+- `reference/SPEC-technical.md` — 1.9 header; F65/F66 rows; type table (`wasm`, `kind`); §18.9 points to `enten-package.md`; §6.7 and §19 "Later" rows.
+- `reference/polished-features.md` — F64–F66 and F79/F85/F86 wording; new §2.15; risk 12.
+- `reference/sources-page.md` — new §4a *Install from a file*; QuickJS / script wording removed; IPC rows and an acceptance item.
+- `reference/ipc.md` — lists the 33 commands registered today; marks the rest *planned*; resolves the duplicate `repos_add` (the built `{ url, confirmUnsigned? }` is the contract; the trust tick is UI-side after `repos_preview`); adds `intake_*` (built) and the planned `sources_read_file`, `sources_install_package`, `sources_permissions`.
+- `reference/mihon-compat.md` — `entenUrl` packages are manifests or `.enten`; Aniyomi mapping wording.
+- `reference/README.md` — complete file index, grouped; which files the code embeds; built migrations vs drafts.
+- `human/SPEC.md`, `human/EXTENSIONS.md` (new §12), `human/ROADMAP-POLISHED.md`, `human/ROADMAP-PHASES.md` — friendly wording of the same changes.
+- `build/03-sources.md` — status note; tasks 11 (rename) and 12 (install from a file); acceptance item.
+- `build/17-source-kit.md` — rewritten: spike → wasmtime host → `.enten` with code → SDK/CLI → HTTP transfers → WASM resolvers → Safety+.
+- `MERGE-NOTES.md` — v1.9 entry.
+
+### Code follow-up
+
+Only one v1.9 change touches code that already exists: **the manifest type `extension` → `wasm`.** Everything else in v1.9 (WASM runtime, `.enten` with code, DDL downloads, resolvers, install from a file) is not built yet and is new work in its milestone. The re-implementation prompt for agents is kept outside the repo (in the docs zip, next to `docs/`).
+
+Where `extension` lives in code today (HEAD `55cd5e6`):
+
+| File | What to change |
+|---|---|
+| `src-tauri/src/sources/types.rs` | `SourceType::Extension` → `SourceType::Wasm`, with `#[serde(alias = "extension")]` so old manifests still parse; it serialises as `"wasm"` |
+| `src-tauri/src/sources/manifest.rs` (~line 136) | the guard (error code `unsupported_source`, "not supported yet (Milestone 17)") checks `SourceType::Wasm`; message says "WASM sources" |
+| `src-tauri/src/sources/adapters.rs` (~line 161) | match arm → `SourceType::Wasm` |
+| `src-tauri/src/sources/persist.rs` (~lines 451, 470) | write `"wasm"`; read both `"wasm"` and `"extension"` as `Wasm` |
+| `src-tauri/migrations/0005_source_type_wasm.sql` (new) | rebuild `sources` so the CHECK is `type IN ('rss','torznab','json','html','wasm')` and `UPDATE … SET type = 'wasm' WHERE type = 'extension'`. **Never edit `0001_init.sql`.** Follow SQLite's 12-step table-rebuild procedure (foreign keys off, copy, drop, rename, recreate indexes and triggers, `foreign_key_check`) |
+| `src/api/Sources/index.ts` (line 7) | type union `… \| "wasm"` instead of `"extension"` |
+
+Checks:
+1. `cd src-tauri && cargo test` — all existing tests pass (58 passed + 1 ignored at HEAD `55cd5e6`, checked 9 Dec 2026 with the v1.9 docs), plus new ones: a `type: "wasm"` manifest and a `type: "extension"` manifest are both refused with the same `unsupported_source` "not supported yet (Milestone 17)" error; `persist` round-trips `Wasm` as `"wasm"` and reads a legacy `"extension"` row; the migration turns an `extension` row into `wasm` on a database created by 0001–0004.
+2. `bun run typecheck` and `bun run lint` pass.
+3. `rg -n "Extension\b|\"extension\"" src-tauri/src src` finds only the serde alias, the legacy read in `persist.rs` and comments.
+4. Later, once no stored data uses it: drop `extension` from the schema `type` enum (a docs change; the code then keeps only the alias).
+
+Do not, in this change: add wasmtime or any script engine; bundle any source; create or name a public repo; touch unrelated UI files.
+
+### Open (for Yassett)
+- Exact WASM limits and the wasmtime binary-size cost per OS — decided in the Milestone 17 spike.
+- Whether *install from a file* (Tier 1 only) is built now with the Sources page work, or waits for Milestone 17. The docs place it in Milestone 03 task 12 / the Sources page, "when scheduled".
+- The RC-13 prototype still labels the JKAnime source "script"; read it as "WASM". No design change was made in v1.9.
+
+---
+
+## Earlier versions (condensed from the old README)
+
+- **v1.8 · 5 Dec 2026** — design **RC-13**: the Sources page (F83–F89: health, order and *Search asks*, repositories you look inside before you trust, per-source sheet, Move titles, Share your list, comfort). `sources-page.md`, `schema-v9-sources-page-draft.sql`, six `sources.*` settings, IPC additions.
+- **v1.7 · 4 Dec 2026** — design **RC-12**: F82 Download controls on the Downloads page. `download-controls.md`, `schema-v8-download-controls-draft.sql`, keys under `downloads`, `bandwidth`, `directSources`, `storage`, `notifications`.
+- **v1.6 · 4 Dec 2026** — design **RC-11**: Search redesigned; F33 lock and F63 profiles (`security-profiles.md`); F80 Music and F81 theme playlists (`music.md`); `schema-v7-profiles-music-draft.sql`.
+- **v1.5 · 4 Dec 2026** — design **RC-10**: Following, Library, Downloads redesigned; F68 ready-made Home sections; F16 Continue fixed in sandboxed viewers.
+- **v1.4 · 4 Dec 2026** — design **RC-09**: History journal (F19/F72), For you shelf (F57), Setup fixed end to end (F16). No new IDs.
+- **v1.3 · 3 Dec 2026** — Yassett's decisions: F73–F79 phases, SeaDex opt-in, filler from own marks + user lists, QuickJS for F65 (*withdrawn in v1.9*). Design **RC-08** (Stats, Calendar, ink-tide transition), 17 palettes.
+- **v1.2 · 3 Dec 2026** — F73–F79 (SeaDex, season planner, watch order, filler guide, calendar views, stats profile, direct source on the Series page); Frieren v2 + Journey palettes; design **RC-07**.
+- **v1.1 · 3 Dec 2026** — F64–F72 (direct-download / script sources and resolvers, Plan to Watch on Search, Home section builder, OLED, search filters, Library list + bulk, History filters + CSV); Frieren palette; design **RC-06**.
+- **v1.0.2** — design **RC-05**: every feature F1–F63 clickable; eleven palettes; PascalCase routes; 淵天 icon.
+- **v1.0.1** — Yassett's own repo-docs edits merged (`MERGE-NOTES.md`).
+- **v1.0** — F35–F63 specified; the MVP grows only by F3 open-in-Enten, F35 and the F36 slice.
+- **Before v1.0** — F31 Safety Check, F32 Configurable Home, F33 Security & privacy, F34 Mihon compatibility; designs RC-03.1 and RC-04.

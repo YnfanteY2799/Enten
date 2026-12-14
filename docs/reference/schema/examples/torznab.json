@@ -1,0 +1,26 @@
+{
+  "$schema": "../source-manifest.v1.json",
+  "schema": 1,
+  "id": "user.home-prowlarr",
+  "name": "Home Prowlarr",
+  "version": "1.0.0",
+  "mode": "both",
+  "lang": "multi",
+  "type": "torznab",
+  "icon": { "glyph": "Pw", "hue": 30 },
+  "endpoints": {
+    "base": "http://192.168.1.20:9696/2",
+    "search": "{base}/api?t=search&q={query}&cat={categories}&offset={offset}&limit={limit}&apikey={apikey}",
+    "rss": "{base}/api?t=search&cat={categories}&apikey={apikey}",
+    "caps": "{base}/api?t=caps&apikey={apikey}"
+  },
+  "categories": [
+    { "id": "5070", "label": "TV/Anime", "mode": "anime", "default": true },
+    { "id": "7030", "label": "Books/Comics", "mode": "manga", "default": true }
+  ],
+  "settings": [ { "key": "apikey", "label": "API key", "type": "secret", "required": true, "help": "Prowlarr → Settings → General → API Key" } ],
+  "pagination": { "style": "offset", "start": 0, "pageSize": 100, "maxPages": 2 },
+  "capabilities": ["search", "rss", "infohash", "magnet", "seeders", "leechers", "size", "paging", "categories"],
+  "permissions": { "hosts": ["192.168.1.20:9696"] },
+  "limits": { "rps": 2, "timeoutMs": 8000, "cacheSec": 60 }
+}

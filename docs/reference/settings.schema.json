@@ -1,0 +1,2289 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "enten-settings.schema.json",
+ "title": "Enten settings.json",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "schema",
+  "mode",
+  "theme",
+  "sidebar",
+  "folders",
+  "safety"
+ ],
+ "properties": {
+  "schema": {
+   "const": 1
+  },
+  "setupDone": {
+   "type": "boolean",
+   "default": false
+  },
+  "mode": {
+   "enum": [
+    "anime",
+    "manga"
+   ]
+  },
+  "theme": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "base",
+    "palette"
+   ],
+   "properties": {
+    "base": {
+     "enum": [
+      "light",
+      "dark",
+      "system"
+     ]
+    },
+    "palette": {
+     "enum": [
+      "ai",
+      "shu",
+      "jazz",
+      "tokyo",
+      "matcha",
+      "sakura",
+      "kinzumi",
+      "tokyo-jazz",
+      "jazz-night",
+      "tokyo-night",
+      "tokyo-jazz-night",
+      "frieren",
+      "journey",
+      "frieren-night",
+      "journey-night",
+      "akira",
+      "akira-night"
+     ],
+     "description": "Docs v1.3: 17 palettes (adds frieren-night, journey-night, akira, akira-night)."
+    },
+    "oled": {
+     "type": "boolean",
+     "default": false,
+     "description": "F69 OLED / true black: pure #000 page, paper and sidebar on dark bases (class 'oled' on <html>)."
+    },
+    "modeTransition": {
+     "type": "string",
+     "enum": [
+      "tide",
+      "fade"
+     ],
+     "default": "tide",
+     "description": "RC-08 mode flip: 'tide' = ink-tide wipe (560 ms, swaps under cover); 'fade' = colour cross-fade only. Reduce motion forces 'fade'."
+    },
+    "blurEffects": {
+     "enum": [
+      "auto",
+      "on",
+      "off"
+     ],
+     "default": "auto",
+     "description": "F112 (RC-17.1, D-59). Blur in transitions. auto = on for Windows (WebView2) and macOS (WKWebView), off on Linux (WebKitGTK); on = always (Linux opt-in); off = never. Radius from theme.blurLevel (v1.15; was 2-6 px in v1.14), drawn as a pre-blurred copy whose opacity fades. Reduced motion disables blur. Under theme because Settings has no appearance section and Theme is typed with deny_unknown_fields; shown in Settings > Appearance."
+    },
+    "blurLevel": {
+     "enum": [
+      "small",
+      "medium",
+      "high"
+     ],
+     "default": "high",
+     "description": "F113 (RC-18, D-60). Blur strength when blur effects are on: small = 4 px, medium = 8 px, high = 14 px. The pre-blurred copy keeps a constant radius; only opacity animates. At high a still hero / backdrop image may also be pre-blurred. Ignored while blur is off. Rust: Theme.blur_level: BlurLevel (#[serde(default)], default High, rename_all lowercase)."
+    }
+   }
+  },
+  "sidebar": {
+   "enum": [
+    "expanded",
+    "collapsed"
+   ],
+   "default": "expanded"
+  },
+  "locale": {
+   "type": "string",
+   "default": "en"
+  },
+  "folders": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "anime",
+    "manga"
+   ],
+   "properties": {
+    "anime": {
+     "type": "string"
+    },
+    "manga": {
+     "type": "string"
+    }
+   },
+   "description": "Library folders per mode. App-wide (single user, D-55): resolved when a torrent is added and written to torrents.save_path; changing it never moves files already saved."
+  },
+  "safety": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "level"
+   ],
+   "properties": {
+    "level": {
+     "enum": [
+      "strict",
+      "balanced",
+      "off"
+     ],
+     "default": "balanced"
+    },
+    "scanEnabled": {
+     "type": "boolean",
+     "default": true
+    },
+    "blocklistUrls": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "default": []
+    }
+   }
+  },
+  "downloads": {
+   "type": "object",
+   "properties": {
+    "maxActive": {
+     "type": "integer",
+     "default": 3,
+     "minimum": 1
+    },
+    "seedRatio": {
+     "type": "number",
+     "default": 1.0
+    },
+    "seedHours": {
+     "type": "number",
+     "default": 48
+    },
+    "port": {
+     "type": "integer"
+    },
+    "upnp": {
+     "type": "boolean",
+     "default": true
+    },
+    "bindInterface": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "F93. Adapter name (wg0, tun0, …) the engine binds to; null = any. Android: not bindable, the guard watches the system VPN state instead."
+    },
+    "limitDownKbps": {
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "limitUpKbps": {
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "incompletePath": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "default": null,
+     "description": "F82 (v1.7): where unfinished downloads live. null = a hidden .incomplete folder inside each library folder."
+    },
+    "queueOrder": {
+     "enum": [
+      "manual",
+      "newest",
+      "smallest"
+     ],
+     "default": "manual",
+     "description": "F82. Per mode; 'manual' is the drag order stored in queue_order."
+    },
+    "perTransferLimits": {
+     "type": "boolean",
+     "default": true,
+     "description": "F82. Show the per-transfer speed limit in the detail sheet."
+    },
+    "sequentialNext": {
+     "type": "boolean",
+     "default": true,
+     "description": "F82. Fetch the first waiting transfer's pieces in order so it can start playing or reading early."
+    },
+    "stopWhenDone": {
+     "type": "boolean",
+     "default": false,
+     "description": "F82. Stop sharing as soon as a download finishes (overrides seedRatio / seedHours)."
+    },
+    "autoGrab": {
+     "type": "boolean",
+     "default": true,
+     "description": "F82. Off turns auto-download rule matches into Inbox suggestions."
+    },
+    "encryption": {
+     "enum": [
+      "prefer",
+      "require",
+      "off"
+     ],
+     "default": "prefer",
+     "description": "F82. Peer-protocol encryption."
+    },
+    "maxPeers": {
+     "type": "integer",
+     "minimum": 10,
+     "maximum": 500,
+     "default": 80,
+     "description": "F82. Peers per transfer."
+    },
+    "dht": {
+     "type": "boolean",
+     "default": true,
+     "description": "F82. DHT, PEX and local peer discovery."
+    },
+    "killSwitch": {
+     "type": "boolean",
+     "default": false,
+     "description": "F93 VPN guard (v1.11; was labelled F82 / F33). With a bound interface (bindInterface), pause every transfer the moment it goes away."
+    },
+    "guardAutoResume": {
+     "type": "boolean",
+     "default": true,
+     "description": "F93. Resume transfers the guard paused once the interface is back."
+    },
+    "guardBlockStart": {
+     "type": "boolean",
+     "default": true,
+     "description": "F93. If the interface is missing at launch, transfers wait instead of starting."
+    },
+    "seedAction": {
+     "enum": [
+      "pause",
+      "remove"
+     ],
+     "default": "pause",
+     "description": "F103 (extends F82). What happens when seedRatio / seedHours is reached: pause (keep the torrent) or remove it (files stay)."
+    },
+    "seedPrivate": {
+     "type": "boolean",
+     "default": true,
+     "description": "F103. Torrents from private trackers ignore seedRatio / seedHours and keep seeding."
+    },
+    "stalledAfterMin": {
+     "type": "integer",
+     "minimum": 5,
+     "maximum": 720,
+     "default": 30,
+     "description": "F95. Minutes at 0 seeders with no progress before a download counts as stalled."
+    },
+    "stalledAction": {
+     "enum": [
+      "offer",
+      "auto",
+      "off"
+     ],
+     "default": "offer",
+     "description": "F95. offer = suggest the next best release (F25 order + Safety Check); auto = swap and keep the stalled one paused until the new one finishes."
+    },
+    "groupBySeries": {
+     "type": "boolean",
+     "default": true,
+     "description": "F166. Rust: Downloads.group_by_series: bool."
+    },
+    "autoPriorityNext": {
+     "type": "boolean",
+     "default": true,
+     "description": "F166. Rust: Downloads.auto_priority_next: bool."
+    },
+    "readyAt": {
+     "type": "boolean",
+     "default": true,
+     "description": "F166. Rust: Downloads.ready_at: bool."
+    }
+   }
+  },
+  "bandwidth": {
+   "type": "object",
+   "description": "F29. The weekly grid is stored with the schedule (SPEC §14); these keys are the presets added in docs v1.0.",
+   "properties": {
+    "pauseOnMetered": {
+     "type": "boolean",
+     "default": false,
+     "description": "Deprecated in v1.11: superseded by power.onMetered (F101). On read, true maps to power.onMetered = 'pause' when power is absent."
+    },
+    "onGame": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "F29 (v1.0): what to do while a game or full-screen app runs. 'pause' is the original behaviour.",
+     "properties": {
+      "action": {
+       "enum": [
+        "off",
+        "pause",
+        "limit"
+       ],
+       "default": "off"
+      },
+      "limitKbps": {
+       "type": "integer",
+       "minimum": 32,
+       "maximum": 100000,
+       "default": 512
+      }
+     }
+    },
+    "nightWindow": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "F29 (v1.0) 'Night only' preset: outside the window downloads pause or run at alt speeds.",
+     "properties": {
+      "enabled": {
+       "type": "boolean",
+       "default": false
+      },
+      "from": {
+       "type": "string",
+       "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+       "default": "01:00"
+      },
+      "to": {
+       "type": "string",
+       "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+       "default": "07:00"
+      },
+      "outside": {
+       "enum": [
+        "pause",
+        "limit"
+       ],
+       "default": "limit"
+      }
+     }
+    },
+    "scheduleEnabled": {
+     "type": "boolean",
+     "default": true,
+     "description": "F82 (v1.7). Off = the weekly grid is ignored (full speed); the grid itself is kept."
+    },
+    "idleOnly": {
+     "type": "boolean",
+     "default": false,
+     "description": "F82. Only download after idleAfterMin minutes without keyboard or mouse input."
+    },
+    "idleAfterMin": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 60,
+     "default": 5
+    },
+    "override": {
+     "type": [
+      "object",
+      "null"
+     ],
+     "additionalProperties": false,
+     "default": null,
+     "description": "F82. A temporary 'ignore the schedule' set from the Downloads page; Rust clears it at 'until'.",
+     "properties": {
+      "kind": {
+       "enum": [
+        "full"
+       ],
+       "default": "full"
+      },
+      "until": {
+       "type": "integer",
+       "description": "Unix ms."
+      }
+     }
+    }
+   }
+  },
+  "player": {
+   "type": "object",
+   "description": "F20 (existing keys), F37, F42–F45. Keys for features not yet shipped are ignored by older builds.",
+   "properties": {
+    "builtin": {
+     "type": "boolean",
+     "default": false,
+     "description": "F37. Use the built-in libmpv player (desktop). External players stay supported."
+    },
+    "skip": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "F42 skip intro/credits.",
+     "properties": {
+      "mode": {
+       "enum": [
+        "off",
+        "button",
+        "auto"
+       ],
+       "default": "button"
+      },
+      "types": {
+       "type": "array",
+       "items": {
+        "enum": [
+         "op",
+         "ed",
+         "recap",
+         "mixed-op",
+         "mixed-ed"
+        ]
+       },
+       "uniqueItems": true,
+       "default": [
+        "op",
+        "ed",
+        "recap"
+       ]
+      },
+      "aniskip": {
+       "type": "boolean",
+       "default": false,
+       "description": "F42. Look up skip times at api.aniskip.com (sends MAL id, episode, length). Off until the user opts in."
+      },
+      "detect": {
+       "type": "boolean",
+       "default": false,
+       "description": "F42 tier 4: local audio-fingerprint detection (experimental)."
+      }
+     }
+    },
+    "autoplay": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "F43 auto-play.",
+     "properties": {
+      "enabled": {
+       "type": "boolean",
+       "default": true
+      },
+      "countdownSec": {
+       "type": "integer",
+       "minimum": 3,
+       "maximum": 30,
+       "default": 8
+      },
+      "stillWatchingAfter": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 20,
+       "default": 4
+      },
+      "canonOnly": {
+       "type": "boolean",
+       "default": false,
+       "description": "F27/F43 global default; per-series value lives in series_prefs.canon_only."
+      }
+     }
+    },
+    "subtitles": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "F44 subtitle tools.",
+     "properties": {
+      "size": {
+       "type": "integer",
+       "minimum": 50,
+       "maximum": 250,
+       "default": 100
+      },
+      "font": {
+       "type": "string",
+       "default": ""
+      },
+      "outline": {
+       "type": "boolean",
+       "default": true
+      },
+      "background": {
+       "type": "boolean",
+       "default": false
+      },
+      "forceStyle": {
+       "type": "boolean",
+       "default": false,
+       "description": "Apply the user style on top of ASS styling."
+      },
+      "preferAudio": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "default": [
+        "ja"
+       ]
+      },
+      "preferSubs": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "default": [
+        "en"
+       ]
+      },
+      "preferFull": {
+       "type": "boolean",
+       "default": true,
+       "description": "Prefer full dialogue tracks over signs-and-songs."
+      },
+      "stepMs": {
+       "type": "integer",
+       "minimum": 10,
+       "maximum": 1000,
+       "default": 100
+      }
+     }
+    },
+    "capture": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "F45 screenshot, clip, GIF.",
+     "properties": {
+      "folder": {
+       "type": "string",
+       "default": ""
+      },
+      "stillFormat": {
+       "enum": [
+        "png",
+        "jpg",
+        "webp"
+       ],
+       "default": "png"
+      },
+      "stillSource": {
+       "enum": [
+        "video",
+        "subtitles",
+        "window"
+       ],
+       "default": "video"
+      },
+      "copyToClipboard": {
+       "type": "boolean",
+       "default": true
+      },
+      "gif": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "maxSeconds": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 15,
+         "default": 8
+        },
+        "width": {
+         "type": "integer",
+         "minimum": 240,
+         "maximum": 720,
+         "default": 480
+        },
+        "fps": {
+         "type": "integer",
+         "minimum": 5,
+         "maximum": 30,
+         "default": 15
+        }
+       }
+      }
+     }
+    },
+    "anime4k": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "F108 (M18). Anime4K GLSL shaders in the built-in libmpv player only.",
+     "properties": {
+      "preset": {
+       "enum": [
+        "off",
+        "fast",
+        "balanced",
+        "quality"
+       ],
+       "default": "off"
+      },
+      "offOnBattery": {
+       "type": "boolean",
+       "default": true
+      },
+      "offOnDrops": {
+       "type": "boolean",
+       "default": true,
+       "description": "Step down a preset, then off, when frames drop for a few seconds."
+      },
+      "toggleKey": {
+       "type": "boolean",
+       "default": true,
+       "description": "Ctrl+4 toggles it while watching."
+      }
+     }
+    },
+    "mediaControls": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "F99. OS media session: SMTC (Windows), MPRIS (Linux), MPNowPlayingInfoCenter (macOS), MediaSession (Android).",
+     "properties": {
+      "enabled": {
+       "type": "boolean",
+       "default": true
+      },
+      "showTitles": {
+       "type": "boolean",
+       "default": true,
+       "description": "Title and cover in the OS panel. Incognito (session or series) always shows 'A series you follow' with no cover."
+      }
+     }
+    },
+    "streamWhileDownloading": {
+     "type": "boolean",
+     "default": true,
+     "description": "F120 / F152 (D-69). Rust: Player.stream_while_downloading: bool."
+    },
+    "streamSafety": {
+     "enum": [
+      "strict",
+      "balanced"
+     ],
+     "default": "strict",
+     "description": "F152 (D-69). Rust: Player.stream_safety: StreamSafety."
+    },
+    "miniPlayer": {
+     "type": "boolean",
+     "default": true,
+     "description": "F165. Rust: Player.mini_player: bool."
+    },
+    "external": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "F124 / F152. Rust: Player.external: ExternalPlayer (#[serde(default)]).",
+     "properties": {
+      "kind": {
+       "enum": [
+        "none",
+        "mpv",
+        "vlc",
+        "mpc-hc",
+        "potplayer",
+        "iina",
+        "custom"
+       ],
+       "default": "none"
+      },
+      "path": {
+       "type": "string",
+       "default": ""
+      },
+      "args": {
+       "type": "string",
+       "default": "{file}"
+      }
+     }
+    },
+    "volumeBoostMax": {
+     "enum": [
+      "100",
+      "150",
+      "200"
+     ],
+     "default": "150",
+     "description": "F147 / F152. Percent as a string enum. Rust: Player.volume_boost_max: VolumeBoost."
+    },
+    "cast": {
+     "enum": [
+      "ask",
+      "always",
+      "never"
+     ],
+     "default": "ask",
+     "description": "F146 / F152. Rust: Player.cast: CastPolicy."
+    }
+   }
+  },
+  "reader": {
+   "type": "object",
+   "description": "SPEC §11 (existing keys), F8 auto-detect, F49 image tools.",
+   "properties": {
+    "direction": {
+     "enum": [
+      "auto",
+      "rtl",
+      "ltr"
+     ],
+     "default": "auto",
+     "description": "F8 (v1.0). 'auto' detects per series."
+    },
+    "imageTools": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "F49 non-destructive image tools.",
+     "properties": {
+      "cropBorders": {
+       "type": "boolean",
+       "default": false
+      },
+      "removeLetterbox": {
+       "type": "boolean",
+       "default": false
+      },
+      "sharpen": {
+       "enum": [
+        "off",
+        "light",
+        "strong"
+       ],
+       "default": "off"
+      },
+      "upscale": {
+       "enum": [
+        "off",
+        "auto",
+        "always"
+       ],
+       "default": "off"
+      },
+      "nightInvert": {
+       "enum": [
+        "off",
+        "on",
+        "auto"
+       ],
+       "default": "off"
+      }
+     }
+    },
+    "spreads": {
+     "enum": [
+      "auto",
+      "single",
+      "double"
+     ],
+     "default": "auto",
+     "description": "F153. Rust: Reader.spreads: Spreads."
+    },
+    "timeEstimate": {
+     "type": "boolean",
+     "default": true,
+     "description": "F153. Rust: Reader.time_estimate: bool."
+    },
+    "readWhileDownloading": {
+     "type": "boolean",
+     "default": true,
+     "description": "F120. Rust: Reader.read_while_downloading: bool."
+    },
+    "novel": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "F127 / F153. Rust: Reader.novel: NovelPrefs.",
+     "properties": {
+      "size": {
+       "enum": [
+        "s",
+        "m",
+        "l"
+       ],
+       "default": "m"
+      },
+      "theme": {
+       "enum": [
+        "paper",
+        "sepia",
+        "night"
+       ],
+       "default": "paper"
+      }
+     }
+    }
+   }
+  },
+  "notifications": {
+   "type": "object",
+   "description": "SPEC §13 (existing keys), F10 push, F48 season alerts.",
+   "properties": {
+    "quietHours": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "enabled": {
+       "type": "boolean",
+       "default": false
+      },
+      "from": {
+       "type": "string",
+       "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+       "default": "23:00"
+      },
+      "to": {
+       "type": "string",
+       "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+       "default": "07:00"
+      }
+     }
+    },
+    "seasonAlerts": {
+     "type": "boolean",
+     "default": true,
+     "description": "F48"
+    },
+    "push": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "F10 phone push through the user's own ntfy. Off by default.",
+     "properties": {
+      "provider": {
+       "enum": [
+        "off",
+        "ntfy"
+       ],
+       "default": "off"
+      },
+      "server": {
+       "type": "string",
+       "default": "",
+       "description": "ntfy server origin; empty = not configured."
+      },
+      "topicRef": {
+       "type": "string",
+       "description": "Keychain handle of the random topic. The topic is effectively a password and is never stored here."
+      },
+      "includeTitles": {
+       "type": "boolean",
+       "default": false
+      },
+      "maxPerDay": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 200,
+       "default": 20
+      }
+     }
+    },
+    "onDownloadFinished": {
+     "type": "boolean",
+     "default": true,
+     "description": "F82. A notification when an episode or chapter finishes downloading."
+    },
+    "inbox": {
+     "type": "boolean",
+     "default": true,
+     "description": "F169 (D-73). Rust: Notifications.inbox: bool."
+    }
+   }
+  },
+  "updates": {
+   "type": "object",
+   "properties": {
+    "enabled": {
+     "type": "boolean",
+     "default": true
+    },
+    "channel": {
+     "enum": [
+      "stable",
+      "beta"
+     ],
+     "default": "stable"
+    }
+   }
+  },
+  "nsfwSources": {
+   "type": "boolean",
+   "default": false,
+   "description": "Deprecated alias of security.hide18 (inverted). Kept for v0.7 settings files."
+  },
+  "security": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "F33 Security & privacy (single user, D-55). The PIN is 4 digits, stored only as an Argon2id hash in the OS keychain (enten:lock), never here. v1.12 removed `method` (password mode) and `perProfileUnlock`.",
+   "properties": {
+    "lock": {
+     "type": "boolean",
+     "default": false
+    },
+    "after": {
+     "enum": [
+      0,
+      1,
+      5,
+      15
+     ],
+     "default": 1,
+     "description": "Deprecated (v1.6): read security.autoLock. 0 → 'start', 1/5/15 → same minutes."
+    },
+    "incognito": {
+     "type": "boolean",
+     "default": false,
+     "description": "Session incognito: pauses history and tracker writes for all series. Resets to false on restart."
+    },
+    "secureScreen": {
+     "type": "boolean",
+     "default": false,
+     "description": "Hide content when Enten is in the background or the app switcher: an opaque curtain (never blur), Windows SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE), macOS NSWindow.sharingType = none, Android FLAG_SECURE."
+    },
+    "hide18": {
+     "type": "boolean",
+     "default": true,
+     "description": "Hide 18+ sources and 18+ titles everywhere. The one 18+ switch (single user, D-55): there is no per-profile hide and no age limit (security-lock.md §2.1)."
+    },
+    "blurIncognito": {
+     "type": "boolean",
+     "default": true,
+     "description": "Blur covers of incognito series (F30) in Library."
+    },
+    "autoLock": {
+     "enum": [
+      "30s",
+      "1",
+      "5",
+      "15",
+      "never",
+      "start"
+     ],
+     "default": "5",
+     "description": "F33 (v1.10): idle time before Enten locks, without input. Launch is no longer folded in here: see security.lockOnStart. 'start' is a deprecated v1.6 value; read it as lockOnStart = true and autoLock = 'never'. See security-lock.md §1.2."
+    },
+    "passkey": {
+     "type": "boolean",
+     "default": true,
+     "description": "F33 (v1.6): offer Windows Hello / Touch ID / BiometricPrompt on the lock screen; the PIN always works."
+    },
+    "lockOnStart": {
+     "type": "boolean",
+     "default": true,
+     "description": "F33 (v1.10): lock every time Enten starts."
+    },
+    "lockOnMinimize": {
+     "type": "boolean",
+     "default": false,
+     "description": "F33 (v1.10): lock when the window is minimised or hidden (tray)."
+    },
+    "lockOnSystemLock": {
+     "type": "boolean",
+     "default": true,
+     "description": "F33 (v1.10): lock when the OS session locks or the device sleeps (WTS_SESSION_LOCK, NSWorkspaceScreensDidSleep, Android screen off)."
+    }
+   }
+  },
+  "compatibility": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "F34 Mihon compatibility. Suwayomi URL secrets go in the keychain; this only stores the non-secret server origin.",
+   "properties": {
+    "exportTachibkWithBackup": {
+     "type": "boolean",
+     "default": false,
+     "description": "When exporting an .enten-backup, also offer a .tachibk Mihon (or Aniyomi) can read."
+    },
+    "suwayomiUrl": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "default": null,
+     "description": "Origin of a user-run Suwayomi-Server (e.g. http://127.0.0.1:4567). Post-MVP. Auth is in the keychain."
+    }
+   }
+  },
+  "accessibility": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "F36. App-wide (single user, D-55): one set of accessibility values in settings.json.",
+   "properties": {
+    "textScale": {
+     "type": "number",
+     "minimum": 0.85,
+     "maximum": 1.6,
+     "default": 1.0
+    },
+    "contrast": {
+     "enum": [
+      "system",
+      "normal",
+      "high"
+     ],
+     "default": "system"
+    },
+    "strongFocus": {
+     "type": "boolean",
+     "default": false
+    },
+    "reduceTransparency": {
+     "type": "boolean",
+     "default": false
+    },
+    "reduceMotion": {
+     "enum": [
+      "system",
+      "on",
+      "off"
+     ],
+     "default": "system",
+     "description": "F36 (v1.11). System follows the OS. Replaces the prototype's appearance.reduceMotion."
+    },
+    "announce": {
+     "type": "boolean",
+     "default": true,
+     "description": "F36 (v1.11). Polite live-region messages for finished downloads and imports."
+    }
+   }
+  },
+  "intake": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "F3 open-in-Enten and drop folder (MVP). Handler registration is opt-in.",
+   "properties": {
+    "registerMagnet": {
+     "type": "boolean",
+     "default": false
+    },
+    "registerTorrentFiles": {
+     "type": "boolean",
+     "default": false
+    },
+    "dropFolder": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "enabled": {
+       "type": "boolean",
+       "default": false
+      },
+      "path": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "default": null
+      },
+      "action": {
+       "enum": [
+        "ask",
+        "add"
+       ],
+       "default": "ask"
+      },
+      "afterAdd": {
+       "enum": [
+        "move",
+        "delete",
+        "leave"
+       ],
+       "default": "move"
+      }
+     }
+    },
+    "clipboard": {
+     "type": "boolean",
+     "default": false,
+     "description": "F106. Offer to add magnet: links found on the clipboard while Enten is focused or in the tray. Nothing is stored or sent; asks before adding."
+    },
+    "dropAnywhere": {
+     "type": "boolean",
+     "default": true,
+     "description": "F171 (D-73). Rust: Intake.drop_anywhere: bool."
+    }
+   }
+  },
+  "prefetch": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "F43 pre-fetch of the next units.",
+   "properties": {
+    "enabled": {
+     "type": "boolean",
+     "default": true
+    },
+    "animeNext": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 3,
+     "default": 1
+    },
+    "mangaNext": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 10,
+     "default": 3
+    },
+    "unmeteredOnly": {
+     "type": "boolean",
+     "default": true
+    },
+    "minFreeGb": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 2000,
+     "default": 10
+    }
+   }
+  },
+  "spoilers": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "F46 spoiler shield. Per-series override: series_prefs.spoiler_shield.",
+   "properties": {
+    "enabled": {
+     "type": "boolean",
+     "default": false
+    },
+    "hideTitles": {
+     "type": "boolean",
+     "default": true
+    },
+    "hideThumbnails": {
+     "type": "boolean",
+     "default": true
+    },
+    "hideSynopses": {
+     "type": "boolean",
+     "default": true
+    },
+    "revealNext": {
+     "type": "boolean",
+     "default": true
+    }
+   }
+  },
+  "calendar": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "icsFolder": {
+     "type": "string",
+     "default": "",
+     "description": "F28. Folder for anime.ics / manga.ics; empty = off."
+    },
+    "view": {
+     "enum": [
+      "week",
+      "month",
+      "season"
+     ],
+     "default": "week",
+     "description": "F77. Manga shows 'season' as Cadence."
+    },
+    "list": {
+     "enum": [
+      "mine",
+      "plan",
+      "all"
+     ],
+     "default": "mine",
+     "description": "F77 filter."
+    },
+    "onMySources": {
+     "type": "boolean",
+     "default": false,
+     "description": "F77: only shows a source has returned results for."
+    },
+    "icsAlarm": {
+     "type": "boolean",
+     "default": true,
+     "description": "F77: VALARM at broadcast + learned group delay."
+    }
+   }
+  },
+  "imageSearch": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "F56. The image leaves the device; off by default. SauceNAO key lives in the keychain.",
+   "properties": {
+    "animeProvider": {
+     "enum": [
+      "off",
+      "tracemoe"
+     ],
+     "default": "off"
+    },
+    "mangaProvider": {
+     "enum": [
+      "off",
+      "saucenao"
+     ],
+     "default": "off"
+    },
+    "confirmEachUpload": {
+     "type": "boolean",
+     "default": true
+    },
+    "maxWidth": {
+     "type": "integer",
+     "minimum": 240,
+     "maximum": 1280,
+     "default": 640
+    }
+   }
+  },
+  "recommendations": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "F57 local recommendations.",
+   "properties": {
+    "enabled": {
+     "type": "boolean",
+     "default": true
+    },
+    "useScores": {
+     "type": "boolean",
+     "default": true
+    }
+   }
+  },
+  "history": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "F19 History / F72 (RC-09 journal). Per mode. Incognito (session or per series) is never written, whatever these say.",
+   "properties": {
+    "paused": {
+     "type": "boolean",
+     "default": false,
+     "description": "Pause the journal: progress still saves (Continue works) but nothing new is listed."
+    },
+    "memories": {
+     "type": "boolean",
+     "default": true,
+     "description": "Show one 'This time last year' memory at the top of History."
+    },
+    "groupBy": {
+     "type": "string",
+     "enum": [
+      "day",
+      "week"
+     ],
+     "default": "day",
+     "description": "Journal by day (ink entries) or by week (cover strips)."
+    }
+   }
+  },
+  "journal": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "syncNotes": {
+     "type": "boolean",
+     "default": false,
+     "description": "F52. Mirror the series-level note to trackers that accept it."
+    }
+   }
+  },
+  "party": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "F47 watch party.",
+   "properties": {
+    "relay": {
+     "enum": [
+      "ask",
+      "lan",
+      "public",
+      "custom"
+     ],
+     "default": "ask",
+     "description": "F47 / F151 (D-68): internet relay fallback. 'lan' is read as party.network = lan."
+    },
+    "customRelayUrl": {
+     "type": "string",
+     "default": ""
+    },
+    "displayName": {
+     "type": "string",
+     "default": ""
+    },
+    "guestControl": {
+     "enum": [
+      "host",
+      "all"
+     ],
+     "default": "host",
+     "description": "F47 / F151 (D-68): default changed to host in v1.16."
+    },
+    "enabled": {
+     "type": "boolean",
+     "default": true,
+     "description": "F151. Rust: Party.enabled: bool."
+    },
+    "network": {
+     "enum": [
+      "lan",
+      "internet",
+      "both"
+     ],
+     "default": "lan",
+     "description": "F151 (D-68). Rust: Party.network: PartyNetwork."
+    },
+    "reactions": {
+     "type": "boolean",
+     "default": true,
+     "description": "F151. Rust: Party.reactions: bool."
+    },
+    "missingEpisode": {
+     "enum": [
+      "ask",
+      "stream",
+      "skip"
+     ],
+     "default": "ask",
+     "description": "F151. Rust: Party.missing_episode: MissingEpisode."
+    },
+    "waitForAll": {
+     "type": "boolean",
+     "default": true,
+     "description": "F151. Rust: Party.wait_for_all: bool."
+    },
+    "keepChat": {
+     "type": "boolean",
+     "default": false,
+     "description": "F151. Rust: Party.keep_chat: bool."
+    }
+   }
+  },
+  "remote": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "F41, F62. Remote engines are stored in the database (remote_engines), credentials in the keychain.",
+   "properties": {
+    "lan": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "F41 mobile remote; LAN only.",
+     "properties": {
+      "enabled": {
+       "type": "boolean",
+       "default": false
+      },
+      "port": {
+       "type": "integer",
+       "minimum": 1024,
+       "maximum": 65535
+      }
+     }
+    }
+   }
+  },
+  "filing": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "F61. 'move' is today's behaviour.",
+   "properties": {
+    "linkMode": {
+     "enum": [
+      "move",
+      "hardlink",
+      "reflink",
+      "copy",
+      "auto"
+     ],
+     "default": "move"
+    }
+   }
+  },
+  "stats": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "F38 · F78 · F109–F111",
+   "properties": {
+    "enabled": {
+     "type": "boolean",
+     "default": true
+    },
+    "source": {
+     "enum": [
+      "merged",
+      "local",
+      "anilist",
+      "mal",
+      "kitsu"
+     ],
+     "default": "merged",
+     "description": "F78 default view."
+    },
+    "trackerCacheHours": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 168,
+     "default": 24,
+     "description": "F78 tracker_stats_cache TTL."
+    },
+    "roadVariant": {
+     "enum": [
+      "auto",
+      "road",
+      "path",
+      "seasons",
+      "stars"
+     ],
+     "default": "auto",
+     "description": "F109 (D-58): layout of The road so far. auto = Road on wide windows, Mountain path on phones. Written when the user picks a layout."
+    },
+    "recapAutoplay": {
+     "type": "boolean",
+     "default": true,
+     "description": "F110: the Recap story advances by itself (6.5 s per card). Off = it waits for taps."
+    }
+   }
+  },
+  "sourceAudit": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "F14 permission audit.",
+   "properties": {
+    "enabled": {
+     "type": "boolean",
+     "default": true
+    },
+    "retentionDays": {
+     "type": "integer",
+     "minimum": 7,
+     "maximum": 365,
+     "default": 30
+    }
+   }
+  },
+  "catchup": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "F51 weekly time budget per mode.",
+   "properties": {
+    "anime": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "weeklyHours": {
+       "type": "number",
+       "minimum": 0.5,
+       "maximum": 60,
+       "default": 5
+      }
+     }
+    },
+    "manga": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "weeklyHours": {
+       "type": "number",
+       "minimum": 0.5,
+       "maximum": 60,
+       "default": 3
+      }
+     }
+    }
+   }
+  },
+  "search": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "RC-06 / docs v1.1: F67, F70.",
+   "properties": {
+    "showPlanList": {
+     "type": "boolean",
+     "default": true,
+     "description": "F67 Plan to Watch / Read column on Search."
+    },
+    "defaultFilters": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "quality": {
+       "enum": [
+        "any",
+        "2160p",
+        "1080p",
+        "720p",
+        "Digital"
+       ]
+      },
+      "trustedOnly": {
+       "type": "boolean",
+       "default": false
+      },
+      "minSeeders": {
+       "type": "integer",
+       "minimum": 0,
+       "default": 0
+      },
+      "sort": {
+       "enum": [
+        "seeders",
+        "new",
+        "size"
+       ],
+       "default": "seeders"
+      }
+     }
+    },
+    "savedSearchNotify": {
+     "type": "boolean",
+     "default": true,
+     "description": "F70: allow saved searches with the bell on to raise notifications."
+    },
+    "recent": {
+     "type": "boolean",
+     "default": true,
+     "description": "F168. Rust: Search.recent: bool."
+    },
+    "libraryFirst": {
+     "type": "boolean",
+     "default": true,
+     "description": "F168. Rust: Search.library_first: bool."
+    }
+   }
+  },
+  "directSources": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "F64–F66 (v1.x).",
+   "properties": {
+    "enabled": {
+     "type": "boolean",
+     "default": false
+    },
+    "preferTorrents": {
+     "type": "boolean",
+     "default": true
+    },
+    "maxParallel": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 8,
+     "default": 2
+    },
+    "allowedTypes": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "anime": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "default": [
+        ".mkv",
+        ".mp4",
+        ".ass",
+        ".srt"
+       ]
+      },
+      "manga": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "default": [
+        ".cbz",
+        ".zip",
+        ".pdf",
+        ".epub"
+       ]
+      }
+     }
+    },
+    "sandbox": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "heapMb": {
+       "type": "integer",
+       "default": 64
+      },
+      "callTimeoutMs": {
+       "type": "integer",
+       "default": 10000
+      }
+     }
+    },
+    "connectionsPerFile": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 8,
+     "default": 4,
+     "description": "F82 / F64. Parallel connections for one file."
+    },
+    "perHost": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 4,
+     "default": 1,
+     "description": "F82 / F66. Files at once from one host."
+    }
+   }
+  },
+  "seadex": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "F73 SeaDex (releases.moe). Docs v1.3: OPT-IN, off by default (Yassett, 3 Dec 2026). No request and no SeaDex badge anywhere until enabled; the Series page shows a gentle opt-in card once (dismissable).",
+   "properties": {
+    "enabled": {
+     "type": "boolean",
+     "default": false,
+     "description": "Opt-in. Off = zero requests to releases.moe, no badges, prefer/suggest inert."
+    },
+    "prefer": {
+     "type": "boolean",
+     "default": true,
+     "description": "Prefer the SeaDex best for batches and BD upgrades."
+    },
+    "suggest": {
+     "type": "boolean",
+     "default": true,
+     "description": "Show upgrade suggestions on the Series page."
+    },
+    "autoUpgrade": {
+     "type": "boolean",
+     "default": false,
+     "description": "Replace without asking (after the Safety Check)."
+    },
+    "cacheDays": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 30,
+     "default": 7
+    },
+    "optinDismissed": {
+     "type": "boolean",
+     "default": false,
+     "description": "User chose 'Not now' on the Series-page opt-in card."
+    }
+   }
+  },
+  "filler": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "F76 filler / canon guide, docs v1.2. Docs v1.3: data comes from BOTH the user's own marks and community lists the user adds (signed, user-chosen URL). Enten bundles none and scrapes none.",
+   "properties": {
+    "skip": {
+     "type": "boolean",
+     "default": false,
+     "description": "Global default; each rule can override."
+    },
+    "countAsWatched": {
+     "type": "boolean",
+     "default": true,
+     "description": "Skipped filler counts as watched for tracker progress."
+    },
+    "suggestRecaps": {
+     "type": "boolean",
+     "default": true,
+     "description": "Suggest 'recap' from release names (総集編), needs confirmation."
+    }
+   }
+  },
+  "planner": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "F74 season planner, docs v1.2.",
+   "properties": {
+    "autoFollow": {
+     "type": "boolean",
+     "default": true,
+     "description": "Create an F5 rule for keeps on premiere."
+    },
+    "maybeCheckAfter": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 6,
+     "default": 3,
+     "description": "Ask about maybes after this episode."
+    }
+   }
+  },
+  "franchise": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "F75 watch order, docs v1.2.",
+   "properties": {
+    "defaultOrder": {
+     "enum": [
+      "release",
+      "chronological"
+     ],
+     "default": "release"
+    },
+    "showOptional": {
+     "type": "boolean",
+     "default": true
+    }
+   }
+  },
+  "music": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "F80/F81 (v1.6). Metadata only; Enten bundles no audio or video. See music.md.",
+   "properties": {
+    "animethemes": {
+     "type": "boolean",
+     "default": false,
+     "description": "Fetch opening/ending titles, artists and episode ranges from api.animethemes.moe (AniList id only)."
+    },
+    "musicbrainz": {
+     "type": "boolean",
+     "default": false,
+     "description": "Fetch OST album metadata from MusicBrainz."
+    },
+    "detectInFiles": {
+     "type": "boolean",
+     "default": true,
+     "description": "Find OP/ED inside your own episode files (chapter marks, then an audio match). Local only."
+    },
+    "linkOut": {
+     "type": "boolean",
+     "default": true,
+     "description": "Without a local file, Play opens the AnimeThemes page in the browser."
+    }
+   }
+  },
+  "storage": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "F82 / F21 (v1.7). Warnings are shown on Downloads and Home.",
+   "properties": {
+    "alertBelowGb": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 500,
+     "default": 10
+    },
+    "pauseWhenLow": {
+     "type": "boolean",
+     "default": true,
+     "description": "Pause the queue (not seeding) when free space is below the alert level."
+    },
+    "reserveGb": {
+     "type": "integer",
+     "minimum": 5,
+     "maximum": 500,
+     "default": 15,
+     "description": "F102 (extends F21). Free space always kept on the download drive; a download that would go below waits. User-configurable in Settings → Downloads → Disk guard (D-57). Default 15 GB, 5 to 500 in steps of 5.",
+     "multipleOf": 5
+    },
+    "preflight": {
+     "type": "boolean",
+     "default": true,
+     "description": "F102. Compare the release size with free space on the target drive before starting."
+    },
+    "favourites": {
+     "type": "boolean",
+     "default": true,
+     "description": "F157 (D-67): auto-delete / Free up space skip favourites. Rust: Storage.favourites: bool."
+    }
+   }
+  },
+  "sources": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "F83–F86 (v1.8). The Sources page gear sheet and Settings → Sources & sync render these same keys.",
+   "properties": {
+    "searchMode": {
+     "enum": [
+      "all",
+      "ordered"
+     ],
+     "default": "all",
+     "description": "F84. 'ordered' asks enabled sources one by one and stops at the first that has the title; pinned sources are always asked."
+    },
+    "lang": {
+     "enum": [
+      "any",
+      "en",
+      "es",
+      "ja"
+     ],
+     "default": "any",
+     "description": "F86. Results in other languages sink; nothing is hidden."
+    },
+    "autoUpdate": {
+     "type": "boolean",
+     "default": true,
+     "description": "F85. Update sources by themselves. Updates that change an extension's hosts or permissions always wait for approval."
+    },
+    "checkEvery": {
+     "enum": [
+      "15m",
+      "1h",
+      "6h",
+      "never"
+     ],
+     "default": "1h",
+     "description": "F83. How often enabled sources get a tiny health request."
+    },
+    "timeout": {
+     "type": "integer",
+     "minimum": 2,
+     "maximum": 30,
+     "default": 8,
+     "description": "F83. Seconds before a source counts as not answering."
+    },
+    "rate": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 10,
+     "default": 2,
+     "description": "F86. Default requests per second to any one source; each source can lower it."
+    }
+   }
+  },
+  "network": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "v1.11 (RC-15). Settings → Network. Port, UPnP, DHT, encryption, bind and the VPN guard stay under downloads.* (existing keys).",
+   "properties": {
+    "proxy": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "F100. The password is in the keychain (service Enten, ref enten:proxy), never here.",
+     "properties": {
+      "kind": {
+       "enum": [
+        "none",
+        "socks5",
+        "http"
+       ],
+       "default": "none"
+      },
+      "host": {
+       "type": "string",
+       "default": ""
+      },
+      "port": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 65535,
+       "default": 1080
+      },
+      "username": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "default": null
+      },
+      "peers": {
+       "type": "boolean",
+       "default": true,
+       "description": "SOCKS5 only. TCP peers through the proxy; uTP and UDP trackers are off while on."
+      },
+      "trackers": {
+       "type": "boolean",
+       "default": true,
+       "description": "SOCKS5 only."
+      },
+      "sources": {
+       "type": "boolean",
+       "default": true,
+       "description": "Source, metadata and tracker-API requests (SOCKS5 or HTTP)."
+      },
+      "remoteDns": {
+       "type": "boolean",
+       "default": true,
+       "description": "SOCKS5 only. Resolve names through the proxy."
+      },
+      "failClosed": {
+       "type": "boolean",
+       "default": true,
+       "description": "If the proxy fails, stop instead of going direct."
+      }
+     }
+    },
+    "blocklists": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "F96. Lists are cached as files in the data folder (blocklists/<id>.p2p); nothing is fetched until a list is added. Separate from safety.blocklistUrls (file-name rules).",
+     "properties": {
+      "enabled": {
+       "type": "boolean",
+       "default": true
+      },
+      "lists": {
+       "type": "array",
+       "default": [],
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "id",
+         "src",
+         "kind"
+        ],
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "src": {
+          "type": "string"
+         },
+         "kind": {
+          "enum": [
+           "url",
+           "file"
+          ]
+         },
+         "enabled": {
+          "type": "boolean",
+          "default": true
+         }
+        }
+       }
+      },
+      "refreshDays": {
+       "enum": [
+        0,
+        1,
+        7
+       ],
+       "default": 7,
+       "description": "0 = manually."
+      }
+     }
+    }
+   }
+  },
+  "power": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "F101 laptop awareness (v1.11). Replaces bandwidth.pauseOnMetered.",
+   "properties": {
+    "onBattery": {
+     "enum": [
+      "none",
+      "throttle",
+      "pause"
+     ],
+     "default": "throttle"
+    },
+    "onMetered": {
+     "enum": [
+      "none",
+      "throttle",
+      "pause"
+     ],
+     "default": "pause"
+    },
+    "throttlePct": {
+     "type": "integer",
+     "minimum": 5,
+     "maximum": 90,
+     "default": 30,
+     "description": "Percent of the normal limits while throttled."
+    },
+    "resumeOnPower": {
+     "type": "boolean",
+     "default": true
+    }
+   }
+  },
+  "desktop": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "v1.11 desktop integration (M06c). Android ignores tray / autostart / shortcuts / sleep and shutdown.",
+   "properties": {
+    "tray": {
+     "type": "boolean",
+     "default": true,
+     "description": "F97. Tray / menu-bar icon."
+    },
+    "closeToTray": {
+     "type": "boolean",
+     "default": true,
+     "description": "F97. Closing the window keeps Enten running (needs tray)."
+    },
+    "trayFirstClose": {
+     "type": "boolean",
+     "default": true,
+     "description": "F97. One-off note the first time the window closes to the tray."
+    },
+    "autostart": {
+     "type": "boolean",
+     "default": false,
+     "description": "F105. Start at sign-in (tauri-plugin-autostart)."
+    },
+    "autostartTray": {
+     "type": "boolean",
+     "default": true,
+     "description": "F105. Start hidden in the tray."
+    },
+    "shortcuts": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "F107 (tauri-plugin-global-shortcut).",
+     "properties": {
+      "enabled": {
+       "type": "boolean",
+       "default": true
+      },
+      "show": {
+       "type": "string",
+       "default": "CommandOrControl+Alt+E"
+      },
+      "pauseAll": {
+       "type": "string",
+       "default": "CommandOrControl+Alt+P"
+      }
+     }
+    },
+    "whenDone": {
+     "enum": [
+      "none",
+      "sleep",
+      "shutdown",
+      "quit"
+     ],
+     "default": "none",
+     "description": "F98. After the queue empties, Safety Check and filing finish, a 60 s cancellable countdown runs first."
+    },
+    "whenDoneOnce": {
+     "type": "boolean",
+     "default": true,
+     "description": "F98. Reset whenDone to none after it runs once."
+    }
+   }
+  },
+  "library": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "F114 / F115 (RC-18, D-62). Rust: #[serde(default)] library: Map<String, Value> (or typed).",
+   "properties": {
+    "view": {
+     "enum": [
+      "grid",
+      "list",
+      "compact"
+     ],
+     "default": "grid"
+    },
+    "groupFranchises": {
+     "type": "boolean",
+     "default": true,
+     "description": "F115: fold seasons, films and side stories of one franchise into one card."
+    },
+    "design": {
+     "enum": [
+      "original",
+      "rc18",
+      "flow"
+     ],
+     "default": "flow",
+     "description": "F154 (RC-19, D-70). Rust: Library.design: Design (#[serde(default)], default Flow, lowercase)."
+    },
+    "cardStyle": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "F172 (D-71), per mode. Rust: Library.card_style: PerMode<CardStyle> (#[serde(default)]).",
+     "properties": {
+      "anime": {
+       "enum": [
+        "poster",
+        "spine",
+        "banner",
+        "info",
+        "minimal"
+       ],
+       "default": "poster"
+      },
+      "manga": {
+       "enum": [
+        "poster",
+        "spine",
+        "banner",
+        "info",
+        "minimal"
+       ],
+       "default": "spine"
+      }
+     }
+    },
+    "hoverCard": {
+     "type": "boolean",
+     "default": true,
+     "description": "F155: the hero follows the hovered / focused card. Rust: Library.hover_card: bool."
+    },
+    "sort": {
+     "enum": [
+      "recent",
+      "aired",
+      "title",
+      "score"
+     ],
+     "default": "recent",
+     "description": "F167. Rust: Library.sort: LibrarySort."
+    },
+    "unwatchedBadge": {
+     "type": "boolean",
+     "default": true,
+     "description": "F167. Rust: Library.unwatched_badge: bool."
+    }
+   }
+  },
+  "following": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "F116 (RC-18, D-62). Rust: #[serde(default)] following: Map<String, Value> (or typed).",
+   "properties": {
+    "view": {
+     "enum": [
+      "upcoming",
+      "week",
+      "month"
+     ],
+     "default": "upcoming"
+    },
+    "lastSeen": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "When the user last pressed Mark as seen, per mode. Releases newer than this are 'new since your last visit'.",
+     "properties": {
+      "anime": {
+       "oneOf": [
+        {
+         "type": "string",
+         "format": "date-time"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "manga": {
+       "oneOf": [
+        {
+         "type": "string",
+         "format": "date-time"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     }
+    },
+    "design": {
+     "enum": [
+      "original",
+      "rc18",
+      "flow"
+     ],
+     "default": "flow",
+     "description": "F154 (D-70). Rust: Following.design: Design."
+    },
+    "newSince": {
+     "type": "boolean",
+     "default": true,
+     "description": "F156. Rust: Following.new_since: bool."
+    },
+    "newSinceReset": {
+     "enum": [
+      "visit",
+      "manual"
+     ],
+     "default": "visit",
+     "description": "F156. Rust: Following.new_since_reset: NewSinceReset."
+    }
+   }
+  },
+  "ui": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "RC-19 interface prefs. Rust: #[serde(default)] ui: Ui.",
+   "properties": {
+    "kaomoji": {
+     "type": "boolean",
+     "default": true,
+     "description": "F117: faces in empty states. Rust: Ui.kaomoji: bool."
+    },
+    "sidebarStart": {
+     "enum": [
+      "remember",
+      "open",
+      "closed"
+     ],
+     "default": "remember",
+     "description": "F118. Rust: Ui.sidebar_start: SidebarStart."
+    },
+    "undoSeconds": {
+     "enum": [
+      5,
+      8,
+      15
+     ],
+     "default": 8,
+     "description": "F170 (D-73). Rust: Ui.undo_seconds: u8."
+    }
+   }
+  },
+  "people": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "F149 (D-66). Rust: #[serde(default)] people: People { new_work_alerts: bool, alert_channels: AlertChannels }.",
+   "properties": {
+    "newWorkAlerts": {
+     "type": "boolean",
+     "default": true
+    },
+    "alertChannels": {
+     "enum": [
+      "inbox",
+      "both"
+     ],
+     "default": "both"
+    }
+   }
+  },
+  "favorites": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "F157 / F158 (D-67). Rust: #[serde(default)] favorites: Favorites { sync_anilist, sync_mal, sync_direction }.",
+   "properties": {
+    "syncAniList": {
+     "type": "boolean",
+     "default": true
+    },
+    "syncMal": {
+     "type": "boolean",
+     "default": false
+    },
+    "syncDirection": {
+     "enum": [
+      "two-way",
+      "pull"
+     ],
+     "default": "two-way"
+    }
+   }
+  },
+  "home": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "F160 / F161. Rust: #[serde(default)] home: Home { continue_frames, tonight }.",
+   "properties": {
+    "continueFrames": {
+     "type": "boolean",
+     "default": true
+    },
+    "tonight": {
+     "type": "boolean",
+     "default": true
+    }
+   }
+  }
+ }
+}

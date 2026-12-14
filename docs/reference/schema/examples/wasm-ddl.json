@@ -1,0 +1,43 @@
+{
+  "$schema": "../source-manifest.v1.json",
+  "schema": 1,
+  "id": "example.kawa",
+  "name": "Kawa",
+  "description": "Placeholder direct-download site with multi-step links (tokens, Base64, POST chain): WASM + ddl, the JKAnime pattern.",
+  "version": "0.1.0",
+  "minApp": "1.1.0",
+  "mode": "anime",
+  "lang": "es",
+  "type": "wasm",
+  "kind": "ddl",
+  "author": "Example Author",
+  "contentWarning": "safe",
+  "icon": {
+    "glyph": "Ka",
+    "hue": 200
+  },
+  "endpoints": {
+    "base": "https://kawa.example"
+  },
+  "permissions": {
+    "hosts": [
+      "kawa.example",
+      "cdn.kawa.example"
+    ]
+  },
+  "wasm": {
+    "module": "source.wasm",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "abi": "enten:anime-source@1"
+  },
+  "capabilities": [
+    "search",
+    "latest",
+    "episodes",
+    "links"
+  ],
+  "limits": {
+    "rps": 1,
+    "timeoutMs": 8000
+  }
+}

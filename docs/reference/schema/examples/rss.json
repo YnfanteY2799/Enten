@@ -1,0 +1,26 @@
+{
+  "$schema": "../source-manifest.v1.json",
+  "schema": 1,
+  "id": "user.feeds-example-net",
+  "name": "Feeds Example (RSS)",
+  "version": "1.0.0",
+  "mode": "anime",
+  "lang": "en",
+  "type": "rss",
+  "icon": { "glyph": "Fe", "hue": 190 },
+  "endpoints": {
+    "base": "https://feeds.example.net",
+    "search": "{base}/rss?q={query}&c={category}&f={setting.filter}",
+    "rss": "{base}/rss?c={category}"
+  },
+  "categories": [
+    { "id": "1_2", "label": "English-translated", "default": true },
+    { "id": "1_4", "label": "Raw" }
+  ],
+  "settings": [
+    { "key": "filter", "label": "Filter", "type": "select", "default": "0",
+      "options": [ { "value": "0", "label": "No filter" }, { "value": "2", "label": "Trusted only" } ] }
+  ],
+  "capabilities": ["search", "rss", "infohash", "seeders", "size", "trusted", "categories"],
+  "limits": { "rps": 1, "timeoutMs": 4000, "cacheSec": 60 }
+}
