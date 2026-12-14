@@ -82,20 +82,18 @@ export default function SecuritySection({ title }: SecuritySectionProps): ReactN
 
 	const patchFlags = useCallback(
 		(patch: Partial<LockFlags>): void => {
-			setFlags((prev) => {
-				const next = { ...prev, ...patch };
-				if (isTauriRuntime()) {
-					void invoke<LockStatus>("lock_set_flags", { patch: next })
-						.then(applyStatus)
-						.catch(() => {
-							/* ignore */
-						});
-				}
-				useSessionStore.setState({ autoLock: next.autoLock });
-				return next;
-			});
+			const next = { ...flags, ...patch };
+			setFlags(next);
+			if (isTauriRuntime()) {
+				void invoke<LockStatus>("lock_set_flags", { patch: next })
+					.then(applyStatus)
+					.catch(() => {
+						/* ignore */
+					});
+			}
+			useSessionStore.setState({ autoLock: next.autoLock });
 		},
-		[applyStatus],
+		[applyStatus, flags],
 	);
 
 	const patchPrivacy = useCallback((patch: Partial<PrivacyFlags>): void => {
