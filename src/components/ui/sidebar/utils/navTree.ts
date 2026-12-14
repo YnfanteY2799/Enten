@@ -3,6 +3,9 @@ import type { SidebarItemDef } from "./utils.ts";
 /** Child row geometry. The group's open height and the tree connector both derive from it. */
 export const CHILD_ROW = { height: 36, gap: 2, top: 2 } as const;
 
+/** Left inset of the active pill on a child row: past the elbow end (35px), 4px before the child icon (40px). */
+export const CHILD_WASH_INSET = 36;
+
 /** Connector spine x: the parent icon's centre (18px row padding + half the 20px icon). */
 const SPINE_X = 28;
 const ELBOW_R = 7;

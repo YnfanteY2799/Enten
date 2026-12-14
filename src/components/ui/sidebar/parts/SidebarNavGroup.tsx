@@ -1,11 +1,11 @@
-import { HASHIRA_BAR, HASHIRA_DROP, HASHIRA_DROP_LAG, HASHIRA_WASH, NAV_GOO, NAV_GROUP } from "../utils/chrome.ts";
+import { CHILD_WASH, HASHIRA_BAR, HASHIRA_DROP, HASHIRA_DROP_LAG, HASHIRA_WASH, NAV_GOO, NAV_GROUP } from "../utils/chrome.ts";
 import { m, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import { useEffect, useRef, type ReactNode, type KeyboardEvent, type RefObject } from "react";
 import { useCollapseMotion } from "../utils/useCollapseMotion.ts";
 import { DURATION, EASE_IN_OUT } from "../utils/motion.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import SidebarNavEntry from "./SidebarNavEntry.tsx";
-import { offsetWithin } from "../utils/navTree.ts";
+import { CHILD_WASH_INSET, offsetWithin } from "../utils/navTree.ts";
 import GooFilter from "./GooFilter.tsx";
 
 import type { SidebarItemDef } from "../utils/utils.ts";
@@ -104,10 +104,12 @@ export default function SidebarNavGroup(props: SidebarNavGroupProps): ReactNode 
 			// Track the active row live — `collapsed` flips immediately, so offset*
 			// already matches tile vs full row. Skipping while settling left the
 			// wash stuck on the rail tile until the spring finished.
+			// On a child row the pill starts after the tree connector instead of covering it.
+			const inset = el === parent ? 0 : CHILD_WASH_INSET;
 			barY.set(offsetWithin(parent, rootRef.current).y);
-			washX.set(at.x);
+			washX.set(at.x + inset);
 			washY.set(at.y);
-			washW.set(el.offsetWidth);
+			washW.set(el.offsetWidth - inset);
 			washH.set(el.offsetHeight);
 		}
 		apply();
@@ -153,7 +155,7 @@ export default function SidebarNavGroup(props: SidebarNavGroupProps): ReactNode 
 					</div>
 					<m.span
 						initial={false}
-						className={HASHIRA_WASH}
+						className={childShown ? CHILD_WASH : HASHIRA_WASH}
 						style={{ x: washX, y: washY, width: washW, height: washH, opacity: washOpacity }}
 						transition={reduce ? { duration: 0 } : { duration: DURATION.goo, ease: EASE_IN_OUT }}
 					/>
