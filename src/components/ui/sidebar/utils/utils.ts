@@ -35,10 +35,14 @@ type NavIcon = ComponentType<{ className?: string; weight?: "regular" | "fill" |
 export type NavChildDef = {
 	id: string;
 	/**
-	 * Where the row links. A router path (`/Library/anime`, `/Sources?view=health`) is used as written;
-	 * a route id (`settings?g=general`) goes through `pathForId`. Defaults to `pathForId(id)`.
+	 * Where the row links. A router path, with or without the leading slash, nested or with a query:
+	 * `/Library/Collections`, `Library/Collections`, `/Library?f=all`. A trailing `key=value` segment is
+	 * a query param (`Library/f=all` is `/Library?f=all`). Case of nested segments is kept; a leading
+	 * segment without a slash gets `pathForId` casing. Defaults to `pathForId(id)`.
 	 */
 	to?: string;
+	/** Selected on the bare parent path (`/Library`) when no child matches it more closely, e.g. an "All" row whose `to` carries a filter. */
+	default?: true;
 	label: string;
 	icon: NavIcon;
 	badge?: NavBadgeSource;
@@ -168,15 +172,26 @@ export function pathForId(id: string): string {
 }
 
 /**
- * Link target for a nav child: its explicit `to` (a `/` path as written, a route id via `pathForId`), else `pathForId(id)`.
+ * Link target for a nav child, normalised so the row, the active match and the palette agree.
+ * Routes with or without the leading slash work; a trailing `key=value` path segment becomes a query param
+ * (the router only has plain routes, so `Library/f=all` links to `/Library?f=all`).
  *
  * @example
  * ```ts
- * childHref({ id: "library-all", to: "/Library" }); // "/Library"
+ * childHref({ id: "library-all", to: "Library/f=all" }); // "/Library?f=all"
+ * childHref({ id: "library-sets", to: "Library/Collections" }); // "/Library/Collections"
  * childHref({ id: "settings?g=general" }); // "/Settings?g=general"
  * ```
  */
 export function childHref(child: { id: string; to?: string }): string {
-	if (child.to === undefined || child.to === "") return pathForId(child.id);
-	return child.to.startsWith("/") ? child.to : pathForId(child.to);
+	const raw = child.to === undefined || child.to === "" ? child.id : child.to;
+	const [pathPart = "", ...rest] = raw.split("?");
+	const params = new URLSearchParams(rest.join("?"));
+	const segments = pathPart.split("/").filter((segment) => segment !== "");
+	const pairs: Array<string> = [];
+	while (segments.length > 1 && (segments[segments.length - 1] ?? "").includes("=")) pairs.unshift(segments.pop() ?? "");
+	for (const [key, value] of new URLSearchParams(pairs.join("&"))) params.set(key, value);
+	const path = pathPart.startsWith("/") ? `/${segments.join("/")}` : pathForId(segments.join("/"));
+	const query = params.toString();
+	return query === "" ? path : `${path}?${query}`;
 }
