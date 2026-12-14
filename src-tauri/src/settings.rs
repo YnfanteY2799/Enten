@@ -29,6 +29,12 @@ pub struct Settings {
     #[serde(default)]
     pub bandwidth: Map<String, Value>,
     #[serde(default)]
+    pub network: Network,
+    #[serde(default)]
+    pub power: Power,
+    #[serde(default)]
+    pub storage: Storage,
+    #[serde(default)]
     pub player: Map<String, Value>,
     #[serde(default)]
     pub reader: Map<String, Value>,
@@ -157,6 +163,232 @@ pub struct Downloads {
     pub bind_interface: Option<String>,
     pub limit_down_kbps: Option<i64>,
     pub limit_up_kbps: Option<i64>,
+    #[serde(default)]
+    pub kill_switch: bool,
+    #[serde(default = "default_true")]
+    pub guard_auto_resume: bool,
+    #[serde(default = "default_true")]
+    pub guard_block_start: bool,
+    #[serde(default)]
+    pub stop_when_done: bool,
+    #[serde(default)]
+    pub seed_action: SeedAction,
+    #[serde(default = "default_true")]
+    pub seed_private: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum SeedAction {
+    #[default]
+    Pause,
+    Remove,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Network {
+    #[serde(default)]
+    pub proxy: ProxySettings,
+    #[serde(default)]
+    pub blocklists: BlocklistsSettings,
+}
+
+impl Default for Network {
+    fn default() -> Self {
+        Self {
+            proxy: ProxySettings::default(),
+            blocklists: BlocklistsSettings::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProxySettings {
+    #[serde(default)]
+    pub kind: ProxyKind,
+    #[serde(default)]
+    pub host: String,
+    #[serde(default = "default_proxy_port")]
+    pub port: u16,
+    #[serde(default)]
+    pub username: Option<String>,
+    #[serde(default = "default_true")]
+    pub peers: bool,
+    #[serde(default = "default_true")]
+    pub trackers: bool,
+    #[serde(default = "default_true")]
+    pub sources: bool,
+    #[serde(default = "default_true")]
+    pub remote_dns: bool,
+    #[serde(default = "default_true")]
+    pub fail_closed: bool,
+}
+
+fn default_proxy_port() -> u16 {
+    1080
+}
+
+impl Default for ProxySettings {
+    fn default() -> Self {
+        Self {
+            kind: ProxyKind::None,
+            host: String::new(),
+            port: default_proxy_port(),
+            username: None,
+            peers: true,
+            trackers: true,
+            sources: true,
+            remote_dns: true,
+            fail_closed: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ProxyKind {
+    #[default]
+    None,
+    Socks5,
+    Http,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BlocklistsSettings {
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub lists: Vec<BlocklistEntry>,
+    #[serde(default = "default_refresh_days")]
+    pub refresh_days: u32,
+}
+
+fn default_refresh_days() -> u32 {
+    7
+}
+
+impl Default for BlocklistsSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            lists: Vec::new(),
+            refresh_days: default_refresh_days(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BlocklistEntry {
+    pub id: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    pub src: String,
+    pub kind: BlocklistSourceKind,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BlocklistSourceKind {
+    Url,
+    File,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Power {
+    #[serde(default = "default_on_battery")]
+    pub on_battery: PowerAction,
+    #[serde(default = "default_on_metered")]
+    pub on_metered: PowerAction,
+    #[serde(default = "default_throttle_pct")]
+    pub throttle_pct: u8,
+    #[serde(default = "default_true")]
+    pub resume_on_power: bool,
+}
+
+fn default_on_battery() -> PowerAction {
+    PowerAction::Throttle
+}
+
+fn default_on_metered() -> PowerAction {
+    PowerAction::Pause
+}
+
+fn default_throttle_pct() -> u8 {
+    30
+}
+
+impl Default for Power {
+    fn default() -> Self {
+        Self {
+            on_battery: default_on_battery(),
+            on_metered: default_on_metered(),
+            throttle_pct: default_throttle_pct(),
+            resume_on_power: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum PowerAction {
+    #[default]
+    None,
+    Throttle,
+    Pause,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Storage {
+    #[serde(default = "default_alert_below_gb")]
+    pub alert_below_gb: u32,
+    #[serde(default = "default_true")]
+    pub pause_when_low: bool,
+    #[serde(default = "default_reserve_gb")]
+    pub reserve_gb: u32,
+    #[serde(default = "default_true")]
+    pub preflight: bool,
+    #[serde(default = "default_true")]
+    pub favourites: bool,
+}
+
+fn default_alert_below_gb() -> u32 {
+    10
+}
+
+fn default_reserve_gb() -> u32 {
+    15
+}
+
+impl Default for Storage {
+    fn default() -> Self {
+        Self {
+            alert_below_gb: default_alert_below_gb(),
+            pause_when_low: true,
+            reserve_gb: default_reserve_gb(),
+            preflight: true,
+            favourites: true,
+        }
+    }
+}
+
+impl Storage {
+    /// Clamps `reserveGb` to 5..=500 in steps of 5 (D-57).
+    pub fn clamp_reserve(gb: u32) -> u32 {
+        let stepped = (gb / 5).saturating_mul(5).max(5);
+        stepped.min(500)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -297,8 +529,22 @@ fn defaults(folders: &Folders) -> Value {
         "locale": "en",
         "folders": folders,
         "safety": { "level": "balanced", "scanEnabled": true, "blocklistUrls": [] },
-        "downloads": { "maxActive": 3, "seedRatio": 1.0, "seedHours": 48, "upnp": true },
+        "downloads": {
+            "maxActive": 3,
+            "seedRatio": 1.0,
+            "seedHours": 48,
+            "upnp": true,
+            "killSwitch": false,
+            "guardAutoResume": true,
+            "guardBlockStart": true,
+            "stopWhenDone": false,
+            "seedAction": "pause",
+            "seedPrivate": true
+        },
         "bandwidth": {},
+        "network": {},
+        "power": {},
+        "storage": {},
         "player": {},
         "reader": {},
         "notifications": {},
@@ -326,11 +572,43 @@ fn defaults(folders: &Folders) -> Value {
 
 /// Validates by deserialising into `Settings`, then checks the schema version.
 fn parse(value: Value) -> Result<Settings, IpcError> {
-    let settings: Settings = serde_json::from_value(value).map_err(|e| invalid(e.to_string()))?;
+    let value = migrate_power_from_bandwidth(value);
+    let mut settings: Settings = serde_json::from_value(value).map_err(|e| invalid(e.to_string()))?;
     if settings.schema != 1 {
         return Err(invalid("settings.json schema must be 1"));
     }
+    settings.storage.reserve_gb = Storage::clamp_reserve(settings.storage.reserve_gb);
+    if settings.power.throttle_pct < 5 {
+        settings.power.throttle_pct = 5;
+    } else if settings.power.throttle_pct > 90 {
+        settings.power.throttle_pct = 90;
+    }
     Ok(settings)
+}
+
+/// F101 / D-51: old `bandwidth.pauseOnMetered = true` becomes `power.onMetered = "pause"`
+/// when the typed `power` object was absent from the saved file.
+fn migrate_power_from_bandwidth(mut value: Value) -> Value {
+    let Some(obj) = value.as_object_mut() else {
+        return value;
+    };
+    let power_absent = !obj.contains_key("power")
+        || obj.get("power").is_some_and(|v| v.as_object().is_some_and(Map::is_empty));
+    if !power_absent {
+        return value;
+    }
+    let pause_on_metered = obj
+        .get("bandwidth")
+        .and_then(|b| b.get("pauseOnMetered"))
+        .and_then(Value::as_bool)
+        == Some(true);
+    if pause_on_metered {
+        obj.insert(
+            "power".into(),
+            json!({ "onMetered": "pause" }),
+        );
+    }
+    value
 }
 
 /// RFC 7386: objects merge key by key, `null` removes a key, anything else replaces the value.
