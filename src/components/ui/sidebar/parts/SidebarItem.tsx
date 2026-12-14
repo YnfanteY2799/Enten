@@ -9,7 +9,7 @@ import { useRoleEnter } from "../utils/entrance.ts";
 import { useReducedMotion } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
 import { pathForId } from "../utils/utils.ts";
-import MotionLink from "./MotionLink.ts";
+import MotionLink from "./MotionLink.tsx";
 
 import type { SidebarItemProps } from "../utils/sidebar-types.ts";
 import type { NavBadgeProps } from "../utils/sidebar-types.ts";

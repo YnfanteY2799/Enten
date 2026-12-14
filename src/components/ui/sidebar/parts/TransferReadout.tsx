@@ -7,7 +7,7 @@ import { EASE_OUT, DURATION } from "../utils/motion.ts";
 import useFineHover from "../utils/useFineHover.ts";
 import { m, useReducedMotion } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
-import MotionLink from "./MotionLink.ts";
+import MotionLink from "./MotionLink.tsx";
 
 import type { Mode, Transfer } from "../utils/utils.ts";
 import type { ReactNode, Ref } from "react";

@@ -3,7 +3,7 @@ import Tooltip from "@/components/ui/animated/overlay/tooltip/index.tsx";
 import useFineHover from "../utils/useFineHover.ts";
 import { m, useReducedMotion } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
-import MotionLink from "./MotionLink.ts";
+import MotionLink from "./MotionLink.tsx";
 
 import type { ReactNode } from "react";
 

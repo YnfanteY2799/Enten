@@ -6,7 +6,7 @@ import { SidebarSimpleIcon } from "@phosphor-icons/react";
 import { shortcutLabel } from "../utils/utils.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import Enso from "./Enso.tsx";
-import MotionLink from "./MotionLink.ts";
+import MotionLink from "./MotionLink.tsx";
 
 import type { Mode } from "../utils/utils.ts";
 import type { ReactNode } from "react";
