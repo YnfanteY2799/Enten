@@ -13,6 +13,41 @@ type SecurityPinPanelProps = {
 	onStatus: (status: LockStatus) => void;
 };
 
+type ActivePinFlow = Exclude<PinFlow, "off">;
+
+const PAD_COPY: Record<ActivePinFlow, { labelKey: string; hintKey: string; wrongKey: string }> = {
+	"enable-enter": {
+		labelKey: "settings.security.pinEnter",
+		hintKey: "settings.security.pinEnterHint",
+		wrongKey: "settings.security.pinMismatch",
+	},
+	"enable-confirm": {
+		labelKey: "settings.security.pinConfirm",
+		hintKey: "settings.security.pinConfirmHint",
+		wrongKey: "settings.security.pinMismatch",
+	},
+	disable: {
+		labelKey: "settings.security.pinDisable",
+		hintKey: "settings.security.pinDisableHint",
+		wrongKey: "session.lock.wrong",
+	},
+	"change-old": {
+		labelKey: "settings.security.pinCurrent",
+		hintKey: "settings.security.pinCurrentHint",
+		wrongKey: "session.lock.wrong",
+	},
+	"change-enter": {
+		labelKey: "settings.security.pinNew",
+		hintKey: "settings.security.pinNewHint",
+		wrongKey: "settings.security.pinMismatch",
+	},
+	"change-confirm": {
+		labelKey: "settings.security.pinConfirm",
+		hintKey: "settings.security.pinConfirmHint",
+		wrongKey: "settings.security.pinMismatch",
+	},
+};
+
 /**
  * Inline PIN pad for enable / disable / change in Settings → Security.
  * Parent owns which flow is open; this panel owns the pending digits.
@@ -117,24 +152,19 @@ export default function SecurityPinPanel({ flow, onFlow, onStatus }: SecurityPin
 	// Constants
 	if (flow === "off") return null;
 
-	const pad =
-		flow === "enable-enter" ? (
-			<PinPad key={flow} size="sm" label={t("settings.security.pinEnter")} hint={t("settings.security.pinEnterHint")} wrongLabel={t("settings.security.pinMismatch")} onDone={onEnableEnter} />
-		) : flow === "enable-confirm" ? (
-			<PinPad key={flow} size="sm" label={t("settings.security.pinConfirm")} hint={t("settings.security.pinConfirmHint")} wrongLabel={t("settings.security.pinMismatch")} onDone={onEnableConfirm} />
-		) : flow === "disable" ? (
-			<PinPad key={flow} size="sm" label={t("settings.security.pinDisable")} hint={t("settings.security.pinDisableHint")} wrongLabel={t("session.lock.wrong")} onDone={onDisable} />
-		) : flow === "change-old" ? (
-			<PinPad key={flow} size="sm" label={t("settings.security.pinCurrent")} hint={t("settings.security.pinCurrentHint")} wrongLabel={t("session.lock.wrong")} onDone={onChangeOld} />
-		) : flow === "change-enter" ? (
-			<PinPad key={flow} size="sm" label={t("settings.security.pinNew")} hint={t("settings.security.pinNewHint")} wrongLabel={t("settings.security.pinMismatch")} onDone={onChangeEnter} />
-		) : (
-			<PinPad key={flow} size="sm" label={t("settings.security.pinConfirm")} hint={t("settings.security.pinConfirmHint")} wrongLabel={t("settings.security.pinMismatch")} onDone={onChangeConfirm} />
-		);
+	const copy = PAD_COPY[flow];
+	const onDone: Record<ActivePinFlow, (pin: string) => Promise<boolean>> = {
+		"enable-enter": onEnableEnter,
+		"enable-confirm": onEnableConfirm,
+		disable: onDisable,
+		"change-old": onChangeOld,
+		"change-enter": onChangeEnter,
+		"change-confirm": onChangeConfirm,
+	};
 
 	return (
 		<div className="flex flex-col items-center gap-3 border-b border-border/50 py-4">
-			{pad}
+			<PinPad key={flow} size="sm" label={t(copy.labelKey)} hint={t(copy.hintKey)} wrongLabel={t(copy.wrongKey)} onDone={onDone[flow]} />
 			<Button type="button" size="sm" variant="ghost" onClick={cancel}>
 				{t("settings.security.cancelPin")}
 			</Button>

@@ -1,27 +1,18 @@
-import { CheckIcon, FloppyDiskIcon, GlobeHemisphereEastIcon, LinkSimpleIcon, SkipForwardIcon } from "@phosphor-icons/react";
 import { readSetupDraft, writeSetupDraft, type SetupSourcesChoice } from "@/components/pages/Setup/utils/setup.ts";
 import { readMode } from "@/components/providers/MainAppProvider/utils/layoutMode.ts";
-import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
+import SourcesChoiceGrid from "@/components/pages/Setup/parts/SourcesChoiceGrid.tsx";
+import SourcesRepoPanel from "@/components/pages/Setup/parts/SourcesRepoPanel.tsx";
+import SourcesFeedPanel from "@/components/pages/Setup/parts/SourcesFeedPanel.tsx";
+import SourcesMihonPanel from "@/components/pages/Setup/parts/SourcesMihonPanel.tsx";
 import LegalNote from "@/components/pages/Sources/parts/LegalNote.tsx";
-import Button from "@/components/ui/animated/form/button/index.tsx";
-import { AnimatePresence, m, useReducedMotion } from "motion/react";
-import Input from "@/components/ui/animated/form/input/index.tsx";
 import { reposAdd, sourcesAddFeed, sourcesTest, type RepoAddResult, type SourcesFeedType, type SourcesTestResult } from "@/api/Sources/index.ts";
-import { isTauriRuntime, cn } from "@/utils/functions/helpers.ts";
+import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useState, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 
-type ChoiceOption = { mark: string; bodyKey: string; titleKey: string; value: SetupSourcesChoice; Icon: typeof GlobeHemisphereEastIcon };
 /** Deep link from Welcome "Import my list" (`?src=mihon`). */
 type SourcesStepProps = { initialChoice?: SetupSourcesChoice };
-
-const CHOICES: ReadonlyArray<ChoiceOption> = [
-	{ value: "repo", mark: "庫", titleKey: "setup.sources.repo", bodyKey: "setup.sources.repoBody", Icon: GlobeHemisphereEastIcon },
-	{ value: "feed", mark: "線", titleKey: "setup.sources.feed", bodyKey: "setup.sources.feedBody", Icon: LinkSimpleIcon },
-	{ value: "mihon", mark: "移", titleKey: "setup.sources.mihon", bodyKey: "setup.sources.mihonBody", Icon: FloppyDiskIcon },
-	{ value: "skip", mark: "後", titleKey: "setup.sources.skip", bodyKey: "setup.sources.skipBody", Icon: SkipForwardIcon },
-];
 
 function ipcCode(cause: unknown): string | null {
 	if (typeof cause === "object" && cause !== null && "code" in cause) {
@@ -67,7 +58,9 @@ export default function SourcesStep({ initialChoice }: SourcesStepProps): ReactN
 
 	// Hooks
 	const t = useT();
-	const reduce = Boolean(useReducedMotion());
+
+	// Constants
+	const anyBusy = busy !== null;
 
 	// Functions
 	function pickChoice(next: SetupSourcesChoice): void {
@@ -179,6 +172,12 @@ export default function SourcesStep({ initialChoice }: SourcesStepProps): ReactN
 		}
 	}
 
+	function changeFeedUrl(value: string): void {
+		setFeedUrl(value);
+		setFeedTest(null);
+		setFeedAdded(false);
+	}
+
 	return (
 		<div className="flex flex-col gap-5">
 			<div>
@@ -186,166 +185,43 @@ export default function SourcesStep({ initialChoice }: SourcesStepProps): ReactN
 				<p className="mt-2.5 max-w-[42ch] text-[14px] leading-relaxed text-pretty text-muted-foreground">{t("setup.sources.body")}</p>
 			</div>
 
-			<fieldset className="m-0 grid grid-cols-2 gap-2.5 border-0 p-0">
-				<legend className="sr-only">{t("setup.sources.title")}</legend>
-				{CHOICES.map((option) => {
-					const selected = choice === option.value;
-					const Icon = option.Icon;
-					return (
-						<label
-							key={option.value}
-							className={cn(
-								"relative flex min-h-32 cursor-pointer flex-col items-start overflow-hidden rounded-2xl border p-3.5 text-left",
-								"transition-colors duration-200 ease-out",
-								"has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-card has-focus-visible:outline-none",
-								selected
-									? "border-primary/40 bg-primary/8 shadow-[0_0_0_1px_color-mix(in_oklab,var(--primary)_35%,transparent)]"
-									: "border-border/70 bg-foreground/2.5 hover:border-border hover:bg-foreground/4",
-							)}
-						>
-							<input
-								type="radio"
-								name="setup-sources-choice"
-								value={option.value}
-								checked={selected}
-								onChange={(): void => pickChoice(option.value)}
-								className="sr-only"
-							/>
-							<span
-								aria-hidden
-								className="pointer-events-none absolute -right-1 -bottom-3 font-heading text-[3.75rem] leading-none font-bold text-foreground/6 select-none"
-							>
-								{option.mark}
-							</span>
-							<AnimatePresence initial={false}>
-								{selected && (
-									<m.span
-										key="check"
-										initial={reduce ? false : { opacity: 0, scale: 0.25 }}
-										animate={{ opacity: 1, scale: 1 }}
-										exit={reduce ? undefined : { opacity: 0, scale: 0.25 }}
-										transition={{ type: "spring", duration: 0.28, bounce: 0 }}
-										className="absolute top-2.5 right-2.5 z-10 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground"
-									>
-										<CheckIcon size={12} weight="bold" aria-hidden />
-									</m.span>
-								)}
-							</AnimatePresence>
-							<span
-								className={cn(
-									"relative flex size-8 items-center justify-center rounded-full",
-									selected ? "bg-primary text-primary-foreground" : "bg-foreground/7 text-muted-foreground",
-								)}
-							>
-								<Icon size={16} weight={selected ? "fill" : "duotone"} aria-hidden />
-							</span>
-							<span className="relative mt-auto pt-4">
-								<span className="block text-[13.5px] leading-none font-semibold">{t(option.titleKey)}</span>
-								<span className="mt-1.5 block text-[12px] leading-snug text-pretty text-muted-foreground">{t(option.bodyKey)}</span>
-							</span>
-						</label>
-					);
-				})}
-			</fieldset>
+			<SourcesChoiceGrid choice={choice} onPick={pickChoice} />
 
 			{choice === "repo" && (
-				<div className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-foreground/2.5 p-4">
-					<Input
-						label={t("setup.sources.repoUrl")}
-						labelPlacement="outside-top"
-						value={repoUrl}
-						onValueChange={setRepoUrl}
-						placeholder="https://…"
-						autoComplete="off"
-						spellCheck={false}
-					/>
-					<div className="flex flex-wrap gap-2">
-						<Button type="button" disabled={busy !== null} onClick={(): void => void addRepo(false)}>
-							{busy === "repo" ? t("setup.sources.repoBusy") : t("setup.sources.repoAdd")}
-						</Button>
-						{unsignedPrompt && (
-							<Button type="button" variant="secondary" disabled={busy !== null} onClick={(): void => void addRepo(true)}>
-								{t("setup.sources.repoConfirmUnsigned")}
-							</Button>
-						)}
-					</div>
-					{repoAdded && (
-						<p role="status" className="text-[13px] text-foreground">
-							{t("setup.sources.repoAdded", {
-								name: repoAdded.name,
-								signed: repoAdded.signed ? t("setup.sources.signed") : t("setup.sources.unsigned"),
-								count: repoAdded.pluginCount,
-							})}
-						</p>
-					)}
-				</div>
+				<SourcesRepoPanel
+					repoUrl={repoUrl}
+					onRepoUrlChange={setRepoUrl}
+					busy={anyBusy}
+					repoBusy={busy === "repo"}
+					unsignedPrompt={unsignedPrompt}
+					repoAdded={repoAdded}
+					onAdd={(confirmUnsigned): void => void addRepo(confirmUnsigned)}
+				/>
 			)}
 
 			{choice === "feed" && (
-				<div className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-foreground/2.5 p-4">
-					<Input
-						label={t("setup.sources.feedUrl")}
-						labelPlacement="outside-top"
-						value={feedUrl}
-						onValueChange={(value): void => {
-							setFeedUrl(value);
-							setFeedTest(null);
-							setFeedAdded(false);
-						}}
-						placeholder="https://…"
-						autoComplete="off"
-						spellCheck={false}
-					/>
-					<div className="flex items-center justify-between gap-3">
-						<p id="setup-feed-type" className="text-[13px] text-muted-foreground">
-							{t("setup.sources.feedType")}
-						</p>
-						<Segmented
-							size="sm"
-							value={feedType}
-							aria-labelledby="setup-feed-type"
-							onValueChange={(next): void => setFeedType(next)}
-							options={[
-								{ value: "rss", label: "RSS" },
-								{ value: "torznab", label: "Torznab" },
-							]}
-						/>
-					</div>
-					<div className="flex flex-wrap gap-2">
-						<Button type="button" variant="secondary" disabled={busy !== null} onClick={(): void => void testFeed()}>
-							{busy === "test" ? t("setup.sources.feedTesting") : t("setup.sources.feedTest")}
-						</Button>
-						<Button type="button" disabled={busy !== null || (feedTest !== null && !feedTest.ok)} onClick={(): void => void addFeed()}>
-							{busy === "add" ? t("setup.sources.feedAdding") : t("setup.sources.feedAdd")}
-						</Button>
-					</div>
-					{feedTest && (
-						<p role="status" className={cn("text-[13px]", feedTest.ok ? "text-foreground" : "text-destructive")}>
-							{feedTest.ok
-								? t("setup.sources.feedTestOk", { count: feedTest.itemCount, ms: feedTest.latencyMs })
-								: (feedTest.note ?? t("setup.sources.feedTestFail"))}
-						</p>
-					)}
-					{feedAdded && (
-						<p role="status" className="text-[13px] text-foreground">
-							{t("setup.sources.feedAdded")}
-						</p>
-					)}
-				</div>
+				<SourcesFeedPanel
+					feedUrl={feedUrl}
+					onFeedUrlChange={changeFeedUrl}
+					feedType={feedType}
+					onFeedTypeChange={setFeedType}
+					busy={anyBusy}
+					testBusy={busy === "test"}
+					addBusy={busy === "add"}
+					feedTest={feedTest}
+					feedAdded={feedAdded}
+					onTest={(): void => void testFeed()}
+					onAdd={(): void => void addFeed()}
+				/>
 			)}
 
 			{choice === "mihon" && (
-				<div className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-foreground/2.5 p-4">
-					<p className="text-[13px] leading-relaxed text-muted-foreground">{t("setup.sources.mihonHint")}</p>
-					<Button type="button" disabled={busy !== null} onClick={(): void => void pickMihon()}>
-						{busy === "mihon" ? t("setup.sources.mihonBusy") : t("setup.sources.mihonPick")}
-					</Button>
-					{mihonNote && (
-						<p role="status" className="text-[13px] text-muted-foreground">
-							{mihonNote}
-						</p>
-					)}
-				</div>
+				<SourcesMihonPanel
+					busy={anyBusy}
+					mihonBusy={busy === "mihon"}
+					mihonNote={mihonNote}
+					onPick={(): void => void pickMihon()}
+				/>
 			)}
 
 			{choice === "skip" && (

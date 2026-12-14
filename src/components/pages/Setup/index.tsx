@@ -3,15 +3,7 @@ import DirectionalCaret from "@/components/ui/animated/Icons/DirectionalCaret.ts
 import SetupBackground from "@/components/pages/Setup/parts/SetupBackground.tsx";
 import SetupStepShell from "@/components/pages/Setup/parts/SetupStepShell.tsx";
 import SetupProgress from "@/components/pages/Setup/parts/SetupProgress.tsx";
-import WelcomeStep from "@/components/pages/Setup/steps/WelcomeStep.tsx";
-import ModeStep from "@/components/pages/Setup/steps/ModeStep.tsx";
-import FoldersStep from "@/components/pages/Setup/steps/FoldersStep.tsx";
-import LookStep from "@/components/pages/Setup/steps/LookStep.tsx";
-import LockStep from "@/components/pages/Setup/steps/LockStep.tsx";
-import SourcesStep from "@/components/pages/Setup/steps/SourcesStep.tsx";
-import WatchingSafetyStep from "@/components/pages/Setup/steps/WatchingSafetyStep.tsx";
-import ScreensStep from "@/components/pages/Setup/steps/ScreensStep.tsx";
-import ReadyStep from "@/components/pages/Setup/steps/ReadyStep.tsx";
+import SetupStepBody from "@/components/pages/Setup/parts/SetupStepBody.tsx";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { useNavigate, useSearchParams } from "react-router";
@@ -26,18 +18,23 @@ import {
 	SETUP_LAST_STEP,
 	SETUP_LOCK_STEP,
 	SETUP_LOOK_STEP,
-	SETUP_READY_STEP,
 	SETUP_SOURCES_STEP,
-	SETUP_WATCHING_STEP,
-	SETUP_SCREENS_STEP,
 	SETUP_STEP_COUNT,
 	SETUP_STEP_REDUCED,
 	SETUP_STEP_VARIANTS,
+	SETUP_WATCHING_STEP,
+	SETUP_SCREENS_STEP,
 	writeSetupDone,
 	writeSetupDraft,
 	clearSetupDraft,
 } from "@/components/pages/Setup/utils/setup.ts";
 import { cn } from "@/utils/functions/helpers.ts";
+
+function cardMaxWidthClass(step: number): string {
+	if (step === SETUP_LOOK_STEP || step === SETUP_SCREENS_STEP) return "max-w-180";
+	if (step === SETUP_WATCHING_STEP) return "max-w-150";
+	return "max-w-135";
+}
 
 /**
  * First-run Setup: night pond + card + stepper for all nine F16 / F159 steps.
@@ -197,11 +194,7 @@ export default function SetupPage(): ReactNode {
 					className={cn(
 						"flex w-full flex-col gap-6 rounded-[28px] border border-border/60 bg-card p-6 shadow-2xl sm:p-8",
 						"transition-[max-width] duration-300 ease-out",
-						step === SETUP_LOOK_STEP || step === SETUP_SCREENS_STEP
-							? "max-w-180"
-							: step === SETUP_WATCHING_STEP
-								? "max-w-150"
-								: "max-w-135",
+						cardMaxWidthClass(step),
 					)}
 				>
 					<SetupProgress step={step} count={SETUP_STEP_COUNT} label={t("setup.progress")} />
@@ -218,30 +211,15 @@ export default function SetupPage(): ReactNode {
 								custom={directionRef.current}
 								aria-label={stepLabelFor(step)}
 							>
-								{step === 0 ? (
-									<WelcomeStep onRestored={finish} onImportList={jumpToSourcesImport} />
-								) : step === 1 ? (
-									<ModeStep />
-								) : step === 2 ? (
-									<FoldersStep onRegisterCommit={registerFoldersCommit} />
-								) : step === 3 ? (
-									<LookStep />
-								) : step === 4 ? (
-									<LockStep onReadyChange={setLockReady} />
-								) : step === SETUP_SOURCES_STEP ? (
-									<SourcesStep initialChoice={sourcesChoice} />
-								) : step === SETUP_WATCHING_STEP ? (
-									<WatchingSafetyStep />
-								) : step === SETUP_SCREENS_STEP ? (
-									<ScreensStep />
-								) : step === SETUP_READY_STEP ? (
-									<ReadyStep onJump={setStep} />
-								) : (
-									<>
-										<p className="font-heading text-2xl font-semibold tracking-tight">{stepLabelFor(step)}</p>
-										<p className="mt-2 text-sm leading-relaxed text-muted-foreground">{t("setup.stubHint")}</p>
-									</>
-								)}
+								<SetupStepBody
+									step={step}
+									sourcesChoice={sourcesChoice}
+									onRestored={finish}
+									onImportList={jumpToSourcesImport}
+									onRegisterFoldersCommit={registerFoldersCommit}
+									onLockReadyChange={setLockReady}
+									onJump={setStep}
+								/>
 							</m.div>
 						</AnimatePresence>
 					</SetupStepShell>
