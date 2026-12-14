@@ -36,7 +36,7 @@ const APPEARANCE_BASES: ReadonlyArray<{ id: Theme; label: string; icon: CommandI
  * The shell's command palette: go to a page (incl. Settings groups via `?g=`), switch mode,
  * set appearance base and palette, collapse the sidebar, and session actions.
  *
- * Pages come from the app nav (`useLayout().nav`), the same list the sidebar draws.
+ * Pages come from the app nav (`useLayout().nav`), the same list the sidebar draws; children appear as "Parent: Child".
  * Opens from the sidebar button (the `enten:palette` window event) and from ⌘/Ctrl+K,
  * which the palette primitive registers itself. Navigation uses the same
  * `pathForId` as the sidebar links, so a command lands exactly where its sidebar item does.
@@ -57,16 +57,30 @@ export default function ShellCommandPalette(): ReactNode {
 	// Memoized Constants
 	const items = useMemo<Array<CommandItem>>(() => {
 		const nextMode = mode === "anime" ? "manga" : "anime";
-		const pages: Array<CommandItem> = nav.map(({ id, label, shortcut, icon, hint }) => ({
-			id,
-			label,
-			group: "Go to",
-			hint: shortcut,
-			keywords: hint ? [hint] : [],
-			// ponytail: every nav icon is a Phosphor icon; `NavItemDef.icon` is only typed wider than `CommandItem.icon`.
-			icon: icon as CommandItem["icon"],
-			onSelect: (): void => void navigate(pathForId(id)),
-		}));
+		const pages: Array<CommandItem> = nav.flatMap(
+			({ id, label, shortcut, icon, hint, children = [] }): Array<CommandItem> => [
+				{
+					id,
+					label,
+					group: "Go to",
+					hint: shortcut,
+					keywords: hint ? [hint] : [],
+					// ponytail: every nav icon is a Phosphor icon; `NavItemDef.icon` is only typed wider than `CommandItem.icon`.
+					icon: icon as CommandItem["icon"],
+					onSelect: (): void => void navigate(pathForId(id)),
+				},
+				...children.map(
+					(child): CommandItem => ({
+						id: child.id,
+						label: `${label}: ${child.label}`,
+						group: "Go to",
+						keywords: [label, child.label],
+						icon: child.icon as CommandItem["icon"],
+						onSelect: (): void => void navigate(pathForId(child.id)),
+					}),
+				),
+			],
+		);
 		const settings: CommandItem = {
 			id: "settings",
 			label: "Settings",
