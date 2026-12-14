@@ -81,7 +81,7 @@ export default function PinPad({ label, hint, wrongLabel = "That's not it. Try a
 
 	return (
 		<fieldset aria-label={label} className="m-0 flex min-w-0 flex-col items-center border-0 p-0">
-			<div className="text-[14px] font-medium">{label}</div>
+			<div className="text-[13px] font-medium tracking-wide text-muted-foreground">{label}</div>
 			<m.div
 				aria-live="polite"
 				className="mt-4 flex gap-3.5"
@@ -92,31 +92,37 @@ export default function PinPad({ label, hint, wrongLabel = "That's not it. Try a
 				{[0, 1, 2, 3].map((i) => (
 					<m.span
 						key={i}
-						animate={{ scale: pin.length > i ? 1.2 : 1 }}
-						transition={{ duration: 0.18, ease: EASE_OUT }}
-						className={cn("size-3.5 rounded-full", wrong ? "bg-red-500" : pin.length > i ? "bg-primary" : "bg-foreground/15")}
+						animate={{ scale: pin.length > i ? 1.18 : 1 }}
+						transition={{ type: "spring", duration: 0.28, bounce: 0 }}
+						className={cn(
+							"size-3.5 rounded-full",
+							wrong ? "bg-red-500" : pin.length > i ? "bg-primary shadow-[0_0_12px_-2px_color-mix(in_oklab,var(--primary)_55%,transparent)]" : "bg-foreground/14 ring-1 ring-foreground/8",
+						)}
 					/>
 				))}
 			</m.div>
-			<div className={cn("mt-2 min-h-4.5 text-[12px]", wrong ? "text-red-700 dark:text-red-300" : "text-muted-foreground")}>{wrong ? wrongLabel : hint}</div>
-			<div className={cn("mt-3 grid grid-cols-3", big ? "gap-3" : "gap-2")}>
+			<div className={cn("mt-2 min-h-4.5 text-[12px] tabular-nums", wrong ? "text-red-700 dark:text-red-300" : "text-muted-foreground")}>{wrong ? wrongLabel : hint}</div>
+			<div className={cn("mt-4 grid grid-cols-3", big ? "gap-2.5" : "gap-2")}>
 				{KEYS.map((key, i) =>
 					key === "" ? (
 						<span key={`gap-${String(i)}`} />
 					) : (
-						<button
+						<m.button
 							key={key}
 							type="button"
+							whileTap={{ scale: 0.96 }}
 							aria-label={key === "⌫" ? "Delete" : key}
 							onClick={(): void => press(key)}
 							className={cn(
-								"grid place-items-center rounded-full font-heading transition-colors hover:bg-foreground/10 active:scale-95",
-								big ? "size-16 text-[22px]" : "size-12 text-[18px]",
-								key === "⌫" ? "text-muted-foreground" : "bg-foreground/6",
+								"grid place-items-center rounded-full font-heading font-medium tabular-nums",
+								big ? "size-[3.85rem] text-[21px]" : "size-12 text-[18px]",
+								key === "⌫"
+									? "text-muted-foreground hover:bg-foreground/8"
+									: "bg-foreground/[0.055] ring-1 ring-foreground/[0.06] hover:bg-foreground/[0.1]",
 							)}
 						>
 							{key === "⌫" ? <BackspaceIcon className="size-5" /> : key}
-						</button>
+						</m.button>
 					),
 				)}
 			</div>
