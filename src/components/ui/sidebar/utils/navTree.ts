@@ -47,8 +47,9 @@ export function childGroupId(parentId: string): string {
  * parents while the sidebar is expanded (the rail never shows children).
  */
 export function visibleRowIds(items: ReadonlyArray<SidebarItemDef>, openIds: ReadonlyArray<string>, collapsed: boolean): Array<string> {
+	const openIdSet = new Set(openIds);
 	return items.flatMap((item): Array<string> => {
-		const kids = !collapsed && openIds.includes(item.id) ? (item.children ?? []) : [];
+		const kids = !collapsed && openIdSet.has(item.id) ? (item.children ?? []) : [];
 		return [item.id, ...kids.map((child) => child.id)];
 	});
 }

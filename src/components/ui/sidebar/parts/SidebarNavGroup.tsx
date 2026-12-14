@@ -88,9 +88,10 @@ export default function SidebarNavGroup(props: SidebarNavGroupProps): ReactNode 
 	const barY = useMotionValue<number>(0);
 
 	// Constants
+	const openIdSet = new Set(openIds);
 	const index = group.findIndex((item) => item.id === activeId);
 	const childShown =
-		activeChildId !== undefined && !collapsed && openIds.includes(activeId) && group[index]?.children?.some((child) => child.id === activeChildId) === true;
+		activeChildId !== undefined && !collapsed && openIdSet.has(activeId) && group[index]?.children?.some((child) => child.id === activeChildId) === true;
 	const washId = childShown && activeChildId !== undefined ? activeChildId : activeId;
 	const filterId = `enten-goo-nav-${name}-${gooId}`;
 
@@ -177,7 +178,7 @@ export default function SidebarNavGroup(props: SidebarNavGroupProps): ReactNode 
 					activeChildId={activeChildId}
 					enterIndex={indexOffset + i}
 					active={activeId === item.id}
-					open={openIds.includes(item.id)}
+					open={openIdSet.has(item.id)}
 				/>
 			))}
 		</div>
