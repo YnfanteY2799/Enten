@@ -43,8 +43,8 @@ function keepClosed(): void {}
  * Nest no second provider under this one.
  *
  * The bell's notifications panel and the lock screen live in `components/session`
- * and are mounted by the shell beside the sidebar. Their data is placeholder state in
- * `stores/sessionStore.ts`.
+ * and are mounted by the shell beside the sidebar. Lock state comes from `lock_*`
+ * IPC via `stores/sessionStore.ts`; notices stay placeholder until that screen lands.
  *
  * @example
  * ```tsx
@@ -178,13 +178,13 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 						<RailFlyout
 							data={data}
 							items={items}
-							activeChildId={activeChildId}
-							onPick={(): void => rail.closeFlyout(0)}
-							onReturn={rail.returnToTile}
 							season={season}
 							onEnter={rail.cancelTimers}
 							instant={rail.flyoutInstant}
+							onReturn={rail.returnToTile}
+							activeChildId={activeChildId}
 							flyout={railReady ? rail.flyout : null}
+							onPick={(): void => rail.closeFlyout(0)}
 							onLeave={(): void => rail.closeFlyout(80)}
 						/>
 					</Suspense>

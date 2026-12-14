@@ -1,7 +1,7 @@
 import { animate, m, useMotionValue, useTransform } from "motion/react";
-import { useEffect, useRef, type ReactNode } from "react";
 import { useCollapseMotion } from "../utils/useCollapseMotion.ts";
 import { ENTER_NEON, ENTER_SLASH } from "../utils/chrome.ts";
+import { useEffect, useRef, type ReactNode } from "react";
 import { cn } from "@/utils/functions/helpers.ts";
 
 /**
@@ -44,29 +44,28 @@ export default function CollapseSheen(): ReactNode {
 	// Effects
 	useEffect(replay, [collapsed, instant, preset, play]);
 
-	if (preset === "ink") {
-		return (
-			<m.div
-				aria-hidden
-				className="pointer-events-none absolute inset-y-0 left-0 z-[7] w-[28%] bg-[linear-gradient(90deg,transparent,color-mix(in_oklab,var(--sidebar)_80%,transparent)_40%,transparent)]"
-				style={{ opacity, x }}
-			/>
-		);
+	switch (preset) {
+		case "ink":
+			return (
+				<m.div
+					aria-hidden
+					className="pointer-events-none absolute inset-y-0 left-0 z-7 w-[28%] bg-[linear-gradient(90deg,transparent,color-mix(in_oklab,var(--sidebar)_80%,transparent)_40%,transparent)]"
+					style={{ opacity, x }}
+				/>
+			);
+		case "shoji":
+			return (
+				<m.div
+					aria-hidden
+					className="pointer-events-none absolute inset-0 z-7 bg-[linear-gradient(90deg,color-mix(in_oklab,var(--paper)_40%,transparent),transparent_70%)]"
+					style={{ opacity }}
+				/>
+			);
+		case "katana":
+			return <m.div aria-hidden className={ENTER_SLASH} style={{ opacity, x }} />;
+		case "neon":
+			return <m.div aria-hidden className={cn(ENTER_NEON, "z-7")} style={{ opacity: insetGlow }} />;
+		default:
+			return null;
 	}
-	if (preset === "shoji") {
-		return (
-			<m.div
-				aria-hidden
-				className="pointer-events-none absolute inset-0 z-[7] bg-[linear-gradient(90deg,color-mix(in_oklab,var(--paper)_40%,transparent),transparent_70%)]"
-				style={{ opacity }}
-			/>
-		);
-	}
-	if (preset === "katana") {
-		return <m.div aria-hidden className={ENTER_SLASH} style={{ opacity, x }} />;
-	}
-	if (preset === "neon") {
-		return <m.div aria-hidden className={cn(ENTER_NEON, "z-[7]")} style={{ opacity: insetGlow }} />;
-	}
-	return null;
 }
