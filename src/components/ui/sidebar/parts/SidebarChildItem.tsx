@@ -2,7 +2,7 @@ import { cloneElement, isValidElement, type KeyboardEvent, type ReactElement, ty
 import { CHILD_ITEM, CHILD_ITEM_HOVER, FOCUS_RING, NAV_ICON } from "../utils/chrome.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import { AnimatePresence } from "motion/react";
-import { pathForId } from "../utils/utils.ts";
+import { childHref } from "../utils/utils.ts";
 import MotionLink from "./MotionLink.tsx";
 
 import type { SidebarChildDef } from "../utils/utils.ts";
@@ -38,7 +38,7 @@ export default function SidebarChildItem({ child, active, tabIndex, itemRef, onF
 				onFocus={onFocus}
 				tabIndex={tabIndex}
 				onKeyDown={onKeyDown}
-				to={pathForId(child.id)}
+				to={childHref(child)}
 				data-nav-child={child.id}
 				aria-current={active ? "page" : undefined}
 				className={cn(CHILD_ITEM, FOCUS_RING, active ? "text-foreground" : cn("text-muted-foreground", CHILD_ITEM_HOVER))}

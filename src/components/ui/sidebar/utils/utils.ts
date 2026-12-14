@@ -28,8 +28,21 @@ export type FlyoutSlot = {
 /** Row icon: Phosphor-style, takes `weight` for the active fill. */
 type NavIcon = ComponentType<{ className?: string; weight?: "regular" | "fill" | "bold" }>;
 
-/** A child row under a nav item (one level). Its `id` is its route, like an item's: `library/anime`, `settings?g=general`. */
-export type NavChildDef = { id: string; label: string; icon: NavIcon; badge?: NavBadgeSource };
+/**
+ * A child row under a nav item (one level). `id` is its identity (refs, focus, open state).
+ * Its route is `to` when set, else derived from `id` like an item's (`library/anime` → `/Library/anime`).
+ */
+export type NavChildDef = {
+	id: string;
+	/**
+	 * Where the row links. A router path (`/Library/anime`, `/Sources?view=health`) is used as written;
+	 * a route id (`settings?g=general`) goes through `pathForId`. Defaults to `pathForId(id)`.
+	 */
+	to?: string;
+	label: string;
+	icon: NavIcon;
+	badge?: NavBadgeSource;
+};
 
 /** A child row with its badge resolved. */
 export type SidebarChildDef = Omit<NavChildDef, "badge"> & { badge?: ReactNode };
@@ -152,4 +165,18 @@ export function pathForId(id: string): string {
 	const [path = "", query] = id.split("?");
 	const route = `/${path.slice(0, 1).toUpperCase()}${path.slice(1)}`;
 	return query ? `${route}?${query}` : route;
+}
+
+/**
+ * Link target for a nav child: its explicit `to` (a `/` path as written, a route id via `pathForId`), else `pathForId(id)`.
+ *
+ * @example
+ * ```ts
+ * childHref({ id: "library-all", to: "/Library" }); // "/Library"
+ * childHref({ id: "settings?g=general" }); // "/Settings?g=general"
+ * ```
+ */
+export function childHref(child: { id: string; to?: string }): string {
+	if (child.to === undefined || child.to === "") return pathForId(child.id);
+	return child.to.startsWith("/") ? child.to : pathForId(child.to);
 }

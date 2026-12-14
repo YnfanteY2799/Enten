@@ -1,6 +1,6 @@
 import { cn } from "@/utils/functions/helpers.ts";
 import { AnimatePresence } from "motion/react";
-import { pathForId } from "../utils/utils.ts";
+import { childHref } from "../utils/utils.ts";
 import type { ReactNode } from "react";
 import FlyoutRow from "./FlyoutRow.tsx";
 import { Link } from "react-router";
@@ -31,7 +31,7 @@ export default function FlyoutChildList({ kids, activeChildId, onPick }: FlyoutC
 					<Link
 						onClick={onPick}
 						draggable={false}
-						to={pathForId(child.id)}
+						to={childHref(child)}
 						aria-current={child.id === activeChildId ? "page" : undefined}
 						className={cn(
 							"flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-[12.5px] font-medium",
