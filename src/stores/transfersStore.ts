@@ -75,6 +75,13 @@ export function startTransfersSync(): void {
 	}
 
 	void listen("enten:torrent-event", () => void refresh());
+	void listen<{ locked: boolean }>("enten:lock-changed", (event) => {
+		if (!event.payload.locked) {
+			// Stats were frozen while locked; drop them so stale speeds do not linger until the next tick.
+			useTransfersStore.setState({ stats: {} });
+			void refresh();
+		}
+	});
 	void listen<{ items: Array<EngineStats> }>("enten:torrent-stats", (event) => {
 		const stats = { ...useTransfersStore.getState().stats };
 		for (const item of event.payload.items) stats[item.id] = item;

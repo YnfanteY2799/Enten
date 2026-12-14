@@ -155,7 +155,7 @@ Contract and aggregation: `stats-road-recap.md` §3. Computed in Rust from `hist
 
 ### App lock (F33, F90, F92) — Milestone 06b (v1.12: single user, no profiles, D-55)
 
-Rust owns every secret and the wrong-try counter; the webview never sees a hash. While locked, commands that return library data fail with `Locked` (downloads keep running). Contract: `security-lock.md`. PIN only (4 digits); the v1.10 password mode, `perProfileUnlock` and every `profiles_*` command are gone.
+Rust owns every secret and the wrong-try counter; the webview never sees a hash. While locked, commands that return library data fail with `locked`, and so do `settings_set`, `proxy_set_password`, and blocklist writes (downloads keep running; torrent and intake pushes wait until unlock). Contract: `security-lock.md`. PIN only (4 digits); the v1.10 password mode, `perProfileUnlock` and every `profiles_*` command are gone.
 
 | Command | Args | Result | Milestone |
 |---|---|---|---|
@@ -166,7 +166,8 @@ Rust owns every secret and the wrong-try counter; the webview never sees a hash.
 | `lock_check` | `{ pin: string }` | `LockStatus` or `WrongSecret { triesLeft }` / `Wait { seconds }` | 06b |
 | `lock_now` | — | `LockStatus` | 06b |
 | `lock_set_flags` | `Partial<LockFlags>` = `{ autoLock, lockOnStart, lockOnMinimize, lockOnSystemLock, passkey, secureScreen }` | `LockStatus` | 06b |
-| `lock_os_verify` | — (Windows Hello / OS password, Touch ID, BiometricPrompt) | `{ ok: boolean }`; ok lets the next `lock_set_pin` run without the old PIN | 06b |
+| `lock_os_verify` | `{ unlock?: boolean }` (Windows Hello / OS password, Touch ID, BiometricPrompt) | `{ ok: boolean; reason?: string }`. While locked and `unlock` is absent, ok arms `lock_set_pin` for 2 minutes | 06b |
+| `lock_clear_bypass` | — | `()` — drops that arm (Forgot → Back) | 06b |
 
 New `IpcError` variants: `Locked`, `WrongSecret { triesLeft: number }`, `Wait { seconds: number }`. (`ProfileIsOwner` and `TooManyProfiles` were removed in v1.12.)
 

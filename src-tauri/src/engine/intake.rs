@@ -648,7 +648,9 @@ fn source_args(source: &AddSource) -> (Option<String>, Option<String>) {
 }
 
 fn emit_intake(app: Option<&AppHandle>, item: &IntakeItem) {
-    if let Some(app) = app {
+    if let Some(app) = app
+        && crate::lock::library_events_allowed(app)
+    {
         let _ = app.emit("enten:intake", json!({ "item": item }));
     }
 }

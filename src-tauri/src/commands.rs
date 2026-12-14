@@ -27,8 +27,10 @@ pub async fn settings_set(
     store: State<'_, SettingsStore>,
     engine: State<'_, TorrentEngine>,
     db: State<'_, Db>,
+    lock: State<'_, LockService>,
     patch: Value,
 ) -> Result<Settings, IpcError> {
+    lock.require_unlocked()?;
     let touches_intake = patch.get("intake").is_some();
     let touches_downloads = patch.get("downloads").is_some();
     let touches_network = patch.get("network").is_some();
@@ -98,9 +100,11 @@ pub async fn blocklist_add(
     db: State<'_, Db>,
     store: State<'_, SettingsStore>,
     engine: State<'_, TorrentEngine>,
+    lock: State<'_, LockService>,
     src: String,
     kind: BlocklistSourceKind,
 ) -> Result<Blocklist, IpcError> {
+    lock.require_unlocked()?;
     let mut lists = store.get().await?.network.blocklists;
     let added = engine.blocklists().add(&mut lists, src, kind).await?;
     save_blocklists(&store, &engine, &db, &lists).await?;
@@ -112,8 +116,10 @@ pub async fn blocklist_remove(
     db: State<'_, Db>,
     store: State<'_, SettingsStore>,
     engine: State<'_, TorrentEngine>,
+    lock: State<'_, LockService>,
     id: String,
 ) -> Result<OkTrue, IpcError> {
+    lock.require_unlocked()?;
     let mut lists = store.get().await?.network.blocklists;
     engine.blocklists().remove(&mut lists, &id)?;
     save_blocklists(&store, &engine, &db, &lists).await?;
@@ -125,9 +131,11 @@ pub async fn blocklist_toggle(
     db: State<'_, Db>,
     store: State<'_, SettingsStore>,
     engine: State<'_, TorrentEngine>,
+    lock: State<'_, LockService>,
     id: String,
     enabled: bool,
 ) -> Result<Blocklist, IpcError> {
+    lock.require_unlocked()?;
     let mut lists = store.get().await?.network.blocklists;
     engine.blocklists().toggle(&mut lists, &id, enabled)?;
     let settings = save_blocklists(&store, &engine, &db, &lists).await?;
@@ -145,8 +153,10 @@ pub async fn blocklist_refresh(
     db: State<'_, Db>,
     store: State<'_, SettingsStore>,
     engine: State<'_, TorrentEngine>,
+    lock: State<'_, LockService>,
     id: Option<String>,
 ) -> Result<Vec<Blocklist>, IpcError> {
+    lock.require_unlocked()?;
     let settings = store.get().await?;
     engine
         .blocklists()
@@ -176,8 +186,10 @@ pub async fn proxy_set_password(
     db: State<'_, Db>,
     store: State<'_, SettingsStore>,
     engine: State<'_, TorrentEngine>,
+    lock: State<'_, LockService>,
     password: Option<String>,
 ) -> Result<OkTrue, IpcError> {
+    lock.require_unlocked()?;
     TorrentEngine::store_proxy_password(password.as_deref()).await?;
     let settings = store.get().await?;
     engine.apply_settings(Some(&app), &db, &settings).await?;

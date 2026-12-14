@@ -29,6 +29,7 @@ use tokio::sync::Mutex;
 
 use crate::db::Db;
 use crate::error::IpcError;
+use crate::lock::library_events_allowed;
 use crate::safety::{self, ReleaseHints, SafetyReport};
 use crate::settings::{Downloads, Mode, Safety, SafetyLevel, Settings, SettingsStore, Storage};
 
@@ -674,7 +675,7 @@ impl TorrentEngine {
                 finished.push((t.id, stats.total_bytes));
             }
         }
-        if !items.is_empty() {
+        if !items.is_empty() && library_events_allowed(app) {
             let _ = app.emit("enten:torrent-stats", json!({ "items": items }));
         }
         if !finished.is_empty() {
@@ -909,7 +910,9 @@ impl TorrentEngine {
     }
 
     fn emit_event(&self, app: Option<&AppHandle>, torrent: &Torrent, kind: &str) {
-        if let Some(app) = app {
+        if let Some(app) = app
+            && library_events_allowed(app)
+        {
             let _ = app.emit(
                 "enten:torrent-event",
                 json!({ "id": torrent.id, "kind": kind, "torrent": torrent }),

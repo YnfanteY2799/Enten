@@ -22,6 +22,8 @@ use crate::settings::SettingsStore;
 
 const KEYCHAIN_REF: &str = "enten:lock";
 const EVENT_CHANGED: &str = "enten:lock-changed";
+/// Long enough to type and confirm a new PIN. Walking away after Hello does not leave the reset armed.
+const BYPASS_TTL_MS: u64 = 120_000;
 
 /// Why an OS hook asked to lock (minimise vs session lock / sleep).
 #[derive(Debug, Clone, Copy)]
@@ -184,9 +186,11 @@ struct LockFile {
 
 struct Inner {
     locked: bool,
+    /// Mirrors the keychain entry so status and OS triggers do not read the credential store.
+    enabled: bool,
     file: LockFile,
-    /// Forgot-PIN OS verify: the next `lock_set_pin` may replace the PIN. Cleared on that call or on unlock.
-    os_bypass: bool,
+    /// Forgot recovery: `lock_set_pin` may replace the PIN until this instant.
+    os_bypass_until_ms: Option<u64>,
 }
 
 /// Process-wide lock state. PIN hash lives in the keychain; try counter in `lock.json`.
@@ -199,25 +203,30 @@ pub struct LockService {
 
 impl LockService {
     pub async fn open(path: PathBuf, settings: &SettingsStore) -> Result<Self, IpcError> {
-        let missing = !path.exists();
-        let file = read_lock_file(&path)?;
+        let (file, missing) = load_lock_file(&path)?;
+        // A corrupt file is "missing" for recovery, but leaving it on disk warns on every later boot.
+        if missing && path.exists() {
+            let _ = Self::persist(&path, &LockFile::default());
+        }
         let had_pin = keychain::get(KEYCHAIN_REF).await?.is_some();
 
-        // Forgot recovery (§1.4): user deleted lock.json while a PIN remained → turn lock off
-        // and clear tracker tokens (connect again). Source secrets are untouched.
+        // Forgot recovery (§1.4): user deleted lock.json (or it no longer parses) while a PIN
+        // remained → turn lock off and clear tracker tokens. Source secrets are untouched.
         if missing && had_pin {
             tracing::warn!(
-                "lock.json missing with a PIN still in the keychain; clearing app lock + tracker tokens"
+                "lock.json missing or unreadable with a PIN still in the keychain; clearing app lock + tracker tokens"
             );
             keychain::delete(KEYCHAIN_REF).await?;
             clear_tracker_tokens().await;
             let _ = settings.set(json!({ "security": { "lock": false } })).await;
+            let _ = Self::persist(&path, &LockFile::default());
             return Ok(Self {
                 path,
                 inner: Mutex::new(Inner {
                     locked: false,
+                    enabled: false,
                     file: LockFile::default(),
-                    os_bypass: false,
+                    os_bypass_until_ms: None,
                 }),
                 verify: Arc::new(tokio::sync::Mutex::new(())),
             });
@@ -229,8 +238,9 @@ impl LockService {
             path,
             inner: Mutex::new(Inner {
                 locked,
+                enabled: had_pin,
                 file,
-                os_bypass: false,
+                os_bypass_until_ms: None,
             }),
             verify: Arc::new(tokio::sync::Mutex::new(())),
         })
@@ -242,6 +252,12 @@ impl LockService {
             return Err(IpcError::new("locked", "Enten is locked"));
         }
         Ok(())
+    }
+
+    /// Drop a Forgot bypass. Holds `verify` so it cannot land between `set_pin`'s check and its write.
+    pub async fn clear_bypass(&self) {
+        let _flight = self.verify.clone().lock_owned().await;
+        self.inner.lock().expect("lock poisoned").os_bypass_until_ms = None;
     }
 
     /// Temp file, fsync, then rename, so a crash cannot leave a half-written `lock.json` that refuses to boot.
@@ -260,16 +276,37 @@ impl LockService {
         std::fs::rename(&tmp, path).map_err(|e| IpcError::new("io", e.to_string()))
     }
 
-    /// Clears the pause on `file` and writes it. Rolls the in-memory copy back if the write fails.
-    fn write_cleared_tries(path: &Path, inner: &mut Inner) -> Result<(), IpcError> {
-        let previous = inner.file.clone();
-        inner.file.wrong_tries = 0;
-        inner.file.wait_until_ms = None;
-        if let Err(e) = Self::persist(path, &inner.file) {
-            inner.file = previous;
+    /// `sync_all` stays off the async worker. Caller holds `verify`, so a failed write can roll memory back.
+    async fn persist_blocking(path: &Path, file: &LockFile) -> Result<(), IpcError> {
+        let path = path.to_owned();
+        let file = file.clone();
+        match tokio::task::spawn_blocking(move || Self::persist(&path, &file)).await {
+            Ok(result) => result,
+            Err(_) => Err(IpcError::new("io", "lock file worker failed.")),
+        }
+    }
+
+    /// Clears the pause and writes it. Rolls the in-memory copy back if the write fails.
+    async fn write_cleared_tries(&self) -> Result<(), IpcError> {
+        let (previous, snapshot) = {
+            let mut inner = self.inner.lock().expect("lock poisoned");
+            let previous = inner.file.clone();
+            inner.file.wrong_tries = 0;
+            inner.file.wait_until_ms = None;
+            (previous, inner.file.clone())
+        };
+        if let Err(e) = Self::persist_blocking(&self.path, &snapshot).await {
+            self.inner.lock().expect("lock poisoned").file = previous;
             return Err(e);
         }
         Ok(())
+    }
+
+    fn bypass_live(until_ms: Option<u64>) -> bool {
+        match until_ms {
+            Some(until) => until > now_ms(),
+            None => false,
+        }
     }
 
     fn emit_changed(app: &AppHandle, locked: bool) {
@@ -303,19 +340,36 @@ impl LockService {
         }
     }
 
+    /// Refresh `enabled` from the keychain. Returns true when a locked session was cleared because the PIN is gone.
+    /// Minimize / system-lock hooks keep using the cache; status and `lock_now` call this so an external delete cannot lie forever.
+    async fn sync_enabled_from_keychain(&self) -> Result<bool, IpcError> {
+        let had = keychain::get(KEYCHAIN_REF).await?.is_some();
+        let mut inner = self.inner.lock().expect("lock poisoned");
+        let cleared = inner.locked && !had;
+        inner.enabled = had;
+        if !had {
+            inner.locked = false;
+            inner.os_bypass_until_ms = None;
+        }
+        Ok(cleared)
+    }
+
     async fn status_inner(&self, settings: &SettingsStore) -> Result<LockStatus, IpcError> {
-        let enabled = keychain::get(KEYCHAIN_REF).await?.is_some();
         let flags = flags_from_settings(settings).await?;
         let inner = self.inner.lock().expect("lock poisoned");
         Ok(LockStatus {
-            enabled,
+            enabled: inner.enabled,
             locked: inner.locked,
             wait_s: Self::wait_remaining_s(&inner.file),
             flags,
         })
     }
 
-    pub async fn status(&self, settings: &SettingsStore) -> Result<LockStatus, IpcError> {
+    pub async fn status(&self, app: &AppHandle, settings: &SettingsStore) -> Result<LockStatus, IpcError> {
+        let cleared = self.sync_enabled_from_keychain().await?;
+        if cleared {
+            Self::emit_changed(app, false);
+        }
         self.status_inner(settings).await
     }
 
@@ -328,10 +382,12 @@ impl LockService {
         validate_pin(pin)?;
         let pin = pin.to_owned();
         {
-            // Hold the permit across the hash so a concurrent guess cannot run a second Argon2.
+            // Permit covers the hash and the keychain write, so disable/change cannot interleave.
             let _flight = self.verify.clone().lock_owned().await;
-            let enabled = keychain::get(KEYCHAIN_REF).await?.is_some();
-            let bypass = self.inner.lock().expect("lock poisoned").os_bypass;
+            let (enabled, bypass) = {
+                let inner = self.inner.lock().expect("lock poisoned");
+                (inner.enabled, Self::bypass_live(inner.os_bypass_until_ms))
+            };
             if enabled && !bypass {
                 return Err(IpcError::new(
                     "lock_on",
@@ -339,18 +395,14 @@ impl LockService {
                 ));
             }
             let hash = pin_worker(move || argon_hash(&pin)).await?;
-            {
-                let mut inner = self.inner.lock().expect("lock poisoned");
-                // File first. A failed write leaves the keychain unchanged, so a retry still works.
-                Self::write_cleared_tries(&self.path, &mut inner)?;
-            }
+            // File first. A failed write leaves the keychain unchanged, so a retry still works.
+            self.write_cleared_tries().await?;
             keychain::set(KEYCHAIN_REF, &hash).await?;
-            {
-                let mut inner = self.inner.lock().expect("lock poisoned");
-                inner.os_bypass = false;
-                // Setup / Forgot must not lock the session.
-                inner.locked = false;
-            }
+            let mut inner = self.inner.lock().expect("lock poisoned");
+            inner.os_bypass_until_ms = None;
+            inner.enabled = true;
+            // Setup / Forgot must not lock the session.
+            inner.locked = false;
         }
         let _ = settings.set(json!({ "security": { "lock": true } })).await;
         Self::emit_changed(app, false);
@@ -366,18 +418,18 @@ impl LockService {
     ) -> Result<LockStatus, IpcError> {
         validate_pin(old)?;
         validate_pin(pin)?;
-        self.verify_or_fail(old).await?;
         let pin = pin.to_owned();
-        let hash = {
+        let locked = {
             let _flight = self.verify.clone().lock_owned().await;
-            pin_worker(move || argon_hash(&pin)).await?
-        };
-        {
+            self.verify_while_held(old).await?;
+            let hash = pin_worker(move || argon_hash(&pin)).await?;
+            self.write_cleared_tries().await?;
+            keychain::set(KEYCHAIN_REF, &hash).await?;
             let mut inner = self.inner.lock().expect("lock poisoned");
-            Self::write_cleared_tries(&self.path, &mut inner)?;
-        }
-        keychain::set(KEYCHAIN_REF, &hash).await?;
-        Self::emit_changed(app, self.inner.lock().expect("lock poisoned").locked);
+            inner.os_bypass_until_ms = None;
+            inner.locked
+        };
+        Self::emit_changed(app, locked);
         self.status_inner(settings).await
     }
 
@@ -388,15 +440,20 @@ impl LockService {
         pin: &str,
     ) -> Result<LockStatus, IpcError> {
         validate_pin(pin)?;
-        self.verify_or_fail(pin).await?;
-        keychain::delete(KEYCHAIN_REF).await?;
         {
-            let mut inner = self.inner.lock().expect("lock poisoned");
-            inner.locked = false;
-            inner.os_bypass = false;
-            inner.file = LockFile::default();
+            let _flight = self.verify.clone().lock_owned().await;
+            self.verify_while_held(pin).await?;
+            keychain::delete(KEYCHAIN_REF).await?;
+            let snapshot = {
+                let mut inner = self.inner.lock().expect("lock poisoned");
+                inner.locked = false;
+                inner.enabled = false;
+                inner.os_bypass_until_ms = None;
+                inner.file = LockFile::default();
+                inner.file.clone()
+            };
             // The secret is already gone. A failed mirror write must not report failure and strand a retry.
-            if let Err(e) = Self::persist(&self.path, &inner.file) {
+            if let Err(e) = Self::persist_blocking(&self.path, &snapshot).await {
                 tracing::warn!(error = %e, "lock.json reset failed after the PIN was removed");
             }
         }
@@ -412,13 +469,14 @@ impl LockService {
         pin: &str,
     ) -> Result<LockStatus, IpcError> {
         validate_pin(pin)?;
-        self.verify_or_fail(pin).await?;
         {
+            let _flight = self.verify.clone().lock_owned().await;
+            self.verify_while_held(pin).await?;
+            self.write_cleared_tries().await?;
             let mut inner = self.inner.lock().expect("lock poisoned");
-            Self::write_cleared_tries(&self.path, &mut inner)?;
             inner.locked = false;
             // A successful PIN unlock cancels a Forgot bypass that was never used.
-            inner.os_bypass = false;
+            inner.os_bypass_until_ms = None;
         }
         Self::emit_changed(app, false);
         self.status_inner(settings).await
@@ -429,13 +487,25 @@ impl LockService {
         app: &AppHandle,
         settings: &SettingsStore,
     ) -> Result<LockStatus, IpcError> {
-        let enabled = keychain::get(KEYCHAIN_REF).await?.is_some();
-        if !enabled {
-            return Err(IpcError::new("lock_off", "App lock is off"));
+        let cleared = self.sync_enabled_from_keychain().await?;
+        if cleared {
+            Self::emit_changed(app, false);
+            return self.status_inner(settings).await;
         }
-        {
+        let newly_locked = {
             let mut inner = self.inner.lock().expect("lock poisoned");
-            inner.locked = true;
+            if !inner.enabled {
+                return Err(IpcError::new("lock_off", "App lock is off"));
+            }
+            if inner.locked {
+                false
+            } else {
+                inner.locked = true;
+                true
+            }
+        };
+        if !newly_locked {
+            return self.status_inner(settings).await;
         }
         if let Some(sources) = app.try_state::<crate::sources::SourceEngine>() {
             sources.cancel_searches();
@@ -451,9 +521,11 @@ impl LockService {
         settings: &SettingsStore,
         trigger: LockTrigger,
     ) -> Result<(), IpcError> {
-        let enabled = keychain::get(KEYCHAIN_REF).await?.is_some();
-        if !enabled {
-            return Ok(());
+        {
+            let inner = self.inner.lock().expect("lock poisoned");
+            if !inner.enabled || inner.locked {
+                return Ok(());
+            }
         }
         let flags = flags_from_settings(settings).await?;
         let go = match trigger {
@@ -473,6 +545,7 @@ impl LockService {
         settings: &SettingsStore,
         patch: Map<String, Value>,
     ) -> Result<LockStatus, IpcError> {
+        self.require_unlocked()?;
         let mut flags = flags_from_settings(settings).await?;
         flags.merge_patch(&patch);
         settings.set(json!({ "security": flags.to_json() })).await?;
@@ -483,7 +556,7 @@ impl LockService {
     /// Windows Hello / OS consent.
     ///
     /// - `unlock`: clear the lock after verify (lock screen).
-    /// - locked + not unlock: set `os_bypass` for Forgot → `lock_set_pin`.
+    /// - still locked, and the call started locked: arm Forgot → `lock_set_pin` for `BYPASS_TTL_MS`.
     /// - unlocked + not unlock: probe only (Settings → Try Windows Hello).
     pub async fn os_verify(
         &self,
@@ -499,18 +572,18 @@ impl LockService {
                     reason: Some("Passkey / Windows Hello is turned off in Settings.".into()),
                 });
             }
-            let enabled = keychain::get(KEYCHAIN_REF).await?.is_some();
+            let enabled = self.inner.lock().expect("lock poisoned").enabled;
             if !enabled {
                 return Err(IpcError::new("lock_off", "App lock is off"));
             }
         }
 
-        let locked = self.inner.lock().expect("lock poisoned").locked;
+        let locked_at_start = self.inner.lock().expect("lock poisoned").locked;
         // Unlock button: Hello only (PIN is the other path). Forgot / Settings probe: CredUI fallback.
         let password_fallback = !unlock;
         let message = if unlock {
             "Unlock Enten".to_string()
-        } else if locked {
+        } else if locked_at_start {
             "Confirm it's you to reset your Enten PIN".to_string()
         } else {
             "Verify it's you for Enten".to_string()
@@ -534,16 +607,23 @@ impl LockService {
             });
         };
 
+        // After the dialog: take the same permit as a PIN guess so a wrong try cannot
+        // rewrite the counter once Hello has cleared it.
+        let _flight = self.verify.clone().lock_owned().await;
         if unlock {
+            self.write_cleared_tries().await?;
             {
                 let mut inner = self.inner.lock().expect("lock poisoned");
-                Self::write_cleared_tries(&self.path, &mut inner)?;
                 inner.locked = false;
-                inner.os_bypass = false;
+                inner.os_bypass_until_ms = None;
             }
             Self::emit_changed(app, false);
-        } else if locked {
-            self.inner.lock().expect("lock poisoned").os_bypass = true;
+        } else {
+            let mut inner = self.inner.lock().expect("lock poisoned");
+            // A PIN unlock during the dialog, or a Settings probe, must not arm a reset.
+            if locked_at_start && inner.locked {
+                inner.os_bypass_until_ms = Some(now_ms().saturating_add(BYPASS_TTL_MS));
+            }
         }
         Ok(OsVerifyResult {
             ok: true,
@@ -553,6 +633,11 @@ impl LockService {
 
     async fn verify_or_fail(&self, pin: &str) -> Result<(), IpcError> {
         let _flight = self.verify.clone().lock_owned().await;
+        self.verify_while_held(pin).await
+    }
+
+    /// Caller holds `verify` for the whole mutation that follows a successful guess.
+    async fn verify_while_held(&self, pin: &str) -> Result<(), IpcError> {
         {
             let inner = self.inner.lock().expect("lock poisoned");
             let wait = Self::wait_remaining_s(&inner.file);
@@ -568,16 +653,19 @@ impl LockService {
         if ok {
             return Ok(());
         }
-        let mut inner = self.inner.lock().expect("lock poisoned");
-        let previous = inner.file.clone();
-        inner.file.wrong_tries = inner.file.wrong_tries.saturating_add(1);
-        let tries = inner.file.wrong_tries;
-        let wait = wait_secs_for_try(tries);
-        if wait > 0 {
-            inner.file.wait_until_ms = Some(now_ms() + wait * 1000);
-        }
-        if let Err(e) = Self::persist(&self.path, &inner.file) {
-            inner.file = previous;
+        let (previous, snapshot, tries, wait) = {
+            let mut inner = self.inner.lock().expect("lock poisoned");
+            let previous = inner.file.clone();
+            inner.file.wrong_tries = inner.file.wrong_tries.saturating_add(1);
+            let tries = inner.file.wrong_tries;
+            let wait = wait_secs_for_try(tries);
+            if wait > 0 {
+                inner.file.wait_until_ms = Some(now_ms() + wait * 1000);
+            }
+            (previous, inner.file.clone(), tries, wait)
+        };
+        if let Err(e) = Self::persist_blocking(&self.path, &snapshot).await {
+            self.inner.lock().expect("lock poisoned").file = previous;
             return Err(e);
         }
         let tries_left = 5u32.saturating_sub(tries);
@@ -597,11 +685,18 @@ pub struct OsVerifyResult {
     pub reason: Option<String>,
 }
 
-fn read_lock_file(path: &Path) -> Result<LockFile, IpcError> {
+/// `(file, missing)`. A file that does not parse is missing: same recovery as a deleted `lock.json`.
+fn load_lock_file(path: &Path) -> Result<(LockFile, bool), IpcError> {
     match std::fs::read_to_string(path) {
-        Ok(text) => serde_json::from_str(&text).map_err(|e| IpcError::new("io", e.to_string())),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(LockFile::default()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok((LockFile::default(), true)),
         Err(e) => Err(IpcError::new("io", e.to_string())),
+        Ok(text) => match serde_json::from_str::<LockFile>(&text) {
+            Ok(file) => Ok((file, false)),
+            Err(e) => {
+                tracing::warn!(error = %e, "lock.json is unreadable; treating it as missing");
+                Ok((LockFile::default(), true))
+            }
+        },
     }
 }
 
@@ -622,14 +717,24 @@ pub async fn flags_secure_screen(settings: &SettingsStore) -> Result<bool, IpcEr
     Ok(flags_from_settings(settings).await?.secure_screen)
 }
 
+/// Search, torrent, and intake pushes stay off the locked webview.
+/// No `LockService` (unit tests, before setup) still emits.
+pub fn library_events_allowed(app: &AppHandle) -> bool {
+    match app.try_state::<LockService>() {
+        Some(lock) => lock.require_unlocked().is_ok(),
+        None => true,
+    }
+}
+
 // —— Commands ———————————————————————————————————————————————————————————————
 
 #[tauri::command]
 pub async fn lock_status(
+    app: AppHandle,
     lock: State<'_, LockService>,
     settings: State<'_, SettingsStore>,
 ) -> Result<LockStatus, IpcError> {
-    lock.status(&settings).await
+    lock.status(&app, &settings).await
 }
 
 #[tauri::command]
@@ -703,6 +808,12 @@ pub async fn lock_os_verify(
         .await
 }
 
+#[tauri::command]
+pub async fn lock_clear_bypass(lock: State<'_, LockService>) -> Result<(), IpcError> {
+    lock.clear_bypass().await;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -747,8 +858,9 @@ mod tests {
             path: path.clone(),
             inner: Mutex::new(Inner {
                 locked: false,
+                enabled: true,
                 file: LockFile::default(),
-                os_bypass: false,
+                os_bypass_until_ms: None,
             }),
             verify: Arc::new(tokio::sync::Mutex::new(())),
         };

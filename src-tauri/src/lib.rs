@@ -98,6 +98,7 @@ pub fn run() {
             lock::lock_now,
             lock::lock_set_flags,
             lock::lock_os_verify,
+            lock::lock_clear_bypass,
         ])
         .setup(|app| {
             let dir = app.path().app_data_dir()?;

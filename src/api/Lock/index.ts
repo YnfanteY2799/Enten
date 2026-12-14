@@ -47,3 +47,8 @@ export function lockSetFlags(patch: LockFlags): Promise<LockStatus> {
 export function lockOsVerify(unlock = false): Promise<OsVerifyResult> {
 	return invoke<OsVerifyResult>("lock_os_verify", { unlock });
 }
+
+/** Drop a Forgot-PIN bypass. Back on the lock screen calls this so `lock_set_pin` needs the old PIN again. */
+export function lockClearBypass(): Promise<void> {
+	return invoke<void>("lock_clear_bypass");
+}
