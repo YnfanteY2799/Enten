@@ -78,9 +78,12 @@ export const RAIL_CHILD_DOT = "pointer-events-none absolute bottom-1 left-1/2 si
 
 export const CHILD_ITEM_HOVER = "hover:bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)] hover:text-foreground";
 
-/** Active pill on a child row: same fill as the hashira wash, with a radius sized to the 36px child row. */
+/**
+ * Active pill on a child row: a soft, low-contrast fill with no outline, 8px radius, sized to the 32px row.
+ * Dark gets only a faint top edge so the pill reads against the dark glass; the parent wash keeps its brighter edge.
+ */
 export const CHILD_WASH =
-	"pointer-events-none absolute top-0 left-0 z-0 h-8 rounded-md bg-[color-mix(in_oklab,var(--foreground)_6.5%,transparent)] shadow-[inset_0_1px_0_color-mix(in_oklab,white_16%,transparent)] dark:bg-[color-mix(in_oklab,var(--foreground)_9%,transparent)]";
+	"pointer-events-none absolute top-0 left-0 z-0 h-8 rounded-md bg-[color-mix(in_oklab,var(--foreground)_5.5%,transparent)] dark:bg-[color-mix(in_oklab,var(--foreground)_7%,transparent)] dark:shadow-[inset_0_1px_0_color-mix(in_oklab,white_4%,transparent)]";
 
 /** Active row fill, shared by the hashira wash and the collapsed Home tile. */
 export const NAV_ITEM_TILE =
