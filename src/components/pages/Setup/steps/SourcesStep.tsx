@@ -1,42 +1,22 @@
-import {
-	readSetupDraft,
-	writeSetupDraft,
-	type SetupSourcesChoice,
-} from "@/components/pages/Setup/utils/setup.ts";
-import { readMode } from "@/components/providers/MainAppProvider/utils/layoutMode.ts";
-import LegalNote from "@/components/pages/Sources/parts/LegalNote.tsx";
-import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
-import Button from "@/components/ui/animated/form/button/index.tsx";
-import Input from "@/components/ui/animated/form/input/index.tsx";
 import { CheckIcon, FloppyDiskIcon, GlobeHemisphereEastIcon, LinkSimpleIcon, SkipForwardIcon } from "@phosphor-icons/react";
-import { isTauriRuntime, cn } from "@/utils/functions/helpers.ts";
+import { readSetupDraft, writeSetupDraft, type SetupSourcesChoice } from "@/components/pages/Setup/utils/setup.ts";
+import { readMode } from "@/components/providers/MainAppProvider/utils/layoutMode.ts";
+import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
+import LegalNote from "@/components/pages/Sources/parts/LegalNote.tsx";
+import Button from "@/components/ui/animated/form/button/index.tsx";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
-import { open } from "@tauri-apps/plugin-dialog";
+import Input from "@/components/ui/animated/form/input/index.tsx";
+import { isTauriRuntime, cn } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { invoke } from "@tauri-apps/api/core";
 import { useState, type ReactNode } from "react";
+import { open } from "@tauri-apps/plugin-dialog";
+import { invoke } from "@tauri-apps/api/core";
 
-type SourcesStepProps = {
-	/** Deep link from Welcome "Import my list" (`?src=mihon`). */
-	initialChoice?: SetupSourcesChoice;
-};
-
-type ChoiceOption = {
-	value: SetupSourcesChoice;
-	mark: string;
-	titleKey: string;
-	bodyKey: string;
-	Icon: typeof GlobeHemisphereEastIcon;
-};
-
+type ChoiceOption = { mark: string; bodyKey: string; titleKey: string; value: SetupSourcesChoice; Icon: typeof GlobeHemisphereEastIcon };
+type TestResult = { ok: boolean; itemCount: number; latencyMs: number; note?: string | null };
+/** Deep link from Welcome "Import my list" (`?src=mihon`). */
+type SourcesStepProps = { initialChoice?: SetupSourcesChoice };
 type FeedType = "rss" | "torznab";
-
-type TestResult = {
-	ok: boolean;
-	itemCount: number;
-	latencyMs: number;
-	note?: string | null;
-};
 
 type RepoResult = {
 	name: string;
@@ -45,34 +25,10 @@ type RepoResult = {
 };
 
 const CHOICES: ReadonlyArray<ChoiceOption> = [
-	{
-		value: "repo",
-		mark: "庫",
-		titleKey: "setup.sources.repo",
-		bodyKey: "setup.sources.repoBody",
-		Icon: GlobeHemisphereEastIcon,
-	},
-	{
-		value: "feed",
-		mark: "線",
-		titleKey: "setup.sources.feed",
-		bodyKey: "setup.sources.feedBody",
-		Icon: LinkSimpleIcon,
-	},
-	{
-		value: "mihon",
-		mark: "移",
-		titleKey: "setup.sources.mihon",
-		bodyKey: "setup.sources.mihonBody",
-		Icon: FloppyDiskIcon,
-	},
-	{
-		value: "skip",
-		mark: "後",
-		titleKey: "setup.sources.skip",
-		bodyKey: "setup.sources.skipBody",
-		Icon: SkipForwardIcon,
-	},
+	{ value: "repo", mark: "庫", titleKey: "setup.sources.repo", bodyKey: "setup.sources.repoBody", Icon: GlobeHemisphereEastIcon },
+	{ value: "feed", mark: "線", titleKey: "setup.sources.feed", bodyKey: "setup.sources.feedBody", Icon: LinkSimpleIcon },
+	{ value: "mihon", mark: "移", titleKey: "setup.sources.mihon", bodyKey: "setup.sources.mihonBody", Icon: FloppyDiskIcon },
+	{ value: "skip", mark: "後", titleKey: "setup.sources.skip", bodyKey: "setup.sources.skipBody", Icon: SkipForwardIcon },
 ];
 
 function ipcCode(cause: unknown): string | null {
@@ -106,16 +62,16 @@ function ipcMessage(cause: unknown, fallback: string): string {
 export default function SourcesStep({ initialChoice }: SourcesStepProps): ReactNode {
 	// State
 	const [choice, setChoice] = useState<SetupSourcesChoice>(() => readSetupDraft().sourcesChoice ?? initialChoice ?? "skip");
-	const [repoUrl, setRepoUrl] = useState<string>("");
-	const [feedUrl, setFeedUrl] = useState<string>("");
-	const [feedType, setFeedType] = useState<FeedType>("rss");
 	const [busy, setBusy] = useState<"repo" | "test" | "add" | "mihon" | null>(null);
-	const [error, setError] = useState<string | null>(null);
+	const [unsignedPrompt, setUnsignedPrompt] = useState<boolean>(false);
 	const [repoAdded, setRepoAdded] = useState<RepoResult | null>(null);
 	const [feedTest, setFeedTest] = useState<TestResult | null>(null);
-	const [feedAdded, setFeedAdded] = useState<boolean>(false);
-	const [unsignedPrompt, setUnsignedPrompt] = useState<boolean>(false);
 	const [mihonNote, setMihonNote] = useState<string | null>(null);
+	const [feedAdded, setFeedAdded] = useState<boolean>(false);
+	const [feedType, setFeedType] = useState<FeedType>("rss");
+	const [error, setError] = useState<string | null>(null);
+	const [repoUrl, setRepoUrl] = useState<string>("");
+	const [feedUrl, setFeedUrl] = useState<string>("");
 
 	// Hooks
 	const t = useT();
@@ -127,14 +83,7 @@ export default function SourcesStep({ initialChoice }: SourcesStepProps): ReactN
 		setError(null);
 		writeSetupDraft({
 			sourcesChoice: next,
-			sourcesSummary:
-				next === "skip"
-					? "skip"
-					: next === "repo" && repoAdded
-						? `repo:${repoAdded.name}`
-						: next === "feed" && feedAdded
-							? "feed"
-							: next,
+			sourcesSummary: next === "skip" ? "skip" : next === "repo" && repoAdded ? `repo:${repoAdded.name}` : next === "feed" && feedAdded ? "feed" : next,
 		});
 	}
 
@@ -270,7 +219,10 @@ export default function SourcesStep({ initialChoice }: SourcesStepProps): ReactN
 								onChange={(): void => pickChoice(option.value)}
 								className="sr-only"
 							/>
-							<span aria-hidden className="pointer-events-none absolute -right-1 -bottom-3 font-heading text-[3.75rem] leading-none font-bold text-foreground/6 select-none">
+							<span
+								aria-hidden
+								className="pointer-events-none absolute -right-1 -bottom-3 font-heading text-[3.75rem] leading-none font-bold text-foreground/6 select-none"
+							>
 								{option.mark}
 							</span>
 							<AnimatePresence initial={false}>

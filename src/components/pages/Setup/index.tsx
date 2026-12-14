@@ -10,31 +10,35 @@ import LookStep from "@/components/pages/Setup/steps/LookStep.tsx";
 import LockStep from "@/components/pages/Setup/steps/LockStep.tsx";
 import SourcesStep from "@/components/pages/Setup/steps/SourcesStep.tsx";
 import WatchingSafetyStep from "@/components/pages/Setup/steps/WatchingSafetyStep.tsx";
+import ScreensStep from "@/components/pages/Setup/steps/ScreensStep.tsx";
+import ReadyStep from "@/components/pages/Setup/steps/ReadyStep.tsx";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { useNavigate, useSearchParams } from "react-router";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import {
-	clearSetupDraft,
+	commitSetupFinish,
 	parseSetupStep,
 	parseSourcesChoice,
 	SETUP_FOLDERS_STEP,
 	SETUP_LAST_STEP,
 	SETUP_LOCK_STEP,
 	SETUP_LOOK_STEP,
+	SETUP_READY_STEP,
 	SETUP_SOURCES_STEP,
 	SETUP_WATCHING_STEP,
+	SETUP_SCREENS_STEP,
 	SETUP_STEP_COUNT,
 	SETUP_STEP_REDUCED,
 	SETUP_STEP_VARIANTS,
 	writeSetupDone,
 	writeSetupDraft,
+	clearSetupDraft,
 } from "@/components/pages/Setup/utils/setup.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 
 /**
- * First-run Setup: night pond + card + stepper. Steps 0–6 are Welcome / Mode /
- * Folders / Look / Lock / Sources / Watching & safety; later bodies stay stubs until built.
+ * First-run Setup: night pond + card + stepper for all nine F16 / F159 steps.
  *
  * Trap: Continue is a plain `type="button"` (F16 / RC-10 — no form submit).
  * Pond `safeArea` stays static — live card measure would re-layout the pond every height spring frame.
@@ -52,6 +56,7 @@ export default function SetupPage(): ReactNode {
 
 	// State
 	const [lockReady, setLockReady] = useState<boolean>(true);
+	const [finishing, setFinishing] = useState<boolean>(false);
 
 	// Hooks
 	const t = useT();
@@ -64,14 +69,21 @@ export default function SetupPage(): ReactNode {
 	const sourcesChoice = parseSourcesChoice(searchParams.get("src"));
 	const variants = reduce ? SETUP_STEP_REDUCED : SETUP_STEP_VARIANTS;
 	const isLast = step >= SETUP_LAST_STEP;
-	const continueBlocked = step === SETUP_LOCK_STEP && !lockReady;
+	const continueBlocked = (step === SETUP_LOCK_STEP && !lockReady) || finishing;
 
 	// Memoized Functions
 	const finish = useCallback((): void => {
-		clearSetupDraft();
-		writeSetupDone(true);
-		void navigate("/", { replace: true });
-	}, [navigate]);
+		if (finishing) return;
+		setFinishing(true);
+		void commitSetupFinish()
+			.catch(() => {
+				writeSetupDone(true);
+				clearSetupDraft();
+			})
+			.finally(() => {
+				void navigate("/", { replace: true });
+			});
+	}, [finishing, navigate]);
 
 	const setStep = useCallback(
 		(next: number): void => {
@@ -145,6 +157,10 @@ export default function SetupPage(): ReactNode {
 				return t("setup.sources.title");
 			case 6:
 				return t("setup.watching.title");
+			case 7:
+				return t("setup.screens.title");
+			case 8:
+				return t("setup.ready.title");
 			default:
 				return t("setup.stubTitle", { step: active + 1, count: SETUP_STEP_COUNT });
 		}
@@ -173,7 +189,11 @@ export default function SetupPage(): ReactNode {
 					className={cn(
 						"flex w-full flex-col gap-6 rounded-[28px] border border-border/60 bg-card p-6 shadow-2xl sm:p-8",
 						"transition-[max-width] duration-300 ease-out",
-						step === SETUP_LOOK_STEP ? "max-w-180" : step === SETUP_WATCHING_STEP ? "max-w-150" : "max-w-135",
+						step === SETUP_LOOK_STEP || step === SETUP_SCREENS_STEP
+							? "max-w-180"
+							: step === SETUP_WATCHING_STEP
+								? "max-w-150"
+								: "max-w-135",
 					)}
 				>
 					<SetupProgress step={step} count={SETUP_STEP_COUNT} label={t("setup.progress")} />
@@ -204,6 +224,10 @@ export default function SetupPage(): ReactNode {
 									<SourcesStep initialChoice={sourcesChoice} />
 								) : step === SETUP_WATCHING_STEP ? (
 									<WatchingSafetyStep />
+								) : step === SETUP_SCREENS_STEP ? (
+									<ScreensStep />
+								) : step === SETUP_READY_STEP ? (
+									<ReadyStep onJump={setStep} />
 								) : (
 									<>
 										<p className="font-heading text-2xl font-semibold tracking-tight">{stepLabelFor(step)}</p>
@@ -225,7 +249,7 @@ export default function SetupPage(): ReactNode {
 								{t("setup.back")}
 							</Button>
 							<Button type="button" className="min-w-0 flex-1 justify-center" disabled={continueBlocked} onClick={goForward}>
-								{isLast ? t("setup.open") : t("setup.continue")}
+								{isLast ? (finishing ? t("setup.ready.opening") : t("setup.open")) : t("setup.continue")}
 								{!isLast && <DirectionalCaret dir="right" size="xs" noAnimation />}
 							</Button>
 						</div>

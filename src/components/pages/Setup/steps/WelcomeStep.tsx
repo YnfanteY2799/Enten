@@ -122,13 +122,13 @@ export default function WelcomeStep({ onRestored, onImportList }: WelcomeStepPro
 
 			<div className="flex flex-col gap-2">
 				<input
-					ref={restoreInputRef}
 					type="file"
-					accept=".enten-backup,.tachibk,.zip"
-					className="sr-only"
 					tabIndex={-1}
-					aria-label={t("setup.welcome.restoreAction")}
+					className="sr-only"
+					ref={restoreInputRef}
 					onChange={onRestoreFile}
+					accept=".enten-backup,.tachibk,.zip"
+					aria-label={t("setup.welcome.restoreAction")}
 				/>
 				<button
 					type="button"

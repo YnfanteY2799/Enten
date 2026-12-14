@@ -26,10 +26,7 @@ function readWatchingFromSettings(raw: Record<string, unknown> | null): SetupWat
 	const party = raw?.party && typeof raw.party === "object" ? (raw.party as Record<string, unknown>) : {};
 	const safety = raw?.safety && typeof raw.safety === "object" ? (raw.safety as Record<string, unknown>) : {};
 	return {
-		streamWhileDownloading:
-			typeof player.streamWhileDownloading === "boolean"
-				? player.streamWhileDownloading
-				: SETUP_WATCHING_DEFAULTS.streamWhileDownloading,
+		streamWhileDownloading: typeof player.streamWhileDownloading === "boolean" ? player.streamWhileDownloading : SETUP_WATCHING_DEFAULTS.streamWhileDownloading,
 		streamSafety: isStreamSafety(player.streamSafety) ? player.streamSafety : SETUP_WATCHING_DEFAULTS.streamSafety,
 		scanEnabled: typeof safety.scanEnabled === "boolean" ? safety.scanEnabled : SETUP_WATCHING_DEFAULTS.scanEnabled,
 		partyEnabled: typeof party.enabled === "boolean" ? party.enabled : SETUP_WATCHING_DEFAULTS.partyEnabled,
@@ -39,15 +36,9 @@ function readWatchingFromSettings(raw: Record<string, unknown> | null): SetupWat
 
 function patchWatchingSettings(next: SetupWatching): void {
 	syncSettingsPatch({
-		player: {
-			streamWhileDownloading: next.streamWhileDownloading,
-			streamSafety: next.streamSafety,
-		},
+		player: { streamWhileDownloading: next.streamWhileDownloading, streamSafety: next.streamSafety },
+		party: { enabled: next.partyEnabled, network: next.partyNetwork },
 		safety: { scanEnabled: next.scanEnabled },
-		party: {
-			enabled: next.partyEnabled,
-			network: next.partyNetwork,
-		},
 	});
 }
 
@@ -108,8 +99,8 @@ export default function WatchingSafetyStep(): ReactNode {
 				<SettingRow title={t("setup.watching.stream")} hint={t("setup.watching.streamHint")}>
 					<Switch
 						disabled={!ready}
-						checked={watching.streamWhileDownloading}
 						ariaLabel={t("setup.watching.stream")}
+						checked={watching.streamWhileDownloading}
 						onCheckedChange={(next): void => persist({ streamWhileDownloading: next })}
 					/>
 				</SettingRow>

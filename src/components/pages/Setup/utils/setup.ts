@@ -25,6 +25,12 @@ export const SETUP_SOURCES_STEP = 5;
 /** Watching & safety step index (F159). */
 export const SETUP_WATCHING_STEP = 6;
 
+/** Your screens step index (F159). */
+export const SETUP_SCREENS_STEP = 7;
+
+/** Ready / All set step index (F16 / F159). */
+export const SETUP_READY_STEP = 8;
+
 export type SetupFolders = { anime: string; manga: string };
 
 export type SetupLook = { base: Theme; palette: EntenPalette; oled?: boolean };
@@ -55,6 +61,32 @@ export const SETUP_WATCHING_DEFAULTS: SetupWatching = {
 	partyNetwork: "lan",
 };
 
+export type SetupBlurLevel = "small" | "medium" | "high";
+
+export type SetupLibraryView = "grid" | "list" | "compact";
+
+export type SetupCardStyle = "poster" | "spine" | "banner" | "info" | "minimal";
+
+export type SetupFollowingView = "upcoming" | "week" | "month";
+
+/** Schema defaults for Your screens — Continue with no edits keeps these. */
+export type SetupScreens = {
+	blurLevel: SetupBlurLevel;
+	libraryView: SetupLibraryView;
+	/** Card style for the active mode; the other mode keeps its schema default. */
+	cardStyle: SetupCardStyle;
+	followingView: SetupFollowingView;
+	syncAniList: boolean;
+};
+
+export const SETUP_SCREENS_DEFAULTS: SetupScreens = {
+	blurLevel: "high",
+	libraryView: "grid",
+	cardStyle: "poster",
+	followingView: "upcoming",
+	syncAniList: true,
+};
+
 /** Parse `?src=` from Welcome "Import my list" (and future deep links). */
 export function parseSourcesChoice(raw: string | null): SetupSourcesChoice | undefined {
 	if (raw === "repo" || raw === "feed" || raw === "mihon" || raw === "skip") return raw;
@@ -71,6 +103,7 @@ export type SetupDraft = {
 	/** One-line summary for the Ready step. */
 	sourcesSummary?: string;
 	watching?: SetupWatching;
+	screens?: SetupScreens;
 };
 
 const DRAFT_KEY = "enten.setup.draft";
@@ -206,6 +239,27 @@ export function commitSetupFolders(): SetupFolders | null {
 	writeSetupDraft({ folders });
 	syncSettingsPatch({ folders });
 	return folders;
+}
+
+/**
+ * Last-mile Setup writes before Home. Folders fill empty paths; PIN goes to
+ * `lock_set_pin` when that command exists (M06b Rust lock).
+ *
+ * ponytail: lock_set_pin is not in the binary yet — invoke fails closed and Setup still finishes.
+ */
+export async function commitSetupFinish(): Promise<void> {
+	commitSetupFolders();
+	const draft = readSetupDraft();
+	const pin = getSetupPinMemory();
+	if (draft.lockMethod === "pin" && pin) {
+		try {
+			await invoke("lock_set_pin", { pin });
+		} catch {
+			/* lock module lands with the rest of M06b */
+		}
+	}
+	writeSetupDone(true);
+	clearSetupDraft();
 }
 
 /** Translate + opacity only — no blur / scale / shadow (D-46 / D-54). */
