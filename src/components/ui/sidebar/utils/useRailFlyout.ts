@@ -14,6 +14,8 @@ type Options = {
 	activeChildId?: string;
 	/** Open parents; their children join the arrow-key order while expanded. */
 	openIds: ReadonlyArray<string>;
+	/** Opens or closes a parent's child rows (ArrowRight / ArrowLeft while expanded). */
+	onOpenChange: (id: string, open: boolean) => void;
 	reduce: boolean;
 };
 
@@ -37,7 +39,7 @@ type RailFlyoutApi = {
  * First open waits `MS.firstFlyoutDelay`; a short "train" window lets
  * adjacent icons open immediately so a fast swipe across the rail feels connected.
  */
-export default function useRailFlyout({ items, collapsed, reduce, activeId, activeChildId, openIds }: Options): RailFlyoutApi {
+export default function useRailFlyout({ items, collapsed, reduce, activeId, activeChildId, openIds, onOpenChange }: Options): RailFlyoutApi {
 	// Refs
 	const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 	const openTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -128,6 +130,23 @@ export default function useRailFlyout({ items, collapsed, reduce, activeId, acti
 		focusItem(order[(order.indexOf(from) + dir + order.length) % order.length]);
 	}
 
+	/** Expanded tree keys: Right opens a group, then steps into its first child; Left steps back to the parent, then closes it. */
+	function onTreeKey(id: string, key: "ArrowRight" | "ArrowLeft"): boolean {
+		const item = items.find((entry) => entry.id === id);
+		const first = item?.children?.[0];
+		if (key === "ArrowRight") {
+			if (!item || !first) return false;
+			if (openIds.includes(id)) focusItem(first.id);
+			else onOpenChange(id, true);
+			return true;
+		}
+		const parent = parentOf(items, id);
+		if (parent) focusItem(parent.id);
+		else if (openIds.includes(id)) onOpenChange(id, false);
+		else return false;
+		return true;
+	}
+
 	function onItemKey(id: string): (e: KeyboardEvent<HTMLAnchorElement>) => void {
 		return (e: KeyboardEvent<HTMLAnchorElement>): void => {
 			if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -142,6 +161,8 @@ export default function useRailFlyout({ items, collapsed, reduce, activeId, acti
 			} else if (e.key === "ArrowRight" && collapsed) {
 				e.preventDefault();
 				openFlyout(id, true);
+			} else if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && !collapsed) {
+				if (onTreeKey(id, e.key)) e.preventDefault();
 			} else if (e.key === "Escape") {
 				setFlyout(null);
 			}

@@ -94,7 +94,7 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 
 	// Dependant Hooks
 	const season = useSeason(new Date(), hemisphere, scene, palette);
-	const rail = useRailFlyout({ items, collapsed: railReady, reduce, activeId, activeChildId, openIds });
+	const rail = useRailFlyout({ items, collapsed: railReady, reduce, activeId, activeChildId, openIds, onOpenChange });
 
 	// Constants (derived)
 	// ponytail: start loading the flyout chunk when the rail starts collapsing; the width spring covers the fetch.
