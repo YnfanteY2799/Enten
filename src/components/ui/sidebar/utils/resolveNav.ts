@@ -1,6 +1,17 @@
-import type { NavItemDef, SidebarData, SidebarItemDef } from "./utils.ts";
+import type { NavBadgeSource, NavItemDef, SidebarData, SidebarItemDef } from "./utils.ts";
+import type { ReactNode } from "react";
 
-/** Turn the declared nav into sidebar rows: badge functions run against the live sidebar data. */
+function resolveBadge(badge: NavBadgeSource | undefined, data: SidebarData): ReactNode {
+	return typeof badge === "function" ? badge(data) : badge;
+}
+
+/** Turn the declared nav into sidebar rows: badge functions (items and children) run against the live sidebar data. */
 export function resolveNav(nav: ReadonlyArray<NavItemDef>, data: SidebarData): Array<SidebarItemDef> {
-	return nav.map((item): SidebarItemDef => ({ ...item, badge: typeof item.badge === "function" ? item.badge(data) : item.badge }));
+	return nav.map(
+		(item): SidebarItemDef => ({
+			...item,
+			badge: resolveBadge(item.badge, data),
+			children: item.children?.map((child) => ({ ...child, badge: resolveBadge(child.badge, data) })),
+		}),
+	);
 }

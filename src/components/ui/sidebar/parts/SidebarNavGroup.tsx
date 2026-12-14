@@ -1,10 +1,11 @@
 import { HASHIRA_BAR, HASHIRA_DROP, HASHIRA_DROP_LAG, HASHIRA_WASH, NAV_GOO, NAV_GROUP } from "../utils/chrome.ts";
 import { m, useMotionValue, useReducedMotion, useTransform } from "motion/react";
-import { useEffect, type ReactNode, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useRef, type ReactNode, type KeyboardEvent, type RefObject } from "react";
 import { useCollapseMotion } from "../utils/useCollapseMotion.ts";
 import { DURATION, EASE_IN_OUT } from "../utils/motion.ts";
 import { cn } from "@/utils/functions/helpers.ts";
-import SidebarItem from "./SidebarItem.tsx";
+import SidebarNavEntry from "./SidebarNavEntry.tsx";
+import { offsetWithin } from "../utils/navTree.ts";
 import GooFilter from "./GooFilter.tsx";
 
 import type { SidebarItemDef } from "../utils/utils.ts";
@@ -16,6 +17,9 @@ type SidebarNavGroupProps = {
 	gooId: string;
 	focusId: string;
 	activeId: string;
+	activeChildId?: string;
+	openIds: ReadonlyArray<string>;
+	onOpenChange: (id: string, open: boolean) => void;
 	collapsed: boolean;
 	indexOffset?: number;
 	closeFlyout: () => void;
@@ -35,7 +39,8 @@ type SidebarNavGroupProps = {
  * Trap: goo is applied only to the small ink droplet, never the wash, so the
  * active pill stays light. Wash opacity follows collapse progress (rail uses the
  * item tile instead). Measure the active row live during the spring — freezing
- * until settle left the pill on the old tile size.
+ * until settle left the pill on the old tile size. With an open child group the wash
+ * moves onto the active child while the bar and drop stay on the parent row.
  *
  * @example
  * ```tsx
@@ -57,11 +62,17 @@ export default function SidebarNavGroup(props: SidebarNavGroupProps): ReactNode 
 		onItemKey,
 		collapsed,
 		activeId,
+		activeChildId,
+		openIds,
+		onOpenChange,
 		focusId,
 		gooId,
 		group,
 		name,
 	} = props;
+
+	// Refs
+	const rootRef = useRef<HTMLDivElement>(null);
 
 	// Hooks
 	const reduce = Boolean(useReducedMotion());
@@ -74,21 +85,28 @@ export default function SidebarNavGroup(props: SidebarNavGroupProps): ReactNode 
 	const washY = useMotionValue<number>(0);
 	const washW = useMotionValue<number>(0);
 	const washH = useMotionValue<number>(0);
+	const barY = useMotionValue<number>(0);
 
 	// Constants
 	const index = group.findIndex((item) => item.id === activeId);
+	const childShown =
+		activeChildId !== undefined && !collapsed && openIds.includes(activeId) && group[index]?.children?.some((child) => child.id === activeChildId) === true;
+	const washId = childShown && activeChildId !== undefined ? activeChildId : activeId;
 	const filterId = `enten-goo-nav-${name}-${gooId}`;
 
 	// Functions
 	function measureWash(): (() => void) | undefined {
 		function apply(): void {
-			const el = index < 0 ? undefined : itemRefs.current.get(activeId);
-			if (!el) return;
+			const parent = index < 0 ? undefined : itemRefs.current.get(activeId);
+			if (!parent) return;
+			const el = itemRefs.current.get(washId) ?? parent;
+			const at = offsetWithin(el, rootRef.current);
 			// Track the active row live — `collapsed` flips immediately, so offset*
 			// already matches tile vs full row. Skipping while settling left the
 			// wash stuck on the rail tile until the spring finished.
-			washX.set(el.offsetLeft);
-			washY.set(el.offsetTop);
+			barY.set(offsetWithin(parent, rootRef.current).y);
+			washX.set(at.x);
+			washY.set(at.y);
 			washW.set(el.offsetWidth);
 			washH.set(el.offsetHeight);
 		}
@@ -103,18 +121,22 @@ export default function SidebarNavGroup(props: SidebarNavGroupProps): ReactNode 
 		}
 		const unsubWidth = width.on("change", schedule);
 		const unsubProgress = progress.on("change", schedule);
+		// Child groups open by animating height, which moves every row below them.
+		const resize = new ResizeObserver(schedule);
+		if (rootRef.current) resize.observe(rootRef.current);
 		return (): void => {
 			unsubWidth();
 			unsubProgress();
+			resize.disconnect();
 			if (frame !== 0) cancelAnimationFrame(frame);
 		};
 	}
 
 	// Effects
-	useEffect(measureWash, [width, progress, activeId, index, itemRefs, washX, washY, washW, washH]);
+	useEffect(measureWash, [width, progress, activeId, washId, index, itemRefs, washX, washY, washW, washH, barY]);
 
 	return (
-		<div className={NAV_GROUP}>
+		<div ref={rootRef} className={NAV_GROUP}>
 			{!reduce && <GooFilter id={filterId} blur={3.5} />}
 			{index >= 0 && (
 				<m.div className="pointer-events-none absolute inset-0 z-0" aria-hidden {...hashiraEnter}>
@@ -123,11 +145,11 @@ export default function SidebarNavGroup(props: SidebarNavGroupProps): ReactNode 
 							<m.span
 								initial={false}
 								className={cn(HASHIRA_DROP_LAG, dense && "top-4")}
-								style={{ y: washY, opacity: barOpacity }}
+								style={{ y: barY, opacity: barOpacity }}
 								transition={{ duration: DURATION.gooLag, ease: EASE_IN_OUT }}
 							/>
 						)}
-						<m.span initial={false} style={{ y: washY, opacity: barOpacity }} className={cn(HASHIRA_DROP, dense && "top-4")} />
+						<m.span initial={false} style={{ y: barY, opacity: barOpacity }} className={cn(HASHIRA_DROP, dense && "top-4")} />
 					</div>
 					<m.span
 						initial={false}
@@ -135,26 +157,27 @@ export default function SidebarNavGroup(props: SidebarNavGroupProps): ReactNode 
 						style={{ x: washX, y: washY, width: washW, height: washH, opacity: washOpacity }}
 						transition={reduce ? { duration: 0 } : { duration: DURATION.goo, ease: EASE_IN_OUT }}
 					/>
-					<m.span initial={false} style={{ y: washY, opacity: barOpacity }} className={cn(HASHIRA_BAR, dense && "top-2")} />
+					<m.span initial={false} style={{ y: barY, opacity: barOpacity }} className={cn(HASHIRA_BAR, dense && "top-2")} />
 				</m.div>
 			)}
 			{group.map((item, i) => (
-				<SidebarItem
+				<SidebarNavEntry
 					item={item}
 					key={item.id}
 					dense={dense}
+					focusId={focusId}
 					collapsed={collapsed}
+					onItemKey={onItemKey}
+					openFlyout={openFlyout}
+					setFocusId={setFocusId}
+					setItemRef={setItemRef}
+					closeFlyout={closeFlyout}
+					onHoverOpen={onHoverOpen}
+					onOpenChange={onOpenChange}
+					activeChildId={activeChildId}
 					enterIndex={indexOffset + i}
 					active={activeId === item.id}
-					tabIndex={focusId === item.id ? 0 : -1}
-					onCloseFlyout={(): void => closeFlyout()}
-					onOpenFlyout={(): void => onHoverOpen(item.id)}
-					itemRef={(el: HTMLAnchorElement | null): void => setItemRef(item.id, el)}
-					onFocus={(): void => {
-						setFocusId(item.id);
-						if (collapsed) openFlyout(item.id, true);
-					}}
-					onKeyDown={onItemKey(item.id)}
+					open={openIds.includes(item.id)}
 				/>
 			))}
 		</div>

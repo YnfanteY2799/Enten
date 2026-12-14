@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { TRANSFER_DETAIL_SLOT } from "./flyoutSlots.ts";
 import { MS } from "./motion.ts";
+import { parentOf, visibleRowIds } from "./navTree.ts";
 
 import type { FlyoutState } from "./sidebar-types.ts";
 import type { SidebarItemDef } from "./utils.ts";
@@ -9,6 +10,10 @@ type Options = {
 	items: ReadonlyArray<SidebarItemDef>;
 	collapsed: boolean;
 	activeId: string;
+	/** Active child row, when the route matches one; focus follows it while its group is open. */
+	activeChildId?: string;
+	/** Open parents; their children join the arrow-key order while expanded. */
+	openIds: ReadonlyArray<string>;
 	reduce: boolean;
 };
 
@@ -32,7 +37,7 @@ type RailFlyoutApi = {
  * First open waits `MS.firstFlyoutDelay`; a short "train" window lets
  * adjacent icons open immediately so a fast swipe across the rail feels connected.
  */
-export default function useRailFlyout({ items, collapsed, reduce, activeId }: Options): RailFlyoutApi {
+export default function useRailFlyout({ items, collapsed, reduce, activeId, activeChildId, openIds }: Options): RailFlyoutApi {
 	// Refs
 	const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 	const openTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -48,10 +53,12 @@ export default function useRailFlyout({ items, collapsed, reduce, activeId }: Op
 	const [flyoutInstant, setFlyoutInstant] = useState<boolean>(false);
 
 	// Constants
-	const order: Array<string> = items.map((item) => item.id);
+	const order: Array<string> = visibleRowIds(items, openIds, collapsed);
+	// A hidden child (closed group, collapsed rail) hands the tab stop to its parent.
+	const tabStop = order.includes(focusId) ? focusId : (parentOf(items, focusId)?.id ?? order[0] ?? focusId);
 
 	// Memoized Functions
-	const isNavItem = useEffectEvent((id: string): boolean => items.some((item) => item.id === id));
+	const isNavItem = useEffectEvent((id: string): boolean => items.some((item) => item.id === id || item.children?.some((child) => child.id === id) === true));
 
 	const setItemRef = useCallback((id: string, el: HTMLAnchorElement | null): void => {
 		if (el) itemRefs.current.set(id, el);
@@ -157,13 +164,14 @@ export default function useRailFlyout({ items, collapsed, reduce, activeId }: Op
 	useEffect(clearFlyoutTimers, [cancelTimers]);
 	/** Keep the roving tab stop on the active row after a route change (pages outside the nav leave it where it is). */
 	useEffect(() => {
-		if (isNavItem(activeId)) setFocusId(activeId);
-	}, [activeId]);
+		const target = activeChildId ?? activeId;
+		if (isNavItem(target)) setFocusId(target);
+	}, [activeId, activeChildId]);
 
 	return {
 		flyout: collapsed ? flyout : null,
 		flyoutInstant,
-		focusId,
+		focusId: tabStop,
 		setFocusId,
 		setItemRef,
 		itemRefs,

@@ -34,7 +34,20 @@ const EXPANDED_STYLE = { overflow: "hidden", marginLeft: 0 } as MotionStyle;
  */
 export default function SidebarItem(props: SidebarItemProps): ReactNode {
 	// Props
-	const { item, active, collapsed, dense = false, enterIndex = 0, itemRef, tabIndex = 0, onOpenFlyout, onCloseFlyout, onFocus, onKeyDown } = props;
+	const {
+		item,
+		active,
+		collapsed,
+		dense = false,
+		trailing = false,
+		enterIndex = 0,
+		itemRef,
+		tabIndex = 0,
+		onOpenFlyout,
+		onCloseFlyout,
+		onFocus,
+		onKeyDown,
+	} = props;
 
 	// Refs
 	const sheenRef = useRef<HTMLSpanElement>(null);
@@ -98,7 +111,7 @@ export default function SidebarItem(props: SidebarItemProps): ReactNode {
 		>
 			<SidebarItemWash active={active} washOn={washOn} reduce={reduce} sheenRef={sheenRef} />
 			<SidebarItemIcon icon={item.icon} active={active} badge={badge} />
-			<SidebarItemLabel chrome={label as MotionStyle} collapsed={collapsed} text={item.label} hint={item.hint} dense={dense} />
+			<SidebarItemLabel chrome={label as MotionStyle} collapsed={collapsed} text={item.label} hint={item.hint} dense={dense} trailing={trailing} />
 		</MotionLink>
 	);
 }

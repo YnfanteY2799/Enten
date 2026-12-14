@@ -4,20 +4,21 @@ import { m } from "motion/react";
 import type { MotionStyle } from "motion/react";
 import type { ReactNode } from "react";
 
-type SidebarItemLabelProps = { chrome: MotionStyle; collapsed: boolean; text: string; hint?: string; dense?: boolean };
+type SidebarItemLabelProps = { chrome: MotionStyle; collapsed: boolean; text: string; hint?: string; dense?: boolean; trailing?: boolean };
 
 /**
  * Row label + hint. Always absolutely parked beside the icon so collapse
  * springs (x / y / scale / rotate) never shove the flex layout. The button
  * clips the label while collapsed; chrome fades it back in on expand.
  */
-export default function SidebarItemLabel({ chrome, collapsed, text, hint, dense = false }: SidebarItemLabelProps): ReactNode {
+export default function SidebarItemLabel({ chrome, collapsed, text, hint, dense = false, trailing = false }: SidebarItemLabelProps): ReactNode {
 	return (
 		<m.span
 			style={chrome}
 			aria-hidden={collapsed || undefined}
 			className={cn(
-				"pointer-events-none absolute top-0 right-3 bottom-0 left-[3.125rem] flex items-center gap-2 overflow-hidden whitespace-nowrap",
+				"pointer-events-none absolute top-0 bottom-0 left-[3.125rem] flex items-center gap-2 overflow-hidden whitespace-nowrap",
+				trailing ? "right-9" : "right-3",
 				!collapsed && "pointer-events-auto",
 			)}
 		>

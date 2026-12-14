@@ -25,6 +25,10 @@ import type { SidebarProps } from "./utils/sidebar-types.ts";
 /** Flyouts only open on the collapsed rail, so their card and bodies are a separate chunk. */
 const RailFlyout = lazy(() => import("./parts/RailFlyout.tsx"));
 
+const NO_OPEN: ReadonlyArray<string> = [];
+
+function keepClosed(): void {}
+
 /**
  * Enten app sidebar: expanded list or collapsed interactive rail, with a
  * seasonal (or Jazz / Tokyo) canvas behind a frosted readability layer.
@@ -61,6 +65,9 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 		onOpenPalette,
 		onModeChange,
 		activeId,
+		activeChildId,
+		openIds = NO_OPEN,
+		onOpenChange = keepClosed,
 		items,
 		mode,
 		hour,
@@ -87,7 +94,7 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 
 	// Dependant Hooks
 	const season = useSeason(new Date(), hemisphere, scene, palette);
-	const rail = useRailFlyout({ items, collapsed: railReady, reduce, activeId });
+	const rail = useRailFlyout({ items, collapsed: railReady, reduce, activeId, activeChildId, openIds });
 
 	// Constants (derived)
 	// ponytail: start loading the flyout chunk when the rail starts collapsing; the width spring covers the fetch.
@@ -141,7 +148,17 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 								<ModeSwitch mode={mode} onModeChange={onModeChange} compact={collapsed} />
 							</m.div>
 
-							<SidebarSections hashiraEnter={hashiraEnter} collapsed={collapsed} activeId={activeId} gooId={gooId} items={items} rail={rail} />
+							<SidebarSections
+								rail={rail}
+								items={items}
+								gooId={gooId}
+								openIds={openIds}
+								activeId={activeId}
+								collapsed={collapsed}
+								onOpenChange={onOpenChange}
+								hashiraEnter={hashiraEnter}
+								activeChildId={activeChildId}
+							/>
 
 							<SidebarFooter
 								onHoverOpen={rail.onHoverOpen}

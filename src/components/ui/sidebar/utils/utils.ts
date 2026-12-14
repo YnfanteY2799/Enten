@@ -25,6 +25,15 @@ export type FlyoutSlot = {
 	wide?: boolean;
 };
 
+/** Row icon: Phosphor-style, takes `weight` for the active fill. */
+type NavIcon = ComponentType<{ className?: string; weight?: "regular" | "fill" | "bold" }>;
+
+/** A child row under a nav item (one level). Its `id` is its route, like an item's: `library/anime`, `settings?g=general`. */
+export type NavChildDef = { id: string; label: string; icon: NavIcon; badge?: NavBadgeSource };
+
+/** A child row with its badge resolved. */
+export type SidebarChildDef = Omit<NavChildDef, "badge"> & { badge?: ReactNode };
+
 export type SidebarItemDef = {
 	id: string;
 	label: string;
@@ -45,14 +54,17 @@ export type SidebarItemDef = {
 	/** One line for the plain flyout: what this page is for. */
 	description?: string;
 
-	icon: ComponentType<{ className?: string; weight?: "regular" | "fill" | "bold" }>;
+	icon: NavIcon;
+
+	/** Child rows, shown under the item in the expanded sidebar. */
+	children?: ReadonlyArray<SidebarChildDef>;
 };
 
 /** A badge as declared in the nav: a node, or a function of the live sidebar data. */
 export type NavBadgeSource = ReactNode | ((data: SidebarData) => ReactNode);
 
 /** A nav entry as declared in `pages/index.tsx`. The shell resolves badge functions into a `SidebarItemDef`. */
-export type NavItemDef = Omit<SidebarItemDef, "badge"> & { badge?: NavBadgeSource };
+export type NavItemDef = Omit<SidebarItemDef, "badge" | "children"> & { badge?: NavBadgeSource; children?: ReadonlyArray<NavChildDef> };
 
 export type Transfer = { id: string; title: string; label: string; pct: number; speed: number; state: "downloading" | "paused" | "queued" };
 export type SourceHealth = { id: string; name: string; health: "ok" | "slow" | "failing"; latency: number };

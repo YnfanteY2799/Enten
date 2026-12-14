@@ -19,6 +19,12 @@ export type FlyoutState = null | {
 export type SidebarProps = {
 	mode: Mode;
 	activeId: string;
+	/** Active child row id when the route matches one; `activeId` is then its parent. */
+	activeChildId?: string;
+	/** Parents whose child rows are open in the expanded sidebar. */
+	openIds?: ReadonlyArray<string>;
+	/** Chevron and arrow keys open or close a parent's child rows. Without it, groups stay closed. */
+	onOpenChange?: (id: string, open: boolean) => void;
 	data?: SidebarData;
 
 	/**
@@ -64,6 +70,8 @@ export type SidebarItemProps = {
 	active: boolean;
 	/** Smaller expanded row for the `more` group and Connections. The rail tile stays 40px. */
 	dense?: boolean;
+	/** Leave room on the right for the child-group chevron. */
+	trailing?: boolean;
 };
 
 type NavBadgeTone = "count" | "warn" | "dot";

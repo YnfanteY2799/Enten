@@ -70,6 +70,11 @@ export const HASHIRA_BAR =
 /** Expanded rows start the icon at 18px so it clears the hashira bar and drop (they end near 11px). */
 export const NAV_ITEM = "relative z-[1] flex h-11 w-full items-center gap-3 rounded-xl border-0 bg-transparent pr-3 pl-4.5";
 
+/** Child row; its height must match `CHILD_ROW.height` in navTree.ts. The 40px left padding clears the tree connector. */
+export const CHILD_ITEM = "relative z-[1] flex h-9 w-full items-center gap-2.5 rounded-[0.625rem] border-0 bg-transparent pr-3 pl-10 text-[13px] font-medium";
+
+export const CHILD_ITEM_HOVER = "hover:bg-[color-mix(in_oklab,var(--foreground)_3.5%,transparent)] hover:text-foreground";
+
 /** Active row fill, shared by the hashira wash and the collapsed Home tile. */
 export const NAV_ITEM_TILE =
 	"rounded-[0.625rem] bg-[color-mix(in_oklab,var(--foreground)_6.5%,transparent)] shadow-[inset_0_1px_0_color-mix(in_oklab,white_16%,transparent)] dark:bg-[color-mix(in_oklab,var(--foreground)_9%,transparent)]";

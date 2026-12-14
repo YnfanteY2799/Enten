@@ -13,6 +13,9 @@ type SidebarSectionsProps = {
 	hashiraEnter: Record<string, unknown>;
 	collapsed: boolean;
 	activeId: string;
+	activeChildId?: string;
+	openIds: ReadonlyArray<string>;
+	onOpenChange: (id: string, open: boolean) => void;
 	gooId: string;
 };
 
@@ -29,7 +32,10 @@ type SidebarSectionsProps = {
  * <SidebarSections items={items} rail={rail} collapsed={collapsed} activeId={activeId} gooId={gooId} hashiraEnter={hashiraEnter} />
  * ```
  */
-export default function SidebarSections({ items, rail, hashiraEnter, collapsed, activeId, gooId }: SidebarSectionsProps): ReactNode {
+export default function SidebarSections(props: SidebarSectionsProps): ReactNode {
+	// Props
+	const { items, rail, hashiraEnter, collapsed, activeId, activeChildId, openIds, onOpenChange, gooId } = props;
+
 	// Constants
 	const main = items.filter((item) => item.group === "main");
 	const more = items.filter((item) => item.group === "more");
@@ -46,6 +52,9 @@ export default function SidebarSections({ items, rail, hashiraEnter, collapsed, 
 		hashiraEnter,
 		collapsed,
 		activeId,
+		activeChildId,
+		openIds,
+		onOpenChange,
 		gooId,
 	};
 

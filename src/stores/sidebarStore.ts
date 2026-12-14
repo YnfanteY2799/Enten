@@ -14,16 +14,20 @@ export type SidebarUiState = {
 	setCollapsed: (collapsed: boolean) => void;
 	setScene: (scene: ScenePreference) => void;
 	setHemisphere: (hemisphere: Hemisphere) => void;
+	/** Nav parents whose child rows are open. */
+	navOpen: Array<string>;
+	setNavOpen: (id: string, open: boolean) => void;
 };
 
-/** Shared UI state. Collapsed / scene / hemisphere persist in `enten.ui` and sync sidebar to `settings.json`. */
-export const useSidebarStore = create<SidebarUiState>((set) => {
+/** Shared UI state. Collapsed / scene / hemisphere / open nav groups persist in `enten.ui` and sync sidebar to `settings.json`. */
+export const useSidebarStore = create<SidebarUiState>((set, get) => {
 	const saved = readUiPrefs();
 	return {
 		scene: saved.scene ?? "auto",
 		collapsed: saved.collapsed === true,
 		hemisphere: saved.hemisphere === "south" ? "south" : "north",
 		hour: null,
+		navOpen: Array.isArray(saved.navOpen) ? saved.navOpen.filter((id): id is string => typeof id === "string") : [],
 		setCollapsed: (collapsed: boolean): void => {
 			writeUiPrefs({ collapsed });
 			syncSettingsPatch({ sidebar: collapsed ? "collapsed" : "expanded" });
@@ -38,5 +42,12 @@ export const useSidebarStore = create<SidebarUiState>((set) => {
 			set({ hemisphere });
 		},
 		setHour: (hour: number | null): void => set({ hour }),
+		setNavOpen: (id: string, open: boolean): void => {
+			const current = get().navOpen;
+			if (current.includes(id) === open) return;
+			const navOpen = open ? [...current, id] : current.filter((entry) => entry !== id);
+			writeUiPrefs({ navOpen });
+			set({ navOpen });
+		},
 	};
 });

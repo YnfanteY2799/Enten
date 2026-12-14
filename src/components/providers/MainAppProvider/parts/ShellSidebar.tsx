@@ -1,4 +1,6 @@
+import { findActiveChild } from "@/components/ui/sidebar/utils/activeChild.ts";
 import { resolveNav } from "@/components/ui/sidebar/utils/resolveNav.ts";
+import { useSidebarStore } from "@/stores/sidebarStore.ts";
 import { useTheme } from "@/components/providers/ThemeProvider.tsx";
 import { idFromPath, openCommandPalette } from "../utils/layoutMode.ts";
 import ShellCommandPalette from "./ShellCommandPalette.tsx";
@@ -6,7 +8,7 @@ import SessionOverlays from "@/components/session/index.tsx";
 import useTransfers from "@/utils/hooks/useTransfers.ts";
 import Sidebar from "@/components/ui/sidebar/index.tsx";
 import { useLayout } from "../utils/useLayout.ts";
-import { useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 import { useLocation } from "react-router";
 
 import type { ShellSidebarProps } from "../utils/types.ts";
@@ -16,7 +18,8 @@ import type { ShellSidebarProps } from "../utils/types.ts";
  *
  * Lives inside `AppLayout` so it can call `useLayout()`. Date follows the clock.
  * The palette button dispatches `enten:palette`; `ShellCommandPalette`, mounted
- * beside the sidebar, listens for it. The active item follows the route.
+ * beside the sidebar, listens for it. The active item (and child row) follows the route,
+ * and landing on a child opens its parent's group.
  *
  * @example
  * <ShellSidebar setMotionMode={setMotionMode} />
@@ -27,13 +30,19 @@ export default function ShellSidebar({ setMotionMode }: ShellSidebarProps): Reac
 	const { theme, setTheme } = useTheme();
 	const data = useTransfers();
 	const location = useLocation();
+	const navOpen = useSidebarStore((s) => s.navOpen);
+	const setNavOpen = useSidebarStore((s) => s.setNavOpen);
 
 	// Constants
 	const resolvedTheme = theme === "system" ? undefined : theme;
-	const activeId = idFromPath(location.pathname);
 
 	// Memoized Constants
 	const items = useMemo(() => resolveNav(nav, data), [nav, data]);
+
+	// Constants (derived)
+	const activeChild = findActiveChild(items, location.pathname, location.search);
+	const activeId = activeChild?.parentId ?? idFromPath(location.pathname);
+	const activeParent = activeChild?.parentId;
 
 	// Functions
 	function onCollapsedChange(next: boolean): void {
@@ -44,6 +53,11 @@ export default function ShellSidebar({ setMotionMode }: ShellSidebarProps): Reac
 	function onThemeChange(next: "light" | "dark"): void {
 		setTheme(next);
 	}
+
+	// Effects
+	useEffect(() => {
+		if (activeParent !== undefined) setNavOpen(activeParent, true);
+	}, [activeParent, setNavOpen]);
 
 	return (
 		<>
@@ -56,6 +70,9 @@ export default function ShellSidebar({ setMotionMode }: ShellSidebarProps): Reac
 				onModeChange={setMode}
 				theme={resolvedTheme}
 				activeId={activeId}
+				activeChildId={activeChild?.childId}
+				onOpenChange={setNavOpen}
+				openIds={navOpen}
 				entrance={entrance}
 				scene={scene}
 				items={items}

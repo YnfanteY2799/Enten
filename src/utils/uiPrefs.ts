@@ -24,6 +24,8 @@ export type UiPrefs = {
 	/** F69 — class `oled` on `<html>` when the base resolves dark. */
 	oled?: boolean;
 	accessibility?: AccessibilityPrefs;
+	/** Sidebar parents whose child rows are open. */
+	navOpen?: Array<string>;
 };
 
 export type SafetyLevel = "strict" | "balanced" | "off";
