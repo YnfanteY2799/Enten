@@ -1,4 +1,4 @@
-import { BRAND, FOCUS_RING, ICON_BTN, ICON_HOVER, tapProp } from "../utils/chrome.ts";
+import { BRAND, FOCUS_RING, ICON_BTN, ICON_HOVER, TOGGLE_BTN, tapProp } from "../utils/chrome.ts";
 import { useCollapseChrome, useCollapseMotion } from "../utils/useCollapseMotion.ts";
 import Tooltip from "@/components/ui/animated/overlay/tooltip/index.tsx";
 import { type MotionStyle, useTransform, m } from "motion/react";
@@ -23,6 +23,10 @@ type SidebarHeaderProps = {
 /**
  * Brand mark, title (ENTEN 淵天, as in RC-12), and the pointer collapse control,
  * whose glyph turns 180° to point the way it will move.
+ *
+ * Layout (expanded): the ring is centred over the nav icon column and the wordmark starts on the
+ * nav label column, so the header shares the rows' left grid. The toggle is a 36px ghost button
+ * on the same centre line, with its right edge on the row pills' right edge.
  *
  * Trap: the logo and toggle are positioned from the shared width motion value
  * so they can restack from a row into a centered column without a layout jump.
@@ -53,15 +57,15 @@ export default function SidebarHeader(props: SidebarHeaderProps): ReactNode {
 				aria-label="Enten home"
 				whileTap={tapProp(reduce)}
 				style={{ x: brandX } as MotionStyle}
-				className={cn(BRAND, FOCUS_RING, "absolute top-0 left-0 h-10")}
+				className={cn(BRAND, FOCUS_RING, "absolute top-0 left-0 h-10 gap-0.5")}
 				whileHover={fineHover ? ICON_HOVER : undefined}
 			>
 				<span className="grid size-10 shrink-0 place-items-center leading-none [&_svg]:block">
 					<Enso size={30} mode={mode} />
 				</span>
 				<m.span style={title as MotionStyle} className="flex items-baseline gap-2 overflow-hidden pr-2 whitespace-nowrap">
-					<span className="font-heading text-[21px] font-bold tracking-[0.18em]">ENTEN</span>
-					<span className="font-heading text-[11px] tracking-[0.2em] text-muted-foreground">淵天</span>
+					<span className="relative -top-px font-heading text-[19px] leading-none font-bold tracking-[0.16em]">ENTEN</span>
+					<span className="relative -top-px font-heading text-[10px] leading-none tracking-[0.22em] text-muted-foreground/80">淵天</span>
 				</m.span>
 			</MotionLink>
 			<Tooltip.Trigger
@@ -75,7 +79,7 @@ export default function SidebarHeader(props: SidebarHeaderProps): ReactNode {
 						whileTap={tapProp(reduce)}
 						style={{ x: toggleX, y: toggleY } as MotionStyle}
 						aria-keyshortcuts="Control+B Meta+B"
-						className={cn(ICON_BTN, FOCUS_RING, "absolute top-0 left-0")}
+						className={cn(ICON_BTN, FOCUS_RING, TOGGLE_BTN, "absolute top-0 left-0")}
 						whileHover={fineHover ? ICON_HOVER : undefined}
 						aria-label={props.collapsed ? "Expand sidebar" : "Collapse sidebar"}
 					>
@@ -94,15 +98,19 @@ export default function SidebarHeader(props: SidebarHeaderProps): ReactNode {
 	);
 }
 
+/** Expanded ring offset: centres the 24px ring on the nav icon column (x = 40 from the sidebar edge). */
+const BRAND_EXPANDED_X = 8;
+
 function brandOffsetX(width: number, progress: number): number {
 	const inner = width - 24;
 	const collapsedX = Math.max(0, (inner - 40) / 2);
-	return collapsedX * (1 - progress);
+	return collapsedX + (BRAND_EXPANDED_X - collapsedX) * progress;
 }
 
 function toggleOffsetX(width: number, progress: number): number {
 	const inner = width - 24;
 	const collapsedX = Math.max(0, (inner - 40) / 2);
-	const expandedX = Math.max(0, inner - 36);
+	// The sidebar's 1px right border is inside its width, so the row pills end at inner - 1.
+	const expandedX = Math.max(0, inner - 37);
 	return collapsedX + (expandedX - collapsedX) * progress;
 }

@@ -138,6 +138,13 @@ export function tapProp(reduce: boolean): typeof TAP | undefined {
 	return reduce ? undefined : TAP;
 }
 
+/**
+ * Collapse toggle skin: a ghost button with a faint resting fill and ring, rounded like the nav pills,
+ * so it reads as a control rather than a stray icon. The rail keeps the plain round button.
+ */
+export const TOGGLE_BTN =
+	"rounded-[0.625rem] bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)] ring-1 ring-foreground/8 ring-inset group-data-[collapsed]/sidebar:rounded-full group-data-[collapsed]/sidebar:bg-transparent group-data-[collapsed]/sidebar:ring-0";
+
 export const ICON_HOVER = {
 	backgroundColor: "color-mix(in oklab, var(--foreground) 6%, transparent)",
 	color: "var(--foreground)",
