@@ -16,7 +16,6 @@ import SidebarHeader from "./parts/SidebarHeader.tsx";
 import useAppPalette from "./utils/useAppPalette.ts";
 import useRailFlyout from "./utils/useRailFlyout.ts";
 import SidebarScene from "./parts/SidebarScene.tsx";
-import useFineHover from "./utils/useFineHover.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import ModeSwitch from "./parts/ModeSwitch.tsx";
 
@@ -83,7 +82,6 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 	const inView = useInView(rootRef, { once: true, amount: 0.15 });
 	const { width, collapsed, instant: widthInstant, railReady } = useCollapseMotion();
 	const reduce = Boolean(useReducedMotion());
-	const fineHover = useFineHover();
 	const palette = useAppPalette();
 	const rawId = useId();
 
@@ -135,14 +133,7 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 						<SidebarScene ready={entranceDone || !entranceEnabled} hemisphere={hemisphere} season={season} reduce={reduce} hour={hour} />
 						<div className={READ} data-enten-glass="read" aria-hidden />
 						<div className={SIDEBAR_UI}>
-							<SidebarHeader
-								onToggle={(): void => onCollapsedChange(!collapsed)}
-								headerEnter={headerEnter}
-								collapsed={collapsed}
-								fineHover={fineHover}
-								reduce={reduce}
-								mode={mode}
-							/>
+							<SidebarHeader onToggle={(): void => onCollapsedChange(!collapsed)} headerEnter={headerEnter} collapsed={collapsed} reduce={reduce} mode={mode} />
 
 							<m.div className={cn("mb-5", collapsed && "ml-1.5")} {...modeEnter}>
 								<ModeSwitch mode={mode} onModeChange={onModeChange} compact={collapsed} />
@@ -170,7 +161,6 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 								seasonEnter={seasonEnter}
 								footerEnter={footerEnter}
 								backgroundOn={sceneOn}
-								fineHover={fineHover}
 								collapsed={collapsed}
 								activeId={activeId}
 								season={season}

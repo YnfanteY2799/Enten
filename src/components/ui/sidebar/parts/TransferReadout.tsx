@@ -4,7 +4,6 @@ import { effectiveSpeed } from "../utils/schedule.ts";
 import useScheduleNow from "../utils/useScheduleNow.ts";
 import SpeedTicker from "./SpeedTicker.tsx";
 import { EASE_OUT, DURATION } from "../utils/motion.ts";
-import useFineHover from "../utils/useFineHover.ts";
 import { m, useReducedMotion } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
 import MotionLink from "./MotionLink.tsx";
@@ -43,7 +42,6 @@ export default function TransferReadout(props: TransferReadoutProps): ReactNode 
 
 	// Hooks
 	const reduce = Boolean(useReducedMotion());
-	const fineHover = useFineHover();
 	const schedule = useScheduleNow();
 
 	// Constants
@@ -70,10 +68,10 @@ export default function TransferReadout(props: TransferReadoutProps): ReactNode 
 			whileTap={tapProp(reduce)}
 			onMouseEnter={onOpenFlyout}
 			onMouseLeave={onCloseFlyout}
-			whileHover={fineHover ? TRANSFER_HOVER : undefined}
 			className={cn(
 				"group flex items-center gap-3 rounded-xl border text-left",
 				FOCUS_RING,
+				TRANSFER_HOVER,
 				collapsed ? "ml-1.5 w-10 justify-center border-transparent bg-transparent px-0 py-1" : "w-full border-sidebar-border bg-card/60 px-3 py-2.5",
 			)}
 		>

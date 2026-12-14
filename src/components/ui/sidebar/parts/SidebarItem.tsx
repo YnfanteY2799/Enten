@@ -1,5 +1,5 @@
 import { cloneElement, isValidElement, useRef, useState, type PointerEvent, type ReactElement, type ReactNode } from "react";
-import { FOCUS_RING, NAV_ITEM, NAV_ITEM_TILE, RAIL_CHILD_DOT, tapProp } from "../utils/chrome.ts";
+import { FOCUS_RING, NAV_HOVER, NAV_ITEM, NAV_ITEM_TILE, RAIL_CHILD_DOT, tapProp } from "../utils/chrome.ts";
 import { useCollapseChrome } from "../utils/useCollapseMotion.ts";
 import SidebarItemLabel from "./SidebarItemLabel.tsx";
 import SidebarItemWash from "./SidebarItemWash.tsx";
@@ -95,7 +95,6 @@ export default function SidebarItem(props: SidebarItemProps): ReactNode {
 			onTapStart={(): void => setPressed(true)}
 			onTap={(): void => setPressed(false)}
 			onTapCancel={(): void => setPressed(false)}
-			whileHover={fineHover && !active ? { color: "var(--foreground)" } : undefined}
 			whileTap={tapProp(reduce)}
 			style={collapsed ? COLLAPSED_STYLE : EXPANDED_STYLE}
 			className={cn(
@@ -105,7 +104,7 @@ export default function SidebarItem(props: SidebarItemProps): ReactNode {
 				"group/nav group-data-[entrance-preset=shoji]/sidebar:origin-left",
 				collapsed && "grid size-10 place-items-center p-0",
 				collapsed && active && NAV_ITEM_TILE,
-				active ? "text-foreground" : "text-muted-foreground",
+				active ? "text-foreground" : cn("text-muted-foreground", NAV_HOVER),
 			)}
 			{...enter}
 		>

@@ -21,7 +21,6 @@ import type { ReactNode, Ref } from "react";
 type SidebarFooterProps = {
 	collapsed: boolean;
 	reduce: boolean;
-	fineHover: boolean;
 	backgroundOn: boolean;
 	season: SceneTheme | null;
 	data: SidebarData;
@@ -52,7 +51,6 @@ export default function SidebarFooter(props: SidebarFooterProps): ReactNode {
 	const {
 		collapsed,
 		reduce,
-		fineHover,
 		backgroundOn,
 		season,
 		data,
@@ -138,8 +136,7 @@ export default function SidebarFooter(props: SidebarFooterProps): ReactNode {
 									onClick={onOpenPalette}
 									whileTap={tapProp(reduce)}
 									aria-label="Command palette"
-									className={cn(PALETTE_BTN, FOCUS_RING)}
-									whileHover={fineHover ? ICON_HOVER : undefined}
+									className={cn(PALETTE_BTN, FOCUS_RING, ICON_HOVER)}
 								>
 									<kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] border border-border bg-card px-1 text-[10.5px]">
 										<CommandIcon className="size-3" />

@@ -15,7 +15,6 @@ type SidebarHeaderProps = {
 	headerEnter: Record<string, unknown>;
 	onToggle: () => void;
 	collapsed: boolean;
-	fineHover: boolean;
 	reduce: boolean;
 	mode: Mode;
 };
@@ -38,7 +37,7 @@ type SidebarHeaderProps = {
  */
 export default function SidebarHeader(props: SidebarHeaderProps): ReactNode {
 	// Props
-	const { mode, fineHover, reduce, headerEnter, onToggle } = props;
+	const { mode, reduce, headerEnter, onToggle } = props;
 
 	// Hooks
 	const title = useCollapseChrome(0);
@@ -57,8 +56,7 @@ export default function SidebarHeader(props: SidebarHeaderProps): ReactNode {
 				aria-label="Enten home"
 				whileTap={tapProp(reduce)}
 				style={{ x: brandX } as MotionStyle}
-				className={cn(BRAND, FOCUS_RING, "absolute top-0 left-0 h-10 gap-0.5")}
-				whileHover={fineHover ? ICON_HOVER : undefined}
+				className={cn(BRAND, FOCUS_RING, ICON_HOVER, "absolute top-0 left-0 h-10 gap-0.5")}
 			>
 				<span className="grid size-10 shrink-0 place-items-center leading-none [&_svg]:block">
 					<Enso size={30} mode={mode} />
@@ -79,8 +77,7 @@ export default function SidebarHeader(props: SidebarHeaderProps): ReactNode {
 						whileTap={tapProp(reduce)}
 						style={{ x: toggleX, y: toggleY } as MotionStyle}
 						aria-keyshortcuts="Control+B Meta+B"
-						className={cn(ICON_BTN, FOCUS_RING, TOGGLE_BTN, "absolute top-0 left-0")}
-						whileHover={fineHover ? ICON_HOVER : undefined}
+						className={cn(ICON_BTN, FOCUS_RING, TOGGLE_BTN, ICON_HOVER, "absolute top-0 left-0")}
 						aria-label={props.collapsed ? "Expand sidebar" : "Collapse sidebar"}
 					>
 						<m.span

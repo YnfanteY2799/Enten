@@ -1,6 +1,5 @@
 import { FOCUS_RING, ICON_BTN, ICON_HOVER, tapProp } from "../utils/chrome.ts";
 import Tooltip from "@/components/ui/animated/overlay/tooltip/index.tsx";
-import useFineHover from "../utils/useFineHover.ts";
 import { m, useReducedMotion } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
 import MotionLink from "./MotionLink.tsx";
@@ -17,7 +16,7 @@ type SidebarIconButtonProps = { label: string; shortcut?: string; active?: boole
  * Small footer / header icon button with hover sheen, press scale and a tooltip.
  * The button has no visible text in either sidebar state, so the tooltip is always on.
  *
- * Trap: `whileHover` is skipped on coarse pointers via `useFineHover`.
+ * Trap: the hover skin is a `hover:` class (pointer-gated by the browser), not `whileHover`, so it follows palette changes.
  *
  * @example
  * ```tsx
@@ -29,10 +28,9 @@ type SidebarIconButtonProps = { label: string; shortcut?: string; active?: boole
 export default function SidebarIconButton({ label, shortcut, onClick, onIntent, to, active, children }: SidebarIconButtonProps): ReactNode {
 	// Hooks
 	const reduce = Boolean(useReducedMotion());
-	const fineHover = useFineHover();
 
 	// Constants
-	const className = cn(ICON_BTN, FOCUS_RING, "relative", active && "bg-foreground/[0.07] text-foreground");
+	const className = cn(ICON_BTN, FOCUS_RING, ICON_HOVER, "relative", active && "bg-foreground/[0.07] text-foreground");
 
 	return (
 		<Tooltip.Trigger
@@ -48,20 +46,11 @@ export default function SidebarIconButton({ label, shortcut, onClick, onIntent, 
 						onPointerEnter={onIntent}
 						className={className}
 						whileTap={tapProp(reduce)}
-						whileHover={fineHover ? ICON_HOVER : undefined}
 					>
 						{children}
 					</m.button>
 				) : (
-					<MotionLink
-						to={to}
-						draggable={false}
-						aria-label={label}
-						className={className}
-						whileTap={tapProp(reduce)}
-						aria-current={active ? "page" : undefined}
-						whileHover={fineHover ? ICON_HOVER : undefined}
-					>
+					<MotionLink to={to} draggable={false} aria-label={label} className={className} whileTap={tapProp(reduce)} aria-current={active ? "page" : undefined}>
 						{children}
 					</MotionLink>
 				)

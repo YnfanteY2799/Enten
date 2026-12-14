@@ -145,17 +145,17 @@ export function tapProp(reduce: boolean): typeof TAP | undefined {
 export const TOGGLE_BTN =
 	"rounded-[0.625rem] bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)] ring-1 ring-foreground/8 ring-inset group-data-[collapsed]/sidebar:rounded-full group-data-[collapsed]/sidebar:bg-transparent group-data-[collapsed]/sidebar:ring-0";
 
-export const ICON_HOVER = {
-	backgroundColor: "color-mix(in oklab, var(--foreground) 6%, transparent)",
-	color: "var(--foreground)",
-	transition: { duration: 0 },
-} as const;
+/**
+ * Hover skins are CSS, not `whileHover`: Motion resolves `var()` / `color-mix()` targets to concrete colours and
+ * parks them as inline styles, so a palette or light/dark change mid-hover (or right after) left the control on the old
+ * palette. A class re-resolves with the variables, and `hover:` is already gated to hover-capable pointers.
+ */
+export const ICON_HOVER = "hover:bg-[color-mix(in_oklab,var(--foreground)_6%,transparent)] hover:text-foreground";
 
-export const TRANSFER_HOVER = {
-	borderColor: "color-mix(in oklab, var(--foreground) 16%, var(--sidebar-border))",
-	backgroundColor: "color-mix(in oklab, var(--foreground) 4%, transparent)",
-	transition: { duration: 0 },
-} as const;
+export const TRANSFER_HOVER =
+	"hover:border-[color-mix(in_oklab,var(--foreground)_16%,var(--sidebar-border))] hover:bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)]";
+
+export const NAV_HOVER = "hover:text-foreground";
 
 export const WASH_TWEEN = { duration: 0.14, ease: EASE_OUT } as const;
 export const SHEEN_TWEEN = { duration: 0.16, ease: EASE_OUT } as const;
