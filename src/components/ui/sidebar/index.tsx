@@ -190,6 +190,7 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 							items={items}
 							activeChildId={activeChildId}
 							onPick={(): void => rail.closeFlyout(0)}
+							onReturn={rail.returnToTile}
 							season={season}
 							onEnter={rail.cancelTimers}
 							instant={rail.flyoutInstant}

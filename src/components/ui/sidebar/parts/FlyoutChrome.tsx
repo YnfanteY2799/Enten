@@ -17,6 +17,8 @@ type FlyoutChromeProps = {
 	activeChildId?: string;
 	/** A child link was picked. */
 	onPick: () => void;
+	/** Escape / ArrowLeft in the child list. */
+	onReturn: () => void;
 };
 
 const HEADER: Variants = { hidden: { opacity: 0 }, show: { opacity: 1, transition: { duration: FLYOUT_ROW.duration, ease: EASE_OUT } } };
@@ -24,7 +26,7 @@ const HEADER: Variants = { hidden: { opacity: 0 }, show: { opacity: 1, transitio
 /**
  * The Enten face of a rail flyout: icon tile, Mincho title with its kanji, a
  * one-line meaning or live summary, an ink rule with the season stamp, then the
- * item's flyout slot rows, or its children when it has no slot. A large kanji sits behind it all as a watermark.
+ * item's children as selectable links (when it has any), then its flyout slot rows. A large kanji sits behind it all as a watermark.
  *
  * Trap: the header and rows read `hidden` / `show` from the keyed wrapper in
  * `RailFlyout`; they never animate on their own.
@@ -34,7 +36,7 @@ const HEADER: Variants = { hidden: { opacity: 0 }, show: { opacity: 1, transitio
  * <FlyoutChrome item={flyout.item} data={data} season={season} />
  * ```
  */
-export default function FlyoutChrome({ item, data, season, activeChildId, onPick }: FlyoutChromeProps): ReactNode {
+export default function FlyoutChrome({ item, data, season, activeChildId, onPick, onReturn }: FlyoutChromeProps): ReactNode {
 	// Hooks
 	const schedule = useScheduleNow();
 
@@ -43,7 +45,7 @@ export default function FlyoutChrome({ item, data, season, activeChildId, onPick
 	const kanji = flyoutKanji(item);
 	const slot = item.flyout;
 	const showSchedule = slot?.schedule === true;
-	const kids = slot === undefined ? (item.children ?? []) : [];
+	const kids = item.children ?? [];
 
 	return (
 		<div className="relative isolate">
@@ -84,10 +86,11 @@ export default function FlyoutChrome({ item, data, season, activeChildId, onPick
 						{season !== null && <span className="font-heading text-[10px] leading-none tracking-[0.2em] text-muted-foreground/70">{season.labelJa}</span>}
 					</div>
 					<div className="px-2 pt-1.5 pb-2.5">
-						{slot !== undefined ? (
-							<FlyoutBody slot={slot} item={item} data={data} />
-						) : (
-							<FlyoutChildList kids={kids} activeChildId={activeChildId} onPick={onPick} />
+						{kids.length > 0 && <FlyoutChildList kids={kids} activeChildId={activeChildId} onPick={onPick} onReturn={onReturn} />}
+						{slot !== undefined && (
+							<div className={cn(kids.length > 0 && "mt-1.5 border-t border-border/60 pt-1.5")}>
+								<FlyoutBody slot={slot} item={item} data={data} />
+							</div>
 						)}
 					</div>
 				</>

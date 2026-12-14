@@ -30,6 +30,8 @@ type RailFlyoutApi = {
 	readoutRef: RefObject<HTMLAnchorElement | null>;
 	itemRefs: RefObject<Map<string, HTMLAnchorElement>>;
 	openFlyout: (id: string, immediate?: boolean) => void;
+	/** Close the card and put focus back on the tile it belongs to. */
+	returnToTile: () => void;
 	setItemRef: (id: string, el: HTMLAnchorElement | null) => void;
 	onItemKey: (id: string) => (e: KeyboardEvent<HTMLAnchorElement>) => void;
 };
@@ -94,7 +96,7 @@ export default function useRailFlyout({ items, collapsed, reduce, activeId, acti
 					: undefined;
 				if (!el || !item) return;
 				const r = el.getBoundingClientRect();
-				const top = Math.max(12, Math.min(r.top, window.innerHeight - (detail ? 420 : 280)));
+				const top = Math.max(12, Math.min(r.top, window.innerHeight - (detail ? 420 : 280 + 36 * (item.children?.length ?? 0))));
 				generation.current += 1;
 				setFlyoutInstant(immediate || reduce);
 				setFlyout({ item, top, left: r.right + 10, originX: r.left + r.width / 2, originY: r.top + r.height / 2, generation: generation.current });
@@ -124,6 +126,26 @@ export default function useRailFlyout({ items, collapsed, reduce, activeId, acti
 		if (id === undefined) return;
 		setFocusId(id);
 		itemRefs.current.get(id)?.focus();
+	}
+
+	/** The card mounts a beat after it opens (its chunk is lazy), so wait for its first child link. */
+	function focusFirstChild(id: string): void {
+		let tries = 0;
+		function look(): void {
+			const first = document.querySelector<HTMLElement>("[data-flyout='" + id + "'] [data-flyout-child]");
+			tries += 1;
+			if (first) first.focus();
+			else if (tries < 60) requestAnimationFrame(look);
+		}
+		requestAnimationFrame(look);
+	}
+
+	/** Tile first, then close: focusing the tile re-opens its card, so the close has to come last. */
+	function returnToTile(): void {
+		const id = flyout?.item.id;
+		if (id !== undefined) itemRefs.current.get(id)?.focus();
+		cancelTimers();
+		setFlyout(null);
 	}
 
 	function moveFocus(from: string, dir: 1 | -1): void {
@@ -161,6 +183,7 @@ export default function useRailFlyout({ items, collapsed, reduce, activeId, acti
 			} else if (e.key === "ArrowRight" && collapsed) {
 				e.preventDefault();
 				openFlyout(id, true);
+				if ((items.find((entry) => entry.id === id)?.children?.length ?? 0) > 0) focusFirstChild(id);
 			} else if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && !collapsed) {
 				if (onTreeKey(id, e.key)) e.preventDefault();
 			} else if (e.key === "Escape") {
@@ -198,6 +221,7 @@ export default function useRailFlyout({ items, collapsed, reduce, activeId, acti
 		itemRefs,
 		readoutRef,
 		openFlyout,
+		returnToTile,
 		closeFlyout,
 		cancelTimers,
 		onItemKey,

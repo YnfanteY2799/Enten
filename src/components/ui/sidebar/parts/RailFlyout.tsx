@@ -23,6 +23,8 @@ type RailFlyoutProps = {
 	activeChildId?: string;
 	/** A child link in the card was picked. */
 	onPick: () => void;
+	/** Escape / ArrowLeft in the card's child list: back to the rail tile. */
+	onReturn: () => void;
 	onEnter: () => void;
 	flyout: FlyoutState;
 	onLeave: () => void;
@@ -46,7 +48,18 @@ type RailFlyoutProps = {
  * <RailFlyout flyout={flyout} items={items} onPick={close} data={data} season={season} instant={flyoutInstant} onEnter={cancelTimers} onLeave={(): void => closeFlyout(80)} />
  * ```
  */
-export default function RailFlyout({ flyout, items, activeChildId, onPick, data, season, instant = false, onEnter, onLeave }: RailFlyoutProps): ReactNode {
+export default function RailFlyout({
+	flyout,
+	items,
+	activeChildId,
+	onPick,
+	onReturn,
+	data,
+	season,
+	instant = false,
+	onEnter,
+	onLeave,
+}: RailFlyoutProps): ReactNode {
 	// Hooks
 	const calm = Boolean(useReducedMotion()) || instant;
 
@@ -80,7 +93,7 @@ export default function RailFlyout({ flyout, items, activeChildId, onPick, data,
 				>
 					<m.div layout={calm ? false : "position"}>
 						<m.div key={flyout.item.id} initial="hidden" animate="show">
-							<FlyoutChrome item={flyout.item} data={data} season={season} activeChildId={activeChildId} onPick={onPick} />
+							<FlyoutChrome item={flyout.item} data={data} season={season} activeChildId={activeChildId} onPick={onPick} onReturn={onReturn} />
 						</m.div>
 					</m.div>
 				</m.div>
