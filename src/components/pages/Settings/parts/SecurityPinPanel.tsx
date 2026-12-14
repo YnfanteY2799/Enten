@@ -2,7 +2,7 @@ import Button from "@/components/ui/animated/form/button/index.tsx";
 import PinPad from "@/components/session/parts/PinPad.tsx";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
 import { DEFAULT_LOCK_FLAGS, type LockStatus, type PinFlow } from "../utils/securitySettings.ts";
@@ -20,16 +20,9 @@ type SecurityPinPanelProps = {
 export default function SecurityPinPanel({ flow, onFlow, onStatus }: SecurityPinPanelProps): ReactNode {
 	// State
 	const [pendingPin, setPendingPin] = useState<string>("");
-	const [padKey, setPadKey] = useState<number>(0);
 
 	// Hooks
 	const t = useT();
-
-	// Effects
-	useEffect(() => {
-		setPadKey((key) => key + 1);
-		if (flow === "off") setPendingPin("");
-	}, [flow]);
 
 	// Functions
 	function restart(next: PinFlow): void {
@@ -126,17 +119,17 @@ export default function SecurityPinPanel({ flow, onFlow, onStatus }: SecurityPin
 
 	const pad =
 		flow === "enable-enter" ? (
-			<PinPad key={padKey} size="sm" label={t("settings.security.pinEnter")} hint={t("settings.security.pinEnterHint")} wrongLabel={t("settings.security.pinMismatch")} onDone={onEnableEnter} />
+			<PinPad key={flow} size="sm" label={t("settings.security.pinEnter")} hint={t("settings.security.pinEnterHint")} wrongLabel={t("settings.security.pinMismatch")} onDone={onEnableEnter} />
 		) : flow === "enable-confirm" ? (
-			<PinPad key={padKey} size="sm" label={t("settings.security.pinConfirm")} hint={t("settings.security.pinConfirmHint")} wrongLabel={t("settings.security.pinMismatch")} onDone={onEnableConfirm} />
+			<PinPad key={flow} size="sm" label={t("settings.security.pinConfirm")} hint={t("settings.security.pinConfirmHint")} wrongLabel={t("settings.security.pinMismatch")} onDone={onEnableConfirm} />
 		) : flow === "disable" ? (
-			<PinPad key={padKey} size="sm" label={t("settings.security.pinDisable")} hint={t("settings.security.pinDisableHint")} wrongLabel={t("session.lock.wrong")} onDone={onDisable} />
+			<PinPad key={flow} size="sm" label={t("settings.security.pinDisable")} hint={t("settings.security.pinDisableHint")} wrongLabel={t("session.lock.wrong")} onDone={onDisable} />
 		) : flow === "change-old" ? (
-			<PinPad key={padKey} size="sm" label={t("settings.security.pinCurrent")} hint={t("settings.security.pinCurrentHint")} wrongLabel={t("session.lock.wrong")} onDone={onChangeOld} />
+			<PinPad key={flow} size="sm" label={t("settings.security.pinCurrent")} hint={t("settings.security.pinCurrentHint")} wrongLabel={t("session.lock.wrong")} onDone={onChangeOld} />
 		) : flow === "change-enter" ? (
-			<PinPad key={padKey} size="sm" label={t("settings.security.pinNew")} hint={t("settings.security.pinNewHint")} wrongLabel={t("settings.security.pinMismatch")} onDone={onChangeEnter} />
+			<PinPad key={flow} size="sm" label={t("settings.security.pinNew")} hint={t("settings.security.pinNewHint")} wrongLabel={t("settings.security.pinMismatch")} onDone={onChangeEnter} />
 		) : (
-			<PinPad key={padKey} size="sm" label={t("settings.security.pinConfirm")} hint={t("settings.security.pinConfirmHint")} wrongLabel={t("settings.security.pinMismatch")} onDone={onChangeConfirm} />
+			<PinPad key={flow} size="sm" label={t("settings.security.pinConfirm")} hint={t("settings.security.pinConfirmHint")} wrongLabel={t("settings.security.pinMismatch")} onDone={onChangeConfirm} />
 		);
 
 	return (
