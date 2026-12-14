@@ -1,3 +1,4 @@
+import { FOCUS_RING } from "@/components/ui/sidebar/utils/chrome.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import {
 	ArrowsClockwiseIcon,
@@ -8,21 +9,20 @@ import {
 	HardDrivesIcon,
 	WarningIcon,
 } from "@phosphor-icons/react";
-import { FOCUS_RING } from "@/components/ui/sidebar/utils/chrome.ts";
 
 import type { NoticeKind, SidebarNotice } from "@/components/ui/sidebar/utils/utils.ts";
 import type { Icon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 
 const KIND_ICON: Readonly<Record<NoticeKind, Icon>> = {
-	completed: CheckCircleIcon,
-	grabbed: DownloadSimpleIcon,
-	nothing: WarningIcon,
-	source: PlugsConnectedIcon,
-	conflict: ArrowsLeftRightIcon,
 	reconnect: ArrowsClockwiseIcon,
+	conflict: ArrowsLeftRightIcon,
 	update: ArrowsClockwiseIcon,
+	grabbed: DownloadSimpleIcon,
+	completed: CheckCircleIcon,
+	source: PlugsConnectedIcon,
 	disk: HardDrivesIcon,
+	nothing: WarningIcon,
 };
 
 function tileClass(kind: NoticeKind): string {

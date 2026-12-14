@@ -1,7 +1,7 @@
 import { Content, Description, Dialog, Footer, Header, Title } from "@/components/ui/animated/overlay/dialog/index.tsx";
+import { pathForId } from "@/components/ui/sidebar/utils/utils.ts";
 import { useSessionStore } from "@/stores/sessionStore.ts";
 import NotificationRow from "./NotificationRow.tsx";
-import { pathForId } from "@/components/ui/sidebar/utils/utils.ts";
 import { useNavigate } from "react-router";
 
 import type { SidebarNotice } from "@/components/ui/sidebar/utils/utils.ts";
