@@ -1,12 +1,14 @@
-import { lazy, Suspense, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { bindLockSessionEvents, useSessionStore } from "@/stores/sessionStore.ts";
 import { loadNotificationsPanel } from "./utils/loaders.ts";
-import { useSessionStore } from "@/stores/sessionStore.ts";
 import LockScreen from "./parts/LockScreen.tsx";
+import PrivacyCurtain from "./parts/PrivacyCurtain.tsx";
 
 const NotificationsPanel = lazy(loadNotificationsPanel);
 
 /**
- * App-level session overlays: the notifications dialog and the lock screen. The shell mounts them once, beside the sidebar.
+ * App-level session overlays: notifications, privacy curtain, and the lock screen.
+ * The shell mounts them once, beside the sidebar.
  *
  * The notifications dialog is its own chunk. It mounts on the first open and then stays mounted, so every close still plays its exit.
  */
@@ -20,6 +22,9 @@ export default function SessionOverlays(): ReactNode {
 	// Constants
 	if (panelOpen && !panelMounted) setPanelMounted(true);
 
+	// Effects
+	useEffect(() => bindLockSessionEvents(), []);
+
 	return (
 		<>
 			{panelMounted && (
@@ -27,6 +32,7 @@ export default function SessionOverlays(): ReactNode {
 					<NotificationsPanel />
 				</Suspense>
 			)}
+			<PrivacyCurtain />
 			<LockScreen />
 		</>
 	);

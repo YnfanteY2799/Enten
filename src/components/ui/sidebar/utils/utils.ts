@@ -117,19 +117,6 @@ export type SidebarNotice = {
 	to?: string;
 };
 
-export type SidebarProfile = {
-	kids?: boolean;
-	glyph: string;
-	name: string;
-	id: string;
-
-	/** Switching to this profile asks for the placeholder PIN. */
-	pin?: boolean;
-
-	/** oklch hue for the avatar gradient. */
-	hue: number;
-};
-
 /** One half-hour of the bandwidth schedule: 0 full speed, 1 limited, 2 paused. */
 export type ScheduleCell = 0 | 1 | 2;
 

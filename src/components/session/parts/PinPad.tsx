@@ -1,7 +1,7 @@
+import { EASE_OUT } from "@/components/ui/sidebar/utils/motion.ts";
 import { useEffect, useEffectEvent, useState } from "react";
 import { BackspaceIcon } from "@phosphor-icons/react";
 import { cn } from "@/utils/functions/helpers.ts";
-import { EASE_OUT } from "@/components/ui/sidebar/utils/motion.ts";
 import { m } from "motion/react";
 
 import type { ReactNode } from "react";
@@ -11,8 +11,8 @@ type PinPadProps = {
 	hint?: string;
 	/** Shown when `onDone` returns false. */
 	wrongLabel?: string;
-	/** Return false for a wrong PIN: the dots shake and clear. */
-	onDone: (pin: string) => boolean;
+	/** Return false for a wrong PIN: the dots shake and clear. May be async (lock IPC). */
+	onDone: (pin: string) => boolean | Promise<boolean>;
 	size?: "sm" | "md";
 };
 
@@ -20,14 +20,14 @@ const KEYS: ReadonlyArray<string> = ["1", "2", "3", "4", "5", "6", "7", "8", "9"
 const LENGTH = 4;
 
 /**
- * Four-dot PIN pad (RC-12's `vG`): number keys or the keyboard, a short shake on a
- * wrong PIN. Used by the lock screen and by switching to a PIN-protected profile.
+ * Four-dot PIN pad: number keys or the keyboard, a short shake on a wrong PIN.
+ * Used by the lock screen and Setup's Lock step.
  *
  * Trap: the check runs 160ms after the fourth digit so the last dot is seen filling.
  *
  * @example
  * ```tsx
- * <PinPad label="Enter your PIN" hint="Placeholder PIN: 1234" onDone={unlock} />
+ * <PinPad label="Enter your PIN" onDone={unlock} />
  * ```
  */
 export default function PinPad({ label, hint, wrongLabel = "That's not it. Try again.", onDone, size = "md" }: PinPadProps): ReactNode {
@@ -54,10 +54,12 @@ export default function PinPad({ label, hint, wrongLabel = "That's not it. Try a
 		setPin(next);
 		if (next.length < LENGTH) return;
 		setBusy(true);
-		setTimeout((): void => {
-			if (!onDone(next)) setWrong(true);
-			setPin("");
-			setBusy(false);
+		window.setTimeout((): void => {
+			void Promise.resolve(onDone(next)).then((ok) => {
+				if (!ok) setWrong(true);
+				setPin("");
+				setBusy(false);
+			});
 		}, 160);
 	}
 
@@ -96,9 +98,7 @@ export default function PinPad({ label, hint, wrongLabel = "That's not it. Try a
 					/>
 				))}
 			</m.div>
-			<div className={cn("mt-2 min-h-4.5 text-[12px]", wrong ? "text-red-700 dark:text-red-300" : "text-muted-foreground")}>
-				{wrong ? wrongLabel : hint}
-			</div>
+			<div className={cn("mt-2 min-h-4.5 text-[12px]", wrong ? "text-red-700 dark:text-red-300" : "text-muted-foreground")}>{wrong ? wrongLabel : hint}</div>
 			<div className={cn("mt-3 grid grid-cols-3", big ? "gap-3" : "gap-2")}>
 				{KEYS.map((key, i) =>
 					key === "" ? (

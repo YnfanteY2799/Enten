@@ -4,7 +4,6 @@ import { useCollapseChrome } from "../utils/useCollapseMotion.ts";
 import { CommandIcon, GearSixIcon } from "@phosphor-icons/react";
 import SidebarIconButton from "./SidebarIconButton.tsx";
 import NotificationsBell from "./NotificationsBell.tsx";
-import ProfileSwitcher from "@/components/session/parts/ProfileSwitcher.tsx";
 import TransferReadout from "./TransferReadout.tsx";
 import { AnimatePresence, m, type MotionStyle } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -40,8 +39,8 @@ type SidebarFooterProps = {
 };
 
 /**
- * Season label, incognito pill, transfer readout, profile switcher, and the
- * settings / theme / notifications / lock / command-palette row, in RC-12 order.
+ * Season label, incognito pill, transfer readout, and the settings / theme /
+ * notifications / lock / command-palette row (no profiles — D-55).
  *
  * @example
  * ```tsx
@@ -111,19 +110,17 @@ export default function SidebarFooter(props: SidebarFooterProps): ReactNode {
 							<m.div className="w-full" {...transferEnter}>
 								<TransferReadout
 									mode={mode}
-									collapsed={collapsed}
 									linkRef={readoutRef}
+									collapsed={collapsed}
 									transfers={data.transfers}
-									onCloseFlyout={(): void => closeFlyout()}
 									to={pathForId("downloads")}
+									onCloseFlyout={(): void => closeFlyout()}
 									onOpenFlyout={(): void => onHoverOpen("transfer-detail")}
 								/>
 							</m.div>
 						</m.div>
 					)}
 				</AnimatePresence>
-
-				<ProfileSwitcher collapsed={collapsed} />
 
 				<m.div className={FOOTER} {...footerEnter}>
 					<div className={FOOTER_TOOLS}>
