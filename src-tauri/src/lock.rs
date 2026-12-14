@@ -2,15 +2,19 @@
 //!
 //! Contract: `docs/reference/security-lock.md`, `docs/reference/ipc.md` § App lock.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString, rand_core::OsRng};
+use argon2::password_hash::{
+    PasswordHash, PasswordHasher, PasswordVerifier, SaltString, rand_core::OsRng,
+};
 use argon2::{Algorithm, Argon2, Params, Version};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::error::IpcError;
 use crate::keychain;
@@ -26,10 +30,35 @@ pub enum LockTrigger {
     SystemLock,
 }
 
-/// Argon2id: m = 64 MiB, t = 3, p = 1 (security-lock.md §1.5).
+/// Argon2id: m = 64 MiB, t = 3, p = 1 (security-lock.md §1.5). p stays 1 so a guess uses one core.
 fn argon2() -> Argon2<'static> {
     let params = Params::new(64 * 1024, 3, 1, None).expect("argon2 params");
     Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
+}
+
+const AUTO_LOCK_VALUES: [&str; 5] = ["30s", "1", "5", "15", "never"];
+
+fn argon_hash(pin: &str) -> Result<String, IpcError> {
+    let salt = SaltString::generate(&mut OsRng);
+    argon2()
+        .hash_password(pin.as_bytes(), &salt)
+        .map(|hash| hash.to_string())
+        .map_err(|e| IpcError::new("lock", e.to_string()))
+}
+
+fn argon_matches(pin: &str, stored: &str) -> Result<bool, IpcError> {
+    let parsed = PasswordHash::new(stored).map_err(|e| IpcError::new("lock", e.to_string()))?;
+    Ok(argon2().verify_password(pin.as_bytes(), &parsed).is_ok())
+}
+
+/// Argon2 is ~64 MiB and hundreds of ms. Keep it off the async worker.
+async fn pin_worker<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, IpcError> + Send + 'static,
+) -> Result<T, IpcError> {
+    match tokio::task::spawn_blocking(work).await {
+        Ok(result) => result,
+        Err(_) => Err(IpcError::new("lock", "PIN worker failed.")),
+    }
 }
 
 fn now_ms() -> u64 {
@@ -80,58 +109,42 @@ impl Default for LockFlags {
 }
 
 impl LockFlags {
-    fn from_security(bag: &Map<String, Value>) -> Self {
-        let mut flags = Self::default();
+    /// `autoLock = "start"` is the old file shape: lock at launch, no idle timer.
+    /// Any other string outside the closed set is ignored.
+    fn apply_bag(&mut self, bag: &Map<String, Value>) {
         if let Some(v) = bag.get("autoLock").and_then(|v| v.as_str()) {
             if v == "start" {
-                flags.lock_on_start = true;
-                flags.auto_lock = "never".into();
-            } else {
-                flags.auto_lock = v.into();
+                self.lock_on_start = true;
+                self.auto_lock = "never".into();
+            } else if AUTO_LOCK_VALUES.contains(&v) {
+                self.auto_lock = v.into();
             }
         }
         if let Some(v) = bag.get("lockOnStart").and_then(|v| v.as_bool()) {
-            flags.lock_on_start = v;
+            self.lock_on_start = v;
         }
         if let Some(v) = bag.get("lockOnMinimize").and_then(|v| v.as_bool()) {
-            flags.lock_on_minimize = v;
+            self.lock_on_minimize = v;
         }
         if let Some(v) = bag.get("lockOnSystemLock").and_then(|v| v.as_bool()) {
-            flags.lock_on_system_lock = v;
+            self.lock_on_system_lock = v;
         }
         if let Some(v) = bag.get("passkey").and_then(|v| v.as_bool()) {
-            flags.passkey = v;
+            self.passkey = v;
         }
         if let Some(v) = bag.get("secureScreen").and_then(|v| v.as_bool()) {
-            flags.secure_screen = v;
+            self.secure_screen = v;
         }
+    }
+
+    fn from_security(bag: &Map<String, Value>) -> Self {
+        let mut flags = Self::default();
+        flags.apply_bag(bag);
         flags
     }
 
     fn merge_patch(&mut self, patch: &Map<String, Value>) {
-        if let Some(v) = patch.get("autoLock").and_then(|v| v.as_str()) {
-            if v == "start" {
-                self.lock_on_start = true;
-                self.auto_lock = "never".into();
-            } else {
-                self.auto_lock = v.into();
-            }
-        }
-        if let Some(v) = patch.get("lockOnStart").and_then(|v| v.as_bool()) {
-            self.lock_on_start = v;
-        }
-        if let Some(v) = patch.get("lockOnMinimize").and_then(|v| v.as_bool()) {
-            self.lock_on_minimize = v;
-        }
-        if let Some(v) = patch.get("lockOnSystemLock").and_then(|v| v.as_bool()) {
-            self.lock_on_system_lock = v;
-        }
-        if let Some(v) = patch.get("passkey").and_then(|v| v.as_bool()) {
-            self.passkey = v;
-        }
-        if let Some(v) = patch.get("secureScreen").and_then(|v| v.as_bool()) {
-            self.secure_screen = v;
-        }
+        self.apply_bag(patch);
     }
 
     fn to_json(&self) -> Value {
@@ -172,7 +185,7 @@ struct LockFile {
 struct Inner {
     locked: bool,
     file: LockFile,
-    /// Forgot-PIN OS verify: next `lock_set_pin` may run while enabled.
+    /// Forgot-PIN OS verify: the next `lock_set_pin` may replace the PIN. Cleared on that call or on unlock.
     os_bypass: bool,
 }
 
@@ -180,6 +193,8 @@ struct Inner {
 pub struct LockService {
     path: PathBuf,
     inner: Mutex<Inner>,
+    /// One Argon2 at a time. Owned guard so the permit stays held across the hash await.
+    verify: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl LockService {
@@ -191,12 +206,12 @@ impl LockService {
         // Forgot recovery (§1.4): user deleted lock.json while a PIN remained → turn lock off
         // and clear tracker tokens (connect again). Source secrets are untouched.
         if missing && had_pin {
-            tracing::warn!("lock.json missing with a PIN still in the keychain; clearing app lock + tracker tokens");
+            tracing::warn!(
+                "lock.json missing with a PIN still in the keychain; clearing app lock + tracker tokens"
+            );
             keychain::delete(KEYCHAIN_REF).await?;
             clear_tracker_tokens().await;
-            let _ = settings
-                .set(json!({ "security": { "lock": false } }))
-                .await;
+            let _ = settings.set(json!({ "security": { "lock": false } })).await;
             return Ok(Self {
                 path,
                 inner: Mutex::new(Inner {
@@ -204,6 +219,7 @@ impl LockService {
                     file: LockFile::default(),
                     os_bypass: false,
                 }),
+                verify: Arc::new(tokio::sync::Mutex::new(())),
             });
         }
 
@@ -216,6 +232,7 @@ impl LockService {
                 file,
                 os_bypass: false,
             }),
+            verify: Arc::new(tokio::sync::Mutex::new(())),
         })
     }
 
@@ -227,9 +244,32 @@ impl LockService {
         Ok(())
     }
 
+    /// Temp file, fsync, then rename, so a crash cannot leave a half-written `lock.json` that refuses to boot.
     fn persist(path: &Path, file: &LockFile) -> Result<(), IpcError> {
-        let text = serde_json::to_string_pretty(file).map_err(|e| IpcError::new("io", e.to_string()))?;
-        std::fs::write(path, text).map_err(|e| IpcError::new("io", e.to_string()))
+        let text =
+            serde_json::to_string_pretty(file).map_err(|e| IpcError::new("io", e.to_string()))?;
+        let tmp = path.with_file_name("lock.json.tmp");
+        {
+            let mut out =
+                std::fs::File::create(&tmp).map_err(|e| IpcError::new("io", e.to_string()))?;
+            out.write_all(text.as_bytes())
+                .map_err(|e| IpcError::new("io", e.to_string()))?;
+            out.sync_all()
+                .map_err(|e| IpcError::new("io", e.to_string()))?;
+        }
+        std::fs::rename(&tmp, path).map_err(|e| IpcError::new("io", e.to_string()))
+    }
+
+    /// Clears the pause on `file` and writes it. Rolls the in-memory copy back if the write fails.
+    fn write_cleared_tries(path: &Path, inner: &mut Inner) -> Result<(), IpcError> {
+        let previous = inner.file.clone();
+        inner.file.wrong_tries = 0;
+        inner.file.wait_until_ms = None;
+        if let Err(e) = Self::persist(path, &inner.file) {
+            inner.file = previous;
+            return Err(e);
+        }
+        Ok(())
     }
 
     fn emit_changed(app: &AppHandle, locked: bool) {
@@ -279,34 +319,40 @@ impl LockService {
         self.status_inner(settings).await
     }
 
-    pub async fn set_pin(&self, app: &AppHandle, settings: &SettingsStore, pin: &str) -> Result<LockStatus, IpcError> {
+    pub async fn set_pin(
+        &self,
+        app: &AppHandle,
+        settings: &SettingsStore,
+        pin: &str,
+    ) -> Result<LockStatus, IpcError> {
         validate_pin(pin)?;
-        let enabled = keychain::get(KEYCHAIN_REF).await?.is_some();
-        let bypass = self.inner.lock().expect("lock poisoned").os_bypass;
-        if enabled && !bypass {
-            return Err(IpcError::new(
-                "lock_on",
-                "a PIN is already set; use lock_change or lock_disable",
-            ));
-        }
-        let salt = SaltString::generate(&mut OsRng);
-        let hash = argon2()
-            .hash_password(pin.as_bytes(), &salt)
-            .map_err(|e| IpcError::new("lock", e.to_string()))?
-            .to_string();
-        keychain::set(KEYCHAIN_REF, &hash).await?;
+        let pin = pin.to_owned();
         {
-            let mut inner = self.inner.lock().expect("lock poisoned");
-            inner.os_bypass = false;
-            inner.file.wrong_tries = 0;
-            inner.file.wait_until_ms = None;
-            // Setup / Forgot must not lock the session.
-            inner.locked = false;
-            Self::persist(&self.path, &inner.file)?;
+            // Hold the permit across the hash so a concurrent guess cannot run a second Argon2.
+            let _flight = self.verify.clone().lock_owned().await;
+            let enabled = keychain::get(KEYCHAIN_REF).await?.is_some();
+            let bypass = self.inner.lock().expect("lock poisoned").os_bypass;
+            if enabled && !bypass {
+                return Err(IpcError::new(
+                    "lock_on",
+                    "a PIN is already set; use lock_change or lock_disable",
+                ));
+            }
+            let hash = pin_worker(move || argon_hash(&pin)).await?;
+            {
+                let mut inner = self.inner.lock().expect("lock poisoned");
+                // File first. A failed write leaves the keychain unchanged, so a retry still works.
+                Self::write_cleared_tries(&self.path, &mut inner)?;
+            }
+            keychain::set(KEYCHAIN_REF, &hash).await?;
+            {
+                let mut inner = self.inner.lock().expect("lock poisoned");
+                inner.os_bypass = false;
+                // Setup / Forgot must not lock the session.
+                inner.locked = false;
+            }
         }
-        let _ = settings
-            .set(json!({ "security": { "lock": true } }))
-            .await;
+        let _ = settings.set(json!({ "security": { "lock": true } })).await;
         Self::emit_changed(app, false);
         self.status_inner(settings).await
     }
@@ -321,63 +367,68 @@ impl LockService {
         validate_pin(old)?;
         validate_pin(pin)?;
         self.verify_or_fail(old).await?;
-        let salt = SaltString::generate(&mut OsRng);
-        let hash = argon2()
-            .hash_password(pin.as_bytes(), &salt)
-            .map_err(|e| IpcError::new("lock", e.to_string()))?
-            .to_string();
-        keychain::set(KEYCHAIN_REF, &hash).await?;
+        let pin = pin.to_owned();
+        let hash = {
+            let _flight = self.verify.clone().lock_owned().await;
+            pin_worker(move || argon_hash(&pin)).await?
+        };
         {
             let mut inner = self.inner.lock().expect("lock poisoned");
-            inner.file.wrong_tries = 0;
-            inner.file.wait_until_ms = None;
-            Self::persist(&self.path, &inner.file)?;
+            Self::write_cleared_tries(&self.path, &mut inner)?;
         }
+        keychain::set(KEYCHAIN_REF, &hash).await?;
         Self::emit_changed(app, self.inner.lock().expect("lock poisoned").locked);
         self.status_inner(settings).await
     }
 
-    pub async fn disable(&self, app: &AppHandle, settings: &SettingsStore, pin: &str) -> Result<LockStatus, IpcError> {
+    pub async fn disable(
+        &self,
+        app: &AppHandle,
+        settings: &SettingsStore,
+        pin: &str,
+    ) -> Result<LockStatus, IpcError> {
         validate_pin(pin)?;
         self.verify_or_fail(pin).await?;
         keychain::delete(KEYCHAIN_REF).await?;
         {
             let mut inner = self.inner.lock().expect("lock poisoned");
             inner.locked = false;
-            inner.file.wrong_tries = 0;
-            inner.file.wait_until_ms = None;
             inner.os_bypass = false;
-            Self::persist(&self.path, &inner.file)?;
+            inner.file = LockFile::default();
+            // The secret is already gone. A failed mirror write must not report failure and strand a retry.
+            if let Err(e) = Self::persist(&self.path, &inner.file) {
+                tracing::warn!(error = %e, "lock.json reset failed after the PIN was removed");
+            }
         }
-        let _ = settings
-            .set(json!({ "security": { "lock": false } }))
-            .await;
+        let _ = settings.set(json!({ "security": { "lock": false } })).await;
         Self::emit_changed(app, false);
         self.status_inner(settings).await
     }
 
-    pub async fn check(&self, app: &AppHandle, settings: &SettingsStore, pin: &str) -> Result<LockStatus, IpcError> {
+    pub async fn check(
+        &self,
+        app: &AppHandle,
+        settings: &SettingsStore,
+        pin: &str,
+    ) -> Result<LockStatus, IpcError> {
         validate_pin(pin)?;
-        {
-            let inner = self.inner.lock().expect("lock poisoned");
-            let wait = Self::wait_remaining_s(&inner.file);
-            if wait > 0 {
-                return Err(Self::wait_error(wait));
-            }
-        }
         self.verify_or_fail(pin).await?;
         {
             let mut inner = self.inner.lock().expect("lock poisoned");
+            Self::write_cleared_tries(&self.path, &mut inner)?;
             inner.locked = false;
-            inner.file.wrong_tries = 0;
-            inner.file.wait_until_ms = None;
-            Self::persist(&self.path, &inner.file)?;
+            // A successful PIN unlock cancels a Forgot bypass that was never used.
+            inner.os_bypass = false;
         }
         Self::emit_changed(app, false);
         self.status_inner(settings).await
     }
 
-    pub async fn lock_now(&self, app: &AppHandle, settings: &SettingsStore) -> Result<LockStatus, IpcError> {
+    pub async fn lock_now(
+        &self,
+        app: &AppHandle,
+        settings: &SettingsStore,
+    ) -> Result<LockStatus, IpcError> {
         let enabled = keychain::get(KEYCHAIN_REF).await?.is_some();
         if !enabled {
             return Err(IpcError::new("lock_off", "App lock is off"));
@@ -385,6 +436,9 @@ impl LockService {
         {
             let mut inner = self.inner.lock().expect("lock poisoned");
             inner.locked = true;
+        }
+        if let Some(sources) = app.try_state::<crate::sources::SourceEngine>() {
+            sources.cancel_searches();
         }
         Self::emit_changed(app, true);
         self.status_inner(settings).await
@@ -483,10 +537,9 @@ impl LockService {
         if unlock {
             {
                 let mut inner = self.inner.lock().expect("lock poisoned");
+                Self::write_cleared_tries(&self.path, &mut inner)?;
                 inner.locked = false;
-                inner.file.wrong_tries = 0;
-                inner.file.wait_until_ms = None;
-                Self::persist(&self.path, &inner.file)?;
+                inner.os_bypass = false;
             }
             Self::emit_changed(app, false);
         } else if locked {
@@ -499,24 +552,34 @@ impl LockService {
     }
 
     async fn verify_or_fail(&self, pin: &str) -> Result<(), IpcError> {
+        let _flight = self.verify.clone().lock_owned().await;
+        {
+            let inner = self.inner.lock().expect("lock poisoned");
+            let wait = Self::wait_remaining_s(&inner.file);
+            if wait > 0 {
+                return Err(Self::wait_error(wait));
+            }
+        }
         let stored = keychain::get(KEYCHAIN_REF)
             .await?
             .ok_or_else(|| IpcError::new("lock_off", "App lock is off"))?;
-        let parsed = PasswordHash::new(&stored).map_err(|e| IpcError::new("lock", e.to_string()))?;
-        let ok = argon2()
-            .verify_password(pin.as_bytes(), &parsed)
-            .is_ok();
+        let pin = pin.to_owned();
+        let ok = pin_worker(move || argon_matches(&pin, &stored)).await?;
         if ok {
             return Ok(());
         }
         let mut inner = self.inner.lock().expect("lock poisoned");
+        let previous = inner.file.clone();
         inner.file.wrong_tries = inner.file.wrong_tries.saturating_add(1);
         let tries = inner.file.wrong_tries;
         let wait = wait_secs_for_try(tries);
         if wait > 0 {
             inner.file.wait_until_ms = Some(now_ms() + wait * 1000);
         }
-        Self::persist(&self.path, &inner.file)?;
+        if let Err(e) = Self::persist(&self.path, &inner.file) {
+            inner.file = previous;
+            return Err(e);
+        }
         let tries_left = 5u32.saturating_sub(tries);
         if wait > 0 {
             return Err(Self::wait_error(wait as u32));
@@ -636,7 +699,8 @@ pub async fn lock_os_verify(
     settings: State<'_, SettingsStore>,
     unlock: Option<bool>,
 ) -> Result<OsVerifyResult, IpcError> {
-    lock.os_verify(&app, &settings, unlock.unwrap_or(false)).await
+    lock.os_verify(&app, &settings, unlock.unwrap_or(false))
+        .await
 }
 
 #[cfg(test)]
@@ -686,6 +750,7 @@ mod tests {
                 file: LockFile::default(),
                 os_bypass: false,
             }),
+            verify: Arc::new(tokio::sync::Mutex::new(())),
         };
 
         // No AppHandle in unit test — call hash path directly.

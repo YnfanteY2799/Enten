@@ -650,6 +650,13 @@ impl SourceEngine {
         Ok(())
     }
 
+    /// Stop every in-flight search so hits stop arriving after the window locks.
+    pub fn cancel_searches(&self) {
+        for tx in self.searches.lock().values() {
+            let _ = tx.send(false);
+        }
+    }
+
     pub async fn refresh_repos(&self, db: &Db, url: Option<&str>) -> Result<Vec<Repo>, IpcError> {
         let repos = persist::list_repos(db).await?;
         for repo in repos
@@ -763,7 +770,13 @@ mod tests {
         engine.http().set_fixture(search_url, NYAA_RSS.as_bytes());
 
         let hits = engine
-            .search_collect(&db, Mode::Anime, "frieren", &SearchFilters::default(), false)
+            .search_collect(
+                &db,
+                Mode::Anime,
+                "frieren",
+                &SearchFilters::default(),
+                false,
+            )
             .await
             .unwrap();
         assert_eq!(hits.len(), 1);
@@ -796,7 +809,13 @@ mod tests {
             engine.http().set_fixture(&url, NYAA_RSS.as_bytes());
         }
         let hits = engine
-            .search_collect(&db, Mode::Anime, "frieren", &SearchFilters::default(), false)
+            .search_collect(
+                &db,
+                Mode::Anime,
+                "frieren",
+                &SearchFilters::default(),
+                false,
+            )
             .await
             .unwrap();
         assert_eq!(hits.len(), 1);
@@ -865,7 +884,13 @@ mod tests {
             NYAA_RSS.as_bytes(),
         );
         let _ = engine
-            .search_collect(&db, Mode::Anime, "frieren", &SearchFilters::default(), false)
+            .search_collect(
+                &db,
+                Mode::Anime,
+                "frieren",
+                &SearchFilters::default(),
+                false,
+            )
             .await
             .unwrap();
 
@@ -991,7 +1016,13 @@ mod tests {
             body.as_bytes(),
         );
         let hits = engine
-            .search_collect(&db, Mode::Anime, "frieren", &SearchFilters::default(), false)
+            .search_collect(
+                &db,
+                Mode::Anime,
+                "frieren",
+                &SearchFilters::default(),
+                false,
+            )
             .await
             .unwrap();
         assert_eq!(hits.len(), 1);
@@ -1045,7 +1076,13 @@ mod tests {
             body.as_bytes(),
         );
         let hits = engine
-            .search_collect(&db, Mode::Manga, "dandadan", &SearchFilters::default(), false)
+            .search_collect(
+                &db,
+                Mode::Manga,
+                "dandadan",
+                &SearchFilters::default(),
+                false,
+            )
             .await
             .unwrap();
         assert_eq!(hits.len(), 1);
