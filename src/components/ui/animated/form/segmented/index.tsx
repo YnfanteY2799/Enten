@@ -57,12 +57,12 @@ function readThumbBox(host: HTMLElement, value: string): ThumbBox | null {
 function SegmentedThumb({ box, animate }: { box: ThumbBox; animate: boolean }): ReactNode {
 	return animate ? (
 		<m.span
-			aria-hidden
 			layout
+			aria-hidden
 			initial={false}
 			animate={{ x: box.x, y: box.y }}
-			style={{ width: box.width, height: box.height, borderRadius: 9999 }}
 			transition={SEGMENT_THUMB_TRANSITION}
+			style={{ width: box.width, height: box.height, borderRadius: 9999 }}
 			className="pointer-events-none absolute top-0 left-0 z-0 rounded-full bg-foreground"
 		/>
 	) : (
@@ -93,18 +93,21 @@ function SegmentedThumb({ box, animate }: { box: ThumbBox; animate: boolean }): 
  * />
  * ```
  */
-export default function Segmented<T extends string>({
-	options,
-	value,
-	defaultValue,
-	onValueChange,
-	"aria-label": ariaLabel,
-	"aria-labelledby": ariaLabelledBy,
-	disabled = false,
-	name,
-	className,
-	size = "sm",
-}: SegmentedProps<T>): ReactNode {
+export default function Segmented<T extends string>(props: SegmentedProps<T>): ReactNode {
+	// Props
+	const {
+		options,
+		value,
+		defaultValue,
+		onValueChange,
+		"aria-label": ariaLabel,
+		"aria-labelledby": ariaLabelledBy,
+		disabled = false,
+		name,
+		className,
+		size = "sm",
+	} = props;
+
 	// Refs
 	const hostRef = useRef<HTMLDivElement | null>(null);
 	const inputRef = useRef<"pointer" | "keyboard">("pointer");
@@ -188,15 +191,15 @@ export default function Segmented<T extends string>({
 
 	return (
 		<RadioGroup
-			ref={hostRef}
 			name={name}
 			value={value}
+			ref={hostRef}
 			disabled={disabled}
-			defaultValue={defaultValue}
 			aria-label={ariaLabel}
-			aria-labelledby={ariaLabelledBy}
 			onKeyDown={markKeyboard}
+			defaultValue={defaultValue}
 			onPointerDown={markPointer}
+			aria-labelledby={ariaLabelledBy}
 			onValueChange={(next) => {
 				if (typeof next === "string") handleValueChange(next as T);
 			}}
@@ -208,6 +211,7 @@ export default function Segmented<T extends string>({
 				const itemDisabled = disabled || Boolean(option.disabled);
 				return (
 					<Radio.Root
+						nativeButton
 						key={option.value}
 						value={option.value}
 						disabled={option.disabled}
@@ -221,11 +225,7 @@ export default function Segmented<T extends string>({
 							metrics.item,
 						)}
 						render={(renderProps) => (
-							<m.button
-								{...(renderProps as HTMLMotionProps<"button">)}
-								whileTap={itemDisabled || reduce ? undefined : SEGMENT_TAP}
-								transition={SPRING_PRESS}
-							/>
+							<m.button {...(renderProps as HTMLMotionProps<"button">)} whileTap={itemDisabled || reduce ? undefined : SEGMENT_TAP} transition={SPRING_PRESS} />
 						)}
 					>
 						{option.label}
