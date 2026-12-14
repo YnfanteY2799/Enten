@@ -116,7 +116,7 @@ export function SwitchControl(props: SwitchControlProps): ReactNode {
 				animate={buttonAnimate}
 				className={buttonClassName}
 			>
-				<span aria-hidden className="absolute inset-0 rounded-full bg-muted-foreground/60" />
+				<span aria-hidden className="absolute inset-0 rounded-full bg-muted-foreground/75" />
 				<m.span
 					aria-hidden
 					initial={false}
