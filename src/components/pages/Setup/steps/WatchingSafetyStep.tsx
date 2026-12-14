@@ -1,17 +1,12 @@
-import {
-	SETUP_WATCHING_DEFAULTS,
-	readSetupDraft,
-	writeSetupDraft,
-	type SetupPartyNetwork,
-	type SetupStreamSafety,
-	type SetupWatching,
-} from "@/components/pages/Setup/utils/setup.ts";
+import { readSetupDraft, writeSetupDraft, SETUP_WATCHING_DEFAULTS } from "@/components/pages/Setup/utils/setup.ts";
 import SettingRow from "@/components/pages/Settings/parts/SettingRow.tsx";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import { Switch } from "@/components/ui/animated/form/switch/index.tsx";
 import { fetchSettings, syncSettingsPatch } from "@/utils/uiPrefs.ts";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useEffect, useState, type ReactNode } from "react";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
+
+import type { SetupPartyNetwork, SetupStreamSafety, SetupWatching } from "@/components/pages/Setup/utils/setup.ts";
 
 function isStreamSafety(value: unknown): value is SetupStreamSafety {
 	return value === "strict" || value === "balanced";

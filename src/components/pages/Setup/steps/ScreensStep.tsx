@@ -1,3 +1,4 @@
+import { SETUP_SCREENS_DEFAULTS, readSetupDraft, writeSetupDraft } from "@/components/pages/Setup/utils/setup.ts";
 import { readMode } from "@/components/providers/MainAppProvider/utils/layoutMode.ts";
 import SettingRow from "@/components/pages/Settings/parts/SettingRow.tsx";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
@@ -5,16 +6,8 @@ import { Switch } from "@/components/ui/animated/form/switch/index.tsx";
 import { fetchSettings, syncSettingsPatch } from "@/utils/uiPrefs.ts";
 import { useEffect, useState, type ReactNode } from "react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import {
-	SETUP_SCREENS_DEFAULTS,
-	readSetupDraft,
-	writeSetupDraft,
-	type SetupBlurLevel,
-	type SetupCardStyle,
-	type SetupFollowingView,
-	type SetupLibraryView,
-	type SetupScreens,
-} from "@/components/pages/Setup/utils/setup.ts";
+
+import type { SetupScreens, SetupCardStyle, SetupBlurLevel, SetupLibraryView, SetupFollowingView } from "@/components/pages/Setup/utils/setup.ts";
 
 function isBlurLevel(value: unknown): value is SetupBlurLevel {
 	return value === "small" || value === "medium" || value === "high";
@@ -164,10 +157,10 @@ export default function ScreensStep(): ReactNode {
 						aria-label={t("setup.screens.card")}
 						onValueChange={(next): void => persist({ cardStyle: next })}
 						options={[
-							{ value: "poster", label: t("setup.screens.card.poster") },
+							{ value: "info", label: t("setup.screens.card.info") },
 							{ value: "spine", label: t("setup.screens.card.spine") },
 							{ value: "banner", label: t("setup.screens.card.banner") },
-							{ value: "info", label: t("setup.screens.card.info") },
+							{ value: "poster", label: t("setup.screens.card.poster") },
 							{ value: "minimal", label: t("setup.screens.card.minimal") },
 						]}
 					/>
