@@ -1,16 +1,12 @@
+import { lockCheck, lockNow, lockOsVerify, lockStatus, type AutoLock, type LockFlags, type LockStatus } from "@/api/Lock/index.ts";
 import { defaultSchedule } from "@/components/ui/sidebar/utils/schedule.ts";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { listen } from "@tauri-apps/api/event";
-import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 
 import type { ScheduleCell, SidebarNotice } from "@/components/ui/sidebar/utils/utils.ts";
 
-type AutoLock = "30s" | "1" | "5" | "15" | "never";
-
-type LockStatus = { enabled: boolean; locked: boolean; waitS: number; flags: Record<string, unknown> };
-
-function readPasskey(flags: Record<string, unknown> | undefined): boolean {
+function readPasskey(flags: LockFlags | undefined): boolean {
 	return flags?.passkey !== false;
 }
 
@@ -18,13 +14,8 @@ type LockChanged = { locked: boolean };
 
 type CurtainPayload = { visible: boolean };
 
-function isAutoLock(value: unknown): value is AutoLock {
-	return value === "30s" || value === "1" || value === "5" || value === "15" || value === "never";
-}
-
-function readAutoLock(flags: Record<string, unknown> | undefined): AutoLock {
-	const raw = flags?.autoLock;
-	return isAutoLock(raw) ? raw : "5";
+function readAutoLock(flags: LockFlags | undefined): AutoLock {
+	return flags?.autoLock ?? "5";
 }
 
 /** Idle ms for `security.autoLock`. `never` / unknown → null (no timer). */
@@ -160,7 +151,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
 			set({ locked: true });
 			return;
 		}
-		void invoke<LockStatus>("lock_now")
+		void lockNow()
 			.then((status) =>
 				set({
 					locked: status.locked,
@@ -180,7 +171,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
 			return true;
 		}
 		try {
-			const status = await invoke<LockStatus>("lock_check", { pin });
+			const status = await lockCheck(pin);
 			set({
 				locked: status.locked,
 				lockEnabled: status.enabled,
@@ -202,7 +193,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
 			return true;
 		}
 		try {
-			const result = await invoke<{ ok: boolean }>("lock_os_verify", { unlock: true });
+			const result = await lockOsVerify(true);
 			if (!result.ok) return false;
 			await get().hydrateLock();
 			return !get().locked;
@@ -213,7 +204,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
 	hydrateLock: async (): Promise<void> => {
 		if (!isTauriRuntime()) return;
 		try {
-			const status = await invoke<LockStatus>("lock_status");
+			const status = await lockStatus();
 			set({
 				locked: status.locked,
 				lockEnabled: status.enabled,

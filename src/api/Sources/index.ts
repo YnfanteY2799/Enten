@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
-
-import type { Mode } from "@/components/ui/sidebar/utils/utils";
 import { queryOptions } from "@tanstack/react-query";
+
+import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
 
 export type Source = {
 	type: "rss" | "torznab" | "json" | "html" | "wasm";
@@ -17,16 +17,37 @@ export type Source = {
 	id: string;
 };
 
-async function getSourcesList(mode: Mode): Promise<Array<Source>> {
-	console.log({ mode });
+export type RepoAddResult = {
+	name: string;
+	signed: boolean;
+	pluginCount: number;
+};
 
-	const totalSources = await invoke<Array<Source>>("sources_list", { mode });
+export type SourcesTestResult = {
+	ok: boolean;
+	itemCount: number;
+	latencyMs: number;
+	note?: string | null;
+};
 
-	console.log({ totalSources, ttsl: totalSources.length });
+export type SourcesFeedType = "rss" | "torznab";
 
-	return totalSources;
+export function sourcesList(mode: Mode): Promise<Array<Source>> {
+	return invoke<Array<Source>>("sources_list", { mode });
+}
+
+export function reposAdd(url: string, confirmUnsigned: boolean): Promise<RepoAddResult> {
+	return invoke<RepoAddResult>("repos_add", { url, confirmUnsigned });
+}
+
+export function sourcesTest(url: string, type: SourcesFeedType): Promise<SourcesTestResult> {
+	return invoke<SourcesTestResult>("sources_test", { url, type });
+}
+
+export function sourcesAddFeed(url: string, type: SourcesFeedType, mode: Mode): Promise<void> {
+	return invoke("sources_add_feed", { url, type, mode });
 }
 
 export function sourcesListOptions(mode: Mode) {
-	return queryOptions({ queryKey: ["sources", mode] as const, queryFn: () => getSourcesList(mode) });
+	return queryOptions({ queryKey: ["sources", mode] as const, queryFn: () => sourcesList(mode) });
 }

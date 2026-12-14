@@ -19,6 +19,14 @@ export function lockStatus(): Promise<LockStatus> {
 	return invoke<LockStatus>("lock_status");
 }
 
+export function lockNow(): Promise<LockStatus> {
+	return invoke<LockStatus>("lock_now");
+}
+
+export function lockCheck(pin: string): Promise<LockStatus> {
+	return invoke<LockStatus>("lock_check", { pin });
+}
+
 export function lockSetPin(pin: string): Promise<LockStatus> {
 	return invoke<LockStatus>("lock_set_pin", { pin });
 }

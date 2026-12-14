@@ -8,11 +8,15 @@ export type SafetyLevel = "strict" | "balanced" | "off";
 
 export type SafetyPrefs = { level: SafetyLevel; scanEnabled: boolean };
 
+export type SettingsFolders = { anime: string; manga: string };
+
 export type SettingsSnapshot = {
 	mode: Mode;
 	safety?: SafetyPrefs;
 	sidebar: "expanded" | "collapsed";
 	theme: { base: Theme; palette: EntenPalette };
+	setupDone?: boolean;
+	folders?: SettingsFolders;
 };
 
 export function settingsGet(): Promise<SettingsSnapshot> {

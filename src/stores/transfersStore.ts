@@ -1,21 +1,15 @@
+import { torrentList, type Torrent, type TorrentState } from "@/api/Torrents/index.ts";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
-import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
 
 import type { Transfer } from "@/components/ui/sidebar/utils/utils.ts";
 
-/** Engine lifecycle of a torrent (`TorrentState` in `src-tauri/src/engine/types.rs`). */
-type EngineState = "metadata" | "queued" | "downloading" | "paused" | "seeding" | "scanning" | "completed" | "error";
-
-/** Row of `torrent_list` (camelCase `Torrent`). */
-type EngineTorrent = { id: number; name: string; state: EngineState; sizeBytes: number | null; doneBytes: number };
-
 /** Row of the 1 Hz `enten:torrent-stats` event (`TorrentStats`). */
-type EngineStats = { id: number; state: EngineState; progressBytes: number; totalBytes: number; doneFraction: number; downloadBps: number };
+type EngineStats = { id: number; state: TorrentState; progressBytes: number; totalBytes: number; doneFraction: number; downloadBps: number };
 
 type TransfersState = {
-	torrents: Array<EngineTorrent>;
+	torrents: Array<Torrent>;
 	stats: Record<number, EngineStats>;
 };
 
@@ -32,7 +26,7 @@ function sizeLabel(done: number, total: number | null): string {
  * Engine rows as the sidebar's `Transfer` list. Only queued, downloading and paused torrents are kept:
  * metadata, seeding, scanning, completed and failed ones are not transfers in flight.
  */
-export function toTransfers(torrents: ReadonlyArray<EngineTorrent>, stats: Record<number, EngineStats>): Array<Transfer> {
+export function toTransfers(torrents: ReadonlyArray<Torrent>, stats: Record<number, EngineStats>): Array<Transfer> {
 	const out: Array<Transfer> = [];
 	for (const torrent of torrents) {
 		const live = stats[torrent.id];
@@ -74,7 +68,7 @@ export function startTransfersSync(): void {
 
 	async function refresh(): Promise<void> {
 		try {
-			useTransfersStore.setState({ torrents: await invoke<Array<EngineTorrent>>("torrent_list") });
+			useTransfersStore.setState({ torrents: await torrentList() });
 		} catch {
 			/* engine not ready: keep the last list */
 		}

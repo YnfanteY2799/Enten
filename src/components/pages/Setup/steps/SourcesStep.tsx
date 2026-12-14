@@ -6,23 +6,15 @@ import LegalNote from "@/components/pages/Sources/parts/LegalNote.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import Input from "@/components/ui/animated/form/input/index.tsx";
+import { reposAdd, sourcesAddFeed, sourcesTest, type RepoAddResult, type SourcesFeedType, type SourcesTestResult } from "@/api/Sources/index.ts";
 import { isTauriRuntime, cn } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useState, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { invoke } from "@tauri-apps/api/core";
 
 type ChoiceOption = { mark: string; bodyKey: string; titleKey: string; value: SetupSourcesChoice; Icon: typeof GlobeHemisphereEastIcon };
-type TestResult = { ok: boolean; itemCount: number; latencyMs: number; note?: string | null };
 /** Deep link from Welcome "Import my list" (`?src=mihon`). */
 type SourcesStepProps = { initialChoice?: SetupSourcesChoice };
-type FeedType = "rss" | "torznab";
-
-type RepoResult = {
-	name: string;
-	signed: boolean;
-	pluginCount: number;
-};
 
 const CHOICES: ReadonlyArray<ChoiceOption> = [
 	{ value: "repo", mark: "庫", titleKey: "setup.sources.repo", bodyKey: "setup.sources.repoBody", Icon: GlobeHemisphereEastIcon },
@@ -64,11 +56,11 @@ export default function SourcesStep({ initialChoice }: SourcesStepProps): ReactN
 	const [choice, setChoice] = useState<SetupSourcesChoice>(() => readSetupDraft().sourcesChoice ?? initialChoice ?? "skip");
 	const [busy, setBusy] = useState<"repo" | "test" | "add" | "mihon" | null>(null);
 	const [unsignedPrompt, setUnsignedPrompt] = useState<boolean>(false);
-	const [repoAdded, setRepoAdded] = useState<RepoResult | null>(null);
-	const [feedTest, setFeedTest] = useState<TestResult | null>(null);
+	const [repoAdded, setRepoAdded] = useState<RepoAddResult | null>(null);
+	const [feedTest, setFeedTest] = useState<SourcesTestResult | null>(null);
 	const [mihonNote, setMihonNote] = useState<string | null>(null);
 	const [feedAdded, setFeedAdded] = useState<boolean>(false);
-	const [feedType, setFeedType] = useState<FeedType>("rss");
+	const [feedType, setFeedType] = useState<SourcesFeedType>("rss");
 	const [error, setError] = useState<string | null>(null);
 	const [repoUrl, setRepoUrl] = useState<string>("");
 	const [feedUrl, setFeedUrl] = useState<string>("");
@@ -102,7 +94,7 @@ export default function SourcesStep({ initialChoice }: SourcesStepProps): ReactN
 		setError(null);
 		setUnsignedPrompt(false);
 		try {
-			const repo = await invoke<RepoResult>("repos_add", { url, confirmUnsigned });
+			const repo = await reposAdd(url, confirmUnsigned);
 			setRepoAdded(repo);
 			writeSetupDraft({ sourcesChoice: "repo", sourcesSummary: `repo:${repo.name}` });
 		} catch (cause) {
@@ -131,7 +123,7 @@ export default function SourcesStep({ initialChoice }: SourcesStepProps): ReactN
 				setFeedTest({ ok: true, itemCount: 12, latencyMs: 40, note: null });
 				return;
 			}
-			const result = await invoke<TestResult>("sources_test", { url, type: feedType });
+			const result = await sourcesTest(url, feedType);
 			setFeedTest(result);
 			if (!result.ok) setError(result.note ?? t("setup.sources.feedTestFail"));
 		} catch (cause) {
@@ -151,7 +143,7 @@ export default function SourcesStep({ initialChoice }: SourcesStepProps): ReactN
 		setError(null);
 		try {
 			if (isTauriRuntime()) {
-				await invoke("sources_add_feed", { url, type: feedType, mode: readMode() });
+				await sourcesAddFeed(url, feedType, readMode());
 			}
 			setFeedAdded(true);
 			writeSetupDraft({ sourcesChoice: "feed", sourcesSummary: "feed" });

@@ -1,7 +1,7 @@
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import PinPad from "@/components/session/parts/PinPad.tsx";
+import { lockOsVerify, lockSetPin } from "@/api/Lock/index.ts";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
-import { invoke } from "@tauri-apps/api/core";
 import { useRef, useState, type ReactNode } from "react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
@@ -12,10 +12,6 @@ type ForgotPinPanelProps = {
 };
 
 type Step = "info" | "enter" | "confirm";
-
-type OsVerifyResult = { ok: boolean; reason?: string };
-
-type LockStatus = { enabled: boolean; locked: boolean; waitS: number };
 
 /**
  * Honest Forgot PIN recovery: OS verify → new PIN, or delete `lock.json` when the OS cannot confirm.
@@ -51,7 +47,7 @@ export default function ForgotPinPanel({ onBack, onDone }: ForgotPinPanelProps):
 		setOsFailed(false);
 		setOsReason("");
 		try {
-			const result = await invoke<OsVerifyResult>("lock_os_verify");
+			const result = await lockOsVerify();
 			if (result.ok) {
 				pendingRef.current = "";
 				setPadKey((key) => key + 1);
@@ -88,7 +84,7 @@ export default function ForgotPinPanel({ onBack, onDone }: ForgotPinPanelProps):
 			return true;
 		}
 		try {
-			await invoke<LockStatus>("lock_set_pin", { pin });
+			await lockSetPin(pin);
 			onDone();
 			return true;
 		} catch {

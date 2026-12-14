@@ -5,7 +5,7 @@ import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { TrayArrowDownIcon } from "@phosphor-icons/react";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { syncSettingsPatch } from "@/utils/uiPrefs.ts";
-import { invoke } from "@tauri-apps/api/core";
+import { backupImport } from "@/api/Backup/index.ts";
 
 import type { AppLocale } from "@/utils/i18n/types.ts";
 
@@ -60,7 +60,7 @@ export default function WelcomeStep({ onRestored, onImportList }: WelcomeStepPro
 		setNote(null);
 		try {
 			if (isTauriRuntime()) {
-				await invoke("backup_import", { path, confirm: true });
+				await backupImport(path, true);
 			}
 			onRestored();
 		} catch (cause) {

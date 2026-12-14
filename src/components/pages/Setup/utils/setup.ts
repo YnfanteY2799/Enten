@@ -1,6 +1,7 @@
 import { MOTION_DURATION, MOTION_EASE_EXIT, MOTION_EASE_OUT, REDUCED_FADE_ENTER, REDUCED_FADE_EXIT } from "@/components/ui/animated/shared/motion-presets.ts";
 import { syncSettingsPatch, UI_STORAGE_KEY } from "@/utils/uiPrefs.ts";
-import { invoke } from "@tauri-apps/api/core";
+import { settingsGet } from "@/api/Settings/index.ts";
+import { lockSetPin } from "@/api/Lock/index.ts";
 
 import type { EntenPalette } from "@/utils/consts/palettes.ts";
 import type { Theme } from "@/types/index.ts";
@@ -169,7 +170,7 @@ export async function hydrateSetupDone(): Promise<void> {
 	const hasLocal = "setupDone" in bag;
 
 	try {
-		const settings = await invoke<{ setupDone?: boolean }>("settings_get");
+		const settings = await settingsGet();
 		if (!hasLocal) {
 			writeSetupDone(settings.setupDone === true);
 			return;
@@ -242,10 +243,7 @@ export function commitSetupFolders(): SetupFolders | null {
 }
 
 /**
- * Last-mile Setup writes before Home. Folders fill empty paths; PIN goes to
- * `lock_set_pin` when that command exists (M06b Rust lock).
- *
- * ponytail: lock_set_pin is not in the binary yet — invoke fails closed and Setup still finishes.
+ * Last-mile Setup writes before Home. Folders fill empty paths; PIN goes to `lock_set_pin`.
  */
 export async function commitSetupFinish(): Promise<void> {
 	commitSetupFolders();
@@ -253,9 +251,9 @@ export async function commitSetupFinish(): Promise<void> {
 	const pin = getSetupPinMemory();
 	if (draft.lockMethod === "pin" && pin) {
 		try {
-			await invoke("lock_set_pin", { pin });
+			await lockSetPin(pin);
 		} catch {
-			/* lock module lands with the rest of M06b */
+			/* lock unavailable — Setup still finishes */
 		}
 	}
 	writeSetupDone(true);

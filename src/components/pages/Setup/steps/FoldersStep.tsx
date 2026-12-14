@@ -4,9 +4,9 @@ import { BookOpenTextIcon, TelevisionSimpleIcon } from "@phosphor-icons/react";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useEffect, useState, type ReactNode } from "react";
 import { syncSettingsPatch } from "@/utils/uiPrefs.ts";
+import { settingsGet } from "@/api/Settings/index.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { open } from "@tauri-apps/plugin-dialog";
-import { invoke } from "@tauri-apps/api/core";
 
 type FolderKind = keyof SetupFolders;
 
@@ -87,7 +87,7 @@ export default function FoldersStep({ onRegisterCommit }: FoldersStepProps): Rea
 			let loaded: SetupFolders = draft.folderDefaults ?? EMPTY;
 
 			try {
-				const settings = await invoke<{ folders?: SetupFolders }>("settings_get");
+				const settings = await settingsGet();
 				if (settings.folders) loaded = settings.folders;
 			} catch {
 				/* browser — keep draft / empty */
