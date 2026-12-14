@@ -48,6 +48,12 @@ export type SidebarItemDef = {
 	icon: ComponentType<{ className?: string; weight?: "regular" | "fill" | "bold" }>;
 };
 
+/** A badge as declared in the nav: a node, or a function of the live sidebar data. */
+export type NavBadgeSource = ReactNode | ((data: SidebarData) => ReactNode);
+
+/** A nav entry as declared in `pages/index.tsx`. The shell resolves badge functions into a `SidebarItemDef`. */
+export type NavItemDef = Omit<SidebarItemDef, "badge"> & { badge?: NavBadgeSource };
+
 export type Transfer = { id: string; title: string; label: string; pct: number; speed: number; state: "downloading" | "paused" | "queued" };
 export type SourceHealth = { id: string; name: string; health: "ok" | "slow" | "failing"; latency: number };
 type SyncPreview = { connected: Array<string>; conflicts: number; lastSync?: string };

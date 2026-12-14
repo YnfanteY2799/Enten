@@ -17,7 +17,16 @@ import { useTheme } from "../ThemeProvider.tsx";
 
 import type { EntranceProp } from "@/components/ui/sidebar/utils/entrance";
 import type { CollapseMotion, LayoutState } from "./utils/types.ts";
-import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Mode, NavItemDef } from "@/components/ui/sidebar/utils/utils.ts";
+
+type MainAppProviderProps = {
+	children?: ReactNode;
+	forceCollapsed?: boolean;
+	/** The app nav (declared in `pages/index.tsx`). Sidebar and ⌘K read it through `useLayout().nav`. */
+	nav?: ReadonlyArray<NavItemDef>;
+};
+
+const NO_NAV: ReadonlyArray<NavItemDef> = [];
 
 /**
  * App shell: sidebar plus main column, exposed to pages through `useLayout()`.
@@ -25,6 +34,7 @@ import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
  * Mount as a children-only wrapper (`<MainAppProvider>{page}</MainAppProvider>`)
  * or as a route layout (no children → `<PageTransition />` over the outlet).
  * Either way it must render inside the router: the sidebar rows are router links.
+ * ponytail: the nav arrives as a prop, not an import, because `pages/index.tsx` already imports this shell.
  * A shared width motion value drives the sidebar. The main column is shifted by
  * that same value and sized to the leftover viewport (`calc(100% - sidebar)`),
  * so its right edge stays on screen while the sidebar opens or collapses.
@@ -42,7 +52,7 @@ import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
  * </MainAppProvider>
  * ```
  */
-export default function MainAppProvider({ children, forceCollapsed = false }: { children?: ReactNode; forceCollapsed?: boolean }): ReactNode {
+export default function MainAppProvider({ children, forceCollapsed = false, nav = NO_NAV }: MainAppProviderProps): ReactNode {
 	// Refs
 	const tideSwapRef = useRef<number | null>(null);
 	const tideEndRef = useRef<number | null>(null);
@@ -150,6 +160,7 @@ export default function MainAppProvider({ children, forceCollapsed = false }: { 
 			entrance,
 			setEntrance,
 			mainRef,
+			nav,
 		}),
 		[
 			collapsed,
@@ -168,6 +179,7 @@ export default function MainAppProvider({ children, forceCollapsed = false }: { 
 			hour,
 			setHour,
 			entrance,
+			nav,
 		],
 	);
 

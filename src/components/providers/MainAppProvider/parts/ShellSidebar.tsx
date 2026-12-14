@@ -1,4 +1,4 @@
-import { defaultNav } from "@/components/ui/sidebar/utils/defaultNav.tsx";
+import { resolveNav } from "@/components/ui/sidebar/utils/resolveNav.ts";
 import { useTheme } from "@/components/providers/ThemeProvider.tsx";
 import { idFromPath, openCommandPalette } from "../utils/layoutMode.ts";
 import ShellCommandPalette from "./ShellCommandPalette.tsx";
@@ -23,7 +23,7 @@ import type { ShellSidebarProps } from "../utils/types.ts";
  */
 export default function ShellSidebar({ setMotionMode }: ShellSidebarProps): ReactNode {
 	// Hooks
-	const { mode, setMode, setCollapsed, scene, hemisphere, hour, entrance } = useLayout();
+	const { mode, setMode, setCollapsed, scene, hemisphere, hour, entrance, nav } = useLayout();
 	const { theme, setTheme } = useTheme();
 	const data = useTransfers();
 	const location = useLocation();
@@ -33,12 +33,7 @@ export default function ShellSidebar({ setMotionMode }: ShellSidebarProps): Reac
 	const activeId = idFromPath(location.pathname);
 
 	// Memoized Constants
-	const items = useMemo(() => {
-		const downloadCount = data.transfers.length;
-		const syncConflicts = data.sync.conflicts;
-		const sourceFailing = data.sources.some((source) => source.health === "failing");
-		return defaultNav({ downloadCount, syncConflicts, sourceFailing });
-	}, [data]);
+	const items = useMemo(() => resolveNav(nav, data), [nav, data]);
 
 	// Functions
 	function onCollapsedChange(next: boolean): void {

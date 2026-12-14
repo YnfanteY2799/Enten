@@ -13,7 +13,6 @@ import {
 } from "@phosphor-icons/react";
 import { CommandPalette } from "@/components/ui/animated/overlay/palette/index.tsx";
 import { groupsForMode } from "@/components/pages/Settings/utils/index.ts";
-import { defaultNav } from "@/components/ui/sidebar/utils/defaultNav.tsx";
 import { useSessionStore } from "@/stores/sessionStore.ts";
 import { PALETTE_LABELS, type EntenPalette } from "@/utils/consts/palettes.ts";
 import { OPEN_PALETTE_EVENT } from "../utils/layoutMode.ts";
@@ -37,6 +36,7 @@ const APPEARANCE_BASES: ReadonlyArray<{ id: Theme; label: string; icon: CommandI
  * The shell's command palette: go to a page (incl. Settings groups via `?g=`), switch mode,
  * set appearance base and palette, collapse the sidebar, and session actions.
  *
+ * Pages come from the app nav (`useLayout().nav`), the same list the sidebar draws.
  * Opens from the sidebar button (the `enten:palette` window event) and from ⌘/Ctrl+K,
  * which the palette primitive registers itself. Navigation uses the same
  * `pathForId` as the sidebar links, so a command lands exactly where its sidebar item does.
@@ -51,19 +51,19 @@ export default function ShellCommandPalette(): ReactNode {
 	// Hooks
 	const navigate = useNavigate();
 	const t = useT();
-	const { mode, setMode, theme, setTheme, palette, setPalette, collapsed, toggleCollapsed } = useLayout();
+	const { mode, setMode, theme, setTheme, palette, setPalette, collapsed, toggleCollapsed, nav } = useLayout();
 	const incognito = useSessionStore((state) => state.incognito);
 
 	// Memoized Constants
 	const items = useMemo<Array<CommandItem>>(() => {
 		const nextMode = mode === "anime" ? "manga" : "anime";
-		const pages: Array<CommandItem> = defaultNav().map(({ id, label, shortcut, icon, hint }) => ({
+		const pages: Array<CommandItem> = nav.map(({ id, label, shortcut, icon, hint }) => ({
 			id,
 			label,
 			group: "Go to",
 			hint: shortcut,
 			keywords: hint ? [hint] : [],
-			// ponytail: every nav icon is a Phosphor icon; `SidebarItemDef.icon` is only typed wider than `CommandItem.icon`.
+			// ponytail: every nav icon is a Phosphor icon; `NavItemDef.icon` is only typed wider than `CommandItem.icon`.
 			icon: icon as CommandItem["icon"],
 			onSelect: (): void => void navigate(pathForId(id)),
 		}));
@@ -149,7 +149,7 @@ export default function ShellCommandPalette(): ReactNode {
 			},
 		];
 		return [...pages, settings, ...settingsGroups, ...actions, ...appearance];
-	}, [navigate, mode, setMode, theme, setTheme, palette, setPalette, collapsed, toggleCollapsed, incognito, t]);
+	}, [nav, navigate, mode, setMode, theme, setTheme, palette, setPalette, collapsed, toggleCollapsed, incognito, t]);
 
 	// Functions
 	function bindOpenEvent(): () => void {

@@ -45,7 +45,7 @@ const RailFlyout = lazy(() => import("./parts/RailFlyout.tsx"));
  *
  * @example
  * ```tsx
- * <Sidebar items={defaultNav()} activeId="library" mode={mode} onModeChange={setMode} onCollapsedChange={setCollapsed} />
+ * <Sidebar items={resolveNav(nav, data)} activeId="library" mode={mode} onModeChange={setMode} onCollapsedChange={setCollapsed} />
  * ```
  */
 export default function Sidebar(props: SidebarProps): ReactNode {
