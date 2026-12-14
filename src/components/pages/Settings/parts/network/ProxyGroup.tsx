@@ -1,10 +1,11 @@
 import { ipcErrorMessage, useSettingsSlice, type ProxyKind, type ProxyPrefs, type ProxyTestResult } from "../../utils/netSettings.ts";
+import { proxySetPassword, proxyTest } from "@/api/Network/index.ts";
+import { settingsSet } from "@/api/Settings/index.ts";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import { Switch } from "@/components/ui/animated/form/switch/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { useRef, useState, type ReactNode } from "react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { invoke } from "@tauri-apps/api/core";
 
 import SettingGroupTitle from "../SettingGroupTitle.tsx";
 import NumberStepper from "../NumberStepper.tsx";
@@ -64,7 +65,7 @@ export default function ProxyGroup(): ReactNode {
 	// Functions
 	function storePassword(password: string | null): void {
 		setPasswordSaved(password !== null);
-		passwordWrite.current = invoke("proxy_set_password", { password }).catch(() => setPasswordSaved(false));
+		passwordWrite.current = proxySetPassword(password).catch(() => setPasswordSaved(false));
 	}
 
 	function commitUsername(username: string): void {
@@ -77,8 +78,8 @@ export default function ProxyGroup(): ReactNode {
 		try {
 			const flush: Partial<ProxyPrefs> = { host: proxy.host, port: proxy.port, username: proxy.username };
 			await passwordWrite.current;
-			await invoke("settings_set", { patch: { network: { proxy: flush } } });
-			setResult(await invoke<ProxyTestResult>("proxy_test"));
+			await settingsSet({ network: { proxy: flush } });
+			setResult(await proxyTest());
 		} catch (error) {
 			setResult({ ok: false, error: { message: ipcErrorMessage(error) } });
 		} finally {

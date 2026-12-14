@@ -2,10 +2,10 @@ import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import { Switch } from "@/components/ui/animated/form/switch/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { fetchSettings, syncSettingsPatch } from "@/utils/uiPrefs.ts";
+import { lockOsVerify, lockSetFlags, lockStatus } from "@/api/Lock/index.ts";
 import { useSessionStore } from "@/stores/sessionStore.ts";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { EyeSlashIcon, LockKeyIcon } from "@phosphor-icons/react";
-import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
@@ -85,7 +85,7 @@ export default function SecuritySection({ title }: SecuritySectionProps): ReactN
 			const next = { ...flags, ...patch };
 			setFlags(next);
 			if (isTauriRuntime()) {
-				void invoke<LockStatus>("lock_set_flags", { patch: next })
+				void lockSetFlags(next)
 					.then(applyStatus)
 					.catch(() => {
 						/* ignore */
@@ -113,7 +113,7 @@ export default function SecuritySection({ title }: SecuritySectionProps): ReactN
 			setPrivacy(readPrivacy((settings as { security?: unknown } | null)?.security));
 			if (isTauriRuntime()) {
 				try {
-					const status = await invoke<LockStatus>("lock_status");
+					const status = await lockStatus();
 					if (cancelled) return;
 					applyStatus(status);
 				} catch {
@@ -148,8 +148,8 @@ export default function SecuritySection({ title }: SecuritySectionProps): ReactN
 				setHelloReason(t("settings.security.tryHelloFail"));
 				return;
 			}
-			// Probe only (unlocked) — no unlock / Forgot bypass side effects.
-			const result = await invoke<{ ok: boolean; reason?: string }>("lock_os_verify");
+			// Probe only — no unlock / Forgot bypass side effects.
+			const result = await lockOsVerify();
 			setHelloResult(result.ok ? "ok" : "fail");
 			if (!result.ok) setHelloReason(result.reason ?? t("settings.security.tryHelloFail"));
 		} catch (cause) {

@@ -1,7 +1,7 @@
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import PinPad from "@/components/session/parts/PinPad.tsx";
+import { lockChange, lockDisable, lockSetPin } from "@/api/Lock/index.ts";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
-import { invoke } from "@tauri-apps/api/core";
 import { useState, type ReactNode } from "react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
@@ -54,7 +54,7 @@ export default function SecurityPinPanel({ flow, onFlow, onStatus }: SecurityPin
 			return true;
 		}
 		try {
-			const status = await invoke<LockStatus>("lock_set_pin", { pin });
+			const status = await lockSetPin(pin);
 			onStatus(status);
 			cancel();
 			return true;
@@ -70,7 +70,7 @@ export default function SecurityPinPanel({ flow, onFlow, onStatus }: SecurityPin
 			return true;
 		}
 		try {
-			const status = await invoke<LockStatus>("lock_disable", { pin });
+			const status = await lockDisable(pin);
 			onStatus(status);
 			cancel();
 			return true;
@@ -105,7 +105,7 @@ export default function SecurityPinPanel({ flow, onFlow, onStatus }: SecurityPin
 			return true;
 		}
 		try {
-			const status = await invoke<LockStatus>("lock_change", { old, pin: next });
+			const status = await lockChange(old, next);
 			onStatus(status);
 			cancel();
 			return true;

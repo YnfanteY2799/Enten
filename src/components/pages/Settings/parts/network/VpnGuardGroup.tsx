@@ -1,7 +1,7 @@
 import { Switch } from "@/components/ui/animated/form/switch/index.tsx";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useSettingsSlice, type NetInterface } from "../../utils/netSettings.ts";
-import { invoke } from "@tauri-apps/api/core";
+import { netInterfaces } from "@/api/Network/index.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 
@@ -44,7 +44,7 @@ export default function VpnGuardGroup(): ReactNode {
 	// Effects
 	useEffect(() => {
 		let cancelled = false;
-		invoke<Array<NetInterface>>("net_interfaces")
+		netInterfaces()
 			.then((list) => {
 				if (!cancelled) setInterfaces(list);
 			})

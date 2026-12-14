@@ -65,12 +65,6 @@ const SLICE_DEFAULTS: SliceMap = {
 	},
 };
 
-/** IPC payloads (camelCase from `serde`). */
-export type NetInterface = { name: string; label: string; up: boolean; vpnLikely: boolean };
-export type Blocklist = { id: string; name: string; src: string; kind: "url" | "file"; enabled: boolean; ranges: number; updatedAt: number };
-export type BlocklistStats = { ranges: number; blockedSession: number };
-export type ProxyTestResult = { ok: boolean; latencyMs?: number; error?: { message?: string } };
-
 function readSlice(settings: unknown, path: SliceKey): unknown {
 	return path.split(".").reduce<unknown>((node, key) => (node && typeof node === "object" ? (node as Record<string, unknown>)[key] : undefined), settings);
 }
@@ -122,3 +116,6 @@ export function useSettingsSlice<K extends SliceKey>(path: K): { value: SliceMap
 
 	return { value, ready, patch };
 }
+
+// Re-Exports
+export type { Blocklist, BlocklistStats, NetInterface, ProxyTestResult } from "@/api/Network/index.ts";

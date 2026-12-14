@@ -1,20 +1,4 @@
-export type AutoLock = "30s" | "1" | "5" | "15" | "never";
-
-export type LockFlags = {
-	autoLock: AutoLock;
-	lockOnStart: boolean;
-	lockOnMinimize: boolean;
-	lockOnSystemLock: boolean;
-	passkey: boolean;
-	secureScreen: boolean;
-};
-
-export type LockStatus = {
-	enabled: boolean;
-	locked: boolean;
-	waitS: number;
-	flags: LockFlags;
-};
+import type { AutoLock, LockFlags, LockStatus } from "@/api/Lock/index.ts";
 
 export type PrivacyFlags = {
 	hide18: boolean;
@@ -72,3 +56,6 @@ export function autoLockShort(t: (key: string) => string, value: AutoLock): stri
 	const hit = AUTO_LOCK_OPTIONS.find((option) => option.value === value);
 	return hit ? t(hit.shortKey) : value;
 }
+
+// Re-Exports
+export type { AutoLock, LockFlags, LockStatus };

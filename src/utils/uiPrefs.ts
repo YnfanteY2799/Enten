@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { settingsGet, settingsSet, type SafetyLevel, type SafetyPrefs, type SettingsSnapshot } from "@/api/Settings/index.ts";
 
 import type { ScenePreference } from "@/components/ui/animated/backgrounds/seasonal/utils/types.ts";
 import type { Hemisphere, Mode } from "@/components/ui/sidebar/utils/utils.ts";
@@ -28,17 +28,6 @@ export type UiPrefs = {
 	navOpen?: Array<string>;
 };
 
-export type SafetyLevel = "strict" | "balanced" | "off";
-
-export type SafetyPrefs = { level: SafetyLevel; scanEnabled: boolean };
-
-export type SettingsSnapshot = {
-	mode: Mode;
-	safety?: SafetyPrefs;
-	sidebar: "expanded" | "collapsed";
-	theme: { base: Theme; palette: EntenPalette };
-};
-
 function isTauriRuntime(): boolean {
 	return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
@@ -66,7 +55,7 @@ export function writeUiPrefs(patch: UiPrefs): void {
 
 export function syncSettingsPatch(patch: Record<string, unknown>): void {
 	if (!isTauriRuntime()) return;
-	void invoke("settings_set", { patch }).catch(() => {
+	void settingsSet(patch).catch(() => {
 		/* ignore when backend is unavailable */
 	});
 }
@@ -98,8 +87,11 @@ export function applyAccessibilityPrefs(prefs: AccessibilityPrefs = {}): void {
 export async function fetchSettings(): Promise<SettingsSnapshot | null> {
 	if (!isTauriRuntime()) return null;
 	try {
-		return await invoke<SettingsSnapshot>("settings_get");
+		return await settingsGet();
 	} catch {
 		return null;
 	}
 }
+
+// Re-Exports
+export type { SafetyLevel, SafetyPrefs, SettingsSnapshot };

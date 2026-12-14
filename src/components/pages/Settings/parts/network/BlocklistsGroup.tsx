@@ -1,9 +1,9 @@
 import { ipcErrorMessage, useSettingsSlice, type Blocklist, type BlocklistStats } from "../../utils/netSettings.ts";
+import { blocklistAdd, blocklistList, blocklistRefresh, blocklistRemove, blocklistStats, blocklistToggle } from "@/api/Network/index.ts";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Switch } from "@/components/ui/animated/form/switch/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { invoke } from "@tauri-apps/api/core";
 import { cn } from "@/utils/functions/helpers.ts";
 
 import { FIELD_CLASS } from "../../utils/index.ts";
@@ -38,7 +38,7 @@ export default function BlocklistsGroup(): ReactNode {
 	// Memoized Functions
 	const reload = useCallback(async (): Promise<void> => {
 		try {
-			const [nextLists, nextStats] = await Promise.all([invoke<Array<Blocklist>>("blocklist_list"), invoke<BlocklistStats>("blocklist_stats")]);
+			const [nextLists, nextStats] = await Promise.all([blocklistList(), blocklistStats()]);
 			setLists(nextLists);
 			setStats(nextStats);
 		} catch {
@@ -64,7 +64,7 @@ export default function BlocklistsGroup(): ReactNode {
 		const src = url.trim();
 		if (src === "") return;
 		void run(async () => {
-			await invoke("blocklist_add", { src, kind: "url" });
+			await blocklistAdd(src);
 			setUrl("");
 		});
 	}
@@ -97,7 +97,7 @@ export default function BlocklistsGroup(): ReactNode {
 					size="sm"
 					className="rounded-full"
 					disabled={busy || lists.length === 0}
-					onClick={(): void => void run(() => invoke("blocklist_refresh", {}))}
+					onClick={(): void => void run(() => blocklistRefresh())}
 				>
 					{t("settings.network.blocklists.refreshAll")}
 				</Button>
@@ -108,9 +108,9 @@ export default function BlocklistsGroup(): ReactNode {
 					key={list.id}
 					list={list}
 					busy={busy}
-					onToggle={(id, enabled): void => void run(() => invoke("blocklist_toggle", { id, enabled }))}
-					onRefresh={(id): void => void run(() => invoke("blocklist_refresh", { id }))}
-					onRemove={(id): void => void run(() => invoke("blocklist_remove", { id }))}
+					onToggle={(id, enabled): void => void run(() => blocklistToggle(id, enabled))}
+					onRefresh={(id): void => void run(() => blocklistRefresh(id))}
+					onRemove={(id): void => void run(() => blocklistRemove(id))}
 				/>
 			))}
 
