@@ -15,6 +15,7 @@ import LockButton from "./LockButton.tsx";
 
 import type { SceneTheme } from "../../animated/backgrounds/seasonal/utils/types.ts";
 import type { Mode, SidebarData } from "../utils/utils.ts";
+import type { ThemeOrigin } from "../utils/themeTransition.ts";
 import type { ReactNode, Ref } from "react";
 
 type SidebarFooterProps = {
@@ -27,7 +28,7 @@ type SidebarFooterProps = {
 	mode: Mode;
 	activeId: string;
 	theme: "light" | "dark";
-	onThemeChange?: (theme: "light" | "dark") => void;
+	onThemeChange?: (theme: "light" | "dark", origin?: ThemeOrigin) => void;
 	onOpenPalette?: () => void;
 	readoutRef: Ref<HTMLAnchorElement>;
 	onHoverOpen: (id: string) => void;
@@ -115,7 +116,10 @@ export default function SidebarFooter(props: SidebarFooterProps): ReactNode {
 						{onThemeChange && (
 							<SidebarIconButton
 								label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-								onClick={(): void => onThemeChange(theme === "dark" ? "light" : "dark")}
+								onClick={(event): void => {
+									const box = event.currentTarget.getBoundingClientRect();
+									onThemeChange(theme === "dark" ? "light" : "dark", { x: box.left + box.width / 2, y: box.top + box.height / 2 });
+								}}
 							>
 								<ThemeRollIcon theme={theme} />
 							</SidebarIconButton>

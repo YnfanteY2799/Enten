@@ -5,11 +5,11 @@ import { m, useReducedMotion } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
 import MotionLink from "./MotionLink.tsx";
 
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 
 /** `to` renders a router link (real href, active page), `onClick` a plain button. `onIntent` runs on hover / focus, before the click (to preload what it opens). */
 type SidebarIconButtonProps = { label: string; shortcut?: string; active?: boolean; children: ReactNode } & (
-	| { onClick: () => void; onIntent?: () => void; to?: never }
+	| { onClick: (event: MouseEvent<HTMLButtonElement>) => void; onIntent?: () => void; to?: never }
 	| { to: string; onClick?: never; onIntent?: never }
 );
 

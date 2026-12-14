@@ -7,8 +7,10 @@ import ShellCommandPalette from "./ShellCommandPalette.tsx";
 import SessionOverlays from "@/components/session/index.tsx";
 import useTransfers from "@/utils/hooks/useTransfers.ts";
 import Sidebar from "@/components/ui/sidebar/index.tsx";
+import { transitionTheme, type ThemeOrigin } from "@/components/ui/sidebar/utils/themeTransition.ts";
+import useResolvedDark from "@/components/ui/theme/useResolvedDark.ts";
 import { useLayout } from "../utils/useLayout.ts";
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useLocation } from "react-router";
 
 import type { ShellSidebarProps } from "../utils/types.ts";
@@ -25,6 +27,9 @@ import type { ShellSidebarProps } from "../utils/types.ts";
  * <ShellSidebar setMotionMode={setMotionMode} />
  */
 export default function ShellSidebar({ setMotionMode }: ShellSidebarProps): ReactNode {
+	// Refs
+	const pending = useRef<"light" | "dark" | null>(null);
+
 	// Hooks
 	const { mode, setMode, collapsed, setCollapsed, scene, hemisphere, hour, entrance, nav } = useLayout();
 	const { theme, setTheme } = useTheme();
@@ -34,7 +39,8 @@ export default function ShellSidebar({ setMotionMode }: ShellSidebarProps): Reac
 	const setNavOpen = useSidebarStore((s) => s.setNavOpen);
 
 	// Constants
-	const resolvedTheme = theme === "system" ? undefined : theme;
+	const resolvedDark = useResolvedDark(theme);
+	const resolvedTheme = resolvedDark ? "dark" : "light";
 
 	// Memoized Constants
 	const items = useMemo(() => resolveNav(nav, data), [nav, data]);
@@ -50,8 +56,15 @@ export default function ShellSidebar({ setMotionMode }: ShellSidebarProps): Reac
 		setCollapsed(next);
 	}
 
-	function onThemeChange(next: "light" | "dark"): void {
-		setTheme(next);
+	// The sidebar button computes its target from the last rendered theme, but the swap lands a frame later.
+	// A second click before then flips the pending target instead of repeating it; the swap that reaches the target clears it.
+	function onThemeChange(next: "light" | "dark", origin?: ThemeOrigin): void {
+		const target = pending.current === null ? next : pending.current === "dark" ? "light" : "dark";
+		pending.current = target;
+		transitionTheme((): void => {
+			if (pending.current === target) pending.current = null;
+			setTheme(target);
+		}, origin);
 	}
 
 	// Effects

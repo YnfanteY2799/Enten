@@ -1,6 +1,7 @@
 import type { ScenePreference } from "../../animated/backgrounds/seasonal/utils/types.ts";
 import type { Hemisphere, Mode, SidebarData, SidebarItemDef } from "./utils.ts";
 import type { EntranceProp } from "./entrance.ts";
+import type { ThemeOrigin } from "./themeTransition.ts";
 import type { Ref, KeyboardEvent } from "react";
 
 export type FlyoutState = null | {
@@ -41,7 +42,8 @@ export type SidebarProps = {
 	items: Array<SidebarItemDef>;
 	onModeChange: (mode: Mode) => void;
 	onCollapsedChange: (collapsed: boolean) => void;
-	onThemeChange?: (theme: "light" | "dark") => void;
+	/** The footer toggle: the theme to switch to, and the toggle's centre so the change can grow from it. */
+	onThemeChange?: (theme: "light" | "dark", origin?: ThemeOrigin) => void;
 	/**
 	 * First-mount / in-view entrance preset. `"auto"` picks a preset from the
 	 * active app palette. Named presets: `"subtle"`, `"ink"`, `"shoji"`,
