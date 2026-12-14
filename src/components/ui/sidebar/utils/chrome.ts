@@ -70,17 +70,17 @@ export const HASHIRA_BAR =
 /** Expanded rows start the icon at 18px so it clears the hashira bar and drop (they end near 11px). */
 export const NAV_ITEM = "relative z-[1] flex h-11 w-full items-center gap-3 rounded-xl border-0 bg-transparent pr-3 pl-4.5";
 
-/** Child row; its height must match `CHILD_ROW.height` in navTree.ts. The 40px left padding clears the tree connector. */
-export const CHILD_ITEM = "relative z-[1] flex h-9 w-full items-center gap-2.5 rounded-[0.625rem] border-0 bg-transparent pr-3 pl-10 text-[13px] font-medium";
+/** Child row link, a step below a parent row: 32px tall, 13px label, 16px icon. Its height must match `CHILD_ROW.height` in navTree.ts. */
+export const CHILD_ITEM = "relative z-[1] flex h-8 w-full items-center gap-2 rounded-md border-0 bg-transparent px-2.5 text-[13px] leading-none";
 
 /** Rail tile hint that the item has children (listed in its flyout or the expanded sidebar). */
 export const RAIL_CHILD_DOT = "pointer-events-none absolute bottom-1 left-1/2 size-1 -translate-x-1/2 rounded-full bg-current opacity-45";
 
-export const CHILD_ITEM_HOVER = "hover:bg-[color-mix(in_oklab,var(--foreground)_3.5%,transparent)] hover:text-foreground";
+export const CHILD_ITEM_HOVER = "hover:bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)] hover:text-foreground";
 
 /** Active pill on a child row: same fill as the hashira wash, with a radius sized to the 36px child row. */
 export const CHILD_WASH =
-	"pointer-events-none absolute top-0 left-0 z-0 h-9 rounded-md bg-[color-mix(in_oklab,var(--foreground)_6.5%,transparent)] shadow-[inset_0_1px_0_color-mix(in_oklab,white_16%,transparent)] dark:bg-[color-mix(in_oklab,var(--foreground)_9%,transparent)]";
+	"pointer-events-none absolute top-0 left-0 z-0 h-8 rounded-md bg-[color-mix(in_oklab,var(--foreground)_6.5%,transparent)] shadow-[inset_0_1px_0_color-mix(in_oklab,white_16%,transparent)] dark:bg-[color-mix(in_oklab,var(--foreground)_9%,transparent)]";
 
 /** Active row fill, shared by the hashira wash and the collapsed Home tile. */
 export const NAV_ITEM_TILE =
@@ -100,6 +100,9 @@ export const BADGE =
 	"pointer-events-none absolute top-0 right-0 z-[2] grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground tabular-nums origin-center shadow-[0_0_0_2px_color-mix(in_oklab,var(--sidebar)_72%,white_10%)] dark:shadow-[0_0_0_2px_color-mix(in_oklab,var(--sidebar)_80%,black_8%)]";
 
 export const BADGE_WARN = "bg-[#c27a1e] text-[#fff8ee] dark:bg-[#e2b34a] dark:text-[#1c1408]";
+
+/** A badge laid out in the row (a child row's right end) instead of pinned to the icon corner. */
+export const BADGE_INLINE = "relative top-auto right-auto shadow-none";
 
 export const BADGE_DOT = "size-2 min-w-2 p-0";
 

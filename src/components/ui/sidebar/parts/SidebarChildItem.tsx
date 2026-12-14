@@ -1,11 +1,12 @@
 import { cloneElement, isValidElement, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
-import { CHILD_ITEM, CHILD_ITEM_HOVER, FOCUS_RING, NAV_ICON } from "../utils/chrome.ts";
+import { CHILD_ITEM, CHILD_ITEM_HOVER, FOCUS_RING } from "../utils/chrome.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import { AnimatePresence } from "motion/react";
 import { childHref } from "../utils/utils.ts";
 import MotionLink from "./MotionLink.tsx";
 
 import type { SidebarChildDef } from "../utils/utils.ts";
+import type { NavBadgeProps } from "../utils/sidebar-types.ts";
 
 type SidebarChildItemProps = {
 	child: SidebarChildDef;
@@ -17,8 +18,8 @@ type SidebarChildItemProps = {
 };
 
 /**
- * One child row under an expanded nav item: small icon and label.
- * The active pill is the group's hashira wash, measured onto this row.
+ * One child row under an expanded nav item: a 16px icon and a 13px label, muted until active.
+ * The active pill is the group's hashira wash, measured onto this row; a badge sits at the row's right end, never over the icon.
  *
  * @example
  * ```tsx
@@ -28,10 +29,10 @@ type SidebarChildItemProps = {
 export default function SidebarChildItem({ child, active, tabIndex, itemRef, onFocus, onKeyDown }: SidebarChildItemProps): ReactNode {
 	// Constants
 	const Icon = child.icon;
-	const badge = isValidElement(child.badge) ? cloneElement(child.badge as ReactElement, { key: "badge" }) : child.badge;
+	const badge = isValidElement(child.badge) ? cloneElement(child.badge as ReactElement<NavBadgeProps>, { key: "badge", inline: true }) : child.badge;
 
 	return (
-		<li className="flex">
+		<li className="flex pl-10">
 			<MotionLink
 				ref={itemRef}
 				draggable={false}
@@ -41,13 +42,13 @@ export default function SidebarChildItem({ child, active, tabIndex, itemRef, onF
 				to={childHref(child)}
 				data-nav-child={child.id}
 				aria-current={active ? "page" : undefined}
-				className={cn(CHILD_ITEM, FOCUS_RING, active ? "text-foreground" : cn("text-muted-foreground", CHILD_ITEM_HOVER))}
+				className={cn(CHILD_ITEM, FOCUS_RING, active ? "font-medium text-foreground" : cn("text-muted-foreground", CHILD_ITEM_HOVER))}
 			>
-				<span className={cn(NAV_ICON, "size-4", active && "text-primary")}>
-					<Icon weight={active ? "fill" : "regular"} className="size-4" />
-					<AnimatePresence>{badge}</AnimatePresence>
+				<span className={cn("grid size-4 shrink-0 place-items-center [&_svg]:block", active && "text-primary")}>
+					<Icon weight="regular" className="size-4" />
 				</span>
 				<span className="min-w-0 flex-1 truncate">{child.label}</span>
+				<AnimatePresence>{badge}</AnimatePresence>
 			</MotionLink>
 		</li>
 	);

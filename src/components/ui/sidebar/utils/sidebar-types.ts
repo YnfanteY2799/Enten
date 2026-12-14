@@ -80,5 +80,7 @@ export type NavBadgeProps = {
 	/** Stagger slot from the parent nav row, used only during the sidebar entrance. */
 	enterIndex?: number;
 	tone?: NavBadgeTone;
+	/** Sit in the row's flow (child rows) instead of on the icon's top-right corner. */
+	inline?: boolean;
 	n: number;
 };

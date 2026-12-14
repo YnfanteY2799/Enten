@@ -5,7 +5,7 @@ import { useCollapseMotion } from "../utils/useCollapseMotion.ts";
 import { DURATION, EASE_IN_OUT } from "../utils/motion.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import SidebarNavEntry from "./SidebarNavEntry.tsx";
-import { CHILD_WASH_INSET, offsetWithin } from "../utils/navTree.ts";
+import { offsetWithin } from "../utils/navTree.ts";
 import GooFilter from "./GooFilter.tsx";
 
 import type { SidebarItemDef } from "../utils/utils.ts";
@@ -104,12 +104,10 @@ export default function SidebarNavGroup(props: SidebarNavGroupProps): ReactNode 
 			// Track the active row live — `collapsed` flips immediately, so offset*
 			// already matches tile vs full row. Skipping while settling left the
 			// wash stuck on the rail tile until the spring finished.
-			// On a child row the pill starts after the tree connector instead of covering it.
-			const inset = el === parent ? 0 : CHILD_WASH_INSET;
 			barY.set(offsetWithin(parent, rootRef.current).y);
-			washX.set(at.x + inset);
+			washX.set(at.x);
 			washY.set(at.y);
-			washW.set(el.offsetWidth - inset);
+			washW.set(el.offsetWidth);
 			washH.set(el.offsetHeight);
 		}
 		apply();

@@ -1,4 +1,4 @@
-import { childGroupHeight, treeElbow, treeSpine } from "../utils/navTree.ts";
+import { CHILD_INDENT, childGroupHeight, treeElbow, treeSpine } from "../utils/navTree.ts";
 import { EASE_OUT } from "../utils/motion.ts";
 import { m } from "motion/react";
 
@@ -16,8 +16,8 @@ const DRAW = { duration: 0.32, ease: EASE_OUT } as const;
 const INSTANT = { duration: 0 } as const;
 
 /**
- * The thin tree connector beside a child group: a spine under the parent icon and a
- * rounded elbow into each child row. It draws in with the group's open; reduced motion skips the draw.
+ * The tree connector beside a child group: a 1px spine under the parent icon and a
+ * rounded elbow into each child row, stopping 4px short of the pill. It draws in with the group's open; reduced motion skips the draw.
  *
  * @example
  * ```tsx
@@ -33,13 +33,13 @@ export default function SidebarNavTree({ ids, activeIndex, reduce }: SidebarNavT
 		<svg
 			aria-hidden
 			fill="none"
-			width={40}
+			width={CHILD_INDENT}
 			height={height}
 			stroke="currentColor"
-			strokeWidth={1.5}
+			strokeWidth={1}
 			strokeLinecap="round"
-			viewBox={`0 0 40 ${String(height)}`}
-			className="pointer-events-none absolute top-0 left-0 z-0 text-foreground/15"
+			viewBox={`0 0 ${String(CHILD_INDENT)} ${String(height)}`}
+			className="pointer-events-none absolute top-0 left-0 z-0 text-foreground/[0.16]"
 		>
 			<m.path d={treeSpine(ids.length)} initial={from} animate={{ pathLength: 1 }} transition={reduce ? INSTANT : DRAW} />
 			{ids.map((id, i) => (
@@ -48,7 +48,7 @@ export default function SidebarNavTree({ ids, activeIndex, reduce }: SidebarNavT
 					d={treeElbow(i)}
 					initial={from}
 					animate={{ pathLength: 1 }}
-					className={i === activeIndex ? "text-primary/70" : undefined}
+					className={i === activeIndex ? "text-primary/55" : undefined}
 					transition={reduce ? INSTANT : { ...DRAW, delay: DRAW.duration * 0.5 + i * 0.03 }}
 				/>
 			))}

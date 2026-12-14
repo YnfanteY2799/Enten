@@ -1,24 +1,29 @@
 import type { SidebarItemDef } from "./utils.ts";
 
-/** Child row geometry. The group's open height and the tree connector both derive from it. */
-export const CHILD_ROW = { height: 36, gap: 2, top: 2 } as const;
+/**
+ * Child row geometry (px). The group's open height and the tree connector both derive from it.
+ * Trap: `top` is the list's `pt-1` and `height` is `CHILD_ITEM`'s `h-8`; keep them in step.
+ */
+export const CHILD_ROW = { height: 32, gap: 2, top: 4, bottom: 2 } as const;
 
-/** Left inset of the active pill on a child row: past the elbow end (35px), 4px before the child icon (40px). */
-export const CHILD_WASH_INSET = 36;
+/** Where the child rows (and their pill) start: 4px past the elbow end. */
+export const CHILD_INDENT = 40;
 
-/** Connector spine x: the parent icon's centre (18px row padding + half the 20px icon). */
-const SPINE_X = 28;
-const ELBOW_R = 7;
-/** Where an elbow stops, just before the child icon at 40px. */
-const ELBOW_END = 35;
+/**
+ * Connector spine x: the parent icon's centre (18px row padding + half the 20px icon),
+ * plus 0.5 so a 1px stroke lands on whole pixels instead of blurring across two.
+ */
+const SPINE_X = 28.5;
+const ELBOW_R = 8;
 
+/** Row centre, on the half pixel for the same crisp-stroke reason as `SPINE_X`. */
 function rowCenter(index: number): number {
-	return CHILD_ROW.top + index * (CHILD_ROW.height + CHILD_ROW.gap) + CHILD_ROW.height / 2;
+	return CHILD_ROW.top + index * (CHILD_ROW.height + CHILD_ROW.gap) + CHILD_ROW.height / 2 + 0.5;
 }
 
 /** Pixel height of an open child group; animated as a number so siblings below slide with it. */
 export function childGroupHeight(count: number): number {
-	return CHILD_ROW.top + count * CHILD_ROW.height + Math.max(0, count - 1) * CHILD_ROW.gap;
+	return CHILD_ROW.top + count * CHILD_ROW.height + Math.max(0, count - 1) * CHILD_ROW.gap + CHILD_ROW.bottom;
 }
 
 /** The vertical line from under the parent icon down into the last elbow. */
@@ -29,7 +34,7 @@ export function treeSpine(count: number): string {
 /** One rounded elbow from the spine into child row `index`. */
 export function treeElbow(index: number): string {
 	const cy = rowCenter(index);
-	return `M${SPINE_X} ${cy - ELBOW_R} Q${SPINE_X} ${cy} ${SPINE_X + ELBOW_R} ${cy} H${ELBOW_END}`;
+	return `M${SPINE_X} ${cy - ELBOW_R} Q${SPINE_X} ${cy} ${SPINE_X + ELBOW_R} ${cy}`;
 }
 
 /** DOM id of a parent's child group, for `aria-controls`. */

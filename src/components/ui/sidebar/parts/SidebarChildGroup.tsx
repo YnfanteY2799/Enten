@@ -26,7 +26,7 @@ const INSTANT = { duration: 0 } as const;
  * A parent's child rows with the tree connector. Opens and closes by animating a
  * known pixel height, so the rows below slide instead of jumping.
  *
- * Trap: the height comes from `CHILD_ROW`; change a child row's size there, not only in the class.
+ * Trap: the height comes from `CHILD_ROW`; change a child row's size there, not only in the class (`pt-1` here is `CHILD_ROW.top`).
  *
  * @example
  * ```tsx
@@ -59,7 +59,7 @@ export default function SidebarChildGroup(props: SidebarChildGroupProps): ReactN
 					transition={reduce ? INSTANT : OPEN}
 				>
 					<SidebarNavTree ids={kids.map((child) => child.id)} activeIndex={activeIndex} reduce={reduce} />
-					<ul className="flex flex-col gap-0.5 pt-0.5">
+					<ul className="flex flex-col gap-0.5 pt-1">
 						{kids.map((child) => (
 							<SidebarChildItem
 								child={child}
