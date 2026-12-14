@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
 type SettingRowProps = {
-	title: string;
-	hint?: string;
+	title: ReactNode;
+	hint?: ReactNode;
 	children: ReactNode;
 };
 
