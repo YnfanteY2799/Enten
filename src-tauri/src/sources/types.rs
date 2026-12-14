@@ -102,6 +102,9 @@ pub struct Source {
     pub health: Health,
     pub settings: serde_json::Value,
     pub unsigned: bool,
+    /// Manifest `nsfw` — used with `security.hide18` and per-source `allow18` (F33).
+    #[serde(default)]
+    pub nsfw: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -131,4 +134,17 @@ pub enum Health {
     Ok,
     Slow,
     Failing,
+}
+
+/// F33: an 18+ source shows only when global hide18 is off **and** the source allows 18+.
+pub fn source_visible(source: &Source, hide18: bool) -> bool {
+    if !source.nsfw {
+        return true;
+    }
+    let allow = source
+        .settings
+        .get("allow18")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    !hide18 && allow
 }

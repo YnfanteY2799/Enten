@@ -24,7 +24,7 @@ pub async fn list_sources(db: &Db, mode: Option<Mode>) -> Result<Vec<Source>, Ip
         let id: String = r.try_get("id").map_err(db_err)?;
         let manifest_json: String = r.try_get("manifest_json").map_err(db_err)?;
         let (_, settings) = seal_stored(db, &id, &manifest_json, stored_settings(&r)?).await?;
-        let source = row_to_source(&r, health::status_for(db, &id).await?, settings)?;
+        let source = row_to_source(&r, health::status_for(db, &id).await?, settings, &manifest_json)?;
         if let Some(m) = mode
             && !source.mode.matches(m)
         {
@@ -165,7 +165,7 @@ pub async fn get_source(db: &Db, id: &str) -> Result<Source, IpcError> {
     let manifest_json: String = row.try_get("manifest_json").map_err(db_err)?;
     let (_, settings) = seal_stored(db, id, &manifest_json, settings).await?;
     let health = health::status_for(db, id).await?;
-    row_to_source(&row, health, settings)
+    row_to_source(&row, health, settings, &manifest_json)
 }
 
 struct SourceInsert<'a> {
@@ -519,6 +519,7 @@ fn row_to_source(
     r: &sqlx::sqlite::SqliteRow,
     health: super::types::Health,
     settings: serde_json::Value,
+    manifest_json: &str,
 ) -> Result<Source, IpcError> {
     let mode_s: String = r.try_get("mode").map_err(db_err)?;
     let type_s: String = r.try_get("type").map_err(db_err)?;
@@ -535,7 +536,15 @@ fn row_to_source(
         health,
         settings,
         unsigned: unsigned_flag != 0,
+        nsfw: nsfw_from_manifest(manifest_json),
     })
+}
+
+fn nsfw_from_manifest(manifest_json: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(manifest_json)
+        .ok()
+        .and_then(|v| v.get("nsfw")?.as_bool())
+        .unwrap_or(false)
 }
 
 fn row_to_repo(r: &sqlx::sqlite::SqliteRow) -> Result<Repo, IpcError> {

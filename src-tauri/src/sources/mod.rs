@@ -74,6 +74,20 @@ impl SourceEngine {
         persist::list_sources(db, mode).await
     }
 
+    /// Same as `sources_list`, then drops 18+ sources the global hide18 / allow18 chain rejects.
+    pub async fn sources_list_visible(
+        &self,
+        db: &Db,
+        mode: Option<Mode>,
+        hide18: bool,
+    ) -> Result<Vec<Source>, IpcError> {
+        let list = self.sources_list(db, mode).await?;
+        Ok(list
+            .into_iter()
+            .filter(|s| types::source_visible(s, hide18))
+            .collect())
+    }
+
     pub async fn repos_list(&self, db: &Db) -> Result<Vec<Repo>, IpcError> {
         persist::list_repos(db).await
     }
@@ -361,6 +375,7 @@ impl SourceEngine {
         mode: Mode,
         query: &str,
         filters: &SearchFilters,
+        hide18: bool,
     ) -> Result<Vec<SearchHit>, IpcError> {
         let handle = format!("collect-{}", Uuid::new_v4());
         let (alive_tx, _) = live_watch::channel(true);
@@ -373,6 +388,7 @@ impl SourceEngine {
             filters.clone(),
             handle.clone(),
             tx,
+            hide18,
         );
         let mut last = Vec::new();
         while let Some(update) = rx.recv().await {
@@ -392,12 +408,13 @@ impl SourceEngine {
         mode: Mode,
         query: String,
         filters: SearchFilters,
+        hide18: bool,
     ) -> SearchHandle {
         let handle = Uuid::new_v4().to_string();
         let (alive_tx, _) = live_watch::channel(true);
         self.searches.lock().insert(handle.clone(), alive_tx);
         let (tx, mut rx) = mpsc::unbounded_channel::<SearchUpdate>();
-        self.spawn_search_workers(db, mode, query, filters, handle.clone(), tx);
+        self.spawn_search_workers(db, mode, query, filters, handle.clone(), tx, hide18);
         let engine = self.clone();
         let handle_bg = handle.clone();
         tauri::async_runtime::spawn(async move {
@@ -439,6 +456,7 @@ impl SourceEngine {
         filters: SearchFilters,
         handle: String,
         tx: mpsc::UnboundedSender<SearchUpdate>,
+        hide18: bool,
     ) {
         let http = self.http.clone();
         let hints = self.hints.clone();
@@ -449,7 +467,10 @@ impl SourceEngine {
                 return;
             };
             let sources = match persist::list_sources(&db, Some(mode)).await {
-                Ok(s) => s.into_iter().filter(|s| s.enabled).collect::<Vec<_>>(),
+                Ok(s) => s
+                    .into_iter()
+                    .filter(|s| s.enabled && types::source_visible(s, hide18))
+                    .collect::<Vec<_>>(),
                 Err(e) => {
                     let _ = tx.send(SearchUpdate {
                         status: "error",
@@ -742,7 +763,7 @@ mod tests {
         engine.http().set_fixture(search_url, NYAA_RSS.as_bytes());
 
         let hits = engine
-            .search_collect(&db, Mode::Anime, "frieren", &SearchFilters::default())
+            .search_collect(&db, Mode::Anime, "frieren", &SearchFilters::default(), false)
             .await
             .unwrap();
         assert_eq!(hits.len(), 1);
@@ -775,7 +796,7 @@ mod tests {
             engine.http().set_fixture(&url, NYAA_RSS.as_bytes());
         }
         let hits = engine
-            .search_collect(&db, Mode::Anime, "frieren", &SearchFilters::default())
+            .search_collect(&db, Mode::Anime, "frieren", &SearchFilters::default(), false)
             .await
             .unwrap();
         assert_eq!(hits.len(), 1);
@@ -844,7 +865,7 @@ mod tests {
             NYAA_RSS.as_bytes(),
         );
         let _ = engine
-            .search_collect(&db, Mode::Anime, "frieren", &SearchFilters::default())
+            .search_collect(&db, Mode::Anime, "frieren", &SearchFilters::default(), false)
             .await
             .unwrap();
 
@@ -970,7 +991,7 @@ mod tests {
             body.as_bytes(),
         );
         let hits = engine
-            .search_collect(&db, Mode::Anime, "frieren", &SearchFilters::default())
+            .search_collect(&db, Mode::Anime, "frieren", &SearchFilters::default(), false)
             .await
             .unwrap();
         assert_eq!(hits.len(), 1);
@@ -1024,7 +1045,7 @@ mod tests {
             body.as_bytes(),
         );
         let hits = engine
-            .search_collect(&db, Mode::Manga, "dandadan", &SearchFilters::default())
+            .search_collect(&db, Mode::Manga, "dandadan", &SearchFilters::default(), false)
             .await
             .unwrap();
         assert_eq!(hits.len(), 1);
@@ -1115,6 +1136,7 @@ mod tests {
             SearchFilters::default(),
             handle.clone(),
             tx,
+            false,
         );
 
         let mut saw_partial = false;

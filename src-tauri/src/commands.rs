@@ -10,6 +10,7 @@ use crate::engine::{
     Torrent, TorrentEngine, TorrentMetadata,
 };
 use crate::error::IpcError;
+use crate::lock::LockService;
 use crate::parse::{self, ParsedRelease};
 use crate::safety::{self, ReleaseHints, SafetyEvent, SafetyReport};
 use crate::settings::{BlocklistSourceKind, BlocklistsSettings, Mode, Settings, SettingsStore};
@@ -223,7 +224,12 @@ pub fn parse_title(title: String, mode: Mode) -> ParsedRelease {
 }
 
 #[tauri::command]
-pub async fn repos_list(db: State<'_, Db>, engine: State<'_, SourceEngine>) -> Result<Vec<Repo>, IpcError> {
+pub async fn repos_list(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
+) -> Result<Vec<Repo>, IpcError> {
+    lock.require_unlocked()?;
     engine.repos_list(&db).await
 }
 
@@ -231,9 +237,11 @@ pub async fn repos_list(db: State<'_, Db>, engine: State<'_, SourceEngine>) -> R
 pub async fn repos_add(
     db: State<'_, Db>,
     engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
     url: String,
     confirm_unsigned: Option<bool>,
 ) -> Result<Repo, IpcError> {
+    lock.require_unlocked()?;
     let confirm = confirm_unsigned.unwrap_or(false);
     let path = PathBuf::from(&url);
     if path.exists() {
@@ -246,8 +254,10 @@ pub async fn repos_add(
 pub async fn repos_remove(
     db: State<'_, Db>,
     engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
     url: String,
 ) -> Result<OkTrue, IpcError> {
+    lock.require_unlocked()?;
     engine.repos_remove(&db, &url).await?;
     Ok(OkTrue { ok: true })
 }
@@ -256,8 +266,10 @@ pub async fn repos_remove(
 pub async fn repos_refresh(
     db: State<'_, Db>,
     engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
     url: Option<String>,
 ) -> Result<Vec<Repo>, IpcError> {
+    lock.require_unlocked()?;
     engine.refresh_repos(&db, url.as_deref()).await
 }
 
@@ -265,20 +277,26 @@ pub async fn repos_refresh(
 pub async fn sources_list(
     db: State<'_, Db>,
     engine: State<'_, SourceEngine>,
+    store: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
     mode: Option<Mode>,
 ) -> Result<Vec<Source>, IpcError> {
-    engine.sources_list(&db, mode).await
+    lock.require_unlocked()?;
+    let hide18 = store.get().await?.hide18();
+    engine.sources_list_visible(&db, mode, hide18).await
 }
 
 #[tauri::command]
 pub async fn sources_add_feed(
     db: State<'_, Db>,
     engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
     url: String,
     r#type: String,
     api_key: Option<String>,
     mode: Mode,
 ) -> Result<Source, IpcError> {
+    lock.require_unlocked()?;
     engine.add_feed(&db, &url, &r#type, api_key, mode).await
 }
 
@@ -286,9 +304,11 @@ pub async fn sources_add_feed(
 pub async fn sources_import_manifest(
     db: State<'_, Db>,
     engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
     path: String,
     mode: Option<Mode>,
 ) -> Result<Source, IpcError> {
+    lock.require_unlocked()?;
     engine.import_manifest(&db, &path, mode).await
 }
 
@@ -296,9 +316,11 @@ pub async fn sources_import_manifest(
 pub async fn sources_add_local_repo(
     db: State<'_, Db>,
     engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
     path: String,
     confirm_unsigned: Option<bool>,
 ) -> Result<Repo, IpcError> {
+    lock.require_unlocked()?;
     engine
         .add_local_repo(&db, &path, confirm_unsigned.unwrap_or(false))
         .await
@@ -308,9 +330,11 @@ pub async fn sources_add_local_repo(
 pub async fn sources_watch_local(
     db: State<'_, Db>,
     engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
     path: String,
     enabled: bool,
 ) -> Result<OkTrue, IpcError> {
+    lock.require_unlocked()?;
     engine.watch_local(&db, &path, enabled).await?;
     Ok(OkTrue { ok: true })
 }
@@ -319,11 +343,13 @@ pub async fn sources_watch_local(
 pub async fn sources_test(
     db: State<'_, Db>,
     engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
     url: Option<String>,
     r#type: Option<String>,
     api_key: Option<String>,
     source_id: Option<String>,
 ) -> Result<TestResult, IpcError> {
+    lock.require_unlocked()?;
     if let Some(id) = source_id {
         return engine.test_source(&db, &id).await;
     }
@@ -344,26 +370,28 @@ pub async fn sources_test(
 pub async fn sources_install(
     db: State<'_, Db>,
     engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
     repo_url: String,
     id: String,
 ) -> Result<Source, IpcError> {
+    lock.require_unlocked()?;
     let path = PathBuf::from(&repo_url);
     if path.exists() {
         crate::sources::repo::install_plugin_from_local(&db, &path, &id).await?;
     } else {
         crate::sources::repo::install_plugin_from_remote(engine.http(), &db, &repo_url, &id).await?;
     }
-    engine
-        .get_source(&db, &id)
-        .await
+    engine.get_source(&db, &id).await
 }
 
 #[tauri::command]
 pub async fn sources_remove(
     db: State<'_, Db>,
     engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
     id: String,
 ) -> Result<OkTrue, IpcError> {
+    lock.require_unlocked()?;
     engine.remove_source(&db, &id).await?;
     Ok(OkTrue { ok: true })
 }
@@ -372,9 +400,11 @@ pub async fn sources_remove(
 pub async fn sources_set_enabled(
     db: State<'_, Db>,
     engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
     id: String,
     enabled: bool,
 ) -> Result<Source, IpcError> {
+    lock.require_unlocked()?;
     engine.set_enabled(&db, &id, enabled).await
 }
 
@@ -382,9 +412,11 @@ pub async fn sources_set_enabled(
 pub async fn sources_reorder(
     db: State<'_, Db>,
     engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
     mode: Mode,
     ids: Vec<String>,
 ) -> Result<Vec<Source>, IpcError> {
+    lock.require_unlocked()?;
     engine.reorder(&db, mode, ids).await
 }
 
@@ -392,9 +424,11 @@ pub async fn sources_reorder(
 pub async fn sources_update_settings(
     db: State<'_, Db>,
     engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
     id: String,
     settings: Value,
 ) -> Result<Source, IpcError> {
+    lock.require_unlocked()?;
     engine.update_settings(&db, &id, settings).await
 }
 
@@ -403,16 +437,21 @@ pub async fn search_query(
     app: AppHandle,
     db: State<'_, Db>,
     engine: State<'_, SourceEngine>,
+    store: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
     mode: Mode,
     query: String,
     filters: Option<SearchFilters>,
 ) -> Result<SearchHandle, IpcError> {
+    lock.require_unlocked()?;
+    let hide18 = store.get().await?.hide18();
     Ok(engine.search_query(
         app,
         db.inner().clone(),
         mode,
         query,
         filters.unwrap_or_default(),
+        hide18,
     ))
 }
 
