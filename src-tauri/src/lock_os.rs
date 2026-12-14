@@ -18,7 +18,16 @@ struct CurtainPayload {
 
 /// Wire window events + platform session watchers after `LockService` is managed.
 pub fn install(app: &AppHandle) {
-    apply_secure_screen(app, true);
+    let app_for_screen = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let on = match app_for_screen.try_state::<SettingsStore>() {
+            Some(settings) => crate::lock::flags_secure_screen(&settings)
+                .await
+                .unwrap_or(true),
+            None => true,
+        };
+        apply_secure_screen(&app_for_screen, on);
+    });
     start_platform_watchers(app.clone());
 }
 
@@ -42,24 +51,14 @@ pub fn handle_window_event(window: &Window, event: &WindowEvent) {
     }
 }
 
-/// Apply (or clear) capture exclusion from the current `secureScreen` flag.
-pub fn apply_secure_screen(app: &AppHandle, prefer_on: bool) {
-    let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        let on = if let Some(settings) = app.try_state::<SettingsStore>() {
-            crate::lock::flags_secure_screen(&settings)
-                .await
-                .unwrap_or(prefer_on)
-        } else {
-            prefer_on
-        };
-        if !on {
-            emit_curtain(&app, false);
-        }
-        if let Some(window) = app.get_webview_window("main") {
-            set_capture_excluded(&window, on);
-        }
-    });
+/// Apply (or clear) capture exclusion. `on` is the flag the caller already decided.
+pub fn apply_secure_screen(app: &AppHandle, on: bool) {
+    if !on {
+        emit_curtain(app, false);
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        set_capture_excluded(&window, on);
+    }
 }
 
 fn emit_curtain(app: &AppHandle, visible: bool) {
@@ -71,8 +70,15 @@ fn maybe_show_curtain(app: AppHandle) {
         let Some(settings) = app.try_state::<SettingsStore>() else {
             return;
         };
-        let on = crate::lock::flags_secure_screen(&settings).await.unwrap_or(true);
-        if on {
+        let on = crate::lock::flags_secure_screen(&settings)
+            .await
+            .unwrap_or(true);
+        // Focus may have returned while settings were loading. A late show would stick the curtain.
+        let focused = app
+            .get_webview_window("main")
+            .and_then(|window| window.is_focused().ok())
+            .unwrap_or(true);
+        if on && !focused {
             emit_curtain(&app, true);
         }
     });
@@ -157,11 +163,7 @@ fn windows_secure_screen(window: &WebviewWindow, on: bool) {
     let Ok(hwnd) = window.hwnd() else {
         return;
     };
-    let affinity = if on {
-        WDA_EXCLUDEFROMCAPTURE
-    } else {
-        WDA_NONE
-    };
+    let affinity = if on { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE };
     // SAFETY: HWND comes from the live Tauri window; affinity is a documented Win32 constant.
     unsafe {
         let _ = SetWindowDisplayAffinity(hwnd.0 as _, affinity);
@@ -190,9 +192,9 @@ fn run_wts_loop(app: AppHandle) -> Result<(), String> {
         NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification, WTSUnRegisterSessionNotification,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
-        RegisterClassW, TranslateMessage, CS_HREDRAW, CS_VREDRAW, MSG, WNDCLASSW, WM_DESTROY,
-        WM_WTSSESSION_CHANGE,
+        CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
+        GetMessageW, MSG, RegisterClassW, TranslateMessage, WM_DESTROY, WM_WTSSESSION_CHANGE,
+        WNDCLASSW,
     };
 
     const WTS_SESSION_LOCK: usize = 0x7;
@@ -349,7 +351,8 @@ fn windows_hello(app: &AppHandle, message: &str) -> VerifyOutcome {
     use windows::core::{HSTRING, factory};
     use windows_future::IAsyncOperation;
 
-    let availability = match UserConsentVerifier::CheckAvailabilityAsync().and_then(|op| op.join()) {
+    let availability = match UserConsentVerifier::CheckAvailabilityAsync().and_then(|op| op.join())
+    {
         Ok(a) => a,
         Err(e) => {
             tracing::warn!(error = %e, "UserConsentVerifier availability check failed");
@@ -357,12 +360,15 @@ fn windows_hello(app: &AppHandle, message: &str) -> VerifyOutcome {
         }
     };
     match availability {
-        UserConsentVerifierAvailability::Available | UserConsentVerifierAvailability::DeviceBusy => {}
+        UserConsentVerifierAvailability::Available
+        | UserConsentVerifierAvailability::DeviceBusy => {}
         UserConsentVerifierAvailability::DeviceNotPresent => {
             return VerifyOutcome::Failed("No Windows Hello device on this PC.".into());
         }
         UserConsentVerifierAvailability::NotConfiguredForUser => {
-            return VerifyOutcome::Failed("Windows Hello isn't set up for this Windows account.".into());
+            return VerifyOutcome::Failed(
+                "Windows Hello isn't set up for this Windows account.".into(),
+            );
         }
         UserConsentVerifierAvailability::DisabledByPolicy => {
             return VerifyOutcome::Failed("Windows Hello is turned off by policy.".into());
@@ -406,7 +412,8 @@ fn windows_credui(app: &AppHandle, message: &str) -> VerifyOutcome {
     use windows::Win32::Foundation::{CloseHandle, ERROR_CANCELLED, HANDLE};
     use windows::Win32::Security::Credentials::{
         CREDUI_FLAGS_ALWAYS_SHOW_UI, CREDUI_FLAGS_DO_NOT_PERSIST, CREDUI_FLAGS_GENERIC_CREDENTIALS,
-        CREDUI_FLAGS_KEEP_USERNAME, CREDUI_INFOW, CREDUI_MAX_USERNAME_LENGTH, CredUIPromptForCredentialsW,
+        CREDUI_FLAGS_KEEP_USERNAME, CREDUI_INFOW, CREDUI_MAX_USERNAME_LENGTH,
+        CredUIPromptForCredentialsW,
     };
     use windows::Win32::Security::{LOGON32_LOGON_NETWORK, LOGON32_PROVIDER_DEFAULT, LogonUserW};
     use windows::Win32::System::WindowsProgramming::GetUserNameW;
