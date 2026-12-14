@@ -412,6 +412,16 @@ impl Storage {
     }
 }
 
+impl Settings {
+    /// `security.hide18` — default on (F33 / D-55).
+    pub fn hide18(&self) -> bool {
+        self.security
+            .get("hide18")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true)
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Updates {

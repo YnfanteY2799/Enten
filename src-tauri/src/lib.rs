@@ -4,6 +4,8 @@ pub mod db;
 pub mod engine;
 pub mod error;
 pub mod keychain;
+pub mod lock;
+pub mod lock_os;
 pub mod parse;
 pub mod safety;
 pub mod settings;
@@ -88,6 +90,14 @@ pub fn run() {
             commands::proxy_set_password,
             commands::power_status,
             commands::disk_status,
+            lock::lock_status,
+            lock::lock_set_pin,
+            lock::lock_change,
+            lock::lock_disable,
+            lock::lock_check,
+            lock::lock_now,
+            lock::lock_set_flags,
+            lock::lock_os_verify,
         ])
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
@@ -113,7 +123,7 @@ pub fn run() {
                 .map_err(|e| std::io::Error::other(e.message))?;
             engine.start_health_loop(app.handle().clone(), db.clone());
             let torrent_engine = tauri::async_runtime::block_on(engine::TorrentEngine::new(
-                dir,
+                dir.clone(),
                 &loaded,
                 hints.clone(),
             ))
@@ -123,12 +133,22 @@ pub fn run() {
             torrent_engine.start_stats_loop(app.handle().clone(), db.clone());
             torrent_engine.start_network_loops(app.handle().clone(), db.clone());
             torrent_engine.start_intake(app.handle().clone(), db.clone(), &loaded);
+            let lock = tauri::async_runtime::block_on(lock::LockService::open(
+                dir.join("lock.json"),
+                &settings,
+            ))
+            .map_err(|e| std::io::Error::other(e.message))?;
             app.manage(db);
             app.manage(settings);
             app.manage(engine);
             app.manage(torrent_engine);
             app.manage(hints);
+            app.manage(lock);
+            lock_os::install(app.handle());
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            lock_os::handle_window_event(window, &event);
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
