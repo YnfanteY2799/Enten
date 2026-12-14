@@ -1,0 +1,90 @@
+import Button from "@/components/ui/animated/form/button/index.tsx";
+import { MinusIcon, PlusIcon } from "@phosphor-icons/react";
+import { cn } from "@/utils/functions/helpers.ts";
+import { useState, type ReactNode } from "react";
+
+import { FIELD_CLASS } from "../utils/index.ts";
+
+type NumberStepperProps = {
+	value: number;
+	onChange: (value: number) => void;
+	min: number;
+	max: number;
+	step: number;
+	ariaLabel: string;
+	/** Short unit shown after the field ("GB", "%"). */
+	unit?: string;
+	disabled?: boolean;
+};
+
+/** Clamp into `[min, max]` and snap to the `step` grid anchored at `min`, trimming float noise (0.1 + 0.2). */
+function snap(raw: number, min: number, max: number, step: number): number {
+	const stepped = min + Math.round((raw - min) / step) * step;
+	return Number(Math.min(max, Math.max(min, stepped)).toFixed(4));
+}
+
+/**
+ * − / + around a typed value. Typing commits on blur or Enter; the buttons commit at once.
+ *
+ * @example
+ * ```tsx
+ * <NumberStepper ariaLabel="Always keep free" unit="GB" min={5} max={500} step={5} value={15} onChange={setReserve} />
+ * ```
+ */
+export default function NumberStepper({ value, onChange, min, max, step, ariaLabel, unit, disabled = false }: NumberStepperProps): ReactNode {
+	// State
+	const [draft, setDraft] = useState<string | null>(null);
+
+	// Functions
+	function commit(raw: number): void {
+		const next = snap(raw, min, max, step);
+		if (next !== value) onChange(next);
+	}
+
+	function commitDraft(): void {
+		const parsed = Number(draft);
+		if (draft !== null && draft.trim() !== "" && Number.isFinite(parsed)) commit(parsed);
+		setDraft(null);
+	}
+
+	return (
+		<div className="flex items-center gap-1.5">
+			<Button
+				type="button"
+				variant="outline"
+				size="icon-sm"
+				className="rounded-full"
+				aria-label={`${ariaLabel} −`}
+				disabled={disabled || value <= min}
+				onClick={(): void => commit(value - step)}
+			>
+				<MinusIcon weight="bold" className="size-3.5" aria-hidden />
+			</Button>
+			<input
+				type="text"
+				inputMode="decimal"
+				aria-label={ariaLabel}
+				value={draft ?? String(value)}
+				disabled={disabled}
+				className={cn(FIELD_CLASS, "w-16 px-2 text-center tabular-nums")}
+				onChange={(event): void => setDraft(event.target.value)}
+				onBlur={commitDraft}
+				onKeyDown={(event): void => {
+					if (event.key === "Enter") event.currentTarget.blur();
+				}}
+			/>
+			<Button
+				type="button"
+				variant="outline"
+				size="icon-sm"
+				className="rounded-full"
+				aria-label={`${ariaLabel} +`}
+				disabled={disabled || value >= max}
+				onClick={(): void => commit(value + step)}
+			>
+				<PlusIcon weight="bold" className="size-3.5" aria-hidden />
+			</Button>
+			{unit && <span className="w-6 text-[12px] text-muted-foreground">{unit}</span>}
+		</div>
+	);
+}

@@ -1,0 +1,142 @@
+import { useSettingsSlice, type SeedAction } from "../utils/netSettings.ts";
+import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
+import { Switch } from "@/components/ui/animated/form/switch/index.tsx";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import type { ReactNode } from "react";
+
+import SettingGroupTitle from "../parts/SettingGroupTitle.tsx";
+import SettingSection from "../parts/SettingSection.tsx";
+import NumberStepper from "../parts/NumberStepper.tsx";
+import SettingRow from "../parts/SettingRow.tsx";
+
+type DownloadsSectionProps = {
+	title: string;
+	mark: string;
+};
+
+const SEED_ACTION_OPTIONS: Array<{ value: SeedAction; labelKey: string }> = [
+	{ value: "pause", labelKey: "settings.downloads.seedAction.pause" },
+	{ value: "remove", labelKey: "settings.downloads.seedAction.remove" },
+];
+
+/**
+ * Downloads (M04b slice): Sharing rules on `downloads.*` and Disk guard on `storage.*`. Folders, queue and bandwidth are not here yet.
+ *
+ * Trap: `reserveGb` is clamped by the backend to 5–500 in steps of 5; the stepper mirrors that and the next disk check picks it up without a restart.
+ *
+ * @example
+ * ```tsx
+ * <DownloadsSection title="Downloads" mark="取得" />
+ * ```
+ */
+export default function DownloadsSection({ title, mark }: DownloadsSectionProps): ReactNode {
+	// Hooks
+	const t = useT();
+	const { value: downloads, ready: downloadsReady, patch: patchDownloads } = useSettingsSlice("downloads");
+	const { value: storage, ready: storageReady, patch: patchStorage } = useSettingsSlice("storage");
+
+	return (
+		<SettingSection title={title} mark={mark}>
+			<SettingGroupTitle>{t("settings.downloads.group.sharing")}</SettingGroupTitle>
+
+			<SettingRow title={t("settings.downloads.seedRatio")} hint={t("settings.downloads.seedRatioHint")}>
+				<NumberStepper
+					ariaLabel={t("settings.downloads.seedRatio")}
+					disabled={!downloadsReady}
+					min={0}
+					max={20}
+					step={0.25}
+					value={downloads.seedRatio}
+					onChange={(seedRatio): void => patchDownloads({ seedRatio })}
+				/>
+			</SettingRow>
+
+			<SettingRow title={t("settings.downloads.seedHours")} hint={t("settings.downloads.seedHoursHint")}>
+				<NumberStepper
+					ariaLabel={t("settings.downloads.seedHours")}
+					unit="h"
+					disabled={!downloadsReady}
+					min={0}
+					max={8760}
+					step={1}
+					value={downloads.seedHours}
+					onChange={(seedHours): void => patchDownloads({ seedHours })}
+				/>
+			</SettingRow>
+
+			<SettingRow title={t("settings.downloads.seedAction")} hint={t("settings.downloads.seedActionHint")}>
+				<Segmented
+					aria-label={t("settings.downloads.seedAction")}
+					value={downloads.seedAction}
+					disabled={!downloadsReady}
+					onValueChange={(next): void => patchDownloads({ seedAction: next })}
+					options={SEED_ACTION_OPTIONS.map(({ value, labelKey }) => ({ value, label: t(labelKey) }))}
+				/>
+			</SettingRow>
+
+			<SettingRow title={t("settings.downloads.seedPrivate")} hint={t("settings.downloads.seedPrivateHint")}>
+				<Switch
+					disabled={!downloadsReady}
+					checked={downloads.seedPrivate}
+					ariaLabel={t("settings.downloads.seedPrivate")}
+					onCheckedChange={(next): void => patchDownloads({ seedPrivate: next })}
+				/>
+			</SettingRow>
+
+			<SettingRow title={t("settings.downloads.stopWhenDone")} hint={t("settings.downloads.stopWhenDoneHint")}>
+				<Switch
+					disabled={!downloadsReady}
+					checked={downloads.stopWhenDone}
+					ariaLabel={t("settings.downloads.stopWhenDone")}
+					onCheckedChange={(next): void => patchDownloads({ stopWhenDone: next })}
+				/>
+			</SettingRow>
+
+			<SettingGroupTitle>{t("settings.downloads.group.disk")}</SettingGroupTitle>
+
+			<SettingRow title={t("settings.downloads.reserveGb")} hint={t("settings.downloads.reserveGbHint")}>
+				<NumberStepper
+					ariaLabel={t("settings.downloads.reserveGb")}
+					unit="GB"
+					disabled={!storageReady}
+					min={5}
+					max={500}
+					step={5}
+					value={storage.reserveGb}
+					onChange={(reserveGb): void => patchStorage({ reserveGb })}
+				/>
+			</SettingRow>
+
+			<SettingRow title={t("settings.downloads.preflight")} hint={t("settings.downloads.preflightHint")}>
+				<Switch
+					disabled={!storageReady}
+					checked={storage.preflight}
+					ariaLabel={t("settings.downloads.preflight")}
+					onCheckedChange={(next): void => patchStorage({ preflight: next })}
+				/>
+			</SettingRow>
+
+			<SettingRow title={t("settings.downloads.alertBelowGb")} hint={t("settings.downloads.alertBelowGbHint")}>
+				<NumberStepper
+					ariaLabel={t("settings.downloads.alertBelowGb")}
+					unit="GB"
+					disabled={!storageReady}
+					min={1}
+					max={500}
+					step={1}
+					value={storage.alertBelowGb}
+					onChange={(alertBelowGb): void => patchStorage({ alertBelowGb })}
+				/>
+			</SettingRow>
+
+			<SettingRow title={t("settings.downloads.pauseWhenLow")} hint={t("settings.downloads.pauseWhenLowHint")}>
+				<Switch
+					disabled={!storageReady}
+					checked={storage.pauseWhenLow}
+					ariaLabel={t("settings.downloads.pauseWhenLow")}
+					onCheckedChange={(next): void => patchStorage({ pauseWhenLow: next })}
+				/>
+			</SettingRow>
+		</SettingSection>
+	);
+}

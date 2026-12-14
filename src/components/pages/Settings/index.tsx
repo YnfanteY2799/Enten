@@ -1,18 +1,21 @@
 import { groupsForMode, parseSettingsGroup, SECTION_REDUCED, SECTION_VARIANTS, type SettingsGroupId } from "./utils/index.ts";
 import { useLayout } from "@/components/providers/MainAppProvider/utils/useLayout.ts";
+import { lazy, useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
-import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
 import PageShell from "@/components/ui/Shell/Page.tsx";
-import { useSearchParams } from "react-router";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { useSearchParams } from "react-router";
 
-import AppearanceSection from "./sub-settings/AppearanceSection.tsx";
 import PlaceholderSection from "./parts/PlaceholderSection.tsx";
-import SourcesSection from "./sub-settings/SourcesSection.tsx";
-import GeneralSection from "./sub-settings/GeneralSection.tsx";
-import SafetySection from "./sub-settings/SafetySection.tsx";
-import SettingsNav from "./parts/SettingsNav.tsx";
+
+const AppearanceSection = lazy(() => import("./sub-settings/AppearanceSection.tsx"));
+const DownloadsSection = lazy(() => import("./sub-settings/DownloadsSection.tsx"));
+const NetworkSection = lazy(() => import("./sub-settings/NetworkSection.tsx"));
+const SourcesSection = lazy(() => import("./sub-settings/SourcesSection.tsx"));
+const GeneralSection = lazy(() => import("./sub-settings/GeneralSection.tsx"));
+const SafetySection = lazy(() => import("./sub-settings/SafetySection.tsx"));
+const SettingsNav = lazy(() => import("./parts/SettingsNav.tsx"));
 
 /**
  * Settings: sticky group index + one pane at a time, with a directional Motion swap.
@@ -99,7 +102,8 @@ export default function SettingsPage(): ReactNode {
 							{group === "general" ? <GeneralSection title={title} mark={mark} /> : null}
 							{group === "appearance" ? <AppearanceSection title={title} mark={mark} /> : null}
 							{group === "sources" ? <SourcesSection title={title} mark={mark} /> : null}
-							{group === "downloads" ? <PlaceholderSection title={title} mark={mark} hintKey="settings.downloads.stub" /> : null}
+							{group === "downloads" ? <DownloadsSection title={title} mark={mark} /> : null}
+							{group === "network" ? <NetworkSection title={title} mark={mark} /> : null}
 							{group === "safety" ? <SafetySection title={title} mark={mark} /> : null}
 							{group === "playback" ? <PlaceholderSection title={title} mark={mark} hintKey="settings.playback.stub" /> : null}
 							{group === "reader" ? <PlaceholderSection title={title} mark={mark} hintKey="settings.reader.stub" /> : null}
