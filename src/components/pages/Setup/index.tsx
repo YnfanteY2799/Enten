@@ -18,8 +18,10 @@ import { useNavigate, useSearchParams } from "react-router";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import {
 	commitSetupFinish,
+	getSetupPinMemory,
 	parseSetupStep,
 	parseSourcesChoice,
+	readSetupDraft,
 	SETUP_FOLDERS_STEP,
 	SETUP_LAST_STEP,
 	SETUP_LOCK_STEP,
@@ -105,10 +107,6 @@ export default function SetupPage(): ReactNode {
 		foldersCommitRef.current = commit;
 	}, []);
 
-	const onLockReadyChange = useCallback((ready: boolean): void => {
-		setLockReady(ready);
-	}, []);
-
 	const jumpToSourcesImport = useCallback((): void => {
 		directionRef.current = 1;
 		writeSetupDraft({ sourcesChoice: "mihon", sourcesSummary: "mihon" });
@@ -174,6 +172,16 @@ export default function SetupPage(): ReactNode {
 		directionRef.current = step >= prev ? 1 : -1;
 	}, [step]);
 
+	// Seed Continue gate from draft when entering Lock; child notifies on PIN events after that.
+	useEffect(() => {
+		if (step !== SETUP_LOCK_STEP) {
+			setLockReady(true);
+			return;
+		}
+		const method = readSetupDraft().lockMethod ?? "none";
+		setLockReady(method === "none" || (getSetupPinMemory() !== null && method === "pin"));
+	}, [step]);
+
 	return (
 		<main className="relative flex min-h-dvh w-full flex-col text-foreground">
 			<SetupBackground />
@@ -219,7 +227,7 @@ export default function SetupPage(): ReactNode {
 								) : step === 3 ? (
 									<LookStep />
 								) : step === 4 ? (
-									<LockStep onReadyChange={onLockReadyChange} />
+									<LockStep onReadyChange={setLockReady} />
 								) : step === SETUP_SOURCES_STEP ? (
 									<SourcesStep initialChoice={sourcesChoice} />
 								) : step === SETUP_WATCHING_STEP ? (

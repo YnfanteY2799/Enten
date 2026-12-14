@@ -1,7 +1,7 @@
 import { getSetupPinMemory, readSetupDraft, setSetupPinMemory, writeSetupDraft, type SetupLockMethod } from "@/components/pages/Setup/utils/setup.ts";
 import { CheckIcon, LockKeyIcon, LockKeyOpenIcon } from "@phosphor-icons/react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import PinPad from "@/components/session/parts/PinPad.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -40,9 +40,6 @@ export default function LockStep({ onReadyChange }: LockStepProps): ReactNode {
 	const t = useT();
 	const reduce = Boolean(useReducedMotion());
 
-	// Constants
-	const ready = method === "none" || confirmed;
-
 	// Functions
 	function pickMethod(next: SetupLockMethod): void {
 		setMethod(next);
@@ -51,6 +48,7 @@ export default function LockStep({ onReadyChange }: LockStepProps): ReactNode {
 		setConfirmed(false);
 		setPhase("enter");
 		setPadKey((key) => key + 1);
+		onReadyChange(next === "none");
 	}
 
 	function onEnterDone(pin: string): boolean {
@@ -58,6 +56,7 @@ export default function LockStep({ onReadyChange }: LockStepProps): ReactNode {
 		setConfirmed(false);
 		setPhase("confirm");
 		setPadKey((key) => key + 1);
+		onReadyChange(false);
 		return true;
 	}
 
@@ -69,10 +68,12 @@ export default function LockStep({ onReadyChange }: LockStepProps): ReactNode {
 				setConfirmed(false);
 				setPhase("enter");
 				setPadKey((key) => key + 1);
+				onReadyChange(false);
 			}, 700);
 			return false;
 		}
 		setConfirmed(true);
+		onReadyChange(true);
 		return true;
 	}
 
@@ -81,16 +82,8 @@ export default function LockStep({ onReadyChange }: LockStepProps): ReactNode {
 		setConfirmed(false);
 		setPhase("enter");
 		setPadKey((key) => key + 1);
+		onReadyChange(false);
 	}
-
-	// Effects
-	useEffect(() => onReadyChange(ready), [onReadyChange, ready]);
-
-	useEffect(() => {
-		return (): void => {
-			onReadyChange(true);
-		};
-	}, [onReadyChange]);
 
 	return (
 		<div className="flex flex-col gap-5">
