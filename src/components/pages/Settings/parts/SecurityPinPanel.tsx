@@ -2,7 +2,7 @@ import Button from "@/components/ui/animated/form/button/index.tsx";
 import PinPad from "@/components/session/parts/PinPad.tsx";
 import { lockChange, lockDisable, lockSetPin } from "@/api/Lock/index.ts";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
-import { useState, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
 import { DEFAULT_LOCK_FLAGS, type LockStatus, type PinFlow } from "../utils/securitySettings.ts";
@@ -18,8 +18,8 @@ type SecurityPinPanelProps = {
  * Parent owns which flow is open; this panel owns the pending digits.
  */
 export default function SecurityPinPanel({ flow, onFlow, onStatus }: SecurityPinPanelProps): ReactNode {
-	// State
-	const [pendingPin, setPendingPin] = useState<string>("");
+	// Refs
+	const pendingPinRef = useRef<string>("");
 
 	// Hooks
 	const t = useT();
@@ -30,20 +30,20 @@ export default function SecurityPinPanel({ flow, onFlow, onStatus }: SecurityPin
 	}
 
 	function cancel(): void {
-		setPendingPin("");
+		pendingPinRef.current = "";
 		restart("off");
 	}
 
 	async function onEnableEnter(pin: string): Promise<boolean> {
-		setPendingPin(pin);
+		pendingPinRef.current = pin;
 		restart("enable-confirm");
 		return true;
 	}
 
 	async function onEnableConfirm(pin: string): Promise<boolean> {
-		if (pin !== pendingPin) {
+		if (pin !== pendingPinRef.current) {
 			window.setTimeout((): void => {
-				setPendingPin("");
+				pendingPinRef.current = "";
 				restart("enable-enter");
 			}, 700);
 			return false;
@@ -80,22 +80,22 @@ export default function SecurityPinPanel({ flow, onFlow, onStatus }: SecurityPin
 	}
 
 	async function onChangeOld(pin: string): Promise<boolean> {
-		setPendingPin(pin);
+		pendingPinRef.current = pin;
 		restart("change-enter");
 		return true;
 	}
 
 	async function onChangeEnter(pin: string): Promise<boolean> {
-		setPendingPin(`${pendingPin}|${pin}`);
+		pendingPinRef.current = `${pendingPinRef.current}|${pin}`;
 		restart("change-confirm");
 		return true;
 	}
 
 	async function onChangeConfirm(pin: string): Promise<boolean> {
-		const [old, next] = pendingPin.split("|");
+		const [old, next] = pendingPinRef.current.split("|");
 		if (!old || !next || pin !== next) {
 			window.setTimeout((): void => {
-				setPendingPin("");
+				pendingPinRef.current = "";
 				restart("change-old");
 			}, 700);
 			return false;
