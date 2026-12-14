@@ -8,7 +8,8 @@ use crate::error::IpcError;
 /// v2, and `Id20`/`Id32::as_string` give the canonical lower-case hex we store.
 /// Reusing it is the whole validator — no hand-rolled base32 decode.
 pub fn infohash_from_magnet(magnet: &str) -> Result<String, IpcError> {
-    let parsed = Magnet::parse(magnet).map_err(|e| IpcError::new("invalid_magnet", e.to_string()))?;
+    let parsed =
+        Magnet::parse(magnet).map_err(|e| IpcError::new("invalid_magnet", e.to_string()))?;
     if let Some(id) = parsed.as_id20() {
         return Ok(id.as_string());
     }

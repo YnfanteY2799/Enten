@@ -464,7 +464,8 @@ fn parse_json(manifest: &Manifest, body: &[u8]) -> Result<Vec<RawRelease>, IpcEr
         .get("items")
         .and_then(|v| v.as_str())
         .ok_or_else(|| IpcError::new("manifest_invalid", "fields.items required"))?;
-    let items = JsonPath::parse(items_path).map_err(|e| IpcError::new("manifest_invalid", e.to_string()))?;
+    let items = JsonPath::parse(items_path)
+        .map_err(|e| IpcError::new("manifest_invalid", e.to_string()))?;
     let compiled = compile_json_fields(fields)?;
     let mut out = Vec::new();
     for node in items.query(&root).all() {
@@ -484,9 +485,9 @@ fn compile_json_fields(fields: &Value) -> Result<HashMap<&'static str, JsonField
         let path_str = if let Some(s) = spec.as_str() {
             s
         } else {
-            spec.get("path")
-                .and_then(|v| v.as_str())
-                .ok_or_else(|| IpcError::new("manifest_invalid", format!("fields.{key} needs path")))?
+            spec.get("path").and_then(|v| v.as_str()).ok_or_else(|| {
+                IpcError::new("manifest_invalid", format!("fields.{key} needs path"))
+            })?
         };
         let rel = path_str
             .strip_prefix("$.")
@@ -579,7 +580,8 @@ fn parse_html(
         .and_then(|v| v.as_str())
         .ok_or_else(|| IpcError::new("manifest_invalid", "fields.items selector required"))?;
     let html = Html::parse_document(&String::from_utf8_lossy(body));
-    let items = Selector::parse(items_sel).map_err(|e| IpcError::new("manifest_invalid", e.to_string()))?;
+    let items =
+        Selector::parse(items_sel).map_err(|e| IpcError::new("manifest_invalid", e.to_string()))?;
     let compiled = compile_html_fields(fields)?;
     let mut out = Vec::new();
     for el in html.select(&items) {
@@ -599,7 +601,9 @@ fn compile_html_fields(fields: &Value) -> Result<HashMap<&'static str, HtmlField
         let selector = spec
             .get("selector")
             .and_then(|v| v.as_str())
-            .ok_or_else(|| IpcError::new("manifest_invalid", format!("fields.{key} needs selector")))?;
+            .ok_or_else(|| {
+                IpcError::new("manifest_invalid", format!("fields.{key} needs selector"))
+            })?;
         let compiled_sel = if selector == ":scope" {
             None
         } else {
@@ -613,10 +617,9 @@ fn compile_html_fields(fields: &Value) -> Result<HashMap<&'static str, HtmlField
             .and_then(|v| v.as_str())
             .map(str::to_string);
         let regex = match spec.get("regex").and_then(|v| v.as_str()) {
-            Some(pat) => Some(
-                Regex::new(pat)
-                    .map_err(|e| IpcError::new("manifest_invalid", format!("fields.{key} regex: {e}")))?,
-            ),
+            Some(pat) => Some(Regex::new(pat).map_err(|e| {
+                IpcError::new("manifest_invalid", format!("fields.{key} regex: {e}"))
+            })?),
             None => None,
         };
         let truthy = spec.get("truthy").and_then(|v| v.as_array()).map(|arr| {
@@ -793,4 +796,3 @@ fn parse_date(s: &str) -> Option<i64> {
         .ok()
         .map(|d| d.timestamp())
 }
-

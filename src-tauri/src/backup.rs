@@ -530,4 +530,3 @@ fn db_err(e: sqlx::Error) -> IpcError {
 fn invalid(message: impl Into<String>) -> IpcError {
     IpcError::new("backup_invalid", message)
 }
-

@@ -51,8 +51,7 @@ pub fn fold_into(
                 by_hash.insert(h, hit);
             }
             Some(existing) => {
-                if existing.source_id != hit.source_id
-                    && !existing.also_on.contains(&hit.source_id)
+                if existing.source_id != hit.source_id && !existing.also_on.contains(&hit.source_id)
                 {
                     existing.also_on.push(hit.source_id.clone());
                     existing.source_count += 1;
@@ -82,7 +81,11 @@ pub fn sorted_snapshot(
         b.trusted
             .cmp(&a.trusted)
             .then(b.seeders.unwrap_or(0).cmp(&a.seeders.unwrap_or(0)))
-            .then(b.published_unix.unwrap_or(0).cmp(&a.published_unix.unwrap_or(0)))
+            .then(
+                b.published_unix
+                    .unwrap_or(0)
+                    .cmp(&a.published_unix.unwrap_or(0)),
+            )
     });
     out
 }

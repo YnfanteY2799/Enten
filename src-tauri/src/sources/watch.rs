@@ -87,10 +87,9 @@ impl LocalWatch {
                     let db2 = db_for_cb.clone();
                     let path_display = p.display().to_string();
                     tauri::async_runtime::spawn(async move {
-                        if let Err(e) = persist::replace_source_manifest(
-                            &db2, &manifest, &text, None, settings,
-                        )
-                        .await
+                        if let Err(e) =
+                            persist::replace_source_manifest(&db2, &manifest, &text, None, settings)
+                                .await
                         {
                             warn!(
                                 path = %path_display,
@@ -124,4 +123,3 @@ impl LocalWatch {
         Ok(())
     }
 }
-

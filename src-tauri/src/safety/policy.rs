@@ -218,7 +218,9 @@ pub fn evaluate(
         }
 
         // 5. Size heuristics.
-        if let Some(size_reason) = check_size_heuristic(mode, ext_str, &f.path, f.size_bytes, torrent_is_1080p) {
+        if let Some(size_reason) =
+            check_size_heuristic(mode, ext_str, &f.path, f.size_bytes, torrent_is_1080p)
+        {
             if level == SafetyLevel::Balanced && flags.trusted {
                 // Trusted hint softens a size warning in balanced.
                 files.push(FileReport {
@@ -365,13 +367,16 @@ fn has_suspicious_token(path: &str) -> bool {
 }
 
 const BONUS_TOKENS: &[&str] = &[
-    "sample", "nced", "ncop", "credit", "credits", "preview", "trailer", "menu", "extra", "extras", "pv",
+    "sample", "nced", "ncop", "credit", "credits", "preview", "trailer", "menu", "extra", "extras",
+    "pv",
 ];
 
 fn is_volume_name(path: &str) -> bool {
     for segment in path.split(['/', '\\']) {
         let lower = segment.to_ascii_lowercase();
-        let stem = lower.rsplit_once('.').map_or(lower.as_str(), |(stem, _)| stem);
+        let stem = lower
+            .rsplit_once('.')
+            .map_or(lower.as_str(), |(stem, _)| stem);
         for tok in stem.split([' ', '_', '.', '[', ']', '(', ')', '-']) {
             if tok == "vol" || tok == "volume" || tok == "omnibus" {
                 return true;

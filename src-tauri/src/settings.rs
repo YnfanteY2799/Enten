@@ -607,7 +607,8 @@ fn defaults(folders: &Folders) -> Value {
 /// Validates by deserialising into `Settings`, then checks the schema version.
 fn parse(value: Value) -> Result<Settings, IpcError> {
     let value = migrate_power_from_bandwidth(value);
-    let mut settings: Settings = serde_json::from_value(value).map_err(|e| invalid(e.to_string()))?;
+    let mut settings: Settings =
+        serde_json::from_value(value).map_err(|e| invalid(e.to_string()))?;
     if settings.schema != 1 {
         return Err(invalid("settings.json schema must be 1"));
     }
@@ -627,7 +628,9 @@ fn migrate_power_from_bandwidth(mut value: Value) -> Value {
         return value;
     };
     let power_absent = !obj.contains_key("power")
-        || obj.get("power").is_some_and(|v| v.as_object().is_some_and(Map::is_empty));
+        || obj
+            .get("power")
+            .is_some_and(|v| v.as_object().is_some_and(Map::is_empty));
     if !power_absent {
         return value;
     }
@@ -637,10 +640,7 @@ fn migrate_power_from_bandwidth(mut value: Value) -> Value {
         .and_then(Value::as_bool)
         == Some(true);
     if pause_on_metered {
-        obj.insert(
-            "power".into(),
-            json!({ "onMetered": "pause" }),
-        );
+        obj.insert("power".into(), json!({ "onMetered": "pause" }));
     }
     value
 }

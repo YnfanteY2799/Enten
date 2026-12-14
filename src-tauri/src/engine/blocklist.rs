@@ -80,10 +80,7 @@ impl BlocklistStore {
                     .map_or(0, |d| d.as_millis() as i64);
                 Blocklist {
                     id: entry.id.clone(),
-                    name: entry
-                        .name
-                        .clone()
-                        .unwrap_or_else(|| guess_name(&entry.src)),
+                    name: entry.name.clone().unwrap_or_else(|| guess_name(&entry.src)),
                     src: entry.src.clone(),
                     kind: entry.kind,
                     enabled: entry.enabled,
@@ -128,7 +125,10 @@ impl BlocklistStore {
         let before = settings.lists.len();
         settings.lists.retain(|l| l.id != id);
         if settings.lists.len() == before {
-            return Err(IpcError::new("not_found", format!("blocklist `{id}` not found")));
+            return Err(IpcError::new(
+                "not_found",
+                format!("blocklist `{id}` not found"),
+            ));
         }
         let _ = std::fs::remove_file(self.cache_path(id));
         Ok(())
@@ -184,7 +184,10 @@ impl BlocklistStore {
     }
 
     /// Merges enabled cached lists into one file path for librqbit `IpRanges::load_from_file`.
-    pub async fn merged_cache_path(&self, settings: &BlocklistsSettings) -> Result<Option<PathBuf>, IpcError> {
+    pub async fn merged_cache_path(
+        &self,
+        settings: &BlocklistsSettings,
+    ) -> Result<Option<PathBuf>, IpcError> {
         if !settings.enabled {
             return Ok(None);
         }
@@ -206,7 +209,9 @@ impl BlocklistStore {
         }
         let out = self.root.join("_merged.p2p");
         // Unchanged content keeps its mtime, so the session only restarts when the lists really changed.
-        let unchanged = tokio::fs::read_to_string(&out).await.is_ok_and(|old| old == merged);
+        let unchanged = tokio::fs::read_to_string(&out)
+            .await
+            .is_ok_and(|old| old == merged);
         if !unchanged {
             tokio::fs::write(&out, merged)
                 .await
@@ -264,9 +269,8 @@ fn parse_and_validate(bytes: &[u8]) -> Result<Vec<IpRange>, IpcError> {
     if looks_binary(&raw) {
         return parse_dat_binary(&raw);
     }
-    let text = String::from_utf8(raw).map_err(|e| {
-        IpcError::new("bad_blocklist", format!("not UTF-8 text: {e}"))
-    })?;
+    let text = String::from_utf8(raw)
+        .map_err(|e| IpcError::new("bad_blocklist", format!("not UTF-8 text: {e}")))?;
     let mut ranges = Vec::new();
     for (idx, line) in text.lines().enumerate() {
         let trimmed = line.trim();
@@ -326,7 +330,10 @@ fn parse_dat_binary(raw: &[u8]) -> Result<Vec<IpRange>, IpcError> {
         }
     }
     if ranges.is_empty() {
-        return Err(IpcError::new("bad_blocklist", "binary DAT has no IP ranges"));
+        return Err(IpcError::new(
+            "bad_blocklist",
+            "binary DAT has no IP ranges",
+        ));
     }
     Ok(ranges)
 }
@@ -357,7 +364,10 @@ fn parse_p2p_line(line: &str) -> Option<IpRange> {
         line.rsplit_once(':')?
     };
     let (start, end) = ips.split_once('-')?;
-    match (IpAddr::from_str(start.trim()).ok()?, IpAddr::from_str(end.trim()).ok()?) {
+    match (
+        IpAddr::from_str(start.trim()).ok()?,
+        IpAddr::from_str(end.trim()).ok()?,
+    ) {
         (IpAddr::V4(a), IpAddr::V4(b)) if a <= b => Some(IpRange::V4(a, b)),
         (IpAddr::V6(a), IpAddr::V6(b)) if a <= b => Some(IpRange::V6(a, b)),
         _ => None,

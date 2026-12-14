@@ -376,7 +376,12 @@ pub async fn set_completed(db: &Db, id: i64, done_bytes: i64) -> Result<(), IpcE
 
 /// A finished, staged torrent that keeps sharing from `save_path`. `completed_at` starts the
 /// `seedHours` clock.
-pub async fn set_seeding(db: &Db, id: i64, done_bytes: i64, save_path: &str) -> Result<(), IpcError> {
+pub async fn set_seeding(
+    db: &Db,
+    id: i64,
+    done_bytes: i64,
+    save_path: &str,
+) -> Result<(), IpcError> {
     let now = now_ms();
     let save_path = save_path.to_string();
     db.write(Priority::User, move |conn| {

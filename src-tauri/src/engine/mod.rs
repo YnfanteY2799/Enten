@@ -166,7 +166,11 @@ impl Backend {
         }
     }
 
-    async fn apply_blocklist(&self, downloads: &Downloads, path: Option<&Path>) -> Result<bool, IpcError> {
+    async fn apply_blocklist(
+        &self,
+        downloads: &Downloads,
+        path: Option<&Path>,
+    ) -> Result<bool, IpcError> {
         match self {
             Backend::Live(b) => b.apply_blocklist(downloads, path).await,
             #[cfg(test)]
@@ -216,7 +220,8 @@ impl TorrentEngine {
         disk::ensure_dirs(&app_data)?;
         let blocklists = Arc::new(blocklist::BlocklistStore::new(&app_data));
         let (proxy_url, merged) = net::session_inputs(&blocklists, settings).await?;
-        let live = LiveBackend::new(&app_data, &settings.downloads, proxy_url, merged.as_deref()).await?;
+        let live =
+            LiveBackend::new(&app_data, &settings.downloads, proxy_url, merged.as_deref()).await?;
         Ok(Self {
             backend: Backend::Live(live),
             app_data,
@@ -247,7 +252,8 @@ impl TorrentEngine {
                 tracing::warn!(infohash = %hash, error = %e.message, "dropping a session torrent failed");
             }
         }
-        let live_keys: HashSet<String> = live.iter().map(|hash| hash.to_ascii_lowercase()).collect();
+        let live_keys: HashSet<String> =
+            live.iter().map(|hash| hash.to_ascii_lowercase()).collect();
         for row in wanted {
             let key = row.infohash.to_ascii_lowercase();
             if live_keys.contains(&key) {
@@ -258,10 +264,7 @@ impl TorrentEngine {
                 tracing::warn!(infohash = %row.infohash, "session is missing a torrent-file add and it cannot be re-added");
                 continue;
             };
-            let paused = !matches!(
-                row.state,
-                TorrentState::Downloading | TorrentState::Seeding
-            );
+            let paused = !matches!(row.state, TorrentState::Downloading | TorrentState::Seeding);
             let selected: Vec<usize> = row
                 .files
                 .iter()
@@ -282,7 +285,13 @@ impl TorrentEngine {
             let output = PathBuf::from(&row.save_path);
             if let Err(e) = self
                 .backend
-                .add(&AddSource::Magnet(magnet), &meta, &output, only_files, paused)
+                .add(
+                    &AddSource::Magnet(magnet),
+                    &meta,
+                    &output,
+                    only_files,
+                    paused,
+                )
                 .await
             {
                 tracing::warn!(infohash = %row.infohash, error = %e.message, "re-adding a torrent failed");
@@ -345,9 +354,9 @@ impl TorrentEngine {
     ) -> Result<Torrent, IpcError> {
         let (mode, level, storage, block_start) = match app {
             Some(app) => {
-                let store = app.try_state::<SettingsStore>().ok_or_else(|| {
-                    IpcError::new("settings_io", "settings are not loaded")
-                })?;
+                let store = app
+                    .try_state::<SettingsStore>()
+                    .ok_or_else(|| IpcError::new("settings_io", "settings are not loaded"))?;
                 let settings = store.get().await?;
                 (
                     settings.mode,
@@ -419,7 +428,8 @@ impl TorrentEngine {
         };
         let save_path = disk::quarantine_dir(&self.app_data, &meta.infohash);
         // A dropped VPN (guardBlockStart) or a power pause must not start anything new.
-        let hold_start = (block_start && self.guard.lock().await.is_holding()) || self.power_paused();
+        let hold_start =
+            (block_start && self.guard.lock().await.is_holding()) || self.power_paused();
 
         let (id, state, paused) = {
             let _gate = self.gate.lock().await;
@@ -428,7 +438,8 @@ impl TorrentEngine {
                 return reuse_existing(self, &source, existing).await;
             }
             let active = persist::count_active(db).await?;
-            let (state, paused, queue_pos) = if !waiting_space && !hold_start && active < max_active {
+            let (state, paused, queue_pos) = if !waiting_space && !hold_start && active < max_active
+            {
                 (TorrentState::Downloading, false, None)
             } else {
                 (
@@ -443,7 +454,13 @@ impl TorrentEngine {
             };
             let save_path_str = save_path.to_string_lossy();
             let id = persist::insert(
-                db, &meta, magnet_str, save_path_str.as_ref(), state, queue_pos, mode_label(mode),
+                db,
+                &meta,
+                magnet_str,
+                save_path_str.as_ref(),
+                state,
+                queue_pos,
+                mode_label(mode),
             )
             .await?;
             persist::insert_files(db, id, &meta.files).await?;
@@ -708,7 +725,11 @@ impl TorrentEngine {
         }
         let Some(root) = download_files_dir(&self.app_data, &torrent.infohash) else {
             if torrent.state == TorrentState::Completed {
-                return Ok(safety::passed_report(&torrent.infohash, mode, safety_cfg.level));
+                return Ok(safety::passed_report(
+                    &torrent.infohash,
+                    mode,
+                    safety_cfg.level,
+                ));
             }
             return Err(IpcError::new(
                 "safety_missing",
@@ -733,10 +754,15 @@ impl TorrentEngine {
                     torrent.size_bytes.unwrap_or(0)
                 };
                 let downloads = match app {
-                    Some(app) => net::load_settings(app).await.map(|settings| settings.downloads),
+                    Some(app) => net::load_settings(app)
+                        .await
+                        .map(|settings| settings.downloads),
                     None => None,
                 };
-                if !self.start_seeding(db, &torrent, done, downloads.as_ref()).await {
+                if !self
+                    .start_seeding(db, &torrent, done, downloads.as_ref())
+                    .await
+                {
                     persist::set_completed(db, torrent.id, done).await?;
                 }
                 if let Some(app) = app {
@@ -754,7 +780,11 @@ impl TorrentEngine {
         }
 
         let done = persist::get(db, torrent.id).await?;
-        self.emit_event(app, &done, if report.blocked { "error" } else { "completed" });
+        self.emit_event(
+            app,
+            &done,
+            if report.blocked { "error" } else { "completed" },
+        );
         Ok(report)
     }
 
@@ -763,7 +793,13 @@ impl TorrentEngine {
     /// `scan_torrent` then re-adds it to seed (F103) or marks it `completed`.
     /// The scan itself runs in the background so the stats loop does not wait
     /// on Defender. The real library move is M08.
-    async fn complete(&self, app: &AppHandle, db: &Db, torrent: &Torrent, total: i64) -> Result<(), IpcError> {
+    async fn complete(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        torrent: &Torrent,
+        total: i64,
+    ) -> Result<(), IpcError> {
         persist::update_state(db, torrent.id, TorrentState::Scanning, None).await?;
         persist::set_done_bytes(db, torrent.id, total).await?;
         let _ = self.backend.remove(&torrent.infohash, false).await;
@@ -774,7 +810,10 @@ impl TorrentEngine {
         let (app, db, id) = (app.clone(), db.clone(), torrent.id);
         tauri::async_runtime::spawn(async move {
             let (mode, safety_cfg) = safety_settings(&app).await;
-            if let Err(e) = engine.scan_torrent(Some(&app), &db, id, mode, &safety_cfg).await {
+            if let Err(e) = engine
+                .scan_torrent(Some(&app), &db, id, mode, &safety_cfg)
+                .await
+            {
                 tracing::warn!(error = %e.message, "safety scan failed");
                 let _ = persist::update_state(
                     &db,
@@ -793,7 +832,10 @@ impl TorrentEngine {
         let ids = persist::ids_in_state(db, TorrentState::Scanning).await?;
         for id in ids {
             let (mode, safety_cfg) = safety_settings(app).await;
-            if let Err(e) = self.scan_torrent(Some(app), db, id, mode, &safety_cfg).await {
+            if let Err(e) = self
+                .scan_torrent(Some(app), db, id, mode, &safety_cfg)
+                .await
+            {
                 tracing::warn!(error = %e.message, "safety scan resume failed");
                 let _ = persist::update_state(
                     db,
@@ -920,7 +962,11 @@ fn default_safety() -> (Mode, Safety) {
 
 async fn safety_settings(app: &AppHandle) -> (Mode, Safety) {
     match app.try_state::<SettingsStore>() {
-        Some(store) => store.get().await.ok().map_or_else(default_safety, |s| (s.mode, s.safety)),
+        Some(store) => store
+            .get()
+            .await
+            .ok()
+            .map_or_else(default_safety, |s| (s.mode, s.safety)),
         None => default_safety(),
     }
 }
@@ -934,7 +980,10 @@ async fn reuse_existing(
     if engine.backend.contains(&existing.infohash) || !state_needs_backend(existing.state) {
         return Ok(existing);
     }
-    let paused = !matches!(existing.state, TorrentState::Downloading | TorrentState::Seeding);
+    let paused = !matches!(
+        existing.state,
+        TorrentState::Downloading | TorrentState::Seeding
+    );
     let indexes: Vec<usize> = existing
         .files
         .iter()
@@ -959,7 +1008,10 @@ async fn reuse_existing(
 fn state_needs_backend(state: TorrentState) -> bool {
     matches!(
         state,
-        TorrentState::Downloading | TorrentState::Queued | TorrentState::Paused | TorrentState::Seeding
+        TorrentState::Downloading
+            | TorrentState::Queued
+            | TorrentState::Paused
+            | TorrentState::Seeding
     )
 }
 
@@ -1095,8 +1147,14 @@ mod tests {
         let ih_b = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
         let mag_a = magnet_for(ih_a);
         let mag_b = magnet_for(ih_b);
-        mock.add_fixture(&AddSource::Magnet(mag_a.clone()), meta(ih_a, &[("a.mkv", 4096)]));
-        mock.add_fixture(&AddSource::Magnet(mag_b.clone()), meta(ih_b, &[("b.mkv", 4096)]));
+        mock.add_fixture(
+            &AddSource::Magnet(mag_a.clone()),
+            meta(ih_a, &[("a.mkv", 4096)]),
+        );
+        mock.add_fixture(
+            &AddSource::Magnet(mag_b.clone()),
+            meta(ih_b, &[("b.mkv", 4096)]),
+        );
         let engine = engine_with(mock.clone(), &dir);
 
         // First add fills the single slot; second is queued.
@@ -1144,21 +1202,40 @@ mod tests {
     async fn guard_hold_rejects_resume_and_queues_new_adds() {
         let (db, dir) = temp().await;
         let mock = MockBackend::default();
-        let (ih_a, ih_b) = ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
+        let (ih_a, ih_b) = (
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        );
         let (mag_a, mag_b) = (magnet_for(ih_a), magnet_for(ih_b));
-        mock.add_fixture(&AddSource::Magnet(mag_a.clone()), meta(ih_a, &[("a.mkv", 10)]));
-        mock.add_fixture(&AddSource::Magnet(mag_b.clone()), meta(ih_b, &[("b.mkv", 10)]));
+        mock.add_fixture(
+            &AddSource::Magnet(mag_a.clone()),
+            meta(ih_a, &[("a.mkv", 10)]),
+        );
+        mock.add_fixture(
+            &AddSource::Magnet(mag_b.clone()),
+            meta(ih_b, &[("b.mkv", 10)]),
+        );
         let engine = engine_with(mock, &dir);
 
-        let a = engine.add(None, &db, MAX_THREE, Some(mag_a), None, None).await.unwrap();
+        let a = engine
+            .add(None, &db, MAX_THREE, Some(mag_a), None, None)
+            .await
+            .unwrap();
         assert_eq!(a.state, TorrentState::Downloading);
         // The bound interface drops: the guard flips to holding.
-        let flipped = engine.guard.lock().await.observe(&kill_switch_on("wg0"), false);
+        let flipped = engine
+            .guard
+            .lock()
+            .await
+            .observe(&kill_switch_on("wg0"), false);
         assert_eq!(flipped, Some(true));
 
         let err = engine.resume(None, &db, MAX_THREE, a.id).await.unwrap_err();
         assert_eq!(err.code, "guard_holding");
-        let b = engine.add(None, &db, MAX_THREE, Some(mag_b), None, None).await.unwrap();
+        let b = engine
+            .add(None, &db, MAX_THREE, Some(mag_b), None, None)
+            .await
+            .unwrap();
         assert_eq!(b.state, TorrentState::Queued);
     }
 
@@ -1172,7 +1249,10 @@ mod tests {
         let engine = engine_with(mock.clone(), &dir);
 
         engine.power.lock().applied = power::AppliedPower::Pause;
-        let t = engine.add(None, &db, MAX_THREE, Some(mag), None, None).await.unwrap();
+        let t = engine
+            .add(None, &db, MAX_THREE, Some(mag), None, None)
+            .await
+            .unwrap();
         assert_eq!(t.state, TorrentState::Queued);
         assert_eq!(mock.is_paused(ih), Some(true));
 
@@ -1180,14 +1260,20 @@ mod tests {
             let _gate = engine.gate.lock().await;
             engine.promote_locked(None, &db, MAX_THREE).await.unwrap();
         }
-        assert_eq!(persist::get(&db, t.id).await.unwrap().state, TorrentState::Queued);
+        assert_eq!(
+            persist::get(&db, t.id).await.unwrap().state,
+            TorrentState::Queued
+        );
 
         engine.power.lock().applied = power::AppliedPower::None;
         {
             let _gate = engine.gate.lock().await;
             engine.promote_locked(None, &db, MAX_THREE).await.unwrap();
         }
-        assert_eq!(persist::get(&db, t.id).await.unwrap().state, TorrentState::Downloading);
+        assert_eq!(
+            persist::get(&db, t.id).await.unwrap().state,
+            TorrentState::Downloading
+        );
         assert_eq!(mock.is_paused(ih), Some(false));
     }
 
@@ -1198,10 +1284,16 @@ mod tests {
         let ih = "dddddddddddddddddddddddddddddddddddddddd";
         let mag = magnet_for(ih);
         // 1 PiB cannot fit on any test volume.
-        mock.add_fixture(&AddSource::Magnet(mag.clone()), meta(ih, &[("huge.mkv", 1 << 50)]));
+        mock.add_fixture(
+            &AddSource::Magnet(mag.clone()),
+            meta(ih, &[("huge.mkv", 1 << 50)]),
+        );
         let engine = engine_with(mock, &dir);
 
-        let err = engine.add(None, &db, MAX_THREE, Some(mag), None, None).await.unwrap_err();
+        let err = engine
+            .add(None, &db, MAX_THREE, Some(mag), None, None)
+            .await
+            .unwrap_err();
         assert_eq!(err.code, "disk_reserve");
         assert!(engine.list(&db, None).await.unwrap().is_empty());
     }
@@ -1214,8 +1306,14 @@ mod tests {
         let ih_wipe = "2222222222222222222222222222222222222222";
         let mag_keep = magnet_for(ih_keep);
         let mag_wipe = magnet_for(ih_wipe);
-        mock.add_fixture(&AddSource::Magnet(mag_keep.clone()), meta(ih_keep, &[("k.mkv", 10)]));
-        mock.add_fixture(&AddSource::Magnet(mag_wipe.clone()), meta(ih_wipe, &[("w.mkv", 10)]));
+        mock.add_fixture(
+            &AddSource::Magnet(mag_keep.clone()),
+            meta(ih_keep, &[("k.mkv", 10)]),
+        );
+        mock.add_fixture(
+            &AddSource::Magnet(mag_wipe.clone()),
+            meta(ih_wipe, &[("w.mkv", 10)]),
+        );
         let engine = engine_with(mock.clone(), &dir);
 
         let keep = engine
@@ -1227,8 +1325,14 @@ mod tests {
             .await
             .unwrap();
 
-        engine.remove(None, &db, MAX_THREE, keep.id, false).await.unwrap();
-        engine.remove(None, &db, MAX_THREE, wipe.id, true).await.unwrap();
+        engine
+            .remove(None, &db, MAX_THREE, keep.id, false)
+            .await
+            .unwrap();
+        engine
+            .remove(None, &db, MAX_THREE, wipe.id, true)
+            .await
+            .unwrap();
 
         assert_eq!(
             mock.removals(),

@@ -193,7 +193,10 @@ enum AfterAdd {
 /// deep-link plugin + bundle file associations (desktop) and intent filters
 /// (Android, M12) land, this only logs intent when the user has opted in.
 /// Ceiling: nothing is registered yet. Upgrade path: `tauri-plugin-deep-link`.
-pub fn sync_os_handlers(register_magnet: bool, register_torrent_files: bool) -> Result<(), IpcError> {
+pub fn sync_os_handlers(
+    register_magnet: bool,
+    register_torrent_files: bool,
+) -> Result<(), IpcError> {
     if register_magnet || register_torrent_files {
         tracing::info!(
             register_magnet,
@@ -216,7 +219,10 @@ pub async fn enqueue_magnet(
     if magnet_uri.len() > MAX_MAGNET_BYTES {
         return Err(IpcError::new(
             "intake_too_large",
-            format!("magnet is {} bytes; limit is {MAX_MAGNET_BYTES}", magnet_uri.len()),
+            format!(
+                "magnet is {} bytes; limit is {MAX_MAGNET_BYTES}",
+                magnet_uri.len()
+            ),
         ));
     }
     let infohash = magnet::infohash_from_magnet(magnet_uri)?;
@@ -236,7 +242,10 @@ pub async fn enqueue_torrent_path(
     if meta.len() > MAX_TORRENT_BYTES {
         return Err(IpcError::new(
             "intake_too_large",
-            format!("torrent is {} bytes; limit is {MAX_TORRENT_BYTES}", meta.len()),
+            format!(
+                "torrent is {} bytes; limit is {MAX_TORRENT_BYTES}",
+                meta.len()
+            ),
         ));
     }
     let name = path
@@ -278,7 +287,13 @@ impl DropFolderWatcher {
 
     /// (Re)starts the watcher from `cfg`. Replacing the old `WatchState` aborts the
     /// previous poll loop. `engine` is cloned into the loop for the `add` action.
-    fn set(&self, engine: TorrentEngine, app: AppHandle, db: Db, cfg: DropFolderConfig) -> Result<(), IpcError> {
+    fn set(
+        &self,
+        engine: TorrentEngine,
+        app: AppHandle,
+        db: Db,
+        cfg: DropFolderConfig,
+    ) -> Result<(), IpcError> {
         let mut guard = self.inner.lock();
         *guard = None;
         if !cfg.enabled {
@@ -296,23 +311,24 @@ impl DropFolderWatcher {
         }
 
         let (tx, rx) = mpsc::unbounded_channel::<PathBuf>();
-        let mut watcher = notify::recommended_watcher(move |res: Result<notify::Event, notify::Error>| {
-            let Ok(event) = res else {
-                return;
-            };
-            if !matches!(
-                event.kind,
-                EventKind::Create(_) | EventKind::Modify(_) | EventKind::Any
-            ) {
-                return;
-            }
-            for p in event.paths {
-                if is_candidate(&p) {
-                    let _ = tx.send(p);
+        let mut watcher =
+            notify::recommended_watcher(move |res: Result<notify::Event, notify::Error>| {
+                let Ok(event) = res else {
+                    return;
+                };
+                if !matches!(
+                    event.kind,
+                    EventKind::Create(_) | EventKind::Modify(_) | EventKind::Any
+                ) {
+                    return;
                 }
-            }
-        })
-        .map_err(|e| IpcError::new("intake_watch", e.to_string()))?;
+                for p in event.paths {
+                    if is_candidate(&p) {
+                        let _ = tx.send(p);
+                    }
+                }
+            })
+            .map_err(|e| IpcError::new("intake_watch", e.to_string()))?;
         watcher
             .watch(&path, RecursiveMode::NonRecursive)
             .map_err(|e| IpcError::new("intake_watch", e.to_string()))?;
@@ -320,14 +336,8 @@ impl DropFolderWatcher {
         // ponytail: the loop holds an engine clone, so engine -> Intake -> watcher
         // -> loop -> engine is a cycle. The managed engine is immortal, and a
         // restart drops this WatchState (aborting the loop), so it never grows.
-        let poller = tauri::async_runtime::spawn(run_poller(
-            engine,
-            app,
-            db,
-            rx,
-            cfg.action,
-            cfg.after_add,
-        ));
+        let poller =
+            tauri::async_runtime::spawn(run_poller(engine, app, db, rx, cfg.action, cfg.after_add));
         *guard = Some(WatchState {
             _watcher: watcher,
             poller,
@@ -447,7 +457,10 @@ async fn classify_and_enqueue(
             if meta.len() as usize > MAX_MAGNET_BYTES {
                 return Err(IpcError::new(
                     "intake_too_large",
-                    format!("magnet file is {} bytes; limit is {MAX_MAGNET_BYTES}", meta.len()),
+                    format!(
+                        "magnet file is {} bytes; limit is {MAX_MAGNET_BYTES}",
+                        meta.len()
+                    ),
                 ));
             }
             let text = std::fs::read_to_string(path).map_err(io)?;
@@ -455,7 +468,10 @@ async fn classify_and_enqueue(
                 .ok_or_else(|| IpcError::new("intake_no_magnet", "no magnet link in file"))?;
             enqueue_magnet(db, app, magnet).await
         }
-        _ => Err(IpcError::new("intake_unsupported", "unsupported drop file type")),
+        _ => Err(IpcError::new(
+            "intake_unsupported",
+            "unsupported drop file type",
+        )),
     }
 }
 
@@ -484,10 +500,15 @@ fn apply_after_add(file: &Path, after: AfterAdd) {
 /// Whether a watched path is an intake candidate (right extension, not already
 /// inside `processed/`).
 fn is_candidate(p: &Path) -> bool {
-    if p.components().any(|c| c.as_os_str().to_str() == Some("processed")) {
+    if p.components()
+        .any(|c| c.as_os_str().to_str() == Some("processed"))
+    {
         return false;
     }
-    matches!(ext_lower(p).as_deref(), Some("torrent") | Some("magnet") | Some("txt"))
+    matches!(
+        ext_lower(p).as_deref(),
+        Some("torrent") | Some("magnet") | Some("txt")
+    )
 }
 
 /// Debounce decision for one tracked file. `since` is how long its size has been
@@ -579,12 +600,13 @@ pub async fn list(db: &Db) -> Result<Vec<IntakeItem>, IpcError> {
 }
 
 pub async fn get(db: &Db, id: i64) -> Result<IntakeItem, IpcError> {
-    let row = sqlx::query("SELECT id, kind, ref, status, created_at FROM intake_items WHERE id = ?1")
-        .bind(id)
-        .fetch_optional(&db.reader)
-        .await
-        .map_err(db_err)?
-        .ok_or_else(|| IpcError::new("not_found", format!("intake item {id} not found")))?;
+    let row =
+        sqlx::query("SELECT id, kind, ref, status, created_at FROM intake_items WHERE id = ?1")
+            .bind(id)
+            .fetch_optional(&db.reader)
+            .await
+            .map_err(db_err)?
+            .ok_or_else(|| IpcError::new("not_found", format!("intake item {id} not found")))?;
     row_to_item(&row)
 }
 
@@ -637,7 +659,9 @@ fn magnet_from_text(text: &str) -> Option<&str> {
 }
 
 fn ext_lower(p: &Path) -> Option<String> {
-    p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase())
+    p.extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
 }
 
 fn file_len(p: &Path) -> Option<u64> {
@@ -691,10 +715,10 @@ impl TorrentEngine {
         if let Err(e) = sync_os_handlers(cfg.register_magnet, cfg.register_torrent_files) {
             warn!(error = %e.message, "intake: OS handler sync failed");
         }
-        if let Err(e) = self
-            .intake
-            .watcher
-            .set(self.clone(), app.clone(), db.clone(), cfg.drop_folder)
+        if let Err(e) =
+            self.intake
+                .watcher
+                .set(self.clone(), app.clone(), db.clone(), cfg.drop_folder)
         {
             warn!(error = %e.message, "intake: drop folder watch failed");
         }
@@ -717,14 +741,22 @@ impl TorrentEngine {
                     ArgCandidate::Torrent(p) => enqueue_torrent_path(&db, app_ref, &p).await,
                 };
                 match enqueued {
-                    Ok((item, source)) => engine.intake_stash(item.id, source, None, AfterAdd::Leave),
+                    Ok((item, source)) => {
+                        engine.intake_stash(item.id, source, None, AfterAdd::Leave)
+                    }
                     Err(e) => warn!(error = %e.message, "intake: ignored CLI arg"),
                 }
             });
         }
     }
 
-    fn intake_stash(&self, id: i64, source: AddSource, origin_file: Option<PathBuf>, after_add: AfterAdd) {
+    fn intake_stash(
+        &self,
+        id: i64,
+        source: AddSource,
+        origin_file: Option<PathBuf>,
+        after_add: AfterAdd,
+    ) {
         self.intake.pending.lock().insert(
             id,
             PendingIntake {
@@ -755,12 +787,18 @@ impl TorrentEngine {
         max_active: u32,
         id: i64,
     ) -> Result<super::Torrent, IpcError> {
-        let pending = self.intake.pending.lock().get(&id).cloned().ok_or_else(|| {
-            IpcError::new(
-                "intake_gone",
-                "this intake item is no longer available; re-add the magnet or file",
-            )
-        })?;
+        let pending = self
+            .intake
+            .pending
+            .lock()
+            .get(&id)
+            .cloned()
+            .ok_or_else(|| {
+                IpcError::new(
+                    "intake_gone",
+                    "this intake item is no longer available; re-add the magnet or file",
+                )
+            })?;
         let (magnet, torrent_path) = source_args(&pending.source);
         let torrent = self
             .add(app, db, max_active, magnet, torrent_path, None)
@@ -831,8 +869,13 @@ mod tests {
         // Rejecting flips the status.
         let fetched = get(&db, item.id).await.unwrap();
         assert_eq!(fetched.status, IntakeStatus::Pending);
-        set_status(&db, item.id, IntakeStatus::Rejected).await.unwrap();
-        assert_eq!(get(&db, item.id).await.unwrap().status, IntakeStatus::Rejected);
+        set_status(&db, item.id, IntakeStatus::Rejected)
+            .await
+            .unwrap();
+        assert_eq!(
+            get(&db, item.id).await.unwrap().status,
+            IntakeStatus::Rejected
+        );
     }
 
     #[test]

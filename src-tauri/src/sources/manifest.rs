@@ -129,7 +129,8 @@ pub struct Permissions {
 
 /// Parse + validate a source-manifest.v1 JSON document against the published schema.
 pub fn parse_manifest(json: &str) -> Result<Manifest, IpcError> {
-    let value: Value = serde_json::from_str(json).map_err(|e| invalid(format!("invalid JSON: {e}")))?;
+    let value: Value =
+        serde_json::from_str(json).map_err(|e| invalid(format!("invalid JSON: {e}")))?;
     validate_against_schema(&value)?;
     let manifest: Manifest =
         serde_json::from_value(value).map_err(|e| invalid(format!("manifest shape: {e}")))?;
@@ -199,7 +200,6 @@ impl Manifest {
 fn invalid(message: impl Into<String>) -> IpcError {
     IpcError::new("manifest_invalid", message)
 }
-
 
 #[cfg(test)]
 mod tests {

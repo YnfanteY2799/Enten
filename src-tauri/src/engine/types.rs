@@ -69,7 +69,11 @@ pub struct MetaFile {
 impl MetaFile {
     /// Bytes that the selected files add up to; used for the low-disk check.
     pub fn selected_bytes(files: &[MetaFile]) -> i64 {
-        files.iter().filter(|f| f.selected).map(|f| f.size_bytes).sum()
+        files
+            .iter()
+            .filter(|f| f.selected)
+            .map(|f| f.size_bytes)
+            .sum()
     }
 }
 
@@ -127,7 +131,10 @@ pub enum AddSource {
 }
 
 impl AddSource {
-    pub fn from_args(magnet: Option<String>, torrent_path: Option<String>) -> Result<Self, IpcError> {
+    pub fn from_args(
+        magnet: Option<String>,
+        torrent_path: Option<String>,
+    ) -> Result<Self, IpcError> {
         if let Some(m) = magnet.filter(|m| !m.trim().is_empty()) {
             return Ok(AddSource::Magnet(m));
         }

@@ -131,7 +131,11 @@ pub fn list_interfaces() -> Vec<NetInterface> {
                     vpn_likely,
                 });
             }
-            out.sort_by(|a, b| a.name.to_ascii_lowercase().cmp(&b.name.to_ascii_lowercase()));
+            out.sort_by(|a, b| {
+                a.name
+                    .to_ascii_lowercase()
+                    .cmp(&b.name.to_ascii_lowercase())
+            });
             out
         }
         Err(_) => Vec::new(),

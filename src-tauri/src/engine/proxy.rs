@@ -25,7 +25,11 @@ pub fn peer_proxy_url(settings: &ProxySettings, password: Option<&str>) -> Optio
     if settings.kind != ProxyKind::Socks5 || !settings.peers || settings.host.is_empty() {
         return None;
     }
-    let scheme = if settings.remote_dns { "socks5h" } else { "socks5" };
+    let scheme = if settings.remote_dns {
+        "socks5h"
+    } else {
+        "socks5"
+    };
     Some(format_proxy_url(scheme, settings, password))
 }
 
@@ -51,11 +55,7 @@ pub fn http_proxy_url(settings: &ProxySettings, password: Option<&str>) -> Optio
 fn format_proxy_url(scheme: &str, settings: &ProxySettings, password: Option<&str>) -> String {
     let auth = match (&settings.username, password) {
         (Some(user), Some(pass)) if !user.is_empty() => {
-            format!(
-                "{}:{}@",
-                urlencoding_lite(user),
-                urlencoding_lite(pass)
-            )
+            format!("{}:{}@", urlencoding_lite(user), urlencoding_lite(pass))
         }
         (Some(user), _) if !user.is_empty() => format!("{}@", urlencoding_lite(user)),
         _ => String::new(),
@@ -100,7 +100,8 @@ pub async fn test(settings: &ProxySettings, password: Option<&str>) -> ProxyTest
             error: Some(IpcError::new("proxy_failed", "proxy is not configured")),
         };
     }
-    let Some(url) = http_proxy_url(settings, password).or_else(|| peer_proxy_url(settings, password))
+    let Some(url) =
+        http_proxy_url(settings, password).or_else(|| peer_proxy_url(settings, password))
     else {
         return ProxyTestResult {
             ok: false,

@@ -143,7 +143,11 @@ mod tests {
     #[test]
     fn rejects_under_the_reserve() {
         // 20 GiB free, 10 GiB torrent, 15 GiB reserve → 20 - 10 = 10 < 15.
-        assert!(!disk_ok(20 * GIB, 10 * GIB, DEFAULT_RESERVE_GB as u64 * GIB));
+        assert!(!disk_ok(
+            20 * GIB,
+            10 * GIB,
+            DEFAULT_RESERVE_GB as u64 * GIB
+        ));
     }
 
     #[test]
@@ -153,7 +157,11 @@ mod tests {
 
     #[test]
     fn rejects_when_too_small_for_the_torrent() {
-        assert!(!disk_ok(10 * GIB, 20 * GIB, DEFAULT_RESERVE_GB as u64 * GIB));
+        assert!(!disk_ok(
+            10 * GIB,
+            20 * GIB,
+            DEFAULT_RESERVE_GB as u64 * GIB
+        ));
     }
 
     #[test]

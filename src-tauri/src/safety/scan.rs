@@ -336,7 +336,11 @@ fn output_mentions_threat(output: &std::process::Output) -> bool {
 
 /// Platform folders are `4.18.24090.11-0`. Lexicographic order picks `.9` over `.11`.
 fn defender_version(path: &Path) -> Vec<u32> {
-    let Some(name) = path.parent().and_then(|dir| dir.file_name()).and_then(|n| n.to_str()) else {
+    let Some(name) = path
+        .parent()
+        .and_then(|dir| dir.file_name())
+        .and_then(|n| n.to_str())
+    else {
         return Vec::new();
     };
     name.split(|c: char| !c.is_ascii_digit())

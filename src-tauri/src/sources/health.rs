@@ -113,7 +113,6 @@ fn now_secs() -> i64 {
         .unwrap_or(0)
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -138,7 +137,9 @@ mod tests {
         .unwrap();
 
         for _ in 0..3 {
-            record_probe(&db, "h1", false, None, Some(500), Some("timeout")).await.unwrap();
+            record_probe(&db, "h1", false, None, Some(500), Some("timeout"))
+                .await
+                .unwrap();
         }
         assert_eq!(status_for(&db, "h1").await.unwrap(), Health::Failing);
     }

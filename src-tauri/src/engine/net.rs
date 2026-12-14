@@ -14,8 +14,8 @@ use super::blocklist::{BlocklistStats, BlocklistStore};
 use super::power::AppliedPower;
 use super::types::{AddSource, Torrent, TorrentMetadata, TorrentState};
 use super::{
-    DiskStatus, GuardStatus, NetInterface, PowerStatus, ProxyTestResult, TorrentEngine, disk, guard, persist,
-    power, proxy,
+    DiskStatus, GuardStatus, NetInterface, PowerStatus, ProxyTestResult, TorrentEngine, disk,
+    guard, persist, power, proxy,
 };
 use crate::db::Db;
 use crate::error::IpcError;
@@ -48,7 +48,9 @@ pub(super) async fn session_inputs(
     } else {
         None
     };
-    let merged = blocklists.merged_cache_path(&settings.network.blocklists).await?;
+    let merged = blocklists
+        .merged_cache_path(&settings.network.blocklists)
+        .await?;
     Ok((proxy_url, merged))
 }
 
@@ -67,8 +69,12 @@ impl TorrentEngine {
         &self.blocklists
     }
 
-    pub fn blocklist_stats(&self, settings: &crate::settings::BlocklistsSettings) -> BlocklistStats {
-        self.blocklists.stats(settings, self.backend.blocked_peers())
+    pub fn blocklist_stats(
+        &self,
+        settings: &crate::settings::BlocklistsSettings,
+    ) -> BlocklistStats {
+        self.blocklists
+            .stats(settings, self.backend.blocked_peers())
     }
 
     pub fn net_interfaces() -> Vec<NetInterface> {
@@ -99,18 +105,25 @@ impl TorrentEngine {
     }
 
     pub async fn disk_status(&self, db: &Db, storage: &Storage) -> Result<DiskStatus, IpcError> {
-        let waiting = persist::waiting_space(db).await?.into_iter().map(|(id, _)| id).collect();
+        let waiting = persist::waiting_space(db)
+            .await?
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
         disk::status(&self.app_data, storage, waiting)
     }
 
     /// Reloads the merged blocklist after a list was added, removed, toggled or refreshed.
-    pub async fn reload_blocklists(
-        &self,
-        db: &Db,
-        settings: &Settings,
-    ) -> Result<(), IpcError> {
-        let merged = self.blocklists.merged_cache_path(&settings.network.blocklists).await?;
-        if self.backend.apply_blocklist(&settings.downloads, merged.as_deref()).await? {
+    pub async fn reload_blocklists(&self, db: &Db, settings: &Settings) -> Result<(), IpcError> {
+        let merged = self
+            .blocklists
+            .merged_cache_path(&settings.network.blocklists)
+            .await?;
+        if self
+            .backend
+            .apply_blocklist(&settings.downloads, merged.as_deref())
+            .await?
+        {
             self.apply_rates(settings);
             self.reconcile(db).await?;
             self.reapply_holds(db).await;
@@ -128,7 +141,9 @@ impl TorrentEngine {
             loop {
                 interval.tick().await;
                 if let Some(settings) = load_settings(&guard_app).await {
-                    engine.guard_step(Some(&guard_app), &guard_db, &settings).await;
+                    engine
+                        .guard_step(Some(&guard_app), &guard_db, &settings)
+                        .await;
                 }
             }
         });
@@ -144,7 +159,12 @@ impl TorrentEngine {
                     continue;
                 };
                 let status = engine.power_step(Some(&app), &db, &settings).await;
-                let key = (status.on_battery, status.battery_pct, status.metered, status.applied);
+                let key = (
+                    status.on_battery,
+                    status.battery_pct,
+                    status.metered,
+                    status.applied,
+                );
                 if last != Some(key) {
                     last = Some(key);
                     let _ = app.emit("enten:power", &status);
@@ -205,8 +225,14 @@ impl TorrentEngine {
             return Ok(());
         }
         let max_active = settings.downloads.max_active.get();
-        self.release(app, db, max_active, ids, settings.downloads.guard_auto_resume)
-            .await
+        self.release(
+            app,
+            db,
+            max_active,
+            ids,
+            settings.downloads.guard_auto_resume,
+        )
+        .await
     }
 
     /// Polls battery / metered state, scales or pauses transfers to match, and returns the status.
@@ -300,7 +326,10 @@ impl TorrentEngine {
         let _gate = self.gate.lock().await;
         for id in ids {
             if let Ok(torrent) = persist::get(db, id).await
-                && matches!(torrent.state, TorrentState::Downloading | TorrentState::Seeding)
+                && matches!(
+                    torrent.state,
+                    TorrentState::Downloading | TorrentState::Seeding
+                )
                 && let Err(e) = self.backend.pause(&torrent.infohash).await
             {
                 tracing::warn!(error = %e.message, "re-pausing a held torrent failed");
@@ -319,7 +348,9 @@ impl TorrentEngine {
             }
             match self.backend.pause(&torrent.infohash).await {
                 Ok(()) => paused.push(torrent.id),
-                Err(e) => tracing::warn!(error = %e.message, id = torrent.id, "holding a torrent failed"),
+                Err(e) => {
+                    tracing::warn!(error = %e.message, id = torrent.id, "holding a torrent failed")
+                }
             }
         }
         Ok(paused)
@@ -340,7 +371,10 @@ impl TorrentEngine {
             let Ok(torrent) = persist::get(db, id).await else {
                 continue;
             };
-            if !matches!(torrent.state, TorrentState::Downloading | TorrentState::Seeding) {
+            if !matches!(
+                torrent.state,
+                TorrentState::Downloading | TorrentState::Seeding
+            ) {
                 continue;
             }
             if resume {
@@ -371,7 +405,12 @@ impl TorrentEngine {
     ///
     /// ponytail: each row is checked alone against free space, so two waiting rows that fit
     /// one at a time can still start together. Upgrade path: subtract the earlier rows' bytes.
-    async fn disk_tick(&self, app: &AppHandle, db: &Db, settings: &Settings) -> Result<(), IpcError> {
+    async fn disk_tick(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        settings: &Settings,
+    ) -> Result<(), IpcError> {
         let storage = &settings.storage;
         let free = disk::free_space(&self.app_data)?;
         let mut waiting = Vec::new();
@@ -386,7 +425,8 @@ impl TorrentEngine {
         }
         if released {
             let _gate = self.gate.lock().await;
-            self.promote_locked(Some(app), db, settings.downloads.max_active.get()).await?;
+            self.promote_locked(Some(app), db, settings.downloads.max_active.get())
+                .await?;
         }
 
         let low = disk::below_alert(free, storage);
@@ -438,8 +478,14 @@ impl TorrentEngine {
         let Ok(Some(magnet)) = persist::magnet(db, torrent.id).await else {
             return false;
         };
-        let selected: Vec<usize> = torrent.files.iter().filter(|f| f.selected).map(|f| f.index as usize).collect();
-        let only_files = (!torrent.files.is_empty() && selected.len() != torrent.files.len()).then_some(selected);
+        let selected: Vec<usize> = torrent
+            .files
+            .iter()
+            .filter(|f| f.selected)
+            .map(|f| f.index as usize)
+            .collect();
+        let only_files = (!torrent.files.is_empty() && selected.len() != torrent.files.len())
+            .then_some(selected);
         let meta = TorrentMetadata {
             infohash: torrent.infohash.clone(),
             name: torrent.name.clone(),
@@ -448,13 +494,21 @@ impl TorrentEngine {
         };
         let added = tokio::time::timeout(
             RESEED_TIMEOUT,
-            self.backend.add(&AddSource::Magnet(magnet), &meta, &output, only_files, false),
+            self.backend.add(
+                &AddSource::Magnet(magnet),
+                &meta,
+                &output,
+                only_files,
+                false,
+            ),
         )
         .await;
         let seeding = match added {
-            Ok(Ok(())) => persist::set_seeding(db, torrent.id, done_bytes, &output.to_string_lossy())
-                .await
-                .map_err(|e| e.message),
+            Ok(Ok(())) => {
+                persist::set_seeding(db, torrent.id, done_bytes, &output.to_string_lossy())
+                    .await
+                    .map_err(|e| e.message)
+            }
             Ok(Err(e)) => Err(e.message),
             Err(_) => Err("timed out waiting for metadata".to_string()),
         };
@@ -480,7 +534,10 @@ impl TorrentEngine {
             return;
         };
         let max_active = downloads.max_active.get();
-        for row in active.iter().filter(|row| row.state == TorrentState::Seeding) {
+        for row in active
+            .iter()
+            .filter(|row| row.state == TorrentState::Seeding)
+        {
             if downloads.seed_private && self.backend.is_private(&row.infohash) {
                 continue;
             }
@@ -497,13 +554,17 @@ impl TorrentEngine {
                     .ok()
                     .and_then(|torrent| torrent.completed_at)
                     .is_some_and(|at| {
-                        (chrono::Utc::now().timestamp_millis() - at) as f64 / MS_PER_HOUR >= downloads.seed_hours
+                        (chrono::Utc::now().timestamp_millis() - at) as f64 / MS_PER_HOUR
+                            >= downloads.seed_hours
                     });
             if !ratio_met && !hours_met {
                 continue;
             }
             let result = match downloads.seed_action {
-                SeedAction::Pause => self.pause(Some(app), db, max_active, row.id).await.map(drop),
+                SeedAction::Pause => self
+                    .pause(Some(app), db, max_active, row.id)
+                    .await
+                    .map(drop),
                 // Keep files and the DB row (M08 library move still needs it); only drop the session torrent.
                 SeedAction::Remove => {
                     let _ = self.backend.remove(&row.infohash, false).await;

@@ -302,16 +302,15 @@ impl LiveBackend {
     }
 
     fn handle(&self, infohash: &str) -> Result<Handle, IpcError> {
-        self.session().get(torrent_id(infohash)?).ok_or_else(|| {
-            IpcError::new("not_found", format!("torrent `{infohash}` is not live"))
-        })
+        self.session()
+            .get(torrent_id(infohash)?)
+            .ok_or_else(|| IpcError::new("not_found", format!("torrent `{infohash}` is not live")))
     }
 }
 
 fn torrent_id(infohash: &str) -> Result<TorrentIdOrHash, IpcError> {
-    TorrentIdOrHash::parse(infohash).map_err(|_| {
-        IpcError::new("not_found", format!("torrent `{infohash}` is not live"))
-    })
+    TorrentIdOrHash::parse(infohash)
+        .map_err(|_| IpcError::new("not_found", format!("torrent `{infohash}` is not live")))
 }
 
 /// Reads the torrent source into an owned `AddTorrent` so no lifetime leaks out.
@@ -319,7 +318,8 @@ fn build_add(src: &AddSource) -> Result<AddTorrent<'static>, IpcError> {
     match src {
         AddSource::Magnet(m) => Ok(AddTorrent::from_url(m.clone())),
         AddSource::TorrentFile(p) => {
-            let bytes = std::fs::read(p).map_err(|e| IpcError::new("torrent_file", e.to_string()))?;
+            let bytes =
+                std::fs::read(p).map_err(|e| IpcError::new("torrent_file", e.to_string()))?;
             Ok(AddTorrent::from_bytes(bytes))
         }
     }
@@ -384,10 +384,13 @@ async fn open_session(
             upload_bps: kib_to_bps(downloads.limit_up_kbps),
         },
         bind_device_name: listen_cfg.bind.clone(),
-        connect: listen_cfg.proxy_url.clone().map(|proxy_url| ConnectionOptions {
-            proxy_url: Some(proxy_url),
-            ..Default::default()
-        }),
+        connect: listen_cfg
+            .proxy_url
+            .clone()
+            .map(|proxy_url| ConnectionOptions {
+                proxy_url: Some(proxy_url),
+                ..Default::default()
+            }),
         blocklist_url,
         ..Default::default()
     };
