@@ -1,6 +1,6 @@
-import PaletteChrome from "@/components/ui/theme/PaletteChrome.tsx";
 import { ENTEN_PALETTES, PALETTE_LABELS, type EntenPalette } from "@/utils/consts/palettes.ts";
 import { SPRING_SNAPPY, SPRING_SOFT } from "@/components/ui/animated/shared/motion-presets.ts";
+import PaletteChrome from "@/components/ui/theme/PaletteChrome.tsx";
 import { m, useReducedMotion } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
 
@@ -8,15 +8,15 @@ import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
 import type { ReactNode } from "react";
 
 export type PaletteSwatchesProps = {
-	value: EntenPalette;
-	onValueChange: (palette: EntenPalette) => void;
 	mode: Mode;
 	dark: boolean;
 	oled?: boolean;
+	className?: string;
+	value: EntenPalette;
+	"aria-label"?: string;
 	/** `tile` = Settings swatch strip; `compact` = Setup list chips. */
 	density?: "tile" | "compact";
-	className?: string;
-	"aria-label"?: string;
+	onValueChange: (palette: EntenPalette) => void;
 };
 
 /**
@@ -27,16 +27,10 @@ export type PaletteSwatchesProps = {
  * <PaletteSwatches value={palette} onValueChange={setPalette} mode={mode} dark={resolvedDark} aria-label="Colours" />
  * ```
  */
-export default function PaletteSwatches({
-	value,
-	onValueChange,
-	mode,
-	dark,
-	oled = false,
-	density = "tile",
-	className,
-	"aria-label": ariaLabel,
-}: PaletteSwatchesProps): ReactNode {
+export default function PaletteSwatches(props: PaletteSwatchesProps): ReactNode {
+	// Props
+	const { value, onValueChange, mode, dark, oled = false, density = "tile", className, "aria-label": ariaLabel } = props;
+
 	// Hooks
 	const reduce = Boolean(useReducedMotion());
 
@@ -76,10 +70,10 @@ export default function PaletteSwatches({
 								aria-hidden
 								transition={SPRING_SNAPPY}
 								layoutId="settings-palette-ring"
-								className="pointer-events-none absolute -inset-px z-10 rounded-[15px]"
+								/* Inset only — SetupStepShell uses overflow-hidden for height, which chopped an outset ring. */
+								className="pointer-events-none absolute inset-0 z-10 rounded-[14px]"
 								style={{
-									boxShadow:
-										"0 0 0 2px var(--background), 0 0 0 4px var(--primary), 0 0 0 6px color-mix(in oklab, var(--primary) 40%, transparent)",
+									boxShadow: "inset 0 0 0 2px var(--primary), inset 0 0 0 3px color-mix(in oklab, var(--primary) 45%, transparent)",
 								}}
 							/>
 						) : null}

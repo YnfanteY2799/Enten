@@ -1,26 +1,40 @@
-import { useCallback, useEffect, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import DirectionalCaret from "@/components/ui/animated/Icons/DirectionalCaret.tsx";
 import SetupBackground from "@/components/pages/Setup/parts/SetupBackground.tsx";
 import SetupStepShell from "@/components/pages/Setup/parts/SetupStepShell.tsx";
 import SetupProgress from "@/components/pages/Setup/parts/SetupProgress.tsx";
 import WelcomeStep from "@/components/pages/Setup/steps/WelcomeStep.tsx";
 import ModeStep from "@/components/pages/Setup/steps/ModeStep.tsx";
+import FoldersStep from "@/components/pages/Setup/steps/FoldersStep.tsx";
+import LookStep from "@/components/pages/Setup/steps/LookStep.tsx";
+import LockStep from "@/components/pages/Setup/steps/LockStep.tsx";
+import SourcesStep from "@/components/pages/Setup/steps/SourcesStep.tsx";
+import WatchingSafetyStep from "@/components/pages/Setup/steps/WatchingSafetyStep.tsx";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { useNavigate, useSearchParams } from "react-router";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import {
+	clearSetupDraft,
 	parseSetupStep,
+	parseSourcesChoice,
+	SETUP_FOLDERS_STEP,
 	SETUP_LAST_STEP,
+	SETUP_LOCK_STEP,
+	SETUP_LOOK_STEP,
+	SETUP_SOURCES_STEP,
+	SETUP_WATCHING_STEP,
 	SETUP_STEP_COUNT,
 	SETUP_STEP_REDUCED,
 	SETUP_STEP_VARIANTS,
 	writeSetupDone,
+	writeSetupDraft,
 } from "@/components/pages/Setup/utils/setup.ts";
+import { cn } from "@/utils/functions/helpers.ts";
 
 /**
- * First-run Setup: night pond + card + stepper. Steps 0–1 are Welcome / Mode;
- * later bodies stay stubs until built. Skip / Open Enten / Restore finish into Home.
+ * First-run Setup: night pond + card + stepper. Steps 0–6 are Welcome / Mode /
+ * Folders / Look / Lock / Sources / Watching & safety; later bodies stay stubs until built.
  *
  * Trap: Continue is a plain `type="button"` (F16 / RC-10 — no form submit).
  * Pond `safeArea` stays static — live card measure would re-layout the pond every height spring frame.
@@ -34,6 +48,10 @@ export default function SetupPage(): ReactNode {
 	// Refs
 	const directionRef = useRef<1 | -1>(1);
 	const prevStepRef = useRef<number | null>(null);
+	const foldersCommitRef = useRef<(() => void) | null>(null);
+
+	// State
+	const [lockReady, setLockReady] = useState<boolean>(true);
 
 	// Hooks
 	const t = useT();
@@ -43,11 +61,14 @@ export default function SetupPage(): ReactNode {
 
 	// Constants
 	const step = parseSetupStep(searchParams.get("step"));
+	const sourcesChoice = parseSourcesChoice(searchParams.get("src"));
 	const variants = reduce ? SETUP_STEP_REDUCED : SETUP_STEP_VARIANTS;
 	const isLast = step >= SETUP_LAST_STEP;
+	const continueBlocked = step === SETUP_LOCK_STEP && !lockReady;
 
 	// Memoized Functions
 	const finish = useCallback((): void => {
+		clearSetupDraft();
 		writeSetupDone(true);
 		void navigate("/", { replace: true });
 	}, [navigate]);
@@ -68,13 +89,39 @@ export default function SetupPage(): ReactNode {
 		[setSearchParams, step],
 	);
 
+	const registerFoldersCommit = useCallback((commit: () => void): void => {
+		foldersCommitRef.current = commit;
+	}, []);
+
+	const onLockReadyChange = useCallback((ready: boolean): void => {
+		setLockReady(ready);
+	}, []);
+
+	const jumpToSourcesImport = useCallback((): void => {
+		directionRef.current = 1;
+		writeSetupDraft({ sourcesChoice: "mihon", sourcesSummary: "mihon" });
+		setSearchParams(
+			(prev) => {
+				const params = new URLSearchParams(prev);
+				params.set("step", String(SETUP_SOURCES_STEP));
+				params.set("src", "mihon");
+				return params;
+			},
+			{ replace: true },
+		);
+	}, [setSearchParams]);
+
 	const goForward = useCallback((): void => {
+		if (step === SETUP_FOLDERS_STEP) {
+			foldersCommitRef.current?.();
+		}
+		if (step === SETUP_LOCK_STEP && !lockReady) return;
 		if (isLast) {
 			finish();
 			return;
 		}
 		setStep(step + 1);
-	}, [finish, isLast, setStep, step]);
+	}, [finish, isLast, lockReady, setStep, step]);
 
 	const goBack = useCallback((): void => {
 		if (step <= 0) return;
@@ -88,6 +135,16 @@ export default function SetupPage(): ReactNode {
 				return t("setup.welcome.title");
 			case 1:
 				return t("setup.mode.title");
+			case 2:
+				return t("setup.folders.title");
+			case 3:
+				return t("setup.look.title");
+			case 4:
+				return t("setup.lock.title");
+			case 5:
+				return t("setup.sources.title");
+			case 6:
+				return t("setup.watching.title");
 			default:
 				return t("setup.stubTitle", { step: active + 1, count: SETUP_STEP_COUNT });
 		}
@@ -112,7 +169,13 @@ export default function SetupPage(): ReactNode {
 			</header>
 
 			<div className="relative z-10 flex min-h-0 flex-1 items-start justify-center overflow-y-auto px-4 pt-2 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:items-center">
-				<div className="flex w-full max-w-135 flex-col gap-6 rounded-[28px] border border-border/60 bg-card p-6 shadow-2xl sm:p-8">
+				<div
+					className={cn(
+						"flex w-full flex-col gap-6 rounded-[28px] border border-border/60 bg-card p-6 shadow-2xl sm:p-8",
+						"transition-[max-width] duration-300 ease-out",
+						step === SETUP_LOOK_STEP ? "max-w-180" : step === SETUP_WATCHING_STEP ? "max-w-150" : "max-w-135",
+					)}
+				>
 					<SetupProgress step={step} count={SETUP_STEP_COUNT} label={t("setup.progress")} />
 
 					<SetupStepShell layoutKey={step}>
@@ -128,9 +191,19 @@ export default function SetupPage(): ReactNode {
 								aria-label={stepLabelFor(step)}
 							>
 								{step === 0 ? (
-									<WelcomeStep onRestored={finish} />
+									<WelcomeStep onRestored={finish} onImportList={jumpToSourcesImport} />
 								) : step === 1 ? (
 									<ModeStep />
+								) : step === 2 ? (
+									<FoldersStep onRegisterCommit={registerFoldersCommit} />
+								) : step === 3 ? (
+									<LookStep />
+								) : step === 4 ? (
+									<LockStep onReadyChange={onLockReadyChange} />
+								) : step === SETUP_SOURCES_STEP ? (
+									<SourcesStep initialChoice={sourcesChoice} />
+								) : step === SETUP_WATCHING_STEP ? (
+									<WatchingSafetyStep />
 								) : (
 									<>
 										<p className="font-heading text-2xl font-semibold tracking-tight">{stepLabelFor(step)}</p>
@@ -151,7 +224,7 @@ export default function SetupPage(): ReactNode {
 								<DirectionalCaret dir="left" size="xs" noAnimation />
 								{t("setup.back")}
 							</Button>
-							<Button type="button" className="min-w-0 flex-1 justify-center" onClick={goForward}>
+							<Button type="button" className="min-w-0 flex-1 justify-center" disabled={continueBlocked} onClick={goForward}>
 								{isLast ? t("setup.open") : t("setup.continue")}
 								{!isLast && <DirectionalCaret dir="right" size="xs" noAnimation />}
 							</Button>

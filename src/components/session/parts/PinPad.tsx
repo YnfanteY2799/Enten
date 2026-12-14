@@ -9,6 +9,8 @@ import type { ReactNode } from "react";
 type PinPadProps = {
 	label: string;
 	hint?: string;
+	/** Shown when `onDone` returns false. */
+	wrongLabel?: string;
 	/** Return false for a wrong PIN: the dots shake and clear. */
 	onDone: (pin: string) => boolean;
 	size?: "sm" | "md";
@@ -28,7 +30,7 @@ const LENGTH = 4;
  * <PinPad label="Enter your PIN" hint="Placeholder PIN: 1234" onDone={unlock} />
  * ```
  */
-export default function PinPad({ label, hint, onDone, size = "md" }: PinPadProps): ReactNode {
+export default function PinPad({ label, hint, wrongLabel = "That's not it. Try again.", onDone, size = "md" }: PinPadProps): ReactNode {
 	// State
 	const [pin, setPin] = useState<string>("");
 	const [busy, setBusy] = useState<boolean>(false);
@@ -95,7 +97,7 @@ export default function PinPad({ label, hint, onDone, size = "md" }: PinPadProps
 				))}
 			</m.div>
 			<div className={cn("mt-2 min-h-4.5 text-[12px]", wrong ? "text-red-700 dark:text-red-300" : "text-muted-foreground")}>
-				{wrong ? "That's not it. Try again." : hint}
+				{wrong ? wrongLabel : hint}
 			</div>
 			<div className={cn("mt-3 grid grid-cols-3", big ? "gap-3" : "gap-2")}>
 				{KEYS.map((key, i) =>

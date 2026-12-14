@@ -12,6 +12,8 @@ import type { AppLocale } from "@/utils/i18n/types.ts";
 type WelcomeStepProps = {
 	/** After a successful restore — lands on Home with setup done. */
 	onRestored: () => void;
+	/** Jump to Sources with Mihon import picked (F16). */
+	onImportList: () => void;
 };
 
 /** Labels stay fixed so the pill never reflows when `t()` swaps the rest of the step. */
@@ -24,20 +26,19 @@ const LANG_OPTIONS: Array<{ value: AppLocale; label: string }> = [
  * Setup step 0 — matches RC welcome: ようこそ title, ensō callout, EN/ES row, restore row.
  *
  * Trap: language pins `en` | `es` (not `system`) so the welcome control matches F16.
- * Restore uses a file input until the dialog plugin lands; Import is the F35 hook.
+ * Restore uses a file input; "Import my list" jumps to Sources (Mihon).
  *
  * @example
  * ```tsx
- * <WelcomeStep onRestored={finish} />
+ * <WelcomeStep onRestored={finish} onImportList={jumpToSources} />
  * ```
  */
-export default function WelcomeStep({ onRestored }: WelcomeStepProps): ReactNode {
+export default function WelcomeStep({ onRestored, onImportList }: WelcomeStepProps): ReactNode {
 	// Refs
 	const restoreInputRef = useRef<HTMLInputElement | null>(null);
-	const importInputRef = useRef<HTMLInputElement | null>(null);
 
 	// State
-	const [busy, setBusy] = useState<"restore" | "import" | null>(null);
+	const [busy, setBusy] = useState<"restore" | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [note, setNote] = useState<string | null>(null);
 
@@ -86,16 +87,6 @@ export default function WelcomeStep({ onRestored }: WelcomeStepProps): ReactNode
 		setError(t("setup.welcome.restoreNeedPath"));
 	}
 
-	function onImportFile(event: ChangeEvent<HTMLInputElement>): void {
-		const file = event.target.files?.[0];
-		event.target.value = "";
-		if (!file) return;
-		// ponytail: F35 tracker-list import lands when M01 exposes the command — entry is visible now.
-		setError(null);
-		setNote(t("setup.welcome.importSoon"));
-		setBusy(null);
-	}
-
 	return (
 		<div className="flex flex-col gap-6">
 			<div>
@@ -139,15 +130,6 @@ export default function WelcomeStep({ onRestored }: WelcomeStepProps): ReactNode
 					aria-label={t("setup.welcome.restoreAction")}
 					onChange={onRestoreFile}
 				/>
-				<input
-					ref={importInputRef}
-					type="file"
-					accept=".xml,.json,.csv,.tachibk"
-					className="sr-only"
-					tabIndex={-1}
-					aria-label={t("setup.welcome.importList")}
-					onChange={onImportFile}
-				/>
 				<button
 					type="button"
 					disabled={busy !== null}
@@ -167,7 +149,7 @@ export default function WelcomeStep({ onRestored }: WelcomeStepProps): ReactNode
 				<button
 					type="button"
 					disabled={busy !== null}
-					onClick={(): void => importInputRef.current?.click()}
+					onClick={onImportList}
 					className="px-1 text-left text-[12.5px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline disabled:opacity-50"
 				>
 					{t("setup.welcome.importList")}
