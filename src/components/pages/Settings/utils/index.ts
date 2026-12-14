@@ -8,6 +8,8 @@ import {
 	PaletteIcon,
 	GearSixIcon,
 	BookOpenIcon,
+	LockKeyIcon,
+	DevicesIcon,
 	PlayCircleIcon,
 	HardDrivesIcon,
 	ShieldCheckIcon,
@@ -16,7 +18,7 @@ import {
 } from "@phosphor-icons/react";
 
 /** Settings groups shown in the sticky index (`#/Settings?g=<id>`). */
-export type SettingsGroupId = "general" | "appearance" | "sources" | "downloads" | "network" | "safety" | "playback" | "reader" | "about";
+export type SettingsGroupId = "general" | "appearance" | "sources" | "downloads" | "network" | "safety" | "security" | "devices" | "playback" | "reader" | "about";
 
 export type SettingsGroup = {
 	id: SettingsGroupId;
@@ -38,6 +40,8 @@ export const SETTINGS_GROUPS: ReadonlyArray<SettingsGroup> = [
 	{ id: "downloads", labelKey: "settings.nav.downloads", titleKey: "settings.downloads.title", mark: "取得", icon: HardDrivesIcon },
 	{ id: "network", labelKey: "settings.nav.network", titleKey: "settings.network.title", mark: "接", icon: GlobeHemisphereEastIcon },
 	{ id: "safety", labelKey: "settings.nav.safety", titleKey: "settings.safety.title", mark: "安全", icon: ShieldCheckIcon },
+	{ id: "security", labelKey: "settings.nav.security", titleKey: "settings.security.title", mark: "鍵", icon: LockKeyIcon },
+	{ id: "devices", labelKey: "settings.nav.devices", titleKey: "settings.devices.title", mark: "端末", icon: DevicesIcon },
 	{ id: "playback", labelKey: "settings.nav.playback", titleKey: "settings.playback.title", mark: "再生", icon: PlayCircleIcon, mode: "anime" },
 	{ id: "reader", labelKey: "settings.nav.reader", titleKey: "settings.reader.title", mark: "読書", icon: BookOpenIcon, mode: "manga" },
 	{ id: "about", labelKey: "settings.nav.about", titleKey: "settings.about.title", mark: "情報", icon: InfoIcon },
@@ -57,10 +61,11 @@ export function isSettingsGroupId(value: string): value is SettingsGroupId {
 	return GROUP_IDS.has(value);
 }
 
-/** Resolve `?g=` against the mode-visible list; fall back to Appearance. */
+/** Resolve `?g=` against the mode-visible list; fall back to Appearance. Old `household` deep links land on Devices (D-55). */
 export function parseSettingsGroup(raw: string | null, mode: Mode): SettingsGroupId {
+	const id = raw === "household" ? "devices" : raw;
 	const visible = groupsForMode(mode);
-	return raw && isSettingsGroupId(raw) && visible.some((group) => group.id === raw) ? raw : "appearance";
+	return id && isSettingsGroupId(id) && visible.some((group) => group.id === id) ? id : "appearance";
 }
 
 /** Directional pane swap — `custom` is travel sign (`1` down the nav, `-1` up). */

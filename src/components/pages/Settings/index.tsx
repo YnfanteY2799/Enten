@@ -1,6 +1,6 @@
 import { groupsForMode, parseSettingsGroup, SECTION_REDUCED, SECTION_VARIANTS, type SettingsGroupId } from "./utils/index.ts";
 import { useLayout } from "@/components/providers/MainAppProvider/utils/useLayout.ts";
-import { lazy, useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import PageShell from "@/components/ui/Shell/Page.tsx";
@@ -9,13 +9,15 @@ import { useSearchParams } from "react-router";
 
 import PlaceholderSection from "./parts/PlaceholderSection.tsx";
 
-const AppearanceSection = lazy(() => import("./sub-settings/AppearanceSection.tsx"));
-const DownloadsSection = lazy(() => import("./sub-settings/DownloadsSection.tsx"));
-const NetworkSection = lazy(() => import("./sub-settings/NetworkSection.tsx"));
-const SourcesSection = lazy(() => import("./sub-settings/SourcesSection.tsx"));
-const GeneralSection = lazy(() => import("./sub-settings/GeneralSection.tsx"));
-const SafetySection = lazy(() => import("./sub-settings/SafetySection.tsx"));
-const SettingsNav = lazy(() => import("./parts/SettingsNav.tsx"));
+import AppearanceSection from "./sub-settings/AppearanceSection.tsx";
+import DownloadsSection from "./sub-settings/DownloadsSection.tsx";
+import NetworkSection from "./sub-settings/NetworkSection.tsx";
+import SourcesSection from "./sub-settings/SourcesSection.tsx";
+import GeneralSection from "./sub-settings/GeneralSection.tsx";
+import SafetySection from "./sub-settings/SafetySection.tsx";
+import SecuritySection from "./sub-settings/SecuritySection.tsx";
+import DevicesSection from "./sub-settings/DevicesSection.tsx";
+import SettingsNav from "./parts/SettingsNav.tsx";
 
 /**
  * Settings: sticky group index + one pane at a time, with a directional Motion swap.
@@ -105,6 +107,8 @@ export default function SettingsPage(): ReactNode {
 							{group === "downloads" ? <DownloadsSection title={title} mark={mark} /> : null}
 							{group === "network" ? <NetworkSection title={title} mark={mark} /> : null}
 							{group === "safety" ? <SafetySection title={title} mark={mark} /> : null}
+							{group === "security" ? <SecuritySection title={title} mark={mark} /> : null}
+							{group === "devices" ? <DevicesSection title={title} mark={mark} /> : null}
 							{group === "playback" ? <PlaceholderSection title={title} mark={mark} hintKey="settings.playback.stub" /> : null}
 							{group === "reader" ? <PlaceholderSection title={title} mark={mark} hintKey="settings.reader.stub" /> : null}
 							{group === "about" ? <PlaceholderSection title={title} mark={mark} hintKey="settings.about.stub" /> : null}
