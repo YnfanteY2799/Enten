@@ -58,6 +58,10 @@ export function hasActiveTransfers(transfers: ReadonlyArray<Transfer>): boolean 
 	return transfers.some((transfer) => transfer.state === "downloading" || transfer.state === "queued");
 }
 
+// Browser preview and tests have no engine: let them drive the store by hand (`__entenTransfers.setState(...)`).
+if (typeof window !== "undefined" && import.meta.env.DEV)
+	(window as unknown as { __entenTransfers: typeof useTransfersStore }).__entenTransfers = useTransfersStore;
+
 let started = false;
 
 /**

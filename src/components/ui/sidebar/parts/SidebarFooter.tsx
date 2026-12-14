@@ -6,9 +6,11 @@ import SidebarIconButton from "./SidebarIconButton.tsx";
 import NotificationsBell from "./NotificationsBell.tsx";
 import ProfileSwitcher from "@/components/session/parts/ProfileSwitcher.tsx";
 import TransferReadout from "./TransferReadout.tsx";
-import { m, type MotionStyle } from "motion/react";
+import { AnimatePresence, m, type MotionStyle } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
 import { pathForId, shortcutLabel } from "../utils/utils.ts";
+import { hasActiveTransfers } from "@/stores/transfersStore.ts";
+import { EASE_IN_OUT } from "../utils/motion.ts";
 import IncognitoPill from "@/components/session/parts/IncognitoPill.tsx";
 import ThemeRollIcon from "./ThemeRollIcon.tsx";
 import LockButton from "./LockButton.tsx";
@@ -70,6 +72,10 @@ export default function SidebarFooter(props: SidebarFooterProps): ReactNode {
 	// Hooks
 	const paletteKey = useCollapseChrome(12);
 
+	// Constants
+	// Only while something is downloading or queued; paused-only and empty queues hide the card.
+	const showTransfers = hasActiveTransfers(data.transfers);
+
 	return (
 		<div className="relative z-1 mt-auto flex w-full flex-col gap-3">
 			<div
@@ -92,17 +98,30 @@ export default function SidebarFooter(props: SidebarFooterProps): ReactNode {
 
 				<IncognitoPill collapsed={collapsed} />
 
-				<m.div className="w-full" {...transferEnter}>
-					<TransferReadout
-						mode={mode}
-						collapsed={collapsed}
-						linkRef={readoutRef}
-						transfers={data.transfers}
-						onCloseFlyout={(): void => closeFlyout()}
-						to={pathForId("downloads")}
-						onOpenFlyout={(): void => onHoverOpen("transfer-detail")}
-					/>
-				</m.div>
+				<AnimatePresence initial={false}>
+					{showTransfers && (
+						<m.div
+							key="transfers"
+							className="w-full overflow-hidden"
+							initial={reduce ? { opacity: 0 } : { height: 0, opacity: 0, marginTop: -12 }}
+							animate={reduce ? { opacity: 1 } : { height: "auto", opacity: 1, marginTop: 0 }}
+							exit={reduce ? { opacity: 0 } : { height: 0, opacity: 0, marginTop: -12 }}
+							transition={reduce ? { duration: 0.12 } : { duration: 0.26, ease: EASE_IN_OUT }}
+						>
+							<m.div className="w-full" {...transferEnter}>
+								<TransferReadout
+									mode={mode}
+									collapsed={collapsed}
+									linkRef={readoutRef}
+									transfers={data.transfers}
+									onCloseFlyout={(): void => closeFlyout()}
+									to={pathForId("downloads")}
+									onOpenFlyout={(): void => onHoverOpen("transfer-detail")}
+								/>
+							</m.div>
+						</m.div>
+					)}
+				</AnimatePresence>
 
 				<ProfileSwitcher collapsed={collapsed} />
 
