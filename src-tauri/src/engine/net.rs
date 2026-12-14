@@ -1,0 +1,530 @@
+//! Runtime wiring for F93 VPN guard, F96 blocklists, F100 proxy, F101 power, F102 disk
+//! reserve and F103 seeding limits. Pure rules live in `guard`, `power`, `blocklist`, `proxy`
+//! and `disk`; this file applies them to the queue and the librqbit session.
+
+use std::collections::HashSet;
+use std::path::PathBuf;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+use serde_json::json;
+use tauri::{AppHandle, Emitter, Manager};
+
+use super::blocklist::{BlocklistStats, BlocklistStore};
+use super::power::AppliedPower;
+use super::types::{AddSource, Torrent, TorrentMetadata, TorrentState};
+use super::{
+    DiskStatus, GuardStatus, NetInterface, PowerStatus, ProxyTestResult, TorrentEngine, disk, guard, persist,
+    power, proxy,
+};
+use crate::db::Db;
+use crate::error::IpcError;
+use crate::settings::{Downloads, SeedAction, Settings, SettingsStore, Storage};
+
+const GUARD_POLL: Duration = Duration::from_secs(1);
+const POWER_POLL: Duration = Duration::from_secs(2);
+
+/// ponytail: with no speed limit set there is no base to scale, so throttling assumes a 100 Mbit/s link.
+/// Ceiling: wrong on slower or faster links. Upgrade path: scale the recent measured download speed.
+const ASSUMED_LINK_KIB: i64 = 12_500;
+
+const MS_PER_HOUR: f64 = 3_600_000.0;
+
+/// How long a seeding re-add may wait for peers to hand over the magnet's metadata.
+const RESEED_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Peer proxy URL (with its keychain password) and the merged blocklist file for a new session.
+pub(super) async fn session_inputs(
+    blocklists: &BlocklistStore,
+    settings: &Settings,
+) -> Result<(Option<String>, Option<PathBuf>), IpcError> {
+    let proxy_settings = &settings.network.proxy;
+    let proxy_url = if proxy::peer_proxy_url(proxy_settings, None).is_some() {
+        let password = proxy::load_password().await.unwrap_or_else(|e| {
+            tracing::warn!(error = %e.message, "proxy password could not be read");
+            None
+        });
+        proxy::peer_proxy_url(proxy_settings, password.as_deref())
+    } else {
+        None
+    };
+    let merged = blocklists.merged_cache_path(&settings.network.blocklists).await?;
+    Ok((proxy_url, merged))
+}
+
+pub(super) async fn load_settings(app: &AppHandle) -> Option<Settings> {
+    let store = app.try_state::<SettingsStore>()?;
+    store.get().await.ok()
+}
+
+fn throttled_kbps(limit: Option<i64>, pct: u8) -> Option<i64> {
+    let base = limit.filter(|kbps| *kbps > 0).unwrap_or(ASSUMED_LINK_KIB);
+    Some((base * i64::from(pct) / 100).max(1))
+}
+
+impl TorrentEngine {
+    pub fn blocklists(&self) -> &BlocklistStore {
+        &self.blocklists
+    }
+
+    pub fn blocklist_stats(&self, settings: &crate::settings::BlocklistsSettings) -> BlocklistStats {
+        self.blocklists.stats(settings, self.backend.blocked_peers())
+    }
+
+    pub fn net_interfaces() -> Vec<NetInterface> {
+        guard::list_interfaces()
+    }
+
+    pub async fn guard_status(&self, downloads: &Downloads) -> GuardStatus {
+        self.guard.lock().await.status(downloads)
+    }
+
+    pub fn power_status(settings: &Settings) -> PowerStatus {
+        power::status(&settings.power)
+    }
+
+    pub async fn proxy_test(settings: &Settings) -> ProxyTestResult {
+        let password = proxy::load_password().await.ok().flatten();
+        proxy::test(&settings.network.proxy, password.as_deref()).await
+    }
+
+    pub async fn store_proxy_password(password: Option<&str>) -> Result<(), IpcError> {
+        proxy::store_password(password).await
+    }
+
+    /// HTTP proxy URL for sources / metadata clients when `network.proxy.sources` is on.
+    pub async fn http_proxy_url(settings: &Settings) -> Option<String> {
+        let password = proxy::load_password().await.ok().flatten();
+        proxy::http_proxy_url(&settings.network.proxy, password.as_deref())
+    }
+
+    pub async fn disk_status(&self, db: &Db, storage: &Storage) -> Result<DiskStatus, IpcError> {
+        let waiting = persist::waiting_space(db).await?.into_iter().map(|(id, _)| id).collect();
+        disk::status(&self.app_data, storage, waiting)
+    }
+
+    /// Reloads the merged blocklist after a list was added, removed, toggled or refreshed.
+    pub async fn reload_blocklists(
+        &self,
+        db: &Db,
+        settings: &Settings,
+    ) -> Result<(), IpcError> {
+        let merged = self.blocklists.merged_cache_path(&settings.network.blocklists).await?;
+        if self.backend.apply_blocklist(&settings.downloads, merged.as_deref()).await? {
+            self.apply_rates(settings);
+            self.reconcile(db).await?;
+            self.reapply_holds(db).await;
+        }
+        Ok(())
+    }
+
+    /// Starts the 1 s VPN guard watcher and the 2 s power poll.
+    pub fn start_network_loops(&self, app: AppHandle, db: Db) {
+        let engine = self.clone();
+        let (guard_app, guard_db) = (app.clone(), db.clone());
+        tauri::async_runtime::spawn(async move {
+            let mut interval = tokio::time::interval(GUARD_POLL);
+            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                interval.tick().await;
+                if let Some(settings) = load_settings(&guard_app).await {
+                    engine.guard_step(Some(&guard_app), &guard_db, &settings).await;
+                }
+            }
+        });
+
+        let engine = self.clone();
+        tauri::async_runtime::spawn(async move {
+            let mut interval = tokio::time::interval(POWER_POLL);
+            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            let mut last: Option<(bool, Option<u8>, bool, AppliedPower)> = None;
+            loop {
+                interval.tick().await;
+                let Some(settings) = load_settings(&app).await else {
+                    continue;
+                };
+                let status = engine.power_step(Some(&app), &db, &settings).await;
+                let key = (status.on_battery, status.battery_pct, status.metered, status.applied);
+                if last != Some(key) {
+                    last = Some(key);
+                    let _ = app.emit("enten:power", &status);
+                }
+            }
+        });
+    }
+
+    /// Observes the bound interface once. On a flip, pauses every running torrent (hold) or
+    /// resumes the ones the guard paused (release). Also called right after settings change.
+    pub async fn guard_step(&self, app: Option<&AppHandle>, db: &Db, settings: &Settings) {
+        let downloads = &settings.downloads;
+        let iface_up = downloads
+            .bind_interface
+            .as_deref()
+            .filter(|name| !name.is_empty())
+            .is_none_or(guard::interface_up);
+        let (flip, status) = {
+            let mut guard = self.guard.lock().await;
+            (guard.observe(downloads, iface_up), guard.status(downloads))
+        };
+        let Some(holding) = flip else {
+            return;
+        };
+        let result = if holding {
+            self.guard_hold(db).await
+        } else {
+            self.guard_release(app, db, settings).await
+        };
+        if let Err(e) = result {
+            tracing::warn!(error = %e.message, holding, "VPN guard transition failed");
+        }
+        if let Some(app) = app {
+            let _ = app.emit("enten:vpn-guard", &status);
+        }
+    }
+
+    async fn guard_hold(&self, db: &Db) -> Result<(), IpcError> {
+        let already_paused = self.power.lock().held.clone();
+        let paused = self.suspend_running(db, &already_paused).await?;
+        let mut guard = self.guard.lock().await;
+        for id in paused {
+            guard.remember_held(id);
+        }
+        Ok(())
+    }
+
+    async fn guard_release(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        settings: &Settings,
+    ) -> Result<(), IpcError> {
+        let ids = self.guard.lock().await.take_held();
+        if self.power_paused() {
+            // Power still wants everything paused: hand the torrents over instead of resuming.
+            self.power.lock().held.extend(ids);
+            return Ok(());
+        }
+        let max_active = settings.downloads.max_active.get();
+        self.release(app, db, max_active, ids, settings.downloads.guard_auto_resume)
+            .await
+    }
+
+    /// Polls battery / metered state, scales or pauses transfers to match, and returns the status.
+    pub async fn power_step(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        settings: &Settings,
+    ) -> PowerStatus {
+        let status = power::status(&settings.power);
+        // Set before the work so `promote_locked` and `add` already see the new decision.
+        let before = std::mem::replace(&mut self.power.lock().applied, status.applied);
+        self.apply_rates(settings);
+        let was_paused = before == AppliedPower::Pause;
+        let now_paused = status.applied == AppliedPower::Pause;
+        let result = if now_paused && !was_paused {
+            self.power_hold(db).await
+        } else if was_paused && !now_paused {
+            self.power_release(app, db, settings).await
+        } else {
+            Ok(())
+        };
+        if let Err(e) = result {
+            tracing::warn!(error = %e.message, "power transition failed");
+        }
+        status
+    }
+
+    async fn power_hold(&self, db: &Db) -> Result<(), IpcError> {
+        let already_paused = self.guard.lock().await.held_ids().clone();
+        let paused = self.suspend_running(db, &already_paused).await?;
+        self.power.lock().held.extend(paused);
+        Ok(())
+    }
+
+    async fn power_release(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        settings: &Settings,
+    ) -> Result<(), IpcError> {
+        let ids = std::mem::take(&mut self.power.lock().held);
+        let mut guard = self.guard.lock().await;
+        if guard.is_holding() {
+            // The VPN guard still holds: it owns resuming these now.
+            for id in ids {
+                guard.remember_held(id);
+            }
+            return Ok(());
+        }
+        drop(guard);
+        let max_active = settings.downloads.max_active.get();
+        self.release(app, db, max_active, ids, settings.power.resume_on_power)
+            .await
+    }
+
+    /// Applies the speed limits, scaled by `throttlePct` while the power loop is throttling.
+    pub(super) fn apply_rates(&self, settings: &Settings) {
+        let mut downloads = settings.downloads.clone();
+        if self.power.lock().applied == AppliedPower::Throttle {
+            let pct = settings.power.throttle_pct;
+            downloads.limit_down_kbps = throttled_kbps(downloads.limit_down_kbps, pct);
+            downloads.limit_up_kbps = throttled_kbps(downloads.limit_up_kbps, pct);
+        }
+        self.backend.set_rate_limits(&downloads);
+    }
+
+    pub(super) fn power_paused(&self) -> bool {
+        self.power.lock().applied == AppliedPower::Pause
+    }
+
+    /// Drops `id` from the guard and power held sets. True when either held it.
+    pub(super) async fn forget_held(&self, id: i64) -> bool {
+        let guarded = {
+            let mut guard = self.guard.lock().await;
+            let was_held = guard.held_ids().contains(&id);
+            guard.forget_held(id);
+            was_held
+        };
+        let powered = self.power.lock().held.remove(&id);
+        guarded || powered
+    }
+
+    /// A restarted session re-adds torrents running; pause the ones a hold still covers.
+    pub(super) async fn reapply_holds(&self, db: &Db) {
+        let mut ids = self.power.lock().held.clone();
+        ids.extend(self.guard.lock().await.held_ids().iter().copied());
+        if ids.is_empty() {
+            return;
+        }
+        let _gate = self.gate.lock().await;
+        for id in ids {
+            if let Ok(torrent) = persist::get(db, id).await
+                && matches!(torrent.state, TorrentState::Downloading | TorrentState::Seeding)
+                && let Err(e) = self.backend.pause(&torrent.infohash).await
+            {
+                tracing::warn!(error = %e.message, "re-pausing a held torrent failed");
+            }
+        }
+    }
+
+    /// Pauses every running torrent in the backend except `skip` (DB state untouched).
+    /// Returns the ids it paused.
+    async fn suspend_running(&self, db: &Db, skip: &HashSet<i64>) -> Result<Vec<i64>, IpcError> {
+        let _gate = self.gate.lock().await;
+        let mut paused = Vec::new();
+        for torrent in persist::list_active(db).await? {
+            if skip.contains(&torrent.id) {
+                continue;
+            }
+            match self.backend.pause(&torrent.infohash).await {
+                Ok(()) => paused.push(torrent.id),
+                Err(e) => tracing::warn!(error = %e.message, id = torrent.id, "holding a torrent failed"),
+            }
+        }
+        Ok(paused)
+    }
+
+    /// Resumes (or, when `resume` is off, parks as paused) torrents a hold covered, then
+    /// refills the slots.
+    async fn release(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        max_active: u32,
+        ids: HashSet<i64>,
+        resume: bool,
+    ) -> Result<(), IpcError> {
+        let _gate = self.gate.lock().await;
+        for id in ids {
+            let Ok(torrent) = persist::get(db, id).await else {
+                continue;
+            };
+            if !matches!(torrent.state, TorrentState::Downloading | TorrentState::Seeding) {
+                continue;
+            }
+            if resume {
+                if let Err(e) = self.backend.resume(&torrent.infohash).await {
+                    tracing::warn!(error = %e.message, id, "resuming a held torrent failed");
+                }
+            } else {
+                persist::update_state(db, id, TorrentState::Paused, None).await?;
+                let parked = persist::get(db, id).await?;
+                self.emit_event(app, &parked, "state");
+            }
+        }
+        self.promote_locked(app, db, max_active).await
+    }
+
+    /// Runs on the 1 Hz stats tick: disk-reserve waiting queue, then seeding limits.
+    pub(super) async fn housekeeping_tick(&self, app: &AppHandle, db: &Db) -> Result<(), IpcError> {
+        let Some(settings) = load_settings(app).await else {
+            return Ok(());
+        };
+        self.disk_tick(app, db, &settings).await?;
+        self.seeding_tick(app, db, &settings).await;
+        Ok(())
+    }
+
+    /// Releases queued rows parked as `waiting_space` once the volume has room again and
+    /// emits `enten:disk-guard` while the alert floor is crossed or anything is waiting.
+    ///
+    /// ponytail: each row is checked alone against free space, so two waiting rows that fit
+    /// one at a time can still start together. Upgrade path: subtract the earlier rows' bytes.
+    async fn disk_tick(&self, app: &AppHandle, db: &Db, settings: &Settings) -> Result<(), IpcError> {
+        let storage = &settings.storage;
+        let free = disk::free_space(&self.app_data)?;
+        let mut waiting = Vec::new();
+        let mut released = false;
+        for (id, remaining) in persist::waiting_space(db).await? {
+            if disk::check_space(&self.app_data, remaining, storage).is_ok() {
+                persist::update_state(db, id, TorrentState::Queued, None).await?;
+                released = true;
+            } else {
+                waiting.push(id);
+            }
+        }
+        if released {
+            let _gate = self.gate.lock().await;
+            self.promote_locked(Some(app), db, settings.downloads.max_active.get()).await?;
+        }
+
+        let low = disk::below_alert(free, storage);
+        let relevant = low || !waiting.is_empty();
+        // Emit while relevant, plus once more when it clears so the UI can drop its banner.
+        let was_relevant = self.disk_alert.swap(relevant, Ordering::Relaxed);
+        if relevant || was_relevant {
+            let _ = app.emit(
+                "enten:disk-guard",
+                json!({
+                    "low": low,
+                    "freeGb": free as f64 / (1024.0 * 1024.0 * 1024.0),
+                    "reserveGb": Storage::clamp_reserve(storage.reserve_gb),
+                    "waiting": waiting,
+                }),
+            );
+        }
+        Ok(())
+    }
+
+    /// F103: a staged torrent that passed Safety Check re-enters the session so it keeps
+    /// sharing, and its row becomes `seeding`. Returns false when it is not seeding; the
+    /// caller then marks it `completed`. A failed re-add never fails the download.
+    ///
+    /// No seed limit can already be met here: the backend counters restart at 0 and the
+    /// `seedHours` clock starts now (a limit of 0 means unlimited, as in `seeding_tick`).
+    ///
+    /// ponytail: re-adds from the stored magnet, so a `.torrent` add stays `completed`, as does
+    /// a row finishing under a guard or power hold. Upgrade path: persist the torrent bytes, and
+    /// add the torrent paused under a hold so the release path resumes it.
+    pub(super) async fn start_seeding(
+        &self,
+        db: &Db,
+        torrent: &Torrent,
+        done_bytes: i64,
+        downloads: Option<&Downloads>,
+    ) -> bool {
+        if downloads.is_none_or(|downloads| downloads.stop_when_done) {
+            return false;
+        }
+        if self.guard.lock().await.is_holding() || self.power_paused() {
+            return false;
+        }
+        let output = disk::completed_root(&self.app_data).join(&torrent.infohash);
+        // An empty output folder would make the session download the whole torrent again.
+        if !output.is_dir() {
+            return false;
+        }
+        let Ok(Some(magnet)) = persist::magnet(db, torrent.id).await else {
+            return false;
+        };
+        let selected: Vec<usize> = torrent.files.iter().filter(|f| f.selected).map(|f| f.index as usize).collect();
+        let only_files = (!torrent.files.is_empty() && selected.len() != torrent.files.len()).then_some(selected);
+        let meta = TorrentMetadata {
+            infohash: torrent.infohash.clone(),
+            name: torrent.name.clone(),
+            total_bytes: torrent.size_bytes.unwrap_or(0),
+            files: torrent.files.clone(),
+        };
+        let added = tokio::time::timeout(
+            RESEED_TIMEOUT,
+            self.backend.add(&AddSource::Magnet(magnet), &meta, &output, only_files, false),
+        )
+        .await;
+        let seeding = match added {
+            Ok(Ok(())) => persist::set_seeding(db, torrent.id, done_bytes, &output.to_string_lossy())
+                .await
+                .map_err(|e| e.message),
+            Ok(Err(e)) => Err(e.message),
+            Err(_) => Err("timed out waiting for metadata".to_string()),
+        };
+        if let Err(reason) = seeding {
+            tracing::warn!(error = %reason, id = torrent.id, "could not start seeding; leaving it completed");
+            if self.backend.contains(&torrent.infohash) {
+                let _ = self.backend.remove(&torrent.infohash, false).await;
+            }
+            return false;
+        }
+        true
+    }
+
+    /// F103: stops seeding at `seedRatio` or `seedHours` with `seedAction`.
+    /// A limit of 0 means "no limit" for that rule. Private torrents skip the limits when
+    /// `seedPrivate` is on (read live from the info dict).
+    async fn seeding_tick(&self, app: &AppHandle, db: &Db, settings: &Settings) {
+        let downloads = &settings.downloads;
+        if downloads.seed_ratio <= 0.0 && downloads.seed_hours <= 0.0 {
+            return;
+        }
+        let Ok(active) = persist::list_active(db).await else {
+            return;
+        };
+        let max_active = downloads.max_active.get();
+        for row in active.iter().filter(|row| row.state == TorrentState::Seeding) {
+            if downloads.seed_private && self.backend.is_private(&row.infohash) {
+                continue;
+            }
+            let Some(stats) = self.backend.stats(&row.infohash) else {
+                continue;
+            };
+            let ratio_met = downloads.seed_ratio > 0.0
+                && stats.total_bytes > 0
+                && stats.uploaded_bytes as f64 / stats.total_bytes as f64 >= downloads.seed_ratio;
+            let hours_met = !ratio_met
+                && downloads.seed_hours > 0.0
+                && persist::get(db, row.id)
+                    .await
+                    .ok()
+                    .and_then(|torrent| torrent.completed_at)
+                    .is_some_and(|at| {
+                        (chrono::Utc::now().timestamp_millis() - at) as f64 / MS_PER_HOUR >= downloads.seed_hours
+                    });
+            if !ratio_met && !hours_met {
+                continue;
+            }
+            let result = match downloads.seed_action {
+                SeedAction::Pause => self.pause(Some(app), db, max_active, row.id).await.map(drop),
+                // Keep files and the DB row (M08 library move still needs it); only drop the session torrent.
+                SeedAction::Remove => {
+                    let _ = self.backend.remove(&row.infohash, false).await;
+                    let done_bytes = persist::get(db, row.id)
+                        .await
+                        .map(|t| t.done_bytes.max(stats.total_bytes))
+                        .unwrap_or(stats.total_bytes);
+                    match persist::set_completed(db, row.id, done_bytes).await {
+                        Ok(()) => {
+                            if let Ok(done) = persist::get(db, row.id).await {
+                                self.emit_event(Some(app), &done, "completed");
+                            }
+                            self.promote_locked(Some(app), db, max_active).await
+                        }
+                        Err(e) => Err(e),
+                    }
+                }
+            };
+            if let Err(e) = result {
+                tracing::warn!(error = %e.message, id = row.id, "ending a seed failed");
+            }
+        }
+    }
+}

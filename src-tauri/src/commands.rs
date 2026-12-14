@@ -1,15 +1,18 @@
 use std::path::PathBuf;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use tauri::{AppHandle, Manager, State};
 
 use crate::backup::{self, ExportResult, ImportResult};
 use crate::db::Db;
-use crate::engine::{IntakeItem, Torrent, TorrentEngine, TorrentMetadata};
+use crate::engine::{
+    Blocklist, BlocklistStats, DiskStatus, GuardStatus, IntakeItem, NetInterface, PowerStatus, ProxyTestResult,
+    Torrent, TorrentEngine, TorrentMetadata,
+};
 use crate::error::IpcError;
 use crate::parse::{self, ParsedRelease};
 use crate::safety::{self, ReleaseHints, SafetyEvent, SafetyReport};
-use crate::settings::{Mode, Settings, SettingsStore};
+use crate::settings::{BlocklistSourceKind, BlocklistsSettings, Mode, Settings, SettingsStore};
 use crate::sources::{
     Repo, SearchFilters, SearchHandle, Source, SourceEngine, TestResult,
 };
@@ -29,17 +32,170 @@ pub async fn settings_set(
 ) -> Result<Settings, IpcError> {
     let touches_intake = patch.get("intake").is_some();
     let touches_downloads = patch.get("downloads").is_some();
+    let touches_network = patch.get("network").is_some();
+    let touches_power = patch.get("power").is_some();
     let settings = store.set(patch).await?;
     // F3: restart the drop folder / re-sync handlers when intake settings change.
     if touches_intake {
         engine.apply_intake_settings(&app, &db, &settings);
     }
-    if touches_downloads {
-        engine
-            .apply_downloads(Some(&app), &db, &settings.downloads)
-            .await?;
+    // Downloads and network feed the session (limits, bind, proxy, merged blocklist).
+    if touches_downloads || touches_network {
+        engine.apply_settings(Some(&app), &db, &settings).await?;
+        // F93: a changed bind interface or kill switch takes effect now, not on the next 1 s poll.
+        engine.guard_step(Some(&app), &db, &settings).await;
+    }
+    if touches_network {
+        // F100: sources/AniList HTTP follows network.proxy.sources (SOCKS5 or HTTP).
+        let sources = app.state::<crate::sources::SourceEngine>();
+        let url = TorrentEngine::http_proxy_url(&settings).await;
+        sources.apply_proxy(url.as_deref())?;
+    }
+    if touches_power {
+        engine.power_step(Some(&app), &db, &settings).await;
     }
     Ok(settings)
+}
+
+#[tauri::command]
+pub async fn net_interfaces() -> Vec<NetInterface> {
+    TorrentEngine::net_interfaces()
+}
+
+#[tauri::command]
+pub async fn net_guard_status(
+    store: State<'_, SettingsStore>,
+    engine: State<'_, TorrentEngine>,
+) -> Result<GuardStatus, IpcError> {
+    Ok(engine.guard_status(&store.get().await?.downloads).await)
+}
+
+/// Writes the lists back into settings and reloads the merged file into the session.
+async fn save_blocklists(
+    store: &SettingsStore,
+    engine: &TorrentEngine,
+    db: &Db,
+    lists: &BlocklistsSettings,
+) -> Result<Settings, IpcError> {
+    let settings = store.set(json!({ "network": { "blocklists": lists } })).await?;
+    engine.reload_blocklists(db, &settings).await?;
+    Ok(settings)
+}
+
+#[tauri::command]
+pub async fn blocklist_list(
+    store: State<'_, SettingsStore>,
+    engine: State<'_, TorrentEngine>,
+) -> Result<Vec<Blocklist>, IpcError> {
+    Ok(engine.blocklists().list(&store.get().await?.network.blocklists))
+}
+
+#[tauri::command]
+pub async fn blocklist_add(
+    db: State<'_, Db>,
+    store: State<'_, SettingsStore>,
+    engine: State<'_, TorrentEngine>,
+    src: String,
+    kind: BlocklistSourceKind,
+) -> Result<Blocklist, IpcError> {
+    let mut lists = store.get().await?.network.blocklists;
+    let added = engine.blocklists().add(&mut lists, src, kind).await?;
+    save_blocklists(&store, &engine, &db, &lists).await?;
+    Ok(added)
+}
+
+#[tauri::command]
+pub async fn blocklist_remove(
+    db: State<'_, Db>,
+    store: State<'_, SettingsStore>,
+    engine: State<'_, TorrentEngine>,
+    id: String,
+) -> Result<OkTrue, IpcError> {
+    let mut lists = store.get().await?.network.blocklists;
+    engine.blocklists().remove(&mut lists, &id)?;
+    save_blocklists(&store, &engine, &db, &lists).await?;
+    Ok(OkTrue { ok: true })
+}
+
+#[tauri::command]
+pub async fn blocklist_toggle(
+    db: State<'_, Db>,
+    store: State<'_, SettingsStore>,
+    engine: State<'_, TorrentEngine>,
+    id: String,
+    enabled: bool,
+) -> Result<Blocklist, IpcError> {
+    let mut lists = store.get().await?.network.blocklists;
+    engine.blocklists().toggle(&mut lists, &id, enabled)?;
+    let settings = save_blocklists(&store, &engine, &db, &lists).await?;
+    engine
+        .blocklists()
+        .list(&settings.network.blocklists)
+        .into_iter()
+        .find(|list| list.id == id)
+        .ok_or_else(|| IpcError::new("not_found", format!("blocklist `{id}` not found")))
+}
+
+/// Re-fetches one list (or all with no `id`). A failed fetch keeps the cached copy.
+#[tauri::command]
+pub async fn blocklist_refresh(
+    db: State<'_, Db>,
+    store: State<'_, SettingsStore>,
+    engine: State<'_, TorrentEngine>,
+    id: Option<String>,
+) -> Result<Vec<Blocklist>, IpcError> {
+    let settings = store.get().await?;
+    engine
+        .blocklists()
+        .refresh(&settings.network.blocklists, id.as_deref())
+        .await?;
+    engine.reload_blocklists(&db, &settings).await?;
+    Ok(engine.blocklists().list(&settings.network.blocklists))
+}
+
+#[tauri::command]
+pub async fn blocklist_stats(
+    store: State<'_, SettingsStore>,
+    engine: State<'_, TorrentEngine>,
+) -> Result<BlocklistStats, IpcError> {
+    Ok(engine.blocklist_stats(&store.get().await?.network.blocklists))
+}
+
+#[tauri::command]
+pub async fn proxy_test(store: State<'_, SettingsStore>) -> Result<ProxyTestResult, IpcError> {
+    Ok(TorrentEngine::proxy_test(&store.get().await?).await)
+}
+
+/// The proxy password lives in the keychain, never in `settings.json`.
+#[tauri::command]
+pub async fn proxy_set_password(
+    app: AppHandle,
+    db: State<'_, Db>,
+    store: State<'_, SettingsStore>,
+    engine: State<'_, TorrentEngine>,
+    password: Option<String>,
+) -> Result<OkTrue, IpcError> {
+    TorrentEngine::store_proxy_password(password.as_deref()).await?;
+    let settings = store.get().await?;
+    engine.apply_settings(Some(&app), &db, &settings).await?;
+    let url = TorrentEngine::http_proxy_url(&settings).await;
+    app.state::<crate::sources::SourceEngine>()
+        .apply_proxy(url.as_deref())?;
+    Ok(OkTrue { ok: true })
+}
+
+#[tauri::command]
+pub async fn power_status(store: State<'_, SettingsStore>) -> Result<PowerStatus, IpcError> {
+    Ok(TorrentEngine::power_status(&store.get().await?))
+}
+
+#[tauri::command]
+pub async fn disk_status(
+    db: State<'_, Db>,
+    store: State<'_, SettingsStore>,
+    engine: State<'_, TorrentEngine>,
+) -> Result<DiskStatus, IpcError> {
+    engine.disk_status(&db, &store.get().await?.storage).await
 }
 
 #[tauri::command]

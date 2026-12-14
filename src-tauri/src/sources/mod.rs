@@ -65,6 +65,11 @@ impl SourceEngine {
         &self.http
     }
 
+    /// F100: routes source/metadata HTTP through the configured proxy (or clears it).
+    pub fn apply_proxy(&self, proxy_url: Option<&str>) -> Result<(), IpcError> {
+        self.http.apply_proxy(proxy_url)
+    }
+
     pub async fn sources_list(&self, db: &Db, mode: Option<Mode>) -> Result<Vec<Source>, IpcError> {
         persist::list_sources(db, mode).await
     }

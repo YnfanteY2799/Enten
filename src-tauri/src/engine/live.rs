@@ -6,14 +6,15 @@ use std::net::Ipv6Addr;
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use parking_lot::RwLock;
 
 use librqbit::api::TorrentIdOrHash;
 use librqbit::limits::LimitsConfig;
 use librqbit::{
-    AddTorrent, AddTorrentOptions, AddTorrentResponse, ListOnlyResponse, ListenerOptions,
-    ManagedTorrent, Session, SessionOptions, SessionPersistenceConfig,
+    AddTorrent, AddTorrentOptions, AddTorrentResponse, ConnectionOptions, ListOnlyResponse,
+    ListenerOptions, ManagedTorrent, Session, SessionOptions, SessionPersistenceConfig,
 };
 
 use super::disk;
@@ -23,17 +24,39 @@ use crate::settings::Downloads;
 
 type Handle = Arc<ManagedTorrent>;
 
+/// Identity of the merged blocklist file. A rewrite with new content changes the key.
+#[derive(Clone, PartialEq, Eq)]
+struct BlocklistKey {
+    path: PathBuf,
+    len: u64,
+    modified: Option<SystemTime>,
+}
+
+impl BlocklistKey {
+    fn of(path: &Path) -> Option<Self> {
+        let meta = std::fs::metadata(path).ok()?;
+        Some(Self {
+            path: path.to_path_buf(),
+            len: meta.len(),
+            modified: meta.modified().ok(),
+        })
+    }
+}
+
 #[derive(Clone, PartialEq, Eq)]
 struct ListenCfg {
     port: u16,
     upnp: bool,
     bind: Option<String>,
+    /// socks5 / socks5h URL for peer connections. May hold credentials: never log it.
+    proxy_url: Option<String>,
+    blocklist: Option<BlocklistKey>,
     /// False after a restart stop succeeded and the replacement session did not.
     alive: bool,
 }
 
 impl ListenCfg {
-    fn from_downloads(downloads: &Downloads) -> Self {
+    fn new(downloads: &Downloads, proxy_url: Option<String>, blocklist: Option<&Path>) -> Self {
         Self {
             port: downloads.port.unwrap_or(0),
             upnp: downloads.upnp,
@@ -41,6 +64,8 @@ impl ListenCfg {
                 .bind_interface
                 .clone()
                 .filter(|name| !name.is_empty()),
+            proxy_url,
+            blocklist: blocklist.and_then(BlocklistKey::of),
             alive: true,
         }
     }
@@ -57,14 +82,20 @@ pub struct LiveBackend {
 
 impl LiveBackend {
     /// Starts a persistent session under `<app_data>/session`, downloading into
-    /// `<app_data>/incomplete`. Speed limits, port and UPnP come from settings.
-    pub async fn new(app_data: &Path, downloads: &Downloads) -> Result<Self, IpcError> {
-        let session = open_session(app_data, downloads).await?;
+    /// `<app_data>/incomplete`. Speed limits, port, UPnP, proxy and blocklist come from settings.
+    pub async fn new(
+        app_data: &Path,
+        downloads: &Downloads,
+        proxy_url: Option<String>,
+        blocklist: Option<&Path>,
+    ) -> Result<Self, IpcError> {
+        let cfg = ListenCfg::new(downloads, proxy_url, blocklist);
+        let session = open_session(app_data, downloads, &cfg).await?;
         Ok(Self {
             app_data: app_data.to_path_buf(),
             sessions: Arc::new(RwLock::new(session)),
             op: Arc::new(tokio::sync::Mutex::new(())),
-            listen: Arc::new(parking_lot::Mutex::new(ListenCfg::from_downloads(downloads))),
+            listen: Arc::new(parking_lot::Mutex::new(cfg)),
         })
     }
 
@@ -82,10 +113,32 @@ impl LiveBackend {
             .set_upload_bps(kib_to_bps(downloads.limit_up_kbps));
     }
 
-    /// Restarts the session when the listen port, UPnP, or bind interface changed.
-    /// Returns whether a new session is now in place (callers re-add from SQLite).
-    pub async fn apply_listen(&self, downloads: &Downloads) -> Result<bool, IpcError> {
-        let next = ListenCfg::from_downloads(downloads);
+    /// Restarts the session when the listen port, UPnP, bind interface, peer proxy or
+    /// blocklist changed. Returns whether a new session is now in place (callers re-add from SQLite).
+    pub async fn apply_listen(
+        &self,
+        downloads: &Downloads,
+        proxy_url: Option<String>,
+        blocklist: Option<&Path>,
+    ) -> Result<bool, IpcError> {
+        self.apply_cfg(downloads, ListenCfg::new(downloads, proxy_url, blocklist))
+            .await
+    }
+
+    /// Swaps the blocklist only, keeping the current listen and proxy settings.
+    /// `Session::blocklist` is a plain field behind an `Arc`, so a live swap is impossible:
+    /// the file is read when the session opens, which means a changed list restarts the session.
+    pub async fn apply_blocklist(
+        &self,
+        downloads: &Downloads,
+        path: Option<&Path>,
+    ) -> Result<bool, IpcError> {
+        let mut next = self.listen.lock().clone();
+        next.blocklist = path.and_then(BlocklistKey::of);
+        self.apply_cfg(downloads, next).await
+    }
+
+    async fn apply_cfg(&self, downloads: &Downloads, next: ListenCfg) -> Result<bool, IpcError> {
         if *self.listen.lock() == next {
             return Ok(false);
         }
@@ -95,7 +148,7 @@ impl LiveBackend {
         }
         let old = self.session();
         old.stop().await;
-        let session = match open_session(&self.app_data, downloads).await {
+        let session = match open_session(&self.app_data, downloads, &next).await {
             Ok(session) => session,
             Err(e) => {
                 self.listen.lock().alive = false;
@@ -234,6 +287,20 @@ impl LiveBackend {
         })
     }
 
+    /// Reads the info-dict `private` bit from a live torrent (F103 `seedPrivate`).
+    pub fn is_private(&self, infohash: &str) -> bool {
+        self.handle(infohash)
+            .ok()
+            .and_then(|handle| handle.with_metadata(|m| m.info.info().private).ok())
+            .unwrap_or(false)
+    }
+
+    /// Peers refused by the session blocklist this process (incoming + outgoing).
+    pub fn blocked_peers(&self) -> u64 {
+        let snap = self.session().stats_snapshot();
+        snap.counters.blocked_incoming + snap.counters.blocked_outgoing
+    }
+
     fn handle(&self, infohash: &str) -> Result<Handle, IpcError> {
         self.session().get(torrent_id(infohash)?).ok_or_else(|| {
             IpcError::new("not_found", format!("torrent `{infohash}` is not live"))
@@ -285,12 +352,23 @@ fn metadata_from_list_only(r: &ListOnlyResponse) -> TorrentMetadata {
     }
 }
 
-async fn open_session(app_data: &Path, downloads: &Downloads) -> Result<Arc<Session>, IpcError> {
+async fn open_session(
+    app_data: &Path,
+    downloads: &Downloads,
+    listen_cfg: &ListenCfg,
+) -> Result<Arc<Session>, IpcError> {
     let session_dir = app_data.join("session");
     std::fs::create_dir_all(&session_dir).map_err(io)?;
     let output = disk::incomplete_root(app_data);
     std::fs::create_dir_all(&output).map_err(io)?;
-    let listen_cfg = ListenCfg::from_downloads(downloads);
+    let blocklist_url = match &listen_cfg.blocklist {
+        Some(key) => Some(
+            url::Url::from_file_path(&key.path)
+                .map_err(|()| IpcError::new("bad_blocklist", "blocklist path is not absolute"))?
+                .to_string(),
+        ),
+        None => None,
+    };
     let opts = SessionOptions {
         persistence: Some(SessionPersistenceConfig::Json {
             folder: Some(session_dir),
@@ -305,7 +383,12 @@ async fn open_session(app_data: &Path, downloads: &Downloads) -> Result<Arc<Sess
             download_bps: kib_to_bps(downloads.limit_down_kbps),
             upload_bps: kib_to_bps(downloads.limit_up_kbps),
         },
-        bind_device_name: listen_cfg.bind,
+        bind_device_name: listen_cfg.bind.clone(),
+        connect: listen_cfg.proxy_url.clone().map(|proxy_url| ConnectionOptions {
+            proxy_url: Some(proxy_url),
+            ..Default::default()
+        }),
+        blocklist_url,
         ..Default::default()
     };
     Session::new_with_opts(output, opts)

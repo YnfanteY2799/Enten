@@ -1,0 +1,229 @@
+//! F93 VPN guard: bind to a chosen interface and pause transfers when it drops.
+
+use std::collections::HashSet;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde::Serialize;
+
+use crate::settings::Downloads;
+
+/// One network adapter for the Settings bind picker.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NetInterface {
+    pub name: String,
+    pub label: String,
+    pub up: bool,
+    pub vpn_likely: bool,
+}
+
+/// Snapshot returned by `net_guard_status`.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GuardStatus {
+    pub enabled: bool,
+    pub iface: Option<String>,
+    pub up: bool,
+    pub holding: bool,
+    pub since: i64,
+}
+
+/// In-memory guard. Tracks which torrents it paused so user Pause is preserved.
+#[derive(Debug, Default)]
+pub struct VpnGuard {
+    holding: bool,
+    since_ms: i64,
+    /// Torrent ids the guard paused (backend only; DB state left alone).
+    held_ids: HashSet<i64>,
+    last_iface: Option<String>,
+    last_up: bool,
+}
+
+impl VpnGuard {
+    pub fn status(&self, downloads: &Downloads) -> GuardStatus {
+        let iface = downloads
+            .bind_interface
+            .as_ref()
+            .filter(|name| !name.is_empty())
+            .cloned();
+        let enabled = downloads.kill_switch && iface.is_some();
+        GuardStatus {
+            enabled,
+            iface: iface.clone(),
+            up: self.last_up,
+            holding: self.holding,
+            since: if self.holding { self.since_ms } else { 0 },
+        }
+    }
+
+    pub fn is_holding(&self) -> bool {
+        self.holding
+    }
+
+    pub fn held_ids(&self) -> &HashSet<i64> {
+        &self.held_ids
+    }
+
+    pub fn remember_held(&mut self, id: i64) {
+        self.held_ids.insert(id);
+    }
+
+    pub fn forget_held(&mut self, id: i64) {
+        self.held_ids.remove(&id);
+    }
+
+    pub fn take_held(&mut self) -> HashSet<i64> {
+        std::mem::take(&mut self.held_ids)
+    }
+
+    /// Recomputes hold from settings + whether the bound interface is up.
+    /// Returns `Some(holding)` when the hold flag flipped.
+    pub fn observe(&mut self, downloads: &Downloads, iface_up: bool) -> Option<bool> {
+        let iface = downloads
+            .bind_interface
+            .as_ref()
+            .filter(|name| !name.is_empty())
+            .cloned();
+        self.last_iface = iface.clone();
+        self.last_up = iface_up;
+
+        let enabled = downloads.kill_switch && iface.is_some();
+        let should_hold = if !enabled {
+            false
+        } else if !iface_up {
+            // Missing or down: hold. `guardBlockStart` covers launch; runtime drops always hold.
+            true
+        } else {
+            false
+        };
+
+        if should_hold == self.holding {
+            return None;
+        }
+        self.holding = should_hold;
+        if should_hold {
+            self.since_ms = now_ms();
+        } else {
+            self.since_ms = 0;
+        }
+        Some(should_hold)
+    }
+}
+
+/// Lists adapters for the bind picker. `vpnLikely` is a name heuristic only.
+pub fn list_interfaces() -> Vec<NetInterface> {
+    match if_addrs::get_if_addrs() {
+        Ok(addrs) => {
+            let mut out: Vec<NetInterface> = Vec::new();
+            for iface in addrs {
+                if iface.is_loopback() {
+                    continue;
+                }
+                let name = iface.name.clone();
+                if out.iter().any(|row| row.name == name) {
+                    continue;
+                }
+                let vpn_likely = vpn_likely(&name);
+                out.push(NetInterface {
+                    label: name.clone(),
+                    name,
+                    up: true,
+                    vpn_likely,
+                });
+            }
+            out.sort_by(|a, b| a.name.to_ascii_lowercase().cmp(&b.name.to_ascii_lowercase()));
+            out
+        }
+        Err(_) => Vec::new(),
+    }
+}
+
+/// Whether the named interface is currently present (and thus "up" for the guard).
+pub fn interface_up(name: &str) -> bool {
+    if name.is_empty() {
+        return true;
+    }
+    if_addrs::get_if_addrs()
+        .map(|addrs| addrs.iter().any(|iface| iface.name == name))
+        .unwrap_or(false)
+}
+
+fn vpn_likely(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.starts_with("wg")
+        || lower.starts_with("tun")
+        || lower.starts_with("utun")
+        || lower.starts_with("ppp")
+        || lower.contains("wireguard")
+        || lower.contains("openvpn")
+        || lower.contains("tap")
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::num::NonZeroU32;
+
+    fn downloads(bind: Option<&str>, kill: bool) -> Downloads {
+        Downloads {
+            max_active: NonZeroU32::new(3).expect("3"),
+            seed_ratio: 1.0,
+            seed_hours: 48.0,
+            port: None,
+            upnp: true,
+            bind_interface: bind.map(str::to_owned),
+            limit_down_kbps: None,
+            limit_up_kbps: None,
+            kill_switch: kill,
+            guard_auto_resume: true,
+            guard_block_start: true,
+            stop_when_done: false,
+            seed_action: crate::settings::SeedAction::Pause,
+            seed_private: true,
+        }
+    }
+
+    #[test]
+    fn hold_when_bound_interface_drops() {
+        let mut guard = VpnGuard::default();
+        let cfg = downloads(Some("wg0"), true);
+        assert_eq!(guard.observe(&cfg, true), None);
+        assert!(!guard.is_holding());
+        assert_eq!(guard.observe(&cfg, false), Some(true));
+        assert!(guard.is_holding());
+        assert_eq!(guard.observe(&cfg, true), Some(false));
+        assert!(!guard.is_holding());
+    }
+
+    #[test]
+    fn kill_switch_off_never_holds() {
+        let mut guard = VpnGuard::default();
+        let cfg = downloads(Some("wg0"), false);
+        assert_eq!(guard.observe(&cfg, false), None);
+        assert!(!guard.is_holding());
+    }
+
+    #[test]
+    fn no_bind_never_holds() {
+        let mut guard = VpnGuard::default();
+        let cfg = downloads(None, true);
+        assert_eq!(guard.observe(&cfg, false), None);
+        assert!(!guard.is_holding());
+    }
+
+    #[test]
+    fn vpn_name_heuristic() {
+        assert!(vpn_likely("wg0"));
+        assert!(vpn_likely("tun0"));
+        assert!(vpn_likely("utun3"));
+        assert!(vpn_likely("Wintun TAP"));
+        assert!(!vpn_likely("Ethernet"));
+        assert!(!vpn_likely("Wi-Fi"));
+    }
+}

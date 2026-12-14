@@ -16,6 +16,7 @@ use tauri::Manager;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let mut builder = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init());
 
@@ -75,6 +76,18 @@ pub fn run() {
             commands::safety_evaluate,
             commands::safety_scan,
             commands::safety_events,
+            commands::net_interfaces,
+            commands::net_guard_status,
+            commands::blocklist_list,
+            commands::blocklist_add,
+            commands::blocklist_remove,
+            commands::blocklist_toggle,
+            commands::blocklist_refresh,
+            commands::blocklist_stats,
+            commands::proxy_test,
+            commands::proxy_set_password,
+            commands::power_status,
+            commands::disk_status,
         ])
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
@@ -92,16 +105,23 @@ pub fn run() {
             let hints = safety::ReleaseHints::new();
             let engine = sources::SourceEngine::with_hints(hints.clone())
                 .map_err(|e| std::io::Error::other(e.message))?;
+            // F100: apply saved proxy to source HTTP before any fetch.
+            let proxy_url =
+                tauri::async_runtime::block_on(engine::TorrentEngine::http_proxy_url(&loaded));
+            engine
+                .apply_proxy(proxy_url.as_deref())
+                .map_err(|e| std::io::Error::other(e.message))?;
             engine.start_health_loop(app.handle().clone(), db.clone());
             let torrent_engine = tauri::async_runtime::block_on(engine::TorrentEngine::new(
                 dir,
-                &loaded.downloads,
+                &loaded,
                 hints.clone(),
             ))
             .map_err(|e| std::io::Error::other(e.message))?;
             tauri::async_runtime::block_on(torrent_engine.reconcile(&db))
                 .map_err(|e| std::io::Error::other(e.message))?;
             torrent_engine.start_stats_loop(app.handle().clone(), db.clone());
+            torrent_engine.start_network_loops(app.handle().clone(), db.clone());
             torrent_engine.start_intake(app.handle().clone(), db.clone(), &loaded);
             app.manage(db);
             app.manage(settings);

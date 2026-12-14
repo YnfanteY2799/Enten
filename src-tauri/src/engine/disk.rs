@@ -1,9 +1,13 @@
 use std::path::{Path, PathBuf};
 
-use crate::error::IpcError;
+use serde::Serialize;
 
-/// Spec §8: warn when free space drops under 5 GB. We use 5 GiB as the floor.
-const MIN_FREE_BYTES: u64 = 5 * 1024 * 1024 * 1024;
+use crate::error::IpcError;
+use crate::settings::Storage;
+
+/// Spec F102 / D-57: default reserve is 15 GB (configurable 5–500, step 5).
+const DEFAULT_RESERVE_GB: u32 = 15;
+const GIB: u64 = 1024 * 1024 * 1024;
 
 /// Root for in-progress downloads: `<app_data>/incomplete`.
 pub fn incomplete_root(app_data: &Path) -> PathBuf {
@@ -44,25 +48,61 @@ pub fn free_space(path: &Path) -> Result<u64, IpcError> {
     fs4::available_space(path).map_err(io)
 }
 
-/// A download may start only if the volume keeps the 5 GiB floor **and** can
-/// hold what the selected files need. `free < floor || free < needed` → low disk.
-pub fn disk_ok(free_bytes: u64, needed_bytes: u64) -> bool {
-    free_bytes >= MIN_FREE_BYTES && free_bytes >= needed_bytes
+pub fn reserve_bytes(storage: &Storage) -> u64 {
+    u64::from(Storage::clamp_reserve(storage.reserve_gb)) * GIB
 }
 
-/// Returns `low_disk` when the volume under `path` cannot take `needed_bytes`.
-pub fn check_space(path: &Path, needed_bytes: i64) -> Result<(), IpcError> {
+/// A download may start only if the volume keeps the reserve **and** can hold
+/// what the selected files need: `free - needed >= reserve`.
+pub fn disk_ok(free_bytes: u64, needed_bytes: u64, reserve: u64) -> bool {
+    free_bytes.saturating_sub(needed_bytes) >= reserve && free_bytes >= needed_bytes
+}
+
+/// Returns `disk_reserve` when the volume under `path` cannot take `needed_bytes`
+/// while keeping `storage.reserveGb` free.
+pub fn check_space(path: &Path, needed_bytes: i64, storage: &Storage) -> Result<(), IpcError> {
     let free = free_space(path)?;
     let needed = needed_bytes.max(0) as u64;
-    if disk_ok(free, needed) {
+    let reserve = reserve_bytes(storage);
+    if disk_ok(free, needed, reserve) {
         return Ok(());
     }
-    Err(IpcError::new(
-        "low_disk",
-        format!(
-            "need {needed} bytes with a {MIN_FREE_BYTES}-byte floor, but only {free} bytes are free"
+    let free_gb = free as f64 / GIB as f64;
+    let need_gb = (needed + reserve) as f64 / GIB as f64;
+    Err(IpcError {
+        code: "disk_reserve".into(),
+        message: format!(
+            "need {need_gb:.1} GB free (incl. {} GB reserve), but only {free_gb:.1} GB are free",
+            storage.reserve_gb
         ),
-    ))
+        details: Some(serde_json::json!({
+            "needGb": need_gb,
+            "freeGb": free_gb,
+            "reserveGb": storage.reserve_gb,
+        })),
+    })
+}
+
+/// F21 alert floor (separate from the hard reserve).
+pub fn below_alert(free_bytes: u64, storage: &Storage) -> bool {
+    free_bytes < u64::from(storage.alert_below_gb) * GIB
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiskStatus {
+    pub free_gb: f64,
+    pub reserve_gb: u32,
+    pub waiting: Vec<i64>,
+}
+
+pub fn status(path: &Path, storage: &Storage, waiting: Vec<i64>) -> Result<DiskStatus, IpcError> {
+    let free = free_space(path)?;
+    Ok(DiskStatus {
+        free_gb: free as f64 / GIB as f64,
+        reserve_gb: Storage::clamp_reserve(storage.reserve_gb),
+        waiting,
+    })
 }
 
 /// Moves a finished torrent's folder from quarantine (or `.incomplete`) to the completed staging
@@ -99,21 +139,26 @@ fn io(e: std::io::Error) -> IpcError {
 mod tests {
     use super::*;
 
-    const GIB: u64 = 1024 * 1024 * 1024;
+    #[test]
+    fn rejects_under_the_reserve() {
+        // 20 GiB free, 10 GiB torrent, 15 GiB reserve → 20 - 10 = 10 < 15.
+        assert!(!disk_ok(20 * GIB, 10 * GIB, 15 * GIB));
+    }
 
     #[test]
-    fn rejects_under_the_floor() {
-        // Plenty for the torrent, but under the 5 GiB headroom floor.
-        assert!(!disk_ok(2 * GIB, 100 * 1024));
+    fn accepts_with_reserve_and_room() {
+        assert!(disk_ok(50 * GIB, 10 * GIB, 15 * GIB));
     }
 
     #[test]
     fn rejects_when_too_small_for_the_torrent() {
-        assert!(!disk_ok(10 * GIB, 20 * GIB));
+        assert!(!disk_ok(10 * GIB, 20 * GIB, DEFAULT_RESERVE_GB as u64 * GIB));
     }
 
     #[test]
-    fn accepts_with_headroom_and_room_for_the_torrent() {
-        assert!(disk_ok(50 * GIB, 20 * GIB));
+    fn clamp_reserve_steps() {
+        assert_eq!(Storage::clamp_reserve(7), 5);
+        assert_eq!(Storage::clamp_reserve(16), 15);
+        assert_eq!(Storage::clamp_reserve(600), 500);
     }
 }

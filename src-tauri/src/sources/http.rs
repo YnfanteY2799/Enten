@@ -16,7 +16,8 @@ const CACHE_MAX_ENTRIES: usize = 256;
 
 #[derive(Clone)]
 pub struct SourceHttp {
-    client: Client,
+    /// Swappable so F100 can change the proxy without rebuilding rate/ETag caches.
+    client: Arc<Mutex<Client>>,
     next_ok: Arc<Mutex<HashMap<String, Instant>>>,
     cache: Arc<Mutex<HashMap<String, Cached>>>,
     /// Test hook: exact URL → canned response (skips live HTTP).
@@ -44,19 +45,24 @@ enum Fixture {
 
 impl SourceHttp {
     pub fn new() -> Result<Self, IpcError> {
-        // Manual redirects in `get` so every hop is allowlist + scheme checked.
-        let client = Client::builder()
-            .user_agent("Enten/0.1 (local; +https://enten.app)")
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .map_err(|e| IpcError::new("http", e.to_string()))?;
+        Self::with_proxy_url(None)
+    }
+
+    /// Builds a client; when `proxy_url` is set (socks5 / socks5h / http), all source traffic uses it.
+    pub fn with_proxy_url(proxy_url: Option<&str>) -> Result<Self, IpcError> {
         Ok(Self {
-            client,
+            client: Arc::new(Mutex::new(build_client(proxy_url)?)),
             next_ok: Arc::new(Mutex::new(HashMap::new())),
             cache: Arc::new(Mutex::new(HashMap::new())),
             #[cfg(test)]
             fixtures: Arc::new(Mutex::new(HashMap::new())),
         })
+    }
+
+    /// Swaps the HTTP client for a new proxy (F100). Rate limits and ETag cache stay.
+    pub fn apply_proxy(&self, proxy_url: Option<&str>) -> Result<(), IpcError> {
+        *self.client.lock() = build_client(proxy_url)?;
+        Ok(())
     }
 
     #[cfg(test)]
@@ -137,6 +143,7 @@ impl SourceHttp {
             attempt += 1;
             let mut req = self
                 .client
+                .lock()
                 .get(&current)
                 .timeout(Duration::from_millis(timeout_ms.max(1)));
             if let Some(ref tag) = etag {
@@ -332,6 +339,21 @@ async fn read_body_capped(mut resp: reqwest::Response) -> Result<Vec<u8>, IpcErr
         body.extend_from_slice(&chunk);
     }
     Ok(body)
+}
+
+fn build_client(proxy_url: Option<&str>) -> Result<Client, IpcError> {
+    // Manual redirects in `get` so every hop is allowlist + scheme checked.
+    let mut builder = Client::builder()
+        .user_agent("Enten/0.1 (local; +https://enten.app)")
+        .redirect(reqwest::redirect::Policy::none());
+    if let Some(url) = proxy_url.filter(|u| !u.is_empty()) {
+        let proxy =
+            reqwest::Proxy::all(url).map_err(|e| IpcError::new("proxy_failed", e.to_string()))?;
+        builder = builder.proxy(proxy);
+    }
+    builder
+        .build()
+        .map_err(|e| IpcError::new("http", e.to_string()))
 }
 
 fn redact_reqwest(err: reqwest::Error) -> String {

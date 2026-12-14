@@ -223,7 +223,8 @@ pub async fn count_active(db: &Db) -> Result<u32, IpcError> {
 pub async fn next_queued(db: &Db) -> Result<Option<Torrent>, IpcError> {
     let row = sqlx::query(
         "SELECT id, infohash, name, state, save_path, queue_pos, size_bytes, done_bytes, error, added_at, completed_at \
-         FROM torrents WHERE state = 'queued' ORDER BY queue_pos ASC, id ASC LIMIT 1",
+         FROM torrents WHERE state = 'queued' AND COALESCE(error, '') <> 'waiting_space' \
+         ORDER BY queue_pos ASC, id ASC LIMIT 1",
     )
     .fetch_optional(&db.reader)
     .await
@@ -236,6 +237,25 @@ pub async fn next_queued(db: &Db) -> Result<Option<Torrent>, IpcError> {
         }
         None => Ok(None),
     }
+}
+
+/// Queued rows parked by the disk reserve: `(id, bytes still to download)`.
+pub async fn waiting_space(db: &Db) -> Result<Vec<(i64, i64)>, IpcError> {
+    let rows = sqlx::query(
+        "SELECT id, COALESCE(size_bytes, 0) - done_bytes AS remaining FROM torrents \
+         WHERE state = 'queued' AND error = 'waiting_space' ORDER BY queue_pos ASC, id ASC",
+    )
+    .fetch_all(&db.reader)
+    .await
+    .map_err(db_err)?;
+    let mut out = Vec::with_capacity(rows.len());
+    for row in rows {
+        out.push((
+            row.try_get("id").map_err(db_err)?,
+            row.try_get("remaining").map_err(db_err)?,
+        ));
+    }
+    Ok(out)
 }
 
 /// Next free slot at the back of the queue.
@@ -352,6 +372,39 @@ pub async fn set_completed(db: &Db, id: i64, done_bytes: i64) -> Result<(), IpcE
     })
     .await
     .map_err(db_err)
+}
+
+/// A finished, staged torrent that keeps sharing from `save_path`. `completed_at` starts the
+/// `seedHours` clock.
+pub async fn set_seeding(db: &Db, id: i64, done_bytes: i64, save_path: &str) -> Result<(), IpcError> {
+    let now = now_ms();
+    let save_path = save_path.to_string();
+    db.write(Priority::User, move |conn| {
+        Box::pin(async move {
+            sqlx::query(
+                "UPDATE torrents SET state = 'seeding', queue_pos = NULL, error = NULL, done_bytes = ?1, completed_at = ?2, save_path = ?3 WHERE id = ?4",
+            )
+            .bind(done_bytes)
+            .bind(now)
+            .bind(save_path)
+            .bind(id)
+            .execute(&mut *conn)
+            .await?;
+            Ok(())
+        })
+    })
+    .await
+    .map_err(db_err)
+}
+
+/// The magnet a torrent was added with. `None` for a `.torrent` add.
+pub async fn magnet(db: &Db, id: i64) -> Result<Option<String>, IpcError> {
+    let row = sqlx::query("SELECT magnet FROM torrents WHERE id = ?1")
+        .bind(id)
+        .fetch_one(&db.reader)
+        .await
+        .map_err(db_err)?;
+    row.try_get("magnet").map_err(db_err)
 }
 
 /// Marks exactly the given indices selected, everything else deselected.
