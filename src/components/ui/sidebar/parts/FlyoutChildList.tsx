@@ -1,4 +1,3 @@
-import { CaretRightIcon } from "@phosphor-icons/react";
 import { cn } from "@/utils/functions/helpers.ts";
 import { AnimatePresence } from "motion/react";
 import { pathForId } from "../utils/utils.ts";
@@ -49,7 +48,6 @@ export default function FlyoutChildList({ kids, activeChildId, onPick }: FlyoutC
 							<AnimatePresence>{child.badge}</AnimatePresence>
 						</span>
 						<span className="min-w-0 flex-1 truncate">{child.label}</span>
-						{child.id === activeChildId && <CaretRightIcon weight="bold" className="size-3 shrink-0 text-primary" />}
 					</Link>
 				</FlyoutRow>
 			))}

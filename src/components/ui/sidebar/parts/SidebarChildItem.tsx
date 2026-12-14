@@ -1,6 +1,5 @@
 import { cloneElement, isValidElement, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
 import { CHILD_ITEM, CHILD_ITEM_HOVER, FOCUS_RING, NAV_ICON } from "../utils/chrome.ts";
-import { CaretRightIcon } from "@phosphor-icons/react";
 import { cn } from "@/utils/functions/helpers.ts";
 import { AnimatePresence } from "motion/react";
 import { pathForId } from "../utils/utils.ts";
@@ -18,7 +17,7 @@ type SidebarChildItemProps = {
 };
 
 /**
- * One child row under an expanded nav item: small icon, label, and a chevron when active.
+ * One child row under an expanded nav item: small icon and label.
  * The active pill is the group's hashira wash, measured onto this row.
  *
  * @example
@@ -49,7 +48,6 @@ export default function SidebarChildItem({ child, active, tabIndex, itemRef, onF
 					<AnimatePresence>{badge}</AnimatePresence>
 				</span>
 				<span className="min-w-0 flex-1 truncate">{child.label}</span>
-				{active && <CaretRightIcon weight="bold" className="size-3 shrink-0 text-primary" />}
 			</MotionLink>
 		</li>
 	);
