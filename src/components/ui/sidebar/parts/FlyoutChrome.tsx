@@ -4,19 +4,27 @@ import { EASE_OUT, FLYOUT_ROW } from "../utils/motion.ts";
 import { m, type Variants } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
 import FlyoutBody from "./FlyoutBody.tsx";
+import FlyoutChildList from "./FlyoutChildList.tsx";
 
 import type { SceneTheme } from "../../animated/backgrounds/seasonal/utils/types.ts";
 import type { SidebarData, SidebarItemDef } from "../utils/utils.ts";
 import type { ReactNode } from "react";
 
-type FlyoutChromeProps = { item: SidebarItemDef; data: SidebarData; season: SceneTheme | null };
+type FlyoutChromeProps = {
+	item: SidebarItemDef;
+	data: SidebarData;
+	season: SceneTheme | null;
+	activeChildId?: string;
+	/** A child link was picked. */
+	onPick: () => void;
+};
 
 const HEADER: Variants = { hidden: { opacity: 0 }, show: { opacity: 1, transition: { duration: FLYOUT_ROW.duration, ease: EASE_OUT } } };
 
 /**
  * The Enten face of a rail flyout: icon tile, Mincho title with its kanji, a
  * one-line meaning or live summary, an ink rule with the season stamp, then the
- * item's flyout slot rows. A large kanji sits behind it all as a watermark.
+ * item's flyout slot rows, or its children when it has no slot. A large kanji sits behind it all as a watermark.
  *
  * Trap: the header and rows read `hidden` / `show` from the keyed wrapper in
  * `RailFlyout`; they never animate on their own.
@@ -26,7 +34,7 @@ const HEADER: Variants = { hidden: { opacity: 0 }, show: { opacity: 1, transitio
  * <FlyoutChrome item={flyout.item} data={data} season={season} />
  * ```
  */
-export default function FlyoutChrome({ item, data, season }: FlyoutChromeProps): ReactNode {
+export default function FlyoutChrome({ item, data, season, activeChildId, onPick }: FlyoutChromeProps): ReactNode {
 	// Hooks
 	const schedule = useScheduleNow();
 
@@ -35,6 +43,7 @@ export default function FlyoutChrome({ item, data, season }: FlyoutChromeProps):
 	const kanji = flyoutKanji(item);
 	const slot = item.flyout;
 	const showSchedule = slot?.schedule === true;
+	const kids = slot === undefined ? (item.children ?? []) : [];
 
 	return (
 		<div className="relative isolate">
@@ -68,14 +77,18 @@ export default function FlyoutChrome({ item, data, season }: FlyoutChromeProps):
 					{showSchedule && <p className={cn("mt-0.5 text-[11px] leading-snug font-medium", schedule.toneClass)}>{schedule.label}</p>}
 				</div>
 			</m.header>
-			{slot !== undefined && (
+			{(slot !== undefined || kids.length > 0) && (
 				<>
 					<div aria-hidden className="flex items-center gap-2 px-3.5">
 						<span className="h-px flex-1 bg-[linear-gradient(90deg,color-mix(in_oklab,var(--primary)_55%,transparent),transparent)]" />
 						{season !== null && <span className="font-heading text-[10px] leading-none tracking-[0.2em] text-muted-foreground/70">{season.labelJa}</span>}
 					</div>
 					<div className="px-2 pt-1.5 pb-2.5">
-						<FlyoutBody slot={slot} item={item} data={data} />
+						{slot !== undefined ? (
+							<FlyoutBody slot={slot} item={item} data={data} />
+						) : (
+							<FlyoutChildList kids={kids} activeChildId={activeChildId} onPick={onPick} />
+						)}
 					</div>
 				</>
 			)}

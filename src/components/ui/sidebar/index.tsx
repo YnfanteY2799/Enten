@@ -188,6 +188,8 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 						<RailFlyout
 							data={data}
 							items={items}
+							activeChildId={activeChildId}
+							onPick={(): void => rail.closeFlyout(0)}
 							season={season}
 							onEnter={rail.cancelTimers}
 							instant={rail.flyoutInstant}

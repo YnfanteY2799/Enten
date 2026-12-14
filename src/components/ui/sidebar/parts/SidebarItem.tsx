@@ -1,5 +1,5 @@
 import { cloneElement, isValidElement, useRef, useState, type PointerEvent, type ReactElement, type ReactNode } from "react";
-import { FOCUS_RING, NAV_ITEM, NAV_ITEM_TILE, tapProp } from "../utils/chrome.ts";
+import { FOCUS_RING, NAV_ITEM, NAV_ITEM_TILE, RAIL_CHILD_DOT, tapProp } from "../utils/chrome.ts";
 import { useCollapseChrome } from "../utils/useCollapseMotion.ts";
 import SidebarItemLabel from "./SidebarItemLabel.tsx";
 import SidebarItemWash from "./SidebarItemWash.tsx";
@@ -111,6 +111,7 @@ export default function SidebarItem(props: SidebarItemProps): ReactNode {
 		>
 			<SidebarItemWash active={active} washOn={washOn} reduce={reduce} sheenRef={sheenRef} />
 			<SidebarItemIcon icon={item.icon} active={active} badge={badge} />
+			{collapsed && trailing && <span aria-hidden className={RAIL_CHILD_DOT} />}
 			<SidebarItemLabel chrome={label as MotionStyle} collapsed={collapsed} text={item.label} hint={item.hint} dense={dense} trailing={trailing} />
 		</MotionLink>
 	);

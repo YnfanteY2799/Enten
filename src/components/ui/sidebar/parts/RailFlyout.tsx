@@ -19,6 +19,10 @@ type RailFlyoutProps = {
 	data: SidebarData;
 	/** Nav items; their flyout slot bodies are fetched as soon as the rail mounts. */
 	items: ReadonlyArray<SidebarItemDef>;
+	/** Highlighted in a child list. */
+	activeChildId?: string;
+	/** A child link in the card was picked. */
+	onPick: () => void;
 	onEnter: () => void;
 	flyout: FlyoutState;
 	onLeave: () => void;
@@ -39,10 +43,10 @@ type RailFlyoutProps = {
  *
  * @example
  * ```tsx
- * <RailFlyout flyout={flyout} items={items} data={data} season={season} instant={flyoutInstant} onEnter={cancelTimers} onLeave={(): void => closeFlyout(80)} />
+ * <RailFlyout flyout={flyout} items={items} onPick={close} data={data} season={season} instant={flyoutInstant} onEnter={cancelTimers} onLeave={(): void => closeFlyout(80)} />
  * ```
  */
-export default function RailFlyout({ flyout, items, data, season, instant = false, onEnter, onLeave }: RailFlyoutProps): ReactNode {
+export default function RailFlyout({ flyout, items, activeChildId, onPick, data, season, instant = false, onEnter, onLeave }: RailFlyoutProps): ReactNode {
 	// Hooks
 	const calm = Boolean(useReducedMotion()) || instant;
 
@@ -76,7 +80,7 @@ export default function RailFlyout({ flyout, items, data, season, instant = fals
 				>
 					<m.div layout={calm ? false : "position"}>
 						<m.div key={flyout.item.id} initial="hidden" animate="show">
-							<FlyoutChrome item={flyout.item} data={data} season={season} />
+							<FlyoutChrome item={flyout.item} data={data} season={season} activeChildId={activeChildId} onPick={onPick} />
 						</m.div>
 					</m.div>
 				</m.div>

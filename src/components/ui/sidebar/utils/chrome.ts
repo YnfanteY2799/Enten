@@ -73,6 +73,9 @@ export const NAV_ITEM = "relative z-[1] flex h-11 w-full items-center gap-3 roun
 /** Child row; its height must match `CHILD_ROW.height` in navTree.ts. The 40px left padding clears the tree connector. */
 export const CHILD_ITEM = "relative z-[1] flex h-9 w-full items-center gap-2.5 rounded-[0.625rem] border-0 bg-transparent pr-3 pl-10 text-[13px] font-medium";
 
+/** Rail tile hint that the item has children (listed in its flyout or the expanded sidebar). */
+export const RAIL_CHILD_DOT = "pointer-events-none absolute bottom-1 left-1/2 size-1 -translate-x-1/2 rounded-full bg-current opacity-45";
+
 export const CHILD_ITEM_HOVER = "hover:bg-[color-mix(in_oklab,var(--foreground)_3.5%,transparent)] hover:text-foreground";
 
 /** Active row fill, shared by the hashira wash and the collapsed Home tile. */
