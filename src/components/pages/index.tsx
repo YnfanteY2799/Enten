@@ -1,3 +1,7 @@
+import MainAppProvider from "@/components/providers/MainAppProvider/index.tsx";
+import { FLYOUT_SLOTS } from "@/components/ui/sidebar/utils/flyoutSlots.ts";
+import NavBadge from "@/components/ui/sidebar/parts/NavBadge.tsx";
+import { lazy } from "react";
 import {
 	BooksIcon,
 	HouseIcon,
@@ -5,30 +9,33 @@ import {
 	ChartBarIcon,
 	BellSimpleIcon,
 	MusicNotesIcon,
-	TrayArrowDownIcon,
 	CalendarDotsIcon,
 	DeviceMobileIcon,
+	TrayArrowDownIcon,
 	DownloadSimpleIcon,
 	PlugsConnectedIcon,
 	ArrowsClockwiseIcon,
 	MagnifyingGlassIcon,
 	ClockCounterClockwiseIcon,
 } from "@phosphor-icons/react";
-import MainAppProvider from "@/components/providers/MainAppProvider/index.tsx";
-import { FLYOUT_SLOTS } from "@/components/ui/sidebar/utils/flyoutSlots.ts";
-import NavBadge from "@/components/ui/sidebar/parts/NavBadge.tsx";
-import { lazy } from "react";
 
 import type { NavItemDef } from "@/components/ui/sidebar/utils/utils.ts";
 import type { RouteObject } from "react-router";
 
 /* Imports Pages */
 
+const StadisticsPage = lazy(() => import("./Stadistics/index.tsx"));
+const DownloadsPage = lazy(() => import("./Downloads/index.tsx"));
+const FollowingPage = lazy(() => import("./Following/index.tsx"));
 const SettingsPage = lazy(() => import("./Settings/index.tsx"));
+const CalendarPage = lazy(() => import("./Calendar/index.tsx"));
 const SourcesPage = lazy(() => import("./Sources/index.tsx"));
-const SplashPage = lazy(() => import("./Splash/index.tsx"));
-const SetupPage = lazy(() => import("./Setup/index.tsx"));
+const LibraryPage = lazy(() => import("./Library/index.tsx"));
+const HistoryPage = lazy(() => import("./History/index.tsx"));
 const HomeRoute = lazy(() => import("./Home/HomeRoute.tsx"));
+const SplashPage = lazy(() => import("./Splash/index.tsx"));
+const SearchPage = lazy(() => import("./Search/index.tsx"));
+const SetupPage = lazy(() => import("./Setup/index.tsx"));
 
 /* Imports Pages */
 
@@ -41,13 +48,21 @@ const HomeRoute = lazy(() => import("./Home/HomeRoute.tsx"));
 const APP_NAV: ReadonlyArray<NavItemDef> = [
 	{ id: "home", kanji: "家", label: "Home", icon: HouseIcon, group: "main", description: "Pick up where you left off and see what's new from Following." },
 	{ id: "search", kanji: "探す", label: "Search", icon: MagnifyingGlassIcon, group: "main", flyout: FLYOUT_SLOTS.search },
-	{ id: "library", kanji: "書庫", label: "Library", icon: BooksIcon, group: "main", flyout: FLYOUT_SLOTS.library },
 	{
-		id: "downloads",
+		id: "library",
+		kanji: "書庫",
+		group: "main",
+		icon: BooksIcon,
+		label: "Library",
+		flyout: FLYOUT_SLOTS.library,
+		children: [{ id: "library-collections", to: "/Library/Collections", label: "Collections", icon: MagnifyingGlassIcon }],
+	},
+	{
 		kanji: "転送",
+		group: "main",
+		id: "downloads",
 		label: "Downloads",
 		icon: DownloadSimpleIcon,
-		group: "main",
 		flyout: FLYOUT_SLOTS.downloads,
 		badge: (data) => (data.transfers.length > 0 ? <NavBadge n={data.transfers.length} /> : undefined),
 	},
@@ -58,21 +73,21 @@ const APP_NAV: ReadonlyArray<NavItemDef> = [
 	{ id: "foryou", kanji: "推薦", label: "For you", icon: SparkleIcon, group: "more", description: "Local picks, each with the reason it was picked." },
 	{ id: "music", kanji: "音楽", label: "Music", icon: MusicNotesIcon, group: "more", description: "Openings, endings and your playlists." },
 	{
+		hint: "源",
 		id: "sources",
 		label: "Sources",
-		hint: "源",
-		icon: PlugsConnectedIcon,
 		group: "connections",
+		icon: PlugsConnectedIcon,
 		flyout: FLYOUT_SLOTS.sources,
 		badge: (data) => (data.sources.some((source) => source.health === "failing") ? <NavBadge n={1} tone="dot" /> : undefined),
 	},
 	{
 		id: "sync",
-		label: "Sync",
 		hint: "同期",
-		icon: ArrowsClockwiseIcon,
+		label: "Sync",
 		group: "connections",
 		flyout: FLYOUT_SLOTS.sync,
+		icon: ArrowsClockwiseIcon,
 		badge: (data) => (data.sync.conflicts > 0 ? <NavBadge n={data.sync.conflicts} tone="warn" /> : undefined),
 	},
 	{ id: "import", label: "Import", hint: "移入", icon: TrayArrowDownIcon, group: "connections", description: "Bring in a Mihon backup or a tracker list." },
@@ -86,8 +101,15 @@ export const TOTAL_APP_ROUTES: Array<RouteObject> = [
 		element: <MainAppProvider nav={APP_NAV} />,
 		children: [
 			{ path: "/", element: <HomeRoute /> },
+			{ path: "/Search", element: <SearchPage /> },
 			{ path: "/Sources", element: <SourcesPage /> },
+			{ path: "/Library", element: <LibraryPage /> },
+			{ path: "/History", element: <HistoryPage /> },
+			{ path: "/Stats", element: <StadisticsPage /> },
 			{ path: "/Settings", element: <SettingsPage /> },
+			{ path: "/Calendar", element: <CalendarPage /> },
+			{ path: "/Following", element: <FollowingPage /> },
+			{ path: "/Downloads", element: <DownloadsPage /> },
 		],
 	},
 ];
