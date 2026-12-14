@@ -76,6 +76,15 @@ pub struct Settings {
     pub spoilers: Map<String, Value>,
     #[serde(default)]
     pub stats: Map<String, Value>,
+    /// F114 / F159 — view, cardStyle, etc. Untyped until those panes land.
+    #[serde(default)]
+    pub library: Map<String, Value>,
+    /// F116 / F159.
+    #[serde(default)]
+    pub following: Map<String, Value>,
+    /// F157 / F159.
+    #[serde(default)]
+    pub favorites: Map<String, Value>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -90,6 +99,18 @@ pub enum Mode {
 pub struct Theme {
     pub base: ThemeBase,
     pub palette: Palette,
+    /// F113 / F159 — blur strength when blur effects are on.
+    #[serde(default)]
+    pub blur_level: BlurLevel,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum BlurLevel {
+    Small,
+    Medium,
+    #[default]
+    High,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -524,7 +545,7 @@ fn defaults(folders: &Folders) -> Value {
         "schema": 1,
         "setupDone": false,
         "mode": "anime",
-        "theme": { "base": "system", "palette": "shu" },
+        "theme": { "base": "system", "palette": "shu", "blurLevel": "high" },
         "sidebar": "expanded",
         "locale": "en",
         "folders": folders,
@@ -566,7 +587,10 @@ fn defaults(folders: &Folders) -> Value {
         "security": {},
         "sourceAudit": {},
         "spoilers": {},
-        "stats": {}
+        "stats": {},
+        "library": {},
+        "following": {},
+        "favorites": {}
     })
 }
 
