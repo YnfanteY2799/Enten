@@ -1,16 +1,15 @@
+import { startTransfersSync, toTransfers, useTransfersStore } from "@/stores/transfersStore.ts";
+import { useEffect, useMemo } from "react";
+
 import type { SidebarData } from "@/components/ui/sidebar/utils/utils.ts";
 
 /**
- * Placeholder queue + rail-preview data for the shell.
+ * Placeholder rail-preview data for the shell (following, library, sources, sync).
  *
- * Swap the body for Tauri IPC (`downloads.list`, source health, sync status)
- * when those commands exist. The returned object is stable; do not mutate it.
+ * Swap the body for Tauri IPC (source health, sync status) when those commands exist.
+ * Transfers are not part of it any more: they come from the engine (`transfersStore`).
  */
-const PLACEHOLDER: SidebarData = {
-	transfers: [
-		{ id: "t1", title: "Frieren — S2E04", label: "340 MB of 1.2 GB", pct: 28, speed: 4.2, state: "downloading" },
-		{ id: "t2", title: "Dandadan — S2E01", label: "Queued", pct: 0, speed: 0, state: "queued" },
-	],
+const PLACEHOLDER: Omit<SidebarData, "transfers"> = {
 	following: [
 		{ id: "f1", title: "Frieren: Beyond Journey's End", meta: "S2E04", isNew: true },
 		{ id: "f2", title: "Dandadan", meta: "S2E01", isNew: true },
@@ -28,7 +27,17 @@ const PLACEHOLDER: SidebarData = {
 	sync: { connected: ["AniList"], conflicts: 1, lastSync: "2h ago" },
 };
 
-/** Queue and flyout preview data for the sidebar. Replace with IPC later. */
+/** Queue and flyout preview data for the sidebar. Transfers follow the engine; the rest is still placeholder. */
 export default function useTransfers(): SidebarData {
-	return PLACEHOLDER;
+	// Hooks
+	const torrents = useTransfersStore((state) => state.torrents);
+	const stats = useTransfersStore((state) => state.stats);
+
+	// Effects
+	useEffect(startTransfersSync, []);
+
+	// Memoized Constants
+	const transfers = useMemo(() => toTransfers(torrents, stats), [torrents, stats]);
+
+	return useMemo(() => ({ ...PLACEHOLDER, transfers }), [transfers]);
 }
