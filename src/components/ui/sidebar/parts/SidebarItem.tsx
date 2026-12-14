@@ -110,7 +110,7 @@ export default function SidebarItem(props: SidebarItemProps): ReactNode {
 			{...enter}
 		>
 			<SidebarItemWash active={active} washOn={washOn} reduce={reduce} sheenRef={sheenRef} />
-			<SidebarItemIcon icon={item.icon} active={active} badge={badge} />
+			<SidebarItemIcon icon={item.icon} icon3d={item.icon3d} collapsed={collapsed} active={active} badge={badge} />
 			{collapsed && trailing && <span aria-hidden className={RAIL_CHILD_DOT} />}
 			<SidebarItemLabel chrome={label as MotionStyle} collapsed={collapsed} text={item.label} hint={item.hint} dense={dense} trailing={trailing} />
 		</MotionLink>

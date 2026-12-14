@@ -56,6 +56,9 @@ export type SidebarItemDef = {
 
 	icon: NavIcon;
 
+	/** Optional 3D icon for the collapsed rail tile: an image source or a component. Falls back to `icon`. */
+	icon3d?: ComponentType<{ className?: string }> | string;
+
 	/** Child rows, shown under the item in the expanded sidebar. */
 	children?: ReadonlyArray<SidebarChildDef>;
 };
