@@ -5,8 +5,6 @@ use serde::Serialize;
 use crate::error::IpcError;
 use crate::settings::Storage;
 
-/// Spec F102 / D-57: default reserve is 15 GB (configurable 5–500, step 5).
-const DEFAULT_RESERVE_GB: u32 = 15;
 const GIB: u64 = 1024 * 1024 * 1024;
 
 /// Root for in-progress downloads: `<app_data>/incomplete`.
@@ -139,15 +137,18 @@ fn io(e: std::io::Error) -> IpcError {
 mod tests {
     use super::*;
 
+    /// Spec F102 / D-57: default reserve is 15 GB (configurable 5–500, step 5).
+    const DEFAULT_RESERVE_GB: u32 = 15;
+
     #[test]
     fn rejects_under_the_reserve() {
         // 20 GiB free, 10 GiB torrent, 15 GiB reserve → 20 - 10 = 10 < 15.
-        assert!(!disk_ok(20 * GIB, 10 * GIB, 15 * GIB));
+        assert!(!disk_ok(20 * GIB, 10 * GIB, DEFAULT_RESERVE_GB as u64 * GIB));
     }
 
     #[test]
     fn accepts_with_reserve_and_room() {
-        assert!(disk_ok(50 * GIB, 10 * GIB, 15 * GIB));
+        assert!(disk_ok(50 * GIB, 10 * GIB, DEFAULT_RESERVE_GB as u64 * GIB));
     }
 
     #[test]
