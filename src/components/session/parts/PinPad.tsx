@@ -1,8 +1,8 @@
 import { EASE_OUT } from "@/components/ui/sidebar/utils/motion.ts";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useEffect, useEffectEvent, useState } from "react";
 import { BackspaceIcon } from "@phosphor-icons/react";
 import { cn } from "@/utils/functions/helpers.ts";
-import { m } from "motion/react";
 
 import type { ReactNode } from "react";
 
@@ -18,12 +18,14 @@ type PinPadProps = {
 
 const KEYS: ReadonlyArray<string> = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫"];
 const LENGTH = 4;
+const SPRING = { type: "spring", duration: 0.32, bounce: 0 } as const;
+const TAP = { type: "spring", duration: 0.22, bounce: 0 } as const;
 
 /**
  * Four-dot PIN pad: number keys or the keyboard, a short shake on a wrong PIN.
  * Used by the lock screen and Setup's Lock step.
  *
- * Trap: the check runs 160ms after the fourth digit so the last dot is seen filling.
+ * Trap: the check runs 180ms after the fourth digit so the last dot is seen filling.
  *
  * @example
  * ```tsx
@@ -35,17 +37,30 @@ export default function PinPad({ label, hint, wrongLabel = "That's not it. Try a
 	const [pin, setPin] = useState<string>("");
 	const [busy, setBusy] = useState<boolean>(false);
 	const [wrong, setWrong] = useState<boolean>(false);
+	const [flashKey, setFlashKey] = useState<string | null>(null);
+
+	// Hooks
+	const reduce = Boolean(useReducedMotion());
 
 	// Memoized Functions
 	const onKeyPress = useEffectEvent((key: string): void => press(key));
 
 	// Constants
 	const big = size === "md";
+	const filled = pin.length;
+	const complete = filled === LENGTH;
 
 	// Functions
+	function flash(key: string): void {
+		if (reduce) return;
+		setFlashKey(key);
+		window.setTimeout((): void => setFlashKey((cur) => (cur === key ? null : cur)), 140);
+	}
+
 	function press(key: string): void {
 		if (busy) return;
 		setWrong(false);
+		flash(key);
 		if (key === "⌫") {
 			setPin((prev) => prev.slice(0, -1));
 			return;
@@ -56,11 +71,19 @@ export default function PinPad({ label, hint, wrongLabel = "That's not it. Try a
 		setBusy(true);
 		window.setTimeout((): void => {
 			void Promise.resolve(onDone(next)).then((ok) => {
-				if (!ok) setWrong(true);
+				if (!ok) {
+					setWrong(true);
+					// Hold the filled dots so the red shake reads before they clear.
+					window.setTimeout((): void => {
+						setPin("");
+						setBusy(false);
+					}, 480);
+					return;
+				}
 				setPin("");
 				setBusy(false);
 			});
-		}, 160);
+		}, 180);
 	}
 
 	// Effects
@@ -82,27 +105,63 @@ export default function PinPad({ label, hint, wrongLabel = "That's not it. Try a
 	return (
 		<fieldset aria-label={label} className="m-0 flex min-w-0 flex-col items-center border-0 p-0">
 			<div className="text-[13px] font-medium tracking-wide text-muted-foreground">{label}</div>
+
 			<m.div
 				aria-live="polite"
-				className="mt-4 flex gap-3.5"
-				transition={{ duration: 0.45, ease: EASE_OUT }}
-				animate={wrong ? { x: [0, -12, 11, -8, 6, -3, 0] } : { x: 0 }}
-				aria-label={`${String(pin.length)} of ${String(LENGTH)} digits`}
+				className="mt-4 flex items-center justify-center gap-3.5"
+				transition={{ duration: 0.42, ease: EASE_OUT }}
+				animate={wrong ? { x: reduce ? 0 : [0, -11, 10, -7, 5, -2, 0] } : complete && !reduce ? { scale: [1, 1.04, 1] } : { x: 0, scale: 1 }}
+				aria-label={`${String(filled)} of ${String(LENGTH)} digits`}
 			>
-				{[0, 1, 2, 3].map((i) => (
-					<m.span
-						key={i}
-						animate={{ scale: pin.length > i ? 1.18 : 1 }}
-						transition={{ type: "spring", duration: 0.28, bounce: 0 }}
-						className={cn(
-							"size-3.5 rounded-full",
-							wrong ? "bg-red-500" : pin.length > i ? "bg-primary shadow-[0_0_12px_-2px_color-mix(in_oklab,var(--primary)_55%,transparent)]" : "bg-foreground/14 ring-1 ring-foreground/8",
-						)}
-					/>
-				))}
+				{[0, 1, 2, 3].map((i) => {
+					const on = filled > i;
+					return (
+						<span key={i} className={cn("relative grid place-items-center", big ? "size-[1.05rem]" : "size-3.5")}>
+							<span
+								aria-hidden
+								className={cn(
+									"absolute inset-0 rounded-full bg-foreground/4 ring-2",
+									wrong ? "ring-red-500/50" : on ? "ring-primary/40" : "ring-foreground/22",
+								)}
+							/>
+							<AnimatePresence>
+								{on && (
+									<m.span
+										key={`dot-${String(i)}`}
+										aria-hidden
+										initial={reduce ? false : { scale: 0.35, opacity: 0 }}
+										animate={{ scale: 1, opacity: 1 }}
+										exit={reduce ? undefined : { scale: 0.45, opacity: 0, transition: { duration: 0.14, ease: EASE_OUT } }}
+										transition={SPRING}
+										className={cn(
+											"absolute inset-0.5 rounded-full",
+											wrong
+												? "bg-red-500 shadow-[0_0_14px_-2px_rgba(239,68,68,0.55)]"
+												: "bg-primary shadow-[0_0_14px_-2px_color-mix(in_oklab,var(--primary)_60%,transparent)]",
+										)}
+									/>
+								)}
+							</AnimatePresence>
+						</span>
+					);
+				})}
 			</m.div>
-			<div className={cn("mt-2 min-h-4.5 text-[12px] tabular-nums", wrong ? "text-red-700 dark:text-red-300" : "text-muted-foreground")}>{wrong ? wrongLabel : hint}</div>
-			<div className={cn("mt-4 grid grid-cols-3", big ? "gap-2.5" : "gap-2")}>
+
+			<div className="relative mt-2 min-h-4.5 w-full text-center text-[12px] tabular-nums">
+				<AnimatePresence mode="wait" initial={false}>
+					<m.div
+						key={wrong ? "wrong" : (hint ?? "hint")}
+						initial={reduce ? false : { opacity: 0, y: 4 }}
+						animate={{ opacity: 1, y: 0, transition: { duration: 0.2, ease: EASE_OUT } }}
+						exit={reduce ? undefined : { opacity: 0, y: -3, transition: { duration: 0.12, ease: EASE_OUT } }}
+						className={wrong ? "text-red-700 dark:text-red-300" : "text-muted-foreground"}
+					>
+						{wrong ? wrongLabel : hint}
+					</m.div>
+				</AnimatePresence>
+			</div>
+
+			<div className={cn("mt-4 grid grid-cols-3", big ? "gap-3" : "gap-2")}>
 				{KEYS.map((key, i) =>
 					key === "" ? (
 						<span key={`gap-${String(i)}`} />
@@ -110,18 +169,36 @@ export default function PinPad({ label, hint, wrongLabel = "That's not it. Try a
 						<m.button
 							key={key}
 							type="button"
-							whileTap={{ scale: 0.96 }}
+							disabled={busy}
+							whileHover={reduce || busy ? undefined : { scale: 1.04, y: -1 }}
+							whileTap={reduce || busy ? undefined : { scale: 0.96, y: 1 }}
+							transition={TAP}
 							aria-label={key === "⌫" ? "Delete" : key}
 							onClick={(): void => press(key)}
 							className={cn(
-								"grid place-items-center rounded-full font-heading font-medium tabular-nums",
-								big ? "size-[3.85rem] text-[21px]" : "size-12 text-[18px]",
-								key === "⌫"
-									? "text-muted-foreground hover:bg-foreground/8"
-									: "bg-foreground/[0.055] ring-1 ring-foreground/[0.06] hover:bg-foreground/[0.1]",
+								"relative grid place-items-center overflow-hidden rounded-full font-sans font-semibold tracking-tight text-foreground tabular-nums disabled:opacity-55",
+								"bg-[color-mix(in_oklab,var(--background)_55%,var(--foreground)_12%)]",
+								"shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12),inset_0_-1px_0_0_rgba(0,0,0,0.35),0_6px_14px_-6px_rgba(0,0,0,0.55)]",
+								"ring-1 ring-foreground/14",
+								big ? "size-16 text-[22px]" : "size-12 text-[17px]",
+								key === "⌫" && "text-muted-foreground",
 							)}
 						>
-							{key === "⌫" ? <BackspaceIcon className="size-5" /> : key}
+							{!reduce && (
+								<m.span
+									aria-hidden
+									className={cn("pointer-events-none absolute inset-0 rounded-full", key === "⌫" ? "bg-foreground/16" : "bg-primary/28")}
+									initial={false}
+									animate={{
+										opacity: flashKey === key ? 1 : 0,
+										scale: flashKey === key ? 1 : 0.78,
+									}}
+									transition={{ duration: 0.18, ease: EASE_OUT }}
+								/>
+							)}
+							<span className="relative z-1 drop-shadow-[0_1px_0_rgba(0,0,0,0.35)]">
+								{key === "⌫" ? <BackspaceIcon className="size-5" weight="bold" /> : key}
+							</span>
 						</m.button>
 					),
 				)}
