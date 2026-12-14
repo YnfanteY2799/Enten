@@ -102,7 +102,7 @@ pub struct Source {
     pub health: Health,
     pub settings: serde_json::Value,
     pub unsigned: bool,
-    /// Manifest `nsfw` — used with `security.hide18` and per-source `allow18` (F33).
+    /// Manifest `nsfw` or `contentWarning: "adult"`, with `security.hide18` and per-source `allow18` (F33).
     #[serde(default)]
     pub nsfw: bool,
 }

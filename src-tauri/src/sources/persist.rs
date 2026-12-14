@@ -24,7 +24,12 @@ pub async fn list_sources(db: &Db, mode: Option<Mode>) -> Result<Vec<Source>, Ip
         let id: String = r.try_get("id").map_err(db_err)?;
         let manifest_json: String = r.try_get("manifest_json").map_err(db_err)?;
         let (_, settings) = seal_stored(db, &id, &manifest_json, stored_settings(&r)?).await?;
-        let source = row_to_source(&r, health::status_for(db, &id).await?, settings, &manifest_json)?;
+        let source = row_to_source(
+            &r,
+            health::status_for(db, &id).await?,
+            settings,
+            &manifest_json,
+        )?;
         if let Some(m) = mode
             && !source.mode.matches(m)
         {
@@ -541,10 +546,13 @@ fn row_to_source(
 }
 
 fn nsfw_from_manifest(manifest_json: &str) -> bool {
-    serde_json::from_str::<serde_json::Value>(manifest_json)
-        .ok()
-        .and_then(|v| v.get("nsfw")?.as_bool())
-        .unwrap_or(false)
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(manifest_json) else {
+        return false;
+    };
+    if value.get("nsfw").and_then(|v| v.as_bool()) == Some(true) {
+        return true;
+    }
+    value.get("contentWarning").and_then(|v| v.as_str()) == Some("adult")
 }
 
 fn row_to_repo(r: &sqlx::sqlite::SqliteRow) -> Result<Repo, IpcError> {
