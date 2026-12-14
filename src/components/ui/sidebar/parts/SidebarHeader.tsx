@@ -40,7 +40,8 @@ export default function SidebarHeader(props: SidebarHeaderProps): ReactNode {
 	const title = useCollapseChrome(0);
 	const { width, progress } = useCollapseMotion();
 	const height = useTransform(progress, [0, 1], [92, 40]);
-	const toggleY = useTransform(progress, [0, 1], [52, 0]);
+	// Expanded: the 36px toggle drops 2px so its centre meets the 40px brand row.
+	const toggleY = useTransform(progress, [0, 1], [52, 2]);
 	const brandX = useTransform([width, progress], (values: Array<number>): number => brandOffsetX(values[0] ?? 0, values[1] ?? 0));
 	const toggleX = useTransform([width, progress], (values: Array<number>): number => toggleOffsetX(values[0] ?? 0, values[1] ?? 0));
 
