@@ -19,14 +19,14 @@ import type { ShellSidebarProps } from "../utils/types.ts";
  * Lives inside `AppLayout` so it can call `useLayout()`. Date follows the clock.
  * The palette button dispatches `enten:palette`; `ShellCommandPalette`, mounted
  * beside the sidebar, listens for it. The active item (and child row) follows the route,
- * and landing on a child opens its parent's group.
+ * and landing on a child (or expanding the rail on one) opens its parent's group.
  *
  * @example
  * <ShellSidebar setMotionMode={setMotionMode} />
  */
 export default function ShellSidebar({ setMotionMode }: ShellSidebarProps): ReactNode {
 	// Hooks
-	const { mode, setMode, setCollapsed, scene, hemisphere, hour, entrance, nav } = useLayout();
+	const { mode, setMode, collapsed, setCollapsed, scene, hemisphere, hour, entrance, nav } = useLayout();
 	const { theme, setTheme } = useTheme();
 	const data = useTransfers();
 	const location = useLocation();
@@ -55,9 +55,11 @@ export default function ShellSidebar({ setMotionMode }: ShellSidebarProps): Reac
 	}
 
 	// Effects
+	// Landing on a child opens its group, and expanding the rail again re-opens the active child's group even if it was closed
+	// by hand. The rail only hides groups (it never edits `navOpen`), so every other group the user opened is still open.
 	useEffect(() => {
-		if (activeParent !== undefined) setNavOpen(activeParent, true);
-	}, [activeParent, setNavOpen]);
+		if (activeParent !== undefined && !collapsed) setNavOpen(activeParent, true);
+	}, [activeParent, collapsed, setNavOpen]);
 
 	return (
 		<>
