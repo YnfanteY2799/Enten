@@ -4,7 +4,7 @@ import StatusCard from "./StatusCard.tsx";
 import HeroTitle from "./HeroTitle.tsx";
 
 import type { ReactNode } from "react";
-import InkHero from "@/components/ui/animated/cards/ink/index.tsx";
+import InkHero from "@/components/ui/cards/ink/index.tsx";
 
 type SourcesHeroProps = {
 	onSearchAsksChange: (next: SearchAsks) => void;
