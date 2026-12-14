@@ -47,7 +47,8 @@ function testHintFor(result: ProxyTestResult, t: ReturnType<typeof useT>): strin
  */
 export default function ProxyGroup(): ReactNode {
 	// Refs
-	const passwordWrite = useRef<Promise<unknown>>(Promise.resolve());
+	const passwordWrite = useRef<Promise<unknown> | null>(null);
+	if (passwordWrite.current === null) passwordWrite.current = Promise.resolve();
 
 	// State
 	const [passwordSaved, setPasswordSaved] = useState<boolean>(false);
