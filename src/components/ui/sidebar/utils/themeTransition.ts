@@ -127,7 +127,7 @@ export function transitionTheme(apply: () => void, origin?: ThemeOrigin): void {
  * `apply` must write `html[data-palette]` synchronously.
  *
  * - View Transitions: ~0.8s wipe; the old frame is a snapshot, the new one stays live.
- * - Reduced motion: a 180ms cross-fade. No View Transitions API: the veil fade; the scene cross-fades by itself (`SidebarScene`).
+ * - Reduced motion: a 180ms cross-fade. No View Transitions API: a plain swap (an opaque veil would blank the page); the sidebar scene still cross-fades by itself (`SidebarScene`).
  *
  * @example
  * ```ts
@@ -137,8 +137,7 @@ export function transitionTheme(apply: () => void, origin?: ThemeOrigin): void {
 export function transitionPalette(apply: () => void): void {
 	const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 	if (typeof document.startViewTransition !== "function") {
-		if (reduce) flushSync(apply);
-		else veilFade(apply);
+		flushSync(apply);
 		return;
 	}
 
