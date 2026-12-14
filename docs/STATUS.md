@@ -15,17 +15,17 @@
 | 06 | Theme + shell | **Done** | FOUC/`enten.ui`, `ThemeProvider`, 17 palettes + OLED, mode inks; Fontsource **M PLUS 1** / **M PLUS 1 Code** + Shippori Mincho (D-41). `MainAppProvider` layout route (Home / Sources / Settings / Search and other shell routes); Splash + Setup outside. Sidebar 248↔76, ModeSwitch, flyouts, Ambient, soft page transitions, ⌘K (nav / appearance / collapse / lock / Settings `?g=`). Settings: General, Appearance (MiniApp + swatches + F36 dials), Sources stub, Safety; placeholders for Downloads / Playback / Reader / About. Contrast: `bun run contrast` (102 AA combos). Splash: ink / Enten mark idle paintings. Setup: Welcome + Mode on the repo stepper (no FormStepper, D-41); skip / finish sets `setupDone`. **Closed per docs v1.10+:** remaining Setup steps, lock, and single-user session cleanup are **06b**; desktop tray/autostart is **06c**. **Follow-ups (not blocking close):** remove animated Setup `filter: blur` in 06b (D-59/D-60 then add optional pre-blurred opacity fades later as F112/F113); first-paint unit test; optional `AsciiSharks` rename / `SetupBackground` slot props; brand pack D-47; full SR pass is M13. |
 | 06b | Setup 2–6, lock, Settings → Security / Devices (v1.10; single-user since v1.12) | **Not started** | Specified in `build/06b-setup-lock.md`; design `design/rc-16/` (RC-14 and RC-15 superseded for profiles). **No migration** (D-55): the lock lives in `lock.json` + the keychain. Includes removing the profile placeholder from the repo (see "vs the code"). |
 | 06c | Desktop integration (v1.11) | **Not started** | `build/06c-desktop-integration.md`. No tray, autostart, global-shortcut or clipboard plugin in `Cargo.toml` / `package.json`. |
-| 04b | Engine follow-up: guard, blocklists, proxy, power, disk, seeding (v1.11) | **Not started** | `build/04b-engine-network.md`. Settings already has `downloads.bindInterface`, `seedRatio`, `seedHours`, but the engine reads none of them yet (they appear only in `settings.rs`). |
+| 04b | Engine follow-up: guard, blocklists, proxy, power, disk, seeding (v1.11) | **Done (engine + Settings UI)** | `build/04b-engine-network.md`. Engine: VPN guard loop (`enten:vpn-guard`), peer blocklists (P2P/gz/DAT → librqbit), SOCKS5/HTTP proxy + keychain `enten:proxy` (peers + sources HTTP), power poll (`enten:power`; Windows metered via `GetNetworkConnectivityHint`), disk reserve (`storage.reserveGb`, `enten:disk-guard`, `waiting_space`), seeding after safety pass + F103 (`seedPrivate` reads live info-dict). Settings → **Network** + Downloads sharing/disk. Downloads page shows VPN/disk alerts. Remaining: macOS/Linux metered still stub. |
 | 07+ | Home, Search, Downloads UI, … | **Not started** | — |
 | — | Sources page (RC-13) | **Shell only** | `src/components/pages/Sources/`: hero, tabs, start guide, status card, empty state. The only IPC call the frontend makes is `sources_list` (`src/api/Sources/index.ts`). No add, import, remove or install action is wired yet. The placeholder data file has been removed. |
 
-75 Rust tests in total (`#[test]` / `#[tokio::test]`). Last counted run on 10 Dec 2026 at `86e45c2`: **74 passed, 1 ignored, 0 failed**. The ignored test is the manual parser fixture rebaseline in `parse/mod.rs`, not a live network test. How to run everything: `AGENTS.md` §8. Frontend contrast gate: `bun run contrast` (or `bun run check`).
+92 Rust lib tests (`#[test]` / `#[tokio::test]`). Last counted run on 13 Dec 2026 (M04b): **91 passed, 1 ignored, 0 failed**. The ignored test is the manual parser fixture rebaseline in `parse/mod.rs`, not a live network test. How to run everything: `AGENTS.md` §8. Frontend contrast gate: `bun run contrast` (or `bun run check`).
 
 ## IPC commands that exist in code
 
-`src-tauri/src/lib.rs` registers 36 commands: `settings_get`, `settings_set`, `backup_export`, `backup_import`, `parse_title`, `repos_list`, `repos_add {url, confirmUnsigned?}`, `repos_remove`, `repos_refresh`, `sources_list`, `sources_add_feed`, `sources_import_manifest {path, mode?}`, `sources_add_local_repo`, `sources_watch_local`, `sources_test`, `sources_install {repoUrl, id}`, `sources_remove`, `sources_set_enabled`, `sources_reorder`, `sources_update_settings`, `search_query`, `search_cancel`, `torrent_inspect`, `torrent_add`, `torrent_list`, `torrent_pause`, `torrent_resume`, `torrent_remove`, `torrent_reorder`, `torrent_set_files`, `intake_list`, `intake_reject`, `intake_confirm`, `safety_evaluate`, `safety_scan`, `safety_events`.
+`src-tauri/src/lib.rs` registers 48 commands: the previous set plus M04b `net_interfaces`, `net_guard_status`, `blocklist_list` / `add` / `remove` / `toggle` / `refresh` / `stats`, `proxy_test`, `proxy_set_password`, `power_status`, `disk_status`.
 
-Everything else in `reference/ipc.md` (Sources page F83–F89 commands, Home, Library, …) is **specified, not built**.
+Everything else in `reference/ipc.md` (Sources page F83–F89 commands, Home, Library, M07 net_check / stalled / qb, …) is **specified, not built**.
 
 ## v1.12 (RC-16), v1.13 (RC-17), v1.14 (RC-17.1), v1.15 (RC-18) and v1.16 (RC-19) vs the code
 
@@ -37,11 +37,13 @@ Checked in the `dd1dc2f` tree (read-only box copy) on 12 Dec 2026. This table re
 | Accessibility (F36, app-wide since D-55) | **Yes** (device-wide) | `src/utils/uiPrefs.ts` keeps F36 dials in `localStorage["enten.ui"].accessibility` and mirrors them with `settings_set {accessibility}`; `ThemeProvider` / the FOUC script apply them before React. Nothing to change: v1.11 asked for a per-profile layer here and v1.12 withdrew it. |
 | Download folder, Home, sync (app-wide, D-55) | **Folder yes; Home / sync not yet** | `folders` is device-wide in `settings.rs`; no `home_blocks` rows are read yet (M07); no sync tables are used yet (M11). No `profile_id` is needed anywhere. |
 | Settings struct accepts new keys | **Needs code** | `settings.rs` uses `deny_unknown_fields` on the root and on `Downloads`/`Safety`. New `downloads.*` keys (guard, seeding, stalled) need typed fields with `#[serde(default)]`; new top-level `network`, `power`, `desktop` need fields (a `Map<String, Value>` with `#[serde(default)]` like the others is fine at first). Otherwise `settings_set` will reject them. |
-| VPN guard F93 | **Partly** | `downloads.bindInterface` exists in the struct, not used by the engine; no guard loop, no `killSwitch` field. |
-| Blocklists F96 | **No** | `safety.blocklistUrls` exists but is the Safety Check's file-name rule list, not a peer IP list; keep it as is. Peer lists are the new `network.blocklists` object. |
-| Seeding end F103 | **Partly** | `downloads.seedRatio` / `seedHours` exist; nothing stops seeding yet. |
-| Proxy F100, power F101, stalled swap F95, qB import F104 | **No** | no `proxy`, `socks`, `metered`, `battery`, `qbittorrent` anywhere. |
-| Disk guard F102 (D-57) | **No** | `settings.rs` has no `storage.reserveGb` / `preflight`; add `reserveGb` (default 15, 5–500, step 5) with the rest of `storage`, and expose it in Settings → Downloads → Disk guard. |
+| VPN guard F93 | **Yes** | `killSwitch` / `guardAutoResume` / `guardBlockStart` + `net_interfaces` / `net_guard_status` + `enten:vpn-guard`. |
+| Blocklists F96 | **Yes** | `network.blocklists` + `blocklist_*` IPC (P2P / gzip / eMule DAT / binary DAT); `blockedSession` from librqbit counters. Safety `blocklistUrls` unchanged. |
+| Seeding end F103 | **Yes** | After safety pass → `Seeding` (unless `stopWhenDone`); tick applies `seedAction`; `seedPrivate` skips private info-dict torrents. |
+| Proxy F100 | **Yes** | `network.proxy` + `proxy_test` / `proxy_set_password`; peers via librqbit SOCKS5; sources HTTP follows `proxy.sources`. |
+| Power F101 | **Yes (Windows)** | `power_*` + battery + metered (`GetNetworkConnectivityHint`). macOS/Linux metered still false. |
+| stalled swap F95, qB import F104 | **No** | M07. |
+| Disk guard F102 (D-57) | **Yes** | `storage.reserveGb` (default 15, clamped 5–500 step 5), preflight, `disk_status`, `enten:disk-guard`. |
 | Connection check F94 (passive, D-56) | **No** | no `net_check_run`; the port step reads the engine's inbound-connection counter, never an outside service. |
 | Tray F97, when-done F98, media session F99, autostart F105, clipboard F106, shortcuts F107 | **No** | no plugins or code (`tray` only appears as an icon / nav word). |
 | Anime4K F108 | **No** | player is M18. |
@@ -77,7 +79,7 @@ The `extension` → `wasm` rename is in code. The WASM runtime itself is still M
 |---|---|---|
 | Setup without FormStepper (D-41) | **Yes** | `pages/Setup/index.tsx`, `parts/SetupStepShell.tsx`; no `react-hook-form` in `package.json` |
 | Seven-step Setup with a Lock step (D-42, D-55, F90) | **No** (2 of 6 steps) | `utils/setup.ts` `SETUP_STEP_COUNT = 6`; `steps/` has Welcome and Mode only |
-| Security / Devices settings (D-55, F92) | **No** | `Settings/utils/index.ts` groups: general, appearance, sources, downloads, safety, playback, reader, about (Security, Devices and Network are added by 06b / 04b / 06c: 11 groups, D-50 confirmed) |
+| Security / Devices settings (D-55, F92) | **No** | Groups today: general, appearance, sources, downloads, **network** (M04b), safety, playback, reader, about. Security + Devices land in M06b (then 11 groups with Devices from 06c, D-50). |
 | Lock: PIN, triggers, pause, curtain, forgot (D-44 as amended by D-55) | **No** (placeholder lock screen) | `stores/sessionStore.ts`; no `lock_*` command; no `argon2` in `Cargo.toml` (`keyring = "4"` is there) |
 | 18+ chain (D-45) | **No** | — |
 | No blur in transitions (D-46, superseded by D-59 in v1.14) | **Partly** | `Setup/utils/setup.ts` `SETUP_STEP_VARIANTS` uses `filter: blur(8px/6px)` |
