@@ -1,13 +1,16 @@
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { MoonIcon, SunIcon } from "@phosphor-icons/react";
-import { EASE_OUT } from "../utils/motion.ts";
 
 import type { ReactNode } from "react";
 
+const TURN = { type: "spring", visualDuration: 0.5, bounce: 0.2 } as const;
+const FADE = { duration: 0.16 } as const;
+
 /**
- * Sun / moon glyph for the theme button with RC-12's "roll": the old icon rolls up and
- * out while the new one rolls in from below. The two icons share one grid cell, so
- * nothing needs `popLayout`. Reduced motion cross-fades.
+ * Sun / moon glyph for the theme button. The old glyph turns away and shrinks while the new one
+ * turns in from the same side, so the pair reads as one dial being turned (clockwise to the moon,
+ * back to the sun). Both share one grid cell, so nothing needs `popLayout`; the page's circular reveal
+ * grows from this button at the same moment. Reduced motion cross-fades.
  *
  * @example
  * ```tsx
@@ -20,19 +23,19 @@ export default function ThemeRollIcon({ theme }: { theme: "light" | "dark" }): R
 
 	// Constants
 	const Icon = theme === "dark" ? MoonIcon : SunIcon;
-	const hidden = reduce ? { opacity: 0 } : { opacity: 0, y: 14, rotate: -60 };
-	const gone = reduce ? { opacity: 0 } : { opacity: 0, y: -14, rotate: 60 };
+	// The moon enters from -90deg and the sun leaves toward +90deg (clockwise); the sun returns from +90deg and the moon leaves toward -90deg.
+	const away = reduce ? { opacity: 0 } : { opacity: 0, rotate: theme === "dark" ? -90 : 90, scale: 0.4 };
 
 	return (
-		<span className="relative grid size-4.5 place-items-center overflow-hidden">
+		<span className="relative grid size-4.5 place-items-center">
 			<AnimatePresence initial={false}>
 				<m.span
 					key={theme}
+					exit={away}
+					initial={away}
 					className="absolute inset-0 grid place-items-center"
-					initial={hidden}
-					animate={{ opacity: 1, y: 0, rotate: 0 }}
-					exit={gone}
-					transition={{ duration: 0.2, ease: EASE_OUT }}
+					animate={{ opacity: 1, rotate: 0, scale: 1 }}
+					transition={reduce ? FADE : { ...TURN, opacity: FADE }}
 				>
 					<Icon className="size-4.5" />
 				</m.span>
