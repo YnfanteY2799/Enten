@@ -61,8 +61,7 @@ export default function LockScreen(): ReactNode {
 
 	// Constants
 	const enter = reduce ? FADE_UP_PLAIN : FADE_UP;
-	const hint =
-		waitS > 0 ? t("session.lock.wait", { seconds: waitS }) : wrongTries >= 3 ? t("session.lock.hintForgot") : t("session.lock.hint");
+	const hint = waitS > 0 ? t("session.lock.wait", { seconds: waitS }) : wrongTries >= 3 ? t("session.lock.hintForgot") : t("session.lock.hint");
 
 	// Functions
 	async function onUnlock(pin: string): Promise<boolean> {
@@ -130,15 +129,15 @@ export default function LockScreen(): ReactNode {
 							variant="progressive"
 							introAnimation={!reduce}
 							paused={reduce}
+							backdrop="xl"
 						/>
-						{/* Mode wash + deep vignette so the sheet reads over the pond. */}
+						{/* Mode wash on top of the pond vignette. */}
 						<div className="absolute inset-0 bg-[color-mix(in_oklab,var(--primary)_6%,transparent)]" />
-						<div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_42%,rgba(0,0,0,0.28)_0%,rgba(0,0,0,0.55)_48%,rgba(0,0,0,0.82)_100%)]" />
 					</div>
 
 					<span
 						aria-hidden
-						className="pointer-events-none absolute -left-6 top-[12%] z-0 font-heading text-[min(48vw,380px)] leading-none font-bold text-foreground/[0.035] select-none"
+						className="pointer-events-none absolute top-[12%] -left-6 z-0 font-heading text-[min(48vw,380px)] leading-none font-bold text-foreground/[0.035] select-none"
 					>
 						鍵
 					</span>
@@ -149,7 +148,7 @@ export default function LockScreen(): ReactNode {
 						animate={reduce ? undefined : "show"}
 						className="relative z-10 flex w-[min(100%,21.5rem)] max-w-[92vw] flex-col items-center px-2 text-center"
 					>
-						<m.div variants={reduce ? undefined : enter} className="relative mb-6 flex size-[6.75rem] items-center justify-center">
+						<m.div variants={reduce ? undefined : enter} className="relative mb-6 flex size-40 items-center justify-center">
 							{!reduce && (
 								<m.span
 									aria-hidden
@@ -163,9 +162,9 @@ export default function LockScreen(): ReactNode {
 								aria-hidden
 								className="absolute inset-0 rounded-full shadow-[0_0_0_1px_color-mix(in_oklab,var(--primary)_32%,transparent),0_0_56px_-10px_color-mix(in_oklab,var(--primary)_42%,transparent)]"
 							/>
-							<span aria-hidden className="absolute inset-[7px] rounded-full bg-[#07090e]/8 ring-1 ring-foreground/[0.07]" />
-							<div className="relative flex items-center justify-center overflow-hidden">
-								<EntenIcon size="5xl" entranceAnimation="scenicUkiyoE" animateInView transparentBg className="text-primary" aria-hidden breakLoop />
+							<span aria-hidden className="absolute inset-3 rounded-full bg-[#07090e]/8 ring-1 ring-foreground/[0.07]" />
+							<div className="relative flex size-32 items-center justify-center overflow-hidden rounded-full">
+								<EntenIcon size="4xl" entranceAnimation="scenicUkiyoE" animateInView transparentBg className="text-primary" aria-hidden breakLoop />
 							</div>
 						</m.div>
 

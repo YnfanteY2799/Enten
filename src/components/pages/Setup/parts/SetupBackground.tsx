@@ -45,9 +45,8 @@ export default function SetupBackground({ safeArea = DEFAULT_SAFE, paused = fals
 				variant="progressive"
 				introAnimation={!reduce}
 				paused={paused || reduce}
+				backdrop="md"
 			/>
-			{/* Radial well so card copy stays AA over the moving pond. */}
-			<div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(0,0,0,0.55)_0%,rgba(0,0,0,0.2)_42%,transparent_70%)]" />
 		</div>
 	);
 }

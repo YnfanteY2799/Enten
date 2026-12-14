@@ -2,11 +2,19 @@ import { buildCounts, DEFAULT_ACCENTS, DEFAULT_ENTEN_KOI, DEFAULT_GLYPHS, DEFAUL
 import { startAsciiSharks, type LiveValues, type SimState } from "./utils/startAsciiSharks.ts";
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { useProgressiveStage } from "./utils/useProgressiveStage.ts";
+import { cn } from "@/utils/functions/helpers.ts";
 import { resolveDecor } from "./utils/pond/pond.ts";
 
-import type { AsciiSharksProps, ProgressiveStage } from "./utils/types.ts";
+import type { AsciiBackdrop, AsciiSharksProps, ProgressiveStage } from "./utils/types.ts";
 
 const CANVAS_STYLE: CSSProperties = { display: "block", width: "100%", height: "100%" };
+
+/** Radial scrims — strength / shape keyed by `backdrop`. */
+const BACKDROP_CLASS: Record<AsciiBackdrop, string> = {
+	sm: "bg-[radial-gradient(ellipse_at_center,rgba(0,0,0,0.5)_0%,rgba(0,0,0,0.22)_45%,rgba(0,0,0,0.08)_78%)]",
+	md: "bg-[radial-gradient(ellipse_at_center,rgba(0,0,0,0.72)_0%,rgba(0,0,0,0.4)_42%,rgba(0,0,0,0.16)_78%)]",
+	xl: "bg-[radial-gradient(ellipse_at_50%_42%,rgba(0,0,0,0.42)_0%,rgba(0,0,0,0.72)_48%,rgba(0,0,0,0.92)_100%)]",
+};
 
 /**
  * <AsciiSharks /> — fish swimming under a monospace grid, with an optional pond.
@@ -76,6 +84,7 @@ export default function AsciiSharks(props: AsciiSharksProps): ReactNode {
 		depth = true,
 		speed = 1,
 		seed = 7,
+		backdrop,
 		className,
 		style,
 	} = props;
@@ -160,5 +169,15 @@ export default function AsciiSharks(props: AsciiSharksProps): ReactNode {
 
 	useEffect(runSim, [countsKey, decorKey, cellWidth, cellHeight, minLength, maxLength, speciesKey, seed]);
 
-	return <canvas ref={canvasRef} className={className} style={{ ...CANVAS_STYLE, ...style }} />;
+	// bare canvas when there is no scrim — keeps size-via-parent call sites unchanged
+	if (!backdrop) {
+		return <canvas ref={canvasRef} className={className} style={{ ...CANVAS_STYLE, ...style }} />;
+	}
+
+	return (
+		<div className={cn("relative", className)} style={style}>
+			<canvas ref={canvasRef} className="absolute inset-0 size-full" style={CANVAS_STYLE} />
+			<div aria-hidden className={cn("pointer-events-none absolute inset-0", BACKDROP_CLASS[backdrop])} />
+		</div>
+	);
 }

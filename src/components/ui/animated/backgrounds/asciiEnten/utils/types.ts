@@ -98,6 +98,12 @@ export type WaterLevel = "none" | "calm" | "lively";
  */
 export type WaterIntensity = "low" | "medium" | "high";
 
+/**
+ * Readability scrim over the pond: `sm` light centre well, `md` stronger centre well (Setup),
+ * `xl` deep edge vignette (Lock). Omit for no overlay.
+ */
+export type AsciiBackdrop = "sm" | "md" | "xl";
+
 export interface WaterConfig {
 	/** default 'calm' */
 	level?: Exclude<WaterLevel, "none">;
@@ -411,6 +417,12 @@ export interface AsciiSharksProps {
 	 * `background` / `backgroundLight` override it.
 	 */
 	appColors?: boolean;
+	/**
+	 * CSS readability scrim over the canvas so UI copy stays AA on the moving pond.
+	 * `sm` / `md` = centre wells (card over pond); `xl` = deep edge vignette (sheet in the clear centre).
+	 * Omit for no overlay. Does not restart the sim.
+	 */
+	backdrop?: AsciiBackdrop;
 	/**
 	 * React to the pointer: koi drift over curiously, minnows flee, sharks barely care, clicks and moves ring the water,
 	 * the blades egg's blades can be clicked, and a running easter egg is not ended by the pointer (see `eggEndsOn`).
