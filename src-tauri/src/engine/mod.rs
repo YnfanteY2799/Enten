@@ -21,6 +21,7 @@ mod types;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use serde_json::json;
@@ -208,6 +209,10 @@ pub struct TorrentEngine {
     power: Arc<parking_lot::Mutex<power::PowerRuntime>>,
     /// Whether the last `enten:disk-guard` tick was relevant (low disk or rows waiting).
     disk_alert: Arc<std::sync::atomic::AtomicBool>,
+    /// Downloading + seeding count and summed download bps. The 1 Hz stats tick writes
+    /// these; the tray menu reads them instead of querying again.
+    tray_active: Arc<AtomicUsize>,
+    tray_down_bps: Arc<AtomicU64>,
 }
 
 impl TorrentEngine {
@@ -233,6 +238,8 @@ impl TorrentEngine {
             blocklists,
             power: Arc::new(parking_lot::Mutex::new(power::PowerRuntime::default())),
             disk_alert: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            tray_active: Arc::new(AtomicUsize::new(0)),
+            tray_down_bps: Arc::new(AtomicU64::new(0)),
         })
     }
 
@@ -514,16 +521,12 @@ impl TorrentEngine {
         persist::list(db, mode.map(mode_label)).await
     }
 
-    /// Active transfer count + aggregate download bps for the tray status line (F97).
-    pub async fn tray_transfer_snapshot(&self, db: &Db) -> Result<(usize, u64), IpcError> {
-        let active = persist::list_active(db).await?;
-        let mut down = 0u64;
-        for t in &active {
-            if let Some(stats) = self.backend.stats(&t.infohash) {
-                down = down.saturating_add(stats.download_bps.max(0) as u64);
-            }
-        }
-        Ok((active.len(), down))
+    /// Active transfer count + aggregate download bps written by the stats tick (F97).
+    pub fn tray_rates(&self) -> (usize, u64) {
+        (
+            self.tray_active.load(Ordering::Relaxed),
+            self.tray_down_bps.load(Ordering::Relaxed),
+        )
     }
 
     pub async fn pause(
@@ -683,19 +686,23 @@ impl TorrentEngine {
     async fn tick(&self, app: &AppHandle, db: &Db) -> Result<(), IpcError> {
         let active = persist::list_active(db).await?;
         if active.is_empty() {
+            self.publish_tray(0, 0);
             return Ok(());
         }
         let mut items = Vec::new();
         let mut finished = Vec::new();
+        let mut down_bps = 0u64;
         for t in &active {
             let Some(stats) = self.backend.stats(&t.infohash) else {
                 continue;
             };
+            down_bps = down_bps.saturating_add(stats.download_bps.max(0) as u64);
             items.push(stats_item(t.id, t.state, &stats));
             if stats.finished && t.state == TorrentState::Downloading {
                 finished.push((t.id, stats.total_bytes));
             }
         }
+        self.publish_tray(active.len(), down_bps);
         if !items.is_empty() && library_events_allowed(app) {
             let _ = app.emit("enten:torrent-stats", json!({ "items": items }));
         }
@@ -871,6 +878,11 @@ impl TorrentEngine {
         Ok(())
     }
 
+    fn publish_tray(&self, active: usize, down_bps: u64) {
+        self.tray_active.store(active, Ordering::Relaxed);
+        self.tray_down_bps.store(down_bps, Ordering::Relaxed);
+    }
+
     /// Caller holds `gate`. Marks the row paused. Does not promote a queued torrent into the slot.
     async fn mark_paused(
         &self,
@@ -974,6 +986,8 @@ impl TorrentEngine {
             guard: Arc::new(Mutex::new(guard::VpnGuard::default())),
             power: Arc::new(parking_lot::Mutex::new(power::PowerRuntime::default())),
             disk_alert: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            tray_active: Arc::new(AtomicUsize::new(0)),
+            tray_down_bps: Arc::new(AtomicU64::new(0)),
         }
     }
 }

@@ -47,6 +47,10 @@ struct DesktopInner {
     when_sleep: Option<AppCheckItem>,
     when_shutdown: Option<AppCheckItem>,
     when_quit: Option<AppCheckItem>,
+    /// Last strings pushed to the tray, so an unchanged tick skips `set_text`.
+    status_text: String,
+    guard_text: String,
+    pause_text: String,
 }
 
 impl DesktopService {
@@ -62,6 +66,9 @@ impl DesktopService {
                 when_sleep: None,
                 when_shutdown: None,
                 when_quit: None,
+                status_text: String::new(),
+                guard_text: String::new(),
+                pause_text: String::new(),
             }),
             when_done: AsyncMutex::new(when_done::WhenDoneInner::new()),
             clipboard: Mutex::new(clipboard::ClipboardInner::new()),
@@ -82,6 +89,13 @@ impl DesktopService {
         self.inner
             .lock()
             .map(|g| g.tray.is_some())
+            .unwrap_or(false)
+    }
+
+    fn tray_menu_open(&self) -> bool {
+        self.inner
+            .lock()
+            .map(|g| g.status.is_some())
             .unwrap_or(false)
     }
 
@@ -247,6 +261,9 @@ fn ensure_tray(app: &AppHandle, service: &DesktopService, desktop: &Desktop) {
             guard.when_shutdown = Some(built.when_shutdown);
             guard.when_quit = Some(built.when_quit);
             guard.tray = Some(built.tray);
+            guard.status_text.clear();
+            guard.guard_text.clear();
+            guard.pause_text.clear();
         }
         Err(e) => {
             tracing::warn!(error = %e, "tray icon unavailable");
@@ -562,39 +579,48 @@ async fn refresh_menu(app: &AppHandle) {
     let Some(service) = app.try_state::<DesktopService>() else {
         return;
     };
-    let (active, down_bps) = match app.try_state::<TorrentEngine>() {
-        Some(engine) => match app.try_state::<Db>() {
-            Some(db) => engine
-                .tray_transfer_snapshot(&db)
-                .await
-                .unwrap_or((0, 0)),
-            None => (0, 0),
-        },
-        None => (0, 0),
-    };
+    if !service.tray_menu_open() {
+        return;
+    }
+    let (active, down_bps) = app
+        .try_state::<TorrentEngine>()
+        .map(|engine| engine.tray_rates())
+        .unwrap_or((0, 0));
     let guard_text = guard_label(app).await;
+    let status_text = if active == 0 {
+        "Idle".to_string()
+    } else {
+        format!("{} · {} active", format_rate(down_bps), active)
+    };
+    let pause_text = if active > 0 {
+        "Pause all"
+    } else {
+        "Resume all"
+    };
 
-    let Ok(guard) = service.inner.lock() else {
+    let Ok(mut guard) = service.inner.lock() else {
         return;
     };
-    if let Some(status_item) = guard.status.as_ref() {
-        let text = if active == 0 {
-            "Idle".to_string()
-        } else {
-            format!("{} · {} active", format_rate(down_bps), active)
-        };
-        let _ = status_item.set_text(text);
+    if label_changed(guard.status.as_ref(), &guard.status_text, &status_text) {
+        guard.status_text = status_text;
     }
-    if let Some(guard_item) = guard.guard.as_ref() {
-        let _ = guard_item.set_text(guard_text);
+    if label_changed(guard.guard.as_ref(), &guard.guard_text, &guard_text) {
+        guard.guard_text = guard_text;
     }
-    if let Some(pause_item) = guard.pause.as_ref() {
-        let _ = pause_item.set_text(if active > 0 {
-            "Pause all"
-        } else {
-            "Resume all"
-        });
+    if label_changed(guard.pause.as_ref(), &guard.pause_text, pause_text) {
+        guard.pause_text = pause_text.to_string();
     }
+}
+
+/// Writes `next` when the menu row exists and the text changed. The caller stores it after.
+fn label_changed(item: Option<&AppMenuItem>, current: &str, next: &str) -> bool {
+    let Some(item) = item else {
+        return false;
+    };
+    if current == next {
+        return false;
+    }
+    item.set_text(next).is_ok()
 }
 
 async fn guard_label(app: &AppHandle) -> String {
