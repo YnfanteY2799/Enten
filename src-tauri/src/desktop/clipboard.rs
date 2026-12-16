@@ -57,7 +57,7 @@ pub async fn clipboard_watch(
     }
     // Kick one poll so an already-copied magnet can surface immediately.
     if enabled {
-        poll_once(&app);
+        poll_once(&app).await;
     }
     Ok(crate::commands::OkTrue { ok: true })
 }
@@ -83,20 +83,16 @@ pub(super) fn start_loop(app: AppHandle) {
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             interval.tick().await;
-            poll_once(&app);
+            poll_once(&app).await;
         }
     });
 }
 
-fn poll_once(app: &AppHandle) {
+async fn poll_once(app: &AppHandle) {
     let Some(desktop) = app.try_state::<DesktopService>() else {
         return;
     };
-    let enabled = desktop
-        .clipboard
-        .lock()
-        .map(|g| g.enabled)
-        .unwrap_or(false);
+    let enabled = desktop.clipboard.lock().map(|g| g.enabled).unwrap_or(false);
     if !enabled {
         return;
     }
@@ -112,9 +108,10 @@ fn poll_once(app: &AppHandle) {
         return;
     }
 
-    let text = match app.clipboard().read_text() {
-        Ok(t) => t,
-        Err(_) => return,
+    let handle = app.clone();
+    let text = match tokio::task::spawn_blocking(move || handle.clipboard().read_text()).await {
+        Ok(Ok(t)) => t,
+        _ => return,
     };
     let Some(magnet) = extract_magnet(&text) else {
         return;
@@ -135,9 +132,9 @@ fn poll_once(app: &AppHandle) {
 /// Spec: only text that starts with `magnet:` (after trim).
 pub(super) fn extract_magnet(text: &str) -> Option<String> {
     let trimmed = text.trim();
-    if !trimmed.to_ascii_lowercase().starts_with("magnet:?")
-        && !trimmed.to_ascii_lowercase().starts_with("magnet:")
-    {
+    let bytes = trimmed.as_bytes();
+    // `magnet:` is 7 bytes; anything shorter than `magnet:?` is not a link.
+    if bytes.len() < 8 || !bytes[..7].eq_ignore_ascii_case(b"magnet:") {
         return None;
     }
     let line = trimmed.lines().next()?.trim();
