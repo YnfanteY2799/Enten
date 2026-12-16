@@ -64,7 +64,7 @@ pub async fn when_done_set(
             }
         }))
         .await?;
-    desktop.sync_when_checks(action);
+    desktop.note_when_done(action, once);
     // Re-arm: wait for a future busy→idle edge, don't fire on an already-empty queue.
     {
         let mut guard = desktop.when_done.lock().await;
@@ -108,27 +108,18 @@ pub(super) async fn cancel_countdown(app: &AppHandle, desktop: &DesktopService) 
 
 /// Tick from the shared desktop loop: start / cancel / fire the countdown.
 pub(super) async fn tick(app: &AppHandle) {
-    let Some(settings_store) = app.try_state::<SettingsStore>() else {
-        return;
-    };
-    let Ok(settings) = settings_store.get().await else {
-        return;
-    };
-    let action = settings.desktop.when_done;
-    let once = settings.desktop.when_done_once;
-    if action == WhenDoneAction::None {
-        if let Some(desktop) = app.try_state::<DesktopService>() {
-            let mut guard = desktop.when_done.lock().await;
-            guard.seen_busy = false;
-            drop(guard);
-            cancel_countdown(app, &desktop).await;
-        }
-        return;
-    }
-
     let Some(desktop) = app.try_state::<DesktopService>() else {
         return;
     };
+    let (action, once) = desktop.when_done_prefs();
+    if action == WhenDoneAction::None {
+        let mut guard = desktop.when_done.lock().await;
+        guard.seen_busy = false;
+        drop(guard);
+        cancel_countdown(app, &desktop).await;
+        return;
+    }
+
     let Some(db) = app.try_state::<Db>() else {
         return;
     };
@@ -191,7 +182,7 @@ async fn execute(app: &AppHandle, action: WhenDoneAction, once: bool) {
                 .await;
         }
         if let Some(desktop) = app.try_state::<DesktopService>() {
-            desktop.sync_when_checks(WhenDoneAction::None);
+            desktop.note_when_done(WhenDoneAction::None, once);
         }
     }
     match action {

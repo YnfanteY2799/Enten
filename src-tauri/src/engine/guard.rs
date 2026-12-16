@@ -60,6 +60,10 @@ impl VpnGuard {
         self.holding
     }
 
+    pub fn link_up(&self) -> bool {
+        self.last_up
+    }
+
     pub fn held_ids(&self) -> &HashSet<i64> {
         &self.held_ids
     }

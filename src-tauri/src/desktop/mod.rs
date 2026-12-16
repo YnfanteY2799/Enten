@@ -51,6 +51,10 @@ struct DesktopInner {
     status_text: String,
     guard_text: String,
     pause_text: String,
+    when_done: WhenDoneAction,
+    when_done_once: bool,
+    /// `downloads.killSwitch` and a non-empty bind interface.
+    guard_enabled: bool,
 }
 
 impl DesktopService {
@@ -69,6 +73,9 @@ impl DesktopService {
                 status_text: String::new(),
                 guard_text: String::new(),
                 pause_text: String::new(),
+                when_done: WhenDoneAction::None,
+                when_done_once: true,
+                guard_enabled: false,
             }),
             when_done: AsyncMutex::new(when_done::WhenDoneInner::new()),
             clipboard: Mutex::new(clipboard::ClipboardInner::new()),
@@ -86,10 +93,26 @@ impl DesktopService {
 
     /// Tray icon is currently installed (settings.tray on and build succeeded).
     fn tray_active(&self) -> bool {
+        self.inner.lock().map(|g| g.tray.is_some()).unwrap_or(false)
+    }
+
+    fn note_when_done(&self, action: WhenDoneAction, once: bool) {
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.when_done = action;
+            guard.when_done_once = once;
+            sync_when_checks(&guard, action);
+        }
+    }
+
+    fn when_done_prefs(&self) -> (WhenDoneAction, bool) {
         self.inner
             .lock()
-            .map(|g| g.tray.is_some())
-            .unwrap_or(false)
+            .map(|g| (g.when_done, g.when_done_once))
+            .unwrap_or((WhenDoneAction::None, true))
+    }
+
+    fn guard_enabled(&self) -> bool {
+        self.inner.lock().map(|g| g.guard_enabled).unwrap_or(false)
     }
 
     fn tray_menu_open(&self) -> bool {
@@ -99,9 +122,19 @@ impl DesktopService {
             .unwrap_or(false)
     }
 
-    fn sync_when_checks(&self, action: WhenDoneAction) {
-        if let Ok(guard) = self.inner.lock() {
-            sync_when_checks(&guard, action);
+    /// Copies the fields the 1 Hz loop reads so it does not clone `Settings`.
+    pub fn sync_prefs(&self, settings: &crate::settings::Settings) {
+        let enabled = settings.downloads.kill_switch
+            && settings
+                .downloads
+                .bind_interface
+                .as_ref()
+                .is_some_and(|name| !name.is_empty());
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.when_done = settings.desktop.when_done;
+            guard.when_done_once = settings.desktop.when_done_once;
+            guard.guard_enabled = enabled;
+            sync_when_checks(&guard, settings.desktop.when_done);
         }
     }
 }
@@ -131,6 +164,9 @@ pub fn install(app: &AppHandle) {
         let Ok(settings) = app_handle.state::<SettingsStore>().get().await else {
             return;
         };
+        if let Some(desktop) = app_handle.try_state::<DesktopService>() {
+            desktop.sync_prefs(&settings);
+        }
         apply_tray(&app_handle, &settings.desktop);
         autostart::sync_on_launch(&app_handle, settings.desktop.autostart);
         shortcuts::apply_from_settings(
@@ -479,7 +515,7 @@ fn set_when_done(app: &AppHandle, action: WhenDoneAction) {
             return;
         }
         if let Some(service) = app.try_state::<DesktopService>() {
-            service.sync_when_checks(action);
+            service.note_when_done(action, once);
             // Same as when_done_set: wait for a busy→idle edge, don't fire on empty queue.
             let mut guard = service.when_done.lock().await;
             guard.seen_busy = false;
@@ -586,7 +622,7 @@ async fn refresh_menu(app: &AppHandle) {
         .try_state::<TorrentEngine>()
         .map(|engine| engine.tray_rates())
         .unwrap_or((0, 0));
-    let guard_text = guard_label(app).await;
+    let guard_text = guard_label(app, service.guard_enabled()).await;
     let status_text = if active == 0 {
         "Idle".to_string()
     } else {
@@ -604,8 +640,8 @@ async fn refresh_menu(app: &AppHandle) {
     if label_changed(guard.status.as_ref(), &guard.status_text, &status_text) {
         guard.status_text = status_text;
     }
-    if label_changed(guard.guard.as_ref(), &guard.guard_text, &guard_text) {
-        guard.guard_text = guard_text;
+    if label_changed(guard.guard.as_ref(), &guard.guard_text, guard_text) {
+        guard.guard_text = guard_text.to_string();
     }
     if label_changed(guard.pause.as_ref(), &guard.pause_text, pause_text) {
         guard.pause_text = pause_text.to_string();
@@ -623,24 +659,11 @@ fn label_changed(item: Option<&AppMenuItem>, current: &str, next: &str) -> bool 
     item.set_text(next).is_ok()
 }
 
-async fn guard_label(app: &AppHandle) -> String {
-    let Ok(settings) = app.state::<SettingsStore>().get().await else {
-        return "VPN guard · off".into();
+async fn guard_label(app: &AppHandle, enabled: bool) -> &'static str {
+    let Some(engine) = app.try_state::<TorrentEngine>() else {
+        return "VPN guard · off";
     };
-    let status = app
-        .state::<TorrentEngine>()
-        .guard_status(&settings.downloads)
-        .await;
-    if !status.enabled {
-        return "VPN guard · off".into();
-    }
-    if status.holding {
-        "VPN guard · holding".into()
-    } else if status.up {
-        "VPN guard · up".into()
-    } else {
-        "VPN guard · down".into()
-    }
+    engine.guard_tray_label(enabled).await
 }
 
 fn format_rate(bps: u64) -> String {

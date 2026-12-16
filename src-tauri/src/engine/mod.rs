@@ -529,6 +529,21 @@ impl TorrentEngine {
         )
     }
 
+    /// Tray phrase for the VPN guard. `enabled` is the cached kill-switch + bind flag.
+    pub async fn guard_tray_label(&self, enabled: bool) -> &'static str {
+        if !enabled {
+            return "VPN guard · off";
+        }
+        let guard = self.guard.lock().await;
+        if guard.is_holding() {
+            "VPN guard · holding"
+        } else if guard.link_up() {
+            "VPN guard · up"
+        } else {
+            "VPN guard · down"
+        }
+    }
+
     /// True while metadata, the queue, a download, or a safety scan still has work.
     pub async fn queue_busy(&self, db: &Db) -> Result<bool, IpcError> {
         persist::has_busy_queue(db).await

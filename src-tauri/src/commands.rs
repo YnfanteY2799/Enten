@@ -60,6 +60,9 @@ pub async fn settings_set(
     if touches_desktop || touches_intake || touches_player {
         crate::desktop::apply_settings_side_effects(&app, &settings);
     }
+    if let Some(desktop) = app.try_state::<crate::desktop::DesktopService>() {
+        desktop.sync_prefs(&settings);
+    }
     Ok(settings)
 }
 
