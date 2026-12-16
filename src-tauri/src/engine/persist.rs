@@ -209,6 +209,18 @@ pub async fn latest_downloading(db: &Db) -> Result<Option<(i64, String)>, IpcErr
     }
 }
 
+/// True when a when-done countdown must wait: metadata, queue, download, or safety scan.
+pub async fn has_busy_queue(db: &Db) -> Result<bool, IpcError> {
+    let row = sqlx::query(
+        "SELECT 1 AS busy FROM torrents \
+         WHERE state IN ('metadata','queued','downloading','scanning') LIMIT 1",
+    )
+    .fetch_optional(&db.reader)
+    .await
+    .map_err(db_err)?;
+    Ok(row.is_some())
+}
+
 /// How many active download slots are in use (seeding does not count).
 pub async fn count_active(db: &Db) -> Result<u32, IpcError> {
     let row = sqlx::query("SELECT COUNT(*) AS n FROM torrents WHERE state = 'downloading'")

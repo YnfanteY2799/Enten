@@ -6,7 +6,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::db::Db;
-use crate::engine::{TorrentEngine, TorrentState};
+use crate::engine::TorrentEngine;
 use crate::error::IpcError;
 use crate::settings::{SettingsStore, WhenDoneAction};
 
@@ -136,7 +136,7 @@ pub(super) async fn tick(app: &AppHandle) {
         return;
     };
 
-    let busy = match queue_busy(&engine, &db).await {
+    let busy = match engine.queue_busy(&db).await {
         Ok(b) => b,
         Err(_) => return,
     };
@@ -177,19 +177,6 @@ pub(super) async fn tick(app: &AppHandle) {
         }
         Some(_) => {}
     }
-}
-
-async fn queue_busy(engine: &TorrentEngine, db: &Db) -> Result<bool, IpcError> {
-    let list = engine.list(db, None).await?;
-    Ok(list.iter().any(|t| {
-        matches!(
-            t.state,
-            TorrentState::Metadata
-                | TorrentState::Queued
-                | TorrentState::Downloading
-                | TorrentState::Scanning
-        )
-    }))
 }
 
 async fn execute(app: &AppHandle, action: WhenDoneAction, once: bool) {

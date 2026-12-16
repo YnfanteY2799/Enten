@@ -529,6 +529,11 @@ impl TorrentEngine {
         )
     }
 
+    /// True while metadata, the queue, a download, or a safety scan still has work.
+    pub async fn queue_busy(&self, db: &Db) -> Result<bool, IpcError> {
+        persist::has_busy_queue(db).await
+    }
+
     pub async fn pause(
         &self,
         app: Option<&AppHandle>,
