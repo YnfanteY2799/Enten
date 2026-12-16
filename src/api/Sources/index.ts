@@ -3,6 +3,10 @@ import { queryOptions } from "@tanstack/react-query";
 
 import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
 
+export type SourcesTestResult = { ok: boolean; itemCount: number; latencyMs: number; note?: string | null };
+export type RepoAddResult = { name: string; signed: boolean; pluginCount: number };
+export type SourcesFeedType = "rss" | "torznab";
+
 export type Source = {
 	type: "rss" | "torznab" | "json" | "html" | "wasm";
 	settings: Record<string, unknown>;
@@ -16,21 +20,6 @@ export type Source = {
 	name: string;
 	id: string;
 };
-
-export type RepoAddResult = {
-	name: string;
-	signed: boolean;
-	pluginCount: number;
-};
-
-export type SourcesTestResult = {
-	ok: boolean;
-	itemCount: number;
-	latencyMs: number;
-	note?: string | null;
-};
-
-export type SourcesFeedType = "rss" | "torznab";
 
 export function sourcesList(mode: Mode): Promise<Array<Source>> {
 	return invoke<Array<Source>>("sources_list", { mode });

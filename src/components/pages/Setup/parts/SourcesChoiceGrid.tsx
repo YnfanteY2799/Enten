@@ -1,16 +1,13 @@
 import { CheckIcon, FloppyDiskIcon, GlobeHemisphereEastIcon, LinkSimpleIcon, SkipForwardIcon } from "@phosphor-icons/react";
-import type { SetupSourcesChoice } from "@/components/pages/Setup/utils/setup.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
-import { cn } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { cn } from "@/utils/functions/helpers.ts";
+
+import type { SetupSourcesChoice } from "@/components/pages/Setup/utils/setup.ts";
 import type { ReactNode } from "react";
 
 type ChoiceOption = { mark: string; bodyKey: string; titleKey: string; value: SetupSourcesChoice; Icon: typeof GlobeHemisphereEastIcon };
-
-type SourcesChoiceGridProps = {
-	choice: SetupSourcesChoice;
-	onPick: (next: SetupSourcesChoice) => void;
-};
+type SourcesChoiceGridProps = { choice: SetupSourcesChoice; onPick: (next: SetupSourcesChoice) => void };
 
 const CHOICES: ReadonlyArray<ChoiceOption> = [
 	{ value: "repo", mark: "庫", titleKey: "setup.sources.repo", bodyKey: "setup.sources.repoBody", Icon: GlobeHemisphereEastIcon },
@@ -47,11 +44,11 @@ export default function SourcesChoiceGrid({ choice, onPick }: SourcesChoiceGridP
 					>
 						<input
 							type="radio"
-							name="setup-sources-choice"
-							value={option.value}
 							checked={selected}
-							onChange={(): void => onPick(option.value)}
 							className="sr-only"
+							value={option.value}
+							name="setup-sources-choice"
+							onChange={(): void => onPick(option.value)}
 						/>
 						<span
 							aria-hidden
@@ -63,8 +60,8 @@ export default function SourcesChoiceGrid({ choice, onPick }: SourcesChoiceGridP
 							{selected && (
 								<m.span
 									key="check"
-									initial={reduce ? false : { opacity: 0, scale: 0.25 }}
 									animate={{ opacity: 1, scale: 1 }}
+									initial={reduce ? false : { opacity: 0, scale: 0.25 }}
 									exit={reduce ? undefined : { opacity: 0, scale: 0.25 }}
 									transition={{ type: "spring", duration: 0.28, bounce: 0 }}
 									className="absolute top-2.5 right-2.5 z-10 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground"

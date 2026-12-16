@@ -11,14 +11,7 @@ type SetupStepShellProps = { layoutKey: string | number; children: ReactNode };
  * Card body height — critically damped, a touch heavy. Interruptible on locale
  * reflow so EN↔ES doesn’t thrash; step changes settle instead of snapping.
  */
-const SETUP_HEIGHT_SPRING = {
-	type: "spring",
-	stiffness: 160,
-	damping: 26,
-	mass: 1.15,
-	restDelta: 0.5,
-	restSpeed: 10,
-} as const satisfies Transition;
+const SETUP_HEIGHT_SPRING = { type: "spring", stiffness: 160, damping: 26, mass: 1.15, restDelta: 0.5, restSpeed: 10 } as const satisfies Transition;
 
 /**
  * Springs the step body height to the measured content.
@@ -45,12 +38,12 @@ export default function SetupStepShell({ layoutKey, children }: SetupStepShellPr
 		<div className="w-full">{children}</div>
 	) : (
 		<m.div
-			initial={false}
 			// One-shot measured accordion: real height (not layout/scale) so step copy does not squash.
 			// react-doctor-disable-next-line react-doctor/no-layout-property-animation
 			animate={{ height: target > 0 ? target : "auto" }}
 			transition={{ height: SETUP_HEIGHT_SPRING }}
 			className="w-full overflow-hidden"
+			initial={false}
 		>
 			<div ref={ref} className="w-full">
 				{children}

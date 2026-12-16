@@ -1,54 +1,46 @@
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
-import Input from "@/components/ui/animated/form/input/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import type { SourcesFeedType, SourcesTestResult } from "@/api/Sources/index.ts";
-import { cn } from "@/utils/functions/helpers.ts";
+import Input from "@/components/ui/animated/form/input/index.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { cn } from "@/utils/functions/helpers.ts";
+
+import type { SourcesFeedType, SourcesTestResult } from "@/api/Sources/index.ts";
 import type { ReactNode } from "react";
 
 type SourcesFeedPanelProps = {
-	feedUrl: string;
-	onFeedUrlChange: (value: string) => void;
-	feedType: SourcesFeedType;
 	onFeedTypeChange: (next: SourcesFeedType) => void;
-	busy: boolean;
-	testBusy: boolean;
-	addBusy: boolean;
+	onFeedUrlChange: (value: string) => void;
 	feedTest: SourcesTestResult | null;
+	feedType: SourcesFeedType;
 	feedAdded: boolean;
 	onTest: () => void;
+	testBusy: boolean;
 	onAdd: () => void;
+	addBusy: boolean;
+	feedUrl: string;
+	busy: boolean;
 };
 
 /**
  * Feed URL / type / Test / Add controls for Setup sources.
  */
-export default function SourcesFeedPanel({
-	feedUrl,
-	onFeedUrlChange,
-	feedType,
-	onFeedTypeChange,
-	busy,
-	testBusy,
-	addBusy,
-	feedTest,
-	feedAdded,
-	onTest,
-	onAdd,
-}: SourcesFeedPanelProps): ReactNode {
+export default function SourcesFeedPanel(props: SourcesFeedPanelProps): ReactNode {
+	// Props
+	const { feedUrl, onFeedUrlChange, feedType, onFeedTypeChange, busy, testBusy, addBusy, feedTest, feedAdded, onTest, onAdd } = props;
+
 	// Hooks
 	const t = useT();
 
 	return (
 		<div className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-foreground/2.5 p-4">
 			<Input
-				label={t("setup.sources.feedUrl")}
-				labelPlacement="outside-top"
 				value={feedUrl}
-				onValueChange={onFeedUrlChange}
-				placeholder="https://…"
 				autoComplete="off"
 				spellCheck={false}
+				placeholder="https://…"
+				labelPlacement="outside-top"
+				onValueChange={onFeedUrlChange}
+				label={t("setup.sources.feedUrl")}
 			/>
 			<div className="flex items-center justify-between gap-3">
 				<p id="setup-feed-type" className="text-[13px] text-muted-foreground">
@@ -57,8 +49,8 @@ export default function SourcesFeedPanel({
 				<Segmented
 					size="sm"
 					value={feedType}
-					aria-labelledby="setup-feed-type"
 					onValueChange={onFeedTypeChange}
+					aria-labelledby="setup-feed-type"
 					options={[
 						{ value: "rss", label: "RSS" },
 						{ value: "torznab", label: "Torznab" },
