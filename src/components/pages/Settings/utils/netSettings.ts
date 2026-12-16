@@ -36,10 +36,30 @@ export type ProxyPrefs = {
 
 export type BlocklistsPrefs = { enabled: boolean };
 
+export type WhenDoneAction = "none" | "sleep" | "shutdown" | "quit";
+
+export type DesktopPrefs = {
+	tray: boolean;
+	closeToTray: boolean;
+	trayFirstClose: boolean;
+	autostart: boolean;
+	autostartTray: boolean;
+	whenDone: WhenDoneAction;
+	whenDoneOnce: boolean;
+	shortcuts: { enabled: boolean; show: string; pauseAll: string };
+};
+
+export type MediaControlsPrefs = {
+	enabled: boolean;
+	showTitles: boolean;
+};
+
 type SliceMap = {
 	power: PowerPrefs;
 	storage: StoragePrefs;
 	downloads: DownloadsPrefs;
+	desktop: DesktopPrefs;
+	"player.mediaControls": MediaControlsPrefs;
 	"network.proxy": ProxyPrefs;
 	"network.blocklists": BlocklistsPrefs;
 };
@@ -51,6 +71,17 @@ const SLICE_DEFAULTS: SliceMap = {
 	"network.proxy": { kind: "none", host: "", port: 1080, username: null, peers: true, trackers: true, sources: true, remoteDns: true, failClosed: true },
 	power: { onBattery: "throttle", onMetered: "pause", throttlePct: 30, resumeOnPower: true },
 	storage: { reserveGb: 15, preflight: true, alertBelowGb: 10, pauseWhenLow: true },
+	desktop: {
+		tray: true,
+		closeToTray: true,
+		trayFirstClose: true,
+		autostart: false,
+		autostartTray: true,
+		whenDone: "none",
+		whenDoneOnce: true,
+		shortcuts: { enabled: true, show: "CommandOrControl+Alt+E", pauseAll: "CommandOrControl+Alt+P" },
+	},
+	"player.mediaControls": { enabled: true, showTitles: true },
 	"network.blocklists": { enabled: true },
 	downloads: {
 		seedRatio: 1,

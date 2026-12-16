@@ -17,6 +17,7 @@ import GeneralSection from "./sub-settings/GeneralSection.tsx";
 import SafetySection from "./sub-settings/SafetySection.tsx";
 import SecuritySection from "./sub-settings/SecuritySection.tsx";
 import DevicesSection from "./sub-settings/DevicesSection.tsx";
+import PlaybackSection from "./sub-settings/PlaybackSection.tsx";
 import SettingsNav from "./parts/SettingsNav.tsx";
 
 /**
@@ -109,7 +110,7 @@ export default function SettingsPage(): ReactNode {
 							{group === "safety" ? <SafetySection title={title} mark={mark} /> : null}
 							{group === "security" ? <SecuritySection title={title} mark={mark} /> : null}
 							{group === "devices" ? <DevicesSection title={title} mark={mark} /> : null}
-							{group === "playback" ? <PlaceholderSection title={title} mark={mark} hintKey="settings.playback.stub" /> : null}
+							{group === "playback" ? <PlaybackSection title={title} mark={mark} /> : null}
 							{group === "reader" ? <PlaceholderSection title={title} mark={mark} hintKey="settings.reader.stub" /> : null}
 							{group === "about" ? <PlaceholderSection title={title} mark={mark} hintKey="settings.about.stub" /> : null}
 						</m.div>

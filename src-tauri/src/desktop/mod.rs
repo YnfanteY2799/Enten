@@ -1,0 +1,651 @@
+//! Desktop integration (M06c): tray, close-to-tray, autostart, when-done, clipboard, shortcuts, media session.
+
+pub mod autostart;
+pub mod clipboard;
+pub mod media_session;
+pub mod shortcuts;
+pub mod when_done;
+
+use std::sync::Mutex;
+use std::time::Duration;
+
+use serde::Serialize;
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, State, Window, WindowEvent, Wry};
+use tauri_plugin_notification::NotificationExt;
+use tokio::sync::Mutex as AsyncMutex;
+
+use crate::db::Db;
+use crate::engine::{TorrentEngine, TorrentState};
+use crate::error::IpcError;
+use crate::lock::{LockService, LockTrigger};
+use crate::settings::{Desktop, SettingsStore, WhenDoneAction};
+
+const TRAY_ID: &str = "enten-main";
+
+type AppMenuItem = MenuItem<Wry>;
+type AppCheckItem = CheckMenuItem<Wry>;
+type AppTray = TrayIcon<Wry>;
+
+/// Live tray widgets + whether the OS accepted a tray icon.
+pub struct DesktopService {
+    inner: Mutex<DesktopInner>,
+    when_done: AsyncMutex<when_done::WhenDoneInner>,
+    clipboard: Mutex<clipboard::ClipboardInner>,
+    media: Mutex<media_session::MediaSessionInner>,
+    shortcuts_registered: Mutex<bool>,
+}
+
+struct DesktopInner {
+    tray_available: bool,
+    tray: Option<AppTray>,
+    status: Option<AppMenuItem>,
+    guard: Option<AppMenuItem>,
+    pause: Option<AppMenuItem>,
+    when_none: Option<AppCheckItem>,
+    when_sleep: Option<AppCheckItem>,
+    when_shutdown: Option<AppCheckItem>,
+    when_quit: Option<AppCheckItem>,
+}
+
+impl DesktopService {
+    fn new() -> Self {
+        Self {
+            inner: Mutex::new(DesktopInner {
+                tray_available: false,
+                tray: None,
+                status: None,
+                guard: None,
+                pause: None,
+                when_none: None,
+                when_sleep: None,
+                when_shutdown: None,
+                when_quit: None,
+            }),
+            when_done: AsyncMutex::new(when_done::WhenDoneInner::new()),
+            clipboard: Mutex::new(clipboard::ClipboardInner::new()),
+            media: Mutex::new(media_session::MediaSessionInner::new()),
+            shortcuts_registered: Mutex::new(false),
+        }
+    }
+
+    fn tray_available(&self) -> bool {
+        self.inner
+            .lock()
+            .map(|g| g.tray_available)
+            .unwrap_or(false)
+    }
+
+    /// Tray icon is currently installed (settings.tray on and build succeeded).
+    fn tray_active(&self) -> bool {
+        self.inner
+            .lock()
+            .map(|g| g.tray.is_some())
+            .unwrap_or(false)
+    }
+
+    fn sync_when_checks(&self, action: WhenDoneAction) {
+        if let Ok(guard) = self.inner.lock() {
+            sync_when_checks(&guard, action);
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopStatus {
+    pub tray: bool,
+    pub tray_available: bool,
+    pub autostart: bool,
+    pub shortcuts: ShortcutStatus,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShortcutStatus {
+    pub show: String,
+    pub pause_all: String,
+    pub registered: bool,
+}
+
+/// Install tray (if settings allow), wire autostart / shortcuts / clipboard, start loops.
+pub fn install(app: &AppHandle) {
+    app.manage(DesktopService::new());
+    let app_handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let Ok(settings) = app_handle.state::<SettingsStore>().get().await else {
+            return;
+        };
+        apply_tray(&app_handle, &settings.desktop);
+        autostart::sync_on_launch(&app_handle, settings.desktop.autostart);
+        shortcuts::apply_from_settings(
+            &app_handle,
+            settings.desktop.shortcuts.enabled,
+            &settings.desktop.shortcuts.show,
+            &settings.desktop.shortcuts.pause_all,
+        );
+        clipboard::start_loop(app_handle.clone());
+        start_menu_loop(app_handle);
+    });
+}
+
+/// Re-apply tray presence after Settings → Desktop changes.
+pub fn apply_tray(app: &AppHandle, desktop: &Desktop) {
+    let Some(service) = app.try_state::<DesktopService>() else {
+        return;
+    };
+    if desktop.tray {
+        ensure_tray(app, &service, desktop);
+    } else {
+        remove_tray(&service);
+    }
+}
+
+/// Apply desktop + intake.clipboard + player.mediaControls side effects after `settings_set`.
+pub fn apply_settings_side_effects(app: &AppHandle, settings: &crate::settings::Settings) {
+    apply_tray(app, &settings.desktop);
+    shortcuts::apply_from_settings(
+        app,
+        settings.desktop.shortcuts.enabled,
+        &settings.desktop.shortcuts.show,
+        &settings.desktop.shortcuts.pause_all,
+    );
+    let clipboard_on = settings
+        .intake
+        .get("clipboard")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    if let Some(desktop) = app.try_state::<DesktopService>() {
+        if let Ok(mut guard) = desktop.clipboard.lock() {
+            guard.enabled = clipboard_on;
+        }
+    }
+    let (media_on, _) = media_session::media_controls_prefs(settings);
+    media_session::sync_enabled(app, media_on);
+}
+
+/// CloseRequested: hide to tray when enabled, else let the window close (quit).
+pub fn handle_window_event(window: &Window, event: &WindowEvent) {
+    let WindowEvent::CloseRequested { api, .. } = event else {
+        return;
+    };
+    let app = window.app_handle().clone();
+    let tray_ok = app
+        .try_state::<DesktopService>()
+        .is_some_and(|s| s.tray_active());
+    if !tray_ok {
+        return;
+    }
+    api.prevent_close();
+    tauri::async_runtime::spawn(async move {
+        let Ok(settings) = app.state::<SettingsStore>().get().await else {
+            let _ = app.exit(0);
+            return;
+        };
+        let desktop = &settings.desktop;
+        let still_ok = app
+            .try_state::<DesktopService>()
+            .is_some_and(|s| s.tray_active());
+        if !(desktop.tray && desktop.close_to_tray && still_ok) {
+            let _ = app.exit(0);
+            return;
+        }
+        hide_to_tray(&app, desktop.tray_first_close).await;
+    });
+}
+
+/// Show + focus the main window (tray Open / left-click). Lock screen still applies if locked.
+pub fn show_main(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+#[tauri::command]
+pub async fn desktop_status(
+    app: AppHandle,
+    settings: State<'_, SettingsStore>,
+    desktop: State<'_, DesktopService>,
+) -> Result<DesktopStatus, IpcError> {
+    let loaded = settings.get().await?;
+    let registered = desktop
+        .shortcuts_registered
+        .lock()
+        .map(|g| *g)
+        .unwrap_or(false);
+    Ok(DesktopStatus {
+        tray: loaded.desktop.tray && desktop.tray_available(),
+        tray_available: desktop.tray_available(),
+        autostart: autostart_enabled(&app),
+        shortcuts: ShortcutStatus {
+            show: loaded.desktop.shortcuts.show.clone(),
+            pause_all: loaded.desktop.shortcuts.pause_all.clone(),
+            registered,
+        },
+    })
+}
+
+fn ensure_tray(app: &AppHandle, service: &DesktopService, desktop: &Desktop) {
+    let Ok(mut guard) = service.inner.lock() else {
+        return;
+    };
+    if guard.tray.is_some() {
+        sync_when_checks(&guard, desktop.when_done);
+        return;
+    }
+    match build_tray(app, desktop) {
+        Ok(built) => {
+            guard.tray_available = true;
+            guard.status = Some(built.status);
+            guard.guard = Some(built.guard);
+            guard.pause = Some(built.pause);
+            guard.when_none = Some(built.when_none);
+            guard.when_sleep = Some(built.when_sleep);
+            guard.when_shutdown = Some(built.when_shutdown);
+            guard.when_quit = Some(built.when_quit);
+            guard.tray = Some(built.tray);
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "tray icon unavailable");
+            guard.tray_available = false;
+        }
+    }
+}
+
+fn remove_tray(service: &DesktopService) {
+    let Ok(mut guard) = service.inner.lock() else {
+        return;
+    };
+    if let Some(tray) = guard.tray.take() {
+        let _ = tray.set_visible(false);
+    }
+    guard.status = None;
+    guard.guard = None;
+    guard.pause = None;
+    guard.when_none = None;
+    guard.when_sleep = None;
+    guard.when_shutdown = None;
+    guard.when_quit = None;
+    // tray_available stays true: the OS supported a tray; Settings can turn it back on.
+}
+
+struct BuiltTray {
+    tray: AppTray,
+    status: AppMenuItem,
+    guard: AppMenuItem,
+    pause: AppMenuItem,
+    when_none: AppCheckItem,
+    when_sleep: AppCheckItem,
+    when_shutdown: AppCheckItem,
+    when_quit: AppCheckItem,
+}
+
+fn build_tray(app: &AppHandle, desktop: &Desktop) -> Result<BuiltTray, String> {
+    let status = MenuItem::with_id(app, "status", "Idle", false, None::<&str>)
+        .map_err(|e| e.to_string())?;
+    let guard_item = MenuItem::with_id(app, "guard", "VPN guard · off", false, None::<&str>)
+        .map_err(|e| e.to_string())?;
+    let pause = MenuItem::with_id(app, "pause_all", "Pause all", true, None::<&str>)
+        .map_err(|e| e.to_string())?;
+    // ponytail: Following / calendar not built — one disabled row until M09 airing data exists.
+    let airing = MenuItem::with_id(app, "airing", "Airing today · none", false, None::<&str>)
+        .map_err(|e| e.to_string())?;
+    let open =
+        MenuItem::with_id(app, "open", "Open Enten", true, None::<&str>).map_err(|e| e.to_string())?;
+    let quit =
+        MenuItem::with_id(app, "quit", "Quit", true, None::<&str>).map_err(|e| e.to_string())?;
+
+    let when_none = CheckMenuItem::with_id(
+        app,
+        "when_none",
+        "Nothing",
+        true,
+        desktop.when_done == WhenDoneAction::None,
+        None::<&str>,
+    )
+    .map_err(|e| e.to_string())?;
+    let when_sleep = CheckMenuItem::with_id(
+        app,
+        "when_sleep",
+        "Sleep",
+        true,
+        desktop.when_done == WhenDoneAction::Sleep,
+        None::<&str>,
+    )
+    .map_err(|e| e.to_string())?;
+    let when_shutdown = CheckMenuItem::with_id(
+        app,
+        "when_shutdown",
+        "Shut down",
+        true,
+        desktop.when_done == WhenDoneAction::Shutdown,
+        None::<&str>,
+    )
+    .map_err(|e| e.to_string())?;
+    let when_quit = CheckMenuItem::with_id(
+        app,
+        "when_quit",
+        "Quit Enten",
+        true,
+        desktop.when_done == WhenDoneAction::Quit,
+        None::<&str>,
+    )
+    .map_err(|e| e.to_string())?;
+
+    let when_done = Submenu::with_id_and_items(
+        app,
+        "when_done",
+        "When downloads finish",
+        true,
+        &[&when_none, &when_sleep, &when_shutdown, &when_quit],
+    )
+    .map_err(|e| e.to_string())?;
+
+    let sep1 = PredefinedMenuItem::separator(app).map_err(|e| e.to_string())?;
+    let sep2 = PredefinedMenuItem::separator(app).map_err(|e| e.to_string())?;
+    let sep3 = PredefinedMenuItem::separator(app).map_err(|e| e.to_string())?;
+
+    let menu = Menu::with_items(
+        app,
+        &[
+            &status,
+            &guard_item,
+            &sep1,
+            &pause,
+            &when_done,
+            &sep2,
+            &airing,
+            &sep3,
+            &open,
+            &quit,
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+
+    let icon = app
+        .default_window_icon()
+        .cloned()
+        .ok_or_else(|| "no default window icon for tray".to_string())?;
+
+    let mut builder = TrayIconBuilder::with_id(TRAY_ID)
+        .icon(icon)
+        .menu(&menu)
+        .tooltip("Enten")
+        .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
+        .on_tray_icon_event(|tray, event| on_tray_click(tray.app_handle(), &event));
+
+    // Windows / Linux: left-click opens; macOS: click opens the menu (default).
+    #[cfg(not(target_os = "macos"))]
+    {
+        builder = builder.show_menu_on_left_click(false);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        builder = builder.icon_as_template(true);
+    }
+
+    let tray = builder.build(app).map_err(|e| e.to_string())?;
+
+    Ok(BuiltTray {
+        tray,
+        status,
+        guard: guard_item,
+        pause,
+        when_none,
+        when_sleep,
+        when_shutdown,
+        when_quit,
+    })
+}
+
+fn on_tray_click(app: &AppHandle, event: &TrayIconEvent) {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = (app, event);
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        if let TrayIconEvent::Click {
+            button: MouseButton::Left,
+            button_state: MouseButtonState::Up,
+            ..
+        } = event
+        {
+            show_main(app);
+        }
+    }
+}
+
+fn on_menu(app: &AppHandle, id: &str) {
+    match id {
+        "open" => show_main(app),
+        "quit" => {
+            let _ = app.exit(0);
+        }
+        "pause_all" => {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(e) = toggle_pause_all(&app).await {
+                    tracing::warn!(error = %e.message, "tray pause/resume all failed");
+                }
+            });
+        }
+        "when_none" => set_when_done(app, WhenDoneAction::None),
+        "when_sleep" => set_when_done(app, WhenDoneAction::Sleep),
+        "when_shutdown" => set_when_done(app, WhenDoneAction::Shutdown),
+        "when_quit" => set_when_done(app, WhenDoneAction::Quit),
+        _ => {}
+    }
+}
+
+fn set_when_done(app: &AppHandle, action: WhenDoneAction) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let Some(settings) = app.try_state::<SettingsStore>() else {
+            return;
+        };
+        let once = settings
+            .get()
+            .await
+            .map(|s| s.desktop.when_done_once)
+            .unwrap_or(true);
+        if let Err(e) = settings
+            .set(serde_json::json!({
+                "desktop": { "whenDone": action, "whenDoneOnce": once }
+            }))
+            .await
+        {
+            tracing::warn!(error = %e.message, "tray when-done save failed");
+            return;
+        }
+        if let Some(service) = app.try_state::<DesktopService>() {
+            service.sync_when_checks(action);
+            // Same as when_done_set: wait for a busy→idle edge, don't fire on empty queue.
+            let mut guard = service.when_done.lock().await;
+            guard.seen_busy = false;
+            let had_active = guard.active.take().is_some();
+            drop(guard);
+            if had_active {
+                let _ = app.emit(
+                    "enten:when-done",
+                    when_done::WhenDoneEvent {
+                        action: None,
+                        ends_at: None,
+                        cancelled: Some(true),
+                    },
+                );
+            }
+        }
+    });
+}
+
+fn sync_when_checks(inner: &DesktopInner, action: WhenDoneAction) {
+    let _ = inner
+        .when_none
+        .as_ref()
+        .map(|i| i.set_checked(action == WhenDoneAction::None));
+    let _ = inner
+        .when_sleep
+        .as_ref()
+        .map(|i| i.set_checked(action == WhenDoneAction::Sleep));
+    let _ = inner
+        .when_shutdown
+        .as_ref()
+        .map(|i| i.set_checked(action == WhenDoneAction::Shutdown));
+    let _ = inner
+        .when_quit
+        .as_ref()
+        .map(|i| i.set_checked(action == WhenDoneAction::Quit));
+}
+
+async fn hide_to_tray(app: &AppHandle, first_close: bool) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.hide();
+    }
+    // lockOnMinimize also covers hide-to-tray (F97 / F33).
+    if let (Some(lock), Some(settings)) = (
+        app.try_state::<LockService>(),
+        app.try_state::<SettingsStore>(),
+    ) {
+        let _ = lock
+            .lock_on_trigger(app, &settings, LockTrigger::Minimize)
+            .await;
+    }
+    if !first_close {
+        return;
+    }
+    let _ = app
+        .notification()
+        .builder()
+        .title("Enten")
+        .body("Still running in the tray. Quit from the tray menu when you want to exit.")
+        .show();
+    let settings = app.state::<SettingsStore>();
+    let _ = settings
+        .set(serde_json::json!({ "desktop": { "trayFirstClose": false } }))
+        .await;
+}
+
+pub(super) async fn toggle_pause_all(app: &AppHandle) -> Result<(), IpcError> {
+    let engine = app.state::<TorrentEngine>();
+    let db = app.state::<Db>();
+    let settings = app.state::<SettingsStore>().get().await?;
+    let max_active = settings.downloads.max_active.get();
+    let list = engine.list(&db, None).await?;
+    let any_active = list
+        .iter()
+        .any(|t| matches!(t.state, TorrentState::Downloading | TorrentState::Seeding));
+    if any_active {
+        for t in list {
+            if matches!(t.state, TorrentState::Downloading | TorrentState::Seeding) {
+                let _ = engine.pause(Some(app), &db, max_active, t.id).await;
+            }
+        }
+    } else {
+        for t in list {
+            if matches!(t.state, TorrentState::Paused | TorrentState::Queued) {
+                let _ = engine.resume(Some(app), &db, max_active, t.id).await;
+            }
+        }
+    }
+    refresh_menu(app).await;
+    Ok(())
+}
+
+fn start_menu_loop(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(1));
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            interval.tick().await;
+            refresh_menu(&app).await;
+            when_done::tick(&app).await;
+        }
+    });
+}
+
+async fn refresh_menu(app: &AppHandle) {
+    let Some(service) = app.try_state::<DesktopService>() else {
+        return;
+    };
+    let (active, down_bps) = match app.try_state::<TorrentEngine>() {
+        Some(engine) => match app.try_state::<Db>() {
+            Some(db) => engine
+                .tray_transfer_snapshot(&db)
+                .await
+                .unwrap_or((0, 0)),
+            None => (0, 0),
+        },
+        None => (0, 0),
+    };
+    let guard_text = guard_label(app).await;
+
+    let Ok(guard) = service.inner.lock() else {
+        return;
+    };
+    if let Some(status_item) = guard.status.as_ref() {
+        let text = if active == 0 {
+            "Idle".to_string()
+        } else {
+            format!("{} · {} active", format_rate(down_bps), active)
+        };
+        let _ = status_item.set_text(text);
+    }
+    if let Some(guard_item) = guard.guard.as_ref() {
+        let _ = guard_item.set_text(guard_text);
+    }
+    if let Some(pause_item) = guard.pause.as_ref() {
+        let _ = pause_item.set_text(if active > 0 {
+            "Pause all"
+        } else {
+            "Resume all"
+        });
+    }
+}
+
+async fn guard_label(app: &AppHandle) -> String {
+    let Ok(settings) = app.state::<SettingsStore>().get().await else {
+        return "VPN guard · off".into();
+    };
+    let status = app
+        .state::<TorrentEngine>()
+        .guard_status(&settings.downloads)
+        .await;
+    if !status.enabled {
+        return "VPN guard · off".into();
+    }
+    if status.holding {
+        "VPN guard · holding".into()
+    } else if status.up {
+        "VPN guard · up".into()
+    } else {
+        "VPN guard · down".into()
+    }
+}
+
+fn format_rate(bps: u64) -> String {
+    if bps < 1024 {
+        return format!("{bps} B/s");
+    }
+    let kb = bps as f64 / 1024.0;
+    if kb < 1024.0 {
+        return format!("{kb:.0} KB/s");
+    }
+    format!("{:.1} MB/s", kb / 1024.0)
+}
+
+pub(super) fn autostart_enabled(app: &AppHandle) -> bool {
+    #[cfg(desktop)]
+    {
+        use tauri_plugin_autostart::ManagerExt;
+        return app.autolaunch().is_enabled().unwrap_or(false);
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = app;
+        false
+    }
+}

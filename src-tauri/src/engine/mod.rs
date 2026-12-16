@@ -514,6 +514,18 @@ impl TorrentEngine {
         persist::list(db, mode.map(mode_label)).await
     }
 
+    /// Active transfer count + aggregate download bps for the tray status line (F97).
+    pub async fn tray_transfer_snapshot(&self, db: &Db) -> Result<(usize, u64), IpcError> {
+        let active = persist::list_active(db).await?;
+        let mut down = 0u64;
+        for t in &active {
+            if let Some(stats) = self.backend.stats(&t.infohash) {
+                down = down.saturating_add(stats.download_bps.max(0) as u64);
+            }
+        }
+        Ok((active.len(), down))
+    }
+
     pub async fn pause(
         &self,
         app: Option<&AppHandle>,

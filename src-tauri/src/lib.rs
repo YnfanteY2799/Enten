@@ -1,6 +1,7 @@
 pub mod backup;
 pub mod commands;
 pub mod db;
+pub mod desktop;
 pub mod engine;
 pub mod error;
 pub mod keychain;
@@ -20,16 +21,20 @@ pub fn run() {
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_opener::init());
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_clipboard_manager::init());
+
+    #[cfg(desktop)]
+    {
+        builder = builder
+            .plugin(tauri_plugin_autostart::Builder::new().args(["--hidden"]).build())
+            .plugin(tauri_plugin_global_shortcut::Builder::new().build());
+    }
 
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.show();
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
+            desktop::show_main(app);
             // F3: a magnet / `.torrent` handed to a second instance lands in the inbox.
             if let (Some(engine), Some(db)) = (
                 app.try_state::<engine::TorrentEngine>(),
@@ -99,6 +104,13 @@ pub fn run() {
             lock::lock_set_flags,
             lock::lock_os_verify,
             lock::lock_clear_bypass,
+            desktop::desktop_status,
+            desktop::autostart::desktop_set_autostart,
+            desktop::shortcuts::desktop_register_shortcuts,
+            desktop::when_done::when_done_set,
+            desktop::when_done::when_done_cancel,
+            desktop::clipboard::clipboard_watch,
+            desktop::media_session::media_session_update,
         ])
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
@@ -146,10 +158,18 @@ pub fn run() {
             app.manage(hints);
             app.manage(lock);
             lock_os::install(app.handle());
+            desktop::install(app.handle());
+            // F105: `--hidden` (autostart tray) starts with no window.
+            if std::env::args().any(|a| a == "--hidden") {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.hide();
+                }
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
             lock_os::handle_window_event(window, &event);
+            desktop::handle_window_event(window, &event);
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

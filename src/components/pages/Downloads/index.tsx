@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import AsciiSharks from "@/components/ui/animated/backgrounds/asciiEnten/index.tsx";
+import { useSettingsSlice } from "@/components/pages/Settings/utils/netSettings.ts";
 
 type VpnGuardEvent = { up: boolean; iface: string; holding: boolean };
 type DiskGuardEvent = { freeGb: number; reserveGb: number; waiting: Array<number> };
@@ -24,6 +25,7 @@ export default function DownloadsPage(): ReactNode {
 
 	// Hooks
 	const t = useT();
+	const { value: desktop } = useSettingsSlice("desktop");
 
 	// Effects
 	useEffect(() => {
@@ -52,10 +54,18 @@ export default function DownloadsPage(): ReactNode {
 		};
 	}, []);
 
+	// Constants
+	const whenDoneArmed = desktop.whenDone !== "none";
+
 	return (
 		<div className="relative min-h-full">
-			{(vpnHolding || diskWaiting > 0) && (
+			{(vpnHolding || diskWaiting > 0 || whenDoneArmed) && (
 				<div className="absolute inset-x-0 top-0 z-10 flex flex-col gap-2 p-4">
+					{whenDoneArmed && (
+						<div role="status" className="rounded-md border border-border bg-card/90 px-4 py-3 text-sm text-foreground">
+							{t("downloads.alert.whenDone", { action: t(`settings.general.whenDone.${desktop.whenDone}`) })}
+						</div>
+					)}
 					{vpnHolding && (
 						<div role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
 							{t("downloads.alert.vpn", { iface: vpnIface || "—" })}

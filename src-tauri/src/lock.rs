@@ -8,9 +8,7 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use argon2::password_hash::{
-    PasswordHash, PasswordHasher, PasswordVerifier, SaltString, rand_core::OsRng,
-};
+use argon2::password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash};
 use argon2::{Algorithm, Argon2, Params, Version};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -41,9 +39,9 @@ fn argon2() -> Argon2<'static> {
 const AUTO_LOCK_VALUES: [&str; 5] = ["30s", "1", "5", "15", "never"];
 
 fn argon_hash(pin: &str) -> Result<String, IpcError> {
-    let salt = SaltString::generate(&mut OsRng);
+    // 0.6: salt is generated inside hash_password (getrandom).
     argon2()
-        .hash_password(pin.as_bytes(), &salt)
+        .hash_password(pin.as_bytes())
         .map(|hash| hash.to_string())
         .map_err(|e| IpcError::new("lock", e.to_string()))
 }
@@ -831,9 +829,8 @@ mod tests {
 
     #[test]
     fn argon2_round_trip() {
-        let salt = SaltString::generate(&mut OsRng);
         let hash = argon2()
-            .hash_password(b"1234", &salt)
+            .hash_password(b"1234")
             .expect("hash")
             .to_string();
         let parsed = PasswordHash::new(&hash).expect("parse");
@@ -866,9 +863,8 @@ mod tests {
         };
 
         // No AppHandle in unit test — call hash path directly.
-        let salt = SaltString::generate(&mut OsRng);
         let hash = argon2()
-            .hash_password(b"4242", &salt)
+            .hash_password(b"4242")
             .expect("hash")
             .to_string();
         keychain::set(KEYCHAIN_REF, &hash).await.expect("set");

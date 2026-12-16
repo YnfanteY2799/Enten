@@ -35,6 +35,8 @@ pub struct Settings {
     #[serde(default)]
     pub storage: Storage,
     #[serde(default)]
+    pub desktop: Desktop,
+    #[serde(default)]
     pub player: Map<String, Value>,
     #[serde(default)]
     pub reader: Map<String, Value>,
@@ -412,6 +414,82 @@ impl Storage {
     }
 }
 
+/// F97 / F98 / F105 / F107 — tray, when-done, autostart, global shortcuts (M06c).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Desktop {
+    #[serde(default = "default_true")]
+    pub tray: bool,
+    #[serde(default = "default_true")]
+    pub close_to_tray: bool,
+    #[serde(default = "default_true")]
+    pub tray_first_close: bool,
+    #[serde(default)]
+    pub autostart: bool,
+    #[serde(default = "default_true")]
+    pub autostart_tray: bool,
+    #[serde(default)]
+    pub shortcuts: DesktopShortcuts,
+    #[serde(default)]
+    pub when_done: WhenDoneAction,
+    #[serde(default = "default_true")]
+    pub when_done_once: bool,
+}
+
+impl Default for Desktop {
+    fn default() -> Self {
+        Self {
+            tray: true,
+            close_to_tray: true,
+            tray_first_close: true,
+            autostart: false,
+            autostart_tray: true,
+            shortcuts: DesktopShortcuts::default(),
+            when_done: WhenDoneAction::None,
+            when_done_once: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DesktopShortcuts {
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default = "default_shortcut_show")]
+    pub show: String,
+    #[serde(default = "default_shortcut_pause")]
+    pub pause_all: String,
+}
+
+fn default_shortcut_show() -> String {
+    "CommandOrControl+Alt+E".into()
+}
+
+fn default_shortcut_pause() -> String {
+    "CommandOrControl+Alt+P".into()
+}
+
+impl Default for DesktopShortcuts {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            show: default_shortcut_show(),
+            pause_all: default_shortcut_pause(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum WhenDoneAction {
+    #[default]
+    None,
+    Sleep,
+    Shutdown,
+    Quit,
+}
+
 impl Settings {
     /// `security.hide18` — default on (F33 / D-55).
     pub fn hide18(&self) -> bool {
@@ -576,6 +654,7 @@ fn defaults(folders: &Folders) -> Value {
         "network": {},
         "power": {},
         "storage": {},
+        "desktop": {},
         "player": {},
         "reader": {},
         "notifications": {},

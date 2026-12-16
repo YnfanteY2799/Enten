@@ -35,6 +35,8 @@ pub async fn settings_set(
     let touches_downloads = patch.get("downloads").is_some();
     let touches_network = patch.get("network").is_some();
     let touches_power = patch.get("power").is_some();
+    let touches_desktop = patch.get("desktop").is_some();
+    let touches_player = patch.get("player").is_some();
     let settings = store.set(patch).await?;
     // F3: restart the drop folder / re-sync handlers when intake settings change.
     if touches_intake {
@@ -54,6 +56,9 @@ pub async fn settings_set(
     }
     if touches_power {
         engine.power_step(Some(&app), &db, &settings).await;
+    }
+    if touches_desktop || touches_intake || touches_player {
+        crate::desktop::apply_settings_side_effects(&app, &settings);
     }
     Ok(settings)
 }
