@@ -220,14 +220,7 @@ async fn execute(app: &AppHandle, action: WhenDoneAction, once: bool) {
 async fn stop_seeding(app: &AppHandle) -> Result<(), IpcError> {
     let engine = app.state::<TorrentEngine>();
     let db = app.state::<Db>();
-    let settings = app.state::<SettingsStore>().get().await?;
-    let max_active = settings.downloads.max_active.get();
-    let list = engine.list(&db, None).await?;
-    for t in list {
-        if t.state == TorrentState::Seeding {
-            let _ = engine.pause(Some(app), &db, max_active, t.id).await;
-        }
-    }
+    engine.pause_active(Some(app), &db).await?;
     Ok(())
 }
 

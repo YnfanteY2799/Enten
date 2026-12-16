@@ -535,22 +535,31 @@ impl TorrentEngine {
     ) -> Result<Torrent, IpcError> {
         let _gate = self.gate.lock().await;
         let current = persist::get(db, id).await?;
-        // A guard- or power-held torrent is already paused in the backend, as is a queued one.
-        let held = self.forget_held(id).await;
-        if !held
-            && matches!(
-                current.state,
-                TorrentState::Downloading | TorrentState::Seeding
-            )
-        {
-            self.backend.pause(&current.infohash).await?;
-        }
-        persist::update_state(db, id, TorrentState::Paused, None).await?;
-        persist::update_queue_pos(db, id, None).await?;
+        let live = matches!(
+            current.state,
+            TorrentState::Downloading | TorrentState::Seeding
+        );
+        let torrent = self
+            .mark_paused(app, db, id, &current.infohash, live)
+            .await?;
         self.promote_locked(app, db, max_active).await?;
-        let torrent = persist::get(db, id).await?;
-        self.emit_event(app, &torrent, "state");
         Ok(torrent)
+    }
+
+    /// Pauses every downloading or seeding torrent and does not fill the freed slots.
+    /// Returns whether anything was live, including when a single row failed to pause.
+    pub async fn pause_active(&self, app: Option<&AppHandle>, db: &Db) -> Result<bool, IpcError> {
+        let _gate = self.gate.lock().await;
+        let active = persist::list_active(db).await?;
+        if active.is_empty() {
+            return Ok(false);
+        }
+        for t in active {
+            if let Err(e) = self.mark_paused(app, db, t.id, &t.infohash, true).await {
+                tracing::warn!(id = t.id, error = %e.message, "pause active failed");
+            }
+        }
+        Ok(true)
     }
 
     pub async fn resume(
@@ -860,6 +869,27 @@ impl TorrentEngine {
             }
         }
         Ok(())
+    }
+
+    /// Caller holds `gate`. Marks the row paused. Does not promote a queued torrent into the slot.
+    async fn mark_paused(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        id: i64,
+        infohash: &str,
+        live: bool,
+    ) -> Result<Torrent, IpcError> {
+        // A guard- or power-held torrent is already paused in the backend.
+        let held = self.forget_held(id).await;
+        if live && !held {
+            self.backend.pause(infohash).await?;
+        }
+        persist::update_state(db, id, TorrentState::Paused, None).await?;
+        persist::update_queue_pos(db, id, None).await?;
+        let torrent = persist::get(db, id).await?;
+        self.emit_event(app, &torrent, "state");
+        Ok(torrent)
     }
 
     /// Pauses the newest downloads until the active count fits `max_active`.

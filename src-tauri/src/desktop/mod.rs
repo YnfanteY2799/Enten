@@ -532,19 +532,10 @@ async fn hide_to_tray(app: &AppHandle, first_close: bool) {
 pub(super) async fn toggle_pause_all(app: &AppHandle) -> Result<(), IpcError> {
     let engine = app.state::<TorrentEngine>();
     let db = app.state::<Db>();
-    let settings = app.state::<SettingsStore>().get().await?;
-    let max_active = settings.downloads.max_active.get();
-    let list = engine.list(&db, None).await?;
-    let any_active = list
-        .iter()
-        .any(|t| matches!(t.state, TorrentState::Downloading | TorrentState::Seeding));
-    if any_active {
-        for t in list {
-            if matches!(t.state, TorrentState::Downloading | TorrentState::Seeding) {
-                let _ = engine.pause(Some(app), &db, max_active, t.id).await;
-            }
-        }
-    } else {
+    if !engine.pause_active(Some(app), &db).await? {
+        let settings = app.state::<SettingsStore>().get().await?;
+        let max_active = settings.downloads.max_active.get();
+        let list = engine.list(&db, None).await?;
         for t in list {
             if matches!(t.state, TorrentState::Paused | TorrentState::Queued) {
                 let _ = engine.resume(Some(app), &db, max_active, t.id).await;
