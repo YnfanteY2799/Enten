@@ -321,9 +321,12 @@ pub async fn sources_add_feed(
     r#type: String,
     api_key: Option<String>,
     mode: Mode,
+    name: Option<String>,
 ) -> Result<Source, IpcError> {
     lock.require_unlocked()?;
-    engine.add_feed(&db, &url, &r#type, api_key, mode).await
+    engine
+        .add_feed(&db, &url, &r#type, api_key, mode, name)
+        .await
 }
 
 #[tauri::command]

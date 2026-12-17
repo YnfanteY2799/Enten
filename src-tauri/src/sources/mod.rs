@@ -102,10 +102,33 @@ impl SourceEngine {
         path: &str,
         _mode: Option<Mode>,
     ) -> Result<Source, IpcError> {
+        let path_buf = PathBuf::from(path);
+        let file_name = path_buf
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        // Picking a repo index as "manifest" → treat as local folder install.
+        if file_name == "index.min.json" || file_name == "index.json" {
+            let parent = path_buf.parent().filter(|p| !p.as_os_str().is_empty()).ok_or_else(|| {
+                IpcError::new("repo_invalid", "index file has no parent folder")
+            })?;
+            let repo = repo::add_local_folder(db, parent, true).await?;
+            let list = self.sources_list(db, None).await?;
+            return list
+                .into_iter()
+                .find(|s| s.repo_url.as_deref() == Some(repo.url.as_str()))
+                .ok_or_else(|| {
+                    IpcError::new(
+                        "repo_invalid",
+                        "local folder was added but no plugins installed",
+                    )
+                });
+        }
         let text = std::fs::read_to_string(path).map_err(|e| IpcError::new("io", e.to_string()))?;
         let manifest = parse_manifest(&text)?;
         let settings = serde_json::Value::Object(manifest.default_settings());
-        persist::insert_source(db, &manifest, &text, None, settings).await
+        persist::replace_source_manifest(db, &manifest, &text, None, settings).await
     }
 
     pub async fn add_feed(
@@ -115,6 +138,7 @@ impl SourceEngine {
         type_: &str,
         api_key: Option<String>,
         mode: Mode,
+        display_name: Option<String>,
     ) -> Result<Source, IpcError> {
         let hash = {
             let mut h = Sha256::new();
@@ -135,10 +159,14 @@ impl SourceEngine {
         if let Some(k) = api_key {
             settings.insert("apikey".into(), serde_json::Value::String(k));
         }
+        let name = display_name
+            .map(|n| n.trim().to_string())
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| format!("Feed {host}"));
         let mut manifest_json = serde_json::json!({
             "schema": 1,
             "id": id,
-            "name": format!("Feed {host}"),
+            "name": name,
             "version": "1.0.0",
             "mode": match source_mode { SourceMode::Anime => "anime", SourceMode::Manga => "manga", SourceMode::Both => "both" },
             "lang": "multi",

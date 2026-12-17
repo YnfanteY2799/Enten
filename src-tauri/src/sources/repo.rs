@@ -197,11 +197,20 @@ pub async fn add_local_folder(
     path: &Path,
     confirm_unsigned: bool,
 ) -> Result<Repo, IpcError> {
-    let index_path = index_path_in(path)?;
-    let (index, text) = load_index_file(&index_path)?;
-    let (signed, pin) = verify_or_confirm(&index, &text, confirm_unsigned)?;
-    let url = path_url(path);
-    persist::upsert_repo(db, &url, &index.name, pin.as_deref(), signed, &text).await
+    match index_path_in(path) {
+        Ok(index_path) => {
+            let (index, text) = load_index_file(&index_path)?;
+            let (signed, pin) = verify_or_confirm(&index, &text, confirm_unsigned)?;
+            let url = path_url(path);
+            let repo =
+                persist::upsert_repo(db, &url, &index.name, pin.as_deref(), signed, &text).await?;
+            // ponytail: Add Source → Local Folder is "Install"; land every Tier-1 plugin in Installed.
+            // Local sha256 is relaxed so a plugin you're writing does not need a rebuilt index.
+            install_all_from_local(db, path, &index, false).await?;
+            Ok(repo)
+        }
+        Err(_) => import_loose_folder(db, path).await,
+    }
 }
 
 /// Fetch a remote `index.min.json` / `index.json` URL (not `index.pb` — protobuf lands later).
@@ -277,7 +286,8 @@ pub async fn install_plugin_from_local(
         .ok_or_else(|| IpcError::new("not_found", format!("plugin `{plugin_id}` not in index")))?;
     let manifest_path = manifest_path_in(repo_path, &plugin.manifest)?;
     let bytes = std::fs::read(&manifest_path).map_err(io)?;
-    install_plugin_bytes(db, &path_url(repo_path), plugin, bytes).await
+    // ponytail: local folders are for writing plugins — skip stale index sha256.
+    install_plugin_bytes(db, &path_url(repo_path), plugin, bytes, false).await
 }
 
 pub async fn install_plugin_from_remote(
@@ -304,7 +314,7 @@ pub async fn install_plugin_from_remote(
     let bytes = http
         .get(manifest_url.as_str(), &[host], 1.0, 8000, 0)
         .await?;
-    install_plugin_bytes(db, repo_url, plugin, bytes).await
+    install_plugin_bytes(db, repo_url, plugin, bytes, true).await
 }
 
 fn manifest_path_in(repo: &Path, manifest: &str) -> Result<PathBuf, IpcError> {
@@ -395,27 +405,149 @@ fn io(e: std::io::Error) -> IpcError {
     IpcError::new("io", e.to_string())
 }
 
+async fn install_all_from_local(
+    db: &Db,
+    repo_path: &Path,
+    index: &RepoIndex,
+    require_checksum: bool,
+) -> Result<(), IpcError> {
+    if index.plugins.is_empty() {
+        return Ok(());
+    }
+    let url = path_url(repo_path);
+    let mut installed = 0usize;
+    let mut first_err: Option<IpcError> = None;
+    for plugin in &index.plugins {
+        let manifest_path = match manifest_path_in(repo_path, &plugin.manifest) {
+            Ok(p) => p,
+            Err(e) => {
+                if first_err.is_none() {
+                    first_err = Some(e);
+                }
+                continue;
+            }
+        };
+        let bytes = match std::fs::read(&manifest_path) {
+            Ok(b) => b,
+            Err(e) => {
+                if first_err.is_none() {
+                    first_err = Some(io(e));
+                }
+                continue;
+            }
+        };
+        match install_plugin_bytes(db, &url, plugin, bytes, require_checksum).await {
+            Ok(()) => installed += 1,
+            Err(e) => {
+                if first_err.is_none() {
+                    first_err = Some(e);
+                }
+            }
+        }
+    }
+    if installed == 0 {
+        return Err(first_err.unwrap_or_else(|| {
+            IpcError::new("repo_invalid", "no installable plugins in this folder")
+        }));
+    }
+    Ok(())
+}
+
+/// Folder with no `index.min.json`: import every root `*.json` that parses as a source manifest.
+async fn import_loose_folder(db: &Db, path: &Path) -> Result<Repo, IpcError> {
+    let url = path_url(path);
+    let mut installed = 0usize;
+    let mut first_err: Option<IpcError> = None;
+    let entries = std::fs::read_dir(path).map_err(io)?;
+    for entry in entries {
+        let entry = entry.map_err(io)?;
+        let file = entry.path();
+        if !file.is_file() {
+            continue;
+        }
+        let name = file
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if !name.ends_with(".json") || name == "index.json" || name == "index.min.json" {
+            continue;
+        }
+        let text = match std::fs::read_to_string(&file) {
+            Ok(t) => t,
+            Err(e) => {
+                if first_err.is_none() {
+                    first_err = Some(io(e));
+                }
+                continue;
+            }
+        };
+        let manifest = match super::manifest::parse_manifest(&text) {
+            Ok(m) => m,
+            Err(e) => {
+                if first_err.is_none() {
+                    first_err = Some(e);
+                }
+                continue;
+            }
+        };
+        let settings = serde_json::Value::Object(manifest.default_settings());
+        match persist::replace_source_manifest(db, &manifest, &text, Some(&url), settings).await {
+            Ok(_) => installed += 1,
+            Err(e) => {
+                if first_err.is_none() {
+                    first_err = Some(e);
+                }
+            }
+        }
+    }
+    if installed == 0 {
+        return Err(first_err.unwrap_or_else(|| {
+            IpcError::new(
+                "repo_invalid",
+                "folder has no index.min.json / index.json, and no source manifest JSON",
+            )
+        }));
+    }
+    let folder_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("Local plugin")
+        .to_string();
+    let stub = serde_json::json!({
+        "schema": 1,
+        "name": folder_name,
+        "updated": chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        "plugins": []
+    })
+    .to_string();
+    persist::upsert_repo(db, &url, &folder_name, None, false, &stub).await
+}
+
 async fn install_plugin_bytes(
     db: &Db,
     repo_url: &str,
     plugin: &RepoPlugin,
     bytes: Vec<u8>,
+    require_checksum: bool,
 ) -> Result<(), IpcError> {
-    let digest = sha256_hex(&bytes);
-    if digest != plugin.sha256 {
-        return Err(IpcError::new(
-            "checksum_mismatch",
-            format!(
-                "manifest sha256 mismatch for `{}`: expected {}, got {}",
-                plugin.id, plugin.sha256, digest
-            ),
-        ));
+    if require_checksum {
+        let digest = sha256_hex(&bytes);
+        if digest != plugin.sha256 {
+            return Err(IpcError::new(
+                "checksum_mismatch",
+                format!(
+                    "manifest sha256 mismatch for `{}`: expected {}, got {}",
+                    plugin.id, plugin.sha256, digest
+                ),
+            ));
+        }
     }
     let json =
         String::from_utf8(bytes).map_err(|e| IpcError::new("manifest_invalid", e.to_string()))?;
     let manifest = super::manifest::parse_manifest(&json)?;
     let settings = serde_json::Value::Object(manifest.default_settings());
-    persist::insert_source(db, &manifest, &json, Some(repo_url), settings).await?;
+    persist::replace_source_manifest(db, &manifest, &json, Some(repo_url), settings).await?;
     Ok(())
 }
 

@@ -87,6 +87,9 @@ pub struct Settings {
     /// F157 / F159.
     #[serde(default)]
     pub favorites: Map<String, Value>,
+    /// F83–F86 — searchMode, checkEvery, timeout, rate, etc. Untyped until the gear sheet lands.
+    #[serde(default)]
+    pub sources: Map<String, Value>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -679,7 +682,8 @@ fn defaults(folders: &Folders) -> Value {
         "stats": {},
         "library": {},
         "following": {},
-        "favorites": {}
+        "favorites": {},
+        "sources": {}
     })
 }
 
