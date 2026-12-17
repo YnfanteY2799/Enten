@@ -1,13 +1,17 @@
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
-import { Switch } from "@/components/ui/animated/form/switch/index.tsx";
-import { fetchSettings, syncSettingsPatch } from "@/utils/uiPrefs.ts";
-import { lockSetFlags, lockStatus } from "@/api/Lock/index.ts";
-import { useSessionStore } from "@/stores/sessionStore.ts";
-import { isTauriRuntime } from "@/utils/functions/helpers.ts";
-import { EyeSlashIcon, LockKeyIcon } from "@phosphor-icons/react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { fetchSettings, syncSettingsPatch } from "@/utils/uiPrefs.ts";
+import Switch from "@/components/ui/animated/form/switch/index.tsx";
+import { EyeSlashIcon, LockKeyIcon } from "@phosphor-icons/react";
+import SecurityUnlockBand from "../parts/SecurityUnlockBand.tsx";
+import { lockSetFlags, lockStatus } from "@/api/Lock/index.ts";
+import SecurityIdleCards from "../parts/SecurityIdleCards.tsx";
+import { isTauriRuntime } from "@/utils/functions/helpers.ts";
+import SecurityPinPanel from "../parts/SecurityPinPanel.tsx";
+import { useSessionStore } from "@/stores/sessionStore.ts";
+import SecurityBand from "../parts/SecurityBand.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-
+import SettingRow from "../parts/SettingRow.tsx";
 import {
 	DEFAULT_LOCK_FLAGS,
 	DEFAULT_PRIVACY,
@@ -19,11 +23,6 @@ import {
 	type PinFlow,
 	type PrivacyFlags,
 } from "../utils/securitySettings.ts";
-import SecurityIdleCards from "../parts/SecurityIdleCards.tsx";
-import SecurityPinPanel from "../parts/SecurityPinPanel.tsx";
-import SecurityUnlockBand from "../parts/SecurityUnlockBand.tsx";
-import SecurityBand from "../parts/SecurityBand.tsx";
-import SettingRow from "../parts/SettingRow.tsx";
 
 type SecuritySectionProps = {
 	title: string;
@@ -163,7 +162,9 @@ export default function SecuritySection({ title }: SecuritySectionProps): ReactN
 			</SecurityBand>
 
 			<SecurityBand title={t("settings.security.groupAuto")} mark="自動">
-				{!enabled ? <p className="border-b border-border/50 py-3 text-[12.5px] leading-relaxed text-muted-foreground">{t("settings.security.lockOffGates")}</p> : null}
+				{!enabled ? (
+					<p className="border-b border-border/50 py-3 text-[12.5px] leading-relaxed text-muted-foreground">{t("settings.security.lockOffGates")}</p>
+				) : null}
 				<SecurityIdleCards value={flags.autoLock} disabled={!ready || !enabled} onChange={(autoLock): void => patchFlags({ autoLock })} />
 				<SettingRow title={t("settings.security.lockOnStart")} hint={t("settings.security.lockOnStartHint")}>
 					<Switch
@@ -214,10 +215,20 @@ export default function SecuritySection({ title }: SecuritySectionProps): ReactN
 					<Switch checked={incognito} ariaLabel={t("settings.security.incognito")} onCheckedChange={setIncognito} />
 				</SettingRow>
 				<SettingRow title={t("settings.security.secureScreen")} hint={t("settings.security.secureScreenHint")}>
-					<Switch disabled={!ready} checked={flags.secureScreen} ariaLabel={t("settings.security.secureScreen")} onCheckedChange={(next): void => patchFlags({ secureScreen: next })} />
+					<Switch
+						disabled={!ready}
+						checked={flags.secureScreen}
+						ariaLabel={t("settings.security.secureScreen")}
+						onCheckedChange={(next): void => patchFlags({ secureScreen: next })}
+					/>
 				</SettingRow>
 				<SettingRow title={t("settings.security.blurIncognito")} hint={t("settings.security.blurIncognitoHint")}>
-					<Switch disabled={!ready} checked={privacy.blurIncognito} ariaLabel={t("settings.security.blurIncognito")} onCheckedChange={(next): void => patchPrivacy({ blurIncognito: next })} />
+					<Switch
+						disabled={!ready}
+						checked={privacy.blurIncognito}
+						ariaLabel={t("settings.security.blurIncognito")}
+						onCheckedChange={(next): void => patchPrivacy({ blurIncognito: next })}
+					/>
 				</SettingRow>
 				<SettingRow title={t("settings.security.hideIncognitoTitles")} hint={t("settings.security.hideIncognitoTitlesHint")}>
 					<Switch disabled checked ariaLabel={t("settings.security.hideIncognitoTitles")} onCheckedChange={(): void => undefined} />
@@ -226,7 +237,12 @@ export default function SecuritySection({ title }: SecuritySectionProps): ReactN
 
 			<SecurityBand title={t("settings.security.group18")} mark="成人">
 				<SettingRow title={t("settings.security.hide18")} hint={t("settings.security.hide18Hint")}>
-					<Switch disabled={!ready} checked={privacy.hide18} ariaLabel={t("settings.security.hide18")} onCheckedChange={(next): void => patchPrivacy({ hide18: next })} />
+					<Switch
+						disabled={!ready}
+						checked={privacy.hide18}
+						ariaLabel={t("settings.security.hide18")}
+						onCheckedChange={(next): void => patchPrivacy({ hide18: next })}
+					/>
 				</SettingRow>
 				<div className="py-3.5">
 					<div className="text-[13.5px] font-medium text-foreground">{t("settings.security.how18")}</div>

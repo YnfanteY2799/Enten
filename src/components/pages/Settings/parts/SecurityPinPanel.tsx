@@ -1,51 +1,21 @@
-import Button from "@/components/ui/animated/form/button/index.tsx";
-import PinPad from "@/components/session/parts/PinPad.tsx";
-import { lockChange, lockDisable, lockSetPin } from "@/api/Lock/index.ts";
-import { isTauriRuntime } from "@/utils/functions/helpers.ts";
-import { useRef, type ReactNode } from "react";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
-
 import { DEFAULT_LOCK_FLAGS, type LockStatus, type PinFlow } from "../utils/securitySettings.ts";
+import { lockChange, lockDisable, lockSetPin } from "@/api/Lock/index.ts";
+import Button from "@/components/ui/animated/form/button/index.tsx";
+import { isTauriRuntime } from "@/utils/functions/helpers.ts";
+import PinPad from "@/components/session/parts/PinPad.tsx";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { useRef, type ReactNode } from "react";
 
-type SecurityPinPanelProps = {
-	flow: PinFlow;
-	onFlow: (flow: PinFlow) => void;
-	onStatus: (status: LockStatus) => void;
-};
-
+type SecurityPinPanelProps = { flow: PinFlow; onFlow: (flow: PinFlow) => void; onStatus: (status: LockStatus) => void };
 type ActivePinFlow = Exclude<PinFlow, "off">;
 
 const PAD_COPY: Record<ActivePinFlow, { labelKey: string; hintKey: string; wrongKey: string }> = {
-	"enable-enter": {
-		labelKey: "settings.security.pinEnter",
-		hintKey: "settings.security.pinEnterHint",
-		wrongKey: "settings.security.pinMismatch",
-	},
-	"enable-confirm": {
-		labelKey: "settings.security.pinConfirm",
-		hintKey: "settings.security.pinConfirmHint",
-		wrongKey: "settings.security.pinMismatch",
-	},
-	disable: {
-		labelKey: "settings.security.pinDisable",
-		hintKey: "settings.security.pinDisableHint",
-		wrongKey: "session.lock.wrong",
-	},
-	"change-old": {
-		labelKey: "settings.security.pinCurrent",
-		hintKey: "settings.security.pinCurrentHint",
-		wrongKey: "session.lock.wrong",
-	},
-	"change-enter": {
-		labelKey: "settings.security.pinNew",
-		hintKey: "settings.security.pinNewHint",
-		wrongKey: "settings.security.pinMismatch",
-	},
-	"change-confirm": {
-		labelKey: "settings.security.pinConfirm",
-		hintKey: "settings.security.pinConfirmHint",
-		wrongKey: "settings.security.pinMismatch",
-	},
+	"enable-confirm": { labelKey: "settings.security.pinConfirm", hintKey: "settings.security.pinConfirmHint", wrongKey: "settings.security.pinMismatch" },
+	"change-confirm": { labelKey: "settings.security.pinConfirm", hintKey: "settings.security.pinConfirmHint", wrongKey: "settings.security.pinMismatch" },
+	"enable-enter": { labelKey: "settings.security.pinEnter", hintKey: "settings.security.pinEnterHint", wrongKey: "settings.security.pinMismatch" },
+	"change-enter": { labelKey: "settings.security.pinNew", hintKey: "settings.security.pinNewHint", wrongKey: "settings.security.pinMismatch" },
+	"change-old": { labelKey: "settings.security.pinCurrent", hintKey: "settings.security.pinCurrentHint", wrongKey: "session.lock.wrong" },
+	disable: { labelKey: "settings.security.pinDisable", hintKey: "settings.security.pinDisableHint", wrongKey: "session.lock.wrong" },
 };
 
 /**
@@ -154,12 +124,12 @@ export default function SecurityPinPanel({ flow, onFlow, onStatus }: SecurityPin
 
 	const copy = PAD_COPY[flow];
 	const onDone: Record<ActivePinFlow, (pin: string) => Promise<boolean>> = {
-		"enable-enter": onEnableEnter,
-		"enable-confirm": onEnableConfirm,
 		disable: onDisable,
 		"change-old": onChangeOld,
 		"change-enter": onChangeEnter,
+		"enable-enter": onEnableEnter,
 		"change-confirm": onChangeConfirm,
+		"enable-confirm": onEnableConfirm,
 	};
 
 	return (

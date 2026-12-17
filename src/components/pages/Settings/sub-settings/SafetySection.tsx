@@ -1,19 +1,14 @@
-import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
-import { Switch } from "@/components/ui/animated/form/switch/index.tsx";
 import { fetchSettings, syncSettingsPatch, type SafetyLevel, type SafetyPrefs } from "@/utils/uiPrefs.ts";
 import { ShieldCheckIcon, ScalesIcon, ProhibitIcon } from "@phosphor-icons/react";
+import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
-
+import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import SettingSection from "../parts/SettingSection.tsx";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import SettingRow from "../parts/SettingRow.tsx";
 
-type SafetySectionProps = {
-	title: string;
-	mark: string;
-};
-
 const DEFAULT_SAFETY: SafetyPrefs = { level: "balanced", scanEnabled: true };
+type SafetySectionProps = { title: string; mark: string };
 
 const LEVEL_OPTIONS: Array<{ value: SafetyLevel; labelKey: string; Icon: typeof ScalesIcon }> = [
 	{ value: "strict", labelKey: "settings.safety.level.strict", Icon: ShieldCheckIcon },

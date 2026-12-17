@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Switch } from "@/components/ui/animated/form/switch/index.tsx";
 import { fetchSettings, syncSettingsPatch } from "@/utils/uiPrefs.ts";
+import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { clipboardWatch } from "@/api/Desktop/index.ts";
-
 import SettingGroupTitle from "./SettingGroupTitle.tsx";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import SettingRow from "./SettingRow.tsx";
 
 function readClipboardFlag(settings: unknown): boolean {

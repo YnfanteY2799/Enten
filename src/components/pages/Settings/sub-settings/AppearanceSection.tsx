@@ -2,27 +2,23 @@ import { applyAccessibilityPrefs, applyOledPref, readUiPrefs, syncSettingsPatch,
 import { useLayout } from "@/components/providers/MainAppProvider/utils/useLayout.ts";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Switch } from "@/components/ui/animated/form/switch/index.tsx";
 import PaletteSwatches from "@/components/ui/theme/PaletteSwatches.tsx";
 import useResolvedDark from "@/components/ui/theme/useResolvedDark.ts";
 import { useTheme } from "@/components/providers/ThemeProvider.tsx";
+import Switch from "@/components/ui/animated/form/switch/index.tsx";
+import SettingSection from "../parts/SettingSection.tsx";
 import MiniApp from "@/components/ui/theme/MiniApp.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import SettingRow from "../parts/SettingRow.tsx";
 
 import type { Theme } from "@/types/index.ts";
 
-import SettingSection from "../parts/SettingSection.tsx";
-import SettingRow from "../parts/SettingRow.tsx";
-
-type AppearanceSectionProps = {
-	title: string;
-	mark: string;
-};
+type AppearanceSectionProps = { title: string; mark: string };
 
 const BASE_OPTIONS: Array<{ value: Theme; labelKey: string }> = [
+	{ value: "system", labelKey: "settings.appearance.base.system" },
 	{ value: "light", labelKey: "settings.appearance.base.light" },
 	{ value: "dark", labelKey: "settings.appearance.base.dark" },
-	{ value: "system", labelKey: "settings.appearance.base.system" },
 ];
 
 const CONTRAST_OPTIONS: Array<{ value: NonNullable<AccessibilityPrefs["contrast"]>; labelKey: string }> = [
@@ -32,21 +28,19 @@ const CONTRAST_OPTIONS: Array<{ value: NonNullable<AccessibilityPrefs["contrast"
 ];
 
 const SCALE_OPTIONS: Array<{ value: string; scale: number; labelKey: string }> = [
-	{ value: "85", scale: 0.85, labelKey: "settings.appearance.scale.sm" },
-	{ value: "100", scale: 1, labelKey: "settings.appearance.scale.md" },
+	{ value: "160", scale: 1.6, labelKey: "settings.appearance.scale.xxl" },
 	{ value: "115", scale: 1.15, labelKey: "settings.appearance.scale.lg" },
 	{ value: "130", scale: 1.3, labelKey: "settings.appearance.scale.xl" },
-	{ value: "160", scale: 1.6, labelKey: "settings.appearance.scale.xxl" },
+	{ value: "85", scale: 0.85, labelKey: "settings.appearance.scale.sm" },
+	{ value: "100", scale: 1, labelKey: "settings.appearance.scale.md" },
 ];
 
 function clampScale(value: number | undefined): number {
-	if (value === undefined || Number.isNaN(value)) return 1;
-	return Math.min(1.6, Math.max(0.85, value));
+	return value === undefined || Number.isNaN(value) ? 1 : Math.min(1.6, Math.max(0.85, value));
 }
 
 function scaleToken(scale: number): string {
-	const match = SCALE_OPTIONS.find((option) => Math.abs(option.scale - scale) < 0.001);
-	return match?.value ?? "100";
+	return SCALE_OPTIONS.find((option) => Math.abs(option.scale - scale) < 0.001)?.value ?? "100";
 }
 
 /**
@@ -62,14 +56,14 @@ function scaleToken(scale: number): string {
  */
 export default function AppearanceSection({ title, mark }: AppearanceSectionProps): ReactNode {
 	// State
-	const [oled, setOledState] = useState<boolean>(() => Boolean(readUiPrefs().oled));
 	const [a11y, setA11y] = useState<AccessibilityPrefs>(() => readUiPrefs().accessibility ?? {});
+	const [oled, setOledState] = useState<boolean>(() => Boolean(readUiPrefs().oled));
 
 	// Hooks
-	const t = useT();
 	const { theme, setTheme, palette, setPalette } = useTheme();
 	const { mode, collapsed, setCollapsed } = useLayout();
 	const resolvedDark = useResolvedDark(theme);
+	const t = useT();
 
 	// Memoized Functions
 	const setOled = useCallback((next: boolean): void => {

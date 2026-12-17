@@ -1,4 +1,4 @@
-import { lockCheck, lockNow, lockOsVerify, lockStatus, type AutoLock, type LockFlags, type LockStatus } from "@/api/Lock/index.ts";
+import { lockCheck, lockNow, lockOsVerify, lockStatus, type AutoLock, type LockFlags } from "@/api/Lock/index.ts";
 import { defaultSchedule } from "@/components/ui/sidebar/utils/schedule.ts";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { listen } from "@tauri-apps/api/event";
@@ -273,9 +273,12 @@ export function bindLockSessionEvents(): () => void {
 			...(event.payload.locked ? { curtainVisible: false } : {}),
 		});
 		if (!event.payload.locked) {
-			void useSessionStore.getState().hydrateLock().then((): void => {
-				if (!cancelled) armIdle();
-			});
+			void useSessionStore
+				.getState()
+				.hydrateLock()
+				.then((): void => {
+					if (!cancelled) armIdle();
+				});
 			return;
 		}
 		armIdle();

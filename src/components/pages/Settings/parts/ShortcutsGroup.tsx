@@ -1,11 +1,10 @@
-import { Switch } from "@/components/ui/animated/form/switch/index.tsx";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { desktopRegisterShortcuts, desktopStatus } from "@/api/Desktop/index.ts";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
-
 import { useSettingsSlice } from "../utils/netSettings.ts";
 import SettingGroupTitle from "./SettingGroupTitle.tsx";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import SettingRow from "./SettingRow.tsx";
 
 /**
@@ -27,17 +26,10 @@ export default function ShortcutsGroup(): ReactNode {
 	// Memoized Functions
 	const apply = useCallback(
 		(enabled: boolean): void => {
-			const shortcuts = {
-				enabled,
-				show: desktop.shortcuts.show,
-				pauseAll: desktop.shortcuts.pauseAll,
-			};
+			const shortcuts = { enabled, show: desktop.shortcuts.show, pauseAll: desktop.shortcuts.pauseAll };
 			patch({ shortcuts });
 			if (!isTauriRuntime()) return;
-			void (enabled
-				? desktopRegisterShortcuts({ show: shortcuts.show, pauseAll: shortcuts.pauseAll })
-				: desktopRegisterShortcuts(null)
-			).then((result) => {
+			void (enabled ? desktopRegisterShortcuts({ show: shortcuts.show, pauseAll: shortcuts.pauseAll }) : desktopRegisterShortcuts(null)).then((result) => {
 				setConflict(result.conflict ?? "");
 				if (!result.registered && enabled) {
 					patch({ shortcuts: { ...shortcuts, enabled: false } });
@@ -72,10 +64,7 @@ export default function ShortcutsGroup(): ReactNode {
 	return (
 		<>
 			<SettingGroupTitle>{t("settings.general.group.shortcuts")}</SettingGroupTitle>
-			<SettingRow
-				title={t("settings.general.shortcuts")}
-				hint={conflict || t("settings.general.shortcutsHint", { show: "Ctrl+Alt+E", pause: "Ctrl+Alt+P" })}
-			>
+			<SettingRow title={t("settings.general.shortcuts")} hint={conflict || t("settings.general.shortcutsHint", { show: "Ctrl+Alt+E", pause: "Ctrl+Alt+P" })}>
 				<Switch
 					disabled={!ready}
 					checked={desktop.shortcuts.enabled}

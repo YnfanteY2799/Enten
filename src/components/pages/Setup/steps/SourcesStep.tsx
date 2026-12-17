@@ -79,7 +79,7 @@ export default function SourcesStep({ initialChoice }: SourcesStepProps): ReactN
 			return;
 		}
 		if (!isTauriRuntime()) {
-			setRepoAdded({ name: url, signed: true, pluginCount: 0 });
+			setRepoAdded({ url, name: url, signed: true, publicKey: null, pluginCount: 0, local: false });
 			writeSetupDraft({ sourcesChoice: "repo", sourcesSummary: `repo:${url}` });
 			return;
 		}

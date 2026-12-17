@@ -1,15 +1,15 @@
 import { DEFAULT_SWITCH_MOTION, type SwitchMotion } from "@/components/ui/animated/form/switch/utils/switch-motion.ts";
 import { deriveSwitchView, resolveSwitchChecked } from "@/components/ui/animated/form/switch/utils/switch-derive.ts";
-import type { SwitchSize, SwitchTone } from "@/components/ui/animated/form/switch/utils/switch-shared.ts";
 import { SwitchFieldChrome } from "@/components/ui/animated/form/switch/parts/SwitchFieldChrome.tsx";
-import { SwitchControl } from "@/components/ui/animated/form/switch/parts/SwitchControl.tsx";
 import useFormControlState from "@/components/ui/animated/form/addons/use-form-control-state.ts";
+import { SwitchControl } from "@/components/ui/animated/form/switch/parts/SwitchControl.tsx";
 import { toggleOffSound, toggleOnSound } from "@/utils/sound/sounds/toggle.ts";
-import { useId, useState, type ReactNode, type Ref } from "react";
 import useControlledState from "@/utils/hooks/useControlledState.ts";
+import { useId, useState, type ReactNode, type Ref } from "react";
 import { MotionConfig, useReducedMotion } from "motion/react";
 import { useSound } from "@/utils/sound/index.tsx";
 
+import type { SwitchSize, SwitchTone } from "@/components/ui/animated/form/switch/utils/switch-shared.ts";
 import type { FormControlState } from "@/components/ui/animated/form/addons/form-control-state.ts";
 
 export type SwitchProps = {
@@ -95,7 +95,7 @@ export type SwitchProps = {
  * <Switch motion="snappy" layout="between" label="Dark mode" {...field} />
  * ```
  */
-export function Switch(props: SwitchProps): ReactNode {
+export default function Switch(props: SwitchProps): ReactNode {
 	// Props
 	const {
 		checked: checkedProp,

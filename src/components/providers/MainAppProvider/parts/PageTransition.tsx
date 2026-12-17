@@ -12,35 +12,28 @@ const ROUTE_RANK: Record<string, number> = { home: 0, sources: 1, settings: 2 };
 const ENTER_TRANSITION: Transition = {
 	opacity: { duration: 0.34, ease: MOTION_EASE_SMOOTH },
 	filter: { duration: 0.5, ease: MOTION_EASE_SMOOTH },
-	x: { type: "spring", stiffness: 320, damping: 34, mass: 0.82 },
+	// ponytail: no `x` — horizontal travel opens a left gutter that reads as a second sidebar over Ambient.
 	y: { type: "spring", stiffness: 300, damping: 32, mass: 0.85 },
 	scale: { type: "spring", stiffness: 340, damping: 30, mass: 0.78 },
-	rotate: { type: "spring", stiffness: 280, damping: 28, mass: 0.7 },
 };
 
 const EXIT_TRANSITION: Transition = {
 	opacity: { duration: 0.24, ease: MOTION_EASE_EXIT },
 	filter: { duration: 0.26, ease: MOTION_EASE_EXIT },
-	x: { duration: 0.28, ease: MOTION_EASE_EXIT },
 	y: { duration: 0.28, ease: MOTION_EASE_EXIT },
 	scale: { duration: 0.28, ease: MOTION_EASE_EXIT },
-	rotate: { duration: 0.26, ease: MOTION_EASE_EXIT },
 };
 
 const PAGE_VARIANTS: Variants = {
 	initial: (direction: number) => ({
 		opacity: 0,
-		x: direction * 14,
 		y: direction * 22,
 		scale: 0.978,
-		rotate: direction * -0.55,
 		filter: "blur(18px)",
 	}),
 	animate: {
-		x: 0,
 		y: 0,
 		scale: 1,
-		rotate: 0,
 		opacity: 1,
 		filter: "blur(0px)",
 		transition: ENTER_TRANSITION,
@@ -49,10 +42,8 @@ const PAGE_VARIANTS: Variants = {
 	exit: (direction: number) => ({
 		opacity: 0,
 		scale: 1.015,
-		x: direction * -10,
 		y: direction * -16,
 		filter: "blur(14px)",
-		rotate: direction * 0.4,
 		transition: EXIT_TRANSITION,
 	}),
 };
@@ -85,8 +76,9 @@ function ResetMainScroll(): null {
  * Trap: `AnimatePresence` must key a motion node directly — a plain wrapper
  * never finishes exit, so `mode="wait"` leaves the main column blank.
  * `custom` on Presence + the stage so exit keeps the travel sign. Springs on
- * x/y/scale give the settle; `transitionEnd.filter: "none"` drops the filter
+ * y/scale give the settle; `transitionEnd.filter: "none"` drops the filter
  * containing block so nested `backdrop-filter` can still sample Ambient.
+ * Clip the stage so blur/scale ink cannot flash a scrollbar gutter on `#enten-main`.
  *
  * @example
  * ```tsx
@@ -115,19 +107,22 @@ export default function PageTransition(): ReactNode {
 	}, [location.pathname, direction]);
 
 	return (
-		<AnimatePresence mode="wait" initial={false} custom={direction}>
-			<m.div
-				key={location.pathname}
-				custom={direction}
-				initial="initial"
-				animate="animate"
-				exit="exit"
-				variants={reduce ? PAGE_REDUCED : PAGE_VARIANTS}
-				className="min-h-full origin-center"
-			>
-				<ResetMainScroll />
-				<Suspense fallback={null}>{outlet}</Suspense>
-			</m.div>
-		</AnimatePresence>
+		// Clip filter/scale paint so it does not expand `#enten-main` scroll overflow mid-route.
+		<div className="min-h-full overflow-clip">
+			<AnimatePresence mode="wait" initial={false} custom={direction}>
+				<m.div
+					key={location.pathname}
+					custom={direction}
+					initial="initial"
+					animate="animate"
+					exit="exit"
+					variants={reduce ? PAGE_REDUCED : PAGE_VARIANTS}
+					className="min-h-full origin-top"
+				>
+					<ResetMainScroll />
+					<Suspense fallback={null}>{outlet}</Suspense>
+				</m.div>
+			</AnimatePresence>
+		</div>
 	);
 }

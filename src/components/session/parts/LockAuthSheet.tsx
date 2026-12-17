@@ -1,45 +1,37 @@
-import { FingerprintIcon } from "@phosphor-icons/react";
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import { AnimatePresence, m } from "motion/react";
 import { EASE_OUT } from "@/components/ui/sidebar/utils/motion.ts";
+import { AnimatePresence, m, type Variants } from "motion/react";
+import { FingerprintIcon } from "@phosphor-icons/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import ForgotPinPanel from "./ForgotPinPanel.tsx";
 import PinPad from "./PinPad.tsx";
+
 import type { ReactNode } from "react";
 
 const SHEET =
 	"w-full rounded-[1.75rem] bg-foreground/[0.045] px-5 py-7 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.055),0_24px_64px_-28px_rgba(0,0,0,0.65)] ring-1 ring-foreground/[0.09] backdrop-blur-[2px] sm:px-7";
 
 type LockAuthSheetProps = {
+	hint: string;
 	reduce: boolean;
 	forgot: boolean;
+	enter: Variants;
 	passkey: boolean;
 	helloBusy: boolean;
-	hint: string;
-	enter: { hidden: object; show: object };
-	onUnlock: (pin: string) => Promise<boolean>;
 	onHello: () => void;
 	onForgot: () => void;
 	onForgotBack: () => void;
 	onForgotDone: () => void;
+	onUnlock: (pin: string) => Promise<boolean>;
 };
 
 /**
  * Glass sheet: PIN pad / Hello, or Forgot PIN panel.
  */
-export default function LockAuthSheet({
-	reduce,
-	forgot,
-	passkey,
-	helloBusy,
-	hint,
-	enter,
-	onUnlock,
-	onHello,
-	onForgot,
-	onForgotBack,
-	onForgotDone,
-}: LockAuthSheetProps): ReactNode {
+export default function LockAuthSheet(props: LockAuthSheetProps): ReactNode {
+	// Props
+	const { reduce, forgot, passkey, helloBusy, hint, enter, onUnlock, onHello, onForgot, onForgotBack, onForgotDone } = props;
+
 	// Hooks
 	const t = useT();
 
@@ -88,8 +80,8 @@ export default function LockAuthSheet({
 
 						<button
 							type="button"
-							className="mt-4 text-[12.5px] text-muted-foreground/80 underline-offset-4 hover:text-foreground hover:underline"
 							onClick={onForgot}
+							className="mt-4 text-[12.5px] text-muted-foreground/80 underline-offset-4 hover:text-foreground hover:underline"
 						>
 							{t("session.lock.forgotLink")}
 						</button>

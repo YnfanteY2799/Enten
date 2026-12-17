@@ -1,12 +1,11 @@
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
-import { Switch } from "@/components/ui/animated/form/switch/index.tsx";
-import { useCallback, type ReactNode } from "react";
 import { whenDoneSet, type WhenDoneAction } from "@/api/Desktop/index.ts";
+import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
-
 import { useSettingsSlice } from "../utils/netSettings.ts";
 import SettingGroupTitle from "./SettingGroupTitle.tsx";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { useCallback, type ReactNode } from "react";
 import SettingRow from "./SettingRow.tsx";
 
 const ACTIONS: Array<{ value: WhenDoneAction; labelKey: string }> = [
@@ -59,18 +58,18 @@ export default function WhenDoneGroup(): ReactNode {
 			<SettingGroupTitle>{t("settings.general.group.whenDone")}</SettingGroupTitle>
 			<SettingRow title={t("settings.general.whenDone")} hint={t("settings.general.whenDoneHint")}>
 				<Segmented
-					aria-label={t("settings.general.whenDone")}
+					disabled={!ready}
 					value={desktop.whenDone}
+					aria-label={t("settings.general.whenDone")}
 					onValueChange={(next): void => setAction(next)}
 					options={ACTIONS.map((option) => ({ value: option.value, label: t(option.labelKey) }))}
-					disabled={!ready}
 				/>
 			</SettingRow>
 			<SettingRow title={t("settings.general.whenDoneOnce")} hint={t("settings.general.whenDoneOnceHint")}>
 				<Switch
 					disabled={!ready || desktop.whenDone === "none"}
-					checked={desktop.whenDoneOnce}
 					ariaLabel={t("settings.general.whenDoneOnce")}
+					checked={desktop.whenDoneOnce}
 					onCheckedChange={setOnce}
 				/>
 			</SettingRow>

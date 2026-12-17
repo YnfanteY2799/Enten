@@ -51,8 +51,8 @@ export default function NumberStepper({ value, onChange, min, max, step, ariaLab
 		<div className="flex items-center gap-1.5">
 			<Button
 				type="button"
-				variant="outline"
 				size="icon-sm"
+				variant="outline"
 				className="rounded-full"
 				aria-label={`${ariaLabel} −`}
 				disabled={disabled || value <= min}

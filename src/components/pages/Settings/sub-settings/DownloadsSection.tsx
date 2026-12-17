@@ -1,18 +1,15 @@
 import { useSettingsSlice, type SeedAction } from "../utils/netSettings.ts";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
-import { Switch } from "@/components/ui/animated/form/switch/index.tsx";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import type { ReactNode } from "react";
-
+import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import SettingGroupTitle from "../parts/SettingGroupTitle.tsx";
 import SettingSection from "../parts/SettingSection.tsx";
 import NumberStepper from "../parts/NumberStepper.tsx";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import SettingRow from "../parts/SettingRow.tsx";
 
-type DownloadsSectionProps = {
-	title: string;
-	mark: string;
-};
+import type { ReactNode } from "react";
+
+type DownloadsSectionProps = { title: string; mark: string };
 
 const SEED_ACTION_OPTIONS: Array<{ value: SeedAction; labelKey: string }> = [
 	{ value: "pause", labelKey: "settings.downloads.seedAction.pause" },
@@ -41,25 +38,25 @@ export default function DownloadsSection({ title, mark }: DownloadsSectionProps)
 
 			<SettingRow title={t("settings.downloads.seedRatio")} hint={t("settings.downloads.seedRatioHint")}>
 				<NumberStepper
-					ariaLabel={t("settings.downloads.seedRatio")}
-					disabled={!downloadsReady}
 					min={0}
 					max={20}
 					step={0.25}
+					disabled={!downloadsReady}
 					value={downloads.seedRatio}
+					ariaLabel={t("settings.downloads.seedRatio")}
 					onChange={(seedRatio): void => patchDownloads({ seedRatio })}
 				/>
 			</SettingRow>
 
 			<SettingRow title={t("settings.downloads.seedHours")} hint={t("settings.downloads.seedHoursHint")}>
 				<NumberStepper
-					ariaLabel={t("settings.downloads.seedHours")}
-					unit="h"
-					disabled={!downloadsReady}
 					min={0}
-					max={8760}
+					unit="h"
 					step={1}
+					max={8760}
+					disabled={!downloadsReady}
 					value={downloads.seedHours}
+					ariaLabel={t("settings.downloads.seedHours")}
 					onChange={(seedHours): void => patchDownloads({ seedHours })}
 				/>
 			</SettingRow>

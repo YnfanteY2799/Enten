@@ -1,10 +1,6 @@
 import type { ReactNode } from "react";
 
-type SecurityBandProps = {
-	title: string;
-	mark: string;
-	children: ReactNode;
-};
+type SecurityBandProps = { title: string; mark: string; children: ReactNode };
 
 /**
  * One Security pane block: Mincho heading + kanji, then a bordered card of rows.

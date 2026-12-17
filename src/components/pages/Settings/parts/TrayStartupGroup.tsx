@@ -1,11 +1,10 @@
-import { Switch } from "@/components/ui/animated/form/switch/index.tsx";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { desktopSetAutostart, desktopStatus } from "@/api/Desktop/index.ts";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
-
 import { useSettingsSlice } from "../utils/netSettings.ts";
 import SettingGroupTitle from "./SettingGroupTitle.tsx";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import SettingRow from "./SettingRow.tsx";
 
 /**
@@ -67,8 +66,8 @@ export default function TrayStartupGroup(): ReactNode {
 
 			<SettingRow title={t("settings.general.tray")} hint={t("settings.general.trayHint")}>
 				<Switch
-					disabled={!ready || !trayAvailable}
 					checked={trayOn}
+					disabled={!ready || !trayAvailable}
 					ariaLabel={t("settings.general.tray")}
 					onCheckedChange={(next): void => patch({ tray: next })}
 				/>

@@ -1,23 +1,23 @@
+import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import { Switch } from "@/components/ui/animated/form/switch/index.tsx";
-import { lockOsVerify } from "@/api/Lock/index.ts";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
-import { LockKeyIcon } from "@phosphor-icons/react";
-import { useState, type ReactNode } from "react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-
-import type { LockFlags } from "../utils/securitySettings.ts";
+import { LockKeyIcon } from "@phosphor-icons/react";
+import { lockOsVerify } from "@/api/Lock/index.ts";
+import { useState, type ReactNode } from "react";
 import SecurityBand from "./SecurityBand.tsx";
 import SettingRow from "./SettingRow.tsx";
+
+import type { LockFlags } from "../utils/securitySettings.ts";
 
 type SecurityUnlockBandProps = {
 	ready: boolean;
 	enabled: boolean;
 	flags: LockFlags;
 	lockBusy: boolean;
-	onPasskey: (next: boolean) => void;
 	onLockNow: () => void;
 	onChangePin: () => void;
+	onPasskey: (next: boolean) => void;
 };
 
 function readIpcMessage(cause: unknown): string {
@@ -29,15 +29,7 @@ function readIpcMessage(cause: unknown): string {
 /**
  * Unlocking group: Hello / passkey probe, lock now, change PIN.
  */
-export default function SecurityUnlockBand({
-	ready,
-	enabled,
-	flags,
-	lockBusy,
-	onPasskey,
-	onLockNow,
-	onChangePin,
-}: SecurityUnlockBandProps): ReactNode {
+export default function SecurityUnlockBand({ ready, enabled, flags, lockBusy, onPasskey, onLockNow, onChangePin }: SecurityUnlockBandProps): ReactNode {
 	// State
 	const [helloBusy, setHelloBusy] = useState<boolean>(false);
 	const [helloResult, setHelloResult] = useState<"ok" | "fail" | null>(null);
@@ -98,7 +90,9 @@ export default function SecurityUnlockBand({
 								{t("settings.security.tryHello")}
 							</Button>
 							{helloResult === "ok" && <p className="text-[12.5px] text-muted-foreground">{t("settings.security.tryHelloOk")}</p>}
-							{helloResult === "fail" && <p className="max-w-[42ch] text-[12.5px] text-red-700 dark:text-red-300">{helloReason || t("settings.security.tryHelloFail")}</p>}
+							{helloResult === "fail" && (
+								<p className="max-w-[42ch] text-[12.5px] text-red-700 dark:text-red-300">{helloReason || t("settings.security.tryHelloFail")}</p>
+							)}
 						</div>
 					)}
 					<SettingRow title={t("settings.security.wrongTries")} hint={t("settings.security.wrongTriesHint")}>

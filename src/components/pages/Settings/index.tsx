@@ -99,7 +99,7 @@ export default function SettingsPage(): ReactNode {
 					<SettingsNav groups={groups} active={group} onSelect={selectGroup} />
 				</div>
 
-				<div className="min-w-0 flex-1">
+				<div className="min-w-0 flex-1 overflow-x-clip">
 					<AnimatePresence mode="wait" custom={directionRef.current} initial={false}>
 						<m.div key={group} role="region" aria-label={title} custom={directionRef.current} variants={variants} initial="enter" animate="center" exit="exit">
 							{group === "general" ? <GeneralSection title={title} mark={mark} /> : null}
