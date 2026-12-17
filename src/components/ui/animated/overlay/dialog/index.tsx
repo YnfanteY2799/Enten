@@ -107,7 +107,12 @@
  * | `Close` | Explicit dismiss control (footer actions) |
  * | `Portal` | Low-level portal passthrough |
  * | `Header`, `Body`, `Title`, `Description` | Layout + a11y regions |
- * | `DialogFooter` | Bottom action row (stacks on mobile) |
+ * | `DialogFooter` / `Footer` | Bottom action row (stacks on mobile) |
+ *
+ * ## Scroll behaviour
+ *
+ * `scrollBehavior="inside"` (or `scrollable`) caps the panel and scrolls {@link Body}.
+ * `scrollBehavior="outside"` scrolls the viewport wrapper so the whole panel moves.
  *
  * ## Base UI mapping
  *
@@ -166,6 +171,7 @@ import {
 	getDialogBackdropZIndex,
 	reducedMotionTransition,
 	getSlideDockShellClass,
+	resolveDialogScrollMode,
 	getMediaQuerySnapshot,
 	subscribeToMediaQuery,
 	getNestedDialogCount,
@@ -174,6 +180,7 @@ import {
 	drawerStackSpring,
 	backdropClasses,
 	MEDIA_QUERIES,
+	type DialogScrollMode,
 	type ModalContentProps,
 	type InnerModalProps,
 } from "./utils.ts";
@@ -193,8 +200,8 @@ const DialogDismissibleContext = createContext<((dismissible: boolean | null) =>
 /** @internal Mirrors open state so {@link Content} works without an explicit `open` prop. */
 const DialogOpenContext = createContext<boolean | undefined>(undefined);
 
-/** @internal Propagates {@link ModalContentProps.scrollable} to {@link Body}. */
-const DialogScrollableContext = createContext(false);
+/** @internal Propagates resolved scroll mode to {@link Body} (`inside` only scrolls the body). */
+const DialogScrollModeContext = createContext<DialogScrollMode>(false);
 
 /** @internal Nesting depth for stacked modals (-1 = outside any dialog). */
 const DialogDepthContext = createContext(-1);
@@ -362,15 +369,17 @@ export function Header({ className, ...rest }: ComponentProps<"div">): ReactNode
 /**
  * Scrollable main content region.
  *
- * When {@link Content} sets `scrollable`, this region scrolls automatically.
- * Pass `scrollable={false}` to opt out. Without a {@link Body}, the whole inner area scrolls.
+ * Scrolls when {@link Content} uses `scrollBehavior="inside"` (or `scrollable`).
+ * With `scrollBehavior="outside"`, the viewport wrapper scrolls instead — pass
+ * `scrollable={true}` here only if you still want an inner scroll region.
+ * Without a {@link Body}, the whole inner area scrolls on `inside`.
  */
 export function Body({ scrollable: scrollableProp, className, ...rest }: ComponentProps<"div"> & { scrollable?: boolean }): ReactNode {
 	// Hooks
-	const scrollableFromContent = useContext(DialogScrollableContext);
+	const scrollMode = useContext(DialogScrollModeContext);
 
 	// Constants
-	const scrollable = scrollableProp ?? scrollableFromContent;
+	const scrollable = scrollableProp ?? scrollMode === "inside";
 
 	return (
 		<div
@@ -412,7 +421,7 @@ const InnerModal = memo(function InnerModal(props: InnerModalProps): ReactNode {
 		children,
 		isDrawer,
 		size = "default",
-		scrollable = false,
+		scrollMode = false,
 		dismissible = true,
 		animation = "slide",
 		position = "center",
@@ -424,7 +433,7 @@ const InnerModal = memo(function InnerModal(props: InnerModalProps): ReactNode {
 	// Memoized Constants
 	const hasDialogBody = useMemo(() => treeContainsDialogBody(children), [children]);
 
-	const panelProps = { ...rest, size, scrollable, dismissible, animation, position, reduceMotion, showCloseButton, hasDialogBody };
+	const panelProps = { ...rest, size, scrollMode, dismissible, animation, position, reduceMotion, showCloseButton, hasDialogBody };
 
 	return isDrawer ? <DialogDrawerPanel {...panelProps}>{children}</DialogDrawerPanel> : <DialogModalPanel {...panelProps}>{children}</DialogModalPanel>;
 });
@@ -501,6 +510,7 @@ interface DialogAnimatedPopupProps {
 const DialogAnimatedPopup = memo(function DialogAnimatedPopup({ popup, isDrawer, slideShellClass, modalProps, children }: DialogAnimatedPopupProps): ReactNode {
 	// Constants
 	const { className: popupClassName, style, ref: popupRef, ...popupRest } = popup;
+	const scrollOutside = modalProps.scrollMode === "outside";
 
 	// Hooks
 	const depth = useContext(DialogDepthContext);
@@ -547,8 +557,16 @@ const DialogAnimatedPopup = memo(function DialogAnimatedPopup({ popup, isDrawer,
 			ref={popupRef}
 			style={{ ...popupLayoutStyle, zIndex: panelZIndex }}
 			className={cn(
-				"group/dialog outline-none data-nested-dialog-open:pointer-events-none",
-				slideShellClass ?? cn("pointer-events-none fixed inset-0 flex justify-center", desktopModalWrapperClasses[modalWrapperPosition]),
+				"group/dialog pointer-events-none outline-none data-nested-dialog-open:pointer-events-none",
+				slideShellClass ??
+					cn(
+						"fixed inset-0 flex justify-center",
+						// Keep pointer-events-none so empty-area clicks hit the backdrop (no static onClick).
+						// Wheel over the panel still scrolls this overflow ancestor.
+						scrollOutside
+							? "items-start overflow-x-hidden overflow-y-auto overscroll-contain py-0"
+							: desktopModalWrapperClasses[modalWrapperPosition],
+					),
 				!slideShellClass && "fixed",
 				popupClassName,
 			)}
@@ -595,11 +613,20 @@ const DialogAnimatedPopup = memo(function DialogAnimatedPopup({ popup, isDrawer,
  *   size="default"
  *   showCloseButton
  *   dismissible
- *   scrollable
+ *   scrollBehavior="inside"
  * >
  *   <Header>…</Header>
  *   <Body>…long content…</Body>
  *   <DialogFooter>…</DialogFooter>
+ * </Content>
+ * ```
+ *
+ * @example Outside scroll — whole panel moves in the viewport
+ * ```tsx
+ * <Content scrollBehavior="outside" size="lg" showCloseButton>
+ *   <Header>…</Header>
+ *   <Body>…long content…</Body>
+ *   <Footer>…</Footer>
  * </Content>
  * ```
  *
@@ -620,6 +647,7 @@ export function Content(props: ComponentProps<typeof DialogPrimitive.Popup> & Mo
 		animation = "slide",
 		backdrop = "opaque",
 		position = "center",
+		scrollBehavior,
 		scrollable = false,
 		dismissible = true,
 		size = "default",
@@ -643,6 +671,7 @@ export function Content(props: ComponentProps<typeof DialogPrimitive.Popup> & Mo
 	const showBackdrop = depth === 0;
 	const backdropZIndex = getDialogBackdropZIndex();
 	const backdropClass = backdropClasses[backdrop];
+	const scrollMode = resolveDialogScrollMode(scrollable, scrollBehavior);
 
 	// Dependant Hooks
 	const isDrawer = useLockedDrawerLayout(resolvedOpen);
@@ -673,14 +702,14 @@ export function Content(props: ComponentProps<typeof DialogPrimitive.Popup> & Mo
 			showCloseButton,
 			position,
 			dismissible,
-			scrollable,
+			scrollMode,
 			reduceMotion,
 			onClose: handleClose,
 			className,
 			isDrawer,
 			size,
 		}),
-		[animation, showCloseButton, position, dismissible, scrollable, reduceMotion, handleClose, className, isDrawer, size],
+		[animation, showCloseButton, position, dismissible, scrollMode, reduceMotion, handleClose, className, isDrawer, size],
 	);
 
 	// Memoized Functions
@@ -726,7 +755,7 @@ export function Content(props: ComponentProps<typeof DialogPrimitive.Popup> & Mo
 	return (
 		<AnimatedErrorBoundary label="Dialog">
 			<Portal keepMounted={keepMounted}>
-				<DialogScrollableContext.Provider value={scrollable}>
+				<DialogScrollModeContext.Provider value={scrollMode}>
 					<AnimatePresence mode="wait" onExitComplete={handleExitComplete}>
 						{resolvedOpen && (
 							<>
@@ -735,7 +764,7 @@ export function Content(props: ComponentProps<typeof DialogPrimitive.Popup> & Mo
 							</>
 						)}
 					</AnimatePresence>
-				</DialogScrollableContext.Provider>
+				</DialogScrollModeContext.Provider>
 			</Portal>
 		</AnimatedErrorBoundary>
 	);
@@ -849,3 +878,6 @@ export function Dialog({ open: openProp, defaultOpen, onOpenChange, children, ..
 		</DialogDepthContext.Provider>
 	);
 }
+
+// Re-Exports
+export type { ScrollBehavior, DialogScrollMode, ModalContentProps, ModalPosition, ModalSize, BackdropVariant, AnimationVariant } from "./utils.ts";
