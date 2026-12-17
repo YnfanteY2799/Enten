@@ -3,8 +3,14 @@ import { queryOptions } from "@tanstack/react-query";
 
 import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
 
-export type SourcesTestResult = { ok: boolean; itemCount: number; latencyMs: number; note?: string | null };
-export type RepoAddResult = { name: string; signed: boolean; pluginCount: number };
+export type SourcesTestResult = {
+	ok: boolean;
+	itemCount: number;
+	latencyMs: number;
+	capabilities?: Array<string>;
+	note?: string | null;
+};
+
 export type SourcesFeedType = "rss" | "torznab";
 
 export type Source = {
@@ -17,26 +23,98 @@ export type Source = {
 	unsigned: boolean;
 	enabled: boolean;
 	priority: number;
+	nsfw: boolean;
 	name: string;
 	id: string;
 };
+
+export type Repo = {
+	url: string;
+	name: string;
+	signed: boolean;
+	publicKey: string | null;
+	pluginCount: number;
+	local: boolean;
+};
+
+/** @deprecated Prefer `Repo` — kept for Setup panels that already import this name. */
+export type RepoAddResult = Repo;
 
 export function sourcesList(mode: Mode): Promise<Array<Source>> {
 	return invoke<Array<Source>>("sources_list", { mode });
 }
 
-export function reposAdd(url: string, confirmUnsigned: boolean): Promise<RepoAddResult> {
-	return invoke<RepoAddResult>("repos_add", { url, confirmUnsigned });
+export function reposList(): Promise<Array<Repo>> {
+	return invoke<Array<Repo>>("repos_list");
 }
 
-export function sourcesTest(url: string, type: SourcesFeedType): Promise<SourcesTestResult> {
-	return invoke<SourcesTestResult>("sources_test", { url, type });
+export function reposAdd(url: string, confirmUnsigned: boolean): Promise<Repo> {
+	return invoke<Repo>("repos_add", { url, confirmUnsigned });
 }
 
-export function sourcesAddFeed(url: string, type: SourcesFeedType, mode: Mode): Promise<void> {
-	return invoke("sources_add_feed", { url, type, mode });
+export function reposRemove(url: string): Promise<{ ok: true }> {
+	return invoke<{ ok: true }>("repos_remove", { url });
+}
+
+export function reposRefresh(url?: string): Promise<Array<Repo>> {
+	return invoke<Array<Repo>>("repos_refresh", { url: url ?? null });
+}
+
+export function sourcesTest(url: string, type: SourcesFeedType, apiKey?: string): Promise<SourcesTestResult>;
+export function sourcesTest(args: { sourceId: string }): Promise<SourcesTestResult>;
+export function sourcesTest(
+	urlOrArgs: string | { sourceId: string },
+	type?: SourcesFeedType,
+	apiKey?: string,
+): Promise<SourcesTestResult> {
+	if (typeof urlOrArgs === "object") {
+		return invoke<SourcesTestResult>("sources_test", { sourceId: urlOrArgs.sourceId });
+	}
+	return invoke<SourcesTestResult>("sources_test", { url: urlOrArgs, type, apiKey: apiKey ?? null });
+}
+
+export function sourcesAddFeed(url: string, type: SourcesFeedType, mode: Mode, apiKey?: string, name?: string): Promise<Source> {
+	return invoke<Source>("sources_add_feed", {
+		url,
+		type,
+		mode,
+		apiKey: apiKey ?? null,
+		name: name ?? null,
+	});
+}
+
+export function sourcesImportManifest(path: string, mode?: Mode): Promise<Source> {
+	return invoke<Source>("sources_import_manifest", { path, mode: mode ?? null });
+}
+
+export function sourcesAddLocalRepo(path: string, confirmUnsigned = true): Promise<Repo> {
+	return invoke<Repo>("sources_add_local_repo", { path, confirmUnsigned });
+}
+
+export function sourcesWatchLocal(path: string, enabled: boolean): Promise<{ ok: true }> {
+	return invoke<{ ok: true }>("sources_watch_local", { path, enabled });
+}
+
+export function sourcesInstall(repoUrl: string, id: string): Promise<Source> {
+	return invoke<Source>("sources_install", { repoUrl, id });
+}
+
+export function sourcesRemove(id: string): Promise<{ ok: true }> {
+	return invoke<{ ok: true }>("sources_remove", { id });
+}
+
+export function sourcesSetEnabled(id: string, enabled: boolean): Promise<Source> {
+	return invoke<Source>("sources_set_enabled", { id, enabled });
+}
+
+export function sourcesReorder(mode: Mode, ids: Array<string>): Promise<Array<Source>> {
+	return invoke<Array<Source>>("sources_reorder", { mode, ids });
 }
 
 export function sourcesListOptions(mode: Mode) {
 	return queryOptions({ queryKey: ["sources", mode] as const, queryFn: () => sourcesList(mode) });
+}
+
+export function reposListOptions() {
+	return queryOptions({ queryKey: ["repos"] as const, queryFn: () => reposList() });
 }
