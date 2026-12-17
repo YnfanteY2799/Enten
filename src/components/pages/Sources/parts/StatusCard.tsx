@@ -10,6 +10,7 @@ type StatusCardProps = {
 	summary: SourcesSummary;
 	sources: ReadonlyArray<SourceEntry>;
 	onSearchAsksChange: (next: SearchAsks) => void;
+	onOpenSource: (id: string) => void;
 };
 
 const TONE_LABEL: Record<SourceTone, string> = { ok: "answering", slow: "slow", failing: "not answering", off: "resting" };
@@ -17,14 +18,14 @@ const TONE_LABEL: Record<SourceTone, string> = { ok: "answering", slow: "slow", 
 /**
  * The live card inside the hero: how many sources answer, one bead per source, how Search asks them, and Check all.
  *
- * Trap: Check all only looks pressable until block 3 wires the health checks. The beads become buttons that open the source sheet in block 4, so they are plain list items for now.
+ * Trap: Check all stays disabled until `sources_check` IPC exists. Beads open the source sheet.
  *
  * @example
  * ```tsx
- * <StatusCard sources={sources} summary={summary} searchAsks={searchAsks} onSearchAsksChange={setSearchAsks} />
+ * <StatusCard sources={sources} summary={summary} searchAsks={searchAsks} onSearchAsksChange={setSearchAsks} onOpenSource={open} />
  * ```
  */
-export default function StatusCard({ sources, summary, searchAsks, onSearchAsksChange }: StatusCardProps): ReactNode {
+export default function StatusCard({ sources, summary, searchAsks, onSearchAsksChange, onOpenSource }: StatusCardProps): ReactNode {
 	return (
 		<div className="min-w-0 rounded-[22px] border border-border/70 bg-card/85 p-5 backdrop-blur">
 			<div className="flex items-baseline justify-between gap-3">
@@ -37,10 +38,16 @@ export default function StatusCard({ sources, summary, searchAsks, onSearchAsksC
 			<ul aria-label="Source status" className="mt-4 flex flex-wrap items-center gap-2 max-md:hidden">
 				{sources.length === 0 && <li className="text-[13px] text-muted-foreground">No sources to show.</li>}
 				{sources.map((source) => (
-					<li key={source.id} className="inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12px] ring-1 ring-border">
-						<HealthDot tone={sourceTone(source)} />
-						{source.name}
-						<span className="sr-only">{TONE_LABEL[sourceTone(source)]}</span>
+					<li key={source.id}>
+						<button
+							type="button"
+							onClick={(): void => onOpenSource(source.id)}
+							className="inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12px] ring-1 ring-border hover:bg-foreground/5"
+						>
+							<HealthDot tone={sourceTone(source)} />
+							{source.name}
+							<span className="sr-only">{TONE_LABEL[sourceTone(source)]}</span>
+						</button>
 					</li>
 				))}
 			</ul>
@@ -49,8 +56,8 @@ export default function StatusCard({ sources, summary, searchAsks, onSearchAsksC
 					<div className="mb-1 text-[11.5px] text-muted-foreground">Search asks</div>
 					<SearchAsksChoice value={searchAsks} onChange={onSearchAsksChange} />
 				</div>
-				{/* ponytail: placeholder. Health checks land in block 3. */}
-				<Button variant="outline" size="sm" disabled={sources.length === 0} className="h-9 rounded-full bg-transparent px-4 text-[12.5px]">
+				{/* ponytail: sources_check is planned IPC — Test on each row covers a heavier probe for now. */}
+				<Button variant="outline" size="sm" disabled className="h-9 rounded-full bg-transparent px-4 text-[12.5px]">
 					Check all
 				</Button>
 			</div>

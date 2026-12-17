@@ -1,26 +1,46 @@
 import { WarningIcon } from "@phosphor-icons/react";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 
 import type { ReactNode } from "react";
 
+type LegalNoteProps = {
+	className?: string;
+	/** `card` is the bordered callout; `plain` is a quieter line for dense dialogs. */
+	tone?: "card" | "plain";
+};
+
 /**
  * The responsibility note: Enten ships no sources and endorses none.
  *
- * Trap: the wording is a legal statement, so keep it identical wherever it appears (Sources, Setup, the Add dialog footer).
- * ponytail: lives under Sources until Setup needs it too; then move it to a shared place.
+ * Trap: wording must stay identical everywhere (Sources, Setup, Add dialog).
  *
  * @example
  * ```tsx
- * <LegalNote className="mt-6" />
+ * <LegalNote />
+ * <LegalNote tone="plain" />
  * ```
  */
-export default function LegalNote({ className }: { className?: string }): ReactNode {
+export default function LegalNote({ className, tone = "card" }: LegalNoteProps): ReactNode {
+	// Hooks
+	const t = useT();
+
+	if (tone === "plain") {
+		return (
+			<p className={cn("flex gap-2 text-[12px] leading-relaxed text-muted-foreground", className)}>
+				<WarningIcon aria-hidden className="mt-0.5 size-3.5 shrink-0 opacity-70" />
+				<span>
+					<span className="font-medium text-foreground/80">{t("sources.legal.lead")}</span> {t("sources.legal.body")}
+				</span>
+			</p>
+		);
+	}
+
 	return (
 		<div className={cn("flex gap-3 rounded-2xl border border-border/80 bg-card/50 p-4 text-[12.5px] leading-relaxed text-muted-foreground", className)}>
 			<WarningIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-foreground/60" />
 			<p>
-				<span className="font-semibold text-foreground/85">You are responsible for the sources you add.</span> Enten ships with none, hosts nothing and
-				doesn&apos;t endorse any index or repository. Only add sources you trust and that are legal where you live.
+				<span className="font-semibold text-foreground/85">{t("sources.legal.lead")}</span> {t("sources.legal.body")}
 			</p>
 		</div>
 	);

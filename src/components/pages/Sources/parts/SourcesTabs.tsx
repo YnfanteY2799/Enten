@@ -1,15 +1,28 @@
 import Tabs from "@/components/ui/animated/layout/tabs/index.tsx";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import TabPlaceholder from "./TabPlaceholder.tsx";
+import InstalledList from "./InstalledList.tsx";
 import EmptyState from "./EmptyState.tsx";
-import LegalNote from "./LegalNote.tsx";
+import ReposTab from "./ReposTab.tsx";
 
 import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Source, Repo } from "@/api/Sources/index.ts";
 import type { SourcesTab } from "../utils/index.ts";
 import type { ReactNode } from "react";
 
 type SourcesTabsProps = {
 	onTabChange: (next: SourcesTab) => void;
 	onAddRepository: () => void;
+	onPasteFeed: () => void;
+	onOpenSource: (id: string) => void;
+	onTestSource: (id: string) => void;
+	onMoveSource: (id: string, direction: -1 | 1) => void;
+	onEnabledChange: (id: string, enabled: boolean) => void;
+	onReposChanged: () => void;
+	testNotes: Readonly<Record<string, string>>;
+	sources: ReadonlyArray<Source>;
+	repos: ReadonlyArray<Repo>;
+	busyId: string | null;
 	installedCount: number;
 	repoCount: number;
 	tab: SourcesTab;
@@ -27,50 +40,79 @@ function Count({ value }: { value: number }): ReactNode {
 }
 
 /**
- * Quiet tabs: Installed, Available, Repositories. A thin primary bar glides under the chosen one.
+ * Quiet tabs: Installed, Available, Repositories.
  *
- * Trap: the bodies are placeholders. Installed shows the empty state when nothing is installed; otherwise it waits for the source list (block 2).
- * Tabs mounts only the chosen panel (`lazy`), and each panel slides in on its own.
+ * Trap: Available stays a placeholder until repo plugin listing IPC is exposed; Install still works from Setup/local for now.
  *
  * @example
  * ```tsx
- * <SourcesTabs mode="anime" tab={tab} onTabChange={setTab} installedCount={4} repoCount={1} onAddRepository={openRepos} />
+ * <SourcesTabs mode="anime" tab={tab} sources={sources} repos={repos} … />
  * ```
  */
-export default function SourcesTabs({ mode, tab, onTabChange, installedCount, repoCount, onAddRepository }: SourcesTabsProps): ReactNode {
+export default function SourcesTabs(props: SourcesTabsProps): ReactNode {
+	// Props
+	const {
+		mode,
+		tab,
+		onTabChange,
+		installedCount,
+		repoCount,
+		sources,
+		repos,
+		busyId,
+		testNotes,
+		onAddRepository,
+		onPasteFeed,
+		onOpenSource,
+		onTestSource,
+		onMoveSource,
+		onEnabledChange,
+			onReposChanged,
+	} = props;
+
+	// Hooks
+	const t = useT();
+
 	return (
 		<Tabs lazy variant="underline" size="sm" value={tab} onValueChange={(next) => onTabChange(toSourcesTab(next))}>
-			<Tabs.List aria-label="Sources view" className="gap-1 border-b-0">
+			<Tabs.List aria-label={t("sources.title")} className="gap-1 border-b-0">
 				<Tabs.Trigger value="installed" indicatorClassName="h-[3px] rounded-full bg-primary" className={TRIGGER_CLASS}>
-					Installed
+					{t("sources.tabs.installed")}
 					<Count value={installedCount} />
 				</Tabs.Trigger>
 				<Tabs.Trigger value="available" indicatorClassName="h-[3px] rounded-full bg-primary" className={TRIGGER_CLASS}>
-					Available
+					{t("sources.tabs.available")}
 				</Tabs.Trigger>
 				<Tabs.Trigger value="repos" indicatorClassName="h-[3px] rounded-full bg-primary" className={TRIGGER_CLASS}>
-					Repositories
+					{t("sources.tabs.repos")}
 					<Count value={repoCount} />
 				</Tabs.Trigger>
 			</Tabs.List>
 			<Tabs.Content value="installed">
 				{installedCount === 0 ? (
-					<EmptyState mode={mode} onAddRepository={onAddRepository} />
+					<EmptyState mode={mode} onAddRepository={onAddRepository} onPasteFeed={onPasteFeed} />
 				) : (
-					<>
-						{/* ponytail: placeholder. The installed list lands in block 2. */}
-						<TabPlaceholder>Your {installedCount === 1 ? "source" : "sources"} will be listed here.</TabPlaceholder>
-						<LegalNote className="mt-6" />
-					</>
+					<InstalledList
+						sources={sources}
+						busyId={busyId}
+						testNotes={testNotes}
+						onOpen={onOpenSource}
+						onTest={onTestSource}
+						onMove={onMoveSource}
+						onEnabledChange={onEnabledChange}
+					/>
 				)}
 			</Tabs.Content>
 			<Tabs.Content value="available">
-				{/* ponytail: placeholder. Browsing repositories lands in block 7. */}
-				<TabPlaceholder>Nothing to browse yet. Sources from the repositories you add will appear here.</TabPlaceholder>
+				{/* ponytail: Available needs a plugins-from-repo list command; install IPC exists but nothing to browse yet. */}
+				<TabPlaceholder>
+					{repoCount === 0
+						? "Nothing to browse yet. Add a repository first, then sources from it will show here."
+						: `${repoCount === 1 ? "One repository is" : `${repoCount} repositories are`} added. Browsing Available lands when the repo catalogue IPC is wired.`}
+				</TabPlaceholder>
 			</Tabs.Content>
 			<Tabs.Content value="repos">
-				{/* ponytail: placeholder. The repository list lands in block 6. */}
-				<TabPlaceholder>No repositories yet. Paste an address above to begin.</TabPlaceholder>
+				<ReposTab repos={repos} onChanged={onReposChanged} />
 			</Tabs.Content>
 		</Tabs>
 	);

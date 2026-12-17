@@ -1,3 +1,5 @@
+import type { Source } from "@/api/Sources/index.ts";
+
 // Types
 
 /** Health as the Rust engine reports it (`Health` in `src-tauri/src/sources/types.rs`). */
@@ -6,13 +8,17 @@ export type SourceHealthState = "ok" | "slow" | "failing";
 /** What a dot says: the health, or `off` when the user rested the source. */
 export type SourceTone = SourceHealthState | "off";
 
-/** Block 1 only counts and names sources, so this is the smallest slice of a source. Later blocks widen it. */
+/** Hero / status card only need id, name, enabled, health. */
 export type SourceEntry = { id: string; name: string; enabled: boolean; health: SourceHealthState };
 
 export type SourcesTab = "installed" | "available" | "repos";
 
 /** `all` asks every source at once; `ordered` asks them one after the other and stops at the first hit. */
 export type SearchAsks = "all" | "ordered";
+
+export type InstalledFilter = "all" | "on" | "resting" | "look";
+
+export type InstalledSort = "order" | "name" | "health";
 
 export type SourcesSummary = {
 	/** Enabled and not failing. */
@@ -30,38 +36,7 @@ export type SourcesSummary = {
 	on: number;
 };
 
-// Constants
-
-const NUMBER_WORDS: ReadonlyArray<string> = [
-	"No",
-	"One",
-	"Two",
-	"Three",
-	"Four",
-	"Five",
-	"Six",
-	"Seven",
-	"Eight",
-	"Nine",
-	"Ten",
-	"Eleven",
-	"Twelve",
-	"Thirteen",
-	"Fourteen",
-	"Fifteen",
-	"Sixteen",
-	"Seventeen",
-	"Eighteen",
-	"Nineteen",
-	"Twenty",
-];
-
 // Functions
-
-/** "Four", "No". Past twenty the page falls back to digits. */
-export function numberWord(count: number): string {
-	return NUMBER_WORDS[count] ?? String(count);
-}
 
 /** Counts that drive the hero sentence and the status card. Pure, so every wording variant stays easy to check. */
 export function summarize(sources: ReadonlyArray<SourceEntry>): SourcesSummary {
@@ -75,14 +50,108 @@ export function sourceTone(source: SourceEntry): SourceTone {
 	return source.enabled ? source.health : "off";
 }
 
-/** The eyebrow over the hero sentence: "Four on · one resting". */
-export function heroEyebrow(summary: SourcesSummary): string {
-	return summary.total === 0 ? "Where releases come from" : `${numberWord(summary.on)} on · ${numberWord(summary.resting).toLowerCase()} resting`;
+/** Two-letter monogram for the RC-13 source tile (letters/digits only). */
+export function sourceMonogram(name: string): string {
+	const chars = name.replace(/[^A-Za-z0-9\u00C0-\u024F]/g, "");
+	if (chars.length >= 2) return chars.slice(0, 2);
+	if (chars.length === 1) return `${chars}${chars}`;
+	return "??";
 }
 
-/** The accented end of the hero sentence once at least one source is on. Failing outranks slow. */
-export function statusTail(summary: SourcesSummary): string {
-	if (summary.failing > 0) return `${numberWord(summary.failing).toLowerCase()} not answering.`;
-	if (summary.slow > 0) return `${numberWord(summary.slow).toLowerCase()} slow today.`;
-	return "all answering.";
+export type SparkBar = { id: string; height: number };
+
+/**
+ * Decorative 24-bar spark until `sources_health` history exists.
+ * Heights are stable per id; failing/off rows skew low.
+ */
+export function sourceSparkBars(id: string, tone: SourceTone): Array<SparkBar> {
+	let hash = 0;
+	for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
+	const bars: Array<SparkBar> = [];
+	for (let i = 0; i < 24; i++) {
+		hash = (hash * 1664525 + 1013904223) >>> 0;
+		const unit = (hash % 100) / 100;
+		const skewed = tone === "ok" ? 0.45 + unit * 0.55 : tone === "slow" ? 0.25 + unit * 0.55 : tone === "failing" ? unit * 0.35 : unit * 0.2;
+		bars.push({ id: `${id}:${i}`, height: Math.max(0.08, skewed) });
+	}
+	if (tone === "failing" || tone === "off") {
+		const last = bars[bars.length - 1];
+		if (last !== undefined) last.height = 0.05;
+	}
+	return bars;
+}
+
+export function matchesSourceQuery(source: Source, query: string): boolean {
+	const q = query.trim().toLowerCase();
+	if (!q) return true;
+	return source.name.toLowerCase().includes(q) || source.type.includes(q) || (source.repoUrl?.toLowerCase().includes(q) ?? false);
+}
+
+export function toSourceEntry(source: Source): SourceEntry {
+	return { id: source.id, name: source.name, enabled: source.enabled, health: source.health };
+}
+
+export function needsALook(source: Source): boolean {
+	return source.enabled && (source.health === "failing" || source.health === "slow");
+}
+
+export function filterInstalled(sources: ReadonlyArray<Source>, filter: InstalledFilter): Array<Source> {
+	switch (filter) {
+		case "on":
+			return sources.filter((source) => source.enabled);
+		case "resting":
+			return sources.filter((source) => !source.enabled);
+		case "look":
+			return sources.filter(needsALook);
+		default:
+			return [...sources];
+	}
+}
+
+const HEALTH_RANK: Record<SourceHealthState, number> = { failing: 0, slow: 1, ok: 2 };
+
+export function sortInstalled(sources: ReadonlyArray<Source>, sort: InstalledSort): Array<Source> {
+	const next = [...sources];
+	switch (sort) {
+		case "name":
+			return next.sort((a, b) => a.name.localeCompare(b.name));
+		case "health":
+			return next.sort((a, b) => {
+				if (a.enabled !== b.enabled) return a.enabled ? -1 : 1;
+				return HEALTH_RANK[a.health] - HEALTH_RANK[b.health] || a.priority - b.priority;
+			});
+		default:
+			return next.sort((a, b) => a.priority - b.priority);
+	}
+}
+
+/** Best-effort text from a rejected `invoke`. */
+export function ipcMessage(cause: unknown, fallback: string): string {
+	if (typeof cause === "string" && cause) return cause;
+	if (cause && typeof cause === "object" && "message" in cause) {
+		const message = (cause as { message?: unknown }).message;
+		if (typeof message === "string" && message) return message;
+	}
+	if (cause instanceof Error && cause.message) return cause.message;
+	return fallback;
+}
+
+export function ipcCode(cause: unknown): string | null {
+	if (cause && typeof cause === "object" && "code" in cause) {
+		const code = (cause as { code?: unknown }).code;
+		if (typeof code === "string") return code;
+	}
+	return null;
+}
+
+export function readSearchAsks(settings: unknown): SearchAsks {
+	if (!settings || typeof settings !== "object") return "all";
+	const sources = (settings as Record<string, unknown>).sources;
+	if (!sources || typeof sources !== "object") return "all";
+	const mode = (sources as Record<string, unknown>).searchMode;
+	return mode === "ordered" ? "ordered" : "all";
+}
+
+export function parseSourcesTab(value: string | null): SourcesTab {
+	return value === "available" || value === "repos" ? value : "installed";
 }

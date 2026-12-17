@@ -1,8 +1,22 @@
-import { type SourcesSummary, numberWord, statusTail } from "../utils/index.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
+
+import type { SourcesSummary } from "../utils/index.ts";
 import type { ReactNode } from "react";
 
 function Accent({ children }: { children: ReactNode }): ReactNode {
 	return <em className="text-primary not-italic">{children}</em>;
+}
+
+function statusTailKey(summary: SourcesSummary): "sources.hero.title.tail.failing" | "sources.hero.title.tail.slow" | "sources.hero.title.tail.ok" {
+	if (summary.failing > 0) return "sources.hero.title.tail.failing";
+	if (summary.slow > 0) return "sources.hero.title.tail.slow";
+	return "sources.hero.title.tail.ok";
+}
+
+function statusTailCount(summary: SourcesSummary): number {
+	if (summary.failing > 0) return summary.failing;
+	if (summary.slow > 0) return summary.slow;
+	return 0;
 }
 
 /**
@@ -17,10 +31,13 @@ function Accent({ children }: { children: ReactNode }): ReactNode {
  * ```
  */
 export default function HeroTitle({ summary }: { summary: SourcesSummary }): ReactNode {
+	// Hooks
+	const t = useT();
+
 	if (summary.total === 0) {
 		return (
 			<>
-				Nothing here yet. <Accent>Add a repository</Accent> to begin.
+				{t("sources.hero.title.empty.lead")} <Accent>{t("sources.hero.title.empty.accent")}</Accent> {t("sources.hero.title.empty.trail")}
 			</>
 		);
 	}
@@ -28,14 +45,16 @@ export default function HeroTitle({ summary }: { summary: SourcesSummary }): Rea
 	if (summary.on === 0) {
 		return (
 			<>
-				Every source is resting. <Accent>Turn one on</Accent> to search.
+				{t("sources.hero.title.resting.lead")} <Accent>{t("sources.hero.title.resting.accent")}</Accent> {t("sources.hero.title.resting.trail")}
 			</>
 		);
 	}
 
+	const tailKey = statusTailKey(summary);
+	const tail = tailKey === "sources.hero.title.tail.ok" ? t(tailKey) : t(tailKey, { count: statusTailCount(summary) });
 	return (
 		<>
-			{numberWord(summary.on)} {summary.on === 1 ? "source" : "sources"} on, <Accent>{statusTail(summary)}</Accent>
+			{t("sources.hero.title.active", { on: summary.on })} <Accent>{tail}</Accent>
 		</>
 	);
 }
