@@ -15,8 +15,8 @@ use librqbit::dht::DhtPersistenceConfig;
 use librqbit::limits::LimitsConfig;
 use librqbit::{
     AddTorrent, AddTorrentOptions, AddTorrentResponse, ConnectionOptions, DhtSessionConfig,
-    ListOnlyResponse, ListenerOptions, ManagedTorrent, Session, SessionOptions,
-    SessionPersistenceConfig,
+    ListOnlyResponse, ListenerOptions, ManagedTorrent, ManagedTorrentState, Session,
+    SessionOptions, SessionPersistenceConfig,
 };
 
 use super::disk;
@@ -245,18 +245,31 @@ impl LiveBackend {
         Ok(())
     }
 
+    /// Pausing a torrent that is not running is fine; librqbit calls it an error.
     pub async fn pause(&self, infohash: &str) -> Result<(), IpcError> {
         let _op = self.op.lock().await;
         let handle = self.handle(infohash)?;
+        if handle.with_state(|state| {
+            matches!(
+                state,
+                ManagedTorrentState::Paused(_) | ManagedTorrentState::Error(_)
+            )
+        }) {
+            return Ok(());
+        }
         self.session()?
             .pause(&handle)
             .await
             .map_err(|e| IpcError::new("torrent_pause", e.to_string()))
     }
 
+    /// Resuming a torrent that already runs is fine; librqbit calls it an error.
     pub async fn resume(&self, infohash: &str) -> Result<(), IpcError> {
         let _op = self.op.lock().await;
         let handle = self.handle(infohash)?;
+        if handle.with_state(|state| matches!(state, ManagedTorrentState::Live(_))) {
+            return Ok(());
+        }
         self.session()?
             .unpause(&handle)
             .await

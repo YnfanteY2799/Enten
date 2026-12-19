@@ -242,13 +242,16 @@ pub async fn count_active(db: &Db) -> Result<u32, IpcError> {
     Ok(n.max(0) as u32)
 }
 
-/// The queued torrent with the lowest `queue_pos` (FIFO + manual order).
-pub async fn next_queued(db: &Db) -> Result<Option<Torrent>, IpcError> {
+/// The queued torrent with the lowest `queue_pos` (FIFO + manual order), leaving out `skip`.
+pub async fn next_queued(db: &Db, skip: &[i64]) -> Result<Option<Torrent>, IpcError> {
+    let skip = serde_json::to_string(skip).map_err(|e| IpcError::new("db", e.to_string()))?;
     let row = sqlx::query(
         "SELECT id, infohash, name, state, save_path, queue_pos, size_bytes, done_bytes, error, added_at, completed_at \
          FROM torrents WHERE state = 'queued' AND COALESCE(error, '') <> 'waiting_space' \
+         AND id NOT IN (SELECT value FROM json_each(?1)) \
          ORDER BY queue_pos ASC, id ASC LIMIT 1",
     )
+    .bind(skip)
     .fetch_optional(&db.reader)
     .await
     .map_err(db_err)?;

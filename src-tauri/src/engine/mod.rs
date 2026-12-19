@@ -1083,6 +1083,14 @@ impl TorrentEngine {
         self.tray_down_bps.store(down_bps, Ordering::Relaxed);
     }
 
+    /// Pauses in the backend. A row the session does not hold has nothing running to pause.
+    async fn pause_if_live(&self, infohash: &str) -> Result<(), IpcError> {
+        match self.backend.pause(infohash).await {
+            Err(e) if e.code == "not_found" => Ok(()),
+            other => other,
+        }
+    }
+
     /// Caller holds `gate`. Marks the row paused. Does not promote a queued torrent into the slot.
     async fn mark_paused(
         &self,
@@ -1095,7 +1103,7 @@ impl TorrentEngine {
         // A guard- or power-held torrent is already paused in the backend.
         let held = self.forget_held(id).await;
         if live && !held {
-            self.backend.pause(infohash).await?;
+            self.pause_if_live(infohash).await?;
         }
         persist::update_state(db, id, TorrentState::Paused, None).await?;
         persist::update_queue_pos(db, id, None).await?;
@@ -1119,7 +1127,7 @@ impl TorrentEngine {
             let Some((id, infohash)) = persist::latest_downloading(db).await? else {
                 return Ok(());
             };
-            self.backend.pause(&infohash).await?;
+            self.pause_if_live(&infohash).await?;
             let pos = persist::next_queue_pos(db).await?;
             if let Err(e) = persist::update_state(db, id, TorrentState::Queued, None).await {
                 let _ = self.backend.resume(&infohash).await;
@@ -1137,6 +1145,7 @@ impl TorrentEngine {
 
     /// Promotes queued torrents into free download slots, lowest `queue_pos` first.
     /// Caller holds `gate` — this is the same lock `add` uses for the slot decision.
+    /// A row the session cannot start stays queued and does not block the ones behind it.
     async fn promote_locked(
         &self,
         app: Option<&AppHandle>,
@@ -1147,14 +1156,19 @@ impl TorrentEngine {
         if self.guard.lock().await.is_holding() || self.power_paused() || self.pause_all_status() {
             return Ok(());
         }
+        let mut skip = Vec::new();
         loop {
             if persist::count_active(db).await? >= max_active {
                 break;
             }
-            let Some(next) = persist::next_queued(db).await? else {
+            let Some(next) = persist::next_queued(db, &skip).await? else {
                 break;
             };
-            self.backend.resume(&next.infohash).await?;
+            if let Err(e) = self.backend.resume(&next.infohash).await {
+                tracing::warn!(id = next.id, error = %e.message, "starting a queued torrent failed");
+                skip.push(next.id);
+                continue;
+            }
             persist::update_state(db, next.id, TorrentState::Downloading, None).await?;
             persist::update_queue_pos(db, next.id, None).await?;
             let torrent = persist::get(db, next.id).await?;
@@ -1637,5 +1651,51 @@ mod tests {
             vec![(ih_keep.to_string(), false), (ih_wipe.to_string(), true)]
         );
         assert!(engine.list(&db, None).await.unwrap().is_empty());
+    }
+
+    /// Adds one 10-byte torrent per letter. The first `max` start, the rest queue.
+    async fn added(
+        max: u32,
+        letters: &str,
+    ) -> (
+        Db,
+        tempfile::TempDir,
+        MockBackend,
+        TorrentEngine,
+        Vec<Torrent>,
+    ) {
+        let (db, dir) = temp().await;
+        let mock = MockBackend::default();
+        let engine = engine_with(mock.clone(), &dir);
+        let mut rows = Vec::new();
+        for letter in letters.chars() {
+            let ih = letter.to_string().repeat(40);
+            let magnet = magnet_for(&ih);
+            mock.add_fixture(
+                &AddSource::Magnet(magnet.clone()),
+                meta(&ih, &[("x.mkv", 10)]),
+            );
+            rows.push(
+                engine
+                    .add(None, &db, max, Some(magnet), None, None)
+                    .await
+                    .unwrap(),
+            );
+        }
+        (db, dir, mock, engine, rows)
+    }
+
+    async fn state_of(db: &Db, row: &Torrent) -> TorrentState {
+        persist::get(db, row.id).await.unwrap().state
+    }
+
+    #[tokio::test]
+    async fn a_queued_row_the_session_lost_does_not_block_the_queue() {
+        let (db, _dir, mock, engine, rows) = added(1, "abc").await;
+        mock.remove(&rows[1].infohash, false).await.unwrap();
+
+        engine.pause(None, &db, 1, rows[0].id).await.unwrap();
+        assert_eq!(state_of(&db, &rows[1]).await, TorrentState::Queued);
+        assert_eq!(state_of(&db, &rows[2]).await, TorrentState::Downloading);
     }
 }

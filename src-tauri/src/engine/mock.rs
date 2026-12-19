@@ -40,6 +40,10 @@ fn key(src: &AddSource) -> String {
     }
 }
 
+fn not_live() -> IpcError {
+    IpcError::new("not_found", "torrent is not live")
+}
+
 impl MockBackend {
     /// Preloads the metadata `inspect` should return for a given source.
     pub fn add_fixture(&self, src: &AddSource, meta: TorrentMetadata) {
@@ -87,16 +91,16 @@ impl MockBackend {
     }
 
     pub async fn pause(&self, infohash: &str) -> Result<(), IpcError> {
-        if let Some(t) = self.inner.lock().torrents.get_mut(infohash) {
-            t.paused = true;
-        }
+        let mut inner = self.inner.lock();
+        let t = inner.torrents.get_mut(infohash).ok_or_else(not_live)?;
+        t.paused = true;
         Ok(())
     }
 
     pub async fn resume(&self, infohash: &str) -> Result<(), IpcError> {
-        if let Some(t) = self.inner.lock().torrents.get_mut(infohash) {
-            t.paused = false;
-        }
+        let mut inner = self.inner.lock();
+        let t = inner.torrents.get_mut(infohash).ok_or_else(not_live)?;
+        t.paused = false;
         Ok(())
     }
 
