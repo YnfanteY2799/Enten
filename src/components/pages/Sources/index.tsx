@@ -111,7 +111,8 @@ export default function SourcesPage(): ReactNode {
 
 	const invalidateRepos = useCallback((): void => {
 		void queryClient.invalidateQueries({ queryKey: ["repos"] });
-	}, [queryClient]);
+		void queryClient.invalidateQueries({ queryKey: ["sources-available", mode] });
+	}, [queryClient, mode]);
 
 	/** Patch note + spark + soft health as each `enten:source-health` arrives. */
 	const applyLiveCheck = useEffectEvent((row: SourceCheckResult): void => {

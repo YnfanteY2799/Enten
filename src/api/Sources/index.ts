@@ -32,6 +32,21 @@ export type SourceHealthSnapshot = {
 	lastOk?: boolean;
 };
 
+export type AvailablePlugin = {
+	id: string;
+	name: string;
+	version: string;
+	mode: string;
+	lang: string;
+	type: string;
+	nsfw: boolean;
+	repoUrl: string;
+	repoName: string;
+	installed: boolean;
+	installedVersion?: string | null;
+	deprecated?: string | null;
+};
+
 /** F85 Look-before-you-trust (`repos_preview`). */
 export type RepoPreview = {
 	name: string;
@@ -176,6 +191,10 @@ export function sourcesHealth(mode: Mode): Promise<Array<SourceHealthSnapshot>> 
 	return invoke<Array<SourceHealthSnapshot>>("sources_health", { mode });
 }
 
+export function sourcesAvailable(mode: Mode): Promise<Array<AvailablePlugin>> {
+	return invoke<Array<AvailablePlugin>>("sources_available", { mode });
+}
+
 export function sourcesAddFeed(url: string, type: SourcesFeedType, mode: Mode, apiKey?: string, name?: string): Promise<Source> {
 	return invoke<Source>("sources_add_feed", {
 		url,
@@ -222,6 +241,13 @@ export function sourcesHealthOptions(mode: Mode) {
 	return queryOptions({
 		queryKey: ["sources-health", mode] as const,
 		queryFn: () => sourcesHealth(mode),
+	});
+}
+
+export function sourcesAvailableOptions(mode: Mode) {
+	return queryOptions({
+		queryKey: ["sources-available", mode] as const,
+		queryFn: () => sourcesAvailable(mode),
 	});
 }
 

@@ -2,7 +2,7 @@ import Tabs from "@/components/ui/animated/layout/tabs/index.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import InstalledList from "./InstalledList.tsx";
 import EmptyState from "./EmptyState.tsx";
-import TabPlaceholder from "./TabPlaceholder.tsx";
+import AvailableTab from "./AvailableTab.tsx";
 import ReposTab from "./ReposTab.tsx";
 
 import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
@@ -49,7 +49,7 @@ function Count({ value }: { value: number }): ReactNode {
 /**
  * Quiet tabs: Installed, Available, Repositories.
  *
- * Trap: Available stays a placeholder until repo plugin listing IPC is exposed; Install still works from Setup/local for now.
+ * Trap: Available lists cached repo indexes (refresh repos to update). Move titles stays on the sheet for F87.
  *
  * @example
  * ```tsx
@@ -125,12 +125,7 @@ export default function SourcesTabs(props: SourcesTabsProps): ReactNode {
 				)}
 			</Tabs.Content>
 			<Tabs.Content value="available">
-				{/* ponytail: Available needs a plugins-from-repo list command; install IPC exists but nothing to browse yet. */}
-				<TabPlaceholder>
-					{repoCount === 0
-						? "Nothing to browse yet. Add a repository first, then sources from it will show here."
-						: `${repoCount === 1 ? "One repository is" : `${repoCount} repositories are`} added. Browsing Available lands when the repo catalogue IPC is wired.`}
-				</TabPlaceholder>
+				<AvailableTab repoCount={repoCount} onAddRepository={onAddRepository} onInstalled={onSourcesChanged} />
 			</Tabs.Content>
 			<Tabs.Content value="repos">
 				<ReposTab repos={repos} onChanged={onReposChanged} />
