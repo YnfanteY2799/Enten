@@ -49,3 +49,21 @@ export function proxyTest(): Promise<ProxyTestResult> {
 export function netInterfaces(): Promise<Array<NetInterface>> {
 	return invoke<Array<NetInterface>>("net_interfaces");
 }
+
+export type NetCheckState = "run" | "ok" | "warn" | "bad";
+
+export type NetCheckStep = {
+	id: string;
+	state: NetCheckState;
+	detail: string;
+};
+
+export type NetCheckEvent = {
+	handle: string;
+	step: NetCheckStep;
+	diagnosis?: string;
+};
+
+export function netCheckRun(): Promise<{ handle: string }> {
+	return invoke<{ handle: string }>("net_check_run");
+}
