@@ -862,7 +862,7 @@ impl TorrentEngine {
         // Best-effort: the torrent may already be gone from the backend.
         let _ = self.backend.remove(&current.infohash, delete_files).await;
         if delete_files {
-            disk::remove_incomplete(&self.app_data, &current.infohash);
+            disk::remove_files(&self.app_data, &current.infohash);
         }
         persist::remove(db, id).await?;
         self.promote_locked(app, db, max_active).await?;
@@ -1834,5 +1834,24 @@ mod tests {
         assert_eq!(state_of(&db, &rows[0]).await, TorrentState::Paused);
         // The hold keeps the freed slot empty.
         assert_eq!(state_of(&db, &rows[1]).await, TorrentState::Queued);
+    }
+
+    #[tokio::test]
+    async fn deleting_files_also_deletes_a_finished_download() {
+        let (db, dir, _mock, engine, rows) = added(2, "ab").await;
+        for row in &rows {
+            let done = disk::completed_root(dir.path()).join(&row.infohash);
+            std::fs::create_dir_all(&done).unwrap();
+            std::fs::write(done.join("x.mkv"), b"x").unwrap();
+            persist::set_completed(&db, row.id, 10).await.unwrap();
+        }
+        engine.remove(None, &db, 2, rows[0].id, true).await.unwrap();
+        engine
+            .remove(None, &db, 2, rows[1].id, false)
+            .await
+            .unwrap();
+        let root = disk::completed_root(dir.path());
+        assert!(!root.join(&rows[0].infohash).exists());
+        assert!(root.join(&rows[1].infohash).exists());
     }
 }
