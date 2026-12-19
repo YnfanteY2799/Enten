@@ -744,7 +744,9 @@ impl TorrentEngine {
             self.session_paused_all.store(paused, Ordering::Relaxed);
             self.emit_pause_all(app, paused);
         }
-        Ok(())
+        // Slots that emptied during the hold have nobody else to fill them.
+        let _gate = self.gate.lock().await;
+        self.promote_locked(app, db, max_active).await
     }
 
     pub async fn resume(
@@ -1785,5 +1787,21 @@ mod tests {
         let after = engine.resume(None, &db, 1, rows[0].id).await.unwrap();
         assert_eq!(after.state, TorrentState::Seeding);
         assert_eq!(mock.is_paused(&rows[0].infohash), Some(false));
+    }
+
+    #[tokio::test]
+    async fn resume_all_starts_the_queue_when_its_own_rows_are_gone() {
+        let (db, _dir, mock, engine, rows) = added(1, "ab").await;
+        engine.pause_all(None, &db).await.unwrap();
+        engine
+            .remove(None, &db, 1, rows[0].id, false)
+            .await
+            .unwrap();
+        assert_eq!(state_of(&db, &rows[1]).await, TorrentState::Queued);
+
+        engine.resume_all(None, &db, 1).await.unwrap();
+        assert!(!engine.pause_all_status());
+        assert_eq!(state_of(&db, &rows[1]).await, TorrentState::Downloading);
+        assert_eq!(mock.is_paused(&rows[1].infohash), Some(false));
     }
 }
