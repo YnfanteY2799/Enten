@@ -1,7 +1,8 @@
 import SeasonalLayer from "../../animated/backgrounds/seasonal/index.tsx";
 import { EXPANDED_WIDTH } from "../utils/collapse.ts";
 import { AnimatePresence, m } from "motion/react";
-import { EASE_OUT } from "../utils/motion.ts";
+import { EASE_OUT_STRONG } from "../utils/motion.ts";
+import { EASE_OUT } from "@/utils/consts/ease.ts";
 import { useEffect, useRef } from "react";
 
 import type { Hemisphere, SceneTheme } from "../../animated/backgrounds/seasonal/utils/types.ts";
@@ -15,12 +16,11 @@ type FadeCustom = { instant: boolean; first: boolean; reduce: boolean };
 const SWAP_S = 0.7;
 const FIRST_S = 0.4;
 const REDUCED_S = 0.16;
-const EASE_SWAP = [0.22, 1, 0.36, 1] as const;
 
-function fade({ instant, first, reduce }: FadeCustom, delay = 0): { duration: number; ease: typeof EASE_SWAP | typeof EASE_OUT; delay: number } {
-	if (instant) return { duration: 0, ease: EASE_OUT, delay: 0 };
-	if (reduce) return { duration: REDUCED_S, ease: EASE_OUT, delay: 0 };
-	return first ? { duration: FIRST_S, ease: EASE_OUT, delay: 0 } : { duration: SWAP_S, ease: EASE_SWAP, delay };
+function fade({ instant, first, reduce }: FadeCustom, delay = 0): { duration: number; ease: typeof EASE_OUT | typeof EASE_OUT_STRONG; delay: number } {
+	if (instant) return { duration: 0, ease: EASE_OUT_STRONG, delay: 0 };
+	if (reduce) return { duration: REDUCED_S, ease: EASE_OUT_STRONG, delay: 0 };
+	return first ? { duration: FIRST_S, ease: EASE_OUT_STRONG, delay: 0 } : { duration: SWAP_S, ease: EASE_OUT, delay };
 }
 
 const LAYER_VARIANTS: Variants = {

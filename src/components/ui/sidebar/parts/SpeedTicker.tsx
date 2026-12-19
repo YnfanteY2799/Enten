@@ -1,5 +1,5 @@
 import { animate, m, useMotionValue, useReducedMotion, useTransform } from "motion/react";
-import { EASE_OUT } from "../utils/motion.ts";
+import { EASE_OUT_STRONG } from "../utils/motion.ts";
 import { useEffect } from "react";
 
 import type { ReactNode } from "react";
@@ -26,7 +26,7 @@ export default function SpeedTicker({ value }: { value: number }): ReactNode {
 			tenths.set(target);
 			return;
 		}
-		const controls = animate(tenths, target, { duration: 0.4, ease: EASE_OUT });
+		const controls = animate(tenths, target, { duration: 0.4, ease: EASE_OUT_STRONG });
 		return (): void => controls.stop();
 	}
 

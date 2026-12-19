@@ -1,4 +1,5 @@
-import { DURATION, EASE_OUT } from "@/components/ui/sidebar/utils/motion.ts";
+import { DURATION } from "@/components/ui/sidebar/utils/motion.ts";
+import { EASE_OUT_STRONG } from "@/utils/consts/ease.ts";
 import { useSessionStore } from "@/stores/sessionStore.ts";
 import { AnimatePresence, m } from "motion/react";
 import { EyeSlashIcon } from "@phosphor-icons/react";
@@ -34,7 +35,7 @@ export default function IncognitoPill({ collapsed }: { collapsed: boolean }): Re
 					initial={{ opacity: 0, y: 6 }}
 					animate={{ opacity: 1, y: 0 }}
 					exit={{ opacity: 0, y: 6 }}
-					transition={{ duration: DURATION.tooltip, ease: EASE_OUT }}
+					transition={{ duration: DURATION.tooltip, ease: EASE_OUT_STRONG }}
 					whileTap={{ scale: 0.97 }}
 					className={cn(
 						"flex items-center gap-2 rounded-xl bg-foreground text-background",

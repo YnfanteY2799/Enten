@@ -1,6 +1,6 @@
 import { useId, useMemo, type ReactNode } from "react";
 import { m, useReducedMotion } from "motion/react";
-import { DURATION, EASE_IN_OUT, EASE_OUT } from "../utils/motion.ts";
+import { DURATION, EASE_IN_OUT, EASE_OUT_STRONG } from "../utils/motion.ts";
 import { useEntrance } from "../utils/entrance.ts";
 
 import type { Mode } from "../utils/utils.ts";
@@ -86,7 +86,7 @@ export default function Enso({ size = 30, mode = "anime", className }: Props): R
 							strokeLinejoin="round"
 							initial={{ pathLength: 0 }}
 							animate={{ pathLength: visible ? 1 : 0 }}
-							transition={{ duration: entrance.timing.enso.duration, ease: EASE_OUT, delay: entrance.timing.enso.delay }}
+							transition={{ duration: entrance.timing.enso.duration, ease: EASE_OUT_STRONG, delay: entrance.timing.enso.delay }}
 						/>
 					) : (
 						<rect width="100" height="100" fill="#fff" />
@@ -109,7 +109,7 @@ export default function Enso({ size = 30, mode = "anime", className }: Props): R
 					animate={{ opacity: visible ? 1 : 0, scale: 1 }}
 					initial={draw ? { opacity: 0, scale: 0.7 } : false}
 					transition={{
-						ease: EASE_OUT,
+						ease: EASE_OUT_STRONG,
 						delay: reduce ? 0 : entrance.timing.enso.delay + 0.28,
 						duration: reduce ? entrance.timing.reduceDuration : 0.28,
 					}}

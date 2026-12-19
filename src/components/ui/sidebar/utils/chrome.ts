@@ -1,4 +1,4 @@
-import { EASE_OUT, DURATION, PRESS_SCALE } from "./motion.ts";
+import { EASE_OUT_STRONG, DURATION, PRESS_SCALE } from "./motion.ts";
 
 /** Static (non-animated) Tailwind class strings for sidebar chrome. Motion handles every transition. */
 
@@ -131,7 +131,7 @@ export const RAIL_RULE = "mb-2 h-px w-6 bg-sidebar-border group-data-[collapsed]
 
 const TAP = {
 	scale: PRESS_SCALE,
-	transition: { duration: DURATION.press, ease: EASE_OUT },
+	transition: { duration: DURATION.press, ease: EASE_OUT_STRONG },
 } as const;
 
 export function tapProp(reduce: boolean): typeof TAP | undefined {
@@ -157,5 +157,5 @@ export const TRANSFER_HOVER =
 
 export const NAV_HOVER = "hover:text-foreground";
 
-export const WASH_TWEEN = { duration: 0.14, ease: EASE_OUT } as const;
-export const SHEEN_TWEEN = { duration: 0.16, ease: EASE_OUT } as const;
+export const WASH_TWEEN = { duration: 0.14, ease: EASE_OUT_STRONG } as const;
+export const SHEEN_TWEEN = { duration: 0.16, ease: EASE_OUT_STRONG } as const;

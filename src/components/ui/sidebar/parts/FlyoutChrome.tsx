@@ -1,6 +1,6 @@
 import { flyoutKanji, flyoutLine } from "../utils/flyoutMeta.ts";
 import useScheduleNow from "../utils/useScheduleNow.ts";
-import { EASE_OUT, FLYOUT_ROW } from "../utils/motion.ts";
+import { EASE_OUT_STRONG, FLYOUT_ROW } from "../utils/motion.ts";
 import { m, type Variants } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
 import FlyoutBody from "./FlyoutBody.tsx";
@@ -21,7 +21,7 @@ type FlyoutChromeProps = {
 	onReturn: () => void;
 };
 
-const HEADER: Variants = { hidden: { opacity: 0 }, show: { opacity: 1, transition: { duration: FLYOUT_ROW.duration, ease: EASE_OUT } } };
+const HEADER: Variants = { hidden: { opacity: 0 }, show: { opacity: 1, transition: { duration: FLYOUT_ROW.duration, ease: EASE_OUT_STRONG } } };
 
 /**
  * The Enten face of a rail flyout: icon tile, Mincho title with its kanji, a

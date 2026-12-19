@@ -2,7 +2,7 @@ import { BADGE, BADGE_DOT, BADGE_INLINE, BADGE_WARN } from "../utils/chrome.ts";
 import NavBadgeNumber from "./NavBadgeNumber.tsx";
 import { m, useReducedMotion } from "motion/react";
 import { useEntrance } from "../utils/entrance.ts";
-import { EASE_OUT } from "../utils/motion.ts";
+import { EASE_OUT_STRONG } from "../utils/motion.ts";
 
 import type { NavBadgeProps } from "../utils/sidebar-types.ts";
 import type { ReactNode } from "react";
@@ -34,7 +34,7 @@ export default function NavBadge({ n, tone = "count", inline = false, enterIndex
 	const reduce = reducePref || entrance.reduce;
 	const delay = entrance.enabled && !entrance.done && entrance.inView && !reduce ? entrance.badgeDelay(enterIndex) : 0;
 	const anchor = inline ? NO_ANCHOR : ANCHOR;
-	const popTransition = reduce ? { duration: entrance.timing.reduceDuration, ease: EASE_OUT, delay: 0 } : { ...POP, delay };
+	const popTransition = reduce ? { duration: entrance.timing.reduceDuration, ease: EASE_OUT_STRONG, delay: 0 } : { ...POP, delay };
 
 	return (
 		<m.span

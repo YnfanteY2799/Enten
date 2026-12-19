@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import { EASE_OUT } from "./motion.ts";
+import { EASE_OUT_STRONG } from "./motion.ts";
 
 import type { EntenPalette } from "@/utils/consts/palettes.ts";
 import type { Transition } from "motion/react";
@@ -252,8 +252,8 @@ function enterVisible(from: EnterFrom = {}): Record<string, number | string> {
 }
 
 export function enterTransition(delay: number, duration: number, reduce: boolean, spring = false): Transition {
-	if (reduce) return { duration: ENTRANCE_PRESETS.subtle.reduceDuration, ease: EASE_OUT, delay: 0 };
-	return spring ? { type: "spring", stiffness: 280, damping: 20, mass: 0.9, delay } : { duration, ease: EASE_OUT, delay };
+	if (reduce) return { duration: ENTRANCE_PRESETS.subtle.reduceDuration, ease: EASE_OUT_STRONG, delay: 0 };
+	return spring ? { type: "spring", stiffness: 280, damping: 20, mass: 0.9, delay } : { duration, ease: EASE_OUT_STRONG, delay };
 }
 
 function fromForRole(preset: Exclude<EntranceName, "scene">, role: EntranceRole, timing: EntranceTiming, index = 0): EnterFrom {
@@ -350,7 +350,7 @@ function useEnterProps(
 
 function neonTransition(preset: Exclude<EntranceName, "scene">, delay: number, duration: number, reduce: boolean, spring?: boolean): Transition {
 	if (reduce) return enterTransition(0, duration, true);
-	if (preset === "neon") return { duration, ease: EASE_OUT, delay, times: [0, 0.22, 0.38, 1] };
+	if (preset === "neon") return { duration, ease: EASE_OUT_STRONG, delay, times: [0, 0.22, 0.38, 1] };
 	if (preset === "goo" && spring) return enterTransition(delay, duration, false, true);
 	return enterTransition(delay, duration, false, spring);
 }
