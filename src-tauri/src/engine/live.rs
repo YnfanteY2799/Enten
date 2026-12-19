@@ -20,6 +20,7 @@ use librqbit::{
 };
 
 use super::disk;
+use super::guard::{self, AdapterId};
 use super::types::{AddSource, BackendStats, MetaFile, TorrentMetadata};
 use crate::error::IpcError;
 use crate::settings::Downloads;
@@ -56,6 +57,8 @@ struct ListenCfg {
     port: u16,
     upnp: bool,
     bind: Option<String>,
+    /// The bound adapter as it was when the session opened.
+    adapter: Option<AdapterId>,
     /// socks5 / socks5h URL for peer connections. May hold credentials: never log it.
     proxy_url: Option<String>,
     blocklist: Option<BlocklistKey>,
@@ -63,13 +66,15 @@ struct ListenCfg {
 
 impl ListenCfg {
     fn new(downloads: &Downloads, proxy_url: Option<String>, blocklist: Option<&Path>) -> Self {
+        let bind = downloads
+            .bind_interface
+            .clone()
+            .filter(|name| !name.is_empty());
         Self {
             port: downloads.port.unwrap_or(0),
             upnp: downloads.upnp,
-            bind: downloads
-                .bind_interface
-                .clone()
-                .filter(|name| !name.is_empty()),
+            adapter: bind.as_deref().and_then(guard::adapter_id),
+            bind,
             proxy_url,
             blocklist: blocklist.and_then(BlocklistKey::of),
         }
@@ -139,8 +144,27 @@ impl LiveBackend {
         proxy_url: Option<String>,
         blocklist: Option<&Path>,
     ) -> Result<bool, IpcError> {
-        self.apply_cfg(downloads, ListenCfg::new(downloads, proxy_url, blocklist))
-            .await
+        let mut next = ListenCfg::new(downloads, proxy_url, blocklist);
+        {
+            // While the adapter is down its session is kept: it cannot send anything,
+            // and a new one could not open.
+            let current = self.listen.lock();
+            if next.adapter.is_none() && next.bind == current.bind {
+                next.adapter = current.adapter.clone();
+            }
+        }
+        self.apply_cfg(downloads, next).await
+    }
+
+    /// True when the bound adapter is up but is not the one the session opened on.
+    pub fn adapter_changed(&self) -> bool {
+        let (bind, opened_on) = {
+            let current = self.listen.lock();
+            (current.bind.clone(), current.adapter.clone())
+        };
+        bind.as_deref()
+            .and_then(guard::adapter_id)
+            .is_some_and(|now| opened_on != Some(now))
     }
 
     /// Swaps the blocklist only, keeping the current listen and proxy settings.
@@ -504,7 +528,7 @@ async fn open_session(
             download_bps: kib_to_bps(downloads.limit_down_kbps),
             upload_bps: kib_to_bps(downloads.limit_up_kbps),
         },
-        bind_device_name: bind_device(listen_cfg),
+        bind_device_name: listen_cfg.bind.clone(),
         connect: listen_cfg
             .proxy_url
             .clone()
@@ -518,16 +542,6 @@ async fn open_session(
     Session::new_with_opts(output, opts)
         .await
         .map_err(|e| IpcError::new("torrent_session", e.to_string()))
-}
-
-/// Adapter to bind the session sockets to. librqbit cannot bind to a device on Windows and
-/// refuses to open a session that asks for it, so there the VPN guard is the only protection:
-/// it pauses transfers when the adapter drops, but traffic is not pinned to the adapter.
-fn bind_device(listen_cfg: &ListenCfg) -> Option<String> {
-    if cfg!(windows) {
-        return None;
-    }
-    listen_cfg.bind.clone()
 }
 
 /// Settings store down/up limits in KiB/s; librqbit's rate limiter wants bytes/s.
@@ -548,17 +562,65 @@ fn io(e: std::io::Error) -> IpcError {
 mod tests {
     use super::*;
 
+    fn bound_to(adapter: &str) -> Downloads {
+        serde_json::from_value(serde_json::json!({
+            "maxActive": 3, "seedRatio": 1.0, "seedHours": 48, "upnp": false,
+            "bindInterface": adapter, "killSwitch": true,
+        }))
+        .unwrap()
+    }
+
+    fn loopback() -> String {
+        if_addrs::get_if_addrs()
+            .unwrap()
+            .into_iter()
+            .find(|iface| iface.is_loopback())
+            .unwrap()
+            .name
+    }
+
     #[cfg(windows)]
     #[tokio::test]
-    async fn a_bound_adapter_does_not_stop_the_session_on_windows() {
+    async fn a_bound_session_cannot_leave_its_adapter() {
         let dir = tempfile::tempdir().unwrap();
-        let downloads: Downloads = serde_json::from_value(serde_json::json!({
-            "maxActive": 3, "seedRatio": 1.0, "seedHours": 48, "upnp": false,
-            "bindInterface": "Ethernet", "killSwitch": true,
-        }))
-        .unwrap();
+        let backend = LiveBackend::new(dir.path(), &bound_to(&loopback()), None, None).await;
+        let session = backend.session().unwrap();
+        assert!(session.listen_addr().unwrap().ip().is_loopback());
+
+        // Only says something with a network: the same address must be reachable unbound.
+        let wait = Duration::from_secs(5);
+        let outside = ("1.1.1.1", 80);
+        let direct = tokio::time::timeout(wait, tokio::net::TcpStream::connect(outside)).await;
+        if !matches!(direct, Ok(Ok(_))) {
+            return;
+        }
+        let fetch = session.add_torrent(AddTorrent::from_url("http://1.1.1.1/"), None);
+        let error = tokio::time::timeout(wait, fetch)
+            .await
+            .expect("fails at once")
+            .err()
+            .expect("the request left through another adapter");
+        assert!(format!("{error:#}").contains("10051"), "{error:#}");
+    }
+
+    #[tokio::test]
+    async fn a_missing_adapter_keeps_the_session_closed() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = LiveBackend::new(dir.path(), &bound_to("no-such-vpn"), None, None).await;
+        assert!(!backend.is_open());
+        assert!(!backend.adapter_changed());
+    }
+
+    #[tokio::test]
+    async fn a_session_reopens_when_its_adapter_comes_back_different() {
+        let dir = tempfile::tempdir().unwrap();
+        let downloads = bound_to(&loopback());
         let backend = LiveBackend::new(dir.path(), &downloads, None, None).await;
-        assert!(backend.is_open(), "{:?}", backend.session().err());
+        assert!(backend.is_open() && !backend.adapter_changed());
+        backend.listen.lock().adapter = None;
+        assert!(backend.adapter_changed());
+        assert!(backend.apply_listen(&downloads, None, None).await.unwrap());
+        assert!(!backend.adapter_changed());
     }
 
     #[tokio::test]

@@ -165,6 +165,21 @@ impl TorrentEngine {
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             loop {
                 interval.tick().await;
+                if engine.backend.adapter_changed() {
+                    // Before the guard step, which resumes torrents on this session.
+                    let _lists_guard = engine.blocklists.lock_edits().await;
+                    if let Some(settings) = load_settings(&guard_app).await {
+                        match engine
+                            .apply_settings(Some(&guard_app), &guard_db, &settings)
+                            .await
+                        {
+                            Ok(()) => tracing::info!("torrent session moved to the new adapter"),
+                            Err(e) => {
+                                tracing::warn!(error = %e.message, "torrent session did not reopen")
+                            }
+                        }
+                    }
+                }
                 if let Some(settings) = load_settings(&guard_app).await {
                     engine
                         .guard_step(Some(&guard_app), &guard_db, &settings)

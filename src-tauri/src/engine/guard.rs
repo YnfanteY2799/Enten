@@ -1,6 +1,7 @@
 //! F93 VPN guard: bind to a chosen interface and pause transfers when it drops.
 
 use std::collections::HashSet;
+use std::net::IpAddr;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
@@ -154,6 +155,31 @@ pub fn interface_up(name: &str) -> bool {
     if_addrs::get_if_addrs()
         .map(|addrs| addrs.iter().any(|iface| iface.name == name))
         .unwrap_or(false)
+}
+
+/// What the session is bound to. A VPN that reconnects often keeps its name but gets a new
+/// index or address, and sockets bound to the old ones stay dead.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdapterId {
+    index: Option<u32>,
+    addrs: Vec<IpAddr>,
+}
+
+/// `None` while the adapter is missing, down or still waiting for an address.
+pub fn adapter_id(name: &str) -> Option<AdapterId> {
+    let found: Vec<_> = if_addrs::get_if_addrs()
+        .ok()?
+        .into_iter()
+        .filter(|iface| iface.name == name && !iface.is_link_local())
+        .collect();
+    let index = found.first()?.index;
+    let mut addrs: Vec<IpAddr> = found.iter().map(if_addrs::Interface::ip).collect();
+    // Sockets use IPv4 when there is one, and temporary IPv6 addresses change on their own.
+    if addrs.iter().any(IpAddr::is_ipv4) {
+        addrs.retain(IpAddr::is_ipv4);
+    }
+    addrs.sort_unstable();
+    Some(AdapterId { index, addrs })
 }
 
 fn vpn_likely(name: &str) -> bool {

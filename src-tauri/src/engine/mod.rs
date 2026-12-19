@@ -216,6 +216,14 @@ impl Backend {
         }
     }
 
+    fn adapter_changed(&self) -> bool {
+        match self {
+            Backend::Live(b) => b.adapter_changed(),
+            #[cfg(test)]
+            Backend::Mock(_) => false,
+        }
+    }
+
     async fn apply_listen(
         &self,
         downloads: &Downloads,
