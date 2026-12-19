@@ -1,3 +1,4 @@
+import type { SourceHealthState } from "@/api/Sources/index.ts";
 import type { ComponentType, ReactNode } from "react";
 import type { ScheduleNow } from "./schedule.ts";
 
@@ -87,7 +88,7 @@ export type NavBadgeSource = ReactNode | ((data: SidebarData) => ReactNode);
 export type NavItemDef = Omit<SidebarItemDef, "badge" | "children"> & { badge?: NavBadgeSource; children?: ReadonlyArray<NavChildDef> };
 
 export type Transfer = { id: string; title: string; label: string; pct: number; speed: number; state: "downloading" | "paused" | "queued" };
-export type SourceHealth = { id: string; name: string; health: "ok" | "slow" | "failing"; latency: number };
+export type SourceHealth = { id: string; name: string; health: SourceHealthState; latency: number };
 type SyncPreview = { connected: Array<string>; conflicts: number; lastSync?: string };
 type FollowedItem = { id: string; title: string; meta: string; isNew?: boolean };
 type LibraryItem = { id: string; title: string; progress: string; pct: number };

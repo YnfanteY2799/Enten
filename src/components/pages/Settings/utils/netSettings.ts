@@ -2,6 +2,8 @@ import { fetchSettings, saveSettingsPatch } from "@/utils/uiPrefs.ts";
 import { useCallback, useEffect } from "react";
 import { create } from "zustand";
 
+import type { WhenDoneAction } from "@/api/Desktop/index.ts";
+
 /** Only the keys the Network + Downloads panes edit; the backend owns the rest of each object. */
 export type SeedAction = "pause" | "remove";
 export type StalledAction = "offer" | "auto" | "off";
@@ -43,8 +45,6 @@ export type ProxyPrefs = {
 };
 
 export type BlocklistsPrefs = { enabled: boolean };
-
-export type WhenDoneAction = "none" | "sleep" | "shutdown" | "quit";
 
 export type DesktopPrefs = {
 	tray: boolean;

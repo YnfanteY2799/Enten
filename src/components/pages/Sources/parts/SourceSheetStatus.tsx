@@ -1,11 +1,11 @@
-import { sourceSparkBars, sourceTone, type SourceHealthState, type SourceTone } from "../utils/index.ts";
+import { sourceSparkBars, sourceTone, type SourceTone } from "../utils/index.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import HealthDot from "./HealthDot.tsx";
 import SourceSpark from "./SourceSpark.tsx";
 
 import type { MessageValues } from "@/utils/i18n/types.ts";
-import type { Source, SourceHealthSnapshot } from "@/api/Sources/index.ts";
+import type { SourceHealthState, Source, SourceHealthSnapshot } from "@/api/Sources/index.ts";
 import type { ReactNode } from "react";
 
 type Translate = (id: string, values?: MessageValues) => string;

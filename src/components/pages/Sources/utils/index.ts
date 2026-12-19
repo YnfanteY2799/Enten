@@ -1,9 +1,6 @@
-import type { Source } from "@/api/Sources/index.ts";
+import type { Source, SourceHealthState } from "@/api/Sources/index.ts";
 
 // Types
-
-/** Health as the Rust engine reports it (`Health` in `src-tauri/src/sources/types.rs`). */
-export type SourceHealthState = "ok" | "slow" | "failing";
 
 /** What a dot says: the health, or `off` when the user rested the source. */
 export type SourceTone = SourceHealthState | "off";
