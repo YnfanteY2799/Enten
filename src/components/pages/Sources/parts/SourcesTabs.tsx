@@ -27,6 +27,7 @@ type SourcesTabsProps = {
 	onTabChange: (next: SourcesTab) => void;
 	testNotes: Readonly<Record<string, string>>;
 	onMoveSource: (id: string, direction: -1 | 1) => void;
+	onReorderSources: (ids: ReadonlyArray<string>) => void;
 	onEnabledChange: (id: string, enabled: boolean) => void;
 	healthById: Readonly<Record<string, ReadonlyArray<number>>>;
 };
@@ -68,6 +69,7 @@ export default function SourcesTabs(props: SourcesTabsProps): ReactNode {
 		onOpenSource,
 		onTestSource,
 		onMoveSource,
+		onReorderSources,
 		installedCount,
 		onReposChanged,
 		onEnabledChange,
@@ -103,6 +105,7 @@ export default function SourcesTabs(props: SourcesTabsProps): ReactNode {
 						onOpen={onOpenSource}
 						onTest={onTestSource}
 						onMove={onMoveSource}
+						onReorder={onReorderSources}
 						healthById={healthById}
 						checkingIds={checkingIds}
 						onEnabledChange={onEnabledChange}

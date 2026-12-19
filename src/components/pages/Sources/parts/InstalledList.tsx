@@ -1,16 +1,11 @@
-import {
-	filterInstalled,
-	matchesSourceQuery,
-	sortInstalled,
-	type InstalledFilter,
-	type InstalledSort,
-} from "../utils/index.ts";
+import { filterInstalled, matchesSourceQuery, sortInstalled, type InstalledFilter, type InstalledSort } from "../utils/index.ts";
 import { GearSixIcon, MagnifyingGlassIcon, ShareNetworkIcon } from "@phosphor-icons/react";
-import Input from "@/components/ui/animated/form/input/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { pathForId } from "@/components/ui/sidebar/utils/utils.ts";
+import Input from "@/components/ui/animated/form/input/index.tsx";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { useMemo, useState, type ReactNode } from "react";
+import { Reorder } from "motion/react";
 import { useNavigate } from "react-router";
 import SourceRow from "./SourceRow.tsx";
 import LegalNote from "./LegalNote.tsx";
@@ -25,33 +20,43 @@ type InstalledListProps = {
 	checkingIds: ReadonlyArray<string>;
 	testNotes: Readonly<Record<string, string>>;
 	onMove: (id: string, direction: -1 | 1) => void;
+	onReorder: (ids: ReadonlyArray<string>) => void;
 	onEnabledChange: (id: string, enabled: boolean) => void;
 	/** Spark history by source id from `sources_health`. */
 	healthById: Readonly<Record<string, ReadonlyArray<number>>>;
 };
 
 const FILTERS: ReadonlyArray<InstalledFilter> = ["all", "on", "resting", "look"];
-
 const SORTS: ReadonlyArray<InstalledSort> = ["order", "name", "health"];
 
 /**
- * Installed tab: RC-13 toolbar (filter, chips, sort) and the source list.
- *
- * Trap: Select / Share wait on F88 / bulk IPC. Drag is visual; ↑/↓ reorder when All · My order.
- *
- * @example
- * ```tsx
- * <InstalledList sources={rows} busyId={null} checkingIds={[]} healthById={{}} testNotes={{}} onOpen={open} onTest={test} onMove={move} onEnabledChange={setOn} />
- * ```
+ * Installed tab: toolbar and the source list, with drag reorder when All · My order.
  */
 export default function InstalledList(props: InstalledListProps): ReactNode {
 	// Props
-	const { sources, busyId, checkingIds, healthById, testNotes, onOpen, onTest, onMove, onEnabledChange } = props;
+	const {
+		sources,
+		busyId,
+		checkingIds,
+		healthById,
+		testNotes,
+		onOpen,
+		onTest,
+		onMove,
+		onReorder,
+		onEnabledChange,
+	} = props;
+
+	// Refs
+	const draggingRef = useRef<boolean>(false);
+	const pendingOrderRef = useRef<Array<string> | null>(null);
 
 	// State
 	const [query, setQuery] = useState<string>("");
-	const [filter, setFilter] = useState<InstalledFilter>("all");
 	const [sort, setSort] = useState<InstalledSort>("order");
+	const [filter, setFilter] = useState<InstalledFilter>("all");
+	/** Live drag order; `null` means follow server `orderIds`. */
+	const [dragOrder, setDragOrder] = useState<Array<string> | null>(null);
 
 	// Hooks
 	const t = useT();
@@ -60,11 +65,20 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 	// Memoized Constants
 	const queried = useMemo(() => sources.filter((source) => matchesSourceQuery(source, query)), [sources, query]);
 	const rows = useMemo(() => sortInstalled(filterInstalled(queried, filter), sort), [queried, filter, sort]);
-	const lookCount = useMemo(() => sources.filter((source) => source.enabled && (source.health === "failing" || source.health === "slow")).length, [sources]);
 	const orderIds = useMemo(() => sortInstalled(sources, "order").map((source) => source.id), [sources]);
+	const sourceById = useMemo(() => new Map(sources.map((source) => [source.id, source])), [sources]);
+	const lookCount = useMemo(() => sources.filter((source) => source.enabled && (source.health === "failing" || source.health === "slow")).length, [sources]);
+	const orderedIds = dragOrder ?? orderIds;
 
 	// Constants
 	const reorderEnabled = sort === "order" && filter === "all" && query.trim() === "";
+	const listIds = reorderEnabled ? orderedIds : rows.map((source) => source.id);
+
+	// Effects
+	useEffect(() => {
+		if (draggingRef.current) return;
+		setDragOrder(null);
+	}, [orderIds]);
 
 	// Functions
 	function filterLabel(id: InstalledFilter): string {
@@ -91,18 +105,63 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 		}
 	}
 
+	function handleLiveReorder(next: Array<string>): void {
+		setDragOrder(next);
+		pendingOrderRef.current = next;
+	}
+
+	function handleDragStart(): void {
+		draggingRef.current = true;
+	}
+
+	function handleDragEnd(): void {
+		draggingRef.current = false;
+		const next = pendingOrderRef.current;
+		pendingOrderRef.current = null;
+		if (!next || next.length === 0) return;
+		const same = next.length === orderIds.length && next.every((id, i) => id === orderIds[i]);
+		if (!same) onReorder(next);
+	}
+
+	function renderRow(id: string): ReactNode {
+		const source = sourceById.get(id);
+		if (!source) return null;
+		const orderIndex = orderIds.indexOf(source.id);
+		const displayIndex = reorderEnabled ? listIds.indexOf(source.id) : orderIndex;
+		return (
+			<SourceRow
+				key={source.id}
+				source={source}
+				history={healthById[source.id]}
+				reorderEnabled={reorderEnabled}
+				onOpen={(): void => onOpen(source.id)}
+				onTest={(): void => onTest(source.id)}
+				testNote={testNotes[source.id] ?? null}
+				index={displayIndex >= 0 ? displayIndex + 1 : 0}
+				canMoveUp={reorderEnabled && displayIndex > 0}
+				onMoveUp={(): void => onMove(source.id, -1)}
+				onMoveDown={(): void => onMove(source.id, 1)}
+				busy={busyId === source.id || checkingIds.includes(source.id)}
+				onEnabledChange={(enabled: boolean): void => onEnabledChange(source.id, enabled)}
+				canMoveDown={reorderEnabled && displayIndex >= 0 && displayIndex < listIds.length - 1}
+				onDragStart={handleDragStart}
+				onDragEnd={handleDragEnd}
+			/>
+		);
+	}
+
 	return (
 		<div className="pt-1">
 			<div className="mb-4 flex flex-wrap items-center gap-2.5">
 				<div className="min-w-[min(100%,280px)] flex-1">
 					<Input
-						value={query}
 						isClearable
+						value={query}
+						onValueChange={setQuery}
+						className="[&_input]:h-10"
 						aria-label={t("sources.installed.filterPlaceholder")}
 						placeholder={t("sources.installed.filterPlaceholder")}
 						startContent={<MagnifyingGlassIcon className="size-4 text-muted-foreground" />}
-						onValueChange={setQuery}
-						className="[&_input]:h-10"
 					/>
 				</div>
 				<div className="flex flex-wrap items-center gap-2">
@@ -115,9 +174,9 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 						{t("sources.installed.share")}
 					</Button>
 					<Button
+						size="sm"
 						type="button"
 						variant="outline"
-						size="sm"
 						aria-label={t("sources.installed.settings")}
 						className="size-10 rounded-full bg-transparent p-0"
 						onClick={(): void => void navigate(pathForId("settings?g=sources"))}
@@ -167,40 +226,20 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 				</label>
 			</div>
 
-			{rows.length === 0 ? (
+			{listIds.length === 0 ? (
 				<p className="rounded-2xl border border-dashed border-border px-6 py-10 text-center text-[13.5px] text-muted-foreground">
 					{t("sources.installed.noMatch", { count: sources.length })}
 				</p>
+			) : reorderEnabled ? (
+				<Reorder.Group axis="y" values={orderedIds} onReorder={handleLiveReorder} className="mt-1 list-none p-0">
+					{orderedIds.map((id) => renderRow(id))}
+				</Reorder.Group>
 			) : (
-				<ul className="mt-1">
-					{rows.map((source) => {
-						const orderIndex = orderIds.indexOf(source.id);
-						return (
-							<SourceRow
-								key={source.id}
-								source={source}
-								index={orderIndex >= 0 ? orderIndex + 1 : 0}
-								busy={busyId === source.id || checkingIds.includes(source.id)}
-								history={healthById[source.id]}
-								testNote={testNotes[source.id] ?? null}
-								reorderEnabled={reorderEnabled}
-								canMoveUp={reorderEnabled && orderIndex > 0}
-								canMoveDown={reorderEnabled && orderIndex >= 0 && orderIndex < orderIds.length - 1}
-								onOpen={(): void => onOpen(source.id)}
-								onTest={(): void => onTest(source.id)}
-								onMoveUp={(): void => onMove(source.id, -1)}
-								onMoveDown={(): void => onMove(source.id, 1)}
-								onEnabledChange={(enabled: boolean): void => onEnabledChange(source.id, enabled)}
-							/>
-						);
-					})}
-				</ul>
+				<ul className="mt-1">{listIds.map((id) => renderRow(id))}</ul>
 			)}
 
 			{sources.length > 1 && (
-				<p className="mt-3 text-[12.5px] text-muted-foreground">
-					{reorderEnabled ? t("sources.installed.reorderHint") : t("sources.installed.reorderLocked")}
-				</p>
+				<p className="mt-3 text-[12.5px] text-muted-foreground">{reorderEnabled ? t("sources.installed.reorderHint") : t("sources.installed.reorderLocked")}</p>
 			)}
 			<LegalNote className="mt-6" />
 		</div>

@@ -238,6 +238,14 @@ export default function SourcesPage(): ReactNode {
 		})();
 	}, [checkingIds.length, invalidateSources, sources]);
 
+	const applyOrder = useCallback(
+		async (ids: ReadonlyArray<string>): Promise<void> => {
+			await sourcesReorder(mode, [...ids]);
+			invalidateSources();
+		},
+		[invalidateSources, mode],
+	);
+
 	const onMoveSource = useCallback(
 		(id: string, direction: -1 | 1): void => {
 			const ordered = [...sources].sort((a, b) => a.priority - b.priority);
@@ -249,19 +257,17 @@ export default function SourcesPage(): ReactNode {
 			ids[index] = ids[swap]!;
 			ids[swap] = tmp;
 			void runWithBusy(id, async () => {
-				if (isTauriRuntime()) await sourcesReorder(mode, ids);
-				else {
-					queryClient.setQueryData<Array<Source>>(["sources", mode], () =>
-						ids.map((nextId, priority) => {
-							const row = ordered.find((source) => source.id === nextId)!;
-							return { ...row, priority };
-						}),
-					);
-				}
-				invalidateSources();
+				await applyOrder(ids);
 			});
 		},
-		[invalidateSources, mode, queryClient, runWithBusy, sources],
+		[applyOrder, runWithBusy, sources],
+	);
+
+	const onReorderSources = useCallback(
+		(ids: ReadonlyArray<string>): void => {
+			void applyOrder(ids);
+		},
+		[applyOrder],
 	);
 
 	// Effects
@@ -359,6 +365,7 @@ export default function SourcesPage(): ReactNode {
 					onOpenSource={setSheetId}
 					onTestSource={onTestSource}
 					onMoveSource={onMoveSource}
+					onReorderSources={onReorderSources}
 					onEnabledChange={onEnabledChange}
 					onReposChanged={invalidateRepos}
 				/>
