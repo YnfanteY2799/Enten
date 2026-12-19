@@ -17,7 +17,7 @@ import LockButton from "./LockButton.tsx";
 import type { SceneTheme } from "../../animated/backgrounds/seasonal/utils/types.ts";
 import type { SidebarData } from "@/types/nav.ts";
 import type { Mode } from "@/types/common.ts";
-import type { ThemeOrigin } from "../utils/themeTransition.ts";
+import type { ThemeOrigin } from "@/utils/functions/themeTransition.ts";
 import type { ReactNode, Ref } from "react";
 
 type SidebarFooterProps = {

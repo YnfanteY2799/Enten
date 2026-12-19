@@ -1,5 +1,5 @@
 import { readMode, applyOledPref, readUiPrefs, writeUiPrefs } from "@/utils/uiPrefs.ts";
-import { transitionTheme } from "@/components/ui/sidebar/utils/themeTransition.ts";
+import { transitionTheme } from "@/utils/functions/themeTransition.ts";
 import { CheckIcon, DesktopIcon, MoonIcon, SunIcon } from "@phosphor-icons/react";
 import { PALETTE_LABELS, type EntenPalette } from "@/utils/consts/palettes.ts";
 import { writeSetupDraft } from "@/components/pages/Setup/utils/setup.ts";

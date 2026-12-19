@@ -13,7 +13,7 @@ import { EMPTY_SIDEBAR_DATA } from "./utils/utils.ts";
 import CollapseSheen from "./parts/CollapseSheen.tsx";
 import SidebarFooter from "./parts/SidebarFooter.tsx";
 import SidebarHeader from "./parts/SidebarHeader.tsx";
-import useAppPalette from "./utils/useAppPalette.ts";
+import useAppPalette from "@/utils/hooks/useAppPalette.ts";
 import useRailFlyout from "./utils/useRailFlyout.ts";
 import SidebarScene from "./parts/SidebarScene.tsx";
 import { cn } from "@/utils/functions/helpers.ts";

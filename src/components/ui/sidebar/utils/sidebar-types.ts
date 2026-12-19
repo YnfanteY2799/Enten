@@ -1,7 +1,7 @@
 import type { ScenePreference } from "../../animated/backgrounds/seasonal/utils/types.ts";
 import type { SidebarData, SidebarItemDef } from "@/types/nav.ts";
 import type { Hemisphere, Mode, EntranceProp } from "@/types/common.ts";
-import type { ThemeOrigin } from "./themeTransition.ts";
+import type { ThemeOrigin } from "@/utils/functions/themeTransition.ts";
 import type { Ref, KeyboardEvent } from "react";
 
 export type FlyoutState = null | {
