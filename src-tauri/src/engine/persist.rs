@@ -79,6 +79,17 @@ pub async fn insert_files(db: &Db, torrent_id: i64, files: &[MetaFile]) -> Resul
     .map_err(db_err)
 }
 
+/// `torrents.mode` for the row. Search for a stalled swap uses this, not the UI mode.
+pub async fn torrent_mode(db: &Db, id: i64) -> Result<String, IpcError> {
+    let row = sqlx::query("SELECT mode FROM torrents WHERE id = ?1")
+        .bind(id)
+        .fetch_optional(&db.reader)
+        .await
+        .map_err(db_err)?
+        .ok_or_else(|| IpcError::new("not_found", format!("torrent {id} not found")))?;
+    row.try_get("mode").map_err(db_err)
+}
+
 pub async fn get(db: &Db, id: i64) -> Result<Torrent, IpcError> {
     let row = sqlx::query(
         "SELECT id, infohash, name, state, save_path, queue_pos, size_bytes, done_bytes, error, added_at, completed_at \

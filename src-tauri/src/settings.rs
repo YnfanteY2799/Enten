@@ -12,8 +12,9 @@ use crate::error::IpcError;
 
 /// Typed `settings.json`. `deny_unknown_fields` enforces `additionalProperties: false` from `settings.schema.json`.
 /// Sections we do not type yet are kept as JSON objects so round-trips do not drop them.
-/// ponytail: serde checks types, enums and unknown keys. The only range check is `maxActive >= 1` (NonZeroU32).
-/// Ceiling: no other range or pattern checks. Upgrade path: a JSON Schema validator crate.
+/// ponytail: serde checks types, enums and unknown keys. Range checks: `maxActive >= 1`,
+/// `storage.reserveGb` 5–500, `power.throttlePct` 5–90, `downloads.stalledAfterMin` 5–720.
+/// Ceiling: no other pattern checks. Upgrade path: a JSON Schema validator crate.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Settings {
@@ -201,6 +202,25 @@ pub struct Downloads {
     pub seed_action: SeedAction,
     #[serde(default = "default_true")]
     pub seed_private: bool,
+    /// Minutes at 0 seeders with no progress before a download counts as stalled (F95).
+    #[serde(default = "default_stalled_after")]
+    pub stalled_after_min: u32,
+    #[serde(default)]
+    pub stalled_action: StalledAction,
+}
+
+fn default_stalled_after() -> u32 {
+    30
+}
+
+/// What to do once a download has been stalled for `stalled_after_min`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum StalledAction {
+    #[default]
+    Offer,
+    Auto,
+    Off,
 }
 
 fn default_true() -> bool {
@@ -696,6 +716,7 @@ fn parse(value: Value) -> Result<Settings, IpcError> {
         return Err(invalid("settings.json schema must be 1"));
     }
     settings.storage.reserve_gb = Storage::clamp_reserve(settings.storage.reserve_gb);
+    settings.downloads.stalled_after_min = settings.downloads.stalled_after_min.clamp(5, 720);
     if settings.power.throttle_pct < 5 {
         settings.power.throttle_pct = 5;
     } else if settings.power.throttle_pct > 90 {

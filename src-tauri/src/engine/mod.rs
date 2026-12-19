@@ -18,6 +18,7 @@ mod persist;
 mod power;
 mod proxy;
 mod qb;
+mod stalled;
 mod types;
 
 use std::collections::{HashSet, VecDeque};
@@ -49,6 +50,7 @@ pub use self::qb::{
     QbDetect, QbImportResult, QbItem, QbSkip, detect as qb_detect_backup,
     resolve_backup as qb_resolve_backup, scan as qb_scan_backup,
 };
+pub use self::stalled::StalledOffer;
 pub use self::types::{MetaFile, Torrent, TorrentMetadata, TorrentState, TorrentStats};
 
 /// Fallback when settings cannot be read inside the stats loop.
@@ -265,6 +267,8 @@ pub struct TorrentEngine {
     /// Ids Pause all actually paused. Resume all wakes these and leaves a torrent the user paused alone.
     /// Lock order: never take `gate` while holding this.
     paused_all: Arc<Mutex<HashSet<i64>>>,
+    /// F95 offers. Never take `gate` while holding this.
+    stalled: Arc<Mutex<stalled::StalledBook>>,
     /// Session hold. While set, the queue does not fill slots that Pause all freed.
     session_paused_all: Arc<AtomicBool>,
     /// Inbound peer arrivals over the last hour. One lock: the baseline and the window move together.
@@ -298,6 +302,7 @@ impl TorrentEngine {
             tray_down_bps: Arc::new(AtomicU64::new(0)),
             paused_all: Arc::new(Mutex::new(HashSet::new())),
             session_paused_all: Arc::new(AtomicBool::new(false)),
+            stalled: Arc::new(Mutex::new(stalled::StalledBook::default())),
             inbound: Arc::new(parking_lot::Mutex::new(InboundWindow::default())),
         })
     }
@@ -858,6 +863,7 @@ impl TorrentEngine {
 
     async fn tick(&self, app: &AppHandle, db: &Db) -> Result<(), IpcError> {
         self.sample_inbound();
+        self.retire_swaps(app, db).await;
         let active = persist::list_active(db).await?;
         if active.is_empty() {
             self.publish_tray(0, 0);
@@ -865,6 +871,7 @@ impl TorrentEngine {
         }
         let mut items = Vec::new();
         let mut finished = Vec::new();
+        let mut stall_samples = Vec::new();
         let mut down_bps = 0u64;
         for t in &active {
             let Some(stats) = self.backend.stats(&t.infohash) else {
@@ -874,6 +881,8 @@ impl TorrentEngine {
             items.push(stats_item(t.id, t.state, &stats));
             if stats.finished && t.state == TorrentState::Downloading {
                 finished.push((t.id, stats.total_bytes));
+            } else if t.state == TorrentState::Downloading {
+                stall_samples.push((t.id, stats.progress_bytes, stats.seeds));
             }
         }
         self.publish_tray(active.len(), down_bps);
@@ -897,6 +906,7 @@ impl TorrentEngine {
             }
             self.promote_locked(Some(app), db, max_active).await?;
         }
+        self.observe_stalls(app, db, &stall_samples).await;
         Ok(())
     }
 
@@ -1194,6 +1204,7 @@ impl TorrentEngine {
             tray_down_bps: Arc::new(AtomicU64::new(0)),
             paused_all: Arc::new(Mutex::new(HashSet::new())),
             session_paused_all: Arc::new(AtomicBool::new(false)),
+            stalled: Arc::new(Mutex::new(stalled::StalledBook::default())),
             inbound: Arc::new(parking_lot::Mutex::new(InboundWindow::default())),
         }
     }

@@ -7,8 +7,8 @@ use crate::backup::{self, ExportResult, ImportResult};
 use crate::db::Db;
 use crate::engine::{
     Blocklist, BlocklistStats, DiskStatus, GuardStatus, IntakeItem, NetInterface, PowerStatus,
-    ProxyTestResult, QbDetect, QbImportResult, QbItem, Torrent, TorrentEngine, TorrentMetadata,
-    qb_detect_backup, qb_resolve_backup, qb_scan_backup,
+    ProxyTestResult, QbDetect, QbImportResult, QbItem, StalledOffer, Torrent, TorrentEngine,
+    TorrentMetadata, qb_detect_backup, qb_resolve_backup, qb_scan_backup,
 };
 use crate::error::IpcError;
 use crate::lock::LockService;
@@ -661,6 +661,26 @@ pub async fn downloads_resume_all(
 }
 
 #[tauri::command]
+pub async fn stalled_list(
+    engine: State<'_, TorrentEngine>,
+    lock: State<'_, LockService>,
+) -> Result<Vec<StalledOffer>, IpcError> {
+    lock.require_unlocked()?;
+    Ok(engine.stalled_list().await)
+}
+
+#[tauri::command]
+pub async fn stalled_keep(
+    engine: State<'_, TorrentEngine>,
+    lock: State<'_, LockService>,
+    torrent_id: i64,
+) -> Result<OkTrue, IpcError> {
+    lock.require_unlocked()?;
+    engine.stalled_keep(torrent_id).await?;
+    Ok(OkTrue { ok: true })
+}
+
+#[tauri::command]
 pub async fn qb_detect(lock: State<'_, LockService>) -> Result<QbDetect, IpcError> {
     lock.require_unlocked()?;
     Ok(qb_detect_backup())
@@ -699,6 +719,18 @@ pub async fn qb_import(
             match_library,
         )
         .await
+}
+
+#[tauri::command]
+pub async fn stalled_swap(
+    app: AppHandle,
+    db: State<'_, Db>,
+    engine: State<'_, TorrentEngine>,
+    lock: State<'_, LockService>,
+    torrent_id: i64,
+) -> Result<Torrent, IpcError> {
+    lock.require_unlocked()?;
+    engine.stalled_swap(&app, &db, torrent_id).await
 }
 
 #[tauri::command]

@@ -194,6 +194,8 @@ mod tests {
             stop_when_done: false,
             seed_action: crate::settings::SeedAction::Pause,
             seed_private: true,
+            stalled_after_min: 30,
+            stalled_action: crate::settings::StalledAction::Offer,
         }
     }
 
