@@ -13,7 +13,7 @@ use crate::lock::library_events_allowed;
 use crate::parse::{self, NumRange, ParsedRelease, normalize_title};
 use crate::safety::{self, SafetyReport};
 use crate::settings::{Mode, SafetyLevel, SettingsStore, StalledAction};
-use crate::sources::{SearchFilters, SearchHit, SourceEngine};
+use crate::sources::{SearchFilters, SearchHit, SearchUse, SourceEngine};
 
 /// Metadata fetches per stall. Later hits are left for a future stall.
 ///
@@ -395,7 +395,14 @@ impl TorrentEngine {
         };
         let (level, hide18) = safety_policy(app).await;
         let hits = match sources
-            .search_collect(db, mode, &query, &SearchFilters::default(), hide18)
+            .search_collect(
+                db,
+                mode,
+                &query,
+                &SearchFilters::default(),
+                hide18,
+                SearchUse::Auto,
+            )
             .await
         {
             Ok(hits) => hits,

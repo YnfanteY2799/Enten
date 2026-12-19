@@ -12,8 +12,9 @@ mod watch;
 
 pub use types::{
     AvailablePlugin, ExportedSources, Health, ImportApplyResult, ImportRead, Repo, RepoPreview,
-    SearchFilters, SearchHandle, SearchHit, Source, SourceCheckResult, SourceHealthSnapshot,
-    SourceMode, SourcePrefs, SourceType, TestResult, TrySearchItem, TrySearchResult,
+    SearchFilters, SearchHandle, SearchHit, SearchUse, Source, SourceCheckResult,
+    SourceHealthSnapshot, SourceMode, SourcePrefs, SourceType, TestResult, TrySearchItem,
+    TrySearchResult,
 };
 
 use std::collections::HashMap;
@@ -32,8 +33,10 @@ const SEARCH_SOURCE_DEFAULT_MS: u64 = 4_000;
 /// Wall-clock budget before the UI should show what it has; late sources still stream.
 const SEARCH_OVERALL_BUDGET_MS: u64 = 6_000;
 
+use self::aggregate::SourceRules;
 use self::http::SourceHttp;
 use self::manifest::parse_manifest;
+use self::types::RawRelease;
 use self::watch::LocalWatch;
 use crate::db::Db;
 use crate::error::IpcError;
@@ -249,7 +252,7 @@ impl SourceEngine {
     ) -> Result<SourceCheckResult, IpcError> {
         let timeout_sec = timeout_sec.clamp(2, 30);
         let start = Instant::now();
-        let (manifest, settings) = persist::load_manifest(db, source_id).await?;
+        let (manifest, settings) = persist::load_for_request(db, source_id).await?;
         let timeout = Duration::from_secs(u64::from(timeout_sec));
         let probe = async {
             if manifest.type_ == SourceType::Torznab {
@@ -420,7 +423,7 @@ impl SourceEngine {
         }
         let timeout_sec = timeout_sec.clamp(2, 30);
         let start = Instant::now();
-        let (manifest, settings) = persist::load_manifest(db, id).await?;
+        let (manifest, settings) = persist::load_for_request(db, id).await?;
         let mode = match manifest.mode {
             types::SourceMode::Manga => Mode::Manga,
             _ => Mode::Anime,
@@ -589,7 +592,7 @@ impl SourceEngine {
 
     pub async fn test_source(&self, db: &Db, source_id: &str) -> Result<TestResult, IpcError> {
         let start = Instant::now();
-        let (manifest, settings) = persist::load_manifest(db, source_id).await?;
+        let (manifest, settings) = persist::load_for_request(db, source_id).await?;
         self.run_test(&manifest, &settings, start).await
     }
 
@@ -622,7 +625,7 @@ impl SourceEngine {
         })
     }
 
-    /// Fan-out search used by tests — waits for every source (each capped by its timeout).
+    /// Fan-out search that waits for every source (each capped by its timeout).
     pub async fn search_collect(
         &self,
         db: &Db,
@@ -630,6 +633,7 @@ impl SourceEngine {
         query: &str,
         filters: &SearchFilters,
         hide18: bool,
+        purpose: SearchUse,
     ) -> Result<Vec<SearchHit>, IpcError> {
         let handle = format!("collect-{}", Uuid::new_v4());
         let (alive_tx, _) = live_watch::channel(true);
@@ -643,6 +647,7 @@ impl SourceEngine {
             handle.clone(),
             tx,
             hide18,
+            purpose,
         );
         let mut last = Vec::new();
         while let Some(update) = rx.recv().await {
@@ -668,7 +673,16 @@ impl SourceEngine {
         let (alive_tx, _) = live_watch::channel(true);
         self.searches.lock().insert(handle.clone(), alive_tx);
         let (tx, mut rx) = mpsc::unbounded_channel::<SearchUpdate>();
-        self.spawn_search_workers(db, mode, query, filters, handle.clone(), tx, hide18);
+        self.spawn_search_workers(
+            db,
+            mode,
+            query,
+            filters,
+            handle.clone(),
+            tx,
+            hide18,
+            SearchUse::Search,
+        );
         let engine = self.clone();
         let handle_bg = handle.clone();
         tauri::async_runtime::spawn(async move {
@@ -702,6 +716,7 @@ impl SourceEngine {
         SearchHandle { handle }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn spawn_search_workers(
         &self,
         db: Db,
@@ -711,6 +726,7 @@ impl SourceEngine {
         handle: String,
         tx: mpsc::UnboundedSender<SearchUpdate>,
         hide18: bool,
+        purpose: SearchUse,
     ) {
         let http = self.http.clone();
         let hints = self.hints.clone();
@@ -720,11 +736,8 @@ impl SourceEngine {
             let Some(mut cancel_rx) = cancel_rx else {
                 return;
             };
-            let sources = match persist::list_sources(&db, Some(mode)).await {
-                Ok(s) => s
-                    .into_iter()
-                    .filter(|s| s.enabled && types::source_visible(s, hide18))
-                    .collect::<Vec<_>>(),
+            let sources = match searchable(&db, mode, hide18, purpose).await {
+                Ok(s) => s,
                 Err(e) => {
                     let _ = tx.send(SearchUpdate {
                         status: "error",
@@ -745,9 +758,9 @@ impl SourceEngine {
             }
 
             let (raw_tx, mut raw_rx) =
-                mpsc::unbounded_channel::<Result<Vec<types::RawRelease>, IpcError>>();
+                mpsc::unbounded_channel::<Result<(SourceRules, Vec<RawRelease>), IpcError>>();
             let n = sources.len();
-            for src in sources {
+            for (src, prefs) in sources {
                 let db = db.clone();
                 let http = http.clone();
                 let query = query.clone();
@@ -761,7 +774,7 @@ impl SourceEngine {
                             return;
                         }
                         result = async {
-                            let (manifest, settings) = persist::load_manifest(&db, &src.id).await?;
+                            let (manifest, settings) = persist::load_for_request(&db, &src.id).await?;
                             let timeout = Duration::from_millis(if manifest.limits.timeout_ms > 0 {
                                 manifest.limits.timeout_ms
                             } else {
@@ -773,7 +786,10 @@ impl SourceEngine {
                             )
                             .await
                             {
-                                Ok(inner) => inner,
+                                Ok(inner) => inner.map(|items| {
+                                    let lang = manifest.lang.clone();
+                                    (SourceRules { prefs, lang }, items)
+                                }),
                                 Err(_) => Err(IpcError::new(
                                     "timeout",
                                     format!(
@@ -830,13 +846,14 @@ impl SourceEngine {
                     }
                     msg = raw_rx.recv() => {
                         match msg {
-                            Some(Ok(items)) => {
+                            Some(Ok((rules, items))) => {
                                 aggregate::fold_into(
                                     &mut by_hash,
                                     &mut no_hash,
                                     items,
                                     &filters,
                                     mode,
+                                    &rules,
                                 );
                                 finished += 1;
                                 let items = aggregate::sorted_snapshot(&by_hash, &no_hash);
@@ -925,6 +942,26 @@ impl SourceEngine {
         }
         persist::list_repos(db).await
     }
+}
+
+/// Enabled, visible sources that answer `purpose`, each with the preferences of its sheet.
+async fn searchable(
+    db: &Db,
+    mode: Mode,
+    hide18: bool,
+    purpose: SearchUse,
+) -> Result<Vec<(Source, SourcePrefs)>, IpcError> {
+    let mut out = Vec::new();
+    for source in persist::list_sources(db, Some(mode)).await? {
+        if !source.enabled || !types::source_visible(&source, hide18) {
+            continue;
+        }
+        let prefs = persist::get_prefs(db, &source.id).await?;
+        if purpose.accepts(&prefs.use_for) {
+            out.push((source, prefs));
+        }
+    }
+    Ok(out)
 }
 
 /// Id of a source the user added by URL. The same URL always gives the same source.
@@ -1054,6 +1091,7 @@ mod tests {
                 "frieren",
                 &SearchFilters::default(),
                 false,
+                SearchUse::Search,
             )
             .await
             .unwrap();
@@ -1093,6 +1131,7 @@ mod tests {
                 "frieren",
                 &SearchFilters::default(),
                 false,
+                SearchUse::Search,
             )
             .await
             .unwrap();
@@ -1168,6 +1207,7 @@ mod tests {
                 "frieren",
                 &SearchFilters::default(),
                 false,
+                SearchUse::Search,
             )
             .await
             .unwrap();
@@ -1299,6 +1339,7 @@ mod tests {
                 "frieren",
                 &SearchFilters::default(),
                 false,
+                SearchUse::Search,
             )
             .await
             .unwrap();
@@ -1359,6 +1400,7 @@ mod tests {
                 "dandadan",
                 &SearchFilters::default(),
                 false,
+                SearchUse::Search,
             )
             .await
             .unwrap();
@@ -1451,6 +1493,7 @@ mod tests {
             handle.clone(),
             tx,
             false,
+            SearchUse::Search,
         );
 
         let mut saw_partial = false;
@@ -1540,5 +1583,40 @@ mod tests {
         assert_eq!(left.len(), 1);
         assert_eq!(left[0].id, repo.id);
         assert_ne!(left[0].id, feed.id);
+    }
+
+    #[tokio::test]
+    async fn search_skips_a_source_set_to_auto_download_only() {
+        let (db, _dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        let url = "https://nyaa.si/?page=rss&q=frieren";
+        let source = engine
+            .add_feed(&db, url, "rss", None, Mode::Anime, None)
+            .await
+            .unwrap();
+        engine.http().set_fixture(url, NYAA_RSS.as_bytes());
+        let prefs = SourcePrefs {
+            use_for: "auto".into(),
+            rate_rps: Some(7),
+            ..SourcePrefs::default()
+        };
+        engine.set_prefs(&db, &source.id, prefs).await.unwrap();
+        let (manifest, _) = persist::load_for_request(&db, &source.id).await.unwrap();
+        assert_eq!(manifest.limits.rps, 7.0);
+
+        for (purpose, count) in [(SearchUse::Search, 0), (SearchUse::Auto, 1)] {
+            let hits = engine
+                .search_collect(
+                    &db,
+                    Mode::Anime,
+                    "frieren",
+                    &SearchFilters::default(),
+                    false,
+                    purpose,
+                )
+                .await
+                .unwrap();
+            assert_eq!(hits.len(), count);
+        }
     }
 }

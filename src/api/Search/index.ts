@@ -26,6 +26,8 @@ export type SearchHit = {
 	sourceId: string;
 	alsoOn: Array<string>;
 	sourceCount: number;
+	/** From the source's own preferences (quality, groups, language). Higher sorts first. */
+	rank?: number;
 };
 
 export type SearchHandle = { handle: string };

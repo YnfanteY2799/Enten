@@ -263,6 +263,24 @@ pub async fn load_manifest(db: &Db, id: &str) -> Result<(Manifest, serde_json::V
     Ok((manifest, super::secrets::reveal(&sealed).await?))
 }
 
+/// The manifest as a request should use it: with the user's own request rate, when set.
+pub async fn load_for_request(
+    db: &Db,
+    id: &str,
+) -> Result<(Manifest, serde_json::Value), IpcError> {
+    let (mut manifest, settings) = load_manifest(db, id).await?;
+    let rate: Option<Option<i64>> =
+        sqlx::query_scalar("SELECT rate_rps FROM source_prefs WHERE source_id = ?1")
+            .bind(id)
+            .fetch_optional(&db.reader)
+            .await
+            .map_err(db_err)?;
+    if let Some(rate) = rate.flatten() {
+        manifest.limits.rps = rate as f64;
+    }
+    Ok((manifest, settings))
+}
+
 pub async fn set_enabled(db: &Db, id: &str, enabled: bool) -> Result<Source, IpcError> {
     let now = now_secs();
     let en = if enabled { 1i64 } else { 0 };

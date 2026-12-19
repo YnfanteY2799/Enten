@@ -69,6 +69,28 @@ pub struct SearchHit {
     pub source_id: String,
     pub also_on: Vec<String>,
     pub source_count: u32,
+    /// From the source's own preferences (F86). Higher sorts first, before trust and seeders.
+    #[serde(default)]
+    pub rank: i32,
+}
+
+/// Who asks: a source can be set to answer only one of them (`SourcePrefs::use_for`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SearchUse {
+    /// The user searches.
+    Search,
+    /// The app picks a release by itself.
+    Auto,
+}
+
+impl SearchUse {
+    pub fn accepts(self, use_for: &str) -> bool {
+        match use_for {
+            "search" => self == SearchUse::Search,
+            "auto" => self == SearchUse::Auto,
+            _ => true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

@@ -75,7 +75,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `search_query` | `{ mode: Mode; query: string; filters: SearchFilters }` | `SearchHandle` | 03 / 07 |
 | `search_cancel` | `{ handle: string }` | `{ ok: true }` | 03 |
 
-`search_query` returns immediately with a handle. Results arrive on `enten:search-results`.
+`search_query` returns immediately with a handle. Results arrive on `enten:search-results`. A source whose `use` is *Auto-download* is not asked. `SearchHit.rank` carries the source's own preferences (quality, groups, language) and sorts before trust and seeders.
 
 ### Torrents
 

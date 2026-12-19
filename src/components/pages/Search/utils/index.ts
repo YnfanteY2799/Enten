@@ -199,6 +199,8 @@ export function compareHits(a: SearchHit, b: SearchHit, sort: SearchSort, librar
 		const lib = Number(bInLibrary) - Number(aInLibrary);
 		if (lib !== 0) return lib;
 	}
+	const rank = (b.rank ?? 0) - (a.rank ?? 0);
+	if (rank !== 0) return rank;
 	const trust = Number(b.trusted) - Number(a.trusted);
 	if (trust !== 0) return trust;
 	switch (sort) {
