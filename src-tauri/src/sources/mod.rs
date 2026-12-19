@@ -177,7 +177,8 @@ impl SourceEngine {
             "capabilities": ["search", "rss", "infohash", "magnet", "seeders", "size"],
             "limits": { "rps": 1.0, "timeoutMs": 4000, "cacheSec": 60 }
         });
-        if settings.contains_key("apikey") {
+        // A shared list has `{apikey}` where the key was: give the user a field to type it into.
+        if settings.contains_key("apikey") || url.contains("{apikey}") {
             manifest_json["settings"] = serde_json::json!([
                 { "key": "apikey", "label": "API key", "type": "secret" }
             ]);

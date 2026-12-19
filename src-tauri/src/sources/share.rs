@@ -286,7 +286,7 @@ async fn feed_url_for_source(db: &Db, id: &str, settings: &serde_json::Value) ->
         .and_then(|v| v.as_str())
         .filter(|s| !s.is_empty())
     {
-        return Some(url.to_string());
+        return Some(redact_url(url));
     }
     let (manifest, _) = persist::load_manifest(db, id).await.ok()?;
     manifest
@@ -294,6 +294,60 @@ async fn feed_url_for_source(db: &Db, id: &str, settings: &serde_json::Value) ->
         .rss
         .or(manifest.endpoints.search)
         .filter(|s| !s.is_empty())
+        .map(|url| redact_url(&url))
+}
+
+/// Takes logins out of a feed URL: the `user:pass@` part and key-like query values. The value
+/// becomes `{apikey}`, which the importing app fills from the source's own key setting.
+/// Works on the text, because a feed URL is a template and may hold `{query}`.
+fn redact_url(url: &str) -> String {
+    let (scheme, rest) = url.split_once("://").unwrap_or(("", url));
+    let host_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let rest = match rest[..host_end].rfind('@') {
+        Some(at) => &rest[at + 1..],
+        None => rest,
+    };
+    let mut out = if scheme.is_empty() {
+        String::new()
+    } else {
+        format!("{scheme}://")
+    };
+    let Some((path, query)) = rest.split_once('?') else {
+        out.push_str(rest);
+        return out;
+    };
+    let (query, fragment) = match query.split_once('#') {
+        Some((query, fragment)) => (query, Some(fragment)),
+        None => (query, None),
+    };
+    let query: Vec<String> = query
+        .split('&')
+        .map(|pair| match pair.split_once('=') {
+            Some((key, value)) if !value.is_empty() && is_login_param(key) => {
+                format!("{key}={{apikey}}")
+            }
+            _ => pair.to_string(),
+        })
+        .collect();
+    out.push_str(path);
+    out.push('?');
+    out.push_str(&query.join("&"));
+    if let Some(fragment) = fragment {
+        out.push('#');
+        out.push_str(fragment);
+    }
+    out
+}
+
+/// `apikey`, `passkey`, `rsskey`, `torrent_pass`, `auth`, `token` and the like.
+fn is_login_param(key: &str) -> bool {
+    let key = key.to_ascii_lowercase();
+    key == "auth"
+        || key.ends_with("key")
+        || key.ends_with("pass")
+        || SECRET_KEYS
+            .iter()
+            .any(|secret| key.contains(&secret.to_ascii_lowercase()))
 }
 
 fn prefs_from_exported(source: &ExportedSource) -> SourcePrefs {
@@ -332,5 +386,31 @@ fn parse_mode(mode: &str) -> Mode {
     match mode {
         "manga" => Mode::Manga,
         _ => Mode::Anime,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::redact_url;
+
+    #[test]
+    fn exported_urls_carry_no_login() {
+        for (url, want) in [
+            (
+                "https://t.example/api?t=search&apikey=s3cret&q={query}",
+                "https://t.example/api?t=search&apikey={apikey}&q={query}",
+            ),
+            (
+                "https://me:pw@t.example/rss?torrent_pass=x#top",
+                "https://t.example/rss?torrent_pass={apikey}#top",
+            ),
+            (
+                "https://t.example/api?apikey={apikey}&keywords=a@b",
+                "https://t.example/api?apikey={apikey}&keywords=a@b",
+            ),
+            ("https://t.example/a@b/rss", "https://t.example/a@b/rss"),
+        ] {
+            assert_eq!(redact_url(url), want);
+        }
     }
 }
