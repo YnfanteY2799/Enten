@@ -49,8 +49,10 @@ pub async fn settings_set(
         engine.apply_intake_settings(&app, &db, &settings);
     }
     // Downloads and network feed the session (limits, bind, proxy, merged blocklist).
+    // The patch is already saved, so a session that cannot open must not skip the steps below.
+    let mut session = Ok(());
     if touches_downloads || touches_network {
-        engine.apply_settings(Some(&app), &db, &settings).await?;
+        session = engine.apply_settings(Some(&app), &db, &settings).await;
         // F93: a changed bind interface or kill switch takes effect now, not on the next 1 s poll.
         engine.guard_step(Some(&app), &db, &settings).await;
     }
@@ -69,7 +71,7 @@ pub async fn settings_set(
     if let Some(desktop) = app.try_state::<crate::desktop::DesktopService>() {
         desktop.sync_prefs(&settings);
     }
-    Ok(settings)
+    session.map(|()| settings)
 }
 
 #[tauri::command]

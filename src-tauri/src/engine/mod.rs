@@ -206,6 +206,15 @@ impl Backend {
         }
     }
 
+    /// False while the librqbit session could not be opened.
+    fn is_open(&self) -> bool {
+        match self {
+            Backend::Live(b) => b.is_open(),
+            #[cfg(test)]
+            Backend::Mock(_) => true,
+        }
+    }
+
     async fn apply_listen(
         &self,
         downloads: &Downloads,
@@ -278,6 +287,7 @@ pub struct TorrentEngine {
 impl TorrentEngine {
     /// Starts the librqbit session and prepares the download/staging folders.
     /// The peer proxy and merged blocklist are applied before the first connection.
+    /// The app still starts when the session cannot open; `start_network_loops` retries it.
     pub async fn new(
         app_data: PathBuf,
         settings: &Settings,
@@ -287,7 +297,7 @@ impl TorrentEngine {
         let blocklists = Arc::new(blocklist::BlocklistStore::new(&app_data));
         let (proxy_url, merged) = net::session_inputs(&blocklists, settings).await?;
         let live =
-            LiveBackend::new(&app_data, &settings.downloads, proxy_url, merged.as_deref()).await?;
+            LiveBackend::new(&app_data, &settings.downloads, proxy_url, merged.as_deref()).await;
         Ok(Self {
             backend: Backend::Live(live),
             app_data,
@@ -310,6 +320,9 @@ impl TorrentEngine {
     /// Drops session torrents SQLite no longer wants and re-adds rows the session lost.
     /// Called once at startup, after librqbit has loaded its own JSON persistence.
     pub async fn reconcile(&self, db: &Db) -> Result<(), IpcError> {
+        if !self.backend.is_open() {
+            return Ok(());
+        }
         let wanted = persist::session_slots(db).await?;
         let wanted_keys: HashSet<String> = wanted
             .iter()

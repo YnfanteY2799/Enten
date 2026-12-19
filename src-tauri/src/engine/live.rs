@@ -53,8 +53,6 @@ struct ListenCfg {
     /// socks5 / socks5h URL for peer connections. May hold credentials: never log it.
     proxy_url: Option<String>,
     blocklist: Option<BlocklistKey>,
-    /// False after a restart stop succeeded and the replacement session did not.
-    alive: bool,
 }
 
 impl ListenCfg {
@@ -68,7 +66,6 @@ impl ListenCfg {
                 .filter(|name| !name.is_empty()),
             proxy_url,
             blocklist: blocklist.and_then(BlocklistKey::of),
-            alive: true,
         }
     }
 }
@@ -76,7 +73,10 @@ impl ListenCfg {
 #[derive(Clone)]
 pub struct LiveBackend {
     app_data: PathBuf,
-    sessions: Arc<RwLock<Arc<Session>>>,
+    /// The error is why there is no session: a fixed port in use, a bound adapter that is missing.
+    /// Every call returns it until a retry opens one. Falling back to other listen settings
+    /// instead could send traffic outside the adapter or proxy the user chose.
+    sessions: Arc<RwLock<Result<Arc<Session>, IpcError>>>,
     /// Held across a listen restart so an add cannot land on the session being stopped.
     op: Arc<tokio::sync::Mutex<()>>,
     listen: Arc<parking_lot::Mutex<ListenCfg>>,
@@ -85,28 +85,38 @@ pub struct LiveBackend {
 impl LiveBackend {
     /// Starts a persistent session under `<app_data>/session`, downloading into
     /// `<app_data>/incomplete`. Speed limits, port, UPnP, proxy and blocklist come from settings.
+    /// A session that cannot open leaves the backend closed; see [`Self::is_open`].
     pub async fn new(
         app_data: &Path,
         downloads: &Downloads,
         proxy_url: Option<String>,
         blocklist: Option<&Path>,
-    ) -> Result<Self, IpcError> {
+    ) -> Self {
         let cfg = ListenCfg::new(downloads, proxy_url, blocklist);
-        let session = open_session(app_data, downloads, &cfg).await?;
-        Ok(Self {
+        let session = open_session(app_data, downloads, &cfg).await;
+        if let Err(e) = &session {
+            tracing::warn!(error = %e.message, "torrent session did not open; it will be retried");
+        }
+        Self {
             app_data: app_data.to_path_buf(),
             sessions: Arc::new(RwLock::new(session)),
             op: Arc::new(tokio::sync::Mutex::new(())),
             listen: Arc::new(parking_lot::Mutex::new(cfg)),
-        })
+        }
     }
 
-    fn session(&self) -> Arc<Session> {
+    fn session(&self) -> Result<Arc<Session>, IpcError> {
         self.sessions.read().clone()
     }
 
+    pub fn is_open(&self) -> bool {
+        self.sessions.read().is_ok()
+    }
+
     pub fn set_rate_limits(&self, downloads: &Downloads) {
-        let session = self.session();
+        let Ok(session) = self.session() else {
+            return;
+        };
         session
             .ratelimits
             .set_download_bps(kib_to_bps(downloads.limit_down_kbps));
@@ -141,32 +151,28 @@ impl LiveBackend {
     }
 
     async fn apply_cfg(&self, downloads: &Downloads, next: ListenCfg) -> Result<bool, IpcError> {
-        if *self.listen.lock() == next {
+        if self.is_open() && *self.listen.lock() == next {
             return Ok(false);
         }
         let _op = self.op.lock().await;
-        if *self.listen.lock() == next {
+        if self.is_open() && *self.listen.lock() == next {
             return Ok(false);
         }
-        let old = self.session();
-        old.stop().await;
-        let session = match open_session(&self.app_data, downloads, &next).await {
-            Ok(session) => session,
-            Err(e) => {
-                self.listen.lock().alive = false;
-                return Err(e);
-            }
-        };
-        *self.sessions.write() = session;
+        if let Ok(old) = self.session() {
+            old.stop().await;
+        }
+        let session = open_session(&self.app_data, downloads, &next).await;
+        let opened = session.as_ref().map(|_| true).map_err(Clone::clone);
         *self.listen.lock() = next;
-        Ok(true)
+        *self.sessions.write() = session;
+        opened
     }
 
     pub async fn inspect(&self, src: &AddSource) -> Result<TorrentMetadata, IpcError> {
         let _op = self.op.lock().await;
         let add = build_add(src)?;
         let resp = self
-            .session()
+            .session()?
             .add_torrent(
                 add,
                 Some(AddTorrentOptions {
@@ -197,7 +203,7 @@ impl LiveBackend {
         let _op = self.op.lock().await;
         let add = build_add(src)?;
         let resp = self
-            .session()
+            .session()?
             .add_torrent(
                 add,
                 Some(AddTorrentOptions {
@@ -219,7 +225,7 @@ impl LiveBackend {
     pub async fn pause(&self, infohash: &str) -> Result<(), IpcError> {
         let _op = self.op.lock().await;
         let handle = self.handle(infohash)?;
-        self.session()
+        self.session()?
             .pause(&handle)
             .await
             .map_err(|e| IpcError::new("torrent_pause", e.to_string()))
@@ -228,7 +234,7 @@ impl LiveBackend {
     pub async fn resume(&self, infohash: &str) -> Result<(), IpcError> {
         let _op = self.op.lock().await;
         let handle = self.handle(infohash)?;
-        self.session()
+        self.session()?
             .unpause(&handle)
             .await
             .map_err(|e| IpcError::new("torrent_resume", e.to_string()))
@@ -237,7 +243,7 @@ impl LiveBackend {
     pub async fn remove(&self, infohash: &str, delete_files: bool) -> Result<(), IpcError> {
         let _op = self.op.lock().await;
         let id = torrent_id(infohash)?;
-        self.session()
+        self.session()?
             .delete(id, delete_files)
             .await
             .map_err(|e| IpcError::new("torrent_remove", e.to_string()))
@@ -247,7 +253,7 @@ impl LiveBackend {
         let _op = self.op.lock().await;
         let handle = self.handle(infohash)?;
         let set: HashSet<usize> = selected.iter().copied().collect();
-        self.session()
+        self.session()?
             .update_only_files(&handle, &set)
             .await
             .map_err(|e| IpcError::new("torrent_set_files", e.to_string()))
@@ -258,7 +264,10 @@ impl LiveBackend {
     }
 
     pub fn infohashes(&self) -> Vec<String> {
-        self.session().with_torrents(|iter| {
+        let Ok(session) = self.session() else {
+            return Vec::new();
+        };
+        session.with_torrents(|iter| {
             iter.map(|(_, handle)| handle.info_hash().as_string())
                 .collect()
         })
@@ -293,7 +302,9 @@ impl LiveBackend {
     /// ponytail: walks every peer row once a second. Ceiling: a large swarm.
     /// Upgrade path: a session-level inbound counter.
     pub fn inbound_connections(&self) -> u64 {
-        let session = self.session();
+        let Ok(session) = self.session() else {
+            return 0;
+        };
         let hashes: Vec<_> = session
             .with_torrents(|torrents| torrents.map(|(_, handle)| handle.info_hash()).collect());
         let api = librqbit::api::Api::new(session, None);
@@ -313,12 +324,15 @@ impl LiveBackend {
 
     /// Peers refused by the session blocklist this process (incoming + outgoing).
     pub fn blocked_peers(&self) -> u64 {
-        let snap = self.session().stats_snapshot();
+        let Ok(session) = self.session() else {
+            return 0;
+        };
+        let snap = session.stats_snapshot();
         snap.counters.blocked_incoming + snap.counters.blocked_outgoing
     }
 
     fn handle(&self, infohash: &str) -> Result<Handle, IpcError> {
-        self.session()
+        self.session()?
             .get(torrent_id(infohash)?)
             .ok_or_else(|| IpcError::new("not_found", format!("torrent `{infohash}` is not live")))
     }
@@ -476,7 +490,33 @@ mod tests {
         }))
         .unwrap();
         let backend = LiveBackend::new(dir.path(), &downloads, None, None).await;
-        assert!(backend.is_ok(), "{:?}", backend.err());
+        assert!(backend.is_open(), "{:?}", backend.session().err());
+    }
+
+    #[tokio::test]
+    async fn a_session_that_cannot_open_is_retried() {
+        let dir = tempfile::tempdir().unwrap();
+        let downloads: Downloads = serde_json::from_value(serde_json::json!({
+            "maxActive": 3, "seedRatio": 1.0, "seedHours": 48, "upnp": false,
+        }))
+        .unwrap();
+        // A file where the session folder belongs makes the open fail on every OS.
+        let blocked = dir.path().join("session");
+        std::fs::write(&blocked, b"").unwrap();
+
+        let backend = LiveBackend::new(dir.path(), &downloads, None, None).await;
+        assert!(!backend.is_open());
+        let hash = "a".repeat(40);
+        assert_eq!(
+            backend.pause(&hash).await.unwrap_err().code,
+            "torrent_session"
+        );
+
+        // The same settings open it once the cause is gone.
+        std::fs::remove_file(&blocked).unwrap();
+        assert!(backend.apply_listen(&downloads, None, None).await.unwrap());
+        assert!(backend.is_open());
+        assert!(!backend.apply_listen(&downloads, None, None).await.unwrap());
     }
 
     #[tokio::test]
@@ -488,6 +528,6 @@ mod tests {
         .unwrap();
         let first = LiveBackend::new(a.path(), &downloads, None, None).await;
         let second = LiveBackend::new(b.path(), &downloads, None, None).await;
-        assert!(first.is_ok() && second.is_ok(), "{:?}", second.err());
+        assert!(first.is_open() && second.is_open());
     }
 }

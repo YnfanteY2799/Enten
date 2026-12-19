@@ -23,6 +23,8 @@ use crate::settings::{Downloads, SeedAction, Settings, SettingsStore, Storage};
 
 const GUARD_POLL: Duration = Duration::from_secs(1);
 const POWER_POLL: Duration = Duration::from_secs(2);
+/// How often a session that could not open is tried again.
+const SESSION_RETRY: Duration = Duration::from_secs(10);
 
 /// ponytail: with no speed limit set there is no base to scale, so throttling assumes a 100 Mbit/s link.
 /// Ceiling: wrong on slower or faster links. Upgrade path: scale the recent measured download speed.
@@ -131,8 +133,29 @@ impl TorrentEngine {
         Ok(())
     }
 
-    /// Starts the 1 s VPN guard watcher and the 2 s power poll.
+    /// Starts the 1 s VPN guard watcher, the 2 s power poll and the session retry.
     pub fn start_network_loops(&self, app: AppHandle, db: Db) {
+        let engine = self.clone();
+        let (retry_app, retry_db) = (app.clone(), db.clone());
+        tauri::async_runtime::spawn(async move {
+            loop {
+                tokio::time::sleep(SESSION_RETRY).await;
+                if engine.backend.is_open() {
+                    continue;
+                }
+                let Some(settings) = load_settings(&retry_app).await else {
+                    continue;
+                };
+                match engine
+                    .apply_settings(Some(&retry_app), &retry_db, &settings)
+                    .await
+                {
+                    Ok(()) => tracing::info!("torrent session opened"),
+                    Err(e) => tracing::debug!(error = %e.message, "torrent session still closed"),
+                }
+            }
+        });
+
         let engine = self.clone();
         let (guard_app, guard_db) = (app.clone(), db.clone());
         tauri::async_runtime::spawn(async move {
