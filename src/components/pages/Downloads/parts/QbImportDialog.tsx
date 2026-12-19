@@ -4,8 +4,7 @@ import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "re
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import Checkbox from "@/components/ui/animated/form/checkbox/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import Switch from "@/components/ui/animated/form/switch/index.tsx";
-import SettingRow from "@/components/ui/settings/SettingRow.tsx";
+import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
 import { formatSizeBytes } from "@/utils/functions/helpers.ts";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -234,9 +233,13 @@ export default function QbImportDialog({ open, knownHashes, onOpenChange, onImpo
 								);
 							})}
 						</ul>
-						<SettingRow title={t("downloads.qb.keepSeeding")} hint={t("downloads.qb.keepSeedingHint")}>
-							<Switch checked={keepSeeding} disabled={busy} ariaLabel={t("downloads.qb.keepSeeding")} onCheckedChange={setKeepSeeding} />
-						</SettingRow>
+						<SwitchRow
+							title={t("downloads.qb.keepSeeding")}
+							hint={t("downloads.qb.keepSeedingHint")}
+							checked={keepSeeding}
+							disabled={busy}
+							onChange={setKeepSeeding}
+						/>
 						{phase === "importing" && progress && (
 							<div>
 								<div className="h-1.5 overflow-hidden rounded-full bg-muted">
