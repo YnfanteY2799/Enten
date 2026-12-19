@@ -28,10 +28,10 @@ import { fetchSettings, syncSettingsPatch } from "@/utils/uiPrefs.ts";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { listen } from "@tauri-apps/api/event";
+import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import { useSearchParams } from "react-router";
 import { AnimatePresence } from "motion/react";
-import { useCallback, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import AddSourceDialog from "./parts/AddSourceDialog.tsx";
 import SourcesHeader from "./parts/SourcesHeader.tsx";
@@ -115,7 +115,7 @@ export default function SourcesPage(): ReactNode {
 	}, [queryClient, mode]);
 
 	/** Patch note + spark + soft health as each `enten:source-health` arrives. */
-	const applyLiveCheck = useEffectEvent((row: SourceCheckResult): void => {
+	useTauriEvent<SourceCheckResult>("enten:source-health", (row) => {
 		const height = sparkHeightFromCheck(row.ok, row.latencyMs);
 		const health = softHealthFromCheck(row.ok, row.latencyMs);
 		const checkedAt = Math.floor(Date.now() / 1000);
@@ -332,22 +332,6 @@ export default function SourcesPage(): ReactNode {
 		});
 		return (): void => {
 			cancelled = true;
-		};
-	}, []);
-
-	useEffect(() => {
-		if (!isTauriRuntime()) return;
-		let cancelled = false;
-		let unlisten: (() => void) | undefined;
-		void listen<SourceCheckResult>("enten:source-health", (event) => {
-			applyLiveCheck(event.payload);
-		}).then((fn) => {
-			if (cancelled) fn();
-			else unlisten = fn;
-		});
-		return (): void => {
-			cancelled = true;
-			unlisten?.();
 		};
 	}, []);
 

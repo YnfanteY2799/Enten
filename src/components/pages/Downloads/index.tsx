@@ -11,7 +11,7 @@ import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { open } from "@tauri-apps/plugin-dialog";
-import { listen } from "@tauri-apps/api/event";
+import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import { useSearchParams } from "react-router";
 
 import {
@@ -138,62 +138,19 @@ export default function DownloadsPage(): ReactNode {
 		return out;
 	}, [torrents, reports]);
 
-	const onTorrentEvent = useEffectEvent((): void => {
-		void queryClient.invalidateQueries({ queryKey: ["torrent-list", mode] });
+	useTauriEvent<VpnGuardEvent>("enten:vpn-guard", (event) => {
+		setVpnHolding(event.holding);
+		setVpnIface(event.iface);
 	});
 
-	const onSafetyStatus = useEffectEvent((report: SafetyReport): void => {
-		setReports((prev) => ({ ...prev, [report.infohash]: report }));
+	useTauriEvent<DiskGuardEvent>("enten:disk-guard", (event) => {
+		setDiskWaiting(event.waiting.length);
+		setDiskFreeGb(event.freeGb);
+		setDiskReserveGb(event.reserveGb);
 	});
 
-	// Effects
-	useEffect(() => {
-		let cancelled = false;
-		const unsubs: Array<() => void> = [];
-		void listen<VpnGuardEvent>("enten:vpn-guard", (event) => {
-			if (cancelled) return;
-			setVpnHolding(event.payload.holding);
-			setVpnIface(event.payload.iface);
-		}).then((unlisten) => {
-			if (cancelled) unlisten();
-			else unsubs.push(unlisten);
-		});
-		void listen<DiskGuardEvent>("enten:disk-guard", (event) => {
-			if (cancelled) return;
-			setDiskWaiting(event.payload.waiting.length);
-			setDiskFreeGb(event.payload.freeGb);
-			setDiskReserveGb(event.payload.reserveGb);
-		}).then((unlisten) => {
-			if (cancelled) unlisten();
-			else unsubs.push(unlisten);
-		});
-		return (): void => {
-			cancelled = true;
-			for (const unsub of unsubs) unsub();
-		};
-	}, []);
-
-	useEffect(() => {
-		if (!isTauriRuntime()) return;
-		let cancelled = false;
-		const unsubs: Array<() => void> = [];
-		void listen("enten:torrent-event", () => {
-			onTorrentEvent();
-		}).then((unlisten) => {
-			if (cancelled) unlisten();
-			else unsubs.push(unlisten);
-		});
-		void listen<SafetyReport>("enten:safety-status", (event) => {
-			onSafetyStatus(event.payload);
-		}).then((unlisten) => {
-			if (cancelled) unlisten();
-			else unsubs.push(unlisten);
-		});
-		return (): void => {
-			cancelled = true;
-			for (const unsub of unsubs) unsub();
-		};
-	}, []);
+	useTauriEvent("enten:torrent-event", refreshList);
+	useTauriEvent<SafetyReport>("enten:safety-status", applySafetyReport);
 
 	// Functions
 	function refreshList(): void {

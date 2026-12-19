@@ -3,7 +3,7 @@ import Button from "@/components/ui/animated/form/button/index.tsx";
 import type { IntlState } from "@/utils/i18n/types.ts";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { listen } from "@tauri-apps/api/event";
+import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 
@@ -124,7 +124,6 @@ export default function ConnectionCheckGroup(): ReactNode {
 	const autoRanRef = useRef<boolean>(false);
 	const runIdRef = useRef<number>(0);
 	const stopTimerRef = useRef<number | null>(null);
-	const listenReadyRef = useRef<Promise<void>>(Promise.resolve());
 
 	// State
 	const [steps, setSteps] = useState<Array<NetCheckStep>>([]);
@@ -157,6 +156,8 @@ export default function ConnectionCheckGroup(): ReactNode {
 		}
 	}, []);
 
+	const listenReadyRef = useTauriEvent<NetCheckEvent>("enten:net-check", accept);
+
 	const runCheck = useCallback((): void => {
 		if (!isTauriRuntime()) return;
 		const runId = runIdRef.current + 1;
@@ -187,30 +188,14 @@ export default function ConnectionCheckGroup(): ReactNode {
 				if (runIdRef.current === runId) setRunning(false);
 			}
 		})();
-	}, [accept]);
+	}, [accept, listenReadyRef]);
 
 	// Effects
 	useEffect(() => {
-		if (!isTauriRuntime()) return;
-		let cancelled = false;
-		let unlisten: (() => void) | undefined;
-		listenReadyRef.current = new Promise((resolve) => {
-			void listen<NetCheckEvent>("enten:net-check", (event) => {
-				if (!cancelled) accept(event.payload);
-			})
-				.then((stop) => {
-					if (cancelled) stop();
-					else unlisten = stop;
-					resolve();
-				})
-				.catch(() => resolve());
-		});
 		return (): void => {
-			cancelled = true;
-			unlisten?.();
 			if (stopTimerRef.current !== null) window.clearTimeout(stopTimerRef.current);
 		};
-	}, [accept]);
+	}, []);
 
 	useEffect(() => {
 		if (autoCheck !== "done" || autoRanRef.current) return;

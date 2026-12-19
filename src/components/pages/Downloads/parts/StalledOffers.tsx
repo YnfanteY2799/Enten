@@ -4,7 +4,7 @@ import { formatSizeBytes, ipcMessage } from "../utils/index.ts";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useQueryClient } from "@tanstack/react-query";
-import { listen } from "@tauri-apps/api/event";
+import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import { useEffect, useState, type ReactNode } from "react";
 
 import type { Torrent } from "@/api/Torrents/index.ts";
@@ -36,6 +36,9 @@ export default function StalledOffers({ focus, torrents }: StalledOffersProps): 
 	// Hooks
 	const t = useT();
 	const queryClient = useQueryClient();
+	useTauriEvent<StalledOffer>("enten:stalled", (offer) => {
+		setOffers((prev) => [...prev.filter((row) => row.torrentId !== offer.torrentId), offer]);
+	});
 
 	// Functions
 	async function runKeep(id: number): Promise<void> {
@@ -69,22 +72,13 @@ export default function StalledOffers({ focus, torrents }: StalledOffersProps): 
 	useEffect(() => {
 		if (!isTauriRuntime()) return;
 		let cancelled = false;
-		const unsubs: Array<() => void> = [];
 		void stalledList()
 			.then((rows) => {
 				if (!cancelled) setOffers(rows);
 			})
 			.catch(() => undefined);
-		void listen<StalledOffer>("enten:stalled", (event) => {
-			const offer = event.payload;
-			setOffers((prev) => [...prev.filter((row) => row.torrentId !== offer.torrentId), offer]);
-		}).then((unlisten) => {
-			if (cancelled) unlisten();
-			else unsubs.push(unlisten);
-		});
 		return (): void => {
 			cancelled = true;
-			for (const unlisten of unsubs) unlisten();
 		};
 	}, []);
 

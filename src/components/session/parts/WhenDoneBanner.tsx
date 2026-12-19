@@ -1,9 +1,8 @@
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import { listen } from "@tauri-apps/api/event";
+import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import { m, AnimatePresence } from "motion/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { whenDoneCancel, type WhenDonePayload } from "@/api/Desktop/index.ts";
-import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
 /**
@@ -23,32 +22,19 @@ export default function WhenDoneBanner(): ReactNode {
 	// Hooks
 	const t = useT();
 
-	// Effects
-	useEffect(() => {
-		if (!isTauriRuntime()) return;
-		let cancelled = false;
-		const unsubs: Array<() => void> = [];
-		void listen<WhenDonePayload>("enten:when-done", (event) => {
-			if (cancelled) return;
-			if (event.payload.cancelled) {
-				setEndsAt(null);
-				setAction("");
-				return;
-			}
-			if (event.payload.endsAt !== undefined && event.payload.action) {
-				setEndsAt(event.payload.endsAt);
-				setAction(event.payload.action);
-			}
-		}).then((unlisten) => {
-			if (cancelled) unlisten();
-			else unsubs.push(unlisten);
-		});
-		return (): void => {
-			cancelled = true;
-			for (const unsub of unsubs) unsub();
-		};
-	}, []);
+	useTauriEvent<WhenDonePayload>("enten:when-done", (payload) => {
+		if (payload.cancelled) {
+			setEndsAt(null);
+			setAction("");
+			return;
+		}
+		if (payload.endsAt !== undefined && payload.action) {
+			setEndsAt(payload.endsAt);
+			setAction(payload.action);
+		}
+	});
 
+	// Effects
 	useEffect(() => {
 		if (endsAt === null) return;
 		function tick(): void {

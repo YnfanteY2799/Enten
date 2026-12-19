@@ -35,7 +35,7 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import SearchHeader from "./parts/SearchHeader.tsx";
 import { useQuery } from "@tanstack/react-query";
 import SearchHero from "./parts/SearchHero.tsx";
-import { listen } from "@tauri-apps/api/event";
+import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import { useSearchParams } from "react-router";
 
 type PendingGet = { hit: SearchHit; key: string; report: SafetyReport };
@@ -108,7 +108,7 @@ export default function SearchPage(): ReactNode {
 	}, [torrents, mode]);
 
 	// Memoized Functions
-	const applyResults = useEffectEvent((payload: SearchResultsEvent): void => {
+	useTauriEvent<SearchResultsEvent>("enten:search-results", (payload) => {
 		if (payload.handle !== handleRef.current) return;
 		setItems(payload.items);
 		if (payload.status === "partial") {
@@ -141,18 +141,7 @@ export default function SearchPage(): ReactNode {
 	}, [hasSources]);
 
 	useEffect(() => {
-		if (!isTauriRuntime()) return;
-		let cancelled = false;
-		let unlisten: (() => void) | undefined;
-		void listen<SearchResultsEvent>("enten:search-results", (event) => {
-			applyResults(event.payload);
-		}).then((fn) => {
-			if (cancelled) fn();
-			else unlisten = fn;
-		});
 		return (): void => {
-			cancelled = true;
-			unlisten?.();
 			const handle = handleRef.current;
 			if (handle && handle !== "demo") void searchCancel(handle).catch(() => undefined);
 		};

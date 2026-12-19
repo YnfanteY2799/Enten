@@ -1,10 +1,9 @@
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import { listen } from "@tauri-apps/api/event";
+import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import { invoke } from "@tauri-apps/api/core";
 import { m, AnimatePresence } from "motion/react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 
 import type { ClipboardMagnet } from "@/api/Desktop/index.ts";
 
@@ -24,22 +23,7 @@ export default function ClipboardMagnetOffer(): ReactNode {
 	// Hooks
 	const t = useT();
 
-	// Effects
-	useEffect(() => {
-		if (!isTauriRuntime()) return;
-		let cancelled = false;
-		const unsubs: Array<() => void> = [];
-		void listen<ClipboardMagnet>("enten:clipboard-magnet", (event) => {
-			if (!cancelled) setOffer(event.payload);
-		}).then((unlisten) => {
-			if (cancelled) unlisten();
-			else unsubs.push(unlisten);
-		});
-		return (): void => {
-			cancelled = true;
-			for (const unsub of unsubs) unsub();
-		};
-	}, []);
+	useTauriEvent<ClipboardMagnet>("enten:clipboard-magnet", setOffer);
 
 	if (!offer) return null;
 

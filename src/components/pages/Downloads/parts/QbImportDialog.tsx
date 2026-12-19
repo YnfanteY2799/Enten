@@ -7,7 +7,7 @@ import SettingRow from "@/components/pages/Settings/parts/SettingRow.tsx";
 import { formatSizeBytes, ipcMessage } from "@/components/pages/Downloads/utils/index.ts";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { listen } from "@tauri-apps/api/event";
+import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
 
 type Phase = "loading" | "absent" | "list" | "importing" | "result";
@@ -96,6 +96,8 @@ export default function QbImportDialog({ open, knownHashes, onOpenChange, onImpo
 		setPhase("absent");
 	});
 
+	useTauriEvent<QbImportEvent>("enten:qb-import", setProgress, open);
+
 	const latestKnownHashes = useEffectEvent((): ReadonlyArray<string> => knownHashes);
 
 	// Functions
@@ -178,22 +180,6 @@ export default function QbImportDialog({ open, knownHashes, onOpenChange, onImpo
 		})();
 		return (): void => {
 			cancelled = true;
-		};
-	}, [open]);
-
-	useEffect(() => {
-		if (!open || !isTauriRuntime()) return;
-		let unlisten: (() => void) | undefined;
-		let cancelled = false;
-		void listen<QbImportEvent>("enten:qb-import", (event) => {
-			setProgress(event.payload);
-		}).then((stop) => {
-			if (cancelled) stop();
-			else unlisten = stop;
-		});
-		return (): void => {
-			cancelled = true;
-			unlisten?.();
 		};
 	}, [open]);
 

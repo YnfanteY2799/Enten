@@ -4,7 +4,7 @@ import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { cn, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { GearSixIcon, PauseIcon, PlayIcon } from "@phosphor-icons/react";
-import { listen } from "@tauri-apps/api/event";
+import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import { Link } from "react-router";
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 
@@ -80,27 +80,19 @@ export default function DownloadsControls({ onOpenSettings }: DownloadsControlsP
 		patchBandwidth({ override: null });
 	});
 
+	useTauriEvent<PauseAllStatus>("enten:pause-all", (status) => setPaused(status.paused));
+
 	// Effects
 	useEffect(() => {
 		if (!isTauriRuntime()) return;
 		let cancelled = false;
-		let unlisten: (() => void) | undefined;
 		void downloadsPauseAllStatus()
 			.then((status) => {
 				if (!cancelled) setPaused(status.paused);
 			})
 			.catch(() => undefined);
-		void listen<PauseAllStatus>("enten:pause-all", (event) => {
-			setPaused(event.payload.paused);
-		})
-			.then((stop) => {
-				if (cancelled) stop();
-				else unlisten = stop;
-			})
-			.catch(() => undefined);
 		return (): void => {
 			cancelled = true;
-			unlisten?.();
 		};
 	}, []);
 
