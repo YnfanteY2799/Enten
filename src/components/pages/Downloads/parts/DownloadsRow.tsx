@@ -1,15 +1,8 @@
-import {
-	canPause,
-	canResume,
-	formatEtaSecs,
-	formatSpeedBps,
-	liveState,
-	progressOf,
-	type SafetyBadge,
-} from "../utils/index.ts";
+import { canPause, canResume, formatEtaSecs, formatSpeedBps, liveState, progressOf } from "../utils/index.ts";
+import type { SafetyBadge } from "@/types/common.ts";
 import { formatSizeBytes } from "@/utils/functions/format.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import SafetyBadgeChip from "./SafetyBadgeChip.tsx";
+import SafetyBadgeChip from "@/components/ui/safety/SafetyBadgeChip.tsx";
 import { PauseIcon, PlayIcon, TrashIcon } from "@phosphor-icons/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";

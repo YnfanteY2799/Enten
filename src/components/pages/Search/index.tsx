@@ -24,7 +24,7 @@ import SearchEmptySources from "./parts/SearchEmptySources.tsx";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import SearchFiltersBar from "./parts/SearchFiltersBar.tsx";
 import SearchSourceChips from "./parts/SearchSourceChips.tsx";
-import GetConfirmDialog from "./parts/GetConfirmDialog.tsx";
+import GetConfirmDialog from "@/components/ui/safety/GetConfirmDialog.tsx";
 import SearchKindTabs from "./parts/SearchKindTabs.tsx";
 import { sourcesListOptions } from "@/api/Sources/index.ts";
 import PageShell from "@/components/ui/Shell/Page.tsx";

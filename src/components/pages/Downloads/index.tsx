@@ -14,24 +14,11 @@ import { open } from "@tauri-apps/plugin-dialog";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 
-import {
-	canPause,
-	canResume,
-	liveState,
-	tabCounts,
-	DEMO_STATS,
-	DEMO_TORRENTS,
-	filterTorrents,
-	badgeFromReport,
-	parseDownloadsTab,
-	aggregateUploadBps,
-	aggregateDownloadBps,
-	type DownloadsTab,
-	type SafetyBadge,
-} from "./utils/index.ts";
+import { canPause, canResume, liveState, tabCounts, DEMO_STATS, DEMO_TORRENTS, filterTorrents, badgeFromReport, parseDownloadsTab, aggregateUploadBps, aggregateDownloadBps, type DownloadsTab } from "./utils/index.ts";
+import type { SafetyBadge } from "@/types/common.ts";
 
 import type { SafetyReport } from "@/api/Safety/index.ts";
-import GetConfirmDialog from "@/components/pages/Search/parts/GetConfirmDialog.tsx";
+import GetConfirmDialog from "@/components/ui/safety/GetConfirmDialog.tsx";
 import DownloadsSettingsSheet from "./parts/DownloadsSettingsSheet.tsx";
 import DownloadDetailSheet from "./parts/DownloadDetailSheet.tsx";
 import DownloadsAlerts from "./parts/DownloadsAlerts.tsx";

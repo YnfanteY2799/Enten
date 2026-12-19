@@ -1,7 +1,7 @@
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 
-import type { SafetyBadge } from "../utils/index.ts";
+import type { SafetyBadge } from "@/types/common.ts";
 import type { ReactNode } from "react";
 
 const BADGE_CLASS: Record<SafetyBadge, string> = {

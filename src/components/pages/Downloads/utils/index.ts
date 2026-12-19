@@ -1,10 +1,10 @@
+import type { SafetyBadge } from "@/types/common.ts";
 import { formatDuration, formatSizeBytes } from "@/utils/functions/format.ts";
 import type { FileReport, SafetyReport } from "@/api/Safety/index.ts";
 import type { Torrent, TorrentState, TorrentStats } from "@/api/Torrents/index.ts";
 
 export type DownloadsTab = "all" | "downloading" | "queued" | "paused" | "seeding" | "completed";
 
-export type SafetyBadge = "clean" | "skipped" | "blocked" | "unchecked";
 
 export const DOWNLOADS_TABS: ReadonlyArray<DownloadsTab> = ["all", "downloading", "queued", "paused", "seeding", "completed"];
 

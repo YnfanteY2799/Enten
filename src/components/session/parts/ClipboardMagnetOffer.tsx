@@ -1,6 +1,6 @@
 import { addInspectedTorrent, startTorrentAdd, type PendingTorrent } from "@/utils/functions/addTorrent.ts";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
-import GetConfirmDialog from "@/components/pages/Search/parts/GetConfirmDialog.tsx";
+import GetConfirmDialog from "@/components/ui/safety/GetConfirmDialog.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import { ipcMessage } from "@/utils/functions/helpers.ts";

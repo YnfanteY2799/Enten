@@ -35,3 +35,6 @@ export type ScheduleCell = 0 | 1 | 2;
 export type EntranceName = "subtle" | "ink" | "shoji" | "sakura-scatter" | "scene" | "katana" | "goo" | "neon" | "none";
 
 export type EntranceProp = "auto" | EntranceName;
+
+/** What a Safety chip says about a torrent or one of its files. */
+export type SafetyBadge = "clean" | "skipped" | "blocked" | "unchecked";
