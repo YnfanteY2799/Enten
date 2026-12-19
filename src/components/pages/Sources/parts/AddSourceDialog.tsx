@@ -1,12 +1,5 @@
 import { Content, Description, Dialog, Footer, Header, Title, Close } from "@/components/ui/animated/overlay/dialog/index.tsx";
-import {
-	sourcesAddFeed,
-	sourcesAddLocalRepo,
-	sourcesImportManifest,
-	sourcesTest,
-	sourcesWatchLocal,
-	type SourcesTestResult,
-} from "@/api/Sources/index.ts";
+import { sourcesAddFeed, sourcesAddLocalRepo, sourcesImportManifest, sourcesTest, sourcesWatchLocal, type SourcesTestResult } from "@/api/Sources/index.ts";
 import { FileJsIcon, FolderOpenIcon, KeyIcon, LinkSimpleIcon, type Icon } from "@phosphor-icons/react";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
@@ -56,15 +49,18 @@ function LocalPickTile({ value, selected, disabled, title, hint, mark, Icon, red
 			whileTap={reduceMotion || disabled ? undefined : { scale: 0.98 }}
 			transition={{ type: "spring", duration: 0.3, bounce: 0 }}
 			className={cn(
-				"relative flex min-h-[6.75rem] flex-col items-start gap-3 overflow-hidden rounded-[20px] border px-4 py-3.5 text-left",
+				"relative flex min-h-27 flex-col items-start gap-3 overflow-hidden rounded-[20px] border px-4 py-3.5 text-left",
 				"transition-colors duration-200 ease-out",
 				"focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:outline-none",
 				selected
 					? "border-primary/45 bg-card shadow-[0_0_0_1px_color-mix(in_oklab,var(--primary)_28%,transparent)]"
-					: "border-border/60 bg-foreground/[0.02] hover:border-border hover:bg-foreground/[0.04]",
+					: "border-border/60 bg-foreground/2 hover:border-border hover:bg-foreground/4",
 			)}
 		>
-			<span aria-hidden className="pointer-events-none absolute -right-1 -bottom-3 font-heading text-[2.75rem] leading-none font-bold text-foreground/[0.055] select-none">
+			<span
+				aria-hidden
+				className="pointer-events-none absolute -right-1 -bottom-3 font-heading text-[2.75rem] leading-none font-bold text-foreground/5.5 select-none"
+			>
 				{mark}
 			</span>
 			<div className="relative flex w-full items-center justify-between gap-2">
@@ -324,10 +320,10 @@ export default function AddSourceDialog({ open: dialogOpen, mode, onOpenChange, 
 			<AnimatePresence mode="wait" initial={false}>
 				{kind === "local" ? (
 					<m.div key="local" {...panelMotion} className="flex flex-col gap-4">
-						<section className="relative overflow-hidden rounded-[22px] border border-border/70 bg-foreground/[0.02] p-3">
+						<section className="relative overflow-hidden rounded-[22px] border border-border/70 bg-foreground/2 p-3">
 							<span
 								aria-hidden
-								className="pointer-events-none absolute -right-2 -bottom-6 font-heading text-[6rem] leading-none font-bold text-foreground/[0.04] select-none"
+								className="pointer-events-none absolute -right-2 -bottom-6 font-heading text-[6rem] leading-none font-bold text-foreground/4 select-none"
 							>
 								装
 							</span>
@@ -335,25 +331,25 @@ export default function AddSourceDialog({ open: dialogOpen, mode, onOpenChange, 
 								<div className="relative grid grid-cols-1 gap-2.5 sm:grid-cols-2">
 									<LocalPickTile
 										value="manifest"
-										selected={localPick === "manifest"}
+										Icon={FileJsIcon}
 										disabled={anyBusy}
+										onSelect={selectLocalPick}
+										reduceMotion={reduceMotion}
+										selected={localPick === "manifest"}
 										title={t("sources.add.local.manifest")}
 										hint={t("sources.add.local.manifestHint")}
 										mark={t("sources.add.local.manifestMark")}
-										Icon={FileJsIcon}
-										reduceMotion={reduceMotion}
-										onSelect={selectLocalPick}
 									/>
 									<LocalPickTile
 										value="folder"
-										selected={localPick === "folder"}
 										disabled={anyBusy}
+										Icon={FolderOpenIcon}
+										onSelect={selectLocalPick}
+										reduceMotion={reduceMotion}
+										selected={localPick === "folder"}
 										title={t("sources.add.local.folder")}
 										hint={t("sources.add.local.folderHint")}
 										mark={t("sources.add.local.folderMark")}
-										Icon={FolderOpenIcon}
-										reduceMotion={reduceMotion}
-										onSelect={selectLocalPick}
 									/>
 								</div>
 							</LayoutGroup>
@@ -362,18 +358,18 @@ export default function AddSourceDialog({ open: dialogOpen, mode, onOpenChange, 
 						<div className="flex flex-col gap-2.5">
 							<div className="flex items-end gap-2.5">
 								<Input
-									value={localPath ?? ""}
+									size="lg"
+									radius="lg"
 									autoComplete="off"
 									spellCheck={false}
-									radius="lg"
-									size="lg"
+									value={localPath ?? ""}
 									labelPlacement="outside-top"
+									label={t("sources.add.local.path")}
+									placeholder={t(localPick === "manifest" ? "sources.add.local.pathPlaceholder.manifest" : "sources.add.local.pathPlaceholder.folder")}
 									onValueChange={(value: string): void => {
 										setError(null);
 										setLocalPath(value.trim() === "" ? null : value);
 									}}
-									label={t("sources.add.local.path")}
-									placeholder={t(localPick === "manifest" ? "sources.add.local.pathPlaceholder.manifest" : "sources.add.local.pathPlaceholder.folder")}
 									startContent={
 										localPick === "folder" ? (
 											<FolderOpenIcon className="size-4 shrink-0 text-muted-foreground" weight="bold" />
@@ -384,12 +380,12 @@ export default function AddSourceDialog({ open: dialogOpen, mode, onOpenChange, 
 									className="min-w-0 flex-1 font-mono text-[12.5px] **:data-[slot=input]:truncate"
 								/>
 								<Button
-									type="button"
-									variant="secondary"
 									size="lg"
+									type="button"
 									disabled={anyBusy}
-									className="h-11 shrink-0 rounded-full px-4"
+									variant="secondary"
 									onClick={(): void => void browseLocal()}
+									className="h-11 shrink-0 rounded-full px-4"
 								>
 									<FolderOpenIcon className="size-4" weight="duotone" aria-hidden />
 									{t("sources.add.local.browse")}
@@ -411,42 +407,42 @@ export default function AddSourceDialog({ open: dialogOpen, mode, onOpenChange, 
 				) : (
 					<m.div key={kind} {...panelMotion} className="flex flex-col gap-5">
 						<Input
+							size="lg"
+							radius="lg"
 							value={feedUrl}
 							autoComplete="off"
 							spellCheck={false}
-							radius="lg"
-							size="lg"
-							labelPlacement="outside-top"
 							onValueChange={changeUrl}
+							labelPlacement="outside-top"
 							label={kind === "torznab" ? t("sources.add.torznabUrl") : t("sources.add.feedUrl")}
-							placeholder={kind === "torznab" ? t("sources.add.torznabPlaceholder") : t("sources.add.feedPlaceholder")}
 							startContent={<LinkSimpleIcon className="size-4 shrink-0 text-muted-foreground" weight="bold" />}
+							placeholder={kind === "torznab" ? t("sources.add.torznabPlaceholder") : t("sources.add.feedPlaceholder")}
 						/>
 						{kind === "torznab" && (
 							<Input
+								size="lg"
+								radius="lg"
 								value={apiKey}
+								type="password"
 								autoComplete="off"
 								spellCheck={false}
-								radius="lg"
-								size="lg"
-								type="password"
-								labelPlacement="outside-top"
 								onValueChange={setApiKey}
+								labelPlacement="outside-top"
 								label={t("sources.add.apiKey")}
-								placeholder={t("sources.add.apiKeyPlaceholder")}
 								description={t("sources.add.apiKeyHint")}
+								placeholder={t("sources.add.apiKeyPlaceholder")}
 								startContent={<KeyIcon className="size-4 shrink-0 text-muted-foreground" weight="bold" />}
 							/>
 						)}
 						<Input
-							value={displayName}
+							size="lg"
+							radius="lg"
 							autoComplete="off"
 							spellCheck={false}
-							radius="lg"
-							size="lg"
+							value={displayName}
 							labelPlacement="outside-top"
-							onValueChange={setDisplayName}
 							label={t("sources.add.name")}
+							onValueChange={setDisplayName}
 							placeholder={t("sources.add.namePlaceholder")}
 						/>
 						{feedTest?.ok && (
@@ -469,13 +465,13 @@ export default function AddSourceDialog({ open: dialogOpen, mode, onOpenChange, 
 	return (
 		<Dialog open={dialogOpen} onOpenChange={handleOpenChange}>
 			<Content
-				open={dialogOpen}
-				onOpenChange={handleOpenChange}
-				position="center"
 				size="xl"
-				showCloseButton
 				dismissible
 				backdrop="blur"
+				showCloseButton
+				position="center"
+				open={dialogOpen}
+				onOpenChange={handleOpenChange}
 				// Shell clips; the body below scrolls so kind-height springs never flash a gutter on the card.
 				className="flex max-h-[min(90dvh,720px)] min-h-0 flex-col overflow-hidden"
 			>
@@ -534,11 +530,11 @@ export default function AddSourceDialog({ open: dialogOpen, mode, onOpenChange, 
 									}
 								/>
 								<Button
-									type="button"
 									size="lg"
-									disabled={anyBusy || !urlReady || (feedTest !== null && !feedTest.ok)}
+									type="button"
 									className="h-11 rounded-full px-6"
 									onClick={(): void => void submitFeed()}
+									disabled={anyBusy || !urlReady || (feedTest !== null && !feedTest.ok)}
 								>
 									{busy === "add" ? t("setup.sources.feedAdding") : t("sources.add.submit")}
 								</Button>

@@ -6,9 +6,9 @@ import type { SourceTone, SparkBar } from "../utils/index.ts";
 
 /** While a check is in flight, a soft crest travels across the bars. */
 type SourceSparkProps = {
-	bars: ReadonlyArray<SparkBar>;
 	tone: SourceTone;
 	checking?: boolean;
+	bars: ReadonlyArray<SparkBar>;
 	/** Show on small screens too (sheet status card). */
 	alwaysShow?: boolean;
 };
@@ -74,7 +74,7 @@ function SparkBarPart({ bar, tone, index, count, wave, phase, sheet = false }: S
 
 	return (
 		<m.span
-			className={cn("origin-bottom", sheet ? "min-w-0 flex-1 rounded-t-[3px] rounded-b-px" : "w-0.75 rounded-[1px]", ink)}
+			className={cn("origin-bottom", sheet ? "rounded-b-px min-w-0 flex-1 rounded-t-[3px]" : "w-0.75 rounded-[1px]", ink)}
 			style={{ height: "100%", scaleY, opacity }}
 		/>
 	);
@@ -108,13 +108,7 @@ export default function SourceSpark({ bars, tone, checking = false, alwaysShow =
 	}, [wave, phase]);
 
 	return (
-		<div
-			aria-hidden
-			className={cn(
-				"flex items-end",
-				alwaysShow ? "h-10 w-full gap-1.5" : "h-8 w-auto shrink-0 gap-px max-md:hidden",
-			)}
-		>
+		<div aria-hidden className={cn("flex items-end", alwaysShow ? "h-10 w-full gap-1.5" : "h-8 w-auto shrink-0 gap-px max-md:hidden")}>
 			{bars.map((bar, i) => (
 				<SparkBarPart key={bar.id} bar={bar} tone={tone} index={i} count={count} wave={wave} phase={phase} sheet={alwaysShow} />
 			))}

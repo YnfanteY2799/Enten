@@ -1,6 +1,6 @@
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import { PlusIcon } from "@phosphor-icons/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { PlusIcon } from "@phosphor-icons/react";
 
 import type { ReactNode } from "react";
 
