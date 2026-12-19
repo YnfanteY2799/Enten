@@ -1,7 +1,7 @@
 import { filterInstalled, matchesSourceQuery, sortInstalled, type InstalledFilter, type InstalledSort } from "../utils/index.ts";
 import { GearSixIcon, MagnifyingGlassIcon, ShareNetworkIcon } from "@phosphor-icons/react";
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import { pathForId } from "@/components/ui/sidebar/utils/utils.ts";
+import { pathForId } from "@/utils/functions/helpers.ts";
 import Input from "@/components/ui/animated/form/input/index.tsx";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";

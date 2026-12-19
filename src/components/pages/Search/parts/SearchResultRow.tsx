@@ -3,10 +3,9 @@ import { formatAge, formatUnitTag, qualityTags, type GetPhase } from "../utils/i
 import { torrentInspect, type TorrentMetadata } from "@/api/Torrents/index.ts";
 import { CaretDownIcon, SealCheckIcon } from "@phosphor-icons/react";
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import { isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { isTauriRuntime, cn } from "@/utils/functions/helpers.ts";
 import { useEffect, useState, type ReactNode } from "react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { cn } from "@/utils/functions/helpers.ts";
 
 import type { Mode } from "@/types/common.ts";
 import type { ParsedRelease } from "@/api/Parse/index.ts";

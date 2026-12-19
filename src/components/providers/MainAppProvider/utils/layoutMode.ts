@@ -10,12 +10,6 @@ export function openCommandPalette(): void {
 	window.dispatchEvent(new CustomEvent(OPEN_PALETTE_EVENT));
 }
 
-export function idFromPath(pathname: string): string {
-	const part = pathname.replace(/^\//, "").split("/")[0];
-	if (!part || part.length === 0) return "home";
-	return part.toLowerCase();
-}
-
 export function readMode(): Mode {
 	if (typeof document !== "undefined") {
 		const live = document.documentElement.dataset.mode;

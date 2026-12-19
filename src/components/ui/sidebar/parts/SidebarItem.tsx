@@ -7,8 +7,7 @@ import SidebarItemIcon from "./SidebarItemIcon.tsx";
 import useHoverCapable from "@/utils/hooks/useHoverCapable.ts";
 import { useRoleEnter } from "../utils/entrance.ts";
 import { useReducedMotion } from "motion/react";
-import { cn } from "@/utils/functions/helpers.ts";
-import { pathForId } from "../utils/utils.ts";
+import { cn, pathForId } from "@/utils/functions/helpers.ts";
 import MotionLink from "./MotionLink.tsx";
 
 import type { SidebarItemProps } from "../utils/sidebar-types.ts";

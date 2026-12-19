@@ -1,4 +1,4 @@
-import { childHref } from "./utils.ts";
+import { childHref } from "@/utils/functions/helpers.ts";
 
 import type { NavChildDef, SidebarItemDef } from "@/types/nav.ts";
 

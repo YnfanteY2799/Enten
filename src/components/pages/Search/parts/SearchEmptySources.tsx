@@ -1,5 +1,5 @@
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import { pathForId } from "@/components/ui/sidebar/utils/utils.ts";
+import { pathForId } from "@/utils/functions/helpers.ts";
 import { useNavigate } from "react-router";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
