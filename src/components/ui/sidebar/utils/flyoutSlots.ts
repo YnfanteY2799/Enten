@@ -1,7 +1,8 @@
 import { formatSpeed, transferTotals } from "./transferFormat.ts";
 import { effectiveSpeed, type ScheduleNow } from "./schedule.ts";
 
-import type { FlyoutSlot, SidebarData, SourceHealth, Transfer } from "./utils.ts";
+import type { FlyoutSlot, SidebarData } from "./utils.ts";
+import type { SourceHealth, Transfer } from "@/types/common.ts";
 
 const PLURAL = new Intl.PluralRules("en");
 

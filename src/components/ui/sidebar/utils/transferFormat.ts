@@ -1,6 +1,6 @@
 import { formatDuration } from "@/utils/functions/format.ts";
 
-import type { Transfer } from "./utils.ts";
+import type { Transfer } from "@/types/common.ts";
 
 const TITLE_SPLIT = /\s+[—–-]\s+/;
 const SIZE_TOKEN = "([\\d.]+\\s*[KMGT]B)";

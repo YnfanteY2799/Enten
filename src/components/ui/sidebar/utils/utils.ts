@@ -1,4 +1,4 @@
-import type { SourceHealthState } from "@/api/Sources/index.ts";
+import type { SourceHealth, Transfer } from "@/types/common.ts";
 import type { ComponentType, ReactNode } from "react";
 import type { ScheduleNow } from "./schedule.ts";
 
@@ -84,8 +84,6 @@ export type NavBadgeSource = ReactNode | ((data: SidebarData) => ReactNode);
 /** A nav entry as declared in `pages/index.tsx`. The shell resolves badge functions into a `SidebarItemDef`. */
 export type NavItemDef = Omit<SidebarItemDef, "badge" | "children"> & { badge?: NavBadgeSource; children?: ReadonlyArray<NavChildDef> };
 
-export type Transfer = { id: string; title: string; label: string; pct: number; speed: number; state: "downloading" | "paused" | "queued" };
-export type SourceHealth = { id: string; name: string; health: SourceHealthState; latency: number };
 type SyncPreview = { connected: Array<string>; conflicts: number; lastSync?: string };
 type FollowedItem = { id: string; title: string; meta: string; isNew?: boolean };
 type LibraryItem = { id: string; title: string; progress: string; pct: number };
@@ -97,26 +95,6 @@ export type SidebarData = {
 	transfers: Array<Transfer>;
 	sync: SyncPreview;
 };
-
-/** Kinds of event the bell panel lists. Mirrors RC-12's notice kinds. */
-export type NoticeKind = "completed" | "grabbed" | "nothing" | "source" | "conflict" | "reconnect" | "update" | "disk";
-
-export type SidebarNotice = {
-	kind: NoticeKind;
-	title: string;
-	read: boolean;
-	body: string;
-	id: string;
-
-	/** `HH:mm` for today, else a day name. The panel groups on that. */
-	at: string;
-
-	/** Where the row goes, as a route without the leading slash (`downloads`, `sync?tab=conflicts`). */
-	to?: string;
-};
-
-/** One half-hour of the bandwidth schedule: 0 full speed, 1 limited, 2 paused. */
-export type ScheduleCell = 0 | 1 | 2;
 
 // Consts
 

@@ -4,7 +4,7 @@ import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
 
-import type { ScheduleCell, SidebarNotice } from "@/components/ui/sidebar/utils/utils.ts";
+import type { ScheduleCell, SidebarNotice } from "@/types/common.ts";
 
 function readPasskey(flags: LockFlags | undefined): boolean {
 	return flags?.passkey !== false;

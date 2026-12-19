@@ -4,7 +4,7 @@ import { useSessionStore } from "@/stores/sessionStore.ts";
 import NotificationRow from "./NotificationRow.tsx";
 import { useNavigate } from "react-router";
 
-import type { SidebarNotice } from "@/components/ui/sidebar/utils/utils.ts";
+import type { SidebarNotice } from "@/types/common.ts";
 import type { ReactNode } from "react";
 
 const TODAY = /\d\d:\d\d/;
