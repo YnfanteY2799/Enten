@@ -34,7 +34,7 @@ import SearchHeader from "./parts/SearchHeader.tsx";
 import { useQuery } from "@tanstack/react-query";
 import SearchHero from "./parts/SearchHero.tsx";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
-import { useSearchParams } from "react-router";
+import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 
 type PendingGet = { hit: SearchHit; key: string; torrent: PendingTorrent };
 
@@ -55,7 +55,7 @@ export default function SearchPage(): ReactNode {
 	// Hooks — searchParams before state so URL can seed the first paint.
 	const t = useT();
 	const { mode } = useLayout();
-	const [searchParams, setSearchParams] = useSearchParams();
+	const [searchParams, patchParams] = useUrlParams();
 	const { data: sources = [], isLoading: sourcesLoading } = useQuery(sourcesListOptions(mode));
 	const { data: torrents = [] } = useQuery({
 		queryKey: ["torrents", "library-keys", mode],
@@ -147,16 +147,11 @@ export default function SearchPage(): ReactNode {
 
 	// Functions
 	function syncUrl(q: string, nextFilters: SearchFilters, nextSort: SearchSort, nextSources: ReadonlyArray<string>): void {
-		setSearchParams(
-			(prev) => {
-				const params = new URLSearchParams(prev);
-				if (q) params.set("q", q);
-				else params.delete("q");
-				writeFiltersToParams(params, nextFilters, nextSort, nextSources);
-				return params;
-			},
-			{ replace: true },
-		);
+		patchParams((params) => {
+			if (q) params.set("q", q);
+			else params.delete("q");
+			writeFiltersToParams(params, nextFilters, nextSort, nextSources);
+		});
 	}
 
 	async function runSearch(overrideQuery?: string, nextFilters?: SearchFilters): Promise<void> {

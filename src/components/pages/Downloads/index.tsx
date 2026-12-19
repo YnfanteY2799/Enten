@@ -12,7 +12,7 @@ import PageShell from "@/components/ui/Shell/Page.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { open } from "@tauri-apps/plugin-dialog";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
-import { useSearchParams } from "react-router";
+import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 
 import {
 	canPause,
@@ -75,7 +75,7 @@ export default function DownloadsPage(): ReactNode {
 	const { mode } = useLayout();
 	const t = useT();
 	const queryClient = useQueryClient();
-	const [searchParams, setSearchParams] = useSearchParams();
+	const [searchParams, patchParams] = useUrlParams();
 	const { value: desktop } = useSettingsSlice("desktop");
 	const { value: bandwidth } = useSettingsSlice("bandwidth");
 	const { value: folders } = useSettingsSlice("folders");
@@ -154,67 +154,24 @@ export default function DownloadsPage(): ReactNode {
 	}
 
 	function setTab(next: DownloadsTab): void {
-		setSearchParams(
-			(prev) => {
-				const params = new URLSearchParams(prev);
-				if (next === "all") params.delete("tab");
-				else params.set("tab", next);
-				return params;
-			},
-			{ replace: true },
-		);
+		patchParams({ tab: next === "all" ? null : next });
 	}
 
 	function setMagnetOpen(openMagnet: boolean): void {
-		setSearchParams(
-			(prev) => {
-				const params = new URLSearchParams(prev);
-				if (openMagnet) params.set("magnet", "1");
-				else params.delete("magnet");
-				return params;
-			},
-			{ replace: true },
-		);
+		patchParams({ magnet: openMagnet ? "1" : null });
 		if (!openMagnet) setAddError(null);
 	}
 
 	function setQbOpen(next: boolean): void {
-		setSearchParams(
-			(prev) => {
-				const params = new URLSearchParams(prev);
-				if (next) params.set("qb", "1");
-				else params.delete("qb");
-				return params;
-			},
-			{ replace: true },
-		);
+		patchParams({ qb: next ? "1" : null });
 	}
 
 	function setSettingsOpen(next: boolean): void {
-		setSearchParams(
-			(prev) => {
-				const params = new URLSearchParams(prev);
-				if (next) params.set("settings", "1");
-				else {
-					params.delete("settings");
-					params.delete("group");
-				}
-				return params;
-			},
-			{ replace: true },
-		);
+		patchParams(next ? { settings: "1" } : { settings: null, group: null });
 	}
 
 	function setDetailId(id: number | null): void {
-		setSearchParams(
-			(prev) => {
-				const params = new URLSearchParams(prev);
-				if (id === null) params.delete("t");
-				else params.set("t", String(id));
-				return params;
-			},
-			{ replace: true },
-		);
+		patchParams({ t: id === null ? null : String(id) });
 		setDetailError(null);
 	}
 

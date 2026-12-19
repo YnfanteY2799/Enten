@@ -5,7 +5,7 @@ import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { useSearchParams } from "react-router";
+import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 
 import PlaceholderSection from "./parts/PlaceholderSection.tsx";
 
@@ -40,7 +40,7 @@ export default function SettingsPage(): ReactNode {
 	const t = useT();
 	const { mode } = useLayout();
 	const reduce = Boolean(useReducedMotion());
-	const [searchParams, setSearchParams] = useSearchParams();
+	const [searchParams, patchParams] = useUrlParams();
 	useAmbientFocus(null, "calm");
 
 	// Memoized Constants
@@ -54,16 +54,9 @@ export default function SettingsPage(): ReactNode {
 			const from = groups.findIndex((entry) => entry.id === group);
 			const to = groups.findIndex((entry) => entry.id === next);
 			directionRef.current = to >= from ? 1 : -1;
-			setSearchParams(
-				(prev) => {
-					const params = new URLSearchParams(prev);
-					params.set("g", next);
-					return params;
-				},
-				{ replace: true },
-			);
+			patchParams({ g: next });
 		},
-		[group, groups, setSearchParams],
+		[group, groups, patchParams],
 	);
 
 	// Effects — deep links / mode flips update travel direction without a click.

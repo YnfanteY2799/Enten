@@ -13,7 +13,7 @@ import PageShell from "@/components/ui/Shell/Page.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import HomeAddSheet from "./parts/HomeAddSheet.tsx";
 import HomeHeader from "./parts/HomeHeader.tsx";
-import { useSearchParams } from "react-router";
+import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 
 /**
  * Configurable Home board: per-mode blocks, customize, source_latest prompt.
@@ -40,7 +40,7 @@ export default function HomePage(): ReactNode {
 	// Hooks
 	const t = useT();
 	const queryClient = useQueryClient();
-	const [searchParams, setSearchParams] = useSearchParams();
+	const [searchParams, patchParams] = useUrlParams();
 	useAmbientFocus(null, "hero");
 
 	const editing = searchParams.get("edit") === "1";
@@ -84,15 +84,7 @@ export default function HomePage(): ReactNode {
 	}
 
 	function setEditing(next: boolean): void {
-		setSearchParams(
-			(prev) => {
-				const params = new URLSearchParams(prev);
-				if (next) params.set("edit", "1");
-				else params.delete("edit");
-				return params;
-			},
-			{ replace: true },
-		);
+		patchParams({ edit: next ? "1" : null });
 	}
 
 	function moveBlock(id: string, direction: -1 | 1): void {

@@ -7,7 +7,8 @@ import SettingRow from "@/components/pages/Settings/parts/SettingRow.tsx";
 import { useSettingsSlice, type SeedAction, type StalledAction } from "@/components/pages/Settings/utils/netSettings.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useEffect, type ReactNode } from "react";
-import { Link, useSearchParams } from "react-router";
+import useUrlParams from "@/utils/hooks/useUrlParams.ts";
+import { Link } from "react-router";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 
 const SEED_ACTION_OPTIONS: Array<{ value: SeedAction; labelKey: string }> = [
@@ -41,7 +42,7 @@ type DownloadsSettingsSheetProps = {
 export default function DownloadsSettingsSheet({ open, group, onOpenChange }: DownloadsSettingsSheetProps): ReactNode {
 	// Hooks
 	const t = useT();
-	const [, setSearchParams] = useSearchParams();
+	const [, patchParams] = useUrlParams();
 	const { value: downloads, ready: downloadsReady, patch: patchDownloads } = useSettingsSlice("downloads");
 	const { value: storage, ready: storageReady, patch: patchStorage } = useSettingsSlice("storage");
 
@@ -213,18 +214,7 @@ export default function DownloadsSettingsSheet({ open, group, onOpenChange }: Do
 								variant="outline"
 								size="sm"
 								className="rounded-full"
-								onClick={(): void => {
-									setSearchParams(
-										(prev) => {
-											const params = new URLSearchParams(prev);
-											params.delete("settings");
-											params.delete("group");
-											params.set("qb", "1");
-											return params;
-										},
-										{ replace: true },
-									);
-								}}
+								onClick={(): void => patchParams({ settings: null, group: null, qb: "1" })}
 							>
 								{t("downloads.qb.fromAppAction")}
 							</Button>
