@@ -436,9 +436,10 @@ export default function SourcesPage(): ReactNode {
 				}}
 			/>
 			<SourceSheet
+				key={sheetSource?.id ?? "closed"}
 				source={sheetSource}
 				busy={(sheetSource !== null && checkingIds.includes(sheetSource.id)) || (sheetSource !== null && busyId === sheetSource.id)}
-				testNote={sheetSource ? (testNotes[sheetSource.id] ?? null) : null}
+				health={sheetSource ? ((healthRows as Array<SourceHealthSnapshot>).find((row) => row.id === sheetSource.id) ?? null) : null}
 				onOpenChange={(open: boolean): void => {
 					if (!open) setSheetId(null);
 				}}
@@ -451,6 +452,7 @@ export default function SourcesPage(): ReactNode {
 				onEnabledChange={(enabled: boolean): void => {
 					if (sheetSource) onEnabledChange(sheetSource.id, enabled);
 				}}
+				onPrefsSaved={invalidateSources}
 			/>
 		</PageShell>
 	);

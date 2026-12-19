@@ -32,6 +32,33 @@ export type SourceHealthSnapshot = {
 	lastOk?: boolean;
 };
 
+export type SourcePrefs = {
+	pin: boolean;
+	useFor: "both" | "search" | "auto" | string;
+	lang: "any" | "en" | "es" | "ja" | string;
+	quality: string;
+	groups: Array<string>;
+	allowNsfw: boolean;
+	rateRps: number | null;
+	trustedOnly: boolean;
+	minSeeders: number;
+};
+
+export type TrySearchItem = {
+	name: string;
+	group: string;
+	quality: string;
+	size: string;
+};
+
+export type TrySearchResult = {
+	ok: boolean;
+	ms: number;
+	total: number;
+	items: Array<TrySearchItem>;
+	error?: string | null;
+};
+
 export type AvailablePlugin = {
 	id: string;
 	name: string;
@@ -191,6 +218,18 @@ export function sourcesHealth(mode: Mode): Promise<Array<SourceHealthSnapshot>> 
 	return invoke<Array<SourceHealthSnapshot>>("sources_health", { mode });
 }
 
+export function sourcesGetPrefs(id: string): Promise<SourcePrefs> {
+	return invoke<SourcePrefs>("sources_get_prefs", { id });
+}
+
+export function sourcesSetPrefs(id: string, prefs: SourcePrefs): Promise<SourcePrefs> {
+	return invoke<SourcePrefs>("sources_set_prefs", { id, prefs });
+}
+
+export function sourcesTrySearch(id: string, query: string): Promise<TrySearchResult> {
+	return invoke<TrySearchResult>("sources_try_search", { id, query });
+}
+
 export function sourcesAvailable(mode: Mode): Promise<Array<AvailablePlugin>> {
 	return invoke<Array<AvailablePlugin>>("sources_available", { mode });
 }
@@ -241,6 +280,13 @@ export function sourcesHealthOptions(mode: Mode) {
 	return queryOptions({
 		queryKey: ["sources-health", mode] as const,
 		queryFn: () => sourcesHealth(mode),
+	});
+}
+
+export function sourcesPrefsOptions(id: string) {
+	return queryOptions({
+		queryKey: ["sources-prefs", id] as const,
+		queryFn: () => sourcesGetPrefs(id),
 	});
 }
 
