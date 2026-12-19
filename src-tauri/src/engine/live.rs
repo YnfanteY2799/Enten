@@ -6,7 +6,7 @@ use std::net::Ipv6Addr;
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use parking_lot::RwLock;
 
@@ -25,6 +25,9 @@ use crate::error::IpcError;
 use crate::settings::Downloads;
 
 type Handle = Arc<ManagedTorrent>;
+
+/// How long a magnet may look for a peer that has the metadata. A dead magnet never finds one.
+const METADATA_TIMEOUT: Duration = Duration::from_secs(90);
 
 /// Identity of the merged blocklist file. A rewrite with new content changes the key.
 #[derive(Clone, PartialEq, Eq)]
@@ -169,21 +172,29 @@ impl LiveBackend {
     }
 
     pub async fn inspect(&self, src: &AddSource) -> Result<TorrentMetadata, IpcError> {
-        let _op = self.op.lock().await;
+        Ok(metadata_from_list_only(&self.resolve(src).await?))
+    }
+
+    /// Reads the metadata without starting anything. A magnet waits for peers, so this never
+    /// runs under `op`: that would hold back pause, resume and the VPN guard.
+    async fn resolve(&self, src: &AddSource) -> Result<ListOnlyResponse, IpcError> {
         let add = build_add(src)?;
-        let resp = self
-            .session()?
-            .add_torrent(
-                add,
-                Some(AddTorrentOptions {
-                    list_only: true,
-                    ..Default::default()
-                }),
-            )
+        let session = self.session()?;
+        let opts = AddTorrentOptions {
+            list_only: true,
+            ..Default::default()
+        };
+        let resp = tokio::time::timeout(METADATA_TIMEOUT, session.add_torrent(add, Some(opts)))
             .await
+            .map_err(|_| {
+                IpcError::new(
+                    "torrent_metadata",
+                    "no peer sent the torrent's file list in time",
+                )
+            })?
             .map_err(|e| IpcError::new("torrent_metadata", e.to_string()))?;
         match resp {
-            AddTorrentResponse::ListOnly(r) => Ok(metadata_from_list_only(&r)),
+            AddTorrentResponse::ListOnly(r) => Ok(r),
             // list_only returns before the add path, so these are unreachable in practice.
             _ => Err(IpcError::new(
                 "torrent_metadata",
@@ -200,8 +211,19 @@ impl LiveBackend {
         only_files: Option<Vec<usize>>,
         paused: bool,
     ) -> Result<(), IpcError> {
+        // The bytes built from a magnet carry its trackers, so the add below needs no network.
+        let (add, only_files, peers) = match src {
+            AddSource::Magnet(_) => {
+                let r = self.resolve(src).await?;
+                (
+                    AddTorrent::from_bytes(r.torrent_bytes),
+                    only_files.or(r.only_files),
+                    r.seen_peers,
+                )
+            }
+            AddSource::TorrentFile(_) => (build_add(src)?, only_files, Vec::new()),
+        };
         let _op = self.op.lock().await;
-        let add = build_add(src)?;
         let resp = self
             .session()?
             .add_torrent(
@@ -211,6 +233,7 @@ impl LiveBackend {
                     overwrite: true,
                     output_folder: Some(output.to_string_lossy().into_owned()),
                     only_files,
+                    initial_peers: Some(peers),
                     ..Default::default()
                 }),
             )
@@ -529,5 +552,26 @@ mod tests {
         let first = LiveBackend::new(a.path(), &downloads, None, None).await;
         let second = LiveBackend::new(b.path(), &downloads, None, None).await;
         assert!(first.is_open() && second.is_open());
+    }
+
+    #[tokio::test]
+    async fn a_magnet_without_peers_does_not_block_other_calls() {
+        let dir = tempfile::tempdir().unwrap();
+        let downloads: Downloads = serde_json::from_value(serde_json::json!({
+            "maxActive": 3, "seedRatio": 1.0, "seedHours": 48, "upnp": false,
+        }))
+        .unwrap();
+        let backend = LiveBackend::new(dir.path(), &downloads, None, None).await;
+        let hash = "a".repeat(40);
+        let magnet = AddSource::Magnet(format!("magnet:?xt=urn:btih:{hash}"));
+        let looking = backend.inspect(&magnet);
+        let paused = async {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            tokio::time::timeout(Duration::from_secs(2), backend.pause(&hash)).await
+        };
+        tokio::select! {
+            _ = looking => panic!("nobody seeds this hash"),
+            result = paused => assert_eq!(result.unwrap().unwrap_err().code, "not_found"),
+        }
     }
 }
