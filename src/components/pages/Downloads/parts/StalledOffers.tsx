@@ -1,7 +1,7 @@
 import { stalledKeep, stalledList, stalledSwap, type StalledOffer } from "@/api/Stalled/index.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import { formatSizeBytes, ipcMessage } from "../utils/index.ts";
-import { isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { formatSizeBytes } from "../utils/index.ts";
+import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useQueryClient } from "@tanstack/react-query";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";

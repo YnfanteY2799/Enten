@@ -190,16 +190,6 @@ export function formatSpeedMbps(bps: number): string {
 	return `${mbps.toFixed(1)} MB/s`;
 }
 
-export function ipcMessage(cause: unknown, fallback: string): string {
-	if (typeof cause === "string" && cause) return cause;
-	if (cause && typeof cause === "object" && "message" in cause) {
-		const message = (cause as { message?: unknown }).message;
-		if (typeof message === "string" && message) return message;
-	}
-	if (cause instanceof Error && cause.message) return cause.message;
-	return fallback;
-}
-
 export function formatSizeBytes(bytes: number | null | undefined): string {
 	if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return "—";
 	const units = ["B", "KiB", "MiB", "GiB", "TiB"] as const;
@@ -242,10 +232,6 @@ export function fileBadge(file: FileReport | undefined, hasReport: boolean): Saf
 	if (file.decision === "block") return "blocked";
 	if (file.decision === "deselect" || !file.selected) return "skipped";
 	return "clean";
-}
-
-export function selectedFileIndexes(report: SafetyReport): Array<number> {
-	return report.files.filter((file) => file.selected && file.decision !== "block").map((file) => file.index);
 }
 
 export function canPause(state: TorrentState): boolean {

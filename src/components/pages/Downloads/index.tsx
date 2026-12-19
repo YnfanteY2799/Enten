@@ -1,13 +1,13 @@
-import { torrentAdd, torrentInspect, torrentList, torrentPause, torrentRemove, torrentResume, torrentSetFiles, type Torrent } from "@/api/Torrents/index.ts";
+import { torrentList, torrentPause, torrentRemove, torrentResume, torrentSetFiles, type Torrent } from "@/api/Torrents/index.ts";
 import { useLayout } from "@/components/providers/MainAppProvider/utils/useLayout.ts";
 import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
 import { useSettingsSlice } from "@/components/pages/Settings/utils/netSettings.ts";
-import { safetyEvaluate, type SafetyReport } from "@/api/Safety/index.ts";
+import { addInspectedTorrent, startTorrentAdd, type PendingTorrent, type TorrentSource } from "@/utils/functions/addTorrent.ts";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTransfersStore } from "@/stores/transfersStore.ts";
 import { isTypingTarget } from "@/utils/functions/isTypingTarget.ts";
-import { isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -19,19 +19,18 @@ import {
 	canResume,
 	liveState,
 	tabCounts,
-	ipcMessage,
 	DEMO_STATS,
 	DEMO_TORRENTS,
 	filterTorrents,
 	badgeFromReport,
 	parseDownloadsTab,
 	aggregateUploadBps,
-	selectedFileIndexes,
 	aggregateDownloadBps,
 	type DownloadsTab,
 	type SafetyBadge,
 } from "./utils/index.ts";
 
+import type { SafetyReport } from "@/api/Safety/index.ts";
 import GetConfirmDialog from "@/components/pages/Search/parts/GetConfirmDialog.tsx";
 import DownloadsSettingsSheet from "./parts/DownloadsSettingsSheet.tsx";
 import DownloadDetailSheet from "./parts/DownloadDetailSheet.tsx";
@@ -46,13 +45,6 @@ import StalledOffers from "./parts/StalledOffers.tsx";
 
 type VpnGuardEvent = { up: boolean; iface: string; holding: boolean };
 type DiskGuardEvent = { freeGb: number; reserveGb: number; waiting: Array<number> };
-
-type PendingAdd = {
-	magnet?: string;
-	torrentPath?: string;
-	name: string;
-	report: SafetyReport;
-};
 
 /**
  * Downloads: mode-scoped queue, live stats, detail sheet, Add magnet / .torrent.
@@ -76,7 +68,7 @@ export default function DownloadsPage(): ReactNode {
 	const [detailError, setDetailError] = useState<string | null>(null);
 	const [addBusy, setAddBusy] = useState<boolean>(false);
 	const [addError, setAddError] = useState<string | null>(null);
-	const [pendingAdd, setPendingAdd] = useState<PendingAdd | null>(null);
+	const [pendingAdd, setPendingAdd] = useState<PendingTorrent | null>(null);
 	const [reports, setReports] = useState<Record<string, SafetyReport>>({});
 
 	// Hooks
@@ -285,7 +277,7 @@ export default function DownloadsPage(): ReactNode {
 		}
 	}
 
-	async function beginAdd(args: { magnet?: string; torrentPath?: string }): Promise<void> {
+	async function beginAdd(source: TorrentSource): Promise<void> {
 		setAddBusy(true);
 		setAddError(null);
 		try {
@@ -293,19 +285,12 @@ export default function DownloadsPage(): ReactNode {
 				setMagnetOpen(false);
 				return;
 			}
-			const metadata = await torrentInspect(args);
-			const report = await safetyEvaluate(metadata, mode);
-			applySafetyReport(report);
-			const needsConfirm =
-				report.blocked ||
-				report.warnings.length > 0 ||
-				report.files.some((file) => !file.selected || file.decision === "deselect" || file.decision === "block");
-			if (needsConfirm) {
-				setPendingAdd({ ...args, name: metadata.name, report });
+			const pending = await startTorrentAdd(source, mode, applySafetyReport);
+			if (pending) {
+				setPendingAdd(pending);
 				setMagnetOpen(false);
 				return;
 			}
-			await torrentAdd({ ...args, fileIndexes: selectedFileIndexes(report) });
 			setMagnetOpen(false);
 			refreshList();
 		} catch (cause) {
@@ -320,11 +305,7 @@ export default function DownloadsPage(): ReactNode {
 		setAddBusy(true);
 		setAddError(null);
 		try {
-			await torrentAdd({
-				magnet: pendingAdd.magnet,
-				torrentPath: pendingAdd.torrentPath,
-				fileIndexes: selectedFileIndexes(pendingAdd.report),
-			});
+			await addInspectedTorrent(pendingAdd);
 			setPendingAdd(null);
 			setMagnetOpen(false);
 			refreshList();

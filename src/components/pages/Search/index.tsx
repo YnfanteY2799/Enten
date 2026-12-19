@@ -2,14 +2,12 @@ import {
 	DEMO_HITS,
 	batchesFromKind,
 	filtersFromParams,
-	ipcMessage,
 	kindFromBatches,
 	libraryTitleKey,
 	parseSort,
 	parseSourceFilter,
 	pushRecentSearch,
 	readRecentSearches,
-	selectedFileIndexes,
 	writeFiltersToParams,
 	type GetPhase,
 	type SearchKind,
@@ -19,11 +17,11 @@ import {
 import { searchCancel, searchQuery, type SearchFilters, type SearchHit, type SearchResultsEvent } from "@/api/Search/index.ts";
 import { useLayout } from "@/components/providers/MainAppProvider/utils/useLayout.ts";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
-import { safetyEvaluate, type SafetyReport } from "@/api/Safety/index.ts";
+import { addInspectedTorrent, startTorrentAdd, type PendingTorrent } from "@/utils/functions/addTorrent.ts";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
-import { torrentAdd, torrentInspect, torrentList } from "@/api/Torrents/index.ts";
+import { torrentList } from "@/api/Torrents/index.ts";
 import SearchEmptySources from "./parts/SearchEmptySources.tsx";
-import { isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import SearchFiltersBar from "./parts/SearchFiltersBar.tsx";
 import SearchSourceChips from "./parts/SearchSourceChips.tsx";
 import GetConfirmDialog from "./parts/GetConfirmDialog.tsx";
@@ -38,7 +36,7 @@ import SearchHero from "./parts/SearchHero.tsx";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import { useSearchParams } from "react-router";
 
-type PendingGet = { hit: SearchHit; key: string; report: SafetyReport };
+type PendingGet = { hit: SearchHit; key: string; torrent: PendingTorrent };
 
 /**
  * Search: fan out to enabled sources, stream merged rows, Get → Safety → Downloads.
@@ -249,18 +247,12 @@ export default function SearchPage(): ReactNode {
 		}
 
 		try {
-			const metadata = await torrentInspect({ magnet: hit.magnet });
-			const report = await safetyEvaluate(metadata, mode);
-			const needsConfirm =
-				report.blocked ||
-				report.warnings.length > 0 ||
-				report.files.some((file) => !file.selected || file.decision === "deselect" || file.decision === "block");
-			if (needsConfirm) {
-				setPending({ hit, key, report });
+			const torrent = await startTorrentAdd({ magnet: hit.magnet }, mode);
+			if (torrent) {
+				setPending({ hit, key, torrent });
 				setGetPhases((prev) => ({ ...prev, [key]: "confirm" }));
 				return;
 			}
-			await torrentAdd({ magnet: hit.magnet, fileIndexes: selectedFileIndexes(report) });
 			setGetPhases((prev) => ({ ...prev, [key]: "queued" }));
 		} catch (cause) {
 			setGetPhases((prev) => ({ ...prev, [key]: "error" }));
@@ -270,14 +262,13 @@ export default function SearchPage(): ReactNode {
 
 	async function confirmGet(): Promise<void> {
 		if (!pending) return;
-		const { hit, key, report } = pending;
-		if (report.blocked) return;
+		const { key, torrent } = pending;
+		if (torrent.report.blocked) return;
 
 		setGetBusy(true);
 		setGetError(null);
 		try {
-			if (!hit.magnet) throw new Error(t("search.row.noMagnet"));
-			await torrentAdd({ magnet: hit.magnet, fileIndexes: selectedFileIndexes(report) });
+			await addInspectedTorrent(torrent);
 			setGetPhases((prev) => ({ ...prev, [key]: "queued" }));
 			setPending(null);
 		} catch (cause) {
@@ -355,7 +346,7 @@ export default function SearchPage(): ReactNode {
 			<GetConfirmDialog
 				open={pending !== null}
 				title={pending?.hit.title ?? ""}
-				report={pending?.report ?? null}
+				report={pending?.torrent.report ?? null}
 				busy={getBusy}
 				error={getError}
 				onOpenChange={closeConfirm}

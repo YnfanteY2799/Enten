@@ -163,6 +163,13 @@ export async function collectClientSignals(): Promise<ClientSignals> {
 	return signals;
 }
 
+/** Readable text from a rejected `invoke` (`IpcError` object, `Error`, or string), or `fallback` when there is none. */
+export function ipcMessage(cause: unknown, fallback: string): string {
+	if (typeof cause === "string" && cause) return cause;
+	if (cause && typeof cause === "object" && "message" in cause && typeof cause.message === "string" && cause.message) return cause.message;
+	return fallback;
+}
+
 export function isTauriRuntime(): boolean {
 	return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }

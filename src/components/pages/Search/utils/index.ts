@@ -1,6 +1,5 @@
 import type { SearchFilters, SearchHit } from "@/api/Search/index.ts";
 import type { NumRange, ParsedRelease } from "@/api/Parse/index.ts";
-import type { SafetyReport } from "@/api/Safety/index.ts";
 
 export type SearchPhase = "idle" | "searching" | "partial" | "done" | "error";
 export type GetPhase = "idle" | "loading" | "confirm" | "queued" | "error";
@@ -67,17 +66,6 @@ export const DEMO_HITS: Array<SearchHit> = [
 	},
 ];
 
-export function ipcMessage(cause: unknown, fallback: string): string {
-	if (typeof cause === "string" && cause) return cause;
-
-	if (cause && typeof cause === "object" && "message" in cause) {
-		const message = (cause as { message?: unknown }).message;
-		if (typeof message === "string" && message) return message;
-	}
-
-	return cause instanceof Error && cause.message ? cause.message : fallback;
-}
-
 export function formatSizeBytes(bytes: number | null): string {
 	if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return "—";
 	const units = ["B", "KiB", "MiB", "GiB", "TiB"] as const;
@@ -96,10 +84,6 @@ export function hitKey(hit: SearchHit, index: number): string {
 }
 
 /** Indexes Safety keeps selected (allow / warn / deselect-as-selected). */
-export function selectedFileIndexes(report: SafetyReport): Array<number> {
-	return report.files.filter((file) => file.selected && file.decision !== "block").map((file) => file.index);
-}
-
 /** Drawer filters only — kind tabs own `batches`. */
 export function filtersActive(filters: SearchFilters): boolean {
 	return (
