@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 
 /** Only the keys the Network + Downloads panes edit; the backend owns the rest of each object. */
 export type SeedAction = "pause" | "remove";
+export type StalledAction = "offer" | "auto" | "off";
 export type PowerAction = "none" | "throttle" | "pause";
 export type ProxyKind = "none" | "socks5" | "http";
 
@@ -16,6 +17,8 @@ export type DownloadsPrefs = {
 	guardAutoResume: boolean;
 	guardBlockStart: boolean;
 	bindInterface: string | null;
+	stalledAfterMin: number;
+	stalledAction: StalledAction;
 };
 
 export type StoragePrefs = { reserveGb: number; preflight: boolean; alertBelowGb: number; pauseWhenLow: boolean };
@@ -93,6 +96,8 @@ const SLICE_DEFAULTS: SliceMap = {
 		bindInterface: null,
 		guardAutoResume: true,
 		guardBlockStart: true,
+		stalledAfterMin: 30,
+		stalledAction: "offer",
 	},
 };
 

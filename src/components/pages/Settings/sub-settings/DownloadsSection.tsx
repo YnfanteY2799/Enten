@@ -1,4 +1,4 @@
-import { useSettingsSlice, type SeedAction } from "../utils/netSettings.ts";
+import { useSettingsSlice, type SeedAction, type StalledAction } from "../utils/netSettings.ts";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import SettingGroupTitle from "../parts/SettingGroupTitle.tsx";
@@ -14,6 +14,12 @@ type DownloadsSectionProps = { title: string; mark: string };
 const SEED_ACTION_OPTIONS: Array<{ value: SeedAction; labelKey: string }> = [
 	{ value: "pause", labelKey: "settings.downloads.seedAction.pause" },
 	{ value: "remove", labelKey: "settings.downloads.seedAction.remove" },
+];
+
+const STALLED_ACTION_OPTIONS: Array<{ value: StalledAction; labelKey: string }> = [
+	{ value: "offer", labelKey: "settings.downloads.stalledAction.offer" },
+	{ value: "auto", labelKey: "settings.downloads.stalledAction.auto" },
+	{ value: "off", labelKey: "settings.downloads.stalledAction.off" },
 ];
 
 /**
@@ -86,6 +92,31 @@ export default function DownloadsSection({ title, mark }: DownloadsSectionProps)
 					checked={downloads.stopWhenDone}
 					ariaLabel={t("settings.downloads.stopWhenDone")}
 					onCheckedChange={(next): void => patchDownloads({ stopWhenDone: next })}
+				/>
+			</SettingRow>
+
+			<SettingGroupTitle>{t("settings.downloads.group.stalled")}</SettingGroupTitle>
+
+			<SettingRow title={t("settings.downloads.stalledAfter")} hint={t("settings.downloads.stalledAfterHint")}>
+				<NumberStepper
+					min={5}
+					max={720}
+					step={5}
+					unit="min"
+					disabled={!downloadsReady}
+					value={downloads.stalledAfterMin}
+					ariaLabel={t("settings.downloads.stalledAfter")}
+					onChange={(stalledAfterMin): void => patchDownloads({ stalledAfterMin })}
+				/>
+			</SettingRow>
+
+			<SettingRow title={t("settings.downloads.stalledAction")} hint={t("settings.downloads.stalledActionHint")}>
+				<Segmented
+					aria-label={t("settings.downloads.stalledAction")}
+					value={downloads.stalledAction}
+					disabled={!downloadsReady}
+					onValueChange={(next): void => patchDownloads({ stalledAction: next })}
+					options={STALLED_ACTION_OPTIONS.map(({ value, labelKey }) => ({ value, label: t(labelKey) }))}
 				/>
 			</SettingRow>
 
