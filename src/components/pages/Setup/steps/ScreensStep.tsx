@@ -1,8 +1,7 @@
 import { SETUP_SCREENS_DEFAULTS, readSetupDraft, writeSetupDraft } from "@/components/pages/Setup/utils/setup.ts";
 import { readMode, fetchSettings, syncSettingsPatch } from "@/utils/uiPrefs.ts";
-import SettingRow from "@/components/ui/settings/SettingRow.tsx";
-import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
-import Switch from "@/components/ui/animated/form/switch/index.tsx";
+import SegmentedRow from "@/components/ui/settings/SegmentedRow.tsx";
+import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
 import { useEffect, useState, type ReactNode } from "react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
@@ -118,76 +117,67 @@ export default function ScreensStep(): ReactNode {
 			</div>
 
 			<div className="rounded-2xl border border-border/70 bg-foreground/2.5 px-4">
-				<SettingRow title={t("setup.screens.blur")} hint={t("setup.screens.blurHint")}>
-					<Segmented
-						size="sm"
-						disabled={!ready}
-						value={screens.blurLevel}
-						aria-label={t("setup.screens.blur")}
-						onValueChange={(next): void => persist({ blurLevel: next })}
-						options={[
-							{ value: "small", label: t("setup.screens.blur.small") },
-							{ value: "medium", label: t("setup.screens.blur.medium") },
-							{ value: "high", label: t("setup.screens.blur.high") },
-						]}
-					/>
-				</SettingRow>
+				<SegmentedRow
+					title={t("setup.screens.blur")}
+					hint={t("setup.screens.blurHint")}
+					disabled={!ready}
+					value={screens.blurLevel}
+					onChange={(next): void => persist({ blurLevel: next })}
+					options={[
+						{ value: "small", label: t("setup.screens.blur.small") },
+						{ value: "medium", label: t("setup.screens.blur.medium") },
+						{ value: "high", label: t("setup.screens.blur.high") },
+					]}
+				/>
 
-				<SettingRow title={t("setup.screens.library")} hint={t("setup.screens.libraryHint")}>
-					<Segmented
-						size="sm"
-						disabled={!ready}
-						value={screens.libraryView}
-						aria-label={t("setup.screens.library")}
-						onValueChange={(next): void => persist({ libraryView: next })}
-						options={[
-							{ value: "grid", label: t("setup.screens.library.grid") },
-							{ value: "list", label: t("setup.screens.library.list") },
-							{ value: "compact", label: t("setup.screens.library.compact") },
-						]}
-					/>
-				</SettingRow>
+				<SegmentedRow
+					title={t("setup.screens.library")}
+					hint={t("setup.screens.libraryHint")}
+					disabled={!ready}
+					value={screens.libraryView}
+					onChange={(next): void => persist({ libraryView: next })}
+					options={[
+						{ value: "grid", label: t("setup.screens.library.grid") },
+						{ value: "list", label: t("setup.screens.library.list") },
+						{ value: "compact", label: t("setup.screens.library.compact") },
+					]}
+				/>
 
-				<SettingRow title={t("setup.screens.card")} hint={t("setup.screens.cardHint")}>
-					<Segmented
-						size="sm"
-						disabled={!ready}
-						value={screens.cardStyle}
-						aria-label={t("setup.screens.card")}
-						onValueChange={(next): void => persist({ cardStyle: next })}
-						options={[
-							{ value: "info", label: t("setup.screens.card.info") },
-							{ value: "spine", label: t("setup.screens.card.spine") },
-							{ value: "banner", label: t("setup.screens.card.banner") },
-							{ value: "poster", label: t("setup.screens.card.poster") },
-							{ value: "minimal", label: t("setup.screens.card.minimal") },
-						]}
-					/>
-				</SettingRow>
+				<SegmentedRow
+					title={t("setup.screens.card")}
+					hint={t("setup.screens.cardHint")}
+					disabled={!ready}
+					value={screens.cardStyle}
+					onChange={(next): void => persist({ cardStyle: next })}
+					options={[
+						{ value: "info", label: t("setup.screens.card.info") },
+						{ value: "spine", label: t("setup.screens.card.spine") },
+						{ value: "banner", label: t("setup.screens.card.banner") },
+						{ value: "poster", label: t("setup.screens.card.poster") },
+						{ value: "minimal", label: t("setup.screens.card.minimal") },
+					]}
+				/>
 
-				<SettingRow title={t("setup.screens.following")} hint={t("setup.screens.followingHint")}>
-					<Segmented
-						size="sm"
-						disabled={!ready}
-						value={screens.followingView}
-						aria-label={t("setup.screens.following")}
-						onValueChange={(next): void => persist({ followingView: next })}
-						options={[
-							{ value: "upcoming", label: t("setup.screens.following.upcoming") },
-							{ value: "week", label: t("setup.screens.following.week") },
-							{ value: "month", label: t("setup.screens.following.month") },
-						]}
-					/>
-				</SettingRow>
+				<SegmentedRow
+					title={t("setup.screens.following")}
+					hint={t("setup.screens.followingHint")}
+					disabled={!ready}
+					value={screens.followingView}
+					onChange={(next): void => persist({ followingView: next })}
+					options={[
+						{ value: "upcoming", label: t("setup.screens.following.upcoming") },
+						{ value: "week", label: t("setup.screens.following.week") },
+						{ value: "month", label: t("setup.screens.following.month") },
+					]}
+				/>
 
-				<SettingRow title={t("setup.screens.sync")} hint={t("setup.screens.syncHint")}>
-					<Switch
-						disabled={!ready}
-						checked={screens.syncAniList}
-						ariaLabel={t("setup.screens.sync")}
-						onCheckedChange={(next): void => persist({ syncAniList: next })}
-					/>
-				</SettingRow>
+				<SwitchRow
+					title={t("setup.screens.sync")}
+					hint={t("setup.screens.syncHint")}
+					disabled={!ready}
+					checked={screens.syncAniList}
+					onChange={(next): void => persist({ syncAniList: next })}
+				/>
 			</div>
 
 			<p className="text-[12.5px] leading-relaxed text-muted-foreground">{t("setup.screens.note")}</p>

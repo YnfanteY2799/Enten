@@ -1,8 +1,7 @@
 import { readSetupDraft, writeSetupDraft, SETUP_WATCHING_DEFAULTS } from "@/components/pages/Setup/utils/setup.ts";
-import SettingRow from "@/components/ui/settings/SettingRow.tsx";
-import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
+import SegmentedRow from "@/components/ui/settings/SegmentedRow.tsx";
+import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
 import { fetchSettings, syncSettingsPatch } from "@/utils/uiPrefs.ts";
-import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { useEffect, useState, type ReactNode } from "react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
@@ -91,62 +90,55 @@ export default function WatchingSafetyStep(): ReactNode {
 			</div>
 
 			<div className="rounded-2xl border border-border/70 bg-foreground/2.5 px-4">
-				<SettingRow title={t("setup.watching.stream")} hint={t("setup.watching.streamHint")}>
-					<Switch
-						disabled={!ready}
-						ariaLabel={t("setup.watching.stream")}
-						checked={watching.streamWhileDownloading}
-						onCheckedChange={(next): void => persist({ streamWhileDownloading: next })}
-					/>
-				</SettingRow>
+				<SwitchRow
+					title={t("setup.watching.stream")}
+					hint={t("setup.watching.streamHint")}
+					disabled={!ready}
+					checked={watching.streamWhileDownloading}
+					onChange={(next): void => persist({ streamWhileDownloading: next })}
+				/>
 
-				<SettingRow title={t("setup.watching.streamSafety")} hint={t("setup.watching.streamSafetyHint")}>
-					<Segmented
-						size="sm"
-						disabled={!ready}
-						value={watching.streamSafety}
-						aria-label={t("setup.watching.streamSafety")}
-						onValueChange={(next): void => persist({ streamSafety: next })}
-						options={[
-							{ value: "strict", label: t("setup.watching.streamSafety.strict") },
-							{ value: "balanced", label: t("setup.watching.streamSafety.balanced") },
-						]}
-					/>
-				</SettingRow>
+				<SegmentedRow
+					title={t("setup.watching.streamSafety")}
+					hint={t("setup.watching.streamSafetyHint")}
+					disabled={!ready}
+					value={watching.streamSafety}
+					onChange={(next): void => persist({ streamSafety: next })}
+					options={[
+						{ value: "strict", label: t("setup.watching.streamSafety.strict") },
+						{ value: "balanced", label: t("setup.watching.streamSafety.balanced") },
+					]}
+				/>
 
-				<SettingRow title={t("setup.watching.scan")} hint={t("setup.watching.scanHint")}>
-					<Switch
-						disabled={!ready}
-						checked={watching.scanEnabled}
-						ariaLabel={t("setup.watching.scan")}
-						onCheckedChange={(next): void => persist({ scanEnabled: next })}
-					/>
-				</SettingRow>
+				<SwitchRow
+					title={t("setup.watching.scan")}
+					hint={t("setup.watching.scanHint")}
+					disabled={!ready}
+					checked={watching.scanEnabled}
+					onChange={(next): void => persist({ scanEnabled: next })}
+				/>
 
-				<SettingRow title={t("setup.watching.party")} hint={t("setup.watching.partyHint")}>
-					<Switch
-						disabled={!ready}
-						checked={watching.partyEnabled}
-						ariaLabel={t("setup.watching.party")}
-						onCheckedChange={(next): void => persist({ partyEnabled: next })}
-					/>
-				</SettingRow>
+				<SwitchRow
+					title={t("setup.watching.party")}
+					hint={t("setup.watching.partyHint")}
+					disabled={!ready}
+					checked={watching.partyEnabled}
+					onChange={(next): void => persist({ partyEnabled: next })}
+				/>
 
 				{watching.partyEnabled && (
-					<SettingRow title={t("setup.watching.network")} hint={t("setup.watching.networkHint")}>
-						<Segmented
-							size="sm"
-							disabled={!ready}
-							value={watching.partyNetwork}
-							aria-label={t("setup.watching.network")}
-							onValueChange={(next): void => persist({ partyNetwork: next })}
-							options={[
-								{ value: "lan", label: t("setup.watching.network.lan") },
-								{ value: "internet", label: t("setup.watching.network.internet") },
-								{ value: "both", label: t("setup.watching.network.both") },
-							]}
-						/>
-					</SettingRow>
+					<SegmentedRow
+						title={t("setup.watching.network")}
+						hint={t("setup.watching.networkHint")}
+						disabled={!ready}
+						value={watching.partyNetwork}
+						onChange={(next): void => persist({ partyNetwork: next })}
+						options={[
+							{ value: "lan", label: t("setup.watching.network.lan") },
+							{ value: "internet", label: t("setup.watching.network.internet") },
+							{ value: "both", label: t("setup.watching.network.both") },
+						]}
+					/>
 				)}
 			</div>
 
