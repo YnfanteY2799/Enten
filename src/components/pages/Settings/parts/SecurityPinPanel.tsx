@@ -1,141 +1,113 @@
 import { DEFAULT_LOCK_FLAGS, type LockStatus, type PinFlow } from "../utils/securitySettings.ts";
 import { lockChange, lockDisable, lockSetPin } from "@/api/Lock/index.ts";
+import NewPinPad from "@/components/session/parts/NewPinPad.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import PinPad from "@/components/session/parts/PinPad.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { useRef, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
-type SecurityPinPanelProps = { flow: PinFlow; onFlow: (flow: PinFlow) => void; onStatus: (status: LockStatus) => void };
-type ActivePinFlow = Exclude<PinFlow, "off">;
-
-const PAD_COPY: Record<ActivePinFlow, { labelKey: string; hintKey: string; wrongKey: string }> = {
-	"enable-confirm": { labelKey: "settings.security.pinConfirm", hintKey: "settings.security.pinConfirmHint", wrongKey: "settings.security.pinMismatch" },
-	"change-confirm": { labelKey: "settings.security.pinConfirm", hintKey: "settings.security.pinConfirmHint", wrongKey: "settings.security.pinMismatch" },
-	"enable-enter": { labelKey: "settings.security.pinEnter", hintKey: "settings.security.pinEnterHint", wrongKey: "settings.security.pinMismatch" },
-	"change-enter": { labelKey: "settings.security.pinNew", hintKey: "settings.security.pinNewHint", wrongKey: "settings.security.pinMismatch" },
-	"change-old": { labelKey: "settings.security.pinCurrent", hintKey: "settings.security.pinCurrentHint", wrongKey: "session.lock.wrong" },
-	disable: { labelKey: "settings.security.pinDisable", hintKey: "settings.security.pinDisableHint", wrongKey: "session.lock.wrong" },
-};
+type SecurityPinPanelProps = { flow: Exclude<PinFlow, "off">; onClose: () => void; onStatus: (status: LockStatus) => void };
 
 /**
  * Inline PIN pad for enable / disable / change in Settings → Security.
- * Parent owns which flow is open; this panel owns the pending digits.
+ * Parent owns which flow is open; this panel owns the pending digits. Unmount it to cancel.
+ *
+ * @example
+ * ```tsx
+ * {flow !== "off" && <SecurityPinPanel key={flow} flow={flow} onClose={close} onStatus={applyStatus} />}
+ * ```
  */
-export default function SecurityPinPanel({ flow, onFlow, onStatus }: SecurityPinPanelProps): ReactNode {
-	// Refs
-	const pendingPinRef = useRef<string>("");
+export default function SecurityPinPanel({ flow, onClose, onStatus }: SecurityPinPanelProps): ReactNode {
+	// State
+	const [oldPin, setOldPin] = useState<string | null>(null);
 
 	// Hooks
 	const t = useT();
 
-	// Functions
-	function restart(next: PinFlow): void {
-		onFlow(next);
-	}
-
-	function cancel(): void {
-		pendingPinRef.current = "";
-		restart("off");
-	}
-
-	async function onEnableEnter(pin: string): Promise<boolean> {
-		pendingPinRef.current = pin;
-		restart("enable-confirm");
-		return true;
-	}
-
-	async function onEnableConfirm(pin: string): Promise<boolean> {
-		if (pin !== pendingPinRef.current) {
-			window.setTimeout((): void => {
-				pendingPinRef.current = "";
-				restart("enable-enter");
-			}, 700);
-			return false;
-		}
-		if (!isTauriRuntime()) {
-			onStatus({ enabled: true, locked: false, waitS: 0, flags: DEFAULT_LOCK_FLAGS });
-			cancel();
-			return true;
-		}
-		try {
-			const status = await lockSetPin(pin);
-			onStatus(status);
-			cancel();
-			return true;
-		} catch {
-			return false;
-		}
-	}
-
-	async function onDisable(pin: string): Promise<boolean> {
-		if (!isTauriRuntime()) {
-			onStatus({ enabled: false, locked: false, waitS: 0, flags: DEFAULT_LOCK_FLAGS });
-			cancel();
-			return true;
-		}
-		try {
-			const status = await lockDisable(pin);
-			onStatus(status);
-			cancel();
-			return true;
-		} catch {
-			return false;
-		}
-	}
-
-	async function onChangeOld(pin: string): Promise<boolean> {
-		pendingPinRef.current = pin;
-		restart("change-enter");
-		return true;
-	}
-
-	async function onChangeEnter(pin: string): Promise<boolean> {
-		pendingPinRef.current = `${pendingPinRef.current}|${pin}`;
-		restart("change-confirm");
-		return true;
-	}
-
-	async function onChangeConfirm(pin: string): Promise<boolean> {
-		const [old, next] = pendingPinRef.current.split("|");
-		if (!old || !next || pin !== next) {
-			window.setTimeout((): void => {
-				pendingPinRef.current = "";
-				restart("change-old");
-			}, 700);
-			return false;
-		}
-		if (!isTauriRuntime()) {
-			cancel();
-			return true;
-		}
-		try {
-			const status = await lockChange(old, next);
-			onStatus(status);
-			cancel();
-			return true;
-		} catch {
-			return false;
-		}
-	}
-
 	// Constants
-	if (flow === "off") return null;
+	const confirmCopy = { label: t("settings.security.pinConfirm"), hint: t("settings.security.pinConfirmHint") };
 
-	const copy = PAD_COPY[flow];
-	const onDone: Record<ActivePinFlow, (pin: string) => Promise<boolean>> = {
-		disable: onDisable,
-		"change-old": onChangeOld,
-		"change-enter": onChangeEnter,
-		"enable-enter": onEnableEnter,
-		"change-confirm": onChangeConfirm,
-		"enable-confirm": onEnableConfirm,
-	};
+	// Functions
+	/** Run one lock call and close on success. `preview` is the result shown in the browser, where there is no backend. */
+	async function submit(request: () => Promise<LockStatus>, preview: LockStatus | null): Promise<boolean> {
+		try {
+			const status = isTauriRuntime() ? await request() : preview;
+			if (status) onStatus(status);
+			onClose();
+			return true;
+		} catch {
+			return false;
+		}
+	}
+
+	function onEnable(pin: string): Promise<boolean> {
+		return submit(() => lockSetPin(pin), { enabled: true, locked: false, waitS: 0, flags: DEFAULT_LOCK_FLAGS });
+	}
+
+	function onDisable(pin: string): Promise<boolean> {
+		return submit(() => lockDisable(pin), { enabled: false, locked: false, waitS: 0, flags: DEFAULT_LOCK_FLAGS });
+	}
+
+	function onOldPin(pin: string): boolean {
+		setOldPin(pin);
+		return true;
+	}
+
+	function onChange(old: string, pin: string): Promise<boolean> {
+		return submit(() => lockChange(old, pin), null);
+	}
+
+	function renderPad(): ReactNode {
+		if (flow === "enable") {
+			return (
+				<NewPinPad
+					size="sm"
+					onMatch={onEnable}
+					confirm={confirmCopy}
+					wrongLabel={t("settings.security.pinMismatch")}
+					enter={{ label: t("settings.security.pinEnter"), hint: t("settings.security.pinEnterHint") }}
+				/>
+			);
+		}
+		if (flow === "disable") {
+			return (
+				<PinPad
+					size="sm"
+					onDone={onDisable}
+					wrongLabel={t("session.lock.wrong")}
+					label={t("settings.security.pinDisable")}
+					hint={t("settings.security.pinDisableHint")}
+				/>
+			);
+		}
+		if (oldPin === null) {
+			return (
+				<PinPad
+					size="sm"
+					onDone={onOldPin}
+					wrongLabel={t("session.lock.wrong")}
+					label={t("settings.security.pinCurrent")}
+					hint={t("settings.security.pinCurrentHint")}
+				/>
+			);
+		}
+		return (
+			<NewPinPad
+				size="sm"
+				confirm={confirmCopy}
+				onMismatch={(): void => setOldPin(null)}
+				wrongLabel={t("settings.security.pinMismatch")}
+				onMatch={(pin): Promise<boolean> => onChange(oldPin, pin)}
+				enter={{ label: t("settings.security.pinNew"), hint: t("settings.security.pinNewHint") }}
+			/>
+		);
+	}
 
 	return (
 		<div className="flex flex-col items-center gap-3 border-b border-border/50 py-4">
-			<PinPad key={flow} size="sm" label={t(copy.labelKey)} hint={t(copy.hintKey)} wrongLabel={t(copy.wrongKey)} onDone={onDone[flow]} />
-			<Button type="button" size="sm" variant="ghost" onClick={cancel}>
+			{renderPad()}
+			<Button type="button" size="sm" variant="ghost" onClick={onClose}>
 				{t("settings.security.cancelPin")}
 			</Button>
 		</div>

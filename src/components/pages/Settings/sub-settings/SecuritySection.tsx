@@ -129,7 +129,7 @@ export default function SecuritySection({ title }: SecuritySectionProps): ReactN
 					value={method}
 					disabled={!ready || lockBusy}
 					onChange={(next): void => {
-						if (next === "pin" && !enabled) setFlow("enable-enter");
+						if (next === "pin" && !enabled) setFlow("enable");
 						if (next === "off" && enabled) setFlow("disable");
 					}}
 					options={[
@@ -145,7 +145,7 @@ export default function SecuritySection({ title }: SecuritySectionProps): ReactN
 						},
 					]}
 				/>
-				<SecurityPinPanel flow={flow} onFlow={setFlow} onStatus={applyStatus} />
+				{flow !== "off" && <SecurityPinPanel key={flow} flow={flow} onClose={(): void => setFlow("off")} onStatus={applyStatus} />}
 			</SecurityBand>
 
 			<SecurityBand title={t("settings.security.groupAuto")} mark="自動">
@@ -183,7 +183,7 @@ export default function SecuritySection({ title }: SecuritySectionProps): ReactN
 				lockBusy={lockBusy}
 				onPasskey={(next): void => patchFlags({ passkey: next })}
 				onLockNow={(): void => void lockNow()}
-				onChangePin={(): void => setFlow("change-old")}
+				onChangePin={(): void => setFlow("change")}
 			/>
 
 			<SecurityBand title={t("settings.security.groupPrivacy")} mark="秘密">

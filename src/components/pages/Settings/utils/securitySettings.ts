@@ -1,6 +1,6 @@
 import type { AutoLock, LockFlags, LockStatus } from "@/api/Lock/index.ts";
 
-export type PinFlow = "off" | "enable-enter" | "enable-confirm" | "disable" | "change-old" | "change-enter" | "change-confirm";
+export type PinFlow = "off" | "enable" | "disable" | "change";
 
 export const DEFAULT_LOCK_FLAGS: LockFlags = {
 	autoLock: "5",
