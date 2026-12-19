@@ -87,3 +87,11 @@ export function idFromPath(pathname: string): string {
 	if (!part || part.length === 0) return "home";
 	return part.toLowerCase();
 }
+
+/** Window event that opens the shell command palette. Single source of truth for its name. */
+export const OPEN_PALETTE_EVENT = "enten:palette";
+
+export function openCommandPalette(): void {
+	if (typeof window === "undefined") return;
+	window.dispatchEvent(new CustomEvent(OPEN_PALETTE_EVENT));
+}
