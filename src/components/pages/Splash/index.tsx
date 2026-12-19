@@ -1,7 +1,7 @@
 import Ink, { type InkColor, type InkHandle } from "@/components/ui/animated/backgrounds/ink/Ink.tsx";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { startIdlePaintingLoop, type HomageState } from "./utils/idlePaintings.ts";
-import { resolvePostSplashRoute } from "@/components/pages/Setup/utils/setup.ts";
+import { resolvePostSplashRoute } from "@/utils/uiPrefs.ts";
 import EntenIcon from "@/components/ui/animated/Icons/Brand/EntenIcon.tsx";
 import { useNavigate, useSearchParams } from "react-router";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";

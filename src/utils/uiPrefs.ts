@@ -119,5 +119,48 @@ export async function fetchSettings(): Promise<SettingsSnapshot | null> {
 	}
 }
 
+/**
+ * UI gate for Splash / Home. `enten.ui.setupDone` is the source of truth so
+ * Splash and HomeRoute never disagree (Tauri-only true + local false used to loop).
+ */
+export function readSetupDone(): boolean {
+	return readUiPrefs().setupDone === true;
+}
+
+/** Persist to `enten.ui` and Rust settings together. */
+export function writeSetupDone(done: boolean): void {
+	writeUiPrefs({ setupDone: done });
+	syncSettingsPatch({ setupDone: done });
+}
+
+/**
+ * If localStorage never recorded `setupDone`, copy it from Tauri once.
+ * An explicit local `false` (dev reset) wins and is also pushed to settings.
+ */
+export async function hydrateSetupDone(): Promise<void> {
+	const bag = readUiPrefs();
+	const hasLocal = "setupDone" in bag;
+
+	try {
+		const settings = await settingsGet();
+		if (!hasLocal) {
+			writeSetupDone(settings.setupDone === true);
+			return;
+		}
+		if (bag.setupDone === false && settings.setupDone === true) {
+			// Dev reset: keep local false and realign the backend so Splash/Home stay in sync.
+			syncSettingsPatch({ setupDone: false });
+		}
+	} catch {
+		/* browser / no backend — localStorage alone is fine */
+	}
+}
+
+/** Next route after Splash: Home only when setup is finished. */
+export async function resolvePostSplashRoute(): Promise<"/Setup" | "/"> {
+	await hydrateSetupDone();
+	return readSetupDone() ? "/" : "/Setup";
+}
+
 // Re-Exports
 export type { SettingsSnapshot };

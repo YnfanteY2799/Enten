@@ -1,4 +1,4 @@
-import { readSetupDone } from "@/components/pages/Setup/utils/setup.ts";
+import { readSetupDone } from "@/utils/uiPrefs.ts";
 import HomePage from "@/components/pages/Home/index.tsx";
 import { Navigate } from "react-router";
 
