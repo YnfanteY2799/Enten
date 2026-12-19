@@ -5,7 +5,7 @@ import { useState, type ReactNode } from "react";
 
 import { FIELD_CLASS } from "@/utils/consts/classes.ts";
 
-type NumberStepperProps = {
+export type NumberStepperProps = {
 	min: number;
 	max: number;
 	step: number;
