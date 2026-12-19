@@ -44,7 +44,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `repos_list` | none | `Repo[]` | 03 |
 | `repos_add` | `{ url: string; confirmUnsigned?: boolean }` (built). F85 adds the trust tick on the UI side: the UI calls `repos_preview` first and only calls `repos_add` after the user ticks trust; no extra arg is needed | `Repo` | 03 |
 | `repos_remove` | `{ url: string }` | `{ ok: true }` | 03 |
-| `repos_refresh` | `{ url?: string }` | `Repo[]` | 03 |
+| `repos_refresh` | `{ url?: string }` | `Repo[]` (every repository is tried; the first failure is returned as the error) | 03 |
 | `sources_list` | `{ mode?: Mode }` | `Source[]` | 03 |
 | `sources_add_feed` | `{ url: string; type: "rss" \| "torznab"; apiKey?: string; mode: Mode }` | `Source` | 03 |
 | `sources_import_manifest` | `{ path: string; mode?: Mode }` | `Source` | 03 |

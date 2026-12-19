@@ -68,10 +68,11 @@ export default function ReposTab({ repos, onChanged }: ReposTabProps): ReactNode
 		setError(null);
 		try {
 			await reposRefresh();
-			onChanged();
 		} catch (cause) {
 			setError(ipcMessage(cause, t("sources.repos.refreshError")));
 		} finally {
+			// One repository failing does not stop the others from updating.
+			onChanged();
 			setBusy(null);
 		}
 	}

@@ -941,6 +941,7 @@ impl SourceEngine {
 
     pub async fn refresh_repos(&self, db: &Db, url: Option<&str>) -> Result<Vec<Repo>, IpcError> {
         let repos = persist::list_repos(db).await?;
+        let mut failed = None;
         for repo in repos
             .iter()
             .filter(|r| url.map(|u| u == r.url).unwrap_or(true))
@@ -948,8 +949,18 @@ impl SourceEngine {
             if repo.local {
                 continue;
             }
-            // Failures on one repo should not abort the rest; caller still gets the current list.
-            let _ = repo::refresh_remote_url(&self.http, db, &repo.url).await;
+            // A failure must not stop the rest, but it is reported once they are done: it can be
+            // a changed signing key.
+            if let Err(e) = repo::refresh_remote_url(&self.http, db, &repo.url).await {
+                tracing::warn!(repo = %repo.name, error = %e.message, "refreshing a repository failed");
+                failed.get_or_insert(IpcError {
+                    message: format!("{}: {}", repo.name, e.message),
+                    ..e
+                });
+            }
+        }
+        if let Some(e) = failed {
+            return Err(e);
         }
         persist::list_repos(db).await
     }
