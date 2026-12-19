@@ -2,15 +2,18 @@ import { clamp, lerp } from "@/components/ui/animated/backgrounds/asciiEnten/uti
 
 /** The part of the swim state the drawing reads. `KoiSim` carries these fields, so the sim itself is passed in. */
 export type KoiWave = {
-	/** Tail-root amplitude, in drawing units. */
+	/** Sideways reach of the tail tip, in drawing units. */
 	amp: number;
 	/** Tail-beat phase, radians. */
 	phase: number;
-	/** C-shaped bend into a turn, -1 to 1. Positive curls toward the koi's right (+y). */
-	bend: number;
+	/** How hard the spine is curled at `CURVE_NODES` points, nose to tail tip, in radians per drawing unit. Positive curls toward the koi's right (+y). */
+	curve: Float64Array;
 	/** Pectoral fan, 0 tucked to 1 spread, for the right (+y) and left fin. */
 	pecR: number;
 	pecL: number;
+	/** How far each pectoral is dipped, 0 flat to 1. A dipped fin looks shorter from above. */
+	dipR: number;
+	dipL: number;
 	/** Pelvic fan, 0 to 1. */
 	pel: number;
 };
@@ -43,13 +46,10 @@ export const KOI_VIEW = { x: -74, y: -34, w: 148, h: 68 } as const;
 export const KOI_LENGTH = 120;
 
 const NOSE = 50;
-const BODY = 86;
-/** Body wavelengths along the length: just over one wave from nose to tail tip, the carangiform look. */
-const WAVE_LEN = 0.75;
-/** Envelope exponent: the head barely moves and the wave grows toward the tail. */
-const STIFFNESS = 1.7;
-/** Tail-root sideways shift at full bend, in units. */
-const BEND_UNITS = 15;
+/** Body wavelengths along the length: about one wave from nose to tail tip. */
+const WAVE_LEN = 0.95;
+/** Points along the body that carry the turn. See `KoiWave.curve`. */
+export const CURVE_NODES = 8;
 const DEG = 180 / Math.PI;
 
 /** Half-widths along the body, nose to tail root: a blunt snout, the widest point just behind the gills, then one long taper that ends as a wedge inside the tail fin. */
@@ -82,7 +82,6 @@ const DORSAL: ReadonlyArray<[number, number]> = [
 	[-12, 2.9],
 	[-19, 1.6],
 ];
-const DORSAL_LAG = 0.8;
 /** Body x and half-width of the highlight. */
 const GLOSS: ReadonlyArray<[number, number]> = [
 	[42, 0.8],
@@ -143,30 +142,81 @@ const SCALES = scaleRows();
 const SAMPLE_FROM = 54;
 const SAMPLE_STEP = 4;
 const SAMPLES = 33;
+/** The sample at x 2, the middle of the koi. The sim moves and turns this point, so the spine is built outward from it. */
+const ANCHOR = 13;
+/** Samples up to this one (x 30) are skull. They share one angle, because a head does not bend. */
+const SKULL = 6;
 /** Behind this x the spine is tail fin, not muscle. It trails the beat more the further back it goes, like a flexible fin does. */
 const FIN_FROM = -36;
 const FIN_LAG = 0.01;
-const lat = new Float64Array(SAMPLES);
-const slope = new Float64Array(SAMPLES);
+/** Wave phase at the tail tip, and at the dorsal. Fins react to the sweep where they sit. */
+const TIP_PHASE = (2 * Math.PI) / WAVE_LEN + 0.36;
+const DORSAL_PHASE = (2 * Math.PI * 0.42) / WAVE_LEN;
+/** A tail reach that counts as a full stroke, in units. */
+const FULL_STROKE = 12;
 
-/** Sideways offset of the spine at body x. Pure, so lag reads (fins, tail) just ask for an older phase. */
-export function lateral(wave: KoiWave, x: number, lag = 0): number {
-	const s = clamp((NOSE - x) / BODY, 0, 1);
-	// How far past the tail root, in body lengths. Out there the sweep grows in a straight line and the wave travels slower,
-	// because a curve as tight as the body's would fold the wide tail lobes over themselves.
-	const fin = Math.max(0, (NOSE - x) / BODY - 1);
-	const envelope = 0.05 + 0.95 * s ** STIFFNESS + fin * 0.7;
-	const travel = (2 * Math.PI * (s + fin * 0.5) * (BODY / KOI_LENGTH)) / WAVE_LEN;
-	return wave.amp * envelope * Math.sin(wave.phase - lag - travel) + wave.bend * BEND_UNITS * (s * s + fin * 1.3);
+const angle = new Float64Array(SAMPLES);
+const spineX = new Float64Array(SAMPLES);
+const spineY = new Float64Array(SAMPLES);
+const cosA = new Float64Array(SAMPLES);
+const sinA = new Float64Array(SAMPLES);
+
+/**
+ * Sideways offset of the swimming wave at body x, on a straight spine.
+ *
+ * Why this envelope: it is the one measured on carp. The snout sways a little, the shoulders stay almost still, and the reach grows
+ * toward the tail. A wave that is strong at mid-body reads as an eel.
+ */
+function waveAt(wave: KoiWave, x: number): number {
+	const s = (NOSE - x) / KOI_LENGTH;
+	const reach = 0.2 - 0.8 * s + 1.6 * s * s;
+	const lag = Math.max(0, FIN_FROM - x) * FIN_LAG;
+	return wave.amp * reach * Math.sin(wave.phase - lag - (2 * Math.PI * s) / WAVE_LEN);
 }
 
+/** The turn's curl at a sample, read between the nodes of `KoiWave.curve`. */
+function curlAt(wave: KoiWave, index: number): number {
+	const f = clamp((index / (SAMPLES - 1)) * (CURVE_NODES - 1), 0, CURVE_NODES - 1.001);
+	const i = Math.floor(f);
+	return lerp(wave.curve[i] ?? 0, wave.curve[i + 1] ?? 0, f - i);
+}
+
+/**
+ * Lay the spine out for one frame: its angle at each sample (the turn plus the swimming wave), then its points, walked out from the anchor.
+ * Why walk it: every step has the same length, so a hard curl bends the koi and never stretches it.
+ */
 function sample(wave: KoiWave): void {
-	for (let i = 0; i < SAMPLES; i++) {
-		const x = SAMPLE_FROM - i * SAMPLE_STEP;
-		lat[i] = lateral(wave, x, Math.max(0, FIN_FROM - x) * FIN_LAG);
+	let turn = 0;
+	for (let i = ANCHOR; i < SAMPLES; i++) {
+		angle[i] = turn;
+		turn -= curlAt(wave, i + 0.5) * SAMPLE_STEP;
 	}
-	for (let i = 0; i < SAMPLES; i++)
-		slope[i] = ((lat[Math.max(0, i - 1)] ?? 0) - (lat[Math.min(SAMPLES - 1, i + 1)] ?? 0)) / (SAMPLE_STEP * (i === 0 || i === SAMPLES - 1 ? 1 : 2));
+	turn = 0;
+	for (let i = ANCHOR - 1; i >= 0; i--) {
+		turn += curlAt(wave, i + 0.5) * SAMPLE_STEP;
+		angle[i] = turn;
+	}
+	for (let i = SKULL; i < SAMPLES; i++) {
+		const x = SAMPLE_FROM - i * SAMPLE_STEP;
+		angle[i] = (angle[i] ?? 0) + Math.atan((waveAt(wave, x + 2) - waveAt(wave, x - 2)) / 4);
+	}
+	for (let i = 0; i < SKULL; i++) angle[i] = angle[SKULL] ?? 0;
+	for (let i = 0; i < SAMPLES; i++) {
+		cosA[i] = Math.cos(angle[i] ?? 0);
+		sinA[i] = Math.sin(angle[i] ?? 0);
+	}
+	const anchorX = SAMPLE_FROM - ANCHOR * SAMPLE_STEP;
+	spineX[ANCHOR] = anchorX;
+	spineY[ANCHOR] = waveAt(wave, anchorX);
+	const half = SAMPLE_STEP / 2;
+	for (let i = ANCHOR + 1; i < SAMPLES; i++) {
+		spineX[i] = (spineX[i - 1] ?? 0) - half * ((cosA[i - 1] ?? 1) + (cosA[i] ?? 1));
+		spineY[i] = (spineY[i - 1] ?? 0) - half * ((sinA[i - 1] ?? 0) + (sinA[i] ?? 0));
+	}
+	for (let i = ANCHOR - 1; i >= 0; i--) {
+		spineX[i] = (spineX[i + 1] ?? 0) + half * ((cosA[i + 1] ?? 1) + (cosA[i] ?? 1));
+		spineY[i] = (spineY[i + 1] ?? 0) + half * ((sinA[i + 1] ?? 0) + (sinA[i] ?? 0));
+	}
 }
 
 /** Writes the bent position of body point (x, y) into `out`. y is measured along the local normal of the spine. */
@@ -174,16 +224,14 @@ function bendPoint(x: number, y: number, out: { x: number; y: number }): void {
 	const f = clamp((SAMPLE_FROM - x) / SAMPLE_STEP, 0, SAMPLES - 1.001);
 	const i = Math.floor(f);
 	const t = f - i;
-	const l = (lat[i] ?? 0) * (1 - t) + (lat[i + 1] ?? 0) * t;
-	const m = (slope[i] ?? 0) * (1 - t) + (slope[i + 1] ?? 0) * t;
-	const c = 1 / Math.sqrt(1 + m * m);
-	out.x = x - y * m * c;
-	out.y = l + y * c;
+	const u = 1 - t;
+	out.x = (spineX[i] ?? 0) * u + (spineX[i + 1] ?? 0) * t - y * ((sinA[i] ?? 0) * u + (sinA[i + 1] ?? 0) * t);
+	out.y = (spineY[i] ?? 0) * u + (spineY[i + 1] ?? 0) * t + y * ((cosA[i] ?? 1) * u + (cosA[i + 1] ?? 1) * t);
 }
 
 function angleAt(x: number): number {
 	const i = Math.round(clamp((SAMPLE_FROM - x) / SAMPLE_STEP, 0, SAMPLES - 1));
-	return Math.atan(slope[i] ?? 0) * DEG;
+	return (angle[i] ?? 0) * DEG;
 }
 
 const n1 = (v: number): string => v.toFixed(1);
@@ -238,15 +286,17 @@ function bendPath({ ops, pts }: ParsedPath, spread = 1): string {
 	return d;
 }
 
-function pinned(x: number, y: number, extra: number): string {
+/** A part pinned to the body at (x, y), turned by `extra` degrees. `span` shortens it sideways, for a fin that dips. */
+function pinned(x: number, y: number, extra: number, span = 1): string {
 	bendPoint(x, y, p);
-	return `translate(${n1(p.x)} ${n1(p.y)}) rotate(${n1(angleAt(x) + extra)})`;
+	const turn = `translate(${n1(p.x)} ${n1(p.y)}) rotate(${n1(angleAt(x) + extra)})`;
+	return span === 1 ? turn : `${turn} scale(1 ${span.toFixed(3)})`;
 }
 
 /**
  * Bend the koi for one frame: sample the spine once, then push every outline, patch and fin root through it.
  *
- * Why sample once: about 700 points move per koi per frame, and each one reads two cached arrays instead of calling `sin`.
+ * Why sample once: about 700 points move per koi per frame, and each one reads cached arrays instead of calling `sin`.
  * Trap: the sample arrays are module scratch, so build one frame fully before starting the next koi. That is what `KoiBody` does.
  *
  * @example
@@ -260,9 +310,11 @@ export function buildKoiFrame(wave: KoiWave, patches: ReadonlyArray<ParsedPath>)
 	const pecR = -(4 + 50 * wave.pecR);
 	const pecL = 4 + 50 * wave.pecL;
 	const pel = 4 + 30 * wave.pel;
-	// The dorsal leans away from the sweep, a little late. The tail fin opens through the middle of a beat and closes at its ends.
-	const lean = Math.sin(wave.phase - DORSAL_LAG) * 0.55 + wave.bend * 0.45;
-	const spread = 0.78 + 0.22 * Math.cos(wave.phase - 1.2) ** 2;
+	// The dorsal leans away from the sweep, a little late, and off the inside of a turn. The tail fin opens through the middle of a beat
+	// and closes at its ends. Both follow the size of the stroke, so a gliding koi holds its fins still.
+	const stroke = Math.min(1, wave.amp / FULL_STROKE);
+	const lean = -0.6 * stroke * Math.cos(wave.phase - DORSAL_PHASE - 0.5) - clamp((wave.curve[3] ?? 0) * 30, -0.4, 0.4);
+	const spread = 0.86 + 0.14 * stroke * Math.cos(2 * (wave.phase - TIP_PHASE));
 	return {
 		outline: smoothClosed(OUTLINE),
 		patches: patches.map((patch) => bendPath(patch)),
@@ -279,7 +331,7 @@ export function buildKoiFrame(wave: KoiWave, patches: ReadonlyArray<ParsedPath>)
 		tail: bendPath(TAIL, spread),
 		tailRays: bendPath(TAIL_RAYS, spread),
 		head: pinned(36, 0, 0),
-		fins: [pinned(25, 9.6, pecR), pinned(25, -9.6, pecL), pinned(-7, 8.4, -pel), pinned(-7, -8.4, pel)],
+		fins: [pinned(25, 9.6, pecR, 1 - 0.3 * wave.dipR), pinned(25, -9.6, pecL, 1 - 0.3 * wave.dipL), pinned(-7, 8.4, -pel), pinned(-7, -8.4, pel)],
 	};
 }
 

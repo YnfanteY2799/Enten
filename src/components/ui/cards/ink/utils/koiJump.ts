@@ -1,5 +1,5 @@
 import { clamp, lerp, wrapAngle } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
-import { bodyUpdate, stepSpeed, steer, stepSwim, TAIL_AMP } from "./koiSim.ts";
+import { bodyUpdate, MAX_CURL, stepCurve, stepSpeed, steer, stepSwim, TAIL_AMP } from "./koiSim.ts";
 
 import type { KoiSim, Pond } from "./koiSim.ts";
 
@@ -111,6 +111,8 @@ export function stepKoi(k: KoiSim, dt: number, pond: Pond, others: ReadonlyArray
 		const turn = wrapAngle(Math.atan2(jump.vy, jump.vx) - k.heading);
 		const rate = clamp(turn * 9, -7, 7);
 		k.angVel = rate;
+		k.angWant = rate;
+		k.effort = 1;
 		k.heading += rate * dt;
 		k.v = lerp(jump.v0, Math.hypot(jump.vx, jump.vy) * 0.85, ease(u));
 		k.x += Math.cos(k.heading) * k.v * dt;
@@ -137,12 +139,14 @@ export function stepKoi(k: KoiSim, dt: number, pond: Pond, others: ReadonlyArray
 		k.phase += flick ? (dt * Math.PI * 2) / 0.32 : 0;
 		k.ampScale += ((flick ? 1 : 0.25) - k.ampScale) * Math.min(1, dt / 0.08);
 		k.amp = TAIL_AMP * k.ampScale;
-		k.bend += (clamp(k.angVel * 0.14, -0.7, 0.7) - k.bend) * Math.min(1, dt * 10);
+		stepCurve(k, clamp(k.angVel * 0.14, -0.7, 0.7) * MAX_CURL, dt, L * 3);
 		// Fins fold for the flight and fan out to brake as it comes down.
 		const fan = jump.vy > 0 ? 0.85 : 0;
 		const finEase = Math.min(1, dt / 0.1);
 		k.pecR += (fan - k.pecR) * finEase;
 		k.pecL += (fan - k.pecL) * finEase;
+		k.dipR += (0 - k.dipR) * finEase;
+		k.dipL += (0 - k.dipL) * finEase;
 		k.pel += (fan * 0.7 - k.pel) * finEase;
 		k.depth += (0 - k.depth) * Math.min(1, dt * 4);
 		if (jump.vy > 0 && k.y >= 0) {
@@ -151,6 +155,7 @@ export function stepKoi(k: KoiSim, dt: number, pond: Pond, others: ReadonlyArray
 			k.v = Math.hypot(jump.vx, jump.vy);
 			k.prevV = k.v;
 			k.angVel = 0;
+			k.effort = 0;
 		}
 	} else {
 		// Under again: gravity is off. Once the whole body is in, water drag sheds the speed fast and the koi pulls out toward level.
