@@ -641,5 +641,13 @@
 	"settings.about.title": "About",
 	"settings.about.stub": "Version, licences and the legal note land with packaging.",
 	"downloads.alert.vpn": "Transfers paused — VPN adapter “{iface}” is down.",
-	"downloads.alert.disk": "{count, plural, one {# download is} other {# downloads are}} waiting for space ({free} GB free; keep {reserve} GB)."
+	"downloads.alert.disk": "{count, plural, one {# download is} other {# downloads are}} waiting for space ({free} GB free; keep {reserve} GB).",
+	"downloads.stalled.region": "Stalled releases",
+	"downloads.stalled.lead": "{name} has no seeders and no progress.",
+	"downloads.stalled.unnamed": "Download {id}",
+	"downloads.stalled.meta": "{seeders, plural, one {# seeder} other {# seeders}} · {size}",
+	"downloads.stalled.none": "No safer release found yet.",
+	"downloads.stalled.swap": "Swap",
+	"downloads.stalled.keep": "Keep waiting",
+	"downloads.stalled.error": "Could not swap."
 }

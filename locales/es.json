@@ -641,5 +641,13 @@
 	"settings.about.title": "Acerca de",
 	"settings.about.stub": "Versión, licencias y la nota legal llegan con el empaquetado.",
 	"downloads.alert.vpn": "Transferencias en pausa — el adaptador VPN «{iface}» está caído.",
-	"downloads.alert.disk": "{count, plural, one {# descarga espera} other {# descargas esperan}} espacio ({free} GB libres; reserva {reserve} GB)."
+	"downloads.alert.disk": "{count, plural, one {# descarga espera} other {# descargas esperan}} espacio ({free} GB libres; reserva {reserve} GB).",
+	"downloads.stalled.region": "Releases parados",
+	"downloads.stalled.lead": "{name} no tiene seeders ni avanza.",
+	"downloads.stalled.unnamed": "Descarga {id}",
+	"downloads.stalled.meta": "{seeders, plural, one {# seeder} other {# seeders}} · {size}",
+	"downloads.stalled.none": "Aún no hay un release más seguro.",
+	"downloads.stalled.swap": "Cambiar",
+	"downloads.stalled.keep": "Seguir esperando",
+	"downloads.stalled.error": "No se pudo cambiar."
 }
