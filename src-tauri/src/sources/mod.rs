@@ -110,9 +110,10 @@ impl SourceEngine {
             .to_ascii_lowercase();
         // Picking a repo index as "manifest" → treat as local folder install.
         if file_name == "index.min.json" || file_name == "index.json" {
-            let parent = path_buf.parent().filter(|p| !p.as_os_str().is_empty()).ok_or_else(|| {
-                IpcError::new("repo_invalid", "index file has no parent folder")
-            })?;
+            let parent = path_buf
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .ok_or_else(|| IpcError::new("repo_invalid", "index file has no parent folder"))?;
             let repo = repo::add_local_folder(db, parent, true).await?;
             let list = self.sources_list(db, None).await?;
             return list

@@ -140,12 +140,7 @@ fn register_pair(app: &AppHandle, show: &str, pause_all: &str) -> RegisterResult
         if event.state() != ShortcutState::Pressed {
             return;
         }
-        let _ = app.emit(
-            EVENT,
-            ShortcutEvent {
-                id: "show".into(),
-            },
-        );
+        let _ = app.emit(EVENT, ShortcutEvent { id: "show".into() });
         toggle_visibility(app);
     }) {
         return RegisterResult {
@@ -154,23 +149,26 @@ fn register_pair(app: &AppHandle, show: &str, pause_all: &str) -> RegisterResult
         };
     }
 
-    if let Err(e) = app.global_shortcut().on_shortcut(pause_sc, |app, _, event| {
-        if event.state() != ShortcutState::Pressed {
-            return;
-        }
-        let _ = app.emit(
-            EVENT,
-            ShortcutEvent {
-                id: "pauseAll".into(),
-            },
-        );
-        let app = app.clone();
-        tauri::async_runtime::spawn(async move {
-            if let Err(err) = toggle_pause_all(&app).await {
-                tracing::warn!(error = %err.message, "shortcut pause-all failed");
+    if let Err(e) = app
+        .global_shortcut()
+        .on_shortcut(pause_sc, |app, _, event| {
+            if event.state() != ShortcutState::Pressed {
+                return;
             }
-        });
-    }) {
+            let _ = app.emit(
+                EVENT,
+                ShortcutEvent {
+                    id: "pauseAll".into(),
+                },
+            );
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(err) = toggle_pause_all(&app).await {
+                    tracing::warn!(error = %err.message, "shortcut pause-all failed");
+                }
+            });
+        })
+    {
         let _ = app.global_shortcut().unregister_all();
         return RegisterResult {
             registered: false,

@@ -363,7 +363,11 @@ impl LockService {
         })
     }
 
-    pub async fn status(&self, app: &AppHandle, settings: &SettingsStore) -> Result<LockStatus, IpcError> {
+    pub async fn status(
+        &self,
+        app: &AppHandle,
+        settings: &SettingsStore,
+    ) -> Result<LockStatus, IpcError> {
         let cleared = self.sync_enabled_from_keychain().await?;
         if cleared {
             Self::emit_changed(app, false);
@@ -829,10 +833,7 @@ mod tests {
 
     #[test]
     fn argon2_round_trip() {
-        let hash = argon2()
-            .hash_password(b"1234")
-            .expect("hash")
-            .to_string();
+        let hash = argon2().hash_password(b"1234").expect("hash").to_string();
         let parsed = PasswordHash::new(&hash).expect("parse");
         assert!(argon2().verify_password(b"1234", &parsed).is_ok());
         assert!(argon2().verify_password(b"9999", &parsed).is_err());
@@ -863,10 +864,7 @@ mod tests {
         };
 
         // No AppHandle in unit test — call hash path directly.
-        let hash = argon2()
-            .hash_password(b"4242")
-            .expect("hash")
-            .to_string();
+        let hash = argon2().hash_password(b"4242").expect("hash").to_string();
         keychain::set(KEYCHAIN_REF, &hash).await.expect("set");
         assert!(lock.verify_or_fail("4242").await.is_ok());
         assert!(lock.verify_or_fail("0000").await.is_err());

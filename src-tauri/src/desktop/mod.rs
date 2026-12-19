@@ -85,10 +85,7 @@ impl DesktopService {
     }
 
     fn tray_available(&self) -> bool {
-        self.inner
-            .lock()
-            .map(|g| g.tray_available)
-            .unwrap_or(false)
+        self.inner.lock().map(|g| g.tray_available).unwrap_or(false)
     }
 
     /// Tray icon is currently installed (settings.tray on and build succeeded).
@@ -337,8 +334,8 @@ struct BuiltTray {
 }
 
 fn build_tray(app: &AppHandle, desktop: &Desktop) -> Result<BuiltTray, String> {
-    let status = MenuItem::with_id(app, "status", "Idle", false, None::<&str>)
-        .map_err(|e| e.to_string())?;
+    let status =
+        MenuItem::with_id(app, "status", "Idle", false, None::<&str>).map_err(|e| e.to_string())?;
     let guard_item = MenuItem::with_id(app, "guard", "VPN guard · off", false, None::<&str>)
         .map_err(|e| e.to_string())?;
     let pause = MenuItem::with_id(app, "pause_all", "Pause all", true, None::<&str>)
@@ -346,8 +343,8 @@ fn build_tray(app: &AppHandle, desktop: &Desktop) -> Result<BuiltTray, String> {
     // ponytail: Following / calendar not built — one disabled row until M09 airing data exists.
     let airing = MenuItem::with_id(app, "airing", "Airing today · none", false, None::<&str>)
         .map_err(|e| e.to_string())?;
-    let open =
-        MenuItem::with_id(app, "open", "Open Enten", true, None::<&str>).map_err(|e| e.to_string())?;
+    let open = MenuItem::with_id(app, "open", "Open Enten", true, None::<&str>)
+        .map_err(|e| e.to_string())?;
     let quit =
         MenuItem::with_id(app, "quit", "Quit", true, None::<&str>).map_err(|e| e.to_string())?;
 

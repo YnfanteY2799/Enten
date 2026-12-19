@@ -27,7 +27,11 @@ pub fn run() {
     #[cfg(desktop)]
     {
         builder = builder
-            .plugin(tauri_plugin_autostart::Builder::new().args(["--hidden"]).build())
+            .plugin(
+                tauri_plugin_autostart::Builder::new()
+                    .args(["--hidden"])
+                    .build(),
+            )
             .plugin(tauri_plugin_global_shortcut::Builder::new().build());
     }
 
