@@ -1,5 +1,5 @@
 import { downloadsPauseAll, downloadsPauseAllStatus, downloadsResumeAll, type PauseAllStatus } from "@/api/Torrents/index.ts";
-import { useSettingsSlice } from "@/components/pages/Settings/utils/netSettings.ts";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { cn, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";

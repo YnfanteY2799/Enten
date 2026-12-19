@@ -2,7 +2,7 @@ import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import { whenDoneSet, type WhenDoneAction } from "@/api/Desktop/index.ts";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
-import { useSettingsSlice } from "../utils/netSettings.ts";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import SettingGroupTitle from "./SettingGroupTitle.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useCallback, type ReactNode } from "react";

@@ -1,5 +1,6 @@
 import { blocklistAdd, blocklistList, blocklistRefresh, blocklistRemove, blocklistStats, blocklistToggle } from "@/api/Network/index.ts";
-import { useSettingsSlice, type Blocklist, type BlocklistStats } from "../../utils/netSettings.ts";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
+import type { Blocklist, BlocklistStats } from "@/api/Network/index.ts";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";

@@ -1,4 +1,4 @@
-import { useSettingsSlice, type SeedAction, type StalledAction } from "../utils/netSettings.ts";
+import { useSettingsSlice, type SeedAction, type StalledAction } from "@/stores/settingsStore.ts";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import SettingGroupTitle from "../parts/SettingGroupTitle.tsx";

@@ -209,6 +209,3 @@ export function useSettingsSlice<K extends SliceKey>(path: K): { value: SliceMap
 
 	return { value, ready, patch };
 }
-
-// Re-Exports
-export type { Blocklist, BlocklistStats, NetInterface, ProxyTestResult } from "@/api/Network/index.ts";

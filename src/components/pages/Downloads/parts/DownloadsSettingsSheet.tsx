@@ -4,7 +4,7 @@ import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import NumberStepper from "@/components/pages/Settings/parts/NumberStepper.tsx";
 import SettingGroupTitle from "@/components/pages/Settings/parts/SettingGroupTitle.tsx";
 import SettingRow from "@/components/pages/Settings/parts/SettingRow.tsx";
-import { useSettingsSlice, type SeedAction, type StalledAction } from "@/components/pages/Settings/utils/netSettings.ts";
+import { useSettingsSlice, type SeedAction, type StalledAction } from "@/stores/settingsStore.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useEffect, type ReactNode } from "react";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";

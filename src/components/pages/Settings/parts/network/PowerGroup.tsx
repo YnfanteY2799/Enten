@@ -1,4 +1,4 @@
-import { useSettingsSlice, type PowerAction } from "../../utils/netSettings.ts";
+import { useSettingsSlice, type PowerAction } from "@/stores/settingsStore.ts";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import SettingGroupTitle from "../SettingGroupTitle.tsx";

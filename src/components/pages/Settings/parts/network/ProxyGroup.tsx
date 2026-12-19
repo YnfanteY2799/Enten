@@ -1,4 +1,5 @@
-import { useSettingsSlice, type ProxyKind, type ProxyPrefs, type ProxyTestResult } from "../../utils/netSettings.ts";
+import { useSettingsSlice, type ProxyKind, type ProxyPrefs } from "@/stores/settingsStore.ts";
+import type { ProxyTestResult } from "@/api/Network/index.ts";
 import { ipcMessage } from "@/utils/functions/helpers.ts";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import { proxySetPassword, proxyTest } from "@/api/Network/index.ts";

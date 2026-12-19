@@ -1,7 +1,7 @@
 import { Content, Description, Dialog, Footer, Header, Title } from "@/components/ui/animated/overlay/dialog/index.tsx";
 import { sourcesPrefsOptions, sourcesSetPrefs, type Source, type SourceHealthSnapshot, type SourcePrefs } from "@/api/Sources/index.ts";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
-import { useSettingsSlice } from "@/components/pages/Settings/utils/netSettings.ts";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { useState, type ReactNode } from "react";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";

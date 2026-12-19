@@ -1,7 +1,7 @@
 import { torrentList, torrentPause, torrentRemove, torrentResume, torrentSetFiles, type Torrent } from "@/api/Torrents/index.ts";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
-import { useSettingsSlice } from "@/components/pages/Settings/utils/netSettings.ts";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { addInspectedTorrent, startTorrentAdd, type PendingTorrent, type TorrentSource } from "@/utils/functions/addTorrent.ts";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";

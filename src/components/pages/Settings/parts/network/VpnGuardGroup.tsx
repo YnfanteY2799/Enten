@@ -1,4 +1,5 @@
-import { useSettingsSlice, type NetInterface } from "../../utils/netSettings.ts";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
+import type { NetInterface } from "@/api/Network/index.ts";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import SettingGroupTitle from "../SettingGroupTitle.tsx";

@@ -2,7 +2,7 @@ import { desktopRegisterShortcuts, desktopStatus } from "@/api/Desktop/index.ts"
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
-import { useSettingsSlice } from "../utils/netSettings.ts";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import SettingGroupTitle from "./SettingGroupTitle.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import SettingRow from "./SettingRow.tsx";

@@ -3,7 +3,7 @@ import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { clipboardWatch } from "@/api/Desktop/index.ts";
 import SettingGroupTitle from "./SettingGroupTitle.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { useSettingsSlice } from "../utils/netSettings.ts";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import SettingRow from "./SettingRow.tsx";
 
 import type { ReactNode } from "react";

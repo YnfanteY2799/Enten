@@ -19,7 +19,7 @@ import {
 	type LockStatus,
 	type PinFlow,
 } from "../utils/securitySettings.ts";
-import { useSettingsSlice } from "../utils/netSettings.ts";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
 
 type SecuritySectionProps = {
 	title: string;
