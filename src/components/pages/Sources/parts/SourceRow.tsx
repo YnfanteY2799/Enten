@@ -18,6 +18,8 @@ type SourceRowProps = {
 	canMoveDown: boolean;
 	reorderEnabled: boolean;
 	testNote: string | null;
+	/** Spark heights from `sources_health` (0 = no answer). */
+	history: ReadonlyArray<number> | undefined;
 	onOpen: () => void;
 	onTest: () => void;
 	onMoveUp: () => void;
@@ -54,12 +56,12 @@ function statusMessage(tone: SourceTone, testNote: string | null, t: (id: string
  *
  * @example
  * ```tsx
- * <SourceRow source={row} index={1} busy={false} reorderEnabled canMoveUp canMoveDown testNote={null} onOpen={open} onTest={test} onMoveUp={up} onMoveDown={down} onEnabledChange={setOn} />
+ * <SourceRow source={row} index={1} busy={false} reorderEnabled canMoveUp canMoveDown testNote={null} history={[]} onOpen={open} onTest={test} onMoveUp={up} onMoveDown={down} onEnabledChange={setOn} />
  * ```
  */
 export default function SourceRow(props: SourceRowProps): ReactNode {
 	// Props
-	const { source, index, busy, canMoveUp, canMoveDown, reorderEnabled, testNote, onOpen, onTest, onMoveUp, onMoveDown, onEnabledChange } = props;
+	const { source, index, busy, canMoveUp, canMoveDown, reorderEnabled, testNote, history, onOpen, onTest, onMoveUp, onMoveDown, onEnabledChange } = props;
 
 	// Hooks
 	const t = useT();
@@ -67,7 +69,7 @@ export default function SourceRow(props: SourceRowProps): ReactNode {
 	// Constants
 	const tone = sourceTone(source);
 	const monogram = sourceMonogram(source.name);
-	const spark = sourceSparkBars(source.id, tone);
+	const spark = sourceSparkBars(source.id, history);
 	const status = statusMessage(tone, testNote, t);
 
 	return (
@@ -128,7 +130,7 @@ export default function SourceRow(props: SourceRowProps): ReactNode {
 					</span>
 				</button>
 
-				<SourceSpark bars={spark} tone={tone} />
+				<SourceSpark bars={spark} tone={tone} checking={busy} />
 
 				<div className="flex shrink-0 items-center gap-2.5 ps-1">
 					<Button type="button" variant="outline" size="sm" disabled={busy} className="h-8 rounded-full bg-transparent px-3.5 text-[12.5px]" onClick={onTest}>

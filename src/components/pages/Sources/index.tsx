@@ -1,7 +1,10 @@
 import {
+	appendSparkHistory,
 	ipcMessage,
 	parseSourcesTab,
 	readSearchAsks,
+	softHealthFromCheck,
+	sparkHeightFromCheck,
 	summarize,
 	toSourceEntry,
 	type SearchAsks,
@@ -9,12 +12,15 @@ import {
 } from "./utils/index.ts";
 import {
 	reposListOptions,
+	sourcesCheck,
+	sourcesHealthOptions,
 	sourcesListOptions,
 	sourcesRemove,
 	sourcesReorder,
 	sourcesSetEnabled,
-	sourcesTest,
 	type Source,
+	type SourceCheckResult,
+	type SourceHealthSnapshot,
 } from "@/api/Sources/index.ts";
 import { useLayout } from "@/components/providers/MainAppProvider/utils/useLayout.ts";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
@@ -22,9 +28,10 @@ import { fetchSettings, syncSettingsPatch } from "@/utils/uiPrefs.ts";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { listen } from "@tauri-apps/api/event";
 import { useSearchParams } from "react-router";
 import { AnimatePresence } from "motion/react";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import AddSourceDialog from "./parts/AddSourceDialog.tsx";
 import SourcesHeader from "./parts/SourcesHeader.tsx";
@@ -33,10 +40,18 @@ import SourcesTabs from "./parts/SourcesTabs.tsx";
 import SourceSheet from "./parts/SourceSheet.tsx";
 import StartGuide from "./parts/StartGuide.tsx";
 
+function checkNote(row: SourceCheckResult): string {
+	if (row.ok) {
+		const ms = row.latencyMs ?? 0;
+		return `${ms} ms`;
+	}
+	return row.error?.trim() || "Did not answer";
+}
+
 /**
- * Sources page: installed feeds/repos, add/test/reorder, and how Search asks them.
+ * Sources page: installed feeds/repos, add/check/reorder, and how Search asks them.
  *
- * Trap: opening the page must not hit the network — only Test / Check / schedule do. Available browse and Undo toasts are still open.
+ * Trap: opening the page must not hit the network — only Check / Check all / schedule do. Live sparks/status ride `enten:source-health`.
  *
  * @example
  * ```tsx
@@ -50,6 +65,7 @@ export default function SourcesPage(): ReactNode {
 	const [addOpen, setAddOpen] = useState<boolean>(false);
 	const [sheetId, setSheetId] = useState<string | null>(null);
 	const [busyId, setBusyId] = useState<string | null>(null);
+	const [checkingIds, setCheckingIds] = useState<Array<string>>([]);
 	const [testNotes, setTestNotes] = useState<Record<string, string>>({});
 	const [everChecked, setEverChecked] = useState<boolean>(false);
 	const [asksReady, setAsksReady] = useState<boolean>(false);
@@ -61,30 +77,75 @@ export default function SourcesPage(): ReactNode {
 	const [searchParams, setSearchParams] = useSearchParams();
 	const { data: sources = [] } = useQuery(sourcesListOptions(mode));
 	const { data: repos = [] } = useQuery(reposListOptions());
+	const { data: healthRows = [] } = useQuery({
+		...sourcesHealthOptions(mode),
+		enabled: isTauriRuntime(),
+	});
 	useAmbientFocus(null, "calm");
 
 	// Memoized Constants
 	const summary = useMemo(() => summarize(sources.map(toSourceEntry)), [sources]);
 	const entries = useMemo(() => sources.map(toSourceEntry), [sources]);
 	const sheetSource = useMemo(() => sources.find((source) => source.id === sheetId) ?? null, [sources, sheetId]);
+	const healthById = useMemo((): Record<string, ReadonlyArray<number>> => {
+		const map: Record<string, ReadonlyArray<number>> = {};
+		for (const row of healthRows as Array<SourceHealthSnapshot>) {
+			map[row.id] = row.history;
+		}
+		return map;
+	}, [healthRows]);
+	const anyCheckedAt = useMemo(() => (healthRows as Array<SourceHealthSnapshot>).some((row) => row.checkedAt > 0), [healthRows]);
 
 	// Constants
 	const tab = parseSourcesTab(searchParams.get("tab"));
-	const showStart = !hintsHidden && (sources.length === 0 || repos.length === 0 || !everChecked);
-	const lastCheck = !asksReady
-		? t("sources.hero.check.loading")
-		: everChecked
-			? t("sources.hero.check.justNow")
-			: t("sources.hero.check.never");
+	const checking = checkingIds.length > 0;
+	const checkedOnce = everChecked || anyCheckedAt;
+	const showStart = !hintsHidden && (sources.length === 0 || repos.length === 0 || !checkedOnce);
+	const lastCheck = !asksReady ? t("sources.hero.check.loading") : checkedOnce ? t("sources.hero.check.justNow") : t("sources.hero.check.never");
 
 	// Memoized Functions
 	const invalidateSources = useCallback((): void => {
 		void queryClient.invalidateQueries({ queryKey: ["sources", mode] });
+		void queryClient.invalidateQueries({ queryKey: ["sources-health", mode] });
 	}, [queryClient, mode]);
 
 	const invalidateRepos = useCallback((): void => {
 		void queryClient.invalidateQueries({ queryKey: ["repos"] });
 	}, [queryClient]);
+
+	/** Patch note + spark + soft health as each `enten:source-health` arrives. */
+	const applyLiveCheck = useEffectEvent((row: SourceCheckResult): void => {
+		const height = sparkHeightFromCheck(row.ok, row.latencyMs);
+		const health = softHealthFromCheck(row.ok, row.latencyMs);
+		const checkedAt = Math.floor(Date.now() / 1000);
+
+		setEverChecked(true);
+		setTestNotes((prev) => ({ ...prev, [row.id]: checkNote(row) }));
+		setCheckingIds((prev) => prev.filter((id) => id !== row.id));
+
+		queryClient.setQueryData<Array<SourceHealthSnapshot>>(["sources-health", mode], (prev) => {
+			const rows = prev ?? [];
+			const existing = rows.find((snap) => snap.id === row.id);
+			const checkCount = Math.min(24, (existing?.checkCount ?? 0) + 1);
+			const answeredBefore = Math.round(((existing?.answeredPct ?? 0) * (existing?.checkCount ?? 0)) / 100);
+			const answered = answeredBefore + (row.ok ? 1 : 0);
+			const next: SourceHealthSnapshot = {
+				id: row.id,
+				history: appendSparkHistory(existing?.history, height),
+				lastError: row.ok ? null : (row.error ?? existing?.lastError ?? null),
+				checkedAt,
+				checkCount,
+				answeredPct: checkCount === 0 ? 0 : Math.round((answered * 100) / checkCount),
+				medianMs: row.ok ? (row.latencyMs ?? existing?.medianMs ?? null) : (existing?.medianMs ?? null),
+				lastLatencyMs: row.ok ? (row.latencyMs ?? null) : null,
+				lastOk: row.ok,
+			};
+			if (!existing) return [...rows, next];
+			return rows.map((snap) => (snap.id === row.id ? next : snap));
+		});
+
+		queryClient.setQueryData<Array<Source>>(["sources", mode], (prev) => (prev ?? []).map((source) => (source.id === row.id ? { ...source, health } : source)));
+	});
 
 	const setTab = useCallback(
 		(next: SourcesTab): void => {
@@ -149,21 +210,33 @@ export default function SourcesPage(): ReactNode {
 		(id: string): void => {
 			void runWithBusy(id, async () => {
 				try {
-					const result = isTauriRuntime()
-						? await sourcesTest({ sourceId: id })
-						: { ok: true, itemCount: 3, latencyMs: 120, note: null };
-					setEverChecked(true);
-					setTestNotes((prev) => ({
-						...prev,
-						[id]: result.ok ? `${result.latencyMs} ms · ${result.itemCount} items` : (result.note ?? "Did not answer"),
-					}));
+					await sourcesCheck([id]);
+					invalidateSources();
 				} catch (cause) {
-					setTestNotes((prev) => ({ ...prev, [id]: ipcMessage(cause, "Test failed") }));
+					setCheckingIds((prev) => prev.filter((busy) => busy !== id));
+					setTestNotes((prev) => ({ ...prev, [id]: ipcMessage(cause, "Check failed") }));
 				}
 			});
 		},
-		[runWithBusy],
+		[invalidateSources, runWithBusy],
 	);
+
+	const onCheckAll = useCallback((): void => {
+		if (checkingIds.length > 0) return;
+		const ids = sources.filter((source) => source.enabled).map((source) => source.id);
+		if (ids.length === 0) return;
+		setCheckingIds(ids);
+		void (async () => {
+			try {
+				await sourcesCheck([]);
+				invalidateSources();
+			} catch (cause) {
+				setTestNotes((prev) => ({ ...prev, "*": ipcMessage(cause, "Check all failed") }));
+			} finally {
+				setCheckingIds([]);
+			}
+		})();
+	}, [checkingIds.length, invalidateSources, sources]);
 
 	const onMoveSource = useCallback(
 		(id: string, direction: -1 | 1): void => {
@@ -205,6 +278,22 @@ export default function SourcesPage(): ReactNode {
 	}, []);
 
 	useEffect(() => {
+		if (!isTauriRuntime()) return;
+		let cancelled = false;
+		let unlisten: (() => void) | undefined;
+		void listen<SourceCheckResult>("enten:source-health", (event) => {
+			applyLiveCheck(event.payload);
+		}).then((fn) => {
+			if (cancelled) fn();
+			else unlisten = fn;
+		});
+		return (): void => {
+			cancelled = true;
+			unlisten?.();
+		};
+	}, []);
+
+	useEffect(() => {
 		if (searchParams.get("add") !== "1") return;
 		setAddOpen(true);
 		setSearchParams(
@@ -233,6 +322,8 @@ export default function SourcesPage(): ReactNode {
 					summary={summary}
 					lastCheck={lastCheck}
 					searchAsks={searchAsks}
+					checking={checking}
+					onCheckAll={onCheckAll}
 					onSearchAsksChange={onSearchAsksChange}
 					onOpenSource={setSheetId}
 				/>
@@ -242,7 +333,7 @@ export default function SourcesPage(): ReactNode {
 					<StartGuide
 						key="start"
 						repoCount={repos.length}
-						checked={everChecked}
+						checked={checkedOnce}
 						sourceCount={sources.length}
 						onHide={() => setHintsHidden(true)}
 						onAddRepository={() => setTab("repos")}
@@ -260,6 +351,8 @@ export default function SourcesPage(): ReactNode {
 					sources={sources}
 					repos={repos}
 					busyId={busyId}
+					checkingIds={checkingIds}
+					healthById={healthById}
 					testNotes={testNotes}
 					onAddRepository={() => setTab("repos")}
 					onPasteFeed={openAdd}
@@ -281,7 +374,7 @@ export default function SourcesPage(): ReactNode {
 			/>
 			<SourceSheet
 				source={sheetSource}
-				busy={sheetSource !== null && busyId === sheetSource.id}
+				busy={(sheetSource !== null && checkingIds.includes(sheetSource.id)) || (sheetSource !== null && busyId === sheetSource.id)}
 				testNote={sheetSource ? (testNotes[sheetSource.id] ?? null) : null}
 				onOpenChange={(open: boolean): void => {
 					if (!open) setSheetId(null);

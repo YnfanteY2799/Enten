@@ -1,8 +1,8 @@
 import Tabs from "@/components/ui/animated/layout/tabs/index.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import TabPlaceholder from "./TabPlaceholder.tsx";
 import InstalledList from "./InstalledList.tsx";
 import EmptyState from "./EmptyState.tsx";
+import TabPlaceholder from "./TabPlaceholder.tsx";
 import ReposTab from "./ReposTab.tsx";
 
 import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
@@ -11,22 +11,24 @@ import type { SourcesTab } from "../utils/index.ts";
 import type { ReactNode } from "react";
 
 type SourcesTabsProps = {
-	onTabChange: (next: SourcesTab) => void;
-	onAddRepository: () => void;
-	onPasteFeed: () => void;
-	onOpenSource: (id: string) => void;
-	onTestSource: (id: string) => void;
-	onMoveSource: (id: string, direction: -1 | 1) => void;
-	onEnabledChange: (id: string, enabled: boolean) => void;
-	onReposChanged: () => void;
-	testNotes: Readonly<Record<string, string>>;
-	sources: ReadonlyArray<Source>;
-	repos: ReadonlyArray<Repo>;
+	mode: Mode;
+	tab: SourcesTab;
+	repoCount: number;
 	busyId: string | null;
 	installedCount: number;
-	repoCount: number;
-	tab: SourcesTab;
-	mode: Mode;
+	onPasteFeed: () => void;
+	onReposChanged: () => void;
+	repos: ReadonlyArray<Repo>;
+	onAddRepository: () => void;
+	sources: ReadonlyArray<Source>;
+	onOpenSource: (id: string) => void;
+	onTestSource: (id: string) => void;
+	checkingIds: ReadonlyArray<string>;
+	onTabChange: (next: SourcesTab) => void;
+	testNotes: Readonly<Record<string, string>>;
+	onMoveSource: (id: string, direction: -1 | 1) => void;
+	onEnabledChange: (id: string, enabled: boolean) => void;
+	healthById: Readonly<Record<string, ReadonlyArray<number>>>;
 };
 
 const TRIGGER_CLASS = "rounded-full px-3 py-1.5 text-[13.5px] font-medium aria-selected:font-semibold";
@@ -52,22 +54,24 @@ function Count({ value }: { value: number }): ReactNode {
 export default function SourcesTabs(props: SourcesTabsProps): ReactNode {
 	// Props
 	const {
-		mode,
 		tab,
-		onTabChange,
-		installedCount,
-		repoCount,
-		sources,
+		mode,
 		repos,
 		busyId,
+		sources,
+		repoCount,
 		testNotes,
-		onAddRepository,
+		healthById,
+		onTabChange,
+		checkingIds,
 		onPasteFeed,
 		onOpenSource,
 		onTestSource,
 		onMoveSource,
+		installedCount,
+		onReposChanged,
 		onEnabledChange,
-			onReposChanged,
+		onAddRepository,
 	} = props;
 
 	// Hooks
@@ -93,12 +97,14 @@ export default function SourcesTabs(props: SourcesTabsProps): ReactNode {
 					<EmptyState mode={mode} onAddRepository={onAddRepository} onPasteFeed={onPasteFeed} />
 				) : (
 					<InstalledList
-						sources={sources}
 						busyId={busyId}
+						sources={sources}
 						testNotes={testNotes}
 						onOpen={onOpenSource}
 						onTest={onTestSource}
 						onMove={onMoveSource}
+						healthById={healthById}
+						checkingIds={checkingIds}
 						onEnabledChange={onEnabledChange}
 					/>
 				)}

@@ -22,9 +22,12 @@ type InstalledListProps = {
 	onOpen: (id: string) => void;
 	onTest: (id: string) => void;
 	sources: ReadonlyArray<Source>;
+	checkingIds: ReadonlyArray<string>;
 	testNotes: Readonly<Record<string, string>>;
 	onMove: (id: string, direction: -1 | 1) => void;
 	onEnabledChange: (id: string, enabled: boolean) => void;
+	/** Spark history by source id from `sources_health`. */
+	healthById: Readonly<Record<string, ReadonlyArray<number>>>;
 };
 
 const FILTERS: ReadonlyArray<InstalledFilter> = ["all", "on", "resting", "look"];
@@ -38,12 +41,12 @@ const SORTS: ReadonlyArray<InstalledSort> = ["order", "name", "health"];
  *
  * @example
  * ```tsx
- * <InstalledList sources={rows} busyId={null} testNotes={{}} onOpen={open} onTest={test} onMove={move} onEnabledChange={setOn} />
+ * <InstalledList sources={rows} busyId={null} checkingIds={[]} healthById={{}} testNotes={{}} onOpen={open} onTest={test} onMove={move} onEnabledChange={setOn} />
  * ```
  */
 export default function InstalledList(props: InstalledListProps): ReactNode {
 	// Props
-	const { sources, busyId, testNotes, onOpen, onTest, onMove, onEnabledChange } = props;
+	const { sources, busyId, checkingIds, healthById, testNotes, onOpen, onTest, onMove, onEnabledChange } = props;
 
 	// State
 	const [query, setQuery] = useState<string>("");
@@ -177,7 +180,8 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 								key={source.id}
 								source={source}
 								index={orderIndex >= 0 ? orderIndex + 1 : 0}
-								busy={busyId === source.id}
+								busy={busyId === source.id || checkingIds.includes(source.id)}
+								history={healthById[source.id]}
 								testNote={testNotes[source.id] ?? null}
 								reorderEnabled={reorderEnabled}
 								canMoveUp={reorderEnabled && orderIndex > 0}

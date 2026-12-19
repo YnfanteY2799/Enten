@@ -11,6 +11,27 @@ export type SourcesTestResult = {
 	note?: string | null;
 };
 
+/** One `sources_check` / `enten:source-health` row (F83). */
+export type SourceCheckResult = {
+	id: string;
+	ok: boolean;
+	latencyMs?: number | null;
+	error?: string | null;
+};
+
+/** Spark payload from `sources_health`: up to 24 heights (0 = no answer), newest last. */
+export type SourceHealthSnapshot = {
+	id: string;
+	history: Array<number>;
+	lastError?: string | null;
+	checkedAt: number;
+	checkCount?: number;
+	answeredPct?: number;
+	medianMs?: number | null;
+	lastLatencyMs?: number | null;
+	lastOk?: boolean;
+};
+
 /** F85 Look-before-you-trust (`repos_preview`). */
 export type RepoPreview = {
 	name: string;
@@ -94,6 +115,18 @@ export function sourcesTest(
 	return invoke<SourcesTestResult>("sources_test", { url: urlOrArgs, type, apiKey: apiKey ?? null });
 }
 
+/** Light health probe. Empty `ids` checks every enabled source. */
+export function sourcesCheck(ids: ReadonlyArray<string>, timeoutSec?: number): Promise<Array<SourceCheckResult>> {
+	return invoke<Array<SourceCheckResult>>("sources_check", {
+		ids: [...ids],
+		timeoutSec: timeoutSec ?? null,
+	});
+}
+
+export function sourcesHealth(mode: Mode): Promise<Array<SourceHealthSnapshot>> {
+	return invoke<Array<SourceHealthSnapshot>>("sources_health", { mode });
+}
+
 export function sourcesAddFeed(url: string, type: SourcesFeedType, mode: Mode, apiKey?: string, name?: string): Promise<Source> {
 	return invoke<Source>("sources_add_feed", {
 		url,
@@ -134,6 +167,13 @@ export function sourcesReorder(mode: Mode, ids: Array<string>): Promise<Array<So
 
 export function sourcesListOptions(mode: Mode) {
 	return queryOptions({ queryKey: ["sources", mode] as const, queryFn: () => sourcesList(mode) });
+}
+
+export function sourcesHealthOptions(mode: Mode) {
+	return queryOptions({
+		queryKey: ["sources-health", mode] as const,
+		queryFn: () => sourcesHealth(mode),
+	});
 }
 
 export function reposListOptions() {

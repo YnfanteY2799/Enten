@@ -60,31 +60,48 @@ export function sourceMonogram(name: string): string {
 
 export type SparkBar = { id: string; height: number };
 
+const SPARK_LEN = 24;
+/** Match `sources/health.rs` spark mapping. */
+const SPARK_LATENCY_CAP_MS = 2_000;
+const SPARK_OK_FLOOR = 0.12;
+
 /**
- * Decorative 24-bar spark until `sources_health` history exists.
- * Heights are stable per id; failing/off rows skew low.
+ * Map `sources_health` history (0 = no answer, newest last) to 24 spark bars.
+ * Missing history pads with zeros on the left.
  */
-export function sourceSparkBars(id: string, tone: SourceTone): Array<SparkBar> {
-	let hash = 0;
-	for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
-	const bars: Array<SparkBar> = [];
-	for (let i = 0; i < 24; i++) {
-		hash = (hash * 1664525 + 1013904223) >>> 0;
-		const unit = (hash % 100) / 100;
-		const skewed = tone === "ok" ? 0.45 + unit * 0.55 : tone === "slow" ? 0.25 + unit * 0.55 : tone === "failing" ? unit * 0.35 : unit * 0.2;
-		bars.push({ id: `${id}:${i}`, height: Math.max(0.08, skewed) });
-	}
-	if (tone === "failing" || tone === "off") {
-		const last = bars[bars.length - 1];
-		if (last !== undefined) last.height = 0.05;
-	}
-	return bars;
+export function sourceSparkBars(id: string, history: ReadonlyArray<number> | undefined): Array<SparkBar> {
+	const trimmed = (history ?? []).slice(-SPARK_LEN);
+	const pad = SPARK_LEN - trimmed.length;
+	const heights = pad > 0 ? [...Array<number>(pad).fill(0), ...trimmed] : trimmed;
+	return heights.map((height, i) => ({
+		id: `${id}:${i}`,
+		height: Math.min(1, Math.max(0, height)),
+	}));
+}
+
+/** One check → spark height (0 = fail). Same curve as the Rust ring. */
+export function sparkHeightFromCheck(ok: boolean, latencyMs: number | null | undefined): number {
+	if (!ok) return 0;
+	const ms = Math.min(latencyMs ?? 0, SPARK_LATENCY_CAP_MS);
+	return Math.min(1, Math.max(SPARK_OK_FLOOR, (SPARK_LATENCY_CAP_MS - ms) / SPARK_LATENCY_CAP_MS));
+}
+
+/** Optimistic row health from the latest check until `sources_list` refetches. */
+export function softHealthFromCheck(ok: boolean, latencyMs: number | null | undefined): SourceHealthState {
+	if (!ok) return "failing";
+	return (latencyMs ?? 0) >= 600 ? "slow" : "ok";
+}
+
+/** Append one height onto a 24-bar history (newest last). */
+export function appendSparkHistory(history: ReadonlyArray<number> | undefined, height: number): Array<number> {
+	const base = history && history.length > 0 ? [...history] : Array<number>(SPARK_LEN).fill(0);
+	base.push(height);
+	return base.slice(-SPARK_LEN);
 }
 
 export function matchesSourceQuery(source: Source, query: string): boolean {
 	const q = query.trim().toLowerCase();
-	if (!q) return true;
-	return source.name.toLowerCase().includes(q) || source.type.includes(q) || (source.repoUrl?.toLowerCase().includes(q) ?? false);
+	return !q ? true : source.name.toLowerCase().includes(q) || source.type.includes(q) || (source.repoUrl?.toLowerCase().includes(q) ?? false);
 }
 
 export function toSourceEntry(source: Source): SourceEntry {
@@ -116,10 +133,7 @@ export function sortInstalled(sources: ReadonlyArray<Source>, sort: InstalledSor
 		case "name":
 			return next.sort((a, b) => a.name.localeCompare(b.name));
 		case "health":
-			return next.sort((a, b) => {
-				if (a.enabled !== b.enabled) return a.enabled ? -1 : 1;
-				return HEALTH_RANK[a.health] - HEALTH_RANK[b.health] || a.priority - b.priority;
-			});
+			return next.sort((a, b) => (a.enabled !== b.enabled ? (a.enabled ? -1 : 1) : HEALTH_RANK[a.health] - HEALTH_RANK[b.health] || a.priority - b.priority));
 		default:
 			return next.sort((a, b) => a.priority - b.priority);
 	}

@@ -1,17 +1,19 @@
-import { type SearchAsks, type SourceEntry, type SourcesSummary } from "../utils/index.ts";
+import InkHero from "@/components/ui/cards/ink/index.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import StatusCard from "./StatusCard.tsx";
 import HeroTitle from "./HeroTitle.tsx";
 
 import type { ReactNode } from "react";
-import InkHero from "@/components/ui/cards/ink/index.tsx";
+import type { SearchAsks, SourceEntry, SourcesSummary } from "../utils/index.ts";
 
 type SourcesHeroProps = {
 	onSearchAsksChange: (next: SearchAsks) => void;
-	onOpenSource: (id: string) => void;
 	sources: ReadonlyArray<SourceEntry>;
+	onOpenSource: (id: string) => void;
 	summary: SourcesSummary;
+	onCheckAll: () => void;
 	searchAsks: SearchAsks;
+	checking: boolean;
 	/** Already translated "when" fragment for last check. */
 	lastCheck: string;
 };
@@ -28,10 +30,13 @@ function heroEyebrow(summary: SourcesSummary, t: (id: string, values?: Record<st
  *
  * @example
  * ```tsx
- * <SourcesHero sources={sources} summary={summary} lastCheck={t("sources.hero.check.never")} searchAsks={searchAsks} onSearchAsksChange={setSearchAsks} onOpenSource={open} />
+ * <SourcesHero sources={sources} summary={summary} checking={false} lastCheck={t("sources.hero.check.never")} searchAsks={searchAsks} onCheckAll={check} onSearchAsksChange={setSearchAsks} onOpenSource={open} />
  * ```
  */
-export default function SourcesHero({ sources, summary, lastCheck, searchAsks, onSearchAsksChange, onOpenSource }: SourcesHeroProps): ReactNode {
+export default function SourcesHero(props: SourcesHeroProps): ReactNode {
+	// Props
+	const { sources, summary, lastCheck, searchAsks, checking, onCheckAll, onSearchAsksChange, onOpenSource } = props;
+
 	// Hooks
 	const t = useT();
 
@@ -40,7 +45,17 @@ export default function SourcesHero({ sources, summary, lastCheck, searchAsks, o
 			glyph="源"
 			eyebrow={heroEyebrow(summary, t)}
 			title={<HeroTitle summary={summary} />}
-			aside={<StatusCard sources={sources} summary={summary} searchAsks={searchAsks} onOpenSource={onOpenSource} onSearchAsksChange={onSearchAsksChange} />}
+			aside={
+				<StatusCard
+					sources={sources}
+					summary={summary}
+					checking={checking}
+					onCheckAll={onCheckAll}
+					searchAsks={searchAsks}
+					onOpenSource={onOpenSource}
+					onSearchAsksChange={onSearchAsksChange}
+				/>
+			}
 		>
 			{t("sources.hero.shipNone")}
 			{summary.total > 0 &&
