@@ -287,6 +287,20 @@ impl LiveBackend {
         })
     }
 
+    /// Sum of per-peer `incoming_connections` on live torrents.
+    /// ponytail: walks every peer row once a second. Ceiling: a large swarm.
+    /// Upgrade path: a session-level inbound counter.
+    pub fn inbound_connections(&self) -> u64 {
+        let session = self.session();
+        let hashes: Vec<_> = session
+            .with_torrents(|torrents| torrents.map(|(_, handle)| handle.info_hash()).collect());
+        let api = librqbit::api::Api::new(session, None);
+        hashes
+            .into_iter()
+            .map(|hash| inbound_for(&api, hash.into()))
+            .sum()
+    }
+
     /// Reads the info-dict `private` bit from a live torrent (F103 `seedPrivate`).
     pub fn is_private(&self, infohash: &str) -> bool {
         self.handle(infohash)
@@ -306,6 +320,19 @@ impl LiveBackend {
             .get(torrent_id(infohash)?)
             .ok_or_else(|| IpcError::new("not_found", format!("torrent `{infohash}` is not live")))
     }
+}
+
+fn inbound_for(api: &librqbit::api::Api, id: librqbit::api::TorrentIdOrHash) -> u64 {
+    // "all" keeps a peer who already disconnected, so a connection between ticks is still visible.
+    let filter: librqbit::http_api_types::PeerStatsFilter =
+        serde_json::from_str(r#"{"state":"all"}"#).unwrap_or_default();
+    let Ok(snap) = api.api_peer_stats(id, filter) else {
+        return 0;
+    };
+    snap.peers
+        .values()
+        .map(|peer| u64::from(peer.counters.incoming_connections))
+        .sum()
 }
 
 fn torrent_id(infohash: &str) -> Result<TorrentIdOrHash, IpcError> {

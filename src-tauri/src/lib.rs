@@ -89,6 +89,7 @@ pub fn run() {
             commands::safety_events,
             commands::net_interfaces,
             commands::net_guard_status,
+            commands::net_check_run,
             commands::blocklist_list,
             commands::blocklist_add,
             commands::blocklist_remove,

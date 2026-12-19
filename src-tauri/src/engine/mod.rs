@@ -5,6 +5,7 @@
 //! `add` runs Safety Check before anything is downloaded.
 
 mod blocklist;
+mod check;
 mod disk;
 mod guard;
 mod intake;
@@ -18,11 +19,11 @@ mod power;
 mod proxy;
 mod types;
 
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager};
@@ -47,6 +48,41 @@ pub use self::types::{MetaFile, Torrent, TorrentMetadata, TorrentState, TorrentS
 
 /// Fallback when settings cannot be read inside the stats loop.
 const DEFAULT_MAX_ACTIVE: u32 = 3;
+
+/// How long an inbound-connection delta stays visible to the port check (F94, D-56).
+const INBOUND_HOUR: Duration = Duration::from_secs(60 * 60);
+
+/// Positive jumps in the summed inbound counter. `last_total` follows the counter
+/// downward so a later arrival still counts after peers leave.
+#[derive(Default)]
+struct InboundWindow {
+    samples: VecDeque<(Instant, u64)>,
+    last_total: u64,
+}
+
+impl InboundWindow {
+    fn note(&mut self, total: u64, now: Instant) {
+        if total > self.last_total {
+            self.samples.push_back((now, total - self.last_total));
+        }
+        self.last_total = total;
+        self.prune(now);
+    }
+
+    fn prune(&mut self, now: Instant) {
+        let Some(cutoff) = now.checked_sub(INBOUND_HOUR) else {
+            return;
+        };
+        while self.samples.front().is_some_and(|(at, _)| *at < cutoff) {
+            self.samples.pop_front();
+        }
+    }
+
+    fn sum(&mut self, now: Instant) -> u64 {
+        self.prune(now);
+        self.samples.iter().map(|(_, count)| *count).sum()
+    }
+}
 
 /// `torrents.error` marker for a queued row parked by the disk reserve.
 const WAITING_SPACE: &str = "waiting_space";
@@ -139,6 +175,14 @@ impl Backend {
         }
     }
 
+    fn inbound_connections(&self) -> u64 {
+        match self {
+            Backend::Live(b) => b.inbound_connections(),
+            #[cfg(test)]
+            Backend::Mock(_) => 0,
+        }
+    }
+
     fn contains(&self, infohash: &str) -> bool {
         match self {
             Backend::Live(b) => b.contains(infohash),
@@ -213,6 +257,8 @@ pub struct TorrentEngine {
     /// these; the tray menu reads them instead of querying again.
     tray_active: Arc<AtomicUsize>,
     tray_down_bps: Arc<AtomicU64>,
+    /// Inbound peer arrivals over the last hour. One lock: the baseline and the window move together.
+    inbound: Arc<parking_lot::Mutex<InboundWindow>>,
 }
 
 impl TorrentEngine {
@@ -240,6 +286,7 @@ impl TorrentEngine {
             disk_alert: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             tray_active: Arc::new(AtomicUsize::new(0)),
             tray_down_bps: Arc::new(AtomicU64::new(0)),
+            inbound: Arc::new(parking_lot::Mutex::new(InboundWindow::default())),
         })
     }
 
@@ -703,7 +750,22 @@ impl TorrentEngine {
         });
     }
 
+    /// Folds the current inbound total into the one-hour window and returns that window.
+    fn sample_inbound(&self) -> u64 {
+        let total = self.backend.inbound_connections();
+        let mut window = self.inbound.lock();
+        let now = Instant::now();
+        window.note(total, now);
+        window.sum(now)
+    }
+
+    /// Peers that connected to us in the last hour. Does not sample.
+    pub fn inbound_peers_last_hour(&self) -> u64 {
+        self.inbound.lock().sum(Instant::now())
+    }
+
     async fn tick(&self, app: &AppHandle, db: &Db) -> Result<(), IpcError> {
+        self.sample_inbound();
         let active = persist::list_active(db).await?;
         if active.is_empty() {
             self.publish_tray(0, 0);
@@ -1008,6 +1070,7 @@ impl TorrentEngine {
             disk_alert: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             tray_active: Arc::new(AtomicUsize::new(0)),
             tray_down_bps: Arc::new(AtomicU64::new(0)),
+            inbound: Arc::new(parking_lot::Mutex::new(InboundWindow::default())),
         }
     }
 }

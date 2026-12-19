@@ -79,6 +79,29 @@ pub async fn net_guard_status(
     Ok(engine.guard_status(&store.get().await?.downloads).await)
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NetCheckStarted {
+    pub handle: String,
+}
+
+/// Starts a passive connection check. Steps arrive on `enten:net-check`.
+#[tauri::command]
+pub async fn net_check_run(
+    app: AppHandle,
+    store: State<'_, SettingsStore>,
+    engine: State<'_, TorrentEngine>,
+) -> Result<NetCheckStarted, IpcError> {
+    let settings = store.get().await?;
+    let handle = uuid::Uuid::new_v4().to_string();
+    let started = handle.clone();
+    let engine = engine.inner().clone();
+    tauri::async_runtime::spawn(async move {
+        engine.run_net_check(&app, &settings, &started).await;
+    });
+    Ok(NetCheckStarted { handle })
+}
+
 /// Writes the lists back into settings and reloads the merged file into the session.
 async fn save_blocklists(
     store: &SettingsStore,
