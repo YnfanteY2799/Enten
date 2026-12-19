@@ -555,6 +555,7 @@
 	"settings.downloads.stalledAction.auto": "Auto",
 	"settings.downloads.stalledAction.off": "Apagado",
 	"settings.downloads.group.disk": "Guardia de disco",
+	"settings.downloads.group.import": "Importar",
 	"settings.downloads.reserveGb": "Mantener siempre libres",
 	"settings.downloads.reserveGbHint": "Una descarga que deje menos que esto espera espacio. De 5 a 500 GB.",
 	"settings.downloads.preflight": "Comprobar espacio antes de empezar",

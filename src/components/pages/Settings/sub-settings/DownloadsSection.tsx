@@ -6,6 +6,8 @@ import SettingSection from "../parts/SettingSection.tsx";
 import NumberStepper from "../parts/NumberStepper.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import SettingRow from "../parts/SettingRow.tsx";
+import Button from "@/components/ui/animated/form/button/index.tsx";
+import { useNavigate } from "react-router";
 
 import type { ReactNode } from "react";
 
@@ -35,6 +37,7 @@ const STALLED_ACTION_OPTIONS: Array<{ value: StalledAction; labelKey: string }> 
 export default function DownloadsSection({ title, mark }: DownloadsSectionProps): ReactNode {
 	// Hooks
 	const t = useT();
+	const navigate = useNavigate();
 	const { value: downloads, ready: downloadsReady, patch: patchDownloads } = useSettingsSlice("downloads");
 	const { value: storage, ready: storageReady, patch: patchStorage } = useSettingsSlice("storage");
 
@@ -164,6 +167,14 @@ export default function DownloadsSection({ title, mark }: DownloadsSectionProps)
 					ariaLabel={t("settings.downloads.pauseWhenLow")}
 					onCheckedChange={(next): void => patchStorage({ pauseWhenLow: next })}
 				/>
+			</SettingRow>
+
+			<SettingGroupTitle>{t("settings.downloads.group.import")}</SettingGroupTitle>
+
+			<SettingRow title={t("downloads.qb.fromApp")} hint={t("downloads.qb.fromAppHint")}>
+				<Button type="button" variant="outline" size="sm" className="rounded-full" onClick={(): void => void navigate("/Downloads?qb=1")}>
+					{t("downloads.qb.fromAppAction")}
+				</Button>
 			</SettingRow>
 		</SettingSection>
 	);

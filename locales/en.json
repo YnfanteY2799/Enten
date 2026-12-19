@@ -555,6 +555,7 @@
 	"settings.downloads.stalledAction.auto": "Auto",
 	"settings.downloads.stalledAction.off": "Off",
 	"settings.downloads.group.disk": "Disk guard",
+	"settings.downloads.group.import": "Import",
 	"settings.downloads.reserveGb": "Always keep free",
 	"settings.downloads.reserveGbHint": "A download that would leave less than this waits for space. 5 to 500 GB.",
 	"settings.downloads.preflight": "Check room before starting",
