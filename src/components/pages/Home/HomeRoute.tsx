@@ -8,6 +8,5 @@ import type { ReactNode } from "react";
  * Home at `/`. First-run (no `setupDone`) bounces through Splash so Splash → Setup stays the gate.
  */
 export default function HomeRoute(): ReactNode {
-	if (!readSetupDone()) return <Navigate to="/Splash" replace />;
-	return <HomePage />;
+	return !readSetupDone() ? <Navigate to="/Splash" replace /> : <HomePage />;
 }
