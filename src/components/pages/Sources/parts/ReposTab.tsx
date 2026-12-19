@@ -5,7 +5,7 @@ import { ipcMessage } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useState, type ReactNode } from "react";
 import RepoPreviewDialog from "./RepoPreviewDialog.tsx";
-import LegalNote from "./LegalNote.tsx";
+import LegalNote from "@/components/ui/LegalNote.tsx";
 
 type ReposTabProps = { repos: ReadonlyArray<Repo>; onChanged: () => void };
 

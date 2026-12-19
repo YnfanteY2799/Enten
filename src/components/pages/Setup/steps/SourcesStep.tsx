@@ -4,7 +4,7 @@ import SourcesChoiceGrid from "@/components/pages/Setup/parts/SourcesChoiceGrid.
 import SourcesRepoPanel from "@/components/pages/Setup/parts/SourcesRepoPanel.tsx";
 import SourcesFeedPanel from "@/components/pages/Setup/parts/SourcesFeedPanel.tsx";
 import SourcesMihonPanel from "@/components/pages/Setup/parts/SourcesMihonPanel.tsx";
-import LegalNote from "@/components/pages/Sources/parts/LegalNote.tsx";
+import LegalNote from "@/components/ui/LegalNote.tsx";
 import { reposAdd, sourcesAddFeed, sourcesTest, type RepoAddResult, type SourcesFeedType, type SourcesTestResult } from "@/api/Sources/index.ts";
 import { ipcCode, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";

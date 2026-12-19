@@ -9,7 +9,7 @@ import { Reorder } from "motion/react";
 import { useNavigate } from "react-router";
 import ShareListDialog from "./ShareListDialog.tsx";
 import SourceRow from "./SourceRow.tsx";
-import LegalNote from "./LegalNote.tsx";
+import LegalNote from "@/components/ui/LegalNote.tsx";
 
 import type { Source } from "@/api/Sources/index.ts";
 
