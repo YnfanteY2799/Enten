@@ -6,6 +6,7 @@ import { safetyEvaluate, type SafetyReport } from "@/api/Safety/index.ts";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTransfersStore } from "@/stores/transfersStore.ts";
+import { isTypingTarget } from "@/utils/functions/isTypingTarget.ts";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -391,12 +392,7 @@ export default function DownloadsPage(): ReactNode {
 	}
 
 	const onQueueKey = useEffectEvent((event: KeyboardEvent): void => {
-		const target = event.target;
-		if (target instanceof HTMLElement) {
-			const tag = target.tagName;
-			if (tag === "INPUT" || tag === "TEXTAREA" || target.isContentEditable) return;
-		}
-		if (filtered.length === 0) return;
+		if (isTypingTarget(event.target) || filtered.length === 0) return;
 
 		if (event.key === "j" || event.key === "J") {
 			event.preventDefault();

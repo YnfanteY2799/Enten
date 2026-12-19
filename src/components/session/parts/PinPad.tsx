@@ -1,4 +1,5 @@
 import { EASE_OUT } from "@/components/ui/sidebar/utils/motion.ts";
+import { isTypingTarget } from "@/utils/functions/isTypingTarget.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useEffect, useEffectEvent, useState } from "react";
 import { BackspaceIcon } from "@phosphor-icons/react";
@@ -89,7 +90,7 @@ export default function PinPad({ label, hint, wrongLabel = "That's not it. Try a
 	// Effects
 	useEffect(() => {
 		function onKey(e: KeyboardEvent): void {
-			if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+			if (isTypingTarget(e.target)) return;
 			if (/^[0-9]$/.test(e.key)) {
 				e.preventDefault();
 				onKeyPress(e.key);
