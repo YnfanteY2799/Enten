@@ -170,8 +170,12 @@ pub fn run() {
                 hints.clone(),
             ))
             .map_err(|e| std::io::Error::other(e.message))?;
-            tauri::async_runtime::block_on(torrent_engine.reconcile(&db))
-                .map_err(|e| std::io::Error::other(e.message))?;
+            tauri::async_runtime::block_on(torrent_engine.reconcile(
+                None,
+                &db,
+                loaded.downloads.max_active.get(),
+            ))
+            .map_err(|e| std::io::Error::other(e.message))?;
             torrent_engine.start_stats_loop(app.handle().clone(), db.clone());
             torrent_engine.start_network_loops(app.handle().clone(), db.clone());
             torrent_engine.start_intake(app.handle().clone(), db.clone(), &loaded);

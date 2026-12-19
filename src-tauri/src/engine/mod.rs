@@ -38,6 +38,7 @@ use crate::safety::{self, ReleaseHints, SafetyReport};
 use crate::settings::{Downloads, Mode, Safety, SafetyLevel, Settings, SettingsStore, Storage};
 
 use self::live::LiveBackend;
+use self::persist::SessionSlot;
 use self::types::{AddSource, BackendStats};
 
 pub use self::blocklist::{Blocklist, BlocklistStats, BlocklistStore};
@@ -322,20 +323,36 @@ impl TorrentEngine {
 
     /// Drops session torrents SQLite no longer wants and re-adds rows the session lost.
     /// Called once at startup, after librqbit has loaded its own JSON persistence.
-    pub async fn reconcile(&self, db: &Db) -> Result<(), IpcError> {
+    ///
+    /// Re-adding a magnet waits for peers, so the missing rows come back on a background task.
+    pub async fn reconcile(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        max_active: u32,
+    ) -> Result<(), IpcError> {
         if !self.backend.is_open() {
             return Ok(());
         }
         // A new session counts uploads from 0 again.
         self.seed_base.lock().clear();
+        // Read the session first: `add` writes the row before the session gets the torrent, so
+        // every torrent in this list already has its row in the next one.
+        let live = self.backend.infohashes();
         let wanted = persist::session_slots(db).await?;
         let wanted_keys: HashSet<String> = wanted
             .iter()
             .map(|row| row.infohash.to_ascii_lowercase())
             .collect();
-        let live = self.backend.infohashes();
         for hash in &live {
-            if wanted_keys.contains(&hash.to_ascii_lowercase()) {
+            let key = hash.to_ascii_lowercase();
+            if wanted_keys.contains(&key) {
+                continue;
+            }
+            // A scanned torrent re-enters the session just before its row turns to seeding.
+            if let Some(row) = persist::get_by_infohash(db, &key).await?
+                && row.state == TorrentState::Scanning
+            {
                 continue;
             }
             if let Err(e) = self.backend.remove(hash, false).await {
@@ -344,45 +361,122 @@ impl TorrentEngine {
         }
         let live_keys: HashSet<String> =
             live.iter().map(|hash| hash.to_ascii_lowercase()).collect();
-        for row in wanted {
-            let key = row.infohash.to_ascii_lowercase();
-            if live_keys.contains(&key) {
-                continue;
-            }
-            // A .torrent add has no magnet. qB import keeps a copy under `torrents/<infohash>.torrent`.
-            // ponytail: other .torrent adds still have no copy, so a restart cannot rebuild them.
-            let Some(source) = readd_source(&self.app_data, &key, row.magnet) else {
-                tracing::warn!(infohash = %row.infohash, "session is missing a torrent-file add and it cannot be re-added");
-                continue;
-            };
-            let paused = !matches!(row.state, TorrentState::Downloading | TorrentState::Seeding);
-            let selected: Vec<usize> = row
-                .files
-                .iter()
-                .filter(|f| f.selected)
-                .map(|f| f.index as usize)
-                .collect();
-            let only_files = if row.files.is_empty() || selected.len() == row.files.len() {
-                None
-            } else {
-                Some(selected)
-            };
-            let meta = TorrentMetadata {
-                infohash: row.infohash.clone(),
-                name: row.name.clone(),
-                total_bytes: row.files.iter().map(|f| f.size_bytes).sum(),
-                files: row.files,
-            };
-            let output = PathBuf::from(&row.save_path);
-            if let Err(e) = self
-                .backend
-                .add(&source, &meta, &output, only_files, paused)
-                .await
-            {
-                tracing::warn!(infohash = %row.infohash, error = %e.message, "re-adding a torrent failed");
-            }
+        let missing: Vec<SessionSlot> = wanted
+            .into_iter()
+            .filter(|row| !live_keys.contains(&row.infohash.to_ascii_lowercase()))
+            .collect();
+        if !missing.is_empty() {
+            let (engine, app, db) = (self.clone(), app.cloned(), db.clone());
+            tauri::async_runtime::spawn(async move {
+                for row in missing {
+                    engine.readd(app.as_ref(), &db, max_active, row).await;
+                }
+            });
         }
         Ok(())
+    }
+
+    /// Puts one row back into the session. The row may have changed since `reconcile` read it.
+    async fn readd(&self, app: Option<&AppHandle>, db: &Db, max_active: u32, row: SessionSlot) {
+        let state = match persist::get(db, row.id).await {
+            Ok(current) if state_needs_backend(current.state) => current.state,
+            _ => return,
+        };
+        // A .torrent add has no magnet. qB import keeps a copy under `torrents/<infohash>.torrent`.
+        // ponytail: other .torrent adds still have no copy, so a restart cannot rebuild them.
+        let key = row.infohash.to_ascii_lowercase();
+        let Some(source) = readd_source(&self.app_data, &key, row.magnet) else {
+            tracing::warn!(infohash = %row.infohash, "session is missing a torrent-file add and it cannot be re-added");
+            return;
+        };
+        let paused = !matches!(state, TorrentState::Downloading | TorrentState::Seeding)
+            || self.start_is_held(true).await;
+        let selected: Vec<usize> = row
+            .files
+            .iter()
+            .filter(|f| f.selected)
+            .map(|f| f.index as usize)
+            .collect();
+        let only_files = if row.files.is_empty() || selected.len() == row.files.len() {
+            None
+        } else {
+            Some(selected)
+        };
+        let meta = TorrentMetadata {
+            infohash: row.infohash.clone(),
+            name: row.name,
+            total_bytes: row.files.iter().map(|f| f.size_bytes).sum(),
+            files: row.files,
+        };
+        let output = PathBuf::from(&row.save_path);
+        let added = match self
+            .backend
+            .add(&source, &meta, &output, only_files, paused)
+            .await
+        {
+            Ok(()) => self
+                .settle_added(app, db, max_active, row.id, &row.infohash, true)
+                .await
+                .map(drop),
+            Err(e) => Err(e),
+        };
+        if let Err(e) = added {
+            tracing::warn!(infohash = %row.infohash, error = %e.message, "re-adding a torrent failed");
+        }
+    }
+
+    /// True while nothing new may start. `block_start` is `downloads.guardBlockStart`.
+    async fn start_is_held(&self, block_start: bool) -> bool {
+        (block_start && self.guard.lock().await.is_holding())
+            || self.power_paused()
+            || self.pause_all_status()
+    }
+
+    /// Brings a torrent the session just received in line with its row. Fetching a magnet's
+    /// metadata takes a while, and the row can be paused, removed or held during that time.
+    async fn settle_added(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        max_active: u32,
+        id: i64,
+        infohash: &str,
+        block_start: bool,
+    ) -> Result<Torrent, IpcError> {
+        let _gate = self.gate.lock().await;
+        let row = match persist::get(db, id).await {
+            Ok(row) => row,
+            Err(e) => {
+                let _ = self.backend.remove(infohash, false).await;
+                return Err(e);
+            }
+        };
+        match row.state {
+            TorrentState::Downloading | TorrentState::Seeding => {
+                // Pause all is not checked: it turns the rows it covers to paused.
+                let guarded = block_start && self.guard.lock().await.is_holding();
+                if self.power_paused() {
+                    self.backend.pause(infohash).await?;
+                    self.power.lock().held.insert(id);
+                } else if guarded {
+                    self.backend.pause(infohash).await?;
+                    self.guard.lock().await.remember_held(id);
+                } else {
+                    self.backend.resume(infohash).await?;
+                }
+                Ok(row)
+            }
+            TorrentState::Paused => {
+                self.backend.pause(infohash).await?;
+                Ok(row)
+            }
+            TorrentState::Queued => {
+                self.backend.pause(infohash).await?;
+                self.promote_locked(app, db, max_active).await?;
+                persist::get(db, id).await
+            }
+            _ => Ok(row),
+        }
     }
 
     /// Pushes settings into the running session: rate limits immediately (scaled while the
@@ -403,7 +497,7 @@ impl TorrentEngine {
             .await?;
         self.apply_rates(settings);
         if restarted {
-            self.reconcile(db).await?;
+            self.reconcile(app, db, downloads.max_active.get()).await?;
             self.reapply_holds(db).await;
         }
         let max_active = downloads.max_active.get();
@@ -466,7 +560,8 @@ impl TorrentEngine {
         if let AddSource::Magnet(m) = &source {
             let hash = magnet::infohash_from_magnet(m)?;
             if let Some(existing) = persist::get_by_infohash(db, &hash).await? {
-                return reuse_existing(self, &source, existing).await;
+                return reuse_existing(self, app, db, max_active, &source, existing, block_start)
+                    .await;
             }
         }
         let mut meta = self.backend.inspect(&source).await?;
@@ -512,16 +607,15 @@ impl TorrentEngine {
             Err(e) => return Err(e),
         };
         let save_path = disk::quarantine_dir(&self.app_data, &meta.infohash);
-        // A dropped VPN (guardBlockStart) or a power pause must not start anything new.
-        let hold_start = (block_start && self.guard.lock().await.is_holding())
-            || self.power_paused()
-            || self.pause_all_status();
 
-        let (id, state, paused) = {
+        let (id, paused) = {
             let _gate = self.gate.lock().await;
+            // A dropped VPN (guardBlockStart) or a power pause must not start anything new.
+            let hold_start = self.start_is_held(block_start).await;
             if let Some(existing) = persist::get_by_infohash(db, &meta.infohash).await? {
                 drop(_gate);
-                return reuse_existing(self, &source, existing).await;
+                return reuse_existing(self, app, db, max_active, &source, existing, block_start)
+                    .await;
             }
             let active = persist::count_active(db).await?;
             let (state, paused, queue_pos) = if !waiting_space && !hold_start && active < max_active
@@ -554,7 +648,7 @@ impl TorrentEngine {
             if waiting_space {
                 persist::update_state(db, id, state, Some(WAITING_SPACE.to_owned())).await?;
             }
-            (id, state, paused)
+            (id, paused)
         };
 
         for f in &report.files {
@@ -585,8 +679,10 @@ impl TorrentEngine {
             return Err(e);
         }
 
-        let torrent = persist::get(db, id).await?;
-        let kind = if state == TorrentState::Queued {
+        let torrent = self
+            .settle_added(app, db, max_active, id, &meta.infohash, block_start)
+            .await?;
+        let kind = if torrent.state == TorrentState::Queued {
             "queued"
         } else {
             "state"
@@ -1353,17 +1449,20 @@ async fn safety_settings(app: &AppHandle) -> (Mode, Safety) {
 
 async fn reuse_existing(
     engine: &TorrentEngine,
+    app: Option<&AppHandle>,
+    db: &Db,
+    max_active: u32,
     source: &AddSource,
     existing: Torrent,
+    block_start: bool,
 ) -> Result<Torrent, IpcError> {
-    let _gate = engine.gate.lock().await;
     if engine.backend.contains(&existing.infohash) || !state_needs_backend(existing.state) {
         return Ok(existing);
     }
     let paused = !matches!(
         existing.state,
         TorrentState::Downloading | TorrentState::Seeding
-    );
+    ) || engine.start_is_held(block_start).await;
     let indexes: Vec<usize> = existing
         .files
         .iter()
@@ -1377,12 +1476,20 @@ async fn reuse_existing(
         total_bytes: existing.size_bytes.unwrap_or(0),
         files: existing.files.clone(),
     };
-    drop(_gate);
     engine
         .backend
         .add(source, &meta, &output, Some(indexes), paused)
         .await?;
-    Ok(existing)
+    engine
+        .settle_added(
+            app,
+            db,
+            max_active,
+            existing.id,
+            &existing.infohash,
+            block_start,
+        )
+        .await
 }
 
 fn state_needs_backend(state: TorrentState) -> bool {
@@ -1853,5 +1960,68 @@ mod tests {
         let root = disk::completed_root(dir.path());
         assert!(!root.join(&rows[0].infohash).exists());
         assert!(root.join(&rows[1].infohash).exists());
+    }
+
+    /// Starts an add whose metadata has not arrived, runs `meanwhile` on its row, then lets it finish.
+    async fn add_interrupted<F, Fut>(
+        meanwhile: F,
+    ) -> (Db, tempfile::TempDir, MockBackend, TorrentEngine, Torrent)
+    where
+        F: FnOnce(TorrentEngine, Db, i64) -> Fut,
+        Fut: Future<Output = ()>,
+    {
+        let (db, dir, mock, engine, _) = added(3, "").await;
+        let ih = "a".repeat(40);
+        let magnet = magnet_for(&ih);
+        mock.add_fixture(
+            &AddSource::Magnet(magnet.clone()),
+            meta(&ih, &[("x.mkv", 10)]),
+        );
+        let go = mock.hold_adds();
+        let adding = {
+            let (engine, db) = (engine.clone(), db.clone());
+            tokio::spawn(async move { engine.add(None, &db, 3, Some(magnet), None, None).await })
+        };
+        let row = loop {
+            if let Some(row) = persist::get_by_infohash(&db, &ih).await.unwrap() {
+                break row;
+            }
+            tokio::task::yield_now().await;
+        };
+        meanwhile(engine.clone(), db.clone(), row.id).await;
+        go.notify_one();
+        let _ = adding.await.unwrap();
+        (db, dir, mock, engine, row)
+    }
+
+    #[tokio::test]
+    async fn pause_all_during_an_add_keeps_the_new_torrent_paused() {
+        let (db, _dir, mock, _engine, row) = add_interrupted(|engine, db, _| async move {
+            engine.pause_all(None, &db).await.unwrap();
+        })
+        .await;
+        assert_eq!(state_of(&db, &row).await, TorrentState::Paused);
+        assert_eq!(mock.is_paused(&row.infohash), Some(true));
+    }
+
+    #[tokio::test]
+    async fn a_torrent_removed_during_its_add_does_not_stay_in_the_session() {
+        let (_db, _dir, mock, _engine, row) = add_interrupted(|engine, db, id| async move {
+            engine.remove(None, &db, 3, id, false).await.unwrap();
+        })
+        .await;
+        assert!(!mock.contains(&row.infohash));
+    }
+
+    #[tokio::test]
+    async fn a_guard_hold_during_an_add_covers_the_new_torrent() {
+        let (db, _dir, mock, engine, row) = add_interrupted(|engine, _, _| async move {
+            let mut guard = engine.guard.lock().await;
+            guard.observe(&kill_switch_on("wg0"), false);
+        })
+        .await;
+        assert_eq!(state_of(&db, &row).await, TorrentState::Downloading);
+        assert_eq!(mock.is_paused(&row.infohash), Some(true));
+        assert!(engine.guard.lock().await.held_ids().contains(&row.id));
     }
 }

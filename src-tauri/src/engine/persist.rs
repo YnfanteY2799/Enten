@@ -145,9 +145,9 @@ pub struct ActiveRef {
 
 /// A torrent SQLite still wants in the librqbit session.
 pub struct SessionSlot {
+    pub id: i64,
     pub infohash: String,
     pub name: String,
-    pub state: TorrentState,
     pub magnet: Option<String>,
     pub save_path: String,
     pub files: Vec<MetaFile>,
@@ -156,7 +156,7 @@ pub struct SessionSlot {
 /// Rows the session should be holding: downloading, queued, paused, or seeding.
 pub async fn session_slots(db: &Db) -> Result<Vec<SessionSlot>, IpcError> {
     let rows = sqlx::query(
-        "SELECT id, infohash, name, state, magnet, save_path FROM torrents \
+        "SELECT id, infohash, name, magnet, save_path FROM torrents \
          WHERE state IN ('downloading','queued','paused','seeding') ORDER BY id ASC",
     )
     .fetch_all(&db.reader)
@@ -170,11 +170,10 @@ pub async fn session_slots(db: &Db) -> Result<Vec<SessionSlot>, IpcError> {
     let mut out = Vec::with_capacity(rows.len());
     for row in rows {
         let id: i64 = row.try_get("id").map_err(db_err)?;
-        let state: String = row.try_get("state").map_err(db_err)?;
         out.push(SessionSlot {
+            id,
             infohash: row.try_get("infohash").map_err(db_err)?,
             name: row.try_get("name").map_err(db_err)?,
-            state: TorrentState::parse(&state)?,
             magnet: row.try_get("magnet").map_err(db_err)?,
             save_path: row.try_get("save_path").map_err(db_err)?,
             files: by_torrent.remove(&id).unwrap_or_default(),

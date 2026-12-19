@@ -176,10 +176,6 @@ impl TorrentEngine {
         }
 
         let total = infohashes.len() as u32;
-        let holding = self.guard.lock().await.is_holding();
-        let hold = (settings.downloads.guard_block_start && holding)
-            || self.power_paused()
-            || self.pause_all_status();
         emit_import(
             app,
             &QbImportEvent {
@@ -203,7 +199,7 @@ impl TorrentEngine {
                 },
             );
             match self
-                .import_one(app, db, settings, &by_hash, &hash, keep_seeding, hold)
+                .import_one(app, db, settings, &by_hash, &hash, keep_seeding)
                 .await
             {
                 Ok(()) => imported += 1,
@@ -232,7 +228,6 @@ impl TorrentEngine {
         by_hash: &HashMap<String, QbReady>,
         hash: &str,
         keep_seeding: bool,
-        hold: bool,
     ) -> Result<(), String> {
         if !is_infohash(hash) {
             return Err("invalid".to_owned());
@@ -291,6 +286,9 @@ impl TorrentEngine {
                 remove_torrent_copy(&self.app_data, hash);
                 return Err("duplicate".to_owned());
             }
+            let hold = self
+                .start_is_held(settings.downloads.guard_block_start)
+                .await;
             let active = persist::count_active(db).await.map_err(|err| err.message)?;
             let (state, paused, needs_queue) = import_state(
                 complete,
@@ -370,7 +368,17 @@ impl TorrentEngine {
             return Err(err.message);
         }
 
-        if let Ok(torrent) = persist::get(db, id).await {
+        let settled = self
+            .settle_added(
+                Some(app),
+                db,
+                max_active,
+                id,
+                hash,
+                settings.downloads.guard_block_start,
+            )
+            .await;
+        if let Ok(torrent) = settled {
             let kind = if torrent.state == TorrentState::Queued {
                 "queued"
             } else {

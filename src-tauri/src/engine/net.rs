@@ -127,7 +127,8 @@ impl TorrentEngine {
             .await?
         {
             self.apply_rates(settings);
-            self.reconcile(db).await?;
+            self.reconcile(None, db, settings.downloads.max_active.get())
+                .await?;
             self.reapply_holds(db).await;
         }
         Ok(())
