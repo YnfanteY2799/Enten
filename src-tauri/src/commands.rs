@@ -17,8 +17,9 @@ use crate::parse::{self, ParsedRelease};
 use crate::safety::{self, ReleaseHints, SafetyEvent, SafetyReport};
 use crate::settings::{BlocklistSourceKind, BlocklistsSettings, Mode, Settings, SettingsStore};
 use crate::sources::{
-    AvailablePlugin, Repo, RepoPreview, SearchFilters, SearchHandle, Source, SourceCheckResult,
-    SourceEngine, SourceHealthSnapshot, SourcePrefs, TestResult, TrySearchResult,
+    AvailablePlugin, ExportedSources, ImportApplyResult, ImportRead, Repo, RepoPreview,
+    SearchFilters, SearchHandle, Source, SourceCheckResult, SourceEngine, SourceHealthSnapshot,
+    SourcePrefs, TestResult, TrySearchResult,
 };
 
 #[tauri::command]
@@ -313,6 +314,40 @@ pub async fn repos_add(
         return engine.add_local_repo(&db, &url, confirm).await;
     }
     engine.add_remote_repo(&db, &url, confirm).await
+}
+
+#[tauri::command]
+pub async fn sources_export(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
+) -> Result<ExportedSources, IpcError> {
+    lock.require_unlocked()?;
+    engine.export_sources(&db).await
+}
+
+#[tauri::command]
+pub async fn sources_import_read(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
+    text: String,
+) -> Result<ImportRead, IpcError> {
+    lock.require_unlocked()?;
+    engine.import_sources_read(&db, &text).await
+}
+
+#[tauri::command]
+pub async fn sources_import_apply(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
+    data: ExportedSources,
+    pick: Vec<String>,
+    replace: bool,
+) -> Result<ImportApplyResult, IpcError> {
+    lock.require_unlocked()?;
+    engine.import_sources_apply(&db, data, pick, replace).await
 }
 
 #[tauri::command]

@@ -1,0 +1,329 @@
+//! F88 share list: export / import-read / import-apply (no secrets).
+
+use chrono::Utc;
+
+use super::persist;
+use super::types::{
+    ExportedPrefs, ExportedRepo, ExportedSource, ExportedSources, ImportApplyResult, ImportRead,
+    ImportRepoRow, ImportSourceRow, SourceMode, SourcePrefs, SourceType,
+};
+use crate::db::Db;
+use crate::error::IpcError;
+use crate::settings::Mode;
+
+const SECRET_KEYS: &[&str] = &[
+    "apikey",
+    "apiKey",
+    "api_key",
+    "password",
+    "cookie",
+    "cookies",
+    "token",
+    "secret",
+    "authorization",
+];
+
+pub async fn export_list(db: &Db) -> Result<ExportedSources, IpcError> {
+    let repos = persist::list_repos(db).await?;
+    let sources = persist::list_sources(db, None).await?;
+    let mut out_sources = Vec::with_capacity(sources.len());
+    for source in sources {
+        let prefs = persist::get_prefs(db, &source.id).await.unwrap_or_default();
+        let url = feed_url_for_source(db, &source.id, &source.settings).await;
+        let lang = persist::load_manifest(db, &source.id)
+            .await
+            .ok()
+            .map(|(m, _)| m.lang)
+            .unwrap_or_else(|| "any".into());
+        out_sources.push(ExportedSource {
+            id: source.id,
+            name: source.name,
+            mode: mode_str(source.mode).into(),
+            type_: type_str(source.type_).into(),
+            lang,
+            url,
+            repo: source.repo_url,
+            version: source.version,
+            order: source.priority,
+            enabled: source.enabled,
+            pinned: prefs.pin,
+            prefs: ExportedPrefs {
+                use_for: prefs.use_for,
+                lang: prefs.lang,
+                quality: prefs.quality,
+                groups: prefs.groups,
+                rate: prefs.rate_rps,
+            },
+            categories: Vec::new(),
+            trusted_only: prefs.trusted_only,
+            min_seeders: prefs.min_seeders,
+        });
+    }
+    Ok(ExportedSources {
+        format: "enten-sources".into(),
+        version: 1,
+        exported: Utc::now().format("%Y-%m-%d").to_string(),
+        repos: repos
+            .into_iter()
+            .map(|r| ExportedRepo {
+                url: r.url,
+                name: r.name,
+                signed: r.signed,
+            })
+            .collect(),
+        sources: out_sources,
+    })
+}
+
+pub async fn import_read(db: &Db, text: &str) -> Result<ImportRead, IpcError> {
+    let (data, skipped_secrets) = parse_exported(text)?;
+    let existing_ids: std::collections::HashSet<String> = persist::list_sources(db, None)
+        .await?
+        .into_iter()
+        .map(|s| s.id)
+        .collect();
+    let existing_repos: std::collections::HashSet<String> = persist::list_repos(db)
+        .await?
+        .into_iter()
+        .map(|r| r.url)
+        .collect();
+
+    let mut new_sources = 0u32;
+    let mut existing_sources = 0u32;
+    let mut rows = Vec::with_capacity(data.sources.len());
+    for source in &data.sources {
+        let already = existing_ids.contains(&source.id);
+        if already {
+            existing_sources += 1;
+        } else {
+            new_sources += 1;
+        }
+        rows.push(ImportSourceRow {
+            id: source.id.clone(),
+            name: source.name.clone(),
+            mode: source.mode.clone(),
+            type_: source.type_.clone(),
+            lang: source.lang.clone(),
+            already_here: already,
+        });
+    }
+
+    let mut new_repos = 0u32;
+    let mut repo_rows = Vec::with_capacity(data.repos.len());
+    for repo in &data.repos {
+        let already = existing_repos.contains(&repo.url);
+        if !already {
+            new_repos += 1;
+        }
+        repo_rows.push(ImportRepoRow {
+            url: repo.url.clone(),
+            name: repo.name.clone(),
+            already_here: already,
+        });
+    }
+
+    Ok(ImportRead {
+        data,
+        new_sources,
+        existing_sources,
+        new_repos,
+        skipped_secrets,
+        sources: rows,
+        repos: repo_rows,
+    })
+}
+
+/// Apply picked sources. Repos are listed in the preview but not auto-added (F85 look required).
+/// Feed-type rows with a URL are recreated via the same path as Add feed.
+pub async fn import_apply(
+    engine: &super::SourceEngine,
+    db: &Db,
+    data: ExportedSources,
+    pick: &[String],
+    replace: bool,
+) -> Result<ImportApplyResult, IpcError> {
+    if data.format != "enten-sources" || data.version != 1 {
+        return Err(IpcError::new(
+            "import_invalid",
+            "That isn’t an Enten sources list.",
+        ));
+    }
+
+    let pick_set: std::collections::HashSet<&str> = pick.iter().map(String::as_str).collect();
+    let selected: Vec<&ExportedSource> = data
+        .sources
+        .iter()
+        .filter(|s| pick_set.contains(s.id.as_str()))
+        .collect();
+
+    if replace {
+        let current = persist::list_sources(db, None).await?;
+        for source in current {
+            persist::remove_source(db, &source.id).await?;
+        }
+    }
+
+    let existing: std::collections::HashSet<String> = persist::list_sources(db, None)
+        .await?
+        .into_iter()
+        .map(|s| s.id)
+        .collect();
+
+    let mut added = 0u32;
+    let mut updated = 0u32;
+
+    for source in selected {
+        let mode = parse_mode(&source.mode);
+        let type_ = source.type_.as_str();
+        let can_feed = matches!(type_, "rss" | "torznab" | "json" | "html");
+        let Some(url) = source.url.as_deref().filter(|u| !u.is_empty()) else {
+            continue;
+        };
+        if !can_feed {
+            continue;
+        }
+
+        if existing.contains(&source.id) && !replace {
+            // Already here — refresh prefs only when explicitly replacing isn’t the path.
+            let prefs = prefs_from_exported(source);
+            let _ = persist::set_prefs(db, &source.id, prefs).await;
+            let _ = persist::set_enabled(db, &source.id, source.enabled).await;
+            updated += 1;
+            continue;
+        }
+
+        if existing.contains(&source.id) && replace {
+            // Soft-deleted above; treat as add.
+        }
+
+        match engine
+            .add_feed(
+                db,
+                url,
+                type_,
+                None,
+                mode,
+                Some(source.name.clone()),
+            )
+            .await
+        {
+            Ok(created) => {
+                let prefs = prefs_from_exported(source);
+                let _ = persist::set_prefs(db, &created.id, prefs).await;
+                if created.enabled != source.enabled {
+                    let _ = persist::set_enabled(db, &created.id, source.enabled).await;
+                }
+                added += 1;
+            }
+            Err(_) => continue,
+        }
+    }
+
+    Ok(ImportApplyResult { added, updated })
+}
+
+fn parse_exported(text: &str) -> Result<(ExportedSources, u32), IpcError> {
+    let mut value: serde_json::Value = serde_json::from_str(text.trim()).map_err(|_| {
+        IpcError::new("import_invalid", "That isn’t valid JSON.")
+    })?;
+    let skipped = strip_secret_fields(&mut value);
+    let data: ExportedSources = serde_json::from_value(value).map_err(|_| {
+        IpcError::new(
+            "import_invalid",
+            "That isn’t an Enten sources list (need format enten-sources, version 1).",
+        )
+    })?;
+    if data.format != "enten-sources" || data.version != 1 {
+        return Err(IpcError::new(
+            "import_invalid",
+            "That isn’t an Enten sources list (need format enten-sources, version 1).",
+        ));
+    }
+    Ok((data, skipped))
+}
+
+fn strip_secret_fields(value: &mut serde_json::Value) -> u32 {
+    let mut skipped = 0u32;
+    match value {
+        serde_json::Value::Object(map) => {
+            let keys: Vec<String> = map.keys().cloned().collect();
+            for key in keys {
+                let lower = key.to_ascii_lowercase();
+                if SECRET_KEYS.iter().any(|s| lower.contains(s)) {
+                    map.remove(&key);
+                    skipped += 1;
+                    continue;
+                }
+                if let Some(child) = map.get_mut(&key) {
+                    skipped += strip_secret_fields(child);
+                }
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for item in items {
+                skipped += strip_secret_fields(item);
+            }
+        }
+        _ => {}
+    }
+    skipped
+}
+
+async fn feed_url_for_source(
+    db: &Db,
+    id: &str,
+    settings: &serde_json::Value,
+) -> Option<String> {
+    if let Some(url) = settings
+        .get("url")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+    {
+        return Some(url.to_string());
+    }
+    let (manifest, _) = persist::load_manifest(db, id).await.ok()?;
+    manifest
+        .endpoints
+        .rss
+        .or(manifest.endpoints.search)
+        .filter(|s| !s.is_empty())
+}
+
+fn prefs_from_exported(source: &ExportedSource) -> SourcePrefs {
+    SourcePrefs {
+        pin: source.pinned,
+        use_for: source.prefs.use_for.clone(),
+        lang: source.prefs.lang.clone(),
+        quality: source.prefs.quality.clone(),
+        groups: source.prefs.groups.clone(),
+        allow_nsfw: false,
+        rate_rps: source.prefs.rate,
+        trusted_only: source.trusted_only,
+        min_seeders: source.min_seeders,
+    }
+}
+
+fn mode_str(mode: SourceMode) -> &'static str {
+    match mode {
+        SourceMode::Anime => "anime",
+        SourceMode::Manga => "manga",
+        SourceMode::Both => "both",
+    }
+}
+
+fn type_str(type_: SourceType) -> &'static str {
+    match type_ {
+        SourceType::Rss => "rss",
+        SourceType::Torznab => "torznab",
+        SourceType::Json => "json",
+        SourceType::Html => "html",
+        SourceType::Wasm => "wasm",
+    }
+}
+
+fn parse_mode(mode: &str) -> Mode {
+    match mode {
+        "manga" => Mode::Manga,
+        _ => Mode::Anime,
+    }
+}

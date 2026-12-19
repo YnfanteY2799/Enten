@@ -248,6 +248,98 @@ pub struct RepoPreviewLang {
     pub count: u32,
 }
 
+/// F88 share payload (`enten-sources` v1). Never includes secrets.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportedSources {
+    pub format: String,
+    pub version: u32,
+    pub exported: String,
+    pub repos: Vec<ExportedRepo>,
+    pub sources: Vec<ExportedSource>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportedRepo {
+    pub url: String,
+    pub name: String,
+    pub signed: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportedSource {
+    pub id: String,
+    pub name: String,
+    pub mode: String,
+    #[serde(rename = "type")]
+    pub type_: String,
+    pub lang: String,
+    pub url: Option<String>,
+    pub repo: Option<String>,
+    pub version: Option<String>,
+    pub order: i64,
+    pub enabled: bool,
+    pub pinned: bool,
+    pub prefs: ExportedPrefs,
+    #[serde(default)]
+    pub categories: Vec<String>,
+    pub trusted_only: bool,
+    pub min_seeders: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportedPrefs {
+    #[serde(rename = "use")]
+    pub use_for: String,
+    pub lang: String,
+    pub quality: String,
+    pub groups: Vec<String>,
+    pub rate: Option<u32>,
+}
+
+/// F88 import preview (`sources_import_read`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportRead {
+    pub data: ExportedSources,
+    pub new_sources: u32,
+    pub existing_sources: u32,
+    pub new_repos: u32,
+    pub skipped_secrets: u32,
+    pub sources: Vec<ImportSourceRow>,
+    pub repos: Vec<ImportRepoRow>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportSourceRow {
+    pub id: String,
+    pub name: String,
+    pub mode: String,
+    #[serde(rename = "type")]
+    pub type_: String,
+    pub lang: String,
+    pub already_here: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportRepoRow {
+    pub url: String,
+    pub name: String,
+    pub already_here: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportApplyResult {
+    pub added: u32,
+    pub updated: u32,
+}
+
 /// One catalogue row for the Available tab (F85).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

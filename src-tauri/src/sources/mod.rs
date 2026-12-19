@@ -6,13 +6,14 @@ pub mod manifest;
 mod persist;
 pub mod repo;
 mod secrets;
+mod share;
 mod types;
 mod watch;
 
 pub use types::{
-    AvailablePlugin, Health, Repo, RepoPreview, SearchFilters, SearchHandle, SearchHit, Source,
-    SourceCheckResult, SourceHealthSnapshot, SourceMode, SourcePrefs, SourceType, TestResult,
-    TrySearchItem, TrySearchResult,
+    AvailablePlugin, ExportedSources, Health, ImportApplyResult, ImportRead, Repo, RepoPreview,
+    SearchFilters, SearchHandle, SearchHit, Source, SourceCheckResult, SourceHealthSnapshot,
+    SourceMode, SourcePrefs, SourceType, TestResult, TrySearchItem, TrySearchResult,
 };
 
 use std::collections::HashMap;
@@ -220,6 +221,27 @@ impl SourceEngine {
     /// F85 Look-before-you-trust (read-only).
     pub async fn preview_remote_repo(&self, db: &Db, url: &str) -> Result<RepoPreview, IpcError> {
         repo::preview_remote_url(&self.http, db, url).await
+    }
+
+    /// F88 export (no secrets).
+    pub async fn export_sources(&self, db: &Db) -> Result<ExportedSources, IpcError> {
+        share::export_list(db).await
+    }
+
+    /// F88 import preview.
+    pub async fn import_sources_read(&self, db: &Db, text: &str) -> Result<ImportRead, IpcError> {
+        share::import_read(db, text).await
+    }
+
+    /// F88 import apply (feeds only; repos need Look inside).
+    pub async fn import_sources_apply(
+        &self,
+        db: &Db,
+        data: ExportedSources,
+        pick: Vec<String>,
+        replace: bool,
+    ) -> Result<ImportApplyResult, IpcError> {
+        share::import_apply(self, db, data, &pick, replace).await
     }
 
     /// Probe one source (rss/json/html latest, or torznab caps), append to the ring, emit.
