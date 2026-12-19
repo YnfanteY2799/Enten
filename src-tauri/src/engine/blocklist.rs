@@ -3,13 +3,18 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::error::IpcError;
 use crate::settings::{BlocklistEntry, BlocklistSourceKind, BlocklistsSettings};
+
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+const FETCH_TIMEOUT: Duration = Duration::from_secs(120);
+/// Cap on a list, both as downloaded and unpacked. The large public ones are near 20 MB.
+const MAX_LIST_BYTES: usize = 128 * 1024 * 1024;
 
 /// One installed list as returned by `blocklist_*` commands.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -97,10 +102,11 @@ impl BlocklistStore {
         settings: &mut BlocklistsSettings,
         src: String,
         kind: BlocklistSourceKind,
+        proxy_url: Option<&str>,
     ) -> Result<Blocklist, IpcError> {
         self.ensure_dir()?;
         let id = Uuid::new_v4().to_string();
-        let bytes = load_bytes(&src, kind).await?;
+        let bytes = load_bytes(&src, kind, proxy_url).await?;
         let ranges = parse_and_validate(&bytes)?;
         let text = ranges_to_p2p(&ranges);
         tokio::fs::write(self.cache_path(&id), text)
@@ -154,6 +160,7 @@ impl BlocklistStore {
         &self,
         settings: &BlocklistsSettings,
         id: Option<&str>,
+        proxy_url: Option<&str>,
     ) -> Result<(), IpcError> {
         self.ensure_dir()?;
         let targets: Vec<BlocklistEntry> = settings
@@ -163,7 +170,7 @@ impl BlocklistStore {
             .cloned()
             .collect();
         for entry in targets {
-            match load_bytes(&entry.src, entry.kind).await {
+            match load_bytes(&entry.src, entry.kind, proxy_url).await {
                 Ok(bytes) => match parse_and_validate(&bytes) {
                     Ok(ranges) => {
                         let text = ranges_to_p2p(&ranges);
@@ -227,28 +234,43 @@ impl BlocklistStore {
     }
 }
 
-async fn load_bytes(src: &str, kind: BlocklistSourceKind) -> Result<Vec<u8>, IpcError> {
+fn bad_list(message: impl Into<String>) -> IpcError {
+    IpcError::new("bad_blocklist", message)
+}
+
+async fn load_bytes(
+    src: &str,
+    kind: BlocklistSourceKind,
+    proxy_url: Option<&str>,
+) -> Result<Vec<u8>, IpcError> {
     match kind {
         BlocklistSourceKind::File => tokio::fs::read(src)
             .await
-            .map_err(|e| IpcError::new("bad_blocklist", e.to_string())),
+            .map_err(|e| bad_list(e.to_string())),
         BlocklistSourceKind::Url => {
-            let client = reqwest::Client::new();
-            let resp = client
-                .get(src)
-                .send()
-                .await
-                .map_err(|e| IpcError::new("bad_blocklist", e.to_string()))?;
-            if !resp.status().is_success() {
-                return Err(IpcError::new(
-                    "bad_blocklist",
-                    format!("HTTP {}", resp.status()),
-                ));
+            let mut builder = reqwest::Client::builder()
+                .connect_timeout(CONNECT_TIMEOUT)
+                .timeout(FETCH_TIMEOUT);
+            if let Some(url) = proxy_url {
+                let proxy = reqwest::Proxy::all(url)
+                    .map_err(|e| IpcError::new("proxy_failed", e.to_string()))?;
+                builder = builder.proxy(proxy);
             }
-            resp.bytes()
-                .await
-                .map(|b| b.to_vec())
-                .map_err(|e| IpcError::new("bad_blocklist", e.to_string()))
+            let client = builder.build().map_err(|e| bad_list(e.to_string()))?;
+            // The URL can hold a subscription key, so it stays out of the error text.
+            let network = |e: reqwest::Error| bad_list(e.without_url().to_string());
+            let mut resp = client.get(src).send().await.map_err(network)?;
+            if !resp.status().is_success() {
+                return Err(bad_list(format!("HTTP {}", resp.status())));
+            }
+            let mut body = Vec::new();
+            while let Some(chunk) = resp.chunk().await.map_err(network)? {
+                if body.len() + chunk.len() > MAX_LIST_BYTES {
+                    return Err(bad_list("the list is too large"));
+                }
+                body.extend_from_slice(&chunk);
+            }
+            Ok(body)
         }
     }
 }
@@ -387,11 +409,14 @@ fn ranges_to_p2p(ranges: &[IpRange]) -> String {
 
 fn decompress_gzip(bytes: &[u8]) -> Result<Vec<u8>, IpcError> {
     use std::io::Read;
-    let mut decoder = flate2::read::GzDecoder::new(bytes);
     let mut out = Vec::new();
-    decoder
+    flate2::read::GzDecoder::new(bytes)
+        .take(MAX_LIST_BYTES as u64 + 1)
         .read_to_end(&mut out)
-        .map_err(|e| IpcError::new("bad_blocklist", format!("gzip: {e}")))?;
+        .map_err(|e| bad_list(format!("gzip: {e}")))?;
+    if out.len() > MAX_LIST_BYTES {
+        return Err(bad_list("the list is too large"));
+    }
     Ok(out)
 }
 
@@ -461,5 +486,17 @@ mod tests {
             }
             IpRange::V6(..) => panic!("expected v4"),
         }
+    }
+
+    #[test]
+    fn a_gzip_that_unpacks_too_large_is_rejected() {
+        use std::io::Write;
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        let block = vec![b'#'; 1 << 20];
+        for _ in 0..=MAX_LIST_BYTES >> 20 {
+            gz.write_all(&block).unwrap();
+        }
+        let err = parse_and_validate(&gz.finish().unwrap()).unwrap_err();
+        assert!(err.message.contains("too large"));
     }
 }

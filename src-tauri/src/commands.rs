@@ -144,8 +144,13 @@ pub async fn blocklist_add(
     kind: BlocklistSourceKind,
 ) -> Result<Blocklist, IpcError> {
     lock.require_unlocked()?;
-    let mut lists = store.get().await?.network.blocklists;
-    let added = engine.blocklists().add(&mut lists, src, kind).await?;
+    let settings = store.get().await?;
+    let proxy_url = TorrentEngine::http_proxy_url(&settings).await;
+    let mut lists = settings.network.blocklists;
+    let added = engine
+        .blocklists()
+        .add(&mut lists, src, kind, proxy_url.as_deref())
+        .await?;
     save_blocklists(&store, &engine, &db, &lists).await?;
     Ok(added)
 }
@@ -197,9 +202,14 @@ pub async fn blocklist_refresh(
 ) -> Result<Vec<Blocklist>, IpcError> {
     lock.require_unlocked()?;
     let settings = store.get().await?;
+    let proxy_url = TorrentEngine::http_proxy_url(&settings).await;
     engine
         .blocklists()
-        .refresh(&settings.network.blocklists, id.as_deref())
+        .refresh(
+            &settings.network.blocklists,
+            id.as_deref(),
+            proxy_url.as_deref(),
+        )
         .await?;
     engine.reload_blocklists(&db, &settings).await?;
     Ok(engine.blocklists().list(&settings.network.blocklists))
