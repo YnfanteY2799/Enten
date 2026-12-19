@@ -795,6 +795,7 @@
 	"settings.security.pinDisableHint": "Wrong PIN leaves the lock on.",
 	"settings.security.pinCurrent": "Current PIN",
 	"settings.security.pinCurrentHint": "Prove it’s you before changing.",
+	"settings.security.pinCurrentWrong": "That wasn’t your current PIN. Try again.",
 	"settings.security.pinNew": "New PIN",
 	"settings.security.pinNewHint": "Four digits.",
 	"settings.security.pinMismatch": "Those PINs didn’t match",

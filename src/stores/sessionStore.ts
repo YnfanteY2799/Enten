@@ -223,7 +223,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
 	markAllRead: (): void => set((state) => ({ notices: state.notices.map((notice) => ({ ...notice, read: true })) })),
 }));
 
-function readWaitS(cause: unknown): number {
+export function readWaitS(cause: unknown): number {
 	if (typeof cause !== "object" || cause === null) return 0;
 	const bag = cause as { code?: unknown; details?: { seconds?: unknown } };
 	if (bag.code === "wait" && typeof bag.details?.seconds === "number") return bag.details.seconds;

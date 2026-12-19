@@ -795,6 +795,7 @@
 	"settings.security.pinDisableHint": "Un PIN incorrecto lo deja activado.",
 	"settings.security.pinCurrent": "PIN actual",
 	"settings.security.pinCurrentHint": "Demuestra que eres tú antes de cambiarlo.",
+	"settings.security.pinCurrentWrong": "Ese no era tu PIN actual. Inténtalo de nuevo.",
 	"settings.security.pinNew": "PIN nuevo",
 	"settings.security.pinNewHint": "Cuatro dígitos.",
 	"settings.security.pinMismatch": "Esos PIN no coinciden",
