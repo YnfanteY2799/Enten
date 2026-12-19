@@ -7,8 +7,9 @@ import SourcesRepoPanel from "@/components/pages/Setup/parts/SourcesRepoPanel.ts
 import SourcesFeedPanel from "@/components/pages/Setup/parts/SourcesFeedPanel.tsx";
 import SourcesMihonPanel from "@/components/pages/Setup/parts/SourcesMihonPanel.tsx";
 import LegalNote from "@/components/ui/LegalNote.tsx";
-import { reposAdd, sourcesAddFeed, sourcesTest, type RepoAddResult, type SourcesFeedType, type SourcesTestResult } from "@/api/Sources/index.ts";
+import { reposAdd, type RepoAddResult, type SourcesFeedType } from "@/api/Sources/index.ts";
 import { ipcCode, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
+import useFeedForm from "@/utils/hooks/useFeedForm.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useState, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -29,27 +30,27 @@ type SourcesStepProps = { initialChoice?: SetupSourcesChoice };
 export default function SourcesStep({ initialChoice }: SourcesStepProps): ReactNode {
 	// State
 	const [choice, setChoice] = useState<SetupSourcesChoice>(() => readSetupDraft().sourcesChoice ?? initialChoice ?? "skip");
-	const [busy, setBusy] = useState<"repo" | "test" | "add" | "mihon" | null>(null);
+	const [busy, setBusy] = useState<"repo" | "mihon" | null>(null);
 	const [unsignedPrompt, setUnsignedPrompt] = useState<boolean>(false);
 	const [repoAdded, setRepoAdded] = useState<RepoAddResult | null>(null);
-	const [feedTest, setFeedTest] = useState<SourcesTestResult | null>(null);
 	const [mihonNote, setMihonNote] = useState<string | null>(null);
 	const [feedAdded, setFeedAdded] = useState<boolean>(false);
 	const [feedType, setFeedType] = useState<SourcesFeedType>("rss");
 	const [error, setError] = useState<string | null>(null);
 	const [repoUrl, setRepoUrl] = useState<string>("");
-	const [feedUrl, setFeedUrl] = useState<string>("");
 
 	// Hooks
 	const t = useT();
+	const feed = useFeedForm({ type: feedType, mode: readMode(), onAdded: onFeedAdded });
 
 	// Constants
-	const anyBusy = busy !== null;
+	const anyBusy = busy !== null || feed.busy !== null;
 
 	// Functions
 	function pickChoice(next: SetupSourcesChoice): void {
 		setChoice(next);
 		setError(null);
+		feed.clearError();
 		writeSetupDraft({
 			sourcesChoice: next,
 			sourcesSummary: next === "skip" ? "skip" : next === "repo" && repoAdded ? `repo:${repoAdded.name}` : next === "feed" && feedAdded ? "feed" : next,
@@ -86,49 +87,20 @@ export default function SourcesStep({ initialChoice }: SourcesStepProps): ReactN
 		}
 	}
 
-	async function testFeed(): Promise<void> {
-		const url = feedUrl.trim();
-		if (!url) {
-			setError(t("setup.sources.feedNeedUrl"));
-			return;
-		}
-		setBusy("test");
-		setError(null);
-		setFeedTest(null);
-		try {
-			if (!isTauriRuntime()) {
-				setFeedTest({ ok: true, itemCount: 12, latencyMs: 40, note: null });
-				return;
-			}
-			const result = await sourcesTest(url, feedType);
-			setFeedTest(result);
-			if (!result.ok) setError(result.note ?? t("setup.sources.feedTestFail"));
-		} catch (cause) {
-			setError(ipcMessage(cause, t("setup.sources.feedTestFail")));
-		} finally {
-			setBusy(null);
-		}
+	function onFeedAdded(): void {
+		setFeedAdded(true);
+		writeSetupDraft({ sourcesChoice: "feed", sourcesSummary: "feed" });
 	}
 
-	async function addFeed(): Promise<void> {
-		const url = feedUrl.trim();
-		if (!url) {
-			setError(t("setup.sources.feedNeedUrl"));
-			return;
-		}
-		setBusy("add");
-		setError(null);
-		try {
-			if (isTauriRuntime()) {
-				await sourcesAddFeed(url, feedType, readMode());
-			}
-			setFeedAdded(true);
-			writeSetupDraft({ sourcesChoice: "feed", sourcesSummary: "feed" });
-		} catch (cause) {
-			setError(ipcMessage(cause, t("setup.sources.feedAddError")));
-		} finally {
-			setBusy(null);
-		}
+	function changeFeedUrl(value: string): void {
+		feed.changeUrl(value);
+		setFeedAdded(false);
+	}
+
+	function changeFeedType(next: SourcesFeedType): void {
+		setFeedType(next);
+		feed.clearFeedback();
+		setFeedAdded(false);
 	}
 
 	async function pickMihon(): Promise<void> {
@@ -156,12 +128,6 @@ export default function SourcesStep({ initialChoice }: SourcesStepProps): ReactN
 		}
 	}
 
-	function changeFeedUrl(value: string): void {
-		setFeedUrl(value);
-		setFeedTest(null);
-		setFeedAdded(false);
-	}
-
 	return (
 		<div className="flex flex-col gap-5">
 			<SetupStepHeader title={t("setup.sources.title")} body={t("setup.sources.body")} />
@@ -181,19 +147,7 @@ export default function SourcesStep({ initialChoice }: SourcesStepProps): ReactN
 			)}
 
 			{choice === "feed" && (
-				<SourcesFeedPanel
-					feedUrl={feedUrl}
-					onFeedUrlChange={changeFeedUrl}
-					feedType={feedType}
-					onFeedTypeChange={setFeedType}
-					busy={anyBusy}
-					testBusy={busy === "test"}
-					addBusy={busy === "add"}
-					feedTest={feedTest}
-					feedAdded={feedAdded}
-					onTest={(): void => void testFeed()}
-					onAdd={(): void => void addFeed()}
-				/>
+				<SourcesFeedPanel feed={feed} type={feedType} busy={anyBusy} added={feedAdded} onUrlChange={changeFeedUrl} onTypeChange={changeFeedType} />
 			)}
 
 			{choice === "mihon" && (
@@ -211,7 +165,7 @@ export default function SourcesStep({ initialChoice }: SourcesStepProps): ReactN
 				</p>
 			)}
 
-			<FormError>{error}</FormError>
+			<FormError>{choice === "feed" ? feed.error : error}</FormError>
 
 			<LegalNote />
 		</div>
