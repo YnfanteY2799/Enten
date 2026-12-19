@@ -23,7 +23,15 @@ pub async fn list_sources(db: &Db, mode: Option<Mode>) -> Result<Vec<Source>, Ip
     for r in records {
         let id: String = r.try_get("id").map_err(db_err)?;
         let manifest_json: String = r.try_get("manifest_json").map_err(db_err)?;
-        let (_, settings) = seal_stored(db, &id, &manifest_json, stored_settings(&r)?).await?;
+        let settings = match seal_stored(db, &id, &manifest_json, stored_settings(&r)?).await {
+            Ok((_, settings)) => settings,
+            // One source saved by another version must not hide all the others.
+            Err(e) if e.code == "manifest_invalid" => {
+                tracing::warn!(%id, error = %e.message, "leaving out a source with an invalid manifest");
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
         let source = row_to_source(
             &r,
             health::status_for(db, &id).await?,

@@ -1619,4 +1619,34 @@ mod tests {
             assert_eq!(hits.len(), count);
         }
     }
+
+    #[tokio::test]
+    async fn one_invalid_manifest_does_not_hide_the_other_sources() {
+        let (db, _dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        let mut ids = Vec::new();
+        for path in ["a", "b"] {
+            let url = format!("https://x.example/{path}");
+            let source = engine
+                .add_feed(&db, &url, "rss", None, Mode::Anime, None)
+                .await
+                .unwrap();
+            ids.push(source.id);
+        }
+        let broken = ids[0].clone();
+        db.write(crate::db::Priority::User, move |conn| {
+            Box::pin(async move {
+                sqlx::query("UPDATE sources SET manifest_json = '{}' WHERE id = ?1")
+                    .bind(&broken)
+                    .execute(&mut *conn)
+                    .await
+                    .map(drop)
+            })
+        })
+        .await
+        .unwrap();
+        let list = engine.sources_list(&db, None).await.unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].id, ids[1]);
+    }
 }
