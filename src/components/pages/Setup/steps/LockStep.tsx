@@ -3,11 +3,9 @@ import SetupStepHeader from "@/components/pages/Setup/parts/SetupStepHeader.tsx"
 import { CheckIcon, LockKeyIcon, LockKeyOpenIcon } from "@phosphor-icons/react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useState, type ReactNode } from "react";
-import PinPad from "@/components/session/parts/PinPad.tsx";
+import NewPinPad from "@/components/session/parts/NewPinPad.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
-
-type LockPhase = "enter" | "confirm";
 
 /** Parent disables Continue until a PIN choice is finished (or No lock). */
 type LockStepProps = { onReadyChange: (ready: boolean) => void };
@@ -20,10 +18,10 @@ const METHOD_OPTIONS: ReadonlyArray<MethodOption> = [
 ];
 
 /**
- * Setup step 4 — optional app lock (F90). No lock / PIN; confirm with PinPad.
- * Choice survives reload; the PIN itself stays in memory until Finish.
+ * Setup step 4 — optional app lock (F90). No lock / PIN; confirm with NewPinPad.
+ * Choice survives reload; the confirmed PIN stays in memory until Finish.
  *
- * Trap: lock never engages during Setup. Mismatch restarts at the first PIN.
+ * Trap: lock never engages during Setup. Only a confirmed PIN is stored: Finish sets whatever is in memory.
  *
  * @example
  * ```tsx
@@ -32,8 +30,6 @@ const METHOD_OPTIONS: ReadonlyArray<MethodOption> = [
  */
 export default function LockStep({ onReadyChange }: LockStepProps): ReactNode {
 	// State
-	const [padKey, setPadKey] = useState<number>(0);
-	const [phase, setPhase] = useState<LockPhase>("enter");
 	const [method, setMethod] = useState<SetupLockMethod>(() => readSetupDraft().lockMethod ?? "none");
 	const [confirmed, setConfirmed] = useState<boolean>(() => getSetupPinMemory() !== null && (readSetupDraft().lockMethod ?? "none") === "pin");
 
@@ -42,48 +38,28 @@ export default function LockStep({ onReadyChange }: LockStepProps): ReactNode {
 	const reduce = Boolean(useReducedMotion());
 
 	// Functions
+	function forgetPin(): void {
+		setSetupPinMemory(null);
+		setConfirmed(false);
+	}
+
 	function pickMethod(next: SetupLockMethod): void {
 		setMethod(next);
 		writeSetupDraft({ lockMethod: next });
-		setSetupPinMemory(null);
-		setConfirmed(false);
-		setPhase("enter");
-		setPadKey((key) => key + 1);
+		forgetPin();
 		onReadyChange(next === "none");
 	}
 
-	function onEnterDone(pin: string): boolean {
-		setSetupPinMemory(pin);
-		setConfirmed(false);
-		setPhase("confirm");
-		setPadKey((key) => key + 1);
+	function restartPin(): void {
+		forgetPin();
 		onReadyChange(false);
-		return true;
 	}
 
-	function onConfirmDone(pin: string): boolean {
-		if (pin !== getSetupPinMemory()) {
-			// Show the mismatch line, then restart at the first PIN (F90).
-			window.setTimeout((): void => {
-				setSetupPinMemory(null);
-				setConfirmed(false);
-				setPhase("enter");
-				setPadKey((key) => key + 1);
-				onReadyChange(false);
-			}, 700);
-			return false;
-		}
+	function onPinMatch(pin: string): boolean {
+		setSetupPinMemory(pin);
 		setConfirmed(true);
 		onReadyChange(true);
 		return true;
-	}
-
-	function restartPin(): void {
-		setSetupPinMemory(null);
-		setConfirmed(false);
-		setPhase("enter");
-		setPadKey((key) => key + 1);
-		onReadyChange(false);
 	}
 
 	return (
@@ -182,13 +158,12 @@ export default function LockStep({ onReadyChange }: LockStepProps): ReactNode {
 						</div>
 					) : (
 						<div className="relative">
-							<PinPad
+							<NewPinPad
 								size="sm"
-								key={padKey}
+								onMatch={onPinMatch}
 								wrongLabel={t("setup.lock.mismatch")}
-								onDone={phase === "enter" ? onEnterDone : onConfirmDone}
-								label={phase === "enter" ? t("setup.lock.enter") : t("setup.lock.confirm")}
-								hint={phase === "enter" ? t("setup.lock.enterHint") : t("setup.lock.confirmHint")}
+								enter={{ label: t("setup.lock.enter"), hint: t("setup.lock.enterHint") }}
+								confirm={{ label: t("setup.lock.confirm"), hint: t("setup.lock.confirmHint") }}
 							/>
 						</div>
 					)}
