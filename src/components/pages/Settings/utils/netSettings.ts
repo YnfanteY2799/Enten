@@ -17,6 +17,10 @@ export type DownloadsPrefs = {
 	guardAutoResume: boolean;
 	guardBlockStart: boolean;
 	bindInterface: string | null;
+	/** Kibibytes per second. `null` or `0` is no limit. */
+	limitDownKbps: number | null;
+	limitUpKbps: number | null;
+	maxActive: number;
 	stalledAfterMin: number;
 	stalledAction: StalledAction;
 };
@@ -52,9 +56,19 @@ export type DesktopPrefs = {
 	shortcuts: { enabled: boolean; show: string; pauseAll: string };
 };
 
-export type MediaControlsPrefs = {
-	enabled: boolean;
-	showTitles: boolean;
+export type MediaControlsPrefs = { enabled: boolean; showTitles: boolean };
+
+/** F82 / F29 bandwidth door. Stored as an untyped Map on the Rust side until the weekly grid lands. */
+export type BandwidthPrefs = {
+	override: { kind: "hour" | "tomorrow"; until: number } | null;
+	scheduleEnabled: boolean;
+	idleAfterMin: number;
+	idleOnly: boolean;
+};
+
+export type FoldersPrefs = {
+	anime: string;
+	manga: string;
 };
 
 type SliceMap = {
@@ -62,6 +76,8 @@ type SliceMap = {
 	storage: StoragePrefs;
 	downloads: DownloadsPrefs;
 	desktop: DesktopPrefs;
+	bandwidth: BandwidthPrefs;
+	folders: FoldersPrefs;
 	"player.mediaControls": MediaControlsPrefs;
 	"network.proxy": ProxyPrefs;
 	"network.blocklists": BlocklistsPrefs;
@@ -76,16 +92,18 @@ const SLICE_DEFAULTS: SliceMap = {
 	storage: { reserveGb: 15, preflight: true, alertBelowGb: 10, pauseWhenLow: true },
 	desktop: {
 		tray: true,
-		closeToTray: true,
-		trayFirstClose: true,
-		autostart: false,
-		autostartTray: true,
 		whenDone: "none",
+		autostart: false,
+		closeToTray: true,
 		whenDoneOnce: true,
+		autostartTray: true,
+		trayFirstClose: true,
 		shortcuts: { enabled: true, show: "CommandOrControl+Alt+E", pauseAll: "CommandOrControl+Alt+P" },
 	},
 	"player.mediaControls": { enabled: true, showTitles: true },
 	"network.blocklists": { enabled: true },
+	bandwidth: { scheduleEnabled: true, idleOnly: false, idleAfterMin: 5, override: null },
+	folders: { anime: "", manga: "" },
 	downloads: {
 		seedRatio: 1,
 		seedHours: 48,
@@ -96,6 +114,9 @@ const SLICE_DEFAULTS: SliceMap = {
 		bindInterface: null,
 		guardAutoResume: true,
 		guardBlockStart: true,
+		limitDownKbps: null,
+		limitUpKbps: null,
+		maxActive: 3,
 		stalledAfterMin: 30,
 		stalledAction: "offer",
 	},
