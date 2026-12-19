@@ -17,7 +17,7 @@ use tauri_plugin_notification::NotificationExt;
 use tokio::sync::Mutex as AsyncMutex;
 
 use crate::db::Db;
-use crate::engine::{TorrentEngine, TorrentState};
+use crate::engine::TorrentEngine;
 use crate::error::IpcError;
 use crate::lock::{LockService, LockTrigger};
 use crate::settings::{Desktop, SettingsStore, WhenDoneAction};
@@ -582,16 +582,10 @@ async fn hide_to_tray(app: &AppHandle, first_close: bool) {
 pub(super) async fn toggle_pause_all(app: &AppHandle) -> Result<(), IpcError> {
     let engine = app.state::<TorrentEngine>();
     let db = app.state::<Db>();
-    if !engine.pause_active(Some(app), &db).await? {
-        let settings = app.state::<SettingsStore>().get().await?;
-        let max_active = settings.downloads.max_active.get();
-        let list = engine.list(&db, None).await?;
-        for t in list {
-            if matches!(t.state, TorrentState::Paused | TorrentState::Queued) {
-                let _ = engine.resume(Some(app), &db, max_active, t.id).await;
-            }
-        }
-    }
+    let settings = app.state::<SettingsStore>().get().await?;
+    engine
+        .toggle_pause_all(Some(app), &db, settings.downloads.max_active.get())
+        .await?;
     refresh_menu(app).await;
     Ok(())
 }

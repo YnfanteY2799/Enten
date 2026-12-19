@@ -671,27 +671,43 @@ impl TorrentEngine {
     /// Pauses every downloading or seeding torrent, remembers those ids, and holds the queue.
     /// A second call keeps the remembered set and stays held.
     pub async fn pause_all(&self, app: Option<&AppHandle>, db: &Db) -> Result<(), IpcError> {
-        let remembered = {
+        {
+            // The hold starts under `gate`, so nothing can start between the pauses and the hold.
             let _gate = self.gate.lock().await;
             let active = persist::list_active(db).await?;
-            let mut ids = Vec::with_capacity(active.len());
+            self.session_paused_all.store(true, Ordering::Relaxed);
             for t in active {
                 if let Err(e) = self.mark_paused(app, db, t.id, &t.infohash, true).await {
                     tracing::warn!(id = t.id, error = %e.message, "pause all failed");
                 } else {
-                    ids.push(t.id);
+                    self.paused_all.lock().await.insert(t.id);
                 }
             }
-            ids
-        };
-        {
-            let mut set = self.paused_all.lock().await;
-            for id in remembered {
-                set.insert(id);
+        }
+        self.emit_pause_all(app, true);
+        Ok(())
+    }
+
+    /// The tray item: Pause all while anything runs, otherwise Resume all. Uses the same hold as
+    /// the Downloads page, so either side can undo the other.
+    pub async fn toggle_pause_all(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        max_active: u32,
+    ) -> Result<(), IpcError> {
+        if !persist::list_active(db).await?.is_empty() {
+            return self.pause_all(app, db).await;
+        }
+        if self.pause_all_status() {
+            return self.resume_all(app, db, max_active).await;
+        }
+        // No hold: every row was paused one by one, or by when-done.
+        for id in self.paused_or_queued_ids(db).await? {
+            if let Err(e) = self.resume(app, db, max_active, id).await {
+                tracing::warn!(id, error = %e.message, "tray resume failed");
             }
         }
-        self.session_paused_all.store(true, Ordering::Relaxed);
-        self.emit_pause_all(app, true);
         Ok(())
     }
 
@@ -1803,5 +1819,20 @@ mod tests {
         assert!(!engine.pause_all_status());
         assert_eq!(state_of(&db, &rows[1]).await, TorrentState::Downloading);
         assert_eq!(mock.is_paused(&rows[1].infohash), Some(false));
+    }
+
+    #[tokio::test]
+    async fn the_tray_undoes_a_pause_all_from_the_page() {
+        let (db, _dir, _mock, engine, rows) = added(1, "ab").await;
+        engine.pause_all(None, &db).await.unwrap();
+        engine.toggle_pause_all(None, &db, 1).await.unwrap();
+        assert!(!engine.pause_all_status());
+        assert_eq!(state_of(&db, &rows[0]).await, TorrentState::Downloading);
+
+        engine.toggle_pause_all(None, &db, 1).await.unwrap();
+        assert!(engine.pause_all_status());
+        assert_eq!(state_of(&db, &rows[0]).await, TorrentState::Paused);
+        // The hold keeps the freed slot empty.
+        assert_eq!(state_of(&db, &rows[1]).await, TorrentState::Queued);
     }
 }
