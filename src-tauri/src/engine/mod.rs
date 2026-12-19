@@ -21,7 +21,7 @@ mod qb;
 mod stalled;
 mod types;
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -280,6 +280,8 @@ pub struct TorrentEngine {
     stalled: Arc<Mutex<stalled::StalledBook>>,
     /// Session hold. While set, the queue does not fill slots that Pause all freed.
     session_paused_all: Arc<AtomicBool>,
+    /// Bytes a seed had already uploaded when the user resumed it. `seedRatio` counts from there.
+    seed_base: Arc<parking_lot::Mutex<HashMap<i64, i64>>>,
     /// Inbound peer arrivals over the last hour. One lock: the baseline and the window move together.
     inbound: Arc<parking_lot::Mutex<InboundWindow>>,
 }
@@ -313,6 +315,7 @@ impl TorrentEngine {
             paused_all: Arc::new(Mutex::new(HashSet::new())),
             session_paused_all: Arc::new(AtomicBool::new(false)),
             stalled: Arc::new(Mutex::new(stalled::StalledBook::default())),
+            seed_base: Arc::new(parking_lot::Mutex::new(HashMap::new())),
             inbound: Arc::new(parking_lot::Mutex::new(InboundWindow::default())),
         })
     }
@@ -323,6 +326,8 @@ impl TorrentEngine {
         if !self.backend.is_open() {
             return Ok(());
         }
+        // A new session counts uploads from 0 again.
+        self.seed_base.lock().clear();
         let wanted = persist::session_slots(db).await?;
         let wanted_keys: HashSet<String> = wanted
             .iter()
@@ -757,8 +762,26 @@ impl TorrentEngine {
         }
         let _gate = self.gate.lock().await;
         let current = persist::get(db, id).await?;
-        if current.state == TorrentState::Scanning {
-            return Ok(current);
+        match current.state {
+            TorrentState::Paused | TorrentState::Queued => {}
+            // Already running, or past the point where a slot means anything.
+            TorrentState::Metadata
+            | TorrentState::Downloading
+            | TorrentState::Seeding
+            | TorrentState::Scanning
+            | TorrentState::Completed => return Ok(current),
+            // A failed Safety Check took the torrent out of the session: nothing to queue.
+            TorrentState::Error if !self.backend.contains(&current.infohash) => {
+                return Err(IpcError::new(
+                    "not_found",
+                    "this torrent stopped with an error and is no longer in the session",
+                ));
+            }
+            TorrentState::Error => {}
+        }
+        // Only a torrent that finished and passed Safety Check has a completion time.
+        if current.state == TorrentState::Paused && current.completed_at.is_some() {
+            return self.resume_seed(app, db, &current).await;
         }
         let active = persist::count_active(db).await?;
         if active < max_active && !self.power_paused() {
@@ -781,6 +804,31 @@ impl TorrentEngine {
         Ok(torrent)
     }
 
+    /// Caller holds `gate`. Puts a paused seed back to seeding. It takes no download slot, and
+    /// both seed limits count from now, so a seed that stopped at its limit can run again.
+    async fn resume_seed(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        current: &Torrent,
+    ) -> Result<Torrent, IpcError> {
+        if self.power_paused() {
+            // The power loop starts it when it lifts its own pause.
+            self.power.lock().held.insert(current.id);
+        } else {
+            self.backend.resume(&current.infohash).await?;
+        }
+        if let Some(stats) = self.backend.stats(&current.infohash) {
+            self.seed_base
+                .lock()
+                .insert(current.id, stats.uploaded_bytes);
+        }
+        persist::set_seeding(db, current.id, current.done_bytes, &current.save_path).await?;
+        let torrent = persist::get(db, current.id).await?;
+        self.emit_event(app, &torrent, "state");
+        Ok(torrent)
+    }
+
     pub async fn remove(
         &self,
         app: Option<&AppHandle>,
@@ -792,6 +840,7 @@ impl TorrentEngine {
         let _gate = self.gate.lock().await;
         let current = persist::get(db, id).await?;
         self.forget_held(id).await;
+        self.seed_base.lock().remove(&id);
         // Best-effort: the torrent may already be gone from the backend.
         let _ = self.backend.remove(&current.infohash, delete_files).await;
         if delete_files {
@@ -1232,6 +1281,7 @@ impl TorrentEngine {
             paused_all: Arc::new(Mutex::new(HashSet::new())),
             session_paused_all: Arc::new(AtomicBool::new(false)),
             stalled: Arc::new(Mutex::new(stalled::StalledBook::default())),
+            seed_base: Arc::new(parking_lot::Mutex::new(HashMap::new())),
             inbound: Arc::new(parking_lot::Mutex::new(InboundWindow::default())),
         }
     }
@@ -1697,5 +1747,43 @@ mod tests {
         engine.pause(None, &db, 1, rows[0].id).await.unwrap();
         assert_eq!(state_of(&db, &rows[1]).await, TorrentState::Queued);
         assert_eq!(state_of(&db, &rows[2]).await, TorrentState::Downloading);
+    }
+
+    #[tokio::test]
+    async fn resuming_a_running_download_changes_nothing() {
+        let (db, _dir, mock, engine, rows) = added(1, "ab").await;
+        let after = engine.resume(None, &db, 1, rows[0].id).await.unwrap();
+        assert_eq!(after.state, TorrentState::Downloading);
+        assert_eq!(after.queue_pos, None);
+        assert_eq!(mock.is_paused(&rows[0].infohash), Some(false));
+    }
+
+    #[tokio::test]
+    async fn a_failed_row_is_not_queued_by_resume() {
+        let (db, _dir, mock, engine, rows) = added(1, "ab").await;
+        mock.remove(&rows[1].infohash, false).await.unwrap();
+        persist::update_state(
+            &db,
+            rows[1].id,
+            TorrentState::Error,
+            Some("safety: x".into()),
+        )
+        .await
+        .unwrap();
+        let err = engine.resume(None, &db, 1, rows[1].id).await.unwrap_err();
+        assert_eq!(err.code, "not_found");
+        assert_eq!(state_of(&db, &rows[1]).await, TorrentState::Error);
+    }
+
+    #[tokio::test]
+    async fn a_paused_seed_resumes_as_a_seed_without_a_slot() {
+        let (db, _dir, mock, engine, rows) = added(2, "ab").await;
+        persist::set_seeding(&db, rows[0].id, 10, &rows[0].save_path)
+            .await
+            .unwrap();
+        engine.pause(None, &db, 1, rows[0].id).await.unwrap();
+        let after = engine.resume(None, &db, 1, rows[0].id).await.unwrap();
+        assert_eq!(after.state, TorrentState::Seeding);
+        assert_eq!(mock.is_paused(&rows[0].infohash), Some(false));
     }
 }

@@ -577,9 +577,11 @@ impl TorrentEngine {
             let Some(stats) = self.backend.stats(&row.infohash) else {
                 continue;
             };
+            let base = self.seed_base.lock().get(&row.id).copied().unwrap_or(0);
+            let uploaded = (stats.uploaded_bytes - base).max(0);
             let ratio_met = downloads.seed_ratio > 0.0
                 && stats.total_bytes > 0
-                && stats.uploaded_bytes as f64 / stats.total_bytes as f64 >= downloads.seed_ratio;
+                && uploaded as f64 / stats.total_bytes as f64 >= downloads.seed_ratio;
             let hours_met = !ratio_met
                 && downloads.seed_hours > 0.0
                 && persist::get(db, row.id)
