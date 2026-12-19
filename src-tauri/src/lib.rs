@@ -4,6 +4,7 @@ pub mod db;
 pub mod desktop;
 pub mod engine;
 pub mod error;
+pub mod home;
 pub mod keychain;
 pub mod lock;
 pub mod lock_os;
@@ -96,6 +97,10 @@ pub fn run() {
             commands::safety_evaluate,
             commands::safety_scan,
             commands::safety_events,
+            commands::home_list_blocks,
+            commands::home_save_layout,
+            commands::home_reset_layout,
+            commands::home_block_data,
             commands::net_interfaces,
             commands::net_guard_status,
             commands::net_check_run,

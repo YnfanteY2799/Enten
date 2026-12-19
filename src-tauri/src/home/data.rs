@@ -1,0 +1,359 @@
+use sqlx::Row;
+
+use super::persist;
+use super::types::{CachedPayload, HomeBlock, HomeBlockItem, HomeBlockPayload, HomeBlockType};
+use crate::db::Db;
+use crate::error::IpcError;
+use crate::settings::Mode;
+
+fn db_err(e: sqlx::Error) -> IpcError {
+    IpcError::new("db", e.to_string())
+}
+
+fn mode_str(mode: Mode) -> &'static str {
+    match mode {
+        Mode::Anime => "anime",
+        Mode::Manga => "manga",
+    }
+}
+
+fn now_ms() -> i64 {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+fn ttl_ms(kind: HomeBlockType) -> i64 {
+    match kind {
+        HomeBlockType::RecentlyDownloaded | HomeBlockType::Continue | HomeBlockType::Hero => 30_000,
+        HomeBlockType::FollowedNew | HomeBlockType::AiringToday | HomeBlockType::SourceLatest => {
+            15 * 60_000
+        }
+        _ => 30 * 60_000,
+    }
+}
+
+fn empty_payload(block_id: &str, reason: &str, fetched_at: i64) -> HomeBlockPayload {
+    HomeBlockPayload {
+        block_id: block_id.to_string(),
+        stale: false,
+        fetched_at,
+        items: Vec::new(),
+        empty_reason: Some(reason.into()),
+        error: None,
+    }
+}
+
+fn from_cache(
+    block_id: &str,
+    fetched_at: i64,
+    expires_at: i64,
+    cached: CachedPayload,
+    now: i64,
+) -> HomeBlockPayload {
+    HomeBlockPayload {
+        block_id: block_id.to_string(),
+        stale: now > expires_at,
+        fetched_at,
+        items: cached.items,
+        empty_reason: cached.empty_reason,
+        error: cached.error,
+    }
+}
+
+async fn continue_items(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlockItem>, IpcError> {
+    let mut conn = db.reader.acquire().await.map_err(db_err)?;
+    let rows = sqlx::query(
+        "SELECT s.id AS series_id, \
+                COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji) AS title, \
+                s.cover_url AS poster, \
+                p.fraction AS fraction \
+         FROM library_items li \
+         JOIN series s ON s.id = li.series_id \
+         JOIN units u ON u.series_id = s.id \
+         JOIN progress p ON p.unit_id = u.id \
+         WHERE s.mode = ? AND li.deleted_at IS NULL AND li.list_status = 'current' \
+           AND p.completed = 0 AND p.fraction > 0 \
+         GROUP BY s.id \
+         ORDER BY MAX(p.updated_at) DESC \
+         LIMIT ?",
+    )
+    .bind(mode_str(mode))
+    .bind(limit as i64)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(db_err)?;
+
+    Ok(rows
+        .iter()
+        .filter_map(|row| {
+            let title: String = row.try_get("title").ok()?;
+            let series_id: i64 = row.try_get("series_id").ok()?;
+            let poster: Option<String> = row.try_get("poster").ok()?;
+            let fraction: f64 = row.try_get("fraction").unwrap_or(0.0);
+            Some(HomeBlockItem {
+                series_id: Some(series_id),
+                source_id: None,
+                title,
+                subtitle: Some(format!("{}%", (fraction * 100.0).round() as i64)),
+                poster,
+                magnet: None,
+                infohash: None,
+                safety_badge: None,
+            })
+        })
+        .collect())
+}
+
+async fn recently_downloaded(
+    db: &Db,
+    mode: Mode,
+    limit: u32,
+) -> Result<Vec<HomeBlockItem>, IpcError> {
+    let mut conn = db.reader.acquire().await.map_err(db_err)?;
+    let rows = sqlx::query(
+        "SELECT name, infohash, magnet, completed_at \
+         FROM torrents \
+         WHERE mode = ? AND state IN ('completed', 'seeding') \
+         ORDER BY COALESCE(completed_at, added_at) DESC \
+         LIMIT ?",
+    )
+    .bind(mode_str(mode))
+    .bind(limit as i64)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(db_err)?;
+
+    Ok(rows
+        .iter()
+        .filter_map(|row| {
+            let title: String = row.try_get("name").ok()?;
+            let infohash: String = row.try_get("infohash").ok()?;
+            let magnet: Option<String> = row.try_get("magnet").ok()?;
+            Some(HomeBlockItem {
+                series_id: None,
+                source_id: None,
+                title,
+                subtitle: None,
+                poster: None,
+                magnet,
+                infohash: Some(infohash),
+                safety_badge: Some("unchecked".into()),
+            })
+        })
+        .collect())
+}
+
+async fn hero_items(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlockItem>, IpcError> {
+    // Spotlight: prefer continue, then recently downloaded.
+    let mut items = continue_items(db, mode, limit).await?;
+    if items.len() < limit as usize {
+        let extra = recently_downloaded(db, mode, limit).await?;
+        for item in extra {
+            if items.len() >= limit as usize {
+                break;
+            }
+            if items.iter().any(|i| i.title == item.title) {
+                continue;
+            }
+            items.push(item);
+        }
+    }
+    Ok(items)
+}
+
+async fn followed_new(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlockItem>, IpcError> {
+    let mut conn = db.reader.acquire().await.map_err(db_err)?;
+    // Followed series with a recent unit air date (last 14 days) or next airing soon.
+    let now = now_ms();
+    let since = now - 14 * 24 * 60 * 60 * 1000;
+    let rows = sqlx::query(
+        "SELECT s.id AS series_id, \
+                COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji) AS title, \
+                s.cover_url AS poster, \
+                s.next_airing_unit AS next_unit \
+         FROM follow_rules fr \
+         JOIN series s ON s.id = fr.series_id \
+         WHERE s.mode = ? AND fr.enabled = 1 AND fr.deleted_at IS NULL \
+           AND (s.next_airing_at IS NOT NULL OR EXISTS ( \
+                 SELECT 1 FROM units u WHERE u.series_id = s.id AND u.aired_at >= ? \
+               )) \
+         ORDER BY COALESCE(s.next_airing_at, 0) DESC \
+         LIMIT ?",
+    )
+    .bind(mode_str(mode))
+    .bind(since)
+    .bind(limit as i64)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(db_err)?;
+
+    Ok(rows
+        .iter()
+        .filter_map(|row| {
+            let title: String = row.try_get("title").ok()?;
+            let series_id: i64 = row.try_get("series_id").ok()?;
+            let poster: Option<String> = row.try_get("poster").ok()?;
+            let next_unit: Option<f64> = row.try_get("next_unit").ok();
+            Some(HomeBlockItem {
+                series_id: Some(series_id),
+                source_id: None,
+                title,
+                subtitle: next_unit.map(|n| format!("#{n}")),
+                poster,
+                magnet: None,
+                infohash: None,
+                safety_badge: None,
+            })
+        })
+        .collect())
+}
+
+async fn airing_today(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlockItem>, IpcError> {
+    let mut conn = db.reader.acquire().await.map_err(db_err)?;
+    let now = now_ms();
+    let day_ms = 24 * 60 * 60 * 1000;
+    let start = now - (now % day_ms);
+    let end = start + day_ms;
+    let rows = sqlx::query(
+        "SELECT s.id AS series_id, \
+                COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji) AS title, \
+                s.cover_url AS poster, \
+                s.next_airing_unit AS next_unit \
+         FROM series s \
+         WHERE s.mode = ? AND s.next_airing_at IS NOT NULL \
+           AND s.next_airing_at >= ? AND s.next_airing_at < ? \
+         ORDER BY s.next_airing_at ASC \
+         LIMIT ?",
+    )
+    .bind(mode_str(mode))
+    .bind(start)
+    .bind(end)
+    .bind(limit as i64)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(db_err)?;
+
+    Ok(rows
+        .iter()
+        .filter_map(|row| {
+            let title: String = row.try_get("title").ok()?;
+            let series_id: i64 = row.try_get("series_id").ok()?;
+            let poster: Option<String> = row.try_get("poster").ok()?;
+            let next_unit: Option<f64> = row.try_get("next_unit").ok();
+            Some(HomeBlockItem {
+                series_id: Some(series_id),
+                source_id: None,
+                title,
+                subtitle: next_unit.map(|n| format!("#{n}")),
+                poster,
+                magnet: None,
+                infohash: None,
+                safety_badge: None,
+            })
+        })
+        .collect())
+}
+
+async fn source_latest_empty(block: &HomeBlock) -> (Vec<HomeBlockItem>, Option<String>) {
+    if block.config.source_id.as_deref().unwrap_or("").is_empty() {
+        (Vec::new(), Some("no_source".into()))
+    } else {
+        // Full source fan-out is Search; Home MVP shows an empty "no items" until a dedicated latest probe lands.
+        (Vec::new(), Some("no_items".into()))
+    }
+}
+
+/// Resolve items for one block, honouring cache unless `refresh`.
+pub async fn block_data(
+    db: &Db,
+    mode: Mode,
+    block_id: &str,
+    refresh: bool,
+) -> Result<HomeBlockPayload, IpcError> {
+    let block = persist::get_block(db, mode, block_id).await?;
+    let now = now_ms();
+
+    if block.type_.is_tracker() {
+        return Ok(empty_payload(block_id, "no_tracker", now));
+    }
+
+    if !refresh
+        && let Some((fetched_at, expires_at, cached)) = persist::cache_get(db, block_id).await?
+        && now <= expires_at
+    {
+        return Ok(from_cache(block_id, fetched_at, expires_at, cached, now));
+    }
+
+    let limit = block.config.limit.clamp(1, 24);
+    let (items, empty_reason) = match block.type_ {
+        HomeBlockType::Hero => {
+            let items = hero_items(db, mode, limit).await?;
+            let reason = if items.is_empty() {
+                Some("no_items".into())
+            } else {
+                None
+            };
+            (items, reason)
+        }
+        HomeBlockType::Continue => {
+            let items = continue_items(db, mode, limit).await?;
+            let reason = if items.is_empty() {
+                Some("no_items".into())
+            } else {
+                None
+            };
+            (items, reason)
+        }
+        HomeBlockType::FollowedNew => {
+            let items = followed_new(db, mode, limit).await?;
+            let reason = if items.is_empty() {
+                Some("no_items".into())
+            } else {
+                None
+            };
+            (items, reason)
+        }
+        HomeBlockType::RecentlyDownloaded => {
+            let items = recently_downloaded(db, mode, limit).await?;
+            let reason = if items.is_empty() {
+                Some("no_items".into())
+            } else {
+                None
+            };
+            (items, reason)
+        }
+        HomeBlockType::AiringToday => {
+            let items = airing_today(db, mode, limit).await?;
+            let reason = if items.is_empty() {
+                Some("no_items".into())
+            } else {
+                None
+            };
+            (items, reason)
+        }
+        HomeBlockType::SourceLatest => source_latest_empty(&block).await,
+        HomeBlockType::TrackerTrending
+        | HomeBlockType::TrackerSeasonal
+        | HomeBlockType::TrackerList => (Vec::new(), Some("no_tracker".into())),
+    };
+
+    let cached = CachedPayload {
+        items: items.clone(),
+        empty_reason: empty_reason.clone(),
+        error: None,
+    };
+    let expires_at = now + ttl_ms(block.type_);
+    let _ = persist::cache_put(db, block_id, now, expires_at, &cached).await;
+
+    Ok(HomeBlockPayload {
+        block_id: block_id.to_string(),
+        stale: false,
+        fetched_at: now,
+        items,
+        empty_reason,
+        error: None,
+    })
+}

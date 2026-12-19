@@ -11,6 +11,7 @@ use crate::engine::{
     TorrentMetadata, qb_detect_backup, qb_resolve_backup, qb_scan_backup,
 };
 use crate::error::IpcError;
+use crate::home::{self, HomeBlock, HomeBlockPayload};
 use crate::lock::LockService;
 use crate::parse::{self, ParsedRelease};
 use crate::safety::{self, ReleaseHints, SafetyEvent, SafetyReport};
@@ -831,6 +832,49 @@ pub async fn safety_events(
 ) -> Result<Vec<SafetyEvent>, IpcError> {
     lock.require_unlocked()?;
     safety::list_events(&db, torrent_id, limit.unwrap_or(100)).await
+}
+
+#[tauri::command]
+pub async fn home_list_blocks(
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<Vec<HomeBlock>, IpcError> {
+    lock.require_unlocked()?;
+    home::list_blocks(&db, mode).await
+}
+
+#[tauri::command]
+pub async fn home_save_layout(
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    blocks: Vec<HomeBlock>,
+) -> Result<Vec<HomeBlock>, IpcError> {
+    lock.require_unlocked()?;
+    home::save_layout(&db, mode, blocks).await
+}
+
+#[tauri::command]
+pub async fn home_reset_layout(
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<Vec<HomeBlock>, IpcError> {
+    lock.require_unlocked()?;
+    home::reset_layout(&db, mode).await
+}
+
+#[tauri::command]
+pub async fn home_block_data(
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    block_id: String,
+    refresh: Option<bool>,
+) -> Result<HomeBlockPayload, IpcError> {
+    lock.require_unlocked()?;
+    home::block_data(&db, mode, block_id, refresh.unwrap_or(false)).await
 }
 
 #[derive(serde::Serialize)]
