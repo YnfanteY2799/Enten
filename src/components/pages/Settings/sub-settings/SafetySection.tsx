@@ -6,7 +6,7 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useSettingsSlice } from "../utils/netSettings.ts";
 import SettingRow from "../parts/SettingRow.tsx";
 
-import type { SafetyLevel } from "@/api/Settings/index.ts";
+import type { SafetyLevel } from "@/api/Safety/index.ts";
 import type { ReactNode } from "react";
 
 type SafetySectionProps = { title: string; mark: string };

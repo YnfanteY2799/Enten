@@ -1,12 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 
+import type { SafetyLevel } from "@/api/Safety/index.ts";
 import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
 import type { EntenPalette } from "@/utils/consts/palettes.ts";
 import type { Theme } from "@/types/index.ts";
 
 export type SafetyPrefs = { level: SafetyLevel; scanEnabled: boolean };
 export type SettingsFolders = { anime: string; manga: string };
-export type SafetyLevel = "strict" | "balanced" | "off";
 
 export type SettingsSnapshot = {
 	mode: Mode;
