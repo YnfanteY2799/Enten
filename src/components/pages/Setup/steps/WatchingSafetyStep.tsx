@@ -1,5 +1,5 @@
 import { readSetupDraft, writeSetupDraft, SETUP_WATCHING_DEFAULTS } from "@/components/pages/Setup/utils/setup.ts";
-import SettingRow from "@/components/pages/Settings/parts/SettingRow.tsx";
+import SettingRow from "@/components/ui/settings/SettingRow.tsx";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import { fetchSettings, syncSettingsPatch } from "@/utils/uiPrefs.ts";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";

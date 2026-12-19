@@ -10,7 +10,7 @@ import SecurityPinPanel from "../parts/SecurityPinPanel.tsx";
 import { useSessionStore } from "@/stores/sessionStore.ts";
 import SecurityBand from "../parts/SecurityBand.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import SettingRow from "../parts/SettingRow.tsx";
+import SettingRow from "@/components/ui/settings/SettingRow.tsx";
 import {
 	DEFAULT_LOCK_FLAGS,
 	autoLockShort,

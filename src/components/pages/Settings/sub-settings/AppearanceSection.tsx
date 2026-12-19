@@ -9,7 +9,7 @@ import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import SettingSection from "../parts/SettingSection.tsx";
 import MiniApp from "@/components/ui/theme/MiniApp.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import SettingRow from "../parts/SettingRow.tsx";
+import SettingRow from "@/components/ui/settings/SettingRow.tsx";
 
 import type { Theme } from "@/types/index.ts";
 

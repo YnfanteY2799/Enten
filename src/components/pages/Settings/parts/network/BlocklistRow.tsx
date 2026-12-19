@@ -6,7 +6,7 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import type { Blocklist } from "@/api/Network/index.ts";
 import type { ReactNode } from "react";
 
-import SettingRow from "../SettingRow.tsx";
+import SettingRow from "@/components/ui/settings/SettingRow.tsx";
 
 type BlocklistRowProps = {
 	list: Blocklist;

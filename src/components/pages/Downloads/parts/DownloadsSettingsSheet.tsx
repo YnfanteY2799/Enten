@@ -1,9 +1,9 @@
 import { Content, Description, Dialog, Footer, Header, Title } from "@/components/ui/animated/overlay/dialog/index.tsx";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
-import NumberStepper from "@/components/pages/Settings/parts/NumberStepper.tsx";
-import SettingGroupTitle from "@/components/pages/Settings/parts/SettingGroupTitle.tsx";
-import SettingRow from "@/components/pages/Settings/parts/SettingRow.tsx";
+import NumberStepper from "@/components/ui/settings/NumberStepper.tsx";
+import SettingGroupTitle from "@/components/ui/settings/SettingGroupTitle.tsx";
+import SettingRow from "@/components/ui/settings/SettingRow.tsx";
 import { useSettingsSlice, type SeedAction, type StalledAction } from "@/stores/settingsStore.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useEffect, type ReactNode } from "react";

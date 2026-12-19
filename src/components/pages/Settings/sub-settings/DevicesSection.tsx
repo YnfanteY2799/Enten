@@ -1,8 +1,8 @@
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
-import SettingGroupTitle from "../parts/SettingGroupTitle.tsx";
+import SettingGroupTitle from "@/components/ui/settings/SettingGroupTitle.tsx";
 import SettingSection from "../parts/SettingSection.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import SettingRow from "../parts/SettingRow.tsx";
+import SettingRow from "@/components/ui/settings/SettingRow.tsx";
 
 import type { ReactNode } from "react";
 

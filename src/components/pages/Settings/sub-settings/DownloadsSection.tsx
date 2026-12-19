@@ -1,11 +1,11 @@
 import { useSettingsSlice, type SeedAction, type StalledAction } from "@/stores/settingsStore.ts";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
-import SettingGroupTitle from "../parts/SettingGroupTitle.tsx";
+import SettingGroupTitle from "@/components/ui/settings/SettingGroupTitle.tsx";
 import SettingSection from "../parts/SettingSection.tsx";
-import NumberStepper from "../parts/NumberStepper.tsx";
+import NumberStepper from "@/components/ui/settings/NumberStepper.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import SettingRow from "../parts/SettingRow.tsx";
+import SettingRow from "@/components/ui/settings/SettingRow.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { useNavigate } from "react-router";
 

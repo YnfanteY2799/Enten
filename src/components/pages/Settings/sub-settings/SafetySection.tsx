@@ -4,7 +4,7 @@ import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import SettingSection from "../parts/SettingSection.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
-import SettingRow from "../parts/SettingRow.tsx";
+import SettingRow from "@/components/ui/settings/SettingRow.tsx";
 
 import type { SafetyLevel } from "@/api/Safety/index.ts";
 import type { ReactNode } from "react";

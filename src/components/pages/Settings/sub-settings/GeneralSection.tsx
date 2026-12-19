@@ -7,7 +7,7 @@ import type { LocalePreference } from "@/utils/i18n/types.ts";
 import type { ReactNode } from "react";
 
 import SettingSection from "../parts/SettingSection.tsx";
-import SettingRow from "../parts/SettingRow.tsx";
+import SettingRow from "@/components/ui/settings/SettingRow.tsx";
 import TrayStartupGroup from "../parts/TrayStartupGroup.tsx";
 import ClipboardGroup from "../parts/ClipboardGroup.tsx";
 import ShortcutsGroup from "../parts/ShortcutsGroup.tsx";

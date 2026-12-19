@@ -5,12 +5,12 @@ import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import { proxySetPassword, proxyTest } from "@/api/Network/index.ts";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import SettingGroupTitle from "../SettingGroupTitle.tsx";
+import SettingGroupTitle from "@/components/ui/settings/SettingGroupTitle.tsx";
 import { useRef, useState, type ReactNode } from "react";
 import { settingsSet } from "@/api/Settings/index.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import NumberStepper from "../NumberStepper.tsx";
-import SettingRow from "../SettingRow.tsx";
+import NumberStepper from "@/components/ui/settings/NumberStepper.tsx";
+import SettingRow from "@/components/ui/settings/SettingRow.tsx";
 import TextField from "../TextField.tsx";
 
 type SwitchKey = "peers" | "trackers" | "sources" | "remoteDns" | "failClosed";

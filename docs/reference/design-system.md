@@ -89,7 +89,7 @@ New pages (Setup steps, Security and Devices) use the repo's own trimmed compone
 | part | repo file | look |
 |---|---|---|
 | Section | `Settings/parts/SettingSection.tsx` | title font-heading 28 px bold, tracking −0.02em, with a kanji mark 13 px, tracking 0.28em, `text-primary/80`; card `rounded-[16px] border-border/70 bg-foreground/1.5 px-4` |
-| Row | `Settings/parts/SettingRow.tsx` | `py-3.5 border-b border-border/50`; title 13.5 px medium, hint 12 px muted |
+| Row | `ui/settings/SettingRow.tsx` | `py-3.5 border-b border-border/50`; title 13.5 px medium, hint 12 px muted |
 | Segmented (sm) | `ui/animated/form/segmented` | `rounded-full border bg-background/50 p-[3px]`, items `h-8 px-3.5 text-[13px]`, sliding thumb `bg-foreground`, active text `text-background` |
 | Switch | `ui/animated/form/switch` | track `h-7 w-12`, on `bg-primary`, thumb `bg-background shadow-md`; off track **`bg-muted-foreground/75`** (the repo's `/60` is 2.40–2.63:1 on light bases, below 3:1) |
 | Setup card | `Setup/index.tsx` | `max-w-135 rounded-[28px] border-border/60 bg-card p-6 sm:p-8 gap-6`; rail `h-1 rounded-full` primary vs `muted-foreground/25`; step heading font-heading 28 px; body 14 px muted `max-w-[42ch]`; Back secondary + caret, Continue primary filling the row |

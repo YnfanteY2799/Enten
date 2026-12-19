@@ -6,7 +6,7 @@ import { LockKeyIcon } from "@phosphor-icons/react";
 import { lockOsVerify } from "@/api/Lock/index.ts";
 import { useState, type ReactNode } from "react";
 import SecurityBand from "./SecurityBand.tsx";
-import SettingRow from "./SettingRow.tsx";
+import SettingRow from "@/components/ui/settings/SettingRow.tsx";
 
 import type { LockFlags } from "../utils/securitySettings.ts";
 

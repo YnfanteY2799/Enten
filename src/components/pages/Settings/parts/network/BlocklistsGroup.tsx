@@ -4,12 +4,12 @@ import type { Blocklist, BlocklistStats } from "@/api/Network/index.ts";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import SettingGroupTitle from "../SettingGroupTitle.tsx";
+import SettingGroupTitle from "@/components/ui/settings/SettingGroupTitle.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { FIELD_CLASS } from "@/utils/consts/classes.ts";
 import { cn, ipcMessage } from "@/utils/functions/helpers.ts";
 import BlocklistRow from "./BlocklistRow.tsx";
-import SettingRow from "../SettingRow.tsx";
+import SettingRow from "@/components/ui/settings/SettingRow.tsx";
 
 const NO_STATS: BlocklistStats = { ranges: 0, blockedSession: 0 };
 

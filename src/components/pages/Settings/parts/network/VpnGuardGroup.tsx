@@ -2,12 +2,12 @@ import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import type { NetInterface } from "@/api/Network/index.ts";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
-import SettingGroupTitle from "../SettingGroupTitle.tsx";
+import SettingGroupTitle from "@/components/ui/settings/SettingGroupTitle.tsx";
 import { netInterfaces } from "@/api/Network/index.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { FIELD_CLASS } from "@/utils/consts/classes.ts";
 import { cn } from "@/utils/functions/helpers.ts";
-import SettingRow from "../SettingRow.tsx";
+import SettingRow from "@/components/ui/settings/SettingRow.tsx";
 
 function ifaceLabel(iface: NetInterface, t: ReturnType<typeof useT>): string {
 	if (!iface.up) return t("settings.network.vpn.ifaceDown", { label: iface.label });

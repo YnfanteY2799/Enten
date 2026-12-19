@@ -1,10 +1,10 @@
 import { useSettingsSlice, type PowerAction } from "@/stores/settingsStore.ts";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
-import SettingGroupTitle from "../SettingGroupTitle.tsx";
+import SettingGroupTitle from "@/components/ui/settings/SettingGroupTitle.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import NumberStepper from "../NumberStepper.tsx";
-import SettingRow from "../SettingRow.tsx";
+import NumberStepper from "@/components/ui/settings/NumberStepper.tsx";
+import SettingRow from "@/components/ui/settings/SettingRow.tsx";
 
 import type { ReactNode } from "react";
 

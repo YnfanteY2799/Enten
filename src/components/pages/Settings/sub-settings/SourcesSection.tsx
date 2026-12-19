@@ -5,7 +5,7 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import type { ReactNode } from "react";
 
 import SettingSection from "../parts/SettingSection.tsx";
-import SettingRow from "../parts/SettingRow.tsx";
+import SettingRow from "@/components/ui/settings/SettingRow.tsx";
 
 type SourcesSectionProps = {
 	title: string;
