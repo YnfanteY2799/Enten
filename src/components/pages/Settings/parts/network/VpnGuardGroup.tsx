@@ -9,6 +9,9 @@ import { FIELD_CLASS } from "@/utils/consts/classes.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import SettingRow from "@/components/ui/settings/SettingRow.tsx";
 
+/** Windows cannot bind every socket to one adapter; there the engine closes the session when it drops. */
+const WINDOWS = typeof navigator !== "undefined" && navigator.platform.startsWith("Win");
+
 function ifaceLabel(iface: NetInterface, t: ReturnType<typeof useT>): string {
 	if (!iface.up) return t("settings.network.vpn.ifaceDown", { label: iface.label });
 	return iface.vpnLikely ? t("settings.network.vpn.ifaceVpn", { label: iface.label }) : iface.label;
@@ -69,7 +72,7 @@ export default function VpnGuardGroup(): ReactNode {
 				/>
 			</SettingRow>
 
-			<SettingRow title={t("settings.network.vpn.bind")} hint={t("settings.network.vpn.bindHint")}>
+			<SettingRow title={t("settings.network.vpn.bind")} hint={t(WINDOWS ? "settings.network.vpn.bindHintWindows" : "settings.network.vpn.bindHint")}>
 				<select
 					disabled={!ready}
 					className={cn(FIELD_CLASS, "w-56")}

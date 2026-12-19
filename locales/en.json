@@ -699,6 +699,7 @@
 	"settings.network.vpn.killSwitchHint": "Every transfer pauses within a second of the chosen adapter going down. Your own Pause all is never undone.",
 	"settings.network.vpn.bind": "Bind to adapter",
 	"settings.network.vpn.bindHint": "Torrent traffic only leaves through this adapter.",
+	"settings.network.vpn.bindHintWindows": "Torrents stop the moment this adapter goes down. Windows can't fully lock traffic to it, so keep your VPN's own kill switch on.",
 	"settings.network.vpn.bindAny": "Any adapter",
 	"settings.network.vpn.ifaceVpn": "{label} (VPN)",
 	"settings.network.vpn.ifaceDown": "{label} (down)",

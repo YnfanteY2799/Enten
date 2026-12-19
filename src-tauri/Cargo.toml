@@ -79,6 +79,9 @@ windows = { version = "0.62", features = [
 	"Foundation",
 	"Win32_Foundation",
 	"Win32_Graphics_Gdi",
+	"Win32_NetworkManagement_IpHelper",
+	"Win32_NetworkManagement_Ndis",
+	"Win32_Networking_WinSock",
 	"Win32_Security",
 	"Win32_Security_Credentials",
 	"Win32_System_Com",
@@ -90,8 +93,3 @@ windows-future = "0.3" # IAsyncOperation::join for UserConsentVerifier
 
 [dev-dependencies]
 tempfile = "3.27.0"
-
-# Adapter binding on Windows (F93). See vendor/README.md before changing the librqbit version.
-[patch.crates-io]
-librqbit = { path = "vendor/librqbit" }
-librqbit-dualstack-sockets = { path = "vendor/librqbit-dualstack-sockets" }

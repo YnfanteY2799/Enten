@@ -136,6 +136,24 @@ impl TorrentEngine {
 
     /// Starts the 1 s VPN guard watcher, the 2 s power poll and the session retry.
     pub fn start_network_loops(&self, app: AppHandle, db: Db) {
+        // Its own task: the guard loop can wait on the queue lock, and this must not.
+        #[cfg(windows)]
+        {
+            let engine = self.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(e) = guard::watch_routes() {
+                    tracing::warn!(error = %e, "no route events; the adapter is only polled");
+                }
+                loop {
+                    // The timeout is a fallback for an event that came before the adapter went.
+                    let _ = tokio::time::timeout(GUARD_POLL, guard::ROUTE_CHANGED.notified()).await;
+                    if engine.backend.close_if_adapter_lost().await {
+                        tracing::warn!("bound adapter lost; torrent session closed");
+                    }
+                }
+            });
+        }
+
         let engine = self.clone();
         let (retry_app, retry_db) = (app.clone(), db.clone());
         tauri::async_runtime::spawn(async move {
@@ -152,6 +170,7 @@ impl TorrentEngine {
                     .apply_settings(Some(&retry_app), &retry_db, &settings)
                     .await
                 {
+                    Ok(()) if !engine.backend.is_open() => {}
                     Ok(()) => tracing::info!("torrent session opened"),
                     Err(e) => tracing::debug!(error = %e.message, "torrent session still closed"),
                 }
@@ -392,8 +411,14 @@ impl TorrentEngine {
     async fn suspend_running(&self, db: &Db, skip: &HashSet<i64>) -> Result<Vec<i64>, IpcError> {
         let _gate = self.gate.lock().await;
         let mut paused = Vec::new();
+        let open = self.backend.is_open();
         for torrent in persist::list_active(db).await? {
             if skip.contains(&torrent.id) {
+                continue;
+            }
+            if !open {
+                // Nothing runs now, and the hold must cover it when the session opens again.
+                paused.push(torrent.id);
                 continue;
             }
             match self.backend.pause(&torrent.infohash).await {

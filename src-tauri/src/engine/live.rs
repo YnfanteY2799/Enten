@@ -145,6 +145,12 @@ impl LiveBackend {
         blocklist: Option<&Path>,
     ) -> Result<bool, IpcError> {
         let mut next = ListenCfg::new(downloads, proxy_url, blocklist);
+        if cfg!(windows) && next.bind.is_some() && next.adapter.is_none() {
+            // Settings still save while the VPN is down. The session opens when it is back.
+            *self.listen.lock() = next;
+            self.close_if_adapter_lost().await;
+            return Ok(false);
+        }
         {
             // While the adapter is down its session is kept: it cannot send anything,
             // and a new one could not open.
@@ -154,6 +160,24 @@ impl LiveBackend {
             }
         }
         self.apply_cfg(downloads, next).await
+    }
+
+    /// Windows only, where librqbit cannot bind its sockets to the adapter: without it they would
+    /// go on over the normal connection. Stopping the session also ends DHT and tracker traffic,
+    /// which a pause does not. Takes no lock a slow add could hold. Returns whether it closed.
+    pub async fn close_if_adapter_lost(&self) -> bool {
+        let bind = self.listen.lock().bind.clone();
+        if !cfg!(windows) || bind.is_none_or(|name| guard::interface_up(&name)) {
+            return false;
+        }
+        let old = std::mem::replace(&mut *self.sessions.write(), Err(adapter_down()));
+        // `adapter_changed` then reports the adapter as soon as it is back.
+        self.listen.lock().adapter = None;
+        let Ok(old) = old else {
+            return false;
+        };
+        old.stop().await;
+        true
     }
 
     /// True when the bound adapter is up but is not the one the session opened on.
@@ -492,6 +516,14 @@ async fn open_session(
     downloads: &Downloads,
     listen_cfg: &ListenCfg,
 ) -> Result<Arc<Session>, IpcError> {
+    // On Windows this keeps incoming peers on the adapter; elsewhere `bind_device_name` does.
+    let listen_ip = match (&listen_cfg.bind, &listen_cfg.adapter) {
+        (Some(_), adapter) if cfg!(windows) => adapter
+            .as_ref()
+            .and_then(AdapterId::ip)
+            .ok_or_else(adapter_down)?,
+        _ => Ipv6Addr::UNSPECIFIED.into(),
+    };
     let session_dir = app_data.join("session");
     std::fs::create_dir_all(&session_dir).map_err(io)?;
     let output = disk::incomplete_root(app_data);
@@ -520,7 +552,7 @@ async fn open_session(
         }),
         fastresume: true,
         listen: Some(ListenerOptions {
-            listen_addr: (Ipv6Addr::UNSPECIFIED, listen_cfg.port).into(),
+            listen_addr: (listen_ip, listen_cfg.port).into(),
             enable_upnp_port_forwarding: listen_cfg.upnp,
             ..Default::default()
         }),
@@ -528,7 +560,8 @@ async fn open_session(
             download_bps: kib_to_bps(downloads.limit_down_kbps),
             upload_bps: kib_to_bps(downloads.limit_up_kbps),
         },
-        bind_device_name: listen_cfg.bind.clone(),
+        // librqbit refuses to open with this on Windows; see `close_if_adapter_lost`.
+        bind_device_name: listen_cfg.bind.clone().filter(|_| !cfg!(windows)),
         connect: listen_cfg
             .proxy_url
             .clone()
@@ -542,6 +575,10 @@ async fn open_session(
     Session::new_with_opts(output, opts)
         .await
         .map_err(|e| IpcError::new("torrent_session", e.to_string()))
+}
+
+fn adapter_down() -> IpcError {
+    IpcError::new("torrent_session", "the chosen network adapter is down")
 }
 
 /// Settings store down/up limits in KiB/s; librqbit's rate limiter wants bytes/s.
@@ -581,26 +618,39 @@ mod tests {
 
     #[cfg(windows)]
     #[tokio::test]
-    async fn a_bound_session_cannot_leave_its_adapter() {
+    async fn a_lost_adapter_closes_the_session_until_it_is_back() {
         let dir = tempfile::tempdir().unwrap();
-        let backend = LiveBackend::new(dir.path(), &bound_to(&loopback()), None, None).await;
+        let downloads = bound_to(&loopback());
+        let backend = LiveBackend::new(dir.path(), &downloads, None, None).await;
         let session = backend.session().unwrap();
         assert!(session.listen_addr().unwrap().ip().is_loopback());
+        assert!(!backend.close_if_adapter_lost().await);
 
-        // Only says something with a network: the same address must be reachable unbound.
-        let wait = Duration::from_secs(5);
-        let outside = ("1.1.1.1", 80);
-        let direct = tokio::time::timeout(wait, tokio::net::TcpStream::connect(outside)).await;
-        if !matches!(direct, Ok(Ok(_))) {
-            return;
-        }
-        let fetch = session.add_torrent(AddTorrent::from_url("http://1.1.1.1/"), None);
-        let error = tokio::time::timeout(wait, fetch)
-            .await
-            .expect("fails at once")
-            .err()
-            .expect("the request left through another adapter");
-        assert!(format!("{error:#}").contains("10051"), "{error:#}");
+        backend.listen.lock().bind = Some("no-such-vpn".into());
+        assert!(backend.close_if_adapter_lost().await);
+        assert!(!backend.is_open());
+        assert!(
+            session
+                .get_dht()
+                .unwrap()
+                .cancellation_token()
+                .is_cancelled()
+        );
+        // Saving settings meanwhile is no error and opens nothing.
+        let gone = bound_to("no-such-vpn");
+        assert!(!backend.apply_listen(&gone, None, None).await.unwrap());
+        assert!(!backend.is_open());
+
+        backend.listen.lock().bind = Some(loopback());
+        assert!(backend.adapter_changed());
+        assert!(backend.apply_listen(&downloads, None, None).await.unwrap());
+        assert!(backend.is_open() && !backend.adapter_changed());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_accepts_the_route_watch() {
+        guard::watch_routes().unwrap();
     }
 
     #[tokio::test]
