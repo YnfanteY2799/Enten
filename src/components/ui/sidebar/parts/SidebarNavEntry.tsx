@@ -3,7 +3,7 @@ import SidebarChildGroup from "./SidebarChildGroup.tsx";
 import SidebarNavToggle from "./SidebarNavToggle.tsx";
 import SidebarItem from "./SidebarItem.tsx";
 
-import type { SidebarChildDef, SidebarItemDef } from "../utils/utils.ts";
+import type { SidebarChildDef, SidebarItemDef } from "@/types/nav.ts";
 import type { KeyboardEvent, ReactNode } from "react";
 
 type SidebarNavEntryProps = {

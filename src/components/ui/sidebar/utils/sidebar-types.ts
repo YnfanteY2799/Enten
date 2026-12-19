@@ -1,5 +1,5 @@
 import type { ScenePreference } from "../../animated/backgrounds/seasonal/utils/types.ts";
-import type { SidebarData, SidebarItemDef } from "./utils.ts";
+import type { SidebarData, SidebarItemDef } from "@/types/nav.ts";
 import type { Hemisphere, Mode } from "@/types/common.ts";
 import type { EntranceProp } from "./entrance.ts";
 import type { ThemeOrigin } from "./themeTransition.ts";

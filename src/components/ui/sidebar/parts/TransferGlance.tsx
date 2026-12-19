@@ -2,7 +2,7 @@ import { formatSpeed, splitTransferTitle, transferStateLabel } from "../utils/tr
 import FlyoutEmpty from "./FlyoutEmpty.tsx";
 import FlyoutRow from "./FlyoutRow.tsx";
 
-import type { SidebarData } from "../utils/utils.ts";
+import type { SidebarData } from "@/types/nav.ts";
 import type { ReactNode } from "react";
 
 type TransferGlanceProps = { data: SidebarData };

@@ -1,6 +1,6 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from "react";
 
-import type { FlyoutBodyProps, FlyoutSlot } from "./utils.ts";
+import type { FlyoutBodyProps, FlyoutSlot } from "@/types/nav.ts";
 
 type Load = FlyoutSlot["load"];
 

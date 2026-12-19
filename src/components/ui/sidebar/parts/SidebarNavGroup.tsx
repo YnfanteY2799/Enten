@@ -8,7 +8,7 @@ import SidebarNavEntry from "./SidebarNavEntry.tsx";
 import { offsetWithin } from "../utils/navTree.ts";
 import GooFilter from "./GooFilter.tsx";
 
-import type { SidebarItemDef } from "../utils/utils.ts";
+import type { SidebarItemDef } from "@/types/nav.ts";
 
 type SidebarNavGroupProps = {
 	name: string;

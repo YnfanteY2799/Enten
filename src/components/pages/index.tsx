@@ -19,7 +19,7 @@ import {
 	ClockCounterClockwiseIcon,
 } from "@phosphor-icons/react";
 
-import type { NavItemDef } from "@/components/ui/sidebar/utils/utils.ts";
+import type { NavItemDef } from "@/types/nav.ts";
 import type { RouteObject } from "react-router";
 
 /* Imports Pages */

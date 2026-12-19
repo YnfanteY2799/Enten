@@ -9,7 +9,7 @@ import { useEffect } from "react";
 
 import type { SceneTheme } from "../../animated/backgrounds/seasonal/utils/types.ts";
 import type { FlyoutState } from "../utils/sidebar-types.ts";
-import type { SidebarData, SidebarItemDef } from "../utils/utils.ts";
+import type { SidebarData, SidebarItemDef } from "@/types/nav.ts";
 import type { ReactNode } from "react";
 
 type RailFlyoutProps = {

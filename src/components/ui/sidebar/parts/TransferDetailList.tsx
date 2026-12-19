@@ -1,7 +1,7 @@
 import TransferDetailRow from "./TransferDetailRow.tsx";
 import FlyoutEmpty from "./FlyoutEmpty.tsx";
 
-import type { SidebarData } from "../utils/utils.ts";
+import type { SidebarData } from "@/types/nav.ts";
 import type { ReactNode } from "react";
 
 type TransferDetailListProps = { data: SidebarData };

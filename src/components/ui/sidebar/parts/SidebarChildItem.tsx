@@ -5,7 +5,7 @@ import { AnimatePresence } from "motion/react";
 import { childHref } from "../utils/utils.ts";
 import MotionLink from "./MotionLink.tsx";
 
-import type { SidebarChildDef } from "../utils/utils.ts";
+import type { SidebarChildDef } from "@/types/nav.ts";
 import type { NavBadgeProps } from "../utils/sidebar-types.ts";
 
 type SidebarChildItemProps = {

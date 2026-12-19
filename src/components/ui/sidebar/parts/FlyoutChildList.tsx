@@ -5,7 +5,7 @@ import type { KeyboardEvent, ReactNode } from "react";
 import FlyoutRow from "./FlyoutRow.tsx";
 import { Link } from "react-router";
 
-import type { SidebarChildDef } from "../utils/utils.ts";
+import type { SidebarChildDef } from "@/types/nav.ts";
 
 type FlyoutChildListProps = {
 	kids: ReadonlyArray<SidebarChildDef>;

@@ -1,5 +1,5 @@
 import type { ScheduleNow } from "@/utils/functions/schedule.ts";
-import type { SidebarData, SidebarItemDef } from "./utils.ts";
+import type { SidebarData, SidebarItemDef } from "@/types/nav.ts";
 import type { SourceHealth } from "@/types/common.ts";
 
 /** Kanji accent for a flyout header (and its watermark). Connection rows carry their own `hint`, which wins. */
