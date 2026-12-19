@@ -13,6 +13,7 @@ import FormError from "@/components/ui/FormError.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode } from "react";
+import Chip from "@/components/ui/Chip.tsx";
 
 type AvailableTabProps = {
 	repoCount: number;
@@ -144,9 +145,13 @@ function PluginGroup({ title, plugins, busyId, action, onAction }: PluginGroupPr
 						<div className="min-w-0 flex-1">
 							<div className="flex flex-wrap items-center gap-2">
 								<span className="truncate text-[14.5px] font-semibold">{plugin.name}</span>
-								<span className="rounded-full px-2 py-0.5 text-[11px] text-muted-foreground ring-1 ring-border/80">{plugin.type}</span>
+								<Chip tone="outline" className="font-normal">
+									{plugin.type}
+								</Chip>
 								{plugin.nsfw && (
-									<span className="rounded-full px-2 py-0.5 text-[11px] text-amber-700 ring-1 ring-amber-500/30 dark:text-amber-400">18+</span>
+									<Chip tone="warning" className="font-normal">
+										18+
+									</Chip>
 								)}
 							</div>
 							<p className="mt-1 truncate text-[12.5px] text-muted-foreground">

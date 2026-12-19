@@ -1,5 +1,6 @@
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
+import Chip from "@/components/ui/Chip.tsx";
 
 import type { SafetyBadge } from "@/types/common.ts";
 import type { ReactNode } from "react";
@@ -23,9 +24,5 @@ export default function SafetyBadgeChip({ badge }: { badge: SafetyBadge }): Reac
 	// Hooks
 	const t = useT();
 
-	return (
-		<span className={cn("inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium", BADGE_CLASS[badge])}>
-			{t(`downloads.safety.${badge}`)}
-		</span>
-	);
+	return <Chip className={cn("inline-flex", BADGE_CLASS[badge])}>{t(`downloads.safety.${badge}`)}</Chip>;
 }

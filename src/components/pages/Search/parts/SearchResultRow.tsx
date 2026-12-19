@@ -6,6 +6,7 @@ import { isTauriRuntime, cn } from "@/utils/functions/helpers.ts";
 import { formatSizeBytes } from "@/utils/functions/helpers.ts";
 import { useEffect, useState, type ReactNode } from "react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import Chip from "@/components/ui/Chip.tsx";
 
 import type { ParsedRelease } from "@/api/Parse/index.ts";
 import type { SearchHit } from "@/api/Search/index.ts";
@@ -86,31 +87,27 @@ export default function SearchResultRow({ hit, mode, parsed, sourceNames, inLibr
 					<CaretDownIcon className={cn("mt-1 size-3.5 shrink-0 text-muted-foreground", expanded && "rotate-180")} weight="bold" aria-hidden />
 					<div className="min-w-0 flex-1">
 						<div className="flex flex-wrap items-center gap-2">
-							{group && <span className="rounded-full border border-border/70 px-2 py-0.5 text-[11px] font-medium text-foreground/90">{group}</span>}
-							{unit && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary tabular-nums">{unit}</span>}
+							{group && <Chip className="border border-border/70 text-foreground/90">{group}</Chip>}
+							{unit && <Chip className="bg-primary/10 text-primary tabular-nums">{unit}</Chip>}
 							{tags.map((tag) => (
-								<span key={tag} className="rounded-full border border-border/60 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+								<Chip key={tag} className="border border-border/60 text-muted-foreground">
 									{tag}
-								</span>
+								</Chip>
 							))}
 							{hit.trusted && (
-								<span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-300">
+								<Chip className="inline-flex items-center gap-1 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300">
 									<SealCheckIcon className="size-3" weight="fill" aria-hidden />
 									{t("search.row.trusted")}
-								</span>
+								</Chip>
 							)}
-							{inLibrary && (
-								<span className="rounded-full bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:text-sky-300">
-									{t("search.row.inLibrary")}
-								</span>
-							)}
+							{inLibrary && <Chip className="bg-sky-500/10 text-sky-700 dark:text-sky-300">{t("search.row.inLibrary")}</Chip>}
 						</div>
 						<p className="mt-1.5 min-w-0 truncate text-[14.5px] font-medium text-foreground">{cleanTitle}</p>
 						<div className="mt-1.5 flex flex-wrap items-center gap-1.5">
 							{sourceIds.map((id) => (
-								<span key={id} className="rounded-full border border-border/70 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+								<Chip key={id} className="border border-border/70 text-muted-foreground">
 									{sourceNames[id] ?? id}
-								</span>
+								</Chip>
 							))}
 						</div>
 						<p className="mt-1 text-[12.5px] text-muted-foreground tabular-nums">

@@ -6,6 +6,7 @@ import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { Reorder, useDragControls } from "motion/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import SourceMonogram from "./SourceMonogram.tsx";
+import Chip from "@/components/ui/Chip.tsx";
 import HealthDot from "./HealthDot.tsx";
 import SourceSpark from "./SourceSpark.tsx";
 
@@ -154,12 +155,8 @@ export default function SourceRow(props: SourceRowProps): ReactNode {
 				<span className="min-w-0 flex-1 pt-0.5">
 					<span className="flex flex-wrap items-center gap-2">
 						<span className="truncate text-[15px] font-semibold tracking-tight text-foreground">{source.name}</span>
-						<span className="rounded-full px-2 py-0.5 text-[11px] font-medium text-muted-foreground ring-1 ring-border/80">{TYPE_LABEL[source.type]}</span>
-						{source.unsigned && (
-							<span className="rounded-full px-2 py-0.5 text-[11px] font-medium text-amber-700 ring-1 ring-amber-500/30 dark:text-amber-400">
-								{t("setup.sources.unsigned")}
-							</span>
-						)}
+						<Chip tone="outline">{TYPE_LABEL[source.type]}</Chip>
+						{source.unsigned && <Chip tone="warning">{t("setup.sources.unsigned")}</Chip>}
 					</span>
 					<span className="mt-1.5 flex items-center gap-2 text-[12.5px] leading-snug text-muted-foreground">
 						<HealthDot tone={tone} />
