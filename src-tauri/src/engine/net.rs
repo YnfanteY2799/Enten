@@ -551,6 +551,13 @@ impl TorrentEngine {
         .await;
         let seeding = match added {
             Ok(Ok(())) => {
+                let _gate = self.gate.lock().await;
+                if let Err(e) = persist::get(db, torrent.id).await {
+                    // Removed while it was joining the session again.
+                    let _ = self.backend.remove(&torrent.infohash, false).await;
+                    tracing::debug!(error = %e.message, id = torrent.id, "not seeding a removed torrent");
+                    return false;
+                }
                 persist::set_seeding(db, torrent.id, done_bytes, &output.to_string_lossy())
                     .await
                     .map_err(|e| e.message)
@@ -615,6 +622,7 @@ impl TorrentEngine {
                     .map(drop),
                 // Keep files and the DB row (M08 library move still needs it); only drop the session torrent.
                 SeedAction::Remove => {
+                    let _gate = self.gate.lock().await;
                     let _ = self.backend.remove(&row.infohash, false).await;
                     let done_bytes = persist::get(db, row.id)
                         .await

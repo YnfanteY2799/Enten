@@ -1139,7 +1139,13 @@ impl TorrentEngine {
         match fail_reason {
             None if already_completed => {}
             None => {
-                disk::stage_completed(&self.app_data, &torrent.infohash)?;
+                {
+                    // A scan takes a while. Moving the files of a torrent removed meanwhile
+                    // would leave them behind with no row.
+                    let _gate = self.gate.lock().await;
+                    persist::get(db, torrent.id).await?;
+                    disk::stage_completed(&self.app_data, &torrent.infohash)?;
+                }
                 let done = if torrent.done_bytes > 0 {
                     torrent.done_bytes
                 } else {
@@ -1157,6 +1163,7 @@ impl TorrentEngine {
                 {
                     persist::set_completed(db, torrent.id, done).await?;
                 }
+                persist::get(db, torrent.id).await?;
                 if let Some(app) = app {
                     let _ = app.emit(
                         "enten:download-completed",
@@ -2046,5 +2053,24 @@ mod tests {
         engine.guard_step(None, &db, &settings).await;
         assert_eq!(mock.is_paused(&rows[0].infohash), Some(true));
         assert!(engine.guard.lock().await.held_ids().contains(&rows[0].id));
+    }
+
+    #[tokio::test]
+    async fn a_torrent_removed_while_it_joins_as_a_seed_leaves_the_session() {
+        let (db, dir, mock, engine, rows) = added(1, "a").await;
+        let row = persist::get(&db, rows[0].id).await.unwrap();
+        mock.remove(&row.infohash, false).await.unwrap();
+        std::fs::create_dir_all(disk::completed_root(dir.path()).join(&row.infohash)).unwrap();
+        let go = mock.hold_adds();
+        let seeding = {
+            let (engine, db, row) = (engine.clone(), db.clone(), row.clone());
+            let downloads = kill_switch_on("");
+            tokio::spawn(async move { engine.start_seeding(&db, &row, 10, Some(&downloads)).await })
+        };
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        engine.remove(None, &db, 1, row.id, false).await.unwrap();
+        go.notify_one();
+        assert!(!seeding.await.unwrap());
+        assert!(!mock.contains(&row.infohash));
     }
 }
