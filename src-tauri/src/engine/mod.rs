@@ -17,6 +17,7 @@ mod net;
 mod persist;
 mod power;
 mod proxy;
+mod qb;
 mod types;
 
 use std::collections::{HashSet, VecDeque};
@@ -44,6 +45,10 @@ pub use self::guard::{GuardStatus, NetInterface};
 pub use self::intake::IntakeItem;
 pub use self::power::PowerStatus;
 pub use self::proxy::ProxyTestResult;
+pub use self::qb::{
+    QbDetect, QbImportResult, QbItem, QbSkip, detect as qb_detect_backup,
+    resolve_backup as qb_resolve_backup, scan as qb_scan_backup,
+};
 pub use self::types::{MetaFile, Torrent, TorrentMetadata, TorrentState, TorrentStats};
 
 /// Fallback when settings cannot be read inside the stats loop.
@@ -321,8 +326,9 @@ impl TorrentEngine {
             if live_keys.contains(&key) {
                 continue;
             }
-            // ponytail: a .torrent add stores no magnet, so it cannot be rebuilt. Ceiling: persist the torrent bytes.
-            let Some(magnet) = row.magnet else {
+            // A .torrent add has no magnet. qB import keeps a copy under `torrents/<infohash>.torrent`.
+            // ponytail: other .torrent adds still have no copy, so a restart cannot rebuild them.
+            let Some(source) = readd_source(&self.app_data, &key, row.magnet) else {
                 tracing::warn!(infohash = %row.infohash, "session is missing a torrent-file add and it cannot be re-added");
                 continue;
             };
@@ -347,13 +353,7 @@ impl TorrentEngine {
             let output = PathBuf::from(&row.save_path);
             if let Err(e) = self
                 .backend
-                .add(
-                    &AddSource::Magnet(magnet),
-                    &meta,
-                    &output,
-                    only_files,
-                    paused,
-                )
+                .add(&source, &meta, &output, only_files, paused)
                 .await
             {
                 tracing::warn!(infohash = %row.infohash, error = %e.message, "re-adding a torrent failed");
@@ -926,7 +926,10 @@ impl TorrentEngine {
                 "torrent is not ready for a safety scan",
             ));
         }
-        let Some(root) = download_files_dir(&self.app_data, &torrent.infohash) else {
+        let Some(root) = download_files_dir(&self.app_data, &torrent.infohash).or_else(|| {
+            let saved = PathBuf::from(&torrent.save_path);
+            saved.is_dir().then_some(saved)
+        }) else {
             if torrent.state == TorrentState::Completed {
                 return Ok(safety::passed_report(
                     &torrent.infohash,
@@ -1194,6 +1197,14 @@ impl TorrentEngine {
             inbound: Arc::new(parking_lot::Mutex::new(InboundWindow::default())),
         }
     }
+}
+
+fn readd_source(app_data: &Path, infohash: &str, magnet: Option<String>) -> Option<AddSource> {
+    if let Some(magnet) = magnet.filter(|value| !value.is_empty()) {
+        return Some(AddSource::Magnet(magnet));
+    }
+    let copy = qb::torrent_copy_path(app_data, infohash);
+    copy.is_file().then_some(AddSource::TorrentFile(copy))
 }
 
 fn download_files_dir(app_data: &Path, infohash: &str) -> Option<PathBuf> {

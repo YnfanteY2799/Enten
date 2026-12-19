@@ -7,7 +7,8 @@ use crate::backup::{self, ExportResult, ImportResult};
 use crate::db::Db;
 use crate::engine::{
     Blocklist, BlocklistStats, DiskStatus, GuardStatus, IntakeItem, NetInterface, PowerStatus,
-    ProxyTestResult, Torrent, TorrentEngine, TorrentMetadata,
+    ProxyTestResult, QbDetect, QbImportResult, QbItem, Torrent, TorrentEngine, TorrentMetadata,
+    qb_detect_backup, qb_resolve_backup, qb_scan_backup,
 };
 use crate::error::IpcError;
 use crate::lock::LockService;
@@ -657,6 +658,47 @@ pub async fn downloads_resume_all(
     Ok(PauseAllStatus {
         paused: engine.pause_all_status(),
     })
+}
+
+#[tauri::command]
+pub async fn qb_detect(lock: State<'_, LockService>) -> Result<QbDetect, IpcError> {
+    lock.require_unlocked()?;
+    Ok(qb_detect_backup())
+}
+
+#[tauri::command]
+pub async fn qb_scan(
+    lock: State<'_, LockService>,
+    path: Option<String>,
+) -> Result<Vec<QbItem>, IpcError> {
+    lock.require_unlocked()?;
+    let backup = qb_resolve_backup(path.as_deref())?;
+    qb_scan_backup(&backup)
+}
+
+#[tauri::command]
+pub async fn qb_import(
+    app: AppHandle,
+    db: State<'_, Db>,
+    engine: State<'_, TorrentEngine>,
+    settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    infohashes: Vec<String>,
+    keep_seeding: bool,
+    match_library: bool,
+) -> Result<QbImportResult, IpcError> {
+    lock.require_unlocked()?;
+    let settings = settings.get().await?;
+    engine
+        .import_existing(
+            &app,
+            &db,
+            &settings,
+            infohashes,
+            keep_seeding,
+            match_library,
+        )
+        .await
 }
 
 #[tauri::command]

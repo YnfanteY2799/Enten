@@ -454,9 +454,9 @@ impl TorrentEngine {
     /// No seed limit can already be met here: the backend counters restart at 0 and the
     /// `seedHours` clock starts now (a limit of 0 means unlimited, as in `seeding_tick`).
     ///
-    /// ponytail: re-adds from the stored magnet, so a `.torrent` add stays `completed`, as does
-    /// a row finishing under a guard or power hold. Upgrade path: persist the torrent bytes, and
-    /// add the torrent paused under a hold so the release path resumes it.
+    /// ponytail: re-adds from the stored magnet, or from `torrents/<infohash>.torrent` when qB
+    /// import left that copy. A `.torrent` add with neither stays `completed`, as does a row
+    /// finishing under a guard or power hold. Upgrade: add paused under a hold so release resumes it.
     pub(super) async fn start_seeding(
         &self,
         db: &Db,
@@ -470,13 +470,29 @@ impl TorrentEngine {
         if self.guard.lock().await.is_holding() || self.power_paused() {
             return false;
         }
-        let output = disk::completed_root(&self.app_data).join(&torrent.infohash);
-        // An empty output folder would make the session download the whole torrent again.
-        if !output.is_dir() {
+        let staged = disk::completed_root(&self.app_data).join(&torrent.infohash);
+        let saved = PathBuf::from(&torrent.save_path);
+        // Quarantine and incomplete still on disk means a normal add that did not stage.
+        // An imported torrent never used those folders, so it seeds from `save_path`.
+        let output = if staged.is_dir() {
+            staged
+        } else if !disk::quarantine_dir(&self.app_data, &torrent.infohash).exists()
+            && !disk::incomplete_dir(&self.app_data, &torrent.infohash).exists()
+            && saved.is_dir()
+        {
+            saved
+        } else {
             return false;
-        }
-        let Ok(Some(magnet)) = persist::magnet(db, torrent.id).await else {
-            return false;
+        };
+        let source = match persist::magnet(db, torrent.id).await {
+            Ok(Some(magnet)) if !magnet.is_empty() => AddSource::Magnet(magnet),
+            _ => {
+                let copy = super::qb::torrent_copy_path(&self.app_data, &torrent.infohash);
+                if !copy.is_file() {
+                    return false;
+                }
+                AddSource::TorrentFile(copy)
+            }
         };
         let selected: Vec<usize> = torrent
             .files
@@ -494,13 +510,7 @@ impl TorrentEngine {
         };
         let added = tokio::time::timeout(
             RESEED_TIMEOUT,
-            self.backend.add(
-                &AddSource::Magnet(magnet),
-                &meta,
-                &output,
-                only_files,
-                false,
-            ),
+            self.backend.add(&source, &meta, &output, only_files, false),
         )
         .await;
         let seeding = match added {
