@@ -46,6 +46,6 @@ export function qbScan(path?: string): Promise<Array<QbItem>> {
 	return invoke<Array<QbItem>>("qb_scan", { path });
 }
 
-export function qbImport(args: { infohashes: Array<string>; keepSeeding: boolean; matchLibrary: boolean }): Promise<QbImportResult> {
+export function qbImport(args: { infohashes: Array<string>; keepSeeding: boolean; matchLibrary: boolean; path?: string }): Promise<QbImportResult> {
 	return invoke<QbImportResult>("qb_import", args);
 }

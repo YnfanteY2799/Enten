@@ -156,6 +156,8 @@ pub fn scan(backup: &Path) -> Result<Vec<QbItem>, IpcError> {
 impl TorrentEngine {
     /// Inserts each hash at its qB folder and asks librqbit to recheck in place.
     /// Duplicates and missing files are skipped. A second run skips what the first inserted.
+    /// `path` is the backup folder the hashes were scanned from; `None` is the default one.
+    #[allow(clippy::too_many_arguments)]
     pub async fn import_existing(
         &self,
         app: &AppHandle,
@@ -164,11 +166,12 @@ impl TorrentEngine {
         infohashes: Vec<String>,
         keep_seeding: bool,
         match_library: bool,
+        path: Option<&str>,
     ) -> Result<QbImportResult, IpcError> {
         if match_library {
             tracing::debug!("qb import matchLibrary is a no-op until series matching (M08)");
         }
-        let backup = resolve_backup(None)?;
+        let backup = resolve_backup(path)?;
         let ready = load_backup(&backup)?;
         let mut by_hash: HashMap<String, QbReady> = HashMap::with_capacity(ready.len());
         for item in ready {

@@ -847,6 +847,7 @@ pub async fn qb_import(
     infohashes: Vec<String>,
     keep_seeding: bool,
     match_library: bool,
+    path: Option<String>,
 ) -> Result<QbImportResult, IpcError> {
     lock.require_unlocked()?;
     let settings = settings.get().await?;
@@ -858,6 +859,7 @@ pub async fn qb_import(
             infohashes,
             keep_seeding,
             match_library,
+            path.as_deref(),
         )
         .await
 }

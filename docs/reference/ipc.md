@@ -116,7 +116,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `disk_status` | `{ path?: string }` | `{ freeGb: number; reserveGb: number; waiting: number[] }` | 04b |
 | `qb_detect` | — | `{ found: boolean; path: string \| null; version?: string }` (qBittorrent `BT_backup` folder: `%LOCALAPPDATA%\qBittorrent\BT_backup`, `~/Library/Application Support/qBittorrent/BT_backup`, `~/.local/share/qBittorrent/BT_backup`) | 07 |
 | `qb_scan` | `{ path?: string }` | `QbItem[]` (`{ infohash; name; savePath; sizeBytes; progress; state: "seeding" \| "done" \| "partial" \| "missing"; category?; tags[] }`) | 07 |
-| `qb_import` | `{ infohashes: string[]; keepSeeding: boolean; matchLibrary: boolean }` | `{ imported: number; skipped: { infohash; reason }[] }` (adds with the existing `save_path` + fast-resume, then rechecks files in place; nothing is re-downloaded; existing infohashes are skipped) | 07 |
+| `qb_import` | `{ infohashes: string[]; keepSeeding: boolean; matchLibrary: boolean; path?: string }` (`path`: the folder given to `qb_scan`) | `{ imported: number; skipped: { infohash; reason }[] }` (adds with the existing `save_path` + fast-resume, then rechecks files in place; nothing is re-downloaded; existing infohashes are skipped) | 07 |
 
 New `IpcError` variants: `DiskReserve { needGb, freeGb }`, `BadBlocklist`, `ProxyFailed`, `GuardHolding` (a resume while the guard holds), `QbNotFound`.
 
