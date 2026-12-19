@@ -17,7 +17,7 @@ use crate::parse::{self, ParsedRelease};
 use crate::safety::{self, ReleaseHints, SafetyEvent, SafetyReport};
 use crate::settings::{BlocklistSourceKind, BlocklistsSettings, Mode, Settings, SettingsStore};
 use crate::sources::{
-    Repo, SearchFilters, SearchHandle, Source, SourceCheckResult, SourceEngine,
+    Repo, RepoPreview, SearchFilters, SearchHandle, Source, SourceCheckResult, SourceEngine,
     SourceHealthSnapshot, SourcePrefs, TestResult, TrySearchResult,
 };
 
@@ -285,6 +285,17 @@ pub async fn repos_list(
 ) -> Result<Vec<Repo>, IpcError> {
     lock.require_unlocked()?;
     engine.repos_list(&db).await
+}
+
+#[tauri::command]
+pub async fn repos_preview(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
+    url: String,
+) -> Result<RepoPreview, IpcError> {
+    lock.require_unlocked()?;
+    engine.preview_remote_repo(&db, &url).await
 }
 
 #[tauri::command]

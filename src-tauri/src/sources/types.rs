@@ -214,6 +214,40 @@ pub struct TrySearchResult {
     pub error: Option<String>,
 }
 
+/// F85 Look-before-you-trust preview (`repos_preview`). Always `ok: true` on success; errors via `IpcError`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoPreview {
+    pub name: String,
+    pub host: String,
+    pub url: String,
+    pub signed: bool,
+    pub fingerprint: Option<String>,
+    pub already_added: bool,
+    pub by_mode: RepoPreviewModes,
+    pub by_lang: Vec<RepoPreviewLang>,
+    pub nsfw_count: u32,
+    pub hosts: Vec<String>,
+    pub wasm_count: u32,
+    pub sample_names: Vec<String>,
+    pub plugin_count: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoPreviewModes {
+    pub anime: u32,
+    pub manga: u32,
+    pub both: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoPreviewLang {
+    pub lang: String,
+    pub count: u32,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Health {

@@ -58,6 +58,7 @@ pub fn run() {
             commands::backup_import,
             commands::parse_title,
             commands::repos_list,
+            commands::repos_preview,
             commands::repos_add,
             commands::repos_remove,
             commands::repos_refresh,

@@ -8,9 +8,10 @@ use serde_json::Value;
 
 use super::http::SourceHttp;
 use super::persist::{self, sha256_hex};
-use super::types::Repo;
+use super::types::{Repo, RepoPreview, RepoPreviewLang, RepoPreviewModes};
 use crate::db::Db;
 use crate::error::IpcError;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -47,6 +48,9 @@ pub struct RepoPlugin {
     pub sha256: String,
     #[serde(default)]
     pub deprecated: Option<String>,
+    /// Optional on Tier-1 rows; required for wasm in the schema.
+    #[serde(default)]
+    pub hosts: Vec<String>,
 }
 
 pub fn load_index_file(path: &Path) -> Result<(RepoIndex, String), IpcError> {
@@ -226,6 +230,133 @@ pub async fn add_remote_url(
     let (index, text) = parse_index_text(&text)?;
     let (signed, pin) = verify_or_confirm(&index, &text, confirm_unsigned)?;
     persist::upsert_repo(db, &fetch_url, &index.name, pin.as_deref(), signed, &text).await
+}
+
+/// Read-only Look-before-you-trust preview (F85). Does not write the DB.
+pub async fn preview_remote_url(
+    http: &SourceHttp,
+    db: &Db,
+    url: &str,
+) -> Result<RepoPreview, IpcError> {
+    let trimmed = url.trim();
+    if trimmed.is_empty() {
+        return Err(IpcError::new(
+            "bad_url",
+            "That doesn’t look like an address.",
+        ));
+    }
+    let (fetch_url, host) = resolve_remote_fetch(trimmed).map_err(|e| {
+        if e.code == "bad_url" {
+            IpcError::new("bad_url", "That doesn’t look like an address.")
+        } else {
+            e
+        }
+    })?;
+    let body = http
+        .get(&fetch_url, &[host.clone()], 1.0, 8000, 0)
+        .await
+        .map_err(|_| {
+            IpcError::new(
+                "repo_fetch",
+                format!("`{host}` did not return a source index (Enten looks for index.min.json)."),
+            )
+        })?;
+    if body.len() > 2 * 1024 * 1024 {
+        return Err(IpcError::new(
+            "repo_invalid",
+            "The index is too large (over 2 MB).",
+        ));
+    }
+    let text = String::from_utf8(body).map_err(|e| IpcError::new("repo_invalid", e.to_string()))?;
+    let (index, raw) = parse_index_text(&text).map_err(|e| {
+        IpcError::new(
+            "repo_invalid",
+            format!("The index is not valid ({})", e.message),
+        )
+    })?;
+
+    let fingerprint = index.public_key.as_deref().and_then(fingerprint_hex16);
+    let signed = match (&index.signature, index.public_key.as_deref()) {
+        (Some(sig), Some(pk)) => verify_index_signature(&raw, pk, sig).is_ok(),
+        (Some(_), None) => false,
+        (None, _) => false,
+    };
+
+    let already_added = persist::get_repo_pin(db, &fetch_url).await.is_ok()
+        || persist::get_repo_pin(db, trimmed).await.is_ok();
+
+    let mut by_mode = RepoPreviewModes {
+        anime: 0,
+        manga: 0,
+        both: 0,
+    };
+    let mut lang_map: BTreeMap<String, u32> = BTreeMap::new();
+    let mut hosts: BTreeSet<String> = BTreeSet::new();
+    let mut nsfw_count = 0u32;
+    let mut wasm_count = 0u32;
+    for plugin in &index.plugins {
+        match plugin.mode.as_str() {
+            "manga" => by_mode.manga += 1,
+            "both" => by_mode.both += 1,
+            _ => by_mode.anime += 1,
+        }
+        *lang_map.entry(plugin.lang.clone()).or_insert(0) += 1;
+        if plugin.nsfw {
+            nsfw_count += 1;
+        }
+        if plugin.type_ == "wasm" || plugin.type_ == "extension" {
+            wasm_count += 1;
+        }
+        for h in &plugin.hosts {
+            if !h.is_empty() {
+                hosts.insert(h.clone());
+            }
+        }
+    }
+
+    let sample_names: Vec<String> = index
+        .plugins
+        .iter()
+        .take(8)
+        .map(|p| p.name.clone())
+        .collect();
+    let by_lang: Vec<RepoPreviewLang> = lang_map
+        .into_iter()
+        .map(|(lang, count)| RepoPreviewLang { lang, count })
+        .collect();
+
+    Ok(RepoPreview {
+        name: index.name,
+        host,
+        url: fetch_url,
+        signed,
+        fingerprint,
+        already_added,
+        by_mode,
+        by_lang,
+        nsfw_count,
+        hosts: hosts.into_iter().collect(),
+        wasm_count,
+        sample_names,
+        plugin_count: index.plugins.len() as u32,
+    })
+}
+
+/// First 16 hex digits of the ed25519 public key, grouped `xxxx xxxx xxxx xxxx`.
+fn fingerprint_hex16(public_key: &str) -> Option<String> {
+    let b64 = public_key.strip_prefix("ed25519:")?;
+    let bytes = B64.decode(b64.trim()).ok()?;
+    if bytes.len() < 8 {
+        return None;
+    }
+    let hex = hex::encode(&bytes[..8]);
+    Some(format!(
+        "{} {} {} {}",
+        &hex[0..4],
+        &hex[4..8],
+        &hex[8..12],
+        &hex[12..16]
+    ))
 }
 
 /// Re-fetch a known remote repo; verifies against the stored TOFU pin (no unsigned downgrade).

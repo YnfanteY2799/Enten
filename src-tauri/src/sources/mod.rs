@@ -10,7 +10,7 @@ mod types;
 mod watch;
 
 pub use types::{
-    Health, Repo, SearchFilters, SearchHandle, SearchHit, Source, SourceCheckResult,
+    Health, Repo, RepoPreview, SearchFilters, SearchHandle, SearchHit, Source, SourceCheckResult,
     SourceHealthSnapshot, SourceMode, SourcePrefs, SourceType, TestResult, TrySearchItem,
     TrySearchResult,
 };
@@ -215,6 +215,11 @@ impl SourceEngine {
         confirm_unsigned: bool,
     ) -> Result<Repo, IpcError> {
         repo::add_remote_url(&self.http, db, url, confirm_unsigned).await
+    }
+
+    /// F85 Look-before-you-trust (read-only).
+    pub async fn preview_remote_repo(&self, db: &Db, url: &str) -> Result<RepoPreview, IpcError> {
+        repo::preview_remote_url(&self.http, db, url).await
     }
 
     /// Probe one source (rss/json/html latest, or torznab caps), append to the ring, emit.
