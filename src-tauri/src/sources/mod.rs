@@ -11,7 +11,8 @@ mod watch;
 
 pub use types::{
     Health, Repo, SearchFilters, SearchHandle, SearchHit, Source, SourceCheckResult,
-    SourceHealthSnapshot, SourceMode, SourcePrefs, SourceType, TestResult,
+    SourceHealthSnapshot, SourceMode, SourcePrefs, SourceType, TestResult, TrySearchItem,
+    TrySearchResult,
 };
 
 use std::collections::HashMap;
@@ -375,6 +376,80 @@ impl SourceEngine {
         prefs: SourcePrefs,
     ) -> Result<SourcePrefs, IpcError> {
         persist::set_prefs(db, id, prefs).await
+    }
+
+    /// Real one-source search for the sheet (F83). Not stored; up to five preview rows.
+    pub async fn try_search(
+        &self,
+        db: &Db,
+        id: &str,
+        query: &str,
+        timeout_sec: u32,
+    ) -> Result<TrySearchResult, IpcError> {
+        let q = query.trim();
+        if q.is_empty() {
+            return Ok(TrySearchResult {
+                ok: false,
+                ms: 0,
+                total: 0,
+                items: Vec::new(),
+                error: Some("Type a title to try.".into()),
+            });
+        }
+        let timeout_sec = timeout_sec.clamp(2, 30);
+        let start = Instant::now();
+        let (manifest, settings) = persist::load_manifest(db, id).await?;
+        let mode = match manifest.mode {
+            types::SourceMode::Manga => Mode::Manga,
+            _ => Mode::Anime,
+        };
+        let timeout = Duration::from_secs(u64::from(timeout_sec));
+        let search = adapters::search(&self.http, &manifest, &settings, q, None);
+        let result = match tokio::time::timeout(timeout, search).await {
+            Ok(inner) => inner,
+            Err(_) => {
+                return Ok(TrySearchResult {
+                    ok: false,
+                    ms: start.elapsed().as_millis() as u32,
+                    total: 0,
+                    items: Vec::new(),
+                    error: Some(format!("timed out after {timeout_sec} s")),
+                });
+            }
+        };
+        let ms = start.elapsed().as_millis() as u32;
+        match result {
+            Ok(raw) => {
+                let total = raw.len() as u32;
+                let items: Vec<TrySearchItem> = raw
+                    .into_iter()
+                    .take(5)
+                    .map(|r| {
+                        let parsed = crate::parse::parse(&r.title, mode);
+                        TrySearchItem {
+                            name: r.title,
+                            group: parsed.group.unwrap_or_default(),
+                            quality: parsed.resolution.unwrap_or_default(),
+                            size: format_size_bytes(r.size_bytes),
+                        }
+                    })
+                    .collect();
+                Ok(TrySearchResult {
+                    ok: true,
+                    ms,
+                    total,
+                    items,
+                    error: None,
+                })
+            }
+            Err(e) => Ok(TrySearchResult {
+                ok: false,
+                ms,
+                total: 0,
+                items: Vec::new(),
+                error: Some(e.message),
+            }),
+        }
     }
 
     pub async fn repos_remove(&self, db: &Db, url: &str) -> Result<(), IpcError> {
@@ -775,6 +850,24 @@ fn note_hints(hints: &ReleaseHints, items: &[types::SearchHit]) {
         if let Some(hash) = hit.infohash.as_deref() {
             hints.record(hash, hit.trusted, hit.remake);
         }
+    }
+}
+
+fn format_size_bytes(bytes: Option<u64>) -> String {
+    let Some(n) = bytes else {
+        return String::new();
+    };
+    const UNITS: [&str; 4] = ["B", "KB", "MB", "GB"];
+    let mut value = n as f64;
+    let mut unit = 0usize;
+    while value >= 1024.0 && unit + 1 < UNITS.len() {
+        value /= 1024.0;
+        unit += 1;
+    }
+    if unit == 0 {
+        format!("{n} {}", UNITS[unit])
+    } else {
+        format!("{value:.1} {}", UNITS[unit])
     }
 }
 

@@ -18,7 +18,7 @@ use crate::safety::{self, ReleaseHints, SafetyEvent, SafetyReport};
 use crate::settings::{BlocklistSourceKind, BlocklistsSettings, Mode, Settings, SettingsStore};
 use crate::sources::{
     Repo, SearchFilters, SearchHandle, Source, SourceCheckResult, SourceEngine,
-    SourceHealthSnapshot, SourcePrefs, TestResult,
+    SourceHealthSnapshot, SourcePrefs, TestResult, TrySearchResult,
 };
 
 #[tauri::command]
@@ -483,6 +483,20 @@ pub async fn sources_set_prefs(
 ) -> Result<SourcePrefs, IpcError> {
     lock.require_unlocked()?;
     engine.set_prefs(&db, &id, prefs).await
+}
+
+#[tauri::command]
+pub async fn sources_try_search(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    store: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    id: String,
+    query: String,
+) -> Result<TrySearchResult, IpcError> {
+    lock.require_unlocked()?;
+    let timeout = sources_timeout_sec(&store.get().await?);
+    engine.try_search(&db, &id, &query, timeout).await
 }
 
 #[tauri::command]

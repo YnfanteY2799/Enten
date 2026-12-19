@@ -195,6 +195,25 @@ impl Default for SourcePrefs {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrySearchItem {
+    pub name: String,
+    pub group: String,
+    pub quality: String,
+    pub size: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrySearchResult {
+    pub ok: bool,
+    pub ms: u32,
+    pub total: u32,
+    pub items: Vec<TrySearchItem>,
+    pub error: Option<String>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Health {
