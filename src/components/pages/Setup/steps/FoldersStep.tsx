@@ -1,4 +1,5 @@
 import { commitSetupFolders, readSetupDraft, writeSetupDraft, type SetupFolders } from "@/components/pages/Setup/utils/setup.ts";
+import SetupStepHeader from "@/components/pages/Setup/parts/SetupStepHeader.tsx";
 import FolderCard from "@/components/ui/cards/folder/index.tsx";
 import { BookOpenTextIcon, TelevisionSimpleIcon } from "@phosphor-icons/react";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
@@ -113,10 +114,7 @@ export default function FoldersStep({ onRegisterCommit }: FoldersStepProps): Rea
 
 	return (
 		<div className="flex flex-col gap-5">
-			<div>
-				<h2 className="font-heading text-[28px] leading-[1.15] font-bold tracking-[-0.02em] text-balance">{t("setup.folders.title")}</h2>
-				<p className="mt-2.5 max-w-[42ch] text-[14px] leading-relaxed text-pretty text-muted-foreground">{t("setup.folders.body")}</p>
-			</div>
+			<SetupStepHeader title={t("setup.folders.title")} body={t("setup.folders.body")} />
 
 			<div className="flex flex-col gap-3">
 				<FolderCard

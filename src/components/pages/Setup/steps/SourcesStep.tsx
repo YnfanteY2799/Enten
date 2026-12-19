@@ -1,4 +1,5 @@
 import { readSetupDraft, writeSetupDraft, type SetupSourcesChoice } from "@/components/pages/Setup/utils/setup.ts";
+import SetupStepHeader from "@/components/pages/Setup/parts/SetupStepHeader.tsx";
 import FormError from "@/components/ui/FormError.tsx";
 import { readMode } from "@/utils/uiPrefs.ts";
 import SourcesChoiceGrid from "@/components/pages/Setup/parts/SourcesChoiceGrid.tsx";
@@ -163,10 +164,7 @@ export default function SourcesStep({ initialChoice }: SourcesStepProps): ReactN
 
 	return (
 		<div className="flex flex-col gap-5">
-			<div>
-				<h2 className="font-heading text-[28px] leading-[1.15] font-bold tracking-[-0.02em] text-balance">{t("setup.sources.title")}</h2>
-				<p className="mt-2.5 max-w-[42ch] text-[14px] leading-relaxed text-pretty text-muted-foreground">{t("setup.sources.body")}</p>
-			</div>
+			<SetupStepHeader title={t("setup.sources.title")} body={t("setup.sources.body")} />
 
 			<SourcesChoiceGrid choice={choice} onPick={pickChoice} />
 

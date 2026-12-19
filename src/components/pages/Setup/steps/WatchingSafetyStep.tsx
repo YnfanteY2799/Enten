@@ -1,4 +1,5 @@
 import { readSetupDraft, writeSetupDraft, SETUP_WATCHING_DEFAULTS } from "@/components/pages/Setup/utils/setup.ts";
+import SetupStepHeader from "@/components/pages/Setup/parts/SetupStepHeader.tsx";
 import SegmentedRow from "@/components/ui/settings/SegmentedRow.tsx";
 import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
 import { fetchSettings, syncSettingsPatch } from "@/utils/uiPrefs.ts";
@@ -84,10 +85,7 @@ export default function WatchingSafetyStep(): ReactNode {
 
 	return (
 		<div className="flex flex-col gap-5">
-			<div>
-				<h2 className="font-heading text-[28px] leading-[1.15] font-bold tracking-[-0.02em] text-balance">{t("setup.watching.title")}</h2>
-				<p className="mt-2.5 max-w-[42ch] text-[14px] leading-relaxed text-pretty text-muted-foreground">{t("setup.watching.body")}</p>
-			</div>
+			<SetupStepHeader title={t("setup.watching.title")} body={t("setup.watching.body")} />
 
 			<div className="rounded-2xl border border-border/70 bg-foreground/2.5 px-4">
 				<SwitchRow

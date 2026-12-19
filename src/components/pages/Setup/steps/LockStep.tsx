@@ -1,4 +1,5 @@
 import { getSetupPinMemory, readSetupDraft, setSetupPinMemory, writeSetupDraft, type SetupLockMethod } from "@/components/pages/Setup/utils/setup.ts";
+import SetupStepHeader from "@/components/pages/Setup/parts/SetupStepHeader.tsx";
 import { CheckIcon, LockKeyIcon, LockKeyOpenIcon } from "@phosphor-icons/react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useState, type ReactNode } from "react";
@@ -87,10 +88,7 @@ export default function LockStep({ onReadyChange }: LockStepProps): ReactNode {
 
 	return (
 		<div className="flex flex-col gap-5">
-			<div>
-				<h2 className="font-heading text-[28px] leading-[1.15] font-bold tracking-[-0.02em] text-balance">{t("setup.lock.title")}</h2>
-				<p className="mt-2.5 max-w-[42ch] text-[14px] leading-relaxed text-pretty text-muted-foreground">{t("setup.lock.body")}</p>
-			</div>
+			<SetupStepHeader title={t("setup.lock.title")} body={t("setup.lock.body")} />
 
 			<fieldset className="m-0 grid grid-cols-2 gap-2.5 border-0 p-0">
 				<legend className="sr-only">{t("setup.lock.title")}</legend>

@@ -1,4 +1,5 @@
 import { SETUP_SCREENS_DEFAULTS, SETUP_WATCHING_DEFAULTS, readSetupDraft, type SetupDraft } from "@/components/pages/Setup/utils/setup.ts";
+import SetupStepHeader from "@/components/pages/Setup/parts/SetupStepHeader.tsx";
 import { readMode, readUiPrefs } from "@/utils/uiPrefs.ts";
 import { PALETTE_LABELS, type EntenPalette } from "@/utils/consts/palettes.ts";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -121,10 +122,7 @@ export default function ReadyStep({ onJump }: ReadyStepProps): ReactNode {
 
 	return (
 		<div className="flex flex-col gap-5">
-			<div>
-				<h2 className="font-heading text-[28px] leading-[1.15] font-bold tracking-[-0.02em] text-balance">{t("setup.ready.title")}</h2>
-				<p className="mt-2.5 max-w-[42ch] text-[14px] leading-relaxed text-pretty text-muted-foreground">{t("setup.ready.body")}</p>
-			</div>
+			<SetupStepHeader title={t("setup.ready.title")} body={t("setup.ready.body")} />
 
 			<ul className="m-0 flex list-none flex-col overflow-hidden rounded-2xl border border-border/70 bg-foreground/2.5 p-0">
 				{rows.map((row) => (
