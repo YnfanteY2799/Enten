@@ -2,6 +2,7 @@ import { reposAdd, reposPreview, reposRemove, reposRefresh, type Repo, type Repo
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import Input from "@/components/ui/animated/form/input/index.tsx";
 import { ipcMessage } from "@/utils/functions/helpers.ts";
+import FormError from "@/components/ui/FormError.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useState, type ReactNode } from "react";
 import RepoPreviewDialog from "./RepoPreviewDialog.tsx";
@@ -152,11 +153,7 @@ export default function ReposTab({ repos, onChanged }: ReposTabProps): ReactNode
 				</ul>
 			)}
 
-			{error && (
-				<p role="alert" className="text-[12.5px] text-destructive">
-					{error}
-				</p>
-			)}
+			<FormError>{error}</FormError>
 
 			<LegalNote />
 

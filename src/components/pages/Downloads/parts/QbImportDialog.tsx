@@ -7,6 +7,7 @@ import Button from "@/components/ui/animated/form/button/index.tsx";
 import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
 import { formatSizeBytes } from "@/utils/functions/helpers.ts";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
+import FormError from "@/components/ui/FormError.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
 type Phase = "loading" | "absent" | "list" | "importing" | "result";
@@ -268,11 +269,7 @@ export default function QbImportDialog({ open, knownHashes, onOpenChange, onImpo
 						)}
 					</div>
 				)}
-				{error && phase !== "absent" && (
-					<p role="alert" className="text-[12.5px] text-destructive">
-						{error}
-					</p>
-				)}
+				{phase !== "absent" && <FormError>{error}</FormError>}
 				<Footer className="items-center justify-between gap-3">
 					<Close
 						render={

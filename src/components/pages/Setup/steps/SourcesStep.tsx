@@ -1,4 +1,5 @@
 import { readSetupDraft, writeSetupDraft, type SetupSourcesChoice } from "@/components/pages/Setup/utils/setup.ts";
+import FormError from "@/components/ui/FormError.tsx";
 import { readMode } from "@/utils/uiPrefs.ts";
 import SourcesChoiceGrid from "@/components/pages/Setup/parts/SourcesChoiceGrid.tsx";
 import SourcesRepoPanel from "@/components/pages/Setup/parts/SourcesRepoPanel.tsx";
@@ -212,11 +213,7 @@ export default function SourcesStep({ initialChoice }: SourcesStepProps): ReactN
 				</p>
 			)}
 
-			{error && (
-				<p role="alert" className="text-[12.5px] text-destructive">
-					{error}
-				</p>
-			)}
+			<FormError>{error}</FormError>
 
 			<LegalNote />
 		</div>

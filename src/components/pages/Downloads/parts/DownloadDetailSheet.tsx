@@ -3,6 +3,7 @@ import { fileBadge, formatEtaSecs, formatSpeedBps, liveState, progressOf } from 
 import SafetyBadgeChip from "@/components/ui/safety/SafetyBadgeChip.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { formatSizeBytes } from "@/utils/functions/helpers.ts";
+import FormError from "@/components/ui/FormError.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 
@@ -93,11 +94,7 @@ export default function DownloadDetailSheet(props: DownloadDetailSheetProps): Re
 										</p>
 									</div>
 								</div>
-								{torrent.error && (
-									<p role="alert" className="mt-3 text-[12.5px] text-destructive">
-										{torrent.error}
-									</p>
-								)}
+								<FormError className="mt-3">{torrent.error}</FormError>
 							</section>
 							<section className="flex flex-col gap-2">
 								<h3 className="text-[13px] font-semibold">{t("downloads.detail.files")}</h3>
@@ -141,11 +138,7 @@ export default function DownloadDetailSheet(props: DownloadDetailSheetProps): Re
 									})}
 								</ul>
 							</section>
-							{error && (
-								<p role="alert" className="text-[12.5px] text-destructive">
-									{error}
-								</p>
-							)}
+							<FormError>{error}</FormError>
 						</div>
 						<Footer className="items-center justify-between gap-3">
 							<Button type="button" variant="ghost" className="rounded-full px-3 text-destructive" disabled={busy} onClick={onRemove}>

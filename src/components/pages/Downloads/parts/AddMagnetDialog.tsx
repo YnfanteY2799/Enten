@@ -1,6 +1,7 @@
 import { Content, Description, Dialog, Footer, Header, Title, Close } from "@/components/ui/animated/overlay/dialog/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import Input from "@/components/ui/animated/form/input/index.tsx";
+import FormError from "@/components/ui/FormError.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useState, type ReactNode } from "react";
 
@@ -102,11 +103,7 @@ export default function AddMagnetDialog(props: AddMagnetDialogProps): ReactNode 
 					<Button type="button" variant="secondary" className="h-10 w-full rounded-full" disabled={busy} onClick={onBrowseTorrent}>
 						{t("downloads.add.browse")}
 					</Button>
-					{error && (
-						<p role="alert" className="text-[12.5px] text-destructive">
-							{error}
-						</p>
-					)}
+					<FormError>{error}</FormError>
 				</div>
 				<Footer className="items-center justify-between gap-3">
 					<Close

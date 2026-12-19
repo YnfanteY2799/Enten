@@ -6,6 +6,7 @@ import Button from "@/components/ui/animated/form/button/index.tsx";
 import Input from "@/components/ui/animated/form/input/index.tsx";
 import { cn, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import useAutoHeight from "@/utils/hooks/useAutoHeight.ts";
+import FormError from "@/components/ui/FormError.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { AnimatePresence, LayoutGroup, m, useReducedMotion } from "motion/react";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -453,11 +454,7 @@ export default function AddSourceDialog({ open: dialogOpen, mode, onOpenChange, 
 				)}
 			</AnimatePresence>
 
-			{error && (
-				<p role="alert" className="text-[12.5px] text-destructive">
-					{error}
-				</p>
-			)}
+			<FormError>{error}</FormError>
 		</>
 	);
 

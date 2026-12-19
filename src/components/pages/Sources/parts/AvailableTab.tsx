@@ -8,6 +8,7 @@ import Input from "@/components/ui/animated/form/input/index.tsx";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
+import FormError from "@/components/ui/FormError.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode } from "react";
@@ -106,11 +107,7 @@ export default function AvailableTab({ repoCount, onAddRepository, onInstalled }
 					className="[&_input]:h-10"
 				/>
 			</div>
-			{error && (
-				<p role="alert" className="mb-3 text-[13px] text-destructive">
-					{error}
-				</p>
-			)}
+			<FormError className="mb-3 text-[13px]">{error}</FormError>
 			{isLoading ? (
 				<p className="text-[13.5px] text-muted-foreground">{t("sources.available.loading")}</p>
 			) : filtered.length === 0 ? (

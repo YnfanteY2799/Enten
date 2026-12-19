@@ -10,6 +10,7 @@ import HomeSourcePrompt from "./parts/HomeSourcePrompt.tsx";
 import HomeBlockSection from "./parts/HomeBlockSection.tsx";
 import HomeConfigSheet from "./parts/HomeConfigSheet.tsx";
 import PageShell from "@/components/ui/Shell/Page.tsx";
+import FormError from "@/components/ui/FormError.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import HomeAddSheet from "./parts/HomeAddSheet.tsx";
 import HomeHeader from "./parts/HomeHeader.tsx";
@@ -154,9 +155,7 @@ export default function HomePage(): ReactNode {
 			)}
 			{error && (
 				<PageShell.Item>
-					<p role="alert" className="text-[13px] text-destructive">
-						{error}
-					</p>
+					<FormError className="text-[13px]">{error}</FormError>
 				</PageShell.Item>
 			)}
 			{listQuery.isLoading && isTauriRuntime() && (

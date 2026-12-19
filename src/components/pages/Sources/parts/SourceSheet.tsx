@@ -2,6 +2,7 @@ import { Content, Description, Dialog, Footer, Header, Title } from "@/component
 import { sourcesPrefsOptions, sourcesSetPrefs, type Source, type SourceHealthSnapshot, type SourcePrefs } from "@/api/Sources/index.ts";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
+import FormError from "@/components/ui/FormError.tsx";
 import { useState, type ReactNode } from "react";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
@@ -158,11 +159,7 @@ export default function SourceSheet(props: SourceSheetProps): ReactNode {
 							</section>
 
 							<SourceSheetPrefs prefs={prefs} mode={mode} hide18={privacy.hide18} disabled={locked} onChange={(next): void => void savePrefs(next)} />
-							{prefsError && (
-								<p role="alert" className="text-[12.5px] text-destructive">
-									{prefsError}
-								</p>
-							)}
+							<FormError>{prefsError}</FormError>
 							<p className="text-[12.5px] text-muted-foreground">{t("sources.sheet.moveLater")}</p>
 						</div>
 						<Footer className="justify-between">
