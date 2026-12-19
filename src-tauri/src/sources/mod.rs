@@ -142,12 +142,7 @@ impl SourceEngine {
         mode: Mode,
         display_name: Option<String>,
     ) -> Result<Source, IpcError> {
-        let hash = {
-            let mut h = Sha256::new();
-            h.update(url.as_bytes());
-            hex::encode(h.finalize())[..12].to_string()
-        };
-        let id = format!("user.{type_}.{hash}");
+        let id = feed_id(type_, url);
         let source_mode = match mode {
             Mode::Anime => SourceMode::Anime,
             Mode::Manga => SourceMode::Manga,
@@ -931,6 +926,12 @@ impl SourceEngine {
     }
 }
 
+/// Id of a source the user added by URL. The same URL always gives the same source.
+fn feed_id(type_: &str, url: &str) -> String {
+    let hash = hex::encode(Sha256::digest(url.as_bytes()));
+    format!("user.{type_}.{}", &hash[..12])
+}
+
 fn note_hints(hints: &ReleaseHints, items: &[types::SearchHit]) {
     for hit in items {
         if let Some(hash) = hit.infohash.as_deref() {
@@ -1492,5 +1493,51 @@ mod tests {
         std::fs::write(&path, fixture_manifest("test.r", "https://evil.example")).unwrap();
         let moved = engine.import_manifest(&db, file, None).await.unwrap();
         assert_eq!(moved.settings, serde_json::json!({ "minSeeders": 5 }));
+    }
+
+    #[tokio::test]
+    async fn replacing_the_list_keeps_what_the_file_cannot_recreate() {
+        let (db, dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        let path = dir.path().join("m.json");
+        let mut html: serde_json::Value =
+            serde_json::from_str(&fixture_manifest("test.repo", "https://x.example")).unwrap();
+        html["type"] = "torznab".into();
+        std::fs::write(&path, html.to_string()).unwrap();
+        let repo = engine
+            .import_manifest(&db, path.to_str().unwrap(), None)
+            .await
+            .unwrap();
+        let feed = engine
+            .add_feed(&db, "https://x.example/rss", "rss", None, Mode::Anime, None)
+            .await
+            .unwrap();
+        let mut data = engine.export_sources(&db).await.unwrap();
+        // A source this machine has never seen, and that has no feed URL to rebuild it from.
+        let mut unknown = data.sources[0].clone();
+        (unknown.id, unknown.type_) = ("test.unknown".into(), "json".into());
+        data.sources.push(unknown);
+
+        let err = engine
+            .import_sources_apply(&db, data.clone(), vec!["test.unknown".into()], true)
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, "import_empty");
+        assert_eq!(engine.sources_list(&db, None).await.unwrap().len(), 2);
+
+        let result = engine
+            .import_sources_apply(
+                &db,
+                data,
+                vec!["test.unknown".into(), repo.id.clone()],
+                true,
+            )
+            .await
+            .unwrap();
+        assert_eq!((result.added, result.updated, result.skipped), (0, 1, 1));
+        let left = engine.sources_list(&db, None).await.unwrap();
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].id, repo.id);
+        assert_ne!(left[0].id, feed.id);
     }
 }

@@ -82,8 +82,11 @@ export default function ShareListDialog({ open, onOpenChange, onApplied, initial
 		setBusy(true);
 		setError(null);
 		try {
-			const result = await sourcesImportApply(preview.data, [...picked], replace);
-			setNote(t("sources.share.done", { added: result.added, updated: result.updated }));
+			// Rows already here cannot be ticked. Replace still takes them, or it would remove sources the file lists.
+			const here = replace ? preview.sources.filter((row) => row.alreadyHere).map((row) => row.id) : [];
+			const result = await sourcesImportApply(preview.data, [...picked, ...here], replace);
+			const done = t("sources.share.done", { added: result.added, updated: result.updated });
+			setNote(result.skipped > 0 ? `${done} ${t("sources.share.skipped", { n: result.skipped })}` : done);
 			onApplied();
 		} catch (cause) {
 			setError(ipcMessage(cause, t("sources.share.error")));

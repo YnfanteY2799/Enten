@@ -141,6 +141,7 @@
 	"sources.share.add": "Add to my list",
 	"sources.share.replace": "Replace my list",
 	"sources.share.done": "Added {added}, updated {updated}.",
+	"sources.share.skipped": "{n, plural, one {# source needs} other {# sources need}} to be installed from a repository or a file.",
 	"sources.share.error": "That share list didn’t work.",
 	"sources.bulk.selected": "{n, plural, one {# selected} other {# selected}}",
 	"sources.bulk.all": "All",

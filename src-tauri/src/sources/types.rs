@@ -338,6 +338,8 @@ pub struct ImportRepoRow {
 pub struct ImportApplyResult {
     pub added: u32,
     pub updated: u32,
+    /// Picked rows that could not be created here: they need their repository or a manifest.
+    pub skipped: u32,
 }
 
 /// One catalogue row for the Available tab (F85).

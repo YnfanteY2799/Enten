@@ -1,5 +1,7 @@
 //! F88 share list: export / import-read / import-apply (no secrets).
 
+use std::collections::HashSet;
+
 use chrono::Utc;
 
 use super::persist;
@@ -77,12 +79,12 @@ pub async fn export_list(db: &Db) -> Result<ExportedSources, IpcError> {
 
 pub async fn import_read(db: &Db, text: &str) -> Result<ImportRead, IpcError> {
     let (data, skipped_secrets) = parse_exported(text)?;
-    let existing_ids: std::collections::HashSet<String> = persist::list_sources(db, None)
+    let existing_ids: HashSet<String> = persist::list_sources(db, None)
         .await?
         .into_iter()
         .map(|s| s.id)
         .collect();
-    let existing_repos: std::collections::HashSet<String> = persist::list_repos(db)
+    let existing_repos: HashSet<String> = persist::list_repos(db)
         .await?
         .into_iter()
         .map(|r| r.url)
@@ -134,7 +136,11 @@ pub async fn import_read(db: &Db, text: &str) -> Result<ImportRead, IpcError> {
 }
 
 /// Apply picked sources. Repos are listed in the preview but not auto-added (F85 look required).
-/// Feed-type rows with a URL are recreated via the same path as Add feed.
+/// A feed with a URL is recreated via the same path as Add feed. JSON, HTML and WASM sources need
+/// their manifest, which the list does not carry, so a new one is counted as skipped.
+///
+/// `replace` removes every source the picked rows did not keep or create, and only after those
+/// are in place. When none of them is, the list is left as it was.
 pub async fn import_apply(
     engine: &super::SourceEngine,
     db: &Db,
@@ -149,70 +155,83 @@ pub async fn import_apply(
         ));
     }
 
-    let pick_set: std::collections::HashSet<&str> = pick.iter().map(String::as_str).collect();
-    let selected: Vec<&ExportedSource> = data
+    let pick_set: HashSet<&str> = pick.iter().map(String::as_str).collect();
+    let mut selected: Vec<&ExportedSource> = data
         .sources
         .iter()
         .filter(|s| pick_set.contains(s.id.as_str()))
         .collect();
+    selected.sort_by_key(|s| s.order);
 
-    if replace {
-        let current = persist::list_sources(db, None).await?;
-        for source in current {
-            persist::remove_source(db, &source.id).await?;
-        }
-    }
-
-    let existing: std::collections::HashSet<String> = persist::list_sources(db, None)
+    let existing: HashSet<String> = persist::list_sources(db, None)
         .await?
         .into_iter()
         .map(|s| s.id)
         .collect();
 
-    let mut added = 0u32;
-    let mut updated = 0u32;
+    let mut result = ImportApplyResult {
+        added: 0,
+        updated: 0,
+        skipped: 0,
+    };
+    let mut kept: Vec<String> = Vec::with_capacity(selected.len());
 
     for source in selected {
-        let mode = parse_mode(&source.mode);
-        let type_ = source.type_.as_str();
-        let can_feed = matches!(type_, "rss" | "torznab" | "json" | "html");
-        let Some(url) = source.url.as_deref().filter(|u| !u.is_empty()) else {
-            continue;
-        };
-        if !can_feed {
-            continue;
-        }
-
-        if existing.contains(&source.id) && !replace {
-            // Already here — refresh prefs only when explicitly replacing isn’t the path.
-            let prefs = prefs_from_exported(source);
-            let _ = persist::set_prefs(db, &source.id, prefs).await;
-            let _ = persist::set_enabled(db, &source.id, source.enabled).await;
-            updated += 1;
-            continue;
-        }
-
-        if existing.contains(&source.id) && replace {
-            // Soft-deleted above; treat as add.
-        }
-
-        match engine
-            .add_feed(db, url, type_, None, mode, Some(source.name.clone()))
-            .await
-        {
-            Ok(created) => {
-                let prefs = prefs_from_exported(source);
-                let _ = persist::set_prefs(db, &created.id, prefs).await;
-                if created.enabled != source.enabled {
-                    let _ = persist::set_enabled(db, &created.id, source.enabled).await;
-                }
-                added += 1;
+        let feed_url = source
+            .url
+            .as_deref()
+            .filter(|url| !url.is_empty() && matches!(source.type_.as_str(), "rss" | "torznab"));
+        let same_feed = feed_url.map(|url| super::feed_id(&source.type_, url));
+        let here = [Some(source.id.clone()), same_feed]
+            .into_iter()
+            .flatten()
+            .find(|id| existing.contains(id));
+        let id = match (here, feed_url) {
+            (Some(id), _) => {
+                result.updated += 1;
+                id
             }
-            Err(_) => continue,
-        }
+            (None, Some(url)) => {
+                let mode = parse_mode(&source.mode);
+                let name = Some(source.name.clone());
+                match engine
+                    .add_feed(db, url, &source.type_, None, mode, name)
+                    .await
+                {
+                    Ok(created) => {
+                        result.added += 1;
+                        created.id
+                    }
+                    Err(e) => {
+                        tracing::warn!(id = %source.id, error = %e.message, "importing a source failed");
+                        result.skipped += 1;
+                        continue;
+                    }
+                }
+            }
+            (None, None) => {
+                result.skipped += 1;
+                continue;
+            }
+        };
+        let _ = persist::set_prefs(db, &id, prefs_from_exported(source)).await;
+        let _ = persist::set_enabled(db, &id, source.enabled).await;
+        kept.push(id);
     }
 
-    Ok(ImportApplyResult { added, updated })
+    if replace {
+        if kept.is_empty() {
+            return Err(IpcError::new(
+                "import_empty",
+                "None of these sources can be added here, so your list was left as it is.",
+            ));
+        }
+        for id in existing.iter().filter(|id| !kept.contains(id)) {
+            persist::remove_source(db, id).await?;
+        }
+        persist::reorder(db, Mode::Anime, &kept).await?;
+    }
+    Ok(result)
 }
 
 fn parse_exported(text: &str) -> Result<(ExportedSources, u32), IpcError> {

@@ -126,7 +126,7 @@ export type ImportRead = {
 	repos: Array<{ url: string; name: string; alreadyHere: boolean }>;
 };
 
-export type ImportApplyResult = { added: number; updated: number };
+export type ImportApplyResult = { added: number; updated: number; skipped: number };
 
 export type SourcesFeedType = "rss" | "torznab";
 

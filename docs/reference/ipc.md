@@ -63,7 +63,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `sources_move_titles` *(planned)* | `{ mode: Mode; from: string; to: string; seriesIds: number[] }` | `{ moved: number; skipped: number[] }` (F87) | 03 |
 | `sources_export` *(planned)* | `{}` | `Exported` (`format: "enten-sources"`, no secrets; F88) | 03 |
 | `sources_import_read` *(planned)* | `{ text: string }` | `ImportRead` (F88) | 03 |
-| `sources_import_apply` *(planned)* | `{ data: Exported; pick: string[]; replace: boolean }` | `{ added: number; updated: number }` (F88) | 03 |
+| `sources_import_apply` *(planned)* | `{ data: Exported; pick: string[]; replace: boolean }` | `{ added: number; updated: number; skipped: number }` (F88; `skipped`: picked rows that need their repository or a manifest. `replace` fails with `import_empty` and changes nothing when no picked row can be kept or added) | 03 |
 | `sources_update_all` *(planned)* | `{ mode: Mode }` | `{ updated: number; waitingForApproval: string[] }` (F85) | 03 |
 | `repos_preview` *(planned)* | `{ url: string }` | `RepoPreview` (F85) | 03 |
 | `repos_set_auto_update` *(planned)* | `{ url: string; auto: boolean }` | `Repo` (F85) | 03 |

@@ -141,6 +141,7 @@
 	"sources.share.add": "Añadir a mi lista",
 	"sources.share.replace": "Reemplazar mi lista",
 	"sources.share.done": "Añadidas {added}, actualizadas {updated}.",
+	"sources.share.skipped": "{n, plural, one {# fuente debe} other {# fuentes deben}} instalarse desde un repositorio o un archivo.",
 	"sources.share.error": "Esa lista compartida no funcionó.",
 	"sources.bulk.selected": "{n, plural, one {# seleccionada} other {# seleccionadas}}",
 	"sources.bulk.all": "Todas",
