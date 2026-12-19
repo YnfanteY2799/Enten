@@ -3,6 +3,7 @@ import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
+import PageHeader from "@/components/ui/Shell/PageHeader.tsx";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
@@ -77,14 +78,8 @@ export default function SettingsPage(): ReactNode {
 
 	return (
 		<PageShell>
-			<PageShell.Item className="pb-8">
-				<div className="mb-2 text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">{t("settings.eyebrow")}</div>
-				<h1 className="flex items-baseline gap-3 font-heading text-[44px] leading-[1.05] font-bold tracking-[-0.015em] max-md:text-[30px]">
-					{t("settings.title")}
-					<span aria-hidden className="text-[16px] font-semibold tracking-[0.3em] text-primary/80">
-						設定
-					</span>
-				</h1>
+			<PageShell.Item>
+				<PageHeader title={t("settings.title")} eyebrow={t("settings.eyebrow")} mark="設定" className="pb-8" />
 			</PageShell.Item>
 
 			<PageShell.Item className="flex items-start gap-10 max-lg:flex-col max-lg:gap-6">

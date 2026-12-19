@@ -30,7 +30,7 @@ import { sourcesListOptions } from "@/api/Sources/index.ts";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import SearchResults from "./parts/SearchResults.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import SearchHeader from "./parts/SearchHeader.tsx";
+import PageHeader from "@/components/ui/Shell/PageHeader.tsx";
 import { useQuery } from "@tanstack/react-query";
 import SearchHero from "./parts/SearchHero.tsx";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
@@ -286,7 +286,7 @@ export default function SearchPage(): ReactNode {
 	return (
 		<PageShell>
 			<PageShell.Item>
-				<SearchHeader mode={mode} />
+				<PageHeader title={t("search.title")} mark="探" eyebrow={t(mode === "anime" ? "search.eyebrow.anime" : "search.eyebrow.manga")} />
 			</PageShell.Item>
 			<PageShell.Item>
 				<SearchHero
