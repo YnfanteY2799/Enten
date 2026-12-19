@@ -176,6 +176,8 @@ pub fn run() {
                 loaded.downloads.max_active.get(),
             ))
             .map_err(|e| std::io::Error::other(e.message))?;
+            // The session restored its torrents running: hold them now if the bound adapter is down.
+            tauri::async_runtime::block_on(torrent_engine.guard_step(None, &db, &loaded));
             torrent_engine.start_stats_loop(app.handle().clone(), db.clone());
             torrent_engine.start_network_loops(app.handle().clone(), db.clone());
             torrent_engine.start_intake(app.handle().clone(), db.clone(), &loaded);

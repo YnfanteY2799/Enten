@@ -211,6 +211,13 @@ impl TorrentEngine {
             (guard.observe(downloads, iface_up), guard.status(downloads))
         };
         let Some(holding) = flip else {
+            // A pause can fail or miss a torrent that was still being added: sweep again.
+            if status.holding
+                && downloads.guard_block_start
+                && let Err(e) = self.guard_hold(db).await
+            {
+                tracing::warn!(error = %e.message, "VPN guard sweep failed");
+            }
             return;
         };
         let result = if holding {
@@ -227,7 +234,8 @@ impl TorrentEngine {
     }
 
     async fn guard_hold(&self, db: &Db) -> Result<(), IpcError> {
-        let already_paused = self.power.lock().held.clone();
+        let mut already_paused = self.power.lock().held.clone();
+        already_paused.extend(self.guard.lock().await.held_ids());
         let paused = self.suspend_running(db, &already_paused).await?;
         let mut guard = self.guard.lock().await;
         for id in paused {
@@ -272,9 +280,10 @@ impl TorrentEngine {
         self.apply_rates(settings);
         let was_paused = before == AppliedPower::Pause;
         let now_paused = status.applied == AppliedPower::Pause;
-        let result = if now_paused && !was_paused {
+        let result = if now_paused {
+            // Every poll, so a torrent the last one could not pause is caught by the next.
             self.power_hold(db).await
-        } else if was_paused && !now_paused {
+        } else if was_paused {
             self.power_release(app, db, settings).await
         } else {
             Ok(())
@@ -286,7 +295,8 @@ impl TorrentEngine {
     }
 
     async fn power_hold(&self, db: &Db) -> Result<(), IpcError> {
-        let already_paused = self.guard.lock().await.held_ids().clone();
+        let mut already_paused = self.guard.lock().await.held_ids().clone();
+        already_paused.extend(&self.power.lock().held);
         let paused = self.suspend_running(db, &already_paused).await?;
         self.power.lock().held.extend(paused);
         Ok(())
@@ -372,6 +382,8 @@ impl TorrentEngine {
             }
             match self.backend.pause(&torrent.infohash).await {
                 Ok(()) => paused.push(torrent.id),
+                // Still being added: `settle_added` applies the hold.
+                Err(e) if e.code == "not_found" => {}
                 Err(e) => {
                     tracing::warn!(error = %e.message, id = torrent.id, "holding a torrent failed")
                 }

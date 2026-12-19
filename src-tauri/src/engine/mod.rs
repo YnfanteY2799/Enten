@@ -2024,4 +2024,27 @@ mod tests {
         assert_eq!(mock.is_paused(&row.infohash), Some(true));
         assert!(engine.guard.lock().await.held_ids().contains(&row.id));
     }
+
+    #[tokio::test]
+    async fn a_holding_guard_pauses_what_an_earlier_step_missed() {
+        let (db, dir, mock, engine, rows) = added(1, "a").await;
+        let store = SettingsStore::new(
+            dir.path().join("settings.json"),
+            crate::settings::Folders {
+                anime: "a".into(),
+                manga: "m".into(),
+            },
+        );
+        let mut settings = store.get().await.unwrap();
+        settings.downloads = kill_switch_on("no-such-adapter");
+        engine.guard_step(None, &db, &settings).await;
+        assert_eq!(mock.is_paused(&rows[0].infohash), Some(true));
+
+        // Running again behind the guard's back, like a pause that failed.
+        engine.guard.lock().await.forget_held(rows[0].id);
+        mock.resume(&rows[0].infohash).await.unwrap();
+        engine.guard_step(None, &db, &settings).await;
+        assert_eq!(mock.is_paused(&rows[0].infohash), Some(true));
+        assert!(engine.guard.lock().await.held_ids().contains(&rows[0].id));
+    }
 }
