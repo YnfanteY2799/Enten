@@ -73,6 +73,7 @@ pub fn run() {
             commands::sources_get_prefs,
             commands::sources_set_prefs,
             commands::sources_try_search,
+            commands::sources_available,
             commands::sources_install,
             commands::sources_remove,
             commands::sources_set_enabled,

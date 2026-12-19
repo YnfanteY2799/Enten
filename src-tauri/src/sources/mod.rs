@@ -10,9 +10,9 @@ mod types;
 mod watch;
 
 pub use types::{
-    Health, Repo, RepoPreview, SearchFilters, SearchHandle, SearchHit, Source, SourceCheckResult,
-    SourceHealthSnapshot, SourceMode, SourcePrefs, SourceType, TestResult, TrySearchItem,
-    TrySearchResult,
+    AvailablePlugin, Health, Repo, RepoPreview, SearchFilters, SearchHandle, SearchHit, Source,
+    SourceCheckResult, SourceHealthSnapshot, SourceMode, SourcePrefs, SourceType, TestResult,
+    TrySearchItem, TrySearchResult,
 };
 
 use std::collections::HashMap;
@@ -455,6 +455,66 @@ impl SourceEngine {
                 error: Some(e.message),
             }),
         }
+    }
+
+    /// Catalogue rows from every added repo for the current mode (F85 Available).
+    pub async fn list_available(
+        &self,
+        db: &Db,
+        mode: Mode,
+        hide18: bool,
+    ) -> Result<Vec<AvailablePlugin>, IpcError> {
+        let repos = persist::list_repos(db).await?;
+        let installed = persist::list_sources(db, None).await?;
+        let installed_by_id: HashMap<String, Source> =
+            installed.into_iter().map(|s| (s.id.clone(), s)).collect();
+
+        let mut out = Vec::new();
+        for repo in repos {
+            let Some(index_json) = persist::get_repo_pin(db, &repo.url)
+                .await
+                .ok()
+                .and_then(|p| p.index_json)
+            else {
+                continue;
+            };
+            let Ok((index, _)) = repo::parse_index_text(&index_json) else {
+                continue;
+            };
+            for plugin in index.plugins {
+                let plugin_mode = plugin.mode.to_lowercase();
+                let matches = plugin_mode == "both"
+                    || (mode == Mode::Anime && plugin_mode == "anime")
+                    || (mode == Mode::Manga && plugin_mode == "manga");
+                if !matches {
+                    continue;
+                }
+                if hide18 && plugin.nsfw {
+                    continue;
+                }
+                let installed_row = installed_by_id.get(&plugin.id);
+                out.push(AvailablePlugin {
+                    id: plugin.id,
+                    name: plugin.name,
+                    version: plugin.version,
+                    mode: plugin.mode,
+                    lang: plugin.lang,
+                    type_: plugin.type_,
+                    nsfw: plugin.nsfw,
+                    repo_url: repo.url.clone(),
+                    repo_name: repo.name.clone(),
+                    installed: installed_row.is_some(),
+                    installed_version: installed_row.and_then(|s| s.version.clone()),
+                    deprecated: plugin.deprecated,
+                });
+            }
+        }
+        out.sort_by(|a, b| match (a.installed, b.installed) {
+            (false, true) => std::cmp::Ordering::Less,
+            (true, false) => std::cmp::Ordering::Greater,
+            _ => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
+        });
+        Ok(out)
     }
 
     pub async fn repos_remove(&self, db: &Db, url: &str) -> Result<(), IpcError> {

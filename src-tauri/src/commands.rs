@@ -17,8 +17,8 @@ use crate::parse::{self, ParsedRelease};
 use crate::safety::{self, ReleaseHints, SafetyEvent, SafetyReport};
 use crate::settings::{BlocklistSourceKind, BlocklistsSettings, Mode, Settings, SettingsStore};
 use crate::sources::{
-    Repo, RepoPreview, SearchFilters, SearchHandle, Source, SourceCheckResult, SourceEngine,
-    SourceHealthSnapshot, SourcePrefs, TestResult, TrySearchResult,
+    AvailablePlugin, Repo, RepoPreview, SearchFilters, SearchHandle, Source, SourceCheckResult,
+    SourceEngine, SourceHealthSnapshot, SourcePrefs, TestResult, TrySearchResult,
 };
 
 #[tauri::command]
@@ -508,6 +508,19 @@ pub async fn sources_try_search(
     lock.require_unlocked()?;
     let timeout = sources_timeout_sec(&store.get().await?);
     engine.try_search(&db, &id, &query, timeout).await
+}
+
+#[tauri::command]
+pub async fn sources_available(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    store: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<Vec<AvailablePlugin>, IpcError> {
+    lock.require_unlocked()?;
+    let hide18 = store.get().await?.hide18();
+    engine.list_available(&db, mode, hide18).await
 }
 
 #[tauri::command]

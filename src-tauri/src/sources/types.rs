@@ -248,6 +248,25 @@ pub struct RepoPreviewLang {
     pub count: u32,
 }
 
+/// One catalogue row for the Available tab (F85).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AvailablePlugin {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub mode: String,
+    pub lang: String,
+    #[serde(rename = "type")]
+    pub type_: String,
+    pub nsfw: bool,
+    pub repo_url: String,
+    pub repo_name: String,
+    pub installed: bool,
+    pub installed_version: Option<String>,
+    pub deprecated: Option<String>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Health {
