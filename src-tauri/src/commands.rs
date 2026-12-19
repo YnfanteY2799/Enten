@@ -16,7 +16,10 @@ use crate::lock::LockService;
 use crate::parse::{self, ParsedRelease};
 use crate::safety::{self, ReleaseHints, SafetyEvent, SafetyReport};
 use crate::settings::{BlocklistSourceKind, BlocklistsSettings, Mode, Settings, SettingsStore};
-use crate::sources::{Repo, SearchFilters, SearchHandle, Source, SourceEngine, TestResult};
+use crate::sources::{
+    Repo, SearchFilters, SearchHandle, Source, SourceCheckResult, SourceEngine,
+    SourceHealthSnapshot, TestResult,
+};
 
 #[tauri::command]
 pub async fn settings_get(store: State<'_, SettingsStore>) -> Result<Settings, IpcError> {
@@ -418,6 +421,45 @@ pub async fn sources_test(
         details: None,
     })?;
     engine.test_url(&url, &type_, api_key).await
+}
+
+fn sources_timeout_sec(settings: &Settings) -> u32 {
+    settings
+        .sources
+        .get("timeout")
+        .and_then(|v| v.as_u64())
+        .map(|n| n as u32)
+        .unwrap_or(8)
+        .clamp(2, 30)
+}
+
+#[tauri::command]
+pub async fn sources_check(
+    app: AppHandle,
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    store: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    ids: Vec<String>,
+    timeout_sec: Option<u32>,
+) -> Result<Vec<SourceCheckResult>, IpcError> {
+    lock.require_unlocked()?;
+    let timeout = match timeout_sec {
+        Some(n) => n.clamp(2, 30),
+        None => sources_timeout_sec(&store.get().await?),
+    };
+    engine.check_sources(Some(&app), &db, &ids, timeout).await
+}
+
+#[tauri::command]
+pub async fn sources_health(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<Vec<SourceHealthSnapshot>, IpcError> {
+    lock.require_unlocked()?;
+    engine.health_snapshots(&db, mode).await
 }
 
 #[tauri::command]

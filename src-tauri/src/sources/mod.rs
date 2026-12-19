@@ -10,8 +10,8 @@ mod types;
 mod watch;
 
 pub use types::{
-    Health, Repo, SearchFilters, SearchHandle, SearchHit, Source, SourceMode, SourceType,
-    TestResult,
+    Health, Repo, SearchFilters, SearchHandle, SearchHit, Source, SourceCheckResult,
+    SourceHealthSnapshot, SourceMode, SourceType, TestResult,
 };
 
 use std::collections::HashMap;
@@ -216,31 +216,98 @@ impl SourceEngine {
         repo::add_remote_url(&self.http, db, url, confirm_unsigned).await
     }
 
-    /// Probe one source (rss or torznab caps), record health, return status.
-    pub async fn probe_source(&self, db: &Db, source_id: &str) -> Result<Health, IpcError> {
+    /// Probe one source (rss/json/html latest, or torznab caps), append to the ring, emit.
+    pub async fn check_source(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        source_id: &str,
+        timeout_sec: u32,
+    ) -> Result<SourceCheckResult, IpcError> {
+        let timeout_sec = timeout_sec.clamp(2, 30);
         let start = Instant::now();
         let (manifest, settings) = persist::load_manifest(db, source_id).await?;
-        let result = if manifest.type_ == SourceType::Torznab {
-            adapters::fetch_caps(&self.http, &manifest, &settings)
-                .await
-                .map(|_| ())
-        } else {
-            adapters::latest(&self.http, &manifest, &settings, None)
-                .await
-                .map(|_| ())
-        };
-        match result {
-            Ok(()) => {
-                let ms = start.elapsed().as_millis() as u32;
-                health::record_probe(db, source_id, true, Some(ms), None, None).await?;
+        let timeout = Duration::from_secs(u64::from(timeout_sec));
+        let probe = async {
+            if manifest.type_ == SourceType::Torznab {
+                adapters::fetch_caps(&self.http, &manifest, &settings)
+                    .await
+                    .map(|_| ())
+            } else {
+                adapters::latest(&self.http, &manifest, &settings, None)
+                    .await
+                    .map(|_| ())
             }
-            Err(e) => {
-                let ms = start.elapsed().as_millis() as u32;
-                health::record_probe(db, source_id, false, Some(ms), None, Some(&e.message))
-                    .await?;
+        };
+        let (ok, error) = match tokio::time::timeout(timeout, probe).await {
+            Ok(Ok(())) => (true, None),
+            Ok(Err(e)) => (false, Some(e.message)),
+            Err(_) => (false, Some(format!("timed out after {timeout_sec} s"))),
+        };
+        let ms = start.elapsed().as_millis() as u32;
+        health::record_probe(db, source_id, ok, Some(ms), None, error.as_deref()).await?;
+        let row = SourceCheckResult {
+            id: source_id.to_string(),
+            ok,
+            latency_ms: Some(ms),
+            error,
+        };
+        if let Some(app) = app {
+            let _ = app.emit("enten:source-health", &row);
+        }
+        Ok(row)
+    }
+
+    /// Check the given ids (F83). Empty `ids` checks every enabled source.
+    pub async fn check_sources(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        ids: &[String],
+        timeout_sec: u32,
+    ) -> Result<Vec<SourceCheckResult>, IpcError> {
+        let targets: Vec<String> = if ids.is_empty() {
+            persist::list_sources(db, None)
+                .await?
+                .into_iter()
+                .filter(|s| s.enabled)
+                .map(|s| s.id)
+                .collect()
+        } else {
+            ids.to_vec()
+        };
+        let mut out = Vec::with_capacity(targets.len());
+        for id in targets {
+            match self.check_source(app, db, &id, timeout_sec).await {
+                Ok(row) => out.push(row),
+                Err(e) => {
+                    let row = SourceCheckResult {
+                        id,
+                        ok: false,
+                        latency_ms: None,
+                        error: Some(e.message),
+                    };
+                    if let Some(app) = app {
+                        let _ = app.emit("enten:source-health", &row);
+                    }
+                    out.push(row);
+                }
             }
         }
-        health::status_for(db, source_id).await
+        Ok(out)
+    }
+
+    pub async fn health_snapshots(
+        &self,
+        db: &Db,
+        mode: Mode,
+    ) -> Result<Vec<SourceHealthSnapshot>, IpcError> {
+        let sources = persist::list_sources(db, Some(mode)).await?;
+        let mut out = Vec::with_capacity(sources.len());
+        for src in sources {
+            out.push(health::snapshot_for(db, &src.id).await?);
+        }
+        Ok(out)
     }
 
     pub async fn probe_all_enabled(
@@ -248,19 +315,7 @@ impl SourceEngine {
         app: Option<&AppHandle>,
         db: &Db,
     ) -> Result<(), IpcError> {
-        let sources = persist::list_sources(db, None).await?;
-        for src in sources.into_iter().filter(|s| s.enabled) {
-            let health = self
-                .probe_source(db, &src.id)
-                .await
-                .unwrap_or(Health::Failing);
-            if let Some(app) = app {
-                let _ = app.emit(
-                    "enten:source-health",
-                    serde_json::json!({ "sourceId": src.id, "health": health }),
-                );
-            }
-        }
+        let _ = self.check_sources(app, db, &[], 8).await?;
         Ok(())
     }
 

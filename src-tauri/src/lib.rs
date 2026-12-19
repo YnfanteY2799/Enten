@@ -67,6 +67,8 @@ pub fn run() {
             commands::sources_add_local_repo,
             commands::sources_watch_local,
             commands::sources_test,
+            commands::sources_check,
+            commands::sources_health,
             commands::sources_install,
             commands::sources_remove,
             commands::sources_set_enabled,

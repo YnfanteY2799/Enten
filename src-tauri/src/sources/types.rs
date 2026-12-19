@@ -128,6 +128,40 @@ pub struct TestResult {
     pub note: Option<String>,
 }
 
+/// One `sources_check` / `enten:source-health` row (F83).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceCheckResult {
+    pub id: String,
+    pub ok: bool,
+    pub latency_ms: Option<u32>,
+    pub error: Option<String>,
+}
+
+/// `sources_health` spark payload: up to 24 heights (0 = no answer), newest last.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceHealthSnapshot {
+    pub id: String,
+    pub history: Vec<f64>,
+    pub last_error: Option<String>,
+    pub checked_at: i64,
+    /// Real checks in the ring (padding zeros are not counted).
+    #[serde(default)]
+    pub check_count: u32,
+    /// ok ÷ check_count, 0…100.
+    #[serde(default)]
+    pub answered_pct: u32,
+    /// Median latency of ok checks; null when none answered.
+    #[serde(default)]
+    pub median_ms: Option<u32>,
+    /// Latency of the newest check when it answered.
+    #[serde(default)]
+    pub last_latency_ms: Option<u32>,
+    #[serde(default)]
+    pub last_ok: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Health {
