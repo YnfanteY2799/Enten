@@ -4,7 +4,7 @@ use sqlx::{Row, SqliteConnection};
 
 use super::health;
 use super::manifest::{Manifest, parse_manifest};
-use super::types::{Repo, Source, SourceMode, SourceType};
+use super::types::{Repo, Source, SourceMode, SourcePrefs, SourceType};
 use crate::db::{Db, Priority};
 use crate::error::IpcError;
 use crate::settings::Mode;
@@ -301,6 +301,134 @@ pub async fn update_settings(
     let sealed = super::secrets::seal(&manifest, id, settings).await?;
     write_settings_json(db, id, &sealed).await?;
     get_source(db, id).await
+}
+
+pub async fn get_prefs(db: &Db, id: &str) -> Result<SourcePrefs, IpcError> {
+    // Ensure the source exists (and is not soft-deleted).
+    let source = get_source(db, id).await?;
+    let row = sqlx::query(
+        "SELECT pin, use_for, lang, quality, groups_json, allow_nsfw, rate_rps \
+         FROM source_prefs WHERE source_id = ?1",
+    )
+    .bind(id)
+    .fetch_optional(&db.reader)
+    .await
+    .map_err(db_err)?;
+
+    let mut prefs = SourcePrefs::default();
+    if let Some(r) = row {
+        prefs.pin = r.get::<i64, _>("pin") != 0;
+        prefs.use_for = r
+            .try_get::<String, _>("use_for")
+            .unwrap_or_else(|_| "both".into());
+        prefs.lang = r
+            .try_get::<String, _>("lang")
+            .unwrap_or_else(|_| "any".into());
+        prefs.quality = r
+            .try_get::<String, _>("quality")
+            .unwrap_or_else(|_| "any".into());
+        let groups_s: String = r.try_get("groups_json").unwrap_or_else(|_| "[]".into());
+        prefs.groups = serde_json::from_str(&groups_s).unwrap_or_default();
+        prefs.allow_nsfw = r.get::<i64, _>("allow_nsfw") != 0;
+        prefs.rate_rps = r
+            .try_get::<Option<i64>, _>("rate_rps")
+            .ok()
+            .flatten()
+            .map(|n| n as u32);
+    }
+    prefs.trusted_only = source
+        .settings
+        .get("trustedOnly")
+        .or_else(|| source.settings.get("trusted_only"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    prefs.min_seeders = source
+        .settings
+        .get("minSeeders")
+        .or_else(|| source.settings.get("min_seeders"))
+        .and_then(|v| v.as_u64())
+        .unwrap_or(0) as u32;
+    // allow18 in settings stays the live filter; prefer the prefs row when present.
+    if !prefs.allow_nsfw {
+        prefs.allow_nsfw = source
+            .settings
+            .get("allow18")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+    }
+    Ok(prefs)
+}
+
+pub async fn set_prefs(db: &Db, id: &str, prefs: SourcePrefs) -> Result<SourcePrefs, IpcError> {
+    let _ = get_source(db, id).await?;
+    let use_for = match prefs.use_for.as_str() {
+        "search" | "auto" | "both" => prefs.use_for.clone(),
+        _ => "both".into(),
+    };
+    let lang = match prefs.lang.as_str() {
+        "en" | "es" | "ja" | "any" => prefs.lang.clone(),
+        _ => "any".into(),
+    };
+    let quality = if prefs.quality.trim().is_empty() {
+        "any".into()
+    } else {
+        prefs.quality.clone()
+    };
+    let rate = prefs.rate_rps.map(|n| n.clamp(1, 10) as i64);
+    let groups_json = serde_json::to_string(&prefs.groups).unwrap_or_else(|_| "[]".into());
+    let pin = if prefs.pin { 1i64 } else { 0 };
+    let allow = if prefs.allow_nsfw { 1i64 } else { 0 };
+    let sid = id.to_string();
+    let use_o = use_for.clone();
+    let lang_o = lang.clone();
+    let quality_o = quality.clone();
+    let groups_o = groups_json.clone();
+
+    db.write(Priority::User, move |conn| {
+        Box::pin(async move {
+            sqlx::query(
+                "INSERT INTO source_prefs (source_id, pin, use_for, lang, quality, groups_json, allow_nsfw, rate_rps) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) \
+                 ON CONFLICT(source_id) DO UPDATE SET \
+                   pin = excluded.pin, use_for = excluded.use_for, lang = excluded.lang, \
+                   quality = excluded.quality, groups_json = excluded.groups_json, \
+                   allow_nsfw = excluded.allow_nsfw, rate_rps = excluded.rate_rps",
+            )
+            .bind(&sid)
+            .bind(pin)
+            .bind(&use_o)
+            .bind(&lang_o)
+            .bind(&quality_o)
+            .bind(&groups_o)
+            .bind(allow)
+            .bind(rate)
+            .execute(&mut *conn)
+            .await?;
+            Ok(())
+        })
+    })
+    .await
+    .map_err(db_err)?;
+
+    // Keep F33 visibility in sync with the sheet switch.
+    let mut settings = {
+        let (_, s) = load_manifest(db, id).await?;
+        s
+    };
+    if let Some(obj) = settings.as_object_mut() {
+        obj.insert("allow18".into(), serde_json::Value::Bool(prefs.allow_nsfw));
+        obj.insert(
+            "trustedOnly".into(),
+            serde_json::Value::Bool(prefs.trusted_only),
+        );
+        obj.insert(
+            "minSeeders".into(),
+            serde_json::Value::Number(prefs.min_seeders.into()),
+        );
+    }
+    let _ = update_settings(db, id, settings).await?;
+
+    get_prefs(db, id).await
 }
 
 async fn write_settings_json(

@@ -11,7 +11,7 @@ mod watch;
 
 pub use types::{
     Health, Repo, SearchFilters, SearchHandle, SearchHit, Source, SourceCheckResult,
-    SourceHealthSnapshot, SourceMode, SourceType, TestResult,
+    SourceHealthSnapshot, SourceMode, SourcePrefs, SourceType, TestResult,
 };
 
 use std::collections::HashMap;
@@ -362,6 +362,19 @@ impl SourceEngine {
         settings: serde_json::Value,
     ) -> Result<Source, IpcError> {
         persist::update_settings(db, id, settings).await
+    }
+
+    pub async fn get_prefs(&self, db: &Db, id: &str) -> Result<SourcePrefs, IpcError> {
+        persist::get_prefs(db, id).await
+    }
+
+    pub async fn set_prefs(
+        &self,
+        db: &Db,
+        id: &str,
+        prefs: SourcePrefs,
+    ) -> Result<SourcePrefs, IpcError> {
+        persist::set_prefs(db, id, prefs).await
     }
 
     pub async fn repos_remove(&self, db: &Db, url: &str) -> Result<(), IpcError> {

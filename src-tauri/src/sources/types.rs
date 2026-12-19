@@ -162,6 +162,39 @@ pub struct SourceHealthSnapshot {
     pub last_ok: bool,
 }
 
+/// F86 per-source sheet prefs (`source_prefs` + a couple of `settings_json` keys).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourcePrefs {
+    pub pin: bool,
+    /// `both` | `search` | `auto`
+    pub use_for: String,
+    /// `any` | `en` | `es` | `ja`
+    pub lang: String,
+    pub quality: String,
+    pub groups: Vec<String>,
+    pub allow_nsfw: bool,
+    pub rate_rps: Option<u32>,
+    pub trusted_only: bool,
+    pub min_seeders: u32,
+}
+
+impl Default for SourcePrefs {
+    fn default() -> Self {
+        Self {
+            pin: false,
+            use_for: "both".into(),
+            lang: "any".into(),
+            quality: "any".into(),
+            groups: Vec::new(),
+            allow_nsfw: false,
+            rate_rps: None,
+            trusted_only: false,
+            min_seeders: 0,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Health {
