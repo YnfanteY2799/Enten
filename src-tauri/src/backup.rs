@@ -83,7 +83,7 @@ pub async fn export(db: &Db, settings_path: &Path, dest: &Path) -> Result<Export
     let db_snap_str = db_snap.to_string_lossy().replace('\\', "/");
 
     let (filename_stamp, counts, schema) = db
-        .write(Priority::User, move |conn| {
+        .write_plain(Priority::User, move |conn| {
             Box::pin(async move {
                 sqlx::query("VACUUM INTO ?")
                     .bind(&db_snap_str)

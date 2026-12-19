@@ -1,4 +1,4 @@
-import { torrentList, type Torrent, type TorrentState } from "@/api/Torrents/index.ts";
+import { torrentList, type Torrent, type TorrentStats } from "@/api/Torrents/index.ts";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
@@ -6,7 +6,7 @@ import { create } from "zustand";
 import type { Transfer } from "@/components/ui/sidebar/utils/utils.ts";
 
 /** Row of the 1 Hz `enten:torrent-stats` event (`TorrentStats`). */
-type EngineStats = { id: number; state: TorrentState; progressBytes: number; totalBytes: number; doneFraction: number; downloadBps: number };
+export type EngineStats = TorrentStats;
 
 type TransfersState = {
 	torrents: Array<Torrent>;

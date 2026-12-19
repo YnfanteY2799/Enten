@@ -46,7 +46,7 @@ fn set_sync(ref_id: &str, secret: &str) -> Result<(), IpcError> {
             .lock()
             .expect("keychain test store")
             .insert(ref_id.to_string(), secret.to_string());
-        return Ok(());
+        Ok(())
     }
     #[cfg(not(test))]
     {
@@ -57,11 +57,11 @@ fn set_sync(ref_id: &str, secret: &str) -> Result<(), IpcError> {
 fn get_sync(ref_id: &str) -> Result<Option<String>, IpcError> {
     #[cfg(test)]
     {
-        return Ok(test_store()
+        Ok(test_store()
             .lock()
             .expect("keychain test store")
             .get(ref_id)
-            .cloned());
+            .cloned())
     }
     #[cfg(not(test))]
     {
@@ -80,7 +80,7 @@ fn delete_sync(ref_id: &str) -> Result<(), IpcError> {
             .lock()
             .expect("keychain test store")
             .remove(ref_id);
-        return Ok(());
+        Ok(())
     }
     #[cfg(not(test))]
     {

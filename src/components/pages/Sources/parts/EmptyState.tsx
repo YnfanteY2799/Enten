@@ -10,14 +10,12 @@ const BEADS = [60, 120, 180] as const;
 /**
  * Installed tab with nothing installed. Says why it is empty, then offers the three ways in.
  *
- * Trap: only Add a repository does anything yet (it opens the Repositories tab). Paste a feed and the import link wait for their dialogs in blocks 9 and 10.
- *
  * @example
  * ```tsx
- * <EmptyState mode="anime" onAddRepository={() => setTab("repos")} />
+ * <EmptyState mode="anime" onAddRepository={() => setTab("repos")} onPasteFeed={openAdd} />
  * ```
  */
-export default function EmptyState({ mode, onAddRepository }: { mode: Mode; onAddRepository: () => void }): ReactNode {
+export default function EmptyState({ mode, onAddRepository, onPasteFeed }: { mode: Mode; onAddRepository: () => void; onPasteFeed: () => void }): ReactNode {
 	return (
 		<div className="relative overflow-hidden rounded-[28px] border border-dashed border-border px-10 py-14 text-center max-md:px-5">
 			<svg viewBox="0 0 240 70" className="mx-auto mb-6 h-17.5 w-60" aria-hidden>
@@ -39,16 +37,13 @@ export default function EmptyState({ mode, onAddRepository }: { mode: Mode; onAd
 					<GlobeHemisphereEastIcon className="size-4.5" />
 					Add a repository
 				</Button>
-				{/* ponytail: placeholder. The paste-a-feed dialog lands in block 9. */}
-				<Button variant="outline" size="lg" className="h-11 rounded-full bg-transparent px-5">
+				<Button variant="outline" size="lg" className="h-11 rounded-full bg-transparent px-5" onClick={onPasteFeed}>
 					<LinkSimpleIcon className="size-4.5" />
 					Paste a feed
 				</Button>
 			</div>
-			{/* ponytail: placeholder. Import and share land in block 10. */}
-			<button type="button" className="mt-4 text-[13px] text-muted-foreground underline underline-offset-[3px] hover:text-foreground">
-				or import a list from another machine
-			</button>
+			{/* ponytail: Share your list (F88) needs sources_export / sources_import_* IPC. */}
+			<p className="mt-4 text-[13px] text-muted-foreground">Import a shared list lands with Share your list (F88).</p>
 			<LegalNote className="mx-auto mt-8 max-w-155 text-left" />
 		</div>
 	);

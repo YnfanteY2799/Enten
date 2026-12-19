@@ -1,8 +1,9 @@
 import { ArrowsClockwiseIcon, TrashIcon } from "@phosphor-icons/react";
-import { Switch } from "@/components/ui/animated/form/switch/index.tsx";
+import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import type { Blocklist } from "../../utils/netSettings.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+
+import type { Blocklist } from "../../utils/netSettings.ts";
 import type { ReactNode } from "react";
 
 import SettingRow from "../SettingRow.tsx";
@@ -33,28 +34,28 @@ export default function BlocklistRow({ list, busy, onToggle, onRefresh, onRemove
 				<Switch
 					disabled={busy}
 					checked={list.enabled}
-					ariaLabel={t("settings.network.blocklists.toggle", { name: list.name })}
 					onCheckedChange={(next): void => onToggle(list.id, next)}
+					ariaLabel={t("settings.network.blocklists.toggle", { name: list.name })}
 				/>
 				<Button
 					type="button"
-					variant="outline"
 					size="icon-sm"
-					className="rounded-full"
-					aria-label={t("settings.network.blocklists.refresh", { name: list.name })}
 					disabled={busy}
+					variant="outline"
+					className="rounded-full"
 					onClick={(): void => onRefresh(list.id)}
+					aria-label={t("settings.network.blocklists.refresh", { name: list.name })}
 				>
 					<ArrowsClockwiseIcon weight="bold" className="size-3.5" aria-hidden />
 				</Button>
 				<Button
 					type="button"
-					variant="outline"
 					size="icon-sm"
-					className="rounded-full"
-					aria-label={t("settings.network.blocklists.remove", { name: list.name })}
 					disabled={busy}
+					variant="outline"
+					className="rounded-full"
 					onClick={(): void => onRemove(list.id)}
+					aria-label={t("settings.network.blocklists.remove", { name: list.name })}
 				>
 					<TrashIcon weight="bold" className="size-3.5" aria-hidden />
 				</Button>

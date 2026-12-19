@@ -23,21 +23,23 @@ function drawerBorderRadius(animation: AnimationVariant, isFullscreen: boolean, 
 	return isFullscreen ? 0 : baseRadius;
 }
 
-function drawerContentClassName(isSlidePosition: boolean, isTop: boolean, scrollable: boolean, hasDialogBody: boolean): string {
+function drawerContentClassName(isSlidePosition: boolean, isTop: boolean, scrollInside: boolean, hasDialogBody: boolean): string {
 	return cn(
 		"flex min-h-0 flex-1 flex-col",
 		isSlidePosition && "h-full",
 		isTop ? "px-5 pt-5 pb-3" : "px-5 pt-1 pb-8",
-		scrollable && (hasDialogBody ? "overflow-hidden" : "scrollbar-thin overflow-y-auto overscroll-contain"),
-		scrollable && "touch-pan-y",
+		scrollInside && (hasDialogBody ? "overflow-hidden" : "scrollbar-thin overflow-y-auto overscroll-contain"),
+		scrollInside && "touch-pan-y",
 	);
 }
 
-function drawerShellClassName(isTop: boolean, scrollable: boolean, className: string | undefined): string {
+function drawerShellClassName(isTop: boolean, scrollMode: false | "inside" | "outside", className: string | undefined): string {
 	return cn(
 		"pointer-events-auto absolute inset-x-0 flex w-full max-w-none flex-col bg-background outline-none",
 		isTop ? "top-0 border-b border-border" : "bottom-0 border-t border-border",
-		scrollable ? "max-h-[92dvh] min-h-0" : "",
+		scrollMode === "inside" && "max-h-[92dvh] min-h-0",
+		// Whole sheet scrolls together — header/footer move (HeroUI `outside` on a docked sheet).
+		scrollMode === "outside" && "max-h-[92dvh] min-h-0 touch-pan-y scrollbar-thin overflow-y-auto overscroll-contain",
 		"shadow-[0_-5px_40px_-10px_rgba(0,0,0,0.15)]",
 		className,
 	);
@@ -60,7 +62,7 @@ export default function DialogDrawerPanel({
 	children,
 	className,
 	panelZIndex,
-	scrollable,
+	scrollMode,
 	dismissible,
 	animation,
 	position,
@@ -78,10 +80,11 @@ export default function DialogDrawerPanel({
 	const { effectiveAnimation, springConfig, exitTransition, animationVariant } = useDialogPanelMotion(animation, reduceMotion, true, position);
 
 	// Constants
+	const scrollInside = scrollMode === "inside";
 	const isTop = resolveDrawerMobilePosition(position) === "top";
 	const isSlidePosition = position === "left" || position === "right";
 	const borderRadius = drawerBorderRadius(effectiveAnimation, isFullscreen, isTop ? "0 0 20px 20px" : "20px 20px 0 0");
-	const contentInner = <div className={drawerContentClassName(isSlidePosition, isTop, scrollable, hasDialogBody)}>{children}</div>;
+	const contentInner = <div className={drawerContentClassName(isSlidePosition, isTop, scrollInside, hasDialogBody)}>{children}</div>;
 
 	// Memoized Constants
 	const drawerAnimate = useMemo(
@@ -110,7 +113,7 @@ export default function DialogDrawerPanel({
 			animate={drawerAnimate}
 			onDragEnd={handleDragEnd}
 			dragControls={dragControls}
-			className={drawerShellClassName(isTop, scrollable, className)}
+			className={drawerShellClassName(isTop, scrollMode, className)}
 			drag={reduceMotion ? false : "y"}
 			initial={animationVariant.initial}
 			onClick={(e) => e.stopPropagation()}

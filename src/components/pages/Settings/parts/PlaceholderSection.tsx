@@ -3,11 +3,7 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
 import type { ReactNode } from "react";
 
-type PlaceholderSectionProps = {
-	title: string;
-	mark: string;
-	hintKey: string;
-};
+type PlaceholderSectionProps = { title: string; mark: string; hintKey: string };
 
 /**
  * Stub pane until that settings group is wired.

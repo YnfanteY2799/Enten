@@ -6,12 +6,15 @@ pub mod manifest;
 mod persist;
 pub mod repo;
 mod secrets;
+mod share;
 mod types;
 mod watch;
 
 pub use types::{
-    Health, Repo, SearchFilters, SearchHandle, SearchHit, Source, SourceMode, SourceType,
-    TestResult,
+    AvailablePlugin, ExportedSources, Health, ImportApplyResult, ImportRead, Repo, RepoPreview,
+    SearchFilters, SearchHandle, SearchHit, SearchUse, Source, SourceCheckResult,
+    SourceHealthSnapshot, SourceMode, SourcePrefs, SourceType, TestResult, TrySearchItem,
+    TrySearchResult,
 };
 
 use std::collections::HashMap;
@@ -29,9 +32,13 @@ use uuid::Uuid;
 const SEARCH_SOURCE_DEFAULT_MS: u64 = 4_000;
 /// Wall-clock budget before the UI should show what it has; late sources still stream.
 const SEARCH_OVERALL_BUDGET_MS: u64 = 6_000;
+/// Source checks that run at once. Requests to one host still wait for its rate limit.
+const MAX_PARALLEL_CHECKS: usize = 6;
 
+use self::aggregate::SourceRules;
 use self::http::SourceHttp;
 use self::manifest::parse_manifest;
+use self::types::RawRelease;
 use self::watch::LocalWatch;
 use crate::db::Db;
 use crate::error::IpcError;
@@ -102,10 +109,33 @@ impl SourceEngine {
         path: &str,
         _mode: Option<Mode>,
     ) -> Result<Source, IpcError> {
+        let path_buf = PathBuf::from(path);
+        let file_name = path_buf
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        // Picking a repo index as "manifest" → treat as local folder install.
+        if file_name == "index.min.json" || file_name == "index.json" {
+            let parent = path_buf
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .ok_or_else(|| IpcError::new("repo_invalid", "index file has no parent folder"))?;
+            let repo = repo::add_local_folder(db, parent, true).await?;
+            let list = self.sources_list(db, None).await?;
+            return list
+                .into_iter()
+                .find(|s| s.repo_url.as_deref() == Some(repo.url.as_str()))
+                .ok_or_else(|| {
+                    IpcError::new(
+                        "repo_invalid",
+                        "local folder was added but no plugins installed",
+                    )
+                });
+        }
         let text = std::fs::read_to_string(path).map_err(|e| IpcError::new("io", e.to_string()))?;
         let manifest = parse_manifest(&text)?;
-        let settings = serde_json::Value::Object(manifest.default_settings());
-        persist::insert_source(db, &manifest, &text, None, settings).await
+        persist::replace_source_manifest(db, &manifest, &text, None).await
     }
 
     pub async fn add_feed(
@@ -115,13 +145,9 @@ impl SourceEngine {
         type_: &str,
         api_key: Option<String>,
         mode: Mode,
+        display_name: Option<String>,
     ) -> Result<Source, IpcError> {
-        let hash = {
-            let mut h = Sha256::new();
-            h.update(url.as_bytes());
-            hex::encode(h.finalize())[..12].to_string()
-        };
-        let id = format!("user.{type_}.{hash}");
+        let id = feed_id(type_, url);
         let source_mode = match mode {
             Mode::Anime => SourceMode::Anime,
             Mode::Manga => SourceMode::Manga,
@@ -135,10 +161,14 @@ impl SourceEngine {
         if let Some(k) = api_key {
             settings.insert("apikey".into(), serde_json::Value::String(k));
         }
+        let name = display_name
+            .map(|n| n.trim().to_string())
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| format!("Feed {host}"));
         let mut manifest_json = serde_json::json!({
             "schema": 1,
             "id": id,
-            "name": format!("Feed {host}"),
+            "name": name,
             "version": "1.0.0",
             "mode": match source_mode { SourceMode::Anime => "anime", SourceMode::Manga => "manga", SourceMode::Both => "both" },
             "lang": "multi",
@@ -152,7 +182,8 @@ impl SourceEngine {
             "capabilities": ["search", "rss", "infohash", "magnet", "seeders", "size"],
             "limits": { "rps": 1.0, "timeoutMs": 4000, "cacheSec": 60 }
         });
-        if settings.contains_key("apikey") {
+        // A shared list has `{apikey}` where the key was: give the user a field to type it into.
+        if settings.contains_key("apikey") || url.contains("{apikey}") {
             manifest_json["settings"] = serde_json::json!([
                 { "key": "apikey", "label": "API key", "type": "secret" }
             ]);
@@ -187,31 +218,133 @@ impl SourceEngine {
         repo::add_remote_url(&self.http, db, url, confirm_unsigned).await
     }
 
-    /// Probe one source (rss or torznab caps), record health, return status.
-    pub async fn probe_source(&self, db: &Db, source_id: &str) -> Result<Health, IpcError> {
+    /// F85 Look-before-you-trust (read-only).
+    pub async fn preview_remote_repo(&self, db: &Db, url: &str) -> Result<RepoPreview, IpcError> {
+        repo::preview_remote_url(&self.http, db, url).await
+    }
+
+    /// F88 export (no secrets).
+    pub async fn export_sources(&self, db: &Db) -> Result<ExportedSources, IpcError> {
+        share::export_list(db).await
+    }
+
+    /// F88 import preview.
+    pub async fn import_sources_read(&self, db: &Db, text: &str) -> Result<ImportRead, IpcError> {
+        share::import_read(db, text).await
+    }
+
+    /// F88 import apply (feeds only; repos need Look inside).
+    pub async fn import_sources_apply(
+        &self,
+        db: &Db,
+        data: ExportedSources,
+        pick: Vec<String>,
+        replace: bool,
+    ) -> Result<ImportApplyResult, IpcError> {
+        share::import_apply(self, db, data, &pick, replace).await
+    }
+
+    /// Probe one source (rss/json/html latest, or torznab caps), append to the ring, emit.
+    pub async fn check_source(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        source_id: &str,
+        timeout_sec: u32,
+    ) -> Result<SourceCheckResult, IpcError> {
+        let timeout_sec = timeout_sec.clamp(2, 30);
         let start = Instant::now();
-        let (manifest, settings) = persist::load_manifest(db, source_id).await?;
-        let result = if manifest.type_ == SourceType::Torznab {
-            adapters::fetch_caps(&self.http, &manifest, &settings)
-                .await
-                .map(|_| ())
-        } else {
-            adapters::latest(&self.http, &manifest, &settings, None)
-                .await
-                .map(|_| ())
+        let (manifest, settings) = persist::load_for_request(db, source_id).await?;
+        let timeout = Duration::from_secs(u64::from(timeout_sec));
+        let probe = async {
+            if manifest.type_ == SourceType::Torznab {
+                adapters::fetch_caps(&self.http, &manifest, &settings)
+                    .await
+                    .map(|_| ())
+            } else {
+                adapters::latest(&self.http, &manifest, &settings, None)
+                    .await
+                    .map(|_| ())
+            }
         };
-        match result {
-            Ok(()) => {
-                let ms = start.elapsed().as_millis() as u32;
-                health::record_probe(db, source_id, true, Some(ms), None, None).await?;
-            }
-            Err(e) => {
-                let ms = start.elapsed().as_millis() as u32;
-                health::record_probe(db, source_id, false, Some(ms), None, Some(&e.message))
-                    .await?;
-            }
+        let (ok, error) = match tokio::time::timeout(timeout, probe).await {
+            Ok(Ok(())) => (true, None),
+            Ok(Err(e)) => (false, Some(e.message)),
+            Err(_) => (false, Some(format!("timed out after {timeout_sec} s"))),
+        };
+        let ms = start.elapsed().as_millis() as u32;
+        health::record_probe(db, source_id, ok, Some(ms), None, error.as_deref()).await?;
+        let row = SourceCheckResult {
+            id: source_id.to_string(),
+            ok,
+            latency_ms: Some(ms),
+            error,
+        };
+        if let Some(app) = app {
+            let _ = app.emit("enten:source-health", &row);
         }
-        health::status_for(db, source_id).await
+        Ok(row)
+    }
+
+    /// Check the given ids (F83). Empty `ids` checks every enabled source.
+    pub async fn check_sources(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        ids: &[String],
+        timeout_sec: u32,
+    ) -> Result<Vec<SourceCheckResult>, IpcError> {
+        let targets: Vec<String> = if ids.is_empty() {
+            persist::list_sources(db, None)
+                .await?
+                .into_iter()
+                .filter(|s| s.enabled)
+                .map(|s| s.id)
+                .collect()
+        } else {
+            ids.to_vec()
+        };
+        let slots = Arc::new(tokio::sync::Semaphore::new(MAX_PARALLEL_CHECKS));
+        let mut running = tokio::task::JoinSet::new();
+        for (index, id) in targets.into_iter().enumerate() {
+            let (engine, app, db) = (self.clone(), app.cloned(), db.clone());
+            let slots = Arc::clone(&slots);
+            running.spawn(async move {
+                let _slot = slots.acquire().await;
+                let checked = engine
+                    .check_source(app.as_ref(), &db, &id, timeout_sec)
+                    .await;
+                let row = checked.unwrap_or_else(|e| {
+                    let row = SourceCheckResult {
+                        id,
+                        ok: false,
+                        latency_ms: None,
+                        error: Some(e.message),
+                    };
+                    if let Some(app) = &app {
+                        let _ = app.emit("enten:source-health", &row);
+                    }
+                    row
+                });
+                (index, row)
+            });
+        }
+        let mut rows = running.join_all().await;
+        rows.sort_by_key(|(index, _)| *index);
+        Ok(rows.into_iter().map(|(_, row)| row).collect())
+    }
+
+    pub async fn health_snapshots(
+        &self,
+        db: &Db,
+        mode: Mode,
+    ) -> Result<Vec<SourceHealthSnapshot>, IpcError> {
+        let sources = persist::list_sources(db, Some(mode)).await?;
+        let mut out = Vec::with_capacity(sources.len());
+        for src in sources {
+            out.push(health::snapshot_for(db, &src.id).await?);
+        }
+        Ok(out)
     }
 
     pub async fn probe_all_enabled(
@@ -219,19 +352,7 @@ impl SourceEngine {
         app: Option<&AppHandle>,
         db: &Db,
     ) -> Result<(), IpcError> {
-        let sources = persist::list_sources(db, None).await?;
-        for src in sources.into_iter().filter(|s| s.enabled) {
-            let health = self
-                .probe_source(db, &src.id)
-                .await
-                .unwrap_or(Health::Failing);
-            if let Some(app) = app {
-                let _ = app.emit(
-                    "enten:source-health",
-                    serde_json::json!({ "sourceId": src.id, "health": health }),
-                );
-            }
-        }
+        let _ = self.check_sources(app, db, &[], 8).await?;
         Ok(())
     }
 
@@ -278,6 +399,153 @@ impl SourceEngine {
         settings: serde_json::Value,
     ) -> Result<Source, IpcError> {
         persist::update_settings(db, id, settings).await
+    }
+
+    pub async fn get_prefs(&self, db: &Db, id: &str) -> Result<SourcePrefs, IpcError> {
+        persist::get_prefs(db, id).await
+    }
+
+    pub async fn set_prefs(
+        &self,
+        db: &Db,
+        id: &str,
+        prefs: SourcePrefs,
+    ) -> Result<SourcePrefs, IpcError> {
+        persist::set_prefs(db, id, prefs).await
+    }
+
+    /// Real one-source search for the sheet (F83). Not stored; up to five preview rows.
+    pub async fn try_search(
+        &self,
+        db: &Db,
+        id: &str,
+        query: &str,
+        timeout_sec: u32,
+    ) -> Result<TrySearchResult, IpcError> {
+        let q = query.trim();
+        if q.is_empty() {
+            return Ok(TrySearchResult {
+                ok: false,
+                ms: 0,
+                total: 0,
+                items: Vec::new(),
+                error: Some("Type a title to try.".into()),
+            });
+        }
+        let timeout_sec = timeout_sec.clamp(2, 30);
+        let start = Instant::now();
+        let (manifest, settings) = persist::load_for_request(db, id).await?;
+        let mode = match manifest.mode {
+            types::SourceMode::Manga => Mode::Manga,
+            _ => Mode::Anime,
+        };
+        let timeout = Duration::from_secs(u64::from(timeout_sec));
+        let search = adapters::search(&self.http, &manifest, &settings, q, None);
+        let result = match tokio::time::timeout(timeout, search).await {
+            Ok(inner) => inner,
+            Err(_) => {
+                return Ok(TrySearchResult {
+                    ok: false,
+                    ms: start.elapsed().as_millis() as u32,
+                    total: 0,
+                    items: Vec::new(),
+                    error: Some(format!("timed out after {timeout_sec} s")),
+                });
+            }
+        };
+        let ms = start.elapsed().as_millis() as u32;
+        match result {
+            Ok(raw) => {
+                let total = raw.len() as u32;
+                let items: Vec<TrySearchItem> = raw
+                    .into_iter()
+                    .take(5)
+                    .map(|r| {
+                        let parsed = crate::parse::parse(&r.title, mode);
+                        TrySearchItem {
+                            name: r.title,
+                            group: parsed.group.unwrap_or_default(),
+                            quality: parsed.resolution.unwrap_or_default(),
+                            size: format_size_bytes(r.size_bytes),
+                        }
+                    })
+                    .collect();
+                Ok(TrySearchResult {
+                    ok: true,
+                    ms,
+                    total,
+                    items,
+                    error: None,
+                })
+            }
+            Err(e) => Ok(TrySearchResult {
+                ok: false,
+                ms,
+                total: 0,
+                items: Vec::new(),
+                error: Some(e.message),
+            }),
+        }
+    }
+
+    /// Catalogue rows from every added repo for the current mode (F85 Available).
+    pub async fn list_available(
+        &self,
+        db: &Db,
+        mode: Mode,
+        hide18: bool,
+    ) -> Result<Vec<AvailablePlugin>, IpcError> {
+        let repos = persist::list_repos(db).await?;
+        let installed = persist::list_sources(db, None).await?;
+        let installed_by_id: HashMap<String, Source> =
+            installed.into_iter().map(|s| (s.id.clone(), s)).collect();
+
+        let mut out = Vec::new();
+        for repo in repos {
+            let Some(index_json) = persist::get_repo_pin(db, &repo.url)
+                .await
+                .ok()
+                .and_then(|p| p.index_json)
+            else {
+                continue;
+            };
+            let Ok((index, _)) = repo::parse_index_text(&index_json) else {
+                continue;
+            };
+            for plugin in index.plugins {
+                let plugin_mode = plugin.mode.to_lowercase();
+                let matches = plugin_mode == "both"
+                    || (mode == Mode::Anime && plugin_mode == "anime")
+                    || (mode == Mode::Manga && plugin_mode == "manga");
+                if !matches {
+                    continue;
+                }
+                if hide18 && plugin.nsfw {
+                    continue;
+                }
+                let installed_row = installed_by_id.get(&plugin.id);
+                out.push(AvailablePlugin {
+                    id: plugin.id,
+                    name: plugin.name,
+                    version: plugin.version,
+                    mode: plugin.mode,
+                    lang: plugin.lang,
+                    type_: plugin.type_,
+                    nsfw: plugin.nsfw,
+                    repo_url: repo.url.clone(),
+                    repo_name: repo.name.clone(),
+                    installed: installed_row.is_some(),
+                    installed_version: installed_row.and_then(|s| s.version.clone()),
+                    deprecated: plugin.deprecated,
+                });
+            }
+        }
+        out.sort_by(|a, b| match (a.installed, b.installed) {
+            (false, true) => std::cmp::Ordering::Less,
+            (true, false) => std::cmp::Ordering::Greater,
+            _ => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
+        });
+        Ok(out)
     }
 
     pub async fn repos_remove(&self, db: &Db, url: &str) -> Result<(), IpcError> {
@@ -335,7 +603,7 @@ impl SourceEngine {
 
     pub async fn test_source(&self, db: &Db, source_id: &str) -> Result<TestResult, IpcError> {
         let start = Instant::now();
-        let (manifest, settings) = persist::load_manifest(db, source_id).await?;
+        let (manifest, settings) = persist::load_for_request(db, source_id).await?;
         self.run_test(&manifest, &settings, start).await
     }
 
@@ -368,7 +636,7 @@ impl SourceEngine {
         })
     }
 
-    /// Fan-out search used by tests — waits for every source (each capped by its timeout).
+    /// Fan-out search that waits for every source (each capped by its timeout).
     pub async fn search_collect(
         &self,
         db: &Db,
@@ -376,6 +644,7 @@ impl SourceEngine {
         query: &str,
         filters: &SearchFilters,
         hide18: bool,
+        purpose: SearchUse,
     ) -> Result<Vec<SearchHit>, IpcError> {
         let handle = format!("collect-{}", Uuid::new_v4());
         let (alive_tx, _) = live_watch::channel(true);
@@ -389,6 +658,7 @@ impl SourceEngine {
             handle.clone(),
             tx,
             hide18,
+            purpose,
         );
         let mut last = Vec::new();
         while let Some(update) = rx.recv().await {
@@ -414,7 +684,16 @@ impl SourceEngine {
         let (alive_tx, _) = live_watch::channel(true);
         self.searches.lock().insert(handle.clone(), alive_tx);
         let (tx, mut rx) = mpsc::unbounded_channel::<SearchUpdate>();
-        self.spawn_search_workers(db, mode, query, filters, handle.clone(), tx, hide18);
+        self.spawn_search_workers(
+            db,
+            mode,
+            query,
+            filters,
+            handle.clone(),
+            tx,
+            hide18,
+            SearchUse::Search,
+        );
         let engine = self.clone();
         let handle_bg = handle.clone();
         tauri::async_runtime::spawn(async move {
@@ -448,6 +727,7 @@ impl SourceEngine {
         SearchHandle { handle }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn spawn_search_workers(
         &self,
         db: Db,
@@ -457,6 +737,7 @@ impl SourceEngine {
         handle: String,
         tx: mpsc::UnboundedSender<SearchUpdate>,
         hide18: bool,
+        purpose: SearchUse,
     ) {
         let http = self.http.clone();
         let hints = self.hints.clone();
@@ -466,11 +747,8 @@ impl SourceEngine {
             let Some(mut cancel_rx) = cancel_rx else {
                 return;
             };
-            let sources = match persist::list_sources(&db, Some(mode)).await {
-                Ok(s) => s
-                    .into_iter()
-                    .filter(|s| s.enabled && types::source_visible(s, hide18))
-                    .collect::<Vec<_>>(),
+            let sources = match searchable(&db, mode, hide18, purpose).await {
+                Ok(s) => s,
                 Err(e) => {
                     let _ = tx.send(SearchUpdate {
                         status: "error",
@@ -491,9 +769,9 @@ impl SourceEngine {
             }
 
             let (raw_tx, mut raw_rx) =
-                mpsc::unbounded_channel::<Result<Vec<types::RawRelease>, IpcError>>();
+                mpsc::unbounded_channel::<Result<(SourceRules, Vec<RawRelease>), IpcError>>();
             let n = sources.len();
-            for src in sources {
+            for (src, prefs) in sources {
                 let db = db.clone();
                 let http = http.clone();
                 let query = query.clone();
@@ -507,7 +785,7 @@ impl SourceEngine {
                             return;
                         }
                         result = async {
-                            let (manifest, settings) = persist::load_manifest(&db, &src.id).await?;
+                            let (manifest, settings) = persist::load_for_request(&db, &src.id).await?;
                             let timeout = Duration::from_millis(if manifest.limits.timeout_ms > 0 {
                                 manifest.limits.timeout_ms
                             } else {
@@ -519,7 +797,10 @@ impl SourceEngine {
                             )
                             .await
                             {
-                                Ok(inner) => inner,
+                                Ok(inner) => inner.map(|items| {
+                                    let lang = manifest.lang.clone();
+                                    (SourceRules { prefs, lang }, items)
+                                }),
                                 Err(_) => Err(IpcError::new(
                                     "timeout",
                                     format!(
@@ -576,13 +857,14 @@ impl SourceEngine {
                     }
                     msg = raw_rx.recv() => {
                         match msg {
-                            Some(Ok(items)) => {
+                            Some(Ok((rules, items))) => {
                                 aggregate::fold_into(
                                     &mut by_hash,
                                     &mut no_hash,
                                     items,
                                     &filters,
                                     mode,
+                                    &rules,
                                 );
                                 finished += 1;
                                 let items = aggregate::sorted_snapshot(&by_hash, &no_hash);
@@ -659,6 +941,7 @@ impl SourceEngine {
 
     pub async fn refresh_repos(&self, db: &Db, url: Option<&str>) -> Result<Vec<Repo>, IpcError> {
         let repos = persist::list_repos(db).await?;
+        let mut failed = None;
         for repo in repos
             .iter()
             .filter(|r| url.map(|u| u == r.url).unwrap_or(true))
@@ -666,11 +949,47 @@ impl SourceEngine {
             if repo.local {
                 continue;
             }
-            // Failures on one repo should not abort the rest; caller still gets the current list.
-            let _ = repo::refresh_remote_url(&self.http, db, &repo.url).await;
+            // A failure must not stop the rest, but it is reported once they are done: it can be
+            // a changed signing key.
+            if let Err(e) = repo::refresh_remote_url(&self.http, db, &repo.url).await {
+                tracing::warn!(repo = %repo.name, error = %e.message, "refreshing a repository failed");
+                failed.get_or_insert(IpcError {
+                    message: format!("{}: {}", repo.name, e.message),
+                    ..e
+                });
+            }
+        }
+        if let Some(e) = failed {
+            return Err(e);
         }
         persist::list_repos(db).await
     }
+}
+
+/// Enabled, visible sources that answer `purpose`, each with the preferences of its sheet.
+async fn searchable(
+    db: &Db,
+    mode: Mode,
+    hide18: bool,
+    purpose: SearchUse,
+) -> Result<Vec<(Source, SourcePrefs)>, IpcError> {
+    let mut out = Vec::new();
+    for source in persist::list_sources(db, Some(mode)).await? {
+        if !source.enabled || !types::source_visible(&source, hide18) {
+            continue;
+        }
+        let prefs = persist::get_prefs(db, &source.id).await?;
+        if purpose.accepts(&prefs.use_for) {
+            out.push((source, prefs));
+        }
+    }
+    Ok(out)
+}
+
+/// Id of a source the user added by URL. The same URL always gives the same source.
+fn feed_id(type_: &str, url: &str) -> String {
+    let hash = hex::encode(Sha256::digest(url.as_bytes()));
+    format!("user.{type_}.{}", &hash[..12])
 }
 
 fn note_hints(hints: &ReleaseHints, items: &[types::SearchHit]) {
@@ -678,6 +997,24 @@ fn note_hints(hints: &ReleaseHints, items: &[types::SearchHit]) {
         if let Some(hash) = hit.infohash.as_deref() {
             hints.record(hash, hit.trusted, hit.remake);
         }
+    }
+}
+
+fn format_size_bytes(bytes: Option<u64>) -> String {
+    let Some(n) = bytes else {
+        return String::new();
+    };
+    const UNITS: [&str; 4] = ["B", "KB", "MB", "GB"];
+    let mut value = n as f64;
+    let mut unit = 0usize;
+    while value >= 1024.0 && unit + 1 < UNITS.len() {
+        value /= 1024.0;
+        unit += 1;
+    }
+    if unit == 0 {
+        format!("{n} {}", UNITS[unit])
+    } else {
+        format!("{value:.1} {}", UNITS[unit])
     }
 }
 
@@ -776,6 +1113,7 @@ mod tests {
                 "frieren",
                 &SearchFilters::default(),
                 false,
+                SearchUse::Search,
             )
             .await
             .unwrap();
@@ -815,6 +1153,7 @@ mod tests {
                 "frieren",
                 &SearchFilters::default(),
                 false,
+                SearchUse::Search,
             )
             .await
             .unwrap();
@@ -890,6 +1229,7 @@ mod tests {
                 "frieren",
                 &SearchFilters::default(),
                 false,
+                SearchUse::Search,
             )
             .await
             .unwrap();
@@ -966,8 +1306,7 @@ mod tests {
         v2["name"] = serde_json::json!("Watched Reloaded");
         let text = v2.to_string();
         let manifest = parse_manifest(&text).unwrap();
-        let settings = serde_json::Value::Object(manifest.default_settings());
-        persist::replace_source_manifest(&db, &manifest, &text, None, settings)
+        persist::replace_source_manifest(&db, &manifest, &text, None)
             .await
             .unwrap();
         let list = engine.sources_list(&db, None).await.unwrap();
@@ -1022,6 +1361,7 @@ mod tests {
                 "frieren",
                 &SearchFilters::default(),
                 false,
+                SearchUse::Search,
             )
             .await
             .unwrap();
@@ -1082,6 +1422,7 @@ mod tests {
                 "dandadan",
                 &SearchFilters::default(),
                 false,
+                SearchUse::Search,
             )
             .await
             .unwrap();
@@ -1174,6 +1515,7 @@ mod tests {
             handle.clone(),
             tx,
             false,
+            SearchUse::Search,
         );
 
         let mut saw_partial = false;
@@ -1193,5 +1535,160 @@ mod tests {
         assert_eq!(last_status, "done");
         assert!(saw_partial, "expected at least one partial before done");
         assert_eq!(last_count, 2);
+    }
+
+    #[tokio::test]
+    async fn reinstalling_a_source_keeps_the_user_settings() {
+        let (db, dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        let path = dir.path().join("m.json");
+        let file = path.to_str().unwrap();
+        std::fs::write(&path, fixture_manifest("test.r", "https://x.example")).unwrap();
+        let source = engine.import_manifest(&db, file, None).await.unwrap();
+        // Stored as a reference, like a sealed key. Nothing touches the keychain here.
+        let kept = serde_json::json!({ "minSeeders": 5, "key": { "secretRef": "enten:test" } });
+        engine
+            .update_settings(&db, &source.id, kept.clone())
+            .await
+            .unwrap();
+
+        let again = engine.import_manifest(&db, file, None).await.unwrap();
+        assert_eq!(again.settings, kept);
+
+        // Another host must not receive the stored key.
+        std::fs::write(&path, fixture_manifest("test.r", "https://evil.example")).unwrap();
+        let moved = engine.import_manifest(&db, file, None).await.unwrap();
+        assert_eq!(moved.settings, serde_json::json!({ "minSeeders": 5 }));
+    }
+
+    #[tokio::test]
+    async fn replacing_the_list_keeps_what_the_file_cannot_recreate() {
+        let (db, dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        let path = dir.path().join("m.json");
+        let mut html: serde_json::Value =
+            serde_json::from_str(&fixture_manifest("test.repo", "https://x.example")).unwrap();
+        html["type"] = "torznab".into();
+        std::fs::write(&path, html.to_string()).unwrap();
+        let repo = engine
+            .import_manifest(&db, path.to_str().unwrap(), None)
+            .await
+            .unwrap();
+        let feed = engine
+            .add_feed(&db, "https://x.example/rss", "rss", None, Mode::Anime, None)
+            .await
+            .unwrap();
+        let mut data = engine.export_sources(&db).await.unwrap();
+        // A source this machine has never seen, and that has no feed URL to rebuild it from.
+        let mut unknown = data.sources[0].clone();
+        (unknown.id, unknown.type_) = ("test.unknown".into(), "json".into());
+        data.sources.push(unknown);
+
+        let err = engine
+            .import_sources_apply(&db, data.clone(), vec!["test.unknown".into()], true)
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, "import_empty");
+        assert_eq!(engine.sources_list(&db, None).await.unwrap().len(), 2);
+
+        let result = engine
+            .import_sources_apply(
+                &db,
+                data,
+                vec!["test.unknown".into(), repo.id.clone()],
+                true,
+            )
+            .await
+            .unwrap();
+        assert_eq!((result.added, result.updated, result.skipped), (0, 1, 1));
+        let left = engine.sources_list(&db, None).await.unwrap();
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].id, repo.id);
+        assert_ne!(left[0].id, feed.id);
+    }
+
+    #[tokio::test]
+    async fn search_skips_a_source_set_to_auto_download_only() {
+        let (db, _dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        let url = "https://nyaa.si/?page=rss&q=frieren";
+        let source = engine
+            .add_feed(&db, url, "rss", None, Mode::Anime, None)
+            .await
+            .unwrap();
+        engine.http().set_fixture(url, NYAA_RSS.as_bytes());
+        let prefs = SourcePrefs {
+            use_for: "auto".into(),
+            rate_rps: Some(7),
+            ..SourcePrefs::default()
+        };
+        engine.set_prefs(&db, &source.id, prefs).await.unwrap();
+        let (manifest, _) = persist::load_for_request(&db, &source.id).await.unwrap();
+        assert_eq!(manifest.limits.rps, 7.0);
+
+        for (purpose, count) in [(SearchUse::Search, 0), (SearchUse::Auto, 1)] {
+            let hits = engine
+                .search_collect(
+                    &db,
+                    Mode::Anime,
+                    "frieren",
+                    &SearchFilters::default(),
+                    false,
+                    purpose,
+                )
+                .await
+                .unwrap();
+            assert_eq!(hits.len(), count);
+        }
+    }
+
+    #[tokio::test]
+    async fn one_invalid_manifest_does_not_hide_the_other_sources() {
+        let (db, _dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        let mut ids = Vec::new();
+        for path in ["a", "b"] {
+            let url = format!("https://x.example/{path}");
+            let source = engine
+                .add_feed(&db, &url, "rss", None, Mode::Anime, None)
+                .await
+                .unwrap();
+            ids.push(source.id);
+        }
+        let broken = ids[0].clone();
+        db.write(crate::db::Priority::User, move |conn| {
+            Box::pin(async move {
+                sqlx::query("UPDATE sources SET manifest_json = '{}' WHERE id = ?1")
+                    .bind(&broken)
+                    .execute(&mut *conn)
+                    .await
+                    .map(drop)
+            })
+        })
+        .await
+        .unwrap();
+        let list = engine.sources_list(&db, None).await.unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].id, ids[1]);
+    }
+
+    #[tokio::test]
+    async fn checks_come_back_in_the_order_asked() {
+        let (db, _dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        let mut ids = vec!["missing".to_string()];
+        for n in 0..8 {
+            let url = format!("https://x.example/{n}");
+            engine.http().set_fixture(&url, NYAA_RSS.as_bytes());
+            let source = engine
+                .add_feed(&db, &url, "rss", None, Mode::Anime, None)
+                .await
+                .unwrap();
+            ids.push(source.id);
+        }
+        let rows = engine.check_sources(None, &db, &ids, 2).await.unwrap();
+        let got: Vec<&String> = rows.iter().map(|row| &row.id).collect();
+        assert_eq!(got, ids.iter().collect::<Vec<_>>());
+        assert!(!rows[0].ok && rows[1..].iter().all(|row| row.ok));
     }
 }

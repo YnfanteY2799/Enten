@@ -7,12 +7,13 @@ import { m } from "motion/react";
 import type { ReactNode } from "react";
 
 type StartGuideProps = {
-	repoCount: number;
+	onAddRepository: () => void;
+	onPasteFeed: () => void;
 	sourceCount: number;
+	onHide: () => void;
+	repoCount: number;
 	/** True once any source has been checked. */
 	checked: boolean;
-	onAddRepository: () => void;
-	onHide: () => void;
 };
 
 type StartStep = { title: string; body: string };
@@ -39,7 +40,7 @@ const HIDE_TRANSITION = { duration: 0.2, ease: MOTION_EASE_EXIT } as const;
  * </AnimatePresence>
  * ```
  */
-export default function StartGuide({ repoCount, sourceCount, checked, onAddRepository, onHide }: StartGuideProps): ReactNode {
+export default function StartGuide({ repoCount, sourceCount, checked, onAddRepository, onPasteFeed, onHide }: StartGuideProps): ReactNode {
 	// Constants
 	const done = [repoCount > 0, sourceCount > 0, checked];
 
@@ -78,10 +79,9 @@ export default function StartGuide({ repoCount, sourceCount, checked, onAddRepos
 										</Button>
 									</div>
 								)}
-								{/* ponytail: placeholder. Paste a feed lands in block 9. */}
 								{index === 1 && !done[1] && (
 									<div className="mt-2.5">
-										<Button variant="outline" size="sm" className="h-8 rounded-full bg-transparent px-4 text-[12.5px]">
+										<Button variant="outline" size="sm" className="h-8 rounded-full bg-transparent px-4 text-[12.5px]" onClick={onPasteFeed}>
 											Paste a feed
 										</Button>
 									</div>

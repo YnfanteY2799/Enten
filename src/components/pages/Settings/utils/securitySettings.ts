@@ -1,29 +1,30 @@
 import type { AutoLock, LockFlags, LockStatus } from "@/api/Lock/index.ts";
 
-export type PrivacyFlags = {
-	hide18: boolean;
-	blurIncognito: boolean;
-};
-
 export type PinFlow = "off" | "enable-enter" | "enable-confirm" | "disable" | "change-old" | "change-enter" | "change-confirm";
+export type PrivacyFlags = { hide18: boolean; blurIncognito: boolean };
 
 export const DEFAULT_LOCK_FLAGS: LockFlags = {
 	autoLock: "5",
+	passkey: true,
 	lockOnStart: true,
+	secureScreen: true,
 	lockOnMinimize: false,
 	lockOnSystemLock: true,
-	passkey: true,
-	secureScreen: true,
 };
 
 export const DEFAULT_PRIVACY: PrivacyFlags = { hide18: true, blurIncognito: true };
 
 export const AUTO_LOCK_OPTIONS: Array<{ value: AutoLock; titleKey: string; bodyKey?: string; shortKey: string }> = [
 	{ value: "30s", titleKey: "settings.security.autoLock.30s", bodyKey: "settings.security.autoLock.30sBody", shortKey: "settings.security.autoLock.short.30s" },
+	{ value: "15", titleKey: "settings.security.autoLock.15", shortKey: "settings.security.autoLock.short.15" },
 	{ value: "1", titleKey: "settings.security.autoLock.1", shortKey: "settings.security.autoLock.short.1" },
 	{ value: "5", titleKey: "settings.security.autoLock.5", shortKey: "settings.security.autoLock.short.5" },
-	{ value: "15", titleKey: "settings.security.autoLock.15", shortKey: "settings.security.autoLock.short.15" },
-	{ value: "never", titleKey: "settings.security.autoLock.never", bodyKey: "settings.security.autoLock.neverBody", shortKey: "settings.security.autoLock.short.never" },
+	{
+		value: "never",
+		titleKey: "settings.security.autoLock.never",
+		bodyKey: "settings.security.autoLock.neverBody",
+		shortKey: "settings.security.autoLock.short.never",
+	},
 ];
 
 export function isAutoLock(value: unknown): value is AutoLock {
@@ -35,11 +36,11 @@ export function readLockFlags(raw: unknown): LockFlags {
 	const bag = raw as Record<string, unknown>;
 	return {
 		autoLock: isAutoLock(bag.autoLock) ? bag.autoLock : DEFAULT_LOCK_FLAGS.autoLock,
+		passkey: typeof bag.passkey === "boolean" ? bag.passkey : DEFAULT_LOCK_FLAGS.passkey,
 		lockOnStart: typeof bag.lockOnStart === "boolean" ? bag.lockOnStart : DEFAULT_LOCK_FLAGS.lockOnStart,
+		secureScreen: typeof bag.secureScreen === "boolean" ? bag.secureScreen : DEFAULT_LOCK_FLAGS.secureScreen,
 		lockOnMinimize: typeof bag.lockOnMinimize === "boolean" ? bag.lockOnMinimize : DEFAULT_LOCK_FLAGS.lockOnMinimize,
 		lockOnSystemLock: typeof bag.lockOnSystemLock === "boolean" ? bag.lockOnSystemLock : DEFAULT_LOCK_FLAGS.lockOnSystemLock,
-		passkey: typeof bag.passkey === "boolean" ? bag.passkey : DEFAULT_LOCK_FLAGS.passkey,
-		secureScreen: typeof bag.secureScreen === "boolean" ? bag.secureScreen : DEFAULT_LOCK_FLAGS.secureScreen,
 	};
 }
 

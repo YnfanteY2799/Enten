@@ -1,0 +1,243 @@
+import type { FileReport, SafetyReport } from "@/api/Safety/index.ts";
+import type { Torrent, TorrentState, TorrentStats } from "@/api/Torrents/index.ts";
+
+export type DownloadsTab = "all" | "downloading" | "queued" | "paused" | "seeding" | "completed";
+
+export type SafetyBadge = "clean" | "skipped" | "blocked" | "unchecked";
+
+export const DOWNLOADS_TABS: ReadonlyArray<DownloadsTab> = ["all", "downloading", "queued", "paused", "seeding", "completed"];
+
+/** Demo queue when the webview is not talking to Tauri. */
+export const DEMO_TORRENTS: Array<Torrent> = [
+	{
+		id: 1,
+		infohash: "abcdef0123456789abcdef0123456789abcdef01",
+		name: "[SubsPlease] Frieren - 01 (1080p)",
+		state: "downloading",
+		savePath: "C:/Downloads/Enten",
+		queuePos: 0,
+		sizeBytes: 1_400_000_000,
+		doneBytes: 420_000_000,
+		error: null,
+		addedAt: Date.now() - 60_000,
+		completedAt: null,
+		files: [
+			{ index: 0, path: "Frieren - 01.mkv", sizeBytes: 1_390_000_000, selected: true },
+			{ index: 1, path: "readme.txt", sizeBytes: 1_200, selected: true },
+		],
+	},
+	{
+		id: 2,
+		infohash: "fedcba9876543210fedcba9876543210fedcba98",
+		name: "[Group] Batch S01 (1080p)",
+		state: "queued",
+		savePath: "C:/Downloads/Enten",
+		queuePos: 1,
+		sizeBytes: 12_000_000_000,
+		doneBytes: 0,
+		error: null,
+		addedAt: Date.now() - 120_000,
+		completedAt: null,
+		files: [{ index: 0, path: "S01.mkv", sizeBytes: 12_000_000_000, selected: true }],
+	},
+	{
+		id: 3,
+		infohash: "1122334455667788990011223344556677889900",
+		name: "Finished show — S01E12",
+		state: "seeding",
+		savePath: "C:/Downloads/Enten",
+		queuePos: null,
+		sizeBytes: 800_000_000,
+		doneBytes: 800_000_000,
+		error: null,
+		addedAt: Date.now() - 86_400_000,
+		completedAt: Date.now() - 3_600_000,
+		files: [{ index: 0, path: "E12.mkv", sizeBytes: 800_000_000, selected: true }],
+	},
+];
+
+export const DEMO_STATS: Record<number, TorrentStats> = {
+	1: {
+		id: 1,
+		state: "downloading",
+		progressBytes: 420_000_000,
+		totalBytes: 1_400_000_000,
+		uploadedBytes: 12_000_000,
+		doneFraction: 0.3,
+		downloadBps: 2_500_000,
+		uploadBps: 120_000,
+		peers: 18,
+		seeds: 6,
+		etaSecs: 392,
+		fileProgress: [420_000_000, 1_200],
+	},
+	2: {
+		id: 2,
+		state: "queued",
+		progressBytes: 0,
+		totalBytes: 12_000_000_000,
+		uploadedBytes: 0,
+		doneFraction: 0,
+		downloadBps: 0,
+		uploadBps: 0,
+		peers: 0,
+		seeds: 0,
+		etaSecs: null,
+		fileProgress: [0],
+	},
+	3: {
+		id: 3,
+		state: "seeding",
+		progressBytes: 800_000_000,
+		totalBytes: 800_000_000,
+		uploadedBytes: 40_000_000,
+		doneFraction: 1,
+		downloadBps: 0,
+		uploadBps: 80_000,
+		peers: 4,
+		seeds: 1,
+		etaSecs: null,
+		fileProgress: [800_000_000],
+	},
+};
+
+export function parseDownloadsTab(value: string | null): DownloadsTab {
+	if (value === "downloading" || value === "queued" || value === "paused" || value === "seeding" || value === "completed") {
+		return value;
+	}
+	return "all";
+}
+
+export function tabMatchesState(tab: DownloadsTab, state: TorrentState): boolean {
+	switch (tab) {
+		case "all":
+			return true;
+		case "downloading":
+			return state === "downloading" || state === "metadata" || state === "scanning";
+		case "queued":
+			return state === "queued";
+		case "paused":
+			return state === "paused";
+		case "seeding":
+			return state === "seeding";
+		case "completed":
+			return state === "completed" || state === "error";
+		default: {
+			const _exhaustive: never = tab;
+			return _exhaustive;
+		}
+	}
+}
+
+export function liveState(torrent: Torrent, stats: TorrentStats | undefined): TorrentState {
+	return stats?.state ?? torrent.state;
+}
+
+export function filterTorrents(
+	torrents: ReadonlyArray<Torrent>,
+	stats: Record<number, TorrentStats>,
+	tab: DownloadsTab,
+): Array<Torrent> {
+	return torrents.filter((torrent) => tabMatchesState(tab, liveState(torrent, stats[torrent.id])));
+}
+
+export function tabCounts(torrents: ReadonlyArray<Torrent>, stats: Record<number, TorrentStats>): Record<DownloadsTab, number> {
+	const counts: Record<DownloadsTab, number> = {
+		all: torrents.length,
+		downloading: 0,
+		queued: 0,
+		paused: 0,
+		seeding: 0,
+		completed: 0,
+	};
+	for (const torrent of torrents) {
+		const state = liveState(torrent, stats[torrent.id]);
+		if (tabMatchesState("downloading", state)) counts.downloading += 1;
+		if (tabMatchesState("queued", state)) counts.queued += 1;
+		if (tabMatchesState("paused", state)) counts.paused += 1;
+		if (tabMatchesState("seeding", state)) counts.seeding += 1;
+		if (tabMatchesState("completed", state)) counts.completed += 1;
+	}
+	return counts;
+}
+
+export function progressOf(torrent: Torrent, stats: TorrentStats | undefined): { done: number; total: number; fraction: number } {
+	const total = stats?.totalBytes ?? torrent.sizeBytes ?? 0;
+	const done = stats?.progressBytes ?? torrent.doneBytes;
+	const fraction = stats ? stats.doneFraction : total > 0 ? done / total : 0;
+	return { done, total, fraction: Math.min(1, Math.max(0, fraction)) };
+}
+
+export function aggregateDownloadBps(stats: Record<number, TorrentStats>): number {
+	let sum = 0;
+	for (const row of Object.values(stats)) {
+		if (row.state === "downloading") sum += row.downloadBps;
+	}
+	return sum;
+}
+
+export function aggregateUploadBps(stats: Record<number, TorrentStats>): number {
+	let sum = 0;
+	for (const row of Object.values(stats)) {
+		if (row.state === "downloading" || row.state === "seeding") sum += row.uploadBps;
+	}
+	return sum;
+}
+
+/** RC-12 hero number: always megabytes/sec with one decimal. */
+export function formatSpeedMbps(bps: number): string {
+	const mbps = !Number.isFinite(bps) || bps <= 0 ? 0 : bps / (1024 * 1024);
+	return `${mbps.toFixed(1)} MB/s`;
+}
+
+export function formatSizeBytes(bytes: number | null | undefined): string {
+	if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return "—";
+	const units = ["B", "KiB", "MiB", "GiB", "TiB"] as const;
+	let value = bytes;
+	let unit = 0;
+	while (value >= 1024 && unit < units.length - 1) {
+		value /= 1024;
+		unit += 1;
+	}
+	const digits = unit === 0 ? 0 : value >= 10 ? 0 : 1;
+	return `${value.toFixed(digits)} ${units[unit]}`;
+}
+
+export function formatSpeedBps(bps: number): string {
+	if (!Number.isFinite(bps) || bps <= 0) return "0 B/s";
+	return `${formatSizeBytes(bps)}/s`;
+}
+
+export function formatEtaSecs(secs: number | null | undefined): string | null {
+	if (secs === null || secs === undefined || !Number.isFinite(secs) || secs < 0) return null;
+	const total = Math.round(secs);
+	const hours = Math.floor(total / 3600);
+	const minutes = Math.floor((total % 3600) / 60);
+	const rem = total % 60;
+	if (hours > 0) return `${hours}h ${minutes}m`;
+	if (minutes > 0) return `${minutes}m ${rem}s`;
+	return `${rem}s`;
+}
+
+/** Map a Safety report to a row badge. */
+export function badgeFromReport(report: SafetyReport | null | undefined): SafetyBadge {
+	if (!report) return "unchecked";
+	if (report.blocked || report.files.some((file) => file.decision === "block")) return "blocked";
+	if (report.files.some((file) => file.decision === "deselect" || !file.selected)) return "skipped";
+	return "clean";
+}
+
+export function fileBadge(file: FileReport | undefined, hasReport: boolean): SafetyBadge {
+	if (!hasReport || !file) return "unchecked";
+	if (file.decision === "block") return "blocked";
+	if (file.decision === "deselect" || !file.selected) return "skipped";
+	return "clean";
+}
+
+export function canPause(state: TorrentState): boolean {
+	return state === "downloading" || state === "metadata" || state === "scanning" || state === "seeding";
+}
+
+export function canResume(state: TorrentState): boolean {
+	return state === "paused" || state === "queued" || state === "error";
+}

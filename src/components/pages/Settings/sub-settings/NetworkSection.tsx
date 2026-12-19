@@ -1,3 +1,4 @@
+import ConnectionCheckGroup from "../parts/network/ConnectionCheckGroup.tsx";
 import BlocklistsGroup from "../parts/network/BlocklistsGroup.tsx";
 import VpnGuardGroup from "../parts/network/VpnGuardGroup.tsx";
 import PowerGroup from "../parts/network/PowerGroup.tsx";
@@ -12,9 +13,10 @@ type NetworkSectionProps = {
 };
 
 /**
- * Network (M04b): VPN guard, proxy, peer blocklists and laptop / metered rules, bound to `downloads.*`, `network.*` and `power.*`.
+ * Network: connection check, VPN guard, proxy, peer blocklists and laptop / metered rules.
  *
- * Trap: Connection check is not here yet (M07). Each group loads and patches its own slice, so a write only sends the keys it changed.
+ * Trap: each group loads and patches its own slice, so a write only sends the keys it changed.
+ * A zero inbound count on the connection check is a warning, never "closed".
  *
  * @example
  * ```tsx
@@ -24,6 +26,7 @@ type NetworkSectionProps = {
 export default function NetworkSection({ title, mark }: NetworkSectionProps): ReactNode {
 	return (
 		<SettingSection title={title} mark={mark}>
+			<ConnectionCheckGroup />
 			<VpnGuardGroup />
 			<ProxyGroup />
 			<BlocklistsGroup />

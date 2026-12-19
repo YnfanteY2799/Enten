@@ -35,15 +35,16 @@ export type SegmentedProps<T extends string = string> = {
 type ThumbBox = { x: number; y: number; width: number; height: number };
 
 const SIZE_CLASS: Record<SegmentedSize, { group: string; item: string }> = {
-	sm: { group: "p-[3px]", item: "h-8 px-3.5 text-[13px]" },
-	md: { group: "p-1", item: "h-9 px-4 text-sm" },
+	sm: { group: "p-[3px]", item: "h-8 px-3.5 text-[13px] leading-none" },
+	md: { group: "p-1", item: "h-10 px-[14px] text-[13px] leading-none tracking-[-0.01em]" },
 };
 
-/** Thumb glide — travel via transform; size via layout projection (not width/height springs). */
+/** Thumb glide — x/y/size on one spring. No `layout`: it fights translate and leaves a wrong-sized pill. */
 const SEGMENT_THUMB_TRANSITION = {
-	layout: SPRING_LAYOUT,
 	x: SPRING_LAYOUT,
 	y: SPRING_LAYOUT,
+	width: SPRING_LAYOUT,
+	height: SPRING_LAYOUT,
 } as const satisfies Transition;
 
 const SEGMENT_TAP = { scale: 0.97 } as const;
@@ -57,12 +58,11 @@ function readThumbBox(host: HTMLElement, value: string): ThumbBox | null {
 function SegmentedThumb({ box, animate }: { box: ThumbBox; animate: boolean }): ReactNode {
 	return animate ? (
 		<m.span
-			layout
 			aria-hidden
 			initial={false}
-			animate={{ x: box.x, y: box.y }}
+			animate={{ x: box.x, y: box.y, width: box.width, height: box.height }}
 			transition={SEGMENT_THUMB_TRANSITION}
-			style={{ width: box.width, height: box.height, borderRadius: 9999 }}
+			style={{ borderRadius: 9999 }}
 			className="pointer-events-none absolute top-0 left-0 z-0 rounded-full bg-foreground"
 		/>
 	) : (
@@ -221,7 +221,7 @@ export default function Segmented<T extends string>(props: SegmentedProps<T>): R
 							"transition-colors duration-200 ease-out",
 							"focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
 							"data-disabled:cursor-not-allowed data-disabled:opacity-40",
-							active ? "text-background" : "text-muted-foreground hover:text-foreground",
+							active ? "text-background" : "text-foreground/55 hover:text-foreground",
 							metrics.item,
 						)}
 						render={(renderProps) => (

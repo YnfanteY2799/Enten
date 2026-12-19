@@ -5,10 +5,12 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import ModeTide, { MODE_TIDE_DURATION_MS, MODE_TIDE_SWAP_MS } from "./parts/ModeTide.tsx";
 import { useSessionStore } from "@/stores/sessionStore.ts";
 import { resolveEntrancePreset } from "@/components/ui/sidebar/utils/entrance.ts";
-import { isTypingTarget } from "@/components/ui/sidebar/utils/isTypingTarget.ts";
+import { isTypingTarget } from "@/utils/functions/isTypingTarget.ts";
 import { readMode, writeMode } from "./utils/layoutMode.ts";
 import { useSidebarStore } from "@/stores/sidebarStore.ts";
 import Ambient from "@/components/ui/Ambient/Ambient.tsx";
+import ClipboardMagnetOffer from "@/components/session/parts/ClipboardMagnetOffer.tsx";
+import WhenDoneBanner from "@/components/session/parts/WhenDoneBanner.tsx";
 import PageTransition from "./parts/PageTransition.tsx";
 import ShellSidebar from "./parts/ShellSidebar.tsx";
 import { LayoutContext } from "./utils/useLayout.ts";
@@ -265,6 +267,10 @@ export default function MainAppProvider({ children, forceCollapsed = false, nav 
 							<m.div style={{ x: width, width: mainWidth }} className="pointer-events-none absolute inset-y-0 left-0 z-30 overflow-hidden">
 								<ModeTide target={tideTarget} waveId={tideWave} />
 							</m.div>
+							<div className="pointer-events-none absolute inset-0 z-40">
+								<WhenDoneBanner />
+								<ClipboardMagnetOffer />
+							</div>
 						</div>
 					</CollapseMotionContext.Provider>
 				</LayoutContext.Provider>

@@ -153,7 +153,7 @@ Per-source values (`use`, `lang`, `quality`, `groups`, `nsfw`, `rate`, `pin`) li
 | `sources_match_titles` | `{ mode: Mode; from: string; to: string }` | `{ seriesId: number; found: boolean }[]` |
 | `sources_export` | `{}` | `Exported` |
 | `sources_import_read` | `{ text: string }` | `ImportRead` |
-| `sources_import_apply` | `{ data: Exported; pick: string[]; replace: boolean }` | `{ added: number; updated: number }` |
+| `sources_import_apply` | `{ data: Exported; pick: string[]; replace: boolean }` | `{ added: number; updated: number; skipped: number }` |
 | `repos_preview` | `{ url: string }` | `RepoPreview` (`ok: false` with a plain `error`, or the name, host, signed, key fingerprint, sources by mode/language/18+, hosts, WASM extensions) |
 | `repos_add` | `{ url: string; trustKey: boolean }` | `Repo` |
 | `repos_set_auto_update` | `{ url: string; auto: boolean }` | `Repo` |

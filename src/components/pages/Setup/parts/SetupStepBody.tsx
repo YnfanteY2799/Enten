@@ -1,45 +1,41 @@
-import WelcomeStep from "@/components/pages/Setup/steps/WelcomeStep.tsx";
-import ModeStep from "@/components/pages/Setup/steps/ModeStep.tsx";
-import FoldersStep from "@/components/pages/Setup/steps/FoldersStep.tsx";
-import LookStep from "@/components/pages/Setup/steps/LookStep.tsx";
-import LockStep from "@/components/pages/Setup/steps/LockStep.tsx";
-import SourcesStep from "@/components/pages/Setup/steps/SourcesStep.tsx";
 import WatchingSafetyStep from "@/components/pages/Setup/steps/WatchingSafetyStep.tsx";
+import WelcomeStep from "@/components/pages/Setup/steps/WelcomeStep.tsx";
+import FoldersStep from "@/components/pages/Setup/steps/FoldersStep.tsx";
+import SourcesStep from "@/components/pages/Setup/steps/SourcesStep.tsx";
 import ScreensStep from "@/components/pages/Setup/steps/ScreensStep.tsx";
 import ReadyStep from "@/components/pages/Setup/steps/ReadyStep.tsx";
+import ModeStep from "@/components/pages/Setup/steps/ModeStep.tsx";
+import LookStep from "@/components/pages/Setup/steps/LookStep.tsx";
+import LockStep from "@/components/pages/Setup/steps/LockStep.tsx";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import {
+	SETUP_STEP_COUNT,
 	SETUP_READY_STEP,
 	SETUP_SCREENS_STEP,
 	SETUP_SOURCES_STEP,
-	SETUP_STEP_COUNT,
 	SETUP_WATCHING_STEP,
 	type SetupSourcesChoice,
 } from "@/components/pages/Setup/utils/setup.ts";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
+
 import type { ReactNode } from "react";
 
 type SetupStepBodyProps = {
-	step: number;
-	sourcesChoice: SetupSourcesChoice | undefined;
-	onRestored: () => void;
-	onImportList: () => void;
 	onRegisterFoldersCommit: (commit: () => void) => void;
+	sourcesChoice: SetupSourcesChoice | undefined;
 	onLockReadyChange: (ready: boolean) => void;
 	onJump: (step: number) => void;
+	onImportList: () => void;
+	onRestored: () => void;
+	step: number;
 };
 
 /**
  * Renders the active Setup step card body for the current step index.
  */
-export default function SetupStepBody({
-	step,
-	sourcesChoice,
-	onRestored,
-	onImportList,
-	onRegisterFoldersCommit,
-	onLockReadyChange,
-	onJump,
-}: SetupStepBodyProps): ReactNode {
+export default function SetupStepBody(props: SetupStepBodyProps): ReactNode {
+	// Props
+	const { step, sourcesChoice, onRestored, onImportList, onRegisterFoldersCommit, onLockReadyChange, onJump } = props;
+
 	// Hooks
 	const t = useT();
 
@@ -65,9 +61,7 @@ export default function SetupStepBody({
 		default:
 			return (
 				<>
-					<p className="font-heading text-2xl font-semibold tracking-tight">
-						{t("setup.stubTitle", { step: step + 1, count: SETUP_STEP_COUNT })}
-					</p>
+					<p className="font-heading text-2xl font-semibold tracking-tight">{t("setup.stubTitle", { step: step + 1, count: SETUP_STEP_COUNT })}</p>
 					<p className="mt-2 text-sm leading-relaxed text-muted-foreground">{t("setup.stubHint")}</p>
 				</>
 			);

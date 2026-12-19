@@ -1,15 +1,10 @@
-import { cn } from "@/utils/functions/helpers.ts";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
-
 import { AUTO_LOCK_OPTIONS, type AutoLock } from "../utils/securitySettings.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { cn } from "@/utils/functions/helpers.ts";
 
 import type { ReactNode } from "react";
 
-type SecurityIdleCardsProps = {
-	value: AutoLock;
-	disabled?: boolean;
-	onChange: (value: AutoLock) => void;
-};
+type SecurityIdleCardsProps = { value: AutoLock; disabled?: boolean; onChange: (value: AutoLock) => void };
 
 /**
  * Idle auto-lock picker — two-column cards matching RC-16 Security.
@@ -44,11 +39,11 @@ export default function SecurityIdleCards({ value, disabled = false, onChange }:
 					>
 						<input
 							type="radio"
-							name="security-auto-lock"
-							value={option.value}
 							checked={selected}
 							disabled={disabled}
 							className="sr-only"
+							value={option.value}
+							name="security-auto-lock"
 							onChange={(): void => onChange(option.value)}
 						/>
 						<span className="font-heading text-[15px] leading-snug font-bold tracking-[-0.015em]">{t(option.titleKey)}</span>

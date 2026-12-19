@@ -69,6 +69,28 @@ pub struct SearchHit {
     pub source_id: String,
     pub also_on: Vec<String>,
     pub source_count: u32,
+    /// From the source's own preferences (F86). Higher sorts first, before trust and seeders.
+    #[serde(default)]
+    pub rank: i32,
+}
+
+/// Who asks: a source can be set to answer only one of them (`SourcePrefs::use_for`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SearchUse {
+    /// The user searches.
+    Search,
+    /// The app picks a release by itself.
+    Auto,
+}
+
+impl SearchUse {
+    pub fn accepts(self, use_for: &str) -> bool {
+        match use_for {
+            "search" => self == SearchUse::Search,
+            "auto" => self == SearchUse::Auto,
+            _ => true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -126,6 +148,239 @@ pub struct TestResult {
     pub latency_ms: u32,
     pub capabilities: Vec<String>,
     pub note: Option<String>,
+}
+
+/// One `sources_check` / `enten:source-health` row (F83).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceCheckResult {
+    pub id: String,
+    pub ok: bool,
+    pub latency_ms: Option<u32>,
+    pub error: Option<String>,
+}
+
+/// `sources_health` spark payload: up to 24 heights (0 = no answer), newest last.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceHealthSnapshot {
+    pub id: String,
+    pub history: Vec<f64>,
+    pub last_error: Option<String>,
+    pub checked_at: i64,
+    /// Real checks in the ring (padding zeros are not counted).
+    #[serde(default)]
+    pub check_count: u32,
+    /// ok ÷ check_count, 0…100.
+    #[serde(default)]
+    pub answered_pct: u32,
+    /// Median latency of ok checks; null when none answered.
+    #[serde(default)]
+    pub median_ms: Option<u32>,
+    /// Latency of the newest check when it answered.
+    #[serde(default)]
+    pub last_latency_ms: Option<u32>,
+    #[serde(default)]
+    pub last_ok: bool,
+}
+
+/// F86 per-source sheet prefs (`source_prefs` + a couple of `settings_json` keys).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourcePrefs {
+    pub pin: bool,
+    /// `both` | `search` | `auto`
+    pub use_for: String,
+    /// `any` | `en` | `es` | `ja`
+    pub lang: String,
+    pub quality: String,
+    pub groups: Vec<String>,
+    pub allow_nsfw: bool,
+    pub rate_rps: Option<u32>,
+    pub trusted_only: bool,
+    pub min_seeders: u32,
+}
+
+impl Default for SourcePrefs {
+    fn default() -> Self {
+        Self {
+            pin: false,
+            use_for: "both".into(),
+            lang: "any".into(),
+            quality: "any".into(),
+            groups: Vec::new(),
+            allow_nsfw: false,
+            rate_rps: None,
+            trusted_only: false,
+            min_seeders: 0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrySearchItem {
+    pub name: String,
+    pub group: String,
+    pub quality: String,
+    pub size: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrySearchResult {
+    pub ok: bool,
+    pub ms: u32,
+    pub total: u32,
+    pub items: Vec<TrySearchItem>,
+    pub error: Option<String>,
+}
+
+/// F85 Look-before-you-trust preview (`repos_preview`). Always `ok: true` on success; errors via `IpcError`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoPreview {
+    pub name: String,
+    pub host: String,
+    pub url: String,
+    pub signed: bool,
+    pub fingerprint: Option<String>,
+    pub already_added: bool,
+    pub by_mode: RepoPreviewModes,
+    pub by_lang: Vec<RepoPreviewLang>,
+    pub nsfw_count: u32,
+    pub hosts: Vec<String>,
+    pub wasm_count: u32,
+    pub sample_names: Vec<String>,
+    pub plugin_count: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoPreviewModes {
+    pub anime: u32,
+    pub manga: u32,
+    pub both: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoPreviewLang {
+    pub lang: String,
+    pub count: u32,
+}
+
+/// F88 share payload (`enten-sources` v1). Never includes secrets.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportedSources {
+    pub format: String,
+    pub version: u32,
+    pub exported: String,
+    pub repos: Vec<ExportedRepo>,
+    pub sources: Vec<ExportedSource>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportedRepo {
+    pub url: String,
+    pub name: String,
+    pub signed: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportedSource {
+    pub id: String,
+    pub name: String,
+    pub mode: String,
+    #[serde(rename = "type")]
+    pub type_: String,
+    pub lang: String,
+    pub url: Option<String>,
+    pub repo: Option<String>,
+    pub version: Option<String>,
+    pub order: i64,
+    pub enabled: bool,
+    pub pinned: bool,
+    pub prefs: ExportedPrefs,
+    #[serde(default)]
+    pub categories: Vec<String>,
+    pub trusted_only: bool,
+    pub min_seeders: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportedPrefs {
+    #[serde(rename = "use")]
+    pub use_for: String,
+    pub lang: String,
+    pub quality: String,
+    pub groups: Vec<String>,
+    pub rate: Option<u32>,
+}
+
+/// F88 import preview (`sources_import_read`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportRead {
+    pub data: ExportedSources,
+    pub new_sources: u32,
+    pub existing_sources: u32,
+    pub new_repos: u32,
+    pub skipped_secrets: u32,
+    pub sources: Vec<ImportSourceRow>,
+    pub repos: Vec<ImportRepoRow>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportSourceRow {
+    pub id: String,
+    pub name: String,
+    pub mode: String,
+    #[serde(rename = "type")]
+    pub type_: String,
+    pub lang: String,
+    pub already_here: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportRepoRow {
+    pub url: String,
+    pub name: String,
+    pub already_here: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportApplyResult {
+    pub added: u32,
+    pub updated: u32,
+    /// Picked rows that could not be created here: they need their repository or a manifest.
+    pub skipped: u32,
+}
+
+/// One catalogue row for the Available tab (F85).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AvailablePlugin {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub mode: String,
+    pub lang: String,
+    #[serde(rename = "type")]
+    pub type_: String,
+    pub nsfw: bool,
+    pub repo_url: String,
+    pub repo_name: String,
+    pub installed: bool,
+    pub installed_version: Option<String>,
+    pub deprecated: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

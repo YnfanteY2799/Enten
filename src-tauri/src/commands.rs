@@ -1,20 +1,26 @@
 use std::path::PathBuf;
 
-use serde_json::{Value, json};
+use serde_json::Value;
 use tauri::{AppHandle, Manager, State};
 
 use crate::backup::{self, ExportResult, ImportResult};
 use crate::db::Db;
 use crate::engine::{
     Blocklist, BlocklistStats, DiskStatus, GuardStatus, IntakeItem, NetInterface, PowerStatus,
-    ProxyTestResult, Torrent, TorrentEngine, TorrentMetadata,
+    ProxyTestResult, QbDetect, QbImportResult, QbItem, StalledOffer, Torrent, TorrentEngine,
+    TorrentMetadata, qb_detect_backup, qb_resolve_backup, qb_scan_backup,
 };
 use crate::error::IpcError;
+use crate::home::{self, HomeBlock, HomeBlockPayload};
 use crate::lock::LockService;
 use crate::parse::{self, ParsedRelease};
 use crate::safety::{self, ReleaseHints, SafetyEvent, SafetyReport};
-use crate::settings::{BlocklistSourceKind, BlocklistsSettings, Mode, Settings, SettingsStore};
-use crate::sources::{Repo, SearchFilters, SearchHandle, Source, SourceEngine, TestResult};
+use crate::settings::{BlocklistEntry, BlocklistSourceKind, Mode, Settings, SettingsStore};
+use crate::sources::{
+    AvailablePlugin, ExportedSources, ImportApplyResult, ImportRead, Repo, RepoPreview,
+    SearchFilters, SearchHandle, Source, SourceCheckResult, SourceEngine, SourceHealthSnapshot,
+    SourcePrefs, TestResult, TrySearchResult,
+};
 
 #[tauri::command]
 pub async fn settings_get(store: State<'_, SettingsStore>) -> Result<Settings, IpcError> {
@@ -35,14 +41,18 @@ pub async fn settings_set(
     let touches_downloads = patch.get("downloads").is_some();
     let touches_network = patch.get("network").is_some();
     let touches_power = patch.get("power").is_some();
+    let touches_desktop = patch.get("desktop").is_some();
+    let touches_player = patch.get("player").is_some();
     let settings = store.set(patch).await?;
     // F3: restart the drop folder / re-sync handlers when intake settings change.
     if touches_intake {
         engine.apply_intake_settings(&app, &db, &settings);
     }
     // Downloads and network feed the session (limits, bind, proxy, merged blocklist).
+    // The patch is already saved, so a session that cannot open must not skip the steps below.
+    let mut session = Ok(());
     if touches_downloads || touches_network {
-        engine.apply_settings(Some(&app), &db, &settings).await?;
+        session = engine.apply_settings(Some(&app), &db, &settings).await;
         // F93: a changed bind interface or kill switch takes effect now, not on the next 1 s poll.
         engine.guard_step(Some(&app), &db, &settings).await;
     }
@@ -55,7 +65,13 @@ pub async fn settings_set(
     if touches_power {
         engine.power_step(Some(&app), &db, &settings).await;
     }
-    Ok(settings)
+    if touches_desktop || touches_intake || touches_player {
+        crate::desktop::apply_settings_side_effects(&app, &settings);
+    }
+    if let Some(desktop) = app.try_state::<crate::desktop::DesktopService>() {
+        desktop.sync_prefs(&settings);
+    }
+    session.map(|()| settings)
 }
 
 #[tauri::command]
@@ -71,18 +87,56 @@ pub async fn net_guard_status(
     Ok(engine.guard_status(&store.get().await?.downloads).await)
 }
 
-/// Writes the lists back into settings and reloads the merged file into the session.
-async fn save_blocklists(
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NetCheckStarted {
+    pub handle: String,
+}
+
+/// Starts a passive connection check. Steps arrive on `enten:net-check`.
+#[tauri::command]
+pub async fn net_check_run(
+    app: AppHandle,
+    store: State<'_, SettingsStore>,
+    engine: State<'_, TorrentEngine>,
+) -> Result<NetCheckStarted, IpcError> {
+    let settings = store.get().await?;
+    let handle = uuid::Uuid::new_v4().to_string();
+    let started = handle.clone();
+    let engine = engine.inner().clone();
+    tauri::async_runtime::spawn(async move {
+        engine.run_net_check(&app, &settings, &started).await;
+    });
+    Ok(NetCheckStarted { handle })
+}
+
+/// Edits the installed lists and reloads the merged file into the session.
+async fn edit_blocklists(
     store: &SettingsStore,
     engine: &TorrentEngine,
     db: &Db,
-    lists: &BlocklistsSettings,
+    change: impl FnOnce(&mut Vec<BlocklistEntry>) -> Result<(), IpcError>,
 ) -> Result<Settings, IpcError> {
-    let settings = store
-        .set(json!({ "network": { "blocklists": lists } }))
-        .await?;
+    let (_guard, settings) = engine.blocklists().edit(store, change).await?;
     engine.reload_blocklists(db, &settings).await?;
     Ok(settings)
+}
+
+fn no_blocklist(id: &str) -> IpcError {
+    IpcError::new("not_found", format!("blocklist `{id}` not found"))
+}
+
+fn installed_blocklist(
+    engine: &TorrentEngine,
+    settings: &Settings,
+    id: &str,
+) -> Result<Blocklist, IpcError> {
+    engine
+        .blocklists()
+        .list(&settings.network.blocklists)
+        .into_iter()
+        .find(|list| list.id == id)
+        .ok_or_else(|| no_blocklist(id))
 }
 
 #[tauri::command]
@@ -105,10 +159,19 @@ pub async fn blocklist_add(
     kind: BlocklistSourceKind,
 ) -> Result<Blocklist, IpcError> {
     lock.require_unlocked()?;
-    let mut lists = store.get().await?.network.blocklists;
-    let added = engine.blocklists().add(&mut lists, src, kind).await?;
-    save_blocklists(&store, &engine, &db, &lists).await?;
-    Ok(added)
+    let settings = store.get().await?;
+    let proxy_url = TorrentEngine::http_proxy_url(&settings).await;
+    let entry = engine
+        .blocklists()
+        .fetch_new(src, kind, proxy_url.as_deref())
+        .await?;
+    let id = entry.id.clone();
+    let settings = edit_blocklists(&store, &engine, &db, |lists| {
+        lists.push(entry);
+        Ok(())
+    })
+    .await?;
+    installed_blocklist(&engine, &settings, &id)
 }
 
 #[tauri::command]
@@ -120,9 +183,16 @@ pub async fn blocklist_remove(
     id: String,
 ) -> Result<OkTrue, IpcError> {
     lock.require_unlocked()?;
-    let mut lists = store.get().await?.network.blocklists;
-    engine.blocklists().remove(&mut lists, &id)?;
-    save_blocklists(&store, &engine, &db, &lists).await?;
+    edit_blocklists(&store, &engine, &db, |lists| {
+        let before = lists.len();
+        lists.retain(|list| list.id != id);
+        if lists.len() == before {
+            return Err(no_blocklist(&id));
+        }
+        Ok(())
+    })
+    .await?;
+    engine.blocklists().forget(&id);
     Ok(OkTrue { ok: true })
 }
 
@@ -136,15 +206,16 @@ pub async fn blocklist_toggle(
     enabled: bool,
 ) -> Result<Blocklist, IpcError> {
     lock.require_unlocked()?;
-    let mut lists = store.get().await?.network.blocklists;
-    engine.blocklists().toggle(&mut lists, &id, enabled)?;
-    let settings = save_blocklists(&store, &engine, &db, &lists).await?;
-    engine
-        .blocklists()
-        .list(&settings.network.blocklists)
-        .into_iter()
-        .find(|list| list.id == id)
-        .ok_or_else(|| IpcError::new("not_found", format!("blocklist `{id}` not found")))
+    let settings = edit_blocklists(&store, &engine, &db, |lists| {
+        let entry = lists
+            .iter_mut()
+            .find(|list| list.id == id)
+            .ok_or_else(|| no_blocklist(&id))?;
+        entry.enabled = enabled;
+        Ok(())
+    })
+    .await?;
+    installed_blocklist(&engine, &settings, &id)
 }
 
 /// Re-fetches one list (or all with no `id`). A failed fetch keeps the cached copy.
@@ -158,10 +229,18 @@ pub async fn blocklist_refresh(
 ) -> Result<Vec<Blocklist>, IpcError> {
     lock.require_unlocked()?;
     let settings = store.get().await?;
+    let proxy_url = TorrentEngine::http_proxy_url(&settings).await;
     engine
         .blocklists()
-        .refresh(&settings.network.blocklists, id.as_deref())
+        .refresh(
+            &settings.network.blocklists,
+            id.as_deref(),
+            proxy_url.as_deref(),
+        )
         .await?;
+    // A list can be added, removed or turned off during the download.
+    let _guard = engine.blocklists().lock_edits().await;
+    let settings = store.get().await?;
     engine.reload_blocklists(&db, &settings).await?;
     Ok(engine.blocklists().list(&settings.network.blocklists))
 }
@@ -252,6 +331,17 @@ pub async fn repos_list(
 }
 
 #[tauri::command]
+pub async fn repos_preview(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
+    url: String,
+) -> Result<RepoPreview, IpcError> {
+    lock.require_unlocked()?;
+    engine.preview_remote_repo(&db, &url).await
+}
+
+#[tauri::command]
 pub async fn repos_add(
     db: State<'_, Db>,
     engine: State<'_, SourceEngine>,
@@ -266,6 +356,40 @@ pub async fn repos_add(
         return engine.add_local_repo(&db, &url, confirm).await;
     }
     engine.add_remote_repo(&db, &url, confirm).await
+}
+
+#[tauri::command]
+pub async fn sources_export(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
+) -> Result<ExportedSources, IpcError> {
+    lock.require_unlocked()?;
+    engine.export_sources(&db).await
+}
+
+#[tauri::command]
+pub async fn sources_import_read(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
+    text: String,
+) -> Result<ImportRead, IpcError> {
+    lock.require_unlocked()?;
+    engine.import_sources_read(&db, &text).await
+}
+
+#[tauri::command]
+pub async fn sources_import_apply(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
+    data: ExportedSources,
+    pick: Vec<String>,
+    replace: bool,
+) -> Result<ImportApplyResult, IpcError> {
+    lock.require_unlocked()?;
+    engine.import_sources_apply(&db, data, pick, replace).await
 }
 
 #[tauri::command]
@@ -305,6 +429,7 @@ pub async fn sources_list(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn sources_add_feed(
     db: State<'_, Db>,
     engine: State<'_, SourceEngine>,
@@ -313,9 +438,12 @@ pub async fn sources_add_feed(
     r#type: String,
     api_key: Option<String>,
     mode: Mode,
+    name: Option<String>,
 ) -> Result<Source, IpcError> {
     lock.require_unlocked()?;
-    engine.add_feed(&db, &url, &r#type, api_key, mode).await
+    engine
+        .add_feed(&db, &url, &r#type, api_key, mode, name)
+        .await
 }
 
 #[tauri::command]
@@ -382,6 +510,95 @@ pub async fn sources_test(
         details: None,
     })?;
     engine.test_url(&url, &type_, api_key).await
+}
+
+fn sources_timeout_sec(settings: &Settings) -> u32 {
+    settings
+        .sources
+        .get("timeout")
+        .and_then(|v| v.as_u64())
+        .map(|n| n as u32)
+        .unwrap_or(8)
+        .clamp(2, 30)
+}
+
+#[tauri::command]
+pub async fn sources_check(
+    app: AppHandle,
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    store: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    ids: Vec<String>,
+    timeout_sec: Option<u32>,
+) -> Result<Vec<SourceCheckResult>, IpcError> {
+    lock.require_unlocked()?;
+    let timeout = match timeout_sec {
+        Some(n) => n.clamp(2, 30),
+        None => sources_timeout_sec(&store.get().await?),
+    };
+    engine.check_sources(Some(&app), &db, &ids, timeout).await
+}
+
+#[tauri::command]
+pub async fn sources_health(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<Vec<SourceHealthSnapshot>, IpcError> {
+    lock.require_unlocked()?;
+    engine.health_snapshots(&db, mode).await
+}
+
+#[tauri::command]
+pub async fn sources_get_prefs(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
+    id: String,
+) -> Result<SourcePrefs, IpcError> {
+    lock.require_unlocked()?;
+    engine.get_prefs(&db, &id).await
+}
+
+#[tauri::command]
+pub async fn sources_set_prefs(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
+    id: String,
+    prefs: SourcePrefs,
+) -> Result<SourcePrefs, IpcError> {
+    lock.require_unlocked()?;
+    engine.set_prefs(&db, &id, prefs).await
+}
+
+#[tauri::command]
+pub async fn sources_try_search(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    store: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    id: String,
+    query: String,
+) -> Result<TrySearchResult, IpcError> {
+    lock.require_unlocked()?;
+    let timeout = sources_timeout_sec(&store.get().await?);
+    engine.try_search(&db, &id, &query, timeout).await
+}
+
+#[tauri::command]
+pub async fn sources_available(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    store: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<Vec<AvailablePlugin>, IpcError> {
+    lock.require_unlocked()?;
+    let hide18 = store.get().await?.hide18();
+    engine.list_available(&db, mode, hide18).await
 }
 
 #[tauri::command]
@@ -452,6 +669,7 @@ pub async fn sources_update_settings(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn search_query(
     app: AppHandle,
     db: State<'_, Db>,
@@ -589,6 +807,129 @@ pub async fn torrent_reorder(
     engine.reorder(Some(&app), &db, ids).await
 }
 
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PauseAllStatus {
+    pub paused: bool,
+}
+
+#[tauri::command]
+pub async fn downloads_pause_all(
+    app: AppHandle,
+    db: State<'_, Db>,
+    engine: State<'_, TorrentEngine>,
+    lock: State<'_, LockService>,
+) -> Result<PauseAllStatus, IpcError> {
+    lock.require_unlocked()?;
+    engine.pause_all(Some(&app), &db).await?;
+    Ok(PauseAllStatus {
+        paused: engine.pause_all_status(),
+    })
+}
+
+#[tauri::command]
+pub async fn downloads_resume_all(
+    app: AppHandle,
+    db: State<'_, Db>,
+    engine: State<'_, TorrentEngine>,
+    settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+) -> Result<PauseAllStatus, IpcError> {
+    lock.require_unlocked()?;
+    let max_active = settings.get().await?.downloads.max_active.get();
+    engine.resume_all(Some(&app), &db, max_active).await?;
+    Ok(PauseAllStatus {
+        paused: engine.pause_all_status(),
+    })
+}
+
+#[tauri::command]
+pub async fn stalled_list(
+    engine: State<'_, TorrentEngine>,
+    lock: State<'_, LockService>,
+) -> Result<Vec<StalledOffer>, IpcError> {
+    lock.require_unlocked()?;
+    Ok(engine.stalled_list().await)
+}
+
+#[tauri::command]
+pub async fn stalled_keep(
+    engine: State<'_, TorrentEngine>,
+    lock: State<'_, LockService>,
+    torrent_id: i64,
+) -> Result<OkTrue, IpcError> {
+    lock.require_unlocked()?;
+    engine.stalled_keep(torrent_id).await?;
+    Ok(OkTrue { ok: true })
+}
+
+#[tauri::command]
+pub async fn qb_detect(lock: State<'_, LockService>) -> Result<QbDetect, IpcError> {
+    lock.require_unlocked()?;
+    Ok(qb_detect_backup())
+}
+
+#[tauri::command]
+pub async fn qb_scan(
+    lock: State<'_, LockService>,
+    path: Option<String>,
+) -> Result<Vec<QbItem>, IpcError> {
+    lock.require_unlocked()?;
+    let backup = qb_resolve_backup(path.as_deref())?;
+    qb_scan_backup(&backup)
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn qb_import(
+    app: AppHandle,
+    db: State<'_, Db>,
+    engine: State<'_, TorrentEngine>,
+    settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    infohashes: Vec<String>,
+    keep_seeding: bool,
+    match_library: bool,
+    path: Option<String>,
+) -> Result<QbImportResult, IpcError> {
+    lock.require_unlocked()?;
+    let settings = settings.get().await?;
+    engine
+        .import_existing(
+            &app,
+            &db,
+            &settings,
+            infohashes,
+            keep_seeding,
+            match_library,
+            path.as_deref(),
+        )
+        .await
+}
+
+#[tauri::command]
+pub async fn stalled_swap(
+    app: AppHandle,
+    db: State<'_, Db>,
+    engine: State<'_, TorrentEngine>,
+    lock: State<'_, LockService>,
+    torrent_id: i64,
+) -> Result<Torrent, IpcError> {
+    lock.require_unlocked()?;
+    engine.stalled_swap(&app, &db, torrent_id).await
+}
+
+#[tauri::command]
+pub async fn downloads_pause_all_status(
+    engine: State<'_, TorrentEngine>,
+    lock: State<'_, LockService>,
+) -> Result<PauseAllStatus, IpcError> {
+    lock.require_unlocked()?;
+    Ok(PauseAllStatus {
+        paused: engine.pause_all_status(),
+    })
+}
+
 #[tauri::command]
 pub async fn torrent_set_files(
     app: AppHandle,
@@ -676,6 +1017,49 @@ pub async fn safety_events(
 ) -> Result<Vec<SafetyEvent>, IpcError> {
     lock.require_unlocked()?;
     safety::list_events(&db, torrent_id, limit.unwrap_or(100)).await
+}
+
+#[tauri::command]
+pub async fn home_list_blocks(
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<Vec<HomeBlock>, IpcError> {
+    lock.require_unlocked()?;
+    home::list_blocks(&db, mode).await
+}
+
+#[tauri::command]
+pub async fn home_save_layout(
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    blocks: Vec<HomeBlock>,
+) -> Result<Vec<HomeBlock>, IpcError> {
+    lock.require_unlocked()?;
+    home::save_layout(&db, mode, blocks).await
+}
+
+#[tauri::command]
+pub async fn home_reset_layout(
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<Vec<HomeBlock>, IpcError> {
+    lock.require_unlocked()?;
+    home::reset_layout(&db, mode).await
+}
+
+#[tauri::command]
+pub async fn home_block_data(
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    block_id: String,
+    refresh: Option<bool>,
+) -> Result<HomeBlockPayload, IpcError> {
+    lock.require_unlocked()?;
+    home::block_data(&db, mode, block_id, refresh.unwrap_or(false)).await
 }
 
 #[derive(serde::Serialize)]

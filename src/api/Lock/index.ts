@@ -1,19 +1,17 @@
 import { invoke } from "@tauri-apps/api/core";
 
+export type LockStatus = { enabled: boolean; locked: boolean; waitS: number; flags: LockFlags };
+export type OsVerifyResult = { ok: boolean; reason?: string };
 export type AutoLock = "30s" | "1" | "5" | "15" | "never";
 
 export type LockFlags = {
+	passkey: boolean;
 	autoLock: AutoLock;
 	lockOnStart: boolean;
+	secureScreen: boolean;
 	lockOnMinimize: boolean;
 	lockOnSystemLock: boolean;
-	passkey: boolean;
-	secureScreen: boolean;
 };
-
-export type LockStatus = { enabled: boolean; locked: boolean; waitS: number; flags: LockFlags };
-
-export type OsVerifyResult = { ok: boolean; reason?: string };
 
 export function lockStatus(): Promise<LockStatus> {
 	return invoke<LockStatus>("lock_status");

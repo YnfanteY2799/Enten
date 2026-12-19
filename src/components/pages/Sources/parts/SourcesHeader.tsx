@@ -1,20 +1,18 @@
 import Button from "@/components/ui/animated/form/button/index.tsx";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { PlusIcon } from "@phosphor-icons/react";
-import { useT } from "@/utils/i18n/IntlProvider";
 
 import type { ReactNode } from "react";
 
 /**
  * Page title row: eyebrow, "Sources 源" and the Add source action.
  *
- * Trap: Add source opens the add dialog, which is a later block. Until then the button is visual only.
- *
  * @example
  * ```tsx
- * <SourcesHeader mode="anime" />
+ * <SourcesHeader mode="anime" onAdd={() => setAddOpen(true)} />
  * ```
  */
-export default function SourcesHeader({ mode }: { mode: string }): ReactNode {
+export default function SourcesHeader({ mode, onAdd }: { mode: string; onAdd: () => void }): ReactNode {
 	// Hooks
 	const t = useT();
 
@@ -31,8 +29,7 @@ export default function SourcesHeader({ mode }: { mode: string }): ReactNode {
 					</span>
 				</h1>
 			</div>
-			{/* ponytail: placeholder. The add dialog lands in block 9. */}
-			<Button size="lg" className="h-10 shrink-0 rounded-full px-4 text-[13.5px]">
+			<Button size="lg" className="h-10 shrink-0 rounded-full px-4 text-[13.5px]" onClick={onAdd}>
 				<PlusIcon weight="bold" />
 				{t("sources.add")}
 			</Button>

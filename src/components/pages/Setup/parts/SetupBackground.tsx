@@ -7,12 +7,8 @@ import type { SafeArea } from "@/components/ui/animated/backgrounds/asciiEnten/u
 
 import type { ReactNode } from "react";
 
-type SetupBackgroundProps = {
-	/** Card rect as fractions of the viewport — decorations stay clear of it. */
-	safeArea?: SafeArea;
-	paused?: boolean;
-	className?: string;
-};
+/** Card rect as fractions of the viewport — decorations stay clear of it. */
+type SetupBackgroundProps = { safeArea?: SafeArea; paused?: boolean; className?: string };
 
 /**
  * Full-screen night pond behind Setup. Always dark, even when the app base is light —
@@ -33,6 +29,7 @@ export default function SetupBackground({ safeArea = DEFAULT_SAFE, paused = fals
 	return (
 		<div className={cn("pointer-events-none absolute inset-0 z-0 overflow-hidden bg-[#07090e]", className)} aria-hidden>
 			<AsciiSharks
+				backdrop="md"
 				grabbable={true}
 				appColors={false}
 				easterEgg={false}
@@ -45,7 +42,6 @@ export default function SetupBackground({ safeArea = DEFAULT_SAFE, paused = fals
 				variant="progressive"
 				introAnimation={!reduce}
 				paused={paused || reduce}
-				backdrop="md"
 			/>
 		</div>
 	);

@@ -4,9 +4,9 @@ import { CheckIcon, DesktopIcon, MoonIcon, SunIcon } from "@phosphor-icons/react
 import { PALETTE_LABELS, type EntenPalette } from "@/utils/consts/palettes.ts";
 import { applyOledPref, readUiPrefs, writeUiPrefs } from "@/utils/uiPrefs.ts";
 import { writeSetupDraft } from "@/components/pages/Setup/utils/setup.ts";
-import { Switch } from "@/components/ui/animated/form/switch/index.tsx";
 import PaletteSwatches from "@/components/ui/theme/PaletteSwatches.tsx";
 import useResolvedDark from "@/components/ui/theme/useResolvedDark.ts";
+import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { useTheme } from "@/components/providers/ThemeProvider.tsx";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -16,12 +16,7 @@ import { useState, type ReactNode } from "react";
 import type { Icon } from "@phosphor-icons/react";
 import type { Theme } from "@/types/index.ts";
 
-type BaseOption = {
-	value: Theme;
-	labelKey: string;
-	mark: string;
-	Icon: Icon;
-};
+type BaseOption = { value: Theme; labelKey: string; mark: string; Icon: Icon };
 
 const BASE_OPTIONS: ReadonlyArray<BaseOption> = [
 	{ value: "light", labelKey: "setup.look.base.light", mark: "明", Icon: SunIcon },
@@ -169,8 +164,8 @@ export default function LookStep(): ReactNode {
 										{selected && (
 											<m.span
 												key="check"
-												initial={reduce ? false : { opacity: 0, scale: 0.25 }}
 												animate={{ opacity: 1, scale: 1 }}
+												initial={reduce ? false : { opacity: 0, scale: 0.25 }}
 												exit={reduce ? undefined : { opacity: 0, scale: 0.25 }}
 												transition={{ type: "spring", duration: 0.28, bounce: 0 }}
 												className="flex size-4 items-center justify-center rounded-full bg-primary text-primary-foreground"

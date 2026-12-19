@@ -83,13 +83,23 @@ impl LocalWatch {
                     let Ok(manifest) = parse_manifest(&text) else {
                         continue;
                     };
-                    let settings = serde_json::Value::Object(manifest.default_settings());
                     let db2 = db_for_cb.clone();
                     let path_display = p.display().to_string();
                     tauri::async_runtime::spawn(async move {
-                        if let Err(e) =
-                            persist::replace_source_manifest(&db2, &manifest, &text, None, settings)
-                                .await
+                        // A source from a local folder stays linked to it. An edited copy of a
+                        // remote one does not: it would pass for what that repository signed.
+                        let repo = persist::get_source(&db2, &manifest.id)
+                            .await
+                            .ok()
+                            .and_then(|source| source.repo_url)
+                            .filter(|url| !url.starts_with("http"));
+                        if let Err(e) = persist::replace_source_manifest(
+                            &db2,
+                            &manifest,
+                            &text,
+                            repo.as_deref(),
+                        )
+                        .await
                         {
                             warn!(
                                 path = %path_display,

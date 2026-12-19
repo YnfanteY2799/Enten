@@ -1,13 +1,12 @@
 import { ipcErrorMessage, useSettingsSlice, type ProxyKind, type ProxyPrefs, type ProxyTestResult } from "../../utils/netSettings.ts";
-import { proxySetPassword, proxyTest } from "@/api/Network/index.ts";
-import { settingsSet } from "@/api/Settings/index.ts";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
-import { Switch } from "@/components/ui/animated/form/switch/index.tsx";
+import { proxySetPassword, proxyTest } from "@/api/Network/index.ts";
+import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import { useRef, useState, type ReactNode } from "react";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
-
 import SettingGroupTitle from "../SettingGroupTitle.tsx";
+import { useRef, useState, type ReactNode } from "react";
+import { settingsSet } from "@/api/Settings/index.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import NumberStepper from "../NumberStepper.tsx";
 import SettingRow from "../SettingRow.tsx";
 import TextField from "../TextField.tsx";
@@ -30,8 +29,7 @@ const SWITCH_ROWS: Array<{ key: SwitchKey; labelKey: string; hintKey: string; so
 ];
 
 function testHintFor(result: ProxyTestResult, t: ReturnType<typeof useT>): string {
-	if (result.ok) return t("settings.network.proxy.testOk", { ms: result.latencyMs ?? 0 });
-	return result.error?.message || t("settings.network.proxy.testFail");
+	return result.ok ? t("settings.network.proxy.testOk", { ms: result.latencyMs ?? 0 }) : result.error?.message || t("settings.network.proxy.testFail");
 }
 
 /**
@@ -51,8 +49,8 @@ export default function ProxyGroup(): ReactNode {
 
 	// State
 	const [passwordSaved, setPasswordSaved] = useState<boolean>(false);
-	const [testing, setTesting] = useState<boolean>(false);
 	const [result, setResult] = useState<ProxyTestResult | null>(null);
+	const [testing, setTesting] = useState<boolean>(false);
 
 	// Hooks
 	const t = useT();
@@ -90,12 +88,11 @@ export default function ProxyGroup(): ReactNode {
 	return (
 		<>
 			<SettingGroupTitle>{t("settings.network.group.proxy")}</SettingGroupTitle>
-
 			<SettingRow title={t("settings.network.proxy.kind")} hint={t("settings.network.proxy.kindHint")}>
 				<Segmented
-					aria-label={t("settings.network.proxy.kind")}
-					value={proxy.kind}
 					disabled={!ready}
+					value={proxy.kind}
+					aria-label={t("settings.network.proxy.kind")}
 					onValueChange={(next): void => patch({ kind: next })}
 					options={KIND_OPTIONS.map(({ value, labelKey }) => ({ value, label: t(labelKey) }))}
 				/>
@@ -103,23 +100,23 @@ export default function ProxyGroup(): ReactNode {
 
 			<SettingRow title={t("settings.network.proxy.host")}>
 				<TextField
-					ariaLabel={t("settings.network.proxy.host")}
 					disabled={off}
-					placeholder="127.0.0.1"
 					value={proxy.host}
+					placeholder="127.0.0.1"
 					onCommit={(host): void => patch({ host })}
+					ariaLabel={t("settings.network.proxy.host")}
 				/>
 			</SettingRow>
 
 			<SettingRow title={t("settings.network.proxy.port")}>
 				<NumberStepper
-					ariaLabel={t("settings.network.proxy.port")}
-					disabled={off}
 					min={1}
-					max={65535}
 					step={1}
+					max={65535}
+					disabled={off}
 					value={proxy.port}
 					onChange={(port): void => patch({ port })}
+					ariaLabel={t("settings.network.proxy.port")}
 				/>
 			</SettingRow>
 

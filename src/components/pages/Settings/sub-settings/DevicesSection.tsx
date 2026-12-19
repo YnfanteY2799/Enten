@@ -1,16 +1,12 @@
-import { Switch } from "@/components/ui/animated/form/switch/index.tsx";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
-
+import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import SettingGroupTitle from "../parts/SettingGroupTitle.tsx";
 import SettingSection from "../parts/SettingSection.tsx";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import SettingRow from "../parts/SettingRow.tsx";
 
 import type { ReactNode } from "react";
 
-type DevicesSectionProps = {
-	title: string;
-	mark: string;
-};
+type DevicesSectionProps = { title: string; mark: string };
 
 /**
  * Settings → Devices (F92): phone remote and remote engines land later (F41 / F62).

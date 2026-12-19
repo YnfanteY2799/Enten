@@ -9,6 +9,9 @@
     "core:default",
     "dialog:default",
     "opener:default",
-    "notification:default"
+    "notification:default",
+    "autostart:default",
+    "global-shortcut:default",
+    "clipboard-manager:default"
   ]
 }

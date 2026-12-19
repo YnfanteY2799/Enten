@@ -1,12 +1,12 @@
 import { useSettingsSlice, type PowerAction } from "../../utils/netSettings.ts";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
-import { Switch } from "@/components/ui/animated/form/switch/index.tsx";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import type { ReactNode } from "react";
-
+import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import SettingGroupTitle from "../SettingGroupTitle.tsx";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import NumberStepper from "../NumberStepper.tsx";
 import SettingRow from "../SettingRow.tsx";
+
+import type { ReactNode } from "react";
 
 const ACTION_OPTIONS: Array<{ value: PowerAction; labelKey: string }> = [
 	{ value: "none", labelKey: "settings.network.power.action.none" },
@@ -48,9 +48,9 @@ export default function PowerGroup(): ReactNode {
 
 			<SettingRow title={t("settings.network.power.onMetered")} hint={t("settings.network.power.onMeteredHint")}>
 				<Segmented
-					aria-label={t("settings.network.power.onMetered")}
-					value={power.onMetered}
 					disabled={!ready}
+					value={power.onMetered}
+					aria-label={t("settings.network.power.onMetered")}
 					onValueChange={(next): void => patch({ onMetered: next })}
 					options={ACTION_OPTIONS.map(({ value, labelKey }) => ({ value, label: t(labelKey) }))}
 				/>
@@ -58,13 +58,13 @@ export default function PowerGroup(): ReactNode {
 
 			<SettingRow title={t("settings.network.power.throttlePct")} hint={t("settings.network.power.throttlePctHint")}>
 				<NumberStepper
-					ariaLabel={t("settings.network.power.throttlePct")}
 					unit="%"
-					disabled={!ready || !throttling}
 					min={5}
 					max={90}
 					step={5}
 					value={power.throttlePct}
+					disabled={!ready || !throttling}
+					ariaLabel={t("settings.network.power.throttlePct")}
 					onChange={(throttlePct): void => patch({ throttlePct })}
 				/>
 			</SettingRow>

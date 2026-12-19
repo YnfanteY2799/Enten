@@ -41,11 +41,9 @@ pub fn handle_window_event(window: &Window, event: &WindowEvent) {
                 maybe_show_curtain(window.app_handle().clone());
             }
         }
-        WindowEvent::Resized(_) => {
-            if window.is_minimized().unwrap_or(false) {
-                spawn_trigger(window.app_handle().clone(), LockTrigger::Minimize);
-                maybe_show_curtain(window.app_handle().clone());
-            }
+        WindowEvent::Resized(_) if window.is_minimized().unwrap_or(false) => {
+            spawn_trigger(window.app_handle().clone(), LockTrigger::Minimize);
+            maybe_show_curtain(window.app_handle().clone());
         }
         _ => {}
     }

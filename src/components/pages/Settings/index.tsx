@@ -17,6 +17,7 @@ import GeneralSection from "./sub-settings/GeneralSection.tsx";
 import SafetySection from "./sub-settings/SafetySection.tsx";
 import SecuritySection from "./sub-settings/SecuritySection.tsx";
 import DevicesSection from "./sub-settings/DevicesSection.tsx";
+import PlaybackSection from "./sub-settings/PlaybackSection.tsx";
 import SettingsNav from "./parts/SettingsNav.tsx";
 
 /**
@@ -98,7 +99,7 @@ export default function SettingsPage(): ReactNode {
 					<SettingsNav groups={groups} active={group} onSelect={selectGroup} />
 				</div>
 
-				<div className="min-w-0 flex-1">
+				<div className="min-w-0 flex-1 overflow-x-clip">
 					<AnimatePresence mode="wait" custom={directionRef.current} initial={false}>
 						<m.div key={group} role="region" aria-label={title} custom={directionRef.current} variants={variants} initial="enter" animate="center" exit="exit">
 							{group === "general" ? <GeneralSection title={title} mark={mark} /> : null}
@@ -109,7 +110,7 @@ export default function SettingsPage(): ReactNode {
 							{group === "safety" ? <SafetySection title={title} mark={mark} /> : null}
 							{group === "security" ? <SecuritySection title={title} mark={mark} /> : null}
 							{group === "devices" ? <DevicesSection title={title} mark={mark} /> : null}
-							{group === "playback" ? <PlaceholderSection title={title} mark={mark} hintKey="settings.playback.stub" /> : null}
+							{group === "playback" ? <PlaybackSection title={title} mark={mark} /> : null}
 							{group === "reader" ? <PlaceholderSection title={title} mark={mark} hintKey="settings.reader.stub" /> : null}
 							{group === "about" ? <PlaceholderSection title={title} mark={mark} hintKey="settings.about.stub" /> : null}
 						</m.div>

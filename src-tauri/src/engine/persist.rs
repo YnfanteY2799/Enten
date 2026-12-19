@@ -79,6 +79,17 @@ pub async fn insert_files(db: &Db, torrent_id: i64, files: &[MetaFile]) -> Resul
     .map_err(db_err)
 }
 
+/// `torrents.mode` for the row. Search for a stalled swap uses this, not the UI mode.
+pub async fn torrent_mode(db: &Db, id: i64) -> Result<String, IpcError> {
+    let row = sqlx::query("SELECT mode FROM torrents WHERE id = ?1")
+        .bind(id)
+        .fetch_optional(&db.reader)
+        .await
+        .map_err(db_err)?
+        .ok_or_else(|| IpcError::new("not_found", format!("torrent {id} not found")))?;
+    row.try_get("mode").map_err(db_err)
+}
+
 pub async fn get(db: &Db, id: i64) -> Result<Torrent, IpcError> {
     let row = sqlx::query(
         "SELECT id, infohash, name, state, save_path, queue_pos, size_bytes, done_bytes, error, added_at, completed_at \
@@ -134,9 +145,9 @@ pub struct ActiveRef {
 
 /// A torrent SQLite still wants in the librqbit session.
 pub struct SessionSlot {
+    pub id: i64,
     pub infohash: String,
     pub name: String,
-    pub state: TorrentState,
     pub magnet: Option<String>,
     pub save_path: String,
     pub files: Vec<MetaFile>,
@@ -145,7 +156,7 @@ pub struct SessionSlot {
 /// Rows the session should be holding: downloading, queued, paused, or seeding.
 pub async fn session_slots(db: &Db) -> Result<Vec<SessionSlot>, IpcError> {
     let rows = sqlx::query(
-        "SELECT id, infohash, name, state, magnet, save_path FROM torrents \
+        "SELECT id, infohash, name, magnet, save_path FROM torrents \
          WHERE state IN ('downloading','queued','paused','seeding') ORDER BY id ASC",
     )
     .fetch_all(&db.reader)
@@ -159,11 +170,10 @@ pub async fn session_slots(db: &Db) -> Result<Vec<SessionSlot>, IpcError> {
     let mut out = Vec::with_capacity(rows.len());
     for row in rows {
         let id: i64 = row.try_get("id").map_err(db_err)?;
-        let state: String = row.try_get("state").map_err(db_err)?;
         out.push(SessionSlot {
+            id,
             infohash: row.try_get("infohash").map_err(db_err)?,
             name: row.try_get("name").map_err(db_err)?,
-            state: TorrentState::parse(&state)?,
             magnet: row.try_get("magnet").map_err(db_err)?,
             save_path: row.try_get("save_path").map_err(db_err)?,
             files: by_torrent.remove(&id).unwrap_or_default(),
@@ -209,6 +219,18 @@ pub async fn latest_downloading(db: &Db) -> Result<Option<(i64, String)>, IpcErr
     }
 }
 
+/// True when a when-done countdown must wait: metadata, queue, download, or safety scan.
+pub async fn has_busy_queue(db: &Db) -> Result<bool, IpcError> {
+    let row = sqlx::query(
+        "SELECT 1 AS busy FROM torrents \
+         WHERE state IN ('metadata','queued','downloading','scanning') LIMIT 1",
+    )
+    .fetch_optional(&db.reader)
+    .await
+    .map_err(db_err)?;
+    Ok(row.is_some())
+}
+
 /// How many active download slots are in use (seeding does not count).
 pub async fn count_active(db: &Db) -> Result<u32, IpcError> {
     let row = sqlx::query("SELECT COUNT(*) AS n FROM torrents WHERE state = 'downloading'")
@@ -219,13 +241,16 @@ pub async fn count_active(db: &Db) -> Result<u32, IpcError> {
     Ok(n.max(0) as u32)
 }
 
-/// The queued torrent with the lowest `queue_pos` (FIFO + manual order).
-pub async fn next_queued(db: &Db) -> Result<Option<Torrent>, IpcError> {
+/// The queued torrent with the lowest `queue_pos` (FIFO + manual order), leaving out `skip`.
+pub async fn next_queued(db: &Db, skip: &[i64]) -> Result<Option<Torrent>, IpcError> {
+    let skip = serde_json::to_string(skip).map_err(|e| IpcError::new("db", e.to_string()))?;
     let row = sqlx::query(
         "SELECT id, infohash, name, state, save_path, queue_pos, size_bytes, done_bytes, error, added_at, completed_at \
          FROM torrents WHERE state = 'queued' AND COALESCE(error, '') <> 'waiting_space' \
+         AND id NOT IN (SELECT value FROM json_each(?1)) \
          ORDER BY queue_pos ASC, id ASC LIMIT 1",
     )
+    .bind(skip)
     .fetch_optional(&db.reader)
     .await
     .map_err(db_err)?;
@@ -242,7 +267,9 @@ pub async fn next_queued(db: &Db) -> Result<Option<Torrent>, IpcError> {
 /// Queued rows parked by the disk reserve: `(id, bytes still to download)`.
 pub async fn waiting_space(db: &Db) -> Result<Vec<(i64, i64)>, IpcError> {
     let rows = sqlx::query(
-        "SELECT id, COALESCE(size_bytes, 0) - done_bytes AS remaining FROM torrents \
+        "SELECT id, COALESCE((SELECT SUM(f.size_bytes) FROM torrent_files f \
+                              WHERE f.torrent_id = torrents.id AND f.selected = 1), size_bytes, 0) \
+                - done_bytes AS remaining FROM torrents \
          WHERE state = 'queued' AND error = 'waiting_space' ORDER BY queue_pos ASC, id ASC",
     )
     .fetch_all(&db.reader)

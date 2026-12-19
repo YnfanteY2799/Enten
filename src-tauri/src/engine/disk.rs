@@ -123,10 +123,12 @@ pub fn stage_completed(app_data: &Path, infohash: &str) -> Result<(), IpcError> 
     std::fs::rename(&from, &to).map_err(io)
 }
 
-/// Removes a torrent's in-progress / quarantine folder (used when the user deletes files).
-pub fn remove_incomplete(app_data: &Path, infohash: &str) {
+/// Removes every folder the app keeps for a torrent: in progress, quarantined and finished
+/// (used when the user deletes files).
+pub fn remove_files(app_data: &Path, infohash: &str) {
     let _ = std::fs::remove_dir_all(incomplete_dir(app_data, infohash));
     let _ = std::fs::remove_dir_all(quarantine_dir(app_data, infohash));
+    let _ = std::fs::remove_dir_all(completed_root(app_data).join(infohash));
 }
 
 fn io(e: std::io::Error) -> IpcError {

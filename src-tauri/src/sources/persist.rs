@@ -4,7 +4,7 @@ use sqlx::{Row, SqliteConnection};
 
 use super::health;
 use super::manifest::{Manifest, parse_manifest};
-use super::types::{Repo, Source, SourceMode, SourceType};
+use super::types::{Repo, Source, SourceMode, SourcePrefs, SourceType};
 use crate::db::{Db, Priority};
 use crate::error::IpcError;
 use crate::settings::Mode;
@@ -23,7 +23,15 @@ pub async fn list_sources(db: &Db, mode: Option<Mode>) -> Result<Vec<Source>, Ip
     for r in records {
         let id: String = r.try_get("id").map_err(db_err)?;
         let manifest_json: String = r.try_get("manifest_json").map_err(db_err)?;
-        let (_, settings) = seal_stored(db, &id, &manifest_json, stored_settings(&r)?).await?;
+        let settings = match seal_stored(db, &id, &manifest_json, stored_settings(&r)?).await {
+            Ok((_, settings)) => settings,
+            // One source saved by another version must not hide all the others.
+            Err(e) if e.code == "manifest_invalid" => {
+                tracing::warn!(%id, error = %e.message, "leaving out a source with an invalid manifest");
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
         let source = row_to_source(
             &r,
             health::status_for(db, &id).await?,
@@ -87,14 +95,48 @@ pub async fn insert_source(
     get_source(db, &manifest.id).await
 }
 
-/// Update an existing source manifest in place (keeps enabled/priority), or insert if missing.
+/// Settings for a manifest that replaces the installed one: its defaults under what the user
+/// already set. A secret stays only while the manifest asks for no new host, because the
+/// secret goes to whatever host the manifest names.
+async fn carry_settings(db: &Db, manifest: &Manifest) -> Result<serde_json::Value, IpcError> {
+    let mut merged = manifest.default_settings();
+    let row = sqlx::query(
+        "SELECT manifest_json, settings_json FROM sources WHERE id = ?1 AND deleted_at IS NULL",
+    )
+    .bind(&manifest.id)
+    .fetch_optional(&db.reader)
+    .await
+    .map_err(db_err)?;
+    let Some(row) = row else {
+        return Ok(serde_json::Value::Object(merged));
+    };
+    let old_manifest: String = row.try_get("manifest_json").map_err(db_err)?;
+    let old_hosts = parse_manifest(&old_manifest)
+        .map(|old| old.allow_hosts())
+        .unwrap_or_default();
+    let same_hosts = manifest
+        .allow_hosts()
+        .iter()
+        .all(|host| old_hosts.contains(host));
+    if let serde_json::Value::Object(stored) = stored_settings(&row)? {
+        for (key, value) in stored {
+            if same_hosts || !super::secrets::is_secret_value(manifest, &key, &value) {
+                merged.insert(key, value);
+            }
+        }
+    }
+    Ok(serde_json::Value::Object(merged))
+}
+
+/// Update an existing source manifest in place (keeps enabled, priority and the user's
+/// settings), or insert if missing.
 pub async fn replace_source_manifest(
     db: &Db,
     manifest: &Manifest,
     manifest_json: &str,
     repo_url: Option<&str>,
-    settings: serde_json::Value,
 ) -> Result<Source, IpcError> {
+    let settings = carry_settings(db, manifest).await?;
     let settings = super::secrets::seal(manifest, &manifest.id, settings).await?;
     let sha = sha256_hex(manifest_json.as_bytes());
     let now = now_secs();
@@ -229,6 +271,24 @@ pub async fn load_manifest(db: &Db, id: &str) -> Result<(Manifest, serde_json::V
     Ok((manifest, super::secrets::reveal(&sealed).await?))
 }
 
+/// The manifest as a request should use it: with the user's own request rate, when set.
+pub async fn load_for_request(
+    db: &Db,
+    id: &str,
+) -> Result<(Manifest, serde_json::Value), IpcError> {
+    let (mut manifest, settings) = load_manifest(db, id).await?;
+    let rate: Option<Option<i64>> =
+        sqlx::query_scalar("SELECT rate_rps FROM source_prefs WHERE source_id = ?1")
+            .bind(id)
+            .fetch_optional(&db.reader)
+            .await
+            .map_err(db_err)?;
+    if let Some(rate) = rate.flatten() {
+        manifest.limits.rps = rate as f64;
+    }
+    Ok((manifest, settings))
+}
+
 pub async fn set_enabled(db: &Db, id: &str, enabled: bool) -> Result<Source, IpcError> {
     let now = now_secs();
     let en = if enabled { 1i64 } else { 0 };
@@ -301,6 +361,134 @@ pub async fn update_settings(
     let sealed = super::secrets::seal(&manifest, id, settings).await?;
     write_settings_json(db, id, &sealed).await?;
     get_source(db, id).await
+}
+
+pub async fn get_prefs(db: &Db, id: &str) -> Result<SourcePrefs, IpcError> {
+    // Ensure the source exists (and is not soft-deleted).
+    let source = get_source(db, id).await?;
+    let row = sqlx::query(
+        "SELECT pin, use_for, lang, quality, groups_json, allow_nsfw, rate_rps \
+         FROM source_prefs WHERE source_id = ?1",
+    )
+    .bind(id)
+    .fetch_optional(&db.reader)
+    .await
+    .map_err(db_err)?;
+
+    let mut prefs = SourcePrefs::default();
+    if let Some(r) = row {
+        prefs.pin = r.get::<i64, _>("pin") != 0;
+        prefs.use_for = r
+            .try_get::<String, _>("use_for")
+            .unwrap_or_else(|_| "both".into());
+        prefs.lang = r
+            .try_get::<String, _>("lang")
+            .unwrap_or_else(|_| "any".into());
+        prefs.quality = r
+            .try_get::<String, _>("quality")
+            .unwrap_or_else(|_| "any".into());
+        let groups_s: String = r.try_get("groups_json").unwrap_or_else(|_| "[]".into());
+        prefs.groups = serde_json::from_str(&groups_s).unwrap_or_default();
+        prefs.allow_nsfw = r.get::<i64, _>("allow_nsfw") != 0;
+        prefs.rate_rps = r
+            .try_get::<Option<i64>, _>("rate_rps")
+            .ok()
+            .flatten()
+            .map(|n| n as u32);
+    }
+    prefs.trusted_only = source
+        .settings
+        .get("trustedOnly")
+        .or_else(|| source.settings.get("trusted_only"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    prefs.min_seeders = source
+        .settings
+        .get("minSeeders")
+        .or_else(|| source.settings.get("min_seeders"))
+        .and_then(|v| v.as_u64())
+        .unwrap_or(0) as u32;
+    // allow18 in settings stays the live filter; prefer the prefs row when present.
+    if !prefs.allow_nsfw {
+        prefs.allow_nsfw = source
+            .settings
+            .get("allow18")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+    }
+    Ok(prefs)
+}
+
+pub async fn set_prefs(db: &Db, id: &str, prefs: SourcePrefs) -> Result<SourcePrefs, IpcError> {
+    let _ = get_source(db, id).await?;
+    let use_for = match prefs.use_for.as_str() {
+        "search" | "auto" | "both" => prefs.use_for.clone(),
+        _ => "both".into(),
+    };
+    let lang = match prefs.lang.as_str() {
+        "en" | "es" | "ja" | "any" => prefs.lang.clone(),
+        _ => "any".into(),
+    };
+    let quality = if prefs.quality.trim().is_empty() {
+        "any".into()
+    } else {
+        prefs.quality.clone()
+    };
+    let rate = prefs.rate_rps.map(|n| n.clamp(1, 10) as i64);
+    let groups_json = serde_json::to_string(&prefs.groups).unwrap_or_else(|_| "[]".into());
+    let pin = if prefs.pin { 1i64 } else { 0 };
+    let allow = if prefs.allow_nsfw { 1i64 } else { 0 };
+    let sid = id.to_string();
+    let use_o = use_for.clone();
+    let lang_o = lang.clone();
+    let quality_o = quality.clone();
+    let groups_o = groups_json.clone();
+
+    db.write(Priority::User, move |conn| {
+        Box::pin(async move {
+            sqlx::query(
+                "INSERT INTO source_prefs (source_id, pin, use_for, lang, quality, groups_json, allow_nsfw, rate_rps) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) \
+                 ON CONFLICT(source_id) DO UPDATE SET \
+                   pin = excluded.pin, use_for = excluded.use_for, lang = excluded.lang, \
+                   quality = excluded.quality, groups_json = excluded.groups_json, \
+                   allow_nsfw = excluded.allow_nsfw, rate_rps = excluded.rate_rps",
+            )
+            .bind(&sid)
+            .bind(pin)
+            .bind(&use_o)
+            .bind(&lang_o)
+            .bind(&quality_o)
+            .bind(&groups_o)
+            .bind(allow)
+            .bind(rate)
+            .execute(&mut *conn)
+            .await?;
+            Ok(())
+        })
+    })
+    .await
+    .map_err(db_err)?;
+
+    // Keep F33 visibility in sync with the sheet switch.
+    let mut settings = {
+        let (_, s) = load_manifest(db, id).await?;
+        s
+    };
+    if let Some(obj) = settings.as_object_mut() {
+        obj.insert("allow18".into(), serde_json::Value::Bool(prefs.allow_nsfw));
+        obj.insert(
+            "trustedOnly".into(),
+            serde_json::Value::Bool(prefs.trusted_only),
+        );
+        obj.insert(
+            "minSeeders".into(),
+            serde_json::Value::Number(prefs.min_seeders.into()),
+        );
+    }
+    let _ = update_settings(db, id, settings).await?;
+
+    get_prefs(db, id).await
 }
 
 async fn write_settings_json(

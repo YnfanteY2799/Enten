@@ -12,8 +12,9 @@ use crate::error::IpcError;
 
 /// Typed `settings.json`. `deny_unknown_fields` enforces `additionalProperties: false` from `settings.schema.json`.
 /// Sections we do not type yet are kept as JSON objects so round-trips do not drop them.
-/// ponytail: serde checks types, enums and unknown keys. The only range check is `maxActive >= 1` (NonZeroU32).
-/// Ceiling: no other range or pattern checks. Upgrade path: a JSON Schema validator crate.
+/// ponytail: serde checks types, enums and unknown keys. Range checks: `maxActive >= 1`,
+/// `storage.reserveGb` 5–500, `power.throttlePct` 5–90, `downloads.stalledAfterMin` 5–720.
+/// Ceiling: no other pattern checks. Upgrade path: a JSON Schema validator crate.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Settings {
@@ -34,6 +35,8 @@ pub struct Settings {
     pub power: Power,
     #[serde(default)]
     pub storage: Storage,
+    #[serde(default)]
+    pub desktop: Desktop,
     #[serde(default)]
     pub player: Map<String, Value>,
     #[serde(default)]
@@ -85,6 +88,9 @@ pub struct Settings {
     /// F157 / F159.
     #[serde(default)]
     pub favorites: Map<String, Value>,
+    /// F83–F86 — searchMode, checkEvery, timeout, rate, etc. Untyped until the gear sheet lands.
+    #[serde(default)]
+    pub sources: Map<String, Value>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -196,6 +202,25 @@ pub struct Downloads {
     pub seed_action: SeedAction,
     #[serde(default = "default_true")]
     pub seed_private: bool,
+    /// Minutes at 0 seeders with no progress before a download counts as stalled (F95).
+    #[serde(default = "default_stalled_after")]
+    pub stalled_after_min: u32,
+    #[serde(default)]
+    pub stalled_action: StalledAction,
+}
+
+fn default_stalled_after() -> u32 {
+    30
+}
+
+/// What to do once a download has been stalled for `stalled_after_min`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum StalledAction {
+    #[default]
+    Offer,
+    Auto,
+    Off,
 }
 
 fn default_true() -> bool {
@@ -212,20 +237,12 @@ pub enum SeedAction {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[derive(Default)]
 pub struct Network {
     #[serde(default)]
     pub proxy: ProxySettings,
     #[serde(default)]
     pub blocklists: BlocklistsSettings,
-}
-
-impl Default for Network {
-    fn default() -> Self {
-        Self {
-            proxy: ProxySettings::default(),
-            blocklists: BlocklistsSettings::default(),
-        }
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -412,6 +429,82 @@ impl Storage {
     }
 }
 
+/// F97 / F98 / F105 / F107 — tray, when-done, autostart, global shortcuts (M06c).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Desktop {
+    #[serde(default = "default_true")]
+    pub tray: bool,
+    #[serde(default = "default_true")]
+    pub close_to_tray: bool,
+    #[serde(default = "default_true")]
+    pub tray_first_close: bool,
+    #[serde(default)]
+    pub autostart: bool,
+    #[serde(default = "default_true")]
+    pub autostart_tray: bool,
+    #[serde(default)]
+    pub shortcuts: DesktopShortcuts,
+    #[serde(default)]
+    pub when_done: WhenDoneAction,
+    #[serde(default = "default_true")]
+    pub when_done_once: bool,
+}
+
+impl Default for Desktop {
+    fn default() -> Self {
+        Self {
+            tray: true,
+            close_to_tray: true,
+            tray_first_close: true,
+            autostart: false,
+            autostart_tray: true,
+            shortcuts: DesktopShortcuts::default(),
+            when_done: WhenDoneAction::None,
+            when_done_once: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DesktopShortcuts {
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default = "default_shortcut_show")]
+    pub show: String,
+    #[serde(default = "default_shortcut_pause")]
+    pub pause_all: String,
+}
+
+fn default_shortcut_show() -> String {
+    "CommandOrControl+Alt+E".into()
+}
+
+fn default_shortcut_pause() -> String {
+    "CommandOrControl+Alt+P".into()
+}
+
+impl Default for DesktopShortcuts {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            show: default_shortcut_show(),
+            pause_all: default_shortcut_pause(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum WhenDoneAction {
+    #[default]
+    None,
+    Sleep,
+    Shutdown,
+    Quit,
+}
+
 impl Settings {
     /// `security.hide18` — default on (F33 / D-55).
     pub fn hide18(&self) -> bool {
@@ -576,6 +669,7 @@ fn defaults(folders: &Folders) -> Value {
         "network": {},
         "power": {},
         "storage": {},
+        "desktop": {},
         "player": {},
         "reader": {},
         "notifications": {},
@@ -600,7 +694,8 @@ fn defaults(folders: &Folders) -> Value {
         "stats": {},
         "library": {},
         "following": {},
-        "favorites": {}
+        "favorites": {},
+        "sources": {}
     })
 }
 
@@ -613,11 +708,8 @@ fn parse(value: Value) -> Result<Settings, IpcError> {
         return Err(invalid("settings.json schema must be 1"));
     }
     settings.storage.reserve_gb = Storage::clamp_reserve(settings.storage.reserve_gb);
-    if settings.power.throttle_pct < 5 {
-        settings.power.throttle_pct = 5;
-    } else if settings.power.throttle_pct > 90 {
-        settings.power.throttle_pct = 90;
-    }
+    settings.downloads.stalled_after_min = settings.downloads.stalled_after_min.clamp(5, 720);
+    settings.power.throttle_pct = settings.power.throttle_pct.clamp(5, 90);
     Ok(settings)
 }
 

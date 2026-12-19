@@ -53,11 +53,18 @@ export function writeUiPrefs(patch: UiPrefs): void {
 	}
 }
 
-export function syncSettingsPatch(patch: Record<string, unknown>): void {
+/** Same write as {@link syncSettingsPatch}, for callers that need to know when it has settled. Never rejects. */
+export async function saveSettingsPatch(patch: Record<string, unknown>): Promise<void> {
 	if (!isTauriRuntime()) return;
-	void settingsSet(patch).catch(() => {
+	try {
+		await settingsSet(patch);
+	} catch {
 		/* ignore when backend is unavailable */
-	});
+	}
+}
+
+export function syncSettingsPatch(patch: Record<string, unknown>): void {
+	void saveSettingsPatch(patch);
 }
 
 function clampTextScale(value: number | undefined): number {

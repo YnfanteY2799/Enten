@@ -3,12 +3,7 @@ import { cn } from "@/utils/functions/helpers.ts";
 import type { SourceTone } from "../utils/index.ts";
 import type { ReactNode } from "react";
 
-const DOT_CLASS: Record<SourceTone, string> = {
-	ok: "bg-emerald-600",
-	slow: "bg-amber-500",
-	failing: "bg-red-500",
-	off: "bg-foreground/30",
-};
+const DOT_CLASS: Record<SourceTone, string> = { ok: "bg-emerald-600", slow: "bg-amber-500", failing: "bg-red-500", off: "bg-foreground/30" };
 
 /**
  * The little status dot beside a source name.

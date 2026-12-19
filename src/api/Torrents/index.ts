@@ -5,15 +5,111 @@ import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
 /** Engine lifecycle of a torrent (`TorrentState` in `src-tauri/src/engine/types.rs`). */
 export type TorrentState = "metadata" | "queued" | "downloading" | "paused" | "seeding" | "scanning" | "completed" | "error";
 
+export type MetaFile = {
+	index: number;
+	path: string;
+	sizeBytes: number;
+	selected: boolean;
+};
+
+/** Result of `torrent_inspect` (list-only; nothing is written). */
+export type TorrentMetadata = {
+	infohash: string;
+	name: string;
+	totalBytes: number;
+	files: Array<MetaFile>;
+};
+
 /** Row of `torrent_list` (camelCase `Torrent`). */
 export type Torrent = {
 	id: number;
+	infohash: string;
 	name: string;
 	state: TorrentState;
+	savePath: string;
+	queuePos: number | null;
 	sizeBytes: number | null;
 	doneBytes: number;
+	error: string | null;
+	addedAt: number;
+	completedAt: number | null;
+	files: Array<MetaFile>;
+};
+
+/** One row of the 1 Hz `enten:torrent-stats` event. */
+export type TorrentStats = {
+	id: number;
+	state: TorrentState;
+	progressBytes: number;
+	totalBytes: number;
+	uploadedBytes: number;
+	doneFraction: number;
+	downloadBps: number;
+	uploadBps: number;
+	peers: number;
+	seeds: number;
+	etaSecs: number | null;
+	fileProgress: Array<number>;
+};
+
+export type TorrentEventKind = "queued" | "state" | "completed" | "error" | "metadata";
+
+export type TorrentEvent = {
+	id: number;
+	kind: TorrentEventKind;
+	torrent: Torrent;
 };
 
 export function torrentList(mode?: Mode): Promise<Array<Torrent>> {
 	return mode === undefined ? invoke<Array<Torrent>>("torrent_list") : invoke<Array<Torrent>>("torrent_list", { mode });
+}
+
+export function torrentInspect(args: { magnet?: string; torrentPath?: string }): Promise<TorrentMetadata> {
+	return invoke<TorrentMetadata>("torrent_inspect", {
+		magnet: args.magnet ?? null,
+		torrentPath: args.torrentPath ?? null,
+	});
+}
+
+export function torrentAdd(args: { magnet?: string; torrentPath?: string; fileIndexes?: Array<number> }): Promise<Torrent> {
+	return invoke<Torrent>("torrent_add", {
+		magnet: args.magnet ?? null,
+		torrentPath: args.torrentPath ?? null,
+		fileIndexes: args.fileIndexes ?? null,
+	});
+}
+
+export function torrentPause(id: number): Promise<Torrent> {
+	return invoke<Torrent>("torrent_pause", { id });
+}
+
+export function torrentResume(id: number): Promise<Torrent> {
+	return invoke<Torrent>("torrent_resume", { id });
+}
+
+export function torrentRemove(id: number, deleteFiles: boolean): Promise<{ ok: true }> {
+	return invoke<{ ok: true }>("torrent_remove", { id, deleteFiles });
+}
+
+export function torrentReorder(ids: Array<number>): Promise<Array<Torrent>> {
+	return invoke<Array<Torrent>>("torrent_reorder", { ids });
+}
+
+export function torrentSetFiles(id: number, selected: Array<number>): Promise<Torrent> {
+	return invoke<Torrent>("torrent_set_files", { id, selected });
+}
+
+/** `downloads_pause_all` / `downloads_resume_all` / `downloads_pause_all_status`. */
+export type PauseAllStatus = { paused: boolean };
+
+export function downloadsPauseAll(): Promise<PauseAllStatus> {
+	return invoke<PauseAllStatus>("downloads_pause_all");
+}
+
+export function downloadsResumeAll(): Promise<PauseAllStatus> {
+	return invoke<PauseAllStatus>("downloads_resume_all");
+}
+
+export function downloadsPauseAllStatus(): Promise<PauseAllStatus> {
+	return invoke<PauseAllStatus>("downloads_pause_all_status");
 }

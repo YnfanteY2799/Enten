@@ -1,6 +1,6 @@
 import Ink, { type InkColor, type InkHandle } from "@/components/ui/animated/backgrounds/ink/Ink.tsx";
-import { startIdlePaintingLoop, type HomageState } from "./utils/idlePaintings.ts";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { startIdlePaintingLoop, type HomageState } from "./utils/idlePaintings.ts";
 import { resolvePostSplashRoute } from "@/components/pages/Setup/utils/setup.ts";
 import EntenIcon from "@/components/ui/animated/Icons/Brand/EntenIcon.tsx";
 import { useNavigate, useSearchParams } from "react-router";
@@ -28,12 +28,14 @@ function softenInkColor([r, g, b]: InkColor): InkColor {
 function parseCssColor(raw: string): InkColor | null {
 	const value = raw.trim();
 	const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(value);
+
 	if (hex) {
 		const h = hex[1];
 		return h.length === 3
 			? [parseInt(h[0] + h[0], 16) / 255, parseInt(h[1] + h[1], 16) / 255, parseInt(h[2] + h[2], 16) / 255]
 			: [parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255];
 	}
+
 	const rgb = /^rgba?\(\s*(\d+(?:\.\d+)?)\s*[,\s]\s*(\d+(?:\.\d+)?)\s*[,\s]\s*(\d+(?:\.\d+)?)/i.exec(value);
 
 	return rgb ? [Number(rgb[1]) / 255, Number(rgb[2]) / 255, Number(rgb[3]) / 255] : null;
@@ -149,7 +151,15 @@ export default function SplashPage(): ReactNode {
 			className="relative flex min-h-dvh w-full flex-col items-center justify-center overflow-hidden bg-background text-foreground select-none"
 		>
 			<div className="pointer-events-none absolute inset-0" aria-hidden>
-				<Ink ref={inkRef} colors={inkColors} burstOnMount ambientEvery={inkAmbient} dissipation={inkDissipation} />
+				<Ink
+					ref={inkRef}
+					burstOnMount
+					backdrop={0.62}
+					colors={inkColors}
+					ambientEvery={inkAmbient}
+					dissipation={inkDissipation}
+					backdropColor={[0.02, 0.02, 0.03]}
+				/>
 			</div>
 
 			<div className="relative z-10 flex flex-col items-center">
@@ -165,9 +175,9 @@ export default function SplashPage(): ReactNode {
 				</m.h1>
 
 				<m.p
-					className="mt-3 text-xs tracking-[0.22em] text-muted-foreground uppercase"
-					initial={reduce ? { opacity: 1, y: 0 } : { opacity: 0, y: 8 }}
 					animate={{ opacity: 1, y: 0 }}
+					initial={reduce ? { opacity: 1, y: 0 } : { opacity: 0, y: 8 }}
+					className="mt-3 text-xs tracking-[0.22em] text-muted-foreground uppercase"
 					transition={reduce ? { duration: 0 } : { duration: 0.55, ease: EASE_OUT, delay: 1.45 }}
 				>
 					{t("splash.tagline")}

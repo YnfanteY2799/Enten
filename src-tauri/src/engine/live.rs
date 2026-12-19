@@ -6,15 +6,17 @@ use std::net::Ipv6Addr;
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use parking_lot::RwLock;
 
 use librqbit::api::TorrentIdOrHash;
+use librqbit::dht::DhtPersistenceConfig;
 use librqbit::limits::LimitsConfig;
 use librqbit::{
-    AddTorrent, AddTorrentOptions, AddTorrentResponse, ConnectionOptions, ListOnlyResponse,
-    ListenerOptions, ManagedTorrent, Session, SessionOptions, SessionPersistenceConfig,
+    AddTorrent, AddTorrentOptions, AddTorrentResponse, ConnectionOptions, DhtSessionConfig,
+    ListOnlyResponse, ListenerOptions, ManagedTorrent, ManagedTorrentState, Session,
+    SessionOptions, SessionPersistenceConfig,
 };
 
 use super::disk;
@@ -23,6 +25,12 @@ use crate::error::IpcError;
 use crate::settings::Downloads;
 
 type Handle = Arc<ManagedTorrent>;
+
+/// How long a magnet may look for a peer that has the metadata. A dead magnet never finds one.
+const METADATA_TIMEOUT: Duration = Duration::from_secs(90);
+
+/// How often a resumed torrent is looked at while its files are still being checked.
+const CHECK_POLL: Duration = Duration::from_millis(200);
 
 /// Identity of the merged blocklist file. A rewrite with new content changes the key.
 #[derive(Clone, PartialEq, Eq)]
@@ -51,8 +59,6 @@ struct ListenCfg {
     /// socks5 / socks5h URL for peer connections. May hold credentials: never log it.
     proxy_url: Option<String>,
     blocklist: Option<BlocklistKey>,
-    /// False after a restart stop succeeded and the replacement session did not.
-    alive: bool,
 }
 
 impl ListenCfg {
@@ -66,7 +72,6 @@ impl ListenCfg {
                 .filter(|name| !name.is_empty()),
             proxy_url,
             blocklist: blocklist.and_then(BlocklistKey::of),
-            alive: true,
         }
     }
 }
@@ -74,7 +79,10 @@ impl ListenCfg {
 #[derive(Clone)]
 pub struct LiveBackend {
     app_data: PathBuf,
-    sessions: Arc<RwLock<Arc<Session>>>,
+    /// The error is why there is no session: a fixed port in use, a bound adapter that is missing.
+    /// Every call returns it until a retry opens one. Falling back to other listen settings
+    /// instead could send traffic outside the adapter or proxy the user chose.
+    sessions: Arc<RwLock<Result<Arc<Session>, IpcError>>>,
     /// Held across a listen restart so an add cannot land on the session being stopped.
     op: Arc<tokio::sync::Mutex<()>>,
     listen: Arc<parking_lot::Mutex<ListenCfg>>,
@@ -83,28 +91,38 @@ pub struct LiveBackend {
 impl LiveBackend {
     /// Starts a persistent session under `<app_data>/session`, downloading into
     /// `<app_data>/incomplete`. Speed limits, port, UPnP, proxy and blocklist come from settings.
+    /// A session that cannot open leaves the backend closed; see [`Self::is_open`].
     pub async fn new(
         app_data: &Path,
         downloads: &Downloads,
         proxy_url: Option<String>,
         blocklist: Option<&Path>,
-    ) -> Result<Self, IpcError> {
+    ) -> Self {
         let cfg = ListenCfg::new(downloads, proxy_url, blocklist);
-        let session = open_session(app_data, downloads, &cfg).await?;
-        Ok(Self {
+        let session = open_session(app_data, downloads, &cfg).await;
+        if let Err(e) = &session {
+            tracing::warn!(error = %e.message, "torrent session did not open; it will be retried");
+        }
+        Self {
             app_data: app_data.to_path_buf(),
             sessions: Arc::new(RwLock::new(session)),
             op: Arc::new(tokio::sync::Mutex::new(())),
             listen: Arc::new(parking_lot::Mutex::new(cfg)),
-        })
+        }
     }
 
-    fn session(&self) -> Arc<Session> {
+    fn session(&self) -> Result<Arc<Session>, IpcError> {
         self.sessions.read().clone()
     }
 
+    pub fn is_open(&self) -> bool {
+        self.sessions.read().is_ok()
+    }
+
     pub fn set_rate_limits(&self, downloads: &Downloads) {
-        let session = self.session();
+        let Ok(session) = self.session() else {
+            return;
+        };
         session
             .ratelimits
             .set_download_bps(kib_to_bps(downloads.limit_down_kbps));
@@ -139,43 +157,47 @@ impl LiveBackend {
     }
 
     async fn apply_cfg(&self, downloads: &Downloads, next: ListenCfg) -> Result<bool, IpcError> {
-        if *self.listen.lock() == next {
+        if self.is_open() && *self.listen.lock() == next {
             return Ok(false);
         }
         let _op = self.op.lock().await;
-        if *self.listen.lock() == next {
+        if self.is_open() && *self.listen.lock() == next {
             return Ok(false);
         }
-        let old = self.session();
-        old.stop().await;
-        let session = match open_session(&self.app_data, downloads, &next).await {
-            Ok(session) => session,
-            Err(e) => {
-                self.listen.lock().alive = false;
-                return Err(e);
-            }
-        };
-        *self.sessions.write() = session;
+        if let Ok(old) = self.session() {
+            old.stop().await;
+        }
+        let session = open_session(&self.app_data, downloads, &next).await;
+        let opened = session.as_ref().map(|_| true).map_err(Clone::clone);
         *self.listen.lock() = next;
-        Ok(true)
+        *self.sessions.write() = session;
+        opened
     }
 
     pub async fn inspect(&self, src: &AddSource) -> Result<TorrentMetadata, IpcError> {
-        let _op = self.op.lock().await;
+        Ok(metadata_from_list_only(&self.resolve(src).await?))
+    }
+
+    /// Reads the metadata without starting anything. A magnet waits for peers, so this never
+    /// runs under `op`: that would hold back pause, resume and the VPN guard.
+    async fn resolve(&self, src: &AddSource) -> Result<ListOnlyResponse, IpcError> {
         let add = build_add(src)?;
-        let resp = self
-            .session()
-            .add_torrent(
-                add,
-                Some(AddTorrentOptions {
-                    list_only: true,
-                    ..Default::default()
-                }),
-            )
+        let session = self.session()?;
+        let opts = AddTorrentOptions {
+            list_only: true,
+            ..Default::default()
+        };
+        let resp = tokio::time::timeout(METADATA_TIMEOUT, session.add_torrent(add, Some(opts)))
             .await
+            .map_err(|_| {
+                IpcError::new(
+                    "torrent_metadata",
+                    "no peer sent the torrent's file list in time",
+                )
+            })?
             .map_err(|e| IpcError::new("torrent_metadata", e.to_string()))?;
         match resp {
-            AddTorrentResponse::ListOnly(r) => Ok(metadata_from_list_only(&r)),
+            AddTorrentResponse::ListOnly(r) => Ok(r),
             // list_only returns before the add path, so these are unreachable in practice.
             _ => Err(IpcError::new(
                 "torrent_metadata",
@@ -192,10 +214,21 @@ impl LiveBackend {
         only_files: Option<Vec<usize>>,
         paused: bool,
     ) -> Result<(), IpcError> {
+        // The bytes built from a magnet carry its trackers, so the add below needs no network.
+        let (add, only_files, peers) = match src {
+            AddSource::Magnet(_) => {
+                let r = self.resolve(src).await?;
+                (
+                    AddTorrent::from_bytes(r.torrent_bytes),
+                    only_files.or(r.only_files),
+                    r.seen_peers,
+                )
+            }
+            AddSource::TorrentFile(_) => (build_add(src)?, only_files, Vec::new()),
+        };
         let _op = self.op.lock().await;
-        let add = build_add(src)?;
         let resp = self
-            .session()
+            .session()?
             .add_torrent(
                 add,
                 Some(AddTorrentOptions {
@@ -203,6 +236,7 @@ impl LiveBackend {
                     overwrite: true,
                     output_folder: Some(output.to_string_lossy().into_owned()),
                     only_files,
+                    initial_peers: Some(peers),
                     ..Default::default()
                 }),
             )
@@ -214,28 +248,48 @@ impl LiveBackend {
         Ok(())
     }
 
+    /// Pausing a torrent that is not running is fine; librqbit calls it an error.
     pub async fn pause(&self, infohash: &str) -> Result<(), IpcError> {
         let _op = self.op.lock().await;
         let handle = self.handle(infohash)?;
-        self.session()
+        if handle.with_state(|state| {
+            matches!(
+                state,
+                ManagedTorrentState::Paused(_) | ManagedTorrentState::Error(_)
+            )
+        }) {
+            return Ok(());
+        }
+        self.session()?
             .pause(&handle)
             .await
             .map_err(|e| IpcError::new("torrent_pause", e.to_string()))
     }
 
+    /// Resuming a torrent that already runs is fine; librqbit calls it an error.
     pub async fn resume(&self, infohash: &str) -> Result<(), IpcError> {
         let _op = self.op.lock().await;
         let handle = self.handle(infohash)?;
-        self.session()
+        if handle.with_state(|state| matches!(state, ManagedTorrentState::Live(_))) {
+            return Ok(());
+        }
+        let checking =
+            handle.with_state(|state| matches!(state, ManagedTorrentState::Initializing(_)));
+        let session = self.session()?;
+        session
             .unpause(&handle)
             .await
-            .map_err(|e| IpcError::new("torrent_resume", e.to_string()))
+            .map_err(|e| IpcError::new("torrent_resume", e.to_string()))?;
+        if checking {
+            tokio::spawn(start_after_check(session, handle));
+        }
+        Ok(())
     }
 
     pub async fn remove(&self, infohash: &str, delete_files: bool) -> Result<(), IpcError> {
         let _op = self.op.lock().await;
         let id = torrent_id(infohash)?;
-        self.session()
+        self.session()?
             .delete(id, delete_files)
             .await
             .map_err(|e| IpcError::new("torrent_remove", e.to_string()))
@@ -245,7 +299,7 @@ impl LiveBackend {
         let _op = self.op.lock().await;
         let handle = self.handle(infohash)?;
         let set: HashSet<usize> = selected.iter().copied().collect();
-        self.session()
+        self.session()?
             .update_only_files(&handle, &set)
             .await
             .map_err(|e| IpcError::new("torrent_set_files", e.to_string()))
@@ -256,7 +310,10 @@ impl LiveBackend {
     }
 
     pub fn infohashes(&self) -> Vec<String> {
-        self.session().with_torrents(|iter| {
+        let Ok(session) = self.session() else {
+            return Vec::new();
+        };
+        session.with_torrents(|iter| {
             iter.map(|(_, handle)| handle.info_hash().as_string())
                 .collect()
         })
@@ -287,6 +344,22 @@ impl LiveBackend {
         })
     }
 
+    /// Sum of per-peer `incoming_connections` on live torrents.
+    /// ponytail: walks every peer row once a second. Ceiling: a large swarm.
+    /// Upgrade path: a session-level inbound counter.
+    pub fn inbound_connections(&self) -> u64 {
+        let Ok(session) = self.session() else {
+            return 0;
+        };
+        let hashes: Vec<_> = session
+            .with_torrents(|torrents| torrents.map(|(_, handle)| handle.info_hash()).collect());
+        let api = librqbit::api::Api::new(session, None);
+        hashes
+            .into_iter()
+            .map(|hash| inbound_for(&api, hash.into()))
+            .sum()
+    }
+
     /// Reads the info-dict `private` bit from a live torrent (F103 `seedPrivate`).
     pub fn is_private(&self, infohash: &str) -> bool {
         self.handle(infohash)
@@ -297,15 +370,53 @@ impl LiveBackend {
 
     /// Peers refused by the session blocklist this process (incoming + outgoing).
     pub fn blocked_peers(&self) -> u64 {
-        let snap = self.session().stats_snapshot();
+        let Ok(session) = self.session() else {
+            return 0;
+        };
+        let snap = session.stats_snapshot();
         snap.counters.blocked_incoming + snap.counters.blocked_outgoing
     }
 
     fn handle(&self, infohash: &str) -> Result<Handle, IpcError> {
-        self.session()
+        self.session()?
             .get(torrent_id(infohash)?)
             .ok_or_else(|| IpcError::new("not_found", format!("torrent `{infohash}` is not live")))
     }
+}
+
+/// A torrent added paused parks itself when its file check ends, even if it was resumed during
+/// the check. This starts it then, unless something paused it again in the meantime.
+async fn start_after_check(session: Arc<Session>, handle: Handle) {
+    while !handle.is_paused() {
+        let parked = handle.with_state(|state| match state {
+            ManagedTorrentState::Initializing(_) => Some(false),
+            ManagedTorrentState::Paused(_) => Some(true),
+            _ => None,
+        });
+        match parked {
+            Some(false) => tokio::time::sleep(CHECK_POLL).await,
+            Some(true) => {
+                if let Err(e) = session.unpause(&handle).await {
+                    tracing::warn!(error = %e, "starting a torrent after its file check failed");
+                }
+                return;
+            }
+            None => return,
+        }
+    }
+}
+
+fn inbound_for(api: &librqbit::api::Api, id: librqbit::api::TorrentIdOrHash) -> u64 {
+    // "all" keeps a peer who already disconnected, so a connection between ticks is still visible.
+    let filter: librqbit::http_api_types::PeerStatsFilter =
+        serde_json::from_str(r#"{"state":"all"}"#).unwrap_or_default();
+    let Ok(snap) = api.api_peer_stats(id, filter) else {
+        return 0;
+    };
+    snap.peers
+        .values()
+        .map(|peer| u64::from(peer.counters.incoming_connections))
+        .sum()
 }
 
 fn torrent_id(infohash: &str) -> Result<TorrentIdOrHash, IpcError> {
@@ -369,7 +480,17 @@ async fn open_session(
         ),
         None => None,
     };
+    // The default file is shared by every rqbit app of this user, and so is the port stored in it:
+    // a second app, or a dev build beside the installed one, could not open its session.
+    let dht_file = session_dir.join("dht.json");
     let opts = SessionOptions {
+        dht: Some(DhtSessionConfig {
+            persistence: Some(DhtPersistenceConfig {
+                config_filename: Some(dht_file),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
         persistence: Some(SessionPersistenceConfig::Json {
             folder: Some(session_dir),
         }),
@@ -383,7 +504,7 @@ async fn open_session(
             download_bps: kib_to_bps(downloads.limit_down_kbps),
             upload_bps: kib_to_bps(downloads.limit_up_kbps),
         },
-        bind_device_name: listen_cfg.bind.clone(),
+        bind_device_name: bind_device(listen_cfg),
         connect: listen_cfg
             .proxy_url
             .clone()
@@ -399,6 +520,16 @@ async fn open_session(
         .map_err(|e| IpcError::new("torrent_session", e.to_string()))
 }
 
+/// Adapter to bind the session sockets to. librqbit cannot bind to a device on Windows and
+/// refuses to open a session that asks for it, so there the VPN guard is the only protection:
+/// it pauses transfers when the adapter drops, but traffic is not pinned to the adapter.
+fn bind_device(listen_cfg: &ListenCfg) -> Option<String> {
+    if cfg!(windows) {
+        return None;
+    }
+    listen_cfg.bind.clone()
+}
+
 /// Settings store down/up limits in KiB/s; librqbit's rate limiter wants bytes/s.
 /// ponytail: KiB/s is the assumed unit for `limit_*_kbps`; `0`/absent means unlimited.
 fn kib_to_bps(kib: Option<i64>) -> Option<NonZeroU32> {
@@ -412,4 +543,121 @@ fn kib_to_bps(kib: Option<i64>) -> Option<NonZeroU32> {
 
 fn io(e: std::io::Error) -> IpcError {
     IpcError::new("torrent_session", e.to_string())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_bound_adapter_does_not_stop_the_session_on_windows() {
+        let dir = tempfile::tempdir().unwrap();
+        let downloads: Downloads = serde_json::from_value(serde_json::json!({
+            "maxActive": 3, "seedRatio": 1.0, "seedHours": 48, "upnp": false,
+            "bindInterface": "Ethernet", "killSwitch": true,
+        }))
+        .unwrap();
+        let backend = LiveBackend::new(dir.path(), &downloads, None, None).await;
+        assert!(backend.is_open(), "{:?}", backend.session().err());
+    }
+
+    #[tokio::test]
+    async fn a_session_that_cannot_open_is_retried() {
+        let dir = tempfile::tempdir().unwrap();
+        let downloads: Downloads = serde_json::from_value(serde_json::json!({
+            "maxActive": 3, "seedRatio": 1.0, "seedHours": 48, "upnp": false,
+        }))
+        .unwrap();
+        // A file where the session folder belongs makes the open fail on every OS.
+        let blocked = dir.path().join("session");
+        std::fs::write(&blocked, b"").unwrap();
+
+        let backend = LiveBackend::new(dir.path(), &downloads, None, None).await;
+        assert!(!backend.is_open());
+        let hash = "a".repeat(40);
+        assert_eq!(
+            backend.pause(&hash).await.unwrap_err().code,
+            "torrent_session"
+        );
+
+        // The same settings open it once the cause is gone.
+        std::fs::remove_file(&blocked).unwrap();
+        assert!(backend.apply_listen(&downloads, None, None).await.unwrap());
+        assert!(backend.is_open());
+        assert!(!backend.apply_listen(&downloads, None, None).await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn two_sessions_can_run_side_by_side() {
+        let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let downloads: Downloads = serde_json::from_value(serde_json::json!({
+            "maxActive": 3, "seedRatio": 1.0, "seedHours": 48, "upnp": false,
+        }))
+        .unwrap();
+        let first = LiveBackend::new(a.path(), &downloads, None, None).await;
+        let second = LiveBackend::new(b.path(), &downloads, None, None).await;
+        assert!(first.is_open() && second.is_open());
+    }
+
+    #[tokio::test]
+    async fn a_magnet_without_peers_does_not_block_other_calls() {
+        let dir = tempfile::tempdir().unwrap();
+        let downloads: Downloads = serde_json::from_value(serde_json::json!({
+            "maxActive": 3, "seedRatio": 1.0, "seedHours": 48, "upnp": false,
+        }))
+        .unwrap();
+        let backend = LiveBackend::new(dir.path(), &downloads, None, None).await;
+        let hash = "a".repeat(40);
+        let magnet = AddSource::Magnet(format!("magnet:?xt=urn:btih:{hash}"));
+        let looking = backend.inspect(&magnet);
+        let paused = async {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            tokio::time::timeout(Duration::from_secs(2), backend.pause(&hash)).await
+        };
+        tokio::select! {
+            _ = looking => panic!("nobody seeds this hash"),
+            result = paused => assert_eq!(result.unwrap().unwrap_err().code, "not_found"),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_resume_during_the_file_check_still_starts_the_torrent() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = dir.path().join("files");
+        std::fs::create_dir_all(&files).unwrap();
+        std::fs::write(files.join("x.mkv"), vec![7u8; 8 << 20]).unwrap();
+        let made = librqbit::create_torrent(
+            &files.join("x.mkv"),
+            librqbit::CreateTorrentOptions::default(),
+            &librqbit::spawn_utils::BlockingSpawner::new(1),
+        )
+        .await
+        .unwrap();
+        let file = dir.path().join("x.torrent");
+        std::fs::write(&file, made.as_bytes().unwrap()).unwrap();
+        let hash = made.info_hash().as_string();
+        let downloads: Downloads = serde_json::from_value(serde_json::json!({
+            "maxActive": 3, "seedRatio": 1.0, "seedHours": 48, "upnp": false,
+        }))
+        .unwrap();
+        let backend = LiveBackend::new(dir.path(), &downloads, None, None).await;
+        let source = AddSource::TorrentFile(file);
+        let meta = backend.inspect(&source).await.unwrap();
+        backend
+            .add(&source, &meta, &files, None, true)
+            .await
+            .unwrap();
+        backend.resume(&hash).await.unwrap();
+
+        let handle = backend.handle(&hash).unwrap();
+        let live = async {
+            while !handle.with_state(|state| matches!(state, ManagedTorrentState::Live(_))) {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(10), live)
+            .await
+            .expect("the torrent never started");
+        assert!(backend.stats(&hash).unwrap().finished);
+    }
 }

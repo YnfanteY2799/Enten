@@ -1,13 +1,9 @@
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+
 import type { ReactNode } from "react";
 
-type SourcesMihonPanelProps = {
-	busy: boolean;
-	mihonBusy: boolean;
-	mihonNote: string | null;
-	onPick: () => void;
-};
+type SourcesMihonPanelProps = { busy: boolean; mihonBusy: boolean; mihonNote: string | null; onPick: () => void };
 
 /**
  * Mihon / Aniyomi backup pick stub for Setup sources.

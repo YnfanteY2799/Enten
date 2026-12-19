@@ -25,6 +25,8 @@ struct MockInner {
     torrents: HashMap<String, MockTorrent>,
     /// Every `remove` call, so tests can assert the `delete_files` flag.
     removals: Vec<(String, bool)>,
+    /// While set, `add` waits for it, like a magnet that is still looking for peers.
+    add_wait: Option<Arc<tokio::sync::Notify>>,
 }
 
 /// Test double for [`super::live::LiveBackend`].
@@ -40,10 +42,21 @@ fn key(src: &AddSource) -> String {
     }
 }
 
+fn not_live() -> IpcError {
+    IpcError::new("not_found", "torrent is not live")
+}
+
 impl MockBackend {
     /// Preloads the metadata `inspect` should return for a given source.
     pub fn add_fixture(&self, src: &AddSource, meta: TorrentMetadata) {
         self.inner.lock().fixtures.insert(key(src), meta);
+    }
+
+    /// Makes every later `add` wait until the returned handle is notified.
+    pub fn hold_adds(&self) -> Arc<tokio::sync::Notify> {
+        let wait = Arc::new(tokio::sync::Notify::new());
+        self.inner.lock().add_wait = Some(Arc::clone(&wait));
+        wait
     }
 
     /// The `(infohash, delete_files)` of every `remove` call, in order.
@@ -74,6 +87,10 @@ impl MockBackend {
         paused: bool,
     ) -> Result<(), IpcError> {
         let _ = src;
+        let wait = self.inner.lock().add_wait.clone();
+        if let Some(wait) = wait {
+            wait.notified().await;
+        }
         self.inner.lock().torrents.insert(
             meta.infohash.clone(),
             MockTorrent {
@@ -87,16 +104,16 @@ impl MockBackend {
     }
 
     pub async fn pause(&self, infohash: &str) -> Result<(), IpcError> {
-        if let Some(t) = self.inner.lock().torrents.get_mut(infohash) {
-            t.paused = true;
-        }
+        let mut inner = self.inner.lock();
+        let t = inner.torrents.get_mut(infohash).ok_or_else(not_live)?;
+        t.paused = true;
         Ok(())
     }
 
     pub async fn resume(&self, infohash: &str) -> Result<(), IpcError> {
-        if let Some(t) = self.inner.lock().torrents.get_mut(infohash) {
-            t.paused = false;
-        }
+        let mut inner = self.inner.lock();
+        let t = inner.torrents.get_mut(infohash).ok_or_else(not_live)?;
+        t.paused = false;
         Ok(())
     }
 

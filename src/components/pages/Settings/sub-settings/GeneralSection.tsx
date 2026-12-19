@@ -8,6 +8,10 @@ import type { ReactNode } from "react";
 
 import SettingSection from "../parts/SettingSection.tsx";
 import SettingRow from "../parts/SettingRow.tsx";
+import TrayStartupGroup from "../parts/TrayStartupGroup.tsx";
+import ClipboardGroup from "../parts/ClipboardGroup.tsx";
+import ShortcutsGroup from "../parts/ShortcutsGroup.tsx";
+import WhenDoneGroup from "../parts/WhenDoneGroup.tsx";
 
 type GeneralSectionProps = {
 	title: string;
@@ -57,6 +61,11 @@ export default function GeneralSection({ title, mark }: GeneralSectionProps): Re
 					options={MODE_OPTIONS.map((option) => ({ value: option.value, label: t(option.labelKey) }))}
 				/>
 			</SettingRow>
+
+			<TrayStartupGroup />
+			<WhenDoneGroup />
+			<ClipboardGroup />
+			<ShortcutsGroup />
 		</SettingSection>
 	);
 }

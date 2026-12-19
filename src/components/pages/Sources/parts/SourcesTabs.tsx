@@ -1,19 +1,39 @@
 import Tabs from "@/components/ui/animated/layout/tabs/index.tsx";
-import TabPlaceholder from "./TabPlaceholder.tsx";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import InstalledList from "./InstalledList.tsx";
 import EmptyState from "./EmptyState.tsx";
-import LegalNote from "./LegalNote.tsx";
+import AvailableTab from "./AvailableTab.tsx";
+import ReposTab from "./ReposTab.tsx";
 
 import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Source, Repo } from "@/api/Sources/index.ts";
 import type { SourcesTab } from "../utils/index.ts";
 import type { ReactNode } from "react";
 
 type SourcesTabsProps = {
-	onTabChange: (next: SourcesTab) => void;
-	onAddRepository: () => void;
-	installedCount: number;
-	repoCount: number;
-	tab: SourcesTab;
 	mode: Mode;
+	tab: SourcesTab;
+	repoCount: number;
+	busyId: string | null;
+	installedCount: number;
+	onPasteFeed: () => void;
+	onReposChanged: () => void;
+	repos: ReadonlyArray<Repo>;
+	onAddRepository: () => void;
+	sources: ReadonlyArray<Source>;
+	onOpenSource: (id: string) => void;
+	onTestSource: (id: string) => void;
+	checkingIds: ReadonlyArray<string>;
+	onTabChange: (next: SourcesTab) => void;
+	testNotes: Readonly<Record<string, string>>;
+	onMoveSource: (id: string, direction: -1 | 1) => void;
+	onReorderSources: (ids: ReadonlyArray<string>) => void;
+	onEnabledChange: (id: string, enabled: boolean) => void;
+	onBulkEnable: (ids: ReadonlyArray<string>, enabled: boolean) => void;
+	onBulkCheck: (ids: ReadonlyArray<string>) => void;
+	onBulkRemove: (ids: ReadonlyArray<string>) => void;
+	onSourcesChanged: () => void;
+	healthById: Readonly<Record<string, ReadonlyArray<number>>>;
 };
 
 const TRIGGER_CLASS = "rounded-full px-3 py-1.5 text-[13.5px] font-medium aria-selected:font-semibold";
@@ -27,50 +47,88 @@ function Count({ value }: { value: number }): ReactNode {
 }
 
 /**
- * Quiet tabs: Installed, Available, Repositories. A thin primary bar glides under the chosen one.
+ * Quiet tabs: Installed, Available, Repositories.
  *
- * Trap: the bodies are placeholders. Installed shows the empty state when nothing is installed; otherwise it waits for the source list (block 2).
- * Tabs mounts only the chosen panel (`lazy`), and each panel slides in on its own.
+ * Trap: Available lists cached repo indexes (refresh repos to update). Move titles stays on the sheet for F87.
  *
  * @example
  * ```tsx
- * <SourcesTabs mode="anime" tab={tab} onTabChange={setTab} installedCount={4} repoCount={1} onAddRepository={openRepos} />
+ * <SourcesTabs mode="anime" tab={tab} sources={sources} repos={repos} … />
  * ```
  */
-export default function SourcesTabs({ mode, tab, onTabChange, installedCount, repoCount, onAddRepository }: SourcesTabsProps): ReactNode {
+export default function SourcesTabs(props: SourcesTabsProps): ReactNode {
+	// Props
+	const {
+		tab,
+		mode,
+		repos,
+		busyId,
+		sources,
+		repoCount,
+		testNotes,
+		healthById,
+		onTabChange,
+		checkingIds,
+		onPasteFeed,
+		onOpenSource,
+		onTestSource,
+		onMoveSource,
+		onReorderSources,
+		installedCount,
+		onReposChanged,
+		onEnabledChange,
+		onBulkEnable,
+		onBulkCheck,
+		onBulkRemove,
+		onAddRepository,
+		onSourcesChanged,
+	} = props;
+
+	// Hooks
+	const t = useT();
+
 	return (
 		<Tabs lazy variant="underline" size="sm" value={tab} onValueChange={(next) => onTabChange(toSourcesTab(next))}>
-			<Tabs.List aria-label="Sources view" className="gap-1 border-b-0">
+			<Tabs.List aria-label={t("sources.title")} className="gap-1 border-b-0">
 				<Tabs.Trigger value="installed" indicatorClassName="h-[3px] rounded-full bg-primary" className={TRIGGER_CLASS}>
-					Installed
+					{t("sources.tabs.installed")}
 					<Count value={installedCount} />
 				</Tabs.Trigger>
 				<Tabs.Trigger value="available" indicatorClassName="h-[3px] rounded-full bg-primary" className={TRIGGER_CLASS}>
-					Available
+					{t("sources.tabs.available")}
 				</Tabs.Trigger>
 				<Tabs.Trigger value="repos" indicatorClassName="h-[3px] rounded-full bg-primary" className={TRIGGER_CLASS}>
-					Repositories
+					{t("sources.tabs.repos")}
 					<Count value={repoCount} />
 				</Tabs.Trigger>
 			</Tabs.List>
 			<Tabs.Content value="installed">
 				{installedCount === 0 ? (
-					<EmptyState mode={mode} onAddRepository={onAddRepository} />
+					<EmptyState mode={mode} onAddRepository={onAddRepository} onPasteFeed={onPasteFeed} />
 				) : (
-					<>
-						{/* ponytail: placeholder. The installed list lands in block 2. */}
-						<TabPlaceholder>Your {installedCount === 1 ? "source" : "sources"} will be listed here.</TabPlaceholder>
-						<LegalNote className="mt-6" />
-					</>
+					<InstalledList
+						busyId={busyId}
+						sources={sources}
+						testNotes={testNotes}
+						onOpen={onOpenSource}
+						onTest={onTestSource}
+						onMove={onMoveSource}
+						onReorder={onReorderSources}
+						healthById={healthById}
+						checkingIds={checkingIds}
+						onEnabledChange={onEnabledChange}
+						onBulkEnable={onBulkEnable}
+						onBulkCheck={onBulkCheck}
+						onBulkRemove={onBulkRemove}
+						onSourcesChanged={onSourcesChanged}
+					/>
 				)}
 			</Tabs.Content>
 			<Tabs.Content value="available">
-				{/* ponytail: placeholder. Browsing repositories lands in block 7. */}
-				<TabPlaceholder>Nothing to browse yet. Sources from the repositories you add will appear here.</TabPlaceholder>
+				<AvailableTab repoCount={repoCount} onAddRepository={onAddRepository} onInstalled={onSourcesChanged} />
 			</Tabs.Content>
 			<Tabs.Content value="repos">
-				{/* ponytail: placeholder. The repository list lands in block 6. */}
-				<TabPlaceholder>No repositories yet. Paste an address above to begin.</TabPlaceholder>
+				<ReposTab repos={repos} onChanged={onReposChanged} />
 			</Tabs.Content>
 		</Tabs>
 	);

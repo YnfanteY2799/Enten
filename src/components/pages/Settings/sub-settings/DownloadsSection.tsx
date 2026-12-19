@@ -1,22 +1,27 @@
-import { useSettingsSlice, type SeedAction } from "../utils/netSettings.ts";
+import { useSettingsSlice, type SeedAction, type StalledAction } from "../utils/netSettings.ts";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
-import { Switch } from "@/components/ui/animated/form/switch/index.tsx";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import type { ReactNode } from "react";
-
+import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import SettingGroupTitle from "../parts/SettingGroupTitle.tsx";
 import SettingSection from "../parts/SettingSection.tsx";
 import NumberStepper from "../parts/NumberStepper.tsx";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import SettingRow from "../parts/SettingRow.tsx";
+import Button from "@/components/ui/animated/form/button/index.tsx";
+import { useNavigate } from "react-router";
 
-type DownloadsSectionProps = {
-	title: string;
-	mark: string;
-};
+import type { ReactNode } from "react";
+
+type DownloadsSectionProps = { title: string; mark: string };
 
 const SEED_ACTION_OPTIONS: Array<{ value: SeedAction; labelKey: string }> = [
 	{ value: "pause", labelKey: "settings.downloads.seedAction.pause" },
 	{ value: "remove", labelKey: "settings.downloads.seedAction.remove" },
+];
+
+const STALLED_ACTION_OPTIONS: Array<{ value: StalledAction; labelKey: string }> = [
+	{ value: "offer", labelKey: "settings.downloads.stalledAction.offer" },
+	{ value: "auto", labelKey: "settings.downloads.stalledAction.auto" },
+	{ value: "off", labelKey: "settings.downloads.stalledAction.off" },
 ];
 
 /**
@@ -32,6 +37,7 @@ const SEED_ACTION_OPTIONS: Array<{ value: SeedAction; labelKey: string }> = [
 export default function DownloadsSection({ title, mark }: DownloadsSectionProps): ReactNode {
 	// Hooks
 	const t = useT();
+	const navigate = useNavigate();
 	const { value: downloads, ready: downloadsReady, patch: patchDownloads } = useSettingsSlice("downloads");
 	const { value: storage, ready: storageReady, patch: patchStorage } = useSettingsSlice("storage");
 
@@ -41,25 +47,25 @@ export default function DownloadsSection({ title, mark }: DownloadsSectionProps)
 
 			<SettingRow title={t("settings.downloads.seedRatio")} hint={t("settings.downloads.seedRatioHint")}>
 				<NumberStepper
-					ariaLabel={t("settings.downloads.seedRatio")}
-					disabled={!downloadsReady}
 					min={0}
 					max={20}
 					step={0.25}
+					disabled={!downloadsReady}
 					value={downloads.seedRatio}
+					ariaLabel={t("settings.downloads.seedRatio")}
 					onChange={(seedRatio): void => patchDownloads({ seedRatio })}
 				/>
 			</SettingRow>
 
 			<SettingRow title={t("settings.downloads.seedHours")} hint={t("settings.downloads.seedHoursHint")}>
 				<NumberStepper
-					ariaLabel={t("settings.downloads.seedHours")}
-					unit="h"
-					disabled={!downloadsReady}
 					min={0}
-					max={8760}
+					unit="h"
 					step={1}
+					max={8760}
+					disabled={!downloadsReady}
 					value={downloads.seedHours}
+					ariaLabel={t("settings.downloads.seedHours")}
 					onChange={(seedHours): void => patchDownloads({ seedHours })}
 				/>
 			</SettingRow>
@@ -89,6 +95,31 @@ export default function DownloadsSection({ title, mark }: DownloadsSectionProps)
 					checked={downloads.stopWhenDone}
 					ariaLabel={t("settings.downloads.stopWhenDone")}
 					onCheckedChange={(next): void => patchDownloads({ stopWhenDone: next })}
+				/>
+			</SettingRow>
+
+			<SettingGroupTitle>{t("settings.downloads.group.stalled")}</SettingGroupTitle>
+
+			<SettingRow title={t("settings.downloads.stalledAfter")} hint={t("settings.downloads.stalledAfterHint")}>
+				<NumberStepper
+					min={5}
+					max={720}
+					step={5}
+					unit="min"
+					disabled={!downloadsReady}
+					value={downloads.stalledAfterMin}
+					ariaLabel={t("settings.downloads.stalledAfter")}
+					onChange={(stalledAfterMin): void => patchDownloads({ stalledAfterMin })}
+				/>
+			</SettingRow>
+
+			<SettingRow title={t("settings.downloads.stalledAction")} hint={t("settings.downloads.stalledActionHint")}>
+				<Segmented
+					aria-label={t("settings.downloads.stalledAction")}
+					value={downloads.stalledAction}
+					disabled={!downloadsReady}
+					onValueChange={(next): void => patchDownloads({ stalledAction: next })}
+					options={STALLED_ACTION_OPTIONS.map(({ value, labelKey }) => ({ value, label: t(labelKey) }))}
 				/>
 			</SettingRow>
 
@@ -136,6 +167,14 @@ export default function DownloadsSection({ title, mark }: DownloadsSectionProps)
 					ariaLabel={t("settings.downloads.pauseWhenLow")}
 					onCheckedChange={(next): void => patchStorage({ pauseWhenLow: next })}
 				/>
+			</SettingRow>
+
+			<SettingGroupTitle>{t("settings.downloads.group.import")}</SettingGroupTitle>
+
+			<SettingRow title={t("downloads.qb.fromApp")} hint={t("downloads.qb.fromAppHint")}>
+				<Button type="button" variant="outline" size="sm" className="rounded-full" onClick={(): void => void navigate("/Downloads?qb=1")}>
+					{t("downloads.qb.fromAppAction")}
+				</Button>
 			</SettingRow>
 		</SettingSection>
 	);

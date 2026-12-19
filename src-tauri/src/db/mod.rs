@@ -13,7 +13,7 @@ use std::time::Duration;
 use sqlx::sqlite::{
     SqliteConnectOptions, SqliteConnection, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous,
 };
-use sqlx::{ConnectOptions, SqlitePool};
+use sqlx::{ConnectOptions, Connection, SqlitePool};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::Id;
 
@@ -41,12 +41,40 @@ pub struct Db {
 }
 
 impl Db {
-    /// Runs `work` on the writer task and returns its result.
+    /// Runs `work` on the writer task inside one transaction and returns its result.
+    /// An error or a panic in `work` undoes every statement it ran.
     ///
     /// Do not await another `Db::write` from inside `work`, including across
     /// `tokio::spawn`. Same-task re-entry returns an error. A spawned child that
     /// `work` awaits still deadlocks: the writer is busy until `work` finishes.
     pub async fn write<T, F>(&self, priority: Priority, work: F) -> Result<T, sqlx::Error>
+    where
+        T: Send + 'static,
+        F: for<'c> FnOnce(&'c mut SqliteConnection) -> BoxFut<'c, Result<T, sqlx::Error>>
+            + Send
+            + 'static,
+    {
+        self.write_plain(priority, move |conn| {
+            Box::pin(async move {
+                let mut tx = conn.begin().await?;
+                match work(&mut tx).await {
+                    Ok(out) => {
+                        tx.commit().await?;
+                        Ok(out)
+                    }
+                    Err(e) => {
+                        tx.rollback().await?;
+                        Err(e)
+                    }
+                }
+            })
+        })
+        .await
+    }
+
+    /// `write` without the transaction, for the few statements SQLite refuses inside one
+    /// (`VACUUM`).
+    pub async fn write_plain<T, F>(&self, priority: Priority, work: F) -> Result<T, sqlx::Error>
     where
         T: Send + 'static,
         F: for<'c> FnOnce(&'c mut SqliteConnection) -> BoxFut<'c, Result<T, sqlx::Error>>
@@ -198,4 +226,58 @@ pub async fn shift_home_positions(
         .execute(&mut *conn)
         .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    async fn repos(db: &Db) -> i64 {
+        sqlx::query_scalar("SELECT COUNT(*) FROM repos")
+            .fetch_one(&db.reader)
+            .await
+            .unwrap()
+    }
+
+    const INSERT: &str =
+        "INSERT INTO repos (url, name, signed, added_at) VALUES ('https://r.example', 'R', 0, 1)";
+
+    #[tokio::test]
+    async fn a_failed_or_panicking_write_leaves_nothing_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = open(&dir.path().join("enten.db")).await.unwrap();
+
+        let failed = db
+            .write(Priority::User, |conn| {
+                Box::pin(async move {
+                    sqlx::query(INSERT).execute(&mut *conn).await?;
+                    sqlx::query("not sql").execute(&mut *conn).await?;
+                    Ok(())
+                })
+            })
+            .await;
+        assert!(failed.is_err());
+        assert_eq!(repos(&db).await, 0);
+
+        let panicked: Result<(), _> = db
+            .write(Priority::User, |conn| {
+                Box::pin(async move {
+                    sqlx::query(INSERT).execute(&mut *conn).await?;
+                    panic!("in a write job");
+                })
+            })
+            .await;
+        assert!(panicked.is_err());
+        assert_eq!(repos(&db).await, 0);
+
+        db.write(Priority::User, |conn| {
+            Box::pin(async move {
+                sqlx::query(INSERT).execute(&mut *conn).await?;
+                Ok(())
+            })
+        })
+        .await
+        .unwrap();
+        assert_eq!(repos(&db).await, 1);
+    }
 }

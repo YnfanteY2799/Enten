@@ -8,9 +8,7 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use argon2::password_hash::{
-    PasswordHash, PasswordHasher, PasswordVerifier, SaltString, rand_core::OsRng,
-};
+use argon2::password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash};
 use argon2::{Algorithm, Argon2, Params, Version};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -41,9 +39,9 @@ fn argon2() -> Argon2<'static> {
 const AUTO_LOCK_VALUES: [&str; 5] = ["30s", "1", "5", "15", "never"];
 
 fn argon_hash(pin: &str) -> Result<String, IpcError> {
-    let salt = SaltString::generate(&mut OsRng);
+    // 0.6: salt is generated inside hash_password (getrandom).
     argon2()
-        .hash_password(pin.as_bytes(), &salt)
+        .hash_password(pin.as_bytes())
         .map(|hash| hash.to_string())
         .map_err(|e| IpcError::new("lock", e.to_string()))
 }
@@ -321,7 +319,7 @@ impl LockService {
         if until <= now {
             return 0;
         }
-        ((until - now + 999) / 1000) as u32
+        (until - now).div_ceil(1000) as u32
     }
 
     fn wrong_secret(tries_left: u32) -> IpcError {
@@ -365,7 +363,11 @@ impl LockService {
         })
     }
 
-    pub async fn status(&self, app: &AppHandle, settings: &SettingsStore) -> Result<LockStatus, IpcError> {
+    pub async fn status(
+        &self,
+        app: &AppHandle,
+        settings: &SettingsStore,
+    ) -> Result<LockStatus, IpcError> {
         let cleared = self.sync_enabled_from_keychain().await?;
         if cleared {
             Self::emit_changed(app, false);
@@ -631,11 +633,6 @@ impl LockService {
         })
     }
 
-    async fn verify_or_fail(&self, pin: &str) -> Result<(), IpcError> {
-        let _flight = self.verify.clone().lock_owned().await;
-        self.verify_while_held(pin).await
-    }
-
     /// Caller holds `verify` for the whole mutation that follows a successful guess.
     async fn verify_while_held(&self, pin: &str) -> Result<(), IpcError> {
         {
@@ -831,11 +828,7 @@ mod tests {
 
     #[test]
     fn argon2_round_trip() {
-        let salt = SaltString::generate(&mut OsRng);
-        let hash = argon2()
-            .hash_password(b"1234", &salt)
-            .expect("hash")
-            .to_string();
+        let hash = argon2().hash_password(b"1234").expect("hash").to_string();
         let parsed = PasswordHash::new(&hash).expect("parse");
         assert!(argon2().verify_password(b"1234", &parsed).is_ok());
         assert!(argon2().verify_password(b"9999", &parsed).is_err());
@@ -866,14 +859,10 @@ mod tests {
         };
 
         // No AppHandle in unit test — call hash path directly.
-        let salt = SaltString::generate(&mut OsRng);
-        let hash = argon2()
-            .hash_password(b"4242", &salt)
-            .expect("hash")
-            .to_string();
+        let hash = argon2().hash_password(b"4242").expect("hash").to_string();
         keychain::set(KEYCHAIN_REF, &hash).await.expect("set");
-        assert!(lock.verify_or_fail("4242").await.is_ok());
-        assert!(lock.verify_or_fail("0000").await.is_err());
+        assert!(lock.verify_while_held("4242").await.is_ok());
+        assert!(lock.verify_while_held("0000").await.is_err());
         keychain::delete(KEYCHAIN_REF).await.expect("delete");
     }
 }

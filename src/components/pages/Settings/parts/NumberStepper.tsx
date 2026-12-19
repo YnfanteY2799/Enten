@@ -6,15 +6,15 @@ import { useState, type ReactNode } from "react";
 import { FIELD_CLASS } from "../utils/index.ts";
 
 type NumberStepperProps = {
-	value: number;
-	onChange: (value: number) => void;
 	min: number;
 	max: number;
 	step: number;
-	ariaLabel: string;
+	value: number;
 	/** Short unit shown after the field ("GB", "%"). */
 	unit?: string;
+	ariaLabel: string;
 	disabled?: boolean;
+	onChange: (value: number) => void;
 };
 
 /** Clamp into `[min, max]` and snap to the `step` grid anchored at `min`, trimming float noise (0.1 + 0.2). */
@@ -51,8 +51,8 @@ export default function NumberStepper({ value, onChange, min, max, step, ariaLab
 		<div className="flex items-center gap-1.5">
 			<Button
 				type="button"
-				variant="outline"
 				size="icon-sm"
+				variant="outline"
 				className="rounded-full"
 				aria-label={`${ariaLabel} −`}
 				disabled={disabled || value <= min}
@@ -63,12 +63,12 @@ export default function NumberStepper({ value, onChange, min, max, step, ariaLab
 			<input
 				type="text"
 				inputMode="decimal"
+				disabled={disabled}
+				onBlur={commitDraft}
 				aria-label={ariaLabel}
 				value={draft ?? String(value)}
-				disabled={disabled}
-				className={cn(FIELD_CLASS, "w-16 px-2 text-center tabular-nums")}
 				onChange={(event): void => setDraft(event.target.value)}
-				onBlur={commitDraft}
+				className={cn(FIELD_CLASS, "w-16 px-2 text-center tabular-nums")}
 				onKeyDown={(event): void => {
 					if (event.key === "Enter") event.currentTarget.blur();
 				}}

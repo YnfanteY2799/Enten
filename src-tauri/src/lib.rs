@@ -1,8 +1,10 @@
 pub mod backup;
 pub mod commands;
 pub mod db;
+pub mod desktop;
 pub mod engine;
 pub mod error;
+pub mod home;
 pub mod keychain;
 pub mod lock;
 pub mod lock_os;
@@ -20,16 +22,24 @@ pub fn run() {
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_opener::init());
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_clipboard_manager::init());
+
+    #[cfg(desktop)]
+    {
+        builder = builder
+            .plugin(
+                tauri_plugin_autostart::Builder::new()
+                    .args(["--hidden"])
+                    .build(),
+            )
+            .plugin(tauri_plugin_global_shortcut::Builder::new().build());
+    }
 
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.show();
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
+            desktop::show_main(app);
             // F3: a magnet / `.torrent` handed to a second instance lands in the inbox.
             if let (Some(engine), Some(db)) = (
                 app.try_state::<engine::TorrentEngine>(),
@@ -48,15 +58,25 @@ pub fn run() {
             commands::backup_import,
             commands::parse_title,
             commands::repos_list,
+            commands::repos_preview,
             commands::repos_add,
             commands::repos_remove,
             commands::repos_refresh,
+            commands::sources_export,
+            commands::sources_import_read,
+            commands::sources_import_apply,
             commands::sources_list,
             commands::sources_add_feed,
             commands::sources_import_manifest,
             commands::sources_add_local_repo,
             commands::sources_watch_local,
             commands::sources_test,
+            commands::sources_check,
+            commands::sources_health,
+            commands::sources_get_prefs,
+            commands::sources_set_prefs,
+            commands::sources_try_search,
+            commands::sources_available,
             commands::sources_install,
             commands::sources_remove,
             commands::sources_set_enabled,
@@ -72,14 +92,28 @@ pub fn run() {
             commands::torrent_remove,
             commands::torrent_reorder,
             commands::torrent_set_files,
+            commands::downloads_pause_all,
+            commands::downloads_resume_all,
+            commands::downloads_pause_all_status,
+            commands::stalled_list,
+            commands::stalled_keep,
+            commands::stalled_swap,
+            commands::qb_detect,
+            commands::qb_scan,
+            commands::qb_import,
             commands::intake_list,
             commands::intake_reject,
             commands::intake_confirm,
             commands::safety_evaluate,
             commands::safety_scan,
             commands::safety_events,
+            commands::home_list_blocks,
+            commands::home_save_layout,
+            commands::home_reset_layout,
+            commands::home_block_data,
             commands::net_interfaces,
             commands::net_guard_status,
+            commands::net_check_run,
             commands::blocklist_list,
             commands::blocklist_add,
             commands::blocklist_remove,
@@ -99,6 +133,13 @@ pub fn run() {
             lock::lock_set_flags,
             lock::lock_os_verify,
             lock::lock_clear_bypass,
+            desktop::desktop_status,
+            desktop::autostart::desktop_set_autostart,
+            desktop::shortcuts::desktop_register_shortcuts,
+            desktop::when_done::when_done_set,
+            desktop::when_done::when_done_cancel,
+            desktop::clipboard::clipboard_watch,
+            desktop::media_session::media_session_update,
         ])
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
@@ -129,8 +170,14 @@ pub fn run() {
                 hints.clone(),
             ))
             .map_err(|e| std::io::Error::other(e.message))?;
-            tauri::async_runtime::block_on(torrent_engine.reconcile(&db))
-                .map_err(|e| std::io::Error::other(e.message))?;
+            tauri::async_runtime::block_on(torrent_engine.reconcile(
+                None,
+                &db,
+                loaded.downloads.max_active.get(),
+            ))
+            .map_err(|e| std::io::Error::other(e.message))?;
+            // The session restored its torrents running: hold them now if the bound adapter is down.
+            tauri::async_runtime::block_on(torrent_engine.guard_step(None, &db, &loaded));
             torrent_engine.start_stats_loop(app.handle().clone(), db.clone());
             torrent_engine.start_network_loops(app.handle().clone(), db.clone());
             torrent_engine.start_intake(app.handle().clone(), db.clone(), &loaded);
@@ -146,10 +193,18 @@ pub fn run() {
             app.manage(hints);
             app.manage(lock);
             lock_os::install(app.handle());
+            desktop::install(app.handle());
+            // F105: `--hidden` (autostart tray) starts with no window.
+            if std::env::args().any(|a| a == "--hidden")
+                && let Some(window) = app.get_webview_window("main")
+            {
+                let _ = window.hide();
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
-            lock_os::handle_window_event(window, &event);
+            lock_os::handle_window_event(window, event);
+            desktop::handle_window_event(window, event);
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

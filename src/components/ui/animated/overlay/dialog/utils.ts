@@ -34,6 +34,25 @@ export type BackdropVariant = "opaque" | "blur" | "transparent";
 export type ModalPosition = "center" | "top" | "bottom" | "left" | "right";
 
 /**
+ * Where long dialog content scrolls (HeroUI / NextUI `scrollBehavior`).
+ *
+ * - `inside` — panel is height-capped; {@link Body} (or the inner area) scrolls
+ * - `outside` — the viewport wrapper scrolls the whole panel (header/footer move with it)
+ */
+export type ScrollBehavior = "inside" | "outside";
+
+/** Resolved scroll mode for panels — `false` means no scroll handling. */
+export type DialogScrollMode = false | ScrollBehavior;
+
+/**
+ * Prefer `scrollBehavior` when set; otherwise `scrollable` maps to `inside`.
+ */
+export function resolveDialogScrollMode(scrollable: boolean | undefined, scrollBehavior: ScrollBehavior | undefined): DialogScrollMode {
+	if (scrollBehavior === "inside" || scrollBehavior === "outside") return scrollBehavior;
+	return scrollable === true ? "inside" : false;
+}
+
+/**
  * Maximum width preset for the **desktop** centered or slide panel.
  *
  * Ignored in drawer mode — the sheet always spans the full viewport width.
@@ -78,7 +97,8 @@ export const backdropClasses: Record<BackdropVariant, string> = {
 };
 
 const SLIDE_DOCK_MAX_WIDTH: Record<ModalSize, string> = {
-	sm: "24rem",
+	// ponytail: 440px matches F86 / Downloads right sheets; centered `sm` stays 24rem via sizeClasses.
+	sm: "27.5rem",
 	lg: "36rem",
 	xl: "42rem",
 	"2xl": "48rem",
@@ -363,13 +383,22 @@ export interface ModalContentProps {
 	className?: string;
 	children: ReactNode;
 	/**
-	 * Constrain the panel height and enable vertical scrolling.
+	 * Constrain the panel height and enable vertical scrolling (`inside`).
 	 *
-	 * Sets `max-h-[85vh]` on the shell and propagates scroll behaviour to
-	 * {@link Body} via context. Prefer wrapping long content in {@link Body};
-	 * header/footer stay fixed while the body scrolls.
+	 * Prefer {@link scrollBehavior} for new code. `scrollable` alone is equivalent to
+	 * `scrollBehavior="inside"`.
 	 */
 	scrollable?: boolean;
+	/**
+	 * Where overflow scrolls when content is taller than the viewport.
+	 *
+	 * - `inside` — max-height on the panel; {@link Body} (or the inner area) scrolls;
+	 *   header/footer stay put
+	 * - `outside` — the fixed wrapper scrolls; the whole panel moves together
+	 *
+	 * When omitted, {@link scrollable} `true` still enables `inside`.
+	 */
+	scrollBehavior?: ScrollBehavior;
 	/**
 	 * Allow dismiss via backdrop click, Escape, and outside pointer events.
 	 *
@@ -439,7 +468,8 @@ export interface InnerModalProps {
 	position: ModalPosition;
 	reduceMotion: boolean;
 	dismissible: boolean;
-	scrollable: boolean;
+	/** Resolved via {@link resolveDialogScrollMode}. */
+	scrollMode: DialogScrollMode;
 	onClose: () => void;
 	children: ReactNode;
 	panelZIndex: number;

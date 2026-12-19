@@ -2,8 +2,8 @@ import { SETUP_SCREENS_DEFAULTS, readSetupDraft, writeSetupDraft } from "@/compo
 import { readMode } from "@/components/providers/MainAppProvider/utils/layoutMode.ts";
 import SettingRow from "@/components/pages/Settings/parts/SettingRow.tsx";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
-import { Switch } from "@/components/ui/animated/form/switch/index.tsx";
 import { fetchSettings, syncSettingsPatch } from "@/utils/uiPrefs.ts";
+import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { useEffect, useState, type ReactNode } from "react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
@@ -68,12 +68,12 @@ function patchScreensSettings(next: SetupScreens, mode: "anime" | "manga"): void
  */
 export default function ScreensStep(): ReactNode {
 	// State
+	const [ready, setReady] = useState<boolean>(false);
 	const [screens, setScreens] = useState<SetupScreens>(() => {
 		const mode = readMode();
 		const draft = readSetupDraft().screens;
 		return draft ?? { ...SETUP_SCREENS_DEFAULTS, cardStyle: defaultCardForMode(mode) };
 	});
-	const [ready, setReady] = useState<boolean>(false);
 
 	// Hooks
 	const t = useT();

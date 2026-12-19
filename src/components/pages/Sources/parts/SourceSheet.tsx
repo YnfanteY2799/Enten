@@ -1,0 +1,195 @@
+import { Content, Description, Dialog, Footer, Header, Title } from "@/components/ui/animated/overlay/dialog/index.tsx";
+import { sourcesPrefsOptions, sourcesSetPrefs, type Source, type SourceHealthSnapshot, type SourcePrefs } from "@/api/Sources/index.ts";
+import { useLayout } from "@/components/providers/MainAppProvider/utils/useLayout.ts";
+import { readPrivacy } from "@/components/pages/Settings/utils/securitySettings.ts";
+import { useEffect, useState, type ReactNode } from "react";
+import Button from "@/components/ui/animated/form/button/index.tsx";
+import Switch from "@/components/ui/animated/form/switch/index.tsx";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { isTauriRuntime } from "@/utils/functions/helpers.ts";
+import SourceSheetTrySearch from "./SourceSheetTrySearch.tsx";
+import { ipcMessage, sourceMonogram, sourceTone } from "../utils/index.ts";
+import SourceSheetPrefs from "./SourceSheetPrefs.tsx";
+import SourceSheetStatus from "./SourceSheetStatus.tsx";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { fetchSettings } from "@/utils/uiPrefs.ts";
+import SourceMonogram from "./SourceMonogram.tsx";
+
+type SourceSheetProps = {
+	busy: boolean;
+	onTest: () => void;
+	onRemove: () => void;
+	source: Source | null;
+	health: SourceHealthSnapshot | null;
+	onPrefsSaved?: () => void;
+	onOpenChange: (open: boolean) => void;
+	onEnabledChange: (enabled: boolean) => void;
+};
+
+const TYPE_LABEL: Record<Source["type"], string> = { rss: "RSS", torznab: "Torznab", json: "JSON", html: "HTML", wasm: "WASM" };
+
+const MODE_LABEL: Record<Source["mode"], string> = { anime: "Anime", manga: "Manga", both: "Both" };
+
+const LANG_LABEL: Record<string, string> = {
+	any: "Any",
+	en: "English",
+	es: "Español",
+	ja: "日本語",
+};
+
+const DEFAULT_PREFS: SourcePrefs = {
+	pin: false,
+	useFor: "both",
+	lang: "any",
+	quality: "any",
+	groups: [],
+	allowNsfw: false,
+	rateRps: null,
+	trustedOnly: false,
+	minSeeders: 0,
+};
+
+function Chip({ children }: { children: ReactNode }): ReactNode {
+	return (
+		<span className="inline-flex h-7 items-center rounded-full bg-foreground/[0.05] px-3 text-[12px] font-medium text-foreground/70 ring-1 ring-border/55">
+			{children}
+		</span>
+	);
+}
+
+/**
+ * Per-source right sheet: status, try-search, prefs, enable, remove.
+ * Trap: Move titles (F87) is still deferred. Prefs save on each change.
+ *
+ * @example
+ * ```tsx
+ * <SourceSheet source={selected} busy={false} health={null} onOpenChange={close} onTest={test} onRemove={remove} onEnabledChange={setOn} />
+ * ```
+ */
+export default function SourceSheet(props: SourceSheetProps): ReactNode {
+	// Props
+	const { source, busy, health, onOpenChange, onTest, onRemove, onEnabledChange, onPrefsSaved } = props;
+
+	// State
+	const [hide18, setHide18] = useState<boolean>(true);
+	const [prefsBusy, setPrefsBusy] = useState<boolean>(false);
+	const [demoPrefs, setDemoPrefs] = useState<SourcePrefs>(DEFAULT_PREFS);
+	const [prefsError, setPrefsError] = useState<string | null>(null);
+
+	// Hooks
+	const t = useT();
+	const { mode } = useLayout();
+	const sourceId = source?.id ?? "";
+	const queryClient = useQueryClient();
+	const { data: remotePrefs } = useQuery({ ...sourcesPrefsOptions(sourceId), enabled: isTauriRuntime() && sourceId.length > 0 });
+
+	// Constants — prefs come from the query (or demo state); parent keys this sheet by source id.
+	const open = source !== null;
+	const locked = busy || prefsBusy;
+	const prefs = isTauriRuntime() ? (remotePrefs ?? DEFAULT_PREFS) : demoPrefs;
+	const langChip = LANG_LABEL[prefs.lang] ?? prefs.lang;
+
+	// Effects
+	useEffect(() => {
+		let cancelled = false;
+		void fetchSettings().then((settings) => {
+			if (cancelled) return;
+			const security = settings && typeof settings === "object" ? (settings as Record<string, unknown>).security : null;
+			setHide18(readPrivacy(security).hide18);
+		});
+		return (): void => {
+			cancelled = true;
+		};
+	}, []);
+
+	// Functions
+	async function savePrefs(next: SourcePrefs): Promise<void> {
+		if (!isTauriRuntime()) {
+			setDemoPrefs(next);
+			return;
+		}
+		if (!source) return;
+		setPrefsBusy(true);
+		setPrefsError(null);
+		queryClient.setQueryData(["sources-prefs", source.id], next);
+		try {
+			const saved = await sourcesSetPrefs(source.id, next);
+			queryClient.setQueryData(["sources-prefs", source.id], saved);
+			void queryClient.invalidateQueries({ queryKey: ["sources-prefs", source.id] });
+			onPrefsSaved?.();
+		} catch (cause) {
+			void queryClient.invalidateQueries({ queryKey: ["sources-prefs", source.id] });
+			setPrefsError(ipcMessage(cause, t("sources.sheet.prefs.saveError")));
+		} finally {
+			setPrefsBusy(false);
+		}
+	}
+
+	return (
+		<Dialog open={open} onOpenChange={onOpenChange}>
+			<Content
+				size="lg"
+				open={open}
+				dismissible
+				backdrop="blur"
+				showCloseButton
+				position="right"
+				onOpenChange={onOpenChange}
+				className="flex max-h-dvh flex-col"
+			>
+				{source && (
+					<>
+						<Header className="gap-4 pb-5">
+							<div className="flex min-w-0 items-center gap-3.5 pe-8">
+								<SourceMonogram label={sourceMonogram(source.name)} tone={sourceTone(source)} size="lg" />
+								<div className="flex min-w-0 flex-1 flex-col justify-center gap-2.5">
+									<Title className="font-heading text-[24px] leading-none font-bold tracking-tight">{source.name}</Title>
+									<Description className="sr-only">
+										{TYPE_LABEL[source.type]} · {MODE_LABEL[source.mode]}
+										{source.repoUrl ? ` · ${source.repoUrl}` : ""}
+									</Description>
+									<div className="flex flex-wrap gap-1.5">
+										<Chip>{TYPE_LABEL[source.type]}</Chip>
+										<Chip>{langChip}</Chip>
+										<Chip>{MODE_LABEL[source.mode]}</Chip>
+										{source.unsigned && <Chip>{t("setup.sources.unsigned")}</Chip>}
+										{source.version && <Chip>v{source.version}</Chip>}
+									</div>
+								</div>
+							</div>
+						</Header>
+						<div className="flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-y-auto px-1 pb-3 pt-2">
+							<SourceSheetStatus source={source} busy={busy} health={health} onCheck={onTest} />
+
+							<SourceSheetTrySearch sourceId={source.id} disabled={locked} />
+
+							<section className="flex items-center justify-between gap-3">
+								<div>
+									<div className="text-[14px] font-medium">{t("sources.sheet.use")}</div>
+									<p className="text-[12.5px] text-muted-foreground">{t("sources.sheet.useHint")}</p>
+								</div>
+								<Switch checked={source.enabled} disabled={locked} ariaLabel={t("sources.sheet.use")} onCheckedChange={onEnabledChange} />
+							</section>
+
+							<SourceSheetPrefs prefs={prefs} mode={mode} hide18={hide18} disabled={locked} onChange={(next): void => void savePrefs(next)} />
+							{prefsError && (
+								<p role="alert" className="text-[12.5px] text-destructive">
+									{prefsError}
+								</p>
+							)}
+							<p className="text-[12.5px] text-muted-foreground">{t("sources.sheet.moveLater")}</p>
+						</div>
+						<Footer className="justify-between">
+							<Button type="button" variant="ghost" disabled={locked} className="rounded-full text-destructive" onClick={onRemove}>
+								{t("sources.sheet.remove")}
+							</Button>
+							<Button type="button" className="rounded-full" onClick={(): void => onOpenChange(false)}>
+								{t("sources.sheet.done")}
+							</Button>
+						</Footer>
+					</>
+				)}
+			</Content>
+		</Dialog>
+	);
+}

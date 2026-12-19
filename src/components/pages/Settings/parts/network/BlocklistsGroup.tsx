@@ -1,13 +1,12 @@
-import { ipcErrorMessage, useSettingsSlice, type Blocklist, type BlocklistStats } from "../../utils/netSettings.ts";
 import { blocklistAdd, blocklistList, blocklistRefresh, blocklistRemove, blocklistStats, blocklistToggle } from "@/api/Network/index.ts";
+import { ipcErrorMessage, useSettingsSlice, type Blocklist, type BlocklistStats } from "../../utils/netSettings.ts";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Switch } from "@/components/ui/animated/form/switch/index.tsx";
+import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { cn } from "@/utils/functions/helpers.ts";
-
-import { FIELD_CLASS } from "../../utils/index.ts";
 import SettingGroupTitle from "../SettingGroupTitle.tsx";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { FIELD_CLASS } from "../../utils/index.ts";
+import { cn } from "@/utils/functions/helpers.ts";
 import BlocklistRow from "./BlocklistRow.tsx";
 import SettingRow from "../SettingRow.tsx";
 
@@ -25,11 +24,11 @@ const NO_STATS: BlocklistStats = { ranges: 0, blockedSession: 0 };
  */
 export default function BlocklistsGroup(): ReactNode {
 	// State
-	const [lists, setLists] = useState<Array<Blocklist>>([]);
 	const [stats, setStats] = useState<BlocklistStats>(NO_STATS);
-	const [url, setUrl] = useState<string>("");
+	const [lists, setLists] = useState<Array<Blocklist>>([]);
 	const [busy, setBusy] = useState<boolean>(false);
 	const [error, setError] = useState<string>("");
+	const [url, setUrl] = useState<string>("");
 
 	// Hooks
 	const t = useT();
@@ -92,9 +91,9 @@ export default function BlocklistsGroup(): ReactNode {
 				hint={t("settings.network.blocklists.statsHint", { ranges: stats.ranges, blocked: stats.blockedSession })}
 			>
 				<Button
+					size="sm"
 					type="button"
 					variant="outline"
-					size="sm"
 					className="rounded-full"
 					disabled={busy || lists.length === 0}
 					onClick={(): void => void run(() => blocklistRefresh())}
@@ -105,12 +104,12 @@ export default function BlocklistsGroup(): ReactNode {
 
 			{lists.map((list) => (
 				<BlocklistRow
-					key={list.id}
 					list={list}
 					busy={busy}
-					onToggle={(id, enabled): void => void run(() => blocklistToggle(id, enabled))}
-					onRefresh={(id): void => void run(() => blocklistRefresh(id))}
+					key={list.id}
 					onRemove={(id): void => void run(() => blocklistRemove(id))}
+					onRefresh={(id): void => void run(() => blocklistRefresh(id))}
+					onToggle={(id, enabled): void => void run(() => blocklistToggle(id, enabled))}
 				/>
 			))}
 
@@ -118,13 +117,13 @@ export default function BlocklistsGroup(): ReactNode {
 				<div className="flex items-center gap-2">
 					<input
 						type="url"
-						aria-label={t("settings.network.blocklists.add")}
-						placeholder="https://"
 						value={url}
 						disabled={busy}
 						autoComplete="off"
 						spellCheck={false}
+						placeholder="https://"
 						className={cn(FIELD_CLASS, "w-56")}
+						aria-label={t("settings.network.blocklists.add")}
 						onChange={(event): void => setUrl(event.target.value)}
 						onKeyDown={(event): void => {
 							if (event.key === "Enter") addList();

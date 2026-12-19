@@ -1,7 +1,8 @@
 import Input from "@/components/ui/animated/form/input/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import type { RepoAddResult } from "@/api/Sources/index.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+
+import type { RepoAddResult } from "@/api/Sources/index.ts";
 import type { ReactNode } from "react";
 
 type SourcesRepoPanelProps = {
@@ -17,15 +18,10 @@ type SourcesRepoPanelProps = {
 /**
  * Repository URL + add / confirm-unsigned controls for Setup sources.
  */
-export default function SourcesRepoPanel({
-	repoUrl,
-	onRepoUrlChange,
-	busy,
-	repoBusy,
-	unsignedPrompt,
-	repoAdded,
-	onAdd,
-}: SourcesRepoPanelProps): ReactNode {
+export default function SourcesRepoPanel(props: SourcesRepoPanelProps): ReactNode {
+	// Props
+	const { repoUrl, onRepoUrlChange, busy, repoBusy, unsignedPrompt, repoAdded, onAdd } = props;
+
 	// Hooks
 	const t = useT();
 
@@ -33,12 +29,12 @@ export default function SourcesRepoPanel({
 		<div className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-foreground/2.5 p-4">
 			<Input
 				label={t("setup.sources.repoUrl")}
-				labelPlacement="outside-top"
-				value={repoUrl}
 				onValueChange={onRepoUrlChange}
+				labelPlacement="outside-top"
 				placeholder="https://…"
-				autoComplete="off"
 				spellCheck={false}
+				autoComplete="off"
+				value={repoUrl}
 			/>
 			<div className="flex flex-wrap gap-2">
 				<Button type="button" disabled={busy} onClick={(): void => onAdd(false)}>
@@ -54,8 +50,8 @@ export default function SourcesRepoPanel({
 				<p role="status" className="text-[13px] text-foreground">
 					{t("setup.sources.repoAdded", {
 						name: repoAdded.name,
-						signed: repoAdded.signed ? t("setup.sources.signed") : t("setup.sources.unsigned"),
 						count: repoAdded.pluginCount,
+						signed: repoAdded.signed ? t("setup.sources.signed") : t("setup.sources.unsigned"),
 					})}
 				</p>
 			)}

@@ -1,13 +1,15 @@
-import { Switch } from "@/components/ui/animated/form/switch/index.tsx";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useSettingsSlice, type NetInterface } from "../../utils/netSettings.ts";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import Switch from "@/components/ui/animated/form/switch/index.tsx";
+import SettingGroupTitle from "../SettingGroupTitle.tsx";
 import { netInterfaces } from "@/api/Network/index.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { cn } from "@/utils/functions/helpers.ts";
-
 import { FIELD_CLASS } from "../../utils/index.ts";
-import SettingGroupTitle from "../SettingGroupTitle.tsx";
+import { cn } from "@/utils/functions/helpers.ts";
 import SettingRow from "../SettingRow.tsx";
+
+/** The engine cannot bind sockets to one adapter on Windows; there the guard only pauses. */
+const WINDOWS = typeof navigator !== "undefined" && navigator.platform.startsWith("Win");
 
 function ifaceLabel(iface: NetInterface, t: ReturnType<typeof useT>): string {
 	if (!iface.up) return t("settings.network.vpn.ifaceDown", { label: iface.label });
@@ -69,12 +71,12 @@ export default function VpnGuardGroup(): ReactNode {
 				/>
 			</SettingRow>
 
-			<SettingRow title={t("settings.network.vpn.bind")} hint={t("settings.network.vpn.bindHint")}>
+			<SettingRow title={t("settings.network.vpn.bind")} hint={t(WINDOWS ? "settings.network.vpn.bindHintWindows" : "settings.network.vpn.bindHint")}>
 				<select
-					aria-label={t("settings.network.vpn.bind")}
 					disabled={!ready}
-					value={downloads.bindInterface ?? ""}
 					className={cn(FIELD_CLASS, "w-56")}
+					value={downloads.bindInterface ?? ""}
+					aria-label={t("settings.network.vpn.bind")}
 					onChange={(event): void => patch({ bindInterface: event.target.value === "" ? null : event.target.value })}
 				>
 					<option value="">{t("settings.network.vpn.bindAny")}</option>
@@ -97,8 +99,8 @@ export default function VpnGuardGroup(): ReactNode {
 
 			<SettingRow title={t("settings.network.vpn.blockStart")} hint={t("settings.network.vpn.blockStartHint")}>
 				<Switch
-					disabled={!ready || !downloads.killSwitch}
 					checked={downloads.guardBlockStart}
+					disabled={!ready || !downloads.killSwitch}
 					ariaLabel={t("settings.network.vpn.blockStart")}
 					onCheckedChange={(next): void => patch({ guardBlockStart: next })}
 				/>

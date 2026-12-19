@@ -23,6 +23,8 @@ use crate::settings::{Downloads, SeedAction, Settings, SettingsStore, Storage};
 
 const GUARD_POLL: Duration = Duration::from_secs(1);
 const POWER_POLL: Duration = Duration::from_secs(2);
+/// How often a session that could not open is tried again.
+const SESSION_RETRY: Duration = Duration::from_secs(10);
 
 /// ponytail: with no speed limit set there is no base to scale, so throttling assumes a 100 Mbit/s link.
 /// Ceiling: wrong on slower or faster links. Upgrade path: scale the recent measured download speed.
@@ -125,14 +127,36 @@ impl TorrentEngine {
             .await?
         {
             self.apply_rates(settings);
-            self.reconcile(db).await?;
+            self.reconcile(None, db, settings.downloads.max_active.get())
+                .await?;
             self.reapply_holds(db).await;
         }
         Ok(())
     }
 
-    /// Starts the 1 s VPN guard watcher and the 2 s power poll.
+    /// Starts the 1 s VPN guard watcher, the 2 s power poll and the session retry.
     pub fn start_network_loops(&self, app: AppHandle, db: Db) {
+        let engine = self.clone();
+        let (retry_app, retry_db) = (app.clone(), db.clone());
+        tauri::async_runtime::spawn(async move {
+            loop {
+                tokio::time::sleep(SESSION_RETRY).await;
+                if engine.backend.is_open() {
+                    continue;
+                }
+                let Some(settings) = load_settings(&retry_app).await else {
+                    continue;
+                };
+                match engine
+                    .apply_settings(Some(&retry_app), &retry_db, &settings)
+                    .await
+                {
+                    Ok(()) => tracing::info!("torrent session opened"),
+                    Err(e) => tracing::debug!(error = %e.message, "torrent session still closed"),
+                }
+            }
+        });
+
         let engine = self.clone();
         let (guard_app, guard_db) = (app.clone(), db.clone());
         tauri::async_runtime::spawn(async move {
@@ -187,6 +211,13 @@ impl TorrentEngine {
             (guard.observe(downloads, iface_up), guard.status(downloads))
         };
         let Some(holding) = flip else {
+            // A pause can fail or miss a torrent that was still being added: sweep again.
+            if status.holding
+                && downloads.guard_block_start
+                && let Err(e) = self.guard_hold(db).await
+            {
+                tracing::warn!(error = %e.message, "VPN guard sweep failed");
+            }
             return;
         };
         let result = if holding {
@@ -203,7 +234,8 @@ impl TorrentEngine {
     }
 
     async fn guard_hold(&self, db: &Db) -> Result<(), IpcError> {
-        let already_paused = self.power.lock().held.clone();
+        let mut already_paused = self.power.lock().held.clone();
+        already_paused.extend(self.guard.lock().await.held_ids());
         let paused = self.suspend_running(db, &already_paused).await?;
         let mut guard = self.guard.lock().await;
         for id in paused {
@@ -248,9 +280,10 @@ impl TorrentEngine {
         self.apply_rates(settings);
         let was_paused = before == AppliedPower::Pause;
         let now_paused = status.applied == AppliedPower::Pause;
-        let result = if now_paused && !was_paused {
+        let result = if now_paused {
+            // Every poll, so a torrent the last one could not pause is caught by the next.
             self.power_hold(db).await
-        } else if was_paused && !now_paused {
+        } else if was_paused {
             self.power_release(app, db, settings).await
         } else {
             Ok(())
@@ -262,7 +295,8 @@ impl TorrentEngine {
     }
 
     async fn power_hold(&self, db: &Db) -> Result<(), IpcError> {
-        let already_paused = self.guard.lock().await.held_ids().clone();
+        let mut already_paused = self.guard.lock().await.held_ids().clone();
+        already_paused.extend(&self.power.lock().held);
         let paused = self.suspend_running(db, &already_paused).await?;
         self.power.lock().held.extend(paused);
         Ok(())
@@ -348,6 +382,8 @@ impl TorrentEngine {
             }
             match self.backend.pause(&torrent.infohash).await {
                 Ok(()) => paused.push(torrent.id),
+                // Still being added: `settle_added` applies the hold.
+                Err(e) if e.code == "not_found" => {}
                 Err(e) => {
                     tracing::warn!(error = %e.message, id = torrent.id, "holding a torrent failed")
                 }
@@ -454,9 +490,9 @@ impl TorrentEngine {
     /// No seed limit can already be met here: the backend counters restart at 0 and the
     /// `seedHours` clock starts now (a limit of 0 means unlimited, as in `seeding_tick`).
     ///
-    /// ponytail: re-adds from the stored magnet, so a `.torrent` add stays `completed`, as does
-    /// a row finishing under a guard or power hold. Upgrade path: persist the torrent bytes, and
-    /// add the torrent paused under a hold so the release path resumes it.
+    /// ponytail: re-adds from the stored magnet, or from `torrents/<infohash>.torrent` when qB
+    /// import left that copy. A `.torrent` add with neither stays `completed`, as does a row
+    /// finishing under a guard or power hold. Upgrade: add paused under a hold so release resumes it.
     pub(super) async fn start_seeding(
         &self,
         db: &Db,
@@ -470,13 +506,29 @@ impl TorrentEngine {
         if self.guard.lock().await.is_holding() || self.power_paused() {
             return false;
         }
-        let output = disk::completed_root(&self.app_data).join(&torrent.infohash);
-        // An empty output folder would make the session download the whole torrent again.
-        if !output.is_dir() {
+        let staged = disk::completed_root(&self.app_data).join(&torrent.infohash);
+        let saved = PathBuf::from(&torrent.save_path);
+        // Quarantine and incomplete still on disk means a normal add that did not stage.
+        // An imported torrent never used those folders, so it seeds from `save_path`.
+        let output = if staged.is_dir() {
+            staged
+        } else if !disk::quarantine_dir(&self.app_data, &torrent.infohash).exists()
+            && !disk::incomplete_dir(&self.app_data, &torrent.infohash).exists()
+            && saved.is_dir()
+        {
+            saved
+        } else {
             return false;
-        }
-        let Ok(Some(magnet)) = persist::magnet(db, torrent.id).await else {
-            return false;
+        };
+        let source = match persist::magnet(db, torrent.id).await {
+            Ok(Some(magnet)) if !magnet.is_empty() => AddSource::Magnet(magnet),
+            _ => {
+                let copy = super::qb::torrent_copy_path(&self.app_data, &torrent.infohash);
+                if !copy.is_file() {
+                    return false;
+                }
+                AddSource::TorrentFile(copy)
+            }
         };
         let selected: Vec<usize> = torrent
             .files
@@ -494,17 +546,18 @@ impl TorrentEngine {
         };
         let added = tokio::time::timeout(
             RESEED_TIMEOUT,
-            self.backend.add(
-                &AddSource::Magnet(magnet),
-                &meta,
-                &output,
-                only_files,
-                false,
-            ),
+            self.backend.add(&source, &meta, &output, only_files, false),
         )
         .await;
         let seeding = match added {
             Ok(Ok(())) => {
+                let _gate = self.gate.lock().await;
+                if let Err(e) = persist::get(db, torrent.id).await {
+                    // Removed while it was joining the session again.
+                    let _ = self.backend.remove(&torrent.infohash, false).await;
+                    tracing::debug!(error = %e.message, id = torrent.id, "not seeding a removed torrent");
+                    return false;
+                }
                 persist::set_seeding(db, torrent.id, done_bytes, &output.to_string_lossy())
                     .await
                     .map_err(|e| e.message)
@@ -544,9 +597,11 @@ impl TorrentEngine {
             let Some(stats) = self.backend.stats(&row.infohash) else {
                 continue;
             };
+            let base = self.seed_base.lock().get(&row.id).copied().unwrap_or(0);
+            let uploaded = (stats.uploaded_bytes - base).max(0);
             let ratio_met = downloads.seed_ratio > 0.0
                 && stats.total_bytes > 0
-                && stats.uploaded_bytes as f64 / stats.total_bytes as f64 >= downloads.seed_ratio;
+                && uploaded as f64 / stats.total_bytes as f64 >= downloads.seed_ratio;
             let hours_met = !ratio_met
                 && downloads.seed_hours > 0.0
                 && persist::get(db, row.id)
@@ -567,6 +622,7 @@ impl TorrentEngine {
                     .map(drop),
                 // Keep files and the DB row (M08 library move still needs it); only drop the session torrent.
                 SeedAction::Remove => {
+                    let _gate = self.gate.lock().await;
                     let _ = self.backend.remove(&row.infohash, false).await;
                     let done_bytes = persist::get(db, row.id)
                         .await

@@ -44,7 +44,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `repos_list` | none | `Repo[]` | 03 |
 | `repos_add` | `{ url: string; confirmUnsigned?: boolean }` (built). F85 adds the trust tick on the UI side: the UI calls `repos_preview` first and only calls `repos_add` after the user ticks trust; no extra arg is needed | `Repo` | 03 |
 | `repos_remove` | `{ url: string }` | `{ ok: true }` | 03 |
-| `repos_refresh` | `{ url?: string }` | `Repo[]` | 03 |
+| `repos_refresh` | `{ url?: string }` | `Repo[]` (every repository is tried; the first failure is returned as the error) | 03 |
 | `sources_list` | `{ mode?: Mode }` | `Source[]` | 03 |
 | `sources_add_feed` | `{ url: string; type: "rss" \| "torznab"; apiKey?: string; mode: Mode }` | `Source` | 03 |
 | `sources_import_manifest` | `{ path: string; mode?: Mode }` | `Source` | 03 |
@@ -63,7 +63,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `sources_move_titles` *(planned)* | `{ mode: Mode; from: string; to: string; seriesIds: number[] }` | `{ moved: number; skipped: number[] }` (F87) | 03 |
 | `sources_export` *(planned)* | `{}` | `Exported` (`format: "enten-sources"`, no secrets; F88) | 03 |
 | `sources_import_read` *(planned)* | `{ text: string }` | `ImportRead` (F88) | 03 |
-| `sources_import_apply` *(planned)* | `{ data: Exported; pick: string[]; replace: boolean }` | `{ added: number; updated: number }` (F88) | 03 |
+| `sources_import_apply` *(planned)* | `{ data: Exported; pick: string[]; replace: boolean }` | `{ added: number; updated: number; skipped: number }` (F88; `skipped`: picked rows that need their repository or a manifest. `replace` fails with `import_empty` and changes nothing when no picked row can be kept or added) | 03 |
 | `sources_update_all` *(planned)* | `{ mode: Mode }` | `{ updated: number; waitingForApproval: string[] }` (F85) | 03 |
 | `repos_preview` *(planned)* | `{ url: string }` | `RepoPreview` (F85) | 03 |
 | `repos_set_auto_update` *(planned)* | `{ url: string; auto: boolean }` | `Repo` (F85) | 03 |
@@ -75,7 +75,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `search_query` | `{ mode: Mode; query: string; filters: SearchFilters }` | `SearchHandle` | 03 / 07 |
 | `search_cancel` | `{ handle: string }` | `{ ok: true }` | 03 |
 
-`search_query` returns immediately with a handle. Results arrive on `enten:search-results`.
+`search_query` returns immediately with a handle. Results arrive on `enten:search-results`. A source whose `use` is *Auto-download* is not asked. `SearchHit.rank` carries the source's own preferences (quality, groups, language) and sorts before trust and seeders.
 
 ### Torrents
 
@@ -89,6 +89,9 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `torrent_remove` | `{ id: number; deleteFiles: boolean }` | `{ ok: true }` | 04 |
 | `torrent_reorder` | `{ ids: number[] }` | `Torrent[]` | 04 |
 | `torrent_set_files` | `{ id: number; selected: number[] }` | `Torrent` | 04 / 05 |
+| `downloads_pause_all` | none | `{ paused: true }` | F82 |
+| `downloads_resume_all` | none | `{ paused: boolean }` | F82 |
+| `downloads_pause_all_status` | none | `{ paused: boolean }` | F82 |
 | `intake_list` | none | `IntakeItem[]` (F3 open-in-Enten / drop-folder items waiting for a decision) | 04 |
 | `intake_confirm` | `{ id: number }` | `Torrent` (inspects + adds through the normal queue, marks the item `added`) | 04 |
 | `intake_reject` | `{ id: number }` | `IntakeItem` | 04 |
@@ -113,7 +116,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `disk_status` | `{ path?: string }` | `{ freeGb: number; reserveGb: number; waiting: number[] }` | 04b |
 | `qb_detect` | — | `{ found: boolean; path: string \| null; version?: string }` (qBittorrent `BT_backup` folder: `%LOCALAPPDATA%\qBittorrent\BT_backup`, `~/Library/Application Support/qBittorrent/BT_backup`, `~/.local/share/qBittorrent/BT_backup`) | 07 |
 | `qb_scan` | `{ path?: string }` | `QbItem[]` (`{ infohash; name; savePath; sizeBytes; progress; state: "seeding" \| "done" \| "partial" \| "missing"; category?; tags[] }`) | 07 |
-| `qb_import` | `{ infohashes: string[]; keepSeeding: boolean; matchLibrary: boolean }` | `{ imported: number; skipped: { infohash; reason }[] }` (adds with the existing `save_path` + fast-resume, then rechecks files in place; nothing is re-downloaded; existing infohashes are skipped) | 07 |
+| `qb_import` | `{ infohashes: string[]; keepSeeding: boolean; matchLibrary: boolean; path?: string }` (`path`: the folder given to `qb_scan`) | `{ imported: number; skipped: { infohash; reason }[] }` (adds with the existing `save_path` + fast-resume, then rechecks files in place; nothing is re-downloaded; existing infohashes are skipped) | 07 |
 
 New `IpcError` variants: `DiskReserve { needGb, freeGb }`, `BadBlocklist`, `ProxyFailed`, `GuardHolding` (a resume while the guard holds), `QbNotFound`.
 
