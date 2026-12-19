@@ -89,6 +89,9 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `torrent_remove` | `{ id: number; deleteFiles: boolean }` | `{ ok: true }` | 04 |
 | `torrent_reorder` | `{ ids: number[] }` | `Torrent[]` | 04 |
 | `torrent_set_files` | `{ id: number; selected: number[] }` | `Torrent` | 04 / 05 |
+| `downloads_pause_all` | none | `{ paused: true }` | F82 |
+| `downloads_resume_all` | none | `{ paused: boolean }` | F82 |
+| `downloads_pause_all_status` | none | `{ paused: boolean }` | F82 |
 | `intake_list` | none | `IntakeItem[]` (F3 open-in-Enten / drop-folder items waiting for a decision) | 04 |
 | `intake_confirm` | `{ id: number }` | `Torrent` (inspects + adds through the normal queue, marks the item `added`) | 04 |
 | `intake_reject` | `{ id: number }` | `IntakeItem` | 04 |

@@ -623,6 +623,53 @@ pub async fn torrent_reorder(
     engine.reorder(Some(&app), &db, ids).await
 }
 
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PauseAllStatus {
+    pub paused: bool,
+}
+
+#[tauri::command]
+pub async fn downloads_pause_all(
+    app: AppHandle,
+    db: State<'_, Db>,
+    engine: State<'_, TorrentEngine>,
+    lock: State<'_, LockService>,
+) -> Result<PauseAllStatus, IpcError> {
+    lock.require_unlocked()?;
+    engine.pause_all(Some(&app), &db).await?;
+    Ok(PauseAllStatus {
+        paused: engine.pause_all_status(),
+    })
+}
+
+#[tauri::command]
+pub async fn downloads_resume_all(
+    app: AppHandle,
+    db: State<'_, Db>,
+    engine: State<'_, TorrentEngine>,
+    settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+) -> Result<PauseAllStatus, IpcError> {
+    lock.require_unlocked()?;
+    let max_active = settings.get().await?.downloads.max_active.get();
+    engine.resume_all(Some(&app), &db, max_active).await?;
+    Ok(PauseAllStatus {
+        paused: engine.pause_all_status(),
+    })
+}
+
+#[tauri::command]
+pub async fn downloads_pause_all_status(
+    engine: State<'_, TorrentEngine>,
+    lock: State<'_, LockService>,
+) -> Result<PauseAllStatus, IpcError> {
+    lock.require_unlocked()?;
+    Ok(PauseAllStatus {
+        paused: engine.pause_all_status(),
+    })
+}
+
 #[tauri::command]
 pub async fn torrent_set_files(
     app: AppHandle,

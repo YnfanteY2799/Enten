@@ -22,7 +22,7 @@ mod types;
 use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use serde_json::json;
@@ -257,6 +257,11 @@ pub struct TorrentEngine {
     /// these; the tray menu reads them instead of querying again.
     tray_active: Arc<AtomicUsize>,
     tray_down_bps: Arc<AtomicU64>,
+    /// Ids Pause all actually paused. Resume all wakes these and leaves a torrent the user paused alone.
+    /// Lock order: never take `gate` while holding this.
+    paused_all: Arc<Mutex<HashSet<i64>>>,
+    /// Session hold. While set, the queue does not fill slots that Pause all freed.
+    session_paused_all: Arc<AtomicBool>,
     /// Inbound peer arrivals over the last hour. One lock: the baseline and the window move together.
     inbound: Arc<parking_lot::Mutex<InboundWindow>>,
 }
@@ -286,6 +291,8 @@ impl TorrentEngine {
             disk_alert: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             tray_active: Arc::new(AtomicUsize::new(0)),
             tray_down_bps: Arc::new(AtomicU64::new(0)),
+            paused_all: Arc::new(Mutex::new(HashSet::new())),
+            session_paused_all: Arc::new(AtomicBool::new(false)),
             inbound: Arc::new(parking_lot::Mutex::new(InboundWindow::default())),
         })
     }
@@ -483,8 +490,9 @@ impl TorrentEngine {
         };
         let save_path = disk::quarantine_dir(&self.app_data, &meta.infohash);
         // A dropped VPN (guardBlockStart) or a power pause must not start anything new.
-        let hold_start =
-            (block_start && self.guard.lock().await.is_holding()) || self.power_paused();
+        let hold_start = (block_start && self.guard.lock().await.is_holding())
+            || self.power_paused()
+            || self.pause_all_status();
 
         let (id, state, paused) = {
             let _gate = self.gate.lock().await;
@@ -630,6 +638,90 @@ impl TorrentEngine {
             }
         }
         Ok(true)
+    }
+
+    /// True while Pause all is holding the session.
+    pub fn pause_all_status(&self) -> bool {
+        self.session_paused_all.load(Ordering::Relaxed)
+    }
+
+    /// Pauses every downloading or seeding torrent, remembers those ids, and holds the queue.
+    /// A second call keeps the remembered set and stays held.
+    pub async fn pause_all(&self, app: Option<&AppHandle>, db: &Db) -> Result<(), IpcError> {
+        let remembered = {
+            let _gate = self.gate.lock().await;
+            let active = persist::list_active(db).await?;
+            let mut ids = Vec::with_capacity(active.len());
+            for t in active {
+                if let Err(e) = self.mark_paused(app, db, t.id, &t.infohash, true).await {
+                    tracing::warn!(id = t.id, error = %e.message, "pause all failed");
+                } else {
+                    ids.push(t.id);
+                }
+            }
+            ids
+        };
+        {
+            let mut set = self.paused_all.lock().await;
+            for id in remembered {
+                set.insert(id);
+            }
+        }
+        self.session_paused_all.store(true, Ordering::Relaxed);
+        self.emit_pause_all(app, true);
+        Ok(())
+    }
+
+    /// Resumes ids Pause all remembered. An empty set while the hold is on resumes paused and queued
+    /// rows (the tray fallback). A second call with the hold already clear does nothing.
+    pub async fn resume_all(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        max_active: u32,
+    ) -> Result<(), IpcError> {
+        let owned = self.paused_ids().await;
+        let session = self.pause_all_status();
+        if owned.is_empty() && !session {
+            self.emit_pause_all(app, false);
+            return Ok(());
+        }
+        let targets = if owned.is_empty() {
+            self.paused_or_queued_ids(db).await?
+        } else {
+            owned.clone()
+        };
+        let mut failed = HashSet::new();
+        for id in &targets {
+            let Ok(current) = persist::get(db, *id).await else {
+                continue;
+            };
+            if !matches!(current.state, TorrentState::Paused | TorrentState::Queued) {
+                continue;
+            }
+            if let Err(e) = self.resume(app, db, max_active, *id).await {
+                tracing::warn!(id = *id, error = %e.message, "resume all failed");
+                failed.insert(*id);
+            }
+        }
+        {
+            let mut set = self.paused_all.lock().await;
+            if owned.is_empty() {
+                for id in &failed {
+                    set.insert(*id);
+                }
+            } else {
+                for id in &owned {
+                    if !failed.contains(id) {
+                        set.remove(id);
+                    }
+                }
+            }
+            let paused = !set.is_empty();
+            self.session_paused_all.store(paused, Ordering::Relaxed);
+            self.emit_pause_all(app, paused);
+        }
+        Ok(())
     }
 
     pub async fn resume(
@@ -1026,7 +1118,7 @@ impl TorrentEngine {
         max_active: u32,
     ) -> Result<(), IpcError> {
         // No new starts while the VPN guard holds or the power loop has paused everything.
-        if self.guard.lock().await.is_holding() || self.power_paused() {
+        if self.guard.lock().await.is_holding() || self.power_paused() || self.pause_all_status() {
             return Ok(());
         }
         loop {
@@ -1043,6 +1135,33 @@ impl TorrentEngine {
             self.emit_event(app, &torrent, "state");
         }
         Ok(())
+    }
+
+    async fn paused_ids(&self) -> Vec<i64> {
+        let set = self.paused_all.lock().await;
+        let mut ids: Vec<i64> = set.iter().copied().collect();
+        ids.sort_unstable();
+        ids
+    }
+
+    async fn paused_or_queued_ids(&self, db: &Db) -> Result<Vec<i64>, IpcError> {
+        let mut ids: Vec<i64> = self
+            .list(db, None)
+            .await?
+            .into_iter()
+            .filter(|torrent| matches!(torrent.state, TorrentState::Paused | TorrentState::Queued))
+            .map(|torrent| torrent.id)
+            .collect();
+        ids.sort_unstable();
+        Ok(ids)
+    }
+
+    fn emit_pause_all(&self, app: Option<&AppHandle>, paused: bool) {
+        if let Some(app) = app
+            && library_events_allowed(app)
+        {
+            let _ = app.emit("enten:pause-all", json!({ "paused": paused }));
+        }
     }
 
     fn emit_event(&self, app: Option<&AppHandle>, torrent: &Torrent, kind: &str) {
@@ -1070,6 +1189,8 @@ impl TorrentEngine {
             disk_alert: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             tray_active: Arc::new(AtomicUsize::new(0)),
             tray_down_bps: Arc::new(AtomicU64::new(0)),
+            paused_all: Arc::new(Mutex::new(HashSet::new())),
+            session_paused_all: Arc::new(AtomicBool::new(false)),
             inbound: Arc::new(parking_lot::Mutex::new(InboundWindow::default())),
         }
     }
