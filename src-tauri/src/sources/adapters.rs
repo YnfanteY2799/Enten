@@ -332,6 +332,19 @@ fn read_attributes(local: &str, e: &BytesStart<'_>, cur: &mut HashMap<String, St
                 cur.insert("enclosure".into(), attr_value(&a));
             }
         }
+    } else if local == "attr" {
+        // `<torznab:attr name="seeders" value="5"/>`. An element of the same name wins.
+        let (mut name, mut value) = (String::new(), String::new());
+        for a in e.attributes().flatten() {
+            match local_name(a.key.as_ref()) {
+                "name" => name = attr_value(&a).to_ascii_lowercase(),
+                "value" => value = attr_value(&a),
+                _ => {}
+            }
+        }
+        if !name.is_empty() && !value.is_empty() {
+            cur.entry(name).or_insert(value);
+        }
     }
 }
 
@@ -386,8 +399,15 @@ fn item_to_release(manifest: &Manifest, cur: &HashMap<String, String>) -> Option
         .cloned();
 
     let size_bytes = cur.get("size").and_then(|s| parse_size(s));
-    let seeders = cur.get("seeders").and_then(|s| s.parse().ok());
-    let leechers = cur.get("leechers").and_then(|s| s.parse().ok());
+    let seeders: Option<u32> = cur.get("seeders").and_then(|s| s.parse().ok());
+    // Torznab has no leechers: `peers` counts both sides.
+    let leechers = cur
+        .get("leechers")
+        .and_then(|s| s.parse().ok())
+        .or_else(|| {
+            let peers: u32 = cur.get("peers")?.parse().ok()?;
+            Some(peers.saturating_sub(seeders?))
+        });
     let trusted = cur.get("trusted").map(|s| parse_bool(s)).unwrap_or(false);
     let remake = cur.get("remake").map(|s| parse_bool(s)).unwrap_or(false);
     let published_unix = cur
@@ -844,5 +864,22 @@ mod tests {
             rel.torrent_url.as_deref(),
             Some("https://x.example/dl?a=1&b=2")
         );
+    }
+
+    #[test]
+    fn torznab_attributes_fill_the_release() {
+        let rel = feed(
+            "torznab",
+            &format!(
+                "<title>Show - 01</title><size>100</size>\
+                 <enclosure url=\"https://x.example/dl\" type=\"application/x-bittorrent\"/>\
+                 <torznab:attr name=\"seeders\" value=\"50\"/><torznab:attr name=\"peers\" value=\"57\"/>\
+                 <torznab:attr name=\"size\" value=\"999\"/><torznab:attr name=\"infohash\" value=\"{HASH}\"></torznab:attr>"
+            ),
+        );
+        assert_eq!((rel.seeders, rel.leechers), (Some(50), Some(7)));
+        assert_eq!(rel.size_bytes, Some(100));
+        assert_eq!(rel.infohash.as_deref(), Some(HASH));
+        assert!(rel.magnet.is_some());
     }
 }
