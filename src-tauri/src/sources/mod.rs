@@ -32,6 +32,8 @@ use uuid::Uuid;
 const SEARCH_SOURCE_DEFAULT_MS: u64 = 4_000;
 /// Wall-clock budget before the UI should show what it has; late sources still stream.
 const SEARCH_OVERALL_BUDGET_MS: u64 = 6_000;
+/// Source checks that run at once. Requests to one host still wait for its rate limit.
+const MAX_PARALLEL_CHECKS: usize = 6;
 
 use self::aggregate::SourceRules;
 use self::http::SourceHttp;
@@ -302,25 +304,34 @@ impl SourceEngine {
         } else {
             ids.to_vec()
         };
-        let mut out = Vec::with_capacity(targets.len());
-        for id in targets {
-            match self.check_source(app, db, &id, timeout_sec).await {
-                Ok(row) => out.push(row),
-                Err(e) => {
+        let slots = Arc::new(tokio::sync::Semaphore::new(MAX_PARALLEL_CHECKS));
+        let mut running = tokio::task::JoinSet::new();
+        for (index, id) in targets.into_iter().enumerate() {
+            let (engine, app, db) = (self.clone(), app.cloned(), db.clone());
+            let slots = Arc::clone(&slots);
+            running.spawn(async move {
+                let _slot = slots.acquire().await;
+                let checked = engine
+                    .check_source(app.as_ref(), &db, &id, timeout_sec)
+                    .await;
+                let row = checked.unwrap_or_else(|e| {
                     let row = SourceCheckResult {
                         id,
                         ok: false,
                         latency_ms: None,
                         error: Some(e.message),
                     };
-                    if let Some(app) = app {
+                    if let Some(app) = &app {
                         let _ = app.emit("enten:source-health", &row);
                     }
-                    out.push(row);
-                }
-            }
+                    row
+                });
+                (index, row)
+            });
         }
-        Ok(out)
+        let mut rows = running.join_all().await;
+        rows.sort_by_key(|(index, _)| *index);
+        Ok(rows.into_iter().map(|(_, row)| row).collect())
     }
 
     pub async fn health_snapshots(
@@ -1648,5 +1659,25 @@ mod tests {
         let list = engine.sources_list(&db, None).await.unwrap();
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].id, ids[1]);
+    }
+
+    #[tokio::test]
+    async fn checks_come_back_in_the_order_asked() {
+        let (db, _dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        let mut ids = vec!["missing".to_string()];
+        for n in 0..8 {
+            let url = format!("https://x.example/{n}");
+            engine.http().set_fixture(&url, NYAA_RSS.as_bytes());
+            let source = engine
+                .add_feed(&db, &url, "rss", None, Mode::Anime, None)
+                .await
+                .unwrap();
+            ids.push(source.id);
+        }
+        let rows = engine.check_sources(None, &db, &ids, 2).await.unwrap();
+        let got: Vec<&String> = rows.iter().map(|row| &row.id).collect();
+        assert_eq!(got, ids.iter().collect::<Vec<_>>());
+        assert!(!rows[0].ok && rows[1..].iter().all(|row| row.ok));
     }
 }
