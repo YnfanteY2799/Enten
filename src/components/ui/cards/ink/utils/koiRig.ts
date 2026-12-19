@@ -22,10 +22,15 @@ export type ParsedPath = { ops: Array<[string, number]>; pts: Array<number> };
 export type KoiFrame = {
 	outline: string;
 	patches: Array<string>;
-	/** Centre line, for the gloss along the back. */
-	spine: string;
+	/** Rows of scale edges from the shoulder to the tail root. */
+	scales: string;
+	/** Tapered wet highlight along the back. */
+	gloss: string;
 	dorsal: string;
+	/** Where the dorsal fin meets the back. */
+	dorsalBase: string;
 	tail: string;
+	tailRays: string;
 	head: string;
 	/** Right pectoral, left pectoral, right pelvic, left pelvic. */
 	fins: [string, string, string, string];
@@ -47,41 +52,119 @@ const STIFFNESS = 1.7;
 const BEND_UNITS = 15;
 const DEG = 180 / Math.PI;
 
-/** Half-widths along the body, nose to tail root. Same silhouette as the old two-piece body. */
+/** Half-widths along the body, nose to tail root: a blunt snout, the widest point just behind the gills, then one long taper that ends as a wedge inside the tail fin. */
 const STATIONS: ReadonlyArray<[number, number]> = [
-	[46, 6.2],
-	[37, 10.6],
-	[25, 12.8],
-	[13, 12.6],
-	[0, 10.3],
-	[-12, 7.6],
-	[-24, 5],
-	[-36, 2.7],
+	[49.2, 3.4],
+	[46.5, 6],
+	[41, 8.4],
+	[33, 10.2],
+	[24, 11.7],
+	[14, 12.5],
+	[3, 12],
+	[-8, 10.2],
+	[-18, 7.7],
+	[-28, 5.1],
+	[-37, 3.5],
+	[-43, 2.4],
+	[-47, 0.9],
 ];
 const OUTLINE: ReadonlyArray<[number, number]> = [
 	[NOSE, 0],
 	...STATIONS.map(([x, w]): [number, number] => [x, -w]),
 	...[...STATIONS].reverse().map(([x, w]): [number, number] => [x, w]),
 ];
-const DORSAL: ReadonlyArray<[number, number]> = [16, 8, 0, -8, -16, -24].map((x, i, all) => [x, 1.5 * Math.sin((Math.PI * (i + 0.5)) / all.length)]);
-const SPINE_GLOSS = [44, 34, 24, 14, 4, -6, -16, -26];
+/** Body x and fin height. Seen from above the dorsal is a sliver that leans to one side, tallest at its front ray. */
+const DORSAL: ReadonlyArray<[number, number]> = [
+	[16, 0.8],
+	[11, 5],
+	[4, 4.7],
+	[-4, 3.8],
+	[-12, 2.9],
+	[-19, 1.6],
+];
+const DORSAL_LAG = 0.8;
+/** Body x and half-width of the highlight. */
+const GLOSS: ReadonlyArray<[number, number]> = [
+	[42, 0.8],
+	[34, 2.2],
+	[22, 2.9],
+	[8, 2.5],
+	[-6, 1.8],
+	[-20, 1],
+	[-30, 0.4],
+];
+/** The forked tail fin, in body space, so it bends with the spine instead of swinging like a paddle. */
+const TAIL = parsePath(
+	"M-33,-3.4 C-40,-3.6 -47,-8 -55,-12.2 C-61,-15.2 -67,-16.6 -72,-16 C-71,-12 -67,-8.6 -63.5,-5.6 C-61,-3.4 -59.5,-1.6 -59,0 C-59.5,1.6 -61,3.4 -63.5,5.6 C-67,8.6 -71,12 -72,16 C-67,16.6 -61,15.2 -55,12.2 C-47,8 -40,3.6 -33,3.4 Z",
+);
+const TAIL_RAYS = parsePath(
+	[
+		[14.6, -69.5],
+		[12, -69],
+		[8.8, -66],
+		[5.6, -62.5],
+		[2.2, -59],
+	]
+		.flatMap(([y = 0, x = 0]) => [-1, 1].map((side) => `M-43,${side * y * 0.2} Q-50,${side * y * 0.38} ${x},${side * y}`))
+		.join(" "),
+);
 
-/** Spine samples every 4 units from x 54 back to x -58, so the tail fin root and lag reads have room. */
+/** Half-width of the body at x, straight between stations. */
+function halfWidth(x: number): number {
+	for (let i = 1; i < STATIONS.length; i++) {
+		const [x0, w0] = STATIONS[i - 1] ?? [0, 0];
+		const [x1, w1] = STATIONS[i] ?? [0, 0];
+		if (x >= x1) return lerp(w1, w0, clamp((x - x1) / (x0 - x1), 0, 1));
+	}
+	return 0;
+}
+
+const SCALE_STEP = 3.3;
+const SCALE_ROWS = 7;
+
+/**
+ * Rows of overlapping scales, every other row shifted by half a scale, each free edge pointing at the tail.
+ * Why across the local width: the scales shrink toward the tail root like they do on a fish, and never slide off the flank.
+ */
+function scaleRows(): ParsedPath {
+	let d = "";
+	for (let x = 25, row = 0; x > -36; x -= SCALE_STEP, row++) {
+		const w = halfWidth(x);
+		const count = SCALE_ROWS - (row % 2);
+		const at = (k: number): string => (((2 * k - count) / SCALE_ROWS) * w).toFixed(2);
+		d += `M${x},${at(0)}`;
+		for (let k = 0; k < count; k++) d += ` Q${(x - SCALE_STEP * 1.7).toFixed(2)},${at(k + 0.5)} ${x.toFixed(2)},${at(k + 1)}`;
+	}
+	return parsePath(d);
+}
+const SCALES = scaleRows();
+
+/** Spine samples every 4 units from x 54 back to x -74, the tip of the tail fin. */
 const SAMPLE_FROM = 54;
 const SAMPLE_STEP = 4;
-const SAMPLES = 29;
+const SAMPLES = 33;
+/** Behind this x the spine is tail fin, not muscle. It trails the beat more the further back it goes, like a flexible fin does. */
+const FIN_FROM = -36;
+const FIN_LAG = 0.01;
 const lat = new Float64Array(SAMPLES);
 const slope = new Float64Array(SAMPLES);
 
 /** Sideways offset of the spine at body x. Pure, so lag reads (fins, tail) just ask for an older phase. */
 export function lateral(wave: KoiWave, x: number, lag = 0): number {
-	const s = clamp((NOSE - x) / BODY, 0, 1.3);
-	const envelope = 0.05 + 0.95 * s ** STIFFNESS;
-	return wave.amp * envelope * Math.sin(wave.phase - lag - (2 * Math.PI * s * (BODY / KOI_LENGTH)) / WAVE_LEN) + wave.bend * BEND_UNITS * s * s;
+	const s = clamp((NOSE - x) / BODY, 0, 1);
+	// How far past the tail root, in body lengths. Out there the sweep grows in a straight line and the wave travels slower,
+	// because a curve as tight as the body's would fold the wide tail lobes over themselves.
+	const fin = Math.max(0, (NOSE - x) / BODY - 1);
+	const envelope = 0.05 + 0.95 * s ** STIFFNESS + fin * 0.7;
+	const travel = (2 * Math.PI * (s + fin * 0.5) * (BODY / KOI_LENGTH)) / WAVE_LEN;
+	return wave.amp * envelope * Math.sin(wave.phase - lag - travel) + wave.bend * BEND_UNITS * (s * s + fin * 1.3);
 }
 
 function sample(wave: KoiWave): void {
-	for (let i = 0; i < SAMPLES; i++) lat[i] = lateral(wave, SAMPLE_FROM - i * SAMPLE_STEP);
+	for (let i = 0; i < SAMPLES; i++) {
+		const x = SAMPLE_FROM - i * SAMPLE_STEP;
+		lat[i] = lateral(wave, x, Math.max(0, FIN_FROM - x) * FIN_LAG);
+	}
 	for (let i = 0; i < SAMPLES; i++)
 		slope[i] = ((lat[Math.max(0, i - 1)] ?? 0) - (lat[Math.min(SAMPLES - 1, i + 1)] ?? 0)) / (SAMPLE_STEP * (i === 0 || i === SAMPLES - 1 ? 1 : 2));
 }
@@ -125,6 +208,11 @@ function smoothClosed(points: ReadonlyArray<[number, number]>): string {
 	return `${d}Z`;
 }
 
+/** A half-width profile as a closed ring around the spine. */
+function mirrored(profile: ReadonlyArray<[number, number]>): Array<[number, number]> {
+	return [...profile, ...[...profile].reverse().map(([x, w]): [number, number] => [x, -w])];
+}
+
 /** Parse an absolute M/L/C/Q/Z path once, so its points can be bent every frame without re-reading the string. */
 export function parsePath(d: string): ParsedPath {
 	const ops: Array<[string, number]> = [];
@@ -137,13 +225,13 @@ export function parsePath(d: string): ParsedPath {
 	return { ops, pts };
 }
 
-function bendPath({ ops, pts }: ParsedPath): string {
+function bendPath({ ops, pts }: ParsedPath, spread = 1): string {
 	let d = "";
 	let k = 0;
 	for (const [op, count] of ops) {
 		d += op;
 		for (let j = 0; j < count; j++, k += 2) {
-			bendPoint(pts[k] ?? 0, pts[k + 1] ?? 0, p);
+			bendPoint(pts[k] ?? 0, (pts[k + 1] ?? 0) * spread, p);
 			d += `${j === 0 ? "" : " "}${n1(p.x)},${n1(p.y)}`;
 		}
 	}
@@ -158,7 +246,7 @@ function pinned(x: number, y: number, extra: number): string {
 /**
  * Bend the koi for one frame: sample the spine once, then push every outline, patch and fin root through it.
  *
- * Why sample once: about 300 points move per koi per frame, and each one reads two cached arrays instead of calling `sin`.
+ * Why sample once: about 700 points move per koi per frame, and each one reads two cached arrays instead of calling `sin`.
  * Trap: the sample arrays are module scratch, so build one frame fully before starting the next koi. That is what `KoiBody` does.
  *
  * @example
@@ -168,28 +256,30 @@ function pinned(x: number, y: number, extra: number): string {
  */
 export function buildKoiFrame(wave: KoiWave, patches: ReadonlyArray<ParsedPath>): KoiFrame {
 	sample(wave);
-	// The tail fin swings off a later point of the wave, so it lags the body like a flexible fin does.
-	const tailSlope = (lateral(wave, -40, 0.7) - lateral(wave, -48, 0.7)) / 8;
 	// Spread: the right fin turns clockwise to fold, so it opens with a negative angle. The left fin mirrors it.
-	const pecR = -(8 + 52 * wave.pecR);
-	const pecL = 8 + 52 * wave.pecL;
+	const pecR = -(4 + 50 * wave.pecR);
+	const pecL = 4 + 50 * wave.pecL;
 	const pel = 4 + 30 * wave.pel;
-	const dorsal = DORSAL.map(([x, w]): [number, number] => [x, w + lateral(wave, x, 0.45) - lateral(wave, x)]);
-	const dorsalBack = [...DORSAL].reverse().map(([x, w]): [number, number] => [x, -w + lateral(wave, x, 0.45) - lateral(wave, x)]);
+	// The dorsal leans away from the sweep, a little late. The tail fin opens through the middle of a beat and closes at its ends.
+	const lean = Math.sin(wave.phase - DORSAL_LAG) * 0.55 + wave.bend * 0.45;
+	const spread = 0.78 + 0.22 * Math.cos(wave.phase - 1.2) ** 2;
 	return {
 		outline: smoothClosed(OUTLINE),
-		patches: patches.map(bendPath),
-		spine: SPINE_GLOSS.map((x, i) => {
+		patches: patches.map((patch) => bendPath(patch)),
+		scales: bendPath(SCALES),
+		gloss: smoothClosed(mirrored(GLOSS)),
+		dorsal: smoothClosed([
+			...DORSAL.map(([x]): [number, number] => [x, 0.35]),
+			...[...DORSAL].reverse().map(([x, h]): [number, number] => [x - h * 1.1, lean * h - 0.35]),
+		]),
+		dorsalBase: DORSAL.map(([x], i) => {
 			bendPoint(x, 0, p);
 			return `${i === 0 ? "M" : "L"}${n1(p.x)},${n1(p.y)}`;
 		}).join(""),
-		dorsal: smoothClosed([...dorsal, ...dorsalBack]),
-		tail: (() => {
-			bendPoint(-36, 0, p);
-			return `translate(${n1(p.x)} ${n1(p.y)}) rotate(${n1(Math.atan(tailSlope) * DEG * 1.15)})`;
-		})(),
+		tail: bendPath(TAIL, spread),
+		tailRays: bendPath(TAIL_RAYS, spread),
 		head: pinned(36, 0, 0),
-		fins: [pinned(30, 9.5, pecR), pinned(30, -9.5, pecL), pinned(-8, 8, -pel), pinned(-8, -8, pel)],
+		fins: [pinned(25, 9.6, pecR), pinned(25, -9.6, pecL), pinned(-7, 8.4, -pel), pinned(-7, -8.4, pel)],
 	};
 }
 
@@ -200,15 +290,23 @@ export type KoiPatch = { d: string; fill: string };
 
 type SpotRange = [number, number];
 
+/** Points around a patch. Enough for bays and headlands, few enough to bend every frame. */
+const BLOB_POINTS = 11;
+
 /**
- * A closed, softly lumpy outline: Catmull-Rom through jittered points, written as cubic beziers.
- * Hand-inked patches never repeat, which is the whole charm of a koi.
+ * A closed patch with an uneven shoreline: Catmull-Rom through jittered points, written as cubic beziers.
+ *
+ * Why two waves under the jitter: pure noise on an ellipse reads as a wobbly oval. The waves give each patch a few broad lobes and bays,
+ * the way colour really breaks up on a koi, and the noise roughens them.
  */
 export function blobPath(rng: () => number, cx: number, cy: number, rx: number, ry: number, jitter = 0.22): string {
-	const count = 8;
+	const count = BLOB_POINTS;
+	const phase2 = rng() * Math.PI * 2;
+	const phase3 = rng() * Math.PI * 2;
 	const points = Array.from({ length: count }, (_, index) => {
-		const angle = (index / count) * Math.PI * 2 + lerp(-0.12, 0.12, rng());
-		const radius = 1 + lerp(-jitter, jitter, rng());
+		const angle = (index / count) * Math.PI * 2 + lerp(-0.1, 0.1, rng());
+		const lobes = 0.55 * Math.sin(2 * angle + phase2) + 0.6 * Math.sin(3 * angle + phase3);
+		const radius = 1 + jitter * (lobes + lerp(-0.55, 0.55, rng()));
 		return {
 			x: cx + rx * radius * Math.cos(angle),
 			y: cy + ry * radius * Math.sin(angle),

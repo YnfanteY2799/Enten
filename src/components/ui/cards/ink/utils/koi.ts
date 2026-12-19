@@ -10,22 +10,34 @@ import type { ClassicKoiVarietyId, KoiVarietyId, PaletteKoiVarietyId } from "./t
 export type KoiSpec = {
 	id: KoiVarietyId;
 	label: string;
-	/** One colour is flat. Two or more fade from the back (top) to the flank (bottom). */
-	base: ReadonlyArray<string>;
+	/** One colour is flat. Two fade from the middle of the back to both flanks. */
+	base: readonly [back: string, flank?: string];
 	patches: Array<KoiPatch>;
 	fin: string;
+	/** Colour at the base of the pectorals. Black on showa and utsuri, the `motoguro`. Defaults to `fin`. */
+	finRoot?: string;
 	finOpacity: number;
 	/** Dark stripes on the pectoral fins, the sanke tell. */
 	stripes: boolean;
 	tail: string;
+	/** Colour where the tail fin leaves the body. Defaults to the flank. */
+	tailRoot?: string;
 	tailOpacity: number;
-	/** Strength of the scale mesh, 0 to 1. */
+	/** Fin ray lines: dark on pale fins, light on dark ones. */
+	ray: string;
+	/** Strength of the scale edges, 0 to 1. */
 	scales: number;
+	/** Colour of the scale edges. Defaults to dark ink. Asagi edges are pale. */
+	scaleInk?: string;
 	/** Strength of the gloss along the spine, 0 to 1. Metallic varieties shine more. */
 	sheen: number;
 	/** Light edge so a black koi does not vanish on a dark card. */
 	rim: number;
 };
+
+/** Ray lines for pale and for dark fins. */
+const DARK_RAY = "#5a4038";
+const LIGHT_RAY = "#ffffff";
 
 type KoiBuilder = (rng: () => number) => Omit<KoiSpec, "id">;
 
@@ -40,13 +52,14 @@ function palettePatches(look: KoiPaletteLook, rng: () => number): KoiSpec["patch
 
 function paletteBuilder(look: KoiPaletteLook): KoiBuilder {
 	return (rng) => ({
-		scales: look.pattern === "net" ? 0.34 : 0.12,
+		scales: look.pattern === "net" ? 0.42 : 0.16,
 		patches: palettePatches(look, rng),
-		sheen: look.dark ? 0.28 : 0.2,
+		sheen: look.dark ? 0.34 : 0.4,
 		rim: look.dark ? 0.22 : 0.08,
 		label: look.label,
-		tailOpacity: 0.6,
-		finOpacity: 0.62,
+		tailOpacity: 0.88,
+		finOpacity: 0.9,
+		ray: look.dark ? LIGHT_RAY : DARK_RAY,
 		base: look.base,
 		tail: look.tail,
 		stripes: false,
@@ -98,54 +111,60 @@ const CLASSIC_WEIGHTS: ReadonlyArray<[ClassicKoiVarietyId, number]> = [
 const CLASSIC_BUILDERS: Record<ClassicKoiVarietyId, (rng: () => number) => Omit<KoiSpec, "id">> = {
 	kohaku: (rng) => ({
 		label: "Kohaku",
-		base: [WHITE, "#e9e2d3"],
+		base: [WHITE, "#ece4d4"],
 		patches: spots(rng, 3 + Math.floor(rng() * 2), 46, -30, [8, 12], [6.5, 10], RED),
 		fin: "#f1ece0",
-		finOpacity: 0.6,
+		finOpacity: 0.92,
 		stripes: false,
 		tail: "#f1ece0",
-		tailOpacity: 0.6,
-		scales: 0.1,
-		sheen: 0.18,
+		tailOpacity: 0.9,
+		ray: DARK_RAY,
+		scales: 0.13,
+		sheen: 0.4,
 		rim: 0.06,
 	}),
 	sanke: (rng) => ({
 		label: "Sanke",
-		base: [WHITE, "#e9e2d3"],
+		base: [WHITE, "#ece4d4"],
 		patches: [...spots(rng, 3, 46, -26, [8, 12], [6.5, 9.5], RED), ...spots(rng, 3, 26, -26, [3, 5.5], [2.6, 4.6], BLACK, 6)],
 		fin: "#f1ece0",
-		finOpacity: 0.6,
+		finOpacity: 0.92,
 		stripes: true,
 		tail: "#f1ece0",
-		tailOpacity: 0.55,
-		scales: 0.1,
-		sheen: 0.18,
+		tailOpacity: 0.9,
+		ray: DARK_RAY,
+		scales: 0.13,
+		sheen: 0.4,
 		rim: 0.06,
 	}),
 	showa: (rng) => ({
 		label: "Showa",
 		base: ["#1c1c22", "#101014"],
 		patches: [...spots(rng, 3, 46, -28, [9, 14], [7, 10], RED), ...spots(rng, 2, 36, -22, [5, 8], [4.5, 7], WHITE, 4)],
-		fin: "#26262d",
-		finOpacity: 0.72,
+		fin: "#d9d6d0",
+		finRoot: BLACK,
+		finOpacity: 0.92,
 		stripes: false,
-		tail: "#26262d",
-		tailOpacity: 0.6,
-		scales: 0.14,
-		sheen: 0.25,
+		tail: "#d9d6d0",
+		tailRoot: BLACK,
+		tailOpacity: 0.9,
+		ray: DARK_RAY,
+		scales: 0.2,
+		sheen: 0.34,
 		rim: 0.2,
 	}),
 	tancho: (rng) => ({
 		label: "Tancho",
-		base: [WHITE, "#e9e2d3"],
+		base: [WHITE, "#ece4d4"],
 		patches: [{ d: blobPath(rng, 38, 0, 5.4, 5.4, 0.04), fill: "#d9261c" }],
 		fin: "#f1ece0",
-		finOpacity: 0.6,
+		finOpacity: 0.92,
 		stripes: false,
 		tail: "#f1ece0",
-		tailOpacity: 0.6,
-		scales: 0.1,
-		sheen: 0.2,
+		tailOpacity: 0.9,
+		ray: DARK_RAY,
+		scales: 0.13,
+		sheen: 0.4,
 		rim: 0.06,
 	}),
 	ogon: () => ({
@@ -153,12 +172,13 @@ const CLASSIC_BUILDERS: Record<ClassicKoiVarietyId, (rng: () => number) => Omit<
 		base: ["#f4d36e", "#c9972a"],
 		patches: [],
 		fin: "#ebc65c",
-		finOpacity: 0.62,
+		finOpacity: 0.92,
 		stripes: false,
 		tail: "#ebc65c",
-		tailOpacity: 0.62,
-		scales: 0.18,
-		sheen: 0.55,
+		tailOpacity: 0.9,
+		ray: DARK_RAY,
+		scales: 0.24,
+		sheen: 0.9,
 		rim: 0.08,
 	}),
 	platinum: () => ({
@@ -166,12 +186,13 @@ const CLASSIC_BUILDERS: Record<ClassicKoiVarietyId, (rng: () => number) => Omit<
 		base: ["#f0f3f8", "#aab3c2"],
 		patches: [],
 		fin: "#e3e8f0",
-		finOpacity: 0.6,
+		finOpacity: 0.92,
 		stripes: false,
 		tail: "#e3e8f0",
-		tailOpacity: 0.6,
-		scales: 0.16,
-		sheen: 0.6,
+		tailOpacity: 0.9,
+		ray: DARK_RAY,
+		scales: 0.2,
+		sheen: 0.9,
 		rim: 0.08,
 	}),
 	asagi: (rng) => ({
@@ -179,12 +200,14 @@ const CLASSIC_BUILDERS: Record<ClassicKoiVarietyId, (rng: () => number) => Omit<
 		base: ["#7f9fc0", "#587796"],
 		patches: [...pairs(rng, [30], 8.4, 6.4, 3.6, "#e2833f"), ...pairs(rng, [-2, -16], 9.2, 9, 2.6, "#e2833f")],
 		fin: "#eba26b",
-		finOpacity: 0.62,
+		finOpacity: 0.92,
 		stripes: false,
 		tail: "#7f9fc0",
-		tailOpacity: 0.55,
-		scales: 0.34,
-		sheen: 0.22,
+		tailOpacity: 0.9,
+		ray: DARK_RAY,
+		scales: 0.55,
+		scaleInk: "#dbe6ee",
+		sheen: 0.3,
 		rim: 0.1,
 	}),
 	benigoi: () => ({
@@ -192,12 +215,13 @@ const CLASSIC_BUILDERS: Record<ClassicKoiVarietyId, (rng: () => number) => Omit<
 		base: ["#e5502f", "#b8301d"],
 		patches: [],
 		fin: "#e0553a",
-		finOpacity: 0.62,
+		finOpacity: 0.92,
 		stripes: false,
 		tail: "#e0553a",
-		tailOpacity: 0.65,
-		scales: 0.2,
-		sheen: 0.24,
+		tailOpacity: 0.9,
+		ray: DARK_RAY,
+		scales: 0.24,
+		sheen: 0.4,
 		rim: 0.08,
 	}),
 	"shiro-utsuri": (rng) => ({
@@ -205,12 +229,15 @@ const CLASSIC_BUILDERS: Record<ClassicKoiVarietyId, (rng: () => number) => Omit<
 		base: ["#1d1d23", "#121216"],
 		patches: spots(rng, 3, 44, -26, [8, 13], [6.5, 10], "#f2eee6"),
 		fin: "#d9d6d0",
-		finOpacity: 0.62,
+		finRoot: BLACK,
+		finOpacity: 0.92,
 		stripes: false,
 		tail: "#d9d6d0",
-		tailOpacity: 0.55,
-		scales: 0.12,
-		sheen: 0.22,
+		tailRoot: BLACK,
+		tailOpacity: 0.9,
+		ray: DARK_RAY,
+		scales: 0.2,
+		sheen: 0.34,
 		rim: 0.22,
 	}),
 	chagoi: () => ({
@@ -218,12 +245,13 @@ const CLASSIC_BUILDERS: Record<ClassicKoiVarietyId, (rng: () => number) => Omit<
 		base: ["#bb9057", "#8c6535"],
 		patches: [],
 		fin: "#a77a45",
-		finOpacity: 0.62,
+		finOpacity: 0.92,
 		stripes: false,
 		tail: "#a77a45",
-		tailOpacity: 0.62,
-		scales: 0.3,
-		sheen: 0.25,
+		tailOpacity: 0.9,
+		ray: DARK_RAY,
+		scales: 0.34,
+		sheen: 0.36,
 		rim: 0.1,
 	}),
 };
