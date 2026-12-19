@@ -1,7 +1,7 @@
 import { reposAdd, reposPreview, reposRemove, reposRefresh, type Repo, type RepoPreview } from "@/api/Sources/index.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import Input from "@/components/ui/animated/form/input/index.tsx";
-import { ipcMessage } from "../utils/index.ts";
+import { ipcMessage } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useState, type ReactNode } from "react";
 import RepoPreviewDialog from "./RepoPreviewDialog.tsx";

@@ -6,31 +6,13 @@ import SourcesFeedPanel from "@/components/pages/Setup/parts/SourcesFeedPanel.ts
 import SourcesMihonPanel from "@/components/pages/Setup/parts/SourcesMihonPanel.tsx";
 import LegalNote from "@/components/pages/Sources/parts/LegalNote.tsx";
 import { reposAdd, sourcesAddFeed, sourcesTest, type RepoAddResult, type SourcesFeedType, type SourcesTestResult } from "@/api/Sources/index.ts";
-import { isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { ipcCode, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useState, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 
 /** Deep link from Welcome "Import my list" (`?src=mihon`). */
 type SourcesStepProps = { initialChoice?: SetupSourcesChoice };
-
-function ipcCode(cause: unknown): string | null {
-	if (typeof cause === "object" && cause !== null && "code" in cause) {
-		const code = (cause as { code?: unknown }).code;
-		if (typeof code === "string") return code;
-	}
-	return null;
-}
-
-function ipcMessage(cause: unknown, fallback: string): string {
-	if (typeof cause === "string" && cause) return cause;
-	if (typeof cause === "object" && cause !== null && "message" in cause) {
-		const message = (cause as { message?: unknown }).message;
-		if (typeof message === "string" && message) return message;
-	}
-	if (cause instanceof Error && cause.message) return cause.message;
-	return fallback;
-}
 
 /**
  * Setup step 5 — optional sources (F16): repository, feed (+ Test), Mihon import stub, or skip.

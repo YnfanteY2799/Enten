@@ -57,13 +57,3 @@ export function newBlock(mode: Mode, type: HomeBlockType, position: number, sour
 
 	return { id: crypto.randomUUID(), mode, position, type, config };
 }
-
-export function ipcMessage(cause: unknown, fallback: string): string {
-	if (typeof cause === "string" && cause) return cause;
-	if (cause && typeof cause === "object" && "message" in cause) {
-		const message = (cause as { message?: unknown }).message;
-		if (typeof message === "string" && message) return message;
-	}
-
-	return cause instanceof Error && cause.message ? cause.message : fallback;
-}

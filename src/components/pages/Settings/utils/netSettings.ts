@@ -132,13 +132,6 @@ function buildPatch(path: SliceKey, next: object): Record<string, unknown> {
 	return path.split(".").reduceRight<Record<string, unknown>>((inner, key) => ({ [key]: inner }), next as Record<string, unknown>);
 }
 
-/** Best-effort text from a rejected `invoke` (`IpcError` object or string); empty when there is nothing readable. */
-export function ipcErrorMessage(error: unknown): string {
-	if (typeof error === "string") return error;
-	if (error && typeof error === "object" && "message" in error && typeof error.message === "string") return error.message;
-	return "";
-}
-
 type SettingsState = { values: SliceMap; ready: boolean };
 
 type SliceWrite = { path: SliceKey; next: object };

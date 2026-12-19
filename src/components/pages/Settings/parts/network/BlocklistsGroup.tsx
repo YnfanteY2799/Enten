@@ -1,12 +1,12 @@
 import { blocklistAdd, blocklistList, blocklistRefresh, blocklistRemove, blocklistStats, blocklistToggle } from "@/api/Network/index.ts";
-import { ipcErrorMessage, useSettingsSlice, type Blocklist, type BlocklistStats } from "../../utils/netSettings.ts";
+import { useSettingsSlice, type Blocklist, type BlocklistStats } from "../../utils/netSettings.ts";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import SettingGroupTitle from "../SettingGroupTitle.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { FIELD_CLASS } from "../../utils/index.ts";
-import { cn } from "@/utils/functions/helpers.ts";
+import { cn, ipcMessage } from "@/utils/functions/helpers.ts";
 import BlocklistRow from "./BlocklistRow.tsx";
 import SettingRow from "../SettingRow.tsx";
 
@@ -53,7 +53,7 @@ export default function BlocklistsGroup(): ReactNode {
 		try {
 			await action();
 		} catch (failure) {
-			setError(ipcErrorMessage(failure) || t("settings.network.blocklists.error"));
+			setError(ipcMessage(failure, t("settings.network.blocklists.error")));
 		}
 		await reload();
 		setBusy(false);

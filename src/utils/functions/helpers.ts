@@ -170,6 +170,11 @@ export function ipcMessage(cause: unknown, fallback: string): string {
 	return fallback;
 }
 
+/** The `IpcError` code from a rejected `invoke`, or `null` when there is none. */
+export function ipcCode(cause: unknown): string | null {
+	return cause && typeof cause === "object" && "code" in cause && typeof cause.code === "string" ? cause.code : null;
+}
+
 export function isTauriRuntime(): boolean {
 	return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }

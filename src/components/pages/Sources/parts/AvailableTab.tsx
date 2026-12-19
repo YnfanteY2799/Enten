@@ -7,11 +7,10 @@ import Button from "@/components/ui/animated/form/button/index.tsx";
 import Input from "@/components/ui/animated/form/input/index.tsx";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { useLayout } from "@/components/providers/MainAppProvider/utils/useLayout.ts";
-import { isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode } from "react";
-import { ipcMessage } from "../utils/index.ts";
 import TabPlaceholder from "./TabPlaceholder.tsx";
 
 type AvailableTabProps = {

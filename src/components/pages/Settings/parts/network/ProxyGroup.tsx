@@ -1,4 +1,5 @@
-import { ipcErrorMessage, useSettingsSlice, type ProxyKind, type ProxyPrefs, type ProxyTestResult } from "../../utils/netSettings.ts";
+import { useSettingsSlice, type ProxyKind, type ProxyPrefs, type ProxyTestResult } from "../../utils/netSettings.ts";
+import { ipcMessage } from "@/utils/functions/helpers.ts";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import { proxySetPassword, proxyTest } from "@/api/Network/index.ts";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
@@ -79,7 +80,7 @@ export default function ProxyGroup(): ReactNode {
 			await settingsSet({ network: { proxy: flush } });
 			setResult(await proxyTest());
 		} catch (error) {
-			setResult({ ok: false, error: { message: ipcErrorMessage(error) } });
+			setResult({ ok: false, error: { message: ipcMessage(error, "") } });
 		} finally {
 			setTesting(false);
 		}

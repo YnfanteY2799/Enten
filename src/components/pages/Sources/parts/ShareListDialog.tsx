@@ -2,7 +2,7 @@ import { Content, Description, Dialog, Footer, Header, Title } from "@/component
 import { sourcesExport, sourcesImportApply, sourcesImportRead, type ImportRead } from "@/api/Sources/index.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import Checkbox from "@/components/ui/animated/form/checkbox/index.tsx";
-import { ipcMessage } from "../utils/index.ts";
+import { ipcMessage } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 

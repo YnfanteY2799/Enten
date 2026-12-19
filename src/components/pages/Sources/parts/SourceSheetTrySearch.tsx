@@ -3,7 +3,7 @@ import Button from "@/components/ui/animated/form/button/index.tsx";
 import Input from "@/components/ui/animated/form/input/index.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useState, type ReactNode } from "react";
-import { ipcMessage } from "../utils/index.ts";
+import { ipcMessage } from "@/utils/functions/helpers.ts";
 
 type SourceSheetTrySearchProps = { sourceId: string; disabled: boolean };
 

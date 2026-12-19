@@ -1,6 +1,5 @@
 import {
 	appendSparkHistory,
-	ipcMessage,
 	parseSourcesTab,
 	readSearchAsks,
 	softHealthFromCheck,
@@ -25,7 +24,7 @@ import {
 import { useLayout } from "@/components/providers/MainAppProvider/utils/useLayout.ts";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
 import { fetchSettings, syncSettingsPatch } from "@/utils/uiPrefs.ts";
-import { isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";

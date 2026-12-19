@@ -4,11 +4,10 @@ import { FileJsIcon, FolderOpenIcon, KeyIcon, LinkSimpleIcon, type Icon } from "
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import Input from "@/components/ui/animated/form/input/index.tsx";
-import { isTauriRuntime, cn } from "@/utils/functions/helpers.ts";
+import { cn, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import useAutoHeight from "@/utils/hooks/useAutoHeight.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { AnimatePresence, LayoutGroup, m, useReducedMotion } from "motion/react";
-import { ipcMessage } from "../utils/index.ts";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 

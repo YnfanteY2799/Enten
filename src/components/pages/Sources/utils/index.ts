@@ -139,25 +139,6 @@ export function sortInstalled(sources: ReadonlyArray<Source>, sort: InstalledSor
 	}
 }
 
-/** Best-effort text from a rejected `invoke`. */
-export function ipcMessage(cause: unknown, fallback: string): string {
-	if (typeof cause === "string" && cause) return cause;
-	if (cause && typeof cause === "object" && "message" in cause) {
-		const message = (cause as { message?: unknown }).message;
-		if (typeof message === "string" && message) return message;
-	}
-	if (cause instanceof Error && cause.message) return cause.message;
-	return fallback;
-}
-
-export function ipcCode(cause: unknown): string | null {
-	if (cause && typeof cause === "object" && "code" in cause) {
-		const code = (cause as { code?: unknown }).code;
-		if (typeof code === "string") return code;
-	}
-	return null;
-}
-
 export function readSearchAsks(settings: unknown): SearchAsks {
 	if (!settings || typeof settings !== "object") return "all";
 	const sources = (settings as Record<string, unknown>).sources;

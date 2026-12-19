@@ -2,9 +2,9 @@ import { homeListBlocksOptions, homeResetLayout, homeSaveLayout, type HomeBlock,
 import { useLayout } from "@/components/providers/MainAppProvider/utils/useLayout.ts";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
-import { demoBlocks, ipcMessage, newBlock } from "./utils/index.ts";
+import { demoBlocks, newBlock } from "./utils/index.ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { sourcesListOptions } from "@/api/Sources/index.ts";
 import HomeSourcePrompt from "./parts/HomeSourcePrompt.tsx";
 import HomeBlockSection from "./parts/HomeBlockSection.tsx";
