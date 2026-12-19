@@ -1,5 +1,5 @@
 import { MOTION_DURATION, MOTION_EASE_EXIT, MOTION_EASE_OUT, REDUCED_FADE_ENTER, REDUCED_FADE_EXIT } from "@/components/ui/animated/shared/motion-presets.ts";
-import { syncSettingsPatch, UI_STORAGE_KEY } from "@/utils/uiPrefs.ts";
+import { readUiPrefs, syncSettingsPatch, writeUiPrefs } from "@/utils/uiPrefs.ts";
 import { settingsGet } from "@/api/Settings/index.ts";
 import { lockSetPin } from "@/api/Lock/index.ts";
 
@@ -130,34 +130,17 @@ export function parseSetupStep(raw: string | null): number {
 	return Math.min(SETUP_LAST_STEP, Math.max(0, value));
 }
 
-function readUiBag(): Record<string, unknown> {
-	if (typeof localStorage === "undefined") return {};
-	try {
-		const raw = localStorage.getItem(UI_STORAGE_KEY);
-		if (!raw) return {};
-		return JSON.parse(raw) as Record<string, unknown>;
-	} catch {
-		return {};
-	}
-}
-
 /**
  * UI gate for Splash / Home. `enten.ui.setupDone` is the source of truth so
  * Splash and HomeRoute never disagree (Tauri-only true + local false used to loop).
  */
 export function readSetupDone(): boolean {
-	return readUiBag().setupDone === true;
+	return readUiPrefs().setupDone === true;
 }
 
 /** Persist to `enten.ui` and Rust settings together. */
 export function writeSetupDone(done: boolean): void {
-	if (typeof localStorage !== "undefined") {
-		try {
-			localStorage.setItem(UI_STORAGE_KEY, JSON.stringify({ ...readUiBag(), setupDone: done }));
-		} catch {
-			/* ignore quota / private mode */
-		}
-	}
+	writeUiPrefs({ setupDone: done });
 	syncSettingsPatch({ setupDone: done });
 }
 
@@ -166,7 +149,7 @@ export function writeSetupDone(done: boolean): void {
  * An explicit local `false` (dev reset) wins and is also pushed to settings.
  */
 export async function hydrateSetupDone(): Promise<void> {
-	const bag = readUiBag();
+	const bag = readUiPrefs();
 	const hasLocal = "setupDone" in bag;
 
 	try {

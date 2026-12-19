@@ -3,6 +3,7 @@ import { settingsGet, settingsSet, type SafetyLevel, type SafetyPrefs, type Sett
 import type { ScenePreference } from "@/components/ui/animated/backgrounds/seasonal/utils/types.ts";
 import type { Hemisphere, Mode } from "@/components/ui/sidebar/utils/utils.ts";
 import type { EntenPalette } from "@/utils/consts/palettes.ts";
+import type { LocalePreference } from "@/utils/i18n/types.ts";
 import type { Theme } from "@/types/index.ts";
 
 export const UI_STORAGE_KEY = "enten.ui";
@@ -26,6 +27,9 @@ export type UiPrefs = {
 	accessibility?: AccessibilityPrefs;
 	/** Sidebar parents whose child rows are open. */
 	navOpen?: Array<string>;
+	locale?: LocalePreference;
+	/** Written once Setup is finished; Splash and Home read it. */
+	setupDone?: boolean;
 };
 
 function isTauriRuntime(): boolean {
