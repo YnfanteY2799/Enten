@@ -6,10 +6,14 @@ use std::str::FromStr;
 use std::time::{Duration, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
+use serde_json::json;
+use tokio::sync::{Mutex, MutexGuard};
 use uuid::Uuid;
 
 use crate::error::IpcError;
-use crate::settings::{BlocklistEntry, BlocklistSourceKind, BlocklistsSettings};
+use crate::settings::{
+    BlocklistEntry, BlocklistSourceKind, BlocklistsSettings, Settings, SettingsStore,
+};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const FETCH_TIMEOUT: Duration = Duration::from_secs(120);
@@ -39,12 +43,15 @@ pub struct BlocklistStats {
 /// Runtime blocklist store. Parsed ranges live in cached `.p2p` files under app data.
 pub struct BlocklistStore {
     root: PathBuf,
+    /// Held from reading the installed lists until the session has loaded the result.
+    edits: Mutex<()>,
 }
 
 impl BlocklistStore {
     pub fn new(app_data: &Path) -> Self {
         Self {
             root: app_data.join("blocklists"),
+            edits: Mutex::new(()),
         }
     }
 
@@ -96,63 +103,54 @@ impl BlocklistStore {
             .collect()
     }
 
-    /// Fetches or reads `src`, validates, writes `blocklists/<id>.p2p`, returns the entry.
-    pub async fn add(
+    /// Waits for a running edit to finish. Do not hold this during a download.
+    pub async fn lock_edits(&self) -> MutexGuard<'_, ()> {
+        self.edits.lock().await
+    }
+
+    /// Applies `change` to the saved lists. Keep the guard until the session has reloaded,
+    /// so an older edit cannot load its lists over a newer one.
+    pub async fn edit(
         &self,
-        settings: &mut BlocklistsSettings,
+        store: &SettingsStore,
+        change: impl FnOnce(&mut Vec<BlocklistEntry>) -> Result<(), IpcError>,
+    ) -> Result<(MutexGuard<'_, ()>, Settings), IpcError> {
+        let guard = self.lock_edits().await;
+        let mut lists = store.get().await?.network.blocklists.lists;
+        change(&mut lists)?;
+        let settings = store
+            .set(json!({ "network": { "blocklists": { "lists": lists } } }))
+            .await?;
+        Ok((guard, settings))
+    }
+
+    /// Fetches or reads `src`, validates it and writes `blocklists/<id>.p2p`.
+    /// The returned entry is not in the settings yet.
+    pub async fn fetch_new(
+        &self,
         src: String,
         kind: BlocklistSourceKind,
         proxy_url: Option<&str>,
-    ) -> Result<Blocklist, IpcError> {
+    ) -> Result<BlocklistEntry, IpcError> {
         self.ensure_dir()?;
         let id = Uuid::new_v4().to_string();
         let bytes = load_bytes(&src, kind, proxy_url).await?;
-        let ranges = parse_and_validate(&bytes)?;
-        let text = ranges_to_p2p(&ranges);
+        let text = ranges_to_p2p(&parse_and_validate(&bytes)?);
         tokio::fs::write(self.cache_path(&id), text)
             .await
             .map_err(|e| IpcError::new("disk_io", e.to_string()))?;
-        let entry = BlocklistEntry {
-            id: id.clone(),
+        Ok(BlocklistEntry {
+            id,
             name: Some(guess_name(&src)),
-            src: src.clone(),
+            src,
             kind,
             enabled: true,
-        };
-        settings.lists.push(entry);
-        Ok(self
-            .list(settings)
-            .into_iter()
-            .find(|b| b.id == id)
-            .expect("just added"))
+        })
     }
 
-    pub fn remove(&self, settings: &mut BlocklistsSettings, id: &str) -> Result<(), IpcError> {
-        let before = settings.lists.len();
-        settings.lists.retain(|l| l.id != id);
-        if settings.lists.len() == before {
-            return Err(IpcError::new(
-                "not_found",
-                format!("blocklist `{id}` not found"),
-            ));
-        }
+    /// Deletes the cached copy of a list that is not installed.
+    pub fn forget(&self, id: &str) {
         let _ = std::fs::remove_file(self.cache_path(id));
-        Ok(())
-    }
-
-    pub fn toggle(
-        &self,
-        settings: &mut BlocklistsSettings,
-        id: &str,
-        enabled: bool,
-    ) -> Result<(), IpcError> {
-        let entry = settings
-            .lists
-            .iter_mut()
-            .find(|l| l.id == id)
-            .ok_or_else(|| IpcError::new("not_found", format!("blocklist `{id}` not found")))?;
-        entry.enabled = enabled;
-        Ok(())
     }
 
     /// Refreshes one list or all. On failure keeps the previous cache file.
@@ -498,5 +496,48 @@ mod tests {
         }
         let err = parse_and_validate(&gz.finish().unwrap()).unwrap_err();
         assert!(err.message.contains("too large"));
+    }
+
+    fn entry(id: &str) -> BlocklistEntry {
+        BlocklistEntry {
+            id: id.into(),
+            name: None,
+            src: format!("{id}.p2p"),
+            kind: BlocklistSourceKind::File,
+            enabled: true,
+        }
+    }
+
+    #[tokio::test]
+    async fn an_edit_waits_for_the_one_before_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings = SettingsStore::new(
+            dir.path().join("settings.json"),
+            crate::settings::Folders {
+                anime: "a".into(),
+                manga: "m".into(),
+            },
+        );
+        let store = BlocklistStore::new(dir.path());
+        let add = |id: &'static str| {
+            store.edit(&settings, move |lists| {
+                lists.push(entry(id));
+                Ok(())
+            })
+        };
+        let (first, _) = add("one").await.unwrap();
+        let mut second = Box::pin(add("two"));
+        let early = tokio::time::timeout(Duration::from_millis(50), &mut second).await;
+        assert!(early.is_err());
+        drop(first);
+        let (_guard, saved) = second.await.unwrap();
+        let ids: Vec<_> = saved
+            .network
+            .blocklists
+            .lists
+            .iter()
+            .map(|l| l.id.as_str())
+            .collect();
+        assert_eq!(ids, ["one", "two"]);
     }
 }

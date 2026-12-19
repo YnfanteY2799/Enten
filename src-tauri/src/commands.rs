@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use serde_json::{Value, json};
+use serde_json::Value;
 use tauri::{AppHandle, Manager, State};
 
 use crate::backup::{self, ExportResult, ImportResult};
@@ -15,7 +15,7 @@ use crate::home::{self, HomeBlock, HomeBlockPayload};
 use crate::lock::LockService;
 use crate::parse::{self, ParsedRelease};
 use crate::safety::{self, ReleaseHints, SafetyEvent, SafetyReport};
-use crate::settings::{BlocklistSourceKind, BlocklistsSettings, Mode, Settings, SettingsStore};
+use crate::settings::{BlocklistEntry, BlocklistSourceKind, Mode, Settings, SettingsStore};
 use crate::sources::{
     AvailablePlugin, ExportedSources, ImportApplyResult, ImportRead, Repo, RepoPreview,
     SearchFilters, SearchHandle, Source, SourceCheckResult, SourceEngine, SourceHealthSnapshot,
@@ -110,18 +110,33 @@ pub async fn net_check_run(
     Ok(NetCheckStarted { handle })
 }
 
-/// Writes the lists back into settings and reloads the merged file into the session.
-async fn save_blocklists(
+/// Edits the installed lists and reloads the merged file into the session.
+async fn edit_blocklists(
     store: &SettingsStore,
     engine: &TorrentEngine,
     db: &Db,
-    lists: &BlocklistsSettings,
+    change: impl FnOnce(&mut Vec<BlocklistEntry>) -> Result<(), IpcError>,
 ) -> Result<Settings, IpcError> {
-    let settings = store
-        .set(json!({ "network": { "blocklists": lists } }))
-        .await?;
+    let (_guard, settings) = engine.blocklists().edit(store, change).await?;
     engine.reload_blocklists(db, &settings).await?;
     Ok(settings)
+}
+
+fn no_blocklist(id: &str) -> IpcError {
+    IpcError::new("not_found", format!("blocklist `{id}` not found"))
+}
+
+fn installed_blocklist(
+    engine: &TorrentEngine,
+    settings: &Settings,
+    id: &str,
+) -> Result<Blocklist, IpcError> {
+    engine
+        .blocklists()
+        .list(&settings.network.blocklists)
+        .into_iter()
+        .find(|list| list.id == id)
+        .ok_or_else(|| no_blocklist(id))
 }
 
 #[tauri::command]
@@ -146,13 +161,17 @@ pub async fn blocklist_add(
     lock.require_unlocked()?;
     let settings = store.get().await?;
     let proxy_url = TorrentEngine::http_proxy_url(&settings).await;
-    let mut lists = settings.network.blocklists;
-    let added = engine
+    let entry = engine
         .blocklists()
-        .add(&mut lists, src, kind, proxy_url.as_deref())
+        .fetch_new(src, kind, proxy_url.as_deref())
         .await?;
-    save_blocklists(&store, &engine, &db, &lists).await?;
-    Ok(added)
+    let id = entry.id.clone();
+    let settings = edit_blocklists(&store, &engine, &db, |lists| {
+        lists.push(entry);
+        Ok(())
+    })
+    .await?;
+    installed_blocklist(&engine, &settings, &id)
 }
 
 #[tauri::command]
@@ -164,9 +183,16 @@ pub async fn blocklist_remove(
     id: String,
 ) -> Result<OkTrue, IpcError> {
     lock.require_unlocked()?;
-    let mut lists = store.get().await?.network.blocklists;
-    engine.blocklists().remove(&mut lists, &id)?;
-    save_blocklists(&store, &engine, &db, &lists).await?;
+    edit_blocklists(&store, &engine, &db, |lists| {
+        let before = lists.len();
+        lists.retain(|list| list.id != id);
+        if lists.len() == before {
+            return Err(no_blocklist(&id));
+        }
+        Ok(())
+    })
+    .await?;
+    engine.blocklists().forget(&id);
     Ok(OkTrue { ok: true })
 }
 
@@ -180,15 +206,16 @@ pub async fn blocklist_toggle(
     enabled: bool,
 ) -> Result<Blocklist, IpcError> {
     lock.require_unlocked()?;
-    let mut lists = store.get().await?.network.blocklists;
-    engine.blocklists().toggle(&mut lists, &id, enabled)?;
-    let settings = save_blocklists(&store, &engine, &db, &lists).await?;
-    engine
-        .blocklists()
-        .list(&settings.network.blocklists)
-        .into_iter()
-        .find(|list| list.id == id)
-        .ok_or_else(|| IpcError::new("not_found", format!("blocklist `{id}` not found")))
+    let settings = edit_blocklists(&store, &engine, &db, |lists| {
+        let entry = lists
+            .iter_mut()
+            .find(|list| list.id == id)
+            .ok_or_else(|| no_blocklist(&id))?;
+        entry.enabled = enabled;
+        Ok(())
+    })
+    .await?;
+    installed_blocklist(&engine, &settings, &id)
 }
 
 /// Re-fetches one list (or all with no `id`). A failed fetch keeps the cached copy.
@@ -211,6 +238,9 @@ pub async fn blocklist_refresh(
             proxy_url.as_deref(),
         )
         .await?;
+    // A list can be added, removed or turned off during the download.
+    let _guard = engine.blocklists().lock_edits().await;
+    let settings = store.get().await?;
     engine.reload_blocklists(&db, &settings).await?;
     Ok(engine.blocklists().list(&settings.network.blocklists))
 }
