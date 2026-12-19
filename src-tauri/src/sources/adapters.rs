@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
-use quick_xml::events::Event;
+use quick_xml::escape::{resolve_predefined_entity, unescape};
+use quick_xml::events::{BytesStart, Event};
 use quick_xml::reader::Reader;
 use regex::Regex;
 use scraper::{Html, Selector};
@@ -258,69 +259,48 @@ fn urlencoding(s: &str) -> String {
 fn parse_rss(manifest: &Manifest, body: &[u8]) -> Result<Vec<RawRelease>, IpcError> {
     let text = String::from_utf8_lossy(body);
     let mut reader = Reader::from_str(&text);
-    reader.config_mut().trim_text(true);
+    // Feeds often carry a bare `&` in a title or link.
+    reader.config_mut().allow_dangling_amp = true;
 
     let mut items = Vec::new();
     let mut buf = Vec::new();
     let mut in_item = false;
     let mut cur: HashMap<String, String> = HashMap::new();
-    let mut path: Vec<String> = Vec::new();
+    // The reader splits one text at every entity and CDATA section, so it is collected here
+    // and stored when the element ends.
+    let mut value = String::new();
 
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(e)) => {
                 let name = e.name().as_ref().to_string();
-                let local = local_name(&name).to_string();
+                let local = local_name(&name);
                 if local == "item" || local == "entry" {
                     in_item = true;
                     cur.clear();
                 }
+                value.clear();
                 if in_item {
-                    path.push(local.clone());
-                    if local == "enclosure" {
-                        for a in e.attributes().flatten() {
-                            let key = a.key.as_ref().to_string();
-                            if local_name(&key) == "url" {
-                                cur.insert("enclosure".into(), attr_value(&a));
-                            }
-                        }
-                    }
+                    read_attributes(local, &e, &mut cur);
                 }
             }
-            Ok(Event::Empty(e)) => {
-                if !in_item {
-                    continue;
-                }
+            Ok(Event::Empty(e)) if in_item => {
                 let name = e.name().as_ref().to_string();
-                if local_name(&name) == "enclosure" {
-                    for a in e.attributes().flatten() {
-                        let key = a.key.as_ref().to_string();
-                        if local_name(&key) == "url" {
-                            cur.insert("enclosure".into(), attr_value(&a));
-                        }
+                read_attributes(local_name(&name), &e, &mut cur);
+            }
+            Ok(Event::Text(t)) => value.push_str(t.as_ref()),
+            Ok(Event::CData(t)) => value.push_str(t.as_ref()),
+            Ok(Event::GeneralRef(r)) => match r.resolve_char_ref() {
+                Ok(Some(c)) => value.push(c),
+                _ => match resolve_predefined_entity(r.as_ref()) {
+                    Some(text) => value.push_str(text),
+                    None => {
+                        value.push('&');
+                        value.push_str(r.as_ref());
+                        value.push(';');
                     }
-                }
-            }
-            Ok(Event::Text(t)) => {
-                if !in_item || path.is_empty() {
-                    continue;
-                }
-                let key = path.last().cloned().unwrap_or_default();
-                let text = t.as_ref().to_string();
-                if !text.is_empty() {
-                    cur.insert(key, text);
-                }
-            }
-            Ok(Event::CData(t)) => {
-                if !in_item || path.is_empty() {
-                    continue;
-                }
-                let key = path.last().cloned().unwrap_or_default();
-                let text = t.as_ref().to_string();
-                if !text.is_empty() {
-                    cur.insert(key, text);
-                }
-            }
+                },
+            },
             Ok(Event::End(e)) => {
                 let name = e.name().as_ref().to_string();
                 let local = local_name(&name);
@@ -330,10 +310,10 @@ fn parse_rss(manifest: &Manifest, body: &[u8]) -> Result<Vec<RawRelease>, IpcErr
                     }
                     in_item = false;
                     cur.clear();
-                    path.clear();
-                } else if in_item && path.last().map(|p| p.as_str()) == Some(local) {
-                    path.pop();
+                } else if in_item && !value.trim().is_empty() {
+                    cur.insert(local.to_string(), value.trim().to_string());
                 }
+                value.clear();
             }
             Ok(Event::Eof) => break,
             Err(e) => return Err(IpcError::new("parse", format!("RSS/XML: {e}"))),
@@ -344,12 +324,24 @@ fn parse_rss(manifest: &Manifest, body: &[u8]) -> Result<Vec<RawRelease>, IpcErr
     Ok(items)
 }
 
+/// Item fields that live in attributes instead of text.
+fn read_attributes(local: &str, e: &BytesStart<'_>, cur: &mut HashMap<String, String>) {
+    if local == "enclosure" {
+        for a in e.attributes().flatten() {
+            if local_name(a.key.as_ref()) == "url" {
+                cur.insert("enclosure".into(), attr_value(&a));
+            }
+        }
+    }
+}
+
 fn local_name(name: &str) -> &str {
     name.rsplit([':', '}']).next().unwrap_or(name)
 }
 
 fn attr_value(a: &quick_xml::events::attributes::Attribute<'_>) -> String {
-    a.value.as_ref().to_string()
+    let raw = a.value.as_ref();
+    unescape(raw).map_or_else(|_| raw.to_string(), |value| value.into_owned())
 }
 
 fn item_to_release(manifest: &Manifest, cur: &HashMap<String, String>) -> Option<RawRelease> {
@@ -795,4 +787,62 @@ fn parse_date(s: &str) -> Option<i64> {
         .or_else(|_| chrono::DateTime::parse_from_rfc3339(s))
         .ok()
         .map(|d| d.timestamp())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sources::manifest::parse_manifest;
+
+    fn feed(type_: &str, item: &str) -> RawRelease {
+        let manifest = parse_manifest(
+            &serde_json::json!({
+                "schema": 1, "id": "test.feed", "name": "Feed", "version": "1.0.0",
+                "mode": "anime", "lang": "en", "type": type_,
+                "endpoints": { "base": "https://x.example", "search": "https://x.example/?q={query}" },
+                "permissions": { "hosts": ["x.example"] }
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let xml =
+            format!("<rss xmlns:torznab=\"t\"><channel>\n<item>{item}</item>\n</channel></rss>");
+        parse_rss(&manifest, xml.as_bytes()).unwrap().remove(0)
+    }
+
+    const HASH: &str = "abcdef0123456789abcdef0123456789abcdef01";
+
+    #[test]
+    fn rss_text_keeps_everything_around_an_entity() {
+        let rel = feed(
+            "rss",
+            &format!(
+                "<title> Spice &amp; Wolf &#8211; 01 </title>\n<link>magnet:?xt=urn:btih:{HASH}&amp;dn=x</link>"
+            ),
+        );
+        assert_eq!(rel.title, "Spice & Wolf \u{2013} 01");
+        assert_eq!(
+            rel.magnet.unwrap(),
+            format!("magnet:?xt=urn:btih:{HASH}&dn=x")
+        );
+        assert_eq!(rel.infohash.as_deref(), Some(HASH));
+    }
+
+    #[test]
+    fn rss_accepts_cdata_and_a_bare_ampersand() {
+        let rel = feed("rss", "<title><![CDATA[Spice & Wolf]]> & more</title>");
+        assert_eq!(rel.title, "Spice & Wolf & more");
+    }
+
+    #[test]
+    fn enclosure_url_is_unescaped() {
+        let rel = feed(
+            "rss",
+            "<title>A</title><enclosure url=\"https://x.example/dl?a=1&amp;b=2\"/>",
+        );
+        assert_eq!(
+            rel.torrent_url.as_deref(),
+            Some("https://x.example/dl?a=1&b=2")
+        );
+    }
 }
