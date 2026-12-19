@@ -1,7 +1,7 @@
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
-import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
 
 type HomeHeaderProps = { mode: Mode; editing: boolean; onToggleEdit: () => void; onReset: () => void };

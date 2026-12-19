@@ -1,5 +1,6 @@
 import type { ScenePreference } from "@/components/ui/animated/backgrounds/seasonal/utils/types.ts";
-import type { Hemisphere, Mode, NavItemDef } from "@/components/ui/sidebar/utils/utils.ts";
+import type { NavItemDef } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Hemisphere, Mode } from "@/types/common.ts";
 import type { EntranceProp } from "@/components/ui/sidebar/utils/entrance.ts";
 import type { EntenPalette } from "@/utils/consts/palettes.ts";
 import type { ReactNode, RefObject } from "react";

@@ -19,7 +19,8 @@ import { useTheme } from "../ThemeProvider.tsx";
 
 import type { EntranceProp } from "@/components/ui/sidebar/utils/entrance";
 import type { CollapseMotion, LayoutState } from "./utils/types.ts";
-import type { Mode, NavItemDef } from "@/components/ui/sidebar/utils/utils.ts";
+import type { NavItemDef } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Mode } from "@/types/common.ts";
 
 type MainAppProviderProps = {
 	children?: ReactNode;

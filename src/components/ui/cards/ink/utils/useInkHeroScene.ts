@@ -10,7 +10,7 @@ import { STILL_T } from "../parts/InkScene.tsx";
 import { makeKoiSchool } from "./koi.ts";
 import { useInkSky } from "./sky.ts";
 
-import type { Hemisphere } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Hemisphere } from "@/types/common.ts";
 import type { RefCallback, RefObject } from "react";
 import type { MotionValue } from "motion/react";
 import type { KoiPaletteId } from "./koiPalettes.ts";

@@ -8,7 +8,7 @@ import { cn } from "@/utils/functions/helpers.ts";
 import Enso from "./Enso.tsx";
 import MotionLink from "./MotionLink.tsx";
 
-import type { Mode } from "../utils/utils.ts";
+import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
 
 type SidebarHeaderProps = {

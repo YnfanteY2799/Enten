@@ -2,7 +2,7 @@ import Button from "@/components/ui/animated/form/button/index.tsx";
 import { MagnetIcon } from "@phosphor-icons/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
-import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
 
 type DownloadsHeaderProps = {

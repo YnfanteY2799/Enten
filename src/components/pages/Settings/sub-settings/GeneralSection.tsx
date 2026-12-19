@@ -2,7 +2,7 @@ import { useLayout } from "@/components/providers/MainAppProvider/utils/useLayou
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 
-import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Mode } from "@/types/common.ts";
 import type { LocalePreference } from "@/utils/i18n/types.ts";
 import type { ReactNode } from "react";
 

@@ -2,7 +2,7 @@ import { readUiPrefs, syncSettingsPatch, writeUiPrefs } from "@/utils/uiPrefs.ts
 import { create } from "zustand";
 
 import type { ScenePreference } from "@/components/ui/animated/backgrounds/seasonal/utils/types.ts";
-import type { Hemisphere } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Hemisphere } from "@/types/common.ts";
 
 export type SidebarUiState = {
 	collapsed: boolean;

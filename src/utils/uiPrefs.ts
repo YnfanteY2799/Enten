@@ -1,7 +1,7 @@
 import { settingsGet, settingsSet, type SettingsSnapshot } from "@/api/Settings/index.ts";
 
 import type { ScenePreference } from "@/components/ui/animated/backgrounds/seasonal/utils/types.ts";
-import type { Hemisphere, Mode } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Hemisphere, Mode } from "@/types/common.ts";
 import type { EntenPalette } from "@/utils/consts/palettes.ts";
 import type { LocalePreference } from "@/utils/i18n/types.ts";
 import type { Theme } from "@/types/index.ts";

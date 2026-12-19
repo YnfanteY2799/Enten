@@ -1,6 +1,6 @@
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
-import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
 
 /**

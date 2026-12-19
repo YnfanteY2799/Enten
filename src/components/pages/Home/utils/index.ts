@@ -1,6 +1,6 @@
 import { defaultConfigForType, type HomeBlock, type HomeBlockType, type HomeEmptyReason } from "@/api/Home/index.ts";
 
-import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Mode } from "@/types/common.ts";
 
 export const LOCAL_BLOCK_TYPES: ReadonlyArray<HomeBlockType> = ["hero", "continue", "followed_new", "recently_downloaded", "airing_today", "source_latest"];
 

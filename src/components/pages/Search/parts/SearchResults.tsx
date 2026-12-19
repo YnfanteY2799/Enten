@@ -5,7 +5,7 @@ import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import SearchResultRow from "./SearchResultRow.tsx";
 
-import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Mode } from "@/types/common.ts";
 import type { SearchHit } from "@/api/Search/index.ts";
 
 type SearchResultsProps = {

@@ -3,7 +3,7 @@ import { m, useReducedMotion } from "motion/react";
 import { DURATION, EASE_IN_OUT, EASE_OUT_STRONG } from "../utils/motion.ts";
 import { useEntrance } from "../utils/entrance.ts";
 
-import type { Mode } from "../utils/utils.ts";
+import type { Mode } from "@/types/common.ts";
 
 function ensoPath(cx: number, cy: number, r: number, w: number, seed = 3): string {
 	const start = -0.62 * Math.PI;

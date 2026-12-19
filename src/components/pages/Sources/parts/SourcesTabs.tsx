@@ -5,7 +5,7 @@ import EmptyState from "./EmptyState.tsx";
 import AvailableTab from "./AvailableTab.tsx";
 import ReposTab from "./ReposTab.tsx";
 
-import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Mode } from "@/types/common.ts";
 import type { Source, Repo } from "@/api/Sources/index.ts";
 import type { SourcesTab } from "../utils/index.ts";
 import type { ReactNode } from "react";

@@ -15,7 +15,8 @@ import ThemeRollIcon from "./ThemeRollIcon.tsx";
 import LockButton from "./LockButton.tsx";
 
 import type { SceneTheme } from "../../animated/backgrounds/seasonal/utils/types.ts";
-import type { Mode, SidebarData } from "../utils/utils.ts";
+import type { SidebarData } from "../utils/utils.ts";
+import type { Mode } from "@/types/common.ts";
 import type { ThemeOrigin } from "../utils/themeTransition.ts";
 import type { ReactNode, Ref } from "react";
 

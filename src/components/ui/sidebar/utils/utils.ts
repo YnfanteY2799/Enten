@@ -4,9 +4,6 @@ import type { ScheduleNow } from "./schedule.ts";
 
 // Types
 
-export type Hemisphere = "north" | "south";
-export type Mode = "anime" | "manga";
-
 /** `more` is RC-12's unlabeled second group (Calendar … Music); it and `connections` render as smaller rows. */
 type SidebarGroup = "main" | "more" | "connections";
 export type FlyoutBodyProps = { data: SidebarData; item: SidebarItemDef };

@@ -12,7 +12,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { Transition } from "motion/react";
-import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Mode } from "@/types/common.ts";
 
 /** Same family as SetupStepShell — interruptible height so RSS ↔ Torznab ↔ Local doesn’t flash a scrollbar. */
 const PANEL_HEIGHT_SPRING = { type: "spring", stiffness: 200, damping: 28, mass: 0.95, restDelta: 0.5, restSpeed: 10 } as const satisfies Transition;

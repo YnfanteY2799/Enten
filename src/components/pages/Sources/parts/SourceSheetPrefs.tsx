@@ -3,7 +3,7 @@ import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import Input from "@/components/ui/animated/form/input/index.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
-import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Mode } from "@/types/common.ts";
 import type { SourcePrefs } from "@/api/Sources/index.ts";
 import type { ReactNode } from "react";
 

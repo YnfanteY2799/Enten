@@ -5,7 +5,7 @@ import InkHeroCopy from "./parts/InkHeroCopy.tsx";
 import InkScene from "./parts/InkScene.tsx";
 
 import type { InkPhase, InkSceneLevel, InkSeason, KoiVarietyId } from "./utils/types.ts";
-import type { Hemisphere, Mode } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Hemisphere, Mode } from "@/types/common.ts";
 import type { KoiPaletteId } from "./utils/koiPalettes.ts";
 import type { ReactNode } from "react";
 

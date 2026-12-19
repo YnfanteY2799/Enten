@@ -1,6 +1,6 @@
 import { AnimatePresence, m } from "motion/react";
 
-import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
 
 export const MODE_TIDE_SWAP_MS = 190;

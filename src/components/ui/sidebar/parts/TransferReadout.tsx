@@ -8,7 +8,8 @@ import { m, useReducedMotion } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
 import MotionLink from "./MotionLink.tsx";
 
-import type { Mode, Transfer } from "../utils/utils.ts";
+import type { Transfer } from "../utils/utils.ts";
+import type { Mode } from "@/types/common.ts";
 import type { ReactNode, Ref } from "react";
 
 type TransferReadoutProps = {

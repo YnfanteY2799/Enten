@@ -1,6 +1,6 @@
 import { readUiPrefs, syncSettingsPatch, writeUiPrefs } from "@/utils/uiPrefs.ts";
 
-import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Mode } from "@/types/common.ts";
 
 /** Window event that opens the shell command palette. Single source of truth for its name. */
 export const OPEN_PALETTE_EVENT = "enten:palette";

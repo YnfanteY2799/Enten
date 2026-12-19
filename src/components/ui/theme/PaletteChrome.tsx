@@ -1,7 +1,7 @@
 import { PALETTE_LABELS, type EntenPalette } from "@/utils/consts/palettes.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 
-import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
 
 export type PaletteChromeProps = {
