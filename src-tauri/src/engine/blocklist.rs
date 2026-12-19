@@ -153,7 +153,8 @@ impl BlocklistStore {
         let _ = std::fs::remove_file(self.cache_path(id));
     }
 
-    /// Refreshes one list or all. On failure keeps the previous cache file.
+    /// Refreshes one list or all. A list that fails keeps its previous cache file and does not
+    /// stop the others; the error names every list that failed.
     pub async fn refresh(
         &self,
         settings: &BlocklistsSettings,
@@ -161,31 +162,35 @@ impl BlocklistStore {
         proxy_url: Option<&str>,
     ) -> Result<(), IpcError> {
         self.ensure_dir()?;
-        let targets: Vec<BlocklistEntry> = settings
+        let mut failed = Vec::new();
+        for entry in settings
             .lists
             .iter()
             .filter(|l| id.is_none_or(|want| want == l.id))
-            .cloned()
-            .collect();
-        for entry in targets {
-            match load_bytes(&entry.src, entry.kind, proxy_url).await {
-                Ok(bytes) => match parse_and_validate(&bytes) {
-                    Ok(ranges) => {
-                        let text = ranges_to_p2p(&ranges);
-                        if let Err(e) = tokio::fs::write(self.cache_path(&entry.id), text).await {
-                            tracing::warn!(id = %entry.id, error = %e, "blocklist cache write failed");
-                        }
-                    }
-                    Err(e) => {
-                        tracing::warn!(id = %entry.id, error = %e.message, "blocklist refresh parse failed; keeping previous");
-                    }
-                },
-                Err(e) => {
-                    tracing::warn!(id = %entry.id, error = %e.message, "blocklist refresh fetch failed; keeping previous");
-                }
+        {
+            if let Err(e) = self.refresh_one(entry, proxy_url).await {
+                tracing::warn!(id = %entry.id, error = %e.message, "blocklist refresh failed; keeping previous");
+                let name = entry.name.clone().unwrap_or_else(|| guess_name(&entry.src));
+                failed.push(format!("{name}: {}", e.message));
             }
         }
-        Ok(())
+        if failed.is_empty() {
+            Ok(())
+        } else {
+            Err(bad_list(failed.join("; ")))
+        }
+    }
+
+    async fn refresh_one(
+        &self,
+        entry: &BlocklistEntry,
+        proxy_url: Option<&str>,
+    ) -> Result<(), IpcError> {
+        let bytes = load_bytes(&entry.src, entry.kind, proxy_url).await?;
+        let text = ranges_to_p2p(&parse_and_validate(&bytes)?);
+        tokio::fs::write(self.cache_path(&entry.id), text)
+            .await
+            .map_err(|e| IpcError::new("disk_io", e.to_string()))
     }
 
     /// Merges enabled cached lists into one file path for librqbit `IpRanges::load_from_file`.
@@ -526,5 +531,30 @@ mod tests {
             .map(|l| l.id.as_str())
             .collect();
         assert_eq!(ids, ["one", "two"]);
+    }
+
+    #[tokio::test]
+    async fn refresh_names_the_list_that_failed_and_updates_the_rest() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = BlocklistStore::new(dir.path());
+        let good = dir.path().join("good.p2p");
+        std::fs::write(&good, "Evil:1.2.3.0-1.2.3.255\n").unwrap();
+        let list = |id: &str, src: &Path| BlocklistEntry {
+            name: Some(id.into()),
+            src: src.to_string_lossy().into(),
+            ..entry(id)
+        };
+        let lists = BlocklistsSettings {
+            enabled: true,
+            lists: vec![
+                list("broken", &dir.path().join("absent.p2p")),
+                list("good", &good),
+            ],
+            ..Default::default()
+        };
+        let err = store.refresh(&lists, None, None).await.unwrap_err();
+        assert!(err.message.starts_with("broken: "));
+        assert!(!err.message.contains("good: "));
+        assert!(store.cache_path("good").exists());
     }
 }

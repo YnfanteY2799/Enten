@@ -230,18 +230,19 @@ pub async fn blocklist_refresh(
     lock.require_unlocked()?;
     let settings = store.get().await?;
     let proxy_url = TorrentEngine::http_proxy_url(&settings).await;
-    engine
+    let refreshed = engine
         .blocklists()
         .refresh(
             &settings.network.blocklists,
             id.as_deref(),
             proxy_url.as_deref(),
         )
-        .await?;
-    // A list can be added, removed or turned off during the download.
+        .await;
+    // Lists that did refresh are loaded even when another one failed. A list can be added, removed or turned off during the download.
     let _guard = engine.blocklists().lock_edits().await;
     let settings = store.get().await?;
     engine.reload_blocklists(&db, &settings).await?;
+    refreshed?;
     Ok(engine.blocklists().list(&settings.network.blocklists))
 }
 
