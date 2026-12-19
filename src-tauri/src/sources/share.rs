@@ -197,14 +197,7 @@ pub async fn import_apply(
         }
 
         match engine
-            .add_feed(
-                db,
-                url,
-                type_,
-                None,
-                mode,
-                Some(source.name.clone()),
-            )
+            .add_feed(db, url, type_, None, mode, Some(source.name.clone()))
             .await
         {
             Ok(created) => {
@@ -223,9 +216,8 @@ pub async fn import_apply(
 }
 
 fn parse_exported(text: &str) -> Result<(ExportedSources, u32), IpcError> {
-    let mut value: serde_json::Value = serde_json::from_str(text.trim()).map_err(|_| {
-        IpcError::new("import_invalid", "That isn’t valid JSON.")
-    })?;
+    let mut value: serde_json::Value = serde_json::from_str(text.trim())
+        .map_err(|_| IpcError::new("import_invalid", "That isn’t valid JSON."))?;
     let skipped = strip_secret_fields(&mut value);
     let data: ExportedSources = serde_json::from_value(value).map_err(|_| {
         IpcError::new(
@@ -269,11 +261,7 @@ fn strip_secret_fields(value: &mut serde_json::Value) -> u32 {
     skipped
 }
 
-async fn feed_url_for_source(
-    db: &Db,
-    id: &str,
-    settings: &serde_json::Value,
-) -> Option<String> {
+async fn feed_url_for_source(db: &Db, id: &str, settings: &serde_json::Value) -> Option<String> {
     if let Some(url) = settings
         .get("url")
         .and_then(|v| v.as_str())
