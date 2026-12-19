@@ -1,20 +1,16 @@
 import { downloadsPauseAll, downloadsPauseAllStatus, downloadsResumeAll, type PauseAllStatus } from "@/api/Torrents/index.ts";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
+import { GearSixIcon, PauseIcon, PlayIcon } from "@phosphor-icons/react";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { cn, isTauriRuntime } from "@/utils/functions/helpers.ts";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { GearSixIcon, PauseIcon, PlayIcon } from "@phosphor-icons/react";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
-import { Link } from "react-router";
-import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
-
 import DownloadLimitRow from "./DownloadLimitRow.tsx";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { Link } from "react-router";
 
 type BandwidthOverride = { kind: "hour" | "tomorrow"; until: number };
-
-type DownloadsControlsProps = {
-	onOpenSettings: () => void;
-};
+type DownloadsControlsProps = { onOpenSettings: () => void };
 
 const ACTION_PILL =
 	"inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium ring-1 ring-border transition-colors hover:bg-foreground/5 disabled:pointer-events-none disabled:opacity-50";
@@ -131,7 +127,7 @@ export default function DownloadsControls({ onOpenSettings }: DownloadsControlsP
 						{!override && scheduleOn ? (
 							<>
 								{", "}
-								<Link to="/Settings?g=downloads" className="underline underline-offset-2 decoration-foreground/40 hover:decoration-foreground">
+								<Link to="/Settings?g=downloads" className="underline decoration-foreground/40 underline-offset-2 hover:decoration-foreground">
 									{t("downloads.controls.week")}
 								</Link>
 							</>
@@ -155,7 +151,12 @@ export default function DownloadsControls({ onOpenSettings }: DownloadsControlsP
 					</div>
 				) : (
 					<div className="flex flex-wrap gap-1.5">
-						<button type="button" disabled={!bandwidthReady || !scheduleOn} className={cn(ACTION_PILL, "h-7 px-2.5 text-[12px]")} onClick={(): void => setOverride("hour")}>
+						<button
+							type="button"
+							disabled={!bandwidthReady || !scheduleOn}
+							className={cn(ACTION_PILL, "h-7 px-2.5 text-[12px]")}
+							onClick={(): void => setOverride("hour")}
+						>
 							{t("downloads.controls.overrideHour")}
 						</button>
 						<button

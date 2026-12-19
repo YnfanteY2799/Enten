@@ -70,16 +70,15 @@ export default function SourcesPage(): ReactNode {
 	const [asksReady, setAsksReady] = useState<boolean>(false);
 
 	// Hooks
-	const { mode } = useLayout();
 	const t = useT();
+	const { mode } = useLayout();
 	const queryClient = useQueryClient();
 	const [searchParams, patchParams] = useUrlParams();
+
+	// Query
+	const { data: healthRows = [] } = useQuery({ ...sourcesHealthOptions(mode), enabled: isTauriRuntime() });
 	const { data: sources = [] } = useQuery(sourcesListOptions(mode));
 	const { data: repos = [] } = useQuery(reposListOptions());
-	const { data: healthRows = [] } = useQuery({
-		...sourcesHealthOptions(mode),
-		enabled: isTauriRuntime(),
-	});
 	useAmbientFocus(null, "calm");
 
 	// Memoized Constants
