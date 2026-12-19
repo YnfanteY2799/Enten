@@ -1,4 +1,4 @@
-import type { ScheduleNow } from "./schedule.ts";
+import type { ScheduleNow } from "@/utils/functions/schedule.ts";
 import type { SidebarData, SidebarItemDef } from "./utils.ts";
 import type { SourceHealth } from "@/types/common.ts";
 

@@ -1,6 +1,6 @@
 import { FOCUS_RING, TRANSFER_HOVER, tapProp } from "../utils/chrome.ts";
 import { DownloadSimpleIcon } from "@phosphor-icons/react";
-import { effectiveSpeed } from "../utils/schedule.ts";
+import { effectiveSpeed } from "@/utils/functions/schedule.ts";
 import useScheduleNow from "../utils/useScheduleNow.ts";
 import SpeedTicker from "./SpeedTicker.tsx";
 import { EASE_OUT_STRONG, DURATION } from "../utils/motion.ts";

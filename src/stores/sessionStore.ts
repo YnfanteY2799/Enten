@@ -1,5 +1,5 @@
 import { lockCheck, lockNow, lockOsVerify, lockStatus, type AutoLock, type LockFlags } from "@/api/Lock/index.ts";
-import { defaultSchedule } from "@/components/ui/sidebar/utils/schedule.ts";
+import { defaultSchedule } from "@/utils/functions/schedule.ts";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";

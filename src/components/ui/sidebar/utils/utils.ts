@@ -1,6 +1,6 @@
 import type { SourceHealth, Transfer } from "@/types/common.ts";
 import type { ComponentType, ReactNode } from "react";
-import type { ScheduleNow } from "./schedule.ts";
+import type { ScheduleNow } from "@/utils/functions/schedule.ts";
 
 // Types
 
