@@ -1,4 +1,4 @@
-import { useLayout } from "@/components/providers/MainAppProvider/utils/useLayout.ts";
+import { useLayout } from "@/utils/hooks/useLayout.ts";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 

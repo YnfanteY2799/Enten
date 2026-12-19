@@ -1,5 +1,5 @@
 import { applyAccessibilityPrefs, applyOledPref, readUiPrefs, syncSettingsPatch, writeUiPrefs, type AccessibilityPrefs } from "@/utils/uiPrefs.ts";
-import { useLayout } from "@/components/providers/MainAppProvider/utils/useLayout.ts";
+import { useLayout } from "@/utils/hooks/useLayout.ts";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import PaletteSwatches from "@/components/ui/theme/PaletteSwatches.tsx";

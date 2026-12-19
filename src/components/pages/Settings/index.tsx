@@ -1,5 +1,5 @@
 import { groupsForMode, parseSettingsGroup, SECTION_REDUCED, SECTION_VARIANTS, type SettingsGroupId } from "./utils/index.ts";
-import { useLayout } from "@/components/providers/MainAppProvider/utils/useLayout.ts";
+import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";

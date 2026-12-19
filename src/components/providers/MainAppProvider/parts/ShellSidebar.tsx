@@ -9,7 +9,7 @@ import useTransfers from "@/utils/hooks/useTransfers.ts";
 import Sidebar from "@/components/ui/sidebar/index.tsx";
 import { transitionTheme, type ThemeOrigin } from "@/components/ui/sidebar/utils/themeTransition.ts";
 import useResolvedDark from "@/components/ui/theme/useResolvedDark.ts";
-import { useLayout } from "../utils/useLayout.ts";
+import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useLocation } from "react-router";
 

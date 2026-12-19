@@ -17,7 +17,7 @@ import { useSessionStore } from "@/stores/sessionStore.ts";
 import { PALETTE_LABELS, type EntenPalette } from "@/utils/consts/palettes.ts";
 import { OPEN_PALETTE_EVENT, childHref, pathForId } from "@/utils/functions/helpers.ts";
 import { useEffect, useMemo, useState } from "react";
-import { useLayout } from "../utils/useLayout.ts";
+import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useNavigate } from "react-router";
 

@@ -1,5 +1,5 @@
 import { torrentList, torrentPause, torrentRemove, torrentResume, torrentSetFiles, type Torrent } from "@/api/Torrents/index.ts";
-import { useLayout } from "@/components/providers/MainAppProvider/utils/useLayout.ts";
+import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
 import { useSettingsSlice } from "@/components/pages/Settings/utils/netSettings.ts";
 import { addInspectedTorrent, startTorrentAdd, type PendingTorrent, type TorrentSource } from "@/utils/functions/addTorrent.ts";

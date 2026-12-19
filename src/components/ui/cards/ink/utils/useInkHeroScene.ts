@@ -1,5 +1,5 @@
 import { MEDIA_QUERIES } from "@/components/ui/animated/overlay/shared/media-queries.ts";
-import { useOptionalLayout } from "@/components/providers/MainAppProvider/utils/useLayout.ts";
+import { useOptionalLayout } from "@/utils/hooks/useLayout.ts";
 import { useTheme } from "@/components/providers/ThemeProvider.tsx";
 import useMeasure from "@/utils/hooks/useMeasure.ts";
 import useMediaQuery from "@/utils/hooks/useMediaQuery.ts";

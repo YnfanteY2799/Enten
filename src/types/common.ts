@@ -30,3 +30,8 @@ export type SidebarNotice = {
 
 /** One half-hour of the bandwidth schedule: 0 full speed, 1 limited, 2 paused. */
 export type ScheduleCell = 0 | 1 | 2;
+
+/** Named entrance choreographies. `"auto"` picks from the active app palette. `"scene"` is an alias of `"sakura-scatter"`. */
+export type EntranceName = "subtle" | "ink" | "shoji" | "sakura-scatter" | "scene" | "katana" | "goo" | "neon" | "none";
+
+export type EntranceProp = "auto" | EntranceName;

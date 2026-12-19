@@ -15,7 +15,7 @@ import {
 	type SearchSort,
 } from "./utils/index.ts";
 import { searchCancel, searchQuery, type SearchFilters, type SearchHit, type SearchResultsEvent } from "@/api/Search/index.ts";
-import { useLayout } from "@/components/providers/MainAppProvider/utils/useLayout.ts";
+import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { addInspectedTorrent, startTorrentAdd, type PendingTorrent } from "@/utils/functions/addTorrent.ts";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";

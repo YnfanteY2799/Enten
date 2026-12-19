@@ -1,5 +1,5 @@
 import { homeListBlocksOptions, homeResetLayout, homeSaveLayout, type HomeBlock, type HomeBlockType } from "@/api/Home/index.ts";
-import { useLayout } from "@/components/providers/MainAppProvider/utils/useLayout.ts";
+import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
 import { demoBlocks, newBlock } from "./utils/index.ts";

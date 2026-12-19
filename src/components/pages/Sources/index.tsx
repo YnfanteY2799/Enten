@@ -21,7 +21,7 @@ import {
 	type SourceCheckResult,
 	type SourceHealthSnapshot,
 } from "@/api/Sources/index.ts";
-import { useLayout } from "@/components/providers/MainAppProvider/utils/useLayout.ts";
+import { useLayout } from "@/utils/hooks/useLayout.ts";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
 import { fetchSettings, syncSettingsPatch } from "@/utils/uiPrefs.ts";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";

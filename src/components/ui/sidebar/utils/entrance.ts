@@ -1,13 +1,10 @@
 import { createContext, useContext } from "react";
 import { EASE_OUT_STRONG } from "./motion.ts";
 
+import type { EntranceName, EntranceProp } from "@/types/common.ts";
 import type { EntenPalette } from "@/utils/consts/palettes.ts";
 import type { Transition } from "motion/react";
 
-/** Named entrance choreographies. `"auto"` picks from the active app palette. `"scene"` is an alias of `"sakura-scatter"`. */
-export type EntranceName = "subtle" | "ink" | "shoji" | "sakura-scatter" | "scene" | "katana" | "goo" | "neon" | "none";
-
-export type EntranceProp = "auto" | EntranceName;
 type CommonDelay = { delay: number; duration: number };
 
 type EntranceTiming = {

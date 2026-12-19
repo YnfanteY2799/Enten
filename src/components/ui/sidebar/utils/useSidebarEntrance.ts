@@ -1,4 +1,5 @@
-import { getEntranceTiming, resolveEntrancePreset, type EntranceProp, type EntranceState } from "./entrance.ts";
+import { getEntranceTiming, resolveEntrancePreset, type EntranceState } from "./entrance.ts";
+import type { EntranceProp } from "@/types/common.ts";
 import { useEffect, useMemo, useState } from "react";
 
 import type { EntenPalette } from "@/utils/consts/palettes.ts";

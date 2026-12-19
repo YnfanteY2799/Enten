@@ -13,13 +13,13 @@ import ClipboardMagnetOffer from "@/components/session/parts/ClipboardMagnetOffe
 import WhenDoneBanner from "@/components/session/parts/WhenDoneBanner.tsx";
 import PageTransition from "./parts/PageTransition.tsx";
 import ShellSidebar from "./parts/ShellSidebar.tsx";
-import { LayoutContext } from "./utils/useLayout.ts";
+import { LayoutContext } from "@/utils/hooks/useLayout.ts";
 import { useTheme } from "../ThemeProvider.tsx";
 
-import type { EntranceProp } from "@/components/ui/sidebar/utils/entrance";
-import type { CollapseMotion, LayoutState } from "./utils/types.ts";
+import type { EntranceProp, Mode } from "@/types/common.ts";
+import type { CollapseMotion } from "./utils/types.ts";
+import type { LayoutState } from "@/types/layout.ts";
 import type { NavItemDef } from "@/types/nav.ts";
-import type { Mode } from "@/types/common.ts";
 
 type MainAppProviderProps = {
 	children?: ReactNode;
