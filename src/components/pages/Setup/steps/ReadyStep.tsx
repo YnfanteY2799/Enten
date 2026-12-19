@@ -1,9 +1,8 @@
 import { SETUP_SCREENS_DEFAULTS, SETUP_WATCHING_DEFAULTS, readSetupDraft, type SetupDraft } from "@/components/pages/Setup/utils/setup.ts";
-import { readMode } from "@/components/providers/MainAppProvider/utils/layoutMode.ts";
+import { readMode, readUiPrefs } from "@/utils/uiPrefs.ts";
 import { PALETTE_LABELS, type EntenPalette } from "@/utils/consts/palettes.ts";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import { CaretRightIcon } from "@phosphor-icons/react";
-import { readUiPrefs } from "@/utils/uiPrefs.ts";
 import { useMemo, type ReactNode } from "react";
 
 import type { MessageValues } from "@/utils/i18n/types.ts";

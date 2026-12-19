@@ -1,5 +1,5 @@
 import { readSetupDraft, writeSetupDraft, type SetupSourcesChoice } from "@/components/pages/Setup/utils/setup.ts";
-import { readMode } from "@/components/providers/MainAppProvider/utils/layoutMode.ts";
+import { readMode } from "@/utils/uiPrefs.ts";
 import SourcesChoiceGrid from "@/components/pages/Setup/parts/SourcesChoiceGrid.tsx";
 import SourcesRepoPanel from "@/components/pages/Setup/parts/SourcesRepoPanel.tsx";
 import SourcesFeedPanel from "@/components/pages/Setup/parts/SourcesFeedPanel.tsx";

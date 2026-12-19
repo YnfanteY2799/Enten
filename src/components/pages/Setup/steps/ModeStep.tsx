@@ -1,5 +1,5 @@
 import { MOTION_DURATION, MOTION_EASE_DRAWER } from "@/components/ui/animated/shared/motion-presets.ts";
-import { readMode, writeMode } from "@/components/providers/MainAppProvider/utils/layoutMode.ts";
+import { readMode, writeMode } from "@/utils/uiPrefs.ts";
 import { BookOpenTextIcon, CheckIcon, TelevisionSimpleIcon } from "@phosphor-icons/react";
 import { useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";

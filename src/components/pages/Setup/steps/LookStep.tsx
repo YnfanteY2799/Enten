@@ -1,8 +1,7 @@
-import { readMode } from "@/components/providers/MainAppProvider/utils/layoutMode.ts";
+import { readMode, applyOledPref, readUiPrefs, writeUiPrefs } from "@/utils/uiPrefs.ts";
 import { transitionTheme } from "@/components/ui/sidebar/utils/themeTransition.ts";
 import { CheckIcon, DesktopIcon, MoonIcon, SunIcon } from "@phosphor-icons/react";
 import { PALETTE_LABELS, type EntenPalette } from "@/utils/consts/palettes.ts";
-import { applyOledPref, readUiPrefs, writeUiPrefs } from "@/utils/uiPrefs.ts";
 import { writeSetupDraft } from "@/components/pages/Setup/utils/setup.ts";
 import PaletteSwatches from "@/components/ui/theme/PaletteSwatches.tsx";
 import useResolvedDark from "@/components/ui/theme/useResolvedDark.ts";

@@ -71,6 +71,21 @@ export function syncSettingsPatch(patch: Record<string, unknown>): void {
 	void saveSettingsPatch(patch);
 }
 
+/** The live mode from `html[data-mode]`, else the saved one. */
+export function readMode(): Mode {
+	if (typeof document !== "undefined") {
+		const live = document.documentElement.dataset.mode;
+		if (live === "manga" || live === "anime") return live;
+	}
+	return readUiPrefs().mode === "manga" ? "manga" : "anime";
+}
+
+export function writeMode(mode: Mode): void {
+	if (typeof document !== "undefined") document.documentElement.dataset.mode = mode;
+	writeUiPrefs({ mode });
+	syncSettingsPatch({ mode });
+}
+
 function clampTextScale(value: number | undefined): number {
 	if (value === undefined || Number.isNaN(value)) return 1;
 	return Math.min(1.6, Math.max(0.85, value));
