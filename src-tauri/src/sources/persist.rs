@@ -87,14 +87,48 @@ pub async fn insert_source(
     get_source(db, &manifest.id).await
 }
 
-/// Update an existing source manifest in place (keeps enabled/priority), or insert if missing.
+/// Settings for a manifest that replaces the installed one: its defaults under what the user
+/// already set. A secret stays only while the manifest asks for no new host, because the
+/// secret goes to whatever host the manifest names.
+async fn carry_settings(db: &Db, manifest: &Manifest) -> Result<serde_json::Value, IpcError> {
+    let mut merged = manifest.default_settings();
+    let row = sqlx::query(
+        "SELECT manifest_json, settings_json FROM sources WHERE id = ?1 AND deleted_at IS NULL",
+    )
+    .bind(&manifest.id)
+    .fetch_optional(&db.reader)
+    .await
+    .map_err(db_err)?;
+    let Some(row) = row else {
+        return Ok(serde_json::Value::Object(merged));
+    };
+    let old_manifest: String = row.try_get("manifest_json").map_err(db_err)?;
+    let old_hosts = parse_manifest(&old_manifest)
+        .map(|old| old.allow_hosts())
+        .unwrap_or_default();
+    let same_hosts = manifest
+        .allow_hosts()
+        .iter()
+        .all(|host| old_hosts.contains(host));
+    if let serde_json::Value::Object(stored) = stored_settings(&row)? {
+        for (key, value) in stored {
+            if same_hosts || !super::secrets::is_secret_value(manifest, &key, &value) {
+                merged.insert(key, value);
+            }
+        }
+    }
+    Ok(serde_json::Value::Object(merged))
+}
+
+/// Update an existing source manifest in place (keeps enabled, priority and the user's
+/// settings), or insert if missing.
 pub async fn replace_source_manifest(
     db: &Db,
     manifest: &Manifest,
     manifest_json: &str,
     repo_url: Option<&str>,
-    settings: serde_json::Value,
 ) -> Result<Source, IpcError> {
+    let settings = carry_settings(db, manifest).await?;
     let settings = super::secrets::seal(manifest, &manifest.id, settings).await?;
     let sha = sha256_hex(manifest_json.as_bytes());
     let now = now_secs();

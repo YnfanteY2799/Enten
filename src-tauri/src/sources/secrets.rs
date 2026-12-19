@@ -26,6 +26,11 @@ fn ref_of(value: &Value) -> Option<&str> {
         .and_then(Value::as_str)
 }
 
+/// True for a value that is, or points to, a secret.
+pub fn is_secret_value(manifest: &Manifest, key: &str, value: &Value) -> bool {
+    ref_of(value).is_some() || is_secret(manifest, key)
+}
+
 /// True when a secret key still holds the password in SQLite.
 pub fn has_plaintext(manifest: &Manifest, settings: &Value) -> bool {
     let Some(obj) = settings.as_object() else {

@@ -622,8 +622,7 @@ async fn import_loose_folder(db: &Db, path: &Path) -> Result<Repo, IpcError> {
                 continue;
             }
         };
-        let settings = serde_json::Value::Object(manifest.default_settings());
-        match persist::replace_source_manifest(db, &manifest, &text, Some(&url), settings).await {
+        match persist::replace_source_manifest(db, &manifest, &text, Some(&url)).await {
             Ok(_) => installed += 1,
             Err(e) => {
                 if first_err.is_none() {
@@ -677,8 +676,7 @@ async fn install_plugin_bytes(
     let json =
         String::from_utf8(bytes).map_err(|e| IpcError::new("manifest_invalid", e.to_string()))?;
     let manifest = super::manifest::parse_manifest(&json)?;
-    let settings = serde_json::Value::Object(manifest.default_settings());
-    persist::replace_source_manifest(db, &manifest, &json, Some(repo_url), settings).await?;
+    persist::replace_source_manifest(db, &manifest, &json, Some(repo_url)).await?;
     Ok(())
 }
 

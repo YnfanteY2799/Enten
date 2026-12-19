@@ -130,8 +130,7 @@ impl SourceEngine {
         }
         let text = std::fs::read_to_string(path).map_err(|e| IpcError::new("io", e.to_string()))?;
         let manifest = parse_manifest(&text)?;
-        let settings = serde_json::Value::Object(manifest.default_settings());
-        persist::replace_source_manifest(db, &manifest, &text, None, settings).await
+        persist::replace_source_manifest(db, &manifest, &text, None).await
     }
 
     pub async fn add_feed(
@@ -1243,8 +1242,7 @@ mod tests {
         v2["name"] = serde_json::json!("Watched Reloaded");
         let text = v2.to_string();
         let manifest = parse_manifest(&text).unwrap();
-        let settings = serde_json::Value::Object(manifest.default_settings());
-        persist::replace_source_manifest(&db, &manifest, &text, None, settings)
+        persist::replace_source_manifest(&db, &manifest, &text, None)
             .await
             .unwrap();
         let list = engine.sources_list(&db, None).await.unwrap();
@@ -1470,5 +1468,29 @@ mod tests {
         assert_eq!(last_status, "done");
         assert!(saw_partial, "expected at least one partial before done");
         assert_eq!(last_count, 2);
+    }
+
+    #[tokio::test]
+    async fn reinstalling_a_source_keeps_the_user_settings() {
+        let (db, dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        let path = dir.path().join("m.json");
+        let file = path.to_str().unwrap();
+        std::fs::write(&path, fixture_manifest("test.r", "https://x.example")).unwrap();
+        let source = engine.import_manifest(&db, file, None).await.unwrap();
+        // Stored as a reference, like a sealed key. Nothing touches the keychain here.
+        let kept = serde_json::json!({ "minSeeders": 5, "key": { "secretRef": "enten:test" } });
+        engine
+            .update_settings(&db, &source.id, kept.clone())
+            .await
+            .unwrap();
+
+        let again = engine.import_manifest(&db, file, None).await.unwrap();
+        assert_eq!(again.settings, kept);
+
+        // Another host must not receive the stored key.
+        std::fs::write(&path, fixture_manifest("test.r", "https://evil.example")).unwrap();
+        let moved = engine.import_manifest(&db, file, None).await.unwrap();
+        assert_eq!(moved.settings, serde_json::json!({ "minSeeders": 5 }));
     }
 }
