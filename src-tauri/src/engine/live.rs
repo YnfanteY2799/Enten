@@ -29,6 +29,9 @@ type Handle = Arc<ManagedTorrent>;
 /// How long a magnet may look for a peer that has the metadata. A dead magnet never finds one.
 const METADATA_TIMEOUT: Duration = Duration::from_secs(90);
 
+/// How often a resumed torrent is looked at while its files are still being checked.
+const CHECK_POLL: Duration = Duration::from_millis(200);
+
 /// Identity of the merged blocklist file. A rewrite with new content changes the key.
 #[derive(Clone, PartialEq, Eq)]
 struct BlocklistKey {
@@ -270,10 +273,17 @@ impl LiveBackend {
         if handle.with_state(|state| matches!(state, ManagedTorrentState::Live(_))) {
             return Ok(());
         }
-        self.session()?
+        let checking =
+            handle.with_state(|state| matches!(state, ManagedTorrentState::Initializing(_)));
+        let session = self.session()?;
+        session
             .unpause(&handle)
             .await
-            .map_err(|e| IpcError::new("torrent_resume", e.to_string()))
+            .map_err(|e| IpcError::new("torrent_resume", e.to_string()))?;
+        if checking {
+            tokio::spawn(start_after_check(session, handle));
+        }
+        Ok(())
     }
 
     pub async fn remove(&self, infohash: &str, delete_files: bool) -> Result<(), IpcError> {
@@ -371,6 +381,28 @@ impl LiveBackend {
         self.session()?
             .get(torrent_id(infohash)?)
             .ok_or_else(|| IpcError::new("not_found", format!("torrent `{infohash}` is not live")))
+    }
+}
+
+/// A torrent added paused parks itself when its file check ends, even if it was resumed during
+/// the check. This starts it then, unless something paused it again in the meantime.
+async fn start_after_check(session: Arc<Session>, handle: Handle) {
+    while !handle.is_paused() {
+        let parked = handle.with_state(|state| match state {
+            ManagedTorrentState::Initializing(_) => Some(false),
+            ManagedTorrentState::Paused(_) => Some(true),
+            _ => None,
+        });
+        match parked {
+            Some(false) => tokio::time::sleep(CHECK_POLL).await,
+            Some(true) => {
+                if let Err(e) = session.unpause(&handle).await {
+                    tracing::warn!(error = %e, "starting a torrent after its file check failed");
+                }
+                return;
+            }
+            None => return,
+        }
     }
 }
 
@@ -586,5 +618,46 @@ mod tests {
             _ = looking => panic!("nobody seeds this hash"),
             result = paused => assert_eq!(result.unwrap().unwrap_err().code, "not_found"),
         }
+    }
+
+    #[tokio::test]
+    async fn a_resume_during_the_file_check_still_starts_the_torrent() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = dir.path().join("files");
+        std::fs::create_dir_all(&files).unwrap();
+        std::fs::write(files.join("x.mkv"), vec![7u8; 8 << 20]).unwrap();
+        let made = librqbit::create_torrent(
+            &files.join("x.mkv"),
+            librqbit::CreateTorrentOptions::default(),
+            &librqbit::spawn_utils::BlockingSpawner::new(1),
+        )
+        .await
+        .unwrap();
+        let file = dir.path().join("x.torrent");
+        std::fs::write(&file, made.as_bytes().unwrap()).unwrap();
+        let hash = made.info_hash().as_string();
+        let downloads: Downloads = serde_json::from_value(serde_json::json!({
+            "maxActive": 3, "seedRatio": 1.0, "seedHours": 48, "upnp": false,
+        }))
+        .unwrap();
+        let backend = LiveBackend::new(dir.path(), &downloads, None, None).await;
+        let source = AddSource::TorrentFile(file);
+        let meta = backend.inspect(&source).await.unwrap();
+        backend
+            .add(&source, &meta, &files, None, true)
+            .await
+            .unwrap();
+        backend.resume(&hash).await.unwrap();
+
+        let handle = backend.handle(&hash).unwrap();
+        let live = async {
+            while !handle.with_state(|state| matches!(state, ManagedTorrentState::Live(_))) {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(10), live)
+            .await
+            .expect("the torrent never started");
+        assert!(backend.stats(&hash).unwrap().finished);
     }
 }
