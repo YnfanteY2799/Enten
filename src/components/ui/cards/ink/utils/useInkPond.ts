@@ -1,13 +1,13 @@
 import { mulberry32 } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
 import { type MotionValue, motionValue } from "motion/react";
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { startJump, stepKoi } from "./koiJump.ts";
 import { buildKoiFrame, KOI_VIEW, parsePath, toDeg } from "./koiRig.ts";
 import { createKoiSim } from "./koiSim.ts";
 
 import type { SplashEvent } from "./koiJump.ts";
 import type { KoiFrame, ParsedPath } from "./koiRig.ts";
-import type { KoiSim, Pond } from "./koiSim.ts";
+import type { KoiSim, Lure, Pond } from "./koiSim.ts";
 import type { KoiSpec } from "./koi.ts";
 
 /** Where the drawing of one koi goes on a frame. All motion values, so React never re-renders to move a fish. */
@@ -47,6 +47,8 @@ type InkPondInput = {
 	/** Milliseconds between jumps. `0` or `false` turns jumping off. */
 	every: number | false;
 	trigger: number;
+	/** The cursor over the card, if it is there. The koi come to look at it. */
+	lure: RefObject<Lure | null>;
 };
 
 /** Seconds of swimming simulated before the first paint, so a held or reduced-motion scene shows a koi mid-stride, not a stiff start pose. */
@@ -76,7 +78,7 @@ function writePose(koi: PondKoi): void {
 }
 
 function createPond(school: ReadonlyArray<KoiSpec>, seed: number, w: number, h: number): { pond: Pond; koi: Array<PondKoi> } {
-	const pond: Pond = { w, h, rng: mulberry32(seed ^ 0x7f4a7c15) };
+	const pond: Pond = { w, h, rng: mulberry32(seed ^ 0x7f4a7c15), lure: null };
 	const koi = school.map((spec, index): PondKoi => {
 		const sim = createKoiSim(pond, index);
 		const patches = spec.patches.map((patch) => parsePath(patch.d));
@@ -118,10 +120,10 @@ function createPond(school: ReadonlyArray<KoiSpec>, seed: number, w: number, h: 
  *
  * @example
  * ```ts
- * const { koi, jump } = useInkPond({ school, seed, width, height, clock, moving, every: 35_000, trigger });
+ * const { koi, jump } = useInkPond({ school, seed, width, height, clock, moving, every: 35_000, trigger, lure });
  * ```
  */
-export default function useInkPond({ school, seed, width, height, clock, moving, every, trigger }: InkPondInput): {
+export default function useInkPond({ school, seed, width, height, clock, moving, every, trigger, lure }: InkPondInput): {
 	koi: Array<PondKoi>;
 	jump: JumpView | null;
 } {
@@ -152,6 +154,7 @@ export default function useInkPond({ school, seed, width, height, clock, moving,
 		// A held clock jumps straight to its pose, and a reset pond starts over: neither is a step to simulate.
 		if (dt <= 0 || dt > 0.25 || width === 0) return;
 		const { koi } = pond;
+		pond.pond.lure = lure.current;
 		const sims = koi.map((k) => k.sim);
 		const jumping = koi.findIndex((k) => k.sim.jump !== null);
 		if (interval !== null && nextJumpAt.current === null) nextJumpAt.current = t + interval;

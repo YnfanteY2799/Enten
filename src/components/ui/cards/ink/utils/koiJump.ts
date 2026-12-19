@@ -50,6 +50,8 @@ export function jumpGravity(L: number): { g: number; clear: number } {
 /** Start a jump: the koi first swims to a take-off spot under the top edge. */
 export function startJump(k: KoiSim, pond: Pond): void {
 	const { g, clear } = jumpGravity(k.length);
+	// The jump steers itself. The koi looks for the cursor again once it is back under.
+	k.curious = false;
 	k.jump = {
 		phase: "approach",
 		t: 0,

@@ -45,7 +45,8 @@ export const KOI_VIEW = { x: -74, y: -34, w: 148, h: 68 } as const;
 /** Nose to the tip of the tail fin, in drawing units. Speeds and sizes in the sim are in body lengths of this. */
 export const KOI_LENGTH = 120;
 
-const NOSE = 50;
+/** The tip of the snout, in drawing units ahead of the koi's middle. */
+export const NOSE = 50;
 /** Body wavelengths along the length: about one wave from nose to tail tip. */
 const WAVE_LEN = 0.95;
 /** Points along the body that carry the turn. See `KoiWave.curve`. */

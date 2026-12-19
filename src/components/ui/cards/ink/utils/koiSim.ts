@@ -1,5 +1,5 @@
 import { clamp, lerp, wrapAngle } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
-import { CURVE_NODES, KOI_LENGTH } from "./koiRig.ts";
+import { CURVE_NODES, KOI_LENGTH, NOSE } from "./koiRig.ts";
 
 import type { SwimMode } from "@/components/ui/animated/backgrounds/asciiEnten/utils/fish/types.ts";
 import type { KoiJump } from "./koiJump.ts";
@@ -46,10 +46,20 @@ export type KoiSim = KoiWave & {
 	tx: number;
 	ty: number;
 	retargetIn: number;
+	/** Following the cursor right now. */
+	curious: boolean;
+	/** Seconds until it notices the cursor, or until a still cursor bores it. */
+	attention: number;
+	/** Where the cursor last did something worth a look. */
+	seenX: number;
+	seenY: number;
 	jump: KoiJump | null;
 };
 
-export type Pond = { w: number; h: number; rng: () => number };
+/** The cursor over the card, in card pixels. */
+export type Lure = { x: number; y: number };
+
+export type Pond = { w: number; h: number; rng: () => number; lure: Lure | null };
 
 /**
  * How a pond koi moves. Speeds are in body lengths per second, so a small and a large koi swim alike.
@@ -71,6 +81,22 @@ const KOI = {
 	/** Tightest turn, in body lengths, and how quickly the turn rate answers, seconds. */
 	turnRadius: 0.5,
 	turnLag: 0.32,
+} as const;
+
+/** How a koi follows the cursor. Distances are in body lengths, times in seconds. */
+const CURIOUS = {
+	/** Nose to cursor when it has arrived: close enough to look, too far to touch. */
+	stop: 0.22,
+	/** Top speed on the way over, times cruise. */
+	hurry: 2.6,
+	/** Seconds before it notices the cursor. */
+	notice: [0.25, 0.9],
+	/** How long a cursor that holds still stays interesting, and how long the koi then wanders off. */
+	patience: [6, 11],
+	sulk: [6, 12],
+	/** A nudge this big keeps it interested. One this big wins back a bored koi. */
+	nudge: 0.15,
+	tempt: 0.6,
 } as const;
 
 /** Tail-tip reach of a full stroke, in drawing units: a tenth of the body to each side. */
@@ -124,6 +150,10 @@ export function createKoiSim(pond: Pond, index: number): KoiSim {
 		tx: w / 2,
 		ty: h / 2,
 		retargetIn: 0,
+		curious: false,
+		attention: 0.6,
+		seenX: 0,
+		seenY: 0,
 		jump: null,
 		amp: 0,
 		phase: rng() * Math.PI * 2,
@@ -181,6 +211,69 @@ export function stepSpeed(k: KoiSim, dt: number, rng: () => number): void {
 	k.v = Math.max(0, k.v + (k.effort * most * pulse - drag(k, k.v)) * dt);
 }
 
+/** The margin a koi keeps from the card's edges, px. */
+function wallMargin(k: KoiSim, pond: Pond): { mx: number; my: number } {
+	return { mx: Math.max(k.length * 0.55, pond.w * 0.06), my: Math.max(k.length * 0.35, pond.h * 0.12) };
+}
+
+/**
+ * Decide whether the cursor is worth a look: notice it after a beat, lose interest if it holds still, come back when it moves.
+ *
+ * Why it gets bored: a koi pinned to a parked cursor reads as a widget. One that looks, leaves and returns reads as an animal.
+ */
+function stepInterest(k: KoiSim, dt: number, { lure, rng }: Pond): void {
+	if (lure === null) {
+		if (k.curious) {
+			k.curious = false;
+			k.mode = "glide";
+			k.modeLeft = lerp(0.6, 1.4, rng());
+			k.retargetIn = 0;
+		}
+		k.attention = lerp(CURIOUS.notice[0], CURIOUS.notice[1], rng());
+		return;
+	}
+	const moved = Math.hypot(lure.x - k.seenX, lure.y - k.seenY) / k.length;
+	if (!k.curious) {
+		if (moved > CURIOUS.tempt) k.attention = Math.min(k.attention, CURIOUS.notice[1]);
+		k.attention -= dt;
+		if (k.attention > 0) return;
+		k.curious = true;
+	} else if (moved <= CURIOUS.nudge) {
+		// Only a koi that has arrived gets bored. One still on its way keeps coming.
+		if (k.mode === "hover") k.attention -= dt;
+		if (k.attention > 0) return;
+		k.curious = false;
+		k.attention = lerp(CURIOUS.sulk[0], CURIOUS.sulk[1], rng());
+		k.mode = "burst";
+		k.vTarget = k.speed * 1.3;
+		k.modeLeft = lerp(0.8, 1.4, rng());
+		k.retargetIn = 0;
+		return;
+	}
+	k.seenX = lure.x;
+	k.seenY = lure.y;
+	k.attention = lerp(CURIOUS.patience[0], CURIOUS.patience[1], rng());
+}
+
+/** Swim up to the cursor and stop with the nose just short of it. Sets the target, the pace and the mode; `steer` does the rest. */
+function approach(k: KoiSim, dt: number, pond: Pond, lure: Lure): void {
+	const L = k.length;
+	const { mx, my } = wallMargin(k, pond);
+	k.tx = clamp(lure.x, Math.min(mx, pond.w / 2), Math.max(pond.w - mx, pond.w / 2));
+	k.ty = clamp(lure.y, Math.min(my, pond.h / 2), Math.max(pond.h - my, pond.h / 2));
+	const nose = L * (NOSE / KOI_LENGTH);
+	const gap = Math.hypot(k.tx - k.x - Math.cos(k.heading) * nose, k.ty - k.y - Math.sin(k.heading) * nose) / L - CURIOUS.stop;
+	// Two thresholds, so it does not flicker between swimming and hovering at the edge of one.
+	k.mode = gap < (k.mode === "hover" ? 0.7 : 0.25) ? "hover" : "cruise";
+	k.modeLeft = 1;
+	k.vTarget = clamp(gap * L * 0.8, 0, k.speed * CURIOUS.hurry);
+	// Water alone stops a koi too late. The pectorals brake, and `bodyUpdate` flares them when it sees the speed drop.
+	if (k.v > k.vTarget) k.v += (k.vTarget - k.v) * (1 - Math.exp(-dt / 0.6));
+	// Up to the surface for a better look.
+	k.depthTarget = 0;
+	k.depthLeft = 1;
+}
+
 /**
  * Steer toward the wander target with a capped turn rate and turn acceleration, and look ahead to turn off the walls early.
  * `others` keeps two koi from swimming through each other.
@@ -189,7 +282,7 @@ export function steer(k: KoiSim, dt: number, pond: Pond, others: ReadonlyArray<K
 	const { w, h, rng } = pond;
 	const L = k.length;
 	k.retargetIn -= dt;
-	if (k.retargetIn <= 0 || Math.hypot(k.tx - k.x, k.ty - k.y) < L * 0.5) {
+	if (!k.curious && (k.retargetIn <= 0 || Math.hypot(k.tx - k.x, k.ty - k.y) < L * 0.5)) {
 		k.tx = w * lerp(0.15, 0.85, rng());
 		k.ty = h * lerp(0.3, 0.75, rng());
 		k.retargetIn = lerp(4, 9, rng());
@@ -197,14 +290,16 @@ export function steer(k: KoiSim, dt: number, pond: Pond, others: ReadonlyArray<K
 	const hx = Math.cos(k.heading);
 	const hy = Math.sin(k.heading);
 	const toward = Math.hypot(k.tx - k.x, k.ty - k.y) || 1;
-	let dx = (k.tx - k.x) / toward;
-	let dy = (k.ty - k.y) / toward;
+	// With the cursor on its back there is no way to face it. The koi holds its line instead of chasing its own middle.
+	const face = k.curious ? clamp((toward / L - 0.2) / 0.25, 0, 1) : 1;
+	let dx = lerp(hx, (k.tx - k.x) / toward, face);
+	let dy = lerp(hy, (k.ty - k.y) / toward, face);
 	// Look ahead and lean off the walls, harder the closer the look-ahead point is to leaving.
-	const look = L * 0.8 + k.v * 1.5;
+	// A curious koi is about to stop, so it may come closer to the edge than one passing through.
+	const look = k.curious ? L * 0.45 + k.v * 0.6 : L * 0.8 + k.v * 1.5;
 	const qx = k.x + hx * look;
 	const qy = k.y + hy * look;
-	const mx = Math.max(L * 0.55, w * 0.06);
-	const my = Math.max(L * 0.35, h * 0.12);
+	const { mx, my } = wallMargin(k, pond);
 	const ex = qx < mx ? (mx - qx) / look : qx > w - mx ? (w - mx - qx) / look : 0;
 	const ey = qy < my ? (my - qy) / look : qy > h - my ? (h - my - qy) / look : 0;
 	dx += ex * 4;
@@ -219,7 +314,7 @@ export function steer(k: KoiSim, dt: number, pond: Pond, others: ReadonlyArray<K
 		}
 	}
 	k.meander += dt * 0.9;
-	const wander = 0.22 * Math.sin(k.meander) + 0.14 * Math.sin(k.meander * 0.43 + 1);
+	const wander = (k.curious ? 0.25 : 1) * (0.22 * Math.sin(k.meander) + 0.14 * Math.sin(k.meander * 0.43 + 1));
 	const err = wrapAngle(Math.atan2(dy, dx) + wander - k.heading);
 	// A tight turn needs speed. A hovering koi still pivots, slowly.
 	// Near a wall the turn gets urgent: a koi about to hit the glass turns tighter than one idling toward a target.
@@ -306,7 +401,9 @@ export function bodyUpdate(k: KoiSim, dt: number, rng: () => number, beatMax: nu
  * ```
  */
 export function stepSwim(k: KoiSim, dt: number, pond: Pond, others: ReadonlyArray<KoiSim>): void {
+	stepInterest(k, dt, pond);
+	if (k.curious && pond.lure !== null) approach(k, dt, pond, pond.lure);
 	stepSpeed(k, dt, pond.rng);
-	steer(k, dt, pond, others);
+	steer(k, dt, pond, others, k.curious ? 2 : 1);
 	bodyUpdate(k, dt, pond.rng);
 }
