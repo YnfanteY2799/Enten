@@ -43,6 +43,12 @@ pub async fn settings_set(
     let touches_power = patch.get("power").is_some();
     let touches_desktop = patch.get("desktop").is_some();
     let touches_player = patch.get("player").is_some();
+    // Waits for a running blocklist edit: the session must not load lists older than the saved ones.
+    let lists_guard = if touches_downloads || touches_network {
+        Some(engine.blocklists().lock_edits().await)
+    } else {
+        None
+    };
     let settings = store.set(patch).await?;
     // F3: restart the drop folder / re-sync handlers when intake settings change.
     if touches_intake {
@@ -53,6 +59,7 @@ pub async fn settings_set(
     let mut session = Ok(());
     if touches_downloads || touches_network {
         session = engine.apply_settings(Some(&app), &db, &settings).await;
+        drop(lists_guard);
         // F93: a changed bind interface or kill switch takes effect now, not on the next 1 s poll.
         engine.guard_step(Some(&app), &db, &settings).await;
     }
@@ -271,8 +278,10 @@ pub async fn proxy_set_password(
 ) -> Result<OkTrue, IpcError> {
     lock.require_unlocked()?;
     TorrentEngine::store_proxy_password(password.as_deref()).await?;
+    let lists_guard = engine.blocklists().lock_edits().await;
     let settings = store.get().await?;
     engine.apply_settings(Some(&app), &db, &settings).await?;
+    drop(lists_guard);
     let url = TorrentEngine::http_proxy_url(&settings).await;
     app.state::<crate::sources::SourceEngine>()
         .apply_proxy(url.as_deref())?;

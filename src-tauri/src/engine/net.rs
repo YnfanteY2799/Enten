@@ -144,6 +144,7 @@ impl TorrentEngine {
                 if engine.backend.is_open() {
                     continue;
                 }
+                let _lists_guard = engine.blocklists.lock_edits().await;
                 let Some(settings) = load_settings(&retry_app).await else {
                     continue;
                 };
