@@ -267,7 +267,9 @@ pub async fn next_queued(db: &Db, skip: &[i64]) -> Result<Option<Torrent>, IpcEr
 /// Queued rows parked by the disk reserve: `(id, bytes still to download)`.
 pub async fn waiting_space(db: &Db) -> Result<Vec<(i64, i64)>, IpcError> {
     let rows = sqlx::query(
-        "SELECT id, COALESCE(size_bytes, 0) - done_bytes AS remaining FROM torrents \
+        "SELECT id, COALESCE((SELECT SUM(f.size_bytes) FROM torrent_files f \
+                              WHERE f.torrent_id = torrents.id AND f.selected = 1), size_bytes, 0) \
+                - done_bytes AS remaining FROM torrents \
          WHERE state = 'queued' AND error = 'waiting_space' ORDER BY queue_pos ASC, id ASC",
     )
     .fetch_all(&db.reader)

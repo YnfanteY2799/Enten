@@ -2073,4 +2073,20 @@ mod tests {
         assert!(!seeding.await.unwrap());
         assert!(!mock.contains(&row.infohash));
     }
+
+    #[tokio::test]
+    async fn waiting_for_space_counts_only_the_selected_files() {
+        let (db, _dir, _mock, _engine, _) = added(1, "").await;
+        let ih = "a".repeat(40);
+        let mut two = meta(&ih, &[("a.mkv", 10), ("b.mkv", 1000)]);
+        two.files[1].selected = false;
+        let id = persist::insert(&db, &two, None, "x", TorrentState::Queued, Some(0), "anime")
+            .await
+            .unwrap();
+        persist::insert_files(&db, id, &two.files).await.unwrap();
+        persist::update_state(&db, id, TorrentState::Queued, Some(WAITING_SPACE.into()))
+            .await
+            .unwrap();
+        assert_eq!(persist::waiting_space(&db).await.unwrap(), vec![(id, 10)]);
+    }
 }
