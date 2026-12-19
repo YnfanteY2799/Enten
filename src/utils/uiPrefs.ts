@@ -1,4 +1,5 @@
 import { settingsGet, settingsSet, type SettingsSnapshot } from "@/api/Settings/index.ts";
+import { isTauriRuntime } from "./functions/helpers";
 
 import type { ScenePreference } from "@/components/ui/animated/backgrounds/seasonal/utils/types.ts";
 import type { Hemisphere, Mode } from "@/types/common.ts";
@@ -31,10 +32,6 @@ export type UiPrefs = {
 	/** Written once Setup is finished; Splash and Home read it. */
 	setupDone?: boolean;
 };
-
-function isTauriRuntime(): boolean {
-	return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-}
 
 export function readUiPrefs(): UiPrefs {
 	if (typeof localStorage === "undefined") return {};
