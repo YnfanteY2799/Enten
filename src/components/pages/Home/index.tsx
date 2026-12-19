@@ -1,12 +1,24 @@
-import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
-import { useAmbientStore, type AmbientLevel } from "@/stores/ambient.ts";
+import { homeListBlocksOptions, homeResetLayout, homeSaveLayout, type HomeBlock, type HomeBlockType } from "@/api/Home/index.ts";
 import { useLayout } from "@/components/providers/MainAppProvider/utils/useLayout.ts";
-import { PALETTE_LABELS } from "@/utils/consts/palettes.ts";
-import type { ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
+import { demoBlocks, ipcMessage, newBlock } from "./utils/index.ts";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { sourcesListOptions } from "@/api/Sources/index.ts";
+import HomeSourcePrompt from "./parts/HomeSourcePrompt.tsx";
+import HomeBlockSection from "./parts/HomeBlockSection.tsx";
+import HomeConfigSheet from "./parts/HomeConfigSheet.tsx";
+import PageShell from "@/components/ui/Shell/Page.tsx";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import HomeAddSheet from "./parts/HomeAddSheet.tsx";
+import HomeHeader from "./parts/HomeHeader.tsx";
+import { useSearchParams } from "react-router";
 
 /**
- * Home is still M07 content — this page is the Ambient calm/hero playground so the
- * wash behind `main` is obvious: mesh tinted by mode ink, veil, grain, pointer parallax.
+ * Configurable Home board: per-mode blocks, customize, source_latest prompt.
+ *
+ * Trap: layouts never mix anime/manga — `home_list_blocks` is keyed by mode.
  *
  * @example
  * ```tsx
@@ -15,82 +27,187 @@ import type { ReactNode } from "react";
  */
 export default function HomePage(): ReactNode {
 	// Hooks
-	const level = useAmbientStore((s) => s.level);
-	const setLevel = useAmbientStore((s) => s.setLevel);
-	const { mode, setMode, palette } = useLayout();
-	useAmbientFocus(null, "calm");
+	const { mode } = useLayout();
 
-	// Constants
-	const label = PALETTE_LABELS[palette];
-	const nextMode = mode === "anime" ? "manga" : "anime";
+	// State
+	const [configBlock, setConfigBlock] = useState<HomeBlock | null>(null);
+	const [promptDismissed, setPromptDismissed] = useState<boolean>(false);
+	const [blocks, setBlocks] = useState<Array<HomeBlock> | null>(null);
+	const [error, setError] = useState<string | null>(null);
+	const [addOpen, setAddOpen] = useState<boolean>(false);
+	const [prevMode, setPrevMode] = useState(mode);
+
+	// Hooks
+	const t = useT();
+	const queryClient = useQueryClient();
+	const [searchParams, setSearchParams] = useSearchParams();
+	useAmbientFocus(null, "hero");
+
+	const editing = searchParams.get("edit") === "1";
+	const listQuery = useQuery({ ...homeListBlocksOptions(mode), enabled: isTauriRuntime(), placeholderData: isTauriRuntime() ? undefined : demoBlocks(mode) });
+	const { data: sources = [] } = useQuery({ ...sourcesListOptions(mode), enabled: isTauriRuntime() });
+
+	// Memoized Constants
+	const firstSource = sources[0] ?? null;
+	const board = useMemo((): Array<HomeBlock> => blocks ?? listQuery.data ?? (isTauriRuntime() ? [] : demoBlocks(mode)), [blocks, listQuery.data, mode]);
+
+	const hasHero = board.some((block) => block.type === "hero");
+	const hasSourceLatest = board.some((block) => block.type === "source_latest");
+	const showSourcePrompt = !editing && !promptDismissed && !hasSourceLatest && firstSource !== null && isTauriRuntime();
+
+	const visibleBoard = useMemo(() => (editing ? board : board.filter((block) => !block.config.hidden)), [board, editing]);
+
+	// Effects
+	useEffect(() => {
+		if (listQuery.data) setBlocks(listQuery.data);
+	}, [listQuery.data]);
+
+	if (prevMode !== mode) {
+		setPrevMode(mode);
+		setBlocks(null);
+		setPromptDismissed(false);
+		setError(null);
+	}
 
 	// Functions
-	function pickLevel(next: AmbientLevel): void {
-		setLevel(next);
+	async function persist(next: Array<HomeBlock>): Promise<void> {
+		setBlocks(next);
+		if (!isTauriRuntime()) return;
+		try {
+			const saved = await homeSaveLayout(mode, next);
+			setBlocks(saved);
+			void queryClient.invalidateQueries({ queryKey: ["home-blocks", mode] });
+			void queryClient.invalidateQueries({ queryKey: ["home-block-data", mode] });
+		} catch (cause) {
+			setError(ipcMessage(cause, t("home.error.save")));
+		}
+	}
+
+	function setEditing(next: boolean): void {
+		setSearchParams(
+			(prev) => {
+				const params = new URLSearchParams(prev);
+				if (next) params.set("edit", "1");
+				else params.delete("edit");
+				return params;
+			},
+			{ replace: true },
+		);
+	}
+
+	function moveBlock(id: string, direction: -1 | 1): void {
+		const index = board.findIndex((block) => block.id === id);
+		if (index < 0) return;
+		const target = index + direction;
+		if (target < 0 || target >= board.length) return;
+		const next = [...board];
+		const [row] = next.splice(index, 1);
+		if (!row) return;
+		next.splice(target, 0, row);
+		void persist(next.map((block, position) => ({ ...block, position })));
+	}
+
+	function removeBlock(id: string): void {
+		void persist(board.filter((block) => block.id !== id).map((block, position) => ({ ...block, position })));
+	}
+
+	function addBlock(type: HomeBlockType): void {
+		if (type === "hero" && hasHero) return;
+		const next = [...board, newBlock(mode, type, board.length)];
+		void persist(next);
+	}
+
+	function saveConfig(block: HomeBlock): void {
+		void persist(board.map((row) => (row.id === block.id ? block : row)));
+	}
+
+	async function resetBoard(): Promise<void> {
+		if (!isTauriRuntime()) {
+			setBlocks(demoBlocks(mode));
+			return;
+		}
+		try {
+			const next = await homeResetLayout(mode);
+			setBlocks(next);
+			void queryClient.invalidateQueries({ queryKey: ["home-blocks", mode] });
+			void queryClient.invalidateQueries({ queryKey: ["home-block-data", mode] });
+		} catch (cause) {
+			setError(ipcMessage(cause, t("home.error.reset")));
+		}
+	}
+
+	function acceptSourcePrompt(): void {
+		if (!firstSource) return;
+		const next = [...board, newBlock(mode, "source_latest", board.length, firstSource.id)];
+		void persist(next);
+		setPromptDismissed(true);
 	}
 
 	return (
-		<div className="relative z-10 flex min-h-full w-full flex-col gap-8 px-8 py-10 max-md:px-5 max-md:py-8">
-			<header className="space-y-3">
-				<p className="text-[11.5px] font-semibold tracking-[0.2em] text-muted-foreground uppercase">Ambient · {level}</p>
-				<h1 className="font-heading text-4xl leading-tight font-bold text-balance max-md:text-3xl">The wash behind the page</h1>
-				<p className="max-w-[52ch] text-[15px] leading-relaxed text-muted-foreground">
-					This is the calm backdrop for Search, Library, Settings, Sources — not the sidebar city scene. Soft primary/manga/anime blobs
-					drift, a veil keeps text readable, grain sits on top. Move the pointer for a slight parallax.
-				</p>
-			</header>
-
-			<section className="flex flex-wrap gap-2">
-				<button
-					type="button"
-					onClick={(): void => pickLevel("calm")}
-					className={`rounded-full px-4 py-2 text-sm font-medium ${level === "calm" ? "bg-primary text-primary-foreground" : "bg-card/80 text-foreground ring-1 ring-border"}`}
-				>
-					Calm
-				</button>
-				<button
-					type="button"
-					onClick={(): void => pickLevel("hero")}
-					className={`rounded-full px-4 py-2 text-sm font-medium ${level === "hero" ? "bg-primary text-primary-foreground" : "bg-card/80 text-foreground ring-1 ring-border"}`}
-				>
-					Hero
-				</button>
-				<button
-					type="button"
-					onClick={(): void => setMode(nextMode)}
-					className="rounded-full bg-card/80 px-4 py-2 text-sm font-medium text-foreground ring-1 ring-border"
-				>
-					Switch to {nextMode} (re-inks mesh)
-				</button>
-			</section>
-
-			<div className="grid gap-4 sm:grid-cols-2">
-				<article className="rounded-3xl bg-card/75 p-5 shadow-sm ring-1 ring-border/70 backdrop-blur-[2px]">
-					<h2 className="font-heading text-lg font-semibold">What you should notice</h2>
-					<ul className="mt-3 space-y-2 text-[14px] leading-relaxed text-muted-foreground">
-						<li>Coloured haze behind these cards (not a flat `background`).</li>
-						<li>
-							<strong className="font-medium text-foreground">Hero</strong> pushes the wash; <strong className="font-medium text-foreground">Calm</strong> pulls the veil up.
-						</li>
-						<li>Mode switch retints the mesh through `--primary`.</li>
-						<li>
-							Palette now: {label.en} {label.ja} — change it in ⌘K → Colours.
-						</li>
-					</ul>
-				</article>
-				<article className="rounded-3xl bg-card/75 p-5 shadow-sm ring-1 ring-border/70 backdrop-blur-[2px]">
-					<h2 className="font-heading text-lg font-semibold">Vs the sidebar</h2>
-					<p className="mt-3 text-[14px] leading-relaxed text-muted-foreground">
-						Jazz / Tokyo scenes live only in the rail. Ambient lives in the content column. Translucent cards let the wash show through; solid
-						full-bleed pages would hide it.
+		<PageShell>
+			<PageShell.Item>
+				<HomeHeader
+					mode={mode}
+					editing={editing}
+					onToggleEdit={(): void => setEditing(!editing)}
+					onReset={(): void => {
+						void resetBoard();
+					}}
+				/>
+			</PageShell.Item>
+			{showSourcePrompt && (
+				<PageShell.Item>
+					<HomeSourcePrompt sourceName={firstSource.name} onAccept={acceptSourcePrompt} onDismiss={(): void => setPromptDismissed(true)} />
+				</PageShell.Item>
+			)}
+			{error && (
+				<PageShell.Item>
+					<p role="alert" className="text-[13px] text-destructive">
+						{error}
 					</p>
-				</article>
-			</div>
-
-			<p className="text-[12.5px] text-muted-foreground">
-				Sources already sits on this same layer — open <span className="font-medium text-foreground">#/Sources</span> and look in the page
-				margins around the hero.
-			</p>
-		</div>
+				</PageShell.Item>
+			)}
+			{listQuery.isLoading && isTauriRuntime() && (
+				<PageShell.Item>
+					<p className="text-[14px] text-muted-foreground">{t("home.loading")}</p>
+				</PageShell.Item>
+			)}
+			{visibleBoard.map((block, index) => (
+				<PageShell.Item key={block.id}>
+					<HomeBlockSection
+						block={block}
+						mode={mode}
+						editing={editing}
+						isFirst={index === 0}
+						isLast={index === visibleBoard.length - 1}
+						onMove={(direction): void => moveBlock(block.id, direction)}
+						onRemove={(): void => removeBlock(block.id)}
+						onConfigure={(): void => setConfigBlock(block)}
+					/>
+				</PageShell.Item>
+			))}
+			{editing && (
+				<PageShell.Item>
+					<button
+						type="button"
+						className="w-full rounded-[28px] border border-dashed border-border px-6 py-8 text-center text-[14.5px] font-medium text-muted-foreground hover:border-primary/40 hover:text-foreground"
+						onClick={(): void => setAddOpen(true)}
+					>
+						{t("home.add.cta")}
+					</button>
+				</PageShell.Item>
+			)}
+			<HomeAddSheet open={addOpen} hasHero={hasHero} onOpenChange={setAddOpen} onAdd={addBlock} />
+			{configBlock && (
+				<HomeConfigSheet
+					key={configBlock.id}
+					block={configBlock}
+					onOpenChange={(open): void => {
+						if (!open) setConfigBlock(null);
+					}}
+					onSave={saveConfig}
+				/>
+			)}
+		</PageShell>
 	);
 }
