@@ -3,6 +3,7 @@ import { ArrowDownIcon, ArrowUpIcon, GearIcon, TrashIcon } from "@phosphor-icons
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { isTauriRuntime, cn } from "@/utils/functions/helpers.ts";
 import { blockTitleKey, emptyCopyKey } from "../utils/index.ts";
+import EmptyNote from "@/components/ui/EmptyNote.tsx";
 import FormError from "@/components/ui/FormError.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useQuery } from "@tanstack/react-query";
@@ -95,9 +96,7 @@ export default function HomeBlockSection(props: HomeBlockSectionProps): ReactNod
 			</div>
 			{isLoading && <p className="py-6 text-[13.5px] text-muted-foreground">{t("home.loading")}</p>}
 			{isError && <FormError className="py-6 text-[13.5px]">{query.error instanceof Error ? query.error.message : t("home.empty.error")}</FormError>}
-			{!isLoading && !isError && items.length === 0 && (
-				<p className="rounded-2xl border border-dashed border-border px-4 py-8 text-center text-[13.5px] text-muted-foreground">{t(emptyKey)}</p>
-			)}
+			{!isLoading && !isError && items.length === 0 && <EmptyNote className="px-4 py-8">{t(emptyKey)}</EmptyNote>}
 			{!isLoading && items.length > 0 && (
 				<div
 					className={cn(

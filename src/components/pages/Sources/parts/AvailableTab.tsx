@@ -8,11 +8,11 @@ import Input from "@/components/ui/animated/form/input/index.tsx";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
+import EmptyNote from "@/components/ui/EmptyNote.tsx";
 import FormError from "@/components/ui/FormError.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode } from "react";
-import TabPlaceholder from "./TabPlaceholder.tsx";
 
 type AvailableTabProps = {
 	repoCount: number;
@@ -81,17 +81,17 @@ export default function AvailableTab({ repoCount, onAddRepository, onInstalled }
 
 	if (repoCount === 0) {
 		return (
-			<TabPlaceholder>
+			<EmptyNote>
 				{t("sources.available.noRepos")}{" "}
 				<button type="button" className="font-medium text-foreground underline-offset-2 hover:underline" onClick={onAddRepository}>
 					{t("sources.available.addRepo")}
 				</button>
-			</TabPlaceholder>
+			</EmptyNote>
 		);
 	}
 
 	if (!isTauriRuntime()) {
-		return <TabPlaceholder>{t("sources.available.needsApp")}</TabPlaceholder>;
+		return <EmptyNote>{t("sources.available.needsApp")}</EmptyNote>;
 	}
 
 	return (
@@ -111,9 +111,7 @@ export default function AvailableTab({ repoCount, onAddRepository, onInstalled }
 			{isLoading ? (
 				<p className="text-[13.5px] text-muted-foreground">{t("sources.available.loading")}</p>
 			) : filtered.length === 0 ? (
-				<p className="rounded-2xl border border-dashed border-border px-6 py-10 text-center text-[13.5px] text-muted-foreground">
-					{t("sources.available.empty")}
-				</p>
+				<EmptyNote>{t("sources.available.empty")}</EmptyNote>
 			) : (
 				<div className="space-y-6">
 					{updates.length > 0 && <PluginGroup title={t("sources.available.updates")} plugins={updates} busyId={busyId} action="update" onAction={install} />}
