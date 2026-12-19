@@ -4,7 +4,7 @@ import { useCollapseChrome } from "../utils/useCollapseMotion.ts";
 import SidebarItemLabel from "./SidebarItemLabel.tsx";
 import SidebarItemWash from "./SidebarItemWash.tsx";
 import SidebarItemIcon from "./SidebarItemIcon.tsx";
-import useFineHover from "../utils/useFineHover.ts";
+import useHoverCapable from "@/utils/hooks/useHoverCapable.ts";
 import { useRoleEnter } from "../utils/entrance.ts";
 import { useReducedMotion } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -57,7 +57,7 @@ export default function SidebarItem(props: SidebarItemProps): ReactNode {
 	const [pressed, setPressed] = useState<boolean>(false);
 
 	// Hooks
-	const fineHover = useFineHover();
+	const fineHover = useHoverCapable();
 	const reduce = Boolean(useReducedMotion());
 	const label = useCollapseChrome(enterIndex);
 	const enter = useRoleEnter("nav", enterIndex);
@@ -69,7 +69,7 @@ export default function SidebarItem(props: SidebarItemProps): ReactNode {
 	// Functions
 	function onPointerMove(e: PointerEvent<HTMLAnchorElement>): void {
 		const sheen = sheenRef.current;
-		if (!sheen || !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+		if (!sheen || !fineHover) return;
 		const r = e.currentTarget.getBoundingClientRect();
 		sheen.style.transform = `translate(${e.clientX - r.x}px, ${e.clientY - r.y}px) translate(-50%, -50%)`;
 	}
