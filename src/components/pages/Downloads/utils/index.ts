@@ -1,3 +1,4 @@
+import { formatDuration, formatSizeBytes } from "@/utils/functions/format.ts";
 import type { FileReport, SafetyReport } from "@/api/Safety/index.ts";
 import type { Torrent, TorrentState, TorrentStats } from "@/api/Torrents/index.ts";
 
@@ -190,19 +191,6 @@ export function formatSpeedMbps(bps: number): string {
 	return `${mbps.toFixed(1)} MB/s`;
 }
 
-export function formatSizeBytes(bytes: number | null | undefined): string {
-	if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return "—";
-	const units = ["B", "KiB", "MiB", "GiB", "TiB"] as const;
-	let value = bytes;
-	let unit = 0;
-	while (value >= 1024 && unit < units.length - 1) {
-		value /= 1024;
-		unit += 1;
-	}
-	const digits = unit === 0 ? 0 : value >= 10 ? 0 : 1;
-	return `${value.toFixed(digits)} ${units[unit]}`;
-}
-
 export function formatSpeedBps(bps: number): string {
 	if (!Number.isFinite(bps) || bps <= 0) return "0 B/s";
 	return `${formatSizeBytes(bps)}/s`;
@@ -210,13 +198,7 @@ export function formatSpeedBps(bps: number): string {
 
 export function formatEtaSecs(secs: number | null | undefined): string | null {
 	if (secs === null || secs === undefined || !Number.isFinite(secs) || secs < 0) return null;
-	const total = Math.round(secs);
-	const hours = Math.floor(total / 3600);
-	const minutes = Math.floor((total % 3600) / 60);
-	const rem = total % 60;
-	if (hours > 0) return `${hours}h ${minutes}m`;
-	if (minutes > 0) return `${minutes}m ${rem}s`;
-	return `${rem}s`;
+	return formatDuration(secs);
 }
 
 /** Map a Safety report to a row badge. */

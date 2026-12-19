@@ -1,5 +1,6 @@
+import { formatSizeBytes } from "@/utils/functions/format.ts";
 import { Content, Description, Dialog, Footer, Header, Title } from "@/components/ui/animated/overlay/dialog/index.tsx";
-import { fileBadge, formatEtaSecs, formatSizeBytes, formatSpeedBps, liveState, progressOf } from "../utils/index.ts";
+import { fileBadge, formatEtaSecs, formatSpeedBps, liveState, progressOf } from "../utils/index.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import SafetyBadgeChip from "./SafetyBadgeChip.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";

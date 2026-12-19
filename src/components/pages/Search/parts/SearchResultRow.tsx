@@ -1,4 +1,5 @@
-import { formatAge, formatSizeBytes, formatUnitTag, qualityTags, type GetPhase } from "../utils/index.ts";
+import { formatSizeBytes } from "@/utils/functions/format.ts";
+import { formatAge, formatUnitTag, qualityTags, type GetPhase } from "../utils/index.ts";
 import { torrentInspect, type TorrentMetadata } from "@/api/Torrents/index.ts";
 import { CaretDownIcon, SealCheckIcon } from "@phosphor-icons/react";
 import Button from "@/components/ui/animated/form/button/index.tsx";

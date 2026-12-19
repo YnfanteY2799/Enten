@@ -4,7 +4,7 @@ import Checkbox from "@/components/ui/animated/form/checkbox/index.tsx";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { Close, Content, Description, Dialog, Footer, Header, Title } from "@/components/ui/animated/overlay/dialog/index.tsx";
 import SettingRow from "@/components/pages/Settings/parts/SettingRow.tsx";
-import { formatSizeBytes } from "@/components/pages/Downloads/utils/index.ts";
+import { formatSizeBytes } from "@/utils/functions/format.ts";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
