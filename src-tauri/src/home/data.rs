@@ -211,12 +211,22 @@ async fn followed_new(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlockIt
         .collect())
 }
 
+/// Start of `now`'s calendar day and of the next one, in ms. The zone of `now` decides the day.
+fn day_bounds<Tz: chrono::TimeZone>(now: &chrono::DateTime<Tz>) -> (i64, i64) {
+    let today = now.date_naive();
+    let start_of = |day: chrono::NaiveDate| {
+        // A clock change can skip midnight: the day then starts an hour later.
+        (0..3)
+            .filter_map(|hour| day.and_hms_opt(hour, 0, 0))
+            .find_map(|time| now.timezone().from_local_datetime(&time).earliest())
+            .map_or_else(|| now.timestamp_millis(), |time| time.timestamp_millis())
+    };
+    (start_of(today), start_of(today.succ_opt().unwrap_or(today)))
+}
+
 async fn airing_today(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlockItem>, IpcError> {
     let mut conn = db.reader.acquire().await.map_err(db_err)?;
-    let now = now_ms();
-    let day_ms = 24 * 60 * 60 * 1000;
-    let start = now - (now % day_ms);
-    let end = start + day_ms;
+    let (start, end) = day_bounds(&chrono::Local::now());
     let rows = sqlx::query(
         "SELECT s.id AS series_id, \
                 COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji) AS title, \
@@ -356,4 +366,23 @@ pub async fn block_data(
         empty_reason,
         error: None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn today_is_the_day_on_the_users_clock() {
+        // 22:30 on the 18th in UTC-5 is already the 19th in UTC.
+        let now = chrono::DateTime::parse_from_rfc3339("2026-12-18T22:30:00-05:00").unwrap();
+        let (start, end) = day_bounds(&now);
+        let at = |text: &str| {
+            chrono::DateTime::parse_from_rfc3339(text)
+                .unwrap()
+                .timestamp_millis()
+        };
+        assert_eq!(start, at("2026-12-18T00:00:00-05:00"));
+        assert_eq!(end, at("2026-12-19T00:00:00-05:00"));
+    }
 }
