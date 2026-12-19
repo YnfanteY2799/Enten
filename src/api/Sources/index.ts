@@ -11,6 +11,23 @@ export type SourcesTestResult = {
 	note?: string | null;
 };
 
+/** F85 Look-before-you-trust (`repos_preview`). */
+export type RepoPreview = {
+	name: string;
+	host: string;
+	url: string;
+	signed: boolean;
+	fingerprint: string | null;
+	alreadyAdded: boolean;
+	byMode: { anime: number; manga: number; both: number };
+	byLang: Array<{ lang: string; count: number }>;
+	nsfwCount: number;
+	hosts: Array<string>;
+	wasmCount: number;
+	sampleNames: Array<string>;
+	pluginCount: number;
+};
+
 export type SourcesFeedType = "rss" | "torznab";
 
 export type Source = {
@@ -46,6 +63,10 @@ export function sourcesList(mode: Mode): Promise<Array<Source>> {
 
 export function reposList(): Promise<Array<Repo>> {
 	return invoke<Array<Repo>>("repos_list");
+}
+
+export function reposPreview(url: string): Promise<RepoPreview> {
+	return invoke<RepoPreview>("repos_preview", { url });
 }
 
 export function reposAdd(url: string, confirmUnsigned: boolean): Promise<Repo> {
