@@ -32,6 +32,7 @@ type SourcesTabsProps = {
 	onBulkEnable: (ids: ReadonlyArray<string>, enabled: boolean) => void;
 	onBulkCheck: (ids: ReadonlyArray<string>) => void;
 	onBulkRemove: (ids: ReadonlyArray<string>) => void;
+	onSourcesChanged: () => void;
 	healthById: Readonly<Record<string, ReadonlyArray<number>>>;
 };
 
@@ -80,6 +81,7 @@ export default function SourcesTabs(props: SourcesTabsProps): ReactNode {
 		onBulkCheck,
 		onBulkRemove,
 		onAddRepository,
+		onSourcesChanged,
 	} = props;
 
 	// Hooks
@@ -118,6 +120,7 @@ export default function SourcesTabs(props: SourcesTabsProps): ReactNode {
 						onBulkEnable={onBulkEnable}
 						onBulkCheck={onBulkCheck}
 						onBulkRemove={onBulkRemove}
+						onSourcesChanged={onSourcesChanged}
 					/>
 				)}
 			</Tabs.Content>

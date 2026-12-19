@@ -422,6 +422,7 @@ export default function SourcesPage(): ReactNode {
 					onBulkCheck={onBulkCheck}
 					onBulkRemove={onBulkRemove}
 					onReposChanged={invalidateRepos}
+					onSourcesChanged={invalidateSources}
 				/>
 			</PageShell.Item>
 			<AddSourceDialog

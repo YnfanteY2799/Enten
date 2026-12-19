@@ -49,6 +49,43 @@ export type RepoPreview = {
 	pluginCount: number;
 };
 
+/** F88 share payload (`enten-sources` v1). */
+export type ExportedSources = {
+	format: string;
+	version: number;
+	exported: string;
+	repos: Array<{ url: string; name: string; signed: boolean }>;
+	sources: Array<{
+		id: string;
+		name: string;
+		mode: string;
+		type: string;
+		lang: string;
+		url: string | null;
+		repo: string | null;
+		version: string | null;
+		order: number;
+		enabled: boolean;
+		pinned: boolean;
+		prefs: { use: string; lang: string; quality: string; groups: Array<string>; rate: number | null };
+		categories: Array<string>;
+		trustedOnly: boolean;
+		minSeeders: number;
+	}>;
+};
+
+export type ImportRead = {
+	data: ExportedSources;
+	newSources: number;
+	existingSources: number;
+	newRepos: number;
+	skippedSecrets: number;
+	sources: Array<{ id: string; name: string; mode: string; type: string; lang: string; alreadyHere: boolean }>;
+	repos: Array<{ url: string; name: string; alreadyHere: boolean }>;
+};
+
+export type ImportApplyResult = { added: number; updated: number };
+
 export type SourcesFeedType = "rss" | "torznab";
 
 export type Source = {
@@ -92,6 +129,18 @@ export function reposPreview(url: string): Promise<RepoPreview> {
 
 export function reposAdd(url: string, confirmUnsigned: boolean): Promise<Repo> {
 	return invoke<Repo>("repos_add", { url, confirmUnsigned });
+}
+
+export function sourcesExport(): Promise<ExportedSources> {
+	return invoke<ExportedSources>("sources_export");
+}
+
+export function sourcesImportRead(text: string): Promise<ImportRead> {
+	return invoke<ImportRead>("sources_import_read", { text });
+}
+
+export function sourcesImportApply(data: ExportedSources, pick: ReadonlyArray<string>, replace: boolean): Promise<ImportApplyResult> {
+	return invoke<ImportApplyResult>("sources_import_apply", { data, pick: [...pick], replace });
 }
 
 export function reposRemove(url: string): Promise<{ ok: true }> {

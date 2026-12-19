@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { Reorder } from "motion/react";
 import { useNavigate } from "react-router";
+import ShareListDialog from "./ShareListDialog.tsx";
 import SourceRow from "./SourceRow.tsx";
 import LegalNote from "./LegalNote.tsx";
 
@@ -25,6 +26,7 @@ type InstalledListProps = {
 	onBulkEnable?: (ids: ReadonlyArray<string>, enabled: boolean) => void;
 	onBulkCheck?: (ids: ReadonlyArray<string>) => void;
 	onBulkRemove?: (ids: ReadonlyArray<string>) => void;
+	onSourcesChanged?: () => void;
 	/** Spark history by source id from `sources_health`. */
 	healthById: Readonly<Record<string, ReadonlyArray<number>>>;
 };
@@ -33,7 +35,7 @@ const FILTERS: ReadonlyArray<InstalledFilter> = ["all", "on", "resting", "look"]
 const SORTS: ReadonlyArray<InstalledSort> = ["order", "name", "health"];
 
 /**
- * Installed tab: toolbar, select/bulk bar, source list.
+ * Installed tab: toolbar, select/bulk bar, Share dialog, source list.
  */
 export default function InstalledList(props: InstalledListProps): ReactNode {
 	// Props
@@ -51,6 +53,7 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 		onBulkEnable,
 		onBulkCheck,
 		onBulkRemove,
+		onSourcesChanged,
 	} = props;
 
 	// Refs
@@ -63,6 +66,8 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 	const [filter, setFilter] = useState<InstalledFilter>("all");
 	const [selectMode, setSelectMode] = useState<boolean>(false);
 	const [selected, setSelected] = useState<Set<string>>(new Set());
+	const [shareOpen, setShareOpen] = useState<boolean>(false);
+	const [shareEpoch, setShareEpoch] = useState<number>(0);
 	/** Live drag order; `null` means follow server `orderIds`. */
 	const [dragOrder, setDragOrder] = useState<Array<string> | null>(null);
 
@@ -210,8 +215,16 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 					>
 						{selectMode ? t("sources.bulk.cancel") : t("sources.installed.select")}
 					</Button>
-					{/* ponytail: Share needs F88 export IPC. */}
-					<Button type="button" variant="outline" size="sm" disabled className="h-10 rounded-full bg-transparent px-3.5">
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						className="h-10 rounded-full bg-transparent px-3.5"
+						onClick={(): void => {
+							setShareEpoch((epoch) => epoch + 1);
+							setShareOpen(true);
+						}}
+					>
 						<ShareNetworkIcon className="size-4" />
 						{t("sources.installed.share")}
 					</Button>
@@ -318,6 +331,7 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 				</div>
 			)}
 
+			<ShareListDialog key={shareEpoch} open={shareOpen} onOpenChange={setShareOpen} onApplied={(): void => onSourcesChanged?.()} />
 		</div>
 	);
 }
