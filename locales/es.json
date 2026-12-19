@@ -698,6 +698,7 @@
 	"settings.network.vpn.killSwitchHint": "Toda transferencia se pausa en un segundo si el adaptador elegido se cae. Tu Pausar todo nunca se deshace.",
 	"settings.network.vpn.bind": "Vincular al adaptador",
 	"settings.network.vpn.bindHint": "El tráfico de torrents solo sale por este adaptador.",
+	"settings.network.vpn.bindHintWindows": "Las transferencias se pausan si este adaptador se cae. En Windows el tráfico no queda fijado a él: deja activo el kill switch de tu VPN.",
 	"settings.network.vpn.bindAny": "Cualquier adaptador",
 	"settings.network.vpn.ifaceVpn": "{label} (VPN)",
 	"settings.network.vpn.ifaceDown": "{label} (caído)",

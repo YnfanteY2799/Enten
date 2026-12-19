@@ -410,7 +410,7 @@ async fn open_session(
             download_bps: kib_to_bps(downloads.limit_down_kbps),
             upload_bps: kib_to_bps(downloads.limit_up_kbps),
         },
-        bind_device_name: listen_cfg.bind.clone(),
+        bind_device_name: bind_device(listen_cfg),
         connect: listen_cfg
             .proxy_url
             .clone()
@@ -426,6 +426,16 @@ async fn open_session(
         .map_err(|e| IpcError::new("torrent_session", e.to_string()))
 }
 
+/// Adapter to bind the session sockets to. librqbit cannot bind to a device on Windows and
+/// refuses to open a session that asks for it, so there the VPN guard is the only protection:
+/// it pauses transfers when the adapter drops, but traffic is not pinned to the adapter.
+fn bind_device(listen_cfg: &ListenCfg) -> Option<String> {
+    if cfg!(windows) {
+        return None;
+    }
+    listen_cfg.bind.clone()
+}
+
 /// Settings store down/up limits in KiB/s; librqbit's rate limiter wants bytes/s.
 /// ponytail: KiB/s is the assumed unit for `limit_*_kbps`; `0`/absent means unlimited.
 fn kib_to_bps(kib: Option<i64>) -> Option<NonZeroU32> {
@@ -439,4 +449,21 @@ fn kib_to_bps(kib: Option<i64>) -> Option<NonZeroU32> {
 
 fn io(e: std::io::Error) -> IpcError {
     IpcError::new("torrent_session", e.to_string())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_bound_adapter_does_not_stop_the_session_on_windows() {
+        let dir = tempfile::tempdir().unwrap();
+        let downloads: Downloads = serde_json::from_value(serde_json::json!({
+            "maxActive": 3, "seedRatio": 1.0, "seedHours": 48, "upnp": false,
+            "bindInterface": "Ethernet", "killSwitch": true,
+        }))
+        .unwrap();
+        let backend = LiveBackend::new(dir.path(), &downloads, None, None).await;
+        assert!(backend.is_ok(), "{:?}", backend.err());
+    }
 }
