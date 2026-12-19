@@ -1,11 +1,12 @@
 import { Content, Description, Dialog, Footer, Header, Title, Close } from "@/components/ui/animated/overlay/dialog/index.tsx";
-import { sourcesAddFeed, sourcesAddLocalRepo, sourcesImportManifest, sourcesTest, sourcesWatchLocal, type SourcesTestResult } from "@/api/Sources/index.ts";
+import { sourcesAddLocalRepo, sourcesImportManifest, sourcesWatchLocal } from "@/api/Sources/index.ts";
 import { FileJsIcon, FolderOpenIcon, KeyIcon, LinkSimpleIcon, type Icon } from "@phosphor-icons/react";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import Input from "@/components/ui/animated/form/input/index.tsx";
 import { cn, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import useAutoHeight from "@/utils/hooks/useAutoHeight.ts";
+import useFeedForm from "@/utils/hooks/useFeedForm.ts";
 import FormError from "@/components/ui/FormError.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { AnimatePresence, LayoutGroup, m, useReducedMotion } from "motion/react";
@@ -123,10 +124,8 @@ export default function AddSourceDialog({ open: dialogOpen, mode, onOpenChange, 
 	// State
 	const [kind, setKind] = useState<AddKind>("rss");
 	const [feedMode, setFeedMode] = useState<Mode>(mode);
-	const [busy, setBusy] = useState<"test" | "add" | null>(null);
-	const [feedTest, setFeedTest] = useState<SourcesTestResult | null>(null);
-	const [error, setError] = useState<string | null>(null);
-	const [feedUrl, setFeedUrl] = useState<string>("");
+	const [localBusy, setLocalBusy] = useState<boolean>(false);
+	const [localError, setLocalError] = useState<string | null>(null);
 	const [apiKey, setApiKey] = useState<string>("");
 	const [displayName, setDisplayName] = useState<string>("");
 	const [localPick, setLocalPick] = useState<LocalPick>("manifest");
@@ -135,12 +134,14 @@ export default function AddSourceDialog({ open: dialogOpen, mode, onOpenChange, 
 	// Hooks
 	const t = useT();
 	const reduceMotion = useReducedMotion() === true;
+	const feed = useFeedForm({ type: kind === "torznab" ? "torznab" : "rss", mode: feedMode, name: displayName, apiKey, onAdded: finish });
 
 	// Constants
-	const anyBusy = busy !== null;
-	const urlReady = feedUrl.trim().length > 0;
+	const error = kind === "local" ? localError : feed.error;
+	const anyBusy = localBusy || feed.busy !== null;
+	const urlReady = feed.url.trim().length > 0;
 	const localReady = localPath !== null && localPath !== "";
-	const panelLayoutKey = `${kind}:${localPick}:${localPath !== null}:${feedTest?.ok === true}:${error !== null}`;
+	const panelLayoutKey = `${kind}:${localPick}:${localPath !== null}:${feed.result?.ok === true}:${error !== null}`;
 	const kindOptions = [
 		{ value: "rss" as const, label: t("sources.add.kindRss") },
 		{ value: "torznab" as const, label: t("sources.add.kindTorznab") },
@@ -174,21 +175,16 @@ export default function AddSourceDialog({ open: dialogOpen, mode, onOpenChange, 
 	}, [panelHeight]);
 
 	// Functions
-	function resetFeedback(): void {
-		setError(null);
-		setFeedTest(null);
-	}
-
 	function resetForm(nextMode: Mode = mode): void {
 		setKind("rss");
 		setFeedMode(nextMode);
-		setBusy(null);
-		setFeedUrl("");
+		feed.reset();
 		setApiKey("");
 		setDisplayName("");
 		setLocalPick("manifest");
 		setLocalPath(null);
-		resetFeedback();
+		setLocalBusy(false);
+		setLocalError(null);
 	}
 
 	function handleOpenChange(next: boolean): void {
@@ -196,25 +192,26 @@ export default function AddSourceDialog({ open: dialogOpen, mode, onOpenChange, 
 		onOpenChange(next);
 	}
 
+	function finish(): void {
+		onAdded();
+		handleOpenChange(false);
+	}
+
 	function changeKind(next: AddKind): void {
 		setKind(next);
-		resetFeedback();
+		feed.clearFeedback();
+		setLocalError(null);
 		setLocalPath(null);
 	}
 
-	function changeUrl(value: string): void {
-		setFeedUrl(value);
-		resetFeedback();
-	}
-
 	function selectLocalPick(next: LocalPick): void {
-		setError(null);
+		setLocalError(null);
 		if (localPick !== next) setLocalPath(null);
 		setLocalPick(next);
 	}
 
 	async function browseLocal(): Promise<void> {
-		setError(null);
+		setLocalError(null);
 		try {
 			if (!isTauriRuntime()) {
 				setLocalPath(localPick === "manifest" ? "~/Downloads/enten-plugin.json" : "~/Projects/my-plugin");
@@ -228,64 +225,17 @@ export default function AddSourceDialog({ open: dialogOpen, mode, onOpenChange, 
 			if (path === null) return;
 			setLocalPath(path);
 		} catch (cause) {
-			setError(ipcMessage(cause, t("sources.add.localError")));
-		}
-	}
-
-	async function testFeed(): Promise<void> {
-		const url = feedUrl.trim();
-		if (!url) {
-			setError(t("setup.sources.feedNeedUrl"));
-			return;
-		}
-		setBusy("test");
-		setError(null);
-		setFeedTest(null);
-		try {
-			if (!isTauriRuntime()) {
-				setFeedTest({ ok: true, itemCount: 12, latencyMs: 40, note: null });
-				return;
-			}
-			const type = kind === "torznab" ? "torznab" : "rss";
-			const result = await sourcesTest(url, type, kind === "torznab" ? apiKey.trim() || undefined : undefined);
-			setFeedTest(result);
-			if (!result.ok) setError(result.note ?? t("setup.sources.feedTestFail"));
-		} catch (cause) {
-			setError(ipcMessage(cause, t("setup.sources.feedTestFail")));
-		} finally {
-			setBusy(null);
-		}
-	}
-
-	async function submitFeed(): Promise<void> {
-		const url = feedUrl.trim();
-		if (!url) {
-			setError(t("setup.sources.feedNeedUrl"));
-			return;
-		}
-		setBusy("add");
-		setError(null);
-		try {
-			if (isTauriRuntime()) {
-				const type = kind === "torznab" ? "torznab" : "rss";
-				await sourcesAddFeed(url, type, feedMode, kind === "torznab" ? apiKey.trim() || undefined : undefined, displayName.trim() || undefined);
-			}
-			onAdded();
-			handleOpenChange(false);
-		} catch (cause) {
-			setError(ipcMessage(cause, t("setup.sources.feedAddError")));
-		} finally {
-			setBusy(null);
+			setLocalError(ipcMessage(cause, t("sources.add.localError")));
 		}
 	}
 
 	async function submitLocal(): Promise<void> {
 		if (!localPath) {
-			setError(t("sources.add.localNeedPick"));
+			setLocalError(t("sources.add.localNeedPick"));
 			return;
 		}
-		setBusy("add");
-		setError(null);
+		setLocalBusy(true);
+		setLocalError(null);
 		try {
 			if (isTauriRuntime()) {
 				if (localPick === "manifest" && !isRepoIndexFile(localPath)) {
@@ -301,12 +251,11 @@ export default function AddSourceDialog({ open: dialogOpen, mode, onOpenChange, 
 					}
 				}
 			}
-			onAdded();
-			handleOpenChange(false);
+			finish();
 		} catch (cause) {
-			setError(ipcMessage(cause, t("sources.add.localError")));
+			setLocalError(ipcMessage(cause, t("sources.add.localError")));
 		} finally {
-			setBusy(null);
+			setLocalBusy(false);
 		}
 	}
 
@@ -367,7 +316,7 @@ export default function AddSourceDialog({ open: dialogOpen, mode, onOpenChange, 
 									label={t("sources.add.local.path")}
 									placeholder={t(localPick === "manifest" ? "sources.add.local.pathPlaceholder.manifest" : "sources.add.local.pathPlaceholder.folder")}
 									onValueChange={(value: string): void => {
-										setError(null);
+										setLocalError(null);
 										setLocalPath(value.trim() === "" ? null : value);
 									}}
 									startContent={
@@ -409,10 +358,10 @@ export default function AddSourceDialog({ open: dialogOpen, mode, onOpenChange, 
 						<Input
 							size="lg"
 							radius="lg"
-							value={feedUrl}
+							value={feed.url}
 							autoComplete="off"
 							spellCheck={false}
-							onValueChange={changeUrl}
+							onValueChange={feed.changeUrl}
 							labelPlacement="outside-top"
 							label={kind === "torznab" ? t("sources.add.torznabUrl") : t("sources.add.feedUrl")}
 							startContent={<LinkSimpleIcon className="size-4 shrink-0 text-muted-foreground" weight="bold" />}
@@ -445,9 +394,9 @@ export default function AddSourceDialog({ open: dialogOpen, mode, onOpenChange, 
 							onValueChange={setDisplayName}
 							placeholder={t("sources.add.namePlaceholder")}
 						/>
-						{feedTest?.ok && (
+						{feed.result?.ok && (
 							<p role="status" className="text-[13px] leading-relaxed text-foreground">
-								{t("setup.sources.feedTestOk", { count: feedTest.itemCount, ms: feedTest.latencyMs })}
+								{t("setup.sources.feedTestOk", { count: feed.result.itemCount, ms: feed.result.latencyMs })}
 							</p>
 						)}
 					</m.div>
@@ -509,13 +458,13 @@ export default function AddSourceDialog({ open: dialogOpen, mode, onOpenChange, 
 								}
 							/>
 							<Button type="button" size="lg" disabled={anyBusy || !localReady} className="h-11 rounded-full px-6" onClick={(): void => void submitLocal()}>
-								{busy === "add" ? t("sources.add.localBusy") : t("sources.add.localInstall")}
+								{localBusy ? t("sources.add.localBusy") : t("sources.add.localInstall")}
 							</Button>
 						</>
 					) : (
 						<>
-							<Button type="button" variant="secondary" disabled={anyBusy || !urlReady} className="rounded-full" onClick={(): void => void testFeed()}>
-								{busy === "test" ? t("setup.sources.feedTesting") : t("setup.sources.feedTest")}
+							<Button type="button" variant="secondary" disabled={anyBusy || !urlReady} className="rounded-full" onClick={(): void => void feed.test()}>
+								{feed.busy === "test" ? t("setup.sources.feedTesting") : t("setup.sources.feedTest")}
 							</Button>
 							<div className="flex items-center gap-2">
 								<Close
@@ -529,10 +478,10 @@ export default function AddSourceDialog({ open: dialogOpen, mode, onOpenChange, 
 									size="lg"
 									type="button"
 									className="h-11 rounded-full px-6"
-									onClick={(): void => void submitFeed()}
-									disabled={anyBusy || !urlReady || (feedTest !== null && !feedTest.ok)}
+									onClick={(): void => void feed.add()}
+									disabled={anyBusy || !urlReady || (feed.result !== null && !feed.result.ok)}
 								>
-									{busy === "add" ? t("setup.sources.feedAdding") : t("sources.add.submit")}
+									{feed.busy === "add" ? t("setup.sources.feedAdding") : t("sources.add.submit")}
 								</Button>
 							</div>
 						</>
