@@ -1,15 +1,14 @@
 import { applyAccessibilityPrefs, applyOledPref, readUiPrefs, syncSettingsPatch, writeUiPrefs, type AccessibilityPrefs } from "@/utils/uiPrefs.ts";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
-import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import PaletteSwatches from "@/components/ui/theme/PaletteSwatches.tsx";
 import useResolvedDark from "@/components/ui/theme/useResolvedDark.ts";
 import { useTheme } from "@/components/providers/ThemeProvider.tsx";
-import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import SettingSection from "../parts/SettingSection.tsx";
 import MiniApp from "@/components/ui/theme/MiniApp.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import SettingRow from "@/components/ui/settings/SettingRow.tsx";
+import SegmentedRow from "@/components/ui/settings/SegmentedRow.tsx";
+import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
 
 import type { Theme } from "@/types/index.ts";
 
@@ -94,18 +93,15 @@ export default function AppearanceSection({ title, mark }: AppearanceSectionProp
 
 	return (
 		<SettingSection title={title} mark={mark}>
-			<SettingRow title={t("settings.appearance.base")} hint={t("settings.appearance.baseHint")}>
-				<Segmented
-					aria-label={t("settings.appearance.base")}
-					value={theme}
-					onValueChange={(next): void => setTheme(next)}
-					options={BASE_OPTIONS.map((option) => ({ value: option.value, label: t(option.labelKey) }))}
-				/>
-			</SettingRow>
+			<SegmentedRow
+				title={t("settings.appearance.base")}
+				hint={t("settings.appearance.baseHint")}
+				value={theme}
+				onChange={(next): void => setTheme(next)}
+				options={BASE_OPTIONS.map((option) => ({ value: option.value, label: t(option.labelKey) }))}
+			/>
 
-			<SettingRow title={t("settings.appearance.oled")} hint={t("settings.appearance.oledHint")}>
-				<Switch checked={oled} onCheckedChange={setOled} ariaLabel={t("settings.appearance.oled")} />
-			</SettingRow>
+			<SwitchRow title={t("settings.appearance.oled")} hint={t("settings.appearance.oledHint")} checked={oled} onChange={setOled} />
 
 			<div className="border-b border-border/50 py-4 last:border-b-0">
 				<div className="mb-3">
@@ -120,51 +116,50 @@ export default function AppearanceSection({ title, mark }: AppearanceSectionProp
 				<PaletteSwatches value={palette} onValueChange={setPalette} mode={mode} dark={resolvedDark} oled={oled} aria-label={t("settings.appearance.palette")} />
 			</div>
 
-			<SettingRow title={t("settings.appearance.sidebar")} hint={t("settings.appearance.sidebarHint")}>
-				<Switch checked={collapsed} onCheckedChange={(next): void => setCollapsed(next)} ariaLabel={t("settings.appearance.sidebar")} />
-			</SettingRow>
+			<SwitchRow
+				title={t("settings.appearance.sidebar")}
+				hint={t("settings.appearance.sidebarHint")}
+				checked={collapsed}
+				onChange={(next): void => setCollapsed(next)}
+			/>
 
 			<div className="border-b border-border/50 py-1 last:border-b-0">
 				<div className="pt-3 pb-1">
 					<div className="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">{t("settings.appearance.a11y")}</div>
 				</div>
 
-				<SettingRow title={t("settings.appearance.scale")} hint={t("settings.appearance.scaleHint")}>
-					<Segmented
-						aria-label={t("settings.appearance.scale")}
-						value={scaleToken(textScale)}
-						onValueChange={(token): void => {
-							const option = SCALE_OPTIONS.find((entry) => entry.value === token);
-							patchA11y({ textScale: option?.scale ?? 1 });
-						}}
-						options={SCALE_OPTIONS.map((option) => ({ value: option.value, label: t(option.labelKey) }))}
-					/>
-				</SettingRow>
+				<SegmentedRow
+					title={t("settings.appearance.scale")}
+					hint={t("settings.appearance.scaleHint")}
+					value={scaleToken(textScale)}
+					onChange={(token): void => {
+						const option = SCALE_OPTIONS.find((entry) => entry.value === token);
+						patchA11y({ textScale: option?.scale ?? 1 });
+					}}
+					options={SCALE_OPTIONS.map((option) => ({ value: option.value, label: t(option.labelKey) }))}
+				/>
 
-				<SettingRow title={t("settings.appearance.contrast")} hint={t("settings.appearance.contrastHint")}>
-					<Segmented
-						aria-label={t("settings.appearance.contrast")}
-						value={contrast}
-						onValueChange={(next): void => patchA11y({ contrast: next })}
-						options={CONTRAST_OPTIONS.map((option) => ({ value: option.value, label: t(option.labelKey) }))}
-					/>
-				</SettingRow>
+				<SegmentedRow
+					title={t("settings.appearance.contrast")}
+					hint={t("settings.appearance.contrastHint")}
+					value={contrast}
+					onChange={(next): void => patchA11y({ contrast: next })}
+					options={CONTRAST_OPTIONS.map((option) => ({ value: option.value, label: t(option.labelKey) }))}
+				/>
 
-				<SettingRow title={t("settings.appearance.strongFocus")} hint={t("settings.appearance.strongFocusHint")}>
-					<Switch
-						checked={Boolean(a11y.strongFocus)}
-						onCheckedChange={(next): void => patchA11y({ strongFocus: next })}
-						ariaLabel={t("settings.appearance.strongFocus")}
-					/>
-				</SettingRow>
+				<SwitchRow
+					title={t("settings.appearance.strongFocus")}
+					hint={t("settings.appearance.strongFocusHint")}
+					checked={Boolean(a11y.strongFocus)}
+					onChange={(next): void => patchA11y({ strongFocus: next })}
+				/>
 
-				<SettingRow title={t("settings.appearance.reduceTransparency")} hint={t("settings.appearance.reduceTransparencyHint")}>
-					<Switch
-						checked={Boolean(a11y.reduceTransparency)}
-						onCheckedChange={(next): void => patchA11y({ reduceTransparency: next })}
-						ariaLabel={t("settings.appearance.reduceTransparency")}
-					/>
-				</SettingRow>
+				<SwitchRow
+					title={t("settings.appearance.reduceTransparency")}
+					hint={t("settings.appearance.reduceTransparencyHint")}
+					checked={Boolean(a11y.reduceTransparency)}
+					onChange={(next): void => patchA11y({ reduceTransparency: next })}
+				/>
 			</div>
 		</SettingSection>
 	);

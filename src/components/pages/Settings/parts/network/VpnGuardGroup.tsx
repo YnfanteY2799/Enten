@@ -1,13 +1,13 @@
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import type { NetInterface } from "@/api/Network/index.ts";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import SettingGroupTitle from "@/components/ui/settings/SettingGroupTitle.tsx";
 import { netInterfaces } from "@/api/Network/index.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { FIELD_CLASS } from "@/utils/consts/classes.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import SettingRow from "@/components/ui/settings/SettingRow.tsx";
+import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
 
 /** Windows cannot bind every socket to one adapter; there the engine closes the session when it drops. */
 const WINDOWS = typeof navigator !== "undefined" && navigator.platform.startsWith("Win");
@@ -63,14 +63,13 @@ export default function VpnGuardGroup(): ReactNode {
 		<>
 			<SettingGroupTitle>{t("settings.network.group.vpn")}</SettingGroupTitle>
 
-			<SettingRow title={t("settings.network.vpn.killSwitch")} hint={t("settings.network.vpn.killSwitchHint")}>
-				<Switch
-					disabled={!ready}
-					checked={downloads.killSwitch}
-					ariaLabel={t("settings.network.vpn.killSwitch")}
-					onCheckedChange={(next): void => patch({ killSwitch: next })}
-				/>
-			</SettingRow>
+			<SwitchRow
+				title={t("settings.network.vpn.killSwitch")}
+				hint={t("settings.network.vpn.killSwitchHint")}
+				disabled={!ready}
+				checked={downloads.killSwitch}
+				onChange={(next): void => patch({ killSwitch: next })}
+			/>
 
 			<SettingRow title={t("settings.network.vpn.bind")} hint={t(WINDOWS ? "settings.network.vpn.bindHintWindows" : "settings.network.vpn.bindHint")}>
 				<select
@@ -89,23 +88,21 @@ export default function VpnGuardGroup(): ReactNode {
 				</select>
 			</SettingRow>
 
-			<SettingRow title={t("settings.network.vpn.autoResume")} hint={t("settings.network.vpn.autoResumeHint")}>
-				<Switch
-					disabled={!ready || !downloads.killSwitch}
-					checked={downloads.guardAutoResume}
-					ariaLabel={t("settings.network.vpn.autoResume")}
-					onCheckedChange={(next): void => patch({ guardAutoResume: next })}
-				/>
-			</SettingRow>
+			<SwitchRow
+				title={t("settings.network.vpn.autoResume")}
+				hint={t("settings.network.vpn.autoResumeHint")}
+				disabled={!ready || !downloads.killSwitch}
+				checked={downloads.guardAutoResume}
+				onChange={(next): void => patch({ guardAutoResume: next })}
+			/>
 
-			<SettingRow title={t("settings.network.vpn.blockStart")} hint={t("settings.network.vpn.blockStartHint")}>
-				<Switch
-					checked={downloads.guardBlockStart}
-					disabled={!ready || !downloads.killSwitch}
-					ariaLabel={t("settings.network.vpn.blockStart")}
-					onCheckedChange={(next): void => patch({ guardBlockStart: next })}
-				/>
-			</SettingRow>
+			<SwitchRow
+				title={t("settings.network.vpn.blockStart")}
+				hint={t("settings.network.vpn.blockStartHint")}
+				checked={downloads.guardBlockStart}
+				disabled={!ready || !downloads.killSwitch}
+				onChange={(next): void => patch({ guardBlockStart: next })}
+			/>
 		</>
 	);
 }

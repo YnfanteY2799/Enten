@@ -1,16 +1,16 @@
 import { useSettingsSlice, type ProxyKind, type ProxyPrefs } from "@/stores/settingsStore.ts";
 import type { ProxyTestResult } from "@/api/Network/index.ts";
 import { ipcMessage } from "@/utils/functions/helpers.ts";
-import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import { proxySetPassword, proxyTest } from "@/api/Network/index.ts";
-import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import SettingGroupTitle from "@/components/ui/settings/SettingGroupTitle.tsx";
 import { useRef, useState, type ReactNode } from "react";
 import { settingsSet } from "@/api/Settings/index.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import NumberStepper from "@/components/ui/settings/NumberStepper.tsx";
+import SegmentedRow from "@/components/ui/settings/SegmentedRow.tsx";
 import SettingRow from "@/components/ui/settings/SettingRow.tsx";
+import StepperRow from "@/components/ui/settings/StepperRow.tsx";
+import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
 import TextField from "../TextField.tsx";
 
 type SwitchKey = "peers" | "trackers" | "sources" | "remoteDns" | "failClosed";
@@ -90,15 +90,14 @@ export default function ProxyGroup(): ReactNode {
 	return (
 		<>
 			<SettingGroupTitle>{t("settings.network.group.proxy")}</SettingGroupTitle>
-			<SettingRow title={t("settings.network.proxy.kind")} hint={t("settings.network.proxy.kindHint")}>
-				<Segmented
-					disabled={!ready}
-					value={proxy.kind}
-					aria-label={t("settings.network.proxy.kind")}
-					onValueChange={(next): void => patch({ kind: next })}
-					options={KIND_OPTIONS.map(({ value, labelKey }) => ({ value, label: t(labelKey) }))}
-				/>
-			</SettingRow>
+			<SegmentedRow
+				title={t("settings.network.proxy.kind")}
+				hint={t("settings.network.proxy.kindHint")}
+				disabled={!ready}
+				value={proxy.kind}
+				onChange={(next): void => patch({ kind: next })}
+				options={KIND_OPTIONS.map(({ value, labelKey }) => ({ value, label: t(labelKey) }))}
+			/>
 
 			<SettingRow title={t("settings.network.proxy.host")}>
 				<TextField
@@ -110,17 +109,15 @@ export default function ProxyGroup(): ReactNode {
 				/>
 			</SettingRow>
 
-			<SettingRow title={t("settings.network.proxy.port")}>
-				<NumberStepper
-					min={1}
-					step={1}
-					max={65535}
-					disabled={off}
-					value={proxy.port}
-					onChange={(port): void => patch({ port })}
-					ariaLabel={t("settings.network.proxy.port")}
-				/>
-			</SettingRow>
+			<StepperRow
+				title={t("settings.network.proxy.port")}
+				min={1}
+				step={1}
+				max={65535}
+				disabled={off}
+				value={proxy.port}
+				onChange={(port): void => patch({ port })}
+			/>
 
 			<SettingRow title={t("settings.network.proxy.username")}>
 				<TextField ariaLabel={t("settings.network.proxy.username")} disabled={off} value={proxy.username ?? ""} onCommit={commitUsername} />
@@ -138,14 +135,14 @@ export default function ProxyGroup(): ReactNode {
 			</SettingRow>
 
 			{SWITCH_ROWS.map(({ key, labelKey, hintKey, socksOnly }) => (
-				<SettingRow key={key} title={t(labelKey)} hint={t(hintKey)}>
-					<Switch
-						disabled={off || (socksOnly && proxy.kind !== "socks5")}
-						checked={proxy[key]}
-						ariaLabel={t(labelKey)}
-						onCheckedChange={(next): void => patch({ [key]: next })}
-					/>
-				</SettingRow>
+				<SwitchRow
+					key={key}
+					title={t(labelKey)}
+					hint={t(hintKey)}
+					disabled={off || (socksOnly && proxy.kind !== "socks5")}
+					checked={proxy[key]}
+					onChange={(next): void => patch({ [key]: next })}
+				/>
 			))}
 
 			<SettingRow title={t("settings.network.proxy.test")} hint={testHint}>

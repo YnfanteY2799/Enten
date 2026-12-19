@@ -1,4 +1,3 @@
-import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { EyeSlashIcon, LockKeyIcon } from "@phosphor-icons/react";
@@ -10,7 +9,9 @@ import SecurityPinPanel from "../parts/SecurityPinPanel.tsx";
 import { useSessionStore } from "@/stores/sessionStore.ts";
 import SecurityBand from "../parts/SecurityBand.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import SegmentedRow from "@/components/ui/settings/SegmentedRow.tsx";
 import SettingRow from "@/components/ui/settings/SettingRow.tsx";
+import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
 import {
 	DEFAULT_LOCK_FLAGS,
 	autoLockShort,
@@ -122,29 +123,28 @@ export default function SecuritySection({ title }: SecuritySectionProps): ReactN
 			</div>
 
 			<SecurityBand title={t("settings.security.groupLock")} mark="鍵">
-				<SettingRow title={t("settings.security.appLock")} hint={statusLine}>
-					<Segmented
-						aria-label={t("settings.security.appLock")}
-						value={method}
-						disabled={!ready || lockBusy}
-						onValueChange={(next): void => {
-							if (next === "pin" && !enabled) setFlow("enable-enter");
-							if (next === "off" && enabled) setFlow("disable");
-						}}
-						options={[
-							{ value: "off", label: t("settings.security.methodOff") },
-							{
-								value: "pin",
-								label: (
-									<span className="inline-flex items-center gap-1.5">
-										<LockKeyIcon weight="bold" className="size-3.5" aria-hidden />
-										{t("settings.security.methodPin")}
-									</span>
-								),
-							},
-						]}
-					/>
-				</SettingRow>
+				<SegmentedRow
+					title={t("settings.security.appLock")}
+					hint={statusLine}
+					value={method}
+					disabled={!ready || lockBusy}
+					onChange={(next): void => {
+						if (next === "pin" && !enabled) setFlow("enable-enter");
+						if (next === "off" && enabled) setFlow("disable");
+					}}
+					options={[
+						{ value: "off", label: t("settings.security.methodOff") },
+						{
+							value: "pin",
+							label: (
+								<span className="inline-flex items-center gap-1.5">
+									<LockKeyIcon weight="bold" className="size-3.5" aria-hidden />
+									{t("settings.security.methodPin")}
+								</span>
+							),
+						},
+					]}
+				/>
 				<SecurityPinPanel flow={flow} onFlow={setFlow} onStatus={applyStatus} />
 			</SecurityBand>
 
@@ -153,30 +153,27 @@ export default function SecuritySection({ title }: SecuritySectionProps): ReactN
 					<p className="border-b border-border/50 py-3 text-[12.5px] leading-relaxed text-muted-foreground">{t("settings.security.lockOffGates")}</p>
 				) : null}
 				<SecurityIdleCards value={flags.autoLock} disabled={!ready || !enabled} onChange={(autoLock): void => patchFlags({ autoLock })} />
-				<SettingRow title={t("settings.security.lockOnStart")} hint={t("settings.security.lockOnStartHint")}>
-					<Switch
-						disabled={!ready || !enabled}
-						checked={enabled && flags.lockOnStart}
-						ariaLabel={t("settings.security.lockOnStart")}
-						onCheckedChange={(next): void => patchFlags({ lockOnStart: next })}
-					/>
-				</SettingRow>
-				<SettingRow title={t("settings.security.lockOnMinimize")} hint={t("settings.security.lockOnMinimizeHint")}>
-					<Switch
-						disabled={!ready || !enabled}
-						checked={enabled && flags.lockOnMinimize}
-						ariaLabel={t("settings.security.lockOnMinimize")}
-						onCheckedChange={(next): void => patchFlags({ lockOnMinimize: next })}
-					/>
-				</SettingRow>
-				<SettingRow title={t("settings.security.lockOnSystemLock")} hint={t("settings.security.lockOnSystemLockHint")}>
-					<Switch
-						disabled={!ready || !enabled}
-						checked={enabled && flags.lockOnSystemLock}
-						ariaLabel={t("settings.security.lockOnSystemLock")}
-						onCheckedChange={(next): void => patchFlags({ lockOnSystemLock: next })}
-					/>
-				</SettingRow>
+				<SwitchRow
+					title={t("settings.security.lockOnStart")}
+					hint={t("settings.security.lockOnStartHint")}
+					disabled={!ready || !enabled}
+					checked={enabled && flags.lockOnStart}
+					onChange={(next): void => patchFlags({ lockOnStart: next })}
+				/>
+				<SwitchRow
+					title={t("settings.security.lockOnMinimize")}
+					hint={t("settings.security.lockOnMinimizeHint")}
+					disabled={!ready || !enabled}
+					checked={enabled && flags.lockOnMinimize}
+					onChange={(next): void => patchFlags({ lockOnMinimize: next })}
+				/>
+				<SwitchRow
+					title={t("settings.security.lockOnSystemLock")}
+					hint={t("settings.security.lockOnSystemLockHint")}
+					disabled={!ready || !enabled}
+					checked={enabled && flags.lockOnSystemLock}
+					onChange={(next): void => patchFlags({ lockOnSystemLock: next })}
+				/>
 			</SecurityBand>
 
 			<SecurityUnlockBand
@@ -201,36 +198,37 @@ export default function SecuritySection({ title }: SecuritySectionProps): ReactN
 				>
 					<Switch checked={incognito} ariaLabel={t("settings.security.incognito")} onCheckedChange={setIncognito} />
 				</SettingRow>
-				<SettingRow title={t("settings.security.secureScreen")} hint={t("settings.security.secureScreenHint")}>
-					<Switch
-						disabled={!ready}
-						checked={flags.secureScreen}
-						ariaLabel={t("settings.security.secureScreen")}
-						onCheckedChange={(next): void => patchFlags({ secureScreen: next })}
-					/>
-				</SettingRow>
-				<SettingRow title={t("settings.security.blurIncognito")} hint={t("settings.security.blurIncognitoHint")}>
-					<Switch
-						disabled={!ready}
-						checked={privacy.blurIncognito}
-						ariaLabel={t("settings.security.blurIncognito")}
-						onCheckedChange={(next): void => patchPrivacy({ blurIncognito: next })}
-					/>
-				</SettingRow>
-				<SettingRow title={t("settings.security.hideIncognitoTitles")} hint={t("settings.security.hideIncognitoTitlesHint")}>
-					<Switch disabled checked ariaLabel={t("settings.security.hideIncognitoTitles")} onCheckedChange={(): void => undefined} />
-				</SettingRow>
+				<SwitchRow
+					title={t("settings.security.secureScreen")}
+					hint={t("settings.security.secureScreenHint")}
+					disabled={!ready}
+					checked={flags.secureScreen}
+					onChange={(next): void => patchFlags({ secureScreen: next })}
+				/>
+				<SwitchRow
+					title={t("settings.security.blurIncognito")}
+					hint={t("settings.security.blurIncognitoHint")}
+					disabled={!ready}
+					checked={privacy.blurIncognito}
+					onChange={(next): void => patchPrivacy({ blurIncognito: next })}
+				/>
+				<SwitchRow
+					title={t("settings.security.hideIncognitoTitles")}
+					hint={t("settings.security.hideIncognitoTitlesHint")}
+					disabled
+					checked
+					onChange={(): void => undefined}
+				/>
 			</SecurityBand>
 
 			<SecurityBand title={t("settings.security.group18")} mark="成人">
-				<SettingRow title={t("settings.security.hide18")} hint={t("settings.security.hide18Hint")}>
-					<Switch
-						disabled={!ready}
-						checked={privacy.hide18}
-						ariaLabel={t("settings.security.hide18")}
-						onCheckedChange={(next): void => patchPrivacy({ hide18: next })}
-					/>
-				</SettingRow>
+				<SwitchRow
+					title={t("settings.security.hide18")}
+					hint={t("settings.security.hide18Hint")}
+					disabled={!ready}
+					checked={privacy.hide18}
+					onChange={(next): void => patchPrivacy({ hide18: next })}
+				/>
 				<div className="py-3.5">
 					<div className="text-[13.5px] font-medium text-foreground">{t("settings.security.how18")}</div>
 					<p className="mt-0.5 text-[12px] leading-snug text-muted-foreground">{t("settings.security.how18Hint")}</p>

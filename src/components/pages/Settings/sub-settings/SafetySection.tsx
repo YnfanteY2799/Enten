@@ -1,10 +1,9 @@
 import { ShieldCheckIcon, ScalesIcon, ProhibitIcon } from "@phosphor-icons/react";
-import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
-import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import SettingSection from "../parts/SettingSection.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
-import SettingRow from "@/components/ui/settings/SettingRow.tsx";
+import SegmentedRow from "@/components/ui/settings/SegmentedRow.tsx";
+import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
 
 import type { SafetyLevel } from "@/api/Safety/index.ts";
 import type { ReactNode } from "react";
@@ -35,32 +34,30 @@ export default function SafetySection({ title, mark }: SafetySectionProps): Reac
 
 	return (
 		<SettingSection title={title} mark={mark}>
-			<SettingRow title={t("settings.safety.level")} hint={t("settings.safety.levelHint")}>
-				<Segmented
-					aria-label={t("settings.safety.level")}
-					value={safety.level}
-					disabled={!ready}
-					onValueChange={(next): void => patchSafety({ level: next })}
-					options={LEVEL_OPTIONS.map(({ value, labelKey, Icon }) => ({
-						value,
-						label: (
-							<span className="inline-flex items-center gap-1.5">
-								<Icon weight="bold" className="size-3.5" aria-hidden />
-								{t(labelKey)}
-							</span>
-						),
-					}))}
-				/>
-			</SettingRow>
+			<SegmentedRow
+				title={t("settings.safety.level")}
+				hint={t("settings.safety.levelHint")}
+				value={safety.level}
+				disabled={!ready}
+				onChange={(next): void => patchSafety({ level: next })}
+				options={LEVEL_OPTIONS.map(({ value, labelKey, Icon }) => ({
+					value,
+					label: (
+						<span className="inline-flex items-center gap-1.5">
+							<Icon weight="bold" className="size-3.5" aria-hidden />
+							{t(labelKey)}
+						</span>
+					),
+				}))}
+			/>
 
-			<SettingRow title={t("settings.safety.scan")} hint={t("settings.safety.scanHint")}>
-				<Switch
-					disabled={!ready}
-					checked={safety.scanEnabled}
-					ariaLabel={t("settings.safety.scan")}
-					onCheckedChange={(next): void => patchSafety({ scanEnabled: next })}
-				/>
-			</SettingRow>
+			<SwitchRow
+				title={t("settings.safety.scan")}
+				hint={t("settings.safety.scanHint")}
+				disabled={!ready}
+				checked={safety.scanEnabled}
+				onChange={(next): void => patchSafety({ scanEnabled: next })}
+			/>
 
 			<p className="py-3 text-[12.5px] leading-relaxed text-muted-foreground">{t("settings.safety.note")}</p>
 		</SettingSection>
