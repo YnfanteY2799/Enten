@@ -1,5 +1,6 @@
 import { cloneElement, isValidElement, useRef, useState, type PointerEvent, type ReactElement, type ReactNode } from "react";
-import { FOCUS_RING, NAV_HOVER, NAV_ITEM, NAV_ITEM_TILE, RAIL_CHILD_DOT, tapProp } from "../utils/chrome.ts";
+import { NAV_HOVER, NAV_ITEM, NAV_ITEM_TILE, RAIL_CHILD_DOT, tapProp } from "../utils/chrome.ts";
+import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useCollapseChrome } from "../utils/useCollapseMotion.ts";
 import SidebarItemLabel from "./SidebarItemLabel.tsx";
 import SidebarItemWash from "./SidebarItemWash.tsx";

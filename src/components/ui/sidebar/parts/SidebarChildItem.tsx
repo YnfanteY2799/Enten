@@ -1,5 +1,6 @@
 import { cloneElement, isValidElement, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
-import { CHILD_ITEM, CHILD_ITEM_HOVER, FOCUS_RING } from "../utils/chrome.ts";
+import { CHILD_ITEM, CHILD_ITEM_HOVER } from "../utils/chrome.ts";
+import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { cn, childHref } from "@/utils/functions/helpers.ts";
 import { AnimatePresence } from "motion/react";
 import MotionLink from "./MotionLink.tsx";

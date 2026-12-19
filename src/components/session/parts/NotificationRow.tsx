@@ -1,4 +1,4 @@
-import { FOCUS_RING } from "@/components/ui/sidebar/utils/chrome.ts";
+import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import {
 	ArrowsClockwiseIcon,

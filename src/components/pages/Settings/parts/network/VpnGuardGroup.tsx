@@ -5,7 +5,7 @@ import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import SettingGroupTitle from "../SettingGroupTitle.tsx";
 import { netInterfaces } from "@/api/Network/index.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { FIELD_CLASS } from "../../utils/index.ts";
+import { FIELD_CLASS } from "@/utils/consts/classes.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import SettingRow from "../SettingRow.tsx";
 

@@ -1,4 +1,5 @@
-import { FOCUS_RING, ICON_BTN, ICON_HOVER, tapProp } from "../utils/chrome.ts";
+import { ICON_BTN, ICON_HOVER, tapProp } from "../utils/chrome.ts";
+import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import Tooltip from "@/components/ui/animated/overlay/tooltip/index.tsx";
 import { m, useReducedMotion } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";

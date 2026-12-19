@@ -1,4 +1,5 @@
-import { BRAND, FOCUS_RING, ICON_BTN, ICON_HOVER, TOGGLE_BTN, tapProp } from "../utils/chrome.ts";
+import { BRAND, ICON_BTN, ICON_HOVER, TOGGLE_BTN, tapProp } from "../utils/chrome.ts";
+import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useCollapseChrome, useCollapseMotion } from "../utils/useCollapseMotion.ts";
 import Tooltip from "@/components/ui/animated/overlay/tooltip/index.tsx";
 import { type MotionStyle, useTransform, m } from "motion/react";

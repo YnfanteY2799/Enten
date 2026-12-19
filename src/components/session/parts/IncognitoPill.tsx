@@ -3,7 +3,7 @@ import { EASE_OUT_STRONG } from "@/utils/consts/ease.ts";
 import { useSessionStore } from "@/stores/sessionStore.ts";
 import { AnimatePresence, m } from "motion/react";
 import { EyeSlashIcon } from "@phosphor-icons/react";
-import { FOCUS_RING } from "@/components/ui/sidebar/utils/chrome.ts";
+import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 
 import type { ReactNode } from "react";

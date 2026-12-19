@@ -2,10 +2,6 @@ import { EASE_OUT_STRONG, DURATION, PRESS_SCALE } from "./motion.ts";
 
 /** Static (non-animated) Tailwind class strings for sidebar chrome. Motion handles every transition. */
 
-/** Uses `--enten-focus-*` so `.strong-focus` (F36) thickens the ring without per-control forks. */
-export const FOCUS_RING =
-	"outline-none focus-visible:outline focus-visible:outline-[length:var(--enten-focus-width)] focus-visible:outline-offset-[var(--enten-focus-offset)] focus-visible:outline-[color-mix(in_oklab,var(--sidebar-ring)_75%,transparent)]";
-
 export const PLATE =
 	"pointer-events-none absolute inset-0 z-0 bg-[color-mix(in_oklab,var(--sidebar)_58%,transparent)] shadow-[inset_1px_0_0_color-mix(in_oklab,white_38%,transparent),inset_0_1px_0_color-mix(in_oklab,white_30%,transparent),inset_-1px_0_0_color-mix(in_oklab,black_8%,transparent)] dark:shadow-[inset_1px_0_0_color-mix(in_oklab,white_22%,transparent),inset_0_1px_0_color-mix(in_oklab,white_16%,transparent),inset_-1px_0_0_color-mix(in_oklab,black_8%,transparent)]";
 

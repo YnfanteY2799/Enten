@@ -1,4 +1,5 @@
-import { FOCUS_RING, TRANSFER_HOVER, tapProp } from "../utils/chrome.ts";
+import { TRANSFER_HOVER, tapProp } from "../utils/chrome.ts";
+import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { DownloadSimpleIcon } from "@phosphor-icons/react";
 import { effectiveSpeed } from "@/utils/functions/schedule.ts";
 import useScheduleNow from "../utils/useScheduleNow.ts";

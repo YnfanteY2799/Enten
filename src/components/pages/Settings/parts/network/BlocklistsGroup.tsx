@@ -6,7 +6,7 @@ import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import SettingGroupTitle from "../SettingGroupTitle.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { FIELD_CLASS } from "../../utils/index.ts";
+import { FIELD_CLASS } from "@/utils/consts/classes.ts";
 import { cn, ipcMessage } from "@/utils/functions/helpers.ts";
 import BlocklistRow from "./BlocklistRow.tsx";
 import SettingRow from "../SettingRow.tsx";
