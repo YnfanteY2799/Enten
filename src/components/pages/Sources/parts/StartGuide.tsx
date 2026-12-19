@@ -20,8 +20,8 @@ type StartStep = { title: string; body: string };
 
 const STEPS: ReadonlyArray<StartStep> = [
 	{ title: "Add a repository", body: "A list of sources someone else keeps up. Look inside before you trust it." },
-	{ title: "Check that it answers", body: "A tiny request, not a search. You'll see its speed and how often it answers." },
 	{ title: "Install a source", body: "Pick the ones you want from Available. Or paste an RSS or Torznab address you already use." },
+	{ title: "Check that it answers", body: "A tiny request, not a search. You'll see its speed and how often it answers." },
 ];
 
 const HIDE_TRANSITION = { duration: 0.2, ease: MOTION_EASE_EXIT } as const;
