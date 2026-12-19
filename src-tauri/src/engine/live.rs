@@ -11,10 +11,12 @@ use std::time::SystemTime;
 use parking_lot::RwLock;
 
 use librqbit::api::TorrentIdOrHash;
+use librqbit::dht::DhtPersistenceConfig;
 use librqbit::limits::LimitsConfig;
 use librqbit::{
-    AddTorrent, AddTorrentOptions, AddTorrentResponse, ConnectionOptions, ListOnlyResponse,
-    ListenerOptions, ManagedTorrent, Session, SessionOptions, SessionPersistenceConfig,
+    AddTorrent, AddTorrentOptions, AddTorrentResponse, ConnectionOptions, DhtSessionConfig,
+    ListOnlyResponse, ListenerOptions, ManagedTorrent, Session, SessionOptions,
+    SessionPersistenceConfig,
 };
 
 use super::disk;
@@ -396,7 +398,17 @@ async fn open_session(
         ),
         None => None,
     };
+    // The default file is shared by every rqbit app of this user, and so is the port stored in it:
+    // a second app, or a dev build beside the installed one, could not open its session.
+    let dht_file = session_dir.join("dht.json");
     let opts = SessionOptions {
+        dht: Some(DhtSessionConfig {
+            persistence: Some(DhtPersistenceConfig {
+                config_filename: Some(dht_file),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
         persistence: Some(SessionPersistenceConfig::Json {
             folder: Some(session_dir),
         }),
@@ -465,5 +477,17 @@ mod tests {
         .unwrap();
         let backend = LiveBackend::new(dir.path(), &downloads, None, None).await;
         assert!(backend.is_ok(), "{:?}", backend.err());
+    }
+
+    #[tokio::test]
+    async fn two_sessions_can_run_side_by_side() {
+        let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let downloads: Downloads = serde_json::from_value(serde_json::json!({
+            "maxActive": 3, "seedRatio": 1.0, "seedHours": 48, "upnp": false,
+        }))
+        .unwrap();
+        let first = LiveBackend::new(a.path(), &downloads, None, None).await;
+        let second = LiveBackend::new(b.path(), &downloads, None, None).await;
+        assert!(first.is_ok() && second.is_ok(), "{:?}", second.err());
     }
 }
