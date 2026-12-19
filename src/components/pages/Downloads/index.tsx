@@ -6,8 +6,7 @@ import { addInspectedTorrent, startTorrentAdd, type PendingTorrent, type Torrent
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTransfersStore } from "@/stores/transfersStore.ts";
-import { isTypingTarget } from "@/utils/functions/isTypingTarget.ts";
-import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { isTypingTarget, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { open } from "@tauri-apps/plugin-dialog";

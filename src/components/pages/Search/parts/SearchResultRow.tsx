@@ -1,15 +1,15 @@
-import { formatSizeBytes } from "@/utils/functions/format.ts";
 import { formatAge, formatUnitTag, qualityTags, type GetPhase } from "../utils/index.ts";
 import { torrentInspect, type TorrentMetadata } from "@/api/Torrents/index.ts";
 import { CaretDownIcon, SealCheckIcon } from "@phosphor-icons/react";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { isTauriRuntime, cn } from "@/utils/functions/helpers.ts";
+import { formatSizeBytes } from "@/utils/functions/helpers.ts";
 import { useEffect, useState, type ReactNode } from "react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
-import type { Mode } from "@/types/common.ts";
 import type { ParsedRelease } from "@/api/Parse/index.ts";
 import type { SearchHit } from "@/api/Search/index.ts";
+import type { Mode } from "@/types/common.ts";
 
 type SearchResultRowProps = {
 	mode: Mode;

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import ModeTide, { MODE_TIDE_DURATION_MS, MODE_TIDE_SWAP_MS } from "./parts/ModeTide.tsx";
 import { useSessionStore } from "@/stores/sessionStore.ts";
 import { resolveEntrancePreset } from "@/components/ui/sidebar/utils/entrance.ts";
-import { isTypingTarget } from "@/utils/functions/isTypingTarget.ts";
+import { isTypingTarget } from "@/utils/functions/helpers.ts";
 import { readMode, writeMode, fetchSettings } from "@/utils/uiPrefs.ts";
 import { useSidebarStore } from "@/stores/sidebarStore.ts";
 import Ambient from "@/components/ui/Ambient/Ambient.tsx";

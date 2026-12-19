@@ -1,9 +1,8 @@
-import { EASE_OUT_STRONG } from "@/utils/consts/ease.ts";
-import { isTypingTarget } from "@/utils/functions/isTypingTarget.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
+import { isTypingTarget, cn } from "@/utils/functions/helpers.ts";
 import { useEffect, useEffectEvent, useState } from "react";
+import { EASE_OUT_STRONG } from "@/utils/consts/ease.ts";
 import { BackspaceIcon } from "@phosphor-icons/react";
-import { cn } from "@/utils/functions/helpers.ts";
 
 import type { ReactNode } from "react";
 

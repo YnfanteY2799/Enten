@@ -1,13 +1,13 @@
 import { canPause, canResume, formatEtaSecs, formatSpeedBps, liveState, progressOf } from "../utils/index.ts";
-import type { SafetyBadge } from "@/types/common.ts";
-import { formatSizeBytes } from "@/utils/functions/format.ts";
-import Button from "@/components/ui/animated/form/button/index.tsx";
 import SafetyBadgeChip from "@/components/ui/safety/SafetyBadgeChip.tsx";
 import { PauseIcon, PlayIcon, TrashIcon } from "@phosphor-icons/react";
+import Button from "@/components/ui/animated/form/button/index.tsx";
+import { formatSizeBytes } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 
 import type { Torrent, TorrentStats } from "@/api/Torrents/index.ts";
+import type { SafetyBadge } from "@/types/common.ts";
 import type { ReactNode } from "react";
 
 type DownloadsRowProps = {
@@ -23,12 +23,7 @@ type DownloadsRowProps = {
 	onRemove: () => void;
 };
 
-function sentenceFor(
-	state: ReturnType<typeof liveState>,
-	pct: number,
-	eta: string | null,
-	t: ReturnType<typeof useT>,
-): string {
+function sentenceFor(state: ReturnType<typeof liveState>, pct: number, eta: string | null, t: ReturnType<typeof useT>): string {
 	switch (state) {
 		case "downloading":
 		case "metadata":
@@ -79,10 +74,7 @@ export default function DownloadsRow(props: DownloadsRowProps): ReactNode {
 
 	return (
 		<li
-			className={cn(
-				"flex flex-col gap-2 border-b border-border/50 py-3.5 last:border-b-0",
-				selected && "rounded-2xl bg-primary/5 px-3 ring-1 ring-primary/25",
-			)}
+			className={cn("flex flex-col gap-2 border-b border-border/50 py-3.5 last:border-b-0", selected && "rounded-2xl bg-primary/5 px-3 ring-1 ring-primary/25")}
 		>
 			<button type="button" className="flex w-full flex-col gap-2 text-left" onClick={onSelect} onDoubleClick={onOpen}>
 				<div className="flex flex-wrap items-center gap-2">

@@ -1,4 +1,4 @@
-import { formatDuration } from "@/utils/functions/format.ts";
+import { formatDuration } from "@/utils/functions/helpers.ts";
 
 import type { Transfer } from "@/types/common.ts";
 

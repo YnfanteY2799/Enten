@@ -1,5 +1,6 @@
 import type { SafetyBadge } from "@/types/common.ts";
-import { formatDuration, formatSizeBytes } from "@/utils/functions/format.ts";
+import { formatDuration, formatSizeBytes } from "@/utils/functions/helpers.ts";
+
 import type { FileReport, SafetyReport } from "@/api/Safety/index.ts";
 import type { Torrent, TorrentState, TorrentStats } from "@/api/Torrents/index.ts";
 
@@ -134,11 +135,7 @@ export function liveState(torrent: Torrent, stats: TorrentStats | undefined): To
 	return stats?.state ?? torrent.state;
 }
 
-export function filterTorrents(
-	torrents: ReadonlyArray<Torrent>,
-	stats: Record<number, TorrentStats>,
-	tab: DownloadsTab,
-): Array<Torrent> {
+export function filterTorrents(torrents: ReadonlyArray<Torrent>, stats: Record<number, TorrentStats>, tab: DownloadsTab): Array<Torrent> {
 	return torrents.filter((torrent) => tabMatchesState(tab, liveState(torrent, stats[torrent.id])));
 }
 
