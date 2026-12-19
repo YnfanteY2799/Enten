@@ -1,13 +1,14 @@
-import { fetchSettings, syncSettingsPatch, type SafetyLevel, type SafetyPrefs } from "@/utils/uiPrefs.ts";
 import { ShieldCheckIcon, ScalesIcon, ProhibitIcon } from "@phosphor-icons/react";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import SettingSection from "../parts/SettingSection.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { useSettingsSlice } from "../utils/netSettings.ts";
 import SettingRow from "../parts/SettingRow.tsx";
 
-const DEFAULT_SAFETY: SafetyPrefs = { level: "balanced", scanEnabled: true };
+import type { SafetyLevel } from "@/api/Settings/index.ts";
+import type { ReactNode } from "react";
+
 type SafetySectionProps = { title: string; mark: string };
 
 const LEVEL_OPTIONS: Array<{ value: SafetyLevel; labelKey: string; Icon: typeof ScalesIcon }> = [
@@ -15,19 +16,6 @@ const LEVEL_OPTIONS: Array<{ value: SafetyLevel; labelKey: string; Icon: typeof 
 	{ value: "balanced", labelKey: "settings.safety.level.balanced", Icon: ScalesIcon },
 	{ value: "off", labelKey: "settings.safety.level.off", Icon: ProhibitIcon },
 ];
-
-function isSafetyLevel(value: unknown): value is SafetyLevel {
-	return value === "strict" || value === "balanced" || value === "off";
-}
-
-function readSafety(raw: unknown): SafetyPrefs {
-	if (!raw || typeof raw !== "object") return DEFAULT_SAFETY;
-	const bag = raw as { level?: unknown; scanEnabled?: unknown };
-	return {
-		level: isSafetyLevel(bag.level) ? bag.level : DEFAULT_SAFETY.level,
-		scanEnabled: typeof bag.scanEnabled === "boolean" ? bag.scanEnabled : DEFAULT_SAFETY.scanEnabled,
-	};
-}
 
 /**
  * Safety (F31): policy level + scan-when-available, bound to `settings.safety`.
@@ -41,34 +29,9 @@ function readSafety(raw: unknown): SafetyPrefs {
  * ```
  */
 export default function SafetySection({ title, mark }: SafetySectionProps): ReactNode {
-	// State
-	const [safety, setSafety] = useState<SafetyPrefs>(DEFAULT_SAFETY);
-	const [ready, setReady] = useState<boolean>(false);
-
 	// Hooks
 	const t = useT();
-
-	// Memoized Functions
-	const patchSafety = useCallback((patch: Partial<SafetyPrefs>): void => {
-		setSafety((prev) => {
-			const next = { ...prev, ...patch };
-			syncSettingsPatch({ safety: next });
-			return next;
-		});
-	}, []);
-
-	// Effects
-	useEffect(() => {
-		let cancelled = false;
-		void fetchSettings().then((settings) => {
-			if (cancelled) return;
-			setSafety(readSafety(settings?.safety));
-			setReady(true);
-		});
-		return (): void => {
-			cancelled = true;
-		};
-	}, []);
+	const { value: safety, ready, patch: patchSafety } = useSettingsSlice("safety");
 
 	return (
 		<SettingSection title={title} mark={mark}>

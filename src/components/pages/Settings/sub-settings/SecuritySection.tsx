@@ -1,6 +1,5 @@
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { fetchSettings, syncSettingsPatch } from "@/utils/uiPrefs.ts";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { EyeSlashIcon, LockKeyIcon } from "@phosphor-icons/react";
 import SecurityUnlockBand from "../parts/SecurityUnlockBand.tsx";
@@ -14,15 +13,13 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import SettingRow from "../parts/SettingRow.tsx";
 import {
 	DEFAULT_LOCK_FLAGS,
-	DEFAULT_PRIVACY,
 	autoLockShort,
 	readLockFlags,
-	readPrivacy,
 	type LockFlags,
 	type LockStatus,
 	type PinFlow,
-	type PrivacyFlags,
 } from "../utils/securitySettings.ts";
+import { useSettingsSlice } from "../utils/netSettings.ts";
 
 type SecuritySectionProps = {
 	title: string;
@@ -44,14 +41,14 @@ type LockMethod = "off" | "pin";
  */
 export default function SecuritySection({ title }: SecuritySectionProps): ReactNode {
 	// State
-	const [ready, setReady] = useState<boolean>(false);
+	const [lockReady, setLockReady] = useState<boolean>(false);
 	const [enabled, setEnabled] = useState<boolean>(false);
 	const [flags, setFlags] = useState<LockFlags>(DEFAULT_LOCK_FLAGS);
-	const [privacy, setPrivacy] = useState<PrivacyFlags>(DEFAULT_PRIVACY);
 	const [flow, setFlow] = useState<PinFlow>("off");
 
 	// Hooks
 	const t = useT();
+	const { value: privacy, ready: privacyReady, patch: patchPrivacy } = useSettingsSlice("security");
 	const lockNow = useSessionStore((state) => state.lock);
 	const incognito = useSessionStore((state) => state.incognito);
 	const setIncognito = useSessionStore((state) => state.setIncognito);
@@ -86,21 +83,10 @@ export default function SecuritySection({ title }: SecuritySectionProps): ReactN
 		[applyStatus, flags],
 	);
 
-	const patchPrivacy = useCallback((patch: Partial<PrivacyFlags>): void => {
-		setPrivacy((prev) => {
-			const next = { ...prev, ...patch };
-			syncSettingsPatch({ security: next });
-			return next;
-		});
-	}, []);
-
 	// Effects
 	useEffect(() => {
 		let cancelled = false;
 		void (async (): Promise<void> => {
-			const settings = await fetchSettings();
-			if (cancelled) return;
-			setPrivacy(readPrivacy((settings as { security?: unknown } | null)?.security));
 			if (isTauriRuntime()) {
 				try {
 					const status = await lockStatus();
@@ -110,7 +96,7 @@ export default function SecuritySection({ title }: SecuritySectionProps): ReactN
 					/* backend warming */
 				}
 			}
-			setReady(true);
+			if (!cancelled) setLockReady(true);
 		})();
 		return (): void => {
 			cancelled = true;
@@ -118,6 +104,7 @@ export default function SecuritySection({ title }: SecuritySectionProps): ReactN
 	}, [applyStatus]);
 
 	// Constants
+	const ready = lockReady && privacyReady;
 	const method: LockMethod = enabled ? "pin" : "off";
 	const lockBusy = flow !== "off";
 	const statusLine = enabled

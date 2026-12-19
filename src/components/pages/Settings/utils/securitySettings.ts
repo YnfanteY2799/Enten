@@ -1,7 +1,6 @@
 import type { AutoLock, LockFlags, LockStatus } from "@/api/Lock/index.ts";
 
 export type PinFlow = "off" | "enable-enter" | "enable-confirm" | "disable" | "change-old" | "change-enter" | "change-confirm";
-export type PrivacyFlags = { hide18: boolean; blurIncognito: boolean };
 
 export const DEFAULT_LOCK_FLAGS: LockFlags = {
 	autoLock: "5",
@@ -11,8 +10,6 @@ export const DEFAULT_LOCK_FLAGS: LockFlags = {
 	lockOnMinimize: false,
 	lockOnSystemLock: true,
 };
-
-export const DEFAULT_PRIVACY: PrivacyFlags = { hide18: true, blurIncognito: true };
 
 export const AUTO_LOCK_OPTIONS: Array<{ value: AutoLock; titleKey: string; bodyKey?: string; shortKey: string }> = [
 	{ value: "30s", titleKey: "settings.security.autoLock.30s", bodyKey: "settings.security.autoLock.30sBody", shortKey: "settings.security.autoLock.short.30s" },
@@ -41,15 +38,6 @@ export function readLockFlags(raw: unknown): LockFlags {
 		secureScreen: typeof bag.secureScreen === "boolean" ? bag.secureScreen : DEFAULT_LOCK_FLAGS.secureScreen,
 		lockOnMinimize: typeof bag.lockOnMinimize === "boolean" ? bag.lockOnMinimize : DEFAULT_LOCK_FLAGS.lockOnMinimize,
 		lockOnSystemLock: typeof bag.lockOnSystemLock === "boolean" ? bag.lockOnSystemLock : DEFAULT_LOCK_FLAGS.lockOnSystemLock,
-	};
-}
-
-export function readPrivacy(security: unknown): PrivacyFlags {
-	if (!security || typeof security !== "object") return DEFAULT_PRIVACY;
-	const bag = security as Record<string, unknown>;
-	return {
-		hide18: typeof bag.hide18 === "boolean" ? bag.hide18 : DEFAULT_PRIVACY.hide18,
-		blurIncognito: typeof bag.blurIncognito === "boolean" ? bag.blurIncognito : DEFAULT_PRIVACY.blurIncognito,
 	};
 }
 

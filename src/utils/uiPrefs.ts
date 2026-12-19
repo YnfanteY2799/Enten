@@ -1,4 +1,4 @@
-import { settingsGet, settingsSet, type SafetyLevel, type SafetyPrefs, type SettingsSnapshot } from "@/api/Settings/index.ts";
+import { settingsGet, settingsSet, type SettingsSnapshot } from "@/api/Settings/index.ts";
 
 import type { ScenePreference } from "@/components/ui/animated/backgrounds/seasonal/utils/types.ts";
 import type { Hemisphere, Mode } from "@/components/ui/sidebar/utils/utils.ts";
@@ -105,4 +105,4 @@ export async function fetchSettings(): Promise<SettingsSnapshot | null> {
 }
 
 // Re-Exports
-export type { SafetyLevel, SafetyPrefs, SettingsSnapshot };
+export type { SettingsSnapshot };

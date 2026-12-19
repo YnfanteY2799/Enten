@@ -3,8 +3,9 @@ import { useCallback, useEffect } from "react";
 import { create } from "zustand";
 
 import type { WhenDoneAction } from "@/api/Desktop/index.ts";
+import type { SafetyPrefs } from "@/api/Settings/index.ts";
 
-/** Only the keys the Network + Downloads panes edit; the backend owns the rest of each object. */
+/** Only the keys the Settings panes edit; the backend owns the rest of each object. */
 export type SeedAction = "pause" | "remove";
 export type StalledAction = "offer" | "auto" | "off";
 export type PowerAction = "none" | "throttle" | "pause";
@@ -72,7 +73,14 @@ export type FoldersPrefs = {
 	manga: string;
 };
 
+export type IntakePrefs = { clipboard: boolean };
+
+export type PrivacyPrefs = { hide18: boolean; blurIncognito: boolean };
+
 type SliceMap = {
+	intake: IntakePrefs;
+	safety: SafetyPrefs;
+	security: PrivacyPrefs;
 	power: PowerPrefs;
 	storage: StoragePrefs;
 	downloads: DownloadsPrefs;
@@ -88,6 +96,9 @@ type SliceKey = keyof SliceMap;
 
 /** Mirrors `settings.rs` defaults so the pane renders sensibly before (or without) the backend. */
 const SLICE_DEFAULTS: SliceMap = {
+	intake: { clipboard: false },
+	safety: { level: "balanced", scanEnabled: true },
+	security: { hide18: true, blurIncognito: true },
 	"network.proxy": { kind: "none", host: "", port: 1080, username: null, peers: true, trackers: true, sources: true, remoteDns: true, failClosed: true },
 	power: { onBattery: "throttle", onMetered: "pause", throttlePct: 30, resumeOnPower: true },
 	storage: { reserveGb: 15, preflight: true, alertBelowGb: 10, pauseWhenLow: true },
