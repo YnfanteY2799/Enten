@@ -238,6 +238,57 @@ export default function SourcesPage(): ReactNode {
 		})();
 	}, [checkingIds.length, invalidateSources, sources]);
 
+	const onBulkEnable = useCallback(
+		(ids: ReadonlyArray<string>, enabled: boolean): void => {
+			void (async () => {
+				for (const id of ids) {
+					try {
+						await sourcesSetEnabled(id, enabled);
+					} catch {
+						/* keep going */
+					}
+				}
+				invalidateSources();
+			})();
+		},
+		[invalidateSources],
+	);
+
+	const onBulkCheck = useCallback(
+		(ids: ReadonlyArray<string>): void => {
+			if (ids.length === 0 || checkingIds.length > 0) return;
+			setCheckingIds([...ids]);
+			void (async () => {
+				try {
+					await sourcesCheck([...ids]);
+					invalidateSources();
+				} catch (cause) {
+					setTestNotes((prev) => ({ ...prev, "*": ipcMessage(cause, "Check failed") }));
+				} finally {
+					setCheckingIds([]);
+				}
+			})();
+		},
+		[checkingIds.length, invalidateSources],
+	);
+
+	const onBulkRemove = useCallback(
+		(ids: ReadonlyArray<string>): void => {
+			void (async () => {
+				for (const id of ids) {
+					try {
+						await sourcesRemove(id);
+						if (sheetId === id) setSheetId(null);
+					} catch {
+						/* keep going */
+					}
+				}
+				invalidateSources();
+			})();
+		},
+		[invalidateSources, sheetId],
+	);
+
 	const applyOrder = useCallback(
 		async (ids: ReadonlyArray<string>): Promise<void> => {
 			await sourcesReorder(mode, [...ids]);
@@ -367,6 +418,9 @@ export default function SourcesPage(): ReactNode {
 					onMoveSource={onMoveSource}
 					onReorderSources={onReorderSources}
 					onEnabledChange={onEnabledChange}
+					onBulkEnable={onBulkEnable}
+					onBulkCheck={onBulkCheck}
+					onBulkRemove={onBulkRemove}
 					onReposChanged={invalidateRepos}
 				/>
 			</PageShell.Item>

@@ -1,6 +1,7 @@
 import { CaretDownIcon, CaretUpIcon, DotsSixVerticalIcon } from "@phosphor-icons/react";
 import { sourceMonogram, sourceSparkBars, sourceTone, type SourceTone } from "../utils/index.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
+import Checkbox from "@/components/ui/animated/form/checkbox/index.tsx";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { Reorder, useDragControls } from "motion/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -21,6 +22,9 @@ type SourceRowProps = {
 	testNote: string | null;
 	/** Spark heights from `sources_health` (0 = no answer). */
 	history: ReadonlyArray<number> | undefined;
+	selectMode?: boolean;
+	selected?: boolean;
+	onSelectChange?: (selected: boolean) => void;
 	onOpen: () => void;
 	onTest: () => void;
 	onMoveUp: () => void;
@@ -71,6 +75,9 @@ export default function SourceRow(props: SourceRowProps): ReactNode {
 		reorderEnabled,
 		testNote,
 		history,
+		selectMode = false,
+		selected = false,
+		onSelectChange,
 		onOpen,
 		onTest,
 		onMoveUp,
@@ -98,43 +105,49 @@ export default function SourceRow(props: SourceRowProps): ReactNode {
 
 	const body = (
 		<div className="flex items-center gap-3 max-md:flex-wrap">
-			<div className="flex shrink-0 items-center gap-1.5 text-muted-foreground">
-				<button
-					type="button"
-					aria-label={t("sources.row.drag")}
-					disabled={!reorderEnabled || busy}
-					title={reorderEnabled ? t("sources.row.drag") : t("sources.row.dragLocked")}
-					onPointerDown={startDrag}
-					className={
-						reorderEnabled
-							? "grid size-8 touch-none place-items-center rounded-lg text-foreground/50 enabled:cursor-grab enabled:hover:bg-foreground/5 enabled:hover:text-foreground enabled:active:cursor-grabbing disabled:opacity-40"
-							: "grid size-8 place-items-center rounded-lg text-foreground/20"
-					}
-				>
-					<DotsSixVerticalIcon className="size-4" weight="bold" />
-				</button>
-				<span className="w-4 text-center text-[12px] tabular-nums text-muted-foreground/80">{index}</span>
-				<div className="flex flex-col gap-0.5 max-sm:hidden">
-					<button
-						type="button"
-						aria-label={t("sources.row.moveUp")}
-						disabled={busy || !canMoveUp}
-						className="grid size-5 place-items-center rounded text-muted-foreground enabled:hover:bg-foreground/5 enabled:hover:text-foreground disabled:opacity-25"
-						onClick={onMoveUp}
-					>
-						<CaretUpIcon className="size-3.5" weight="bold" />
-					</button>
-					<button
-						type="button"
-						aria-label={t("sources.row.moveDown")}
-						disabled={busy || !canMoveDown}
-						className="grid size-5 place-items-center rounded text-muted-foreground enabled:hover:bg-foreground/5 enabled:hover:text-foreground disabled:opacity-25"
-						onClick={onMoveDown}
-					>
-						<CaretDownIcon className="size-3.5" weight="bold" />
-					</button>
+			{selectMode ? (
+				<div className="flex shrink-0 items-center ps-1">
+					<Checkbox checked={selected} aria-label={source.name} onCheckedChange={(checked): void => onSelectChange?.(checked === true)} />
 				</div>
-			</div>
+			) : (
+				<div className="flex shrink-0 items-center gap-1.5 text-muted-foreground">
+					<button
+						type="button"
+						aria-label={t("sources.row.drag")}
+						disabled={!reorderEnabled || busy}
+						title={reorderEnabled ? t("sources.row.drag") : t("sources.row.dragLocked")}
+						onPointerDown={startDrag}
+						className={
+							reorderEnabled
+								? "grid size-8 touch-none place-items-center rounded-lg text-foreground/50 enabled:cursor-grab enabled:hover:bg-foreground/5 enabled:hover:text-foreground enabled:active:cursor-grabbing disabled:opacity-40"
+								: "grid size-8 place-items-center rounded-lg text-foreground/20"
+						}
+					>
+						<DotsSixVerticalIcon className="size-4" weight="bold" />
+					</button>
+					<span className="w-4 text-center text-[12px] tabular-nums text-muted-foreground/80">{index}</span>
+					<div className="flex flex-col gap-0.5 max-sm:hidden">
+						<button
+							type="button"
+							aria-label={t("sources.row.moveUp")}
+							disabled={busy || !canMoveUp}
+							className="grid size-5 place-items-center rounded text-muted-foreground enabled:hover:bg-foreground/5 enabled:hover:text-foreground disabled:opacity-25"
+							onClick={onMoveUp}
+						>
+							<CaretUpIcon className="size-3.5" weight="bold" />
+						</button>
+						<button
+							type="button"
+							aria-label={t("sources.row.moveDown")}
+							disabled={busy || !canMoveDown}
+							className="grid size-5 place-items-center rounded text-muted-foreground enabled:hover:bg-foreground/5 enabled:hover:text-foreground disabled:opacity-25"
+							onClick={onMoveDown}
+						>
+							<CaretDownIcon className="size-3.5" weight="bold" />
+						</button>
+					</div>
+				</div>
+			)}
 
 			<button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-start gap-3 text-left">
 				<SourceMonogram label={monogram} tone={tone} />

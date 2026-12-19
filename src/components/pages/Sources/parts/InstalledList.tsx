@@ -22,6 +22,9 @@ type InstalledListProps = {
 	onMove: (id: string, direction: -1 | 1) => void;
 	onReorder: (ids: ReadonlyArray<string>) => void;
 	onEnabledChange: (id: string, enabled: boolean) => void;
+	onBulkEnable?: (ids: ReadonlyArray<string>, enabled: boolean) => void;
+	onBulkCheck?: (ids: ReadonlyArray<string>) => void;
+	onBulkRemove?: (ids: ReadonlyArray<string>) => void;
 	/** Spark history by source id from `sources_health`. */
 	healthById: Readonly<Record<string, ReadonlyArray<number>>>;
 };
@@ -30,7 +33,7 @@ const FILTERS: ReadonlyArray<InstalledFilter> = ["all", "on", "resting", "look"]
 const SORTS: ReadonlyArray<InstalledSort> = ["order", "name", "health"];
 
 /**
- * Installed tab: toolbar and the source list, with drag reorder when All · My order.
+ * Installed tab: toolbar, select/bulk bar, source list.
  */
 export default function InstalledList(props: InstalledListProps): ReactNode {
 	// Props
@@ -45,6 +48,9 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 		onMove,
 		onReorder,
 		onEnabledChange,
+		onBulkEnable,
+		onBulkCheck,
+		onBulkRemove,
 	} = props;
 
 	// Refs
@@ -55,6 +61,8 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 	const [query, setQuery] = useState<string>("");
 	const [sort, setSort] = useState<InstalledSort>("order");
 	const [filter, setFilter] = useState<InstalledFilter>("all");
+	const [selectMode, setSelectMode] = useState<boolean>(false);
+	const [selected, setSelected] = useState<Set<string>>(new Set());
 	/** Live drag order; `null` means follow server `orderIds`. */
 	const [dragOrder, setDragOrder] = useState<Array<string> | null>(null);
 
@@ -68,10 +76,11 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 	const orderIds = useMemo(() => sortInstalled(sources, "order").map((source) => source.id), [sources]);
 	const sourceById = useMemo(() => new Map(sources.map((source) => [source.id, source])), [sources]);
 	const lookCount = useMemo(() => sources.filter((source) => source.enabled && (source.health === "failing" || source.health === "slow")).length, [sources]);
+	const selectedIds = useMemo(() => [...selected], [selected]);
 	const orderedIds = dragOrder ?? orderIds;
 
 	// Constants
-	const reorderEnabled = sort === "order" && filter === "all" && query.trim() === "";
+	const reorderEnabled = !selectMode && sort === "order" && filter === "all" && query.trim() === "";
 	const listIds = reorderEnabled ? orderedIds : rows.map((source) => source.id);
 
 	// Effects
@@ -105,6 +114,30 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 		}
 	}
 
+	function toggleSelectMode(): void {
+		setSelectMode((on) => {
+			if (on) setSelected(new Set());
+			return !on;
+		});
+	}
+
+	function toggleId(id: string, next: boolean): void {
+		setSelected((prev) => {
+			const copy = new Set(prev);
+			if (next) copy.add(id);
+			else copy.delete(id);
+			return copy;
+		});
+	}
+
+	function selectAllVisible(): void {
+		setSelected(new Set(rows.map((row) => row.id)));
+	}
+
+	function clearSelection(): void {
+		setSelected(new Set());
+	}
+
 	function handleLiveReorder(next: Array<string>): void {
 		setDragOrder(next);
 		pendingOrderRef.current = next;
@@ -134,6 +167,9 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 				source={source}
 				history={healthById[source.id]}
 				reorderEnabled={reorderEnabled}
+				selectMode={selectMode}
+				selected={selected.has(source.id)}
+				onSelectChange={(next): void => toggleId(source.id, next)}
 				onOpen={(): void => onOpen(source.id)}
 				onTest={(): void => onTest(source.id)}
 				testNote={testNotes[source.id] ?? null}
@@ -165,10 +201,16 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 					/>
 				</div>
 				<div className="flex flex-wrap items-center gap-2">
-					{/* ponytail: bulk select needs F89; Share needs F88 export IPC. */}
-					<Button type="button" variant="outline" size="sm" disabled className="h-10 rounded-full bg-transparent px-3.5">
-						{t("sources.installed.select")}
+					<Button
+						type="button"
+						variant={selectMode ? "default" : "outline"}
+						size="sm"
+						className="h-10 rounded-full px-3.5"
+						onClick={toggleSelectMode}
+					>
+						{selectMode ? t("sources.bulk.cancel") : t("sources.installed.select")}
 					</Button>
+					{/* ponytail: Share needs F88 export IPC. */}
 					<Button type="button" variant="outline" size="sm" disabled className="h-10 rounded-full bg-transparent px-3.5">
 						<ShareNetworkIcon className="size-4" />
 						{t("sources.installed.share")}
@@ -238,10 +280,44 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 				<ul className="mt-1">{listIds.map((id) => renderRow(id))}</ul>
 			)}
 
-			{sources.length > 1 && (
+			{sources.length > 1 && !selectMode && (
 				<p className="mt-3 text-[12.5px] text-muted-foreground">{reorderEnabled ? t("sources.installed.reorderHint") : t("sources.installed.reorderLocked")}</p>
 			)}
 			<LegalNote className="mt-6" />
+
+			{selectMode && selectedIds.length > 0 && (
+				<div className="sticky bottom-4 z-10 mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-border/70 bg-card/95 px-3 py-2.5 shadow-lg backdrop-blur">
+					<span className="me-1 text-[12.5px] font-medium">{t("sources.bulk.selected", { n: selectedIds.length })}</span>
+					<Button type="button" size="sm" variant="outline" className="rounded-full" onClick={selectAllVisible}>
+						{t("sources.bulk.all")}
+					</Button>
+					<Button type="button" size="sm" variant="outline" className="rounded-full" onClick={clearSelection}>
+						{t("sources.bulk.none")}
+					</Button>
+					<Button type="button" size="sm" variant="outline" className="rounded-full" onClick={(): void => onBulkEnable?.(selectedIds, true)}>
+						{t("sources.bulk.turnOn")}
+					</Button>
+					<Button type="button" size="sm" variant="outline" className="rounded-full" onClick={(): void => onBulkEnable?.(selectedIds, false)}>
+						{t("sources.bulk.rest")}
+					</Button>
+					<Button type="button" size="sm" variant="outline" className="rounded-full" onClick={(): void => onBulkCheck?.(selectedIds)}>
+						{t("sources.bulk.check")}
+					</Button>
+					<Button
+						type="button"
+						size="sm"
+						variant="ghost"
+						className="rounded-full text-destructive"
+						onClick={(): void => {
+							onBulkRemove?.(selectedIds);
+							clearSelection();
+						}}
+					>
+						{t("sources.bulk.remove")}
+					</Button>
+				</div>
+			)}
+
 		</div>
 	);
 }
