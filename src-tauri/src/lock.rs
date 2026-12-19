@@ -319,7 +319,7 @@ impl LockService {
         if until <= now {
             return 0;
         }
-        ((until - now + 999) / 1000) as u32
+        (until - now).div_ceil(1000) as u32
     }
 
     fn wrong_secret(tries_left: u32) -> IpcError {
@@ -633,11 +633,6 @@ impl LockService {
         })
     }
 
-    async fn verify_or_fail(&self, pin: &str) -> Result<(), IpcError> {
-        let _flight = self.verify.clone().lock_owned().await;
-        self.verify_while_held(pin).await
-    }
-
     /// Caller holds `verify` for the whole mutation that follows a successful guess.
     async fn verify_while_held(&self, pin: &str) -> Result<(), IpcError> {
         {
@@ -866,8 +861,8 @@ mod tests {
         // No AppHandle in unit test — call hash path directly.
         let hash = argon2().hash_password(b"4242").expect("hash").to_string();
         keychain::set(KEYCHAIN_REF, &hash).await.expect("set");
-        assert!(lock.verify_or_fail("4242").await.is_ok());
-        assert!(lock.verify_or_fail("0000").await.is_err());
+        assert!(lock.verify_while_held("4242").await.is_ok());
+        assert!(lock.verify_while_held("0000").await.is_err());
         keychain::delete(KEYCHAIN_REF).await.expect("delete");
     }
 }

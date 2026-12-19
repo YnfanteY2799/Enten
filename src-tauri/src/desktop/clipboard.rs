@@ -65,18 +65,18 @@ pub async fn clipboard_watch(
 pub(super) fn start_loop(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         // Sync enabled from settings once.
-        if let Some(settings) = app.try_state::<SettingsStore>() {
-            if let Ok(loaded) = settings.get().await {
-                let on = loaded
-                    .intake
-                    .get("clipboard")
-                    .and_then(|v| v.as_bool())
-                    .unwrap_or(false);
-                if let Some(desktop) = app.try_state::<DesktopService>() {
-                    if let Ok(mut guard) = desktop.clipboard.lock() {
-                        guard.enabled = on;
-                    }
-                }
+        if let Some(settings) = app.try_state::<SettingsStore>()
+            && let Ok(loaded) = settings.get().await
+        {
+            let on = loaded
+                .intake
+                .get("clipboard")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            if let Some(desktop) = app.try_state::<DesktopService>()
+                && let Ok(mut guard) = desktop.clipboard.lock()
+            {
+                guard.enabled = on;
             }
         }
         let mut interval = tokio::time::interval(POLL);
@@ -173,12 +173,13 @@ fn urlencoding_lite(input: &str) -> String {
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let (Some(hi), Some(lo)) = (from_hex(bytes[i + 1]), from_hex(bytes[i + 2])) {
-                out.push((hi << 4) | lo);
-                i += 3;
-                continue;
-            }
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let (Some(hi), Some(lo)) = (from_hex(bytes[i + 1]), from_hex(bytes[i + 2]))
+        {
+            out.push((hi << 4) | lo);
+            i += 3;
+            continue;
         }
         out.push(bytes[i]);
         i += 1;

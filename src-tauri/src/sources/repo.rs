@@ -253,7 +253,7 @@ pub async fn preview_remote_url(
         }
     })?;
     let body = http
-        .get(&fetch_url, &[host.clone()], 1.0, 8000, 0)
+        .get(&fetch_url, std::slice::from_ref(&host), 1.0, 8000, 0)
         .await
         .map_err(|_| {
             IpcError::new(

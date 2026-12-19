@@ -28,10 +28,11 @@ impl ReleaseHints {
         }
         let key = infohash.to_ascii_lowercase();
         let mut map = self.inner.lock();
-        if map.len() >= CAP && !map.contains_key(&key) {
-            if let Some(old) = map.keys().next().cloned() {
-                map.remove(&old);
-            }
+        if map.len() >= CAP
+            && !map.contains_key(&key)
+            && let Some(old) = map.keys().next().cloned()
+        {
+            map.remove(&old);
         }
         map.insert(
             key,

@@ -195,16 +195,16 @@ pub fn run() {
             lock_os::install(app.handle());
             desktop::install(app.handle());
             // F105: `--hidden` (autostart tray) starts with no window.
-            if std::env::args().any(|a| a == "--hidden") {
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.hide();
-                }
+            if std::env::args().any(|a| a == "--hidden")
+                && let Some(window) = app.get_webview_window("main")
+            {
+                let _ = window.hide();
             }
             Ok(())
         })
         .on_window_event(|window, event| {
-            lock_os::handle_window_event(window, &event);
-            desktop::handle_window_event(window, &event);
+            lock_os::handle_window_event(window, event);
+            desktop::handle_window_event(window, event);
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

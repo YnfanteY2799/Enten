@@ -188,7 +188,7 @@ async fn execute(app: &AppHandle, action: WhenDoneAction, once: bool) {
     match action {
         WhenDoneAction::None => {}
         WhenDoneAction::Quit => {
-            let _ = app.exit(0);
+            app.exit(0);
         }
         WhenDoneAction::Sleep => run_sleep(),
         WhenDoneAction::Shutdown => run_shutdown(),

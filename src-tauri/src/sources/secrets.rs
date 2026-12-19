@@ -62,7 +62,7 @@ pub async fn seal(
                 out.insert(key.clone(), Value::Null);
             }
             Value::String(secret) => {
-                keychain::set(&refer, &secret).await?;
+                keychain::set(&refer, secret).await?;
                 out.insert(key.clone(), json!({ SECRET_REF: refer }));
             }
             Value::Null => {

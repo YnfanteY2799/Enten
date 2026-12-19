@@ -95,24 +95,13 @@ struct QbReady {
     present_bytes: i64,
 }
 
+#[derive(Default)]
 struct Resume {
     save_path: Option<String>,
     qbt_save_path: Option<String>,
     paused: bool,
     category: Option<String>,
     tags: Vec<String>,
-}
-
-impl Default for Resume {
-    fn default() -> Self {
-        Self {
-            save_path: None,
-            qbt_save_path: None,
-            paused: false,
-            category: None,
-            tags: Vec::new(),
-        }
-    }
 }
 
 /// First existing default `BT_backup`. Android's candidate list is empty, so `found` is false.
@@ -149,7 +138,7 @@ pub fn scan(backup: &Path) -> Result<Vec<QbItem>, IpcError> {
         .into_iter()
         .map(|ready| ready.item)
         .collect();
-    items.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    items.sort_by_key(|a| a.name.to_lowercase());
     Ok(items)
 }
 
@@ -677,9 +666,9 @@ fn parse_resume(bytes: &[u8]) -> Result<Resume, ()> {
     while cur.peek()? != b'e' {
         let key = String::from_utf8_lossy(cur.take_bytes()?).into_owned();
         match key.as_str() {
-            "save_path" => resume.save_path = Some(decode(&cur.take_bytes()?)),
-            "qBt-savePath" => resume.qbt_save_path = Some(decode(&cur.take_bytes()?)),
-            "qBt-category" => resume.category = nonempty(decode(&cur.take_bytes()?)),
+            "save_path" => resume.save_path = Some(decode(cur.take_bytes()?)),
+            "qBt-savePath" => resume.qbt_save_path = Some(decode(cur.take_bytes()?)),
+            "qBt-category" => resume.category = nonempty(decode(cur.take_bytes()?)),
             "paused" => resume.paused = cur.take_int()? != 0,
             "qBt-tags" => resume.tags = cur.take_tags()?,
             _ => cur.skip(0)?,
@@ -775,13 +764,13 @@ impl<'a> Cur<'a> {
 
     fn take_tags(&mut self) -> Result<Vec<String>, ()> {
         match self.peek()? {
-            digit if digit.is_ascii_digit() => Ok(split_tags(&decode(&self.take_bytes()?))),
+            digit if digit.is_ascii_digit() => Ok(split_tags(&decode(self.take_bytes()?))),
             b'l' => {
                 self.at += 1;
                 let mut tags = Vec::new();
                 while self.peek()? != b'e' {
                     if self.peek()?.is_ascii_digit() {
-                        let tag = decode(&self.take_bytes()?);
+                        let tag = decode(self.take_bytes()?);
                         if !tag.is_empty() {
                             tags.push(tag);
                         }

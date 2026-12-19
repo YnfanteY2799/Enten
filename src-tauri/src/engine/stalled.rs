@@ -67,6 +67,8 @@ struct Launch {
     since_ms: i64,
 }
 
+// Lives for one call, so boxing the candidate would gain nothing.
+#[allow(clippy::large_enum_variant)]
 enum Lookup {
     Gone,
     Offer(Option<StalledCandidate>),

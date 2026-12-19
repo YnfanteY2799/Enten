@@ -324,7 +324,7 @@ fn parse_dat_binary(raw: &[u8]) -> Result<Vec<IpRange>, IpcError> {
         let count = u32::from_be_bytes([raw[0], raw[1], raw[2], raw[3]]) as usize;
         if count > 0 && raw.len() == 4 + count * 8 {
             &raw[4..]
-        } else if raw.len() % 8 == 0 {
+        } else if raw.len().is_multiple_of(8) {
             raw
         } else {
             return Err(IpcError::new(
@@ -342,7 +342,7 @@ fn parse_dat_binary(raw: &[u8]) -> Result<Vec<IpRange>, IpcError> {
         ));
     }
     let mut ranges = Vec::with_capacity(body.len() / 8);
-    for chunk in body.chunks_exact(8) {
+    for chunk in body.as_chunks::<8>().0 {
         let start = Ipv4Addr::from(u32::from_be_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]));
         let end = Ipv4Addr::from(u32::from_be_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]));
         if start <= end {
@@ -427,11 +427,6 @@ fn guess_name(src: &str) -> String {
         .unwrap_or_else(|| "Blocklist".into())
 }
 
-/// Interval lookup used by unit tests (and available if we ever filter outside librqbit).
-pub fn ranges_contain(ranges: &[(Ipv4Addr, Ipv4Addr)], ip: Ipv4Addr) -> bool {
-    ranges.iter().any(|(a, b)| *a <= ip && ip <= *b)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -446,14 +441,6 @@ mod tests {
         let err = parse_and_validate(bad).expect_err("corrupt");
         assert_eq!(err.code, "bad_blocklist");
         assert!(err.message.contains("line 2"));
-    }
-
-    #[test]
-    fn interval_lookup() {
-        let start = Ipv4Addr::new(1, 2, 3, 0);
-        let end = Ipv4Addr::new(1, 2, 3, 255);
-        assert!(ranges_contain(&[(start, end)], Ipv4Addr::new(1, 2, 3, 10)));
-        assert!(!ranges_contain(&[(start, end)], Ipv4Addr::new(1, 2, 4, 1)));
     }
 
     #[test]

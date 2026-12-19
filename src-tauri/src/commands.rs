@@ -429,6 +429,7 @@ pub async fn sources_list(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn sources_add_feed(
     db: State<'_, Db>,
     engine: State<'_, SourceEngine>,
@@ -668,6 +669,7 @@ pub async fn sources_update_settings(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn search_query(
     app: AppHandle,
     db: State<'_, Db>,
@@ -878,6 +880,7 @@ pub async fn qb_scan(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn qb_import(
     app: AppHandle,
     db: State<'_, Db>,

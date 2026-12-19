@@ -227,7 +227,7 @@ fn window_hwnd(app: &AppHandle) -> Result<Option<*mut std::ffi::c_void>, String>
             .get_webview_window("main")
             .ok_or_else(|| "main window missing for media session".to_string())?;
         let hwnd = window.hwnd().map_err(|e| e.to_string())?;
-        Ok(Some(hwnd.0 as *mut std::ffi::c_void))
+        Ok(Some(hwnd.0))
     }
     #[cfg(not(target_os = "windows"))]
     {

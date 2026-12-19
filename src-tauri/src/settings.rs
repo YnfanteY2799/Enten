@@ -237,20 +237,12 @@ pub enum SeedAction {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[derive(Default)]
 pub struct Network {
     #[serde(default)]
     pub proxy: ProxySettings,
     #[serde(default)]
     pub blocklists: BlocklistsSettings,
-}
-
-impl Default for Network {
-    fn default() -> Self {
-        Self {
-            proxy: ProxySettings::default(),
-            blocklists: BlocklistsSettings::default(),
-        }
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -717,11 +709,7 @@ fn parse(value: Value) -> Result<Settings, IpcError> {
     }
     settings.storage.reserve_gb = Storage::clamp_reserve(settings.storage.reserve_gb);
     settings.downloads.stalled_after_min = settings.downloads.stalled_after_min.clamp(5, 720);
-    if settings.power.throttle_pct < 5 {
-        settings.power.throttle_pct = 5;
-    } else if settings.power.throttle_pct > 90 {
-        settings.power.throttle_pct = 90;
-    }
+    settings.power.throttle_pct = settings.power.throttle_pct.clamp(5, 90);
     Ok(settings)
 }
 

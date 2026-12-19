@@ -90,18 +90,18 @@ pub(super) fn apply_from_settings(app: &AppHandle, enabled: bool, show: &str, pa
     {
         if !enabled {
             unregister_all(app);
-            if let Some(desktop) = app.try_state::<DesktopService>() {
-                if let Ok(mut g) = desktop.shortcuts_registered.lock() {
-                    *g = false;
-                }
+            if let Some(desktop) = app.try_state::<DesktopService>()
+                && let Ok(mut g) = desktop.shortcuts_registered.lock()
+            {
+                *g = false;
             }
             return;
         }
         let result = register_pair(app, show, pause_all);
-        if let Some(desktop) = app.try_state::<DesktopService>() {
-            if let Ok(mut g) = desktop.shortcuts_registered.lock() {
-                *g = result.registered;
-            }
+        if let Some(desktop) = app.try_state::<DesktopService>()
+            && let Ok(mut g) = desktop.shortcuts_registered.lock()
+        {
+            *g = result.registered;
         }
         if let Some(conflict) = result.conflict {
             tracing::warn!(%conflict, "global shortcut registration failed");

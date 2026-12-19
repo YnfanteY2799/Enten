@@ -107,7 +107,7 @@ pub async fn list_blocks(db: &Db, mode: Mode) -> Result<Vec<HomeBlock>, IpcError
             Box::pin(async move {
                 insert_blocks(conn, &seeded)
                     .await
-                    .map_err(|e| sqlx::Error::Protocol(e.message.into()))?;
+                    .map_err(|e| sqlx::Error::Protocol(e.message))?;
                 Ok(())
             })
         }
@@ -176,14 +176,14 @@ pub async fn save_layout(
             Box::pin(async move {
                 db::shift_home_positions(conn, &mode_s)
                     .await
-                    .map_err(|e| sqlx::Error::Protocol(e.to_string().into()))?;
+                    .map_err(|e| sqlx::Error::Protocol(e.to_string()))?;
                 sqlx::query("DELETE FROM home_blocks WHERE mode = ?")
                     .bind(&mode_s)
                     .execute(&mut *conn)
                     .await?;
                 for b in &normalized {
                     let config = serde_json::to_string(&b.config)
-                        .map_err(|e| sqlx::Error::Protocol(e.to_string().into()))?;
+                        .map_err(|e| sqlx::Error::Protocol(e.to_string()))?;
                     sqlx::query(
                         "INSERT INTO home_blocks (id, mode, position, type, config) VALUES (?, ?, ?, ?, ?)",
                     )
@@ -217,7 +217,7 @@ pub async fn reset_layout(db: &Db, mode: Mode) -> Result<Vec<HomeBlock>, IpcErro
                     .await?;
                 insert_blocks(conn, &seeded)
                     .await
-                    .map_err(|e| sqlx::Error::Protocol(e.message.into()))?;
+                    .map_err(|e| sqlx::Error::Protocol(e.message))?;
                 Ok(())
             })
         }

@@ -203,10 +203,10 @@ pub fn apply_settings_side_effects(app: &AppHandle, settings: &crate::settings::
         .get("clipboard")
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
-    if let Some(desktop) = app.try_state::<DesktopService>() {
-        if let Ok(mut guard) = desktop.clipboard.lock() {
-            guard.enabled = clipboard_on;
-        }
+    if let Some(desktop) = app.try_state::<DesktopService>()
+        && let Ok(mut guard) = desktop.clipboard.lock()
+    {
+        guard.enabled = clipboard_on;
     }
     let (media_on, _) = media_session::media_controls_prefs(settings);
     media_session::sync_enabled(app, media_on);
@@ -227,7 +227,7 @@ pub fn handle_window_event(window: &Window, event: &WindowEvent) {
     api.prevent_close();
     tauri::async_runtime::spawn(async move {
         let Ok(settings) = app.state::<SettingsStore>().get().await else {
-            let _ = app.exit(0);
+            app.exit(0);
             return;
         };
         let desktop = &settings.desktop;
@@ -235,7 +235,7 @@ pub fn handle_window_event(window: &Window, event: &WindowEvent) {
             .try_state::<DesktopService>()
             .is_some_and(|s| s.tray_active());
         if !(desktop.tray && desktop.close_to_tray && still_ok) {
-            let _ = app.exit(0);
+            app.exit(0);
             return;
         }
         hide_to_tray(&app, desktop.tray_first_close).await;
@@ -473,7 +473,7 @@ fn on_menu(app: &AppHandle, id: &str) {
     match id {
         "open" => show_main(app),
         "quit" => {
-            let _ = app.exit(0);
+            app.exit(0);
         }
         "pause_all" => {
             let app = app.clone();
@@ -672,7 +672,7 @@ pub(super) fn autostart_enabled(app: &AppHandle) -> bool {
     #[cfg(desktop)]
     {
         use tauri_plugin_autostart::ManagerExt;
-        return app.autolaunch().is_enabled().unwrap_or(false);
+        app.autolaunch().is_enabled().unwrap_or(false)
     }
     #[cfg(not(desktop))]
     {

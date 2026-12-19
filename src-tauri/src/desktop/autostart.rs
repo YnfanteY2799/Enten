@@ -77,10 +77,11 @@ pub(super) fn sync_on_launch(app: &AppHandle, enabled: bool) {
             if let Err(e) = launcher.enable() {
                 tracing::warn!(error = %e, "autostart enable on launch failed");
             }
-        } else if !enabled && current {
-            if let Err(e) = launcher.disable() {
-                tracing::warn!(error = %e, "autostart disable on launch failed");
-            }
+        } else if !enabled
+            && current
+            && let Err(e) = launcher.disable()
+        {
+            tracing::warn!(error = %e, "autostart disable on launch failed");
         }
     }
     #[cfg(not(desktop))]
