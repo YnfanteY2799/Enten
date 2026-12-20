@@ -127,10 +127,8 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 	}
 
 	function toggleSelectMode(): void {
-		setSelectMode((on) => {
-			if (on) setSelected(new Set());
-			return !on;
-		});
+		if (selectMode) clearSelection();
+		setSelectMode(!selectMode);
 	}
 
 	function toggleId(id: string, next: boolean): void {

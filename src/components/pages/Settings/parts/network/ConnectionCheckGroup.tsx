@@ -15,9 +15,7 @@ const CHECK_TIMEOUT_MS = 12_000;
 function upsertStep(steps: ReadonlyArray<NetCheckStep>, step: NetCheckStep): Array<NetCheckStep> {
 	const index = steps.findIndex((row) => row.id === step.id);
 	if (index < 0) return [...steps, step];
-	const next = steps.slice();
-	next[index] = step;
-	return next;
+	return steps.map((row, i) => (i === index ? step : row));
 }
 
 function portCount(detail: string): number {
