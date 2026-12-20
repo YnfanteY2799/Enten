@@ -59,7 +59,7 @@ export default function SourceSheetTrySearch({ sourceId, disabled }: SourceSheet
 						aria-label={t("sources.sheet.try.title")}
 						onValueChange={setQuery}
 						onKeyDown={(event): void => {
-							if (event.key === "Enter") void run();
+							if (event.key === "Enter" && !event.nativeEvent.isComposing) void run();
 						}}
 					/>
 				</div>
