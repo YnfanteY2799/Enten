@@ -1,11 +1,13 @@
 import { reposAdd, reposPreview, reposRemove, reposRefresh, type Repo, type RepoPreview } from "@/api/Sources/index.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import Input from "@/components/ui/animated/form/input/index.tsx";
-import { ipcMessage } from "../utils/index.ts";
+import { ipcMessage } from "@/utils/functions/helpers.ts";
+import EmptyNote from "@/components/ui/EmptyNote.tsx";
+import FormError from "@/components/ui/FormError.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useState, type ReactNode } from "react";
 import RepoPreviewDialog from "./RepoPreviewDialog.tsx";
-import LegalNote from "./LegalNote.tsx";
+import LegalNote from "@/components/ui/LegalNote.tsx";
 
 type ReposTabProps = { repos: ReadonlyArray<Repo>; onChanged: () => void };
 
@@ -126,7 +128,7 @@ export default function ReposTab({ repos, onChanged }: ReposTabProps): ReactNode
 			</div>
 
 			{repos.length === 0 ? (
-				<p className="rounded-2xl border border-dashed border-border px-6 py-10 text-center text-[13.5px] text-muted-foreground">{t("sources.repos.empty")}</p>
+				<EmptyNote>{t("sources.repos.empty")}</EmptyNote>
 			) : (
 				<ul className="divide-y divide-border/60">
 					{repos.map((repo) => (
@@ -152,11 +154,7 @@ export default function ReposTab({ repos, onChanged }: ReposTabProps): ReactNode
 				</ul>
 			)}
 
-			{error && (
-				<p role="alert" className="text-[12.5px] text-destructive">
-					{error}
-				</p>
-			)}
+			<FormError>{error}</FormError>
 
 			<LegalNote />
 

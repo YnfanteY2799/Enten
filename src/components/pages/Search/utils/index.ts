@@ -66,19 +66,6 @@ export const DEMO_HITS: Array<SearchHit> = [
 	},
 ];
 
-export function formatSizeBytes(bytes: number | null): string {
-	if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return "—";
-	const units = ["B", "KiB", "MiB", "GiB", "TiB"] as const;
-	let value = bytes;
-	let unit = 0;
-	while (value >= 1024 && unit < units.length - 1) {
-		value /= 1024;
-		unit += 1;
-	}
-	const digits = unit === 0 ? 0 : value >= 10 ? 0 : 1;
-	return `${value.toFixed(digits)} ${units[unit]}`;
-}
-
 export function hitKey(hit: SearchHit, index: number): string {
 	return hit.infohash ?? `${hit.sourceId}:${hit.title}:${index}`;
 }

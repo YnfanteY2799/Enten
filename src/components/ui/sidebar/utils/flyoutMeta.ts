@@ -1,5 +1,9 @@
-import type { ScheduleNow } from "./schedule.ts";
-import type { SidebarData, SidebarItemDef, SourceHealth } from "./utils.ts";
+import type { ScheduleNow } from "@/utils/functions/schedule.ts";
+import type { SidebarData, SidebarItemDef } from "@/types/nav.ts";
+import type { SourceHealth } from "@/types/common.ts";
+
+/** One chip in a flyout list: a source, a tracker. */
+export const FLYOUT_CHIP = "inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-foreground/[0.04] px-2 py-0.5 text-[11.5px] font-medium";
 
 /** Kanji accent for a flyout header (and its watermark). Connection rows carry their own `hint`, which wins. */
 export function flyoutKanji(item: SidebarItemDef): string | undefined {

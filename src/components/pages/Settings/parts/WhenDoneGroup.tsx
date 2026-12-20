@@ -1,12 +1,11 @@
-import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import { whenDoneSet, type WhenDoneAction } from "@/api/Desktop/index.ts";
-import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
-import { useSettingsSlice } from "../utils/netSettings.ts";
-import SettingGroupTitle from "./SettingGroupTitle.tsx";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
+import SettingGroupTitle from "@/components/ui/settings/SettingGroupTitle.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useCallback, type ReactNode } from "react";
-import SettingRow from "./SettingRow.tsx";
+import SegmentedRow from "@/components/ui/settings/SegmentedRow.tsx";
+import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
 
 const ACTIONS: Array<{ value: WhenDoneAction; labelKey: string }> = [
 	{ value: "none", labelKey: "settings.general.whenDone.none" },
@@ -56,23 +55,21 @@ export default function WhenDoneGroup(): ReactNode {
 	return (
 		<>
 			<SettingGroupTitle>{t("settings.general.group.whenDone")}</SettingGroupTitle>
-			<SettingRow title={t("settings.general.whenDone")} hint={t("settings.general.whenDoneHint")}>
-				<Segmented
-					disabled={!ready}
-					value={desktop.whenDone}
-					aria-label={t("settings.general.whenDone")}
-					onValueChange={(next): void => setAction(next)}
-					options={ACTIONS.map((option) => ({ value: option.value, label: t(option.labelKey) }))}
-				/>
-			</SettingRow>
-			<SettingRow title={t("settings.general.whenDoneOnce")} hint={t("settings.general.whenDoneOnceHint")}>
-				<Switch
-					disabled={!ready || desktop.whenDone === "none"}
-					ariaLabel={t("settings.general.whenDoneOnce")}
-					checked={desktop.whenDoneOnce}
-					onCheckedChange={setOnce}
-				/>
-			</SettingRow>
+			<SegmentedRow
+				title={t("settings.general.whenDone")}
+				hint={t("settings.general.whenDoneHint")}
+				disabled={!ready}
+				value={desktop.whenDone}
+				onChange={(next): void => setAction(next)}
+				options={ACTIONS.map((option) => ({ value: option.value, label: t(option.labelKey) }))}
+			/>
+			<SwitchRow
+				title={t("settings.general.whenDoneOnce")}
+				hint={t("settings.general.whenDoneOnceHint")}
+				disabled={!ready || desktop.whenDone === "none"}
+				checked={desktop.whenDoneOnce}
+				onChange={setOnce}
+			/>
 		</>
 	);
 }

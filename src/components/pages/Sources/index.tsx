@@ -1,6 +1,5 @@
 import {
 	appendSparkHistory,
-	ipcMessage,
 	parseSourcesTab,
 	readSearchAsks,
 	softHealthFromCheck,
@@ -22,14 +21,14 @@ import {
 	type SourceCheckResult,
 	type SourceHealthSnapshot,
 } from "@/api/Sources/index.ts";
-import { useLayout } from "@/components/providers/MainAppProvider/utils/useLayout.ts";
+import { useLayout } from "@/utils/hooks/useLayout.ts";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
 import { fetchSettings, syncSettingsPatch } from "@/utils/uiPrefs.ts";
-import { isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
-import { useSearchParams } from "react-router";
+import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { AnimatePresence } from "motion/react";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import PageShell from "@/components/ui/Shell/Page.tsx";
@@ -71,16 +70,15 @@ export default function SourcesPage(): ReactNode {
 	const [asksReady, setAsksReady] = useState<boolean>(false);
 
 	// Hooks
-	const { mode } = useLayout();
 	const t = useT();
+	const { mode } = useLayout();
 	const queryClient = useQueryClient();
-	const [searchParams, setSearchParams] = useSearchParams();
+	const [searchParams, patchParams] = useUrlParams();
+
+	// Query
+	const { data: healthRows = [] } = useQuery({ ...sourcesHealthOptions(mode), enabled: isTauriRuntime() });
 	const { data: sources = [] } = useQuery(sourcesListOptions(mode));
 	const { data: repos = [] } = useQuery(reposListOptions());
-	const { data: healthRows = [] } = useQuery({
-		...sourcesHealthOptions(mode),
-		enabled: isTauriRuntime(),
-	});
 	useAmbientFocus(null, "calm");
 
 	// Memoized Constants
@@ -150,17 +148,9 @@ export default function SourcesPage(): ReactNode {
 
 	const setTab = useCallback(
 		(next: SourcesTab): void => {
-			setSearchParams(
-				(prev) => {
-					const params = new URLSearchParams(prev);
-					if (next === "installed") params.delete("tab");
-					else params.set("tab", next);
-					return params;
-				},
-				{ replace: true },
-			);
+			patchParams({ tab: next === "installed" ? null : next });
 		},
-		[setSearchParams],
+		[patchParams],
 	);
 
 	const openAdd = useCallback((): void => {
@@ -338,15 +328,8 @@ export default function SourcesPage(): ReactNode {
 	useEffect(() => {
 		if (searchParams.get("add") !== "1") return;
 		setAddOpen(true);
-		setSearchParams(
-			(prev) => {
-				const params = new URLSearchParams(prev);
-				params.delete("add");
-				return params;
-			},
-			{ replace: true },
-		);
-	}, [searchParams, setSearchParams]);
+		patchParams({ add: null });
+	}, [searchParams, patchParams]);
 
 	useEffect(() => {
 		const sheet = searchParams.get("sheet");

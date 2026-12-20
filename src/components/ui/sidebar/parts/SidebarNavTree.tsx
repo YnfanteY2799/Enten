@@ -1,5 +1,5 @@
 import { CHILD_INDENT, childGroupHeight, treeElbow, treeSpine } from "../utils/navTree.ts";
-import { EASE_OUT } from "../utils/motion.ts";
+import { EASE_OUT_STRONG } from "../utils/motion.ts";
 import { m } from "motion/react";
 
 import type { ReactNode } from "react";
@@ -12,7 +12,7 @@ type SidebarNavTreeProps = {
 	reduce: boolean;
 };
 
-const DRAW = { duration: 0.32, ease: EASE_OUT } as const;
+const DRAW = { duration: 0.32, ease: EASE_OUT_STRONG } as const;
 const INSTANT = { duration: 0 } as const;
 
 /**

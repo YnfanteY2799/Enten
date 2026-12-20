@@ -1,8 +1,8 @@
 import { GlobeHemisphereEastIcon, LinkSimpleIcon } from "@phosphor-icons/react";
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import LegalNote from "./LegalNote.tsx";
+import LegalNote from "@/components/ui/LegalNote.tsx";
 
-import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
 
 const BEADS = [60, 120, 180] as const;

@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 
-import type { LayoutState } from "./types.ts";
+import type { LayoutState } from "@/types/layout.ts";
 
 export const LayoutContext = createContext<LayoutState | null>(null);
 

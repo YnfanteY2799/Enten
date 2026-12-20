@@ -1,4 +1,5 @@
-import { FOCUS_RING, FOOTER, FOOTER_TOOLS, PALETTE_BTN, SEASON_LABEL, ICON_HOVER, tapProp } from "../utils/chrome.ts";
+import { FOOTER, FOOTER_TOOLS, PALETTE_BTN, SEASON_LABEL, ICON_HOVER, tapProp } from "../utils/chrome.ts";
+import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import Tooltip from "@/components/ui/animated/overlay/tooltip/index.tsx";
 import { useCollapseChrome } from "../utils/useCollapseMotion.ts";
 import { CommandIcon, GearSixIcon } from "@phosphor-icons/react";
@@ -6,8 +7,8 @@ import SidebarIconButton from "./SidebarIconButton.tsx";
 import NotificationsBell from "./NotificationsBell.tsx";
 import TransferReadout from "./TransferReadout.tsx";
 import { AnimatePresence, m, type MotionStyle } from "motion/react";
-import { cn } from "@/utils/functions/helpers.ts";
-import { pathForId, shortcutLabel } from "../utils/utils.ts";
+import { cn, pathForId } from "@/utils/functions/helpers.ts";
+import { shortcutLabel } from "../utils/utils.ts";
 import { hasActiveTransfers } from "@/stores/transfersStore.ts";
 import { EASE_IN_OUT } from "../utils/motion.ts";
 import IncognitoPill from "@/components/session/parts/IncognitoPill.tsx";
@@ -15,8 +16,9 @@ import ThemeRollIcon from "./ThemeRollIcon.tsx";
 import LockButton from "./LockButton.tsx";
 
 import type { SceneTheme } from "../../animated/backgrounds/seasonal/utils/types.ts";
-import type { Mode, SidebarData } from "../utils/utils.ts";
-import type { ThemeOrigin } from "../utils/themeTransition.ts";
+import type { SidebarData } from "@/types/nav.ts";
+import type { Mode } from "@/types/common.ts";
+import type { ThemeOrigin } from "@/utils/functions/themeTransition.ts";
 import type { ReactNode, Ref } from "react";
 
 type SidebarFooterProps = {

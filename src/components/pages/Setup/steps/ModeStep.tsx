@@ -1,12 +1,13 @@
 import { MOTION_DURATION, MOTION_EASE_DRAWER } from "@/components/ui/animated/shared/motion-presets.ts";
-import { readMode, writeMode } from "@/components/providers/MainAppProvider/utils/layoutMode.ts";
+import SetupStepHeader from "@/components/pages/Setup/parts/SetupStepHeader.tsx";
+import { readMode, writeMode } from "@/utils/uiPrefs.ts";
 import { BookOpenTextIcon, CheckIcon, TelevisionSimpleIcon } from "@phosphor-icons/react";
 import { useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 
-import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Mode } from "@/types/common.ts";
 import type { Transition } from "motion/react";
 
 type ModeOption = {
@@ -130,10 +131,7 @@ export default function ModeStep(): ReactNode {
 
 	return (
 		<div className="flex flex-col gap-5">
-			<div>
-				<h2 className="font-heading text-[28px] leading-[1.15] font-bold tracking-[-0.02em] text-balance">{t("setup.mode.title")}</h2>
-				<p className="mt-2.5 max-w-[42ch] text-[14px] leading-relaxed text-pretty text-muted-foreground">{t("setup.mode.body")}</p>
-			</div>
+			<SetupStepHeader title={t("setup.mode.title")} body={t("setup.mode.body")} />
 
 			<fieldset ref={hostRef} className="relative m-0 grid grid-cols-2 gap-3 border-0 p-0">
 				<legend className="sr-only">{t("setup.mode.title")}</legend>

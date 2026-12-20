@@ -1,5 +1,5 @@
 import { m, useReducedMotion, type Variants } from "motion/react";
-import { EASE_OUT, FLYOUT_ROW } from "../utils/motion.ts";
+import { EASE_OUT_STRONG, FLYOUT_ROW } from "../utils/motion.ts";
 
 import type { ReactNode } from "react";
 
@@ -17,7 +17,7 @@ const ROW: Variants = {
 	show: (i: number) => ({
 		opacity: 1,
 		x: 0,
-		transition: { duration: FLYOUT_ROW.duration, ease: EASE_OUT, delay: FLYOUT_ROW.lead + Math.min(i, FLYOUT_ROW.cap) * FLYOUT_ROW.step },
+		transition: { duration: FLYOUT_ROW.duration, ease: EASE_OUT_STRONG, delay: FLYOUT_ROW.lead + Math.min(i, FLYOUT_ROW.cap) * FLYOUT_ROW.step },
 	}),
 };
 

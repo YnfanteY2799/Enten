@@ -1,7 +1,7 @@
-import SafetyBadgeChip from "@/components/pages/Downloads/parts/SafetyBadgeChip.tsx";
+import SafetyBadgeChip from "@/components/ui/safety/SafetyBadgeChip.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 
-import type { SafetyBadge } from "@/components/pages/Downloads/utils/index.ts";
+import type { SafetyBadge } from "@/types/common.ts";
 import type { HomeBlockItem } from "@/api/Home/index.ts";
 import type { ReactNode } from "react";
 

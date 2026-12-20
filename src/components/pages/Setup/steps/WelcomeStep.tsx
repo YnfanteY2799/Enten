@@ -5,6 +5,7 @@ import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { TrayArrowDownIcon } from "@phosphor-icons/react";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { syncSettingsPatch } from "@/utils/uiPrefs.ts";
+import FormError from "@/components/ui/FormError.tsx";
 import { backupImport } from "@/api/Backup/index.ts";
 
 import type { AppLocale } from "@/utils/i18n/types.ts";
@@ -155,9 +156,7 @@ export default function WelcomeStep({ onRestored, onImportList }: WelcomeStepPro
 					{t("setup.welcome.importList")}
 				</button>
 				{error ? (
-					<p role="alert" className="px-1 text-[12px] text-destructive">
-						{error}
-					</p>
+					<FormError className="px-1 text-[12px]">{error}</FormError>
 				) : note ? (
 					<p role="status" className="px-1 text-[12px] text-muted-foreground">
 						{note}

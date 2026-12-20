@@ -1,5 +1,6 @@
 import { Content, Description, Dialog, Footer, Header, Title, Close } from "@/components/ui/animated/overlay/dialog/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
+import FormError from "@/components/ui/FormError.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
 import type { SafetyReport } from "@/api/Safety/index.ts";
@@ -44,11 +45,7 @@ export default function GetConfirmDialog(props: GetConfirmDialogProps): ReactNod
 				</Header>
 				<div className="flex flex-col gap-3">
 					<p className="truncate text-[14.5px] font-medium text-foreground">{title}</p>
-					{blocked && (
-						<p role="alert" className="text-[13px] text-destructive">
-							{t("search.get.blocked")}
-						</p>
-					)}
+					{blocked && <FormError className="text-[13px]">{t("search.get.blocked")}</FormError>}
 					{warnings > 0 && <p className="text-[13px] text-amber-700 dark:text-amber-200/90">{t("search.get.warnings", { count: warnings })}</p>}
 					{deselected > 0 && !blocked && <p className="text-[13px] text-muted-foreground">{t("search.get.deselected", { count: deselected })}</p>}
 					{report && report.warnings.length > 0 && (
@@ -58,11 +55,7 @@ export default function GetConfirmDialog(props: GetConfirmDialogProps): ReactNod
 							))}
 						</ul>
 					)}
-					{error && (
-						<p role="alert" className="text-[12.5px] text-destructive">
-							{error}
-						</p>
-					)}
+					<FormError>{error}</FormError>
 				</div>
 				<Footer className="items-center justify-between gap-3">
 					<Close

@@ -1,7 +1,7 @@
 import { cn } from "@/utils/functions/helpers.ts";
 import { useState, type ReactNode } from "react";
 
-import { FIELD_CLASS } from "../utils/index.ts";
+import { FIELD_CLASS } from "@/utils/consts/classes.ts";
 
 type TextFieldProps = {
 	value: string;

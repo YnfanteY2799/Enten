@@ -1,6 +1,5 @@
 import { MOTION_DURATION, MOTION_EASE_EXIT, MOTION_EASE_OUT, REDUCED_FADE_ENTER, REDUCED_FADE_EXIT } from "@/components/ui/animated/shared/motion-presets.ts";
-import { syncSettingsPatch, UI_STORAGE_KEY } from "@/utils/uiPrefs.ts";
-import { settingsGet } from "@/api/Settings/index.ts";
+import { syncSettingsPatch, writeSetupDone } from "@/utils/uiPrefs.ts";
 import { lockSetPin } from "@/api/Lock/index.ts";
 
 import type { EntenPalette } from "@/utils/consts/palettes.ts";
@@ -128,66 +127,6 @@ export function parseSetupStep(raw: string | null): number {
 	const value = Number.parseInt(raw, 10);
 	if (Number.isNaN(value)) return 0;
 	return Math.min(SETUP_LAST_STEP, Math.max(0, value));
-}
-
-function readUiBag(): Record<string, unknown> {
-	if (typeof localStorage === "undefined") return {};
-	try {
-		const raw = localStorage.getItem(UI_STORAGE_KEY);
-		if (!raw) return {};
-		return JSON.parse(raw) as Record<string, unknown>;
-	} catch {
-		return {};
-	}
-}
-
-/**
- * UI gate for Splash / Home. `enten.ui.setupDone` is the source of truth so
- * Splash and HomeRoute never disagree (Tauri-only true + local false used to loop).
- */
-export function readSetupDone(): boolean {
-	return readUiBag().setupDone === true;
-}
-
-/** Persist to `enten.ui` and Rust settings together. */
-export function writeSetupDone(done: boolean): void {
-	if (typeof localStorage !== "undefined") {
-		try {
-			localStorage.setItem(UI_STORAGE_KEY, JSON.stringify({ ...readUiBag(), setupDone: done }));
-		} catch {
-			/* ignore quota / private mode */
-		}
-	}
-	syncSettingsPatch({ setupDone: done });
-}
-
-/**
- * If localStorage never recorded `setupDone`, copy it from Tauri once.
- * An explicit local `false` (dev reset) wins and is also pushed to settings.
- */
-export async function hydrateSetupDone(): Promise<void> {
-	const bag = readUiBag();
-	const hasLocal = "setupDone" in bag;
-
-	try {
-		const settings = await settingsGet();
-		if (!hasLocal) {
-			writeSetupDone(settings.setupDone === true);
-			return;
-		}
-		if (bag.setupDone === false && settings.setupDone === true) {
-			// Dev reset: keep local false and realign the backend so Splash/Home stay in sync.
-			syncSettingsPatch({ setupDone: false });
-		}
-	} catch {
-		/* browser / no backend — localStorage alone is fine */
-	}
-}
-
-/** Next route after Splash: Home only when setup is finished. */
-export async function resolvePostSplashRoute(): Promise<"/Setup" | "/"> {
-	await hydrateSetupDone();
-	return readSetupDone() ? "/" : "/Setup";
 }
 
 export function readSetupDraft(): SetupDraft {

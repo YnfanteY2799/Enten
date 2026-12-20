@@ -1,11 +1,10 @@
-import { cn } from "@/utils/functions/helpers.ts";
+import { cn, childHref } from "@/utils/functions/helpers.ts";
 import { AnimatePresence } from "motion/react";
-import { childHref } from "../utils/utils.ts";
 import type { KeyboardEvent, ReactNode } from "react";
 import FlyoutRow from "./FlyoutRow.tsx";
 import { Link } from "react-router";
 
-import type { SidebarChildDef } from "../utils/utils.ts";
+import type { SidebarChildDef } from "@/types/nav.ts";
 
 type FlyoutChildListProps = {
 	kids: ReadonlyArray<SidebarChildDef>;

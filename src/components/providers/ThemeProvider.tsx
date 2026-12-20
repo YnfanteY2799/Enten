@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { transitionPalette } from "@/components/ui/sidebar/utils/themeTransition.ts";
+import { transitionPalette } from "@/utils/functions/themeTransition.ts";
 import { isEntenPalette, readAppPalette, writeAppPalette, type EntenPalette } from "@/utils/consts/palettes.ts";
 import { applyAccessibilityPrefs, applyOledPref, fetchSettings, readUiPrefs, syncSettingsPatch, writeUiPrefs } from "@/utils/uiPrefs.ts";
 

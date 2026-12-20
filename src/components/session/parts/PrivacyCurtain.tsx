@@ -1,6 +1,6 @@
 import { useSessionStore } from "@/stores/sessionStore.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
-import { EASE_OUT } from "@/components/ui/sidebar/utils/motion.ts";
+import { EASE_OUT_STRONG } from "@/utils/consts/ease.ts";
 import { createPortal } from "react-dom";
 
 import type { ReactNode } from "react";
@@ -30,8 +30,8 @@ export default function PrivacyCurtain(): ReactNode {
 					data-privacy-curtain=""
 					initial={reduce ? false : { opacity: 0 }}
 					className="fixed inset-0 z-80 bg-[#07090e]"
-					exit={{ opacity: 0, transition: { duration: reduce ? 0 : 0.1, ease: EASE_OUT } }}
-					animate={{ opacity: 1, transition: { duration: reduce ? 0 : 0.12, ease: EASE_OUT } }}
+					exit={{ opacity: 0, transition: { duration: reduce ? 0 : 0.1, ease: EASE_OUT_STRONG } }}
+					animate={{ opacity: 1, transition: { duration: reduce ? 0 : 0.12, ease: EASE_OUT_STRONG } }}
 				/>
 			)}
 		</AnimatePresence>,

@@ -1,15 +1,16 @@
 import { filterInstalled, matchesSourceQuery, sortInstalled, type InstalledFilter, type InstalledSort } from "../utils/index.ts";
 import { GearSixIcon, MagnifyingGlassIcon, ShareNetworkIcon } from "@phosphor-icons/react";
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import { pathForId } from "@/components/ui/sidebar/utils/utils.ts";
+import { pathForId } from "@/utils/functions/helpers.ts";
 import Input from "@/components/ui/animated/form/input/index.tsx";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import EmptyNote from "@/components/ui/EmptyNote.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { Reorder } from "motion/react";
 import { useNavigate } from "react-router";
 import ShareListDialog from "./ShareListDialog.tsx";
 import SourceRow from "./SourceRow.tsx";
-import LegalNote from "./LegalNote.tsx";
+import LegalNote from "@/components/ui/LegalNote.tsx";
 
 import type { Source } from "@/api/Sources/index.ts";
 
@@ -282,9 +283,7 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 			</div>
 
 			{listIds.length === 0 ? (
-				<p className="rounded-2xl border border-dashed border-border px-6 py-10 text-center text-[13.5px] text-muted-foreground">
-					{t("sources.installed.noMatch", { count: sources.length })}
-				</p>
+				<EmptyNote>{t("sources.installed.noMatch", { count: sources.length })}</EmptyNote>
 			) : reorderEnabled ? (
 				<Reorder.Group axis="y" values={orderedIds} onReorder={handleLiveReorder} className="mt-1 list-none p-0">
 					{orderedIds.map((id) => renderRow(id))}

@@ -1,3 +1,5 @@
+import { EASE_IN_OUT, EASE_OUT_STRONG } from "@/utils/consts/ease.ts";
+
 /**
  * Motion tokens for the Enten sidebar, from Emil Kowalski's animation standards.
  * Enter/exit uses the strong ease-out; on-screen morphs use the strong ease-in-out.
@@ -8,11 +10,7 @@
  * can be seen; entrances run 400–900ms.
  */
 
-export const EASE_OUT = [0.23, 1, 0.32, 1] as const;
-export const EASE_IN_OUT = [0.77, 0, 0.175, 1] as const;
-
-/** Cubic-bezier form of the ease-out, for a non-motion consumer that needs the literal. */
-export const EASE_OUT_CSS = "cubic-bezier(0.23, 1, 0.32, 1)";
+export { EASE_IN_OUT, EASE_OUT_STRONG };
 
 export const DURATION = {
 	/** Button press feedback */
@@ -57,10 +55,10 @@ export const SIDEBAR_WIDTH = { expanded: 248, collapsed: 76 } as const;
 export const FLYOUT_SPRING = { type: "spring", visualDuration: 0.22, bounce: 0.14 } as const;
 
 /** Exit is quicker than entry and never waits on the spring, so a fast mouse-out never lags. */
-export const FLYOUT_EXIT = { duration: 0.12, ease: EASE_OUT } as const;
+export const FLYOUT_EXIT = { duration: 0.12, ease: EASE_OUT_STRONG } as const;
 
 /** Reduced motion and keyboard opens: opacity only. */
-export const FLYOUT_FADE = { duration: 0.14, ease: EASE_OUT } as const;
+export const FLYOUT_FADE = { duration: 0.14, ease: EASE_OUT_STRONG } as const;
 
 /** Row stagger inside a flyout. Capped so a long list never takes longer than a short one. */
 export const FLYOUT_ROW = { lead: 0.03, step: 0.025, cap: 4, duration: 0.14 } as const;

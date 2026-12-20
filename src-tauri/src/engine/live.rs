@@ -20,6 +20,7 @@ use librqbit::{
 };
 
 use super::disk;
+use super::guard::{self, AdapterId};
 use super::types::{AddSource, BackendStats, MetaFile, TorrentMetadata};
 use crate::error::IpcError;
 use crate::settings::Downloads;
@@ -56,6 +57,8 @@ struct ListenCfg {
     port: u16,
     upnp: bool,
     bind: Option<String>,
+    /// The bound adapter as it was when the session opened.
+    adapter: Option<AdapterId>,
     /// socks5 / socks5h URL for peer connections. May hold credentials: never log it.
     proxy_url: Option<String>,
     blocklist: Option<BlocklistKey>,
@@ -63,13 +66,15 @@ struct ListenCfg {
 
 impl ListenCfg {
     fn new(downloads: &Downloads, proxy_url: Option<String>, blocklist: Option<&Path>) -> Self {
+        let bind = downloads
+            .bind_interface
+            .clone()
+            .filter(|name| !name.is_empty());
         Self {
             port: downloads.port.unwrap_or(0),
             upnp: downloads.upnp,
-            bind: downloads
-                .bind_interface
-                .clone()
-                .filter(|name| !name.is_empty()),
+            adapter: bind.as_deref().and_then(guard::adapter_id),
+            bind,
             proxy_url,
             blocklist: blocklist.and_then(BlocklistKey::of),
         }
@@ -139,8 +144,51 @@ impl LiveBackend {
         proxy_url: Option<String>,
         blocklist: Option<&Path>,
     ) -> Result<bool, IpcError> {
-        self.apply_cfg(downloads, ListenCfg::new(downloads, proxy_url, blocklist))
-            .await
+        let mut next = ListenCfg::new(downloads, proxy_url, blocklist);
+        if cfg!(windows) && next.bind.is_some() && next.adapter.is_none() {
+            // Settings still save while the VPN is down. The session opens when it is back.
+            *self.listen.lock() = next;
+            self.close_if_adapter_lost().await;
+            return Ok(false);
+        }
+        {
+            // While the adapter is down its session is kept: it cannot send anything,
+            // and a new one could not open.
+            let current = self.listen.lock();
+            if next.adapter.is_none() && next.bind == current.bind {
+                next.adapter = current.adapter.clone();
+            }
+        }
+        self.apply_cfg(downloads, next).await
+    }
+
+    /// Windows only, where librqbit cannot bind its sockets to the adapter: without it they would
+    /// go on over the normal connection. Stopping the session also ends DHT and tracker traffic,
+    /// which a pause does not. Takes no lock a slow add could hold. Returns whether it closed.
+    pub async fn close_if_adapter_lost(&self) -> bool {
+        let bind = self.listen.lock().bind.clone();
+        if !cfg!(windows) || bind.is_none_or(|name| guard::interface_up(&name)) {
+            return false;
+        }
+        let old = std::mem::replace(&mut *self.sessions.write(), Err(adapter_down()));
+        // `adapter_changed` then reports the adapter as soon as it is back.
+        self.listen.lock().adapter = None;
+        let Ok(old) = old else {
+            return false;
+        };
+        old.stop().await;
+        true
+    }
+
+    /// True when the bound adapter is up but is not the one the session opened on.
+    pub fn adapter_changed(&self) -> bool {
+        let (bind, opened_on) = {
+            let current = self.listen.lock();
+            (current.bind.clone(), current.adapter.clone())
+        };
+        bind.as_deref()
+            .and_then(guard::adapter_id)
+            .is_some_and(|now| opened_on != Some(now))
     }
 
     /// Swaps the blocklist only, keeping the current listen and proxy settings.
@@ -468,6 +516,14 @@ async fn open_session(
     downloads: &Downloads,
     listen_cfg: &ListenCfg,
 ) -> Result<Arc<Session>, IpcError> {
+    // On Windows this keeps incoming peers on the adapter; elsewhere `bind_device_name` does.
+    let listen_ip = match (&listen_cfg.bind, &listen_cfg.adapter) {
+        (Some(_), adapter) if cfg!(windows) => adapter
+            .as_ref()
+            .and_then(AdapterId::ip)
+            .ok_or_else(adapter_down)?,
+        _ => Ipv6Addr::UNSPECIFIED.into(),
+    };
     let session_dir = app_data.join("session");
     std::fs::create_dir_all(&session_dir).map_err(io)?;
     let output = disk::incomplete_root(app_data);
@@ -496,7 +552,7 @@ async fn open_session(
         }),
         fastresume: true,
         listen: Some(ListenerOptions {
-            listen_addr: (Ipv6Addr::UNSPECIFIED, listen_cfg.port).into(),
+            listen_addr: (listen_ip, listen_cfg.port).into(),
             enable_upnp_port_forwarding: listen_cfg.upnp,
             ..Default::default()
         }),
@@ -504,7 +560,8 @@ async fn open_session(
             download_bps: kib_to_bps(downloads.limit_down_kbps),
             upload_bps: kib_to_bps(downloads.limit_up_kbps),
         },
-        bind_device_name: bind_device(listen_cfg),
+        // librqbit refuses to open with this on Windows; see `close_if_adapter_lost`.
+        bind_device_name: listen_cfg.bind.clone().filter(|_| !cfg!(windows)),
         connect: listen_cfg
             .proxy_url
             .clone()
@@ -520,14 +577,8 @@ async fn open_session(
         .map_err(|e| IpcError::new("torrent_session", e.to_string()))
 }
 
-/// Adapter to bind the session sockets to. librqbit cannot bind to a device on Windows and
-/// refuses to open a session that asks for it, so there the VPN guard is the only protection:
-/// it pauses transfers when the adapter drops, but traffic is not pinned to the adapter.
-fn bind_device(listen_cfg: &ListenCfg) -> Option<String> {
-    if cfg!(windows) {
-        return None;
-    }
-    listen_cfg.bind.clone()
+fn adapter_down() -> IpcError {
+    IpcError::new("torrent_session", "the chosen network adapter is down")
 }
 
 /// Settings store down/up limits in KiB/s; librqbit's rate limiter wants bytes/s.
@@ -548,17 +599,78 @@ fn io(e: std::io::Error) -> IpcError {
 mod tests {
     use super::*;
 
+    fn bound_to(adapter: &str) -> Downloads {
+        serde_json::from_value(serde_json::json!({
+            "maxActive": 3, "seedRatio": 1.0, "seedHours": 48, "upnp": false,
+            "bindInterface": adapter, "killSwitch": true,
+        }))
+        .unwrap()
+    }
+
+    fn loopback() -> String {
+        if_addrs::get_if_addrs()
+            .unwrap()
+            .into_iter()
+            .find(|iface| iface.is_loopback())
+            .unwrap()
+            .name
+    }
+
     #[cfg(windows)]
     #[tokio::test]
-    async fn a_bound_adapter_does_not_stop_the_session_on_windows() {
+    async fn a_lost_adapter_closes_the_session_until_it_is_back() {
         let dir = tempfile::tempdir().unwrap();
-        let downloads: Downloads = serde_json::from_value(serde_json::json!({
-            "maxActive": 3, "seedRatio": 1.0, "seedHours": 48, "upnp": false,
-            "bindInterface": "Ethernet", "killSwitch": true,
-        }))
-        .unwrap();
+        let downloads = bound_to(&loopback());
         let backend = LiveBackend::new(dir.path(), &downloads, None, None).await;
-        assert!(backend.is_open(), "{:?}", backend.session().err());
+        let session = backend.session().unwrap();
+        assert!(session.listen_addr().unwrap().ip().is_loopback());
+        assert!(!backend.close_if_adapter_lost().await);
+
+        backend.listen.lock().bind = Some("no-such-vpn".into());
+        assert!(backend.close_if_adapter_lost().await);
+        assert!(!backend.is_open());
+        assert!(
+            session
+                .get_dht()
+                .unwrap()
+                .cancellation_token()
+                .is_cancelled()
+        );
+        // Saving settings meanwhile is no error and opens nothing.
+        let gone = bound_to("no-such-vpn");
+        assert!(!backend.apply_listen(&gone, None, None).await.unwrap());
+        assert!(!backend.is_open());
+
+        backend.listen.lock().bind = Some(loopback());
+        assert!(backend.adapter_changed());
+        assert!(backend.apply_listen(&downloads, None, None).await.unwrap());
+        assert!(backend.is_open() && !backend.adapter_changed());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_accepts_the_route_watch() {
+        guard::watch_routes().unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_missing_adapter_keeps_the_session_closed() {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = LiveBackend::new(dir.path(), &bound_to("no-such-vpn"), None, None).await;
+        assert!(!backend.is_open());
+        assert!(!backend.adapter_changed());
+    }
+
+    #[tokio::test]
+    async fn a_session_reopens_when_its_adapter_comes_back_different() {
+        let dir = tempfile::tempdir().unwrap();
+        let downloads = bound_to(&loopback());
+        let backend = LiveBackend::new(dir.path(), &downloads, None, None).await;
+        assert!(backend.is_open() && !backend.adapter_changed());
+        backend.listen.lock().adapter = None;
+        assert!(backend.adapter_changed());
+        assert!(backend.apply_listen(&downloads, None, None).await.unwrap());
+        assert!(!backend.adapter_changed());
     }
 
     #[tokio::test]

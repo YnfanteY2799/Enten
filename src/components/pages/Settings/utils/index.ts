@@ -1,6 +1,6 @@
 import { MOTION_DURATION, MOTION_EASE_EXIT, MOTION_EASE_OUT, REDUCED_FADE_ENTER, REDUCED_FADE_EXIT } from "@/components/ui/animated/shared/motion-presets.ts";
 
-import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Mode } from "@/types/common.ts";
 import type { Icon } from "@phosphor-icons/react";
 import type { Variants } from "motion/react";
 import {
@@ -46,10 +46,6 @@ export const SETTINGS_GROUPS: ReadonlyArray<SettingsGroup> = [
 	{ id: "reader", labelKey: "settings.nav.reader", titleKey: "settings.reader.title", mark: "読書", icon: BookOpenIcon, mode: "manga" },
 	{ id: "about", labelKey: "settings.nav.about", titleKey: "settings.about.title", mark: "情報", icon: InfoIcon },
 ];
-
-/** Shared chrome for the compact native fields (text, number, select) so they line up with `Segmented`. */
-export const FIELD_CLASS =
-	"h-8 rounded-full border border-border/70 bg-foreground/3 px-3.5 text-[13px] text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-primary disabled:opacity-50";
 
 const GROUP_IDS = new Set<string>(SETTINGS_GROUPS.map((group) => group.id));
 

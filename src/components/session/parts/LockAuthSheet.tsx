@@ -1,5 +1,5 @@
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import { EASE_OUT } from "@/components/ui/sidebar/utils/motion.ts";
+import { EASE_OUT_STRONG } from "@/utils/consts/ease.ts";
 import { AnimatePresence, m, type Variants } from "motion/react";
 import { FingerprintIcon } from "@phosphor-icons/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -42,8 +42,8 @@ export default function LockAuthSheet(props: LockAuthSheetProps): ReactNode {
 					<m.div
 						key="forgot"
 						initial={reduce ? false : { opacity: 0, y: 8 }}
-						animate={{ opacity: 1, y: 0, transition: { duration: 0.26, ease: EASE_OUT } }}
-						exit={reduce ? undefined : { opacity: 0, y: -6, transition: { duration: 0.16, ease: EASE_OUT } }}
+						animate={{ opacity: 1, y: 0, transition: { duration: 0.26, ease: EASE_OUT_STRONG } }}
+						exit={reduce ? undefined : { opacity: 0, y: -6, transition: { duration: 0.16, ease: EASE_OUT_STRONG } }}
 					>
 						<ForgotPinPanel onBack={onForgotBack} onDone={onForgotDone} />
 					</m.div>
@@ -51,8 +51,8 @@ export default function LockAuthSheet(props: LockAuthSheetProps): ReactNode {
 					<m.div
 						key="pin"
 						initial={reduce ? false : { opacity: 0, y: 8 }}
-						animate={{ opacity: 1, y: 0, transition: { duration: 0.26, ease: EASE_OUT } }}
-						exit={reduce ? undefined : { opacity: 0, y: -6, transition: { duration: 0.16, ease: EASE_OUT } }}
+						animate={{ opacity: 1, y: 0, transition: { duration: 0.26, ease: EASE_OUT_STRONG } }}
+						exit={reduce ? undefined : { opacity: 0, y: -6, transition: { duration: 0.16, ease: EASE_OUT_STRONG } }}
 						className="flex flex-col items-center"
 					>
 						<p className="text-[11px] font-semibold tracking-[0.26em] text-muted-foreground/85 uppercase">{t("session.lock.eyebrow")}</p>

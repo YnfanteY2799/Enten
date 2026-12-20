@@ -1,14 +1,15 @@
-import { FOCUS_RING, TRANSFER_HOVER, tapProp } from "../utils/chrome.ts";
+import { TRANSFER_HOVER, tapProp } from "../utils/chrome.ts";
+import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { DownloadSimpleIcon } from "@phosphor-icons/react";
-import { effectiveSpeed } from "../utils/schedule.ts";
+import { effectiveSpeed } from "@/utils/functions/schedule.ts";
 import useScheduleNow from "../utils/useScheduleNow.ts";
 import SpeedTicker from "./SpeedTicker.tsx";
-import { EASE_OUT, DURATION } from "../utils/motion.ts";
+import { EASE_OUT_STRONG, DURATION } from "../utils/motion.ts";
 import { m, useReducedMotion } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
 import MotionLink from "./MotionLink.tsx";
 
-import type { Mode, Transfer } from "../utils/utils.ts";
+import type { Transfer, Mode } from "@/types/common.ts";
 import type { ReactNode, Ref } from "react";
 
 type TransferReadoutProps = {
@@ -89,7 +90,7 @@ export default function TransferReadout(props: TransferReadoutProps): ReactNode 
 						strokeDasharray={circ}
 						stroke="var(--primary)"
 						animate={{ strokeDashoffset: offset }}
-						transition={reduce ? { duration: 0 } : { duration: DURATION.progress, ease: EASE_OUT }}
+						transition={reduce ? { duration: 0 } : { duration: DURATION.progress, ease: EASE_OUT_STRONG }}
 					/>
 				</svg>
 				<DownloadSimpleIcon weight="bold" className="absolute size-3.5 text-primary" />

@@ -6,28 +6,11 @@ import SetupProgress from "@/components/pages/Setup/parts/SetupProgress.tsx";
 import SetupStepBody from "@/components/pages/Setup/parts/SetupStepBody.tsx";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import { useNavigate, useSearchParams } from "react-router";
+import useUrlParams from "@/utils/hooks/useUrlParams.ts";
+import { useNavigate } from "react-router";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import {
-	commitSetupFinish,
-	getSetupPinMemory,
-	parseSetupStep,
-	parseSourcesChoice,
-	readSetupDraft,
-	SETUP_FOLDERS_STEP,
-	SETUP_LAST_STEP,
-	SETUP_LOCK_STEP,
-	SETUP_LOOK_STEP,
-	SETUP_SOURCES_STEP,
-	SETUP_STEP_COUNT,
-	SETUP_STEP_REDUCED,
-	SETUP_STEP_VARIANTS,
-	SETUP_WATCHING_STEP,
-	SETUP_SCREENS_STEP,
-	writeSetupDone,
-	writeSetupDraft,
-	clearSetupDraft,
-} from "@/components/pages/Setup/utils/setup.ts";
+import { commitSetupFinish, getSetupPinMemory, parseSetupStep, parseSourcesChoice, readSetupDraft, SETUP_FOLDERS_STEP, SETUP_LAST_STEP, SETUP_LOCK_STEP, SETUP_LOOK_STEP, SETUP_SOURCES_STEP, SETUP_STEP_COUNT, SETUP_STEP_REDUCED, SETUP_STEP_VARIANTS, SETUP_WATCHING_STEP, SETUP_SCREENS_STEP, writeSetupDraft, clearSetupDraft } from "@/components/pages/Setup/utils/setup.ts";
+import { writeSetupDone } from "@/utils/uiPrefs.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 
 function cardMaxWidthClass(step: number): string {
@@ -61,7 +44,7 @@ export default function SetupPage(): ReactNode {
 	const t = useT();
 	const navigate = useNavigate();
 	const reduce = Boolean(useReducedMotion());
-	const [searchParams, setSearchParams] = useSearchParams();
+	const [searchParams, patchParams] = useUrlParams();
 
 	// Constants
 	const step = parseSetupStep(searchParams.get("step"));
@@ -88,16 +71,9 @@ export default function SetupPage(): ReactNode {
 		(next: number): void => {
 			const clamped = Math.min(SETUP_LAST_STEP, Math.max(0, next));
 			directionRef.current = clamped >= step ? 1 : -1;
-			setSearchParams(
-				(prev) => {
-					const params = new URLSearchParams(prev);
-					params.set("step", String(clamped));
-					return params;
-				},
-				{ replace: true },
-			);
+			patchParams({ step: String(clamped) });
 		},
-		[setSearchParams, step],
+		[patchParams, step],
 	);
 
 	const registerFoldersCommit = useCallback((commit: () => void): void => {
@@ -107,16 +83,8 @@ export default function SetupPage(): ReactNode {
 	const jumpToSourcesImport = useCallback((): void => {
 		directionRef.current = 1;
 		writeSetupDraft({ sourcesChoice: "mihon", sourcesSummary: "mihon" });
-		setSearchParams(
-			(prev) => {
-				const params = new URLSearchParams(prev);
-				params.set("step", String(SETUP_SOURCES_STEP));
-				params.set("src", "mihon");
-				return params;
-			},
-			{ replace: true },
-		);
-	}, [setSearchParams]);
+		patchParams({ step: String(SETUP_SOURCES_STEP), src: "mihon" });
+	}, [patchParams]);
 
 	const goForward = useCallback((): void => {
 		if (step === SETUP_FOLDERS_STEP) {

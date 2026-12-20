@@ -1,4 +1,4 @@
-import type { ScheduleCell } from "./utils.ts";
+import type { ScheduleCell } from "@/types/common.ts";
 
 /** Speed cap while a "limited" cell is active, in MB/s. RC-12 hard-codes 2. */
 const LIMITED_SPEED = 2;

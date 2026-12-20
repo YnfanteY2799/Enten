@@ -3,7 +3,7 @@ import PaletteChrome from "@/components/ui/theme/PaletteChrome.tsx";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
 
-import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Mode } from "@/types/common.ts";
 import type { EntenPalette } from "@/utils/consts/palettes.ts";
 import type { ReactNode } from "react";
 export type MiniAppProps = {

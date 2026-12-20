@@ -10,6 +10,7 @@ import KoiJump from "./KoiJump.tsx";
 import type { MotionValue } from "motion/react";
 import type { ReactNode, RefObject } from "react";
 import type { KoiSpec } from "../utils/koi.ts";
+import type { Lure } from "../utils/koiSim.ts";
 import type { InkSceneLevel, InkSky as InkSkyState } from "../utils/types.ts";
 
 type InkSceneProps = {
@@ -32,6 +33,8 @@ type InkSceneProps = {
 	jumpTrigger: number;
 	/** The un-clipped layer beside the card. The jumping koi is portalled here so it can leave the card. */
 	overlayHost: RefObject<HTMLDivElement | null>;
+	/** The cursor over the card, if it is there. */
+	lure: RefObject<Lure | null>;
 };
 
 /** The pose a still scene holds. Picked by eye: particles spread, ripples at three different ages. */
@@ -55,7 +58,7 @@ function InkClockDriver({ clock }: { clock: MotionValue<number> }): null {
  *
  * @example
  * ```tsx
- * <InkScene sky={sky} dark level="full" school={school} seed={7} width={900} height={260} active reduced={false} clock={clock} jumpEvery={35_000} jumpTrigger={0} overlayHost={overlayRef} />
+ * <InkScene sky={sky} dark level="full" school={school} seed={7} width={900} height={260} active reduced={false} clock={clock} jumpEvery={35_000} jumpTrigger={0} overlayHost={overlayRef} lure={lure} />
  * ```
  */
 export default function InkScene({
@@ -72,6 +75,7 @@ export default function InkScene({
 	jumpEvery,
 	jumpTrigger,
 	overlayHost,
+	lure,
 }: InkSceneProps): ReactNode {
 	// Constants
 	const held = reduced || level === "still";
@@ -79,7 +83,7 @@ export default function InkScene({
 	const measured = width > 0 && height > 0;
 
 	// Hooks
-	const pond = useInkPond({ school, seed, width, height, clock, moving, every: held ? false : jumpEvery, trigger: jumpTrigger });
+	const pond = useInkPond({ school, seed, width, height, clock, moving, every: held ? false : jumpEvery, trigger: jumpTrigger, lure });
 
 	// Constants
 	const jumper = pond.jump === null ? undefined : pond.koi[pond.jump.index];

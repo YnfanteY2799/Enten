@@ -1,7 +1,7 @@
 import { torrentAdd, torrentInspect, type Torrent } from "@/api/Torrents/index.ts";
 import { safetyEvaluate, type SafetyReport } from "@/api/Safety/index.ts";
 
-import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Mode } from "@/types/common.ts";
 
 export type TorrentSource = { magnet?: string; torrentPath?: string };
 

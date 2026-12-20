@@ -3,10 +3,10 @@ import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
-import type { Blocklist } from "../../utils/netSettings.ts";
+import type { Blocklist } from "@/api/Network/index.ts";
 import type { ReactNode } from "react";
 
-import SettingRow from "../SettingRow.tsx";
+import SettingRow from "@/components/ui/settings/SettingRow.tsx";
 
 type BlocklistRowProps = {
 	list: Blocklist;

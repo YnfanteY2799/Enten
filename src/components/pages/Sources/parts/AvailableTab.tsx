@@ -6,13 +6,14 @@ import {
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import Input from "@/components/ui/animated/form/input/index.tsx";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
-import { useLayout } from "@/components/providers/MainAppProvider/utils/useLayout.ts";
-import { isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { useLayout } from "@/utils/hooks/useLayout.ts";
+import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
+import EmptyNote from "@/components/ui/EmptyNote.tsx";
+import FormError from "@/components/ui/FormError.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode } from "react";
-import { ipcMessage } from "../utils/index.ts";
-import TabPlaceholder from "./TabPlaceholder.tsx";
+import Chip from "@/components/ui/Chip.tsx";
 
 type AvailableTabProps = {
 	repoCount: number;
@@ -81,17 +82,17 @@ export default function AvailableTab({ repoCount, onAddRepository, onInstalled }
 
 	if (repoCount === 0) {
 		return (
-			<TabPlaceholder>
+			<EmptyNote>
 				{t("sources.available.noRepos")}{" "}
 				<button type="button" className="font-medium text-foreground underline-offset-2 hover:underline" onClick={onAddRepository}>
 					{t("sources.available.addRepo")}
 				</button>
-			</TabPlaceholder>
+			</EmptyNote>
 		);
 	}
 
 	if (!isTauriRuntime()) {
-		return <TabPlaceholder>{t("sources.available.needsApp")}</TabPlaceholder>;
+		return <EmptyNote>{t("sources.available.needsApp")}</EmptyNote>;
 	}
 
 	return (
@@ -107,17 +108,11 @@ export default function AvailableTab({ repoCount, onAddRepository, onInstalled }
 					className="[&_input]:h-10"
 				/>
 			</div>
-			{error && (
-				<p role="alert" className="mb-3 text-[13px] text-destructive">
-					{error}
-				</p>
-			)}
+			<FormError className="mb-3 text-[13px]">{error}</FormError>
 			{isLoading ? (
 				<p className="text-[13.5px] text-muted-foreground">{t("sources.available.loading")}</p>
 			) : filtered.length === 0 ? (
-				<p className="rounded-2xl border border-dashed border-border px-6 py-10 text-center text-[13.5px] text-muted-foreground">
-					{t("sources.available.empty")}
-				</p>
+				<EmptyNote>{t("sources.available.empty")}</EmptyNote>
 			) : (
 				<div className="space-y-6">
 					{updates.length > 0 && <PluginGroup title={t("sources.available.updates")} plugins={updates} busyId={busyId} action="update" onAction={install} />}
@@ -150,9 +145,13 @@ function PluginGroup({ title, plugins, busyId, action, onAction }: PluginGroupPr
 						<div className="min-w-0 flex-1">
 							<div className="flex flex-wrap items-center gap-2">
 								<span className="truncate text-[14.5px] font-semibold">{plugin.name}</span>
-								<span className="rounded-full px-2 py-0.5 text-[11px] text-muted-foreground ring-1 ring-border/80">{plugin.type}</span>
+								<Chip tone="outline" className="font-normal">
+									{plugin.type}
+								</Chip>
 								{plugin.nsfw && (
-									<span className="rounded-full px-2 py-0.5 text-[11px] text-amber-700 ring-1 ring-amber-500/30 dark:text-amber-400">18+</span>
+									<Chip tone="warning" className="font-normal">
+										18+
+									</Chip>
 								)}
 							</div>
 							<p className="mt-1 truncate text-[12.5px] text-muted-foreground">

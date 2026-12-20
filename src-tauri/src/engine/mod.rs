@@ -216,6 +216,22 @@ impl Backend {
         }
     }
 
+    async fn close_if_adapter_lost(&self) -> bool {
+        match self {
+            Backend::Live(b) => b.close_if_adapter_lost().await,
+            #[cfg(test)]
+            Backend::Mock(_) => false,
+        }
+    }
+
+    fn adapter_changed(&self) -> bool {
+        match self {
+            Backend::Live(b) => b.adapter_changed(),
+            #[cfg(test)]
+            Backend::Mock(_) => false,
+        }
+    }
+
     async fn apply_listen(
         &self,
         downloads: &Downloads,

@@ -1,3 +1,5 @@
+import { readUiPrefs, writeUiPrefs } from "@/utils/uiPrefs.ts";
+
 /**
  * Enten app palettes (`html[data-palette]`). The FOUC boot script in
  * `index.html` reads the same list from `localStorage` key `enten.ui`.
@@ -57,33 +59,16 @@ export const PALETTE_LABELS: Record<EntenPalette, { en: string; ja: string }> = 
 	"tokyo-jazz-night": { en: "Tokyo Jazz Night", ja: "東京夜ジャズ" },
 };
 
-const UI_KEY = "enten.ui";
-
 export function readAppPalette(): EntenPalette {
 	if (typeof document !== "undefined") {
 		const live = document.documentElement.dataset.palette;
 		if (live && isEntenPalette(live)) return live;
 	}
-	if (typeof localStorage === "undefined") return "shu";
-	try {
-		const raw = localStorage.getItem(UI_KEY);
-		if (!raw) return "shu";
-		const parsed = JSON.parse(raw) as { palette?: string };
-		return parsed.palette && isEntenPalette(parsed.palette) ? parsed.palette : "shu";
-	} catch {
-		return "shu";
-	}
+	const saved = readUiPrefs().palette;
+	return saved && isEntenPalette(saved) ? saved : "shu";
 }
 
 export function writeAppPalette(palette: EntenPalette): void {
 	if (typeof document !== "undefined") document.documentElement.dataset.palette = palette;
-	if (typeof localStorage === "undefined") return;
-
-	try {
-		const raw = localStorage.getItem(UI_KEY);
-		const prev = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
-		localStorage.setItem(UI_KEY, JSON.stringify({ ...prev, palette }));
-	} catch {
-		/* ignore quota / private mode */
-	}
+	writeUiPrefs({ palette });
 }

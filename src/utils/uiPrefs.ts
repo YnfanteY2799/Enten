@@ -1,8 +1,10 @@
-import { settingsGet, settingsSet, type SafetyLevel, type SafetyPrefs, type SettingsSnapshot } from "@/api/Settings/index.ts";
+import { settingsGet, settingsSet, type SettingsSnapshot } from "@/api/Settings/index.ts";
+import { isTauriRuntime } from "./functions/helpers";
 
 import type { ScenePreference } from "@/components/ui/animated/backgrounds/seasonal/utils/types.ts";
-import type { Hemisphere, Mode } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Hemisphere, Mode } from "@/types/common.ts";
 import type { EntenPalette } from "@/utils/consts/palettes.ts";
+import type { LocalePreference } from "@/utils/i18n/types.ts";
 import type { Theme } from "@/types/index.ts";
 
 export const UI_STORAGE_KEY = "enten.ui";
@@ -26,11 +28,10 @@ export type UiPrefs = {
 	accessibility?: AccessibilityPrefs;
 	/** Sidebar parents whose child rows are open. */
 	navOpen?: Array<string>;
+	locale?: LocalePreference;
+	/** Written once Setup is finished; Splash and Home read it. */
+	setupDone?: boolean;
 };
-
-function isTauriRuntime(): boolean {
-	return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-}
 
 export function readUiPrefs(): UiPrefs {
 	if (typeof localStorage === "undefined") return {};
@@ -67,6 +68,21 @@ export function syncSettingsPatch(patch: Record<string, unknown>): void {
 	void saveSettingsPatch(patch);
 }
 
+/** The live mode from `html[data-mode]`, else the saved one. */
+export function readMode(): Mode {
+	if (typeof document !== "undefined") {
+		const live = document.documentElement.dataset.mode;
+		if (live === "manga" || live === "anime") return live;
+	}
+	return readUiPrefs().mode === "manga" ? "manga" : "anime";
+}
+
+export function writeMode(mode: Mode): void {
+	if (typeof document !== "undefined") document.documentElement.dataset.mode = mode;
+	writeUiPrefs({ mode });
+	syncSettingsPatch({ mode });
+}
+
 function clampTextScale(value: number | undefined): number {
 	if (value === undefined || Number.isNaN(value)) return 1;
 	return Math.min(1.6, Math.max(0.85, value));
@@ -100,5 +116,48 @@ export async function fetchSettings(): Promise<SettingsSnapshot | null> {
 	}
 }
 
+/**
+ * UI gate for Splash / Home. `enten.ui.setupDone` is the source of truth so
+ * Splash and HomeRoute never disagree (Tauri-only true + local false used to loop).
+ */
+export function readSetupDone(): boolean {
+	return readUiPrefs().setupDone === true;
+}
+
+/** Persist to `enten.ui` and Rust settings together. */
+export function writeSetupDone(done: boolean): void {
+	writeUiPrefs({ setupDone: done });
+	syncSettingsPatch({ setupDone: done });
+}
+
+/**
+ * If localStorage never recorded `setupDone`, copy it from Tauri once.
+ * An explicit local `false` (dev reset) wins and is also pushed to settings.
+ */
+export async function hydrateSetupDone(): Promise<void> {
+	const bag = readUiPrefs();
+	const hasLocal = "setupDone" in bag;
+
+	try {
+		const settings = await settingsGet();
+		if (!hasLocal) {
+			writeSetupDone(settings.setupDone === true);
+			return;
+		}
+		if (bag.setupDone === false && settings.setupDone === true) {
+			// Dev reset: keep local false and realign the backend so Splash/Home stay in sync.
+			syncSettingsPatch({ setupDone: false });
+		}
+	} catch {
+		/* browser / no backend — localStorage alone is fine */
+	}
+}
+
+/** Next route after Splash: Home only when setup is finished. */
+export async function resolvePostSplashRoute(): Promise<"/Setup" | "/"> {
+	await hydrateSetupDone();
+	return readSetupDone() ? "/" : "/Setup";
+}
+
 // Re-Exports
-export type { SafetyLevel, SafetyPrefs, SettingsSnapshot };
+export type { SettingsSnapshot };

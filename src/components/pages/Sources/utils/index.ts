@@ -1,9 +1,6 @@
-import type { Source } from "@/api/Sources/index.ts";
+import type { Source, SourceHealthState } from "@/api/Sources/index.ts";
 
 // Types
-
-/** Health as the Rust engine reports it (`Health` in `src-tauri/src/sources/types.rs`). */
-export type SourceHealthState = "ok" | "slow" | "failing";
 
 /** What a dot says: the health, or `off` when the user rested the source. */
 export type SourceTone = SourceHealthState | "off";
@@ -137,25 +134,6 @@ export function sortInstalled(sources: ReadonlyArray<Source>, sort: InstalledSor
 		default:
 			return next.sort((a, b) => a.priority - b.priority);
 	}
-}
-
-/** Best-effort text from a rejected `invoke`. */
-export function ipcMessage(cause: unknown, fallback: string): string {
-	if (typeof cause === "string" && cause) return cause;
-	if (cause && typeof cause === "object" && "message" in cause) {
-		const message = (cause as { message?: unknown }).message;
-		if (typeof message === "string" && message) return message;
-	}
-	if (cause instanceof Error && cause.message) return cause.message;
-	return fallback;
-}
-
-export function ipcCode(cause: unknown): string | null {
-	if (cause && typeof cause === "object" && "code" in cause) {
-		const code = (cause as { code?: unknown }).code;
-		if (typeof code === "string") return code;
-	}
-	return null;
 }
 
 export function readSearchAsks(settings: unknown): SearchAsks {

@@ -1,4 +1,4 @@
-import { scheduleNow, type ScheduleNow } from "./schedule.ts";
+import { scheduleNow, type ScheduleNow } from "@/utils/functions/schedule.ts";
 import { useSessionStore } from "@/stores/sessionStore.ts";
 import { useEffect, useState } from "react";
 

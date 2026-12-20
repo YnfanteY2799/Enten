@@ -1,11 +1,10 @@
 import { desktopRegisterShortcuts, desktopStatus } from "@/api/Desktop/index.ts";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
-import { useSettingsSlice } from "../utils/netSettings.ts";
-import SettingGroupTitle from "./SettingGroupTitle.tsx";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
+import SettingGroupTitle from "@/components/ui/settings/SettingGroupTitle.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import SettingRow from "./SettingRow.tsx";
+import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
 
 /**
  * Settings → General → Global shortcuts (F107). Conflicts surface as a hint under the switch.
@@ -64,14 +63,13 @@ export default function ShortcutsGroup(): ReactNode {
 	return (
 		<>
 			<SettingGroupTitle>{t("settings.general.group.shortcuts")}</SettingGroupTitle>
-			<SettingRow title={t("settings.general.shortcuts")} hint={conflict || t("settings.general.shortcutsHint", { show: "Ctrl+Alt+E", pause: "Ctrl+Alt+P" })}>
-				<Switch
-					disabled={!ready}
-					checked={desktop.shortcuts.enabled}
-					ariaLabel={t("settings.general.shortcuts")}
-					onCheckedChange={(next): void => apply(next)}
-				/>
-			</SettingRow>
+			<SwitchRow
+				title={t("settings.general.shortcuts")}
+				hint={conflict || t("settings.general.shortcutsHint", { show: "Ctrl+Alt+E", pause: "Ctrl+Alt+P" })}
+				disabled={!ready}
+				checked={desktop.shortcuts.enabled}
+				onChange={(next): void => apply(next)}
+			/>
 		</>
 	);
 }

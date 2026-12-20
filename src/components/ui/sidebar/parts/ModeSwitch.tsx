@@ -1,4 +1,5 @@
-import { FOCUS_RING, MODE_BLOB, MODE_BTN, MODE_GOO, MODE_TRACK, tapProp } from "../utils/chrome.ts";
+import { MODE_BLOB, MODE_BTN, MODE_GOO, MODE_TRACK, tapProp } from "../utils/chrome.ts";
+import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useCallback, useId, useSyncExternalStore, type ReactNode } from "react";
 import { BookOpenTextIcon, TelevisionSimpleIcon } from "@phosphor-icons/react";
 import { useOptionalCollapseMotion } from "../utils/useCollapseMotion.ts";
@@ -9,7 +10,7 @@ import { m, useReducedMotion } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
 import GooFilter from "./GooFilter.tsx";
 
-import type { Mode } from "../utils/utils.ts";
+import type { Mode } from "@/types/common.ts";
 
 type ModeSwitchProps = {
 	mode: Mode;

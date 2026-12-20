@@ -1,4 +1,4 @@
-import type { SidebarItemDef } from "./utils.ts";
+import type { SidebarItemDef } from "@/types/nav.ts";
 
 /**
  * Child row geometry (px). The group's open height and the tree connector both derive from it.

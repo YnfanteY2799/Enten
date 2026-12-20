@@ -5,7 +5,7 @@ import SidebarChildItem from "./SidebarChildItem.tsx";
 import SidebarNavTree from "./SidebarNavTree.tsx";
 
 import type { KeyboardEvent, ReactNode } from "react";
-import type { SidebarChildDef } from "../utils/utils.ts";
+import type { SidebarChildDef } from "@/types/nav.ts";
 
 type SidebarChildGroupProps = {
 	parentId: string;

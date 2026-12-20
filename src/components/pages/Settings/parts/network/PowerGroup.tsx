@@ -1,10 +1,9 @@
-import { useSettingsSlice, type PowerAction } from "../../utils/netSettings.ts";
-import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
-import Switch from "@/components/ui/animated/form/switch/index.tsx";
-import SettingGroupTitle from "../SettingGroupTitle.tsx";
+import { useSettingsSlice, type PowerAction } from "@/stores/settingsStore.ts";
+import SettingGroupTitle from "@/components/ui/settings/SettingGroupTitle.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import NumberStepper from "../NumberStepper.tsx";
-import SettingRow from "../SettingRow.tsx";
+import SegmentedRow from "@/components/ui/settings/SegmentedRow.tsx";
+import StepperRow from "@/components/ui/settings/StepperRow.tsx";
+import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
 
 import type { ReactNode } from "react";
 
@@ -36,47 +35,43 @@ export default function PowerGroup(): ReactNode {
 		<>
 			<SettingGroupTitle>{t("settings.network.group.power")}</SettingGroupTitle>
 
-			<SettingRow title={t("settings.network.power.onBattery")} hint={t("settings.network.power.onBatteryHint")}>
-				<Segmented
-					aria-label={t("settings.network.power.onBattery")}
-					value={power.onBattery}
-					disabled={!ready}
-					onValueChange={(next): void => patch({ onBattery: next })}
-					options={ACTION_OPTIONS.map(({ value, labelKey }) => ({ value, label: t(labelKey) }))}
-				/>
-			</SettingRow>
+			<SegmentedRow
+				title={t("settings.network.power.onBattery")}
+				hint={t("settings.network.power.onBatteryHint")}
+				value={power.onBattery}
+				disabled={!ready}
+				onChange={(next): void => patch({ onBattery: next })}
+				options={ACTION_OPTIONS.map(({ value, labelKey }) => ({ value, label: t(labelKey) }))}
+			/>
 
-			<SettingRow title={t("settings.network.power.onMetered")} hint={t("settings.network.power.onMeteredHint")}>
-				<Segmented
-					disabled={!ready}
-					value={power.onMetered}
-					aria-label={t("settings.network.power.onMetered")}
-					onValueChange={(next): void => patch({ onMetered: next })}
-					options={ACTION_OPTIONS.map(({ value, labelKey }) => ({ value, label: t(labelKey) }))}
-				/>
-			</SettingRow>
+			<SegmentedRow
+				title={t("settings.network.power.onMetered")}
+				hint={t("settings.network.power.onMeteredHint")}
+				disabled={!ready}
+				value={power.onMetered}
+				onChange={(next): void => patch({ onMetered: next })}
+				options={ACTION_OPTIONS.map(({ value, labelKey }) => ({ value, label: t(labelKey) }))}
+			/>
 
-			<SettingRow title={t("settings.network.power.throttlePct")} hint={t("settings.network.power.throttlePctHint")}>
-				<NumberStepper
-					unit="%"
-					min={5}
-					max={90}
-					step={5}
-					value={power.throttlePct}
-					disabled={!ready || !throttling}
-					ariaLabel={t("settings.network.power.throttlePct")}
-					onChange={(throttlePct): void => patch({ throttlePct })}
-				/>
-			</SettingRow>
+			<StepperRow
+				title={t("settings.network.power.throttlePct")}
+				hint={t("settings.network.power.throttlePctHint")}
+				unit="%"
+				min={5}
+				max={90}
+				step={5}
+				value={power.throttlePct}
+				disabled={!ready || !throttling}
+				onChange={(throttlePct): void => patch({ throttlePct })}
+			/>
 
-			<SettingRow title={t("settings.network.power.resumeOnPower")} hint={t("settings.network.power.resumeOnPowerHint")}>
-				<Switch
-					disabled={!ready}
-					checked={power.resumeOnPower}
-					ariaLabel={t("settings.network.power.resumeOnPower")}
-					onCheckedChange={(next): void => patch({ resumeOnPower: next })}
-				/>
-			</SettingRow>
+			<SwitchRow
+				title={t("settings.network.power.resumeOnPower")}
+				hint={t("settings.network.power.resumeOnPowerHint")}
+				disabled={!ready}
+				checked={power.resumeOnPower}
+				onChange={(next): void => patch({ resumeOnPower: next })}
+			/>
 		</>
 	);
 }

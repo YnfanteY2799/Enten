@@ -1,5 +1,5 @@
 import EntenIcon from "@/components/ui/animated/Icons/Brand/EntenIcon.tsx";
-import { EASE_OUT } from "@/components/ui/sidebar/utils/motion.ts";
+import { EASE_OUT_STRONG } from "@/utils/consts/ease.ts";
 import { AnimatePresence, m, type Variants } from "motion/react";
 import { WarningCircleIcon } from "@phosphor-icons/react";
 
@@ -41,7 +41,7 @@ export default function LockMark({ markRef, reduce, errored, enter }: LockMarkPr
 				{/* Keep Enten mounted under the error glyph so a success click isn't blocked by a remounted intro. */}
 				<m.div
 					aria-hidden
-					transition={{ duration: 0.18, ease: EASE_OUT }}
+					transition={{ duration: 0.18, ease: EASE_OUT_STRONG }}
 					animate={{ opacity: errored ? 0 : 1, scale: errored ? 0.92 : 1 }}
 					className="pointer-events-none absolute inset-0 grid place-items-center"
 				>
@@ -63,8 +63,8 @@ export default function LockMark({ markRef, reduce, errored, enter }: LockMarkPr
 							key="error"
 							className="relative z-1 grid size-full place-items-center text-red-400"
 							initial={reduce ? false : { opacity: 0, scale: 0.72, filter: "blur(4px)" }}
-							animate={{ opacity: 1, scale: 1, filter: "blur(0px)", transition: { duration: 0.22, ease: EASE_OUT } }}
-							exit={reduce ? undefined : { opacity: 0, scale: 0.85, filter: "blur(4px)", transition: { duration: 0.14, ease: EASE_OUT } }}
+							animate={{ opacity: 1, scale: 1, filter: "blur(0px)", transition: { duration: 0.22, ease: EASE_OUT_STRONG } }}
+							exit={reduce ? undefined : { opacity: 0, scale: 0.85, filter: "blur(4px)", transition: { duration: 0.14, ease: EASE_OUT_STRONG } }}
 						>
 							<WarningCircleIcon className="size-16" weight="duotone" aria-hidden />
 						</m.span>

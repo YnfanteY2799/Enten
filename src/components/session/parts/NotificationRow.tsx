@@ -1,4 +1,4 @@
-import { FOCUS_RING } from "@/components/ui/sidebar/utils/chrome.ts";
+import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import {
 	ArrowsClockwiseIcon,
@@ -10,7 +10,7 @@ import {
 	WarningIcon,
 } from "@phosphor-icons/react";
 
-import type { NoticeKind, SidebarNotice } from "@/components/ui/sidebar/utils/utils.ts";
+import type { NoticeKind, SidebarNotice } from "@/types/common.ts";
 import type { Icon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 

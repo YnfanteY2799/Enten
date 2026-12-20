@@ -1,4 +1,6 @@
-import type { Transfer } from "./utils.ts";
+import { formatDuration } from "@/utils/functions/helpers.ts";
+
+import type { Transfer } from "@/types/common.ts";
 
 const TITLE_SPLIT = /\s+[—–-]\s+/;
 const SIZE_TOKEN = "([\\d.]+\\s*[KMGT]B)";
@@ -26,17 +28,6 @@ function parseMb(token: string): number | undefined {
 function parseProgressLabel(label: string): { doneMb?: number; totalMb?: number } {
 	const match = label.match(PROGRESS_LABEL);
 	return !match ? {} : { doneMb: parseMb(match[1]), totalMb: parseMb(match[2]) };
-}
-
-function formatDuration(seconds: number): string {
-	const total = Math.max(0, Math.round(seconds));
-	const hours = Math.floor(total / 3600);
-	const minutes = Math.floor((total % 3600) / 60);
-	const secs = total % 60;
-
-	if (hours > 0) return `${String(hours)}h ${String(minutes)}m`;
-	if (minutes > 0) return `${String(minutes)}m ${String(secs)}s`;
-	return `${String(secs)}s`;
 }
 
 /** Remaining size / speed, when both can be read from the transfer. */

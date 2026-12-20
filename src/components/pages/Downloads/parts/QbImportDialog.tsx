@@ -1,14 +1,14 @@
 import { qbDetect, qbImport, qbScan, type QbImportEvent, type QbImportResult, type QbItem, type QbState } from "@/api/Qbittorrent/index.ts";
-import Button from "@/components/ui/animated/form/button/index.tsx";
-import Checkbox from "@/components/ui/animated/form/checkbox/index.tsx";
-import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { Close, Content, Description, Dialog, Footer, Header, Title } from "@/components/ui/animated/overlay/dialog/index.tsx";
-import SettingRow from "@/components/pages/Settings/parts/SettingRow.tsx";
-import { formatSizeBytes } from "@/components/pages/Downloads/utils/index.ts";
-import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
+import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
+import Checkbox from "@/components/ui/animated/form/checkbox/index.tsx";
+import Button from "@/components/ui/animated/form/button/index.tsx";
+import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
+import { formatSizeBytes } from "@/utils/functions/helpers.ts";
+import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
+import FormError from "@/components/ui/FormError.tsx";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
 type Phase = "loading" | "absent" | "list" | "importing" | "result";
 
@@ -234,9 +234,13 @@ export default function QbImportDialog({ open, knownHashes, onOpenChange, onImpo
 								);
 							})}
 						</ul>
-						<SettingRow title={t("downloads.qb.keepSeeding")} hint={t("downloads.qb.keepSeedingHint")}>
-							<Switch checked={keepSeeding} disabled={busy} ariaLabel={t("downloads.qb.keepSeeding")} onCheckedChange={setKeepSeeding} />
-						</SettingRow>
+						<SwitchRow
+							title={t("downloads.qb.keepSeeding")}
+							hint={t("downloads.qb.keepSeedingHint")}
+							checked={keepSeeding}
+							disabled={busy}
+							onChange={setKeepSeeding}
+						/>
 						{phase === "importing" && progress && (
 							<div>
 								<div className="h-1.5 overflow-hidden rounded-full bg-muted">
@@ -265,11 +269,7 @@ export default function QbImportDialog({ open, knownHashes, onOpenChange, onImpo
 						)}
 					</div>
 				)}
-				{error && phase !== "absent" && (
-					<p role="alert" className="text-[12.5px] text-destructive">
-						{error}
-					</p>
-				)}
+				{phase !== "absent" && <FormError>{error}</FormError>}
 				<Footer className="items-center justify-between gap-3">
 					<Close
 						render={

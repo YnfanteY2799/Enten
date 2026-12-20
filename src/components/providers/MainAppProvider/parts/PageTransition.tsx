@@ -2,7 +2,7 @@ import { MOTION_EASE_EXIT, MOTION_EASE_SMOOTH, REDUCED_FADE_ENTER, REDUCED_FADE_
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { Suspense, useEffect, useRef, type ReactNode } from "react";
 import { useLocation, useOutlet } from "react-router";
-import { idFromPath } from "../utils/layoutMode.ts";
+import { idFromPath } from "@/utils/functions/helpers.ts";
 
 import type { Transition, Variants } from "motion/react";
 

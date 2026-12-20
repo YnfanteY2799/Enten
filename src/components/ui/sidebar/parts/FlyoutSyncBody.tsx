@@ -1,11 +1,11 @@
+import { FLYOUT_CHIP } from "../utils/flyoutMeta.ts";
 import FlyoutEmpty from "./FlyoutEmpty.tsx";
 import FlyoutRow from "./FlyoutRow.tsx";
 
-import type { SidebarData } from "../utils/utils.ts";
+import type { SidebarData } from "@/types/nav.ts";
 import type { ReactNode } from "react";
 
 const PLURAL = new Intl.PluralRules("en");
-const CHIP = "inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-foreground/[0.04] px-2 py-0.5 text-[11.5px] font-medium";
 
 /** Connected trackers and conflict count for the sync flyout. */
 export default function FlyoutSyncBody({ data }: { data: SidebarData }): ReactNode {
@@ -18,7 +18,7 @@ export default function FlyoutSyncBody({ data }: { data: SidebarData }): ReactNo
 		<div className="flex flex-col gap-2 px-1 py-0.5">
 			<ul className="flex flex-wrap gap-1.5">
 				{connected.map((tracker, i) => (
-					<FlyoutRow key={tracker} index={i} className={CHIP}>
+					<FlyoutRow key={tracker} index={i} className={FLYOUT_CHIP}>
 						<span className="size-1.5 rounded-full bg-emerald-500" />
 						{tracker}
 					</FlyoutRow>

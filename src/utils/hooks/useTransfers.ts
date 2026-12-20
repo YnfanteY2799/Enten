@@ -1,7 +1,7 @@
 import { startTransfersSync, toTransfers, useTransfersStore } from "@/stores/transfersStore.ts";
 import { useEffect, useMemo } from "react";
 
-import type { SidebarData } from "@/components/ui/sidebar/utils/utils.ts";
+import type { SidebarData } from "@/types/nav.ts";
 
 /**
  * Placeholder rail-preview data for the shell (following, library, sources, sync).

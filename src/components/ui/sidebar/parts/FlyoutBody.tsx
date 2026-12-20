@@ -1,7 +1,7 @@
 import { slotBody } from "../utils/slotCache.ts";
 import { Suspense, type ReactNode } from "react";
 
-import type { FlyoutSlot, SidebarData, SidebarItemDef } from "../utils/utils.ts";
+import type { FlyoutSlot, SidebarData, SidebarItemDef } from "@/types/nav.ts";
 
 type FlyoutBodyProps = { slot: FlyoutSlot; item: SidebarItemDef; data: SidebarData };
 

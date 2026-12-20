@@ -1,17 +1,15 @@
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import PinPad from "@/components/session/parts/PinPad.tsx";
 import { lockOsVerify, lockSetPin } from "@/api/Lock/index.ts";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
-import { useRef, useState, type ReactNode } from "react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { useState, type ReactNode } from "react";
+import NewPinPad from "./NewPinPad.tsx";
 
 type ForgotPinPanelProps = {
 	onBack: () => void;
 	/** Called after a new PIN is stored (session is unlocked). */
 	onDone: () => void;
 };
-
-type Step = "info" | "enter" | "confirm";
 
 /**
  * Honest Forgot PIN recovery: OS verify → new PIN, or delete `lock.json` when the OS cannot confirm.
@@ -24,12 +22,8 @@ type Step = "info" | "enter" | "confirm";
  * ```
  */
 export default function ForgotPinPanel({ onBack, onDone }: ForgotPinPanelProps): ReactNode {
-	// Refs
-	const pendingRef = useRef<string>("");
-
 	// State
-	const [step, setStep] = useState<Step>("info");
-	const [padKey, setPadKey] = useState<number>(0);
+	const [verified, setVerified] = useState<boolean>(false);
 	const [osBusy, setOsBusy] = useState<boolean>(false);
 	const [osFailed, setOsFailed] = useState<boolean>(false);
 	const [osReason, setOsReason] = useState<string>("");
@@ -49,9 +43,7 @@ export default function ForgotPinPanel({ onBack, onDone }: ForgotPinPanelProps):
 		try {
 			const result = await lockOsVerify();
 			if (result.ok) {
-				pendingRef.current = "";
-				setPadKey((key) => key + 1);
-				setStep("enter");
+				setVerified(true);
 			} else {
 				setOsFailed(true);
 				setOsReason(result.reason ?? "");
@@ -63,22 +55,7 @@ export default function ForgotPinPanel({ onBack, onDone }: ForgotPinPanelProps):
 		}
 	}
 
-	async function onEnter(pin: string): Promise<boolean> {
-		pendingRef.current = pin;
-		setPadKey((key) => key + 1);
-		setStep("confirm");
-		return true;
-	}
-
-	async function onConfirm(pin: string): Promise<boolean> {
-		if (pin !== pendingRef.current) {
-			window.setTimeout((): void => {
-				pendingRef.current = "";
-				setPadKey((key) => key + 1);
-				setStep("enter");
-			}, 700);
-			return false;
-		}
+	async function savePin(pin: string): Promise<boolean> {
 		if (!isTauriRuntime()) {
 			onDone();
 			return true;
@@ -92,15 +69,14 @@ export default function ForgotPinPanel({ onBack, onDone }: ForgotPinPanelProps):
 		}
 	}
 
-	if (step === "enter" || step === "confirm") {
+	if (verified) {
 		return (
 			<div className="flex w-full flex-col items-center gap-3">
-				<PinPad
-					key={padKey}
-					label={step === "enter" ? t("session.lock.forgotNew") : t("session.lock.forgotConfirm")}
-					hint={step === "enter" ? t("session.lock.hint") : t("session.lock.forgotConfirmHint")}
+				<NewPinPad
+					onMatch={savePin}
 					wrongLabel={t("session.lock.wrong")}
-					onDone={step === "enter" ? onEnter : onConfirm}
+					enter={{ label: t("session.lock.forgotNew"), hint: t("session.lock.hint") }}
+					confirm={{ label: t("session.lock.forgotConfirm"), hint: t("session.lock.forgotConfirmHint") }}
 				/>
 				<button type="button" className="text-[12.5px] text-muted-foreground underline-offset-2 hover:underline" onClick={onBack}>
 					{t("session.lock.forgotBack")}

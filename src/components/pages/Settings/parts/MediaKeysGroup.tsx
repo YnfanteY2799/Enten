@@ -1,8 +1,7 @@
-import Switch from "@/components/ui/animated/form/switch/index.tsx";
-import { useSettingsSlice } from "../utils/netSettings.ts";
-import SettingGroupTitle from "./SettingGroupTitle.tsx";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
+import SettingGroupTitle from "@/components/ui/settings/SettingGroupTitle.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import SettingRow from "./SettingRow.tsx";
+import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
 
 import type { ReactNode } from "react";
 
@@ -33,23 +32,21 @@ export default function MediaKeysGroup(): ReactNode {
 		<>
 			<SettingGroupTitle>{t("settings.playback.group.mediaKeys")}</SettingGroupTitle>
 
-			<SettingRow title={t("settings.playback.mediaKeys")} hint={t("settings.playback.mediaKeysHint")}>
-				<Switch
-					disabled={!ready}
-					checked={controls.enabled}
-					ariaLabel={t("settings.playback.mediaKeys")}
-					onCheckedChange={(next): void => patch({ enabled: next })}
-				/>
-			</SettingRow>
+			<SwitchRow
+				title={t("settings.playback.mediaKeys")}
+				hint={t("settings.playback.mediaKeysHint")}
+				disabled={!ready}
+				checked={controls.enabled}
+				onChange={(next): void => patch({ enabled: next })}
+			/>
 
-			<SettingRow title={t("settings.playback.showTitles")} hint={t("settings.playback.showTitlesHint")}>
-				<Switch
-					disabled={!ready || !controls.enabled}
-					checked={controls.enabled && controls.showTitles}
-					ariaLabel={t("settings.playback.showTitles")}
-					onCheckedChange={(next): void => patch({ showTitles: next })}
-				/>
-			</SettingRow>
+			<SwitchRow
+				title={t("settings.playback.showTitles")}
+				hint={t("settings.playback.showTitlesHint")}
+				disabled={!ready || !controls.enabled}
+				checked={controls.enabled && controls.showTitles}
+				onChange={(next): void => patch({ showTitles: next })}
+			/>
 
 			<div className="my-3 rounded-[12px] border border-border/60 bg-background/40 px-3.5 py-3">
 				<p className="mb-1.5 text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">{t("settings.playback.mediaKeys.previewLabel")}</p>

@@ -7,8 +7,8 @@ import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 
-import SettingGroupTitle from "../SettingGroupTitle.tsx";
-import SettingRow from "../SettingRow.tsx";
+import SettingGroupTitle from "@/components/ui/settings/SettingGroupTitle.tsx";
+import SettingRow from "@/components/ui/settings/SettingRow.tsx";
 
 const CHECK_TIMEOUT_MS = 12_000;
 

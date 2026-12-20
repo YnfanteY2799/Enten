@@ -12,7 +12,7 @@ export type KoiPaletteLook = {
 	/** Source palette id, the same string as `html[data-palette]`. */
 	palette: KoiPaletteId;
 	/** Body, back to flank. */
-	base: ReadonlyArray<string>;
+	base: readonly [back: string, flank?: string];
 	/** Main patches along the back. */
 	hi: string;
 	/** Second colour: small ink spots, or the mirrored cheek and flank pair on a net-scaled koi. */

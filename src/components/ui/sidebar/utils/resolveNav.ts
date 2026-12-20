@@ -1,4 +1,4 @@
-import type { NavBadgeSource, NavItemDef, SidebarData, SidebarItemDef } from "./utils.ts";
+import type { NavBadgeSource, NavItemDef, SidebarData, SidebarItemDef } from "@/types/nav.ts";
 import type { ReactNode } from "react";
 
 function resolveBadge(badge: NavBadgeSource | undefined, data: SidebarData): ReactNode {

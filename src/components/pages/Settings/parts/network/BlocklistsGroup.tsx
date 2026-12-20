@@ -1,14 +1,15 @@
 import { blocklistAdd, blocklistList, blocklistRefresh, blocklistRemove, blocklistStats, blocklistToggle } from "@/api/Network/index.ts";
-import { ipcErrorMessage, useSettingsSlice, type Blocklist, type BlocklistStats } from "../../utils/netSettings.ts";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
+import type { Blocklist, BlocklistStats } from "@/api/Network/index.ts";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import SettingGroupTitle from "../SettingGroupTitle.tsx";
+import SettingGroupTitle from "@/components/ui/settings/SettingGroupTitle.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { FIELD_CLASS } from "../../utils/index.ts";
-import { cn } from "@/utils/functions/helpers.ts";
+import { FIELD_CLASS } from "@/utils/consts/classes.ts";
+import { cn, ipcMessage } from "@/utils/functions/helpers.ts";
 import BlocklistRow from "./BlocklistRow.tsx";
-import SettingRow from "../SettingRow.tsx";
+import SettingRow from "@/components/ui/settings/SettingRow.tsx";
+import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
 
 const NO_STATS: BlocklistStats = { ranges: 0, blockedSession: 0 };
 
@@ -53,7 +54,7 @@ export default function BlocklistsGroup(): ReactNode {
 		try {
 			await action();
 		} catch (failure) {
-			setError(ipcErrorMessage(failure) || t("settings.network.blocklists.error"));
+			setError(ipcMessage(failure, t("settings.network.blocklists.error")));
 		}
 		await reload();
 		setBusy(false);
@@ -77,14 +78,13 @@ export default function BlocklistsGroup(): ReactNode {
 		<>
 			<SettingGroupTitle>{t("settings.network.group.blocklists")}</SettingGroupTitle>
 
-			<SettingRow title={t("settings.network.blocklists.enabled")} hint={t("settings.network.blocklists.enabledHint")}>
-				<Switch
-					disabled={!ready}
-					checked={prefs.enabled}
-					ariaLabel={t("settings.network.blocklists.enabled")}
-					onCheckedChange={(next): void => patch({ enabled: next })}
-				/>
-			</SettingRow>
+			<SwitchRow
+				title={t("settings.network.blocklists.enabled")}
+				hint={t("settings.network.blocklists.enabledHint")}
+				disabled={!ready}
+				checked={prefs.enabled}
+				onChange={(next): void => patch({ enabled: next })}
+			/>
 
 			<SettingRow
 				title={t("settings.network.blocklists.stats")}

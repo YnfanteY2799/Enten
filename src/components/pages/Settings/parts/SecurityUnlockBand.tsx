@@ -1,4 +1,3 @@
-import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -6,7 +5,8 @@ import { LockKeyIcon } from "@phosphor-icons/react";
 import { lockOsVerify } from "@/api/Lock/index.ts";
 import { useState, type ReactNode } from "react";
 import SecurityBand from "./SecurityBand.tsx";
-import SettingRow from "./SettingRow.tsx";
+import SettingRow from "@/components/ui/settings/SettingRow.tsx";
+import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
 
 import type { LockFlags } from "../utils/securitySettings.ts";
 
@@ -63,17 +63,16 @@ export default function SecurityUnlockBand({ ready, enabled, flags, lockBusy, on
 
 	return (
 		<SecurityBand title={t("settings.security.groupUnlock")} mark="開">
-			<SettingRow title={t("settings.security.passkey")} hint={t("settings.security.passkeyHint")}>
-				<Switch
-					disabled={!ready || !enabled}
-					checked={enabled && flags.passkey}
-					ariaLabel={t("settings.security.passkey")}
-					onCheckedChange={(next): void => {
-						setHelloResult(null);
-						onPasskey(next);
-					}}
-				/>
-			</SettingRow>
+			<SwitchRow
+				title={t("settings.security.passkey")}
+				hint={t("settings.security.passkeyHint")}
+				disabled={!ready || !enabled}
+				checked={enabled && flags.passkey}
+				onChange={(next): void => {
+					setHelloResult(null);
+					onPasskey(next);
+				}}
+			/>
 			{enabled ? (
 				<>
 					{flags.passkey && (

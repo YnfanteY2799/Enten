@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { queryOptions } from "@tanstack/react-query";
 
-import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Mode } from "@/types/common.ts";
 
 export type SourcesTestResult = {
 	ok: boolean;
@@ -130,10 +130,13 @@ export type ImportApplyResult = { added: number; updated: number; skipped: numbe
 
 export type SourcesFeedType = "rss" | "torznab";
 
+/** Health as the Rust engine reports it (`Health` in `src-tauri/src/sources/types.rs`). */
+export type SourceHealthState = "ok" | "slow" | "failing";
+
 export type Source = {
 	type: "rss" | "torznab" | "json" | "html" | "wasm";
 	settings: Record<string, unknown>;
-	health: "ok" | "slow" | "failing";
+	health: SourceHealthState;
 	mode: "anime" | "manga" | "both";
 	version: string | null;
 	repoUrl: string | null;

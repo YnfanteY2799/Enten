@@ -1,4 +1,4 @@
-import type { SidebarItemDef } from "../utils/utils.ts";
+import type { SidebarItemDef } from "@/types/nav.ts";
 import type { ReactNode } from "react";
 
 type SidebarItemIcon3dProps = { icon: NonNullable<SidebarItemDef["icon3d"]> };

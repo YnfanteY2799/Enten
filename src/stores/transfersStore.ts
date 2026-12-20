@@ -3,7 +3,7 @@ import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
 
-import type { Transfer } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Transfer } from "@/types/common.ts";
 
 /** Row of the 1 Hz `enten:torrent-stats` event (`TorrentStats`). */
 export type EngineStats = TorrentStats;

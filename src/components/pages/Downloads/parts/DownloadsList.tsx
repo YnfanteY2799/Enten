@@ -1,7 +1,7 @@
 import DownloadsRow from "./DownloadsRow.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
-import type { SafetyBadge } from "../utils/index.ts";
+import type { SafetyBadge } from "@/types/common.ts";
 import type { Torrent, TorrentStats } from "@/api/Torrents/index.ts";
 import type { ReactNode } from "react";
 

@@ -1,9 +1,8 @@
-import { EASE_OUT } from "@/components/ui/sidebar/utils/motion.ts";
-import { isTypingTarget } from "@/utils/functions/isTypingTarget.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
+import { isTypingTarget, cn } from "@/utils/functions/helpers.ts";
 import { useEffect, useEffectEvent, useState } from "react";
+import { EASE_OUT_STRONG } from "@/utils/consts/ease.ts";
 import { BackspaceIcon } from "@phosphor-icons/react";
-import { cn } from "@/utils/functions/helpers.ts";
 
 import type { ReactNode } from "react";
 
@@ -110,7 +109,7 @@ export default function PinPad({ label, hint, wrongLabel = "That's not it. Try a
 			<m.div
 				aria-live="polite"
 				className="mt-4 flex items-center justify-center gap-3.5"
-				transition={{ duration: 0.42, ease: EASE_OUT }}
+				transition={{ duration: 0.42, ease: EASE_OUT_STRONG }}
 				animate={wrong ? { x: reduce ? 0 : [0, -11, 10, -7, 5, -2, 0] } : complete && !reduce ? { scale: [1, 1.04, 1] } : { x: 0, scale: 1 }}
 				aria-label={`${String(filled)} of ${String(LENGTH)} digits`}
 			>
@@ -132,7 +131,7 @@ export default function PinPad({ label, hint, wrongLabel = "That's not it. Try a
 										aria-hidden
 										initial={reduce ? false : { scale: 0.35, opacity: 0 }}
 										animate={{ scale: 1, opacity: 1 }}
-										exit={reduce ? undefined : { scale: 0.45, opacity: 0, transition: { duration: 0.14, ease: EASE_OUT } }}
+										exit={reduce ? undefined : { scale: 0.45, opacity: 0, transition: { duration: 0.14, ease: EASE_OUT_STRONG } }}
 										transition={SPRING}
 										className={cn(
 											"absolute inset-0.5 rounded-full",
@@ -153,8 +152,8 @@ export default function PinPad({ label, hint, wrongLabel = "That's not it. Try a
 					<m.div
 						key={wrong ? "wrong" : (hint ?? "hint")}
 						initial={reduce ? false : { opacity: 0, y: 4 }}
-						animate={{ opacity: 1, y: 0, transition: { duration: 0.2, ease: EASE_OUT } }}
-						exit={reduce ? undefined : { opacity: 0, y: -3, transition: { duration: 0.12, ease: EASE_OUT } }}
+						animate={{ opacity: 1, y: 0, transition: { duration: 0.2, ease: EASE_OUT_STRONG } }}
+						exit={reduce ? undefined : { opacity: 0, y: -3, transition: { duration: 0.12, ease: EASE_OUT_STRONG } }}
 						className={wrong ? "text-red-700 dark:text-red-300" : "text-muted-foreground"}
 					>
 						{wrong ? wrongLabel : hint}
@@ -194,7 +193,7 @@ export default function PinPad({ label, hint, wrongLabel = "That's not it. Try a
 										opacity: flashKey === key ? 1 : 0,
 										scale: flashKey === key ? 1 : 0.78,
 									}}
-									transition={{ duration: 0.18, ease: EASE_OUT }}
+									transition={{ duration: 0.18, ease: EASE_OUT_STRONG }}
 								/>
 							)}
 							<span className="relative z-1 drop-shadow-[0_1px_0_rgba(0,0,0,0.35)]">

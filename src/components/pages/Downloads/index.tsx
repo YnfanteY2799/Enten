@@ -1,37 +1,23 @@
 import { torrentList, torrentPause, torrentRemove, torrentResume, torrentSetFiles, type Torrent } from "@/api/Torrents/index.ts";
-import { useLayout } from "@/components/providers/MainAppProvider/utils/useLayout.ts";
+import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
-import { useSettingsSlice } from "@/components/pages/Settings/utils/netSettings.ts";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { addInspectedTorrent, startTorrentAdd, type PendingTorrent, type TorrentSource } from "@/utils/functions/addTorrent.ts";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTransfersStore } from "@/stores/transfersStore.ts";
-import { isTypingTarget } from "@/utils/functions/isTypingTarget.ts";
-import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { isTypingTarget, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { open } from "@tauri-apps/plugin-dialog";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
-import { useSearchParams } from "react-router";
+import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 
-import {
-	canPause,
-	canResume,
-	liveState,
-	tabCounts,
-	DEMO_STATS,
-	DEMO_TORRENTS,
-	filterTorrents,
-	badgeFromReport,
-	parseDownloadsTab,
-	aggregateUploadBps,
-	aggregateDownloadBps,
-	type DownloadsTab,
-	type SafetyBadge,
-} from "./utils/index.ts";
+import { canPause, canResume, liveState, tabCounts, DEMO_STATS, DEMO_TORRENTS, filterTorrents, badgeFromReport, parseDownloadsTab, aggregateUploadBps, aggregateDownloadBps, type DownloadsTab } from "./utils/index.ts";
+import type { SafetyBadge } from "@/types/common.ts";
 
 import type { SafetyReport } from "@/api/Safety/index.ts";
-import GetConfirmDialog from "@/components/pages/Search/parts/GetConfirmDialog.tsx";
+import GetConfirmDialog from "@/components/ui/safety/GetConfirmDialog.tsx";
 import DownloadsSettingsSheet from "./parts/DownloadsSettingsSheet.tsx";
 import DownloadDetailSheet from "./parts/DownloadDetailSheet.tsx";
 import DownloadsAlerts from "./parts/DownloadsAlerts.tsx";
@@ -75,7 +61,7 @@ export default function DownloadsPage(): ReactNode {
 	const { mode } = useLayout();
 	const t = useT();
 	const queryClient = useQueryClient();
-	const [searchParams, setSearchParams] = useSearchParams();
+	const [searchParams, patchParams] = useUrlParams();
 	const { value: desktop } = useSettingsSlice("desktop");
 	const { value: bandwidth } = useSettingsSlice("bandwidth");
 	const { value: folders } = useSettingsSlice("folders");
@@ -154,67 +140,24 @@ export default function DownloadsPage(): ReactNode {
 	}
 
 	function setTab(next: DownloadsTab): void {
-		setSearchParams(
-			(prev) => {
-				const params = new URLSearchParams(prev);
-				if (next === "all") params.delete("tab");
-				else params.set("tab", next);
-				return params;
-			},
-			{ replace: true },
-		);
+		patchParams({ tab: next === "all" ? null : next });
 	}
 
 	function setMagnetOpen(openMagnet: boolean): void {
-		setSearchParams(
-			(prev) => {
-				const params = new URLSearchParams(prev);
-				if (openMagnet) params.set("magnet", "1");
-				else params.delete("magnet");
-				return params;
-			},
-			{ replace: true },
-		);
+		patchParams({ magnet: openMagnet ? "1" : null });
 		if (!openMagnet) setAddError(null);
 	}
 
 	function setQbOpen(next: boolean): void {
-		setSearchParams(
-			(prev) => {
-				const params = new URLSearchParams(prev);
-				if (next) params.set("qb", "1");
-				else params.delete("qb");
-				return params;
-			},
-			{ replace: true },
-		);
+		patchParams({ qb: next ? "1" : null });
 	}
 
 	function setSettingsOpen(next: boolean): void {
-		setSearchParams(
-			(prev) => {
-				const params = new URLSearchParams(prev);
-				if (next) params.set("settings", "1");
-				else {
-					params.delete("settings");
-					params.delete("group");
-				}
-				return params;
-			},
-			{ replace: true },
-		);
+		patchParams(next ? { settings: "1" } : { settings: null, group: null });
 	}
 
 	function setDetailId(id: number | null): void {
-		setSearchParams(
-			(prev) => {
-				const params = new URLSearchParams(prev);
-				if (id === null) params.delete("t");
-				else params.set("t", String(id));
-				return params;
-			},
-			{ replace: true },
-		);
+		patchParams({ t: id === null ? null : String(id) });
 		setDetailError(null);
 	}
 

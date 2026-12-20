@@ -1,6 +1,6 @@
 import { SIDEBAR_WIDTH } from "./motion.ts";
 
-import type { EntranceName } from "./entrance.ts";
+import type { EntranceName } from "@/types/common.ts";
 import type { Transition } from "motion/react";
 
 export type CollapsePreset = Exclude<EntranceName, "scene">;

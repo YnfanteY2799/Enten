@@ -107,7 +107,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `net_check_run` | — | `{ handle: string }`; steps stream on `enten:net-check`. **Passive (D-56):** the port step reads the engine's inbound-connection counter (peers that connected to us in the last hour) and the UPnP / NAT-PMP mapping status; it never calls an outside service | 07 |
 | `blocklist_add` | `{ src: string; kind: "url" \| "file" }` | `Blocklist` (`{ id, name, src, kind, enabled, ranges, updatedAt }`; `BadBlocklist` if it doesn't parse) | 04b |
 | `blocklist_remove` / `blocklist_toggle` | `{ id }` / `{ id; enabled: boolean }` | `Blocklist[]` | 04b |
-| `blocklist_refresh` | `{ id?: string }` | `Blocklist[]` | 04b |
+| `blocklist_refresh` | `{ id?: string }` | `Blocklist[]` (`BadBlocklist` names each list that failed; those keep their old copy, the others are updated) | 04b |
 | `blocklist_stats` | — | `{ ranges: number; blockedSession: number }` | 04b |
 | `proxy_test` | `{ proxy: ProxySettings; password?: string }` | `{ ok: boolean; latencyMs?: number; error?: IpcError }` (password goes to the keychain `enten:proxy` on save, never settings.json) | 04b |
 | `power_status` | — | `{ onBattery: boolean; batteryPct: number \| null; metered: boolean; applied: "none" \| "throttle" \| "pause" }` | 04b |

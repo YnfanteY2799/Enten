@@ -1,6 +1,6 @@
 import { defaultConfigForType, type HomeBlock, type HomeBlockType, type HomeEmptyReason } from "@/api/Home/index.ts";
 
-import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Mode } from "@/types/common.ts";
 
 export const LOCAL_BLOCK_TYPES: ReadonlyArray<HomeBlockType> = ["hero", "continue", "followed_new", "recently_downloaded", "airing_today", "source_latest"];
 
@@ -56,14 +56,4 @@ export function newBlock(mode: Mode, type: HomeBlockType, position: number, sour
 	if (sourceId) config.sourceId = sourceId;
 
 	return { id: crypto.randomUUID(), mode, position, type, config };
-}
-
-export function ipcMessage(cause: unknown, fallback: string): string {
-	if (typeof cause === "string" && cause) return cause;
-	if (cause && typeof cause === "object" && "message" in cause) {
-		const message = (cause as { message?: unknown }).message;
-		if (typeof message === "string" && message) return message;
-	}
-
-	return cause instanceof Error && cause.message ? cause.message : fallback;
 }

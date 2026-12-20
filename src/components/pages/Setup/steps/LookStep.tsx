@@ -1,8 +1,8 @@
-import { readMode } from "@/components/providers/MainAppProvider/utils/layoutMode.ts";
-import { transitionTheme } from "@/components/ui/sidebar/utils/themeTransition.ts";
+import { readMode, applyOledPref, readUiPrefs, writeUiPrefs } from "@/utils/uiPrefs.ts";
+import SetupStepHeader from "@/components/pages/Setup/parts/SetupStepHeader.tsx";
+import { transitionTheme } from "@/utils/functions/themeTransition.ts";
 import { CheckIcon, DesktopIcon, MoonIcon, SunIcon } from "@phosphor-icons/react";
 import { PALETTE_LABELS, type EntenPalette } from "@/utils/consts/palettes.ts";
-import { applyOledPref, readUiPrefs, writeUiPrefs } from "@/utils/uiPrefs.ts";
 import { writeSetupDraft } from "@/components/pages/Setup/utils/setup.ts";
 import PaletteSwatches from "@/components/ui/theme/PaletteSwatches.tsx";
 import useResolvedDark from "@/components/ui/theme/useResolvedDark.ts";
@@ -105,10 +105,7 @@ export default function LookStep(): ReactNode {
 
 	return (
 		<div className="flex flex-col gap-5">
-			<div>
-				<h2 className="font-heading text-[28px] leading-[1.15] font-bold tracking-[-0.02em] text-balance">{t("setup.look.title")}</h2>
-				<p className="mt-2.5 max-w-[42ch] text-[14px] leading-relaxed text-pretty text-muted-foreground">{t("setup.look.body")}</p>
-			</div>
+			<SetupStepHeader title={t("setup.look.title")} body={t("setup.look.body")} />
 
 			<section className="relative overflow-hidden rounded-2xl border border-border/70 bg-foreground/2.5">
 				<span

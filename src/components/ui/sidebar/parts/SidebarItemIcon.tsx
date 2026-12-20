@@ -4,7 +4,7 @@ import { cn } from "@/utils/functions/helpers.ts";
 import { DURATION } from "../utils/motion.ts";
 import { NAV_ICON } from "../utils/chrome.ts";
 
-import type { SidebarItemDef } from "../utils/utils.ts";
+import type { SidebarItemDef } from "@/types/nav.ts";
 import type { ReactNode } from "react";
 
 type SidebarItemIconProps = {

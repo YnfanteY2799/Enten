@@ -4,7 +4,7 @@ import { RAIL_RULE } from "../utils/chrome.ts";
 import { m } from "motion/react";
 
 import type useRailFlyout from "../utils/useRailFlyout.ts";
-import type { SidebarItemDef } from "../utils/utils.ts";
+import type { SidebarItemDef } from "@/types/nav.ts";
 import type { ReactNode } from "react";
 
 type SidebarSectionsProps = {

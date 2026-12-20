@@ -2,14 +2,14 @@ import { findActiveChild } from "@/components/ui/sidebar/utils/activeChild.ts";
 import { resolveNav } from "@/components/ui/sidebar/utils/resolveNav.ts";
 import { useSidebarStore } from "@/stores/sidebarStore.ts";
 import { useTheme } from "@/components/providers/ThemeProvider.tsx";
-import { idFromPath, openCommandPalette } from "../utils/layoutMode.ts";
+import { openCommandPalette, idFromPath } from "@/utils/functions/helpers.ts";
 import ShellCommandPalette from "./ShellCommandPalette.tsx";
 import SessionOverlays from "@/components/session/index.tsx";
 import useTransfers from "@/utils/hooks/useTransfers.ts";
 import Sidebar from "@/components/ui/sidebar/index.tsx";
-import { transitionTheme, type ThemeOrigin } from "@/components/ui/sidebar/utils/themeTransition.ts";
+import { transitionTheme, type ThemeOrigin } from "@/utils/functions/themeTransition.ts";
 import useResolvedDark from "@/components/ui/theme/useResolvedDark.ts";
-import { useLayout } from "../utils/useLayout.ts";
+import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useLocation } from "react-router";
 

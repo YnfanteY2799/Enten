@@ -25,144 +25,6 @@ export function cn(...inputs: Array<ClassValue>): string {
 	return twMerge(clsx(inputs));
 }
 
-/**
- * File Download Function, based of a given Array of Files, and the desired index to download
- * @param { number } index defines which file to download
- * @param { Array } images array of all Files stored in FileRenderComponent
- * @returns void
- */
-export function downloadFile(images: Array<File> | File, index?: number): void {
-	const file = Array.isArray(images) ? images[index ?? 0] : images;
-	if (!file) return;
-
-	const url = URL.createObjectURL(file);
-	const link = document.createElement("a");
-	link.href = url;
-	link.download = file.name;
-	link.click();
-	// Safari can miss the download if the blob URL is revoked in the same turn.
-	setTimeout(() => URL.revokeObjectURL(url), 0);
-}
-
-/**
- * Random UUID 4 Space Sized Generator
- * @returns Random UUID 4 space Sized
- */
-export function uuidv4Size4(): string {
-	return crypto.randomUUID();
-}
-
-/**
- * Random UUID 1 Space Sized Generator
- * @returns Random UUID 1 space Sized
- */
-export function uuidv4Size1(): string {
-	return crypto.randomUUID().slice(0, 8);
-}
-
-/**
- * Groups items by a derived key.
- * @param arr Array to be grouped (generic)
- * @param key Function that returns the group key for each item
- * @returns Record keyed by the selected property
- */
-export function groupBy<T, K extends PropertyKey>(arr: Array<T>, key: (item: T) => K): Record<K, Array<T>> {
-	const groups = {} as Record<K, Array<T>>;
-	for (const item of arr) {
-		const groupKey = key(item);
-		const bucket = groups[groupKey] ?? [];
-		bucket.push(item);
-		groups[groupKey] = bucket;
-	}
-	return groups;
-}
-
-/** Matches POST /api/auth/login `clientSignals` body shape. */
-export type ClientSignals = {
-	hardwareConcurrency?: number;
-	screenResolution?: string;
-	touchSupport?: boolean;
-	webglRenderer?: string;
-	colorDepth?: number;
-	canvasHash?: string;
-	timezone?: string;
-	platform?: string;
-};
-
-async function sha256Hex(input: string): Promise<string> {
-	const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
-	const bytes = new Uint8Array(hash);
-	let hex = "";
-	for (const byte of bytes) hex += byte.toString(16).padStart(2, "0");
-	return hex;
-}
-
-function getWebglRenderer(): string | undefined {
-	try {
-		const canvas = document.createElement("canvas");
-		const gl = canvas.getContext("webgl") ?? canvas.getContext("experimental-webgl");
-		if (!gl || !(gl instanceof WebGLRenderingContext)) return undefined;
-
-		const debug = gl.getExtension("WEBGL_debug_renderer_info");
-		if (!debug) return undefined;
-
-		const renderer = gl.getParameter(debug.UNMASKED_RENDERER_WEBGL);
-		return typeof renderer === "string" && renderer.length > 0 ? renderer : undefined;
-	} catch {
-		return undefined;
-	}
-}
-
-async function getCanvasHash(): Promise<string | undefined> {
-	try {
-		const canvas = document.createElement("canvas");
-		canvas.width = 200;
-		canvas.height = 50;
-
-		const ctx = canvas.getContext("2d");
-		if (!ctx) return undefined;
-
-		ctx.textBaseline = "top";
-		ctx.font = "14px Arial";
-		ctx.fillStyle = "#f60";
-		ctx.fillRect(0, 0, 100, 50);
-		ctx.fillStyle = "#069";
-		ctx.fillText("LISS device fingerprint", 2, 15);
-		ctx.fillStyle = "rgba(102, 204, 0, 0.7)";
-		ctx.fillText("LISS device fingerprint", 4, 17);
-
-		return await sha256Hex(canvas.toDataURL());
-	} catch {
-		return undefined;
-	}
-}
-
-/**
- * Collects optional device hints for POST /api/auth/login.
- * Safe to call during SSR — returns `{}` when `window` is unavailable.
- */
-export async function collectClientSignals(): Promise<ClientSignals> {
-	if (typeof window === "undefined" || typeof navigator === "undefined") return {};
-
-	const screenResolution = window.screen?.width && window.screen?.height ? `${window.screen.width}x${window.screen.height}` : undefined;
-	const canvasHash = await getCanvasHash();
-	const webglRenderer = getWebglRenderer();
-
-	const signals: ClientSignals = {
-		timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-		touchSupport: "ontouchstart" in window || navigator.maxTouchPoints > 0,
-	};
-
-	if (typeof navigator.hardwareConcurrency === "number") signals.hardwareConcurrency = navigator.hardwareConcurrency;
-	if (screenResolution) signals.screenResolution = screenResolution;
-	if (window.screen?.colorDepth) signals.colorDepth = window.screen.colorDepth;
-	if (navigator.platform) signals.platform = navigator.platform;
-	if (webglRenderer) signals.webglRenderer = webglRenderer;
-	if (canvasHash) signals.canvasHash = canvasHash;
-
-	return signals;
-}
-
 /** Readable text from a rejected `invoke` (`IpcError` object, `Error`, or string), or `fallback` when there is none. */
 export function ipcMessage(cause: unknown, fallback: string): string {
 	if (typeof cause === "string" && cause) return cause;
@@ -170,6 +32,99 @@ export function ipcMessage(cause: unknown, fallback: string): string {
 	return fallback;
 }
 
+/** The `IpcError` code from a rejected `invoke`, or `null` when there is none. */
+export function ipcCode(cause: unknown): string | null {
+	return cause && typeof cause === "object" && "code" in cause && typeof cause.code === "string" ? cause.code : null;
+}
+
 export function isTauriRuntime(): boolean {
 	return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+/**
+ * True when a key event comes from a text field (input, textarea, or contenteditable).
+ * Window-level shortcuts must leave those keys alone.
+ */
+export function isTypingTarget(target: EventTarget | null): boolean {
+	return !(target instanceof HTMLElement) ? false : target.isContentEditable || target.tagName === "INPUT" || target.tagName === "TEXTAREA";
+}
+
+/** Byte count in binary units (`1.4 GiB`), or a dash when it is unknown. */
+export function formatSizeBytes(bytes: number | null | undefined): string {
+	if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return "—";
+	const units = ["B", "KiB", "MiB", "GiB", "TiB"] as const;
+	let value = bytes;
+	let unit = 0;
+	while (value >= 1024 && unit < units.length - 1) {
+		value /= 1024;
+		unit += 1;
+	}
+	const digits = unit === 0 ? 0 : value >= 10 ? 0 : 1;
+	return `${value.toFixed(digits)} ${units[unit]}`;
+}
+
+/** Seconds as the two largest units: `2h 5m`, `3m 12s`, `9s`. */
+export function formatDuration(seconds: number): string {
+	const total = Math.max(0, Math.round(seconds));
+	const hours = Math.floor(total / 3600);
+	const minutes = Math.floor((total % 3600) / 60);
+	const secs = total % 60;
+	if (hours > 0) return `${hours}h ${minutes}m`;
+	if (minutes > 0) return `${minutes}m ${secs}s`;
+	return `${secs}s`;
+}
+
+/**
+ * Router path for a nav id: `home` is `/`, everything else is the PascalCase app route with its query kept.
+ *
+ * @example
+ * ```ts
+ * pathForId("settings?g=general"); // "/Settings?g=general"
+ * ```
+ */
+export function pathForId(id: string): string {
+	if (id === "home") return "/";
+	const [path = "", query] = id.split("?");
+	const route = `/${path.slice(0, 1).toUpperCase()}${path.slice(1)}`;
+	return query ? `${route}?${query}` : route;
+}
+
+/**
+ * Link target for a nav child, normalised so the row, the active match and the palette agree.
+ * Routes with or without the leading slash work; a trailing `key=value` path segment becomes a query param
+ * (the router only has plain routes, so `Library/f=all` links to `/Library?f=all`).
+ *
+ * @example
+ * ```ts
+ * childHref({ id: "library-all", to: "Library/f=all" }); // "/Library?f=all"
+ * childHref({ id: "library-sets", to: "Library/Collections" }); // "/Library/Collections"
+ * childHref({ id: "settings?g=general" }); // "/Settings?g=general"
+ * ```
+ */
+export function childHref(child: { id: string; to?: string }): string {
+	const raw = child.to === undefined || child.to === "" ? child.id : child.to;
+	const [pathPart = "", ...rest] = raw.split("?");
+	const params = new URLSearchParams(rest.join("?"));
+	const segments = pathPart.split("/").filter((segment) => segment !== "");
+	const pairs: Array<string> = [];
+	while (segments.length > 1 && (segments[segments.length - 1] ?? "").includes("=")) pairs.unshift(segments.pop() ?? "");
+	for (const [key, value] of new URLSearchParams(pairs.join("&"))) params.set(key, value);
+	const path = pathPart.startsWith("/") ? `/${segments.join("/")}` : pathForId(segments.join("/"));
+	const query = params.toString();
+	return query === "" ? path : `${path}?${query}`;
+}
+
+/** Nav id for a pathname: the first segment in lower case, or `home`. The opposite of {@link pathForId}. */
+export function idFromPath(pathname: string): string {
+	const part = pathname.replace(/^\//, "").split("/")[0];
+	if (!part || part.length === 0) return "home";
+	return part.toLowerCase();
+}
+
+/** Window event that opens the shell command palette. Single source of truth for its name. */
+export const OPEN_PALETTE_EVENT = "enten:palette";
+
+export function openCommandPalette(): void {
+	if (typeof window === "undefined") return;
+	window.dispatchEvent(new CustomEvent(OPEN_PALETTE_EVENT));
 }

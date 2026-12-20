@@ -1,7 +1,7 @@
 import { BADGE_NUM, BADGE_NUM_WRAP } from "../utils/chrome.ts";
 import { AnimatePresence, m } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
-import { EASE_OUT } from "../utils/motion.ts";
+import { EASE_OUT_STRONG } from "../utils/motion.ts";
 
 import type { ReactNode } from "react";
 
@@ -19,7 +19,7 @@ export default function NavBadgeNumber({ n, hidden, reduce, reduceDuration }: Na
 						animate={{ opacity: 1, y: "0%" }}
 						exit={reduce ? { opacity: 0 } : { opacity: 0, y: "-45%" }}
 						initial={reduce ? { opacity: 0 } : { opacity: 0, y: "45%" }}
-						transition={{ duration: reduce ? reduceDuration : 0.22, ease: EASE_OUT }}
+						transition={{ duration: reduce ? reduceDuration : 0.22, ease: EASE_OUT_STRONG }}
 					>
 						{n}
 					</m.span>

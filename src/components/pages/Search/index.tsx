@@ -15,7 +15,7 @@ import {
 	type SearchSort,
 } from "./utils/index.ts";
 import { searchCancel, searchQuery, type SearchFilters, type SearchHit, type SearchResultsEvent } from "@/api/Search/index.ts";
-import { useLayout } from "@/components/providers/MainAppProvider/utils/useLayout.ts";
+import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { addInspectedTorrent, startTorrentAdd, type PendingTorrent } from "@/utils/functions/addTorrent.ts";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
@@ -24,17 +24,17 @@ import SearchEmptySources from "./parts/SearchEmptySources.tsx";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import SearchFiltersBar from "./parts/SearchFiltersBar.tsx";
 import SearchSourceChips from "./parts/SearchSourceChips.tsx";
-import GetConfirmDialog from "./parts/GetConfirmDialog.tsx";
+import GetConfirmDialog from "@/components/ui/safety/GetConfirmDialog.tsx";
 import SearchKindTabs from "./parts/SearchKindTabs.tsx";
 import { sourcesListOptions } from "@/api/Sources/index.ts";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import SearchResults from "./parts/SearchResults.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import SearchHeader from "./parts/SearchHeader.tsx";
+import PageHeader from "@/components/ui/Shell/PageHeader.tsx";
 import { useQuery } from "@tanstack/react-query";
 import SearchHero from "./parts/SearchHero.tsx";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
-import { useSearchParams } from "react-router";
+import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 
 type PendingGet = { hit: SearchHit; key: string; torrent: PendingTorrent };
 
@@ -55,7 +55,7 @@ export default function SearchPage(): ReactNode {
 	// Hooks — searchParams before state so URL can seed the first paint.
 	const t = useT();
 	const { mode } = useLayout();
-	const [searchParams, setSearchParams] = useSearchParams();
+	const [searchParams, patchParams] = useUrlParams();
 	const { data: sources = [], isLoading: sourcesLoading } = useQuery(sourcesListOptions(mode));
 	const { data: torrents = [] } = useQuery({
 		queryKey: ["torrents", "library-keys", mode],
@@ -147,16 +147,11 @@ export default function SearchPage(): ReactNode {
 
 	// Functions
 	function syncUrl(q: string, nextFilters: SearchFilters, nextSort: SearchSort, nextSources: ReadonlyArray<string>): void {
-		setSearchParams(
-			(prev) => {
-				const params = new URLSearchParams(prev);
-				if (q) params.set("q", q);
-				else params.delete("q");
-				writeFiltersToParams(params, nextFilters, nextSort, nextSources);
-				return params;
-			},
-			{ replace: true },
-		);
+		patchParams((params) => {
+			if (q) params.set("q", q);
+			else params.delete("q");
+			writeFiltersToParams(params, nextFilters, nextSort, nextSources);
+		});
 	}
 
 	async function runSearch(overrideQuery?: string, nextFilters?: SearchFilters): Promise<void> {
@@ -291,7 +286,7 @@ export default function SearchPage(): ReactNode {
 	return (
 		<PageShell>
 			<PageShell.Item>
-				<SearchHeader mode={mode} />
+				<PageHeader title={t("search.title")} mark="探" eyebrow={t(mode === "anime" ? "search.eyebrow.anime" : "search.eyebrow.manga")} />
 			</PageShell.Item>
 			<PageShell.Item>
 				<SearchHero

@@ -2,7 +2,10 @@ import { fetchSettings, saveSettingsPatch } from "@/utils/uiPrefs.ts";
 import { useCallback, useEffect } from "react";
 import { create } from "zustand";
 
-/** Only the keys the Network + Downloads panes edit; the backend owns the rest of each object. */
+import type { WhenDoneAction } from "@/api/Desktop/index.ts";
+import type { SafetyPrefs } from "@/api/Settings/index.ts";
+
+/** Only the keys the Settings panes edit; the backend owns the rest of each object. */
 export type SeedAction = "pause" | "remove";
 export type StalledAction = "offer" | "auto" | "off";
 export type PowerAction = "none" | "throttle" | "pause";
@@ -44,8 +47,6 @@ export type ProxyPrefs = {
 
 export type BlocklistsPrefs = { enabled: boolean };
 
-export type WhenDoneAction = "none" | "sleep" | "shutdown" | "quit";
-
 export type DesktopPrefs = {
 	tray: boolean;
 	closeToTray: boolean;
@@ -72,7 +73,14 @@ export type FoldersPrefs = {
 	manga: string;
 };
 
+export type IntakePrefs = { clipboard: boolean };
+
+export type PrivacyPrefs = { hide18: boolean; blurIncognito: boolean };
+
 type SliceMap = {
+	intake: IntakePrefs;
+	safety: SafetyPrefs;
+	security: PrivacyPrefs;
 	power: PowerPrefs;
 	storage: StoragePrefs;
 	downloads: DownloadsPrefs;
@@ -88,6 +96,9 @@ type SliceKey = keyof SliceMap;
 
 /** Mirrors `settings.rs` defaults so the pane renders sensibly before (or without) the backend. */
 const SLICE_DEFAULTS: SliceMap = {
+	intake: { clipboard: false },
+	safety: { level: "balanced", scanEnabled: true },
+	security: { hide18: true, blurIncognito: true },
 	"network.proxy": { kind: "none", host: "", port: 1080, username: null, peers: true, trackers: true, sources: true, remoteDns: true, failClosed: true },
 	power: { onBattery: "throttle", onMetered: "pause", throttlePct: 30, resumeOnPower: true },
 	storage: { reserveGb: 15, preflight: true, alertBelowGb: 10, pauseWhenLow: true },
@@ -130,13 +141,6 @@ function readSlice(settings: unknown, path: SliceKey): unknown {
 /** `("network.proxy", p)` → `{ network: { proxy: p } }` — an RFC 7386 merge patch for `settings_set`. */
 function buildPatch(path: SliceKey, next: object): Record<string, unknown> {
 	return path.split(".").reduceRight<Record<string, unknown>>((inner, key) => ({ [key]: inner }), next as Record<string, unknown>);
-}
-
-/** Best-effort text from a rejected `invoke` (`IpcError` object or string); empty when there is nothing readable. */
-export function ipcErrorMessage(error: unknown): string {
-	if (typeof error === "string") return error;
-	if (error && typeof error === "object" && "message" in error && typeof error.message === "string") return error.message;
-	return "";
 }
 
 type SettingsState = { values: SliceMap; ready: boolean };
@@ -205,6 +209,3 @@ export function useSettingsSlice<K extends SliceKey>(path: K): { value: SliceMap
 
 	return { value, ready, patch };
 }
-
-// Re-Exports
-export type { Blocklist, BlocklistStats, NetInterface, ProxyTestResult } from "@/api/Network/index.ts";

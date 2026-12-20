@@ -1,18 +1,18 @@
 import { Content, Description, Dialog, Footer, Header, Title } from "@/components/ui/animated/overlay/dialog/index.tsx";
 import { sourcesPrefsOptions, sourcesSetPrefs, type Source, type SourceHealthSnapshot, type SourcePrefs } from "@/api/Sources/index.ts";
-import { useLayout } from "@/components/providers/MainAppProvider/utils/useLayout.ts";
-import { readPrivacy } from "@/components/pages/Settings/utils/securitySettings.ts";
-import { useEffect, useState, type ReactNode } from "react";
+import { useLayout } from "@/utils/hooks/useLayout.ts";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
+import FormError from "@/components/ui/FormError.tsx";
+import { useState, type ReactNode } from "react";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import SourceSheetTrySearch from "./SourceSheetTrySearch.tsx";
-import { ipcMessage, sourceMonogram, sourceTone } from "../utils/index.ts";
+import { sourceMonogram, sourceTone } from "../utils/index.ts";
 import SourceSheetPrefs from "./SourceSheetPrefs.tsx";
 import SourceSheetStatus from "./SourceSheetStatus.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { fetchSettings } from "@/utils/uiPrefs.ts";
 import SourceMonogram from "./SourceMonogram.tsx";
 
 type SourceSheetProps = {
@@ -71,7 +71,6 @@ export default function SourceSheet(props: SourceSheetProps): ReactNode {
 	const { source, busy, health, onOpenChange, onTest, onRemove, onEnabledChange, onPrefsSaved } = props;
 
 	// State
-	const [hide18, setHide18] = useState<boolean>(true);
 	const [prefsBusy, setPrefsBusy] = useState<boolean>(false);
 	const [demoPrefs, setDemoPrefs] = useState<SourcePrefs>(DEFAULT_PREFS);
 	const [prefsError, setPrefsError] = useState<string | null>(null);
@@ -79,6 +78,7 @@ export default function SourceSheet(props: SourceSheetProps): ReactNode {
 	// Hooks
 	const t = useT();
 	const { mode } = useLayout();
+	const { value: privacy } = useSettingsSlice("security");
 	const sourceId = source?.id ?? "";
 	const queryClient = useQueryClient();
 	const { data: remotePrefs } = useQuery({ ...sourcesPrefsOptions(sourceId), enabled: isTauriRuntime() && sourceId.length > 0 });
@@ -88,19 +88,6 @@ export default function SourceSheet(props: SourceSheetProps): ReactNode {
 	const locked = busy || prefsBusy;
 	const prefs = isTauriRuntime() ? (remotePrefs ?? DEFAULT_PREFS) : demoPrefs;
 	const langChip = LANG_LABEL[prefs.lang] ?? prefs.lang;
-
-	// Effects
-	useEffect(() => {
-		let cancelled = false;
-		void fetchSettings().then((settings) => {
-			if (cancelled) return;
-			const security = settings && typeof settings === "object" ? (settings as Record<string, unknown>).security : null;
-			setHide18(readPrivacy(security).hide18);
-		});
-		return (): void => {
-			cancelled = true;
-		};
-	}, []);
 
 	// Functions
 	async function savePrefs(next: SourcePrefs): Promise<void> {
@@ -171,12 +158,8 @@ export default function SourceSheet(props: SourceSheetProps): ReactNode {
 								<Switch checked={source.enabled} disabled={locked} ariaLabel={t("sources.sheet.use")} onCheckedChange={onEnabledChange} />
 							</section>
 
-							<SourceSheetPrefs prefs={prefs} mode={mode} hide18={hide18} disabled={locked} onChange={(next): void => void savePrefs(next)} />
-							{prefsError && (
-								<p role="alert" className="text-[12.5px] text-destructive">
-									{prefsError}
-								</p>
-							)}
+							<SourceSheetPrefs prefs={prefs} mode={mode} hide18={privacy.hide18} disabled={locked} onChange={(next): void => void savePrefs(next)} />
+							<FormError>{prefsError}</FormError>
 							<p className="text-[12.5px] text-muted-foreground">{t("sources.sheet.moveLater")}</p>
 						</div>
 						<Footer className="justify-between">

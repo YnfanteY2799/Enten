@@ -15,11 +15,10 @@ import { CommandPalette } from "@/components/ui/animated/overlay/palette/index.t
 import { groupsForMode } from "@/components/pages/Settings/utils/index.ts";
 import { useSessionStore } from "@/stores/sessionStore.ts";
 import { PALETTE_LABELS, type EntenPalette } from "@/utils/consts/palettes.ts";
-import { OPEN_PALETTE_EVENT } from "../utils/layoutMode.ts";
+import { OPEN_PALETTE_EVENT, childHref, pathForId } from "@/utils/functions/helpers.ts";
 import { useEffect, useMemo, useState } from "react";
-import { useLayout } from "../utils/useLayout.ts";
+import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { childHref, pathForId } from "@/components/ui/sidebar/utils/utils.ts";
 import { useNavigate } from "react-router";
 
 import type { CommandItem } from "@/components/ui/animated/overlay/palette/utils/utils.ts";

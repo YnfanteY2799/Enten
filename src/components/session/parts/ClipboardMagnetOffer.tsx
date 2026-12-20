@@ -1,9 +1,10 @@
 import { addInspectedTorrent, startTorrentAdd, type PendingTorrent } from "@/utils/functions/addTorrent.ts";
-import { useLayout } from "@/components/providers/MainAppProvider/utils/useLayout.ts";
-import GetConfirmDialog from "@/components/pages/Search/parts/GetConfirmDialog.tsx";
+import { useLayout } from "@/utils/hooks/useLayout.ts";
+import GetConfirmDialog from "@/components/ui/safety/GetConfirmDialog.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import { ipcMessage } from "@/utils/functions/helpers.ts";
+import FormError from "@/components/ui/FormError.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { m, AnimatePresence } from "motion/react";
 import { useState, type ReactNode } from "react";
@@ -84,11 +85,7 @@ export default function ClipboardMagnetOffer(): ReactNode {
 					>
 						<p className="text-sm font-medium text-foreground">{t("desktop.clipboard.offerTitle")}</p>
 						<p className="mt-1 truncate text-xs text-muted-foreground">{offer.name || offer.magnet}</p>
-						{error && (
-							<p role="alert" className="mt-2 text-xs text-destructive">
-								{error}
-							</p>
-						)}
+						<FormError className="mt-2 text-xs">{error}</FormError>
 						<div className="mt-3 flex gap-2">
 							<Button type="button" size="sm" disabled={busy} onClick={(): void => void addMagnet(offer)}>
 								{t("desktop.clipboard.add")}

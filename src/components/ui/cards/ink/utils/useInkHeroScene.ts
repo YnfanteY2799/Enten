@@ -1,5 +1,5 @@
 import { MEDIA_QUERIES } from "@/components/ui/animated/overlay/shared/media-queries.ts";
-import { useOptionalLayout } from "@/components/providers/MainAppProvider/utils/useLayout.ts";
+import { useOptionalLayout } from "@/utils/hooks/useLayout.ts";
 import { useTheme } from "@/components/providers/ThemeProvider.tsx";
 import useMeasure from "@/utils/hooks/useMeasure.ts";
 import useMediaQuery from "@/utils/hooks/useMediaQuery.ts";
@@ -8,13 +8,15 @@ import { useInView, useMotionValue, usePageInView, useReducedMotion } from "moti
 import { useMemo, useRef, useState } from "react";
 import { STILL_T } from "../parts/InkScene.tsx";
 import { makeKoiSchool } from "./koi.ts";
+import useInkLure from "./useInkLure.ts";
 import { useInkSky } from "./sky.ts";
 
-import type { Hemisphere } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Hemisphere } from "@/types/common.ts";
 import type { RefCallback, RefObject } from "react";
 import type { MotionValue } from "motion/react";
 import type { KoiPaletteId } from "./koiPalettes.ts";
 import type { KoiSpec } from "./koi.ts";
+import type { Lure } from "./koiSim.ts";
 import type { InkPhase, InkSceneLevel, InkSeason, InkSky, KoiVarietyId } from "./types.ts";
 
 type UseInkHeroSceneArgs = {
@@ -42,24 +44,15 @@ type InkHeroScene = {
 	active: boolean;
 	reduced: boolean;
 	clock: MotionValue<number>;
+	/** The cursor over the card, in card pixels. */
+	lure: RefObject<Lure | null>;
 };
 
 /**
  * Wires theme, layout, measure and sky into the props `InkScene` needs.
  * Trap: `mountSeed` is intentionally random each mount when `seedProp` is omitted.
  */
-export function useInkHeroScene({
-	time,
-	season,
-	hour,
-	date,
-	hemisphere,
-	koi,
-	koiCount,
-	koiPalette,
-	seedProp,
-	scene,
-}: UseInkHeroSceneArgs): InkHeroScene {
+export function useInkHeroScene({ time, season, hour, date, hemisphere, koi, koiCount, koiPalette, seedProp, scene }: UseInkHeroSceneArgs): InkHeroScene {
 	// Refs
 	const hostRef = useRef<HTMLElement>(null);
 	const overlayRef = useRef<HTMLDivElement>(null);
@@ -73,6 +66,7 @@ export function useInkHeroScene({
 	const prefersDark = useMediaQuery(MEDIA_QUERIES.PREFERS_DARK);
 	const [measureRef, rect] = useMeasure<HTMLElement>();
 	const inView = useInView(hostRef, { margin: "120px" });
+	const lure = useInkLure(hostRef);
 	const pageVisible = usePageInView();
 	const reduced = Boolean(useReducedMotion());
 
@@ -103,5 +97,6 @@ export function useInkHeroScene({
 		active,
 		reduced,
 		clock,
+		lure,
 	};
 }

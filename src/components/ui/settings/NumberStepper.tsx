@@ -3,9 +3,9 @@ import { MinusIcon, PlusIcon } from "@phosphor-icons/react";
 import { cn } from "@/utils/functions/helpers.ts";
 import { useState, type ReactNode } from "react";
 
-import { FIELD_CLASS } from "../utils/index.ts";
+import { FIELD_CLASS } from "@/utils/consts/classes.ts";
 
-type NumberStepperProps = {
+export type NumberStepperProps = {
 	min: number;
 	max: number;
 	step: number;

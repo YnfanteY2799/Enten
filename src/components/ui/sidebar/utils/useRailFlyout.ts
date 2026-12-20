@@ -4,7 +4,7 @@ import { MS } from "./motion.ts";
 import { parentOf, visibleRowIds } from "./navTree.ts";
 
 import type { FlyoutState } from "./sidebar-types.ts";
-import type { SidebarItemDef } from "./utils.ts";
+import type { SidebarItemDef } from "@/types/nav.ts";
 
 type Options = {
 	items: ReadonlyArray<SidebarItemDef>;

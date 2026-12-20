@@ -1,13 +1,12 @@
-import { useLayout } from "@/components/providers/MainAppProvider/utils/useLayout.ts";
-import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
+import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 
-import type { Mode } from "@/components/ui/sidebar/utils/utils.ts";
+import type { Mode } from "@/types/common.ts";
 import type { LocalePreference } from "@/utils/i18n/types.ts";
 import type { ReactNode } from "react";
 
 import SettingSection from "../parts/SettingSection.tsx";
-import SettingRow from "../parts/SettingRow.tsx";
+import SegmentedRow from "@/components/ui/settings/SegmentedRow.tsx";
 import TrayStartupGroup from "../parts/TrayStartupGroup.tsx";
 import ClipboardGroup from "../parts/ClipboardGroup.tsx";
 import ShortcutsGroup from "../parts/ShortcutsGroup.tsx";
@@ -44,23 +43,21 @@ export default function GeneralSection({ title, mark }: GeneralSectionProps): Re
 
 	return (
 		<SettingSection title={title} mark={mark}>
-			<SettingRow title={t("settings.general.locale")} hint={t("settings.general.localeHint")}>
-				<Segmented
-					aria-label={t("settings.general.locale")}
-					value={preference}
-					onValueChange={(next): void => setLocale(next)}
-					options={LOCALE_OPTIONS.map((option) => ({ value: option.value, label: t(option.labelKey) }))}
-				/>
-			</SettingRow>
+			<SegmentedRow
+				title={t("settings.general.locale")}
+				hint={t("settings.general.localeHint")}
+				value={preference}
+				onChange={(next): void => setLocale(next)}
+				options={LOCALE_OPTIONS.map((option) => ({ value: option.value, label: t(option.labelKey) }))}
+			/>
 
-			<SettingRow title={t("settings.general.mode")} hint={t("settings.general.modeHint")}>
-				<Segmented
-					aria-label={t("settings.general.mode")}
-					value={mode}
-					onValueChange={(next): void => setMode(next)}
-					options={MODE_OPTIONS.map((option) => ({ value: option.value, label: t(option.labelKey) }))}
-				/>
-			</SettingRow>
+			<SegmentedRow
+				title={t("settings.general.mode")}
+				hint={t("settings.general.modeHint")}
+				value={mode}
+				onChange={(next): void => setMode(next)}
+				options={MODE_OPTIONS.map((option) => ({ value: option.value, label: t(option.labelKey) }))}
+			/>
 
 			<TrayStartupGroup />
 			<WhenDoneGroup />

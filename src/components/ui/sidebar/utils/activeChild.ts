@@ -1,6 +1,6 @@
-import { childHref } from "./utils.ts";
+import { childHref } from "@/utils/functions/helpers.ts";
 
-import type { NavChildDef, SidebarItemDef } from "./utils.ts";
+import type { NavChildDef, SidebarItemDef } from "@/types/nav.ts";
 
 /** How closely a child matches the location: longer path first, then more query params. */
 type Match = { segments: number; params: number };
