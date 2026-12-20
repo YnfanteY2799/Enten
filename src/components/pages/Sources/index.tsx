@@ -232,13 +232,8 @@ export default function SourcesPage(): ReactNode {
 	const onBulkEnable = useCallback(
 		(ids: ReadonlyArray<string>, enabled: boolean): void => {
 			void (async () => {
-				for (const id of ids) {
-					try {
-						await sourcesSetEnabled(id, enabled);
-					} catch {
-						/* keep going */
-					}
-				}
+				// Settled, not all: one failure must not hold back the refresh for the rest.
+				await Promise.allSettled(ids.map((id) => sourcesSetEnabled(id, enabled)));
 				invalidateSources();
 			})();
 		},
@@ -266,14 +261,12 @@ export default function SourcesPage(): ReactNode {
 	const onBulkRemove = useCallback(
 		(ids: ReadonlyArray<string>): void => {
 			void (async () => {
-				for (const id of ids) {
-					try {
+				await Promise.allSettled(
+					ids.map(async (id) => {
 						await sourcesRemove(id);
 						if (sheetId === id) setSheetId(null);
-					} catch {
-						/* keep going */
-					}
-				}
+					}),
+				);
 				invalidateSources();
 			})();
 		},
