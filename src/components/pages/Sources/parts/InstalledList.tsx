@@ -3,7 +3,7 @@ import { GearSixIcon, MagnifyingGlassIcon, ShareNetworkIcon } from "@phosphor-ic
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { pathForId } from "@/utils/functions/helpers.ts";
 import Input from "@/components/ui/animated/form/input/index.tsx";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import EmptyNote from "@/components/ui/EmptyNote.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { Reorder } from "motion/react";
@@ -32,8 +32,19 @@ type InstalledListProps = {
 	healthById: Readonly<Record<string, ReadonlyArray<number>>>;
 };
 
+type DragOrder = {
+	ids: Array<string>;
+	/** Server order this replaces; `null` while a pointer drag is live. */
+	base: ReadonlyArray<string> | null;
+};
+
 const FILTERS: ReadonlyArray<InstalledFilter> = ["all", "on", "resting", "look"];
 const SORTS: ReadonlyArray<InstalledSort> = ["order", "name", "health"];
+
+/** Local order while it still applies; `null` means follow the server order. */
+function liveDragIds(drag: DragOrder | null, orderIds: ReadonlyArray<string>): Array<string> | null {
+	return !drag ? null : drag.base === null || drag.base === orderIds ? drag.ids : null;
+}
 
 /**
  * Installed tab: toolbar, select/bulk bar, Share dialog, source list.
@@ -69,8 +80,8 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 	const [selected, setSelected] = useState<Set<string>>(new Set());
 	const [shareOpen, setShareOpen] = useState<boolean>(false);
 	const [shareEpoch, setShareEpoch] = useState<number>(0);
-	/** Live drag order; `null` means follow server `orderIds`. */
-	const [dragOrder, setDragOrder] = useState<Array<string> | null>(null);
+	/** Local order; applies mid-drag, then until the server order it replaces changes. */
+	const [dragOrder, setDragOrder] = useState<DragOrder | null>(null);
 
 	// Hooks
 	const t = useT();
@@ -83,17 +94,12 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 	const sourceById = useMemo(() => new Map(sources.map((source) => [source.id, source])), [sources]);
 	const lookCount = useMemo(() => sources.filter((source) => source.enabled && (source.health === "failing" || source.health === "slow")).length, [sources]);
 	const selectedIds = useMemo(() => [...selected], [selected]);
-	const orderedIds = dragOrder ?? orderIds;
 
 	// Constants
+	const activeDragIds = liveDragIds(dragOrder, orderIds);
+	const orderedIds = activeDragIds ?? orderIds;
 	const reorderEnabled = !selectMode && sort === "order" && filter === "all" && query.trim() === "";
 	const listIds = reorderEnabled ? orderedIds : rows.map((source) => source.id);
-
-	// Effects
-	useEffect(() => {
-		if (draggingRef.current) return;
-		setDragOrder(null);
-	}, [orderIds]);
 
 	// Functions
 	function filterLabel(id: InstalledFilter): string {
@@ -145,16 +151,19 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 	}
 
 	function handleLiveReorder(next: Array<string>): void {
-		setDragOrder(next);
+		// Keyboard reorders fire no drag start/end, so they take their base here.
+		setDragOrder({ ids: next, base: draggingRef.current ? null : orderIds });
 		pendingOrderRef.current = next;
 	}
 
 	function handleDragStart(): void {
 		draggingRef.current = true;
+		setDragOrder(activeDragIds && { ids: activeDragIds, base: null });
 	}
 
 	function handleDragEnd(): void {
 		draggingRef.current = false;
+		setDragOrder((prev) => prev && { ...prev, base: orderIds });
 		const next = pendingOrderRef.current;
 		pendingOrderRef.current = null;
 		if (!next || next.length === 0) return;
@@ -207,13 +216,7 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 					/>
 				</div>
 				<div className="flex flex-wrap items-center gap-2">
-					<Button
-						type="button"
-						variant={selectMode ? "default" : "outline"}
-						size="sm"
-						className="h-10 rounded-full px-3.5"
-						onClick={toggleSelectMode}
-					>
+					<Button type="button" variant={selectMode ? "default" : "outline"} size="sm" className="h-10 rounded-full px-3.5" onClick={toggleSelectMode}>
 						{selectMode ? t("sources.bulk.cancel") : t("sources.installed.select")}
 					</Button>
 					<Button
