@@ -1,8 +1,8 @@
 import { cloneElement, isValidElement, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
-import { CHILD_ITEM, CHILD_ITEM_HOVER } from "../utils/chrome.ts";
+import { CHILD_ITEM, CHILD_ITEM_HOVER, tapProp } from "../utils/chrome.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { cn, childHref } from "@/utils/functions/helpers.ts";
-import { AnimatePresence } from "motion/react";
+import { AnimatePresence, useReducedMotion } from "motion/react";
 import MotionLink from "./MotionLink.tsx";
 
 import type { SidebarChildDef } from "@/types/nav.ts";
@@ -27,6 +27,9 @@ type SidebarChildItemProps = {
  * ```
  */
 export default function SidebarChildItem({ child, active, tabIndex, itemRef, onFocus, onKeyDown }: SidebarChildItemProps): ReactNode {
+	// Hooks
+	const reduce = Boolean(useReducedMotion());
+
 	// Constants
 	const Icon = child.icon;
 	const badge = isValidElement(child.badge) ? cloneElement(child.badge as ReactElement<NavBadgeProps>, { key: "badge", inline: true }) : child.badge;
@@ -40,6 +43,7 @@ export default function SidebarChildItem({ child, active, tabIndex, itemRef, onF
 				tabIndex={tabIndex}
 				onKeyDown={onKeyDown}
 				to={childHref(child)}
+				whileTap={tapProp(reduce)}
 				data-nav-child={child.id}
 				aria-current={active ? "page" : undefined}
 				className={cn(CHILD_ITEM, FOCUS_RING, active ? "font-medium text-foreground" : cn("text-muted-foreground", CHILD_ITEM_HOVER))}

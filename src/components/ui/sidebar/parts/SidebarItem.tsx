@@ -1,13 +1,13 @@
 import { cloneElement, isValidElement, useRef, useState, type PointerEvent, type ReactElement, type ReactNode } from "react";
-import { NAV_HOVER, NAV_ITEM, NAV_ITEM_TILE, RAIL_CHILD_DOT, tapProp } from "../utils/chrome.ts";
+import { NAV_HOVER, NAV_ITEM, RAIL_CHILD_DOT, tapProp } from "../utils/chrome.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
-import { useCollapseChrome } from "../utils/useCollapseMotion.ts";
+import { useCollapseChrome, useCollapseMotion, useRowMorph } from "../utils/useCollapseMotion.ts";
 import SidebarItemLabel from "./SidebarItemLabel.tsx";
 import SidebarItemWash from "./SidebarItemWash.tsx";
 import SidebarItemIcon from "./SidebarItemIcon.tsx";
 import useHoverCapable from "@/utils/hooks/useHoverCapable.ts";
 import { useRoleEnter } from "../utils/entrance.ts";
-import { useReducedMotion } from "motion/react";
+import { m, useReducedMotion, useTransform } from "motion/react";
 import { cn, pathForId } from "@/utils/functions/helpers.ts";
 import MotionLink from "./MotionLink.tsx";
 
@@ -15,17 +15,14 @@ import type { SidebarItemProps } from "../utils/sidebar-types.ts";
 import type { NavBadgeProps } from "../utils/sidebar-types.ts";
 import type { MotionStyle } from "motion/react";
 
-const COLLAPSED_STYLE = { overflow: "hidden", width: 40, height: 40, marginLeft: 6, paddingLeft: 0, paddingRight: 0, gap: 0 } as MotionStyle;
-const EXPANDED_STYLE = { overflow: "hidden", marginLeft: 0 } as MotionStyle;
-
 /**
  * One sidebar row: icon, label, optional badge, hover wash and pointer sheen.
  *
  * Trap: sheen tracking and hover styles run only for fine pointers. The badge
  * receives `enterIndex` so its pop can stagger with the row entrance. Labels
  * stay mounted and fade with the collapse preset instead of `display: none`.
- * Row size snaps with `collapsed`; the shell width spring carries the motion so
- * we do not double-morph padding/width on every item.
+ * The row's shape follows the shell width (`useRowMorph`), never `collapsed`: snapping it
+ * threw every icon 15px up before the rail had moved, and cut the labels off in one frame.
  *
  * @example
  * ```tsx
@@ -61,6 +58,9 @@ export default function SidebarItem(props: SidebarItemProps): ReactNode {
 	const reduce = Boolean(useReducedMotion());
 	const label = useCollapseChrome(enterIndex);
 	const enter = useRoleEnter("nav", enterIndex);
+	const shape = useRowMorph(dense);
+	const { progress } = useCollapseMotion();
+	const railDot = useTransform(progress, [0, 0.35], [0.45, 0]);
 
 	// Constants
 	const washOn = !active && (hovered || pressed);
@@ -96,21 +96,18 @@ export default function SidebarItem(props: SidebarItemProps): ReactNode {
 			onTap={(): void => setPressed(false)}
 			onTapCancel={(): void => setPressed(false)}
 			whileTap={tapProp(reduce)}
-			style={collapsed ? COLLAPSED_STYLE : EXPANDED_STYLE}
+			style={{ ...shape, overflow: "hidden" } as MotionStyle}
 			className={cn(
 				NAV_ITEM,
-				dense && "h-10",
 				FOCUS_RING,
 				"group/nav group-data-[entrance-preset=shoji]/sidebar:origin-left",
-				collapsed && "grid size-10 place-items-center p-0",
-				collapsed && active && NAV_ITEM_TILE,
 				active ? "text-foreground" : cn("text-muted-foreground", NAV_HOVER),
 			)}
 			{...enter}
 		>
-			<SidebarItemWash active={active} washOn={washOn} reduce={reduce} sheenRef={sheenRef} />
+			<SidebarItemWash washOn={washOn} reduce={reduce} sheenRef={sheenRef} />
 			<SidebarItemIcon icon={item.icon} icon3d={item.icon3d} collapsed={collapsed} active={active} badge={badge} />
-			{collapsed && trailing && <span aria-hidden className={RAIL_CHILD_DOT} />}
+			{trailing && <m.span aria-hidden className={RAIL_CHILD_DOT} style={{ opacity: railDot }} />}
 			<SidebarItemLabel chrome={label as MotionStyle} collapsed={collapsed} text={item.label} hint={item.hint} dense={dense} trailing={trailing} />
 		</MotionLink>
 	);

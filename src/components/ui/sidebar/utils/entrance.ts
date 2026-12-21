@@ -17,6 +17,7 @@ type EntranceTiming = {
 	footer: CommonDelay;
 	navDuration: number;
 	badgeAfter: number;
+	/** Per row. Kept small: there are a dozen rows, and the last one sets when the sidebar is usable. */
 	navStagger: number;
 	enso: CommonDelay;
 	mode: CommonDelay;
@@ -38,7 +39,7 @@ const BASE: EntranceTiming = {
 	reduceDuration: 0.2,
 	navDuration: 0.42,
 	badgeAfter: 0.16,
-	navStagger: 0.07,
+	navStagger: 0.034,
 	navStart: 0.22,
 	badgePop: 0.4,
 	navFromY: 14,
@@ -60,7 +61,7 @@ const ENTRANCE_PRESETS: Record<Exclude<EntranceName, "none" | "scene">, Entrance
 		canvas: { delay: 0.1, duration: 0.55 },
 		enso: { delay: 0.12, duration: 0.62 },
 		mode: { delay: 0.22, duration: 0.48 },
-		navStagger: 0.075,
+		navStagger: 0.036,
 		navDuration: 0.5,
 		badgeAfter: 0.18,
 		navStart: 0.28,
@@ -78,7 +79,7 @@ const ENTRANCE_PRESETS: Record<Exclude<EntranceName, "none" | "scene">, Entrance
 		enso: { delay: 0.2, duration: 0.5 },
 		navDuration: 0.48,
 		badgeAfter: 0.16,
-		navStagger: 0.08,
+		navStagger: 0.038,
 		navStart: 0.3,
 		navFromY: 0,
 		total: 0.94,
@@ -93,7 +94,7 @@ const ENTRANCE_PRESETS: Record<Exclude<EntranceName, "none" | "scene">, Entrance
 		enso: { delay: 0.1, duration: 0.55 },
 		mode: { delay: 0.2, duration: 0.5 },
 		navStart: 0.2,
-		navStagger: 0.08,
+		navStagger: 0.038,
 		navDuration: 0.62,
 		navFromY: -24,
 		badgeAfter: 0.18,
@@ -109,7 +110,7 @@ const ENTRANCE_PRESETS: Record<Exclude<EntranceName, "none" | "scene">, Entrance
 		enso: { delay: 0.18, duration: 0.4 },
 		mode: { delay: 0.24, duration: 0.4 },
 		navDuration: 0.42,
-		navStagger: 0.06,
+		navStagger: 0.03,
 		badgeAfter: 0.14,
 		navStart: 0.3,
 		navFromY: -10,
@@ -121,7 +122,7 @@ const ENTRANCE_PRESETS: Record<Exclude<EntranceName, "none" | "scene">, Entrance
 		enso: { delay: 0.06, duration: 0.48 },
 		mode: { delay: 0.22, duration: 0.5 },
 		navStart: 0.24,
-		navStagger: 0.085,
+		navStagger: 0.04,
 		navDuration: 0.58,
 		navFromY: -36,
 		badgeAfter: 0.16,
@@ -137,7 +138,7 @@ const ENTRANCE_PRESETS: Record<Exclude<EntranceName, "none" | "scene">, Entrance
 		enso: { delay: 0.16, duration: 0.5 },
 		mode: { delay: 0.22, duration: 0.45 },
 		navStart: 0.26,
-		navStagger: 0.07,
+		navStagger: 0.034,
 		navDuration: 0.48,
 		navFromY: 8,
 		badgeAfter: 0.16,

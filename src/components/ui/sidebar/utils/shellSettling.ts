@@ -11,19 +11,14 @@ export function isShellSettling(): boolean {
 }
 
 /**
- * Marks the shell as mid-toggle so the seasonal loop can pause and the frost
- * layer can drop backdrop-filter until the motion settles. The content column
- * keeps a fixed size; this flag is not needed by page canvases.
+ * Marks the shell as mid-toggle, so the sidebar scene and the page ponds hold still until the motion settles.
+ *
+ * Trap: pause drawing only. Dropping the frost's `backdrop-filter` here saves nothing on the GPU, and the art
+ * behind it snaps sharp on the click and soft again at the end.
  */
 export function setShellSettling(next: boolean): void {
 	if (settling === next) return;
 	settling = next;
-	const shell = document.querySelector("[data-enten-shell]");
-	if (shell instanceof HTMLElement) {
-		if (next) shell.dataset.settling = "";
-		else delete shell.dataset.settling;
-	}
-
 	for (const listener of settlingListeners) listener(next);
 
 	if (!next) for (const listener of settledListeners) listener();

@@ -1,10 +1,8 @@
 import { BRAND, ICON_BTN, ICON_HOVER, TOGGLE_BTN, tapProp } from "../utils/chrome.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useCollapseChrome, useCollapseMotion } from "../utils/useCollapseMotion.ts";
-import Tooltip from "@/components/ui/animated/overlay/tooltip/index.tsx";
 import { type MotionStyle, useTransform, m } from "motion/react";
 import { SidebarSimpleIcon } from "@phosphor-icons/react";
-import { shortcutLabel } from "../utils/utils.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import Enso from "./Enso.tsx";
 import MotionLink from "./MotionLink.tsx";
@@ -43,6 +41,8 @@ export default function SidebarHeader(props: SidebarHeaderProps): ReactNode {
 	// Hooks
 	const title = useCollapseChrome(0);
 	const { width, progress } = useCollapseMotion();
+	// The toggle crosses the title's place on its way out, so the title waits for it to pass.
+	const titleOpacity = useTransform(progress, [0.65, 0.95], [0, 1]);
 	const height = useTransform(progress, [0, 1], [92, 40]);
 	// Expanded: the 36px toggle drops 2px so its centre meets the 40px brand row.
 	const toggleY = useTransform(progress, [0, 1], [52, 2]);
@@ -50,7 +50,7 @@ export default function SidebarHeader(props: SidebarHeaderProps): ReactNode {
 	const toggleX = useTransform([width, progress], (values: Array<number>): number => toggleOffsetX(values[0] ?? 0, values[1] ?? 0));
 
 	return (
-		<m.div className="relative mb-5 w-full" style={{ height }} {...headerEnter}>
+		<m.div className="relative mb-4 w-full" style={{ height }} {...headerEnter}>
 			<MotionLink
 				to="/"
 				draggable={false}
@@ -62,36 +62,34 @@ export default function SidebarHeader(props: SidebarHeaderProps): ReactNode {
 				<span className="grid size-10 shrink-0 place-items-center leading-none [&_svg]:block">
 					<Enso size={30} mode={mode} />
 				</span>
-				<m.span style={title as MotionStyle} className="flex items-baseline gap-2 overflow-hidden pr-2 whitespace-nowrap">
+				<m.span
+					style={{ ...title, opacity: titleOpacity } as MotionStyle}
+					className="flex shrink-0 items-baseline gap-2 pr-2 whitespace-nowrap group-data-[collapsed]/sidebar:pointer-events-none"
+				>
 					<span className="relative -top-px font-heading text-[19px] leading-none font-bold tracking-[0.16em]">ENTEN</span>
-					<span className="relative -top-px font-heading text-[10px] leading-none tracking-[0.22em] text-muted-foreground/80">淵天</span>
+					<span className="relative -top-px font-heading text-[11px] leading-none tracking-[0.2em] text-muted-foreground">淵天</span>
 				</m.span>
 			</MotionLink>
-			<Tooltip.Trigger
-				label={props.collapsed ? "Expand sidebar" : "Collapse sidebar"}
-				shortcut={shortcutLabel("B")}
-				render={
-					<m.button
-						type="button"
-						onClick={onToggle}
-						aria-expanded={!props.collapsed}
-						whileTap={tapProp(reduce)}
-						style={{ x: toggleX, y: toggleY } as MotionStyle}
-						aria-keyshortcuts="Control+B Meta+B"
-						className={cn(ICON_BTN, FOCUS_RING, TOGGLE_BTN, ICON_HOVER, "absolute top-0 left-0")}
-						aria-label={props.collapsed ? "Expand sidebar" : "Collapse sidebar"}
-					>
-						<m.span
-							initial={false}
-							className="grid place-items-center"
-							animate={{ rotate: props.collapsed ? 180 : 0 }}
-							transition={reduce ? { duration: 0 } : { type: "spring", visualDuration: 0.28, bounce: 0.35 }}
-						>
-							<SidebarSimpleIcon className="size-4.5" weight={props.collapsed ? "fill" : "regular"} />
-						</m.span>
-					</m.button>
-				}
-			/>
+			{/* No tooltip on purpose: the glyph says it, and the label kept popping up over the page after every toggle. */}
+			<m.button
+				type="button"
+				onClick={onToggle}
+				aria-expanded={!props.collapsed}
+				whileTap={tapProp(reduce)}
+				style={{ x: toggleX, y: toggleY } as MotionStyle}
+				aria-keyshortcuts="Control+B Meta+B"
+				className={cn(ICON_BTN, FOCUS_RING, TOGGLE_BTN, ICON_HOVER, "absolute top-0 left-0")}
+				aria-label={props.collapsed ? "Expand sidebar" : "Collapse sidebar"}
+			>
+				<m.span
+					initial={false}
+					className="grid place-items-center"
+					animate={{ rotate: props.collapsed ? 180 : 0 }}
+					transition={reduce ? { duration: 0 } : { type: "spring", visualDuration: 0.28, bounce: 0.35 }}
+				>
+					<SidebarSimpleIcon className="size-4.5" weight={props.collapsed ? "fill" : "regular"} />
+				</m.span>
+			</m.button>
 		</m.div>
 	);
 }

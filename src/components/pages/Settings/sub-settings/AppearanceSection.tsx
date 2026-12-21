@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import PaletteSwatches from "@/components/ui/theme/PaletteSwatches.tsx";
 import useResolvedDark from "@/components/ui/theme/useResolvedDark.ts";
 import { useTheme } from "@/components/providers/ThemeProvider.tsx";
+import SidebarStartRow from "../parts/SidebarStartRow.tsx";
 import SettingSection from "../parts/SettingSection.tsx";
 import MiniApp from "@/components/ui/theme/MiniApp.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -60,7 +61,7 @@ export default function AppearanceSection({ title, mark }: AppearanceSectionProp
 
 	// Hooks
 	const { theme, setTheme, palette, setPalette } = useTheme();
-	const { mode, collapsed, setCollapsed } = useLayout();
+	const { mode } = useLayout();
 	const resolvedDark = useResolvedDark(theme);
 	const t = useT();
 
@@ -116,12 +117,7 @@ export default function AppearanceSection({ title, mark }: AppearanceSectionProp
 				<PaletteSwatches value={palette} onValueChange={setPalette} mode={mode} dark={resolvedDark} oled={oled} aria-label={t("settings.appearance.palette")} />
 			</div>
 
-			<SwitchRow
-				title={t("settings.appearance.sidebar")}
-				hint={t("settings.appearance.sidebarHint")}
-				checked={collapsed}
-				onChange={(next): void => setCollapsed(next)}
-			/>
+			<SidebarStartRow />
 
 			<div className="border-b border-border/50 py-1 last:border-b-0">
 				<div className="pt-3 pb-1">
