@@ -1239,5 +1239,6 @@
 	"settings.downloads.safetyLevel": "Safety level",
 	"settings.downloads.safetyLevelHint": "Strict blocks risky files. Balanced leaves them unticked. Off still never opens anything but video or books on its own.",
 	"settings.downloads.notifyFinished": "Tell me when a download finishes",
-	"settings.downloads.notifyFinishedHint": "A system notification once its files pass the check, while Enten isn’t the window in front."
+	"settings.downloads.notifyFinishedHint": "A system notification once its files pass the check, while Enten isn’t the window in front.",
+	"settings.network.group.peers": "Peers & port"
 }
