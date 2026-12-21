@@ -6,7 +6,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::db::Db;
-use crate::engine::TorrentEngine;
+use crate::engine::{DirectEngine, TorrentEngine};
 use crate::error::IpcError;
 use crate::settings::{SettingsStore, WhenDoneAction};
 
@@ -127,10 +127,13 @@ pub(super) async fn tick(app: &AppHandle) {
         return;
     };
 
-    let busy = match engine.queue_busy(&db).await {
-        Ok(b) => b,
-        Err(_) => return,
+    let Some(direct) = app.try_state::<DirectEngine>() else {
+        return;
     };
+    let (Ok(torrents), Ok(files)) = (engine.queue_busy(&db).await, direct.busy(&db).await) else {
+        return;
+    };
+    let busy = torrents || files;
     if busy {
         {
             let mut guard = desktop.when_done.lock().await;
