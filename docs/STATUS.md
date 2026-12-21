@@ -70,7 +70,7 @@ Checked in the `dd1dc2f` tree (read-only box copy) on 12 Dec 2026. This table re
 |---|---|---|
 | QuickJS / rquickjs / script sources (old F65) | **No** | no `quickjs`/`rquickjs` anywhere; not in `Cargo.toml` |
 | JS host resolvers (old F66) | **No** | — |
-| DDL / direct downloads (F64) | **No** | no `ddl` kind, no HTTP transfer queue |
+| DDL / direct downloads (F64) | **Partly** | The HTTP queue exists: `src-tauri/src/engine/direct/`, migration `0010_http_transfers.sql`, `direct_*` IPC, `enten:direct-event` / `enten:direct-stats`, `directSources.maxParallel` / `perHost`. Links are pasted by hand on Downloads. Still missing: the `ddl` source kind, host resolvers and `connectionsPerFile` (M17) |
 | WASM runtime (wasmtime) | **No** | not in `Cargo.toml`; `wasm` manifests are refused as unsupported until Milestone 17 |
 | Manifest type `extension` → `wasm` | **Yes (renamed)** | `migrations/0005_source_type_wasm.sql` rewrites existing rows; `sources/types.rs` and `sources/persist.rs` still read `extension` as a legacy alias; `sources/manifest.rs` refuses both names; `src/api/Sources/index.ts` union is `"wasm"` |
 | `.enten` package, `SIGNATURE`, install from file / drag-and-drop | **No** | only `sources_import_manifest {path}` (a bare JSON manifest by path) |
