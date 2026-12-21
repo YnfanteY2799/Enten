@@ -1,4 +1,4 @@
-import { startTransfersSync, toTransfers, useTransfersStore } from "@/stores/transfersStore.ts";
+import { directTransfers, startTransfersSync, toTransfers, useTransfersStore } from "@/stores/transfersStore.ts";
 import { useEffect, useMemo } from "react";
 
 import type { SidebarData } from "@/types/nav.ts";
@@ -32,12 +32,14 @@ export default function useTransfers(): SidebarData {
 	// Hooks
 	const torrents = useTransfersStore((state) => state.torrents);
 	const stats = useTransfersStore((state) => state.stats);
+	const direct = useTransfersStore((state) => state.direct);
+	const directStats = useTransfersStore((state) => state.directStats);
 
 	// Effects
 	useEffect(startTransfersSync, []);
 
 	// Memoized Constants
-	const transfers = useMemo(() => toTransfers(torrents, stats), [torrents, stats]);
+	const transfers = useMemo(() => [...toTransfers(torrents, stats), ...directTransfers(direct, directStats)], [torrents, stats, direct, directStats]);
 
 	return useMemo(() => ({ ...PLACEHOLDER, transfers }), [transfers]);
 }
