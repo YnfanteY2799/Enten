@@ -177,7 +177,10 @@
      "default": 48
     },
     "port": {
-     "type": "integer"
+     "type": "integer",
+     "minimum": 1024,
+     "maximum": 65535,
+     "description": "F82. Incoming port. Missing or null = any free port each time the session opens. A change restarts the session."
     },
     "upnp": {
      "type": "boolean",
@@ -211,18 +214,18 @@
      "description": "F82 (v1.7): where unfinished downloads live. null = a hidden .incomplete folder inside each library folder."
     },
     "queueOrder": {
-     "enum": [
-      "manual",
-      "newest",
-      "smallest"
-     ],
-     "default": "manual",
-     "description": "F82. Per mode; 'manual' is the drag order stored in queue_order."
+     "type": "object",
+     "properties": {
+      "anime": { "enum": ["manual", "newest", "smallest"], "default": "manual" },
+      "manga": { "enum": ["manual", "newest", "smallest"], "default": "manual" }
+     },
+     "additionalProperties": false,
+     "description": "F82. One order per mode; 'manual' (shown as Mine) is the drag order stored in queue_order. A move by hand switches that mode to 'manual'. Rust: Downloads.queue_order: QueueOrders, which also reads one plain string for both modes."
     },
     "perTransferLimits": {
      "type": "boolean",
      "default": true,
-     "description": "F82. Show the per-transfer speed limit in the detail sheet."
+     "description": "F82. Show the per-transfer speed limit in the detail sheet. Off still shows a limit that is already set, so it can be removed."
     },
     "sequentialNext": {
      "type": "boolean",
@@ -253,12 +256,12 @@
      "minimum": 10,
      "maximum": 500,
      "default": 80,
-     "description": "F82. Peers per transfer."
+     "description": "F82. Peers per transfer: librqbit's session peer_limit, so a change restarts the session. Rust clamps it to 10–500."
     },
     "dht": {
      "type": "boolean",
      "default": true,
-     "description": "F82. DHT, PEX and local peer discovery."
+     "description": "F82. DHT and local peer discovery (librqbit has no PEX switch). Off = trackers only. A change restarts the session."
     },
     "killSwitch": {
      "type": "boolean",
@@ -904,7 +907,7 @@
     "onDownloadFinished": {
      "type": "boolean",
      "default": true,
-     "description": "F82. A notification when an episode or chapter finishes downloading."
+     "description": "F82. A system notification when a download passes the Safety Check, sent only while Enten is not the focused window. Rust: Settings::notify_on_finish (notifications stays an untyped map)."
     },
     "inbox": {
      "type": "boolean",
