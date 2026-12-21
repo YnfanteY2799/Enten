@@ -67,3 +67,25 @@ export type NetCheckEvent = {
 export function netCheckRun(): Promise<{ handle: string }> {
 	return invoke<{ handle: string }>("net_check_run");
 }
+
+/** Why transfers are paused or slower than the user's own limit (F82, F101). */
+export type PowerReason = "gaming" | "away" | "metered" | "battery";
+
+/** What the power loop does now: battery and metered rules, Gaming mode and *Only download while idle*. Also the `enten:power` event. */
+export type PowerStatus = {
+	onBattery: boolean;
+	batteryPct: number | null;
+	metered: boolean;
+	applied: "none" | "throttle" | "pause";
+	reason: PowerReason | null;
+	/** KiB/s ceiling for downloads and uploads while Gaming mode slows them. */
+	capKbps: number | null;
+	/** This system can tell how long the keyboard and mouse have been still. */
+	idleSupported: boolean;
+	/** *Only download while idle* is on and nobody has used the computer for long enough. */
+	away: boolean;
+};
+
+export function powerStatus(): Promise<PowerStatus> {
+	return invoke<PowerStatus>("power_status");
+}
