@@ -554,6 +554,8 @@
 	"downloads.group.pause": "Pause all of it",
 	"downloads.group.resume": "Resume all of it",
 	"downloads.group.progress": "{name}, all downloads",
+	"downloads.direct.menu.copyLink": "Copy link",
+	"downloads.direct.row.from": "direct · {host}",
 	"downloads.direct.row.left": "{eta} left",
 	"downloads.direct.row.held": "Waiting with the rest",
 	"downloads.direct.row.arriving": "Coming straight from the host, no peers needed",

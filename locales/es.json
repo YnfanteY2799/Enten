@@ -554,6 +554,8 @@
 	"downloads.group.pause": "Pausar todo",
 	"downloads.group.resume": "Reanudar todo",
 	"downloads.group.progress": "{name}, todas las descargas",
+	"downloads.direct.menu.copyLink": "Copiar enlace",
+	"downloads.direct.row.from": "directo · {host}",
 	"downloads.direct.row.left": "faltan {eta}",
 	"downloads.direct.row.held": "Esperando con el resto",
 	"downloads.direct.row.arriving": "Llega directo del servidor, sin peers",
