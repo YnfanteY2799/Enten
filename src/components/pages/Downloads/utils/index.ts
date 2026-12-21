@@ -206,28 +206,6 @@ export function progressOf(torrent: Torrent, stats: TorrentStats | undefined): {
 	return { done, total, fraction: Math.min(1, Math.max(0, fraction)) };
 }
 
-export function aggregateDownloadBps(stats: Record<number, TorrentStats>): number {
-	let sum = 0;
-	for (const row of Object.values(stats)) {
-		if (row.state === "downloading") sum += row.downloadBps;
-	}
-	return sum;
-}
-
-export function aggregateUploadBps(stats: Record<number, TorrentStats>): number {
-	let sum = 0;
-	for (const row of Object.values(stats)) {
-		if (row.state === "downloading" || row.state === "seeding") sum += row.uploadBps;
-	}
-	return sum;
-}
-
-/** RC-12 hero number: always megabytes/sec with one decimal. */
-export function formatSpeedMbps(bps: number): string {
-	const mbps = !Number.isFinite(bps) || bps <= 0 ? 0 : bps / (1024 * 1024);
-	return `${mbps.toFixed(1)} MB/s`;
-}
-
 /** Megabytes per second with one decimal, without the unit: the hero prints that smaller. */
 export function mbpsValue(bps: number): string {
 	return (!Number.isFinite(bps) || bps <= 0 ? 0 : bps / (1024 * 1024)).toFixed(1);
