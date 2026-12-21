@@ -1052,6 +1052,38 @@ impl TorrentEngine {
         persist::list(db, None).await
     }
 
+    /// Starts a queued or paused torrent right away. With every slot taken, the least wanted download
+    /// goes back to the front of the line.
+    pub async fn start_now(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        max_active: u32,
+        id: i64,
+    ) -> Result<Torrent, IpcError> {
+        {
+            let _gate = self.gate.lock().await;
+            let current = persist::get(db, id).await?;
+            let waits = matches!(current.state, TorrentState::Paused | TorrentState::Queued)
+                && current.completed_at.is_none();
+            if waits {
+                persist::set_hand_placed(db, &[id]).await?;
+            }
+            if waits
+                && !self.start_is_held(true).await
+                && persist::count_active(db).await? >= max_active
+            {
+                let (rows, _) = self.line_locked(db, &[]).await?;
+                if let Some(row) = boost::first_to_yield(&rows, self.boost.load(Ordering::Relaxed))
+                {
+                    self.yield_slot_locked(app, db, row.id, &row.infohash)
+                        .await?;
+                }
+            }
+        }
+        self.resume(app, db, max_active, id).await
+    }
+
     pub async fn set_files(
         &self,
         app: Option<&AppHandle>,
@@ -2355,6 +2387,18 @@ mod tests {
         // Back to Mine: the line stays as it was last shown.
         settle(QueueOrders::default()).await;
         assert_eq!(line_of(&db).await, vec![ids[3], ids[2], ids[1]]);
+    }
+
+    #[tokio::test]
+    async fn starting_now_sends_the_least_wanted_download_back() {
+        let (db, _dir, mock, engine, rows) = added_episodes(2, &[19, 20, 21, 22]).await;
+        mock.set_done(&rows[1].infohash, 40);
+        let started = engine.start_now(None, &db, 2, rows[3].id).await.unwrap();
+        assert_eq!(started.state, TorrentState::Downloading);
+        assert_eq!(state_of(&db, &rows[0]).await, TorrentState::Downloading);
+        assert_eq!(line_of(&db).await, vec![rows[1].id, rows[2].id]);
+        // What it already had is still there to show.
+        assert_eq!(persist::get(&db, rows[1].id).await.unwrap().done_bytes, 40);
     }
 
     #[tokio::test]

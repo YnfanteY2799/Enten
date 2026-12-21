@@ -852,6 +852,21 @@ async fn keep_hand_order(
     Ok(next)
 }
 
+/// Starts a queued or paused torrent even when every slot is taken.
+#[tauri::command]
+pub async fn torrent_start_now(
+    app: AppHandle,
+    db: State<'_, Db>,
+    engine: State<'_, TorrentEngine>,
+    settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    id: i64,
+) -> Result<Torrent, IpcError> {
+    lock.require_unlocked()?;
+    let max_active = settings.get().await?.downloads.max_active.get();
+    engine.start_now(Some(&app), &db, max_active, id).await
+}
+
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PauseAllStatus {
