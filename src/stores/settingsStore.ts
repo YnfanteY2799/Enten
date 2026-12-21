@@ -61,11 +61,17 @@ export type DesktopPrefs = {
 export type MediaControlsPrefs = { enabled: boolean; showTitles: boolean };
 
 /** F82 / F29 bandwidth door. Stored as an untyped Map on the Rust side until the weekly grid lands. */
+/** What Gaming mode does while it is on (F82): slow transfers to `gamingLimitKbps`, or pause them. */
+export type GamingAction = "limit" | "pause";
+
 export type BandwidthPrefs = {
 	override: { kind: "hour" | "tomorrow"; until: number } | null;
 	scheduleEnabled: boolean;
 	idleAfterMin: number;
 	idleOnly: boolean;
+	gamingMode: boolean;
+	gamingAction: GamingAction;
+	gamingLimitKbps: number;
 };
 
 export type FoldersPrefs = {
@@ -119,7 +125,7 @@ const SLICE_DEFAULTS: SliceMap = {
 	},
 	"player.mediaControls": { enabled: true, showTitles: true },
 	"network.blocklists": { enabled: true },
-	bandwidth: { scheduleEnabled: true, idleOnly: false, idleAfterMin: 5, override: null },
+	bandwidth: { scheduleEnabled: true, idleOnly: false, idleAfterMin: 5, override: null, gamingMode: false, gamingAction: "limit", gamingLimitKbps: 1024 },
 	folders: { anime: "", manga: "" },
 	downloads: {
 		seedRatio: 1,
