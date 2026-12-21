@@ -40,6 +40,9 @@ export type DownloadsPrefs = {
 	perTransferLimits: boolean;
 };
 
+/** Files that come straight from a host (F64). */
+export type DirectPrefs = { maxParallel: number; perHost: number };
+
 export type StoragePrefs = { reserveGb: number; preflight: boolean; alertBelowGb: number; pauseWhenLow: boolean };
 
 export type PowerPrefs = { onBattery: PowerAction; onMetered: PowerAction; throttlePct: number; resumeOnPower: boolean };
@@ -104,6 +107,7 @@ export type SliceMap = {
 	security: PrivacyPrefs;
 	power: PowerPrefs;
 	storage: StoragePrefs;
+	directSources: DirectPrefs;
 	downloads: DownloadsPrefs;
 	desktop: DesktopPrefs;
 	bandwidth: BandwidthPrefs;
@@ -123,6 +127,7 @@ const SLICE_DEFAULTS: SliceMap = {
 	security: { hide18: true, blurIncognito: true },
 	"network.proxy": { kind: "none", host: "", port: 1080, username: null, peers: true, trackers: true, sources: true, remoteDns: true, failClosed: true },
 	power: { onBattery: "throttle", onMetered: "pause", throttlePct: 30, resumeOnPower: true },
+	directSources: { maxParallel: 2, perHost: 1 },
 	storage: { reserveGb: 15, preflight: true, alertBelowGb: 10, pauseWhenLow: true },
 	desktop: {
 		tray: true,
