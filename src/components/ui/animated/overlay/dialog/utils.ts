@@ -96,16 +96,17 @@ export const backdropClasses: Record<BackdropVariant, string> = {
 	opaque: "bg-black/50",
 };
 
-const SLIDE_DOCK_MAX_WIDTH: Record<ModalSize, string> = {
+/** Whole class names: Tailwind only writes the ones it can read in the source. Put together from parts, the sheet is as wide as its content. */
+const SLIDE_DOCK_WIDTH: Record<ModalSize, string> = {
 	// ponytail: 440px matches F86 / Downloads right sheets; centered `sm` stays 24rem via sizeClasses.
-	sm: "27.5rem",
-	lg: "36rem",
-	xl: "42rem",
-	"2xl": "48rem",
-	"3xl": "56rem",
-	"4xl": "64rem",
-	default: "32rem",
-	fullscreen: "100vw",
+	sm: "w-[min(100vw-2rem,27.5rem)]",
+	lg: "w-[min(100vw-2rem,36rem)]",
+	xl: "w-[min(100vw-2rem,42rem)]",
+	"2xl": "w-[min(100vw-2rem,48rem)]",
+	"3xl": "w-[min(100vw-2rem,56rem)]",
+	"4xl": "w-[min(100vw-2rem,64rem)]",
+	default: "w-[min(100vw-2rem,32rem)]",
+	fullscreen: "w-screen",
 };
 
 /** Desktop-only slide dock shell — explicit fixed width; left/right are bottom sheets on mobile drawer mode. */
@@ -116,10 +117,9 @@ export function getSlideDockShellClass(position: "left" | "right", size: ModalSi
 			: "pointer-events-auto fixed inset-y-0 right-0 flex h-dvh min-h-dvh w-screen flex-col";
 	}
 
-	const maxWidth = SLIDE_DOCK_MAX_WIDTH[size];
 	const edge = position === "left" ? "left-0" : "right-0";
 
-	return `pointer-events-auto fixed inset-y-0 ${edge} flex h-dvh min-h-dvh w-[min(100vw-2rem,${maxWidth})] flex-col`;
+	return `pointer-events-auto fixed inset-y-0 ${edge} flex h-dvh min-h-dvh ${SLIDE_DOCK_WIDTH[size]} flex-col`;
 }
 
 /** Mobile drawer shell only respects top vs bottom — left/right map to bottom. */
