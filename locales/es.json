@@ -1244,5 +1244,8 @@
 	"settings.downloads.notifyFinishedHint": "Una notificación del sistema cuando sus archivos pasan la revisión, si Enten no es la ventana activa.",
 	"settings.downloads.group.finished": "Al terminar",
 	"settings.network.group.peers": "Pares y puerto",
+	"downloads.bar.down": "Velocidad de descarga",
+	"downloads.bar.up": "Velocidad de subida",
+	"downloads.bar.max": "máx. {speed}",
 	"downloads.controls.speedSettings": "Velocidad y ajustes"
 }

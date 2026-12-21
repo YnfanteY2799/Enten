@@ -1244,5 +1244,8 @@
 	"settings.downloads.notifyFinishedHint": "A system notification once its files pass the check, while Enten isn’t the window in front.",
 	"settings.downloads.group.finished": "When it finishes",
 	"settings.network.group.peers": "Peers & port",
+	"downloads.bar.down": "Download speed",
+	"downloads.bar.up": "Upload speed",
+	"downloads.bar.max": "max {speed}",
 	"downloads.controls.speedSettings": "Speed & settings"
 }
