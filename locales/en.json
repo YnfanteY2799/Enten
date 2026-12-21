@@ -548,6 +548,7 @@
 	"downloads.chip.low": "Low priority",
 	"downloads.chip.limit": "Up to {n} MB/s",
 	"downloads.menu.more": "More for {name}",
+	"downloads.folder.missing": "Enten can’t find these files any more. They were moved or deleted outside Enten.",
 	"downloads.empty.all": "Nothing downloading. All quiet.",
 	"downloads.empty.allHint": "Pick a release in Search or add a magnet, and it shows up here.",
 	"downloads.empty.downloading": "Nothing on its way.",
