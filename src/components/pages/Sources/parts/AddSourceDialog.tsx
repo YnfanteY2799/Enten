@@ -1,16 +1,14 @@
-import { Content, Description, Dialog, Footer, Header, Title, Close } from "@/components/ui/animated/overlay/dialog/index.tsx";
-import { sourcesAddLocalRepo, sourcesImportManifest, sourcesWatchLocal } from "@/api/Sources/index.ts";
-import { FileJsIcon, FolderOpenIcon, KeyIcon, LinkSimpleIcon, type Icon } from "@phosphor-icons/react";
+import { Content, Description, Dialog, Footer, Header, Title } from "@/components/ui/animated/overlay/dialog/index.tsx";
+import { FeedActions, LocalActions } from "./AddSourceActions.tsx";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
-import Button from "@/components/ui/animated/form/button/index.tsx";
-import Input from "@/components/ui/animated/form/input/index.tsx";
-import { cn, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import useAutoHeight from "@/utils/hooks/useAutoHeight.ts";
 import useFeedForm from "@/utils/hooks/useFeedForm.ts";
 import FormError from "@/components/ui/FormError.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { AnimatePresence, LayoutGroup, m, useReducedMotion } from "motion/react";
-import { open } from "@tauri-apps/plugin-dialog";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
+import useLocalPlugin from "../utils/useLocalPlugin.ts";
+import AddLocalSource from "./AddLocalSource.tsx";
+import AddFeedSource from "./AddFeedSource.tsx";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { Transition } from "motion/react";
@@ -20,7 +18,6 @@ import type { Mode } from "@/types/common.ts";
 const PANEL_HEIGHT_SPRING = { type: "spring", stiffness: 200, damping: 28, mass: 0.95, restDelta: 0.5, restSpeed: 10 } as const satisfies Transition;
 
 type AddKind = "rss" | "torznab" | "local";
-type LocalPick = "manifest" | "folder";
 
 type AddSourceDialogProps = {
 	open: boolean;
@@ -28,84 +25,6 @@ type AddSourceDialogProps = {
 	onOpenChange: (open: boolean) => void;
 	onAdded: () => void;
 };
-
-type LocalPickTileProps = {
-	value: LocalPick;
-	selected: boolean;
-	disabled: boolean;
-	title: string;
-	hint: string;
-	mark: string;
-	Icon: Icon;
-	reduceMotion: boolean;
-	onSelect: (value: LocalPick) => void;
-};
-
-function LocalPickTile({ value, selected, disabled, title, hint, mark, Icon, reduceMotion, onSelect }: LocalPickTileProps): ReactNode {
-	return (
-		<m.button
-			type="button"
-			disabled={disabled}
-			onClick={(): void => onSelect(value)}
-			whileTap={reduceMotion || disabled ? undefined : { scale: 0.98 }}
-			transition={{ type: "spring", duration: 0.3, bounce: 0 }}
-			className={cn(
-				"relative flex min-h-27 flex-col items-start gap-3 overflow-hidden rounded-[20px] border px-4 py-3.5 text-left",
-				"transition-colors duration-200 ease-out",
-				"focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:outline-none",
-				selected
-					? "border-primary/45 bg-card shadow-[0_0_0_1px_color-mix(in_oklab,var(--primary)_28%,transparent)]"
-					: "border-border/60 bg-foreground/2 hover:border-border hover:bg-foreground/4",
-			)}
-		>
-			<span
-				aria-hidden
-				className="pointer-events-none absolute -right-1 -bottom-3 font-heading text-[2.75rem] leading-none font-bold text-foreground/5.5 select-none"
-			>
-				{mark}
-			</span>
-			<div className="relative flex w-full items-center justify-between gap-2">
-				<span
-					className={cn(
-						"grid size-9 place-items-center rounded-full transition-colors duration-200",
-						selected ? "bg-primary text-primary-foreground" : "bg-foreground/[0.07] text-muted-foreground",
-					)}
-				>
-					<Icon className="size-4" weight="bold" aria-hidden />
-				</span>
-				{selected && (
-					<m.span
-						layoutId="local-pick-dot"
-						className="size-2 rounded-full bg-primary"
-						transition={reduceMotion ? { duration: 0.01 } : { type: "spring", duration: 0.35, bounce: 0 }}
-					/>
-				)}
-			</div>
-			<div className="relative min-w-0">
-				<p className="font-heading text-[16px] leading-tight font-bold tracking-tight text-foreground">{title}</p>
-				<p className="mt-1 text-[12.5px] leading-snug text-pretty text-muted-foreground">{hint}</p>
-			</div>
-		</m.button>
-	);
-}
-
-/** Normalize `open()` return (string | string[] | null) to one path. */
-function pickedPath(selected: string | Array<string> | null): string | null {
-	if (typeof selected === "string" && selected !== "") return selected;
-	if (Array.isArray(selected) && typeof selected[0] === "string" && selected[0] !== "") return selected[0];
-	return null;
-}
-
-function isRepoIndexFile(path: string): boolean {
-	const name = path.replace(/\\/g, "/").split("/").pop()?.toLowerCase() ?? "";
-	return name === "index.min.json" || name === "index.json";
-}
-
-function parentDir(path: string): string {
-	const normalized = path.replace(/\\/g, "/");
-	const cut = normalized.lastIndexOf("/");
-	return cut <= 0 ? path : path.slice(0, cut);
-}
 
 /**
  * Add RSS, Torznab, or a local plugin (manifest / folder). Matches the Sources add sheet.
@@ -124,24 +43,19 @@ export default function AddSourceDialog({ open: dialogOpen, mode, onOpenChange, 
 	// State
 	const [kind, setKind] = useState<AddKind>("rss");
 	const [feedMode, setFeedMode] = useState<Mode>(mode);
-	const [localBusy, setLocalBusy] = useState<boolean>(false);
-	const [localError, setLocalError] = useState<string | null>(null);
 	const [apiKey, setApiKey] = useState<string>("");
 	const [displayName, setDisplayName] = useState<string>("");
-	const [localPick, setLocalPick] = useState<LocalPick>("manifest");
-	const [localPath, setLocalPath] = useState<string | null>(null);
 
 	// Hooks
 	const t = useT();
 	const reduceMotion = useReducedMotion() === true;
 	const feed = useFeedForm({ type: kind === "torznab" ? "torznab" : "rss", mode: feedMode, name: displayName, apiKey, onAdded: finish });
+	const local = useLocalPlugin(feedMode, finish);
 
 	// Constants
-	const error = kind === "local" ? localError : feed.error;
-	const anyBusy = localBusy || feed.busy !== null;
-	const urlReady = feed.url.trim().length > 0;
-	const localReady = localPath !== null && localPath !== "";
-	const panelLayoutKey = `${kind}:${localPick}:${localPath !== null}:${feed.result?.ok === true}:${error !== null}`;
+	const error = kind === "local" ? local.error : feed.error;
+	const anyBusy = local.busy || feed.busy !== null;
+	const panelLayoutKey = `${kind}:${local.pick}:${local.path !== null}:${feed.result?.ok === true}:${error !== null}`;
 	const kindOptions = [
 		{ value: "rss" as const, label: t("sources.add.kindRss") },
 		{ value: "torznab" as const, label: t("sources.add.kindTorznab") },
@@ -181,10 +95,7 @@ export default function AddSourceDialog({ open: dialogOpen, mode, onOpenChange, 
 		feed.reset();
 		setApiKey("");
 		setDisplayName("");
-		setLocalPick("manifest");
-		setLocalPath(null);
-		setLocalBusy(false);
-		setLocalError(null);
+		local.reset();
 	}
 
 	function handleOpenChange(next: boolean): void {
@@ -200,63 +111,7 @@ export default function AddSourceDialog({ open: dialogOpen, mode, onOpenChange, 
 	function changeKind(next: AddKind): void {
 		setKind(next);
 		feed.clearFeedback();
-		setLocalError(null);
-		setLocalPath(null);
-	}
-
-	function selectLocalPick(next: LocalPick): void {
-		setLocalError(null);
-		if (localPick !== next) setLocalPath(null);
-		setLocalPick(next);
-	}
-
-	async function browseLocal(): Promise<void> {
-		setLocalError(null);
-		try {
-			if (!isTauriRuntime()) {
-				setLocalPath(localPick === "manifest" ? "~/Downloads/enten-plugin.json" : "~/Projects/my-plugin");
-				return;
-			}
-			const selected =
-				localPick === "manifest"
-					? await open({ multiple: false, filters: [{ name: "Plugin manifest", extensions: ["json"] }] })
-					: await open({ directory: true, multiple: false });
-			const path = pickedPath(selected);
-			if (path === null) return;
-			setLocalPath(path);
-		} catch (cause) {
-			setLocalError(ipcMessage(cause, t("sources.add.localError")));
-		}
-	}
-
-	async function submitLocal(): Promise<void> {
-		if (!localPath) {
-			setLocalError(t("sources.add.localNeedPick"));
-			return;
-		}
-		setLocalBusy(true);
-		setLocalError(null);
-		try {
-			if (isTauriRuntime()) {
-				if (localPick === "manifest" && !isRepoIndexFile(localPath)) {
-					await sourcesImportManifest(localPath, feedMode);
-				} else {
-					const folder = localPick === "manifest" ? parentDir(localPath) : localPath;
-					await sourcesAddLocalRepo(folder, true);
-					// Best-effort hot reload while writing the plugin; ignore if unavailable.
-					try {
-						await sourcesWatchLocal(folder, true);
-					} catch {
-						/* ponytail: watch is desktop/dev; install already succeeded. */
-					}
-				}
-			}
-			finish();
-		} catch (cause) {
-			setLocalError(ipcMessage(cause, t("sources.add.localError")));
-		} finally {
-			setLocalBusy(false);
-		}
+		local.clear();
 	}
 
 	const panelBody = (
@@ -269,136 +124,18 @@ export default function AddSourceDialog({ open: dialogOpen, mode, onOpenChange, 
 			<AnimatePresence mode="wait" initial={false}>
 				{kind === "local" ? (
 					<m.div key="local" {...panelMotion} className="flex flex-col gap-4">
-						<section className="relative overflow-hidden rounded-[22px] border border-border/70 bg-foreground/2 p-3">
-							<span
-								aria-hidden
-								className="pointer-events-none absolute -right-2 -bottom-6 font-heading text-[6rem] leading-none font-bold text-foreground/4 select-none"
-							>
-								装
-							</span>
-							<LayoutGroup id="local-pick">
-								<div className="relative grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-									<LocalPickTile
-										value="manifest"
-										Icon={FileJsIcon}
-										disabled={anyBusy}
-										onSelect={selectLocalPick}
-										reduceMotion={reduceMotion}
-										selected={localPick === "manifest"}
-										title={t("sources.add.local.manifest")}
-										hint={t("sources.add.local.manifestHint")}
-										mark={t("sources.add.local.manifestMark")}
-									/>
-									<LocalPickTile
-										value="folder"
-										disabled={anyBusy}
-										Icon={FolderOpenIcon}
-										onSelect={selectLocalPick}
-										reduceMotion={reduceMotion}
-										selected={localPick === "folder"}
-										title={t("sources.add.local.folder")}
-										hint={t("sources.add.local.folderHint")}
-										mark={t("sources.add.local.folderMark")}
-									/>
-								</div>
-							</LayoutGroup>
-						</section>
-
-						<div className="flex flex-col gap-2.5">
-							<div className="flex items-end gap-2.5">
-								<Input
-									size="lg"
-									radius="lg"
-									autoComplete="off"
-									spellCheck={false}
-									value={localPath ?? ""}
-									labelPlacement="outside-top"
-									label={t("sources.add.local.path")}
-									placeholder={t(localPick === "manifest" ? "sources.add.local.pathPlaceholder.manifest" : "sources.add.local.pathPlaceholder.folder")}
-									onValueChange={(value: string): void => {
-										setLocalError(null);
-										setLocalPath(value.trim() === "" ? null : value);
-									}}
-									startContent={
-										localPick === "folder" ? (
-											<FolderOpenIcon className="size-4 shrink-0 text-muted-foreground" weight="bold" />
-										) : (
-											<FileJsIcon className="size-4 shrink-0 text-muted-foreground" weight="bold" />
-										)
-									}
-									className="min-w-0 flex-1 font-mono text-[12.5px] **:data-[slot=input]:truncate"
-								/>
-								<Button
-									size="lg"
-									type="button"
-									disabled={anyBusy}
-									variant="secondary"
-									onClick={(): void => void browseLocal()}
-									className="h-11 shrink-0 rounded-full px-4"
-								>
-									<FolderOpenIcon className="size-4" weight="duotone" aria-hidden />
-									{t("sources.add.local.browse")}
-								</Button>
-							</div>
-							{localPath ? (
-								<div className="rounded-[16px] border border-border/60 bg-card/60 px-3.5 py-3">
-									<p className="flex items-center gap-2 text-[13px] font-medium text-foreground">
-										<span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
-										{t("sources.add.local.previewReady")}
-									</p>
-									<p className="mt-1 text-[12px] leading-snug text-muted-foreground">{t("sources.add.local.signature")}</p>
-								</div>
-							) : (
-								<p className="text-[12.5px] leading-relaxed text-muted-foreground">{t("sources.add.local.idle")}</p>
-							)}
-						</div>
+						<AddLocalSource local={local} busy={anyBusy} reduceMotion={reduceMotion} />
 					</m.div>
 				) : (
 					<m.div key={kind} {...panelMotion} className="flex flex-col gap-5">
-						<Input
-							size="lg"
-							radius="lg"
-							value={feed.url}
-							autoComplete="off"
-							spellCheck={false}
-							onValueChange={feed.changeUrl}
-							labelPlacement="outside-top"
-							label={kind === "torznab" ? t("sources.add.torznabUrl") : t("sources.add.feedUrl")}
-							startContent={<LinkSimpleIcon className="size-4 shrink-0 text-muted-foreground" weight="bold" />}
-							placeholder={kind === "torznab" ? t("sources.add.torznabPlaceholder") : t("sources.add.feedPlaceholder")}
+						<AddFeedSource
+							feed={feed}
+							name={displayName}
+							apiKey={apiKey}
+							torznab={kind === "torznab"}
+							onNameChange={setDisplayName}
+							onApiKeyChange={setApiKey}
 						/>
-						{kind === "torznab" && (
-							<Input
-								size="lg"
-								radius="lg"
-								value={apiKey}
-								type="password"
-								autoComplete="off"
-								spellCheck={false}
-								onValueChange={setApiKey}
-								labelPlacement="outside-top"
-								label={t("sources.add.apiKey")}
-								description={t("sources.add.apiKeyHint")}
-								placeholder={t("sources.add.apiKeyPlaceholder")}
-								startContent={<KeyIcon className="size-4 shrink-0 text-muted-foreground" weight="bold" />}
-							/>
-						)}
-						<Input
-							size="lg"
-							radius="lg"
-							autoComplete="off"
-							spellCheck={false}
-							value={displayName}
-							labelPlacement="outside-top"
-							label={t("sources.add.name")}
-							onValueChange={setDisplayName}
-							placeholder={t("sources.add.namePlaceholder")}
-						/>
-						{feed.result?.ok && (
-							<p role="status" className="text-[13px] leading-relaxed text-foreground">
-								{t("setup.sources.feedTestOk", { count: feed.result.itemCount, ms: feed.result.latencyMs })}
-							</p>
-						)}
 					</m.div>
 				)}
 			</AnimatePresence>
@@ -448,44 +185,7 @@ export default function AddSourceDialog({ open: dialogOpen, mode, onOpenChange, 
 				</div>
 
 				<Footer className="shrink-0 items-center justify-between gap-3 pt-7">
-					{kind === "local" ? (
-						<>
-							<Close
-								render={
-									<Button type="button" variant="ghost" className="rounded-full px-3">
-										{t("sources.add.cancel")}
-									</Button>
-								}
-							/>
-							<Button type="button" size="lg" disabled={anyBusy || !localReady} className="h-11 rounded-full px-6" onClick={(): void => void submitLocal()}>
-								{localBusy ? t("sources.add.localBusy") : t("sources.add.localInstall")}
-							</Button>
-						</>
-					) : (
-						<>
-							<Button type="button" variant="secondary" disabled={anyBusy || !urlReady} className="rounded-full" onClick={(): void => void feed.test()}>
-								{feed.busy === "test" ? t("setup.sources.feedTesting") : t("setup.sources.feedTest")}
-							</Button>
-							<div className="flex items-center gap-2">
-								<Close
-									render={
-										<Button type="button" variant="ghost" className="rounded-full px-3">
-											{t("sources.add.cancel")}
-										</Button>
-									}
-								/>
-								<Button
-									size="lg"
-									type="button"
-									className="h-11 rounded-full px-6"
-									onClick={(): void => void feed.add()}
-									disabled={anyBusy || !urlReady || (feed.result !== null && !feed.result.ok)}
-								>
-									{feed.busy === "add" ? t("setup.sources.feedAdding") : t("sources.add.submit")}
-								</Button>
-							</div>
-						</>
-					)}
+					{kind === "local" ? <LocalActions local={local} busy={anyBusy} /> : <FeedActions feed={feed} busy={anyBusy} />}
 				</Footer>
 			</Content>
 		</Dialog>
