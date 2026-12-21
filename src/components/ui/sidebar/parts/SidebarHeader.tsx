@@ -4,7 +4,7 @@ import { useCollapseChrome, useCollapseMotion } from "../utils/useCollapseMotion
 import { type MotionStyle, useTransform, m } from "motion/react";
 import { SidebarSimpleIcon } from "@phosphor-icons/react";
 import { cn } from "@/utils/functions/helpers.ts";
-import Enso from "./Enso.tsx";
+import EntenIcon from "@/components/ui/animated/Icons/Brand/EntenIcon.tsx";
 import MotionLink from "./MotionLink.tsx";
 
 import type { Mode } from "@/types/common.ts";
@@ -15,6 +15,7 @@ type SidebarHeaderProps = {
 	onToggle: () => void;
 	collapsed: boolean;
 	reduce: boolean;
+	/** Kept for callers; the app mark colours itself from the palette. */
 	mode: Mode;
 };
 
@@ -36,7 +37,7 @@ type SidebarHeaderProps = {
  */
 export default function SidebarHeader(props: SidebarHeaderProps): ReactNode {
 	// Props
-	const { mode, reduce, headerEnter, onToggle } = props;
+	const { reduce, headerEnter, onToggle } = props;
 
 	// Hooks
 	const title = useCollapseChrome(0);
@@ -60,7 +61,8 @@ export default function SidebarHeader(props: SidebarHeaderProps): ReactNode {
 				className={cn(BRAND, FOCUS_RING, ICON_HOVER, "absolute top-0 left-0 h-10 gap-0.5")}
 			>
 				<span className="grid size-10 shrink-0 place-items-center leading-none [&_svg]:block">
-					<Enso size={30} mode={mode} />
+					{/* The app mark: its intro plays once, then it holds still so it does not pull the eye from the nav. */}
+					<EntenIcon size="lg" title={null} transparentBg spin={false} animateInView={false} entranceAnimation="simple" className="size-[30px]" />
 				</span>
 				<m.span
 					style={{ ...title, opacity: titleOpacity } as MotionStyle}
