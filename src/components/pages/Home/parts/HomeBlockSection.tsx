@@ -1,13 +1,12 @@
-import { homeBlockDataOptions, type HomeBlock, type HomeBlockItem, type HomeBlockPayload } from "@/api/Home/index.ts";
-import { ArrowDownIcon, ArrowUpIcon, GearIcon, TrashIcon } from "@phosphor-icons/react";
-import Button from "@/components/ui/animated/form/button/index.tsx";
-import { isTauriRuntime, cn } from "@/utils/functions/helpers.ts";
+import { homeBlockDataOptions, type HomeBlock, type HomeBlockPayload } from "@/api/Home/index.ts";
+import { cn, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { blockTitleKey, emptyCopyKey } from "../utils/index.ts";
 import EmptyNote from "@/components/ui/EmptyNote.tsx";
 import FormError from "@/components/ui/FormError.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useQuery } from "@tanstack/react-query";
-import HomeItemCard from "./HomeItemCard.tsx";
+import HomeBlockControls from "./HomeBlockControls.tsx";
+import HomeBlockItems from "./HomeBlockItems.tsx";
 
 import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
@@ -23,14 +22,6 @@ type HomeBlockSectionProps = {
 	onConfigure: () => void;
 };
 
-function homeItemKey(item: HomeBlockItem): string {
-	if (item.infohash) return item.infohash;
-	if (item.magnet) return item.magnet;
-	if (item.seriesId !== undefined) return `series:${item.seriesId}`;
-	if (item.sourceId) return `source:${item.sourceId}`;
-	return `${item.title}\0${item.subtitle ?? ""}\0${item.poster ?? ""}`;
-}
-
 function demoPayload(blockId: string): HomeBlockPayload {
 	return {
 		blockId,
@@ -41,6 +32,27 @@ function demoPayload(blockId: string): HomeBlockPayload {
 			{ title: "Batch S01", subtitle: "Ready" },
 		],
 	};
+}
+
+type HomeBlockBodyProps = { block: HomeBlock; data: HomeBlockPayload | undefined; isLoading: boolean; error: Error | null };
+
+/** The cards of a block, or why there are none. An error shows above cards that are still cached. */
+function HomeBlockBody({ block, data, isLoading, error }: HomeBlockBodyProps): ReactNode {
+	// Hooks
+	const t = useT();
+
+	if (isLoading) return <p className="py-6 text-[13.5px] text-muted-foreground">{t("home.loading")}</p>;
+
+	// Constants
+	const items = data?.items ?? [];
+
+	return (
+		<>
+			{error && <FormError className="py-6 text-[13.5px]">{ipcMessage(error, t("home.empty.error"))}</FormError>}
+			{!error && items.length === 0 && <EmptyNote className="px-4 py-8">{t(emptyCopyKey(data?.emptyReason, block.type))}</EmptyNote>}
+			{items.length > 0 && <HomeBlockItems items={items} layout={block.config.layout} />}
+		</>
+	);
 }
 
 /**
@@ -64,11 +76,6 @@ export default function HomeBlockSection(props: HomeBlockSectionProps): ReactNod
 	// Constants
 	const title = block.config.title?.trim() || t(blockTitleKey(block.type));
 	const data = isTauriRuntime() ? query.data : demoPayload(block.id);
-	const emptyKey = emptyCopyKey(data?.emptyReason, block.type);
-	const isLoading = isTauriRuntime() && query.isLoading;
-	const isError = isTauriRuntime() && query.isError;
-	const layout = block.config.layout;
-	const items = data?.items ?? [];
 
 	return (
 		<section className={cn("flex flex-col gap-3", block.config.hidden && "opacity-60")}>
@@ -77,41 +84,9 @@ export default function HomeBlockSection(props: HomeBlockSectionProps): ReactNod
 					<h2 className="font-heading text-[22px] font-bold tracking-tight">{title}</h2>
 					{data?.stale && <p className="text-[12px] text-muted-foreground">{t("home.stale")}</p>}
 				</div>
-				{editing && (
-					<div className="flex shrink-0 items-center gap-1">
-						<Button type="button" size="sm" variant="ghost" className="size-9 rounded-full p-0" disabled={isFirst} onClick={(): void => onMove(-1)}>
-							<ArrowUpIcon weight="bold" className="size-4" />
-						</Button>
-						<Button type="button" size="sm" variant="ghost" className="size-9 rounded-full p-0" disabled={isLast} onClick={(): void => onMove(1)}>
-							<ArrowDownIcon weight="bold" className="size-4" />
-						</Button>
-						<Button type="button" size="sm" variant="ghost" className="size-9 rounded-full p-0" onClick={onConfigure}>
-							<GearIcon weight="bold" className="size-4" />
-						</Button>
-						<Button type="button" size="sm" variant="ghost" className="size-9 rounded-full p-0 text-destructive" onClick={onRemove}>
-							<TrashIcon weight="bold" className="size-4" />
-						</Button>
-					</div>
-				)}
+				{editing && <HomeBlockControls isFirst={isFirst} isLast={isLast} onMove={onMove} onRemove={onRemove} onConfigure={onConfigure} />}
 			</div>
-			{isLoading && <p className="py-6 text-[13.5px] text-muted-foreground">{t("home.loading")}</p>}
-			{isError && <FormError className="py-6 text-[13.5px]">{query.error instanceof Error ? query.error.message : t("home.empty.error")}</FormError>}
-			{!isLoading && !isError && items.length === 0 && <EmptyNote className="px-4 py-8">{t(emptyKey)}</EmptyNote>}
-			{!isLoading && items.length > 0 && (
-				<div
-					className={cn(
-						layout === "list" && "flex flex-col gap-2",
-						layout === "carousel" && "flex gap-3 overflow-x-auto pb-1",
-						(layout === "grid" || layout === "hero") && "grid gap-3 sm:grid-cols-2 lg:grid-cols-3",
-						layout === "hero" && "lg:grid-cols-2",
-						layout === "carousel" && "*:w-38 *:shrink-0 sm:*:w-44",
-					)}
-				>
-					{items.map((item) => (
-						<HomeItemCard key={homeItemKey(item)} item={item} layout={layout} />
-					))}
-				</div>
-			)}
+			<HomeBlockBody block={block} data={data} isLoading={query.isLoading} error={query.error} />
 		</section>
 	);
 }
