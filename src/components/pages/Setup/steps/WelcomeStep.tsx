@@ -1,12 +1,14 @@
-import { useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import EntenIcon from "@/components/ui/animated/Icons/Brand/EntenIcon.tsx";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
-import { isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { cn, dropMessage, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { TrayArrowDownIcon } from "@phosphor-icons/react";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { syncSettingsPatch } from "@/utils/uiPrefs.ts";
 import FormError from "@/components/ui/FormError.tsx";
 import { backupImport } from "@/api/Backup/index.ts";
+import useFileDrop from "@/utils/hooks/useFileDrop.ts";
+import { open } from "@tauri-apps/plugin-dialog";
 
 import type { AppLocale } from "@/utils/i18n/types.ts";
 
@@ -23,11 +25,13 @@ const LANG_OPTIONS: Array<{ value: AppLocale; label: string }> = [
 	{ value: "es", label: "Español" },
 ];
 
+const BACKUP_EXTENSIONS = ["enten-backup", "tachibk", "zip"];
+
 /**
  * Setup step 0 — matches RC welcome: ようこそ title, ensō callout, EN/ES row, restore row.
  *
  * Trap: language pins `en` | `es` (not `system`) so the welcome control matches F16.
- * Restore uses a file input; "Import my list" jumps to Sources (Mihon).
+ * Restore takes a picked file or one dropped on the window; "Import my list" jumps to Sources (Mihon).
  *
  * @example
  * ```tsx
@@ -35,9 +39,6 @@ const LANG_OPTIONS: Array<{ value: AppLocale; label: string }> = [
  * ```
  */
 export default function WelcomeStep({ onRestored, onImportList }: WelcomeStepProps): ReactNode {
-	// Refs
-	const restoreInputRef = useRef<HTMLInputElement | null>(null);
-
 	// State
 	const [busy, setBusy] = useState<"restore" | null>(null);
 	const [error, setError] = useState<string | null>(null);
@@ -45,6 +46,12 @@ export default function WelcomeStep({ onRestored, onImportList }: WelcomeStepPro
 
 	// Hooks
 	const { locale, setLocale, t } = useIntl();
+	const dragging = useFileDrop({
+		extensions: BACKUP_EXTENSIONS,
+		busy: busy !== null,
+		onDrop: (path): void => void runRestore(path),
+		onError: (cause): void => setError(dropMessage(cause, t("drop.wrongBackup"), t("drop.error"))),
+	});
 
 	// Constants
 	const lang = locale === "es" ? "es" : "en";
@@ -65,27 +72,24 @@ export default function WelcomeStep({ onRestored, onImportList }: WelcomeStepPro
 			}
 			onRestored();
 		} catch (cause) {
-			setError(cause instanceof Error ? cause.message : t("setup.welcome.restoreError"));
+			setError(ipcMessage(cause, t("setup.welcome.restoreError")));
 		} finally {
 			setBusy(null);
 		}
 	}
 
-	function onRestoreFile(event: ChangeEvent<HTMLInputElement>): void {
-		const file = event.target.files?.[0];
-		event.target.value = "";
-		if (!file) return;
-		setNote(null);
-		const path = "path" in file && typeof (file as File & { path?: string }).path === "string" ? (file as File & { path: string }).path : "";
-		if (path) {
-			void runRestore(path);
-			return;
-		}
+	async function browseBackup(): Promise<void> {
 		if (!isTauriRuntime()) {
 			onRestored();
 			return;
 		}
-		setError(t("setup.welcome.restoreNeedPath"));
+		try {
+			const picked = await open({ multiple: false, filters: [{ name: "Enten backup", extensions: BACKUP_EXTENSIONS }] });
+			if (typeof picked !== "string" || picked === "") return;
+			await runRestore(picked);
+		} catch (cause) {
+			setError(ipcMessage(cause, t("setup.welcome.restoreError")));
+		}
 	}
 
 	return (
@@ -122,20 +126,14 @@ export default function WelcomeStep({ onRestored, onImportList }: WelcomeStepPro
 			</div>
 
 			<div className="flex flex-col gap-2">
-				<input
-					type="file"
-					tabIndex={-1}
-					className="sr-only"
-					ref={restoreInputRef}
-					onChange={onRestoreFile}
-					accept=".enten-backup,.tachibk,.zip"
-					aria-label={t("setup.welcome.restoreAction")}
-				/>
 				<button
 					type="button"
 					disabled={busy !== null}
-					onClick={(): void => restoreInputRef.current?.click()}
-					className="flex w-full items-center gap-3.5 rounded-2xl border border-primary/25 bg-primary/8 px-3.5 py-3 text-left transition-colors hover:border-primary/40 hover:bg-primary/12 disabled:opacity-50"
+					onClick={(): void => void browseBackup()}
+					className={cn(
+						"flex w-full items-center gap-3.5 rounded-2xl border border-primary/25 bg-primary/8 px-3.5 py-3 text-left transition-colors hover:border-primary/40 hover:bg-primary/12 disabled:opacity-50",
+						dragging && "border-primary/50 bg-primary/15",
+					)}
 				>
 					<span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
 						<TrayArrowDownIcon size={20} weight="duotone" aria-hidden />

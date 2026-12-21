@@ -37,6 +37,11 @@ export function ipcCode(cause: unknown): string | null {
 	return cause && typeof cause === "object" && "code" in cause && typeof cause.code === "string" ? cause.code : null;
 }
 
+/** Readable text for a drop that could not be used: `wrongKind` for a file of another kind (`drop_kind`), else the error's own. */
+export function dropMessage(cause: unknown, wrongKind: string, fallback: string): string {
+	return ipcCode(cause) === "drop_kind" ? wrongKind : ipcMessage(cause, fallback);
+}
+
 export function isTauriRuntime(): boolean {
 	return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }

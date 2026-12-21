@@ -73,7 +73,7 @@ export type FoldersPrefs = {
 	manga: string;
 };
 
-export type IntakePrefs = { clipboard: boolean };
+export type IntakePrefs = { clipboard: boolean; dropAnywhere: boolean };
 
 export type PrivacyPrefs = { hide18: boolean; blurIncognito: boolean };
 
@@ -100,8 +100,8 @@ export type SliceKey = keyof SliceMap;
 
 /** Mirrors `settings.rs` defaults so the pane renders sensibly before (or without) the backend. */
 const SLICE_DEFAULTS: SliceMap = {
-	intake: { clipboard: false },
 	ui: { undoSeconds: 8 },
+	intake: { clipboard: false, dropAnywhere: true },
 	safety: { level: "balanced", scanEnabled: true },
 	security: { hide18: true, blurIncognito: true },
 	"network.proxy": { kind: "none", host: "", port: 1080, username: null, peers: true, trackers: true, sources: true, remoteDns: true, failClosed: true },

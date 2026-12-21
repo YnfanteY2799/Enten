@@ -11,6 +11,7 @@ import { useSidebarStore } from "@/stores/sidebarStore.ts";
 import Ambient from "@/components/ui/Ambient/Ambient.tsx";
 import ClipboardMagnetOffer from "@/components/session/parts/ClipboardMagnetOffer.tsx";
 import WhenDoneBanner from "@/components/session/parts/WhenDoneBanner.tsx";
+import DropAnywhere from "@/components/session/parts/DropAnywhere.tsx";
 import Toasts from "@/components/session/parts/Toasts.tsx";
 import PageTransition from "./parts/PageTransition.tsx";
 import ShellSidebar from "./parts/ShellSidebar.tsx";
@@ -271,6 +272,7 @@ export default function MainAppProvider({ children, forceCollapsed = false, nav 
 							<div className="pointer-events-none absolute inset-0 z-40">
 								<WhenDoneBanner />
 								<ClipboardMagnetOffer />
+								<DropAnywhere />
 								<Toasts />
 							</div>
 						</div>
