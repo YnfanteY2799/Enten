@@ -7,6 +7,8 @@ import SettingGroupTitle from "@/components/ui/settings/SettingGroupTitle.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { FIELD_CLASS } from "@/utils/consts/classes.ts";
 import { cn, ipcMessage } from "@/utils/functions/helpers.ts";
+import { removeLater } from "@/utils/functions/removeLater.ts";
+import { useHiddenKeys } from "@/stores/undoStore.ts";
 import BlocklistRow from "./BlocklistRow.tsx";
 import SettingRow from "@/components/ui/settings/SettingRow.tsx";
 import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
@@ -33,6 +35,7 @@ export default function BlocklistsGroup(): ReactNode {
 
 	// Hooks
 	const t = useT();
+	const hidden = useHiddenKeys();
 	const { value: prefs, ready, patch } = useSettingsSlice("network.blocklists");
 
 	// Memoized Functions
@@ -46,7 +49,25 @@ export default function BlocklistsGroup(): ReactNode {
 		}
 	}, []);
 
+	// Constants — removed ones wait for their undo toast out of sight.
+	const shown = lists.filter((list) => !hidden.has(`blocklist-${list.id}`));
+
 	// Functions
+	/** Leaves the list now; the real remove waits for the undo toast to run out (F170). */
+	function remove(list: Blocklist): void {
+		setError("");
+		removeLater({
+			key: `blocklist-${list.id}`,
+			text: t("undo.removed", { name: list.name || list.src }),
+			remove: () => blocklistRemove(list.id),
+			forget: async () => {
+				setLists((prev) => prev.filter((one) => one.id !== list.id));
+				await reload();
+			},
+			failed: (cause) => ipcMessage(cause, t("settings.network.blocklists.error")),
+		});
+	}
+
 	/** Runs one mutation with the busy lock, surfaces its error, then re-reads lists + counts either way. */
 	async function run(action: () => Promise<unknown>): Promise<void> {
 		setBusy(true);
@@ -95,19 +116,19 @@ export default function BlocklistsGroup(): ReactNode {
 					type="button"
 					variant="outline"
 					className="rounded-full"
-					disabled={busy || lists.length === 0}
+					disabled={busy || shown.length === 0}
 					onClick={(): void => void run(() => blocklistRefresh())}
 				>
 					{t("settings.network.blocklists.refreshAll")}
 				</Button>
 			</SettingRow>
 
-			{lists.map((list) => (
+			{shown.map((list) => (
 				<BlocklistRow
 					list={list}
 					busy={busy}
 					key={list.id}
-					onRemove={(id): void => void run(() => blocklistRemove(id))}
+					onRemove={(): void => remove(list)}
 					onRefresh={(id): void => void run(() => blocklistRefresh(id))}
 					onToggle={(id, enabled): void => void run(() => blocklistToggle(id, enabled))}
 				/>
