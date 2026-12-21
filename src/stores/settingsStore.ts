@@ -11,6 +11,9 @@ export type StalledAction = "offer" | "auto" | "off";
 export type PowerAction = "none" | "throttle" | "pause";
 export type ProxyKind = "none" | "socks5" | "http";
 
+/** The order waiting downloads start in (F82). `manual` is the user's own order, shown as "Mine". */
+export type QueueOrder = "manual" | "newest" | "smallest";
+
 export type DownloadsPrefs = {
 	seedRatio: number;
 	seedHours: number;
@@ -27,6 +30,12 @@ export type DownloadsPrefs = {
 	maxActive: number;
 	stalledAfterMin: number;
 	stalledAction: StalledAction;
+	/** Split the Downloads list by series (F166). */
+	groupBySeries: boolean;
+	/** Boost what's next (F166): the earliest episode or chapter of each series goes first. */
+	autoPriorityNext: boolean;
+	/** Per mode. A move by hand switches that mode back to `manual` (the backend does it with the move). */
+	queueOrder: { anime: QueueOrder; manga: QueueOrder };
 };
 
 export type StoragePrefs = { reserveGb: number; preflight: boolean; alertBelowGb: number; pauseWhenLow: boolean };
@@ -142,6 +151,9 @@ const SLICE_DEFAULTS: SliceMap = {
 		maxActive: 3,
 		stalledAfterMin: 30,
 		stalledAction: "offer",
+		groupBySeries: true,
+		autoPriorityNext: true,
+		queueOrder: { anime: "manual", manga: "manual" },
 	},
 };
 
@@ -189,6 +201,19 @@ async function loadSettings(): Promise<void> {
 		if (raw && typeof raw === "object") values = withWrite(values, { path, next: raw });
 	}
 	useSettingsStore.setState({ values: writes.reduce(withWrite, values), ready: true });
+}
+
+/**
+ * Re-reads settings the backend changed on its own, such as the queue order a move by hand switches to Mine.
+ *
+ * @example
+ * ```ts
+ * await torrentReorder(ids);
+ * void refreshSettings();
+ * ```
+ */
+export function refreshSettings(): Promise<void> {
+	return loadSettings();
 }
 
 /**
