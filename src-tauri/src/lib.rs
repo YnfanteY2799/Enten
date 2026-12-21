@@ -2,6 +2,7 @@ pub mod backup;
 pub mod commands;
 pub mod db;
 pub mod desktop;
+pub mod dropped;
 pub mod engine;
 pub mod error;
 pub mod home;
@@ -56,6 +57,7 @@ pub fn run() {
             commands::settings_set,
             commands::backup_export,
             commands::backup_import,
+            commands::drop_file,
             commands::parse_title,
             commands::repos_list,
             commands::repos_preview,
@@ -155,6 +157,7 @@ pub fn run() {
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
+            dropped::clear(&dir);
             backup::apply_pending_on_launch(&dir)?;
             let db = tauri::async_runtime::block_on(db::open(&dir.join("enten.db")))?;
             let settings = settings::SettingsStore::new(

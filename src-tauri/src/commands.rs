@@ -336,6 +336,31 @@ pub async fn backup_import(
     backup::import(&app_data(&app)?, &PathBuf::from(path), confirm).await
 }
 
+/// A file dropped on the window, saved so the commands that read a path can take it (F171).
+/// The bytes are the request's body; the file's name is in the `x-file-name` header, URI-encoded.
+#[tauri::command]
+pub async fn drop_file(
+    app: AppHandle,
+    lock: State<'_, LockService>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<String, IpcError> {
+    lock.require_unlocked()?;
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(IpcError::new("drop_kind", "No file came with the drop."));
+    };
+    let name = request
+        .headers()
+        .get("x-file-name")
+        .and_then(|value| value.to_str().ok())
+        // encodeURIComponent leaves no `=` or `&`, so the whole value parses as one key.
+        .and_then(|value| url::form_urlencoded::parse(value.as_bytes()).next())
+        .map(|(name, _)| name.into_owned())
+        .unwrap_or_default();
+    let folder = app_data(&app)?.join(crate::dropped::FOLDER);
+    let path = crate::dropped::save(&folder, &name, bytes)?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
 #[tauri::command]
 pub fn parse_title(title: String, mode: Mode) -> ParsedRelease {
     parse::parse(&title, mode)
