@@ -216,6 +216,9 @@ pub struct Downloads {
     /// The order waiting downloads start in, per mode (F82).
     #[serde(default)]
     pub queue_order: QueueOrders,
+    /// The detail sheet offers a speed limit for one download (F82). Only the UI reads it.
+    #[serde(default = "default_true")]
+    pub per_transfer_limits: bool,
 }
 
 /// How the waiting part of the line is sorted (F82).

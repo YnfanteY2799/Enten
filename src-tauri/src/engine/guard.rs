@@ -264,6 +264,7 @@ mod tests {
             group_by_series: true,
             auto_priority_next: true,
             queue_order: Default::default(),
+            per_transfer_limits: true,
         }
     }
 
