@@ -1,7 +1,7 @@
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import { MagnetIcon } from "@phosphor-icons/react";
 import PageHeader from "@/components/ui/Shell/PageHeader.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { MagnetIcon } from "@phosphor-icons/react";
 
 import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
