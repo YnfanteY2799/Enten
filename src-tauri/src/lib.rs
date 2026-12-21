@@ -93,6 +93,7 @@ pub fn run() {
             commands::torrent_reorder,
             commands::torrent_set_files,
             commands::torrent_start_now,
+            commands::torrent_set_options,
             commands::downloads_pause_all,
             commands::downloads_resume_all,
             commands::downloads_pause_all_status,

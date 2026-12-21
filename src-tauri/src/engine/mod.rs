@@ -56,7 +56,9 @@ pub use self::qb::{
     resolve_backup as qb_resolve_backup, scan as qb_scan_backup,
 };
 pub use self::stalled::StalledOffer;
-pub use self::types::{MetaFile, Torrent, TorrentMetadata, TorrentState, TorrentStats};
+pub use self::types::{
+    MetaFile, Torrent, TorrentMetadata, TorrentState, TorrentStats, TransferOptions,
+};
 
 /// Fallback when settings cannot be read inside the stats loop.
 const DEFAULT_MAX_ACTIVE: u32 = 3;
@@ -1082,6 +1084,40 @@ impl TorrentEngine {
             }
         }
         self.resume(app, db, max_active, id).await
+    }
+
+    /// Saves the options of one transfer and applies them: the limit at once, the priority to the line.
+    pub async fn set_options(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        max_active: u32,
+        id: i64,
+        options: TransferOptions,
+    ) -> Result<Torrent, IpcError> {
+        let options = TransferOptions {
+            limit_kbps: options.limit_kbps.filter(|kbps| *kbps > 0),
+            ..options
+        };
+        let _gate = self.gate.lock().await;
+        let current = persist::get(db, id).await?;
+        if options.limit_kbps != current.options.limit_kbps {
+            let before = self.backend.stats(&current.infohash);
+            self.backend
+                .set_limit(&current.infohash, options.limit_kbps)
+                .await?;
+            // The session counts uploads from 0 again. The seed goal still counts the ones before.
+            if let Some(stats) = before
+                && current.state == TorrentState::Seeding
+            {
+                *self.seed_base.lock().entry(id).or_default() -= stats.uploaded_bytes;
+            }
+        }
+        persist::set_options(db, id, options).await?;
+        self.promote_locked(app, db, max_active).await?;
+        let torrent = persist::get(db, id).await?;
+        self.emit_event(app, &torrent, "state");
+        Ok(torrent)
     }
 
     pub async fn set_files(
@@ -2399,6 +2435,62 @@ mod tests {
         assert_eq!(line_of(&db).await, vec![rows[1].id, rows[2].id]);
         // What it already had is still there to show.
         assert_eq!(persist::get(&db, rows[1].id).await.unwrap().done_bytes, 40);
+    }
+
+    #[tokio::test]
+    async fn options_are_saved_and_applied() {
+        let (db, _dir, mock, engine, rows) = added(1, "abc").await;
+        let options: TransferOptions = serde_json::from_value(json!({
+            "limitKbps": 2048, "priority": "high", "seedUntil": "hours48",
+        }))
+        .unwrap();
+        let row = engine
+            .set_options(None, &db, 1, rows[2].id, options)
+            .await
+            .unwrap();
+        assert_eq!(row.options, options);
+        assert_eq!(mock.limit(&row.infohash), Some(2048));
+        // High priority takes the slot.
+        assert_eq!(row.state, TorrentState::Downloading);
+        assert_eq!(line_of(&db).await, vec![rows[0].id, rows[1].id]);
+
+        let low = TransferOptions {
+            priority: types::TransferPriority::Low,
+            ..Default::default()
+        };
+        let row = engine
+            .set_options(None, &db, 1, rows[2].id, low)
+            .await
+            .unwrap();
+        assert_eq!((row.options, row.state), (low, TorrentState::Queued));
+        assert_eq!(mock.limit(&row.infohash), None);
+        assert_eq!(line_of(&db).await, vec![rows[1].id, rows[2].id]);
+        // Unknown words never reach the database.
+        assert!(serde_json::from_value::<TransferOptions>(json!({"priority": "urgent"})).is_err());
+    }
+
+    #[tokio::test]
+    async fn a_torrent_keeps_its_own_seed_goal() {
+        use types::{SeedGoal, SeedUntil};
+        let (db, _dir, _mock, engine, rows) = added(1, "a").await;
+        let goal_with = async |seed_until| {
+            let options = TransferOptions {
+                seed_until,
+                ..Default::default()
+            };
+            engine
+                .set_options(None, &db, 1, rows[0].id, options)
+                .await
+                .unwrap();
+            persist::list_active(&db).await.unwrap()[0].seed_goal
+        };
+        assert_eq!(goal_with(SeedUntil::Default).await, None);
+        let never = SeedGoal {
+            ratio: 0.0,
+            hours: 0.0,
+        };
+        assert_eq!(goal_with(SeedUntil::Never).await, Some(never));
+        assert_eq!(goal_with(SeedUntil::Ratio2).await.unwrap().ratio, 2.0);
     }
 
     #[tokio::test]
