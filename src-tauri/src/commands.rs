@@ -7,7 +7,7 @@ use crate::backup::{self, ExportResult, ImportResult};
 use crate::db::Db;
 use crate::engine::{
     Blocklist, BlocklistStats, DiskStatus, GuardStatus, IntakeItem, NetInterface, PowerStatus,
-    ProxyTestResult, QbDetect, QbImportResult, QbItem, StalledOffer, Torrent, TorrentEngine, TransferOptions,
+    ProxyTestResult, QbDetect, QbImportResult, QbItem, StalledOffer, Torrent, TorrentDetails, TorrentEngine, TransferOptions,
     TorrentMetadata, qb_detect_backup, qb_resolve_backup, qb_scan_backup,
 };
 use crate::error::IpcError;
@@ -889,6 +889,18 @@ pub async fn torrent_set_options(
         .set_options(Some(&app), &db, max_active, id, options)
         .await
 }
+
+#[tauri::command]
+pub async fn torrent_details(
+    db: State<'_, Db>,
+    engine: State<'_, TorrentEngine>,
+    lock: State<'_, LockService>,
+    id: i64,
+) -> Result<TorrentDetails, IpcError> {
+    lock.require_unlocked()?;
+    engine.details(&db, id).await
+}
+
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PauseAllStatus {

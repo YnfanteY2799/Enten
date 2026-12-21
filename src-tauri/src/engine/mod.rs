@@ -57,7 +57,7 @@ pub use self::qb::{
 };
 pub use self::stalled::StalledOffer;
 pub use self::types::{
-    MetaFile, Torrent, TorrentMetadata, TorrentState, TorrentStats, TransferOptions,
+    MetaFile, Torrent, TorrentDetails, TorrentMetadata, TorrentState, TorrentStats, TransferOptions,
 };
 
 /// Fallback when settings cannot be read inside the stats loop.
@@ -173,6 +173,14 @@ impl Backend {
                 b.set_limit(infohash, kbps);
                 Ok(())
             }
+        }
+    }
+
+    fn details(&self, infohash: &str) -> TorrentDetails {
+        match self {
+            Backend::Live(b) => b.details(infohash),
+            #[cfg(test)]
+            Backend::Mock(_) => TorrentDetails::default(),
         }
     }
 
@@ -1125,6 +1133,29 @@ impl TorrentEngine {
     pub fn quarantine_folder(&self) -> PathBuf {
         let root = disk::quarantine_root(&self.app_data);
         disk::first_entry(&root).unwrap_or(root)
+    }
+
+    /// Pieces, peers and trackers for the detail sheet.
+    pub async fn details(&self, db: &Db, id: i64) -> Result<TorrentDetails, IpcError> {
+        let torrent = persist::get(db, id).await?;
+        let magnet = persist::magnet(db, id).await?.filter(|m| !m.is_empty());
+        let staged = disk::completed_root(&self.app_data).join(&torrent.infohash);
+        let saved = PathBuf::from(&torrent.save_path);
+        let quarantine = disk::quarantine_dir(&self.app_data, &torrent.infohash);
+        let folder = [staged, saved]
+            .into_iter()
+            .find(|dir| *dir != quarantine && dir.is_dir())
+            .filter(|_| torrent.completed_at.is_some())
+            .map(|dir| disk::first_entry(&dir).unwrap_or(dir));
+        Ok(TorrentDetails {
+            magnet: magnet.unwrap_or_else(|| {
+                let name: String =
+                    url::form_urlencoded::byte_serialize(torrent.name.as_bytes()).collect();
+                format!("magnet:?xt=urn:btih:{}&dn={name}", torrent.infohash)
+            }),
+            folder: folder.map(|dir| dir.to_string_lossy().into_owned()),
+            ..self.backend.details(&torrent.infohash)
+        })
     }
 
     pub async fn set_files(

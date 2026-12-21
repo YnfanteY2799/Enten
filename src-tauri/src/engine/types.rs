@@ -193,6 +193,61 @@ pub struct Torrent {
     pub files: Vec<MetaFile>,
 }
 
+/// What the detail sheet shows beyond [`Torrent`] and its stats. Asked for once a second while the sheet is open.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TorrentDetails {
+    /// The magnet it was added with, or one made from its infohash.
+    pub magnet: String,
+    /// Where its files can be opened. `None` until they passed the Safety Check.
+    pub folder: Option<String>,
+    /// `None` while the torrent is not in the session, or its files are still being checked.
+    pub pieces: Option<PieceMap>,
+    pub peers: Vec<PeerInfo>,
+    pub trackers: Vec<String>,
+    /// Nodes the DHT knows. `None` when it is off, or the torrent is private and may not use it.
+    pub dht_nodes: Option<u32>,
+    pub private: bool,
+}
+
+/// Which parts are on disk. Long torrents are folded: one cell then stands for several pieces.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PieceMap {
+    pub total: u32,
+    pub have: u32,
+    pub piece_bytes: u32,
+    pub pieces_per_cell: u32,
+    /// How much of each cell is here, in percent.
+    pub cells: Vec<u8>,
+    pub files: Vec<PieceFile>,
+}
+
+/// The pieces of one file. Neighbours can share a piece.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PieceFile {
+    pub index: u32,
+    pub first_piece: u32,
+    /// One past the last.
+    pub end_piece: u32,
+    /// Bytes from the start of the file with no gap: what a player could already read.
+    pub ready_bytes: i64,
+}
+
+/// A connected peer. The totals count from when it connected.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PeerInfo {
+    pub address: String,
+    /// The program it runs, once it said so.
+    pub client: Option<String>,
+    pub down_bytes: i64,
+    pub up_bytes: i64,
+    /// It connected to us, not we to it.
+    pub incoming: bool,
+}
+
 /// One row of the 1 Hz `enten:torrent-stats` event.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
