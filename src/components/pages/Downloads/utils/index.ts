@@ -2,6 +2,7 @@ import type { SafetyBadge } from "@/types/common.ts";
 import { formatDuration, formatSizeBytes } from "@/utils/functions/helpers.ts";
 
 import type { FileReport, SafetyReport } from "@/api/Safety/index.ts";
+import type { DirectList } from "@/api/Direct/index.ts";
 import type { Torrent, TorrentState, TorrentStats } from "@/api/Torrents/index.ts";
 
 export type DownloadsTab = "all" | "downloading" | "queued" | "paused" | "seeding" | "completed";
@@ -109,11 +110,38 @@ export const DEMO_STATS: Record<number, TorrentStats> = {
 	},
 };
 
+export const DEMO_DIRECT: DirectList = {
+	hold: null,
+	transfers: [
+		{
+			id: 1,
+			host: "mega.nz",
+			url: "https://mega.nz/file/frieren-29",
+			name: "[Demo] Frieren - 29 (1080p).mkv",
+			state: "paused",
+			queuePos: null,
+			sizeBytes: 1_300_000_000,
+			doneBytes: 832_000_000,
+			resumable: true,
+			error: null,
+			addedAt: Date.now() - 60_000,
+			completedAt: null,
+			boosted: false,
+			folder: null,
+		},
+	],
+};
+
 export function parseDownloadsTab(value: string | null): DownloadsTab {
-	if (value === "downloading" || value === "queued" || value === "paused" || value === "seeding" || value === "completed") {
-		return value;
-	}
-	return "all";
+	return DOWNLOADS_TABS.find((tab) => tab === value) ?? "all";
+}
+
+/** A torrent, or a file that comes straight from a host: what the order and the tabs need to know about either. */
+export type QueueRow = Pick<Torrent, "id" | "error" | "queuePos">;
+
+/** Stopped by the Safety Check. Its files stay locked in the quarantine folder, and it cannot be resumed. */
+export function isHeld(torrent: Pick<QueueRow, "error">, state: TorrentState): boolean {
+	return state === "error" && (torrent.error?.startsWith("safety:") ?? false);
 }
 
 export function tabMatchesState(tab: DownloadsTab, state: TorrentState): boolean {
@@ -165,6 +193,13 @@ export function tabCounts(torrents: ReadonlyArray<Torrent>, stats: Record<number
 	return counts;
 }
 
+/** Two sets of counts added up: the torrents and the direct downloads. */
+export function addCounts(a: Record<DownloadsTab, number>, b: Record<DownloadsTab, number>): Record<DownloadsTab, number> {
+	const sum = { ...a };
+	for (const tab of DOWNLOADS_TABS) sum[tab] += b[tab];
+	return sum;
+}
+
 export function progressOf(torrent: Torrent, stats: TorrentStats | undefined): { done: number; total: number; fraction: number } {
 	const total = stats?.totalBytes ?? torrent.sizeBytes ?? 0;
 	const done = stats?.progressBytes ?? torrent.doneBytes;
@@ -192,6 +227,11 @@ export function aggregateUploadBps(stats: Record<number, TorrentStats>): number 
 export function formatSpeedMbps(bps: number): string {
 	const mbps = !Number.isFinite(bps) || bps <= 0 ? 0 : bps / (1024 * 1024);
 	return `${mbps.toFixed(1)} MB/s`;
+}
+
+/** Megabytes per second with one decimal, without the unit: the hero prints that smaller. */
+export function mbpsValue(bps: number): string {
+	return (!Number.isFinite(bps) || bps <= 0 ? 0 : bps / (1024 * 1024)).toFixed(1);
 }
 
 export function formatSpeedBps(bps: number): string {
