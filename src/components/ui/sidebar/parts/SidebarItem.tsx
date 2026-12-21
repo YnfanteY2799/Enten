@@ -88,6 +88,7 @@ export default function SidebarItem(props: SidebarItemProps): ReactNode {
 			onPointerMove={onPointerMove}
 			aria-current={active ? "page" : undefined}
 			aria-label={collapsed ? item.label : undefined}
+			data-trailing={trailing || undefined}
 			onHoverStart={(): void => {
 				if (fineHover) setHovered(true);
 			}}

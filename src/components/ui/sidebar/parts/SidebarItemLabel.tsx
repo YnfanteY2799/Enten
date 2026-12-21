@@ -24,8 +24,14 @@ export default function SidebarItemLabel({ chrome, collapsed, text, hint, dense 
 				!collapsed && "pointer-events-auto",
 			)}
 		>
-			<span className={cn("truncate font-medium", dense ? "text-[13px]" : "text-[13.5px]")}>{text}</span>
-			{hint !== undefined && <span className="font-heading text-[11px] tracking-[0.14em] text-muted-foreground/80">{hint}</span>}
+			<span data-crest-text className={cn("truncate font-medium", dense ? "text-[13px]" : "text-[13.5px]")}>
+				{text}
+			</span>
+			{hint !== undefined && (
+				<span data-crest-text className="font-heading text-[11px] tracking-[0.14em] text-muted-foreground/80">
+					{hint}
+				</span>
+			)}
 		</m.span>
 	);
 }

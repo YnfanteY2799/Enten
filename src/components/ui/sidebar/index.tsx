@@ -141,6 +141,7 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 								rail={rail}
 								items={items}
 								gooId={gooId}
+								scene={season?.id ?? null}
 								openIds={openIds}
 								activeId={activeId}
 								collapsed={collapsed}

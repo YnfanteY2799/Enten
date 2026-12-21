@@ -7,6 +7,7 @@ import SidebarNavGroup from "./SidebarNavGroup.tsx";
 import SidebarMarker from "./SidebarMarker.tsx";
 
 import type useRailFlyout from "../utils/useRailFlyout.ts";
+import type { SceneId } from "../../animated/backgrounds/seasonal/utils/types.ts";
 import type { SidebarItemDef } from "@/types/nav.ts";
 
 type SidebarSectionsProps = {
@@ -19,6 +20,8 @@ type SidebarSectionsProps = {
 	openIds: ReadonlyArray<string>;
 	onOpenChange: (id: string, open: boolean) => void;
 	gooId: string;
+	/** Sidebar scene, for the active pill's crest; null while the background is off. */
+	scene: SceneId | null;
 };
 
 /**
@@ -36,7 +39,7 @@ type SidebarSectionsProps = {
  */
 export default function SidebarSections(props: SidebarSectionsProps): ReactNode {
 	// Props
-	const { items, rail, hashiraEnter, collapsed, activeId, activeChildId, openIds, onOpenChange, gooId } = props;
+	const { items, rail, hashiraEnter, collapsed, activeId, activeChildId, openIds, onOpenChange, gooId, scene } = props;
 
 	// Refs
 	const repaintRef = useRef<() => void>((): void => {});
@@ -94,6 +97,7 @@ export default function SidebarSections(props: SidebarSectionsProps): ReactNode 
 
 					<SidebarMarker
 						gooId={gooId}
+						scene={scene}
 						activeId={activeId}
 						enter={hashiraEnter}
 						repaintRef={repaintRef}

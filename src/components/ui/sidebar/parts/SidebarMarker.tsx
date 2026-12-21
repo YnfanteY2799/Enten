@@ -5,6 +5,9 @@ import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { useCollapseMotion } from "../utils/useCollapseMotion.ts";
 import { offsetWithin } from "../utils/navTree.ts";
 import GooFilter from "./GooFilter.tsx";
+import PillCrest from "./PillCrest.tsx";
+
+import type { SceneId } from "../../animated/backgrounds/seasonal/utils/types.ts";
 
 type SidebarMarkerProps = {
 	gooId: string;
@@ -18,12 +21,35 @@ type SidebarMarkerProps = {
 	repaintRef: RefObject<() => void>;
 	itemRefs: RefObject<Map<string, HTMLAnchorElement>>;
 	enter: Record<string, unknown>;
+	/** Sidebar scene the pill's crest comes from; null while the background is off. */
+	scene: SceneId | null;
 };
 
 /** Where the marker is: the pill's box and the centre line of the bar and drop. */
 type Spot = { bar: number; x: number; y: number; w: number; h: number };
 
 const STILL: Spot = { bar: 0, x: 0, y: 0, w: 0, h: 0 };
+
+/** Left edge of `el` inside `row`, from layout offsets: transforms (the collapse springs) do not move it. */
+function leftIn(el: HTMLElement, row: HTMLElement): number {
+	let x = 0;
+	for (let node: HTMLElement | null = el; node !== null && node !== row; node = node.offsetParent instanceof HTMLElement ? node.offsetParent : null)
+		x += node.offsetLeft;
+	return x;
+}
+
+/**
+ * Tell the crest where it may sit on this row: after the text (`data-crest-text`), clear of the chevron
+ * (`data-trailing` rows) or an inline badge (`data-crest-end`). Offsets, not rects, so it holds through a collapse.
+ */
+function placeCrest(wash: HTMLElement, row: HTMLElement): void {
+	let text = 0;
+	for (const el of row.querySelectorAll<HTMLElement>("[data-crest-text]")) text = Math.max(text, leftIn(el, row) + el.scrollWidth);
+	const badge = row.querySelector<HTMLElement>("[data-crest-end]");
+	const end = row.dataset.trailing !== undefined ? "2.25rem" : badge ? `${String(row.offsetWidth - leftIn(badge, row) + 4)}px` : "0px";
+	wash.style.setProperty("--crest-text", `${String(text)}px`);
+	wash.style.setProperty("--crest-end", end);
+}
 
 /**
  * The hashira marker: one pill, bar and goo drop for the whole nav, gliding to whichever row is active.
@@ -43,7 +69,7 @@ const STILL: Spot = { bar: 0, x: 0, y: 0, w: 0, h: 0 };
  */
 export default function SidebarMarker(props: SidebarMarkerProps): ReactNode {
 	// Props
-	const { gooId, activeId, washId, visible, repaintRef, itemRefs, enter } = props;
+	const { gooId, activeId, washId, visible, repaintRef, itemRefs, enter, scene } = props;
 
 	// Refs
 	const hostRef = useRef<HTMLDivElement>(null);
@@ -79,6 +105,11 @@ export default function SidebarMarker(props: SidebarMarkerProps): ReactNode {
 		}
 
 		const target = visible ? measure() : null;
+		function place(): void {
+			const row = itemRefs.current.get(washId) ?? itemRefs.current.get(activeId);
+			if (row && washRef.current) placeCrest(washRef.current, row);
+		}
+		place();
 		if (target === null) {
 			shown.current = null;
 			return;
@@ -123,7 +154,10 @@ export default function SidebarMarker(props: SidebarMarkerProps): ReactNode {
 		repaintRef.current = schedule;
 		const controls = glide ? [animate(lead, 0, MARKER_LEAD), animate(lag, 0, MARKER_TRAIL)] : [];
 		const unsubs = [lead.on("change", schedule), lag.on("change", schedule), width.on("change", schedule)];
-		const resize = new ResizeObserver(paint);
+		const resize = new ResizeObserver((): void => {
+			place();
+			paint();
+		});
 		if (root) resize.observe(root);
 		return (): void => {
 			for (const control of controls) control.stop();
@@ -145,7 +179,9 @@ export default function SidebarMarker(props: SidebarMarkerProps): ReactNode {
 				animate={{ opacity: visible ? 1 : 0 }}
 				transition={reduce ? { duration: 0 } : { duration: DURATION.tooltip, ease: EASE_OUT_STRONG }}
 			>
-				<span ref={washRef} className={washId === activeId ? HASHIRA_WASH : CHILD_WASH} />
+				<span ref={washRef} className={washId === activeId ? HASHIRA_WASH : CHILD_WASH}>
+					{scene !== null && <PillCrest scene={scene} rowId={washId} />}
+				</span>
 				<m.div className="absolute inset-0" style={{ opacity: ink }}>
 					<div className={NAV_GOO} style={reduce ? undefined : { filter: `url(#${filterId})` }}>
 						{!reduce && <span ref={trailRef} className={HASHIRA_DROP} />}
