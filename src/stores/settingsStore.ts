@@ -36,6 +36,13 @@ export type DownloadsPrefs = {
 	autoPriorityNext: boolean;
 	/** Per mode. A move by hand switches that mode back to `manual` (the backend does it with the move). */
 	queueOrder: { anime: QueueOrder; manga: QueueOrder };
+	/** Incoming port. `null` lets the system pick a free one each time the session opens. */
+	port: number | null;
+	upnp: boolean;
+	/** DHT and local peer discovery (F82). */
+	dht: boolean;
+	/** Peers per torrent, 10–500. */
+	maxPeers: number;
 	/** The detail sheet offers a speed limit for one download (F82). */
 	perTransferLimits: boolean;
 };
@@ -161,6 +168,10 @@ const SLICE_DEFAULTS: SliceMap = {
 		groupBySeries: true,
 		autoPriorityNext: true,
 		queueOrder: { anime: "manual", manga: "manual" },
+		port: null,
+		upnp: true,
+		dht: true,
+		maxPeers: 80,
 		perTransferLimits: true,
 	},
 };
