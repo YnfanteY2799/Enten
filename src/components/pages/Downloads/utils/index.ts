@@ -5,10 +5,9 @@ import type { FileReport, SafetyReport } from "@/api/Safety/index.ts";
 import type { DirectList } from "@/api/Direct/index.ts";
 import type { Torrent, TorrentState, TorrentStats } from "@/api/Torrents/index.ts";
 
-export type DownloadsTab = "all" | "downloading" | "queued" | "paused" | "seeding" | "completed";
+export type DownloadsTab = "all" | "downloading" | "queued" | "paused" | "seeding" | "completed" | "direct" | "quarantine";
 
-
-export const DOWNLOADS_TABS: ReadonlyArray<DownloadsTab> = ["all", "downloading", "queued", "paused", "seeding", "completed"];
+export const DOWNLOADS_TABS: ReadonlyArray<DownloadsTab> = ["all", "downloading", "queued", "paused", "seeding", "completed", "direct", "quarantine"];
 
 /** Demo queue when the webview is not talking to Tauri. */
 export const DEMO_TORRENTS: Array<Torrent> = [
@@ -144,7 +143,12 @@ export function isHeld(torrent: Pick<QueueRow, "error">, state: TorrentState): b
 	return state === "error" && (torrent.error?.startsWith("safety:") ?? false);
 }
 
-export function tabMatchesState(tab: DownloadsTab, state: TorrentState): boolean {
+/**
+ * Every download is in `all` and in one tab for its state. One that stopped on an error waits for the user, so it sits with the paused ones.
+ *
+ * Trap: `direct` is about where a file comes from, not about its state. Torrents are never in it.
+ */
+export function tabMatches(tab: DownloadsTab, torrent: Pick<QueueRow, "error">, state: TorrentState): boolean {
 	switch (tab) {
 		case "all":
 			return true;
@@ -153,11 +157,15 @@ export function tabMatchesState(tab: DownloadsTab, state: TorrentState): boolean
 		case "queued":
 			return state === "queued";
 		case "paused":
-			return state === "paused";
+			return state === "paused" || (state === "error" && !isHeld(torrent, state));
 		case "seeding":
 			return state === "seeding";
 		case "completed":
-			return state === "completed" || state === "error";
+			return state === "completed";
+		case "quarantine":
+			return isHeld(torrent, state);
+		case "direct":
+			return false;
 		default: {
 			const _exhaustive: never = tab;
 			return _exhaustive;
@@ -170,25 +178,16 @@ export function liveState(torrent: Torrent, stats: TorrentStats | undefined): To
 }
 
 export function filterTorrents(torrents: ReadonlyArray<Torrent>, stats: Record<number, TorrentStats>, tab: DownloadsTab): Array<Torrent> {
-	return torrents.filter((torrent) => tabMatchesState(tab, liveState(torrent, stats[torrent.id])));
+	return torrents.filter((torrent) => tabMatches(tab, torrent, liveState(torrent, stats[torrent.id])));
 }
 
-export function tabCounts(torrents: ReadonlyArray<Torrent>, stats: Record<number, TorrentStats>): Record<DownloadsTab, number> {
-	const counts: Record<DownloadsTab, number> = {
-		all: torrents.length,
-		downloading: 0,
-		queued: 0,
-		paused: 0,
-		seeding: 0,
-		completed: 0,
-	};
-	for (const torrent of torrents) {
-		const state = liveState(torrent, stats[torrent.id]);
-		if (tabMatchesState("downloading", state)) counts.downloading += 1;
-		if (tabMatchesState("queued", state)) counts.queued += 1;
-		if (tabMatchesState("paused", state)) counts.paused += 1;
-		if (tabMatchesState("seeding", state)) counts.seeding += 1;
-		if (tabMatchesState("completed", state)) counts.completed += 1;
+export function tabCounts<T extends QueueRow>(rows: ReadonlyArray<T>, stateOf: (row: T) => TorrentState): Record<DownloadsTab, number> {
+	const counts: Record<DownloadsTab, number> = { all: 0, downloading: 0, queued: 0, paused: 0, seeding: 0, completed: 0, direct: 0, quarantine: 0 };
+	for (const row of rows) {
+		const state = stateOf(row);
+		for (const tab of DOWNLOADS_TABS) {
+			if (tabMatches(tab, row, state)) counts[tab] += 1;
+		}
 	}
 	return counts;
 }

@@ -90,7 +90,7 @@ export default function DownloadsPage(): ReactNode {
 	const knownHashes = useMemo(() => torrents.map((row) => row.infohash), [torrents]);
 	const stats = isTauriRuntime() ? storeStats : DEMO_STATS;
 	const filtered = useMemo(() => filterTorrents(torrents, stats, tab), [torrents, stats, tab]);
-	const counts = useMemo(() => tabCounts(torrents, stats), [torrents, stats]);
+	const counts = useMemo(() => tabCounts(torrents, (row) => liveState(row, stats[row.id])), [torrents, stats]);
 	const downloadBps = useMemo(() => aggregateDownloadBps(stats), [stats]);
 	const uploadBps = useMemo(() => aggregateUploadBps(stats), [stats]);
 	const activeCount = counts.downloading;
