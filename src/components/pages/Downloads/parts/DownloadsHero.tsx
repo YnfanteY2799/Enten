@@ -1,84 +1,96 @@
-import InkHero, { InkAccent } from "@/components/ui/cards/ink/index.tsx";
-import { useSpeedHistory } from "../utils/useSpeedHistory.ts";
-import DownloadsControls from "./DownloadsControls.tsx";
+import InkCard from "@/components/ui/cards/ink/InkCard.tsx";
+import { ShieldWarningIcon } from "@phosphor-icons/react";
+import useThroughput from "../utils/useThroughput.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { formatSpeedMbps } from "../utils/index.ts";
-import SpeedBrush from "./SpeedBrush.tsx";
+import DownloadsControls from "./DownloadsControls.tsx";
+import useDiskLabel from "../utils/useDiskLabel.ts";
+import ThroughputStats from "./ThroughputStats.tsx";
+import PowerLine from "./PowerLine.tsx";
+import useHeroStage from "../utils/useHeroStage.ts";
+import RiverSky, { type RiverWeather } from "./RiverSky.tsx";
+import SpeedRiver from "./SpeedRiver.tsx";
+import { useRef } from "react";
 
+import type { InkSky } from "@/components/ui/cards/ink/utils/types.ts";
 import type { ReactNode } from "react";
 
 type DownloadsHeroProps = {
-	uploadBps: number;
-	downloadBps: number;
 	activeCount: number;
-	scanningCount: number;
-	scheduleAccent: string;
+	queuedCount: number;
+	quarantineCount: number;
 	diskFreeGb: number | null;
-	folderLabel: string | null;
+	/** The mode's library folder. */
+	folder: string;
 	onOpenSettings: () => void;
 };
 
+/** The koi's water starts a little over the resting surface, so a back can break it, and ends in the deep. */
+const KOI_WATER = { over: 42, height: 134 };
+
 /**
- * RC-12 Downloads hero: prose river on the left, “the last minute” card on the right.
+ * Live throughput as one picture: a dithered sky with the hour's sun or moon, the last minute of speed as the river under it with the koi in it,
+ * and the river's deep water, where the controls stand.
  *
- * Trap: schedule accent is prose from bandwidth prefs until F29’s weekly grid can compute a real window.
+ * Trap: it re-renders every second (`useThroughput`), so the speeds live here and not in the page.
  *
  * @example
  * ```tsx
- * <DownloadsHero downloadBps={0} uploadBps={900_000} activeCount={0} … />
+ * <DownloadsHero activeCount={2} queuedCount={1} quarantineCount={0} diskFreeGb={412} folder="C:/Users/me/Anime" onOpenSettings={open} />
  * ```
  */
-export default function DownloadsHero(props: DownloadsHeroProps): ReactNode {
-	// Props
-	const { downloadBps, uploadBps, activeCount, scanningCount, diskFreeGb, folderLabel, scheduleAccent, onOpenSettings } = props;
+export default function DownloadsHero({ activeCount, queuedCount, quarantineCount, diskFreeGb, folder, onOpenSettings }: DownloadsHeroProps): ReactNode {
+	// Refs
+	const weatherRef = useRef<RiverWeather | null>(null);
 
 	// Hooks
-	const samples = useSpeedHistory(downloadBps);
 	const t = useT();
+	const { cardRef, plotRef, stage } = useHeroStage();
+	const diskLabel = useDiskLabel(folder);
+	const { samples, downloadBps, uploadBps, peers, peakBps } = useThroughput();
 
 	// Constants
-	const resting = activeCount === 0;
-	const titleLead = resting ? t("downloads.hero.title.resting") : t("downloads.hero.title.arriving", { count: activeCount });
-	const titleAccent = resting ? scheduleAccent : t("downloads.hero.title.live");
-	const bodyParts: Array<string> = [t("downloads.hero.sharing", { upload: formatSpeedMbps(uploadBps) })];
-	if (diskFreeGb !== null) {
-		bodyParts.push(
-			folderLabel
-				? t("downloads.hero.freeIn", { free: diskFreeGb.toFixed(0), folder: folderLabel })
-				: t("downloads.hero.free", { free: diskFreeGb.toFixed(0) }),
-		);
+	const resting = activeCount === 0 && queuedCount === 0;
+	const summary = resting ? t("downloads.hero.resting") : t("downloads.hero.summary", { active: activeCount, queued: queuedCount, peers });
+
+	// Functions
+	function renderSky({ sky, dark }: { sky: InkSky; dark: boolean }): ReactNode {
+		return stage === null ? null : <RiverSky sky={sky} dark={dark} stage={stage} weatherRef={weatherRef} />;
 	}
-	if (scanningCount > 0) bodyParts.push(t("downloads.hero.quarantine", { count: scanningCount }));
-	const body = bodyParts.join(" ");
 
 	return (
-		<InkHero
-			glyph="流"
+		<InkCard
 			scene="calm"
-			eyebrow={t("downloads.hero.eyebrow")}
-			title={
-				<>
-					{titleLead} <InkAccent>{titleAccent}</InkAccent>
-				</>
-			}
-			descriptionOnMobile
-			className="mb-5 max-md:mb-4 [&_h2]:mt-2 [&_h2]:text-[32px] [&_h2]:leading-tight max-md:[&_h2]:text-[24px] [&_section]:rounded-2xl [&_section]:p-5 max-md:[&_section]:p-4 [&_section>div.grid]:gap-5"
-			aside={
-				<div className="flex w-full min-w-[14rem] flex-col gap-1.5 rounded-xl border border-border/70 bg-card/80 py-2.5 shadow-sm">
-					<div className="flex items-baseline justify-between gap-3 px-3">
-						<p className="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">{t("downloads.hero.speedLabel")}</p>
-						<p className="font-heading text-[28px] leading-none font-bold tracking-tight tabular-nums sm:text-[30px]">{formatSpeedMbps(downloadBps)}</p>
+			koiCount={2}
+			koiPalette="auto"
+			renderSky={renderSky}
+			className="mb-5 max-md:mb-4"
+			pond={stage === null ? undefined : { top: stage.zero - KOI_WATER.over, height: KOI_WATER.height, surface: KOI_WATER.over }}
+			cardClassName="rounded-3xl p-0 [--deep-water:color-mix(in_oklab,var(--primary)_13%,var(--card))] dark:[--deep-water:color-mix(in_oklab,var(--primary)_9%,var(--background))]"
+		>
+			<div ref={cardRef} className="relative">
+				<div className="@container px-6 pt-5 pb-4 max-md:px-4">
+					<div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+						<p className="flex flex-wrap items-baseline gap-x-3 text-[13px] text-foreground/75">
+							<span className="text-[15px] font-semibold text-foreground">{t("downloads.hero.eyebrow")}</span>
+							<span className="tabular-nums">{summary}</span>
+						</p>
+						<div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+							{quarantineCount > 0 && (
+								<span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-amber-800 dark:text-amber-300">
+									<ShieldWarningIcon aria-hidden weight="fill" className="size-4" />
+									{t("downloads.hero.quarantine", { count: quarantineCount })}
+								</span>
+							)}
+							<PowerLine />
+						</div>
 					</div>
-					<div className="w-full min-w-0 px-3">
-						<SpeedBrush samples={samples} />
-					</div>
-					<div className="px-3">
-						<DownloadsControls onOpenSettings={onOpenSettings} />
+					<div className="grid grid-cols-1 gap-x-12 gap-y-4 @min-[58rem]:grid-cols-[minmax(0,1fr)_auto]">
+						<SpeedRiver samples={samples} peakBps={peakBps} downloadBps={downloadBps} stage={stage} plotRef={plotRef} weatherRef={weatherRef} />
+						<ThroughputStats downloadBps={downloadBps} peakBps={peakBps} uploadBps={uploadBps} diskFreeGb={diskFreeGb} diskLabel={diskLabel} />
 					</div>
 				</div>
-			}
-		>
-			{body}
-		</InkHero>
+				<DownloadsControls onOpenSettings={onOpenSettings} />
+			</div>
+		</InkCard>
 	);
 }
