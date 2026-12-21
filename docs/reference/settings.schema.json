@@ -387,7 +387,27 @@
     "idleOnly": {
      "type": "boolean",
      "default": false,
-     "description": "F82. Only download after idleAfterMin minutes without keyboard or mouse input."
+     "description": "F82. Only download after idleAfterMin minutes without keyboard or mouse input. Applied by the engine's power loop (Windows: GetLastInputInfo); where idle time cannot be read the switch is shown disabled."
+    },
+    "gamingMode": {
+     "type": "boolean",
+     "default": false,
+     "description": "F82 (Dec 2026). The plain Gaming mode switch on the Downloads page: while on, transfers follow gamingAction. Not the weekly grid (scheduleEnabled) and not the automatic game detection of onGame."
+    },
+    "gamingAction": {
+     "enum": [
+      "limit",
+      "pause"
+     ],
+     "default": "limit",
+     "description": "F82. What Gaming mode does: slow downloads and uploads to gamingLimitKbps, or pause every transfer until it is turned off."
+    },
+    "gamingLimitKbps": {
+     "type": "integer",
+     "minimum": 32,
+     "maximum": 100000,
+     "default": 1024,
+     "description": "F82. KiB/s for downloads and uploads while Gaming mode slows them. The user's own limit still applies when it is lower."
     },
     "idleAfterMin": {
      "type": "integer",
