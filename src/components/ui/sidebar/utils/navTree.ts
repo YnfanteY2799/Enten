@@ -21,7 +21,7 @@ function rowCenter(index: number): number {
 	return CHILD_ROW.top + index * (CHILD_ROW.height + CHILD_ROW.gap) + CHILD_ROW.height / 2 + 0.5;
 }
 
-/** Pixel height of an open child group; animated as a number so siblings below slide with it. */
+/** Pixel height of an open child group at the default text scale; the tree connector is drawn to it. */
 export function childGroupHeight(count: number): number {
 	return CHILD_ROW.top + count * CHILD_ROW.height + Math.max(0, count - 1) * CHILD_ROW.gap + CHILD_ROW.bottom;
 }
@@ -60,7 +60,28 @@ export function parentOf(items: ReadonlyArray<SidebarItemDef>, id: string): Side
 }
 
 /**
- * Offset of `el` inside `root`, summed up the offsetParent chain.
+ * Slides an element without touching its `transform`, which motion owns (entrances, press scale).
+ * The CSS `translate` property composes with it.
+ */
+export function setShift(el: HTMLElement, y: number): void {
+	el.style.translate = y === 0 ? "" : `0 ${String(y)}px`;
+}
+
+function shiftOf(el: HTMLElement): number {
+	return el.style.translate === "" ? 0 : Number.parseFloat(el.style.translate.split(" ")[1] ?? "0") || 0;
+}
+
+/** Everything laid out after `slot` inside `root`: what has to slide when the slot opens or closes. */
+export function rowsAfter(slot: HTMLElement, root: Element | null): Array<HTMLElement> {
+	const after: Array<HTMLElement> = [];
+	for (let node: Element | null = slot; node !== null && node !== root; node = node.parentElement)
+		for (let next = node.nextElementSibling; next !== null; next = next.nextElementSibling)
+			if (next instanceof HTMLElement && next.dataset.navMarker === undefined) after.push(next);
+	return after;
+}
+
+/**
+ * Offset of `el` inside `root`, summed up the offsetParent chain, plus any `setShift` on the way.
  * Trap: offsets ignore transforms, unlike getBoundingClientRect, so row entrances and press scales never drag the wash.
  */
 export function offsetWithin(el: HTMLElement, root: HTMLElement | null): { x: number; y: number } {
@@ -72,5 +93,6 @@ export function offsetWithin(el: HTMLElement, root: HTMLElement | null): { x: nu
 		y += node.offsetTop;
 		node = node.offsetParent instanceof HTMLElement ? node.offsetParent : null;
 	}
+	for (let up: HTMLElement | null = el; up !== null && up !== root; up = up.parentElement) y += shiftOf(up);
 	return { x, y };
 }

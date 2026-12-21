@@ -65,66 +65,7 @@ export function drawNote(ctx: CanvasRenderingContext2D, x: number, y: number, si
 	ctx.restore();
 }
 
-export function drawLantern(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, glow: string): void {
-	ctx.save();
-	ctx.translate(x, y);
-	const g = ctx.createRadialGradient(0, 0, 0, 0, 0, size * 1.8);
-	g.addColorStop(0, glow);
-	g.addColorStop(1, "rgba(0,0,0,0)");
-	ctx.fillStyle = g;
-	ctx.globalAlpha = 0.55;
-	ctx.beginPath();
-	ctx.arc(0, 0, size * 1.8, 0, Math.PI * 2);
-	ctx.fill();
-	ctx.globalAlpha = 1;
-	ctx.beginPath();
-	ctx.roundRect(-size * 0.55, -size * 0.7, size * 1.1, size * 1.4, size * 0.2);
-	ctx.fill();
-	ctx.beginPath();
-	ctx.moveTo(0, -size * 0.7);
-	ctx.lineTo(0, -size * 1.05);
-	ctx.lineWidth = 1;
-	ctx.stroke();
-	ctx.restore();
-}
-
-export function drawMoon(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, fill: string): void {
-	ctx.save();
-	ctx.translate(x, y);
-	ctx.fillStyle = fill;
-	ctx.beginPath();
-	ctx.arc(0, 0, r, 0, Math.PI * 2);
-	ctx.fill();
-	ctx.globalCompositeOperation = "destination-out";
-	ctx.beginPath();
-	ctx.arc(r * 0.45, -r * 0.1, r * 0.85, 0, Math.PI * 2);
-	ctx.fill();
-	ctx.restore();
-}
-
-export function drawSkyline(ctx: CanvasRenderingContext2D, w: number, h: number, ink: string, alpha: number, _t = 0): void {
-	ctx.save();
-	ctx.globalAlpha = alpha;
-	ctx.fillStyle = ink;
-	const base = h * 0.72;
-	let x = -8;
-	let i = 0;
-	while (x < w + 20) {
-		const bw = 10 + ((i * 17) % 18);
-		const bh = 18 + ((i * 29) % 46);
-		ctx.fillRect(x, base - bh, bw, bh);
-		if (i % 4 === 0) {
-			const tower = bh + 10 + (i % 3) * 6;
-			ctx.fillRect(x + bw * 0.35, base - tower, Math.max(2, bw * 0.18), tower - bh);
-		}
-		x += bw + 3;
-		i++;
-	}
-	ctx.fillRect(0, base, w, h - base + 2);
-	ctx.restore();
-}
-
-export function drawRails(ctx: CanvasRenderingContext2D, w: number, h: number, t: number, color: string, alpha: number): void {
+export function drawRails(ctx: CanvasRenderingContext2D, w: number, h: number, color: string, alpha: number): void {
 	ctx.save();
 	ctx.strokeStyle = color;
 	ctx.globalAlpha = alpha;
@@ -136,36 +77,12 @@ export function drawRails(ctx: CanvasRenderingContext2D, w: number, h: number, t
 	ctx.moveTo(0, y + 5);
 	ctx.lineTo(w, y + 5);
 	ctx.stroke();
-	const shift = (t * 28) % 16;
-	for (let x = -16 + shift; x < w + 8; x += 16) {
+	for (let x = 0; x < w + 8; x += 16) {
 		ctx.beginPath();
 		ctx.moveTo(x, y - 2);
 		ctx.lineTo(x + 5, y + 7);
 		ctx.stroke();
 	}
-	ctx.restore();
-}
-
-export function drawSax(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, ink: string, alpha: number): void {
-	ctx.save();
-	ctx.translate(x, y);
-	ctx.globalAlpha = alpha;
-	ctx.strokeStyle = ink;
-	ctx.fillStyle = ink;
-	ctx.lineWidth = Math.max(1.2, size * 0.1);
-	ctx.lineCap = "round";
-	ctx.beginPath();
-	ctx.moveTo(-size * 0.15, -size * 1.1);
-	ctx.quadraticCurveTo(size * 0.55, -size * 0.2, size * 0.15, size * 0.85);
-	ctx.quadraticCurveTo(-size * 0.05, size * 1.15, size * 0.35, size * 1.2);
-	ctx.stroke();
-	ctx.beginPath();
-	ctx.ellipse(size * 0.38, size * 1.2, size * 0.28, size * 0.16, 0.3, 0, Math.PI * 2);
-	ctx.fill();
-	ctx.beginPath();
-	ctx.moveTo(-size * 0.15, -size * 1.1);
-	ctx.lineTo(-size * 0.45, -size * 1.25);
-	ctx.stroke();
 	ctx.restore();
 }
 

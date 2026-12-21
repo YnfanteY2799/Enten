@@ -31,7 +31,14 @@ export type PaletteKoiVarietyId =
 	| "tabiji-asagi"
 	| "tomoshibi-yoru"
 	| "kaneda-kohaku"
-	| "neon-showa";
+	| "neon-showa"
+	| "kingyo-en"
+	| "beni-magatsumi"
+	| "hinoko-karasu"
+	| "yuri-shiro"
+	| "inazuma-shusui"
+	| "mumei-hagane"
+	| "yakiire";
 
 export type KoiVarietyId = ClassicKoiVarietyId | PaletteKoiVarietyId;
 

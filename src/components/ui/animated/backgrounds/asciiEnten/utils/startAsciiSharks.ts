@@ -1,3 +1,4 @@
+import { isShellSettling, onShellSettled } from "@/components/ui/sidebar/utils/shellSettling.ts";
 import { FIN_SWORD_AT } from "./eggs/eggs.ts";
 import { mulberry32 } from "./math.ts";
 import { layoutPond } from "./pond/pond.ts";
@@ -578,6 +579,12 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 		}
 	};
 	const frame = (now: number) => {
+		// A pond frame costs most of a display frame, so it holds still for the moment the sidebar moves the page.
+		if (isShellSettling()) {
+			last = now;
+			raf = requestAnimationFrame(frame);
+			return;
+		}
 		const dt = Math.min(0.05, (now - last) / 1000);
 		last = now;
 		const L = live.current;
@@ -721,10 +728,15 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 	renderer.render(t);
 	raf = requestAnimationFrame(frame);
 
-	const ro = new ResizeObserver(() => {
+	// A sidebar toggle resizes the page every frame. Rebuilding the fields each time costs more than the toggle
+	// itself, so the last picture stretches with the page and the rebuild waits until it settles.
+	const onResize = () => {
+		if (isShellSettling()) return;
 		resize();
 		renderer.render(t);
-	});
+	};
+	const ro = new ResizeObserver(onResize);
+	const offSettled = onShellSettled(onResize);
 	ro.observe(canvas);
 	const onMove = (e: PointerEvent) => {
 		const r = canvas.getBoundingClientRect();
@@ -849,6 +861,7 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 		scheme.dispose();
 		grab.dispose();
 		ro.disconnect();
+		offSettled();
 		window.removeEventListener(REPLAY_EVENT, onReplay);
 		window.removeEventListener("pointermove", onMove);
 		for (const ev of activity) window.removeEventListener(ev, onActive, { capture: true });

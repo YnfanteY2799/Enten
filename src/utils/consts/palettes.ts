@@ -22,21 +22,19 @@ export const ENTEN_PALETTES = [
 	"frieren-night",
 	"journey-night",
 	"tokyo-jazz-night",
+	"enten",
+	"magatsumi",
+	"tobimune",
+	"koyoi",
+	"kuregumo",
+	"mumei",
+	"mumei-night",
 ] as const;
 
 export type EntenPalette = (typeof ENTEN_PALETTES)[number];
 
-/** Palettes that have a matching sidebar background scene. */
-export const THEME_SCENE_PALETTES = ["jazz", "jazz-night", "tokyo", "tokyo-jazz", "tokyo-night", "tokyo-jazz-night"] as const;
-
-export type ThemeSceneId = (typeof THEME_SCENE_PALETTES)[number];
-
 export function isEntenPalette(value: string): value is EntenPalette {
 	return (ENTEN_PALETTES as ReadonlyArray<string>).includes(value);
-}
-
-export function isThemeScenePalette(value: string): value is ThemeSceneId {
-	return (THEME_SCENE_PALETTES as ReadonlyArray<string>).includes(value);
 }
 
 export const PALETTE_LABELS: Record<EntenPalette, { en: string; ja: string }> = {
@@ -57,6 +55,13 @@ export const PALETTE_LABELS: Record<EntenPalette, { en: string; ja: string }> = 
 	"frieren-night": { en: "Frieren Night", ja: "夜葬送" },
 	"journey-night": { en: "Journey Night", ja: "夜旅路" },
 	"tokyo-jazz-night": { en: "Tokyo Jazz Night", ja: "東京夜ジャズ" },
+	enten: { en: "Enten", ja: "淵天" },
+	magatsumi: { en: "Magatsumi", ja: "勾罪" },
+	tobimune: { en: "Tobimune", ja: "飛宗" },
+	koyoi: { en: "Koyoi", ja: "枯夜" },
+	kuregumo: { en: "Kuregumo", ja: "刳雲" },
+	mumei: { en: "Mumei", ja: "無銘" },
+	"mumei-night": { en: "Mumei Night", ja: "夜無銘" },
 };
 
 export function readAppPalette(): EntenPalette {
