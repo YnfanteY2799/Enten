@@ -102,6 +102,9 @@ export type FoldersPrefs = {
 
 export type IntakePrefs = { clipboard: boolean; dropAnywhere: boolean };
 
+/** Only the key the Downloads sheet edits; the rest of `notifications` (ntfy, inbox) stays the backend's. */
+export type NotificationsPrefs = { onDownloadFinished: boolean };
+
 export type PrivacyPrefs = { hide18: boolean; blurIncognito: boolean };
 
 /** RC-19 interface prefs. `undoSeconds` is how long an undo toast waits (F170). */
@@ -119,6 +122,7 @@ export type SliceMap = {
 	desktop: DesktopPrefs;
 	bandwidth: BandwidthPrefs;
 	folders: FoldersPrefs;
+	notifications: NotificationsPrefs;
 	"player.mediaControls": MediaControlsPrefs;
 	"network.proxy": ProxyPrefs;
 	"network.blocklists": BlocklistsPrefs;
@@ -150,6 +154,7 @@ const SLICE_DEFAULTS: SliceMap = {
 	"network.blocklists": { enabled: true },
 	bandwidth: { scheduleEnabled: true, idleOnly: false, idleAfterMin: 5, override: null, gamingMode: false, gamingAction: "limit", gamingLimitKbps: 1024 },
 	folders: { anime: "", manga: "" },
+	notifications: { onDownloadFinished: true },
 	downloads: {
 		seedRatio: 1,
 		seedHours: 48,
