@@ -5,6 +5,7 @@ import PaletteSwatches from "@/components/ui/theme/PaletteSwatches.tsx";
 import useResolvedDark from "@/components/ui/theme/useResolvedDark.ts";
 import { useTheme } from "@/components/providers/ThemeProvider.tsx";
 import SidebarStartRow from "../parts/SidebarStartRow.tsx";
+import SceneCards from "../parts/SceneCards.tsx";
 import SettingSection from "../parts/SettingSection.tsx";
 import MiniApp from "@/components/ui/theme/MiniApp.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -44,7 +45,7 @@ function scaleToken(scale: number): string {
 }
 
 /**
- * Appearance: base theme, OLED, live MiniApp preview, palette swatches, sidebar start, and F36 a11y.
+ * Appearance: base theme, OLED, live MiniApp preview, palette swatches, sidebar scene and start, and F36 a11y.
  *
  * Trap: OLED only paints when the resolved base is dark (CSS `.dark.oled`). Rust `theme` still
  * denies unknown fields — OLED stays in `enten.ui` until the backend schema grows.
@@ -61,7 +62,7 @@ export default function AppearanceSection({ title, mark }: AppearanceSectionProp
 
 	// Hooks
 	const { theme, setTheme, palette, setPalette } = useTheme();
-	const { mode } = useLayout();
+	const { mode, scene, setScene } = useLayout();
 	const resolvedDark = useResolvedDark(theme);
 	const t = useT();
 
@@ -116,6 +117,8 @@ export default function AppearanceSection({ title, mark }: AppearanceSectionProp
 				</div>
 				<PaletteSwatches value={palette} onValueChange={setPalette} mode={mode} dark={resolvedDark} oled={oled} aria-label={t("settings.appearance.palette")} />
 			</div>
+
+			<SceneCards palette={palette} onChange={setScene} value={scene === "theme" || scene === "off" ? scene : "auto"} />
 
 			<SidebarStartRow />
 
