@@ -114,6 +114,7 @@ pub fn run() {
             commands::home_reset_layout,
             commands::home_block_data,
             commands::net_interfaces,
+            commands::quarantine_folder,
             commands::net_guard_status,
             commands::net_check_run,
             commands::blocklist_list,

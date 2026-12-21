@@ -83,6 +83,12 @@ pub async fn settings_set(
     session.map(|()| settings)
 }
 
+/// The quarantine folder, for the file manager (F31): its first entry, or the folder while it is empty.
+#[tauri::command]
+pub fn quarantine_folder(engine: State<'_, TorrentEngine>) -> String {
+    engine.quarantine_folder().to_string_lossy().into_owned()
+}
+
 #[tauri::command]
 pub async fn net_interfaces() -> Vec<NetInterface> {
     TorrentEngine::net_interfaces()

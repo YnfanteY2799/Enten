@@ -123,6 +123,17 @@ pub fn stage_completed(app_data: &Path, infohash: &str) -> Result<(), IpcError> 
     std::fs::rename(&from, &to).map_err(io)
 }
 
+/// The first file or folder inside `dir`, by name. Revealing it opens `dir` itself with it selected, where
+/// revealing `dir` would open its parent, full of folders named by hash.
+pub fn first_entry(dir: &Path) -> Option<PathBuf> {
+    let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)
+        .ok()?
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .collect();
+    entries.sort();
+    entries.into_iter().next()
+}
+
 /// Removes every folder the app keeps for a torrent: in progress, quarantined and finished
 /// (used when the user deletes files).
 pub fn remove_files(app_data: &Path, infohash: &str) {

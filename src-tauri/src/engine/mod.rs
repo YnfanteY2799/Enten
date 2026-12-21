@@ -1120,6 +1120,13 @@ impl TorrentEngine {
         Ok(torrent)
     }
 
+    /// What to show for "Open the quarantine folder": its first entry, so the file manager opens inside it,
+    /// or the folder itself while nothing is waiting.
+    pub fn quarantine_folder(&self) -> PathBuf {
+        let root = disk::quarantine_root(&self.app_data);
+        disk::first_entry(&root).unwrap_or(root)
+    }
+
     pub async fn set_files(
         &self,
         app: Option<&AppHandle>,
