@@ -1,12 +1,12 @@
 import { FOOTER, FOOTER_TOOLS, PALETTE_BTN, SEASON_LABEL, ICON_HOVER, tapProp } from "../utils/chrome.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import Tooltip from "@/components/ui/animated/overlay/tooltip/index.tsx";
-import { useCompact, useCompactFade } from "../utils/useCollapseMotion.ts";
+import { useCollapseChrome } from "../utils/useCollapseMotion.ts";
 import { CommandIcon, GearSixIcon } from "@phosphor-icons/react";
 import SidebarIconButton from "./SidebarIconButton.tsx";
 import NotificationsBell from "./NotificationsBell.tsx";
 import TransferReadout from "./TransferReadout.tsx";
-import { AnimatePresence, m } from "motion/react";
+import { AnimatePresence, m, type MotionStyle } from "motion/react";
 import { cn, pathForId } from "@/utils/functions/helpers.ts";
 import { shortcutLabel } from "../utils/utils.ts";
 import { hasActiveTransfers } from "@/stores/transfersStore.ts";
@@ -22,6 +22,7 @@ import type { ThemeOrigin } from "@/utils/functions/themeTransition.ts";
 import type { ReactNode, Ref } from "react";
 
 type SidebarFooterProps = {
+	collapsed: boolean;
 	reduce: boolean;
 	backgroundOn: boolean;
 	season: SceneTheme | null;
@@ -43,17 +44,15 @@ type SidebarFooterProps = {
  * Season label, incognito pill, transfer readout, and the settings / theme /
  * notifications / lock / command-palette row (no profiles — D-55).
  *
- * Trap: `collapsed` here is `useCompact()`, not the toggle state: the row-to-column swap happens part-way
- * through a toggle, at the bottom of `useCompactFade`.
- *
  * @example
  * ```tsx
- * <SidebarFooter data={data} mode={mode} ... />
+ * <SidebarFooter collapsed={collapsed} data={data} mode={mode} ... />
  * ```
  */
 export default function SidebarFooter(props: SidebarFooterProps): ReactNode {
 	// Props
 	const {
+		collapsed,
 		reduce,
 		backgroundOn,
 		season,
@@ -72,8 +71,7 @@ export default function SidebarFooter(props: SidebarFooterProps): ReactNode {
 	} = props;
 
 	// Hooks
-	const collapsed = useCompact();
-	const fade = useCompactFade();
+	const paletteKey = useCollapseChrome(12);
 
 	// Constants
 	// Only while something is downloading or queued; paused-only and empty queues hide the card.
@@ -83,19 +81,13 @@ export default function SidebarFooter(props: SidebarFooterProps): ReactNode {
 		<div className="relative z-1 mt-auto flex w-full flex-col gap-3">
 			<div
 				aria-hidden
-				className="pointer-events-none absolute -inset-x-3 -top-4 -bottom-3 z-0 bg-[linear-gradient(to_bottom,transparent,color-mix(in_oklab,var(--sidebar)_70%,transparent)_20%,color-mix(in_oklab,var(--sidebar)_90%,transparent)_50%,color-mix(in_oklab,var(--sidebar)_96%,transparent))] group-data-collapsed/sidebar:-top-6 group-data-collapsed/sidebar:bg-[linear-gradient(to_bottom,transparent,color-mix(in_oklab,var(--sidebar)_94%,transparent)_3.5rem)]"
+				className="pointer-events-none absolute -inset-x-3 -top-4 -bottom-3 z-0 bg-[linear-gradient(to_bottom,transparent,color-mix(in_oklab,var(--sidebar)_70%,transparent)_20%,color-mix(in_oklab,var(--sidebar)_90%,transparent)_50%,color-mix(in_oklab,var(--sidebar)_96%,transparent))] group-data-collapsed/sidebar:bg-[color-mix(in_oklab,var(--sidebar)_94%,transparent)]"
 			/>
-			<m.div className="relative z-1 flex w-full flex-col gap-3" style={{ opacity: fade }}>
+			<div className="relative z-1 flex w-full flex-col gap-3">
 				{backgroundOn && season && (
-					<m.p className={cn(SEASON_LABEL, collapsed ? "font-heading" : "flex items-baseline gap-2 self-start px-2 text-[11px]")} {...seasonEnter}>
+					<m.p className={cn(SEASON_LABEL, collapsed ? "font-heading" : "flex items-baseline gap-2 self-start px-1 text-[11px]")} {...seasonEnter}>
 						{collapsed ? (
-							// Long names shrink to stay on one line of the rail
-							<span
-								className={cn("flex justify-center whitespace-nowrap", season.labelJa.length > 3 && "text-[10px]")}
-								title={`${season.label} · ${season.labelJa}`}
-							>
-								{season.labelJa}
-							</span>
+							<span title={`${season.label} · ${season.labelJa}`}>{season.labelJa}</span>
 						) : (
 							<>
 								<span className="font-heading text-[13px] leading-none text-foreground/80">{season.labelJa}</span>
@@ -164,19 +156,21 @@ export default function SidebarFooter(props: SidebarFooterProps): ReactNode {
 									aria-label="Command palette"
 									className={cn(PALETTE_BTN, FOCUS_RING, ICON_HOVER)}
 								>
-									{collapsed ? (
-										<CommandIcon className="size-4.5" />
-									) : (
-										<kbd className="inline-flex h-5.5 items-center justify-center rounded-md border border-border bg-card px-1.5 font-sans text-[10.5px] font-medium">
-											{shortcutLabel("K")}
-										</kbd>
-									)}
+									<kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] border border-border bg-card px-1 text-[10.5px]">
+										<CommandIcon className="size-3" />
+									</kbd>
+									<m.span
+										className="inline-flex h-5 shrink-0 items-center"
+										style={{ maxWidth: paletteKey.maxWidth, opacity: paletteKey.opacity, overflow: "hidden" } as MotionStyle}
+									>
+										<kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] border border-border bg-card px-1 text-[10.5px]">K</kbd>
+									</m.span>
 								</m.button>
 							}
 						/>
 					)}
 				</m.div>
-			</m.div>
+			</div>
 		</div>
 	);
 }

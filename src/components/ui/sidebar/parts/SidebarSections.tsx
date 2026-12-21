@@ -1,14 +1,11 @@
 import { useRoleEnter } from "../utils/entrance.ts";
-import { GROUP_RULE } from "../utils/chrome.ts";
-import { NavGlideContext } from "../utils/navGlide.ts";
-import { useCallback, useRef, type ReactNode } from "react";
-import SidebarConnectionsHead from "./SidebarConnectionsHead.tsx";
 import SidebarNavGroup from "./SidebarNavGroup.tsx";
-import SidebarMarker from "./SidebarMarker.tsx";
+import { RAIL_RULE } from "../utils/chrome.ts";
+import { m } from "motion/react";
 
 import type useRailFlyout from "../utils/useRailFlyout.ts";
-import type { SceneId } from "../../animated/backgrounds/seasonal/utils/types.ts";
 import type { SidebarItemDef } from "@/types/nav.ts";
+import type { ReactNode } from "react";
 
 type SidebarSectionsProps = {
 	items: Array<SidebarItemDef>;
@@ -20,8 +17,6 @@ type SidebarSectionsProps = {
 	openIds: ReadonlyArray<string>;
 	onOpenChange: (id: string, open: boolean) => void;
 	gooId: string;
-	/** Sidebar scene, for the active pill's crest; null while the background is off. */
-	scene: SceneId | null;
 };
 
 /**
@@ -39,35 +34,28 @@ type SidebarSectionsProps = {
  */
 export default function SidebarSections(props: SidebarSectionsProps): ReactNode {
 	// Props
-	const { items, rail, hashiraEnter, collapsed, activeId, activeChildId, openIds, onOpenChange, gooId, scene } = props;
-
-	// Refs
-	const repaintRef = useRef<() => void>((): void => {});
-
-	// Memoized Functions
-	const repaintMarker = useCallback((): void => repaintRef.current(), []);
+	const { items, rail, hashiraEnter, collapsed, activeId, activeChildId, openIds, onOpenChange, gooId } = props;
 
 	// Constants
 	const main = items.filter((item) => item.group === "main");
 	const more = items.filter((item) => item.group === "more");
 	const connections = items.filter((item) => item.group === "connections");
-	// With an open child group the pill moves onto the active child while the bar and drop stay on the parent row.
-	const active = items.find((item) => item.id === activeId);
-	const childShown =
-		activeChildId !== undefined && !collapsed && openIds.includes(activeId) && active?.children?.some((child) => child.id === activeChildId) === true;
 	const shared = {
 		onHoverOpen: rail.onHoverOpen,
 		closeFlyout: rail.closeFlyout,
 		openFlyout: rail.openFlyout,
 		setFocusId: rail.setFocusId,
 		setItemRef: rail.setItemRef,
+		itemRefs: rail.itemRefs,
 		onItemKey: rail.onItemKey,
 		focusId: rail.focusId,
+		hashiraEnter,
 		collapsed,
 		activeId,
 		activeChildId,
 		openIds,
 		onOpenChange,
+		gooId,
 	};
 
 	// Dependant Hooks
@@ -75,38 +63,28 @@ export default function SidebarSections(props: SidebarSectionsProps): ReactNode 
 
 	return (
 		<div className="-mx-3 min-h-0 flex-1 scrollbar-none overflow-x-hidden overflow-y-auto overscroll-contain mask-[linear-gradient(to_bottom,#000_calc(100%-28px),transparent)] px-3 pt-1 pb-6 [&::-webkit-scrollbar]:hidden">
-			<NavGlideContext.Provider value={repaintMarker}>
-				<div data-nav-root className="relative">
-					<nav aria-label="Sections">
-						<SidebarNavGroup {...shared} group={main} />
-					</nav>
+			<nav aria-label="Sections">
+				<SidebarNavGroup {...shared} group={main} name="main" />
+			</nav>
 
-					{more.length > 0 && (
-						<div className="w-full">
-							<div aria-hidden className={GROUP_RULE} />
-							<SidebarNavGroup {...shared} group={more} indexOffset={main.length} dense />
-						</div>
-					)}
-
-					{connections.length > 0 && (
-						<div className="mt-4 w-full">
-							<SidebarConnectionsHead collapsed={collapsed} enter={labelEnter} />
-							<SidebarNavGroup {...shared} group={connections} indexOffset={main.length + more.length} dense />
-						</div>
-					)}
-
-					<SidebarMarker
-						gooId={gooId}
-						scene={scene}
-						activeId={activeId}
-						enter={hashiraEnter}
-						repaintRef={repaintRef}
-						itemRefs={rail.itemRefs}
-						visible={active !== undefined}
-						washId={childShown && activeChildId !== undefined ? activeChildId : activeId}
-					/>
+			{more.length > 0 && (
+				<div className="mt-5 w-full">
+					<SidebarNavGroup {...shared} group={more} name="more" indexOffset={main.length} dense />
 				</div>
-			</NavGlideContext.Provider>
+			)}
+
+			{connections.length > 0 && (
+				<div className="mt-5 w-full">
+					{collapsed ? (
+						<m.div className={RAIL_RULE} {...labelEnter} />
+					) : (
+						<m.div className="mb-1.5 px-3 text-[10.5px] font-semibold tracking-[0.16em] text-muted-foreground/80 uppercase" {...labelEnter}>
+							Connections
+						</m.div>
+					)}
+					<SidebarNavGroup {...shared} group={connections} name="conn" indexOffset={main.length + more.length} dense />
+				</div>
+			)}
 		</div>
 	);
 }

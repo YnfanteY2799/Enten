@@ -2,11 +2,9 @@ import { isShellSettling, onShellSettled, onShellSettlingChange } from "@/compon
 import { cityWeatherForDate, type CityWeather } from "./utils/cityWeather.ts";
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { localHour } from "./utils/cityLights.ts";
-import { cellDevicePx, ditherImage } from "./utils/dither.ts";
 import { renderPaper } from "./utils/paper.ts";
 import { mulberry32 } from "./utils/math.ts";
 import { SCENES } from "./utils/scenes.ts";
-import { gustAt } from "./utils/life.ts";
 
 import type { Hemisphere, SceneId, ScenePointer } from "./utils/types.ts";
 
@@ -27,6 +25,7 @@ type SeasonalLayerProps = {
 
 const FRAME_MS = 1000 / 30;
 const CLOCK_MS = 60_000;
+const MAX_DPR = 1.5;
 
 function hashId(id: string): number {
 	let h = 2166136261;
@@ -38,15 +37,12 @@ function hashId(id: string): number {
 }
 
 /**
- * Glyph-ink backdrop for the sidebar: one scene per app palette, plus the calendar set.
+ * Glyph-ink seasonal (or jazz / city) backdrop for the sidebar.
  *
  * Inspired by the Enten ascii/glyph pond — washi fibers, sparse punctuation,
  * hanging-scroll kanji, sumi-e stamps — but this is its own scene set, not a
- * copy of the koi simulation. Caps fps, paints one still frame when the user
- * prefers reduced motion, and pauses when the tab or layer is hidden.
- *
- * Every frame is dithered: the scene is painted at one sample per ~2px cell, run through a Bayer matrix
- * (`utils/dither.ts`) and scaled up with hard pixel edges. Painting a quarter of the pixels pays for the readback.
+ * copy of the koi simulation. Caps DPR and fps, paints one still frame when
+ * the user prefers reduced motion, and pauses when the tab or layer is hidden.
  *
  * Trap: live `date` / `hemisphere` / `hour` are read through refs so the
  * rAF loop is not torn down on every clock tick or demo override.
@@ -100,23 +96,17 @@ export default function SeasonalLayer(props: SeasonalLayerProps): ReactNode {
 		const hourOf = (): number => (typeof hourRef.current === "number" ? hourRef.current : clockHour);
 		const weatherOf = (): CityWeather => cityWeatherForDate(dateRef.current ?? new Date(), hemiRef.current);
 
-		// Layout size, not `getBoundingClientRect`: a page that opens with a zoom would be measured too small, and nothing fires when the zoom ends.
-		const hostSize = (): { w: number; h: number } => ({ w: Math.max(1, host.clientWidth), h: Math.max(1, host.clientHeight) });
-
-		// Read back every frame, so the canvas is kept in memory rather than on the GPU.
-		const ctx = canvas.getContext("2d", { willReadFrequently: true });
-		if (!ctx) return;
-
-		/** One canvas pixel per dither cell. The CSS box can run a cell past the host, which clips it. */
 		const fit = (): { w: number; h: number } => {
-			const dpr = window.devicePixelRatio || 1;
-			const cell = cellDevicePx(dpr) / dpr;
-			const { w, h } = hostSize();
-			canvas.width = Math.ceil(w / cell);
-			canvas.height = Math.ceil(h / cell);
-			canvas.style.width = `${String(canvas.width * cell)}px`;
-			canvas.style.height = `${String(canvas.height * cell)}px`;
-			ctx.setTransform(1 / cell, 0, 0, 1 / cell, 0, 0);
+			const r = host.getBoundingClientRect();
+			const dpr = Math.min(MAX_DPR, window.devicePixelRatio || 1);
+			const w = Math.max(1, Math.floor(r.width));
+			const h = Math.max(1, Math.floor(r.height));
+			canvas.width = Math.floor(w * dpr);
+			canvas.height = Math.floor(h * dpr);
+			canvas.style.width = `${w}px`;
+			canvas.style.height = `${h}px`;
+			const ctx = canvas.getContext("2d");
+			if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 			return { w, h };
 		};
 
@@ -139,11 +129,12 @@ export default function SeasonalLayer(props: SeasonalLayerProps): ReactNode {
 		const pointer: ScenePointer = { x: w / 2, y: h / 2, inside: false };
 
 		const paint = (now: number): void => {
+			const ctx = canvas.getContext("2d");
+			if (!ctx) return;
 			const dt = reducedMotion ? 0 : Math.min(0.05, (now - last) / 1000);
 			last = now;
 			const t = reducedMotion ? 8 : (now - t0) / 1000;
-			const gust = reducedMotion ? 0 : gustAt(t);
-			const wind = reducedMotion ? 0 : Math.sin(t * 0.35) * 10 + gust * 52;
+			const wind = reducedMotion ? 0 : Math.sin(t * 0.35) * 10;
 			ctx.clearRect(0, 0, w, h);
 			if (paper) {
 				const ox = pointer.inside ? (pointer.x / w - 0.5) * -12 : 0;
@@ -160,7 +151,6 @@ export default function SeasonalLayer(props: SeasonalLayerProps): ReactNode {
 				dt,
 				ctx,
 				wind,
-				gust,
 				pointer,
 				hour: hourOf(),
 				dark: darkOf(),
@@ -168,9 +158,6 @@ export default function SeasonalLayer(props: SeasonalLayerProps): ReactNode {
 				weather: weatherOf(),
 				reduced: reducedMotion,
 			});
-			const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
-			ditherImage(image);
-			ctx.putImageData(image, 0, 0);
 		};
 
 		const loop = (now: number): void => {
@@ -202,8 +189,10 @@ export default function SeasonalLayer(props: SeasonalLayerProps): ReactNode {
 
 		const onResize = (): void => {
 			if (isShellSettling()) return;
-			const size = hostSize();
-			if (size.w === w && size.h === h) return;
+			const r = host.getBoundingClientRect();
+			const nextW = Math.max(1, Math.floor(r.width));
+			const nextH = Math.max(1, Math.floor(r.height));
+			if (nextW === w && nextH === h) return;
 			const next = fit();
 			w = next.w;
 			h = next.h;
@@ -278,7 +267,7 @@ export default function SeasonalLayer(props: SeasonalLayerProps): ReactNode {
 
 	return !enabled ? null : (
 		<div ref={wrapRef} className={className} aria-hidden data-hour={hourOverride ?? undefined}>
-			<canvas ref={canvasRef} className="block [image-rendering:pixelated]" />
+			<canvas ref={canvasRef} className="block h-full w-full" />
 		</div>
 	);
 }

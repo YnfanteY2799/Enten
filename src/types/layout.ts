@@ -5,10 +5,7 @@ import type { NavItemDef } from "@/types/nav.ts";
 import type { Theme } from "@/types/index.ts";
 import type { RefObject } from "react";
 
-/**
- * The shell state `MainAppProvider` publishes and `useLayout` reads.
- * Whether the sidebar is open is not here: read `useSidebarStore`, so a toggle does not re-render every page.
- */
+/** The shell state `MainAppProvider` publishes and `useLayout` reads. */
 export type LayoutState = {
 	toggleCollapsed: (source?: "pointer" | "keyboard") => void;
 	setHemisphere: (hemisphere: Hemisphere) => void;
@@ -26,6 +23,7 @@ export type LayoutState = {
 	palette: EntenPalette;
 	/** Decimal hour override for city lights. `null` follows the local clock. */
 	hour: number | null;
+	collapsed: boolean;
 	theme: Theme;
 	mode: Mode;
 	/** The app nav from `pages/index.tsx`, as declared (badges unresolved). */

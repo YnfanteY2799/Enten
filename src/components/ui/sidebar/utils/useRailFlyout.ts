@@ -1,18 +1,14 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { TRANSFER_DETAIL_SLOT } from "./flyoutSlots.ts";
-import { isWidthSettled } from "./collapse.ts";
 import { MS } from "./motion.ts";
 import { parentOf, visibleRowIds } from "./navTree.ts";
 
-import type { MotionValue } from "motion/react";
 import type { FlyoutState } from "./sidebar-types.ts";
 import type { SidebarItemDef } from "@/types/nav.ts";
 
 type Options = {
 	items: ReadonlyArray<SidebarItemDef>;
 	collapsed: boolean;
-	/** Live sidebar width: cards wait until the rail has stopped moving. */
-	width: MotionValue<number>;
 	activeId: string;
 	/** Active child row, when the route matches one; focus follows it while its group is open. */
 	activeChildId?: string;
@@ -45,7 +41,7 @@ type RailFlyoutApi = {
  * First open waits `MS.firstFlyoutDelay`; a short "train" window lets
  * adjacent icons open immediately so a fast swipe across the rail feels connected.
  */
-export default function useRailFlyout({ items, width, collapsed, reduce, activeId, activeChildId, openIds, onOpenChange }: Options): RailFlyoutApi {
+export default function useRailFlyout({ items, collapsed, reduce, activeId, activeChildId, openIds, onOpenChange }: Options): RailFlyoutApi {
 	// Refs
 	const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 	const openTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -88,7 +84,7 @@ export default function useRailFlyout({ items, width, collapsed, reduce, activeI
 
 	const openFlyout = useCallback(
 		(id: string, immediate: boolean = false): void => {
-			if (!collapsed || !isWidthSettled(width.get(), true)) return;
+			if (!collapsed) return;
 			const run = (): void => {
 				const detail = id === "transfer-detail";
 				const el = detail ? readoutRef.current : (itemRefs.current.get(id) ?? (id === "downloads" ? readoutRef.current : null));
@@ -110,7 +106,7 @@ export default function useRailFlyout({ items, width, collapsed, reduce, activeI
 			if (immediate || reduce || trainRef.current) run();
 			else openTimer.current = setTimeout(run, MS.firstFlyoutDelay);
 		},
-		[width, collapsed, items, reduce, cancelTimers, markTrain],
+		[collapsed, items, reduce, cancelTimers, markTrain],
 	);
 
 	const closeFlyout = useCallback(

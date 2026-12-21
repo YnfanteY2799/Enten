@@ -35,7 +35,7 @@ export default function NotificationsBell(): ReactNode {
 						animate={{ opacity: 1, scale: 1 }}
 						exit={{ opacity: 0, scale: 0.6 }}
 						transition={{ duration: 0.16 }}
-						className="absolute -top-1 -right-0.5 grid min-w-3.5 place-items-center rounded-full bg-primary px-0.75 text-[9px] leading-3.5 font-bold text-primary-foreground tabular-nums group-data-[collapsed]/sidebar:top-1 group-data-[collapsed]/sidebar:right-1"
+						className="absolute top-1 right-1 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[9.5px] leading-4 font-bold text-primary-foreground tabular-nums"
 					>
 						{unread}
 					</m.span>

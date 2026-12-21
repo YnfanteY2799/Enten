@@ -1,7 +1,7 @@
 import type { EntenPalette } from "@/utils/consts/palettes.ts";
 import type { PaletteKoiVarietyId } from "./types.ts";
 
-/** The app palettes, plus Frieren, Journey and Akira (with night variants) from `docs/reference/globals.css`, and the seven blades. */
+/** The 11 app palettes, plus Frieren, Journey and Akira (with night variants) from `docs/reference/globals.css`, which the app does not ship yet. */
 export type KoiPaletteId = EntenPalette | "frieren" | "frieren-night" | "journey" | "journey-night" | "akira" | "akira-night";
 
 export type KoiPaletteLook = {
@@ -83,18 +83,4 @@ export const PALETTE_LOOKS: ReadonlyArray<KoiPaletteLook> = [
 	look("kaneda-kohaku", "Kaneda kōhaku", "アキラ", "akira", "back", false, ["#f1efeb", "#ebe9e5", "#c1121f", "#1e2a44", "#d9d6cf", "#1e2a44"]),
 	// akira-night: base --foreground (light); docs/reference/globals.css; hi --anime (dark), neon red; sumi --manga (dark), sign cyan
 	look("neon-showa", "Neon showa", "夜アキラ", "akira-night", "back", true, ["#26243a", "#13121c", "#ff2e4d", "#3ee6f0", "#3ee6f0", "#ff2e4d"]),
-	// enten: base --background (dark), lifted; hi --anime (dark), goldfish vermilion; sumi --manga (dark), gold
-	look("kingyo-en", "Kingyo en", "淵天", "enten", "back", true, ["#1a1c24", "#0d0e13", "#ff6a45", "#e8b450", "#ff6a45", "#e8b450"]),
-	// magatsumi: base --background (dark), lifted; hi --anime (dark), crimson; sumi --manga (dark)
-	look("beni-magatsumi", "Beni magatsumi", "勾罪", "magatsumi", "back", true, ["#241a26", "#120c14", "#ff4f6d", "#c5a8e8", "#ff4f6d", "#c5a8e8"]),
-	// tobimune: base --manga (light), crow; hi --anime (dark), flame; sumi --manga (dark), ember
-	look("hinoko-karasu", "Hinoko karasu", "飛宗", "tobimune", "back", true, ["#2f2a33", "#18141a", "#ff7d33", "#ffc65a", "#ff7d33", "#ffc65a"]),
-	// koyoi: base lily white; hi --manga (dark), mimosa; sumi --anime (light), pad green
-	look("yuri-shiro", "Yuri shiro", "枯夜", "koyoi", "back", false, ["#f4f6f2", "#e9eee9", "#f2d35a", "#2c6b5f", "#f2d35a", "#e9eee9"]),
-	// kuregumo: base --anime (dark), --anime (light); hi --manga (dark), lightning; sumi --foreground (light)
-	look("inazuma-shusui", "Inazuma shūsui", "刳雲", "kuregumo", "net", false, ["#a9c6ff", "#2d4ca8", "#ffe07a", "#111620", "#a9c6ff", "#a9c6ff"]),
-	// mumei: base steel, --manga (dark); hi --anime (dark), ember; sumi --manga (light); tail --anime (light)
-	look("mumei-hagane", "Mumei hagane", "無銘", "mumei", "cap", false, ["#d9dade", "#b7bec8", "#ff9a4a", "#475059", "#b7bec8", "#9a4a1c"]),
-	// mumei-night: base --anime (light); hi --manga (dark), hot steel; sumi --anime (dark), night water
-	look("yakiire", "Yakiire", "夜無銘", "mumei-night", "net", true, ["#275a80", "#132c42", "#ff9150", "#7fbbe8", "#7fbbe8", "#ff9150"]),
 ];

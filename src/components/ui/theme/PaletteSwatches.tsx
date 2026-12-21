@@ -93,9 +93,9 @@ export default function PaletteSwatches(props: PaletteSwatchesProps): ReactNode 
 								<span className="block font-heading text-[11px] leading-tight text-muted-foreground">{labels.ja}</span>
 							</span>
 						) : (
-							<span className="relative flex flex-col gap-1 rounded-b-[13px] px-2.5 py-2">
-								<span className="truncate font-heading text-[14px] leading-none font-semibold">{labels.ja}</span>
-								<span className="truncate text-[11px] leading-tight text-muted-foreground">{labels.en}</span>
+							<span className="relative flex items-baseline justify-between gap-2 rounded-b-[13px] px-2.5 py-2">
+								<span className="font-heading text-[14px] leading-none font-semibold">{labels.ja}</span>
+								<span className="truncate text-[11px] text-muted-foreground">{labels.en}</span>
 							</span>
 						)}
 					</m.button>

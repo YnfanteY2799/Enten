@@ -39,7 +39,6 @@ export default function NavBadge({ n, tone = "count", inline = false, enterIndex
 	return (
 		<m.span
 			transition={popTransition}
-			data-crest-end={inline || undefined}
 			className={cn(BADGE, inline && BADGE_INLINE, tone === "warn" && BADGE_WARN, tone === "dot" && BADGE_DOT)}
 			exit={reduce ? { opacity: 0, ...anchor } : { opacity: 0, scale: 0.8, ...anchor }}
 			animate={reduce ? { opacity: 1, ...anchor } : { opacity: 1, scale: 1, ...anchor }}

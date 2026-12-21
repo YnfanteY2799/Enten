@@ -1,4 +1,4 @@
-import { DOCK_BTN, ICON_BTN, ICON_HOVER, tapProp } from "../utils/chrome.ts";
+import { ICON_BTN, ICON_HOVER, tapProp } from "../utils/chrome.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import Tooltip from "@/components/ui/animated/overlay/tooltip/index.tsx";
 import { m, useReducedMotion } from "motion/react";
@@ -31,14 +31,7 @@ export default function SidebarIconButton({ label, shortcut, onClick, onIntent, 
 	const reduce = Boolean(useReducedMotion());
 
 	// Constants
-	const className = cn(
-		ICON_BTN,
-		DOCK_BTN,
-		FOCUS_RING,
-		ICON_HOVER,
-		"relative",
-		active && "bg-[color-mix(in_oklab,var(--primary)_16%,transparent)] text-primary hover:text-primary",
-	);
+	const className = cn(ICON_BTN, FOCUS_RING, ICON_HOVER, "relative", active && "bg-foreground/[0.07] text-foreground");
 
 	return (
 		<Tooltip.Trigger

@@ -4,13 +4,13 @@ import { m } from "motion/react";
 
 import type { ReactNode, RefObject } from "react";
 
-type SidebarItemWashProps = { washOn: boolean; reduce: boolean; sheenRef: RefObject<HTMLSpanElement | null> };
+type SidebarItemWashProps = { active: boolean; washOn: boolean; reduce: boolean; sheenRef: RefObject<HTMLSpanElement | null> };
 
-/** Hover wash plus the pointer-tracking sheen (the parent row moves `sheenRef`). Off on the active row, where it fades out as the marker arrives. */
-export default function SidebarItemWash({ washOn, reduce, sheenRef }: SidebarItemWashProps): ReactNode {
+/** Hover wash plus the pointer-tracking sheen (the parent row moves `sheenRef`). Skipped when active / reduced motion. */
+export default function SidebarItemWash({ active, washOn, reduce, sheenRef }: SidebarItemWashProps): ReactNode {
 	return (
 		<span className={NAV_CLIP} aria-hidden>
-			<m.span className={NAV_WASH} initial={false} animate={{ opacity: washOn ? 1 : 0 }} transition={WASH_TWEEN} />
+			{!active && <m.span className={NAV_WASH} initial={false} animate={{ opacity: washOn ? 1 : 0 }} transition={WASH_TWEEN} />}
 			{!reduce && (
 				<m.span className="pointer-events-none absolute inset-0" initial={false} animate={{ opacity: washOn ? 1 : 0 }} transition={SHEEN_TWEEN}>
 					<span ref={sheenRef} className={cn(NAV_SHEEN, "-translate-x-20 -translate-y-20")} />

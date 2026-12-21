@@ -1,8 +1,7 @@
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
-import { DURATION, EASE_OUT_STRONG } from "../utils/motion.ts";
+import { DURATION, EASE_IN_OUT } from "../utils/motion.ts";
 import { CaretDownIcon } from "@phosphor-icons/react";
 import { cn } from "@/utils/functions/helpers.ts";
-import { tapProp } from "../utils/chrome.ts";
 
 import type { ReactNode } from "react";
 
@@ -16,7 +15,7 @@ type SidebarNavToggleProps = {
 };
 
 const FADE = { duration: DURATION.tooltip } as const;
-const TURN = { duration: 0.28, ease: EASE_OUT_STRONG } as const;
+const TURN = { duration: DURATION.morph, ease: EASE_IN_OUT } as const;
 
 /**
  * The chevron that opens a parent's child rows in the expanded sidebar. Not a tab
@@ -39,7 +38,6 @@ export default function SidebarNavToggle({ open, label, dense, controls, collaps
 					key="toggle"
 					tabIndex={-1}
 					onClick={onToggle}
-					whileTap={tapProp(reduce)}
 					transition={FADE}
 					aria-expanded={open}
 					aria-controls={controls}
@@ -48,8 +46,8 @@ export default function SidebarNavToggle({ open, label, dense, controls, collaps
 					exit={{ opacity: 0 }}
 					aria-label={`${open ? "Collapse" : "Expand"} ${label}`}
 					className={cn(
-						"absolute top-0 right-1 z-[2] grid w-8 cursor-pointer place-items-center rounded-lg border-0 bg-transparent text-muted-foreground/80 transition-colors duration-150 hover:text-foreground",
-						dense ? "h-9" : "h-10",
+						"absolute top-0 right-1 z-[2] grid w-8 cursor-pointer place-items-center rounded-lg border-0 bg-transparent text-muted-foreground/80 hover:text-foreground",
+						dense ? "h-10" : "h-11",
 					)}
 				>
 					<m.span className="grid" initial={false} animate={{ rotate: open ? 180 : 0 }} transition={reduce ? { duration: 0 } : TURN}>

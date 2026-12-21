@@ -4,7 +4,7 @@ import { EASE_IN_OUT, EASE_OUT_STRONG } from "@/utils/consts/ease.ts";
  * Motion tokens for the Enten sidebar, from Emil Kowalski's animation standards.
  * Enter/exit uses the strong ease-out; on-screen morphs use the strong ease-in-out.
  * Frequent UI (hover, press) stays under 300ms. Sidebar collapse (pointer or
- * ⌘B) is a spring without bounce on the width, with preset label choreography; reduced motion is instant.
+ * ⌘B) is a springy preset choreography with light bounce; reduced motion is instant.
  * Rail flyouts open often, so they stay under ~250ms: a short spring in, a faster
  * fade out. Other decorative moments (mode morph, badge pops) are slower so they
  * can be seen; entrances run 400–900ms.
@@ -44,14 +44,6 @@ export const MS = {
 	flyoutTrainMs: 400,
 	flyoutCloseDelay: 100,
 } as const;
-
-/** The active marker gliding to another row: the pill, bar and drop lead, the goo drop trails behind them. */
-export const MARKER_LEAD = { duration: 0.3, ease: EASE_OUT_STRONG } as const;
-export const MARKER_TRAIL = { duration: 0.46, ease: EASE_OUT_STRONG } as const;
-
-/** Child rows sliding out from under their parent, with every row below. Closing is quicker. */
-export const GROUP_OPEN = { duration: 0.28, ease: EASE_OUT_STRONG } as const;
-export const GROUP_CLOSE = { duration: 0.2, ease: EASE_OUT_STRONG } as const;
 
 /** Popovers start here, never at scale(0). */
 export const SCALE_IN = 0.94;

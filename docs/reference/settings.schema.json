@@ -59,16 +59,9 @@
       "frieren-night",
       "journey-night",
       "akira",
-      "akira-night",
-      "enten",
-      "magatsumi",
-      "tobimune",
-      "koyoi",
-      "kuregumo",
-      "mumei",
-      "mumei-night"
+      "akira-night"
      ],
-     "description": "Docs v1.4: 24 palettes (adds the seven blades: enten, magatsumi, tobimune, koyoi, kuregumo, mumei, mumei-night)."
+     "description": "Docs v1.3: 17 palettes (adds frieren-night, journey-night, akira, akira-night)."
     },
     "oled": {
      "type": "boolean",

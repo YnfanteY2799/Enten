@@ -1,5 +1,4 @@
 import { findActiveChild } from "@/components/ui/sidebar/utils/activeChild.ts";
-import { useCollapseMotion } from "@/components/ui/sidebar/utils/useCollapseMotion.ts";
 import { resolveNav } from "@/components/ui/sidebar/utils/resolveNav.ts";
 import { useSidebarStore } from "@/stores/sidebarStore.ts";
 import { useTheme } from "@/components/providers/ThemeProvider.tsx";
@@ -32,8 +31,7 @@ export default function ShellSidebar({ setMotionMode }: ShellSidebarProps): Reac
 	const pending = useRef<"light" | "dark" | null>(null);
 
 	// Hooks
-	const { mode, setMode, setCollapsed, scene, hemisphere, hour, entrance, nav } = useLayout();
-	const { collapsed } = useCollapseMotion();
+	const { mode, setMode, collapsed, setCollapsed, scene, hemisphere, hour, entrance, nav } = useLayout();
 	const { theme, setTheme } = useTheme();
 	const data = useTransfers();
 	const location = useLocation();

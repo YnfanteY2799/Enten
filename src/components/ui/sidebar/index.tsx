@@ -1,4 +1,4 @@
-import { useCollapseMotion, useCompactAttribute, useRailLength } from "./utils/useCollapseMotion.ts";
+import { useCollapseMotion } from "./utils/useCollapseMotion.ts";
 import useSeason from "@/components/ui/animated/backgrounds/seasonal/utils/useSeason.ts";
 import { PLATE, READ, SIDEBAR_ROOT, SIDEBAR_UI, WASHI } from "./utils/chrome.ts";
 import { useReducedMotion, useInView, m } from "motion/react";
@@ -10,6 +10,7 @@ import { lazy, Suspense, useId, useRef, useState, type ReactNode } from "react";
 import EntranceOverlay from "./parts/EntranceOverlay.tsx";
 import SidebarSections from "./parts/SidebarSections.tsx";
 import { EMPTY_SIDEBAR_DATA } from "./utils/utils.ts";
+import CollapseSheen from "./parts/CollapseSheen.tsx";
 import SidebarFooter from "./parts/SidebarFooter.tsx";
 import SidebarHeader from "./parts/SidebarHeader.tsx";
 import useAppPalette from "@/utils/hooks/useAppPalette.ts";
@@ -29,16 +30,16 @@ function keepClosed(): void {}
 
 /**
  * Enten app sidebar: expanded list or collapsed interactive rail, with a
- * palette scene (or calendar) canvas behind a frosted readability layer.
+ * seasonal (or Jazz / Tokyo) canvas behind a frosted readability layer.
  *
  * Trap: ⌘/Ctrl+B and the pointer toggle share the same preset-matched
  * choreography (width + staggered labels) driven by a shared motion value so
  * the main column stays in sync. Reduced motion stays instant.
  *
- * Tooltips: the icon-only controls (mode switch in the rail, settings, theme,
- * palette in the rail) share one `Tooltip.Provider` placed on the
+ * Tooltips: the icon-only controls (collapse toggle, mode switch in the rail,
+ * settings, theme, palette in the rail) share one `Tooltip.Provider` placed on the
  * right with the same 10px gap the rail flyouts use. Rail nav items open a
- * flyout instead, expanded rows show their label, and the collapse toggle says itself, so none of them gets a tooltip.
+ * flyout instead, and expanded rows show their label, so neither gets a tooltip.
  * Nest no second provider under this one.
  *
  * The bell's notifications panel and the lock screen live in `components/session`
@@ -73,17 +74,13 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 
 	// Refs
 	const rootRef = useRef<HTMLDivElement>(null);
-	const panelRef = useRef<HTMLElement>(null);
 
 	// State
 	const [flyoutMounted, setFlyoutMounted] = useState<boolean>(false);
 
 	// Hooks
 	const inView = useInView(rootRef, { once: true, amount: 0.15 });
-	const { width, collapsed, instant: widthInstant } = useCollapseMotion();
-	// Two pills of 2rem plus padding on the rail, one 2rem row plus 4px either side when expanded.
-	const modeHeight = useRailLength("4.5rem", "2.5rem");
-	useCompactAttribute(panelRef);
+	const { width, collapsed, instant: widthInstant, railReady } = useCollapseMotion();
 	const reduce = Boolean(useReducedMotion());
 	const palette = useAppPalette();
 	const rawId = useId();
@@ -95,7 +92,7 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 
 	// Dependant Hooks
 	const season = useSeason(new Date(), hemisphere, scene, palette);
-	const rail = useRailFlyout({ items, width, collapsed, reduce, activeId, activeChildId, openIds, onOpenChange });
+	const rail = useRailFlyout({ items, collapsed: railReady, reduce, activeId, activeChildId, openIds, onOpenChange });
 
 	// Constants (derived)
 	// ponytail: start loading the flyout chunk when the rail starts collapsing; the width spring covers the fetch.
@@ -112,13 +109,17 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 	return (
 		<EntranceContext.Provider value={entranceValue}>
 			<Tooltip.Provider delay={200} side="right" align="center" sideOffset={10} preset="snappy">
-				<m.div ref={rootRef} style={{ width }} className="enten-sidebar-host relative h-full min-w-0 shrink-0 overflow-hidden">
+				<m.div
+					ref={rootRef}
+					style={{ width }}
+					className="enten-sidebar-host relative h-full min-w-0 shrink-0 overflow-hidden group-data-settling/shell:will-change-[width]"
+				>
 					<m.aside
-						ref={panelRef}
 						data-hour={typeof hour === "number" ? hour.toFixed(2) : undefined}
 						className={cn("enten-sidebar", SIDEBAR_ROOT)}
 						data-motion={widthInstant ? "instant" : "animate"}
 						data-entrance-preset={resolvedEntrance}
+						data-collapsed={collapsed || undefined}
 						style={{ width: EXPANDED_WIDTH }}
 						data-scene={season?.id ?? "off"}
 						data-entrance={entrancePhase}
@@ -128,20 +129,20 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 						<div className={PLATE} data-enten-glass="plate" aria-hidden />
 						<div className={WASHI} aria-hidden />
 						<EntranceOverlay />
+						<CollapseSheen />
 						<SidebarScene ready={entranceDone || !entranceEnabled} hemisphere={hemisphere} season={season} reduce={reduce} hour={hour} />
 						<div className={READ} data-enten-glass="read" aria-hidden />
 						<div className={SIDEBAR_UI}>
 							<SidebarHeader onToggle={(): void => onCollapsedChange(!collapsed)} headerEnter={headerEnter} collapsed={collapsed} reduce={reduce} mode={mode} />
 
-							<m.div className="mb-3 shrink-0" style={{ height: modeHeight }} {...modeEnter}>
-								<ModeSwitch mode={mode} onModeChange={onModeChange} />
+							<m.div className={cn("mb-5", collapsed && "ml-1.5")} {...modeEnter}>
+								<ModeSwitch mode={mode} onModeChange={onModeChange} compact={collapsed} />
 							</m.div>
 
 							<SidebarSections
 								rail={rail}
 								items={items}
 								gooId={gooId}
-								scene={season?.id ?? null}
 								openIds={openIds}
 								activeId={activeId}
 								collapsed={collapsed}
@@ -160,6 +161,7 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 								seasonEnter={seasonEnter}
 								footerEnter={footerEnter}
 								backgroundOn={sceneOn}
+								collapsed={collapsed}
 								activeId={activeId}
 								season={season}
 								reduce={reduce}
@@ -181,7 +183,7 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 							instant={rail.flyoutInstant}
 							onReturn={rail.returnToTile}
 							activeChildId={activeChildId}
-							flyout={rail.flyout}
+							flyout={railReady ? rail.flyout : null}
 							onPick={(): void => rail.closeFlyout(0)}
 							onLeave={(): void => rail.closeFlyout(80)}
 						/>
