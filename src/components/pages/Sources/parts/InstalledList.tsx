@@ -8,7 +8,7 @@ import EmptyNote from "@/components/ui/EmptyNote.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { Reorder } from "motion/react-m";
 import { useNavigate } from "react-router";
-import useSourceOrder from "../utils/useSourceOrder.ts";
+import useDropOrder from "@/utils/hooks/useDropOrder.ts";
 import ShareListDialog from "./ShareListDialog.tsx";
 import SourceRow from "./SourceRow.tsx";
 import LegalNote from "@/components/ui/LegalNote.tsx";
@@ -80,7 +80,7 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 	const selectedIds = useMemo(() => [...selected], [selected]);
 
 	// Order
-	const order = useSourceOrder({ orderIds, onReorder });
+	const order = useDropOrder({ orderIds, onReorder });
 
 	// Constants
 	const reorderEnabled = !selectMode && sort === "order" && filter === "all" && query.trim() === "";

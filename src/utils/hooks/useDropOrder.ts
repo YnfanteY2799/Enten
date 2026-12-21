@@ -1,6 +1,6 @@
 import { useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 
-type UseSourceOrderOptions = {
+type UseDropOrderOptions = {
 	/** Saved order, memoized: a new array means the server list changed. */
 	orderIds: Array<string>;
 	/** Save a new order. Called once per drop, never mid-move. */
@@ -20,7 +20,7 @@ type PendingMove = {
 	heldId: string;
 };
 
-export type SourceOrder = {
+export type DropOrder = {
 	/** Order to show. Pass it to `Reorder.Group` as is: Motion reads a new array as a new order. */
 	ids: Array<string>;
 	onDragEnd: () => void;
@@ -41,18 +41,18 @@ function liveIds(local: LocalOrder | null, orderIds: ReadonlyArray<string>): Arr
 }
 
 /**
- * Order of the installed sources while one is moved by pointer or keyboard, saved once on drop.
+ * Order of a `Reorder` list while a row is moved by pointer or keyboard, saved once on drop.
  *
  * Trap: Motion fires no drag start/end for keyboard moves. The group's key and blur handlers stand in for them; they run after
  * the row's own, so Motion has already dropped the row (Space, focus leaving) or put the order back (Escape).
  *
  * @example
  * ```tsx
- * const order = useSourceOrder({ orderIds, onReorder });
+ * const order = useDropOrder({ orderIds, onReorder });
  * <Reorder.Group axis="y" values={order.ids} {...order.groupProps}>{rows}</Reorder.Group>
  * ```
  */
-export default function useSourceOrder({ orderIds, onReorder }: UseSourceOrderOptions): SourceOrder {
+export default function useDropOrder({ orderIds, onReorder }: UseDropOrderOptions): DropOrder {
 	// Refs
 	const draggingRef = useRef<boolean>(false);
 	const pendingRef = useRef<PendingMove | null>(null);
@@ -72,7 +72,7 @@ export default function useSourceOrder({ orderIds, onReorder }: UseSourceOrderOp
 	function drop(): void {
 		const pending = pendingRef.current;
 		pendingRef.current = null;
-		// The held source was removed mid-move, so nothing ever dropped it.
+		// The held row was removed mid-move, so nothing ever dropped it.
 		if (pending && !orderIds.includes(pending.heldId)) {
 			setLocal(null);
 			return;
