@@ -6,9 +6,10 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use crate::backup::{self, ExportResult, ImportResult};
 use crate::db::Db;
 use crate::engine::{
-    Blocklist, BlocklistStats, DiskStatus, GuardStatus, IntakeItem, NetInterface, PowerStatus,
-    ProxyTestResult, QbDetect, QbImportResult, QbItem, StalledOffer, Torrent, TorrentDetails, TorrentEngine, TransferOptions,
-    TorrentMetadata, qb_detect_backup, qb_resolve_backup, qb_scan_backup,
+    Blocklist, BlocklistStats, DirectEngine, DirectList, DirectTransfer, DiskStatus, GuardStatus,
+    IntakeItem, NetInterface, PowerStatus, ProxyTestResult, QbDetect, QbImportResult, QbItem,
+    StalledOffer, Torrent, TorrentDetails, TorrentEngine, TorrentMetadata, TransferOptions,
+    qb_detect_backup, qb_resolve_backup, qb_scan_backup,
 };
 use crate::error::IpcError;
 use crate::home::{self, HomeBlock, HomeBlockPayload};
@@ -937,6 +938,109 @@ pub async fn downloads_resume_all(
     Ok(PauseAllStatus {
         paused: engine.pause_all_status(),
     })
+}
+
+/// What is behind a link to a file, for `safety_evaluate`. Nothing is added.
+#[tauri::command]
+pub async fn direct_inspect(
+    direct: State<'_, DirectEngine>,
+    settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    url: String,
+) -> Result<TorrentMetadata, IpcError> {
+    lock.require_unlocked()?;
+    direct.inspect(&settings.get().await?, mode, &url).await
+}
+
+#[tauri::command]
+pub async fn direct_add(
+    app: AppHandle,
+    db: State<'_, Db>,
+    direct: State<'_, DirectEngine>,
+    settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    url: String,
+) -> Result<DirectTransfer, IpcError> {
+    lock.require_unlocked()?;
+    direct
+        .add(Some(&app), &db, &settings.get().await?, mode, &url)
+        .await
+}
+
+#[tauri::command]
+pub async fn direct_list(
+    db: State<'_, Db>,
+    direct: State<'_, DirectEngine>,
+    lock: State<'_, LockService>,
+    mode: Option<Mode>,
+) -> Result<DirectList, IpcError> {
+    lock.require_unlocked()?;
+    direct.list(&db, mode).await
+}
+
+#[tauri::command]
+pub async fn direct_pause(
+    app: AppHandle,
+    db: State<'_, Db>,
+    direct: State<'_, DirectEngine>,
+    settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    id: i64,
+) -> Result<DirectTransfer, IpcError> {
+    lock.require_unlocked()?;
+    direct
+        .pause(Some(&app), &db, &settings.get().await?, id)
+        .await
+}
+
+#[tauri::command]
+pub async fn direct_resume(
+    app: AppHandle,
+    db: State<'_, Db>,
+    direct: State<'_, DirectEngine>,
+    settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    id: i64,
+) -> Result<DirectTransfer, IpcError> {
+    lock.require_unlocked()?;
+    direct
+        .resume(Some(&app), &db, &settings.get().await?, id)
+        .await
+}
+
+#[tauri::command]
+pub async fn direct_move_first(
+    app: AppHandle,
+    db: State<'_, Db>,
+    direct: State<'_, DirectEngine>,
+    engine: State<'_, TorrentEngine>,
+    settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    id: i64,
+) -> Result<DirectTransfer, IpcError> {
+    lock.require_unlocked()?;
+    let mode = direct.mode(&db, id).await?;
+    let current = keep_hand_order(&settings, &engine, &[mode]).await?;
+    direct.move_first(Some(&app), &db, &current, id).await
+}
+
+#[tauri::command]
+pub async fn direct_remove(
+    app: AppHandle,
+    db: State<'_, Db>,
+    direct: State<'_, DirectEngine>,
+    settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    id: i64,
+    delete_file: bool,
+) -> Result<OkTrue, IpcError> {
+    lock.require_unlocked()?;
+    direct
+        .remove(Some(&app), &db, &settings.get().await?, id, delete_file)
+        .await?;
+    Ok(OkTrue { ok: true })
 }
 
 #[tauri::command]

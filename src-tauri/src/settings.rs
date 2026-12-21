@@ -36,6 +36,8 @@ pub struct Settings {
     #[serde(default)]
     pub storage: Storage,
     #[serde(default)]
+    pub direct_sources: DirectSources,
+    #[serde(default)]
     pub desktop: Desktop,
     #[serde(default)]
     pub player: Map<String, Value>,
@@ -513,6 +515,35 @@ impl Storage {
     }
 }
 
+/// Files that come straight from a host (F64). The other `directSources` keys arrive with the sources that need them.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectSources {
+    /// Files at once, next to the torrents.
+    #[serde(default = "default_direct_parallel")]
+    pub max_parallel: usize,
+    /// Files at once from one host. Most of them only allow one.
+    #[serde(default = "default_direct_per_host")]
+    pub per_host: usize,
+}
+
+fn default_direct_parallel() -> usize {
+    2
+}
+
+fn default_direct_per_host() -> usize {
+    1
+}
+
+impl Default for DirectSources {
+    fn default() -> Self {
+        Self {
+            max_parallel: default_direct_parallel(),
+            per_host: default_direct_per_host(),
+        }
+    }
+}
+
 /// F97 / F98 / F105 / F107 — tray, when-done, autostart, global shortcuts (M06c).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -825,6 +856,7 @@ fn defaults(folders: &Folders) -> Value {
         "network": {},
         "power": {},
         "storage": {},
+        "directSources": {},
         "desktop": {},
         "player": {},
         "reader": {},
@@ -866,6 +898,8 @@ fn parse(value: Value) -> Result<Settings, IpcError> {
     settings.storage.reserve_gb = Storage::clamp_reserve(settings.storage.reserve_gb);
     settings.downloads.stalled_after_min = settings.downloads.stalled_after_min.clamp(5, 720);
     settings.downloads.max_peers = settings.downloads.max_peers.clamp(10, 500);
+    settings.direct_sources.max_parallel = settings.direct_sources.max_parallel.clamp(1, 8);
+    settings.direct_sources.per_host = settings.direct_sources.per_host.clamp(1, 4);
     settings.power.throttle_pct = settings.power.throttle_pct.clamp(5, 90);
     Ok(settings)
 }

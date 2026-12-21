@@ -98,6 +98,13 @@ pub fn run() {
             commands::downloads_pause_all,
             commands::downloads_resume_all,
             commands::downloads_pause_all_status,
+            commands::direct_inspect,
+            commands::direct_add,
+            commands::direct_list,
+            commands::direct_pause,
+            commands::direct_resume,
+            commands::direct_move_first,
+            commands::direct_remove,
             commands::stalled_list,
             commands::stalled_keep,
             commands::stalled_swap,
@@ -185,6 +192,8 @@ pub fn run() {
             torrent_engine.start_stats_loop(app.handle().clone(), db.clone());
             torrent_engine.start_network_loops(app.handle().clone(), db.clone());
             torrent_engine.start_intake(app.handle().clone(), db.clone(), &loaded);
+            let direct_engine = engine::DirectEngine::new(dir.clone(), torrent_engine.clone());
+            direct_engine.start(app.handle().clone(), db.clone());
             let lock = tauri::async_runtime::block_on(lock::LockService::open(
                 dir.join("lock.json"),
                 &settings,
@@ -194,6 +203,7 @@ pub fn run() {
             app.manage(settings);
             app.manage(engine);
             app.manage(torrent_engine);
+            app.manage(direct_engine);
             app.manage(hints);
             app.manage(lock);
             lock_os::install(app.handle());

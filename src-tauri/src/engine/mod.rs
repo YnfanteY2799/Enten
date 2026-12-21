@@ -7,6 +7,7 @@
 mod blocklist;
 mod boost;
 mod check;
+mod direct;
 mod disk;
 mod guard;
 mod intake;
@@ -46,6 +47,7 @@ use self::persist::SessionSlot;
 use self::types::{AddSource, BackendStats};
 
 pub use self::blocklist::{Blocklist, BlocklistStats, BlocklistStore};
+pub use self::direct::{DirectEngine, DirectList, DirectTransfer};
 pub use self::disk::DiskStatus;
 pub use self::guard::{GuardStatus, NetInterface};
 pub use self::intake::IntakeItem;
@@ -279,6 +281,15 @@ impl Backend {
             Backend::Live(b) => b.apply_blocklist(downloads, path).await,
             #[cfg(test)]
             Backend::Mock(_) => Ok(false),
+        }
+    }
+
+    /// Waits until the download limit has room for this many bytes.
+    async fn take_download(&self, bytes: usize) {
+        match self {
+            Backend::Live(b) => b.take_download(bytes).await,
+            #[cfg(test)]
+            Backend::Mock(_) => {}
         }
     }
 
@@ -774,6 +785,11 @@ impl TorrentEngine {
         } else {
             "VPN guard · down"
         }
+    }
+
+    /// The download limit counts for everything that arrives: direct downloads take their share of it here.
+    pub(crate) async fn take_download(&self, bytes: usize) {
+        self.backend.take_download(bytes).await;
     }
 
     /// True while metadata, the queue, a download, or a safety scan still has work.

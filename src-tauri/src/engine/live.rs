@@ -154,6 +154,25 @@ impl LiveBackend {
             .set_upload_bps(kib_to_bps(downloads.limit_up_kbps));
     }
 
+    /// Takes a direct download's bytes from the same limit the torrents share.
+    /// Without a session there are no torrents either, and nothing holds the limit.
+    pub async fn take_download(&self, bytes: usize) {
+        let Ok(session) = self.session() else {
+            return;
+        };
+        let mut left = bytes as u32;
+        // The limiter refuses more than one second's worth at once.
+        while let Some(limit) = session.ratelimits.get_download_bps() {
+            let Some(part) = NonZeroU32::new(left.min(limit.get())) else {
+                return;
+            };
+            if session.ratelimits.prepare_for_download(part).await.is_err() {
+                return;
+            }
+            left -= part.get();
+        }
+    }
+
     /// Restarts the session when the listen port, UPnP, DHT, peer limit, bind interface, peer proxy or
     /// blocklist changed. Returns whether a new session is now in place (callers re-add from SQLite).
     pub async fn apply_listen(
