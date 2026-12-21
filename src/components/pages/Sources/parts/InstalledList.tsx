@@ -6,7 +6,7 @@ import Input from "@/components/ui/animated/form/input/index.tsx";
 import { useMemo, useState, type ReactNode } from "react";
 import EmptyNote from "@/components/ui/EmptyNote.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { Reorder } from "motion/react";
+import { Reorder } from "motion/react-m";
 import { useNavigate } from "react-router";
 import useSourceOrder from "../utils/useSourceOrder.ts";
 import ShareListDialog from "./ShareListDialog.tsx";
