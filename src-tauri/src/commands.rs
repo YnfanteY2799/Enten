@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use serde_json::Value;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::backup::{self, ExportResult, ImportResult};
 use crate::db::Db;
@@ -42,7 +42,8 @@ pub async fn settings_set(
     let touches_intake = patch.get("intake").is_some();
     let touches_downloads = patch.get("downloads").is_some();
     let touches_network = patch.get("network").is_some();
-    let touches_power = patch.get("power").is_some();
+    // `bandwidth` holds Gaming mode and *Only download while idle*, which the power loop applies.
+    let touches_power = patch.get("power").is_some() || patch.get("bandwidth").is_some();
     let touches_desktop = patch.get("desktop").is_some();
     let touches_player = patch.get("player").is_some();
     // Waits for a running blocklist edit: the session must not load lists older than the saved ones.
@@ -72,7 +73,8 @@ pub async fn settings_set(
         sources.apply_proxy(url.as_deref())?;
     }
     if touches_power {
-        engine.power_step(Some(&app), &db, &settings).await;
+        let status = engine.power_step(Some(&app), &db, &settings).await;
+        let _ = app.emit("enten:power", &status);
     }
     if touches_desktop || touches_intake || touches_player {
         crate::desktop::apply_settings_side_effects(&app, &settings);

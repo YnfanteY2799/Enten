@@ -602,6 +602,70 @@ impl Settings {
             .and_then(Value::as_bool)
             .unwrap_or(true)
     }
+
+    /// The `bandwidth` keys the engine acts on. A key with the wrong type falls back to its default alone.
+    pub fn bandwidth_rules(&self) -> BandwidthRules {
+        let get = |key: &str| self.bandwidth.get(key);
+        let defaults = BandwidthRules::default();
+        BandwidthRules {
+            gaming_mode: get("gamingMode")
+                .and_then(Value::as_bool)
+                .unwrap_or(defaults.gaming_mode),
+            gaming_action: get("gamingAction")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or(defaults.gaming_action),
+            gaming_limit_kbps: get("gamingLimitKbps")
+                .and_then(Value::as_u64)
+                .map(|kbps| kbps.clamp(GAMING_LIMIT_KBPS.0, GAMING_LIMIT_KBPS.1))
+                .unwrap_or(defaults.gaming_limit_kbps),
+            idle_only: get("idleOnly")
+                .and_then(Value::as_bool)
+                .unwrap_or(defaults.idle_only),
+            idle_after_min: get("idleAfterMin")
+                .and_then(Value::as_u64)
+                .map(|min| min.clamp(1, 60))
+                .unwrap_or(defaults.idle_after_min),
+        }
+    }
+}
+
+/// Range of `bandwidth.gamingLimitKbps`, as in `settings.schema.json`.
+const GAMING_LIMIT_KBPS: (u64, u64) = (32, 100_000);
+
+/// The F82 switches on the Downloads page that the engine obeys.
+///
+/// Trap: `bandwidth` stays an untyped map in `Settings` (the weekly grid, the override and the F29 presets live
+/// there too), so these are read from it rather than deserialized with the rest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BandwidthRules {
+    /// The plain Gaming mode switch (not the automatic `onGame` of F29).
+    pub gaming_mode: bool,
+    pub gaming_action: GamingAction,
+    /// KiB/s for downloads and uploads while Gaming mode slows them.
+    pub gaming_limit_kbps: u64,
+    /// Transfers run only after `idle_after_min` minutes without keyboard or mouse input.
+    pub idle_only: bool,
+    pub idle_after_min: u64,
+}
+
+impl Default for BandwidthRules {
+    fn default() -> Self {
+        Self {
+            gaming_mode: false,
+            gaming_action: GamingAction::Limit,
+            gaming_limit_kbps: 1024,
+            idle_only: false,
+            idle_after_min: 5,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum GamingAction {
+    /// Slow downloads and uploads to `gamingLimitKbps`.
+    Limit,
+    Pause,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -875,6 +939,32 @@ fn io(e: std::io::Error) -> IpcError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bandwidth_rules_read_each_key_alone_and_clamp() {
+        let folders = Folders {
+            anime: "a".into(),
+            manga: "m".into(),
+        };
+        let mut settings: Settings = serde_json::from_value(defaults(&folders)).unwrap();
+        assert_eq!(settings.bandwidth_rules(), BandwidthRules::default());
+        settings.bandwidth = serde_json::json!({
+            "gamingMode": true,
+            "gamingAction": "nonsense",
+            "gamingLimitKbps": 5,
+            "idleOnly": true,
+            "idleAfterMin": 500,
+            "override": null
+        })
+        .as_object()
+        .unwrap()
+        .clone();
+        let rules = settings.bandwidth_rules();
+        assert!(rules.gaming_mode && rules.idle_only);
+        assert_eq!(rules.gaming_action, GamingAction::Limit);
+        assert_eq!(rules.gaming_limit_kbps, 32);
+        assert_eq!(rules.idle_after_min, 60);
+    }
 
     #[test]
     fn connection_keys_default_on_and_peers_clamp() {

@@ -1,10 +1,12 @@
-//! F101 laptop / metered awareness.
+//! F101 laptop / metered awareness, and the F82 Gaming mode and *Only download while idle* switches.
+//!
+//! All four end in the same two levers: pause every transfer, or lower the speed limit.
 
 use std::collections::HashSet;
 
 use serde::Serialize;
 
-use crate::settings::{Power, PowerAction};
+use crate::settings::{BandwidthRules, GamingAction, Power, PowerAction, Settings};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
 #[serde(rename_all = "lowercase")]
@@ -15,12 +17,40 @@ pub enum AppliedPower {
     Pause,
 }
 
+/// Why transfers are paused or slower than the user's own limit. The first one that applies names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PowerReason {
+    Gaming,
+    /// *Only download while idle* is on and someone is using the computer.
+    Away,
+    Metered,
+    Battery,
+}
+
 /// What the power loop has applied so far, so a later poll can undo it.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct PowerRuntime {
     pub applied: AppliedPower,
     /// Torrent ids paused in the backend by a `Pause` decision (DB state left alone).
     pub held: HashSet<i64>,
+    pub reason: Option<PowerReason>,
+    /// KiB/s ceiling for downloads and uploads (Gaming mode).
+    pub cap_kbps: Option<u64>,
+    /// Whether the last pause resumes on its own when it ends.
+    pub resume: bool,
+}
+
+impl Default for PowerRuntime {
+    fn default() -> Self {
+        Self {
+            applied: AppliedPower::None,
+            held: HashSet::new(),
+            reason: None,
+            cap_kbps: None,
+            resume: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -30,37 +60,155 @@ pub struct PowerStatus {
     pub battery_pct: Option<u8>,
     pub metered: bool,
     pub applied: AppliedPower,
+    pub reason: Option<PowerReason>,
+    pub cap_kbps: Option<u64>,
+    /// This system can tell how long the keyboard and mouse have been still.
+    pub idle_supported: bool,
+    /// *Only download while idle* is on and nobody has touched the computer for long enough.
+    pub away: bool,
+    #[serde(skip)]
+    pub resume: bool,
+}
+
+/// What the OS says right now.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Signals {
+    pub on_battery: bool,
+    pub metered: bool,
+    /// Seconds since the last keyboard or mouse input; `None` where the OS cannot say.
+    pub idle_secs: Option<u64>,
+}
+
+/// What the engine should do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Decision {
+    pub applied: AppliedPower,
+    pub reason: Option<PowerReason>,
+    pub cap_kbps: Option<u64>,
+    /// False only when a battery or metered pause should wait for the user (`power.resumeOnPower` off).
+    pub resume: bool,
 }
 
 /// What the engine should do given current OS signals and settings.
-pub fn decide(settings: &Power, on_battery: bool, metered: bool) -> AppliedPower {
-    let battery = if on_battery {
-        settings.on_battery
+///
+/// Trap: when idle time cannot be read, *Only download while idle* pauses nothing. The page shows the switch
+/// disabled with a sentence instead (`download-controls.md` §6).
+pub fn decide(power: &Power, rules: &BandwidthRules, signals: Signals) -> Decision {
+    let battery = if signals.on_battery {
+        power.on_battery
     } else {
         PowerAction::None
     };
-    let meter = if metered {
-        settings.on_metered
+    let meter = if signals.metered {
+        power.on_metered
     } else {
         PowerAction::None
     };
-    // Pause wins over throttle when either rule asks for it.
-    match (battery, meter) {
-        (PowerAction::Pause, _) | (_, PowerAction::Pause) => AppliedPower::Pause,
-        (PowerAction::Throttle, _) | (_, PowerAction::Throttle) => AppliedPower::Throttle,
-        _ => AppliedPower::None,
+    let gaming_pause = rules.gaming_mode && rules.gaming_action == GamingAction::Pause;
+    let cap_kbps = (rules.gaming_mode && rules.gaming_action == GamingAction::Limit)
+        .then_some(rules.gaming_limit_kbps);
+    let busy = rules.idle_only
+        && signals
+            .idle_secs
+            .is_some_and(|secs| secs < rules.idle_after_min * 60);
+    let power_pause = battery == PowerAction::Pause || meter == PowerAction::Pause;
+    // Pause wins over a lower limit, and the user's own switches are named before the laptop's.
+    let (applied, reason) = if gaming_pause {
+        (AppliedPower::Pause, Some(PowerReason::Gaming))
+    } else if busy {
+        (AppliedPower::Pause, Some(PowerReason::Away))
+    } else if meter == PowerAction::Pause {
+        (AppliedPower::Pause, Some(PowerReason::Metered))
+    } else if battery == PowerAction::Pause {
+        (AppliedPower::Pause, Some(PowerReason::Battery))
+    } else {
+        let applied = if battery == PowerAction::Throttle || meter == PowerAction::Throttle {
+            AppliedPower::Throttle
+        } else {
+            AppliedPower::None
+        };
+        let reason = if cap_kbps.is_some() {
+            Some(PowerReason::Gaming)
+        } else if meter == PowerAction::Throttle {
+            Some(PowerReason::Metered)
+        } else if battery == PowerAction::Throttle {
+            Some(PowerReason::Battery)
+        } else {
+            None
+        };
+        (applied, reason)
+    };
+    Decision {
+        applied,
+        reason,
+        cap_kbps,
+        resume: !power_pause || power.resume_on_power,
     }
 }
 
-pub fn status(settings: &Power) -> PowerStatus {
+pub fn status(settings: &Settings) -> PowerStatus {
+    let rules = settings.bandwidth_rules();
     let (on_battery, battery_pct) = battery_state();
-    let metered = is_metered();
+    let signals = Signals {
+        on_battery,
+        metered: is_metered(),
+        idle_secs: if rules.idle_only {
+            idle_seconds()
+        } else {
+            None
+        },
+    };
+    let decision = decide(&settings.power, &rules, signals);
     PowerStatus {
         on_battery,
         battery_pct,
-        metered,
-        applied: decide(settings, on_battery, metered),
+        metered: signals.metered,
+        applied: decision.applied,
+        reason: decision.reason,
+        cap_kbps: decision.cap_kbps,
+        idle_supported: IDLE_SUPPORTED,
+        away: rules.idle_only
+            && signals
+                .idle_secs
+                .is_some_and(|secs| secs >= rules.idle_after_min * 60),
+        resume: decision.resume,
     }
+}
+
+const IDLE_SUPPORTED: bool = cfg!(windows);
+
+#[cfg(windows)]
+fn idle_seconds() -> Option<u64> {
+    #[repr(C)]
+    struct LastInputInfo {
+        size: u32,
+        time: u32,
+    }
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn GetLastInputInfo(info: *mut LastInputInfo) -> i32;
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetTickCount() -> u32;
+    }
+    let mut info = LastInputInfo {
+        size: std::mem::size_of::<LastInputInfo>() as u32,
+        time: 0,
+    };
+    // SAFETY: GetLastInputInfo writes into our stack struct, whose `size` field is set as it requires.
+    if unsafe { GetLastInputInfo(&mut info) } == 0 {
+        return None;
+    }
+    // SAFETY: no arguments. Both counts are 32-bit milliseconds that wrap after 49.7 days, so subtract wrapping.
+    let now = unsafe { GetTickCount() };
+    Some(u64::from(now.wrapping_sub(info.time)) / 1000)
+}
+
+#[cfg(not(windows))]
+fn idle_seconds() -> Option<u64> {
+    // ponytail: macOS CGEventSourceSecondsSinceLastEventType and Linux logind IdleHint are not wired yet.
+    None
 }
 
 #[cfg(windows)]
@@ -151,6 +299,23 @@ fn is_metered() -> bool {
 mod tests {
     use super::*;
 
+    fn signals(on_battery: bool, metered: bool, idle_secs: Option<u64>) -> Signals {
+        Signals {
+            on_battery,
+            metered,
+            idle_secs,
+        }
+    }
+
+    fn applied(power: &Power, on_battery: bool, metered: bool) -> AppliedPower {
+        decide(
+            power,
+            &BandwidthRules::default(),
+            signals(on_battery, metered, None),
+        )
+        .applied
+    }
+
     #[test]
     fn pause_wins_over_throttle() {
         let settings = Power {
@@ -159,14 +324,96 @@ mod tests {
             throttle_pct: 30,
             resume_on_power: true,
         };
-        assert_eq!(decide(&settings, true, true), AppliedPower::Pause);
-        assert_eq!(decide(&settings, true, false), AppliedPower::Throttle);
-        assert_eq!(decide(&settings, false, false), AppliedPower::None);
+        assert_eq!(applied(&settings, true, true), AppliedPower::Pause);
+        assert_eq!(applied(&settings, true, false), AppliedPower::Throttle);
+        assert_eq!(applied(&settings, false, false), AppliedPower::None);
     }
 
     #[test]
     fn none_when_plugged_and_unmetered() {
         let settings = Power::default();
-        assert_eq!(decide(&settings, false, false), AppliedPower::None);
+        assert_eq!(applied(&settings, false, false), AppliedPower::None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_reports_idle_time() {
+        // Less than the uptime: the tick count and the last input share one clock.
+        let secs = idle_seconds().expect("GetLastInputInfo answers in a desktop session");
+        assert!(secs < 60 * 60 * 24 * 50, "{secs} s");
+    }
+
+    #[test]
+    fn gaming_mode_slows_by_default_and_can_pause() {
+        let power = Power::default();
+        let mut rules = BandwidthRules {
+            gaming_mode: true,
+            ..BandwidthRules::default()
+        };
+        let slow = decide(&power, &rules, signals(false, false, None));
+        assert_eq!(slow.applied, AppliedPower::None);
+        assert_eq!(slow.cap_kbps, Some(1024));
+        assert_eq!(slow.reason, Some(PowerReason::Gaming));
+
+        rules.gaming_action = GamingAction::Pause;
+        let paused = decide(&power, &rules, signals(false, false, None));
+        assert_eq!(paused.applied, AppliedPower::Pause);
+        assert_eq!(paused.cap_kbps, None);
+        assert!(paused.resume, "gaming mode resumes when it ends");
+
+        rules.gaming_mode = false;
+        assert_eq!(
+            decide(&power, &rules, signals(false, false, None)),
+            Decision {
+                applied: AppliedPower::None,
+                reason: None,
+                cap_kbps: None,
+                resume: true
+            }
+        );
+    }
+
+    #[test]
+    fn idle_only_waits_for_the_set_minutes_without_input() {
+        let power = Power::default();
+        let rules = BandwidthRules {
+            idle_only: true,
+            idle_after_min: 5,
+            ..BandwidthRules::default()
+        };
+        let busy = decide(&power, &rules, signals(false, false, Some(299)));
+        assert_eq!(busy.applied, AppliedPower::Pause);
+        assert_eq!(busy.reason, Some(PowerReason::Away));
+        let away = decide(&power, &rules, signals(false, false, Some(300)));
+        assert_eq!(away.applied, AppliedPower::None);
+        assert_eq!(away.reason, None);
+        // No idle reading: nothing is paused for it.
+        let unknown = decide(&power, &rules, signals(false, false, None));
+        assert_eq!(unknown.applied, AppliedPower::None);
+    }
+
+    #[test]
+    fn a_metered_pause_keeps_resume_on_power_and_names_gaming_first() {
+        let power = Power {
+            on_metered: PowerAction::Pause,
+            resume_on_power: false,
+            ..Power::default()
+        };
+        let rules = BandwidthRules {
+            gaming_mode: true,
+            ..BandwidthRules::default()
+        };
+        let decision = decide(&power, &rules, signals(false, true, None));
+        assert_eq!(decision.applied, AppliedPower::Pause);
+        assert_eq!(decision.reason, Some(PowerReason::Metered));
+        assert!(!decision.resume);
+
+        let paused_gaming = BandwidthRules {
+            gaming_action: GamingAction::Pause,
+            ..rules
+        };
+        let both = decide(&power, &paused_gaming, signals(false, true, None));
+        assert_eq!(both.reason, Some(PowerReason::Gaming));
+        assert!(!both.resume, "the metered pause still waits for the user");
     }
 }
