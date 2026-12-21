@@ -9,15 +9,23 @@ import type { Transition } from "motion/react";
 type TooltipTipContentProps = {
 	entries: Array<Entry>;
 	morph: Morph;
+	/** Where Floating UI put the tip, as one string. */
+	place: string;
 	stripTransition: Transition;
 	className: string;
 };
 
-/** Visible tip surface: label strip slides under a clipped box sized to the active cell. */
-export default function TooltipTipContent({ entries, morph, stripTransition, className }: TooltipTipContentProps): ReactNode {
+/**
+ * Visible tip surface: label strip slides under a clipped box sized to the active cell.
+ *
+ * Trap: without `layoutDependency` every re-render of the page replays the layout animation from where the tip was before it got its place (the
+ * window's corner), and the bubble flies off its arrow. It may only run when the tip really moves or changes size.
+ */
+export default function TooltipTipContent({ entries, morph, place, stripTransition, className }: TooltipTipContentProps): ReactNode {
 	return (
 		<m.div
 			layout
+			layoutDependency={`${place} ${morph.width} ${morph.height}`}
 			initial={false}
 			data-slot="tooltip-content"
 			transition={{ layout: stripTransition }}
