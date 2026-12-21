@@ -1,47 +1,28 @@
-import {
-	DEMO_HITS,
-	batchesFromKind,
-	filtersFromParams,
-	kindFromBatches,
-	libraryTitleKey,
-	parseSort,
-	parseSourceFilter,
-	pushRecentSearch,
-	readRecentSearches,
-	writeFiltersToParams,
-	type GetPhase,
-	type SearchKind,
-	type SearchPhase,
-	type SearchSort,
-} from "./utils/index.ts";
-import { searchCancel, searchQuery, type SearchFilters, type SearchHit, type SearchResultsEvent } from "@/api/Search/index.ts";
-import { useLayout } from "@/utils/hooks/useLayout.ts";
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
-import { addInspectedTorrent, startTorrentAdd, type PendingTorrent } from "@/utils/functions/addTorrent.ts";
-import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
-import { torrentList } from "@/api/Torrents/index.ts";
-import SearchEmptySources from "./parts/SearchEmptySources.tsx";
-import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
-import SearchFiltersBar from "./parts/SearchFiltersBar.tsx";
-import SearchSourceChips from "./parts/SearchSourceChips.tsx";
+import { batchesFromKind, filtersFromParams, kindFromBatches, parseSort, parseSourceFilter, writeFiltersToParams, type SearchSort } from "./utils/index.ts";
+import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
 import GetConfirmDialog from "@/components/ui/safety/GetConfirmDialog.tsx";
-import SearchKindTabs from "./parts/SearchKindTabs.tsx";
+import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
+import SearchEmptySources from "./parts/SearchEmptySources.tsx";
 import { sourcesListOptions } from "@/api/Sources/index.ts";
-import PageShell from "@/components/ui/Shell/Page.tsx";
-import SearchResults from "./parts/SearchResults.tsx";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import PageHeader from "@/components/ui/Shell/PageHeader.tsx";
+import SearchSourceChips from "./parts/SearchSourceChips.tsx";
+import SearchFiltersBar from "./parts/SearchFiltersBar.tsx";
+import useUrlParams from "@/utils/hooks/useUrlParams.ts";
+import { useLayout } from "@/utils/hooks/useLayout.ts";
+import PageShell from "@/components/ui/Shell/Page.tsx";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import SearchKindTabs from "./parts/SearchKindTabs.tsx";
+import useLibraryKeys from "./utils/useLibraryKeys.ts";
+import SearchResults from "./parts/SearchResults.tsx";
+import useSearchGet from "./utils/useSearchGet.ts";
+import useSearchRun from "./utils/useSearchRun.ts";
 import { useQuery } from "@tanstack/react-query";
 import SearchHero from "./parts/SearchHero.tsx";
-import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
-import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 
-type PendingGet = { hit: SearchHit; key: string; torrent: PendingTorrent };
+import type { SearchFilters } from "@/api/Search/index.ts";
 
 /**
  * Search: fan out to enabled sources, stream merged rows, Get → Safety → Downloads.
- *
- * Trap: results arrive on `enten:search-results` keyed by handle — ignore stale handles after a new query.
  *
  * @example
  * ```tsx
@@ -49,101 +30,44 @@ type PendingGet = { hit: SearchHit; key: string; torrent: PendingTorrent };
  * ```
  */
 export default function SearchPage(): ReactNode {
-	// Refs
-	const handleRef = useRef<string | null>(null);
-
 	// Hooks — searchParams before state so URL can seed the first paint.
 	const t = useT();
 	const { mode } = useLayout();
+	const search = useSearchRun(mode);
+	const libraryKeys = useLibraryKeys(mode);
+	const get = useSearchGet(mode, search.setError);
 	const [searchParams, patchParams] = useUrlParams();
 	const { data: sources = [], isLoading: sourcesLoading } = useQuery(sourcesListOptions(mode));
-	const { data: torrents = [] } = useQuery({
-		queryKey: ["torrents", "library-keys", mode],
-		queryFn: (): ReturnType<typeof torrentList> => torrentList(mode),
-		enabled: isTauriRuntime(),
-		staleTime: 60_000,
-	});
 	useAmbientFocus(null, "calm");
 
 	// State
 	const [query, setQuery] = useState<string>(() => searchParams.get("q")?.trim() ?? "");
-	const [getBusy, setGetBusy] = useState<boolean>(false);
-	const [phase, setPhase] = useState<SearchPhase>("idle");
-	const [items, setItems] = useState<Array<SearchHit>>([]);
 	const [sort, setSort] = useState<SearchSort>(() => parseSort(searchParams.get("sort")));
 	const [filters, setFilters] = useState<SearchFilters>(() => filtersFromParams(searchParams));
-	const [getError, setGetError] = useState<string | null>(null);
 	const [filtersOpen, setFiltersOpen] = useState<boolean>(false);
-	const [pending, setPending] = useState<PendingGet | null>(null);
-	const [searchError, setSearchError] = useState<string | null>(null);
 	const [sourceFilter, setSourceFilter] = useState<Array<string>>(() => parseSourceFilter(searchParams.get("src")));
-	const [getPhases, setGetPhases] = useState<Record<string, GetPhase>>({});
-	const [recent, setRecent] = useState<Array<string>>([]);
 
 	// Constants
+	const { phase } = search;
 	const hasSources = sources.length > 0;
-	const searching = phase === "searching" || phase === "partial";
-	const kind = kindFromBatches(filters.batches);
-	// ponytail: library_list is M08 — torrent names stand in for "already on disk" until then.
-	const libraryFirst = true;
 
 	// Memoized Constants
-	const sourceNames = useMemo<Record<string, string>>(() => {
-		const map: Record<string, string> = {};
-		for (const source of sources) {
-			map[source.id] = source.name;
-		}
-		return map;
-	}, [sources]);
-
-	const libraryKeys = useMemo<Array<string>>(() => {
-		const keys = new Set<string>();
-		for (const torrent of torrents) {
-			const key = libraryTitleKey(torrent.name, mode);
-			if (key) keys.add(key);
-		}
-		return [...keys];
-	}, [torrents, mode]);
+	const sourceNames = useMemo<Record<string, string>>(() => Object.fromEntries(sources.map((source) => [source.id, source.name])), [sources]);
 
 	// Memoized Functions
-	useTauriEvent<SearchResultsEvent>("enten:search-results", (payload) => {
-		if (payload.handle !== handleRef.current) return;
-		setItems(payload.items);
-		if (payload.status === "partial") {
-			setPhase("partial");
-			return;
-		}
-		if (payload.status === "error") {
-			setPhase("error");
-			setSearchError(payload.errors?.[0]?.message ?? t("search.status.error"));
-			return;
-		}
-		setPhase("done");
-		setSearchError(null);
-	});
-
 	const autoRunFromUrl = useEffectEvent((): void => {
 		if (phase !== "idle") return;
 		const fromUrl = searchParams.get("q")?.trim() ?? "";
-		if (fromUrl && query === fromUrl) void runSearch();
+		if (fromUrl && query === fromUrl) runSearch(query, filters);
 	});
 
 	// Effects
-	useEffect(() => {
-		setRecent(readRecentSearches(mode));
-	}, [mode]);
-
+	// A link with `?q=` searches on arrival, once the sources have loaded. No event marks that moment.
+	// react-doctor-disable-next-line react-doctor/no-event-handler
 	useEffect(() => {
 		if (!hasSources) return;
 		autoRunFromUrl();
 	}, [hasSources]);
-
-	useEffect(() => {
-		return (): void => {
-			const handle = handleRef.current;
-			if (handle && handle !== "demo") void searchCancel(handle).catch(() => undefined);
-		};
-	}, []);
 
 	// Functions
 	function syncUrl(q: string, nextFilters: SearchFilters, nextSort: SearchSort, nextSources: ReadonlyArray<string>): void {
@@ -154,58 +78,18 @@ export default function SearchPage(): ReactNode {
 		});
 	}
 
-	async function runSearch(overrideQuery?: string, nextFilters?: SearchFilters): Promise<void> {
-		const q = (overrideQuery ?? query).trim();
-		const activeFilters = nextFilters ?? filters;
+	function runSearch(text: string, nextFilters: SearchFilters): void {
+		const q = text.trim();
 		if (!q || !hasSources) return;
-
-		if (overrideQuery !== undefined) setQuery(q);
-		syncUrl(q, activeFilters, sort, sourceFilter);
-		setRecent(pushRecentSearch(mode, q));
-
-		const previous = handleRef.current;
-		if (previous && isTauriRuntime()) {
-			try {
-				await searchCancel(previous);
-			} catch {
-				/* stale cancel is fine */
-			}
-		}
-
-		setPhase("searching");
-		setItems([]);
-		setSearchError(null);
-		setGetPhases({});
-
-		if (!isTauriRuntime()) {
-			handleRef.current = "demo";
-			window.setTimeout(() => {
-				if (handleRef.current !== "demo") return;
-				setItems(DEMO_HITS);
-				setPhase("done");
-			}, 280);
-			return;
-		}
-
-		try {
-			const { handle } = await searchQuery(mode, q, activeFilters);
-			handleRef.current = handle;
-		} catch (cause) {
-			handleRef.current = null;
-			setPhase("error");
-			setSearchError(ipcMessage(cause, t("search.status.error")));
-		}
-	}
-
-	function changeQuery(value: string): void {
-		setQuery(value);
+		syncUrl(q, nextFilters, sort, sourceFilter);
+		get.reset();
+		void search.run(q, nextFilters);
 	}
 
 	function changeFilters(next: SearchFilters): void {
 		setFilters(next);
 		syncUrl(query.trim(), next, sort, sourceFilter);
-		if (phase === "idle" || !query.trim() || !hasSources) return;
-		void runSearch(undefined, next);
+		if (phase !== "idle") runSearch(query, next);
 	}
 
 	function changeSort(next: SearchSort): void {
@@ -218,69 +102,9 @@ export default function SearchPage(): ReactNode {
 		syncUrl(query.trim(), filters, sort, next);
 	}
 
-	function changeKind(next: SearchKind): void {
-		changeFilters({ ...filters, batches: batchesFromKind(next) });
-	}
-
 	function pickRecent(value: string): void {
-		void runSearch(value);
-	}
-
-	async function startGet(hit: SearchHit, key: string): Promise<void> {
-		if (!hit.magnet) {
-			setGetPhases((prev) => ({ ...prev, [key]: "error" }));
-			setSearchError(t("search.row.noMagnet"));
-			return;
-		}
-
-		setGetPhases((prev) => ({ ...prev, [key]: "loading" }));
-		setGetError(null);
-
-		if (!isTauriRuntime()) {
-			setGetPhases((prev) => ({ ...prev, [key]: "queued" }));
-			return;
-		}
-
-		try {
-			const torrent = await startTorrentAdd({ magnet: hit.magnet }, mode);
-			if (torrent) {
-				setPending({ hit, key, torrent });
-				setGetPhases((prev) => ({ ...prev, [key]: "confirm" }));
-				return;
-			}
-			setGetPhases((prev) => ({ ...prev, [key]: "queued" }));
-		} catch (cause) {
-			setGetPhases((prev) => ({ ...prev, [key]: "error" }));
-			setSearchError(ipcMessage(cause, t("search.get.error")));
-		}
-	}
-
-	async function confirmGet(): Promise<void> {
-		if (!pending) return;
-		const { key, torrent } = pending;
-		if (torrent.report.blocked) return;
-
-		setGetBusy(true);
-		setGetError(null);
-		try {
-			await addInspectedTorrent(torrent);
-			setGetPhases((prev) => ({ ...prev, [key]: "queued" }));
-			setPending(null);
-		} catch (cause) {
-			setGetError(ipcMessage(cause, t("search.get.error")));
-			setGetPhases((prev) => ({ ...prev, [key]: "error" }));
-		} finally {
-			setGetBusy(false);
-		}
-	}
-
-	function closeConfirm(open: boolean): void {
-		if (open) return;
-		if (pending) {
-			setGetPhases((prev) => ({ ...prev, [pending.key]: "idle" }));
-		}
-		setPending(null);
-		setGetError(null);
+		setQuery(value);
+		runSearch(value, filters);
 	}
 
 	return (
@@ -291,13 +115,11 @@ export default function SearchPage(): ReactNode {
 			<PageShell.Item>
 				<SearchHero
 					query={query}
-					busy={searching}
+					busy={phase === "searching" || phase === "partial"}
 					disabled={!hasSources && !sourcesLoading}
-					recent={recent}
-					onQueryChange={changeQuery}
-					onSubmit={(): void => {
-						void runSearch();
-					}}
+					recent={search.recent}
+					onQueryChange={setQuery}
+					onSubmit={(): void => runSearch(query, filters)}
 					onRecentPick={pickRecent}
 				/>
 			</PageShell.Item>
@@ -308,7 +130,10 @@ export default function SearchPage(): ReactNode {
 					<div className="flex flex-col gap-5">
 						<div className="flex flex-col gap-3">
 							<div className="flex flex-wrap items-center gap-3">
-								<SearchKindTabs kind={kind} onChange={changeKind} />
+								<SearchKindTabs
+									kind={kindFromBatches(filters.batches)}
+									onChange={(next): void => changeFilters({ ...filters, batches: batchesFromKind(next) })}
+								/>
 								<SearchSourceChips sources={sources} selected={sourceFilter} onChange={changeSourceFilter} />
 							</div>
 							<SearchFiltersBar
@@ -323,31 +148,30 @@ export default function SearchPage(): ReactNode {
 						<SearchResults
 							mode={mode}
 							phase={phase}
-							items={items}
+							items={search.items}
 							sort={sort}
 							sourceFilter={sourceFilter}
 							sourceNames={sourceNames}
 							libraryKeys={libraryKeys}
-							libraryFirst={libraryFirst}
-							error={searchError}
-							getPhases={getPhases}
-							onGet={(hit: SearchHit, key: string): void => {
-								void startGet(hit, key);
-							}}
+							// ponytail: library_list is M08 — torrent names stand in for "already on disk" until then.
+							libraryFirst
+							error={search.error}
+							getPhases={get.phases}
+							onGet={(hit, key): void => void get.start(hit, key)}
 						/>
 					</div>
 				)}
 			</PageShell.Item>
 			<GetConfirmDialog
-				open={pending !== null}
-				title={pending?.hit.title ?? ""}
-				report={pending?.torrent.report ?? null}
-				busy={getBusy}
-				error={getError}
-				onOpenChange={closeConfirm}
-				onConfirm={(): void => {
-					void confirmGet();
+				open={get.pending !== null}
+				title={get.pending?.hit.title ?? ""}
+				report={get.pending?.torrent.report ?? null}
+				busy={get.busy}
+				error={get.error}
+				onOpenChange={(open): void => {
+					if (!open) get.cancelPending();
 				}}
+				onConfirm={(): void => void get.confirm()}
 			/>
 		</PageShell>
 	);
