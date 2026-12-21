@@ -3,9 +3,25 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use sqlx::{Row, sqlite::SqliteRow};
 
-use super::types::{MetaFile, Torrent, TorrentMetadata, TorrentState};
+use super::boost::LineRow;
+use super::types::{
+    MetaFile, SeedGoal, SeedUntil, Torrent, TorrentMetadata, TorrentState, TransferOptions,
+    TransferPriority,
+};
 use crate::db::{Db, Priority};
 use crate::error::IpcError;
+use crate::settings::Mode;
+
+/// Every column `row_to_torrent` reads, and the end of the statement.
+macro_rules! select_torrents {
+    ($rest:literal) => {
+        concat!(
+            "SELECT id, infohash, name, state, save_path, queue_pos, size_bytes, done_bytes, error, added_at, \
+             completed_at, limit_kbps, priority, seed_ratio, seed_hours, boosted FROM torrents ",
+            $rest
+        )
+    };
+}
 
 /// Inserts a torrent row and returns its SQLite id.
 pub async fn insert(
@@ -91,10 +107,7 @@ pub async fn torrent_mode(db: &Db, id: i64) -> Result<String, IpcError> {
 }
 
 pub async fn get(db: &Db, id: i64) -> Result<Torrent, IpcError> {
-    let row = sqlx::query(
-        "SELECT id, infohash, name, state, save_path, queue_pos, size_bytes, done_bytes, error, added_at, completed_at \
-         FROM torrents WHERE id = ?1",
-    )
+    let row = sqlx::query(select_torrents!("WHERE id = ?1"))
         .bind(id)
         .fetch_optional(&db.reader)
         .await
@@ -105,10 +118,7 @@ pub async fn get(db: &Db, id: i64) -> Result<Torrent, IpcError> {
 }
 
 pub async fn get_by_infohash(db: &Db, infohash: &str) -> Result<Option<Torrent>, IpcError> {
-    let row = sqlx::query(
-        "SELECT id, infohash, name, state, save_path, queue_pos, size_bytes, done_bytes, error, added_at, completed_at \
-         FROM torrents WHERE infohash = ?1",
-    )
+    let row = sqlx::query(select_torrents!("WHERE infohash = ?1"))
         .bind(infohash)
         .fetch_optional(&db.reader)
         .await
@@ -124,14 +134,13 @@ pub async fn get_by_infohash(db: &Db, infohash: &str) -> Result<Option<Torrent>,
 }
 
 pub async fn list(db: &Db, mode: Option<&str>) -> Result<Vec<Torrent>, IpcError> {
-    let rows = sqlx::query(
-        "SELECT id, infohash, name, state, save_path, queue_pos, size_bytes, done_bytes, error, added_at, completed_at \
-         FROM torrents WHERE (?1 IS NULL OR mode = ?1) ORDER BY added_at ASC, id ASC",
-    )
-        .bind(mode)
-        .fetch_all(&db.reader)
-        .await
-        .map_err(db_err)?;
+    let rows = sqlx::query(select_torrents!(
+        "WHERE (?1 IS NULL OR mode = ?1) ORDER BY added_at ASC, id ASC"
+    ))
+    .bind(mode)
+    .fetch_all(&db.reader)
+    .await
+    .map_err(db_err)?;
     rows_to_torrents(db, rows).await
 }
 
@@ -141,6 +150,8 @@ pub struct ActiveRef {
     pub id: i64,
     pub infohash: String,
     pub state: TorrentState,
+    /// Its own seed goal. `None` follows Settings.
+    pub seed_goal: Option<SeedGoal>,
 }
 
 /// A torrent SQLite still wants in the librqbit session.
@@ -185,7 +196,7 @@ pub async fn session_slots(db: &Db) -> Result<Vec<SessionSlot>, IpcError> {
 /// Torrents that hold a backend slot: downloading or seeding.
 pub async fn list_active(db: &Db) -> Result<Vec<ActiveRef>, IpcError> {
     let rows = sqlx::query(
-        "SELECT id, infohash, state FROM torrents WHERE state IN ('downloading','seeding') ORDER BY id ASC",
+        "SELECT id, infohash, state, seed_ratio, seed_hours FROM torrents WHERE state IN ('downloading','seeding') ORDER BY id ASC",
     )
     .fetch_all(&db.reader)
     .await
@@ -197,26 +208,10 @@ pub async fn list_active(db: &Db) -> Result<Vec<ActiveRef>, IpcError> {
             id: row.try_get("id").map_err(db_err)?,
             infohash: row.try_get("infohash").map_err(db_err)?,
             state: TorrentState::parse(&state)?,
+            seed_goal: seed_goal(&row)?,
         });
     }
     Ok(out)
-}
-
-/// Newest downloading row. Demotion pauses this one first so older downloads keep their slot.
-pub async fn latest_downloading(db: &Db) -> Result<Option<(i64, String)>, IpcError> {
-    let row = sqlx::query(
-        "SELECT id, infohash FROM torrents WHERE state = 'downloading' ORDER BY id DESC LIMIT 1",
-    )
-    .fetch_optional(&db.reader)
-    .await
-    .map_err(db_err)?;
-    match row {
-        Some(row) => Ok(Some((
-            row.try_get("id").map_err(db_err)?,
-            row.try_get("infohash").map_err(db_err)?,
-        ))),
-        None => Ok(None),
-    }
 }
 
 /// True when a when-done countdown must wait: metadata, queue, download, or safety scan.
@@ -244,12 +239,11 @@ pub async fn count_active(db: &Db) -> Result<u32, IpcError> {
 /// The queued torrent with the lowest `queue_pos` (FIFO + manual order), leaving out `skip`.
 pub async fn next_queued(db: &Db, skip: &[i64]) -> Result<Option<Torrent>, IpcError> {
     let skip = serde_json::to_string(skip).map_err(|e| IpcError::new("db", e.to_string()))?;
-    let row = sqlx::query(
-        "SELECT id, infohash, name, state, save_path, queue_pos, size_bytes, done_bytes, error, added_at, completed_at \
-         FROM torrents WHERE state = 'queued' AND COALESCE(error, '') <> 'waiting_space' \
+    let row = sqlx::query(select_torrents!(
+        "WHERE state = 'queued' AND COALESCE(error, '') <> 'waiting_space' \
          AND id NOT IN (SELECT value FROM json_each(?1)) \
-         ORDER BY queue_pos ASC, id ASC LIMIT 1",
-    )
+         ORDER BY queue_pos ASC, id ASC LIMIT 1"
+    ))
     .bind(skip)
     .fetch_optional(&db.reader)
     .await
@@ -285,10 +279,154 @@ pub async fn waiting_space(db: &Db) -> Result<Vec<(i64, i64)>, IpcError> {
     Ok(out)
 }
 
+/// Everything that is downloading or waiting in line, in both modes. `fraction` is for the caller to fill in.
+pub async fn line_rows(db: &Db) -> Result<Vec<LineRow>, IpcError> {
+    let rows = sqlx::query(
+        "SELECT id, infohash, name, mode, state, queue_pos, priority, hand_placed, boosted, added_at, size_bytes, \
+                COALESCE(error, '') <> 'waiting_space' AS can_start \
+         FROM torrents WHERE state IN ('downloading','queued') ORDER BY id ASC",
+    )
+    .fetch_all(&db.reader)
+    .await
+    .map_err(db_err)?;
+    let mut out = Vec::with_capacity(rows.len());
+    for row in rows {
+        let state: String = row.try_get("state").map_err(db_err)?;
+        let mode: String = row.try_get("mode").map_err(db_err)?;
+        let priority: String = row.try_get("priority").map_err(db_err)?;
+        out.push(LineRow {
+            id: row.try_get("id").map_err(db_err)?,
+            infohash: row.try_get("infohash").map_err(db_err)?,
+            name: row.try_get("name").map_err(db_err)?,
+            mode: if mode == "manga" {
+                Mode::Manga
+            } else {
+                Mode::Anime
+            },
+            state: TorrentState::parse(&state)?,
+            queue_pos: row.try_get("queue_pos").map_err(db_err)?,
+            priority: TransferPriority::parse(&priority)?,
+            hand_placed: flag(&row, "hand_placed")?,
+            boosted: flag(&row, "boosted")?,
+            can_start: flag(&row, "can_start")?,
+            fraction: 0.0,
+            added_at: row.try_get("added_at").map_err(db_err)?,
+            size_bytes: row.try_get("size_bytes").map_err(db_err)?,
+        });
+    }
+    Ok(out)
+}
+
+/// Marks exactly these rows as boosted.
+pub async fn set_boosted(db: &Db, ids: &[i64]) -> Result<(), IpcError> {
+    let ids = serde_json::to_string(ids).map_err(|e| IpcError::new("db", e.to_string()))?;
+    db.write(Priority::User, move |conn| {
+        Box::pin(async move {
+            sqlx::query(
+                "UPDATE torrents SET boosted = id IN (SELECT value FROM json_each(?1)) \
+                 WHERE boosted <> (id IN (SELECT value FROM json_each(?1)))",
+            )
+            .bind(ids)
+            .execute(&mut *conn)
+            .await?;
+            Ok(())
+        })
+    })
+    .await
+    .map_err(db_err)
+}
+
+/// Remembers that the user put these rows where they are.
+/// The modes these torrents belong to, each once.
+pub async fn modes_of(db: &Db, ids: &[i64]) -> Result<Vec<Mode>, IpcError> {
+    let ids = serde_json::to_string(ids).map_err(|e| IpcError::new("db", e.to_string()))?;
+    let modes: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT mode FROM torrents WHERE id IN (SELECT value FROM json_each(?1))",
+    )
+    .bind(ids)
+    .fetch_all(&db.reader)
+    .await
+    .map_err(db_err)?;
+    Ok(modes
+        .iter()
+        .map(|mode| match mode.as_str() {
+            "manga" => Mode::Manga,
+            _ => Mode::Anime,
+        })
+        .collect())
+}
+
+pub async fn set_hand_placed(db: &Db, ids: &[i64]) -> Result<(), IpcError> {
+    let ids = serde_json::to_string(ids).map_err(|e| IpcError::new("db", e.to_string()))?;
+    db.write(Priority::User, move |conn| {
+        Box::pin(async move {
+            sqlx::query(
+                "UPDATE torrents SET hand_placed = 1 WHERE id IN (SELECT value FROM json_each(?1))",
+            )
+            .bind(ids)
+            .execute(&mut *conn)
+            .await?;
+            Ok(())
+        })
+    })
+    .await
+    .map_err(db_err)
+}
+
+/// Saves the options of one transfer. A new priority also lets the engine place the row again.
+pub async fn set_options(db: &Db, id: i64, options: TransferOptions) -> Result<(), IpcError> {
+    db.write(Priority::User, move |conn| {
+        Box::pin(async move {
+            let goal = options.seed_until.goal();
+            let priority = options.priority.as_str();
+            sqlx::query(
+                "UPDATE torrents SET limit_kbps = ?1, seed_ratio = ?2, seed_hours = ?3, \
+                        hand_placed = hand_placed AND priority = ?4, priority = ?4 WHERE id = ?5",
+            )
+            .bind(options.limit_kbps)
+            .bind(goal.map(|goal| goal.ratio))
+            .bind(goal.map(|goal| goal.hours))
+            .bind(priority)
+            .bind(id)
+            .execute(&mut *conn)
+            .await?;
+            Ok(())
+        })
+    })
+    .await
+    .map_err(db_err)
+}
+
+/// Transfers with a speed limit of their own: `(infohash, KiB/s)`.
+pub async fn limits(db: &Db) -> Result<Vec<(String, u32)>, IpcError> {
+    let rows =
+        sqlx::query("SELECT infohash, limit_kbps FROM torrents WHERE limit_kbps IS NOT NULL")
+            .fetch_all(&db.reader)
+            .await
+            .map_err(db_err)?;
+    rows.iter()
+        .map(|row| {
+            let hash = row.try_get("infohash").map_err(db_err)?;
+            Ok((hash, row.try_get("limit_kbps").map_err(db_err)?))
+        })
+        .collect()
+}
+
 /// Next free slot at the back of the queue.
 pub async fn next_queue_pos(db: &Db) -> Result<i64, IpcError> {
     let row = sqlx::query(
         "SELECT COALESCE(MAX(queue_pos), -1) + 1 AS p FROM torrents WHERE state = 'queued'",
+    )
+    .fetch_one(&db.reader)
+    .await
+    .map_err(db_err)?;
+    row.try_get("p").map_err(db_err)
+}
+
+/// The place in front of the whole line.
+pub async fn front_queue_pos(db: &Db) -> Result<i64, IpcError> {
+    let row = sqlx::query(
+        "SELECT COALESCE(MIN(queue_pos), 1) - 1 AS p FROM torrents WHERE state = 'queued'",
     )
     .fetch_one(&db.reader)
     .await
@@ -548,6 +686,7 @@ fn meta_file(r: &SqliteRow) -> Result<MetaFile, IpcError> {
 
 fn row_to_torrent(row: &SqliteRow, files: Vec<MetaFile>) -> Result<Torrent, IpcError> {
     let state: String = row.try_get("state").map_err(db_err)?;
+    let priority: String = row.try_get("priority").map_err(db_err)?;
     Ok(Torrent {
         id: row.try_get("id").map_err(db_err)?,
         infohash: row.try_get("infohash").map_err(db_err)?,
@@ -560,8 +699,28 @@ fn row_to_torrent(row: &SqliteRow, files: Vec<MetaFile>) -> Result<Torrent, IpcE
         error: row.try_get("error").map_err(db_err)?,
         added_at: row.try_get("added_at").map_err(db_err)?,
         completed_at: row.try_get("completed_at").map_err(db_err)?,
+        options: TransferOptions {
+            limit_kbps: row.try_get("limit_kbps").map_err(db_err)?,
+            priority: TransferPriority::parse(&priority)?,
+            seed_until: SeedUntil::from_goal(seed_goal(row)?),
+        },
+        boosted: flag(row, "boosted")? && matches!(state.as_str(), "downloading" | "queued"),
         files,
     })
+}
+
+fn flag(row: &SqliteRow, column: &str) -> Result<bool, IpcError> {
+    Ok(row.try_get::<i64, _>(column).map_err(db_err)? != 0)
+}
+
+/// The row's own seed goal. Both columns are NULL when it follows Settings.
+fn seed_goal(row: &SqliteRow) -> Result<Option<SeedGoal>, IpcError> {
+    let ratio: Option<f64> = row.try_get("seed_ratio").map_err(db_err)?;
+    let hours: Option<f64> = row.try_get("seed_hours").map_err(db_err)?;
+    Ok((ratio.is_some() || hours.is_some()).then(|| SeedGoal {
+        ratio: ratio.unwrap_or(0.0),
+        hours: hours.unwrap_or(0.0),
+    }))
 }
 
 fn now_ms() -> i64 {

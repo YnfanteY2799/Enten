@@ -110,7 +110,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `blocklist_refresh` | `{ id?: string }` | `Blocklist[]` (`BadBlocklist` names each list that failed; those keep their old copy, the others are updated) | 04b |
 | `blocklist_stats` | — | `{ ranges: number; blockedSession: number }` | 04b |
 | `proxy_test` | `{ proxy: ProxySettings; password?: string }` | `{ ok: boolean; latencyMs?: number; error?: IpcError }` (password goes to the keychain `enten:proxy` on save, never settings.json) | 04b |
-| `power_status` | — | `{ onBattery: boolean; batteryPct: number \| null; metered: boolean; applied: "none" \| "throttle" \| "pause" }` | 04b |
+| `power_status` | — | `{ onBattery: boolean; batteryPct: number \| null; metered: boolean; applied: "none" \| "throttle" \| "pause"; reason: "gaming" \| "away" \| "metered" \| "battery" \| null; capKbps: number \| null; idleSupported: boolean; away: boolean }`. Also the `enten:power` event, sent when any field changes. `reason`/`capKbps`/`away` cover F82 Gaming mode and *Only download while idle* (`bandwidth.*`) | 04b, 07 |
 | `stalled_list` | — | `StalledOffer[]` (`{ torrentId; since; seeders: 0; candidate: SearchHit & { safety: SafetyReport } \| null }`) | 07 |
 | `stalled_swap` / `stalled_keep` | `{ torrentId }` | `Torrent` (swap = add the candidate, pause the stalled one until it finishes, then remove it, files kept) / `{ ok: true }` | 07 |
 | `disk_status` | `{ path?: string }` | `{ freeGb: number; reserveGb: number; waiting: number[] }` | 04b |
@@ -155,6 +155,7 @@ Contract and aggregation: `stats-road-recap.md` §3. Computed in Rust from `hist
 | `safety_evaluate` | `{ metadata: TorrentMetadata; mode: Mode }` | `SafetyReport` | 05 |
 | `safety_scan` | `{ torrentId: number }` | `SafetyReport` | 05 |
 | `safety_events` | `{ torrentId?: number; limit?: number }` | `SafetyEvent[]` | 05 |
+| `quarantine_folder` | — | `string`: the first entry of `<app_data>/quarantine`, or the folder itself while it is empty, for `revealItemInDir` (the Downloads sheet's *Open folder*) | 07 |
 
 ### App lock (F33, F90, F92) — Milestone 06b (v1.12: single user, no profiles, D-55)
 

@@ -59,9 +59,16 @@
       "frieren-night",
       "journey-night",
       "akira",
-      "akira-night"
+      "akira-night",
+      "enten",
+      "magatsumi",
+      "tobimune",
+      "koyoi",
+      "kuregumo",
+      "mumei",
+      "mumei-night"
      ],
-     "description": "Docs v1.3: 17 palettes (adds frieren-night, journey-night, akira, akira-night)."
+     "description": "Docs v1.4: 24 palettes (adds the seven blades: enten, magatsumi, tobimune, koyoi, kuregumo, mumei, mumei-night)."
     },
     "oled": {
      "type": "boolean",
@@ -170,7 +177,10 @@
      "default": 48
     },
     "port": {
-     "type": "integer"
+     "type": "integer",
+     "minimum": 1024,
+     "maximum": 65535,
+     "description": "F82. Incoming port. Missing or null = any free port each time the session opens. A change restarts the session."
     },
     "upnp": {
      "type": "boolean",
@@ -204,18 +214,18 @@
      "description": "F82 (v1.7): where unfinished downloads live. null = a hidden .incomplete folder inside each library folder."
     },
     "queueOrder": {
-     "enum": [
-      "manual",
-      "newest",
-      "smallest"
-     ],
-     "default": "manual",
-     "description": "F82. Per mode; 'manual' is the drag order stored in queue_order."
+     "type": "object",
+     "properties": {
+      "anime": { "enum": ["manual", "newest", "smallest"], "default": "manual" },
+      "manga": { "enum": ["manual", "newest", "smallest"], "default": "manual" }
+     },
+     "additionalProperties": false,
+     "description": "F82. One order per mode; 'manual' (shown as Mine) is the drag order stored in queue_order. A move by hand switches that mode to 'manual'. Rust: Downloads.queue_order: QueueOrders, which also reads one plain string for both modes."
     },
     "perTransferLimits": {
      "type": "boolean",
      "default": true,
-     "description": "F82. Show the per-transfer speed limit in the detail sheet."
+     "description": "F82. Show the per-transfer speed limit in the detail sheet. Off still shows a limit that is already set, so it can be removed."
     },
     "sequentialNext": {
      "type": "boolean",
@@ -246,12 +256,12 @@
      "minimum": 10,
      "maximum": 500,
      "default": 80,
-     "description": "F82. Peers per transfer."
+     "description": "F82. Peers per transfer: librqbit's session peer_limit, so a change restarts the session. Rust clamps it to 10–500."
     },
     "dht": {
      "type": "boolean",
      "default": true,
-     "description": "F82. DHT, PEX and local peer discovery."
+     "description": "F82. DHT and local peer discovery (librqbit has no PEX switch). Off = trackers only. A change restarts the session."
     },
     "killSwitch": {
      "type": "boolean",
@@ -380,7 +390,27 @@
     "idleOnly": {
      "type": "boolean",
      "default": false,
-     "description": "F82. Only download after idleAfterMin minutes without keyboard or mouse input."
+     "description": "F82. Only download after idleAfterMin minutes without keyboard or mouse input. Applied by the engine's power loop (Windows: GetLastInputInfo); where idle time cannot be read the switch is shown disabled."
+    },
+    "gamingMode": {
+     "type": "boolean",
+     "default": false,
+     "description": "F82 (Dec 2026). The plain Gaming mode switch on the Downloads page: while on, transfers follow gamingAction. Not the weekly grid (scheduleEnabled) and not the automatic game detection of onGame."
+    },
+    "gamingAction": {
+     "enum": [
+      "limit",
+      "pause"
+     ],
+     "default": "limit",
+     "description": "F82. What Gaming mode does: slow downloads and uploads to gamingLimitKbps, or pause every transfer until it is turned off."
+    },
+    "gamingLimitKbps": {
+     "type": "integer",
+     "minimum": 32,
+     "maximum": 100000,
+     "default": 1024,
+     "description": "F82. KiB/s for downloads and uploads while Gaming mode slows them. The user's own limit still applies when it is lower."
     },
     "idleAfterMin": {
      "type": "integer",
@@ -877,7 +907,7 @@
     "onDownloadFinished": {
      "type": "boolean",
      "default": true,
-     "description": "F82. A notification when an episode or chapter finishes downloading."
+     "description": "F82. A system notification when a download passes the Safety Check, sent only while Enten is not the focused window. Rust: Settings::notify_on_finish (notifications stays an untyped map)."
     },
     "inbox": {
      "type": "boolean",

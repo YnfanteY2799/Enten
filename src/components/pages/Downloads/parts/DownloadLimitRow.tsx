@@ -1,62 +1,76 @@
+import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
+import { limitHintKey, limitLabel, transferTime } from "../utils/limits.ts";
+import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { cn } from "@/utils/functions/helpers.ts";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { useEffect, useRef, useState, type ReactNode } from "react";
 
 const LIMIT_PRESETS: ReadonlyArray<number> = [1, 2, 5, 10];
 
 const PILL =
-	"inline-flex h-6 shrink-0 items-center justify-center rounded-full px-2 text-[11.5px] font-medium ring-1 ring-border transition-colors disabled:pointer-events-none disabled:opacity-50";
+	"inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full px-2.5 text-[12.5px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50";
 
 function kbpsForMbps(mbps: number): number {
 	return Math.round(mbps * 1024);
 }
 
 function matchingPreset(kbps: number | null): number | null {
-	if (kbps === null || kbps === 0) return null;
-	const mbps = kbps / 1024;
-	return LIMIT_PRESETS.find((preset) => preset === mbps) ?? null;
+	return kbps === null || kbps === 0 ? null : (LIMIT_PRESETS.find((preset) => preset === kbps / 1024) ?? null);
 }
 
 function isCustomLimit(kbps: number | null): boolean {
 	return kbps !== null && kbps !== 0 && matchingPreset(kbps) === null;
 }
 
-function mbpsLabel(kbps: number): string {
-	return String(Math.round((kbps / 1024) * 100) / 100);
+/** What was typed as MB/s, or `null` when it is not a speed. Spanish keyboards write `1,5`. */
+function parseMbps(draft: string): number | null {
+	const value = Number(draft.trim().replace(",", "."));
+	return draft.trim() !== "" && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
 type DownloadLimitRowProps = {
 	label: string;
-	kbps: number | null;
+	/** There is a title over it already: the label is only the accessible name. */
+	hideLabel?: boolean;
 	disabled: boolean;
+	kbps: number | null;
+	direction: "down" | "up";
 	onChange: (kbps: number | null) => void;
 };
 
 /**
- * One speed-limit row: No limit · 1 · 2 · 5 · 10 · Custom (RC-12 pills).
+ * One speed limit: No limit · 1 · 2 · 5 · 10 MB/s · Custom, and what the number means in plain words over it.
  *
- * Trap: empty custom box keeps the previous limit. `0` commits no limit.
+ * Why the sentence: "5" says nothing unless you know what a megabyte per second feels like, so it is told as the time one episode or volume takes.
+ * Pointing at a choice (or reaching it with the keyboard) previews its sentence before you pick it.
+ * Trap: empty custom box keeps the previous limit. `0` commits no limit. A comma works as the decimal point.
  *
  * @example
  * ```tsx
- * <DownloadLimitRow label="Download" kbps={null} disabled={false} onChange={setDown} />
+ * <DownloadLimitRow direction="down" label="Download limit" kbps={null} disabled={false} onChange={setDown} />
  * ```
  */
-export default function DownloadLimitRow({ label, kbps, disabled, onChange }: DownloadLimitRowProps): ReactNode {
+export default function DownloadLimitRow({ label, hideLabel = false, kbps, disabled, direction, onChange }: DownloadLimitRowProps): ReactNode {
 	// Refs
 	const inputRef = useRef<HTMLInputElement>(null);
 	const customWasOpen = useRef<boolean>(false);
 
 	// State
 	const [draft, setDraft] = useState<string | null>(null);
+	/** The choice under the pointer or the focus, in MB/s. `0` is no limit, `null` is none of them. */
+	const [preview, setPreview] = useState<number | null>(null);
 
 	// Hooks
-	const t = useT();
+	const hintId = useId();
+	const { mode } = useLayout();
+	const { t, locale } = useIntl();
 
 	// Constants
 	const custom = isCustomLimit(kbps);
 	const preset = matchingPreset(kbps);
 	const showCustom = custom || draft !== null;
+	const typed = draft === null ? null : parseMbps(draft);
+	const mbps = preview ?? typed ?? (kbps ?? 0) / 1024;
+	const hint = t(limitHintKey(direction, mode, mbps), { n: limitLabel(mbps * 1024), time: transferTime(mode, mbps, locale) });
 
 	// Functions
 	function pick(next: number | null): void {
@@ -65,20 +79,18 @@ export default function DownloadLimitRow({ label, kbps, disabled, onChange }: Do
 	}
 
 	function commitCustom(): void {
-		if (draft === null) return;
-		const parsed = Number(draft);
-		if (draft.trim() !== "" && Number.isFinite(parsed) && parsed >= 0) {
-			onChange(parsed === 0 ? null : kbpsForMbps(parsed));
-		}
+		if (typed !== null) onChange(typed === 0 ? null : kbpsForMbps(typed));
 		setDraft(null);
 	}
 
-	function openCustom(): void {
-		setDraft(custom && kbps !== null ? mbpsLabel(kbps) : "");
+	function pillClass(active: boolean): string {
+		return cn(PILL, active ? "bg-foreground text-background" : "text-foreground/80 hover:bg-foreground/8 hover:text-foreground");
 	}
 
-	function pillClass(active: boolean): string {
-		return cn(PILL, active ? "bg-foreground/10 text-foreground ring-foreground/25" : "bg-transparent text-muted-foreground hover:text-foreground");
+	function previewProps(value: number): Pick<ComponentProps<"button">, "onFocus" | "onBlur" | "onPointerEnter" | "onPointerLeave"> {
+		const show = (): void => setPreview(value);
+		const clear = (): void => setPreview(null);
+		return { onFocus: show, onBlur: clear, onPointerEnter: show, onPointerLeave: clear };
 	}
 
 	// Effects
@@ -89,43 +101,67 @@ export default function DownloadLimitRow({ label, kbps, disabled, onChange }: Do
 	}, [draft]);
 
 	return (
-		<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-			<span className="w-14 shrink-0 text-[12px] text-muted-foreground">{label}</span>
-			<div className="flex flex-wrap items-center gap-1">
-				<button type="button" disabled={disabled} className={pillClass(preset === null && !custom && draft === null)} onClick={(): void => pick(null)}>
+		<fieldset className="m-0 min-w-[min(100%,20.5rem)] border-0 p-0" aria-label={label} aria-describedby={hintId}>
+			{/* One line, always: a sentence that wraps pushes the choices away from the pointer, which changes the sentence, and so on forever. */}
+			<p className="mb-1.5 flex w-0 min-w-full items-baseline gap-x-2 px-1 text-[12.5px] @max-[22rem]:flex-col">
+				{!hideLabel && <span className="shrink-0 font-medium">{label}</span>}
+				<span id={hintId} className="max-w-full truncate text-muted-foreground tabular-nums @max-[22rem]:min-h-[2lh] @max-[22rem]:whitespace-normal">
+					{hint}
+				</span>
+			</p>
+			<div className="inline-flex flex-wrap items-center gap-0.5 rounded-full bg-foreground/6 p-0.5 max-sm:rounded-2xl">
+				<button
+					type="button"
+					disabled={disabled}
+					{...previewProps(0)}
+					onClick={(): void => pick(null)}
+					className={pillClass(preset === null && !showCustom)}
+					aria-pressed={preset === null && !showCustom}
+				>
 					{t("downloads.controls.noLimit")}
 				</button>
-				{LIMIT_PRESETS.map((mbps) => (
+				{LIMIT_PRESETS.map((value) => (
 					<button
-						key={mbps}
+						key={value}
 						type="button"
 						disabled={disabled}
-						className={pillClass(preset === mbps && draft === null)}
-						onClick={(): void => pick(kbpsForMbps(mbps))}
+						{...previewProps(value)}
+						onClick={(): void => pick(kbpsForMbps(value))}
+						aria-pressed={preset === value && draft === null}
+						aria-label={t("downloads.controls.mbps", { n: value })}
+						className={pillClass(preset === value && draft === null)}
 					>
-						{String(mbps)}
+						{String(value)}
 					</button>
 				))}
-				<button type="button" disabled={disabled} className={pillClass(custom || draft !== null)} onClick={openCustom}>
-					{t("downloads.controls.custom")}
-				</button>
-				{showCustom && (
-					<input
-						ref={inputRef}
-						type="text"
-						inputMode="decimal"
-						disabled={disabled}
-						onBlur={commitCustom}
-						aria-label={t("downloads.controls.customLabel")}
-						value={draft ?? (kbps !== null ? mbpsLabel(kbps) : "")}
-						onChange={(event): void => setDraft(event.target.value)}
-						className="h-6 w-14 rounded-full border border-border bg-background px-1.5 text-center text-[11.5px] tabular-nums"
-						onKeyDown={(event): void => {
-							if (event.key === "Enter") event.currentTarget.blur();
-						}}
-					/>
+				<span aria-hidden className="pr-2 pl-0.5 text-[12px] text-muted-foreground">
+					MB/s
+				</span>
+				{showCustom ? (
+					<label className={cn(pillClass(true), "cursor-text gap-1 focus-within:ring-2 focus-within:ring-foreground/35")}>
+						<input
+							ref={inputRef}
+							type="text"
+							placeholder="3"
+							inputMode="decimal"
+							disabled={disabled}
+							onBlur={commitCustom}
+							aria-label={t("downloads.controls.customLabel")}
+							value={draft ?? (kbps !== null ? limitLabel(kbps) : "")}
+							onChange={(event): void => setDraft(event.target.value)}
+							className="w-8 bg-transparent text-center tabular-nums outline-none placeholder:text-background/50"
+							onKeyDown={(event): void => {
+								if (event.key === "Enter") event.currentTarget.blur();
+							}}
+						/>
+						<span aria-hidden>MB/s</span>
+					</label>
+				) : (
+					<button type="button" disabled={disabled} className={pillClass(false)} onClick={(): void => setDraft("")}>
+						{t("downloads.controls.custom")}
+					</button>
 				)}
 			</div>
-		</div>
+		</fieldset>
 	);
 }

@@ -1,7 +1,7 @@
 //! librqbit [`Session`] wrapper. Owns the live torrents and maps our lower-case
 //! hex infohash to the in-session handle.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::net::Ipv6Addr;
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
@@ -21,7 +21,10 @@ use librqbit::{
 
 use super::disk;
 use super::guard::{self, AdapterId};
-use super::types::{AddSource, BackendStats, MetaFile, TorrentMetadata};
+use super::types::{
+    AddSource, BackendStats, MetaFile, PeerInfo, PieceFile, PieceMap, TorrentDetails,
+    TorrentMetadata,
+};
 use crate::error::IpcError;
 use crate::settings::Downloads;
 
@@ -32,6 +35,12 @@ const METADATA_TIMEOUT: Duration = Duration::from_secs(90);
 
 /// How often a resumed torrent is looked at while its files are still being checked.
 const CHECK_POLL: Duration = Duration::from_millis(200);
+
+/// More pieces than this are folded into shared cells: the map is sent once a second.
+const MAX_PIECE_CELLS: u32 = 1600;
+
+/// The busiest peers of one torrent that are listed.
+const MAX_LISTED_PEERS: usize = 100;
 
 /// Identity of the merged blocklist file. A rewrite with new content changes the key.
 #[derive(Clone, PartialEq, Eq)]
@@ -56,6 +65,10 @@ impl BlocklistKey {
 struct ListenCfg {
     port: u16,
     upnp: bool,
+    /// DHT and local discovery. librqbit reads both when the session opens.
+    dht: bool,
+    /// Default peer limit of each torrent, also read when the session opens.
+    max_peers: usize,
     bind: Option<String>,
     /// The bound adapter as it was when the session opened.
     adapter: Option<AdapterId>,
@@ -73,6 +86,8 @@ impl ListenCfg {
         Self {
             port: downloads.port.unwrap_or(0),
             upnp: downloads.upnp,
+            dht: downloads.dht,
+            max_peers: downloads.max_peers as usize,
             adapter: bind.as_deref().and_then(guard::adapter_id),
             bind,
             proxy_url,
@@ -91,6 +106,8 @@ pub struct LiveBackend {
     /// Held across a listen restart so an add cannot land on the session being stopped.
     op: Arc<tokio::sync::Mutex<()>>,
     listen: Arc<parking_lot::Mutex<ListenCfg>>,
+    /// Speed limits of single torrents by infohash, in KiB/s. librqbit does not save them.
+    limits: Arc<parking_lot::Mutex<HashMap<String, u32>>>,
 }
 
 impl LiveBackend {
@@ -113,6 +130,7 @@ impl LiveBackend {
             sessions: Arc::new(RwLock::new(session)),
             op: Arc::new(tokio::sync::Mutex::new(())),
             listen: Arc::new(parking_lot::Mutex::new(cfg)),
+            limits: Arc::default(),
         }
     }
 
@@ -136,7 +154,26 @@ impl LiveBackend {
             .set_upload_bps(kib_to_bps(downloads.limit_up_kbps));
     }
 
-    /// Restarts the session when the listen port, UPnP, bind interface, peer proxy or
+    /// Takes a direct download's bytes from the same limit the torrents share.
+    /// Without a session there are no torrents either, and nothing holds the limit.
+    pub async fn take_download(&self, bytes: usize) {
+        let Ok(session) = self.session() else {
+            return;
+        };
+        let mut left = bytes as u32;
+        // The limiter refuses more than one second's worth at once.
+        while let Some(limit) = session.ratelimits.get_download_bps() {
+            let Some(part) = NonZeroU32::new(left.min(limit.get())) else {
+                return;
+            };
+            if session.ratelimits.prepare_for_download(part).await.is_err() {
+                return;
+            }
+            left -= part.get();
+        }
+    }
+
+    /// Restarts the session when the listen port, UPnP, DHT, peer limit, bind interface, peer proxy or
     /// blocklist changed. Returns whether a new session is now in place (callers re-add from SQLite).
     pub async fn apply_listen(
         &self,
@@ -257,7 +294,7 @@ impl LiveBackend {
     pub async fn add(
         &self,
         src: &AddSource,
-        _meta: &TorrentMetadata,
+        meta: &TorrentMetadata,
         output: &Path,
         only_files: Option<Vec<usize>>,
         paused: bool,
@@ -285,6 +322,7 @@ impl LiveBackend {
                     output_folder: Some(output.to_string_lossy().into_owned()),
                     only_files,
                     initial_peers: Some(peers),
+                    ratelimits: self.limit_of(&meta.infohash),
                     ..Default::default()
                 }),
             )
@@ -343,6 +381,149 @@ impl LiveBackend {
             .map_err(|e| IpcError::new("torrent_remove", e.to_string()))
     }
 
+    fn limit_of(&self, infohash: &str) -> LimitsConfig {
+        let key = infohash.to_ascii_lowercase();
+        LimitsConfig {
+            download_bps: kib_to_bps(self.limits.lock().get(&key).map(|kib| i64::from(*kib))),
+            upload_bps: None,
+        }
+    }
+
+    /// Limits one torrent. Every later `add` of it gets the same limit.
+    ///
+    /// librqbit reads a torrent's limit once, when it is added, so this takes the torrent out and puts it
+    /// back. Its list of finished pieces goes along: without it every file would be read from disk again.
+    pub async fn set_limit(&self, infohash: &str, kbps: Option<u32>) -> Result<(), IpcError> {
+        let key = infohash.to_ascii_lowercase();
+        match kbps {
+            Some(kbps) => self.limits.lock().insert(key.clone(), kbps),
+            None => self.limits.lock().remove(&key),
+        };
+        let _op = self.op.lock().await;
+        let Ok(handle) = self.handle(infohash) else {
+            return Ok(());
+        };
+        let failed = |e: String| IpcError::new("torrent_limit", e);
+        let session = self.session()?;
+        let api = librqbit::api::Api::new(Arc::clone(&session), None);
+        let id: TorrentIdOrHash = handle.info_hash().into();
+        let bytes = handle
+            .with_metadata(|meta| meta.torrent_bytes.clone())
+            .map_err(|e| failed(e.to_string()))?;
+        let have_file = self.app_data.join("session").join(format!("{key}.bitv"));
+        let have = match api.api_dump_haves(id) {
+            Ok((have, _)) => Some(have.as_raw_slice().to_vec()),
+            // Still being checked: the list of the last run is on disk.
+            Err(_) => std::fs::read(&have_file).ok(),
+        };
+        let opts = AddTorrentOptions {
+            paused: handle.is_paused(),
+            overwrite: true,
+            output_folder: Some(handle.output_folder().to_string_lossy().into_owned()),
+            only_files: handle.only_files(),
+            trackers: Some(
+                handle
+                    .shared()
+                    .trackers
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect(),
+            ),
+            // The same peers again, so the download does not have to look for them.
+            initial_peers: Some(
+                api.api_peer_stats(id, Default::default())
+                    .map(|snap| snap.peers.keys().filter_map(|a| a.parse().ok()).collect())
+                    .unwrap_or_default(),
+            ),
+            ratelimits: self.limit_of(infohash),
+            ..Default::default()
+        };
+        drop(handle);
+        session
+            .delete(id, false)
+            .await
+            .map_err(|e| failed(e.to_string()))?;
+        if let Some(have) = have
+            && let Err(e) = std::fs::write(&have_file, have)
+        {
+            tracing::warn!(error = %e, "keeping the finished pieces failed; the files are checked again");
+        }
+        session
+            .add_torrent(AddTorrent::from_bytes(bytes), Some(opts))
+            .await
+            .map(drop)
+            .map_err(|e| failed(e.to_string()))
+    }
+
+    /// The pieces, peers and trackers of one torrent. Empty while it is not in the session.
+    pub fn details(&self, infohash: &str) -> TorrentDetails {
+        let (Ok(handle), Ok(session)) = (self.handle(infohash), self.session()) else {
+            return TorrentDetails::default();
+        };
+        let private = self.is_private(infohash);
+        let dht_nodes = session.get_dht().filter(|_| !private).map(|dht| {
+            let stats = dht.stats();
+            (stats.routing_table_size + stats.routing_table_size_v6) as u32
+        });
+        let api = librqbit::api::Api::new(session, None);
+        let id: TorrentIdOrHash = handle.info_hash().into();
+        let pieces = api.api_dump_haves(id).ok().and_then(|(have, total)| {
+            let have: Vec<bool> = have.iter().by_vals().take(total as usize).collect();
+            handle
+                .with_metadata(|meta| {
+                    let files: Vec<FileSpan> = meta
+                        .file_infos
+                        .iter()
+                        .map(|file| FileSpan {
+                            first: file.piece_range.start,
+                            end: file.piece_range.end,
+                            offset: file.offset_in_torrent,
+                            len: file.len,
+                        })
+                        .collect();
+                    piece_map(&have, meta.lengths().default_piece_length(), &files)
+                })
+                .ok()
+        });
+        let mut peers: Vec<PeerInfo> = api
+            .api_peer_stats(id, Default::default())
+            .map(|snap| {
+                snap.peers
+                    .into_iter()
+                    .map(|(address, peer)| PeerInfo {
+                        address,
+                        client: peer.client_name,
+                        down_bytes: peer.counters.fetched_bytes as i64,
+                        up_bytes: peer.counters.uploaded_bytes as i64,
+                        incoming: peer.counters.incoming_connections > 0,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        peers.sort_by(|a, b| {
+            (b.down_bytes + b.up_bytes)
+                .cmp(&(a.down_bytes + a.up_bytes))
+                .then_with(|| a.address.cmp(&b.address))
+        });
+        peers.truncate(MAX_LISTED_PEERS);
+        let mut trackers: Vec<String> = handle
+            .shared()
+            .trackers
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        trackers.sort_unstable();
+        TorrentDetails {
+            magnet: String::new(),
+            folder: None,
+            pieces,
+            peers,
+            trackers,
+            dht_nodes,
+            private,
+        }
+    }
+
     pub async fn set_files(&self, infohash: &str, selected: &[usize]) -> Result<(), IpcError> {
         let _op = self.op.lock().await;
         let handle = self.handle(infohash)?;
@@ -388,6 +569,8 @@ impl LiveBackend {
             peers,
             seeds,
             finished: s.finished,
+            checking: handle
+                .with_state(|state| matches!(state, ManagedTorrentState::Initializing(_))),
             file_progress: s.file_progress.iter().map(|b| *b as i64).collect(),
         })
     }
@@ -451,6 +634,48 @@ async fn start_after_check(session: Arc<Session>, handle: Handle) {
             }
             None => return,
         }
+    }
+}
+
+/// Where one file lies in the torrent.
+struct FileSpan {
+    first: u32,
+    end: u32,
+    offset: u64,
+    len: u64,
+}
+
+fn piece_map(have: &[bool], piece_bytes: u32, files: &[FileSpan]) -> PieceMap {
+    let total = have.len() as u32;
+    let pieces_per_cell = total.div_ceil(MAX_PIECE_CELLS).max(1);
+    let here = |pieces: &[bool]| pieces.iter().filter(|have| **have).count();
+    let files = files
+        .iter()
+        .zip(0..)
+        .map(|(file, index)| {
+            let run = have
+                .get(file.first as usize..file.end as usize)
+                .map_or(0, |pieces| pieces.iter().take_while(|have| **have).count());
+            // The first piece can start in the file before this one, and the last can end in the next.
+            let reached = (u64::from(file.first) + run as u64) * u64::from(piece_bytes);
+            PieceFile {
+                index,
+                first_piece: file.first,
+                end_piece: file.end,
+                ready_bytes: reached.saturating_sub(file.offset).min(file.len) as i64,
+            }
+        })
+        .collect();
+    PieceMap {
+        total,
+        have: here(have) as u32,
+        piece_bytes,
+        pieces_per_cell,
+        cells: have
+            .chunks(pieces_per_cell as usize)
+            .map(|pieces| (here(pieces) * 100 / pieces.len()) as u8)
+            .collect(),
+        files,
     }
 }
 
@@ -540,13 +765,15 @@ async fn open_session(
     // a second app, or a dev build beside the installed one, could not open its session.
     let dht_file = session_dir.join("dht.json");
     let opts = SessionOptions {
-        dht: Some(DhtSessionConfig {
+        dht: listen_cfg.dht.then(|| DhtSessionConfig {
             persistence: Some(DhtPersistenceConfig {
                 config_filename: Some(dht_file),
                 ..Default::default()
             }),
             ..Default::default()
         }),
+        disable_local_service_discovery: !listen_cfg.dht,
+        peer_limit: Some(listen_cfg.max_peers),
         persistence: Some(SessionPersistenceConfig::Json {
             folder: Some(session_dir),
         }),
@@ -653,6 +880,30 @@ mod tests {
         guard::watch_routes().unwrap();
     }
 
+    #[test]
+    fn the_piece_map_folds_long_torrents_and_finds_what_can_play() {
+        let span = |first, end, offset, len| FileSpan {
+            first,
+            end,
+            offset,
+            len,
+        };
+        // Two files that share piece 2. Piece 3 is missing.
+        let files = [span(0, 3, 0, 25), span(2, 5, 25, 25)];
+        let map = piece_map(&[true, true, true, false, true], 10, &files);
+        assert_eq!((map.total, map.have, map.pieces_per_cell), (5, 4, 1));
+        assert_eq!(map.cells, vec![100, 100, 100, 0, 100]);
+        assert_eq!(map.files[0].ready_bytes, 25);
+        assert_eq!(map.files[1].ready_bytes, 5);
+
+        let mut long = vec![false; 4000];
+        long[0] = true;
+        let map = piece_map(&long, 10, &[]);
+        assert_eq!((map.pieces_per_cell, map.cells.len()), (3, 1334));
+        assert_eq!(map.cells[0], 33);
+        assert!(piece_map(&[], 10, &[]).cells.is_empty());
+    }
+
     #[tokio::test]
     async fn a_missing_adapter_keeps_the_session_closed() {
         let dir = tempfile::tempdir().unwrap();
@@ -730,6 +981,66 @@ mod tests {
             _ = looking => panic!("nobody seeds this hash"),
             result = paused => assert_eq!(result.unwrap().unwrap_err().code, "not_found"),
         }
+    }
+
+    #[tokio::test]
+    async fn a_new_speed_limit_keeps_the_pieces_and_the_pause() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = dir.path().join("files");
+        std::fs::create_dir_all(&files).unwrap();
+        std::fs::write(files.join("x.mkv"), vec![7u8; 8 << 20]).unwrap();
+        let made = librqbit::create_torrent(
+            &files.join("x.mkv"),
+            librqbit::CreateTorrentOptions::default(),
+            &librqbit::spawn_utils::BlockingSpawner::new(1),
+        )
+        .await
+        .unwrap();
+        let file = dir.path().join("x.torrent");
+        std::fs::write(&file, made.as_bytes().unwrap()).unwrap();
+        let hash = made.info_hash().as_string();
+        let downloads: Downloads = serde_json::from_value(serde_json::json!({
+            "maxActive": 3, "seedRatio": 1.0, "seedHours": 48, "upnp": false,
+        }))
+        .unwrap();
+        let backend = LiveBackend::new(dir.path(), &downloads, None, None).await;
+        let source = AddSource::TorrentFile(file);
+        let meta = backend.inspect(&source).await.unwrap();
+        backend
+            .add(&source, &meta, &files, None, true)
+            .await
+            .unwrap();
+        let checked = || async {
+            let handle = backend.handle(&hash).unwrap();
+            handle.wait_until_initialized().await.unwrap();
+        };
+        checked().await;
+        let before = backend.details(&hash).pieces.unwrap();
+        assert!(before.total > 0 && before.have == before.total);
+        assert_eq!(before.files[0].ready_bytes, 8 << 20);
+
+        // The limit writes the list of finished pieces back itself.
+        let bitv = dir.path().join("session").join(format!("{hash}.bitv"));
+        std::fs::remove_file(&bitv).unwrap();
+        backend.set_limit(&hash, Some(512)).await.unwrap();
+        assert!(bitv.is_file());
+        checked().await;
+        let handle = backend.handle(&hash).unwrap();
+        assert!(handle.is_paused());
+        assert_eq!(
+            backend.details(&hash).pieces.unwrap().have,
+            before.have,
+            "the pieces were not kept"
+        );
+        assert_eq!(
+            backend.limit_of(&hash).download_bps,
+            NonZeroU32::new(512 * 1024)
+        );
+        backend.set_limit(&hash, None).await.unwrap();
+        assert_eq!(backend.limit_of(&hash).download_bps, None);
+        assert!(backend.contains(&hash));
+        // A torrent that is not in the session only remembers its limit.
+        backend.set_limit(&"b".repeat(40), Some(1)).await.unwrap();
     }
 
     #[tokio::test]

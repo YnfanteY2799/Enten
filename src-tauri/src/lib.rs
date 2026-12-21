@@ -2,6 +2,7 @@ pub mod backup;
 pub mod commands;
 pub mod db;
 pub mod desktop;
+pub mod dropped;
 pub mod engine;
 pub mod error;
 pub mod home;
@@ -56,6 +57,7 @@ pub fn run() {
             commands::settings_set,
             commands::backup_export,
             commands::backup_import,
+            commands::drop_file,
             commands::parse_title,
             commands::repos_list,
             commands::repos_preview,
@@ -92,9 +94,19 @@ pub fn run() {
             commands::torrent_remove,
             commands::torrent_reorder,
             commands::torrent_set_files,
+            commands::torrent_start_now,
+            commands::torrent_set_options,
+            commands::torrent_details,
             commands::downloads_pause_all,
             commands::downloads_resume_all,
             commands::downloads_pause_all_status,
+            commands::direct_inspect,
+            commands::direct_add,
+            commands::direct_list,
+            commands::direct_pause,
+            commands::direct_resume,
+            commands::direct_move_first,
+            commands::direct_remove,
             commands::stalled_list,
             commands::stalled_keep,
             commands::stalled_swap,
@@ -112,6 +124,7 @@ pub fn run() {
             commands::home_reset_layout,
             commands::home_block_data,
             commands::net_interfaces,
+            commands::quarantine_folder,
             commands::net_guard_status,
             commands::net_check_run,
             commands::blocklist_list,
@@ -144,6 +157,7 @@ pub fn run() {
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
+            dropped::clear(&dir);
             backup::apply_pending_on_launch(&dir)?;
             let db = tauri::async_runtime::block_on(db::open(&dir.join("enten.db")))?;
             let settings = settings::SettingsStore::new(
@@ -181,6 +195,8 @@ pub fn run() {
             torrent_engine.start_stats_loop(app.handle().clone(), db.clone());
             torrent_engine.start_network_loops(app.handle().clone(), db.clone());
             torrent_engine.start_intake(app.handle().clone(), db.clone(), &loaded);
+            let direct_engine = engine::DirectEngine::new(dir.clone(), torrent_engine.clone());
+            direct_engine.start(app.handle().clone(), db.clone());
             let lock = tauri::async_runtime::block_on(lock::LockService::open(
                 dir.join("lock.json"),
                 &settings,
@@ -190,6 +206,7 @@ pub fn run() {
             app.manage(settings);
             app.manage(engine);
             app.manage(torrent_engine);
+            app.manage(direct_engine);
             app.manage(hints);
             app.manage(lock);
             lock_os::install(app.handle());

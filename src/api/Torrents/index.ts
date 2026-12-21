@@ -20,6 +20,19 @@ export type TorrentMetadata = {
 	files: Array<MetaFile>;
 };
 
+export type TransferPriority = "high" | "normal" | "low";
+
+/** How long one finished transfer keeps sharing. `default` follows the goal in Settings. */
+export type SeedUntil = "default" | "ratio1" | "ratio2" | "hours48" | "never";
+
+/** What can be set for one transfer (F82). */
+export type TransferOptions = {
+	/** Download limit in KiB/s, under the global one. `null` is no limit of its own. */
+	limitKbps: number | null;
+	priority: TransferPriority;
+	seedUntil: SeedUntil;
+};
+
 /** Row of `torrent_list` (camelCase `Torrent`). */
 export type Torrent = {
 	id: number;
@@ -33,7 +46,55 @@ export type Torrent = {
 	error: string | null;
 	addedAt: number;
 	completedAt: number | null;
+	options: TransferOptions;
+	/** What's next of its series, with more of that series behind it (F166). */
+	boosted: boolean;
 	files: Array<MetaFile>;
+};
+
+/** The pieces of one file. Neighbours can share a piece. */
+export type PieceFile = {
+	index: number;
+	firstPiece: number;
+	/** One past the last. */
+	endPiece: number;
+	/** Bytes from the start of the file with no gap: what a player could already read. */
+	readyBytes: number;
+};
+
+/** Which parts are on disk. In a long torrent one cell stands for several pieces. */
+export type PieceMap = {
+	total: number;
+	have: number;
+	pieceBytes: number;
+	piecesPerCell: number;
+	/** How much of each cell is here, in percent. */
+	cells: Array<number>;
+	files: Array<PieceFile>;
+};
+
+/** A connected peer. The totals count from when it connected. */
+export type PeerInfo = {
+	address: string;
+	client: string | null;
+	downBytes: number;
+	upBytes: number;
+	/** It connected to us, not we to it. */
+	incoming: boolean;
+};
+
+/** Result of `torrent_details`: what the detail sheet shows beyond the row and its stats. */
+export type TorrentDetails = {
+	magnet: string;
+	/** Where its files can be opened. `null` until they passed the Safety Check. */
+	folder: string | null;
+	/** `null` while the torrent is not running, or its files are still being checked. */
+	pieces: PieceMap | null;
+	peers: Array<PeerInfo>;
+	trackers: Array<string>;
+	/** `null` when DHT is off, or the torrent is private and may not use it. */
+	dhtNodes: number | null;
+	private: boolean;
 };
 
 /** One row of the 1 Hz `enten:torrent-stats` event. */
@@ -99,6 +160,19 @@ export function torrentSetFiles(id: number, selected: Array<number>): Promise<To
 	return invoke<Torrent>("torrent_set_files", { id, selected });
 }
 
+/** Starts a queued or paused torrent even when every slot is taken. */
+export function torrentStartNow(id: number): Promise<Torrent> {
+	return invoke<Torrent>("torrent_start_now", { id });
+}
+
+export function torrentSetOptions(id: number, options: TransferOptions): Promise<Torrent> {
+	return invoke<Torrent>("torrent_set_options", { id, options });
+}
+
+export function torrentDetails(id: number): Promise<TorrentDetails> {
+	return invoke<TorrentDetails>("torrent_details", { id });
+}
+
 /** `downloads_pause_all` / `downloads_resume_all` / `downloads_pause_all_status`. */
 export type PauseAllStatus = { paused: boolean };
 
@@ -112,4 +186,11 @@ export function downloadsResumeAll(): Promise<PauseAllStatus> {
 
 export function downloadsPauseAllStatus(): Promise<PauseAllStatus> {
 	return invoke<PauseAllStatus>("downloads_pause_all_status");
+}
+
+/** `DiskStatus` in `src-tauri/src/engine/disk.rs`: the drive downloads land on, and the rows waiting for room on it. */
+export type DiskStatus = { freeGb: number; reserveGb: number; waiting: Array<number> };
+
+export function diskStatus(): Promise<DiskStatus> {
+	return invoke<DiskStatus>("disk_status");
 }

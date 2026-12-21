@@ -1,21 +1,24 @@
 use std::path::PathBuf;
 
 use serde_json::Value;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::backup::{self, ExportResult, ImportResult};
 use crate::db::Db;
 use crate::engine::{
-    Blocklist, BlocklistStats, DiskStatus, GuardStatus, IntakeItem, NetInterface, PowerStatus,
-    ProxyTestResult, QbDetect, QbImportResult, QbItem, StalledOffer, Torrent, TorrentEngine,
-    TorrentMetadata, qb_detect_backup, qb_resolve_backup, qb_scan_backup,
+    Blocklist, BlocklistStats, DirectEngine, DirectList, DirectTransfer, DiskStatus, GuardStatus,
+    IntakeItem, NetInterface, PowerStatus, ProxyTestResult, QbDetect, QbImportResult, QbItem,
+    StalledOffer, Torrent, TorrentDetails, TorrentEngine, TorrentMetadata, TransferOptions,
+    qb_detect_backup, qb_resolve_backup, qb_scan_backup,
 };
 use crate::error::IpcError;
 use crate::home::{self, HomeBlock, HomeBlockPayload};
 use crate::lock::LockService;
 use crate::parse::{self, ParsedRelease};
 use crate::safety::{self, ReleaseHints, SafetyEvent, SafetyReport};
-use crate::settings::{BlocklistEntry, BlocklistSourceKind, Mode, Settings, SettingsStore};
+use crate::settings::{
+    BlocklistEntry, BlocklistSourceKind, Mode, QueueOrder, Settings, SettingsStore,
+};
 use crate::sources::{
     AvailablePlugin, ExportedSources, ImportApplyResult, ImportRead, Repo, RepoPreview,
     SearchFilters, SearchHandle, Source, SourceCheckResult, SourceEngine, SourceHealthSnapshot,
@@ -40,7 +43,8 @@ pub async fn settings_set(
     let touches_intake = patch.get("intake").is_some();
     let touches_downloads = patch.get("downloads").is_some();
     let touches_network = patch.get("network").is_some();
-    let touches_power = patch.get("power").is_some();
+    // `bandwidth` holds Gaming mode and *Only download while idle*, which the power loop applies.
+    let touches_power = patch.get("power").is_some() || patch.get("bandwidth").is_some();
     let touches_desktop = patch.get("desktop").is_some();
     let touches_player = patch.get("player").is_some();
     // Waits for a running blocklist edit: the session must not load lists older than the saved ones.
@@ -70,7 +74,8 @@ pub async fn settings_set(
         sources.apply_proxy(url.as_deref())?;
     }
     if touches_power {
-        engine.power_step(Some(&app), &db, &settings).await;
+        let status = engine.power_step(Some(&app), &db, &settings).await;
+        let _ = app.emit("enten:power", &status);
     }
     if touches_desktop || touches_intake || touches_player {
         crate::desktop::apply_settings_side_effects(&app, &settings);
@@ -79,6 +84,12 @@ pub async fn settings_set(
         desktop.sync_prefs(&settings);
     }
     session.map(|()| settings)
+}
+
+/// The quarantine folder, for the file manager (F31): its first entry, or the folder while it is empty.
+#[tauri::command]
+pub fn quarantine_folder(engine: State<'_, TorrentEngine>) -> String {
+    engine.quarantine_folder().to_string_lossy().into_owned()
 }
 
 #[tauri::command]
@@ -323,6 +334,31 @@ pub async fn backup_import(
 ) -> Result<ImportResult, IpcError> {
     lock.require_unlocked()?;
     backup::import(&app_data(&app)?, &PathBuf::from(path), confirm).await
+}
+
+/// A file dropped on the window, saved so the commands that read a path can take it (F171).
+/// The bytes are the request's body; the file's name is in the `x-file-name` header, URI-encoded.
+#[tauri::command]
+pub async fn drop_file(
+    app: AppHandle,
+    lock: State<'_, LockService>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<String, IpcError> {
+    lock.require_unlocked()?;
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(IpcError::new("drop_kind", "No file came with the drop."));
+    };
+    let name = request
+        .headers()
+        .get("x-file-name")
+        .and_then(|value| value.to_str().ok())
+        // encodeURIComponent leaves no `=` or `&`, so the whole value parses as one key.
+        .and_then(|value| url::form_urlencoded::parse(value.as_bytes()).next())
+        .map(|(name, _)| name.into_owned())
+        .unwrap_or_default();
+    let folder = app_data(&app)?.join(crate::dropped::FOLDER);
+    let path = crate::dropped::save(&folder, &name, bytes)?;
+    Ok(path.to_string_lossy().into_owned())
 }
 
 #[tauri::command]
@@ -810,11 +846,87 @@ pub async fn torrent_reorder(
     app: AppHandle,
     db: State<'_, Db>,
     engine: State<'_, TorrentEngine>,
+    settings: State<'_, SettingsStore>,
     lock: State<'_, LockService>,
     ids: Vec<i64>,
 ) -> Result<Vec<Torrent>, IpcError> {
     lock.require_unlocked()?;
-    engine.reorder(Some(&app), &db, ids).await
+    let modes = engine.modes_of(&db, &ids).await?;
+    let current = keep_hand_order(&settings, &engine, &modes).await?;
+    let max_active = current.downloads.max_active.get();
+    engine.reorder(Some(&app), &db, max_active, ids).await
+}
+
+/// A move by hand is the user's own order from then on (F82): each mode it touched switches to Mine,
+/// before the move, so a sorted order cannot put the row back. Returns the settings after the switch.
+async fn keep_hand_order(
+    store: &SettingsStore,
+    engine: &TorrentEngine,
+    modes: &[Mode],
+) -> Result<Settings, IpcError> {
+    let current = store.get().await?;
+    let sorted: serde_json::Map<String, Value> = modes
+        .iter()
+        .filter(|mode| current.downloads.queue_order.of(**mode) != QueueOrder::Manual)
+        .map(|mode| {
+            let key = match mode {
+                Mode::Anime => "anime",
+                Mode::Manga => "manga",
+            };
+            (key.to_string(), Value::from("manual"))
+        })
+        .collect();
+    if sorted.is_empty() {
+        return Ok(current);
+    }
+    let next = store
+        .set(serde_json::json!({ "downloads": { "queueOrder": sorted } }))
+        .await?;
+    engine.set_queue_order(next.downloads.queue_order);
+    Ok(next)
+}
+
+/// Starts a queued or paused torrent even when every slot is taken.
+#[tauri::command]
+pub async fn torrent_start_now(
+    app: AppHandle,
+    db: State<'_, Db>,
+    engine: State<'_, TorrentEngine>,
+    settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    id: i64,
+) -> Result<Torrent, IpcError> {
+    lock.require_unlocked()?;
+    let max_active = settings.get().await?.downloads.max_active.get();
+    engine.start_now(Some(&app), &db, max_active, id).await
+}
+
+#[tauri::command]
+pub async fn torrent_set_options(
+    app: AppHandle,
+    db: State<'_, Db>,
+    engine: State<'_, TorrentEngine>,
+    settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    id: i64,
+    options: TransferOptions,
+) -> Result<Torrent, IpcError> {
+    lock.require_unlocked()?;
+    let max_active = settings.get().await?.downloads.max_active.get();
+    engine
+        .set_options(Some(&app), &db, max_active, id, options)
+        .await
+}
+
+#[tauri::command]
+pub async fn torrent_details(
+    db: State<'_, Db>,
+    engine: State<'_, TorrentEngine>,
+    lock: State<'_, LockService>,
+    id: i64,
+) -> Result<TorrentDetails, IpcError> {
+    lock.require_unlocked()?;
+    engine.details(&db, id).await
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -851,6 +963,109 @@ pub async fn downloads_resume_all(
     Ok(PauseAllStatus {
         paused: engine.pause_all_status(),
     })
+}
+
+/// What is behind a link to a file, for `safety_evaluate`. Nothing is added.
+#[tauri::command]
+pub async fn direct_inspect(
+    direct: State<'_, DirectEngine>,
+    settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    url: String,
+) -> Result<TorrentMetadata, IpcError> {
+    lock.require_unlocked()?;
+    direct.inspect(&settings.get().await?, mode, &url).await
+}
+
+#[tauri::command]
+pub async fn direct_add(
+    app: AppHandle,
+    db: State<'_, Db>,
+    direct: State<'_, DirectEngine>,
+    settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    url: String,
+) -> Result<DirectTransfer, IpcError> {
+    lock.require_unlocked()?;
+    direct
+        .add(Some(&app), &db, &settings.get().await?, mode, &url)
+        .await
+}
+
+#[tauri::command]
+pub async fn direct_list(
+    db: State<'_, Db>,
+    direct: State<'_, DirectEngine>,
+    lock: State<'_, LockService>,
+    mode: Option<Mode>,
+) -> Result<DirectList, IpcError> {
+    lock.require_unlocked()?;
+    direct.list(&db, mode).await
+}
+
+#[tauri::command]
+pub async fn direct_pause(
+    app: AppHandle,
+    db: State<'_, Db>,
+    direct: State<'_, DirectEngine>,
+    settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    id: i64,
+) -> Result<DirectTransfer, IpcError> {
+    lock.require_unlocked()?;
+    direct
+        .pause(Some(&app), &db, &settings.get().await?, id)
+        .await
+}
+
+#[tauri::command]
+pub async fn direct_resume(
+    app: AppHandle,
+    db: State<'_, Db>,
+    direct: State<'_, DirectEngine>,
+    settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    id: i64,
+) -> Result<DirectTransfer, IpcError> {
+    lock.require_unlocked()?;
+    direct
+        .resume(Some(&app), &db, &settings.get().await?, id)
+        .await
+}
+
+#[tauri::command]
+pub async fn direct_move_first(
+    app: AppHandle,
+    db: State<'_, Db>,
+    direct: State<'_, DirectEngine>,
+    engine: State<'_, TorrentEngine>,
+    settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    id: i64,
+) -> Result<DirectTransfer, IpcError> {
+    lock.require_unlocked()?;
+    let mode = direct.mode(&db, id).await?;
+    let current = keep_hand_order(&settings, &engine, &[mode]).await?;
+    direct.move_first(Some(&app), &db, &current, id).await
+}
+
+#[tauri::command]
+pub async fn direct_remove(
+    app: AppHandle,
+    db: State<'_, Db>,
+    direct: State<'_, DirectEngine>,
+    settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    id: i64,
+    delete_file: bool,
+) -> Result<OkTrue, IpcError> {
+    lock.require_unlocked()?;
+    direct
+        .remove(Some(&app), &db, &settings.get().await?, id, delete_file)
+        .await?;
+    Ok(OkTrue { ok: true })
 }
 
 #[tauri::command]

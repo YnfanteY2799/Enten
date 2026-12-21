@@ -36,6 +36,8 @@ pub struct Settings {
     #[serde(default)]
     pub storage: Storage,
     #[serde(default)]
+    pub direct_sources: DirectSources,
+    #[serde(default)]
     pub desktop: Desktop,
     #[serde(default)]
     pub player: Map<String, Value>,
@@ -91,6 +93,9 @@ pub struct Settings {
     /// F83–F86 — searchMode, checkEvery, timeout, rate, etc. Untyped until the gear sheet lands.
     #[serde(default)]
     pub sources: Map<String, Value>,
+    /// RC-19 interface prefs: `undoSeconds` (F170). Only the UI reads them.
+    #[serde(default)]
+    pub ui: Map<String, Value>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -207,6 +212,87 @@ pub struct Downloads {
     pub stalled_after_min: u32,
     #[serde(default)]
     pub stalled_action: StalledAction,
+    /// Splits the Downloads list by series (F166). Only the UI reads it.
+    #[serde(default = "default_true")]
+    pub group_by_series: bool,
+    /// Boost what's next (F166): the earliest episode or chapter of each series gets its slot first.
+    #[serde(default = "default_true")]
+    pub auto_priority_next: bool,
+    /// The order waiting downloads start in, per mode (F82).
+    #[serde(default)]
+    pub queue_order: QueueOrders,
+    /// DHT and local peer discovery (F82). Off finds peers through trackers only.
+    #[serde(default = "default_true")]
+    pub dht: bool,
+    /// Peers one torrent connects to at most (F82), 10–500. librqbit's `peer_limit`.
+    #[serde(default = "default_max_peers")]
+    pub max_peers: u32,
+    /// The detail sheet offers a speed limit for one download (F82). Only the UI reads it.
+    #[serde(default = "default_true")]
+    pub per_transfer_limits: bool,
+}
+
+fn default_max_peers() -> u32 {
+    80
+}
+
+/// How the waiting part of the line is sorted (F82).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum QueueOrder {
+    /// The user's own order ("Mine"): where they dragged things, or where they were added.
+    #[default]
+    Manual,
+    /// Last added first.
+    Newest,
+    /// Least to download first.
+    Smallest,
+}
+
+/// One queue order per mode. A plain `"newest"` (the schema's first form) sets both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueOrders {
+    pub anime: QueueOrder,
+    pub manga: QueueOrder,
+}
+
+impl QueueOrders {
+    pub fn of(self, mode: Mode) -> QueueOrder {
+        match mode {
+            Mode::Anime => self.anime,
+            Mode::Manga => self.manga,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for QueueOrders {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Each {
+            #[serde(default)]
+            anime: QueueOrder,
+            #[serde(default)]
+            manga: QueueOrder,
+        }
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Raw {
+            Both(QueueOrder),
+            Each(Each),
+        }
+        Ok(match Raw::deserialize(deserializer)? {
+            Raw::Both(order) => Self {
+                anime: order,
+                manga: order,
+            },
+            Raw::Each(each) => Self {
+                anime: each.anime,
+                manga: each.manga,
+            },
+        })
+    }
 }
 
 fn default_stalled_after() -> u32 {
@@ -429,6 +515,35 @@ impl Storage {
     }
 }
 
+/// Files that come straight from a host (F64). The other `directSources` keys arrive with the sources that need them.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectSources {
+    /// Files at once, next to the torrents.
+    #[serde(default = "default_direct_parallel")]
+    pub max_parallel: usize,
+    /// Files at once from one host. Most of them only allow one.
+    #[serde(default = "default_direct_per_host")]
+    pub per_host: usize,
+}
+
+fn default_direct_parallel() -> usize {
+    2
+}
+
+fn default_direct_per_host() -> usize {
+    1
+}
+
+impl Default for DirectSources {
+    fn default() -> Self {
+        Self {
+            max_parallel: default_direct_parallel(),
+            per_host: default_direct_per_host(),
+        }
+    }
+}
+
 /// F97 / F98 / F105 / F107 — tray, when-done, autostart, global shortcuts (M06c).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -513,6 +628,78 @@ impl Settings {
             .and_then(|v| v.as_bool())
             .unwrap_or(true)
     }
+
+    /// `notifications.onDownloadFinished` — default on (F82): a system notification when a download is ready.
+    pub fn notify_on_finish(&self) -> bool {
+        self.notifications
+            .get("onDownloadFinished")
+            .and_then(Value::as_bool)
+            .unwrap_or(true)
+    }
+
+    /// The `bandwidth` keys the engine acts on. A key with the wrong type falls back to its default alone.
+    pub fn bandwidth_rules(&self) -> BandwidthRules {
+        let get = |key: &str| self.bandwidth.get(key);
+        let defaults = BandwidthRules::default();
+        BandwidthRules {
+            gaming_mode: get("gamingMode")
+                .and_then(Value::as_bool)
+                .unwrap_or(defaults.gaming_mode),
+            gaming_action: get("gamingAction")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or(defaults.gaming_action),
+            gaming_limit_kbps: get("gamingLimitKbps")
+                .and_then(Value::as_u64)
+                .map(|kbps| kbps.clamp(GAMING_LIMIT_KBPS.0, GAMING_LIMIT_KBPS.1))
+                .unwrap_or(defaults.gaming_limit_kbps),
+            idle_only: get("idleOnly")
+                .and_then(Value::as_bool)
+                .unwrap_or(defaults.idle_only),
+            idle_after_min: get("idleAfterMin")
+                .and_then(Value::as_u64)
+                .map(|min| min.clamp(1, 60))
+                .unwrap_or(defaults.idle_after_min),
+        }
+    }
+}
+
+/// Range of `bandwidth.gamingLimitKbps`, as in `settings.schema.json`.
+const GAMING_LIMIT_KBPS: (u64, u64) = (32, 100_000);
+
+/// The F82 switches on the Downloads page that the engine obeys.
+///
+/// Trap: `bandwidth` stays an untyped map in `Settings` (the weekly grid, the override and the F29 presets live
+/// there too), so these are read from it rather than deserialized with the rest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BandwidthRules {
+    /// The plain Gaming mode switch (not the automatic `onGame` of F29).
+    pub gaming_mode: bool,
+    pub gaming_action: GamingAction,
+    /// KiB/s for downloads and uploads while Gaming mode slows them.
+    pub gaming_limit_kbps: u64,
+    /// Transfers run only after `idle_after_min` minutes without keyboard or mouse input.
+    pub idle_only: bool,
+    pub idle_after_min: u64,
+}
+
+impl Default for BandwidthRules {
+    fn default() -> Self {
+        Self {
+            gaming_mode: false,
+            gaming_action: GamingAction::Limit,
+            gaming_limit_kbps: 1024,
+            idle_only: false,
+            idle_after_min: 5,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum GamingAction {
+    /// Slow downloads and uploads to `gamingLimitKbps`.
+    Limit,
+    Pause,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -669,6 +856,7 @@ fn defaults(folders: &Folders) -> Value {
         "network": {},
         "power": {},
         "storage": {},
+        "directSources": {},
         "desktop": {},
         "player": {},
         "reader": {},
@@ -709,6 +897,9 @@ fn parse(value: Value) -> Result<Settings, IpcError> {
     }
     settings.storage.reserve_gb = Storage::clamp_reserve(settings.storage.reserve_gb);
     settings.downloads.stalled_after_min = settings.downloads.stalled_after_min.clamp(5, 720);
+    settings.downloads.max_peers = settings.downloads.max_peers.clamp(10, 500);
+    settings.direct_sources.max_parallel = settings.direct_sources.max_parallel.clamp(1, 8);
+    settings.direct_sources.per_host = settings.direct_sources.per_host.clamp(1, 4);
     settings.power.throttle_pct = settings.power.throttle_pct.clamp(5, 90);
     Ok(settings)
 }
@@ -779,5 +970,74 @@ fn io(e: std::io::Error) -> IpcError {
         code: "settings_io".into(),
         message: e.to_string(),
         details: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bandwidth_rules_read_each_key_alone_and_clamp() {
+        let folders = Folders {
+            anime: "a".into(),
+            manga: "m".into(),
+        };
+        let mut settings: Settings = serde_json::from_value(defaults(&folders)).unwrap();
+        assert_eq!(settings.bandwidth_rules(), BandwidthRules::default());
+        settings.bandwidth = serde_json::json!({
+            "gamingMode": true,
+            "gamingAction": "nonsense",
+            "gamingLimitKbps": 5,
+            "idleOnly": true,
+            "idleAfterMin": 500,
+            "override": null
+        })
+        .as_object()
+        .unwrap()
+        .clone();
+        let rules = settings.bandwidth_rules();
+        assert!(rules.gaming_mode && rules.idle_only);
+        assert_eq!(rules.gaming_action, GamingAction::Limit);
+        assert_eq!(rules.gaming_limit_kbps, 32);
+        assert_eq!(rules.idle_after_min, 60);
+    }
+
+    #[test]
+    fn connection_keys_default_on_and_peers_clamp() {
+        let folders = Folders {
+            anime: "a".into(),
+            manga: "m".into(),
+        };
+        let settings = parse(defaults(&folders)).unwrap();
+        assert!(settings.downloads.dht && settings.downloads.per_transfer_limits);
+        assert_eq!(settings.downloads.max_peers, 80);
+        assert!(settings.notify_on_finish());
+
+        let mut value = defaults(&folders);
+        value["downloads"]["maxPeers"] = serde_json::json!(5000);
+        value["notifications"] = serde_json::json!({ "onDownloadFinished": false });
+        let settings = parse(value).unwrap();
+        assert_eq!(settings.downloads.max_peers, 500);
+        assert!(!settings.notify_on_finish());
+    }
+
+    #[test]
+    fn queue_order_reads_one_value_or_one_per_mode() {
+        let both: QueueOrders = serde_json::from_value(serde_json::json!("smallest")).unwrap();
+        assert_eq!(both.of(Mode::Manga), QueueOrder::Smallest);
+        let each: QueueOrders =
+            serde_json::from_value(serde_json::json!({ "anime": "newest" })).unwrap();
+        assert_eq!(
+            (each.of(Mode::Anime), each.of(Mode::Manga)),
+            (QueueOrder::Newest, QueueOrder::Manual)
+        );
+        assert!(
+            serde_json::from_value::<QueueOrders>(serde_json::json!({ "film": "newest" })).is_err()
+        );
+        assert_eq!(
+            serde_json::to_value(each).unwrap(),
+            serde_json::json!({ "anime": "newest", "manga": "manual" })
+        );
     }
 }

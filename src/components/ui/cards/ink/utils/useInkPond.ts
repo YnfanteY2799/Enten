@@ -41,6 +41,8 @@ type InkPondInput = {
 	seed: number;
 	width: number;
 	height: number;
+	/** How far the pond starts below the card's top. The cursor arrives in card pixels. */
+	top: number;
 	clock: MotionValue<number>;
 	/** On screen, tab visible, motion allowed. Jumps only start while this is true. */
 	moving: boolean;
@@ -120,10 +122,10 @@ function createPond(school: ReadonlyArray<KoiSpec>, seed: number, w: number, h: 
  *
  * @example
  * ```ts
- * const { koi, jump } = useInkPond({ school, seed, width, height, clock, moving, every: 35_000, trigger, lure });
+ * const { koi, jump } = useInkPond({ school, seed, width, height, top: 0, clock, moving, every: 35_000, trigger, lure });
  * ```
  */
-export default function useInkPond({ school, seed, width, height, clock, moving, every, trigger, lure }: InkPondInput): {
+export default function useInkPond({ school, seed, width, height, top, clock, moving, every, trigger, lure }: InkPondInput): {
 	koi: Array<PondKoi>;
 	jump: JumpView | null;
 } {
@@ -154,7 +156,7 @@ export default function useInkPond({ school, seed, width, height, clock, moving,
 		// A held clock jumps straight to its pose, and a reset pond starts over: neither is a step to simulate.
 		if (dt <= 0 || dt > 0.25 || width === 0) return;
 		const { koi } = pond;
-		pond.pond.lure = lure.current;
+		pond.pond.lure = lure.current === null ? null : { x: lure.current.x, y: lure.current.y - top };
 		const sims = koi.map((k) => k.sim);
 		const jumping = koi.findIndex((k) => k.sim.jump !== null);
 		if (interval !== null && nextJumpAt.current === null) nextJumpAt.current = t + interval;

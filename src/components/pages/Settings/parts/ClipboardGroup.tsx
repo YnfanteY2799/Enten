@@ -8,7 +8,7 @@ import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
 import type { ReactNode } from "react";
 
 /**
- * Settings → General → Clipboard magnets (F106). Off by default; nothing is stored.
+ * Settings → General → Adding downloads: clipboard magnets (F106, off by default; nothing is stored) and drop anywhere (F171).
  *
  * @example
  * ```tsx
@@ -32,13 +32,20 @@ export default function ClipboardGroup(): ReactNode {
 
 	return (
 		<>
-			<SettingGroupTitle>{t("settings.general.group.clipboard")}</SettingGroupTitle>
+			<SettingGroupTitle>{t("settings.general.group.intake")}</SettingGroupTitle>
 			<SwitchRow
 				title={t("settings.general.clipboard")}
 				hint={t("settings.general.clipboardHint")}
 				disabled={!ready}
 				checked={intake.clipboard}
 				onChange={onToggle}
+			/>
+			<SwitchRow
+				title={t("settings.general.dropAnywhere")}
+				hint={t("settings.general.dropAnywhereHint")}
+				disabled={!ready}
+				checked={intake.dropAnywhere}
+				onChange={(next): void => patch({ dropAnywhere: next })}
 			/>
 		</>
 	);

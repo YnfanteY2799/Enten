@@ -11,6 +11,9 @@ export type StalledAction = "offer" | "auto" | "off";
 export type PowerAction = "none" | "throttle" | "pause";
 export type ProxyKind = "none" | "socks5" | "http";
 
+/** The order waiting downloads start in (F82). `manual` is the user's own order, shown as "Mine". */
+export type QueueOrder = "manual" | "newest" | "smallest";
+
 export type DownloadsPrefs = {
 	seedRatio: number;
 	seedHours: number;
@@ -27,7 +30,25 @@ export type DownloadsPrefs = {
 	maxActive: number;
 	stalledAfterMin: number;
 	stalledAction: StalledAction;
+	/** Split the Downloads list by series (F166). */
+	groupBySeries: boolean;
+	/** Boost what's next (F166): the earliest episode or chapter of each series goes first. */
+	autoPriorityNext: boolean;
+	/** Per mode. A move by hand switches that mode back to `manual` (the backend does it with the move). */
+	queueOrder: { anime: QueueOrder; manga: QueueOrder };
+	/** Incoming port. `null` lets the system pick a free one each time the session opens. */
+	port: number | null;
+	upnp: boolean;
+	/** DHT and local peer discovery (F82). */
+	dht: boolean;
+	/** Peers per torrent, 10–500. */
+	maxPeers: number;
+	/** The detail sheet offers a speed limit for one download (F82). */
+	perTransferLimits: boolean;
 };
+
+/** Files that come straight from a host (F64). */
+export type DirectPrefs = { maxParallel: number; perHost: number };
 
 export type StoragePrefs = { reserveGb: number; preflight: boolean; alertBelowGb: number; pauseWhenLow: boolean };
 
@@ -61,11 +82,17 @@ export type DesktopPrefs = {
 export type MediaControlsPrefs = { enabled: boolean; showTitles: boolean };
 
 /** F82 / F29 bandwidth door. Stored as an untyped Map on the Rust side until the weekly grid lands. */
+/** What Gaming mode does while it is on (F82): slow transfers to `gamingLimitKbps`, or pause them. */
+export type GamingAction = "limit" | "pause";
+
 export type BandwidthPrefs = {
 	override: { kind: "hour" | "tomorrow"; until: number } | null;
 	scheduleEnabled: boolean;
 	idleAfterMin: number;
 	idleOnly: boolean;
+	gamingMode: boolean;
+	gamingAction: GamingAction;
+	gamingLimitKbps: number;
 };
 
 export type FoldersPrefs = {
@@ -73,34 +100,45 @@ export type FoldersPrefs = {
 	manga: string;
 };
 
-export type IntakePrefs = { clipboard: boolean };
+export type IntakePrefs = { clipboard: boolean; dropAnywhere: boolean };
+
+/** Only the key the Downloads sheet edits; the rest of `notifications` (ntfy, inbox) stays the backend's. */
+export type NotificationsPrefs = { onDownloadFinished: boolean };
 
 export type PrivacyPrefs = { hide18: boolean; blurIncognito: boolean };
 
-type SliceMap = {
+/** RC-19 interface prefs. `undoSeconds` is how long an undo toast waits (F170). */
+export type UiPrefs = { undoSeconds: 5 | 8 | 15 };
+
+export type SliceMap = {
+	ui: UiPrefs;
 	intake: IntakePrefs;
 	safety: SafetyPrefs;
 	security: PrivacyPrefs;
 	power: PowerPrefs;
 	storage: StoragePrefs;
+	directSources: DirectPrefs;
 	downloads: DownloadsPrefs;
 	desktop: DesktopPrefs;
 	bandwidth: BandwidthPrefs;
 	folders: FoldersPrefs;
+	notifications: NotificationsPrefs;
 	"player.mediaControls": MediaControlsPrefs;
 	"network.proxy": ProxyPrefs;
 	"network.blocklists": BlocklistsPrefs;
 };
 
-type SliceKey = keyof SliceMap;
+export type SliceKey = keyof SliceMap;
 
 /** Mirrors `settings.rs` defaults so the pane renders sensibly before (or without) the backend. */
 const SLICE_DEFAULTS: SliceMap = {
-	intake: { clipboard: false },
+	ui: { undoSeconds: 8 },
+	intake: { clipboard: false, dropAnywhere: true },
 	safety: { level: "balanced", scanEnabled: true },
 	security: { hide18: true, blurIncognito: true },
 	"network.proxy": { kind: "none", host: "", port: 1080, username: null, peers: true, trackers: true, sources: true, remoteDns: true, failClosed: true },
 	power: { onBattery: "throttle", onMetered: "pause", throttlePct: 30, resumeOnPower: true },
+	directSources: { maxParallel: 2, perHost: 1 },
 	storage: { reserveGb: 15, preflight: true, alertBelowGb: 10, pauseWhenLow: true },
 	desktop: {
 		tray: true,
@@ -114,8 +152,9 @@ const SLICE_DEFAULTS: SliceMap = {
 	},
 	"player.mediaControls": { enabled: true, showTitles: true },
 	"network.blocklists": { enabled: true },
-	bandwidth: { scheduleEnabled: true, idleOnly: false, idleAfterMin: 5, override: null },
+	bandwidth: { scheduleEnabled: true, idleOnly: false, idleAfterMin: 5, override: null, gamingMode: false, gamingAction: "limit", gamingLimitKbps: 1024 },
 	folders: { anime: "", manga: "" },
+	notifications: { onDownloadFinished: true },
 	downloads: {
 		seedRatio: 1,
 		seedHours: 48,
@@ -131,6 +170,14 @@ const SLICE_DEFAULTS: SliceMap = {
 		maxActive: 3,
 		stalledAfterMin: 30,
 		stalledAction: "offer",
+		groupBySeries: true,
+		autoPriorityNext: true,
+		queueOrder: { anime: "manual", manga: "manual" },
+		port: null,
+		upnp: true,
+		dht: true,
+		maxPeers: 80,
+		perTransferLimits: true,
 	},
 };
 
@@ -178,6 +225,43 @@ async function loadSettings(): Promise<void> {
 		if (raw && typeof raw === "object") values = withWrite(values, { path, next: raw });
 	}
 	useSettingsStore.setState({ values: writes.reduce(withWrite, values), ready: true });
+}
+
+/**
+ * Re-reads settings the backend changed on its own, such as the queue order a move by hand switches to Mine.
+ *
+ * @example
+ * ```ts
+ * await torrentReorder(ids);
+ * void refreshSettings();
+ * ```
+ */
+export function refreshSettings(): Promise<void> {
+	return loadSettings();
+}
+
+/**
+ * A slice as the app has it now, outside React (defaults until the first load).
+ *
+ * @example
+ * ```ts
+ * const seconds = currentSlice("ui").undoSeconds;
+ * ```
+ */
+export function currentSlice<K extends SliceKey>(path: K): SliceMap[K] {
+	return useSettingsStore.getState().values[path];
+}
+
+/**
+ * Patches a slice outside React, such as an Undo that runs after the control that made the change is gone.
+ *
+ * @example
+ * ```ts
+ * saveSlice("downloads", { limitDownKbps: null });
+ * ```
+ */
+export function saveSlice<K extends SliceKey>(path: K, next: Partial<SliceMap[K]>): void {
+	patchSlice(path, next);
 }
 
 function patchSlice(path: SliceKey, next: object): void {

@@ -1,138 +1,173 @@
-import { canPause, canResume, formatEtaSecs, formatSpeedBps, liveState, progressOf } from "../utils/index.ts";
-import SafetyBadgeChip from "@/components/ui/safety/SafetyBadgeChip.tsx";
-import { PauseIcon, PlayIcon, TrashIcon } from "@phosphor-icons/react";
-import Button from "@/components/ui/animated/form/button/index.tsx";
-import { formatSizeBytes } from "@/utils/functions/helpers.ts";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { cn } from "@/utils/functions/helpers.ts";
+import { formatSpeedBps, isHeld, liveState, progressOf } from "../utils/index.ts";
+import { RowContextMenu, RowMenuButton } from "./RowMenu.tsx";
+import { cn, formatSizeBytes } from "@/utils/functions/helpers.ts";
+import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
+import { CheckCircleIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import DitherProgress from "./DitherProgress.tsx";
+import { rowCopy } from "../utils/rowCopy.ts";
+import RowActions from "./RowActions.tsx";
+import SeriesTile from "./SeriesTile.tsx";
+import RowChips from "./RowChips.tsx";
 
-import type { Torrent, TorrentStats } from "@/api/Torrents/index.ts";
+import type { Torrent, TorrentState, TorrentStats } from "@/api/Torrents/index.ts";
+import type { RowCommands } from "../utils/useRowCommands.ts";
+import { fullTitle, type ReleaseName } from "../utils/queueOrder.ts";
+import type { InkMotion } from "../utils/ditherLine.ts";
+import type { IntlState } from "@/utils/i18n/types.ts";
 import type { SafetyBadge } from "@/types/common.ts";
 import type { ReactNode } from "react";
 
 type DownloadsRowProps = {
 	torrent: Torrent;
 	stats: TorrentStats | undefined;
+	/** `undefined` while the release name is being read. */
+	name: ReleaseName | undefined;
+	badge: SafetyBadge;
+	/** Torrents that start before this one, while it is queued. */
+	ahead: number | undefined;
+	/** Under a series heading: the name is already there, so the row is a short one with a low picture. */
+	inSeries: boolean;
 	selected: boolean;
 	busy: boolean;
-	badge: SafetyBadge;
-	onSelect: () => void;
-	onOpen: () => void;
-	onPause: () => void;
-	onResume: () => void;
-	onRemove: () => void;
+	/** Drag handle, for a row that can move. */
+	handle?: ReactNode;
+	commands: RowCommands;
 };
 
-function sentenceFor(state: ReturnType<typeof liveState>, pct: number, eta: string | null, t: ReturnType<typeof useT>): string {
-	switch (state) {
-		case "downloading":
-		case "metadata":
-		case "scanning":
-			return eta ? t("downloads.row.arrivingEta", { eta }) : t("downloads.row.arriving");
-		case "paused":
-			return t("downloads.row.resting", { pct });
-		case "queued":
-			return t("downloads.row.waiting");
-		case "seeding":
-			return t("downloads.row.sharing");
-		case "completed":
-			return t("downloads.row.done");
-		case "error":
-			return t("downloads.row.error");
-		default: {
-			const _exhaustive: never = state;
-			return _exhaustive;
-		}
-	}
+const INK_MOTION: Partial<Record<TorrentState, InkMotion>> = { downloading: "flow", metadata: "scan", scanning: "scan" };
+
+function statsLine(torrent: Torrent, state: TorrentState, stats: TorrentStats | undefined, t: IntlState["t"]): Array<string> {
+	const { total, done, fraction } = progressOf(torrent, stats);
+	const size = formatSizeBytes(total);
+	const peers = t("downloads.row.peers", { count: stats?.peers ?? 0 });
+	const amount = fraction > 0 && fraction < 1 ? t("downloads.row.ofTotal", { done: formatSizeBytes(done), total: size }) : size;
+
+	if (state === "metadata") return [peers];
+	if (state === "downloading") return [amount, formatSpeedBps(stats?.downloadBps ?? 0), peers];
+	if (state === "seeding") return [size, peers];
+	// The engine's own words, after the sentence that says what they mean.
+	if (state === "error" && torrent.error) return [size, torrent.error.replace(/^safety:\s*/, "").replace(/_/g, " ")];
+	return [amount];
+}
+
+/** The line of ink, while not all of it is here. A queued one that has nothing yet gets none. */
+function RowInk({ torrent, stats, state, label }: { torrent: Torrent; stats: TorrentStats | undefined; state: TorrentState; label: string }): ReactNode {
+	// Constants
+	const { fraction } = progressOf(torrent, stats);
+	const motion = INK_MOTION[state] ?? "still";
+	const isShown = motion === "scan" || (fraction < 1 && !isHeld(torrent, state) && (motion === "flow" || fraction > 0));
+
+	if (!isShown) return null;
+
+	return (
+		<DitherProgress
+			label={label}
+			motion={motion}
+			rows={motion === "still" ? 5 : 8}
+			fraction={state === "metadata" ? null : fraction}
+			className={cn("my-0.5", motion === "still" ? "text-muted-foreground" : "text-primary")}
+		/>
+	);
+}
+
+/** The end of a row: one number to look at, and what it means. */
+function RowFigure({ figure, status, state }: { figure: string | null; status: string; state: TorrentState }): ReactNode {
+	// Constants
+	const Glyph = state === "completed" ? CheckCircleIcon : state === "error" ? WarningCircleIcon : null;
+
+	return (
+		// One width for every state, so the lines of ink end at the same place and can be compared.
+		<div className="flex w-32 shrink-0 flex-col items-end gap-1 text-end tabular-nums @max-[36rem]:w-auto @max-[36rem]:min-w-12">
+			{figure !== null && (
+				<span
+					className={cn(
+						"font-heading text-[23px] leading-none font-bold tracking-tight",
+						state === "seeding" && "text-[17px] text-emerald-700 dark:text-emerald-400",
+						(state === "queued" || state === "paused") && "text-foreground/55",
+					)}
+				>
+					{state === "seeding" && <span aria-hidden>↑ </span>}
+					{figure}
+				</span>
+			)}
+			{Glyph && (
+				<Glyph aria-hidden weight="fill" className={cn("size-5.5", state === "completed" ? "text-emerald-700 dark:text-emerald-400" : "text-destructive")} />
+			)}
+			<span className="text-[12.5px] leading-tight font-medium text-foreground/70 @max-[36rem]:sr-only">{status}</span>
+		</div>
+	);
 }
 
 /**
- * One queue row: sentence, ink bar, muted stats, pause/resume/remove.
+ * One download: what it is, what is happening in one sentence, and a line of dithered ink while it is not all here.
+ *
+ * Trap: the title button covers the whole row with its `::after`, so anything else that takes a click needs `relative z-10`.
  *
  * @example
  * ```tsx
- * <DownloadsRow torrent={t} stats={s} selected={false} … />
+ * <DownloadsRow torrent={row} stats={stats} name={{ series: "Dandadan", unit: "E19" }} badge="clean" ahead={undefined} commands={commands} … />
  * ```
  */
 export default function DownloadsRow(props: DownloadsRowProps): ReactNode {
 	// Props
-	const { torrent, stats, selected, busy, badge, onSelect, onOpen, onPause, onResume, onRemove } = props;
+	const { torrent, stats, name, badge, ahead, inSeries, selected, busy, handle, commands } = props;
 
 	// Hooks
-	const t = useT();
+	const { t, locale } = useIntl();
 
 	// Constants
+	const { id } = torrent;
 	const state = liveState(torrent, stats);
-	const { fraction, done, total } = progressOf(torrent, stats);
-	const pct = Math.round(fraction * 100);
-	const eta = formatEtaSecs(stats?.etaSecs);
-	const sentence = sentenceFor(state, pct, eta, t);
-	const speed = state === "downloading" || state === "seeding" ? (stats?.downloadBps ?? 0) : 0;
-	const peers = stats?.peers ?? 0;
-	const showPause = canPause(state);
-	const showResume = canResume(state);
+	const fullName = fullTitle(name, torrent.name);
+	const { sentence, figure, status } = rowCopy({ torrent, stats, ahead, locale, t });
+	// In a series the waiting rows are one line of text and nothing else, so twelve episodes still fit on the screen.
+	const hasStats = !inSeries || INK_MOTION[state] !== undefined || state === "seeding" || state === "error";
 
 	return (
-		<li
-			className={cn("flex flex-col gap-2 border-b border-border/50 py-3.5 last:border-b-0", selected && "rounded-2xl bg-primary/5 px-3 ring-1 ring-primary/25")}
-		>
-			<button type="button" className="flex w-full flex-col gap-2 text-left" onClick={onSelect} onDoubleClick={onOpen}>
-				<div className="flex flex-wrap items-center gap-2">
-					<p className="min-w-0 flex-1 truncate text-[14.5px] font-medium text-foreground">{torrent.name}</p>
-					{badge !== "unchecked" && <SafetyBadgeChip badge={badge} />}
-				</div>
-				<p className="text-[13.5px] text-foreground/90">{sentence}</p>
-				<div className="h-1.5 overflow-hidden rounded-full bg-muted">
-					<div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
-				</div>
-				<p className="text-[12.5px] text-muted-foreground tabular-nums">
-					{pct}%
-					<span aria-hidden className="mx-1.5 text-border">
-						·
-					</span>
-					{formatSizeBytes(done)} / {formatSizeBytes(total)}
-					{(state === "downloading" || state === "seeding") && (
-						<>
-							<span aria-hidden className="mx-1.5 text-border">
-								·
-							</span>
-							{formatSpeedBps(speed)}
-							<span aria-hidden className="mx-1.5 text-border">
-								·
-							</span>
-							{t("downloads.row.peers", { count: peers })}
-						</>
+		<RowContextMenu
+			torrent={torrent}
+			state={state}
+			ahead={ahead}
+			commands={commands}
+			row={
+				<div
+					data-state={state}
+					data-selected={selected || undefined}
+					className={cn(
+						"group/row relative flex items-center gap-4 rounded-2xl px-2.5 transition-colors hover:bg-foreground/3 data-popup-open:bg-foreground/5",
+						"has-[[data-row-open]:focus-visible]:outline-2 has-[[data-row-open]:focus-visible]:-outline-offset-2 has-[[data-row-open]:focus-visible]:outline-ring",
+						inSeries ? "min-h-14 py-2.5" : "py-3.5",
+						selected && "bg-primary/6 hover:bg-primary/8",
 					)}
-				</p>
-			</button>
-			<div className="flex flex-wrap items-center gap-2">
-				{showPause && (
-					<Button type="button" size="sm" variant="secondary" disabled={busy} className="h-8 rounded-full px-3" onClick={onPause}>
-						<PauseIcon weight="bold" className="size-3.5" />
-						{t("downloads.row.pause")}
-					</Button>
-				)}
-				{showResume && (
-					<Button type="button" size="sm" variant="secondary" disabled={busy} className="h-8 rounded-full px-3" onClick={onResume}>
-						<PlayIcon weight="bold" className="size-3.5" />
-						{t("downloads.row.resume")}
-					</Button>
-				)}
-				<Button type="button" size="sm" variant="ghost" disabled={busy} className="h-8 rounded-full px-3" onClick={onOpen}>
-					{t("downloads.row.details")}
-				</Button>
-				<Button
-					type="button"
-					size="sm"
-					variant="ghost"
-					disabled={busy}
-					className="h-8 rounded-full px-3 text-destructive hover:text-destructive"
-					onClick={onRemove}
-				>
-					<TrashIcon weight="bold" className="size-3.5" />
-					{t("downloads.row.remove")}
-				</Button>
+				/>
+			}
+		>
+			{/* In the margin, so the pictures of all rows stand in one column whether they can move or not. */}
+			{handle && <span className="absolute inset-y-0 -left-2 grid w-5 place-items-center">{handle}</span>}
+			<SeriesTile id={`torrent-${id}`} size={inSeries ? "wide" : "md"} />
+			<div className="flex min-w-0 flex-1 flex-col gap-1.5">
+				<div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+					<button
+						type="button"
+						data-row-open
+						title={torrent.name}
+						onClick={(): void => commands.open(id)}
+						onFocus={(): void => commands.select(id)}
+						className="max-w-full min-w-0 truncate text-left font-heading text-[17.5px] leading-snug font-bold tracking-tight text-foreground outline-none after:absolute after:inset-0 after:rounded-2xl"
+					>
+						{inSeries ? (name?.unit ?? torrent.name) : fullName}
+					</button>
+					<RowChips torrent={torrent} badge={badge} upNext={ahead === 0} />
+					{inSeries && <p className="min-w-0 truncate text-[13px] text-foreground/75">{sentence}</p>}
+				</div>
+				{!inSeries && <p className="text-[13.5px] leading-snug text-foreground/85">{sentence}</p>}
+				<RowInk torrent={torrent} stats={stats} state={state} label={fullName} />
+				{hasStats && <p className="text-[12.5px] leading-snug text-muted-foreground tabular-nums">{statsLine(torrent, state, stats, t).join(" · ")}</p>}
 			</div>
-		</li>
+			<RowFigure figure={figure} status={status} state={state} />
+			<RowActions torrent={torrent} state={state} name={fullName} busy={busy} commands={commands}>
+				<RowMenuButton torrent={torrent} state={state} name={fullName} ahead={ahead} busy={busy} commands={commands} />
+			</RowActions>
+		</RowContextMenu>
 	);
 }

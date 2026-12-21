@@ -1,18 +1,18 @@
-import { torrentAdd, torrentInspect, type Torrent } from "@/api/Torrents/index.ts";
+import { directAdd, directInspect } from "@/api/Direct/index.ts";
+import { torrentAdd, torrentInspect } from "@/api/Torrents/index.ts";
 import { safetyEvaluate, type SafetyReport } from "@/api/Safety/index.ts";
 
 import type { Mode } from "@/types/common.ts";
 
-export type TorrentSource = { magnet?: string; torrentPath?: string };
+/** Where a download comes from. `url` is a plain file on a host, the other two are torrents. */
+export type TorrentSource = { magnet?: string; torrentPath?: string; url?: string };
 
 /** An inspected torrent that Safety wants the user to confirm (or that it blocked). */
 export type PendingTorrent = TorrentSource & { name: string; report: SafetyReport };
 
 function needsConfirm(report: SafetyReport): boolean {
 	return (
-		report.blocked ||
-		report.warnings.length > 0 ||
-		report.files.some((file) => !file.selected || file.decision === "deselect" || file.decision === "block")
+		report.blocked || report.warnings.length > 0 || report.files.some((file) => !file.selected || file.decision === "deselect" || file.decision === "block")
 	);
 }
 
@@ -20,13 +20,26 @@ function selectedFileIndexes(report: SafetyReport): Array<number> {
 	return report.files.filter((file) => file.selected && file.decision !== "block").map((file) => file.index);
 }
 
-/** Add a torrent whose report the user has accepted. */
-export function addInspectedTorrent({ magnet, torrentPath, report }: PendingTorrent): Promise<Torrent> {
-	return torrentAdd({ magnet, torrentPath, fileIndexes: selectedFileIndexes(report) });
+/** Add a torrent, or a file, whose report the user has accepted. */
+export async function addInspectedTorrent({ magnet, torrentPath, url, report }: PendingTorrent): Promise<void> {
+	if (url === undefined) await torrentAdd({ magnet, torrentPath, fileIndexes: selectedFileIndexes(report) });
+	else await directAdd(url, report.mode);
+}
+
+/** A link is one file. When Safety leaves that one out there is nothing left to add, so the whole link is blocked. */
+async function inspectUrl(url: string, mode: Mode): Promise<{ name: string; report: SafetyReport }> {
+	const metadata = await directInspect(url, mode);
+	const report = await safetyEvaluate(metadata, mode);
+	return { name: metadata.name, report: { ...report, blocked: report.blocked || report.files.every((file) => !file.selected) } };
+}
+
+async function inspectTorrent(source: TorrentSource, mode: Mode): Promise<{ name: string; report: SafetyReport }> {
+	const metadata = await torrentInspect(source);
+	return { name: metadata.name, report: await safetyEvaluate(metadata, mode) };
 }
 
 /**
- * The one way to add a torrent from the UI: inspect, run Safety, then add it when the report is clean.
+ * The one way to add a download from the UI: inspect, run Safety, then add it when the report is clean.
  *
  * @returns `null` when the torrent was added, or the pending torrent to show in `GetConfirmDialog`.
  * On confirm, pass it to {@link addInspectedTorrent}.
@@ -38,10 +51,9 @@ export function addInspectedTorrent({ magnet, torrentPath, report }: PendingTorr
  * ```
  */
 export async function startTorrentAdd(source: TorrentSource, mode: Mode, onReport?: (report: SafetyReport) => void): Promise<PendingTorrent | null> {
-	const metadata = await torrentInspect(source);
-	const report = await safetyEvaluate(metadata, mode);
+	const { name, report } = source.url === undefined ? await inspectTorrent(source, mode) : await inspectUrl(source.url, mode);
 	onReport?.(report);
-	const inspected: PendingTorrent = { ...source, name: metadata.name, report };
+	const inspected: PendingTorrent = { ...source, name, report };
 	if (needsConfirm(report)) return inspected;
 	await addInspectedTorrent(inspected);
 	return null;

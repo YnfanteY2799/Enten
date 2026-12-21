@@ -3,11 +3,12 @@ import { GearSixIcon, MagnifyingGlassIcon, ShareNetworkIcon } from "@phosphor-ic
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { pathForId } from "@/utils/functions/helpers.ts";
 import Input from "@/components/ui/animated/form/input/index.tsx";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import EmptyNote from "@/components/ui/EmptyNote.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { Reorder } from "motion/react";
+import { Reorder } from "motion/react-m";
 import { useNavigate } from "react-router";
+import useDropOrder from "@/utils/hooks/useDropOrder.ts";
 import ShareListDialog from "./ShareListDialog.tsx";
 import SourceRow from "./SourceRow.tsx";
 import LegalNote from "@/components/ui/LegalNote.tsx";
@@ -57,10 +58,6 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 		onSourcesChanged,
 	} = props;
 
-	// Refs
-	const draggingRef = useRef<boolean>(false);
-	const pendingOrderRef = useRef<Array<string> | null>(null);
-
 	// State
 	const [query, setQuery] = useState<string>("");
 	const [sort, setSort] = useState<InstalledSort>("order");
@@ -69,8 +66,6 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 	const [selected, setSelected] = useState<Set<string>>(new Set());
 	const [shareOpen, setShareOpen] = useState<boolean>(false);
 	const [shareEpoch, setShareEpoch] = useState<number>(0);
-	/** Live drag order; `null` means follow server `orderIds`. */
-	const [dragOrder, setDragOrder] = useState<Array<string> | null>(null);
 
 	// Hooks
 	const t = useT();
@@ -83,17 +78,13 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 	const sourceById = useMemo(() => new Map(sources.map((source) => [source.id, source])), [sources]);
 	const lookCount = useMemo(() => sources.filter((source) => source.enabled && (source.health === "failing" || source.health === "slow")).length, [sources]);
 	const selectedIds = useMemo(() => [...selected], [selected]);
-	const orderedIds = dragOrder ?? orderIds;
+
+	// Order
+	const order = useDropOrder({ orderIds, onReorder });
 
 	// Constants
 	const reorderEnabled = !selectMode && sort === "order" && filter === "all" && query.trim() === "";
-	const listIds = reorderEnabled ? orderedIds : rows.map((source) => source.id);
-
-	// Effects
-	useEffect(() => {
-		if (draggingRef.current) return;
-		setDragOrder(null);
-	}, [orderIds]);
+	const listIds = reorderEnabled ? order.ids : rows.map((source) => source.id);
 
 	// Functions
 	function filterLabel(id: InstalledFilter): string {
@@ -121,10 +112,8 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 	}
 
 	function toggleSelectMode(): void {
-		setSelectMode((on) => {
-			if (on) setSelected(new Set());
-			return !on;
-		});
+		if (selectMode) clearSelection();
+		setSelectMode(!selectMode);
 	}
 
 	function toggleId(id: string, next: boolean): void {
@@ -142,24 +131,6 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 
 	function clearSelection(): void {
 		setSelected(new Set());
-	}
-
-	function handleLiveReorder(next: Array<string>): void {
-		setDragOrder(next);
-		pendingOrderRef.current = next;
-	}
-
-	function handleDragStart(): void {
-		draggingRef.current = true;
-	}
-
-	function handleDragEnd(): void {
-		draggingRef.current = false;
-		const next = pendingOrderRef.current;
-		pendingOrderRef.current = null;
-		if (!next || next.length === 0) return;
-		const same = next.length === orderIds.length && next.every((id, i) => id === orderIds[i]);
-		if (!same) onReorder(next);
 	}
 
 	function renderRow(id: string): ReactNode {
@@ -186,8 +157,8 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 				busy={busyId === source.id || checkingIds.includes(source.id)}
 				onEnabledChange={(enabled: boolean): void => onEnabledChange(source.id, enabled)}
 				canMoveDown={reorderEnabled && displayIndex >= 0 && displayIndex < listIds.length - 1}
-				onDragStart={handleDragStart}
-				onDragEnd={handleDragEnd}
+				onDragStart={(): void => order.onDragStart(source.id)}
+				onDragEnd={order.onDragEnd}
 			/>
 		);
 	}
@@ -207,13 +178,7 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 					/>
 				</div>
 				<div className="flex flex-wrap items-center gap-2">
-					<Button
-						type="button"
-						variant={selectMode ? "default" : "outline"}
-						size="sm"
-						className="h-10 rounded-full px-3.5"
-						onClick={toggleSelectMode}
-					>
+					<Button type="button" variant={selectMode ? "default" : "outline"} size="sm" className="h-10 rounded-full px-3.5" onClick={toggleSelectMode}>
 						{selectMode ? t("sources.bulk.cancel") : t("sources.installed.select")}
 					</Button>
 					<Button
@@ -285,8 +250,8 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 			{listIds.length === 0 ? (
 				<EmptyNote>{t("sources.installed.noMatch", { count: sources.length })}</EmptyNote>
 			) : reorderEnabled ? (
-				<Reorder.Group axis="y" values={orderedIds} onReorder={handleLiveReorder} className="mt-1 list-none p-0">
-					{orderedIds.map((id) => renderRow(id))}
+				<Reorder.Group axis="y" values={listIds} className="mt-1 list-none p-0" {...order.groupProps}>
+					{listIds.map((id) => renderRow(id))}
 				</Reorder.Group>
 			) : (
 				<ul className="mt-1">{listIds.map((id) => renderRow(id))}</ul>

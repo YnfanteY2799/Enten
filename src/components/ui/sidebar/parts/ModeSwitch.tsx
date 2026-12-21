@@ -1,11 +1,10 @@
 import { MODE_BLOB, MODE_BTN, MODE_GOO, MODE_TRACK, tapProp } from "../utils/chrome.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
-import { useCallback, useId, useSyncExternalStore, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { BookOpenTextIcon, TelevisionSimpleIcon } from "@phosphor-icons/react";
-import { useOptionalCollapseMotion } from "../utils/useCollapseMotion.ts";
+import { useCompact, useCompactFade } from "../utils/useCollapseMotion.ts";
 import Tooltip from "@/components/ui/animated/overlay/tooltip/index.tsx";
-import { COLLAPSED_WIDTH, EXPANDED_WIDTH } from "../utils/collapse.ts";
-import { DURATION, EASE_IN_OUT } from "../utils/motion.ts";
+import { DURATION, EASE_OUT_STRONG } from "../utils/motion.ts";
 import { m, useReducedMotion } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
 import GooFilter from "./GooFilter.tsx";
@@ -22,17 +21,13 @@ type ModeSwitchProps = {
 
 const SLOTS: ReadonlyArray<Mode> = ["anime", "manga"];
 
-/** Same cut-off as "progress < 0.45", read from the width itself. */
-const COMPACT_BELOW_WIDTH = COLLAPSED_WIDTH + (EXPANDED_WIDTH - COLLAPSED_WIDTH) * 0.45;
-
 /**
  * Anime / manga mode switch. The ink blob morphs with a goo trail;
  * reduced motion jumps instantly.
  *
+ * The blob answers the click at once; `mode` itself follows later, once the ink tide covers the page.
+ *
  * Trap: the goo filter is applied only to the blob layer, never the labels.
- * It listens to the width, not `progress`: `progress` is a `useTransform` that
- * `MainAppProvider` re-computes while rendering, and a subscriber on it gets
- * notified mid-render ("Cannot update a component while rendering a different one").
  *
  * @example
  * ```tsx
@@ -43,30 +38,29 @@ export default function ModeSwitch({ mode, onModeChange, compact = false, classN
 	// Hooks
 	const uid = useId();
 	const reduce = Boolean(useReducedMotion());
-	const collapse = useOptionalCollapseMotion();
+	const compactNow = useCompact(compact);
+	const fade = useCompactFade();
 
-	// Memoized Functions
-	const subscribeCompact = useCallback((notify: () => void): (() => void) => (collapse ? collapse.width.on("change", notify) : (): void => {}), [collapse]);
-
-	const readCompact = useCallback((): boolean => (collapse ? collapse.width.get() < COMPACT_BELOW_WIDTH : compact), [collapse, compact]);
-
-	// Dependant Hooks
-	const compactNow = useSyncExternalStore(subscribeCompact, readCompact);
+	// State
+	/** What was clicked, and the mode it was clicked in; void as soon as the real mode changes. */
+	const [picked, setPicked] = useState<{ to: Mode; during: Mode } | null>(null);
 
 	// Constants
+	const shown = picked !== null && picked.during === mode ? picked.to : mode;
 	const filterId = `enten-goo-mode-${uid.replace(/:/g, "")}`;
-	const manga = mode === "manga";
+	const manga = shown === "manga";
 	const blob = compactNow ? { x: 0, y: manga ? "100%" : "0%" } : { x: manga ? "100%" : "0%", y: 0 };
-	const tween = reduce ? { duration: 0 } : { duration: DURATION.goo, ease: EASE_IN_OUT };
-	const lagTween = reduce ? { duration: 0 } : { duration: DURATION.gooLag, ease: EASE_IN_OUT };
+	const tween = reduce ? { duration: 0 } : { duration: DURATION.goo, ease: EASE_OUT_STRONG };
+	const lagTween = reduce ? { duration: 0 } : { duration: DURATION.gooLag, ease: EASE_OUT_STRONG };
 
 	return (
-		<div
+		<m.div
 			role="radiogroup"
 			aria-label="Mode"
 			data-mode={mode}
+			style={{ opacity: fade }}
 			data-compact={compactNow ? "" : undefined}
-			className={cn("group/mode relative w-full", compactNow && "w-10 shrink-0", className)}
+			className={cn("group/mode relative w-full", compactNow && "ml-1.5 w-10 shrink-0", className)}
 		>
 			{!reduce && <GooFilter id={filterId} blur={compactNow ? 5 : 6} />}
 			<div className={MODE_TRACK}>
@@ -75,7 +69,7 @@ export default function ModeSwitch({ mode, onModeChange, compact = false, classN
 					<m.span className={MODE_BLOB} initial={false} animate={blob} transition={tween} />
 				</div>
 				{SLOTS.map((slot: Mode) => {
-					const on = mode === slot;
+					const on = shown === slot;
 					const label = slot === "anime" ? "Anime" : "Manga";
 					return (
 						<Tooltip.Trigger
@@ -89,7 +83,10 @@ export default function ModeSwitch({ mode, onModeChange, compact = false, classN
 									aria-checked={on}
 									aria-label={label}
 									whileTap={tapProp(reduce)}
-									onClick={(): void => onModeChange(slot)}
+									onClick={(): void => {
+										setPicked({ to: slot, during: mode });
+										onModeChange(slot);
+									}}
 									className={cn(MODE_BTN, FOCUS_RING, on && "text-primary-foreground")}
 								>
 									{compactNow ? (
@@ -110,6 +107,6 @@ export default function ModeSwitch({ mode, onModeChange, compact = false, classN
 					);
 				})}
 			</div>
-		</div>
+		</m.div>
 	);
 }

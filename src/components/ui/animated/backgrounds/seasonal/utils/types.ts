@@ -1,11 +1,17 @@
+import type { EntenPalette } from "@/utils/consts/palettes.ts";
+
 export type CalendarSceneId = "halloween" | "autumn" | "christmas" | "shogatsu" | "winter" | "spring" | "summer" | "tanabata";
 
-export type UserSceneId = "jazz" | "jazz-night" | "tokyo" | "tokyo-jazz" | "tokyo-night" | "tokyo-jazz-night";
+/** One scene per app palette, under the palette's own id. */
+export type UserSceneId = EntenPalette;
 
 export type SceneId = CalendarSceneId | UserSceneId;
 
-/** Controlled scene preference. `"auto"` follows the calendar (festivals over seasons). */
-export type ScenePreference = "auto" | SceneId | "off";
+/**
+ * Controlled scene preference. `"auto"` shows the app palette's scene, with festivals on their dates;
+ * `"theme"` shows the palette's scene all year.
+ */
+export type ScenePreference = "auto" | "theme" | SceneId | "off";
 
 export type Hemisphere = "north" | "south";
 
@@ -34,6 +40,8 @@ export type SceneContext = {
 	pointer: ScenePointer;
 	/** Global wind, px/s, already eased. */
 	wind: number;
+	/** The passing gust, -1 to 1 (right is positive); 0 between gusts. Already part of `wind`. */
+	gust: number;
 	/** Decimal local hour (0–24). Overridable for demos. */
 	hour: number;
 	/** Seasonal weather driving city rain. */

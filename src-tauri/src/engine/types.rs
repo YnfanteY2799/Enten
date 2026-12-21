@@ -87,6 +87,91 @@ pub struct TorrentMetadata {
     pub files: Vec<MetaFile>,
 }
 
+/// Who goes first (F82). Matches the `torrents.priority` CHECK in migration 0009.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TransferPriority {
+    High,
+    #[default]
+    Normal,
+    Low,
+}
+
+impl TransferPriority {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            TransferPriority::High => "high",
+            TransferPriority::Normal => "normal",
+            TransferPriority::Low => "low",
+        }
+    }
+
+    pub fn parse(s: &str) -> Result<Self, IpcError> {
+        match s {
+            "high" => Ok(TransferPriority::High),
+            "normal" => Ok(TransferPriority::Normal),
+            "low" => Ok(TransferPriority::Low),
+            other => Err(IpcError::new("db", format!("bad priority `{other}`"))),
+        }
+    }
+}
+
+/// How long one finished transfer keeps sharing (F82).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SeedUntil {
+    /// The goal in Settings.
+    #[default]
+    Default,
+    Ratio1,
+    Ratio2,
+    Hours48,
+    Never,
+}
+
+/// When a seed stops. A limit of 0 never stops it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SeedGoal {
+    pub ratio: f64,
+    pub hours: f64,
+}
+
+impl SeedUntil {
+    /// `None` is the goal in Settings. The same two numbers are in `torrents.seed_ratio` and `seed_hours`.
+    pub fn goal(self) -> Option<SeedGoal> {
+        let goal = |ratio, hours| Some(SeedGoal { ratio, hours });
+        match self {
+            SeedUntil::Default => None,
+            SeedUntil::Ratio1 => goal(1.0, 0.0),
+            SeedUntil::Ratio2 => goal(2.0, 0.0),
+            SeedUntil::Hours48 => goal(0.0, 48.0),
+            SeedUntil::Never => goal(0.0, 0.0),
+        }
+    }
+
+    pub fn from_goal(goal: Option<SeedGoal>) -> Self {
+        [
+            SeedUntil::Ratio1,
+            SeedUntil::Ratio2,
+            SeedUntil::Hours48,
+            SeedUntil::Never,
+        ]
+        .into_iter()
+        .find(|until| until.goal() == goal)
+        .unwrap_or_default()
+    }
+}
+
+/// What the user can set for one transfer (F82).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TransferOptions {
+    /// Download limit in KiB/s, under the global one. `None` is no limit of its own.
+    pub limit_kbps: Option<u32>,
+    pub priority: TransferPriority,
+    pub seed_until: SeedUntil,
+}
+
 /// A persisted torrent plus its files, as returned by the torrent commands.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -102,7 +187,65 @@ pub struct Torrent {
     pub error: Option<String>,
     pub added_at: i64,
     pub completed_at: Option<i64>,
+    pub options: TransferOptions,
+    /// What's next of its series, with more of that series behind it (F166).
+    pub boosted: bool,
     pub files: Vec<MetaFile>,
+}
+
+/// What the detail sheet shows beyond [`Torrent`] and its stats. Asked for once a second while the sheet is open.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TorrentDetails {
+    /// The magnet it was added with, or one made from its infohash.
+    pub magnet: String,
+    /// Where its files can be opened. `None` until they passed the Safety Check.
+    pub folder: Option<String>,
+    /// `None` while the torrent is not in the session, or its files are still being checked.
+    pub pieces: Option<PieceMap>,
+    pub peers: Vec<PeerInfo>,
+    pub trackers: Vec<String>,
+    /// Nodes the DHT knows. `None` when it is off, or the torrent is private and may not use it.
+    pub dht_nodes: Option<u32>,
+    pub private: bool,
+}
+
+/// Which parts are on disk. Long torrents are folded: one cell then stands for several pieces.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PieceMap {
+    pub total: u32,
+    pub have: u32,
+    pub piece_bytes: u32,
+    pub pieces_per_cell: u32,
+    /// How much of each cell is here, in percent.
+    pub cells: Vec<u8>,
+    pub files: Vec<PieceFile>,
+}
+
+/// The pieces of one file. Neighbours can share a piece.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PieceFile {
+    pub index: u32,
+    pub first_piece: u32,
+    /// One past the last.
+    pub end_piece: u32,
+    /// Bytes from the start of the file with no gap: what a player could already read.
+    pub ready_bytes: i64,
+}
+
+/// A connected peer. The totals count from when it connected.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PeerInfo {
+    pub address: String,
+    /// The program it runs, once it said so.
+    pub client: Option<String>,
+    pub down_bytes: i64,
+    pub up_bytes: i64,
+    /// It connected to us, not we to it.
+    pub incoming: bool,
 }
 
 /// One row of the 1 Hz `enten:torrent-stats` event.
@@ -159,5 +302,7 @@ pub struct BackendStats {
     pub peers: u32,
     pub seeds: u32,
     pub finished: bool,
+    /// Its files are still being read back from disk, so `progress_bytes` says how far that is.
+    pub checking: bool,
     pub file_progress: Vec<i64>,
 }

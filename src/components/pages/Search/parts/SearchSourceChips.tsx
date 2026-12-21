@@ -27,14 +27,15 @@ export default function SearchSourceChips({ sources, selected, onChange }: Searc
 	if (enabled.length === 0) return null;
 
 	const allOn = selected.length === 0;
+	const selectedIds = new Set(selected);
 
 	return (
-		<div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t("search.sources.label")}>
+		<fieldset className="m-0 flex min-w-0 flex-wrap items-center gap-1.5 border-0 p-0" aria-label={t("search.sources.label")}>
 			<button type="button" className={chipClass(allOn)} onClick={(): void => onChange([])}>
 				{t("search.sources.all")}
 			</button>
 			{enabled.map((source) => {
-				const active = selected.includes(source.id);
+				const active = selectedIds.has(source.id);
 				return (
 					<button
 						key={source.id}
@@ -57,7 +58,7 @@ export default function SearchSourceChips({ sources, selected, onChange }: Searc
 					</button>
 				);
 			})}
-		</div>
+		</fieldset>
 	);
 }
 

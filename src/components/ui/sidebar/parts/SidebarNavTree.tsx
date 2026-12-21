@@ -12,7 +12,7 @@ type SidebarNavTreeProps = {
 	reduce: boolean;
 };
 
-const DRAW = { duration: 0.32, ease: EASE_OUT_STRONG } as const;
+const DRAW = { duration: 0.26, ease: EASE_OUT_STRONG } as const;
 const INSTANT = { duration: 0 } as const;
 
 /**
@@ -49,7 +49,7 @@ export default function SidebarNavTree({ ids, activeIndex, reduce }: SidebarNavT
 					initial={from}
 					animate={{ pathLength: 1 }}
 					className={i === activeIndex ? "text-primary/55" : undefined}
-					transition={reduce ? INSTANT : { ...DRAW, delay: DRAW.duration * 0.5 + i * 0.03 }}
+					transition={reduce ? INSTANT : { ...DRAW, delay: 0.08 + i * 0.03 }}
 				/>
 			))}
 		</svg>

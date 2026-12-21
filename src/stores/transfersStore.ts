@@ -1,4 +1,5 @@
-import { torrentList, type Torrent, type TorrentStats } from "@/api/Torrents/index.ts";
+import { directList, type DirectStats, type DirectTransfer } from "@/api/Direct/index.ts";
+import { torrentList, type Torrent, type TorrentEvent, type TorrentStats } from "@/api/Torrents/index.ts";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
@@ -8,14 +9,48 @@ import type { Transfer } from "@/types/common.ts";
 /** Row of the 1 Hz `enten:torrent-stats` event (`TorrentStats`). */
 export type EngineStats = TorrentStats;
 
+/** The speed of everything together, once per stats event. */
+export type ThroughputSample = { at: number; downloadBps: number; uploadBps: number; peers: number };
+
 type TransfersState = {
 	torrents: Array<Torrent>;
 	stats: Record<number, EngineStats>;
+	/** Files that come straight from a host. Their ids are their own: file 3 is not torrent 3. */
+	direct: Array<DirectTransfer>;
+	directStats: Record<number, DirectStats>;
+	/** The last minute and a bit of totals, oldest first. Kept here so a page that opens late still has its past. */
+	throughput: ReadonlyArray<ThroughputSample>;
 };
 
 const BYTES_PER_MB = 1024 * 1024;
 
-export const useTransfersStore = create<TransfersState>(() => ({ torrents: [], stats: {} }));
+export const useTransfersStore = create<TransfersState>(() => ({ torrents: [], stats: {}, direct: [], directStats: {}, throughput: [] }));
+
+/** A minute on the chart, plus slack for what slides off its left edge. */
+const THROUGHPUT_KEEP_MS = 66_000;
+
+/** Torrents report once a second. After this long without a word, none is running. */
+const TORRENTS_QUIET_MS = 1_500;
+
+/**
+ * Adds one event's totals to the history and drops what is too old to show.
+ *
+ * Why from the event and not from `stats`: a row can leave that map between two events, when it stops.
+ */
+function pushThroughput(history: ReadonlyArray<ThroughputSample>, items: ReadonlyArray<EngineStats>, directBps: number): Array<ThroughputSample> {
+	const at = Date.now();
+	const total: ThroughputSample = { at, downloadBps: directBps, uploadBps: 0, peers: 0 };
+	for (const item of items) {
+		if (item.state === "downloading") total.downloadBps += item.downloadBps;
+		if (item.state === "downloading" || item.state === "seeding") total.uploadBps += item.uploadBps;
+		total.peers += item.peers;
+	}
+	return [...history.filter((sample) => at - sample.at < THROUGHPUT_KEEP_MS), total];
+}
+
+function speedOf(stats: Record<number, DirectStats>): number {
+	return Object.values(stats).reduce((sum, item) => sum + item.downloadBps, 0);
+}
 
 function sizeLabel(done: number, total: number | null): string {
 	if (total === null || total <= 0) return "Resolving";
@@ -23,8 +58,8 @@ function sizeLabel(done: number, total: number | null): string {
 }
 
 /**
- * Engine rows as the sidebar's `Transfer` list. Only queued, downloading and paused torrents are kept:
- * metadata, seeding, scanning, completed and failed ones are not transfers in flight.
+ * Engine rows as the sidebar's `Transfer` list. Only queued, downloading and paused ones are kept:
+ * seeding, scanning, completed and failed ones are not transfers in flight.
  */
 export function toTransfers(torrents: ReadonlyArray<Torrent>, stats: Record<number, EngineStats>): Array<Transfer> {
 	const out: Array<Transfer> = [];
@@ -42,6 +77,27 @@ export function toTransfers(torrents: ReadonlyArray<Torrent>, stats: Record<numb
 			pct: Math.round(Math.min(100, Math.max(0, pct))),
 			speed: state === "downloading" && live ? live.downloadBps / BYTES_PER_MB : 0,
 			state: state === "downloading" ? "downloading" : state === "paused" ? "paused" : "queued",
+		});
+	}
+	return out;
+}
+
+/** The same for files that come straight from a host. */
+export function directTransfers(direct: ReadonlyArray<DirectTransfer>, stats: Record<number, DirectStats>): Array<Transfer> {
+	const out: Array<Transfer> = [];
+	for (const { id, name, state, sizeBytes, doneBytes } of direct) {
+		if (state !== "downloading" && state !== "queued" && state !== "paused") continue;
+		const live = stats[id];
+		const total = live?.totalBytes ?? sizeBytes;
+		const done = live?.doneBytes ?? doneBytes;
+		out.push({
+			state,
+			title: name,
+			// Torrents count from 1 too.
+			id: `direct-${id}`,
+			pct: total ? Math.round(Math.min(1, done / total) * 100) : 0,
+			speed: state === "downloading" && live ? live.downloadBps / BYTES_PER_MB : 0,
+			label: state === "queued" ? "Queued" : sizeLabel(done, total),
 		});
 	}
 	return out;
@@ -65,6 +121,8 @@ let started = false;
 export function startTransfersSync(): void {
 	if (started || !isTauriRuntime()) return;
 	started = true;
+	/** When the torrents last reported. */
+	let torrentsAt = 0;
 
 	async function refresh(): Promise<void> {
 		try {
@@ -74,18 +132,40 @@ export function startTransfersSync(): void {
 		}
 	}
 
-	void listen("enten:torrent-event", () => void refresh());
+	void listen<TorrentEvent>("enten:torrent-event", ({ payload: { id, torrent } }) => {
+		// Its last stats still say "downloading". The row itself knows better now.
+		if (torrent.state !== "downloading" && torrent.state !== "seeding") useTransfersStore.setState(({ stats: { [id]: _stopped, ...stats } }) => ({ stats }));
+		void refresh();
+	});
+	async function refreshDirect(): Promise<void> {
+		try {
+			useTransfersStore.setState({ direct: (await directList()).transfers });
+		} catch {
+			/* engine not ready: keep the last list */
+		}
+	}
+
+	void listen("enten:direct-event", () => void refreshDirect());
 	void listen<{ locked: boolean }>("enten:lock-changed", (event) => {
 		if (!event.payload.locked) {
 			// Stats were frozen while locked; drop them so stale speeds do not linger until the next tick.
-			useTransfersStore.setState({ stats: {} });
+			useTransfersStore.setState({ stats: {}, directStats: {} });
 			void refresh();
+			void refreshDirect();
 		}
 	});
 	void listen<{ items: Array<EngineStats> }>("enten:torrent-stats", (event) => {
-		const stats = { ...useTransfersStore.getState().stats };
-		for (const item of event.payload.items) stats[item.id] = item;
-		useTransfersStore.setState({ stats });
+		// The engine reports everything that runs, every time. What is missing has stopped.
+		const stats = Object.fromEntries(event.payload.items.map((item) => [item.id, item]));
+		torrentsAt = Date.now();
+		useTransfersStore.setState((state) => ({ stats, throughput: pushThroughput(state.throughput, event.payload.items, speedOf(state.directStats)) }));
+	});
+	void listen<{ items: Array<DirectStats> }>("enten:direct-stats", ({ payload: { items } }) => {
+		const directStats = Object.fromEntries(items.map((item) => [item.id, item]));
+		// One sample a second is enough. While torrents run, their event adds it, with these speeds in it.
+		const alone = Date.now() - torrentsAt > TORRENTS_QUIET_MS;
+		useTransfersStore.setState((state) => (alone ? { directStats, throughput: pushThroughput(state.throughput, [], speedOf(directStats)) } : { directStats }));
 	});
 	void refresh();
+	void refreshDirect();
 }

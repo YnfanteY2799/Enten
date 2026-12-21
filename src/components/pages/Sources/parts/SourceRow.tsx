@@ -3,7 +3,8 @@ import { sourceMonogram, sourceSparkBars, sourceTone, type SourceTone } from "..
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import Checkbox from "@/components/ui/animated/form/checkbox/index.tsx";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
-import { Reorder, useDragControls } from "motion/react";
+import { Reorder } from "motion/react-m";
+import { useDragControls } from "motion/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import SourceMonogram from "./SourceMonogram.tsx";
 import Chip from "@/components/ui/Chip.tsx";

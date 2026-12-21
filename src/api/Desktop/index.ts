@@ -51,3 +51,8 @@ export type MediaKey = "play" | "pause" | "next" | "previous" | "stop";
 export function mediaSessionUpdate(update: MediaSessionUpdate | null): Promise<{ ok: true }> {
 	return invoke("media_session_update", { update });
 }
+
+/** Saves a file dropped on the window and returns its path (F171). The bytes go as the raw request body. */
+export function dropFile(file: File): Promise<string> {
+	return file.arrayBuffer().then((bytes) => invoke<string>("drop_file", bytes, { headers: { "x-file-name": encodeURIComponent(file.name) } }));
+}

@@ -5,7 +5,9 @@
 //! `add` runs Safety Check before anything is downloaded.
 
 mod blocklist;
+mod boost;
 mod check;
+mod direct;
 mod disk;
 mod guard;
 mod intake;
@@ -35,13 +37,17 @@ use crate::db::Db;
 use crate::error::IpcError;
 use crate::lock::library_events_allowed;
 use crate::safety::{self, ReleaseHints, SafetyReport};
-use crate::settings::{Downloads, Mode, Safety, SafetyLevel, Settings, SettingsStore, Storage};
+use crate::settings::{
+    Downloads, Mode, QueueOrders, Safety, SafetyLevel, Settings, SettingsStore, Storage,
+};
 
+use self::boost::{LineRow, Plan};
 use self::live::LiveBackend;
 use self::persist::SessionSlot;
 use self::types::{AddSource, BackendStats};
 
 pub use self::blocklist::{Blocklist, BlocklistStats, BlocklistStore};
+pub use self::direct::{DirectEngine, DirectList, DirectTransfer};
 pub use self::disk::DiskStatus;
 pub use self::guard::{GuardStatus, NetInterface};
 pub use self::intake::IntakeItem;
@@ -52,7 +58,9 @@ pub use self::qb::{
     resolve_backup as qb_resolve_backup, scan as qb_scan_backup,
 };
 pub use self::stalled::StalledOffer;
-pub use self::types::{MetaFile, Torrent, TorrentMetadata, TorrentState, TorrentStats};
+pub use self::types::{
+    MetaFile, Torrent, TorrentDetails, TorrentMetadata, TorrentState, TorrentStats, TransferOptions,
+};
 
 /// Fallback when settings cannot be read inside the stats loop.
 const DEFAULT_MAX_ACTIVE: u32 = 3;
@@ -159,6 +167,25 @@ impl Backend {
         }
     }
 
+    async fn set_limit(&self, infohash: &str, kbps: Option<u32>) -> Result<(), IpcError> {
+        match self {
+            Backend::Live(b) => b.set_limit(infohash, kbps).await,
+            #[cfg(test)]
+            Backend::Mock(b) => {
+                b.set_limit(infohash, kbps);
+                Ok(())
+            }
+        }
+    }
+
+    fn details(&self, infohash: &str) -> TorrentDetails {
+        match self {
+            Backend::Live(b) => b.details(infohash),
+            #[cfg(test)]
+            Backend::Mock(_) => TorrentDetails::default(),
+        }
+    }
+
     fn stats(&self, infohash: &str) -> Option<BackendStats> {
         match self {
             Backend::Live(b) => b.stats(infohash),
@@ -257,6 +284,15 @@ impl Backend {
         }
     }
 
+    /// Waits until the download limit has room for this many bytes.
+    async fn take_download(&self, bytes: usize) {
+        match self {
+            Backend::Live(b) => b.take_download(bytes).await,
+            #[cfg(test)]
+            Backend::Mock(_) => {}
+        }
+    }
+
     fn set_rate_limits(&self, downloads: &Downloads) {
         match self {
             Backend::Live(b) => b.set_rate_limits(downloads),
@@ -299,6 +335,10 @@ pub struct TorrentEngine {
     session_paused_all: Arc<AtomicBool>,
     /// Bytes a seed had already uploaded when the user resumed it. `seedRatio` counts from there.
     seed_base: Arc<parking_lot::Mutex<HashMap<i64, i64>>>,
+    /// `downloads.autoPriorityNext`, kept here so every queue decision can read it.
+    boost: Arc<AtomicBool>,
+    /// `downloads.queueOrder`, for the same reason.
+    queue_order: Arc<parking_lot::Mutex<QueueOrders>>,
     /// Inbound peer arrivals over the last hour. One lock: the baseline and the window move together.
     inbound: Arc<parking_lot::Mutex<InboundWindow>>,
 }
@@ -333,6 +373,8 @@ impl TorrentEngine {
             session_paused_all: Arc::new(AtomicBool::new(false)),
             stalled: Arc::new(Mutex::new(stalled::StalledBook::default())),
             seed_base: Arc::new(parking_lot::Mutex::new(HashMap::new())),
+            boost: Arc::new(AtomicBool::new(settings.downloads.auto_priority_next)),
+            queue_order: Arc::new(parking_lot::Mutex::new(settings.downloads.queue_order)),
             inbound: Arc::new(parking_lot::Mutex::new(InboundWindow::default())),
         })
     }
@@ -352,6 +394,12 @@ impl TorrentEngine {
         }
         // A new session counts uploads from 0 again.
         self.seed_base.lock().clear();
+        // It also forgot the speed limits of single transfers.
+        for (hash, kbps) in persist::limits(db).await? {
+            if let Err(e) = self.backend.set_limit(&hash, Some(kbps)).await {
+                tracing::warn!(infohash = %hash, error = %e.message, "limiting a torrent failed");
+            }
+        }
         // Read the session first: `add` writes the row before the session gets the torrent, so
         // every torrent in this list already has its row in the next one.
         let live = self.backend.infohashes();
@@ -480,7 +528,9 @@ impl TorrentEngine {
                 } else {
                     self.backend.resume(infohash).await?;
                 }
-                Ok(row)
+                // The newcomer can change what's next of its series.
+                self.promote_locked(app, db, max_active).await?;
+                persist::get(db, id).await
             }
             TorrentState::Paused => {
                 self.backend.pause(infohash).await?;
@@ -496,7 +546,7 @@ impl TorrentEngine {
     }
 
     /// Pushes settings into the running session: rate limits immediately (scaled while the
-    /// power loop is throttling), a new session when the port, UPnP, bind interface, peer
+    /// power loop is throttling), a new session when the port, UPnP, DHT, peer limit, bind interface, peer
     /// proxy or blocklist changed, and the active-download cap by pausing the newest extras
     /// or starting queued ones.
     pub async fn apply_settings(
@@ -506,6 +556,9 @@ impl TorrentEngine {
         settings: &Settings,
     ) -> Result<(), IpcError> {
         let downloads = &settings.downloads;
+        self.boost
+            .store(downloads.auto_priority_next, Ordering::Relaxed);
+        self.set_queue_order(downloads.queue_order);
         let (proxy_url, merged) = net::session_inputs(&self.blocklists, settings).await?;
         let restarted = self
             .backend
@@ -734,6 +787,11 @@ impl TorrentEngine {
         }
     }
 
+    /// The download limit counts for everything that arrives: direct downloads take their share of it here.
+    pub(crate) async fn take_download(&self, bytes: usize) {
+        self.backend.take_download(bytes).await;
+    }
+
     /// True while metadata, the queue, a download, or a safety scan still has work.
     pub async fn queue_busy(&self, db: &Db) -> Result<bool, IpcError> {
         persist::has_busy_queue(db).await
@@ -924,6 +982,7 @@ impl TorrentEngine {
             persist::update_state(db, id, TorrentState::Queued, None).await?;
             persist::update_queue_pos(db, id, Some(pos)).await?;
         }
+        self.promote_locked(app, db, max_active).await?;
         let torrent = persist::get(db, id).await?;
         let kind = if torrent.state == TorrentState::Queued {
             "queued"
@@ -982,15 +1041,137 @@ impl TorrentEngine {
         Ok(())
     }
 
+    /// Takes a new queue order at once. The line follows it on the next settle.
+    pub fn set_queue_order(&self, orders: QueueOrders) {
+        *self.queue_order.lock() = orders;
+    }
+
+    /// The modes these torrents belong to.
+    pub async fn modes_of(&self, db: &Db, ids: &[i64]) -> Result<Vec<Mode>, IpcError> {
+        persist::modes_of(db, ids).await
+    }
+
+    /// Puts queued torrents in the order the user gave them. The ones that moved stay there:
+    /// neither boost nor a priority moves them again.
     pub async fn reorder(
         &self,
-        _app: Option<&AppHandle>,
+        app: Option<&AppHandle>,
         db: &Db,
+        max_active: u32,
         ids: Vec<i64>,
     ) -> Result<Vec<Torrent>, IpcError> {
         let _gate = self.gate.lock().await;
-        persist::set_queue_order(db, &ids).await?;
+        let before = self.line_locked(db, &[]).await?.1.line;
+        let given: HashSet<i64> = ids.iter().copied().collect();
+        let mut in_order = ids.into_iter().filter(|id| before.contains(id));
+        // The other mode waits in the same line. Its rows keep their places.
+        let after: Vec<i64> = before
+            .iter()
+            .map(|id| match given.contains(id) {
+                true => in_order.next().unwrap_or(*id),
+                false => *id,
+            })
+            .collect();
+        persist::set_queue_order(db, &after).await?;
+        persist::set_hand_placed(db, &boost::moved_by_hand(&before, &after)).await?;
+        self.promote_locked(app, db, max_active).await?;
         persist::list(db, None).await
+    }
+
+    /// Starts a queued or paused torrent right away. With every slot taken, the least wanted download
+    /// goes back to the front of the line.
+    pub async fn start_now(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        max_active: u32,
+        id: i64,
+    ) -> Result<Torrent, IpcError> {
+        {
+            let _gate = self.gate.lock().await;
+            let current = persist::get(db, id).await?;
+            let waits = matches!(current.state, TorrentState::Paused | TorrentState::Queued)
+                && current.completed_at.is_none();
+            if waits {
+                persist::set_hand_placed(db, &[id]).await?;
+            }
+            if waits
+                && !self.start_is_held(true).await
+                && persist::count_active(db).await? >= max_active
+            {
+                let (rows, _) = self.line_locked(db, &[]).await?;
+                if let Some(row) = boost::first_to_yield(&rows, self.boost.load(Ordering::Relaxed))
+                {
+                    self.yield_slot_locked(app, db, row.id, &row.infohash)
+                        .await?;
+                }
+            }
+        }
+        self.resume(app, db, max_active, id).await
+    }
+
+    /// Saves the options of one transfer and applies them: the limit at once, the priority to the line.
+    pub async fn set_options(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        max_active: u32,
+        id: i64,
+        options: TransferOptions,
+    ) -> Result<Torrent, IpcError> {
+        let options = TransferOptions {
+            limit_kbps: options.limit_kbps.filter(|kbps| *kbps > 0),
+            ..options
+        };
+        let _gate = self.gate.lock().await;
+        let current = persist::get(db, id).await?;
+        if options.limit_kbps != current.options.limit_kbps {
+            let before = self.backend.stats(&current.infohash);
+            self.backend
+                .set_limit(&current.infohash, options.limit_kbps)
+                .await?;
+            // The session counts uploads from 0 again. The seed goal still counts the ones before.
+            if let Some(stats) = before
+                && current.state == TorrentState::Seeding
+            {
+                *self.seed_base.lock().entry(id).or_default() -= stats.uploaded_bytes;
+            }
+        }
+        persist::set_options(db, id, options).await?;
+        self.promote_locked(app, db, max_active).await?;
+        let torrent = persist::get(db, id).await?;
+        self.emit_event(app, &torrent, "state");
+        Ok(torrent)
+    }
+
+    /// What to show for "Open the quarantine folder": its first entry, so the file manager opens inside it,
+    /// or the folder itself while nothing is waiting.
+    pub fn quarantine_folder(&self) -> PathBuf {
+        let root = disk::quarantine_root(&self.app_data);
+        disk::first_entry(&root).unwrap_or(root)
+    }
+
+    /// Pieces, peers and trackers for the detail sheet.
+    pub async fn details(&self, db: &Db, id: i64) -> Result<TorrentDetails, IpcError> {
+        let torrent = persist::get(db, id).await?;
+        let magnet = persist::magnet(db, id).await?.filter(|m| !m.is_empty());
+        let staged = disk::completed_root(&self.app_data).join(&torrent.infohash);
+        let saved = PathBuf::from(&torrent.save_path);
+        let quarantine = disk::quarantine_dir(&self.app_data, &torrent.infohash);
+        let folder = [staged, saved]
+            .into_iter()
+            .find(|dir| *dir != quarantine && dir.is_dir())
+            .filter(|_| torrent.completed_at.is_some())
+            .map(|dir| disk::first_entry(&dir).unwrap_or(dir));
+        Ok(TorrentDetails {
+            magnet: magnet.unwrap_or_else(|| {
+                let name: String =
+                    url::form_urlencoded::byte_serialize(torrent.name.as_bytes()).collect();
+                format!("magnet:?xt=urn:btih:{}&dn={name}", torrent.infohash)
+            }),
+            folder: folder.map(|dir| dir.to_string_lossy().into_owned()),
+            ..self.backend.details(&torrent.infohash)
+        })
     }
 
     pub async fn set_files(
@@ -1145,8 +1326,13 @@ impl TorrentEngine {
             ));
         };
         let already_completed = torrent.state == TorrentState::Completed;
+        let target = safety::ScanTarget {
+            infohash: &torrent.infohash,
+            torrent_id: Some(torrent.id),
+            files: &torrent.files,
+        };
         let (fail_reason, report) =
-            safety::scan_torrent_files(db, &torrent, &root, mode, safety_cfg).await?;
+            safety::scan_files(db, &target, &root, mode, safety_cfg).await?;
 
         if let Some(app) = app {
             let _ = app.emit("enten:safety-status", &report);
@@ -1185,6 +1371,7 @@ impl TorrentEngine {
                         "enten:download-completed",
                         json!({ "id": torrent.id, "unitIds": Vec::<i64>::new() }),
                     );
+                    crate::desktop::notify_finished(app, &torrent.name).await;
                 }
             }
             Some(reason) => {
@@ -1288,6 +1475,7 @@ impl TorrentEngine {
     ) -> Result<Torrent, IpcError> {
         // A guard- or power-held torrent is already paused in the backend.
         let held = self.forget_held(id).await;
+        self.save_progress(db, id, infohash).await?;
         if live && !held {
             self.pause_if_live(infohash).await?;
         }
@@ -1298,7 +1486,97 @@ impl TorrentEngine {
         Ok(torrent)
     }
 
-    /// Pauses the newest downloads until the active count fits `max_active`.
+    /// A row that stops has no stats of its own any more: from here on it shows this number.
+    async fn save_progress(&self, db: &Db, id: i64, infohash: &str) -> Result<(), IpcError> {
+        match self.backend.stats(infohash) {
+            Some(stats) if !stats.checking => {
+                persist::set_done_bytes(db, id, stats.progress_bytes).await
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Caller holds `gate`. Stops a download and puts it back at the front of the line.
+    async fn yield_slot_locked(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        id: i64,
+        infohash: &str,
+    ) -> Result<(), IpcError> {
+        self.save_progress(db, id, infohash).await?;
+        self.pause_if_live(infohash).await?;
+        let pos = persist::front_queue_pos(db).await?;
+        if let Err(e) = persist::update_state(db, id, TorrentState::Queued, None).await {
+            let _ = self.backend.resume(infohash).await;
+            return Err(e);
+        }
+        if let Err(e) = persist::update_queue_pos(db, id, Some(pos)).await {
+            let _ = persist::update_state(db, id, TorrentState::Downloading, None).await;
+            let _ = self.backend.resume(infohash).await;
+            return Err(e);
+        }
+        let torrent = persist::get(db, id).await?;
+        self.emit_event(app, &torrent, "queued");
+        Ok(())
+    }
+
+    /// Caller holds `gate`. Everything downloading or waiting, and where it should be.
+    /// `failed` are rows that could not start just now.
+    async fn line_locked(&self, db: &Db, failed: &[i64]) -> Result<(Vec<LineRow>, Plan), IpcError> {
+        let mut rows = persist::line_rows(db).await?;
+        for row in &mut rows {
+            row.can_start &= !failed.contains(&row.id);
+            if row.state == TorrentState::Downloading
+                && let Some(stats) = self.backend.stats(&row.infohash)
+                && !stats.checking
+                && stats.total_bytes > 0
+            {
+                row.fraction = stats.progress_bytes as f64 / stats.total_bytes as f64;
+            }
+        }
+        let plan = Plan::new(
+            &rows,
+            self.boost.load(Ordering::Relaxed),
+            *self.queue_order.lock(),
+        );
+        Ok((rows, plan))
+    }
+
+    /// Caller holds `gate`. Saves the order boost and priorities ask for, so the line the user sees is
+    /// the line that runs.
+    async fn settle_line_locked(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        failed: &[i64],
+    ) -> Result<Plan, IpcError> {
+        let (rows, plan) = self.line_locked(db, failed).await?;
+        let mut line: Vec<(Option<i64>, i64)> = rows
+            .iter()
+            .filter(|row| row.state == TorrentState::Queued)
+            .map(|row| (row.queue_pos, row.id))
+            .collect();
+        line.sort_unstable();
+        let moved = !line.iter().map(|(_, id)| id).eq(&plan.line);
+        if moved {
+            persist::set_queue_order(db, &plan.line).await?;
+        }
+        let changed = rows
+            .iter()
+            .find(|row| row.boosted != plan.boosted.contains(&row.id))
+            .map(|row| row.id);
+        if changed.is_some() {
+            let boosted: Vec<i64> = plan.boosted.iter().copied().collect();
+            persist::set_boosted(db, &boosted).await?;
+        }
+        if let Some(id) = changed.or(plan.line.first().copied().filter(|_| moved)) {
+            self.emit_event(app, &persist::get(db, id).await?, "queued");
+        }
+        Ok(plan)
+    }
+
+    /// Puts downloads back in line until the active count fits `max_active`: the least wanted first.
     /// Caller holds `gate`.
     async fn demote_locked(
         &self,
@@ -1310,26 +1588,17 @@ impl TorrentEngine {
             if persist::count_active(db).await? <= max_active {
                 return Ok(());
             }
-            let Some((id, infohash)) = persist::latest_downloading(db).await? else {
+            let (rows, _) = self.line_locked(db, &[]).await?;
+            let Some(row) = boost::first_to_yield(&rows, self.boost.load(Ordering::Relaxed)) else {
                 return Ok(());
             };
-            self.pause_if_live(&infohash).await?;
-            let pos = persist::next_queue_pos(db).await?;
-            if let Err(e) = persist::update_state(db, id, TorrentState::Queued, None).await {
-                let _ = self.backend.resume(&infohash).await;
-                return Err(e);
-            }
-            if let Err(e) = persist::update_queue_pos(db, id, Some(pos)).await {
-                let _ = persist::update_state(db, id, TorrentState::Downloading, None).await;
-                let _ = self.backend.resume(&infohash).await;
-                return Err(e);
-            }
-            let torrent = persist::get(db, id).await?;
-            self.emit_event(app, &torrent, "queued");
+            self.yield_slot_locked(app, db, row.id, &row.infohash)
+                .await?;
         }
     }
 
-    /// Promotes queued torrents into free download slots, lowest `queue_pos` first.
+    /// Puts the line in order, then starts queued torrents in the free download slots, front first.
+    /// What's next or high in priority also takes the slot of a download that is neither (F82, F166).
     /// Caller holds `gate` — this is the same lock `add` uses for the slot decision.
     /// A row the session cannot start stays queued and does not block the ones behind it.
     async fn promote_locked(
@@ -1339,13 +1608,21 @@ impl TorrentEngine {
         max_active: u32,
     ) -> Result<(), IpcError> {
         // No new starts while the VPN guard holds or the power loop has paused everything.
-        if self.guard.lock().await.is_holding() || self.power_paused() || self.pause_all_status() {
-            return Ok(());
-        }
+        let held = self.start_is_held(true).await;
         let mut skip = Vec::new();
         loop {
-            if persist::count_active(db).await? >= max_active {
+            let plan = self.settle_line_locked(app, db, &skip).await?;
+            if held {
                 break;
+            }
+            if persist::count_active(db).await? >= max_active {
+                let Some(id) = plan.yields else {
+                    break;
+                };
+                let running = persist::get(db, id).await?;
+                self.yield_slot_locked(app, db, id, &running.infohash)
+                    .await?;
+                continue;
             }
             let Some(next) = persist::next_queued(db, &skip).await? else {
                 break;
@@ -1419,6 +1696,8 @@ impl TorrentEngine {
             session_paused_all: Arc::new(AtomicBool::new(false)),
             stalled: Arc::new(Mutex::new(stalled::StalledBook::default())),
             seed_base: Arc::new(parking_lot::Mutex::new(HashMap::new())),
+            boost: Arc::new(AtomicBool::new(true)),
+            queue_order: Arc::default(),
             inbound: Arc::new(parking_lot::Mutex::new(InboundWindow::default())),
         }
     }
@@ -2088,6 +2367,190 @@ mod tests {
         go.notify_one();
         assert!(!seeding.await.unwrap());
         assert!(!mock.contains(&row.infohash));
+    }
+
+    /// Adds `[Group] Dandadan - NN` for every number, in that order.
+    async fn added_episodes(
+        max: u32,
+        episodes: &[u32],
+    ) -> (
+        Db,
+        tempfile::TempDir,
+        MockBackend,
+        TorrentEngine,
+        Vec<Torrent>,
+    ) {
+        let (db, dir, mock, engine, _) = added(max, "").await;
+        let mut rows = Vec::new();
+        for episode in episodes {
+            let ih = format!("{episode:040}");
+            let magnet = magnet_for(&ih);
+            let name = format!("[SubsPlease] Dandadan - {episode:02} (1080p)");
+            mock.add_fixture(
+                &AddSource::Magnet(magnet.clone()),
+                TorrentMetadata {
+                    name,
+                    ..meta(&ih, &[("x.mkv", 100)])
+                },
+            );
+            let row = engine.add(None, &db, max, Some(magnet), None, None).await;
+            rows.push(row.unwrap());
+        }
+        (db, dir, mock, engine, rows)
+    }
+
+    /// Queued ids, front first.
+    async fn line_of(db: &Db) -> Vec<i64> {
+        let mut rows = persist::list(db, None).await.unwrap();
+        rows.retain(|row| row.state == TorrentState::Queued);
+        rows.sort_by_key(|row| row.queue_pos);
+        rows.iter().map(|row| row.id).collect()
+    }
+
+    #[tokio::test]
+    async fn an_earlier_episode_takes_the_slot_of_a_later_one() {
+        let (db, _dir, mock, _engine, rows) = added_episodes(1, &[21, 20, 19]).await;
+        // Episode 19 came last and runs. The others wait in episode order.
+        assert_eq!(state_of(&db, &rows[2]).await, TorrentState::Downloading);
+        assert!(persist::get(&db, rows[2].id).await.unwrap().boosted);
+        assert_eq!(line_of(&db).await, vec![rows[1].id, rows[0].id]);
+        assert_eq!(mock.is_paused(&rows[0].infohash), Some(true));
+        assert_eq!(mock.is_paused(&rows[2].infohash), Some(false));
+    }
+
+    #[tokio::test]
+    async fn a_finished_episode_passes_the_boost_on() {
+        let (db, _dir, _mock, engine, rows) = added_episodes(1, &[19, 20, 21]).await;
+        engine.pause(None, &db, 1, rows[0].id).await.unwrap();
+        let next = persist::get(&db, rows[1].id).await.unwrap();
+        assert!(next.boosted && next.state == TorrentState::Downloading);
+        assert!(!persist::get(&db, rows[0].id).await.unwrap().boosted);
+    }
+
+    #[tokio::test]
+    async fn a_download_that_is_nearly_done_keeps_its_slot() {
+        let (db, _dir, mock, engine, rows) = added_episodes(1, &[20]).await;
+        mock.set_done(&rows[0].infohash, 95);
+        let ih = format!("{:040}", 19);
+        let mag = magnet_for(&ih);
+        mock.add_fixture(
+            &AddSource::Magnet(mag.clone()),
+            TorrentMetadata {
+                name: "[SubsPlease] Dandadan - 19 (1080p)".into(),
+                ..meta(&ih, &[("x.mkv", 100)])
+            },
+        );
+        let early = engine
+            .add(None, &db, 1, Some(mag), None, None)
+            .await
+            .unwrap();
+        assert_eq!(early.state, TorrentState::Queued);
+        assert!(early.boosted);
+        assert_eq!(state_of(&db, &rows[0]).await, TorrentState::Downloading);
+    }
+
+    #[tokio::test]
+    async fn boost_never_moves_what_the_user_moved() {
+        let (db, _dir, _mock, engine, rows) = added_episodes(1, &[18, 19, 20, 21]).await;
+        let ids: Vec<i64> = rows.iter().map(|row| row.id).collect();
+        let order = vec![ids[3], ids[1], ids[2]];
+        engine.reorder(None, &db, 1, order.clone()).await.unwrap();
+        assert_eq!(line_of(&db).await, order);
+
+        // Episode 21 is first in line, so it starts first.
+        engine.pause(None, &db, 1, ids[0]).await.unwrap();
+        assert_eq!(state_of(&db, &rows[3]).await, TorrentState::Downloading);
+        // And what's next does not take that slot away.
+        assert_eq!(line_of(&db).await, vec![ids[1], ids[2]]);
+    }
+
+    #[tokio::test]
+    async fn newest_first_sorts_the_waiting_line_and_mine_keeps_it() {
+        let (db, _dir, _mock, engine, rows) = added_episodes(1, &[18, 19, 20, 21]).await;
+        let ids: Vec<i64> = rows.iter().map(|row| row.id).collect();
+        engine.boost.store(false, Ordering::Relaxed);
+        let settle = async |orders| {
+            engine.set_queue_order(orders);
+            let _gate = engine.gate.lock().await;
+            engine.promote_locked(None, &db, 1).await.unwrap();
+        };
+        settle(QueueOrders {
+            anime: crate::settings::QueueOrder::Newest,
+            manga: crate::settings::QueueOrder::Manual,
+        })
+        .await;
+        assert_eq!(line_of(&db).await, vec![ids[3], ids[2], ids[1]]);
+        // Back to Mine: the line stays as it was last shown.
+        settle(QueueOrders::default()).await;
+        assert_eq!(line_of(&db).await, vec![ids[3], ids[2], ids[1]]);
+    }
+
+    #[tokio::test]
+    async fn starting_now_sends_the_least_wanted_download_back() {
+        let (db, _dir, mock, engine, rows) = added_episodes(2, &[19, 20, 21, 22]).await;
+        mock.set_done(&rows[1].infohash, 40);
+        let started = engine.start_now(None, &db, 2, rows[3].id).await.unwrap();
+        assert_eq!(started.state, TorrentState::Downloading);
+        assert_eq!(state_of(&db, &rows[0]).await, TorrentState::Downloading);
+        assert_eq!(line_of(&db).await, vec![rows[1].id, rows[2].id]);
+        // What it already had is still there to show.
+        assert_eq!(persist::get(&db, rows[1].id).await.unwrap().done_bytes, 40);
+    }
+
+    #[tokio::test]
+    async fn options_are_saved_and_applied() {
+        let (db, _dir, mock, engine, rows) = added(1, "abc").await;
+        let options: TransferOptions = serde_json::from_value(json!({
+            "limitKbps": 2048, "priority": "high", "seedUntil": "hours48",
+        }))
+        .unwrap();
+        let row = engine
+            .set_options(None, &db, 1, rows[2].id, options)
+            .await
+            .unwrap();
+        assert_eq!(row.options, options);
+        assert_eq!(mock.limit(&row.infohash), Some(2048));
+        // High priority takes the slot.
+        assert_eq!(row.state, TorrentState::Downloading);
+        assert_eq!(line_of(&db).await, vec![rows[0].id, rows[1].id]);
+
+        let low = TransferOptions {
+            priority: types::TransferPriority::Low,
+            ..Default::default()
+        };
+        let row = engine
+            .set_options(None, &db, 1, rows[2].id, low)
+            .await
+            .unwrap();
+        assert_eq!((row.options, row.state), (low, TorrentState::Queued));
+        assert_eq!(mock.limit(&row.infohash), None);
+        assert_eq!(line_of(&db).await, vec![rows[1].id, rows[2].id]);
+        // Unknown words never reach the database.
+        assert!(serde_json::from_value::<TransferOptions>(json!({"priority": "urgent"})).is_err());
+    }
+
+    #[tokio::test]
+    async fn a_torrent_keeps_its_own_seed_goal() {
+        use types::{SeedGoal, SeedUntil};
+        let (db, _dir, _mock, engine, rows) = added(1, "a").await;
+        let goal_with = async |seed_until| {
+            let options = TransferOptions {
+                seed_until,
+                ..Default::default()
+            };
+            engine
+                .set_options(None, &db, 1, rows[0].id, options)
+                .await
+                .unwrap();
+            persist::list_active(&db).await.unwrap()[0].seed_goal
+        };
+        assert_eq!(goal_with(SeedUntil::Default).await, None);
+        let never = SeedGoal {
+            ratio: 0.0,
+            hours: 0.0,
+        };
+        assert_eq!(goal_with(SeedUntil::Never).await, Some(never));
+        assert_eq!(goal_with(SeedUntil::Ratio2).await.unwrap().ratio, 2.0);
     }
 
     #[tokio::test]

@@ -1,15 +1,13 @@
-import { useInkHeroScene } from "./utils/useInkHeroScene.ts";
-import InkHeroAside from "./parts/InkHeroAside.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
+import InkHeroAside from "./parts/InkHeroAside.tsx";
 import InkHeroCopy from "./parts/InkHeroCopy.tsx";
-import InkScene from "./parts/InkScene.tsx";
+import { useReducedMotion } from "motion/react";
+import InkCard from "./InkCard.tsx";
 
-import type { InkPhase, InkSceneLevel, InkSeason, KoiVarietyId } from "./utils/types.ts";
-import type { Hemisphere, Mode } from "@/types/common.ts";
-import type { KoiPaletteId } from "./utils/koiPalettes.ts";
+import type { InkCardProps } from "./InkCard.tsx";
 import type { ReactNode } from "react";
 
-export type InkHeroProps = {
+export type InkHeroProps = Omit<InkCardProps, "children" | "cardClassName"> & {
 	/** Small uppercase line above the title. */
 	eyebrow?: ReactNode;
 	/** The headline. Wrap the accented part in `InkAccent`. */
@@ -18,39 +16,8 @@ export type InkHeroProps = {
 	children?: ReactNode;
 	/** Right side card (status card, stats, a button row). Drops under the text below `lg`. */
 	aside?: ReactNode;
-	/** Giant faint character in the corner, like 源. */
-	glyph?: string;
-	/** Pins `data-mode` on the card. Leave it out to follow the app. */
-	mode?: Mode;
-	/** Pin the time of day. `auto` follows the clock. */
-	time?: InkPhase | "auto";
-	/** Pin the season. `auto` follows the date. */
-	season?: InkSeason | "auto";
-	/** Pin a wall-clock hour (0 to 24, fractions allowed). Wins over `time` for the sun position. Defaults to the sidebar's hour override, if one is set. */
-	hour?: number;
-	/** Pin the date. Mostly for tests. */
-	date?: Date;
-	/** Defaults to the app's hemisphere setting, or north outside the app layout. */
-	hemisphere?: Hemisphere;
-	/** `true`: a random variety each mount, classic or palette. An id pins it (any of the 27). `false`: empty water. */
-	koi?: boolean | KoiVarietyId;
-	koiCount?: 1 | 2;
-	/**
-	 * Favour the palette koi of one Enten palette. `auto` follows the app palette (`useTheme`). Leave it out and no palette is favoured.
-	 * It only tilts the random pick: a pinned `koi` id ignores it.
-	 */
-	koiPalette?: KoiPaletteId | "auto";
-	/** Same seed, same koi, same layout. Leave out for a fresh one each mount. */
-	seed?: number;
-	/** `full`: everything. `calm`: sky, ripples and koi. `still`: the same, held on one frame. */
-	scene?: InkSceneLevel;
 	titleAs?: "h1" | "h2";
 	descriptionOnMobile?: boolean;
-	/** Milliseconds between koi jumps. Default 35000. `0` or `false` turns jumping off. */
-	jumpEvery?: number | false;
-	/** Change this number (for example 1, 2, 3) to make a koi jump right now. For previews and tests. */
-	jumpTrigger?: number;
-	className?: string;
 };
 
 /**
@@ -107,91 +74,19 @@ export function InkAccent({ children }: { children: ReactNode }): ReactNode {
  * </InkHero>
  * ```
  */
-export default function InkHero({
-	eyebrow,
-	title,
-	children,
-	aside,
-	glyph,
-	mode,
-	time,
-	season,
-	hour,
-	date,
-	hemisphere,
-	koi = true,
-	koiCount = 1,
-	koiPalette,
-	seed: seedProp,
-	scene = "full",
-	titleAs = "h2",
-	descriptionOnMobile = false,
-	jumpEvery = 35_000,
-	jumpTrigger = 0,
-	className,
-}: InkHeroProps): ReactNode {
+export default function InkHero({ eyebrow, title, children, aside, titleAs = "h2", descriptionOnMobile = false, ...card }: InkHeroProps): ReactNode {
 	// Hooks
-	const { hostRefs, overlayRef, sky, dark, school, seed, width, height, active, reduced, clock, lure } = useInkHeroScene({
-		time,
-		season,
-		hour,
-		date,
-		hemisphere,
-		koi,
-		koiCount,
-		koiPalette,
-		seedProp,
-		scene,
-	});
+	const reduced = Boolean(useReducedMotion());
 
 	return (
-		<div className={cn("relative mb-8 max-md:mb-6", className)}>
-			<section
-				ref={hostRefs}
-				data-mode={mode}
-				data-ink-phase={sky.phase}
-				data-ink-season={sky.season}
-				data-ink-koi={school.map((spec) => spec.id).join(" ")}
-				className={cn(
-					"relative isolate overflow-hidden rounded-[28px] border border-border/70 bg-(--ink-surface) p-8 [--ink-surface:color-mix(in_oklab,var(--primary)_9%,var(--card))]",
-				)}
-			>
-				<InkScene
-					sky={sky}
-					dark={dark}
-					level={scene}
-					school={school}
-					seed={seed}
-					width={width}
-					height={height}
-					active={active}
-					reduced={reduced}
-					clock={clock}
-					jumpEvery={jumpEvery}
-					jumpTrigger={jumpTrigger}
-					overlayHost={overlayRef}
-					lure={lure}
-				/>
-				<InkTextWash />
-				{glyph !== undefined && (
-					<span
-						aria-hidden
-						className="pointer-events-none absolute -right-4 -bottom-16 -z-10 font-heading text-[300px] leading-none font-bold text-foreground/5 select-none max-md:text-[190px]"
-					>
-						{glyph}
-					</span>
-				)}
-				<div className={cn("grid items-center gap-8 max-lg:grid-cols-1", aside === undefined ? "grid-cols-1" : "grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]")}>
-					<InkHeroCopy eyebrow={eyebrow} title={title} titleAs={titleAs} descriptionOnMobile={descriptionOnMobile}>
-						{children}
-					</InkHeroCopy>
-					{aside !== undefined && <InkHeroAside aside={aside} reduced={reduced} />}
-				</div>
-			</section>
-			{/* A real box, not `clip-path`: clip-path only hides paint, and the jumper and its invisible falling drops still grew the scroll area of the page. */}
-			<div aria-hidden className="pointer-events-none absolute inset-x-0 -top-150 bottom-0 z-20 overflow-hidden rounded-b-[28px]">
-				<div ref={overlayRef} className="absolute inset-x-0 top-150 bottom-0" />
+		<InkCard {...card}>
+			<InkTextWash />
+			<div className={cn("grid items-center gap-8 max-lg:grid-cols-1", aside === undefined ? "grid-cols-1" : "grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]")}>
+				<InkHeroCopy eyebrow={eyebrow} title={title} titleAs={titleAs} descriptionOnMobile={descriptionOnMobile}>
+					{children}
+				</InkHeroCopy>
+				{aside !== undefined && <InkHeroAside aside={aside} reduced={reduced} />}
 			</div>
-		</div>
+		</InkCard>
 	);
 }

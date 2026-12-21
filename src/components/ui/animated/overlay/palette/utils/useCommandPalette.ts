@@ -153,6 +153,7 @@ export default function useCommandPalette(props: UseCommandPaletteArgs) {
 	}
 
 	function onKeyDown(event: ReactKeyboardEvent): void {
+		if (event.nativeEvent.isComposing) return;
 		const panel = panelRef.current;
 		if (panel) trapTab(event, panel);
 		if (event.key === "ArrowDown") {
@@ -224,7 +225,7 @@ export default function useCommandPalette(props: UseCommandPaletteArgs) {
 	useEffect(() => {
 		if (!open) return;
 		function onEscape(event: KeyboardEvent): void {
-			if (event.key !== "Escape") return;
+			if (event.key !== "Escape" || event.isComposing) return;
 			event.preventDefault();
 			dismissOnEscape();
 		}

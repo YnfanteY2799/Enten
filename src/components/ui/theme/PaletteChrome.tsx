@@ -175,27 +175,35 @@ function TileChrome(): ReactNode {
 				<span className="h-1 w-[45%] rounded-full" style={{ background: "color-mix(in oklab, var(--sidebar-foreground) 16%, transparent)" }} />
 				<span className="mt-auto size-2 rounded-full" style={{ background: "var(--primary)" }} />
 			</aside>
-			<div className="flex min-w-0 flex-1 flex-col gap-1.5 p-2" style={{ background: "var(--paper)" }} aria-hidden>
+			{/* The wash and the tinted covers carry the palette: in OLED every surface is black, and the tiles would all look alike */}
+			<div
+				aria-hidden
+				className="flex min-w-0 flex-1 flex-col gap-1.5 p-2"
+				style={{ background: "radial-gradient(120% 120% at 100% 0%, color-mix(in oklab, var(--primary) 34%, transparent), transparent 62%), var(--paper)" }}
+			>
 				<span className="h-1.5 w-[42%] rounded-full" style={{ background: "color-mix(in oklab, var(--foreground) 80%, transparent)" }} />
 				<span className="h-1 w-[58%] rounded-full" style={{ background: "color-mix(in oklab, var(--muted-foreground) 45%, transparent)" }} />
 				<div className="mt-auto flex gap-1">
 					<span
 						className="h-6 w-4.5 rounded-[3px]"
 						style={{
-							background: "color-mix(in oklab, var(--primary) 28%, var(--card))",
+							background: "var(--primary)",
 							boxShadow: "inset 0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent)",
 						}}
 					/>
 					<span
 						className="h-6 w-4.5 rounded-[3px]"
 						style={{
-							background: "color-mix(in oklab, var(--primary) 14%, var(--card))",
+							background: "color-mix(in oklab, var(--primary) 45%, var(--card))",
 							boxShadow: "inset 0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent)",
 						}}
 					/>
 					<span
 						className="h-6 w-4.5 rounded-[3px]"
-						style={{ background: "var(--card)", boxShadow: "inset 0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent)" }}
+						style={{
+							background: "color-mix(in oklab, var(--manga) 55%, var(--card))",
+							boxShadow: "inset 0 0 0 1px color-mix(in oklab, var(--foreground) 8%, transparent)",
+						}}
 					/>
 				</div>
 			</div>

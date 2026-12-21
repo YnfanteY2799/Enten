@@ -1,16 +1,15 @@
 import { formatAge, formatUnitTag, qualityTags, type GetPhase } from "../utils/index.ts";
-import { torrentInspect, type TorrentMetadata } from "@/api/Torrents/index.ts";
 import { CaretDownIcon, SealCheckIcon } from "@phosphor-icons/react";
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import { isTauriRuntime, cn } from "@/utils/functions/helpers.ts";
-import { formatSizeBytes } from "@/utils/functions/helpers.ts";
-import { useEffect, useState, type ReactNode } from "react";
+import { cn, formatSizeBytes } from "@/utils/functions/helpers.ts";
+import SearchRowDetails from "./SearchRowDetails.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import Chip from "@/components/ui/Chip.tsx";
 
 import type { ParsedRelease } from "@/api/Parse/index.ts";
 import type { SearchHit } from "@/api/Search/index.ts";
 import type { Mode } from "@/types/common.ts";
+import type { ReactNode } from "react";
 
 type SearchResultRowProps = {
 	mode: Mode;
@@ -24,6 +23,85 @@ type SearchResultRowProps = {
 	sourceNames: Readonly<Record<string, string>>;
 };
 
+type ReleaseTagsProps = { hit: SearchHit; mode: Mode; parsed: ParsedRelease | null; inLibrary: boolean };
+
+/** Group, episode, quality, and whether it is trusted or already yours. */
+function ReleaseTags({ hit, mode, parsed, inLibrary }: ReleaseTagsProps): ReactNode {
+	// Hooks
+	const t = useT();
+
+	// Constants
+	const group = parsed?.group;
+	const unit = formatUnitTag(parsed, mode);
+
+	return (
+		<div className="flex flex-wrap items-center gap-2">
+			{group && <Chip className="border border-border/70 text-foreground/90">{group}</Chip>}
+			{unit && <Chip className="bg-primary/10 text-primary tabular-nums">{unit}</Chip>}
+			{qualityTags(parsed).map((tag) => (
+				<Chip key={tag} className="border border-border/60 text-muted-foreground">
+					{tag}
+				</Chip>
+			))}
+			{hit.trusted && (
+				<Chip className="inline-flex items-center gap-1 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300">
+					<SealCheckIcon className="size-3" weight="fill" aria-hidden />
+					{t("search.row.trusted")}
+				</Chip>
+			)}
+			{inLibrary && <Chip className="bg-sky-500/10 text-sky-700 dark:text-sky-300">{t("search.row.inLibrary")}</Chip>}
+		</div>
+	);
+}
+
+/** Peers, size and age. */
+function ReleaseFacts({ hit }: { hit: SearchHit }): ReactNode {
+	// Hooks
+	const t = useT();
+
+	// Constants
+	const age = formatAge(hit.publishedUnix, Math.floor(Date.now() / 1000));
+
+	return (
+		<p className="mt-1 text-[12.5px] text-muted-foreground tabular-nums">
+			{t("search.row.peers", { seeders: hit.seeders ?? 0, leechers: hit.leechers ?? 0 })}
+			<span aria-hidden className="mx-1.5 text-border">
+				·
+			</span>
+			{formatSizeBytes(hit.sizeBytes)}
+			{age && (
+				<>
+					<span aria-hidden className="mx-1.5 text-border">
+						·
+					</span>
+					{t("search.row.age", { age })}
+				</>
+			)}
+		</p>
+	);
+}
+
+function GetButton({ phase, disabled, onGet }: { phase: GetPhase; disabled: boolean; onGet: () => void }): ReactNode {
+	// Hooks
+	const t = useT();
+
+	// Constants
+	const label = phase === "loading" ? t("search.row.getting") : phase === "queued" ? t("search.row.queued") : t("search.row.get");
+
+	return (
+		<Button
+			size="sm"
+			type="button"
+			onClick={onGet}
+			disabled={disabled || phase === "loading" || phase === "queued"}
+			variant={phase === "queued" ? "secondary" : "default"}
+			className={cn("h-9 shrink-0 rounded-full px-4", phase === "queued" && "opacity-80")}
+		>
+			{label}
+		</Button>
+	);
+}
+
 /**
  * One merged search row: parsed tags, source chips, seeders/leechers, age, Get; expands for details.
  *
@@ -33,52 +111,9 @@ type SearchResultRowProps = {
  * ```
  */
 export default function SearchResultRow({ hit, mode, parsed, sourceNames, inLibrary, expanded, getPhase, onToggle, onGet }: SearchResultRowProps): ReactNode {
-	// State
-	const [meta, setMeta] = useState<TorrentMetadata | null>(null);
-	const [metaError, setMetaError] = useState<string | null>(null);
-	const [metaBusy, setMetaBusy] = useState<boolean>(false);
-
-	// Hooks
-	const t = useT();
-
 	// Constants
 	const sourceIds = [hit.sourceId, ...hit.alsoOn];
-	const canGet = Boolean(hit.magnet) && getPhase !== "loading" && getPhase !== "queued";
-	const getLabel = getPhase === "loading" ? t("search.row.getting") : getPhase === "queued" ? t("search.row.queued") : t("search.row.get");
-	const group = parsed?.group ?? null;
-	const unit = formatUnitTag(parsed, mode);
-	const tags = qualityTags(parsed);
-	const age = formatAge(hit.publishedUnix, Math.floor(Date.now() / 1000));
-	const cleanTitle = parsed?.title?.trim() || hit.title;
-
-	// Effects
-	useEffect(() => {
-		if (!expanded || !hit.magnet || !isTauriRuntime()) {
-			setMeta(null);
-			setMetaError(null);
-			setMetaBusy(false);
-			return;
-		}
-		let cancelled = false;
-		setMetaBusy(true);
-		setMetaError(null);
-		void torrentInspect({ magnet: hit.magnet })
-			.then((result) => {
-				if (cancelled) return;
-				setMeta(result);
-			})
-			.catch(() => {
-				if (cancelled) return;
-				setMeta(null);
-				setMetaError(t("search.row.filesError"));
-			})
-			.finally(() => {
-				if (!cancelled) setMetaBusy(false);
-			});
-		return (): void => {
-			cancelled = true;
-		};
-	}, [expanded, hit.magnet, t]);
+	const sourceList = sourceIds.map((id) => sourceNames[id] ?? id).join(", ");
 
 	return (
 		<li className="border-b border-border/50 last:border-b-0">
@@ -86,23 +121,8 @@ export default function SearchResultRow({ hit, mode, parsed, sourceNames, inLibr
 				<button type="button" aria-expanded={expanded} className="flex min-w-0 flex-1 items-start gap-2 text-left" onClick={onToggle}>
 					<CaretDownIcon className={cn("mt-1 size-3.5 shrink-0 text-muted-foreground", expanded && "rotate-180")} weight="bold" aria-hidden />
 					<div className="min-w-0 flex-1">
-						<div className="flex flex-wrap items-center gap-2">
-							{group && <Chip className="border border-border/70 text-foreground/90">{group}</Chip>}
-							{unit && <Chip className="bg-primary/10 text-primary tabular-nums">{unit}</Chip>}
-							{tags.map((tag) => (
-								<Chip key={tag} className="border border-border/60 text-muted-foreground">
-									{tag}
-								</Chip>
-							))}
-							{hit.trusted && (
-								<Chip className="inline-flex items-center gap-1 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300">
-									<SealCheckIcon className="size-3" weight="fill" aria-hidden />
-									{t("search.row.trusted")}
-								</Chip>
-							)}
-							{inLibrary && <Chip className="bg-sky-500/10 text-sky-700 dark:text-sky-300">{t("search.row.inLibrary")}</Chip>}
-						</div>
-						<p className="mt-1.5 min-w-0 truncate text-[14.5px] font-medium text-foreground">{cleanTitle}</p>
+						<ReleaseTags hit={hit} mode={mode} parsed={parsed} inLibrary={inLibrary} />
+						<p className="mt-1.5 min-w-0 truncate text-[14.5px] font-medium text-foreground">{parsed?.title?.trim() || hit.title}</p>
 						<div className="mt-1.5 flex flex-wrap items-center gap-1.5">
 							{sourceIds.map((id) => (
 								<Chip key={id} className="border border-border/70 text-muted-foreground">
@@ -110,85 +130,13 @@ export default function SearchResultRow({ hit, mode, parsed, sourceNames, inLibr
 								</Chip>
 							))}
 						</div>
-						<p className="mt-1 text-[12.5px] text-muted-foreground tabular-nums">
-							{t("search.row.peers", { seeders: hit.seeders ?? 0, leechers: hit.leechers ?? 0 })}
-							<span aria-hidden className="mx-1.5 text-border">
-								·
-							</span>
-							{formatSizeBytes(hit.sizeBytes)}
-							{age && (
-								<>
-									<span aria-hidden className="mx-1.5 text-border">
-										·
-									</span>
-									{t("search.row.age", { age })}
-								</>
-							)}
-						</p>
+						<ReleaseFacts hit={hit} />
 					</div>
 				</button>
-				<Button
-					size="sm"
-					type="button"
-					onClick={onGet}
-					disabled={!canGet}
-					variant={getPhase === "queued" ? "secondary" : "default"}
-					className={cn("h-9 shrink-0 rounded-full px-4", getPhase === "queued" && "opacity-80")}
-				>
-					{getLabel}
-				</Button>
+				<GetButton phase={getPhase} disabled={!hit.magnet} onGet={onGet} />
 			</div>
 
-			{expanded && (
-				<div className="pb-4 pl-6">
-					<div className="rounded-2xl border border-border/60 bg-muted/20 px-4 py-3.5">
-						<dl className="grid gap-2 text-[12.5px] sm:grid-cols-[7rem_1fr]">
-							<dt className="text-muted-foreground">{t("search.row.raw")}</dt>
-							<dd className="font-mono text-[12px] break-all text-foreground/90">{hit.title}</dd>
-							{hit.infohash && (
-								<>
-									<dt className="text-muted-foreground">{t("search.row.infohash")}</dt>
-									<dd className="font-mono text-[12px] break-all text-foreground/90">{hit.infohash}</dd>
-								</>
-							)}
-							{parsed && (
-								<>
-									<dt className="text-muted-foreground">{t("search.row.parsed")}</dt>
-									<dd className="text-foreground/90">
-										{[parsed.group, formatUnitTag(parsed, mode), ...qualityTags(parsed), parsed.isBatch ? t("search.filters.batchesOnly") : null]
-											.filter(Boolean)
-											.join(" · ") || "—"}
-									</dd>
-								</>
-							)}
-							<dt className="text-muted-foreground">{t("search.row.sources")}</dt>
-							<dd className="text-[12px] text-foreground/90">{sourceIds.map((id) => sourceNames[id] ?? id).join(", ")}</dd>
-						</dl>
-
-						<div className="mt-3 border-t border-border/50 pt-3">
-							<p className="mb-2 text-[12px] font-medium text-muted-foreground">{t("search.row.files")}</p>
-							{metaBusy && <p className="text-[12.5px] text-muted-foreground">{t("search.row.filesLoading")}</p>}
-							{metaError && (
-								<p role="status" className="text-[12.5px] text-muted-foreground">
-									{metaError}
-								</p>
-							)}
-							{meta && (
-								<ul className="max-h-40 space-y-1 overflow-y-auto text-[12.5px]">
-									{meta.files.slice(0, 40).map((file) => (
-										<li key={file.index} className="flex justify-between gap-3 tabular-nums">
-											<span className="min-w-0 truncate text-foreground/90">{file.path}</span>
-											<span className="shrink-0 text-muted-foreground">{formatSizeBytes(file.sizeBytes)}</span>
-										</li>
-									))}
-									{meta.files.length > 40 && <li className="text-muted-foreground">{t("search.row.filesMore", { count: meta.files.length - 40 })}</li>}
-								</ul>
-							)}
-							{!hit.magnet && !metaBusy && <p className="text-[12.5px] text-muted-foreground">{t("search.row.noMagnet")}</p>}
-						</div>
-					</div>
-				</div>
-			)}
+			{expanded && <SearchRowDetails hit={hit} mode={mode} parsed={parsed} sourceList={sourceList} />}
 		</li>
 	);
 }

@@ -124,6 +124,7 @@ export function resizeSkyline(skyline: CitySkyline, w: number, h: number, seed =
 	return next;
 }
 
+/** `ink` must be a six-digit hex colour; the street fades to its transparent form. */
 export function drawCitySilhouette(ctx: CanvasRenderingContext2D, skyline: CitySkyline, ink: string, alpha: number): void {
 	ctx.save();
 	ctx.globalAlpha = alpha;
@@ -134,7 +135,12 @@ export function drawCitySilhouette(ctx: CanvasRenderingContext2D, skyline: CityS
 			ctx.fillRect(b.x + b.w * 0.35, b.y - b.tower, Math.max(2, b.w * 0.18), b.tower);
 		}
 	}
-	ctx.fillRect(0, skyline.base, skyline.w, skyline.h - skyline.base + 2);
+	// Wet street: full tone at the foot of the buildings, gone before the footer
+	const street = ctx.createLinearGradient(0, skyline.base, 0, skyline.h * 0.9);
+	street.addColorStop(0, ink);
+	street.addColorStop(1, `${ink}00`);
+	ctx.fillStyle = street;
+	ctx.fillRect(0, skyline.base, skyline.w, skyline.h - skyline.base);
 	ctx.restore();
 }
 

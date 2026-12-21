@@ -98,8 +98,7 @@ export default function PageTransition(): ReactNode {
 
 	// Constants — travel sign for Presence exit; derive from last committed snapshot (no render writes).
 	const prevPath = travelRef.current.path;
-	const direction: 1 | -1 =
-		prevPath !== null && prevPath !== location.pathname ? routeDirection(prevPath, location.pathname) : travelRef.current.direction;
+	const direction: 1 | -1 = prevPath !== null && prevPath !== location.pathname ? routeDirection(prevPath, location.pathname) : travelRef.current.direction;
 
 	// Effects
 	useEffect(() => {

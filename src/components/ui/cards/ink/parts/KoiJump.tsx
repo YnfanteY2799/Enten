@@ -13,6 +13,8 @@ type KoiJumpProps = {
 	koi: PondKoi;
 	clock: MotionValue<number>;
 	dark: boolean;
+	/** Where the water is drawn, in pixels under the pond's top. */
+	surface: number;
 };
 
 type Drop = { vx: number; vy: number; size: number; delay: number };
@@ -102,10 +104,10 @@ function InkSplash({ splash, clock, color }: { splash: SplashEvent; clock: Motio
  *
  * @example
  * ```tsx
- * {jump && createPortal(<KoiJump jump={jump} koi={pond.koi[jump.index]} clock={clock} dark />, overlay)}
+ * {jump && createPortal(<KoiJump jump={jump} koi={pond.koi[jump.index]} clock={clock} dark surface={0} />, overlay)}
  * ```
  */
-export default function KoiJump({ jump, koi, clock, dark }: KoiJumpProps): ReactNode {
+export default function KoiJump({ jump, koi, clock, dark, surface }: KoiJumpProps): ReactNode {
 	// Refs
 	const layerRef = useRef<HTMLDivElement>(null);
 
@@ -140,9 +142,11 @@ export default function KoiJump({ jump, koi, clock, dark }: KoiJumpProps): React
 			>
 				<KoiBody spec={koi.spec} rig={koi} />
 			</m.div>
-			{jump.splashes.map((splash) => (
-				<InkSplash key={`${splash.kind}-${splash.at}`} splash={splash} clock={clock} color={color} />
-			))}
+			<div className="absolute inset-x-0" style={{ top: surface }}>
+				{jump.splashes.map((splash) => (
+					<InkSplash key={`${splash.kind}-${splash.at}`} splash={splash} clock={clock} color={color} />
+				))}
+			</div>
 		</div>
 	);
 }

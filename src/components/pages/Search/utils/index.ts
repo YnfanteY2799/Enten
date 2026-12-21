@@ -207,7 +207,7 @@ export function sortHits(items: ReadonlyArray<SearchHit>, sort: SearchSort): Arr
 export function normalizeTitleKey(value: string): string {
 	return value
 		.toLowerCase()
-		.replace(/[\[\](){}_.\-]+/g, " ")
+		.replace(/[[\](){}_.-]+/g, " ")
 		.replace(/\s+/g, " ")
 		.trim();
 }
@@ -332,7 +332,8 @@ export function demoParse(title: string, mode: "anime" | "manga"): ParsedRelease
 		kind: mode,
 		title: title
 			.replace(/^\[[^\]]+\]\s*/, "")
-			.replace(/\s*[\[(][^)\]]+[\])]\s*/g, " ")
+			.replace(/\s*[[(][^)\]]+[\])]\s*/g, " ")
+			.replace(/\s+[-–—]\s+(?:S\d+)?E?\d+\s*$/i, "")
 			.trim(),
 		altTitles: [],
 		isBatch,

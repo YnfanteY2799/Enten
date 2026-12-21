@@ -29,8 +29,9 @@ export type SidebarProps = {
 	data?: SidebarData;
 
 	/**
-	 * Scene preference. `"auto"` follows the active app palette when it has a
-	 * matching scene (Jazz / Tokyo family), otherwise the calendar (festivals over seasons).
+	 * Scene preference. `"auto"` shows the active app palette's own scene
+	 * (every palette has one), except on festival dates (Halloween, Christmas, New Year, Tanabata).
+	 * `"theme"` keeps the palette's scene on those dates too.
 	 * Theme and calendar scene ids can also be set manually. `"off"` unmounts the canvas.
 	 * Default `"auto"`.
 	 */

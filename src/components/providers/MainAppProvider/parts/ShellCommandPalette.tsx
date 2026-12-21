@@ -13,6 +13,7 @@ import {
 } from "@phosphor-icons/react";
 import { CommandPalette } from "@/components/ui/animated/overlay/palette/index.tsx";
 import { groupsForMode } from "@/components/pages/Settings/utils/index.ts";
+import { useSidebarStore } from "@/stores/sidebarStore.ts";
 import { useSessionStore } from "@/stores/sessionStore.ts";
 import { PALETTE_LABELS, type EntenPalette } from "@/utils/consts/palettes.ts";
 import { OPEN_PALETTE_EVENT, childHref, pathForId } from "@/utils/functions/helpers.ts";
@@ -53,7 +54,9 @@ export default function ShellCommandPalette(): ReactNode {
 	// Hooks
 	const navigate = useNavigate();
 	const t = useT();
-	const { mode, setMode, theme, setTheme, palette, setPalette, collapsed, toggleCollapsed, nav } = useLayout();
+	const { mode, setMode, theme, setTheme, palette, setPalette, toggleCollapsed, nav } = useLayout();
+	// Only the open palette shows this, so a toggle with it closed changes nothing here
+	const collapsed = useSidebarStore((state) => open && state.collapsed);
 	const incognito = useSessionStore((state) => state.incognito);
 
 	// Memoized Constants

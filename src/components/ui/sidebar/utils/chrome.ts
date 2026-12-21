@@ -9,7 +9,7 @@ export const WASHI =
 	"pointer-events-none absolute inset-0 z-[2] bg-[image:repeating-linear-gradient(115deg,transparent_0_2px,rgb(80_60_40)_2.5px,transparent_3px),repeating-linear-gradient(-20deg,transparent_0_3px,rgb(80_60_40)_3.5px,transparent_5px)] bg-[length:17px_23px,29px_13px] opacity-[0.04] mix-blend-multiply dark:opacity-[0.06] dark:mix-blend-overlay";
 
 export const READ =
-	"pointer-events-none absolute inset-0 z-[3] [mask-image:linear-gradient(to_bottom,#000_0%,#000e_42%,#0008_72%,#0002_100%)] [-webkit-mask-image:linear-gradient(to_bottom,#000_0%,#000e_42%,#0008_72%,#0002_100%)] bg-[linear-gradient(to_bottom,color-mix(in_oklab,var(--sidebar)_72%,transparent)_0%,color-mix(in_oklab,var(--sidebar)_52%,transparent)_38%,color-mix(in_oklab,var(--sidebar)_22%,transparent)_68%,color-mix(in_oklab,var(--sidebar)_6%,transparent)_100%)] supports-[backdrop-filter]:bg-[linear-gradient(to_bottom,color-mix(in_oklab,var(--sidebar)_48%,transparent)_0%,color-mix(in_oklab,var(--sidebar)_28%,transparent)_42%,color-mix(in_oklab,var(--sidebar)_10%,transparent)_72%,color-mix(in_oklab,var(--sidebar)_2%,transparent)_100%)] supports-[backdrop-filter]:[backdrop-filter:blur(14px)_saturate(1.16)] supports-[backdrop-filter]:[-webkit-backdrop-filter:blur(14px)_saturate(1.16)] dark:bg-[linear-gradient(to_bottom,color-mix(in_oklab,var(--sidebar)_78%,transparent)_0%,color-mix(in_oklab,var(--sidebar)_56%,transparent)_38%,color-mix(in_oklab,var(--sidebar)_24%,transparent)_68%,color-mix(in_oklab,var(--sidebar)_8%,transparent)_100%)] dark:supports-[backdrop-filter]:bg-[linear-gradient(to_bottom,color-mix(in_oklab,var(--sidebar)_54%,transparent)_0%,color-mix(in_oklab,var(--sidebar)_32%,transparent)_42%,color-mix(in_oklab,var(--sidebar)_12%,transparent)_72%,color-mix(in_oklab,var(--sidebar)_3%,transparent)_100%)] group-data-[settling]/shell:[backdrop-filter:none] group-data-[settling]/shell:[-webkit-backdrop-filter:none]";
+	"pointer-events-none absolute inset-0 z-[3] [mask-image:linear-gradient(to_bottom,#000_0%,#000e_42%,#0008_72%,#0002_100%)] [-webkit-mask-image:linear-gradient(to_bottom,#000_0%,#000e_42%,#0008_72%,#0002_100%)] bg-[linear-gradient(to_bottom,color-mix(in_oklab,var(--sidebar)_72%,transparent)_0%,color-mix(in_oklab,var(--sidebar)_52%,transparent)_38%,color-mix(in_oklab,var(--sidebar)_22%,transparent)_68%,color-mix(in_oklab,var(--sidebar)_6%,transparent)_100%)] supports-[backdrop-filter]:bg-[linear-gradient(to_bottom,color-mix(in_oklab,var(--sidebar)_48%,transparent)_0%,color-mix(in_oklab,var(--sidebar)_28%,transparent)_42%,color-mix(in_oklab,var(--sidebar)_10%,transparent)_72%,color-mix(in_oklab,var(--sidebar)_2%,transparent)_100%)] supports-[backdrop-filter]:[backdrop-filter:blur(14px)_saturate(1.16)] supports-[backdrop-filter]:[-webkit-backdrop-filter:blur(14px)_saturate(1.16)] dark:bg-[linear-gradient(to_bottom,color-mix(in_oklab,var(--sidebar)_78%,transparent)_0%,color-mix(in_oklab,var(--sidebar)_56%,transparent)_38%,color-mix(in_oklab,var(--sidebar)_24%,transparent)_68%,color-mix(in_oklab,var(--sidebar)_8%,transparent)_100%)] dark:supports-[backdrop-filter]:bg-[linear-gradient(to_bottom,color-mix(in_oklab,var(--sidebar)_54%,transparent)_0%,color-mix(in_oklab,var(--sidebar)_32%,transparent)_42%,color-mix(in_oklab,var(--sidebar)_12%,transparent)_72%,color-mix(in_oklab,var(--sidebar)_3%,transparent)_100%)]";
 
 export const FLYOUT_GLASS =
 	"border border-[color-mix(in_oklab,var(--sidebar-border)_70%,white_14%)] bg-[color-mix(in_oklab,var(--popover)_82%,transparent)] shadow-[0_24px_50px_-24px_rgba(0,0,0,0.55),inset_0_1px_0_color-mix(in_oklab,white_30%,transparent)] supports-[backdrop-filter]:bg-[color-mix(in_oklab,var(--popover)_68%,transparent)] supports-[backdrop-filter]:[backdrop-filter:blur(16px)_saturate(1.2)] supports-[backdrop-filter]:[-webkit-backdrop-filter:blur(16px)_saturate(1.2)] dark:shadow-[0_24px_50px_-24px_rgba(0,0,0,0.55),inset_0_1px_0_color-mix(in_oklab,white_16%,transparent)]";
@@ -33,44 +33,37 @@ export const SIDEBAR_ROOT =
 
 export const SIDEBAR_UI = "relative z-[4] flex h-full flex-col px-3 pt-5 pb-3";
 
-export const BRAND =
-	"flex items-center gap-2.5 rounded-lg border-0 bg-transparent p-0 leading-none text-foreground [&_svg]:block group-data-[collapsed]/sidebar:grid group-data-[collapsed]/sidebar:size-10 group-data-[collapsed]/sidebar:place-items-center group-data-[collapsed]/sidebar:gap-0";
-
+/** In the rail the link is only the 40px ring; the faded title still sits beside it, outside the box. */
+export const BRAND = "flex items-center rounded-lg border-0 bg-transparent p-0 leading-none text-foreground [&_svg]:block group-data-[collapsed]/sidebar:w-10";
 export const ICON_BTN =
 	"grid size-9 min-h-9 min-w-9 place-items-center rounded-full border-0 bg-transparent p-0 leading-none text-muted-foreground appearance-none [&_svg]:block group-data-[collapsed]/sidebar:size-10 group-data-[collapsed]/sidebar:min-h-10 group-data-[collapsed]/sidebar:min-w-10 group-data-[collapsed]/sidebar:gap-0";
 
 export const PALETTE_BTN =
-	"inline-flex h-9 min-h-9 items-center justify-center gap-1 rounded-full border-0 bg-transparent px-1.5 leading-none text-muted-foreground appearance-none [&_svg]:block group-data-[collapsed]/sidebar:size-10 group-data-[collapsed]/sidebar:min-h-10 group-data-[collapsed]/sidebar:min-w-10 group-data-[collapsed]/sidebar:gap-0 group-data-[collapsed]/sidebar:px-0";
+	"inline-flex h-8 min-h-8 items-center justify-center gap-1 rounded-[0.5625rem] border-0 bg-transparent px-1.5 leading-none text-muted-foreground appearance-none [&_svg]:block group-data-[collapsed]/sidebar:size-10 group-data-[collapsed]/sidebar:min-h-10 group-data-[collapsed]/sidebar:min-w-10 group-data-[collapsed]/sidebar:gap-0 group-data-[collapsed]/sidebar:rounded-full group-data-[collapsed]/sidebar:px-0";
 
 export const FOOTER =
-	"flex w-full items-center justify-between p-0 group-data-[entrance-preset=shoji]/sidebar:origin-left group-data-[collapsed]/sidebar:ml-1.5 group-data-[collapsed]/sidebar:w-10 group-data-[collapsed]/sidebar:flex-col group-data-[collapsed]/sidebar:items-center group-data-[collapsed]/sidebar:justify-start group-data-[collapsed]/sidebar:gap-1";
+	"flex w-full items-center justify-between rounded-[0.8125rem] bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)] p-1 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--foreground)_8%,transparent)] group-data-[collapsed]/sidebar:rounded-full group-data-[collapsed]/sidebar:p-0 group-data-[entrance-preset=shoji]/sidebar:origin-left group-data-[collapsed]/sidebar:ml-1.5 group-data-[collapsed]/sidebar:w-10 group-data-[collapsed]/sidebar:flex-col group-data-[collapsed]/sidebar:items-center group-data-[collapsed]/sidebar:justify-start group-data-[collapsed]/sidebar:gap-1";
 
 export const FOOTER_TOOLS =
-	"flex items-center gap-1 group-data-[collapsed]/sidebar:w-10 group-data-[collapsed]/sidebar:flex-col group-data-[collapsed]/sidebar:items-center group-data-[collapsed]/sidebar:justify-start group-data-[collapsed]/sidebar:gap-1";
+	"flex items-center gap-0.5 group-data-[collapsed]/sidebar:w-10 group-data-[collapsed]/sidebar:flex-col group-data-[collapsed]/sidebar:items-center group-data-[collapsed]/sidebar:justify-start group-data-[collapsed]/sidebar:gap-1";
 
 export const NAV_GROUP = "relative flex w-full flex-col gap-0.5";
 
-export const NAV_GOO = "pointer-events-none absolute top-0 bottom-0 left-0 z-0 w-[18px] overflow-hidden";
-
+export const NAV_GOO = "absolute inset-y-0 left-0 w-[18px] overflow-hidden";
+/** The active pill, tinted with the palette's accent from the bar outward: a full row when expanded, the 40px tile on the rail. `SidebarMarker` sets its place and size. */
 export const HASHIRA_WASH =
-	"pointer-events-none absolute top-0 left-0 z-0 h-11 rounded-[0.625rem] bg-[color-mix(in_oklab,var(--foreground)_6.5%,transparent)] shadow-[inset_0_1px_0_color-mix(in_oklab,white_16%,transparent)] dark:bg-[color-mix(in_oklab,var(--foreground)_9%,transparent)] group-data-[collapsed]/sidebar:h-10 group-data-[collapsed]/sidebar:w-10";
-
-export const HASHIRA_DROP = "pointer-events-none absolute top-[1.125rem] left-[0.1875rem] size-2 rounded-full bg-primary group-data-[collapsed]/sidebar:top-4";
-
-export const HASHIRA_DROP_LAG =
-	"pointer-events-none absolute top-[1.125rem] left-[0.1875rem] size-2 rounded-full bg-primary opacity-[0.92] group-data-[collapsed]/sidebar:top-4";
-
-export const HASHIRA_BAR =
-	"pointer-events-none absolute top-2.5 left-[0.4375rem] z-[1] h-6 w-0.5 rounded-full bg-primary group-data-[collapsed]/sidebar:left-1.5 group-data-[collapsed]/sidebar:h-5";
-
-/** Expanded rows start the icon at 18px so it clears the hashira bar and drop (they end near 11px). */
-export const NAV_ITEM = "relative z-[1] flex h-11 w-full items-center gap-3 rounded-xl border-0 bg-transparent pr-3 pl-4.5";
+	"absolute top-0 left-0 rounded-[0.625rem] bg-[linear-gradient(90deg,color-mix(in_oklab,var(--primary)_17%,transparent),color-mix(in_oklab,var(--primary)_6%,transparent)_70%,color-mix(in_oklab,var(--foreground)_5%,transparent))] shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--primary)_16%,transparent)] dark:bg-[linear-gradient(90deg,color-mix(in_oklab,var(--primary)_24%,transparent),color-mix(in_oklab,var(--primary)_9%,transparent)_70%,color-mix(in_oklab,var(--foreground)_6%,transparent))] dark:shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--primary)_20%,transparent)]";
+/** Drop and bar are centred on the row: their negative margin is half their height. At rest the drop hides behind the bar; it shows in the glide. */
+export const HASHIRA_DROP = "absolute top-0 left-1 -mt-[0.1875rem] size-1.5 rounded-full bg-primary";
+export const HASHIRA_BAR = "absolute top-0 left-[0.34375rem] z-[1] -mt-[0.5625rem] h-[1.125rem] w-[0.1875rem] rounded-full bg-primary";
+/** Expanded rows start the icon at 18px so it clears the hashira bar and drop (they end near 10px). */
+export const NAV_ITEM = "relative z-[1] flex h-10 w-full items-center gap-3 rounded-xl border-0 bg-transparent pr-3 pl-4.5";
 
 /** Child row link, a step below a parent row: 32px tall, 13px label, 16px icon. Its height must match `CHILD_ROW.height` in navTree.ts. */
 export const CHILD_ITEM = "relative z-[1] flex h-8 w-full items-center gap-2 rounded-md border-0 bg-transparent px-2.5 text-[13px] leading-none";
 
 /** Rail tile hint that the item has children (listed in its flyout or the expanded sidebar). */
-export const RAIL_CHILD_DOT = "pointer-events-none absolute bottom-1 left-1/2 size-1 -translate-x-1/2 rounded-full bg-current opacity-45";
+export const RAIL_CHILD_DOT = "pointer-events-none absolute bottom-1 left-1/2 size-1 -translate-x-1/2 rounded-full bg-current";
 
 export const CHILD_ITEM_HOVER = "hover:bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)] hover:text-foreground";
 
@@ -79,12 +72,7 @@ export const CHILD_ITEM_HOVER = "hover:bg-[color-mix(in_oklab,var(--foreground)_
  * Dark gets only a faint top edge so the pill reads against the dark glass; the parent wash keeps its brighter edge.
  */
 export const CHILD_WASH =
-	"pointer-events-none absolute top-0 left-0 z-0 h-8 rounded-md bg-[color-mix(in_oklab,var(--foreground)_5.5%,transparent)] dark:bg-[color-mix(in_oklab,var(--foreground)_7%,transparent)] dark:shadow-[inset_0_1px_0_color-mix(in_oklab,white_4%,transparent)]";
-
-/** Active row fill, shared by the hashira wash and the collapsed Home tile. */
-export const NAV_ITEM_TILE =
-	"rounded-[0.625rem] bg-[color-mix(in_oklab,var(--foreground)_6.5%,transparent)] shadow-[inset_0_1px_0_color-mix(in_oklab,white_16%,transparent)] dark:bg-[color-mix(in_oklab,var(--foreground)_9%,transparent)]";
-
+	"absolute top-0 left-0 rounded-md bg-[color-mix(in_oklab,var(--foreground)_5.5%,transparent)] dark:bg-[color-mix(in_oklab,var(--foreground)_7%,transparent)] dark:shadow-[inset_0_1px_0_color-mix(in_oklab,white_4%,transparent)]";
 export const NAV_ICON = "relative grid size-5 shrink-0 place-items-center leading-none [&_svg]:block";
 
 export const NAV_CLIP = "pointer-events-none absolute inset-0 overflow-hidden rounded-[0.625rem]";
@@ -96,7 +84,7 @@ export const NAV_SHEEN =
 	"pointer-events-none absolute top-0 left-0 size-[72px] rounded-full bg-[radial-gradient(circle,color-mix(in_oklab,white_18%,transparent),transparent_68%)] mix-blend-overlay";
 
 export const BADGE =
-	"pointer-events-none absolute top-0 right-0 z-[2] grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground tabular-nums origin-center shadow-[0_0_0_2px_color-mix(in_oklab,var(--sidebar)_72%,white_10%)] dark:shadow-[0_0_0_2px_color-mix(in_oklab,var(--sidebar)_80%,black_8%)]";
+	"pointer-events-none absolute top-px -right-0.5 z-[2] grid h-3.5 min-w-3.5 place-items-center rounded-full bg-primary px-[3px] text-[10px] font-semibold leading-none text-primary-foreground tabular-nums origin-center shadow-[0_0_0_1.5px_color-mix(in_oklab,var(--sidebar)_72%,white_10%)] dark:shadow-[0_0_0_1.5px_color-mix(in_oklab,var(--sidebar)_80%,black_8%)]";
 
 export const BADGE_WARN = "bg-[#c27a1e] text-[#fff8ee] dark:bg-[#e2b34a] dark:text-[#1c1408]";
 
@@ -105,25 +93,25 @@ export const BADGE_INLINE = "relative top-auto right-auto shadow-none";
 
 export const BADGE_DOT = "size-2 min-w-2 p-0";
 
-export const BADGE_NUM_WRAP = "relative grid h-4 min-w-[1ch] place-items-center overflow-hidden";
+export const BADGE_NUM_WRAP = "relative grid h-3.5 min-w-[1ch] place-items-center overflow-hidden";
 
 export const BADGE_NUM = "block leading-none tabular-nums";
 
 /** Compact rail sizes are rem so F36 text scale keeps the blob on the 動/画 cells. */
 export const MODE_TRACK =
-	"relative grid w-full grid-cols-2 overflow-hidden rounded-full box-border border border-[color-mix(in_oklab,var(--sidebar-border)_70%,white_14%)] bg-[color-mix(in_oklab,var(--foreground)_8%,color-mix(in_oklab,var(--sidebar)_36%,transparent))] p-1 shadow-[inset_0_1px_0_color-mix(in_oklab,white_30%,transparent)] dark:shadow-[inset_0_1px_0_color-mix(in_oklab,white_16%,transparent)] group-data-[compact]/mode:h-[4.5rem] group-data-[compact]/mode:w-10 group-data-[compact]/mode:grid-cols-[2rem] group-data-[compact]/mode:grid-rows-[2rem_2rem] group-data-[compact]/mode:justify-center group-data-[compact]/mode:justify-items-center group-data-[compact]/mode:p-[0.1875rem]";
+	"relative grid w-full grid-cols-2 overflow-hidden rounded-full box-border border border-[color-mix(in_oklab,var(--sidebar-border)_70%,white_14%)] bg-[color-mix(in_oklab,var(--foreground)_8%,color-mix(in_oklab,var(--sidebar)_36%,transparent))] p-[0.1875rem] shadow-[inset_0_1px_0_color-mix(in_oklab,white_30%,transparent)] dark:shadow-[inset_0_1px_0_color-mix(in_oklab,white_16%,transparent)] group-data-[compact]/mode:h-[4.5rem] group-data-[compact]/mode:w-10 group-data-[compact]/mode:grid-cols-[2rem] group-data-[compact]/mode:grid-rows-[2rem_2rem] group-data-[compact]/mode:justify-center group-data-[compact]/mode:justify-items-center group-data-[compact]/mode:p-[0.1875rem]";
 
-export const MODE_GOO = "pointer-events-none absolute inset-1 z-0 group-data-[compact]/mode:inset-[0.1875rem]";
+export const MODE_GOO = "pointer-events-none absolute inset-[0.1875rem] z-0";
 
 export const MODE_BLOB = "absolute top-0 left-0 h-full w-1/2 rounded-full bg-primary group-data-[compact]/mode:size-8";
 
 export const MODE_BTN =
-	"relative z-[1] grid h-9 w-full min-h-0 min-w-0 place-items-center rounded-full border-0 bg-transparent p-0 text-[13px] font-semibold leading-none text-muted-foreground appearance-none [&_svg]:block group-data-[compact]/mode:size-8 group-data-[compact]/mode:min-h-8 group-data-[compact]/mode:min-w-8 group-data-[compact]/mode:font-heading group-data-[compact]/mode:text-[15px] group-data-[compact]/mode:font-bold";
+	"relative z-[1] grid h-8 w-full min-h-0 min-w-0 place-items-center rounded-full border-0 bg-transparent p-0 text-[13px] font-semibold leading-none text-muted-foreground appearance-none [&_svg]:block group-data-[compact]/mode:size-8 group-data-[compact]/mode:min-h-8 group-data-[compact]/mode:min-w-8 group-data-[compact]/mode:font-heading group-data-[compact]/mode:text-[15px] group-data-[compact]/mode:font-bold";
 
 export const SEASON_LABEL =
 	"relative z-0 m-0 w-full p-0 leading-none text-muted-foreground group-data-[collapsed]/sidebar:ml-1.5 group-data-[collapsed]/sidebar:w-10 group-data-[collapsed]/sidebar:text-center group-data-[collapsed]/sidebar:text-[15px]";
 
-export const RAIL_RULE = "mb-2 h-px w-6 bg-sidebar-border group-data-[collapsed]/sidebar:ml-[14px] group-data-[collapsed]/sidebar:mx-0";
+export const RAIL_RULE = "absolute top-0 left-[14px] h-px w-6 bg-sidebar-border";
 
 const TAP = {
 	scale: PRESS_SCALE,
@@ -134,12 +122,15 @@ export function tapProp(reduce: boolean): typeof TAP | undefined {
 	return reduce ? undefined : TAP;
 }
 
-/**
- * Collapse toggle skin: a ghost button with a faint resting fill and ring, rounded like the nav pills,
- * so it reads as a control rather than a stray icon. The rail keeps the plain round button.
- */
-export const TOGGLE_BTN =
-	"rounded-[0.625rem] bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)] ring-1 ring-foreground/8 ring-inset group-data-[collapsed]/sidebar:rounded-full group-data-[collapsed]/sidebar:bg-transparent group-data-[collapsed]/sidebar:ring-0";
+/** Collapse toggle skin: bare until hovered, rounded like the nav pills. The rail keeps the plain round button. */
+export const TOGGLE_BTN = "rounded-[0.625rem] group-data-[collapsed]/sidebar:rounded-full";
+
+/** Footer tools: 32px in the dock, the usual 40px round button on the rail. */
+export const DOCK_BTN = "size-8 min-h-8 min-w-8 rounded-[0.5625rem] group-data-[collapsed]/sidebar:rounded-full";
+
+/** Thin rule between nav groups, fading at both ends; a short centred one on the rail. */
+export const GROUP_RULE =
+	"pointer-events-none mx-4.5 my-2.5 h-px bg-[linear-gradient(90deg,transparent,color-mix(in_oklab,var(--foreground)_14%,transparent)_12%,color-mix(in_oklab,var(--foreground)_14%,transparent)_70%,transparent)] group-data-[collapsed]/sidebar:mx-0 group-data-[collapsed]/sidebar:ml-3.5 group-data-[collapsed]/sidebar:w-6 group-data-[collapsed]/sidebar:bg-sidebar-border";
 
 /**
  * Hover skins are CSS, not `whileHover`: Motion resolves `var()` / `color-mix()` targets to concrete colours and

@@ -7,6 +7,29 @@ import type { ReactNode } from "react";
 
 type HomeItemCardProps = { item: HomeBlockItem; layout: "hero" | "carousel" | "grid" | "list" };
 
+/** Poster, or the title on a plain tile. A list row without a poster has no cover. */
+function HomeItemCover({ item, layout }: HomeItemCardProps): ReactNode {
+	// Constants
+	const isList = layout === "list";
+	const isHero = layout === "hero";
+
+	if (item.poster) {
+		return (
+			<img
+				src={item.poster}
+				alt=""
+				className={cn("object-cover", isList ? "size-14 shrink-0 rounded-xl" : "aspect-2/3 w-full", isHero && "aspect-21/9 max-h-64")}
+			/>
+		);
+	}
+	if (isList) return null;
+	return (
+		<div className={cn("flex items-end bg-muted/60 p-3", isHero ? "aspect-21/9 max-h-64" : "aspect-2/3")}>
+			<p className="line-clamp-3 text-[13px] font-medium text-muted-foreground">{item.title}</p>
+		</div>
+	);
+}
+
 /**
  * One Home item: poster or title tile, optional Safety badge.
  *
@@ -30,19 +53,7 @@ export default function HomeItemCard({ item, layout }: HomeItemCardProps): React
 				!isList && "flex flex-col",
 			)}
 		>
-			{item.poster ? (
-				<img
-					src={item.poster}
-					alt=""
-					className={cn("object-cover", isList ? "size-14 shrink-0 rounded-xl" : "aspect-2/3 w-full", isHero && "aspect-21/9 max-h-64")}
-				/>
-			) : (
-				!isList && (
-					<div className={cn("flex items-end bg-muted/60 p-3", isHero ? "aspect-21/9 max-h-64" : "aspect-2/3")}>
-						<p className="line-clamp-3 text-[13px] font-medium text-muted-foreground">{item.title}</p>
-					</div>
-				)
-			)}
+			<HomeItemCover item={item} layout={layout} />
 			<div className={cn("min-w-0", isList ? "flex-1" : "space-y-1 p-3")}>
 				<p className="truncate text-[13.5px] font-medium text-foreground">{item.title}</p>
 				{(item.subtitle || badge) && (

@@ -17,11 +17,7 @@ type InkHeroAsideProps = {
  */
 export default function InkHeroAside({ aside, reduced }: InkHeroAsideProps): ReactNode {
 	return (
-		<m.div
-			initial={reduced ? false : { opacity: 0, y: 14 }}
-			animate={{ opacity: 1, y: 0 }}
-			transition={{ duration: 0.5, delay: 0.12, ease: MOTION_EASE_OUT }}
-		>
+		<m.div initial={reduced ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, delay: 0.12, ease: MOTION_EASE_OUT }}>
 			{aside}
 		</m.div>
 	);

@@ -146,6 +146,7 @@ export default function TooltipFloating(props: TooltipFloatingProps): ReactNode 
 						<TooltipTipContent
 							entries={entries}
 							morph={morph}
+							place={`${floatingStyles.left} ${floatingStyles.top}`}
 							stripTransition={state.stripTransition}
 							className={cn(tipClassName, tone.tip, activeEntry?.tipClassName)}
 						/>

@@ -11,8 +11,19 @@ use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager};
 
 use super::blocklist::{BlocklistStats, BlocklistStore};
-use super::power::AppliedPower;
-use super::types::{AddSource, Torrent, TorrentMetadata, TorrentState};
+use super::power::{AppliedPower, PowerReason};
+
+/// What the power loop compares to decide whether the page needs a new `enten:power` event.
+type PowerKey = (
+    bool,
+    Option<u8>,
+    bool,
+    AppliedPower,
+    Option<PowerReason>,
+    Option<u64>,
+    bool,
+);
+use super::types::{AddSource, SeedGoal, Torrent, TorrentMetadata, TorrentState};
 use super::{
     DiskStatus, GuardStatus, NetInterface, PowerStatus, ProxyTestResult, TorrentEngine, disk,
     guard, persist, power, proxy,
@@ -61,6 +72,16 @@ pub(super) async fn load_settings(app: &AppHandle) -> Option<Settings> {
     store.get().await.ok()
 }
 
+/// The lower of a limit (`None` or 0 is none) and a ceiling.
+fn capped_kbps(limit: Option<i64>, cap: u64) -> Option<i64> {
+    let cap = i64::try_from(cap).unwrap_or(i64::MAX);
+    Some(
+        limit
+            .filter(|kbps| *kbps > 0)
+            .map_or(cap, |kbps| kbps.min(cap)),
+    )
+}
+
 fn throttled_kbps(limit: Option<i64>, pct: u8) -> Option<i64> {
     let base = limit.filter(|kbps| *kbps > 0).unwrap_or(ASSUMED_LINK_KIB);
     Some((base * i64::from(pct) / 100).max(1))
@@ -88,7 +109,7 @@ impl TorrentEngine {
     }
 
     pub fn power_status(settings: &Settings) -> PowerStatus {
-        power::status(&settings.power)
+        power::status(settings)
     }
 
     pub async fn proxy_test(settings: &Settings) -> ProxyTestResult {
@@ -211,7 +232,7 @@ impl TorrentEngine {
         tauri::async_runtime::spawn(async move {
             let mut interval = tokio::time::interval(POWER_POLL);
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            let mut last: Option<(bool, Option<u8>, bool, AppliedPower)> = None;
+            let mut last: Option<PowerKey> = None;
             loop {
                 interval.tick().await;
                 let Some(settings) = load_settings(&app).await else {
@@ -223,6 +244,9 @@ impl TorrentEngine {
                     status.battery_pct,
                     status.metered,
                     status.applied,
+                    status.reason,
+                    status.cap_kbps,
+                    status.away,
                 );
                 if last != Some(key) {
                     last = Some(key);
@@ -302,16 +326,25 @@ impl TorrentEngine {
         .await
     }
 
-    /// Polls battery / metered state, scales or pauses transfers to match, and returns the status.
+    /// Polls battery, metered and idle state, reads Gaming mode, scales or pauses transfers to match, and
+    /// returns the status.
     pub async fn power_step(
         &self,
         app: Option<&AppHandle>,
         db: &Db,
         settings: &Settings,
     ) -> PowerStatus {
-        let status = power::status(&settings.power);
+        let status = power::status(settings);
         // Set before the work so `promote_locked` and `add` already see the new decision.
-        let before = std::mem::replace(&mut self.power.lock().applied, status.applied);
+        let before = {
+            let mut runtime = self.power.lock();
+            runtime.reason = status.reason;
+            runtime.cap_kbps = status.cap_kbps;
+            if status.applied == AppliedPower::Pause {
+                runtime.resume = status.resume;
+            }
+            std::mem::replace(&mut runtime.applied, status.applied)
+        };
         self.apply_rates(settings);
         let was_paused = before == AppliedPower::Pause;
         let now_paused = status.applied == AppliedPower::Pause;
@@ -354,23 +387,38 @@ impl TorrentEngine {
         }
         drop(guard);
         let max_active = settings.downloads.max_active.get();
-        self.release(app, db, max_active, ids, settings.power.resume_on_power)
-            .await
+        // Gaming mode and idle pauses always end on their own; battery and metered ones follow `resumeOnPower`.
+        let resume = self.power.lock().resume;
+        self.release(app, db, max_active, ids, resume).await
     }
 
-    /// Applies the speed limits, scaled by `throttlePct` while the power loop is throttling.
+    /// Applies the speed limits, scaled by `throttlePct` while the power loop is throttling and kept under
+    /// Gaming mode's limit while it slows things down.
     pub(super) fn apply_rates(&self, settings: &Settings) {
         let mut downloads = settings.downloads.clone();
-        if self.power.lock().applied == AppliedPower::Throttle {
+        let (applied, cap) = {
+            let runtime = self.power.lock();
+            (runtime.applied, runtime.cap_kbps)
+        };
+        if applied == AppliedPower::Throttle {
             let pct = settings.power.throttle_pct;
             downloads.limit_down_kbps = throttled_kbps(downloads.limit_down_kbps, pct);
             downloads.limit_up_kbps = throttled_kbps(downloads.limit_up_kbps, pct);
+        }
+        if let Some(cap) = cap {
+            downloads.limit_down_kbps = capped_kbps(downloads.limit_down_kbps, cap);
+            downloads.limit_up_kbps = capped_kbps(downloads.limit_up_kbps, cap);
         }
         self.backend.set_rate_limits(&downloads);
     }
 
     pub(super) fn power_paused(&self) -> bool {
         self.power.lock().applied == AppliedPower::Pause
+    }
+
+    /// Why the power loop pauses or slows transfers now, if it does.
+    pub(super) fn power_reason(&self) -> Option<PowerReason> {
+        self.power.lock().reason
     }
 
     /// Drops `id` from the guard and power held sets. True when either held it.
@@ -618,12 +666,10 @@ impl TorrentEngine {
 
     /// F103: stops seeding at `seedRatio` or `seedHours` with `seedAction`.
     /// A limit of 0 means "no limit" for that rule. Private torrents skip the limits when
-    /// `seedPrivate` is on (read live from the info dict).
+    /// `seedPrivate` is on (read live from the info dict). A torrent with a goal of its own (F82)
+    /// follows that one instead, private or not.
     async fn seeding_tick(&self, app: &AppHandle, db: &Db, settings: &Settings) {
         let downloads = &settings.downloads;
-        if downloads.seed_ratio <= 0.0 && downloads.seed_hours <= 0.0 {
-            return;
-        }
         let Ok(active) = persist::list_active(db).await else {
             return;
         };
@@ -632,7 +678,15 @@ impl TorrentEngine {
             .iter()
             .filter(|row| row.state == TorrentState::Seeding)
         {
-            if downloads.seed_private && self.backend.is_private(&row.infohash) {
+            let goal = row.seed_goal.unwrap_or(SeedGoal {
+                ratio: downloads.seed_ratio,
+                hours: downloads.seed_hours,
+            });
+            if goal.ratio <= 0.0 && goal.hours <= 0.0 {
+                continue;
+            }
+            let private = || downloads.seed_private && self.backend.is_private(&row.infohash);
+            if row.seed_goal.is_none() && private() {
                 continue;
             }
             let Some(stats) = self.backend.stats(&row.infohash) else {
@@ -640,18 +694,18 @@ impl TorrentEngine {
             };
             let base = self.seed_base.lock().get(&row.id).copied().unwrap_or(0);
             let uploaded = (stats.uploaded_bytes - base).max(0);
-            let ratio_met = downloads.seed_ratio > 0.0
+            let ratio_met = goal.ratio > 0.0
                 && stats.total_bytes > 0
-                && uploaded as f64 / stats.total_bytes as f64 >= downloads.seed_ratio;
+                && uploaded as f64 / stats.total_bytes as f64 >= goal.ratio;
             let hours_met = !ratio_met
-                && downloads.seed_hours > 0.0
+                && goal.hours > 0.0
                 && persist::get(db, row.id)
                     .await
                     .ok()
                     .and_then(|torrent| torrent.completed_at)
                     .is_some_and(|at| {
                         (chrono::Utc::now().timestamp_millis() - at) as f64 / MS_PER_HOUR
-                            >= downloads.seed_hours
+                            >= goal.hours
                     });
             if !ratio_met && !hours_met {
                 continue;
@@ -684,5 +738,18 @@ impl TorrentEngine {
                 tracing::warn!(error = %e.message, id = row.id, "ending a seed failed");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::capped_kbps;
+
+    #[test]
+    fn gaming_limit_keeps_a_lower_limit_of_the_user() {
+        assert_eq!(capped_kbps(None, 1024), Some(1024));
+        assert_eq!(capped_kbps(Some(0), 1024), Some(1024));
+        assert_eq!(capped_kbps(Some(5120), 1024), Some(1024));
+        assert_eq!(capped_kbps(Some(512), 1024), Some(512));
     }
 }

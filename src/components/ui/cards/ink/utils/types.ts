@@ -31,9 +31,20 @@ export type PaletteKoiVarietyId =
 	| "tabiji-asagi"
 	| "tomoshibi-yoru"
 	| "kaneda-kohaku"
-	| "neon-showa";
+	| "neon-showa"
+	| "kingyo-en"
+	| "beni-magatsumi"
+	| "hinoko-karasu"
+	| "yuri-shiro"
+	| "inazuma-shusui"
+	| "mumei-hagane"
+	| "yakiire";
 
 export type KoiVarietyId = ClassicKoiVarietyId | PaletteKoiVarietyId;
+
+/** The part of the card that is water, in pixels from the card's top. Koi, rings and jumps start inside it.
+ * `surface` is how far under `top` the water is drawn, when a koi's back may break it: splashes land there. */
+export type InkPondBox = { top: number; height: number; surface?: number };
 
 /** Where the clock and the calendar put the scene. Pure data, so every look can be checked without waiting for the sun. */
 export type InkSky = {

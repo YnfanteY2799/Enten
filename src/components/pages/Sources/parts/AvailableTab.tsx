@@ -1,8 +1,4 @@
-import {
-	sourcesAvailableOptions,
-	sourcesInstall,
-	type AvailablePlugin,
-} from "@/api/Sources/index.ts";
+import { sourcesAvailableOptions, sourcesInstall, type AvailablePlugin } from "@/api/Sources/index.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import Input from "@/components/ui/animated/form/input/index.tsx";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
@@ -164,14 +160,7 @@ function PluginGroup({ title, plugins, busyId, action, onAction }: PluginGroupPr
 						{action === "none" ? (
 							<span className="text-[12.5px] text-muted-foreground">{t("sources.available.installed")}</span>
 						) : (
-							<Button
-								type="button"
-								size="sm"
-								variant="outline"
-								disabled={busyId !== null}
-								className="rounded-full"
-								onClick={(): void => onAction(plugin)}
-							>
+							<Button type="button" size="sm" variant="outline" disabled={busyId !== null} className="rounded-full" onClick={(): void => onAction(plugin)}>
 								{busyId === plugin.id
 									? t("sources.available.installing")
 									: action === "update"

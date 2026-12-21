@@ -57,9 +57,7 @@ export default function WhenDoneBanner(): ReactNode {
 					exit={{ opacity: 0, y: -6 }}
 					className="pointer-events-auto fixed inset-x-0 top-3 z-50 mx-auto flex w-[min(28rem,calc(100vw-1.5rem))] items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-lg"
 				>
-					<p className="text-sm text-foreground">
-						{t("desktop.whenDone.countdown", { action: t(`settings.general.whenDone.${action}`), seconds: remainS })}
-					</p>
+					<p className="text-sm text-foreground">{t("desktop.whenDone.countdown", { action: t(`settings.general.whenDone.${action}`), seconds: remainS })}</p>
 					<Button
 						type="button"
 						size="sm"

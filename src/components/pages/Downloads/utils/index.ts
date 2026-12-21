@@ -2,12 +2,12 @@ import type { SafetyBadge } from "@/types/common.ts";
 import { formatDuration, formatSizeBytes } from "@/utils/functions/helpers.ts";
 
 import type { FileReport, SafetyReport } from "@/api/Safety/index.ts";
+import type { DirectList } from "@/api/Direct/index.ts";
 import type { Torrent, TorrentState, TorrentStats } from "@/api/Torrents/index.ts";
 
-export type DownloadsTab = "all" | "downloading" | "queued" | "paused" | "seeding" | "completed";
+export type DownloadsTab = "all" | "downloading" | "queued" | "paused" | "seeding" | "completed" | "direct" | "quarantine";
 
-
-export const DOWNLOADS_TABS: ReadonlyArray<DownloadsTab> = ["all", "downloading", "queued", "paused", "seeding", "completed"];
+export const DOWNLOADS_TABS: ReadonlyArray<DownloadsTab> = ["all", "downloading", "queued", "paused", "seeding", "completed", "direct", "quarantine"];
 
 /** Demo queue when the webview is not talking to Tauri. */
 export const DEMO_TORRENTS: Array<Torrent> = [
@@ -21,6 +21,8 @@ export const DEMO_TORRENTS: Array<Torrent> = [
 		sizeBytes: 1_400_000_000,
 		doneBytes: 420_000_000,
 		error: null,
+		boosted: false,
+		options: { limitKbps: null, priority: "normal", seedUntil: "default" },
 		addedAt: Date.now() - 60_000,
 		completedAt: null,
 		files: [
@@ -38,6 +40,8 @@ export const DEMO_TORRENTS: Array<Torrent> = [
 		sizeBytes: 12_000_000_000,
 		doneBytes: 0,
 		error: null,
+		boosted: false,
+		options: { limitKbps: null, priority: "normal", seedUntil: "default" },
 		addedAt: Date.now() - 120_000,
 		completedAt: null,
 		files: [{ index: 0, path: "S01.mkv", sizeBytes: 12_000_000_000, selected: true }],
@@ -52,6 +56,8 @@ export const DEMO_TORRENTS: Array<Torrent> = [
 		sizeBytes: 800_000_000,
 		doneBytes: 800_000_000,
 		error: null,
+		boosted: false,
+		options: { limitKbps: null, priority: "normal", seedUntil: "default" },
 		addedAt: Date.now() - 86_400_000,
 		completedAt: Date.now() - 3_600_000,
 		files: [{ index: 0, path: "E12.mkv", sizeBytes: 800_000_000, selected: true }],
@@ -103,14 +109,46 @@ export const DEMO_STATS: Record<number, TorrentStats> = {
 	},
 };
 
+export const DEMO_DIRECT: DirectList = {
+	hold: null,
+	transfers: [
+		{
+			id: 1,
+			host: "mega.nz",
+			url: "https://mega.nz/file/frieren-29",
+			name: "[Demo] Frieren - 29 (1080p).mkv",
+			state: "paused",
+			queuePos: null,
+			sizeBytes: 1_300_000_000,
+			doneBytes: 832_000_000,
+			resumable: true,
+			error: null,
+			addedAt: Date.now() - 60_000,
+			completedAt: null,
+			boosted: false,
+			folder: null,
+		},
+	],
+};
+
 export function parseDownloadsTab(value: string | null): DownloadsTab {
-	if (value === "downloading" || value === "queued" || value === "paused" || value === "seeding" || value === "completed") {
-		return value;
-	}
-	return "all";
+	return DOWNLOADS_TABS.find((tab) => tab === value) ?? "all";
 }
 
-export function tabMatchesState(tab: DownloadsTab, state: TorrentState): boolean {
+/** A torrent, or a file that comes straight from a host: what the order and the tabs need to know about either. */
+export type QueueRow = Pick<Torrent, "id" | "error" | "queuePos">;
+
+/** Stopped by the Safety Check. Its files stay locked in the quarantine folder, and it cannot be resumed. */
+export function isHeld(torrent: Pick<QueueRow, "error">, state: TorrentState): boolean {
+	return state === "error" && (torrent.error?.startsWith("safety:") ?? false);
+}
+
+/**
+ * Every download is in `all` and in one tab for its state. One that stopped on an error waits for the user, so it sits with the paused ones.
+ *
+ * Trap: `direct` is about where a file comes from, not about its state. Torrents are never in it.
+ */
+export function tabMatches(tab: DownloadsTab, torrent: Pick<QueueRow, "error">, state: TorrentState): boolean {
 	switch (tab) {
 		case "all":
 			return true;
@@ -119,11 +157,15 @@ export function tabMatchesState(tab: DownloadsTab, state: TorrentState): boolean
 		case "queued":
 			return state === "queued";
 		case "paused":
-			return state === "paused";
+			return state === "paused" || (state === "error" && !isHeld(torrent, state));
 		case "seeding":
 			return state === "seeding";
 		case "completed":
-			return state === "completed" || state === "error";
+			return state === "completed";
+		case "quarantine":
+			return isHeld(torrent, state);
+		case "direct":
+			return false;
 		default: {
 			const _exhaustive: never = tab;
 			return _exhaustive;
@@ -136,27 +178,25 @@ export function liveState(torrent: Torrent, stats: TorrentStats | undefined): To
 }
 
 export function filterTorrents(torrents: ReadonlyArray<Torrent>, stats: Record<number, TorrentStats>, tab: DownloadsTab): Array<Torrent> {
-	return torrents.filter((torrent) => tabMatchesState(tab, liveState(torrent, stats[torrent.id])));
+	return torrents.filter((torrent) => tabMatches(tab, torrent, liveState(torrent, stats[torrent.id])));
 }
 
-export function tabCounts(torrents: ReadonlyArray<Torrent>, stats: Record<number, TorrentStats>): Record<DownloadsTab, number> {
-	const counts: Record<DownloadsTab, number> = {
-		all: torrents.length,
-		downloading: 0,
-		queued: 0,
-		paused: 0,
-		seeding: 0,
-		completed: 0,
-	};
-	for (const torrent of torrents) {
-		const state = liveState(torrent, stats[torrent.id]);
-		if (tabMatchesState("downloading", state)) counts.downloading += 1;
-		if (tabMatchesState("queued", state)) counts.queued += 1;
-		if (tabMatchesState("paused", state)) counts.paused += 1;
-		if (tabMatchesState("seeding", state)) counts.seeding += 1;
-		if (tabMatchesState("completed", state)) counts.completed += 1;
+export function tabCounts<T extends QueueRow>(rows: ReadonlyArray<T>, stateOf: (row: T) => TorrentState): Record<DownloadsTab, number> {
+	const counts: Record<DownloadsTab, number> = { all: 0, downloading: 0, queued: 0, paused: 0, seeding: 0, completed: 0, direct: 0, quarantine: 0 };
+	for (const row of rows) {
+		const state = stateOf(row);
+		for (const tab of DOWNLOADS_TABS) {
+			if (tabMatches(tab, row, state)) counts[tab] += 1;
+		}
 	}
 	return counts;
+}
+
+/** Two sets of counts added up: the torrents and the direct downloads. */
+export function addCounts(a: Record<DownloadsTab, number>, b: Record<DownloadsTab, number>): Record<DownloadsTab, number> {
+	const sum = { ...a };
+	for (const tab of DOWNLOADS_TABS) sum[tab] += b[tab];
+	return sum;
 }
 
 export function progressOf(torrent: Torrent, stats: TorrentStats | undefined): { done: number; total: number; fraction: number } {
@@ -166,26 +206,9 @@ export function progressOf(torrent: Torrent, stats: TorrentStats | undefined): {
 	return { done, total, fraction: Math.min(1, Math.max(0, fraction)) };
 }
 
-export function aggregateDownloadBps(stats: Record<number, TorrentStats>): number {
-	let sum = 0;
-	for (const row of Object.values(stats)) {
-		if (row.state === "downloading") sum += row.downloadBps;
-	}
-	return sum;
-}
-
-export function aggregateUploadBps(stats: Record<number, TorrentStats>): number {
-	let sum = 0;
-	for (const row of Object.values(stats)) {
-		if (row.state === "downloading" || row.state === "seeding") sum += row.uploadBps;
-	}
-	return sum;
-}
-
-/** RC-12 hero number: always megabytes/sec with one decimal. */
-export function formatSpeedMbps(bps: number): string {
-	const mbps = !Number.isFinite(bps) || bps <= 0 ? 0 : bps / (1024 * 1024);
-	return `${mbps.toFixed(1)} MB/s`;
+/** Megabytes per second with one decimal, without the unit: the hero prints that smaller. */
+export function mbpsValue(bps: number): string {
+	return (!Number.isFinite(bps) || bps <= 0 ? 0 : bps / (1024 * 1024)).toFixed(1);
 }
 
 export function formatSpeedBps(bps: number): string {
@@ -214,9 +237,13 @@ export function fileBadge(file: FileReport | undefined, hasReport: boolean): Saf
 }
 
 export function canPause(state: TorrentState): boolean {
-	return state === "downloading" || state === "metadata" || state === "scanning" || state === "seeding";
+	return state === "downloading" || state === "metadata" || state === "scanning" || state === "seeding" || state === "queued";
 }
 
-export function canResume(state: TorrentState): boolean {
-	return state === "paused" || state === "queued" || state === "error";
+/**
+ * Trap: a queued torrent is left out on purpose. With no free slot, resuming it only sends it to the back of the line.
+ * Its row offers the front of the line instead.
+ */
+export function canResume(torrent: Pick<QueueRow, "error">, state: TorrentState): boolean {
+	return state === "paused" || (state === "error" && !isHeld(torrent, state));
 }

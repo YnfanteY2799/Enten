@@ -1,3 +1,4 @@
+import { ShieldCheckIcon, ShieldSlashIcon, ShieldWarningIcon, type Icon } from "@phosphor-icons/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import Chip from "@/components/ui/Chip.tsx";
@@ -12,6 +13,13 @@ const BADGE_CLASS: Record<SafetyBadge, string> = {
 	unchecked: "bg-muted text-muted-foreground",
 };
 
+const BADGE_ICON: Record<SafetyBadge, Icon | null> = {
+	clean: ShieldCheckIcon,
+	skipped: ShieldWarningIcon,
+	blocked: ShieldSlashIcon,
+	unchecked: null,
+};
+
 /**
  * Compact Safety status chip for a row or file.
  *
@@ -24,5 +32,13 @@ export default function SafetyBadgeChip({ badge }: { badge: SafetyBadge }): Reac
 	// Hooks
 	const t = useT();
 
-	return <Chip className={cn("inline-flex", BADGE_CLASS[badge])}>{t(`downloads.safety.${badge}`)}</Chip>;
+	// Constants
+	const Glyph = BADGE_ICON[badge];
+
+	return (
+		<Chip className={cn("inline-flex items-center gap-1 whitespace-nowrap", BADGE_CLASS[badge])}>
+			{Glyph && <Glyph aria-hidden weight="fill" className="size-3" />}
+			{t(`downloads.safety.${badge}`)}
+		</Chip>
+	);
 }

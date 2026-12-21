@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
-import type { Mode } from "@/types/common.ts";
 import type { TorrentMetadata } from "@/api/Torrents/index.ts";
+import type { Mode } from "@/types/common.ts";
 
 export type SafetyLevel = "strict" | "balanced" | "off";
 
@@ -53,4 +53,9 @@ export function safetyEvents(args?: { torrentId?: number; limit?: number }): Pro
 		torrentId: args?.torrentId ?? null,
 		limit: args?.limit ?? null,
 	});
+}
+
+/** Where to point the file manager for the quarantine folder: its first entry, or the folder while it is empty. */
+export function quarantineFolder(): Promise<string> {
+	return invoke<string>("quarantine_folder");
 }

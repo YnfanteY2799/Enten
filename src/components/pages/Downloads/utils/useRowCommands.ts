@@ -1,0 +1,96 @@
+import { torrentDetails, type TransferPriority } from "@/api/Torrents/index.ts";
+import { isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import revealFiles from "./revealFiles.ts";
+
+import type { DownloadsQueue } from "./useDownloadsQueue.ts";
+import type { TorrentActions } from "./useTorrentActions.ts";
+
+/** Everything a row can do, by torrent id. */
+export type RowCommands = {
+	select: (id: number) => void;
+	/** The detail sheet. */
+	open: (id: number) => void;
+	pause: (id: number) => void;
+	resume: (id: number) => void;
+	startNow: (id: number) => void;
+	/** Some queued torrents in their new order. */
+	move: (ids: ReadonlyArray<number>) => void;
+	moveToEnd: (id: number, end: "front" | "back") => void;
+	setPriority: (id: number, priority: TransferPriority) => void;
+	/** Asks first. */
+	remove: (id: number) => void;
+	openFolder: (id: number) => void;
+	copyName: (id: number) => void;
+	copyMagnet: (id: number) => void;
+	pauseMany: (ids: ReadonlyArray<number>) => void;
+	resumeMany: (ids: ReadonlyArray<number>) => void;
+};
+
+type UseRowCommandsOptions = {
+	queue: DownloadsQueue;
+	actions: TorrentActions;
+	onOpen: (id: number) => void;
+	onSelect: (id: number) => void;
+	onRemove: (id: number) => void;
+};
+
+/**
+ * The commands of a row in one object, so the list, the row and its menu pass one prop instead of twelve.
+ *
+ * Trap: a folder only opens once the files passed the Safety Check. Before that they stay in quarantine, and the engine reports no folder.
+ * Files moved or deleted outside Enten report none either; *Open folder* then says so in a toast.
+ *
+ * @example
+ * ```ts
+ * const commands = useRowCommands({ queue, actions, onOpen: setDetailId, onSelect: setSelectedId, onRemove: setRemovingId });
+ * ```
+ */
+export default function useRowCommands({ queue, actions, onOpen, onSelect, onRemove }: UseRowCommandsOptions): RowCommands {
+	// Hooks
+	const t = useT();
+
+	// Functions
+	function setPriority(id: number, priority: TransferPriority): void {
+		const row = queue.torrents.find((torrent) => torrent.id === id);
+		if (!row) return;
+		const options = { ...row.options, priority };
+		queue.showOptions(id, options);
+		void actions.setOptions(id, options);
+	}
+
+	async function openFolder(id: number): Promise<void> {
+		if (!isTauriRuntime()) return;
+		const folder = await torrentDetails(id).then(
+			(details) => details.folder,
+			() => null,
+		);
+		await revealFiles(folder, t("downloads.folder.missing"));
+	}
+
+	async function copyMagnet(id: number): Promise<void> {
+		if (!isTauriRuntime()) return;
+		const { magnet } = await torrentDetails(id);
+		await navigator.clipboard.writeText(magnet);
+	}
+
+	return {
+		setPriority,
+		open: onOpen,
+		select: onSelect,
+		remove: onRemove,
+		pause: (id) => void actions.pause(id),
+		resume: (id) => void actions.resume(id),
+		startNow: (id) => void actions.startNow(id),
+		pauseMany: (ids) => void actions.pauseMany(ids),
+		resumeMany: (ids) => void actions.resumeMany(ids),
+		move: (ids) => void actions.reorder(queue.placeInLine(ids)),
+		moveToEnd: (id, end) => void actions.reorder(queue.placeAtEnd(id, end)),
+		openFolder: (id) => void openFolder(id).catch(() => undefined),
+		copyMagnet: (id) => void copyMagnet(id).catch(() => undefined),
+		copyName: (id) => {
+			const row = queue.torrents.find((torrent) => torrent.id === id);
+			if (row) void navigator.clipboard.writeText(row.name).catch(() => undefined);
+		},
+	};
+}

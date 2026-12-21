@@ -17,7 +17,7 @@ use tauri_plugin_notification::NotificationExt;
 use tokio::sync::Mutex as AsyncMutex;
 
 use crate::db::Db;
-use crate::engine::TorrentEngine;
+use crate::engine::{DirectEngine, TorrentEngine};
 use crate::error::IpcError;
 use crate::lock::{LockService, LockTrigger};
 use crate::settings::{Desktop, SettingsStore, WhenDoneAction};
@@ -579,13 +579,42 @@ async fn hide_to_tray(app: &AppHandle, first_close: bool) {
         .await;
 }
 
+/// A system notification that a download is ready (F82, `notifications.onDownloadFinished`).
+///
+/// Why: the page already says so while Enten is in front. The notification is for when it is not,
+/// such as in the tray or behind a game.
+pub async fn notify_finished(app: &AppHandle, name: &str) {
+    let Ok(settings) = app.state::<SettingsStore>().get().await else {
+        return;
+    };
+    if !settings.notify_on_finish() {
+        return;
+    }
+    let in_front = app.get_webview_window("main").is_some_and(|window| {
+        window.is_visible().unwrap_or(false) && window.is_focused().unwrap_or(false)
+    });
+    if in_front {
+        return;
+    }
+    let title = match settings.locale.as_str() {
+        "es" => "Descarga terminada",
+        _ => "Download finished",
+    };
+    let _ = app.notification().builder().title(title).body(name).show();
+}
+
 pub(super) async fn toggle_pause_all(app: &AppHandle) -> Result<(), IpcError> {
     let engine = app.state::<TorrentEngine>();
     let db = app.state::<Db>();
     let settings = app.state::<SettingsStore>().get().await?;
-    engine
-        .toggle_pause_all(Some(app), &db, settings.downloads.max_active.get())
-        .await?;
+    // With only direct downloads running, the torrent engine sees nothing to pause.
+    if app.state::<DirectEngine>().rates().0 > 0 {
+        engine.pause_all(Some(app), &db).await?;
+    } else {
+        engine
+            .toggle_pause_all(Some(app), &db, settings.downloads.max_active.get())
+            .await?;
+    }
     refresh_menu(app).await;
     Ok(())
 }
@@ -613,6 +642,11 @@ async fn refresh_menu(app: &AppHandle) {
         .try_state::<TorrentEngine>()
         .map(|engine| engine.tray_rates())
         .unwrap_or((0, 0));
+    let (direct_active, direct_bps) = app
+        .try_state::<DirectEngine>()
+        .map(|direct| direct.rates())
+        .unwrap_or((0, 0));
+    let (active, down_bps) = (active + direct_active, down_bps + direct_bps);
     let guard_text = guard_label(app, service.guard_enabled()).await;
     let status_text = if active == 0 {
         "Idle".to_string()

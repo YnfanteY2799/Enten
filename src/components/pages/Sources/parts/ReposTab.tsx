@@ -2,6 +2,8 @@ import { reposAdd, reposPreview, reposRemove, reposRefresh, type Repo, type Repo
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import Input from "@/components/ui/animated/form/input/index.tsx";
 import { ipcMessage } from "@/utils/functions/helpers.ts";
+import { removeLater } from "@/utils/functions/removeLater.ts";
+import { useQueryClient } from "@tanstack/react-query";
 import EmptyNote from "@/components/ui/EmptyNote.tsx";
 import FormError from "@/components/ui/FormError.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -24,6 +26,7 @@ export default function ReposTab({ repos, onChanged }: ReposTabProps): ReactNode
 
 	// Hooks
 	const t = useT();
+	const queryClient = useQueryClient();
 
 	// Constants
 	const anyBusy = busy !== null;
@@ -54,7 +57,13 @@ export default function ReposTab({ repos, onChanged }: ReposTabProps): ReactNode
 		setError(null);
 		try {
 			const repo = await reposAdd(preview.url, !preview.signed);
-			setStatus(t("setup.sources.repoAdded", { name: repo.name, count: repo.pluginCount, signed: repo.signed ? t("setup.sources.signed") : t("setup.sources.unsigned") }));
+			setStatus(
+				t("setup.sources.repoAdded", {
+					name: repo.name,
+					count: repo.pluginCount,
+					signed: repo.signed ? t("setup.sources.signed") : t("setup.sources.unsigned"),
+				}),
+			);
 			setPreview(null);
 			setRepoUrl("");
 			onChanged();
@@ -79,17 +88,19 @@ export default function ReposTab({ repos, onChanged }: ReposTabProps): ReactNode
 		}
 	}
 
-	async function removeRepo(url: string): Promise<void> {
-		setBusy(url);
+	/** Leaves the list now; the real remove waits for the undo toast to run out (F170). */
+	function removeRepo(repo: Repo): void {
 		setError(null);
-		try {
-			await reposRemove(url);
-			onChanged();
-		} catch (cause) {
-			setError(ipcMessage(cause, t("sources.repos.removeError")));
-		} finally {
-			setBusy(null);
-		}
+		removeLater({
+			key: `repo-${repo.url}`,
+			text: t("undo.removed", { name: repo.name || repo.url }),
+			remove: () => reposRemove(repo.url),
+			forget: () => {
+				queryClient.setQueryData<Array<Repo>>(["repos"], (prev) => prev?.filter((one) => one.url !== repo.url));
+				onChanged();
+			},
+			failed: (cause) => ipcMessage(cause, t("sources.repos.removeError")),
+		});
 	}
 
 	return (
@@ -122,7 +133,14 @@ export default function ReposTab({ repos, onChanged }: ReposTabProps): ReactNode
 
 			<div className="flex items-center justify-between gap-3">
 				<p className="text-[13px] text-muted-foreground">{t("sources.repos.count", { count: repos.length })}</p>
-				<Button size="sm" type="button" variant="outline" className="rounded-full" onClick={(): void => void refreshAll()} disabled={anyBusy || repos.length === 0}>
+				<Button
+					size="sm"
+					type="button"
+					variant="outline"
+					className="rounded-full"
+					onClick={(): void => void refreshAll()}
+					disabled={anyBusy || repos.length === 0}
+				>
 					{busy === "refresh" ? t("sources.repos.refreshing") : t("sources.repos.refresh")}
 				</Button>
 			</div>
@@ -146,8 +164,15 @@ export default function ReposTab({ repos, onChanged }: ReposTabProps): ReactNode
 									</span>
 								</div>
 							</div>
-							<Button size="sm" type="button" variant="ghost" disabled={anyBusy} className="rounded-full text-destructive" onClick={(): void => void removeRepo(repo.url)}>
-								{busy === repo.url ? t("sources.repos.removing") : t("sources.repos.remove")}
+							<Button
+								size="sm"
+								type="button"
+								variant="ghost"
+								disabled={anyBusy}
+								className="rounded-full text-destructive"
+								onClick={(): void => removeRepo(repo)}
+							>
+								{t("sources.repos.remove")}
 							</Button>
 						</li>
 					))}
