@@ -2,6 +2,8 @@ import { useEffect, useEffectEvent, useRef, type RefObject } from "react";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { listen } from "@tauri-apps/api/event";
 
+const ALREADY_READY = Promise.resolve();
+
 /**
  * Subscribe to a backend event while the component is mounted and `enabled`.
  *
@@ -17,7 +19,7 @@ import { listen } from "@tauri-apps/api/event";
  */
 export default function useTauriEvent<T>(event: string, handler: (payload: T) => void, enabled = true): RefObject<Promise<void>> {
 	// Refs
-	const readyRef = useRef<Promise<void>>(Promise.resolve());
+	const readyRef = useRef<Promise<void>>(ALREADY_READY);
 
 	// Memoized Functions
 	const onEvent = useEffectEvent(handler);
