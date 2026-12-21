@@ -1350,6 +1350,7 @@ impl TorrentEngine {
                         "enten:download-completed",
                         json!({ "id": torrent.id, "unitIds": Vec::<i64>::new() }),
                     );
+                    crate::desktop::notify_finished(app, &torrent.name).await;
                 }
             }
             Some(reason) => {

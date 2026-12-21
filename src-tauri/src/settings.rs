@@ -584,6 +584,14 @@ impl Settings {
             .and_then(|v| v.as_bool())
             .unwrap_or(true)
     }
+
+    /// `notifications.onDownloadFinished` — default on (F82): a system notification when a download is ready.
+    pub fn notify_on_finish(&self) -> bool {
+        self.notifications
+            .get("onDownloadFinished")
+            .and_then(Value::as_bool)
+            .unwrap_or(true)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

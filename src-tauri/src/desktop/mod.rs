@@ -579,6 +579,30 @@ async fn hide_to_tray(app: &AppHandle, first_close: bool) {
         .await;
 }
 
+/// A system notification that a download is ready (F82, `notifications.onDownloadFinished`).
+///
+/// Why: the page already says so while Enten is in front. The notification is for when it is not,
+/// such as in the tray or behind a game.
+pub async fn notify_finished(app: &AppHandle, name: &str) {
+    let Ok(settings) = app.state::<SettingsStore>().get().await else {
+        return;
+    };
+    if !settings.notify_on_finish() {
+        return;
+    }
+    let in_front = app.get_webview_window("main").is_some_and(|window| {
+        window.is_visible().unwrap_or(false) && window.is_focused().unwrap_or(false)
+    });
+    if in_front {
+        return;
+    }
+    let title = match settings.locale.as_str() {
+        "es" => "Descarga terminada",
+        _ => "Download finished",
+    };
+    let _ = app.notification().builder().title(title).body(name).show();
+}
+
 pub(super) async fn toggle_pause_all(app: &AppHandle) -> Result<(), IpcError> {
     let engine = app.state::<TorrentEngine>();
     let db = app.state::<Db>();
