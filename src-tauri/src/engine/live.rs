@@ -1,7 +1,7 @@
 //! librqbit [`Session`] wrapper. Owns the live torrents and maps our lower-case
 //! hex infohash to the in-session handle.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::net::Ipv6Addr;
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
@@ -91,6 +91,8 @@ pub struct LiveBackend {
     /// Held across a listen restart so an add cannot land on the session being stopped.
     op: Arc<tokio::sync::Mutex<()>>,
     listen: Arc<parking_lot::Mutex<ListenCfg>>,
+    /// Speed limits of single torrents by infohash, in KiB/s. librqbit does not save them.
+    limits: Arc<parking_lot::Mutex<HashMap<String, u32>>>,
 }
 
 impl LiveBackend {
@@ -113,6 +115,7 @@ impl LiveBackend {
             sessions: Arc::new(RwLock::new(session)),
             op: Arc::new(tokio::sync::Mutex::new(())),
             listen: Arc::new(parking_lot::Mutex::new(cfg)),
+            limits: Arc::default(),
         }
     }
 
@@ -257,7 +260,7 @@ impl LiveBackend {
     pub async fn add(
         &self,
         src: &AddSource,
-        _meta: &TorrentMetadata,
+        meta: &TorrentMetadata,
         output: &Path,
         only_files: Option<Vec<usize>>,
         paused: bool,
@@ -285,6 +288,7 @@ impl LiveBackend {
                     output_folder: Some(output.to_string_lossy().into_owned()),
                     only_files,
                     initial_peers: Some(peers),
+                    ratelimits: self.limit_of(&meta.infohash),
                     ..Default::default()
                 }),
             )
@@ -343,6 +347,80 @@ impl LiveBackend {
             .map_err(|e| IpcError::new("torrent_remove", e.to_string()))
     }
 
+    fn limit_of(&self, infohash: &str) -> LimitsConfig {
+        let key = infohash.to_ascii_lowercase();
+        LimitsConfig {
+            download_bps: kib_to_bps(self.limits.lock().get(&key).map(|kib| i64::from(*kib))),
+            upload_bps: None,
+        }
+    }
+
+    /// Limits one torrent. Every later `add` of it gets the same limit.
+    ///
+    /// librqbit reads a torrent's limit once, when it is added, so this takes the torrent out and puts it
+    /// back. Its list of finished pieces goes along: without it every file would be read from disk again.
+    pub async fn set_limit(&self, infohash: &str, kbps: Option<u32>) -> Result<(), IpcError> {
+        let key = infohash.to_ascii_lowercase();
+        match kbps {
+            Some(kbps) => self.limits.lock().insert(key.clone(), kbps),
+            None => self.limits.lock().remove(&key),
+        };
+        let _op = self.op.lock().await;
+        let Ok(handle) = self.handle(infohash) else {
+            return Ok(());
+        };
+        let failed = |e: String| IpcError::new("torrent_limit", e);
+        let session = self.session()?;
+        let api = librqbit::api::Api::new(Arc::clone(&session), None);
+        let id: TorrentIdOrHash = handle.info_hash().into();
+        let bytes = handle
+            .with_metadata(|meta| meta.torrent_bytes.clone())
+            .map_err(|e| failed(e.to_string()))?;
+        let have_file = self.app_data.join("session").join(format!("{key}.bitv"));
+        let have = match api.api_dump_haves(id) {
+            Ok((have, _)) => Some(have.as_raw_slice().to_vec()),
+            // Still being checked: the list of the last run is on disk.
+            Err(_) => std::fs::read(&have_file).ok(),
+        };
+        let opts = AddTorrentOptions {
+            paused: handle.is_paused(),
+            overwrite: true,
+            output_folder: Some(handle.output_folder().to_string_lossy().into_owned()),
+            only_files: handle.only_files(),
+            trackers: Some(
+                handle
+                    .shared()
+                    .trackers
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect(),
+            ),
+            // The same peers again, so the download does not have to look for them.
+            initial_peers: Some(
+                api.api_peer_stats(id, Default::default())
+                    .map(|snap| snap.peers.keys().filter_map(|a| a.parse().ok()).collect())
+                    .unwrap_or_default(),
+            ),
+            ratelimits: self.limit_of(infohash),
+            ..Default::default()
+        };
+        drop(handle);
+        session
+            .delete(id, false)
+            .await
+            .map_err(|e| failed(e.to_string()))?;
+        if let Some(have) = have
+            && let Err(e) = std::fs::write(&have_file, have)
+        {
+            tracing::warn!(error = %e, "keeping the finished pieces failed; the files are checked again");
+        }
+        session
+            .add_torrent(AddTorrent::from_bytes(bytes), Some(opts))
+            .await
+            .map(drop)
+            .map_err(|e| failed(e.to_string()))
+    }
+
     pub async fn set_files(&self, infohash: &str, selected: &[usize]) -> Result<(), IpcError> {
         let _op = self.op.lock().await;
         let handle = self.handle(infohash)?;
@@ -388,6 +466,8 @@ impl LiveBackend {
             peers,
             seeds,
             finished: s.finished,
+            checking: handle
+                .with_state(|state| matches!(state, ManagedTorrentState::Initializing(_))),
             file_progress: s.file_progress.iter().map(|b| *b as i64).collect(),
         })
     }

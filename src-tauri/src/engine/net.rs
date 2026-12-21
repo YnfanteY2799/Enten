@@ -12,7 +12,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use super::blocklist::{BlocklistStats, BlocklistStore};
 use super::power::AppliedPower;
-use super::types::{AddSource, Torrent, TorrentMetadata, TorrentState};
+use super::types::{AddSource, SeedGoal, Torrent, TorrentMetadata, TorrentState};
 use super::{
     DiskStatus, GuardStatus, NetInterface, PowerStatus, ProxyTestResult, TorrentEngine, disk,
     guard, persist, power, proxy,
@@ -618,12 +618,10 @@ impl TorrentEngine {
 
     /// F103: stops seeding at `seedRatio` or `seedHours` with `seedAction`.
     /// A limit of 0 means "no limit" for that rule. Private torrents skip the limits when
-    /// `seedPrivate` is on (read live from the info dict).
+    /// `seedPrivate` is on (read live from the info dict). A torrent with a goal of its own (F82)
+    /// follows that one instead, private or not.
     async fn seeding_tick(&self, app: &AppHandle, db: &Db, settings: &Settings) {
         let downloads = &settings.downloads;
-        if downloads.seed_ratio <= 0.0 && downloads.seed_hours <= 0.0 {
-            return;
-        }
         let Ok(active) = persist::list_active(db).await else {
             return;
         };
@@ -632,7 +630,15 @@ impl TorrentEngine {
             .iter()
             .filter(|row| row.state == TorrentState::Seeding)
         {
-            if downloads.seed_private && self.backend.is_private(&row.infohash) {
+            let goal = row.seed_goal.unwrap_or(SeedGoal {
+                ratio: downloads.seed_ratio,
+                hours: downloads.seed_hours,
+            });
+            if goal.ratio <= 0.0 && goal.hours <= 0.0 {
+                continue;
+            }
+            let private = || downloads.seed_private && self.backend.is_private(&row.infohash);
+            if row.seed_goal.is_none() && private() {
                 continue;
             }
             let Some(stats) = self.backend.stats(&row.infohash) else {
@@ -640,18 +646,18 @@ impl TorrentEngine {
             };
             let base = self.seed_base.lock().get(&row.id).copied().unwrap_or(0);
             let uploaded = (stats.uploaded_bytes - base).max(0);
-            let ratio_met = downloads.seed_ratio > 0.0
+            let ratio_met = goal.ratio > 0.0
                 && stats.total_bytes > 0
-                && uploaded as f64 / stats.total_bytes as f64 >= downloads.seed_ratio;
+                && uploaded as f64 / stats.total_bytes as f64 >= goal.ratio;
             let hours_met = !ratio_met
-                && downloads.seed_hours > 0.0
+                && goal.hours > 0.0
                 && persist::get(db, row.id)
                     .await
                     .ok()
                     .and_then(|torrent| torrent.completed_at)
                     .is_some_and(|at| {
                         (chrono::Utc::now().timestamp_millis() - at) as f64 / MS_PER_HOUR
-                            >= downloads.seed_hours
+                            >= goal.hours
                     });
             if !ratio_met && !hours_met {
                 continue;

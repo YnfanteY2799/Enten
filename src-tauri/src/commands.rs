@@ -15,7 +15,9 @@ use crate::home::{self, HomeBlock, HomeBlockPayload};
 use crate::lock::LockService;
 use crate::parse::{self, ParsedRelease};
 use crate::safety::{self, ReleaseHints, SafetyEvent, SafetyReport};
-use crate::settings::{BlocklistEntry, BlocklistSourceKind, Mode, Settings, SettingsStore};
+use crate::settings::{
+    BlocklistEntry, BlocklistSourceKind, Mode, QueueOrder, Settings, SettingsStore,
+};
 use crate::sources::{
     AvailablePlugin, ExportedSources, ImportApplyResult, ImportRead, Repo, RepoPreview,
     SearchFilters, SearchHandle, Source, SourceCheckResult, SourceEngine, SourceHealthSnapshot,
@@ -810,11 +812,44 @@ pub async fn torrent_reorder(
     app: AppHandle,
     db: State<'_, Db>,
     engine: State<'_, TorrentEngine>,
+    settings: State<'_, SettingsStore>,
     lock: State<'_, LockService>,
     ids: Vec<i64>,
 ) -> Result<Vec<Torrent>, IpcError> {
     lock.require_unlocked()?;
-    engine.reorder(Some(&app), &db, ids).await
+    let modes = engine.modes_of(&db, &ids).await?;
+    let current = keep_hand_order(&settings, &engine, &modes).await?;
+    let max_active = current.downloads.max_active.get();
+    engine.reorder(Some(&app), &db, max_active, ids).await
+}
+
+/// A move by hand is the user's own order from then on (F82): each mode it touched switches to Mine,
+/// before the move, so a sorted order cannot put the row back. Returns the settings after the switch.
+async fn keep_hand_order(
+    store: &SettingsStore,
+    engine: &TorrentEngine,
+    modes: &[Mode],
+) -> Result<Settings, IpcError> {
+    let current = store.get().await?;
+    let sorted: serde_json::Map<String, Value> = modes
+        .iter()
+        .filter(|mode| current.downloads.queue_order.of(**mode) != QueueOrder::Manual)
+        .map(|mode| {
+            let key = match mode {
+                Mode::Anime => "anime",
+                Mode::Manga => "manga",
+            };
+            (key.to_string(), Value::from("manual"))
+        })
+        .collect();
+    if sorted.is_empty() {
+        return Ok(current);
+    }
+    let next = store
+        .set(serde_json::json!({ "downloads": { "queueOrder": sorted } }))
+        .await?;
+    engine.set_queue_order(next.downloads.queue_order);
+    Ok(next)
 }
 
 #[derive(Debug, Clone, serde::Serialize)]

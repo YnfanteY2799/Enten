@@ -87,6 +87,91 @@ pub struct TorrentMetadata {
     pub files: Vec<MetaFile>,
 }
 
+/// Who goes first (F82). Matches the `torrents.priority` CHECK in migration 0009.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TransferPriority {
+    High,
+    #[default]
+    Normal,
+    Low,
+}
+
+impl TransferPriority {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            TransferPriority::High => "high",
+            TransferPriority::Normal => "normal",
+            TransferPriority::Low => "low",
+        }
+    }
+
+    pub fn parse(s: &str) -> Result<Self, IpcError> {
+        match s {
+            "high" => Ok(TransferPriority::High),
+            "normal" => Ok(TransferPriority::Normal),
+            "low" => Ok(TransferPriority::Low),
+            other => Err(IpcError::new("db", format!("bad priority `{other}`"))),
+        }
+    }
+}
+
+/// How long one finished transfer keeps sharing (F82).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SeedUntil {
+    /// The goal in Settings.
+    #[default]
+    Default,
+    Ratio1,
+    Ratio2,
+    Hours48,
+    Never,
+}
+
+/// When a seed stops. A limit of 0 never stops it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SeedGoal {
+    pub ratio: f64,
+    pub hours: f64,
+}
+
+impl SeedUntil {
+    /// `None` is the goal in Settings. The same two numbers are in `torrents.seed_ratio` and `seed_hours`.
+    pub fn goal(self) -> Option<SeedGoal> {
+        let goal = |ratio, hours| Some(SeedGoal { ratio, hours });
+        match self {
+            SeedUntil::Default => None,
+            SeedUntil::Ratio1 => goal(1.0, 0.0),
+            SeedUntil::Ratio2 => goal(2.0, 0.0),
+            SeedUntil::Hours48 => goal(0.0, 48.0),
+            SeedUntil::Never => goal(0.0, 0.0),
+        }
+    }
+
+    pub fn from_goal(goal: Option<SeedGoal>) -> Self {
+        [
+            SeedUntil::Ratio1,
+            SeedUntil::Ratio2,
+            SeedUntil::Hours48,
+            SeedUntil::Never,
+        ]
+        .into_iter()
+        .find(|until| until.goal() == goal)
+        .unwrap_or_default()
+    }
+}
+
+/// What the user can set for one transfer (F82).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TransferOptions {
+    /// Download limit in KiB/s, under the global one. `None` is no limit of its own.
+    pub limit_kbps: Option<u32>,
+    pub priority: TransferPriority,
+    pub seed_until: SeedUntil,
+}
+
 /// A persisted torrent plus its files, as returned by the torrent commands.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -102,6 +187,9 @@ pub struct Torrent {
     pub error: Option<String>,
     pub added_at: i64,
     pub completed_at: Option<i64>,
+    pub options: TransferOptions,
+    /// What's next of its series, with more of that series behind it (F166).
+    pub boosted: bool,
     pub files: Vec<MetaFile>,
 }
 
@@ -159,5 +247,7 @@ pub struct BackendStats {
     pub peers: u32,
     pub seeds: u32,
     pub finished: bool,
+    /// Its files are still being read back from disk, so `progress_bytes` says how far that is.
+    pub checking: bool,
     pub file_progress: Vec<i64>,
 }

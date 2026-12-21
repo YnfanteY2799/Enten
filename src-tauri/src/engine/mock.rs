@@ -14,6 +14,7 @@ struct MockTorrent {
     meta: TorrentMetadata,
     paused: bool,
     finished: bool,
+    done_bytes: i64,
     only_files: Option<Vec<usize>>,
 }
 
@@ -25,6 +26,8 @@ struct MockInner {
     torrents: HashMap<String, MockTorrent>,
     /// Every `remove` call, so tests can assert the `delete_files` flag.
     removals: Vec<(String, bool)>,
+    /// Speed limits by infohash, in KiB/s.
+    limits: HashMap<String, u32>,
     /// While set, `add` waits for it, like a magnet that is still looking for peers.
     add_wait: Option<Arc<tokio::sync::Notify>>,
 }
@@ -69,6 +72,25 @@ impl MockBackend {
         self.inner.lock().torrents.get(infohash).map(|t| t.paused)
     }
 
+    /// Pretends this much has arrived.
+    pub fn set_done(&self, infohash: &str, done_bytes: i64) {
+        if let Some(t) = self.inner.lock().torrents.get_mut(infohash) {
+            t.done_bytes = done_bytes;
+        }
+    }
+
+    pub fn limit(&self, infohash: &str) -> Option<u32> {
+        self.inner.lock().limits.get(infohash).copied()
+    }
+
+    pub fn set_limit(&self, infohash: &str, kbps: Option<u32>) {
+        let mut inner = self.inner.lock();
+        match kbps {
+            Some(kbps) => inner.limits.insert(infohash.to_string(), kbps),
+            None => inner.limits.remove(infohash),
+        };
+    }
+
     pub async fn inspect(&self, src: &AddSource) -> Result<TorrentMetadata, IpcError> {
         self.inner
             .lock()
@@ -97,6 +119,7 @@ impl MockBackend {
                 meta: meta.clone(),
                 paused,
                 finished: false,
+                done_bytes: 0,
                 only_files,
             },
         );
@@ -140,7 +163,7 @@ impl MockBackend {
         let t = inner.torrents.get(infohash)?;
         let total = t.meta.total_bytes;
         Some(BackendStats {
-            progress_bytes: if t.finished { total } else { 0 },
+            progress_bytes: if t.finished { total } else { t.done_bytes },
             total_bytes: total,
             finished: t.finished,
             ..BackendStats::default()

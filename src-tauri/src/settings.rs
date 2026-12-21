@@ -207,6 +207,74 @@ pub struct Downloads {
     pub stalled_after_min: u32,
     #[serde(default)]
     pub stalled_action: StalledAction,
+    /// Splits the Downloads list by series (F166). Only the UI reads it.
+    #[serde(default = "default_true")]
+    pub group_by_series: bool,
+    /// Boost what's next (F166): the earliest episode or chapter of each series gets its slot first.
+    #[serde(default = "default_true")]
+    pub auto_priority_next: bool,
+    /// The order waiting downloads start in, per mode (F82).
+    #[serde(default)]
+    pub queue_order: QueueOrders,
+}
+
+/// How the waiting part of the line is sorted (F82).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum QueueOrder {
+    /// The user's own order ("Mine"): where they dragged things, or where they were added.
+    #[default]
+    Manual,
+    /// Last added first.
+    Newest,
+    /// Least to download first.
+    Smallest,
+}
+
+/// One queue order per mode. A plain `"newest"` (the schema's first form) sets both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueOrders {
+    pub anime: QueueOrder,
+    pub manga: QueueOrder,
+}
+
+impl QueueOrders {
+    pub fn of(self, mode: Mode) -> QueueOrder {
+        match mode {
+            Mode::Anime => self.anime,
+            Mode::Manga => self.manga,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for QueueOrders {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Each {
+            #[serde(default)]
+            anime: QueueOrder,
+            #[serde(default)]
+            manga: QueueOrder,
+        }
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Raw {
+            Both(QueueOrder),
+            Each(Each),
+        }
+        Ok(match Raw::deserialize(deserializer)? {
+            Raw::Both(order) => Self {
+                anime: order,
+                manga: order,
+            },
+            Raw::Each(each) => Self {
+                anime: each.anime,
+                manga: each.manga,
+            },
+        })
+    }
 }
 
 fn default_stalled_after() -> u32 {
@@ -779,5 +847,29 @@ fn io(e: std::io::Error) -> IpcError {
         code: "settings_io".into(),
         message: e.to_string(),
         details: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn queue_order_reads_one_value_or_one_per_mode() {
+        let both: QueueOrders = serde_json::from_value(serde_json::json!("smallest")).unwrap();
+        assert_eq!(both.of(Mode::Manga), QueueOrder::Smallest);
+        let each: QueueOrders =
+            serde_json::from_value(serde_json::json!({ "anime": "newest" })).unwrap();
+        assert_eq!(
+            (each.of(Mode::Anime), each.of(Mode::Manga)),
+            (QueueOrder::Newest, QueueOrder::Manual)
+        );
+        assert!(
+            serde_json::from_value::<QueueOrders>(serde_json::json!({ "film": "newest" })).is_err()
+        );
+        assert_eq!(
+            serde_json::to_value(each).unwrap(),
+            serde_json::json!({ "anime": "newest", "manga": "manual" })
+        );
     }
 }
