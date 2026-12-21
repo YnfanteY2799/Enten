@@ -20,6 +20,19 @@ export type TorrentMetadata = {
 	files: Array<MetaFile>;
 };
 
+export type TransferPriority = "high" | "normal" | "low";
+
+/** How long one finished transfer keeps sharing. `default` follows the goal in Settings. */
+export type SeedUntil = "default" | "ratio1" | "ratio2" | "hours48" | "never";
+
+/** What can be set for one transfer (F82). */
+export type TransferOptions = {
+	/** Download limit in KiB/s, under the global one. `null` is no limit of its own. */
+	limitKbps: number | null;
+	priority: TransferPriority;
+	seedUntil: SeedUntil;
+};
+
 /** Row of `torrent_list` (camelCase `Torrent`). */
 export type Torrent = {
 	id: number;
@@ -33,6 +46,9 @@ export type Torrent = {
 	error: string | null;
 	addedAt: number;
 	completedAt: number | null;
+	options: TransferOptions;
+	/** What's next of its series, with more of that series behind it (F166). */
+	boosted: boolean;
 	files: Array<MetaFile>;
 };
 
@@ -97,6 +113,15 @@ export function torrentReorder(ids: Array<number>): Promise<Array<Torrent>> {
 
 export function torrentSetFiles(id: number, selected: Array<number>): Promise<Torrent> {
 	return invoke<Torrent>("torrent_set_files", { id, selected });
+}
+
+/** Starts a queued or paused torrent even when every slot is taken. */
+export function torrentStartNow(id: number): Promise<Torrent> {
+	return invoke<Torrent>("torrent_start_now", { id });
+}
+
+export function torrentSetOptions(id: number, options: TransferOptions): Promise<Torrent> {
+	return invoke<Torrent>("torrent_set_options", { id, options });
 }
 
 /** `downloads_pause_all` / `downloads_resume_all` / `downloads_pause_all_status`. */
