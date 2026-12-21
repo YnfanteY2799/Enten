@@ -36,6 +36,8 @@ export type DownloadsPrefs = {
 	autoPriorityNext: boolean;
 	/** Per mode. A move by hand switches that mode back to `manual` (the backend does it with the move). */
 	queueOrder: { anime: QueueOrder; manga: QueueOrder };
+	/** The detail sheet offers a speed limit for one download (F82). */
+	perTransferLimits: boolean;
 };
 
 export type StoragePrefs = { reserveGb: number; preflight: boolean; alertBelowGb: number; pauseWhenLow: boolean };
@@ -154,6 +156,7 @@ const SLICE_DEFAULTS: SliceMap = {
 		groupBySeries: true,
 		autoPriorityNext: true,
 		queueOrder: { anime: "manual", manga: "manual" },
+		perTransferLimits: true,
 	},
 };
 
