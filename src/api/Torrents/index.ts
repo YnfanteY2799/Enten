@@ -52,6 +52,51 @@ export type Torrent = {
 	files: Array<MetaFile>;
 };
 
+/** The pieces of one file. Neighbours can share a piece. */
+export type PieceFile = {
+	index: number;
+	firstPiece: number;
+	/** One past the last. */
+	endPiece: number;
+	/** Bytes from the start of the file with no gap: what a player could already read. */
+	readyBytes: number;
+};
+
+/** Which parts are on disk. In a long torrent one cell stands for several pieces. */
+export type PieceMap = {
+	total: number;
+	have: number;
+	pieceBytes: number;
+	piecesPerCell: number;
+	/** How much of each cell is here, in percent. */
+	cells: Array<number>;
+	files: Array<PieceFile>;
+};
+
+/** A connected peer. The totals count from when it connected. */
+export type PeerInfo = {
+	address: string;
+	client: string | null;
+	downBytes: number;
+	upBytes: number;
+	/** It connected to us, not we to it. */
+	incoming: boolean;
+};
+
+/** Result of `torrent_details`: what the detail sheet shows beyond the row and its stats. */
+export type TorrentDetails = {
+	magnet: string;
+	/** Where its files can be opened. `null` until they passed the Safety Check. */
+	folder: string | null;
+	/** `null` while the torrent is not running, or its files are still being checked. */
+	pieces: PieceMap | null;
+	peers: Array<PeerInfo>;
+	trackers: Array<string>;
+	/** `null` when DHT is off, or the torrent is private and may not use it. */
+	dhtNodes: number | null;
+	private: boolean;
+};
+
 /** One row of the 1 Hz `enten:torrent-stats` event. */
 export type TorrentStats = {
 	id: number;
@@ -124,6 +169,10 @@ export function torrentSetOptions(id: number, options: TransferOptions): Promise
 	return invoke<Torrent>("torrent_set_options", { id, options });
 }
 
+export function torrentDetails(id: number): Promise<TorrentDetails> {
+	return invoke<TorrentDetails>("torrent_details", { id });
+}
+
 /** `downloads_pause_all` / `downloads_resume_all` / `downloads_pause_all_status`. */
 export type PauseAllStatus = { paused: boolean };
 
@@ -137,4 +186,11 @@ export function downloadsResumeAll(): Promise<PauseAllStatus> {
 
 export function downloadsPauseAllStatus(): Promise<PauseAllStatus> {
 	return invoke<PauseAllStatus>("downloads_pause_all_status");
+}
+
+/** `DiskStatus` in `src-tauri/src/engine/disk.rs`: the drive downloads land on, and the rows waiting for room on it. */
+export type DiskStatus = { freeGb: number; reserveGb: number; waiting: Array<number> };
+
+export function diskStatus(): Promise<DiskStatus> {
+	return invoke<DiskStatus>("disk_status");
 }
