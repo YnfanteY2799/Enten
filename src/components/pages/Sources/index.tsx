@@ -1,36 +1,17 @@
-import {
-	appendSparkHistory,
-	parseSourcesTab,
-	readSearchAsks,
-	softHealthFromCheck,
-	sparkHeightFromCheck,
-	summarize,
-	toSourceEntry,
-	type SearchAsks,
-	type SourcesTab,
-} from "./utils/index.ts";
-import {
-	reposListOptions,
-	sourcesCheck,
-	sourcesHealthOptions,
-	sourcesListOptions,
-	sourcesRemove,
-	sourcesReorder,
-	sourcesSetEnabled,
-	type Source,
-	type SourceCheckResult,
-	type SourceHealthSnapshot,
-} from "@/api/Sources/index.ts";
-import { useLayout } from "@/utils/hooks/useLayout.ts";
+import { parseSourcesTab, summarize, toSourceEntry, type SourcesTab } from "./utils/index.ts";
+import { reposListOptions, sourcesListOptions } from "@/api/Sources/index.ts";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
-import { fetchSettings, syncSettingsPatch } from "@/utils/uiPrefs.ts";
-import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import useSourcesRefresh from "./utils/useSourcesRefresh.ts";
+import useSourceActions from "./utils/useSourceActions.ts";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
+import { useLayout } from "@/utils/hooks/useLayout.ts";
+import useSourceChecks from "./utils/useSourceChecks.ts";
+import useSearchAsks from "./utils/useSearchAsks.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { useQuery } from "@tanstack/react-query";
+import { useHiddenKeys } from "@/stores/undoStore.ts";
 import { AnimatePresence } from "motion/react";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import AddSourceDialog from "./parts/AddSourceDialog.tsx";
 import SourcesHeader from "./parts/SourcesHeader.tsx";
@@ -39,13 +20,11 @@ import SourcesTabs from "./parts/SourcesTabs.tsx";
 import SourceSheet from "./parts/SourceSheet.tsx";
 import StartGuide from "./parts/StartGuide.tsx";
 
-function checkNote(row: SourceCheckResult): string {
-	if (row.ok) {
-		const ms = row.latencyMs ?? 0;
-		return `${ms} ms`;
-	}
-	return row.error?.trim() || "Did not answer";
-}
+import type { Repo, Source } from "@/api/Sources/index.ts";
+
+// Constants
+const NO_SOURCES: Array<Source> = [];
+const NO_REPOS: Array<Repo> = [];
 
 /**
  * Sources page: installed feeds/repos, add/check/reorder, and how Search asks them.
@@ -60,264 +39,61 @@ function checkNote(row: SourceCheckResult): string {
 export default function SourcesPage(): ReactNode {
 	// State
 	const [hintsHidden, setHintsHidden] = useState<boolean>(false);
-	const [searchAsks, setSearchAsks] = useState<SearchAsks>("all");
 	const [addOpen, setAddOpen] = useState<boolean>(false);
 	const [sheetId, setSheetId] = useState<string | null>(null);
-	const [busyId, setBusyId] = useState<string | null>(null);
-	const [checkingIds, setCheckingIds] = useState<Array<string>>([]);
-	const [testNotes, setTestNotes] = useState<Record<string, string>>({});
-	const [everChecked, setEverChecked] = useState<boolean>(false);
-	const [asksReady, setAsksReady] = useState<boolean>(false);
 
 	// Hooks
 	const t = useT();
 	const { mode } = useLayout();
-	const queryClient = useQueryClient();
+	const searchAsks = useSearchAsks();
 	const [searchParams, patchParams] = useUrlParams();
-
-	// Query
-	const { data: healthRows = [] } = useQuery({ ...sourcesHealthOptions(mode), enabled: isTauriRuntime() });
-	const { data: sources = [] } = useQuery(sourcesListOptions(mode));
-	const { data: repos = [] } = useQuery(reposListOptions());
+	const { refreshSources, refreshRepos } = useSourcesRefresh(mode);
+	const { data: allSources = NO_SOURCES } = useQuery(sourcesListOptions(mode));
+	const { data: allRepos = NO_REPOS } = useQuery(reposListOptions());
+	const hidden = useHiddenKeys();
 	useAmbientFocus(null, "calm");
 
+	// Memoized Constants — removed ones wait for their undo toast out of sight.
+	const sources = useMemo(() => allSources.filter((source) => !hidden.has(`source-${source.id}`)), [allSources, hidden]);
+	const repos = useMemo(() => allRepos.filter((repo) => !hidden.has(`repo-${repo.url}`)), [allRepos, hidden]);
+
+	// Dependant Hooks
+	const checks = useSourceChecks(mode, sources);
+	const actions = useSourceActions({ mode, sources, onRemoved: closeSheetOf });
+
 	// Memoized Constants
-	const summary = useMemo(() => summarize(sources.map(toSourceEntry)), [sources]);
 	const entries = useMemo(() => sources.map(toSourceEntry), [sources]);
-	const sheetSource = useMemo(() => sources.find((source) => source.id === sheetId) ?? null, [sources, sheetId]);
-	const healthById = useMemo((): Record<string, ReadonlyArray<number>> => {
-		const map: Record<string, ReadonlyArray<number>> = {};
-		for (const row of healthRows as Array<SourceHealthSnapshot>) {
-			map[row.id] = row.history;
-		}
-		return map;
-	}, [healthRows]);
-	const anyCheckedAt = useMemo(() => (healthRows as Array<SourceHealthSnapshot>).some((row) => row.checkedAt > 0), [healthRows]);
+	const summary = useMemo(() => summarize(entries), [entries]);
 
 	// Constants
+	const { checkedOnce, checkingIds } = checks;
 	const tab = parseSourcesTab(searchParams.get("tab"));
-	const checking = checkingIds.length > 0;
-	const checkedOnce = everChecked || anyCheckedAt;
+	const sheetSource = sources.find((source) => source.id === sheetId) ?? null;
 	const showStart = !hintsHidden && (sources.length === 0 || repos.length === 0 || !checkedOnce);
-	const lastCheck = !asksReady ? t("sources.hero.check.loading") : checkedOnce ? t("sources.hero.check.justNow") : t("sources.hero.check.never");
+	const lastCheck = !searchAsks.ready ? t("sources.hero.check.loading") : checkedOnce ? t("sources.hero.check.justNow") : t("sources.hero.check.never");
 
-	// Memoized Functions
-	const invalidateSources = useCallback((): void => {
-		void queryClient.invalidateQueries({ queryKey: ["sources", mode] });
-		void queryClient.invalidateQueries({ queryKey: ["sources-health", mode] });
-	}, [queryClient, mode]);
+	// Functions
+	function setTab(next: SourcesTab): void {
+		patchParams({ tab: next === "installed" ? null : next });
+	}
 
-	const invalidateRepos = useCallback((): void => {
-		void queryClient.invalidateQueries({ queryKey: ["repos"] });
-		void queryClient.invalidateQueries({ queryKey: ["sources-available", mode] });
-	}, [queryClient, mode]);
-
-	/** Patch note + spark + soft health as each `enten:source-health` arrives. */
-	useTauriEvent<SourceCheckResult>("enten:source-health", (row) => {
-		const height = sparkHeightFromCheck(row.ok, row.latencyMs);
-		const health = softHealthFromCheck(row.ok, row.latencyMs);
-		const checkedAt = Math.floor(Date.now() / 1000);
-
-		setEverChecked(true);
-		setTestNotes((prev) => ({ ...prev, [row.id]: checkNote(row) }));
-		setCheckingIds((prev) => prev.filter((id) => id !== row.id));
-
-		queryClient.setQueryData<Array<SourceHealthSnapshot>>(["sources-health", mode], (prev) => {
-			const rows = prev ?? [];
-			const existing = rows.find((snap) => snap.id === row.id);
-			const checkCount = Math.min(24, (existing?.checkCount ?? 0) + 1);
-			const answeredBefore = Math.round(((existing?.answeredPct ?? 0) * (existing?.checkCount ?? 0)) / 100);
-			const answered = answeredBefore + (row.ok ? 1 : 0);
-			const next: SourceHealthSnapshot = {
-				id: row.id,
-				history: appendSparkHistory(existing?.history, height),
-				lastError: row.ok ? null : (row.error ?? existing?.lastError ?? null),
-				checkedAt,
-				checkCount,
-				answeredPct: checkCount === 0 ? 0 : Math.round((answered * 100) / checkCount),
-				medianMs: row.ok ? (row.latencyMs ?? existing?.medianMs ?? null) : (existing?.medianMs ?? null),
-				lastLatencyMs: row.ok ? (row.latencyMs ?? null) : null,
-				lastOk: row.ok,
-			};
-			if (!existing) return [...rows, next];
-			return rows.map((snap) => (snap.id === row.id ? next : snap));
-		});
-
-		queryClient.setQueryData<Array<Source>>(["sources", mode], (prev) => (prev ?? []).map((source) => (source.id === row.id ? { ...source, health } : source)));
-	});
-
-	const setTab = useCallback(
-		(next: SourcesTab): void => {
-			patchParams({ tab: next === "installed" ? null : next });
-		},
-		[patchParams],
-	);
-
-	const openAdd = useCallback((): void => {
+	function openAdd(): void {
 		setAddOpen(true);
-	}, []);
+	}
 
-	const onSearchAsksChange = useCallback((next: SearchAsks): void => {
-		setSearchAsks(next);
-		syncSettingsPatch({ sources: { searchMode: next } });
-	}, []);
+	function closeSheetOf(id: string): void {
+		setSheetId((prev) => (prev === id ? null : prev));
+	}
 
-	const runWithBusy = useCallback(async (id: string, work: () => Promise<void>): Promise<void> => {
-		setBusyId(id);
-		try {
-			await work();
-		} finally {
-			setBusyId(null);
-		}
-	}, []);
+	function testSource(id: string): void {
+		void actions.runWithBusy(id, () => checks.checkOne(id));
+	}
 
-	const onEnabledChange = useCallback(
-		(id: string, enabled: boolean): void => {
-			void runWithBusy(id, async () => {
-				if (isTauriRuntime()) await sourcesSetEnabled(id, enabled);
-				else {
-					queryClient.setQueryData<Array<Source>>(["sources", mode], (prev) =>
-						(prev ?? []).map((source) => (source.id === id ? { ...source, enabled } : source)),
-					);
-				}
-				invalidateSources();
-			});
-		},
-		[invalidateSources, mode, queryClient, runWithBusy],
-	);
-
-	const onRemoveSource = useCallback(
-		(id: string): void => {
-			void runWithBusy(id, async () => {
-				if (isTauriRuntime()) await sourcesRemove(id);
-				if (sheetId === id) setSheetId(null);
-				invalidateSources();
-			});
-		},
-		[invalidateSources, runWithBusy, sheetId],
-	);
-
-	const onTestSource = useCallback(
-		(id: string): void => {
-			void runWithBusy(id, async () => {
-				try {
-					await sourcesCheck([id]);
-					invalidateSources();
-				} catch (cause) {
-					setCheckingIds((prev) => prev.filter((busy) => busy !== id));
-					setTestNotes((prev) => ({ ...prev, [id]: ipcMessage(cause, "Check failed") }));
-				}
-			});
-		},
-		[invalidateSources, runWithBusy],
-	);
-
-	const onCheckAll = useCallback((): void => {
-		if (checkingIds.length > 0) return;
-		const ids = sources.filter((source) => source.enabled).map((source) => source.id);
-		if (ids.length === 0) return;
-		setCheckingIds(ids);
-		void (async () => {
-			try {
-				await sourcesCheck([]);
-				invalidateSources();
-			} catch (cause) {
-				setTestNotes((prev) => ({ ...prev, "*": ipcMessage(cause, "Check all failed") }));
-			} finally {
-				setCheckingIds([]);
-			}
-		})();
-	}, [checkingIds.length, invalidateSources, sources]);
-
-	const onBulkEnable = useCallback(
-		(ids: ReadonlyArray<string>, enabled: boolean): void => {
-			void (async () => {
-				// Settled, not all: one failure must not hold back the refresh for the rest.
-				await Promise.allSettled(ids.map((id) => sourcesSetEnabled(id, enabled)));
-				invalidateSources();
-			})();
-		},
-		[invalidateSources],
-	);
-
-	const onBulkCheck = useCallback(
-		(ids: ReadonlyArray<string>): void => {
-			if (ids.length === 0 || checkingIds.length > 0) return;
-			setCheckingIds([...ids]);
-			void (async () => {
-				try {
-					await sourcesCheck([...ids]);
-					invalidateSources();
-				} catch (cause) {
-					setTestNotes((prev) => ({ ...prev, "*": ipcMessage(cause, "Check failed") }));
-				} finally {
-					setCheckingIds([]);
-				}
-			})();
-		},
-		[checkingIds.length, invalidateSources],
-	);
-
-	const onBulkRemove = useCallback(
-		(ids: ReadonlyArray<string>): void => {
-			void (async () => {
-				await Promise.allSettled(
-					ids.map(async (id) => {
-						await sourcesRemove(id);
-						if (sheetId === id) setSheetId(null);
-					}),
-				);
-				invalidateSources();
-			})();
-		},
-		[invalidateSources, sheetId],
-	);
-
-	const applyOrder = useCallback(
-		async (ids: ReadonlyArray<string>): Promise<void> => {
-			await sourcesReorder(mode, [...ids]);
-			invalidateSources();
-		},
-		[invalidateSources, mode],
-	);
-
-	const onMoveSource = useCallback(
-		(id: string, direction: -1 | 1): void => {
-			const ordered = [...sources].sort((a, b) => a.priority - b.priority);
-			const index = ordered.findIndex((source) => source.id === id);
-			const swap = index + direction;
-			if (index < 0 || swap < 0 || swap >= ordered.length) return;
-			const ids = ordered.map((source) => source.id);
-			const tmp = ids[index]!;
-			ids[index] = ids[swap]!;
-			ids[swap] = tmp;
-			void runWithBusy(id, async () => {
-				await applyOrder(ids);
-			});
-		},
-		[applyOrder, runWithBusy, sources],
-	);
-
-	const onReorderSources = useCallback(
-		(ids: ReadonlyArray<string>): void => {
-			void applyOrder(ids);
-		},
-		[applyOrder],
-	);
+	function setEnabled(id: string, enabled: boolean): void {
+		void actions.setEnabled(id, enabled);
+	}
 
 	// Effects
-	useEffect(() => {
-		let cancelled = false;
-		void fetchSettings().then((settings) => {
-			if (cancelled) return;
-			setSearchAsks(readSearchAsks(settings));
-			setAsksReady(true);
-		});
-		return (): void => {
-			cancelled = true;
-		};
-	}, []);
-
 	useEffect(() => {
 		if (searchParams.get("add") !== "1") return;
 		setAddOpen(true);
@@ -339,10 +115,10 @@ export default function SourcesPage(): ReactNode {
 					sources={entries}
 					summary={summary}
 					lastCheck={lastCheck}
-					searchAsks={searchAsks}
-					checking={checking}
-					onCheckAll={onCheckAll}
-					onSearchAsksChange={onSearchAsksChange}
+					searchAsks={searchAsks.value}
+					checking={checkingIds.length > 0}
+					onCheckAll={(): void => void checks.checkAll()}
+					onSearchAsksChange={searchAsks.change}
 					onOpenSource={setSheetId}
 				/>
 			</PageShell.Item>
@@ -368,22 +144,22 @@ export default function SourcesPage(): ReactNode {
 					repoCount={repos.length}
 					sources={sources}
 					repos={repos}
-					busyId={busyId}
+					busyId={actions.busyId}
 					checkingIds={checkingIds}
-					healthById={healthById}
-					testNotes={testNotes}
+					healthById={checks.historyById}
+					testNotes={checks.notes}
 					onAddRepository={() => setTab("repos")}
 					onPasteFeed={openAdd}
 					onOpenSource={setSheetId}
-					onTestSource={onTestSource}
-					onMoveSource={onMoveSource}
-					onReorderSources={onReorderSources}
-					onEnabledChange={onEnabledChange}
-					onBulkEnable={onBulkEnable}
-					onBulkCheck={onBulkCheck}
-					onBulkRemove={onBulkRemove}
-					onReposChanged={invalidateRepos}
-					onSourcesChanged={invalidateSources}
+					onTestSource={testSource}
+					onMoveSource={(id, direction): void => void actions.move(id, direction)}
+					onReorderSources={(ids): void => void actions.reorder(ids)}
+					onEnabledChange={setEnabled}
+					onBulkEnable={(ids, enabled): void => void actions.setManyEnabled(ids, enabled)}
+					onBulkCheck={(ids): void => void checks.checkMany(ids)}
+					onBulkRemove={(ids): void => actions.removeMany(ids)}
+					onReposChanged={refreshRepos}
+					onSourcesChanged={refreshSources}
 				/>
 			</PageShell.Item>
 			<AddSourceDialog
@@ -391,28 +167,28 @@ export default function SourcesPage(): ReactNode {
 				mode={mode}
 				onOpenChange={setAddOpen}
 				onAdded={(): void => {
-					invalidateSources();
-					invalidateRepos();
+					refreshSources();
+					refreshRepos();
 				}}
 			/>
 			<SourceSheet
 				key={sheetSource?.id ?? "closed"}
 				source={sheetSource}
-				busy={(sheetSource !== null && checkingIds.includes(sheetSource.id)) || (sheetSource !== null && busyId === sheetSource.id)}
-				health={sheetSource ? ((healthRows as Array<SourceHealthSnapshot>).find((row) => row.id === sheetSource.id) ?? null) : null}
+				busy={sheetSource !== null && (checkingIds.includes(sheetSource.id) || actions.busyId === sheetSource.id)}
+				health={sheetSource ? (checks.healthById[sheetSource.id] ?? null) : null}
 				onOpenChange={(open: boolean): void => {
 					if (!open) setSheetId(null);
 				}}
 				onTest={(): void => {
-					if (sheetSource) onTestSource(sheetSource.id);
+					if (sheetSource) testSource(sheetSource.id);
 				}}
 				onRemove={(): void => {
-					if (sheetSource) onRemoveSource(sheetSource.id);
+					if (sheetSource) actions.remove(sheetSource.id);
 				}}
 				onEnabledChange={(enabled: boolean): void => {
-					if (sheetSource) onEnabledChange(sheetSource.id, enabled);
+					if (sheetSource) setEnabled(sheetSource.id, enabled);
 				}}
-				onPrefsSaved={invalidateSources}
+				onPrefsSaved={refreshSources}
 			/>
 		</PageShell>
 	);
