@@ -39,13 +39,8 @@ const SIZE_CLASS: Record<SegmentedSize, { group: string; item: string }> = {
 	md: { group: "p-1", item: "h-10 px-[14px] text-[13px] leading-none tracking-[-0.01em]" },
 };
 
-/** Thumb glide — x/y/size on one spring. No `layout`: it fights translate and leaves a wrong-sized pill. */
-const SEGMENT_THUMB_TRANSITION = {
-	x: SPRING_LAYOUT,
-	y: SPRING_LAYOUT,
-	width: SPRING_LAYOUT,
-	height: SPRING_LAYOUT,
-} as const satisfies Transition;
+/** Thumb glide. No `layout`: it fights translate and leaves a wrong-sized pill. */
+const SEGMENT_THUMB_TRANSITION = { clipPath: SPRING_LAYOUT } as const satisfies Transition;
 
 const SEGMENT_TAP = { scale: 0.97 } as const;
 
@@ -55,22 +50,20 @@ function readThumbBox(host: HTMLElement, value: string): ThumbBox | null {
 	return { x: item.offsetLeft, y: item.offsetTop, width: item.offsetWidth, height: item.offsetHeight };
 }
 
+/** Cut the pill out of a layer that fills the group, so moving or resizing it repaints without a new layout. */
+function thumbClip({ x, y, width, height }: ThumbBox): string {
+	return `inset(${String(y)}px calc(100% - ${String(x + width)}px) calc(100% - ${String(y + height)}px) ${String(x)}px round 9999px)`;
+}
+
 function SegmentedThumb({ box, animate }: { box: ThumbBox; animate: boolean }): ReactNode {
+	// Constants
+	const clipPath = thumbClip(box);
+	const className = "pointer-events-none absolute inset-0 z-0 bg-foreground";
+
 	return animate ? (
-		<m.span
-			aria-hidden
-			initial={false}
-			animate={{ x: box.x, y: box.y, width: box.width, height: box.height }}
-			transition={SEGMENT_THUMB_TRANSITION}
-			style={{ borderRadius: 9999 }}
-			className="pointer-events-none absolute top-0 left-0 z-0 rounded-full bg-foreground"
-		/>
+		<m.span aria-hidden initial={false} animate={{ clipPath }} transition={SEGMENT_THUMB_TRANSITION} className={className} />
 	) : (
-		<span
-			aria-hidden
-			className="pointer-events-none absolute top-0 left-0 z-0 rounded-full bg-foreground"
-			style={{ transform: `translate(${String(box.x)}px, ${String(box.y)}px)`, width: box.width, height: box.height }}
-		/>
+		<span aria-hidden className={className} style={{ clipPath }} />
 	);
 }
 
