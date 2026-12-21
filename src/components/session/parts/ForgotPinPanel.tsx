@@ -90,11 +90,16 @@ export default function ForgotPinPanel({ onBack, onDone }: ForgotPinPanelProps):
 			<h3 className="font-heading text-[22px] leading-tight font-bold tracking-[-0.02em] text-balance">{t("session.lock.forgotTitle")}</h3>
 			<p className="text-[12.5px] leading-relaxed text-pretty text-muted-foreground">{t("session.lock.forgotBody")}</p>
 			<p className="text-[12px] leading-relaxed text-pretty text-muted-foreground/85">{t("session.lock.forgotFallback")}</p>
-			{osFailed && (
-				<p className="text-[12.5px] text-pretty text-red-700 dark:text-red-300">{osReason || t("session.lock.forgotOsFailed")}</p>
-			)}
+			{osFailed && <p className="text-[12.5px] text-pretty text-red-700 dark:text-red-300">{osReason || t("session.lock.forgotOsFailed")}</p>}
 			<div className="mt-1 flex flex-wrap items-center justify-center gap-2">
-				<Button type="button" size="sm" className="rounded-full" state={osBusy ? "loading" : undefined} loadingText={t("session.lock.forgotOsWaiting")} onClick={(): void => void onOsVerify()}>
+				<Button
+					type="button"
+					size="sm"
+					className="rounded-full"
+					state={osBusy ? "loading" : undefined}
+					loadingText={t("session.lock.forgotOsWaiting")}
+					onClick={(): void => void onOsVerify()}
+				>
 					{t("session.lock.forgotOs")}
 				</Button>
 				<Button type="button" size="sm" variant="outline" className="rounded-full border-foreground/12" onClick={onBack}>

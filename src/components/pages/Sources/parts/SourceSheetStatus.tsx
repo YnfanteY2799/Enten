@@ -22,9 +22,7 @@ function statusSentence(source: Source, tone: SourceTone, health: SourceHealthSn
 	if (!health || (health.checkCount ?? 0) === 0) return t(HEALTH_FALLBACK[tone]);
 	const pct = health.answeredPct ?? 0;
 	if (tone === "failing" || health.lastOk === false) {
-		return health.lastError?.trim()
-			? t("sources.sheet.status.failingDetail", { error: health.lastError })
-			: t("sources.sheet.health.failing");
+		return health.lastError?.trim() ? t("sources.sheet.status.failingDetail", { error: health.lastError }) : t("sources.sheet.health.failing");
 	}
 	const ms = health.lastLatencyMs ?? health.medianMs ?? 0;
 	if (tone === "slow") return t("sources.sheet.status.slow", { ms, pct });

@@ -29,10 +29,7 @@ const SIZE: Record<NonNullable<SourceMonogramProps["size"]>, string> = {
  */
 export default function SourceMonogram({ label, tone, size = "md" }: SourceMonogramProps): ReactNode {
 	return (
-		<span
-			aria-hidden
-			className={cn("grid shrink-0 place-items-center font-heading font-bold tracking-wide ring-1", SIZE[size], TILE[tone])}
-		>
+		<span aria-hidden className={cn("grid shrink-0 place-items-center font-heading font-bold tracking-wide ring-1", SIZE[size], TILE[tone])}>
 			{label}
 		</span>
 	);
