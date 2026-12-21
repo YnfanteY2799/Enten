@@ -393,8 +393,8 @@ export default function DownloadsPage(): ReactNode {
 				busy={addBusy}
 				error={addError}
 				onOpenChange={setMagnetOpen}
-				onSubmitMagnet={(magnet): void => {
-					void beginAdd({ magnet });
+				onSubmitLink={(link): void => {
+					void beginAdd(/^https?:\/\//i.test(link) ? { url: link } : { magnet: link });
 				}}
 				onBrowseTorrent={(): void => {
 					void browseTorrent();
