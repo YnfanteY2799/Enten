@@ -124,7 +124,6 @@
 	"sources.repos.refreshing": "Comprobando…",
 	"sources.repos.refreshError": "No se pudieron actualizar los repositorios.",
 	"sources.repos.remove": "Quitar",
-	"sources.repos.removing": "Quitando…",
 	"sources.repos.removeError": "No se pudo quitar ese repositorio.",
 	"sources.share.title": "Comparte tu lista",
 	"sources.share.export": "Exportar",

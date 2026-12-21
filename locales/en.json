@@ -124,7 +124,6 @@
 	"sources.repos.refreshing": "Checking…",
 	"sources.repos.refreshError": "Couldn’t refresh repositories.",
 	"sources.repos.remove": "Remove",
-	"sources.repos.removing": "Removing…",
 	"sources.repos.removeError": "Couldn’t remove that repository.",
 	"sources.share.title": "Share your list",
 	"sources.share.export": "Export",
