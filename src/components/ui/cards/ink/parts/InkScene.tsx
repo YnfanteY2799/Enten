@@ -3,7 +3,6 @@ import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import useInkPond from "../utils/useInkPond.ts";
 import InkParticles from "./InkParticles.tsx";
-import InkSky from "./InkSky.tsx";
 import InkWater from "./InkWater.tsx";
 import KoiJump from "./KoiJump.tsx";
 
@@ -11,7 +10,7 @@ import type { MotionValue } from "motion/react";
 import type { ReactNode, RefObject } from "react";
 import type { KoiSpec } from "../utils/koi.ts";
 import type { Lure } from "../utils/koiSim.ts";
-import type { InkSceneLevel, InkSky as InkSkyState } from "../utils/types.ts";
+import type { InkPondBox, InkSceneLevel, InkSky as InkSkyState } from "../utils/types.ts";
 
 type InkSceneProps = {
 	sky: InkSkyState;
@@ -35,6 +34,10 @@ type InkSceneProps = {
 	overlayHost: RefObject<HTMLDivElement | null>;
 	/** The cursor over the card, if it is there. */
 	lure: RefObject<Lure | null>;
+	/** The water: the whole card, or a part of it. */
+	pondBox: InkPondBox;
+	/** The sky, behind everything. */
+	backdrop: ReactNode;
 };
 
 /** The pose a still scene holds. Picked by eye: particles spread, ripples at three different ages. */
@@ -58,7 +61,7 @@ function InkClockDriver({ clock }: { clock: MotionValue<number> }): null {
  *
  * @example
  * ```tsx
- * <InkScene sky={sky} dark level="full" school={school} seed={7} width={900} height={260} active reduced={false} clock={clock} jumpEvery={35_000} jumpTrigger={0} overlayHost={overlayRef} lure={lure} />
+ * <InkScene sky={sky} dark level="full" school={school} seed={7} width={900} height={260} active reduced={false} clock={clock} jumpEvery={35_000} jumpTrigger={0} overlayHost={overlayRef} lure={lure} pondBox={{ top: 0, height: 260 }} backdrop={<InkSky sky={sky} dark clock={clock} calm={false} />} />
  * ```
  */
 export default function InkScene({
@@ -76,14 +79,28 @@ export default function InkScene({
 	jumpTrigger,
 	overlayHost,
 	lure,
+	pondBox,
+	backdrop,
 }: InkSceneProps): ReactNode {
 	// Constants
 	const held = reduced || level === "still";
 	const moving = active && !held;
 	const measured = width > 0 && height > 0;
+	const { top: pondTop, height: pondHeight, surface = 0 } = pondBox;
 
 	// Hooks
-	const pond = useInkPond({ school, seed, width, height, clock, moving, every: held ? false : jumpEvery, trigger: jumpTrigger, lure });
+	const pond = useInkPond({
+		school,
+		seed,
+		width,
+		height: pondHeight,
+		top: pondTop,
+		clock,
+		moving,
+		every: held ? false : jumpEvery,
+		trigger: jumpTrigger,
+		lure,
+	});
 
 	// Constants
 	const jumper = pond.jump === null ? undefined : pond.koi[pond.jump.index];
@@ -97,8 +114,12 @@ export default function InkScene({
 	return (
 		<>
 			<div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-				<InkSky sky={sky} dark={dark} clock={clock} calm={level !== "full"} />
-				{measured && <InkWater season={sky.season} seed={seed} width={width} height={height} dark={dark} clock={clock} koi={pond.koi} />}
+				{backdrop}
+				{measured && (
+					<div className="absolute inset-x-0" style={{ top: pondTop, height: pondHeight }}>
+						<InkWater season={sky.season} seed={seed} width={width} height={pondHeight} dark={dark} clock={clock} koi={pond.koi} />
+					</div>
+				)}
 				<AnimatePresence initial={false}>
 					{measured && level !== "calm" && (
 						<m.div
@@ -118,7 +139,12 @@ export default function InkScene({
 			{pond.jump !== null &&
 				jumper !== undefined &&
 				overlay !== null &&
-				createPortal(<KoiJump jump={pond.jump} koi={jumper} clock={clock} dark={dark} />, overlay)}
+				createPortal(
+					<div className="absolute inset-x-0 bottom-0" style={{ top: pondTop }}>
+						<KoiJump jump={pond.jump} koi={jumper} clock={clock} dark={dark} surface={surface} />
+					</div>,
+					overlay,
+				)}
 		</>
 	);
 }
