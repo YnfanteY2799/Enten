@@ -77,7 +77,11 @@ export type IntakePrefs = { clipboard: boolean };
 
 export type PrivacyPrefs = { hide18: boolean; blurIncognito: boolean };
 
-type SliceMap = {
+/** RC-19 interface prefs. `undoSeconds` is how long an undo toast waits (F170). */
+export type UiPrefs = { undoSeconds: 5 | 8 | 15 };
+
+export type SliceMap = {
+	ui: UiPrefs;
 	intake: IntakePrefs;
 	safety: SafetyPrefs;
 	security: PrivacyPrefs;
@@ -92,11 +96,12 @@ type SliceMap = {
 	"network.blocklists": BlocklistsPrefs;
 };
 
-type SliceKey = keyof SliceMap;
+export type SliceKey = keyof SliceMap;
 
 /** Mirrors `settings.rs` defaults so the pane renders sensibly before (or without) the backend. */
 const SLICE_DEFAULTS: SliceMap = {
 	intake: { clipboard: false },
+	ui: { undoSeconds: 8 },
 	safety: { level: "balanced", scanEnabled: true },
 	security: { hide18: true, blurIncognito: true },
 	"network.proxy": { kind: "none", host: "", port: 1080, username: null, peers: true, trackers: true, sources: true, remoteDns: true, failClosed: true },
@@ -178,6 +183,30 @@ async function loadSettings(): Promise<void> {
 		if (raw && typeof raw === "object") values = withWrite(values, { path, next: raw });
 	}
 	useSettingsStore.setState({ values: writes.reduce(withWrite, values), ready: true });
+}
+
+/**
+ * A slice as the app has it now, outside React (defaults until the first load).
+ *
+ * @example
+ * ```ts
+ * const seconds = currentSlice("ui").undoSeconds;
+ * ```
+ */
+export function currentSlice<K extends SliceKey>(path: K): SliceMap[K] {
+	return useSettingsStore.getState().values[path];
+}
+
+/**
+ * Patches a slice outside React, such as an Undo that runs after the control that made the change is gone.
+ *
+ * @example
+ * ```ts
+ * saveSlice("downloads", { limitDownKbps: null });
+ * ```
+ */
+export function saveSlice<K extends SliceKey>(path: K, next: Partial<SliceMap[K]>): void {
+	patchSlice(path, next);
 }
 
 function patchSlice(path: SliceKey, next: object): void {

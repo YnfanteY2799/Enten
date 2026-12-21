@@ -1429,3 +1429,13 @@ html.reduce-transparency [data-ambient] {
 		opacity: 0.1;
 	}
 }
+
+/* Undo toast countdown (F170). The store pauses it with the timers while the stack is pointed at or focused. */
+@keyframes enten-toast-drain {
+	from {
+		transform: scaleX(1);
+	}
+	to {
+		transform: scaleX(0);
+	}
+}
