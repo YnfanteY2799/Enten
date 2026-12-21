@@ -1,6 +1,6 @@
 /**
  * WCAG AA contrast gate for Enten's theme combinations
- * (17 palettes × light|dark × anime|manga = 68, plus OLED dark = +34).
+ * (24 palettes × light|dark × anime|manga = 96, plus OLED dark = +48).
  *
  * Thresholds from `docs/reference/SPEC-technical.md` §16.1 / design-system.md:
  * - foreground on background ≥ 7:1
@@ -39,6 +39,13 @@ const PALETTES = [
 	"journey-night",
 	"akira",
 	"akira-night",
+	"enten",
+	"magatsumi",
+	"tobimune",
+	"koyoi",
+	"kuregumo",
+	"mumei",
+	"mumei-night",
 ] as const;
 
 type PaletteId = (typeof PALETTES)[number];
@@ -288,7 +295,7 @@ function main(): void {
 	const total = PALETTES.length * 2 * 2 + PALETTES.length * 2;
 
 	if (failures.length === 0) {
-		console.log(`check-contrast: ${String(total)} combinations OK (AA) — 68 base + 34 OLED`);
+		console.log(`check-contrast: ${String(total)} combinations OK (AA) — ${String(PALETTES.length * 4)} base + ${String(PALETTES.length * 2)} OLED`);
 		process.exit(0);
 	}
 

@@ -169,6 +169,13 @@ const PALETTE_ENTRANCE: Record<EntenPalette, Exclude<EntranceName, "auto" | "non
 	sakura: "sakura-scatter",
 	"frieren-night": "subtle",
 	"tokyo-jazz-night": "neon",
+	enten: "ink",
+	magatsumi: "katana",
+	tobimune: "katana",
+	koyoi: "subtle",
+	kuregumo: "neon",
+	mumei: "katana",
+	"mumei-night": "ink",
 };
 
 function normalizeEntrance(name: EntranceName): Exclude<EntranceName, "scene"> {

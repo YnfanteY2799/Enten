@@ -11,6 +11,7 @@ import { sakura } from "./sakura.ts";
 import { akira } from "./akira.ts";
 import { shu } from "./shu.ts";
 import { ai } from "./ai.ts";
+import { enten, koyoi, kuregumo, magatsumi, mumei, mumeiNight, tobimune } from "./blades.ts";
 
 import type { ScenePainter } from "../types.ts";
 
@@ -29,4 +30,11 @@ export const THEME_SCENES = {
 	"akira-night": akiraNight as ScenePainter,
 	"frieren-night": frierenNight as ScenePainter,
 	"journey-night": journeyNight as ScenePainter,
+	enten: enten as ScenePainter,
+	magatsumi: magatsumi as ScenePainter,
+	tobimune: tobimune as ScenePainter,
+	koyoi: koyoi as ScenePainter,
+	kuregumo: kuregumo as ScenePainter,
+	mumei: mumei as ScenePainter,
+	"mumei-night": mumeiNight as ScenePainter,
 };
