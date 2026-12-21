@@ -301,7 +301,7 @@ export default function DownloadsPage(): ReactNode {
 			if (!row) return;
 			const state = liveState(row, stats[row.id]);
 			if (canPause(state)) void runPause(id);
-			else if (canResume(state)) void runResume(id);
+			else if (canResume(row, state)) void runResume(id);
 		}
 	});
 

@@ -259,9 +259,13 @@ export function fileBadge(file: FileReport | undefined, hasReport: boolean): Saf
 }
 
 export function canPause(state: TorrentState): boolean {
-	return state === "downloading" || state === "metadata" || state === "scanning" || state === "seeding";
+	return state === "downloading" || state === "metadata" || state === "scanning" || state === "seeding" || state === "queued";
 }
 
-export function canResume(state: TorrentState): boolean {
-	return state === "paused" || state === "queued" || state === "error";
+/**
+ * Trap: a queued torrent is left out on purpose. With no free slot, resuming it only sends it to the back of the line.
+ * Its row offers the front of the line instead.
+ */
+export function canResume(torrent: Pick<QueueRow, "error">, state: TorrentState): boolean {
+	return state === "paused" || (state === "error" && !isHeld(torrent, state));
 }

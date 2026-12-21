@@ -70,7 +70,7 @@ export default function DownloadsRow(props: DownloadsRowProps): ReactNode {
 	const speed = state === "downloading" || state === "seeding" ? (stats?.downloadBps ?? 0) : 0;
 	const peers = stats?.peers ?? 0;
 	const showPause = canPause(state);
-	const showResume = canResume(state);
+	const showResume = canResume(torrent, state);
 
 	return (
 		<li
