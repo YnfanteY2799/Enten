@@ -535,6 +535,7 @@
 	"downloads.row.held": "Retenido. No pasó la revisión de seguridad",
 	"downloads.row.upNext": "Sigue",
 	"downloads.row.front": "Pasar al frente",
+	"downloads.row.drag": "Arrastra para cambiar el orden",
 	"downloads.row.status.arriving": "Llegando",
 	"downloads.row.status.readyAt": "Listo: {time}",
 	"downloads.row.status.scanning": "Revisando",

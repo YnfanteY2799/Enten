@@ -535,6 +535,7 @@
 	"downloads.row.held": "Held back. It didn’t pass the safety check",
 	"downloads.row.upNext": "Up next",
 	"downloads.row.front": "Move to the front",
+	"downloads.row.drag": "Drag to change the order",
 	"downloads.row.status.arriving": "Arriving",
 	"downloads.row.status.readyAt": "Ready at {time}",
 	"downloads.row.status.scanning": "Checking",
