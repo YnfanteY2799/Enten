@@ -91,6 +91,9 @@ pub struct Settings {
     /// F83–F86 — searchMode, checkEvery, timeout, rate, etc. Untyped until the gear sheet lands.
     #[serde(default)]
     pub sources: Map<String, Value>,
+    /// RC-19 interface prefs: `undoSeconds` (F170). Only the UI reads them.
+    #[serde(default)]
+    pub ui: Map<String, Value>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
