@@ -155,6 +155,7 @@ Contract and aggregation: `stats-road-recap.md` §3. Computed in Rust from `hist
 | `safety_evaluate` | `{ metadata: TorrentMetadata; mode: Mode }` | `SafetyReport` | 05 |
 | `safety_scan` | `{ torrentId: number }` | `SafetyReport` | 05 |
 | `safety_events` | `{ torrentId?: number; limit?: number }` | `SafetyEvent[]` | 05 |
+| `quarantine_folder` | — | `string`: the first entry of `<app_data>/quarantine`, or the folder itself while it is empty, for `revealItemInDir` (the Downloads sheet's *Open folder*) | 07 |
 
 ### App lock (F33, F90, F92) — Milestone 06b (v1.12: single user, no profiles, D-55)
 
