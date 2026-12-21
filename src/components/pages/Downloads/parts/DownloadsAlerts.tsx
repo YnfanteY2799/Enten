@@ -3,13 +3,13 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import type { ReactNode } from "react";
 
 type DownloadsAlertsProps = {
+	diskReserveGb: number | null;
+	diskFreeGb: number | null;
 	whenDoneArmed: boolean;
 	whenDoneLabel: string;
+	diskWaiting: number;
 	vpnHolding: boolean;
 	vpnIface: string;
-	diskWaiting: number;
-	diskFreeGb: number | null;
-	diskReserveGb: number | null;
 };
 
 /**
@@ -27,9 +27,7 @@ export default function DownloadsAlerts(props: DownloadsAlertsProps): ReactNode 
 	// Hooks
 	const t = useT();
 
-	if (!whenDoneArmed && !vpnHolding && diskWaiting === 0) return null;
-
-	return (
+	return !whenDoneArmed && !vpnHolding && diskWaiting === 0 ? null : (
 		<div className="flex flex-col gap-2">
 			{whenDoneArmed && (
 				<div role="status" className="rounded-2xl border border-border bg-card/90 px-4 py-3 text-[13.5px] text-foreground">
