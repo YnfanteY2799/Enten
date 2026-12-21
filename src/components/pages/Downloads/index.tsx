@@ -365,7 +365,7 @@ export default function DownloadsPage(): ReactNode {
 					/>
 				</DownloadsTabs>
 			</PageShell.Item>
-			<DownloadsSettingsSheet open={settingsOpen} group={settingsGroup} onOpenChange={setSettingsOpen} />
+			<DownloadsSettingsSheet compact={false} open={settingsOpen} group={settingsGroup} onOpenChange={setSettingsOpen} />
 			<DownloadDetailSheet
 				torrent={detailTorrent}
 				stats={detailStats}
