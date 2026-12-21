@@ -26,17 +26,8 @@ export const ENTEN_PALETTES = [
 
 export type EntenPalette = (typeof ENTEN_PALETTES)[number];
 
-/** Palettes that have a matching sidebar background scene. */
-export const THEME_SCENE_PALETTES = ["jazz", "jazz-night", "tokyo", "tokyo-jazz", "tokyo-night", "tokyo-jazz-night"] as const;
-
-export type ThemeSceneId = (typeof THEME_SCENE_PALETTES)[number];
-
 export function isEntenPalette(value: string): value is EntenPalette {
 	return (ENTEN_PALETTES as ReadonlyArray<string>).includes(value);
-}
-
-export function isThemeScenePalette(value: string): value is ThemeSceneId {
-	return (THEME_SCENE_PALETTES as ReadonlyArray<string>).includes(value);
 }
 
 export const PALETTE_LABELS: Record<EntenPalette, { en: string; ja: string }> = {

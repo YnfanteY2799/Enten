@@ -1,116 +1,20 @@
 import { createSkyline, resizeSkyline, drawCitySilhouette, stepWindows, drawWindows, type CitySkyline, type LightTone } from "./cityLights.ts";
-import { drawLantern, drawMaple, drawMoon, drawNeonSign, drawNote, drawPetal, drawRails, drawSax, drawVending } from "../utils/sprites.ts";
+import { drawMaple, drawNeonSign, drawPetal, drawRails, drawVending } from "../utils/sprites.ts";
+import { drawRecord, risingNotes, type RecordInk } from "./themes/sound.ts";
+import { drawBeacons, drawPlane, drawTraffic, drawTrain } from "./cityLife.ts";
+import { drawCat, flock, glow, tube } from "./life.ts";
 import { initCityWeather, retuneWeather, paintCityWeather, type CityWeatherState } from "./cityWeather.ts";
+import { count, fillParticles, paintKanji, resizeKeep, step } from "./particles.ts";
+import { FESTIVAL_SCENES } from "./festivals/index.ts";
+import { THEME_SCENES } from "./themes/index.ts";
+import { createSlot, quietLane, type Slot } from "./themes/shared.ts";
 import { INK_FONT, clamp } from "./math.ts";
 
 import type { SceneId, ScenePainter, SceneContext } from "../utils/types.ts";
+import type { ParticleState, Seed } from "./particles.ts";
 
-type P = {
-	x: number;
-	y: number;
-	s: number;
-	r: number;
-	a: number;
-	vx: number;
-	vy: number;
-	vr: number;
-	kind: number;
-	phase: number;
-	/** 0.35 back, 1 front — used for parallax and draw order. */
-	z: number;
-};
-
-type Seed = Omit<P, "z"> & { z?: number };
-
-function count(h: number, min: number, max: number): number {
-	return Math.round(clamp(min + ((max - min) * h) / 900, min, max));
-}
-
-function wrap(p: P, w: number, h: number, pad: number): void {
-	if (p.x < -pad) p.x = w + pad;
-	if (p.x > w + pad) p.x = -pad;
-	if (p.y < -pad) p.y = h + pad;
-	if (p.y > h + pad) p.y = -pad;
-}
-
-function withDepth(p: Omit<P, "z"> & { z?: number }, rng: () => number): P {
-	if (typeof p.z === "number") return p as P;
-	const roll = rng();
-	return { ...p, z: roll < 0.3 ? 0.38 : roll < 0.65 ? 0.7 : 1 };
-}
-
-function step(p: P, dt: number, w: number, h: number, pad: number, c?: SceneContext): void {
-	const z = p.z || 1;
-	const wind = c && !c.reduced ? c.wind * z : 0;
-	const sway = c && !c.reduced ? Math.sin(c.t * 0.9 + p.phase) * 5 * z : 0;
-	p.x += (p.vx * z + wind + sway) * dt;
-	p.y += p.vy * z * dt;
-	p.r += p.vr * dt;
-	if (c?.pointer.inside && !c.reduced) {
-		const dx = p.x - c.pointer.x;
-		const dy = p.y - c.pointer.y;
-		const d2 = dx * dx + dy * dy;
-		const radius = 78;
-		if (d2 < radius * radius && d2 > 0.25) {
-			const d = Math.sqrt(d2);
-			const force = (1 - d / radius) * 110 * z;
-			p.x += (dx / d) * force * dt;
-			p.y += (dy / d) * force * dt;
-		}
-	}
-	wrap(p, w, h, pad);
-}
-
-function fillParticles(
-	n: number,
-	w: number,
-	h: number,
-	rng: () => number,
-	make: (rng: () => number, w: number, h: number) => Omit<P, "z"> & { z?: number },
-): Array<P> {
-	const out: Array<P> = [];
-	for (let i = 0; i < n; i++) out.push(withDepth(make(rng, w, h), rng));
-	out.sort((a, b) => a.z - b.z);
-	return out;
-}
-
-function resizeKeep<S extends { w: number; h: number; particles: Array<P> }>(
-	state: S,
-	w: number,
-	h: number,
-	rng: () => number,
-	make: (rng: () => number, w: number, h: number) => Omit<P, "z"> & { z?: number },
-	n: number,
-): void {
-	const sx = w / Math.max(1, state.w);
-	const sy = h / Math.max(1, state.h);
-	for (const p of state.particles) {
-		p.x *= sx;
-		p.y *= sy;
-	}
-	state.w = w;
-	state.h = h;
-	while (state.particles.length < n) state.particles.push(withDepth(make(rng, w, h), rng));
-	if (state.particles.length > n) state.particles.length = n;
-}
-
-function paintKanji(c: SceneContext, ch: string, color: string, alpha: number): void {
-	const { ctx, w, h, t, reduced } = c;
-	const a = reduced ? alpha : alpha * (0.88 + 0.12 * Math.sin(t * 0.35));
-	const size = Math.round(Math.min(w * 0.72, 96));
-	const x = w * 0.52;
-	const y = h * 0.62;
-	ctx.save();
-	ctx.textAlign = "center";
-	ctx.textBaseline = "middle";
-	ctx.font = `700 ${size}px ${INK_FONT}`;
-	ctx.fillStyle = color;
-	ctx.globalAlpha = Math.min(0.18, a);
-	ctx.fillText(ch, x + 0.7, y + 0.8);
-	ctx.globalAlpha = Math.min(0.32, a * 1.7);
-	ctx.fillText(ch, x, y);
-	ctx.restore();
-}
+/** Kanji and signs stand on the open right side, clear of the nav labels. Fraction of the width. */
+const OPEN_X = 0.74;
 
 /* ---------- Autumn 紅葉 ---------- */
 
@@ -128,8 +32,6 @@ function mapleP(rng: () => number, w: number, h: number): Seed {
 		phase: rng() * Math.PI * 2,
 	};
 }
-
-type ParticleState = { particles: Array<P>; w: number; h: number };
 
 const autumn: ScenePainter<ParticleState> = {
 	id: "autumn",
@@ -318,396 +220,25 @@ const summer: ScenePainter<ParticleState> = {
 	},
 };
 
-/* ---------- Christmas ---------- */
-
-function xmasP(rng: () => number, w: number, h: number): Seed {
-	const star = rng() < 0.18;
-	return {
-		x: rng() * w,
-		y: rng() * h,
-		vx: (rng() - 0.5) * 5,
-		vy: 7 + rng() * 14,
-		s: star ? 8 + rng() * 6 : 5 + rng() * 8,
-		r: rng() * Math.PI,
-		vr: (rng() - 0.5) * 0.4,
-		a: 0.28 + rng() * 0.4,
-		kind: star ? 1 : 0,
-		phase: rng() * Math.PI * 2,
-	};
-}
-
-const christmas: ScenePainter<ParticleState> = {
-	id: "christmas",
-	veil: { light: "rgba(243,236,228,0.1)", dark: "rgba(16,14,12,0.11)" },
-	fieldGlyphs: "、。・※",
-	kanji: "聖",
-	init: (w, h, rng) => ({ particles: fillParticles(count(h, 18, 30), w, h, rng, xmasP), w, h }),
-	resize: (s, w, h, rng) => resizeKeep(s, w, h, rng, xmasP, count(h, 18, 30)),
-	frame: (s, c) => {
-		for (const p of s.particles) {
-			p.x += Math.sin(c.t * 0.6 + p.phase) * 6 * c.dt;
-			step(p, c.dt, c.w, c.h, 16, c);
-			c.ctx.globalAlpha = p.a;
-			if (p.kind === 1) {
-				c.ctx.fillStyle = c.dark ? "#c7a257" : "#9c7a32";
-				c.ctx.font = `${Math.round(p.s)}px ${INK_FONT}`;
-				c.ctx.textAlign = "center";
-				c.ctx.textBaseline = "middle";
-				c.ctx.fillText("星", p.x, p.y);
-			} else {
-				c.ctx.fillStyle = c.dark ? "#d7e3ee" : "#6a7d90";
-				c.ctx.beginPath();
-				c.ctx.arc(p.x, p.y, p.s * 0.16, 0, Math.PI * 2);
-				c.ctx.fill();
-			}
-		}
-		c.ctx.globalAlpha = 1;
-		paintKanji(c, "聖", c.dark ? "#c7a257" : "#9c7a32", 0.14);
-	},
-};
-
-/* ---------- Shōgatsu ---------- */
-
-function stampP(rng: () => number, w: number, h: number): Seed {
-	return {
-		x: rng() * w,
-		y: rng() * h,
-		vx: 0,
-		vy: -4 - rng() * 8,
-		s: 12 + rng() * 16,
-		r: (rng() - 0.5) * 0.3,
-		vr: 0,
-		a: 0.12 + rng() * 0.18,
-		kind: Math.floor(rng() * 3),
-		phase: rng() * Math.PI * 2,
-	};
-}
-
-const shogatsu: ScenePainter<ParticleState> = {
-	id: "shogatsu",
-	veil: { light: "rgba(247,242,232,0.1)", dark: "rgba(20,16,12,0.11)" },
-	fieldGlyphs: "、。・○",
-	kanji: "春",
-	init: (w, h, rng) => ({ particles: fillParticles(count(h, 8, 14), w, h, rng, stampP), w, h }),
-	resize: (s, w, h, rng) => resizeKeep(s, w, h, rng, stampP, count(h, 8, 14)),
-	frame: (s, c) => {
-		// rising-sun wash
-		const g = c.ctx.createRadialGradient(c.w * 0.5, c.h * 0.2, 4, c.w * 0.5, c.h * 0.2, c.w * 0.9);
-		g.addColorStop(0, c.dark ? "rgba(233,102,75,0.16)" : "rgba(184,54,30,0.12)");
-		g.addColorStop(1, "rgba(0,0,0,0)");
-		c.ctx.fillStyle = g;
-		c.ctx.fillRect(0, 0, c.w, c.h);
-		const marks = ["福", "春", "円"];
-		for (const p of s.particles) {
-			step(p, c.dt, c.w, c.h, 24, c);
-			c.ctx.save();
-			c.ctx.translate(p.x, p.y);
-			c.ctx.rotate(p.r);
-			c.ctx.globalAlpha = p.a * (0.85 + 0.15 * Math.sin(c.t * 0.5 + p.phase));
-			c.ctx.fillStyle = c.dark ? "#e9664b" : "#b8361e";
-			c.ctx.font = `700 ${Math.round(p.s)}px ${INK_FONT}`;
-			c.ctx.textAlign = "center";
-			c.ctx.textBaseline = "middle";
-			c.ctx.fillText(marks[p.kind] ?? "福", 0, 0);
-			c.ctx.restore();
-		}
-		paintKanji(c, "正", c.dark ? "#e9664b" : "#b8361e", 0.14);
-	},
-};
-
-/* ---------- Halloween ---------- */
-
-function hallP(rng: () => number, w: number, h: number): Seed {
-	return {
-		x: rng() * w,
-		y: rng() * h,
-		vx: (rng() - 0.5) * 8,
-		vy: (rng() - 0.4) * 6,
-		s: 8 + rng() * 10,
-		r: (rng() - 0.5) * 0.2,
-		vr: (rng() - 0.5) * 0.15,
-		a: 0.45,
-		kind: rng() < 0.55 ? 0 : 1,
-		phase: rng() * Math.PI * 2,
-	};
-}
-
-const halloween: ScenePainter<ParticleState> = {
-	id: "halloween",
-	veil: { light: "rgba(236,228,216,0.1)", dark: "rgba(14,12,16,0.11)" },
-	fieldGlyphs: "、。・ヽ",
-	kanji: "夜",
-	init: (w, h, rng) => ({ particles: fillParticles(count(h, 8, 14), w, h, rng, hallP), w, h }),
-	resize: (s, w, h, rng) => resizeKeep(s, w, h, rng, hallP, count(h, 8, 14)),
-	frame: (s, c) => {
-		drawMoon(c.ctx, c.w * 0.72, c.h * 0.16, Math.min(22, c.w * 0.14), c.dark ? "rgba(236,220,180,0.45)" : "rgba(160,140,90,0.35)");
-		for (const p of s.particles) {
-			p.y += Math.sin(c.t * 0.8 + p.phase) * 6 * c.dt;
-			step(p, c.dt, c.w, c.h, 20, c);
-			if (p.kind === 0) {
-				c.ctx.globalAlpha = 0.85;
-				c.ctx.fillStyle = c.dark ? "#e09a4a" : "#b86a20";
-				c.ctx.strokeStyle = c.ctx.fillStyle;
-				drawLantern(c.ctx, p.x, p.y, p.s * 0.45, c.dark ? "rgba(255,170,70,0.35)" : "rgba(220,130,40,0.3)");
-			} else {
-				c.ctx.globalAlpha = 0.28;
-				c.ctx.fillStyle = c.dark ? "#c8c0d8" : "#3a3048";
-				c.ctx.font = `${Math.round(p.s)}px ${INK_FONT}`;
-				c.ctx.textAlign = "center";
-				c.ctx.fillText("月", p.x, p.y);
-			}
-		}
-		c.ctx.globalAlpha = 1;
-		paintKanji(c, "夜", c.dark ? "#c8a0d0" : "#5a3a68", 0.16);
-	},
-};
-
-/* ---------- Tanabata ---------- */
-
-function tanaP(rng: () => number, w: number, h: number): Seed {
-	return {
-		x: rng() * w,
-		y: rng() * h,
-		vx: 0,
-		vy: 6 + rng() * 10,
-		s: 10 + rng() * 16,
-		r: (rng() - 0.5) * 0.15,
-		vr: 0,
-		a: 0.28 + rng() * 0.3,
-		kind: Math.floor(rng() * 4),
-		phase: rng() * Math.PI * 2,
-	};
-}
-
-const tanabata: ScenePainter<ParticleState> = {
-	id: "tanabata",
-	veil: { light: "rgba(232,236,246,0.1)", dark: "rgba(10,14,24,0.11)" },
-	fieldGlyphs: "、。・☆",
-	kanji: "星",
-	init: (w, h, rng) => ({ particles: fillParticles(count(h, 10, 18), w, h, rng, tanaP), w, h }),
-	resize: (s, w, h, rng) => resizeKeep(s, w, h, rng, tanaP, count(h, 10, 18)),
-	frame: (s, c) => {
-		// milky way
-		c.ctx.save();
-		c.ctx.translate(c.w * 0.5, c.h * 0.4);
-		c.ctx.rotate(-0.6);
-		const milky = c.ctx.createLinearGradient(0, -20, 0, 20);
-		milky.addColorStop(0, "rgba(0,0,0,0)");
-		milky.addColorStop(0.5, c.dark ? "rgba(200,210,255,0.14)" : "rgba(80,90,140,0.1)");
-		milky.addColorStop(1, "rgba(0,0,0,0)");
-		c.ctx.fillStyle = milky;
-		c.ctx.fillRect(-c.h, -24, c.h * 2, 48);
-		c.ctx.restore();
-		const strips = ["ね", "が", "い", "星"];
-		for (const p of s.particles) {
-			p.x += Math.sin(c.t * 0.7 + p.phase) * 5 * c.dt;
-			step(p, c.dt, c.w, c.h, 20, c);
-			c.ctx.save();
-			c.ctx.translate(p.x, p.y);
-			c.ctx.rotate(p.r);
-			c.ctx.globalAlpha = p.a;
-			c.ctx.fillStyle = c.dark ? "#9bb0e8" : "#2d4f86";
-			// tanzaku strip
-			c.ctx.fillRect(-3, -p.s, 6, p.s * 1.6);
-			c.ctx.fillStyle = c.dark ? "#efe6d0" : "#1b1916";
-			c.ctx.font = `10px ${INK_FONT}`;
-			c.ctx.textAlign = "center";
-			c.ctx.fillText(strips[p.kind] ?? "星", 0, 0);
-			c.ctx.restore();
-		}
-		paintKanji(c, "星", c.dark ? "#9bb0e8" : "#2d4f86", 0.16);
-	},
-};
-
-/* ---------- Jazz (喫茶, warm) ---------- */
-
-type JazzState = ParticleState & { angle: number };
-
-function noteP(rng: () => number, w: number, h: number): Seed {
-	return {
-		x: rng() * w,
-		y: rng() * h,
-		vx: (rng() - 0.4) * 8,
-		vy: -8 - rng() * 12,
-		s: 5 + rng() * 6,
-		r: (rng() - 0.5) * 0.4,
-		vr: (rng() - 0.5) * 0.3,
-		a: 0.28 + rng() * 0.35,
-		kind: rng() < 0.5 ? 1 : 0,
-		phase: rng() * Math.PI * 2,
-	};
-}
-
-function paintVinyl(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, angle: number, dark: boolean, inkCol: string): void {
-	ctx.save();
-	ctx.translate(cx, cy);
-	ctx.rotate(angle);
-	ctx.strokeStyle = inkCol;
-	ctx.lineWidth = 0.7;
-	const rings = 9;
-	for (let i = 2; i < rings; i++) {
-		ctx.globalAlpha = dark ? 0.28 : 0.34;
-		ctx.beginPath();
-		ctx.arc(0, 0, (r * i) / rings, 0, Math.PI * 2);
-		ctx.stroke();
-	}
-	ctx.globalAlpha = dark ? 0.36 : 0.42;
-	ctx.beginPath();
-	ctx.arc(0, 0, r * 0.18, 0, Math.PI * 2);
-	ctx.fillStyle = inkCol;
-	ctx.fill();
-	ctx.restore();
-}
-
-const jazz: ScenePainter<JazzState> = {
-	id: "jazz",
-	veil: { light: "rgba(246,236,220,0.1)", dark: "rgba(22,16,12,0.1)" },
-	fieldGlyphs: "、。・♩",
-	kanji: "音",
-	init: (w, h, rng) => ({ particles: fillParticles(count(h, 10, 18), w, h, rng, noteP), w, h, angle: 0 }),
-	resize: (s, w, h, rng) => resizeKeep(s, w, h, rng, noteP, count(h, 10, 18)),
-	frame: (s, c) => {
-		s.angle += c.dt * 0.08;
-		// warm cafe lamp
-		const lamp = c.ctx.createRadialGradient(c.w * 0.5, c.h * 0.08, 4, c.w * 0.5, c.h * 0.08, c.w * 1.1);
-		lamp.addColorStop(0, c.dark ? "rgba(232,170,80,0.42)" : "rgba(200,140,50,0.32)");
-		lamp.addColorStop(1, "rgba(0,0,0,0)");
-		c.ctx.fillStyle = lamp;
-		c.ctx.fillRect(0, 0, c.w, c.h);
-		const vr = Math.min(c.w * 0.62, 86);
-		paintVinyl(c.ctx, c.w * 0.55, c.h * 0.72, vr, s.angle, c.dark, c.dark ? "#e0c090" : "#6a4a22");
-		drawSax(c.ctx, c.w * 0.22, c.h * 0.78, Math.min(22, c.w * 0.12), c.dark ? "#e0c090" : "#6a4a22", c.dark ? 0.28 : 0.22);
-		for (const p of s.particles) {
-			p.x += Math.sin(c.t * 0.6 + p.phase) * 5 * c.dt;
-			step(p, c.dt, c.w, c.h, 18, c);
-			c.ctx.globalAlpha = p.a;
-			c.ctx.fillStyle = c.dark ? "#e0c090" : "#6a4a22";
-			c.ctx.strokeStyle = c.ctx.fillStyle;
-			if (p.kind === 0) drawNote(c.ctx, p.x, p.y, p.s, p.r, p.phase > 2);
-			else {
-				c.ctx.font = `${Math.round(p.s * 1.8)}px ${INK_FONT}`;
-				c.ctx.textAlign = "center";
-				c.ctx.textBaseline = "middle";
-				c.ctx.fillText("音", p.x, p.y);
-			}
-		}
-		c.ctx.globalAlpha = 1;
-		paintKanji(c, "音", c.dark ? "#e0c090" : "#6a4a22", 0.16);
-	},
-};
-
-/* ---------- Jazz Night (rain, neon, smoke) ---------- */
-
-function rainP(rng: () => number, w: number, h: number): Seed {
-	return {
-		x: rng() * w,
-		y: rng() * h,
-		vx: -8 - rng() * 6,
-		vy: 90 + rng() * 70,
-		s: 6 + rng() * 8,
-		r: 0,
-		vr: 0,
-		a: 0.18 + rng() * 0.25,
-		kind: 0,
-		phase: rng() * Math.PI * 2,
-	};
-}
-
-function smokeP(rng: () => number, w: number, h: number): Seed {
-	return {
-		x: w * 0.3 + rng() * w * 0.5,
-		y: h * 0.55 + rng() * h * 0.3,
-		vx: (rng() - 0.3) * 6,
-		vy: -6 - rng() * 8,
-		s: 10 + rng() * 18,
-		r: rng() * Math.PI * 2,
-		vr: (rng() - 0.5) * 0.2,
-		a: 0.08 + rng() * 0.1,
-		kind: 1,
-		phase: rng() * Math.PI * 2,
-	};
-}
-
-const jazzNight: ScenePainter<ParticleState> = {
-	id: "jazz-night",
-	veil: { light: "rgba(226,230,240,0.09)", dark: "rgba(8,10,18,0.1)" },
-	fieldGlyphs: "、。｜ヽ",
-	kanji: "夜",
-	init: (w, h, rng) => {
-		const rain = fillParticles(count(h, 20, 28), w, h, rng, rainP);
-		const smoke = fillParticles(6, w, h, rng, smokeP);
-		return { particles: [...rain, ...smoke], w, h };
-	},
-	resize: (s, w, h, rng) => {
-		s.w = w;
-		s.h = h;
-		const rains = s.particles.filter((p) => p.kind === 0);
-		const smokes = s.particles.filter((p) => p.kind === 1);
-		const nRain = count(h, 20, 28);
-		while (rains.length < nRain) rains.push(withDepth(rainP(rng, w, h), rng));
-		rains.length = nRain;
-		s.particles = [...rains, ...smokes];
-	},
-	frame: (s, c) => {
-		drawMoon(c.ctx, c.w * 0.78, c.h * 0.14, Math.min(20, c.w * 0.13), c.dark ? "rgba(210,220,255,0.7)" : "rgba(80,90,130,0.5)");
-		// neon sign wash — slow, not strobing
-		const neon = 0.34 + 0.1 * Math.sin(c.t * 0.7);
-		c.ctx.save();
-		c.ctx.globalAlpha = neon;
-		c.ctx.fillStyle = c.dark ? "#e9669a" : "#8a2a5a";
-		c.ctx.font = `700 ${Math.round(Math.min(c.w * 0.28, 28))}px ${INK_FONT}`;
-		c.ctx.textAlign = "left";
-		c.ctx.fillText("ジャズ", c.w * 0.1, c.h * 0.62);
-		c.ctx.fillStyle = c.dark ? "#4ad0c8" : "#146a72";
-		c.ctx.font = `12px ${INK_FONT}`;
-		c.ctx.fillText("夜", c.w * 0.12, c.h * 0.7);
-		c.ctx.restore();
-		for (const p of s.particles) {
-			if (p.kind === 0) {
-				step(p, c.dt, c.w, c.h, 8, c);
-				c.ctx.globalAlpha = p.a;
-				c.ctx.strokeStyle = c.dark ? "#9aa8c8" : "#4a5870";
-				c.ctx.lineWidth = 0.8;
-				c.ctx.beginPath();
-				c.ctx.moveTo(p.x, p.y);
-				c.ctx.lineTo(p.x + p.vx * 0.04, p.y + p.s);
-				c.ctx.stroke();
-				if (p.y > c.h - 18) {
-					c.ctx.globalAlpha = p.a * 0.5;
-					c.ctx.beginPath();
-					c.ctx.ellipse(p.x, c.h - 6, 4, 1.4, 0, 0, Math.PI * 2);
-					c.ctx.stroke();
-				}
-			} else {
-				p.x += Math.sin(c.t * 0.5 + p.phase) * 8 * c.dt;
-				step(p, c.dt, c.w, c.h, 30, c);
-				c.ctx.globalAlpha = p.a;
-				c.ctx.fillStyle = c.dark ? "#c8c4d8" : "#4a4658";
-				c.ctx.beginPath();
-				c.ctx.ellipse(p.x, p.y, p.s, p.s * 0.45, p.r, 0, Math.PI * 2);
-				c.ctx.fill();
-			}
-		}
-		c.ctx.globalAlpha = 1;
-		paintKanji(c, "夜", c.dark ? "#8fabe2" : "#2d4f86", 0.16);
-	},
-};
-
 /* ---------- Tokyo family ---------- */
+
+const RECORD_DUSK: RecordInk = { disc: "#140f12", groove: "#c8a888", label: "#c4703a", mark: "#fbe6c8", shine: "#ffdcb0" };
+const RECORD_NIGHT: RecordInk = { disc: "#0a0d14", groove: "#8fb0c4", label: "#c99632", mark: "#1a1408", shine: "#bfe8ff" };
+const RECORD_DAY: RecordInk = { disc: "#33292a", groove: "#b8a494", label: "#b0621e", mark: "#fbeccd", shine: "#fff0d8" };
 
 type CitySceneState = {
 	w: number;
 	h: number;
 	skyline: CitySkyline;
 	weather: CityWeatherState;
-	angle: number;
+	record: Slot;
 	seed: number;
 	rng: () => number;
 };
 
 function initCity(w: number, h: number, rng: () => number, seed: number): CitySceneState {
 	const skyline = createSkyline(w, h, seed);
-	return { w, h, skyline, weather: initCityWeather(w, h, skyline.base, "spring", rng), angle: 0, seed, rng };
+	return { w, h, skyline, weather: initCityWeather(w, h, skyline.base, "spring", rng), record: createSlot(), seed, rng };
 }
 
 function resizeCity(s: CitySceneState, w: number, h: number): void {
@@ -724,6 +255,8 @@ function paintCityLayer(s: CitySceneState, c: SceneContext, opts: { ink: string;
 	drawCitySilhouette(c.ctx, s.skyline, opts.ink, opts.alpha);
 	stepWindows(s.skyline, c.hour, c.dt, c.t, c.reduced);
 	drawWindows(c.ctx, s.skyline, opts.tone, { dark: c.dark, reflect: true });
+	drawBeacons(c, s.skyline);
+	drawTraffic(c, s.skyline);
 	paintCityWeather(c.ctx, s.weather, { dt: c.dt, t: c.t, wind: c.wind, dark: c.dark, reduced: c.reduced, rng: s.rng });
 }
 
@@ -736,9 +269,13 @@ const tokyo: ScenePainter<CitySceneState> = {
 	resize: (s, w, h) => resizeCity(s, w, h),
 	frame: (s, c) => {
 		const ink = c.dark ? "#d0d4dc" : "#2a2e36";
+		const red = c.dark ? "#ff4d5a" : "#c41428";
+		paintKanji(c, "東", red, 0.16, OPEN_X);
+		drawPlane(c, 2);
 		paintCityLayer(s, c, { ink, alpha: c.dark ? 0.28 : 0.2, tone: "mixed" });
-		drawRails(c.ctx, c.w, c.h, c.t, c.dark ? "#ff4d5a" : "#c41428", c.dark ? 0.35 : 0.28);
-		paintKanji(c, "東", c.dark ? "#ff4d5a" : "#c41428", 0.16);
+		drawRails(c.ctx, c.w, c.h, red, c.dark ? 0.35 : 0.28);
+		drawTrain(c, c.h * 0.82, { body: c.dark ? "#2a2d36" : "#e9ebef", stripe: red, glass: c.dark ? "#ffe6b4" : "#5c6b80", light: "255,238,200" }, 1.2);
+		quietLane(c, c.dark ? 0.6 : 0.8);
 	},
 };
 
@@ -750,16 +287,29 @@ const tokyoJazz: ScenePainter<CitySceneState> = {
 	init: (w, h, rng) => initCity(w, h, rng, 13),
 	resize: (s, w, h) => resizeCity(s, w, h),
 	frame: (s, c) => {
-		s.angle += c.dt * 0.07;
-		const dusk = c.ctx.createLinearGradient(0, 0, 0, c.h);
-		dusk.addColorStop(0, c.dark ? "rgba(80,40,70,0.16)" : "rgba(200,120,70,0.1)");
+		const { ctx, w, h, dark } = c;
+		const amber = dark ? "#e8a05a" : "#8a5a18";
+		const dusk = ctx.createLinearGradient(0, 0, 0, h);
+		dusk.addColorStop(0, dark ? "rgba(80,40,70,0.16)" : "rgba(200,120,70,0.1)");
 		dusk.addColorStop(1, "rgba(0,0,0,0)");
-		c.ctx.fillStyle = dusk;
-		c.ctx.fillRect(0, 0, c.w, c.h);
-		paintCityLayer(s, c, { ink: c.dark ? "#c8b8a0" : "#4a3a30", alpha: c.dark ? 0.26 : 0.2, tone: "warm" });
-		paintVinyl(c.ctx, c.w * 0.72, c.h * 0.78, Math.min(c.w * 0.42, 58), s.angle, c.dark, c.dark ? "#e8a05a" : "#8a5a18");
-		drawSax(c.ctx, c.w * 0.2, c.h * 0.76, Math.min(20, c.w * 0.11), c.dark ? "#e8a05a" : "#8a5a18", 0.28);
-		paintKanji(c, "暮", c.dark ? "#e8a05a" : "#8a5a18", 0.16);
+		ctx.fillStyle = dusk;
+		ctx.fillRect(0, 0, w, h);
+		paintKanji(c, "暮", amber, 0.16, OPEN_X);
+		flock(c, { every: 15, length: 11, delay: 2, n: 9, y: 0.61, climb: 0.07, span: w * 0.019, color: dark ? "#e8c8a0" : "#5a4030", alpha: 0.6 });
+		paintCityLayer(s, c, { ink: dark ? "#c8b8a0" : "#4a3a30", alpha: dark ? 0.26 : 0.2, tone: "warm" });
+		const r = Math.min(w * 0.25, 62);
+		drawRecord(c, s.record, w * 0.8, h * 0.812, r, dark ? RECORD_DUSK : RECORD_DAY, "暮", dark ? 0.85 : 0.75);
+		risingNotes(c, {
+			x: w * 0.74,
+			y: h * 0.79,
+			n: 8,
+			seed: 12,
+			rise: h * 0.24,
+			spread: w * 0.3,
+			size: w * 0.038,
+			colors: [amber, dark ? "#f4cf9a" : "#b0621e"],
+		});
+		quietLane(c, dark ? 0.6 : 0.8);
 	},
 };
 
@@ -771,13 +321,21 @@ const tokyoNight: ScenePainter<CitySceneState> = {
 	init: (w, h, rng) => initCity(w, h, rng, 17),
 	resize: (s, w, h) => resizeCity(s, w, h),
 	frame: (s, c) => {
-		paintCityLayer(s, c, { ink: c.dark ? "#14141e" : "#3a3a4c", alpha: c.dark ? 0.78 : 0.42, tone: "cool" });
-		const flicker = 0.82 + 0.18 * Math.sin(c.t * 1.3);
-		drawNeonSign(c.ctx, "東京", c.w * 0.1, c.h * 0.6, Math.min(c.w * 0.28, 26), c.dark ? "#7c8cff" : "#3e4ec8", INK_FONT, flicker);
-		drawNeonSign(c.ctx, "夜", c.w * 0.12, c.h * 0.7, 13, c.dark ? "#4ec4d8" : "#0b7480", INK_FONT, 0.75 + 0.15 * Math.sin(c.t * 0.9 + 1));
-		drawVending(c.ctx, c.w * 0.82, c.h * 0.7, 16, c.dark ? "rgba(78,196,216,0.8)" : "rgba(11,116,128,0.55)", c.dark ? "#12121a" : "#3a3a4c");
-		drawRails(c.ctx, c.w, c.h, c.t, c.dark ? "#4ec4d8" : "#0b7480", 0.25);
-		paintKanji(c, "夜", c.dark ? "#7c8cff" : "#3e4ec8", 0.16);
+		const { ctx, w, h, dark } = c;
+		const violet = dark ? "#7c8cff" : "#3e4ec8";
+		const cyan = dark ? "#4ec4d8" : "#0b7480";
+		paintKanji(c, "夜", violet, 0.16, OPEN_X);
+		drawPlane(c, 7);
+		paintCityLayer(s, c, { ink: dark ? "#14141e" : "#3a3a4c", alpha: dark ? 0.78 : 0.42, tone: "cool" });
+		drawNeonSign(ctx, "東京", w * 0.7, h * 0.535, Math.min(w * 0.28, 26), violet, INK_FONT, tube(c, 9, 3));
+		drawRails(ctx, w, h, cyan, 0.25);
+		drawTrain(c, h * 0.82, { body: dark ? "#1b1c2a" : "#4a4c62", stripe: violet, glass: dark ? "#cfe6ff" : "#e6f0ff", light: "206,228,255" }, 1.5);
+		// The machine on the near side of the line, and the cat that likes its warmth
+		const vend = { x: w * 0.9, y: h * 0.858 };
+		glow(ctx, dark ? "78,196,216" : "11,116,128", vend.x, vend.y - 12, 34, (dark ? 0.5 : 0.34) * tube(c, 11, 6));
+		drawVending(ctx, vend.x, vend.y - 8, 24, dark ? "rgba(120,220,236,0.9)" : "rgba(11,116,128,0.6)", dark ? "#12121a" : "#3a3a4c");
+		drawCat(c, w * 0.79, vend.y, 19, dark ? "#05050a" : "#2a2a3a", dark ? "#8fe8f6" : "#d6f4f8");
+		quietLane(c, dark ? 0.5 : 0.88);
 	},
 };
 
@@ -789,29 +347,36 @@ const tokyoJazzNight: ScenePainter<CitySceneState> = {
 	init: (w, h, rng) => initCity(w, h, rng, 19),
 	resize: (s, w, h) => resizeCity(s, w, h),
 	frame: (s, c) => {
-		s.angle += c.dt * 0.07;
-		paintCityLayer(s, c, { ink: c.dark ? "#10141c" : "#3a3848", alpha: c.dark ? 0.68 : 0.36, tone: "warm" });
-		const flicker = 0.8 + 0.2 * Math.sin(c.t * 1.1);
-		drawNeonSign(c.ctx, "ジャズ", c.w * 0.08, c.h * 0.58, Math.min(c.w * 0.24, 22), c.dark ? "#e8b84a" : "#8a5a12", INK_FONT, flicker);
-		drawNeonSign(c.ctx, "東京", c.w * 0.1, c.h * 0.68, 14, c.dark ? "#4ec8e8" : "#2a4e7a", INK_FONT, 0.7 + 0.15 * Math.sin(c.t * 0.8 + 2));
-		paintVinyl(c.ctx, c.w * 0.7, c.h * 0.78, Math.min(c.w * 0.4, 54), s.angle, c.dark, c.dark ? "#e8b84a" : "#8a5a12");
-		drawSax(c.ctx, c.w * 0.22, c.h * 0.74, Math.min(20, c.w * 0.11), c.dark ? "#e8b84a" : "#8a5a12", 0.3);
-		drawVending(c.ctx, c.w * 0.86, c.h * 0.68, 14, c.dark ? "rgba(78,200,232,0.75)" : "rgba(42,78,122,0.5)", c.dark ? "#12161c" : "#3a3848");
-		paintKanji(c, "雨", c.dark ? "#4ec8e8" : "#2a4e7a", 0.16);
+		const { ctx, w, h, dark } = c;
+		const gold = dark ? "#e8b84a" : "#8a5a12";
+		const blue = dark ? "#4ec8e8" : "#2a4e7a";
+		paintKanji(c, "雨", blue, 0.16, OPEN_X);
+		paintCityLayer(s, c, { ink: dark ? "#10141c" : "#3a3848", alpha: dark ? 0.68 : 0.36, tone: "warm" });
+		drawNeonSign(ctx, "東京", w * 0.67, h * 0.5, 14, blue, INK_FONT, tube(c, 14, 8));
+		drawNeonSign(ctx, "ジャズ", w * 0.67, h * 0.535, Math.min(w * 0.24, 22), gold, INK_FONT, tube(c, 9, 2));
+		const r = Math.min(w * 0.25, 62);
+		drawRecord(c, s.record, w * 0.8, h * 0.812, r, dark ? RECORD_NIGHT : RECORD_DAY, "雨", dark ? 0.88 : 0.75);
+		risingNotes(c, {
+			x: w * 0.74,
+			y: h * 0.79,
+			n: 8,
+			seed: 15,
+			rise: h * 0.25,
+			spread: w * 0.3,
+			size: w * 0.038,
+			colors: [gold, blue, dark ? "#f6e2b0" : "#5a3a10"],
+		});
+		quietLane(c, dark ? 0.7 : 0.88);
 	},
 };
 
 export const SCENES: Record<SceneId, ScenePainter> = {
+	...THEME_SCENES,
+	...FESTIVAL_SCENES,
 	autumn: autumn as ScenePainter,
 	winter: winter as ScenePainter,
 	spring: spring as ScenePainter,
 	summer: summer as ScenePainter,
-	christmas: christmas as ScenePainter,
-	shogatsu: shogatsu as ScenePainter,
-	halloween: halloween as ScenePainter,
-	tanabata: tanabata as ScenePainter,
-	jazz: jazz as ScenePainter,
-	"jazz-night": jazzNight as ScenePainter,
 	tokyo: tokyo as ScenePainter,
 	"tokyo-jazz": tokyoJazz as ScenePainter,
 	"tokyo-night": tokyoNight as ScenePainter,
