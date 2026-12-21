@@ -10,7 +10,7 @@ export type NumberStepperProps = {
 	max: number;
 	step: number;
 	value: number;
-	/** Short unit shown after the field ("GB", "%"). */
+	/** Short unit shown in the field, after the number ("GB", "%"). */
 	unit?: string;
 	ariaLabel: string;
 	disabled?: boolean;
@@ -60,19 +60,23 @@ export default function NumberStepper({ value, onChange, min, max, step, ariaLab
 			>
 				<MinusIcon weight="bold" className="size-3.5" aria-hidden />
 			</Button>
-			<input
-				type="text"
-				inputMode="decimal"
-				disabled={disabled}
-				onBlur={commitDraft}
-				aria-label={ariaLabel}
-				value={draft ?? String(value)}
-				onChange={(event): void => setDraft(event.target.value)}
-				className={cn(FIELD_CLASS, "w-16 px-2 text-center tabular-nums")}
-				onKeyDown={(event): void => {
-					if (event.key === "Enter") event.currentTarget.blur();
-				}}
-			/>
+			{/* The unit stands inside the field, so a column of steppers lines up whether they have one or not. */}
+			<span className="relative">
+				<input
+					type="text"
+					inputMode="decimal"
+					disabled={disabled}
+					onBlur={commitDraft}
+					aria-label={ariaLabel}
+					value={draft ?? String(value)}
+					onChange={(event): void => setDraft(event.target.value)}
+					className={cn(FIELD_CLASS, "w-20 px-2 text-center tabular-nums", unit && "pe-8")}
+					onKeyDown={(event): void => {
+						if (event.key === "Enter") event.currentTarget.blur();
+					}}
+				/>
+				{unit && <span className="pointer-events-none absolute inset-y-0 end-2.5 flex items-center text-[11.5px] text-muted-foreground">{unit}</span>}
+			</span>
 			<Button
 				type="button"
 				variant="outline"
@@ -84,7 +88,6 @@ export default function NumberStepper({ value, onChange, min, max, step, ariaLab
 			>
 				<PlusIcon weight="bold" className="size-3.5" aria-hidden />
 			</Button>
-			{unit && <span className="w-6 text-[12px] text-muted-foreground">{unit}</span>}
 		</div>
 	);
 }
