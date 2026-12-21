@@ -548,6 +548,7 @@
 	"downloads.chip.low": "Prioridad baja",
 	"downloads.chip.limit": "Hasta {n} MB/s",
 	"downloads.menu.more": "Más para {name}",
+	"downloads.menu.startNow": "Empezar ya",
 	"downloads.folder.missing": "Enten ya no encuentra estos archivos. Se movieron o borraron fuera de Enten.",
 	"downloads.empty.all": "Nada descargándose. Todo tranquilo.",
 	"downloads.empty.allHint": "Elige un release en Buscar o añade un magnet, y aparecerá aquí.",
