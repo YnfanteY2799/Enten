@@ -107,12 +107,14 @@ export default function DownloadsControls({ onOpenSettings }: DownloadsControlsP
 		<div className="flex flex-col gap-2.5 border-t border-border/60 pt-2.5">
 			<div className="flex flex-col gap-1.5">
 				<DownloadLimitRow
+					direction="down"
 					disabled={!ready}
 					kbps={downloads.limitDownKbps}
 					label={t("downloads.controls.down")}
 					onChange={(limitDownKbps): void => patch({ limitDownKbps })}
 				/>
 				<DownloadLimitRow
+					direction="up"
 					disabled={!ready}
 					kbps={downloads.limitUpKbps}
 					label={t("downloads.controls.up")}
