@@ -65,6 +65,10 @@ impl BlocklistKey {
 struct ListenCfg {
     port: u16,
     upnp: bool,
+    /// DHT and local discovery. librqbit reads both when the session opens.
+    dht: bool,
+    /// Default peer limit of each torrent, also read when the session opens.
+    max_peers: usize,
     bind: Option<String>,
     /// The bound adapter as it was when the session opened.
     adapter: Option<AdapterId>,
@@ -82,6 +86,8 @@ impl ListenCfg {
         Self {
             port: downloads.port.unwrap_or(0),
             upnp: downloads.upnp,
+            dht: downloads.dht,
+            max_peers: downloads.max_peers as usize,
             adapter: bind.as_deref().and_then(guard::adapter_id),
             bind,
             proxy_url,
@@ -148,7 +154,7 @@ impl LiveBackend {
             .set_upload_bps(kib_to_bps(downloads.limit_up_kbps));
     }
 
-    /// Restarts the session when the listen port, UPnP, bind interface, peer proxy or
+    /// Restarts the session when the listen port, UPnP, DHT, peer limit, bind interface, peer proxy or
     /// blocklist changed. Returns whether a new session is now in place (callers re-add from SQLite).
     pub async fn apply_listen(
         &self,
@@ -740,13 +746,15 @@ async fn open_session(
     // a second app, or a dev build beside the installed one, could not open its session.
     let dht_file = session_dir.join("dht.json");
     let opts = SessionOptions {
-        dht: Some(DhtSessionConfig {
+        dht: listen_cfg.dht.then(|| DhtSessionConfig {
             persistence: Some(DhtPersistenceConfig {
                 config_filename: Some(dht_file),
                 ..Default::default()
             }),
             ..Default::default()
         }),
+        disable_local_service_discovery: !listen_cfg.dht,
+        peer_limit: Some(listen_cfg.max_peers),
         persistence: Some(SessionPersistenceConfig::Json {
             folder: Some(session_dir),
         }),

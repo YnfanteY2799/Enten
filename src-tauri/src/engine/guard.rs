@@ -264,6 +264,8 @@ mod tests {
             group_by_series: true,
             auto_priority_next: true,
             queue_order: Default::default(),
+            dht: true,
+            max_peers: 80,
             per_transfer_limits: true,
         }
     }

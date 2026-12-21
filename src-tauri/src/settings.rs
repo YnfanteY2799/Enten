@@ -216,9 +216,19 @@ pub struct Downloads {
     /// The order waiting downloads start in, per mode (F82).
     #[serde(default)]
     pub queue_order: QueueOrders,
+    /// DHT and local peer discovery (F82). Off finds peers through trackers only.
+    #[serde(default = "default_true")]
+    pub dht: bool,
+    /// Peers one torrent connects to at most (F82), 10–500. librqbit's `peer_limit`.
+    #[serde(default = "default_max_peers")]
+    pub max_peers: u32,
     /// The detail sheet offers a speed limit for one download (F82). Only the UI reads it.
     #[serde(default = "default_true")]
     pub per_transfer_limits: bool,
+}
+
+fn default_max_peers() -> u32 {
+    80
 }
 
 /// How the waiting part of the line is sorted (F82).
@@ -788,6 +798,7 @@ fn parse(value: Value) -> Result<Settings, IpcError> {
     }
     settings.storage.reserve_gb = Storage::clamp_reserve(settings.storage.reserve_gb);
     settings.downloads.stalled_after_min = settings.downloads.stalled_after_min.clamp(5, 720);
+    settings.downloads.max_peers = settings.downloads.max_peers.clamp(10, 500);
     settings.power.throttle_pct = settings.power.throttle_pct.clamp(5, 90);
     Ok(settings)
 }
@@ -864,6 +875,25 @@ fn io(e: std::io::Error) -> IpcError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn connection_keys_default_on_and_peers_clamp() {
+        let folders = Folders {
+            anime: "a".into(),
+            manga: "m".into(),
+        };
+        let settings = parse(defaults(&folders)).unwrap();
+        assert!(settings.downloads.dht && settings.downloads.per_transfer_limits);
+        assert_eq!(settings.downloads.max_peers, 80);
+        assert!(settings.notify_on_finish());
+
+        let mut value = defaults(&folders);
+        value["downloads"]["maxPeers"] = serde_json::json!(5000);
+        value["notifications"] = serde_json::json!({ "onDownloadFinished": false });
+        let settings = parse(value).unwrap();
+        assert_eq!(settings.downloads.max_peers, 500);
+        assert!(!settings.notify_on_finish());
+    }
 
     #[test]
     fn queue_order_reads_one_value_or_one_per_mode() {

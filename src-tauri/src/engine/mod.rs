@@ -535,7 +535,7 @@ impl TorrentEngine {
     }
 
     /// Pushes settings into the running session: rate limits immediately (scaled while the
-    /// power loop is throttling), a new session when the port, UPnP, bind interface, peer
+    /// power loop is throttling), a new session when the port, UPnP, DHT, peer limit, bind interface, peer
     /// proxy or blocklist changed, and the active-download cap by pausing the newest extras
     /// or starting queued ones.
     pub async fn apply_settings(
