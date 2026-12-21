@@ -1310,8 +1310,13 @@ impl TorrentEngine {
             ));
         };
         let already_completed = torrent.state == TorrentState::Completed;
+        let target = safety::ScanTarget {
+            infohash: &torrent.infohash,
+            torrent_id: Some(torrent.id),
+            files: &torrent.files,
+        };
         let (fail_reason, report) =
-            safety::scan_torrent_files(db, &torrent, &root, mode, safety_cfg).await?;
+            safety::scan_files(db, &target, &root, mode, safety_cfg).await?;
 
         if let Some(app) = app {
             let _ = app.emit("enten:safety-status", &report);

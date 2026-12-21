@@ -12,7 +12,7 @@ mod scan;
 use std::path::Path;
 
 use crate::db::Db;
-use crate::engine::Torrent;
+use crate::engine::MetaFile;
 use crate::error::IpcError;
 use crate::settings::{Mode, Safety, SafetyLevel};
 
@@ -42,12 +42,21 @@ pub use self::scan::{
     magic_kind, resolve_mpcmdrun, scan_file,
 };
 
+/// What a post-download scan looks at: a torrent, or one file that came straight from a host.
+pub struct ScanTarget<'a> {
+    /// What its `safety_events` are found by.
+    pub infohash: &'a str,
+    /// `None` for a direct download, which has no row in `torrents`.
+    pub torrent_id: Option<i64>,
+    pub files: &'a [MetaFile],
+}
+
 /// Runs post-download magic-byte type check and optional OS scan on every
-/// selected file of `torrent` under `root_dir`, recording `safety_events`.
+/// selected file of `target` under `root_dir`, recording `safety_events`.
 /// Returns the first failure reason (`None` when every file passed) and the report.
-pub async fn scan_torrent_files(
+pub async fn scan_files(
     db: &Db,
-    torrent: &Torrent,
+    target: &ScanTarget<'_>,
     root_dir: &Path,
     mode: Mode,
     safety: &Safety,
@@ -57,13 +66,13 @@ pub async fn scan_torrent_files(
     let mut fail_reason: Option<String> = None;
     let mut any_type_pass = false;
 
-    for f in torrent.files.iter().filter(|f| f.selected) {
+    for f in target.files.iter().filter(|f| f.selected) {
         let (type_decision, type_reason) = match contained_path(root_dir, &f.path) {
             Some(full_path) => check_file_type(&full_path),
             None => (ScanDecision::Fail, Some("path_escape".into())),
         };
         events.push(event_draft(
-            torrent,
+            target,
             &f.path,
             "type_check",
             type_decision.as_str(),
@@ -94,7 +103,7 @@ pub async fn scan_torrent_files(
                 continue;
             }
             events.push(event_draft(
-                torrent,
+                target,
                 path,
                 "os_scan",
                 res.decision.as_str(),
@@ -124,7 +133,7 @@ pub async fn scan_torrent_files(
 
     let report = SafetyReport {
         policy_version: POLICY_VERSION,
-        infohash: torrent.infohash.clone(),
+        infohash: target.infohash.to_string(),
         mode,
         level: safety.level,
         blocked: fail_reason.is_some(),
@@ -137,7 +146,7 @@ pub async fn scan_torrent_files(
 }
 
 fn event_draft(
-    torrent: &Torrent,
+    target: &ScanTarget<'_>,
     path: &str,
     stage: &str,
     decision: &str,
@@ -145,8 +154,8 @@ fn event_draft(
     scanner: Option<&str>,
 ) -> SafetyEventDraft {
     SafetyEventDraft {
-        infohash: Some(torrent.infohash.clone()),
-        torrent_id: Some(torrent.id),
+        infohash: Some(target.infohash.to_string()),
+        torrent_id: target.torrent_id,
         torrent_file_id: None,
         file_path: Some(path.to_string()),
         stage: stage.to_string(),
