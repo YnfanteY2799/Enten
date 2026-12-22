@@ -11,6 +11,7 @@ pub mod lock;
 pub mod lock_os;
 pub mod parse;
 pub mod safety;
+pub mod saved_searches;
 pub mod series;
 pub mod settings;
 pub mod sources;
@@ -89,6 +90,10 @@ pub fn run() {
             commands::series_match,
             commands::series_match_pick,
             commands::series_match_forget,
+            commands::saved_searches_list,
+            commands::saved_searches_add,
+            commands::saved_searches_remove,
+            commands::saved_searches_notify,
             commands::search_cancel,
             commands::torrent_inspect,
             commands::torrent_add,

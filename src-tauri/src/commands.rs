@@ -16,6 +16,7 @@ use crate::home::{self, HomeBlock, HomeBlockPayload};
 use crate::lock::LockService;
 use crate::parse::{self, ParsedRelease};
 use crate::safety::{self, ReleaseHints, SafetyEvent, SafetyReport};
+use crate::saved_searches::{self, SavedSearch};
 use crate::series::{SeriesMatch, SeriesMatcher};
 use crate::settings::{
     BlocklistEntry, BlocklistSourceKind, Mode, QueueOrder, Settings, SettingsStore,
@@ -792,6 +793,54 @@ pub async fn series_match_forget(
 ) -> Result<(), IpcError> {
     lock.require_unlocked()?;
     matcher.unpick(&db, mode, &query).await
+}
+
+/// F70: the mode's saved searches, newest first.
+#[tauri::command]
+pub async fn saved_searches_list(
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<Vec<SavedSearch>, IpcError> {
+    lock.require_unlocked()?;
+    saved_searches::list(&db, mode).await
+}
+
+/// F70 Save search: keeps a query with its filters. Saving it again replaces the filters.
+#[tauri::command]
+pub async fn saved_searches_add(
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    query: String,
+    filters: Value,
+) -> Result<Vec<SavedSearch>, IpcError> {
+    lock.require_unlocked()?;
+    saved_searches::add(&db, mode, &query, filters).await
+}
+
+#[tauri::command]
+pub async fn saved_searches_remove(
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    id: i64,
+) -> Result<Vec<SavedSearch>, IpcError> {
+    lock.require_unlocked()?;
+    saved_searches::remove(&db, mode, id).await
+}
+
+/// F70 bell: a notification when a new release matches (raised by the F5 poll).
+#[tauri::command]
+pub async fn saved_searches_notify(
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    id: i64,
+    notify: bool,
+) -> Result<Vec<SavedSearch>, IpcError> {
+    lock.require_unlocked()?;
+    saved_searches::set_notify(&db, mode, id, notify).await
 }
 
 #[tauri::command]

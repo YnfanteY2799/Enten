@@ -77,6 +77,10 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `series_match` | `{ mode: Mode; query: string }` | `SeriesMatch \| null` (F2; `null` when the query names no series, such as a group or a quality) | 07 |
 | `series_match_pick` | `{ mode: Mode; query: string; anilistId: number }` | `SeriesMatch` (F2 *Pick series*; the id must be one of the query's candidates) | 07 |
 | `series_match_forget` | `{ mode: Mode; query: string }` | `null` (F2; drops the pick, Enten guesses again) | 07 |
+| `saved_searches_list` | `{ mode: Mode }` | `SavedSearch[]` (F70, newest first) | 07 |
+| `saved_searches_add` | `{ mode: Mode; query: string; filters: object }` | `SavedSearch[]` (saving a saved query again replaces its filters and keeps its bell; at most 50 per mode) | 07 |
+| `saved_searches_remove` | `{ mode: Mode; id: number }` | `SavedSearch[]` | 07 |
+| `saved_searches_notify` | `{ mode: Mode; id: number; notify: boolean }` | `SavedSearch[]` (the bell; the F5 poll raises the notification) | 07 |
 
 `search_query` returns immediately with a handle. Results arrive on `enten:search-results`. A source whose `use` is *Auto-download* is not asked. `SearchHit.rank` carries the source's own preferences (quality, groups, language) and sorts before trust and seeders.
 
@@ -94,6 +98,7 @@ type SeriesMatch = {
   series: SeriesCard; confidence: number; linked: boolean; picked: boolean;
   candidates: { series: SeriesCard; confidence: number }[];
 };
+type SavedSearch = { id: number; mode: Mode; query: string; filters: Record<string, unknown>; notify: boolean; createdAt: number };
 ```
 
 ### Torrents
