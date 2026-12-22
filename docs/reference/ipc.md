@@ -72,7 +72,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `sources_read_file` *(planned, v1.9)* | `{ path: string }` | `InstallPreview` (`kind: "package" \| "manifest" \| "list" \| "index"`, entries, signer, hosts, warnings); reads only, installs nothing | 03 (Tier 1) / 17 (`.enten` with WASM) |
 | `sources_install_package` *(planned, v1.9)* | `{ path: string; pick?: string[]; acceptUnsigned?: boolean }` | `Source[]` | 03 / 17 |
 | `sources_permissions` *(planned, v1.9)* | `{ id: string }` | `{ tier: 1 \| 2; hosts: string[]; signer?: string; unsigned: boolean }` (F86 summary) | 03 |
-| `search_query` | `{ mode: Mode; query: string; filters: SearchFilters }` | `SearchHandle` | 03 / 07 |
+| `search_query` | `{ mode: Mode; query: string; filters: SearchFilters }` | `SearchHandle` (each source is asked in its default category for the mode; with `audio` or `subs` set, Nyaa is asked with the language words as an `(a\|b)` group, and Spanish or multi-sub filters ask every anime or literature category) | 03 / 07 |
 | `search_cancel` | `{ handle: string }` | `{ ok: true }` | 03 |
 | `series_match` | `{ mode: Mode; query: string }` | `SeriesMatch \| null` (F2; `null` when the query names no series, such as a group or a quality) | 07 |
 | `series_match_pick` | `{ mode: Mode; query: string; anilistId: number }` | `SeriesMatch` (F2 *Pick series*; the id must be one of the query's candidates) | 07 |
@@ -320,6 +320,26 @@ interface ParsedRelease {
   crc?: string;
   extension?: string;
   extras: string[];
+}
+
+interface SearchFilters {
+  resolution?: string | null;
+  group?: string | null;
+  trustedOnly?: boolean | null;
+  minSeeders?: number | null;
+  batches?: boolean | null;
+  /**
+   * Audio the release carries: "ja" | "en" | "es" | "es-419" | "es-ES" | "dual" (dual or multi audio).
+   * A name that says nothing about audio counts as Japanese; `Dual Audio` alone as Japanese and English.
+   * "es-419" and "es-ES" also take a Spanish the name does not narrow.
+   */
+  audio?: string | null;
+  /**
+   * Subtitles the release carries: "en" | "es" | "es-419" | "es-ES" | "multi".
+   * Multi-sub releases count for every language. A name that names no subtitles takes them from the
+   * category (`Anime - English-translated`), else from the source's `lang`.
+   */
+  subs?: string | null;
 }
 
 interface TorrentMetadata {

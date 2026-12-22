@@ -5,6 +5,7 @@ mod http;
 pub mod manifest;
 mod persist;
 pub mod repo;
+mod request;
 mod secrets;
 mod share;
 mod types;
@@ -797,6 +798,7 @@ impl SourceEngine {
                 let db = db.clone();
                 let http = http.clone();
                 let query = query.clone();
+                let worker_filters = filters.clone();
                 let raw_tx = raw_tx.clone();
                 let mut worker_cancel = cancel_rx.clone();
                 tauri::async_runtime::spawn(async move {
@@ -813,9 +815,10 @@ impl SourceEngine {
                             } else {
                                 SEARCH_SOURCE_DEFAULT_MS
                             });
+                            let (query, category) = request::plan(&manifest, mode, &query, &worker_filters);
                             match tokio::time::timeout(
                                 timeout,
-                                adapters::search(&http, &manifest, &settings, &query, None),
+                                adapters::search(&http, &manifest, &settings, &query, category.as_deref()),
                             )
                             .await
                             {

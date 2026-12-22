@@ -1,0 +1,160 @@
+//! What one source is asked for a search: the query and the category.
+
+use super::manifest::Manifest;
+use super::types::SearchFilters;
+use crate::settings::Mode;
+
+const SPANISH: &str = "(spanish|español|espanol|castellano|latino|latam|esp|spa)";
+
+/// The query and category to send. The category is the source's default for `mode` (a manifest
+/// can mark one default per mode).
+///
+/// Nyaa reads `(a|b)` as "a or b", so a language filter there also widens the query: the newest
+/// 75 releases of a show rarely hold its dubs. Spanish subtitles sit in *Non-English-translated*,
+/// so a Spanish (or multi-sub) filter asks every anime or literature category. The filter itself
+/// still runs on every row (`aggregate.rs`); this only brings the rows in.
+///
+/// @example `plan(&nyaa, Mode::Anime, "frieren", &es_audio) == ("frieren (spanish|…)", Some("1_0"))`
+pub fn plan(
+    manifest: &Manifest,
+    mode: Mode,
+    query: &str,
+    filters: &SearchFilters,
+) -> (String, Option<String>) {
+    let category = default_category(manifest, mode);
+    let host = host(&manifest.endpoints.base);
+    let nyaa = host == "nyaa.si" || host.ends_with(".nyaa.si");
+    if !nyaa || !filters.wants_language() || query.trim().is_empty() {
+        return (query.to_owned(), category);
+    }
+
+    let audio = filters.audio.as_deref();
+    let subs = filters.subs.as_deref();
+    let mut groups: Vec<&str> = Vec::new();
+    match audio {
+        Some("en") => groups.push("(english|eng|dub|dubs|dubbed|dual|multi)"),
+        Some("dual") => groups.push("(dual|multi)"),
+        Some(code) if code.starts_with("es") => groups.push(SPANISH),
+        _ => {}
+    }
+    match subs {
+        // Spanish words only: "multi" fills Nyaa's 75 rows with multi-sub releases and pushes the
+        // Spanish fansubs out. A multi-sub release that lists `SPA` still comes in.
+        Some(code) if code.starts_with("es") => groups.push(SPANISH),
+        Some("multi") => groups.push("(multi|multisub|multisubs|subtitle)"),
+        _ => {}
+    }
+    groups.dedup();
+
+    let spanish_or_multi = |v: Option<&str>| v.is_some_and(|c| c.starts_with("es") || c == "multi");
+    let category = if host == "nyaa.si" && (spanish_or_multi(audio) || spanish_or_multi(subs)) {
+        Some(if mode == Mode::Manga { "3_0" } else { "1_0" }.to_owned())
+    } else {
+        category
+    };
+
+    let mut widened = query.trim().to_owned();
+    for group in groups {
+        widened.push(' ');
+        widened.push_str(group);
+    }
+    (widened, category)
+}
+
+fn default_category(manifest: &Manifest, mode: Mode) -> Option<String> {
+    let fits = |c: &&super::manifest::Category| c.mode.is_none_or(|m| m.matches(mode));
+    manifest
+        .categories
+        .iter()
+        .filter(fits)
+        .find(|c| c.default)
+        .or_else(|| manifest.categories.iter().find(fits))
+        .map(|c| c.id.clone())
+}
+
+fn host(base: &str) -> String {
+    let rest = base.split_once("://").map_or(base, |(_, rest)| rest);
+    rest.split(['/', ':', '?'])
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sources::manifest::parse_manifest;
+
+    fn nyaa() -> Manifest {
+        parse_manifest(include_str!(
+            "../../../docs/reference/schema/examples/community.nyaa-si.json"
+        ))
+        .expect("nyaa manifest")
+    }
+
+    fn filters(audio: Option<&str>, subs: Option<&str>) -> SearchFilters {
+        SearchFilters {
+            audio: audio.map(Into::into),
+            subs: subs.map(Into::into),
+            ..SearchFilters::default()
+        }
+    }
+
+    #[test]
+    fn default_category_follows_the_mode() {
+        let m = nyaa();
+        assert_eq!(
+            plan(&m, Mode::Anime, "frieren", &SearchFilters::default()),
+            ("frieren".into(), Some("1_2".into()))
+        );
+        assert_eq!(
+            plan(&m, Mode::Manga, "frieren", &SearchFilters::default()),
+            ("frieren".into(), Some("3_1".into()))
+        );
+    }
+
+    #[test]
+    fn spanish_widens_query_and_category() {
+        let (q, cat) = plan(
+            &nyaa(),
+            Mode::Anime,
+            " frieren ",
+            &filters(Some("es-419"), None),
+        );
+        assert_eq!(q, format!("frieren {SPANISH}"));
+        assert_eq!(cat.as_deref(), Some("1_0"));
+        let (q, cat) = plan(
+            &nyaa(),
+            Mode::Anime,
+            "frieren",
+            &filters(Some("es"), Some("es")),
+        );
+        // The same Spanish words for both: one group.
+        assert_eq!(q, format!("frieren {SPANISH}"));
+        assert_eq!(cat.as_deref(), Some("1_0"));
+    }
+
+    #[test]
+    fn english_and_japanese_keep_the_category() {
+        let (q, cat) = plan(&nyaa(), Mode::Anime, "frieren", &filters(Some("en"), None));
+        assert!(q.starts_with("frieren (english|"));
+        assert_eq!(cat.as_deref(), Some("1_2"));
+        let (q, _) = plan(
+            &nyaa(),
+            Mode::Anime,
+            "frieren",
+            &filters(Some("ja"), Some("en")),
+        );
+        assert_eq!(q, "frieren");
+    }
+
+    #[test]
+    fn other_sources_get_the_query_as_typed() {
+        let mut m = nyaa();
+        m.endpoints.base = "https://tracker.example".into();
+        assert_eq!(
+            plan(&m, Mode::Anime, "frieren", &filters(Some("es"), None)).0,
+            "frieren"
+        );
+    }
+}

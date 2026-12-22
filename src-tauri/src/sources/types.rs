@@ -101,6 +101,19 @@ pub struct SearchFilters {
     pub trusted_only: Option<bool>,
     pub min_seeders: Option<u32>,
     pub batches: Option<bool>,
+    /// Audio the release must carry: `ja`, `en`, `es`, `es-419`, `es-ES`, or `dual` (dual or multi audio).
+    #[serde(default)]
+    pub audio: Option<String>,
+    /// Subtitles the release must carry: `en`, `es`, `es-419`, `es-ES`, or `multi`.
+    #[serde(default)]
+    pub subs: Option<String>,
+}
+
+impl SearchFilters {
+    /// A language filter is on.
+    pub fn wants_language(&self) -> bool {
+        self.audio.is_some() || self.subs.is_some()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

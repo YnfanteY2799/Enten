@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use super::adapters::infohash_from_magnet;
 use super::types::{RawRelease, SearchFilters, SearchHit, SourcePrefs};
+use crate::parse::Languages;
 use crate::settings::Mode;
 
 /// What one source's sheet asks of its results.
@@ -76,7 +77,7 @@ pub fn fold_into(
     rules: &SourceRules,
 ) {
     for r in raw {
-        if !rules.allows(&r) || !passes_filters(&r, filters, mode) {
+        if !rules.allows(&r) || !passes_filters(&r, filters, mode, &rules.lang) {
             continue;
         }
         let rank = rules.rank(&r.title, mode);
@@ -157,7 +158,7 @@ pub fn sorted_snapshot(
     out
 }
 
-fn passes_filters(r: &RawRelease, filters: &SearchFilters, mode: Mode) -> bool {
+fn passes_filters(r: &RawRelease, filters: &SearchFilters, mode: Mode, source_lang: &str) -> bool {
     if filters.trusted_only == Some(true) && !r.trusted {
         return false;
     }
@@ -165,6 +166,19 @@ fn passes_filters(r: &RawRelease, filters: &SearchFilters, mode: Mode) -> bool {
         && r.seeders.unwrap_or(0) < min
     {
         return false;
+    }
+    if filters.wants_language() {
+        let langs = crate::parse::detect_languages(&r.title);
+        if let Some(want) = filters.audio.as_deref()
+            && !audio_matches(&langs, want)
+        {
+            return false;
+        }
+        if let Some(want) = filters.subs.as_deref()
+            && !subs_matches(&langs, want, r.category.as_deref(), source_lang)
+        {
+            return false;
+        }
     }
     let needs_parse =
         filters.resolution.is_some() || filters.group.is_some() || filters.batches.is_some();
@@ -190,6 +204,61 @@ fn passes_filters(r: &RawRelease, filters: &SearchFilters, mode: Mode) -> bool {
         return false;
     }
     true
+}
+
+/// `es` takes every Spanish; `es-419` and `es-ES` take their own and a Spanish the name does not narrow.
+fn lang_matches(code: &str, want: &str) -> bool {
+    if want == "es" {
+        return code == "es" || code.starts_with("es-");
+    }
+    code == want || want.starts_with("es-") && code == "es"
+}
+
+fn names(list: &[String], want: &str) -> bool {
+    list.iter().any(|code| lang_matches(code, want))
+}
+
+/// A name that says nothing about audio carries the original (Japanese); `Dual Audio` alone is
+/// Japanese and English, as on Nyaa's English-translated releases.
+fn audio_matches(l: &Languages, want: &str) -> bool {
+    let any_audio = l.dual_audio || l.multi_audio;
+    match want {
+        "dual" => any_audio,
+        "ja" => {
+            l.audio.is_empty() || any_audio || names(&l.audio, "ja") || names(&l.unspecified, "ja")
+        }
+        "en" => {
+            names(&l.audio, "en")
+                || names(&l.unspecified, "en")
+                || l.dual_audio && l.audio.iter().all(|c| c == "ja" || c == "en")
+        }
+        _ => names(&l.audio, want) || names(&l.unspecified, want),
+    }
+}
+
+/// Multi-sub releases (Crunchyroll's, mostly) carry English and both Spanish tracks. A name that
+/// names no subtitles takes them from the category (`Anime - English-translated`) or the source's language.
+fn subs_matches(l: &Languages, want: &str, category: Option<&str>, source_lang: &str) -> bool {
+    if want == "multi" {
+        return l.multi_subs || l.subs.len() >= 3;
+    }
+    if l.multi_subs || names(&l.subs, want) || names(&l.unspecified, want) {
+        return true;
+    }
+    if !l.subs.is_empty() {
+        return false;
+    }
+    let category = category.unwrap_or("").to_ascii_lowercase();
+    let implied = if category.contains("non-english") || category.contains("raw") {
+        None
+    } else if category.contains("english-translated") {
+        Some("en")
+    } else if matches!(source_lang, "en" | "es") {
+        Some(source_lang)
+    } else {
+        None
+    };
+    implied.is_some_and(|code| lang_matches(code, want))
 }
 
 fn resolution_matches(got: &str, want: &str) -> bool {
@@ -326,5 +395,95 @@ mod tests {
             ..SourcePrefs::default()
         });
         assert!(spanish.rank(best, Mode::Anime) < 0);
+    }
+
+    fn nyaa(title: &str, category: &str) -> RawRelease {
+        RawRelease {
+            category: Some(category.into()),
+            ..raw(title, false, 10)
+        }
+    }
+
+    fn language_pick(audio: Option<&str>, subs: Option<&str>) -> Vec<String> {
+        const EN: &str = "Anime - English-translated";
+        const NON_EN: &str = "Anime - Non-English-translated";
+        let items = vec![
+            nyaa(
+                "[SubsPlease] Sousou no Frieren - 10 (1080p) [ABCD1234].mkv",
+                EN,
+            ),
+            nyaa(
+                "[Kakumei Subs] Sousou no Frieren - 08 [Web 1080p][HEVC 10bit][Sub. Español Latino]",
+                NON_EN,
+            ),
+            nyaa(
+                "[ToonsHub] Frieren - 12 (Multi-Audio 1080p x264 AAC) [Multi-Subs] (English, Japanese, Spanish, French Dubs)",
+                EN,
+            ),
+            nyaa(
+                "[Yameii] Frieren - S02E10 [English Dub] [CR WEB-DL 1080p H264 AAC] [60B4DD4F]",
+                EN,
+            ),
+            nyaa(
+                "[Salieri] Frieren - Beyond Journey's End S2 - BD (1080p) (HDR) [Dual Audio]",
+                EN,
+            ),
+            nyaa("Kenyuu Densetsu Yaiba 1993 Audio Latino DVDRIP", NON_EN),
+        ];
+        let filters = SearchFilters {
+            audio: audio.map(Into::into),
+            subs: subs.map(Into::into),
+            ..SearchFilters::default()
+        };
+        let (mut by_hash, mut no_hash) = (HashMap::new(), Vec::new());
+        fold_into(
+            &mut by_hash,
+            &mut no_hash,
+            items,
+            &filters,
+            Mode::Anime,
+            &rules(SourcePrefs::default()),
+        );
+        let mut out: Vec<String> = sorted_snapshot(&by_hash, &no_hash)
+            .into_iter()
+            .map(|hit| hit.title.split_whitespace().next().unwrap_or("").to_owned())
+            .collect();
+        out.sort();
+        out
+    }
+
+    #[test]
+    fn audio_and_subtitle_filters() {
+        // Spanish audio: the dub list and "Audio Latino", not the Spanish subtitles.
+        assert_eq!(language_pick(Some("es"), None), ["Kenyuu", "[ToonsHub]"]);
+        assert_eq!(
+            language_pick(Some("es-419"), None),
+            ["Kenyuu", "[ToonsHub]"]
+        );
+        assert!(
+            language_pick(Some("es-ES"), None)
+                .iter()
+                .all(|t| t == "[ToonsHub]")
+        );
+        assert_eq!(
+            language_pick(Some("en"), None),
+            ["[Salieri]", "[ToonsHub]", "[Yameii]"]
+        );
+        assert_eq!(
+            language_pick(Some("dual"), None),
+            ["[Salieri]", "[ToonsHub]"]
+        );
+        assert!(!language_pick(Some("ja"), None).contains(&"[Yameii]".to_owned()));
+        // Spanish subtitles: stated, or a multi-sub release.
+        assert_eq!(
+            language_pick(None, Some("es-419")),
+            ["[Kakumei", "[ToonsHub]"]
+        );
+        // English subtitles: the English-translated category stands in for a name that says nothing.
+        assert_eq!(
+            language_pick(None, Some("en")),
+            ["[Salieri]", "[SubsPlease]", "[ToonsHub]", "[Yameii]"]
+        );
+        assert_eq!(language_pick(Some("es"), Some("es")), ["[ToonsHub]"]);
     }
 }
