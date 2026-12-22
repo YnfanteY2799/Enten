@@ -146,8 +146,8 @@ export default function SourceRow(props: SourceRowProps): ReactNode {
 						onPointerDown={startDrag}
 						className={
 							reorderEnabled
-								? "grid size-7 touch-none place-items-center rounded-lg text-foreground/45 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 enabled:cursor-grab enabled:hover:bg-foreground/5 enabled:hover:text-foreground enabled:active:cursor-grabbing disabled:opacity-40"
-								: "grid size-7 place-items-center rounded-lg text-foreground/15 opacity-0 group-hover:opacity-100"
+								? "grid size-7 touch-none place-items-center rounded-lg text-foreground/45 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 enabled:cursor-grab enabled:hover:bg-foreground/5 enabled:hover:text-foreground enabled:active:cursor-grabbing disabled:opacity-40 [@media(hover:none)]:opacity-100"
+								: "grid size-7 place-items-center rounded-lg text-foreground/15 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
 						}
 					>
 						<DotsSixVerticalIcon className="size-4" weight="bold" />
@@ -202,7 +202,7 @@ export default function SourceRow(props: SourceRowProps): ReactNode {
 									{error}
 								</span>
 							)}
-							<span className={cn("@min-[48rem]:hidden", (tone === "failing" || resting) && "hidden")}>
+							<span className={cn("@3xl:hidden", (tone === "failing" || resting) && "hidden")}>
 								{" · "}
 								<span className={cn("tabular-nums", READING_TONE[tone])}>{reading}</span>
 							</span>
@@ -211,24 +211,24 @@ export default function SourceRow(props: SourceRowProps): ReactNode {
 				</span>
 			</button>
 
-			<div className={cn("hidden min-w-0 @min-[48rem]:block", resting && "opacity-70")}>
+			<div className={cn("hidden min-w-0 @3xl:block", resting && "opacity-70")}>
 				<LaneChart name={source.name} tone={tone} slots={slots} checks={slotChecks(slots, health?.checks)} checking={busy} rows={LANE_ROWS} />
 			</div>
 
-			<div className="hidden min-w-0 text-right @min-[48rem]:block">
+			<div className="hidden min-w-0 text-right @3xl:block">
 				<div className={cn("truncate text-[15px] leading-tight font-medium tabular-nums", READING_TONE[tone])}>{reading}</div>
 				<div className="mt-1 truncate text-[13px] text-foreground/65 tabular-nums">{busy ? t("sources.row.checking") : when}</div>
 			</div>
 
 			<div className="flex items-center justify-end gap-3">
 				<Button
-					type="button"
-					variant="ghost"
 					size="sm"
+					type="button"
 					disabled={busy}
+					variant="ghost"
+					onClick={onTest}
 					aria-label={t("sources.lanes.checkOne", { name: source.name })}
 					className="h-9 gap-1.5 rounded-full px-3.5 text-[14px] text-foreground/80 ring-1 ring-border/70 hover:text-foreground hover:ring-border max-sm:w-9 max-sm:px-0"
-					onClick={onTest}
 				>
 					<ArrowsClockwiseIcon aria-hidden weight="bold" className={cn("size-3.5", busy && "motion-safe:animate-spin")} />
 					<span className="max-sm:sr-only">{t("sources.row.check")}</span>
