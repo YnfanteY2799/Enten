@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "rea
 import { startIdlePaintingLoop, type HomageState } from "./utils/idlePaintings.ts";
 import { resolvePostSplashRoute } from "@/utils/uiPrefs.ts";
 import EntenIcon from "@/components/ui/animated/Icons/Brand/EntenIcon.tsx";
+import BlurCopy from "@/components/ui/animated/shared/BlurCopy.tsx";
 import { useNavigate, useSearchParams } from "react-router";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { m, useReducedMotion } from "motion/react";
@@ -166,12 +167,17 @@ export default function SplashPage(): ReactNode {
 				<EntenIcon size="5xl" entranceAnimation="scenicUkiyoE" animateInView clickAnimation title="Enten" variant="ukiyoe" breakLoop />
 
 				<m.h1
-					animate={{ opacity: 1, letterSpacing: "0.34em", filter: "blur(0px)" }}
+					animate={{ opacity: 1, letterSpacing: "0.34em" }}
 					transition={reduce ? { duration: 0 } : { duration: 0.85, ease: EASE_OUT, delay: 0.85 }}
 					className="mt-8 pl-[0.34em] font-heading text-3xl font-medium text-foreground sm:text-4xl"
-					initial={reduce ? { opacity: 1, letterSpacing: "0.34em" } : { opacity: 0, letterSpacing: "0.68em", filter: "blur(6px)" }}
+					initial={reduce ? { opacity: 1, letterSpacing: "0.34em" } : { opacity: 0, letterSpacing: "0.68em" }}
 				>
-					ENTEN
+					<span className="relative">
+						ENTEN
+						<BlurCopy duration={0.85} delay={0.85}>
+							ENTEN
+						</BlurCopy>
+					</span>
 				</m.h1>
 
 				<m.p

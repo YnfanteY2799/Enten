@@ -11,7 +11,6 @@ const ROUTE_RANK: Record<string, number> = { home: 0, sources: 1, settings: 2 };
 
 const ENTER_TRANSITION: Transition = {
 	opacity: { duration: 0.34, ease: MOTION_EASE_SMOOTH },
-	filter: { duration: 0.5, ease: MOTION_EASE_SMOOTH },
 	// ponytail: no `x` — horizontal travel opens a left gutter that reads as a second sidebar over Ambient.
 	y: { type: "spring", stiffness: 300, damping: 32, mass: 0.85 },
 	scale: { type: "spring", stiffness: 340, damping: 30, mass: 0.78 },
@@ -19,7 +18,6 @@ const ENTER_TRANSITION: Transition = {
 
 const EXIT_TRANSITION: Transition = {
 	opacity: { duration: 0.24, ease: MOTION_EASE_EXIT },
-	filter: { duration: 0.26, ease: MOTION_EASE_EXIT },
 	y: { duration: 0.28, ease: MOTION_EASE_EXIT },
 	scale: { duration: 0.28, ease: MOTION_EASE_EXIT },
 };
@@ -29,21 +27,17 @@ const PAGE_VARIANTS: Variants = {
 		opacity: 0,
 		y: direction * 22,
 		scale: 0.978,
-		filter: "blur(18px)",
 	}),
 	animate: {
 		y: 0,
 		scale: 1,
 		opacity: 1,
-		filter: "blur(0px)",
 		transition: ENTER_TRANSITION,
-		transitionEnd: { filter: "none" },
 	},
 	exit: (direction: number) => ({
 		opacity: 0,
 		scale: 1.015,
 		y: direction * -16,
-		filter: "blur(14px)",
 		transition: EXIT_TRANSITION,
 	}),
 };
@@ -71,14 +65,15 @@ function ResetMainScroll(): null {
 }
 
 /**
- * Soft blur crossfade between shell routes (`Home` ↔ `Sources` ↔ `Settings`).
+ * Soft crossfade between shell routes (`Home` ↔ `Sources` ↔ `Settings`).
+ *
+ * Why no blur: a page is the whole window, and blur never covers that (D-60 c); a pre-blurred copy of a page would mount it twice.
  *
  * Trap: `AnimatePresence` must key a motion node directly — a plain wrapper
  * never finishes exit, so `mode="wait"` leaves the main column blank.
  * `custom` on Presence + the stage so exit keeps the travel sign. Springs on
- * y/scale give the settle; `transitionEnd.filter: "none"` drops the filter
- * containing block so nested `backdrop-filter` can still sample Ambient.
- * Clip the stage so blur/scale ink cannot flash a scrollbar gutter on `#enten-main`.
+ * y/scale give the settle.
+ * Clip the stage so the scale cannot flash a scrollbar gutter on `#enten-main`.
  *
  * @example
  * ```tsx
@@ -106,7 +101,7 @@ export default function PageTransition(): ReactNode {
 	}, [location.pathname, direction]);
 
 	return (
-		// Clip filter/scale paint so it does not expand `#enten-main` scroll overflow mid-route.
+		// Clip scale paint so it does not expand `#enten-main` scroll overflow mid-route.
 		<div className="min-h-full overflow-clip">
 			<AnimatePresence mode="wait" initial={false} custom={direction}>
 				<m.div

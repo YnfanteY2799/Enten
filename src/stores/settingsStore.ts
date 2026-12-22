@@ -114,8 +114,16 @@ export type PrivacyPrefs = { hide18: boolean; blurIncognito: boolean };
 /** RC-19 interface prefs. `undoSeconds` is how long an undo toast waits (F170). */
 export type UiPrefs = { undoSeconds: 5 | 8 | 15 };
 
+/** F112: `auto` is on for Windows and macOS, off on Linux. */
+export type BlurEffects = "auto" | "on" | "off";
+/** F113: 4, 8 or 14 px. */
+export type BlurLevel = "small" | "medium" | "high";
+/** The blur keys of `theme`; base and palette are kept by the theme provider. */
+export type ThemeBlurPrefs = { blurEffects: BlurEffects; blurLevel: BlurLevel };
+
 export type SliceMap = {
 	ui: UiPrefs;
+	theme: ThemeBlurPrefs;
 	intake: IntakePrefs;
 	safety: SafetyPrefs;
 	security: PrivacyPrefs;
@@ -137,6 +145,7 @@ export type SliceKey = keyof SliceMap;
 /** Mirrors `settings.rs` defaults so the pane renders sensibly before (or without) the backend. */
 const SLICE_DEFAULTS: SliceMap = {
 	ui: { undoSeconds: 8 },
+	theme: { blurEffects: "auto", blurLevel: "high" },
 	intake: { clipboard: false, dropAnywhere: true },
 	safety: { level: "balanced", scanEnabled: true },
 	security: { hide18: true, blurIncognito: true },
