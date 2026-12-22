@@ -6,7 +6,7 @@ import Button from "@/components/ui/animated/form/button/index.tsx";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn, formatSizeBytes } from "@/utils/functions/helpers.ts";
-import { useEffect, useId, useState, type ReactNode, type Ref } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import SearchRowDetails from "./SearchRowDetails.tsx";
 import { ROW_VARIANTS } from "../utils/motion.ts";
@@ -158,6 +158,42 @@ function RowActions({ hit, open }: RowActionsProps): ReactNode {
 	);
 }
 
+type DetailsFoldProps = { id: string; reduced: boolean; children: ReactNode };
+
+/**
+ * The open part of a row. It opens to its content's height and keeps following it: when the file list arrives after the placeholder
+ * lines, the card grows on the same curve instead of jumping.
+ */
+function DetailsFold({ id, reduced, children }: DetailsFoldProps): ReactNode {
+	// Refs
+	const innerRef = useRef<HTMLDivElement>(null);
+
+	// State
+	const [height, setHeight] = useState<number | "auto">("auto");
+
+	// Effects
+	useEffect(() => {
+		const inner = innerRef.current;
+		if (!inner) return;
+		const observer = new ResizeObserver(([entry]) => setHeight(entry?.borderBoxSize[0]?.blockSize ?? inner.offsetHeight));
+		observer.observe(inner);
+		return (): void => observer.disconnect();
+	}, []);
+
+	return (
+		<m.div
+			id={id}
+			initial={{ height: 0, opacity: 0 }}
+			animate={{ height, opacity: 1 }}
+			exit={{ height: 0, opacity: 0 }}
+			transition={reduced ? { duration: 0 } : { duration: 0.32, ease: MOTION_EASE_SMOOTH }}
+			className="overflow-clip"
+		>
+			<div ref={innerRef}>{children}</div>
+		</m.div>
+	);
+}
+
 /**
  * One merged release (RC-11 rows, given more to do): a tile for what it is (a batch, already yours, a single), the release name with the
  * searched words marked, and one line of facts: where it is from (+N more sources), group, episode, quality, size, seeder health, age.
@@ -293,17 +329,9 @@ export default function SearchResultRow(props: SearchResultRowProps): ReactNode 
 			</AnimatePresence>
 			<AnimatePresence initial={false}>
 				{expanded && (
-					<m.div
-						id={detailsId}
-						key="details"
-						initial={{ height: 0, opacity: 0 }}
-						animate={{ height: "auto", opacity: 1 }}
-						exit={{ height: 0, opacity: 0 }}
-						transition={reduced ? { duration: 0 } : { duration: 0.32, ease: MOTION_EASE_SMOOTH }}
-						className="overflow-clip"
-					>
+					<DetailsFold key="details" id={detailsId} reduced={reduced}>
 						<SearchRowDetails hit={hit} mode={mode} parsed={parsed} sources={[primary, ...others]} />
-					</m.div>
+					</DetailsFold>
 				)}
 			</AnimatePresence>
 		</m.li>
