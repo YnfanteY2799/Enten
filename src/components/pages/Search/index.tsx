@@ -94,14 +94,16 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 	// Queries
 	const { data: match = null } = useQuery({ ...seriesMatchOptions(mode, searchedQuery), enabled: desktop && searchedQuery !== "" });
 	const { data: saved = [] } = useQuery({ ...savedOptions, enabled: desktop });
-	const savedEntry = saved.find((entry) => entry.query === searchedQuery) ?? null;
+	// *Save search* keeps the words in the box with the filters (D-76 b), searched or not yet.
+	const saveQuery = query.trim() || searchedQuery;
+	const savedEntry = saved.find((entry) => entry.query === saveQuery) ?? null;
 
 	// Mutations
 	const saveToggle = useMutation({
 		mutationFn: () =>
 			savedEntry
 				? savedSearchesRemove(mode, savedEntry.id)
-				: savedSearchesAdd(mode, searchedQuery, { ...filters, sort, sources: shownSources.length > 0 ? shownSources : undefined }),
+				: savedSearchesAdd(mode, saveQuery, { ...filters, sort, sources: shownSources.length > 0 ? shownSources : undefined }),
 		onSuccess: (next) => client.setQueryData(savedOptions.queryKey, next),
 	});
 
@@ -212,9 +214,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 					startedAt={search.startedAt}
 					items={search.items}
 					activeFilters={activeFilters}
-					save={
-						desktop && searchedQuery !== "" ? { saved: savedEntry !== null, busy: saveToggle.isPending, onToggle: (): void => saveToggle.mutate() } : undefined
-					}
+					save={desktop && saveQuery !== "" ? { saved: savedEntry !== null, busy: saveToggle.isPending, onToggle: (): void => saveToggle.mutate() } : undefined}
 					onQueryChange={setQuery}
 					onSubmit={(): void => runSearch(query, filters)}
 					onClear={clearQuery}

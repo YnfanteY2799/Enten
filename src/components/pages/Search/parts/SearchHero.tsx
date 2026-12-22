@@ -51,7 +51,7 @@ type SearchHeroProps = {
 	/** Filters that differ from the defaults (D-76 *Reset (n)*). */
 	activeFilters: number;
 	onResetFilters: () => void;
-	/** *Save search* (F70), when there is a searched query to save. */
+	/** *Save search* (F70), when there are words to save. */
 	save?: { saved: boolean; busy: boolean; onToggle: () => void };
 };
 
