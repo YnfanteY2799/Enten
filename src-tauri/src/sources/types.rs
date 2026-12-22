@@ -173,6 +173,17 @@ pub struct SourceCheckResult {
     pub error: Option<String>,
 }
 
+/// One stored check, as the Sources hero reads it back: when, whether it answered, how fast, and why not.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HealthCheck {
+    /// Unix seconds.
+    pub at: i64,
+    pub ok: bool,
+    pub latency_ms: Option<u32>,
+    pub error: Option<String>,
+}
+
 /// `sources_health` spark payload: up to 24 heights (0 = no answer), newest last.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -195,6 +206,9 @@ pub struct SourceHealthSnapshot {
     pub last_latency_ms: Option<u32>,
     #[serde(default)]
     pub last_ok: bool,
+    /// The real checks behind `history`, oldest first (no padding).
+    #[serde(default)]
+    pub checks: Vec<HealthCheck>,
 }
 
 /// F86 per-source sheet prefs (`source_prefs` + a couple of `settings_json` keys).

@@ -14,6 +14,9 @@ export type SourcesTestResult = {
 /** One `sources_check` / `enten:source-health` row (F83). */
 export type SourceCheckResult = { id: string; ok: boolean; error?: string | null; latencyMs?: number | null };
 
+/** One stored check: Unix seconds, whether it answered, how fast, and why not. */
+export type HealthCheck = { at: number; ok: boolean; latencyMs?: number | null; error?: string | null };
+
 /** Spark payload from `sources_health`: up to 24 heights (0 = no answer), newest last. */
 export type SourceHealthSnapshot = {
 	id: string;
@@ -25,6 +28,8 @@ export type SourceHealthSnapshot = {
 	medianMs?: number | null;
 	lastLatencyMs?: number | null;
 	lastOk?: boolean;
+	/** The real checks behind `history`, oldest first (no padding). */
+	checks?: Array<HealthCheck>;
 };
 
 export type SourcePrefs = {

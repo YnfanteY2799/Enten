@@ -2,7 +2,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use sqlx::Row;
 
-use super::types::{Health, SourceHealthSnapshot};
+use super::types::{Health, HealthCheck, SourceHealthSnapshot};
 use crate::db::{Db, Priority};
 use crate::error::IpcError;
 
@@ -179,6 +179,20 @@ pub async fn snapshot_for(db: &Db, source_id: &str) -> Result<SourceHealthSnapsh
             spark_height(ok, latency)
         })
         .collect();
+    let checks: Vec<HealthCheck> = rows
+        .iter()
+        .rev()
+        .map(|r| HealthCheck {
+            at: r.get::<i64, _>("at"),
+            ok: r.get::<i64, _>("ok") == 1,
+            latency_ms: r
+                .try_get::<Option<i64>, _>("latency_ms")
+                .ok()
+                .flatten()
+                .map(|n| n as u32),
+            error: r.try_get::<Option<String>, _>("error").ok().flatten(),
+        })
+        .collect();
     if history.len() < RING as usize {
         let pad = RING as usize - history.len();
         let mut padded = vec![0.0; pad];
@@ -196,6 +210,7 @@ pub async fn snapshot_for(db: &Db, source_id: &str) -> Result<SourceHealthSnapsh
         median_ms,
         last_latency_ms,
         last_ok,
+        checks,
     })
 }
 
@@ -284,6 +299,11 @@ mod tests {
         assert_eq!(snap.check_count, 2);
         assert_eq!(snap.answered_pct, 50);
         assert!(!snap.last_ok);
+        assert_eq!(snap.checks.len(), 2);
+        assert!(snap.checks[0].ok);
+        assert_eq!(snap.checks[0].latency_ms, Some(200));
+        assert!(!snap.checks[1].ok);
+        assert_eq!(snap.checks[1].error.as_deref(), Some("timed out after 8 s"));
     }
 
     #[tokio::test]

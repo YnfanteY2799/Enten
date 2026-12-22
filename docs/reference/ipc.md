@@ -57,7 +57,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `sources_reorder` | `{ mode: Mode; ids: string[] }` | `Source[]` | 03 |
 | `sources_check` *(planned)* | `{ ids: string[]; timeoutSec?: number }` | `SourceHealth[]` (also emits `source_health`; F83, v1.8) | 03 |
 | `sources_try_search` *(planned)* | `{ id: string; query: string }` | `{ ok: boolean; ms: number; total: number; items: { name: string; group: string; quality: string; size: string }[]; error?: string }` (F83) | 03 | 03 |
-| `sources_health` *(planned)* | `{ mode: Mode }` | `{ id: string; history: number[]; lastError?: string; checkedAt: number }[]` (F83) | 03 |
+| `sources_health` | `{ mode: Mode }` | `{ id: string; history: number[]; lastError?: string; checkedAt: number; checkCount: number; answeredPct: number; medianMs: number \| null; lastLatencyMs: number \| null; lastOk: boolean; checks: { at: number; ok: boolean; latencyMs: number \| null; error: string \| null }[] }[]` (F83; `checks` oldest first, unpadded) | 03 |
 | `sources_set_prefs` *(planned)* | `{ id: string; prefs: SourcePrefs }` | `SourcePrefs` (F84, F86) | 03 |
 | `sources_match_titles` *(planned)* | `{ mode: Mode; from: string; to: string }` | `{ seriesId: number; found: boolean }[]` (F87) | 03 |
 | `sources_move_titles` *(planned)* | `{ mode: Mode; from: string; to: string; seriesIds: number[] }` | `{ moved: number; skipped: number[] }` (F87) | 03 |
