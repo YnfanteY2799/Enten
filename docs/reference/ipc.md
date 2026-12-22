@@ -237,7 +237,7 @@ Listen with `listen(name, handler)` from `@tauri-apps/api/event`.
 | `enten:torrent-event` | `{ id: number; kind: "metadata" \| "queued" \| "state" \| "completed" \| "error"; torrent: Torrent }` | on change |
 | `enten:download-completed` | `{ id: number; seriesId?: number; unitIds: number[] }` | on completion after Safety pass and library move |
 | `enten:safety-status` | `SafetyReport` | after inspect, after scan, on policy skip |
-| `enten:search-results` | `{ handle: string; status: "partial" \| "done" \| "error"; items: SearchHit[]; errors?: IpcError[] }` | streaming |
+| `enten:search-results` | `{ handle: string; status: "partial" \| "done" \| "error"; items: SearchHit[]; errors?: IpcError[]; sources: SourceAnswer[] }` (`SourceAnswer = { id: string; state: "asking" \| "answered" \| "failed" \| "timeout"; ms: number \| null }`, one per asked source in the order asked; `ms` counts from the start of the search. The first event lists every source as `asking`, before any answers) | streaming |
 | `enten:source-health` | `{ sourceId: string; health: Health }` | after each probe |
 | `enten:sync-auth` | `{ service: string; ok: boolean; username?: string; error?: IpcError }` | OAuth finished |
 | `enten:sync-event` | `{ service: string; phase: string; counts?: Record<string, number> }` | during sync |

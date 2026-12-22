@@ -710,6 +710,7 @@ impl SourceEngine {
                     "handle": handle_bg,
                     "status": update.status,
                     "items": update.items,
+                    "sources": update.sources,
                 });
                 if !update.errors.is_empty() {
                     payload.as_object_mut().unwrap().insert(
@@ -754,6 +755,7 @@ impl SourceEngine {
                         status: "error",
                         items: Vec::new(),
                         errors: vec![e],
+                        sources: Vec::new(),
                     });
                     return;
                 }
@@ -764,14 +766,34 @@ impl SourceEngine {
                     status: "done",
                     items: Vec::new(),
                     errors: Vec::new(),
+                    sources: Vec::new(),
                 });
                 return;
             }
 
-            let (raw_tx, mut raw_rx) =
-                mpsc::unbounded_channel::<Result<(SourceRules, Vec<RawRelease>), IpcError>>();
+            // Who is being asked goes out first, so the page can show every source before any answers.
+            let mut answers: Vec<SourceAnswer> = sources
+                .iter()
+                .map(|(src, _)| SourceAnswer {
+                    id: src.id.clone(),
+                    state: "asking",
+                    ms: None,
+                })
+                .collect();
+            let _ = tx.send(SearchUpdate {
+                status: "partial",
+                items: Vec::new(),
+                errors: Vec::new(),
+                sources: answers.clone(),
+            });
+
+            let started = Instant::now();
+            let (raw_tx, mut raw_rx) = mpsc::unbounded_channel::<(
+                usize,
+                Result<(SourceRules, Vec<RawRelease>), IpcError>,
+            )>();
             let n = sources.len();
-            for (src, prefs) in sources {
+            for (index, (src, prefs)) in sources.into_iter().enumerate() {
                 let db = db.clone();
                 let http = http.clone();
                 let query = query.clone();
@@ -833,7 +855,7 @@ impl SourceEngine {
                             .await;
                         }
                     }
-                    let _ = raw_tx.send(result);
+                    let _ = raw_tx.send((index, result));
                 });
             }
             drop(raw_tx);
@@ -856,8 +878,20 @@ impl SourceEngine {
                         break;
                     }
                     msg = raw_rx.recv() => {
-                        match msg {
-                            Some(Ok((rules, items))) => {
+                        let Some((index, result)) = msg else {
+                            let items = aggregate::sorted_snapshot(&by_hash, &no_hash);
+                            note_hints(&hints, &items);
+                            let _ = tx.send(SearchUpdate {
+                                status: "done",
+                                items,
+                                errors,
+                                sources: answers,
+                            });
+                            break;
+                        };
+                        let ms = u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);
+                        let state = match result {
+                            Ok((rules, items)) => {
                                 aggregate::fold_into(
                                     &mut by_hash,
                                     &mut no_hash,
@@ -866,44 +900,30 @@ impl SourceEngine {
                                     mode,
                                     &rules,
                                 );
-                                finished += 1;
-                                let items = aggregate::sorted_snapshot(&by_hash, &no_hash);
-                                note_hints(&hints, &items);
-                                let status = if finished >= n { "done" } else { "partial" };
-                                let _ = tx.send(SearchUpdate {
-                                    status,
-                                    items,
-                                    errors: errors.clone(),
-                                });
-                                if finished >= n {
-                                    break;
-                                }
+                                "answered"
                             }
-                            Some(Err(e)) => {
+                            Err(e) => {
+                                let state = if e.code == "timeout" { "timeout" } else { "failed" };
                                 errors.push(e);
-                                finished += 1;
-                                let items = aggregate::sorted_snapshot(&by_hash, &no_hash);
-                                note_hints(&hints, &items);
-                                let status = if finished >= n { "done" } else { "partial" };
-                                let _ = tx.send(SearchUpdate {
-                                    status,
-                                    items,
-                                    errors: errors.clone(),
-                                });
-                                if finished >= n {
-                                    break;
-                                }
+                                state
                             }
-                            None => {
-                                let items = aggregate::sorted_snapshot(&by_hash, &no_hash);
-                                note_hints(&hints, &items);
-                                let _ = tx.send(SearchUpdate {
-                                    status: "done",
-                                    items,
-                                    errors,
-                                });
-                                break;
-                            }
+                        };
+                        if let Some(answer) = answers.get_mut(index) {
+                            answer.state = state;
+                            answer.ms = Some(ms);
+                        }
+                        finished += 1;
+                        let items = aggregate::sorted_snapshot(&by_hash, &no_hash);
+                        note_hints(&hints, &items);
+                        let status = if finished >= n { "done" } else { "partial" };
+                        let _ = tx.send(SearchUpdate {
+                            status,
+                            items,
+                            errors: errors.clone(),
+                            sources: answers.clone(),
+                        });
+                        if finished >= n {
+                            break;
                         }
                     }
                     _ = &mut budget, if !budget_hit => {
@@ -915,6 +935,7 @@ impl SourceEngine {
                             status: if finished >= n { "done" } else { "partial" },
                             items,
                             errors: errors.clone(),
+                            sources: answers.clone(),
                         });
                         if finished >= n {
                             break;
@@ -1022,6 +1043,18 @@ struct SearchUpdate {
     status: &'static str,
     items: Vec<SearchHit>,
     errors: Vec<IpcError>,
+    /// Every source this search asked, in the order they were asked, with how each one did so far.
+    sources: Vec<SourceAnswer>,
+}
+
+/// How one source answered a search: `asking`, `answered`, `failed` or `timeout`.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SourceAnswer {
+    id: String,
+    state: &'static str,
+    /// Milliseconds from the start of the search to its answer. `None` while it is still being asked.
+    ms: Option<u32>,
 }
 
 #[cfg(test)]
@@ -1519,12 +1552,16 @@ mod tests {
         );
 
         let mut saw_partial = false;
+        let mut first_sources: Option<Vec<SourceAnswer>> = None;
+        let mut last_sources = Vec::new();
         let mut last_status = "";
         let mut last_count = 0u32;
         while let Some(update) = rx.recv().await {
             if update.status == "partial" {
                 saw_partial = true;
             }
+            first_sources.get_or_insert_with(|| update.sources.clone());
+            last_sources = update.sources;
             last_status = update.status;
             last_count = update.items.first().map(|h| h.source_count).unwrap_or(0);
             if update.status == "done" || update.status == "error" {
@@ -1535,6 +1572,18 @@ mod tests {
         assert_eq!(last_status, "done");
         assert!(saw_partial, "expected at least one partial before done");
         assert_eq!(last_count, 2);
+
+        // The first update names every asked source before any of them answers.
+        let first = first_sources.unwrap_or_default();
+        assert_eq!(first.len(), 2);
+        assert!(first.iter().all(|a| a.state == "asking" && a.ms.is_none()));
+        // The last one has every answer, with its time.
+        assert_eq!(last_sources.len(), 2);
+        assert!(
+            last_sources
+                .iter()
+                .all(|a| a.state == "answered" && a.ms.is_some())
+        );
     }
 
     #[tokio::test]
