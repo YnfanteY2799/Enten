@@ -15,6 +15,7 @@ use crate::error::IpcError;
 use crate::home::{self, HomeBlock, HomeBlockPayload};
 use crate::lock::LockService;
 use crate::parse::{self, ParsedRelease};
+use crate::platform::{self, PlatformInfo};
 use crate::safety::{self, ReleaseHints, SafetyEvent, SafetyReport};
 use crate::saved_searches::{self, SavedSearch};
 use crate::series::{GenreShelf, SeriesMatch, SeriesMatcher};
@@ -361,6 +362,11 @@ pub async fn drop_file(
     let folder = app_data(&app)?.join(crate::dropped::FOLDER);
     let path = crate::dropped::save(&folder, &name, bytes)?;
     Ok(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+pub fn platform_info() -> PlatformInfo {
+    platform::current()
 }
 
 #[tauri::command]

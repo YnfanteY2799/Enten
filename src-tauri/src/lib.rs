@@ -10,6 +10,7 @@ pub mod keychain;
 pub mod lock;
 pub mod lock_os;
 pub mod parse;
+pub mod platform;
 pub mod safety;
 pub mod saved_searches;
 pub mod series;
@@ -61,6 +62,7 @@ pub fn run() {
             commands::backup_import,
             commands::drop_file,
             commands::parse_title,
+            commands::platform_info,
             commands::repos_list,
             commands::repos_preview,
             commands::repos_add,

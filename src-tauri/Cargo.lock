@@ -1605,6 +1605,7 @@ dependencies = [
  "tracing",
  "url",
  "uuid",
+ "webkit2gtk-sys",
  "windows",
  "windows-future",
  "windows-sys 0.59.0",
