@@ -173,7 +173,7 @@ export default function SourcesPage(): ReactNode {
 						repos={repos}
 						busyId={actions.busyId}
 						checkingIds={checkingIds}
-						healthById={checks.historyById}
+						healthById={checks.healthById}
 						testNotes={checks.notes}
 						onAddRepository={() => setTab("repos")}
 						onPasteFeed={openAdd}

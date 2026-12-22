@@ -1,5 +1,7 @@
 import { ditherAt, putCell, type Rgb } from "@/components/ui/dither/dither.ts";
 
+import type { HealthCheck } from "@/api/Sources/index.ts";
+
 /** One check in a lane: `null` before the source was ever checked that far back, `0` when it did not answer, else how fast it was (0 to 1). */
 export type LaneSlot = number | null;
 
@@ -109,4 +111,10 @@ export function laneSlots(history: ReadonlyArray<number> | undefined, checkCount
 	const real = Math.min(heights.length, checkCount ?? heights.length);
 	const known = heights.slice(heights.length - real).map((height) => Math.min(1, Math.max(0, height)));
 	return [...Array<LaneSlot>(LANE_SLOTS - known.length).fill(null), ...known];
+}
+
+/** The stored check behind each slot, lined up from the newest end; `null` before the first and where the backend sent none. */
+export function slotChecks(slots: ReadonlyArray<number | null>, checks: ReadonlyArray<HealthCheck> | undefined): Array<HealthCheck | null> {
+	const list = checks ?? [];
+	return slots.map((slot, index) => (slot === null ? null : (list[list.length - (slots.length - index)] ?? null)));
 }

@@ -1,8 +1,10 @@
 import { filterInstalled, matchesSourceQuery, parseInstalledFilter, sortInstalled, type InstalledFilter, type InstalledSort } from "../utils/index.ts";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
-import { GearSixIcon, MagnifyingGlassIcon, ShareNetworkIcon } from "@phosphor-icons/react";
+import { GearSixIcon, ListNumbersIcon, MagnifyingGlassIcon, ShareNetworkIcon } from "@phosphor-icons/react";
+import SectionTitle from "@/components/ui/SectionTitle.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import { pathForId } from "@/utils/functions/helpers.ts";
+import { cn, pathForId } from "@/utils/functions/helpers.ts";
+import { LANE_SLOTS } from "../utils/healthLane.ts";
 import Input from "@/components/ui/animated/form/input/index.tsx";
 import { useMemo, useState, type ReactNode } from "react";
 import EmptyNote from "@/components/ui/EmptyNote.tsx";
@@ -11,10 +13,11 @@ import { Reorder } from "motion/react-m";
 import { useNavigate } from "react-router";
 import useDropOrder from "@/utils/hooks/useDropOrder.ts";
 import ShareListDialog from "./ShareListDialog.tsx";
-import SourceRow from "./SourceRow.tsx";
+import SourceRow, { ROW_GRID } from "./SourceRow.tsx";
+import HealthDot from "./HealthDot.tsx";
 import LegalNote from "@/components/ui/LegalNote.tsx";
 
-import type { Source } from "@/api/Sources/index.ts";
+import type { Source, SourceHealthSnapshot } from "@/api/Sources/index.ts";
 
 type InstalledListProps = {
 	busyId: string | null;
@@ -30,8 +33,8 @@ type InstalledListProps = {
 	onBulkCheck?: (ids: ReadonlyArray<string>) => void;
 	onBulkRemove?: (ids: ReadonlyArray<string>) => void;
 	onSourcesChanged?: () => void;
-	/** Spark history by source id from `sources_health`. */
-	healthById: Readonly<Record<string, ReadonlyArray<number>>>;
+	/** Rows from `sources_health` by source id. */
+	healthById: Readonly<Record<string, SourceHealthSnapshot>>;
 };
 
 const FILTERS: ReadonlyArray<InstalledFilter> = ["all", "on", "resting", "look"];
@@ -149,7 +152,7 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 			<SourceRow
 				key={source.id}
 				source={source}
-				history={healthById[source.id]}
+				health={healthById[source.id]}
 				reorderEnabled={reorderEnabled}
 				selectMode={selectMode}
 				selected={selected.has(source.id)}
@@ -171,50 +174,8 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 	}
 
 	return (
-		<div className="pt-1">
-			<div className="mb-4 flex flex-wrap items-center gap-2.5">
-				<div className="min-w-[min(100%,280px)] flex-1">
-					<Input
-						isClearable
-						value={query}
-						onValueChange={setQuery}
-						className="[&_input]:h-10"
-						aria-label={t("sources.installed.filterPlaceholder")}
-						placeholder={t("sources.installed.filterPlaceholder")}
-						startContent={<MagnifyingGlassIcon className="size-4 text-muted-foreground" />}
-					/>
-				</div>
-				<div className="flex flex-wrap items-center gap-2">
-					<Button type="button" variant={selectMode ? "default" : "outline"} size="sm" className="h-10 rounded-full px-3.5" onClick={toggleSelectMode}>
-						{selectMode ? t("sources.bulk.cancel") : t("sources.installed.select")}
-					</Button>
-					<Button
-						type="button"
-						variant="outline"
-						size="sm"
-						className="h-10 rounded-full bg-transparent px-3.5"
-						onClick={(): void => {
-							setShareEpoch((epoch) => epoch + 1);
-							setShareOpen(true);
-						}}
-					>
-						<ShareNetworkIcon className="size-4" />
-						{t("sources.installed.share")}
-					</Button>
-					<Button
-						size="sm"
-						type="button"
-						variant="outline"
-						aria-label={t("sources.installed.settings")}
-						className="size-10 rounded-full bg-transparent p-0"
-						onClick={(): void => void navigate(pathForId("settings?g=sources"))}
-					>
-						<GearSixIcon className="size-4.5" />
-					</Button>
-				</div>
-			</div>
-
-			<div className="mb-2 flex flex-wrap items-center justify-between gap-3">
+		<div className="pt-3">
+			<div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2.5">
 				<fieldset className="m-0 flex flex-wrap gap-1.5 border-0 p-0">
 					<legend className="sr-only">{t("sources.installed.filterLegend")}</legend>
 					{FILTERS.map((chip) => {
@@ -226,52 +187,120 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 								type="button"
 								aria-pressed={active}
 								onClick={(): void => setFilter(chip)}
-								className={
+								className={cn(
+									"inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[14px] transition-colors",
 									active
-										? "inline-flex h-8 items-center rounded-full bg-foreground px-3 text-[12.5px] font-semibold text-background"
-										: "inline-flex h-8 items-center rounded-full px-3 text-[12.5px] font-medium text-muted-foreground ring-1 ring-border hover:bg-foreground/5 hover:text-foreground"
-								}
+										? "bg-foreground font-semibold text-background"
+										: "font-medium text-foreground/75 ring-1 ring-border hover:bg-foreground/5 hover:text-foreground",
+								)}
 							>
+								{chip === "look" && count !== undefined && count > 0 && <HealthDot tone="failing" />}
 								{filterLabel(chip)}
-								{count !== undefined && count > 0 && <span className="ms-1 tabular-nums opacity-80">{count}</span>}
+								{count !== undefined && count > 0 && <span className="tabular-nums opacity-75">{count}</span>}
 							</button>
 						);
 					})}
 				</fieldset>
-				<label className="flex items-center gap-2 text-[12.5px] text-muted-foreground">
-					{t("sources.installed.sort")}
-					<select
-						value={sort}
-						onChange={(event): void => setSort(event.target.value as InstalledSort)}
-						className="h-8 rounded-full border border-border bg-transparent px-3 text-[12.5px] text-foreground"
-					>
-						{SORTS.map((option) => (
-							<option key={option} value={option}>
-								{sortLabel(option)}
-							</option>
-						))}
-					</select>
-				</label>
+
+				<div className="ms-auto w-[min(100%,21rem)] max-md:w-full">
+					<Input
+						isClearable
+						value={query}
+						onValueChange={setQuery}
+						className="[&_input]:h-10 [&_input]:text-[14px]"
+						aria-label={t("sources.installed.filterPlaceholder")}
+						placeholder={t("sources.installed.filterPlaceholder")}
+						startContent={<MagnifyingGlassIcon className="size-4 text-muted-foreground" />}
+					/>
+				</div>
 			</div>
 
-			{listIds.length === 0 ? (
-				<EmptyNote>{t("sources.installed.noMatch", { count: sources.length })}</EmptyNote>
-			) : reorderEnabled ? (
-				<Reorder.Group axis="y" values={listIds} className="mt-1 list-none p-0" {...order.groupProps}>
-					{listIds.map((id) => renderRow(id))}
-				</Reorder.Group>
-			) : (
-				<ul className="mt-1">{listIds.map((id) => renderRow(id))}</ul>
-			)}
+			<section aria-labelledby="sources-order" className="@container rounded-3xl bg-card/70 p-2 pt-3 ring-1 ring-border/70 sm:p-3 sm:pt-4">
+				<div className="mb-1 flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-border/60 px-3 pt-1 pb-4">
+					<div className="min-w-0 flex-1 basis-72">
+						<SectionTitle id="sources-order" icon={ListNumbersIcon} mark="順番" size="sm">
+							{t("sources.installed.title")}
+						</SectionTitle>
+						<p className="m-0 mt-1.5 ps-12 text-[14px] text-foreground/75">
+							{selectMode
+								? t("sources.bulk.selected", { n: selectedIds.length })
+								: sources.length > 1 && (reorderEnabled ? t("sources.installed.reorderHint") : t("sources.installed.reorderLocked"))}
+						</p>
+					</div>
+					<div className="flex flex-wrap items-center gap-2">
+						<label className="flex h-10 items-center gap-2 rounded-full ps-3.5 pe-1 text-[14px] text-foreground/70 ring-1 ring-border">
+							{t("sources.installed.sort")}
+							<select
+								value={sort}
+								onChange={(event): void => setSort(event.target.value as InstalledSort)}
+								className="h-8 rounded-full bg-transparent pe-2 text-[14px] font-medium text-foreground"
+							>
+								{SORTS.map((option) => (
+									<option key={option} value={option}>
+										{sortLabel(option)}
+									</option>
+								))}
+							</select>
+						</label>
+						<Button
+							type="button"
+							variant={selectMode ? "default" : "outline"}
+							size="sm"
+							className="h-10 rounded-full px-4 text-[14px]"
+							onClick={toggleSelectMode}
+						>
+							{selectMode ? t("sources.bulk.cancel") : t("sources.installed.select")}
+						</Button>
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							className="h-10 rounded-full bg-transparent px-4 text-[14px]"
+							onClick={(): void => {
+								setShareEpoch((epoch) => epoch + 1);
+								setShareOpen(true);
+							}}
+						>
+							<ShareNetworkIcon className="size-4" />
+							{t("sources.installed.share")}
+						</Button>
+						<Button
+							size="sm"
+							type="button"
+							variant="outline"
+							title={t("sources.installed.settings")}
+							aria-label={t("sources.installed.settings")}
+							className="size-10 rounded-full bg-transparent p-0"
+							onClick={(): void => void navigate(pathForId("settings?g=sources"))}
+						>
+							<GearSixIcon className="size-4.5" />
+						</Button>
+					</div>
+				</div>
+				<div aria-hidden className={cn(ROW_GRID, "hidden px-3 pt-1.5 pb-3 text-[13px] font-medium text-foreground/65 @min-[48rem]:grid")}>
+					<span>{t("sources.installed.col.order")}</span>
+					<span>{t("sources.installed.col.source")}</span>
+					<span>{t("sources.installed.col.checks", { count: LANE_SLOTS })}</span>
+					<span className="text-right">{t("sources.lanes.typical")}</span>
+					<span />
+				</div>
 
-			{sources.length > 1 && !selectMode && (
-				<p className="mt-3 text-[12.5px] text-muted-foreground">{reorderEnabled ? t("sources.installed.reorderHint") : t("sources.installed.reorderLocked")}</p>
-			)}
-			<LegalNote className="mt-6" />
+				{listIds.length === 0 ? (
+					<EmptyNote>{t("sources.installed.noMatch", { count: sources.length })}</EmptyNote>
+				) : reorderEnabled ? (
+					<Reorder.Group axis="y" values={listIds} className="m-0 list-none p-0" {...order.groupProps}>
+						{listIds.map((id) => renderRow(id))}
+					</Reorder.Group>
+				) : (
+					<ul className="m-0 list-none p-0">{listIds.map((id) => renderRow(id))}</ul>
+				)}
+			</section>
+
+			<LegalNote tone="plain" className="mt-5 px-1 text-[13px]" />
 
 			{selectMode && selectedIds.length > 0 && (
 				<div className="sticky bottom-4 z-10 mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-border/70 bg-card/95 px-3 py-2.5 shadow-lg backdrop-blur">
-					<span className="me-1 text-[12.5px] font-medium">{t("sources.bulk.selected", { n: selectedIds.length })}</span>
+					<span className="me-1 text-[14px] font-medium">{t("sources.bulk.selected", { n: selectedIds.length })}</span>
 					<Button type="button" size="sm" variant="outline" className="rounded-full" onClick={selectAllVisible}>
 						{t("sources.bulk.all")}
 					</Button>

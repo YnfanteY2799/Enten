@@ -1,11 +1,11 @@
 import { latencyText, sourceTone, type SourceTone } from "../utils/index.ts";
-import { laneSlots, LANE_SLOTS } from "../utils/healthLane.ts";
+import { laneSlots, slotChecks, LANE_SLOTS } from "../utils/healthLane.ts";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useMemo, type ReactNode } from "react";
 import HealthLane, { LANE_GRID } from "./HealthLane.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 
-import type { HealthCheck, Source, SourceHealthSnapshot } from "@/api/Sources/index.ts";
+import type { Source, SourceHealthSnapshot } from "@/api/Sources/index.ts";
 
 type HealthLanesProps = {
 	/** In the user's order. */
@@ -25,12 +25,6 @@ function median(values: ReadonlyArray<number>): number | null {
 	const sorted = [...values].sort((a, b) => a - b);
 	const mid = Math.floor(sorted.length / 2);
 	return sorted.length % 2 === 1 ? (sorted[mid] ?? null) : Math.round(((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2);
-}
-
-/** The stored check behind each slot, lined up from the newest end; `null` before the first and where the backend sent none. */
-function slotChecks(slots: ReadonlyArray<number | null>, checks: ReadonlyArray<HealthCheck> | undefined): Array<HealthCheck | null> {
-	const list = checks ?? [];
-	return slots.map((slot, index) => (slot === null ? null : (list[list.length - (slots.length - index)] ?? null)));
 }
 
 /** A figure in the chart's head, printed like the Downloads hero's speeds. */

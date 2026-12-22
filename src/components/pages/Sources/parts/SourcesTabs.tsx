@@ -6,7 +6,7 @@ import AvailableTab from "./AvailableTab.tsx";
 import ReposTab from "./ReposTab.tsx";
 
 import type { Mode } from "@/types/common.ts";
-import type { Source, Repo } from "@/api/Sources/index.ts";
+import type { Source, Repo, SourceHealthSnapshot } from "@/api/Sources/index.ts";
 import type { SourcesTab } from "../utils/index.ts";
 import type { ReactNode } from "react";
 
@@ -33,17 +33,17 @@ type SourcesTabsProps = {
 	onBulkCheck: (ids: ReadonlyArray<string>) => void;
 	onBulkRemove: (ids: ReadonlyArray<string>) => void;
 	onSourcesChanged: () => void;
-	healthById: Readonly<Record<string, ReadonlyArray<number>>>;
+	healthById: Readonly<Record<string, SourceHealthSnapshot>>;
 };
 
-const TRIGGER_CLASS = "rounded-full px-3 py-1.5 text-[13.5px] font-medium aria-selected:font-semibold";
+const TRIGGER_CLASS = "rounded-full px-3 py-2 text-[15px] font-medium aria-selected:font-semibold";
 
 function toSourcesTab(value: string): SourcesTab {
 	return value === "available" || value === "repos" ? value : "installed";
 }
 
 function Count({ value }: { value: number }): ReactNode {
-	return <span className="ms-0.5 text-[11.5px] tabular-nums opacity-70">{value}</span>;
+	return <span className="ms-1 text-[13px] tabular-nums opacity-70">{value}</span>;
 }
 
 /**

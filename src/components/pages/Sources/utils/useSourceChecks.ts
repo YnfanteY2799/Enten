@@ -19,8 +19,6 @@ export type SourceChecks = {
 	/** Some source has been checked, now or in an earlier session. */
 	checkedOnce: boolean;
 	healthById: Record<string, SourceHealthSnapshot>;
-	/** Spark bars by source id. */
-	historyById: Record<string, ReadonlyArray<number>>;
 	checkOne: (id: string) => Promise<void>;
 	/** Check every enabled source. Ignored while a check runs. */
 	checkAll: () => Promise<void>;
@@ -93,10 +91,6 @@ export default function useSourceChecks(mode: Mode, sources: ReadonlyArray<Sourc
 
 	// Memoized Constants
 	const healthById = useMemo((): Record<string, SourceHealthSnapshot> => Object.fromEntries((healthRows ?? []).map((row) => [row.id, row])), [healthRows]);
-	const historyById = useMemo(
-		(): Record<string, ReadonlyArray<number>> => Object.fromEntries((healthRows ?? []).map((row) => [row.id, row.history])),
-		[healthRows],
-	);
 
 	// Constants
 	const checkedOnce = everChecked || (healthRows ?? []).some((row) => row.checkedAt > 0);
@@ -157,5 +151,5 @@ export default function useSourceChecks(mode: Mode, sources: ReadonlyArray<Sourc
 		return runCheck(enabled, [], "Check all failed");
 	}
 
-	return { checkingIds, notes, checkedOnce, healthById, historyById, checkOne, checkAll, checkMany, progress };
+	return { checkingIds, notes, checkedOnce, healthById, checkOne, checkAll, checkMany, progress };
 }
