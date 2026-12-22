@@ -1,4 +1,4 @@
-import { ditherAt, putCell, scatter, smoothstep, type Rgb } from "./dither.ts";
+import { ditherAt, putCell, scatter, smoothstep, type Rgb } from "@/components/ui/dither/dither.ts";
 
 type SkyFrame = {
 	/** Row of the horizon. Little is drawn below it. */

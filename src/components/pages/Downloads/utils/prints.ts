@@ -1,4 +1,4 @@
-import { ditherAt, putCell, scatter, type Rgb } from "./dither.ts";
+import { ditherAt, putCell, scatter, type Rgb } from "@/components/ui/dither/dither.ts";
 
 /**
  * Every scene is drawn on a sheet of 24 × 34, with what matters around its middle. A wide tile shows only that middle,

@@ -1,4 +1,4 @@
-import { ditherAt, putCell, scatter, type Rgb } from "./dither.ts";
+import { ditherAt, putCell, scatter, type Rgb } from "@/components/ui/dither/dither.ts";
 
 import type { MetaFile, PieceMap } from "@/api/Torrents/index.ts";
 

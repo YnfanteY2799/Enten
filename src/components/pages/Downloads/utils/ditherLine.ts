@@ -1,4 +1,4 @@
-import { ditherAt, putCell, scatter, smoothstep, type Rgb } from "./dither.ts";
+import { ditherAt, putCell, scatter, smoothstep, type Rgb } from "@/components/ui/dither/dither.ts";
 
 /** Cells the ink needs to thin out from solid to nothing, behind its edge. */
 const FADE = 30;

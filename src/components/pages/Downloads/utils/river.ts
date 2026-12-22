@@ -1,4 +1,4 @@
-import { ditherAt, putCell, smoothstep, type Rgb } from "./dither.ts";
+import { ditherAt, putCell, smoothstep, type Rgb } from "@/components/ui/dither/dither.ts";
 
 import type { ThroughputSample } from "@/stores/transfersStore.ts";
 

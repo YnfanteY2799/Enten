@@ -1,4 +1,4 @@
-import useDitherCanvas from "../utils/useDitherCanvas.ts";
+import useDitherCanvas from "@/components/ui/dither/useDitherCanvas.ts";
 import { paintPrint, printFor } from "../utils/prints.ts";
 import { useRef, type ReactNode } from "react";
 

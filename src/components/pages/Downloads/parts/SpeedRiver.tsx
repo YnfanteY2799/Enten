@@ -1,8 +1,8 @@
 import { paintRiver, RIVER_LAG_MS, RIVER_WINDOW_MS, riverLevel, riverScale, speedAt } from "../utils/river.ts";
 import { useRef, useState, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { quietColumn } from "../utils/useHeroStage.ts";
-import { paintDrift } from "../utils/drift.ts";
-import useDitherCanvas from "../utils/useDitherCanvas.ts";
+import { paintDrift } from "@/components/ui/dither/drift.ts";
+import useDitherCanvas from "@/components/ui/dither/useDitherCanvas.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { mbpsValue } from "../utils/index.ts";

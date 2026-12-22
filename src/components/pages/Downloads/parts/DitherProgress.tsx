@@ -1,7 +1,7 @@
 import { paintInkLine, type InkMotion } from "../utils/ditherLine.ts";
-import useDitherCanvas from "../utils/useDitherCanvas.ts";
+import useDitherCanvas from "@/components/ui/dither/useDitherCanvas.ts";
 import { cn } from "@/utils/functions/helpers.ts";
-import useCells from "../utils/useCells.ts";
+import useCells from "@/components/ui/dither/useCells.ts";
 import { useRef, type ReactNode } from "react";
 
 type DitherProgressProps = {

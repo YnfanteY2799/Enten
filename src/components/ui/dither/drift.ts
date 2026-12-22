@@ -1,8 +1,19 @@
-import { ditherAt, layCell, scatter, type Rgb } from "./dither.ts";
+import { ditherAt, layCell, scatter, type Rgb } from "@/components/ui/dither/dither.ts";
 import { lerp } from "@/components/ui/animated/backgrounds/asciiEnten/utils/math.ts";
 
 import type { ParticleKind } from "@/components/ui/cards/ink/utils/sky.ts";
-import type { RiverStage } from "./river.ts";
+
+/** Where the air and the water are, in cells. The Downloads river stage fits it as it is. */
+export type DriftStage = {
+	/** The sides of the current: how far the water carries what lands on it. */
+	left: number;
+	right: number;
+	/** Where things start to fall, and the resting surface. */
+	top: number;
+	zero: number;
+	/** Where the water turns solid. */
+	deep: number;
+};
 
 type DriftFrame = {
 	kind: ParticleKind;
@@ -10,7 +21,7 @@ type DriftFrame = {
 	colors: ReadonlyArray<Rgb>;
 	/** Seconds. Every pose is a pure function of it, so a held clock is a held picture. */
 	time: number;
-	stage: RiverStage;
+	stage: DriftStage;
 	/** Column where the numbers start. Nothing drifts there. */
 	quietFrom: number;
 	/** The river's surface row, per column. */

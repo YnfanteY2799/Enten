@@ -1,6 +1,6 @@
 import { PARTICLE_COLORS, particlePlan, SEASON_TINT, SKY } from "@/components/ui/cards/ink/utils/sky.ts";
-import useDitherCanvas from "../utils/useDitherCanvas.ts";
-import { paintSky } from "../utils/ditherSky.ts";
+import useDitherCanvas from "@/components/ui/dither/useDitherCanvas.ts";
+import { paintSky } from "@/components/ui/dither/ditherSky.ts";
 import { quietColumn } from "../utils/useHeroStage.ts";
 import { useRef, type ReactNode, type RefObject } from "react";
 

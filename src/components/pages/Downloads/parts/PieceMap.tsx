@@ -1,7 +1,7 @@
 import { paintPieces, pieceBlocks, pieceGrid } from "../utils/pieceMap.ts";
-import useDitherCanvas from "../utils/useDitherCanvas.ts";
+import useDitherCanvas from "@/components/ui/dither/useDitherCanvas.ts";
 import { useRef, type PointerEvent, type ReactNode } from "react";
-import useCells from "../utils/useCells.ts";
+import useCells from "@/components/ui/dither/useCells.ts";
 
 import type { MetaFile, PieceMap as PieceMapData } from "@/api/Torrents/index.ts";
 
