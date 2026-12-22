@@ -33,6 +33,8 @@ type SearchResultRowProps = {
 	terms: ReadonlyArray<string>;
 	/** `AnimatePresence mode="popLayout"` measures the row through this. */
 	ref?: Ref<HTMLLIElement>;
+	/** The row's key, for the list's keys (`data-row-key`). */
+	rowKey?: string;
 };
 
 /** Seeder health, by count: plenty, fine, thin, none. */
@@ -205,7 +207,7 @@ function DetailsFold({ id, reduced, children }: DetailsFoldProps): ReactNode {
  * ```
  */
 export default function SearchResultRow(props: SearchResultRowProps): ReactNode {
-	const { hit, mode, parsed, sourceNames, terms, inLibrary, expanded, getPhase, getError, getNote = null, onToggle, onGet, ref } = props;
+	const { hit, mode, parsed, sourceNames, terms, inLibrary, expanded, getPhase, getError, getNote = null, onToggle, onGet, ref, rowKey } = props;
 
 	// Hooks
 	const t = useT();
@@ -231,11 +233,14 @@ export default function SearchResultRow(props: SearchResultRowProps): ReactNode 
 			variants={ROW_VARIANTS}
 			exit={{ opacity: 0, transition: { duration: reduced ? 0 : 0.15 } }}
 			transition={{ duration: 0.3, ease: MOTION_EASE_SMOOTH }}
+			data-row-key={rowKey}
 			className="group/row border-b border-border/50 last:border-b-0"
 		>
 			<div
 				className={cn(
 					"-mx-2 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl px-2 py-3 transition-colors",
+					// The keys move the focus row by row: the whole row shows it, the way Downloads does.
+					"has-[[data-row-open]:focus-visible]:bg-primary/6 has-[[data-row-open]:focus-visible]:outline-2 has-[[data-row-open]:focus-visible]:-outline-offset-2 has-[[data-row-open]:focus-visible]:outline-ring/60",
 					expanded ? "bg-foreground/[0.035]" : "hover:bg-foreground/[0.025]",
 				)}
 			>
@@ -250,10 +255,11 @@ export default function SearchResultRow(props: SearchResultRowProps): ReactNode 
 				</span>
 				<button
 					type="button"
+					data-row-open
 					aria-expanded={expanded}
 					aria-controls={detailsId}
 					onClick={onToggle}
-					className="min-w-0 rounded-lg text-left focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+					className="min-w-0 rounded-lg text-left outline-none"
 				>
 					<span title={hit.title} className={cn("block truncate font-mono text-[13.5px]", dead ? "text-muted-foreground" : "text-foreground")}>
 						<Marked text={hit.title} terms={terms} />

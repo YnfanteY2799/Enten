@@ -3,9 +3,9 @@ import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-prese
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
-import { useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { cn, isTypingTarget } from "@/utils/functions/helpers.ts";
 import { FOLD, PAGE_VARIANTS } from "../utils/motion.ts";
-import { cn } from "@/utils/functions/helpers.ts";
 import SearchResultRow from "./SearchResultRow.tsx";
 
 import type { ParsedRelease } from "@/api/Parse/index.ts";
@@ -162,6 +162,32 @@ function Unfold({ children }: { children: ReactNode }): ReactNode {
 	);
 }
 
+function Key({ children }: { children: ReactNode }): ReactNode {
+	return (
+		<kbd className="inline-grid min-w-5 place-items-center rounded-[5px] border border-border bg-card px-1 py-px font-sans text-[10.5px] font-medium text-foreground/80">
+			{children}
+		</kbd>
+	);
+}
+
+/** The result keys, said once above the lists. Hidden on narrow windows, where a keyboard is less likely. */
+function KeysHint(): ReactNode {
+	// Hooks
+	const t = useT();
+
+	return (
+		<p className="hidden items-center gap-1.5 text-[12px] text-muted-foreground md:flex">
+			<Key>J</Key>
+			<Key>K</Key>
+			<span className="mr-2">{t("search.keys.move")}</span>
+			<Key>↵</Key>
+			<span className="mr-2">{t("search.keys.open")}</span>
+			<Key>G</Key>
+			<span>{t("search.keys.get")}</span>
+		</p>
+	);
+}
+
 type ReleaseGroupProps = {
 	kind: GroupKind;
 	title: string;
@@ -246,6 +272,7 @@ function ReleaseGroup({ kind, title, mark, caption, rows, page, onPage, renderRo
  *
  * Why rows are never remounted: results stream in. A list keyed by its contents threw every row away on each update, closed the open one and
  * jumped. Rows keep their keys; new ones fade in and the rest slide to their place.
+ * Keys (F36): J / K move between the rows on screen, Enter or Space opens one, G gets it, Esc closes it. `/` goes to the search box.
  * Trap: give it a `key` per search run, so a new search starts on page one with nothing open.
  *
  * @example
@@ -274,6 +301,9 @@ export default function SearchResults(props: SearchResultsProps): ReactNode {
 		empty,
 		note,
 	} = props;
+
+	// Refs
+	const listRef = useRef<HTMLDivElement>(null);
 
 	// Hooks
 	const t = useT();
@@ -321,6 +351,46 @@ export default function SearchResults(props: SearchResultsProps): ReactNode {
 	const singles = placed.filter(({ key }) => parsedByKey[key]?.isBatch !== true);
 	const unit = mode === "anime" ? "anime" : "manga";
 
+	// Memoized Functions
+	const onKey = useEffectEvent((event: KeyboardEvent): void => {
+		if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || isTypingTarget(event.target)) return;
+		if (event.target instanceof Element && event.target.closest("[role='dialog']")) return;
+		const buttons = [...(listRef.current?.querySelectorAll<HTMLButtonElement>("[data-row-open]") ?? [])];
+		if (buttons.length === 0) return;
+		const active = document.activeElement;
+		const index = buttons.findIndex((button) => button.closest("li")?.contains(active) === true);
+		const key = event.key.toLowerCase();
+		if (key === "j" || key === "k") {
+			event.preventDefault();
+			const step = key === "j" ? 1 : -1;
+			// With no row in focus, J starts at the top and K at the bottom.
+			const next = index < 0 ? (step === 1 ? 0 : buttons.length - 1) : Math.min(buttons.length - 1, Math.max(0, index + step));
+			const button = buttons[next];
+			button?.focus({ preventScroll: true });
+			button?.closest("li")?.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+			return;
+		}
+		const rowKey = buttons[index]?.closest<HTMLElement>("[data-row-key]")?.dataset.rowKey;
+		const row = placed.find((entry) => entry.key === rowKey);
+		if (!row) return;
+		if (key === "g") {
+			event.preventDefault();
+			const phase = getPhases[row.key] ?? "idle";
+			if (phase === "idle" || phase === "error") onGet(row.hit, row.key);
+		}
+		if (event.key === "Escape" && expandedKey === row.key) {
+			event.preventDefault();
+			setExpandedKey(null);
+		}
+	});
+
+	// Effects
+	useEffect(() => {
+		window.addEventListener("keydown", onKey);
+		return (): void => window.removeEventListener("keydown", onKey);
+	}, []);
+
+
 	// Functions
 	function statusText(): string | null {
 		switch (phase) {
@@ -350,6 +420,7 @@ export default function SearchResults(props: SearchResultsProps): ReactNode {
 				mode={mode}
 				terms={terms}
 				sourceNames={sourceNames}
+				rowKey={key}
 				expanded={expandedKey === key}
 				parsed={parsedByKey[key] ?? null}
 				getPhase={getPhases[key] ?? "idle"}
@@ -365,10 +436,13 @@ export default function SearchResults(props: SearchResultsProps): ReactNode {
 	if (phase === "idle") return null;
 
 	return (
-		<div className="flex flex-col">
-			<p role="status" className={phase === "error" ? "text-[13px] text-destructive" : "text-[13px] text-muted-foreground"}>
-				{statusText()}
-			</p>
+		<div ref={listRef} className="flex flex-col">
+			<div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+				<p role="status" className={phase === "error" ? "text-[13px] text-destructive" : "text-[13px] text-muted-foreground"}>
+					{statusText()}
+				</p>
+				{placed.length > 0 && <KeysHint />}
+			</div>
 			{note}
 			{phase === "done" && keyed.length === 0 ? (
 				<m.div
