@@ -110,9 +110,22 @@ pub enum Mode {
 pub struct Theme {
     pub base: ThemeBase,
     pub palette: Palette,
+    /// F112 (D-59) — whether the UI draws blur at all. Only the UI reads it.
+    #[serde(default)]
+    pub blur_effects: BlurEffects,
     /// F113 / F159 — blur strength when blur effects are on.
     #[serde(default)]
     pub blur_level: BlurLevel,
+}
+
+/// F112 (D-59): `auto` is on for Windows and macOS and off on Linux, where blur can be slow on some GPUs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum BlurEffects {
+    #[default]
+    Auto,
+    On,
+    Off,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -848,7 +861,7 @@ fn defaults(folders: &Folders) -> Value {
         "schema": 1,
         "setupDone": false,
         "mode": "anime",
-        "theme": { "base": "system", "palette": "shu", "blurLevel": "high" },
+        "theme": { "base": "system", "palette": "shu", "blurEffects": "auto", "blurLevel": "high" },
         "sidebar": "expanded",
         "locale": "en",
         "folders": folders,
@@ -989,6 +1002,28 @@ fn io(e: std::io::Error) -> IpcError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn blur_effects_default_to_auto_and_read_each_choice() {
+        let folders = Folders {
+            anime: "a".into(),
+            manga: "m".into(),
+        };
+        let mut value = defaults(&folders);
+        assert_eq!(
+            parse(value.clone()).unwrap().theme.blur_effects,
+            BlurEffects::Auto
+        );
+        value["theme"] = json!({ "base": "dark", "palette": "shu" });
+        assert_eq!(
+            parse(value.clone()).unwrap().theme.blur_effects,
+            BlurEffects::Auto
+        );
+        for (raw, want) in [("on", BlurEffects::On), ("off", BlurEffects::Off)] {
+            value["theme"]["blurEffects"] = json!(raw);
+            assert_eq!(parse(value.clone()).unwrap().theme.blur_effects, want);
+        }
+    }
 
     #[test]
     fn bandwidth_rules_read_each_key_alone_and_clamp() {
