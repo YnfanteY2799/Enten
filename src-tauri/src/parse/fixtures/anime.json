@@ -225,7 +225,7 @@
     "input": "[TardRaws] Bishoujo OL Noya Cutey Hayaku (WEB 1080p)",
     "expect": {
       "kind": "anime",
-      "title": "Bishoujo",
+      "title": "Bishoujo OL Noya Cutey Hayaku",
       "altTitles": [],
       "isBatch": false,
       "resolution": "1080p",
@@ -253,7 +253,7 @@
     "input": "[ToonsHub] Sora wa Akai Kawa no Hotori S01E22 1080p AMZN WEB-DL DDP2.0 H.264 (Red River)",
     "expect": {
       "kind": "anime",
-      "title": "Sora wa Akai Kawa no",
+      "title": "Sora wa Akai Kawa no Hotori",
       "altTitles": [
         "Red River"
       ],
@@ -275,7 +275,7 @@
     "input": "[ToonsHub] Chikyuu Daisuki Kikkun S01E23 1080p AMZN WEB-DL DDP2.0 H.264",
     "expect": {
       "kind": "anime",
-      "title": "Chikyuu Daisuki",
+      "title": "Chikyuu Daisuki Kikkun",
       "altTitles": [],
       "season": 1,
       "episodes": {
@@ -311,7 +311,7 @@
     "input": "[AsukaRaws] Chitose-kun wa Ramune Bin no Naka - 21 (WEB-DL 1280x720 x264 AAC)",
     "expect": {
       "kind": "anime",
-      "title": "Chitose-kun wa Ramune Bin no",
+      "title": "Chitose-kun wa Ramune Bin no Naka",
       "altTitles": [],
       "episodes": {
         "start": 21.0,
@@ -360,7 +360,7 @@
     "input": "[shincaps] Shiotaiou no Satou-san ga Ore ni Dake Amai - 09 (BS-TBS 1440x1080 MPEG2 AAC).ts",
     "expect": {
       "kind": "anime",
-      "title": "Shiotaiou no Satou-san ga Ore ni",
+      "title": "Shiotaiou no Satou-san ga Ore ni Dake Amai",
       "altTitles": [],
       "episodes": {
         "start": 9.0,
@@ -482,7 +482,7 @@
     "input": "[shincaps] Chitose-kun wa Ramune Bin no Naka - 21 (AT-X 1440x1080 MPEG2 AAC).ts",
     "expect": {
       "kind": "anime",
-      "title": "Chitose-kun wa Ramune Bin no",
+      "title": "Chitose-kun wa Ramune Bin no Naka",
       "altTitles": [],
       "episodes": {
         "start": 21.0,
@@ -500,7 +500,7 @@
     "input": "[Shiniori-Raws] Dragon Ball Super Beerus - 08 (AMZN WEB-DL 1920x1080 x265 10bit EAC3)",
     "expect": {
       "kind": "anime",
-      "title": "",
+      "title": "Dragon Ball Super Beerus",
       "altTitles": [],
       "episodes": {
         "start": 8.0,
@@ -542,7 +542,7 @@
     "input": "[shincaps] Mezametara Saikyou Soubi to Uchuusen-mochi Datta no de, Ikkodate Mezashite Youhei to Shite Jiyuu ni Ikitai - 09 (AT-X 1440x1080 MPEG2 AAC).ts",
     "expect": {
       "kind": "anime",
-      "title": "Mezametara Saikyou Soubi to Uchuusen-mochi Datta no de, Ikkodate Mezashite Youhei to Shite Jiyuu ni",
+      "title": "Mezametara Saikyou Soubi to Uchuusen-mochi Datta no de, Ikkodate Mezashite Youhei to Shite Jiyuu ni Ikitai",
       "altTitles": [],
       "episodes": {
         "start": 9.0,
@@ -560,7 +560,7 @@
     "input": "[Shiniori-Raws] Dragon Ball Super Beerus - 08 (AMZN WEBRip 1280x720 x265 10bit AAC)",
     "expect": {
       "kind": "anime",
-      "title": "",
+      "title": "Dragon Ball Super Beerus",
       "altTitles": [],
       "episodes": {
         "start": 8.0,
@@ -595,7 +595,7 @@
     "input": "[AsukaRaws] Kyouran Reijou Nia Liston - 09 (WEB-DL 1280x720 x264 AAC)",
     "expect": {
       "kind": "anime",
-      "title": "Kyouran",
+      "title": "Kyouran Reijou Nia Liston",
       "altTitles": [],
       "episodes": {
         "start": 9.0,
@@ -614,7 +614,7 @@
     "input": "[AsukaRaws] Cheat Fuyo Majutsushi Second Life - 09 (WEB-DL 1280x720 x264 AAC)",
     "expect": {
       "kind": "anime",
-      "title": "Cheat Fuyo Majutsushi",
+      "title": "Cheat Fuyo Majutsushi Second Life",
       "altTitles": [],
       "episodes": {
         "start": 9.0,
@@ -667,7 +667,7 @@
     "input": "[shincaps] High School Fleet - 09 (BS11 1920x1080 MPEG2 AAC).ts",
     "expect": {
       "kind": "anime",
-      "title": "",
+      "title": "High School Fleet",
       "altTitles": [],
       "episodes": {
         "start": 9.0,
@@ -701,7 +701,7 @@
     "input": "[shincaps] Shiotaiou no Satou-san ga Ore ni Dake Amai - 09 (AT-X 1440x1080 MPEG2 AAC).ts",
     "expect": {
       "kind": "anime",
-      "title": "Shiotaiou no Satou-san ga Ore ni",
+      "title": "Shiotaiou no Satou-san ga Ore ni Dake Amai",
       "altTitles": [],
       "episodes": {
         "start": 9.0,
@@ -719,7 +719,7 @@
     "input": "[shincaps] TANK CHAIR - 09 (AT-X 1440x1080 MPEG2 AAC).ts",
     "expect": {
       "kind": "anime",
-      "title": "",
+      "title": "TANK CHAIR",
       "altTitles": [],
       "episodes": {
         "start": 9.0,
@@ -861,7 +861,7 @@
     "input": "[AsukaRaws] Tensei Goblin dakedo Shitsumon Aru - 09 (WEB-DL 1280x720 x264 AAC)",
     "expect": {
       "kind": "anime",
-      "title": "Tensei Goblin dakedo Shitsumon",
+      "title": "Tensei Goblin dakedo Shitsumon Aru",
       "altTitles": [],
       "episodes": {
         "start": 9.0,
@@ -1160,7 +1160,7 @@
     "input": "[NanakoRaws] Shuiro no Kamen - 08 (CTV TV 1080p HEVC AAC)",
     "expect": {
       "kind": "anime",
-      "title": "Shuiro no",
+      "title": "Shuiro no Kamen",
       "altTitles": [],
       "episodes": {
         "start": 8.0,
@@ -1197,7 +1197,7 @@
     "input": "名探偵コナン R172「不思議な少年（デジタルリマスター）」(1080p TVer Web-DL) [Lord Karasuma] / Detective Conan R172 The Mysterious Boy",
     "expect": {
       "kind": "anime",
-      "title": "Detective Conan R172 The Mysterious",
+      "title": "Detective Conan R172 The Mysterious Boy",
       "altTitles": [
         "名探偵コナン R172「不思議な少年（デジタルリマスター）」(1080p TVer Web-DL)",
         "Lord Karasuma"
@@ -1229,7 +1229,7 @@
     "input": "[NanakoRaws] Onegai AiPri - 35 (TVA TV 1080p HEVC AAC)",
     "expect": {
       "kind": "anime",
-      "title": "",
+      "title": "Onegai AiPri",
       "altTitles": [],
       "episodes": {
         "start": 35.0,
@@ -1270,7 +1270,7 @@
     "input": "[NanakoRaws] Marronnier Oukoku no Shichinin no Kishi - 09 (NHK-E TV 1080p HEVC AAC)",
     "expect": {
       "kind": "anime",
-      "title": "Marronnier Oukoku no Shichinin no",
+      "title": "Marronnier Oukoku no Shichinin no Kishi",
       "altTitles": [],
       "episodes": {
         "start": 9.0,
@@ -1389,7 +1389,7 @@
     "input": "[NanakoRaws] Diamond no Ace S4 - 21 (TVA TV 1080p HEVC AAC)",
     "expect": {
       "kind": "anime",
-      "title": "Diamond no",
+      "title": "Diamond no Ace",
       "altTitles": [],
       "season": 4,
       "episodes": {
@@ -1449,7 +1449,7 @@
     "input": "[NanakoRaws] Ao no Hako S2 - 08 (CBC TV 1080p HEVC AAC)",
     "expect": {
       "kind": "anime",
-      "title": "Ao no",
+      "title": "Ao no Hako",
       "altTitles": [],
       "season": 2,
       "episodes": {
@@ -1571,7 +1571,7 @@
     "input": "[NanakoRaws] Dragon Ball Super Beerus - 08 (THK TV 1080p HEVC AAC)",
     "expect": {
       "kind": "anime",
-      "title": "",
+      "title": "Dragon Ball Super Beerus",
       "altTitles": [],
       "episodes": {
         "start": 8.0,
@@ -1675,7 +1675,7 @@
     "input": "[NanakoRaws] Black Clover S2 - 09 (TVA TV 1080p HEVC AAC)",
     "expect": {
       "kind": "anime",
-      "title": "",
+      "title": "Black Clover",
       "altTitles": [],
       "season": 2,
       "episodes": {
@@ -1732,7 +1732,7 @@
     "input": "[NanakoRaws] Ao Ashi S2 - 09 (NHK-E TV 1080p HEVC AAC)",
     "expect": {
       "kind": "anime",
-      "title": "",
+      "title": "Ao Ashi",
       "altTitles": [],
       "season": 2,
       "episodes": {
@@ -1987,7 +1987,7 @@
     "input": "[AsukaRaws] Ao no Hako S2 - 08 (33) (WEB-DL 1280x720 x264 AAC)",
     "expect": {
       "kind": "anime",
-      "title": "Ao no",
+      "title": "Ao no Hako",
       "altTitles": [],
       "season": 2,
       "episodes": {
@@ -2009,7 +2009,7 @@
     "input": "[Shiniori-Raws] Hangyakusei Million Arthur (BD 1280x720 x265 10bit AAC)",
     "expect": {
       "kind": "anime",
-      "title": "Hangyakusei Million",
+      "title": "Hangyakusei Million Arthur",
       "altTitles": [],
       "isBatch": false,
       "resolution": "720p",
@@ -2063,7 +2063,7 @@
     "input": "[Shiniori-Raws] Hangyakusei Million Arthur (BD 1920x1080 x265 10bit FLAC)",
     "expect": {
       "kind": "anime",
-      "title": "Hangyakusei Million",
+      "title": "Hangyakusei Million Arthur",
       "altTitles": [],
       "isBatch": false,
       "resolution": "1080p",
@@ -2121,7 +2121,7 @@
     "input": "[Shiniori-Raws] Kaoru Hana wa Rin to Saku (BD 1280x720 x265 10bit AAC)",
     "expect": {
       "kind": "anime",
-      "title": "Kaoru Hana wa Rin to",
+      "title": "Kaoru Hana wa Rin to Saku",
       "altTitles": [],
       "isBatch": false,
       "resolution": "720p",
@@ -2178,7 +2178,7 @@
     "input": "[Shiniori-Raws] Kaoru Hana wa Rin to Saku (BD 1920x1080 x265 10bit FLAC)",
     "expect": {
       "kind": "anime",
-      "title": "Kaoru Hana wa Rin to",
+      "title": "Kaoru Hana wa Rin to Saku",
       "altTitles": [],
       "isBatch": false,
       "resolution": "1080p",
@@ -2269,7 +2269,7 @@
     "input": "[ToonsHub] Marronnier Oukoku no Shichinin no Kishi S01E09 1080p NHK WEB-DL AAC2.0 H.264 (The Seven Knights of the Marronnier Kingdom)",
     "expect": {
       "kind": "anime",
-      "title": "Marronnier Oukoku no Shichinin no",
+      "title": "Marronnier Oukoku no Shichinin no Kishi",
       "altTitles": [
         "The Seven Knights of the Marronnier Kingdom"
       ],
@@ -2322,8 +2322,10 @@
     "input": "[ToonsHub] Little Mouses Red Vest S01E22 1080p AMZN WEB-DL DDP2.0 H.264 (Nezumi-kun no Chokki)",
     "expect": {
       "kind": "anime",
-      "title": "Nezumi-kun no Chokki",
-      "altTitles": [],
+      "title": "Little Mouses Red Vest",
+      "altTitles": [
+        "Nezumi-kun no Chokki"
+      ],
       "season": 1,
       "episodes": {
         "start": 22.0,
@@ -2342,7 +2344,7 @@
     "input": "YAWARA S01 1080p AMZN WEB-DL DDP2.0 H.264-Emmid",
     "expect": {
       "kind": "anime",
-      "title": "",
+      "title": "YAWARA",
       "altTitles": [],
       "season": 1,
       "isBatch": true,
@@ -2446,8 +2448,10 @@
     "input": "[ToonsHub] Kanata Kara S01E09 1080p AMZN WEB-DL DDP2.0 H.264 (From Far Away)",
     "expect": {
       "kind": "anime",
-      "title": "From Far Away",
-      "altTitles": [],
+      "title": "Kanata Kara",
+      "altTitles": [
+        "From Far Away"
+      ],
       "season": 1,
       "episodes": {
         "start": 9.0,
@@ -2505,8 +2509,10 @@
     "input": "[ToonsHub] Dragon Ball Super Beerus S01E08 1080p AMZN WEB-DL DDP2.0 H.264 (Japanese Sub)",
     "expect": {
       "kind": "anime",
-      "title": "Japanese Sub",
-      "altTitles": [],
+      "title": "Dragon Ball Super Beerus",
+      "altTitles": [
+        "Japanese Sub"
+      ],
       "season": 1,
       "episodes": {
         "start": 8.0,
@@ -2621,7 +2627,7 @@
     "input": "[ToonsHub] Oji-san wa Kawaii Mono ga Osuki S01E09 1080p TVER WEB-DL AAC2.0 H.264 (Uncle&#039;s Obsession with Cute Things)",
     "expect": {
       "kind": "anime",
-      "title": "Oji-san wa Kawaii Mono ga",
+      "title": "Oji-san wa Kawaii Mono ga Osuki",
       "altTitles": [
         "Uncle's Obsession with Cute Things"
       ],
@@ -2660,7 +2666,7 @@
     "input": "[NanakoRaws] Kyouran Reijou Nia Liston - 08 (AT-X TV 1080p HEVC AAC)",
     "expect": {
       "kind": "anime",
-      "title": "Kyouran",
+      "title": "Kyouran Reijou Nia Liston",
       "altTitles": [],
       "episodes": {
         "start": 8.0,
@@ -2736,7 +2742,7 @@
     "input": "[ReinForce] Dogul Wang (BDRip 1920x1080 x264 FLAC)",
     "expect": {
       "kind": "anime",
-      "title": "",
+      "title": "Dogul Wang",
       "altTitles": [],
       "isBatch": false,
       "resolution": "1080p",
@@ -2926,7 +2932,7 @@
     "input": "[ReinForce] Boku no Kokoro no Yabai Yatsu (BDRip 1920x1080 x264 FLAC)",
     "expect": {
       "kind": "anime",
-      "title": "Boku no Kokoro no",
+      "title": "Boku no Kokoro no Yabai Yatsu",
       "altTitles": [],
       "isBatch": false,
       "resolution": "1080p",
@@ -2941,7 +2947,7 @@
     "input": "[ToonsHub] Onegai AiPri S01E35 1080p AMZN WEB-DL DDP2.0 H.264",
     "expect": {
       "kind": "anime",
-      "title": "",
+      "title": "Onegai AiPri",
       "altTitles": [],
       "season": 1,
       "episodes": {
@@ -2984,7 +2990,7 @@
     "input": "[AsukaRaws] Toaru Anbu no Item - 08 (WEB-DL 1280x720 x264 AAC)",
     "expect": {
       "kind": "anime",
-      "title": "Toaru Anbu no",
+      "title": "Toaru Anbu no Item",
       "altTitles": [],
       "episodes": {
         "start": 8.0,
@@ -3003,7 +3009,7 @@
     "input": "[ToonsHub] Yuruyuru Zukan S01E09 1080p AMZN WEB-DL DDP2.0 H.264 (yuruyuru zukan: The Lo-fi creatures Guide)",
     "expect": {
       "kind": "anime",
-      "title": "Yuruyuru",
+      "title": "Yuruyuru Zukan",
       "altTitles": [
         "yuruyuru zukan: The Lo-fi creatures Guide"
       ],
@@ -3025,9 +3031,10 @@
     "input": "[7³ACG] MF Ghost 3／MFゴースト 3rd Season [BDRip 1080p x265 OPUS]",
     "expect": {
       "kind": "anime",
-      "title": "MF Ghost 3／MFゴースト 3rd",
+      "title": "MF Ghost 3／MFゴースト",
       "altTitles": [],
-      "isBatch": false,
+      "season": 3,
+      "isBatch": true,
       "resolution": "1080p",
       "videoCodec": "HEVC",
       "source": "BD",
@@ -3082,9 +3089,10 @@
     "input": "[7³ACG & ktnbytes] MF Ghost 3／MFゴースト 3rd Season [BDRip 1080p AV1 OPUS]",
     "expect": {
       "kind": "anime",
-      "title": "MF Ghost 3／MFゴースト 3rd",
+      "title": "MF Ghost 3／MFゴースト",
       "altTitles": [],
-      "isBatch": false,
+      "season": 3,
+      "isBatch": true,
       "resolution": "1080p",
       "videoCodec": "AV1",
       "source": "BD",
@@ -3115,7 +3123,7 @@
     "input": "[AsukaRaws] Kashita Maryoku wa Revo Barai - 09 (WEB-DL 1280x720 x264 AAC)",
     "expect": {
       "kind": "anime",
-      "title": "Kashita Maryoku wa",
+      "title": "Kashita Maryoku wa Revo Barai",
       "altTitles": [],
       "episodes": {
         "start": 9.0,
@@ -3261,7 +3269,7 @@
     "input": "[ToonsHub] Duel Masters LOST S04E04 1080p AMZN WEB-DL DDP2.0 H.264 (Duel Masters LOST: Danzai no Shonen)",
     "expect": {
       "kind": "anime",
-      "title": "Duel Masters",
+      "title": "Duel Masters LOST",
       "altTitles": [
         "Duel Masters LOST: Danzai no Shonen"
       ],
@@ -3394,7 +3402,7 @@
     "input": "[ToonsHub] Vertex Force S01E09 1080p AMZN WEB-DL DDP2.0 H.264",
     "expect": {
       "kind": "anime",
-      "title": "",
+      "title": "Vertex Force",
       "altTitles": [],
       "season": 1,
       "episodes": {
@@ -3752,7 +3760,7 @@
     "input": "[NanakoRaws] Tougen Anki S2 - 09 (CTV TV 1080p HEVC AAC)",
     "expect": {
       "kind": "anime",
-      "title": "",
+      "title": "Tougen Anki",
       "altTitles": [],
       "season": 2,
       "episodes": {
@@ -3853,7 +3861,7 @@
     "input": "[NanakoRaws] Shiotaiou no Satou-san ga Ore ni dake Amai - 08 (AT-X TV 1080p HEVC AAC)",
     "expect": {
       "kind": "anime",
-      "title": "Shiotaiou no Satou-san ga Ore ni dake",
+      "title": "Shiotaiou no Satou-san ga Ore ni dake Amai",
       "altTitles": [],
       "episodes": {
         "start": 8.0,
@@ -3871,7 +3879,7 @@
     "input": "[NanakoRaws] One Piece - 998 (BS8 TV 1080p HEVC AAC)",
     "expect": {
       "kind": "anime",
-      "title": "",
+      "title": "One Piece",
       "altTitles": [],
       "episodes": {
         "start": 998.0,
@@ -4061,7 +4069,7 @@
     "input": "[NanakoRaws] Chitose-kun wa Ramune Bin no Naka S2 - 20 (AT-X TV 1080p HEVC AAC)",
     "expect": {
       "kind": "anime",
-      "title": "Chitose-kun wa Ramune Bin no",
+      "title": "Chitose-kun wa Ramune Bin no Naka",
       "altTitles": [],
       "season": 2,
       "episodes": {
@@ -4128,7 +4136,7 @@
     "input": "[BDMV] Tomb Raider King",
     "expect": {
       "kind": "anime",
-      "title": "",
+      "title": "Tomb Raider King",
       "altTitles": [],
       "isBatch": false,
       "group": "BDMV",
@@ -4269,7 +4277,7 @@
     "input": "Aikatsu! Encore - 008 (TVer 1920x1080 AVC AAC)",
     "expect": {
       "kind": "anime",
-      "title": "Aikatsu!",
+      "title": "Aikatsu! Encore",
       "altTitles": [],
       "episodes": {
         "start": 8.0,
@@ -4309,7 +4317,7 @@
     "input": "[ToonsHub] Sora wa Akai Kawa no Hotori S01E21 1080p AMZN WEB-DL DDP2.0 H.264 (Red River)",
     "expect": {
       "kind": "anime",
-      "title": "Sora wa Akai Kawa no",
+      "title": "Sora wa Akai Kawa no Hotori",
       "altTitles": [
         "Red River"
       ],
@@ -4372,7 +4380,7 @@
     "input": "[AsukaRaws] Chitose-kun wa Ramune Bin no Naka - 20 (WEB-DL 1280x720 x264 AAC)",
     "expect": {
       "kind": "anime",
-      "title": "Chitose-kun wa Ramune Bin no",
+      "title": "Chitose-kun wa Ramune Bin no Naka",
       "altTitles": [],
       "episodes": {
         "start": 20.0,
@@ -4391,7 +4399,7 @@
     "input": "[ToonsHub] Welsh and Shedar S01E09 1080p AMZN WEB-DL DDP2.0 H.264 (Welsh & Shedar)",
     "expect": {
       "kind": "anime",
-      "title": "Welsh and",
+      "title": "Welsh and Shedar",
       "altTitles": [
         "Welsh & Shedar"
       ],
@@ -4436,7 +4444,7 @@
     "input": "[AsukaRaws] Kyouran Reijou Nia Liston - 08 (WEB-DL 1280x720 x264 AAC)",
     "expect": {
       "kind": "anime",
-      "title": "Kyouran",
+      "title": "Kyouran Reijou Nia Liston",
       "altTitles": [],
       "episodes": {
         "start": 8.0,
@@ -4496,7 +4504,7 @@
     "input": "[AsukaRaws] Tensei Goblin dakedo Shitsumon Aru - 08 (WEB-DL 1280x720 x264 AAC)",
     "expect": {
       "kind": "anime",
-      "title": "Tensei Goblin dakedo Shitsumon",
+      "title": "Tensei Goblin dakedo Shitsumon Aru",
       "altTitles": [],
       "episodes": {
         "start": 8.0,
@@ -4639,7 +4647,7 @@
     "input": "[Hunter_OVA] Hunter X Hunter (1999) Pilot (Raw Capture)",
     "expect": {
       "kind": "anime",
-      "title": "Hunter X Hunter (1999)",
+      "title": "Hunter X Hunter (1999) Pilot",
       "altTitles": [
         "Raw Capture"
       ],
@@ -4798,7 +4806,7 @@
     "input": "[NanakoRaws] Shuiro no Kamen - 07 (CTV TV 1080p HEVC AAC)",
     "expect": {
       "kind": "anime",
-      "title": "Shuiro no",
+      "title": "Shuiro no Kamen",
       "altTitles": [],
       "episodes": {
         "start": 7.0,
@@ -4919,7 +4927,7 @@
     "input": "[NanakoRaws] Marronnier Oukoku no Shichinin no Kishi - 08 (NHK-E TV 1080p HEVC AAC)",
     "expect": {
       "kind": "anime",
-      "title": "Marronnier Oukoku no Shichinin no",
+      "title": "Marronnier Oukoku no Shichinin no Kishi",
       "altTitles": [],
       "episodes": {
         "start": 8.0,
@@ -4937,7 +4945,7 @@
     "input": "[Rododendron] Mousou Dairinin - Paranoia Agent Extras (BD 720p)",
     "expect": {
       "kind": "anime",
-      "title": "Mousou Dairinin - Paranoia",
+      "title": "Mousou Dairinin - Paranoia Agent Extras",
       "altTitles": [],
       "isBatch": false,
       "resolution": "720p",
@@ -5035,7 +5043,7 @@
     "input": "[NanakoRaws] Diamond no Ace S4 - 20 (TVA TV 1080p HEVC AAC)",
     "expect": {
       "kind": "anime",
-      "title": "Diamond no",
+      "title": "Diamond no Ace",
       "altTitles": [],
       "season": 4,
       "episodes": {
@@ -5054,7 +5062,7 @@
     "input": "[ToonsHub] Fairies Albums S03E08 1080p AMZN WEB-DL DDP2.0 H.264 (Bai Yao Pu, Japanese Dub)",
     "expect": {
       "kind": "anime",
-      "title": "Fairies",
+      "title": "Fairies Albums",
       "altTitles": [
         "Bai Yao Pu, Japanese Dub"
       ],
@@ -5103,7 +5111,7 @@
     "input": "[NanakoRaws] Ao no Hako S2 - 07 (CBC TV 1080p HEVC AAC)",
     "expect": {
       "kind": "anime",
-      "title": "Ao no",
+      "title": "Ao no Hako",
       "altTitles": [],
       "season": 2,
       "episodes": {
@@ -5360,7 +5368,7 @@
     "input": "[NanakoRaws] Vertex Force - 08 (AT-X TV 1080p HEVC AAC)",
     "expect": {
       "kind": "anime",
-      "title": "",
+      "title": "Vertex Force",
       "altTitles": [],
       "episodes": {
         "start": 8.0,
@@ -5478,7 +5486,7 @@
     "input": "[NanakoRaws] Tank Chair - 08 (AT-X TV 1080p HEVC AAC)",
     "expect": {
       "kind": "anime",
-      "title": "",
+      "title": "Tank Chair",
       "altTitles": [],
       "episodes": {
         "start": 8.0,
@@ -5516,7 +5524,7 @@
     "input": "[AsukaRaws] Ao no Hako S2 - 07 (32) (WEB-DL 1280x720 x264 AAC)",
     "expect": {
       "kind": "anime",
-      "title": "Ao no",
+      "title": "Ao no Hako",
       "altTitles": [],
       "season": 2,
       "episodes": {
@@ -5598,7 +5606,7 @@
     "input": "[NanakoRaws] Mizuiro Jidai - 24 (AT-X TV 1080p HEVC AAC)",
     "expect": {
       "kind": "anime",
-      "title": "Mizuiro",
+      "title": "Mizuiro Jidai",
       "altTitles": [],
       "episodes": {
         "start": 24.0,
@@ -5659,7 +5667,7 @@
     "input": "[NanakoRaws] Mizuiro Jidai - 23 (AT-X TV 1080p HEVC AAC)",
     "expect": {
       "kind": "anime",
-      "title": "Mizuiro",
+      "title": "Mizuiro Jidai",
       "altTitles": [],
       "episodes": {
         "start": 23.0,
@@ -5746,7 +5754,7 @@
     "input": "[PMR] [BDMV][Mushoku Tensei Jobless Reincarnation Season 3[Vol.1][JPN] | Mushoku Tensei III: Isekai Ittara Honki Dasu",
     "expect": {
       "kind": "anime",
-      "title": "| Mushoku Tensei III:",
+      "title": "| Mushoku Tensei III: Isekai Ittara Honki Dasu",
       "altTitles": [
         "BDMV",
         "Mushoku Tensei Jobless Reincarnation Season 3[Vol.1"
@@ -6074,7 +6082,7 @@
     "input": "[NanakoRaws] Shiotaiou no Satou-san ga Ore ni dake Amai - 07 (AT-X TV 1080p HEVC AAC)",
     "expect": {
       "kind": "anime",
-      "title": "Shiotaiou no Satou-san ga Ore ni dake",
+      "title": "Shiotaiou no Satou-san ga Ore ni dake Amai",
       "altTitles": [],
       "episodes": {
         "start": 7.0,
@@ -6205,7 +6213,7 @@
     "input": "[NanakoRaws] Kyouran Reijou Nia Liston - 07 (AT-X TV 1080p HEVC AAC)",
     "expect": {
       "kind": "anime",
-      "title": "Kyouran",
+      "title": "Kyouran Reijou Nia Liston",
       "altTitles": [],
       "episodes": {
         "start": 7.0,
@@ -6223,7 +6231,7 @@
     "input": "Hametsu no Mars (2005) - OVA + Extras [R2JP DVD-Remux ENG] | 破滅のマルス / Mars of Destruction",
     "expect": {
       "kind": "anime",
-      "title": "Hametsu no Mars (2005) - OVA +",
+      "title": "Hametsu no Mars (2005) - OVA + Extras",
       "altTitles": [
         "Mars of Destruction",
         "破滅のマルス",
@@ -6485,7 +6493,7 @@
     "input": "[NanakoRaws] Chitose-kun wa Ramune Bin no Naka S2 - 19 (AT-X TV 1080p HEVC AAC)",
     "expect": {
       "kind": "anime",
-      "title": "Chitose-kun wa Ramune Bin no",
+      "title": "Chitose-kun wa Ramune Bin no Naka",
       "altTitles": [],
       "season": 2,
       "episodes": {
@@ -6527,8 +6535,10 @@
     "input": "[ToonsHub] Little Mouses Red Vest S01E21 1080p AMZN WEB-DL DDP2.0 H.264 (Nezumi-kun no Chokki)",
     "expect": {
       "kind": "anime",
-      "title": "Nezumi-kun no Chokki",
-      "altTitles": [],
+      "title": "Little Mouses Red Vest",
+      "altTitles": [
+        "Nezumi-kun no Chokki"
+      ],
       "season": 1,
       "episodes": {
         "start": 21.0,
@@ -6601,7 +6611,7 @@
     "input": "[AsukaRaws] Toaru Anbu no Item - 07 (WEB-DL 1280x720 x264 AAC)",
     "expect": {
       "kind": "anime",
-      "title": "Toaru Anbu no",
+      "title": "Toaru Anbu no Item",
       "altTitles": [],
       "episodes": {
         "start": 7.0,
@@ -6747,7 +6757,7 @@
     "input": "[AI-Raws] ドラゴンボール Dragon Ball (1986)",
     "expect": {
       "kind": "anime",
-      "title": "ドラゴンボール",
+      "title": "ドラゴンボール Dragon Ball",
       "altTitles": [],
       "isBatch": false,
       "group": "AI-Raws",
@@ -6910,7 +6920,9 @@
       "source": "BD",
       "audio": "AAC",
       "group": "Shiniori-Raws",
-      "extras": []
+      "extras": [
+        "Movie"
+      ]
     }
   },
   {
@@ -6939,7 +6951,9 @@
       "source": "BD",
       "audio": "FLAC",
       "group": "Shiniori-Raws",
-      "extras": []
+      "extras": [
+        "Movie"
+      ]
     }
   },
   {
@@ -6969,7 +6983,7 @@
     "input": "[Shiniori-Raws] Zombie ni Naru made ni Shitai 100 no Koto (USBD 1280x720 x265 10bit AAC)",
     "expect": {
       "kind": "anime",
-      "title": "Zombie ni Naru made ni Shitai 100 no",
+      "title": "Zombie ni Naru made ni Shitai 100 no Koto",
       "altTitles": [],
       "isBatch": false,
       "resolution": "720p",
@@ -7006,7 +7020,7 @@
     "input": "[Shiniori-Raws] Zombie ni Naru made ni Shitai 100 no Koto (USBD 1920x1080 x265 10bit FLAC)",
     "expect": {
       "kind": "anime",
-      "title": "Zombie ni Naru made ni Shitai 100 no",
+      "title": "Zombie ni Naru made ni Shitai 100 no Koto",
       "altTitles": [],
       "isBatch": false,
       "resolution": "1080p",

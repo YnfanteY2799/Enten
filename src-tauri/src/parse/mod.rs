@@ -88,15 +88,23 @@ pub fn parse(title: &str, mode: Mode) -> ParsedRelease {
     let mut version = None;
 
     let group_leading = take_leading_group(&mut work);
+    // The bracket that closes the name: `… Kira [SEV]` names the group there when none leads.
+    let mut end_bracket: Option<String> = None;
+    let mut peeled = false;
 
     // Peel brackets/parens before `|` so RHS tags (`v01-03 (group)`) stay attached to the string.
     loop {
         let len_before = work.len();
         if let Some(token) = take_trailing_bracket(&mut work) {
+            if !peeled {
+                end_bracket = Some(token.clone());
+            }
+            peeled = true;
             apply_manga_bracket_or_token(&token, mode, &mut tags);
             continue;
         }
         if let Some(token) = take_trailing_paren(&mut work) {
+            peeled = true;
             if mode == Mode::Manga
                 && tags.group.is_none()
                 && looks_like_group_name(&token)
@@ -128,6 +136,9 @@ pub fn parse(title: &str, mode: Mode) -> ParsedRelease {
             if group.is_none() {
                 group = take_trailing_scene_group(&mut work, &mut tags);
             }
+            if group.is_none() {
+                group = end_bracket.and_then(|token| take_end_bracket_group(&token, &mut tags));
+            }
             if let Some(ep) = take_anime_episode(&mut work, &mut tags) {
                 episodes = Some(NumRange::single(ep.number));
                 if let Some(v) = ep.version {
@@ -156,6 +167,13 @@ pub fn parse(title: &str, mode: Mode) -> ParsedRelease {
             }
             strip_trailing_media_words(&mut work, &mut tags);
             strip_episode_tail_words(&mut work, &mut tags);
+            // `Show S02 COMPLETE 1080p`: the season only ends the name once the tags after it are gone.
+            if tags.season.is_none()
+                && let Some(season) = take_trailing_sxx(&mut work)
+            {
+                tags.season = Some(season);
+                tags.is_batch |= episodes.is_none();
+            }
         }
         Mode::Manga => {
             if let Some(range) = take_japanese_volume(&mut work) {
@@ -341,6 +359,45 @@ fn take_trailing_paren(work: &mut String) -> Option<String> {
         }
     }
     None
+}
+
+/// Words seen in a closing bracket that are not a group: `[Uncensored]`, `[END]`.
+const NOT_GROUPS: [&str; 18] = [
+    "uncensored",
+    "censored",
+    "uncut",
+    "remastered",
+    "remux",
+    "dub",
+    "dubbed",
+    "sub",
+    "subbed",
+    "raw",
+    "end",
+    "fin",
+    "final",
+    "ova",
+    "oad",
+    "ona",
+    "movie",
+    "special",
+];
+
+/// The closing bracket as the group, when it was set aside as an unknown word and looks like a name.
+fn take_end_bracket_group(token: &str, tags: &mut TagBag) -> Option<String> {
+    let t = token.trim();
+    let named = (2..=16).contains(&t.len())
+        && t.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+        && t.chars().next().is_some_and(|c| c.is_ascii_alphanumeric())
+        && t.chars().any(|c| c.is_ascii_uppercase())
+        && !NOT_GROUPS.contains(&t.to_ascii_lowercase().as_str())
+        && looks_like_group_name(t);
+    if !named {
+        return None;
+    }
+    let at = tags.extras.iter().rposition(|extra| extra == t)?;
+    Some(tags.extras.remove(at))
 }
 
 fn take_trailing_group_name(work: &mut String) -> Option<String> {
@@ -1419,7 +1476,13 @@ fn split_alt_titles(work: &str) -> (String, Vec<String>) {
 }
 
 /// Scene-style tails: `1080p CR WEB-DL AAC2.0 H.264-VARYG`.
+/// Peels release tags off the end of the title: `1080p BDRip x265 FLAC 2.0`.
+///
+/// Trap: a short capitalised word (`AMZN`, `NF`, but also `Lock`, `Piece`) only goes when real tags stand next to it.
+/// Alone it is part of the title: `Blue Lock` stays `Blue Lock`.
 fn strip_trailing_media_words(work: &mut String, tags: &mut TagBag) {
+    let mut took_tag = false;
+    let mut took_uploader = false;
     loop {
         let trimmed = work.trim_end();
         if trimmed.is_empty() {
@@ -1427,21 +1490,41 @@ fn strip_trailing_media_words(work: &mut String, tags: &mut TagBag) {
             return;
         }
         let Some((head, last)) = trimmed.rsplit_once(|c: char| c.is_whitespace()) else {
-            if absorb_media_word(trimmed, tags) {
+            if absorb_tag_word(trimmed, tags) || (took_tag && is_site_word(trimmed)) {
                 *work = String::new();
             }
             return;
         };
+        let head = head.trim_end();
         // Split `H.264-VARYG` into codec + keep `-VARYG` glued for the group pass.
         if let Some((left, right)) = last.rsplit_once('-')
             && looks_like_scene_group(right)
-            && absorb_media_word(left, tags)
+            && absorb_tag_word(left, tags)
         {
-            *work = format!("{} -{}", head.trim_end(), right);
+            *work = format!("{head} -{right}");
+            took_tag = true;
             continue;
         }
-        if absorb_media_word(last, tags) {
-            *work = head.trim_end().to_owned();
+        if absorb_tag_word(last, tags) {
+            *work = head.to_owned();
+            took_tag = true;
+            continue;
+        }
+        let tags_before = tag_run(head);
+        // `FLAC 2.0`: the channel layout belongs to the audio before it.
+        if is_channel_layout(last) && tags_before > 0 {
+            *work = head.to_owned();
+            continue;
+        }
+        if (took_tag || tags_before > 0) && is_site_word(last) {
+            *work = head.to_owned();
+            continue;
+        }
+        // `… x265 FLAC Vyndros`: one name after a run of tags is who made it, not the title.
+        if !took_tag && !took_uploader && tags_before >= 2 && is_uploader_word(last) {
+            tags.extras.push(last.to_owned());
+            *work = head.to_owned();
+            took_uploader = true;
             continue;
         }
         break;
@@ -1449,7 +1532,31 @@ fn strip_trailing_media_words(work: &mut String, tags: &mut TagBag) {
     *work = work.trim().to_owned();
 }
 
-fn absorb_media_word(word: &str, tags: &mut TagBag) -> bool {
+/// How many words at the end of `text` are release tags.
+fn tag_run(text: &str) -> usize {
+    text.split_whitespace()
+        .rev()
+        .take_while(|w| is_channel_layout(w) || absorb_tag_word(w, &mut TagBag::default()))
+        .count()
+}
+
+/// `2.0`, `5.1`, `7.1`.
+fn is_channel_layout(word: &str) -> bool {
+    let b = word.as_bytes();
+    b.len() == 3 && (b'1'..=b'9').contains(&b[0]) && b[1] == b'.' && b[2].is_ascii_digit()
+}
+
+/// A plain name: letters, maybe a hyphen, no digits.
+fn is_uploader_word(word: &str) -> bool {
+    let w = word.trim();
+    (2..=16).contains(&w.len())
+        && w.chars().all(|c| c.is_ascii_alphabetic() || c == '-')
+        && w.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+        && !is_media_tag(w)
+}
+
+/// A word that can only be a release tag: resolution, codec, source, audio, subtitles, bit depth.
+fn absorb_tag_word(word: &str, tags: &mut TagBag) -> bool {
     let w = word.trim();
     if w.is_empty() {
         return false;
@@ -1478,17 +1585,18 @@ fn absorb_media_word(word: &str, tags: &mut TagBag) -> bool {
         tags.subs_lang = Some(w.to_owned());
         return true;
     }
-    if matches!(
+    matches!(
         lower.as_str(),
-        "multi"
-            | "10bit"
-            | "8bit"
-            | "10-bit"
-            | "8-bit"
-            | "ddp2.0"
-            | "aac2.0"
-            | "cr"
-            | "adn"
+        "multi" | "10bit" | "8bit" | "10-bit" | "8-bit" | "ddp2.0" | "aac2.0" | "tv"
+    ) || matches!(stem, "aac" | "ddp" | "opus" | "flac" | "eac3" | "multi")
+}
+
+/// Streaming sites and short all-letter tags (`CR`, `AMZN`, `NF`). Title words look the same, so these need tags beside them.
+fn is_site_word(word: &str) -> bool {
+    let lower = word.trim().to_ascii_lowercase();
+    matches!(
+        lower.as_str(),
+        "cr" | "adn"
             | "hidive"
             | "bilibili"
             | "iq"
@@ -1510,12 +1618,12 @@ fn absorb_media_word(word: &str, tags: &mut TagBag) -> bool {
             | "wowow"
             | "sg"
             | "sg.web"
-    ) || matches!(stem, "aac" | "ddp" | "opus" | "flac" | "eac3" | "multi")
-    {
-        return true;
-    }
-    // Unknown short ALLCAPS scene/site tags (`AMZN`, `NF`) — strip without storing.
-    is_scene_site_tag(w)
+    ) || is_scene_site_tag(word)
+}
+
+/// Any release tag, the site words included. For checks where a lone word is enough.
+fn absorb_media_word(word: &str, tags: &mut TagBag) -> bool {
+    absorb_tag_word(word, tags) || is_site_word(word)
 }
 
 fn is_scene_site_tag(w: &str) -> bool {
@@ -1689,6 +1797,56 @@ mod tests {
         assert_eq!(p.video_codec.as_deref(), Some("HEVC"));
         // Episode span is only set when the filename has a range ("when known").
         assert!(p.episodes.is_none());
+    }
+
+    #[test]
+    fn uploader_word_and_end_bracket_group() {
+        let p = parse(
+            "Grand Blue S02 [2025] COMPLETE 1080p BDRip x265 FLAC 2.0 Kira [SEV]",
+            Mode::Anime,
+        );
+        assert_eq!(p.title, "Grand Blue");
+        assert_eq!(p.group.as_deref(), Some("SEV"));
+        assert_eq!(p.season, Some(2));
+        assert!(p.is_batch);
+        assert_eq!(p.resolution.as_deref(), Some("1080p"));
+        assert_eq!(p.source.as_deref(), Some("BD"));
+        assert_eq!(p.video_codec.as_deref(), Some("HEVC"));
+        assert_eq!(p.audio.as_deref(), Some("FLAC"));
+    }
+
+    #[test]
+    fn short_title_words_are_not_site_tags() {
+        assert_eq!(
+            parse("[Group] Blue Lock - 03 [1080p]", Mode::Anime).title,
+            "Blue Lock"
+        );
+        let p = parse(
+            "[NanakoRaws] One Piece - 998 (BS8 TV 1080p HEVC AAC)",
+            Mode::Anime,
+        );
+        assert_eq!(p.title, "One Piece");
+        let p = parse("Blue Lock S01 1080p AMZN WEB-DL DDP2.0 H.264", Mode::Anime);
+        assert_eq!(p.title, "Blue Lock");
+        assert_eq!(p.season, Some(1));
+    }
+
+    #[test]
+    fn a_long_uploader_name_after_tags_leaves_the_title() {
+        let p = parse(
+            "Grand Blue S02 COMPLETE 1080p BDRip x265 FLAC 2.0 Vyndros",
+            Mode::Anime,
+        );
+        assert_eq!(p.title, "Grand Blue");
+        assert!(p.extras.iter().any(|e| e == "Vyndros"));
+    }
+
+    #[test]
+    fn end_bracket_words_that_are_not_groups() {
+        let p = parse("Some Show S01 1080p WEB x264 [Uncensored]", Mode::Anime);
+        assert_eq!(p.group, None);
+        let p = parse("[Leading] Some Show - 01 [1080p] [SEV]", Mode::Anime);
+        assert_eq!(p.group.as_deref(), Some("Leading"));
     }
 
     #[test]
