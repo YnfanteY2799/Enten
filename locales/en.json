@@ -1216,7 +1216,7 @@
 	"search.answers.sum.doneAll": "{total, plural, one {{name} answered.} other {All # answered.}}",
 	"search.answers.sum.donePart": "{answered} of {total} answered. Nothing from {names}.",
 	"search.answers.sum.doneNone": "No source answered this time.",
-	"search.answers.sum.idleChecks": "{pct}% of the last {count, plural, one {# check} other {# checks}} got an answer.",
+	"search.answers.sum.idleChecks": "From the last {count, plural, one {# check} other {# checks}}. Search, and each source draws its line as it answers.",
 	"search.answers.fold": "{found, plural, one {# release} other {# releases}} folded into {rows, plural, one {# row} other {# rows}}.",
 	"home.eyebrow.anime": "Anime home",
 	"home.eyebrow.manga": "Manga home",

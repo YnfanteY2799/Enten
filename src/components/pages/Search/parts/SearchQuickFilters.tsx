@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { ArrowCounterClockwiseIcon, BookmarkSimpleIcon, ClosedCaptioningIcon, FunnelSimpleIcon, SpeakerHighIcon } from "@phosphor-icons/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
+import GetFromSwitch from "./GetFromSwitch.tsx";
 
 import { AUDIO_FILTERS, SUBS_FILTERS, type SearchFilters } from "@/api/Search/index.ts";
 import type { Source } from "@/api/Sources/index.ts";
@@ -113,7 +114,8 @@ function Divider(): ReactNode {
 }
 
 /**
- * The search filters, always in view (F176, D-76): quality, kind, trusted, a seeder floor, the group, audio and subtitles; then sort and the sources.
+ * The search filters, always in view (F176, D-76): quality, kind, trusted, a seeder floor, the group, audio and subtitles; then sort, where
+ * Get starts from (`.torrent` or magnet) and the sources.
  * Audio and subtitles also widen what Nyaa is asked (`sources/request.rs`), so a dub turns up even when the newest releases hold none.
  * Two rows in both states of the hero, with *Reset (n)* and *Save search* at the end.
  *
@@ -215,9 +217,10 @@ export default function SearchQuickFilters({
 					onChange={(subs): void => onChange({ ...filters, subs })}
 				/>
 			</fieldset>
-			{/* Two rows: what you want (quality, kind, languages), then how picky (trust, seeders, group), the order and the sources. */}
+			{/* Two rows: what you want (quality, kind, languages), then how picky (trust, seeders, group), the order, Get and the sources. */}
+			{/* The second row's parts wrap on their own (`contents`), so Reset and Save stay on the last line instead of taking one of their own. */}
 			<span aria-hidden className="basis-full" />
-			<div className="flex flex-wrap items-center gap-1.5">
+			<div className="contents">
 				<FilterChip
 					active={filters.trustedOnly === true}
 					onClick={(): void => onChange({ ...filters, trustedOnly: filters.trustedOnly === true ? null : true })}
@@ -252,6 +255,8 @@ export default function SearchQuickFilters({
 						<option value="date">{t("search.filters.sort.date")}</option>
 					</select>
 				</label>
+				<Divider />
+				<GetFromSwitch />
 				{enabled.length > 0 && (
 					<>
 						<Divider />

@@ -15,7 +15,7 @@ export type SegmentedOption<T extends string = string> = {
 	disabled?: boolean;
 };
 
-export type SegmentedSize = "sm" | "md";
+export type SegmentedSize = "xs" | "sm" | "md";
 
 export type SegmentedProps<T extends string = string> = {
 	options: Array<SegmentedOption<T>>;
@@ -28,13 +28,14 @@ export type SegmentedProps<T extends string = string> = {
 	disabled?: boolean;
 	name?: string;
 	className?: string;
-	/** `sm` matches the compact RC-13 chrome (32 px pills). @default `"sm"` */
+	/** `xs` is as tall as a filter chip (32 px in all); `sm` matches the compact RC-13 chrome (32 px pills). @default `"sm"` */
 	size?: SegmentedSize;
 };
 
 type ThumbBox = { x: number; y: number; width: number; height: number };
 
 const SIZE_CLASS: Record<SegmentedSize, { group: string; item: string }> = {
+	xs: { group: "p-[2px]", item: "h-[26px] px-3 text-[13px] leading-none" },
 	sm: { group: "p-[3px]", item: "h-8 px-3.5 text-[13px] leading-none" },
 	md: { group: "p-1", item: "h-10 px-[14px] text-[13px] leading-none tracking-[-0.01em]" },
 };

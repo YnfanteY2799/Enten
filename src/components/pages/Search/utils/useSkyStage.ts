@@ -6,7 +6,7 @@ export type SkyStage = {
 	height: number;
 	/** Where the text column ends. The print is quiet before it. */
 	quietTo: number;
-	/** Where the figures start. The open sky between the two is where the sun stands. */
+	/** Where something on the right starts (`[data-sky-aside]`), or the card's right edge. The open sky before it is where the sun stands. */
 	gapTo: number;
 	/** The water's surface: just over the filters (`[data-sky-water]`). */
 	horizon: number;
@@ -27,8 +27,8 @@ function sameStage(a: SkyStage | null, b: SkyStage): boolean {
 }
 
 /**
- * Measures the Search hero for its sky: the card, the text column (`anchorRef` sits in it), the figures (`[data-sky-aside]`) and the
- * filters (`[data-sky-water]`), whose top is the water's surface.
+ * Measures the Search hero for its sky: the card, the text column (`anchorRef` sits in it), anything on its right (`[data-sky-aside]`,
+ * optional) and the filters (`[data-sky-water]`), whose top is the water's surface.
  *
  * Why one read for all three: they move together when the hero folds after a search, and the sun must not drift off the gap mid-fold.
  * Trap: the page zooms in when it opens and no observer fires when a transform ends, so sizes come from layout and the zoom is divided out.

@@ -33,7 +33,7 @@ type SourceAnswersInput = {
 	items: ReadonlyArray<SearchHit>;
 };
 
-/** How the sources answer, read once on the page for the figures in the hero and the chart beside the page, so a test shows in both. */
+/** How the sources answer, read once on the page for the card beside it (the figures and the lanes). */
 export type SourceAnswersView = {
 	lanes: ReadonlyArray<AnswerLaneData>;
 	/** A search ran (its answers replace the usual times). */
@@ -94,7 +94,7 @@ export function useClock(running: boolean): number {
 
 /**
  * How each source answers a search: one lane per source (the usual time before a search, the answer during and after it, a test when one
- * ran later), with the figures and sentences the hero says about them.
+ * ran later), with the figures and sentences the card says about them.
  *
  * Why Test runs the health check: it is one light request to that source, and the answer lands in the same history the lanes read before a search.
  * Trap: a test older than the current search is ignored, so the lanes never mix a test with the answers of a later search.
@@ -204,8 +204,7 @@ export default function useSourceAnswers({ sources, health, answers, startedAt, 
 	}
 
 	function summary(): string {
-		if (!searched)
-			return answeredPct === null ? t("search.answers.sum.idleUnknown") : t("search.answers.sum.idleChecks", { pct: answeredPct, count: checkCount });
+		if (!searched) return answeredPct === null ? t("search.answers.sum.idleUnknown") : t("search.answers.sum.idleChecks", { count: checkCount });
 		if (searching) return t("search.answers.sum.asking", { answered: answered.length, total: lanes.length });
 		if (answered.length === 0) return t("search.answers.sum.doneNone");
 		const head =

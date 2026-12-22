@@ -1216,7 +1216,7 @@
 	"search.answers.sum.doneAll": "{total, plural, one {{name} respondió.} other {Respondieron las #.}}",
 	"search.answers.sum.donePart": "Respondieron {answered} de {total}. Nada de {names}.",
 	"search.answers.sum.doneNone": "Esta vez no respondió ninguna fuente.",
-	"search.answers.sum.idleChecks": "El {pct} % de {count, plural, one {la última comprobación} other {las últimas # comprobaciones}} tuvo respuesta.",
+	"search.answers.sum.idleChecks": "Según {count, plural, one {la última comprobación} other {las últimas # comprobaciones}}. Busca y cada fuente trazará su línea al responder.",
 	"search.answers.fold": "{found, plural, one {# resultado} other {# resultados}} se juntaron en {rows, plural, one {# fila} other {# filas}}.",
 	"home.eyebrow.anime": "Inicio anime",
 	"home.eyebrow.manga": "Inicio manga",

@@ -26,14 +26,15 @@ const MIN_GAP = 140;
 /** Space kept between the light's edge and the columns on either side, so it never touches text. */
 const LIGHT_CLEAR = 16;
 
-/** Where the sun or moon stands: in the open sky between the text and the figures, rising on its left and setting on its right. */
+/** Where the sun or moon stands: in the open sky right of the text, rising on its left and setting on its right. */
 function placeLight(sky: InkSky, stage: SkyStage): { x: number; y: number; radius: number } {
 	const fraction = sky.sun ?? sky.moon ?? 0.5;
 	const low = sky.phase === "dawn" || sky.phase === "dusk";
 	const radius = sky.sun === null ? 18 : low ? 30 : 22;
-	const open = stage.gapTo - stage.quietTo >= MIN_GAP;
-	const from = open ? stage.quietTo + radius + LIGHT_CLEAR : stage.width * 0.55;
-	const to = open ? stage.gapTo - radius - LIGHT_CLEAR : stage.width * 0.95;
+	// No room beside the field (a narrow window): the light keeps to the top right corner, over the field and beside the short live line.
+	if (stage.gapTo - stage.quietTo < MIN_GAP) return { x: stage.width - radius - LIGHT_CLEAR * 1.5, y: radius + LIGHT_CLEAR, radius };
+	const from = stage.quietTo + radius + LIGHT_CLEAR;
+	const to = stage.gapTo - radius - LIGHT_CLEAR;
 	return {
 		x: from + (to - from) * (0.1 + 0.8 * fraction),
 		y: stage.horizon * (0.8 - 0.42 * Math.sin(Math.PI * fraction)),

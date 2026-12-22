@@ -7,15 +7,12 @@ import { cn } from "@/utils/functions/helpers.ts";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import SearchQuickFilters from "./SearchQuickFilters.tsx";
 import useSkyStage from "../utils/useSkyStage.ts";
-import AnswerStats from "./AnswerStats.tsx";
-import GetFromSwitch from "./GetFromSwitch.tsx";
 import SearchField from "./SearchField.tsx";
 import SearchSky from "./SearchSky.tsx";
 import Fold from "./Fold.tsx";
 
 import type { SearchFilters, SearchHit, SourceAnswer } from "@/api/Search/index.ts";
 import type { InkSky } from "@/components/ui/cards/ink/utils/types.ts";
-import type { SourceAnswersView } from "../utils/useSourceAnswers.ts";
 import type { Source } from "@/api/Sources/index.ts";
 import type { SearchSort } from "../utils/index.ts";
 import type { Mode } from "@/types/common.ts";
@@ -29,8 +26,6 @@ type SearchHeroProps = {
 	/** A search has run: the hero folds into a tool bar over the results. */
 	compact: boolean;
 	sources: ReadonlyArray<Source>;
-	/** How the sources answer, shared with the chart beside the page. */
-	view: SourceAnswersView;
 	filters: SearchFilters;
 	sort: SearchSort;
 	sourceFilter: ReadonlyArray<string>;
@@ -65,33 +60,33 @@ const SENTENCE_RECENT = 3;
 const KOI_WATER = { over: 20, open: 156, bar: 110 } as const;
 
 /**
- * The columns, the same in both states: the question and the field, open sky for the sun, the figures. The fold only ever changes heights,
- * never widths, so nothing reflows while it runs and the sun keeps its place between them.
+ * The columns, the same in both states: the question and the field, then open sky for the sun. The fold only ever changes heights, never
+ * widths, so nothing reflows while it runs and the sun keeps its place.
  */
-const COLUMNS = "grid items-start gap-x-10 gap-y-4 lg:grid-cols-[minmax(0,40rem)_minmax(0,1fr)_auto]";
+const COLUMNS = "grid items-start gap-x-10 gap-y-4 lg:grid-cols-[minmax(0,42rem)_minmax(0,1fr)]";
 
 const PAD = "px-6 max-md:px-4";
 
 /**
- * The Search hero on the koi pond, built like the Downloads one: a live line on top; the question and the field on the left, the sky in
- * the middle and two figures on the right (the wait and how many answer); and the filters in the water at the bottom, where the koi swim.
- * The chart of each source's answer, with its Test buttons, is beside the page (`SourceAnswers`).
+ * The Search hero on the koi pond, built like the Downloads one: a live line on top; the question and the field on the left, open sky on
+ * the right; and the filters in the water at the bottom, where the koi swim. How the sources answer (the wait, the lanes, the Test buttons)
+ * is a card beside the page (`SourceAnswers`), and where Get starts from is with the filters.
  *
- * The two states of RC-20 (F176) are one card. Searching folds the question and the recent searches away and keeps the field, the figures
- * and the filters: a tool bar whose clock runs while the sources are asked.
+ * The two states of RC-20 (F176) are one card. Searching folds the question and the recent searches away and keeps the field and the
+ * filters: a tool bar over the results.
  *
  * Why every change is a height: the columns never move, so the fold is a handful of heights on one curve (`FOLD`), and the card grows and
  * shrinks with them instead of reflowing.
  *
  * @example
  * ```tsx
- * <SearchHero mode="anime" query={q} busy={false} disabled={false} compact={false} sources={sources} view={view} filters={f} sort="seeders" sourceFilter={[]}
+ * <SearchHero mode="anime" query={q} busy={false} disabled={false} compact={false} sources={sources} filters={f} sort="seeders" sourceFilter={[]}
  *   recent={recent} answers={answers} items={items} onQueryChange={setQ} onSubmit={run} onClear={reset} onFiltersChange={setF}
  *   onSortChange={setSort} onSourcesChange={setSrc} onRecentPick={pick} onRecentForget={forget} onRecentClear={clear} />
  * ```
  */
 export default function SearchHero(props: SearchHeroProps): ReactNode {
-	const { mode, query, busy, disabled, compact, sources, view, filters, sort, sourceFilter, recent, answers, items } = props;
+	const { mode, query, busy, disabled, compact, sources, filters, sort, sourceFilter, recent, answers, items } = props;
 	const { onQueryChange, onSubmit, onClear, onFiltersChange, onSortChange, onSourcesChange, onRecentPick, onRecentForget, onRecentClear } = props;
 	const { activeFilters, onResetFilters, save } = props;
 
@@ -131,13 +126,12 @@ export default function SearchHero(props: SearchHeroProps): ReactNode {
 		>
 			<InkTextWash />
 			<div className="relative pt-5 pb-5">
-				{/* The live line, like the Downloads hero's: who is asked and how it is going, with where Get starts from. */}
-				<div className={`${PAD} flex flex-wrap items-center justify-between gap-x-6 gap-y-2`}>
+				{/* The live line, like the Downloads hero's: who is asked and how it is going. */}
+				<div className={PAD}>
 					<p role="status" className={cn(SMALL_TEXT_WASH, "flex min-w-0 flex-wrap items-baseline gap-x-3 text-[13px] text-foreground/75")}>
 						<span className="text-[15px] font-semibold text-foreground">{t("search.hero.label")}</span>
 						<span className="tabular-nums">{status()}</span>
 					</p>
-					{!disabled && <GetFromSwitch />}
 				</div>
 
 				<div className={`${PAD} ${COLUMNS} pt-5`}>
@@ -205,12 +199,6 @@ export default function SearchHero(props: SearchHeroProps): ReactNode {
 							</div>
 						</Fold>
 					</div>
-
-					{!disabled && (
-						<div data-sky-aside className="min-w-0 lg:col-start-3">
-							<AnswerStats view={view} />
-						</div>
-					)}
 				</div>
 
 				{/* The water: the filters, the same two rows in both states, so the fold never reshapes them. */}

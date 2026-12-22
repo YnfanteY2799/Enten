@@ -5,6 +5,7 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { sourceMonogram } from "../utils/index.ts";
 import AnswerLane from "./AnswerLane.tsx";
+import AnswerStats from "./AnswerStats.tsx";
 
 import type { ReactNode } from "react";
 
@@ -14,8 +15,8 @@ type SourceAnswersProps = { view: SourceAnswersView };
 const MAX_LANES = 6;
 
 /**
- * How each source answers, in the column beside the page above Plan to Watch: one lane of dithered ink per source on a shared time scale,
- * each with its own Test, and *Test all*. Before a search the lanes show the usual wait; during one they grow as each source is asked and
+ * How each source answers, in the column beside the page above Plan to Watch: the wait and how many answer, then one lane of dithered ink
+ * per source on a shared time scale, each with its own Test, and *Test all*. Before a search the lanes show the usual wait; during one they grow as each source is asked and
  * stop where it answered.
  *
  * Why beside the page and not in the hero: in the hero it made the column beside the field twice as tall as the field. In the side column it
@@ -70,7 +71,10 @@ export default function SourceAnswers({ view }: SourceAnswersProps): ReactNode {
 					</button>
 				)}
 			</div>
-			<p className="mt-1.5 text-[13.5px] leading-relaxed text-muted-foreground">{view.summary()}</p>
+			<div className="pt-4">
+				<AnswerStats view={view} />
+			</div>
+			<p className="mt-3 text-[13.5px] leading-relaxed text-muted-foreground">{view.summary()}</p>
 			<ul className="m-0 flex list-none flex-col gap-4 p-0 pt-4">
 				{shownLanes.map((lane) => (
 					<AnswerLane

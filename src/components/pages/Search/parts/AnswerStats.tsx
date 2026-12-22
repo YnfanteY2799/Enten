@@ -1,17 +1,16 @@
 import { useClock, type SourceAnswersView } from "../utils/useSourceAnswers.ts";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import { secondsValue } from "../utils/answerLine.ts";
-import { SMALL_TEXT_WASH } from "@/components/ui/cards/ink/utils/textWash.ts";
 
 import type { ReactNode } from "react";
 
 type AnswerStatsProps = { view: SourceAnswersView };
 
 /**
- * The two numbers beside the field, like the Downloads hero's Current and Peak: how long the sources take (the usual wait, a running clock
- * while they are asked, then the time of the last answer) and how many answer.
+ * The two numbers at the top of *How your sources answer*, like the Downloads hero's Current and Peak: how long the sources take (the usual
+ * wait, a running clock while they are asked, then the time of the last answer) and how many answer.
  *
- * Trap: the clock re-renders ten times a second while sources are out, so it lives here and not in the hero.
+ * Trap: the clock re-renders ten times a second while sources are out, so it lives here and not in the card.
  *
  * @example
  * ```tsx
@@ -28,7 +27,7 @@ export default function AnswerStats({ view }: AnswerStatsProps): ReactNode {
 	const figure = view.figure(now);
 
 	return (
-		<dl className="m-0 grid grid-cols-[auto_auto] content-start gap-x-8 gap-y-3">
+		<dl className="m-0 grid grid-cols-2 gap-x-6">
 			<Stat label={figure.label}>
 				<span className="font-heading text-[30px] leading-none font-bold tabular-nums">
 					{figure.ms === null ? "—" : intl.formatNumber(secondsValue(figure.ms), { minimumFractionDigits: 1 })}
@@ -50,8 +49,8 @@ export default function AnswerStats({ view }: AnswerStatsProps): ReactNode {
 
 function Stat({ label, children }: { label: string; children: ReactNode }): ReactNode {
 	return (
-		<div className={SMALL_TEXT_WASH}>
-			<dt className="text-[13px] whitespace-nowrap text-foreground/75">{label}</dt>
+		<div className="min-w-0">
+			<dt className="truncate text-[13px] text-muted-foreground">{label}</dt>
 			<dd className="m-0 mt-1 flex h-8 items-baseline gap-1">{children}</dd>
 		</div>
 	);

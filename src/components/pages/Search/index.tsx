@@ -208,7 +208,6 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 					disabled={!hasSources && !sourcesLoading}
 					compact={searching}
 					sources={sources}
-					view={answers}
 					filters={filters}
 					sort={sort}
 					sourceFilter={sourceFilter}
