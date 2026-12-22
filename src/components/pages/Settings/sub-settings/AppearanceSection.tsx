@@ -11,6 +11,9 @@ import MiniApp from "@/components/ui/theme/MiniApp.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import SegmentedRow from "@/components/ui/settings/SegmentedRow.tsx";
 import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
+import { useSettingsSlice, type BlurEffects, type BlurLevel } from "@/stores/settingsStore.ts";
+import { blurOn } from "@/utils/hooks/useBlurPx.ts";
+import { useReducedMotion } from "motion/react";
 
 import type { Theme } from "@/types/index.ts";
 
@@ -27,6 +30,10 @@ const CONTRAST_OPTIONS: Array<{ value: NonNullable<AccessibilityPrefs["contrast"
 	{ value: "normal", labelKey: "settings.appearance.contrast.normal" },
 	{ value: "high", labelKey: "settings.appearance.contrast.high" },
 ];
+
+const BLUR_EFFECTS: ReadonlyArray<BlurEffects> = ["auto", "on", "off"];
+
+const BLUR_LEVELS: ReadonlyArray<BlurLevel> = ["small", "medium", "high"];
 
 const SCALE_OPTIONS: Array<{ value: string; scale: number; labelKey: string }> = [
 	{ value: "160", scale: 1.6, labelKey: "settings.appearance.scale.xxl" },
@@ -65,6 +72,8 @@ export default function AppearanceSection({ title, mark }: AppearanceSectionProp
 	const { mode, scene, setScene } = useLayout();
 	const resolvedDark = useResolvedDark(theme);
 	const t = useT();
+	const reduced = Boolean(useReducedMotion());
+	const { value: blur, patch: patchBlur } = useSettingsSlice("theme");
 
 	// Memoized Functions
 	const setOled = useCallback((next: boolean): void => {
@@ -92,6 +101,8 @@ export default function AppearanceSection({ title, mark }: AppearanceSectionProp
 	// Constants
 	const textScale = clampScale(a11y.textScale);
 	const contrast = a11y.contrast ?? "system";
+	// Blur draws only when its setting resolves on here and the system does not ask for reduced motion (D-59, D-60 d).
+	const blurDrawn = !reduced && blurOn(blur.blurEffects);
 
 	return (
 		<SettingSection title={title} mark={mark}>
@@ -121,6 +132,22 @@ export default function AppearanceSection({ title, mark }: AppearanceSectionProp
 			<SceneCards palette={palette} onChange={setScene} value={scene === "theme" || scene === "off" ? scene : "auto"} />
 
 			<SidebarStartRow />
+
+			<SegmentedRow
+				title={t("settings.appearance.blurEffects")}
+				hint={reduced ? `${t("settings.appearance.blurEffectsHint")} ${t("settings.appearance.blurEffectsReduced")}` : t("settings.appearance.blurEffectsHint")}
+				value={blur.blurEffects}
+				onChange={(next): void => patchBlur({ blurEffects: next })}
+				options={BLUR_EFFECTS.map((value) => ({ value, label: t(`settings.appearance.blurEffects.${value}`) }))}
+			/>
+
+			<SegmentedRow
+				title={t("settings.appearance.blurLevel")}
+				hint={t(blurDrawn ? "settings.appearance.blurLevelHint" : "settings.appearance.blurLevelOff")}
+				value={blur.blurLevel}
+				onChange={(next): void => patchBlur({ blurLevel: next })}
+				options={BLUR_LEVELS.map((value) => ({ value, label: t(`settings.appearance.blurLevel.${value}`) }))}
+			/>
 
 			<div className="border-b border-border/50 py-1 last:border-b-0">
 				<div className="pt-3 pb-1">
