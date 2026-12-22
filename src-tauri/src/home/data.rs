@@ -235,6 +235,8 @@ async fn airing_today(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlockIt
          FROM series s \
          WHERE s.mode = ? AND s.next_airing_at IS NOT NULL \
            AND s.next_airing_at >= ? AND s.next_airing_at < ? \
+           AND (EXISTS (SELECT 1 FROM library_items li WHERE li.series_id = s.id AND li.deleted_at IS NULL) \
+                OR EXISTS (SELECT 1 FROM follow_rules fr WHERE fr.series_id = s.id AND fr.enabled = 1 AND fr.deleted_at IS NULL)) \
          ORDER BY s.next_airing_at ASC \
          LIMIT ?",
     )
@@ -384,5 +386,38 @@ mod tests {
         };
         assert_eq!(start, at("2026-12-18T00:00:00-05:00"));
         assert_eq!(end, at("2026-12-19T00:00:00-05:00"));
+    }
+
+    /// A series Search only looked up is not yours: Airing today lists the library and what you follow.
+    #[tokio::test]
+    async fn airing_today_is_only_your_series() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::db::open(&dir.path().join("enten.db")).await.unwrap();
+        let (start, _) = day_bounds(&chrono::Local::now());
+        db.write(crate::db::Priority::User, move |conn| {
+            Box::pin(async move {
+                sqlx::query(
+                    "INSERT INTO series (id, mode, anilist_id, title_romaji, next_airing_at, next_airing_unit, created_at, updated_at) \
+                     VALUES (1, 'anime', 10, 'Looked up', ?1, 5, 0, 0), (2, 'anime', 11, 'In the library', ?1, 3, 0, 0)",
+                )
+                .bind(start + 60_000)
+                .execute(&mut *conn)
+                .await?;
+                sqlx::query("INSERT INTO library_items (series_id, added_at, updated_at) VALUES (2, 0, 0)")
+                    .execute(&mut *conn)
+                    .await?;
+                Ok(())
+            })
+        })
+        .await
+        .unwrap();
+        let items = airing_today(&db, Mode::Anime, 8).await.unwrap();
+        assert_eq!(
+            items
+                .iter()
+                .map(|item| item.title.as_str())
+                .collect::<Vec<_>>(),
+            ["In the library"]
+        );
     }
 }
