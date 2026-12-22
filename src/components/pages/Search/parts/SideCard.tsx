@@ -37,7 +37,8 @@ function writeFolded(id: string, folded: boolean): void {
  * A card in the column beside Search (How your sources answer, Plan to Watch). When it holds something, its title folds the body away
  * and back; the choice is kept on this device, per card.
  *
- * Why the whole title is the button: it is the biggest target in the card, and the caret beside it says what a press does.
+ * The fold toggle is a caret at the end of the title row, after any action, where the eye ends the row. The title folds too on a click,
+ * as the bigger target; the caret is the one control a keyboard or a screen reader meets, named after the card.
  * Trap: the fold is the hero's (`Fold`), height and opacity only, so the dither lanes inside are never scaled.
  *
  * @example
@@ -69,33 +70,23 @@ export default function SideCard({ id, title, collapsible, action, children }: S
 	return (
 		<section aria-label={title} className="rounded-[22px] border border-border/50 bg-card/75 px-5 py-5 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:bg-card/65">
 			<div className="flex items-start justify-between gap-3">
-				{collapsible ? (
-					<h2 className="min-w-0">
-						<button
-							type="button"
-							aria-expanded={open}
-							aria-controls={open ? bodyId : undefined}
-							onClick={toggle}
-							className={cn(
-								heading,
-								"group/fold -mx-1.5 -my-0.5 flex items-start gap-2 rounded-lg px-1.5 py-0.5 text-left focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none",
-							)}
-						>
-							{title}
-							<CaretDownIcon
-								aria-hidden
-								weight="bold"
-								className={cn(
-									"mt-1.5 size-4 shrink-0 text-muted-foreground transition-transform duration-300 group-hover/fold:text-foreground",
-									!open && "-rotate-90",
-								)}
-							/>
-						</button>
-					</h2>
-				) : (
-					<h2 className={heading}>{title}</h2>
-				)}
+				{/* biome-ignore lint/a11y/useKeyWithClickEvents: a mouse shortcut only; the caret at the end of the row is the keyboard's toggle. */}
+				<h2 onClick={collapsible ? toggle : undefined} className={cn(heading, "min-w-0 flex-1", collapsible && "cursor-pointer select-none")}>
+					{title}
+				</h2>
 				{open && action}
+				{collapsible && (
+					<button
+						type="button"
+						aria-label={title}
+						aria-expanded={open}
+						aria-controls={open ? bodyId : undefined}
+						onClick={toggle}
+						className="-mr-1.5 grid size-7 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/8 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+					>
+						<CaretDownIcon aria-hidden weight="bold" className={cn("size-4 transition-transform duration-300", open && "rotate-180")} />
+					</button>
+				)}
 			</div>
 			<Fold open={open}>
 				<div id={bodyId}>{children}</div>
