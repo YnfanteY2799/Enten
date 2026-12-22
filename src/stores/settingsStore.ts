@@ -13,6 +13,8 @@ export type ProxyKind = "none" | "socks5" | "http";
 
 /** The order waiting downloads start in (F82). `manual` is the user's own order, shown as "Mine". */
 export type QueueOrder = "manual" | "newest" | "smallest";
+/** Which link Search's Get starts from. The other one is the fallback. */
+export type GetFrom = "torrentFile" | "magnet";
 
 export type DownloadsPrefs = {
 	seedRatio: number;
@@ -45,6 +47,8 @@ export type DownloadsPrefs = {
 	maxPeers: number;
 	/** The detail sheet offers a speed limit for one download (F82). */
 	perTransferLimits: boolean;
+	/** Search's Get: the `.torrent` file (trackers and file list inside, starts at once) or the magnet (waits for peers). */
+	getFrom: GetFrom;
 };
 
 /** Files that come straight from a host (F64). */
@@ -178,6 +182,7 @@ const SLICE_DEFAULTS: SliceMap = {
 		dht: true,
 		maxPeers: 80,
 		perTransferLimits: true,
+		getFrom: "torrentFile",
 	},
 };
 

@@ -446,8 +446,7 @@ impl TorrentEngine {
             Ok(current) if state_needs_backend(current.state) => current.state,
             _ => return,
         };
-        // A .torrent add has no magnet. qB import keeps a copy under `torrents/<infohash>.torrent`.
-        // ponytail: other .torrent adds still have no copy, so a restart cannot rebuild them.
+        // A .torrent add has no magnet. Its add (and a qB import) keeps a copy under `torrents/<infohash>.torrent`.
         let key = row.infohash.to_ascii_lowercase();
         let Some(source) = readd_source(&self.app_data, &key, row.magnet) else {
             tracing::warn!(infohash = %row.infohash, "session is missing a torrent-file add and it cannot be re-added");
@@ -714,6 +713,12 @@ impl TorrentEngine {
             .await?;
             persist::insert_files(db, id, &meta.files).await?;
             safety::save_file_decisions(db, id, &report.files).await?;
+            // A .torrent add has no magnet to come back from: keep the file, so a restart can re-add it.
+            if let AddSource::TorrentFile(path) = &source
+                && let Err(e) = qb::store_torrent_copy(&self.app_data, &meta.infohash, path)
+            {
+                tracing::warn!(infohash = %meta.infohash, error = %e.message, "could not keep a copy of the torrent file");
+            }
             if waiting_space {
                 persist::update_state(db, id, state, Some(WAITING_SPACE.to_owned())).await?;
             }
@@ -1035,6 +1040,7 @@ impl TorrentEngine {
         if delete_files {
             disk::remove_files(&self.app_data, &current.infohash);
         }
+        qb::remove_torrent_copy(&self.app_data, &current.infohash);
         persist::remove(db, id).await?;
         self.promote_locked(app, db, max_active).await?;
         self.emit_event(app, &current, "state");

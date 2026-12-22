@@ -264,6 +264,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 								error={search.error}
 								getPhases={get.phases}
 								getErrors={get.errors}
+								getNotes={get.notes}
 								onGet={(hit, key): void => void get.start(hit, key)}
 								empty={
 									<NothingFound

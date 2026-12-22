@@ -22,6 +22,7 @@ type SearchResultsProps = {
 	getPhases: Record<string, GetPhase>;
 	/** Why a row's Get failed, by row key. */
 	getErrors: Record<string, string>;
+	getNotes: Record<string, string>;
 	sourceFilter: ReadonlyArray<string>;
 	onGet: (hit: SearchHit, key: string) => void;
 	sourceNames: Readonly<Record<string, string>>;
@@ -224,8 +225,24 @@ function ReleaseGroup({ kind, title, mark, caption, rows, page, onPage, renderRo
  */
 export default function SearchResults(props: SearchResultsProps): ReactNode {
 	// Props
-	const { mode, phase, items, sort, sourceFilter, sourceNames, libraryKeys, libraryFirst, error, getPhases, getErrors, onGet, parsedByKey, query, empty } =
-		props;
+	const {
+		mode,
+		phase,
+		items,
+		sort,
+		sourceFilter,
+		sourceNames,
+		libraryKeys,
+		libraryFirst,
+		error,
+		getPhases,
+		getErrors,
+		getNotes,
+		onGet,
+		parsedByKey,
+		query,
+		empty,
+	} = props;
 
 	// Hooks
 	const t = useT();
@@ -306,6 +323,7 @@ export default function SearchResults(props: SearchResultsProps): ReactNode {
 				parsed={parsedByKey[key] ?? null}
 				getPhase={getPhases[key] ?? "idle"}
 				getError={getErrors[key] ?? null}
+				getNote={getNotes[key] ?? null}
 				inLibrary={hitInLibrary(hit, parsedByKey[key], libraryKeys)}
 				onToggle={(): void => setExpandedKey((prev) => (prev === key ? null : key))}
 				onGet={(): void => onGet(hit, key)}

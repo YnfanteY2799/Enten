@@ -267,6 +267,7 @@ mod tests {
             dht: true,
             max_peers: 80,
             per_transfer_limits: true,
+            get_from: Default::default(),
         }
     }
 

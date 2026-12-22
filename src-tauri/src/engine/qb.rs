@@ -578,8 +578,16 @@ pub(super) fn torrent_copy_path(app_data: &Path, infohash: &str) -> PathBuf {
         .join(format!("{}.torrent", infohash.to_ascii_lowercase()))
 }
 
-fn store_torrent_copy(app_data: &Path, infohash: &str, src: &Path) -> Result<PathBuf, IpcError> {
+pub(super) fn store_torrent_copy(
+    app_data: &Path,
+    infohash: &str,
+    src: &Path,
+) -> Result<PathBuf, IpcError> {
     let dest = torrent_copy_path(app_data, infohash);
+    // Copying a file onto itself empties it on some systems; a re-add from the copy needs nothing.
+    if dest == src {
+        return Ok(dest);
+    }
     if let Some(dir) = dest.parent() {
         std::fs::create_dir_all(dir).map_err(|err| IpcError::new("qb_import", err.to_string()))?;
     }
@@ -587,7 +595,7 @@ fn store_torrent_copy(app_data: &Path, infohash: &str, src: &Path) -> Result<Pat
     Ok(dest)
 }
 
-fn remove_torrent_copy(app_data: &Path, infohash: &str) {
+pub(super) fn remove_torrent_copy(app_data: &Path, infohash: &str) {
     let _ = std::fs::remove_file(torrent_copy_path(app_data, infohash));
 }
 

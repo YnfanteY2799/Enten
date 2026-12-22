@@ -230,6 +230,19 @@ pub struct Downloads {
     /// The detail sheet offers a speed limit for one download (F82). Only the UI reads it.
     #[serde(default = "default_true")]
     pub per_transfer_limits: bool,
+    /// Which link Search's Get starts from when a release has both. Only the UI reads it.
+    #[serde(default)]
+    pub get_from: GetFrom,
+}
+
+/// Search's Get: a `.torrent` file carries its trackers and file list, so it starts at once;
+/// a magnet waits for peers to send the file list. Either one falls back to the other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum GetFrom {
+    #[default]
+    TorrentFile,
+    Magnet,
 }
 
 fn default_max_peers() -> u32 {

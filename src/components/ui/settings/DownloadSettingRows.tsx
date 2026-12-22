@@ -1,5 +1,5 @@
 import useUndoableSlice, { type ShownChange } from "@/utils/hooks/useUndoableSlice.ts";
-import type { QueueOrder, SeedAction, StalledAction } from "@/stores/settingsStore.ts";
+import type { GetFrom, QueueOrder, SeedAction, StalledAction } from "@/stores/settingsStore.ts";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { Fragment, type ReactNode } from "react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -26,6 +26,7 @@ export type DownloadSetting =
 	| "directParallel"
 	| "directPerHost"
 	| "perTransferLimits"
+	| "getFrom"
 	| "port"
 	| "upnp"
 	| "dht"
@@ -41,6 +42,7 @@ const TEXT_KEYS: Partial<Record<DownloadSetting, string>> = { killSwitch: "setti
 const QUEUE_ORDERS: ReadonlyArray<QueueOrder> = ["manual", "newest", "smallest"];
 const SEED_ACTIONS: ReadonlyArray<SeedAction> = ["pause", "remove"];
 const STALLED_ACTIONS: ReadonlyArray<StalledAction> = ["offer", "auto", "off"];
+const GET_FROM: ReadonlyArray<GetFrom> = ["torrentFile", "magnet"];
 
 /**
  * Rows for `downloads.*`, `storage.*`, `directSources.*`, `safety.level` and `notifications.onDownloadFinished`, in the order asked for.
@@ -213,6 +215,15 @@ export default function DownloadSettingRows({ show, undoable = false }: Download
 						{...download}
 						checked={downloads.perTransferLimits}
 						onChange={(perTransferLimits): void => patchDownloads({ perTransferLimits }, said(perTransferLimits))}
+					/>
+				);
+			case "getFrom":
+				return (
+					<SegmentedRow
+						{...download}
+						value={downloads.getFrom}
+						onChange={(getFrom): void => patchDownloads({ getFrom }, option(getFrom))}
+						options={GET_FROM.map((value) => ({ value, label: t(`${key}.${value}`) }))}
 					/>
 				);
 			case "port":

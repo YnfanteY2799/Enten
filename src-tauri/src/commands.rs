@@ -843,14 +843,40 @@ pub async fn saved_searches_notify(
     saved_searches::set_notify(&db, mode, id, notify).await
 }
 
+/// A `torrentUrl` (a source's `.torrent` link) is fetched into app data and read like a `torrentPath`.
+/// It is only used when neither a magnet nor a path is given.
+async fn fetched_torrent_path(
+    app: &AppHandle,
+    sources: &SourceEngine,
+    magnet: Option<&String>,
+    torrent_path: Option<String>,
+    torrent_url: Option<String>,
+) -> Result<Option<String>, IpcError> {
+    let has = |v: Option<&String>| v.is_some_and(|s| !s.trim().is_empty());
+    if has(magnet) || has(torrent_path.as_ref()) {
+        return Ok(torrent_path);
+    }
+    let Some(url) = torrent_url.filter(|u| !u.trim().is_empty()) else {
+        return Ok(torrent_path);
+    };
+    let dir = app_data(app)?.join("fetched");
+    let path = crate::sources::torrent_file::fetch(&sources.http().client(), &dir, &url).await?;
+    Ok(Some(path.to_string_lossy().into_owned()))
+}
+
 #[tauri::command]
 pub async fn torrent_inspect(
+    app: AppHandle,
     engine: State<'_, TorrentEngine>,
+    sources: State<'_, SourceEngine>,
     lock: State<'_, LockService>,
     magnet: Option<String>,
     torrent_path: Option<String>,
+    torrent_url: Option<String>,
 ) -> Result<TorrentMetadata, IpcError> {
     lock.require_unlocked()?;
+    let torrent_path =
+        fetched_torrent_path(&app, &sources, magnet.as_ref(), torrent_path, torrent_url).await?;
     engine.inspect(magnet, torrent_path).await
 }
 
@@ -861,13 +887,17 @@ pub async fn torrent_add(
     db: State<'_, Db>,
     engine: State<'_, TorrentEngine>,
     settings: State<'_, SettingsStore>,
+    sources: State<'_, SourceEngine>,
     lock: State<'_, LockService>,
     magnet: Option<String>,
     torrent_path: Option<String>,
+    torrent_url: Option<String>,
     file_indexes: Option<Vec<usize>>,
 ) -> Result<Torrent, IpcError> {
     lock.require_unlocked()?;
     let max_active = settings.get().await?.downloads.max_active.get();
+    let torrent_path =
+        fetched_torrent_path(&app, &sources, magnet.as_ref(), torrent_path, torrent_url).await?;
     engine
         .add(
             Some(&app),

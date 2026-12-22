@@ -29,7 +29,7 @@ export default function DownloadsSection({ title, mark }: DownloadsSectionProps)
 	return (
 		<SettingSection title={title} mark={mark}>
 			<SettingGroupTitle>{t("settings.downloads.group.queue")}</SettingGroupTitle>
-			<DownloadSettingRows show={["queueOrder", "perTransferLimits"]} />
+			<DownloadSettingRows show={["queueOrder", "getFrom", "perTransferLimits"]} />
 
 			<GamingIdleGroup />
 

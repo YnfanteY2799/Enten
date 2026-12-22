@@ -4,8 +4,8 @@ import { safetyEvaluate, type SafetyReport } from "@/api/Safety/index.ts";
 
 import type { Mode } from "@/types/common.ts";
 
-/** Where a download comes from. `url` is a plain file on a host, the other two are torrents. */
-export type TorrentSource = { magnet?: string; torrentPath?: string; url?: string };
+/** Where a download comes from. `url` is a plain file on a host; the rest are torrents, `torrentUrl` being a source's `.torrent` link. */
+export type TorrentSource = { magnet?: string; torrentPath?: string; torrentUrl?: string; url?: string };
 
 /** An inspected torrent that Safety wants the user to confirm (or that it blocked). */
 export type PendingTorrent = TorrentSource & { name: string; report: SafetyReport };
@@ -21,8 +21,8 @@ function selectedFileIndexes(report: SafetyReport): Array<number> {
 }
 
 /** Add a torrent, or a file, whose report the user has accepted. */
-export async function addInspectedTorrent({ magnet, torrentPath, url, report }: PendingTorrent): Promise<void> {
-	if (url === undefined) await torrentAdd({ magnet, torrentPath, fileIndexes: selectedFileIndexes(report) });
+export async function addInspectedTorrent({ magnet, torrentPath, torrentUrl, url, report }: PendingTorrent): Promise<void> {
+	if (url === undefined) await torrentAdd({ magnet, torrentPath, torrentUrl, fileIndexes: selectedFileIndexes(report) });
 	else await directAdd(url, report.mode);
 }
 

@@ -227,6 +227,11 @@
      "default": true,
      "description": "F82. Show the per-transfer speed limit in the detail sheet. Off still shows a limit that is already set, so it can be removed."
     },
+    "getFrom": {
+     "enum": ["torrentFile", "magnet"],
+     "default": "torrentFile",
+     "description": "Search's Get: start from the source's .torrent file (trackers and file list inside, no wait for peers) or from the magnet. The other link is the fallback when the first fails. Only the UI reads it. Rust: Downloads.get_from: GetFrom."
+    },
     "sequentialNext": {
      "type": "boolean",
      "default": true,

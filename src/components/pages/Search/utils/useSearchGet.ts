@@ -1,5 +1,6 @@
-import { addInspectedTorrent, startTorrentAdd, type PendingTorrent } from "@/utils/functions/addTorrent.ts";
-import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { addInspectedTorrent, startTorrentAdd, type PendingTorrent, type TorrentSource } from "@/utils/functions/addTorrent.ts";
+import { ipcCode, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { useSettingsSlice, type GetFrom } from "@/stores/settingsStore.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useState } from "react";
 
@@ -20,15 +21,27 @@ export type SearchGet = {
 	phases: Record<string, GetPhase>;
 	/** Why a row's Get failed, by row key. Shown on the row: the search status line is the search's. */
 	errors: Record<string, string>;
+	/** What a row's Get is waiting on, by row key: the `.torrent` file or the peers. */
+	notes: Record<string, string>;
 	reset: () => void;
 	confirm: () => Promise<void>;
 	cancelPending: () => void;
 	start: (hit: SearchHit, key: string) => Promise<void>;
 };
 
+/** Errors where the other link may still work: the `.torrent` fetch failed, or no peer sent the file list. */
+const FALLBACK_CODES: ReadonlySet<string> = new Set(["torrent_url", "torrent_metadata"]);
+
+/** The links to try, `downloads.getFrom` first. */
+export function getLinks(hit: Pick<SearchHit, "magnet" | "torrentUrl">, getFrom: GetFrom): Array<TorrentSource> {
+	const file: Array<TorrentSource> = hit.torrentUrl ? [{ torrentUrl: hit.torrentUrl }] : [];
+	const magnet: Array<TorrentSource> = hit.magnet ? [{ magnet: hit.magnet }] : [];
+	return getFrom === "magnet" ? [...magnet, ...file] : [...file, ...magnet];
+}
+
 /**
  * The Get button of a search row: Safety first, then Downloads, with a confirm step when Safety has something to say.
- *
+ * It starts from the link `downloads.getFrom` names and falls back to the other one when that one fails.
  *
  * @example
  * ```ts
@@ -43,9 +56,11 @@ export default function useSearchGet(mode: Mode): SearchGet {
 	const [pending, setPending] = useState<PendingGet | null>(null);
 	const [phases, setPhases] = useState<Record<string, GetPhase>>({});
 	const [errors, setErrors] = useState<Record<string, string>>({});
+	const [notes, setNotes] = useState<Record<string, string>>({});
 
 	// Hooks
 	const t = useT();
+	const { value: downloads } = useSettingsSlice("downloads");
 
 	// Functions
 	function setRowPhase(key: string, phase: GetPhase): void {
@@ -59,8 +74,16 @@ export default function useSearchGet(mode: Mode): SearchGet {
 		});
 	}
 
+	function setRowNote(key: string, note: string | null): void {
+		setNotes((prev) => {
+			const { [key]: _, ...rest } = prev;
+			return note === null ? rest : { ...rest, [key]: note };
+		});
+	}
+
 	async function start(hit: SearchHit, key: string): Promise<void> {
-		if (!hit.magnet) {
+		const links = getLinks(hit, downloads.getFrom);
+		if (links.length === 0) {
 			setRowPhase(key, "error");
 			setRowError(key, t("search.row.noMagnet"));
 			return;
@@ -75,13 +98,23 @@ export default function useSearchGet(mode: Mode): SearchGet {
 			return;
 		}
 
-		try {
-			const torrent = await startTorrentAdd({ magnet: hit.magnet }, mode);
-			if (torrent) setPending({ hit, key, torrent });
-			setRowPhase(key, torrent ? "confirm" : "queued");
-		} catch (cause) {
-			setRowPhase(key, "error");
-			setRowError(key, ipcMessage(cause, t("search.get.error")));
+		for (const [index, link] of links.entries()) {
+			const fallback = index > 0;
+			setRowNote(key, t(link.torrentUrl ? "search.row.fetching" : fallback ? "search.row.askingFallback" : "search.row.asking"));
+			try {
+				const torrent = await startTorrentAdd(link, mode);
+				if (torrent) setPending({ hit, key, torrent });
+				setRowPhase(key, torrent ? "confirm" : "queued");
+				setRowNote(key, null);
+				return;
+			} catch (cause) {
+				const code = ipcCode(cause);
+				if (index < links.length - 1 && code !== null && FALLBACK_CODES.has(code)) continue;
+				setRowPhase(key, "error");
+				setRowError(key, ipcMessage(cause, t("search.get.error")));
+				setRowNote(key, null);
+				return;
+			}
 		}
 	}
 
@@ -110,7 +143,8 @@ export default function useSearchGet(mode: Mode): SearchGet {
 	function reset(): void {
 		setPhases({});
 		setErrors({});
+		setNotes({});
 	}
 
-	return { busy, error, pending, phases, errors, start, confirm, cancelPending, reset };
+	return { busy, error, pending, phases, errors, notes, start, confirm, cancelPending, reset };
 }

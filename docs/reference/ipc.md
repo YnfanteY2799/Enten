@@ -105,8 +105,8 @@ type SavedSearch = { id: number; mode: Mode; query: string; filters: Record<stri
 
 | Command | Args | Result | Milestone |
 |---|---|---|---|
-| `torrent_inspect` | `{ magnet?: string; torrentPath?: string }` | `TorrentMetadata` | 04 / 05 |
-| `torrent_add` | `{ magnet?: string; torrentPath?: string; sourceId?: string; seriesId?: number; unitIds?: number[]; fileIndexes?: number[] }` | `Torrent` (`save_path` from `folders.<mode>`; `DiskReserve { needGb, freeGb }` when the F102 preflight fails, using `storage.reserveGb`, default 15) | 04 |
+| `torrent_inspect` | `{ magnet?: string; torrentPath?: string; torrentUrl?: string }` | `TorrentMetadata` | 04 / 05 |
+| `torrent_add` | `{ magnet?: string; torrentPath?: string; torrentUrl?: string; sourceId?: string; seriesId?: number; unitIds?: number[]; fileIndexes?: number[] }` | `Torrent` (`save_path` from `folders.<mode>`; `DiskReserve { needGb, freeGb }` when the F102 preflight fails, using `storage.reserveGb`, default 15) | 04 |
 | `torrent_list` | `{ mode?: Mode }` | `Torrent[]` | 04 |
 | `torrent_pause` | `{ id: number }` | `Torrent` | 04 |
 | `torrent_resume` | `{ id: number }` | `Torrent` | 04 |
@@ -119,6 +119,8 @@ type SavedSearch = { id: number; mode: Mode; query: string; filters: Record<stri
 | `intake_list` | none | `IntakeItem[]` (F3 open-in-Enten / drop-folder items waiting for a decision) | 04 |
 | `intake_confirm` | `{ id: number }` | `Torrent` (inspects + adds through the normal queue, marks the item `added`) | 04 |
 | `intake_reject` | `{ id: number }` | `IntakeItem` | 04 |
+
+`torrentUrl` is a source's `.torrent` link (`SearchHit.torrentUrl`), used only when neither `magnet` nor `torrentPath` is given. The backend fetches it through the source proxy (http or https, at most 8 MB, 20 s) into `<app data>/fetched/`, keeps it 30 minutes so inspect and add fetch it once, and reads it like a `torrentPath`; a failed fetch is `torrent_url`. Search's Get starts from the link `downloads.getFrom` names and tries the other on `torrent_url` or `torrent_metadata`. Every `.torrent` add keeps a copy at `torrents/<infohash>.torrent` so a restart can re-add it; `torrent_remove` deletes it.
 
 `torrent_inspect` is metadata-only (`list_only`). The Safety Check runs on this result before `torrent_add` unless `settings.safety.level === "off"` (files are still never auto-executed).
 

@@ -8,6 +8,7 @@ pub mod repo;
 mod request;
 mod secrets;
 mod share;
+pub mod torrent_file;
 mod types;
 mod watch;
 

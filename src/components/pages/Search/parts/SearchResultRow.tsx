@@ -23,6 +23,8 @@ type SearchResultRowProps = {
 	getPhase: GetPhase;
 	/** Why Get failed, shown under the row. */
 	getError: string | null;
+	/** What a loading Get waits on. */
+	getNote?: string | null;
 	onToggle: () => void;
 	parsed: ParsedRelease | null;
 	sourceNames: Readonly<Record<string, string>>;
@@ -166,7 +168,7 @@ function RowActions({ hit, open }: RowActionsProps): ReactNode {
  * ```
  */
 export default function SearchResultRow(props: SearchResultRowProps): ReactNode {
-	const { hit, mode, parsed, sourceNames, terms, inLibrary, expanded, getPhase, getError, onToggle, onGet, ref } = props;
+	const { hit, mode, parsed, sourceNames, terms, inLibrary, expanded, getPhase, getError, getNote = null, onToggle, onGet, ref } = props;
 
 	// Hooks
 	const t = useT();
@@ -270,7 +272,7 @@ export default function SearchResultRow(props: SearchResultRowProps): ReactNode 
 				</button>
 				<div className="flex items-center gap-1">
 					<RowActions hit={hit} open={expanded} />
-					<GetButton phase={getPhase} disabled={!hit.magnet} onGet={onGet} />
+					<GetButton phase={getPhase} disabled={!hit.magnet && !hit.torrentUrl} onGet={onGet} />
 				</div>
 			</div>
 			{/* Get speaks on its row: a magnet can wait on peers for a while, and a failure has to say why. */}
@@ -285,7 +287,7 @@ export default function SearchResultRow(props: SearchResultRowProps): ReactNode 
 						transition={{ duration: reduced ? 0 : 0.25, ease: MOTION_EASE_SMOOTH }}
 						className={cn("overflow-hidden pl-[3.25rem] text-[12.5px] max-sm:pl-0", getPhase === "error" ? "text-destructive" : "text-muted-foreground")}
 					>
-						<span className="block pb-3">{getPhase === "error" ? getError : t("search.row.asking")}</span>
+						<span className="block pb-3">{getPhase === "error" ? getError : (getNote ?? t("search.row.asking"))}</span>
 					</m.p>
 				)}
 			</AnimatePresence>

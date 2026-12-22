@@ -125,17 +125,20 @@ export function torrentList(mode?: Mode): Promise<Array<Torrent>> {
 	return mode === undefined ? invoke<Array<Torrent>>("torrent_list") : invoke<Array<Torrent>>("torrent_list", { mode });
 }
 
-export function torrentInspect(args: { magnet?: string; torrentPath?: string }): Promise<TorrentMetadata> {
+/** `torrentUrl` is a source's `.torrent` link: the backend fetches it (code `torrent_url` when that fails). Used only without a magnet or a path. */
+export function torrentInspect(args: { magnet?: string; torrentPath?: string; torrentUrl?: string }): Promise<TorrentMetadata> {
 	return invoke<TorrentMetadata>("torrent_inspect", {
 		magnet: args.magnet ?? null,
 		torrentPath: args.torrentPath ?? null,
+		torrentUrl: args.torrentUrl ?? null,
 	});
 }
 
-export function torrentAdd(args: { magnet?: string; torrentPath?: string; fileIndexes?: Array<number> }): Promise<Torrent> {
+export function torrentAdd(args: { magnet?: string; torrentPath?: string; torrentUrl?: string; fileIndexes?: Array<number> }): Promise<Torrent> {
 	return invoke<Torrent>("torrent_add", {
 		magnet: args.magnet ?? null,
 		torrentPath: args.torrentPath ?? null,
+		torrentUrl: args.torrentUrl ?? null,
 		fileIndexes: args.fileIndexes ?? null,
 	});
 }
