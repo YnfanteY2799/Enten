@@ -27,7 +27,7 @@ function sameStage(a: SkyStage | null, b: SkyStage): boolean {
 }
 
 /**
- * Measures the Search hero for its sky: the card, the text column (`anchorRef` sits in it), anything on its right (`[data-sky-aside]`,
+ * Measures a pond hero (Search, Sources) for its sky: the card, the text column (`anchorRef` sits in it), anything on its right (`[data-sky-aside]`,
  * optional) and the filters (`[data-sky-water]`), whose top is the water's surface.
  *
  * Why one read for all three: they move together when the hero folds after a search, and the sun must not drift off the gap mid-fold.

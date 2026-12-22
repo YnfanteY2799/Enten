@@ -5,10 +5,10 @@ import { InkTextWash } from "@/components/ui/cards/ink/index.tsx";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import InkCard from "@/components/ui/cards/ink/InkCard.tsx";
 import SearchQuickFilters from "./SearchQuickFilters.tsx";
-import useSkyStage from "../utils/useSkyStage.ts";
+import useSkyStage from "@/components/ui/dither/useSkyStage.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import SearchField from "./SearchField.tsx";
-import SearchSky from "./SearchSky.tsx";
+import PondSky from "@/components/ui/dither/PondSky.tsx";
 import Fold from "./Fold.tsx";
 
 import type { SearchFilters, SearchHit, SourceAnswer } from "@/api/Search/index.ts";
@@ -103,7 +103,7 @@ export default function SearchHero(props: SearchHeroProps): ReactNode {
 
 	// Functions
 	function renderSky({ sky, dark }: { sky: InkSky; dark: boolean }): ReactNode {
-		return stage === null ? null : <SearchSky sky={sky} dark={dark} stage={stage} />;
+		return stage === null ? null : <PondSky sky={sky} dark={dark} stage={stage} />;
 	}
 
 	/** The live line: what the sources are doing right now, in one breath. */

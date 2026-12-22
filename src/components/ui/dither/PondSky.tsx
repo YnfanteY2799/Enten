@@ -1,15 +1,15 @@
 import { PARTICLE_COLORS, particlePlan, SEASON_TINT, SKY } from "@/components/ui/cards/ink/utils/sky.ts";
-import useDitherCanvas from "@/components/ui/dither/useDitherCanvas.ts";
-import { paintSky } from "@/components/ui/dither/ditherSky.ts";
-import { paintDrift } from "@/components/ui/dither/drift.ts";
-import { paintPond } from "../utils/pond.ts";
+import useDitherCanvas from "./useDitherCanvas.ts";
+import { paintSky } from "./ditherSky.ts";
+import { paintDrift } from "./drift.ts";
+import { paintPond } from "./pond.ts";
 import { useRef, type ReactNode } from "react";
 
 import type { InkPhase, InkSky } from "@/components/ui/cards/ink/utils/types.ts";
 import type { ParticleKind } from "@/components/ui/cards/ink/utils/sky.ts";
-import type { SkyStage } from "../utils/useSkyStage.ts";
+import type { SkyStage } from "./useSkyStage.ts";
 
-type SearchSkyProps = { sky: InkSky; dark: boolean; stage: SkyStage };
+type PondSkyProps = { sky: InkSky; dark: boolean; stage: SkyStage };
 
 /** How much of the haze takes the hour's colour. Low suns stain the sky, the night leaves it to the palette. Same as the Downloads sky. */
 const HOUR_SHARE: Record<InkPhase, number> = { dawn: 0.75, day: 0.4, dusk: 0.8, night: 0 };
@@ -43,18 +43,18 @@ function placeLight(sky: InkSky, stage: SkyStage): { x: number; y: number; radiu
 }
 
 /**
- * The Search hero's sky, printed in the same dither as the Downloads one: the palette's ink with the hour's colour in the haze and the season's
+ * A hero's sky over a still pond (Search, Sources), printed in the same dither as the Downloads one: the palette's ink with the hour's colour in the haze and the season's
  * in the mist, the sun or moon over the open pond, still water under it, and whatever the season lets fall.
  *
- * Why two canvases: the drift lives right of the text column only, and its painter counts from its own left edge.
+ * Why two canvases: the drift lives right of the text column only (and short of an aside, if there is one), and its painter counts from its own left edge.
  * Trap: the inks are the canvases' own `color`, so a palette or mode change recolours them on the next frame.
  *
  * @example
  * ```tsx
- * <InkHero renderSky={({ sky, dark }) => <SearchSky sky={sky} dark={dark} stage={stage} />} />
+ * <InkCard renderSky={({ sky, dark }) => <PondSky sky={sky} dark={dark} stage={stage} />} />
  * ```
  */
-export default function SearchSky({ sky, dark, stage }: SearchSkyProps): ReactNode {
+export default function PondSky({ sky, dark, stage }: PondSkyProps): ReactNode {
 	// Refs
 	const timeRef = useRef<number>(20);
 	const driftTimeRef = useRef<number>(0);
@@ -66,6 +66,8 @@ export default function SearchSky({ sky, dark, stage }: SearchSkyProps): ReactNo
 	const quietTo = Math.round(stage.quietTo / cell);
 	const horizon = Math.round(stage.horizon / cell);
 	const driftCols = Math.max(0, cols - quietTo);
+	/** A chart beside the text (`[data-sky-aside]`): the print goes quiet under it, so its labels read. Stacked under the text, it has no column. */
+	const asideFrom = stage.gapTo < stage.width && stage.gapTo > stage.quietTo ? Math.round(stage.gapTo / cell) : null;
 	const theme = dark ? "dark" : "light";
 	const wash = SKY[theme][sky.phase];
 	const { kind, count } = particlePlan(sky.season, sky.phase);
@@ -83,7 +85,7 @@ export default function SearchSky({ sky, dark, stage }: SearchSkyProps): ReactNo
 				ink,
 				horizon,
 				quietTo,
-				quietFrom: cols * 2,
+				quietFrom: asideFrom === null ? cols * 2 : asideFrom,
 				stars: wash.stars,
 				starColor: rgb(wash.star),
 				time: timeRef.current,
@@ -114,7 +116,7 @@ export default function SearchSky({ sky, dark, stage }: SearchSkyProps): ReactNo
 				count: Math.round(count * DENSITY[kind]),
 				colors: PARTICLE_COLORS[theme][kind].map(rgb),
 				time: driftTimeRef.current,
-				quietFrom: driftCols,
+				quietFrom: asideFrom === null ? driftCols : Math.max(0, asideFrom - quietTo),
 				surface: new Float32Array(driftCols).fill(horizon),
 				stage: { left: 0, right: driftCols, top: Math.round(horizon * 0.3), zero: horizon, deep: rows },
 			});
