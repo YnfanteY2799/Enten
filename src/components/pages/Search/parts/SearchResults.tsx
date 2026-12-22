@@ -34,6 +34,8 @@ type SearchResultsProps = {
 	query: string;
 	/** Shown instead of the lists once the search is done and nothing is left to show. */
 	empty: ReactNode;
+	/** Shown instead of the lists when the search failed before any row arrived. */
+	failed: ReactNode;
 	/** Under the status line: what the sources' own settings leave out. */
 	note?: ReactNode;
 	/** The run these results belong to (`startedAt`): their view is kept under it. */
@@ -206,6 +208,7 @@ export default function SearchResults(props: SearchResultsProps): ReactNode {
 		parsedByKey,
 		query,
 		empty,
+		failed,
 		note,
 		runId,
 		resumed,
@@ -386,7 +389,16 @@ export default function SearchResults(props: SearchResultsProps): ReactNode {
 				{placed.length > 0 && <KeysHint />}
 			</div>
 			{note}
-			{phase === "done" && keyed.length === 0 ? (
+			{phase === "error" && keyed.length === 0 ? (
+				<m.div
+					initial={reduced ? false : { opacity: 0, y: 8 }}
+					animate={{ opacity: 1, y: 0 }}
+					transition={{ duration: 0.35, ease: MOTION_EASE_SMOOTH }}
+					className="pt-6"
+				>
+					{failed}
+				</m.div>
+			) : phase === "done" && keyed.length === 0 ? (
 				<m.div
 					initial={reduced ? false : { opacity: 0, y: 8 }}
 					animate={{ opacity: 1, y: 0 }}

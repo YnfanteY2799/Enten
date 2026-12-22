@@ -3,7 +3,9 @@ import { hitInLibrary, hitKey, type GetPhase } from "../utils/index.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
-import { CaretDownIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, CaretDownIcon } from "@phosphor-icons/react";
+import KaomojiEmpty from "@/components/ui/KaomojiEmpty.tsx";
+import { SEARCH_FACES } from "../utils/emptyFaces.ts";
 import { useQuery } from "@tanstack/react-query";
 import useParsedTitles from "../utils/useParsedTitles.ts";
 import { PAGE_VARIANTS } from "../utils/motion.ts";
@@ -47,7 +49,8 @@ export function freshKey(hit: SearchHit, index: number): string {
  * others come in below, so the card grows instead of starting over. *Show only the newest* puts it back. Kept per mode for the session.
  *
  * Why collected and not live: a finished list of five does not need to stream, and it stays cached for five minutes, so coming back to
- * Search does not ask every source again. Hidden when nothing came, and outside the desktop app.
+ * Search does not ask every source again. When nothing came, or the sources failed, it says so with a face (F117). Hidden outside the
+ * desktop app.
  *
  * @example
  * ```tsx
@@ -69,7 +72,7 @@ export default function FreshReleases({ mode, sourceNames, libraryKeys, getPhase
 	const t = useT();
 	const { intl } = useIntl();
 	const reduced = Boolean(useReducedMotion());
-	const { data, isPending } = useQuery({ ...freshReleasesOptions(mode), enabled: isTauriRuntime() });
+	const { data, isPending, isError, isFetching, refetch } = useQuery({ ...freshReleasesOptions(mode), enabled: isTauriRuntime() });
 
 	// Constants
 	const newest = useMemo(() => [...(data ?? [])].sort((a, b) => (b.publishedUnix ?? 0) - (a.publishedUnix ?? 0)), [data]);
@@ -114,7 +117,7 @@ export default function FreshReleases({ mode, sourceNames, libraryKeys, getPhase
 		keepInView();
 	}
 
-	if (!isTauriRuntime() || (!isPending && newest.length === 0)) return null;
+	if (!isTauriRuntime()) return null;
 
 	return (
 		<section ref={sectionRef} aria-labelledby="fresh-releases" className="flex scroll-mt-6 flex-col gap-2.5">
@@ -131,6 +134,30 @@ export default function FreshReleases({ mode, sourceNames, libraryKeys, getPhase
 				<p role="status" className="text-[13.5px] text-muted-foreground">
 					{t("search.fresh.asking")}
 				</p>
+			) : newest.length === 0 ? (
+				<div className="rounded-[24px] border border-border/60 bg-card/70 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:bg-card/55">
+					<KaomojiEmpty
+						key={`${mode}-${isError ? "failed" : "empty"}`}
+						kind={`search-fresh-${isError ? "failed" : "empty"}`}
+						faces={isError ? SEARCH_FACES.failed : SEARCH_FACES.fresh}
+						line={t(isError ? "search.fresh.failed" : "search.fresh.empty")}
+						hint={t(isError ? "search.fresh.failedHint" : "search.fresh.emptyHint")}
+						className="py-10"
+						action={
+							isError && (
+								<button
+									type="button"
+									disabled={isFetching}
+									onClick={(): void => void refetch()}
+									className="inline-flex h-9 items-center gap-2 rounded-full border border-border px-4 text-[13px] font-medium transition-colors hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-60"
+								>
+									<ArrowClockwiseIcon weight="bold" className="size-3.5" />
+									{t("search.fresh.retry")}
+								</button>
+							)
+						}
+					/>
+				</div>
 			) : (
 				<div className="rounded-[24px] border border-border/60 bg-card/70 px-4 py-1 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:bg-card/55">
 					<FollowHeight appear={false} className="[overflow-clip-margin:8px]">

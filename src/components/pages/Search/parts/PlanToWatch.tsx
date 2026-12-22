@@ -1,5 +1,6 @@
-import { HourglassSimpleIcon } from "@phosphor-icons/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import KaomojiEmpty from "@/components/ui/KaomojiEmpty.tsx";
+import { SEARCH_FACES } from "../utils/emptyFaces.ts";
 import SideCard from "./SideCard.tsx";
 
 import type { Mode } from "@/types/common.ts";
@@ -31,12 +32,14 @@ export default function PlanToWatch({ mode }: PlanToWatchProps): ReactNode {
 
 	return (
 		<SideCard id={`plan-${mode}`} title={t(`search.plan.title.${verb}`)} collapsible={planned > 0}>
-			<div className="flex items-start gap-3 pt-3">
-				<span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-[12px] bg-primary/10 text-primary">
-					<HourglassSimpleIcon weight="duotone" className="size-5" />
-				</span>
-				<p className="text-[14px] leading-relaxed text-muted-foreground">{t(`search.plan.empty.${verb}`)}</p>
-			</div>
+			<KaomojiEmpty
+				key={mode}
+				compact
+				kind={`search-plan-${mode}`}
+				faces={SEARCH_FACES.plan}
+				line={t("search.plan.empty")}
+				hint={t(`search.plan.emptyHint.${verb}`)}
+			/>
 		</SideCard>
 	);
 }

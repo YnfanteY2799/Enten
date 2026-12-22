@@ -20,6 +20,7 @@ import { useLayout } from "@/utils/hooks/useLayout.ts";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import NothingFound from "./parts/NothingFound.tsx";
+import SearchFailed from "./parts/SearchFailed.tsx";
 import useLibraryKeys from "./utils/useLibraryKeys.ts";
 import SearchResults from "./parts/SearchResults.tsx";
 import PlanToWatch from "./parts/PlanToWatch.tsx";
@@ -329,6 +330,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 												getNotes={get.notes}
 												onGet={(hit, key): void => void get.start(hit, key)}
 												note={<SourceRulesNote sources={sources} />}
+												failed={<SearchFailed onRetry={(): void => runSearch(searchedQuery, filters)} />}
 												empty={
 													<NothingFound
 														mode={mode}

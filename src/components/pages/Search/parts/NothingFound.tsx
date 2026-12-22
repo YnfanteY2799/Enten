@@ -1,5 +1,7 @@
 import InkCard from "@/components/ui/cards/ink/InkCard.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import useKaomoji from "@/utils/hooks/useKaomoji.ts";
+import { SEARCH_FACES } from "../utils/emptyFaces.ts";
 
 import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
@@ -14,13 +16,12 @@ type NothingFoundProps = {
 	onClear: () => void;
 };
 
-const FACES = ["(・・ )?", "(´・ω・`)", "(￣▽￣;)", "( ˘•ω•˘ )", "(・_・ヾ"] as const;
-
 const BUTTON = "inline-flex h-10 items-center rounded-full border px-4 text-[14px] font-medium transition-colors";
 
 /**
  * Zero results (RC-11, D-76) on a calm koi pond: what was not found, in which mode, and the ways out.
  * Anime and manga live apart, so the first way out is the other mode. With filters on, *Reset filters* comes first instead.
+ * The face is new on every search (F117); filtered and plain zero results keep their own faces.
  *
  * @example
  * ```tsx
@@ -30,14 +31,12 @@ const BUTTON = "inline-flex h-10 items-center rounded-full border px-4 text-[14p
 export default function NothingFound({ mode, query, filtered, onLookInOther, onResetFilters, onClear }: NothingFoundProps): ReactNode {
 	// Hooks
 	const t = useT();
-
-	// Constants
-	const face = FACES[query.length % FACES.length];
+	const face = useKaomoji(filtered ? "search-filtered" : "search-nothing", filtered ? SEARCH_FACES.filtered : SEARCH_FACES.nothing);
 
 	return (
 		<InkCard scene="calm" koi koiPalette="auto" cardClassName="rounded-[28px] px-8 py-10 max-md:px-5">
 			<div className="flex max-w-[36rem] flex-col gap-3">
-				<p aria-hidden className="font-mono text-[28px] text-primary">
+				<p data-kaomoji aria-hidden="true" className="font-mono text-[28px] leading-none whitespace-nowrap text-primary select-none">
 					{face}
 				</p>
 				<h2 className="font-heading text-[26px] leading-tight font-semibold text-foreground">
