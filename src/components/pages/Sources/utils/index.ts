@@ -47,6 +47,9 @@ export function sourceTone(source: SourceEntry): SourceTone {
 	return source.enabled ? source.health : "off";
 }
 
+/** How a source's kind is written on its chip. */
+export const SOURCE_TYPE_LABEL: Readonly<Record<Source["type"], string>> = { rss: "RSS", torznab: "Torznab", json: "JSON", html: "HTML", wasm: "WASM" };
+
 /** Two-letter monogram for the RC-13 source tile (letters/digits only). */
 export function sourceMonogram(name: string): string {
 	const chars = name.replace(/[^A-Za-z0-9\u00C0-\u024F]/g, "");

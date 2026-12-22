@@ -1,5 +1,5 @@
 import { CaretDownIcon, CaretUpIcon, DotsSixVerticalIcon } from "@phosphor-icons/react";
-import { sourceMonogram, sourceSparkBars, sourceTone, type SourceTone } from "../utils/index.ts";
+import { SOURCE_TYPE_LABEL, sourceMonogram, sourceSparkBars, sourceTone, type SourceTone } from "../utils/index.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import Checkbox from "@/components/ui/animated/form/checkbox/index.tsx";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
@@ -34,14 +34,6 @@ type SourceRowProps = {
 	onEnabledChange: (enabled: boolean) => void;
 	onDragStart?: () => void;
 	onDragEnd?: () => void;
-};
-
-const TYPE_LABEL: Record<Source["type"], string> = {
-	rss: "RSS",
-	torznab: "Torznab",
-	json: "JSON",
-	html: "HTML",
-	wasm: "WASM",
 };
 
 function statusMessage(tone: SourceTone, testNote: string | null, t: (id: string, values?: Record<string, string | number>) => string): string {
@@ -156,7 +148,7 @@ export default function SourceRow(props: SourceRowProps): ReactNode {
 				<span className="min-w-0 flex-1 pt-0.5">
 					<span className="flex flex-wrap items-center gap-2">
 						<span className="truncate text-[15px] font-semibold tracking-tight text-foreground">{source.name}</span>
-						<Chip tone="outline">{TYPE_LABEL[source.type]}</Chip>
+						<Chip tone="outline">{SOURCE_TYPE_LABEL[source.type]}</Chip>
 						{source.unsigned && <Chip tone="warning">{t("setup.sources.unsigned")}</Chip>}
 					</span>
 					<span className="mt-1.5 flex items-center gap-2 text-[12.5px] leading-snug text-muted-foreground">
