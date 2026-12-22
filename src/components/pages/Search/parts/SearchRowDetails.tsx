@@ -79,7 +79,7 @@ function CopyButton({ value, label, done }: { value: string; label: string; done
 			onClick={(): void => void copy()}
 			aria-label={copied ? done : label}
 			title={copied ? done : label}
-			className="grid size-7 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+			className="grid size-7 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/6 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
 		>
 			{copied ? <CheckIcon aria-hidden weight="bold" className="size-3.5 text-primary" /> : <CopyIcon aria-hidden className="size-3.5" />}
 			<span role="status" className="sr-only">
@@ -140,7 +140,7 @@ function FileRow({ file, largest }: { file: MetaFile & { name: string }; largest
 			<span title={file.name} className={cn("truncate text-[13px]", main ? "text-foreground" : "text-foreground/75")}>
 				{file.name}
 			</span>
-			<span aria-hidden className="h-1 overflow-hidden rounded-full bg-foreground/[0.06]">
+			<span aria-hidden className="h-1 overflow-hidden rounded-full bg-foreground/6">
 				<span className={cn("block h-full rounded-full", main ? "bg-primary/60" : "bg-foreground/25")} style={{ width: `${share * 100}%` }} />
 			</span>
 			<span className="text-right text-[12.5px] text-muted-foreground tabular-nums">{formatSizeBytes(file.sizeBytes)}</span>
@@ -204,7 +204,7 @@ function MagnetFileList({ magnet }: { magnet: string | null }): ReactNode {
 					initial={reduced ? false : { opacity: 0 }}
 					animate={{ opacity: 1 }}
 					transition={{ duration: 0.25, ease: MOTION_EASE_SMOOTH }}
-					className="-mx-2 max-h-80 [scrollbar-width:thin] [scrollbar-color:var(--color-border)_transparent] overflow-y-auto overscroll-contain"
+					className="-mx-2 max-h-80 scrollbar-thin [scrollbar-color:var(--color-border)_transparent] overflow-y-auto overscroll-contain"
 				>
 					{folders.map((folder) => (
 						<div key={folder.path || "/"} className="pb-1">
@@ -263,7 +263,7 @@ export default function SearchRowDetails({ hit, mode, parsed, sources }: SearchR
 	const facts = useFacts(parsed, mode);
 
 	return (
-		<div className="pt-1 pb-4 pl-[3.25rem] max-sm:pl-0">
+		<div className="pt-1 pb-4">
 			<div className="overflow-hidden rounded-[20px] border border-border/60 bg-card">
 				<div className="flex flex-col gap-4 px-5 pt-4 pb-4">
 					<div className="flex items-start gap-2">
@@ -274,7 +274,7 @@ export default function SearchRowDetails({ hit, mode, parsed, sources }: SearchR
 					{facts.length > 0 && (
 						<dl className="flex flex-wrap gap-2">
 							{facts.map((fact) => (
-								<div key={fact.key} className="min-w-20 rounded-xl bg-foreground/[0.04] px-3 py-2">
+								<div key={fact.key} className="min-w-20 rounded-xl bg-foreground/4 px-3 py-2">
 									<dt className="text-[11.5px] text-muted-foreground">{fact.label}</dt>
 									<dd className="mt-0.5 text-[13px] font-medium text-foreground">{fact.value}</dd>
 								</div>
@@ -287,11 +287,8 @@ export default function SearchRowDetails({ hit, mode, parsed, sources }: SearchR
 							<dt className="text-muted-foreground">{t("search.row.sources")}</dt>
 							<dd className="flex flex-wrap items-center gap-1.5">
 								{sources.map((name) => (
-									<span key={name} className="inline-flex items-center gap-1.5 rounded-full bg-foreground/[0.05] py-0.5 pr-2 pl-0.5 text-foreground/85">
-										<span
-											aria-hidden
-											className="grid size-[18px] place-items-center rounded-full bg-primary/15 font-heading text-[8.5px] font-bold text-primary"
-										>
+									<span key={name} className="inline-flex items-center gap-1.5 rounded-full bg-foreground/5 py-0.5 pr-2 pl-0.5 text-foreground/85">
+										<span aria-hidden className="grid size-4.5 place-items-center rounded-full bg-primary/15 font-heading text-[8.5px] font-bold text-primary">
 											{sourceMonogram(name)}
 										</span>
 										{name}
