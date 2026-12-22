@@ -1,7 +1,9 @@
-import { addInspectedTorrent, startTorrentAdd, type PendingTorrent, type TorrentSource } from "@/utils/functions/addTorrent.ts";
+import { addInspectedTorrent, startReadTorrentAdd, type PendingTorrent, type TorrentSource } from "@/utils/functions/addTorrent.ts";
+import { fileLinks, torrentReadOptions, type ReadTorrent } from "./torrentFiles.ts";
 import { ipcCode, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useSettingsSlice, type GetFrom } from "@/stores/settingsStore.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import type { SearchHit } from "@/api/Search/index.ts";
@@ -29,7 +31,7 @@ export type SearchGet = {
 	start: (hit: SearchHit, key: string) => Promise<void>;
 };
 
-/** Errors where the other link may still work: the `.torrent` fetch failed, or no peer sent the file list. */
+/** Errors where the other link may still add it: the `.torrent` fetch failed, or no peer sent the file list. */
 const FALLBACK_CODES: ReadonlySet<string> = new Set(["torrent_url", "torrent_metadata"]);
 
 /** The links to try, `downloads.getFrom` first. */
@@ -40,8 +42,20 @@ export function getLinks(hit: Pick<SearchHit, "magnet" | "torrentUrl">, getFrom:
 }
 
 /**
+ * The links to add from once the torrent is read: `downloads.getFrom` first, unless the `.torrent` already failed and the peers
+ * answered, then the magnet that worked.
+ */
+function addOrder(links: ReadonlyArray<TorrentSource>, from: TorrentSource): Array<TorrentSource> {
+	if (links[0]?.torrentUrl && from.magnet) return [from, ...links.filter((link) => link.torrentUrl)];
+	return [...links];
+}
+
+/**
  * The Get button of a search row: Safety first, then Downloads, with a confirm step when Safety has something to say.
- * It starts from the link `downloads.getFrom` names and falls back to the other one when that one fails.
+ * It reads the torrent from the link `downloads.getFrom` names and falls back to the other one when that one fails.
+ *
+ * Why it shares the row's file list: both need the same read. A row opened before Get already holds it, so Get goes straight to Safety
+ * (no second wait on the peers); a read still under way is joined, not started again; and a Get first leaves the list for the row.
  *
  * @example
  * ```ts
@@ -60,6 +74,7 @@ export default function useSearchGet(mode: Mode): SearchGet {
 
 	// Hooks
 	const t = useT();
+	const client = useQueryClient();
 	const { value: downloads } = useSettingsSlice("downloads");
 
 	// Functions
@@ -98,21 +113,43 @@ export default function useSearchGet(mode: Mode): SearchGet {
 			return;
 		}
 
-		for (const [index, link] of links.entries()) {
-			const fallback = index > 0;
-			setRowNote(key, t(link.torrentUrl ? "search.row.fetching" : fallback ? "search.row.askingFallback" : "search.row.asking"));
+		function noteFor(link: TorrentSource | undefined, fallback: boolean): string {
+			return t(link?.torrentUrl ? "search.row.fetching" : fallback ? "search.row.askingFallback" : "search.row.asking");
+		}
+
+		function fail(cause: unknown): void {
+			setRowPhase(key, "error");
+			setRowError(key, ipcMessage(cause, t("search.get.error")));
+			setRowNote(key, null);
+		}
+
+		const options = torrentReadOptions(hit, links, (link, fallback) => setRowNote(key, noteFor(link, fallback)));
+		if (client.getQueryData(options.queryKey) === undefined) {
+			// A read already under way is the row's, in its own order: say what it waits on.
+			const joining = client.getQueryState(options.queryKey)?.fetchStatus === "fetching";
+			setRowNote(key, noteFor((joining ? fileLinks(hit) : links)[0], false));
+		}
+
+		let read: ReadTorrent;
+		try {
+			read = await client.fetchQuery(options);
+		} catch (cause) {
+			fail(cause);
+			return;
+		}
+		setRowNote(key, null);
+
+		const sources = addOrder(links, read.from);
+		for (const [index, source] of sources.entries()) {
 			try {
-				const torrent = await startTorrentAdd(link, mode);
+				const torrent = await startReadTorrentAdd(source, read.metadata, mode);
 				if (torrent) setPending({ hit, key, torrent });
 				setRowPhase(key, torrent ? "confirm" : "queued");
-				setRowNote(key, null);
 				return;
 			} catch (cause) {
 				const code = ipcCode(cause);
-				if (index < links.length - 1 && code !== null && FALLBACK_CODES.has(code)) continue;
-				setRowPhase(key, "error");
-				setRowError(key, ipcMessage(cause, t("search.get.error")));
-				setRowNote(key, null);
+				if (index < sources.length - 1 && code !== null && FALLBACK_CODES.has(code)) continue;
+				fail(cause);
 				return;
 			}
 		}

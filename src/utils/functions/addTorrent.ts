@@ -1,5 +1,5 @@
 import { directAdd, directInspect } from "@/api/Direct/index.ts";
-import { torrentAdd, torrentInspect } from "@/api/Torrents/index.ts";
+import { torrentAdd, torrentInspect, type TorrentMetadata } from "@/api/Torrents/index.ts";
 import { safetyEvaluate, type SafetyReport } from "@/api/Safety/index.ts";
 
 import type { Mode } from "@/types/common.ts";
@@ -55,6 +55,21 @@ export async function startTorrentAdd(source: TorrentSource, mode: Mode, onRepor
 	onReport?.(report);
 	const inspected: PendingTorrent = { ...source, name, report };
 	if (needsConfirm(report)) return inspected;
+	await addInspectedTorrent(inspected);
+	return null;
+}
+
+/**
+ * {@link startTorrentAdd} for a torrent already read (a search row's file list): Safety and the add, without reading it again.
+ *
+ * @example
+ * ```ts
+ * const pending = await startReadTorrentAdd({ torrentUrl }, metadata, mode);
+ * ```
+ */
+export async function startReadTorrentAdd(source: TorrentSource, metadata: TorrentMetadata, mode: Mode): Promise<PendingTorrent | null> {
+	const inspected: PendingTorrent = { ...source, name: metadata.name, report: await safetyEvaluate(metadata, mode) };
+	if (needsConfirm(inspected.report)) return inspected;
 	await addInspectedTorrent(inspected);
 	return null;
 }
