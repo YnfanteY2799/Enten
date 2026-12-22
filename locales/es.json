@@ -1191,7 +1191,7 @@
 	"search.row.filesSummary": "{count, plural, one {# archivo} other {# archivos}} · {size}",
 	"search.row.files": "Archivos",
 	"search.row.filesLoading": "Leyendo lista de archivos…",
-	"search.row.filesError": "No se pudo previsualizar este magnet.",
+	"search.row.filesError": "No se pudo leer la lista de archivos.",
 	"search.row.filesMore": "+{count} más",
 	"search.get.title": "Antes de descargar",
 	"search.get.body": "Seguridad revisó los archivos. Confirma para añadir este release a Descargas.",

@@ -3,9 +3,10 @@ import { fileKind, KIND_ICON, type FileKind } from "@/utils/functions/fileKind.t
 import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
 import { cn, formatSizeBytes } from "@/utils/functions/helpers.ts";
 import { formatUnitTag, sourceMonogram } from "../utils/index.ts";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
-import useMagnetFiles from "../utils/useMagnetFiles.ts";
+import { fileLinks, torrentFilesOptions } from "../utils/torrentFiles.ts";
+import { useQuery } from "@tanstack/react-query";
 import { m, useReducedMotion } from "motion/react";
 import LanguageBadges from "./LanguageBadges.tsx";
 
@@ -148,16 +149,19 @@ function FileRow({ file, largest }: { file: MetaFile & { name: string }; largest
 	);
 }
 
-function MagnetFileList({ magnet }: { magnet: string | null }): ReactNode {
+function TorrentFileList({ hit }: { hit: SearchHit }): ReactNode {
 	// Hooks
 	const t = useT();
 	const { intl } = useIntl();
 	const reduced = useReducedMotion();
-	const preview = useMagnetFiles(magnet);
+	const query = useQuery(torrentFilesOptions(hit));
+	// A list kept from an earlier opening is simply there; only one that arrives now fades in.
+	const keptRef = useRef(query.isSuccess);
 
 	// Constants
-	const files = preview.status === "ready" ? preview.files : [];
-	const folders = useMemo(() => byFolder(preview.status === "ready" ? preview.files.slice(0, MAX_FILES) : []), [preview]);
+	const linked = fileLinks(hit).length > 0;
+	const files = query.data ?? [];
+	const folders = useMemo(() => byFolder((query.data ?? []).slice(0, MAX_FILES)), [query.data]);
 	const largest = folders.reduce((max, folder) => Math.max(max, ...folder.files.map((file) => file.sizeBytes)), 0);
 	const total = files.reduce((sum, file) => sum + file.sizeBytes, 0);
 	const kinds = KIND_ORDER.map((kind) => ({ kind, count: files.filter((file) => fileKind(file.path) === kind).length })).filter((entry) => entry.count > 0);
@@ -166,7 +170,7 @@ function MagnetFileList({ magnet }: { magnet: string | null }): ReactNode {
 		<section aria-label={t("search.row.files")} className="border-t border-border/60 px-5 pt-4 pb-3">
 			<div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1">
 				<h4 className="text-[13px] font-medium text-foreground">{t("search.row.files")}</h4>
-				{preview.status === "ready" && (
+				{query.isSuccess && (
 					<>
 						<span className="text-[12.5px] text-muted-foreground tabular-nums">
 							{t("search.row.filesSummary", { count: files.length, size: formatSizeBytes(total) })}
@@ -187,21 +191,29 @@ function MagnetFileList({ magnet }: { magnet: string | null }): ReactNode {
 				)}
 			</div>
 
-			{!magnet && <p className="py-1 text-[12.5px] text-muted-foreground">{t("search.row.noMagnet")}</p>}
-			{preview.status === "loading" && (
+			{!linked && <p className="py-1 text-[12.5px] text-muted-foreground">{t("search.row.noMagnet")}</p>}
+			{linked && query.isPending && (
 				<div role="status">
-					<p className="mb-2 text-[12.5px] text-muted-foreground">{t("search.row.filesLoading")}</p>
+					{/* A `.torrent` answers in seconds; peers can take a while, and the wait should say so. */}
+					<p className="mb-2 text-[12.5px] text-muted-foreground">{t(hit.torrentUrl ? "search.row.filesLoading" : "search.row.asking")}</p>
 					<FileSkeleton />
 				</div>
 			)}
-			{preview.status === "failed" && (
-				<p role="status" className="py-1 text-[12.5px] text-muted-foreground">
+			{query.isError && (
+				<div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1 text-[12.5px] text-muted-foreground">
 					{t("search.row.filesError")}
-				</p>
+					<button
+						type="button"
+						onClick={(): void => void query.refetch()}
+						className="rounded-full px-2.5 py-1 font-medium text-foreground transition-colors hover:bg-foreground/6 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+					>
+						{t("search.row.retry")}
+					</button>
+				</div>
 			)}
-			{preview.status === "ready" && (
+			{query.isSuccess && (
 				<m.div
-					initial={reduced ? false : { opacity: 0 }}
+					initial={reduced || keptRef.current ? false : { opacity: 0 }}
 					animate={{ opacity: 1 }}
 					transition={{ duration: 0.25, ease: MOTION_EASE_SMOOTH }}
 					className="-mx-2 max-h-80 scrollbar-thin [scrollbar-color:var(--color-border)_transparent] overflow-y-auto overscroll-contain"
@@ -250,7 +262,7 @@ function FolderHeader({ folder }: { folder: Folder }): ReactNode {
 /**
  * Expanded part of a search row: the raw name, what was read from it, where it lives, and the files behind the magnet.
  *
- * Trap: mount it only while the row is open. Mounting asks peers for the file list.
+ * Trap: mount it only while the row is open. Mounting reads the file list, once per release for the session (`torrentFilesOptions`).
  *
  * @example
  * ```tsx
@@ -306,7 +318,7 @@ export default function SearchRowDetails({ hit, mode, parsed, sources }: SearchR
 					</dl>
 				</div>
 
-				<MagnetFileList magnet={hit.magnet} />
+				<TorrentFileList hit={hit} />
 			</div>
 		</div>
 	);

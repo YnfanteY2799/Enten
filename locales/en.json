@@ -1191,7 +1191,7 @@
 	"search.row.filesSummary": "{count, plural, one {# file} other {# files}} · {size}",
 	"search.row.files": "Files",
 	"search.row.filesLoading": "Reading file list…",
-	"search.row.filesError": "Couldn’t preview files for this magnet.",
+	"search.row.filesError": "Couldn’t read the file list.",
 	"search.row.filesMore": "+{count} more",
 	"search.get.title": "Before you download",
 	"search.get.body": "Safety looked at the files. Confirm to add this release to Downloads.",
