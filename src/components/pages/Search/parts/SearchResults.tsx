@@ -8,7 +8,7 @@ import { isTypingTarget } from "@/utils/functions/helpers.ts";
 import { FOLD, PAGE_VARIANTS } from "../utils/motion.ts";
 import SearchResultRow from "./SearchResultRow.tsx";
 import Pager from "./Pager.tsx";
-import SectionTitle from "./SectionTitle.tsx";
+import SectionTitle from "@/components/ui/SectionTitle.tsx";
 import { BookOpenTextIcon, FilmStripIcon, StackIcon, type Icon } from "@phosphor-icons/react";
 
 import type { ParsedRelease } from "@/api/Parse/index.ts";

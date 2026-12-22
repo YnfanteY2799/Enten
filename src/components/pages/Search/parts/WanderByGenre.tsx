@@ -6,7 +6,7 @@ import { cn, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useQuery } from "@tanstack/react-query";
 import { CompassIcon } from "@phosphor-icons/react";
-import SectionTitle from "./SectionTitle.tsx";
+import SectionTitle from "@/components/ui/SectionTitle.tsx";
 import DitherCard from "@/components/ui/dither/DitherCard.tsx";
 
 import type { Mode } from "@/types/common.ts";

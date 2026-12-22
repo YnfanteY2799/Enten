@@ -4,7 +4,7 @@ import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import { ArrowClockwiseIcon, CaretDownIcon, SparkleIcon } from "@phosphor-icons/react";
-import SectionTitle from "./SectionTitle.tsx";
+import SectionTitle from "@/components/ui/SectionTitle.tsx";
 import KaomojiEmpty from "@/components/ui/KaomojiEmpty.tsx";
 import { SEARCH_FACES } from "../utils/emptyFaces.ts";
 import { useQuery } from "@tanstack/react-query";

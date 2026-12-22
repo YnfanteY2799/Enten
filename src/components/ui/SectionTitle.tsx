@@ -21,7 +21,7 @@ type SectionTitleProps = {
 };
 
 /**
- * The title of a Search section or side card: an icon tile, the name and its kanji mark, all on one 36 px row.
+ * The title of a page section or side card (Search, Sources): an icon tile, the name and its kanji mark, all on one 36 px row.
  *
  * Why one row height everywhere: the open page's left column and the side cards start level, so their titles read as one line across.
  *

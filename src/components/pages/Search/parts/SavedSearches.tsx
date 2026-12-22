@@ -3,7 +3,7 @@ import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-prese
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellIcon, BellSlashIcon, BookmarkSimpleIcon, XIcon } from "@phosphor-icons/react";
-import SectionTitle from "./SectionTitle.tsx";
+import SectionTitle from "@/components/ui/SectionTitle.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { KIND_LABEL, qualityLabel } from "./SearchQuickFilters.tsx";
