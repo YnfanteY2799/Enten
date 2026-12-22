@@ -2,11 +2,11 @@
 //! hex infohash to the in-session handle.
 
 use std::collections::{HashMap, HashSet};
-use std::net::Ipv6Addr;
+use std::net::{Ipv6Addr, SocketAddr};
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use parking_lot::RwLock;
 
@@ -32,6 +32,25 @@ type Handle = Arc<ManagedTorrent>;
 
 /// How long a magnet may look for a peer that has the metadata. A dead magnet never finds one.
 const METADATA_TIMEOUT: Duration = Duration::from_secs(90);
+
+/// How long a magnet's file list is kept after it came in (see [`Resolved`]).
+const RESOLVED_TTL: Duration = Duration::from_secs(15 * 60);
+
+/// File lists kept at once. Each holds one `.torrent`'s bytes, a few KB to a few MB.
+const RESOLVED_MAX: usize = 32;
+
+/// What peers sent for a magnet: its metadata, the `.torrent` bytes built from it, and the peers seen.
+///
+/// Why kept: a Get from Search inspects the magnet for Safety, then `torrent_add` inspects it again
+/// and the add needs the bytes. Asking peers each time made one Get wait up to three times
+/// [`METADATA_TIMEOUT`], and a slow swarm then never started.
+struct Resolved {
+    meta: TorrentMetadata,
+    torrent_bytes: Vec<u8>,
+    seen_peers: Vec<SocketAddr>,
+    only_files: Option<Vec<usize>>,
+    at: Instant,
+}
 
 /// How often a resumed torrent is looked at while its files are still being checked.
 const CHECK_POLL: Duration = Duration::from_millis(200);
@@ -108,6 +127,8 @@ pub struct LiveBackend {
     listen: Arc<parking_lot::Mutex<ListenCfg>>,
     /// Speed limits of single torrents by infohash, in KiB/s. librqbit does not save them.
     limits: Arc<parking_lot::Mutex<HashMap<String, u32>>>,
+    /// Magnet file lists by infohash, so inspect and add ask the peers once.
+    resolved: Arc<parking_lot::Mutex<HashMap<String, Arc<Resolved>>>>,
 }
 
 impl LiveBackend {
@@ -131,6 +152,7 @@ impl LiveBackend {
             op: Arc::new(tokio::sync::Mutex::new(())),
             listen: Arc::new(parking_lot::Mutex::new(cfg)),
             limits: Arc::default(),
+            resolved: Arc::default(),
         }
     }
 
@@ -260,12 +282,47 @@ impl LiveBackend {
     }
 
     pub async fn inspect(&self, src: &AddSource) -> Result<TorrentMetadata, IpcError> {
-        Ok(metadata_from_list_only(&self.resolve(src).await?))
+        Ok(self.resolve(src).await?.meta.clone())
     }
 
     /// Reads the metadata without starting anything. A magnet waits for peers, so this never
     /// runs under `op`: that would hold back pause, resume and the VPN guard.
-    async fn resolve(&self, src: &AddSource) -> Result<ListOnlyResponse, IpcError> {
+    async fn resolve(&self, src: &AddSource) -> Result<Arc<Resolved>, IpcError> {
+        let key = match src {
+            AddSource::Magnet(m) => super::magnet::infohash_from_magnet(m).ok(),
+            AddSource::TorrentFile(_) => None,
+        };
+        if let Some(key) = &key {
+            let mut kept = self.resolved.lock();
+            kept.retain(|_, r| r.at.elapsed() < RESOLVED_TTL);
+            if let Some(hit) = kept.get(key) {
+                return Ok(Arc::clone(hit));
+            }
+        }
+        let r = self.fetch_list(src).await?;
+        let resolved = Arc::new(Resolved {
+            meta: metadata_from_list_only(&r),
+            torrent_bytes: r.torrent_bytes.to_vec(),
+            seen_peers: r.seen_peers,
+            only_files: r.only_files,
+            at: Instant::now(),
+        });
+        if let Some(key) = key {
+            let mut kept = self.resolved.lock();
+            if kept.len() >= RESOLVED_MAX
+                && let Some(oldest) = kept
+                    .iter()
+                    .min_by_key(|(_, r)| r.at)
+                    .map(|(k, _)| k.clone())
+            {
+                kept.remove(&oldest);
+            }
+            kept.insert(key, Arc::clone(&resolved));
+        }
+        Ok(resolved)
+    }
+
+    async fn fetch_list(&self, src: &AddSource) -> Result<ListOnlyResponse, IpcError> {
         let add = build_add(src)?;
         let session = self.session()?;
         let opts = AddTorrentOptions {
@@ -304,9 +361,9 @@ impl LiveBackend {
             AddSource::Magnet(_) => {
                 let r = self.resolve(src).await?;
                 (
-                    AddTorrent::from_bytes(r.torrent_bytes),
-                    only_files.or(r.only_files),
-                    r.seen_peers,
+                    AddTorrent::from_bytes(r.torrent_bytes.clone()),
+                    only_files.or_else(|| r.only_files.clone()),
+                    r.seen_peers.clone(),
                 )
             }
             AddSource::TorrentFile(_) => (build_add(src)?, only_files, Vec::new()),
