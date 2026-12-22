@@ -12,8 +12,10 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import SegmentedRow from "@/components/ui/settings/SegmentedRow.tsx";
 import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
 import { useSettingsSlice, type BlurEffects, type BlurLevel } from "@/stores/settingsStore.ts";
-import { blurOn } from "@/utils/hooks/useBlurPx.ts";
+import { blurOn, usePlatform } from "@/utils/hooks/useBlurPx.ts";
 import { useReducedMotion } from "motion/react";
+import { useQuery } from "@tanstack/react-query";
+import { platformInfoOptions } from "@/api/Platform/index.ts";
 
 import type { Theme } from "@/types/index.ts";
 
@@ -74,6 +76,8 @@ export default function AppearanceSection({ title, mark }: AppearanceSectionProp
 	const t = useT();
 	const reduced = Boolean(useReducedMotion());
 	const { value: blur, patch: patchBlur } = useSettingsSlice("theme");
+	const platform = usePlatform();
+	const { data: device } = useQuery(platformInfoOptions);
 
 	// Memoized Functions
 	const setOled = useCallback((next: boolean): void => {
@@ -102,7 +106,16 @@ export default function AppearanceSection({ title, mark }: AppearanceSectionProp
 	const textScale = clampScale(a11y.textScale);
 	const contrast = a11y.contrast ?? "system";
 	// Blur draws only when its setting resolves on here and the system does not ask for reduced motion (D-59, D-60 d).
-	const blurDrawn = !reduced && blurOn(blur.blurEffects);
+	const blurDrawn = !reduced && blurOn(blur.blurEffects, platform);
+	// On Linux the loaded WebKitGTK version is shown as a hint; it never switches blur on by itself (D-59 b).
+	const webkit = device?.webkitgtk;
+	const blurHint = [
+		t("settings.appearance.blurEffectsHint"),
+		webkit ? t("settings.appearance.blurEffectsWebkit", { version: `${webkit.major}.${webkit.minor}.${webkit.micro}` }) : null,
+		reduced ? t("settings.appearance.blurEffectsReduced") : null,
+	]
+		.filter(Boolean)
+		.join(" ");
 
 	return (
 		<SettingSection title={title} mark={mark}>
@@ -135,7 +148,7 @@ export default function AppearanceSection({ title, mark }: AppearanceSectionProp
 
 			<SegmentedRow
 				title={t("settings.appearance.blurEffects")}
-				hint={reduced ? `${t("settings.appearance.blurEffectsHint")} ${t("settings.appearance.blurEffectsReduced")}` : t("settings.appearance.blurEffectsHint")}
+				hint={blurHint}
 				value={blur.blurEffects}
 				onChange={(next): void => patchBlur({ blurEffects: next })}
 				options={BLUR_EFFECTS.map((value) => ({ value, label: t(`settings.appearance.blurEffects.${value}`) }))}
