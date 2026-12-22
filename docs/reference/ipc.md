@@ -77,6 +77,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `series_match` | `{ mode: Mode; query: string }` | `SeriesMatch \| null` (F2; `null` when the query names no series, such as a group or a quality) | 07 |
 | `series_match_pick` | `{ mode: Mode; query: string; anilistId: number }` | `SeriesMatch` (F2 *Pick series*; the id must be one of the query's candidates) | 07 |
 | `series_match_forget` | `{ mode: Mode; query: string }` | `null` (F2; drops the pick, Enten guesses again) | 07 |
+| `series_by_genre` | `{ mode: Mode }` | `GenreShelf[]` (Search's *Wander by genre*: eight AniList genres in tile order, each with its six most popular non-adult series in the mode) | 07 |
 | `saved_searches_list` | `{ mode: Mode }` | `SavedSearch[]` (F70, newest first) | 07 |
 | `saved_searches_add` | `{ mode: Mode; query: string; filters: object }` | `SavedSearch[]` (saving a saved query again replaces its filters and keeps its bell; at most 50 per mode) | 07 |
 | `saved_searches_remove` | `{ mode: Mode; id: number }` | `SavedSearch[]` | 07 |
@@ -84,9 +85,11 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 
 `search_query` returns immediately with a handle. Results arrive on `enten:search-results`. A source whose `use` is *Auto-download* is not asked. `SearchHit.rank` carries the source's own preferences (quality, groups, language) and sorts before trust and seeders.
 
-`series_match` asks AniList anonymously (one GraphQL search, five results, cached in memory for 24 h, one request every 2 s, through the F100 proxy). Confidence ≥ 0.85 links by itself; 0.5 to 0.85 shows *Pick series*; below 0.5 is `null`. Only a pick is stored: it writes the `series` row and a `series_aliases` row (`source = 'user'`) for the normalized title. Times are Unix milliseconds.
+`series_match` asks AniList anonymously (one GraphQL search, five results, cached in memory for 24 h, one request every 2 s, through the F100 proxy). `series_by_genre` shares that client, spacing and cache: one request asks every genre at once (an aliased `Page` per genre, `sort: POPULARITY_DESC`), and each genre is then cached on its own. The genres are AniList's own names (`Fantasy`, `Drama`, `Action`, `Supernatural`, `Mystery`, `Romance`, `Sci-Fi`, `Comedy`); torrent sources cannot search by genre, so a tile lists series and picking one searches the sources for its romaji title. *Fresh from your sources* needs no command of its own: it is `search_query` with an empty query, which asks each source for its newest page. Confidence ≥ 0.85 links by itself; 0.5 to 0.85 shows *Pick series*; below 0.5 is `null`. Only a pick is stored: it writes the `series` row and a `series_aliases` row (`source = 'user'`) for the normalized title. Times are Unix milliseconds.
 
 ```ts
+type GenreShelf = { genre: string; series: SeriesCard[] };
+
 type SeriesCard = {
   anilistId: number; seriesId: number | null; title: string; titleRomaji: string | null; titleNative: string | null;
   format: string | null; status: string | null; season: string | null; year: number | null;

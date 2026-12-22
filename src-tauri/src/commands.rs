@@ -17,7 +17,7 @@ use crate::lock::LockService;
 use crate::parse::{self, ParsedRelease};
 use crate::safety::{self, ReleaseHints, SafetyEvent, SafetyReport};
 use crate::saved_searches::{self, SavedSearch};
-use crate::series::{SeriesMatch, SeriesMatcher};
+use crate::series::{GenreShelf, SeriesMatch, SeriesMatcher};
 use crate::settings::{
     BlocklistEntry, BlocklistSourceKind, Mode, QueueOrder, Settings, SettingsStore,
 };
@@ -763,6 +763,19 @@ pub async fn series_match(
     matcher
         .find(&db, &engine.http().client(), mode, &query)
         .await
+}
+
+/// Search's *Wander by genre*: eight AniList genres, each with its most popular series in the mode. Sources cannot search by genre, so
+/// a tile offers series to search for.
+#[tauri::command]
+pub async fn series_by_genre(
+    engine: State<'_, SourceEngine>,
+    matcher: State<'_, SeriesMatcher>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<Vec<GenreShelf>, IpcError> {
+    lock.require_unlocked()?;
+    matcher.by_genre(&engine.http().client(), mode).await
 }
 
 /// F2 Pick series: these words mean this AniList entry from now on.

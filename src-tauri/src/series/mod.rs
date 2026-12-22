@@ -52,6 +52,28 @@ pub struct SeriesCard {
     pub next_airing: Option<NextAiring>,
 }
 
+/// One *Wander by genre* tile on Search: an AniList genre and its most popular series, most popular first.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct GenreShelf {
+    /// AniList's own genre name ("Sci-Fi"). The page translates it.
+    pub genre: String,
+    pub series: Vec<SeriesCard>,
+}
+
+/// The genres Search offers, in tile order. AniList genres only: torrent sources cannot search by genre, so a tile lists series to
+/// search for instead. Ecchi and Hentai are left out.
+pub const WANDER_GENRES: [&str; 8] = [
+    "Fantasy",
+    "Drama",
+    "Action",
+    "Supernatural",
+    "Mystery",
+    "Romance",
+    "Sci-Fi",
+    "Comedy",
+];
+
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct SeriesCandidate {
@@ -139,6 +161,25 @@ impl SeriesMatcher {
     #[cfg(test)]
     pub fn anilist(&self) -> &AniList {
         &self.anilist
+    }
+
+    /// *Wander by genre*: each of `WANDER_GENRES` with its most popular series in `mode`, from one cached AniList request.
+    pub async fn by_genre(
+        &self,
+        client: &reqwest::Client,
+        mode: Mode,
+    ) -> Result<Vec<GenreShelf>, IpcError> {
+        let shelves = self.anilist.by_genre(client, mode, &WANDER_GENRES).await?;
+        Ok(shelves
+            .into_iter()
+            .map(|(genre, media)| GenreShelf {
+                genre,
+                series: media
+                    .iter()
+                    .map(|m| SeriesCard::from_media(m, None))
+                    .collect(),
+            })
+            .collect())
     }
 
     /// The series a query names, or `None` when it names none Enten can offer.

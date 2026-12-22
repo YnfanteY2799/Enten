@@ -1,4 +1,4 @@
-//! A thin anonymous AniList client for series matching (F2): one GraphQL search, throttled, cached for a day.
+//! A thin anonymous AniList client for series matching (F2) and Search's genre shelves: GraphQL, throttled, cached for a day.
 //!
 //! It takes the sources' HTTP client on every call, so the F100 proxy applies here too.
 
@@ -36,6 +36,66 @@ const QUERY: &str = "query ($search: String, $type: MediaType, $perPage: Int) {
     }
   }
 }";
+
+/// A genre shelf's length: enough covers to pick from, few enough for one request.
+const PER_GENRE: u32 = 6;
+
+/// The fields every query here asks for.
+const MEDIA_FIELDS: &str =
+    "id idMal format status episodes chapters volumes season seasonYear countryOfOrigin
+      title { romaji english native }
+      synonyms
+      coverImage { large color }
+      bannerImage
+      studios(isMain: true) { nodes { name } }
+      nextAiringEpisode { airingAt episode }
+      genres";
+
+/// One request for every genre: one aliased `Page` per genre (`g0`, `g1`…), each its most popular non-adult series.
+fn genre_query(genres: &[&str]) -> String {
+    let pages: Vec<String> = genres
+        .iter()
+        .enumerate()
+        .map(|(i, genre)| {
+            format!(
+                "  g{i}: Page(perPage: {PER_GENRE}) {{ media(genre: {}, type: $type, sort: POPULARITY_DESC, isAdult: false) {{ {MEDIA_FIELDS} }} }}",
+                serde_json::Value::String((*genre).to_string())
+            )
+        })
+        .collect();
+    format!("query ($type: MediaType) {{\n{}\n}}", pages.join("\n"))
+}
+
+#[derive(Deserialize)]
+struct GenreEnvelope {
+    data: Option<HashMap<String, Page>>,
+}
+
+/// Each genre with its series, in the order asked, from a `genre_query` answer. A missing page is an empty shelf.
+fn parse_genres(body: &str, genres: &[&str]) -> Result<Vec<(String, Vec<AniMedia>)>, IpcError> {
+    let envelope: GenreEnvelope = serde_json::from_str(body).map_err(|e| {
+        IpcError::new(
+            "anilist_error",
+            format!("AniList sent something unexpected: {e}"),
+        )
+    })?;
+    let mut pages = envelope.data.unwrap_or_default();
+    Ok(genres
+        .iter()
+        .enumerate()
+        .map(|(i, genre)| {
+            let media = pages
+                .remove(&format!("g{i}"))
+                .map(|page| page.media)
+                .unwrap_or_default();
+            ((*genre).to_string(), media)
+        })
+        .collect())
+}
+
+fn genre_key(genre: &str) -> String {
+    format!("\u{0}genre:{genre}")
+}
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -170,33 +230,26 @@ impl AniList {
         );
     }
 
-    /// Searches AniList for `title` in `mode` (ANIME or MANGA), best match first. `key` is the cache key: the normalized title.
-    pub async fn search(
+    /// Waits for this client's turn: one request every `SPACING`.
+    async fn wait_turn(&self) {
+        // Held across the wait, so two lookups queue instead of both firing.
+        let mut next = self.next_ok.lock().await;
+        if let Some(at) = *next {
+            let now = Instant::now();
+            if at > now {
+                tokio::time::sleep(at - now).await;
+            }
+        }
+        *next = Some(Instant::now() + SPACING);
+    }
+
+    /// Posts one GraphQL body in turn and returns the answer's text.
+    async fn post(
         &self,
         client: &reqwest::Client,
-        mode: Mode,
-        key: &str,
-        title: &str,
-    ) -> Result<Vec<AniMedia>, IpcError> {
-        if let Some(hit) = self.cached(mode, key) {
-            return Ok(hit);
-        }
-        {
-            // Held across the wait, so two lookups queue instead of both firing.
-            let mut next = self.next_ok.lock().await;
-            if let Some(at) = *next {
-                let now = Instant::now();
-                if at > now {
-                    tokio::time::sleep(at - now).await;
-                }
-            }
-            *next = Some(Instant::now() + SPACING);
-        }
-        let kind = match mode {
-            Mode::Anime => "ANIME",
-            Mode::Manga => "MANGA",
-        };
-        let body = json!({ "query": QUERY, "variables": { "search": title, "type": kind, "perPage": PER_PAGE } });
+        body: serde_json::Value,
+    ) -> Result<String, IpcError> {
+        self.wait_turn().await;
         let response = client
             .post(ENDPOINT)
             .timeout(TIMEOUT)
@@ -218,7 +271,26 @@ impl AniList {
                 format!("AniList answered {status}"),
             ));
         }
-        let envelope: Envelope = response.json().await.map_err(|e| {
+        response
+            .text()
+            .await
+            .map_err(|e| IpcError::new("anilist_unreachable", e.to_string()))
+    }
+
+    /// Searches AniList for `title` in `mode` (ANIME or MANGA), best match first. `key` is the cache key: the normalized title.
+    pub async fn search(
+        &self,
+        client: &reqwest::Client,
+        mode: Mode,
+        key: &str,
+        title: &str,
+    ) -> Result<Vec<AniMedia>, IpcError> {
+        if let Some(hit) = self.cached(mode, key) {
+            return Ok(hit);
+        }
+        let body = json!({ "query": QUERY, "variables": { "search": title, "type": media_type(mode), "perPage": PER_PAGE } });
+        let text = self.post(client, body).await?;
+        let envelope: Envelope = serde_json::from_str(&text).map_err(|e| {
             IpcError::new(
                 "anilist_error",
                 format!("AniList sent something unexpected: {e}"),
@@ -232,11 +304,99 @@ impl AniList {
         self.remember(mode, key, media.clone());
         Ok(media)
     }
+
+    /// The most popular series of each genre in `mode`, in the order given. Asked in one request when any genre is not cached; each
+    /// genre is then cached on its own, like a title.
+    pub async fn by_genre(
+        &self,
+        client: &reqwest::Client,
+        mode: Mode,
+        genres: &[&str],
+    ) -> Result<Vec<(String, Vec<AniMedia>)>, IpcError> {
+        let cached: Option<Vec<(String, Vec<AniMedia>)>> = genres
+            .iter()
+            .map(|genre| {
+                self.cached(mode, &genre_key(genre))
+                    .map(|media| ((*genre).to_string(), media))
+            })
+            .collect();
+        if let Some(hit) = cached {
+            return Ok(hit);
+        }
+        let body =
+            json!({ "query": genre_query(genres), "variables": { "type": media_type(mode) } });
+        let text = self.post(client, body).await?;
+        let shelves = parse_genres(&text, genres)?;
+        for (genre, media) in &shelves {
+            self.remember(mode, &genre_key(genre), media.clone());
+        }
+        Ok(shelves)
+    }
+}
+
+fn media_type(mode: Mode) -> &'static str {
+    match mode {
+        Mode::Anime => "ANIME",
+        Mode::Manga => "MANGA",
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn genre_query_asks_one_page_per_genre() {
+        let query = genre_query(&["Fantasy", "Sci-Fi"]);
+        assert!(query.contains(r#"g0: Page(perPage: 6) { media(genre: "Fantasy", type: $type, sort: POPULARITY_DESC, isAdult: false)"#));
+        assert!(query.contains(r#"g1: Page(perPage: 6) { media(genre: "Sci-Fi""#));
+        assert!(query.starts_with("query ($type: MediaType) {"));
+    }
+
+    #[test]
+    fn genre_answers_keep_the_order_asked() {
+        let raw = r##"{"data":{"g1":{"media":[{"id":2,"title":{"romaji":"B"},"genres":["Drama"]}]},
+            "g0":{"media":[{"id":1,"title":{"romaji":"A"},"genres":["Fantasy"]}]}}}"##;
+        let shelves = parse_genres(raw, &["Fantasy", "Drama", "Comedy"]).unwrap();
+        assert_eq!(shelves.len(), 3);
+        assert_eq!((shelves[0].0.as_str(), shelves[0].1[0].id), ("Fantasy", 1));
+        assert_eq!((shelves[1].0.as_str(), shelves[1].1[0].id), ("Drama", 2));
+        assert!(
+            shelves[2].1.is_empty(),
+            "a page AniList left out is an empty shelf"
+        );
+    }
+
+    #[tokio::test]
+    async fn genres_come_from_the_cache_when_every_one_is_there() {
+        let anilist = AniList::default();
+        let media = AniMedia {
+            id: 7,
+            ..AniMedia::default()
+        };
+        anilist.remember(Mode::Anime, &genre_key("Fantasy"), vec![media.clone()]);
+        anilist.remember(Mode::Anime, &genre_key("Drama"), vec![]);
+        // No network in tests: a miss would fail to reach the endpoint through this client.
+        let client = reqwest::Client::builder()
+            .proxy(reqwest::Proxy::all("http://127.0.0.1:9").unwrap())
+            .build()
+            .unwrap();
+        let shelves = anilist
+            .by_genre(&client, Mode::Anime, &["Fantasy", "Drama"])
+            .await
+            .unwrap();
+        assert_eq!(
+            shelves,
+            vec![
+                ("Fantasy".to_string(), vec![media]),
+                ("Drama".to_string(), vec![])
+            ]
+        );
+        assert!(
+            anilist.cached(Mode::Manga, &genre_key("Fantasy")).is_none(),
+            "the modes never share a shelf"
+        );
+    }
 
     #[test]
     fn reads_a_page_of_media() {
