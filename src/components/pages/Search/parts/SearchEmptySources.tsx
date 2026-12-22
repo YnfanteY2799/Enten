@@ -1,9 +1,9 @@
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { pathForId } from "@/utils/functions/helpers.ts";
-import { useNavigate } from "react-router";
+import { SEARCH_FACES } from "../utils/emptyFaces.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import useKaomoji from "@/utils/hooks/useKaomoji.ts";
-import { SEARCH_FACES } from "../utils/emptyFaces.ts";
+import { useNavigate } from "react-router";
 
 import type { ReactNode } from "react";
 

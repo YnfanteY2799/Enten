@@ -44,11 +44,11 @@ export default function FollowHeight({ id, appear = true, className, children }:
 	return (
 		<m.div
 			id={id}
-			initial={appear ? { height: 0, opacity: 0 } : false}
 			animate={{ height, opacity: 1 }}
 			exit={{ height: 0, opacity: 0 }}
-			transition={reduced ? { duration: 0 } : { duration: 0.32, ease: MOTION_EASE_SMOOTH }}
 			className={cn("overflow-clip", className)}
+			initial={appear ? { height: 0, opacity: 0 } : false}
+			transition={reduced ? { duration: 0 } : { duration: 0.32, ease: MOTION_EASE_SMOOTH }}
 		>
 			<div ref={innerRef}>{children}</div>
 		</m.div>

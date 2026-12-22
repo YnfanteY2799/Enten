@@ -1,10 +1,9 @@
-import { KeyReturnIcon, MagnifyingGlassIcon, XIcon } from "@phosphor-icons/react";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { cn } from "@/utils/functions/helpers.ts";
-import Spinner from "@/components/ui/animated/Icons/loaders/variants/spinner.tsx";
-import { m, useReducedMotion } from "motion/react";
-
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { KeyReturnIcon, MagnifyingGlassIcon, XIcon } from "@phosphor-icons/react";
+import Spinner from "@/components/ui/animated/Icons/loaders/variants/spinner.tsx";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { m, useReducedMotion } from "motion/react";
+import { cn } from "@/utils/functions/helpers.ts";
 
 /** A key press that types somewhere else, or holds a modifier, is not a `/` for the field. */
 function typesElsewhere(event: globalThis.KeyboardEvent): boolean {

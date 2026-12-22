@@ -32,9 +32,9 @@ export default function Fold({ open, children, className }: FoldProps): ReactNod
 		<AnimatePresence initial={false}>
 			{open && (
 				<m.div
+					exit={{ height: 0, opacity: 0 }}
 					initial={{ height: 0, opacity: 0 }}
 					animate={{ height: "auto", opacity: 1 }}
-					exit={{ height: 0, opacity: 0 }}
 					transition={reduced ? { duration: 0 } : FOLD}
 					className={cn("flow-root overflow-clip [overflow-clip-margin:16px]", className)}
 				>
