@@ -1,95 +1,313 @@
-import { formatSizeBytes } from "@/utils/functions/helpers.ts";
-import { formatUnitTag, qualityTags } from "../utils/index.ts";
+import { CheckIcon, CopyIcon, FolderSimpleIcon } from "@phosphor-icons/react";
+import { fileKind, KIND_ICON, type FileKind } from "@/utils/functions/fileKind.ts";
+import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
+import { cn, formatSizeBytes } from "@/utils/functions/helpers.ts";
+import { formatUnitTag, sourceMonogram } from "../utils/index.ts";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import useMagnetFiles from "../utils/useMagnetFiles.ts";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { m, useReducedMotion } from "motion/react";
+import LanguageBadges from "./LanguageBadges.tsx";
 
 import type { ParsedRelease } from "@/api/Parse/index.ts";
+import type { MetaFile } from "@/api/Torrents/index.ts";
 import type { SearchHit } from "@/api/Search/index.ts";
 import type { Mode } from "@/types/common.ts";
-import type { ReactNode } from "react";
 
 type SearchRowDetailsProps = {
 	mode: Mode;
 	hit: SearchHit;
-	/** Names of every source that has this release. */
-	sourceList: string;
+	/** Names of every source that has this release, the one it came from first. */
+	sources: ReadonlyArray<string>;
 	parsed: ParsedRelease | null;
 };
 
 /** Longest file list shown; the rest is a count. */
-const MAX_FILES = 40;
+const MAX_FILES = 300;
 
-function parsedSummary(parsed: ParsedRelease, mode: Mode, batchLabel: string): string {
-	return [parsed.group, formatUnitTag(parsed, mode), ...qualityTags(parsed), parsed.isBatch ? batchLabel : null].filter(Boolean).join(" · ");
+/** Kinds in the order the file summary names them. */
+const KIND_ORDER: ReadonlyArray<FileKind> = ["video", "book", "image", "audio", "subtitles", "font", "text", "other"];
+
+type Fact = { key: string; label: string; value: ReactNode };
+
+type Folder = { path: string; files: Array<MetaFile & { name: string }>; bytes: number };
+
+const naturally = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+/** Files by the folder they sit in, top-level files first, then folders by name. */
+function byFolder(files: ReadonlyArray<MetaFile>): Array<Folder> {
+	const folders = new Map<string, Folder>();
+	for (const file of files) {
+		const path = file.path.replace(/\\/g, "/");
+		const cut = path.lastIndexOf("/");
+		const folderPath = cut < 0 ? "" : path.slice(0, cut);
+		const folder = folders.get(folderPath) ?? { path: folderPath, files: [], bytes: 0 };
+		folder.files.push({ ...file, name: path.slice(cut + 1) });
+		folder.bytes += file.sizeBytes;
+		folders.set(folderPath, folder);
+	}
+	const sorted = [...folders.values()].sort((a, b) => (a.path === "" ? -1 : b.path === "" ? 1 : naturally.compare(a.path, b.path)));
+	for (const folder of sorted) folder.files.sort((a, b) => naturally.compare(a.name, b.name));
+	return sorted;
+}
+
+/** Copies one value; the icon turns to a check for a moment. */
+function CopyButton({ value, label, done }: { value: string; label: string; done: string }): ReactNode {
+	// State
+	const [copied, setCopied] = useState(false);
+
+	// Effects
+	useEffect(() => {
+		if (!copied) return;
+		const id = window.setTimeout((): void => setCopied(false), 1600);
+		return (): void => window.clearTimeout(id);
+	}, [copied]);
+
+	// Functions
+	async function copy(): Promise<void> {
+		try {
+			await navigator.clipboard.writeText(value);
+			setCopied(true);
+		} catch {
+			/* the clipboard can refuse; nothing to undo */
+		}
+	}
+
+	return (
+		<button
+			type="button"
+			onClick={(): void => void copy()}
+			aria-label={copied ? done : label}
+			title={copied ? done : label}
+			className="grid size-7 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+		>
+			{copied ? <CheckIcon aria-hidden weight="bold" className="size-3.5 text-primary" /> : <CopyIcon aria-hidden className="size-3.5" />}
+			<span role="status" className="sr-only">
+				{copied ? done : ""}
+			</span>
+		</button>
+	);
+}
+
+/** What the name was read as, one labelled cell per thing found. */
+function useFacts(parsed: ParsedRelease | null, mode: Mode): Array<Fact> {
+	// Hooks
+	const t = useT();
+
+	if (!parsed) return [];
+	const facts: Array<Fact> = [];
+	const add = (key: string, value: ReactNode | undefined | null): void => {
+		if (value !== undefined && value !== null && value !== "") facts.push({ key, label: t(`search.row.spec.${key}`), value });
+	};
+	add("group", parsed.group);
+	const unitKey = mode === "anime" ? "episodes" : parsed.chapters || parsed.isBatch ? "chapters" : "volumes";
+	add(unitKey, parsed.isBatch ? t("search.row.spec.batch") : formatUnitTag(parsed, mode));
+	add("resolution", parsed.resolution && (parsed.resolution.endsWith("p") ? parsed.resolution : `${parsed.resolution}p`));
+	add("video", parsed.videoCodec);
+	add("source", parsed.source);
+	add("audio", parsed.audio);
+	if (parsed.languages) add("languages", <LanguageBadges languages={parsed.languages} />);
+	else add("subs", parsed.subsLang);
+	add("version", parsed.version !== undefined && parsed.version > 1 ? `v${parsed.version}` : null);
+	return facts;
+}
+
+/** Placeholder lines while peers send the list. */
+function FileSkeleton(): ReactNode {
+	return (
+		<ul aria-hidden className="space-y-2.5 py-1">
+			{[72, 58, 64, 46].map((width) => (
+				<li key={width} className="flex items-center gap-3">
+					<span className="size-4 rounded-[5px] bg-foreground/[0.07] motion-safe:animate-pulse" />
+					<span className="h-2.5 rounded-full bg-foreground/[0.07] motion-safe:animate-pulse" style={{ width: `${width}%` }} />
+					<span className="ml-auto h-2.5 w-12 rounded-full bg-foreground/[0.07] motion-safe:animate-pulse" />
+				</li>
+			))}
+		</ul>
+	);
+}
+
+function FileRow({ file, largest }: { file: MetaFile & { name: string }; largest: number }): ReactNode {
+	// Constants
+	const kind = fileKind(file.name);
+	const Glyph = KIND_ICON[kind];
+	const main = kind === "video" || kind === "book";
+	const share = largest > 0 ? Math.max(0.03, file.sizeBytes / largest) : 0;
+
+	return (
+		<li className="grid grid-cols-[auto_minmax(0,1fr)_3.5rem_4.5rem] items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-foreground/[0.035]">
+			<Glyph aria-hidden weight={main ? "duotone" : "regular"} className={cn("size-4", main ? "text-primary" : "text-muted-foreground")} />
+			<span title={file.name} className={cn("truncate text-[13px]", main ? "text-foreground" : "text-foreground/75")}>
+				{file.name}
+			</span>
+			<span aria-hidden className="h-1 overflow-hidden rounded-full bg-foreground/[0.06]">
+				<span className={cn("block h-full rounded-full", main ? "bg-primary/60" : "bg-foreground/25")} style={{ width: `${share * 100}%` }} />
+			</span>
+			<span className="text-right text-[12.5px] text-muted-foreground tabular-nums">{formatSizeBytes(file.sizeBytes)}</span>
+		</li>
+	);
 }
 
 function MagnetFileList({ magnet }: { magnet: string | null }): ReactNode {
 	// Hooks
 	const t = useT();
+	const { intl } = useIntl();
+	const reduced = useReducedMotion();
 	const preview = useMagnetFiles(magnet);
 
+	// Constants
+	const files = preview.status === "ready" ? preview.files : [];
+	const folders = useMemo(() => byFolder(preview.status === "ready" ? preview.files.slice(0, MAX_FILES) : []), [preview]);
+	const largest = folders.reduce((max, folder) => Math.max(max, ...folder.files.map((file) => file.sizeBytes)), 0);
+	const total = files.reduce((sum, file) => sum + file.sizeBytes, 0);
+	const kinds = KIND_ORDER.map((kind) => ({ kind, count: files.filter((file) => fileKind(file.path) === kind).length })).filter((entry) => entry.count > 0);
+
 	return (
-		<div className="mt-3 border-t border-border/50 pt-3">
-			<p className="mb-2 text-[12px] font-medium text-muted-foreground">{t("search.row.files")}</p>
-			{preview.status === "loading" && <p className="text-[12.5px] text-muted-foreground">{t("search.row.filesLoading")}</p>}
+		<section aria-label={t("search.row.files")} className="border-t border-border/60 px-5 pt-4 pb-3">
+			<div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+				<h4 className="text-[13px] font-medium text-foreground">{t("search.row.files")}</h4>
+				{preview.status === "ready" && (
+					<>
+						<span className="text-[12.5px] text-muted-foreground tabular-nums">
+							{t("search.row.filesSummary", { count: files.length, size: formatSizeBytes(total) })}
+						</span>
+						<span className="ml-auto flex items-center gap-3 text-[12.5px] text-muted-foreground tabular-nums">
+							{kinds.map(({ kind, count }) => {
+								const Glyph = KIND_ICON[kind];
+								return (
+									<span key={kind} title={t(`downloads.files.kind.${kind}`)} className="inline-flex items-center gap-1">
+										<Glyph aria-hidden className="size-3.5" />
+										<span className="sr-only">{t(`downloads.files.kind.${kind}`)}:</span>
+										{intl.formatNumber(count)}
+									</span>
+								);
+							})}
+						</span>
+					</>
+				)}
+			</div>
+
+			{!magnet && <p className="py-1 text-[12.5px] text-muted-foreground">{t("search.row.noMagnet")}</p>}
+			{preview.status === "loading" && (
+				<div role="status">
+					<p className="mb-2 text-[12.5px] text-muted-foreground">{t("search.row.filesLoading")}</p>
+					<FileSkeleton />
+				</div>
+			)}
 			{preview.status === "failed" && (
-				<p role="status" className="text-[12.5px] text-muted-foreground">
+				<p role="status" className="py-1 text-[12.5px] text-muted-foreground">
 					{t("search.row.filesError")}
 				</p>
 			)}
 			{preview.status === "ready" && (
-				<ul className="max-h-40 space-y-1 overflow-y-auto text-[12.5px]">
-					{preview.files.slice(0, MAX_FILES).map((file) => (
-						<li key={file.index} className="flex justify-between gap-3 tabular-nums">
-							<span className="min-w-0 truncate text-foreground/90">{file.path}</span>
-							<span className="shrink-0 text-muted-foreground">{formatSizeBytes(file.sizeBytes)}</span>
-						</li>
+				<m.div
+					initial={reduced ? false : { opacity: 0 }}
+					animate={{ opacity: 1 }}
+					transition={{ duration: 0.25, ease: MOTION_EASE_SMOOTH }}
+					className="-mx-2 max-h-80 [scrollbar-width:thin] [scrollbar-color:var(--color-border)_transparent] overflow-y-auto overscroll-contain"
+				>
+					{folders.map((folder) => (
+						<div key={folder.path || "/"} className="pb-1">
+							{folder.path !== "" && <FolderHeader folder={folder} />}
+							<ul className={cn(folder.path !== "" && "pl-5")}>
+								{folder.files.map((file) => (
+									<FileRow key={file.index} file={file} largest={largest} />
+								))}
+							</ul>
+						</div>
 					))}
-					{preview.files.length > MAX_FILES && (
-						<li className="text-muted-foreground">{t("search.row.filesMore", { count: preview.files.length - MAX_FILES })}</li>
+					{files.length > MAX_FILES && (
+						<p className="px-2 py-1.5 text-[12.5px] text-muted-foreground">{t("search.row.filesMore", { count: files.length - MAX_FILES })}</p>
 					)}
-				</ul>
+				</m.div>
 			)}
-			{!magnet && <p className="text-[12.5px] text-muted-foreground">{t("search.row.noMagnet")}</p>}
-		</div>
+		</section>
+	);
+}
+
+/** A folder's name, the parent folders dimmed, with what it holds. Stays at the top while its files scroll. */
+function FolderHeader({ folder }: { folder: Folder }): ReactNode {
+	// Hooks
+	const t = useT();
+
+	// Constants
+	const cut = folder.path.lastIndexOf("/") + 1;
+
+	return (
+		<p className="sticky top-0 z-10 flex items-center gap-2 bg-card px-2 pt-2 pb-1 text-[12.5px]">
+			<FolderSimpleIcon aria-hidden weight="duotone" className="size-4 shrink-0 text-muted-foreground" />
+			<span className="min-w-0 truncate font-medium text-foreground/90" title={folder.path}>
+				{cut > 0 && <span className="font-normal text-muted-foreground">{folder.path.slice(0, cut).replace(/\//g, " / ")}</span>}
+				{folder.path.slice(cut)}
+			</span>
+			<span className="ml-auto shrink-0 text-muted-foreground tabular-nums">
+				{t("search.row.filesSummary", { count: folder.files.length, size: formatSizeBytes(folder.bytes) })}
+			</span>
+		</p>
 	);
 }
 
 /**
- * Expanded part of a search row: raw name, infohash, what was parsed, sources, and the files behind the magnet.
+ * Expanded part of a search row: the raw name, what was read from it, where it lives, and the files behind the magnet.
  *
  * Trap: mount it only while the row is open. Mounting asks peers for the file list.
  *
  * @example
  * ```tsx
- * {expanded && <SearchRowDetails hit={hit} mode="anime" parsed={parsed} sourceList="Feed A, Feed B" />}
+ * {expanded && <SearchRowDetails hit={hit} mode="anime" parsed={parsed} sources={["Feed A", "Feed B"]} />}
  * ```
  */
-export default function SearchRowDetails({ hit, mode, parsed, sourceList }: SearchRowDetailsProps): ReactNode {
+export default function SearchRowDetails({ hit, mode, parsed, sources }: SearchRowDetailsProps): ReactNode {
 	// Hooks
 	const t = useT();
+	const facts = useFacts(parsed, mode);
 
 	return (
 		<div className="pt-1 pb-4 pl-[3.25rem] max-sm:pl-0">
-			<div className="rounded-2xl border border-border/60 bg-card/60 px-4 py-3.5">
-				<dl className="grid gap-2 text-[12.5px] sm:grid-cols-[7rem_1fr]">
-					<dt className="text-muted-foreground">{t("search.row.raw")}</dt>
-					<dd className="font-mono text-[12px] break-all text-foreground/90">{hit.title}</dd>
-					{hit.infohash && (
-						<>
-							<dt className="text-muted-foreground">{t("search.row.infohash")}</dt>
-							<dd className="font-mono text-[12px] break-all text-foreground/90">{hit.infohash}</dd>
-						</>
+			<div className="overflow-hidden rounded-[20px] border border-border/60 bg-card">
+				<div className="flex flex-col gap-4 px-5 pt-4 pb-4">
+					<div className="flex items-start gap-2">
+						<p className="min-w-0 flex-1 pt-1 font-mono text-[13px] leading-relaxed break-all text-foreground select-text">{hit.title}</p>
+						<CopyButton value={hit.title} label={t("search.row.copyName")} done={t("search.row.nameCopied")} />
+					</div>
+
+					{facts.length > 0 && (
+						<dl className="flex flex-wrap gap-2">
+							{facts.map((fact) => (
+								<div key={fact.key} className="min-w-20 rounded-xl bg-foreground/[0.04] px-3 py-2">
+									<dt className="text-[11.5px] text-muted-foreground">{fact.label}</dt>
+									<dd className="mt-0.5 text-[13px] font-medium text-foreground">{fact.value}</dd>
+								</div>
+							))}
+						</dl>
 					)}
-					{parsed && (
-						<>
-							<dt className="text-muted-foreground">{t("search.row.parsed")}</dt>
-							<dd className="text-foreground/90">{parsedSummary(parsed, mode, t("search.filters.batchesOnly")) || "—"}</dd>
-						</>
-					)}
-					<dt className="text-muted-foreground">{t("search.row.sources")}</dt>
-					<dd className="text-[12px] text-foreground/90">{sourceList}</dd>
-				</dl>
+
+					<dl className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[12.5px]">
+						<div className="flex items-center gap-2">
+							<dt className="text-muted-foreground">{t("search.row.sources")}</dt>
+							<dd className="flex flex-wrap items-center gap-1.5">
+								{sources.map((name) => (
+									<span key={name} className="inline-flex items-center gap-1.5 rounded-full bg-foreground/[0.05] py-0.5 pr-2 pl-0.5 text-foreground/85">
+										<span
+											aria-hidden
+											className="grid size-[18px] place-items-center rounded-full bg-primary/15 font-heading text-[8.5px] font-bold text-primary"
+										>
+											{sourceMonogram(name)}
+										</span>
+										{name}
+									</span>
+								))}
+							</dd>
+						</div>
+						{hit.infohash && (
+							<div className="flex min-w-0 items-center gap-1">
+								<dt className="mr-1 text-muted-foreground">{t("search.row.infohash")}</dt>
+								<dd className="truncate font-mono text-[12px] text-foreground/80 select-text">{hit.infohash}</dd>
+								<CopyButton value={hit.infohash} label={t("search.row.copyHash")} done={t("search.row.hashCopied")} />
+							</div>
+						)}
+					</dl>
+				</div>
 
 				<MagnetFileList magnet={hit.magnet} />
 			</div>

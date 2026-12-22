@@ -180,7 +180,6 @@ export default function SearchResultRow(props: SearchResultRowProps): ReactNode 
 	// Constants
 	const primary = sourceNames[hit.sourceId] ?? hit.sourceId;
 	const others = hit.alsoOn.map((id) => sourceNames[id] ?? id);
-	const sourceList = [primary, ...others].join(", ");
 	const unit = formatUnitTag(parsed, mode);
 	const tags = qualityTags(parsed);
 	const age = formatAge(hit.publishedUnix, Math.floor(Date.now() / 1000));
@@ -303,7 +302,7 @@ export default function SearchResultRow(props: SearchResultRowProps): ReactNode 
 						transition={reduced ? { duration: 0 } : { duration: 0.32, ease: MOTION_EASE_SMOOTH }}
 						className="overflow-clip"
 					>
-						<SearchRowDetails hit={hit} mode={mode} parsed={parsed} sourceList={sourceList} />
+						<SearchRowDetails hit={hit} mode={mode} parsed={parsed} sources={[primary, ...others]} />
 					</m.div>
 				)}
 			</AnimatePresence>
