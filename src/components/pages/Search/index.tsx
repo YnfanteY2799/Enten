@@ -21,6 +21,7 @@ import useLibraryKeys from "./utils/useLibraryKeys.ts";
 import SearchResults from "./parts/SearchResults.tsx";
 import OtherWaysIn from "./parts/OtherWaysIn.tsx";
 import PlanToWatch from "./parts/PlanToWatch.tsx";
+import SourceRulesNote from "./parts/SourceRulesNote.tsx";
 import useSearchGet from "./utils/useSearchGet.ts";
 import useSearchRun from "./utils/useSearchRun.ts";
 import SearchHero from "./parts/SearchHero.tsx";
@@ -282,6 +283,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 										getErrors={get.errors}
 										getNotes={get.notes}
 										onGet={(hit, key): void => void get.start(hit, key)}
+										note={<SourceRulesNote sources={sources} />}
 										empty={
 											<NothingFound
 												mode={mode}

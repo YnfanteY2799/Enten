@@ -33,6 +33,8 @@ type SearchResultsProps = {
 	query: string;
 	/** Shown instead of the lists once the search is done and nothing is left to show. */
 	empty: ReactNode;
+	/** Under the status line: what the sources' own settings leave out. */
+	note?: ReactNode;
 };
 
 type KeyedHit = { hit: SearchHit; key: string };
@@ -270,6 +272,7 @@ export default function SearchResults(props: SearchResultsProps): ReactNode {
 		parsedByKey,
 		query,
 		empty,
+		note,
 	} = props;
 
 	// Hooks
@@ -366,6 +369,7 @@ export default function SearchResults(props: SearchResultsProps): ReactNode {
 			<p role="status" className={phase === "error" ? "text-[13px] text-destructive" : "text-[13px] text-muted-foreground"}>
 				{statusText()}
 			</p>
+			{note}
 			{phase === "done" && keyed.length === 0 ? (
 				<m.div
 					initial={reduced ? false : { opacity: 0, y: 8 }}
