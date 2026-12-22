@@ -12,7 +12,7 @@ type KaomojiEmptyProps = {
 	hint?: string;
 	/** At most one button or link. */
 	action?: ReactNode;
-	/** A small card's version: left-aligned, with less room around it. */
+	/** A small card's version: a smaller face and less room around it. */
 	compact?: boolean;
 	className?: string;
 };
@@ -39,7 +39,7 @@ export default function KaomojiEmpty({ kind, faces, line, hint, action, compact,
 			animate={{ opacity: 1, y: 0 }}
 			transition={{ duration: 0.28, ease: "easeOut" }}
 			initial={reduce ? { opacity: 0 } : { opacity: 0, y: 8 }}
-			className={cn(compact ? "flex flex-col items-start gap-3 pt-3 text-left" : "flex flex-col items-center gap-5 px-6 py-14 text-center", className)}
+			className={cn("flex flex-col items-center text-center", compact ? "gap-3 px-2 pt-6 pb-2" : "gap-5 px-6 py-14", className)}
 		>
 			<m.span
 				data-kaomoji
@@ -51,12 +51,12 @@ export default function KaomojiEmpty({ kind, faces, line, hint, action, compact,
 			>
 				{face}
 			</m.span>
-			<div role="status" className={cn("flex flex-col gap-1.5", compact ? "items-start" : "items-center")}>
+			<div role="status" className="flex flex-col items-center gap-1.5">
 				<p data-empty-line className="text-[15px] font-medium text-foreground">
 					{line}
 				</p>
 				{hint && <p className="max-w-[44ch] text-[13.5px] text-pretty text-muted-foreground">{hint}</p>}
-				{action && <div className={compact ? "mt-1.5" : "mt-3"}>{action}</div>}
+				{action && <div className={compact ? "mt-2.5" : "mt-3"}>{action}</div>}
 			</div>
 		</m.div>
 	);
