@@ -7,6 +7,8 @@ export type SearchKind = "all" | "episodes" | "batches";
 export type SearchSort = "seeders" | "size" | "date";
 
 export const RESOLUTION_STEPS = ["480", "720", "1080", "2160"] as const;
+/** Manga has no resolution: a release is a digital edition or a scan (RC-20). */
+export const MANGA_QUALITY = ["digital", "scan"] as const;
 export const SEEDER_STEPS = [0, 5, 10, 20, 50] as const;
 export const RECENT_STORAGE_KEY = "enten.search.recent";
 export const MAX_RECENT_SEARCHES = 8;
@@ -113,11 +115,14 @@ export function summarizeReleases(
 }
 
 /** Indexes Safety keeps selected (allow / warn / deselect-as-selected). */
+/** `sort=new` is the docs' name for newest first (`date`); both are read. */
 export function parseSort(raw: string | null): SearchSort {
 	switch (raw) {
 		case "size":
 		case "date":
 			return raw;
+		case "new":
+			return "date";
 		default:
 			return "seeders";
 	}
@@ -161,18 +166,27 @@ export function parseSourceFilter(raw: string | null): Array<string> {
 		.filter(Boolean);
 }
 
+/** A quality from a link: `1080p` or `1080`, `digital`, `scan`. Anything else is dropped. */
+function parseQuality(raw: string | null): string | null {
+	const value = raw?.trim().toLowerCase().replace(/p$/, "") ?? "";
+	return ([...RESOLUTION_STEPS, ...MANGA_QUALITY] as ReadonlyArray<string>).includes(value) ? value : null;
+}
+
+/**
+ * The filters a link carries, by the names in the docs (`qual`, `trusted`, `seed`, `kind=single|batch`) and the older ones this page
+ * wrote before (`res`, `seeders`, `kind=episodes|batches`, `batches`).
+ */
 export function filtersFromParams(params: URLSearchParams): SearchFilters {
-	const res = params.get("res")?.trim() || null;
 	const group = params.get("group")?.trim() || null;
 	const trusted = params.get("trusted");
-	const seedersRaw = params.get("seeders");
+	const seedersRaw = params.get("seed") ?? params.get("seeders");
 	const kind = parseKind(params.get("kind"));
 	const batchesParam = params.get("batches");
 	const minSeeders = seedersRaw !== null && seedersRaw !== "" ? Number(seedersRaw) : null;
 	const batches = kind !== "all" ? batchesFromKind(kind) : batchesParam === "1" ? true : batchesParam === "0" ? false : null;
 
 	return {
-		resolution: res && (RESOLUTION_STEPS as ReadonlyArray<string>).includes(res) ? res : null,
+		resolution: parseQuality(params.get("qual") ?? params.get("res")),
 		group,
 		trustedOnly: trusted === "1" ? true : null,
 		minSeeders: minSeeders !== null && Number.isFinite(minSeeders) && minSeeders > 0 ? minSeeders : null,
@@ -182,6 +196,7 @@ export function filtersFromParams(params: URLSearchParams): SearchFilters {
 	};
 }
 
+/** Writes the filters by the names in the docs: `qual=1080p`, `seed=100`, `kind=single|batch`, `sort=new|size`. */
 export function writeFiltersToParams(params: URLSearchParams, filters: SearchFilters, sort: SearchSort, sourceFilter: ReadonlyArray<string> = []): void {
 	const setOrDelete = (key: string, value: string | null | undefined): void => {
 		if (value) params.set(key, value);
@@ -189,15 +204,16 @@ export function writeFiltersToParams(params: URLSearchParams, filters: SearchFil
 	};
 
 	const kind = kindFromBatches(filters.batches);
-	setOrDelete("res", filters.resolution ?? null);
+	const quality = filters.resolution ?? null;
+	setOrDelete("qual", quality !== null && /^\d+$/.test(quality) ? `${quality}p` : quality);
 	setOrDelete("group", filters.group?.trim() || null);
 	setOrDelete("trusted", filters.trustedOnly === true ? "1" : null);
-	setOrDelete("seeders", filters.minSeeders !== null && filters.minSeeders !== undefined && filters.minSeeders > 0 ? String(filters.minSeeders) : null);
-	setOrDelete("kind", kind === "all" ? null : kind);
+	setOrDelete("seed", filters.minSeeders !== null && filters.minSeeders !== undefined && filters.minSeeders > 0 ? String(filters.minSeeders) : null);
+	setOrDelete("kind", kind === "all" ? null : kind === "batches" ? "batch" : "single");
 	setOrDelete("audio", filters.audio ?? null);
 	setOrDelete("subs", filters.subs ?? null);
-	params.delete("batches");
-	setOrDelete("sort", sort === "seeders" ? null : sort);
+	for (const old of ["batches", "res", "seeders"]) params.delete(old);
+	setOrDelete("sort", sort === "seeders" ? null : sort === "date" ? "new" : sort);
 	setOrDelete("src", sourceFilter.length > 0 ? sourceFilter.join(",") : null);
 }
 

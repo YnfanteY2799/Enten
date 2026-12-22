@@ -259,6 +259,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 													match={match}
 													releases={releases}
 													settling={phase !== "done" && phase !== "error"}
+													openPick={searchParams.get("pick") === "1"}
 												/>
 											</div>
 										</m.div>

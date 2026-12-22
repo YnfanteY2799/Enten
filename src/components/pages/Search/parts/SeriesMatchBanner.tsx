@@ -17,6 +17,8 @@ type SeriesMatchBannerProps = {
 	releases: ReleaseSummary;
 	/** Results are still arriving: the sentence waits for them. */
 	settling: boolean;
+	/** Open *Pick series* on arrival, as a `pick=1` link asks. */
+	openPick?: boolean;
 };
 
 /** Covers come from AniList's CDN (allowed in the CSP's `img-src`). No referrer leaves with the request. */
@@ -47,7 +49,7 @@ function Cover({ series, className }: { series: SeriesCard; className?: string }
  * <SeriesMatchBanner mode="anime" query="frieren" match={match} releases={summary} settling={false} />
  * ```
  */
-export default function SeriesMatchBanner({ mode, query, match, releases, settling }: SeriesMatchBannerProps): ReactNode {
+export default function SeriesMatchBanner({ mode, query, match, releases, settling, openPick = false }: SeriesMatchBannerProps): ReactNode {
 	// Hooks
 	const t = useT();
 	const { intl } = useIntl();
@@ -55,7 +57,7 @@ export default function SeriesMatchBanner({ mode, query, match, releases, settli
 	const reduced = Boolean(useReducedMotion());
 
 	// State
-	const [picking, setPicking] = useState<boolean>(!match.linked);
+	const [picking, setPicking] = useState<boolean>(!match.linked || openPick);
 
 	// Mutations
 	const pick = useMutation({
