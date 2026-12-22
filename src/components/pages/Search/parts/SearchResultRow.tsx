@@ -9,6 +9,7 @@ import { cn, formatSizeBytes } from "@/utils/functions/helpers.ts";
 import { useEffect, useId, useState, type ReactNode, type Ref } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import SearchRowDetails from "./SearchRowDetails.tsx";
+import { ROW_VARIANTS } from "../utils/motion.ts";
 
 import type { ParsedRelease } from "@/api/Parse/index.ts";
 import type { SearchHit } from "@/api/Search/index.ts";
@@ -191,8 +192,8 @@ export default function SearchResultRow(props: SearchResultRowProps): ReactNode 
 		<m.li
 			ref={ref}
 			layout={reduced ? false : "position"}
-			initial={reduced ? false : { opacity: 0, y: 6 }}
-			animate={{ opacity: 1, y: 0 }}
+			// Takes hidden / shown from its page, which staggers the rows; one that streams in later comes in on its own at once.
+			variants={ROW_VARIANTS}
 			exit={{ opacity: 0, transition: { duration: reduced ? 0 : 0.15 } }}
 			transition={{ duration: 0.3, ease: MOTION_EASE_SMOOTH }}
 			className="group/row border-b border-border/50 last:border-b-0"

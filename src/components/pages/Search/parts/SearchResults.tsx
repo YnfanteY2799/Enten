@@ -3,7 +3,8 @@ import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-prese
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { FOLD, PAGE_VARIANTS } from "../utils/motion.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import SearchResultRow from "./SearchResultRow.tsx";
 
@@ -60,6 +61,8 @@ function Pager({ page, pages, total, size, label, onPage }: PagerProps): ReactNo
 	// Hooks
 	const t = useT();
 	const { intl } = useIntl();
+	const pillId = useId();
+	const reduced = Boolean(useReducedMotion());
 
 	// Constants
 	// A landmark only when there is somewhere to go.
@@ -71,9 +74,15 @@ function Pager({ page, pages, total, size, label, onPage }: PagerProps): ReactNo
 
 	return (
 		<Shell aria-label={pages > 1 ? label : undefined} className="flex flex-wrap items-center justify-between gap-3 border-t border-border/50 px-1 pt-3 pb-2">
-			<p className="text-[12.5px] text-muted-foreground tabular-nums">
+			<m.p
+				key={`${from}-${to}`}
+				initial={reduced ? false : { opacity: 0, y: 4 }}
+				animate={{ opacity: 1, y: 0 }}
+				transition={{ duration: 0.25, ease: MOTION_EASE_SMOOTH }}
+				className="text-[12.5px] text-muted-foreground tabular-nums"
+			>
 				{t("search.pager.range", { from: intl.formatNumber(from), to: intl.formatNumber(to), total: intl.formatNumber(total) })}
-			</p>
+			</m.p>
 			{/* One page: the count alone, so the group still says how many it holds. */}
 			{pages > 1 && (
 				<div className="flex items-center gap-1">
@@ -101,9 +110,18 @@ function Pager({ page, pages, total, size, label, onPage }: PagerProps): ReactNo
 								aria-current={n - 1 === page ? "page" : undefined}
 								aria-label={t("search.pager.page", { n })}
 								onClick={(): void => onPage(n - 1)}
-								className={cn(step, n - 1 === page ? "bg-primary font-semibold text-primary-foreground" : "text-foreground hover:bg-foreground/6")}
+								className={cn("relative", step, n - 1 === page ? "font-semibold text-primary-foreground" : "text-foreground hover:bg-foreground/6")}
 							>
-								{n}
+								{/* One pill that glides to the page you turned to. */}
+								{n - 1 === page && (
+									<m.span
+										aria-hidden
+										layoutId={pillId}
+										transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 480, damping: 38 }}
+										className="absolute inset-0 rounded-full bg-primary"
+									/>
+								)}
+								<span className="relative">{n}</span>
 							</button>
 						),
 					)}
@@ -134,7 +152,7 @@ function Unfold({ children }: { children: ReactNode }): ReactNode {
 		<m.div
 			initial={reduced ? false : { height: 0, opacity: 0 }}
 			animate={{ height: "auto", opacity: 1 }}
-			transition={{ duration: 0.45, ease: MOTION_EASE_SMOOTH }}
+			transition={reduced ? { duration: 0 } : FOLD}
 			className="overflow-clip pt-6 [overflow-clip-margin:12px]"
 		>
 			{children}
@@ -158,6 +176,10 @@ function ReleaseGroup({ kind, title, mark, caption, rows, page, onPage, renderRo
 	// Refs
 	const sectionRef = useRef<HTMLElement>(null);
 
+	// State
+	/** Which way the last turn went: the new page slides in from that side. 0 before any turn. */
+	const [direction, setDirection] = useState<number>(0);
+
 	// Hooks
 	const reduced = Boolean(useReducedMotion());
 
@@ -169,6 +191,7 @@ function ReleaseGroup({ kind, title, mark, caption, rows, page, onPage, renderRo
 
 	// Functions
 	function turn(next: number): void {
+		setDirection(Math.sign(next - current));
 		onPage(next);
 		// Back to the group's top when the reader is below it; no jump when it is already in view.
 		const top = sectionRef.current?.getBoundingClientRect().top ?? 0;
@@ -193,18 +216,23 @@ function ReleaseGroup({ kind, title, mark, caption, rows, page, onPage, renderRo
 				<p className="text-[12.5px] text-muted-foreground">{caption}</p>
 			</div>
 			<div className="rounded-[24px] border border-border/60 bg-card/70 px-4 py-1 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:bg-card/55">
-				{/* A page turn swaps the whole page in one fade; within a page, streamed rows fade in and the rest slide. */}
-				<m.ul
-					key={current}
-					initial={reduced ? false : { opacity: 0 }}
-					animate={{ opacity: 1 }}
-					transition={{ duration: 0.25, ease: MOTION_EASE_SMOOTH }}
-					className="relative flex flex-col"
-				>
-					<AnimatePresence initial={false} mode="popLayout">
-						{shown.map(renderRow)}
-					</AnimatePresence>
-				</m.ul>
+				{/* A page turn slides the old page out and the new one in from the side it was turned to, its rows one after another.
+				    Within a page, a row that streams in fades in at once and the rest slide to their place. */}
+				<AnimatePresence mode="wait" custom={direction}>
+					<m.ul
+						key={current}
+						custom={direction}
+						variants={PAGE_VARIANTS}
+						initial={reduced ? false : "hidden"}
+						animate="shown"
+						exit={reduced ? undefined : "gone"}
+						className="relative flex flex-col"
+					>
+						<AnimatePresence initial={false} mode="popLayout">
+							{shown.map(renderRow)}
+						</AnimatePresence>
+					</m.ul>
+				</AnimatePresence>
 				<Pager page={current} pages={pages} total={rows.length} size={size} label={title} onPage={turn} />
 			</div>
 		</m.section>
