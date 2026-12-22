@@ -4,12 +4,16 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { secondsValue, type LaneInk } from "./answerLine.ts";
 
-import type { Source, SourceHealthSnapshot } from "@/api/Sources/index.ts";
+import type { Source, SourceHealthSnapshot, SourceHealthState } from "@/api/Sources/index.ts";
 import type { SearchHit, SourceAnswer } from "@/api/Search/index.ts";
 
 export type AnswerLaneData = {
 	id: string;
 	name: string;
+	/** The source's kind (RSS, Torznab…), or `null` when the source is not in the list any more. */
+	kind: Source["type"] | null;
+	/** How it has been answering lately, for the tile before a search. */
+	health: SourceHealthState | null;
 	ink: LaneInk;
 	ms: number | null;
 	/** When its search or test started. */
@@ -119,12 +123,14 @@ export default function useSourceAnswers({ sources, health, answers, startedAt, 
 
 	// Memoized Constants
 	const lanes = useMemo<Array<AnswerLaneData>>(() => {
-		const names = new Map(sources.map((source) => [source.id, source.name]));
+		const byId = new Map(sources.map((source) => [source.id, source]));
 		const usual = new Map(health.map((snapshot) => [snapshot.id, snapshot.medianMs ?? null]));
 		const base: Array<AnswerLaneData> = searched
 			? answers.map((answer) => ({
 					id: answer.id,
-					name: names.get(answer.id) ?? answer.id,
+					name: byId.get(answer.id)?.name ?? answer.id,
+					kind: byId.get(answer.id)?.type ?? null,
+					health: byId.get(answer.id)?.health ?? null,
 					ink: INK[answer.state],
 					ms: answer.ms,
 					startedAt,
@@ -136,7 +142,18 @@ export default function useSourceAnswers({ sources, health, answers, startedAt, 
 					.filter((source) => source.enabled)
 					.map((source) => {
 						const ms = usual.get(source.id) ?? null;
-						return { id: source.id, name: source.name, ink: ms === null ? "none" : "usual", ms, startedAt: null, rows: 0, timeout: false, tested: false };
+						return {
+							id: source.id,
+							name: source.name,
+							kind: source.type,
+							health: source.health,
+							ink: ms === null ? "none" : "usual",
+							ms,
+							startedAt: null,
+							rows: 0,
+							timeout: false,
+							tested: false,
+						};
 					});
 		return base.map((lane) => {
 			const test = tests[lane.id];
@@ -197,7 +214,8 @@ export default function useSourceAnswers({ sources, health, answers, startedAt, 
 			case "failed":
 				return lane.timeout && lane.ms !== null ? t("search.answers.timeout", { s: secondsValue(lane.ms) }) : t("search.answers.failed");
 			case "usual":
-				return t("search.answers.usual", { s: secondsValue(lane.ms ?? 0) });
+				if (lane.health === "failing") return t("search.answers.usualFailing");
+				return t(lane.health === "slow" ? "search.answers.usualSlow" : "search.answers.usual", { s: secondsValue(lane.ms ?? 0) });
 			case "none":
 				return t("search.answers.unknown");
 		}

@@ -5,6 +5,8 @@ import { AnimatePresence, m, useReducedMotion, type Variants } from "motion/reac
 import { cn, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useQuery } from "@tanstack/react-query";
+import { CompassIcon } from "@phosphor-icons/react";
+import SectionTitle from "./SectionTitle.tsx";
 
 import type { Mode } from "@/types/common.ts";
 
@@ -165,12 +167,9 @@ export default function WanderByGenre({ mode, onPick }: WanderByGenreProps): Rea
 
 	return (
 		<section aria-labelledby="wander-by-genre" className="flex flex-col gap-3">
-			<h2 id="wander-by-genre" className="flex items-baseline gap-2 font-heading text-[24px] font-semibold text-foreground">
+			<SectionTitle id="wander-by-genre" icon={CompassIcon} mark="分野" className="scroll-mt-6">
 				{t("search.genre.title")}
-				<span aria-hidden className="font-heading text-[12px] font-normal tracking-[0.2em] text-primary">
-					分野
-				</span>
-			</h2>
+			</SectionTitle>
 			<div className="@container">
 				<div className="grid gap-4 @min-[60rem]:grid-cols-[13.5rem_minmax(0,1fr)] @min-[60rem]:gap-6">
 					<div

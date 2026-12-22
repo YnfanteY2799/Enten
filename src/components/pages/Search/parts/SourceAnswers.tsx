@@ -1,19 +1,38 @@
 import { longestMs, useClock, type SourceAnswersView } from "../utils/useSourceAnswers.ts";
 import { laneScaleMs, secondsValue } from "../utils/answerLine.ts";
-import { ArrowsClockwiseIcon } from "@phosphor-icons/react";
+import { ArrowsClockwiseIcon, PulseIcon } from "@phosphor-icons/react";
+import { SOURCE_TYPE_LABEL, type SourceTone } from "@/components/pages/Sources/utils/index.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { sourceMonogram } from "../utils/index.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import AnswerStats from "./AnswerStats.tsx";
 import AnswerLane from "./AnswerLane.tsx";
 import SideCard from "./SideCard.tsx";
+import AnswerWash from "./AnswerWash.tsx";
 
+import type { AnswerLaneData } from "../utils/useSourceAnswers.ts";
 import type { ReactNode } from "react";
 
 type SourceAnswersProps = { view: SourceAnswersView };
 
 /** More lanes than this and the card outgrows the column. The rest are counted in one line. */
 const MAX_LANES = 6;
+
+/** The tile and dot of a lane: how it answered this time, or, before a search, how it has been answering lately (the Sources page's tone). */
+function laneTone(lane: AnswerLaneData): SourceTone | "asking" {
+	switch (lane.ink) {
+		case "asking":
+			return "asking";
+		case "answered":
+			return "ok";
+		case "failed":
+			return "failing";
+		case "usual":
+			return lane.health ?? "ok";
+		case "none":
+			return lane.health ?? "off";
+	}
+}
 
 /**
  * How each source answers, in the column beside the page above Plan to Watch: the wait and how many answer, then one lane of dithered ink
@@ -54,6 +73,9 @@ export default function SourceAnswers({ view }: SourceAnswersProps): ReactNode {
 		<SideCard
 			id="answers"
 			title={t("search.answers.title")}
+			icon={PulseIcon}
+			mark="応答"
+			backdrop={<AnswerWash live={asking} />}
 			collapsible
 			action={
 				shownLanes.length > 1 && (
@@ -78,7 +100,7 @@ export default function SourceAnswers({ view }: SourceAnswersProps): ReactNode {
 				<AnswerStats view={view} />
 			</div>
 			<p className="mt-3 text-[13.5px] leading-relaxed text-muted-foreground">{view.summary()}</p>
-			<ul className="m-0 flex list-none flex-col gap-4 p-0 pt-4">
+			<ul className="m-0 flex list-none flex-col gap-5 p-0 pt-5">
 				{shownLanes.map((lane) => (
 					<AnswerLane
 						ms={lane.ms}
@@ -90,6 +112,8 @@ export default function SourceAnswers({ view }: SourceAnswersProps): ReactNode {
 						value={view.reading(lane)}
 						startedAt={lane.startedAt}
 						monogram={sourceMonogram(lane.name)}
+						kind={lane.kind === null ? null : SOURCE_TYPE_LABEL[lane.kind]}
+						tone={laneTone(lane)}
 						onTest={searching ? undefined : (): void => view.test([lane.id])}
 					/>
 				))}

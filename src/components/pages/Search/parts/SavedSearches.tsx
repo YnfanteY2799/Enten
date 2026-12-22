@@ -2,7 +2,8 @@ import { savedSearchesNotify, savedSearchesOptions, savedSearchesRemove, type Sa
 import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BellIcon, BellSlashIcon, XIcon } from "@phosphor-icons/react";
+import { BellIcon, BellSlashIcon, BookmarkSimpleIcon, XIcon } from "@phosphor-icons/react";
+import SectionTitle from "./SectionTitle.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { KIND_LABEL, qualityLabel } from "./SearchQuickFilters.tsx";
@@ -68,12 +69,9 @@ export default function SavedSearches({ mode, sourceNames, onRun }: SavedSearche
 
 	return (
 		<section aria-labelledby="saved-searches" className="flex flex-col">
-			<h2 id="saved-searches" className="mb-2 flex items-baseline gap-2 font-heading text-[24px] font-semibold text-foreground">
+			<SectionTitle id="saved-searches" icon={BookmarkSimpleIcon} mark="保存" className="mb-2">
 				{t("search.saved.title")}
-				<span aria-hidden className="font-heading text-[12px] font-normal tracking-[0.2em] text-primary">
-					保存
-				</span>
-			</h2>
+			</SectionTitle>
 			<ul className="flex flex-col">
 				<AnimatePresence initial={false}>
 					{saved.map((item) => (

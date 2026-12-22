@@ -27,7 +27,7 @@ const CAP = 2;
 /** How much of a `usual` line takes ink: enough to read, clearly lighter than a real answer. */
 const USUAL = 0.45;
 /** How much of the track takes the paper ink: a groove to read the scale against, not a dashed line. */
-const GROOVE = 0.3;
+const GROOVE = 0.38;
 
 /** Corner cells left out at the line's ends, so it ends round. */
 function cornerCut(y: number, rows: number): number {
@@ -92,7 +92,36 @@ export function paintAnswerLine(image: ImageData, { fraction, ink, time, color, 
 					continue;
 				}
 			}
-			if (threshold < GROOVE) putCell(image, x, y, paper, 30);
+			if (threshold < GROOVE) putCell(image, x, y, paper, 46);
+		}
+	}
+}
+
+type Wash = {
+	/** Seconds since it started, for the slow swell. Zero keeps it still. */
+	time: number;
+	color: Rgb;
+	/** How much ink, 0 to 1: more while sources are out. */
+	strength: number;
+};
+
+/**
+ * The band of ink along the top edge of *How your sources answer*: solid at the edge, thinning to nothing before the title, with a slow swell
+ * running through it. Same ordered-dither print as the lanes.
+ *
+ * @example
+ * ```ts
+ * paintWash(image, { time: 0, color: [200, 60, 50], strength: 0.5 });
+ * ```
+ */
+export function paintWash(image: ImageData, { time, color, strength }: Wash): void {
+	const { width: cols, height: rows } = image;
+	image.data.fill(0);
+	for (let y = 0; y < rows; y++) {
+		const down = (1 - y / rows) ** 1.6;
+		for (let x = 0; x < cols; x++) {
+			const swell = 0.7 + 0.3 * Math.sin(x * 0.07 - y * 0.5 + time * 0.9);
+			if (down * swell * strength >= ditherAt(x, y)) putCell(image, x, y, color, 150);
 		}
 	}
 }

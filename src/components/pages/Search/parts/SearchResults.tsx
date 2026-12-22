@@ -8,6 +8,8 @@ import { isTypingTarget } from "@/utils/functions/helpers.ts";
 import { FOLD, PAGE_VARIANTS } from "../utils/motion.ts";
 import SearchResultRow from "./SearchResultRow.tsx";
 import Pager from "./Pager.tsx";
+import SectionTitle from "./SectionTitle.tsx";
+import { BookOpenTextIcon, FilmStripIcon, StackIcon, type Icon } from "@phosphor-icons/react";
 
 import type { ParsedRelease } from "@/api/Parse/index.ts";
 import type { SearchHit } from "@/api/Search/index.ts";
@@ -100,6 +102,7 @@ type ReleaseGroupProps = {
 	still: boolean;
 	kind: GroupKind;
 	title: string;
+	icon: Icon;
 	mark: string;
 	caption: string;
 	rows: ReadonlyArray<KeyedHit>;
@@ -109,7 +112,7 @@ type ReleaseGroupProps = {
 };
 
 /** One titled group (RC-11): a Mincho heading with its kanji, a caption, one page of rows in a card, and its count, with pager buttons past one page. */
-function ReleaseGroup({ still, kind, title, mark, caption, rows, page, onPage, renderRow }: ReleaseGroupProps): ReactNode {
+function ReleaseGroup({ still, kind, title, icon, mark, caption, rows, page, onPage, renderRow }: ReleaseGroupProps): ReactNode {
 	// Refs
 	const sectionRef = useRef<HTMLElement>(null);
 
@@ -143,13 +146,10 @@ function ReleaseGroup({ still, kind, title, mark, caption, rows, page, onPage, r
 			transition={{ duration: 0.35, ease: MOTION_EASE_SMOOTH }}
 			className="flex scroll-mt-6 flex-col gap-2.5"
 		>
-			<div className="flex items-baseline justify-between gap-4">
-				<h3 className="flex items-baseline gap-2 font-heading text-[24px] font-semibold text-foreground">
+			<div className="flex items-center justify-between gap-4">
+				<SectionTitle as="h3" icon={icon} mark={mark}>
 					{title}
-					<span aria-hidden className="font-heading text-[12px] font-normal tracking-[0.2em] text-primary">
-						{mark}
-					</span>
-				</h3>
+				</SectionTitle>
 				<p className="text-[12.5px] text-muted-foreground">{caption}</p>
 			</div>
 			<div className="rounded-[24px] border border-border/60 bg-card/70 px-4 py-1 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:bg-card/55">
@@ -414,6 +414,7 @@ export default function SearchResults(props: SearchResultsProps): ReactNode {
 							<ReleaseGroup
 								still={still}
 								kind="batches"
+								icon={StackIcon}
 								title={t(`search.group.whole.${unit}`)}
 								mark="一括"
 								caption={t("search.group.batches", { count: batches.length })}
@@ -429,6 +430,7 @@ export default function SearchResults(props: SearchResultsProps): ReactNode {
 							<ReleaseGroup
 								still={still}
 								kind="singles"
+								icon={mode === "anime" ? FilmStripIcon : BookOpenTextIcon}
 								title={t(`search.group.single.${unit}`)}
 								mark={mode === "anime" ? "話" : "章"}
 								caption={t(`search.group.order.${sort}`)}

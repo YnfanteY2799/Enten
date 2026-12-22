@@ -4,11 +4,20 @@ import useCells from "@/components/ui/dither/useCells.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useRef, type ReactNode } from "react";
+import SourceMonogram from "@/components/pages/Sources/parts/SourceMonogram.tsx";
+import HealthDot from "@/components/pages/Sources/parts/HealthDot.tsx";
+import Chip from "@/components/ui/Chip.tsx";
+
+import type { SourceTone } from "@/components/pages/Sources/utils/index.ts";
 
 type AnswerLaneProps = {
 	name: string;
 	/** Two letters for the tile. */
 	monogram: string;
+	/** The chip beside the name (RSS, Torznab…). */
+	kind: string | null;
+	/** The tile and dot colour, as on the Sources page; `asking` pulses. */
+	tone: SourceTone | "asking";
 	ink: LaneInk;
 	/** The answer time, or the usual time. Ignored while `asking`. */
 	ms: number | null;
@@ -25,28 +34,20 @@ type AnswerLaneProps = {
 };
 
 /** Height of a lane in dither cells of 2px. */
-const ROWS = 8;
-
-/** Tile colour per ink, like the Sources page tiles: primary when it answered, red when it did not. Square, like the source chips. */
-const TILE: Record<LaneInk, string> = {
-	asking: "bg-foreground/8 text-foreground",
-	answered: "bg-primary text-primary-foreground",
-	failed: "bg-red-600 text-white",
-	usual: "bg-primary/15 text-foreground",
-	none: "bg-foreground/8 text-foreground",
-};
+const ROWS = 10;
 
 /**
- * One source's row in the answer chart: its name and reading over a lane of dithered ink that reaches its time on the shared scale.
+ * One source's row in the answer chart, laid out like its row on the Sources page: the tile, the name with its kind, and a dot with the
+ * reading under it; then a lane of dithered ink that reaches its time on the shared scale.
  *
  * Trap: the scale changes while a search runs. A live lane eases to the new scale on its own loop; a settled one is painted once per render.
  *
  * @example
  * ```tsx
- * <AnswerLane name="Nyaa (RSS)" monogram="Ny" ink="answered" ms={820} startedAt={t0} scaleMs={2000} live={false} value="0.8 s · 42 rows" />
+ * <AnswerLane name="Nyaa" monogram="Ny" kind="RSS" tone="ok" ink="answered" ms={820} startedAt={t0} scaleMs={2000} live={false} value="0.8 s · 42 rows" />
  * ```
  */
-export default function AnswerLane({ name, monogram, ink, ms, startedAt, scaleMs, live, value, onTest }: AnswerLaneProps): ReactNode {
+export default function AnswerLane({ name, monogram, kind, tone, ink, ms, startedAt, scaleMs, live, value, onTest }: AnswerLaneProps): ReactNode {
 	// Refs
 	const paperRef = useRef<HTMLSpanElement>(null);
 	const stateRef = useRef({ time: 0, scale: 0 });
@@ -77,33 +78,35 @@ export default function AnswerLane({ name, monogram, ink, ms, startedAt, scaleMs
 	});
 
 	return (
-		<li className="flex flex-col gap-1.5">
-			<div className="flex min-h-7 items-center justify-between gap-3 text-[13px]">
-				<span className="flex min-w-0 items-center gap-2">
-					<span aria-hidden className={cn("grid size-5 shrink-0 place-items-center rounded-[5px] font-heading text-[10px] font-bold", TILE[ink])}>
-						{monogram}
+		<li className="flex flex-col gap-2.5">
+			<div className="flex items-center gap-3">
+				<SourceMonogram label={monogram} tone={tone === "asking" ? "off" : tone} />
+				<span className="min-w-0 flex-1">
+					<span className="flex min-w-0 items-center gap-2">
+						<span className="truncate text-[15px] font-semibold tracking-tight text-foreground">{name}</span>
+						{kind && <Chip tone="outline">{kind}</Chip>}
 					</span>
-					<span className="truncate font-medium text-foreground">{name}</span>
+					<span className="mt-1 flex min-w-0 items-center gap-2 text-[12.5px] leading-snug text-muted-foreground">
+						{tone === "asking" ? <span aria-hidden className="size-2 shrink-0 rounded-full bg-primary motion-safe:animate-pulse" /> : <HealthDot tone={tone} />}
+						<span className="truncate tabular-nums">{value}</span>
+					</span>
 				</span>
-				<span className="flex shrink-0 items-center gap-2.5">
-					<span className="text-muted-foreground tabular-nums">{value}</span>
-					{onTest !== undefined && (
-						<button
-							type="button"
-							aria-disabled={ink === "asking"}
-							aria-label={t("search.answers.testLabel", { name })}
-							onClick={(): void => {
-								if (ink !== "asking") onTest();
-							}}
-							className={cn(
-								"h-7 rounded-lg border border-border/80 bg-background/60 px-2.5 text-[12px] font-medium transition-colors",
-								ink === "asking" ? "cursor-default text-muted-foreground" : "text-foreground hover:border-primary/50 hover:bg-primary/10",
-							)}
-						>
-							{t(ink === "asking" ? "search.answers.testing" : "search.answers.test")}
-						</button>
-					)}
-				</span>
+				{onTest !== undefined && (
+					<button
+						type="button"
+						aria-disabled={ink === "asking"}
+						aria-label={t("search.answers.testLabel", { name })}
+						onClick={(): void => {
+							if (ink !== "asking") onTest();
+						}}
+						className={cn(
+							"h-8 shrink-0 rounded-full border border-border/80 bg-background/60 px-3.5 text-[12.5px] font-medium transition-colors",
+							ink === "asking" ? "cursor-default text-muted-foreground" : "text-foreground hover:border-primary/50 hover:bg-primary/10",
+						)}
+					>
+						{t(ink === "asking" ? "search.answers.testing" : "search.answers.test")}
+					</button>
+				)}
 			</div>
 			<div
 				ref={hostRef}

@@ -1,5 +1,5 @@
 import { filtersFromParams, parseSort, parseSourceFilter, sameSavedFilters, summarizeReleases, writeFiltersToParams, type SearchSort } from "./utils/index.ts";
-import { savedSearchesAdd, savedSearchesOptions, savedSearchesRemove, seriesMatchOptions } from "@/api/Search/index.ts";
+import { savedSearchesAdd, savedSearchesOptions, savedSearchesRemove, seriesByGenreOptions, seriesMatchOptions } from "@/api/Search/index.ts";
 import type { SavedSearch, SavedSearchFilters } from "@/api/Search/index.ts";
 import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -116,6 +116,9 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 	// Queries
 	const { data: match = null } = useQuery({ ...seriesMatchOptions(mode, searchedQuery), enabled: desktop && searchedQuery !== "" });
 	const { data: saved = [] } = useQuery({ ...savedOptions, enabled: desktop });
+	// The same shelves *Wander by genre* reads: Plan to Watch offers to go there only when that section is on the page.
+	const { data: shelves = [] } = useQuery({ ...seriesByGenreOptions(mode), enabled: desktop });
+	const canBrowse = !searching && shelves.some((shelf) => shelf.series.length > 0);
 	// *Save search* keeps the words in the box with the filters on screen (D-76 b), searched or not yet. Filters alone are not a search to
 	// keep: with no words there is no Save. One saved search per words: saving them with other filters updates it.
 	const saveQuery = query.trim() || searchedQuery;
@@ -196,6 +199,12 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 		setSourceFilter([]);
 		if (searching) runSearch(query, EMPTY_FILTERS, "seeders", []);
 		else syncUrl(query.trim(), EMPTY_FILTERS, "seeders", []);
+	}
+
+	/** To *Wander by genre*, with the keyboard on its chosen genre. */
+	function browseGenres(): void {
+		document.getElementById("wander-by-genre")?.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
+		document.querySelector<HTMLElement>('[aria-labelledby="wander-by-genre"] [aria-selected="true"]')?.focus({ preventScroll: true });
 	}
 
 	function clearQuery(): void {
@@ -343,7 +352,8 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 												}
 											/>
 										) : (
-											<div className="flex flex-col gap-10">
+											// Level with the side card's title (its border and padding), so the two columns' titles read as one line.
+											<div className="flex flex-col gap-10 @min-[68rem]:pt-[21px]">
 												<SavedSearches mode={mode} sourceNames={sourceNames} onRun={runSaved} />
 												<FreshReleases
 													mode={mode}
@@ -361,7 +371,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 								{/* Under the page, the two cards sit side by side once there is room for both. */}
 								<aside className="grid items-start gap-4 @max-[68rem]:pt-8 @min-[44rem]:@max-[68rem]:grid-cols-2 @min-[68rem]:sticky @min-[68rem]:top-6">
 									<SourceAnswers view={answers} />
-									<PlanToWatch mode={mode} />
+									<PlanToWatch mode={mode} onBrowse={canBrowse ? browseGenres : undefined} />
 								</aside>
 							</div>
 						</div>

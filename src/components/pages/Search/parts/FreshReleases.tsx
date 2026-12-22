@@ -3,7 +3,8 @@ import { hitInLibrary, hitKey, type GetPhase } from "../utils/index.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
-import { ArrowClockwiseIcon, CaretDownIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, CaretDownIcon, SparkleIcon } from "@phosphor-icons/react";
+import SectionTitle from "./SectionTitle.tsx";
 import KaomojiEmpty from "@/components/ui/KaomojiEmpty.tsx";
 import { SEARCH_FACES } from "../utils/emptyFaces.ts";
 import { useQuery } from "@tanstack/react-query";
@@ -121,13 +122,10 @@ export default function FreshReleases({ mode, sourceNames, libraryKeys, getPhase
 
 	return (
 		<section ref={sectionRef} aria-labelledby="fresh-releases" className="flex scroll-mt-6 flex-col gap-2.5">
-			<div className="flex items-baseline justify-between gap-4">
-				<h2 id="fresh-releases" className="flex items-baseline gap-2 font-heading text-[24px] font-semibold text-foreground">
+			<div className="flex items-center justify-between gap-4">
+				<SectionTitle id="fresh-releases" icon={SparkleIcon} mark="新着">
 					{t("search.fresh.title")}
-					<span aria-hidden className="font-heading text-[12px] font-normal tracking-[0.2em] text-primary">
-						新着
-					</span>
-				</h2>
+				</SectionTitle>
 				<p className="text-[12.5px] text-muted-foreground">{t("search.fresh.caption")}</p>
 			</div>
 			{isPending ? (

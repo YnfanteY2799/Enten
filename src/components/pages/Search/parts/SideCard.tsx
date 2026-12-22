@@ -2,11 +2,19 @@ import { useId, useState, type ReactNode } from "react";
 import { CaretDownIcon } from "@phosphor-icons/react";
 import { cn } from "@/utils/functions/helpers.ts";
 import Fold from "./Fold.tsx";
+import SectionTitle from "./SectionTitle.tsx";
+
+import type { Icon } from "@phosphor-icons/react";
 
 type SideCardProps = {
 	/** Names the card, and the key its folded state is kept under. */
 	id: string;
 	title: string;
+	icon: Icon;
+	/** A kanji beside the title, decorative. */
+	mark?: string;
+	/** Drawn behind the card's top, under everything else (a dithered wash). Decorative. */
+	backdrop?: ReactNode;
 	/** Only a card that holds something folds: an empty one has nothing to put away, so its title is plain text. */
 	collapsible: boolean;
 	/** Beside the title, outside the fold toggle (Test all). Hidden while folded. */
@@ -45,12 +53,12 @@ function writeFolded(id: string, folded: boolean): void {
  *
  * @example
  * ```tsx
- * <SideCard id="answers" title="How your sources answer" collapsible action={<TestAll />}>
+ * <SideCard id="answers" title="How your sources answer" icon={PulseIcon} collapsible action={<TestAll />}>
  *   <Lanes />
  * </SideCard>
  * ```
  */
-export default function SideCard({ id, title, collapsible, action, children }: SideCardProps): ReactNode {
+export default function SideCard({ id, title, icon, mark, backdrop, collapsible, action, children }: SideCardProps): ReactNode {
 	// State
 	const [folded, setFolded] = useState<boolean>(() => readFolded(id));
 
@@ -59,7 +67,6 @@ export default function SideCard({ id, title, collapsible, action, children }: S
 
 	// Constants
 	const open = !collapsible || !folded;
-	const heading = "font-heading text-[22px] leading-tight font-semibold text-foreground";
 
 	// Functions
 	function toggle(): void {
@@ -72,21 +79,26 @@ export default function SideCard({ id, title, collapsible, action, children }: S
 	return (
 		<section
 			aria-label={title}
-			className="@container rounded-[22px] border border-border/50 bg-card/75 px-5 py-5 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:bg-card/65"
+			className="@container relative isolate overflow-hidden rounded-[22px] border border-border/50 bg-card/75 px-5 py-5 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:bg-card/65"
 		>
+			{backdrop && <div className="pointer-events-none absolute inset-x-0 top-0 -z-10">{backdrop}</div>}
 			<div
 				className={cn(
-					"grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 [grid-template-areas:'title_caret']",
+					"grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 [grid-template-areas:'title_caret']",
 					open &&
 						action !== undefined &&
 						"gap-y-2.5 [grid-template-areas:'title_caret'_'action_action'] @min-[30rem]:grid-cols-[minmax(0,1fr)_auto_auto] @min-[30rem]:gap-x-3 @min-[30rem]:[grid-template-areas:'title_action_caret']",
 				)}
 			>
-				{/* biome-ignore lint/a11y/useKeyWithClickEvents: a mouse shortcut only; the caret at the end of the row is the keyboard's toggle. */}
-				<h2 onClick={collapsible ? toggle : undefined} className={cn(heading, "[grid-area:title]", collapsible && "cursor-pointer select-none")}>
+				<SectionTitle
+					icon={icon}
+					mark={mark}
+					onClick={collapsible ? toggle : undefined}
+					className={cn("[grid-area:title]", collapsible && "cursor-pointer select-none")}
+				>
 					{title}
-				</h2>
-				{open && action !== undefined && <div className="flex [grid-area:action]">{action}</div>}
+				</SectionTitle>
+				{open && action !== undefined && <div className="flex pl-12 [grid-area:action] @min-[30rem]:pl-0">{action}</div>}
 				{collapsible && (
 					<button
 						type="button"
