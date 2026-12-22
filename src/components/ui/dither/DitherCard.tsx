@@ -2,7 +2,7 @@ import { cn } from "@/utils/functions/helpers.ts";
 import { paintLoading } from "./loading.ts";
 import useDitherCanvas from "./useDitherCanvas.ts";
 import useCells from "./useCells.ts";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 
 type DitherCardProps = {
 	/** Its place in a row of placeholders: each starts its sweep a little later. */
@@ -30,12 +30,9 @@ export default function DitherCard({ index = 0, label, className }: DitherCardPr
 	// Refs
 	const timeRef = useRef(0);
 
-	// State
-	const [height, setHeight] = useState<number>(0);
-
 	// Hooks
-	const { hostRef, cols, cell } = useCells(2);
-	const rows = Math.max(1, Math.round(height / cell));
+	// The rows follow the card's height, which its class sets (a cover, a line of text).
+	const { hostRef, cols, rows, cell } = useCells(2);
 	const canvasRef = useDitherCanvas({
 		cols,
 		rows,
@@ -45,16 +42,6 @@ export default function DitherCard({ index = 0, label, className }: DitherCardPr
 			paintLoading(image, { time: timeRef.current, color: rgb(getComputedStyle(canvas).color), phase: -index * 0.12 });
 		},
 	});
-
-	// Effects
-	// The rows follow the card's height, which its class sets (a cover, a line of text).
-	useEffect(() => {
-		const node = hostRef.current;
-		if (!node) return;
-		const observer = new ResizeObserver(([entry]) => setHeight(entry?.contentRect.height ?? 0));
-		observer.observe(node);
-		return (): void => observer.disconnect();
-	}, [hostRef]);
 
 	return (
 		<div

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 
-/** Dither cells across an element, and the size of one in CSS pixels. `cols` is 0 until the element has been measured. */
-export type Cells = { cols: number; cell: number };
+/** Dither cells across and down an element, and the size of one in CSS pixels. `cols` and `rows` are 0 until it has been measured. */
+export type Cells = { cols: number; rows: number; cell: number };
 
 /**
  * How many dither cells fit across an element, kept up to date while it changes size.
@@ -19,7 +19,7 @@ export default function useCells(size: number): Cells & { hostRef: RefObject<HTM
 	const hostRef = useRef<HTMLDivElement>(null);
 
 	// State
-	const [cells, setCells] = useState<Cells>({ cols: 0, cell: size });
+	const [cells, setCells] = useState<Cells>({ cols: 0, rows: 0, cell: size });
 
 	// Effects
 	useLayoutEffect(() => {
@@ -30,7 +30,8 @@ export default function useCells(size: number): Cells & { hostRef: RefObject<HTM
 			const dpr = window.devicePixelRatio || 1;
 			const cell = Math.max(1, Math.round(size * dpr)) / dpr;
 			const cols = Math.floor(entry.contentRect.width / cell);
-			setCells((prev) => (prev.cols === cols && prev.cell === cell ? prev : { cols, cell }));
+			const rows = Math.floor(entry.contentRect.height / cell);
+			setCells((prev) => (prev.cols === cols && prev.rows === rows && prev.cell === cell ? prev : { cols, rows, cell }));
 		});
 		observer.observe(host);
 		return (): void => observer.disconnect();
