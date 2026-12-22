@@ -2,7 +2,6 @@ import { filtersFromParams, parseSort, parseSourceFilter, summarizeReleases, wri
 import { savedSearchesAdd, savedSearchesOptions, savedSearchesRemove, seriesMatchOptions, type SavedSearch } from "@/api/Search/index.ts";
 import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import GetConfirmDialog from "@/components/ui/safety/GetConfirmDialog.tsx";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
@@ -14,7 +13,6 @@ import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import useParsedTitles from "./utils/useParsedTitles.ts";
 import SavedSearches from "./parts/SavedSearches.tsx";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
-import SourceAnswers from "./parts/SourceAnswers.tsx";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -26,6 +24,7 @@ import PlanToWatch from "./parts/PlanToWatch.tsx";
 import useSearchGet from "./utils/useSearchGet.ts";
 import useSearchRun from "./utils/useSearchRun.ts";
 import SearchHero from "./parts/SearchHero.tsx";
+import { FOLD, STATE_VARIANTS } from "./utils/motion.ts";
 
 import type { SearchFilters } from "@/api/Search/index.ts";
 import type { Mode } from "@/types/common.ts";
@@ -50,8 +49,11 @@ function countActive(filters: SearchFilters, sort: SearchSort, sources: Readonly
 type SearchScreenProps = { mode: Mode; onModeChange: (mode: Mode) => void };
 
 /**
- * Search in its two states (RC-20, F176). Open: the hero, then other ways in and saved searches. Searching: the hero as a living bar,
- * the series match, the grouped releases, and Plan to Watch with the chart of how each source answered beside them.
+ * Search in its two states (RC-20, F176). Open: the hero, then other ways in and saved searches. Searching: the hero as a living bar with
+ * the chart of how each source answers, the series match, the grouped releases, and Plan to Watch beside them.
+ *
+ * The change between the two is one move: the hero folds on its curve while what is under it steps out, and the other state comes in once
+ * the hero has room for it, so the page never shows both at once.
  */
 function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 	// Hooks — searchParams before state so URL can seed the first paint.
@@ -225,70 +227,85 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 				/>
 			</PageShell.Item>
 			<PageShell.Item>
-				{!sourcesLoading && !hasSources ? (
-					<SearchEmptySources />
-				) : searching ? (
-					// What arrives above the results unfolds (the banner, a group), so nothing below it jumps. The list itself grows
-					// freely: easing the whole height clipped the rows as they streamed in.
-					<div className="flex flex-col">
-						<AnimatePresence initial={false}>
-							{match !== null && (
-								<m.div
-									key={`${mode}:${searchedQuery}`}
-									initial={reduced ? false : { height: 0, opacity: 0 }}
-									animate={{ height: "auto", opacity: 1 }}
-									exit={{ height: 0, opacity: 0, transition: { duration: reduced ? 0 : 0.25 } }}
-									transition={{ duration: 0.45, ease: MOTION_EASE_SMOOTH }}
-									className="overflow-clip [overflow-clip-margin:16px]"
-								>
-									<div className="pb-8">
-										<SeriesMatchBanner mode={mode} query={searchedQuery} match={match} releases={releases} settling={phase !== "done" && phase !== "error"} />
-									</div>
-								</m.div>
-							)}
-						</AnimatePresence>
-						<div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_25rem]">
-							<SearchResults
-								key={search.startedAt ?? 0}
-								query={searchedQuery}
-								mode={mode}
-								phase={phase}
-								items={search.items}
-								sort={sort}
-								sourceFilter={shownSources}
-								sourceNames={sourceNames}
-								libraryKeys={libraryKeys}
-								parsedByKey={parsedByKey}
-								// ponytail: library_list is M08 — torrent names stand in for "already on disk" until then.
-								libraryFirst
-								error={search.error}
-								getPhases={get.phases}
-								getErrors={get.errors}
-								getNotes={get.notes}
-								onGet={(hit, key): void => void get.start(hit, key)}
-								empty={
-									<NothingFound
-										mode={mode}
+				<AnimatePresence mode="wait" initial={false}>
+					<m.div
+						key={!sourcesLoading && !hasSources ? "no-sources" : searching ? "results" : "open"}
+						variants={STATE_VARIANTS}
+						initial={reduced ? false : "hidden"}
+						animate="shown"
+						exit={reduced ? undefined : "gone"}
+					>
+						{!sourcesLoading && !hasSources ? (
+							<SearchEmptySources />
+						) : searching ? (
+							// What arrives above the results unfolds (the banner, a group), so nothing below it jumps. The list itself grows
+							// freely: easing the whole height clipped the rows as they streamed in.
+							<div className="flex flex-col">
+								<AnimatePresence initial={false}>
+									{match !== null && (
+										<m.div
+											key={`${mode}:${searchedQuery}`}
+											initial={reduced ? false : { height: 0, opacity: 0 }}
+											animate={{ height: "auto", opacity: 1 }}
+											exit={{ height: 0, opacity: 0, transition: { duration: reduced ? 0 : 0.25 } }}
+											transition={reduced ? { duration: 0 } : FOLD}
+											className="overflow-clip [overflow-clip-margin:16px]"
+										>
+											<div className="pb-8">
+												<SeriesMatchBanner
+													mode={mode}
+													query={searchedQuery}
+													match={match}
+													releases={releases}
+													settling={phase !== "done" && phase !== "error"}
+												/>
+											</div>
+										</m.div>
+									)}
+								</AnimatePresence>
+								<div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_25rem]">
+									<SearchResults
+										key={search.startedAt ?? 0}
 										query={searchedQuery}
-										filtered={activeFilters > 0}
-										onLookInOther={lookInOtherMode}
-										onResetFilters={resetFilters}
-										onClear={clearQuery}
+										mode={mode}
+										phase={phase}
+										items={search.items}
+										sort={sort}
+										sourceFilter={shownSources}
+										sourceNames={sourceNames}
+										libraryKeys={libraryKeys}
+										parsedByKey={parsedByKey}
+										// ponytail: library_list is M08 — torrent names stand in for "already on disk" until then.
+										libraryFirst
+										error={search.error}
+										getPhases={get.phases}
+										getErrors={get.errors}
+										getNotes={get.notes}
+										onGet={(hit, key): void => void get.start(hit, key)}
+										empty={
+											<NothingFound
+												mode={mode}
+												query={searchedQuery}
+												filtered={activeFilters > 0}
+												onLookInOther={lookInOtherMode}
+												onResetFilters={resetFilters}
+												onClear={clearQuery}
+											/>
+										}
 									/>
-								}
-							/>
-							<aside className="flex flex-col gap-4 lg:sticky lg:top-6">
-								<PlanToWatch mode={mode} variant="panel" />
-								<SourceAnswers sources={sources} health={health} answers={search.answers} startedAt={search.startedAt} items={search.items} compact />
-							</aside>
-						</div>
-					</div>
-				) : (
-					<div className="flex max-w-[52rem] flex-col gap-10">
-						<OtherWaysIn />
-						<SavedSearches mode={mode} onRun={runSaved} />
-					</div>
-				)}
+									<aside className="flex flex-col gap-4 lg:sticky lg:top-6">
+										<PlanToWatch mode={mode} variant="panel" />
+									</aside>
+								</div>
+							</div>
+						) : (
+							<div className="flex max-w-[52rem] flex-col gap-10">
+								<OtherWaysIn />
+								<SavedSearches mode={mode} onRun={runSaved} />
+							</div>
+						)}
+					</m.div>
+				</AnimatePresence>
 			</PageShell.Item>
 			<GetConfirmDialog
 				open={get.pending !== null}

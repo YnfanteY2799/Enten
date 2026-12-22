@@ -78,7 +78,7 @@ export default function AnswerLane({ name, monogram, ink, ms, startedAt, scaleMs
 
 	return (
 		<li className="flex flex-col gap-1.5">
-			<div className="flex items-center justify-between gap-3 text-[13px]">
+			<div className="flex min-h-7 items-center justify-between gap-3 text-[13px]">
 				<span className="flex min-w-0 items-center gap-2">
 					<span aria-hidden className={cn("grid size-5 shrink-0 place-items-center rounded-[5px] font-heading text-[10px] font-bold", TILE[ink])}>
 						{monogram}

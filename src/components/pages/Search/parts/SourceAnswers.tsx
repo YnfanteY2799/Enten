@@ -1,13 +1,13 @@
-import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
 import { laneScaleMs, secondsValue, type LaneInk } from "../utils/answerLine.ts";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
+import { ArrowsClockwiseIcon } from "@phosphor-icons/react";
 import { sourcesCheck } from "@/api/Sources/index.ts";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "@/utils/functions/helpers.ts";
 import { sourceMonogram } from "../utils/index.ts";
 import AnswerLane from "./AnswerLane.tsx";
+import Fold from "./Fold.tsx";
 
 import type { SearchHit, SourceAnswer } from "@/api/Search/index.ts";
 import type { Source, SourceHealthSnapshot } from "@/api/Sources/index.ts";
@@ -20,7 +20,7 @@ type SourceAnswersProps = {
 	answers: ReadonlyArray<SourceAnswer>;
 	startedAt: number | null;
 	items: ReadonlyArray<SearchHit>;
-	/** Results are showing: the large figure folds into the header line. */
+	/** Results are showing: the large figure folds into the header line, and the summary (the hero's live line says it) folds away. */
 	compact: boolean;
 };
 
@@ -80,7 +80,6 @@ export default function SourceAnswers({ sources, health, answers, startedAt, ite
 	const t = useT();
 	const { intl } = useIntl();
 	const queryClient = useQueryClient();
-	const reduced = Boolean(useReducedMotion());
 
 	// Constants
 	const searched = answers.length > 0;
@@ -138,18 +137,26 @@ export default function SourceAnswers({ sources, health, answers, startedAt, ite
 	const found = lanes.reduce((sum, lane) => sum + lane.rows, 0);
 
 	// Functions
-	async function test(id: string): Promise<void> {
+	/** Asks these sources at once, one light request each, and draws each answer on its lane as it lands. */
+	async function test(ids: ReadonlyArray<string>): Promise<void> {
 		const begun = performance.now();
-		setTests((prev) => ({ ...prev, [id]: { state: "asking", startedAt: begun, ms: null } }));
-		let result: Test;
+		const asking: Test = { state: "asking", startedAt: begun, ms: null };
+		setTests((prev) => ({ ...prev, ...Object.fromEntries(ids.map((id) => [id, asking])) }));
+		const took = (): number => Math.round(performance.now() - begun);
+		let results: Record<string, Test>;
 		try {
-			const [check] = await sourcesCheck([id]);
-			const ms = check?.latencyMs ?? Math.round(performance.now() - begun);
-			result = { state: check?.ok === true ? "answered" : "failed", startedAt: begun, ms };
+			const checks = await sourcesCheck(ids);
+			const byId = new Map(checks.map((check) => [check.id, check]));
+			results = Object.fromEntries(
+				ids.map((id) => {
+					const check = byId.get(id);
+					return [id, { state: check?.ok === true ? "answered" : "failed", startedAt: begun, ms: check?.latencyMs ?? took() } satisfies Test];
+				}),
+			);
 		} catch {
-			result = { state: "failed", startedAt: begun, ms: Math.round(performance.now() - begun) };
+			results = Object.fromEntries(ids.map((id) => [id, { state: "failed", startedAt: begun, ms: took() } satisfies Test]));
 		}
-		setTests((prev) => ({ ...prev, [id]: result }));
+		setTests((prev) => ({ ...prev, ...results }));
 		void queryClient.invalidateQueries({ queryKey: ["sources-health"] });
 	}
 
@@ -207,50 +214,59 @@ export default function SourceAnswers({ sources, health, answers, startedAt, ite
 	// Constants
 	const big = figure();
 	const seconds = big.ms === null ? null : intl.formatNumber(secondsValue(big.ms));
+	const shownLanes = lanes.slice(0, MAX_LANES);
+	const canTest = !searching && !asking;
 
 	return (
 		<figure
 			className={cn(
-				"m-0 flex w-full flex-col gap-5 rounded-[24px] border border-border/60 bg-card/80 p-6 shadow-[0_1px_2px_rgb(0_0_0/0.04),0_16px_40px_-24px_rgb(0_0_0/0.4)] dark:bg-card/70",
+				"m-0 flex w-full flex-col rounded-[22px] border border-border/50 bg-card/75 p-5 shadow-[0_1px_2px_rgb(0_0_0/0.04),0_16px_40px_-28px_rgb(0_0_0/0.45)] dark:bg-card/65",
 			)}
 		>
-			<figcaption className="flex items-baseline justify-between gap-3">
-				<span className="text-[11.5px] font-semibold tracking-[0.2em] text-muted-foreground uppercase">{t("search.answers.title")}</span>
-				{compact && (
+			<figcaption className="flex min-h-7 items-center justify-between gap-3">
+				<span className="text-[13px] font-medium text-foreground/80">{t("search.answers.title")}</span>
+				{compact ? (
 					<span className="text-[13px] text-muted-foreground tabular-nums">
 						<b className="font-semibold text-foreground">{seconds === null ? "—" : t("search.answers.scale", { s: secondsValue(big.ms ?? 0) })}</b>{" "}
 						{big.caption}
 					</span>
+				) : (
+					shownLanes.length > 1 && (
+						<button
+							type="button"
+							aria-disabled={!canTest}
+							onClick={(): void => {
+								if (canTest) void test(shownLanes.map((lane) => lane.id));
+							}}
+							className={cn(
+								"inline-flex h-7 items-center gap-1.5 rounded-full bg-foreground/8 px-3 text-[12.5px] font-medium transition-colors",
+								canTest ? "text-foreground hover:bg-foreground/15" : "cursor-default text-muted-foreground",
+							)}
+						>
+							<ArrowsClockwiseIcon aria-hidden weight="bold" className={cn("size-3.5", !canTest && "motion-safe:animate-spin")} />
+							{t(canTest ? "search.answers.testAll" : "search.answers.testing")}
+						</button>
+					)
 				)}
 			</figcaption>
-			<AnimatePresence initial={false}>
-				{!compact && (
-					<m.div
-						key="figure"
-						initial={{ height: 0, opacity: 0 }}
-						animate={{ height: "auto", opacity: 1 }}
-						exit={{ height: 0, opacity: 0 }}
-						transition={reduced ? { duration: 0 } : { duration: 0.4, ease: MOTION_EASE_SMOOTH }}
-						className="-mt-1 overflow-clip"
-					>
-						<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-							<p className="font-heading text-[46px] leading-none font-bold text-foreground tabular-nums">
-								{seconds === null ? (
-									"—"
-								) : (
-									<>
-										{seconds}
-										<span className="ml-1 text-[22px] font-semibold text-muted-foreground">s</span>
-									</>
-								)}
-							</p>
-							<p className="text-[13.5px] text-muted-foreground">{big.caption}</p>
-						</div>
-					</m.div>
-				)}
-			</AnimatePresence>
-			<ul className="m-0 flex list-none flex-col gap-4 p-0">
-				{lanes.slice(0, MAX_LANES).map((lane) => (
+			<Fold open={!compact}>
+				<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 pt-3">
+					<p className="font-heading text-[46px] leading-none font-bold text-foreground tabular-nums">
+						{seconds === null ? (
+							"—"
+						) : (
+							<>
+								{seconds}
+								<span className="ml-1 text-[22px] font-semibold text-muted-foreground">s</span>
+							</>
+						)}
+					</p>
+					<p className="text-[13.5px] text-muted-foreground">{big.caption}</p>
+				</div>
+			</Fold>
+			{/* Same gaps in both states: only the folds move. */}
+			<ul className="m-0 flex list-none flex-col gap-4 p-0 pt-4">
+				{shownLanes.map((lane) => (
 					<AnswerLane
 						key={lane.id}
 						name={lane.name}
@@ -261,18 +277,21 @@ export default function SourceAnswers({ sources, health, answers, startedAt, ite
 						scaleMs={scaleMs}
 						live={asking}
 						value={reading(lane)}
-						onTest={searching ? undefined : (): void => void test(lane.id)}
+						onTest={searching || compact ? undefined : (): void => void test([lane.id])}
 					/>
 				))}
 			</ul>
-			<div aria-hidden className="-mt-3 flex justify-between text-[11.5px] text-muted-foreground tabular-nums">
+			<div aria-hidden className="flex justify-between pt-1.5 text-[11.5px] text-muted-foreground tabular-nums">
 				<span>{t("search.answers.scale", { s: 0 })}</span>
 				<span>{t("search.answers.scale", { s: scaleMs / 1000 })}</span>
 			</div>
-			{lanes.length > MAX_LANES && <p className="-mt-3 text-[12.5px] text-muted-foreground">{t("search.answers.more", { count: lanes.length - MAX_LANES })}</p>}
-			<p role="status" className="border-t border-border/60 pt-4 text-[13.5px] leading-relaxed text-foreground/85">
-				{summary()}
-			</p>
+			{lanes.length > MAX_LANES && <p className="pt-1 text-[12.5px] text-muted-foreground">{t("search.answers.more", { count: lanes.length - MAX_LANES })}</p>}
+			{/* Searching, the hero's live line says this; the bar keeps only the lanes. */}
+			<Fold open={!compact}>
+				<div className="pt-4">
+					<p className="border-t border-border/60 pt-4 text-[13.5px] leading-relaxed text-foreground/85">{summary()}</p>
+				</div>
+			</Fold>
 		</figure>
 	);
 }

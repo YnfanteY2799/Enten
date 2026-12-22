@@ -33,13 +33,13 @@ export default function PlanToWatch({ mode, variant, className }: PlanToWatchPro
 		<section
 			aria-label={t(`search.plan.title.${verb}`)}
 			className={cn(
-				"rounded-[24px] border border-border/60 bg-card/75 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:bg-card/60",
+				"rounded-[22px] border border-border/50 bg-card/75 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:bg-card/65",
 				variant === "teaser" ? "px-5 py-4" : "px-5 py-5",
 				className,
 			)}
 		>
 			{variant === "teaser" ? (
-				<p className="text-[11.5px] font-semibold tracking-[0.2em] text-muted-foreground uppercase">{t(`search.plan.waiting.${verb}`)}</p>
+				<p className="text-[13px] font-medium text-foreground/80">{t(`search.plan.waiting.${verb}`)}</p>
 			) : (
 				<h2 className="font-heading text-[22px] leading-tight font-semibold text-foreground">{t(`search.plan.title.${verb}`)}</h2>
 			)}

@@ -1,16 +1,17 @@
-import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
+import InkCard from "@/components/ui/cards/ink/InkCard.tsx";
 import { ClockCounterClockwiseIcon, XIcon } from "@phosphor-icons/react";
-import { AnimatePresence, m, useReducedMotion } from "motion/react";
+import InkHeroCopy from "@/components/ui/cards/ink/parts/InkHeroCopy.tsx";
+import { InkTextWash } from "@/components/ui/cards/ink/index.tsx";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
-import { cn } from "@/utils/functions/helpers.ts";
-import InkHero from "@/components/ui/cards/ink/index.tsx";
 import SearchQuickFilters from "./SearchQuickFilters.tsx";
+import { secondsValue } from "../utils/answerLine.ts";
 import useSkyStage from "../utils/useSkyStage.ts";
 import SourceAnswers from "./SourceAnswers.tsx";
-import SmoothHeight from "./SmoothHeight.tsx";
+import GetFromSwitch from "./GetFromSwitch.tsx";
 import SearchField from "./SearchField.tsx";
 import PlanToWatch from "./PlanToWatch.tsx";
 import SearchSky from "./SearchSky.tsx";
+import Fold from "./Fold.tsx";
 
 import type { SearchFilters, SearchHit, SourceAnswer } from "@/api/Search/index.ts";
 import type { InkSky } from "@/components/ui/cards/ink/utils/types.ts";
@@ -60,18 +61,25 @@ const SENTENCE_RECENT = 3;
  * Trap: a fixed height per state, not the card's. The pond rebuilds its koi when its height changes, and the card's height moves on every
  * frame of a fold; switching once per state change rebuilds them once.
  */
-const KOI_WATER = { over: 36, open: 156, bar: 92 } as const;
+const KOI_WATER = { over: 36, open: 156, bar: 110 } as const;
 
 /**
- * The Search hero on the koi pond, in the two states of RC-20 (F176). Open: the question, which sources are asked, the search field,
- * the filter panel and recent searches, with Plan to Watch and the chart of how each source answers beside them. Searching: a living bar,
- * the full-width field and the one-row filter strip, still on its dithered sky and pond (the plain RC bar, given the Downloads hero's life).
+ * The two columns, the same in both states: the fold only ever changes heights, never widths, so nothing reflows while it runs and the sun
+ * keeps its place over the open pond between them.
+ */
+const COLUMNS = "grid items-start gap-x-10 gap-y-5 lg:grid-cols-[minmax(0,1fr)_24rem] xl:grid-cols-[minmax(0,1fr)_28rem]";
+
+const PAD = "px-6 max-md:px-4";
+
+/**
+ * The Search hero on the koi pond, built like the Downloads one: a live line on top, the question and the field on the left, Plan to Watch
+ * and the chart of how each source answers on the right, and the filters in the deep water at the bottom.
  *
- * Behind it, a dithered sky like the Downloads hero's: the hour's sun or moon in the open pond between the two columns, over still water.
- * The fold between the states eases: the title folds, the side column narrows to nothing, the field widens, every height change glides.
+ * The two states of RC-20 (F176) are one card. Searching folds the question, the recent searches and Plan to Watch away and keeps the
+ * field, the live chart and the filters: a tool bar that still shows every source answering.
  *
- * Why the fixed columns: on a wide window an even split leaves the chart a long empty card. The text keeps a reading width, the chart a
- * card's width, and the open pond between them is where the sun stands and the koi swim.
+ * Why every change is a height: the columns never move, so the fold is a handful of heights on one curve (`FOLD`), and the card grows and
+ * shrinks with them instead of reflowing.
  *
  * @example
  * ```tsx
@@ -88,153 +96,151 @@ export default function SearchHero(props: SearchHeroProps): ReactNode {
 	// Hooks
 	const t = useT();
 	const { intl } = useIntl();
-	const reduced = Boolean(useReducedMotion());
 	const { anchorRef, stage } = useSkyStage();
 
 	// Constants
-	const names = sources.filter((source) => source.enabled).map((source) => source.name);
+	const enabled = sources.filter((source) => source.enabled);
+	const names = enabled.map((source) => source.name);
 	const lately = recent.slice(0, SENTENCE_RECENT);
-	const fold = reduced ? { duration: 0 } : { duration: 0.4, ease: MOTION_EASE_SMOOTH };
 
 	// Functions
 	function renderSky({ sky, dark }: { sky: InkSky; dark: boolean }): ReactNode {
 		return stage === null ? null : <SearchSky sky={sky} dark={dark} stage={stage} />;
 	}
 
+	/** The live line: what the sources are doing right now, in one breath. */
+	function status(): string {
+		if (enabled.length === 0) return t("search.hero.status.none");
+		if (answers.length === 0) {
+			const shown = new Set(enabled.map((source) => source.id));
+			const waits = health.flatMap((snapshot) => (shown.has(snapshot.id) && typeof snapshot.medianMs === "number" ? [snapshot.medianMs] : []));
+			if (waits.length === 0) return t("search.hero.status.ready", { count: enabled.length });
+			return t("search.hero.status.readyUsual", { count: enabled.length, s: intl.formatNumber(secondsValue(Math.max(...waits))) });
+		}
+		const answered = answers.filter((answer) => answer.state === "answered").length;
+		if (answers.some((answer) => answer.state === "asking")) return t("search.hero.status.asking", { total: answers.length, answered });
+		return t("search.hero.status.done", { rows: items.length, answered, total: answers.length });
+	}
+
 	return (
-		<InkHero
+		<InkCard
 			glyph="探"
-			titleAs="h2"
-			descriptionOnMobile
 			scene="calm"
 			koiCount={2}
 			koiPalette="auto"
-			collapsed={compact}
 			renderSky={renderSky}
 			pond={stage === null ? undefined : { top: stage.horizon - KOI_WATER.over, height: compact ? KOI_WATER.bar : KOI_WATER.open, surface: KOI_WATER.over }}
-			// The fold snaps the columns once and fades what changed. Easing the widths reflowed the filters, the chart and the
-			// sky on every frame, which read as the page stretching while it searched.
-			gridClassName={cn(
-				"items-start",
-				compact ? "gap-0 lg:grid-cols-[minmax(0,1fr)_0rem]" : "lg:grid-cols-[minmax(0,1fr)_24rem] xl:grid-cols-[minmax(0,1fr)_30rem]",
-			)}
-			eyebrow={t("search.hero.eyebrow")}
-			title={t(mode === "anime" ? "search.hero.title.anime" : "search.hero.title.manga")}
-			aside={
-				disabled
-					? undefined
-					: // No exit: its column is gone the moment the hero folds, so it leaves with it.
-						!compact && (
-							<m.div
-								key="side"
-								data-sky-aside
-								initial={reduced ? false : { opacity: 0, y: 10 }}
-								animate={{ opacity: 1, y: 0 }}
-								transition={fold}
-								className="flex w-full min-w-0 flex-col gap-4"
-							>
-								<PlanToWatch mode={mode} variant="teaser" />
-								<SmoothHeight>
-									<SourceAnswers sources={sources} health={health} answers={answers} startedAt={startedAt} items={items} compact={false} />
-								</SmoothHeight>
-							</m.div>
-						)
-			}
-			body={
-				<div ref={anchorRef} className={compact ? "max-w-full" : "max-w-200"}>
-					<SmoothHeight>
-						<div className="flex flex-col gap-4">
-							<SearchField query={query} busy={busy} disabled={disabled} onQueryChange={onQueryChange} onSubmit={onSubmit} onClear={onClear} />
-							{!disabled && (
-								// Two rows open, one strip folded: the new shape fades in rather than reflowing in place.
-								<m.div key={compact ? "strip" : "panel"} initial={reduced ? false : { opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={fold}>
-									<SearchQuickFilters
-										mode={mode}
-										sort={sort}
-										filters={filters}
-										sources={sources}
-										sourceFilter={sourceFilter}
-										onChange={onFiltersChange}
-										onSortChange={onSortChange}
-										onSourcesChange={onSourcesChange}
-										strip={compact}
-										activeCount={activeFilters}
-										onReset={onResetFilters}
-										save={save}
-									/>
-								</m.div>
-							)}
-							<AnimatePresence initial={false}>
-								{!compact && recent.length > 0 && (
-									<m.div
-										key="recent"
-										initial={{ height: 0, opacity: 0 }}
-										animate={{ height: "auto", opacity: 1 }}
-										exit={{ height: 0, opacity: 0 }}
-										transition={fold}
-										className="-mt-4 overflow-clip [overflow-clip-margin:12px]"
+			cardClassName="rounded-3xl p-0"
+		>
+			<InkTextWash />
+			<div className="relative pt-5 pb-5">
+				{/* The live line, like the Downloads hero's: who is asked and how it is going, with where Get starts from. */}
+				<div className={`${PAD} flex flex-wrap items-center justify-between gap-x-6 gap-y-2`}>
+					<p role="status" className="flex min-w-0 flex-wrap items-baseline gap-x-3 text-[13px] text-foreground/75">
+						<span className="text-[15px] font-semibold text-foreground">{t("search.hero.label")}</span>
+						<span className="tabular-nums">{status()}</span>
+					</p>
+					{!disabled && <GetFromSwitch />}
+				</div>
+
+				<div className={`${PAD} ${COLUMNS} pt-5`}>
+					<div ref={anchorRef} className="flex min-w-0 flex-col">
+						<Fold open={!compact}>
+							<div className="pb-6">
+								<InkHeroCopy titleAs="h2" descriptionOnMobile title={t(mode === "anime" ? "search.hero.title.anime" : "search.hero.title.manga")}>
+									{names.length > 0 ? t("search.hero.body", { sources: intl.formatList(names, { type: "conjunction" }) }) : t("search.hero.bodyNoSources")}
+								</InkHeroCopy>
+							</div>
+						</Fold>
+						<SearchField query={query} busy={busy} disabled={disabled} onQueryChange={onQueryChange} onSubmit={onSubmit} onClear={onClear} />
+						<Fold open={!compact && recent.length > 0}>
+							<div className="flex flex-col gap-3 pt-4">
+								<div className="flex flex-wrap items-center gap-2">
+									<span className="mr-1 flex items-center gap-1.5 text-[13px] text-foreground/75">
+										<ClockCounterClockwiseIcon aria-hidden weight="bold" className="size-3.5" />
+										{t("search.recent.label")}
+									</span>
+									{recent.map((item) => (
+										<span key={item} className="inline-flex h-8 items-center rounded-full border border-border/80 bg-card/80 text-[13px]">
+											<button
+												type="button"
+												onClick={(): void => onRecentPick(item)}
+												className="h-full rounded-l-full pr-2 pl-3.5 text-foreground hover:text-primary"
+											>
+												{item}
+											</button>
+											<button
+												type="button"
+												onClick={(): void => onRecentForget(item)}
+												aria-label={t("search.recent.forget", { query: item })}
+												className="grid h-full place-items-center rounded-r-full pr-3 pl-1 text-muted-foreground hover:text-foreground"
+											>
+												<XIcon aria-hidden weight="bold" className="size-3" />
+											</button>
+										</span>
+									))}
+									<button
+										type="button"
+										onClick={onRecentClear}
+										className="text-[13px] text-muted-foreground underline underline-offset-4 hover:text-foreground"
 									>
-										<div className="flex flex-col gap-4 pt-4">
-											<div className="flex flex-wrap items-center gap-2">
-												<span className="mr-1 flex items-center gap-1.5 text-[11.5px] font-semibold tracking-[0.2em] text-muted-foreground uppercase">
-													<ClockCounterClockwiseIcon aria-hidden weight="bold" className="size-3.5" />
-													{t("search.recent.label")}
-												</span>
-												{recent.map((item) => (
-													<span key={item} className="inline-flex h-9 items-center rounded-full border border-border/80 bg-card/80 text-[13.5px]">
-														<button
-															type="button"
-															onClick={(): void => onRecentPick(item)}
-															className="h-full rounded-l-full pr-2 pl-3.5 text-foreground hover:text-primary"
-														>
-															{item}
-														</button>
-														<button
-															type="button"
-															onClick={(): void => onRecentForget(item)}
-															aria-label={t("search.recent.forget", { query: item })}
-															className="grid h-full place-items-center rounded-r-full pr-3 pl-1 text-muted-foreground hover:text-foreground"
-														>
-															<XIcon aria-hidden weight="bold" className="size-3" />
-														</button>
-													</span>
-												))}
+										{t("search.recent.clear")}
+									</button>
+								</div>
+								{lately.length > 0 && (
+									<p className="text-[14px] leading-relaxed text-muted-foreground">
+										{t("search.recent.lead")}{" "}
+										{lately.map((item, index) => (
+											<span key={item}>
+												{index > 0 && (index === lately.length - 1 ? ` ${t("search.recent.and")} ` : ", ")}
 												<button
 													type="button"
-													onClick={onRecentClear}
-													className="text-[13px] text-muted-foreground underline underline-offset-4 hover:text-foreground"
+													onClick={(): void => onRecentPick(item)}
+													className="font-medium text-foreground underline decoration-foreground/40 underline-offset-4 hover:decoration-primary"
 												>
-													{t("search.recent.clear")}
+													{item}
 												</button>
-											</div>
-											{lately.length > 0 && (
-												<p className="text-[14px] leading-relaxed text-muted-foreground">
-													{t("search.recent.lead")}{" "}
-													{lately.map((item, index) => (
-														<span key={item}>
-															{index > 0 && (index === lately.length - 1 ? ` ${t("search.recent.and")} ` : ", ")}
-															<button
-																type="button"
-																onClick={(): void => onRecentPick(item)}
-																className="font-medium text-foreground underline decoration-foreground/40 underline-offset-4 hover:decoration-primary"
-															>
-																{item}
-															</button>
-														</span>
-													))}
-													.
-												</p>
-											)}
-										</div>
-									</m.div>
+											</span>
+										))}
+										.
+									</p>
 								)}
-							</AnimatePresence>
+							</div>
+						</Fold>
+					</div>
+
+					{!disabled && (
+						<div data-sky-aside className="flex min-w-0 flex-col">
+							<Fold open={!compact}>
+								<div className="pb-4">
+									<PlanToWatch mode={mode} variant="teaser" />
+								</div>
+							</Fold>
+							<SourceAnswers sources={sources} health={health} answers={answers} startedAt={startedAt} items={items} compact={compact} />
 						</div>
-					</SmoothHeight>
+					)}
 				</div>
-			}
-		>
-			{names.length > 0 ? t("search.hero.body", { sources: intl.formatList(names, { type: "conjunction" }) }) : t("search.hero.bodyNoSources")}
-		</InkHero>
+
+				{/* The deep water: the filters, one strip in both states, so the fold never reshapes them. */}
+				{!disabled && (
+					<div className={`${PAD} pt-6`}>
+						<SearchQuickFilters
+							mode={mode}
+							sort={sort}
+							filters={filters}
+							sources={sources}
+							sourceFilter={sourceFilter}
+							onChange={onFiltersChange}
+							onSortChange={onSortChange}
+							onSourcesChange={onSourcesChange}
+							strip
+							activeCount={activeFilters}
+							onReset={onResetFilters}
+							save={save}
+						/>
+					</div>
+				)}
+			</div>
+		</InkCard>
 	);
 }

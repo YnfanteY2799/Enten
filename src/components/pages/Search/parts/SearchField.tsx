@@ -2,7 +2,14 @@ import { KeyReturnIcon, MagnifyingGlassIcon, XIcon } from "@phosphor-icons/react
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 
-import { useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+
+/** A key press that types somewhere else, or holds a modifier, is not a `/` for the field. */
+function typesElsewhere(event: globalThis.KeyboardEvent): boolean {
+	const target = event.target;
+	const editable = target instanceof HTMLElement && (target.isContentEditable || target.closest("input, textarea, select") !== null);
+	return editable || event.ctrlKey || event.metaKey || event.altKey;
+}
 
 type SearchFieldProps = {
 	query: string;
@@ -19,6 +26,7 @@ type SearchFieldProps = {
  *
  * Why not the shared `Input`: its wrapper goes click-through (`has-disabled:pointer-events-none`) when anything inside is disabled, and the
  * Enter key is disabled while the box is empty. The key here uses `aria-disabled` instead, so the box always takes a click.
+ * `/` anywhere on the page puts the caret in it, the way search fields on the web do.
  * Trap: a `<search>` landmark with its own Enter handling, not a `<form>` (RC-11). Enter while an IME composes belongs to the IME.
  *
  * @example
@@ -30,11 +38,27 @@ export default function SearchField({ query, busy, disabled, onQueryChange, onSu
 	// Refs
 	const inputRef = useRef<HTMLInputElement>(null);
 
+	// State
+	const [focused, setFocused] = useState<boolean>(false);
+
 	// Hooks
 	const t = useT();
 
 	// Constants
 	const ready = !disabled && !busy && query.trim() !== "";
+
+	// Effects
+	useEffect(() => {
+		if (disabled) return;
+		function onSlash(event: globalThis.KeyboardEvent): void {
+			if (event.key !== "/" || event.defaultPrevented || typesElsewhere(event)) return;
+			event.preventDefault();
+			inputRef.current?.focus();
+			inputRef.current?.select();
+		}
+		window.addEventListener("keydown", onSlash);
+		return (): void => window.removeEventListener("keydown", onSlash);
+	}, [disabled]);
 
 	// Functions
 	function clear(): void {
@@ -68,6 +92,8 @@ export default function SearchField({ query, busy, disabled, onQueryChange, onSu
 				aria-label={t("search.query.label")}
 				placeholder={t("search.query.placeholder")}
 				onKeyDown={onKeyDown}
+				onFocus={(): void => setFocused(true)}
+				onBlur={(): void => setFocused(false)}
 				onChange={(event): void => onQueryChange(event.target.value)}
 				className={cn(
 					"h-14 w-full rounded-full border border-border/70 pr-44 pl-13 text-[16px] text-foreground outline-none",
@@ -78,6 +104,13 @@ export default function SearchField({ query, busy, disabled, onQueryChange, onSu
 				)}
 			/>
 			<span className="absolute top-1/2 right-2.5 flex -translate-y-1/2 items-center gap-1">
+				{query === "" && !focused && !disabled && (
+					<span aria-hidden title={t("search.query.slash")} className="mr-1 flex items-center gap-1.5 text-[12px] text-muted-foreground max-sm:hidden">
+						<kbd className="grid h-6 min-w-6 place-items-center rounded-md border border-border/80 bg-background/70 px-1.5 font-mono text-[12px] text-foreground/80">
+							/
+						</kbd>
+					</span>
+				)}
 				{query !== "" && !disabled && (
 					<button
 						type="button"
