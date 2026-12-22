@@ -31,6 +31,9 @@ const SHOWN = 5;
 /** Rows per page once all are shown, as in an episode group. */
 const PAGE_SIZE = 20;
 
+/** How the list was left, per mode, for this session: coming back to Search finds it open on the same page. */
+const lastView = new Map<Mode, { all: boolean; page: number }>();
+
 /** Keys of these rows, apart from the results' keys. */
 export function freshKey(hit: SearchHit, index: number): string {
 	return `fresh:${hitKey(hit, index)}`;
@@ -41,7 +44,7 @@ export function freshKey(hit: SearchHit, index: number): string {
  * Get. It is a search with no words, so each source answers with its own newest page, already merged across sources.
  *
  * Five at first. *Show all* opens the rest under them, twenty to a page with the results' pager; the five stay where they are and the
- * others come in below, so the card grows instead of starting over. *Show only the newest* puts it back.
+ * others come in below, so the card grows instead of starting over. *Show only the newest* puts it back. Kept per mode for the session.
  *
  * Why collected and not live: a finished list of five does not need to stream, and it stays cached for five minutes, so coming back to
  * Search does not ask every source again. Hidden when nothing came, and outside the desktop app.
@@ -57,8 +60,8 @@ export default function FreshReleases({ mode, sourceNames, libraryKeys, getPhase
 
 	// State
 	const [expandedKey, setExpandedKey] = useState<string | null>(null);
-	const [all, setAll] = useState<boolean>(false);
-	const [page, setPage] = useState<number>(0);
+	const [all, setAll] = useState<boolean>(() => lastView.get(mode)?.all ?? false);
+	const [page, setPage] = useState<number>(() => lastView.get(mode)?.page ?? 0);
 	/** Which way the last turn went: the new page slides in from that side. */
 	const [direction, setDirection] = useState<number>(0);
 
@@ -82,6 +85,12 @@ export default function FreshReleases({ mode, sourceNames, libraryKeys, getPhase
 	const total = intl.formatNumber(newest.length);
 
 	// Functions
+	function keep(nextAll: boolean, nextPage: number): void {
+		lastView.set(mode, { all: nextAll, page: nextPage });
+		setAll(nextAll);
+		setPage(nextPage);
+	}
+
 	/** Back to the section's top when the reader is below it; no jump when it is in view. */
 	function keepInView(): void {
 		const top = sectionRef.current?.getBoundingClientRect().top ?? 0;
@@ -90,20 +99,18 @@ export default function FreshReleases({ mode, sourceNames, libraryKeys, getPhase
 
 	function turn(next: number): void {
 		setDirection(Math.sign(next - current));
-		setPage(next);
+		keep(true, next);
 		keepInView();
 	}
 
 	function showAll(): void {
 		setDirection(0);
-		setPage(0);
-		setAll(true);
+		keep(true, 0);
 	}
 
 	function showNewest(): void {
 		setDirection(current > 0 ? -1 : 0);
-		setAll(false);
-		setPage(0);
+		keep(false, 0);
 		keepInView();
 	}
 
