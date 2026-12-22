@@ -56,8 +56,9 @@ type SearchScreenProps = { mode: Mode; onModeChange: (mode: Mode) => void };
 /**
  * Search in its two states (RC-20, F176). Open: the hero, then saved searches, *Fresh from your sources* and, under both columns,
  * *Wander by genre*. Searching: the hero as a living bar over the series match
- * and the grouped releases. In both, a column beside them as wide as the page's half holds how each source answers and Plan to Watch,
- * each folding from its title; below `xl` the column goes under the page.
+ * and the grouped releases. Both take the main column, 70% of the width: *Fresh from your sources* before a search, the results after.
+ * The other 30% (never under 22rem) holds how each source answers and Plan to Watch, each folding from its title; below `xl` that column
+ * goes under the page.
  *
  * The change between the two is one move: the hero folds on its curve while what is under it steps out, and the other state comes in once
  * the hero has room for it, so the page never shows both at once.
@@ -242,7 +243,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 				) : (
 					<>
 						{/* The side column stays put in both states, so the chart keeps drawing while the open page gives way to the results. */}
-						<div className="grid items-start gap-x-8 xl:grid-cols-2">
+						<div className="grid items-start gap-x-8 xl:grid-cols-[minmax(0,7fr)_minmax(22rem,3fr)]">
 							{/* What arrives above the results unfolds (the banner, a group), so nothing below it jumps. The list itself grows
 						    freely: easing the whole height clipped the rows as they streamed in. */}
 							<AnimatePresence initial={false}>
