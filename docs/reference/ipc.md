@@ -432,7 +432,7 @@ type PlatformInfo = {
 };
 ```
 
-- Linux: `webkit2gtk-sys` `webkit_get_major_version()` / `webkit_get_minor_version()` / `webkit_get_micro_version()`, behind `#[cfg(target_os = "linux")]`, with `webkit2gtk-sys = "2.0"` under `[target.'cfg(target_os = "linux")'.dependencies]` (already in the tree through wry 0.57). The user agent does not carry the WebKitGTK version, and an AppImage can bundle an older library than the system has, so only the runtime call is reliable.
+- Linux: `webkit2gtk-sys` `webkit_get_major_version()` / `webkit_get_minor_version()` / `webkit_get_micro_version()`, behind `#[cfg(target_os = "linux")]`, with `webkit2gtk-sys = "3.1"` under `[target.'cfg(target_os = "linux")'.dependencies]` (the version already in the tree through wry). The user agent does not carry the WebKitGTK version, and an AppImage can bundle an older library than the system has, so only the runtime call is reliable.
 - The version is a **hint** shown next to the setting. It never turns blur on by itself: the GPU driver matters as much as the version (D-59 b).
 - The setting itself is `theme.blurEffects` (`settings_get` / `settings_set`). Blur is on when: reduced motion is off **and** (`on`, or `auto` and platform is `windows` or `macos`).
 
