@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { queryOptions } from "@tanstack/react-query";
 
 import type { Mode } from "@/types/common.ts";
@@ -73,6 +74,58 @@ export function searchCancel(handle: string): Promise<{ ok: true }> {
 	return invoke<{ ok: true }>("search_cancel", { handle });
 }
 
+/** How long a collected search waits for its last source before keeping what came. */
+const COLLECT_TIMEOUT_MS = 20_000;
+
+/**
+ * Runs a search and resolves with its rows once every source has answered: for sections that show a finished list (*Fresh from your
+ * sources*), not the live results.
+ *
+ * Trap: the listener goes up before the search starts, because a fast source can answer before `search_query` returns its handle. Events
+ * are held until the handle is known, and the search is cancelled when `signal` aborts.
+ */
+export async function searchCollect(mode: Mode, query: string, filters?: SearchFilters, signal?: AbortSignal): Promise<Array<SearchHit>> {
+	const held: Array<SearchResultsEvent> = [];
+	let handle: string | null = null;
+	let last: Array<SearchHit> = [];
+	let finish: (items: Array<SearchHit>) => void = () => undefined;
+	const done = new Promise<Array<SearchHit>>((resolve) => {
+		finish = resolve;
+	});
+	function take(event: SearchResultsEvent): void {
+		last = event.items;
+		if (event.status === "done" || event.status === "error") finish(last);
+	}
+	const unlisten = await listen<SearchResultsEvent>("enten:search-results", ({ payload }) => {
+		if (handle === null) held.push(payload);
+		else if (payload.handle === handle) take(payload);
+	});
+	const timer = window.setTimeout(() => finish(last), COLLECT_TIMEOUT_MS);
+	const onAbort = (): void => finish(last);
+	signal?.addEventListener("abort", onAbort, { once: true });
+	try {
+		handle = (await searchQuery(mode, query, filters)).handle;
+		for (const event of held) if (event.handle === handle) take(event);
+		const items = await done;
+		if (signal?.aborted) void searchCancel(handle).catch(() => undefined);
+		return items;
+	} finally {
+		window.clearTimeout(timer);
+		signal?.removeEventListener("abort", onAbort);
+		unlisten();
+	}
+}
+
+/** *Fresh from your sources*: the newest releases every source lists, asked with no words. */
+export function freshReleasesOptions(mode: Mode) {
+	return queryOptions({
+		queryKey: ["search-fresh", mode] as const,
+		queryFn: ({ signal }) => searchCollect(mode, "", undefined, signal),
+		staleTime: 5 * 60_000,
+		retry: false,
+	});
+}
+
 /** A series as Search shows it (F2). Times are Unix milliseconds. */
 export type SeriesCard = {
 	anilistId: number;
@@ -127,6 +180,22 @@ export function seriesMatchForget(mode: Mode, query: string): Promise<null> {
 }
 
 /** One AniList lookup per query and mode; the backend caches a day, so a revisit is free. */
+/** One *Wander by genre* tile: an AniList genre and its most popular series in the mode. */
+export type GenreShelf = { genre: string; series: Array<SeriesCard> };
+
+export function seriesByGenre(mode: Mode): Promise<Array<GenreShelf>> {
+	return invoke<Array<GenreShelf>>("series_by_genre", { mode });
+}
+
+export function seriesByGenreOptions(mode: Mode) {
+	return queryOptions({
+		queryKey: ["series-by-genre", mode] as const,
+		queryFn: () => seriesByGenre(mode),
+		staleTime: 60 * 60_000,
+		retry: false,
+	});
+}
+
 export function seriesMatchOptions(mode: Mode, query: string) {
 	return queryOptions({
 		queryKey: ["series-match", mode, query] as const,

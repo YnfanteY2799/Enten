@@ -13,6 +13,8 @@ import PageHeader from "@/components/ui/Shell/PageHeader.tsx";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import useParsedTitles from "./utils/useParsedTitles.ts";
 import SavedSearches from "./parts/SavedSearches.tsx";
+import FreshReleases from "./parts/FreshReleases.tsx";
+import WanderByGenre from "./parts/WanderByGenre.tsx";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
 import PageShell from "@/components/ui/Shell/Page.tsx";
@@ -52,7 +54,8 @@ function countActive(filters: SearchFilters, sort: SearchSort, sources: Readonly
 type SearchScreenProps = { mode: Mode; onModeChange: (mode: Mode) => void };
 
 /**
- * Search in its two states (RC-20, F176). Open: the hero, then saved searches. Searching: the hero as a living bar over the series match
+ * Search in its two states (RC-20, F176). Open: the hero, then saved searches, *Fresh from your sources* and, under both columns,
+ * *Wander by genre*. Searching: the hero as a living bar over the series match
  * and the grouped releases. In both, a column beside them as wide as the page's half holds how each source answers and Plan to Watch,
  * each folding from its title; below `xl` the column goes under the page.
  *
@@ -237,83 +240,112 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 				{!sourcesLoading && !hasSources ? (
 					<SearchEmptySources />
 				) : (
-					// The side column stays put in both states, so the chart keeps drawing while the open page gives way to the results.
-					<div className="grid items-start gap-x-8 xl:grid-cols-2">
-						{/* What arrives above the results unfolds (the banner, a group), so nothing below it jumps. The list itself grows
+					<>
+						{/* The side column stays put in both states, so the chart keeps drawing while the open page gives way to the results. */}
+						<div className="grid items-start gap-x-8 xl:grid-cols-2">
+							{/* What arrives above the results unfolds (the banner, a group), so nothing below it jumps. The list itself grows
 						    freely: easing the whole height clipped the rows as they streamed in. */}
-						<AnimatePresence initial={false}>
-							{searching && match !== null && (
+							<AnimatePresence initial={false}>
+								{searching && match !== null && (
+									<m.div
+										key={`${mode}:${searchedQuery}`}
+										initial={reduced ? false : { height: 0, opacity: 0 }}
+										animate={{ height: "auto", opacity: 1 }}
+										exit={{ height: 0, opacity: 0, transition: { duration: reduced ? 0 : 0.25 } }}
+										transition={reduced ? { duration: 0 } : FOLD}
+										className="overflow-clip [overflow-clip-margin:16px] xl:col-span-2"
+									>
+										<div className="pb-8">
+											<SeriesMatchBanner
+												mode={mode}
+												query={searchedQuery}
+												match={match}
+												releases={releases}
+												settling={phase !== "done" && phase !== "error"}
+												openPick={searchParams.get("pick") === "1"}
+											/>
+										</div>
+									</m.div>
+								)}
+							</AnimatePresence>
+							<AnimatePresence mode="wait" initial={false}>
 								<m.div
-									key={`${mode}:${searchedQuery}`}
-									initial={reduced ? false : { height: 0, opacity: 0 }}
-									animate={{ height: "auto", opacity: 1 }}
-									exit={{ height: 0, opacity: 0, transition: { duration: reduced ? 0 : 0.25 } }}
-									transition={reduced ? { duration: 0 } : FOLD}
-									className="overflow-clip [overflow-clip-margin:16px] xl:col-span-2"
+									key={searching ? "results" : "open"}
+									variants={STATE_VARIANTS}
+									initial={reduced ? false : "hidden"}
+									animate="shown"
+									exit={reduced ? undefined : "gone"}
+									className="min-w-0"
 								>
-									<div className="pb-8">
-										<SeriesMatchBanner
-											mode={mode}
+									{searching ? (
+										<SearchResults
+											key={search.startedAt ?? 0}
 											query={searchedQuery}
-											match={match}
-											releases={releases}
-											settling={phase !== "done" && phase !== "error"}
-											openPick={searchParams.get("pick") === "1"}
+											mode={mode}
+											phase={phase}
+											items={search.items}
+											sort={sort}
+											sourceFilter={shownSources}
+											sourceNames={sourceNames}
+											libraryKeys={libraryKeys}
+											parsedByKey={parsedByKey}
+											// ponytail: library_list is M08 — torrent names stand in for "already on disk" until then.
+											libraryFirst
+											error={search.error}
+											getPhases={get.phases}
+											getErrors={get.errors}
+											getNotes={get.notes}
+											onGet={(hit, key): void => void get.start(hit, key)}
+											note={<SourceRulesNote sources={sources} />}
+											empty={
+												<NothingFound
+													mode={mode}
+													query={searchedQuery}
+													filtered={activeFilters > 0}
+													onLookInOther={lookInOtherMode}
+													onResetFilters={resetFilters}
+													onClear={clearQuery}
+												/>
+											}
 										/>
-									</div>
+									) : (
+										<div className="flex flex-col gap-10">
+											<SavedSearches mode={mode} sourceNames={sourceNames} onRun={runSaved} />
+											<FreshReleases
+												mode={mode}
+												sourceNames={sourceNames}
+												libraryKeys={libraryKeys}
+												getPhases={get.phases}
+												getErrors={get.errors}
+												getNotes={get.notes}
+												onGet={(hit, key): void => void get.start(hit, key)}
+											/>
+										</div>
+									)}
+								</m.div>
+							</AnimatePresence>
+							<aside className="flex flex-col gap-4 max-xl:pt-8 xl:sticky xl:top-6">
+								<SourceAnswers view={answers} />
+								<PlanToWatch mode={mode} />
+							</aside>
+						</div>
+						{/* The genre tiles want the page's whole width, so they sit under both columns, on the open page only. Outside the grid, so
+					    the sticky column stops above them instead of sliding over them. */}
+						<AnimatePresence initial={false}>
+							{!searching && (
+								<m.div
+									key="wander"
+									variants={STATE_VARIANTS}
+									initial={reduced ? false : "hidden"}
+									animate="shown"
+									exit={reduced ? undefined : "gone"}
+									className="pt-12"
+								>
+									<WanderByGenre mode={mode} onPick={pickRecent} />
 								</m.div>
 							)}
 						</AnimatePresence>
-						<AnimatePresence mode="wait" initial={false}>
-							<m.div
-								key={searching ? "results" : "open"}
-								variants={STATE_VARIANTS}
-								initial={reduced ? false : "hidden"}
-								animate="shown"
-								exit={reduced ? undefined : "gone"}
-								className="min-w-0"
-							>
-								{searching ? (
-									<SearchResults
-										key={search.startedAt ?? 0}
-										query={searchedQuery}
-										mode={mode}
-										phase={phase}
-										items={search.items}
-										sort={sort}
-										sourceFilter={shownSources}
-										sourceNames={sourceNames}
-										libraryKeys={libraryKeys}
-										parsedByKey={parsedByKey}
-										// ponytail: library_list is M08 — torrent names stand in for "already on disk" until then.
-										libraryFirst
-										error={search.error}
-										getPhases={get.phases}
-										getErrors={get.errors}
-										getNotes={get.notes}
-										onGet={(hit, key): void => void get.start(hit, key)}
-										note={<SourceRulesNote sources={sources} />}
-										empty={
-											<NothingFound
-												mode={mode}
-												query={searchedQuery}
-												filtered={activeFilters > 0}
-												onLookInOther={lookInOtherMode}
-												onResetFilters={resetFilters}
-												onClear={clearQuery}
-											/>
-										}
-									/>
-								) : (
-									<SavedSearches mode={mode} sourceNames={sourceNames} onRun={runSaved} />
-								)}
-							</m.div>
-						</AnimatePresence>
-						<aside className="flex flex-col gap-4 max-xl:pt-8 xl:sticky xl:top-6">
-							<SourceAnswers view={answers} />
-							<PlanToWatch mode={mode} />
-						</aside>
-					</div>
+					</>
 				)}
 			</PageShell.Item>
 			<GetConfirmDialog
