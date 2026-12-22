@@ -20,7 +20,6 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import NothingFound from "./parts/NothingFound.tsx";
 import useLibraryKeys from "./utils/useLibraryKeys.ts";
 import SearchResults from "./parts/SearchResults.tsx";
-import OtherWaysIn from "./parts/OtherWaysIn.tsx";
 import PlanToWatch from "./parts/PlanToWatch.tsx";
 import SourceRulesNote from "./parts/SourceRulesNote.tsx";
 import SourceAnswers from "./parts/SourceAnswers.tsx";
@@ -53,8 +52,9 @@ function countActive(filters: SearchFilters, sort: SearchSort, sources: Readonly
 type SearchScreenProps = { mode: Mode; onModeChange: (mode: Mode) => void };
 
 /**
- * Search in its two states (RC-20, F176). Open: the hero, then other ways in and saved searches. Searching: the hero as a living bar with
- * the chart of how each source answers, the series match, the grouped releases, and Plan to Watch beside them.
+ * Search in its two states (RC-20, F176). Open: the hero, then saved searches. Searching: the hero as a living bar over the series match
+ * and the grouped releases. In both, a column beside them as wide as the page's half holds how each source answers and Plan to Watch,
+ * each folding from its title; below `xl` the column goes under the page.
  *
  * The change between the two is one move: the hero folds on its curve while what is under it steps out, and the other state comes in once
  * the hero has room for it, so the page never shows both at once.
@@ -238,7 +238,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 					<SearchEmptySources />
 				) : (
 					// The side column stays put in both states, so the chart keeps drawing while the open page gives way to the results.
-					<div className="grid items-start gap-x-8 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_25rem]">
+					<div className="grid items-start gap-x-8 xl:grid-cols-2">
 						{/* What arrives above the results unfolds (the banner, a group), so nothing below it jumps. The list itself grows
 						    freely: easing the whole height clipped the rows as they streamed in. */}
 						<AnimatePresence initial={false}>
@@ -249,7 +249,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 									animate={{ height: "auto", opacity: 1 }}
 									exit={{ height: 0, opacity: 0, transition: { duration: reduced ? 0 : 0.25 } }}
 									transition={reduced ? { duration: 0 } : FOLD}
-									className="overflow-clip [overflow-clip-margin:16px] lg:col-span-2"
+									className="overflow-clip [overflow-clip-margin:16px] xl:col-span-2"
 								>
 									<div className="pb-8">
 										<SeriesMatchBanner
@@ -305,14 +305,11 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 										}
 									/>
 								) : (
-									<div className="flex flex-col gap-10">
-										<OtherWaysIn />
-										<SavedSearches mode={mode} sourceNames={sourceNames} onRun={runSaved} />
-									</div>
+									<SavedSearches mode={mode} sourceNames={sourceNames} onRun={runSaved} />
 								)}
 							</m.div>
 						</AnimatePresence>
-						<aside className="flex flex-col gap-4 max-lg:pt-8 lg:sticky lg:top-6">
+						<aside className="flex flex-col gap-4 max-xl:pt-8 xl:sticky xl:top-6">
 							<SourceAnswers view={answers} />
 							<PlanToWatch mode={mode} />
 						</aside>
