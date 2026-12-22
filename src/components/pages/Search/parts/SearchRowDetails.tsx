@@ -1,14 +1,14 @@
-import { CheckIcon, CopyIcon, FolderSimpleIcon } from "@phosphor-icons/react";
-import { fileKind, KIND_ICON, type FileKind } from "@/utils/functions/fileKind.ts";
 import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
+import { fileKind, KIND_ICON, type FileKind } from "@/utils/functions/fileKind.ts";
+import { CheckIcon, CopyIcon, FolderSimpleIcon } from "@phosphor-icons/react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { fileLinks, torrentFilesOptions } from "../utils/torrentFiles.ts";
 import { cn, formatSizeBytes } from "@/utils/functions/helpers.ts";
 import { formatUnitTag, sourceMonogram } from "../utils/index.ts";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
-import { fileLinks, torrentFilesOptions } from "../utils/torrentFiles.ts";
-import { useQuery } from "@tanstack/react-query";
 import { m, useReducedMotion } from "motion/react";
 import LanguageBadges from "./LanguageBadges.tsx";
+import { useQuery } from "@tanstack/react-query";
 
 import type { ParsedRelease } from "@/api/Parse/index.ts";
 import type { MetaFile } from "@/api/Torrents/index.ts";
@@ -77,9 +77,9 @@ function CopyButton({ value, label, done }: { value: string; label: string; done
 	return (
 		<button
 			type="button"
+			title={copied ? done : label}
 			onClick={(): void => void copy()}
 			aria-label={copied ? done : label}
-			title={copied ? done : label}
 			className="grid size-7 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/6 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
 		>
 			{copied ? <CheckIcon aria-hidden weight="bold" className="size-3.5 text-primary" /> : <CopyIcon aria-hidden className="size-3.5" />}

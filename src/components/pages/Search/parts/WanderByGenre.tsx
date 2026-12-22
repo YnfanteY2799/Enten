@@ -1,18 +1,15 @@
 import { seriesByGenreOptions, type GenreShelf, type SeriesCard } from "@/api/Search/index.ts";
 import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { AnimatePresence, m, useReducedMotion, type Variants } from "motion/react";
 import { cn, isTauriRuntime } from "@/utils/functions/helpers.ts";
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useQuery } from "@tanstack/react-query";
 
 import type { Mode } from "@/types/common.ts";
 
-type WanderByGenreProps = {
-	mode: Mode;
-	/** Searches the sources for a series' name. */
-	onPick: (query: string) => void;
-};
+/** Searches the sources for a series' name. */
+type WanderByGenreProps = { mode: Mode; onPick: (query: string) => void };
 
 /** One kanji per genre, in the way the sidebar marks its pages. */
 const GENRE_MARK: Readonly<Record<string, string>> = {
@@ -31,9 +28,9 @@ const lastGenre = new Map<Mode, string>();
 
 /** The shelf's covers come in one after another; the old ones only fade. */
 const SHELF_VARIANTS: Variants = {
-	hidden: { opacity: 0 },
 	shown: { opacity: 1, transition: { duration: 0.2, staggerChildren: 0.045 } },
 	gone: { opacity: 0, transition: { duration: 0.14 } },
+	hidden: { opacity: 0 },
 };
 
 const COVER_VARIANTS: Variants = {
@@ -80,15 +77,15 @@ function Cover({ series, onPick }: { series: SeriesCard; onPick: (query: string)
 				className="group/cover flex w-full flex-col gap-2.5 rounded-xl text-left focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-4 focus-visible:ring-offset-card focus-visible:outline-none"
 			>
 				<span
-					className="block aspect-[2/3] w-full overflow-hidden rounded-xl bg-muted shadow-[0_10px_24px_-14px_rgb(0_0_0/0.55)] transition-transform duration-300 motion-safe:group-hover/cover:-translate-y-1"
+					className="block aspect-2/3 w-full overflow-hidden rounded-xl bg-muted shadow-[0_10px_24px_-14px_rgb(0_0_0/0.55)] transition-transform duration-300 motion-safe:group-hover/cover:-translate-y-1"
 					style={series.coverColor ? { backgroundColor: series.coverColor } : undefined}
 				>
 					{series.cover !== null && (
 						<img
-							src={series.cover}
 							alt=""
 							loading="lazy"
 							decoding="async"
+							src={series.cover}
 							className="size-full object-cover transition-transform duration-500 motion-safe:group-hover/cover:scale-[1.04]"
 						/>
 					)}
@@ -192,11 +189,11 @@ export default function WanderByGenre({ mode, onPick }: WanderByGenreProps): Rea
 										if (node) tabRefs.current.set(entry.genre, node);
 										else tabRefs.current.delete(entry.genre);
 									}}
-									id={tabId(entry.genre)}
 									type="button"
 									role="tab"
 									aria-selected={active}
 									aria-controls={panelId}
+									id={tabId(entry.genre)}
 									tabIndex={active ? 0 : -1}
 									onClick={(): void => choose(entry.genre)}
 									onPointerEnter={(): void => preload(entry)}
@@ -239,23 +236,23 @@ export default function WanderByGenre({ mode, onPick }: WanderByGenreProps): Rea
 					>
 						<AnimatePresence initial={false}>
 							<m.span
-								key={shelf.genre}
 								aria-hidden
+								key={shelf.genre}
+								exit={{ opacity: 0 }}
 								initial={{ opacity: 0 }}
 								animate={{ opacity: 1 }}
-								exit={{ opacity: 0 }}
-								transition={{ duration: reduced ? 0 : 0.6, ease: MOTION_EASE_SMOOTH }}
-								className="pointer-events-none absolute inset-0 -z-10"
 								style={{ backgroundImage: shelfLight(shelf) }}
+								className="pointer-events-none absolute inset-0 -z-10"
+								transition={{ duration: reduced ? 0 : 0.6, ease: MOTION_EASE_SMOOTH }}
 							/>
 						</AnimatePresence>
 						<AnimatePresence mode="wait" initial={false}>
 							<m.ol
+								animate="shown"
 								key={shelf.genre}
 								variants={SHELF_VARIANTS}
-								initial={reduced ? false : "hidden"}
-								animate="shown"
 								exit={reduced ? undefined : "gone"}
+								initial={reduced ? false : "hidden"}
 								className="m-0 grid list-none grid-cols-3 gap-x-4 gap-y-5 p-0 @min-[40rem]/shelf:grid-cols-6"
 							>
 								{shelf.series.map((series) => (

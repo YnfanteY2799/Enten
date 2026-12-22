@@ -1,11 +1,11 @@
-import { laneScaleMs, secondsValue } from "../utils/answerLine.ts";
 import { longestMs, useClock, type SourceAnswersView } from "../utils/useSourceAnswers.ts";
+import { laneScaleMs, secondsValue } from "../utils/answerLine.ts";
 import { ArrowsClockwiseIcon } from "@phosphor-icons/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { cn } from "@/utils/functions/helpers.ts";
 import { sourceMonogram } from "../utils/index.ts";
-import AnswerLane from "./AnswerLane.tsx";
+import { cn } from "@/utils/functions/helpers.ts";
 import AnswerStats from "./AnswerStats.tsx";
+import AnswerLane from "./AnswerLane.tsx";
 import SideCard from "./SideCard.tsx";
 
 import type { ReactNode } from "react";
@@ -81,15 +81,15 @@ export default function SourceAnswers({ view }: SourceAnswersProps): ReactNode {
 			<ul className="m-0 flex list-none flex-col gap-4 p-0 pt-4">
 				{shownLanes.map((lane) => (
 					<AnswerLane
-						key={lane.id}
-						name={lane.name}
-						monogram={sourceMonogram(lane.name)}
-						ink={lane.ink}
 						ms={lane.ms}
-						startedAt={lane.startedAt}
-						scaleMs={scaleMs}
+						key={lane.id}
 						live={asking}
+						ink={lane.ink}
+						name={lane.name}
+						scaleMs={scaleMs}
 						value={view.reading(lane)}
+						startedAt={lane.startedAt}
+						monogram={sourceMonogram(lane.name)}
 						onTest={searching ? undefined : (): void => view.test([lane.id])}
 					/>
 				))}

@@ -30,17 +30,14 @@ export default function SourceRulesNote({ sources }: SourceRulesNoteProps): Reac
 
 	// Hooks
 	const t = useT();
-	const prefs = useQueries({
-		queries: enabled.map((source) => ({ ...sourcesPrefsOptions(source.id), enabled: isTauriRuntime() })),
-	});
+	const prefs = useQueries({ queries: enabled.map((source) => ({ ...sourcesPrefsOptions(source.id), enabled: isTauriRuntime() })) });
 
 	// Constants
 	const strict = enabled.flatMap((source, index) => {
 		const pref = prefs[index]?.data;
 		if (pref === undefined) return [];
 		const floor = pref.minSeeders > 0 ? pref.minSeeders : null;
-		if (!pref.trustedOnly && floor === null) return [];
-		return [{ source, trusted: pref.trustedOnly, floor }];
+		return !pref.trustedOnly && floor === null ? [] : [{ source, trusted: pref.trustedOnly, floor }];
 	});
 
 	if (strict.length === 0) return null;

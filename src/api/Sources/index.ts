@@ -7,17 +7,12 @@ export type SourcesTestResult = {
 	ok: boolean;
 	itemCount: number;
 	latencyMs: number;
-	capabilities?: Array<string>;
 	note?: string | null;
+	capabilities?: Array<string>;
 };
 
 /** One `sources_check` / `enten:source-health` row (F83). */
-export type SourceCheckResult = {
-	id: string;
-	ok: boolean;
-	latencyMs?: number | null;
-	error?: string | null;
-};
+export type SourceCheckResult = { id: string; ok: boolean; error?: string | null; latencyMs?: number | null };
 
 /** Spark payload from `sources_health`: up to 24 heights (0 = no answer), newest last. */
 export type SourceHealthSnapshot = {
@@ -44,51 +39,40 @@ export type SourcePrefs = {
 	minSeeders: number;
 };
 
-export type TrySearchItem = {
-	name: string;
-	group: string;
-	quality: string;
-	size: string;
-};
+export type TrySearchItem = { name: string; group: string; quality: string; size: string };
 
-export type TrySearchResult = {
-	ok: boolean;
-	ms: number;
-	total: number;
-	items: Array<TrySearchItem>;
-	error?: string | null;
-};
+export type TrySearchResult = { ms: number; ok: boolean; total: number; error?: string | null; items: Array<TrySearchItem> };
 
 export type AvailablePlugin = {
 	id: string;
 	name: string;
-	version: string;
 	mode: string;
 	lang: string;
 	type: string;
 	nsfw: boolean;
 	repoUrl: string;
+	version: string;
 	repoName: string;
 	installed: boolean;
-	installedVersion?: string | null;
 	deprecated?: string | null;
+	installedVersion?: string | null;
 };
 
 /** F85 Look-before-you-trust (`repos_preview`). */
 export type RepoPreview = {
+	url: string;
 	name: string;
 	host: string;
-	url: string;
 	signed: boolean;
-	fingerprint: string | null;
-	alreadyAdded: boolean;
-	byMode: { anime: number; manga: number; both: number };
-	byLang: Array<{ lang: string; count: number }>;
 	nsfwCount: number;
-	hosts: Array<string>;
 	wasmCount: number;
-	sampleNames: Array<string>;
 	pluginCount: number;
+	hosts: Array<string>;
+	alreadyAdded: boolean;
+	fingerprint: string | null;
+	sampleNames: Array<string>;
+	byLang: Array<{ lang: string; count: number }>;
+	byMode: { anime: number; manga: number; both: number };
 };
 
 /** F88 share payload (`enten-sources` v1). */
@@ -103,27 +87,27 @@ export type ExportedSources = {
 		mode: string;
 		type: string;
 		lang: string;
-		url: string | null;
-		repo: string | null;
-		version: string | null;
 		order: number;
-		enabled: boolean;
 		pinned: boolean;
-		prefs: { use: string; lang: string; quality: string; groups: Array<string>; rate: number | null };
-		categories: Array<string>;
-		trustedOnly: boolean;
+		enabled: boolean;
+		url: string | null;
 		minSeeders: number;
+		repo: string | null;
+		trustedOnly: boolean;
+		version: string | null;
+		categories: Array<string>;
+		prefs: { use: string; lang: string; quality: string; groups: Array<string>; rate: number | null };
 	}>;
 };
 
 export type ImportRead = {
-	data: ExportedSources;
-	newSources: number;
-	existingSources: number;
 	newRepos: number;
+	newSources: number;
+	data: ExportedSources;
 	skippedSecrets: number;
-	sources: Array<{ id: string; name: string; mode: string; type: string; lang: string; alreadyHere: boolean }>;
+	existingSources: number;
 	repos: Array<{ url: string; name: string; alreadyHere: boolean }>;
+	sources: Array<{ id: string; name: string; mode: string; type: string; lang: string; alreadyHere: boolean }>;
 };
 
 export type ImportApplyResult = { added: number; updated: number; skipped: number };
@@ -198,11 +182,7 @@ export function reposRefresh(url?: string): Promise<Array<Repo>> {
 
 export function sourcesTest(url: string, type: SourcesFeedType, apiKey?: string): Promise<SourcesTestResult>;
 export function sourcesTest(args: { sourceId: string }): Promise<SourcesTestResult>;
-export function sourcesTest(
-	urlOrArgs: string | { sourceId: string },
-	type?: SourcesFeedType,
-	apiKey?: string,
-): Promise<SourcesTestResult> {
+export function sourcesTest(urlOrArgs: string | { sourceId: string }, type?: SourcesFeedType, apiKey?: string): Promise<SourcesTestResult> {
 	if (typeof urlOrArgs === "object") {
 		return invoke<SourcesTestResult>("sources_test", { sourceId: urlOrArgs.sourceId });
 	}

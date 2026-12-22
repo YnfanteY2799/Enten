@@ -8,36 +8,36 @@ export type SafetyLevel = "strict" | "balanced" | "off";
 export type PreDecision = "allow" | "deselect" | "warn" | "block";
 
 export type FileReport = {
-	index: number;
 	path: string;
+	index: number;
 	sizeBytes: number;
-	decision: PreDecision;
 	selected: boolean;
+	decision: PreDecision;
 	reason: string | null;
 	libraryReady: boolean;
 };
 
 export type SafetyReport = {
-	policyVersion: number;
-	infohash: string;
 	mode: Mode;
-	level: SafetyLevel;
+	infohash: string;
 	blocked: boolean;
-	files: Array<FileReport>;
+	level: SafetyLevel;
+	policyVersion: number;
 	warnings: Array<string>;
+	files: Array<FileReport>;
 };
 
 export type SafetyEvent = {
 	id: number;
-	infohash: string | null;
-	torrentId: number | null;
-	torrentFileId: number | null;
-	filePath: string | null;
+	at: number;
 	stage: string;
 	decision: string;
 	reason: string | null;
 	scanner: string | null;
-	at: number;
+	filePath: string | null;
+	infohash: string | null;
+	torrentId: number | null;
+	torrentFileId: number | null;
 };
 
 export function safetyEvaluate(metadata: TorrentMetadata, mode: Mode): Promise<SafetyReport> {
@@ -49,10 +49,7 @@ export function safetyScan(torrentId: number): Promise<SafetyReport> {
 }
 
 export function safetyEvents(args?: { torrentId?: number; limit?: number }): Promise<Array<SafetyEvent>> {
-	return invoke<Array<SafetyEvent>>("safety_events", {
-		torrentId: args?.torrentId ?? null,
-		limit: args?.limit ?? null,
-	});
+	return invoke<Array<SafetyEvent>>("safety_events", { torrentId: args?.torrentId ?? null, limit: args?.limit ?? null });
 }
 
 /** Where to point the file manager for the quarantine folder: its first entry, or the folder while it is empty. */

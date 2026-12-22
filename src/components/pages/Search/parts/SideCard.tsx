@@ -1,6 +1,6 @@
+import { useId, useState, type ReactNode } from "react";
 import { CaretDownIcon } from "@phosphor-icons/react";
 import { cn } from "@/utils/functions/helpers.ts";
-import { useId, useState, type ReactNode } from "react";
 import Fold from "./Fold.tsx";
 
 type SideCardProps = {
