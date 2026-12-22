@@ -1,13 +1,13 @@
 import { compareHits, hitInLibrary, hitKey, hitMatchesSources, type GetPhase, type SearchPhase, type SearchSort } from "../utils/index.ts";
 import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
-import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
-import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
-import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { patchView, readView, type GroupPages } from "../utils/searchMemory.ts";
-import { cn, isTypingTarget } from "@/utils/functions/helpers.ts";
+import { isTypingTarget } from "@/utils/functions/helpers.ts";
 import { FOLD, PAGE_VARIANTS } from "../utils/motion.ts";
 import SearchResultRow from "./SearchResultRow.tsx";
+import Pager from "./Pager.tsx";
 
 import type { ParsedRelease } from "@/api/Parse/index.ts";
 import type { SearchHit } from "@/api/Search/index.ts";
@@ -48,106 +48,6 @@ type KeyedHit = { hit: SearchHit; key: string };
 const PAGE_SIZE = { singles: 20, batches: 6 } as const;
 
 type GroupKind = keyof typeof PAGE_SIZE;
-
-/** Page numbers around the current one, with gaps: 1 … 4 5 6 … 12. Zero-based in, one-based out. */
-function pageNumbers(page: number, pages: number): Array<number | "gap"> {
-	if (pages <= 7) return Array.from({ length: pages }, (_, index) => index + 1);
-	const shown = [...new Set([1, pages, page, page + 1, page + 2])].filter((n) => n >= 1 && n <= pages).sort((a, b) => a - b);
-	const out: Array<number | "gap"> = [];
-	for (const n of shown) {
-		const last = out[out.length - 1];
-		if (typeof last === "number" && n - last > 1) out.push("gap");
-		out.push(n);
-	}
-	return out;
-}
-
-type PagerProps = { page: number; pages: number; total: number; size: number; label: string; onPage: (page: number) => void };
-
-function Pager({ page, pages, total, size, label, onPage }: PagerProps): ReactNode {
-	// Hooks
-	const t = useT();
-	const { intl } = useIntl();
-	const pillId = useId();
-	const reduced = Boolean(useReducedMotion());
-
-	// Constants
-	// A landmark only when there is somewhere to go.
-	const Shell = pages > 1 ? "nav" : "div";
-	const from = page * size + 1;
-	const to = Math.min(total, from + size - 1);
-	const step =
-		"grid size-8 place-items-center rounded-full text-[13px] tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
-
-	return (
-		<Shell aria-label={pages > 1 ? label : undefined} className="flex flex-wrap items-center justify-between gap-3 border-t border-border/50 px-1 pt-3 pb-2">
-			<m.p
-				key={`${from}-${to}`}
-				initial={reduced ? false : { opacity: 0, y: 4 }}
-				animate={{ opacity: 1, y: 0 }}
-				transition={{ duration: 0.25, ease: MOTION_EASE_SMOOTH }}
-				className="text-[12.5px] text-muted-foreground tabular-nums"
-			>
-				{t("search.pager.range", { from: intl.formatNumber(from), to: intl.formatNumber(to), total: intl.formatNumber(total) })}
-			</m.p>
-			{/* One page: the count alone, so the group still says how many it holds. */}
-			{pages > 1 && (
-				<div className="flex items-center gap-1">
-					<button
-						type="button"
-						aria-label={t("search.pager.previous")}
-						aria-disabled={page === 0}
-						onClick={(): void => {
-							if (page > 0) onPage(page - 1);
-						}}
-						className={cn(step, page === 0 ? "cursor-default text-muted-foreground/40" : "text-foreground hover:bg-foreground/6")}
-					>
-						<CaretLeftIcon aria-hidden weight="bold" className="size-3.5" />
-					</button>
-					{pageNumbers(page, pages).map((n, index) =>
-						n === "gap" ? (
-							// biome-ignore lint/suspicious/noArrayIndexKey: a gap has no identity of its own.
-							<span key={`gap-${index}`} aria-hidden className="w-5 text-center text-muted-foreground">
-								…
-							</span>
-						) : (
-							<button
-								key={n}
-								type="button"
-								aria-current={n - 1 === page ? "page" : undefined}
-								aria-label={t("search.pager.page", { n })}
-								onClick={(): void => onPage(n - 1)}
-								className={cn("relative", step, n - 1 === page ? "font-semibold text-primary-foreground" : "text-foreground hover:bg-foreground/6")}
-							>
-								{/* One pill that glides to the page you turned to. */}
-								{n - 1 === page && (
-									<m.span
-										aria-hidden
-										layoutId={pillId}
-										transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 480, damping: 38 }}
-										className="absolute inset-0 rounded-full bg-primary"
-									/>
-								)}
-								<span className="relative">{n}</span>
-							</button>
-						),
-					)}
-					<button
-						type="button"
-						aria-label={t("search.pager.next")}
-						aria-disabled={page >= pages - 1}
-						onClick={(): void => {
-							if (page < pages - 1) onPage(page + 1);
-						}}
-						className={cn(step, page >= pages - 1 ? "cursor-default text-muted-foreground/40" : "text-foreground hover:bg-foreground/6")}
-					>
-						<CaretRightIcon aria-hidden weight="bold" className="size-3.5" />
-					</button>
-				</div>
-			)}
-		</Shell>
-	);
-}
 
 /**
  * A group arriving mid-search opens from nothing, so the group below slides down instead of jumping
