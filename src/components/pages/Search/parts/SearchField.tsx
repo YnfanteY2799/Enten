@@ -1,6 +1,8 @@
 import { KeyReturnIcon, MagnifyingGlassIcon, XIcon } from "@phosphor-icons/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
+import Spinner from "@/components/ui/animated/Icons/loaders/variants/spinner.tsx";
+import { m, useReducedMotion } from "motion/react";
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
@@ -22,7 +24,8 @@ type SearchFieldProps = {
 };
 
 /**
- * The hero's search box: the strongest thing in it. A tall filled pill with the Enter key as its button.
+ * The hero's search box: the strongest thing in it. A tall filled pill: the glass turns koi red once there are words, and the Search
+ * button fills with it when Enter would run. While the sources are out the button spins and a stroke of ink runs along the pill's foot.
  *
  * Why not the shared `Input`: its wrapper goes click-through (`has-disabled:pointer-events-none`) when anything inside is disabled, and the
  * Enter key is disabled while the box is empty. The key here uses `aria-disabled` instead, so the box always takes a click.
@@ -43,6 +46,7 @@ export default function SearchField({ query, busy, disabled, onQueryChange, onSu
 
 	// Hooks
 	const t = useT();
+	const reduce = Boolean(useReducedMotion());
 
 	// Constants
 	const ready = !disabled && !busy && query.trim() !== "";
@@ -79,70 +83,101 @@ export default function SearchField({ query, busy, disabled, onQueryChange, onSu
 	}
 
 	return (
-		<search aria-label={t("search.query.label")} className="relative">
-			<MagnifyingGlassIcon aria-hidden weight="bold" className="pointer-events-none absolute top-1/2 left-5 size-5 -translate-y-1/2 text-muted-foreground" />
-			<input
-				ref={inputRef}
-				type="text"
-				value={query}
-				disabled={disabled}
-				spellCheck={false}
-				autoComplete="off"
-				enterKeyHint="search"
-				aria-label={t("search.query.label")}
-				placeholder={t("search.query.placeholder")}
-				onKeyDown={onKeyDown}
-				onFocus={(): void => setFocused(true)}
-				onBlur={(): void => setFocused(false)}
-				onChange={(event): void => onQueryChange(event.target.value)}
+		<search aria-label={t("search.query.label")}>
+			{/* The whole pill takes the click: a press beside the words still puts the caret in the box. */}
+			{/* biome-ignore lint/a11y/noStaticElementInteractions: the input inside is the control; this only widens where a press lands. */}
+			<div
+				onMouseDown={(event): void => {
+					if (event.target === event.currentTarget && !disabled) {
+						event.preventDefault();
+						inputRef.current?.focus();
+					}
+				}}
 				className={cn(
-					"h-14 w-full rounded-full border border-border/70 pr-44 pl-13 text-[16px] text-foreground outline-none",
-					"bg-card shadow-[0_1px_2px_rgb(0_0_0/0.05),0_10px_28px_-16px_rgb(0_0_0/0.35)] dark:bg-[color-mix(in_oklab,var(--card)_88%,var(--foreground))]",
-					"transition-[border-color,box-shadow] placeholder:text-muted-foreground hover:border-foreground/25",
-					"focus-visible:border-primary/60 focus-visible:ring-4 focus-visible:ring-primary/20",
-					"disabled:cursor-not-allowed disabled:opacity-60",
+					"relative isolate flex h-16 cursor-text items-center gap-1 overflow-hidden rounded-full border pr-2 pl-5",
+					"border-border/70 bg-card shadow-[inset_0_1px_0_rgb(255_255_255/0.6),0_1px_2px_rgb(0_0_0/0.05),0_14px_32px_-18px_rgb(0_0_0/0.4)]",
+					"dark:bg-[color-mix(in_oklab,var(--card)_88%,var(--foreground))] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_14px_32px_-18px_rgb(0_0_0/0.7)]",
+					"transition-[border-color,box-shadow] hover:border-foreground/25",
+					"has-focus-visible:border-primary/55 has-focus-visible:ring-4 has-focus-visible:ring-primary/15",
+					disabled && "cursor-not-allowed opacity-60",
 				)}
-			/>
-			<span className="absolute top-1/2 right-2.5 flex -translate-y-1/2 items-center gap-1">
+			>
+				<MagnifyingGlassIcon
+					aria-hidden
+					weight="bold"
+					className={cn("pointer-events-none size-5 shrink-0 transition-colors", focused || query !== "" ? "text-primary" : "text-muted-foreground")}
+				/>
+				<input
+					ref={inputRef}
+					type="text"
+					value={query}
+					disabled={disabled}
+					spellCheck={false}
+					autoComplete="off"
+					enterKeyHint="search"
+					aria-label={t("search.query.label")}
+					placeholder={t("search.query.placeholder")}
+					onKeyDown={onKeyDown}
+					onFocus={(): void => setFocused(true)}
+					onBlur={(): void => setFocused(false)}
+					onChange={(event): void => onQueryChange(event.target.value)}
+					className="h-full min-w-0 flex-1 bg-transparent px-2 text-[17px] text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
+				/>
 				{query === "" && !focused && !disabled && (
-					<span aria-hidden title={t("search.query.slash")} className="mr-1 flex items-center gap-1.5 text-[12px] text-muted-foreground max-sm:hidden">
-						<kbd className="grid h-6 min-w-6 place-items-center rounded-md border border-border/80 bg-background/70 px-1.5 font-mono text-[12px] text-foreground/80">
-							/
-						</kbd>
-					</span>
+					<kbd
+						aria-hidden
+						title={t("search.query.slash")}
+						className="mr-1.5 grid h-7 min-w-7 place-items-center rounded-lg border border-border/80 bg-background/70 px-1.5 font-mono text-[12.5px] text-foreground/75 max-sm:hidden"
+					>
+						/
+					</kbd>
 				)}
 				{query !== "" && !disabled && (
 					<button
 						type="button"
 						aria-label={t("search.query.clear")}
 						onClick={clear}
-						className="grid size-9 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/6 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+						className="grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/6 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
 					>
 						<XIcon aria-hidden weight="bold" className="size-4" />
 					</button>
 				)}
-				{busy ? (
-					<span className="mr-2 text-[13px] text-muted-foreground">{t("search.query.searching")}</span>
-				) : (
-					<button
-						type="button"
-						aria-disabled={!ready}
-						aria-label={t("search.query.submit")}
-						onClick={(): void => {
-							if (ready) onSubmit();
-						}}
-						className={cn(
-							"inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[12.5px] font-medium transition-colors",
-							ready
-								? "border-primary/40 bg-primary text-primary-foreground hover:bg-primary/90"
-								: "cursor-default border-border/80 bg-background/60 text-muted-foreground",
-						)}
-					>
-						{t("search.query.enter")}
-						<KeyReturnIcon aria-hidden weight="bold" className="size-3.5" />
-					</button>
+				<button
+					type="button"
+					aria-disabled={!ready}
+					aria-label={busy ? t("search.query.searching") : t("search.query.submit")}
+					onClick={(): void => {
+						if (ready) onSubmit();
+					}}
+					className={cn(
+						"inline-flex h-12 shrink-0 items-center gap-2 rounded-full px-5 text-[14px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:outline-none",
+						ready ? "bg-primary text-primary-foreground hover:bg-primary/90" : "cursor-default bg-foreground/7 text-foreground/60",
+					)}
+				>
+					{busy ? (
+						<>
+							<Spinner size={15} speed={0.8} reduce={reduce} />
+							{t("search.query.searching")}
+						</>
+					) : (
+						<>
+							{t("search.query.submit")}
+							<KeyReturnIcon aria-hidden weight="bold" className="size-4 opacity-75" />
+						</>
+					)}
+				</button>
+				{/* While the sources are out, a stroke of ink runs along the bottom of the pill. */}
+				{busy && (
+					<span aria-hidden className="pointer-events-none absolute inset-x-8 bottom-0 -z-1 h-0.5 overflow-hidden">
+						<m.span
+							initial={{ x: "-100%" }}
+							animate={reduce ? { x: "0%" } : { x: "250%" }}
+							transition={reduce ? { duration: 0 } : { duration: 1.3, ease: "easeInOut", repeat: Infinity }}
+							className="block h-full w-2/5 rounded-full bg-primary/70"
+						/>
+					</span>
 				)}
-			</span>
+			</div>
 		</search>
 	);
 }
