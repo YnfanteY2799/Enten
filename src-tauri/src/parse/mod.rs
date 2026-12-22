@@ -1516,7 +1516,7 @@ fn strip_trailing_media_words(work: &mut String, tags: &mut TagBag) {
             *work = head.to_owned();
             continue;
         }
-        if (took_tag || tags_before > 0) && is_site_word(last) {
+        if (took_tag || tags_before > 0) && (take_opus(last, tags) || is_site_word(last)) {
             *work = head.to_owned();
             continue;
         }
@@ -1562,9 +1562,6 @@ fn absorb_tag_word(word: &str, tags: &mut TagBag) -> bool {
         return false;
     }
     let lower = w.to_ascii_lowercase();
-    let stem = lower
-        .trim_end_matches(|c: char| c.is_ascii_digit() || c == '.')
-        .trim_end_matches('.');
     if let Some(res) = parse_resolution(w) {
         tags.resolution = Some(res);
         return true;
@@ -1577,7 +1574,10 @@ fn absorb_tag_word(word: &str, tags: &mut TagBag) -> bool {
         tags.source = Some(src);
         return true;
     }
-    if let Some(a) = parse_audio(w).or_else(|| parse_audio(stem)) {
+    // `Opus` is also a word in titles (`Magnum Opus`): it needs a tag beside it, see `take_opus`.
+    if let Some(a) = whole_audio_word(w)
+        && a != "Opus"
+    {
         tags.audio = Some(a);
         return true;
     }
@@ -1587,8 +1587,35 @@ fn absorb_tag_word(word: &str, tags: &mut TagBag) -> bool {
     }
     matches!(
         lower.as_str(),
-        "multi" | "10bit" | "8bit" | "10-bit" | "8-bit" | "ddp2.0" | "aac2.0" | "tv"
-    ) || matches!(stem, "aac" | "ddp" | "opus" | "flac" | "eac3" | "multi")
+        "multi" | "10bit" | "8bit" | "10-bit" | "8-bit" | "tv"
+    )
+}
+
+/// An audio tag that is the whole word: `FLAC`, `AAC2.0`, `EAC3`, `DDP5.1`, `Dual-Audio`. Never one inside a title word (`Isaac`, `Individual`).
+fn whole_audio_word(word: &str) -> Option<String> {
+    let lower = word
+        .trim_matches(|c: char| c.is_whitespace() || matches!(c, '(' | ')' | '[' | ']' | ','))
+        .to_ascii_lowercase();
+    if matches!(lower.as_str(), "dual" | "dual-audio" | "dualaudio") {
+        return Some("Dual-Audio".into());
+    }
+    let letters = lower.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
+    if !letters.chars().all(|c| c.is_ascii_alphabetic()) {
+        return None;
+    }
+    match letters {
+        "aac" | "flac" | "opus" | "ddp" | "eac" | "ac" => parse_audio(&lower),
+        _ => None,
+    }
+}
+
+/// `Opus` as the audio tag, only when tags stand next to it.
+fn take_opus(word: &str, tags: &mut TagBag) -> bool {
+    if whole_audio_word(word).as_deref() != Some("Opus") {
+        return false;
+    }
+    tags.audio = Some("Opus".into());
+    true
 }
 
 /// Streaming sites and short all-letter tags (`CR`, `AMZN`, `NF`). Title words look the same, so these need tags beside them.
@@ -1829,6 +1856,25 @@ mod tests {
         let p = parse("Blue Lock S01 1080p AMZN WEB-DL DDP2.0 H.264", Mode::Anime);
         assert_eq!(p.title, "Blue Lock");
         assert_eq!(p.season, Some(1));
+    }
+
+    #[test]
+    fn audio_words_inside_title_words_are_title() {
+        assert_eq!(
+            parse("[Group] Magnum Opus - 03 [1080p]", Mode::Anime).title,
+            "Magnum Opus"
+        );
+        assert_eq!(
+            parse("[Group] Magnum Opus Ride - 03 [1080p]", Mode::Anime).title,
+            "Magnum Opus Ride"
+        );
+        assert_eq!(
+            parse("[Group] The Binding of Isaac - 01 [1080p]", Mode::Anime).title,
+            "The Binding of Isaac"
+        );
+        let p = parse("Some Show S01 1080p BDRip x265 Opus", Mode::Anime);
+        assert_eq!(p.title, "Some Show");
+        assert_eq!(p.audio.as_deref(), Some("Opus"));
     }
 
     #[test]
