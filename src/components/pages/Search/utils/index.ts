@@ -1,4 +1,4 @@
-import { AUDIO_FILTERS, SUBS_FILTERS, type SearchFilters, type SearchHit } from "@/api/Search/index.ts";
+import { AUDIO_FILTERS, SUBS_FILTERS, type SavedSearchFilters, type SearchFilters, type SearchHit } from "@/api/Search/index.ts";
 import type { NumRange, ParsedRelease } from "@/api/Parse/index.ts";
 
 export type SearchPhase = "idle" | "searching" | "partial" | "done" | "error";
@@ -215,6 +215,29 @@ export function writeFiltersToParams(params: URLSearchParams, filters: SearchFil
 	for (const old of ["batches", "res", "seeders"]) params.delete(old);
 	setOrDelete("sort", sort === "seeders" ? null : sort === "date" ? "new" : sort);
 	setOrDelete("src", sourceFilter.length > 0 ? sourceFilter.join(",") : null);
+}
+
+/**
+ * The filters of a saved search in one shape, so two that mean the same compare equal: unset and default values drop out (no group, any
+ * kind, no seeder floor, sort by seeders, every source) and the sources are in order.
+ */
+function savedFiltersShape(filters: SavedSearchFilters): string {
+	return JSON.stringify([
+		filters.resolution || null,
+		filters.group?.trim() || null,
+		filters.trustedOnly === true,
+		(filters.minSeeders ?? 0) > 0 ? filters.minSeeders : 0,
+		typeof filters.batches === "boolean" ? filters.batches : null,
+		filters.audio || null,
+		filters.subs || null,
+		filters.sort ?? "seeders",
+		[...(filters.sources ?? [])].sort(),
+	]);
+}
+
+/** Whether a saved search holds the same filters as the screen, so *Save search* can say Saved, or offer to update it. */
+export function sameSavedFilters(a: SavedSearchFilters, b: SavedSearchFilters): boolean {
+	return savedFiltersShape(a) === savedFiltersShape(b);
 }
 
 export function hitMatchesSources(hit: SearchHit, sourceFilter: ReadonlyArray<string>): boolean {

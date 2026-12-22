@@ -45,7 +45,7 @@ type SearchHeroProps = {
 	activeFilters: number;
 	onResetFilters: () => void;
 	/** *Save search* (F70), when there are words to save. */
-	save?: { saved: boolean; busy: boolean; onToggle: () => void };
+	save?: { saved: boolean; changed: boolean; busy: boolean; onToggle: () => void };
 };
 
 /** Recent searches named in the sentence. The chips above it hold the rest. */

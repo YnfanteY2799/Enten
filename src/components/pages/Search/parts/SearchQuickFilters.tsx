@@ -22,8 +22,8 @@ type SearchQuickFiltersProps = {
 	/** How many filters differ from the defaults. Above 0 shows *Reset (n)* (D-76). */
 	activeCount?: number;
 	onReset?: () => void;
-	/** *Save search* (F70). Left out when there is nothing to save. */
-	save?: { saved: boolean; busy: boolean; onToggle: () => void };
+	/** *Save search* (F70). Left out when there are no words to save. `changed`: saved, but with other filters than the screen's. */
+	save?: { saved: boolean; changed: boolean; busy: boolean; onToggle: () => void };
 };
 
 /** The quality steps per mode (RC-20). Anime by resolution; manga by edition, which the release name says. 480p still works from a link: it then shows as its own chip. */
@@ -32,13 +32,19 @@ const QUALITY: Record<Mode, ReadonlyArray<string>> = { anime: ["1080", "720", "2
 const KINDS: ReadonlyArray<SearchKind> = ["all", "episodes", "batches"];
 
 /** Manga calls the two kinds chapters and volumes. */
-const KIND_LABEL: Record<Mode, Record<SearchKind, string>> = {
+export const KIND_LABEL: Record<Mode, Record<SearchKind, string>> = {
 	anime: { all: "search.kind.all", episodes: "search.kind.episodes", batches: "search.kind.batches" },
 	manga: { all: "search.kind.all", episodes: "search.kind.chapters", batches: "search.kind.volumes" },
 };
 
 /** The seeder floor the chip sets. A link can carry another floor; the chip then names it. */
 const SEEDER_FLOOR = 100;
+
+/** A quality step as its chip names it: 4K, 1080p, Digital. */
+export function qualityLabel(step: string, t: (key: string) => string): string {
+	if (step === "2160") return "4K";
+	return /^\d+$/.test(step) ? `${step}p` : t(`search.filters.quality.${step}`);
+}
 
 type FilterChipProps = { active: boolean; onClick: () => void; children: ReactNode; label?: string; className?: string };
 
@@ -185,7 +191,7 @@ export default function SearchQuickFilters({
 				</FilterChip>
 				{quality.map((step) => (
 					<FilterChip key={step} active={resolution === step} onClick={(): void => onChange({ ...filters, resolution: step })}>
-						{step === "2160" ? "4K" : /^\d+$/.test(step) ? `${step}p` : t(`search.filters.quality.${step}`)}
+						{qualityLabel(step, t)}
 					</FilterChip>
 				))}
 				<Divider />
@@ -306,18 +312,20 @@ export default function SearchQuickFilters({
 					{save !== undefined && (
 						<button
 							type="button"
-							aria-pressed={save.saved}
+							aria-pressed={save.changed ? undefined : save.saved}
 							aria-disabled={save.busy}
 							onClick={(): void => {
 								if (!save.busy) save.onToggle();
 							}}
 							className={cn(
 								"inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium whitespace-nowrap transition-colors",
-								save.saved ? "border-primary/35 bg-primary/12 text-foreground" : "border-border/80 bg-card/60 text-foreground hover:border-border",
+								save.saved && !save.changed
+									? "border-primary/35 bg-primary/12 text-foreground"
+									: "border-border/80 bg-card/60 text-foreground hover:border-border",
 							)}
 						>
 							<BookmarkSimpleIcon aria-hidden weight={save.saved ? "fill" : "bold"} className={cn("size-3.5", save.saved && "text-primary")} />
-							{t(save.saved ? "search.saved.saved" : "search.saved.save")}
+							{t(save.changed ? "search.saved.update" : save.saved ? "search.saved.saved" : "search.saved.save")}
 						</button>
 					)}
 				</div>

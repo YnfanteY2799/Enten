@@ -1,5 +1,6 @@
-import { filtersFromParams, parseSort, parseSourceFilter, summarizeReleases, writeFiltersToParams, type SearchSort } from "./utils/index.ts";
-import { savedSearchesAdd, savedSearchesOptions, savedSearchesRemove, seriesMatchOptions, type SavedSearch } from "@/api/Search/index.ts";
+import { filtersFromParams, parseSort, parseSourceFilter, sameSavedFilters, summarizeReleases, writeFiltersToParams, type SearchSort } from "./utils/index.ts";
+import { savedSearchesAdd, savedSearchesOptions, savedSearchesRemove, seriesMatchOptions } from "@/api/Search/index.ts";
+import type { SavedSearch, SavedSearchFilters } from "@/api/Search/index.ts";
 import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
@@ -97,16 +98,16 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 	// Queries
 	const { data: match = null } = useQuery({ ...seriesMatchOptions(mode, searchedQuery), enabled: desktop && searchedQuery !== "" });
 	const { data: saved = [] } = useQuery({ ...savedOptions, enabled: desktop });
-	// *Save search* keeps the words in the box with the filters (D-76 b), searched or not yet.
+	// *Save search* keeps the words in the box with the filters on screen (D-76 b), searched or not yet. Filters alone are not a search to
+	// keep: with no words there is no Save. One saved search per words: saving them with other filters updates it.
 	const saveQuery = query.trim() || searchedQuery;
+	const saveFilters: SavedSearchFilters = { ...filters, sort, sources: shownSources.length > 0 ? shownSources : undefined };
 	const savedEntry = saved.find((entry) => entry.query === saveQuery) ?? null;
+	const savedChanged = savedEntry !== null && !sameSavedFilters(savedEntry.filters, saveFilters);
 
 	// Mutations
 	const saveToggle = useMutation({
-		mutationFn: () =>
-			savedEntry
-				? savedSearchesRemove(mode, savedEntry.id)
-				: savedSearchesAdd(mode, saveQuery, { ...filters, sort, sources: shownSources.length > 0 ? shownSources : undefined }),
+		mutationFn: () => (savedEntry && !savedChanged ? savedSearchesRemove(mode, savedEntry.id) : savedSearchesAdd(mode, saveQuery, saveFilters)),
 		onSuccess: (next) => client.setQueryData(savedOptions.queryKey, next),
 	});
 
@@ -215,7 +216,11 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 					answers={search.answers}
 					items={search.items}
 					activeFilters={activeFilters}
-					save={desktop && saveQuery !== "" ? { saved: savedEntry !== null, busy: saveToggle.isPending, onToggle: (): void => saveToggle.mutate() } : undefined}
+					save={
+						desktop && saveQuery !== ""
+							? { saved: savedEntry !== null, changed: savedChanged, busy: saveToggle.isPending, onToggle: (): void => saveToggle.mutate() }
+							: undefined
+					}
 					onQueryChange={setQuery}
 					onSubmit={(): void => runSearch(query, filters)}
 					onClear={clearQuery}
@@ -302,7 +307,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 								) : (
 									<div className="flex flex-col gap-10">
 										<OtherWaysIn />
-										<SavedSearches mode={mode} onRun={runSaved} />
+										<SavedSearches mode={mode} sourceNames={sourceNames} onRun={runSaved} />
 									</div>
 								)}
 							</m.div>

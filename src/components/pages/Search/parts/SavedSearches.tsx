@@ -5,41 +5,48 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellIcon, BellSlashIcon, XIcon } from "@phosphor-icons/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
+import { KIND_LABEL, qualityLabel } from "./SearchQuickFilters.tsx";
+import { kindFromBatches } from "../utils/index.ts";
 
 import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
 
 type SavedSearchesProps = {
 	mode: Mode;
+	/** Source names by id, to name the sources a saved search keeps to. */
+	sourceNames: Record<string, string>;
 	onRun: (saved: SavedSearch) => void;
 };
 
-/** Filters a saved search carries beyond its words, for the "with two filters" count. */
-export function savedFilterCount(saved: SavedSearch): number {
+/** The filters a saved search carries, named as their chips name them: "1080p", "Trusted only", "Spanish dub". Defaults are left out. */
+function savedFilterNames(saved: SavedSearch, mode: Mode, sourceNames: Record<string, string>, t: ReturnType<typeof useT>): Array<string> {
 	const { resolution, group, trustedOnly, minSeeders, batches, audio, subs, sort, sources } = saved.filters;
+	const kind = kindFromBatches(batches);
+	const pair = (label: string, value: string): string => t("search.saved.pair", { label, value });
 	return [
-		Boolean(resolution),
-		Boolean(group),
-		trustedOnly === true,
-		(minSeeders ?? 0) > 0,
-		batches === true || batches === false,
-		Boolean(audio),
-		Boolean(subs),
-		sort !== undefined && sort !== "seeders",
-		(sources?.length ?? 0) > 0,
-	].filter(Boolean).length;
+		resolution ? qualityLabel(resolution, t) : null,
+		kind === "all" ? null : t(KIND_LABEL[mode][kind]),
+		audio ? t(`search.filters.audio.${audio}`) : null,
+		subs ? pair(t(mode === "anime" ? "search.lang.subs" : "search.lang.translation"), t(`search.filters.subs.${subs}`)) : null,
+		trustedOnly === true ? t("search.filters.trusted") : null,
+		(minSeeders ?? 0) > 0 ? t("search.filters.seederFloor", { n: minSeeders ?? 0 }) : null,
+		group?.trim() ? pair(t("search.filters.group"), group.trim()) : null,
+		sort && sort !== "seeders" ? pair(t("search.filters.sort"), t(`search.filters.sort.${sort}`)) : null,
+		sources && sources.length > 0 ? sources.map((id) => sourceNames[id] ?? id).join(", ") : null,
+	].filter((name): name is string => name !== null);
 }
 
 /**
- * Saved searches (F70) on the open page: one line each, the query as a link that runs it with its filters, the bell and ×.
- * Hidden while there are none; *Save search* on the filter strip adds them.
+ * Saved searches (F70) on the open page: one line each, the words as a link that runs them with their filters, the filters named after
+ * them, the bell and ×. Hidden while there are none; *Save search* at the end of the filters adds them (words are needed; filters alone are
+ * not saved).
  *
  * @example
  * ```tsx
- * <SavedSearches mode="anime" onRun={run} />
+ * <SavedSearches mode="anime" sourceNames={{ nyaa: "Nyaa" }} onRun={run} />
  * ```
  */
-export default function SavedSearches({ mode, onRun }: SavedSearchesProps): ReactNode {
+export default function SavedSearches({ mode, sourceNames, onRun }: SavedSearchesProps): ReactNode {
 	// Hooks
 	const t = useT();
 	const client = useQueryClient();
@@ -79,16 +86,26 @@ export default function SavedSearches({ mode, onRun }: SavedSearchesProps): Reac
 							className="overflow-clip border-b border-border/60 last:border-b-0"
 						>
 							<div className="flex items-center gap-3 py-3.5">
-								<p className="min-w-0 flex-1 text-[14.5px] text-muted-foreground">
-									<button
-										type="button"
-										onClick={(): void => onRun(item)}
-										className="font-medium text-foreground underline decoration-foreground/40 underline-offset-4 hover:decoration-primary"
-									>
-										{item.query}
-									</button>
-									{t(item.notify ? "search.saved.lineOn" : "search.saved.lineOff", { n: savedFilterCount(item) })}
-								</p>
+								<div className="min-w-0 flex-1">
+									<p className="text-[14.5px] text-foreground/75">
+										<button
+											type="button"
+											onClick={(): void => onRun(item)}
+											className="font-medium text-foreground underline decoration-foreground/40 underline-offset-4 hover:decoration-primary"
+										>
+											{item.query}
+										</button>
+										{savedFilterNames(item, mode, sourceNames, t).map((name) => (
+											<span key={name}>
+												<span aria-hidden className="px-1.5 text-muted-foreground">
+													·
+												</span>
+												{name}
+											</span>
+										))}
+									</p>
+									<p className="mt-0.5 text-[12.5px] text-muted-foreground">{t(item.notify ? "search.saved.lineOn" : "search.saved.lineOff")}</p>
+								</div>
 								<button
 									type="button"
 									aria-pressed={item.notify}
