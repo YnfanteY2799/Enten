@@ -18,6 +18,8 @@ export type SearchGet = {
 	pending: PendingGet | null;
 	/** Get button state by row key. */
 	phases: Record<string, GetPhase>;
+	/** Why a row's Get failed, by row key. Shown on the row: the search status line is the search's. */
+	errors: Record<string, string>;
 	reset: () => void;
 	confirm: () => Promise<void>;
 	cancelPending: () => void;
@@ -27,20 +29,20 @@ export type SearchGet = {
 /**
  * The Get button of a search row: Safety first, then Downloads, with a confirm step when Safety has something to say.
  *
- * @param onError Gets the failures that have no dialog to show them in.
  *
  * @example
  * ```ts
- * const get = useSearchGet(mode, search.setError);
+ * const get = useSearchGet(mode);
  * void get.start(hit, key);
  * ```
  */
-export default function useSearchGet(mode: Mode, onError: (message: string) => void): SearchGet {
+export default function useSearchGet(mode: Mode): SearchGet {
 	// State
 	const [busy, setBusy] = useState<boolean>(false);
 	const [error, setError] = useState<string | null>(null);
 	const [pending, setPending] = useState<PendingGet | null>(null);
 	const [phases, setPhases] = useState<Record<string, GetPhase>>({});
+	const [errors, setErrors] = useState<Record<string, string>>({});
 
 	// Hooks
 	const t = useT();
@@ -50,14 +52,22 @@ export default function useSearchGet(mode: Mode, onError: (message: string) => v
 		setPhases((prev) => ({ ...prev, [key]: phase }));
 	}
 
+	function setRowError(key: string, message: string | null): void {
+		setErrors((prev) => {
+			const { [key]: _, ...rest } = prev;
+			return message === null ? rest : { ...rest, [key]: message };
+		});
+	}
+
 	async function start(hit: SearchHit, key: string): Promise<void> {
 		if (!hit.magnet) {
 			setRowPhase(key, "error");
-			onError(t("search.row.noMagnet"));
+			setRowError(key, t("search.row.noMagnet"));
 			return;
 		}
 
 		setRowPhase(key, "loading");
+		setRowError(key, null);
 		setError(null);
 
 		if (!isTauriRuntime()) {
@@ -71,7 +81,7 @@ export default function useSearchGet(mode: Mode, onError: (message: string) => v
 			setRowPhase(key, torrent ? "confirm" : "queued");
 		} catch (cause) {
 			setRowPhase(key, "error");
-			onError(ipcMessage(cause, t("search.get.error")));
+			setRowError(key, ipcMessage(cause, t("search.get.error")));
 		}
 	}
 
@@ -97,5 +107,10 @@ export default function useSearchGet(mode: Mode, onError: (message: string) => v
 		setError(null);
 	}
 
-	return { busy, error, pending, phases, start, confirm, cancelPending, reset: () => setPhases({}) };
+	function reset(): void {
+		setPhases({});
+		setErrors({});
+	}
+
+	return { busy, error, pending, phases, errors, start, confirm, cancelPending, reset };
 }

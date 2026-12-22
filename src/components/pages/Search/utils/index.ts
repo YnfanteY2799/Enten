@@ -1,4 +1,4 @@
-import type { SearchFilters, SearchHit } from "@/api/Search/index.ts";
+import { AUDIO_FILTERS, SUBS_FILTERS, type SearchFilters, type SearchHit } from "@/api/Search/index.ts";
 import type { NumRange, ParsedRelease } from "@/api/Parse/index.ts";
 
 export type SearchPhase = "idle" | "searching" | "partial" | "done" | "error";
@@ -66,31 +66,53 @@ export const DEMO_HITS: Array<SearchHit> = [
 	},
 ];
 
+/**
+ * Two letters for a source's square tile.
+ *
+ * @example
+ * ```ts
+ * sourceMonogram("Nyaa (RSS)"); // "Ny"
+ * ```
+ */
+export function sourceMonogram(name: string): string {
+	const chars = name.replace(/[^\p{L}\p{N}]/gu, "");
+	if (chars.length >= 2) return chars.slice(0, 2);
+	return chars.length === 1 ? `${chars}${chars}` : "??";
+}
+
 export function hitKey(hit: SearchHit, index: number): string {
 	return hit.infohash ?? `${hit.sourceId}:${hit.title}:${index}`;
 }
 
-/** Indexes Safety keeps selected (allow / warn / deselect-as-selected). */
-/** Drawer filters only — kind tabs own `batches`. */
-export function filtersActive(filters: SearchFilters): boolean {
-	return (
-		Boolean(filters.resolution) ||
-		Boolean(filters.group?.trim()) ||
-		filters.trustedOnly === true ||
-		(filters.minSeeders !== null && filters.minSeeders !== undefined && filters.minSeeders > 0)
-	);
-}
+/** What the match banner says about the releases: how many, from how many sources, the healthiest, and who made a batch. */
+export type ReleaseSummary = {
+	count: number;
+	sources: number;
+	/** The most seeded release's group and quality, when its name says them. */
+	healthiest: { group: string; quality: string | null } | null;
+	/** The group behind the most seeded batch, if there is one. */
+	batchBy: string | null;
+};
 
-export function emptyFilters(keepBatches: boolean | null | undefined = null): SearchFilters {
+export function summarizeReleases(
+	items: ReadonlyArray<SearchHit>,
+	parsedByKey: Readonly<Record<string, ParsedRelease>>,
+	sourceFilter: ReadonlyArray<string> = [],
+): ReleaseSummary {
+	const shown = items.map((hit, index) => ({ hit, parsed: parsedByKey[hitKey(hit, index)] })).filter(({ hit }) => hitMatchesSources(hit, sourceFilter));
+	const bySeeders = [...shown].sort((a, b) => (b.hit.seeders ?? -1) - (a.hit.seeders ?? -1));
+	const top = bySeeders.find(({ parsed }) => parsed?.group);
+	const batch = bySeeders.find(({ parsed }) => parsed?.isBatch && parsed.group);
+	const sources = new Set(shown.flatMap(({ hit }) => [hit.sourceId, ...hit.alsoOn]));
 	return {
-		resolution: null,
-		group: null,
-		trustedOnly: null,
-		minSeeders: null,
-		batches: keepBatches ?? null,
+		count: shown.length,
+		sources: sources.size,
+		healthiest: top?.parsed?.group ? { group: top.parsed.group, quality: qualityTags(top.parsed)[0] ?? null } : null,
+		batchBy: batch?.parsed?.group ?? null,
 	};
 }
 
+/** Indexes Safety keeps selected (allow / warn / deselect-as-selected). */
 export function parseSort(raw: string | null): SearchSort {
 	switch (raw) {
 		case "size":
@@ -155,6 +177,8 @@ export function filtersFromParams(params: URLSearchParams): SearchFilters {
 		trustedOnly: trusted === "1" ? true : null,
 		minSeeders: minSeeders !== null && Number.isFinite(minSeeders) && minSeeders > 0 ? minSeeders : null,
 		batches,
+		audio: AUDIO_FILTERS.find((value) => value === params.get("audio")) ?? null,
+		subs: SUBS_FILTERS.find((value) => value === params.get("subs")) ?? null,
 	};
 }
 
@@ -170,6 +194,8 @@ export function writeFiltersToParams(params: URLSearchParams, filters: SearchFil
 	setOrDelete("trusted", filters.trustedOnly === true ? "1" : null);
 	setOrDelete("seeders", filters.minSeeders !== null && filters.minSeeders !== undefined && filters.minSeeders > 0 ? String(filters.minSeeders) : null);
 	setOrDelete("kind", kind === "all" ? null : kind);
+	setOrDelete("audio", filters.audio ?? null);
+	setOrDelete("subs", filters.subs ?? null);
 	params.delete("batches");
 	setOrDelete("sort", sort === "seeders" ? null : sort);
 	setOrDelete("src", sourceFilter.length > 0 ? sourceFilter.join(",") : null);
@@ -267,14 +293,31 @@ export function pushRecentSearch(mode: "anime" | "manga", query: string): Array<
 	const map = readRecentMap();
 	const next = [q, ...map[mode].filter((item) => item.toLowerCase() !== q.toLowerCase())].slice(0, MAX_RECENT_SEARCHES);
 	map[mode] = next;
-	if (typeof localStorage !== "undefined") {
-		try {
-			localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(map));
-		} catch {
-			/* ignore quota */
-		}
-	}
+	writeRecentMap(map);
 	return next;
+}
+
+function writeRecentMap(map: RecentMap): void {
+	if (typeof localStorage === "undefined") return;
+	try {
+		localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(map));
+	} catch {
+		/* ignore quota */
+	}
+}
+
+export function removeRecentSearch(mode: "anime" | "manga", query: string): Array<string> {
+	const map = readRecentMap();
+	map[mode] = map[mode].filter((item) => item !== query);
+	writeRecentMap(map);
+	return map[mode].slice(0, MAX_RECENT_SEARCHES);
+}
+
+export function clearRecentSearches(mode: "anime" | "manga"): Array<string> {
+	const map = readRecentMap();
+	map[mode] = [];
+	writeRecentMap(map);
+	return [];
 }
 
 export function formatAge(publishedUnix: number | null, nowSecs: number): string | null {
@@ -316,8 +359,9 @@ export function qualityTags(parsed: ParsedRelease | null | undefined): Array<str
 	if (parsed.resolution) tags.push(parsed.resolution.endsWith("p") ? parsed.resolution : `${parsed.resolution}p`);
 	if (parsed.videoCodec) tags.push(parsed.videoCodec);
 	if (parsed.source) tags.push(parsed.source);
-	if (parsed.audio) tags.push(parsed.audio);
-	if (parsed.subsLang) tags.push(parsed.subsLang);
+	// Dual audio and the subtitle tag show as language badges when the name states languages.
+	if (parsed.audio && !(parsed.languages?.dualAudio && /dual/i.test(parsed.audio))) tags.push(parsed.audio);
+	if (parsed.subsLang && !parsed.languages) tags.push(parsed.subsLang);
 	if (parsed.version !== undefined && parsed.version > 1) tags.push(`v${parsed.version}`);
 	return tags;
 }

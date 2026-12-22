@@ -1,12 +1,15 @@
 import { compareHits, hitInLibrary, hitKey, hitMatchesSources, type GetPhase, type SearchPhase, type SearchSort } from "../utils/index.ts";
-import { useMemo, useState, type ReactNode } from "react";
-import useParsedTitles from "../utils/useParsedTitles.ts";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
+import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
+import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
+import { useMemo, useRef, useState, type ReactNode } from "react";
+import { cn } from "@/utils/functions/helpers.ts";
 import SearchResultRow from "./SearchResultRow.tsx";
 
 import type { ParsedRelease } from "@/api/Parse/index.ts";
-import type { Mode } from "@/types/common.ts";
 import type { SearchHit } from "@/api/Search/index.ts";
+import type { Mode } from "@/types/common.ts";
 
 type SearchResultsProps = {
 	mode: Mode;
@@ -17,67 +20,223 @@ type SearchResultsProps = {
 	items: ReadonlyArray<SearchHit>;
 	libraryKeys: ReadonlyArray<string>;
 	getPhases: Record<string, GetPhase>;
+	/** Why a row's Get failed, by row key. */
+	getErrors: Record<string, string>;
 	sourceFilter: ReadonlyArray<string>;
 	onGet: (hit: SearchHit, key: string) => void;
 	sourceNames: Readonly<Record<string, string>>;
+	/** Parsed release names by `hitKey`, shared with the match banner. */
+	parsedByKey: Readonly<Record<string, ParsedRelease>>;
+	/** The searched query: its words are marked in the release names. */
+	query: string;
+	/** Shown instead of the lists once the search is done and nothing is left to show. */
+	empty: ReactNode;
 };
 
 type KeyedHit = { hit: SearchHit; key: string };
 
-type SearchResultsListProps = {
-	mode: Mode;
-	sorted: ReadonlyArray<KeyedHit>;
-	parsedByKey: Record<string, ParsedRelease>;
-	libraryKeys: ReadonlyArray<string>;
-	getPhases: Record<string, GetPhase>;
-	sourceNames: Readonly<Record<string, string>>;
-	onGet: (hit: SearchHit, key: string) => void;
-};
+/** Rows per page: episodes come in dozens, batches in a handful. */
+const PAGE_SIZE = { singles: 20, batches: 6 } as const;
 
-function SearchResultsList(props: SearchResultsListProps): ReactNode {
-	// Props
-	const { mode, sorted, parsedByKey, libraryKeys, getPhases, sourceNames, onGet } = props;
+type GroupKind = keyof typeof PAGE_SIZE;
 
-	// State
-	const [expandedKey, setExpandedKey] = useState<string | null>(null);
+/** Page numbers around the current one, with gaps: 1 … 4 5 6 … 12. Zero-based in, one-based out. */
+function pageNumbers(page: number, pages: number): Array<number | "gap"> {
+	if (pages <= 7) return Array.from({ length: pages }, (_, index) => index + 1);
+	const shown = [...new Set([1, pages, page, page + 1, page + 2])].filter((n) => n >= 1 && n <= pages).sort((a, b) => a - b);
+	const out: Array<number | "gap"> = [];
+	for (const n of shown) {
+		const last = out[out.length - 1];
+		if (typeof last === "number" && n - last > 1) out.push("gap");
+		out.push(n);
+	}
+	return out;
+}
+
+type PagerProps = { page: number; pages: number; total: number; size: number; label: string; onPage: (page: number) => void };
+
+function Pager({ page, pages, total, size, label, onPage }: PagerProps): ReactNode {
+	// Hooks
+	const t = useT();
+	const { intl } = useIntl();
+
+	// Constants
+	// A landmark only when there is somewhere to go.
+	const Shell = pages > 1 ? "nav" : "div";
+	const from = page * size + 1;
+	const to = Math.min(total, from + size - 1);
+	const step =
+		"grid size-8 place-items-center rounded-full text-[13px] tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
 
 	return (
-		<ul className="flex flex-col">
-			{sorted.map(({ hit, key }) => (
-				<SearchResultRow
-					key={key}
-					hit={hit}
-					mode={mode}
-					sourceNames={sourceNames}
-					expanded={expandedKey === key}
-					parsed={parsedByKey[key] ?? null}
-					getPhase={getPhases[key] ?? "idle"}
-					inLibrary={hitInLibrary(hit, parsedByKey[key], libraryKeys)}
-					onToggle={(): void => {
-						setExpandedKey((prev) => (prev === key ? null : key));
-					}}
-					onGet={(): void => onGet(hit, key)}
-				/>
-			))}
-		</ul>
+		<Shell aria-label={pages > 1 ? label : undefined} className="flex flex-wrap items-center justify-between gap-3 border-t border-border/50 px-1 pt-3 pb-2">
+			<p className="text-[12.5px] text-muted-foreground tabular-nums">
+				{t("search.pager.range", { from: intl.formatNumber(from), to: intl.formatNumber(to), total: intl.formatNumber(total) })}
+			</p>
+			{/* One page: the count alone, so the group still says how many it holds. */}
+			{pages > 1 && (
+				<div className="flex items-center gap-1">
+					<button
+						type="button"
+						aria-label={t("search.pager.previous")}
+						aria-disabled={page === 0}
+						onClick={(): void => {
+							if (page > 0) onPage(page - 1);
+						}}
+						className={cn(step, page === 0 ? "cursor-default text-muted-foreground/40" : "text-foreground hover:bg-foreground/6")}
+					>
+						<CaretLeftIcon aria-hidden weight="bold" className="size-3.5" />
+					</button>
+					{pageNumbers(page, pages).map((n, index) =>
+						n === "gap" ? (
+							// biome-ignore lint/suspicious/noArrayIndexKey: a gap has no identity of its own.
+							<span key={`gap-${index}`} aria-hidden className="w-5 text-center text-muted-foreground">
+								…
+							</span>
+						) : (
+							<button
+								key={n}
+								type="button"
+								aria-current={n - 1 === page ? "page" : undefined}
+								aria-label={t("search.pager.page", { n })}
+								onClick={(): void => onPage(n - 1)}
+								className={cn(step, n - 1 === page ? "bg-primary font-semibold text-primary-foreground" : "text-foreground hover:bg-foreground/6")}
+							>
+								{n}
+							</button>
+						),
+					)}
+					<button
+						type="button"
+						aria-label={t("search.pager.next")}
+						aria-disabled={page >= pages - 1}
+						onClick={(): void => {
+							if (page < pages - 1) onPage(page + 1);
+						}}
+						className={cn(step, page >= pages - 1 ? "cursor-default text-muted-foreground/40" : "text-foreground hover:bg-foreground/6")}
+					>
+						<CaretRightIcon aria-hidden weight="bold" className="size-3.5" />
+					</button>
+				</div>
+			)}
+		</Shell>
 	);
 }
 
 /**
- * Status line + sorted / filtered result list with parse tags and source chips.
+ * A group arriving mid-search opens from nothing, so the group below slides down instead of jumping
+ * (the whole season often answers after the episodes).
+ */
+function Unfold({ children }: { children: ReactNode }): ReactNode {
+	const reduced = Boolean(useReducedMotion());
+	return (
+		<m.div
+			initial={reduced ? false : { height: 0, opacity: 0 }}
+			animate={{ height: "auto", opacity: 1 }}
+			transition={{ duration: 0.45, ease: MOTION_EASE_SMOOTH }}
+			className="overflow-clip pt-6 [overflow-clip-margin:12px]"
+		>
+			{children}
+		</m.div>
+	);
+}
+
+type ReleaseGroupProps = {
+	kind: GroupKind;
+	title: string;
+	mark: string;
+	caption: string;
+	rows: ReadonlyArray<KeyedHit>;
+	page: number;
+	onPage: (page: number) => void;
+	renderRow: (row: KeyedHit) => ReactNode;
+};
+
+/** One titled group (RC-11): a Mincho heading with its kanji, a caption, one page of rows in a card, and its count, with pager buttons past one page. */
+function ReleaseGroup({ kind, title, mark, caption, rows, page, onPage, renderRow }: ReleaseGroupProps): ReactNode {
+	// Refs
+	const sectionRef = useRef<HTMLElement>(null);
+
+	// Hooks
+	const reduced = Boolean(useReducedMotion());
+
+	// Constants
+	const size = PAGE_SIZE[kind];
+	const pages = Math.max(1, Math.ceil(rows.length / size));
+	const current = Math.min(page, pages - 1);
+	const shown = rows.slice(current * size, current * size + size);
+
+	// Functions
+	function turn(next: number): void {
+		onPage(next);
+		// Back to the group's top when the reader is below it; no jump when it is already in view.
+		const top = sectionRef.current?.getBoundingClientRect().top ?? 0;
+		if (top < 0) sectionRef.current?.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
+	}
+
+	return (
+		<m.section
+			ref={sectionRef}
+			initial={reduced ? false : { opacity: 0, y: 8 }}
+			animate={{ opacity: 1, y: 0 }}
+			transition={{ duration: 0.35, ease: MOTION_EASE_SMOOTH }}
+			className="flex scroll-mt-6 flex-col gap-2.5"
+		>
+			<div className="flex items-baseline justify-between gap-4">
+				<h3 className="flex items-baseline gap-2 font-heading text-[24px] font-semibold text-foreground">
+					{title}
+					<span aria-hidden className="font-heading text-[12px] font-normal tracking-[0.2em] text-primary">
+						{mark}
+					</span>
+				</h3>
+				<p className="text-[12.5px] text-muted-foreground">{caption}</p>
+			</div>
+			<div className="rounded-[24px] border border-border/60 bg-card/70 px-4 py-1 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:bg-card/55">
+				{/* A page turn swaps the whole page in one fade; within a page, streamed rows fade in and the rest slide. */}
+				<m.ul
+					key={current}
+					initial={reduced ? false : { opacity: 0 }}
+					animate={{ opacity: 1 }}
+					transition={{ duration: 0.25, ease: MOTION_EASE_SMOOTH }}
+					className="relative flex flex-col"
+				>
+					<AnimatePresence initial={false} mode="popLayout">
+						{shown.map(renderRow)}
+					</AnimatePresence>
+				</m.ul>
+				<Pager page={current} pages={pages} total={rows.length} size={size} label={title} onPage={turn} />
+			</div>
+		</m.section>
+	);
+}
+
+/**
+ * The releases, grouped (RC-11) and paged: the whole season (or volumes) in one first, then episode by episode (or chapter by chapter).
+ *
+ * Why rows are never remounted: results stream in. A list keyed by its contents threw every row away on each update, closed the open one and
+ * jumped. Rows keep their keys; new ones fade in and the rest slide to their place.
+ * Trap: give it a `key` per search run, so a new search starts on page one with nothing open.
  *
  * @example
  * ```tsx
- * <SearchResults mode="anime" phase={phase} items={items} sort="seeders" … />
+ * <SearchResults key={startedAt} mode="anime" phase={phase} items={items} sort="seeders" query="frieren" empty={<NothingFound … />} … />
  * ```
  */
 export default function SearchResults(props: SearchResultsProps): ReactNode {
 	// Props
-	const { mode, phase, items, sort, sourceFilter, sourceNames, libraryKeys, libraryFirst, error, getPhases, onGet } = props;
+	const { mode, phase, items, sort, sourceFilter, sourceNames, libraryKeys, libraryFirst, error, getPhases, getErrors, onGet, parsedByKey, query, empty } =
+		props;
 
 	// Hooks
 	const t = useT();
-	const parsedByKey = useParsedTitles(items, mode);
+	const reduced = Boolean(useReducedMotion());
+
+	// State
+	const [expandedKey, setExpandedKey] = useState<string | null>(null);
+	// Pages follow the view: another sort or other sources start over on page one.
+	const view = `${sort}|${sourceFilter.join(",")}`;
+	const [pages, setPages] = useState<{ view: string; singles: number; batches: number }>({ view, singles: 0, batches: 0 });
+	const page = pages.view === view ? pages : { view, singles: 0, batches: 0 };
 
 	// Memoized Constants
 	const keyed = useMemo<Array<KeyedHit>>(
@@ -98,7 +257,21 @@ export default function SearchResults(props: SearchResultsProps): ReactNode {
 			),
 		[keyed, sort, libraryFirst, libraryKeys, parsedByKey],
 	);
-	const resultsIdentity = useMemo((): string => keyed.map((row) => row.key).join("\n"), [keyed]);
+	const terms = useMemo(
+		() =>
+			query
+				.toLowerCase()
+				.split(/\s+/)
+				.filter((word) => word.length >= 2),
+		[query],
+	);
+
+	// Constants
+	// A row waits for its parse (milliseconds) so it lands in its group once, instead of moving there later.
+	const placed = sorted.filter(({ key }) => parsedByKey[key] !== undefined);
+	const batches = placed.filter(({ key }) => parsedByKey[key]?.isBatch === true);
+	const singles = placed.filter(({ key }) => parsedByKey[key]?.isBatch !== true);
+	const unit = mode === "anime" ? "anime" : "manga";
 
 	// Functions
 	function statusText(): string | null {
@@ -116,28 +289,77 @@ export default function SearchResults(props: SearchResultsProps): ReactNode {
 		}
 	}
 
-	if (phase === "idle") {
-		return <p className="py-10 text-center text-[14px] text-muted-foreground">{t("search.empty.query")}</p>;
+	function turn(kind: GroupKind, next: number): void {
+		setPages({ ...page, [kind]: next });
+		setExpandedKey(null);
 	}
 
+	function renderRow({ hit, key }: KeyedHit): ReactNode {
+		return (
+			<SearchResultRow
+				key={key}
+				hit={hit}
+				mode={mode}
+				terms={terms}
+				sourceNames={sourceNames}
+				expanded={expandedKey === key}
+				parsed={parsedByKey[key] ?? null}
+				getPhase={getPhases[key] ?? "idle"}
+				getError={getErrors[key] ?? null}
+				inLibrary={hitInLibrary(hit, parsedByKey[key], libraryKeys)}
+				onToggle={(): void => setExpandedKey((prev) => (prev === key ? null : key))}
+				onGet={(): void => onGet(hit, key)}
+			/>
+		);
+	}
+
+	if (phase === "idle") return null;
+
 	return (
-		<div className="flex flex-col gap-3">
+		<div className="flex flex-col">
 			<p role="status" className={phase === "error" ? "text-[13px] text-destructive" : "text-[13px] text-muted-foreground"}>
 				{statusText()}
 			</p>
 			{phase === "done" && keyed.length === 0 ? (
-				<p className="py-8 text-center text-[14px] text-muted-foreground">{t("search.empty.results")}</p>
+				<m.div
+					initial={reduced ? false : { opacity: 0, y: 8 }}
+					animate={{ opacity: 1, y: 0 }}
+					transition={{ duration: 0.35, ease: MOTION_EASE_SMOOTH }}
+					className="pt-6"
+				>
+					{empty}
+				</m.div>
 			) : (
-				<SearchResultsList
-					key={resultsIdentity}
-					mode={mode}
-					sorted={sorted}
-					parsedByKey={parsedByKey}
-					libraryKeys={libraryKeys}
-					getPhases={getPhases}
-					sourceNames={sourceNames}
-					onGet={onGet}
-				/>
+				<>
+					{batches.length > 0 && (
+						<Unfold key="batches">
+							<ReleaseGroup
+								kind="batches"
+								title={t(`search.group.whole.${unit}`)}
+								mark="一括"
+								caption={t("search.group.batches", { count: batches.length })}
+								rows={batches}
+								page={page.batches}
+								onPage={(next): void => turn("batches", next)}
+								renderRow={renderRow}
+							/>
+						</Unfold>
+					)}
+					{singles.length > 0 && (
+						<Unfold key="singles">
+							<ReleaseGroup
+								kind="singles"
+								title={t(`search.group.single.${unit}`)}
+								mark={mode === "anime" ? "話" : "章"}
+								caption={t(`search.group.order.${sort}`)}
+								rows={singles}
+								page={page.singles}
+								onPage={(next): void => turn("singles", next)}
+								renderRow={renderRow}
+							/>
+						</Unfold>
+					)}
+				</>
 			)}
 		</div>
 	);

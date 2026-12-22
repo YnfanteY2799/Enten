@@ -1,5 +1,5 @@
-import { DEMO_HITS, pushRecentSearch, readRecentSearches, type SearchPhase } from "./index.ts";
-import { searchCancel, searchQuery, type SearchFilters, type SearchHit, type SearchResultsEvent } from "@/api/Search/index.ts";
+import { clearRecentSearches, DEMO_HITS, pushRecentSearch, readRecentSearches, removeRecentSearch, type SearchPhase } from "./index.ts";
+import { searchCancel, searchQuery, type SearchFilters, type SearchHit, type SearchResultsEvent, type SourceAnswer } from "@/api/Search/index.ts";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -15,8 +15,16 @@ export type SearchRun = {
 	items: Array<SearchHit>;
 	/** Past queries of this mode, newest first. */
 	recent: Array<string>;
+	/** How each asked source is doing in the current search. Empty before the first search. */
+	answers: Array<SourceAnswer>;
+	/** `performance.now()` when the current search started. `null` before the first one. */
+	startedAt: number | null;
 	setError: (message: string) => void;
 	run: (query: string, filters: SearchFilters) => Promise<void>;
+	/** Stops the current search and goes back to before the first one. */
+	reset: () => void;
+	forgetRecent: (query: string) => void;
+	clearRecent: () => void;
 };
 
 /**
@@ -39,6 +47,8 @@ export default function useSearchRun(mode: Mode): SearchRun {
 	const [error, setError] = useState<string | null>(null);
 	const [items, setItems] = useState<Array<SearchHit>>([]);
 	const [recent, setRecent] = useState<Array<string>>([]);
+	const [answers, setAnswers] = useState<Array<SourceAnswer>>([]);
+	const [startedAt, setStartedAt] = useState<number | null>(null);
 
 	// Hooks
 	const t = useT();
@@ -47,7 +57,9 @@ export default function useSearchRun(mode: Mode): SearchRun {
 	useTauriEvent<SearchResultsEvent>("enten:search-results", (payload) => {
 		if (payload.handle !== handleRef.current) return;
 		setItems(payload.items);
-		setPhase(payload.status);
+		setAnswers(payload.sources ?? []);
+		// The opening event only names who is asked: the page stays on "Asking sources" until a row arrives.
+		setPhase(payload.status === "partial" && payload.items.length === 0 ? "searching" : payload.status);
 		if (payload.status === "done") setError(null);
 		if (payload.status === "error") setError(payload.errors?.[0]?.message ?? t("search.status.error"));
 	});
@@ -78,7 +90,9 @@ export default function useSearchRun(mode: Mode): SearchRun {
 
 		setPhase("searching");
 		setItems([]);
+		setAnswers([]);
 		setError(null);
+		setStartedAt(performance.now());
 
 		if (!isTauriRuntime()) {
 			showDemo();
@@ -95,6 +109,16 @@ export default function useSearchRun(mode: Mode): SearchRun {
 		}
 	}
 
+	function reset(): void {
+		void cancelPrevious();
+		handleRef.current = null;
+		setPhase("idle");
+		setItems([]);
+		setAnswers([]);
+		setError(null);
+		setStartedAt(null);
+	}
+
 	// Effects
 	useEffect(() => {
 		setRecent(readRecentSearches(mode));
@@ -107,5 +131,17 @@ export default function useSearchRun(mode: Mode): SearchRun {
 		};
 	}, []);
 
-	return { phase, error, items, recent, run, setError };
+	return {
+		phase,
+		error,
+		items,
+		recent,
+		answers,
+		startedAt,
+		run,
+		reset,
+		setError,
+		forgetRecent: (query): void => setRecent(removeRecentSearch(mode, query)),
+		clearRecent: (): void => setRecent(clearRecentSearches(mode)),
+	};
 }

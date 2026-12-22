@@ -1,58 +1,106 @@
-import { batchesFromKind, filtersFromParams, kindFromBatches, parseSort, parseSourceFilter, writeFiltersToParams, type SearchSort } from "./utils/index.ts";
+import { filtersFromParams, parseSort, parseSourceFilter, summarizeReleases, writeFiltersToParams, type SearchSort } from "./utils/index.ts";
+import { savedSearchesAdd, savedSearchesOptions, savedSearchesRemove, seriesMatchOptions, type SavedSearch } from "@/api/Search/index.ts";
 import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import GetConfirmDialog from "@/components/ui/safety/GetConfirmDialog.tsx";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
+import { sourcesHealthOptions, sourcesListOptions } from "@/api/Sources/index.ts";
 import SearchEmptySources from "./parts/SearchEmptySources.tsx";
-import { sourcesListOptions } from "@/api/Sources/index.ts";
+import SeriesMatchBanner from "./parts/SeriesMatchBanner.tsx";
 import PageHeader from "@/components/ui/Shell/PageHeader.tsx";
-import SearchSourceChips from "./parts/SearchSourceChips.tsx";
-import SearchFiltersBar from "./parts/SearchFiltersBar.tsx";
+import { isTauriRuntime } from "@/utils/functions/helpers.ts";
+import useParsedTitles from "./utils/useParsedTitles.ts";
+import SavedSearches from "./parts/SavedSearches.tsx";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
+import SourceAnswers from "./parts/SourceAnswers.tsx";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import SearchKindTabs from "./parts/SearchKindTabs.tsx";
+import NothingFound from "./parts/NothingFound.tsx";
 import useLibraryKeys from "./utils/useLibraryKeys.ts";
 import SearchResults from "./parts/SearchResults.tsx";
+import OtherWaysIn from "./parts/OtherWaysIn.tsx";
+import PlanToWatch from "./parts/PlanToWatch.tsx";
 import useSearchGet from "./utils/useSearchGet.ts";
 import useSearchRun from "./utils/useSearchRun.ts";
-import { useQuery } from "@tanstack/react-query";
 import SearchHero from "./parts/SearchHero.tsx";
 
 import type { SearchFilters } from "@/api/Search/index.ts";
+import type { Mode } from "@/types/common.ts";
+
+const EMPTY_FILTERS: SearchFilters = {};
+
+/** Filters that differ from the defaults, for *Reset (n)* (D-76). */
+function countActive(filters: SearchFilters, sort: SearchSort, sources: ReadonlyArray<string>): number {
+	return [
+		Boolean(filters.resolution),
+		Boolean(filters.group?.trim()),
+		filters.trustedOnly === true,
+		(filters.minSeeders ?? 0) > 0,
+		filters.batches === true || filters.batches === false,
+		Boolean(filters.audio),
+		Boolean(filters.subs),
+		sort !== "seeders",
+		sources.length > 0,
+	].filter(Boolean).length;
+}
+
+type SearchScreenProps = { mode: Mode; onModeChange: (mode: Mode) => void };
 
 /**
- * Search: fan out to enabled sources, stream merged rows, Get → Safety → Downloads.
- *
- * @example
- * ```tsx
- * <Route path="/Search" element={<SearchPage />} />
- * ```
+ * Search in its two states (RC-20, F176). Open: the hero, then other ways in and saved searches. Searching: the hero as a living bar,
+ * the series match, the grouped releases, and Plan to Watch with the chart of how each source answered beside them.
  */
-export default function SearchPage(): ReactNode {
+function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 	// Hooks — searchParams before state so URL can seed the first paint.
 	const t = useT();
-	const { mode } = useLayout();
+	const client = useQueryClient();
+	const reduced = Boolean(useReducedMotion());
 	const search = useSearchRun(mode);
 	const libraryKeys = useLibraryKeys(mode);
-	const get = useSearchGet(mode, search.setError);
+	const get = useSearchGet(mode);
 	const [searchParams, patchParams] = useUrlParams();
 	const { data: sources = [], isLoading: sourcesLoading } = useQuery(sourcesListOptions(mode));
+	const { data: health = [] } = useQuery(sourcesHealthOptions(mode));
 	useAmbientFocus(null, "calm");
 
 	// State
 	const [query, setQuery] = useState<string>(() => searchParams.get("q")?.trim() ?? "");
 	const [sort, setSort] = useState<SearchSort>(() => parseSort(searchParams.get("sort")));
 	const [filters, setFilters] = useState<SearchFilters>(() => filtersFromParams(searchParams));
-	const [filtersOpen, setFiltersOpen] = useState<boolean>(false);
 	const [sourceFilter, setSourceFilter] = useState<Array<string>>(() => parseSourceFilter(searchParams.get("src")));
 
 	// Constants
 	const { phase } = search;
 	const hasSources = sources.length > 0;
+	const searching = phase !== "idle";
+	const searchedQuery = searching ? (searchParams.get("q")?.trim() ?? "") : "";
+	const desktop = isTauriRuntime();
+	const activeFilters = countActive(filters, sort, sourceFilter);
+	const savedOptions = savedSearchesOptions(mode);
 
 	// Memoized Constants
 	const sourceNames = useMemo<Record<string, string>>(() => Object.fromEntries(sources.map((source) => [source.id, source.name])), [sources]);
+	// A link from the other mode can carry its source ids: they hide nothing here.
+	const shownSources = useMemo(() => sourceFilter.filter((id) => id in sourceNames), [sourceFilter, sourceNames]);
+	const parsedByKey = useParsedTitles(search.items, mode);
+	const releases = useMemo(() => summarizeReleases(search.items, parsedByKey, shownSources), [search.items, parsedByKey, shownSources]);
+
+	// Queries
+	const { data: match = null } = useQuery({ ...seriesMatchOptions(mode, searchedQuery), enabled: desktop && searchedQuery !== "" });
+	const { data: saved = [] } = useQuery({ ...savedOptions, enabled: desktop });
+	const savedEntry = saved.find((entry) => entry.query === searchedQuery) ?? null;
+
+	// Mutations
+	const saveToggle = useMutation({
+		mutationFn: () =>
+			savedEntry
+				? savedSearchesRemove(mode, savedEntry.id)
+				: savedSearchesAdd(mode, searchedQuery, { ...filters, sort, sources: shownSources.length > 0 ? shownSources : undefined }),
+		onSuccess: (next) => client.setQueryData(savedOptions.queryKey, next),
+	});
 
 	// Memoized Functions
 	const autoRunFromUrl = useEffectEvent((): void => {
@@ -78,10 +126,10 @@ export default function SearchPage(): ReactNode {
 		});
 	}
 
-	function runSearch(text: string, nextFilters: SearchFilters): void {
+	function runSearch(text: string, nextFilters: SearchFilters, nextSort: SearchSort = sort, nextSources: ReadonlyArray<string> = sourceFilter): void {
 		const q = text.trim();
 		if (!q || !hasSources) return;
-		syncUrl(q, nextFilters, sort, sourceFilter);
+		syncUrl(q, nextFilters, nextSort, nextSources);
 		get.reset();
 		void search.run(q, nextFilters);
 	}
@@ -89,7 +137,7 @@ export default function SearchPage(): ReactNode {
 	function changeFilters(next: SearchFilters): void {
 		setFilters(next);
 		syncUrl(query.trim(), next, sort, sourceFilter);
-		if (phase !== "idle") runSearch(query, next);
+		if (searching) runSearch(query, next);
 	}
 
 	function changeSort(next: SearchSort): void {
@@ -102,9 +150,41 @@ export default function SearchPage(): ReactNode {
 		syncUrl(query.trim(), filters, sort, next);
 	}
 
+	function resetFilters(): void {
+		setFilters(EMPTY_FILTERS);
+		setSort("seeders");
+		setSourceFilter([]);
+		if (searching) runSearch(query, EMPTY_FILTERS, "seeders", []);
+		else syncUrl(query.trim(), EMPTY_FILTERS, "seeders", []);
+	}
+
+	function clearQuery(): void {
+		setQuery("");
+		syncUrl("", filters, sort, sourceFilter);
+		get.reset();
+		search.reset();
+	}
+
 	function pickRecent(value: string): void {
 		setQuery(value);
 		runSearch(value, filters);
+	}
+
+	function runSaved(entry: SavedSearch): void {
+		const { sort: savedSort, sources: savedSources, ...savedFilters } = entry.filters;
+		const nextSort = parseSort(savedSort ?? null);
+		const nextSources = savedSources ?? [];
+		setQuery(entry.query);
+		setFilters(savedFilters);
+		setSort(nextSort);
+		setSourceFilter(nextSources);
+		runSearch(entry.query, savedFilters, nextSort, nextSources);
+	}
+
+	function lookInOtherMode(): void {
+		// Source ids belong to one mode; the query and the filters carry over.
+		patchParams((params) => params.delete("src"));
+		onModeChange(mode === "anime" ? "manga" : "anime");
 	}
 
 	return (
@@ -114,51 +194,98 @@ export default function SearchPage(): ReactNode {
 			</PageShell.Item>
 			<PageShell.Item>
 				<SearchHero
+					mode={mode}
 					query={query}
 					busy={phase === "searching" || phase === "partial"}
 					disabled={!hasSources && !sourcesLoading}
+					compact={searching}
+					sources={sources}
+					health={health}
+					filters={filters}
+					sort={sort}
+					sourceFilter={sourceFilter}
 					recent={search.recent}
+					answers={search.answers}
+					startedAt={search.startedAt}
+					items={search.items}
+					activeFilters={activeFilters}
+					save={
+						desktop && searchedQuery !== "" ? { saved: savedEntry !== null, busy: saveToggle.isPending, onToggle: (): void => saveToggle.mutate() } : undefined
+					}
 					onQueryChange={setQuery}
 					onSubmit={(): void => runSearch(query, filters)}
+					onClear={clearQuery}
+					onFiltersChange={changeFilters}
+					onResetFilters={resetFilters}
+					onSortChange={changeSort}
+					onSourcesChange={changeSourceFilter}
 					onRecentPick={pickRecent}
+					onRecentForget={search.forgetRecent}
+					onRecentClear={search.clearRecent}
 				/>
 			</PageShell.Item>
 			<PageShell.Item>
 				{!sourcesLoading && !hasSources ? (
 					<SearchEmptySources />
-				) : (
-					<div className="flex flex-col gap-5">
-						<div className="flex flex-col gap-3">
-							<div className="flex flex-wrap items-center gap-3">
-								<SearchKindTabs
-									kind={kindFromBatches(filters.batches)}
-									onChange={(next): void => changeFilters({ ...filters, batches: batchesFromKind(next) })}
-								/>
-								<SearchSourceChips sources={sources} selected={sourceFilter} onChange={changeSourceFilter} />
-							</div>
-							<SearchFiltersBar
-								filters={filters}
+				) : searching ? (
+					// What arrives above the results unfolds (the banner, a group), so nothing below it jumps. The list itself grows
+					// freely: easing the whole height clipped the rows as they streamed in.
+					<div className="flex flex-col">
+						<AnimatePresence initial={false}>
+							{match !== null && (
+								<m.div
+									key={`${mode}:${searchedQuery}`}
+									initial={reduced ? false : { height: 0, opacity: 0 }}
+									animate={{ height: "auto", opacity: 1 }}
+									exit={{ height: 0, opacity: 0, transition: { duration: reduced ? 0 : 0.25 } }}
+									transition={{ duration: 0.45, ease: MOTION_EASE_SMOOTH }}
+									className="overflow-clip [overflow-clip-margin:16px]"
+								>
+									<div className="pb-8">
+										<SeriesMatchBanner mode={mode} query={searchedQuery} match={match} releases={releases} settling={phase !== "done" && phase !== "error"} />
+									</div>
+								</m.div>
+							)}
+						</AnimatePresence>
+						<div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_25rem]">
+							<SearchResults
+								key={search.startedAt ?? 0}
+								query={searchedQuery}
+								mode={mode}
+								phase={phase}
+								items={search.items}
 								sort={sort}
-								open={filtersOpen}
-								onOpenChange={setFiltersOpen}
-								onChange={changeFilters}
-								onSortChange={changeSort}
+								sourceFilter={shownSources}
+								sourceNames={sourceNames}
+								libraryKeys={libraryKeys}
+								parsedByKey={parsedByKey}
+								// ponytail: library_list is M08 — torrent names stand in for "already on disk" until then.
+								libraryFirst
+								error={search.error}
+								getPhases={get.phases}
+								getErrors={get.errors}
+								onGet={(hit, key): void => void get.start(hit, key)}
+								empty={
+									<NothingFound
+										mode={mode}
+										query={searchedQuery}
+										filtered={activeFilters > 0}
+										onLookInOther={lookInOtherMode}
+										onResetFilters={resetFilters}
+										onClear={clearQuery}
+									/>
+								}
 							/>
+							<aside className="flex flex-col gap-4 lg:sticky lg:top-6">
+								<PlanToWatch mode={mode} variant="panel" />
+								<SourceAnswers sources={sources} health={health} answers={search.answers} startedAt={search.startedAt} items={search.items} compact />
+							</aside>
 						</div>
-						<SearchResults
-							mode={mode}
-							phase={phase}
-							items={search.items}
-							sort={sort}
-							sourceFilter={sourceFilter}
-							sourceNames={sourceNames}
-							libraryKeys={libraryKeys}
-							// ponytail: library_list is M08 — torrent names stand in for "already on disk" until then.
-							libraryFirst
-							error={search.error}
-							getPhases={get.phases}
-							onGet={(hit, key): void => void get.start(hit, key)}
-						/>
+					</div>
+				) : (
+					<div className="flex max-w-[52rem] flex-col gap-10">
+						<OtherWaysIn />
+						<SavedSearches mode={mode} onRun={runSaved} />
 					</div>
 				)}
 			</PageShell.Item>
@@ -175,4 +302,22 @@ export default function SearchPage(): ReactNode {
 			/>
 		</PageShell>
 	);
+}
+
+/**
+ * Search: fan out to enabled sources, stream merged rows, match the series, Get → Safety → Downloads.
+ *
+ * Why the remount on a mode switch: anime and manga never share a search, its sources or its answers (D-01). A fresh screen per mode
+ * keeps the query in the URL and runs it again against the other mode's sources.
+ *
+ * @example
+ * ```tsx
+ * <Route path="/Search" element={<SearchPage />} />
+ * ```
+ */
+export default function SearchPage(): ReactNode {
+	// Hooks
+	const { mode, setMode } = useLayout();
+
+	return <SearchScreen key={mode} mode={mode} onModeChange={setMode} />;
 }

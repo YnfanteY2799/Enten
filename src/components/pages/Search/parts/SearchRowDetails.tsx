@@ -70,8 +70,8 @@ export default function SearchRowDetails({ hit, mode, parsed, sourceList }: Sear
 	const t = useT();
 
 	return (
-		<div className="pb-4 pl-6">
-			<div className="rounded-2xl border border-border/60 bg-muted/20 px-4 py-3.5">
+		<div className="pt-1 pb-4 pl-[3.25rem] max-sm:pl-0">
+			<div className="rounded-2xl border border-border/60 bg-card/60 px-4 py-3.5">
 				<dl className="grid gap-2 text-[12.5px] sm:grid-cols-[7rem_1fr]">
 					<dt className="text-muted-foreground">{t("search.row.raw")}</dt>
 					<dd className="font-mono text-[12px] break-all text-foreground/90">{hit.title}</dd>
