@@ -1422,6 +1422,8 @@
 	"search.plan.title.read": "Your Plan to Read",
 	"search.plan.empty": "Nothing is waiting yet.",
 	"search.plan.browse": "Browse by genre",
+	"search.plan.refresh": "Refresh",
+	"search.plan.refreshing": "Refreshing…",
 	"search.plan.loading.watch": "Loading your Plan to Watch",
 	"search.plan.loading.read": "Loading your Plan to Read",
 	"search.plan.emptyHint.watch": "Series you plan to watch line up here, in your order.",

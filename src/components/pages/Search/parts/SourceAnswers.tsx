@@ -4,11 +4,11 @@ import { ArrowsClockwiseIcon, PulseIcon } from "@phosphor-icons/react";
 import { SOURCE_TYPE_LABEL, type SourceTone } from "@/components/pages/Sources/utils/index.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { sourceMonogram } from "../utils/index.ts";
-import { cn } from "@/utils/functions/helpers.ts";
 import AnswerStats from "./AnswerStats.tsx";
 import AnswerLane from "./AnswerLane.tsx";
 import SideCard from "./SideCard.tsx";
 import AnswerWash from "./AnswerWash.tsx";
+import CardAction from "./CardAction.tsx";
 
 import type { AnswerLaneData } from "../utils/useSourceAnswers.ts";
 import type { ReactNode } from "react";
@@ -78,22 +78,14 @@ export default function SourceAnswers({ view }: SourceAnswersProps): ReactNode {
 			backdrop={<AnswerWash live={asking} />}
 			collapsible
 			action={
-				shownLanes.length > 1 && (
-					<button
-						type="button"
-						aria-disabled={!canTest}
-						onClick={(): void => {
-							if (canTest) view.test(shownLanes.map((lane) => lane.id));
-						}}
-						className={cn(
-							"mt-0.5 inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-foreground/8 px-3 text-[12.5px] font-medium transition-colors",
-							canTest ? "text-foreground hover:bg-foreground/15" : "cursor-default text-muted-foreground",
-						)}
-					>
-						<ArrowsClockwiseIcon aria-hidden weight="bold" className={cn("size-3.5", testing && "motion-safe:animate-spin")} />
-						{t(testing ? "search.answers.testing" : "search.answers.testAll")}
-					</button>
-				)
+				// Always there, one source or many: it is the card's one way to ask every source again.
+				<CardAction
+					icon={ArrowsClockwiseIcon}
+					label={t(testing ? "search.answers.testing" : "search.answers.testAll")}
+					busy={testing}
+					disabled={!canTest}
+					onClick={(): void => view.test(shownLanes.map((lane) => lane.id))}
+				/>
 			}
 		>
 			<div className="pt-4">

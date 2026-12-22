@@ -15,9 +15,11 @@ type SideCardProps = {
 	mark?: string;
 	/** Drawn behind the card's top, under everything else (a dithered wash). Decorative. */
 	backdrop?: ReactNode;
+	/** Drawn over the card's edge in place of its border (`DitherFrame`). Decorative. */
+	frame?: ReactNode;
 	/** Only a card that holds something folds: an empty one has nothing to put away, so its title is plain text. */
 	collapsible: boolean;
-	/** Beside the title, outside the fold toggle (Test all). Hidden while folded. */
+	/** Beside the title, before the fold toggle (`CardAction`: Test all, Refresh). Hidden while folded. */
 	action?: ReactNode;
 	children: ReactNode;
 };
@@ -47,8 +49,8 @@ function writeFolded(id: string, folded: boolean): void {
  *
  * The fold toggle is a caret at the end of the title row, where the eye ends the row. The title folds too on a click,
  * as the bigger target; the caret is the one control a keyboard or a screen reader meets, named after the card.
- * The action sits between the title and the caret when the card is wide; in the side column (about 22rem) it goes under the title, which
- * then keeps the row: "Cómo responden tus fuentes" and *Probar todas* together broke the title over three lines.
+ * The action sits between the title and the caret, round and icon-only in the side column (`CardAction`): with its words there,
+ * "Cómo responden tus fuentes" and *Probar todas* together broke the title over three lines.
  * Trap: the fold is the hero's (`Fold`), height and opacity only, so the dither lanes inside are never scaled.
  *
  * @example
@@ -58,7 +60,7 @@ function writeFolded(id: string, folded: boolean): void {
  * </SideCard>
  * ```
  */
-export default function SideCard({ id, title, icon, mark, backdrop, collapsible, action, children }: SideCardProps): ReactNode {
+export default function SideCard({ id, title, icon, mark, backdrop, frame, collapsible, action, children }: SideCardProps): ReactNode {
 	// State
 	const [folded, setFolded] = useState<boolean>(() => readFolded(id));
 
@@ -79,26 +81,23 @@ export default function SideCard({ id, title, icon, mark, backdrop, collapsible,
 	return (
 		<section
 			aria-label={title}
-			className="@container relative isolate overflow-hidden rounded-[22px] border border-border/50 bg-card/75 px-5 py-5 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:bg-card/65"
+			className={cn(
+				"@container relative isolate overflow-hidden rounded-[22px] border bg-card/75 px-5 py-5 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:bg-card/65",
+				frame ? "border-transparent" : "border-border/50",
+			)}
 		>
 			{backdrop && <div className="pointer-events-none absolute inset-x-0 top-0 -z-10">{backdrop}</div>}
-			<div
-				className={cn(
-					"grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 [grid-template-areas:'title_caret']",
-					open &&
-						action !== undefined &&
-						"gap-y-2.5 [grid-template-areas:'title_caret'_'action_action'] @min-[30rem]:grid-cols-[minmax(0,1fr)_auto_auto] @min-[30rem]:gap-x-3 @min-[30rem]:[grid-template-areas:'title_action_caret']",
-				)}
-			>
+			<div className="flex items-center gap-2">
 				<SectionTitle
 					icon={icon}
 					mark={mark}
+					size="sm"
 					onClick={collapsible ? toggle : undefined}
-					className={cn("[grid-area:title]", collapsible && "cursor-pointer select-none")}
+					className={cn("flex-1", collapsible && "cursor-pointer select-none")}
 				>
 					{title}
 				</SectionTitle>
-				{open && action !== undefined && <div className="flex pl-12 [grid-area:action] @min-[30rem]:pl-0">{action}</div>}
+				{open && action}
 				{collapsible && (
 					<button
 						type="button"
@@ -106,7 +105,7 @@ export default function SideCard({ id, title, icon, mark, backdrop, collapsible,
 						aria-expanded={open}
 						aria-controls={open ? bodyId : undefined}
 						onClick={toggle}
-						className="-mr-1.5 grid size-7 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors [grid-area:caret] hover:bg-foreground/8 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+						className="-mr-1.5 grid size-7 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/8 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
 					>
 						<CaretDownIcon aria-hidden weight="bold" className={cn("size-4 transition-transform duration-300", open && "rotate-180")} />
 					</button>
@@ -115,6 +114,7 @@ export default function SideCard({ id, title, icon, mark, backdrop, collapsible,
 			<Fold open={open}>
 				<div id={bodyId}>{children}</div>
 			</Fold>
+			{frame}
 		</section>
 	);
 }
