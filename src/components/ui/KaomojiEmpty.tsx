@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import useKaomoji from "@/utils/hooks/useKaomoji.ts";
 import { m, useReducedMotion } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
 
@@ -11,16 +12,10 @@ type KaomojiEmptyProps = {
 	hint?: string;
 	/** At most one button or link. */
 	action?: ReactNode;
+	/** A small card's version: left-aligned, with less room around it. */
+	compact?: boolean;
 	className?: string;
 };
-
-const lastFaces = new Map<string, string>();
-
-/** A random face that is not the one shown last time. */
-function pickFace(faces: ReadonlyArray<string>, last: string | undefined): string {
-	const fresh = faces.filter((face) => face !== last);
-	return fresh[Math.floor(Math.random() * fresh.length)] ?? faces[0] ?? "";
-}
 
 /**
  * Empty state with a kaomoji (F117): a face, one line, one hint and at most one action. The face is new on every visit.
@@ -33,17 +28,10 @@ function pickFace(faces: ReadonlyArray<string>, last: string | undefined): strin
  * <KaomojiEmpty key={tab} kind={`downloads-${tab}`} faces={["(・・ )?", "(T_T)"]} line="Nothing finished yet." hint="Episodes land here." />
  * ```
  */
-export default function KaomojiEmpty({ kind, faces, line, hint, action, className }: KaomojiEmptyProps): ReactNode {
-	// State
-	const [face] = useState<string>(() => pickFace(faces, lastFaces.get(kind)));
-
+export default function KaomojiEmpty({ kind, faces, line, hint, action, compact, className }: KaomojiEmptyProps): ReactNode {
 	// Hooks
+	const face = useKaomoji(kind, faces);
 	const reduce = Boolean(useReducedMotion());
-
-	// Effects
-	useEffect(() => {
-		lastFaces.set(kind, face);
-	}, [kind, face]);
 
 	return (
 		<m.div
@@ -51,7 +39,7 @@ export default function KaomojiEmpty({ kind, faces, line, hint, action, classNam
 			animate={{ opacity: 1, y: 0 }}
 			transition={{ duration: 0.28, ease: "easeOut" }}
 			initial={reduce ? { opacity: 0 } : { opacity: 0, y: 8 }}
-			className={cn("flex flex-col items-center gap-5 px-6 py-14 text-center", className)}
+			className={cn(compact ? "flex flex-col items-start gap-3 pt-3 text-left" : "flex flex-col items-center gap-5 px-6 py-14 text-center", className)}
 		>
 			<m.span
 				data-kaomoji
@@ -59,16 +47,16 @@ export default function KaomojiEmpty({ kind, faces, line, hint, action, classNam
 				animate={{ scale: 1 }}
 				initial={reduce ? false : { scale: 0.9 }}
 				transition={{ type: "spring", stiffness: 320, damping: 18 }}
-				className="font-mono text-[34px] leading-none whitespace-nowrap text-muted-foreground select-none"
+				className={cn("font-mono leading-none whitespace-nowrap text-muted-foreground select-none", compact ? "text-[28px]" : "text-[34px]")}
 			>
 				{face}
 			</m.span>
-			<div role="status" className="flex flex-col items-center gap-1.5">
+			<div role="status" className={cn("flex flex-col gap-1.5", compact ? "items-start" : "items-center")}>
 				<p data-empty-line className="text-[15px] font-medium text-foreground">
 					{line}
 				</p>
 				{hint && <p className="max-w-[44ch] text-[13.5px] text-pretty text-muted-foreground">{hint}</p>}
-				{action && <div className="mt-3">{action}</div>}
+				{action && <div className={compact ? "mt-1.5" : "mt-3"}>{action}</div>}
 			</div>
 		</m.div>
 	);
