@@ -1,9 +1,10 @@
 import { seriesByGenreOptions, type GenreShelf, type SeriesCard } from "@/api/Search/index.ts";
+import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
+import { AnimatePresence, m, useReducedMotion, type Variants } from "motion/react";
 import { cn, isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useQuery } from "@tanstack/react-query";
-import { useId, useState, type ReactNode } from "react";
-import Fold from "./Fold.tsx";
 
 import type { Mode } from "@/types/common.ts";
 
@@ -13,72 +14,104 @@ type WanderByGenreProps = {
 	onPick: (query: string) => void;
 };
 
-/** Behind a tile with no art: the series' own colour, else a quiet ink. */
-const FALLBACK_TINT = "#6b5a4e";
+/** One kanji per genre, in the way the sidebar marks its pages. */
+const GENRE_MARK: Readonly<Record<string, string>> = {
+	Fantasy: "幻",
+	Drama: "劇",
+	Action: "闘",
+	Supernatural: "怪",
+	Mystery: "謎",
+	Romance: "恋",
+	"Sci-Fi": "機",
+	Comedy: "笑",
+};
+
+/** The genre last looked at, per mode, for this session: coming back to Search shows the same shelf. */
+const lastGenre = new Map<Mode, string>();
+
+/** The shelf's covers come in one after another; the old ones only fade. */
+const SHELF_VARIANTS: Variants = {
+	hidden: { opacity: 0 },
+	shown: { opacity: 1, transition: { duration: 0.2, staggerChildren: 0.045 } },
+	gone: { opacity: 0, transition: { duration: 0.14 } },
+};
+
+const COVER_VARIANTS: Variants = {
+	hidden: { opacity: 0, y: 12 },
+	shown: { opacity: 1, y: 0, transition: { duration: 0.4, ease: MOTION_EASE_SMOOTH } },
+};
 
 /** The name a torrent most likely carries: release groups name series in romaji. */
 function searchName(series: SeriesCard): string {
 	return series.titleRomaji ?? series.title;
 }
 
-/** The art behind a tile: the most popular series with a banner, else the first cover. */
-function tileArt(shelf: GenreShelf): { image: string | null; tint: string } {
-	const withBanner = shelf.series.find((series) => series.banner !== null);
-	const lead = withBanner ?? shelf.series[0];
-	return { image: withBanner?.banner ?? lead?.cover ?? null, tint: lead?.coverColor ?? FALLBACK_TINT };
+/** The panel's light: two soft pools in the colours of the shelf's own covers, so each genre reads differently. */
+function shelfLight(shelf: GenreShelf): string | undefined {
+	const colors = shelf.series.map((series) => series.coverColor).filter((color): color is string => color !== null);
+	const first = colors[0];
+	if (first === undefined) return undefined;
+	const second = colors[2] ?? colors[1] ?? first;
+	return [
+		`radial-gradient(80% 70% at 100% 0%, color-mix(in srgb, ${first} 24%, transparent), transparent 70%)`,
+		`radial-gradient(70% 60% at 0% 100%, color-mix(in srgb, ${second} 16%, transparent), transparent 70%)`,
+	].join(", ");
 }
 
-function GenreTile({ shelf, open, panelId, onToggle }: { shelf: GenreShelf; open: boolean; panelId: string; onToggle: () => void }): ReactNode {
+/** Warms the browser's cache with a shelf's covers, so switching to it shows them at once. */
+function preload(shelf: GenreShelf): void {
+	for (const series of shelf.series) {
+		if (series.cover === null) continue;
+		const image = new Image();
+		image.src = series.cover;
+	}
+}
+
+function Cover({ series, onPick }: { series: SeriesCard; onPick: (query: string) => void }): ReactNode {
 	// Hooks
 	const t = useT();
 
-	// Constants
-	const { image, tint } = tileArt(shelf);
-
 	return (
-		<button
-			type="button"
-			aria-expanded={open}
-			aria-controls={open ? panelId : undefined}
-			onClick={onToggle}
-			style={{ backgroundColor: tint }}
-			className={cn(
-				"group/tile relative isolate h-[88px] overflow-hidden rounded-[22px] text-left transition-[box-shadow,transform] duration-300",
-				"focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none",
-				"motion-safe:hover:-translate-y-0.5",
-				open && "ring-2 ring-primary ring-offset-2 ring-offset-background",
-			)}
-		>
-			{image !== null && (
-				<img
-					src={image}
-					alt=""
-					loading="lazy"
-					decoding="async"
-					className="absolute inset-y-0 right-0 -z-10 h-full w-3/4 object-cover object-[60%_30%] transition-transform duration-500 motion-safe:group-hover/tile:scale-105"
-				/>
-			)}
-			{/* The genre's colour runs from the left over the art, so the name always sits on a solid ground. */}
-			<span
-				aria-hidden
-				className="absolute inset-0 -z-10"
-				style={{ background: `linear-gradient(90deg, ${tint} 30%, color-mix(in srgb, ${tint} 55%, transparent) 62%, transparent 100%)` }}
-			/>
-			<span aria-hidden className="absolute inset-0 -z-10 bg-black/25" />
-			<span className="absolute bottom-3.5 left-4 font-heading text-[21px] font-bold text-white [text-shadow:0_1px_8px_rgb(0_0_0/0.45)]">
-				{t(`search.genre.${shelf.genre}`)}
-			</span>
-		</button>
+		<m.li variants={COVER_VARIANTS} className="min-w-0">
+			<button
+				type="button"
+				onClick={(): void => onPick(searchName(series))}
+				title={t("search.genre.find", { title: searchName(series) })}
+				className="group/cover flex w-full flex-col gap-2.5 rounded-xl text-left focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-4 focus-visible:ring-offset-card focus-visible:outline-none"
+			>
+				<span
+					className="block aspect-[2/3] w-full overflow-hidden rounded-xl bg-muted shadow-[0_10px_24px_-14px_rgb(0_0_0/0.55)] transition-transform duration-300 motion-safe:group-hover/cover:-translate-y-1"
+					style={series.coverColor ? { backgroundColor: series.coverColor } : undefined}
+				>
+					{series.cover !== null && (
+						<img
+							src={series.cover}
+							alt=""
+							loading="lazy"
+							decoding="async"
+							className="size-full object-cover transition-transform duration-500 motion-safe:group-hover/cover:scale-[1.04]"
+						/>
+					)}
+				</span>
+				<span className="flex min-h-[2lh] flex-col text-[13.5px] leading-snug">
+					<span className="line-clamp-2 text-foreground transition-colors group-hover/cover:text-primary">{series.title}</span>
+					{series.year !== null && <span className="text-[12px] text-muted-foreground tabular-nums">{series.year}</span>}
+				</span>
+			</button>
+		</m.li>
 	);
 }
 
 /**
- * *Wander by genre* on the open Search page (RC-11): eight genre tiles on their most popular series' art. Torrent sources cannot search
- * by genre (Nyaa matches words in release names), so a tile opens that genre's best-known series from AniList, and picking one searches
- * your sources for its name.
+ * *Wander by genre* on the open Search page (RC-11): the genres as an index on the left, the chosen one's most popular series on the right.
+ * Torrent sources cannot search by genre (Nyaa matches words in release names), so the shelf comes from AniList, and picking a cover
+ * searches your sources for its name.
  *
+ * Why an index and not tiles: the most popular series lead several genres at once, so tiles on their art all showed the same banner. A
+ * shelf is always open, so there is something to pick before any click, and it takes its light from its own covers.
  * Why the series are searched by romaji: release groups name them that way ("Sousou no Frieren"), so the words match more rows.
- * Hidden outside the desktop app and while AniList cannot be reached: there is nothing to offer without it.
+ * Keys: the genres are tabs; the arrow keys, Home and End move between them. Hidden outside the desktop app and while AniList cannot be
+ * reached: there is nothing to offer without it.
  *
  * @example
  * ```tsx
@@ -86,27 +119,52 @@ function GenreTile({ shelf, open, panelId, onToggle }: { shelf: GenreShelf; open
  * ```
  */
 export default function WanderByGenre({ mode, onPick }: WanderByGenreProps): ReactNode {
+	// Refs
+	const tabRefs = useRef(new Map<string, HTMLButtonElement>());
+
 	// State
-	const [openGenre, setOpenGenre] = useState<string | null>(null);
-	/** The last genre opened: its series stay in the panel while it folds shut. */
-	const [shownGenre, setShownGenre] = useState<string | null>(null);
+	const [picked, setPicked] = useState<string | null>(() => lastGenre.get(mode) ?? null);
 
 	// Hooks
 	const t = useT();
-	const panelId = useId();
+	const baseId = useId();
+	const reduced = Boolean(useReducedMotion());
 	const { data: shelves = [], isError } = useQuery({ ...seriesByGenreOptions(mode), enabled: isTauriRuntime() });
 
 	// Constants
-	const filled = shelves.filter((shelf) => shelf.series.length > 0);
-	const shown = filled.find((shelf) => shelf.genre === shownGenre) ?? null;
+	const filled = shelves.filter((entry) => entry.series.length > 0);
+	const shelf = filled.find((entry) => entry.genre === picked) ?? filled[0] ?? null;
+	const panelId = `${baseId}-panel`;
 
 	// Functions
-	function toggle(genre: string): void {
-		setOpenGenre((prev) => (prev === genre ? null : genre));
-		if (openGenre !== genre) setShownGenre(genre);
+	function tabId(genre: string): string {
+		return `${baseId}-tab-${genre}`;
 	}
 
-	if (!isTauriRuntime() || isError || filled.length === 0) return null;
+	function choose(genre: string): void {
+		lastGenre.set(mode, genre);
+		setPicked(genre);
+	}
+
+	function step(key: string, at: number): number | null {
+		if (key === "ArrowDown" || key === "ArrowRight") return (at + 1) % filled.length;
+		if (key === "ArrowUp" || key === "ArrowLeft") return (at - 1 + filled.length) % filled.length;
+		if (key === "Home") return 0;
+		if (key === "End") return filled.length - 1;
+		return null;
+	}
+
+	function onTabKey(event: KeyboardEvent<HTMLDivElement>): void {
+		if (shelf === null) return;
+		const next = step(event.key, filled.indexOf(shelf));
+		const genre = next === null ? undefined : filled[next]?.genre;
+		if (genre === undefined) return;
+		event.preventDefault();
+		choose(genre);
+		tabRefs.current.get(genre)?.focus();
+	}
+
+	if (!isTauriRuntime() || isError || shelf === null) return null;
 
 	return (
 		<section aria-labelledby="wander-by-genre" className="flex flex-col gap-3">
@@ -116,46 +174,102 @@ export default function WanderByGenre({ mode, onPick }: WanderByGenreProps): Rea
 					分野
 				</span>
 			</h2>
-			<div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-				{filled.map((shelf) => (
-					<GenreTile key={shelf.genre} shelf={shelf} panelId={panelId} open={shelf.genre === openGenre} onToggle={(): void => toggle(shelf.genre)} />
-				))}
-			</div>
-			<Fold open={openGenre !== null && shown !== null}>
-				{shown !== null && (
-					<div id={panelId} className="pt-2">
-						<p className="text-[14px] text-muted-foreground">{t("search.genre.lead", { genre: t(`search.genre.${shown.genre}`) })}</p>
-						<ul className="m-0 grid list-none grid-cols-3 gap-4 p-0 pt-3 sm:grid-cols-6">
-							{shown.series.map((series) => (
-								<li key={series.anilistId} className="min-w-0">
-									<button
-										type="button"
-										onClick={(): void => onPick(searchName(series))}
-										title={t("search.genre.find", { title: searchName(series) })}
-										className="group/cover flex w-full flex-col gap-2 rounded-xl text-left focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
-									>
+			<div className="@container">
+				<div className="grid gap-4 @min-[60rem]:grid-cols-[13.5rem_minmax(0,1fr)] @min-[60rem]:gap-6">
+					<div
+						role="tablist"
+						aria-labelledby="wander-by-genre"
+						onKeyDown={onTabKey}
+						className="flex flex-wrap gap-1 @min-[60rem]:flex-col @min-[60rem]:flex-nowrap @min-[60rem]:gap-0.5 @min-[60rem]:py-1"
+					>
+						{filled.map((entry) => {
+							const active = entry === shelf;
+							const mark = GENRE_MARK[entry.genre];
+							return (
+								<button
+									key={entry.genre}
+									ref={(node): void => {
+										if (node) tabRefs.current.set(entry.genre, node);
+										else tabRefs.current.delete(entry.genre);
+									}}
+									id={tabId(entry.genre)}
+									type="button"
+									role="tab"
+									aria-selected={active}
+									aria-controls={panelId}
+									tabIndex={active ? 0 : -1}
+									onClick={(): void => choose(entry.genre)}
+									onPointerEnter={(): void => preload(entry)}
+									className={cn(
+										"group/tab relative flex items-baseline justify-between gap-4 rounded-full px-4 py-1.5 text-left transition-colors",
+										"focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none @min-[60rem]:rounded-2xl",
+										active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+									)}
+								>
+									{/* One mark that glides to the genre picked. */}
+									{active && (
+										<m.span
+											aria-hidden
+											layoutId={`${baseId}-mark`}
+											transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 460, damping: 38 }}
+											className="absolute inset-0 rounded-[inherit] border border-border/60 bg-card shadow-[0_1px_2px_rgb(0_0_0/0.05)] dark:bg-card/80"
+										/>
+									)}
+									<span className="relative font-heading text-[17px] font-semibold @min-[60rem]:text-[19px]">{t(`search.genre.${entry.genre}`)}</span>
+									{mark !== undefined && (
 										<span
-											className="block aspect-[2/3] w-full overflow-hidden rounded-xl bg-muted shadow-[0_6px_18px_-10px_rgb(0_0_0/0.5)]"
-											style={series.coverColor ? { backgroundColor: series.coverColor } : undefined}
-										>
-											{series.cover !== null && (
-												<img
-													src={series.cover}
-													alt=""
-													loading="lazy"
-													decoding="async"
-													className="size-full object-cover transition-transform duration-500 motion-safe:group-hover/cover:scale-105"
-												/>
+											aria-hidden
+											className={cn(
+												"relative font-heading text-[13px] transition-colors @max-[60rem]:hidden",
+												active ? "text-primary" : "text-muted-foreground/50 group-hover/tab:text-primary/70",
 											)}
+										>
+											{mark}
 										</span>
-										<span className="line-clamp-2 text-[13px] leading-snug text-foreground group-hover/cover:text-primary">{series.title}</span>
-									</button>
-								</li>
-							))}
-						</ul>
+									)}
+								</button>
+							);
+						})}
 					</div>
-				)}
-			</Fold>
+					<div
+						id={panelId}
+						role="tabpanel"
+						aria-labelledby={tabId(shelf.genre)}
+						className="@container/shelf relative isolate flex flex-col overflow-hidden rounded-[24px] border border-border/60 bg-card/70 p-5 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:bg-card/55"
+					>
+						<AnimatePresence initial={false}>
+							<m.span
+								key={shelf.genre}
+								aria-hidden
+								initial={{ opacity: 0 }}
+								animate={{ opacity: 1 }}
+								exit={{ opacity: 0 }}
+								transition={{ duration: reduced ? 0 : 0.6, ease: MOTION_EASE_SMOOTH }}
+								className="pointer-events-none absolute inset-0 -z-10"
+								style={{ backgroundImage: shelfLight(shelf) }}
+							/>
+						</AnimatePresence>
+						<AnimatePresence mode="wait" initial={false}>
+							<m.ol
+								key={shelf.genre}
+								variants={SHELF_VARIANTS}
+								initial={reduced ? false : "hidden"}
+								animate="shown"
+								exit={reduced ? undefined : "gone"}
+								className="m-0 grid list-none grid-cols-3 gap-x-4 gap-y-5 p-0 @min-[40rem]/shelf:grid-cols-6"
+							>
+								{shelf.series.map((series) => (
+									<Cover key={series.anilistId} series={series} onPick={onPick} />
+								))}
+							</m.ol>
+						</AnimatePresence>
+						{/* Under the covers it is about, at the panel's foot. */}
+						<p className="mt-auto pt-5 text-[12.5px] text-muted-foreground">
+							{t(mode === "anime" ? "search.genre.caption.anime" : "search.genre.caption.manga")}
+						</p>
+					</div>
+				</div>
+			</div>
 		</section>
 	);
 }
