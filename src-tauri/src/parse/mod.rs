@@ -1,9 +1,11 @@
 //! Release-title parser (M02). Pure: no I/O except fixture loads in tests.
 
+mod lang;
 mod normalize;
 
 use serde::{Deserialize, Serialize};
 
+pub use lang::{Languages, detect as detect_languages};
 pub use normalize::normalize_title;
 use normalize::{fold_fullwidth_digits, is_cjk_kana_or_hangul};
 
@@ -61,6 +63,9 @@ pub struct ParsedRelease {
     pub audio: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subs_lang: Option<String>,
+    /// Audio and subtitle languages the name states (`lang.rs`).
+    #[serde(default, skip_serializing_if = "Languages::is_empty")]
+    pub languages: Languages,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -74,6 +79,7 @@ pub struct ParsedRelease {
 
 /// Parses a release name for `mode`. Side-effect free.
 pub fn parse(title: &str, mode: Mode) -> ParsedRelease {
+    let languages = lang::detect(&decode_basic_entities(title));
     let mut work = fold_fullwidth_digits(&decode_basic_entities(title.trim()));
     let extension = take_extension(&mut work);
     let crc = take_crc(&mut work);
@@ -231,6 +237,7 @@ pub fn parse(title: &str, mode: Mode) -> ParsedRelease {
         source: tags.source,
         audio: tags.audio,
         subs_lang: tags.subs_lang,
+        languages,
         group,
         version,
         crc,

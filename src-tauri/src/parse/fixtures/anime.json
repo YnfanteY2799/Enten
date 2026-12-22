@@ -894,6 +894,11 @@
       "videoCodec": "AVC",
       "source": "WEB",
       "audio": "DDP",
+      "languages": {
+        "subs": [
+          "ja"
+        ]
+      },
       "group": "ToonsHub",
       "extras": []
     }
@@ -1967,6 +1972,11 @@
       "altTitles": [],
       "isBatch": false,
       "subsLang": "JPN",
+      "languages": {
+        "unspecified": [
+          "ja"
+        ]
+      },
       "group": "BDMV",
       "extras": [
         "261125"
@@ -2507,6 +2517,11 @@
       "videoCodec": "AVC",
       "source": "WEB",
       "audio": "DDP",
+      "languages": {
+        "subs": [
+          "ja"
+        ]
+      },
       "group": "ToonsHub",
       "extras": []
     }
@@ -3405,6 +3420,11 @@
         "BDMV"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "de"
+        ]
+      },
       "group": "badgirl",
       "extras": [
         "GER"
@@ -3558,6 +3578,11 @@
       "videoCodec": "AVC",
       "source": "WEB",
       "audio": "AAC",
+      "languages": {
+        "subs": [
+          "ja"
+        ]
+      },
       "group": "ToonsHub",
       "extras": []
     }
@@ -4738,6 +4763,11 @@
       "videoCodec": "AVC",
       "source": "WEB",
       "audio": "DDP",
+      "languages": {
+        "audio": [
+          "ja"
+        ]
+      },
       "group": "ToonsHub",
       "extras": []
     }
@@ -5038,6 +5068,11 @@
       "videoCodec": "AVC",
       "source": "WEB",
       "audio": "DDP",
+      "languages": {
+        "audio": [
+          "ja"
+        ]
+      },
       "group": "ToonsHub",
       "extras": []
     }
@@ -5288,6 +5323,11 @@
       ],
       "isBatch": false,
       "resolution": "1080p",
+      "languages": {
+        "unspecified": [
+          "ja"
+        ]
+      },
       "group": "FLsnow",
       "extras": [
         "35"
@@ -5342,6 +5382,11 @@
       "altTitles": [],
       "isBatch": false,
       "resolution": "720p",
+      "languages": {
+        "unspecified": [
+          "ja"
+        ]
+      },
       "group": "FLsnow",
       "extras": [
         "CHT&JPN",
@@ -5396,6 +5441,11 @@
       ],
       "isBatch": false,
       "resolution": "1080p",
+      "languages": {
+        "unspecified": [
+          "ja"
+        ]
+      },
       "group": "FLsnow",
       "extras": [
         "43"
@@ -5450,6 +5500,11 @@
       "altTitles": [],
       "isBatch": false,
       "resolution": "720p",
+      "languages": {
+        "unspecified": [
+          "ja"
+        ]
+      },
       "group": "FLsnow",
       "extras": [
         "CHS&JPN",
@@ -5508,6 +5563,11 @@
       ],
       "isBatch": false,
       "resolution": "720p",
+      "languages": {
+        "unspecified": [
+          "ja"
+        ]
+      },
       "extras": [
         "CHT&JPN",
         "43"
@@ -5693,6 +5753,11 @@
       ],
       "isBatch": false,
       "subsLang": "JPN",
+      "languages": {
+        "unspecified": [
+          "ja"
+        ]
+      },
       "group": "PMR",
       "extras": []
     }
@@ -5952,6 +6017,15 @@
         "end": 6.0
       },
       "isBatch": false,
+      "languages": {
+        "audio": [
+          "fr"
+        ],
+        "subs": [
+          "fr"
+        ],
+        "multiAudio": true
+      },
       "extras": []
     }
   },
@@ -5989,6 +6063,9 @@
         "end": 8.0
       },
       "isBatch": false,
+      "languages": {
+        "multiSubs": true
+      },
       "group": "Kekkan",
       "extras": []
     }
@@ -6020,6 +6097,11 @@
         "からめるハニー"
       ],
       "isBatch": false,
+      "languages": {
+        "subs": [
+          "en"
+        ]
+      },
       "group": "truanifan678",
       "extras": []
     }
@@ -6062,6 +6144,16 @@
       "isBatch": false,
       "resolution": "1080p",
       "videoCodec": "AV1",
+      "languages": {
+        "subs": [
+          "fr",
+          "es",
+          "it"
+        ],
+        "unspecified": [
+          "pt"
+        ]
+      },
       "group": "Himejoshi",
       "extras": []
     }
@@ -6138,6 +6230,11 @@
         "R2JP DVD-Remux ENG"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "en"
+        ]
+      },
       "extras": []
     }
   },
@@ -6172,6 +6269,15 @@
         "end": 5.0
       },
       "isBatch": false,
+      "languages": {
+        "audio": [
+          "fr"
+        ],
+        "subs": [
+          "fr"
+        ],
+        "multiAudio": true
+      },
       "extras": []
     }
   },
@@ -6210,6 +6316,9 @@
         "end": 9.0
       },
       "isBatch": false,
+      "languages": {
+        "multiSubs": true
+      },
       "group": "Kekkan",
       "extras": []
     }
@@ -6245,6 +6354,13 @@
       "videoCodec": "AV1",
       "source": "WEB",
       "audio": "AAC",
+      "languages": {
+        "subs": [
+          "fr"
+        ],
+        "dualAudio": true,
+        "multiSubs": true
+      },
       "group": "Trix",
       "extras": []
     }
@@ -6279,6 +6395,15 @@
         "end": 4.0
       },
       "isBatch": false,
+      "languages": {
+        "audio": [
+          "fr"
+        ],
+        "subs": [
+          "fr"
+        ],
+        "multiAudio": true
+      },
       "extras": []
     }
   },
@@ -7151,6 +7276,11 @@
       "videoCodec": "AVC",
       "source": "WEB",
       "audio": "AAC",
+      "languages": {
+        "subs": [
+          "fr"
+        ]
+      },
       "extras": []
     }
   },
@@ -7195,6 +7325,11 @@
       "videoCodec": "AVC",
       "source": "WEB",
       "audio": "AAC",
+      "languages": {
+        "subs": [
+          "fr"
+        ]
+      },
       "extras": []
     }
   },
@@ -7232,6 +7367,11 @@
       "videoCodec": "AVC",
       "source": "WEB",
       "audio": "AAC",
+      "languages": {
+        "subs": [
+          "fr"
+        ]
+      },
       "extras": []
     }
   },
@@ -7269,6 +7409,11 @@
       "videoCodec": "AVC",
       "source": "WEB",
       "audio": "AAC",
+      "languages": {
+        "subs": [
+          "fr"
+        ]
+      },
       "extras": []
     }
   },
@@ -7318,6 +7463,12 @@
       "source": "WEB",
       "audio": "AAC",
       "subsLang": "Multi Subs",
+      "languages": {
+        "subs": [
+          "fr"
+        ],
+        "multiSubs": true
+      },
       "extras": []
     }
   },
@@ -7367,6 +7518,12 @@
       "source": "WEB",
       "audio": "AAC",
       "subsLang": "Multi Subs",
+      "languages": {
+        "subs": [
+          "fr"
+        ],
+        "multiSubs": true
+      },
       "extras": []
     }
   },
@@ -7412,6 +7569,18 @@
       "source": "WEB",
       "audio": "AAC",
       "subsLang": "MULTi",
+      "languages": {
+        "audio": [
+          "fr"
+        ],
+        "subs": [
+          "fr"
+        ],
+        "unspecified": [
+          "fr"
+        ],
+        "multiAudio": true
+      },
       "extras": []
     }
   },
@@ -7457,6 +7626,18 @@
       "source": "WEB",
       "audio": "AAC",
       "subsLang": "MULTi",
+      "languages": {
+        "audio": [
+          "fr"
+        ],
+        "subs": [
+          "fr"
+        ],
+        "unspecified": [
+          "fr"
+        ],
+        "multiAudio": true
+      },
       "extras": []
     }
   },
@@ -7491,6 +7672,11 @@
       "videoCodec": "AVC",
       "source": "WEB",
       "audio": "AAC",
+      "languages": {
+        "subs": [
+          "fr"
+        ]
+      },
       "extras": []
     }
   },
@@ -7948,6 +8134,11 @@
       ],
       "isBatch": false,
       "subsLang": "JPN",
+      "languages": {
+        "unspecified": [
+          "ja"
+        ]
+      },
       "group": "BDMV",
       "extras": [
         "YE",
@@ -8543,6 +8734,11 @@
         "快感"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "ja"
+        ]
+      },
       "group": "Akherousin",
       "extras": []
     }
@@ -9255,6 +9451,11 @@
       ],
       "isBatch": false,
       "resolution": "1080p",
+      "languages": {
+        "unspecified": [
+          "ja"
+        ]
+      },
       "group": "FLsnow",
       "extras": [
         "34"
@@ -9269,6 +9470,11 @@
       "altTitles": [],
       "isBatch": false,
       "resolution": "720p",
+      "languages": {
+        "unspecified": [
+          "ja"
+        ]
+      },
       "group": "FLsnow",
       "extras": [
         "CHT&JPN",
@@ -9286,6 +9492,11 @@
       ],
       "isBatch": false,
       "resolution": "1080p",
+      "languages": {
+        "unspecified": [
+          "ja"
+        ]
+      },
       "group": "FLsnow",
       "extras": [
         "42"
@@ -9300,6 +9511,11 @@
       "altTitles": [],
       "isBatch": false,
       "resolution": "720p",
+      "languages": {
+        "unspecified": [
+          "ja"
+        ]
+      },
       "group": "FLsnow",
       "extras": [
         "CHS&JPN",
@@ -9315,6 +9531,11 @@
       "altTitles": [],
       "isBatch": false,
       "resolution": "720p",
+      "languages": {
+        "unspecified": [
+          "ja"
+        ]
+      },
       "group": "FLsnow",
       "extras": [
         "CHT&JPN",

@@ -102,6 +102,11 @@
         "end": 5.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PRiNTER-PapriKa+",
       "extras": [
         "Manga FR",
@@ -121,6 +126,11 @@
         "end": 1200.0
       },
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "ja"
+        ]
+      },
       "extras": [
         "JP"
       ]
@@ -169,6 +179,11 @@
         "end": 6.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -188,6 +203,11 @@
         "end": 1199.0
       },
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "ja"
+        ]
+      },
       "extras": [
         "JP"
       ]
@@ -230,6 +250,11 @@
       "title": "Elisabeth Ire - L'ambition d'une reine",
       "altTitles": [],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -250,6 +275,11 @@
         "end": 1198.0
       },
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "ja"
+        ]
+      },
       "extras": [
         "JP"
       ]
@@ -296,6 +326,11 @@
         "Tennohji"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -315,6 +350,11 @@
         "end": 1197.0
       },
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "ja"
+        ]
+      },
       "extras": [
         "JP"
       ]
@@ -361,6 +401,11 @@
         "end": 33.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -424,6 +469,11 @@
         "end": 25.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -443,6 +493,11 @@
         "end": 1196.0
       },
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "ja"
+        ]
+      },
       "extras": [
         "JP"
       ]
@@ -493,6 +548,11 @@
         "end": 4.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -512,6 +572,11 @@
         "end": 1195.0
       },
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "ja"
+        ]
+      },
       "extras": [
         "JP"
       ]
@@ -558,6 +623,11 @@
         "Marinaomi"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -573,6 +643,11 @@
       "title": "Petite mais costaud ! - Be Strong! Lee Seo Young - Manhwa FR - Official LEZHIN",
       "altTitles": [],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "extras": []
     }
   },
@@ -619,6 +694,11 @@
         "Yuzuki"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "Manga FR",
       "extras": [
         "2006"
@@ -638,6 +718,11 @@
         "end": 1.0
       },
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "K2i",
       "extras": [
         "FR"
@@ -687,6 +772,11 @@
         "end": 4.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -707,6 +797,11 @@
         "end": 18.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "Semi-couleur",
       "extras": [
         "K2i",
@@ -757,6 +852,11 @@
         "end": 16.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -821,6 +921,11 @@
         "end": 23.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -836,6 +941,11 @@
       "title": "CARDCAPTOR.SAKURA_EDITION.COLLECTOR_VOL02",
       "altTitles": [],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "FR_FANMADE_HD",
       "extras": []
     }
@@ -883,6 +993,11 @@
         "end": 2.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -949,6 +1064,11 @@
         "end": 4.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -964,6 +1084,11 @@
       "title": "CARDCAPTOR.SAKURA_EDITION.COLLECTOR_VOL02_CH10",
       "altTitles": [],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "FR_FANMADE_HD",
       "extras": []
     }
@@ -1011,6 +1136,11 @@
         "end": 4.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -1028,6 +1158,11 @@
         "Lord Karasuma"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "it"
+        ]
+      },
       "group": "ITA",
       "extras": [
         "Digital"
@@ -1073,6 +1208,11 @@
         "Tanabe"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -1091,6 +1231,11 @@
         "PDF & EPUB"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "es"
+        ]
+      },
       "extras": []
     }
   },
@@ -1135,6 +1280,11 @@
         "Kira"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -1150,6 +1300,11 @@
       "title": "CARDCAPTOR.SAKURA_EDITION.COLLECTOR_VOL02_CH09",
       "altTitles": [],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "FR_FANMADE_HD",
       "extras": []
     }
@@ -1195,6 +1350,11 @@
         "Iwashita"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -1263,6 +1423,11 @@
         "Kurihara"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "Manga FR",
       "extras": [
         "2005"
@@ -1325,6 +1490,11 @@
         "Hanawa"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -1387,6 +1557,11 @@
         "end": 3.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -1453,6 +1628,11 @@
         "end": 2.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -1474,6 +1654,12 @@
         "end": 1.0
       },
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "es",
+          "es-419"
+        ]
+      },
       "group": "CBZ",
       "extras": []
     }
@@ -1523,6 +1709,11 @@
         "end": 2.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -1593,6 +1784,11 @@
         "end": 27.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -1608,6 +1804,11 @@
       "title": "CARDCAPTOR.SAKURA_EDITION.COLLECTOR_VOL02_CH08",
       "altTitles": [],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "FR_FANMADE_HD",
       "extras": []
     }
@@ -1655,6 +1856,11 @@
         "end": 13.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -1670,6 +1876,11 @@
       "title": "Mangas.io.SiteRip.FRENCH.1700p.2026.02.20-MG",
       "altTitles": [],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "extras": []
     }
   },
@@ -1718,6 +1929,11 @@
         "end": 7.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -1785,6 +2001,11 @@
         "Hanawa"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -1854,6 +2075,11 @@
         "end": 4.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "TONER-PapriKa+",
       "extras": [
         "Manga FR",
@@ -1869,6 +2095,11 @@
       "title": "CARDCAPTOR.SAKURA_EDITION.COLLECTOR_VOL02_CH07",
       "altTitles": [],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "FR_FANMADE_HD",
       "extras": []
     }
@@ -1916,6 +2147,11 @@
         "end": 8.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -1987,6 +2223,11 @@
         "end": 3.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -2006,6 +2247,11 @@
         "end": 1.0
       },
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "it"
+        ]
+      },
       "group": "BBF",
       "extras": [
         "ITA"
@@ -2055,6 +2301,11 @@
         "end": 4.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -2123,6 +2374,11 @@
         "end": 2.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -2138,6 +2394,11 @@
       "title": "CARDCAPTOR.SAKURA_EDITION.COLLECTOR_VOL01",
       "altTitles": [],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "FR_FANMADE_HD_V2",
       "extras": []
     }
@@ -2185,6 +2446,11 @@
         "end": 5.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -2200,6 +2466,11 @@
       "title": "CARDCAPTOR.SAKURA_EDITION.COLLECTOR_VOL02_CH06",
       "altTitles": [],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "FR_FANMADE_HD",
       "extras": []
     }
@@ -2237,6 +2508,11 @@
         "Tezuka"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -2303,6 +2579,11 @@
         "end": 4.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "TONER-PapriKa+",
       "extras": [
         "Manga FR",
@@ -2368,6 +2649,11 @@
         "end": 5.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -2432,6 +2718,11 @@
       "title": "Bibliomania",
       "altTitles": [],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -2448,6 +2739,11 @@
       "title": "CARDCAPTOR.SAKURA_EDITION.COLLECTOR_VOL01",
       "altTitles": [],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "FR_FANMADE_HD",
       "extras": []
     }
@@ -2495,6 +2791,11 @@
         "end": 4.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -2560,6 +2861,11 @@
         "end": 16.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "TONER-PapriKa+",
       "extras": [
         "Manga FR",
@@ -2575,6 +2881,11 @@
       "title": "CARDCAPTOR.SAKURA_EDITION.COLLECTOR_VOL01_CH05",
       "altTitles": [],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "FR_FANMADE_HD",
       "extras": []
     }
@@ -2625,6 +2936,11 @@
         "end": 2.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -2694,6 +3010,11 @@
         "end": 6.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -2712,6 +3033,11 @@
         "Rizzoli Lizard"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "it"
+        ]
+      },
       "group": "digital Yfe",
       "extras": []
     }
@@ -2755,6 +3081,11 @@
         "end": 3.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -2775,6 +3106,14 @@
         "FR"
       ],
       "isBatch": false,
+      "languages": {
+        "audio": [
+          "fr"
+        ],
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "Digital-1920u",
       "extras": []
     }
@@ -2822,6 +3161,11 @@
         "end": 5.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PRiNTER-PapriKa+",
       "extras": [
         "Manga FR",
@@ -2888,6 +3232,11 @@
         "end": 5.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -2956,6 +3305,11 @@
         "end": 2.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PRiNTER-PapriKa+",
       "extras": [
         "Manga FR",
@@ -3024,6 +3378,11 @@
         "end": 8.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -3045,6 +3404,12 @@
         "end": 30.0
       },
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "es",
+          "es-419"
+        ]
+      },
       "group": "Inventario-Oculto",
       "extras": [
         "CBZ",
@@ -3097,6 +3462,11 @@
         "end": 8.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -3112,6 +3482,11 @@
       "title": "Doraemon - Edición digital a color Vol.01 - Español - Edición definitiva",
       "altTitles": [],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "es"
+        ]
+      },
       "group": "DFLA",
       "extras": []
     }
@@ -3157,6 +3532,11 @@
         "Tsuruyoshi"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -3174,6 +3554,11 @@
         "Edición definitiva"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "es"
+        ]
+      },
       "group": "DFLA",
       "extras": []
     }
@@ -3207,6 +3592,11 @@
         "end": 11.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "es"
+        ]
+      },
       "group": "SKNT",
       "extras": [
         "Español"
@@ -3222,6 +3612,11 @@
         "Kubo"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -3237,6 +3632,11 @@
       "title": "Doraemon - Edición digital a color Vol.01 - Español",
       "altTitles": [],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "es"
+        ]
+      },
       "group": "DFLA",
       "extras": []
     }
@@ -3266,6 +3666,11 @@
         "Oyama"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -3307,6 +3712,11 @@
       "title": "BLOSSOM",
       "altTitles": [],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -3353,6 +3763,11 @@
         "end": 2.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -3399,6 +3814,11 @@
         "end": 3.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -3421,6 +3841,11 @@
       "isBatch": false,
       "resolution": "1080p",
       "source": "WEB",
+      "languages": {
+        "unspecified": [
+          "pt"
+        ]
+      },
       "group": "RB",
       "crc": "54BCB273",
       "extras": [
@@ -3453,6 +3878,11 @@
         "Nagata"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -3468,6 +3898,11 @@
       "title": "Berserk - 377 Arabic",
       "altTitles": [],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "ar"
+        ]
+      },
       "extension": "cbz",
       "extras": []
     }
@@ -3501,6 +3936,11 @@
         "end": 4.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -3519,6 +3959,11 @@
       "resolution": "480p",
       "videoCodec": "AVC",
       "audio": "AAC",
+      "languages": {
+        "subs": [
+          "es"
+        ]
+      },
       "group": "WZF",
       "extras": [
         "MP4",
@@ -3552,6 +3997,11 @@
         "Tezuka"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -3571,6 +4021,11 @@
       "isBatch": false,
       "resolution": "1080p",
       "source": "WEB",
+      "languages": {
+        "subs": [
+          "es"
+        ]
+      },
       "group": "DFLA",
       "extras": [
         "Jap-Esp"
@@ -3602,6 +4057,11 @@
         "Nishi"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -3651,6 +4111,11 @@
         "Hanawa"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -3702,6 +4167,11 @@
         "Variety"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -3755,6 +4225,11 @@
         "Kaneko"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "Digital-1417",
       "extras": [
         "Manga FR",
@@ -3810,6 +4285,11 @@
         "end": 4.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -3866,6 +4346,11 @@
         "end": 6.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -3920,6 +4405,11 @@
         "end": 2.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -3978,6 +4468,11 @@
         "end": 7.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PRiNTER-PapriKa",
       "extras": [
         "Manga FR",
@@ -4030,6 +4525,11 @@
         "end": 9.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -4078,6 +4578,11 @@
       "title": "À tire-d'aile",
       "altTitles": [],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -4133,6 +4638,11 @@
         "end": 4.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -4185,6 +4695,11 @@
         "end": 2.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -4241,6 +4756,11 @@
         "end": 3.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "Manga FR",
       "extras": [
         "2017"
@@ -4296,6 +4816,11 @@
         "end": 3.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "TONER-PapriKa+",
       "extras": [
         "Manga FR",
@@ -4348,6 +4873,11 @@
         "end": 2.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -4395,6 +4925,11 @@
         "Matsumoto"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -4452,6 +4987,11 @@
         "end": 20.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -4501,6 +5041,11 @@
         "Takizawa"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -4553,6 +5098,11 @@
         "end": 3.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -4609,6 +5159,11 @@
         "end": 6.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PRiNTER-PapriKa+",
       "extras": [
         "Manga FR",
@@ -4666,6 +5221,11 @@
         "end": 5.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -4714,6 +5274,11 @@
         "Hoshino"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -4768,6 +5333,11 @@
         "end": 4.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -4825,6 +5395,11 @@
         "end": 3.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -4878,6 +5453,11 @@
         "Ishinomori"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -4931,6 +5511,11 @@
         "end": 6.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -4989,6 +5574,11 @@
         "end": 7.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -5043,6 +5633,11 @@
         "end": 4.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "fr"
+        ]
+      },
       "group": "PapriKa+",
       "extras": [
         "Manga FR",
@@ -5098,6 +5693,11 @@
         "end": 20.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "es"
+        ]
+      },
       "group": "PDF",
       "extras": []
     }
@@ -5199,6 +5799,11 @@
         "end": 3.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "it"
+        ]
+      },
       "group": "digital Yfe",
       "extras": []
     }
@@ -5248,6 +5853,11 @@
         "Planet Manga"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "it"
+        ]
+      },
       "group": "digital Yfe",
       "extras": []
     }
@@ -5300,6 +5910,11 @@
         "end": 13.0
       },
       "isBatch": true,
+      "languages": {
+        "unspecified": [
+          "es"
+        ]
+      },
       "group": "Español",
       "extras": []
     }
@@ -5395,6 +6010,11 @@
         "di Ji Chuanliu"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "it"
+        ]
+      },
       "group": "Yaoi801Fansub",
       "extension": "rar",
       "extras": []
@@ -5445,6 +6065,11 @@
         "Kurakon"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "es"
+        ]
+      },
       "group": "SKNT",
       "extras": [
         "v01-09"
@@ -5493,6 +6118,11 @@
       "title": "Oshi no Ko 05 Sub valencià-español",
       "altTitles": [],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "es"
+        ]
+      },
       "group": "Dorama-AMF",
       "extras": []
     }
@@ -5534,6 +6164,11 @@
         "Scan ITA"
       ],
       "isBatch": false,
+      "languages": {
+        "unspecified": [
+          "it"
+        ]
+      },
       "group": "seijinnohifansub",
       "extension": "rar",
       "extras": [

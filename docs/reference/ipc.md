@@ -306,6 +306,15 @@ interface ParsedRelease {
   source?: string;
   audio?: string;
   subsLang?: string;
+  /** Languages the name states, as BCP 47 codes (`ja`, `en`, `es`, `es-419`, `es-ES`, `pt`, `fr`…). Left out when it names none. */
+  languages?: {
+    audio?: string[];       // `(English, Spanish Dubs)`, `[English Dub]`, `Audio Latino`
+    subs?: string[];        // `Sub. Español`, `[Multiple Subtitle] [ENG][SPA-LA]`, `VOSTFR`
+    unspecified?: string[]; // named without saying audio or subtitles: `[JAP/ENG/SPA]`
+    dualAudio?: boolean;
+    multiAudio?: boolean;   // also scene `MULTi`
+    multiSubs?: boolean;
+  };
   group?: string;
   version?: number;
   crc?: string;
