@@ -187,8 +187,11 @@ fn passes_filters(r: &RawRelease, filters: &SearchFilters, mode: Mode, source_la
     }
     let parsed = crate::parse::parse(&r.title, mode);
     if let Some(ref want) = filters.resolution {
-        let got = parsed.resolution.as_deref().unwrap_or("");
-        if !resolution_matches(got, want) {
+        let ok = match manga_quality(mode, want) {
+            Some(word) => r.title.to_ascii_lowercase().contains(word),
+            None => resolution_matches(parsed.resolution.as_deref().unwrap_or(""), want),
+        };
+        if !ok {
             return false;
         }
     }
@@ -259,6 +262,16 @@ fn subs_matches(l: &Languages, want: &str, category: Option<&str>, source_lang: 
         None
     };
     implied.is_some_and(|code| lang_matches(code, want))
+}
+
+/// Manga has no resolution: its quality is `digital` or `scan`, and the release name says which. The
+/// word to look for, or `None` when `want` is a resolution.
+fn manga_quality(mode: Mode, want: &str) -> Option<&'static str> {
+    match (mode, want.to_ascii_lowercase().as_str()) {
+        (Mode::Manga, "digital") => Some("digital"),
+        (Mode::Manga, "scan" | "scans") => Some("scan"),
+        _ => None,
+    }
 }
 
 fn resolution_matches(got: &str, want: &str) -> bool {
@@ -485,5 +498,38 @@ mod tests {
             ["[Salieri]", "[SubsPlease]", "[ToonsHub]", "[Yameii]"]
         );
         assert_eq!(language_pick(Some("es"), Some("es")), ["[ToonsHub]"]);
+    }
+
+    #[test]
+    fn manga_quality_reads_the_name() {
+        let pick = |want: &str| {
+            let filters = SearchFilters {
+                resolution: Some(want.into()),
+                ..SearchFilters::default()
+            };
+            let items = vec![
+                raw("[Group] Sousou no Frieren v01 (Digital) (1r0n)", false, 5),
+                raw("Sousou no Frieren - Chapter 120 [Scans]", false, 5),
+                raw("Frieren c121", false, 5),
+            ];
+            let (mut by_hash, mut no_hash) = (HashMap::new(), Vec::new());
+            fold_into(
+                &mut by_hash,
+                &mut no_hash,
+                items,
+                &filters,
+                Mode::Manga,
+                &rules(SourcePrefs::default()),
+            );
+            sorted_snapshot(&by_hash, &no_hash)
+                .into_iter()
+                .map(|hit| hit.title)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            pick("digital"),
+            ["[Group] Sousou no Frieren v01 (Digital) (1r0n)"]
+        );
+        assert_eq!(pick("scan"), ["Sousou no Frieren - Chapter 120 [Scans]"]);
     }
 }

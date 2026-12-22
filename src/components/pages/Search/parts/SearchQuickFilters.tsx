@@ -25,14 +25,16 @@ type SearchQuickFiltersProps = {
 	save?: { saved: boolean; busy: boolean; onToggle: () => void };
 };
 
-/** The quality steps on the panel. 480p still works from a link: it then shows as its own chip. */
-const QUALITY: ReadonlyArray<{ value: string; label: string }> = [
-	{ value: "1080", label: "1080p" },
-	{ value: "720", label: "720p" },
-	{ value: "2160", label: "4K" },
-];
+/** The quality steps per mode (RC-20). Anime by resolution; manga by edition, which the release name says. 480p still works from a link: it then shows as its own chip. */
+const QUALITY: Record<Mode, ReadonlyArray<string>> = { anime: ["1080", "720", "2160"], manga: ["digital", "scan"] };
 
 const KINDS: ReadonlyArray<SearchKind> = ["all", "episodes", "batches"];
+
+/** Manga calls the two kinds chapters and volumes. */
+const KIND_LABEL: Record<Mode, Record<SearchKind, string>> = {
+	anime: { all: "search.kind.all", episodes: "search.kind.episodes", batches: "search.kind.batches" },
+	manga: { all: "search.kind.all", episodes: "search.kind.chapters", batches: "search.kind.volumes" },
+};
 
 /** The seeder floor the chip sets. A link can carry another floor; the chip then names it. */
 const SEEDER_FLOOR = 100;
@@ -148,8 +150,7 @@ export default function SearchQuickFilters({
 	const enabled = sources.filter((source) => source.enabled);
 	const allSources = sourceFilter.length === 0;
 	const picked = new Set(sourceFilter);
-	const quality =
-		resolution !== null && !QUALITY.some((step) => step.value === resolution) ? [...QUALITY, { value: resolution, label: `${resolution}p` }] : QUALITY;
+	const quality = resolution !== null && !QUALITY[mode].includes(resolution) ? [...QUALITY[mode], resolution] : QUALITY[mode];
 
 	// Memoized Functions
 	const commitGroup = useEffectEvent((value: string): void => {
@@ -181,14 +182,14 @@ export default function SearchQuickFilters({
 					{t("search.filters.anyQuality")}
 				</FilterChip>
 				{quality.map((step) => (
-					<FilterChip key={step.value} active={resolution === step.value} onClick={(): void => onChange({ ...filters, resolution: step.value })}>
-						{step.label}
+					<FilterChip key={step} active={resolution === step} onClick={(): void => onChange({ ...filters, resolution: step })}>
+						{step === "2160" ? "4K" : /^\d+$/.test(step) ? `${step}p` : t(`search.filters.quality.${step}`)}
 					</FilterChip>
 				))}
 				<Divider />
 				{KINDS.map((value) => (
 					<FilterChip key={value} active={kind === value} onClick={(): void => onChange({ ...filters, batches: batchesFromKind(value) })}>
-						{t(`search.kind.${value}`)}
+						{t(KIND_LABEL[mode][value])}
 					</FilterChip>
 				))}
 				<Divider />

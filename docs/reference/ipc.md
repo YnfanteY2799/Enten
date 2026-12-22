@@ -325,6 +325,7 @@ interface ParsedRelease {
 }
 
 interface SearchFilters {
+  /** Anime: "480" | "720" | "1080" | "2160". Manga: "digital" | "scan", read from the release name. */
   resolution?: string | null;
   group?: string | null;
   trustedOnly?: boolean | null;
