@@ -1,65 +1,216 @@
-import InkHero from "@/components/ui/cards/ink/index.tsx";
+import { checkedWhen, type SearchAsks, type SourcesSummary } from "../utils/index.ts";
+import { SMALL_TEXT_WASH } from "@/components/ui/cards/ink/utils/textWash.ts";
+import InkHeroCopy from "@/components/ui/cards/ink/parts/InkHeroCopy.tsx";
+import useSkyStage from "@/components/ui/dither/useSkyStage.ts";
+import { InkTextWash } from "@/components/ui/cards/ink/index.tsx";
+import InkCard from "@/components/ui/cards/ink/InkCard.tsx";
+import PondSky from "@/components/ui/dither/PondSky.tsx";
+import { ArrowsClockwiseIcon } from "@phosphor-icons/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import StatusCard from "./StatusCard.tsx";
+import { cn } from "@/utils/functions/helpers.ts";
+import SearchAsksChoice from "./SearchAsksChoice.tsx";
+import HealthLanes from "./HealthLanes.tsx";
+import HeroAttention, { attentionFor } from "./HeroAttention.tsx";
 import HeroTitle from "./HeroTitle.tsx";
 
-import type { ReactNode } from "react";
-import type { SearchAsks, SourceEntry, SourcesSummary } from "../utils/index.ts";
+import type { Source, SourceHealthSnapshot } from "@/api/Sources/index.ts";
+import type { InkSky } from "@/components/ui/cards/ink/utils/types.ts";
+import { useMemo, type ReactNode } from "react";
 
 type SourcesHeroProps = {
-	onSearchAsksChange: (next: SearchAsks) => void;
-	sources: ReadonlyArray<SourceEntry>;
-	onOpenSource: (id: string) => void;
+	/** The current mode's sources, in the user's order or not: the chart sorts them. */
+	sources: ReadonlyArray<Source>;
 	summary: SourcesSummary;
-	onCheckAll: () => void;
+	healthById: Readonly<Record<string, SourceHealthSnapshot>>;
+	/** Sources being asked right now, by *Check all* or one by one. */
+	checkingIds: ReadonlyArray<string>;
+	/** How far a running *Check all* has come; `null` while none runs. */
+	progress: { done: number; total: number } | null;
 	searchAsks: SearchAsks;
-	checking: boolean;
-	/** Already translated "when" fragment for last check. */
-	lastCheck: string;
+	onCheckAll: () => void;
+	onSearchAsksChange: (next: SearchAsks) => void;
+	onOpenSource: (id: string) => void;
+	onCheckSource: (id: string) => void;
+	/** Checks several at once, as one run with progress. */
+	onCheckSources: (ids: ReadonlyArray<string>) => void;
+	/** Switches sources off (with an Undo), so Search stops waiting for them. */
+	onRestSources: (ids: ReadonlyArray<string>) => void;
+	/** Opens the list below on the sources that need a look. */
+	onShowTrouble: () => void;
 };
 
-function heroEyebrow(summary: SourcesSummary, t: (id: string, values?: Record<string, string | number>) => string): string {
-	return summary.total === 0 ? t("sources.hero.eyebrow.empty") : t("sources.hero.eyebrow.counts", { on: summary.on, resting: summary.resting });
-}
+type Pill = { tone: "ok" | "slow" | "failing" | "quiet"; text: string };
+
+/** The koi's water: from a little over the surface (the top of the controls), so a back can break it, down to the card's foot. */
+const KOI_OVER = 20;
+
+const PAD = "px-6 max-md:px-4";
 
 /**
- * Ink hero: a mode-tinted card with koi, a big 源 watermark, one sentence about how the sources are doing, and the live status card beside it.
+ * The text on the left, open sky for the sun in the middle, the health chart on the right. Narrower cards drop the sky, then stack.
+ * Measured on the card (`@container`), not the window, because the sidebar takes a different share of it.
+ */
+const COLUMNS =
+	"grid items-start gap-x-8 gap-y-7 @min-[46rem]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @min-[68rem]:grid-cols-[minmax(0,26rem)_minmax(5rem,1fr)_minmax(0,31rem)]";
+
+/** The quiet pill the Downloads hero uses for its own actions. */
+const ACTION_PILL =
+	"inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-foreground/8 px-4.5 text-[14px] font-medium transition-colors hover:bg-foreground/15 disabled:pointer-events-none disabled:opacity-50";
+
+/** The same pill in the mode's ink, for when nothing has been checked yet and *Check all* is the next step. */
+const PRIMARY_PILL =
+	"inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-primary px-4.5 text-[14px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50";
+
+/**
+ * Near-solid card surface behind the chart. Its labels are small and many, so they get the same backing as `SMALL_TEXT_WASH` gives a single
+ * line, spread over the whole block. Trap: `-z-5` puts it in the card's stacking context, over the sky and under the text, like `InkTextWash`.
+ */
+const CHART_WASH =
+	"pointer-events-none absolute -inset-x-5 -inset-y-4 -z-5 rounded-[26px] bg-[color-mix(in_srgb,var(--ink-surface)_90%,transparent)] shadow-[0_0_36px_18px_color-mix(in_srgb,var(--ink-surface)_70%,transparent)]";
+
+const PILL_DOT: Record<Pill["tone"], string> = { ok: "bg-emerald-600", slow: "bg-amber-500", failing: "bg-red-500", quiet: "bg-foreground/30" };
+
+/**
+ * The Sources hero on the koi pond, built like the Search and Downloads ones: a live line on top; the sentence about the sources on the
+ * left and their health chart on the right, with the hour's sun between; and in the water at the bottom, how Search asks them and *Check all*.
+ * When a source fails or is slow, the sentence names it underneath, with its last error and *Check again* / *Rest it*.
  *
- * Trap: the paragraph hides on phones (the sentence and the card say enough) and the card drops to a second row below `lg`.
- * The tint is `color-mix` on `--primary`, so a mode flip recolours it with the same 700 ms fade as the rest of the app.
+ * Trap: nothing here contacts a source on its own. The chart and the line read the checks already stored; only *Check all*, a lane's
+ * check button and *Check again* ask (F83).
  *
  * @example
  * ```tsx
- * <SourcesHero sources={sources} summary={summary} checking={false} lastCheck={t("sources.hero.check.never")} searchAsks={searchAsks} onCheckAll={check} onSearchAsksChange={setSearchAsks} onOpenSource={open} />
+ * <SourcesHero sources={sources} summary={summary} healthById={healthById} checkingIds={[]} progress={null} searchAsks="all"
+ *   onCheckAll={check} onSearchAsksChange={setSearchAsks} onOpenSource={open} onCheckSource={checkOne} onCheckSources={checkMany}
+ *   onRestSources={rest} onShowTrouble={showInList} />
  * ```
  */
 export default function SourcesHero(props: SourcesHeroProps): ReactNode {
-	// Props
-	const { sources, summary, lastCheck, searchAsks, checking, onCheckAll, onSearchAsksChange, onOpenSource } = props;
+	const { sources, summary, healthById, checkingIds, progress, searchAsks, onCheckAll, onSearchAsksChange, onOpenSource } = props;
+	const { onCheckSource, onCheckSources, onRestSources, onShowTrouble } = props;
 
 	// Hooks
 	const t = useT();
+	const { anchorRef, stage } = useSkyStage();
+
+	// Constants
+	const checking = checkingIds.length > 0;
+	const lastCheckedAt = Math.max(0, ...sources.map((source) => healthById[source.id]?.checkedAt ?? 0));
+	const pill = statusPill();
+	const firstCheck = lastCheckedAt === 0 && summary.on > 0;
+
+	// Memoized Constants
+	const attention = useMemo(() => attentionFor(sources, healthById), [sources, healthById]);
+
+	// Functions
+	function renderSky({ sky, dark }: { sky: InkSky; dark: boolean }): ReactNode {
+		return stage === null ? null : <PondSky sky={sky} dark={dark} stage={stage} />;
+	}
+
+	/** The live line: how many are on and resting, and when they were last asked. */
+	function status(): string {
+		if (summary.total === 0) return t("sources.hero.line.empty");
+		const counts = t("sources.hero.eyebrow.counts", { on: summary.on, resting: summary.resting });
+		if (progress !== null) return `${counts} · ${t("sources.hero.line.progress", progress)}`;
+		if (checking) return `${counts} · ${t("sources.status.checking")}`;
+		if (lastCheckedAt === 0) return `${counts} · ${t("sources.hero.line.never")}`;
+		return `${counts} · ${t("sources.hero.line.checked", { when: checkedWhen(lastCheckedAt, t) })}`;
+	}
+
+	/** One word on how they stand, the way the Downloads hero says *Full speed*. */
+	function statusPill(): Pill | null {
+		if (summary.total === 0) return null;
+		if (summary.on === 0) return { tone: "quiet", text: t("sources.hero.pill.resting") };
+		if (lastCheckedAt === 0) return { tone: "quiet", text: t("sources.hero.pill.unchecked") };
+		if (summary.failing > 0) return { tone: "failing", text: t("sources.hero.pill.failing", { count: summary.failing }) };
+		if (summary.slow > 0) return { tone: "slow", text: t("sources.hero.pill.slow", { count: summary.slow }) };
+		return { tone: "ok", text: t("sources.hero.pill.ok") };
+	}
 
 	return (
-		<InkHero
+		<InkCard
 			glyph="源"
-			eyebrow={heroEyebrow(summary, t)}
-			title={<HeroTitle summary={summary} />}
-			aside={
-				<StatusCard
-					sources={sources}
-					summary={summary}
-					checking={checking}
-					onCheckAll={onCheckAll}
-					searchAsks={searchAsks}
-					onOpenSource={onOpenSource}
-					onSearchAsksChange={onSearchAsksChange}
-				/>
-			}
+			scene="calm"
+			koiCount={2}
+			koiPalette="auto"
+			renderSky={renderSky}
+			pond={stage === null ? undefined : { top: stage.horizon - KOI_OVER, height: stage.height - stage.horizon + KOI_OVER, surface: KOI_OVER }}
+			cardClassName="@container rounded-3xl p-0"
 		>
-			{t("sources.hero.shipNone")}
-			{summary.total > 0 &&
-				` ${t(searchAsks === "ordered" ? "sources.hero.searchOrdered" : "sources.hero.searchAll")} ${t("sources.hero.lastCheck", { when: lastCheck })}`}
-		</InkHero>
+			<InkTextWash />
+			<div className="relative pt-5">
+				<div className={PAD}>
+					<div className={cn(SMALL_TEXT_WASH, "flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 text-[14px] text-foreground/80")}>
+						<p role="status" className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+							<span className="text-[16px] font-semibold text-foreground">{t("sources.hero.label")}</span>
+							<span className="tabular-nums">{status()}</span>
+						</p>
+						{pill !== null &&
+							(pill.tone === "failing" || pill.tone === "slow" ? (
+								// The phrase is also the way to them: it opens the list on *Needs a look*.
+								<button
+									type="button"
+									onClick={onShowTrouble}
+									title={t("sources.hero.pill.show")}
+									className="inline-flex items-center gap-1.5 rounded-md font-medium text-foreground underline decoration-foreground/30 underline-offset-4 hover:decoration-current"
+								>
+									<span aria-hidden className={cn("size-2 rounded-full", PILL_DOT[pill.tone])} />
+									{pill.text}
+									<span className="sr-only">{` — ${t("sources.hero.pill.show")}`}</span>
+								</button>
+							) : (
+								<span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+									<span aria-hidden className={cn("size-2 rounded-full", PILL_DOT[pill.tone])} />
+									{pill.text}
+								</span>
+							))}
+					</div>
+				</div>
+
+				<div className={`${PAD} ${COLUMNS} pt-6`}>
+					<div ref={anchorRef} className="min-w-0">
+						{attention === null ? (
+							<InkHeroCopy titleAs="h2" descriptionOnMobile={false} title={<HeroTitle summary={summary} checked={lastCheckedAt > 0} />}>
+								{t("sources.hero.shipNone")}
+							</InkHeroCopy>
+						) : (
+							<>
+								<InkHeroCopy titleAs="h2" descriptionOnMobile={false} title={<HeroTitle summary={summary} checked={lastCheckedAt > 0} />} />
+								<HeroAttention
+									attention={attention}
+									busyIds={checkingIds}
+									onOpenSource={onOpenSource}
+									onCheckSource={onCheckSource}
+									onCheckSources={onCheckSources}
+									onRestSources={onRestSources}
+								/>
+							</>
+						)}
+					</div>
+					<div data-sky-aside className="relative min-w-0 @min-[68rem]:col-start-3">
+						{/* The card's own surface right behind the chart, soft at the edges, so the sky never prints under its labels. */}
+						<div aria-hidden className={CHART_WASH} />
+						<HealthLanes sources={sources} healthById={healthById} checkingIds={checkingIds} onOpenSource={onOpenSource} onCheckSource={onCheckSource} />
+					</div>
+				</div>
+
+				{/* The water: how Search asks, and the one button that contacts the sources. */}
+				<div data-sky-water className={`${PAD} mt-6 flex flex-wrap items-end justify-between gap-x-8 gap-y-3 pt-7 pb-5`}>
+					<div className="min-w-0">
+						<p className={cn(SMALL_TEXT_WASH, "mb-2 flex flex-wrap items-baseline gap-x-2 text-[14px]")}>
+							<span className="font-semibold text-foreground">{t("sources.status.searchAsks")}</span>
+							<span className="text-foreground/80">{t(searchAsks === "ordered" ? "sources.hero.asks.ordered" : "sources.hero.asks.all")}</span>
+						</p>
+						<SearchAsksChoice value={searchAsks} onChange={onSearchAsksChange} />
+					</div>
+					{summary.total > 0 && (
+						<button type="button" className={firstCheck ? PRIMARY_PILL : ACTION_PILL} disabled={checking || summary.on === 0} onClick={onCheckAll}>
+							<ArrowsClockwiseIcon aria-hidden weight="bold" className={cn("size-3.5", progress !== null && "motion-safe:animate-spin")} />
+							{progress !== null ? t("sources.hero.checkingProgress", progress) : t("sources.status.checkAll")}
+						</button>
+					)}
+				</div>
+			</div>
+		</InkCard>
 	);
 }

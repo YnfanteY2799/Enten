@@ -1,4 +1,4 @@
-import { sourceSparkBars, sourceTone, type SourceTone } from "../utils/index.ts";
+import { checkedWhen, sourceSparkBars, sourceTone, type SourceTone } from "../utils/index.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import HealthDot from "./HealthDot.tsx";
@@ -27,15 +27,6 @@ function statusSentence(source: Source, tone: SourceTone, health: SourceHealthSn
 	const ms = health.lastLatencyMs ?? health.medianMs ?? 0;
 	if (tone === "slow") return t("sources.sheet.status.slow", { ms, pct });
 	return t("sources.sheet.status.ok", { ms, pct });
-}
-
-function checkedWhen(checkedAt: number | undefined, t: Translate): string {
-	if (!checkedAt || checkedAt <= 0) return t("sources.hero.check.never");
-	const ageSec = Math.max(0, Math.floor(Date.now() / 1000) - checkedAt);
-	if (ageSec < 90) return t("sources.hero.check.justNow");
-	if (ageSec < 3600) return t("sources.sheet.status.checkedMins", { n: Math.max(1, Math.round(ageSec / 60)) });
-	if (ageSec < 86400) return t("sources.sheet.status.checkedHours", { n: Math.max(1, Math.round(ageSec / 3600)) });
-	return t("sources.sheet.status.checkedDays", { n: Math.max(1, Math.round(ageSec / 86400)) });
 }
 
 const HEALTH_FALLBACK: Record<SourceHealthState, string> = {

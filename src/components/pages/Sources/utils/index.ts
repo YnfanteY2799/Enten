@@ -1,4 +1,5 @@
 import type { Source, SourceHealthState } from "@/api/Sources/index.ts";
+import type { MessageValues } from "@/utils/i18n/types.ts";
 
 // Types
 
@@ -139,12 +140,39 @@ export function sortInstalled(sources: ReadonlyArray<Source>, sort: InstalledSor
 	}
 }
 
+/**
+ * An answer time at a glance: "310 ms" under a second, "1.1 s" from there, so a slow source never reads as falsely exact.
+ *
+ * @example
+ * ```ts
+ * latencyText(1081, t); // "1.1 s"
+ * ```
+ */
+export function latencyText(ms: number, t: (id: string, values?: MessageValues) => string): string {
+	return ms < 1000 ? t("sources.lanes.ms", { ms: Math.round(ms) }) : t("sources.lanes.s", { s: Math.round(ms / 100) / 10 });
+}
+
+/** When a source was last checked, in a few words: "just now", "4m ago", "not yet". `checkedAt` is in seconds; 0 means never. */
+export function checkedWhen(checkedAt: number | undefined, t: (id: string, values?: MessageValues) => string): string {
+	if (!checkedAt || checkedAt <= 0) return t("sources.hero.check.never");
+	const ageSec = Math.max(0, Math.floor(Date.now() / 1000) - checkedAt);
+	if (ageSec < 90) return t("sources.hero.check.justNow");
+	if (ageSec < 3600) return t("sources.sheet.status.checkedMins", { n: Math.max(1, Math.round(ageSec / 60)) });
+	if (ageSec < 86400) return t("sources.sheet.status.checkedHours", { n: Math.max(1, Math.round(ageSec / 3600)) });
+	return t("sources.sheet.status.checkedDays", { n: Math.max(1, Math.round(ageSec / 86400)) });
+}
+
 export function readSearchAsks(settings: unknown): SearchAsks {
 	if (!settings || typeof settings !== "object") return "all";
 	const sources = (settings as Record<string, unknown>).sources;
 	if (!sources || typeof sources !== "object") return "all";
 	const mode = (sources as Record<string, unknown>).searchMode;
 	return mode === "ordered" ? "ordered" : "all";
+}
+
+/** The Installed chip from `?filter=`; anything unknown is *All*. */
+export function parseInstalledFilter(value: string | null): InstalledFilter {
+	return value === "on" || value === "resting" || value === "look" ? value : "all";
 }
 
 export function parseSourcesTab(value: string | null): SourcesTab {

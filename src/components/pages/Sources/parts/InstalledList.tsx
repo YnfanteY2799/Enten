@@ -1,4 +1,5 @@
-import { filterInstalled, matchesSourceQuery, sortInstalled, type InstalledFilter, type InstalledSort } from "../utils/index.ts";
+import { filterInstalled, matchesSourceQuery, parseInstalledFilter, sortInstalled, type InstalledFilter, type InstalledSort } from "../utils/index.ts";
+import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { GearSixIcon, MagnifyingGlassIcon, ShareNetworkIcon } from "@phosphor-icons/react";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { pathForId } from "@/utils/functions/helpers.ts";
@@ -61,7 +62,6 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 	// State
 	const [query, setQuery] = useState<string>("");
 	const [sort, setSort] = useState<InstalledSort>("order");
-	const [filter, setFilter] = useState<InstalledFilter>("all");
 	const [selectMode, setSelectMode] = useState<boolean>(false);
 	const [selected, setSelected] = useState<Set<string>>(new Set());
 	const [shareOpen, setShareOpen] = useState<boolean>(false);
@@ -70,6 +70,9 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 	// Hooks
 	const t = useT();
 	const navigate = useNavigate();
+	// The chip lives in the address (`?filter=look`), so the hero can open the list on the sources that need a look.
+	const [searchParams, patchParams] = useUrlParams();
+	const filter = parseInstalledFilter(searchParams.get("filter"));
 
 	// Memoized Constants
 	const queried = useMemo(() => sources.filter((source) => matchesSourceQuery(source, query)), [sources, query]);
@@ -87,6 +90,10 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 	const listIds = reorderEnabled ? order.ids : rows.map((source) => source.id);
 
 	// Functions
+	function setFilter(next: InstalledFilter): void {
+		patchParams({ filter: next === "all" ? null : next });
+	}
+
 	function filterLabel(id: InstalledFilter): string {
 		switch (id) {
 			case "on":

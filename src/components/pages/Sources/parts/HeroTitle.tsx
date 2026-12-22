@@ -20,17 +20,17 @@ function statusTailCount(summary: SourcesSummary): number {
 }
 
 /**
- * The hero sentence. Four variants, picked by how the sources stand:
- * none installed, all resting, some failing or slow, or all answering.
+ * The hero sentence. Five variants, picked by how the sources stand:
+ * none installed, all resting, none checked yet, some failing or slow, or all answering.
  *
  * Trap: "failing" counts only enabled sources, so a rested source that last failed never turns the sentence red.
  *
  * @example
  * ```tsx
- * <h2><HeroTitle summary={summarize(sources)} /></h2>
+ * <h2><HeroTitle summary={summarize(sources)} checked /></h2>
  * ```
  */
-export default function HeroTitle({ summary }: { summary: SourcesSummary }): ReactNode {
+export default function HeroTitle({ summary, checked }: { summary: SourcesSummary; checked: boolean }): ReactNode {
 	// Hooks
 	const t = useT();
 
@@ -46,6 +46,15 @@ export default function HeroTitle({ summary }: { summary: SourcesSummary }): Rea
 		return (
 			<>
 				{t("sources.hero.title.resting.lead")} <Accent>{t("sources.hero.title.resting.accent")}</Accent> {t("sources.hero.title.resting.trail")}
+			</>
+		);
+	}
+
+	// Nothing has been asked yet, so nothing can be said about answering.
+	if (!checked) {
+		return (
+			<>
+				{t("sources.hero.title.active", { on: summary.on })} <Accent>{t("sources.hero.title.tail.unchecked")}</Accent>
 			</>
 		);
 	}

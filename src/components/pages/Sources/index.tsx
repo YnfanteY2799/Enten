@@ -1,17 +1,17 @@
 import { parseSourcesTab, summarize, toSourceEntry, type SourcesTab } from "./utils/index.ts";
 import { reposListOptions, sourcesListOptions } from "@/api/Sources/index.ts";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import useSourcesRefresh from "./utils/useSourcesRefresh.ts";
 import useSourceActions from "./utils/useSourceActions.ts";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
 import useSourceChecks from "./utils/useSourceChecks.ts";
 import useSearchAsks from "./utils/useSearchAsks.ts";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useQuery } from "@tanstack/react-query";
-import { useHiddenKeys } from "@/stores/undoStore.ts";
-import { AnimatePresence } from "motion/react";
+import { showToast, useHiddenKeys } from "@/stores/undoStore.ts";
+import { AnimatePresence, useReducedMotion } from "motion/react";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import AddSourceDialog from "./parts/AddSourceDialog.tsx";
 import SourcesHeader from "./parts/SourcesHeader.tsx";
@@ -37,6 +37,9 @@ const NO_REPOS: Array<Repo> = [];
  * ```
  */
 export default function SourcesPage(): ReactNode {
+	// Refs
+	const listRef = useRef<HTMLDivElement>(null);
+
 	// State
 	const [hintsHidden, setHintsHidden] = useState<boolean>(false);
 	const [addOpen, setAddOpen] = useState<boolean>(false);
@@ -44,6 +47,7 @@ export default function SourcesPage(): ReactNode {
 
 	// Hooks
 	const t = useT();
+	const reduceMotion = useReducedMotion() === true;
 	const { mode } = useLayout();
 	const searchAsks = useSearchAsks();
 	const [searchParams, patchParams] = useUrlParams();
@@ -70,7 +74,6 @@ export default function SourcesPage(): ReactNode {
 	const tab = parseSourcesTab(searchParams.get("tab"));
 	const sheetSource = sources.find((source) => source.id === sheetId) ?? null;
 	const showStart = !hintsHidden && (sources.length === 0 || repos.length === 0 || !checkedOnce);
-	const lastCheck = !searchAsks.ready ? t("sources.hero.check.loading") : checkedOnce ? t("sources.hero.check.justNow") : t("sources.hero.check.never");
 
 	// Functions
 	function setTab(next: SourcesTab): void {
@@ -93,6 +96,24 @@ export default function SourcesPage(): ReactNode {
 		void actions.setEnabled(id, enabled);
 	}
 
+	/** Rests them now and offers to switch them back on. */
+	function restSources(ids: ReadonlyArray<string>): void {
+		if (ids.length === 0) return;
+		const name = sources.find((source) => source.id === ids[0])?.name ?? "";
+		void actions.setManyEnabled(ids, false);
+		showToast({
+			key: `rest-${ids.join(",")}`,
+			text: ids.length === 1 ? t("sources.attention.rested", { name }) : t("sources.attention.restedMany", { count: ids.length }),
+			undo: () => void actions.setManyEnabled(ids, true),
+		});
+	}
+
+	/** The hero's status phrase: the Installed list, filtered to *Needs a look*, scrolled into view. */
+	function showTrouble(): void {
+		patchParams({ tab: null, filter: "look" });
+		listRef.current?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+	}
+
 	// Effects
 	useEffect(() => {
 		if (searchParams.get("add") !== "1") return;
@@ -112,12 +133,17 @@ export default function SourcesPage(): ReactNode {
 			</PageShell.Item>
 			<PageShell.Item>
 				<SourcesHero
-					sources={entries}
+					sources={sources}
 					summary={summary}
-					lastCheck={lastCheck}
+					healthById={checks.healthById}
+					checkingIds={actions.busyId === null ? checkingIds : [...checkingIds, actions.busyId]}
+					progress={checks.progress}
 					searchAsks={searchAsks.value}
-					checking={checkingIds.length > 0}
 					onCheckAll={(): void => void checks.checkAll()}
+					onCheckSource={testSource}
+					onCheckSources={(ids): void => void checks.checkMany(ids)}
+					onRestSources={restSources}
+					onShowTrouble={showTrouble}
 					onSearchAsksChange={searchAsks.change}
 					onOpenSource={setSheetId}
 				/>
@@ -136,31 +162,33 @@ export default function SourcesPage(): ReactNode {
 				)}
 			</AnimatePresence>
 			<PageShell.Item>
-				<SourcesTabs
-					mode={mode}
-					tab={tab}
-					onTabChange={setTab}
-					installedCount={sources.length}
-					repoCount={repos.length}
-					sources={sources}
-					repos={repos}
-					busyId={actions.busyId}
-					checkingIds={checkingIds}
-					healthById={checks.historyById}
-					testNotes={checks.notes}
-					onAddRepository={() => setTab("repos")}
-					onPasteFeed={openAdd}
-					onOpenSource={setSheetId}
-					onTestSource={testSource}
-					onMoveSource={(id, direction): void => void actions.move(id, direction)}
-					onReorderSources={(ids): void => void actions.reorder(ids)}
-					onEnabledChange={setEnabled}
-					onBulkEnable={(ids, enabled): void => void actions.setManyEnabled(ids, enabled)}
-					onBulkCheck={(ids): void => void checks.checkMany(ids)}
-					onBulkRemove={(ids): void => actions.removeMany(ids)}
-					onReposChanged={refreshRepos}
-					onSourcesChanged={refreshSources}
-				/>
+				<div ref={listRef} className="scroll-mt-6">
+					<SourcesTabs
+						mode={mode}
+						tab={tab}
+						onTabChange={setTab}
+						installedCount={sources.length}
+						repoCount={repos.length}
+						sources={sources}
+						repos={repos}
+						busyId={actions.busyId}
+						checkingIds={checkingIds}
+						healthById={checks.historyById}
+						testNotes={checks.notes}
+						onAddRepository={() => setTab("repos")}
+						onPasteFeed={openAdd}
+						onOpenSource={setSheetId}
+						onTestSource={testSource}
+						onMoveSource={(id, direction): void => void actions.move(id, direction)}
+						onReorderSources={(ids): void => void actions.reorder(ids)}
+						onEnabledChange={setEnabled}
+						onBulkEnable={(ids, enabled): void => void actions.setManyEnabled(ids, enabled)}
+						onBulkCheck={(ids): void => void checks.checkMany(ids)}
+						onBulkRemove={(ids): void => actions.removeMany(ids)}
+						onReposChanged={refreshRepos}
+						onSourcesChanged={refreshSources}
+					/>
+				</div>
 			</PageShell.Item>
 			<AddSourceDialog
 				open={addOpen}

@@ -1,4 +1,4 @@
-import { sourcesCheck, sourcesHealthOptions, type Source, type SourceCheckResult, type SourceHealthSnapshot } from "@/api/Sources/index.ts";
+import { sourcesCheck, sourcesHealthOptions, type HealthCheck, type Source, type SourceCheckResult, type SourceHealthSnapshot } from "@/api/Sources/index.ts";
 import { appendSparkHistory, softHealthFromCheck, sparkHeightFromCheck } from "./index.ts";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -26,6 +26,8 @@ export type SourceChecks = {
 	checkAll: () => Promise<void>;
 	/** Check the picked sources. Ignored while a check runs. */
 	checkMany: (ids: ReadonlyArray<string>) => Promise<void>;
+	/** How far a running *Check all* or bulk check has come; `null` while none runs. */
+	progress: { done: number; total: number } | null;
 };
 
 function checkNote(row: SourceCheckResult): string {
@@ -33,23 +35,36 @@ function checkNote(row: SourceCheckResult): string {
 	return row.error?.trim() || "Did not answer";
 }
 
+/** The middle answer time of the checks that answered, the way `sources/health.rs` takes it. */
+function medianLatency(checks: ReadonlyArray<HealthCheck>): number | null {
+	const sorted = checks
+		.flatMap((check) => (check.ok && check.latencyMs !== null && check.latencyMs !== undefined ? [check.latencyMs] : []))
+		.sort((a, b) => a - b);
+	return sorted.length === 0 ? null : (sorted[Math.floor(sorted.length / 2)] ?? null);
+}
+
 /** The health snapshot after one more check, so the row updates before the backend is asked again. */
 function withCheck(prev: SourceHealthSnapshot | undefined, row: SourceCheckResult): SourceHealthSnapshot {
 	const latency = row.latencyMs ?? null;
-	const prevCount = prev?.checkCount ?? 0;
-	const checkCount = Math.min(HISTORY_CHECKS, prevCount + 1);
-	const answered = Math.round(((prev?.answeredPct ?? 0) * prevCount) / 100) + (row.ok ? 1 : 0);
-	return {
+	const at = Math.floor(Date.now() / 1000);
+	const base = {
 		id: row.id,
-		checkCount,
 		lastOk: row.ok,
-		checkedAt: Math.floor(Date.now() / 1000),
+		checkedAt: at,
 		lastLatencyMs: row.ok ? latency : null,
-		answeredPct: Math.round((answered * 100) / checkCount),
-		medianMs: (row.ok ? latency : null) ?? prev?.medianMs ?? null,
 		lastError: row.ok ? null : (row.error ?? prev?.lastError ?? null),
 		history: appendSparkHistory(prev?.history, sparkHeightFromCheck(row.ok, row.latencyMs)),
 	};
+	// With the stored checks at hand, every figure is counted again from them, so a full ring stays exact.
+	if (prev === undefined || prev.checks !== undefined) {
+		const checks = [...(prev?.checks ?? []), { at, ok: row.ok, latencyMs: latency, error: row.ok ? null : (row.error ?? null) }].slice(-HISTORY_CHECKS);
+		const answered = checks.filter((check) => check.ok).length;
+		return { ...base, checks, checkCount: checks.length, answeredPct: Math.round((answered * 100) / checks.length), medianMs: medianLatency(checks) };
+	}
+	const prevCount = prev.checkCount ?? 0;
+	const checkCount = Math.min(HISTORY_CHECKS, prevCount + 1);
+	const answered = Math.round(((prev.answeredPct ?? 0) * prevCount) / 100) + (row.ok ? 1 : 0);
+	return { ...base, checkCount, answeredPct: Math.round((answered * 100) / checkCount), medianMs: (row.ok ? latency : null) ?? prev.medianMs ?? null };
 }
 
 /**
@@ -68,6 +83,8 @@ export default function useSourceChecks(mode: Mode, sources: ReadonlyArray<Sourc
 	const [checkingIds, setCheckingIds] = useState<Array<string>>([]);
 	const [notes, setNotes] = useState<Record<string, string>>({});
 	const [everChecked, setEverChecked] = useState<boolean>(false);
+	/** Sources a running check started with; 0 while none runs. */
+	const [runTotal, setRunTotal] = useState<number>(0);
 
 	// Hooks
 	const queryClient = useQueryClient();
@@ -83,6 +100,7 @@ export default function useSourceChecks(mode: Mode, sources: ReadonlyArray<Sourc
 
 	// Constants
 	const checkedOnce = everChecked || (healthRows ?? []).some((row) => row.checkedAt > 0);
+	const progress = runTotal > 0 ? { done: runTotal - checkingIds.length, total: runTotal } : null;
 
 	// Memoized Functions
 	useTauriEvent<SourceCheckResult>("enten:source-health", (row) => {
@@ -118,6 +136,7 @@ export default function useSourceChecks(mode: Mode, sources: ReadonlyArray<Sourc
 	async function runCheck(ids: ReadonlyArray<string>, request: ReadonlyArray<string>, failure: string): Promise<void> {
 		if (ids.length === 0 || checkingIds.length > 0) return;
 		setCheckingIds([...ids]);
+		setRunTotal(ids.length);
 		try {
 			await sourcesCheck(request);
 			refreshSources();
@@ -125,6 +144,7 @@ export default function useSourceChecks(mode: Mode, sources: ReadonlyArray<Sourc
 			setNote("*", ipcMessage(cause, failure));
 		} finally {
 			setCheckingIds([]);
+			setRunTotal(0);
 		}
 	}
 
@@ -137,5 +157,5 @@ export default function useSourceChecks(mode: Mode, sources: ReadonlyArray<Sourc
 		return runCheck(enabled, [], "Check all failed");
 	}
 
-	return { checkingIds, notes, checkedOnce, healthById, historyById, checkOne, checkAll, checkMany };
+	return { checkingIds, notes, checkedOnce, healthById, historyById, checkOne, checkAll, checkMany, progress };
 }
