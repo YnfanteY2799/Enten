@@ -232,7 +232,7 @@ export default function SearchResultRow(props: SearchResultRowProps): ReactNode 
 					<span title={hit.title} className={cn("block truncate font-mono text-[13.5px]", dead ? "text-muted-foreground" : "text-foreground")}>
 						<Marked text={hit.title} terms={terms} />
 					</span>
-					<span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-muted-foreground tabular-nums">
+					<span className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12.5px] text-muted-foreground tabular-nums">
 						<span className="inline-flex items-center gap-1.5 rounded-full bg-foreground/[0.05] py-0.5 pr-2 pl-0.5 text-foreground/85">
 							<span className="grid size-[18px] place-items-center rounded-full bg-primary/15 font-heading text-[8.5px] font-bold text-primary">
 								{sourceMonogram(primary)}

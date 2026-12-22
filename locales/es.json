@@ -1160,7 +1160,7 @@
 	"search.recent.clear": "Borrar",
 	"search.row.peers": "{seeders, plural, =0 {0 seeders} one {# seeder} other {# seeders}} · {leechers, plural, =0 {0 leechers} one {# leecher} other {# leechers}}",
 	"search.row.alsoOn": "+{count}",
-	"search.row.trusted": "De confianza",
+	"search.row.trusted": "Fiable",
 	"search.row.inLibrary": "En biblioteca",
 	"search.row.get": "Obtener",
 	"search.row.asking": "Pidiendo la lista de archivos a los pares. Un magnet puede tardar hasta un minuto y medio.",
