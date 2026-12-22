@@ -18,8 +18,6 @@ type SearchQuickFiltersProps = {
 	onChange: (next: SearchFilters) => void;
 	onSortChange: (sort: SearchSort) => void;
 	onSourcesChange: (next: Array<string>) => void;
-	/** One row (results), instead of the open hero's two. */
-	strip?: boolean;
 	/** How many filters differ from the defaults. Above 0 shows *Reset (n)* (D-76). */
 	activeCount?: number;
 	onReset?: () => void;
@@ -59,7 +57,7 @@ function FilterChip({ active, onClick, children, label, className }: FilterChipP
 				"inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[13px] whitespace-nowrap transition-colors",
 				active
 					? "border-primary/35 bg-primary/12 font-medium text-foreground"
-					: "border-border/80 bg-card/60 text-muted-foreground hover:border-border hover:text-foreground",
+					: "border-border/70 bg-card/75 text-foreground/75 hover:border-border hover:text-foreground",
 				className,
 			)}
 		>
@@ -87,7 +85,7 @@ function LangSelect<T extends string>({ icon, label, any, value, options, option
 				"inline-flex h-8 items-center gap-1 rounded-full border pl-2.5 text-[13px] whitespace-nowrap transition-colors focus-within:ring-2 focus-within:ring-ring/50",
 				value !== null
 					? "border-primary/35 bg-primary/12 font-medium text-foreground"
-					: "border-border/80 bg-card/60 text-muted-foreground hover:border-border hover:text-foreground",
+					: "border-border/70 bg-card/75 text-foreground/75 hover:border-border hover:text-foreground",
 			)}
 		>
 			{icon}
@@ -95,7 +93,7 @@ function LangSelect<T extends string>({ icon, label, any, value, options, option
 				aria-label={label}
 				value={value ?? ""}
 				onChange={(event): void => onChange(options.find((option) => option === event.target.value) ?? null)}
-				className="h-full cursor-pointer appearance-none bg-transparent pr-3 pl-0.5 outline-none"
+				className="field-sizing-content h-full cursor-pointer appearance-none bg-transparent pr-3 pl-0.5 outline-none"
 			>
 				<option value="">{any}</option>
 				{options.map((option) => (
@@ -115,7 +113,7 @@ function Divider(): ReactNode {
 /**
  * The search filters, always in view (F176, D-76): quality, kind, trusted, a seeder floor, the group, audio and subtitles; then sort and the sources.
  * Audio and subtitles also widen what Nyaa is asked (`sources/request.rs`), so a dub turns up even when the newest releases hold none.
- * Two rows on the open hero, one strip over the results, with *Reset (n)* and *Save search* at the end.
+ * Two rows in both states of the hero, with *Reset (n)* and *Save search* at the end.
  *
  * Trap: the source chips only filter what is shown. Search still asks every source, so the chart keeps counting all of them.
  *
@@ -133,7 +131,6 @@ export default function SearchQuickFilters({
 	onChange,
 	onSortChange,
 	onSourcesChange,
-	strip = false,
 	activeCount = 0,
 	onReset,
 	save,
@@ -177,12 +174,7 @@ export default function SearchQuickFilters({
 	}
 
 	return (
-		<div
-			className={cn(
-				"flex flex-wrap items-center gap-x-1.5 gap-y-2.5 border border-border/60 bg-card/70 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:bg-card/60",
-				strip ? "rounded-[20px] px-3 py-2" : "rounded-[24px] px-3.5 py-3",
-			)}
-		>
+		<div className="flex flex-wrap items-center gap-x-1.5 gap-y-2.5">
 			<fieldset aria-label={t("search.filters")} className="m-0 flex min-w-0 flex-wrap items-center gap-1.5 border-0 p-0">
 				<FunnelSimpleIcon aria-hidden weight="bold" className="mr-1 size-4 text-muted-foreground" />
 				<FilterChip active={resolution === null} onClick={(): void => onChange({ ...filters, resolution: null })}>
@@ -199,28 +191,6 @@ export default function SearchQuickFilters({
 						{t(`search.kind.${value}`)}
 					</FilterChip>
 				))}
-				<Divider />
-				<FilterChip
-					active={filters.trustedOnly === true}
-					onClick={(): void => onChange({ ...filters, trustedOnly: filters.trustedOnly === true ? null : true })}
-				>
-					{t("search.filters.trusted")}
-				</FilterChip>
-				<FilterChip active={floor > 0} onClick={(): void => onChange({ ...filters, minSeeders: floor > 0 ? null : SEEDER_FLOOR })}>
-					{t("search.filters.seederFloor", { n: floor > 0 ? floor : SEEDER_FLOOR })}
-				</FilterChip>
-				<input
-					value={groupDraft}
-					spellCheck={false}
-					autoComplete="off"
-					aria-label={t("search.filters.group")}
-					placeholder={t("search.filters.groupShort")}
-					onChange={(event): void => setGroupDraft(event.target.value)}
-					className={cn(
-						"h-8 w-32 rounded-full border bg-card/60 px-3 text-[13px] text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
-						groupDraft.trim() ? "border-primary/35 bg-primary/12" : "border-border/80",
-					)}
-				/>
 				<Divider />
 				{/* Audio is anime only; for manga the subtitle list is the translation's language. */}
 				{mode === "anime" && (
@@ -244,14 +214,37 @@ export default function SearchQuickFilters({
 					onChange={(subs): void => onChange({ ...filters, subs })}
 				/>
 			</fieldset>
-			{strip ? <Divider /> : <span aria-hidden className="basis-full" />}
+			{/* Two rows: what you want (quality, kind, languages), then how picky (trust, seeders, group), the order and the sources. */}
+			<span aria-hidden className="basis-full" />
 			<div className="flex flex-wrap items-center gap-1.5">
+				<FilterChip
+					active={filters.trustedOnly === true}
+					onClick={(): void => onChange({ ...filters, trustedOnly: filters.trustedOnly === true ? null : true })}
+				>
+					{t("search.filters.trusted")}
+				</FilterChip>
+				<FilterChip active={floor > 0} onClick={(): void => onChange({ ...filters, minSeeders: floor > 0 ? null : SEEDER_FLOOR })}>
+					{t("search.filters.seederFloor", { n: floor > 0 ? floor : SEEDER_FLOOR })}
+				</FilterChip>
+				<input
+					value={groupDraft}
+					spellCheck={false}
+					autoComplete="off"
+					aria-label={t("search.filters.group")}
+					placeholder={t("search.filters.groupShort")}
+					onChange={(event): void => setGroupDraft(event.target.value)}
+					className={cn(
+						"h-8 w-32 rounded-full border bg-card/75 px-3 text-[13px] text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
+						groupDraft.trim() ? "border-primary/35 bg-primary/12" : "border-border/80",
+					)}
+				/>
+				<Divider />
 				<label className="mr-1 flex items-center gap-2 text-[13px] text-muted-foreground">
 					{t("search.filters.sort")}
 					<select
 						value={sort}
 						onChange={(event): void => onSortChange(event.target.value as SearchSort)}
-						className="h-8 rounded-full border border-border/80 bg-card/60 px-3 text-[13px] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+						className="h-8 rounded-full border border-border/70 bg-card/75 px-3 text-[13px] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
 					>
 						<option value="seeders">{t("search.filters.sort.seeders")}</option>
 						<option value="size">{t("search.filters.sort.size")}</option>

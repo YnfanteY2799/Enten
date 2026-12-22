@@ -6,9 +6,9 @@ export type SkyStage = {
 	height: number;
 	/** Where the text column ends. The print is quiet before it. */
 	quietTo: number;
-	/** Where the chart card starts. The open pond between the two is where the sun stands. */
+	/** Where the figures start. The open sky between the two is where the sun stands. */
 	gapTo: number;
-	/** The water's surface. */
+	/** The water's surface: just over the answer lanes (`[data-sky-water]`). */
 	horizon: number;
 	/** One dither cell: a whole number of screen pixels, or the cells come out uneven on a scaled display. */
 	cell: number;
@@ -16,15 +16,19 @@ export type SkyStage = {
 
 const CELL = 3;
 
-/** How much of the card is water: a share of its height, within these bounds. */
+/** How much of the card is water when there are no lanes to float on: a share of its height, within these bounds. */
 const WATER = { share: 0.3, min: 64, max: 170 } as const;
+
+/** The surface stands this far over the lanes' first line, so the caption sits on the water and not under it. */
+const SURFACE_OVER = 10;
 
 function sameStage(a: SkyStage | null, b: SkyStage): boolean {
 	return a !== null && (Object.keys(b) as Array<keyof SkyStage>).every((key) => a[key] === b[key]);
 }
 
 /**
- * Measures the Search hero for its sky: the card, the text column (`anchorRef` sits in it) and the chart card (`[data-sky-aside]`).
+ * Measures the Search hero for its sky: the card, the text column (`anchorRef` sits in it), the figures (`[data-sky-aside]`) and the
+ * answer lanes (`[data-sky-water]`), whose top is the water's surface.
  *
  * Why one read for all three: they move together when the hero folds after a search, and the sun must not drift off the gap mid-fold.
  * Trap: the page zooms in when it opens and no observer fires when a transform ends, so sizes come from layout and the zoom is divided out.
@@ -50,6 +54,7 @@ export default function useSkyStage(): { anchorRef: RefObject<HTMLDivElement | n
 			const box = card.getBoundingClientRect();
 			const zoom = box.width / card.offsetWidth || 1;
 			const aside = card.querySelector<HTMLElement>("[data-sky-aside]");
+			const water = card.querySelector<HTMLElement>("[data-sky-water]");
 			const width = card.offsetWidth;
 			const height = card.offsetHeight;
 			const dpr = window.devicePixelRatio || 1;
@@ -58,7 +63,9 @@ export default function useSkyStage(): { anchorRef: RefObject<HTMLDivElement | n
 				height,
 				quietTo: Math.round((anchor.getBoundingClientRect().right - box.left) / zoom),
 				gapTo: aside ? Math.round((aside.getBoundingClientRect().left - box.left) / zoom) : width,
-				horizon: Math.round(height - Math.min(WATER.max, Math.max(WATER.min, height * WATER.share))),
+				horizon: water
+					? Math.round((water.getBoundingClientRect().top - box.top) / zoom - SURFACE_OVER)
+					: Math.round(height - Math.min(WATER.max, Math.max(WATER.min, height * WATER.share))),
 				cell: Math.max(1, Math.round(CELL * dpr)) / dpr,
 			};
 			setStage((prev) => (sameStage(prev, next) ? prev : next));
@@ -67,8 +74,7 @@ export default function useSkyStage(): { anchorRef: RefObject<HTMLDivElement | n
 		const observer = new ResizeObserver(measure);
 		observer.observe(card);
 		observer.observe(anchor);
-		const aside = card.querySelector("[data-sky-aside]");
-		if (aside) observer.observe(aside);
+		for (const part of card.querySelectorAll("[data-sky-aside], [data-sky-water]")) observer.observe(part);
 		return (): void => observer.disconnect();
 	}, []);
 

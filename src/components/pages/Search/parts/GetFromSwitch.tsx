@@ -3,6 +3,7 @@ import { useSettingsSlice, type GetFrom } from "@/stores/settingsStore.ts";
 import { FileArrowDownIcon, MagnetIcon } from "@phosphor-icons/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useId, type ReactNode } from "react";
+import { SMALL_TEXT_WASH } from "@/components/ui/cards/ink/utils/textWash.ts";
 
 /**
  * Which link the rows' Get starts from (`downloads.getFrom`), where Get is: a `.torrent` file starts at once, a magnet waits for peers.
@@ -43,7 +44,7 @@ export default function GetFromSwitch(): ReactNode {
 
 	return (
 		<div title={t("settings.downloads.getFromHint")} className="flex items-center gap-2.5">
-			<span id={labelId} className="text-[13px] text-foreground/75">
+			<span id={labelId} className={`${SMALL_TEXT_WASH} text-[13px] text-foreground/75`}>
 				{t("search.hero.getFrom")}
 			</span>
 			<Segmented

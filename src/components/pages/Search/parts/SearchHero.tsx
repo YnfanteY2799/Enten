@@ -2,11 +2,14 @@ import InkCard from "@/components/ui/cards/ink/InkCard.tsx";
 import { ClockCounterClockwiseIcon, XIcon } from "@phosphor-icons/react";
 import InkHeroCopy from "@/components/ui/cards/ink/parts/InkHeroCopy.tsx";
 import { InkTextWash } from "@/components/ui/cards/ink/index.tsx";
+import { SMALL_TEXT_WASH } from "@/components/ui/cards/ink/utils/textWash.ts";
+import { cn } from "@/utils/functions/helpers.ts";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import SearchQuickFilters from "./SearchQuickFilters.tsx";
-import { secondsValue } from "../utils/answerLine.ts";
 import useSkyStage from "../utils/useSkyStage.ts";
+import useSourceAnswers from "../utils/useSourceAnswers.ts";
 import SourceAnswers from "./SourceAnswers.tsx";
+import AnswerStats from "./AnswerStats.tsx";
 import GetFromSwitch from "./GetFromSwitch.tsx";
 import SearchField from "./SearchField.tsx";
 import PlanToWatch from "./PlanToWatch.tsx";
@@ -56,27 +59,28 @@ type SearchHeroProps = {
 const SENTENCE_RECENT = 3;
 
 /**
- * The koi's water: from a little over the sky's still surface, so a back can break it, down a fixed depth: deep on the open hero,
- * shallow on the bar.
+ * The koi's water: from a little over the surface (the top of the answer lanes), so a back can break it, down a fixed depth: deep on the
+ * open hero, shallow on the bar.
  * Trap: a fixed height per state, not the card's. The pond rebuilds its koi when its height changes, and the card's height moves on every
  * frame of a fold; switching once per state change rebuilds them once.
  */
-const KOI_WATER = { over: 36, open: 156, bar: 110 } as const;
+const KOI_WATER = { over: 20, open: 156, bar: 110 } as const;
 
 /**
- * The two columns, the same in both states: the fold only ever changes heights, never widths, so nothing reflows while it runs and the sun
- * keeps its place over the open pond between them.
+ * The columns, the same in both states: the question and the field, open sky for the sun, the figures. The fold only ever changes heights,
+ * never widths, so nothing reflows while it runs and the sun keeps its place between them.
  */
-const COLUMNS = "grid items-start gap-x-10 gap-y-5 lg:grid-cols-[minmax(0,1fr)_24rem] xl:grid-cols-[minmax(0,1fr)_28rem]";
+const COLUMNS = "grid items-start gap-x-10 gap-y-4 lg:grid-cols-[minmax(0,40rem)_minmax(0,1fr)_auto]";
 
 const PAD = "px-6 max-md:px-4";
 
 /**
- * The Search hero on the koi pond, built like the Downloads one: a live line on top, the question and the field on the left, Plan to Watch
- * and the chart of how each source answers on the right, and the filters in the deep water at the bottom.
+ * The Search hero on the koi pond, built like the Downloads one: a live line on top; the question and the field on the left, the sky in
+ * the middle and two figures on the right; then how each source answers, one lane per source across the water like the Downloads river;
+ * and the filters in the deep water at the bottom.
  *
  * The two states of RC-20 (F176) are one card. Searching folds the question, the recent searches and Plan to Watch away and keeps the
- * field, the live chart and the filters: a tool bar that still shows every source answering.
+ * field, the figures, the lanes and the filters: a tool bar that still shows every source answering.
  *
  * Why every change is a height: the columns never move, so the fold is a handful of heights on one curve (`FOLD`), and the card grows and
  * shrinks with them instead of reflowing.
@@ -97,6 +101,7 @@ export default function SearchHero(props: SearchHeroProps): ReactNode {
 	const t = useT();
 	const { intl } = useIntl();
 	const { anchorRef, stage } = useSkyStage();
+	const view = useSourceAnswers({ sources, health, answers, startedAt, items });
 
 	// Constants
 	const enabled = sources.filter((source) => source.enabled);
@@ -111,12 +116,7 @@ export default function SearchHero(props: SearchHeroProps): ReactNode {
 	/** The live line: what the sources are doing right now, in one breath. */
 	function status(): string {
 		if (enabled.length === 0) return t("search.hero.status.none");
-		if (answers.length === 0) {
-			const shown = new Set(enabled.map((source) => source.id));
-			const waits = health.flatMap((snapshot) => (shown.has(snapshot.id) && typeof snapshot.medianMs === "number" ? [snapshot.medianMs] : []));
-			if (waits.length === 0) return t("search.hero.status.ready", { count: enabled.length });
-			return t("search.hero.status.readyUsual", { count: enabled.length, s: intl.formatNumber(secondsValue(Math.max(...waits))) });
-		}
+		if (answers.length === 0) return t("search.hero.status.ready", { count: enabled.length });
 		const answered = answers.filter((answer) => answer.state === "answered").length;
 		if (answers.some((answer) => answer.state === "asking")) return t("search.hero.status.asking", { total: answers.length, answered });
 		return t("search.hero.status.done", { rows: items.length, answered, total: answers.length });
@@ -136,7 +136,7 @@ export default function SearchHero(props: SearchHeroProps): ReactNode {
 			<div className="relative pt-5 pb-5">
 				{/* The live line, like the Downloads hero's: who is asked and how it is going, with where Get starts from. */}
 				<div className={`${PAD} flex flex-wrap items-center justify-between gap-x-6 gap-y-2`}>
-					<p role="status" className="flex min-w-0 flex-wrap items-baseline gap-x-3 text-[13px] text-foreground/75">
+					<p role="status" className={cn(SMALL_TEXT_WASH, "flex min-w-0 flex-wrap items-baseline gap-x-3 text-[13px] text-foreground/75")}>
 						<span className="text-[15px] font-semibold text-foreground">{t("search.hero.label")}</span>
 						<span className="tabular-nums">{status()}</span>
 					</p>
@@ -210,20 +210,25 @@ export default function SearchHero(props: SearchHeroProps): ReactNode {
 					</div>
 
 					{!disabled && (
-						<div data-sky-aside className="flex min-w-0 flex-col">
+						<div data-sky-aside className="flex min-w-0 flex-col lg:col-start-3 lg:max-w-64">
+							<AnswerStats view={view} />
 							<Fold open={!compact}>
-								<div className="pb-4">
-									<PlanToWatch mode={mode} variant="teaser" />
-								</div>
+								<PlanToWatch mode={mode} variant="line" className="pt-4" />
 							</Fold>
-							<SourceAnswers sources={sources} health={health} answers={answers} startedAt={startedAt} items={items} compact={compact} />
 						</div>
 					)}
 				</div>
 
-				{/* The deep water: the filters, one strip in both states, so the fold never reshapes them. */}
+				{/* The water's surface: every source's lane across the card, where the koi swim. */}
 				{!disabled && (
-					<div className={`${PAD} pt-6`}>
+					<div data-sky-water className={`${PAD} pt-7`}>
+						<SourceAnswers view={view} compact={compact} />
+					</div>
+				)}
+
+				{/* The deep water: the filters, the same two rows in both states, so the fold never reshapes them. */}
+				{!disabled && (
+					<div className={`${PAD} pt-5`}>
 						<SearchQuickFilters
 							mode={mode}
 							sort={sort}
@@ -233,7 +238,6 @@ export default function SearchHero(props: SearchHeroProps): ReactNode {
 							onChange={onFiltersChange}
 							onSortChange={onSortChange}
 							onSourcesChange={onSourcesChange}
-							strip
 							activeCount={activeFilters}
 							onReset={onResetFilters}
 							save={save}
