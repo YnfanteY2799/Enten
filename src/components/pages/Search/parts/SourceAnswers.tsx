@@ -3,35 +3,31 @@ import { longestMs, useClock, type SourceAnswersView } from "../utils/useSourceA
 import { ArrowsClockwiseIcon } from "@phosphor-icons/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
-import { SMALL_TEXT_WASH } from "@/components/ui/cards/ink/utils/textWash.ts";
-import AnswerLane, { LANE_GRID } from "./AnswerLane.tsx";
 import { sourceMonogram } from "../utils/index.ts";
+import AnswerLane from "./AnswerLane.tsx";
 
 import type { ReactNode } from "react";
 
-type SourceAnswersProps = {
-	view: SourceAnswersView;
-	/** Results are showing: the Test buttons go, the lanes stay and keep drawing the search. */
-	compact: boolean;
-};
+type SourceAnswersProps = { view: SourceAnswersView };
 
-/** More lanes than this and the band outgrows the hero. The rest are counted in one line. */
+/** More lanes than this and the card outgrows the column. The rest are counted in one line. */
 const MAX_LANES = 6;
 
 /**
- * How each source answers, drawn on the hero's water like the Downloads river: one lane of dithered ink per source across the card, on a
- * shared time scale, with its name on the left and its reading on the right. Before a search the lanes show the usual wait; during one they
- * grow as each source is asked and stop where it answered.
+ * How each source answers, in the column beside the page above Plan to Watch: one lane of dithered ink per source on a shared time scale,
+ * each with its own Test, and *Test all*. Before a search the lanes show the usual wait; during one they grow as each source is asked and
+ * stop where it answered.
  *
- * Why the full width: in a column beside the field the chart stood twice as tall as the field and left a hole under it. Across the card it
- * takes three thin lines and reads like a race.
+ * Why beside the page and not in the hero: in the hero it made the column beside the field twice as tall as the field. In the side column it
+ * stays in view in both states, and keeps drawing while the results come in.
+ * Trap: Test waits while a search is out, so a test never mixes with the answers of the search running.
  *
  * @example
  * ```tsx
- * <SourceAnswers view={useSourceAnswers({ sources, health, answers, startedAt, items })} compact={false} />
+ * <SourceAnswers view={useSourceAnswers({ sources, health, answers, startedAt, items })} />
  * ```
  */
-export default function SourceAnswers({ view, compact }: SourceAnswersProps): ReactNode {
+export default function SourceAnswers({ view }: SourceAnswersProps): ReactNode {
 	// Hooks
 	const t = useT();
 	const now = useClock(view.asking);
@@ -47,15 +43,17 @@ export default function SourceAnswers({ view, compact }: SourceAnswersProps): Re
 	const scaleMs = laneScaleMs(Math.max(longestMs(lanes), runningMs, 600));
 	const shownLanes = lanes.slice(0, MAX_LANES);
 	const canTest = !searching && !asking;
+	/** A test is out, not a search: only then does the button spin. */
+	const testing = lanes.some((lane) => lane.tested && lane.ink === "asking");
 
 	return (
-		<figure className="m-0 flex flex-col">
-			<figcaption className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1">
-				<p className={cn(SMALL_TEXT_WASH, "m-0 flex min-w-0 flex-wrap items-baseline gap-x-3 text-[13px]")}>
-					<span className="font-medium text-foreground">{t("search.answers.title")}</span>
-					<span className="text-foreground/75 tabular-nums">{view.summary()}</span>
-				</p>
-				{!compact && shownLanes.length > 1 && (
+		<section
+			aria-label={t("search.answers.title")}
+			className="rounded-[22px] border border-border/50 bg-card/75 px-5 py-5 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:bg-card/65"
+		>
+			<div className="flex items-start justify-between gap-3">
+				<h2 className="font-heading text-[22px] leading-tight font-semibold text-foreground">{t("search.answers.title")}</h2>
+				{shownLanes.length > 1 && (
 					<button
 						type="button"
 						aria-disabled={!canTest}
@@ -63,16 +61,17 @@ export default function SourceAnswers({ view, compact }: SourceAnswersProps): Re
 							if (canTest) view.test(shownLanes.map((lane) => lane.id));
 						}}
 						className={cn(
-							"inline-flex h-7 items-center gap-1.5 rounded-full bg-card/70 px-3 text-[12.5px] font-medium shadow-[0_1px_2px_rgb(0_0_0/0.05)] transition-colors",
-							canTest ? "text-foreground hover:bg-card" : "cursor-default text-muted-foreground",
+							"mt-0.5 inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-foreground/8 px-3 text-[12.5px] font-medium transition-colors",
+							canTest ? "text-foreground hover:bg-foreground/15" : "cursor-default text-muted-foreground",
 						)}
 					>
-						<ArrowsClockwiseIcon aria-hidden weight="bold" className={cn("size-3.5", !canTest && "motion-safe:animate-spin")} />
-						{t(canTest ? "search.answers.testAll" : "search.answers.testing")}
+						<ArrowsClockwiseIcon aria-hidden weight="bold" className={cn("size-3.5", testing && "motion-safe:animate-spin")} />
+						{t(testing ? "search.answers.testing" : "search.answers.testAll")}
 					</button>
 				)}
-			</figcaption>
-			<ul className="m-0 flex list-none flex-col gap-1.5 p-0 pt-2">
+			</div>
+			<p className="mt-1.5 text-[13.5px] leading-relaxed text-muted-foreground">{view.summary()}</p>
+			<ul className="m-0 flex list-none flex-col gap-4 p-0 pt-4">
 				{shownLanes.map((lane) => (
 					<AnswerLane
 						key={lane.id}
@@ -84,18 +83,15 @@ export default function SourceAnswers({ view, compact }: SourceAnswersProps): Re
 						scaleMs={scaleMs}
 						live={asking}
 						value={view.reading(lane)}
-						onTest={searching || compact ? undefined : (): void => view.test([lane.id])}
+						onTest={searching ? undefined : (): void => view.test([lane.id])}
 					/>
 				))}
 			</ul>
-			<div aria-hidden className={cn(LANE_GRID, "pt-1 text-[11.5px] text-foreground/65 tabular-nums")}>
-				<span className="max-md:hidden" />
-				<span className="flex justify-between max-md:col-span-2">
-					<span className={SMALL_TEXT_WASH}>{t("search.answers.scale", { s: 0 })}</span>
-					<span className={SMALL_TEXT_WASH}>{t("search.answers.scale", { s: secondsValue(scaleMs) })}</span>
-				</span>
+			<div aria-hidden className="flex justify-between pt-1.5 text-[11.5px] text-muted-foreground tabular-nums">
+				<span>{t("search.answers.scale", { s: 0 })}</span>
+				<span>{t("search.answers.scale", { s: secondsValue(scaleMs) })}</span>
 			</div>
 			{lanes.length > MAX_LANES && <p className="pt-1 text-[12.5px] text-muted-foreground">{t("search.answers.more", { count: lanes.length - MAX_LANES })}</p>}
-		</figure>
+		</section>
 	);
 }

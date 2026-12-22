@@ -22,6 +22,8 @@ import SearchResults from "./parts/SearchResults.tsx";
 import OtherWaysIn from "./parts/OtherWaysIn.tsx";
 import PlanToWatch from "./parts/PlanToWatch.tsx";
 import SourceRulesNote from "./parts/SourceRulesNote.tsx";
+import SourceAnswers from "./parts/SourceAnswers.tsx";
+import useSourceAnswers from "./utils/useSourceAnswers.ts";
 import useSearchGet from "./utils/useSearchGet.ts";
 import useSearchRun from "./utils/useSearchRun.ts";
 import SearchHero from "./parts/SearchHero.tsx";
@@ -90,6 +92,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 	const shownSources = useMemo(() => sourceFilter.filter((id) => id in sourceNames), [sourceFilter, sourceNames]);
 	const parsedByKey = useParsedTitles(search.items, mode);
 	const releases = useMemo(() => summarizeReleases(search.items, parsedByKey, shownSources), [search.items, parsedByKey, shownSources]);
+	const answers = useSourceAnswers({ sources, health, answers: search.answers, startedAt: search.startedAt, items: search.items });
 
 	// Queries
 	const { data: match = null } = useQuery({ ...seriesMatchOptions(mode, searchedQuery), enabled: desktop && searchedQuery !== "" });
@@ -205,13 +208,12 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 					disabled={!hasSources && !sourcesLoading}
 					compact={searching}
 					sources={sources}
-					health={health}
+					view={answers}
 					filters={filters}
 					sort={sort}
 					sourceFilter={sourceFilter}
 					recent={search.recent}
 					answers={search.answers}
-					startedAt={search.startedAt}
 					items={search.items}
 					activeFilters={activeFilters}
 					save={desktop && saveQuery !== "" ? { saved: savedEntry !== null, busy: saveToggle.isPending, onToggle: (): void => saveToggle.mutate() } : undefined}
@@ -228,44 +230,46 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 				/>
 			</PageShell.Item>
 			<PageShell.Item>
-				<AnimatePresence mode="wait" initial={false}>
-					<m.div
-						key={!sourcesLoading && !hasSources ? "no-sources" : searching ? "results" : "open"}
-						variants={STATE_VARIANTS}
-						initial={reduced ? false : "hidden"}
-						animate="shown"
-						exit={reduced ? undefined : "gone"}
-					>
-						{!sourcesLoading && !hasSources ? (
-							<SearchEmptySources />
-						) : searching ? (
-							// What arrives above the results unfolds (the banner, a group), so nothing below it jumps. The list itself grows
-							// freely: easing the whole height clipped the rows as they streamed in.
-							<div className="flex flex-col">
-								<AnimatePresence initial={false}>
-									{match !== null && (
-										<m.div
-											key={`${mode}:${searchedQuery}`}
-											initial={reduced ? false : { height: 0, opacity: 0 }}
-											animate={{ height: "auto", opacity: 1 }}
-											exit={{ height: 0, opacity: 0, transition: { duration: reduced ? 0 : 0.25 } }}
-											transition={reduced ? { duration: 0 } : FOLD}
-											className="overflow-clip [overflow-clip-margin:16px]"
-										>
-											<div className="pb-8">
-												<SeriesMatchBanner
-													mode={mode}
-													query={searchedQuery}
-													match={match}
-													releases={releases}
-													settling={phase !== "done" && phase !== "error"}
-													openPick={searchParams.get("pick") === "1"}
-												/>
-											</div>
-										</m.div>
-									)}
-								</AnimatePresence>
-								<div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_25rem]">
+				{!sourcesLoading && !hasSources ? (
+					<SearchEmptySources />
+				) : (
+					// The side column stays put in both states, so the chart keeps drawing while the open page gives way to the results.
+					<div className="grid items-start gap-x-8 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_25rem]">
+						{/* What arrives above the results unfolds (the banner, a group), so nothing below it jumps. The list itself grows
+						    freely: easing the whole height clipped the rows as they streamed in. */}
+						<AnimatePresence initial={false}>
+							{searching && match !== null && (
+								<m.div
+									key={`${mode}:${searchedQuery}`}
+									initial={reduced ? false : { height: 0, opacity: 0 }}
+									animate={{ height: "auto", opacity: 1 }}
+									exit={{ height: 0, opacity: 0, transition: { duration: reduced ? 0 : 0.25 } }}
+									transition={reduced ? { duration: 0 } : FOLD}
+									className="overflow-clip [overflow-clip-margin:16px] lg:col-span-2"
+								>
+									<div className="pb-8">
+										<SeriesMatchBanner
+											mode={mode}
+											query={searchedQuery}
+											match={match}
+											releases={releases}
+											settling={phase !== "done" && phase !== "error"}
+											openPick={searchParams.get("pick") === "1"}
+										/>
+									</div>
+								</m.div>
+							)}
+						</AnimatePresence>
+						<AnimatePresence mode="wait" initial={false}>
+							<m.div
+								key={searching ? "results" : "open"}
+								variants={STATE_VARIANTS}
+								initial={reduced ? false : "hidden"}
+								animate="shown"
+								exit={reduced ? undefined : "gone"}
+								className="min-w-0"
+							>
+								{searching ? (
 									<SearchResults
 										key={search.startedAt ?? 0}
 										query={searchedQuery}
@@ -296,19 +300,20 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 											/>
 										}
 									/>
-									<aside className="flex flex-col gap-4 lg:sticky lg:top-6">
-										<PlanToWatch mode={mode} variant="panel" />
-									</aside>
-								</div>
-							</div>
-						) : (
-							<div className="flex max-w-[52rem] flex-col gap-10">
-								<OtherWaysIn />
-								<SavedSearches mode={mode} onRun={runSaved} />
-							</div>
-						)}
-					</m.div>
-				</AnimatePresence>
+								) : (
+									<div className="flex flex-col gap-10">
+										<OtherWaysIn />
+										<SavedSearches mode={mode} onRun={runSaved} />
+									</div>
+								)}
+							</m.div>
+						</AnimatePresence>
+						<aside className="flex flex-col gap-4 max-lg:pt-8 lg:sticky lg:top-6">
+							<SourceAnswers view={answers} />
+							<PlanToWatch mode={mode} />
+						</aside>
+					</div>
+				)}
 			</PageShell.Item>
 			<GetConfirmDialog
 				open={get.pending !== null}

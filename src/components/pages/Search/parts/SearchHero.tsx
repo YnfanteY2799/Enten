@@ -7,18 +7,16 @@ import { cn } from "@/utils/functions/helpers.ts";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import SearchQuickFilters from "./SearchQuickFilters.tsx";
 import useSkyStage from "../utils/useSkyStage.ts";
-import useSourceAnswers from "../utils/useSourceAnswers.ts";
-import SourceAnswers from "./SourceAnswers.tsx";
 import AnswerStats from "./AnswerStats.tsx";
 import GetFromSwitch from "./GetFromSwitch.tsx";
 import SearchField from "./SearchField.tsx";
-import PlanToWatch from "./PlanToWatch.tsx";
 import SearchSky from "./SearchSky.tsx";
 import Fold from "./Fold.tsx";
 
 import type { SearchFilters, SearchHit, SourceAnswer } from "@/api/Search/index.ts";
 import type { InkSky } from "@/components/ui/cards/ink/utils/types.ts";
-import type { Source, SourceHealthSnapshot } from "@/api/Sources/index.ts";
+import type { SourceAnswersView } from "../utils/useSourceAnswers.ts";
+import type { Source } from "@/api/Sources/index.ts";
 import type { SearchSort } from "../utils/index.ts";
 import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
@@ -31,7 +29,8 @@ type SearchHeroProps = {
 	/** A search has run: the hero folds into a tool bar over the results. */
 	compact: boolean;
 	sources: ReadonlyArray<Source>;
-	health: ReadonlyArray<SourceHealthSnapshot>;
+	/** How the sources answer, shared with the chart beside the page. */
+	view: SourceAnswersView;
 	filters: SearchFilters;
 	sort: SearchSort;
 	sourceFilter: ReadonlyArray<string>;
@@ -45,7 +44,6 @@ type SearchHeroProps = {
 	onRecentPick: (value: string) => void;
 	items: ReadonlyArray<SearchHit>;
 	onRecentClear: () => void;
-	startedAt: number | null;
 	onSubmit: () => void;
 	onClear: () => void;
 	/** Filters that differ from the defaults (D-76 *Reset (n)*). */
@@ -59,8 +57,8 @@ type SearchHeroProps = {
 const SENTENCE_RECENT = 3;
 
 /**
- * The koi's water: from a little over the surface (the top of the answer lanes), so a back can break it, down a fixed depth: deep on the
- * open hero, shallow on the bar.
+ * The koi's water: from a little over the surface (the top of the filters), so a back can break it, down a fixed depth: deep on the open
+ * hero, shallow on the bar.
  * Trap: a fixed height per state, not the card's. The pond rebuilds its koi when its height changes, and the card's height moves on every
  * frame of a fold; switching once per state change rebuilds them once.
  */
@@ -76,24 +74,24 @@ const PAD = "px-6 max-md:px-4";
 
 /**
  * The Search hero on the koi pond, built like the Downloads one: a live line on top; the question and the field on the left, the sky in
- * the middle and two figures on the right; then how each source answers, one lane per source across the water like the Downloads river;
- * and the filters in the deep water at the bottom.
+ * the middle and two figures on the right (the wait and how many answer); and the filters in the water at the bottom, where the koi swim.
+ * The chart of each source's answer, with its Test buttons, is beside the page (`SourceAnswers`).
  *
- * The two states of RC-20 (F176) are one card. Searching folds the question, the recent searches and Plan to Watch away and keeps the
- * field, the figures, the lanes and the filters: a tool bar that still shows every source answering.
+ * The two states of RC-20 (F176) are one card. Searching folds the question and the recent searches away and keeps the field, the figures
+ * and the filters: a tool bar whose clock runs while the sources are asked.
  *
  * Why every change is a height: the columns never move, so the fold is a handful of heights on one curve (`FOLD`), and the card grows and
  * shrinks with them instead of reflowing.
  *
  * @example
  * ```tsx
- * <SearchHero mode="anime" query={q} busy={false} disabled={false} compact={false} sources={sources} health={health} filters={f} sort="seeders" sourceFilter={[]}
- *   recent={recent} answers={answers} startedAt={t0} items={items} onQueryChange={setQ} onSubmit={run} onClear={reset} onFiltersChange={setF}
+ * <SearchHero mode="anime" query={q} busy={false} disabled={false} compact={false} sources={sources} view={view} filters={f} sort="seeders" sourceFilter={[]}
+ *   recent={recent} answers={answers} items={items} onQueryChange={setQ} onSubmit={run} onClear={reset} onFiltersChange={setF}
  *   onSortChange={setSort} onSourcesChange={setSrc} onRecentPick={pick} onRecentForget={forget} onRecentClear={clear} />
  * ```
  */
 export default function SearchHero(props: SearchHeroProps): ReactNode {
-	const { mode, query, busy, disabled, compact, sources, health, filters, sort, sourceFilter, recent, answers, startedAt, items } = props;
+	const { mode, query, busy, disabled, compact, sources, view, filters, sort, sourceFilter, recent, answers, items } = props;
 	const { onQueryChange, onSubmit, onClear, onFiltersChange, onSortChange, onSourcesChange, onRecentPick, onRecentForget, onRecentClear } = props;
 	const { activeFilters, onResetFilters, save } = props;
 
@@ -101,7 +99,6 @@ export default function SearchHero(props: SearchHeroProps): ReactNode {
 	const t = useT();
 	const { intl } = useIntl();
 	const { anchorRef, stage } = useSkyStage();
-	const view = useSourceAnswers({ sources, health, answers, startedAt, items });
 
 	// Constants
 	const enabled = sources.filter((source) => source.enabled);
@@ -210,25 +207,15 @@ export default function SearchHero(props: SearchHeroProps): ReactNode {
 					</div>
 
 					{!disabled && (
-						<div data-sky-aside className="flex min-w-0 flex-col lg:col-start-3 lg:max-w-64">
+						<div data-sky-aside className="min-w-0 lg:col-start-3">
 							<AnswerStats view={view} />
-							<Fold open={!compact}>
-								<PlanToWatch mode={mode} variant="line" className="pt-4" />
-							</Fold>
 						</div>
 					)}
 				</div>
 
-				{/* The water's surface: every source's lane across the card, where the koi swim. */}
+				{/* The water: the filters, the same two rows in both states, so the fold never reshapes them. */}
 				{!disabled && (
 					<div data-sky-water className={`${PAD} pt-7`}>
-						<SourceAnswers view={view} compact={compact} />
-					</div>
-				)}
-
-				{/* The deep water: the filters, the same two rows in both states, so the fold never reshapes them. */}
-				{!disabled && (
-					<div className={`${PAD} pt-5`}>
 						<SearchQuickFilters
 							mode={mode}
 							sort={sort}

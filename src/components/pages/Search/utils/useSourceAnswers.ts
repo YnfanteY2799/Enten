@@ -33,7 +33,7 @@ type SourceAnswersInput = {
 	items: ReadonlyArray<SearchHit>;
 };
 
-/** How the sources answer, read once for the figures beside the field and the lanes on the water. */
+/** How the sources answer, read once on the page for the figures in the hero and the chart beside the page, so a test shows in both. */
 export type SourceAnswersView = {
 	lanes: ReadonlyArray<AnswerLaneData>;
 	/** A search ran (its answers replace the usual times). */

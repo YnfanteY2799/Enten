@@ -8,7 +8,7 @@ export type SkyStage = {
 	quietTo: number;
 	/** Where the figures start. The open sky between the two is where the sun stands. */
 	gapTo: number;
-	/** The water's surface: just over the answer lanes (`[data-sky-water]`). */
+	/** The water's surface: just over the filters (`[data-sky-water]`). */
 	horizon: number;
 	/** One dither cell: a whole number of screen pixels, or the cells come out uneven on a scaled display. */
 	cell: number;
@@ -16,10 +16,10 @@ export type SkyStage = {
 
 const CELL = 3;
 
-/** How much of the card is water when there are no lanes to float on: a share of its height, within these bounds. */
+/** How much of the card is water when there is no `[data-sky-water]`: a share of its height, within these bounds. */
 const WATER = { share: 0.3, min: 64, max: 170 } as const;
 
-/** The surface stands this far over the lanes' first line, so the caption sits on the water and not under it. */
+/** The surface stands this far over the first row of filters, so the chips sit in the water and not on its edge. */
 const SURFACE_OVER = 10;
 
 function sameStage(a: SkyStage | null, b: SkyStage): boolean {
@@ -28,7 +28,7 @@ function sameStage(a: SkyStage | null, b: SkyStage): boolean {
 
 /**
  * Measures the Search hero for its sky: the card, the text column (`anchorRef` sits in it), the figures (`[data-sky-aside]`) and the
- * answer lanes (`[data-sky-water]`), whose top is the water's surface.
+ * filters (`[data-sky-water]`), whose top is the water's surface.
  *
  * Why one read for all three: they move together when the hero folds after a search, and the sun must not drift off the gap mid-fold.
  * Trap: the page zooms in when it opens and no observer fires when a transform ends, so sizes come from layout and the zoom is divided out.

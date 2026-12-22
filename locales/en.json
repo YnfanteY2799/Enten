@@ -1358,8 +1358,6 @@
 	"search.match.pickFailed": "That pick didn't stick. Try again.",
 	"search.plan.title.watch": "Your Plan to Watch",
 	"search.plan.title.read": "Your Plan to Read",
-	"search.plan.line.watch": "Nothing waiting in your Plan to Watch yet.",
-	"search.plan.line.read": "Nothing waiting in your Plan to Read yet.",
 	"search.plan.empty.watch": "Nothing is waiting yet. Series you plan to watch line up here, in your order.",
 	"search.plan.empty.read": "Nothing is waiting yet. Series you plan to read line up here, in your order.",
 	"search.ways.lead": "Other ways in:",

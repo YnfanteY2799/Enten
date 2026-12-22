@@ -1358,8 +1358,6 @@
 	"search.match.pickFailed": "No se guardó la elección. Inténtalo de nuevo.",
 	"search.plan.title.watch": "Tu lista Por ver",
 	"search.plan.title.read": "Tu lista Por leer",
-	"search.plan.line.watch": "Aún no espera nada en Por ver.",
-	"search.plan.line.read": "Aún no espera nada en Por leer.",
 	"search.plan.empty.watch": "Aún no espera nada. Las series que planees ver se ponen aquí, en tu orden.",
 	"search.plan.empty.read": "Aún no espera nada. Las series que planees leer se ponen aquí, en tu orden.",
 	"search.ways.lead": "Otras formas de llegar:",
