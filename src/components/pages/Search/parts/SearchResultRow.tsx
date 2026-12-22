@@ -35,6 +35,8 @@ type SearchResultRowProps = {
 	ref?: Ref<HTMLLIElement>;
 	/** The row's key, for the list's keys (`data-row-key`). */
 	rowKey?: string;
+	/** The row's title took the focus. */
+	onFocusRow?: () => void;
 };
 
 /** Seeder health, by count: plenty, fine, thin, none. */
@@ -207,7 +209,7 @@ function DetailsFold({ id, reduced, children }: DetailsFoldProps): ReactNode {
  * ```
  */
 export default function SearchResultRow(props: SearchResultRowProps): ReactNode {
-	const { hit, mode, parsed, sourceNames, terms, inLibrary, expanded, getPhase, getError, getNote = null, onToggle, onGet, ref, rowKey } = props;
+	const { hit, mode, parsed, sourceNames, terms, inLibrary, expanded, getPhase, getError, getNote = null, onToggle, onGet, ref, rowKey, onFocusRow } = props;
 
 	// Hooks
 	const t = useT();
@@ -259,6 +261,7 @@ export default function SearchResultRow(props: SearchResultRowProps): ReactNode 
 					aria-expanded={expanded}
 					aria-controls={detailsId}
 					onClick={onToggle}
+					onFocus={onFocusRow}
 					className="min-w-0 rounded-lg text-left outline-none"
 				>
 					<span title={hit.title} className={cn("block truncate font-mono text-[13.5px]", dead ? "text-muted-foreground" : "text-foreground")}>

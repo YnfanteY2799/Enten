@@ -30,6 +30,7 @@ import useSearchGet from "./utils/useSearchGet.ts";
 import useSearchRun from "./utils/useSearchRun.ts";
 import SearchHero from "./parts/SearchHero.tsx";
 import { FOLD, STATE_VARIANTS } from "./utils/motion.ts";
+import { recallChoices, recallSearch, rememberChoices } from "./utils/searchMemory.ts";
 
 import type { SearchFilters } from "@/api/Search/index.ts";
 import type { Mode } from "@/types/common.ts";
@@ -60,6 +61,9 @@ type SearchScreenProps = { mode: Mode; onModeChange: (mode: Mode) => void };
  * The other 30% (never under 22rem) holds how each source answers and Plan to Watch, each folding from its title; below `xl` that column
  * goes under the page.
  *
+ * Coming back: a finished search is kept for the session, with its page, open row, scroll and focus. Search opened again with the same
+ * words, or with none (the sidebar), shows it as it was left instead of asking the sources again.
+ *
  * The change between the two is one move: the hero folds on its curve while what is under it steps out, and the other state comes in once
  * the hero has room for it, so the page never shows both at once.
  */
@@ -68,19 +72,28 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 	const t = useT();
 	const client = useQueryClient();
 	const reduced = Boolean(useReducedMotion());
-	const search = useSearchRun(mode);
+	const [searchParams, patchParams] = useUrlParams();
+	// Read once, on arrival: the search kept from the last visit, and whether the URL came without words (then it brings its own).
+	const [arrival] = useState(() => {
+		const fromUrl = searchParams.get("q")?.trim() ?? "";
+		const kept = recallSearch(mode, fromUrl, filtersFromParams(searchParams));
+		return { kept, bare: kept !== null && fromUrl === "", choices: recallChoices(mode) };
+	});
+	const { kept } = arrival;
+	const search = useSearchRun(mode, kept);
 	const libraryKeys = useLibraryKeys(mode);
 	const get = useSearchGet(mode);
-	const [searchParams, patchParams] = useUrlParams();
 	const { data: sources = [], isLoading: sourcesLoading } = useQuery(sourcesListOptions(mode));
 	const { data: health = [] } = useQuery(sourcesHealthOptions(mode));
 	useAmbientFocus(null, "calm");
 
 	// State
-	const [query, setQuery] = useState<string>(() => searchParams.get("q")?.trim() ?? "");
-	const [sort, setSort] = useState<SearchSort>(() => parseSort(searchParams.get("sort")));
-	const [filters, setFilters] = useState<SearchFilters>(() => filtersFromParams(searchParams));
-	const [sourceFilter, setSourceFilter] = useState<Array<string>>(() => parseSourceFilter(searchParams.get("src")));
+	const [query, setQuery] = useState<string>(() => kept?.query ?? searchParams.get("q")?.trim() ?? "");
+	const [sort, setSort] = useState<SearchSort>(() => (arrival.bare && arrival.choices ? arrival.choices.sort : parseSort(searchParams.get("sort"))));
+	const [filters, setFilters] = useState<SearchFilters>(() => (arrival.bare && kept ? kept.filters : filtersFromParams(searchParams)));
+	const [sourceFilter, setSourceFilter] = useState<Array<string>>(() =>
+		arrival.bare && arrival.choices ? arrival.choices.sources : parseSourceFilter(searchParams.get("src")),
+	);
 
 	// Constants
 	const { phase } = search;
@@ -116,6 +129,10 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 	});
 
 	// Memoized Functions
+	const restoreUrl = useEffectEvent((): void => {
+		if (arrival.bare && kept) syncUrl(kept.query, filters, sort, sourceFilter);
+	});
+
 	const autoRunFromUrl = useEffectEvent((): void => {
 		if (phase !== "idle") return;
 		const fromUrl = searchParams.get("q")?.trim() ?? "";
@@ -123,6 +140,15 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 	});
 
 	// Effects
+	// Search opened without words shows the kept search, so the URL says what is on screen (and Back / reload keep it).
+	useEffect(() => {
+		restoreUrl();
+	}, []);
+
+	useEffect(() => {
+		rememberChoices(mode, { sort, sources: sourceFilter });
+	}, [mode, sort, sourceFilter]);
+
 	// A link with `?q=` searches on arrival, once the sources have loaded. No event marks that moment.
 	// react-doctor-disable-next-line react-doctor/no-event-handler
 	useEffect(() => {
@@ -281,6 +307,8 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 									{searching ? (
 										<SearchResults
 											key={search.startedAt ?? 0}
+											runId={search.startedAt ?? 0}
+											resumed={kept !== null && search.startedAt === kept.startedAt}
 											query={searchedQuery}
 											mode={mode}
 											phase={phase}

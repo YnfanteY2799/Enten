@@ -3,6 +3,7 @@ import { searchCancel, searchQuery, type SearchFilters, type SearchHit, type Sea
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { forgetSearch, rememberSearch, type SearchSnapshot } from "./searchMemory.ts";
 import { useEffect, useRef, useState } from "react";
 
 import type { Mode } from "@/types/common.ts";
@@ -30,25 +31,29 @@ export type SearchRun = {
 /**
  * One search at a time: start it, stream its rows, and cancel it when a new one starts or the page closes.
  *
+ * A finished search is kept for the session (`searchMemory.ts`). Given one as `kept`, the hook starts on it, done, without asking again.
+ *
  * Trap: results arrive on `enten:search-results` keyed by handle, so events from an older search are ignored.
  *
  * @example
  * ```ts
- * const search = useSearchRun(mode);
+ * const search = useSearchRun(mode, recallSearch(mode, query, filters));
  * void search.run("frieren", filters);
  * ```
  */
-export default function useSearchRun(mode: Mode): SearchRun {
+export default function useSearchRun(mode: Mode, kept: SearchSnapshot | null = null): SearchRun {
 	// Refs
 	const handleRef = useRef<string | null>(null);
+	/** What the current run asked, kept with its rows once it is done. */
+	const askedRef = useRef<{ query: string; filters: SearchFilters; startedAt: number } | null>(null);
 
 	// State
-	const [phase, setPhase] = useState<SearchPhase>("idle");
+	const [phase, setPhase] = useState<SearchPhase>(kept ? "done" : "idle");
 	const [error, setError] = useState<string | null>(null);
-	const [items, setItems] = useState<Array<SearchHit>>([]);
+	const [items, setItems] = useState<Array<SearchHit>>(kept?.items ?? []);
 	const [recent, setRecent] = useState<Array<string>>([]);
-	const [answers, setAnswers] = useState<Array<SourceAnswer>>([]);
-	const [startedAt, setStartedAt] = useState<number | null>(null);
+	const [answers, setAnswers] = useState<Array<SourceAnswer>>(kept?.answers ?? []);
+	const [startedAt, setStartedAt] = useState<number | null>(kept?.startedAt ?? null);
 
 	// Hooks
 	const t = useT();
@@ -60,7 +65,10 @@ export default function useSearchRun(mode: Mode): SearchRun {
 		setAnswers(payload.sources ?? []);
 		// The opening event only names who is asked: the page stays on "Asking sources" until a row arrives.
 		setPhase(payload.status === "partial" && payload.items.length === 0 ? "searching" : payload.status);
-		if (payload.status === "done") setError(null);
+		if (payload.status === "done") {
+			setError(null);
+			if (askedRef.current) rememberSearch(mode, { ...askedRef.current, items: payload.items, answers: payload.sources ?? [] });
+		}
 		if (payload.status === "error") setError(payload.errors?.[0]?.message ?? t("search.status.error"));
 	});
 
@@ -87,12 +95,15 @@ export default function useSearchRun(mode: Mode): SearchRun {
 	async function run(query: string, filters: SearchFilters): Promise<void> {
 		setRecent(pushRecentSearch(mode, query));
 		await cancelPrevious();
+		forgetSearch(mode);
 
+		const now = performance.now();
+		askedRef.current = { query, filters, startedAt: now };
 		setPhase("searching");
 		setItems([]);
 		setAnswers([]);
 		setError(null);
-		setStartedAt(performance.now());
+		setStartedAt(now);
 
 		if (!isTauriRuntime()) {
 			showDemo();
@@ -111,6 +122,8 @@ export default function useSearchRun(mode: Mode): SearchRun {
 
 	function reset(): void {
 		void cancelPrevious();
+		forgetSearch(mode);
+		askedRef.current = null;
 		handleRef.current = null;
 		setPhase("idle");
 		setItems([]);

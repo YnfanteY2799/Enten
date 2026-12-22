@@ -4,6 +4,7 @@ import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { patchView, readView, type GroupPages } from "../utils/searchMemory.ts";
 import { cn, isTypingTarget } from "@/utils/functions/helpers.ts";
 import { FOLD, PAGE_VARIANTS } from "../utils/motion.ts";
 import SearchResultRow from "./SearchResultRow.tsx";
@@ -35,6 +36,10 @@ type SearchResultsProps = {
 	empty: ReactNode;
 	/** Under the status line: what the sources' own settings leave out. */
 	note?: ReactNode;
+	/** The run these results belong to (`startedAt`): their view is kept under it. */
+	runId: number;
+	/** A run kept from an earlier visit: it opens on its page, open row, scroll and focus, without entrance motion. */
+	resumed: boolean;
 };
 
 type KeyedHit = { hit: SearchHit; key: string };
@@ -148,11 +153,11 @@ function Pager({ page, pages, total, size, label, onPage }: PagerProps): ReactNo
  * A group arriving mid-search opens from nothing, so the group below slides down instead of jumping
  * (the whole season often answers after the episodes).
  */
-function Unfold({ children }: { children: ReactNode }): ReactNode {
+function Unfold({ still, children }: { still: boolean; children: ReactNode }): ReactNode {
 	const reduced = Boolean(useReducedMotion());
 	return (
 		<m.div
-			initial={reduced ? false : { height: 0, opacity: 0 }}
+			initial={reduced || still ? false : { height: 0, opacity: 0 }}
 			animate={{ height: "auto", opacity: 1 }}
 			transition={reduced ? { duration: 0 } : FOLD}
 			className="overflow-clip pt-6 [overflow-clip-margin:12px]"
@@ -189,6 +194,8 @@ function KeysHint(): ReactNode {
 }
 
 type ReleaseGroupProps = {
+	/** Shown at once, as it was left. */
+	still: boolean;
 	kind: GroupKind;
 	title: string;
 	mark: string;
@@ -200,7 +207,7 @@ type ReleaseGroupProps = {
 };
 
 /** One titled group (RC-11): a Mincho heading with its kanji, a caption, one page of rows in a card, and its count, with pager buttons past one page. */
-function ReleaseGroup({ kind, title, mark, caption, rows, page, onPage, renderRow }: ReleaseGroupProps): ReactNode {
+function ReleaseGroup({ still, kind, title, mark, caption, rows, page, onPage, renderRow }: ReleaseGroupProps): ReactNode {
 	// Refs
 	const sectionRef = useRef<HTMLElement>(null);
 
@@ -229,7 +236,7 @@ function ReleaseGroup({ kind, title, mark, caption, rows, page, onPage, renderRo
 	return (
 		<m.section
 			ref={sectionRef}
-			initial={reduced ? false : { opacity: 0, y: 8 }}
+			initial={reduced || still ? false : { opacity: 0, y: 8 }}
 			animate={{ opacity: 1, y: 0 }}
 			transition={{ duration: 0.35, ease: MOTION_EASE_SMOOTH }}
 			className="flex scroll-mt-6 flex-col gap-2.5"
@@ -251,7 +258,7 @@ function ReleaseGroup({ kind, title, mark, caption, rows, page, onPage, renderRo
 						key={current}
 						custom={direction}
 						variants={PAGE_VARIANTS}
-						initial={reduced ? false : "hidden"}
+						initial={reduced || still ? false : "hidden"}
 						animate="shown"
 						exit={reduced ? undefined : "gone"}
 						className="relative flex flex-col"
@@ -300,6 +307,8 @@ export default function SearchResults(props: SearchResultsProps): ReactNode {
 		query,
 		empty,
 		note,
+		runId,
+		resumed,
 	} = props;
 
 	// Refs
@@ -310,10 +319,12 @@ export default function SearchResults(props: SearchResultsProps): ReactNode {
 	const reduced = Boolean(useReducedMotion());
 
 	// State
-	const [expandedKey, setExpandedKey] = useState<string | null>(null);
+	// Read once: how this run was left, when it is being shown again.
+	const [left] = useState(() => (resumed ? readView(mode, runId) : null));
+	const [expandedKey, setExpandedKey] = useState<string | null>(left?.expandedKey ?? null);
 	// Pages follow the view: another sort or other sources start over on page one.
 	const view = `${sort}|${sourceFilter.join(",")}`;
-	const [pages, setPages] = useState<{ view: string; singles: number; batches: number }>({ view, singles: 0, batches: 0 });
+	const [pages, setPages] = useState<GroupPages>(left?.pages ?? { view, singles: 0, batches: 0 });
 	const page = pages.view === view ? pages : { view, singles: 0, batches: 0 };
 
 	// Memoized Constants
@@ -350,6 +361,7 @@ export default function SearchResults(props: SearchResultsProps): ReactNode {
 	const batches = placed.filter(({ key }) => parsedByKey[key]?.isBatch === true);
 	const singles = placed.filter(({ key }) => parsedByKey[key]?.isBatch !== true);
 	const unit = mode === "anime" ? "anime" : "manga";
+	const still = left !== null;
 
 	// Memoized Functions
 	const onKey = useEffectEvent((event: KeyboardEvent): void => {
@@ -384,12 +396,41 @@ export default function SearchResults(props: SearchResultsProps): ReactNode {
 		}
 	});
 
+	const restoreAndTrack = useEffectEvent((): (() => void) => {
+		const main = document.getElementById("enten-main");
+		function track(): void {
+			if (main) patchView(mode, runId, { scrollTop: main.scrollTop });
+		}
+		// Two frames: after the page transition has reset the scroll and the rows have their size.
+		let frame = requestAnimationFrame(() => {
+			frame = requestAnimationFrame(() => {
+				if (main && left) {
+					main.scrollTo({ top: left.scrollTop, behavior: "instant" });
+					const button = left.focusKey
+						? listRef.current?.querySelector<HTMLButtonElement>(`[data-row-key="${CSS.escape(left.focusKey)}"] [data-row-open]`)
+						: null;
+					button?.focus({ preventScroll: true });
+				}
+				main?.addEventListener("scroll", track, { passive: true });
+			});
+		});
+		return (): void => {
+			cancelAnimationFrame(frame);
+			main?.removeEventListener("scroll", track);
+		};
+	});
+
 	// Effects
 	useEffect(() => {
 		window.addEventListener("keydown", onKey);
 		return (): void => window.removeEventListener("keydown", onKey);
 	}, []);
 
+	useEffect(() => restoreAndTrack(), []);
+
+	useEffect(() => {
+		patchView(mode, runId, { expandedKey, pages });
+	}, [mode, runId, expandedKey, pages]);
 
 	// Functions
 	function statusText(): string | null {
@@ -422,6 +463,7 @@ export default function SearchResults(props: SearchResultsProps): ReactNode {
 				sourceNames={sourceNames}
 				rowKey={key}
 				expanded={expandedKey === key}
+				onFocusRow={(): void => patchView(mode, runId, { focusKey: key })}
 				parsed={parsedByKey[key] ?? null}
 				getPhase={getPhases[key] ?? "idle"}
 				getError={getErrors[key] ?? null}
@@ -456,8 +498,9 @@ export default function SearchResults(props: SearchResultsProps): ReactNode {
 			) : (
 				<>
 					{batches.length > 0 && (
-						<Unfold key="batches">
+						<Unfold key="batches" still={still}>
 							<ReleaseGroup
+								still={still}
 								kind="batches"
 								title={t(`search.group.whole.${unit}`)}
 								mark="一括"
@@ -470,8 +513,9 @@ export default function SearchResults(props: SearchResultsProps): ReactNode {
 						</Unfold>
 					)}
 					{singles.length > 0 && (
-						<Unfold key="singles">
+						<Unfold key="singles" still={still}>
 							<ReleaseGroup
+								still={still}
 								kind="singles"
 								title={t(`search.group.single.${unit}`)}
 								mark={mode === "anime" ? "話" : "章"}
