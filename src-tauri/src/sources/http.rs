@@ -59,6 +59,11 @@ impl SourceHttp {
         })
     }
 
+    /// The current client, proxy included (F100). Cheap: a `Client` is a handle. For callers with their own request shape, like AniList's POST.
+    pub fn client(&self) -> Client {
+        self.client.lock().clone()
+    }
+
     /// Swaps the HTTP client for a new proxy (F100). Rate limits and ETag cache stay.
     pub fn apply_proxy(&self, proxy_url: Option<&str>) -> Result<(), IpcError> {
         *self.client.lock() = build_client(proxy_url)?;

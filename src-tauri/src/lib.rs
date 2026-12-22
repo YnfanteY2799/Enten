@@ -11,6 +11,7 @@ pub mod lock;
 pub mod lock_os;
 pub mod parse;
 pub mod safety;
+pub mod series;
 pub mod settings;
 pub mod sources;
 
@@ -85,6 +86,9 @@ pub fn run() {
             commands::sources_reorder,
             commands::sources_update_settings,
             commands::search_query,
+            commands::series_match,
+            commands::series_match_pick,
+            commands::series_match_forget,
             commands::search_cancel,
             commands::torrent_inspect,
             commands::torrent_add,
@@ -209,6 +213,7 @@ pub fn run() {
             app.manage(direct_engine);
             app.manage(hints);
             app.manage(lock);
+            app.manage(series::SeriesMatcher::default());
             lock_os::install(app.handle());
             desktop::install(app.handle());
             // F105: `--hidden` (autostart tray) starts with no window.

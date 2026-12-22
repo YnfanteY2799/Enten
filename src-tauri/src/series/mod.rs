@@ -1,0 +1,504 @@
+//! Series matching for Search (F2): which AniList entry a typed title means, how sure Enten is, and the user's own picks.
+//!
+//! A pick is kept in `series_aliases` (source `user`) against the normalized title, so the same words find the same series next time.
+//! Automatic matches are not written anywhere: AniList's answer is cached in memory for a day, and the `series` table only gains
+//! rows the user chose.
+
+pub mod anilist;
+pub mod matching;
+
+use serde::Serialize;
+use serde_json::json;
+use sqlx::{Row, SqliteConnection};
+
+use self::anilist::{AniList, AniMedia};
+use self::matching::{AUTO_LINK, OFFER, rank};
+use crate::db::{Db, Priority};
+use crate::error::IpcError;
+use crate::parse::{self, normalize_title};
+use crate::settings::Mode;
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct NextAiring {
+    /// Unix milliseconds, like every time in the database.
+    pub at: i64,
+    pub unit: i64,
+}
+
+/// A series as Search shows it: the match banner and the Pick series list.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SeriesCard {
+    pub anilist_id: i64,
+    /// The local row, when the user has picked this series before.
+    pub series_id: Option<i64>,
+    /// English title when AniList has one, else romaji.
+    pub title: String,
+    pub title_romaji: Option<String>,
+    pub title_native: Option<String>,
+    pub format: Option<String>,
+    pub status: Option<String>,
+    pub season: Option<String>,
+    pub year: Option<i64>,
+    pub episodes: Option<i64>,
+    pub chapters: Option<i64>,
+    pub volumes: Option<i64>,
+    pub cover: Option<String>,
+    pub cover_color: Option<String>,
+    pub banner: Option<String>,
+    pub studio: Option<String>,
+    pub genres: Vec<String>,
+    pub next_airing: Option<NextAiring>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SeriesCandidate {
+    pub series: SeriesCard,
+    pub confidence: f64,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SeriesMatch {
+    pub series: SeriesCard,
+    /// 0 to 1. A pick is 1.
+    pub confidence: f64,
+    /// At or above 0.85, or picked: the banner states it. Below: the banner asks.
+    pub linked: bool,
+    /// The user chose this series for these words.
+    pub picked: bool,
+    /// AniList's top five, best first, for Pick series. Empty when AniList could not be asked.
+    pub candidates: Vec<SeriesCandidate>,
+}
+
+impl SeriesCard {
+    fn from_media(media: &AniMedia, series_id: Option<i64>) -> Self {
+        let romaji = media.title.romaji.clone();
+        Self {
+            anilist_id: media.id,
+            series_id,
+            title: media
+                .title
+                .english
+                .clone()
+                .or_else(|| romaji.clone())
+                .unwrap_or_default(),
+            title_romaji: romaji,
+            title_native: media.title.native.clone(),
+            format: media.format.clone(),
+            status: media.status.clone(),
+            season: media.season.clone(),
+            year: media.season_year,
+            episodes: media.episodes,
+            chapters: media.chapters,
+            volumes: media.volumes,
+            cover: media.cover_image.as_ref().and_then(|c| c.large.clone()),
+            cover_color: media.cover_image.as_ref().and_then(|c| c.color.clone()),
+            banner: media.banner_image.clone(),
+            studio: media
+                .studios
+                .as_ref()
+                .and_then(|s| s.nodes.first())
+                .map(|n| n.name.clone()),
+            genres: media.genres.clone(),
+            next_airing: media.next_airing_episode.as_ref().map(|a| NextAiring {
+                at: a.airing_at * 1000,
+                unit: a.episode,
+            }),
+        }
+    }
+}
+
+fn db_err(e: sqlx::Error) -> IpcError {
+    IpcError::new("db", e.to_string())
+}
+
+fn mode_str(mode: Mode) -> &'static str {
+    match mode {
+        Mode::Anime => "anime",
+        Mode::Manga => "manga",
+    }
+}
+
+/// The title part of a query and its normalized key. `None` for a query with no title in it ("1080p", "batch").
+pub fn title_of(query: &str, mode: Mode) -> Option<(String, String)> {
+    let parsed = parse::parse(query, mode);
+    let title = parsed.title.trim().to_string();
+    let key = normalize_title(&title);
+    (!key.is_empty()).then_some((title, key))
+}
+
+#[derive(Default)]
+pub struct SeriesMatcher {
+    anilist: AniList,
+}
+
+impl SeriesMatcher {
+    #[cfg(test)]
+    pub fn anilist(&self) -> &AniList {
+        &self.anilist
+    }
+
+    /// The series a query names, or `None` when it names none Enten can offer.
+    pub async fn find(
+        &self,
+        db: &Db,
+        client: &reqwest::Client,
+        mode: Mode,
+        query: &str,
+    ) -> Result<Option<SeriesMatch>, IpcError> {
+        let Some((title, key)) = title_of(query, mode) else {
+            return Ok(None);
+        };
+        let picked = picked_series(db, mode, &key).await?;
+        let found = match self.anilist.search(client, mode, &key, &title).await {
+            Ok(found) => found,
+            // A pick still shows offline; a guess needs AniList.
+            Err(_) if picked.is_some() => Vec::new(),
+            Err(e) => return Err(e),
+        };
+        let ranked = rank(&key, &found);
+        let candidates: Vec<SeriesCandidate> = ranked
+            .iter()
+            .map(|(media, confidence)| SeriesCandidate {
+                series: SeriesCard::from_media(media, None),
+                confidence: *confidence,
+            })
+            .collect();
+        if let Some(mut series) = picked {
+            // Fresher than the stored row (next episode, cover) when AniList just answered for it.
+            if let Some((media, _)) = ranked
+                .iter()
+                .find(|(media, _)| media.id == series.anilist_id)
+            {
+                series = SeriesCard::from_media(media, series.series_id);
+            }
+            return Ok(Some(SeriesMatch {
+                series,
+                confidence: 1.0,
+                linked: true,
+                picked: true,
+                candidates,
+            }));
+        }
+        let Some((best, confidence)) = ranked.first() else {
+            return Ok(None);
+        };
+        if *confidence < OFFER {
+            return Ok(None);
+        }
+        Ok(Some(SeriesMatch {
+            series: SeriesCard::from_media(best, None),
+            confidence: *confidence,
+            linked: *confidence >= AUTO_LINK,
+            picked: false,
+            candidates,
+        }))
+    }
+
+    /// Keeps the user's choice for these words: stores the series and points the words at it.
+    pub async fn pick(
+        &self,
+        db: &Db,
+        client: &reqwest::Client,
+        mode: Mode,
+        query: &str,
+        anilist_id: i64,
+    ) -> Result<SeriesMatch, IpcError> {
+        let Some((title, key)) = title_of(query, mode) else {
+            return Err(IpcError::new(
+                "invalid",
+                "that search has no title to match",
+            ));
+        };
+        let found = self.anilist.search(client, mode, &key, &title).await?;
+        let Some(media) = found.iter().find(|media| media.id == anilist_id).cloned() else {
+            return Err(IpcError::new(
+                "not_found",
+                "that series is not among the candidates for this search",
+            ));
+        };
+        let series_id = save_pick(db, mode, &key, &media).await?;
+        let candidates = rank(&key, &found)
+            .into_iter()
+            .map(|(media, confidence)| SeriesCandidate {
+                series: SeriesCard::from_media(&media, None),
+                confidence,
+            })
+            .collect();
+        Ok(SeriesMatch {
+            series: SeriesCard::from_media(&media, Some(series_id)),
+            confidence: 1.0,
+            linked: true,
+            picked: true,
+            candidates,
+        })
+    }
+
+    /// Forgets the user's choice for these words. Enten guesses again next time.
+    pub async fn unpick(&self, db: &Db, mode: Mode, query: &str) -> Result<(), IpcError> {
+        let Some((_, key)) = title_of(query, mode) else {
+            return Ok(());
+        };
+        let mode_s = mode_str(mode);
+        db.write(Priority::User, move |conn| {
+            Box::pin(async move {
+                forget_pick(conn, mode_s, &key).await?;
+                Ok(())
+            })
+        })
+        .await
+        .map_err(db_err)
+    }
+}
+
+async fn picked_series(db: &Db, mode: Mode, key: &str) -> Result<Option<SeriesCard>, IpcError> {
+    let mut conn = db.reader.acquire().await.map_err(db_err)?;
+    let row = sqlx::query(
+        "SELECT s.id, s.anilist_id, s.format, s.title_romaji, s.title_english, s.title_native, s.status, s.season, s.season_year, \
+                s.total_units, s.total_volumes, s.cover_url, s.cover_color, s.banner_url, s.next_airing_at, s.next_airing_unit, s.metadata_json \
+         FROM series_aliases a JOIN series s ON s.id = a.series_id \
+         WHERE a.normalized = ? AND a.source = 'user' AND s.mode = ? AND s.anilist_id IS NOT NULL \
+         LIMIT 1",
+    )
+    .bind(key)
+    .bind(mode_str(mode))
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(db_err)?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let meta: serde_json::Value = row
+        .try_get::<Option<String>, _>("metadata_json")
+        .map_err(db_err)?
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default();
+    let romaji: Option<String> = row.try_get("title_romaji").map_err(db_err)?;
+    let english: Option<String> = row.try_get("title_english").map_err(db_err)?;
+    let units: Option<i64> = row.try_get("total_units").map_err(db_err)?;
+    let next_at: Option<i64> = row.try_get("next_airing_at").map_err(db_err)?;
+    let next_unit: Option<f64> = row.try_get("next_airing_unit").map_err(db_err)?;
+    Ok(Some(SeriesCard {
+        anilist_id: row.try_get("anilist_id").map_err(db_err)?,
+        series_id: Some(row.try_get("id").map_err(db_err)?),
+        title: english
+            .clone()
+            .or_else(|| romaji.clone())
+            .unwrap_or_default(),
+        title_romaji: romaji,
+        title_native: row.try_get("title_native").map_err(db_err)?,
+        format: row.try_get("format").map_err(db_err)?,
+        status: row.try_get("status").map_err(db_err)?,
+        season: row.try_get("season").map_err(db_err)?,
+        year: row.try_get("season_year").map_err(db_err)?,
+        episodes: if mode == Mode::Anime { units } else { None },
+        chapters: if mode == Mode::Manga { units } else { None },
+        volumes: row.try_get("total_volumes").map_err(db_err)?,
+        cover: row.try_get("cover_url").map_err(db_err)?,
+        cover_color: row.try_get("cover_color").map_err(db_err)?,
+        banner: row.try_get("banner_url").map_err(db_err)?,
+        studio: meta
+            .get("studio")
+            .and_then(|v| v.as_str())
+            .map(str::to_string),
+        genres: meta
+            .get("genres")
+            .and_then(|v| v.as_array())
+            .map(|list| {
+                list.iter()
+                    .filter_map(|g| g.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default(),
+        next_airing: next_at.zip(next_unit).map(|(at, unit)| NextAiring {
+            at,
+            unit: unit as i64,
+        }),
+    }))
+}
+
+async fn forget_pick(
+    conn: &mut SqliteConnection,
+    mode_s: &str,
+    key: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "DELETE FROM series_aliases WHERE normalized = ? AND source = 'user' \
+         AND series_id IN (SELECT id FROM series WHERE mode = ?)",
+    )
+    .bind(key)
+    .bind(mode_s)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Stores (or refreshes) the series row and points `key` at it, replacing an earlier pick for the same words.
+async fn save_pick(db: &Db, mode: Mode, key: &str, media: &AniMedia) -> Result<i64, IpcError> {
+    let mode_s = mode_str(mode);
+    let key = key.to_string();
+    let media = media.clone();
+    db.write(Priority::User, move |conn| {
+        Box::pin(async move {
+            let now = chrono::Utc::now().timestamp_millis();
+            let card = SeriesCard::from_media(&media, None);
+            let units = if mode_s == "anime" { media.episodes } else { media.chapters };
+            let meta = json!({ "studio": card.studio, "genres": card.genres });
+            let series_id: i64 = sqlx::query_scalar(
+                "INSERT INTO series (mode, anilist_id, mal_id, format, title_romaji, title_english, title_native, synonyms, status, season, \
+                   season_year, total_units, total_volumes, cover_url, banner_url, cover_color, country, next_airing_at, next_airing_unit, \
+                   metadata_json, metadata_at, created_at, updated_at) \
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
+                 ON CONFLICT (anilist_id) DO UPDATE SET format = excluded.format, title_romaji = excluded.title_romaji, \
+                   title_english = excluded.title_english, title_native = excluded.title_native, synonyms = excluded.synonyms, \
+                   status = excluded.status, season = excluded.season, season_year = excluded.season_year, total_units = excluded.total_units, \
+                   total_volumes = excluded.total_volumes, cover_url = excluded.cover_url, banner_url = excluded.banner_url, \
+                   cover_color = excluded.cover_color, country = excluded.country, next_airing_at = excluded.next_airing_at, \
+                   next_airing_unit = excluded.next_airing_unit, metadata_json = excluded.metadata_json, metadata_at = excluded.metadata_at, \
+                   updated_at = excluded.updated_at \
+                 RETURNING id",
+            )
+            .bind(mode_s)
+            .bind(media.id)
+            .bind(media.id_mal)
+            .bind(&media.format)
+            .bind(media.title.romaji.clone().unwrap_or_else(|| card.title.clone()))
+            .bind(&media.title.english)
+            .bind(&media.title.native)
+            .bind(serde_json::to_string(&media.synonyms).unwrap_or_else(|_| "[]".into()))
+            .bind(&media.status)
+            .bind(&media.season)
+            .bind(media.season_year)
+            .bind(units)
+            .bind(media.volumes)
+            .bind(&card.cover)
+            .bind(&card.banner)
+            .bind(&card.cover_color)
+            .bind(&media.country_of_origin)
+            .bind(card.next_airing.as_ref().map(|n| n.at))
+            .bind(card.next_airing.as_ref().map(|n| n.unit as f64))
+            .bind(meta.to_string())
+            .bind(now)
+            .bind(now)
+            .bind(now)
+            .fetch_one(&mut *conn)
+            .await?;
+            forget_pick(conn, mode_s, &key).await?;
+            sqlx::query("INSERT OR REPLACE INTO series_aliases (normalized, series_id, source) VALUES (?, ?, 'user')")
+                .bind(&key)
+                .bind(series_id)
+                .execute(&mut *conn)
+                .await?;
+            Ok(series_id)
+        })
+    })
+    .await
+    .map_err(db_err)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db;
+    use crate::series::anilist::AniTitle;
+
+    fn media(id: i64, romaji: &str, english: &str) -> AniMedia {
+        AniMedia {
+            id,
+            title: AniTitle {
+                romaji: Some(romaji.into()),
+                english: Some(english.into()),
+                native: None,
+            },
+            genres: vec!["Drama".into()],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_query_without_a_title_matches_nothing() {
+        assert!(title_of("1080p", Mode::Anime).is_none());
+        assert_eq!(
+            title_of("frieren 1080p", Mode::Anime)
+                .map(|(_, key)| key)
+                .as_deref(),
+            Some("frieren")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_pick_wins_over_the_guess_and_can_be_forgotten() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = db::open(&dir.path().join("enten.db")).await.unwrap();
+        let client = reqwest::Client::new();
+        let matcher = SeriesMatcher::default();
+        let (_, key) = title_of("blue", Mode::Anime).unwrap();
+        matcher.anilist().remember(
+            Mode::Anime,
+            &key,
+            vec![
+                media(1, "Blue Lock", "Blue Lock"),
+                media(2, "Ao no Hako", "Blue Box"),
+            ],
+        );
+
+        let guess = matcher
+            .find(&db, &client, Mode::Anime, "blue")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(guess.series.anilist_id, 1);
+        assert!(!guess.picked);
+        assert_eq!(guess.candidates.len(), 2);
+
+        let picked = matcher
+            .pick(&db, &client, Mode::Anime, "blue", 2)
+            .await
+            .unwrap();
+        assert!(picked.picked && picked.series.series_id.is_some());
+        let again = matcher
+            .find(&db, &client, Mode::Anime, "blue")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(again.series.anilist_id, 2);
+        assert!(again.picked && again.linked);
+        // Manga keeps its own words.
+        matcher.anilist().remember(Mode::Manga, &key, vec![]);
+        assert!(
+            matcher
+                .find(&db, &client, Mode::Manga, "blue")
+                .await
+                .unwrap()
+                .is_none()
+        );
+
+        matcher.unpick(&db, Mode::Anime, "blue").await.unwrap();
+        let after = matcher
+            .find(&db, &client, Mode::Anime, "blue")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(after.series.anilist_id, 1);
+    }
+
+    #[tokio::test]
+    async fn a_pick_must_be_a_candidate() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = db::open(&dir.path().join("enten.db")).await.unwrap();
+        let matcher = SeriesMatcher::default();
+        matcher.anilist().remember(
+            Mode::Anime,
+            "frieren",
+            vec![media(1, "Sousou no Frieren", "Frieren")],
+        );
+        let err = matcher
+            .pick(&db, &reqwest::Client::new(), Mode::Anime, "frieren", 99)
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, "not_found");
+    }
+}

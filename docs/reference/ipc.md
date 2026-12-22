@@ -74,8 +74,27 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `sources_permissions` *(planned, v1.9)* | `{ id: string }` | `{ tier: 1 \| 2; hosts: string[]; signer?: string; unsigned: boolean }` (F86 summary) | 03 |
 | `search_query` | `{ mode: Mode; query: string; filters: SearchFilters }` | `SearchHandle` | 03 / 07 |
 | `search_cancel` | `{ handle: string }` | `{ ok: true }` | 03 |
+| `series_match` | `{ mode: Mode; query: string }` | `SeriesMatch \| null` (F2; `null` when the query names no series, such as a group or a quality) | 07 |
+| `series_match_pick` | `{ mode: Mode; query: string; anilistId: number }` | `SeriesMatch` (F2 *Pick series*; the id must be one of the query's candidates) | 07 |
+| `series_match_forget` | `{ mode: Mode; query: string }` | `null` (F2; drops the pick, Enten guesses again) | 07 |
 
 `search_query` returns immediately with a handle. Results arrive on `enten:search-results`. A source whose `use` is *Auto-download* is not asked. `SearchHit.rank` carries the source's own preferences (quality, groups, language) and sorts before trust and seeders.
+
+`series_match` asks AniList anonymously (one GraphQL search, five results, cached in memory for 24 h, one request every 2 s, through the F100 proxy). Confidence ≥ 0.85 links by itself; 0.5 to 0.85 shows *Pick series*; below 0.5 is `null`. Only a pick is stored: it writes the `series` row and a `series_aliases` row (`source = 'user'`) for the normalized title. Times are Unix milliseconds.
+
+```ts
+type SeriesCard = {
+  anilistId: number; seriesId: number | null; title: string; titleRomaji: string | null; titleNative: string | null;
+  format: string | null; status: string | null; season: string | null; year: number | null;
+  episodes: number | null; chapters: number | null; volumes: number | null;
+  cover: string | null; coverColor: string | null; banner: string | null; studio: string | null; genres: string[];
+  nextAiring: { at: number; unit: number } | null;
+};
+type SeriesMatch = {
+  series: SeriesCard; confidence: number; linked: boolean; picked: boolean;
+  candidates: { series: SeriesCard; confidence: number }[];
+};
+```
 
 ### Torrents
 

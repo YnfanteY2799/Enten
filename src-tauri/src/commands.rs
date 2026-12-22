@@ -16,6 +16,7 @@ use crate::home::{self, HomeBlock, HomeBlockPayload};
 use crate::lock::LockService;
 use crate::parse::{self, ParsedRelease};
 use crate::safety::{self, ReleaseHints, SafetyEvent, SafetyReport};
+use crate::series::{SeriesMatch, SeriesMatcher};
 use crate::settings::{
     BlocklistEntry, BlocklistSourceKind, Mode, QueueOrder, Settings, SettingsStore,
 };
@@ -745,6 +746,52 @@ pub async fn search_cancel(
 ) -> Result<OkTrue, IpcError> {
     engine.search_cancel(&handle)?;
     Ok(OkTrue { ok: true })
+}
+
+/// F2: the series a search names, with AniList's top five. `null` when the query names none (a group, a quality).
+#[tauri::command]
+pub async fn series_match(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    matcher: State<'_, SeriesMatcher>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    query: String,
+) -> Result<Option<SeriesMatch>, IpcError> {
+    lock.require_unlocked()?;
+    matcher
+        .find(&db, &engine.http().client(), mode, &query)
+        .await
+}
+
+/// F2 Pick series: these words mean this AniList entry from now on.
+#[tauri::command]
+pub async fn series_match_pick(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    matcher: State<'_, SeriesMatcher>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    query: String,
+    anilist_id: i64,
+) -> Result<SeriesMatch, IpcError> {
+    lock.require_unlocked()?;
+    matcher
+        .pick(&db, &engine.http().client(), mode, &query, anilist_id)
+        .await
+}
+
+/// F2: forgets a pick, so Enten guesses again for these words.
+#[tauri::command]
+pub async fn series_match_forget(
+    db: State<'_, Db>,
+    matcher: State<'_, SeriesMatcher>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    query: String,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    matcher.unpick(&db, mode, &query).await
 }
 
 #[tauri::command]
