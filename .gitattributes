@@ -1,0 +1,2 @@
+# sqlx checksums the exact bytes of each migration; keep them LF on every checkout.
+src-tauri/migrations/*.sql text eol=lf
