@@ -58,8 +58,8 @@ type SearchScreenProps = { mode: Mode; onModeChange: (mode: Mode) => void };
  * Search in its two states (RC-20, F176). Open: the hero, then saved searches, *Fresh from your sources* and, under both columns,
  * *Wander by genre*. Searching: the hero as a living bar over the series match
  * and the grouped releases. Both take the main column, 70% of the width: *Fresh from your sources* before a search, the results after.
- * The other 30% (never under 22rem) holds how each source answers and Plan to Watch, each folding from its title; below `xl` that column
- * goes under the page.
+ * The other 30% (never under 22rem) holds how each source answers and Plan to Watch, each folding from its title; when the page itself is
+ * under 68rem wide (the window, less the sidebar), that column goes under the page.
  *
  * Coming back: a finished search is kept for the session, with its page, open row, scroll and focus. Search opened again with the same
  * words, or with none (the sidebar), shows it as it was left instead of asking the sources again.
@@ -268,95 +268,100 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 					<SearchEmptySources />
 				) : (
 					<>
-						{/* The side column stays put in both states, so the chart keeps drawing while the open page gives way to the results. */}
-						<div className="grid items-start gap-x-8 xl:grid-cols-[minmax(0,7fr)_minmax(22rem,3fr)]">
-							{/* What arrives above the results unfolds (the banner, a group), so nothing below it jumps. The list itself grows
+						{/* The side column stays put in both states, so the chart keeps drawing while the open page gives way to the results.
+						    The columns split on the page's own width, not the window's: with the sidebar open, a 1280 px window left the results
+						    about 570 px and cut every release name. */}
+						<div className="@container">
+							<div className="grid items-start gap-x-8 @min-[68rem]:grid-cols-[minmax(0,7fr)_minmax(22rem,3fr)]">
+								{/* What arrives above the results unfolds (the banner, a group), so nothing below it jumps. The list itself grows
 						    freely: easing the whole height clipped the rows as they streamed in. */}
-							<AnimatePresence initial={false}>
-								{searching && match !== null && (
-									<m.div
-										key={`${mode}:${searchedQuery}`}
-										initial={reduced ? false : { height: 0, opacity: 0 }}
-										animate={{ height: "auto", opacity: 1 }}
-										exit={{ height: 0, opacity: 0, transition: { duration: reduced ? 0 : 0.25 } }}
-										transition={reduced ? { duration: 0 } : FOLD}
-										className="overflow-clip [overflow-clip-margin:16px] xl:col-span-2"
-									>
-										<div className="pb-8">
-											<SeriesMatchBanner
-												mode={mode}
-												query={searchedQuery}
-												match={match}
-												releases={releases}
-												settling={phase !== "done" && phase !== "error"}
-												openPick={searchParams.get("pick") === "1"}
-											/>
-										</div>
-									</m.div>
-								)}
-							</AnimatePresence>
-							<AnimatePresence mode="wait" initial={false}>
-								<m.div
-									key={searching ? "results" : "open"}
-									variants={STATE_VARIANTS}
-									initial={reduced ? false : "hidden"}
-									animate="shown"
-									exit={reduced ? undefined : "gone"}
-									className="min-w-0"
-								>
-									{searching ? (
-										<SearchResults
-											key={search.startedAt ?? 0}
-											runId={search.startedAt ?? 0}
-											resumed={kept !== null && search.startedAt === kept.startedAt}
-											query={searchedQuery}
-											mode={mode}
-											phase={phase}
-											items={search.items}
-											sort={sort}
-											sourceFilter={shownSources}
-											sourceNames={sourceNames}
-											libraryKeys={libraryKeys}
-											parsedByKey={parsedByKey}
-											// ponytail: library_list is M08 — torrent names stand in for "already on disk" until then.
-											libraryFirst
-											error={search.error}
-											getPhases={get.phases}
-											getErrors={get.errors}
-											getNotes={get.notes}
-											onGet={(hit, key): void => void get.start(hit, key)}
-											note={<SourceRulesNote sources={sources} />}
-											empty={
-												<NothingFound
+								<AnimatePresence initial={false}>
+									{searching && match !== null && (
+										<m.div
+											key={`${mode}:${searchedQuery}`}
+											initial={reduced ? false : { height: 0, opacity: 0 }}
+											animate={{ height: "auto", opacity: 1 }}
+											exit={{ height: 0, opacity: 0, transition: { duration: reduced ? 0 : 0.25 } }}
+											transition={reduced ? { duration: 0 } : FOLD}
+											className="overflow-clip [overflow-clip-margin:16px] @min-[68rem]:col-span-2"
+										>
+											<div className="pb-8">
+												<SeriesMatchBanner
 													mode={mode}
 													query={searchedQuery}
-													filtered={activeFilters > 0}
-													onLookInOther={lookInOtherMode}
-													onResetFilters={resetFilters}
-													onClear={clearQuery}
+													match={match}
+													releases={releases}
+													settling={phase !== "done" && phase !== "error"}
+													openPick={searchParams.get("pick") === "1"}
 												/>
-											}
-										/>
-									) : (
-										<div className="flex flex-col gap-10">
-											<SavedSearches mode={mode} sourceNames={sourceNames} onRun={runSaved} />
-											<FreshReleases
+											</div>
+										</m.div>
+									)}
+								</AnimatePresence>
+								<AnimatePresence mode="wait" initial={false}>
+									<m.div
+										key={searching ? "results" : "open"}
+										variants={STATE_VARIANTS}
+										initial={reduced ? false : "hidden"}
+										animate="shown"
+										exit={reduced ? undefined : "gone"}
+										className="min-w-0"
+									>
+										{searching ? (
+											<SearchResults
+												key={search.startedAt ?? 0}
+												runId={search.startedAt ?? 0}
+												resumed={kept !== null && search.startedAt === kept.startedAt}
+												query={searchedQuery}
 												mode={mode}
+												phase={phase}
+												items={search.items}
+												sort={sort}
+												sourceFilter={shownSources}
 												sourceNames={sourceNames}
 												libraryKeys={libraryKeys}
+												parsedByKey={parsedByKey}
+												// ponytail: library_list is M08 — torrent names stand in for "already on disk" until then.
+												libraryFirst
+												error={search.error}
 												getPhases={get.phases}
 												getErrors={get.errors}
 												getNotes={get.notes}
 												onGet={(hit, key): void => void get.start(hit, key)}
+												note={<SourceRulesNote sources={sources} />}
+												empty={
+													<NothingFound
+														mode={mode}
+														query={searchedQuery}
+														filtered={activeFilters > 0}
+														onLookInOther={lookInOtherMode}
+														onResetFilters={resetFilters}
+														onClear={clearQuery}
+													/>
+												}
 											/>
-										</div>
-									)}
-								</m.div>
-							</AnimatePresence>
-							<aside className="flex flex-col gap-4 max-xl:pt-8 xl:sticky xl:top-6">
-								<SourceAnswers view={answers} />
-								<PlanToWatch mode={mode} />
-							</aside>
+										) : (
+											<div className="flex flex-col gap-10">
+												<SavedSearches mode={mode} sourceNames={sourceNames} onRun={runSaved} />
+												<FreshReleases
+													mode={mode}
+													sourceNames={sourceNames}
+													libraryKeys={libraryKeys}
+													getPhases={get.phases}
+													getErrors={get.errors}
+													getNotes={get.notes}
+													onGet={(hit, key): void => void get.start(hit, key)}
+												/>
+											</div>
+										)}
+									</m.div>
+								</AnimatePresence>
+								{/* Under the page, the two cards sit side by side once there is room for both. */}
+								<aside className="grid items-start gap-4 @max-[68rem]:pt-8 @min-[44rem]:@max-[68rem]:grid-cols-2 @min-[68rem]:sticky @min-[68rem]:top-6">
+									<SourceAnswers view={answers} />
+									<PlanToWatch mode={mode} />
+								</aside>
+							</div>
 						</div>
 						{/* The genre tiles want the page's whole width, so they sit under both columns, on the open page only. Outside the grid, so
 					    the sticky column stops above them instead of sliding over them. */}
