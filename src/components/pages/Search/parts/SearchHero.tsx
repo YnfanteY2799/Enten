@@ -60,10 +60,11 @@ const SENTENCE_RECENT = 3;
 const KOI_WATER = { over: 20, open: 156, bar: 110 } as const;
 
 /**
- * The columns, the same in both states: the question and the field, then open sky for the sun. The fold only ever changes heights, never
+ * The columns, the same in both states: the question and the field, then open sky for the sun. The field's column is half the hero, and
+ * never under 42rem, so a smaller window keeps a field wide enough to read a long title in. The fold only ever changes heights, never
  * widths, so nothing reflows while it runs and the sun keeps its place.
  */
-const COLUMNS = "grid items-start gap-x-10 gap-y-4 lg:grid-cols-[minmax(0,42rem)_minmax(0,1fr)]";
+const COLUMNS = "grid items-start gap-x-10 gap-y-4 lg:grid-cols-[minmax(0,max(42rem,50%))_minmax(0,1fr)]";
 
 const PAD = "px-6 max-md:px-4";
 
