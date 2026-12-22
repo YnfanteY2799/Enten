@@ -126,7 +126,7 @@ export default function SeriesMatchBanner({ mode, query, match, releases, settli
 				/>
 				<div className="flex items-center gap-6 p-6 max-sm:flex-col max-sm:items-start">
 					<Cover series={series} className="h-40 w-28 shrink-0 rounded-[14px] shadow-[0_12px_28px_-14px_rgb(0_0_0/0.6)]" />
-					<div className="flex max-w-[44rem] min-w-0 flex-col gap-2">
+					<div className="flex max-w-176 min-w-0 flex-col gap-2">
 						{eyebrow && <p className="text-[11.5px] font-semibold tracking-[0.2em] text-muted-foreground uppercase">{eyebrow}</p>}
 						<h2 className="font-heading text-[clamp(24px,3vw,36px)] leading-[1.1] font-semibold text-foreground">{series.title}</h2>
 						<p role="status" className="max-w-[60ch] text-[15px] leading-relaxed text-foreground/80">
@@ -185,7 +185,7 @@ export default function SeriesMatchBanner({ mode, query, match, releases, settli
 										}}
 										className="flex items-center gap-3 rounded-2xl border border-border/70 bg-card/80 p-2 pr-3 text-left transition-colors hover:border-primary/40"
 									>
-										<Cover series={candidate} className="h-16 w-11 shrink-0 rounded-[8px]" />
+										<Cover series={candidate} className="h-16 w-11 shrink-0 rounded-xl" />
 										<span className="flex min-w-0 flex-col">
 											<span className="truncate text-[14px] font-medium text-foreground">{candidate.title}</span>
 											<span className="truncate text-[12.5px] text-muted-foreground">

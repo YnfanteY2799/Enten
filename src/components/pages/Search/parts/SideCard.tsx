@@ -1,8 +1,8 @@
 import { useId, useState, type ReactNode } from "react";
 import { CaretDownIcon } from "@phosphor-icons/react";
 import { cn } from "@/utils/functions/helpers.ts";
-import Fold from "./Fold.tsx";
 import SectionTitle from "./SectionTitle.tsx";
+import Fold from "./Fold.tsx";
 
 import type { Icon } from "@phosphor-icons/react";
 

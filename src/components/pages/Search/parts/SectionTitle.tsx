@@ -30,16 +30,10 @@ type SectionTitleProps = {
  * <SectionTitle id="fresh-releases" icon={SparkleIcon} mark="新着">Fresh from your sources</SectionTitle>
  * ```
  */
-export default function SectionTitle({
-	icon: TitleIcon,
-	children,
-	id,
-	mark,
-	as: Heading = "h2",
-	size = "md",
-	onClick,
-	className,
-}: SectionTitleProps): ReactNode {
+export default function SectionTitle(props: SectionTitleProps): ReactNode {
+	// Props
+	const { icon: TitleIcon, children, id, mark, as: Heading = "h2", size = "md", onClick, className } = props;
+
 	// Constants
 	// The mark rides on the last word: alone on a line of its own it read as a stray subtitle.
 	const split = mark && typeof children === "string" ? children.lastIndexOf(" ") : -1;
@@ -57,7 +51,7 @@ export default function SectionTitle({
 			)}
 		>
 			<span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-[11px] bg-primary/10 text-primary ring-1 ring-primary/15 ring-inset">
-				<TitleIcon weight="duotone" className="size-[18px]" />
+				<TitleIcon weight="duotone" className="size-4.5" />
 			</span>
 			<span className="min-w-0">
 				{lead}
