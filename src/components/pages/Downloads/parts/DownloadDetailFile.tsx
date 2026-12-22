@@ -1,6 +1,6 @@
 import SafetyBadgeChip from "@/components/ui/safety/SafetyBadgeChip.tsx";
 import Checkbox from "@/components/ui/animated/form/checkbox/index.tsx";
-import { fileKind, KIND_ICON, videoTags } from "../utils/fileKind.ts";
+import { fileKind, KIND_ICON, videoTags } from "@/utils/functions/fileKind.ts";
 import { cn, formatSizeBytes } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import DitherProgress from "./DitherProgress.tsx";
