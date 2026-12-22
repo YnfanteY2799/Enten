@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { queryOptions } from "@tanstack/react-query";
 
 import type { Mode } from "@/types/common.ts";
 
@@ -8,7 +9,17 @@ export type SearchFilters = {
 	trustedOnly?: boolean | null;
 	minSeeders?: number | null;
 	batches?: boolean | null;
+	/** Audio the release carries. A name that says nothing counts as Japanese. */
+	audio?: AudioFilter | null;
+	/** Subtitles the release carries. Multi-sub releases count for every language. */
+	subs?: SubsFilter | null;
 };
+
+export type AudioFilter = "ja" | "en" | "es" | "es-419" | "es-ES" | "dual";
+export type SubsFilter = "en" | "es" | "es-419" | "es-ES" | "multi";
+
+export const AUDIO_FILTERS: ReadonlyArray<AudioFilter> = ["ja", "en", "es", "es-419", "es-ES", "dual"];
+export const SUBS_FILTERS: ReadonlyArray<SubsFilter> = ["en", "es", "es-419", "es-ES", "multi"];
 
 export type SearchHit = {
 	title: string;
@@ -34,11 +45,24 @@ export type SearchHandle = { handle: string };
 
 export type SearchResultsStatus = "partial" | "done" | "error";
 
+/** How one asked source did: still being asked, answered, failed, or out of time. */
+export type SourceAnswerState = "asking" | "answered" | "failed" | "timeout";
+
+/** One source of a search (`sources` on `enten:search-results`). */
+export type SourceAnswer = {
+	id: string;
+	state: SourceAnswerState;
+	/** Milliseconds from the start of the search to the answer. `null` while asking. */
+	ms: number | null;
+};
+
 export type SearchResultsEvent = {
 	handle: string;
 	status: SearchResultsStatus;
 	items: Array<SearchHit>;
 	errors?: Array<{ code?: string; message?: string }>;
+	/** Every asked source in the order asked. The first event lists them all as `asking`. */
+	sources?: Array<SourceAnswer>;
 };
 
 export function searchQuery(mode: Mode, query: string, filters?: SearchFilters): Promise<SearchHandle> {
@@ -47,4 +71,91 @@ export function searchQuery(mode: Mode, query: string, filters?: SearchFilters):
 
 export function searchCancel(handle: string): Promise<{ ok: true }> {
 	return invoke<{ ok: true }>("search_cancel", { handle });
+}
+
+/** A series as Search shows it (F2). Times are Unix milliseconds. */
+export type SeriesCard = {
+	anilistId: number;
+	/** The local row, once the user has picked this series. */
+	seriesId: number | null;
+	/** English when AniList has one, else romaji. */
+	title: string;
+	titleRomaji: string | null;
+	titleNative: string | null;
+	format: string | null;
+	status: string | null;
+	season: string | null;
+	year: number | null;
+	episodes: number | null;
+	chapters: number | null;
+	volumes: number | null;
+	cover: string | null;
+	coverColor: string | null;
+	banner: string | null;
+	studio: string | null;
+	genres: Array<string>;
+	nextAiring: { at: number; unit: number } | null;
+};
+
+export type SeriesCandidate = { series: SeriesCard; confidence: number };
+
+/** The series a search names (F2). `linked` at ≥ 0.85 or when picked; below that the banner asks. */
+export type SeriesMatch = {
+	series: SeriesCard;
+	confidence: number;
+	linked: boolean;
+	picked: boolean;
+	/** AniList's top five, best first. Empty when AniList could not be asked. */
+	candidates: Array<SeriesCandidate>;
+};
+
+/** What a saved search restores: the filters, the sort and the source picks as the page holds them. */
+export type SavedSearchFilters = SearchFilters & { sort?: string; sources?: Array<string> };
+
+export type SavedSearch = { id: number; mode: Mode; query: string; filters: SavedSearchFilters; notify: boolean; createdAt: number };
+
+export function seriesMatch(mode: Mode, query: string): Promise<SeriesMatch | null> {
+	return invoke<SeriesMatch | null>("series_match", { mode, query });
+}
+
+export function seriesMatchPick(mode: Mode, query: string, anilistId: number): Promise<SeriesMatch> {
+	return invoke<SeriesMatch>("series_match_pick", { mode, query, anilistId });
+}
+
+export function seriesMatchForget(mode: Mode, query: string): Promise<null> {
+	return invoke<null>("series_match_forget", { mode, query });
+}
+
+/** One AniList lookup per query and mode; the backend caches a day, so a revisit is free. */
+export function seriesMatchOptions(mode: Mode, query: string) {
+	return queryOptions({
+		queryKey: ["series-match", mode, query] as const,
+		queryFn: () => seriesMatch(mode, query),
+		enabled: query.trim() !== "",
+		staleTime: 10 * 60_000,
+		retry: false,
+	});
+}
+
+export function savedSearchesList(mode: Mode): Promise<Array<SavedSearch>> {
+	return invoke<Array<SavedSearch>>("saved_searches_list", { mode });
+}
+
+export function savedSearchesAdd(mode: Mode, query: string, filters: SavedSearchFilters): Promise<Array<SavedSearch>> {
+	return invoke<Array<SavedSearch>>("saved_searches_add", { mode, query, filters });
+}
+
+export function savedSearchesRemove(mode: Mode, id: number): Promise<Array<SavedSearch>> {
+	return invoke<Array<SavedSearch>>("saved_searches_remove", { mode, id });
+}
+
+export function savedSearchesNotify(mode: Mode, id: number, notify: boolean): Promise<Array<SavedSearch>> {
+	return invoke<Array<SavedSearch>>("saved_searches_notify", { mode, id, notify });
+}
+
+export function savedSearchesOptions(mode: Mode) {
+	return queryOptions({
+		queryKey: ["saved-searches", mode] as const,
+		queryFn: () => savedSearchesList(mode),
+	});
 }
