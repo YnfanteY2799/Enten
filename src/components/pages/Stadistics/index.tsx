@@ -3,5 +3,5 @@ import AsciiSharks from "@/components/ui/animated/backgrounds/asciiEnten/index.t
 import type { ReactNode } from "react";
 
 export default function StadisticsPage(): ReactNode {
-	return <AsciiSharks variant="medium" decorations="full" grabbable interactive />;
+	return <AsciiSharks variant="progressive" decorations="full" grabbable interactive />;
 }
