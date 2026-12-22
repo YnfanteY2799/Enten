@@ -5,6 +5,8 @@ type SkyFrame = {
 	horizon: number;
 	/** Column where the numbers start. The print goes quiet there, so they stay easy to read. */
 	quietFrom: number;
+	/** Column where text on the left ends. The print is quiet before it, the mirror of `quietFrom`. Leave out when nothing sits on the left. */
+	quietTo?: number;
 	/** The sun or moon, in cells. */
 	light: { x: number; y: number; radius: number; color: Rgb; glow: Rgb; crescent: boolean };
 	/** The palette's own ink. */
@@ -58,7 +60,7 @@ function discAt(x: number, y: number, light: SkyFrame["light"]): boolean {
  *
  * Why dots and not a gradient: a translucent orange over a blue card averages to grey-brown. Dots keep both colours whole and let the eye mix them.
  */
-export function paintSky(image: ImageData, { horizon, quietFrom, light, ink, hour, season, stars, starColor, time, tones }: SkyFrame): void {
+export function paintSky(image: ImageData, { horizon, quietFrom, quietTo = 0, light, ink, hour, season, stars, starColor, time, tones }: SkyFrame): void {
 	const { width: cols } = image;
 	const bottom = Math.min(image.height, horizon + 8);
 	const reach = light.radius * 5.5;
@@ -69,7 +71,7 @@ export function paintSky(image: ImageData, { horizon, quietFrom, light, ink, hou
 		// None at the top, where the header is.
 		const haze = 0.55 * height * height;
 		for (let x = 0; x < cols; x++) {
-			const presence = 1 - 0.72 * smoothstep(quietFrom - 12, quietFrom + 12, x);
+			const presence = (1 - 0.72 * smoothstep(quietFrom - 12, quietFrom + 12, x)) * (quietTo > 0 ? 0.28 + 0.72 * smoothstep(quietTo - 12, quietTo + 12, x) : 1);
 			if (discAt(x, y, light)) {
 				putCell(image, x, y, light.color, 255);
 				continue;
@@ -92,7 +94,7 @@ export function paintSky(image: ImageData, { horizon, quietFrom, light, ink, hou
 	for (let index = 0; index < STAR_COUNT * stars; index++) {
 		const twinkle = 0.5 + 0.5 * Math.sin(time * (0.6 + scatter(index + 90)) + index);
 		// Clear of the header and of the numbers: a star on a letter looks like dirt.
-		const x = Math.floor(scatter(index) * Math.min(cols, quietFrom));
+		const x = Math.floor(quietTo + scatter(index) * Math.max(0, Math.min(cols, quietFrom) - quietTo));
 		const y = Math.floor((0.28 + 0.5 * scatter(index + 40)) * horizon);
 		if (!discAt(x, y, light)) putCell(image, x, y, starColor, 60 + 160 * twinkle);
 	}

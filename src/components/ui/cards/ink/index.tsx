@@ -1,7 +1,8 @@
 import { cn } from "@/utils/functions/helpers.ts";
 import InkHeroAside from "./parts/InkHeroAside.tsx";
 import InkHeroCopy from "./parts/InkHeroCopy.tsx";
-import { useReducedMotion } from "motion/react";
+import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import InkCard from "./InkCard.tsx";
 
 import type { InkCardProps } from "./InkCard.tsx";
@@ -14,10 +15,16 @@ export type InkHeroProps = Omit<InkCardProps, "children" | "cardClassName"> & {
 	title: ReactNode;
 	/** The paragraph under the title. Hidden below `md` unless `descriptionOnMobile`. */
 	children?: ReactNode;
+	/** Under the description, in the same column: a search field, a filter row. */
+	body?: ReactNode;
 	/** Right side card (status card, stats, a button row). Drops under the text below `lg`. */
 	aside?: ReactNode;
 	titleAs?: "h1" | "h2";
 	descriptionOnMobile?: boolean;
+	/** Overrides for the text / aside grid, such as fixed column widths on wide screens. */
+	gridClassName?: string;
+	/** Folds the eyebrow, title and description away (with a `body`): the hero becomes a tool bar once there are results. */
+	collapsed?: boolean;
 };
 
 /**
@@ -74,17 +81,59 @@ export function InkAccent({ children }: { children: ReactNode }): ReactNode {
  * </InkHero>
  * ```
  */
-export default function InkHero({ eyebrow, title, children, aside, titleAs = "h2", descriptionOnMobile = false, ...card }: InkHeroProps): ReactNode {
+export default function InkHero({
+	eyebrow,
+	title,
+	children,
+	body,
+	aside,
+	titleAs = "h2",
+	descriptionOnMobile = false,
+	gridClassName,
+	collapsed = false,
+	...card
+}: InkHeroProps): ReactNode {
 	// Hooks
 	const reduced = Boolean(useReducedMotion());
 
 	return (
 		<InkCard {...card}>
 			<InkTextWash />
-			<div className={cn("grid items-center gap-8 max-lg:grid-cols-1", aside === undefined ? "grid-cols-1" : "grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]")}>
-				<InkHeroCopy eyebrow={eyebrow} title={title} titleAs={titleAs} descriptionOnMobile={descriptionOnMobile}>
-					{children}
-				</InkHeroCopy>
+			<div
+				className={cn(
+					"grid items-center gap-8 max-lg:grid-cols-1",
+					aside === undefined ? "grid-cols-1" : "grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]",
+					gridClassName,
+				)}
+			>
+				{body === undefined ? (
+					<InkHeroCopy eyebrow={eyebrow} title={title} titleAs={titleAs} descriptionOnMobile={descriptionOnMobile}>
+						{children}
+					</InkHeroCopy>
+				) : (
+					<div className="flex min-w-0 flex-col">
+						<AnimatePresence initial={false}>
+							{!collapsed && (
+								<m.div
+									key="copy"
+									initial={{ height: 0, opacity: 0 }}
+									animate={{ height: "auto", opacity: 1 }}
+									exit={{ height: 0, opacity: 0 }}
+									transition={reduced ? { duration: 0 } : { duration: 0.45, ease: MOTION_EASE_SMOOTH }}
+									className="overflow-clip [overflow-clip-margin:16px]"
+								>
+									{/* The gap to the body folds with the copy, so the field rises to the top in one move. */}
+									<div className="pb-6">
+										<InkHeroCopy eyebrow={eyebrow} title={title} titleAs={titleAs} descriptionOnMobile={descriptionOnMobile}>
+											{children}
+										</InkHeroCopy>
+									</div>
+								</m.div>
+							)}
+						</AnimatePresence>
+						{body}
+					</div>
+				)}
 				{aside !== undefined && <InkHeroAside aside={aside} reduced={reduced} />}
 			</div>
 		</InkCard>
