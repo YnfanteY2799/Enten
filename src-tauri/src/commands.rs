@@ -51,6 +51,7 @@ pub async fn settings_set(
     let touches_power = patch.get("power").is_some() || patch.get("bandwidth").is_some();
     let touches_desktop = patch.get("desktop").is_some();
     let touches_player = patch.get("player").is_some();
+    let touches_sources = patch.get("sources").is_some();
     // Waits for a running blocklist edit: the session must not load lists older than the saved ones.
     let lists_guard = if touches_downloads || touches_network {
         Some(engine.blocklists().lock_edits().await)
@@ -76,6 +77,10 @@ pub async fn settings_set(
         let sources = app.state::<crate::sources::SourceEngine>();
         let url = TorrentEngine::http_proxy_url(&settings).await;
         sources.apply_proxy(url.as_deref())?;
+    }
+    if touches_sources {
+        app.state::<crate::sources::SourceEngine>()
+            .apply_defaults(&settings.sources);
     }
     if touches_power {
         let status = engine.power_step(Some(&app), &db, &settings).await;

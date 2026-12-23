@@ -47,7 +47,7 @@ use self::watch::LocalWatch;
 use crate::db::Db;
 use crate::error::IpcError;
 use crate::safety::ReleaseHints;
-use crate::settings::{Mode, SettingsStore};
+use crate::settings::{Mode, SettingsStore, SourcesSettings};
 
 #[derive(Clone)]
 pub struct SourceEngine {
@@ -56,6 +56,25 @@ pub struct SourceEngine {
     /// `true` while the search is live; `send(false)` cancels workers without polling.
     searches: Arc<Mutex<HashMap<String, live_watch::Sender<bool>>>>,
     hints: ReleaseHints,
+    /// `sources.rate` and `sources.lang`, for sources whose sheet leaves them to the Sources settings.
+    defaults: Arc<Mutex<SourceDefaults>>,
+}
+
+/// What a source without its own rate or language follows (`sources.rate`, `sources.lang`).
+#[derive(Debug, Clone)]
+struct SourceDefaults {
+    rate: u32,
+    lang: &'static str,
+}
+
+impl Default for SourceDefaults {
+    fn default() -> Self {
+        let settings = SourcesSettings::default();
+        Self {
+            rate: settings.rate,
+            lang: settings.lang.as_str(),
+        }
+    }
 }
 
 impl SourceEngine {
@@ -69,6 +88,7 @@ impl SourceEngine {
             watch: Arc::new(LocalWatch::new()),
             searches: Arc::new(Mutex::new(HashMap::new())),
             hints,
+            defaults: Arc::new(Mutex::new(SourceDefaults::default())),
         })
     }
 
@@ -79,6 +99,25 @@ impl SourceEngine {
     /// F100: routes source/metadata HTTP through the configured proxy (or clears it).
     pub fn apply_proxy(&self, proxy_url: Option<&str>) -> Result<(), IpcError> {
         self.http.apply_proxy(proxy_url)
+    }
+
+    /// F86: `sources.rate` and `sources.lang` for sources whose sheet does not set their own.
+    /// Called at launch and whenever a settings patch touches `sources`.
+    pub fn apply_defaults(&self, sources: &SourcesSettings) {
+        *self.defaults.lock() = SourceDefaults {
+            rate: sources.rate,
+            lang: sources.lang.as_str(),
+        };
+    }
+
+    /// The source's manifest and settings, slowed to `sources.rate` when its sheet sets no rate.
+    async fn load_for_request(
+        &self,
+        db: &Db,
+        id: &str,
+    ) -> Result<(manifest::Manifest, serde_json::Value), IpcError> {
+        let rate = self.defaults.lock().rate;
+        persist::load_for_request(db, id, rate).await
     }
 
     pub async fn sources_list(&self, db: &Db, mode: Option<Mode>) -> Result<Vec<Source>, IpcError> {
@@ -258,7 +297,7 @@ impl SourceEngine {
     ) -> Result<SourceCheckResult, IpcError> {
         let timeout_sec = timeout_sec.clamp(2, 30);
         let start = Instant::now();
-        let (manifest, settings) = persist::load_for_request(db, source_id).await?;
+        let (manifest, settings) = self.load_for_request(db, source_id).await?;
         let timeout = Duration::from_secs(u64::from(timeout_sec));
         let probe = async {
             if manifest.type_ == SourceType::Torznab {
@@ -446,7 +485,7 @@ impl SourceEngine {
         }
         let timeout_sec = timeout_sec.clamp(2, 30);
         let start = Instant::now();
-        let (manifest, settings) = persist::load_for_request(db, id).await?;
+        let (manifest, settings) = self.load_for_request(db, id).await?;
         let mode = match manifest.mode {
             types::SourceMode::Manga => Mode::Manga,
             _ => Mode::Anime,
@@ -615,7 +654,7 @@ impl SourceEngine {
 
     pub async fn test_source(&self, db: &Db, source_id: &str) -> Result<TestResult, IpcError> {
         let start = Instant::now();
-        let (manifest, settings) = persist::load_for_request(db, source_id).await?;
+        let (manifest, settings) = self.load_for_request(db, source_id).await?;
         self.run_test(&manifest, &settings, start).await
     }
 
@@ -759,6 +798,7 @@ impl SourceEngine {
     ) {
         let http = self.http.clone();
         let hints = self.hints.clone();
+        let defaults = self.defaults.lock().clone();
         let searches = Arc::clone(&self.searches);
         let cancel_rx = searches.lock().get(&handle).map(|tx| tx.subscribe());
         tauri::async_runtime::spawn(async move {
@@ -829,6 +869,7 @@ impl SourceEngine {
                 query,
                 filters: filters.clone(),
                 cap,
+                defaults,
             };
             let mut line: std::collections::VecDeque<(usize, Source, SourcePrefs)> =
                 std::collections::VecDeque::new();
@@ -1034,6 +1075,7 @@ struct SourceAsk {
     filters: SearchFilters,
     /// In order: how long one source may take. `None` uses the manifest's own timeout.
     cap: Option<Duration>,
+    defaults: SourceDefaults,
 }
 
 impl SourceAsk {
@@ -1043,10 +1085,15 @@ impl SourceAsk {
         &self,
         index: usize,
         src: Source,
-        prefs: SourcePrefs,
+        mut prefs: SourcePrefs,
         raw_tx: mpsc::UnboundedSender<SourceResult>,
         mut cancel: live_watch::Receiver<bool>,
     ) {
+        // A sheet left at *Any* follows `sources.lang`.
+        if prefs.lang == "any" {
+            prefs.lang = self.defaults.lang.into();
+        }
+        let rate = self.defaults.rate;
         let (db, http, mode, query, filters, cap) = (
             self.db.clone(),
             self.http.clone(),
@@ -1063,7 +1110,7 @@ impl SourceAsk {
                     return;
                 }
                 result = async {
-                    let (manifest, settings) = persist::load_for_request(&db, &src.id).await?;
+                    let (manifest, settings) = persist::load_for_request(&db, &src.id, rate).await?;
                     let timeout = cap.unwrap_or_else(|| {
                         Duration::from_millis(if manifest.limits.timeout_ms > 0 {
                             manifest.limits.timeout_ms
@@ -1888,6 +1935,87 @@ mod tests {
         assert_ne!(left[0].id, feed.id);
     }
 
+    /// Imports one fixture source whose manifest allows 5 requests per second and answers `frieren`.
+    async fn one_source(engine: &SourceEngine, db: &Db, dir: &tempfile::TempDir) {
+        let base = "https://a.example";
+        let path = dir.path().join("test.a.json");
+        std::fs::write(&path, fixture_manifest("test.a", base)).unwrap();
+        engine
+            .import_manifest(db, path.to_str().unwrap(), None)
+            .await
+            .unwrap();
+        engine
+            .http()
+            .set_fixture(&format!("{base}/?page=rss&q=frieren"), NYAA_RSS.as_bytes());
+    }
+
+    #[tokio::test]
+    async fn the_sources_rate_slows_a_source_without_its_own_and_never_speeds_one_up() {
+        let (db, dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        one_source(&engine, &db, &dir).await;
+        let rps = async |engine: &SourceEngine| {
+            let (manifest, _) = engine.load_for_request(&db, "test.a").await.unwrap();
+            manifest.limits.rps
+        };
+        assert_eq!(rps(&engine).await, 2.0);
+
+        engine.apply_defaults(&SourcesSettings {
+            rate: 9,
+            ..SourcesSettings::default()
+        });
+        assert_eq!(rps(&engine).await, 5.0);
+
+        let prefs = SourcePrefs {
+            rate_rps: Some(7),
+            ..SourcePrefs::default()
+        };
+        engine.set_prefs(&db, "test.a", prefs).await.unwrap();
+        assert_eq!(rps(&engine).await, 7.0);
+    }
+
+    #[tokio::test]
+    async fn a_source_left_at_any_language_follows_the_sources_language() {
+        let (db, dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        one_source(&engine, &db, &dir).await;
+        let ranks = async |engine: &SourceEngine| {
+            engine
+                .search_collect(
+                    &db,
+                    Mode::Anime,
+                    "frieren",
+                    &SearchFilters::default(),
+                    false,
+                    SearchUse::Search,
+                )
+                .await
+                .unwrap()
+                .into_iter()
+                .map(|hit| hit.rank)
+                .collect::<Vec<_>>()
+        };
+        let first = ranks(&engine).await;
+        assert!(!first.is_empty() && first.iter().all(|&rank| rank == 0));
+
+        // The source's manifest says English, so its results sink for a Spanish profile.
+        engine.apply_defaults(&SourcesSettings {
+            lang: crate::settings::SourcesLang::Es,
+            ..SourcesSettings::default()
+        });
+        let spanish = ranks(&engine).await;
+        assert_eq!(spanish.len(), first.len());
+        assert!(spanish.iter().any(|&rank| rank < 0));
+
+        // A language set on the source's own sheet wins.
+        let prefs = SourcePrefs {
+            lang: "en".into(),
+            ..SourcePrefs::default()
+        };
+        engine.set_prefs(&db, "test.a", prefs).await.unwrap();
+        assert!(ranks(&engine).await.iter().all(|&rank| rank >= 0));
+    }
+
     #[tokio::test]
     async fn search_skips_a_source_set_to_auto_download_only() {
         let (db, _dir) = temp_db().await;
@@ -1904,7 +2032,7 @@ mod tests {
             ..SourcePrefs::default()
         };
         engine.set_prefs(&db, &source.id, prefs).await.unwrap();
-        let (manifest, _) = persist::load_for_request(&db, &source.id).await.unwrap();
+        let (manifest, _) = persist::load_for_request(&db, &source.id, 2).await.unwrap();
         assert_eq!(manifest.limits.rps, 7.0);
 
         for (purpose, count) in [(SearchUse::Search, 0), (SearchUse::Auto, 1)] {

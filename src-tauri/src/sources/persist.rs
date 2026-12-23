@@ -273,10 +273,15 @@ pub async fn load_manifest(db: &Db, id: &str) -> Result<(Manifest, serde_json::V
     Ok((manifest, super::secrets::reveal(&sealed).await?))
 }
 
-/// The manifest as a request should use it: with the user's own request rate, when set.
+/// The source's manifest and settings with the requests per second it may use: its sheet's own rate,
+/// else the manifest's limit slowed to `default_rps` (`sources.rate`).
+///
+/// Why the default never speeds a source up: the manifest's `limits.rps` is what its host allows, and
+/// only a rate the user set on that source may go past it (`source-manifest.v1.json`, `limits.rps`).
 pub async fn load_for_request(
     db: &Db,
     id: &str,
+    default_rps: u32,
 ) -> Result<(Manifest, serde_json::Value), IpcError> {
     let (mut manifest, settings) = load_manifest(db, id).await?;
     let rate: Option<Option<i64>> =
@@ -285,9 +290,10 @@ pub async fn load_for_request(
             .fetch_optional(&db.reader)
             .await
             .map_err(db_err)?;
-    if let Some(rate) = rate.flatten() {
-        manifest.limits.rps = rate as f64;
-    }
+    manifest.limits.rps = match rate.flatten() {
+        Some(rate) => rate as f64,
+        None => manifest.limits.rps.min(f64::from(default_rps)),
+    };
     Ok((manifest, settings))
 }
 

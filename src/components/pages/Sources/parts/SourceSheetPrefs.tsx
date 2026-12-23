@@ -2,6 +2,7 @@ import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import Input from "@/components/ui/animated/form/input/index.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
 
 import type { Mode } from "@/types/common.ts";
 import type { SourcePrefs } from "@/api/Sources/index.ts";
@@ -58,6 +59,7 @@ export default function SourceSheetPrefs(props: SourceSheetPrefsProps): ReactNod
 
 	// Hooks
 	const t = useT();
+	const defaults = useSettingsSlice("sources").value;
 
 	// Constants
 	const qualityOptions = mode === "manga" ? MANGA_QUALITY : ANIME_QUALITY;
@@ -99,6 +101,11 @@ export default function SourceSheetPrefs(props: SourceSheetPrefsProps): ReactNod
 					aria-label={t("sources.sheet.prefs.lang")}
 					onValueChange={(next): void => patch({ lang: next })}
 				/>
+				{prefs.lang === "any" && defaults.lang !== "any" && (
+					<p className="-mt-1 text-[12.5px] text-muted-foreground">
+						{t("sources.sheet.prefs.langFollows", { lang: t(`settings.sources.lang.${defaults.lang}`) })}
+					</p>
+				)}
 				<div className="text-[14px] font-medium">{t("sources.sheet.prefs.quality")}</div>
 				<Segmented
 					size="sm"
@@ -181,6 +188,11 @@ export default function SourceSheetPrefs(props: SourceSheetPrefsProps): ReactNod
 							patch({ rateRps: Math.min(10, Math.max(1, Math.round(n))) });
 						}}
 					/>
+					<p className="mt-1.5 text-[12.5px] text-muted-foreground">
+						{prefs.rateRps === null || prefs.rateRps === undefined
+							? t("sources.sheet.prefs.rateFollows", { rate: defaults.rate })
+							: t("sources.sheet.prefs.rateOwn")}
+					</p>
 				</div>
 			</section>
 		</div>

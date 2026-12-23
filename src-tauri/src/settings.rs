@@ -591,6 +591,18 @@ pub enum SourcesLang {
     Ja,
 }
 
+impl SourcesLang {
+    /// The same word a source's own `lang` preference uses.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Any => "any",
+            Self::En => "en",
+            Self::Es => "es",
+            Self::Ja => "ja",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum CheckEvery {
     #[serde(rename = "15m")]

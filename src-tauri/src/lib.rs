@@ -189,6 +189,7 @@ pub fn run() {
             engine
                 .apply_proxy(proxy_url.as_deref())
                 .map_err(|e| std::io::Error::other(e.message))?;
+            engine.apply_defaults(&loaded.sources);
             engine.start_health_loop(app.handle().clone(), db.clone());
             let torrent_engine = tauri::async_runtime::block_on(engine::TorrentEngine::new(
                 dir.clone(),
