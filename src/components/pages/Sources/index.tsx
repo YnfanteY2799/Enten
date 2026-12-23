@@ -18,6 +18,7 @@ import SourcesHeader from "./parts/SourcesHeader.tsx";
 import SourcesHero from "./parts/SourcesHero.tsx";
 import SourcesTabs from "./parts/SourcesTabs.tsx";
 import SourceSheet from "./parts/SourceSheet.tsx";
+import SourcesSettingsSheet from "./parts/SourcesSettingsSheet.tsx";
 import StartGuide from "./parts/StartGuide.tsx";
 
 import type { Repo, Source } from "@/api/Sources/index.ts";
@@ -218,6 +219,7 @@ export default function SourcesPage(): ReactNode {
 				}}
 				onPrefsSaved={refreshSources}
 			/>
+			<SourcesSettingsSheet open={searchParams.get("settings") === "1"} onOpenChange={(open: boolean): void => patchParams({ settings: open ? "1" : null })} />
 		</PageShell>
 	);
 }

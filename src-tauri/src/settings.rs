@@ -13,7 +13,8 @@ use crate::error::IpcError;
 /// Typed `settings.json`. `deny_unknown_fields` enforces `additionalProperties: false` from `settings.schema.json`.
 /// Sections we do not type yet are kept as JSON objects so round-trips do not drop them.
 /// ponytail: serde checks types, enums and unknown keys. Range checks: `maxActive >= 1`,
-/// `storage.reserveGb` 5–500, `power.throttlePct` 5–90, `downloads.stalledAfterMin` 5–720.
+/// `storage.reserveGb` 5–500, `power.throttlePct` 5–90, `downloads.stalledAfterMin` 5–720,
+/// `sources.timeout` 2–30, `sources.rate` 1–10.
 /// Ceiling: no other pattern checks. Upgrade path: a JSON Schema validator crate.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -90,9 +91,9 @@ pub struct Settings {
     /// F157 / F159.
     #[serde(default)]
     pub favorites: Map<String, Value>,
-    /// F83–F86 — searchMode, checkEvery, timeout, rate, etc. Untyped until the gear sheet lands.
+    /// F83–F86: the Sources page gear sheet.
     #[serde(default)]
-    pub sources: Map<String, Value>,
+    pub sources: SourcesSettings,
     /// RC-19 interface prefs: `undoSeconds` (F170). Only the UI reads them.
     #[serde(default)]
     pub ui: Map<String, Value>,
@@ -541,6 +542,81 @@ impl Storage {
     }
 }
 
+/// F83–F86: the Sources page gear sheet and Settings → Sources & sync show these same keys (`sources-page.md` §10).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct SourcesSettings {
+    /// F84: every enabled source at once, or one after another in the user's order.
+    pub search_mode: SearchMode,
+    /// F86: results in other languages sink; nothing is hidden.
+    pub lang: SourcesLang,
+    /// F85: update sources by themselves. Permission changes always wait.
+    pub auto_update: bool,
+    /// F83: how often enabled sources get one tiny health request.
+    pub check_every: CheckEvery,
+    /// F83: seconds before a source counts as not answering, 2–30.
+    pub timeout: u32,
+    /// F86: default requests per second to any one source, 1–10.
+    pub rate: u32,
+}
+
+impl Default for SourcesSettings {
+    fn default() -> Self {
+        Self {
+            search_mode: SearchMode::All,
+            lang: SourcesLang::Any,
+            auto_update: true,
+            check_every: CheckEvery::Hour,
+            timeout: 8,
+            rate: 2,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum SearchMode {
+    #[default]
+    All,
+    Ordered,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum SourcesLang {
+    #[default]
+    Any,
+    En,
+    Es,
+    Ja,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum CheckEvery {
+    #[serde(rename = "15m")]
+    Quarter,
+    #[default]
+    #[serde(rename = "1h")]
+    Hour,
+    #[serde(rename = "6h")]
+    SixHours,
+    #[serde(rename = "never")]
+    Never,
+}
+
+impl CheckEvery {
+    /// Time between scheduled checks; `None` checks only when the user asks.
+    pub fn period(self) -> Option<std::time::Duration> {
+        let minutes = match self {
+            Self::Quarter => 15,
+            Self::Hour => 60,
+            Self::SixHours => 360,
+            Self::Never => return None,
+        };
+        Some(std::time::Duration::from_secs(minutes * 60))
+    }
+}
+
 /// Files that come straight from a host (F64). The other `directSources` keys arrive with the sources that need them.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -927,6 +1003,8 @@ fn parse(value: Value) -> Result<Settings, IpcError> {
     settings.direct_sources.max_parallel = settings.direct_sources.max_parallel.clamp(1, 8);
     settings.direct_sources.per_host = settings.direct_sources.per_host.clamp(1, 4);
     settings.power.throttle_pct = settings.power.throttle_pct.clamp(5, 90);
+    settings.sources.timeout = settings.sources.timeout.clamp(2, 30);
+    settings.sources.rate = settings.sources.rate.clamp(1, 10);
     Ok(settings)
 }
 
@@ -1068,6 +1146,30 @@ mod tests {
         let settings = parse(value).unwrap();
         assert_eq!(settings.downloads.max_peers, 500);
         assert!(!settings.notify_on_finish());
+    }
+
+    #[test]
+    fn sources_keys_default_clamp_and_refuse_strangers() {
+        let folders = Folders {
+            anime: "a".into(),
+            manga: "m".into(),
+        };
+        let settings = parse(defaults(&folders)).unwrap();
+        assert_eq!(settings.sources.search_mode, SearchMode::All);
+        assert_eq!(settings.sources.check_every, CheckEvery::Hour);
+        assert_eq!((settings.sources.timeout, settings.sources.rate), (8, 2));
+        assert!(settings.sources.auto_update);
+
+        let mut value = defaults(&folders);
+        value["sources"] = serde_json::json!({ "searchMode": "ordered", "checkEvery": "never", "timeout": 99, "rate": 0 });
+        let settings = parse(value).unwrap();
+        assert_eq!(settings.sources.search_mode, SearchMode::Ordered);
+        assert_eq!(settings.sources.check_every.period(), None);
+        assert_eq!((settings.sources.timeout, settings.sources.rate), (30, 1));
+
+        let mut value = defaults(&folders);
+        value["sources"] = serde_json::json!({ "priority": [] });
+        assert!(parse(value).is_err());
     }
 
     #[test]

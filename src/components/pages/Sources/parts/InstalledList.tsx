@@ -3,14 +3,14 @@ import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { GearSixIcon, ListNumbersIcon, MagnifyingGlassIcon, ShareNetworkIcon } from "@phosphor-icons/react";
 import SectionTitle from "@/components/ui/SectionTitle.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import { cn, pathForId } from "@/utils/functions/helpers.ts";
+import { cn } from "@/utils/functions/helpers.ts";
 import { LANE_SLOTS } from "../utils/healthLane.ts";
 import Input from "@/components/ui/animated/form/input/index.tsx";
 import { useMemo, useState, type ReactNode } from "react";
 import EmptyNote from "@/components/ui/EmptyNote.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { Reorder } from "motion/react-m";
-import { useNavigate } from "react-router";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import useDropOrder from "@/utils/hooks/useDropOrder.ts";
 import ShareListDialog from "./ShareListDialog.tsx";
 import SourceRow, { ROW_GRID } from "./SourceRow.tsx";
@@ -72,7 +72,7 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 
 	// Hooks
 	const t = useT();
-	const navigate = useNavigate();
+	const inOrder = useSettingsSlice("sources").value.searchMode === "ordered";
 	// The chip lives in the address (`?filter=look`), so the hero can open the list on the sources that need a look.
 	const [searchParams, patchParams] = useUrlParams();
 	const filter = parseInstalledFilter(searchParams.get("filter"));
@@ -82,6 +82,8 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 	const rows = useMemo(() => sortInstalled(filterInstalled(queried, filter), sort), [queried, filter, sort]);
 	const orderIds = useMemo(() => sortInstalled(sources, "order").map((source) => source.id), [sources]);
 	const sourceById = useMemo(() => new Map(sources.map((source) => [source.id, source])), [sources]);
+	// In order, Search asks this one first (F84).
+	const firstAskedId = useMemo(() => sortInstalled(sources, "order").find((source) => source.enabled)?.id ?? null, [sources]);
 	const lookCount = useMemo(() => sources.filter((source) => source.enabled && (source.health === "failing" || source.health === "slow")).length, [sources]);
 	const selectedIds = useMemo(() => [...selected], [selected]);
 
@@ -153,6 +155,8 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 				key={source.id}
 				source={source}
 				health={healthById[source.id]}
+				inOrder={inOrder}
+				askedFirst={inOrder && source.id === firstAskedId}
 				reorderEnabled={reorderEnabled}
 				selectMode={selectMode}
 				selected={selected.has(source.id)}
@@ -224,7 +228,10 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 						<p className="m-0 mt-1.5 ps-12 text-[14px] text-foreground/75">
 							{selectMode
 								? t("sources.bulk.selected", { n: selectedIds.length })
-								: sources.length > 1 && (reorderEnabled ? t("sources.installed.reorderHint") : t("sources.installed.reorderLocked"))}
+								: sources.length > 1 &&
+									(reorderEnabled
+										? t(inOrder ? "sources.installed.reorderHintOrdered" : "sources.installed.reorderHint")
+										: t("sources.installed.reorderLocked"))}
 						</p>
 					</div>
 					<div className="flex flex-wrap items-center gap-2">
@@ -271,7 +278,7 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 							title={t("sources.installed.settings")}
 							aria-label={t("sources.installed.settings")}
 							className="size-10 rounded-full bg-transparent p-0"
-							onClick={(): void => void navigate(pathForId("settings?g=sources"))}
+							onClick={(): void => patchParams({ settings: "1" })}
 						>
 							<GearSixIcon className="size-4.5" />
 						</Button>

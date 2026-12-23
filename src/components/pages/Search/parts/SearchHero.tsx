@@ -111,8 +111,11 @@ export default function SearchHero(props: SearchHeroProps): ReactNode {
 		if (enabled.length === 0) return t("search.hero.status.none");
 		if (answers.length === 0) return t("search.hero.status.ready", { count: enabled.length });
 		const answered = answers.filter((answer) => answer.state === "answered").length;
-		if (answers.some((answer) => answer.state === "asking")) return t("search.hero.status.asking", { total: answers.length, answered });
-		return t("search.hero.status.done", { rows: items.length, answered, total: answers.length });
+		// In order, a source the line never reached was not asked.
+		const asked = answers.filter((answer) => answer.state !== "skipped").length;
+		if (answers.some((answer) => answer.state === "waiting")) return t("search.hero.status.inOrder", { total: answers.length, answered });
+		if (answers.some((answer) => answer.state === "asking")) return t("search.hero.status.asking", { total: asked, answered });
+		return t("search.hero.status.done", { rows: items.length, answered, total: asked });
 	}
 
 	return (

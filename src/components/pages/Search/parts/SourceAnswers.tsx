@@ -30,7 +30,7 @@ function laneTone(lane: AnswerLaneData): SourceTone | "asking" {
 		case "usual":
 			return lane.health ?? "ok";
 		case "none":
-			return lane.health ?? "off";
+			return lane.turn === null ? (lane.health ?? "off") : "off";
 	}
 }
 

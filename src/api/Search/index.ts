@@ -46,8 +46,11 @@ export type SearchHandle = { handle: string };
 
 export type SearchResultsStatus = "partial" | "done" | "error";
 
-/** How one asked source did: still being asked, answered, failed, or out of time. */
-export type SourceAnswerState = "asking" | "answered" | "failed" | "timeout";
+/**
+ * How one source did: still being asked, answered, failed, or out of time. When Search asks in order (F84) also `waiting` (its turn has not
+ * come) and `skipped` (an earlier source found the title, so it was never asked).
+ */
+export type SourceAnswerState = "asking" | "answered" | "failed" | "timeout" | "waiting" | "skipped";
 
 /** One source of a search (`sources` on `enten:search-results`). */
 export type SourceAnswer = {
@@ -62,7 +65,7 @@ export type SearchResultsEvent = {
 	status: SearchResultsStatus;
 	items: Array<SearchHit>;
 	errors?: Array<{ code?: string; message?: string }>;
-	/** Every asked source in the order asked. The first event lists them all as `asking`. */
+	/** Every source in the user's order. The first event lists them all as `asking` (in order: the first as `asking`, the rest `waiting`). */
 	sources?: Array<SourceAnswer>;
 };
 

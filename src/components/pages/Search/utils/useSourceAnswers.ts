@@ -22,6 +22,8 @@ export type AnswerLaneData = {
 	timeout: boolean;
 	/** The reading comes from a test, not from the search. */
 	tested: boolean;
+	/** In order (F84): still waiting its turn, or never asked because an earlier source found the title. */
+	turn: "waiting" | "skipped" | null;
 };
 
 /** One test of one source: running, or how it went. */
@@ -62,7 +64,14 @@ export type SourceAnswersView = {
 /** How often a clock moves while sources are out. One decimal changes ten times a second. */
 const CLOCK_MS = 100;
 
-const INK: Record<SourceAnswer["state"], LaneInk> = { asking: "asking", answered: "answered", failed: "failed", timeout: "failed" };
+const INK: Record<SourceAnswer["state"], LaneInk> = {
+	asking: "asking",
+	answered: "answered",
+	failed: "failed",
+	timeout: "failed",
+	waiting: "none",
+	skipped: "none",
+};
 
 /** Rows in the results that this source found, its own or folded in from another source. */
 function rowsFrom(items: ReadonlyArray<SearchHit>, id: string): number {
@@ -119,7 +128,7 @@ export default function useSourceAnswers({ sources, health, answers, startedAt, 
 
 	// Constants
 	const searched = answers.length > 0;
-	const searching = answers.some((answer) => answer.state === "asking");
+	const searching = answers.some((answer) => answer.state === "asking" || answer.state === "waiting");
 
 	// Memoized Constants
 	const lanes = useMemo<Array<AnswerLaneData>>(() => {
@@ -137,6 +146,7 @@ export default function useSourceAnswers({ sources, health, answers, startedAt, 
 					rows: rowsFrom(items, answer.id),
 					timeout: answer.state === "timeout",
 					tested: false,
+					turn: answer.state === "waiting" || answer.state === "skipped" ? answer.state : null,
 				}))
 			: sources
 					.filter((source) => source.enabled)
@@ -153,12 +163,13 @@ export default function useSourceAnswers({ sources, health, answers, startedAt, 
 							rows: 0,
 							timeout: false,
 							tested: false,
+							turn: null,
 						};
 					});
 		return base.map((lane) => {
 			const test = tests[lane.id];
 			if (test === undefined || test.startedAt <= (startedAt ?? Number.NEGATIVE_INFINITY)) return lane;
-			return { ...lane, ink: test.state, ms: test.ms, startedAt: test.startedAt, timeout: false, tested: true };
+			return { ...lane, ink: test.state, ms: test.ms, startedAt: test.startedAt, timeout: false, tested: true, turn: null };
 		});
 	}, [answers, health, items, searched, sources, startedAt, tests]);
 
@@ -167,6 +178,9 @@ export default function useSourceAnswers({ sources, health, answers, startedAt, 
 	const answered = lanes.filter((lane) => lane.ink === "answered");
 	const failed = lanes.filter((lane) => lane.ink === "failed");
 	const usual = lanes.filter((lane) => lane.ink === "usual");
+	// In order, the sources the line never reached are not counted as asked.
+	const asked = lanes.filter((lane) => lane.turn !== "skipped");
+	const skipped = lanes.length - asked.length;
 	const found = lanes.reduce((sum, lane) => sum + lane.rows, 0);
 	const shown = new Set(lanes.map((lane) => lane.id));
 	const checks = health.filter((snapshot) => shown.has(snapshot.id));
@@ -217,25 +231,27 @@ export default function useSourceAnswers({ sources, health, answers, startedAt, 
 				if (lane.health === "failing") return t("search.answers.usualFailing");
 				return t(lane.health === "slow" ? "search.answers.usualSlow" : "search.answers.usual", { s: secondsValue(lane.ms ?? 0) });
 			case "none":
-				return t("search.answers.unknown");
+				if (lane.turn === "waiting") return t("search.answers.waiting");
+				return t(lane.turn === "skipped" ? "search.answers.skipped" : "search.answers.unknown");
 		}
 	}
 
 	function summary(): string {
 		if (!searched) return answeredPct === null ? t("search.answers.sum.idleUnknown") : t("search.answers.sum.idleChecks", { count: checkCount });
-		if (searching) return t("search.answers.sum.asking", { answered: answered.length, total: lanes.length });
+		if (searching) return t("search.answers.sum.asking", { answered: answered.length, total: asked.length });
 		if (answered.length === 0) return t("search.answers.sum.doneNone");
-		const head =
+		const part =
 			failed.length === 0
-				? t("search.answers.sum.doneAll", { total: lanes.length, name: lanes[0]?.name ?? "" })
+				? t("search.answers.sum.doneAll", { total: asked.length, name: asked[0]?.name ?? "" })
 				: t("search.answers.sum.donePart", {
 						answered: answered.length,
-						total: lanes.length,
+						total: asked.length,
 						names: intl.formatList(
 							failed.map((lane) => lane.name),
 							{ type: "conjunction" },
 						),
 					});
+		const head = skipped > 0 ? `${part} ${t("search.answers.sum.skipped", { count: skipped })}` : part;
 		return found > items.length ? `${head} ${t("search.answers.fold", { found, rows: items.length })}` : head;
 	}
 

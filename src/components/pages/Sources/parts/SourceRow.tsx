@@ -26,6 +26,10 @@ type SourceRowProps = {
 	canMoveUp: boolean;
 	canMoveDown: boolean;
 	reorderEnabled: boolean;
+	/** Search asks in order (F84): the row shows *asked first* and *always asked*. */
+	inOrder: boolean;
+	/** The first enabled source when Search asks in order. */
+	askedFirst: boolean;
 	/** What the last check from this page said: an answer time, or why it failed. */
 	testNote: string | null;
 	/** Its row from `sources_health`; missing until it was checked once. */
@@ -85,6 +89,8 @@ export default function SourceRow(props: SourceRowProps): ReactNode {
 		canMoveUp,
 		canMoveDown,
 		reorderEnabled,
+		inOrder,
+		askedFirst,
 		testNote,
 		health,
 		selectMode = false,
@@ -102,6 +108,9 @@ export default function SourceRow(props: SourceRowProps): ReactNode {
 	// Hooks
 	const t = useT();
 	const dragControls = useDragControls();
+
+	// Constants — in order (F84), the mark under the number: asked first, or always asked.
+	const turn = askedFirst ? "askedFirst" : inOrder && source.pinned && source.enabled ? "alwaysAsked" : null;
 
 	// Constants
 	const tone = sourceTone(source);
@@ -152,7 +161,15 @@ export default function SourceRow(props: SourceRowProps): ReactNode {
 					>
 						<DotsSixVerticalIcon className="size-4" weight="bold" />
 					</button>
-					<span className="w-7 text-center font-heading text-[26px] leading-none font-bold text-foreground/85 tabular-nums">{index}</span>
+					<span className="relative w-7 text-center font-heading text-[26px] leading-none font-bold text-foreground/85 tabular-nums">
+						{index}
+						{turn && (
+							<span className="absolute top-full left-1/2 mt-1.5 -translate-x-1/2 font-sans text-[11px] font-semibold whitespace-nowrap text-primary">
+								<span aria-hidden>{t(`sources.row.${turn}Mark`)}</span>
+								<span className="sr-only">{t(`sources.row.${turn}`)}</span>
+							</span>
+						)}
+					</span>
 					<div className="flex flex-col opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 max-sm:hidden [@media(hover:none)]:opacity-100">
 						<button
 							type="button"

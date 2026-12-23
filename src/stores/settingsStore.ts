@@ -111,6 +111,25 @@ export type NotificationsPrefs = { onDownloadFinished: boolean };
 
 export type PrivacyPrefs = { hide18: boolean; blurIncognito: boolean };
 
+/** F84: every enabled source at once, or one after another in the user's order. */
+export type SearchMode = "all" | "ordered";
+/** F83: how often enabled sources get one tiny health request. */
+export type CheckEvery = "15m" | "1h" | "6h" | "never";
+/** F86: results in other languages sink. */
+export type SourcesLang = "any" | "en" | "es" | "ja";
+
+/** F83–F86: the Sources page gear sheet and Settings → Sources & sync (`sources-page.md` §10). */
+export type SourcesPrefs = {
+	searchMode: SearchMode;
+	lang: SourcesLang;
+	autoUpdate: boolean;
+	checkEvery: CheckEvery;
+	/** Seconds before a source counts as not answering, 2–30. */
+	timeout: number;
+	/** Default requests per second to any one source, 1–10. */
+	rate: number;
+};
+
 /** RC-19 interface prefs. `undoSeconds` is how long an undo toast waits (F170). */
 export type UiPrefs = { undoSeconds: 5 | 8 | 15 };
 
@@ -138,6 +157,7 @@ export type SliceMap = {
 	"player.mediaControls": MediaControlsPrefs;
 	"network.proxy": ProxyPrefs;
 	"network.blocklists": BlocklistsPrefs;
+	sources: SourcesPrefs;
 };
 
 export type SliceKey = keyof SliceMap;
@@ -168,6 +188,7 @@ const SLICE_DEFAULTS: SliceMap = {
 	bandwidth: { scheduleEnabled: true, idleOnly: false, idleAfterMin: 5, override: null, gamingMode: false, gamingAction: "limit", gamingLimitKbps: 1024 },
 	folders: { anime: "", manga: "" },
 	notifications: { onDownloadFinished: true },
+	sources: { searchMode: "all", lang: "any", autoUpdate: true, checkEvery: "1h", timeout: 8, rate: 2 },
 	downloads: {
 		seedRatio: 1,
 		seedHours: 48,

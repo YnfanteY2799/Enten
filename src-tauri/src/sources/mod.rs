@@ -26,7 +26,7 @@ use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use sha2::{Digest, Sha256};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::{mpsc, watch as live_watch};
 use uuid::Uuid;
 
@@ -36,6 +36,8 @@ const SEARCH_SOURCE_DEFAULT_MS: u64 = 4_000;
 const SEARCH_OVERALL_BUDGET_MS: u64 = 6_000;
 /// Source checks that run at once. Requests to one host still wait for its rate limit.
 const MAX_PARALLEL_CHECKS: usize = 6;
+/// How often the check schedule looks at the clock and at `sources.checkEvery`.
+const SCHEDULE_TICK: Duration = Duration::from_secs(60);
 
 use self::aggregate::SourceRules;
 use self::http::SourceHttp;
@@ -45,7 +47,7 @@ use self::watch::LocalWatch;
 use crate::db::Db;
 use crate::error::IpcError;
 use crate::safety::ReleaseHints;
-use crate::settings::Mode;
+use crate::settings::{Mode, SettingsStore};
 
 #[derive(Clone)]
 pub struct SourceEngine {
@@ -349,26 +351,34 @@ impl SourceEngine {
         Ok(out)
     }
 
-    pub async fn probe_all_enabled(
-        &self,
-        app: Option<&AppHandle>,
-        db: &Db,
-    ) -> Result<(), IpcError> {
-        let _ = self.check_sources(app, db, &[], 8).await?;
-        Ok(())
-    }
-
+    /// F83 schedule: every `sources.checkEvery` (never at launch), enabled sources only, never on battery.
+    ///
+    /// Why a one-minute tick and not a timer of the chosen length: a change on the gear sheet applies
+    /// within a minute without restarting anything.
+    /// Trap: the OS's battery-saver flag is not read; being on battery is taken as the same thing.
     pub fn start_health_loop(&self, app: AppHandle, db: Db) {
         let engine = self.clone();
         tauri::async_runtime::spawn(async move {
-            let mut interval = tokio::time::interval(Duration::from_secs(15 * 60));
-            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            // `interval` completes its first tick immediately. Discard that one so
-            // launch does not contact every enabled source before the user asks.
-            interval.tick().await;
+            let mut last = Instant::now();
             loop {
-                interval.tick().await;
-                let _ = engine.probe_all_enabled(Some(&app), &db).await;
+                tokio::time::sleep(SCHEDULE_TICK).await;
+                let Some(store) = app.try_state::<SettingsStore>() else {
+                    continue;
+                };
+                let Ok(settings) = store.get().await else {
+                    continue;
+                };
+                let Some(period) = settings.sources.check_every.period() else {
+                    continue;
+                };
+                if last.elapsed() < period
+                    || crate::engine::TorrentEngine::power_status(&settings).on_battery
+                {
+                    continue;
+                }
+                last = Instant::now();
+                let timeout = settings.sources.timeout;
+                let _ = engine.check_sources(Some(&app), &db, &[], timeout).await;
             }
         });
     }
@@ -661,6 +671,7 @@ impl SourceEngine {
             tx,
             hide18,
             purpose,
+            Asks::All,
         );
         let mut last = Vec::new();
         while let Some(update) = rx.recv().await {
@@ -673,6 +684,7 @@ impl SourceEngine {
         Ok(last)
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn search_query(
         &self,
         app: AppHandle,
@@ -681,6 +693,7 @@ impl SourceEngine {
         query: String,
         filters: SearchFilters,
         hide18: bool,
+        asks: Asks,
     ) -> SearchHandle {
         let handle = Uuid::new_v4().to_string();
         let (alive_tx, _) = live_watch::channel(true);
@@ -695,6 +708,7 @@ impl SourceEngine {
             tx,
             hide18,
             SearchUse::Search,
+            asks,
         );
         let engine = self.clone();
         let handle_bg = handle.clone();
@@ -741,6 +755,7 @@ impl SourceEngine {
         tx: mpsc::UnboundedSender<SearchUpdate>,
         hide18: bool,
         purpose: SearchUse,
+        asks: Asks,
     ) {
         let http = self.http.clone();
         let hints = self.hints.clone();
@@ -773,12 +788,28 @@ impl SourceEngine {
                 return;
             }
 
+            let cap = match asks {
+                Asks::All => None,
+                Asks::InOrder { timeout } => Some(timeout),
+            };
+            // In order, the sources outside *Always ask* form a line: one is out at a time.
+            let in_line: Vec<bool> = sources
+                .iter()
+                .map(|(_, prefs)| cap.is_some() && !prefs.pin)
+                .collect();
+            let first_in_line = in_line.iter().position(|&queued| queued);
+
             // Who is being asked goes out first, so the page can show every source before any answers.
             let mut answers: Vec<SourceAnswer> = sources
                 .iter()
-                .map(|(src, _)| SourceAnswer {
+                .enumerate()
+                .map(|(index, (src, _))| SourceAnswer {
                     id: src.id.clone(),
-                    state: "asking",
+                    state: if in_line[index] && Some(index) != first_in_line {
+                        "waiting"
+                    } else {
+                        "asking"
+                    },
                     ms: None,
                 })
                 .collect();
@@ -790,84 +821,38 @@ impl SourceEngine {
             });
 
             let started = Instant::now();
-            let (raw_tx, mut raw_rx) = mpsc::unbounded_channel::<(
-                usize,
-                Result<(SourceRules, Vec<RawRelease>), IpcError>,
-            )>();
-            let n = sources.len();
+            let (raw_tx, mut raw_rx) = mpsc::unbounded_channel::<SourceResult>();
+            let ask = SourceAsk {
+                db: db.clone(),
+                http,
+                mode,
+                query,
+                filters: filters.clone(),
+                cap,
+            };
+            let mut line: std::collections::VecDeque<(usize, Source, SourcePrefs)> =
+                std::collections::VecDeque::new();
             for (index, (src, prefs)) in sources.into_iter().enumerate() {
-                let db = db.clone();
-                let http = http.clone();
-                let query = query.clone();
-                let worker_filters = filters.clone();
-                let raw_tx = raw_tx.clone();
-                let mut worker_cancel = cancel_rx.clone();
-                tauri::async_runtime::spawn(async move {
-                    let start = Instant::now();
-                    let result = tokio::select! {
-                        biased;
-                        _ = worker_cancel.wait_for(|alive| !*alive) => {
-                            return;
-                        }
-                        result = async {
-                            let (manifest, settings) = persist::load_for_request(&db, &src.id).await?;
-                            let timeout = Duration::from_millis(if manifest.limits.timeout_ms > 0 {
-                                manifest.limits.timeout_ms
-                            } else {
-                                SEARCH_SOURCE_DEFAULT_MS
-                            });
-                            let (query, category) = request::plan(&manifest, mode, &query, &worker_filters);
-                            match tokio::time::timeout(
-                                timeout,
-                                adapters::search(&http, &manifest, &settings, &query, category.as_deref()),
-                            )
-                            .await
-                            {
-                                Ok(inner) => inner.map(|items| {
-                                    let lang = manifest.lang.clone();
-                                    (SourceRules { prefs, lang }, items)
-                                }),
-                                Err(_) => Err(IpcError::new(
-                                    "timeout",
-                                    format!(
-                                        "source `{}` timed out after {}ms",
-                                        src.id,
-                                        timeout.as_millis()
-                                    ),
-                                )),
-                            }
-                        } => result,
-                    };
-                    if !*worker_cancel.borrow() {
-                        return;
-                    }
-                    let ms = start.elapsed().as_millis() as u32;
-                    match &result {
-                        Ok(_) => {
-                            let _ = health::record_probe(&db, &src.id, true, Some(ms), None, None)
-                                .await;
-                        }
-                        Err(e) => {
-                            let _ = health::record_probe(
-                                &db,
-                                &src.id,
-                                false,
-                                Some(ms),
-                                None,
-                                Some(&e.message),
-                            )
-                            .await;
-                        }
-                    }
-                    let _ = raw_tx.send((index, result));
-                });
+                if in_line[index] {
+                    line.push_back((index, src, prefs));
+                } else {
+                    ask.spawn(index, src, prefs, raw_tx.clone(), cancel_rx.clone());
+                }
             }
-            drop(raw_tx);
+            if let Some((index, src, prefs)) = line.pop_front() {
+                ask.spawn(index, src, prefs, raw_tx.clone(), cancel_rx.clone());
+            }
+            // Kept only while someone still waits in line, so the channel closes when the last answer is in.
+            let mut feed = (!line.is_empty()).then_some(raw_tx);
+            // The loop below holds `cancel_rx` mutably while it waits; the line hands out clones of this one.
+            let line_cancel = cancel_rx.clone();
 
             let mut by_hash: HashMap<String, types::SearchHit> = HashMap::new();
             let mut no_hash: Vec<types::SearchHit> = Vec::new();
             let mut errors: Vec<IpcError> = Vec::new();
             let mut finished = 0usize;
+            // Sources that will answer: all of them, less those the line never reaches.
+            let mut expected = answers.len();
             let budget = tokio::time::sleep(Duration::from_millis(SEARCH_OVERALL_BUDGET_MS));
             tokio::pin!(budget);
             let mut budget_hit = false;
@@ -894,16 +879,17 @@ impl SourceEngine {
                             break;
                         };
                         let ms = u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);
+                        let mut found = false;
                         let state = match result {
                             Ok((rules, items)) => {
-                                aggregate::fold_into(
+                                found = aggregate::fold_into(
                                     &mut by_hash,
                                     &mut no_hash,
                                     items,
                                     &filters,
                                     mode,
                                     &rules,
-                                );
+                                ) > 0;
                                 "answered"
                             }
                             Err(e) => {
@@ -917,16 +903,31 @@ impl SourceEngine {
                             answer.ms = Some(ms);
                         }
                         finished += 1;
+                        if in_line[index] {
+                            if found {
+                                // The title is found: the rest of the line is not asked.
+                                for (later, _, _) in line.drain(..) {
+                                    answers[later].state = "skipped";
+                                    expected -= 1;
+                                }
+                            } else if let (Some((next, src, prefs)), Some(raw_tx)) = (line.pop_front(), &feed) {
+                                answers[next].state = "asking";
+                                ask.spawn(next, src, prefs, raw_tx.clone(), line_cancel.clone());
+                            }
+                            if line.is_empty() {
+                                feed = None;
+                            }
+                        }
                         let items = aggregate::sorted_snapshot(&by_hash, &no_hash);
                         note_hints(&hints, &items);
-                        let status = if finished >= n { "done" } else { "partial" };
+                        let status = if finished >= expected { "done" } else { "partial" };
                         let _ = tx.send(SearchUpdate {
                             status,
                             items,
                             errors: errors.clone(),
                             sources: answers.clone(),
                         });
-                        if finished >= n {
+                        if finished >= expected {
                             break;
                         }
                     }
@@ -936,12 +937,12 @@ impl SourceEngine {
                         let items = aggregate::sorted_snapshot(&by_hash, &no_hash);
                         note_hints(&hints, &items);
                         let _ = tx.send(SearchUpdate {
-                            status: if finished >= n { "done" } else { "partial" },
+                            status: if finished >= expected { "done" } else { "partial" },
                             items,
                             errors: errors.clone(),
                             sources: answers.clone(),
                         });
-                        if finished >= n {
+                        if finished >= expected {
                             break;
                         }
                     }
@@ -1011,6 +1012,99 @@ async fn searchable(
     Ok(out)
 }
 
+/// How a search asks the sources (F84, `sources.searchMode`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Asks {
+    /// Every source at once, each for as long as its manifest allows.
+    All,
+    /// One after another in the user's order, each for at most `timeout`, until one finds the title.
+    /// Sources set to *Always ask* go out at the start and are asked whatever the others find.
+    InOrder { timeout: Duration },
+}
+
+/// What one source sent back: its index in the search, then its rules and releases or the error.
+type SourceResult = (usize, Result<(SourceRules, Vec<RawRelease>), IpcError>);
+
+/// What every source of one search is asked.
+struct SourceAsk {
+    db: Db,
+    http: SourceHttp,
+    mode: Mode,
+    query: String,
+    filters: SearchFilters,
+    /// In order: how long one source may take. `None` uses the manifest's own timeout.
+    cap: Option<Duration>,
+}
+
+impl SourceAsk {
+    /// Asks one source on its own task, records the answer in its health, and sends it to `raw_tx`.
+    /// Sends nothing once the search is cancelled.
+    fn spawn(
+        &self,
+        index: usize,
+        src: Source,
+        prefs: SourcePrefs,
+        raw_tx: mpsc::UnboundedSender<SourceResult>,
+        mut cancel: live_watch::Receiver<bool>,
+    ) {
+        let (db, http, mode, query, filters, cap) = (
+            self.db.clone(),
+            self.http.clone(),
+            self.mode,
+            self.query.clone(),
+            self.filters.clone(),
+            self.cap,
+        );
+        tauri::async_runtime::spawn(async move {
+            let start = Instant::now();
+            let result = tokio::select! {
+                biased;
+                _ = cancel.wait_for(|alive| !*alive) => {
+                    return;
+                }
+                result = async {
+                    let (manifest, settings) = persist::load_for_request(&db, &src.id).await?;
+                    let timeout = cap.unwrap_or_else(|| {
+                        Duration::from_millis(if manifest.limits.timeout_ms > 0 {
+                            manifest.limits.timeout_ms
+                        } else {
+                            SEARCH_SOURCE_DEFAULT_MS
+                        })
+                    });
+                    let (query, category) = request::plan(&manifest, mode, &query, &filters);
+                    match tokio::time::timeout(
+                        timeout,
+                        adapters::search(&http, &manifest, &settings, &query, category.as_deref()),
+                    )
+                    .await
+                    {
+                        Ok(inner) => inner.map(|items| {
+                            let lang = manifest.lang.clone();
+                            (SourceRules { prefs, lang }, items)
+                        }),
+                        Err(_) => Err(IpcError::new(
+                            "timeout",
+                            format!(
+                                "source `{}` timed out after {}ms",
+                                src.id,
+                                timeout.as_millis()
+                            ),
+                        )),
+                    }
+                } => result,
+            };
+            if !*cancel.borrow() {
+                return;
+            }
+            let ms = start.elapsed().as_millis() as u32;
+            let error = result.as_ref().err().map(|e| e.message.as_str());
+            let _ =
+                health::record_probe(&db, &src.id, error.is_none(), Some(ms), None, error).await;
+            let _ = raw_tx.send((index, result));
+        });
+    }
+}
+
 /// Id of a source the user added by URL. The same URL always gives the same source.
 fn feed_id(type_: &str, url: &str) -> String {
     let hash = hex::encode(Sha256::digest(url.as_bytes()));
@@ -1051,7 +1145,8 @@ struct SearchUpdate {
     sources: Vec<SourceAnswer>,
 }
 
-/// How one source answered a search: `asking`, `answered`, `failed` or `timeout`.
+/// How one source answered a search: `asking`, `answered`, `failed` or `timeout`; in order also `waiting`
+/// (its turn has not come) and `skipped` (an earlier source found the title).
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SourceAnswer {
@@ -1553,6 +1648,7 @@ mod tests {
             tx,
             false,
             SearchUse::Search,
+            Asks::All,
         );
 
         let mut saw_partial = false;
@@ -1588,6 +1684,138 @@ mod tests {
                 .iter()
                 .all(|a| a.state == "answered" && a.ms.is_some())
         );
+    }
+
+    const EMPTY_RSS: &str = r#"<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>none</title></channel></rss>"#;
+
+    /// Sources `test.a`, `test.b`, `test.c` in that order; only `test.a` has nothing for "frieren".
+    async fn line_of_three(engine: &SourceEngine, db: &Db, dir: &tempfile::TempDir) {
+        for (id, host, body) in [
+            ("test.a", "a.example", EMPTY_RSS),
+            ("test.b", "b.example", NYAA_RSS),
+            ("test.c", "c.example", NYAA_RSS),
+        ] {
+            let base = format!("https://{host}");
+            let path = dir.path().join(format!("{id}.json"));
+            std::fs::write(&path, fixture_manifest(id, &base)).unwrap();
+            engine
+                .import_manifest(db, path.to_str().unwrap(), None)
+                .await
+                .unwrap();
+            engine
+                .http()
+                .set_fixture(&format!("{base}/?page=rss&q=frieren"), body.as_bytes());
+        }
+        engine
+            .reorder(
+                db,
+                Mode::Anime,
+                vec!["test.a".into(), "test.b".into(), "test.c".into()],
+            )
+            .await
+            .unwrap();
+    }
+
+    /// Runs one search in order and returns its first and last updates.
+    async fn search_in_order(engine: &SourceEngine, db: &Db) -> (SearchUpdate, SearchUpdate) {
+        let handle = format!("line-{}", Uuid::new_v4());
+        let (alive_tx, _) = live_watch::channel(true);
+        engine.searches.lock().insert(handle.clone(), alive_tx);
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        engine.spawn_search_workers(
+            db.clone(),
+            Mode::Anime,
+            "frieren".into(),
+            SearchFilters::default(),
+            handle.clone(),
+            tx,
+            false,
+            SearchUse::Search,
+            Asks::InOrder {
+                timeout: Duration::from_secs(2),
+            },
+        );
+        let first = rx.recv().await.unwrap();
+        let mut last = None;
+        while let Some(update) = rx.recv().await {
+            let done = update.status == "done";
+            last = Some(update);
+            if done {
+                break;
+            }
+        }
+        engine.searches.lock().remove(&handle);
+        (first, last.unwrap())
+    }
+
+    fn states(update: &SearchUpdate) -> Vec<(&str, &str)> {
+        update
+            .sources
+            .iter()
+            .map(|a| (a.id.as_str(), a.state))
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn in_order_stops_at_the_first_source_that_has_the_title() {
+        let (db, dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        line_of_three(&engine, &db, &dir).await;
+
+        let (first, last) = search_in_order(&engine, &db).await;
+        assert_eq!(
+            states(&first),
+            [
+                ("test.a", "asking"),
+                ("test.b", "waiting"),
+                ("test.c", "waiting")
+            ]
+        );
+        assert_eq!(last.status, "done");
+        assert_eq!(
+            states(&last),
+            [
+                ("test.a", "answered"),
+                ("test.b", "answered"),
+                ("test.c", "skipped")
+            ]
+        );
+        assert!(!last.items.is_empty());
+        assert!(
+            last.items
+                .iter()
+                .all(|hit| hit.source_id == "test.b" && hit.also_on.is_empty())
+        );
+    }
+
+    #[tokio::test]
+    async fn in_order_still_asks_a_source_set_to_always_ask() {
+        let (db, dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        line_of_three(&engine, &db, &dir).await;
+        let mut prefs = engine.get_prefs(&db, "test.c").await.unwrap();
+        prefs.pin = true;
+        engine.set_prefs(&db, "test.c", prefs).await.unwrap();
+
+        let (first, last) = search_in_order(&engine, &db).await;
+        // Always ask does not wait for its turn.
+        assert_eq!(
+            states(&first),
+            [
+                ("test.a", "asking"),
+                ("test.b", "waiting"),
+                ("test.c", "asking")
+            ]
+        );
+        assert_eq!(
+            states(&last),
+            [
+                ("test.a", "answered"),
+                ("test.b", "answered"),
+                ("test.c", "answered")
+            ]
+        );
+        assert!(last.items.iter().any(|hit| hit.source_count == 2));
     }
 
     #[tokio::test]

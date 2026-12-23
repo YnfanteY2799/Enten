@@ -162,14 +162,6 @@ export function checkedWhen(checkedAt: number | undefined, t: (id: string, value
 	return t("sources.sheet.status.checkedDays", { n: Math.max(1, Math.round(ageSec / 86400)) });
 }
 
-export function readSearchAsks(settings: unknown): SearchAsks {
-	if (!settings || typeof settings !== "object") return "all";
-	const sources = (settings as Record<string, unknown>).sources;
-	if (!sources || typeof sources !== "object") return "all";
-	const mode = (sources as Record<string, unknown>).searchMode;
-	return mode === "ordered" ? "ordered" : "all";
-}
-
 /** The Installed chip from `?filter=`; anything unknown is *All*. */
 export function parseInstalledFilter(value: string | null): InstalledFilter {
 	return value === "on" || value === "resting" || value === "look" ? value : "all";

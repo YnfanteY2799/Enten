@@ -137,6 +137,9 @@ pub struct Source {
     pub health: Health,
     pub settings: serde_json::Value,
     pub unsigned: bool,
+    /// *Always ask* (`source_prefs.pin`, F84): asked in order even after an earlier source found the title.
+    #[serde(default)]
+    pub pinned: bool,
     /// Manifest `nsfw` or `contentWarning: "adult"`, with `security.hide18` and per-source `allow18` (F33).
     #[serde(default)]
     pub nsfw: bool,

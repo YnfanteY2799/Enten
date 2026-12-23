@@ -130,6 +130,8 @@ export type Source = {
 	version: string | null;
 	repoUrl: string | null;
 	unsigned: boolean;
+	/** *Always ask* (F84): in order, asked even after an earlier source found the title. */
+	pinned: boolean;
 	enabled: boolean;
 	priority: number;
 	nsfw: boolean;

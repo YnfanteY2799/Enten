@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::time::Duration;
 
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -20,10 +21,10 @@ use crate::safety::{self, ReleaseHints, SafetyEvent, SafetyReport};
 use crate::saved_searches::{self, SavedSearch};
 use crate::series::{GenreShelf, SeriesMatch, SeriesMatcher};
 use crate::settings::{
-    BlocklistEntry, BlocklistSourceKind, Mode, QueueOrder, Settings, SettingsStore,
+    BlocklistEntry, BlocklistSourceKind, Mode, QueueOrder, SearchMode, Settings, SettingsStore,
 };
 use crate::sources::{
-    AvailablePlugin, ExportedSources, ImportApplyResult, ImportRead, Repo, RepoPreview,
+    Asks, AvailablePlugin, ExportedSources, ImportApplyResult, ImportRead, Repo, RepoPreview,
     SearchFilters, SearchHandle, Source, SourceCheckResult, SourceEngine, SourceHealthSnapshot,
     SourcePrefs, TestResult, TrySearchResult,
 };
@@ -566,16 +567,6 @@ pub async fn sources_test(
     engine.test_url(&url, &type_, api_key).await
 }
 
-fn sources_timeout_sec(settings: &Settings) -> u32 {
-    settings
-        .sources
-        .get("timeout")
-        .and_then(|v| v.as_u64())
-        .map(|n| n as u32)
-        .unwrap_or(8)
-        .clamp(2, 30)
-}
-
 #[tauri::command]
 pub async fn sources_check(
     app: AppHandle,
@@ -589,7 +580,7 @@ pub async fn sources_check(
     lock.require_unlocked()?;
     let timeout = match timeout_sec {
         Some(n) => n.clamp(2, 30),
-        None => sources_timeout_sec(&store.get().await?),
+        None => store.get().await?.sources.timeout,
     };
     engine.check_sources(Some(&app), &db, &ids, timeout).await
 }
@@ -638,7 +629,7 @@ pub async fn sources_try_search(
     query: String,
 ) -> Result<TrySearchResult, IpcError> {
     lock.require_unlocked()?;
-    let timeout = sources_timeout_sec(&store.get().await?);
+    let timeout = store.get().await?.sources.timeout;
     engine.try_search(&db, &id, &query, timeout).await
 }
 
@@ -735,14 +726,21 @@ pub async fn search_query(
     filters: Option<SearchFilters>,
 ) -> Result<SearchHandle, IpcError> {
     lock.require_unlocked()?;
-    let hide18 = store.get().await?.hide18();
+    let settings = store.get().await?;
+    let asks = match settings.sources.search_mode {
+        SearchMode::All => Asks::All,
+        SearchMode::Ordered => Asks::InOrder {
+            timeout: Duration::from_secs(u64::from(settings.sources.timeout)),
+        },
+    };
     Ok(engine.search_query(
         app,
         db.inner().clone(),
         mode,
         query,
         filters.unwrap_or_default(),
-        hide18,
+        settings.hide18(),
+        asks,
     ))
 }
 

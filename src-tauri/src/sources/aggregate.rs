@@ -68,6 +68,7 @@ fn title_lang(tag: &str) -> Option<&'static str> {
 }
 
 /// Fold a new batch of raw hits into the running merge maps (no full re-clone of prior raw).
+/// Returns how many of them passed the source's rules and the filters, merged ones included.
 pub fn fold_into(
     by_hash: &mut HashMap<String, SearchHit>,
     no_hash: &mut Vec<SearchHit>,
@@ -75,11 +76,13 @@ pub fn fold_into(
     filters: &SearchFilters,
     mode: Mode,
     rules: &SourceRules,
-) {
+) -> usize {
+    let mut kept = 0usize;
     for r in raw {
         if !rules.allows(&r) || !passes_filters(&r, filters, mode, &rules.lang) {
             continue;
         }
+        kept += 1;
         let rank = rules.rank(&r.title, mode);
 
         let hash = r
@@ -136,6 +139,7 @@ pub fn fold_into(
             }
         }
     }
+    kept
 }
 
 pub fn sorted_snapshot(

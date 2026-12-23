@@ -6,6 +6,8 @@ import type { ReactNode } from "react";
 
 import SettingSection from "../parts/SettingSection.tsx";
 import SettingRow from "@/components/ui/settings/SettingRow.tsx";
+import SettingGroupTitle from "@/components/ui/settings/SettingGroupTitle.tsx";
+import SourceSettingRows from "@/components/ui/settings/SourceSettingRows.tsx";
 
 type SourcesSectionProps = {
 	title: string;
@@ -13,7 +15,7 @@ type SourcesSectionProps = {
 };
 
 /**
- * Links to Sources (and later Sync). Settings themselves live on those screens.
+ * Links to Sources (and later Sync), then the six `sources.*` keys under *Also on the Sources page*: the same rows as that page's gear sheet.
  *
  * @example
  * ```tsx
@@ -38,6 +40,8 @@ export default function SourcesSection({ title, mark }: SourcesSectionProps): Re
 					{t("settings.sources.soon")}
 				</Button>
 			</SettingRow>
+			<SettingGroupTitle>{t("settings.sources.alsoOnPage")}</SettingGroupTitle>
+			<SourceSettingRows show={["searchMode", "timeout", "checkEvery", "lang", "rate", "autoUpdate"]} />
 		</SettingSection>
 	);
 }

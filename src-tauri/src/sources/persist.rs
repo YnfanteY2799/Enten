@@ -12,7 +12,8 @@ use crate::settings::Mode;
 pub async fn list_sources(db: &Db, mode: Option<Mode>) -> Result<Vec<Source>, IpcError> {
     let records = sqlx::query(
         "SELECT id, mode, type, name, version, repo_url, enabled, priority, settings_json, manifest_json, \
-         COALESCE((SELECT CASE WHEN signed = 0 THEN 1 ELSE 0 END FROM repos WHERE url = sources.repo_url), 0) AS unsigned_flag \
+         COALESCE((SELECT CASE WHEN signed = 0 THEN 1 ELSE 0 END FROM repos WHERE url = sources.repo_url), 0) AS unsigned_flag, \
+         COALESCE((SELECT pin FROM source_prefs WHERE source_id = sources.id), 0) AS pin_flag \
          FROM sources WHERE deleted_at IS NULL ORDER BY priority ASC",
     )
     .fetch_all(&db.reader)
@@ -200,7 +201,8 @@ pub async fn replace_source_manifest(
 pub async fn get_source(db: &Db, id: &str) -> Result<Source, IpcError> {
     let row = sqlx::query(
         "SELECT id, mode, type, name, version, repo_url, enabled, priority, settings_json, manifest_json, \
-         COALESCE((SELECT CASE WHEN signed = 0 THEN 1 ELSE 0 END FROM repos WHERE url = sources.repo_url), 0) AS unsigned_flag \
+         COALESCE((SELECT CASE WHEN signed = 0 THEN 1 ELSE 0 END FROM repos WHERE url = sources.repo_url), 0) AS unsigned_flag, \
+         COALESCE((SELECT pin FROM source_prefs WHERE source_id = sources.id), 0) AS pin_flag \
          FROM sources WHERE id = ?1 AND deleted_at IS NULL",
     )
     .bind(id)
@@ -717,6 +719,7 @@ fn row_to_source(
     let mode_s: String = r.try_get("mode").map_err(db_err)?;
     let type_s: String = r.try_get("type").map_err(db_err)?;
     let unsigned_flag: i64 = r.try_get("unsigned_flag").unwrap_or(0);
+    let pin_flag: i64 = r.try_get("pin_flag").unwrap_or(0);
     Ok(Source {
         id: r.try_get("id").map_err(db_err)?,
         name: r.try_get("name").map_err(db_err)?,
@@ -729,6 +732,7 @@ fn row_to_source(
         health,
         settings,
         unsigned: unsigned_flag != 0,
+        pinned: pin_flag != 0,
         nsfw: nsfw_from_manifest(manifest_json),
     })
 }
