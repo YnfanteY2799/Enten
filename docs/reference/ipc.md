@@ -41,10 +41,10 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 
 | Command | Args | Result | Milestone |
 |---|---|---|---|
-| `repos_list` | none | `Repo[]` | 03 |
+| `repos_list` | none | `Repo[]` (`{ url; name; signed; publicKey; pluginCount; local; autoUpdate: boolean \| null }`; `autoUpdate` null follows `sources.autoUpdate`) | 03 |
 | `repos_add` | `{ url: string; confirmUnsigned?: boolean }` (built). F85 adds the trust tick on the UI side: the UI calls `repos_preview` first and only calls `repos_add` after the user ticks trust; no extra arg is needed | `Repo` | 03 |
 | `repos_remove` | `{ url: string }` | `{ ok: true }` | 03 |
-| `repos_refresh` | `{ url?: string }` | `Repo[]` (every repository is tried; the first failure is returned as the error) | 03 |
+| `repos_refresh` | `{ url?: string }` | `Repo[]` (every remote repository is tried; the first failure is returned as the error). A repository that updates by itself (its `autoUpdate`, else `sources.autoUpdate`) then installs the newer version its index lists for each source installed from it, except one that may reach a host the installed version could not or runs another way, which waits in Available (F85). The schedule does the same once a day | 03 |
 | `sources_list` | `{ mode?: Mode }` | `Source[]` (`pinned` is the source's *Always ask*, `source_prefs.pin`) | 03 |
 | `sources_add_feed` | `{ url: string; type: "rss" \| "torznab"; apiKey?: string; mode: Mode }` | `Source` | 03 |
 | `sources_import_manifest` | `{ path: string; mode?: Mode }` | `Source` | 03 |
@@ -66,7 +66,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `sources_import_apply` *(planned)* | `{ data: Exported; pick: string[]; replace: boolean }` | `{ added: number; updated: number; skipped: number }` (F88; `skipped`: picked rows that need their repository or a manifest. `replace` fails with `import_empty` and changes nothing when no picked row can be kept or added) | 03 |
 | `sources_update_all` *(planned)* | `{ mode: Mode }` | `{ updated: number; waitingForApproval: string[] }` (F85) | 03 |
 | `repos_preview` *(planned)* | `{ url: string }` | `RepoPreview` (F85) | 03 |
-| `repos_set_auto_update` *(planned)* | `{ url: string; auto: boolean }` | `Repo` (F85) | 03 |
+| `repos_set_auto_update` | `{ url: string; auto: boolean }` | `Repo` (F85; `repo_prefs`, migration 0012; removing the repository forgets it) | 03 |
 | `repos_check_updates` *(planned)* | `{}` | `{ mode: Mode; id: string; from: string; to: string }[]` (F85) | 03 |
 | `sources_update_settings` | `{ id: string; settings: Record<string, unknown> }` | `Source` | 03 |
 | `sources_read_file` *(planned, v1.9)* | `{ path: string }` | `InstallPreview` (`kind: "package" \| "manifest" \| "list" \| "index"`, entries, signer, hosts, warnings); reads only, installs nothing | 03 (Tier 1) / 17 (`.enten` with WASM) |

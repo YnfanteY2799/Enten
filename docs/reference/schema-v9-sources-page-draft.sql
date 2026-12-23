@@ -27,7 +27,7 @@ CREATE TABLE source_health (
 CREATE INDEX source_health_recent ON source_health(source_id, checked_at DESC);
 -- After each insert: DELETE FROM source_health WHERE source_id = :id AND id NOT IN (SELECT id FROM source_health WHERE source_id = :id ORDER BY checked_at DESC LIMIT 24);
 
--- Per-repository choices (F85).
+-- Per-repository choices (F85). Built as migration 0012_repo_prefs with `auto_update` only; `trusted_at` / `trusted_fp` wait for the trust record.
 CREATE TABLE repo_prefs (
   repo_url      TEXT PRIMARY KEY REFERENCES repos(url) ON DELETE CASCADE,
   auto_update   INTEGER,                                               -- NULL = follow sources.autoUpdate

@@ -68,7 +68,7 @@ Deep links (hash, all combinable): `#/Sources?tab=installed|available|repos`, `&
 
 **Update all** (strip on Installed and Available, `n sources have a newer version`) applies every pending update of the current mode in one go with one Undo.
 
-**Repositories tab:** each row shows signed/unsigned, URL, source count, last update, an **n updates** pill (current mode, opens Available), **Auto-update** (per repository; default from `sources.autoUpdate`), and a remove button. **Check for updates** refreshes all indexes. Removing a repository keeps the sources installed from it (they just stop getting updates) and has Undo.
+**Repositories tab:** each row shows signed/unsigned, URL, source count, last update, an **n updates** pill (current mode, opens Available), **Auto-update** (per repository; default from `sources.autoUpdate`; local folders have none), and a remove button. **Check for updates** refreshes all indexes. A repository that updates by itself installs, after each refresh, the newer version its index lists for every source installed from it, unless the new version may reach a host the installed one could not or runs another way (feed, Torznab, WASM): that one waits in Available. The schedule refreshes such a repository once its index is a day old (it looks hourly, not on battery, and a minute after launch at the earliest). Removing a repository keeps the sources installed from it (they just stop getting updates) and has Undo.
 
 ## 4a. Install from a file (v1.9, D-38)
 
@@ -87,8 +87,8 @@ Opened by clicking a row, a bead, or `?sheet=<id>`. Right sheet on desktop (440 
 1. **Status card:** sentence, spark, "x% answered · y ms median", "Checked …", the last error if any, **Check now**.
 2. **Try a search here** (F83).
 3. **Order and use:** *In the queue* (position, **Ask first / ↑ / ↓**), **Use this source** (enabled), **Always ask** (pin), **Used for** (*Both / Search / Auto-download*).
-4. **What it returns:** **Language** (*Any / English / Español / 日本語*: results in other languages sink, nothing is hidden), **Quality** (anime: *Any / 720p / 1080p / 4K*; manga: *Any / Digital / Scans*: a preference, not a filter), **release groups to prefer** (chips, anime: SubsPlease, Erai-raws…; manga: scan groups), **Categories**, **Trusted uploaders only**, **Minimum seeders** (0 / 1 / 5 / 25), **Allow 18+ results**.
-5. **Be polite:** **Requests per second** for this source (1–10; default from `sources.rate`).
+4. **What it returns:** **Language** (*Any / English / Español / 日本語*: results in other languages sink, nothing is hidden; *Any* follows `sources.lang`), **Quality** (anime: *Any / 720p / 1080p / 4K*; manga: *Any / Digital / Scans*: a preference, not a filter), **release groups to prefer** (chips, anime: SubsPlease, Erai-raws…; manga: scan groups), **Categories**, **Trusted uploaders only**, **Minimum seeders** (0 / 1 / 5 / 25), **Allow 18+ results**.
+5. **Be polite:** **Requests per second** for this source (1–10). Empty follows `sources.rate`, which only ever slows a source: never past its manifest's `limits.rps`, the rate its host allows. A number set here is used as is, even past the manifest, as the manifest schema allows when the user raises it.
 6. **What it may do** (sandbox permission summary): what runs it (a built-in RSS / JSON / HTML reader / a Torznab client / a WASM extension in the sandbox, signed by …  or unsigned), the network hosts it may reach and nothing else, the resolver hosts it hands links to, files ("No access to your files"), the signature state, and "Logins: none; Enten never asks you to sign in to a source". Links: *Every request is in the permission audit* (F14), *Open it in Direct-download sources* (F64).
 7. **Titles:** how many followed titles use this source and **Move titles…** (F87).
 8. Footer: **Remove** (with Undo; if titles use it the toast offers **Move titles**) and **Done**.
@@ -138,7 +138,9 @@ Defined once (`rc12/dlkeys.ts`, group `sources`), shown on the page's gear sheet
 | `sources.timeout` | integer seconds 2–30 (`8`) | device | F83 |
 | `sources.rate` | integer requests/s 1–10 (`2`) | device | F86 |
 
-Per-source values (`use`, `lang`, `quality`, `groups`, `nsfw`, `rate`, `pin`) live in `source_prefs` (§SQL).
+Per-source values (`use`, `lang`, `quality`, `groups`, `nsfw`, `rate`, `pin`) live in `source_prefs` (§SQL); a repository's own Auto-update lives in `repo_prefs`.
+
+How the app-wide values reach a source: `sources.rate` caps a source without its own rate at `min(limits.rps, sources.rate)`; `sources.lang` stands in for a source whose *Language* is *Any*; `sources.autoUpdate` stands in for a repository whose Auto-update was never switched. The source engine keeps a copy of `rate` and `lang`, set at launch and on every settings patch that touches `sources`.
 
 ## 11. IPC (added to `ipc.md`)
 

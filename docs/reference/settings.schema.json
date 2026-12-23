@@ -1840,12 +1840,12 @@
       "ja"
      ],
      "default": "any",
-     "description": "F86. Results in other languages sink; nothing is hidden."
+     "description": "F86. Results in other languages sink; nothing is hidden. A source whose own Language is Any follows this."
     },
     "autoUpdate": {
      "type": "boolean",
      "default": true,
-     "description": "F85. Update sources by themselves. Updates that change an extension's hosts or permissions always wait for approval."
+     "description": "F85. Update sources by themselves, for repositories whose own Auto-update was never switched. Updates that change an extension's hosts or permissions always wait for approval."
     },
     "checkEvery": {
      "enum": [
@@ -1869,7 +1869,7 @@
      "minimum": 1,
      "maximum": 10,
      "default": 2,
-     "description": "F86. Default requests per second to any one source; each source can lower it."
+     "description": "F86. Requests per second to a source without its own rate, never past its manifest's limits.rps. A rate set on the source replaces it."
     }
    }
   },
