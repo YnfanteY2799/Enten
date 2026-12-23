@@ -547,7 +547,9 @@ fn stored_settings(row: &sqlx::sqlite::SqliteRow) -> Result<serde_json::Value, I
 
 pub async fn list_repos(db: &Db) -> Result<Vec<Repo>, IpcError> {
     let rows = sqlx::query(
-        "SELECT url, name, public_key, signed, index_json FROM repos WHERE deleted_at IS NULL",
+        "SELECT url, name, public_key, signed, index_json, \
+         (SELECT auto_update FROM repo_prefs WHERE repo_url = repos.url) AS auto_pref \
+         FROM repos WHERE deleted_at IS NULL",
     )
     .fetch_all(&db.reader)
     .await
@@ -600,7 +602,9 @@ pub async fn upsert_repo(
 
 pub async fn get_repo(db: &Db, url: &str) -> Result<Repo, IpcError> {
     let row = sqlx::query(
-        "SELECT url, name, public_key, signed, index_json FROM repos WHERE url = ?1 AND deleted_at IS NULL",
+        "SELECT url, name, public_key, signed, index_json, \
+         (SELECT auto_update FROM repo_prefs WHERE repo_url = repos.url) AS auto_pref \
+         FROM repos WHERE url = ?1 AND deleted_at IS NULL",
     )
     .bind(url)
     .fetch_optional(&db.reader)
@@ -640,6 +644,11 @@ pub async fn remove_repo(db: &Db, url: &str) -> Result<(), IpcError> {
         Box::pin(async move {
             sqlx::query("UPDATE repos SET deleted_at = ?1 WHERE url = ?2")
                 .bind(now)
+                .bind(&url_o)
+                .execute(&mut *conn)
+                .await?;
+            // Adding it again starts from `sources.autoUpdate`, like a repository never seen.
+            sqlx::query("DELETE FROM repo_prefs WHERE repo_url = ?1")
                 .bind(&url_o)
                 .execute(&mut *conn)
                 .await?;
@@ -773,7 +782,53 @@ fn row_to_repo(r: &sqlx::sqlite::SqliteRow) -> Result<Repo, IpcError> {
         public_key: r.try_get("public_key").ok(),
         plugin_count,
         local,
+        auto_update: r
+            .try_get::<Option<i64>, _>("auto_pref")
+            .ok()
+            .flatten()
+            .map(|n| n != 0),
     })
+}
+
+/// Remote repositories whose index is older than `age`, or was never fetched.
+pub async fn remote_repos_older_than(
+    db: &Db,
+    age: std::time::Duration,
+) -> Result<Vec<Repo>, IpcError> {
+    let before = now_secs().saturating_sub(age.as_secs() as i64);
+    let rows = sqlx::query(
+        "SELECT url, name, public_key, signed, index_json, \
+         (SELECT auto_update FROM repo_prefs WHERE repo_url = repos.url) AS auto_pref \
+         FROM repos WHERE deleted_at IS NULL AND (fetched_at IS NULL OR fetched_at < ?1)",
+    )
+    .bind(before)
+    .fetch_all(&db.reader)
+    .await
+    .map_err(db_err)?;
+    let repos: Result<Vec<Repo>, IpcError> = rows.iter().map(row_to_repo).collect();
+    Ok(repos?.into_iter().filter(|repo| !repo.local).collect())
+}
+
+/// F85: the repository's own *Auto-update*.
+pub async fn set_repo_auto_update(db: &Db, url: &str, auto: bool) -> Result<Repo, IpcError> {
+    get_repo(db, url).await?;
+    let url_o = url.to_string();
+    db.write(Priority::User, move |conn| {
+        Box::pin(async move {
+            sqlx::query(
+                "INSERT INTO repo_prefs (repo_url, auto_update) VALUES (?1, ?2) \
+                 ON CONFLICT(repo_url) DO UPDATE SET auto_update = excluded.auto_update",
+            )
+            .bind(&url_o)
+            .bind(i64::from(auto))
+            .execute(&mut *conn)
+            .await?;
+            Ok(())
+        })
+    })
+    .await
+    .map_err(db_err)?;
+    get_repo(db, url).await
 }
 
 fn db_err(e: sqlx::Error) -> IpcError {

@@ -146,6 +146,8 @@ export type Repo = {
 	publicKey: string | null;
 	pluginCount: number;
 	local: boolean;
+	/** F85: this repository's own Auto-update; `null` follows `sources.autoUpdate`. */
+	autoUpdate: boolean | null;
 };
 
 /** @deprecated Prefer `Repo` — kept for Setup panels that already import this name. */
@@ -185,6 +187,10 @@ export function reposRemove(url: string): Promise<{ ok: true }> {
 
 export function reposRefresh(url?: string): Promise<Array<Repo>> {
 	return invoke<Array<Repo>>("repos_refresh", { url: url ?? null });
+}
+
+export function reposSetAutoUpdate(url: string, auto: boolean): Promise<Repo> {
+	return invoke<Repo>("repos_set_auto_update", { url, auto });
 }
 
 export function sourcesTest(url: string, type: SourcesFeedType, apiKey?: string): Promise<SourcesTestResult>;

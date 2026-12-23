@@ -38,6 +38,10 @@ const SEARCH_OVERALL_BUDGET_MS: u64 = 6_000;
 const MAX_PARALLEL_CHECKS: usize = 6;
 /// How often the check schedule looks at the clock and at `sources.checkEvery`.
 const SCHEDULE_TICK: Duration = Duration::from_secs(60);
+/// F85: a repository that updates by itself is fetched again once its index is this old.
+const REPO_INDEX_MAX_AGE: Duration = Duration::from_secs(24 * 60 * 60);
+/// How often the schedule looks for such repositories, so one that does not answer is tried hourly.
+const REPO_LOOK_EVERY: Duration = Duration::from_secs(60 * 60);
 
 use self::aggregate::SourceRules;
 use self::http::SourceHttp;
@@ -399,6 +403,7 @@ impl SourceEngine {
         let engine = self.clone();
         tauri::async_runtime::spawn(async move {
             let mut last = Instant::now();
+            let mut repos_looked: Option<Instant> = None;
             loop {
                 tokio::time::sleep(SCHEDULE_TICK).await;
                 let Some(store) = app.try_state::<SettingsStore>() else {
@@ -407,12 +412,19 @@ impl SourceEngine {
                 let Ok(settings) = store.get().await else {
                     continue;
                 };
+                if crate::engine::TorrentEngine::power_status(&settings).on_battery {
+                    continue;
+                }
+                if repos_looked.is_none_or(|at| at.elapsed() >= REPO_LOOK_EVERY) {
+                    repos_looked = Some(Instant::now());
+                    engine
+                        .refresh_stale_repos(&db, settings.sources.auto_update)
+                        .await;
+                }
                 let Some(period) = settings.sources.check_every.period() else {
                     continue;
                 };
-                if last.elapsed() < period
-                    || crate::engine::TorrentEngine::power_status(&settings).on_battery
-                {
+                if last.elapsed() < period {
                     continue;
                 }
                 last = Instant::now();
@@ -1006,7 +1018,25 @@ impl SourceEngine {
         }
     }
 
-    pub async fn refresh_repos(&self, db: &Db, url: Option<&str>) -> Result<Vec<Repo>, IpcError> {
+    /// F85: the repository's own *Auto-update*.
+    pub async fn repos_set_auto_update(
+        &self,
+        db: &Db,
+        url: &str,
+        auto: bool,
+    ) -> Result<Repo, IpcError> {
+        persist::set_repo_auto_update(db, url, auto).await
+    }
+
+    /// Fetches the index of every remote repository (or just `url`) again; one that updates by
+    /// itself (its own *Auto-update*, else `auto_default`, `sources.autoUpdate`) then installs the
+    /// newer versions it lists for the sources installed from it.
+    pub async fn refresh_repos(
+        &self,
+        db: &Db,
+        url: Option<&str>,
+        auto_default: bool,
+    ) -> Result<Vec<Repo>, IpcError> {
         let repos = persist::list_repos(db).await?;
         let mut failed = None;
         for repo in repos
@@ -1018,18 +1048,74 @@ impl SourceEngine {
             }
             // A failure must not stop the rest, but it is reported once they are done: it can be
             // a changed signing key.
-            if let Err(e) = repo::refresh_remote_url(&self.http, db, &repo.url).await {
-                tracing::warn!(repo = %repo.name, error = %e.message, "refreshing a repository failed");
-                failed.get_or_insert(IpcError {
-                    message: format!("{}: {}", repo.name, e.message),
-                    ..e
-                });
+            match repo::refresh_remote_url(&self.http, db, &repo.url).await {
+                Ok(_) if repo.auto_update.unwrap_or(auto_default) => {
+                    self.apply_updates(db, &repo.url).await;
+                }
+                Ok(_) => {}
+                Err(e) => {
+                    tracing::warn!(repo = %repo.name, error = %e.message, "refreshing a repository failed");
+                    failed.get_or_insert(IpcError {
+                        message: format!("{}: {}", repo.name, e.message),
+                        ..e
+                    });
+                }
             }
         }
         if let Some(e) = failed {
             return Err(e);
         }
         persist::list_repos(db).await
+    }
+
+    /// F85 schedule: refreshes each remote repository that updates by itself and whose index is a
+    /// day old, which applies its updates. Failures are logged; the next look is in an hour.
+    async fn refresh_stale_repos(&self, db: &Db, auto_default: bool) {
+        let Ok(stale) = persist::remote_repos_older_than(db, REPO_INDEX_MAX_AGE).await else {
+            return;
+        };
+        for repo in stale {
+            if repo.auto_update.unwrap_or(auto_default) {
+                let _ = self.refresh_repos(db, Some(&repo.url), auto_default).await;
+            }
+        }
+    }
+
+    /// F85: installs the newer version the repository's stored index lists for each source installed
+    /// from it. An update that may reach a new host is left for the user in Available. Returns how
+    /// many sources were updated.
+    async fn apply_updates(&self, db: &Db, repo_url: &str) -> usize {
+        let index = persist::get_repo_pin(db, repo_url)
+            .await
+            .ok()
+            .and_then(|pin| pin.index_json)
+            .and_then(|json| repo::parse_index_text(&json).ok())
+            .map(|(index, _)| index);
+        let (Some(index), Ok(installed)) = (index, persist::list_sources(db, None).await) else {
+            return 0;
+        };
+        let mut updated = 0;
+        for source in installed
+            .iter()
+            .filter(|s| s.repo_url.as_deref() == Some(repo_url))
+        {
+            let Some(plugin) = index.plugins.iter().find(|p| p.id == source.id) else {
+                continue;
+            };
+            if source.version.as_deref() == Some(plugin.version.as_str()) {
+                continue;
+            }
+            match repo::update_from_remote(&self.http, db, repo_url, &source.id).await {
+                Ok(true) => updated += 1,
+                Ok(false) => {
+                    tracing::info!(source = %source.id, "an update that reaches further waits for the user");
+                }
+                Err(e) => {
+                    tracing::warn!(source = %source.id, error = %e.message, "updating a source failed");
+                }
+            }
+        }
+        updated
     }
 }
 
@@ -1461,6 +1547,90 @@ mod tests {
 
         let source = engine.get_source(&db, "remote.demo").await.unwrap();
         assert_eq!(source.repo_url.as_deref(), Some(repo_url));
+    }
+
+    /// Serves an unsigned repository at `https://repo.example/index.min.json` listing these
+    /// `(id, version, hosts)` plugins; each manifest is `fixture_manifest` at that version.
+    fn publish(engine: &SourceEngine, plugins: &[(&str, &str, &[&str])]) {
+        let mut rows = Vec::new();
+        for &(id, version, hosts) in plugins {
+            let mut manifest: serde_json::Value =
+                serde_json::from_str(&fixture_manifest(id, "https://demo.example")).unwrap();
+            manifest["version"] = version.into();
+            manifest["permissions"]["hosts"] = serde_json::json!(hosts);
+            let json = manifest.to_string();
+            rows.push(serde_json::json!({
+                "id": id, "name": id, "version": version, "mode": "anime", "lang": "en",
+                "type": "rss", "manifest": format!("plugins/{id}.json"),
+                "sha256": persist::sha256_hex(json.as_bytes())
+            }));
+            engine.http().set_fixture(
+                &format!("https://repo.example/plugins/{id}.json"),
+                json.into_bytes(),
+            );
+        }
+        let index = serde_json::json!({
+            "schema": 1, "name": "Remote", "updated": "2026-12-23T00:00:00Z", "plugins": rows
+        });
+        engine.http().set_fixture(
+            "https://repo.example/index.min.json",
+            index.to_string().into_bytes(),
+        );
+    }
+
+    async fn version(engine: &SourceEngine, db: &Db, id: &str) -> String {
+        engine.get_source(db, id).await.unwrap().version.unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_repository_that_updates_by_itself_installs_new_versions_but_not_new_hosts() {
+        let (db, _dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        let repo_url = "https://repo.example/index.min.json";
+        let demo: &[&str] = &["demo.example"];
+        let wider: &[&str] = &["demo.example", "extra.example"];
+        publish(
+            &engine,
+            &[("remote.a", "1.0.0", demo), ("remote.b", "1.0.0", demo)],
+        );
+        let repo = engine.add_remote_repo(&db, repo_url, true).await.unwrap();
+        assert_eq!(repo.auto_update, None);
+        for id in ["remote.a", "remote.b"] {
+            repo::install_plugin_from_remote(engine.http(), &db, repo_url, id)
+                .await
+                .unwrap();
+        }
+
+        // Off in Source settings, nothing changes.
+        publish(
+            &engine,
+            &[("remote.a", "1.1.0", demo), ("remote.b", "1.1.0", wider)],
+        );
+        engine.refresh_repos(&db, None, false).await.unwrap();
+        assert_eq!(version(&engine, &db, "remote.a").await, "1.0.0");
+
+        // On: the same hosts update; a new host waits for the user.
+        engine.refresh_repos(&db, None, true).await.unwrap();
+        assert_eq!(version(&engine, &db, "remote.a").await, "1.1.0");
+        assert_eq!(version(&engine, &db, "remote.b").await, "1.0.0");
+        // It is a good manifest: the user's own Update in Available installs it.
+        repo::install_plugin_from_remote(engine.http(), &db, repo_url, "remote.b")
+            .await
+            .unwrap();
+        assert_eq!(version(&engine, &db, "remote.b").await, "1.1.0");
+
+        // The repository's own switch wins over Source settings.
+        let repo = engine
+            .repos_set_auto_update(&db, repo_url, false)
+            .await
+            .unwrap();
+        assert_eq!(repo.auto_update, Some(false));
+        publish(
+            &engine,
+            &[("remote.a", "1.2.0", demo), ("remote.b", "1.1.0", wider)],
+        );
+        engine.refresh_repos(&db, None, true).await.unwrap();
+        assert_eq!(version(&engine, &db, "remote.a").await, "1.1.0");
     }
 
     #[tokio::test]

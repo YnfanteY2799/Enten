@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::http::SourceHttp;
+use super::manifest::Manifest;
 use super::persist::{self, sha256_hex};
 use super::types::{Repo, RepoPreview, RepoPreviewLang, RepoPreviewModes};
 use crate::db::Db;
@@ -427,6 +428,41 @@ pub async fn install_plugin_from_remote(
     repo_url: &str,
     plugin_id: &str,
 ) -> Result<(), IpcError> {
+    let (manifest, json) = fetch_remote_plugin(http, db, repo_url, plugin_id).await?;
+    persist::replace_source_manifest(db, &manifest, &json, Some(repo_url)).await?;
+    Ok(())
+}
+
+/// F85 auto-update of one installed source from its repository's stored index.
+/// Returns `false`, and changes nothing, when the new version may reach a host the installed one
+/// could not or runs another way (feed, Torznab, WASM): that update waits for the user in Available.
+pub async fn update_from_remote(
+    http: &SourceHttp,
+    db: &Db,
+    repo_url: &str,
+    plugin_id: &str,
+) -> Result<bool, IpcError> {
+    let (installed, _) = persist::load_manifest(db, plugin_id).await?;
+    let (manifest, json) = fetch_remote_plugin(http, db, repo_url, plugin_id).await?;
+    let known = installed.allow_hosts();
+    let new_host = manifest
+        .allow_hosts()
+        .iter()
+        .any(|host| !known.contains(host));
+    if new_host || manifest.type_ != installed.type_ || manifest.id != installed.id {
+        return Ok(false);
+    }
+    persist::replace_source_manifest(db, &manifest, &json, Some(repo_url)).await?;
+    Ok(true)
+}
+
+/// A plugin's manifest from a remote repository, checked against the stored index's sha256.
+async fn fetch_remote_plugin(
+    http: &SourceHttp,
+    db: &Db,
+    repo_url: &str,
+    plugin_id: &str,
+) -> Result<(Manifest, String), IpcError> {
     let pin_row = persist::get_repo_pin(db, repo_url).await?;
     let index_json = pin_row.index_json.ok_or_else(|| {
         IpcError::new(
@@ -445,7 +481,7 @@ pub async fn install_plugin_from_remote(
     let bytes = http
         .get(manifest_url.as_str(), &[host], 1.0, 8000, 0)
         .await?;
-    install_plugin_bytes(db, repo_url, plugin, bytes, true).await
+    read_plugin_bytes(plugin, bytes, true)
 }
 
 fn manifest_path_in(repo: &Path, manifest: &str) -> Result<PathBuf, IpcError> {
@@ -661,6 +697,17 @@ async fn install_plugin_bytes(
     bytes: Vec<u8>,
     require_checksum: bool,
 ) -> Result<(), IpcError> {
+    let (manifest, json) = read_plugin_bytes(plugin, bytes, require_checksum)?;
+    persist::replace_source_manifest(db, &manifest, &json, Some(repo_url)).await?;
+    Ok(())
+}
+
+/// Checks a plugin's manifest bytes against the index's sha256 and parses them.
+fn read_plugin_bytes(
+    plugin: &RepoPlugin,
+    bytes: Vec<u8>,
+    require_checksum: bool,
+) -> Result<(Manifest, String), IpcError> {
     if require_checksum {
         let digest = sha256_hex(&bytes);
         if digest != plugin.sha256 {
@@ -676,8 +723,7 @@ async fn install_plugin_bytes(
     let json =
         String::from_utf8(bytes).map_err(|e| IpcError::new("manifest_invalid", e.to_string()))?;
     let manifest = super::manifest::parse_manifest(&json)?;
-    persist::replace_source_manifest(db, &manifest, &json, Some(repo_url)).await?;
-    Ok(())
+    Ok((manifest, json))
 }
 
 #[cfg(test)]

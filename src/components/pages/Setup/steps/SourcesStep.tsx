@@ -64,7 +64,7 @@ export default function SourcesStep({ initialChoice }: SourcesStepProps): ReactN
 			return;
 		}
 		if (!isTauriRuntime()) {
-			setRepoAdded({ url, name: url, signed: true, publicKey: null, pluginCount: 0, local: false });
+			setRepoAdded({ url, name: url, signed: true, publicKey: null, pluginCount: 0, local: false, autoUpdate: null });
 			writeSetupDraft({ sourcesChoice: "repo", sourcesSummary: `repo:${url}` });
 			return;
 		}
@@ -150,14 +150,7 @@ export default function SourcesStep({ initialChoice }: SourcesStepProps): ReactN
 				<SourcesFeedPanel feed={feed} type={feedType} busy={anyBusy} added={feedAdded} onUrlChange={changeFeedUrl} onTypeChange={changeFeedType} />
 			)}
 
-			{choice === "mihon" && (
-				<SourcesMihonPanel
-					busy={anyBusy}
-					mihonBusy={busy === "mihon"}
-					mihonNote={mihonNote}
-					onPick={(): void => void pickMihon()}
-				/>
-			)}
+			{choice === "mihon" && <SourcesMihonPanel busy={anyBusy} mihonBusy={busy === "mihon"} mihonNote={mihonNote} onPick={(): void => void pickMihon()} />}
 
 			{choice === "skip" && (
 				<p className="rounded-2xl border border-dashed border-border/70 bg-foreground/2.5 px-4 py-3 text-[13px] leading-relaxed text-muted-foreground">

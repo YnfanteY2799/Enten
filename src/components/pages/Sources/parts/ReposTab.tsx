@@ -1,6 +1,8 @@
-import { reposAdd, reposPreview, reposRemove, reposRefresh, type Repo, type RepoPreview } from "@/api/Sources/index.ts";
+import { reposAdd, reposPreview, reposRemove, reposRefresh, reposSetAutoUpdate, type Repo, type RepoPreview } from "@/api/Sources/index.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import Input from "@/components/ui/animated/form/input/index.tsx";
+import Switch from "@/components/ui/animated/form/switch/index.tsx";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { ipcMessage } from "@/utils/functions/helpers.ts";
 import { removeLater } from "@/utils/functions/removeLater.ts";
 import { useQueryClient } from "@tanstack/react-query";
@@ -27,6 +29,7 @@ export default function ReposTab({ repos, onChanged }: ReposTabProps): ReactNode
 	// Hooks
 	const t = useT();
 	const queryClient = useQueryClient();
+	const autoByDefault = useSettingsSlice("sources").value.autoUpdate;
 
 	// Constants
 	const anyBusy = busy !== null;
@@ -85,6 +88,21 @@ export default function ReposTab({ repos, onChanged }: ReposTabProps): ReactNode
 			// One repository failing does not stop the others from updating.
 			onChanged();
 			setBusy(null);
+		}
+	}
+
+	/** F85: the row's switch; shown at once, put back if Enten refuses it. */
+	async function setAutoUpdate(repo: Repo, auto: boolean): Promise<void> {
+		setError(null);
+		const put = (next: boolean | null): void => {
+			queryClient.setQueryData<Array<Repo>>(["repos"], (prev) => prev?.map((one) => (one.url === repo.url ? { ...one, autoUpdate: next } : one)));
+		};
+		put(auto);
+		try {
+			await reposSetAutoUpdate(repo.url, auto);
+		} catch (cause) {
+			put(repo.autoUpdate);
+			setError(ipcMessage(cause, t("sources.repos.autoUpdateError")));
 		}
 	}
 
@@ -164,6 +182,20 @@ export default function ReposTab({ repos, onChanged }: ReposTabProps): ReactNode
 									</span>
 								</div>
 							</div>
+							{!repo.local && (
+								<div className="flex items-center gap-2.5">
+									<div className="text-right">
+										<div className="text-[12.5px] font-medium">{t("sources.repos.autoUpdate")}</div>
+										{repo.autoUpdate === null && <div className="text-[11.5px] text-muted-foreground">{t("sources.repos.autoUpdateFollows")}</div>}
+									</div>
+									<Switch
+										checked={repo.autoUpdate ?? autoByDefault}
+										disabled={anyBusy}
+										ariaLabel={t("sources.repos.autoUpdateFor", { name: repo.name || repo.url })}
+										onCheckedChange={(next): void => void setAutoUpdate(repo, next)}
+									/>
+								</div>
+							)}
 							<Button
 								size="sm"
 								type="button"

@@ -154,6 +154,8 @@ pub struct Repo {
     pub public_key: Option<String>,
     pub plugin_count: u32,
     pub local: bool,
+    /// F85 per repository; `None` follows `sources.autoUpdate`.
+    pub auto_update: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

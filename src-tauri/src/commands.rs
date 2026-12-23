@@ -468,11 +468,28 @@ pub async fn repos_remove(
 pub async fn repos_refresh(
     db: State<'_, Db>,
     engine: State<'_, SourceEngine>,
+    store: State<'_, SettingsStore>,
     lock: State<'_, LockService>,
     url: Option<String>,
 ) -> Result<Vec<Repo>, IpcError> {
     lock.require_unlocked()?;
-    engine.refresh_repos(&db, url.as_deref()).await
+    let auto_default = store.get().await?.sources.auto_update;
+    engine
+        .refresh_repos(&db, url.as_deref(), auto_default)
+        .await
+}
+
+/// F85: a repository's own *Auto-update*; until set it follows `sources.autoUpdate`.
+#[tauri::command]
+pub async fn repos_set_auto_update(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
+    url: String,
+    auto: bool,
+) -> Result<Repo, IpcError> {
+    lock.require_unlocked()?;
+    engine.repos_set_auto_update(&db, &url, auto).await
 }
 
 #[tauri::command]
