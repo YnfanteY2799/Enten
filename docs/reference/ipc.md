@@ -45,7 +45,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `repos_add` | `{ url: string; confirmUnsigned?: boolean }` (built). F85 adds the trust tick on the UI side: the UI calls `repos_preview` first and only calls `repos_add` after the user ticks trust; no extra arg is needed | `Repo` | 03 |
 | `repos_remove` | `{ url: string }` | `{ ok: true }` | 03 |
 | `repos_refresh` | `{ url?: string }` | `Repo[]` (every repository is tried; the first failure is returned as the error) | 03 |
-| `sources_list` | `{ mode?: Mode }` | `Source[]` | 03 |
+| `sources_list` | `{ mode?: Mode }` | `Source[]` (`pinned` is the source's *Always ask*, `source_prefs.pin`) | 03 |
 | `sources_add_feed` | `{ url: string; type: "rss" \| "torznab"; apiKey?: string; mode: Mode }` | `Source` | 03 |
 | `sources_import_manifest` | `{ path: string; mode?: Mode }` | `Source` | 03 |
 | `sources_add_local_repo` | `{ path: string; confirmUnsigned?: boolean }` | `Repo` | 03 |
@@ -83,7 +83,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `saved_searches_remove` | `{ mode: Mode; id: number }` | `SavedSearch[]` | 07 |
 | `saved_searches_notify` | `{ mode: Mode; id: number; notify: boolean }` | `SavedSearch[]` (the bell; the F5 poll raises the notification) | 07 |
 
-`search_query` returns immediately with a handle. Results arrive on `enten:search-results`. A source whose `use` is *Auto-download* is not asked. `SearchHit.rank` carries the source's own preferences (quality, groups, language) and sorts before trust and seeders.
+`search_query` returns immediately with a handle. Results arrive on `enten:search-results`. A source whose `use` is *Auto-download* is not asked. With `sources.searchMode = "ordered"` (F84) the sources outside *Always ask* are asked one at a time in the user's order, each for at most `sources.timeout`, and the line stops at the first source with at least one release that passes its own rules and the filters; *Always ask* sources (`Source.pinned`) go out at the start. `search_collect` (the stalled swap) always asks every source at once. `SearchHit.rank` carries the source's own preferences (quality, groups, language) and sorts before trust and seeders.
 
 `series_match` asks AniList anonymously (one GraphQL search, five results, cached in memory for 24 h, one request every 2 s, through the F100 proxy). `series_by_genre` shares that client, spacing and cache: one request asks every genre at once (an aliased `Page` per genre, `sort: POPULARITY_DESC`), and each genre is then cached on its own. The genres are AniList's own names (`Fantasy`, `Drama`, `Action`, `Supernatural`, `Mystery`, `Romance`, `Sci-Fi`, `Comedy`); torrent sources cannot search by genre, so a tile lists series and picking one searches the sources for its romaji title. *Fresh from your sources* needs no command of its own: it is `search_query` with an empty query, which asks each source for its newest page. Confidence ≥ 0.85 links by itself; 0.5 to 0.85 shows *Pick series*; below 0.5 is `null`. Only a pick is stored: it writes the `series` row and a `series_aliases` row (`source = 'user'`) for the normalized title. Times are Unix milliseconds.
 
@@ -266,7 +266,7 @@ Listen with `listen(name, handler)` from `@tauri-apps/api/event`.
 | `enten:torrent-event` | `{ id: number; kind: "metadata" \| "queued" \| "state" \| "completed" \| "error"; torrent: Torrent }` | on change |
 | `enten:download-completed` | `{ id: number; seriesId?: number; unitIds: number[] }` | on completion after Safety pass and library move |
 | `enten:safety-status` | `SafetyReport` | after inspect, after scan, on policy skip |
-| `enten:search-results` | `{ handle: string; status: "partial" \| "done" \| "error"; items: SearchHit[]; errors?: IpcError[]; sources: SourceAnswer[] }` (`SourceAnswer = { id: string; state: "asking" \| "answered" \| "failed" \| "timeout"; ms: number \| null }`, one per asked source in the order asked; `ms` counts from the start of the search. The first event lists every source as `asking`, before any answers) | streaming |
+| `enten:search-results` | `{ handle: string; status: "partial" \| "done" \| "error"; items: SearchHit[]; errors?: IpcError[]; sources: SourceAnswer[] }` (`SourceAnswer = { id: string; state: "asking" \| "answered" \| "failed" \| "timeout" \| "waiting" \| "skipped"; ms: number \| null }`, one per source in the user's order; `ms` counts from the start of the search. The first event lists every source as `asking`, before any answers; in order, the line after its first source starts `waiting`, and the sources the line never reaches end `skipped`) | streaming |
 | `enten:source-health` | `{ sourceId: string; health: Health }` | after each probe |
 | `enten:sync-auth` | `{ service: string; ok: boolean; username?: string; error?: IpcError }` | OAuth finished |
 | `enten:sync-event` | `{ service: string; phase: string; counts?: Record<string, number> }` | during sync |
