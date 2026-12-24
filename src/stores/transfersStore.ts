@@ -1,6 +1,6 @@
 import { directList, type DirectStats, type DirectTransfer } from "@/api/Direct/index.ts";
 import { torrentList, type Torrent, type TorrentEvent, type TorrentStats } from "@/api/Torrents/index.ts";
-import { BYTES_PER_MB, isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { formatSizeBytes, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
 
@@ -52,7 +52,7 @@ function speedOf(stats: Record<number, DirectStats>): number {
 
 function sizeLabel(done: number, total: number | null): string {
 	if (total === null || total <= 0) return "Resolving";
-	return `${(done / BYTES_PER_MB).toFixed(0)} MB of ${(total / BYTES_PER_MB).toFixed(0)} MB`;
+	return `${formatSizeBytes(done)} of ${formatSizeBytes(total)}`;
 }
 
 /**
