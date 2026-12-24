@@ -844,6 +844,7 @@
 	"downloads.empty.direct": "No hay descargas directas.",
 	"downloads.empty.directHint": "Pega el enlace de un archivo y llega directo del servidor, sin peers.",
 	"downloads.empty.search": "Abrir Buscar",
+	"kaeru.poke": "Toca a Kaeru, la rana",
 	"downloads.row.peers": "{count, plural, =0 {sin peers} one {# peer} other {# peers}}",
 	"downloads.row.pause": "Pausar",
 	"downloads.row.resume": "Reanudar",

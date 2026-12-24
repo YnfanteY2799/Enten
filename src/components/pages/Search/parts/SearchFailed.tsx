@@ -1,6 +1,5 @@
 import { ArrowClockwiseIcon } from "@phosphor-icons/react";
 import KaomojiEmpty from "@/components/ui/KaomojiEmpty.tsx";
-import { SEARCH_FACES } from "../utils/emptyFaces.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -8,7 +7,7 @@ import { cn } from "@/utils/functions/helpers.ts";
 import type { ReactNode } from "react";
 
 /**
- * The search failed and nothing arrived: a face, what happened and *Try again*. The reason itself stays in the status line above.
+ * The search failed and nothing arrived: Kaeru flat on the floor, what happened and *Try again*. The reason itself stays in the status line above.
  *
  * @example
  * ```tsx
@@ -23,7 +22,7 @@ export default function SearchFailed({ onRetry }: { onRetry: () => void }): Reac
 		<div className="rounded-[28px] border border-dashed border-border">
 			<KaomojiEmpty
 				kind="search-failed"
-				faces={SEARCH_FACES.failed}
+				mascot="error"
 				line={t("search.failed.line")}
 				hint={t("search.failed.hint")}
 				action={
