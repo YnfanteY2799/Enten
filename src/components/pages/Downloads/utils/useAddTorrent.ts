@@ -1,9 +1,9 @@
-import { addInspectedTorrent, startTorrentAdd, type PendingTorrent, type TorrentSource } from "@/utils/functions/addTorrent.ts";
-import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
+import useTorrentAdd, { type TorrentAdd } from "@/utils/hooks/useTorrentAdd.ts";
+import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { open } from "@tauri-apps/plugin-dialog";
-import { useState } from "react";
 
+import type { TorrentSource } from "@/utils/functions/addTorrent.ts";
 import type { SafetyReport } from "@/api/Safety/index.ts";
 import type { Mode } from "@/types/common.ts";
 
@@ -15,20 +15,15 @@ type UseAddTorrentOptions = {
 	onReport: (report: SafetyReport) => void;
 };
 
-export type AddTorrent = {
-	busy: boolean;
-	error: string | null;
-	/** Waiting for the user to accept its Safety report. */
-	pending: PendingTorrent | null;
+export type AddTorrent = Pick<TorrentAdd, "busy" | "error" | "pending" | "confirmError" | "cancelPending"> & {
 	clearError: () => void;
 	browse: () => Promise<void>;
 	confirm: () => Promise<void>;
-	cancelPending: () => void;
 	begin: (source: TorrentSource) => Promise<void>;
 };
 
 /**
- * Adding a torrent from Downloads: inspect and run Safety, then add it or wait for a confirm.
+ * Adding a torrent from the Downloads page: the add dialog, its file picker, and the confirm step after it.
  *
  * @example
  * ```ts
@@ -37,44 +32,23 @@ export type AddTorrent = {
  * ```
  */
 export default function useAddTorrent({ mode, onAdded, onClose, onReport }: UseAddTorrentOptions): AddTorrent {
-	// State
-	const [busy, setBusy] = useState<boolean>(false);
-	const [error, setError] = useState<string | null>(null);
-	const [pending, setPending] = useState<PendingTorrent | null>(null);
-
 	// Hooks
 	const t = useT();
+	const { busy, error, pending, confirmError, setError, cancelPending, ...torrent } = useTorrentAdd(mode, onReport);
 
 	// Functions
-	async function run(work: () => Promise<void>): Promise<void> {
-		setBusy(true);
-		setError(null);
-		try {
-			await work();
-		} catch (cause) {
-			setError(ipcMessage(cause, t("downloads.add.error")));
-		} finally {
-			setBusy(false);
-		}
-	}
-
-	function begin(source: TorrentSource): Promise<void> {
-		return run(async () => {
-			const needsConfirm = isTauriRuntime() ? await startTorrentAdd(source, mode, onReport) : null;
-			if (needsConfirm) setPending(needsConfirm);
-			else onAdded();
-			onClose();
-		});
+	async function begin(source: TorrentSource): Promise<void> {
+		// The browser preview has no engine: the dialog only closes.
+		const outcome = isTauriRuntime() ? await torrent.begin(source) : { kind: "added" };
+		if (outcome.kind === "failed") return;
+		if (outcome.kind === "added") onAdded();
+		onClose();
 	}
 
 	async function confirm(): Promise<void> {
-		if (!pending || pending.report.blocked) return;
-		await run(async () => {
-			await addInspectedTorrent(pending);
-			setPending(null);
-			onClose();
-			onAdded();
-		});
+		if (!(await torrent.confirm())) return;
+		onClose();
+		onAdded();
 	}
 
 	async function browse(): Promise<void> {
@@ -90,5 +64,5 @@ export default function useAddTorrent({ mode, onAdded, onClose, onReport }: UseA
 		await begin({ torrentPath: picked });
 	}
 
-	return { busy, error, pending, begin, browse, confirm, clearError: () => setError(null), cancelPending: () => setPending(null) };
+	return { busy, error, pending, confirmError, begin, browse, confirm, cancelPending, clearError: () => setError(null) };
 }

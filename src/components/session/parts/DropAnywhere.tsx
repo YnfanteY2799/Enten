@@ -1,15 +1,17 @@
-import { addInspectedTorrent, startTorrentAdd, type PendingTorrent, type TorrentSource } from "@/utils/functions/addTorrent.ts";
-import { dropMessage, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { dropMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import GetConfirmDialog from "@/components/ui/safety/GetConfirmDialog.tsx";
 import { dismissToast, showToast } from "@/stores/undoStore.ts";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { TrayArrowDownIcon } from "@phosphor-icons/react";
+import useTorrentAdd from "@/utils/hooks/useTorrentAdd.ts";
 import useFileDrop from "@/utils/hooks/useFileDrop.ts";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { m, AnimatePresence } from "motion/react";
-import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
+
+import type { TorrentSource } from "@/utils/functions/addTorrent.ts";
+import type { ReactNode } from "react";
 
 // Constants
 const MAGNET = /^magnet:\?/i;
@@ -28,20 +30,16 @@ const TOAST = "drop";
  * ```
  */
 export default function DropAnywhere(): ReactNode {
-	// State
-	const [pending, setPending] = useState<PendingTorrent | null>(null);
-	const [confirmError, setConfirmError] = useState<string | null>(null);
-	const [busy, setBusy] = useState<boolean>(false);
-
 	// Hooks
 	const t = useT();
 	const navigate = useNavigate();
 	const { mode } = useLayout();
+	const torrent = useTorrentAdd(mode);
 	const { value: intake } = useSettingsSlice("intake");
 	const dragging = useFileDrop({
 		extensions: ["torrent"],
 		enabled: intake.dropAnywhere,
-		busy,
+		busy: torrent.busy,
 		onDrop: (path): void => void add({ torrentPath: path }),
 		onText: (text): void => {
 			if (MAGNET.test(text)) void add({ magnet: text });
@@ -64,33 +62,15 @@ export default function DropAnywhere(): ReactNode {
 			fail(t("downloads.add.needTauri"));
 			return;
 		}
-		setBusy(true);
 		showToast({ key: TOAST, tone: "busy", text: t("drop.adding"), seconds: null });
-		try {
-			const next = await startTorrentAdd(source, mode);
-			setConfirmError(null);
-			setPending(next);
-			if (next) dismissToast(TOAST);
-			else added();
-		} catch (cause) {
-			fail(ipcMessage(cause, t("downloads.add.error")));
-		} finally {
-			setBusy(false);
-		}
+		const outcome = await torrent.begin(source);
+		if (outcome.kind === "failed") fail(outcome.message);
+		else if (outcome.kind === "added") added();
+		else dismissToast(TOAST);
 	}
 
-	async function confirmAdd(torrent: PendingTorrent): Promise<void> {
-		setBusy(true);
-		setConfirmError(null);
-		try {
-			await addInspectedTorrent(torrent);
-			setPending(null);
-			added();
-		} catch (cause) {
-			setConfirmError(ipcMessage(cause, t("downloads.add.error")));
-		} finally {
-			setBusy(false);
-		}
+	async function confirmAdd(): Promise<void> {
+		if (await torrent.confirm()) added();
 	}
 
 	return (
@@ -126,17 +106,15 @@ export default function DropAnywhere(): ReactNode {
 				)}
 			</AnimatePresence>
 			<GetConfirmDialog
-				open={pending !== null}
-				title={pending?.name ?? ""}
-				report={pending?.report ?? null}
-				busy={busy}
-				error={confirmError}
+				open={torrent.pending !== null}
+				title={torrent.pending?.name ?? ""}
+				report={torrent.pending?.report ?? null}
+				busy={torrent.busy}
+				error={torrent.confirmError}
 				onOpenChange={(open): void => {
-					if (!open) setPending(null);
+					if (!open) torrent.cancelPending();
 				}}
-				onConfirm={(): void => {
-					if (pending) void confirmAdd(pending);
-				}}
+				onConfirm={(): void => void confirmAdd()}
 			/>
 		</>
 	);

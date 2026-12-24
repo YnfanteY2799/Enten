@@ -233,7 +233,7 @@ export default function DownloadsPage(): ReactNode {
 				title={add.pending?.name ?? ""}
 				report={add.pending?.report ?? null}
 				busy={add.busy}
-				error={add.error}
+				error={add.confirmError}
 				onOpenChange={(open): void => {
 					if (!open) add.cancelPending();
 				}}
