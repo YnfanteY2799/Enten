@@ -53,7 +53,7 @@ const NOTICES: Array<SidebarNotice> = [
 		title: "Dandadan · Episode 19 is downloading",
 		body: "Rule matched SubsPlease 1080p from Nyaa (RSS).",
 	},
-	{ id: "n3", kind: "completed", title: "Dandadan · Ch 178 ready to read", body: "34 MiB · CBZ verified", at: "06:40", read: false, to: "read/dandadan_m" },
+	{ id: "n3", kind: "completed", title: "Dandadan · Ch 178 ready to read", body: "34 MB · CBZ verified", at: "06:40", read: false, to: "read/dandadan_m" },
 	{
 		id: "n4",
 		kind: "conflict",

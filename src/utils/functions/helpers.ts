@@ -73,10 +73,10 @@ export function formatSpeed(bps: number): string {
 	return kb < 1024 ? `${kb} KB/s` : `${(bps / BYTES_PER_MB).toFixed(1)} MB/s`;
 }
 
-/** Byte count in binary units (`1.4 GiB`), or a dash when it is unknown. */
+/** Byte count as `1.4 GB`, or a dash when it is unknown. 1 KB is 1024 bytes, as in `formatSpeed`. */
 export function formatSizeBytes(bytes: number | null | undefined): string {
 	if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return "—";
-	const units = ["B", "KiB", "MiB", "GiB", "TiB"] as const;
+	const units = ["B", "KB", "MB", "GB", "TB"] as const;
 	let value = bytes;
 	let unit = 0;
 	while (value >= 1024 && unit < units.length - 1) {
