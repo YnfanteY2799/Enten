@@ -41,7 +41,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 
 | Command | Args | Result | Milestone |
 |---|---|---|---|
-| `repos_list` | none | `Repo[]` (`{ url; name; signed; publicKey; pluginCount; local; autoUpdate: boolean \| null }`; `autoUpdate` null follows `sources.autoUpdate`) | 03 |
+| `repos_list` | none | `Repo[]` (`{ url; name; signed; publicKey; pluginCount; local; fetchedAt: number \| null; autoUpdate: boolean \| null }`; `fetchedAt` is when the index was last fetched or read, in Unix seconds; `autoUpdate` null follows `sources.autoUpdate`) | 03 |
 | `repos_add` | `{ url: string; confirmUnsigned?: boolean }` (built). F85 adds the trust tick on the UI side: the UI calls `repos_preview` first and only calls `repos_add` after the user ticks trust; no extra arg is needed | `Repo` | 03 |
 | `repos_remove` | `{ url: string }` | `{ ok: true }` | 03 |
 | `repos_refresh` | `{ url?: string }` | `Repo[]` (every remote repository is tried; the first failure is returned as the error). A repository that updates by itself (its `autoUpdate`, else `sources.autoUpdate`) then installs the newer version its index lists for each source installed from it, except one that may reach a host the installed version could not or runs another way, which waits in Available (F85). The schedule does the same once a day | 03 |
@@ -64,10 +64,11 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `sources_export` *(planned)* | `{}` | `Exported` (`format: "enten-sources"`, no secrets; F88) | 03 |
 | `sources_import_read` *(planned)* | `{ text: string }` | `ImportRead` (F88) | 03 |
 | `sources_import_apply` *(planned)* | `{ data: Exported; pick: string[]; replace: boolean }` | `{ added: number; updated: number; skipped: number }` (F88; `skipped`: picked rows that need their repository or a manifest. `replace` fails with `import_empty` and changes nothing when no picked row can be kept or added) | 03 |
+| `sources_available` | `{ mode: Mode }` | `AvailablePlugin[]` (`{ id; name; version; mode; lang; type; nsfw; repoUrl; repoName; installed; installedVersion: string \| null; deprecated: string \| null; newHosts: string[]; wasType: SourceType \| null }`, F85 Available: every source the stored indexes list for the mode, 18+ only when `security.hide18` allows. For a source installed from that repository whose index lists another version, `newHosts` are the hosts the index lists that the installed version cannot reach and `wasType` the installed way of running when the index names another; both come from the index, so an index without `hosts` says nothing and the manifest still decides) | 03 |
 | `sources_update_all` | `{ mode: Mode }` | `{ updated: number; waitingForApproval: string[]; failed: string[] }` (F85 *Update all*: each installed source of the mode whose own repository's stored index lists another version, by the auto-update rule; `waitingForApproval` are the ids whose new version may reach a new host or runs another way, `failed` those that could not be fetched or did not match the index; 18+ sources are left alone while `security.hide18` hides them) | 03 |
 | `repos_preview` *(planned)* | `{ url: string }` | `RepoPreview` (F85) | 03 |
 | `repos_set_auto_update` | `{ url: string; auto: boolean }` | `Repo` (F85; `repo_prefs`, migration 0012; removing the repository forgets it) | 03 |
-| `repos_check_updates` *(planned)* | `{}` | `{ mode: Mode; id: string; from: string; to: string }[]` (F85) | 03 |
+| `repos_check_updates` | `{}` | `{ mode: Mode; id: string; from: string; to: string }[]` (F85: each installed source whose own repository's stored index lists another version, once per mode it serves; reads the stored indexes only, so *Check for updates* calls `repos_refresh` first; 18+ sources are left out while `security.hide18` hides them) | 03 |
 | `sources_update_settings` | `{ id: string; settings: Record<string, unknown> }` | `Source` | 03 |
 | `sources_read_file` *(planned, v1.9)* | `{ path: string }` | `InstallPreview` (`kind: "package" \| "manifest" \| "list" \| "index"`, entries, signer, hosts, warnings); reads only, installs nothing | 03 (Tier 1) / 17 (`.enten` with WASM) |
 | `sources_install_package` *(planned, v1.9)* | `{ path: string; pick?: string[]; acceptUnsigned?: boolean }` | `Source[]` | 03 / 17 |
