@@ -11,6 +11,7 @@ pub mod keychain;
 pub mod lock;
 pub mod lock_os;
 pub mod parse;
+pub mod percent;
 pub mod platform;
 pub mod safety;
 pub mod saved_searches;

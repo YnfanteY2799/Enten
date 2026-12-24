@@ -3,6 +3,7 @@
 use url::Url;
 
 use crate::error::IpcError;
+use crate::percent;
 
 /// Long names fail on Windows once the folder is added.
 const MAX_NAME_CHARS: usize = 180;
@@ -59,7 +60,7 @@ fn disposition_name(header: &str) -> Option<String> {
     if let Some(encoded) = param("filename*")
         && let Some((_, value)) = encoded.split_once("''")
     {
-        return Some(percent_decode(value));
+        return Some(percent::decode(value));
     }
     param("filename")
 }
@@ -87,22 +88,7 @@ fn split_params(header: &str) -> Vec<String> {
 fn last_segment(link: &Url) -> Option<String> {
     link.path_segments()?
         .rfind(|part| !part.is_empty())
-        .map(percent_decode)
-}
-
-fn percent_decode(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while at < bytes.len() {
-        let decoded = (bytes[at] == b'%')
-            .then(|| text.get(at + 1..at + 3))
-            .flatten()
-            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
-        out.push(decoded.unwrap_or(bytes[at]));
-        at += if decoded.is_some() { 3 } else { 1 };
-    }
-    String::from_utf8_lossy(&out).into_owned()
+        .map(percent::decode)
 }
 
 /// One plain file name: no folders, nothing Windows refuses. Extensions stay as they are, also the bad ones,
@@ -261,6 +247,14 @@ mod tests {
             named(None, "https://files.example/%2e%2e%2fevil.mkv", None),
             "evil.mkv"
         );
+    }
+
+    #[test]
+    fn a_percent_sign_that_encodes_nothing_stays() {
+        for name in ["100%+1.mkv", "100%.mkv", "50%zz.mkv", "a.mkv%4"] {
+            let link = format!("https://files.example/{name}");
+            assert_eq!(named(None, &link, None), name);
+        }
     }
 
     #[test]

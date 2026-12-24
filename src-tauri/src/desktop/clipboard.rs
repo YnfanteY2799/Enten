@@ -8,6 +8,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
 use crate::error::IpcError;
+use crate::percent;
 use crate::settings::SettingsStore;
 
 use super::DesktopService;
@@ -159,7 +160,7 @@ fn magnet_name(magnet: &str) -> Option<String> {
     let idx = lower.find("dn=")?;
     let rest = &magnet[idx + 3..];
     let raw = rest.split('&').next()?.replace('+', " ");
-    let decoded = urlencoding_lite(&raw);
+    let decoded = percent::decode(&raw);
     if decoded.is_empty() {
         None
     } else {
@@ -167,44 +168,26 @@ fn magnet_name(magnet: &str) -> Option<String> {
     }
 }
 
-/// Minimal percent-decoding for magnet `dn=` (no new dependency).
-fn urlencoding_lite(input: &str) -> String {
-    let bytes = input.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%'
-            && i + 2 < bytes.len()
-            && let (Some(hi), Some(lo)) = (from_hex(bytes[i + 1]), from_hex(bytes[i + 2]))
-        {
-            out.push((hi << 4) | lo);
-            i += 3;
-            continue;
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-fn from_hex(b: u8) -> Option<u8> {
-    match b {
-        b'0'..=b'9' => Some(b - b'0'),
-        b'a'..=b'f' => Some(b - b'a' + 10),
-        b'A'..=b'F' => Some(b - b'A' + 10),
-        _ => None,
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{extract_magnet, magnet_key};
+    use super::{extract_magnet, magnet_key, magnet_name};
 
     #[test]
     fn magnet_only_when_prefix() {
         assert!(extract_magnet("magnet:?xt=urn:btih:abc").is_some());
         assert!(extract_magnet("  MAGNET:?xt=urn:btih:abc").is_some());
         assert!(extract_magnet("see magnet:?xt=urn:btih:abc").is_none());
+    }
+
+    #[test]
+    fn name_from_dn() {
+        let name = |dn: &str| magnet_name(&format!("magnet:?xt=urn:btih:abc&dn={dn}&tr=x"));
+        assert_eq!(
+            name("Sousou+no%20Frieren+%E8%91%AC").as_deref(),
+            Some("Sousou no Frieren 葬")
+        );
+        assert_eq!(name("100%zz%2").as_deref(), Some("100%zz%2"));
+        assert_eq!(name(""), None);
     }
 
     #[test]
