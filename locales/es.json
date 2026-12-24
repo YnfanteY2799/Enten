@@ -308,6 +308,8 @@
 	"sources.file.blocked.needs_repo": "Viene de un repositorio: agrega ese repositorio primero.",
 	"sources.file.blocked.missing": "Su manifiesto no está junto a este índice.",
 	"sources.file.blocked.dropped": "Elige el índice mismo para instalarla.",
+	"sources.file.blocked.key_changed": "Firmada por alguien distinto que antes. Quita la instalada primero para instalar esta.",
+	"sources.file.blocked.unsigned_now": "La instalada estaba firmada; esta copia no. Quítala primero para instalar esta.",
 	"sources.file.useNow": "Usarlas ya en la Búsqueda",
 	"sources.file.cancel": "Cancelar",
 	"sources.file.install": "{count, plural, =0 {Instalar} one {Instalar una fuente} other {Instalar # fuentes}}",

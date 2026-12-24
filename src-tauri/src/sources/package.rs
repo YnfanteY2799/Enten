@@ -4,8 +4,9 @@
 //! (F88) and a repository index. It is sniffed by content, not by name. Reading never installs and never touches the
 //! network. A `.enten` with `source.wasm`, or any `wasm` manifest, is shown and refused until Milestone 17.
 //!
-//! Trap: a signed `.enten` is verified and its signer shown, but the author key is not pinned yet. Pinning needs
-//! `signer_fp` (`schema-v5-sources-draft.sql`), so `package_key_changed` cannot happen today.
+//! A signed `.enten` pins its author key on the first install (`sources.signer_fp`, migration 0013, TOFU). A copy signed
+//! by another key, or an unsigned copy of a pinned source, is refused (`package_key_changed`): a different key is a new
+//! extension, not an update. Removing the source forgets the pin.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Read as _;
@@ -65,7 +66,8 @@ pub struct InstallEntry {
     pub installed: bool,
     pub installed_version: Option<String>,
     /// Why it cannot be installed from this file: `wasm` (needs a later Enten), `needs_repo` (a list row that comes
-    /// from a repository), `missing` (its manifest is not next to the index), `dropped` (the index came without its folder).
+    /// from a repository), `missing` (its manifest is not next to the index), `dropped` (the index came without its folder),
+    /// `key_changed` (installed signed by another key), `unsigned_now` (installed signed; this copy is not).
     pub blocked: Option<String>,
 }
 
@@ -82,6 +84,13 @@ pub struct InstallPreview {
     pub entries: Vec<InstallEntry>,
     /// `unsigned` (installing needs `acceptUnsigned`), `wasm`, `dropped_index`.
     pub warnings: Vec<String>,
+}
+
+/// Who signed a package: the whole key as hex (what is pinned) and its first 16 digits, grouped (what the sheet shows).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Signer {
+    fp: String,
+    shown: String,
 }
 
 #[derive(Deserialize)]
@@ -101,7 +110,7 @@ enum FileRead {
     Package {
         text: String,
         value: Value,
-        signer: Option<String>,
+        signer: Option<Signer>,
         wasm: bool,
     },
     List(String),
@@ -117,9 +126,10 @@ pub async fn read_file(db: &Db, path: &str) -> Result<InstallPreview, IpcError> 
     let installed = installed_versions(db).await?;
     let preview = match sniff(path)? {
         FileRead::Manifest { text, value } => {
-            let entry = manifest_entry(&value, &installed);
+            let mut entry = manifest_entry(&value, &installed);
             if entry.blocked.is_none() {
                 parse_manifest(&text).map_err(not_ours_because)?;
+                entry.blocked = pin_refusal(db, &entry.id, None).await?.map(str::to_string);
             }
             shape(InstallKind::Manifest, None, None, vec![entry])
         }
@@ -135,8 +145,16 @@ pub async fn read_file(db: &Db, path: &str) -> Result<InstallPreview, IpcError> 
                 entry.blocked = Some("wasm".into());
             } else {
                 parse_manifest(&text).map_err(not_ours_because)?;
+                entry.blocked = pin_refusal(db, &entry.id, signer.as_ref())
+                    .await?
+                    .map(str::to_string);
             }
-            shape(InstallKind::Package, None, signer, vec![entry])
+            shape(
+                InstallKind::Package,
+                None,
+                signer.map(|signer| signer.shown),
+                vec![entry],
+            )
         }
         FileRead::List(text) => {
             let read = share::import_read(db, &text).await?;
@@ -269,7 +287,7 @@ pub async fn install(
                 &text,
                 &value,
                 false,
-                false,
+                None,
                 accept_unsigned,
                 pick.as_deref(),
             )
@@ -286,7 +304,7 @@ pub async fn install(
                 &text,
                 &value,
                 wasm,
-                signer.is_some(),
+                signer.as_ref(),
                 accept_unsigned,
                 pick.as_deref(),
             )
@@ -332,7 +350,7 @@ async fn install_one(
     text: &str,
     value: &Value,
     wasm: bool,
-    signed: bool,
+    signer: Option<&Signer>,
     accept_unsigned: bool,
     pick: Option<&[String]>,
 ) -> Result<Vec<Source>, IpcError> {
@@ -347,7 +365,7 @@ async fn install_one(
             "This extension needs a later Enten.",
         ));
     }
-    if !signed && !accept_unsigned {
+    if signer.is_none() && !accept_unsigned {
         return Err(IpcError::new(
             "package_unsigned_needs_confirm",
             "Anyone could have written this file: confirm that you trust where it came from.",
@@ -357,9 +375,37 @@ async fn install_one(
     if pick.is_some_and(|pick| !pick.contains(&manifest.id)) {
         return Ok(Vec::new());
     }
-    Ok(vec![
-        persist::replace_source_manifest(db, &manifest, text, None).await?,
-    ])
+    if let Some(why) = pin_refusal(db, &manifest.id, signer).await? {
+        return Err(IpcError::new(
+            "package_key_changed",
+            if why == "key_changed" {
+                "Signed by someone else than before. Remove the installed source first to install this one."
+            } else {
+                "The installed source was signed; this copy isn’t. Remove it first to install this one."
+            },
+        ));
+    }
+    let source = persist::replace_source_manifest(db, &manifest, text, None).await?;
+    // TOFU: the first signed install pins its key; an unsigned one leaves nothing pinned.
+    persist::set_signer_pin(db, &source.id, signer.map(|signer| signer.fp.as_str())).await?;
+    Ok(vec![source])
+}
+
+/// Why installing over the live source `id` is refused, from its pinned key: `key_changed` (another key signed this
+/// copy) or `unsigned_now` (this copy is unsigned). A source not installed, or installed unpinned, takes either.
+async fn pin_refusal(
+    db: &Db,
+    id: &str,
+    signer: Option<&Signer>,
+) -> Result<Option<&'static str>, IpcError> {
+    let Some(Some(pinned)) = persist::signer_pin(db, id).await? else {
+        return Ok(None);
+    };
+    Ok(match signer {
+        Some(signer) if signer.fp == pinned => None,
+        Some(_) => Some("key_changed"),
+        None => Some("unsigned_now"),
+    })
 }
 
 fn sniff(path: &Path) -> Result<FileRead, IpcError> {
@@ -438,7 +484,7 @@ fn read_package(bytes: &[u8]) -> Result<FileRead, IpcError> {
 }
 
 /// Checks `SIGNATURE` (`enten-package.md` §3) and returns the signer's fingerprint.
-fn verify_package(raw: &[u8], files: &BTreeMap<String, Vec<u8>>) -> Result<String, IpcError> {
+fn verify_package(raw: &[u8], files: &BTreeMap<String, Vec<u8>>) -> Result<Signer, IpcError> {
     let sig: PackageSignature =
         serde_json::from_slice(raw).map_err(|_| bad_signature("SIGNATURE is not valid JSON"))?;
     if sig.alg != "ed25519" {
@@ -469,7 +515,11 @@ fn verify_package(raw: &[u8], files: &BTreeMap<String, Vec<u8>>) -> Result<Strin
     let signature = repo::parse_ed25519_sig(&sig.signature)?;
     key.verify(&canonical, &signature)
         .map_err(|_| bad_signature("the signature does not match"))?;
-    repo::fingerprint_hex16(&sig.public_key).ok_or_else(|| bad_signature("the key is too short"))
+    let shown = repo::fingerprint_hex16(&sig.public_key)
+        .ok_or_else(|| bad_signature("the key is too short"))?;
+    // The pin is the whole key: 16 hex digits are for people to compare, not for a pin.
+    let fp = hex::encode(key.as_bytes());
+    Ok(Signer { fp, shown })
 }
 
 fn manifest_entry(value: &Value, installed: &HashMap<String, Option<String>>) -> InstallEntry {
@@ -655,7 +705,9 @@ mod tests {
         else {
             panic!("a zip is a package");
         };
-        assert!(signer.is_some_and(|fp| fp.len() == 19));
+        let signer = signer.expect("a valid SIGNATURE gives its signer");
+        assert_eq!((signer.fp.len(), signer.shown.len()), (64, 19));
+        assert!(signer.fp.starts_with(&signer.shown.replace(' ', "")));
         assert!(!wasm);
 
         let tampered_manifest = MANIFEST.replace("Nyaa", "Naya");
@@ -732,5 +784,66 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(error.code, "wasm_unsupported_abi");
+    }
+
+    #[tokio::test]
+    async fn a_signed_package_pins_its_key_and_refuses_another_until_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::db::open(&dir.path().join("enten.db")).await.unwrap();
+        let engine = SourceEngine::new().unwrap();
+        let package = |name: &str, key: Option<&SigningKey>| {
+            let files: [(&str, &[u8]); 1] = [("manifest.json", MANIFEST.as_bytes())];
+            let bytes = match key {
+                Some(key) => {
+                    let sig = signature_for(key, &files);
+                    zip_of(&[("manifest.json", MANIFEST.as_bytes()), ("SIGNATURE", &sig)])
+                }
+                None => zip_of(&files),
+            };
+            write(dir.path(), name, &bytes)
+        };
+        let alice = SigningKey::from_bytes(&[1u8; 32]);
+        let mallory = SigningKey::from_bytes(&[2u8; 32]);
+        let by_alice = package("alice.enten", Some(&alice));
+        let by_mallory = package("mallory.enten", Some(&mallory));
+        let unsigned = package("plain.enten", None);
+
+        let first = install(&engine, &db, &by_alice, None, false).await.unwrap();
+        let id = first[0].id.clone();
+        let pin = persist::signer_pin(&db, &id).await.unwrap().flatten();
+        assert_eq!(
+            pin.as_deref(),
+            Some(hex::encode(alice.verifying_key().as_bytes()).as_str())
+        );
+        // The same author again is an update.
+        install(&engine, &db, &by_alice, None, false).await.unwrap();
+
+        let preview = read_file(&db, &by_mallory).await.unwrap();
+        assert_eq!(preview.entries[0].blocked.as_deref(), Some("key_changed"));
+        let error = install(&engine, &db, &by_mallory, None, false)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "package_key_changed");
+        let preview = read_file(&db, &unsigned).await.unwrap();
+        assert_eq!(preview.entries[0].blocked.as_deref(), Some("unsigned_now"));
+        let error = install(&engine, &db, &unsigned, None, true)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "package_key_changed");
+
+        // Removed, it is a new extension: the next key is pinned instead.
+        persist::remove_source(&db, &id).await.unwrap();
+        assert_eq!(
+            read_file(&db, &by_mallory).await.unwrap().entries[0].blocked,
+            None
+        );
+        install(&engine, &db, &by_mallory, None, false)
+            .await
+            .unwrap();
+        let pin = persist::signer_pin(&db, &id).await.unwrap().flatten();
+        assert_eq!(
+            pin.as_deref(),
+            Some(hex::encode(mallory.verifying_key().as_bytes()).as_str())
+        );
     }
 }

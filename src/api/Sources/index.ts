@@ -215,7 +215,7 @@ export function sourcesMoveTitles(mode: Mode, from: string, to: string, seriesId
 /** §4a: what a picked or dropped file is. */
 export type InstallKind = "package" | "manifest" | "list" | "index";
 
-/** One source in the file. `blocked`: `wasm` (needs a later Enten), `needs_repo`, `missing`, `dropped`. */
+/** One source in the file. `blocked`: `wasm` (needs a later Enten), `needs_repo`, `missing`, `dropped`, `key_changed` (signed by another key than the pinned one), `unsigned_now` (installed signed, this copy is not). */
 export type InstallEntry = {
 	id: string;
 	name: string;
@@ -229,7 +229,7 @@ export type InstallEntry = {
 	version: string | null;
 	installed: boolean;
 	installedVersion: string | null;
-	blocked: "wasm" | "needs_repo" | "missing" | "dropped" | null;
+	blocked: "wasm" | "needs_repo" | "missing" | "dropped" | "key_changed" | "unsigned_now" | null;
 };
 
 /** `warnings`: `unsigned` (installing needs `acceptUnsigned`), `wasm`, `dropped_index`. */

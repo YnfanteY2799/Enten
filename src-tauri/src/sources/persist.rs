@@ -342,6 +342,36 @@ pub async fn set_enabled(db: &Db, id: &str, enabled: bool) -> Result<Source, Ipc
     get_source(db, id).await
 }
 
+/// §4a: the author key a live source was installed with. `None`: no such source; `Some(None)`: installed, not pinned.
+pub async fn signer_pin(db: &Db, id: &str) -> Result<Option<Option<String>>, IpcError> {
+    let row = sqlx::query("SELECT signer_fp FROM sources WHERE id = ?1 AND deleted_at IS NULL")
+        .bind(id)
+        .fetch_optional(&db.reader)
+        .await
+        .map_err(db_err)?;
+    row.map(|row| row.try_get::<Option<String>, _>("signer_fp"))
+        .transpose()
+        .map_err(db_err)
+}
+
+/// §4a: pins (or clears) the author key of a source installed from a file.
+pub async fn set_signer_pin(db: &Db, id: &str, signer_fp: Option<&str>) -> Result<(), IpcError> {
+    let id_owned = id.to_string();
+    let fp = signer_fp.map(str::to_string);
+    db.write(Priority::User, move |conn| {
+        Box::pin(async move {
+            sqlx::query("UPDATE sources SET signer_fp = ?1 WHERE id = ?2 AND deleted_at IS NULL")
+                .bind(&fp)
+                .bind(&id_owned)
+                .execute(&mut *conn)
+                .await?;
+            Ok(())
+        })
+    })
+    .await
+    .map_err(db_err)
+}
+
 pub async fn remove_source(db: &Db, id: &str) -> Result<(), IpcError> {
     let now = now_secs();
     let id_owned = id.to_string();

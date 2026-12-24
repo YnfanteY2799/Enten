@@ -308,6 +308,8 @@
 	"sources.file.blocked.needs_repo": "Comes from a repository: add that repository first.",
 	"sources.file.blocked.missing": "Its manifest isn’t next to this index.",
 	"sources.file.blocked.dropped": "Pick the index itself to install this.",
+	"sources.file.blocked.key_changed": "Signed by someone else than before. Remove the installed one first to install this.",
+	"sources.file.blocked.unsigned_now": "The installed one was signed; this copy isn’t. Remove it first to install this.",
 	"sources.file.useNow": "Use them in Search now",
 	"sources.file.cancel": "Cancel",
 	"sources.file.install": "{count, plural, =0 {Install} one {Install one source} other {Install # sources}}",
