@@ -64,7 +64,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `sources_export` *(planned)* | `{}` | `Exported` (`format: "enten-sources"`, no secrets; F88) | 03 |
 | `sources_import_read` *(planned)* | `{ text: string }` | `ImportRead` (F88) | 03 |
 | `sources_import_apply` *(planned)* | `{ data: Exported; pick: string[]; replace: boolean }` | `{ added: number; updated: number; skipped: number }` (F88; `skipped`: picked rows that need their repository or a manifest. `replace` fails with `import_empty` and changes nothing when no picked row can be kept or added) | 03 |
-| `sources_update_all` *(planned)* | `{ mode: Mode }` | `{ updated: number; waitingForApproval: string[] }` (F85) | 03 |
+| `sources_update_all` | `{ mode: Mode }` | `{ updated: number; waitingForApproval: string[]; failed: string[] }` (F85 *Update all*: each installed source of the mode whose own repository's stored index lists another version, by the auto-update rule; `waitingForApproval` are the ids whose new version may reach a new host or runs another way, `failed` those that could not be fetched or did not match the index; 18+ sources are left alone while `security.hide18` hides them) | 03 |
 | `repos_preview` *(planned)* | `{ url: string }` | `RepoPreview` (F85) | 03 |
 | `repos_set_auto_update` | `{ url: string; auto: boolean }` | `Repo` (F85; `repo_prefs`, migration 0012; removing the repository forgets it) | 03 |
 | `repos_check_updates` *(planned)* | `{}` | `{ mode: Mode; id: string; from: string; to: string }[]` (F85) | 03 |

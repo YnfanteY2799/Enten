@@ -66,7 +66,7 @@ Deep links (hash, all combinable): `#/Sources?tab=installed|available|repos`, `&
 
 **Available:** lists the sources of added repositories for the current mode (18+ only when allowed), language chips, text search over name and blurb. *Update* rows come first. **Install** and **Update** run with a spinner and show an Undo toast. An extension's update that changes its permissions (new host, new package hash or signing key) is never applied silently, not even by auto-update: it waits in Available with the new permissions listed (F14).
 
-**Update all** (strip on Installed and Available, `n sources have a newer version`) applies every pending update of the current mode in one go with one Undo.
+**Update all** (strip on Installed and Available, `n sources have a newer version`) applies every pending update of the current mode in one go with one Undo. The strip counts an installed source of the mode whose own repository lists another version (one listed by several repositories counts once), names the first three, and on Installed has *See them* (opens Available). Like Remove, the work waits for the undo toast ("Updating n sources") to run out, so Undo means nothing was fetched; then a second toast says what came of it ("Updated 2 sources. 1 needs your OK." with *Open Available*). It uses the auto-update rule: an update that may reach a new host or runs another way is left in Available, and the strip stops offering it for the session (it says *n updates need your OK* with only *See them*) until its repository lists a newer version.
 
 **Repositories tab:** each row shows signed/unsigned, URL, source count, last update, an **n updates** pill (current mode, opens Available), **Auto-update** (per repository; default from `sources.autoUpdate`; local folders have none), and a remove button. **Check for updates** refreshes all indexes. A repository that updates by itself installs, after each refresh, the newer version its index lists for every source installed from it, unless the new version may reach a host the installed one could not or runs another way (feed, Torznab, WASM): that one waits in Available. The schedule refreshes such a repository once its index is a day old (it looks hourly, not on battery, and a minute after launch at the earliest). Removing a repository keeps the sources installed from it (they just stop getting updates) and has Undo.
 
@@ -161,7 +161,7 @@ How the app-wide values reach a source: `sources.rate` caps a source without its
 | `repos_add` | `{ url: string; trustKey: boolean }` | `Repo` |
 | `repos_set_auto_update` | `{ url: string; auto: boolean }` | `Repo` |
 | `repos_check_updates` | `{}` | `{ mode: Mode; id: string; from: string; to: string }[]` |
-| `sources_update_all` | `{ mode: Mode }` | `{ updated: number; waitingForApproval: string[] }` |
+| `sources_update_all` | `{ mode: Mode }` | `{ updated: number; waitingForApproval: string[]; failed: string[] }` |
 
 Event: `source_health` `{ id, ok, latencyMs, error? }`.
 
