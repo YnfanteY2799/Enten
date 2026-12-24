@@ -97,7 +97,9 @@ Opened by clicking a row, a bead, or `?sheet=<id>`. Right sheet on desktop (440 
 
 ## 7. F87 · Move titles to another source
 
-For when a source dies or the user switches. **From** and **To** pickers (sources of the current mode), then the followed titles that currently use *From*, each with a check box and "Found on *To*" / "Not found on *To*". **Found** means a search on *To* (its adapter, `sources.timeout`) returns at least one release for the title's `search_terms` (the latest unit). Not found titles are unticked, disabled, and stay where they are. *To* defaults to the enabled source that finds the most titles. **Move n titles** rewrites `follow_rules.source_ids` for those titles (and `series.preferred_source` if set) and shows an Undo toast. Nothing already downloaded changes. Removing a source that titles use offers this dialog from the toast.
+For when a source dies or the user switches. **From** and **To** pickers (sources of the current mode), then the followed titles that currently use *From*, each with a check box and "Found on *To*" / "Not found on *To*". **Found** means a search on *To* (its adapter, `sources.timeout`) returns at least one release for the title's `search_terms` (the latest unit). Not found titles are unticked, disabled, and stay where they are. *To* defaults to the enabled source that finds the most titles. **Move n titles** rewrites `follow_rules.source_ids` for those titles and shows an Undo toast. Nothing already downloaded changes. Removing a source that titles use offers this dialog from the toast.
+
+As built (24 Dec 2026): the search tries the title's first two `search_terms`. *To* by itself is picked among the first four enabled sources in Search's order. The move waits for its undo toast, so Undo means nothing changed, and then reports how many titles moved. `series.preferred_source` does not exist in the schema, so only `follow_rules` changes. A rule with `[]` (every source) does not count as using a source and is never moved. Each source's count comes with `sources_list` (`titleCount`).
 
 ## 8. F88 · Share your list (export and import)
 
@@ -150,10 +152,10 @@ How the app-wide values reach a source: `sources.rate` caps a source without its
 | `sources_try_search` | `{ id: string; query: string }` | `{ ok: boolean; ms: number; total: number; items: { name; group; quality; size }[]; error?: string }` |
 | `sources_health` | `{ mode: Mode }` | `{ id; history: number[]; lastError?: string; checkedAt: number; checkCount; answeredPct; medianMs?; lastLatencyMs?; lastOk; checks: { at; ok; latencyMs?; error? }[] }[]` (`checks` oldest first, unpadded; full shape in `ipc.md`) |
 | `sources_set_prefs` | `{ id: string; prefs: SourcePrefs }` | `SourcePrefs` |
-| `sources_move_titles` | `{ mode: Mode; from: string; to: string; seriesIds: number[] }` | `{ moved: number; skipped: number[] }` |
+| `sources_move_titles` | `{ mode: Mode; from: string; to: string; seriesIds: number[] }` | `{ moved: number; skipped: number[] }` (`skipped`: rules that no longer name `from`) |
 | `sources_read_file` (v1.9) | `{ path: string }` | `InstallPreview` (`enten-package.md` §7) |
 | `sources_install_package` (v1.9) | `{ path: string; pick?: string[]; acceptUnsigned?: boolean }` | `Source[]` |
-| `sources_match_titles` | `{ mode: Mode; from: string; to: string }` | `{ seriesId: number; found: boolean }[]` |
+| `sources_match_titles` | `{ mode: Mode; from: string; to: string }` | `{ seriesId: number; title: string; found: boolean }[]` |
 | `sources_export` | `{}` | `Exported` |
 | `sources_import_read` | `{ text: string }` | `ImportRead` |
 | `sources_import_apply` | `{ data: Exported; pick: string[]; replace: boolean }` | `{ added: number; updated: number; skipped: number }` |

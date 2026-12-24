@@ -45,7 +45,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `repos_add` | `{ url: string; confirmUnsigned?: boolean }` (built). F85 adds the trust tick on the UI side: the UI calls `repos_preview` first and only calls `repos_add` after the user ticks trust; no extra arg is needed | `Repo` | 03 |
 | `repos_remove` | `{ url: string }` | `{ ok: true }` | 03 |
 | `repos_refresh` | `{ url?: string }` | `Repo[]` (every remote repository is tried; the first failure is returned as the error). A repository that updates by itself (its `autoUpdate`, else `sources.autoUpdate`) then installs the newer version its index lists for each source installed from it, except one that may reach a host the installed version could not or runs another way, which waits in Available (F85). The schedule does the same once a day | 03 |
-| `sources_list` | `{ mode?: Mode }` | `Source[]` (`pinned` is the source's *Always ask*, `source_prefs.pin`) | 03 |
+| `sources_list` | `{ mode?: Mode }` | `Source[]` (`pinned` is the source's *Always ask*, `source_prefs.pin`; `titleCount` is how many followed titles name it in `follow_rules.source_ids`, a rule with `[]` (every source) not counted) | 03 |
 | `sources_add_feed` | `{ url: string; type: "rss" \| "torznab"; apiKey?: string; mode: Mode }` | `Source` | 03 |
 | `sources_import_manifest` | `{ path: string; mode?: Mode }` | `Source` | 03 |
 | `sources_add_local_repo` | `{ path: string; confirmUnsigned?: boolean }` | `Repo` | 03 |
@@ -59,8 +59,8 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `sources_try_search` *(planned)* | `{ id: string; query: string }` | `{ ok: boolean; ms: number; total: number; items: { name: string; group: string; quality: string; size: string }[]; error?: string }` (F83) | 03 | 03 |
 | `sources_health` | `{ mode: Mode }` | `{ id: string; history: number[]; lastError?: string; checkedAt: number; checkCount: number; answeredPct: number; medianMs: number \| null; lastLatencyMs: number \| null; lastOk: boolean; checks: { at: number; ok: boolean; latencyMs: number \| null; error: string \| null }[] }[]` (F83; the last 96 checks: `history` padded with zeros on the left to 96, `checks` oldest first, unpadded; `checkCount`, `answeredPct` and `medianMs`, like the status in `sources_list`, count only the newest 24) | 03 |
 | `sources_set_prefs` *(planned)* | `{ id: string; prefs: SourcePrefs }` | `SourcePrefs` (F84, F86) | 03 |
-| `sources_match_titles` *(planned)* | `{ mode: Mode; from: string; to: string }` | `{ seriesId: number; found: boolean }[]` (F87) | 03 |
-| `sources_move_titles` *(planned)* | `{ mode: Mode; from: string; to: string; seriesIds: number[] }` | `{ moved: number; skipped: number[] }` (F87) | 03 |
+| `sources_match_titles` | `{ mode: Mode; from: string; to: string }` | `{ seriesId: number; title: string; found: boolean }[]` (F87; the followed titles whose rule names `from`, by title; `found` when a search on `to` for one of the title's first two `search_terms` returns a release within `sources.timeout`; `from` and `to` the same is an error) | 03 |
+| `sources_move_titles` | `{ mode: Mode; from: string; to: string; seriesIds: number[] }` | `{ moved: number; skipped: number[] }` (F87; one transaction: `from` is replaced by `to` in place in each rule's `source_ids`, never twice; `skipped` are ids whose rule no longer names `from`; both sources must belong to `mode`) | 03 |
 | `sources_export` *(planned)* | `{}` | `Exported` (`format: "enten-sources"`, no secrets; F88) | 03 |
 | `sources_import_read` *(planned)* | `{ text: string }` | `ImportRead` (F88) | 03 |
 | `sources_import_apply` *(planned)* | `{ data: Exported; pick: string[]; replace: boolean }` | `{ added: number; updated: number; skipped: number }` (F88; `skipped`: picked rows that need their repository or a manifest. `replace` fails with `import_empty` and changes nothing when no picked row can be kept or added) | 03 |
