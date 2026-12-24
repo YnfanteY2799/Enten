@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{Row, sqlite::SqliteRow};
 
 use crate::db::{Db, Priority};
-use crate::error::IpcError;
+use crate::error::{IpcError, db_err};
 
 use super::policy::FileReport;
 
@@ -195,8 +195,4 @@ fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as i64)
-}
-
-fn db_err(e: impl std::fmt::Display) -> IpcError {
-    IpcError::new("db", e.to_string())
 }

@@ -28,7 +28,7 @@ use super::TorrentEngine;
 use super::magnet;
 use super::types::AddSource;
 use crate::db::{Db, Priority};
-use crate::error::IpcError;
+use crate::error::{IpcError, db_err};
 use crate::settings::{Settings, SettingsStore};
 
 /// F3 hard limit: a `.torrent` file is at most 10 MB.
@@ -686,10 +686,6 @@ fn now_ms() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
-}
-
-fn db_err(e: sqlx::Error) -> IpcError {
-    IpcError::new("db", e.to_string())
 }
 
 fn io(e: std::io::Error) -> IpcError {

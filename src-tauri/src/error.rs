@@ -21,6 +21,11 @@ impl IpcError {
     }
 }
 
+/// A failed query. The backup reports its own as `backup_db`.
+pub fn db_err(e: impl std::fmt::Display) -> IpcError {
+    IpcError::new("db", e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::IpcError;

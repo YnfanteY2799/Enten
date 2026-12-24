@@ -6,7 +6,7 @@ use super::types::DirectTransfer;
 use crate::db::{Db, Priority};
 use crate::engine::boost::LineRow;
 use crate::engine::types::{TorrentState, TransferPriority};
-use crate::error::IpcError;
+use crate::error::{IpcError, db_err};
 use crate::settings::Mode;
 
 /// Every column `row_to_transfer` reads, and the end of the statement.
@@ -186,8 +186,7 @@ pub async fn place_first(db: &Db, id: i64) -> Result<(), IpcError> {
 
 /// Writes the order and the marks of a plan. `ids` is the waiting line, front first.
 pub async fn save_line(db: &Db, ids: &[i64], boosted: &[i64]) -> Result<(), IpcError> {
-    let json =
-        |ids: &[i64]| serde_json::to_string(ids).map_err(|e| IpcError::new("db", e.to_string()));
+    let json = |ids: &[i64]| serde_json::to_string(ids).map_err(db_err);
     run!(
         db,
         "UPDATE http_transfers SET \
@@ -277,8 +276,4 @@ fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as i64)
-}
-
-fn db_err(e: sqlx::Error) -> IpcError {
-    IpcError::new("db", e.to_string())
 }

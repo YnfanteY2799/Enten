@@ -7,7 +7,7 @@ use serde_json::Value;
 use sqlx::Row;
 
 use crate::db::{Db, Priority};
-use crate::error::IpcError;
+use crate::error::{IpcError, db_err};
 use crate::settings::Mode;
 
 /// Longest query kept. Longer text is not a search anyone types.
@@ -26,10 +26,6 @@ pub struct SavedSearch {
     pub filters: Value,
     pub notify: bool,
     pub created_at: i64,
-}
-
-fn db_err(e: sqlx::Error) -> IpcError {
-    IpcError::new("db", e.to_string())
 }
 
 fn mode_str(mode: Mode) -> &'static str {

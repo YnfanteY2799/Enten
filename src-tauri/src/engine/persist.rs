@@ -9,7 +9,7 @@ use super::types::{
     TransferPriority,
 };
 use crate::db::{Db, Priority};
-use crate::error::IpcError;
+use crate::error::{IpcError, db_err};
 use crate::settings::Mode;
 
 /// Every column `row_to_torrent` reads, and the end of the statement.
@@ -238,7 +238,7 @@ pub async fn count_active(db: &Db) -> Result<u32, IpcError> {
 
 /// The queued torrent with the lowest `queue_pos` (FIFO + manual order), leaving out `skip`.
 pub async fn next_queued(db: &Db, skip: &[i64]) -> Result<Option<Torrent>, IpcError> {
-    let skip = serde_json::to_string(skip).map_err(|e| IpcError::new("db", e.to_string()))?;
+    let skip = serde_json::to_string(skip).map_err(db_err)?;
     let row = sqlx::query(select_torrents!(
         "WHERE state = 'queued' AND COALESCE(error, '') <> 'waiting_space' \
          AND id NOT IN (SELECT value FROM json_each(?1)) \
@@ -319,7 +319,7 @@ pub async fn line_rows(db: &Db) -> Result<Vec<LineRow>, IpcError> {
 
 /// Marks exactly these rows as boosted.
 pub async fn set_boosted(db: &Db, ids: &[i64]) -> Result<(), IpcError> {
-    let ids = serde_json::to_string(ids).map_err(|e| IpcError::new("db", e.to_string()))?;
+    let ids = serde_json::to_string(ids).map_err(db_err)?;
     db.write(Priority::User, move |conn| {
         Box::pin(async move {
             sqlx::query(
@@ -339,7 +339,7 @@ pub async fn set_boosted(db: &Db, ids: &[i64]) -> Result<(), IpcError> {
 /// Remembers that the user put these rows where they are.
 /// The modes these torrents belong to, each once.
 pub async fn modes_of(db: &Db, ids: &[i64]) -> Result<Vec<Mode>, IpcError> {
-    let ids = serde_json::to_string(ids).map_err(|e| IpcError::new("db", e.to_string()))?;
+    let ids = serde_json::to_string(ids).map_err(db_err)?;
     let modes: Vec<String> = sqlx::query_scalar(
         "SELECT DISTINCT mode FROM torrents WHERE id IN (SELECT value FROM json_each(?1))",
     )
@@ -357,7 +357,7 @@ pub async fn modes_of(db: &Db, ids: &[i64]) -> Result<Vec<Mode>, IpcError> {
 }
 
 pub async fn set_hand_placed(db: &Db, ids: &[i64]) -> Result<(), IpcError> {
-    let ids = serde_json::to_string(ids).map_err(|e| IpcError::new("db", e.to_string()))?;
+    let ids = serde_json::to_string(ids).map_err(db_err)?;
     db.write(Priority::User, move |conn| {
         Box::pin(async move {
             sqlx::query(
@@ -658,7 +658,7 @@ async fn files_for_ids(db: &Db, ids: &[i64]) -> Result<HashMap<i64, Vec<MetaFile
     if ids.is_empty() {
         return Ok(out);
     }
-    let ids_json = serde_json::to_string(ids).map_err(|e| IpcError::new("db", e.to_string()))?;
+    let ids_json = serde_json::to_string(ids).map_err(db_err)?;
     let rows = sqlx::query(
         "SELECT torrent_id, index_in_torrent, relative_path, size_bytes, selected FROM torrent_files \
          WHERE torrent_id IN (SELECT value FROM json_each(?1)) \
@@ -728,8 +728,4 @@ fn now_ms() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
-}
-
-fn db_err(e: sqlx::Error) -> IpcError {
-    IpcError::new("db", e.to_string())
 }

@@ -3,12 +3,8 @@ use sqlx::Row;
 use super::persist;
 use super::types::{CachedPayload, HomeBlock, HomeBlockItem, HomeBlockPayload, HomeBlockType};
 use crate::db::Db;
-use crate::error::IpcError;
+use crate::error::{IpcError, db_err};
 use crate::settings::Mode;
-
-fn db_err(e: sqlx::Error) -> IpcError {
-    IpcError::new("db", e.to_string())
-}
 
 fn mode_str(mode: Mode) -> &'static str {
     match mode {

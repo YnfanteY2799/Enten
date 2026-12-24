@@ -4,7 +4,7 @@ use sqlx::Row;
 
 use super::types::{Health, HealthCheck, SourceHealthSnapshot};
 use crate::db::{Db, Priority};
-use crate::error::IpcError;
+use crate::error::{IpcError, db_err};
 
 /// Checks kept per source: the lanes draw them all (four days of the default hourly check).
 const RING: i64 = 96;
@@ -56,7 +56,7 @@ pub async fn record_probe(
         })
     })
     .await
-    .map_err(|e| IpcError::new("db", e.to_string()))?;
+    .map_err(db_err)?;
     Ok(())
 }
 
@@ -69,7 +69,7 @@ pub async fn status_for(db: &Db, source_id: &str) -> Result<Health, IpcError> {
     .bind(RECENT as i64)
     .fetch_all(&db.reader)
     .await
-    .map_err(|e| IpcError::new("db", e.to_string()))?;
+    .map_err(db_err)?;
 
     if rows.is_empty() {
         return Ok(Health::Ok);
@@ -124,7 +124,7 @@ pub async fn snapshot_for(db: &Db, source_id: &str) -> Result<SourceHealthSnapsh
     .bind(RING)
     .fetch_all(&db.reader)
     .await
-    .map_err(|e| IpcError::new("db", e.to_string()))?;
+    .map_err(db_err)?;
 
     let checked_at = rows.first().map(|r| r.get::<i64, _>("at")).unwrap_or(0);
     let last_ok = rows

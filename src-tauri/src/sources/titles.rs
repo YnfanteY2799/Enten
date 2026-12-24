@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::Row;
 
 use crate::db::{Db, Priority};
-use crate::error::IpcError;
+use crate::error::{IpcError, db_err};
 use crate::settings::Mode;
 
 /// A followed title that uses the source being moved from.
@@ -137,10 +137,6 @@ fn now_secs() -> i64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0)
-}
-
-fn db_err(e: impl std::fmt::Display) -> IpcError {
-    IpcError::new("db", e.to_string())
 }
 
 #[cfg(test)]

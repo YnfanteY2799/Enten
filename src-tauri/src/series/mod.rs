@@ -14,7 +14,7 @@ use sqlx::{Row, SqliteConnection};
 use self::anilist::{AniList, AniMedia};
 use self::matching::{AUTO_LINK, OFFER, rank};
 use crate::db::{Db, Priority};
-use crate::error::IpcError;
+use crate::error::{IpcError, db_err};
 use crate::parse::{self, normalize_title};
 use crate::settings::Mode;
 
@@ -131,10 +131,6 @@ impl SeriesCard {
             }),
         }
     }
-}
-
-fn db_err(e: sqlx::Error) -> IpcError {
-    IpcError::new("db", e.to_string())
 }
 
 fn mode_str(mode: Mode) -> &'static str {

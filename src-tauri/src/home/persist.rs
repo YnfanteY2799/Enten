@@ -2,12 +2,8 @@ use sqlx::{Row, SqliteConnection};
 
 use super::types::{CachedPayload, HomeBlock, HomeBlockConfig, HomeBlockType, HomeLayout};
 use crate::db::{self, Db, Priority};
-use crate::error::IpcError;
+use crate::error::{IpcError, db_err};
 use crate::settings::Mode;
-
-fn db_err(e: sqlx::Error) -> IpcError {
-    IpcError::new("db", e.to_string())
-}
 
 fn mode_str(mode: Mode) -> &'static str {
     match mode {
@@ -74,8 +70,7 @@ fn default_blocks(mode: Mode) -> Vec<HomeBlock> {
 
 async fn insert_blocks(conn: &mut SqliteConnection, blocks: &[HomeBlock]) -> Result<(), IpcError> {
     for b in blocks {
-        let config =
-            serde_json::to_string(&b.config).map_err(|e| IpcError::new("db", e.to_string()))?;
+        let config = serde_json::to_string(&b.config).map_err(db_err)?;
         sqlx::query(
             "INSERT INTO home_blocks (id, mode, position, type, config) VALUES (?, ?, ?, ?, ?)",
         )
@@ -256,8 +251,7 @@ pub async fn cache_put(
     expires_at: i64,
     payload: &CachedPayload,
 ) -> Result<(), IpcError> {
-    let payload_s =
-        serde_json::to_string(payload).map_err(|e| IpcError::new("db", e.to_string()))?;
+    let payload_s = serde_json::to_string(payload).map_err(db_err)?;
     let block_id = block_id.to_string();
     db.write(Priority::Background, move |conn| {
         Box::pin(async move {

@@ -6,7 +6,7 @@ use super::health;
 use super::manifest::{Manifest, parse_manifest};
 use super::types::{Repo, Source, SourceMode, SourcePrefs, SourceType};
 use crate::db::{Db, Priority};
-use crate::error::IpcError;
+use crate::error::{IpcError, db_err};
 use crate::settings::Mode;
 
 pub async fn list_sources(db: &Db, mode: Option<Mode>) -> Result<Vec<Source>, IpcError> {
@@ -890,10 +890,6 @@ pub async fn set_repo_auto_update(db: &Db, url: &str, auto: bool) -> Result<Repo
     .await
     .map_err(db_err)?;
     get_repo(db, url).await
-}
-
-fn db_err(e: sqlx::Error) -> IpcError {
-    IpcError::new("db", e.to_string())
 }
 
 #[cfg(test)]
