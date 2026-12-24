@@ -121,18 +121,23 @@ pub fn evaluate(
         // Even when level is `Off`, never mark a dangerous or non-media file as library-ready.
         let library_ready = !is_dangerous && is_allowed_media;
 
+        let report = |decision, selected, reason: Option<&str>, library_ready| FileReport {
+            index: f.index,
+            path: f.path.clone(),
+            size_bytes: f.size_bytes,
+            decision,
+            selected,
+            reason: reason.map(Into::into),
+            library_ready,
+        };
+        // A file that is not downloaded and never reaches the library.
+        let refused = |decision, reason| report(decision, false, Some(reason), false);
+
         if level == SafetyLevel::Off {
-            files.push(FileReport {
-                index: f.index,
-                path: f.path.clone(),
-                size_bytes: f.size_bytes,
-                decision: PreDecision::Allow,
-                // Off does not block the torrent, but a non-media file is still
-                // not downloaded, so one exe cannot fail the episode beside it.
-                selected: f.selected && library_ready,
-                reason: None,
-                library_ready,
-            });
+            // Off does not block the torrent, but a non-media file is still
+            // not downloaded, so one exe cannot fail the episode beside it.
+            let selected = f.selected && library_ready;
+            files.push(report(PreDecision::Allow, selected, None, library_ready));
             continue;
         }
 
@@ -144,30 +149,14 @@ pub fn evaluate(
                 "dangerous_extension"
             };
             let decision = skip_or_block(level, &mut blocked);
-            files.push(FileReport {
-                index: f.index,
-                path: f.path.clone(),
-                size_bytes: f.size_bytes,
-                decision,
-                selected: false,
-                reason: Some(reason.into()),
-                library_ready: false,
-            });
+            files.push(refused(decision, reason));
             continue;
         }
 
         // 2. Suspicious name tokens.
         if is_suspicious_name {
             let decision = skip_or_block(level, &mut blocked);
-            files.push(FileReport {
-                index: f.index,
-                path: f.path.clone(),
-                size_bytes: f.size_bytes,
-                decision,
-                selected: false,
-                reason: Some("suspicious_name".into()),
-                library_ready: false,
-            });
+            files.push(refused(decision, "suspicious_name"));
             continue;
         }
 
@@ -178,26 +167,10 @@ pub fn evaluate(
                 if decision == PreDecision::Warn {
                     warnings.push("archive_alongside_video".into());
                 }
-                files.push(FileReport {
-                    index: f.index,
-                    path: f.path.clone(),
-                    size_bytes: f.size_bytes,
-                    decision,
-                    selected: false,
-                    reason: Some("archive_alongside_video".into()),
-                    library_ready: false,
-                });
+                files.push(refused(decision, "archive_alongside_video"));
             } else {
                 let decision = skip_or_block(level, &mut blocked);
-                files.push(FileReport {
-                    index: f.index,
-                    path: f.path.clone(),
-                    size_bytes: f.size_bytes,
-                    decision,
-                    selected: false,
-                    reason: Some("archive_only".into()),
-                    library_ready: false,
-                });
+                files.push(refused(decision, "archive_only"));
             }
             continue;
         }
@@ -205,15 +178,7 @@ pub fn evaluate(
         // 4. Mode type mismatch.
         if !is_allowed_media {
             let decision = skip_or_block(level, &mut blocked);
-            files.push(FileReport {
-                index: f.index,
-                path: f.path.clone(),
-                size_bytes: f.size_bytes,
-                decision,
-                selected: false,
-                reason: Some("type_mismatch".into()),
-                library_ready: false,
-            });
+            files.push(refused(decision, "type_mismatch"));
             continue;
         }
 
@@ -223,42 +188,24 @@ pub fn evaluate(
         {
             if level == SafetyLevel::Balanced && flags.trusted {
                 // Trusted hint softens a size warning in balanced.
-                files.push(FileReport {
-                    index: f.index,
-                    path: f.path.clone(),
-                    size_bytes: f.size_bytes,
-                    decision: PreDecision::Allow,
-                    selected: f.selected,
-                    reason: None,
-                    library_ready: true,
-                });
+                files.push(report(PreDecision::Allow, f.selected, None, true));
             } else {
                 let decision = warn_or_block(level, &mut blocked);
                 if decision == PreDecision::Warn {
                     warnings.push(size_reason.into());
                 }
-                files.push(FileReport {
-                    index: f.index,
-                    path: f.path.clone(),
-                    size_bytes: f.size_bytes,
+                let kept = decision != PreDecision::Block;
+                files.push(report(
                     decision,
-                    selected: decision != PreDecision::Block && f.selected,
-                    reason: Some(size_reason.into()),
-                    library_ready: decision != PreDecision::Block,
-                });
+                    kept && f.selected,
+                    Some(size_reason),
+                    kept,
+                ));
             }
             continue;
         }
 
-        files.push(FileReport {
-            index: f.index,
-            path: f.path.clone(),
-            size_bytes: f.size_bytes,
-            decision: PreDecision::Allow,
-            selected: f.selected,
-            reason: None,
-            library_ready: true,
-        });
+        files.push(report(PreDecision::Allow, f.selected, None, true));
     }
 
     // 6. Remake hint on auto-download.
