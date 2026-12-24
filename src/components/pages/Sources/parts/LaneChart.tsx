@@ -1,10 +1,11 @@
-import { paintHealthLane, LANE_SLOTS, type LaneSlot } from "../utils/healthLane.ts";
+import { laneLevels, paintHealthLane, LANE_SLOTS, type LaneSlot } from "../utils/healthLane.ts";
 import useDitherCanvas from "@/components/ui/dither/useDitherCanvas.ts";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import useCells from "@/components/ui/dither/useCells.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import { checkedWhen, latencyText } from "../utils/index.ts";
-import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useReducedMotion } from "motion/react";
+import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 
 import type { HealthCheck } from "@/api/Sources/index.ts";
 import type { SourceTone } from "../utils/index.ts";
@@ -26,10 +27,14 @@ type LaneChartProps = {
 	className?: string;
 };
 
+/** Seconds a lane takes to bend to new checks (and to rise the first time). */
+const SETTLE = 0.7;
+
 /**
- * A source's last 24 checks as a lane of dithered ink, with a readout of the check under the pointer: when it ran and how it went.
+ * A source's last 24 checks as a ribbon of dithered ink (`paintHealthLane`), with a mark and a readout on the check under the pointer: when
+ * it ran and how it went. New checks bend the ribbon into place rather than jump.
  *
- * Trap: the inks are read from the canvas's own `color` and two hidden marks, so a palette, theme or mode change recolours the lane by itself.
+ * Trap: the inks are read from the canvas's own `color` and three hidden marks, so a palette, theme or mode change recolours the lane by itself.
  *
  * @example
  * ```tsx
@@ -39,8 +44,11 @@ type LaneChartProps = {
 export default function LaneChart({ name, tone, slots, checks, checking, rows, keyboard = false, className }: LaneChartProps): ReactNode {
 	// Refs
 	const failRef = useRef<HTMLSpanElement>(null);
+	const slowRef = useRef<HTMLSpanElement>(null);
 	const paperRef = useRef<HTMLSpanElement>(null);
 	const timeRef = useRef<number>(0);
+	/** What the ribbon showed when the checks last changed, and when (in lane seconds): it bends from there. */
+	const fromRef = useRef<{ heights: ReadonlyArray<number>; at: number; key: string } | null>(null);
 
 	// State
 	/** The slot under the pointer, or picked with the arrow keys. */
@@ -49,20 +57,25 @@ export default function LaneChart({ name, tone, slots, checks, checking, rows, k
 	// Hooks
 	const t = useT();
 	const { intl } = useIntl();
+	const reduced = Boolean(useReducedMotion());
 	const { hostRef, cols, cell } = useCells(2);
+	const { levels, slow } = useMemo(() => laneLevels(slots, checks), [slots, checks]);
 	const canvasRef = useDitherCanvas({
 		cols,
 		rows,
-		fps: 8,
+		fps: 15,
 		paint: (image, { canvas, elapsed, rgb }) => {
-			if (!failRef.current || !paperRef.current) return;
+			if (!failRef.current || !paperRef.current || !slowRef.current) return;
 			timeRef.current += elapsed;
 			paintHealthLane(image, {
-				slots,
+				levels: settle(levels),
+				slow,
 				checking,
+				focus: hover,
 				resting: tone === "off",
 				time: timeRef.current,
 				ink: rgb(getComputedStyle(canvas).color),
+				slowInk: rgb(getComputedStyle(slowRef.current).color),
 				fail: rgb(getComputedStyle(failRef.current).color),
 				paper: rgb(getComputedStyle(paperRef.current).color),
 			});
@@ -70,6 +83,27 @@ export default function LaneChart({ name, tone, slots, checks, checking, rows, k
 	});
 
 	// Functions
+	/**
+	 * The heights to draw now: on the way from what the lane showed to `target` while it settles. A slot keeps its kind (never checked,
+	 * missed, answered) from `target`, so the readout and the dry marks are right from the first frame.
+	 */
+	function settle(target: ReadonlyArray<LaneSlot>): ReadonlyArray<LaneSlot> {
+		const key = target.join(",");
+		const now = timeRef.current;
+		const from = fromRef.current;
+		if (from === null || from.key !== key) {
+			// From what was on screen, or from the bed the first time.
+			const shown = from === null ? target.map(() => 0) : blend(from.heights, target.map(height), progress(from.at, now));
+			fromRef.current = { heights: shown, at: now, key };
+		}
+		const start = fromRef.current;
+		if (reduced || start === null) return target;
+		const share = progress(start.at, now);
+		if (share >= 1) return target;
+		const heights = blend(start.heights, target.map(height), share);
+		return target.map((slot, index) => (slot === null || slot === 0 ? slot : Math.max(0.01, heights[index] ?? 0)));
+	}
+
 	function onPointer(event: PointerEvent<HTMLDivElement>): void {
 		const box = event.currentTarget.getBoundingClientRect();
 		const share = (event.clientX - box.left) / Math.max(1, box.width);
@@ -157,11 +191,12 @@ export default function LaneChart({ name, tone, slots, checks, checking, rows, k
 			style={{ height: rows * cell }}
 		>
 			<span ref={failRef} hidden className="text-red-600 dark:text-red-400" />
+			<span ref={slowRef} hidden className="text-amber-600 dark:text-amber-400" />
 			<span ref={paperRef} hidden className="text-foreground" />
 			{hover !== null && (
 				<span
 					aria-hidden
-					className="absolute -inset-y-1 rounded-[3px] bg-foreground/10"
+					className="absolute -inset-y-1 rounded-[3px] bg-foreground/6"
 					style={{ left: `${(hover / LANE_SLOTS) * 100}%`, width: `${100 / LANE_SLOTS}%` }}
 				/>
 			)}
@@ -181,4 +216,19 @@ export default function LaneChart({ name, tone, slots, checks, checking, rows, k
 			)}
 		</div>
 	);
+}
+
+/** A slot's height for blending: a missed or never-run check lies on the bed. */
+function height(slot: LaneSlot): number {
+	return slot ?? 0;
+}
+
+/** How far a change that began at `at` has come by `now`, eased out. */
+function progress(at: number, now: number): number {
+	const share = Math.min(1, Math.max(0, (now - at) / SETTLE));
+	return 1 - (1 - share) ** 3;
+}
+
+function blend(from: ReadonlyArray<number>, to: ReadonlyArray<number>, share: number): Array<number> {
+	return to.map((value, index) => (from[index] ?? 0) + (value - (from[index] ?? 0)) * share);
 }

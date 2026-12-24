@@ -44,6 +44,7 @@
 	"sources.lanes.ago": "{count} checks ago",
 	"sources.lanes.latest": "latest",
 	"sources.lanes.faster": "taller is faster",
+	"sources.lanes.slow": "slow",
 	"sources.lanes.noAnswer": "no answer",
 	"sources.lanes.more": "{count, plural, one {# more below} other {# more below}}",
 	"sources.lanes.empty": "Each source you add gets a lane here: its last 24 checks, standing taller the faster it answered.",

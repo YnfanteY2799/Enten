@@ -2,8 +2,7 @@ import { latencyText, sourceTone, type SourceTone } from "../utils/index.ts";
 import { laneSlots, slotChecks, LANE_SLOTS } from "../utils/healthLane.ts";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useMemo, type ReactNode } from "react";
-import HealthLane, { LANE_GRID } from "./HealthLane.tsx";
-import { cn } from "@/utils/functions/helpers.ts";
+import HealthLane from "./HealthLane.tsx";
 
 import type { Source, SourceHealthSnapshot } from "@/api/Sources/index.ts";
 
@@ -125,7 +124,7 @@ export default function HealthLanes({ sources, healthById, checkingIds, onOpenSo
 				</Figure>
 			</dl>
 
-			<ul className="flex flex-col gap-0.5">
+			<ul className="flex flex-col gap-3">
 				{shown.map((lane) => {
 					return (
 						<HealthLane
@@ -144,14 +143,21 @@ export default function HealthLanes({ sources, healthById, checkingIds, onOpenSo
 				})}
 			</ul>
 
-			<figcaption className={cn(LANE_GRID, "mt-3 grid text-[13px] whitespace-nowrap text-foreground/80")}>
-				<span className="truncate">{hidden > 0 ? t("sources.lanes.more", { count: hidden }) : ""}</span>
+			{hidden > 0 && <p className="mt-3 text-[13px] text-foreground/80">{t("sources.lanes.more", { count: hidden })}</p>}
+			<figcaption className="mt-2.5 text-[13px] whitespace-nowrap text-foreground/80">
 				<span className="flex items-center justify-between gap-3">
 					<span>{t("sources.lanes.ago", { count: LANE_SLOTS })}</span>
-					<span className="flex items-center gap-3 @max-[28rem]:hidden">
+					<span className="flex items-center gap-3 @max-[24rem]:hidden">
 						<span className="flex items-center gap-1.5">
-							<span aria-hidden className="h-2 w-1.5 bg-primary" />
+							{/* A small rise, drawn like the ribbon: taller is faster. */}
+							<svg aria-hidden viewBox="0 0 12 8" className="h-2 w-3 text-primary">
+								<path d="M0 8 L0 6 C3 6 4 1 7 1 C9 1 10 3 12 3 L12 8 Z" fill="currentColor" />
+							</svg>
 							{t("sources.lanes.faster")}
+						</span>
+						<span className="flex items-center gap-1.5">
+							<span aria-hidden className="h-1.5 w-2 self-end rounded-t-[1px] bg-amber-600 dark:bg-amber-400" />
+							{t("sources.lanes.slow")}
 						</span>
 						<span className="flex items-center gap-1.5">
 							<span
@@ -163,8 +169,6 @@ export default function HealthLanes({ sources, healthById, checkingIds, onOpenSo
 					</span>
 					<span>{t("sources.lanes.latest")}</span>
 				</span>
-				<span />
-				<span />
 			</figcaption>
 		</figure>
 	);

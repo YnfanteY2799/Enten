@@ -26,11 +26,7 @@ type HealthLaneProps = {
 };
 
 /** Height of a lane in dither cells of 2px. */
-const ROWS = 11;
-
-/** Name, lane, reading, check: the chart's caption lines up under the same four columns. */
-export const LANE_GRID =
-	"grid-cols-[minmax(0,8.5rem)_minmax(0,1fr)_5.25rem_1.75rem] gap-3 max-sm:grid-cols-[minmax(0,6.5rem)_minmax(0,1fr)_3.75rem_1.75rem] max-sm:gap-2";
+const ROWS = 15;
 
 /** Reading colours, the AA-checked pair from the source rows. */
 export const READING_TONE: Record<SourceTone, string> = {
@@ -41,8 +37,8 @@ export const READING_TONE: Record<SourceTone, string> = {
 };
 
 /**
- * One source in the hero's health chart: its dot and name (opens its sheet), its last 24 checks as a lane of dithered ink, how it answers
- * now, and a button that checks it again.
+ * One source in the hero's health chart: a line with its dot and name (opens its sheet), how it answers now and a button that checks it
+ * again, over its last 24 checks as a ribbon of dithered ink the width of the chart.
  *
  * Trap: the lane is a slider over its checks, so the keyboard reads them too: ←/→ move, and a screen reader hears each one as its value.
  *
@@ -52,32 +48,39 @@ export const READING_TONE: Record<SourceTone, string> = {
  * ```
  */
 export default function HealthLane({ name, tone, slots, checks, checking, reading, label, onOpen, onCheck }: HealthLaneProps): ReactNode {
+	return (
+		<li className="group">
+			<div className="flex items-center gap-2">
+				<button type="button" onClick={onOpen} aria-label={label} className="flex min-w-0 flex-1 items-center gap-2 rounded-md text-left outline-offset-2">
+					<HealthDot tone={tone} />
+					<span className={cn("truncate text-[14.5px] font-medium hover:text-primary", tone === "off" ? "text-muted-foreground" : "text-foreground")}>
+						{name}
+					</span>
+				</button>
+				<span className={cn("shrink-0 truncate text-right text-[14px] font-medium tabular-nums", READING_TONE[tone])}>{reading}</span>
+				<CheckButton name={name} checking={checking} onCheck={onCheck} />
+			</div>
+
+			<LaneChart keyboard name={name} tone={tone} slots={slots} checks={checks} checking={checking} rows={ROWS} className="mt-1" />
+		</li>
+	);
+}
+
+/** Asks this one source now; shown on hover, on focus and on touch screens. */
+function CheckButton({ name, checking, onCheck }: { name: string; checking: boolean; onCheck: () => void }): ReactNode {
 	// Hooks
 	const t = useT();
 
 	return (
-		<li className={cn(LANE_GRID, "group grid items-center py-1")}>
-			<button type="button" onClick={onOpen} aria-label={label} className="flex min-w-0 items-center gap-2 rounded-md text-left outline-offset-2">
-				<HealthDot tone={tone} />
-				<span className={cn("truncate text-[14.5px] font-medium hover:text-primary", tone === "off" ? "text-muted-foreground" : "text-foreground")}>
-					{name}
-				</span>
-			</button>
-
-			<LaneChart keyboard name={name} tone={tone} slots={slots} checks={checks} checking={checking} rows={ROWS} />
-
-			<span className={cn("truncate text-right text-[14px] font-medium tabular-nums", READING_TONE[tone])}>{reading}</span>
-
-			<button
-				type="button"
-				onClick={onCheck}
-				disabled={checking}
-				aria-label={t("sources.lanes.checkOne", { name })}
-				title={t("sources.lanes.checkOne", { name })}
-				className="grid size-7 place-items-center rounded-full text-foreground/70 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-foreground/10 hover:text-foreground focus-visible:opacity-100 disabled:opacity-100 [@media(hover:none)]:opacity-100"
-			>
-				<ArrowsClockwiseIcon aria-hidden weight="bold" className={cn("size-3.5", checking && "motion-safe:animate-spin")} />
-			</button>
-		</li>
+		<button
+			type="button"
+			onClick={onCheck}
+			disabled={checking}
+			aria-label={t("sources.lanes.checkOne", { name })}
+			title={t("sources.lanes.checkOne", { name })}
+			className="grid size-7 place-items-center rounded-full text-foreground/70 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-foreground/10 hover:text-foreground focus-visible:opacity-100 disabled:opacity-100 [@media(hover:none)]:opacity-100"
+		>
+			<ArrowsClockwiseIcon aria-hidden weight="bold" className={cn("size-3.5", checking && "motion-safe:animate-spin")} />
+		</button>
 	);
 }

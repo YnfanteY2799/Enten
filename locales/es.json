@@ -44,6 +44,7 @@
 	"sources.lanes.ago": "hace {count} comprobaciones",
 	"sources.lanes.latest": "última",
 	"sources.lanes.faster": "más alta, más rápida",
+	"sources.lanes.slow": "lenta",
 	"sources.lanes.noAnswer": "sin respuesta",
 	"sources.lanes.more": "{count, plural, one {# más abajo} other {# más abajo}}",
 	"sources.lanes.empty": "Cada fuente que añadas tendrá aquí su carril: sus últimas 24 comprobaciones, más alta cuanto más rápido respondió.",
