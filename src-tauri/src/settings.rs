@@ -106,6 +106,16 @@ pub enum Mode {
     Manga,
 }
 
+impl Mode {
+    /// The text in the database, in `settings.json` and over IPC.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Anime => "anime",
+            Self::Manga => "manga",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Theme {

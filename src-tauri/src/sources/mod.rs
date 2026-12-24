@@ -223,7 +223,7 @@ impl SourceEngine {
             "id": id,
             "name": name,
             "version": "1.0.0",
-            "mode": match source_mode { SourceMode::Anime => "anime", SourceMode::Manga => "manga", SourceMode::Both => "both" },
+            "mode": source_mode.as_str(),
             "lang": "multi",
             "type": type_,
             "endpoints": {

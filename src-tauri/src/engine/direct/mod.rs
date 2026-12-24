@@ -31,7 +31,7 @@ use self::types::{DirectStats, Hold};
 use super::boost::Plan;
 use super::power::PowerReason;
 use super::types::{MetaFile, TorrentMetadata, TorrentState};
-use super::{TorrentEngine, WAITING_SPACE, disk, guard, mode_label, net};
+use super::{TorrentEngine, WAITING_SPACE, disk, guard, net};
 use crate::db::Db;
 use crate::error::IpcError;
 use crate::lock::library_events_allowed;
@@ -236,7 +236,7 @@ impl DirectEngine {
         let id = store::insert(
             db,
             NewTransfer {
-                mode: mode_label(mode),
+                mode: mode.as_str(),
                 key,
                 host: host_label(&url),
                 url: url.into(),
@@ -287,7 +287,7 @@ impl DirectEngine {
 
     pub async fn list(&self, db: &Db, mode: Option<Mode>) -> Result<DirectList, IpcError> {
         let queue = self.queue.lock().await;
-        let rows = store::list(db, mode.map(mode_label)).await?;
+        let rows = store::list(db, mode.map(Mode::as_str)).await?;
         Ok(DirectList {
             hold: queue.hold,
             transfers: rows
@@ -753,7 +753,7 @@ fn bound_adapter(settings: &Settings) -> Option<&str> {
 
 /// The same link in the other mode is another download: nothing is ever shared between modes.
 fn key_of(mode: Mode, url: &str) -> String {
-    let digest = Sha256::digest(format!("{}|{url}", mode_label(mode)));
+    let digest = Sha256::digest(format!("{}|{url}", mode.as_str()));
     hex::encode(&digest[..20])
 }
 

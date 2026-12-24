@@ -708,7 +708,7 @@ impl TorrentEngine {
                 save_path_str.as_ref(),
                 state,
                 queue_pos,
-                mode_label(mode),
+                mode.as_str(),
             )
             .await?;
             persist::insert_files(db, id, &meta.files).await?;
@@ -766,7 +766,7 @@ impl TorrentEngine {
     }
 
     pub async fn list(&self, db: &Db, mode: Option<Mode>) -> Result<Vec<Torrent>, IpcError> {
-        persist::list(db, mode.map(mode_label)).await
+        persist::list(db, mode.map(Mode::as_str)).await
     }
 
     /// Active transfer count + aggregate download bps written by the stats tick (F97).
@@ -1724,13 +1724,6 @@ fn download_files_dir(app_data: &Path, infohash: &str) -> Option<PathBuf> {
     }
     let completed = disk::completed_root(app_data).join(infohash);
     completed.exists().then_some(completed)
-}
-
-fn mode_label(mode: Mode) -> &'static str {
-    match mode {
-        Mode::Anime => "anime",
-        Mode::Manga => "manga",
-    }
 }
 
 fn default_safety() -> (Mode, Safety) {

@@ -68,7 +68,7 @@ pub async fn insert_source(
     let id = manifest.id.clone();
     let name = manifest.name.clone();
     let version = manifest.version.clone();
-    let mode = mode_str(manifest.mode).to_string();
+    let mode = manifest.mode.as_str().to_string();
     let type_ = type_str(manifest.type_).to_string();
     let repo = repo_url.map(str::to_string);
     let manifest_owned = manifest_json.to_string();
@@ -150,7 +150,7 @@ pub async fn replace_source_manifest(
     let id = manifest.id.clone();
     let name = manifest.name.clone();
     let version = manifest.version.clone();
-    let mode = mode_str(manifest.mode).to_string();
+    let mode = manifest.mode.as_str().to_string();
     let type_ = type_str(manifest.type_).to_string();
     let repo = repo_url.map(str::to_string);
     let manifest_owned = manifest_json.to_string();
@@ -719,7 +719,7 @@ pub async fn remove_repo(db: &Db, url: &str) -> Result<(), IpcError> {
 }
 
 async fn next_priority(db: &Db, mode: SourceMode) -> Result<i64, IpcError> {
-    let mode_s = mode_str(mode);
+    let mode_s = mode.as_str();
     let row = sqlx::query(
         "SELECT COALESCE(MAX(priority), -1) + 1 AS p FROM sources \
          WHERE deleted_at IS NULL AND (mode = ?1 OR mode = 'both')",
@@ -736,14 +736,6 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     let mut h = Sha256::new();
     h.update(bytes);
     hex::encode(h.finalize())
-}
-
-fn mode_str(m: SourceMode) -> &'static str {
-    match m {
-        SourceMode::Anime => "anime",
-        SourceMode::Manga => "manga",
-        SourceMode::Both => "both",
-    }
 }
 
 fn type_str(t: SourceType) -> &'static str {

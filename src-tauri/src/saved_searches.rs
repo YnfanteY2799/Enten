@@ -29,20 +29,13 @@ pub struct SavedSearch {
     pub created_at: i64,
 }
 
-fn mode_str(mode: Mode) -> &'static str {
-    match mode {
-        Mode::Anime => "anime",
-        Mode::Manga => "manga",
-    }
-}
-
 /// The mode's saved searches, newest first.
 pub async fn list(db: &Db, mode: Mode) -> Result<Vec<SavedSearch>, IpcError> {
     let mut conn = db.reader.acquire().await.map_err(db_err)?;
     let rows = sqlx::query(
         "SELECT id, query, filters_json, notify, created_at FROM saved_searches WHERE mode = ? ORDER BY created_at DESC, id DESC",
     )
-    .bind(mode_str(mode))
+    .bind(mode.as_str())
     .fetch_all(&mut *conn)
     .await
     .map_err(db_err)?;
@@ -86,7 +79,7 @@ pub async fn add(
             "those filters are too large to save",
         ));
     }
-    let mode_s = mode_str(mode);
+    let mode_s = mode.as_str();
     db.write(Priority::User, move |conn| {
         Box::pin(async move {
             let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM saved_searches WHERE mode = ? AND query <> ?")
@@ -119,7 +112,7 @@ pub async fn add(
 
 /// Forgets a saved search. An id that is already gone is not an error.
 pub async fn remove(db: &Db, mode: Mode, id: i64) -> Result<Vec<SavedSearch>, IpcError> {
-    let mode_s = mode_str(mode);
+    let mode_s = mode.as_str();
     db.write(Priority::User, move |conn| {
         Box::pin(async move {
             sqlx::query("DELETE FROM saved_searches WHERE id = ? AND mode = ?")
@@ -142,7 +135,7 @@ pub async fn set_notify(
     id: i64,
     notify: bool,
 ) -> Result<Vec<SavedSearch>, IpcError> {
-    let mode_s = mode_str(mode);
+    let mode_s = mode.as_str();
     let changed = db
         .write(Priority::User, move |conn| {
             Box::pin(async move {

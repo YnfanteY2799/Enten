@@ -5,13 +5,6 @@ use crate::db::{self, Db, Priority};
 use crate::error::{IpcError, db_err};
 use crate::settings::Mode;
 
-fn mode_str(mode: Mode) -> &'static str {
-    match mode {
-        Mode::Anime => "anime",
-        Mode::Manga => "manga",
-    }
-}
-
 fn parse_mode(s: &str) -> Result<Mode, IpcError> {
     match s {
         "anime" => Ok(Mode::Anime),
@@ -40,7 +33,7 @@ async fn list_on_conn(conn: &mut SqliteConnection, mode: Mode) -> Result<Vec<Hom
     let rows = sqlx::query(
         "SELECT id, mode, position, type, config FROM home_blocks WHERE mode = ? ORDER BY position ASC",
     )
-    .bind(mode_str(mode))
+    .bind(mode.as_str())
     .fetch_all(&mut *conn)
     .await
     .map_err(db_err)?;
@@ -75,7 +68,7 @@ async fn insert_blocks(conn: &mut SqliteConnection, blocks: &[HomeBlock]) -> Res
             "INSERT INTO home_blocks (id, mode, position, type, config) VALUES (?, ?, ?, ?, ?)",
         )
         .bind(&b.id)
-        .bind(mode_str(b.mode))
+        .bind(b.mode.as_str())
         .bind(b.position)
         .bind(b.type_.as_str())
         .bind(config)
@@ -118,7 +111,7 @@ pub async fn get_block(db: &Db, mode: Mode, block_id: &str) -> Result<HomeBlock,
         "SELECT id, mode, position, type, config FROM home_blocks WHERE id = ? AND mode = ?",
     )
     .bind(block_id)
-    .bind(mode_str(mode))
+    .bind(mode.as_str())
     .fetch_optional(&mut *conn)
     .await
     .map_err(db_err)?;
@@ -165,7 +158,7 @@ pub async fn save_layout(
     }
 
     db.write(Priority::User, {
-        let mode_s = mode_str(mode).to_string();
+        let mode_s = mode.as_str().to_string();
         let normalized = normalized.clone();
         move |conn| {
             Box::pin(async move {
@@ -202,7 +195,7 @@ pub async fn save_layout(
 pub async fn reset_layout(db: &Db, mode: Mode) -> Result<Vec<HomeBlock>, IpcError> {
     let seeded = default_blocks(mode);
     db.write(Priority::User, {
-        let mode_s = mode_str(mode).to_string();
+        let mode_s = mode.as_str().to_string();
         let seeded = seeded.clone();
         move |conn| {
             Box::pin(async move {

@@ -258,7 +258,7 @@ impl TorrentEngine {
             .map_err(|err| err.message)?;
 
         let max_active = settings.downloads.max_active.get();
-        let mode = super::mode_label(settings.mode);
+        let mode = settings.mode.as_str();
         let save_path = ready.output.to_string_lossy().into_owned();
         let meta = TorrentMetadata {
             infohash: hash.to_owned(),

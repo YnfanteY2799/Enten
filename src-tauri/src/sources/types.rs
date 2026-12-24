@@ -22,6 +22,15 @@ pub enum SourceMode {
 }
 
 impl SourceMode {
+    /// The text in the database, in a source's manifest and over IPC.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Anime => "anime",
+            Self::Manga => "manga",
+            Self::Both => "both",
+        }
+    }
+
     pub fn matches(self, mode: Mode) -> bool {
         match self {
             Self::Both => true,

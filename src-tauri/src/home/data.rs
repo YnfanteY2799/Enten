@@ -7,13 +7,6 @@ use crate::db::Db;
 use crate::error::{IpcError, db_err};
 use crate::settings::Mode;
 
-fn mode_str(mode: Mode) -> &'static str {
-    match mode {
-        Mode::Anime => "anime",
-        Mode::Manga => "manga",
-    }
-}
-
 fn ttl_ms(kind: HomeBlockType) -> i64 {
     match kind {
         HomeBlockType::RecentlyDownloaded | HomeBlockType::Continue | HomeBlockType::Hero => 30_000,
@@ -69,7 +62,7 @@ async fn continue_items(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlock
          ORDER BY MAX(p.updated_at) DESC \
          LIMIT ?",
     )
-    .bind(mode_str(mode))
+    .bind(mode.as_str())
     .bind(limit as i64)
     .fetch_all(&mut *conn)
     .await
@@ -109,7 +102,7 @@ async fn recently_downloaded(
          ORDER BY COALESCE(completed_at, added_at) DESC \
          LIMIT ?",
     )
-    .bind(mode_str(mode))
+    .bind(mode.as_str())
     .bind(limit as i64)
     .fetch_all(&mut *conn)
     .await
@@ -172,7 +165,7 @@ async fn followed_new(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlockIt
          ORDER BY COALESCE(s.next_airing_at, 0) DESC \
          LIMIT ?",
     )
-    .bind(mode_str(mode))
+    .bind(mode.as_str())
     .bind(since)
     .bind(limit as i64)
     .fetch_all(&mut *conn)
@@ -229,7 +222,7 @@ async fn airing_today(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlockIt
          ORDER BY s.next_airing_at ASC \
          LIMIT ?",
     )
-    .bind(mode_str(mode))
+    .bind(mode.as_str())
     .bind(start)
     .bind(end)
     .bind(limit as i64)

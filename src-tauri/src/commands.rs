@@ -1119,13 +1119,7 @@ async fn keep_hand_order(
     let sorted: serde_json::Map<String, Value> = modes
         .iter()
         .filter(|mode| current.downloads.queue_order.of(**mode) != QueueOrder::Manual)
-        .map(|mode| {
-            let key = match mode {
-                Mode::Anime => "anime",
-                Mode::Manga => "manga",
-            };
-            (key.to_string(), Value::from("manual"))
-        })
+        .map(|mode| (mode.as_str().to_string(), Value::from("manual")))
         .collect();
     if sorted.is_empty() {
         return Ok(current);

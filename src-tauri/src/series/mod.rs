@@ -134,13 +134,6 @@ impl SeriesCard {
     }
 }
 
-fn mode_str(mode: Mode) -> &'static str {
-    match mode {
-        Mode::Anime => "anime",
-        Mode::Manga => "manga",
-    }
-}
-
 /// The title part of a query and its normalized key. `None` for a query with no title in it ("1080p", "batch").
 pub fn title_of(query: &str, mode: Mode) -> Option<(String, String)> {
     let parsed = parse::parse(query, mode);
@@ -280,7 +273,7 @@ impl SeriesMatcher {
         let Some((_, key)) = title_of(query, mode) else {
             return Ok(());
         };
-        let mode_s = mode_str(mode);
+        let mode_s = mode.as_str();
         db.write(Priority::User, move |conn| {
             Box::pin(async move {
                 forget_pick(conn, mode_s, &key).await?;
@@ -302,7 +295,7 @@ async fn picked_series(db: &Db, mode: Mode, key: &str) -> Result<Option<SeriesCa
          LIMIT 1",
     )
     .bind(key)
-    .bind(mode_str(mode))
+    .bind(mode.as_str())
     .fetch_optional(&mut *conn)
     .await
     .map_err(db_err)?;
@@ -376,7 +369,7 @@ async fn forget_pick(
 
 /// Stores (or refreshes) the series row and points `key` at it, replacing an earlier pick for the same words.
 async fn save_pick(db: &Db, mode: Mode, key: &str, media: &AniMedia) -> Result<i64, IpcError> {
-    let mode_s = mode_str(mode);
+    let mode_s = mode.as_str();
     let key = key.to_string();
     let media = media.clone();
     db.write(Priority::User, move |conn| {
