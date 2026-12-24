@@ -1,24 +1,50 @@
-import { reposAdd, reposPreview, reposRemove, reposRefresh, reposSetAutoUpdate, type Repo, type RepoPreview } from "@/api/Sources/index.ts";
+import {
+	reposAdd,
+	reposCheckUpdates,
+	reposPreview,
+	reposRefresh,
+	reposRemove,
+	reposSetAutoUpdate,
+	sourcesAvailableOptions,
+	sourcesList,
+	type Repo,
+	type RepoPreview,
+	type Source,
+} from "@/api/Sources/index.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import Input from "@/components/ui/animated/form/input/index.tsx";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
-import { ipcMessage } from "@/utils/functions/helpers.ts";
+import { showToast } from "@/stores/undoStore.ts";
+import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { removeLater } from "@/utils/functions/removeLater.ts";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import EmptyNote from "@/components/ui/EmptyNote.tsx";
 import FormError from "@/components/ui/FormError.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import RepoPreviewDialog from "./RepoPreviewDialog.tsx";
 import LegalNote from "@/components/ui/LegalNote.tsx";
+import { checkedWhen } from "../utils/index.ts";
+import { pendingUpdates } from "../utils/updates.ts";
 
-type ReposTabProps = { repos: ReadonlyArray<Repo>; onChanged: () => void };
+import type { Mode } from "@/types/common.ts";
+
+type ReposTabProps = {
+	mode: Mode;
+	repos: ReadonlyArray<Repo>;
+	/** The mode's installed sources: a repository's *n updates* counts the ones installed from it. */
+	sources: ReadonlyArray<Source>;
+	onChanged: () => void;
+	/** The *n updates* pill and the toast after *Check for updates*. */
+	onOpenAvailable: () => void;
+};
 
 /**
- * Repositories tab: Look inside → trust preview → add; list / refresh / remove.
+ * Repositories tab: Look inside → trust preview → add; list / refresh / remove. Each row says when its index was
+ * last fetched and, for the current mode, how many of the sources installed from it have a newer version (F85).
  */
-export default function ReposTab({ repos, onChanged }: ReposTabProps): ReactNode {
+export default function ReposTab({ mode, repos, sources, onChanged, onOpenAvailable }: ReposTabProps): ReactNode {
 	// State
 	const [busy, setBusy] = useState<"look" | "add" | "refresh" | string | null>(null);
 	const [preview, setPreview] = useState<RepoPreview | null>(null);
@@ -30,6 +56,14 @@ export default function ReposTab({ repos, onChanged }: ReposTabProps): ReactNode
 	const t = useT();
 	const queryClient = useQueryClient();
 	const autoByDefault = useSettingsSlice("sources").value.autoUpdate;
+	const { data: plugins = [] } = useQuery({ ...sourcesAvailableOptions(mode), enabled: isTauriRuntime() && repos.length > 0 });
+
+	// Memoized Constants
+	const updatesByRepo = useMemo(() => {
+		const counts = new Map<string, number>();
+		for (const plugin of pendingUpdates(plugins, sources)) counts.set(plugin.repoUrl, (counts.get(plugin.repoUrl) ?? 0) + 1);
+		return counts;
+	}, [plugins, sources]);
 
 	// Constants
 	const anyBusy = busy !== null;
@@ -77,18 +111,48 @@ export default function ReposTab({ repos, onChanged }: ReposTabProps): ReactNode
 		}
 	}
 
+	/**
+	 * *Check for updates*: fetches every index (auto-updating repositories then install what they may), then says in
+	 * a toast how many of this mode's sources changed version and how many still have a newer one.
+	 */
 	async function refreshAll(): Promise<void> {
 		setBusy("refresh");
 		setError(null);
+		const before = new Map(sources.map((source) => [source.id, source.version]));
+		let failed = false;
 		try {
 			await reposRefresh();
 		} catch (cause) {
+			failed = true;
 			setError(ipcMessage(cause, t("sources.repos.refreshError")));
+		}
+		// One repository failing does not stop the others from updating: count what happened either way.
+		try {
+			const [after, pending] = await Promise.all([sourcesList(mode), reposCheckUpdates()]);
+			const updated = after.filter((source) => before.has(source.id) && before.get(source.id) !== source.version).length;
+			const waiting = new Set(pending.filter((one) => one.mode === mode).map((one) => one.id)).size;
+			if (!failed || updated > 0 || waiting > 0) {
+				showToast({
+					key: `repos-checked-${mode}`,
+					text: checkSummary(updated, waiting),
+					tone: "done",
+					action: waiting > 0 ? { label: t("sources.updates.openAvailable"), run: onOpenAvailable } : undefined,
+				});
+			}
+		} catch {
+			// The list below still refreshes; the toast is only a summary.
 		} finally {
-			// One repository failing does not stop the others from updating.
 			onChanged();
+			await Promise.all([queryClient.invalidateQueries({ queryKey: ["sources"] }), queryClient.invalidateQueries({ queryKey: ["sources-available", mode] })]);
 			setBusy(null);
 		}
+	}
+
+	function checkSummary(updated: number, waiting: number): string {
+		if (updated === 0 && waiting === 0) return t("sources.repos.checked.none");
+		if (updated === 0) return t("sources.repos.checked.pending", { count: waiting });
+		const done = t("sources.updates.done", { count: updated });
+		return waiting > 0 ? `${done} ${t("sources.repos.checked.more", { count: waiting })}` : done;
 	}
 
 	/** F85: the row's switch; shown at once, put back if Enten refuses it. */
@@ -169,7 +233,8 @@ export default function ReposTab({ repos, onChanged }: ReposTabProps): ReactNode
 				<ul className="divide-y divide-border/60">
 					{repos.map((repo) => (
 						<li key={repo.url} className="flex flex-wrap items-center gap-3 py-3.5">
-							<div className="min-w-0 flex-1">
+							{/* On a phone the name keeps a line of its own and the controls wrap under it. */}
+							<div className="min-w-56 flex-1">
 								<div className="truncate text-[14.5px] font-medium">{repo.name}</div>
 								<div className="mt-0.5 truncate text-[12px] text-muted-foreground">{repo.url}</div>
 								<div className="mt-1 flex flex-wrap gap-2 text-[11.5px]">
@@ -179,9 +244,21 @@ export default function ReposTab({ repos, onChanged }: ReposTabProps): ReactNode
 									<span className="text-muted-foreground">
 										{t("sources.repos.plugins", { count: repo.pluginCount })}
 										{repo.local ? ` · ${t("sources.repos.local")}` : ""}
+										{!repo.local && repo.fetchedAt ? ` · ${t("sources.repos.fetched", { when: checkedWhen(repo.fetchedAt, t) })}` : ""}
 									</span>
 								</div>
 							</div>
+							{(updatesByRepo.get(repo.url) ?? 0) > 0 && (
+								<button
+									type="button"
+									data-repo-updates={repo.url}
+									onClick={onOpenAvailable}
+									aria-label={t("sources.repos.updatesFor", { count: updatesByRepo.get(repo.url) ?? 0, name: repo.name || repo.url })}
+									className="inline-flex h-7 items-center rounded-full bg-primary/10 px-3 text-[12.5px] font-semibold text-primary ring-1 ring-primary/25 transition-colors hover:bg-primary/15"
+								>
+									{t("sources.repos.updates", { count: updatesByRepo.get(repo.url) ?? 0 })}
+								</button>
+							)}
 							{!repo.local && (
 								<div className="flex items-center gap-2.5">
 									<div className="text-right">

@@ -61,6 +61,10 @@ export type AvailablePlugin = {
 	installed: boolean;
 	deprecated?: string | null;
 	installedVersion?: string | null;
+	/** For an update of a source installed from this repository: hosts its index lists that the installed version cannot reach. */
+	newHosts: Array<string>;
+	/** For such an update: how the installed version runs, when the new one runs another way. */
+	wasType: Source["type"] | null;
 };
 
 /** F85 Look-before-you-trust (`repos_preview`). */
@@ -146,6 +150,8 @@ export type Repo = {
 	publicKey: string | null;
 	pluginCount: number;
 	local: boolean;
+	/** When the index was last fetched (read, for a local folder), in Unix seconds; `null` if never. */
+	fetchedAt: number | null;
 	/** F85: this repository's own Auto-update; `null` follows `sources.autoUpdate`. */
 	autoUpdate: boolean | null;
 };
@@ -187,6 +193,14 @@ export function reposRemove(url: string): Promise<{ ok: true }> {
 
 export function reposRefresh(url?: string): Promise<Array<Repo>> {
 	return invoke<Array<Repo>>("repos_refresh", { url: url ?? null });
+}
+
+/** F85: an installed source whose repository's stored index lists another version, once per mode it serves. */
+export type PendingUpdate = { mode: Mode; id: string; from: string; to: string };
+
+/** Reads the stored indexes only: call `reposRefresh` first to fetch them. */
+export function reposCheckUpdates(): Promise<Array<PendingUpdate>> {
+	return invoke<Array<PendingUpdate>>("repos_check_updates");
 }
 
 export function reposSetAutoUpdate(url: string, auto: boolean): Promise<Repo> {

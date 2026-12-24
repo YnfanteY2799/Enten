@@ -154,6 +154,8 @@ pub struct Repo {
     pub public_key: Option<String>,
     pub plugin_count: u32,
     pub local: bool,
+    /// When the index was last fetched (or read, for a local folder), in Unix seconds.
+    pub fetched_at: Option<i64>,
     /// F85 per repository; `None` follows `sources.autoUpdate`.
     pub auto_update: Option<bool>,
 }
@@ -424,6 +426,21 @@ pub struct AvailablePlugin {
     pub installed: bool,
     pub installed_version: Option<String>,
     pub deprecated: Option<String>,
+    /// For an update of a source installed from this repository: the hosts its index lists that
+    /// the installed version cannot reach (empty when there are none or the index lists none).
+    pub new_hosts: Vec<String>,
+    /// For such an update: the installed way of running, when the new version runs another way.
+    pub was_type: Option<SourceType>,
+}
+
+/// One source of `repos_check_updates` (F85): its repository's stored index lists another version.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingUpdate {
+    pub mode: Mode,
+    pub id: String,
+    pub from: String,
+    pub to: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

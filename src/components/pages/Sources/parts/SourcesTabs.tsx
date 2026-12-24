@@ -140,7 +140,7 @@ export default function SourcesTabs(props: SourcesTabsProps): ReactNode {
 				<AvailableTab repoCount={repoCount} onAddRepository={onAddRepository} onInstalled={onSourcesChanged} />
 			</Tabs.Content>
 			<Tabs.Content value="repos">
-				<ReposTab repos={repos} onChanged={onReposChanged} />
+				<ReposTab mode={mode} repos={repos} sources={sources} onChanged={onReposChanged} onOpenAvailable={(): void => onTabChange("available")} />
 			</Tabs.Content>
 		</Tabs>
 	);

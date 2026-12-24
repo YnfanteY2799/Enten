@@ -273,6 +273,25 @@ pub async fn load_manifest(db: &Db, id: &str) -> Result<(Manifest, serde_json::V
     Ok((manifest, super::secrets::reveal(&sealed).await?))
 }
 
+/// The hosts each installed source's manifest may reach, by id, read without touching its settings.
+pub async fn installed_hosts(
+    db: &Db,
+) -> Result<std::collections::HashMap<String, Vec<String>>, IpcError> {
+    let rows = sqlx::query("SELECT id, manifest_json FROM sources WHERE deleted_at IS NULL")
+        .fetch_all(&db.reader)
+        .await
+        .map_err(db_err)?;
+    let mut out = std::collections::HashMap::new();
+    for r in rows {
+        let id: String = r.try_get("id").map_err(db_err)?;
+        let json: String = r.try_get("manifest_json").map_err(db_err)?;
+        if let Ok(manifest) = parse_manifest(&json) {
+            out.insert(id, manifest.allow_hosts());
+        }
+    }
+    Ok(out)
+}
+
 /// The source's manifest and settings with the requests per second it may use: its sheet's own rate,
 /// else the manifest's limit slowed to `default_rps` (`sources.rate`).
 ///
@@ -547,7 +566,7 @@ fn stored_settings(row: &sqlx::sqlite::SqliteRow) -> Result<serde_json::Value, I
 
 pub async fn list_repos(db: &Db) -> Result<Vec<Repo>, IpcError> {
     let rows = sqlx::query(
-        "SELECT url, name, public_key, signed, index_json, \
+        "SELECT url, name, public_key, signed, index_json, fetched_at, \
          (SELECT auto_update FROM repo_prefs WHERE repo_url = repos.url) AS auto_pref \
          FROM repos WHERE deleted_at IS NULL",
     )
@@ -602,7 +621,7 @@ pub async fn upsert_repo(
 
 pub async fn get_repo(db: &Db, url: &str) -> Result<Repo, IpcError> {
     let row = sqlx::query(
-        "SELECT url, name, public_key, signed, index_json, \
+        "SELECT url, name, public_key, signed, index_json, fetched_at, \
          (SELECT auto_update FROM repo_prefs WHERE repo_url = repos.url) AS auto_pref \
          FROM repos WHERE url = ?1 AND deleted_at IS NULL",
     )
@@ -782,6 +801,7 @@ fn row_to_repo(r: &sqlx::sqlite::SqliteRow) -> Result<Repo, IpcError> {
         public_key: r.try_get("public_key").ok(),
         plugin_count,
         local,
+        fetched_at: r.try_get::<Option<i64>, _>("fetched_at").ok().flatten(),
         auto_update: r
             .try_get::<Option<i64>, _>("auto_pref")
             .ok()
@@ -797,7 +817,7 @@ pub async fn remote_repos_older_than(
 ) -> Result<Vec<Repo>, IpcError> {
     let before = now_secs().saturating_sub(age.as_secs() as i64);
     let rows = sqlx::query(
-        "SELECT url, name, public_key, signed, index_json, \
+        "SELECT url, name, public_key, signed, index_json, fetched_at, \
          (SELECT auto_update FROM repo_prefs WHERE repo_url = repos.url) AS auto_pref \
          FROM repos WHERE deleted_at IS NULL AND (fetched_at IS NULL OR fetched_at < ?1)",
     )

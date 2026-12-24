@@ -13,8 +13,8 @@ mod types;
 mod watch;
 
 pub use types::{
-    AvailablePlugin, ExportedSources, Health, ImportApplyResult, ImportRead, Repo, RepoPreview,
-    SearchFilters, SearchHandle, SearchHit, SearchUse, Source, SourceCheckResult,
+    AvailablePlugin, ExportedSources, Health, ImportApplyResult, ImportRead, PendingUpdate, Repo,
+    RepoPreview, SearchFilters, SearchHandle, SearchHit, SearchUse, Source, SourceCheckResult,
     SourceHealthSnapshot, SourceMode, SourcePrefs, SourceType, TestResult, TrySearchItem,
     TrySearchResult, UpdateAllResult,
 };
@@ -562,6 +562,7 @@ impl SourceEngine {
         let installed = persist::list_sources(db, None).await?;
         let installed_by_id: HashMap<String, Source> =
             installed.into_iter().map(|s| (s.id.clone(), s)).collect();
+        let hosts_by_id = persist::installed_hosts(db).await?;
 
         let mut out = Vec::new();
         for repo in repos {
@@ -587,6 +588,27 @@ impl SourceEngine {
                     continue;
                 }
                 let installed_row = installed_by_id.get(&plugin.id);
+                // What an update of a source installed from here would change, from the index.
+                let update = installed_row.filter(|s| {
+                    s.repo_url.as_deref() == Some(repo.url.as_str())
+                        && s.version.as_deref() != Some(plugin.version.as_str())
+                });
+                let new_hosts = match update.and_then(|s| hosts_by_id.get(&s.id)) {
+                    Some(known) => plugin
+                        .hosts
+                        .iter()
+                        .filter(|h| !known.contains(h))
+                        .cloned()
+                        .collect(),
+                    None => Vec::new(),
+                };
+                let next_type = serde_json::from_value::<SourceType>(serde_json::Value::String(
+                    plugin.type_.to_lowercase(),
+                ))
+                .ok();
+                let was_type = update
+                    .map(|s| s.type_)
+                    .filter(|t| next_type.is_some_and(|next| next != *t));
                 out.push(AvailablePlugin {
                     id: plugin.id,
                     name: plugin.name,
@@ -600,6 +622,8 @@ impl SourceEngine {
                     installed: installed_row.is_some(),
                     installed_version: installed_row.and_then(|s| s.version.clone()),
                     deprecated: plugin.deprecated,
+                    new_hosts,
+                    was_type,
                 });
             }
         }
@@ -1121,6 +1145,42 @@ impl SourceEngine {
         Ok(done)
     }
 
+    /// F85 `repos_check_updates`: every installed source whose own repository's stored index lists
+    /// another version, once per mode it serves. Reads the stored indexes only (`repos_refresh`
+    /// fetches them); 18+ sources the user hides are left out.
+    pub async fn check_updates(
+        &self,
+        db: &Db,
+        hide18: bool,
+    ) -> Result<Vec<PendingUpdate>, IpcError> {
+        let installed = persist::list_sources(db, None).await?;
+        let mut out = Vec::new();
+        for repo in persist::list_repos(db).await? {
+            let Some(index) = stored_index(db, &repo.url).await else {
+                continue;
+            };
+            for (source, plugin) in pending_in(&index, &repo, &installed) {
+                if hide18 && plugin.nsfw {
+                    continue;
+                }
+                let modes: &[Mode] = match source.mode {
+                    SourceMode::Anime => &[Mode::Anime],
+                    SourceMode::Manga => &[Mode::Manga],
+                    SourceMode::Both => &[Mode::Anime, Mode::Manga],
+                };
+                for mode in modes {
+                    out.push(PendingUpdate {
+                        mode: *mode,
+                        id: source.id.clone(),
+                        from: source.version.clone().unwrap_or_default(),
+                        to: plugin.version.clone(),
+                    });
+                }
+            }
+        }
+        Ok(out)
+    }
+
     /// Updates the sources of `installed` that came from `repo` and whose version its stored index
     /// does not match, adding each outcome to `done`.
     async fn update_from_repo(
@@ -1131,23 +1191,11 @@ impl SourceEngine {
         keep: impl Fn(&repo::RepoPlugin) -> bool,
         done: &mut UpdateAllResult,
     ) {
-        let Some(index) = persist::get_repo_pin(db, &repo.url)
-            .await
-            .ok()
-            .and_then(|pin| pin.index_json)
-            .and_then(|json| repo::parse_index_text(&json).ok())
-            .map(|(index, _)| index)
-        else {
+        let Some(index) = stored_index(db, &repo.url).await else {
             return;
         };
-        for source in installed
-            .iter()
-            .filter(|s| s.repo_url.as_deref() == Some(repo.url.as_str()))
-        {
-            let Some(plugin) = index.plugins.iter().find(|p| p.id == source.id) else {
-                continue;
-            };
-            if source.version.as_deref() == Some(plugin.version.as_str()) || !keep(plugin) {
+        for (source, plugin) in pending_in(&index, repo, installed) {
+            if !keep(plugin) {
                 continue;
             }
             let outcome = if repo.local {
@@ -1168,6 +1216,32 @@ impl SourceEngine {
             }
         }
     }
+}
+
+/// The repository's stored index, if it has one that parses.
+async fn stored_index(db: &Db, repo_url: &str) -> Option<repo::RepoIndex> {
+    persist::get_repo_pin(db, repo_url)
+        .await
+        .ok()
+        .and_then(|pin| pin.index_json)
+        .and_then(|json| repo::parse_index_text(&json).ok())
+        .map(|(index, _)| index)
+}
+
+/// The sources of `installed` that came from `repo` and whose version `index` does not list, each
+/// with the index row it lists instead.
+fn pending_in<'a>(
+    index: &'a repo::RepoIndex,
+    repo: &'a Repo,
+    installed: &'a [Source],
+) -> impl Iterator<Item = (&'a Source, &'a repo::RepoPlugin)> {
+    installed
+        .iter()
+        .filter(move |s| s.repo_url.as_deref() == Some(repo.url.as_str()))
+        .filter_map(move |source| {
+            let plugin = index.plugins.iter().find(|p| p.id == source.id)?;
+            (source.version.as_deref() != Some(plugin.version.as_str())).then_some((source, plugin))
+        })
 }
 
 /// Enabled, visible sources that answer `purpose`, each with the preferences of its sheet.
@@ -1603,8 +1677,17 @@ mod tests {
     /// Serves an unsigned repository at `https://repo.example/index.min.json` listing these
     /// `(id, version, hosts)` plugins; each manifest is `fixture_manifest` at that version.
     fn publish(engine: &SourceEngine, plugins: &[(&str, &str, &[&str])]) {
+        let typed: Vec<_> = plugins
+            .iter()
+            .map(|&(id, version, hosts)| (id, version, hosts, "rss"))
+            .collect();
+        publish_typed(engine, &typed);
+    }
+
+    /// `publish` with the way each plugin runs as its index lists it (`type`).
+    fn publish_typed(engine: &SourceEngine, plugins: &[(&str, &str, &[&str], &str)]) {
         let mut rows = Vec::new();
-        for &(id, version, hosts) in plugins {
+        for &(id, version, hosts, type_) in plugins {
             let mut manifest: serde_json::Value =
                 serde_json::from_str(&fixture_manifest(id, "https://demo.example")).unwrap();
             manifest["version"] = version.into();
@@ -1612,7 +1695,7 @@ mod tests {
             let json = manifest.to_string();
             rows.push(serde_json::json!({
                 "id": id, "name": id, "version": version, "mode": "anime", "lang": "en",
-                "type": "rss", "manifest": format!("plugins/{id}.json"),
+                "type": type_, "hosts": hosts, "manifest": format!("plugins/{id}.json"),
                 "sha256": persist::sha256_hex(json.as_bytes())
             }));
             engine.http().set_fixture(
@@ -1731,6 +1814,93 @@ mod tests {
         // Nothing is pending twice.
         let again = engine.update_all(&db, Mode::Anime, false).await.unwrap();
         assert_eq!(again.updated, 0);
+    }
+
+    #[tokio::test]
+    async fn check_updates_and_available_say_what_an_update_would_change() {
+        let (db, _dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        let repo_url = "https://repo.example/index.min.json";
+        let demo: &[&str] = &["demo.example"];
+        let wider: &[&str] = &["demo.example", "extra.example"];
+        let ids = ["remote.a", "remote.b", "remote.c"];
+        publish(&engine, &ids.map(|id| (id, "1.0.0", demo)));
+        let repo = engine.add_remote_repo(&db, repo_url, true).await.unwrap();
+        assert!(repo.fetched_at.is_some());
+        for id in ids {
+            repo::install_plugin_from_remote(engine.http(), &db, repo_url, id)
+                .await
+                .unwrap();
+        }
+        assert!(engine.check_updates(&db, false).await.unwrap().is_empty());
+
+        // The index lists new versions: one as before, one that reaches a new host, one that
+        // runs another way. Nothing installs (auto-update off).
+        publish_typed(
+            &engine,
+            &[
+                ("remote.a", "1.1.0", demo, "rss"),
+                ("remote.b", "1.1.0", wider, "rss"),
+                ("remote.c", "2.0.0", demo, "torznab"),
+            ],
+        );
+        engine.refresh_repos(&db, None, false).await.unwrap();
+
+        let mut pending = engine.check_updates(&db, false).await.unwrap();
+        pending.sort_by(|a, b| a.id.cmp(&b.id));
+        let pending: Vec<_> = pending
+            .iter()
+            .map(|p| (p.mode, p.id.as_str(), p.from.as_str(), p.to.as_str()))
+            .collect();
+        assert_eq!(
+            pending,
+            vec![
+                (Mode::Anime, "remote.a", "1.0.0", "1.1.0"),
+                (Mode::Anime, "remote.b", "1.0.0", "1.1.0"),
+                (Mode::Anime, "remote.c", "1.0.0", "2.0.0"),
+            ]
+        );
+        assert_eq!(version(&engine, &db, "remote.a").await, "1.0.0");
+
+        let available = engine
+            .list_available(&db, Mode::Anime, false)
+            .await
+            .unwrap();
+        let row = |id: &str| available.iter().find(|p| p.id == id).unwrap();
+        assert!(row("remote.a").new_hosts.is_empty());
+        assert_eq!(row("remote.a").was_type, None);
+        assert_eq!(row("remote.b").new_hosts, vec!["extra.example".to_string()]);
+        assert_eq!(row("remote.c").was_type, Some(SourceType::Rss));
+
+        // Once installed, an update is no longer pending; the one with a new host still is.
+        engine.update_all(&db, Mode::Anime, false).await.unwrap();
+        let pending = engine.check_updates(&db, false).await.unwrap();
+        let ids: Vec<_> = pending.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(ids, vec!["remote.b"]);
+        let available = engine
+            .list_available(&db, Mode::Anime, false)
+            .await
+            .unwrap();
+        let row = |id: &str| available.iter().find(|p| p.id == id).unwrap();
+        assert_eq!(row("remote.c").was_type, None);
+        assert_eq!(row("remote.b").new_hosts, vec!["extra.example".to_string()]);
+
+        // Hidden 18+ sources are left out.
+        let mut index: serde_json::Value = serde_json::from_str(
+            &persist::get_repo_pin(&db, repo_url)
+                .await
+                .unwrap()
+                .index_json
+                .unwrap(),
+        )
+        .unwrap();
+        index["plugins"][1]["nsfw"] = true.into();
+        engine
+            .http()
+            .set_fixture(repo_url, index.to_string().into_bytes());
+        engine.refresh_repos(&db, None, false).await.unwrap();
+        assert!(engine.check_updates(&db, true).await.unwrap().is_empty());
+        assert_eq!(engine.check_updates(&db, false).await.unwrap().len(), 1);
     }
 
     #[tokio::test]

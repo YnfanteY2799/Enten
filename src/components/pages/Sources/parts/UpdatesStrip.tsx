@@ -1,11 +1,11 @@
-import { hasNewerVersion, sourcesAvailableOptions, sourcesUpdateAll, type AvailablePlugin, type Source, type UpdateAllResult } from "@/api/Sources/index.ts";
+import { sourcesAvailableOptions, sourcesUpdateAll, type Source, type UpdateAllResult } from "@/api/Sources/index.ts";
 import { showToast, useHiddenKeys } from "@/stores/undoStore.ts";
 import { cn, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { ArrowCircleUpIcon } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, type ReactNode } from "react";
-import { create } from "zustand";
+import { holdUpdates, needsOk, pendingUpdates, useHeldUpdates } from "../utils/updates.ts";
 
 import type { Mode } from "@/types/common.ts";
 
@@ -24,21 +24,12 @@ type UpdatesStripProps = {
 const MAX_NAMES = 3;
 
 /**
- * Updates *Update all* left for the user this session, as `id@version`: the strip stops offering them, since a second
- * press would leave them again. A newer version is offered anew.
- */
-const useHeldUpdates = create<{ held: ReadonlySet<string> }>(() => ({ held: new Set() }));
-
-function heldKey(plugin: AvailablePlugin): string {
-	return `${plugin.id}@${plugin.version}`;
-}
-
-/**
  * F85 strip on Installed and Available: "n sources have a newer version" and *Update all*.
  *
  * Counts what *Update all* would touch: an installed source of this mode whose own repository lists another version.
- * Like Remove, the work waits for the undo toast to run out; then a second toast says what came of it. An update held
- * back (it may reach a new site) is no longer offered here; the strip says it needs the user's OK in Available.
+ * Like Remove, the work waits for the undo toast to run out; then a second toast says what came of it. An update that
+ * needs the user's OK (it may reach a new site or runs another way, by its index or because *Update all* left it) is
+ * not offered here; when only those are left, the strip says they need the user's OK in Available.
  *
  * @example
  * ```tsx
@@ -55,7 +46,7 @@ export default function UpdatesStrip({ mode, repoCount, sources, className, onSe
 
 	// Memoized Constants
 	const pending = useMemo(() => pendingUpdates(plugins, sources), [plugins, sources]);
-	const offered = useMemo(() => pending.filter((plugin) => !held.has(heldKey(plugin))), [pending, held]);
+	const offered = useMemo(() => pending.filter((plugin) => !needsOk(plugin, held)), [pending, held]);
 	const stripKey = `updates-strip-${mode}`;
 
 	// Functions
@@ -69,13 +60,8 @@ export default function UpdatesStrip({ mode, repoCount, sources, className, onSe
 	async function run(): Promise<void> {
 		try {
 			const result = await sourcesUpdateAll(mode);
-			const waiting = new Set(result.waitingForApproval);
-			const held = waiting.size > 0;
-			if (held) {
-				useHeldUpdates.setState((state) => ({
-					held: new Set([...state.held, ...offered.filter((plugin) => waiting.has(plugin.id)).map(heldKey)]),
-				}));
-			}
+			const held = result.waitingForApproval.length > 0;
+			holdUpdates(offered, result.waitingForApproval);
 			showToast({
 				key: `update-all-done-${mode}`,
 				text: summary(result),
@@ -146,14 +132,4 @@ export default function UpdatesStrip({ mode, repoCount, sources, className, onSe
 			</div>
 		</section>
 	);
-}
-
-/** One row per source: a source can be listed by more than one repository, and only its own one updates it. */
-function pendingUpdates(plugins: ReadonlyArray<AvailablePlugin>, sources: ReadonlyArray<Source>): Array<AvailablePlugin> {
-	const repoOf = new Map(sources.map((source) => [source.id, source.repoUrl]));
-	const seen = new Map<string, AvailablePlugin>();
-	for (const plugin of plugins) {
-		if (hasNewerVersion(plugin) && repoOf.get(plugin.id) === plugin.repoUrl && !seen.has(plugin.id)) seen.set(plugin.id, plugin);
-	}
-	return [...seen.values()];
 }

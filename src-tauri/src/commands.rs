@@ -682,6 +682,19 @@ pub async fn sources_update_all(
     engine.update_all(&db, mode, hide18).await
 }
 
+/// F85: the installed sources whose repository's stored index lists another version, per mode.
+#[tauri::command]
+pub async fn repos_check_updates(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    store: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+) -> Result<Vec<crate::sources::PendingUpdate>, IpcError> {
+    lock.require_unlocked()?;
+    let hide18 = store.get().await?.hide18();
+    engine.check_updates(&db, hide18).await
+}
+
 #[tauri::command]
 pub async fn sources_install(
     db: State<'_, Db>,

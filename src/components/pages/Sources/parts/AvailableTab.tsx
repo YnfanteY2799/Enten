@@ -10,6 +10,8 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode } from "react";
 import Chip from "@/components/ui/Chip.tsx";
+import { SOURCE_TYPE_LABEL } from "../utils/index.ts";
+import { needsOk, useHeldUpdates } from "../utils/updates.ts";
 
 type AvailableTabProps = {
 	repoCount: number;
@@ -18,7 +20,8 @@ type AvailableTabProps = {
 };
 
 /**
- * F85 Available: plugins from added repos for the current mode, Install / already yours.
+ * F85 Available: plugins from added repos for the current mode, Install / already yours. An update that may reach a
+ * new site or runs another way says so and asks *Allow and update*: the user's press is the OK auto-update never gives.
  */
 export default function AvailableTab({ repoCount, onAddRepository, onInstalled }: AvailableTabProps): ReactNode {
 	// State
@@ -30,6 +33,7 @@ export default function AvailableTab({ repoCount, onAddRepository, onInstalled }
 	const t = useT();
 	const { mode } = useLayout();
 	const queryClient = useQueryClient();
+	const held = useHeldUpdates((state) => state.held);
 	const { data: plugins = [], isLoading } = useQuery({
 		...sourcesAvailableOptions(mode),
 		enabled: isTauriRuntime() && repoCount > 0,
@@ -102,7 +106,9 @@ export default function AvailableTab({ repoCount, onAddRepository, onInstalled }
 				<EmptyNote>{t("sources.available.empty")}</EmptyNote>
 			) : (
 				<div className="space-y-6">
-					{updates.length > 0 && <PluginGroup title={t("sources.available.updates")} plugins={updates} busyId={busyId} action="update" onAction={install} />}
+					{updates.length > 0 && (
+						<PluginGroup title={t("sources.available.updates")} plugins={updates} busyId={busyId} action="update" held={held} onAction={install} />
+					)}
 					{fresh.length > 0 && <PluginGroup title={t("sources.available.notInstalled")} plugins={fresh} busyId={busyId} action="install" onAction={install} />}
 					{yours.length > 0 && <PluginGroup title={t("sources.available.yours")} plugins={yours} busyId={busyId} action="none" onAction={install} />}
 				</div>
@@ -116,10 +122,12 @@ type PluginGroupProps = {
 	plugins: ReadonlyArray<AvailablePlugin>;
 	busyId: string | null;
 	action: "install" | "update" | "none";
+	/** Updates *Update all* left for the user this session. */
+	held?: ReadonlySet<string>;
 	onAction: (plugin: AvailablePlugin) => void;
 };
 
-function PluginGroup({ title, plugins, busyId, action, onAction }: PluginGroupProps): ReactNode {
+function PluginGroup({ title, plugins, busyId, action, held, onAction }: PluginGroupProps): ReactNode {
 	// Hooks
 	const t = useT();
 
@@ -127,43 +135,71 @@ function PluginGroup({ title, plugins, busyId, action, onAction }: PluginGroupPr
 		<section>
 			<h3 className="mb-2 text-[11px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">{title}</h3>
 			<ul className="divide-y divide-border/50 rounded-2xl border border-border/60">
-				{plugins.map((plugin) => (
-					<li key={`${plugin.repoUrl}:${plugin.id}`} className="flex flex-wrap items-center gap-3 px-4 py-3">
-						<div className="min-w-0 flex-1">
-							<div className="flex flex-wrap items-center gap-2">
-								<span className="truncate text-[14.5px] font-semibold">{plugin.name}</span>
-								<Chip tone="outline" className="font-normal">
-									{plugin.type}
-								</Chip>
-								{plugin.nsfw && (
-									<Chip tone="warning" className="font-normal">
-										18+
+				{plugins.map((plugin) => {
+					const asksOk = action === "update" && held !== undefined && needsOk(plugin, held);
+					return (
+						<li key={`${plugin.repoUrl}:${plugin.id}`} data-needs-ok={asksOk || undefined} className="flex flex-wrap items-center gap-3 px-4 py-3">
+							<div className="min-w-0 flex-1">
+								<div className="flex flex-wrap items-center gap-2">
+									<span className="truncate text-[14.5px] font-semibold">{plugin.name}</span>
+									<Chip tone="outline" className="font-normal">
+										{plugin.type}
 									</Chip>
-								)}
+									{plugin.nsfw && (
+										<Chip tone="warning" className="font-normal">
+											18+
+										</Chip>
+									)}
+								</div>
+								<p className="mt-1 truncate text-[12.5px] text-muted-foreground">
+									{plugin.repoName} · v{plugin.version}
+									{plugin.installedVersion && plugin.installedVersion !== plugin.version
+										? ` · ${t("sources.available.had", { version: plugin.installedVersion })}`
+										: ""}
+									{plugin.lang ? ` · ${plugin.lang}` : ""}
+								</p>
+								{plugin.deprecated && <p className="mt-1 text-[12px] text-amber-700 dark:text-amber-400">{plugin.deprecated}</p>}
+								{asksOk && <UpdateChanges plugin={plugin} />}
 							</div>
-							<p className="mt-1 truncate text-[12.5px] text-muted-foreground">
-								{plugin.repoName} · v{plugin.version}
-								{plugin.installedVersion && plugin.installedVersion !== plugin.version
-									? ` · ${t("sources.available.had", { version: plugin.installedVersion })}`
-									: ""}
-								{plugin.lang ? ` · ${plugin.lang}` : ""}
-							</p>
-							{plugin.deprecated && <p className="mt-1 text-[12px] text-amber-700 dark:text-amber-400">{plugin.deprecated}</p>}
-						</div>
-						{action === "none" ? (
-							<span className="text-[12.5px] text-muted-foreground">{t("sources.available.installed")}</span>
-						) : (
-							<Button type="button" size="sm" variant="outline" disabled={busyId !== null} className="rounded-full" onClick={(): void => onAction(plugin)}>
-								{busyId === plugin.id
-									? t("sources.available.installing")
-									: action === "update"
-										? t("sources.available.update")
-										: t("sources.available.install")}
-							</Button>
-						)}
-					</li>
-				))}
+							{action === "none" ? (
+								<span className="text-[12.5px] text-muted-foreground">{t("sources.available.installed")}</span>
+							) : (
+								<Button type="button" size="sm" variant="outline" disabled={busyId !== null} className="rounded-full" onClick={(): void => onAction(plugin)}>
+									{busyId === plugin.id
+										? t("sources.available.installing")
+										: action === "update"
+											? asksOk
+												? t("sources.available.allow")
+												: t("sources.available.update")
+											: t("sources.available.install")}
+								</Button>
+							)}
+						</li>
+					);
+				})}
 			</ul>
 		</section>
+	);
+}
+
+/** What an update would change that auto-update and *Update all* never accept alone (F14). */
+function UpdateChanges({ plugin }: { plugin: AvailablePlugin }): ReactNode {
+	// Hooks
+	const t = useT();
+
+	const lines: Array<string> = [];
+	if (plugin.newHosts.length > 0) lines.push(t("sources.available.newHosts", { count: plugin.newHosts.length, hosts: plugin.newHosts.join(", ") }));
+	if (plugin.wasType !== null) {
+		const labels: Readonly<Record<string, string>> = SOURCE_TYPE_LABEL;
+		const next = labels[plugin.type.toLowerCase()] ?? plugin.type;
+		lines.push(t("sources.available.newType", { type: next, was: SOURCE_TYPE_LABEL[plugin.wasType] }));
+	}
+	// Enten held it back, but the index lists no hosts: the manifest named one the installed version cannot reach.
+	if (lines.length === 0) lines.push(t("sources.available.newSite"));
+
+	return (
+		<p className="mt-1.5 text-[12.5px] text-amber-700 dark:text-amber-400">
+			<span className="font-semibold">{t("sources.available.needsOk")}</span> {lines.join(" ")}
+		</p>
 	);
 }
