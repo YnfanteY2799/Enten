@@ -1,3 +1,4 @@
+import { BYTES_PER_MB } from "@/utils/functions/helpers.ts";
 import { ditherAt, putCell, smoothstep, type Rgb } from "@/components/ui/dither/dither.ts";
 
 import type { ThroughputSample } from "@/stores/transfersStore.ts";
@@ -10,8 +11,6 @@ export const RIVER_LAG_MS = 1_200;
 
 /** Longer than this without a sample and the engine has nothing to report: the speed is zero, not the last one. */
 export const QUIET_AFTER_MS = 3_000;
-
-const BYTES_PER_MB = 1024 * 1024;
 
 /** Tops for the scale, in MB/s. */
 const SCALE_STEPS = [0.5, 1, 2, 3, 5, 8, 10, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200, 300, 500, 1000];

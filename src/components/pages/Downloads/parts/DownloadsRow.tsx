@@ -1,6 +1,6 @@
-import { formatSpeedBps, isHeld, liveState, progressOf } from "../utils/index.ts";
+import { isHeld, liveState, progressOf } from "../utils/index.ts";
 import { RowContextMenu, RowMenuButton } from "./RowMenu.tsx";
-import { cn, formatSizeBytes } from "@/utils/functions/helpers.ts";
+import { cn, formatSizeBytes, formatSpeed } from "@/utils/functions/helpers.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { CheckCircleIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import DitherProgress from "./DitherProgress.tsx";
@@ -43,7 +43,7 @@ function statsLine(torrent: Torrent, state: TorrentState, stats: TorrentStats | 
 	const amount = fraction > 0 && fraction < 1 ? t("downloads.row.ofTotal", { done: formatSizeBytes(done), total: size }) : size;
 
 	if (state === "metadata") return [peers];
-	if (state === "downloading") return [amount, formatSpeedBps(stats?.downloadBps ?? 0), peers];
+	if (state === "downloading") return [amount, formatSpeed(stats?.downloadBps ?? 0), peers];
 	if (state === "seeding") return [size, peers];
 	// The engine's own words, after the sentence that says what they mean.
 	if (state === "error" && torrent.error) return [size, torrent.error.replace(/^safety:\s*/, "").replace(/_/g, " ")];

@@ -1,4 +1,5 @@
-import { formatSpeedBps, isHeld, liveState, progressOf } from "./index.ts";
+import { formatSpeed } from "@/utils/functions/helpers.ts";
+import { isHeld, liveState, progressOf } from "./index.ts";
 import { isWaitingForSpace } from "./queueOrder.ts";
 
 import type { Torrent, TorrentStats } from "@/api/Torrents/index.ts";
@@ -90,7 +91,7 @@ export function rowCopy(input: RowCopyInput): RowCopy {
 				sentence: fraction >= 1 ? t("downloads.row.restingDone") : t("downloads.row.resting", { pct: Math.floor(fraction * 100) }),
 			};
 		case "seeding":
-			return { figure: formatSpeedBps(stats?.uploadBps ?? 0), sentence: t("downloads.row.sharing"), status: t("downloads.row.status.sharing") };
+			return { figure: formatSpeed(stats?.uploadBps ?? 0), sentence: t("downloads.row.sharing"), status: t("downloads.row.status.sharing") };
 		case "completed":
 			return { figure: null, sentence: t("downloads.row.done"), status: t("downloads.row.status.done") };
 		case "error":

@@ -4,7 +4,7 @@ import { quietColumn } from "../utils/useHeroStage.ts";
 import { paintDrift } from "@/components/ui/dither/drift.ts";
 import useDitherCanvas from "@/components/ui/dither/useDitherCanvas.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { cn } from "@/utils/functions/helpers.ts";
+import { BYTES_PER_MB, cn } from "@/utils/functions/helpers.ts";
 import { mbpsValue } from "../utils/index.ts";
 
 import type { ThroughputSample } from "@/stores/transfersStore.ts";
@@ -114,7 +114,7 @@ export default function SpeedRiver({ samples, peakBps, downloadBps, stage, plotR
 								className="absolute left-0 -translate-y-full pb-1 text-[11.5px] leading-none text-foreground/75 tabular-nums"
 								style={{ top: plotTop(stage, stage.top) }}
 							>
-								{t("downloads.controls.mbps", { n: Number((scaleBps / (1024 * 1024)).toFixed(1)) })}
+								{t("downloads.controls.mbps", { n: Number((scaleBps / BYTES_PER_MB).toFixed(1)) })}
 							</span>
 						)}
 						{hover !== null && <RiverReadout share={hover} samples={samples} scaleBps={scaleBps} stage={stage} />}

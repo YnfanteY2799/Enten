@@ -6,7 +6,7 @@ import useScheduleNow from "../utils/useScheduleNow.ts";
 import SpeedTicker from "./SpeedTicker.tsx";
 import { EASE_OUT_STRONG, DURATION } from "../utils/motion.ts";
 import { m, useReducedMotion } from "motion/react";
-import { cn } from "@/utils/functions/helpers.ts";
+import { BYTES_PER_MB, cn } from "@/utils/functions/helpers.ts";
 import MotionLink from "./MotionLink.tsx";
 
 import type { Transfer, Mode } from "@/types/common.ts";
@@ -48,10 +48,8 @@ export default function TransferReadout(props: TransferReadoutProps): ReactNode 
 	// Constants
 	const active = transfers.filter((transfer) => transfer.state === "downloading");
 	const queued = transfers.some((transfer) => transfer.state === "queued");
-	const speed = effectiveSpeed(
-		active.reduce((sum, transfer) => sum + transfer.speed, 0),
-		schedule,
-	);
+	const bps = active.reduce((sum, transfer) => sum + transfer.bps, 0);
+	const speed = effectiveSpeed(bps, schedule) / BYTES_PER_MB;
 	const pct = active.length > 0 ? active.reduce((sum, transfer) => sum + transfer.pct, 0) / active.length : 0;
 	const r = 15;
 	const circ = 2 * Math.PI * r;

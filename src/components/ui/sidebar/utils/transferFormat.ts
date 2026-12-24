@@ -1,4 +1,4 @@
-import { formatDuration } from "@/utils/functions/helpers.ts";
+import { BYTES_PER_MB, formatDuration } from "@/utils/functions/helpers.ts";
 
 import type { Transfer } from "@/types/common.ts";
 
@@ -8,7 +8,7 @@ const SIZE_PART = /^([\d.]+)\s*(KB|MB|GB|TB)$/i;
 const PROGRESS_LABEL = new RegExp(`^${SIZE_TOKEN}\\s+of\\s+${SIZE_TOKEN}$`, "i");
 const TO_MB: Record<string, number> = { KB: 1 / 1024, MB: 1, GB: 1024, TB: 1024 * 1024 };
 
-type TransferTotals = { active: number; queued: number; paused: number; speed: number; pct: number };
+type TransferTotals = { active: number; queued: number; paused: number; bps: number; pct: number };
 type TransferTitleParts = { name: string; episode?: string };
 
 /** Split a title like "Frieren — S2E04" into the series name and episode tag. */
@@ -32,9 +32,9 @@ function parseProgressLabel(label: string): { doneMb?: number; totalMb?: number 
 
 /** Remaining size / speed, when both can be read from the transfer. */
 export function transferEta(transfer: Transfer): string | undefined {
-	if (transfer.state !== "downloading" || transfer.speed <= 0) return undefined;
+	if (transfer.state !== "downloading" || transfer.bps <= 0) return undefined;
 	const { doneMb, totalMb } = parseProgressLabel(transfer.label);
-	return doneMb === undefined || totalMb === undefined || totalMb <= doneMb ? undefined : formatDuration((totalMb - doneMb) / transfer.speed);
+	return doneMb === undefined || totalMb === undefined || totalMb <= doneMb ? undefined : formatDuration(((totalMb - doneMb) * BYTES_PER_MB) / transfer.bps);
 }
 
 export function transferStateLabel(state: Transfer["state"]): string {
@@ -50,17 +50,13 @@ export function transferStateLabel(state: Transfer["state"]): string {
 
 export function transferTotals(transfers: ReadonlyArray<Transfer>): TransferTotals {
 	const active = transfers.filter((transfer) => transfer.state === "downloading");
-	const speed = active.reduce((sum, transfer) => sum + transfer.speed, 0);
+	const bps = active.reduce((sum, transfer) => sum + transfer.bps, 0);
 	const pct = active.length > 0 ? active.reduce((sum, transfer) => sum + transfer.pct, 0) / active.length : 0;
 	return {
 		active: active.length,
 		queued: transfers.filter((transfer) => transfer.state === "queued").length,
 		paused: transfers.filter((transfer) => transfer.state === "paused").length,
-		speed,
+		bps,
 		pct,
 	};
-}
-
-export function formatSpeed(speed: number): string {
-	return `${speed.toFixed(1)} MB/s`;
 }

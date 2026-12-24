@@ -54,6 +54,25 @@ export function isTypingTarget(target: EventTarget | null): boolean {
 	return !(target instanceof HTMLElement) ? false : target.isContentEditable || target.tagName === "INPUT" || target.tagName === "TEXTAREA";
 }
 
+/** Speeds and limits count a megabyte as 1024 × 1024 bytes, and write it `MB`. */
+export const BYTES_PER_MB = 1024 * 1024;
+
+/**
+ * A speed as text, with the same units as the tray menu (`format_rate` in `desktop/mod.rs`).
+ *
+ * @example
+ * ```ts
+ * formatSpeed(2_516_582); // "2.4 MB/s"
+ * formatSpeed(348_160); // "340 KB/s"
+ * ```
+ */
+export function formatSpeed(bps: number): string {
+	if (!Number.isFinite(bps) || bps < 1) return "0 B/s";
+	if (bps < 1024) return `${Math.floor(bps)} B/s`;
+	const kb = Math.round(bps / 1024);
+	return kb < 1024 ? `${kb} KB/s` : `${(bps / BYTES_PER_MB).toFixed(1)} MB/s`;
+}
+
 /** Byte count in binary units (`1.4 GiB`), or a dash when it is unknown. */
 export function formatSizeBytes(bytes: number | null | undefined): string {
 	if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return "—";

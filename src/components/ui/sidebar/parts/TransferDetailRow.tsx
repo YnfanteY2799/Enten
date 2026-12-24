@@ -1,4 +1,5 @@
-import { formatSpeed, splitTransferTitle, transferEta, transferStateLabel } from "../utils/transferFormat.ts";
+import { formatSpeed } from "@/utils/functions/helpers.ts";
+import { splitTransferTitle, transferEta, transferStateLabel } from "../utils/transferFormat.ts";
 import FlyoutRow from "./FlyoutRow.tsx";
 
 import type { Transfer } from "@/types/common.ts";
@@ -20,7 +21,7 @@ export default function TransferDetailRow({ transfer, index }: TransferDetailRow
 	const eta = transferEta(transfer);
 	const downloading = transfer.state === "downloading";
 	const bits: Array<string> = [];
-	if (downloading) bits.push(`↓ ${formatSpeed(transfer.speed)}`);
+	if (downloading) bits.push(`↓ ${formatSpeed(transfer.bps)}`);
 	if (eta) bits.push(`ETA ${eta}`);
 	bits.push(transferStateLabel(transfer.state));
 

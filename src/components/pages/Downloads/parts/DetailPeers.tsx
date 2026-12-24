@@ -1,7 +1,6 @@
-import { formatSizeBytes } from "@/utils/functions/helpers.ts";
+import { formatSizeBytes, formatSpeed } from "@/utils/functions/helpers.ts";
 import { ArrowDownLeftIcon } from "@phosphor-icons/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { formatSpeedBps } from "../utils/index.ts";
 import DetailEmpty from "./DetailEmpty.tsx";
 
 import type { PeerRow } from "../utils/useTorrentDetails.ts";
@@ -12,9 +11,9 @@ type DetailPeersProps = { peers: ReadonlyArray<PeerRow> /** Connected right now,
 const HEAD = "px-2 pb-2 text-end font-medium";
 const NUMBER = "relative px-2 py-2.5 text-end whitespace-nowrap";
 
-/** A speed worth reading: under 1 KiB/s it is only the two programs keeping in touch. */
+/** A speed worth reading: under 1 KB/s it is only the two programs keeping in touch. */
 function speedText(bps: number): string {
-	return bps < 1024 ? "–" : formatSpeedBps(bps);
+	return bps < 1024 ? "–" : formatSpeed(bps);
 }
 
 /**

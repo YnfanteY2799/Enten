@@ -1,4 +1,5 @@
-import { formatSpeed, splitTransferTitle, transferStateLabel } from "../utils/transferFormat.ts";
+import { formatSpeed } from "@/utils/functions/helpers.ts";
+import { splitTransferTitle, transferStateLabel } from "../utils/transferFormat.ts";
 import FlyoutEmpty from "./FlyoutEmpty.tsx";
 import FlyoutRow from "./FlyoutRow.tsx";
 
@@ -29,7 +30,7 @@ export default function TransferGlance({ data }: TransferGlanceProps): ReactNode
 					<div className="flex items-baseline justify-between gap-2">
 						<span className="truncate text-[12.5px] font-medium">{splitTransferTitle(transfer.title).name}</span>
 						<span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
-							{transfer.state === "downloading" ? formatSpeed(transfer.speed) : transferStateLabel(transfer.state)}
+							{transfer.state === "downloading" ? formatSpeed(transfer.bps) : transferStateLabel(transfer.state)}
 						</span>
 					</div>
 					<div className="h-0.75 overflow-hidden rounded-full bg-foreground/10">

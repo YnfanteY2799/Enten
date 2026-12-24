@@ -1,7 +1,7 @@
 import { Content, Description, Dialog, Footer, Header, Title } from "@/components/ui/animated/overlay/dialog/index.tsx";
-import { canPause, canResume, formatSpeedBps, isHeld, liveState, progressOf } from "../utils/index.ts";
+import { canPause, canResume, isHeld, liveState, progressOf } from "../utils/index.ts";
 import { FolderOpenIcon, PauseIcon, PlayIcon } from "@phosphor-icons/react";
-import { cn, formatSizeBytes } from "@/utils/functions/helpers.ts";
+import { cn, formatSizeBytes, formatSpeed } from "@/utils/functions/helpers.ts";
 import Tabs from "@/components/ui/animated/layout/tabs/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import useTorrentDetails from "../utils/useTorrentDetails.ts";
@@ -114,8 +114,8 @@ function DetailProgress({
 				<Stat label={t("downloads.detail.progress")}>
 					{Math.floor(fraction * 100)}%<span className="font-normal text-muted-foreground"> · {formatSizeBytes(fraction < 1 ? done : total)}</span>
 				</Stat>
-				<Stat label={t("downloads.detail.down")}>{formatSpeedBps(stats?.downloadBps ?? 0)}</Stat>
-				<Stat label={t("downloads.detail.up")}>{formatSpeedBps(stats?.uploadBps ?? 0)}</Stat>
+				<Stat label={t("downloads.detail.down")}>{formatSpeed(stats?.downloadBps ?? 0)}</Stat>
+				<Stat label={t("downloads.detail.up")}>{formatSpeed(stats?.uploadBps ?? 0)}</Stat>
 				<Stat label={t("downloads.detail.peers")}>
 					{stats?.peers ?? 0} / {stats?.seeds ?? 0}
 				</Stat>

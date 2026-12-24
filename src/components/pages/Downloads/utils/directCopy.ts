@@ -1,5 +1,5 @@
-import { formatSizeBytes } from "@/utils/functions/helpers.ts";
-import { formatSpeedBps, isHeld } from "./index.ts";
+import { formatSizeBytes, formatSpeed } from "@/utils/functions/helpers.ts";
+import { isHeld } from "./index.ts";
 import { isWaitingForSpace } from "./queueOrder.ts";
 import { roughEta } from "./rowCopy.ts";
 
@@ -72,7 +72,7 @@ export function directCopy(input: DirectCopyInput): { sentence: string; facts: A
 			const eta = stats?.etaSecs ?? null;
 			return {
 				sentence,
-				facts: [share, formatSpeedBps(stats?.downloadBps ?? 0), ...(eta === null ? [] : [t("downloads.direct.row.left", { eta: roughEta(eta) })])],
+				facts: [share, formatSpeed(stats?.downloadBps ?? 0), ...(eta === null ? [] : [t("downloads.direct.row.left", { eta: roughEta(eta) })])],
 			};
 		}
 		case "error":

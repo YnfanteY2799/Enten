@@ -1,4 +1,5 @@
-import { formatSpeed, transferTotals } from "./transferFormat.ts";
+import { formatSpeed } from "@/utils/functions/helpers.ts";
+import { transferTotals } from "./transferFormat.ts";
 import { effectiveSpeed, type ScheduleNow } from "@/utils/functions/schedule.ts";
 
 import type { FlyoutSlot, SidebarData } from "@/types/nav.ts";
@@ -18,7 +19,7 @@ function transferSummary(transfers: ReadonlyArray<Transfer>, schedule: ScheduleN
 	if (totals.queued > 0) parts.push(`${String(totals.queued)} queued`);
 	if (totals.paused > 0) parts.push(`${String(totals.paused)} paused`);
 	if (parts.length === 0) return transfers.length === 0 ? "Nothing in the queue" : "Queue idle";
-	if (totals.active > 0) parts.push(formatSpeed(effectiveSpeed(totals.speed, schedule)));
+	if (totals.active > 0) parts.push(formatSpeed(effectiveSpeed(totals.bps, schedule)));
 	return parts.join(" · ");
 }
 

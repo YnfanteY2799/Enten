@@ -1,3 +1,5 @@
+import { BYTES_PER_MB } from "./helpers.ts";
+
 import type { ScheduleCell } from "@/types/common.ts";
 
 /** Speed cap while a "limited" cell is active, in MB/s. RC-12 hard-codes 2. */
@@ -52,8 +54,8 @@ export function scheduleWindow(cells: ReadonlyArray<ScheduleCell>, at: Date): Sc
 	return { cell, until: null };
 }
 
-/** The speed the queue really runs at once the schedule is applied. */
-export function effectiveSpeed(speed: number, now: ScheduleNow): number {
+/** The speed the queue really runs at, in bytes a second, once the schedule is applied. */
+export function effectiveSpeed(bps: number, now: ScheduleNow): number {
 	if (now.cell === 2) return 0;
-	return now.cell === 1 ? Math.min(speed, LIMITED_SPEED) : speed;
+	return now.cell === 1 ? Math.min(bps, LIMITED_SPEED * BYTES_PER_MB) : bps;
 }

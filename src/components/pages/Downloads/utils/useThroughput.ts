@@ -1,6 +1,6 @@
 import { QUIET_AFTER_MS, RIVER_WINDOW_MS } from "./river.ts";
 import { useTransfersStore, type ThroughputSample } from "@/stores/transfersStore.ts";
-import { isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { BYTES_PER_MB, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useEffect, useState } from "react";
 
 export type Throughput = {
@@ -20,11 +20,10 @@ function demoSamples(now: number): Array<ThroughputSample> {
 	const second = Math.floor(now / TICK_MS);
 	return Array.from({ length: 66 }, (_, index) => {
 		const s = second - 65 + index;
-		const mb = 1024 * 1024;
 		return {
 			at: s * TICK_MS,
-			downloadBps: (18 + 4 * Math.sin(s / 7) + 1.5 * Math.sin(s * 1.9)) * mb,
-			uploadBps: (0.9 + 0.2 * Math.sin(s / 5)) * mb,
+			downloadBps: (18 + 4 * Math.sin(s / 7) + 1.5 * Math.sin(s * 1.9)) * BYTES_PER_MB,
+			uploadBps: (0.9 + 0.2 * Math.sin(s / 5)) * BYTES_PER_MB,
 			peers: 310,
 		};
 	});

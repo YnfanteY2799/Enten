@@ -1,6 +1,6 @@
 import { directList, type DirectStats, type DirectTransfer } from "@/api/Direct/index.ts";
 import { torrentList, type Torrent, type TorrentEvent, type TorrentStats } from "@/api/Torrents/index.ts";
-import { isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { BYTES_PER_MB, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
 
@@ -21,8 +21,6 @@ type TransfersState = {
 	/** The last minute and a bit of totals, oldest first. Kept here so a page that opens late still has its past. */
 	throughput: ReadonlyArray<ThroughputSample>;
 };
-
-const BYTES_PER_MB = 1024 * 1024;
 
 export const useTransfersStore = create<TransfersState>(() => ({ torrents: [], stats: {}, direct: [], directStats: {}, throughput: [] }));
 
@@ -75,7 +73,7 @@ export function toTransfers(torrents: ReadonlyArray<Torrent>, stats: Record<numb
 			title: torrent.name,
 			label: state === "queued" ? "Queued" : sizeLabel(done, total),
 			pct: Math.round(Math.min(100, Math.max(0, pct))),
-			speed: state === "downloading" && live ? live.downloadBps / BYTES_PER_MB : 0,
+			bps: state === "downloading" && live ? live.downloadBps : 0,
 			state: state === "downloading" ? "downloading" : state === "paused" ? "paused" : "queued",
 		});
 	}
@@ -96,7 +94,7 @@ export function directTransfers(direct: ReadonlyArray<DirectTransfer>, stats: Re
 			// Torrents count from 1 too.
 			id: `direct-${id}`,
 			pct: total ? Math.round(Math.min(1, done / total) * 100) : 0,
-			speed: state === "downloading" && live ? live.downloadBps / BYTES_PER_MB : 0,
+			bps: state === "downloading" && live ? live.downloadBps : 0,
 			label: state === "queued" ? "Queued" : sizeLabel(done, total),
 		});
 	}
