@@ -20,7 +20,7 @@ CREATE TABLE source_kinds (
   domains_json  TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(domains_json)),   -- network allow-list (= manifest permissions.hosts)
   hosts_json    TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(hosts_json)),     -- resolver ids it hands links to
   package_sha256 TEXT,                                                         -- .enten hash (wasm only)
-  signer_fp     TEXT,                                                          -- pinned author key fingerprint; NULL = unsigned
+  signer_fp     TEXT,                                                          -- pinned author key fingerprint; NULL = unsigned. Built early (24 Dec 2026) as the column sources.signer_fp, migration 0013, holding the whole key as hex
   private       INTEGER NOT NULL DEFAULT 0                                     -- user's own, never exported in share links
 );
 
