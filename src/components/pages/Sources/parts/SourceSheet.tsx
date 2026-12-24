@@ -147,7 +147,7 @@ export default function SourceSheet(props: SourceSheetProps): ReactNode {
 								</div>
 							</div>
 						</Header>
-						<div className="flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-y-auto px-1 pb-3 pt-2">
+						<div className="flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-y-auto px-1 pt-2 pb-3">
 							<SourceSheetStatus source={source} busy={busy} health={health} onCheck={onTest} />
 
 							<SourceSheetTrySearch sourceId={source.id} disabled={locked} />
