@@ -2,6 +2,7 @@ import { Content, Description, Dialog, Footer, Header, Title } from "@/component
 import { sourcesMatchTitles, sourcesMoveTitles, type Source, type TitleMatch } from "@/api/Sources/index.ts";
 import Checkbox from "@/components/ui/animated/form/checkbox/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
+import Select from "@/components/ui/Select.tsx";
 import { cn, ipcMessage } from "@/utils/functions/helpers.ts";
 import { ArrowRightIcon } from "@phosphor-icons/react";
 import { showToast } from "@/stores/undoStore.ts";
@@ -252,22 +253,13 @@ function SourcePicker({ label, value, sources, onChange }: SourcePickerProps): R
 	return (
 		<label className="flex min-w-0 flex-1 basis-44 flex-col gap-1.5 text-[13px] font-medium text-foreground/80">
 			{label}
-			<select
-				value={value ?? ""}
-				onChange={(event): void => onChange(event.target.value)}
-				className="h-10 rounded-xl border border-border bg-transparent px-3 text-[14px] font-medium text-foreground"
-			>
-				{value === null && (
-					<option value="" disabled>
-						{t("sources.move.pick")}
-					</option>
-				)}
-				{sources.map((source) => (
-					<option key={source.id} value={source.id}>
-						{source.enabled ? source.name : t("sources.move.resting", { name: source.name })}
-					</option>
-				))}
-			</select>
+			<Select
+				size="md"
+				value={value}
+				onChange={onChange}
+				empty={{ label: t("sources.move.pick") }}
+				options={sources.map(({ id, name, enabled }) => ({ value: id, label: enabled ? name : t("sources.move.resting", { name }) }))}
+			/>
 		</label>
 	);
 }

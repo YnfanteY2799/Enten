@@ -3,6 +3,7 @@ import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { GearSixIcon, ListNumbersIcon, MagnifyingGlassIcon, ShareNetworkIcon } from "@phosphor-icons/react";
 import SectionTitle from "@/components/ui/SectionTitle.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
+import Select from "@/components/ui/Select.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { LANE_SLOTS } from "../utils/healthLane.ts";
 import Input from "@/components/ui/animated/form/input/index.tsx";
@@ -240,19 +241,9 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 						</p>
 					</div>
 					<div className="flex flex-wrap items-center gap-2">
-						<label className="flex h-10 items-center gap-2 rounded-full ps-3.5 pe-1 text-[14px] text-foreground/70 ring-1 ring-border">
+						<label className="flex items-center gap-2 text-[14px] text-foreground/70">
 							{t("sources.installed.sort")}
-							<select
-								value={sort}
-								onChange={(event): void => setSort(event.target.value as InstalledSort)}
-								className="h-8 rounded-full bg-transparent pe-2 text-[14px] font-medium text-foreground"
-							>
-								{SORTS.map((option) => (
-									<option key={option} value={option}>
-										{sortLabel(option)}
-									</option>
-								))}
-							</select>
+							<Select size="md" value={sort} onChange={setSort} options={SORTS.map((value) => ({ value, label: sortLabel(value) }))} />
 						</label>
 						<Button
 							type="button"

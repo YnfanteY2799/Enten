@@ -4,6 +4,7 @@ import { AUDIO_FILTERS, SUBS_FILTERS, type SearchFilters } from "@/api/Search/in
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn, sourceMonogram } from "@/utils/functions/helpers.ts";
+import Select from "@/components/ui/Select.tsx";
 import GetFromSwitch from "./GetFromSwitch.tsx";
 
 import type { Source } from "@/api/Sources/index.ts";
@@ -30,6 +31,8 @@ type SearchQuickFiltersProps = {
 const QUALITY: Record<Mode, ReadonlyArray<string>> = { anime: ["1080", "720", "2160"], manga: ["digital", "scan"] };
 
 const KINDS: ReadonlyArray<SearchKind> = ["all", "episodes", "batches"];
+
+const SORTS: ReadonlyArray<SearchSort> = ["seeders", "size", "date"];
 
 /** Manga calls the two kinds chapters and volumes. */
 export const KIND_LABEL: Record<Mode, Record<SearchKind, string>> = {
@@ -98,19 +101,14 @@ function LangSelect<T extends string>({ icon, label, any, value, options, option
 			)}
 		>
 			{icon}
-			<select
-				aria-label={label}
-				value={value ?? ""}
-				onChange={(event): void => onChange(options.find((option) => option === event.target.value) ?? null)}
-				className="field-sizing-content h-full cursor-pointer appearance-none bg-transparent pr-3 pl-0.5 outline-none"
-			>
-				<option value="">{any}</option>
-				{options.map((option) => (
-					<option key={option} value={option}>
-						{optionLabel(option)}
-					</option>
-				))}
-			</select>
+			<Select
+				value={value}
+				ariaLabel={label}
+				onChange={onChange}
+				empty={{ label: any, onPick: (): void => onChange(null) }}
+				options={options.map((option) => ({ value: option, label: optionLabel(option) }))}
+				className="field-sizing-content h-full appearance-none rounded-none border-0 bg-transparent pr-3 pl-0.5 text-inherit"
+			/>
 		</label>
 	);
 }
@@ -251,15 +249,12 @@ export default function SearchQuickFilters({
 				<Divider />
 				<label className="mr-1 flex items-center gap-2 text-[13px] text-muted-foreground">
 					{t("search.filters.sort")}
-					<select
+					<Select
 						value={sort}
-						onChange={(event): void => onSortChange(event.target.value as SearchSort)}
-						className="h-8 rounded-full border border-border/70 bg-card/75 px-3 text-[13px] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-					>
-						<option value="seeders">{t("search.filters.sort.seeders")}</option>
-						<option value="size">{t("search.filters.sort.size")}</option>
-						<option value="date">{t("search.filters.sort.date")}</option>
-					</select>
+						onChange={onSortChange}
+						className="bg-card/75"
+						options={SORTS.map((value) => ({ value, label: t(`search.filters.sort.${value}`) }))}
+					/>
 				</label>
 				<Divider />
 				<GetFromSwitch />

@@ -1,6 +1,5 @@
 import { netInterfaces, type NetInterface } from "@/api/Network/index.ts";
-import { FIELD_CLASS } from "@/utils/consts/classes.ts";
-import { cn } from "@/utils/functions/helpers.ts";
+import Select from "@/components/ui/Select.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import SettingRow from "./SettingRow.tsx";
@@ -62,20 +61,15 @@ export default function AdapterRow({ value, disabled = false, onChange }: Adapte
 
 	return (
 		<SettingRow title={t("settings.network.vpn.bind")} hint={t(WINDOWS ? "settings.network.vpn.bindHintWindows" : "settings.network.vpn.bindHint")}>
-			<select
+			<Select
+				value={value}
+				options={options}
 				disabled={disabled}
-				value={value ?? ""}
-				className={cn(FIELD_CLASS, "w-56 max-w-full")}
-				aria-label={t("settings.network.vpn.bind")}
-				onChange={(event): void => onChange(event.target.value === "" ? null : event.target.value)}
-			>
-				<option value="">{t("settings.network.vpn.bindAny")}</option>
-				{options.map((option) => (
-					<option key={option.value} value={option.value}>
-						{option.label}
-					</option>
-				))}
-			</select>
+				onChange={onChange}
+				className="w-56 max-w-full"
+				ariaLabel={t("settings.network.vpn.bind")}
+				empty={{ label: t("settings.network.vpn.bindAny"), onPick: (): void => onChange(null) }}
+			/>
 		</SettingRow>
 	);
 }
