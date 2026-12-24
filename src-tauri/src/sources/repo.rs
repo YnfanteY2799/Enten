@@ -409,6 +409,29 @@ pub async fn install_plugin_from_local(
     repo_path: &Path,
     plugin_id: &str,
 ) -> Result<(), IpcError> {
+    let (manifest, json) = read_local_plugin(repo_path, plugin_id)?;
+    persist::replace_source_manifest(db, &manifest, &json, Some(&path_url(repo_path))).await?;
+    Ok(())
+}
+
+/// F85 *Update all* of one source installed from a local folder; the same rule as
+/// [`update_from_remote`].
+pub async fn update_from_local(
+    db: &Db,
+    repo_path: &Path,
+    plugin_id: &str,
+) -> Result<bool, IpcError> {
+    let (installed, _) = persist::load_manifest(db, plugin_id).await?;
+    let (manifest, json) = read_local_plugin(repo_path, plugin_id)?;
+    if !reaches_no_further(&installed, &manifest) {
+        return Ok(false);
+    }
+    persist::replace_source_manifest(db, &manifest, &json, Some(&path_url(repo_path))).await?;
+    Ok(true)
+}
+
+/// A plugin's manifest as the folder holds it now (its index is read again, not the stored one).
+fn read_local_plugin(repo_path: &Path, plugin_id: &str) -> Result<(Manifest, String), IpcError> {
     let index_path = index_path_in(repo_path)?;
     let (index, _) = load_index_file(&index_path)?;
     let plugin = index
@@ -419,7 +442,7 @@ pub async fn install_plugin_from_local(
     let manifest_path = manifest_path_in(repo_path, &plugin.manifest)?;
     let bytes = std::fs::read(&manifest_path).map_err(io)?;
     // ponytail: local folders are for writing plugins — skip stale index sha256.
-    install_plugin_bytes(db, &path_url(repo_path), plugin, bytes, false).await
+    read_plugin_bytes(plugin, bytes, false)
 }
 
 pub async fn install_plugin_from_remote(
@@ -444,16 +467,19 @@ pub async fn update_from_remote(
 ) -> Result<bool, IpcError> {
     let (installed, _) = persist::load_manifest(db, plugin_id).await?;
     let (manifest, json) = fetch_remote_plugin(http, db, repo_url, plugin_id).await?;
-    let known = installed.allow_hosts();
-    let new_host = manifest
-        .allow_hosts()
-        .iter()
-        .any(|host| !known.contains(host));
-    if new_host || manifest.type_ != installed.type_ || manifest.id != installed.id {
+    if !reaches_no_further(&installed, &manifest) {
         return Ok(false);
     }
     persist::replace_source_manifest(db, &manifest, &json, Some(repo_url)).await?;
     Ok(true)
+}
+
+/// Whether `next` may replace `installed` without the user looking: the same id and way of
+/// running, and no host the installed version could not reach.
+fn reaches_no_further(installed: &Manifest, next: &Manifest) -> bool {
+    let known = installed.allow_hosts();
+    let new_host = next.allow_hosts().iter().any(|host| !known.contains(host));
+    !new_host && next.type_ == installed.type_ && next.id == installed.id
 }
 
 /// A plugin's manifest from a remote repository, checked against the stored index's sha256.

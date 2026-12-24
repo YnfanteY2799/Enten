@@ -668,6 +668,20 @@ pub async fn sources_available(
     engine.list_available(&db, mode, hide18).await
 }
 
+/// F85 *Update all*: the pending updates of `mode`, by the auto-update rule.
+#[tauri::command]
+pub async fn sources_update_all(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    store: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<crate::sources::UpdateAllResult, IpcError> {
+    lock.require_unlocked()?;
+    let hide18 = store.get().await?.hide18();
+    engine.update_all(&db, mode, hide18).await
+}
+
 #[tauri::command]
 pub async fn sources_install(
     db: State<'_, Db>,

@@ -16,7 +16,7 @@ pub use types::{
     AvailablePlugin, ExportedSources, Health, ImportApplyResult, ImportRead, Repo, RepoPreview,
     SearchFilters, SearchHandle, SearchHit, SearchUse, Source, SourceCheckResult,
     SourceHealthSnapshot, SourceMode, SourcePrefs, SourceType, TestResult, TrySearchItem,
-    TrySearchResult,
+    TrySearchResult, UpdateAllResult,
 };
 
 use std::collections::HashMap;
@@ -1085,37 +1085,88 @@ impl SourceEngine {
     /// from it. An update that may reach a new host is left for the user in Available. Returns how
     /// many sources were updated.
     async fn apply_updates(&self, db: &Db, repo_url: &str) -> usize {
-        let index = persist::get_repo_pin(db, repo_url)
+        let Ok(repo) = persist::get_repo(db, repo_url).await else {
+            return 0;
+        };
+        let Ok(installed) = persist::list_sources(db, None).await else {
+            return 0;
+        };
+        let mut done = UpdateAllResult::default();
+        self.update_from_repo(db, &repo, &installed, |_| true, &mut done)
+            .await;
+        done.updated as usize
+    }
+
+    /// F85 *Update all*: every source of `mode` whose repository's stored index lists another
+    /// version, by the same rule as auto-update (one that reaches further waits in Available).
+    /// 18+ sources the user hides are left alone, as Available does not show them.
+    pub async fn update_all(
+        &self,
+        db: &Db,
+        mode: Mode,
+        hide18: bool,
+    ) -> Result<UpdateAllResult, IpcError> {
+        let installed = persist::list_sources(db, Some(mode)).await?;
+        let mut done = UpdateAllResult::default();
+        for repo in persist::list_repos(db).await? {
+            self.update_from_repo(
+                db,
+                &repo,
+                &installed,
+                |plugin| !(hide18 && plugin.nsfw),
+                &mut done,
+            )
+            .await;
+        }
+        Ok(done)
+    }
+
+    /// Updates the sources of `installed` that came from `repo` and whose version its stored index
+    /// does not match, adding each outcome to `done`.
+    async fn update_from_repo(
+        &self,
+        db: &Db,
+        repo: &Repo,
+        installed: &[Source],
+        keep: impl Fn(&repo::RepoPlugin) -> bool,
+        done: &mut UpdateAllResult,
+    ) {
+        let Some(index) = persist::get_repo_pin(db, &repo.url)
             .await
             .ok()
             .and_then(|pin| pin.index_json)
             .and_then(|json| repo::parse_index_text(&json).ok())
-            .map(|(index, _)| index);
-        let (Some(index), Ok(installed)) = (index, persist::list_sources(db, None).await) else {
-            return 0;
+            .map(|(index, _)| index)
+        else {
+            return;
         };
-        let mut updated = 0;
         for source in installed
             .iter()
-            .filter(|s| s.repo_url.as_deref() == Some(repo_url))
+            .filter(|s| s.repo_url.as_deref() == Some(repo.url.as_str()))
         {
             let Some(plugin) = index.plugins.iter().find(|p| p.id == source.id) else {
                 continue;
             };
-            if source.version.as_deref() == Some(plugin.version.as_str()) {
+            if source.version.as_deref() == Some(plugin.version.as_str()) || !keep(plugin) {
                 continue;
             }
-            match repo::update_from_remote(&self.http, db, repo_url, &source.id).await {
-                Ok(true) => updated += 1,
+            let outcome = if repo.local {
+                repo::update_from_local(db, &PathBuf::from(&repo.url), &source.id).await
+            } else {
+                repo::update_from_remote(&self.http, db, &repo.url, &source.id).await
+            };
+            match outcome {
+                Ok(true) => done.updated += 1,
                 Ok(false) => {
                     tracing::info!(source = %source.id, "an update that reaches further waits for the user");
+                    done.waiting_for_approval.push(source.id.clone());
                 }
                 Err(e) => {
                     tracing::warn!(source = %source.id, error = %e.message, "updating a source failed");
+                    done.failed.push(source.id.clone());
                 }
             }
         }
-        updated
     }
 }
 
@@ -1631,6 +1682,55 @@ mod tests {
         );
         engine.refresh_repos(&db, None, true).await.unwrap();
         assert_eq!(version(&engine, &db, "remote.a").await, "1.1.0");
+    }
+
+    #[tokio::test]
+    async fn update_all_applies_the_mode_s_updates_and_says_which_wait_or_failed() {
+        let (db, _dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        let repo_url = "https://repo.example/index.min.json";
+        let demo: &[&str] = &["demo.example"];
+        let wider: &[&str] = &["demo.example", "extra.example"];
+        let ids = ["remote.a", "remote.b", "remote.c"];
+        publish(&engine, &ids.map(|id| (id, "1.0.0", demo)));
+        engine.add_remote_repo(&db, repo_url, true).await.unwrap();
+        for id in ids {
+            repo::install_plugin_from_remote(engine.http(), &db, repo_url, id)
+                .await
+                .unwrap();
+        }
+        engine.set_enabled(&db, "remote.a", false).await.unwrap();
+
+        // The index now lists new versions (auto-update off): one as before, one that reaches a
+        // new host, one whose manifest no longer matches the index.
+        publish(
+            &engine,
+            &[
+                ("remote.a", "1.1.0", demo),
+                ("remote.b", "1.1.0", wider),
+                ("remote.c", "1.1.0", demo),
+            ],
+        );
+        engine.refresh_repos(&db, None, false).await.unwrap();
+        engine
+            .http()
+            .set_fixture("https://repo.example/plugins/remote.c.json", b"{}".to_vec());
+
+        let manga = engine.update_all(&db, Mode::Manga, false).await.unwrap();
+        assert_eq!(manga, UpdateAllResult::default());
+
+        let anime = engine.update_all(&db, Mode::Anime, false).await.unwrap();
+        assert_eq!(anime.updated, 1);
+        assert_eq!(anime.waiting_for_approval, vec!["remote.b".to_string()]);
+        assert_eq!(anime.failed, vec!["remote.c".to_string()]);
+        assert_eq!(version(&engine, &db, "remote.a").await, "1.1.0");
+        assert!(!engine.get_source(&db, "remote.a").await.unwrap().enabled);
+        assert_eq!(version(&engine, &db, "remote.b").await, "1.0.0");
+        assert_eq!(version(&engine, &db, "remote.c").await, "1.0.0");
+
+        // Nothing is pending twice.
+        let again = engine.update_all(&db, Mode::Anime, false).await.unwrap();
+        assert_eq!(again.updated, 0);
     }
 
     #[tokio::test]

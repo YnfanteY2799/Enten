@@ -1,4 +1,4 @@
-import { sourcesAvailableOptions, sourcesInstall, type AvailablePlugin } from "@/api/Sources/index.ts";
+import { hasNewerVersion, sourcesAvailableOptions, sourcesInstall, type AvailablePlugin } from "@/api/Sources/index.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import Input from "@/components/ui/animated/form/input/index.tsx";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
@@ -47,18 +47,9 @@ export default function AvailableTab({ repoCount, onAddRepository, onInstalled }
 				plugin.lang.toLowerCase().includes(q),
 		);
 	}, [plugins, query]);
-	const updates = useMemo(
-		() =>
-			filtered.filter(
-				(plugin) => plugin.installed && plugin.installedVersion !== null && plugin.installedVersion !== undefined && plugin.installedVersion !== plugin.version,
-			),
-		[filtered],
-	);
+	const updates = useMemo(() => filtered.filter(hasNewerVersion), [filtered]);
 	const fresh = useMemo(() => filtered.filter((plugin) => !plugin.installed), [filtered]);
-	const yours = useMemo(
-		() => filtered.filter((plugin) => plugin.installed && (plugin.installedVersion === plugin.version || !plugin.installedVersion)),
-		[filtered],
-	);
+	const yours = useMemo(() => filtered.filter((plugin) => plugin.installed && !hasNewerVersion(plugin)), [filtered]);
 
 	// Functions
 	async function install(plugin: AvailablePlugin): Promise<void> {
@@ -152,7 +143,9 @@ function PluginGroup({ title, plugins, busyId, action, onAction }: PluginGroupPr
 							</div>
 							<p className="mt-1 truncate text-[12.5px] text-muted-foreground">
 								{plugin.repoName} · v{plugin.version}
-								{plugin.installedVersion && plugin.installedVersion !== plugin.version ? ` · had v${plugin.installedVersion}` : ""}
+								{plugin.installedVersion && plugin.installedVersion !== plugin.version
+									? ` · ${t("sources.available.had", { version: plugin.installedVersion })}`
+									: ""}
 								{plugin.lang ? ` · ${plugin.lang}` : ""}
 							</p>
 							{plugin.deprecated && <p className="mt-1 text-[12px] text-amber-700 dark:text-amber-400">{plugin.deprecated}</p>}

@@ -256,6 +256,24 @@ export function sourcesInstall(repoUrl: string, id: string): Promise<Source> {
 	return invoke<Source>("sources_install", { repoUrl, id });
 }
 
+/** F85 *Update all*: what came of the mode's pending updates; the ids are the sources left as they were. */
+export type UpdateAllResult = {
+	updated: number;
+	/** The new version may reach a site the installed one could not: it waits in Available. */
+	waitingForApproval: Array<string>;
+	/** Not fetched, or the manifest did not match its repository's index. */
+	failed: Array<string>;
+};
+
+export function sourcesUpdateAll(mode: Mode): Promise<UpdateAllResult> {
+	return invoke<UpdateAllResult>("sources_update_all", { mode });
+}
+
+/** An installed source whose repository lists another version: Available's *Updates*. */
+export function hasNewerVersion(plugin: AvailablePlugin): boolean {
+	return plugin.installed && !!plugin.installedVersion && plugin.installedVersion !== plugin.version;
+}
+
 export function sourcesRemove(id: string): Promise<{ ok: true }> {
 	return invoke<{ ok: true }>("sources_remove", { id });
 }

@@ -4,6 +4,7 @@ import InstalledList from "./InstalledList.tsx";
 import EmptyState from "./EmptyState.tsx";
 import AvailableTab from "./AvailableTab.tsx";
 import ReposTab from "./ReposTab.tsx";
+import UpdatesStrip from "./UpdatesStrip.tsx";
 
 import type { Mode } from "@/types/common.ts";
 import type { Source, Repo, SourceHealthSnapshot } from "@/api/Sources/index.ts";
@@ -103,6 +104,16 @@ export default function SourcesTabs(props: SourcesTabsProps): ReactNode {
 				</Tabs.Trigger>
 			</Tabs.List>
 			<Tabs.Content value="installed">
+				{installedCount > 0 && (
+					<UpdatesStrip
+						mode={mode}
+						className="mt-3"
+						repoCount={repoCount}
+						sources={sources}
+						onSeeThem={(): void => onTabChange("available")}
+						onOpenAvailable={(): void => onTabChange("available")}
+					/>
+				)}
 				{installedCount === 0 ? (
 					<EmptyState mode={mode} onAddRepository={onAddRepository} onPasteFeed={onPasteFeed} />
 				) : (
@@ -125,6 +136,7 @@ export default function SourcesTabs(props: SourcesTabsProps): ReactNode {
 				)}
 			</Tabs.Content>
 			<Tabs.Content value="available">
+				<UpdatesStrip mode={mode} className="mt-3 mb-2" repoCount={repoCount} sources={sources} onOpenAvailable={(): void => onTabChange("available")} />
 				<AvailableTab repoCount={repoCount} onAddRepository={onAddRepository} onInstalled={onSourcesChanged} />
 			</Tabs.Content>
 			<Tabs.Content value="repos">

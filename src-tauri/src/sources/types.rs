@@ -396,6 +396,17 @@ pub struct ImportApplyResult {
     pub skipped: u32,
 }
 
+/// F85 *Update all* (`sources_update_all`): ids of the sources left as they were, by reason.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateAllResult {
+    pub updated: u32,
+    /// The new version may reach a host the installed one could not, or runs another way.
+    pub waiting_for_approval: Vec<String>,
+    /// The repository could not be reached or sent a manifest that does not check out.
+    pub failed: Vec<String>,
+}
+
 /// One catalogue row for the Available tab (F85).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
