@@ -11,6 +11,7 @@ use serde_json_path::JsonPath;
 use super::http::SourceHttp;
 use super::manifest::Manifest;
 use super::types::{RawRelease, SourceType};
+use crate::engine::magnet::infohash_from_magnet;
 use crate::error::IpcError;
 
 pub async fn search(
@@ -384,7 +385,7 @@ fn item_to_release(manifest: &Manifest, cur: &HashMap<String, String>) -> Option
     if infohash.is_none()
         && let Some(m) = &magnet
     {
-        infohash = infohash_from_magnet(m);
+        infohash = infohash_from_magnet(m).ok();
     }
     if magnet.is_none()
         && let Some(h) = &infohash
@@ -532,7 +533,7 @@ fn json_item_to_release(
     if infohash.is_none()
         && let Some(m) = &magnet
     {
-        infohash = infohash_from_magnet(m);
+        infohash = infohash_from_magnet(m).ok();
     }
     if magnet.is_none()
         && let Some(h) = &infohash
@@ -674,7 +675,7 @@ fn html_item_to_release(
     if infohash.is_none()
         && let Some(m) = &magnet
     {
-        infohash = infohash_from_magnet(m);
+        infohash = infohash_from_magnet(m).ok();
     }
     if magnet.is_none()
         && let Some(h) = &infohash
@@ -760,19 +761,6 @@ fn apply_transform(name: &str, s: &str, base: Option<&str>) -> String {
     }
 }
 
-pub fn infohash_from_magnet(magnet: &str) -> Option<String> {
-    let lower = magnet.to_ascii_lowercase();
-    let idx = lower.find("btih:")?;
-    let rest = &magnet[idx + 5..];
-    let end = rest.find(['&', '#']).unwrap_or(rest.len());
-    let hash = rest[..end].trim().to_ascii_lowercase();
-    if hash.len() == 40 || hash.len() == 64 {
-        Some(hash)
-    } else {
-        None
-    }
-}
-
 pub fn parse_bool(s: &str) -> bool {
     matches!(
         s.trim().to_ascii_lowercase().as_str(),
@@ -846,6 +834,19 @@ mod tests {
             format!("magnet:?xt=urn:btih:{HASH}&dn=x")
         );
         assert_eq!(rel.infohash.as_deref(), Some(HASH));
+    }
+
+    /// The same torrent has to get the same infohash from every source, or its rows are not merged.
+    #[test]
+    fn a_base32_magnet_gives_the_hex_infohash() {
+        let rel = feed(
+            "rss",
+            "<title>A</title><link>magnet:?xt=urn:btih:Z7QRDHYSJCA4U4HXGBXTFYUSDFGIRQMV</link>",
+        );
+        assert_eq!(
+            rel.infohash.as_deref(),
+            Some("cfe1119f124881ca70f7306f32e292194c88c195")
+        );
     }
 
     #[test]

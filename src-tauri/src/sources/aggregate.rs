@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
-use super::adapters::infohash_from_magnet;
 use super::types::{RawRelease, SearchFilters, SearchHit, SourcePrefs};
+use crate::engine::magnet::infohash_from_magnet;
 use crate::parse::Languages;
 use crate::settings::Mode;
 
@@ -88,7 +88,7 @@ pub fn fold_into(
         let hash = r
             .infohash
             .clone()
-            .or_else(|| r.magnet.as_deref().and_then(infohash_from_magnet))
+            .or_else(|| infohash_from_magnet(r.magnet.as_deref()?).ok())
             .map(|h| h.to_ascii_lowercase());
 
         let hit = SearchHit {

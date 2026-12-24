@@ -12,7 +12,7 @@ mod disk;
 mod guard;
 mod intake;
 mod live;
-mod magnet;
+pub(crate) mod magnet;
 #[cfg(test)]
 mod mock;
 mod net;

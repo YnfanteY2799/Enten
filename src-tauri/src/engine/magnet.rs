@@ -8,8 +8,8 @@ use crate::error::IpcError;
 /// v2, and `Id20`/`Id32::as_string` give the canonical lower-case hex we store.
 /// Reusing it is the whole validator — no hand-rolled base32 decode.
 pub fn infohash_from_magnet(magnet: &str) -> Result<String, IpcError> {
-    let parsed =
-        Magnet::parse(magnet).map_err(|e| IpcError::new("invalid_magnet", e.to_string()))?;
+    let parsed = Magnet::parse(&only_hashes(magnet))
+        .map_err(|e| IpcError::new("invalid_magnet", e.to_string()))?;
     if let Some(id) = parsed.as_id20() {
         return Ok(id.as_string());
     }
@@ -20,6 +20,17 @@ pub fn infohash_from_magnet(magnet: &str) -> Result<String, IpcError> {
         "invalid_magnet",
         "magnet has neither a v1 (btih) nor v2 (btmh) infohash",
     ))
+}
+
+/// The magnet with only its `xt` parts. Search reads the magnets of whole result pages through here, and the
+/// parser writes out every file number of a `so=0-99999999999`, which would take all memory.
+fn only_hashes(magnet: &str) -> String {
+    let Some((head, query)) = magnet.split_once('?') else {
+        return magnet.to_string();
+    };
+    let query = query.split('#').next().unwrap_or_default();
+    let hashes: Vec<&str> = query.split('&').filter(|p| p.starts_with("xt=")).collect();
+    format!("{head}?{}", hashes.join("&"))
 }
 
 /// Rejects anything that is not a usable BitTorrent magnet before an add.
@@ -58,6 +69,13 @@ mod tests {
             infohash_from_magnet(m).unwrap(),
             "caf1e1c30e81cb361b9ee167c4aa64228a7fa4fa9f6105232b28ad099f3a302e"
         );
+    }
+
+    #[test]
+    fn a_huge_file_range_is_not_written_out() {
+        let hash = "abcdef0123456789abcdef0123456789abcdef01";
+        let m = format!("magnet:?so=0-{}&xt=urn:btih:{hash}#top", usize::MAX);
+        assert_eq!(infohash_from_magnet(&m).unwrap(), hash);
     }
 
     #[test]
