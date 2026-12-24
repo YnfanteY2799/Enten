@@ -3,6 +3,7 @@ mod aggregate;
 mod health;
 mod http;
 pub mod manifest;
+mod package;
 mod persist;
 pub mod repo;
 mod request;
@@ -13,6 +14,7 @@ pub mod torrent_file;
 mod types;
 mod watch;
 
+pub use package::{InstallEntry, InstallKind, InstallPreview};
 pub use titles::{MoveTitlesResult, TitleMatch};
 pub use types::{
     AvailablePlugin, ExportedSources, Health, ImportApplyResult, ImportRead, PendingUpdate, Repo,
@@ -270,6 +272,22 @@ impl SourceEngine {
     /// F85 Look-before-you-trust (read-only).
     pub async fn preview_remote_repo(&self, db: &Db, url: &str) -> Result<RepoPreview, IpcError> {
         repo::preview_remote_url(&self.http, db, url).await
+    }
+
+    /// Install from a file (§4a): what the file holds. Installs nothing, contacts nothing.
+    pub async fn read_file(&self, db: &Db, path: &str) -> Result<InstallPreview, IpcError> {
+        package::read_file(db, path).await
+    }
+
+    /// Install from a file (§4a): Tier 1 only; reads the file again rather than trusting the preview.
+    pub async fn install_package(
+        &self,
+        db: &Db,
+        path: &str,
+        pick: Option<Vec<String>>,
+        accept_unsigned: bool,
+    ) -> Result<Vec<Source>, IpcError> {
+        package::install(self, db, path, pick, accept_unsigned).await
     }
 
     /// F88 export (no secrets).

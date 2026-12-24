@@ -15,6 +15,8 @@ export type LocalPlugin = {
 	/** `null` until something is picked or typed. */
 	path: string | null;
 	error: string | null;
+	/** §4a: a picked file goes to the install sheet, which reads it first. */
+	looksInside: boolean;
 	/** Back to an empty form. */
 	reset: () => void;
 	/** Drop the path and error, keep the pick. */
@@ -63,7 +65,7 @@ async function installLocal(pick: LocalPick, path: string, mode: Mode): Promise<
  * const local = useLocalPlugin(feedMode, close);
  * ```
  */
-export default function useLocalPlugin(mode: Mode, onInstalled: () => void): LocalPlugin {
+export default function useLocalPlugin(mode: Mode, onInstalled: () => void, onLookInside?: (path: string) => void): LocalPlugin {
 	// State
 	const [busy, setBusy] = useState<boolean>(false);
 	const [error, setError] = useState<string | null>(null);
@@ -105,7 +107,7 @@ export default function useLocalPlugin(mode: Mode, onInstalled: () => void): Loc
 		try {
 			const selected =
 				pick === "manifest"
-					? await open({ multiple: false, filters: [{ name: "Plugin manifest", extensions: ["json"] }] })
+					? await open({ multiple: false, filters: [{ name: "Source file", extensions: onLookInside ? ["enten", "json"] : ["json"] }] })
 					: await open({ directory: true, multiple: false });
 			if (selected) setPath(selected);
 		} catch (cause) {
@@ -116,6 +118,11 @@ export default function useLocalPlugin(mode: Mode, onInstalled: () => void): Loc
 	async function install(): Promise<void> {
 		if (!path) {
 			setError(t("sources.add.localNeedPick"));
+			return;
+		}
+		if (pick === "manifest" && onLookInside) {
+			onLookInside(path);
+			reset();
 			return;
 		}
 		setBusy(true);
@@ -144,5 +151,5 @@ export default function useLocalPlugin(mode: Mode, onInstalled: () => void): Loc
 		}
 	}
 
-	return { pick, busy, path, error, reset, clear, browse, install, changePath, selectPick };
+	return { pick, busy, path, error, looksInside: onLookInside !== undefined && pick === "manifest", reset, clear, browse, install, changePath, selectPick };
 }

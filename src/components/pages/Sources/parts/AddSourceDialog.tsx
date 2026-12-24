@@ -24,6 +24,8 @@ type AddSourceDialogProps = {
 	mode: Mode;
 	onOpenChange: (open: boolean) => void;
 	onAdded: () => void;
+	/** §4a: *From a file…* hands the picked file to the install sheet instead of installing it here. */
+	onLookInside?: (path: string) => void;
 };
 
 /**
@@ -36,7 +38,7 @@ type AddSourceDialogProps = {
  * <AddSourceDialog open={addOpen} mode={mode} onOpenChange={setAddOpen} onAdded={invalidate} />
  * ```
  */
-export default function AddSourceDialog({ open: dialogOpen, mode, onOpenChange, onAdded }: AddSourceDialogProps): ReactNode {
+export default function AddSourceDialog({ open: dialogOpen, mode, onOpenChange, onAdded, onLookInside }: AddSourceDialogProps): ReactNode {
 	// Refs
 	const heldPanelHeightRef = useRef<number>(0);
 
@@ -50,7 +52,16 @@ export default function AddSourceDialog({ open: dialogOpen, mode, onOpenChange, 
 	const t = useT();
 	const reduceMotion = useReducedMotion() === true;
 	const feed = useFeedForm({ type: kind === "torznab" ? "torznab" : "rss", mode: feedMode, name: displayName, apiKey, onAdded: finish });
-	const local = useLocalPlugin(feedMode, finish);
+	const local = useLocalPlugin(
+		feedMode,
+		finish,
+		onLookInside
+			? (path: string): void => {
+					handleOpenChange(false);
+					onLookInside(path);
+				}
+			: undefined,
+	);
 
 	// Constants
 	const error = kind === "local" ? local.error : feed.error;

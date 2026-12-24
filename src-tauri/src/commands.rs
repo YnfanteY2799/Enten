@@ -713,6 +713,34 @@ pub async fn sources_move_titles(
     engine.move_titles(&db, mode, &from, &to, &series_ids).await
 }
 
+/// §4a: what a picked or dropped file holds (a manifest, a `.enten`, a shared list or a repository index). Installs nothing.
+#[tauri::command]
+pub async fn sources_read_file(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
+    path: String,
+) -> Result<crate::sources::InstallPreview, IpcError> {
+    lock.require_unlocked()?;
+    engine.read_file(&db, &path).await
+}
+
+/// §4a: installs the picked sources of that file. Tier 1 only; unsigned needs `acceptUnsigned`.
+#[tauri::command]
+pub async fn sources_install_package(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
+    path: String,
+    pick: Option<Vec<String>>,
+    accept_unsigned: Option<bool>,
+) -> Result<Vec<Source>, IpcError> {
+    lock.require_unlocked()?;
+    engine
+        .install_package(&db, &path, pick, accept_unsigned.unwrap_or(false))
+        .await
+}
+
 /// F85: the installed sources whose repository's stored index lists another version, per mode.
 #[tauri::command]
 pub async fn repos_check_updates(

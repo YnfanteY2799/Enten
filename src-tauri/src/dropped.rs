@@ -13,8 +13,11 @@ use crate::error::IpcError;
 pub const FOLDER: &str = "dropped";
 
 /// What may be dropped, and how big it can be. A `.torrent` is small; a backup holds a whole library.
-const KINDS: [(&str, usize); 4] = [
+const KINDS: [(&str, usize); 6] = [
     ("torrent", 16 << 20),
+    // Sources page §4a: a manifest, a shared list or a repository index, and a `.enten` package.
+    ("json", 4 << 20),
+    ("enten", 20 << 20),
     ("enten-backup", 1 << 30),
     ("tachibk", 1 << 30),
     ("zip", 1 << 30),
@@ -29,7 +32,7 @@ pub fn save(folder: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, IpcError
     else {
         return Err(IpcError::new(
             "drop_kind",
-            "Only .torrent files and Enten or Mihon backups can be dropped here.",
+            "Only .torrent files, Enten or Mihon backups and source files can be dropped here.",
         ));
     };
     if bytes.is_empty() || bytes.len() > max {

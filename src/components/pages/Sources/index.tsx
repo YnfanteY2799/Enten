@@ -10,7 +10,7 @@ import useSourceChecks from "./utils/useSourceChecks.ts";
 import useSearchAsks from "./utils/useSearchAsks.ts";
 import { useQuery } from "@tanstack/react-query";
 import { showToast, useHiddenKeys } from "@/stores/undoStore.ts";
-import { AnimatePresence, useReducedMotion } from "motion/react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import AddSourceDialog from "./parts/AddSourceDialog.tsx";
@@ -19,6 +19,9 @@ import SourcesHero from "./parts/SourcesHero.tsx";
 import SourcesTabs from "./parts/SourcesTabs.tsx";
 import SourceSheet from "./parts/SourceSheet.tsx";
 import MoveTitlesDialog from "./parts/MoveTitlesDialog.tsx";
+import InstallFileDialog from "./parts/InstallFileDialog.tsx";
+import useFileDrop from "@/utils/hooks/useFileDrop.ts";
+import { dropMessage } from "@/utils/functions/helpers.ts";
 import SourcesSettingsSheet from "./parts/SourcesSettingsSheet.tsx";
 import StartGuide from "./parts/StartGuide.tsx";
 
@@ -46,6 +49,8 @@ export default function SourcesPage(): ReactNode {
 	const [hintsHidden, setHintsHidden] = useState<boolean>(false);
 	const [addOpen, setAddOpen] = useState<boolean>(false);
 	const [sheetId, setSheetId] = useState<string | null>(null);
+	/** §4a: the picked or dropped file the install sheet is reading. */
+	const [installPath, setInstallPath] = useState<string | null>(null);
 
 	// Hooks
 	const t = useT();
@@ -58,6 +63,16 @@ export default function SourcesPage(): ReactNode {
 	const { data: allRepos = NO_REPOS } = useQuery(reposListOptions());
 	const hidden = useHiddenKeys();
 	useAmbientFocus(null, "calm");
+
+	// §4a: a source file dropped anywhere on the page opens the install sheet. Dialogs of their own drop targets win.
+	const dragging = useFileDrop({
+		extensions: ["enten", "json"],
+		onDrop: setInstallPath,
+		onError: (cause): void => {
+			showToast({ key: "sources-drop", tone: "error", text: dropMessage(cause, t("sources.file.dropKind"), t("sources.file.readError")) });
+		},
+		enabled: installPath === null,
+	});
 
 	// Memoized Constants — removed ones wait for their undo toast out of sight.
 	const sources = useMemo(() => allSources.filter((source) => !hidden.has(`source-${source.id}`)), [allSources, hidden]);
@@ -214,6 +229,7 @@ export default function SourcesPage(): ReactNode {
 					refreshSources();
 					refreshRepos();
 				}}
+				onLookInside={setInstallPath}
 			/>
 			<SourceSheet
 				key={sheetSource?.id ?? "closed"}
@@ -248,6 +264,33 @@ export default function SourcesPage(): ReactNode {
 				}}
 				onMoved={refreshSources}
 			/>
+			<InstallFileDialog
+				key={installPath ?? "closed"}
+				path={installPath}
+				mode={mode}
+				onOpenChange={(open: boolean): void => {
+					if (!open) setInstallPath(null);
+				}}
+				onInstalled={(): void => {
+					refreshSources();
+					refreshRepos();
+				}}
+			/>
+			<AnimatePresence>
+				{dragging && (
+					<m.div
+						key="drop"
+						aria-hidden
+						initial={{ opacity: 0 }}
+						animate={{ opacity: 1 }}
+						exit={{ opacity: 0 }}
+						transition={{ duration: reduceMotion ? 0 : 0.15 }}
+						className="pointer-events-none fixed inset-3 z-50 grid place-items-center rounded-[28px] border-2 border-dashed border-primary bg-primary/[0.06]"
+					>
+						<span className="rounded-full bg-card px-5 py-2.5 font-heading text-[18px] font-bold text-primary shadow-lg">{t("sources.file.drop")}</span>
+					</m.div>
+				)}
+			</AnimatePresence>
 			<SourcesSettingsSheet open={searchParams.get("settings") === "1"} onOpenChange={(open: boolean): void => patchParams({ settings: open ? "1" : null })} />
 		</PageShell>
 	);

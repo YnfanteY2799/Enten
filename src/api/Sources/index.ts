@@ -212,6 +212,47 @@ export function sourcesMoveTitles(mode: Mode, from: string, to: string, seriesId
 	return invoke<MoveTitlesResult>("sources_move_titles", { mode, from, to, seriesIds: [...seriesIds] });
 }
 
+/** §4a: what a picked or dropped file is. */
+export type InstallKind = "package" | "manifest" | "list" | "index";
+
+/** One source in the file. `blocked`: `wasm` (needs a later Enten), `needs_repo`, `missing`, `dropped`. */
+export type InstallEntry = {
+	id: string;
+	name: string;
+	mode: string;
+	lang: string;
+	type: string;
+	/** 1 reads a feed or a page; 2 runs sandboxed code. */
+	tier: 1 | 2;
+	hosts: Array<string>;
+	nsfw: boolean;
+	version: string | null;
+	installed: boolean;
+	installedVersion: string | null;
+	blocked: "wasm" | "needs_repo" | "missing" | "dropped" | null;
+};
+
+/** `warnings`: `unsigned` (installing needs `acceptUnsigned`), `wasm`, `dropped_index`. */
+export type InstallPreview = {
+	kind: InstallKind;
+	name: string | null;
+	signed: boolean;
+	/** Fingerprint, `xxxx xxxx xxxx xxxx`. */
+	signer: string | null;
+	entries: Array<InstallEntry>;
+	warnings: Array<"unsigned" | "wasm" | "dropped_index">;
+};
+
+/** §4a: reads a manifest, a `.enten`, a shared list or a repository index. Installs nothing, contacts nothing. */
+export function sourcesReadFile(path: string): Promise<InstallPreview> {
+	return invoke<InstallPreview>("sources_read_file", { path });
+}
+
+/** §4a: installs the picked sources of that file (Tier 1 only). */
+export function sourcesInstallPackage(path: string, pick: ReadonlyArray<string>, acceptUnsigned: boolean): Promise<Array<Source>> {
+	return invoke<Array<Source>>("sources_install_package", { path, pick: [...pick], acceptUnsigned });
+}
+
 /** F85: an installed source whose repository's stored index lists another version, once per mode it serves. */
 export type PendingUpdate = { mode: Mode; id: string; from: string; to: string };
 

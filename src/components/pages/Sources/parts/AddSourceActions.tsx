@@ -30,7 +30,7 @@ export function LocalActions({ local, busy }: { local: LocalPlugin; busy: boolea
 		<>
 			<CancelButton />
 			<Button type="button" size="lg" disabled={busy || !local.path} className="h-11 rounded-full px-6" onClick={(): void => void local.install()}>
-				{local.busy ? t("sources.add.localBusy") : t("sources.add.localInstall")}
+				{local.busy ? t("sources.add.localBusy") : local.looksInside ? t("sources.file.lookInside") : t("sources.add.localInstall")}
 			</Button>
 		</>
 	);

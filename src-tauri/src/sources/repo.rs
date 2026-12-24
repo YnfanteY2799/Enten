@@ -171,7 +171,7 @@ pub fn verify_index_signature(
     Ok(())
 }
 
-fn parse_ed25519_key(s: &str) -> Result<VerifyingKey, IpcError> {
+pub(super) fn parse_ed25519_key(s: &str) -> Result<VerifyingKey, IpcError> {
     let b64 = s
         .strip_prefix("ed25519:")
         .ok_or_else(|| IpcError::new("repo_invalid", "publicKey must start with ed25519:"))?;
@@ -184,7 +184,7 @@ fn parse_ed25519_key(s: &str) -> Result<VerifyingKey, IpcError> {
     VerifyingKey::from_bytes(&arr).map_err(|e| IpcError::new("repo_invalid", e.to_string()))
 }
 
-fn parse_ed25519_sig(s: &str) -> Result<Signature, IpcError> {
+pub(super) fn parse_ed25519_sig(s: &str) -> Result<Signature, IpcError> {
     let b64 = s
         .strip_prefix("ed25519:")
         .ok_or_else(|| IpcError::new("repo_invalid", "signature must start with ed25519:"))?;
@@ -202,13 +202,26 @@ pub async fn add_local_folder(
     path: &Path,
     confirm_unsigned: bool,
 ) -> Result<Repo, IpcError> {
+    add_local_folder_picked(db, path, confirm_unsigned, None).await
+}
+
+/// [`add_local_folder`], installing only the plugins in `pick` (all of them for `None`). Install from a file (§4a).
+pub async fn add_local_folder_picked(
+    db: &Db,
+    path: &Path,
+    confirm_unsigned: bool,
+    pick: Option<&[String]>,
+) -> Result<Repo, IpcError> {
     match index_path_in(path) {
         Ok(index_path) => {
-            let (index, text) = load_index_file(&index_path)?;
+            let (mut index, text) = load_index_file(&index_path)?;
             let (signed, pin) = verify_or_confirm(&index, &text, confirm_unsigned)?;
             let url = path_url(path);
             let repo =
                 persist::upsert_repo(db, &url, &index.name, pin.as_deref(), signed, &text).await?;
+            if let Some(pick) = pick {
+                index.plugins.retain(|plugin| pick.contains(&plugin.id));
+            }
             // ponytail: Add Source → Local Folder is "Install"; land every Tier-1 plugin in Installed.
             // Local sha256 is relaxed so a plugin you're writing does not need a rebuilt index.
             install_all_from_local(db, path, &index, false).await?;
@@ -344,7 +357,7 @@ pub async fn preview_remote_url(
 }
 
 /// First 16 hex digits of the ed25519 public key, grouped `xxxx xxxx xxxx xxxx`.
-fn fingerprint_hex16(public_key: &str) -> Option<String> {
+pub(super) fn fingerprint_hex16(public_key: &str) -> Option<String> {
     let b64 = public_key.strip_prefix("ed25519:")?;
     let bytes = B64.decode(b64.trim()).ok()?;
     if bytes.len() < 8 {
@@ -510,7 +523,7 @@ async fn fetch_remote_plugin(
     read_plugin_bytes(plugin, bytes, true)
 }
 
-fn manifest_path_in(repo: &Path, manifest: &str) -> Result<PathBuf, IpcError> {
+pub(super) fn manifest_path_in(repo: &Path, manifest: &str) -> Result<PathBuf, IpcError> {
     reject_manifest_ref(manifest)?;
     let rel = Path::new(manifest);
     if rel.is_absolute()
@@ -587,7 +600,7 @@ fn index_path_in(dir: &Path) -> Result<PathBuf, IpcError> {
     ))
 }
 
-fn path_url(path: &Path) -> String {
+pub(super) fn path_url(path: &Path) -> String {
     path.canonicalize()
         .unwrap_or_else(|_| path.to_path_buf())
         .to_string_lossy()

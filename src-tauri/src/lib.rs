@@ -89,6 +89,8 @@ pub fn run() {
             commands::repos_check_updates,
             commands::sources_match_titles,
             commands::sources_move_titles,
+            commands::sources_read_file,
+            commands::sources_install_package,
             commands::sources_remove,
             commands::sources_set_enabled,
             commands::sources_reorder,
