@@ -151,7 +151,7 @@ How the app-wide values reach a source: `sources.rate` caps a source without its
 | Command | Args | Returns |
 |---|---|---|
 | `sources_check` | `{ ids: string[]; timeoutSec?: number }` | `SourceHealth[]` (also emits `source_health`) |
-| `sources_try_search` | `{ id: string; query: string }` | `{ ok: boolean; ms: number; total: number; items: { name; group; quality; size }[]; error?: string }` |
+| `sources_try_search` | `{ id: string; query: string }` | `{ ok: boolean; ms: number; total: number; items: { name; group; quality; sizeBytes }[]; error?: string }` |
 | `sources_health` | `{ mode: Mode }` | `{ id; history: number[]; lastError?: string; checkedAt: number; checkCount; answeredPct; medianMs?; lastLatencyMs?; lastOk; checks: { at; ok; latencyMs?; error? }[] }[]` (`checks` oldest first, unpadded; full shape in `ipc.md`) |
 | `sources_set_prefs` | `{ id: string; prefs: SourcePrefs }` | `SourcePrefs` |
 | `sources_move_titles` | `{ mode: Mode; from: string; to: string; seriesIds: number[] }` | `{ moved: number; skipped: number[] }` (`skipped`: rules that no longer name `from`) |

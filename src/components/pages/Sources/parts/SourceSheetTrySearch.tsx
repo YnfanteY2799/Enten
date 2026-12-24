@@ -3,7 +3,7 @@ import Button from "@/components/ui/animated/form/button/index.tsx";
 import Input from "@/components/ui/animated/form/input/index.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useState, type ReactNode } from "react";
-import { ipcMessage } from "@/utils/functions/helpers.ts";
+import { formatSizeBytes, ipcMessage } from "@/utils/functions/helpers.ts";
 
 type SourceSheetTrySearchProps = { sourceId: string; disabled: boolean };
 
@@ -83,7 +83,7 @@ export default function SourceSheetTrySearch({ sourceId, disabled }: SourceSheet
 							{result.items.length > 0 && (
 								<ul className="mt-2.5 min-w-0 space-y-2">
 									{result.items.slice(0, PREVIEW_LIMIT).map((item) => {
-										const meta = [item.quality, item.size].filter(Boolean).join(" · ");
+										const meta = [item.quality, item.sizeBytes === null ? "" : formatSizeBytes(item.sizeBytes)].filter(Boolean).join(" · ");
 										const title = clipTitle(item.name);
 										return (
 											<li key={`${item.name}:${item.group}`} className="flex min-w-0 items-baseline gap-3 text-[12.5px]">

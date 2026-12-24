@@ -269,7 +269,7 @@ pub struct TrySearchItem {
     pub name: String,
     pub group: String,
     pub quality: String,
-    pub size: String,
+    pub size_bytes: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

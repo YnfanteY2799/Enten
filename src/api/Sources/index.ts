@@ -44,7 +44,7 @@ export type SourcePrefs = {
 	minSeeders: number;
 };
 
-export type TrySearchItem = { name: string; group: string; quality: string; size: string };
+export type TrySearchItem = { name: string; group: string; quality: string; sizeBytes: number | null };
 
 export type TrySearchResult = { ms: number; ok: boolean; total: number; error?: string | null; items: Array<TrySearchItem> };
 

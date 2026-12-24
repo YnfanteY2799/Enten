@@ -551,7 +551,7 @@ impl SourceEngine {
                             name: r.title,
                             group: parsed.group.unwrap_or_default(),
                             quality: parsed.resolution.unwrap_or_default(),
-                            size: format_size_bytes(r.size_bytes),
+                            size_bytes: r.size_bytes,
                         }
                     })
                     .collect();
@@ -1478,24 +1478,6 @@ fn note_hints(hints: &ReleaseHints, items: &[types::SearchHit]) {
         if let Some(hash) = hit.infohash.as_deref() {
             hints.record(hash, hit.trusted, hit.remake);
         }
-    }
-}
-
-fn format_size_bytes(bytes: Option<u64>) -> String {
-    let Some(n) = bytes else {
-        return String::new();
-    };
-    const UNITS: [&str; 4] = ["B", "KB", "MB", "GB"];
-    let mut value = n as f64;
-    let mut unit = 0usize;
-    while value >= 1024.0 && unit + 1 < UNITS.len() {
-        value /= 1024.0;
-        unit += 1;
-    }
-    if unit == 0 {
-        format!("{n} {}", UNITS[unit])
-    } else {
-        format!("{value:.1} {}", UNITS[unit])
     }
 }
 
