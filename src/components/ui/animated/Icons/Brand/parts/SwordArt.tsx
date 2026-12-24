@@ -191,17 +191,7 @@ function magatsumiMountLook(isPrint: boolean, isGlyph: boolean, ids: EntenIconId
 	};
 }
 
-function MagatsumiBlade({
-	ids,
-	sword,
-	isGlyph,
-	isPrint,
-}: {
-	ids: EntenIconIds;
-	sword: MagatsumiArt;
-	isGlyph: boolean;
-	isPrint: boolean;
-}): ReactNode {
+function MagatsumiBlade({ ids, sword, isGlyph, isPrint }: { ids: EntenIconIds; sword: MagatsumiArt; isGlyph: boolean; isPrint: boolean }): ReactNode {
 	const look = magatsumiBladeLook(isPrint, isGlyph, ids);
 	return (
 		<>
@@ -224,17 +214,7 @@ function MagatsumiBlade({
 	);
 }
 
-function MagatsumiMounts({
-	ids,
-	sword,
-	isGlyph,
-	isPrint,
-}: {
-	ids: EntenIconIds;
-	sword: MagatsumiArt;
-	isGlyph: boolean;
-	isPrint: boolean;
-}): ReactNode {
+function MagatsumiMounts({ ids, sword, isGlyph, isPrint }: { ids: EntenIconIds; sword: MagatsumiArt; isGlyph: boolean; isPrint: boolean }): ReactNode {
 	const look = magatsumiMountLook(isPrint, isGlyph, ids);
 	return (
 		<>
@@ -370,27 +350,11 @@ function entenMountLook(isPrint: boolean, isGlyph: boolean, ids: EntenIconIds): 
 	};
 }
 
-function EntenBlade({
-	ids,
-	sword,
-	isGlyph,
-	isPrint,
-}: {
-	ids: EntenIconIds;
-	sword: EntenBladeArt;
-	isGlyph: boolean;
-	isPrint: boolean;
-}): ReactNode {
+function EntenBlade({ ids, sword, isGlyph, isPrint }: { ids: EntenIconIds; sword: EntenBladeArt; isGlyph: boolean; isPrint: boolean }): ReactNode {
 	const look = entenBladeLook(isPrint, isGlyph, ids);
 	return (
 		<>
-			<path
-				d={sword.blade}
-				fill={look.bladeFill}
-				stroke={PALETTE.entenRim}
-				strokeWidth={RIM_WIDTH}
-				style={{ strokeOpacity: PALETTE.entenRimOpacity }}
-			/>
+			<path d={sword.blade} fill={look.bladeFill} stroke={PALETTE.entenRim} strokeWidth={RIM_WIDTH} style={{ strokeOpacity: PALETTE.entenRimOpacity }} />
 			<path d={sword.shinogiJi} fill={look.jiFill} />
 			{!isPrint && sword.sheen && <path d={sword.sheen} fill={PALETTE.entenSheen} fillOpacity={SHEEN_OPACITY} />}
 			{!isPrint && sword.hamonLine && <HamonNioi line={sword.hamonLine} stroke={PALETTE.entenHamon} />}
@@ -410,17 +374,7 @@ function EntenBlade({
 	);
 }
 
-function EntenMounts({
-	ids,
-	sword,
-	isGlyph,
-	isPrint,
-}: {
-	ids: EntenIconIds;
-	sword: EntenBladeArt;
-	isGlyph: boolean;
-	isPrint: boolean;
-}): ReactNode {
+function EntenMounts({ ids, sword, isGlyph, isPrint }: { ids: EntenIconIds; sword: EntenBladeArt; isGlyph: boolean; isPrint: boolean }): ReactNode {
 	const look = entenMountLook(isPrint, isGlyph, ids);
 	return (
 		<>

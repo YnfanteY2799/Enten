@@ -125,14 +125,7 @@ export function SwitchControl(props: SwitchControlProps): ReactNode {
 					className={cn("absolute inset-0 rounded-full", toneCheckedTrackClass(tone))}
 				/>
 				{showIcons ? (
-					<SwitchTrackIcons
-						checked={checked}
-						tone={tone}
-						size={size}
-						trackTransition={motion.track}
-						uncheckedIcon={uncheckedIcon}
-						checkedIcon={checkedIcon}
-					/>
+					<SwitchTrackIcons checked={checked} tone={tone} size={size} trackTransition={motion.track} uncheckedIcon={uncheckedIcon} checkedIcon={checkedIcon} />
 				) : null}
 				<SwitchThumb checked={checked} busy={busy} squish={squish} staticMotion={staticMotion} size={size} motion={motion} />
 			</m.button>

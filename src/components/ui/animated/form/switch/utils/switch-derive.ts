@@ -79,7 +79,6 @@ export function deriveSwitchView(args: {
 		showSuccess,
 		ariaInvalid: args.effectiveState === "error" ? true : args.ariaInvalidProp,
 		ariaDescribedBy:
-			[args.ariaDescribedByProp, descriptionId, showError ? errorId : undefined, showSuccess ? successId : undefined].filter(Boolean).join(" ") ||
-			undefined,
+			[args.ariaDescribedByProp, descriptionId, showError ? errorId : undefined, showSuccess ? successId : undefined].filter(Boolean).join(" ") || undefined,
 	};
 }

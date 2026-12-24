@@ -129,20 +129,26 @@ export function useTooltipController(props: TooltipProviderProps) {
 		return !label ? null : { x: -label.offsetLeft, width: label.offsetWidth, height: label.offsetHeight };
 	}, []);
 
-	const register = useCallback((entry: Entry): void => {
-		const prev = entriesRef.current.get(entry.id);
-		if (prev === undefined) orderRef.current.push(entry.id);
-		else if (entryEquals(prev, entry)) return;
-		entriesRef.current.set(entry.id, entry);
-		syncEntries();
-	}, [syncEntries]);
+	const register = useCallback(
+		(entry: Entry): void => {
+			const prev = entriesRef.current.get(entry.id);
+			if (prev === undefined) orderRef.current.push(entry.id);
+			else if (entryEquals(prev, entry)) return;
+			entriesRef.current.set(entry.id, entry);
+			syncEntries();
+		},
+		[syncEntries],
+	);
 
-	const unregister = useCallback((id: string): void => {
-		if (!entriesRef.current.has(id)) return;
-		orderRef.current = orderRef.current.filter((entryId) => entryId !== id);
-		entriesRef.current.delete(id);
-		syncEntries();
-	}, [syncEntries]);
+	const unregister = useCallback(
+		(id: string): void => {
+			if (!entriesRef.current.has(id)) return;
+			orderRef.current = orderRef.current.filter((entryId) => entryId !== id);
+			entriesRef.current.delete(id);
+			syncEntries();
+		},
+		[syncEntries],
+	);
 
 	const setTriggerEl = useCallback((id: string, el: HTMLElement | null): void => {
 		if (el === null) triggerElsRef.current.delete(id);

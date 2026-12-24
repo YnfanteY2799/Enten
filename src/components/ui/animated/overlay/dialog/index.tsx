@@ -563,9 +563,7 @@ const DialogAnimatedPopup = memo(function DialogAnimatedPopup({ popup, isDrawer,
 						"fixed inset-0 flex justify-center",
 						// Keep pointer-events-none so empty-area clicks hit the backdrop (no static onClick).
 						// Wheel over the panel still scrolls this overflow ancestor.
-						scrollOutside
-							? "items-start overflow-x-hidden overflow-y-auto overscroll-contain py-0"
-							: desktopModalWrapperClasses[modalWrapperPosition],
+						scrollOutside ? "items-start overflow-x-hidden overflow-y-auto overscroll-contain py-0" : desktopModalWrapperClasses[modalWrapperPosition],
 					),
 				!slideShellClass && "fixed",
 				popupClassName,

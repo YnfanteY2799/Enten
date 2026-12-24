@@ -12,14 +12,7 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import SegmentedRow from "@/components/ui/settings/SegmentedRow.tsx";
 import SettingRow from "@/components/ui/settings/SettingRow.tsx";
 import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
-import {
-	DEFAULT_LOCK_FLAGS,
-	autoLockShort,
-	readLockFlags,
-	type LockFlags,
-	type LockStatus,
-	type PinFlow,
-} from "../utils/securitySettings.ts";
+import { DEFAULT_LOCK_FLAGS, autoLockShort, readLockFlags, type LockFlags, type LockStatus, type PinFlow } from "../utils/securitySettings.ts";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
 
 type SecuritySectionProps = {

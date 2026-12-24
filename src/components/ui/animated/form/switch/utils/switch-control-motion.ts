@@ -5,12 +5,7 @@ import { cn } from "@/utils/functions/helpers.ts";
 /** Stable keyframes so derived `shake` does not restart the nudge every render. */
 export const SWITCH_SHAKE_X: Array<number> = [0, -3, 3, -2, 0];
 
-export function switchButtonClassName(args: {
-	readOnly: boolean;
-	busy: boolean;
-	effectiveState: FormControlState;
-	metricsTrack: string;
-}): string {
+export function switchButtonClassName(args: { readOnly: boolean; busy: boolean; effectiveState: FormControlState; metricsTrack: string }): string {
 	return cn(
 		"peer relative inline-flex shrink-0 cursor-pointer items-center rounded-full border border-transparent outline-none",
 		"focus-visible:ring-3 focus-visible:ring-ring/50",
@@ -36,7 +31,10 @@ export function switchButtonAnimate(
 	};
 }
 
-export function switchButtonTransition(staticMotion: boolean, motion: SwitchMotionConfig): SwitchMotionConfig["press"] | { scale: SwitchMotionConfig["press"]; x: SwitchMotionConfig["shake"] } {
+export function switchButtonTransition(
+	staticMotion: boolean,
+	motion: SwitchMotionConfig,
+): SwitchMotionConfig["press"] | { scale: SwitchMotionConfig["press"]; x: SwitchMotionConfig["shake"] } {
 	return staticMotion ? motion.press : { scale: motion.press, x: motion.shake };
 }
 
@@ -51,5 +49,3 @@ export function switchHiddenValue(checked: boolean): "true" | "false" {
 export function switchTrackFillOpacity(checked: boolean): number {
 	return checked ? 1 : 0;
 }
-
-

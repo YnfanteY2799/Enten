@@ -18,7 +18,8 @@ import {
 } from "@phosphor-icons/react";
 
 /** Settings groups shown in the sticky index (`#/Settings?g=<id>`). */
-export type SettingsGroupId = "general" | "appearance" | "sources" | "downloads" | "network" | "safety" | "security" | "devices" | "playback" | "reader" | "about";
+export type SettingsGroupId =
+	"general" | "appearance" | "sources" | "downloads" | "network" | "safety" | "security" | "devices" | "playback" | "reader" | "about";
 
 export type SettingsGroup = {
 	id: SettingsGroupId;

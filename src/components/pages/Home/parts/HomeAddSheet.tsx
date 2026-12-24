@@ -27,7 +27,16 @@ export default function HomeAddSheet({ open, hasHero, onOpenChange, onAdd }: Hom
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<Content size="lg" open={open} dismissible backdrop="blur" showCloseButton position="right" onOpenChange={onOpenChange} className="flex max-h-dvh flex-col">
+			<Content
+				size="lg"
+				open={open}
+				dismissible
+				backdrop="blur"
+				showCloseButton
+				position="right"
+				onOpenChange={onOpenChange}
+				className="flex max-h-dvh flex-col"
+			>
 				<Header>
 					<Title className="font-heading text-[24px] font-bold">{t("home.add.title")}</Title>
 					<Description className="mt-2 text-[14px] text-muted-foreground">{t("home.add.body")}</Description>
