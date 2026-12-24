@@ -74,6 +74,7 @@ export function toTransfers(torrents: ReadonlyArray<Torrent>, stats: Record<numb
 			label: state === "queued" ? "Queued" : sizeLabel(done, total),
 			pct: Math.round(Math.min(100, Math.max(0, pct))),
 			bps: state === "downloading" && live ? live.downloadBps : 0,
+			etaSecs: state === "downloading" && live ? live.etaSecs : null,
 			state: state === "downloading" ? "downloading" : state === "paused" ? "paused" : "queued",
 		});
 	}
@@ -95,6 +96,7 @@ export function directTransfers(direct: ReadonlyArray<DirectTransfer>, stats: Re
 			id: `direct-${id}`,
 			pct: total ? Math.round(Math.min(1, done / total) * 100) : 0,
 			bps: state === "downloading" && live ? live.downloadBps : 0,
+			etaSecs: state === "downloading" && live ? live.etaSecs : null,
 			label: state === "queued" ? "Queued" : sizeLabel(done, total),
 		});
 	}

@@ -1,7 +1,6 @@
-import { formatSizeBytes, formatSpeed } from "@/utils/functions/helpers.ts";
+import { formatSizeBytes, formatSpeed, roughEta } from "@/utils/functions/helpers.ts";
 import { isHeld } from "./index.ts";
 import { isWaitingForSpace } from "./queueOrder.ts";
-import { roughEta } from "./rowCopy.ts";
 
 import type { DirectStats, DirectTransfer } from "@/api/Direct/index.ts";
 import type { IntlState } from "@/utils/i18n/types.ts";

@@ -7,7 +7,16 @@ export type Mode = "anime" | "manga";
 export type Hemisphere = "north" | "south";
 
 /** A torrent in flight, as the sidebar lists it. */
-export type Transfer = { id: string; title: string; label: string; pct: number; bps: number; state: "downloading" | "paused" | "queued" };
+export type Transfer = {
+	id: string;
+	title: string;
+	label: string;
+	pct: number;
+	bps: number;
+	/** The engine's own guess; `null` while there is none. */
+	etaSecs: number | null;
+	state: "downloading" | "paused" | "queued";
+};
 
 export type SourceHealth = { id: string; name: string; health: SourceHealthState; latency: number };
 

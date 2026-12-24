@@ -101,15 +101,14 @@ export function sourceMonogram(name: string): string {
 	return chars.length === 1 ? `${chars}${chars}` : "??";
 }
 
-/** Seconds as the two largest units: `2h 5m`, `3m 12s`, `9s`. */
-export function formatDuration(seconds: number): string {
-	const total = Math.max(0, Math.round(seconds));
-	const hours = Math.floor(total / 3600);
-	const minutes = Math.floor((total % 3600) / 60);
-	const secs = total % 60;
-	if (hours > 0) return `${hours}h ${minutes}m`;
-	if (minutes > 0) return `${minutes}m ${secs}s`;
-	return `${secs}s`;
+/** Rounded time left: `4 min`, `2 h 10 min`, `3 d`. Exact seconds would change the sentence on every tick. */
+export function roughEta(secs: number): string {
+	const minutes = Math.max(1, Math.round(secs / 60));
+	if (minutes < 60) return `${minutes} min`;
+	if (minutes >= 48 * 60) return `${Math.round(minutes / (24 * 60))} d`;
+	const hours = Math.floor(minutes / 60);
+	const rest = Math.floor((minutes % 60) / 5) * 5;
+	return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
 }
 
 /**

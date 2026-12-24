@@ -1,5 +1,5 @@
 import type { SafetyBadge } from "@/types/common.ts";
-import { BYTES_PER_MB, formatDuration } from "@/utils/functions/helpers.ts";
+import { BYTES_PER_MB } from "@/utils/functions/helpers.ts";
 
 import type { FileReport, SafetyReport } from "@/api/Safety/index.ts";
 import type { DirectList } from "@/api/Direct/index.ts";
@@ -209,11 +209,6 @@ export function progressOf(torrent: Torrent, stats: TorrentStats | undefined): {
 /** Megabytes per second with one decimal, without the unit: the hero prints that smaller. */
 export function mbpsValue(bps: number): string {
 	return (!Number.isFinite(bps) || bps <= 0 ? 0 : bps / BYTES_PER_MB).toFixed(1);
-}
-
-export function formatEtaSecs(secs: number | null | undefined): string | null {
-	if (secs === null || secs === undefined || !Number.isFinite(secs) || secs < 0) return null;
-	return formatDuration(secs);
 }
 
 /** Map a Safety report to a row badge. */

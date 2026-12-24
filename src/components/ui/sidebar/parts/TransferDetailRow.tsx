@@ -1,5 +1,5 @@
-import { formatSpeed } from "@/utils/functions/helpers.ts";
-import { splitTransferTitle, transferEta, transferStateLabel } from "../utils/transferFormat.ts";
+import { formatSpeed, roughEta } from "@/utils/functions/helpers.ts";
+import { splitTransferTitle, transferStateLabel } from "../utils/transferFormat.ts";
 import FlyoutRow from "./FlyoutRow.tsx";
 
 import type { Transfer } from "@/types/common.ts";
@@ -18,11 +18,10 @@ type TransferDetailRowProps = { transfer: Transfer; index: number };
 export default function TransferDetailRow({ transfer, index }: TransferDetailRowProps): ReactNode {
 	// Constants
 	const { name, episode } = splitTransferTitle(transfer.title);
-	const eta = transferEta(transfer);
 	const downloading = transfer.state === "downloading";
 	const bits: Array<string> = [];
 	if (downloading) bits.push(`↓ ${formatSpeed(transfer.bps)}`);
-	if (eta) bits.push(`ETA ${eta}`);
+	if (transfer.etaSecs !== null) bits.push(`ETA ${roughEta(transfer.etaSecs)}`);
 	bits.push(transferStateLabel(transfer.state));
 
 	return (

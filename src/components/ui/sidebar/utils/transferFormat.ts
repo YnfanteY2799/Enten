@@ -1,12 +1,6 @@
-import { BYTES_PER_MB, formatDuration } from "@/utils/functions/helpers.ts";
-
 import type { Transfer } from "@/types/common.ts";
 
 const TITLE_SPLIT = /\s+[—–-]\s+/;
-const SIZE_TOKEN = "([\\d.]+\\s*[KMGT]B)";
-const SIZE_PART = /^([\d.]+)\s*(KB|MB|GB|TB)$/i;
-const PROGRESS_LABEL = new RegExp(`^${SIZE_TOKEN}\\s+of\\s+${SIZE_TOKEN}$`, "i");
-const TO_MB: Record<string, number> = { KB: 1 / 1024, MB: 1, GB: 1024, TB: 1024 * 1024 };
 
 type TransferTotals = { active: number; queued: number; paused: number; bps: number; pct: number };
 type TransferTitleParts = { name: string; episode?: string };
@@ -17,24 +11,6 @@ export function splitTransferTitle(title: string): TransferTitleParts {
 	if (parts.length < 2) return { name: title };
 	const [name, ...rest] = parts;
 	return { name, episode: rest.join(" — ") };
-}
-
-function parseMb(token: string): number | undefined {
-	const match = token.trim().match(SIZE_PART);
-	return !match ? undefined : Number(match[1]) * (TO_MB[match[2].toUpperCase()] ?? 1);
-}
-
-/** Read "340 MB of 1.2 GB" into megabytes. Other labels (e.g. "Queued") yield nothing. */
-function parseProgressLabel(label: string): { doneMb?: number; totalMb?: number } {
-	const match = label.match(PROGRESS_LABEL);
-	return !match ? {} : { doneMb: parseMb(match[1]), totalMb: parseMb(match[2]) };
-}
-
-/** Remaining size / speed, when both can be read from the transfer. */
-export function transferEta(transfer: Transfer): string | undefined {
-	if (transfer.state !== "downloading" || transfer.bps <= 0) return undefined;
-	const { doneMb, totalMb } = parseProgressLabel(transfer.label);
-	return doneMb === undefined || totalMb === undefined || totalMb <= doneMb ? undefined : formatDuration(((totalMb - doneMb) * BYTES_PER_MB) / transfer.bps);
 }
 
 export function transferStateLabel(state: Transfer["state"]): string {

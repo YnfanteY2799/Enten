@@ -1,4 +1,4 @@
-import { formatSpeed } from "@/utils/functions/helpers.ts";
+import { formatSpeed, roughEta } from "@/utils/functions/helpers.ts";
 import { isHeld, liveState, progressOf } from "./index.ts";
 import { isWaitingForSpace } from "./queueOrder.ts";
 
@@ -22,16 +22,6 @@ type RowCopyInput = {
 	locale: string;
 	t: IntlState["t"];
 };
-
-/** Rounded time left: `4 min`, `2 h 10 min`, `3 d`. Exact seconds would change the sentence on every tick. */
-export function roughEta(secs: number): string {
-	const minutes = Math.max(1, Math.round(secs / 60));
-	if (minutes < 60) return `${minutes} min`;
-	if (minutes >= 48 * 60) return `${Math.round(minutes / (24 * 60))} d`;
-	const hours = Math.floor(minutes / 60);
-	const rest = Math.floor((minutes % 60) / 5) * 5;
-	return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
-}
 
 /** Clock time `secs` from now, with the weekday when that is not today. */
 function clockIn(secs: number, locale: string): string {
