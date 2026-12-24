@@ -7,6 +7,7 @@ pub mod dropped;
 pub mod engine;
 pub mod error;
 pub mod home;
+pub mod http_client;
 pub mod keychain;
 pub mod lock;
 pub mod lock_os;

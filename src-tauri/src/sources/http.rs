@@ -9,6 +9,7 @@ use url::Url;
 
 use super::redact;
 use crate::error::IpcError;
+use crate::http_client;
 
 /// Hard cap on a single response body (search/probe/repo index).
 const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
@@ -349,15 +350,9 @@ async fn read_body_capped(mut resp: reqwest::Response) -> Result<Vec<u8>, IpcErr
 
 fn build_client(proxy_url: Option<&str>) -> Result<Client, IpcError> {
     // Manual redirects in `get` so every hop is allowlist + scheme checked.
-    let mut builder = Client::builder()
-        .user_agent("Enten/0.1 (local; +https://enten.app)")
-        .redirect(reqwest::redirect::Policy::none());
-    if let Some(url) = proxy_url.filter(|u| !u.is_empty()) {
-        let proxy =
-            reqwest::Proxy::all(url).map_err(|e| IpcError::new("proxy_failed", e.to_string()))?;
-        builder = builder.proxy(proxy);
-    }
-    builder
+    http_client::builder(proxy_url)
+        .map_err(|e| IpcError::new("proxy_failed", e.to_string()))?
+        .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|e| IpcError::new("http", e.to_string()))
 }

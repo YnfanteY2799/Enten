@@ -11,6 +11,7 @@ use tokio::sync::{Mutex, MutexGuard};
 use uuid::Uuid;
 
 use crate::error::IpcError;
+use crate::http_client;
 use crate::settings::{
     BlocklistEntry, BlocklistSourceKind, BlocklistsSettings, Settings, SettingsStore,
 };
@@ -251,15 +252,12 @@ async fn load_bytes(
             .await
             .map_err(|e| bad_list(e.to_string())),
         BlocklistSourceKind::Url => {
-            let mut builder = reqwest::Client::builder()
+            let client = http_client::builder(proxy_url)
+                .map_err(|e| IpcError::new("proxy_failed", e.to_string()))?
                 .connect_timeout(CONNECT_TIMEOUT)
-                .timeout(FETCH_TIMEOUT);
-            if let Some(url) = proxy_url {
-                let proxy = reqwest::Proxy::all(url)
-                    .map_err(|e| IpcError::new("proxy_failed", e.to_string()))?;
-                builder = builder.proxy(proxy);
-            }
-            let client = builder.build().map_err(|e| bad_list(e.to_string()))?;
+                .timeout(FETCH_TIMEOUT)
+                .build()
+                .map_err(|e| bad_list(e.to_string()))?;
             // The URL can hold a subscription key, so it stays out of the error text.
             let network = |e: reqwest::Error| bad_list(e.without_url().to_string());
             let mut resp = client.get(src).send().await.map_err(network)?;

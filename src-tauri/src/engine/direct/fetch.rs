@@ -17,6 +17,7 @@ use url::Url;
 use super::link;
 use crate::engine::TorrentEngine;
 use crate::error::IpcError;
+use crate::http_client;
 
 const MAX_REDIRECTS: usize = 5;
 
@@ -101,8 +102,8 @@ impl From<std::io::Error> for Fault {
 /// `bind` is the address of the adapter everything has to go through (F33).
 pub fn client(proxy_url: Option<&str>, bind: Option<IpAddr>) -> Result<Client, IpcError> {
     let http = |e: reqwest::Error| IpcError::new("http", e.without_url().to_string());
-    let mut builder = Client::builder()
-        .user_agent(concat!("Enten/", env!("CARGO_PKG_VERSION")))
+    http_client::builder(proxy_url)
+        .map_err(http)?
         // A file that was unpacked on the way has other byte positions than the one on the host.
         .no_gzip()
         .no_brotli()
@@ -117,11 +118,9 @@ pub fn client(proxy_url: Option<&str>, bind: Option<IpAddr>) -> Result<Client, I
             } else {
                 hop.error("redirected to a link that is not https")
             }
-        }));
-    if let Some(url) = proxy_url.filter(|url| !url.is_empty()) {
-        builder = builder.proxy(reqwest::Proxy::all(url).map_err(http)?);
-    }
-    builder.build().map_err(http)
+        }))
+        .build()
+        .map_err(http)
 }
 
 /// Asks for the first byte only. `HEAD` would be the obvious way, but many hosts refuse it.

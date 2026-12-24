@@ -5,6 +5,7 @@ use std::time::Instant;
 use serde::Serialize;
 
 use crate::error::IpcError;
+use crate::http_client;
 use crate::keychain;
 use crate::settings::{ProxyKind, ProxySettings};
 
@@ -110,19 +111,8 @@ pub async fn test(settings: &ProxySettings, password: Option<&str>) -> ProxyTest
         };
     };
     let started = Instant::now();
-    let client = match reqwest::Client::builder()
-        .proxy(match reqwest::Proxy::all(&url) {
-            Ok(p) => p,
-            Err(e) => {
-                return ProxyTestResult {
-                    ok: false,
-                    latency_ms: None,
-                    error: Some(IpcError::new("proxy_failed", e.to_string())),
-                };
-            }
-        })
-        .timeout(std::time::Duration::from_secs(8))
-        .build()
+    let client = match http_client::builder(Some(&url))
+        .and_then(|builder| builder.timeout(std::time::Duration::from_secs(8)).build())
     {
         Ok(c) => c,
         Err(e) => {
