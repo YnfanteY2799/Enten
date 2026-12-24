@@ -1,13 +1,14 @@
 import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
 import { fileKind, KIND_ICON, type FileKind } from "@/utils/functions/fileKind.ts";
 import { CheckIcon, CopyIcon, FolderSimpleIcon } from "@phosphor-icons/react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, type ReactNode } from "react";
 import { fileLinks, torrentFilesOptions } from "../utils/torrentFiles.ts";
 import { cn, formatSizeBytes, sourceMonogram } from "@/utils/functions/helpers.ts";
 import { formatUnitTag } from "../utils/index.ts";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import { m, useReducedMotion } from "motion/react";
 import LanguageBadges from "./LanguageBadges.tsx";
+import useCopied from "../utils/useCopied.ts";
 import { useQuery } from "@tanstack/react-query";
 
 import type { ParsedRelease } from "@/api/Parse/index.ts";
@@ -54,31 +55,14 @@ function byFolder(files: ReadonlyArray<MetaFile>): Array<Folder> {
 
 /** Copies one value; the icon turns to a check for a moment. */
 function CopyButton({ value, label, done }: { value: string; label: string; done: string }): ReactNode {
-	// State
-	const [copied, setCopied] = useState(false);
-
-	// Effects
-	useEffect(() => {
-		if (!copied) return;
-		const id = window.setTimeout((): void => setCopied(false), 1600);
-		return (): void => window.clearTimeout(id);
-	}, [copied]);
-
-	// Functions
-	async function copy(): Promise<void> {
-		try {
-			await navigator.clipboard.writeText(value);
-			setCopied(true);
-		} catch {
-			/* the clipboard can refuse; nothing to undo */
-		}
-	}
+	// Hooks
+	const [copied, copy] = useCopied();
 
 	return (
 		<button
 			type="button"
 			title={copied ? done : label}
-			onClick={(): void => void copy()}
+			onClick={(): void => void copy(value)}
 			aria-label={copied ? done : label}
 			className="grid size-7 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/6 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
 		>

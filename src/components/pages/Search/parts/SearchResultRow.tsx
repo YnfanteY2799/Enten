@@ -6,10 +6,11 @@ import Button from "@/components/ui/animated/form/button/index.tsx";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn, formatSizeBytes, sourceMonogram } from "@/utils/functions/helpers.ts";
-import { useEffect, useId, useState, type ReactNode, type Ref } from "react";
+import { useId, type ReactNode, type Ref } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import SearchRowDetails from "./SearchRowDetails.tsx";
 import FollowHeight from "./FollowHeight.tsx";
+import useCopied from "../utils/useCopied.ts";
 import { ROW_VARIANTS } from "../utils/motion.ts";
 
 import type { ParsedRelease } from "@/api/Parse/index.ts";
@@ -110,34 +111,15 @@ type RowActionsProps = { hit: SearchHit; open: boolean };
 
 /** Copy the magnet, open the source's page. Shown on hover, focus, or while the row is open. */
 function RowActions({ hit, open }: RowActionsProps): ReactNode {
-	// State
-	const [copied, setCopied] = useState<boolean>(false);
-
 	// Hooks
 	const t = useT();
+	const [copied, copy] = useCopied();
 
 	// Constants
+	const { magnet } = hit;
 	const page = hit.detailsUrl && /^https?:\/\//i.test(hit.detailsUrl) ? hit.detailsUrl : null;
 	const action =
 		"grid size-8 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/6 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
-
-	// Effects
-	useEffect(() => {
-		if (!copied) return;
-		const id = window.setTimeout((): void => setCopied(false), 1600);
-		return (): void => window.clearTimeout(id);
-	}, [copied]);
-
-	// Functions
-	async function copyMagnet(): Promise<void> {
-		if (!hit.magnet) return;
-		try {
-			await navigator.clipboard.writeText(hit.magnet);
-			setCopied(true);
-		} catch {
-			/* the clipboard can refuse; nothing to undo */
-		}
-	}
 
 	return (
 		<div
@@ -146,8 +128,8 @@ function RowActions({ hit, open }: RowActionsProps): ReactNode {
 				open ? "opacity-100" : "opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100",
 			)}
 		>
-			{hit.magnet && (
-				<button type="button" onClick={(): void => void copyMagnet()} aria-label={t(copied ? "search.row.copied" : "search.row.copyMagnet")} className={action}>
+			{magnet && (
+				<button type="button" onClick={(): void => void copy(magnet)} aria-label={t(copied ? "search.row.copied" : "search.row.copyMagnet")} className={action}>
 					{copied ? <CheckIcon aria-hidden weight="bold" className="size-4 text-primary" /> : <LinkSimpleIcon aria-hidden weight="bold" className="size-4" />}
 				</button>
 			)}
