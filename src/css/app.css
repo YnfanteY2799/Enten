@@ -46,6 +46,7 @@ html.theme-switching,
 html.theme-switching *,
 html.theme-switching *::before,
 html.theme-switching *::after {
+	/* biome-ignore lint/complexity/noImportantStyles: only !important beats Tailwind's transition utilities and the inline transitions motion writes, so nothing animates mid-swap. */
 	transition: none !important;
 }
 
