@@ -1,16 +1,13 @@
 import usePowerStatus from "@/components/pages/Downloads/utils/usePowerStatus.ts";
 import { useSettingsSlice, type GamingAction } from "@/stores/settingsStore.ts";
 import SettingGroupTitle from "@/components/ui/settings/SettingGroupTitle.tsx";
-import { limitLabel } from "@/components/pages/Downloads/utils/limits.ts";
+import { GAMING_SPEEDS, limitLabel } from "@/components/pages/Downloads/utils/limits.ts";
 import SegmentedRow from "@/components/ui/settings/SegmentedRow.tsx";
 import StepperRow from "@/components/ui/settings/StepperRow.tsx";
 import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
 import type { ReactNode } from "react";
-
-/** KiB/s, the same choices as the menu beside the switch on the Downloads page. */
-const SPEEDS: ReadonlyArray<number> = [512, 1024, 2048, 5120];
 
 /**
  * Gaming mode and *Only download while idle*: the two switches under the river on the Downloads page, with what they do.
@@ -61,7 +58,7 @@ export default function GamingIdleGroup(): ReactNode {
 				value={String(bandwidth.gamingLimitKbps)}
 				disabled={!ready || bandwidth.gamingAction === "pause"}
 				onChange={(next): void => patch({ gamingLimitKbps: Number(next) })}
-				options={SPEEDS.map((kbps) => ({ value: String(kbps), label: t("downloads.controls.mbps", { n: limitLabel(kbps) }) }))}
+				options={GAMING_SPEEDS.map((kbps) => ({ value: String(kbps), label: t("downloads.controls.mbps", { n: limitLabel(kbps) }) }))}
 			/>
 
 			<SwitchRow

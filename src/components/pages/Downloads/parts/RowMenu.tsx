@@ -1,5 +1,5 @@
 import { ArrowLineDownIcon, ArrowLineUpIcon, CopyIcon, FolderOpenIcon, InfoIcon, LightningIcon, MagnetIcon, PauseIcon, TrashIcon } from "@phosphor-icons/react";
-import { canResume, isHeld } from "../utils/index.ts";
+import { TRANSFER_PRIORITIES, canResume, isHeld } from "../utils/index.ts";
 import { MenuItem, MenuRule, MoreButton, RightClickMenu } from "./RowMenuKit.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { Menu } from "@base-ui/react/menu";
@@ -18,8 +18,6 @@ type RowMenuProps = {
 	busy: boolean;
 	commands: RowCommands;
 };
-
-const PRIORITIES: ReadonlyArray<TransferPriority> = ["high", "normal", "low"];
 
 function MenuItems({ torrent, state, ahead, commands }: Omit<RowMenuProps, "name" | "busy">): ReactNode {
 	// Hooks
@@ -63,7 +61,7 @@ function MenuItems({ torrent, state, ahead, commands }: Omit<RowMenuProps, "name
 								{t("downloads.options.priority")}
 							</Menu.GroupLabel>
 							<div className="flex gap-1 px-1 pb-1">
-								{PRIORITIES.map((priority) => (
+								{TRANSFER_PRIORITIES.map((priority) => (
 									<Menu.RadioItem
 										key={priority}
 										value={priority}

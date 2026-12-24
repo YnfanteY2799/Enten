@@ -3,7 +3,7 @@ import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { CaretDownIcon } from "@phosphor-icons/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
-import { limitLabel } from "../utils/limits.ts";
+import { GAMING_SPEEDS, limitLabel } from "../utils/limits.ts";
 import { Menu } from "@base-ui/react/menu";
 
 import type { GamingAction } from "@/stores/settingsStore.ts";
@@ -18,9 +18,6 @@ type GamingChoiceProps = {
 	/** Always both keys, so the menu is one setting with one undo toast. */
 	onChange: (next: { gamingAction: GamingAction; gamingLimitKbps: number }, shown: string) => void;
 };
-
-/** KiB/s. One second of a 1080p episode is about 1 MB, so these still let something through. */
-const SPEEDS: ReadonlyArray<number> = [512, 1024, 2048, 5120];
 
 const PAUSE = "pause";
 
@@ -71,7 +68,7 @@ export default function GamingChoice({ action, limitKbps, active, disabled, onCh
 						<Menu.RadioGroup value={value} onValueChange={choose}>
 							<Menu.Group>
 								<Menu.GroupLabel className="px-2.5 pt-0.5 pb-1 text-[11.5px] font-medium text-muted-foreground">{t("downloads.gaming.title")}</Menu.GroupLabel>
-								{SPEEDS.map((kbps) => (
+								{GAMING_SPEEDS.map((kbps) => (
 									<Menu.RadioItem key={kbps} value={String(kbps)} closeOnClick className={cn(MENU_ITEM, "justify-between tabular-nums")}>
 										{t("downloads.gaming.slowTo", { speed: speed(kbps) })}
 										<Menu.RadioItemIndicator className="size-1.5 rounded-full bg-foreground" />

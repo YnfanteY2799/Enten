@@ -3,11 +3,14 @@ import { BYTES_PER_MB } from "@/utils/functions/helpers.ts";
 
 import type { FileReport, SafetyReport } from "@/api/Safety/index.ts";
 import type { DirectList } from "@/api/Direct/index.ts";
-import type { Torrent, TorrentState, TorrentStats } from "@/api/Torrents/index.ts";
+import type { Torrent, TorrentState, TorrentStats, TransferPriority } from "@/api/Torrents/index.ts";
 
 export type DownloadsTab = "all" | "downloading" | "queued" | "paused" | "seeding" | "completed" | "direct" | "quarantine";
 
 export const DOWNLOADS_TABS: ReadonlyArray<DownloadsTab> = ["all", "downloading", "queued", "paused", "seeding", "completed", "direct", "quarantine"];
+
+/** Most urgent first. */
+export const TRANSFER_PRIORITIES: ReadonlyArray<TransferPriority> = ["high", "normal", "low"];
 
 /** Demo queue when the webview is not talking to Tauri. */
 export const DEMO_TORRENTS: Array<Torrent> = [

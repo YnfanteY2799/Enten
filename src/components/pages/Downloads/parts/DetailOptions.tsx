@@ -1,14 +1,14 @@
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
+import { TRANSFER_PRIORITIES } from "../utils/index.ts";
 import DownloadLimitRow from "./DownloadLimitRow.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
 
-import type { SeedUntil, TransferOptions, TransferPriority } from "@/api/Torrents/index.ts";
+import type { SeedUntil, TransferOptions } from "@/api/Torrents/index.ts";
 import type { ReactNode } from "react";
 
 type DetailOptionsProps = { options: TransferOptions; busy: boolean; onChange: (options: TransferOptions) => void };
 
-const PRIORITIES: ReadonlyArray<TransferPriority> = ["high", "normal", "low"];
 const SEED_GOALS: ReadonlyArray<SeedUntil> = ["default", "ratio1", "ratio2", "hours48", "never"];
 
 /** The same track as the speed limit has. */
@@ -65,7 +65,7 @@ export default function DetailOptions({ options, busy, onChange }: DetailOptions
 					className={TRACK}
 					aria-label={t("downloads.options.priority")}
 					onValueChange={(priority): void => onChange({ ...options, priority })}
-					options={PRIORITIES.map((value) => ({ value, label: t(`downloads.options.priority.${value}`) }))}
+					options={TRANSFER_PRIORITIES.map((value) => ({ value, label: t(`downloads.options.priority.${value}`) }))}
 				/>
 			</OptionBlock>
 			<OptionBlock title={t("downloads.options.seed")} hint={t("downloads.options.seedHint")}>
