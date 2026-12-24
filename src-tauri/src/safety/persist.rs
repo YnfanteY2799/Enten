@@ -1,8 +1,7 @@
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use serde::{Deserialize, Serialize};
 use sqlx::{Row, sqlite::SqliteRow};
 
+use crate::clock::now_ms;
 use crate::db::{Db, Priority};
 use crate::error::{IpcError, db_err};
 
@@ -189,10 +188,4 @@ fn row_to_event(row: &SqliteRow) -> Result<SafetyEvent, IpcError> {
         scanner: row.try_get("scanner").map_err(db_err)?,
         at: row.try_get("at").map_err(db_err)?,
     })
-}
-
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as i64)
 }

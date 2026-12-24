@@ -13,6 +13,7 @@ use sqlx::{Row, SqliteConnection};
 
 use self::anilist::{AniList, AniMedia};
 use self::matching::{AUTO_LINK, OFFER, rank};
+use crate::clock::now_ms;
 use crate::db::{Db, Priority};
 use crate::error::{IpcError, db_err};
 use crate::parse::{self, normalize_title};
@@ -380,7 +381,7 @@ async fn save_pick(db: &Db, mode: Mode, key: &str, media: &AniMedia) -> Result<i
     let media = media.clone();
     db.write(Priority::User, move |conn| {
         Box::pin(async move {
-            let now = chrono::Utc::now().timestamp_millis();
+            let now = now_ms();
             let card = SeriesCard::from_media(&media, None);
             let units = if mode_s == "anime" { media.episodes } else { media.chapters };
             let meta = json!({ "studio": card.studio, "genres": card.genres });

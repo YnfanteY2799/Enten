@@ -6,6 +6,7 @@
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 
+use crate::clock::now_secs;
 use crate::db::{Db, Priority};
 use crate::error::{IpcError, db_err};
 use crate::settings::Mode;
@@ -130,13 +131,6 @@ fn swapped(json: &str, from: &str, to: &str) -> Option<String> {
         }
     }
     serde_json::to_string(&next).ok()
-}
-
-fn now_secs() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0)
 }
 
 #[cfg(test)]

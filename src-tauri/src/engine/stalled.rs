@@ -1,13 +1,14 @@
 //! F95 stalled release swap. Offers live in memory (D-52). A swap is two normal torrent rows.
 
 use std::collections::{HashMap, HashSet};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager};
 
 use super::TorrentEngine;
 use super::persist;
 use super::types::TorrentState;
+use crate::clock::now_ms;
 use crate::error::IpcError;
 use crate::lock::library_events_allowed;
 use crate::parse::{self, NumRange, ParsedRelease, normalize_title};
@@ -580,10 +581,4 @@ fn unit_label(n: f64) -> String {
     } else {
         format!("{n}")
     }
-}
-
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_millis() as i64)
 }

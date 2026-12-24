@@ -1,7 +1,6 @@
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -10,6 +9,7 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection, SqlitePoolOptions};
 use zip::ZipArchive;
 use zip::write::SimpleFileOptions;
 
+use crate::clock::{self, now_ms};
 use crate::db::{Db, Priority};
 use crate::error::IpcError;
 
@@ -106,7 +106,7 @@ pub async fn export(db: &Db, settings_path: &Path, dest: &Path) -> Result<Export
         tokio::fs::create_dir_all(parent).await.map_err(io)?;
     }
 
-    let created_at = unix_ms();
+    let created_at = now_ms();
     let device = device_name();
     let app = env!("CARGO_PKG_VERSION").to_owned();
     let manifest = serde_json::json!({
@@ -477,9 +477,7 @@ fn latest_migration_version() -> i64 {
 }
 
 fn staging_dir() -> Result<PathBuf, IpcError> {
-    let stamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
+    let stamp = clock::since_epoch().as_nanos();
     let dir = std::env::temp_dir().join(format!("enten-backup-{stamp}"));
     std::fs::create_dir_all(&dir).map_err(io)?;
     Ok(dir)
@@ -511,12 +509,6 @@ fn device_name() -> String {
             .or_else(|_| std::env::var("HOST"))
             .unwrap_or_else(|_| "unknown".into())
     }
-}
-
-fn unix_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as i64)
 }
 
 fn io(e: std::io::Error) -> IpcError {

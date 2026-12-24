@@ -1,13 +1,13 @@
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::process;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::Mutex;
 
+use crate::clock;
 use crate::error::IpcError;
 
 /// Typed `settings.json`. `deny_unknown_fields` enforces `additionalProperties: false` from `settings.schema.json`.
@@ -923,9 +923,7 @@ impl SettingsStore {
     /// Keeps the broken file as `settings.json.bad-<ms>`, then rebuilds from defaults plus every top-level key
     /// from the old file that still validates. Non-JSON files have no keys to salvage, so they get defaults only.
     async fn recover(&self, saved: Value) -> Result<Settings, IpcError> {
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_millis());
+        let stamp = clock::now_ms();
         tokio::fs::rename(
             &self.path,
             self.path.with_extension(format!("json.bad-{stamp}")),
@@ -1070,9 +1068,7 @@ fn merge(target: &mut Value, patch: Value) {
 /// Writes a unique temp file, fsyncs it, then renames it over the real file, so a crash never leaves a half-written file.
 async fn write_atomic(path: &Path, settings: &Settings) -> Result<(), IpcError> {
     let text = serde_json::to_string_pretty(settings).map_err(|e| invalid(e.to_string()))?;
-    let stamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
+    let stamp = clock::since_epoch().as_nanos();
     let tmp = path.with_extension(format!("json.tmp-{}-{stamp}", process::id()));
     let mut file = tokio::fs::File::create(&tmp).await.map_err(io)?;
     file.write_all(text.as_bytes()).await.map_err(io)?;

@@ -1,8 +1,7 @@
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use sqlx::{Row, sqlite::SqliteRow};
 
 use super::types::DirectTransfer;
+use crate::clock::now_ms;
 use crate::db::{Db, Priority};
 use crate::engine::boost::LineRow;
 use crate::engine::types::{TorrentState, TransferPriority};
@@ -270,10 +269,4 @@ fn mode_of(label: &str) -> Mode {
     } else {
         Mode::Anime
     }
-}
-
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as i64)
 }

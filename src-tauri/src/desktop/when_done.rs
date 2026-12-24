@@ -1,10 +1,11 @@
 //! F98 — when downloads finish: arm, 60 s countdown, Cancel, then sleep / shutdown / quit.
 
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::clock;
 use crate::db::Db;
 use crate::engine::{DirectEngine, TorrentEngine};
 use crate::error::IpcError;
@@ -216,11 +217,8 @@ fn action_label(action: WhenDoneAction) -> &'static str {
 
 fn unix_ms(at: Instant) -> u64 {
     let now = Instant::now();
-    let wall = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default();
     let delta = at.saturating_duration_since(now);
-    (wall + delta).as_millis() as u64
+    (clock::since_epoch() + delta).as_millis() as u64
 }
 
 fn run_sleep() {

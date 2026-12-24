@@ -2,6 +2,7 @@ use sqlx::Row;
 
 use super::persist;
 use super::types::{CachedPayload, HomeBlock, HomeBlockItem, HomeBlockPayload, HomeBlockType};
+use crate::clock::now_ms;
 use crate::db::Db;
 use crate::error::{IpcError, db_err};
 use crate::settings::Mode;
@@ -11,14 +12,6 @@ fn mode_str(mode: Mode) -> &'static str {
         Mode::Anime => "anime",
         Mode::Manga => "manga",
     }
-}
-
-fn now_ms() -> i64 {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
 }
 
 fn ttl_ms(kind: HomeBlockType) -> i64 {

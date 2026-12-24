@@ -2,10 +2,10 @@
 
 use std::collections::HashSet;
 use std::net::IpAddr;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 
+use crate::clock::now_ms;
 use crate::settings::Downloads;
 
 /// One network adapter for the Settings bind picker.
@@ -230,12 +230,6 @@ fn vpn_likely(name: &str) -> bool {
         || lower.contains("wireguard")
         || lower.contains("openvpn")
         || lower.contains("tap")
-}
-
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as i64)
 }
 
 #[cfg(test)]

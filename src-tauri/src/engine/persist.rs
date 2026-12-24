@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use sqlx::{Row, sqlite::SqliteRow};
 
@@ -8,6 +7,7 @@ use super::types::{
     MetaFile, SeedGoal, SeedUntil, Torrent, TorrentMetadata, TorrentState, TransferOptions,
     TransferPriority,
 };
+use crate::clock::now_ms;
 use crate::db::{Db, Priority};
 use crate::error::{IpcError, db_err};
 use crate::settings::Mode;
@@ -721,11 +721,4 @@ fn seed_goal(row: &SqliteRow) -> Result<Option<SeedGoal>, IpcError> {
         ratio: ratio.unwrap_or(0.0),
         hours: hours.unwrap_or(0.0),
     }))
-}
-
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
 }

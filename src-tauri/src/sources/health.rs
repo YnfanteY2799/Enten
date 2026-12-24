@@ -1,8 +1,7 @@
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use sqlx::Row;
 
 use super::types::{Health, HealthCheck, SourceHealthSnapshot};
+use crate::clock::now_secs;
 use crate::db::{Db, Priority};
 use crate::error::{IpcError, db_err};
 
@@ -227,13 +226,6 @@ fn spark_height(ok: bool, latency_ms: Option<i64>) -> f64 {
     let ms = latency_ms.unwrap_or(0) as f64;
     ((SPARK_LATENCY_CAP_MS - ms.min(SPARK_LATENCY_CAP_MS)) / SPARK_LATENCY_CAP_MS)
         .clamp(SPARK_OK_FLOOR, 1.0)
-}
-
-fn now_secs() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0)
 }
 
 #[cfg(test)]

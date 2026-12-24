@@ -1,10 +1,9 @@
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use sqlx::{Row, SqliteConnection};
 
 use super::health;
 use super::manifest::{Manifest, parse_manifest};
 use super::types::{Repo, Source, SourceMode, SourcePrefs, SourceType};
+use crate::clock::now_secs;
 use crate::db::{Db, Priority};
 use crate::error::{IpcError, db_err};
 use crate::settings::Mode;
@@ -737,13 +736,6 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     let mut h = Sha256::new();
     h.update(bytes);
     hex::encode(h.finalize())
-}
-
-fn now_secs() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0)
 }
 
 fn mode_str(m: SourceMode) -> &'static str {

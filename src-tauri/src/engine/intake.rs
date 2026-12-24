@@ -12,7 +12,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use parking_lot::Mutex;
@@ -27,6 +27,7 @@ use tracing::warn;
 use super::TorrentEngine;
 use super::magnet;
 use super::types::AddSource;
+use crate::clock::now_ms;
 use crate::db::{Db, Priority};
 use crate::error::{IpcError, db_err};
 use crate::settings::{Settings, SettingsStore};
@@ -679,13 +680,6 @@ async fn read_max_active(app: &AppHandle) -> u32 {
             .unwrap_or(super::DEFAULT_MAX_ACTIVE),
         None => super::DEFAULT_MAX_ACTIVE,
     }
-}
-
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
 }
 
 fn io(e: std::io::Error) -> IpcError {

@@ -704,8 +704,7 @@ impl TorrentEngine {
                     .ok()
                     .and_then(|torrent| torrent.completed_at)
                     .is_some_and(|at| {
-                        (chrono::Utc::now().timestamp_millis() - at) as f64 / MS_PER_HOUR
-                            >= goal.hours
+                        (crate::clock::now_ms() - at) as f64 / MS_PER_HOUR >= goal.hours
                     });
             if !ratio_met && !hours_met {
                 continue;

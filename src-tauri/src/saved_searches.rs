@@ -6,6 +6,7 @@ use serde::Serialize;
 use serde_json::Value;
 use sqlx::Row;
 
+use crate::clock::now_ms;
 use crate::db::{Db, Priority};
 use crate::error::{IpcError, db_err};
 use crate::settings::Mode;
@@ -33,10 +34,6 @@ fn mode_str(mode: Mode) -> &'static str {
         Mode::Anime => "anime",
         Mode::Manga => "manga",
     }
-}
-
-fn now() -> i64 {
-    chrono::Utc::now().timestamp_millis()
 }
 
 /// The mode's saved searches, newest first.
@@ -107,7 +104,7 @@ pub async fn add(
             .bind(mode_s)
             .bind(&query)
             .bind(&json)
-            .bind(now())
+            .bind(now_ms())
             .execute(&mut *conn)
             .await?;
             Ok(true)
