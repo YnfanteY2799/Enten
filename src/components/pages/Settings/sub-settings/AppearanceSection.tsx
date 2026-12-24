@@ -1,4 +1,12 @@
-import { applyAccessibilityPrefs, applyOledPref, readUiPrefs, syncSettingsPatch, writeUiPrefs, type AccessibilityPrefs } from "@/utils/uiPrefs.ts";
+import {
+	applyAccessibilityPrefs,
+	applyOledPref,
+	clampTextScale,
+	readUiPrefs,
+	syncSettingsPatch,
+	writeUiPrefs,
+	type AccessibilityPrefs,
+} from "@/utils/uiPrefs.ts";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import PaletteSwatches from "@/components/ui/theme/PaletteSwatches.tsx";
@@ -44,10 +52,6 @@ const SCALE_OPTIONS: Array<{ value: string; scale: number; labelKey: string }> =
 	{ value: "85", scale: 0.85, labelKey: "settings.appearance.scale.sm" },
 	{ value: "100", scale: 1, labelKey: "settings.appearance.scale.md" },
 ];
-
-function clampScale(value: number | undefined): number {
-	return value === undefined || Number.isNaN(value) ? 1 : Math.min(1.6, Math.max(0.85, value));
-}
 
 function scaleToken(scale: number): string {
 	return SCALE_OPTIONS.find((option) => Math.abs(option.scale - scale) < 0.001)?.value ?? "100";
@@ -103,7 +107,7 @@ export default function AppearanceSection({ title, mark }: AppearanceSectionProp
 	}, [oled, a11y]);
 
 	// Constants
-	const textScale = clampScale(a11y.textScale);
+	const textScale = clampTextScale(a11y.textScale);
 	const contrast = a11y.contrast ?? "system";
 	// Blur draws only when its setting resolves on here and the system does not ask for reduced motion (D-59, D-60 d).
 	const blurDrawn = !reduced && blurOn(blur.blurEffects, platform);

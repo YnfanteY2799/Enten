@@ -84,7 +84,7 @@ export function writeMode(mode: Mode): void {
 	syncSettingsPatch({ mode });
 }
 
-function clampTextScale(value: number | undefined): number {
+export function clampTextScale(value: number | undefined): number {
 	if (value === undefined || Number.isNaN(value)) return 1;
 	return Math.min(1.6, Math.max(0.85, value));
 }
