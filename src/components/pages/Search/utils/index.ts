@@ -68,20 +68,6 @@ export const DEMO_HITS: Array<SearchHit> = [
 	},
 ];
 
-/**
- * Two letters for a source's square tile.
- *
- * @example
- * ```ts
- * sourceMonogram("Nyaa (RSS)"); // "Ny"
- * ```
- */
-export function sourceMonogram(name: string): string {
-	const chars = name.replace(/[^\p{L}\p{N}]/gu, "");
-	if (chars.length >= 2) return chars.slice(0, 2);
-	return chars.length === 1 ? `${chars}${chars}` : "??";
-}
-
 export function hitKey(hit: SearchHit, index: number): string {
 	return hit.infohash ?? `${hit.sourceId}:${hit.title}:${index}`;
 }

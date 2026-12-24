@@ -51,14 +51,6 @@ export function sourceTone(source: SourceEntry): SourceTone {
 /** How a source's kind is written on its chip. */
 export const SOURCE_TYPE_LABEL: Readonly<Record<Source["type"], string>> = { rss: "RSS", torznab: "Torznab", json: "JSON", html: "HTML", wasm: "WASM" };
 
-/** Two-letter monogram for the RC-13 source tile (letters/digits only). */
-export function sourceMonogram(name: string): string {
-	const chars = name.replace(/[^A-Za-z0-9\u00C0-\u024F]/g, "");
-	if (chars.length >= 2) return chars.slice(0, 2);
-	if (chars.length === 1) return `${chars}${chars}`;
-	return "??";
-}
-
 export type SparkBar = { id: string; height: number };
 
 /** Bars in the sheet's spark: the checks a source is judged on. */

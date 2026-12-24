@@ -68,6 +68,20 @@ export function formatSizeBytes(bytes: number | null | undefined): string {
 	return `${value.toFixed(digits)} ${units[unit]}`;
 }
 
+/**
+ * Two letters for a source's square tile.
+ *
+ * @example
+ * ```ts
+ * sourceMonogram("Nyaa (RSS)"); // "Ny"
+ * ```
+ */
+export function sourceMonogram(name: string): string {
+	const chars = name.replace(/[^\p{L}\p{N}]/gu, "");
+	if (chars.length >= 2) return chars.slice(0, 2);
+	return chars.length === 1 ? `${chars}${chars}` : "??";
+}
+
 /** Seconds as the two largest units: `2h 5m`, `3m 12s`, `9s`. */
 export function formatDuration(seconds: number): string {
 	const total = Math.max(0, Math.round(seconds));

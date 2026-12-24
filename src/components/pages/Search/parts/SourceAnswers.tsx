@@ -3,7 +3,7 @@ import { laneScaleMs, secondsValue } from "../utils/answerLine.ts";
 import { ArrowsClockwiseIcon, PulseIcon } from "@phosphor-icons/react";
 import { SOURCE_TYPE_LABEL, type SourceTone } from "@/components/pages/Sources/utils/index.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { sourceMonogram } from "../utils/index.ts";
+import { sourceMonogram } from "@/utils/functions/helpers.ts";
 import AnswerStats from "./AnswerStats.tsx";
 import AnswerLane from "./AnswerLane.tsx";
 import SideCard from "./SideCard.tsx";

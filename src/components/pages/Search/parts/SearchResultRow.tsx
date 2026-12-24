@@ -1,11 +1,11 @@
 import { CheckCircleIcon, CheckIcon, DownloadSimpleIcon, LinkSimpleIcon, SealCheckIcon, StackIcon, ArrowSquareOutIcon } from "@phosphor-icons/react";
-import { formatAge, formatUnitTag, qualityTags, sourceMonogram, type GetPhase } from "../utils/index.ts";
+import { formatAge, formatUnitTag, qualityTags, type GetPhase } from "../utils/index.ts";
 import LanguageBadges from "./LanguageBadges.tsx";
 import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
-import { cn, formatSizeBytes } from "@/utils/functions/helpers.ts";
+import { cn, formatSizeBytes, sourceMonogram } from "@/utils/functions/helpers.ts";
 import { useEffect, useId, useState, type ReactNode, type Ref } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import SearchRowDetails from "./SearchRowDetails.tsx";

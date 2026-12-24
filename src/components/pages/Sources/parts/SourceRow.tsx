@@ -1,11 +1,11 @@
 import { ArrowsClockwiseIcon, CaretDownIcon, CaretUpIcon, DotsSixVerticalIcon } from "@phosphor-icons/react";
-import { SOURCE_TYPE_LABEL, checkedWhen, latencyText, sourceMonogram, sourceTone, type SourceTone } from "../utils/index.ts";
+import { SOURCE_TYPE_LABEL, checkedWhen, latencyText, sourceTone, type SourceTone } from "../utils/index.ts";
 import { laneSlotsOf, slotChecks } from "../utils/healthLane.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import Checkbox from "@/components/ui/animated/form/checkbox/index.tsx";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { cn } from "@/utils/functions/helpers.ts";
+import { cn, sourceMonogram } from "@/utils/functions/helpers.ts";
 import { useDragControls } from "motion/react";
 import { Reorder } from "motion/react-m";
 import DitherFrame from "@/components/ui/dither/DitherFrame.tsx";

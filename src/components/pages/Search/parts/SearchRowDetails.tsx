@@ -3,8 +3,8 @@ import { fileKind, KIND_ICON, type FileKind } from "@/utils/functions/fileKind.t
 import { CheckIcon, CopyIcon, FolderSimpleIcon } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { fileLinks, torrentFilesOptions } from "../utils/torrentFiles.ts";
-import { cn, formatSizeBytes } from "@/utils/functions/helpers.ts";
-import { formatUnitTag, sourceMonogram } from "../utils/index.ts";
+import { cn, formatSizeBytes, sourceMonogram } from "@/utils/functions/helpers.ts";
+import { formatUnitTag } from "../utils/index.ts";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import { m, useReducedMotion } from "motion/react";
 import LanguageBadges from "./LanguageBadges.tsx";
