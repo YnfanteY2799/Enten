@@ -136,7 +136,7 @@ Enten sniffs the file by content, not by its name. Nothing is installed or fetch
 - No sandbox stops a malicious author from misusing what it was granted: the host list limits **where** data can go, not whether. So a module only ever sees the query, its own settings and the responses it asked for.
 - Optional hardening later: run modules in a low-privilege helper process.
 
-## 7. IPC (planned; add to `ipc.md` when built)
+## 7. IPC (`sources_read_file` and `sources_install_package` built 24 Dec 2026, Tier 1; full shapes in `ipc.md`)
 
 | Command | Args | Returns |
 |---|---|---|

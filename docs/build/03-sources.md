@@ -39,7 +39,7 @@ Enten can load manifests, talk to RSS / Torznab / JSON / HTML sources, test a fe
 10. A Nyaa-shaped fixture may live under `src-tauri/src/sources/fixtures/` for tests. If the user keeps a personal manifest on disk, that is their file — never copy it into the shipped app, never add a "Publish this" action, and never document a public Nyaa repo URL.
 
 11. **(v1.9) Rename `extension` → `wasm`.** Exact steps and checks: `../CHANGELOG.md` → v1.9 → *Code follow-up*. Keep reading `extension` as an alias; write only `wasm`; widen the SQLite CHECK with a **new** migration (never edit `0001_init.sql`).
-12. **(v1.9, when the owner schedules it) Install from a file, Tier 1 only.** `sources_read_file` → preview → `sources_install_package` (`ipc.md`, `enten-package.md` §5). Accept a `.json` manifest, an `enten-sources.json` list, a repo index, and a `.enten` zip that holds only manifests. A `.enten` holding `source.wasm` is previewed and refused with "Needs a later Enten". Unsigned → strong warning + `acceptUnsigned`. No new crate for WASM.
+12. **(v1.9) Install from a file, Tier 1 only. Done 24 Dec 2026** (`sources/package.rs`; a signed `.enten` is verified but its author key is not pinned yet). `sources_read_file` → preview → `sources_install_package` (`ipc.md`, `enten-package.md` §5). Accept a `.json` manifest, an `enten-sources.json` list, a repo index, and a `.enten` zip that holds only manifests. A `.enten` holding `source.wasm` is previewed and refused with "Needs a later Enten". Unsigned → strong warning + `acceptUnsigned`. No new crate for WASM.
 
 ## Acceptance criteria
 
