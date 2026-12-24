@@ -166,6 +166,13 @@ pub enum Palette {
     JourneyNight,
     Akira,
     AkiraNight,
+    Enten,
+    Magatsumi,
+    Tobimune,
+    Koyoi,
+    Kuregumo,
+    Mumei,
+    MumeiNight,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1092,6 +1099,24 @@ fn io(e: std::io::Error) -> IpcError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The UI offers every palette of the schema. One that is missing here is refused on save, and the
+    /// old palette comes back on the next start.
+    #[test]
+    fn every_palette_of_the_schema_can_be_saved() {
+        let schema: Value =
+            serde_json::from_str(include_str!("../../docs/reference/settings.schema.json"))
+                .unwrap();
+        let palettes = schema["properties"]["theme"]["properties"]["palette"]["enum"]
+            .as_array()
+            .unwrap();
+        assert!(!palettes.is_empty());
+        for palette in palettes {
+            let read = serde_json::from_value::<Palette>(palette.clone());
+            assert!(read.is_ok(), "{palette} is not in `Palette`");
+            assert_eq!(&serde_json::to_value(read.unwrap()).unwrap(), palette);
+        }
+    }
 
     #[test]
     fn blur_effects_default_to_auto_and_read_each_choice() {
