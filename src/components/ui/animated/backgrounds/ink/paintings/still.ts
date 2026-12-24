@@ -56,9 +56,9 @@ export function mountStill(
 			context.translate(w / 2, h / 2);
 			context.scale(w / 2, h / 2);
 			const g = context.createRadialGradient(0, 0, 0, 0, 0, 1.15);
-			g.addColorStop(0, "rgba(" + rgb + "," + Math.min(1, strength * 1.18) + ")");
-			g.addColorStop(0.55, "rgba(" + rgb + "," + Math.min(1, strength) + ")");
-			g.addColorStop(1, "rgba(" + rgb + "," + Math.min(1, strength * 0.8) + ")");
+			g.addColorStop(0, `rgba(${rgb},${Math.min(1, strength * 1.18)})`);
+			g.addColorStop(0.55, `rgba(${rgb},${Math.min(1, strength)})`);
+			g.addColorStop(1, `rgba(${rgb},${Math.min(1, strength * 0.8)})`);
 			context.fillStyle = g;
 			context.fillRect(-1, -1, 2, 2);
 			context.restore();

@@ -136,7 +136,7 @@ export default function useRailFlyout({ items, width, collapsed, reduce, activeI
 	function focusFirstChild(id: string): void {
 		let tries = 0;
 		function look(): void {
-			const first = document.querySelector<HTMLElement>("[data-flyout='" + id + "'] [data-flyout-child]");
+			const first = document.querySelector<HTMLElement>(`[data-flyout='${id}'] [data-flyout-child]`);
 			tries += 1;
 			if (first) first.focus();
 			else if (tries < 60) requestAnimationFrame(look);
