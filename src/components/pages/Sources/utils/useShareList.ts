@@ -1,4 +1,5 @@
 import { sourcesExport, sourcesImportApply, sourcesImportRead, type ImportRead } from "@/api/Sources/index.ts";
+import { showToast } from "@/stores/undoStore.ts";
 import { ipcMessage } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useEffect, useEffectEvent, useState } from "react";
@@ -26,12 +27,25 @@ export type ShareList = {
 /**
  * Share your list (F88): load the export, read a pasted list, then add it or replace yours.
  *
+ * Adding or replacing waits for its undo toast to run out, like Remove (F89): Undo means nothing changed. A second toast says what came of it.
+ *
  * @example
  * ```ts
- * const share = useShareList({ open, initialTab: "export", onApplied: refreshSources });
+ * const share = useShareList({ open, initialTab: "export", onApplied: refreshSources, onQueued: close });
  * ```
  */
-export default function useShareList({ open, initialTab, onApplied }: { open: boolean; initialTab: ShareTab; onApplied: () => void }): ShareList {
+export default function useShareList({
+	open,
+	initialTab,
+	onApplied,
+	onQueued,
+}: {
+	open: boolean;
+	initialTab: ShareTab;
+	onApplied: () => void;
+	/** The import is waiting on its undo toast: the dialog can close. */
+	onQueued: () => void;
+}): ShareList {
 	// State
 	const [tab, setTab] = useState<ShareTab>(initialTab);
 	const [exportText, setExportText] = useState<string>("");
@@ -98,14 +112,32 @@ export default function useShareList({ open, initialTab, onApplied }: { open: bo
 
 	async function applyImport(replace: boolean): Promise<void> {
 		if (!preview || picked.size === 0) return;
-		await run(async () => {
-			// Rows already here cannot be ticked. Replace still takes them, or it would remove sources the file lists.
-			const here = replace ? preview.sources.filter((row) => row.alreadyHere).map((row) => row.id) : [];
-			const result = await sourcesImportApply(preview.data, [...picked, ...here], replace);
-			const done = t("sources.share.done", { added: result.added, updated: result.updated });
-			setNote(result.skipped > 0 ? `${done} ${t("sources.share.skipped", { n: result.skipped })}` : done);
-			onApplied();
+		// Rows already here cannot be ticked. Replace still takes them, or it would remove sources the file lists.
+		const here = replace ? preview.sources.filter((row) => row.alreadyHere).map((row) => row.id) : [];
+		const data = preview.data;
+		const pick = [...picked, ...here];
+		showToast({
+			key: "share-import",
+			text: replace ? t("sources.share.replacing", { count: pick.length }) : t("sources.share.adding", { count: picked.size }),
+			// Nothing has run yet: Undo only drops the toast.
+			undo: () => {},
+			commit: async () => {
+				try {
+					const result = await sourcesImportApply(data, pick, replace);
+					const done = t("sources.share.done", { added: result.added, updated: result.updated });
+					showToast({
+						key: "share-import-done",
+						tone: "done",
+						text: result.skipped > 0 ? `${done} ${t("sources.share.skipped", { n: result.skipped })}` : done,
+					});
+				} catch (cause) {
+					showToast({ key: "share-import-done", tone: "error", text: ipcMessage(cause, t("sources.share.error")) });
+				} finally {
+					onApplied();
+				}
+			},
 		});
+		onQueued();
 	}
 
 	// Memoized Functions

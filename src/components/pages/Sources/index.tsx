@@ -183,7 +183,11 @@ export default function SourcesPage(): ReactNode {
 						onMoveSource={(id, direction): void => void actions.move(id, direction)}
 						onReorderSources={(ids): void => void actions.reorder(ids)}
 						onEnabledChange={setEnabled}
-						onBulkEnable={(ids, enabled): void => void actions.setManyEnabled(ids, enabled)}
+						onBulkEnable={(ids, enabled): void => {
+							// Resting is the one that hides sources from Search: Undo switches back on only those that were on.
+							if (enabled) void actions.setManyEnabled(ids, true);
+							else restSources(ids.filter((id) => sources.find((source) => source.id === id)?.enabled));
+						}}
 						onBulkCheck={(ids): void => void checks.checkMany(ids)}
 						onBulkRemove={(ids): void => actions.removeMany(ids)}
 						onReposChanged={refreshRepos}

@@ -1,4 +1,5 @@
-import { sourcesAddLocalRepo, sourcesImportManifest, sourcesWatchLocal } from "@/api/Sources/index.ts";
+import { reposRemove, sourcesAddLocalRepo, sourcesImportManifest, sourcesWatchLocal, type Repo } from "@/api/Sources/index.ts";
+import { showToast } from "@/stores/undoStore.ts";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -35,19 +36,21 @@ function parentDir(path: string): string {
 	return cut <= 0 ? path : path.slice(0, cut);
 }
 
-async function installLocal(pick: LocalPick, path: string, mode: Mode): Promise<void> {
+/** Installs the manifest, or adds the folder as a repository and resolves it. */
+async function installLocal(pick: LocalPick, path: string, mode: Mode): Promise<Repo | null> {
 	if (pick === "manifest" && !isRepoIndexFile(path)) {
 		await sourcesImportManifest(path, mode);
-		return;
+		return null;
 	}
 	const folder = pick === "manifest" ? parentDir(path) : path;
-	await sourcesAddLocalRepo(folder, true);
+	const repo = await sourcesAddLocalRepo(folder, true);
 	// Best-effort hot reload while writing the plugin; ignore if unavailable.
 	try {
 		await sourcesWatchLocal(folder, true);
 	} catch {
 		/* ponytail: watch is desktop/dev; install already succeeded. */
 	}
+	return repo;
 }
 
 /**
@@ -118,8 +121,22 @@ export default function useLocalPlugin(mode: Mode, onInstalled: () => void): Loc
 		setBusy(true);
 		setError(null);
 		try {
-			if (isTauriRuntime()) await installLocal(pick, path, mode);
+			const repo = isTauriRuntime() ? await installLocal(pick, path, mode) : null;
 			onInstalled();
+			// F89: adding a folder installs nothing from it, so Undo is removing it again.
+			if (repo) {
+				showToast({
+					key: `repo-added-${repo.url}`,
+					text: t("undo.added", { name: repo.name || repo.url }),
+					undo: () => {
+						void sourcesWatchLocal(repo.url, false)
+							.catch(() => undefined)
+							.then(() => reposRemove(repo.url))
+							.catch((cause: unknown) => showToast({ key: `repo-added-${repo.url}`, tone: "error", text: ipcMessage(cause, t("sources.repos.removeError")) }))
+							.finally(onInstalled);
+					},
+				});
+			}
 		} catch (cause) {
 			setError(ipcMessage(cause, t("sources.add.localError")));
 		} finally {

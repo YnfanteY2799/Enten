@@ -117,7 +117,7 @@ function ImportPanel({ share }: { share: ShareList }): ReactNode {
 export default function ShareListDialog({ open, onOpenChange, onApplied, initialTab = "export" }: ShareListDialogProps): ReactNode {
 	// Hooks
 	const t = useT();
-	const share = useShareList({ open, initialTab, onApplied });
+	const share = useShareList({ open, initialTab, onApplied, onQueued: () => onOpenChange(false) });
 
 	// Constants
 	const { tab, note, error } = share;

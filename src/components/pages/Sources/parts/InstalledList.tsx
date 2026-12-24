@@ -38,7 +38,7 @@ type InstalledListProps = {
 };
 
 const FILTERS: ReadonlyArray<InstalledFilter> = ["all", "on", "resting", "look"];
-const SORTS: ReadonlyArray<InstalledSort> = ["order", "name", "health"];
+const SORTS: ReadonlyArray<InstalledSort> = ["order", "name", "health", "speed"];
 
 /**
  * Installed tab: toolbar, select/bulk bar, Share dialog, source list.
@@ -79,7 +79,7 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 
 	// Memoized Constants
 	const queried = useMemo(() => sources.filter((source) => matchesSourceQuery(source, query)), [sources, query]);
-	const rows = useMemo(() => sortInstalled(filterInstalled(queried, filter), sort), [queried, filter, sort]);
+	const rows = useMemo(() => sortInstalled(filterInstalled(queried, filter), sort, healthById), [queried, filter, sort, healthById]);
 	const orderIds = useMemo(() => sortInstalled(sources, "order").map((source) => source.id), [sources]);
 	const sourceById = useMemo(() => new Map(sources.map((source) => [source.id, source])), [sources]);
 	// In order, Search asks this one first (F84).
@@ -118,6 +118,8 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 				return t("sources.installed.sort.name");
 			case "health":
 				return t("sources.installed.sort.health");
+			case "speed":
+				return t("sources.installed.sort.speed");
 			default:
 				return t("sources.installed.sort.order");
 		}

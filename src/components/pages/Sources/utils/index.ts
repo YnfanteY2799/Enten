@@ -1,4 +1,4 @@
-import type { Source, SourceHealthState } from "@/api/Sources/index.ts";
+import type { Source, SourceHealthSnapshot, SourceHealthState } from "@/api/Sources/index.ts";
 import type { MessageValues } from "@/utils/i18n/types.ts";
 
 // Types
@@ -16,7 +16,7 @@ export type SearchAsks = "all" | "ordered";
 
 export type InstalledFilter = "all" | "on" | "resting" | "look";
 
-export type InstalledSort = "order" | "name" | "health";
+export type InstalledSort = "order" | "name" | "health" | "speed";
 
 export type SourcesSummary = {
 	/** Enabled and not failing. */
@@ -128,9 +128,23 @@ export function filterInstalled(sources: ReadonlyArray<Source>, filter: Installe
 
 const HEALTH_RANK: Record<SourceHealthState, number> = { failing: 0, slow: 1, ok: 2 };
 
-export function sortInstalled(sources: ReadonlyArray<Source>, sort: InstalledSort): Array<Source> {
+/**
+ * The Installed list in the chosen order. *Speed* puts the fastest typical answer first (`medianMs`); a rested source, and one that never
+ * answered, go last, each in the user's order.
+ */
+export function sortInstalled(
+	sources: ReadonlyArray<Source>,
+	sort: InstalledSort,
+	healthById: Readonly<Record<string, SourceHealthSnapshot>> = {},
+): Array<Source> {
 	const next = [...sources];
 	switch (sort) {
+		case "speed": {
+			// One not answering has no speed now, whatever its old answers were.
+			const speed = (source: Source): number =>
+				source.health === "failing" ? Number.POSITIVE_INFINITY : (healthById[source.id]?.medianMs ?? Number.POSITIVE_INFINITY);
+			return next.sort((a, b) => (a.enabled !== b.enabled ? (a.enabled ? -1 : 1) : speed(a) - speed(b) || a.priority - b.priority));
+		}
 		case "name":
 			return next.sort((a, b) => a.name.localeCompare(b.name));
 		case "health":

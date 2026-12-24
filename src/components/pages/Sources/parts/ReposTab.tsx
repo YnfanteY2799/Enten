@@ -104,6 +104,17 @@ export default function ReposTab({ mode, repos, sources, onChanged, onOpenAvaila
 			setPreview(null);
 			setRepoUrl("");
 			onChanged();
+			// F89: nothing is installed from it yet, so Undo is removing it again.
+			showToast({
+				key: `repo-added-${repo.url}`,
+				text: t("undo.added", { name: repo.name || repo.url }),
+				undo: () => {
+					setStatus(null);
+					void reposRemove(repo.url)
+						.catch((cause: unknown) => setError(ipcMessage(cause, t("sources.repos.removeError"))))
+						.finally(onChanged);
+				},
+			});
 		} catch (cause) {
 			setError(ipcMessage(cause, t("setup.sources.repoError")));
 		} finally {
