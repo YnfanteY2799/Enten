@@ -30,6 +30,7 @@ import type { Repo, Source } from "@/api/Sources/index.ts";
 // Constants
 const NO_SOURCES: Array<Source> = [];
 const NO_REPOS: Array<Repo> = [];
+const NO_INSTALLS: { paths: ReadonlyArray<string>; at: number } = { paths: [], at: 0 };
 
 /**
  * Sources page: installed feeds/repos, add/check/reorder, and how Search asks them.
@@ -49,8 +50,8 @@ export default function SourcesPage(): ReactNode {
 	const [hintsHidden, setHintsHidden] = useState<boolean>(false);
 	const [addOpen, setAddOpen] = useState<boolean>(false);
 	const [sheetId, setSheetId] = useState<string | null>(null);
-	/** §4a: the picked or dropped file the install sheet is reading. */
-	const [installPath, setInstallPath] = useState<string | null>(null);
+	/** §4a: the picked or dropped files, one install sheet each; `at` is the one open. A new drop joins the end. */
+	const [installQueue, setInstallQueue] = useState<{ paths: ReadonlyArray<string>; at: number }>(NO_INSTALLS);
 
 	// Hooks
 	const t = useT();
@@ -64,14 +65,16 @@ export default function SourcesPage(): ReactNode {
 	const hidden = useHiddenKeys();
 	useAmbientFocus(null, "calm");
 
-	// §4a: a source file dropped anywhere on the page opens the install sheet. Dialogs of their own drop targets win.
+	// §4a: source files dropped anywhere on the page open the install sheet, one file at a time. Dialogs of their own drop targets win.
 	const dragging = useFileDrop({
 		extensions: ["enten", "json"],
-		onDrop: setInstallPath,
+		multiple: true,
+		onDrop: queueInstall,
 		onError: (cause): void => {
-			showToast({ key: "sources-drop", tone: "error", text: dropMessage(cause, t("sources.file.dropKind"), t("sources.file.readError")) });
+			const skipped = (cause as { details?: { skipped?: number } }).details?.skipped;
+			const text = skipped ? t("sources.file.dropSkipped", { count: skipped }) : dropMessage(cause, t("sources.file.dropKind"), t("sources.file.readError"));
+			showToast({ key: "sources-drop", tone: "error", text });
 		},
-		enabled: installPath === null,
 	});
 
 	// Memoized Constants — removed ones wait for their undo toast out of sight.
@@ -94,11 +97,28 @@ export default function SourcesPage(): ReactNode {
 	const sheetSource = sources.find((source) => source.id === sheetId) ?? null;
 	/** F87: `&migrate=<id>` opens Move titles from that source, so a dead source's notice can link straight to it. */
 	const migrateFrom = searchParams.get("migrate");
+	const installPath = installQueue.paths[installQueue.at] ?? null;
 	const showStart = !hintsHidden && (sources.length === 0 || repos.length === 0 || !checkedOnce);
 
 	// Functions
 	function setTab(next: SourcesTab): void {
 		patchParams({ tab: next === "installed" ? null : next });
+	}
+
+	function queueInstall(path: string): void {
+		setInstallQueue((prev) => ({ ...prev, paths: [...prev.paths, path] }));
+	}
+
+	/**
+	 * The sheet for `at` closed: on to the next file, or empty the queue after the last one.
+	 *
+	 * Trap: the close button reports the close twice (the sheet, then the dialog root); the second one must not skip a file.
+	 */
+	function nextInstall(at: number): void {
+		setInstallQueue((prev) => {
+			if (prev.at !== at) return prev;
+			return at + 1 < prev.paths.length ? { ...prev, at: at + 1 } : NO_INSTALLS;
+		});
 	}
 
 	function openAdd(): void {
@@ -229,7 +249,7 @@ export default function SourcesPage(): ReactNode {
 					refreshSources();
 					refreshRepos();
 				}}
-				onLookInside={setInstallPath}
+				onLookInside={queueInstall}
 			/>
 			<SourceSheet
 				key={sheetSource?.id ?? "closed"}
@@ -265,11 +285,12 @@ export default function SourcesPage(): ReactNode {
 				onMoved={refreshSources}
 			/>
 			<InstallFileDialog
-				key={installPath ?? "closed"}
+				key={installPath === null ? "closed" : `${installQueue.at}-${installPath}`}
 				path={installPath}
+				position={{ at: installQueue.at + 1, of: installQueue.paths.length }}
 				mode={mode}
 				onOpenChange={(open: boolean): void => {
-					if (!open) setInstallPath(null);
+					if (!open) nextInstall(installQueue.at);
 				}}
 				onInstalled={(): void => {
 					refreshSources();

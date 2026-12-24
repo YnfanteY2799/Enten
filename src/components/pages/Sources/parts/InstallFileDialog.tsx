@@ -14,6 +14,8 @@ import type { Mode } from "@/types/common.ts";
 type InstallFileDialogProps = {
 	/** The picked or dropped file; `null` keeps the sheet closed. */
 	path: string | null;
+	/** Which of several dropped files this is (1-based). Shown only when there is more than one. */
+	position?: { at: number; of: number };
 	mode: Mode;
 	onOpenChange: (open: boolean) => void;
 	/** Runs once the install has run (after its undo toast). */
@@ -41,7 +43,7 @@ function readError(cause: unknown, fallback: string): { message: string; reason:
  * <InstallFileDialog path={installPath} mode={mode} onOpenChange={(open) => !open && setInstallPath(null)} onInstalled={refresh} />
  * ```
  */
-export default function InstallFileDialog({ path, mode, onOpenChange, onInstalled }: InstallFileDialogProps): ReactNode {
+export default function InstallFileDialog({ path, position, mode, onOpenChange, onInstalled }: InstallFileDialogProps): ReactNode {
 	// State
 	const [loaded, setLoaded] = useState<Loaded | null>(null);
 	const [error, setError] = useState<{ message: string; reason: string | null } | null>(null);
@@ -61,6 +63,9 @@ export default function InstallFileDialog({ path, mode, onOpenChange, onInstalle
 	const otherMode: Mode = mode === "anime" ? "manga" : "anime";
 	const allOther = preview !== null && preview.entries.length > 0 && preview.entries.every((entry) => entry.mode === otherMode);
 	const canInstall = count > 0 && (!unsigned || trusted);
+	const several = position !== undefined && position.of > 1;
+	/** Another file waits after this one: closing moves on to it, so *Cancel* reads *Skip*. */
+	const moreAfter = several && position.at < position.of;
 
 	// Effects — read once per file.
 	useEffect(() => {
@@ -143,7 +148,14 @@ export default function InstallFileDialog({ path, mode, onOpenChange, onInstalle
 				className="flex max-h-[min(90dvh,720px)] flex-col"
 			>
 				<Header>
-					<Title className="font-heading text-[24px] font-bold tracking-tight">{t("sources.file.title")}</Title>
+					<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+						<Title className="font-heading text-[24px] font-bold tracking-tight">{t("sources.file.title")}</Title>
+						{several && (
+							<span className="text-[13px] font-medium text-muted-foreground tabular-nums" data-test="install-file-position">
+								{t("sources.file.position", { at: position.at, of: position.of })}
+							</span>
+						)}
+					</div>
 					<Description className="text-[13.5px] text-muted-foreground">
 						{preview ? kindLine(preview) : error ? t("sources.file.notOurs") : t("sources.file.reading")}
 					</Description>
@@ -196,7 +208,7 @@ export default function InstallFileDialog({ path, mode, onOpenChange, onInstalle
 
 				<Footer className="justify-end gap-2">
 					<Button type="button" variant="ghost" className="rounded-full" onClick={(): void => onOpenChange(false)}>
-						{t("sources.file.cancel")}
+						{moreAfter ? t("sources.file.skip") : t("sources.file.cancel")}
 					</Button>
 					{preview && (
 						<Button type="button" className="rounded-full" disabled={!canInstall} onClick={install}>

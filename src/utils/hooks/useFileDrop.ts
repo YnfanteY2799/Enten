@@ -7,8 +7,10 @@ type DragKind = "file" | "text" | null;
 type UseFileDropArgs = {
 	/** Accepted extensions, lowercase and without the dot. */
 	extensions: ReadonlyArray<string>;
-	/** Gets a saved copy of the first accepted file. */
+	/** Gets a saved copy of the first accepted file, or with `multiple`, of each one in drop order. */
 	onDrop: (path: string) => void;
+	/** Take every accepted file of a drop, not only the first. Files of another kind are then reported with `details.skipped`. */
+	multiple?: boolean;
 	/** Gets dropped text (a magnet, a link). Leave it out to refuse text. */
 	onText?: (text: string) => void;
 	/** The drop could not be used: a file of another kind (code `drop_kind`, as `drop_file` also says), or a save that failed. */
@@ -124,7 +126,7 @@ function droppedText(data: DataTransfer): string {
  * const dragging = useFileDrop({ extensions: ["torrent"], onDrop: addTorrentFile, onText: setLink, enabled: open });
  * ```
  */
-export default function useFileDrop({ extensions, onDrop, onText, onError, enabled = true, busy = false }: UseFileDropArgs): boolean {
+export default function useFileDrop({ extensions, onDrop, multiple = false, onText, onError, enabled = true, busy = false }: UseFileDropArgs): boolean {
 	// Hooks
 	const id = useId();
 	const current = useSyncExternalStore(subscribe, (): DragKind => kind);
@@ -143,13 +145,31 @@ export default function useFileDrop({ extensions, onDrop, onText, onError, enabl
 			if (text) onText?.(text);
 			return;
 		}
-		const file = files.find((one) => extensions.some((extension) => one.name.toLowerCase().endsWith(`.${extension}`)));
-		if (!file) {
+		const accepted = files.filter((one) => extensions.some((extension) => one.name.toLowerCase().endsWith(`.${extension}`)));
+		if (accepted.length === 0) {
 			onError?.({ code: "drop_kind", message: "" });
 			return;
 		}
-		dropFile(file).then(onDrop, (cause: unknown) => onError?.(cause));
+		if (!multiple) {
+			dropFile(accepted[0]).then(onDrop, (cause: unknown) => onError?.(cause));
+			return;
+		}
+		const skipped = files.length - accepted.length;
+		if (skipped > 0) onError?.({ code: "drop_kind", message: "", details: { skipped } });
+		saveInOrder(accepted);
 	});
+
+	// Functions
+	/** One at a time, so each path arrives in the order the files were dropped, and the first one is not kept waiting. */
+	async function saveInOrder(files: ReadonlyArray<File>): Promise<void> {
+		for (const file of files) {
+			try {
+				onDrop(await dropFile(file));
+			} catch (cause) {
+				onError?.(cause);
+			}
+		}
+	}
 
 	// Effects
 	useEffect(() => {
