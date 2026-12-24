@@ -7,6 +7,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
+use crate::engine::magnet::infohash_from_magnet;
 use crate::error::IpcError;
 use crate::percent;
 use crate::settings::SettingsStore;
@@ -145,14 +146,9 @@ pub(super) fn extract_magnet(text: &str) -> Option<String> {
     Some(line.to_string())
 }
 
+/// The torrent's infohash, or the whole link when it holds none that can be read.
 fn magnet_key(magnet: &str) -> String {
-    let lower = magnet.to_ascii_lowercase();
-    if let Some(idx) = lower.find("xt=urn:btih:") {
-        let rest = &lower[idx + "xt=urn:btih:".len()..];
-        rest.split('&').next().unwrap_or(rest).to_string()
-    } else {
-        lower
-    }
+    infohash_from_magnet(magnet).unwrap_or_else(|_| magnet.to_ascii_lowercase())
 }
 
 fn magnet_name(magnet: &str) -> Option<String> {
@@ -191,10 +187,26 @@ mod tests {
     }
 
     #[test]
-    fn key_from_btih() {
+    fn a_link_without_a_readable_hash_is_its_own_key() {
         assert_eq!(
             magnet_key("magnet:?xt=urn:btih:DeadBeef&dn=Show"),
-            "deadbeef"
+            "magnet:?xt=urn:btih:deadbeef&dn=show"
         );
+    }
+
+    #[test]
+    fn one_torrent_has_one_key_however_its_hash_is_written() {
+        let hex = "abcdef0123456789abcdef0123456789abcdef01";
+        let base32 = "VPG66AJDIVTYTK6N54ASGRLHRGV433YB";
+        assert_eq!(
+            magnet_key(&format!("magnet:?xt=urn:btih:{hex}&dn=Show")),
+            hex
+        );
+        assert_eq!(
+            magnet_key(&format!("magnet:?dn=a&xt=urn:btih:{base32}")),
+            hex
+        );
+        let v2 = format!("magnet:?xt=urn:btmh:1220{}", "ab".repeat(32));
+        assert_eq!(magnet_key(&format!("{v2}&tr=x")), magnet_key(&v2));
     }
 }
