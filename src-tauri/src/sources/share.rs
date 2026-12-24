@@ -8,7 +8,7 @@ use super::persist;
 use super::redact::{SECRET_KEYS, redact_url};
 use super::types::{
     ExportedPrefs, ExportedRepo, ExportedSource, ExportedSources, ImportApplyResult, ImportRead,
-    ImportRepoRow, ImportSourceRow, SourcePrefs, SourceType,
+    ImportRepoRow, ImportSourceRow, SourcePrefs,
 };
 use crate::db::Db;
 use crate::error::IpcError;
@@ -32,7 +32,7 @@ pub async fn export_list(db: &Db) -> Result<ExportedSources, IpcError> {
             id: source.id,
             name: source.name,
             mode: source.mode.as_str().into(),
-            type_: type_str(source.type_).into(),
+            type_: source.type_.as_str().into(),
             lang,
             url,
             repo: source.repo_url,
@@ -300,16 +300,6 @@ fn prefs_from_exported(source: &ExportedSource) -> SourcePrefs {
         rate_rps: source.prefs.rate,
         trusted_only: source.trusted_only,
         min_seeders: source.min_seeders,
-    }
-}
-
-fn type_str(type_: SourceType) -> &'static str {
-    match type_ {
-        SourceType::Rss => "rss",
-        SourceType::Torznab => "torznab",
-        SourceType::Json => "json",
-        SourceType::Html => "html",
-        SourceType::Wasm => "wasm",
     }
 }
 

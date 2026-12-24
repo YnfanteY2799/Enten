@@ -69,7 +69,7 @@ pub async fn insert_source(
     let name = manifest.name.clone();
     let version = manifest.version.clone();
     let mode = manifest.mode.as_str().to_string();
-    let type_ = type_str(manifest.type_).to_string();
+    let type_ = manifest.type_.as_str().to_string();
     let repo = repo_url.map(str::to_string);
     let manifest_owned = manifest_json.to_string();
 
@@ -151,7 +151,7 @@ pub async fn replace_source_manifest(
     let name = manifest.name.clone();
     let version = manifest.version.clone();
     let mode = manifest.mode.as_str().to_string();
-    let type_ = type_str(manifest.type_).to_string();
+    let type_ = manifest.type_.as_str().to_string();
     let repo = repo_url.map(str::to_string);
     let manifest_owned = manifest_json.to_string();
 
@@ -738,16 +738,6 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     hex::encode(h.finalize())
 }
 
-fn type_str(t: SourceType) -> &'static str {
-    match t {
-        SourceType::Rss => "rss",
-        SourceType::Torznab => "torznab",
-        SourceType::Json => "json",
-        SourceType::Html => "html",
-        SourceType::Wasm => "wasm",
-    }
-}
-
 fn parse_mode(s: &str) -> Result<SourceMode, IpcError> {
     match s {
         "anime" => Ok(SourceMode::Anime),
@@ -884,7 +874,7 @@ mod tests {
 
     #[test]
     fn wasm_type_roundtrip_and_legacy_extension_read() {
-        assert_eq!(type_str(SourceType::Wasm), "wasm");
+        assert_eq!(SourceType::Wasm.as_str(), "wasm");
         assert_eq!(parse_type("wasm").unwrap(), SourceType::Wasm);
         assert_eq!(parse_type("extension").unwrap(), SourceType::Wasm);
     }

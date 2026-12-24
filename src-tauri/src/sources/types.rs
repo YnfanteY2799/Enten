@@ -13,6 +13,19 @@ pub enum SourceType {
     Wasm,
 }
 
+impl SourceType {
+    /// The text in the database, in a source's manifest and over IPC.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Rss => "rss",
+            Self::Torznab => "torznab",
+            Self::Json => "json",
+            Self::Html => "html",
+            Self::Wasm => "wasm",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SourceMode {
