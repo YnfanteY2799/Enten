@@ -1,5 +1,5 @@
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import { isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { LockKeyIcon } from "@phosphor-icons/react";
 import { lockOsVerify } from "@/api/Lock/index.ts";
@@ -19,12 +19,6 @@ type SecurityUnlockBandProps = {
 	onChangePin: () => void;
 	onPasskey: (next: boolean) => void;
 };
-
-function readIpcMessage(cause: unknown): string {
-	if (typeof cause !== "object" || cause === null) return "";
-	const bag = cause as { message?: unknown };
-	return typeof bag.message === "string" ? bag.message : "";
-}
 
 /**
  * Unlocking group: Hello / passkey probe, lock now, change PIN.
@@ -55,7 +49,7 @@ export default function SecurityUnlockBand({ ready, enabled, flags, lockBusy, on
 			if (!result.ok) setHelloReason(result.reason ?? t("settings.security.tryHelloFail"));
 		} catch (cause) {
 			setHelloResult("fail");
-			setHelloReason(readIpcMessage(cause) || t("settings.security.tryHelloFail"));
+			setHelloReason(ipcMessage(cause, t("settings.security.tryHelloFail")));
 		} finally {
 			setHelloBusy(false);
 		}
