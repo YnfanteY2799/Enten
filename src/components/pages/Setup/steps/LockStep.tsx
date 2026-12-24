@@ -1,11 +1,10 @@
 import { getSetupPinMemory, readSetupDraft, setSetupPinMemory, writeSetupDraft, type SetupLockMethod } from "@/components/pages/Setup/utils/setup.ts";
 import SetupStepHeader from "@/components/pages/Setup/parts/SetupStepHeader.tsx";
+import ChoiceCard from "@/components/pages/Setup/parts/ChoiceCard.tsx";
 import { CheckIcon, LockKeyIcon, LockKeyOpenIcon } from "@phosphor-icons/react";
-import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useState, type ReactNode } from "react";
 import NewPinPad from "@/components/session/parts/NewPinPad.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { cn } from "@/utils/functions/helpers.ts";
 
 /** Parent disables Continue until a PIN choice is finished (or No lock). */
 type LockStepProps = { onReadyChange: (ready: boolean) => void };
@@ -35,7 +34,6 @@ export default function LockStep({ onReadyChange }: LockStepProps): ReactNode {
 
 	// Hooks
 	const t = useT();
-	const reduce = Boolean(useReducedMotion());
 
 	// Functions
 	function forgetPin(): void {
@@ -68,68 +66,20 @@ export default function LockStep({ onReadyChange }: LockStepProps): ReactNode {
 
 			<fieldset className="m-0 grid grid-cols-2 gap-2.5 border-0 p-0">
 				<legend className="sr-only">{t("setup.lock.title")}</legend>
-				{METHOD_OPTIONS.map((option) => {
-					const selected = method === option.value;
-					const Icon = option.Icon;
-					return (
-						<label
-							key={option.value}
-							className={cn(
-								"relative flex min-h-36 cursor-pointer flex-col items-start overflow-hidden rounded-2xl border p-4 text-left",
-								"transition-colors duration-200 ease-out",
-								"has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-card has-focus-visible:outline-none",
-								selected
-									? "border-primary/40 bg-primary/8 shadow-[0_0_0_1px_color-mix(in_oklab,var(--primary)_35%,transparent)]"
-									: "border-border/70 bg-foreground/2.5 hover:border-border hover:bg-foreground/4",
-							)}
-						>
-							<input
-								type="radio"
-								checked={selected}
-								className="sr-only"
-								value={option.value}
-								name="setup-lock-method"
-								onChange={(): void => pickMethod(option.value)}
-							/>
-
-							<span
-								aria-hidden
-								className="pointer-events-none absolute -right-1 -bottom-3 font-heading text-[4.5rem] leading-none font-bold text-foreground/6 select-none"
-							>
-								{option.mark}
-							</span>
-
-							<AnimatePresence initial={false}>
-								{selected && (
-									<m.span
-										key="check"
-										animate={{ opacity: 1, scale: 1 }}
-										initial={reduce ? false : { opacity: 0, scale: 0.25 }}
-										exit={reduce ? undefined : { opacity: 0, scale: 0.25 }}
-										transition={{ type: "spring", duration: 0.28, bounce: 0 }}
-										className="absolute top-3 right-3 z-10 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground"
-									>
-										<CheckIcon size={12} weight="bold" aria-hidden />
-									</m.span>
-								)}
-							</AnimatePresence>
-
-							<span
-								className={cn(
-									"relative flex size-9 items-center justify-center rounded-full",
-									selected ? "bg-primary text-primary-foreground" : "bg-foreground/7 text-muted-foreground",
-								)}
-							>
-								<Icon size={18} weight={selected ? "fill" : "duotone"} aria-hidden />
-							</span>
-
-							<span className="relative mt-auto pt-5">
-								<span className="block font-heading text-[18px] leading-none font-bold tracking-[-0.02em]">{t(option.titleKey)}</span>
-								<span className="mt-2 block text-[12.5px] leading-snug text-pretty text-muted-foreground">{t(option.bodyKey)}</span>
-							</span>
-						</label>
-					);
-				})}
+				{METHOD_OPTIONS.map((option) => (
+					<ChoiceCard
+						key={option.value}
+						size="lg"
+						mark={option.mark}
+						icon={option.Icon}
+						value={option.value}
+						name="setup-lock-method"
+						body={t(option.bodyKey)}
+						title={t(option.titleKey)}
+						selected={method === option.value}
+						onPick={(): void => pickMethod(option.value)}
+					/>
+				))}
 			</fieldset>
 
 			{method === "pin" && (

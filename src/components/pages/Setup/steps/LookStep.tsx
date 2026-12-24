@@ -1,14 +1,14 @@
 import { readMode, applyOledPref, applyThemeClass, readUiPrefs, resolvesDark, writeUiPrefs } from "@/utils/uiPrefs.ts";
 import SetupStepHeader from "@/components/pages/Setup/parts/SetupStepHeader.tsx";
+import PickedCheck from "@/components/pages/Setup/parts/PickedCheck.tsx";
 import { transitionTheme } from "@/utils/functions/themeTransition.ts";
-import { CheckIcon, DesktopIcon, MoonIcon, SunIcon } from "@phosphor-icons/react";
+import { DesktopIcon, MoonIcon, SunIcon } from "@phosphor-icons/react";
 import { PALETTE_LABELS, type EntenPalette } from "@/utils/consts/palettes.ts";
 import { writeSetupDraft } from "@/components/pages/Setup/utils/setup.ts";
 import PaletteSwatches from "@/components/ui/theme/PaletteSwatches.tsx";
 import useResolvedDark from "@/components/ui/theme/useResolvedDark.ts";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { useTheme } from "@/components/providers/ThemeProvider.tsx";
-import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { useState, type ReactNode } from "react";
@@ -42,7 +42,6 @@ export default function LookStep(): ReactNode {
 
 	// Hooks
 	const t = useT();
-	const reduce = Boolean(useReducedMotion());
 	const { theme, setTheme, palette, setPalette } = useTheme();
 	const resolvedDark = useResolvedDark(theme);
 
@@ -143,20 +142,7 @@ export default function LookStep(): ReactNode {
 									>
 										<Icon size={16} weight={selected ? "fill" : "duotone"} aria-hidden />
 									</span>
-									<AnimatePresence initial={false}>
-										{selected && (
-											<m.span
-												key="check"
-												animate={{ opacity: 1, scale: 1 }}
-												initial={reduce ? false : { opacity: 0, scale: 0.25 }}
-												exit={reduce ? undefined : { opacity: 0, scale: 0.25 }}
-												transition={{ type: "spring", duration: 0.28, bounce: 0 }}
-												className="flex size-4 items-center justify-center rounded-full bg-primary text-primary-foreground"
-											>
-												<CheckIcon size={10} weight="bold" aria-hidden />
-											</m.span>
-										)}
-									</AnimatePresence>
+									<PickedCheck size={10} picked={selected} className="size-4" />
 								</div>
 
 								<span className={cn("relative text-[13px] leading-none font-medium", selected ? "text-foreground" : "text-muted-foreground")}>

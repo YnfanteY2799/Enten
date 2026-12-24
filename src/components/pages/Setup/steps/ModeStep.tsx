@@ -1,10 +1,11 @@
 import { MOTION_DURATION, MOTION_EASE_DRAWER } from "@/components/ui/animated/shared/motion-presets.ts";
 import SetupStepHeader from "@/components/pages/Setup/parts/SetupStepHeader.tsx";
+import PickedCheck from "@/components/pages/Setup/parts/PickedCheck.tsx";
 import BlurCopy from "@/components/ui/animated/shared/BlurCopy.tsx";
 import { readMode, writeMode } from "@/utils/uiPrefs.ts";
 import { BookOpenTextIcon, CheckIcon, TelevisionSimpleIcon } from "@phosphor-icons/react";
 import { useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { AnimatePresence, m, useReducedMotion } from "motion/react";
+import { m, useReducedMotion } from "motion/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 
@@ -193,24 +194,11 @@ export default function ModeStep(): ReactNode {
 								{option.mark}
 							</span>
 
-							<AnimatePresence initial={false}>
-								{selected && (
-									<m.span
-										key="check"
-										initial={reduce ? false : { opacity: 0, scale: 0.25 }}
-										animate={{ opacity: 1, scale: 1 }}
-										exit={reduce ? undefined : { opacity: 0, scale: 0.25 }}
-										transition={{ type: "spring", duration: 0.28, bounce: 0 }}
-										className="absolute top-3 right-3 z-10 flex size-5 items-center justify-center rounded-full text-primary-foreground"
-										style={{ backgroundColor: ink }}
-									>
-										<CheckIcon size={12} weight="bold" aria-hidden />
-										<BlurCopy duration={0.28} className="flex items-center justify-center rounded-full" style={{ backgroundColor: ink }}>
-											<CheckIcon size={12} weight="bold" aria-hidden />
-										</BlurCopy>
-									</m.span>
-								)}
-							</AnimatePresence>
+							<PickedCheck picked={selected} className="absolute top-3 right-3 z-10 size-5" style={{ backgroundColor: ink }}>
+								<BlurCopy duration={0.28} className="flex items-center justify-center rounded-full" style={{ backgroundColor: ink }}>
+									<CheckIcon size={12} weight="bold" aria-hidden />
+								</BlurCopy>
+							</PickedCheck>
 
 							<span className="relative flex size-9 items-center justify-center rounded-full" style={{ backgroundColor: ink, color: inkFg }}>
 								<Icon size={18} weight="fill" aria-hidden />
