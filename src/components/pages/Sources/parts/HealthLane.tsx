@@ -38,7 +38,7 @@ export const READING_TONE: Record<SourceTone, string> = {
 
 /**
  * One source in the hero's health chart: a line with its dot and name (opens its sheet), how it answers now and a button that checks it
- * again, over its last 24 checks as a ribbon of dithered ink the width of the chart.
+ * again, over its last 96 checks as a ribbon of dithered ink the width of the chart.
  *
  * Trap: the lane is a slider over its checks, so the keyboard reads them too: ←/→ move, and a screen reader hears each one as its value.
  *

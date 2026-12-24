@@ -6,7 +6,11 @@ use super::types::{Health, HealthCheck, SourceHealthSnapshot};
 use crate::db::{Db, Priority};
 use crate::error::IpcError;
 
-const RING: i64 = 24;
+/// Checks kept per source: the lanes draw them all (four days of the default hourly check).
+const RING: i64 = 96;
+/// The newest checks the source is judged on (ok / slow / failing) and its figures are counted from: a
+/// day at the default schedule, so a source that recovers reads well again the same day.
+const RECENT: usize = 24;
 /// Spark: faster answers draw taller bars; anything over 2 s sits at the floor.
 const SPARK_LATENCY_CAP_MS: f64 = 2_000.0;
 const SPARK_OK_FLOOR: f64 = 0.12;
@@ -38,7 +42,7 @@ pub async fn record_probe(
             .bind(err.as_deref())
             .execute(&mut *conn)
             .await?;
-            // Keep last 24 rows per source.
+            // Keep the last `RING` rows per source.
             sqlx::query(
                 "DELETE FROM source_health WHERE source_id = ?1 AND id NOT IN ( \
                    SELECT id FROM source_health WHERE source_id = ?1 ORDER BY at DESC, id DESC LIMIT ?2 \
@@ -62,7 +66,7 @@ pub async fn status_for(db: &Db, source_id: &str) -> Result<Health, IpcError> {
          WHERE source_id = ?1 ORDER BY at DESC, id DESC LIMIT ?2",
     )
     .bind(source_id)
-    .bind(RING)
+    .bind(RECENT as i64)
     .fetch_all(&db.reader)
     .await
     .map_err(|e| IpcError::new("db", e.to_string()))?;
@@ -109,7 +113,8 @@ pub async fn status_for(db: &Db, source_id: &str) -> Result<Health, IpcError> {
     }
 }
 
-/// Last 24 checks for one source as spark heights (0 = fail), newest last.
+/// The last `RING` checks for one source as spark heights (0 = fail) and as checks, newest last; the
+/// figures (`check_count`, `answered_pct`, `median_ms`) count only the newest `RECENT`.
 pub async fn snapshot_for(db: &Db, source_id: &str) -> Result<SourceHealthSnapshot, IpcError> {
     let rows = sqlx::query(
         "SELECT at, ok, latency_ms, error FROM source_health \
@@ -144,8 +149,9 @@ pub async fn snapshot_for(db: &Db, source_id: &str) -> Result<SourceHealthSnapsh
         }
     });
 
-    let check_count = rows.len() as u32;
-    let ok_latencies: Vec<i64> = rows
+    let recent = &rows[..rows.len().min(RECENT)];
+    let check_count = recent.len() as u32;
+    let ok_latencies: Vec<i64> = recent
         .iter()
         .filter_map(|r| {
             if r.get::<i64, _>("ok") == 1 {
@@ -292,9 +298,9 @@ mod tests {
         .await
         .unwrap();
         let snap = snapshot_for(&db, "h3").await.unwrap();
-        assert_eq!(snap.history.len(), 24);
-        assert_eq!(snap.history[23], 0.0);
-        assert!(snap.history[22] >= SPARK_OK_FLOOR);
+        assert_eq!(snap.history.len(), RING as usize);
+        assert_eq!(snap.history[95], 0.0);
+        assert!(snap.history[94] >= SPARK_OK_FLOOR);
         assert_eq!(snap.last_error.as_deref(), Some("timed out after 8 s"));
         assert_eq!(snap.check_count, 2);
         assert_eq!(snap.answered_pct, 50);
@@ -304,6 +310,44 @@ mod tests {
         assert_eq!(snap.checks[0].latency_ms, Some(200));
         assert!(!snap.checks[1].ok);
         assert_eq!(snap.checks[1].error.as_deref(), Some("timed out after 8 s"));
+    }
+
+    #[tokio::test]
+    async fn the_ring_keeps_96_checks_and_judges_on_the_newest_24() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = db::open(&dir.path().join("enten.db")).await.unwrap();
+        db.write(Priority::User, |conn| {
+            Box::pin(async move {
+                sqlx::query(
+                    "INSERT INTO sources (id, mode, type, name, manifest_json, enabled, priority, settings_json, installed_at, updated_at) \
+                     VALUES ('h4', 'anime', 'rss', 'H', '{\"schema\":1}', 1, 0, '{}', 0, 0)",
+                )
+                .execute(&mut *conn)
+                .await?;
+                Ok(())
+            })
+        })
+        .await
+        .unwrap();
+        // Days of slow answers, then a day of quick ones.
+        for _ in 0..80 {
+            record_probe(&db, "h4", true, Some(900), Some(200), None)
+                .await
+                .unwrap();
+        }
+        for _ in 0..RECENT {
+            record_probe(&db, "h4", true, Some(150), Some(200), None)
+                .await
+                .unwrap();
+        }
+        let snap = snapshot_for(&db, "h4").await.unwrap();
+        assert_eq!(snap.history.len(), RING as usize);
+        assert_eq!(snap.checks.len(), RING as usize);
+        assert_eq!(snap.checks[0].latency_ms, Some(900));
+        assert_eq!(snap.check_count, RECENT as u32);
+        assert_eq!(snap.median_ms, Some(150));
+        assert_eq!(snap.answered_pct, 100);
+        assert_eq!(status_for(&db, "h4").await.unwrap(), Health::Ok);
     }
 
     #[tokio::test]

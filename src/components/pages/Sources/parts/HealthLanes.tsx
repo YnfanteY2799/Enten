@@ -1,5 +1,5 @@
 import { latencyText, sourceTone, type SourceTone } from "../utils/index.ts";
-import { laneSlots, slotChecks, LANE_SLOTS } from "../utils/healthLane.ts";
+import { laneSlotsOf, slotChecks, LANE_SLOTS } from "../utils/healthLane.ts";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useMemo, type ReactNode } from "react";
 import HealthLane from "./HealthLane.tsx";
@@ -37,7 +37,7 @@ function Figure({ label, children }: { label: string; children: ReactNode }): Re
 }
 
 /**
- * The hero's chart: one lane per source with its last 24 checks in dithered ink, under three figures (how many answer now, how fast a
+ * The hero's chart: one lane per source with its last 96 checks in dithered ink, under three figures (how many answer now, how fast a
  * typical answer is, and how many of the recent checks got one). Every lane opens its source's sheet and can be checked again on its own.
  *
  * Why the checks and not a search: the page must not contact a source on opening (F83), so the chart only ever shows checks that were asked
@@ -62,7 +62,7 @@ export default function HealthLanes({ sources, healthById, checkingIds, onOpenSo
 					const health = healthById[source.id];
 					const tone: SourceTone = sourceTone(source);
 					const checks = health?.checkCount ?? health?.history.filter((height) => height > 0).length ?? 0;
-					const slots = laneSlots(health?.history, health?.checkCount);
+					const slots = laneSlotsOf(health);
 					return { source, tone, health, checks, slots, slotChecks: slotChecks(slots, health?.checks) };
 				}),
 		[sources, healthById],

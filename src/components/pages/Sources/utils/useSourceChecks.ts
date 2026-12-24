@@ -1,5 +1,5 @@
 import { sourcesCheck, sourcesHealthOptions, type HealthCheck, type Source, type SourceCheckResult, type SourceHealthSnapshot } from "@/api/Sources/index.ts";
-import { appendSparkHistory, softHealthFromCheck, sparkHeightFromCheck } from "./index.ts";
+import { appendSparkHistory, HEALTH_RING, RECENT_CHECKS, softHealthFromCheck, sparkHeightFromCheck } from "./index.ts";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
@@ -7,9 +7,6 @@ import useSourcesRefresh from "./useSourcesRefresh.ts";
 import { useMemo, useState } from "react";
 
 import type { Mode } from "@/types/common.ts";
-
-/** Checks the backend keeps per source. */
-const HISTORY_CHECKS = 24;
 
 export type SourceChecks = {
 	/** Sources that have not answered the running check yet. */
@@ -53,14 +50,15 @@ function withCheck(prev: SourceHealthSnapshot | undefined, row: SourceCheckResul
 		lastError: row.ok ? null : (row.error ?? prev?.lastError ?? null),
 		history: appendSparkHistory(prev?.history, sparkHeightFromCheck(row.ok, row.latencyMs)),
 	};
-	// With the stored checks at hand, every figure is counted again from them, so a full ring stays exact.
+	// With the stored checks at hand, every figure is counted again from the newest of them, as `sources/health.rs` does.
 	if (prev === undefined || prev.checks !== undefined) {
-		const checks = [...(prev?.checks ?? []), { at, ok: row.ok, latencyMs: latency, error: row.ok ? null : (row.error ?? null) }].slice(-HISTORY_CHECKS);
-		const answered = checks.filter((check) => check.ok).length;
-		return { ...base, checks, checkCount: checks.length, answeredPct: Math.round((answered * 100) / checks.length), medianMs: medianLatency(checks) };
+		const checks = [...(prev?.checks ?? []), { at, ok: row.ok, latencyMs: latency, error: row.ok ? null : (row.error ?? null) }].slice(-HEALTH_RING);
+		const recent = checks.slice(-RECENT_CHECKS);
+		const answered = recent.filter((check) => check.ok).length;
+		return { ...base, checks, checkCount: recent.length, answeredPct: Math.round((answered * 100) / recent.length), medianMs: medianLatency(recent) };
 	}
 	const prevCount = prev.checkCount ?? 0;
-	const checkCount = Math.min(HISTORY_CHECKS, prevCount + 1);
+	const checkCount = Math.min(RECENT_CHECKS, prevCount + 1);
 	const answered = Math.round(((prev.answeredPct ?? 0) * prevCount) / 100) + (row.ok ? 1 : 0);
 	return { ...base, checkCount, answeredPct: Math.round((answered * 100) / checkCount), medianMs: (row.ok ? latency : null) ?? prev.medianMs ?? null };
 }

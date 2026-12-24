@@ -1,6 +1,6 @@
 import { ArrowsClockwiseIcon, CaretDownIcon, CaretUpIcon, DotsSixVerticalIcon } from "@phosphor-icons/react";
 import { SOURCE_TYPE_LABEL, checkedWhen, latencyText, sourceMonogram, sourceTone, type SourceTone } from "../utils/index.ts";
-import { laneSlots, slotChecks } from "../utils/healthLane.ts";
+import { laneSlotsOf, slotChecks } from "../utils/healthLane.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import Checkbox from "@/components/ui/animated/form/checkbox/index.tsx";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
@@ -70,7 +70,7 @@ function statusMessage(tone: SourceTone, t: (id: string, values?: MessageValues)
 }
 
 /**
- * One installed source in the list: its place in Search's order (drag, or ↑/↓), its tile, name and kind, how it answers, its last 24 checks
+ * One installed source in the list: its place in Search's order (drag, or ↑/↓), its tile, name and kind, how it answers, its last 96 checks
  * as the hero's dithered lane, its typical answer and when it was last checked, then Check and its switch.
  *
  * Trap: the lane here is not a keyboard stop (the hero's is); the status line and the answer column say the same in words.
@@ -118,7 +118,7 @@ export default function SourceRow(props: SourceRowProps): ReactNode {
 	const monogram = sourceMonogram(source.name);
 	const status = statusMessage(tone, t);
 	const checks = health?.checkCount ?? health?.history.filter((height) => height > 0).length ?? 0;
-	const slots = laneSlots(health?.history, health?.checkCount);
+	const slots = laneSlotsOf(health);
 	const ms = health?.medianMs ?? health?.lastLatencyMs ?? null;
 	const error = tone === "failing" ? health?.lastError?.trim() || (testNote && !/^\d+ ms$/.test(testNote) ? testNote : "") : "";
 	const reading = resting

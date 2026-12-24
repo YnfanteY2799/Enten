@@ -47,7 +47,7 @@
 	"sources.lanes.slow": "slow",
 	"sources.lanes.noAnswer": "no answer",
 	"sources.lanes.more": "{count, plural, one {# more below} other {# more below}}",
-	"sources.lanes.empty": "Each source you add gets a lane here: its last 24 checks, standing taller the faster it answered.",
+	"sources.lanes.empty": "Each source you add gets a lane here: its last 96 checks, standing taller the faster it answered.",
 	"sources.lanes.slider": "{name}: its last {count} checks",
 	"sources.hero.pill.show": "Show them in the list",
 	"sources.attention.checkThese": "Check these {count} again",

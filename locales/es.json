@@ -47,7 +47,7 @@
 	"sources.lanes.slow": "lenta",
 	"sources.lanes.noAnswer": "sin respuesta",
 	"sources.lanes.more": "{count, plural, one {# más abajo} other {# más abajo}}",
-	"sources.lanes.empty": "Cada fuente que añadas tendrá aquí su carril: sus últimas 24 comprobaciones, más alta cuanto más rápido respondió.",
+	"sources.lanes.empty": "Cada fuente que añadas tendrá aquí su carril: sus últimas 96 comprobaciones, más alta cuanto más rápido respondió.",
 	"sources.lanes.slider": "{name}: sus últimas {count} comprobaciones",
 	"sources.hero.pill.show": "Mostrarlas en la lista",
 	"sources.attention.checkThese": "Comprobar estas {count} otra vez",

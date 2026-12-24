@@ -1,6 +1,8 @@
 import { ditherAt, putCell, type Rgb } from "@/components/ui/dither/dither.ts";
 
-import type { HealthCheck } from "@/api/Sources/index.ts";
+import { HEALTH_RING } from "./index.ts";
+
+import type { HealthCheck, SourceHealthSnapshot } from "@/api/Sources/index.ts";
 
 /** One check in a lane: `null` before the source was ever checked that far back, `0` when it did not answer, else how fast it was (0 to 1). */
 export type LaneSlot = number | null;
@@ -28,8 +30,8 @@ type HealthLaneFrame = {
 	time: number;
 };
 
-/** The backend keeps this many checks per source (`sources/health.rs`). */
-export const LANE_SLOTS = 24;
+/** A lane draws every check the backend keeps per source (`sources/health.rs`). */
+export const LANE_SLOTS = HEALTH_RING;
 
 /** An answer this fast or faster stands full height. */
 const FASTEST_MS = 100;
@@ -45,6 +47,8 @@ const DRY = 2;
 const GROOVE = 0.42;
 /** How much of a slot around a missed check the dry mark covers, either side of its middle. */
 const DRY_REACH = 0.36;
+/** …and at least this much of a column, so a lone miss shows where a check is narrower than a cell. */
+const DRY_MIN_COLUMN = 0.75;
 
 /**
  * How high an answer stands: on a log scale between `FASTEST_MS` and `SLOWEST_MS`, so 200 ms and 1 s look as different as they feel, and
@@ -121,6 +125,7 @@ export function paintHealthLane(image: ImageData, frame: HealthLaneFrame): void 
 	const centre = (index: number): number => ((index + 0.5) / count) * cols;
 	const alpha = resting ? 150 : 255;
 	const crests = new Array<number>(cols).fill(-1);
+	const dryReach = Math.max(DRY_REACH, (count / cols) * DRY_MIN_COLUMN);
 
 	image.data.fill(0);
 	for (let x = 0; x < cols; x++) {
@@ -131,7 +136,7 @@ export function paintHealthLane(image: ImageData, frame: HealthLaneFrame): void 
 		const a = at(left);
 		const b = at(left + 1);
 		const known = at(nearest) !== null;
-		const missed = known && at(nearest) === 0 && Math.abs(place - nearest) < DRY_REACH;
+		const missed = known && at(nearest) === 0 && Math.abs(place - nearest) < dryReach;
 		const weight = bend(Math.min(1, Math.max(0, place - left)));
 		const height = known ? (a ?? 0) * (1 - weight) + (b ?? 0) * weight : 0;
 		// The ink of the check that holds this part of the slope up.
@@ -199,16 +204,17 @@ export function paintHealthLane(image: ImageData, frame: HealthLaneFrame): void 
 /**
  * The lane's slots from a `sources_health` row: its heights, newest last, with the part never checked set to `null`.
  *
- * Trap: the backend pads a short history with zeros, and a zero is also a missed check, so only `checkCount` can tell them apart.
+ * Trap: the backend pads a short history with zeros, and a zero is also a missed check, so only the number of stored checks can tell them
+ * apart. `checkCount` will not do: it counts only the newest 24, the ones the figures come from.
  *
  * @example
  * ```ts
- * laneSlots([0, 0, 0.8, 0.9], 2); // [null × 22, 0.8, 0.9]
+ * laneSlotsOf({ history: [0, 0, 0.8, 0.9], checks: [a, b] }); // [null × 94, 0.8, 0.9]
  * ```
  */
-export function laneSlots(history: ReadonlyArray<number> | undefined, checkCount: number | undefined): Array<LaneSlot> {
-	const heights = (history ?? []).slice(-LANE_SLOTS);
-	const real = Math.min(heights.length, checkCount ?? heights.length);
+export function laneSlotsOf(health: Pick<SourceHealthSnapshot, "history" | "checks" | "checkCount"> | undefined): Array<LaneSlot> {
+	const heights = (health?.history ?? []).slice(-LANE_SLOTS);
+	const real = Math.min(heights.length, health?.checks?.length ?? health?.checkCount ?? heights.length);
 	const known = heights.slice(heights.length - real).map((height) => Math.min(1, Math.max(0, height)));
 	return [...Array<LaneSlot>(LANE_SLOTS - known.length).fill(null), ...known];
 }

@@ -61,7 +61,12 @@ export function sourceMonogram(name: string): string {
 
 export type SparkBar = { id: string; height: number };
 
+/** Bars in the sheet's spark: the checks a source is judged on. */
 const SPARK_LEN = 24;
+/** Checks the backend keeps per source (`RING` in `sources/health.rs`): the lanes draw them all. */
+export const HEALTH_RING = 96;
+/** The newest checks a source is judged on and its figures count (`RECENT`): one day at the default hourly check. */
+export const RECENT_CHECKS = 24;
 /** Match `sources/health.rs` spark mapping. */
 const SPARK_LATENCY_CAP_MS = 2_000;
 const SPARK_OK_FLOOR = 0.12;
@@ -93,11 +98,11 @@ export function softHealthFromCheck(ok: boolean, latencyMs: number | null | unde
 	return (latencyMs ?? 0) >= 600 ? "slow" : "ok";
 }
 
-/** Append one height onto a 24-bar history (newest last). */
+/** Append one height onto the stored history (newest last), as long as the backend keeps it. */
 export function appendSparkHistory(history: ReadonlyArray<number> | undefined, height: number): Array<number> {
-	const base = history && history.length > 0 ? [...history] : Array<number>(SPARK_LEN).fill(0);
+	const base = history && history.length > 0 ? [...history] : Array<number>(HEALTH_RING).fill(0);
 	base.push(height);
-	return base.slice(-SPARK_LEN);
+	return base.slice(-HEALTH_RING);
 }
 
 export function matchesSourceQuery(source: Source, query: string): boolean {

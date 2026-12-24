@@ -27,11 +27,14 @@ type LaneChartProps = {
 	className?: string;
 };
 
+/** Checks the Page keys jump: half a day at the default hourly check. */
+const PAGE = 12;
+
 /** Seconds a lane takes to bend to new checks (and to rise the first time). */
 const SETTLE = 0.7;
 
 /**
- * A source's last 24 checks as a ribbon of dithered ink (`paintHealthLane`), with a mark and a readout on the check under the pointer: when
+ * A source's stored checks (96) as a ribbon of dithered ink (`paintHealthLane`), with a mark and a readout on the check under the pointer: when
  * it ran and how it went. New checks bend the ribbon into place rather than jump.
  *
  * Trap: the inks are read from the canvas's own `color` and three hidden marks, so a palette, theme or mode change recolours the lane by itself.
@@ -110,7 +113,7 @@ export default function LaneChart({ name, tone, slots, checks, checking, rows, k
 		setHover(Math.min(LANE_SLOTS - 1, Math.max(0, Math.floor(share * LANE_SLOTS))));
 	}
 
-	/** ←/→ step, Page keys jump six, Home/End go to the oldest and the newest, Escape lets go. */
+	/** ←/→ step, Page keys jump `PAGE` checks, Home/End go to the oldest and the newest, Escape lets go. */
 	function onKey(event: KeyboardEvent<HTMLDivElement>): void {
 		const at = hover ?? LANE_SLOTS - 1;
 		const next: Record<string, number> = {
@@ -118,8 +121,8 @@ export default function LaneChart({ name, tone, slots, checks, checking, rows, k
 			ArrowDown: at - 1,
 			ArrowRight: at + 1,
 			ArrowUp: at + 1,
-			PageDown: at - 6,
-			PageUp: at + 6,
+			PageDown: at - PAGE,
+			PageUp: at + PAGE,
 			Home: 0,
 			End: LANE_SLOTS - 1,
 		};
@@ -162,7 +165,8 @@ export default function LaneChart({ name, tone, slots, checks, checking, rows, k
 
 	// Constants
 	const shown = hover === null ? null : readout(hover);
-	const align = hover === null ? "" : hover < 6 ? "left-0" : hover > LANE_SLOTS - 7 ? "right-0" : "-translate-x-1/2";
+	// Near either end the readout keeps to the lane's edge instead of hanging over it.
+	const align = hover === null ? "" : hover < LANE_SLOTS * 0.18 ? "left-0" : hover >= LANE_SLOTS * 0.82 ? "right-0" : "-translate-x-1/2";
 	const slider = keyboard
 		? {
 				tabIndex: 0,
@@ -196,8 +200,8 @@ export default function LaneChart({ name, tone, slots, checks, checking, rows, k
 			{hover !== null && (
 				<span
 					aria-hidden
-					className="absolute -inset-y-1 rounded-[3px] bg-foreground/6"
-					style={{ left: `${(hover / LANE_SLOTS) * 100}%`, width: `${100 / LANE_SLOTS}%` }}
+					className="absolute -inset-y-1 -translate-x-1/2 rounded-[3px] bg-foreground/6"
+					style={{ left: `${((hover + 0.5) / LANE_SLOTS) * 100}%`, width: `max(${100 / LANE_SLOTS}%, 6px)` }}
 				/>
 			)}
 			<canvas ref={canvasRef} aria-hidden className="absolute top-0 left-0 [image-rendering:pixelated]" style={{ width: cols * cell, height: rows * cell }} />
