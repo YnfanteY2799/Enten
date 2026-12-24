@@ -358,15 +358,25 @@ fn attr_value(a: &quick_xml::events::attributes::Attribute<'_>) -> String {
     unescape(raw).map_or_else(|_| raw.to_string(), |value| value.into_owned())
 }
 
+/// A source may give only the magnet or only the infohash; each one gives the other.
+fn fill_either(
+    magnet: Option<String>,
+    infohash: Option<String>,
+) -> (Option<String>, Option<String>) {
+    let infohash = infohash.or_else(|| infohash_from_magnet(magnet.as_deref()?).ok());
+    let magnet = magnet.or_else(|| Some(format!("magnet:?xt=urn:btih:{}", infohash.as_ref()?)));
+    (magnet, infohash)
+}
+
 fn item_to_release(manifest: &Manifest, cur: &HashMap<String, String>) -> Option<RawRelease> {
     let title = cur.get("title").cloned().filter(|s| !s.is_empty())?;
 
-    let mut infohash = cur
+    let infohash = cur
         .get("infoHash")
         .or_else(|| cur.get("infohash"))
         .map(|s| s.trim().to_ascii_lowercase());
 
-    let mut magnet = cur
+    let magnet = cur
         .get("magneturl")
         .or_else(|| cur.get("magnetUri"))
         .or_else(|| cur.get("magnet"))
@@ -382,16 +392,7 @@ fn item_to_release(manifest: &Manifest, cur: &HashMap<String, String>) -> Option
                 .cloned()
         });
 
-    if infohash.is_none()
-        && let Some(m) = &magnet
-    {
-        infohash = infohash_from_magnet(m).ok();
-    }
-    if magnet.is_none()
-        && let Some(h) = &infohash
-    {
-        magnet = Some(format!("magnet:?xt=urn:btih:{h}"));
-    }
+    let (magnet, infohash) = fill_either(magnet, infohash);
 
     let torrent_url = cur
         .get("enclosure")
@@ -528,18 +529,9 @@ fn json_item_to_release(
     item: &Value,
 ) -> Option<RawRelease> {
     let title = field_string(fields, item, "title")?;
-    let mut infohash = field_string(fields, item, "infohash").map(|s| s.to_ascii_lowercase());
-    let mut magnet = field_string(fields, item, "magnet");
-    if infohash.is_none()
-        && let Some(m) = &magnet
-    {
-        infohash = infohash_from_magnet(m).ok();
-    }
-    if magnet.is_none()
-        && let Some(h) = &infohash
-    {
-        magnet = Some(format!("magnet:?xt=urn:btih:{h}"));
-    }
+    let infohash = field_string(fields, item, "infohash").map(|s| s.to_ascii_lowercase());
+    let magnet = field_string(fields, item, "magnet");
+    let (magnet, infohash) = fill_either(magnet, infohash);
     Some(RawRelease {
         title,
         magnet,
@@ -670,18 +662,9 @@ fn html_item_to_release(
     page_url: &str,
 ) -> Option<RawRelease> {
     let title = html_field(fields, el, "title", page_url)?;
-    let mut magnet = html_field(fields, el, "magnet", page_url);
-    let mut infohash = html_field(fields, el, "infohash", page_url).map(|s| s.to_ascii_lowercase());
-    if infohash.is_none()
-        && let Some(m) = &magnet
-    {
-        infohash = infohash_from_magnet(m).ok();
-    }
-    if magnet.is_none()
-        && let Some(h) = &infohash
-    {
-        magnet = Some(format!("magnet:?xt=urn:btih:{h}"));
-    }
+    let magnet = html_field(fields, el, "magnet", page_url);
+    let infohash = html_field(fields, el, "infohash", page_url).map(|s| s.to_ascii_lowercase());
+    let (magnet, infohash) = fill_either(magnet, infohash);
     Some(RawRelease {
         title,
         magnet,
