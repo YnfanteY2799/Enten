@@ -186,6 +186,7 @@ impl SourceEngine {
         }
         let text = std::fs::read_to_string(path).map_err(|e| IpcError::new("io", e.to_string()))?;
         let manifest = parse_manifest(&text)?;
+        package::refuse_reserved_id(&manifest.id)?;
         persist::replace_source_manifest(db, &manifest, &text, None).await
     }
 

@@ -12,7 +12,10 @@ use crate::settings::Mode;
 pub async fn list_sources(db: &Db, mode: Option<Mode>) -> Result<Vec<Source>, IpcError> {
     let records = sqlx::query(
         "SELECT id, mode, type, name, version, repo_url, enabled, priority, settings_json, manifest_json, \
-         COALESCE((SELECT CASE WHEN signed = 0 THEN 1 ELSE 0 END FROM repos WHERE url = sources.repo_url), 0) AS unsigned_flag, \
+         CASE WHEN sources.repo_url IS NULL \
+           THEN (sources.signer_fp IS NULL AND sources.id NOT LIKE 'user.%') \
+           ELSE COALESCE((SELECT CASE WHEN signed = 0 THEN 1 ELSE 0 END FROM repos WHERE url = sources.repo_url), 0) \
+         END AS unsigned_flag, \
          COALESCE((SELECT pin FROM source_prefs WHERE source_id = sources.id), 0) AS pin_flag, \
          (SELECT COUNT(*) FROM follow_rules fr WHERE fr.deleted_at IS NULL \
            AND EXISTS (SELECT 1 FROM json_each(fr.source_ids) WHERE value = sources.id)) AS title_count \
@@ -203,7 +206,10 @@ pub async fn replace_source_manifest(
 pub async fn get_source(db: &Db, id: &str) -> Result<Source, IpcError> {
     let row = sqlx::query(
         "SELECT id, mode, type, name, version, repo_url, enabled, priority, settings_json, manifest_json, \
-         COALESCE((SELECT CASE WHEN signed = 0 THEN 1 ELSE 0 END FROM repos WHERE url = sources.repo_url), 0) AS unsigned_flag, \
+         CASE WHEN sources.repo_url IS NULL \
+           THEN (sources.signer_fp IS NULL AND sources.id NOT LIKE 'user.%') \
+           ELSE COALESCE((SELECT CASE WHEN signed = 0 THEN 1 ELSE 0 END FROM repos WHERE url = sources.repo_url), 0) \
+         END AS unsigned_flag, \
          COALESCE((SELECT pin FROM source_prefs WHERE source_id = sources.id), 0) AS pin_flag, \
          (SELECT COUNT(*) FROM follow_rules fr WHERE fr.deleted_at IS NULL \
            AND EXISTS (SELECT 1 FROM json_each(fr.source_ids) WHERE value = sources.id)) AS title_count \

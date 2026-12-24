@@ -129,6 +129,7 @@ pub async fn read_file(db: &Db, path: &str) -> Result<InstallPreview, IpcError> 
             let mut entry = manifest_entry(&value, &installed);
             if entry.blocked.is_none() {
                 parse_manifest(&text).map_err(not_ours_because)?;
+                refuse_reserved_id(&entry.id)?;
                 entry.blocked = pin_refusal(db, &entry.id, None).await?.map(str::to_string);
             }
             shape(InstallKind::Manifest, None, None, vec![entry])
@@ -145,6 +146,7 @@ pub async fn read_file(db: &Db, path: &str) -> Result<InstallPreview, IpcError> 
                 entry.blocked = Some("wasm".into());
             } else {
                 parse_manifest(&text).map_err(not_ours_because)?;
+                refuse_reserved_id(&entry.id)?;
                 entry.blocked = pin_refusal(db, &entry.id, signer.as_ref())
                     .await?
                     .map(str::to_string);
@@ -372,6 +374,7 @@ async fn install_one(
         ));
     }
     let manifest = parse_manifest(text).map_err(not_ours_because)?;
+    refuse_reserved_id(&manifest.id)?;
     if pick.is_some_and(|pick| !pick.contains(&manifest.id)) {
         return Ok(Vec::new());
     }
@@ -388,7 +391,21 @@ async fn install_one(
     let source = persist::replace_source_manifest(db, &manifest, text, None).await?;
     // TOFU: the first signed install pins its key; an unsigned one leaves nothing pinned.
     persist::set_signer_pin(db, &source.id, signer.map(|signer| signer.fp.as_str())).await?;
-    Ok(vec![source])
+    // Read again: whether it is labelled Unsigned depends on the pin just written.
+    Ok(vec![persist::get_source(db, &source.id).await?])
+}
+
+/// `user.` ids are Enten's own feeds (`feed_id`). A file may not take one: it would replace a feed, and a source with
+/// no repository and no signer is labelled Unsigned unless its id says it is a feed the user typed in.
+pub(super) fn refuse_reserved_id(id: &str) -> Result<(), IpcError> {
+    if id.starts_with("user.") {
+        let mut error = not_ours();
+        error.details = Some(
+            serde_json::json!({ "reason": "ids that start with `user.` are kept for feeds added in Enten" }),
+        );
+        return Err(error);
+    }
+    Ok(())
 }
 
 /// Why installing over the live source `id` is refused, from its pinned key: `key_changed` (another key signed this
@@ -770,7 +787,35 @@ mod tests {
         assert_eq!(error.code, "package_unsigned_needs_confirm");
         let installed = install(&engine, &db, &manifest, None, true).await.unwrap();
         assert_eq!(installed.len(), 1);
+        assert!(
+            installed[0].unsigned,
+            "a bare manifest has nobody behind it"
+        );
         assert!(read_file(&db, &manifest).await.unwrap().entries[0].installed);
+
+        // A feed typed into Enten has no repository and no signer either, but is not labelled.
+        let feed = engine
+            .add_feed(
+                &db,
+                "https://feeds.example.org/rss",
+                "rss",
+                None,
+                crate::settings::Mode::Anime,
+                None,
+            )
+            .await
+            .unwrap();
+        assert!(feed.id.starts_with("user.") && !feed.unsigned);
+        // …and a file cannot pass itself off as one.
+        let posing = MANIFEST.replacen("\"id\": \"", "\"id\": \"user.", 1);
+        assert!(posing.contains("\"id\": \"user."));
+        let posing = write(dir.path(), "posing.json", posing.as_bytes());
+        let error = read_file(&db, &posing).await.unwrap_err();
+        assert_eq!(error.code, "package_invalid");
+        let error = install(&engine, &db, &posing, None, true)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "package_invalid");
 
         let with_code = zip_of(&[
             ("manifest.json", MANIFEST.as_bytes()),
@@ -810,6 +855,7 @@ mod tests {
 
         let first = install(&engine, &db, &by_alice, None, false).await.unwrap();
         let id = first[0].id.clone();
+        assert!(!first[0].unsigned, "a pinned signer is not Unsigned");
         let pin = persist::signer_pin(&db, &id).await.unwrap().flatten();
         assert_eq!(
             pin.as_deref(),
