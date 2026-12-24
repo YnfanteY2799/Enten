@@ -5,7 +5,7 @@ use tauri::{AppHandle, State};
 use crate::error::IpcError;
 use crate::settings::SettingsStore;
 
-use super::{DesktopService, DesktopStatus, ShortcutStatus, autostart_enabled};
+use super::{DesktopService, DesktopStatus, status_of};
 
 #[tauri::command]
 pub async fn desktop_set_autostart(
@@ -48,22 +48,7 @@ pub async fn desktop_set_autostart(
         }))
         .await?;
 
-    let registered = desktop
-        .shortcuts_registered
-        .lock()
-        .map(|g| *g)
-        .unwrap_or(false);
-
-    Ok(DesktopStatus {
-        tray: loaded.desktop.tray && desktop.tray_available(),
-        tray_available: desktop.tray_available(),
-        autostart: autostart_enabled(&app),
-        shortcuts: ShortcutStatus {
-            show: loaded.desktop.shortcuts.show,
-            pause_all: loaded.desktop.shortcuts.pause_all,
-            registered,
-        },
-    })
+    Ok(status_of(&app, &desktop, loaded.desktop))
 }
 
 /// Align OS login item with saved settings on launch (D-51 migrate path).

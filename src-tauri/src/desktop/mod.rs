@@ -257,22 +257,25 @@ pub async fn desktop_status(
     settings: State<'_, SettingsStore>,
     desktop: State<'_, DesktopService>,
 ) -> Result<DesktopStatus, IpcError> {
-    let loaded = settings.get().await?;
-    let registered = desktop
-        .shortcuts_registered
-        .lock()
-        .map(|g| *g)
-        .unwrap_or(false);
-    Ok(DesktopStatus {
-        tray: loaded.desktop.tray && desktop.tray_available(),
-        tray_available: desktop.tray_available(),
-        autostart: autostart_enabled(&app),
+    Ok(status_of(&app, &desktop, settings.get().await?.desktop))
+}
+
+/// What is saved, next to what the system really does.
+fn status_of(app: &AppHandle, service: &DesktopService, saved: Desktop) -> DesktopStatus {
+    DesktopStatus {
+        tray: saved.tray && service.tray_available(),
+        tray_available: service.tray_available(),
+        autostart: autostart_enabled(app),
         shortcuts: ShortcutStatus {
-            show: loaded.desktop.shortcuts.show.clone(),
-            pause_all: loaded.desktop.shortcuts.pause_all.clone(),
-            registered,
+            show: saved.shortcuts.show,
+            pause_all: saved.shortcuts.pause_all,
+            registered: service
+                .shortcuts_registered
+                .lock()
+                .map(|g| *g)
+                .unwrap_or(false),
         },
-    })
+    }
 }
 
 fn ensure_tray(app: &AppHandle, service: &DesktopService, desktop: &Desktop) {
@@ -702,7 +705,7 @@ fn format_rate(bps: u64) -> String {
     format!("{:.1} MB/s", kb / 1024.0)
 }
 
-pub(super) fn autostart_enabled(app: &AppHandle) -> bool {
+fn autostart_enabled(app: &AppHandle) -> bool {
     #[cfg(desktop)]
     {
         use tauri_plugin_autostart::ManagerExt;
