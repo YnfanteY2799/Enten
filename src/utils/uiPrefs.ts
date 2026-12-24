@@ -1,5 +1,6 @@
 import { settingsGet, settingsSet, type SettingsSnapshot } from "@/api/Settings/index.ts";
-import { isTauriRuntime } from "./functions/helpers";
+import { MEDIA_QUERIES } from "@/components/ui/animated/overlay/shared/media-queries.ts";
+import { isTauriRuntime } from "./functions/helpers.ts";
 
 import type { ScenePreference } from "@/components/ui/animated/backgrounds/seasonal/utils/types.ts";
 import type { Hemisphere, Mode } from "@/types/common.ts";
@@ -86,6 +87,19 @@ export function writeMode(mode: Mode): void {
 function clampTextScale(value: number | undefined): number {
 	if (value === undefined || Number.isNaN(value)) return 1;
 	return Math.min(1.6, Math.max(0.85, value));
+}
+
+/** Whether this base theme draws dark right now. In a component, `useResolvedDark` also follows the system. */
+export function resolvesDark(theme: Theme): boolean {
+	return theme === "dark" || (theme === "system" && window.matchMedia(MEDIA_QUERIES.PREFERS_DARK).matches);
+}
+
+/** Puts the base theme on `<html>`: class `dark` or `light`, and `data-theme`. */
+export function applyThemeClass(theme: Theme, dark: boolean): void {
+	const root = document.documentElement;
+	root.classList.toggle("dark", dark);
+	root.classList.toggle("light", !dark);
+	root.dataset.theme = theme;
 }
 
 /** F69 — class `oled` on `<html>` (only paints with a dark base). */

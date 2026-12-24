@@ -1,4 +1,4 @@
-import { readMode, applyOledPref, readUiPrefs, writeUiPrefs } from "@/utils/uiPrefs.ts";
+import { readMode, applyOledPref, applyThemeClass, readUiPrefs, resolvesDark, writeUiPrefs } from "@/utils/uiPrefs.ts";
 import SetupStepHeader from "@/components/pages/Setup/parts/SetupStepHeader.tsx";
 import { transitionTheme } from "@/utils/functions/themeTransition.ts";
 import { CheckIcon, DesktopIcon, MoonIcon, SunIcon } from "@phosphor-icons/react";
@@ -23,20 +23,6 @@ const BASE_OPTIONS: ReadonlyArray<BaseOption> = [
 	{ value: "dark", labelKey: "setup.look.base.dark", mark: "暗", Icon: MoonIcon },
 	{ value: "system", labelKey: "setup.look.base.system", mark: "自", Icon: DesktopIcon },
 ];
-
-function resolvesDark(theme: Theme): boolean {
-	if (theme === "dark") return true;
-	if (theme === "light") return false;
-	return window.matchMedia("(prefers-color-scheme: dark)").matches;
-}
-
-function applyBaseClass(theme: Theme): void {
-	const isDark = resolvesDark(theme);
-	const root = document.documentElement;
-	root.classList.toggle("dark", isDark);
-	root.classList.toggle("light", !isDark);
-	root.dataset.theme = theme;
-}
 
 /**
  * Setup step 3 — base + OLED + 17 palettes. Base flips use the same circular
@@ -68,11 +54,11 @@ export default function LookStep(): ReactNode {
 	function pickBase(next: Theme, host: HTMLElement | null): void {
 		if (next === theme) return;
 
-		const wasDark = resolvesDark(theme);
+		const wasDark = resolvedDark;
 		const willDark = resolvesDark(next);
 
 		function apply(): void {
-			applyBaseClass(next);
+			applyThemeClass(next, willDark);
 			setTheme(next);
 			writeSetupDraft({ look: { base: next, palette, oled } });
 		}

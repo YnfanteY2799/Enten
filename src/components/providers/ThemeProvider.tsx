@@ -1,7 +1,8 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import useResolvedDark from "@/components/ui/theme/useResolvedDark.ts";
 import { transitionPalette } from "@/utils/functions/themeTransition.ts";
 import { isEntenPalette, readAppPalette, writeAppPalette, type EntenPalette } from "@/utils/consts/palettes.ts";
-import { applyAccessibilityPrefs, applyOledPref, fetchSettings, readUiPrefs, syncSettingsPatch, writeUiPrefs } from "@/utils/uiPrefs.ts";
+import { applyAccessibilityPrefs, applyOledPref, applyThemeClass, fetchSettings, readUiPrefs, syncSettingsPatch, writeUiPrefs } from "@/utils/uiPrefs.ts";
 
 import type { Theme, ThemeProviderProps, ThemeProviderState } from "@/types/index.ts";
 
@@ -21,14 +22,6 @@ function readInitialTheme(fallback: Theme): Theme {
 	return isTheme(saved) ? saved : fallback;
 }
 
-function applyThemeClass(theme: Theme, systemDark: boolean): void {
-	const root = window.document.documentElement;
-	const isDark = theme === "dark" || (theme === "system" && systemDark);
-	root.classList.toggle("dark", isDark);
-	root.classList.toggle("light", !isDark);
-	root.dataset.theme = theme;
-}
-
 /**
  * Owns the app's base theme (`light` | `dark` | `system`) and palette (`html[data-palette]`).
  * Mirrors changes to `enten.ui` for FOUC-free first paint and syncs to Rust `settings.json`.
@@ -44,6 +37,9 @@ export default function ThemeProvider({ children, defaultTheme = "system", ...re
 	// State
 	const [theme, setThemeState] = useState<Theme>(() => readInitialTheme(defaultTheme));
 	const [palette, setPaletteState] = useState<EntenPalette>(() => readAppPalette());
+
+	// Hooks
+	const dark = useResolvedDark(theme);
 
 	// Memoized Functions
 	const setTheme = useCallback((nextTheme: Theme): void => {
@@ -68,15 +64,8 @@ export default function ThemeProvider({ children, defaultTheme = "system", ...re
 
 	// Effects
 	useEffect(() => {
-		const media = window.matchMedia("(prefers-color-scheme: dark)");
-		applyThemeClass(theme, media.matches);
-		if (theme !== "system") return;
-		function onSystemChange(event: MediaQueryListEvent): void {
-			applyThemeClass("system", event.matches);
-		}
-		media.addEventListener("change", onSystemChange);
-		return (): void => media.removeEventListener("change", onSystemChange);
-	}, [theme]);
+		applyThemeClass(theme, dark);
+	}, [theme, dark]);
 
 	useEffect(() => {
 		writeAppPalette(palette);
