@@ -5,6 +5,7 @@ mod http;
 pub mod manifest;
 mod package;
 mod persist;
+mod redact;
 pub mod repo;
 mod request;
 mod secrets;

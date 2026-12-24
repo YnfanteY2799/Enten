@@ -7,6 +7,7 @@ use reqwest::Client;
 use reqwest::header::{ETAG, IF_MODIFIED_SINCE, IF_NONE_MATCH, LAST_MODIFIED, LOCATION};
 use url::Url;
 
+use super::redact;
 use crate::error::IpcError;
 
 /// Hard cap on a single response body (search/probe/repo index).
@@ -370,45 +371,9 @@ fn redact_reqwest(err: reqwest::Error) -> String {
     msg
 }
 
-/// Drops query values that carry credentials before an error string leaves this module.
+/// A URL as an error may show it.
 fn redact_url(url: &str) -> String {
-    let Ok(mut parsed) = Url::parse(url) else {
-        return url.to_string();
-    };
-    if parsed.query().is_none() {
-        return parsed.to_string();
-    }
-    let pairs: Vec<(String, String)> = parsed
-        .query_pairs()
-        .map(|(key, value)| {
-            let key = key.into_owned();
-            let value = if secret_param(&key) {
-                "***".to_string()
-            } else {
-                value.into_owned()
-            };
-            (key, value)
-        })
-        .collect();
-    parsed.set_query(None);
-    {
-        let mut query = parsed.query_pairs_mut();
-        for (key, value) in &pairs {
-            query.append_pair(key, value);
-        }
-    }
-    parsed.to_string()
-}
-
-fn secret_param(key: &str) -> bool {
-    let key = key.to_ascii_lowercase();
-    matches!(
-        key.as_str(),
-        "apikey" | "api_key" | "token" | "password" | "pass" | "secret" | "key"
-    ) || key.contains("apikey")
-        || key.contains("token")
-        || key.contains("password")
-        || key.contains("secret")
+    redact::redact_url(url, "***")
 }
 
 fn host_key(url: &Url) -> String {
