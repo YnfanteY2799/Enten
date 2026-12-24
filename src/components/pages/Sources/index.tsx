@@ -18,6 +18,7 @@ import SourcesHeader from "./parts/SourcesHeader.tsx";
 import SourcesHero from "./parts/SourcesHero.tsx";
 import SourcesTabs from "./parts/SourcesTabs.tsx";
 import SourceSheet from "./parts/SourceSheet.tsx";
+import MoveTitlesDialog from "./parts/MoveTitlesDialog.tsx";
 import SourcesSettingsSheet from "./parts/SourcesSettingsSheet.tsx";
 import StartGuide from "./parts/StartGuide.tsx";
 
@@ -64,16 +65,20 @@ export default function SourcesPage(): ReactNode {
 
 	// Dependant Hooks
 	const checks = useSourceChecks(mode, sources);
-	const actions = useSourceActions({ mode, sources, onRemoved: closeSheetOf });
+	const actions = useSourceActions({ mode, sources, onRemoved: closeSheetOf, onMoveTitles: openMoveTitles });
 
 	// Memoized Constants
 	const entries = useMemo(() => sources.map(toSourceEntry), [sources]);
 	const summary = useMemo(() => summarize(entries), [entries]);
+	/** Search's order, for Move titles' pickers and its own pick of *To*. */
+	const orderedSources = useMemo(() => [...sources].sort((a, b) => a.priority - b.priority), [sources]);
 
 	// Constants
 	const { checkedOnce, checkingIds } = checks;
 	const tab = parseSourcesTab(searchParams.get("tab"));
 	const sheetSource = sources.find((source) => source.id === sheetId) ?? null;
+	/** F87: `&migrate=<id>` opens Move titles from that source, so a dead source's notice can link straight to it. */
+	const migrateFrom = searchParams.get("migrate");
 	const showStart = !hintsHidden && (sources.length === 0 || repos.length === 0 || !checkedOnce);
 
 	// Functions
@@ -83,6 +88,11 @@ export default function SourcesPage(): ReactNode {
 
 	function openAdd(): void {
 		setAddOpen(true);
+	}
+
+	function openMoveTitles(id: string): void {
+		setSheetId(null);
+		patchParams({ migrate: id });
 	}
 
 	function closeSheetOf(id: string): void {
@@ -190,6 +200,7 @@ export default function SourcesPage(): ReactNode {
 						}}
 						onBulkCheck={(ids): void => void checks.checkMany(ids)}
 						onBulkRemove={(ids): void => actions.removeMany(ids)}
+						onMoveTitles={openMoveTitles}
 						onReposChanged={refreshRepos}
 						onSourcesChanged={refreshSources}
 					/>
@@ -222,6 +233,20 @@ export default function SourcesPage(): ReactNode {
 					if (sheetSource) setEnabled(sheetSource.id, enabled);
 				}}
 				onPrefsSaved={refreshSources}
+				onMoveTitles={(): void => {
+					if (sheetSource) openMoveTitles(sheetSource.id);
+				}}
+			/>
+			<MoveTitlesDialog
+				key={migrateFrom ?? "closed"}
+				open={migrateFrom !== null}
+				mode={mode}
+				sources={orderedSources}
+				fromId={migrateFrom}
+				onOpenChange={(open: boolean): void => {
+					if (!open) patchParams({ migrate: null });
+				}}
+				onMoved={refreshSources}
 			/>
 			<SourcesSettingsSheet open={searchParams.get("settings") === "1"} onOpenChange={(open: boolean): void => patchParams({ settings: open ? "1" : null })} />
 		</PageShell>

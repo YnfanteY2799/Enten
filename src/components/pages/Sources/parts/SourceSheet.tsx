@@ -24,6 +24,8 @@ type SourceSheetProps = {
 	onPrefsSaved?: () => void;
 	onOpenChange: (open: boolean) => void;
 	onEnabledChange: (enabled: boolean) => void;
+	/** F87: opens Move titles from this source. */
+	onMoveTitles?: () => void;
 };
 
 const TYPE_LABEL: Record<Source["type"], string> = { rss: "RSS", torznab: "Torznab", json: "JSON", html: "HTML", wasm: "WASM" };
@@ -68,7 +70,7 @@ function Chip({ children }: { children: ReactNode }): ReactNode {
  */
 export default function SourceSheet(props: SourceSheetProps): ReactNode {
 	// Props
-	const { source, busy, health, onOpenChange, onTest, onRemove, onEnabledChange, onPrefsSaved } = props;
+	const { source, busy, health, onOpenChange, onTest, onRemove, onEnabledChange, onPrefsSaved, onMoveTitles } = props;
 
 	// State
 	const [prefsBusy, setPrefsBusy] = useState<boolean>(false);
@@ -160,7 +162,15 @@ export default function SourceSheet(props: SourceSheetProps): ReactNode {
 
 							<SourceSheetPrefs prefs={prefs} mode={mode} hide18={privacy.hide18} disabled={locked} onChange={(next): void => void savePrefs(next)} />
 							<FormError>{prefsError}</FormError>
-							<p className="text-[12.5px] text-muted-foreground">{t("sources.sheet.moveLater")}</p>
+							<section className="flex items-center justify-between gap-3" data-test="sheet-titles">
+								<div>
+									<div className="text-[14px] font-medium">{t("sources.sheet.titles")}</div>
+									<p className="text-[12.5px] text-muted-foreground">{t("sources.sheet.titlesHint", { count: source.titleCount })}</p>
+								</div>
+								<Button type="button" size="sm" variant="outline" disabled={locked || !onMoveTitles} className="shrink-0 rounded-full" onClick={onMoveTitles}>
+									{t("sources.move.open")}
+								</Button>
+							</section>
 						</div>
 						<Footer className="justify-between">
 							<Button type="button" variant="ghost" disabled={locked} className="rounded-full text-destructive" onClick={onRemove}>

@@ -139,6 +139,8 @@ export type Source = {
 	enabled: boolean;
 	priority: number;
 	nsfw: boolean;
+	/** Followed titles whose rule names this source (F87); a rule that asks every source does not count. */
+	titleCount: number;
 	name: string;
 	id: string;
 };
@@ -193,6 +195,21 @@ export function reposRemove(url: string): Promise<{ ok: true }> {
 
 export function reposRefresh(url?: string): Promise<Array<Repo>> {
 	return invoke<Array<Repo>>("repos_refresh", { url: url ?? null });
+}
+
+/** F87: a followed title that uses the source being moved from, and whether a search on the other one finds it. */
+export type TitleMatch = { seriesId: number; title: string; found: boolean };
+
+/** Searches the target for each title (`sources.timeout` each): the dialog's *Found on* / *Not found on*. */
+export function sourcesMatchTitles(mode: Mode, from: string, to: string): Promise<Array<TitleMatch>> {
+	return invoke<Array<TitleMatch>>("sources_match_titles", { mode, from, to });
+}
+
+export type MoveTitlesResult = { moved: number; skipped: Array<number> };
+
+/** Rewrites the titles' follow rules to ask `to` where they asked `from`; nothing downloaded changes. */
+export function sourcesMoveTitles(mode: Mode, from: string, to: string, seriesIds: ReadonlyArray<number>): Promise<MoveTitlesResult> {
+	return invoke<MoveTitlesResult>("sources_move_titles", { mode, from, to, seriesIds: [...seriesIds] });
 }
 
 /** F85: an installed source whose repository's stored index lists another version, once per mode it serves. */

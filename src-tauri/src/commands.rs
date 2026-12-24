@@ -682,6 +682,37 @@ pub async fn sources_update_all(
     engine.update_all(&db, mode, hide18).await
 }
 
+/// F87: the followed titles that use `from`, and whether `to` finds each.
+#[tauri::command]
+pub async fn sources_match_titles(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    store: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    from: String,
+    to: String,
+) -> Result<Vec<crate::sources::TitleMatch>, IpcError> {
+    lock.require_unlocked()?;
+    let timeout = store.get().await?.sources.timeout;
+    engine.match_titles(&db, mode, &from, &to, timeout).await
+}
+
+/// F87: the picked titles ask `to` where they asked `from`.
+#[tauri::command]
+pub async fn sources_move_titles(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    from: String,
+    to: String,
+    series_ids: Vec<i64>,
+) -> Result<crate::sources::MoveTitlesResult, IpcError> {
+    lock.require_unlocked()?;
+    engine.move_titles(&db, mode, &from, &to, &series_ids).await
+}
+
 /// F85: the installed sources whose repository's stored index lists another version, per mode.
 #[tauri::command]
 pub async fn repos_check_updates(

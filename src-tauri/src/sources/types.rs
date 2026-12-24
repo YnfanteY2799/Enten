@@ -143,6 +143,9 @@ pub struct Source {
     /// Manifest `nsfw` or `contentWarning: "adult"`, with `security.hide18` and per-source `allow18` (F33).
     #[serde(default)]
     pub nsfw: bool,
+    /// Followed titles whose rule names this source (F87); a rule that asks every source does not count.
+    #[serde(default)]
+    pub title_count: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

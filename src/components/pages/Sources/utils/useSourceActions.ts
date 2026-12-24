@@ -1,6 +1,7 @@
 import { sourcesRemove, sourcesReorder, sourcesSetEnabled, type Source } from "@/api/Sources/index.ts";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { removeLater } from "@/utils/functions/removeLater.ts";
+import { undoToast } from "@/stores/undoStore.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useQueryClient } from "@tanstack/react-query";
 import useSourcesRefresh from "./useSourcesRefresh.ts";
@@ -12,6 +13,8 @@ type UseSourceActionsOptions = {
 	mode: Mode;
 	sources: ReadonlyArray<Source>;
 	onRemoved: (id: string) => void;
+	/** F87: a source that followed titles name gets *Move titles* on its remove toast, which takes the remove back first. */
+	onMoveTitles?: (id: string) => void;
 };
 
 export type SourceActions = {
@@ -38,7 +41,7 @@ export type SourceActions = {
  * void actions.setEnabled(source.id, false);
  * ```
  */
-export default function useSourceActions({ mode, sources, onRemoved }: UseSourceActionsOptions): SourceActions {
+export default function useSourceActions({ mode, sources, onRemoved, onMoveTitles }: UseSourceActionsOptions): SourceActions {
 	// State
 	const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -79,9 +82,11 @@ export default function useSourceActions({ mode, sources, onRemoved }: UseSource
 	}
 
 	function remove(id: string): void {
-		const name = sources.find((source) => source.id === id)?.name ?? id;
+		const source = sources.find((one) => one.id === id);
+		const name = source?.name ?? id;
+		const moveTitles = onMoveTitles && (source?.titleCount ?? 0) > 0 ? onMoveTitles : null;
 		onRemoved(id);
-		removeLater({
+		const toastId = removeLater({
 			key: `source-${id}`,
 			text: t("undo.removed", { name }),
 			remove: async () => {
@@ -89,6 +94,16 @@ export default function useSourceActions({ mode, sources, onRemoved }: UseSource
 			},
 			forget: () => forget([id]),
 			failed: (cause) => t("undo.removeFailed", { name, error: ipcMessage(cause, t("undo.failed")) }),
+			// Undone first, so the toast's close after the button finds nothing to remove.
+			action: moveTitles
+				? {
+						label: t("sources.move.action"),
+						run: (): void => {
+							undoToast(toastId);
+							moveTitles(id);
+						},
+					}
+				: undefined,
 		});
 	}
 

@@ -32,6 +32,8 @@ type InstalledListProps = {
 	onBulkEnable?: (ids: ReadonlyArray<string>, enabled: boolean) => void;
 	onBulkCheck?: (ids: ReadonlyArray<string>) => void;
 	onBulkRemove?: (ids: ReadonlyArray<string>) => void;
+	/** F87: offered when exactly one source is selected. */
+	onMoveTitles?: (id: string) => void;
 	onSourcesChanged?: () => void;
 	/** Rows from `sources_health` by source id. */
 	healthById: Readonly<Record<string, SourceHealthSnapshot>>;
@@ -59,6 +61,7 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 		onBulkEnable,
 		onBulkCheck,
 		onBulkRemove,
+		onMoveTitles,
 		onSourcesChanged,
 	} = props;
 
@@ -325,6 +328,19 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 					<Button type="button" size="sm" variant="outline" className="rounded-full" onClick={(): void => onBulkCheck?.(selectedIds)}>
 						{t("sources.bulk.check")}
 					</Button>
+					{onMoveTitles && selectedIds.length === 1 && selectedIds[0] !== undefined && (
+						<Button
+							type="button"
+							size="sm"
+							variant="outline"
+							className="rounded-full"
+							onClick={(): void => {
+								if (selectedIds[0] !== undefined) onMoveTitles(selectedIds[0]);
+							}}
+						>
+							{t("sources.move.open")}
+						</Button>
+					)}
 					<Button
 						type="button"
 						size="sm"

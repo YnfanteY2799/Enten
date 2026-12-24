@@ -8,10 +8,12 @@ pub mod repo;
 mod request;
 mod secrets;
 mod share;
+mod titles;
 pub mod torrent_file;
 mod types;
 mod watch;
 
+pub use titles::{MoveTitlesResult, TitleMatch};
 pub use types::{
     AvailablePlugin, ExportedSources, Health, ImportApplyResult, ImportRead, PendingUpdate, Repo,
     RepoPreview, SearchFilters, SearchHandle, SearchHit, SearchUse, Source, SourceCheckResult,
@@ -1145,6 +1147,88 @@ impl SourceEngine {
         Ok(done)
     }
 
+    /// F87: the followed titles of `mode` that use `from`, each with whether a search on `to` finds
+    /// it (at least one release for one of its first two search terms, within `timeout_sec`).
+    pub async fn match_titles(
+        &self,
+        db: &Db,
+        mode: Mode,
+        from: &str,
+        to: &str,
+        timeout_sec: u32,
+    ) -> Result<Vec<TitleMatch>, IpcError> {
+        if from == to {
+            return Err(IpcError::new(
+                "bad_request",
+                "pick another source to move to",
+            ));
+        }
+        let titles = titles::titles_using(db, mode, from).await?;
+        if titles.is_empty() {
+            return Ok(Vec::new());
+        }
+        let (manifest, settings) = self.load_for_request(db, to).await?;
+        let timeout = Duration::from_secs(u64::from(timeout_sec.clamp(2, 30)));
+        let mut running = tokio::task::JoinSet::new();
+        for (index, title) in titles.into_iter().enumerate() {
+            let http = self.http.clone();
+            let manifest = manifest.clone();
+            let settings = settings.clone();
+            running.spawn(async move {
+                let mut found = false;
+                for term in title
+                    .search_terms
+                    .iter()
+                    .filter(|t| !t.trim().is_empty())
+                    .take(2)
+                {
+                    let search = adapters::search(&http, &manifest, &settings, term.trim(), None);
+                    if let Ok(Ok(hits)) = tokio::time::timeout(timeout, search).await
+                        && !hits.is_empty()
+                    {
+                        found = true;
+                        break;
+                    }
+                }
+                let matched = TitleMatch {
+                    series_id: title.series_id,
+                    title: title.title,
+                    found,
+                };
+                (index, matched)
+            });
+        }
+        let mut rows = running.join_all().await;
+        rows.sort_by_key(|(index, _)| *index);
+        Ok(rows.into_iter().map(|(_, row)| row).collect())
+    }
+
+    /// F87: the rules of `series_ids` ask `to` where they asked `from`. Both must be sources of `mode`.
+    pub async fn move_titles(
+        &self,
+        db: &Db,
+        mode: Mode,
+        from: &str,
+        to: &str,
+        series_ids: &[i64],
+    ) -> Result<MoveTitlesResult, IpcError> {
+        if from == to {
+            return Err(IpcError::new(
+                "bad_request",
+                "pick another source to move to",
+            ));
+        }
+        for id in [from, to] {
+            if !persist::get_source(db, id).await?.mode.matches(mode) {
+                return Err(IpcError::new(
+                    "bad_request",
+                    format!("`{id}` is not a source of this mode"),
+                ));
+            }
+        }
+        titles::move_titles(db, from, to, series_ids).await
+    }
+
     /// F85 `repos_check_updates`: every installed source whose own repository's stored index lists
     /// another version, once per mode it serves. Reads the stored indexes only (`repos_refresh`
     /// fetches them); 18+ sources the user hides are left out.
@@ -2201,6 +2285,105 @@ mod tests {
             )
             .await
             .unwrap();
+    }
+
+    #[tokio::test]
+    async fn moving_titles_takes_only_rules_that_name_the_source_and_checks_the_target() {
+        let (db, dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        line_of_three(&engine, &db, &dir).await;
+        db.write(crate::db::Priority::User, |conn| {
+            Box::pin(async move {
+                for (id, title, terms, sources) in [
+                    (1, "Frieren", r#"["frieren"]"#, r#"["test.a"]"#),
+                    (2, "Dandadan", r#"["dandadan"]"#, r#"["test.a","test.b"]"#),
+                    (3, "Kusuriya", r#"["kusuriya"]"#, "[]"),
+                ] {
+                    sqlx::query(
+                        "INSERT INTO series (id, mode, title_romaji, created_at, updated_at) \
+                         VALUES (?1, 'anime', ?2, 0, 0)",
+                    )
+                    .bind(id)
+                    .bind(title)
+                    .execute(&mut *conn)
+                    .await?;
+                    sqlx::query(
+                        "INSERT INTO follow_rules (series_id, search_terms, source_ids, created_at, updated_at) \
+                         VALUES (?1, ?2, ?3, 0, 0)",
+                    )
+                    .bind(id)
+                    .bind(terms)
+                    .bind(sources)
+                    .execute(&mut *conn)
+                    .await?;
+                }
+                Ok(())
+            })
+        })
+        .await
+        .unwrap();
+        let counts = |list: Vec<Source>| {
+            list.into_iter()
+                .map(|s| (s.id, s.title_count))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            counts(engine.sources_list(&db, Some(Mode::Anime)).await.unwrap()),
+            [
+                ("test.a".to_string(), 2),
+                ("test.b".to_string(), 1),
+                ("test.c".to_string(), 0)
+            ]
+        );
+
+        // `test.c` answers Frieren only; a rule that asks every source is not listed.
+        let matched = engine
+            .match_titles(&db, Mode::Anime, "test.a", "test.c", 5)
+            .await
+            .unwrap();
+        let rows: Vec<_> = matched
+            .iter()
+            .map(|m| (m.series_id, m.title.as_str(), m.found))
+            .collect();
+        assert_eq!(rows, [(2, "Dandadan", false), (1, "Frieren", true)]);
+        assert!(
+            engine
+                .match_titles(&db, Mode::Manga, "test.a", "test.c", 5)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            engine
+                .match_titles(&db, Mode::Anime, "test.a", "test.a", 5)
+                .await
+                .is_err()
+        );
+
+        // Onto a source one of them already asks: it is named once.
+        let moved = engine
+            .move_titles(&db, Mode::Anime, "test.a", "test.b", &[1, 2])
+            .await
+            .unwrap();
+        assert_eq!(moved.moved, 2);
+        assert!(moved.skipped.is_empty());
+        let rules: Vec<String> =
+            sqlx::query_scalar("SELECT source_ids FROM follow_rules ORDER BY series_id")
+                .fetch_all(&db.reader)
+                .await
+                .unwrap();
+        assert_eq!(rules, [r#"["test.b"]"#, r#"["test.b"]"#, "[]"]);
+        let again = engine
+            .move_titles(&db, Mode::Anime, "test.a", "test.b", &[1, 3, 9])
+            .await
+            .unwrap();
+        assert_eq!(
+            again,
+            MoveTitlesResult {
+                moved: 0,
+                skipped: vec![1, 3, 9]
+            }
+        );
     }
 
     /// Runs one search in order and returns its first and last updates.

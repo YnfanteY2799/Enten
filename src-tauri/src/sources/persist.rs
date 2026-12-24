@@ -13,7 +13,9 @@ pub async fn list_sources(db: &Db, mode: Option<Mode>) -> Result<Vec<Source>, Ip
     let records = sqlx::query(
         "SELECT id, mode, type, name, version, repo_url, enabled, priority, settings_json, manifest_json, \
          COALESCE((SELECT CASE WHEN signed = 0 THEN 1 ELSE 0 END FROM repos WHERE url = sources.repo_url), 0) AS unsigned_flag, \
-         COALESCE((SELECT pin FROM source_prefs WHERE source_id = sources.id), 0) AS pin_flag \
+         COALESCE((SELECT pin FROM source_prefs WHERE source_id = sources.id), 0) AS pin_flag, \
+         (SELECT COUNT(*) FROM follow_rules fr WHERE fr.deleted_at IS NULL \
+           AND EXISTS (SELECT 1 FROM json_each(fr.source_ids) WHERE value = sources.id)) AS title_count \
          FROM sources WHERE deleted_at IS NULL ORDER BY priority ASC",
     )
     .fetch_all(&db.reader)
@@ -202,7 +204,9 @@ pub async fn get_source(db: &Db, id: &str) -> Result<Source, IpcError> {
     let row = sqlx::query(
         "SELECT id, mode, type, name, version, repo_url, enabled, priority, settings_json, manifest_json, \
          COALESCE((SELECT CASE WHEN signed = 0 THEN 1 ELSE 0 END FROM repos WHERE url = sources.repo_url), 0) AS unsigned_flag, \
-         COALESCE((SELECT pin FROM source_prefs WHERE source_id = sources.id), 0) AS pin_flag \
+         COALESCE((SELECT pin FROM source_prefs WHERE source_id = sources.id), 0) AS pin_flag, \
+         (SELECT COUNT(*) FROM follow_rules fr WHERE fr.deleted_at IS NULL \
+           AND EXISTS (SELECT 1 FROM json_each(fr.source_ids) WHERE value = sources.id)) AS title_count \
          FROM sources WHERE id = ?1 AND deleted_at IS NULL",
     )
     .bind(id)
@@ -768,6 +772,7 @@ fn row_to_source(
         unsigned: unsigned_flag != 0,
         pinned: pin_flag != 0,
         nsfw: nsfw_from_manifest(manifest_json),
+        title_count: r.try_get::<i64, _>("title_count").unwrap_or(0) as u32,
     })
 }
 

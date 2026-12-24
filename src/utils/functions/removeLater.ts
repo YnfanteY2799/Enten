@@ -11,22 +11,25 @@ type RemoveLater = {
 	forget: () => Promise<void> | void;
 	/** What to say when the remove fails. The rows come back. */
 	failed: (cause: unknown) => string;
+	/** A second button on the toast, such as *Move titles* (F87). It runs instead of the remove only if it undoes the toast itself. */
+	action?: { label: string; run: () => void };
 };
 
 /**
  * Removes something the undo way (F170, D-73): it leaves the page now and is removed for real once the toast runs out,
- * or is closed. Undo brings it back and nothing is removed.
+ * or is closed. Undo brings it back and nothing is removed. Returns the toast's id, for an `action` that undoes it.
  *
  * @example
  * ```ts
  * removeLater({ key: `torrent-${id}`, text: t("undo.removed", { name }), remove: () => torrentRemove(id, false), forget, failed });
  * ```
  */
-export function removeLater({ key, hides = [key], text, remove, forget, failed }: RemoveLater): void {
-	showToast({
+export function removeLater({ key, hides = [key], text, remove, forget, failed, action }: RemoveLater): number {
+	return showToast({
 		key: `remove:${key}`,
 		text,
 		hides,
+		action,
 		undo: () => undefined,
 		commit: async () => {
 			try {
