@@ -19,6 +19,7 @@ function orbit(at: number, rows: Rows, speed: number): Pick<SceneFrame, "behind"
 }
 
 export const dizzy: Scene = {
+	solo: true,
 	// What he hunts has the laugh now.
 	rest: ({ frame, cast }) => ({
 		pose: "flop",

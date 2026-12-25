@@ -1,6 +1,12 @@
+import { dyeing, enso, fireworks, koiLeap, mending, moonViewing, petalStorm, sneeze, swallow, tea } from "./specials/ink.ts";
+import { crow, forge, frozen, goldfish, bath, bubbles, inkCut, leafCut, lotus, polishing, souls, spiderLily, storm, wings } from "./specials/blades.ts";
+import { campfire, dandelion, flowerField, grimoire, lantern, map, noseButterfly, staff } from "./specials/road.ts";
+import { bike, graffiti, neonSign, onigiri, ride, searchlight, umbrella, vending } from "./specials/city.ts";
+import { doubleBass, drums, gramophone, groove, karaoke, piano, sax, trumpet } from "./specials/music.ts";
 import { DRIFT, WEAR } from "./wardrobe.ts";
 
 import type { EntenPalette } from "@/utils/consts/palettes.ts";
+import type { Act } from "./acting.ts";
 import type { Rows } from "./casts.ts";
 import type { Layer } from "./sprites.ts";
 
@@ -14,6 +20,12 @@ export type KaeruTheme = {
 	fixed?: boolean;
 	/** What drifts around him. */
 	drift: (frame: number, seed: number) => Array<Layer>;
+	/**
+	 * What he only does in this palette: one on a light page and another on a dark one, and no two palettes share any. They keep to his left:
+	 * a scene's own things stand on his right.
+	 */
+	day: Act;
+	night: Act;
 	/** The palette in one small picture. He dreams of it. */
 	token: Rows;
 };
@@ -21,69 +33,87 @@ export type KaeruTheme = {
 const NOTE = ["..CCCCC", "..C...C", "..C...C", "..C...C", "CCC.CCC", "CCC.CCC"];
 const FLOWER = [".TT.TT.", "TTTTTTT", ".TTSTT.", ".TSSST.", "TTTSTTT", "TT.T.TT"];
 
-/** Every palette has a look and an air of its own. */
+/** Every palette has a look, an air and acts of its own. */
 export const THEMES: Record<EntenPalette, KaeruTheme> = {
-	shu: { wear: WEAR.fox, drift: DRIFT.maple, token: ["HHHHHHH", ".H...H.", ".HHHHH.", ".H...H.", ".H...H.", ".H...H."] },
+	shu: { wear: WEAR.fox, drift: DRIFT.maple, day: koiLeap, night: fireworks, token: ["HHHHHHH", ".H...H.", ".HHHHH.", ".H...H.", ".H...H.", ".H...H."] },
 	ai: {
 		wear: WEAR.scarf,
 		fixed: true,
 		drift: DRIFT.dye,
+		day: swallow,
+		night: dyeing,
 		token: ["K.....K", "KK...KK", ".KKKKK.", "..KVK..", "..K.K..", ".K...K."],
 	},
-	matcha: { wear: WEAR.sprout, drift: DRIFT.leaves, token: ["..N.N..", ".N.N...", "GGGGGGG", "WWWWWWW", ".WWWWW.", "..DDD.."] },
-	sakura: { wear: WEAR.blossom, drift: DRIFT.petals, token: FLOWER },
-	kinzumi: { wear: WEAR.eboshi, drift: DRIFT.gold, token: ["..KKK..", ".K..KK.", "K....KK", "K....SS", ".K..S..", "..KK..."] },
-	jazz: { wear: WEAR.beret, drift: DRIFT.notes, token: NOTE },
+	matcha: { wear: WEAR.sprout, drift: DRIFT.leaves, day: tea, night: moonViewing, token: ["..N.N..", ".N.N...", "GGGGGGG", "WWWWWWW", ".WWWWW.", "..DDD.."] },
+	sakura: { wear: WEAR.blossom, drift: DRIFT.petals, day: sneeze, night: petalStorm, token: FLOWER },
+	kinzumi: { wear: WEAR.eboshi, drift: DRIFT.gold, day: enso, night: mending, token: ["..KKK..", ".K..KK.", "K....KK", "K....SS", ".K..S..", "..KK..."] },
+	jazz: { wear: WEAR.beret, drift: DRIFT.notes, day: sax, night: piano, token: NOTE },
 	"jazz-night": {
 		wear: WEAR.fedora,
 		drift: DRIFT.rain,
+		day: gramophone,
+		night: doubleBass,
 		token: ["..KKK..", ".KKUKK.", "KKCCCKK", "KUCECUK", "KKCCCKK", ".KKUKK."],
 	},
-	tokyo: { wear: WEAR.cap, drift: DRIFT.lights, token: ["...V...", "..VVV..", ".VVVVV.", ".VKKKV.", "VVKKKVV"] },
-	"tokyo-jazz": { wear: WEAR.headphones, fixed: true, drift: DRIFT.notes, token: NOTE },
+	tokyo: { wear: WEAR.cap, drift: DRIFT.lights, day: onigiri, night: vending, token: ["...V...", "..VVV..", ".VVVVV.", ".VKKKV.", "VVKKKVV"] },
+	"tokyo-jazz": { wear: WEAR.headphones, fixed: true, drift: DRIFT.notes, day: groove, night: karaoke, token: NOTE },
 	"tokyo-night": {
 		wear: WEAR.headphones,
 		fixed: true,
 		drift: DRIFT.rain,
+		day: umbrella,
+		night: neonSign,
 		token: ["...C...", ".CCCCC.", "CCCCCCC", "...W...", "...W...", "..WW..."],
 	},
 	"tokyo-jazz-night": {
 		wear: WEAR.fedora,
 		drift: DRIFT.lights,
+		day: drums,
+		night: trumpet,
 		token: ["S......", ".SS....", "..S..SS", "..S..S.", "..SSSS.", "...SS.."],
 	},
-	frieren: { wear: WEAR.flowers, drift: DRIFT.lifting, token: ["CC.K.CC", "CCCKCCC", ".CCKCC.", ".CCKCC.", "CC...CC"] },
+	frieren: { wear: WEAR.flowers, drift: DRIFT.lifting, day: noseButterfly, night: flowerField, token: ["CC.K.CC", "CCCKCCC", ".CCKCC.", ".CCKCC.", "CC...CC"] },
 	"frieren-night": {
 		wear: WEAR.moon,
 		drift: DRIFT.meteors,
+		day: grimoire,
+		night: staff,
 		token: ["...Y...", "...Y...", "YYYYYYY", ".YYYYY.", ".YY.YY.", ".Y...Y."],
 	},
-	journey: { wear: WEAR.kasa, drift: DRIFT.fluff, token: ["...S...", "..WWW..", ".WWSWW.", "WWWWWWW", "..HHH..", "..HHH.."] },
+	journey: { wear: WEAR.kasa, drift: DRIFT.fluff, day: dandelion, night: campfire, token: ["...S...", "..WWW..", ".WWSWW.", "WWWWWWW", "..HHH..", "..HHH.."] },
 	"journey-night": {
 		wear: WEAR.kasa,
 		drift: DRIFT.fireflies,
+		day: map,
+		night: lantern,
 		token: ["..KKK..", ".YYYYY.", "YYSYSYY", "YYYYYYY", ".YYYYY.", "..KKK.."],
 	},
-	akira: { wear: WEAR.goggles, drift: DRIFT.streaks, token: [".......", ".HHHVV.", "HHHHVVV", "HHHHVVV", ".HHHVV."] },
-	"akira-night": { wear: WEAR.goggles, drift: DRIFT.neon, token: [".......", ".HHHCC.", "HHHHCCC", "HHHHCCC", ".HHHCC."] },
+	akira: { wear: WEAR.goggles, drift: DRIFT.streaks, day: bike, night: ride, token: [".......", ".HHHVV.", "HHHHVVV", "HHHHVVV", ".HHHVV."] },
+	"akira-night": { wear: WEAR.goggles, drift: DRIFT.neon, day: graffiti, night: searchlight, token: [".......", ".HHHCC.", "HHHHCCC", "HHHHCCC", ".HHHCC."] },
 	enten: {
 		wear: WEAR.patches,
 		fixed: true,
 		drift: DRIFT.bubbles,
+		day: goldfish,
+		night: inkCut,
 		token: ["H...HH.", "HH.HHHH", ".HHHEHP", "HH.HHHH", "H...HH."],
 	},
 	magatsumi: {
 		wear: WEAR.spiderLily,
 		drift: DRIFT.redPetals,
+		day: spiderLily,
+		night: souls,
 		token: ["H..H..H", ".H.H.H.", "H.HHH.H", ".HHSHH.", "...G...", "...G..."],
 	},
-	tobimune: { wear: WEAR.feather, drift: DRIFT.embers, token: [".....KK", "...KKUK", "..KKUK.", ".KKUKK.", ".KUKK..", "S......"] },
-	koyoi: { wear: WEAR.lilypad, drift: DRIFT.bubbles, token: ["...T...", ".T.T.T.", ".TTTTT.", "TTTSTTT", ".TTTTT.", "GGGGGGG"] },
-	kuregumo: { wear: WEAR.cloud, drift: DRIFT.rain, token: ["...YYY.", "..YYY..", ".YYYYY.", "...YY..", "..YY...", ".Y....."] },
-	mumei: { wear: WEAR.hachimaki, drift: DRIFT.embers, token: ["KKKKKK.", "KKKKKK.", "KKKKKK.", "..WW...", "..WW...", "..WW..."] },
+	tobimune: { wear: WEAR.feather, drift: DRIFT.embers, day: crow, night: wings, token: [".....KK", "...KKUK", "..KKUK.", ".KKUKK.", ".KUKK..", "S......"] },
+	koyoi: { wear: WEAR.lilypad, drift: DRIFT.bubbles, day: bubbles, night: lotus, token: ["...T...", ".T.T.T.", ".TTTTT.", "TTTSTTT", ".TTTTT.", "GGGGGGG"] },
+	kuregumo: { wear: WEAR.cloud, drift: DRIFT.rain, day: storm, night: frozen, token: ["...YYY.", "..YYY..", ".YYYYY.", "...YY..", "..YY...", ".Y....."] },
+	mumei: { wear: WEAR.hachimaki, drift: DRIFT.embers, day: forge, night: leafCut, token: ["KKKKKK.", "KKKKKK.", "KKKKKK.", "..WW...", "..WW...", "..WW..."] },
 	"mumei-night": {
 		wear: WEAR.towel,
 		drift: DRIFT.steam,
+		day: polishing,
+		night: bath,
 		token: [".N.N.N.", "N.N.N..", ".N.N.N.", "WWWWWWW", "WWWWWWW", ".DDDDD."],
 	},
 };

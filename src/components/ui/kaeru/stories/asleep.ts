@@ -95,6 +95,7 @@ const DREAMS: Record<DreamWay, (at: number, stage: Stage) => Array<Layer>> = {
 };
 
 export const asleep: Scene = {
+	solo: true,
 	rest: ({ frame }) => sleep(frame),
 	acts: [
 		{

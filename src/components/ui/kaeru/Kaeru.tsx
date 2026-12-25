@@ -100,7 +100,8 @@ type KaeruProps = {
  * Kaeru (蛙 frog, 帰る to return), Enten's mascot. Poke him and he croaks; poke him four times quickly and he hops off, then comes
  * back.
  *
- * He takes after the palette: his colours (`inks.ts`), what he wears, what drifts around him (`themes.ts`), and what turns up in his stories (`casts.ts`, `timers.ts`).
+ * He takes after the palette: his colours (`inks.ts`), what he wears, what drifts around him, two acts he does nowhere else, one for a light
+ * page and one for a dark one (`themes.ts`), and what turns up in his stories (`casts.ts`, `timers.ts`).
  *
  * Trap: one on screen at a time, and never over a video or a manga page.
  *

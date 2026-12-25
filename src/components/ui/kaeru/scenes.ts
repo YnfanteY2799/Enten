@@ -82,9 +82,10 @@ const PAUSE = 12;
 const LOOP = 2 * 60 * 60 * FPS;
 
 /**
- * The act he is in. The first round goes in order, from the scene's own opening. Later rounds are shuffled. No act comes twice in a row.
+ * The act he is in. The first round goes in order: the scene's own opening, then the palette's special. Later rounds are shuffled, and the
+ * special comes twice in each. No act comes twice in a row.
  */
-function actAt(acts: ReadonlyArray<Act>, frame: number, seed: number): { act: Act; at: number } | null {
+function actAt(acts: ReadonlyArray<Act>, special: Act | null, frame: number, seed: number): { act: Act; at: number } | null {
 	let start = 0;
 	let last: Act | undefined;
 	for (let round = 0; ; round += 1) {
@@ -96,6 +97,10 @@ function actAt(acts: ReadonlyArray<Act>, frame: number, seed: number): { act: Ac
 						.sort((a, b) => a.rank - b.rank)
 						.map(({ act }) => act);
 		if (order.length > 1 && order[0] === last) order.push(...order.splice(0, 1));
+		if (special) {
+			order.splice(Math.ceil((order.length + 1) / 2), 0, special);
+			order.splice(1, 0, special);
+		}
 		for (const act of order) {
 			if (frame < start + act.length) return { act, at: frame - start };
 			start += act.length + PAUSE;
@@ -109,21 +114,32 @@ type Moment = { frame: number; seed: number; night: boolean; palette: EntenPalet
 
 /** The scene and the act together, before the finishing touches. */
 function compose(scene: KaeruScene, { frame, seed, night, palette }: Moment): SceneFrame {
-	const { rest, acts } = SCENES[scene];
+	const { rest, acts, solo } = SCENES[scene];
 	const theme = THEMES[palette];
 	const stage: Stage = { frame: frame % LOOP, seed, night, token: theme.token, cast: CASTS[palette], timer: TIMERS[palette], worn: theme.wear };
+	const special = night ? theme.night : theme.day;
 	const resting: SceneFrame = { ...base(stage), ...rest(stage) };
 	const playing = actAt(
 		acts.filter(({ when }) => !when || when === (night ? "night" : "day")),
+		solo ? null : special,
 		stage.frame,
 		seed,
 	);
 	const acting = playing?.act.play(playing.at, stage) ?? {};
+	const guest = playing?.act === special;
 	return {
 		...resting,
 		...acting,
 		// Something to watch opens his eyes all the way.
 		eyes: acting.eyes ?? (acting.busy && resting.eyes === "calm" ? "open" : resting.eyes),
+		// The special plays next to the scene's things, and it takes his hat only when that hat is the palette's too.
+		...(guest
+			? {
+					worn: resting.worn === theme.wear || (acting.worn?.length ?? 0) > 0 ? (acting.worn ?? resting.worn) : resting.worn,
+					props: [...resting.props, ...(acting.props ?? [])],
+					behind: [...resting.behind, ...(acting.behind ?? [])],
+				}
+			: {}),
 	};
 }
 

@@ -37,6 +37,8 @@ export type Scene = {
 	rest: (stage: Stage) => Partial<SceneFrame>;
 	/** The first one opens the scene, and says what it is. The others follow in an order that changes from round to round. */
 	acts: ReadonlyArray<Act>;
+	/** The palette's own act does not fit here. */
+	solo?: boolean;
 };
 
 export const AHEAD: KaeruLook = [0, 1];
