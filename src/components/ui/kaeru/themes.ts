@@ -1,14 +1,14 @@
-import { dyeing, enso, fireworks, koiLeap, mending, moonViewing, petalStorm, sneeze, swallow, tea } from "./specials/ink.ts";
 import { crow, forge, frozen, goldfish, bath, bubbles, inkCut, leafCut, lotus, polishing, souls, spiderLily, storm, wings } from "./specials/blades.ts";
+import { dyeing, enso, fireworks, koiLeap, mending, moonViewing, petalStorm, sneeze, swallow, tea } from "./specials/ink.ts";
 import { campfire, dandelion, flowerField, grimoire, lantern, map, noseButterfly, staff } from "./specials/road.ts";
 import { bike, graffiti, neonSign, onigiri, ride, searchlight, umbrella, vending } from "./specials/city.ts";
 import { doubleBass, drums, gramophone, groove, karaoke, piano, sax, trumpet } from "./specials/music.ts";
 import { DRIFT, WEAR } from "./wardrobe.ts";
 
 import type { EntenPalette } from "@/utils/consts/palettes.ts";
+import type { Layer } from "./sprites.ts";
 import type { Act } from "./acting.ts";
 import type { Rows } from "./casts.ts";
-import type { Layer } from "./sprites.ts";
 
 /**
  * How Kaeru takes after a palette, beyond his colours (`inks.ts`) and what turns up in his stories (`casts.ts`, `timers.ts`). Each follows the

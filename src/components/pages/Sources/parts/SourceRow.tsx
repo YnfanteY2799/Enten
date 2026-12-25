@@ -1,19 +1,19 @@
 import { ArrowsClockwiseIcon, CaretDownIcon, CaretUpIcon, DotsSixVerticalIcon } from "@phosphor-icons/react";
 import { SOURCE_TYPE_LABEL, checkedWhen, latencyText, sourceTone, type SourceTone } from "../utils/index.ts";
-import { laneSlotsOf, slotChecks } from "../utils/healthLane.ts";
-import Button from "@/components/ui/animated/form/button/index.tsx";
 import Checkbox from "@/components/ui/animated/form/checkbox/index.tsx";
+import Button from "@/components/ui/animated/form/button/index.tsx";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn, sourceMonogram } from "@/utils/functions/helpers.ts";
-import { useDragControls } from "motion/react";
-import { Reorder } from "motion/react-m";
+import { laneSlotsOf, slotChecks } from "../utils/healthLane.ts";
 import DitherFrame from "@/components/ui/dither/DitherFrame.tsx";
-import SourceSeal from "./SourceSeal.tsx";
-import InkBleed from "./InkBleed.tsx";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { READING_TONE } from "./HealthLane.tsx";
+import { useDragControls } from "motion/react";
 import Chip from "@/components/ui/Chip.tsx";
+import SourceSeal from "./SourceSeal.tsx";
+import { Reorder } from "motion/react-m";
 import LaneChart from "./LaneChart.tsx";
+import InkBleed from "./InkBleed.tsx";
 
 import type { Source, SourceHealthSnapshot } from "@/api/Sources/index.ts";
 import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";

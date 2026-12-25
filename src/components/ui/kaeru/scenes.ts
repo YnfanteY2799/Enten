@@ -12,8 +12,8 @@ import { planes } from "./stories/planes.ts";
 import { dizzy } from "./stories/dizzy.ts";
 import { idle } from "./stories/idle.ts";
 import { TIMERS } from "./timers.ts";
-import { CASTS } from "./casts.ts";
 import { THEMES } from "./themes.ts";
+import { CASTS } from "./casts.ts";
 
 import type { EntenPalette } from "@/utils/consts/palettes.ts";
 import type { Flight } from "./useFlight.ts";
