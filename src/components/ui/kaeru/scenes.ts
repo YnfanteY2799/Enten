@@ -1,5 +1,5 @@
 import { AHEAD, FPS, breathe, notes, rays, type Act, type Scene, type SceneFrame, type Stage } from "./acting.ts";
-import { dots, stamp, type Layer, type KaeruLook } from "./sprites.ts";
+import { KAERU_COLS, dots, line, stamp, type Layer, type KaeruLook } from "./sprites.ts";
 import { scatter } from "@/components/ui/dither/dither.ts";
 import { unboxing } from "./stories/unboxing.ts";
 import { guarding } from "./stories/guarding.ts";
@@ -16,6 +16,7 @@ import { CASTS } from "./casts.ts";
 import { THEMES } from "./themes.ts";
 
 import type { EntenPalette } from "@/utils/consts/palettes.ts";
+import type { Flight } from "./useFlight.ts";
 
 /**
  * What Kaeru is up to. The place is the same in every palette; what turns up in it and how it ends is the palette's (`casts.ts`).
@@ -231,3 +232,61 @@ export const hoppingFrame = (frame: SceneFrame): SceneFrame => ({
 	held: [],
 	props: [],
 });
+
+/** Cloth over his head and the lines down to his shoulders. Row 0 is the top of his eyes. */
+const CHUTE: ReadonlyArray<Layer> = [
+	line("N", [1, -9], [5, 1]),
+	line("N", [8, -9], [10, 3]),
+	line("N", [17, -9], [15, 3]),
+	line("N", [24, -9], [20, 1]),
+	...stamp(
+		[
+			"..........VVVVVV..........",
+			"......CCCVVVVVVVVCCC......",
+			"....CCCCCVVVVVVVVCCCCC....",
+			"...VCCCCVVVVVVVVVVCCCCV...",
+			"..VVCCCCVVVVVVVVVVCCCCVV..",
+			".VVVCCCCVVVVVVVVVVCCCCVVV.",
+			".VVVCCCCVVVVVVVVVVCCCCVVV.",
+			"VVVVCCCCVVVVVVVVVVCCCCVVVV",
+			"VVVVCCCCVVVVVVVVVVCCCCVVVV",
+			"UU..XXXX..UUUUUU..XXXX..UU",
+		],
+		0,
+		-18,
+	),
+];
+/** The same with the palette's picture on it. */
+const chuteOf = (palette: EntenPalette): ReadonlyArray<Layer> => [...CHUTE, ...stamp(THEMES[palette].token, 10, -16)];
+const CHUTE_OPENING: ReadonlyArray<Layer> = [
+	line("N", [11, -5], [10, 3]),
+	line("N", [14, -5], [15, 3]),
+	...stamp(["...VVVV...", "..CVVVVC..", ".CCVVVVCC.", ".CCVVVVCC.", ".CCVVVVCC.", "..XUUUUX.."], 8, -11),
+];
+/** After the landing it lies next to him. */
+const CHUTE_DOWN: ReadonlyArray<Layer> = stamp(
+	[".....CCVVV.......", "..VCCCCVVVVCC....", ".VVCCCCVVVVCCCVV.", "VVVCCCCVVVVCCCVVV", ".UUXXXXUUUUXXXUU."],
+	KAERU_COLS,
+	16,
+);
+
+/** The scene's frame, changed to what he does in the air. His things stay behind; his hat does not. */
+export function flightFrame(frame: SceneFrame, { stage, lean, chute }: Flight, palette: EntenPalette): SceneFrame {
+	const air: SceneFrame = { ...hoppingFrame(frame), eyes: frame.eyes === "crossed" ? "crossed" : "open" };
+	const hanging = lean < 0 ? "hangLeft" : lean > 0 ? "hangRight" : "hang";
+	switch (stage) {
+		case "held":
+			// Swung about, he enjoys it.
+			return { ...air, pose: hanging, look: [lean === 0 ? 0 : lean, -1], mouth: lean === 0 ? "smile" : "laugh", eyes: lean === 0 ? air.eyes : "happy" };
+		case "falling":
+			return { ...air, eyes: "wide", mouth: "yawn" };
+		case "opening":
+			return { ...air, pose: hanging, eyes: "squeezed", mouth: "grit", worn: [...frame.worn, ...CHUTE_OPENING] };
+		case "gliding":
+			return { ...air, pose: hanging, eyes: "happy", worn: [...frame.worn, ...chuteOf(palette)] };
+		case "landed":
+			return { ...air, pose: "sit", eyes: chute ? "happy" : "squeezed", mouth: chute ? "smile" : "flat", sink: 2, props: chute ? CHUTE_DOWN : [] };
+		default:
+			return air;
+	}
+}

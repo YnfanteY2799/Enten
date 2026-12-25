@@ -6,9 +6,11 @@ import useKaeru, { type KaeruPhase } from "./useKaeru.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { cn } from "@/utils/functions/helpers.ts";
-import { m } from "motion/react";
-import { croakTo, type KaeruScene } from "./scenes.ts";
+import { m, useReducedMotion } from "motion/react";
+import { croakTo, flightFrame, type KaeruScene } from "./scenes.ts";
 import { inksFor } from "./inks.ts";
+import useFlight from "./useFlight.ts";
+import { createPortal } from "react-dom";
 import { useRef } from "react";
 
 import type { TargetAndTransition } from "motion/react";
@@ -98,7 +100,7 @@ type KaeruProps = {
 
 /**
  * Kaeru (蛙 frog, 帰る to return), Enten's mascot. Poke him and he croaks; poke him four times quickly and he hops off, then comes
- * back.
+ * back. Pick him up and he dangles; let go up high and he opens a parachute, then hops home.
  *
  * He takes after the palette: his colours (`inks.ts`), what he wears, what drifts around him, two acts he does nowhere else, one for a light
  * page and one for a dark one (`themes.ts`), and what turns up in his stories (`casts.ts`, `timers.ts`).
@@ -119,6 +121,7 @@ export default function Kaeru({ scene = "idle", arriving = false, from = "left",
 	const palette = useAppPalette();
 	const night = useResolvedDark(useTheme().theme);
 	const { phase, frame, croaks, poke } = useKaeru(scene, buttonRef, { palette, night, arriving });
+	const { flight, x, y, grab, wasGrabbed } = useFlight(buttonRef, { enabled: phase === "rest" || phase === "croak", reduce: Boolean(useReducedMotion()) });
 
 	// Constants
 	const inks = inksFor(palette, night);
@@ -127,15 +130,20 @@ export default function Kaeru({ scene = "idle", arriving = false, from = "left",
 		<button
 			ref={buttonRef}
 			type="button"
-			onClick={poke}
+			onPointerDown={grab}
+			onClick={(): void => {
+				if (!wasGrabbed()) poke();
+			}}
 			data-kaeru={scene}
 			data-kaeru-palette={palette}
 			data-kaeru-phase={phase}
 			aria-label={t("kaeru.poke")}
-			className={cn(FOCUS_RING, "relative cursor-pointer touch-manipulation rounded-xl select-none", className)}
+			className={cn(FOCUS_RING, "relative cursor-grab touch-none rounded-xl select-none", className)}
 		>
 			<m.span className="block" initial={arriving && { opacity: 0 }} animate={phase === "return" && from === "right" ? RETURN_FROM_RIGHT : MOVES[phase]}>
-				<KaeruArt frame={frame} inks={inks} />
+				<span className={cn("block", flight && "invisible")}>
+					<KaeruArt frame={frame} inks={inks} />
+				</span>
 			</m.span>
 			{croaks > 0 && (
 				<m.span
@@ -149,6 +157,19 @@ export default function Kaeru({ scene = "idle", arriving = false, from = "left",
 					{croakTo(scene, croaks)}
 				</m.span>
 			)}
+			{flight &&
+				// On the page itself, or the edges of the panels cut him off.
+				createPortal(
+					<m.div
+						style={{ x, y }}
+						aria-hidden="true"
+						data-kaeru-flight={flight.stage}
+						className={cn("fixed top-0 left-0 z-40 touch-none select-none", flight.stage === "held" ? "cursor-grabbing" : "cursor-grab")}
+					>
+						<KaeruArt frame={flightFrame(frame, flight, palette)} inks={inks} />
+					</m.div>,
+					document.body,
+				)}
 		</button>
 	);
 }

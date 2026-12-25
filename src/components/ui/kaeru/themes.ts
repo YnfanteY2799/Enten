@@ -26,7 +26,7 @@ export type KaeruTheme = {
 	 */
 	day: Act;
 	night: Act;
-	/** The palette in one small picture. He dreams of it. */
+	/** The palette in one small picture. He dreams of it, and it is on his parachute. */
 	token: Rows;
 };
 
