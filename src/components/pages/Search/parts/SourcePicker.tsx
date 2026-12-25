@@ -1,0 +1,148 @@
+import { MENU_ITEM, MENU_POPUP } from "@/components/pages/Downloads/parts/RowMenuKit.tsx";
+import { CaretDownIcon, CheckIcon } from "@phosphor-icons/react";
+import { cn, sourceMonogram } from "@/utils/functions/helpers.ts";
+import { FOCUS_RING } from "@/utils/consts/classes.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { Menu } from "@base-ui/react/menu";
+
+import type { Source } from "@/api/Sources/index.ts";
+import type { ReactNode } from "react";
+
+type SourcePickerProps = {
+	/** The switched-on sources, in Search's order. */
+	sources: ReadonlyArray<Source>;
+	/** Source ids shown in the results. Empty = all. */
+	sourceFilter: ReadonlyArray<string>;
+	onSourcesChange: (next: Array<string>) => void;
+};
+
+/** Source tiles by health, like the Sources page: primary when it answers, amber when slow, red when it does not. */
+export const SOURCE_TILE: Record<Source["health"], string> = {
+	ok: "bg-primary text-primary-foreground",
+	slow: "bg-amber-500 text-white",
+	failing: "bg-red-600 text-white",
+};
+
+/** Tiles on the trigger, whatever the number of sources. */
+const STACK = 3;
+
+function Tile({ source, className }: { source: Source; className?: string }): ReactNode {
+	return (
+		<span
+			aria-hidden
+			className={cn(
+				"grid size-5 shrink-0 place-items-center rounded-[5px] font-heading text-[9.5px] font-bold tracking-wide",
+				SOURCE_TILE[source.health],
+				className,
+			)}
+		>
+			{sourceMonogram(source.name)}
+		</span>
+	);
+}
+
+/**
+ * The source filter as one chip that opens a list, for when there are too many sources for a chip each: the chip stays one size with 6
+ * sources or 30. It keeps the chips' rule: nothing picked shows every source; ticking sources shows only those.
+ *
+ * Trap: it only filters what is shown. Search still asks every source, and the popup says so.
+ *
+ * @example
+ * ```tsx
+ * <SourcePicker sources={enabled} sourceFilter={[]} onSourcesChange={setSrc} />
+ * ```
+ */
+export default function SourcePicker({ sources, sourceFilter, onSourcesChange }: SourcePickerProps): ReactNode {
+	// Hooks
+	const t = useT();
+
+	// Constants
+	const picked = new Set(sourceFilter.filter((id) => sources.some((source) => source.id === id)));
+	const all = picked.size === 0;
+	const shown = all ? sources : sources.filter((source) => picked.has(source.id));
+	const only = shown.length === 1 ? shown[0] : undefined;
+	const value = all
+		? t("search.sources.allCount", { count: sources.length })
+		: only
+			? only.name
+			: t("search.sources.picked", { picked: picked.size, total: sources.length });
+
+	// Functions
+	function toggle(id: string, on: boolean): void {
+		const next = on ? [...picked, id] : [...picked].filter((item) => item !== id);
+		// Every source ticked is the same as none: show all, so a source added later is shown too.
+		onSourcesChange(next.length === sources.length ? [] : sources.filter((source) => next.includes(source.id)).map((source) => source.id));
+	}
+
+	return (
+		<Menu.Root modal={false}>
+			<Menu.Trigger
+				aria-label={t("search.sources.pickerLabel", { value })}
+				className={cn(
+					FOCUS_RING,
+					"inline-flex h-8 items-center gap-2 rounded-lg border pr-2.5 pl-1.5 text-[13px] whitespace-nowrap transition-colors data-popup-open:border-border",
+					all
+						? "border-border/70 bg-card/75 text-foreground/75 hover:border-border hover:text-foreground"
+						: "border-primary/35 bg-primary/12 font-medium text-foreground",
+				)}
+			>
+				<span className="flex gap-0.5">
+					{shown.slice(0, STACK).map((source) => (
+						<Tile key={source.id} source={source} />
+					))}
+				</span>
+				<span className="max-w-48 truncate tabular-nums">{value}</span>
+				<CaretDownIcon aria-hidden weight="bold" className="size-3 opacity-60" />
+			</Menu.Trigger>
+			<Menu.Portal>
+				<Menu.Positioner align="start" sideOffset={6} className="z-50 outline-none">
+					<Menu.Popup className={cn(MENU_POPUP, "flex max-h-[min(26rem,var(--available-height))] w-72 flex-col")}>
+						<Menu.Item disabled={all} closeOnClick={false} onClick={(): void => onSourcesChange([])} className={cn(MENU_ITEM, "shrink-0")}>
+							{t("search.sources.showAll")}
+						</Menu.Item>
+						<div className="my-1 h-px shrink-0 bg-border/70" />
+						<Menu.Group className="min-h-0 overflow-y-auto">
+							<Menu.GroupLabel className="px-2.5 pt-0.5 pb-1 text-[11.5px] font-medium text-muted-foreground">{t("search.sources.label")}</Menu.GroupLabel>
+							{sources.map((source) => {
+								const unwell = source.health !== "ok";
+								return (
+									<Menu.CheckboxItem
+										key={source.id}
+										checked={picked.has(source.id)}
+										onCheckedChange={(on): void => toggle(source.id, on)}
+										closeOnClick={false}
+										className={cn(MENU_ITEM, "h-auto min-h-8.5 py-1.5")}
+									>
+										<span
+											aria-hidden
+											className="grid size-4 shrink-0 place-items-center rounded-lg border border-foreground/30 in-data-checked:border-primary in-data-checked:bg-primary"
+										>
+											<Menu.CheckboxItemIndicator>
+												<CheckIcon weight="bold" className="size-3 text-primary-foreground" />
+											</Menu.CheckboxItemIndicator>
+										</span>
+										<Tile source={source} />
+										<span className="min-w-0 flex-1">
+											<span className="block truncate">{source.name}</span>
+											{unwell && (
+												<span
+													className={cn(
+														"block text-[12px] font-normal",
+														source.health === "failing" ? "text-red-700 dark:text-red-400" : "text-amber-800 dark:text-amber-400",
+													)}
+												>
+													{t(`search.sources.${source.health}`)}
+												</span>
+											)}
+										</span>
+									</Menu.CheckboxItem>
+								);
+							})}
+						</Menu.Group>
+						<p className="m-0 shrink-0 px-2.5 pt-2 pb-1 text-[12px] leading-snug text-muted-foreground">{t("search.sources.hint")}</p>
+					</Menu.Popup>
+				</Menu.Positioner>
+			</Menu.Portal>
+		</Menu.Root>
+	);
+}

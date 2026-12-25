@@ -51,6 +51,9 @@ type SearchHeroProps = {
 /** Recent searches named in the sentence. The chips above it hold the rest. */
 const SENTENCE_RECENT = 3;
 
+/** Sources named in the sentence before the rest are counted (*and 15 more*). One more is named rather than counted. */
+const NAMED_SOURCES = 3;
+
 /**
  * The koi's water: from a little over the surface (the top of the filters), so a back can break it, down a fixed depth: deep on the open
  * hero, shallow on the bar.
@@ -98,7 +101,11 @@ export default function SearchHero(props: SearchHeroProps): ReactNode {
 
 	// Constants
 	const enabled = sources.filter((source) => source.enabled);
-	const names = enabled.map((source) => source.name);
+	// A long line of names stops being read: past a few, the sentence names the first ones in Search's order and counts the rest.
+	const names =
+		enabled.length > NAMED_SOURCES + 1
+			? [...enabled.slice(0, NAMED_SOURCES).map((source) => source.name), t("search.hero.more", { count: enabled.length - NAMED_SOURCES })]
+			: enabled.map((source) => source.name);
 	const lately = recent.slice(0, SENTENCE_RECENT);
 
 	// Functions

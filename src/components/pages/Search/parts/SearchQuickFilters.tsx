@@ -5,6 +5,7 @@ import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn, sourceMonogram } from "@/utils/functions/helpers.ts";
 import Select from "@/components/ui/Select.tsx";
+import SourcePicker, { SOURCE_TILE } from "./SourcePicker.tsx";
 import GetFromSwitch from "./GetFromSwitch.tsx";
 
 import type { Source } from "@/api/Sources/index.ts";
@@ -51,12 +52,8 @@ export function qualityLabel(step: string, t: (key: string) => string): string {
 
 type FilterChipProps = { active: boolean; onClick: () => void; children: ReactNode; label?: string; className?: string };
 
-/** Source tiles by health, like the Sources page: primary when it answers, amber when slow, red when it does not. */
-const TILE: Record<Source["health"], string> = {
-	ok: "bg-primary text-primary-foreground",
-	slow: "bg-amber-500 text-white",
-	failing: "bg-red-600 text-white",
-};
+/** Up to this many switched-on sources get a chip each; past it, one *Sources* chip opens a list, so the hero keeps its size. */
+const SOURCE_CHIPS = 5;
 
 function FilterChip({ active, onClick, children, label, className }: FilterChipProps): ReactNode {
 	return (
@@ -123,6 +120,7 @@ function Divider(): ReactNode {
  * Audio and subtitles also widen what Nyaa is asked (`sources/request.rs`), so a dub turns up even when the newest releases hold none.
  * Two rows in both states of the hero, with *Reset (n)* and *Save search* at the end.
  *
+ * With more than five sources the chips fold into one *Sources* list (`SourcePicker`).
  * Trap: the source chips only filter what is shown. Search still asks every source, so the chart keeps counting all of them.
  *
  * @example
@@ -258,7 +256,13 @@ export default function SearchQuickFilters({
 				</label>
 				<Divider />
 				<GetFromSwitch />
-				{enabled.length > 0 && (
+				{enabled.length > SOURCE_CHIPS && (
+					<>
+						<Divider />
+						<SourcePicker sources={enabled} sourceFilter={sourceFilter} onSourcesChange={onSourcesChange} />
+					</>
+				)}
+				{enabled.length > 0 && enabled.length <= SOURCE_CHIPS && (
 					<>
 						<Divider />
 						<fieldset aria-label={t("search.sources.label")} className="m-0 flex min-w-0 flex-wrap items-center gap-1.5 border-0 p-0">
@@ -279,7 +283,7 @@ export default function SearchQuickFilters({
 											aria-hidden
 											className={cn(
 												"grid size-5 shrink-0 place-items-center rounded-[5px] font-heading text-[9.5px] font-bold tracking-wide",
-												TILE[source.health],
+												SOURCE_TILE[source.health],
 											)}
 										>
 											{sourceMonogram(source.name)}
