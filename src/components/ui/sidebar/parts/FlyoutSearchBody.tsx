@@ -1,5 +1,6 @@
 import { FLYOUT_CHIP, healthDotClass } from "../utils/flyoutMeta.ts";
 import { cn } from "@/utils/functions/helpers.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import FlyoutEmpty from "./FlyoutEmpty.tsx";
 import FlyoutRow from "./FlyoutRow.tsx";
 
@@ -8,7 +9,10 @@ import type { ReactNode } from "react";
 
 /** Source chips for the search flyout. */
 export default function FlyoutSearchBody({ data }: { data: SidebarData }): ReactNode {
-	if (data.sources.length === 0) return <FlyoutEmpty>No sources yet. Add one under Sources and search reaches it.</FlyoutEmpty>;
+	// Hooks
+	const t = useT();
+
+	if (data.sources.length === 0) return <FlyoutEmpty>{t("sidebar.search.empty")}</FlyoutEmpty>;
 
 	return (
 		<ul className="flex flex-wrap gap-1.5 px-1 py-0.5">

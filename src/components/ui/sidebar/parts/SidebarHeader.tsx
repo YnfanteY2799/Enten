@@ -5,6 +5,7 @@ import { type MotionStyle, useTransform, m } from "motion/react";
 import { SidebarSimpleIcon } from "@phosphor-icons/react";
 import { cn } from "@/utils/functions/helpers.ts";
 import EntenIcon from "@/components/ui/animated/Icons/Brand/EntenIcon.tsx";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import MotionLink from "./MotionLink.tsx";
 
 import type { Mode } from "@/types/common.ts";
@@ -41,6 +42,7 @@ export default function SidebarHeader(props: SidebarHeaderProps): ReactNode {
 
 	// Hooks
 	const title = useCollapseChrome(0);
+	const t = useT();
 	const { width, progress } = useCollapseMotion();
 	// The toggle crosses the title's place on its way out, so the title waits for it to pass.
 	const titleOpacity = useTransform(progress, [0.65, 0.95], [0, 1]);
@@ -55,7 +57,7 @@ export default function SidebarHeader(props: SidebarHeaderProps): ReactNode {
 			<MotionLink
 				to="/"
 				draggable={false}
-				aria-label="Enten home"
+				aria-label={t("sidebar.home")}
 				whileTap={tapProp(reduce)}
 				style={{ x: brandX } as MotionStyle}
 				className={cn(BRAND, FOCUS_RING, ICON_HOVER, "absolute top-0 left-0 h-10 gap-0.5")}
@@ -81,7 +83,7 @@ export default function SidebarHeader(props: SidebarHeaderProps): ReactNode {
 				style={{ x: toggleX, y: toggleY } as MotionStyle}
 				aria-keyshortcuts="Control+B Meta+B"
 				className={cn(ICON_BTN, FOCUS_RING, TOGGLE_BTN, ICON_HOVER, "absolute top-0 left-0")}
-				aria-label={props.collapsed ? "Expand sidebar" : "Collapse sidebar"}
+				aria-label={t(props.collapsed ? "sidebar.expand" : "sidebar.collapse")}
 			>
 				<m.span
 					initial={false}

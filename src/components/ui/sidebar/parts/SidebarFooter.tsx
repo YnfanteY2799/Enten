@@ -12,6 +12,7 @@ import { cn, pathForId } from "@/utils/functions/helpers.ts";
 import { shortcutLabel } from "../utils/utils.ts";
 import { hasActiveTransfers } from "@/stores/transfersStore.ts";
 import { EASE_IN_OUT } from "../utils/motion.ts";
+import { seasonName } from "../utils/seasonName.ts";
 import IncognitoPill from "@/components/session/parts/IncognitoPill.tsx";
 import ThemeRollIcon from "./ThemeRollIcon.tsx";
 import LockButton from "./LockButton.tsx";
@@ -94,14 +95,14 @@ export default function SidebarFooter(props: SidebarFooterProps): ReactNode {
 							// Long names shrink to stay on one line of the rail
 							<span
 								className={cn("flex justify-center whitespace-nowrap", season.labelJa.length > 3 && "text-[10px]")}
-								title={`${season.label} · ${season.labelJa}`}
+								title={`${seasonName(season, t)} · ${season.labelJa}`}
 							>
 								{season.labelJa}
 							</span>
 						) : (
 							<>
 								<span className="font-heading text-[13px] leading-none text-foreground/80">{season.labelJa}</span>
-								<span className="tracking-wide">{season.label}</span>
+								<span className="tracking-wide">{seasonName(season, t)}</span>
 							</>
 						)}
 					</m.p>
@@ -141,7 +142,7 @@ export default function SidebarFooter(props: SidebarFooterProps): ReactNode {
 						</SidebarIconButton>
 						{onThemeChange && (
 							<SidebarIconButton
-								label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+								label={t(theme === "dark" ? "sidebar.theme.light" : "sidebar.theme.dark")}
 								onClick={(event): void => {
 									const box = event.currentTarget.getBoundingClientRect();
 									onThemeChange(theme === "dark" ? "light" : "dark", { x: box.left + box.width / 2, y: box.top + box.height / 2 });
@@ -156,14 +157,14 @@ export default function SidebarFooter(props: SidebarFooterProps): ReactNode {
 					{onOpenPalette && (
 						<Tooltip.Trigger
 							disabled={!collapsed}
-							label="Command palette"
+							label={t("command.title")}
 							shortcut={shortcutLabel("K")}
 							render={
 								<m.button
 									type="button"
 									onClick={onOpenPalette}
 									whileTap={tapProp(reduce)}
-									aria-label="Command palette"
+									aria-label={t("command.title")}
 									className={cn(PALETTE_BTN, FOCUS_RING, ICON_HOVER)}
 								>
 									{collapsed ? (

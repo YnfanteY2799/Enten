@@ -17,6 +17,8 @@ type CommandPalettePanelProps = {
 	label: string;
 	listLabel: string;
 	placeholder: string;
+	countLabel: (count: number) => string;
+	drawerHint: string;
 	closeHint: string | false;
 	query: string;
 	width: CommandPaletteWidth;
@@ -83,6 +85,8 @@ export default function CommandPalettePanel(props: CommandPalettePanelProps): Re
 		label,
 		listLabel,
 		placeholder,
+		countLabel,
+		drawerHint,
 		closeHint,
 		query,
 		width,
@@ -158,7 +162,7 @@ export default function CommandPalettePanel(props: CommandPalettePanelProps): Re
 				>
 					{isDrawer && (
 						<>
-							<p className="sr-only">Drag the handle down to dismiss, or press Escape.</p>
+							<p className="sr-only">{drawerHint}</p>
 							<CommandPaletteDrawerHandle onPointerDown={onStartDrawerDrag} />
 						</>
 					)}
@@ -168,6 +172,7 @@ export default function CommandPalettePanel(props: CommandPalettePanelProps): Re
 						uid={uid}
 						query={query}
 						placeholder={placeholder}
+						countLabel={countLabel}
 						closeHint={closeHint}
 						resultCount={filtered.length}
 						activeIndex={activeIndex}

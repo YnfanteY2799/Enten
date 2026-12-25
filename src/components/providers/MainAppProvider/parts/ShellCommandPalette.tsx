@@ -29,10 +29,10 @@ import type { ReactNode } from "react";
 /** The palette dialog closes first; the palette wipe starts once it is gone so its blurred backdrop is not in the old snapshot. */
 const PALETTE_AFTER_CLOSE_MS = 160;
 
-const APPEARANCE_BASES: ReadonlyArray<{ id: Theme; label: string; icon: CommandItem["icon"]; keywords: Array<string> }> = [
-	{ id: "light", label: "Appearance: Light", icon: SunIcon, keywords: ["theme", "day"] },
-	{ id: "dark", label: "Appearance: Dark", icon: MoonIcon, keywords: ["theme", "night"] },
-	{ id: "system", label: "Appearance: Match system", icon: DesktopIcon, keywords: ["theme", "os", "auto"] },
+const APPEARANCE_BASES: ReadonlyArray<{ id: Theme; labelKey: string; icon: CommandItem["icon"]; keywords: Array<string> }> = [
+	{ id: "light", labelKey: "settings.appearance.base.light", icon: SunIcon, keywords: ["theme", "day"] },
+	{ id: "dark", labelKey: "settings.appearance.base.dark", icon: MoonIcon, keywords: ["theme", "night"] },
+	{ id: "system", labelKey: "command.theme.system", icon: DesktopIcon, keywords: ["theme", "os", "auto"] },
 ];
 
 /**
@@ -62,12 +62,17 @@ export default function ShellCommandPalette(): ReactNode {
 	// Memoized Constants
 	const items = useMemo<Array<CommandItem>>(() => {
 		const nextMode = mode === "anime" ? "manga" : "anime";
+		const goTo = t("command.group.goTo");
+		const doIt = t("command.group.actions");
+		const look = t("command.group.appearance");
+		// The other words people type for a command, in the app's language; the English ones always work too.
+		const words = (key: string): Array<string> => t(`command.words.${key}`).split(", ");
 		const pages: Array<CommandItem> = nav.flatMap(
 			({ id, labelKey, shortcut, icon, hint, children = [] }): Array<CommandItem> => [
 				{
 					id,
 					label: t(labelKey),
-					group: "Go to",
+					group: goTo,
 					hint: shortcut,
 					keywords: hint ? [hint] : [],
 					// ponytail: every nav icon is a Phosphor icon; `NavItemDef.icon` is only typed wider than `CommandItem.icon`.
@@ -78,7 +83,7 @@ export default function ShellCommandPalette(): ReactNode {
 					(child): CommandItem => ({
 						id: child.id,
 						label: `${t(labelKey)}: ${t(child.labelKey)}`,
-						group: "Go to",
+						group: goTo,
 						keywords: [t(labelKey), t(child.labelKey)],
 						icon: child.icon as CommandItem["icon"],
 						onSelect: (): void => void navigate(childHref(child)),
@@ -90,7 +95,7 @@ export default function ShellCommandPalette(): ReactNode {
 			id: "settings",
 			label: t("settings.title"),
 			icon: GearSixIcon,
-			group: "Go to",
+			group: goTo,
 			onSelect: (): void => void navigate(pathForId("settings")),
 		};
 		const settingsGroups: Array<CommandItem> = groupsForMode(mode).map((group) => {
@@ -99,7 +104,7 @@ export default function ShellCommandPalette(): ReactNode {
 				id: `settings-${group.id}`,
 				label: `${t("settings.title")}: ${label}`,
 				icon: group.icon,
-				group: "Settings",
+				group: t("settings.title"),
 				keywords: [group.id, group.mark, label, t(group.titleKey)],
 				onSelect: (): void => void navigate(pathForId(`settings?g=${group.id}`)),
 			};
@@ -107,19 +112,19 @@ export default function ShellCommandPalette(): ReactNode {
 		const appearance: Array<CommandItem> = [
 			{
 				id: "toggle-mode",
-				label: `Switch to ${nextMode} mode`,
+				label: t("sidebar.mode.switch", { mode: nextMode }),
 				icon: nextMode === "manga" ? BookOpenTextIcon : TelevisionSimpleIcon,
-				group: "Appearance",
+				group: look,
 				keywords: ["anime", "manga"],
 				onSelect: (): void => setMode(nextMode),
 			},
 			...APPEARANCE_BASES.filter((entry) => entry.id !== theme).map(
 				(entry): CommandItem => ({
 					id: `theme-${entry.id}`,
-					label: entry.label,
+					label: t("command.theme", { name: t(entry.labelKey) }),
 					icon: entry.icon,
-					group: "Appearance",
-					keywords: entry.keywords,
+					group: look,
+					keywords: [...entry.keywords, ...words("theme")],
 					onSelect: (): void => setTheme(entry.id),
 				}),
 			),
@@ -129,41 +134,41 @@ export default function ShellCommandPalette(): ReactNode {
 					const { en, ja } = PALETTE_LABELS[id];
 					return {
 						id: `palette-${id}`,
-						label: `Colours: ${en} ${ja}`,
+						label: t("command.colours", { name: `${en} ${ja}` }),
 						icon: PaletteIcon,
-						group: "Appearance",
-						keywords: [en, ja, id, "palette", "colours", "colors"],
+						group: look,
+						keywords: [en, ja, id, "palette", "colours", "colors", ...words("theme")],
 						onSelect: (): void => void window.setTimeout((): void => setPalette(id), PALETTE_AFTER_CLOSE_MS),
 					};
 				}),
 		];
 		const session = useSessionStore.getState();
 		const actions: Array<CommandItem> = [
-			{ id: "nav-notif", label: "Notifications", icon: BellSimpleIcon, group: "Go to", onSelect: (): void => session.setPanelOpen(true) },
+			{ id: "nav-notif", label: t("sidebar.notifications", { count: 0 }), icon: BellSimpleIcon, group: goTo, onSelect: (): void => session.setPanelOpen(true) },
 			{
 				id: "toggle-sidebar",
-				label: collapsed ? "Expand sidebar" : "Collapse sidebar",
+				label: t(collapsed ? "sidebar.expand" : "sidebar.collapse"),
 				icon: SidebarSimpleIcon,
-				group: "Actions",
+				group: doIt,
 				hint: "⌘B",
 				keywords: ["rail", "sidebar", "collapse", "expand", "ctrl+b", "cmd+b"],
 				onSelect: (): void => toggleCollapsed("keyboard"),
 			},
 			{
-				group: "Actions",
+				group: doIt,
 				icon: EyeSlashIcon,
 				id: "act-incognito",
-				keywords: ["private", "privacy"],
+				keywords: ["private", "privacy", ...words("incognito")],
 				onSelect: (): void => session.setIncognito(!incognito),
-				label: incognito ? "Turn incognito off" : "Turn incognito on (pause history)",
+				label: t(incognito ? "command.incognito.off" : "command.incognito.on"),
 			},
 			{
 				id: "act-lock",
-				label: "Lock Enten now",
+				label: t("command.lock"),
 				icon: LockKeyIcon,
-				group: "Actions",
+				group: doIt,
 				hint: "⌘L",
-				keywords: ["pin", "security", "lock", "ctrl+l", "cmd+l"],
+				keywords: [...words("lock"), "pin", "security", "lock", "ctrl+l", "cmd+l"],
 				onSelect: session.lock,
 			},
 		];
@@ -182,5 +187,22 @@ export default function ShellCommandPalette(): ReactNode {
 	// Effects
 	useEffect(bindOpenEvent, []);
 
-	return <CommandPalette items={items} open={open} onOpenChange={setOpen} shortcut="k" width="md" animation="snappy" backdrop="blur" closeOnSelect />;
+	return (
+		<CommandPalette
+			open={open}
+			width="md"
+			shortcut="k"
+			items={items}
+			closeOnSelect
+			backdrop="blur"
+			animation="snappy"
+			onOpenChange={setOpen}
+			label={t("command.title")}
+			listLabel={t("command.list")}
+			emptyMessage={t("command.empty")}
+			drawerHint={t("command.drawerHint")}
+			placeholder={t("command.placeholder")}
+			countLabel={(count: number): string => t("command.count", { count })}
+		/>
+	);
 }

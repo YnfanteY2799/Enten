@@ -2,6 +2,7 @@ import { useRoleEnter } from "../utils/entrance.ts";
 import { GROUP_RULE } from "../utils/chrome.ts";
 import { NavGlideContext } from "../utils/navGlide.ts";
 import { useCallback, useRef, type ReactNode } from "react";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import SidebarConnectionsHead from "./SidebarConnectionsHead.tsx";
 import SidebarNavGroup from "./SidebarNavGroup.tsx";
 import SidebarMarker from "./SidebarMarker.tsx";
@@ -44,6 +45,9 @@ export default function SidebarSections(props: SidebarSectionsProps): ReactNode 
 	// Refs
 	const repaintRef = useRef<() => void>((): void => {});
 
+	// Hooks
+	const t = useT();
+
 	// Memoized Functions
 	const repaintMarker = useCallback((): void => repaintRef.current(), []);
 
@@ -77,7 +81,7 @@ export default function SidebarSections(props: SidebarSectionsProps): ReactNode 
 		<div className="-mx-3 min-h-0 flex-1 scrollbar-none overflow-x-hidden overflow-y-auto overscroll-contain mask-[linear-gradient(to_bottom,#000_calc(100%-28px),transparent)] px-3 pt-1 pb-6 [&::-webkit-scrollbar]:hidden">
 			<NavGlideContext.Provider value={repaintMarker}>
 				<div data-nav-root className="relative">
-					<nav aria-label="Sections">
+					<nav aria-label={t("sidebar.sections")}>
 						<SidebarNavGroup {...shared} group={main} />
 					</nav>
 

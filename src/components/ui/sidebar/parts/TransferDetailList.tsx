@@ -1,4 +1,5 @@
 import TransferDetailRow from "./TransferDetailRow.tsx";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import FlyoutEmpty from "./FlyoutEmpty.tsx";
 
 import type { SidebarData } from "@/types/nav.ts";
@@ -16,11 +17,14 @@ type TransferDetailListProps = { data: SidebarData };
  * ```
  */
 export default function TransferDetailList({ data }: TransferDetailListProps): ReactNode {
+	// Hooks
+	const t = useT();
+
 	// Constants
 	const transfers = data.transfers;
 
 	return transfers.length === 0 ? (
-		<FlyoutEmpty>Nothing in the queue. Downloads you start show up here.</FlyoutEmpty>
+		<FlyoutEmpty>{t("sidebar.transfers.empty")}</FlyoutEmpty>
 	) : (
 		<ul className="flex flex-col gap-1">
 			{transfers.map((transfer, i) => (

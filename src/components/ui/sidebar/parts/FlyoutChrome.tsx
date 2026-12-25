@@ -1,5 +1,7 @@
 import { flyoutKanji, flyoutLine } from "../utils/flyoutMeta.ts";
+import { scheduleLabel } from "../utils/transferFormat.ts";
 import useScheduleNow from "../utils/useScheduleNow.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { EASE_OUT_STRONG, FLYOUT_ROW } from "../utils/motion.ts";
 import { m, type Variants } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -39,6 +41,7 @@ const HEADER: Variants = { hidden: { opacity: 0 }, show: { opacity: 1, transitio
 export default function FlyoutChrome({ item, data, season, activeChildId, onPick, onReturn }: FlyoutChromeProps): ReactNode {
 	// Hooks
 	const schedule = useScheduleNow();
+	const t = useT();
 
 	// Constants
 	const Icon = item.icon;
@@ -75,8 +78,8 @@ export default function FlyoutChrome({ item, data, season, activeChildId, onPick
 							</kbd>
 						)}
 					</div>
-					<p className="mt-0.5 text-[12px] leading-snug text-muted-foreground">{flyoutLine(item, data, schedule)}</p>
-					{showSchedule && <p className={cn("mt-0.5 text-[11px] leading-snug font-medium", schedule.toneClass)}>{schedule.label}</p>}
+					<p className="mt-0.5 text-[12px] leading-snug text-muted-foreground">{flyoutLine(item, data, schedule, t)}</p>
+					{showSchedule && <p className={cn("mt-0.5 text-[11px] leading-snug font-medium", schedule.toneClass)}>{scheduleLabel(schedule, t)}</p>}
 				</div>
 			</m.header>
 			{(slot !== undefined || kids.length > 0) && (

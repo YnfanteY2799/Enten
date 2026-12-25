@@ -1,5 +1,6 @@
 import type { ScheduleNow } from "@/utils/functions/schedule.ts";
 import type { SourceHealth, Transfer } from "@/types/common.ts";
+import type { IntlState } from "@/utils/i18n/types.ts";
 import type { ComponentType, ReactNode } from "react";
 
 /** `more` is RC-12's unlabeled second group (Calendar … Music); it and `connections` render as smaller rows. */
@@ -14,7 +15,7 @@ export type FlyoutSlot = {
 	/** Dynamic import of the body component, so it stays out of the main chunk. */
 	load: () => Promise<{ default: ComponentType<FlyoutBodyProps> }>;
 	/** Live summary under the title. Defaults to the item's `description`. */
-	line?: (data: SidebarData, schedule: ScheduleNow) => string;
+	line?: (data: SidebarData, schedule: ScheduleNow, t: IntlState["t"]) => string;
 	/** Print the download schedule state under the summary. */
 	schedule?: boolean;
 	/** Wider card for long rows. */

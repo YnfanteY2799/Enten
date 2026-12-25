@@ -1,4 +1,5 @@
 import { cn } from "@/utils/functions/helpers.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import FlyoutEmpty from "./FlyoutEmpty.tsx";
 import FlyoutRow from "./FlyoutRow.tsx";
 
@@ -9,7 +10,10 @@ const ROW = "flex items-center gap-2.5 rounded-lg px-1.5 py-1.5";
 
 /** Followed series list for the following flyout. */
 export default function FlyoutFollowingBody({ data }: { data: SidebarData }): ReactNode {
-	if (data.following.length === 0) return <FlyoutEmpty>Not following anything yet.</FlyoutEmpty>;
+	// Hooks
+	const t = useT();
+
+	if (data.following.length === 0) return <FlyoutEmpty>{t("sidebar.following.empty")}</FlyoutEmpty>;
 
 	return (
 		<ul className="flex flex-col">

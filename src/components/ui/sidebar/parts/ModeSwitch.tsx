@@ -7,6 +7,7 @@ import Tooltip from "@/components/ui/animated/overlay/tooltip/index.tsx";
 import { DURATION, EASE_OUT_STRONG } from "../utils/motion.ts";
 import { m, useReducedMotion } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import GooFilter from "./GooFilter.tsx";
 
 import type { Mode } from "@/types/common.ts";
@@ -40,6 +41,7 @@ export default function ModeSwitch({ mode, onModeChange, compact = false, classN
 	const reduce = Boolean(useReducedMotion());
 	const compactNow = useCompact(compact);
 	const fade = useCompactFade();
+	const t = useT();
 
 	// State
 	/** What was clicked, and the mode it was clicked in; void as soon as the real mode changes. */
@@ -56,7 +58,7 @@ export default function ModeSwitch({ mode, onModeChange, compact = false, classN
 	return (
 		<m.div
 			role="radiogroup"
-			aria-label="Mode"
+			aria-label={t("sidebar.mode")}
 			data-mode={mode}
 			style={{ opacity: fade }}
 			data-compact={compactNow ? "" : undefined}
@@ -75,7 +77,7 @@ export default function ModeSwitch({ mode, onModeChange, compact = false, classN
 						<Tooltip.Trigger
 							key={slot}
 							disabled={!compactNow}
-							label={on ? `${label} mode` : `Switch to ${label.toLowerCase()} mode`}
+							label={t(on ? "sidebar.mode.on" : "sidebar.mode.switch", { mode: slot })}
 							render={
 								<m.button
 									role="radio"

@@ -1,6 +1,7 @@
 import type { ScheduleNow } from "@/utils/functions/schedule.ts";
 import type { SidebarData, SidebarItemDef } from "@/types/nav.ts";
 import type { SourceHealth } from "@/types/common.ts";
+import type { IntlState } from "@/utils/i18n/types.ts";
 
 /** One chip in a flyout list: a source, a tracker. */
 export const FLYOUT_CHIP = "inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-foreground/[0.04] px-2 py-0.5 text-[11.5px] font-medium";
@@ -11,8 +12,8 @@ export function flyoutKanji(item: SidebarItemDef): string | undefined {
 }
 
 /** The one line under a flyout title: the slot's live state when it has one, else what the page is for. */
-export function flyoutLine(item: SidebarItemDef, data: SidebarData, schedule: ScheduleNow): string {
-	return item.flyout?.line?.(data, schedule) ?? item.description ?? `Open ${item.label}.`;
+export function flyoutLine(item: SidebarItemDef, data: SidebarData, schedule: ScheduleNow, t: IntlState["t"]): string {
+	return item.flyout?.line?.(data, schedule, t) ?? item.description ?? t("sidebar.open", { name: item.label });
 }
 
 /** Health dot colour for a source row or chip. */
@@ -28,13 +29,13 @@ export function healthDotClass(health: SourceHealth["health"]): string {
 }
 
 /** Right-hand label on a source row: latency when healthy, else the problem. */
-export function sourceHealthLabel(source: SourceHealth): string {
+export function sourceHealthLabel(source: SourceHealth, t: IntlState["t"]): string {
 	switch (source.health) {
 		case "ok":
 			return `${String(source.latency)} ms`;
 		case "slow":
-			return "Slow";
+			return t("sidebar.sources.slow");
 		default:
-			return "Failing";
+			return t("sidebar.sources.failing");
 	}
 }

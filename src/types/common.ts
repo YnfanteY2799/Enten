@@ -10,7 +10,9 @@ export type Hemisphere = "north" | "south";
 export type Transfer = {
 	id: string;
 	title: string;
-	label: string;
+	doneBytes: number;
+	/** `null` until the size is known. */
+	totalBytes: number | null;
 	pct: number;
 	bps: number;
 	/** The engine's own guess; `null` while there is none. */

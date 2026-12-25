@@ -1,3 +1,4 @@
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import FlyoutEmpty from "./FlyoutEmpty.tsx";
 import FlyoutRow from "./FlyoutRow.tsx";
 
@@ -6,7 +7,10 @@ import type { ReactNode } from "react";
 
 /** Library progress rows for the library flyout. */
 export default function FlyoutLibraryBody({ data }: { data: SidebarData }): ReactNode {
-	if (data.library.length === 0) return <FlyoutEmpty>Nothing in your library yet.</FlyoutEmpty>;
+	// Hooks
+	const t = useT();
+
+	if (data.library.length === 0) return <FlyoutEmpty>{t("sidebar.library.empty")}</FlyoutEmpty>;
 
 	return (
 		<ul className="flex flex-col gap-0.5">

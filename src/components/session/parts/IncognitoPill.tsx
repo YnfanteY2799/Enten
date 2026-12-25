@@ -3,6 +3,7 @@ import { EASE_OUT_STRONG } from "@/utils/consts/ease.ts";
 import { useSessionStore } from "@/stores/sessionStore.ts";
 import { AnimatePresence, m } from "motion/react";
 import { EyeSlashIcon } from "@phosphor-icons/react";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 
@@ -22,6 +23,7 @@ export default function IncognitoPill({ collapsed }: { collapsed: boolean }): Re
 	// Hooks
 	const incognito = useSessionStore((state) => state.incognito);
 	const setIncognito = useSessionStore((state) => state.setIncognito);
+	const t = useT();
 
 	return (
 		<AnimatePresence initial={false}>
@@ -30,8 +32,8 @@ export default function IncognitoPill({ collapsed }: { collapsed: boolean }): Re
 					key="incognito"
 					type="button"
 					onClick={(): void => setIncognito(false)}
-					title="Incognito: history and tracker writes paused. Click to turn off."
-					aria-label="Incognito on. History and tracker writes paused. Turn off."
+					title={t("sidebar.incognito.title")}
+					aria-label={t("sidebar.incognito.aria")}
 					initial={{ opacity: 0, y: 6 }}
 					animate={{ opacity: 1, y: 0 }}
 					exit={{ opacity: 0, y: 6 }}
@@ -46,8 +48,8 @@ export default function IncognitoPill({ collapsed }: { collapsed: boolean }): Re
 					<EyeSlashIcon weight="bold" className="size-4 shrink-0" />
 					{!collapsed && (
 						<>
-							<span>Incognito on</span>
-							<span className="ms-auto text-[11px] opacity-60">History paused</span>
+							<span>{t("sidebar.incognito.on")}</span>
+							<span className="ms-auto text-[11px] opacity-60">{t("sidebar.incognito.paused")}</span>
 						</>
 					)}
 				</m.button>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { TRANSFER_DETAIL_SLOT } from "./flyoutSlots.ts";
 import { isWidthSettled } from "./collapse.ts";
 import { MS } from "./motion.ts";
@@ -60,6 +61,9 @@ export default function useRailFlyout({ items, width, collapsed, reduce, activeI
 	const [focusId, setFocusId] = useState<string>(() => (items.some((item) => item.id === activeId) ? activeId : (items[0]?.id ?? activeId)));
 	const [flyoutInstant, setFlyoutInstant] = useState<boolean>(false);
 
+	// Hooks
+	const t = useT();
+
 	// Constants
 	const order: Array<string> = visibleRowIds(items, openIds, collapsed);
 	// A hidden child (closed group, collapsed rail) hands the tab stop to its parent.
@@ -95,7 +99,7 @@ export default function useRailFlyout({ items, width, collapsed, reduce, activeI
 				const source = items.find((entry) => entry.id === (detail ? "downloads" : id));
 				const item = source
 					? detail
-						? { ...source, id: "transfer-detail", label: "Transfers", kanji: "転送", flyout: TRANSFER_DETAIL_SLOT }
+						? { ...source, id: "transfer-detail", label: t("sidebar.transfers.title"), kanji: "転送", flyout: TRANSFER_DETAIL_SLOT }
 						: source
 					: undefined;
 				if (!el || !item) return;
@@ -110,7 +114,7 @@ export default function useRailFlyout({ items, width, collapsed, reduce, activeI
 			if (immediate || reduce || trainRef.current) run();
 			else openTimer.current = setTimeout(run, MS.firstFlyoutDelay);
 		},
-		[width, collapsed, items, reduce, cancelTimers, markTrain],
+		[width, collapsed, items, reduce, cancelTimers, markTrain, t],
 	);
 
 	const closeFlyout = useCallback(

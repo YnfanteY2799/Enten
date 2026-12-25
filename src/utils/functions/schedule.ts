@@ -3,9 +3,10 @@ import { BYTES_PER_MB } from "./helpers.ts";
 import type { ScheduleCell } from "@/types/common.ts";
 
 /** Speed cap while a "limited" cell is active, in MB/s. RC-12 hard-codes 2. */
-const LIMITED_SPEED = 2;
+export const LIMITED_SPEED = 2;
 
-export type ScheduleNow = { cell: ScheduleCell; label: string; toneClass: string };
+/** The rule in force. Its words come from `scheduleLabel`, in the app's language. */
+export type ScheduleNow = { cell: ScheduleCell; toneClass: string };
 
 /** 7 days × 48 half-hours, Monday first. */
 const SCHEDULE_CELLS = 7 * 48;
@@ -25,9 +26,9 @@ export function scheduleNow(cells: ReadonlyArray<ScheduleCell>, at: Date): Sched
 	const day = (at.getDay() + 6) % 7;
 	const slot = at.getHours() * 2 + (at.getMinutes() >= 30 ? 1 : 0);
 	const cell = cells[day * 48 + slot] ?? 0;
-	if (cell === 2) return { cell, label: "Paused by schedule", toneClass: "text-amber-600 dark:text-amber-400" };
-	if (cell === 1) return { cell, label: `Limited by schedule · ${String(LIMITED_SPEED)} MB/s`, toneClass: "text-sky-600 dark:text-sky-400" };
-	return { cell, label: "Full speed", toneClass: "text-muted-foreground" };
+	if (cell === 2) return { cell, toneClass: "text-amber-600 dark:text-amber-400" };
+	if (cell === 1) return { cell, toneClass: "text-sky-600 dark:text-sky-400" };
+	return { cell, toneClass: "text-muted-foreground" };
 }
 
 /** The rule in force and when it next changes. `until` is `null` when the whole week is the same. */

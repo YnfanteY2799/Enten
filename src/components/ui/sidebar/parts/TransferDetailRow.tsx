@@ -1,5 +1,6 @@
 import { formatSpeed, roughEta } from "@/utils/functions/helpers.ts";
-import { splitTransferTitle, transferStateLabel } from "../utils/transferFormat.ts";
+import { splitTransferTitle, transferSizeLabel, transferStateLabel } from "../utils/transferFormat.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import FlyoutRow from "./FlyoutRow.tsx";
 
 import type { Transfer } from "@/types/common.ts";
@@ -16,13 +17,16 @@ type TransferDetailRowProps = { transfer: Transfer; index: number };
  * ```
  */
 export default function TransferDetailRow({ transfer, index }: TransferDetailRowProps): ReactNode {
+	// Hooks
+	const t = useT();
+
 	// Constants
 	const { name, episode } = splitTransferTitle(transfer.title);
 	const downloading = transfer.state === "downloading";
 	const bits: Array<string> = [];
 	if (downloading) bits.push(`↓ ${formatSpeed(transfer.bps)}`);
-	if (transfer.etaSecs !== null) bits.push(`ETA ${roughEta(transfer.etaSecs)}`);
-	bits.push(transferStateLabel(transfer.state));
+	if (transfer.etaSecs !== null) bits.push(t("sidebar.transfer.left", { eta: roughEta(transfer.etaSecs) }));
+	bits.push(transferStateLabel(transfer.state, t));
 
 	return (
 		<FlyoutRow index={index} className="flex flex-col gap-1 rounded-lg px-1.5 py-1.5">
@@ -39,9 +43,7 @@ export default function TransferDetailRow({ transfer, index }: TransferDetailRow
 				</div>
 				<span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{`${String(Math.round(transfer.pct))}%`}</span>
 			</div>
-			{transfer.label !== transferStateLabel(transfer.state) && transfer.label !== "Queued" && (
-				<p className="text-[11px] text-muted-foreground">{transfer.label}</p>
-			)}
+			{transfer.state !== "queued" && <p className="text-[11px] text-muted-foreground">{transferSizeLabel(transfer, t)}</p>}
 			<p className="text-[11px] text-muted-foreground">{bits.join(" · ")}</p>
 		</FlyoutRow>
 	);

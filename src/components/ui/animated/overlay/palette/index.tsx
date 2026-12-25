@@ -18,6 +18,10 @@ interface CommandPaletteProps {
 	label?: string;
 	/** Listbox name. Defaults to "Commands". */
 	listLabel?: string;
+	/** Read out as the matches change. Defaults to "3 commands". */
+	countLabel?: (count: number) => string;
+	/** Read out on the bottom drawer: how to dismiss it. */
+	drawerHint?: string;
 	/** Trailing dismiss chip. `false` hides it. */
 	closeHint?: string | false;
 	/** Extra match on top of label, group, and keywords. Empty query still shows every item. */
@@ -65,6 +69,8 @@ export function CommandPalette(props: CommandPaletteProps): ReactNode {
 							label={palette.label}
 							listLabel={palette.listLabel}
 							placeholder={palette.placeholder}
+							countLabel={palette.countLabel}
+							drawerHint={palette.drawerHint}
 							closeHint={palette.closeHint}
 							query={palette.query}
 							width={palette.width}

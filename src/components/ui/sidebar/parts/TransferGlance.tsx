@@ -1,5 +1,6 @@
 import { formatSpeed } from "@/utils/functions/helpers.ts";
 import { splitTransferTitle, transferStateLabel } from "../utils/transferFormat.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import FlyoutEmpty from "./FlyoutEmpty.tsx";
 import FlyoutRow from "./FlyoutRow.tsx";
 
@@ -18,11 +19,14 @@ type TransferGlanceProps = { data: SidebarData };
  * ```
  */
 export default function TransferGlance({ data }: TransferGlanceProps): ReactNode {
+	// Hooks
+	const t = useT();
+
 	// Constants
 	const transfers = data.transfers;
 
 	return transfers.length === 0 ? (
-		<FlyoutEmpty>Nothing in the queue.</FlyoutEmpty>
+		<FlyoutEmpty>{t("sidebar.transfers.none")}</FlyoutEmpty>
 	) : (
 		<ul className="flex flex-col gap-0.5">
 			{transfers.slice(0, 3).map((transfer, i) => (
@@ -30,7 +34,7 @@ export default function TransferGlance({ data }: TransferGlanceProps): ReactNode
 					<div className="flex items-baseline justify-between gap-2">
 						<span className="truncate text-[12.5px] font-medium">{splitTransferTitle(transfer.title).name}</span>
 						<span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
-							{transfer.state === "downloading" ? formatSpeed(transfer.bps) : transferStateLabel(transfer.state)}
+							{transfer.state === "downloading" ? formatSpeed(transfer.bps) : transferStateLabel(transfer.state, t)}
 						</span>
 					</div>
 					<div className="h-0.75 overflow-hidden rounded-full bg-foreground/10">

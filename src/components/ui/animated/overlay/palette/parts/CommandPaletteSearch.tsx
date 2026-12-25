@@ -9,6 +9,7 @@ type CommandPaletteSearchProps = {
 	placeholder: string;
 	resultCount: number;
 	activeIndex: number;
+	countLabel: (count: number) => string;
 	closeHint: string | false;
 	inputRef: RefObject<HTMLInputElement | null>;
 	onQueryChange: (value: string) => void;
@@ -17,7 +18,7 @@ type CommandPaletteSearchProps = {
 /** Query input, optional close hint, and the polite live-region result count. */
 export default function CommandPaletteSearch(props: CommandPaletteSearchProps): ReactNode {
 	// Props
-	const { open, uid, query, placeholder, closeHint, resultCount, activeIndex, inputRef, onQueryChange } = props;
+	const { open, uid, query, placeholder, countLabel, closeHint, resultCount, activeIndex, inputRef, onQueryChange } = props;
 
 	return (
 		<>
@@ -45,7 +46,7 @@ export default function CommandPaletteSearch(props: CommandPaletteSearchProps): 
 				)}
 			</div>
 			<p className="sr-only" aria-live="polite">
-				{query ? `${resultCount} ${resultCount === 1 ? "command" : "commands"}` : ""}
+				{query ? countLabel(resultCount) : ""}
 			</p>
 		</>
 	);

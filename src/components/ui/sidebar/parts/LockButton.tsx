@@ -1,6 +1,7 @@
 import { useSessionStore } from "@/stores/sessionStore.ts";
 import { LockKeyIcon } from "@phosphor-icons/react";
 import { shortcutLabel } from "../utils/utils.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import SidebarIconButton from "./SidebarIconButton.tsx";
 
 import type { ReactNode } from "react";
@@ -18,10 +19,11 @@ export default function LockButton(): ReactNode {
 	// Hooks
 	const enabled = useSessionStore((state) => state.lockEnabled);
 	const lock = useSessionStore((state) => state.lock);
+	const t = useT();
 
 	return (
 		enabled && (
-			<SidebarIconButton label="Lock now" shortcut={shortcutLabel("L")} onClick={lock}>
+			<SidebarIconButton label={t("settings.security.lockNow")} shortcut={shortcutLabel("L")} onClick={lock}>
 				<LockKeyIcon className="size-4.5" />
 			</SidebarIconButton>
 		)

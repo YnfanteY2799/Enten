@@ -2,7 +2,9 @@ import { TRANSFER_HOVER, tapProp } from "../utils/chrome.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { DownloadSimpleIcon } from "@phosphor-icons/react";
 import { effectiveSpeed } from "@/utils/functions/schedule.ts";
+import { scheduleLabel } from "../utils/transferFormat.ts";
 import useScheduleNow from "../utils/useScheduleNow.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import SpeedTicker from "./SpeedTicker.tsx";
 import { EASE_OUT_STRONG, DURATION } from "../utils/motion.ts";
 import { m, useReducedMotion } from "motion/react";
@@ -21,8 +23,6 @@ type TransferReadoutProps = {
 	transfers: Array<Transfer>;
 	linkRef?: Ref<HTMLAnchorElement>;
 };
-
-const PLURAL = new Intl.PluralRules("en");
 
 /**
  * Live transfer ring and speed readout, RC-12 style: the ring holds a download
@@ -44,6 +44,7 @@ export default function TransferReadout(props: TransferReadoutProps): ReactNode 
 	// Hooks
 	const reduce = Boolean(useReducedMotion());
 	const schedule = useScheduleNow();
+	const t = useT();
 
 	// Constants
 	const active = transfers.filter((transfer) => transfer.state === "downloading");
@@ -53,8 +54,9 @@ export default function TransferReadout(props: TransferReadoutProps): ReactNode 
 	const pct = active.length > 0 ? active.reduce((sum, transfer) => sum + transfer.pct, 0) / active.length : 0;
 	const r = 15;
 	const circ = 2 * Math.PI * r;
-	const noun = PLURAL.select(active.length) === "one" ? "download" : "downloads";
-	const label = `${speed.toFixed(1)} MB/s · ${active.length} ${mode} ${noun} · ${schedule.label}`;
+	const count = t("sidebar.transfers.count", { count: active.length, mode });
+	const pace = scheduleLabel(schedule, t);
+	const label = `${speed.toFixed(1)} MB/s · ${count} · ${pace}`;
 	const offset = circ * (1 - pct / 100);
 
 	return (
@@ -99,9 +101,9 @@ export default function TransferReadout(props: TransferReadoutProps): ReactNode 
 						<SpeedTicker value={speed} /> <span className="text-[11px] font-medium text-muted-foreground">MB/s</span>
 					</span>
 					<span className="block truncate text-[11.5px] text-muted-foreground">
-						{active.length > 0 ? `${String(active.length)} ${mode} ${noun}${queued ? " · queued" : ""}` : "Queue idle"}
+						{active.length > 0 ? (queued ? t("sidebar.transfers.andQueued", { active: count, count: active.length }) : count) : t("sidebar.transfers.idle")}
 					</span>
-					<span className={cn("block truncate text-[10.5px]", schedule.toneClass)}>{schedule.label}</span>
+					<span className={cn("block truncate text-[10.5px]", schedule.toneClass)}>{pace}</span>
 				</span>
 			)}
 		</MotionLink>

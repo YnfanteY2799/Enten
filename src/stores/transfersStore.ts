@@ -1,6 +1,6 @@
 import { directList, type DirectStats, type DirectTransfer } from "@/api/Direct/index.ts";
 import { torrentList, type Torrent, type TorrentEvent, type TorrentStats } from "@/api/Torrents/index.ts";
-import { formatSizeBytes, isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
 
@@ -50,11 +50,6 @@ function speedOf(stats: Record<number, DirectStats>): number {
 	return Object.values(stats).reduce((sum, item) => sum + item.downloadBps, 0);
 }
 
-function sizeLabel(done: number, total: number | null): string {
-	if (total === null || total <= 0) return "Resolving";
-	return `${formatSizeBytes(done)} of ${formatSizeBytes(total)}`;
-}
-
 /**
  * Engine rows as the sidebar's `Transfer` list. Only queued, downloading and paused ones are kept:
  * seeding, scanning, completed and failed ones are not transfers in flight.
@@ -71,7 +66,8 @@ export function toTransfers(torrents: ReadonlyArray<Torrent>, stats: Record<numb
 		out.push({
 			id: String(torrent.id),
 			title: torrent.name,
-			label: state === "queued" ? "Queued" : sizeLabel(done, total),
+			doneBytes: done,
+			totalBytes: total,
 			pct: Math.round(Math.min(100, Math.max(0, pct))),
 			bps: state === "downloading" && live ? live.downloadBps : 0,
 			etaSecs: state === "downloading" && live ? live.etaSecs : null,
@@ -97,7 +93,8 @@ export function directTransfers(direct: ReadonlyArray<DirectTransfer>, stats: Re
 			pct: total ? Math.round(Math.min(1, done / total) * 100) : 0,
 			bps: state === "downloading" && live ? live.downloadBps : 0,
 			etaSecs: state === "downloading" && live ? live.etaSecs : null,
-			label: state === "queued" ? "Queued" : sizeLabel(done, total),
+			doneBytes: done,
+			totalBytes: total,
 		});
 	}
 	return out;

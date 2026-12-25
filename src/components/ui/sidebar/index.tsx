@@ -12,6 +12,7 @@ import SidebarSections from "./parts/SidebarSections.tsx";
 import { EMPTY_SIDEBAR_DATA } from "./utils/utils.ts";
 import SidebarFooter from "./parts/SidebarFooter.tsx";
 import SidebarHeader from "./parts/SidebarHeader.tsx";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import useAppPalette from "@/utils/hooks/useAppPalette.ts";
 import useRailFlyout from "./utils/useRailFlyout.ts";
 import SidebarScene from "./parts/SidebarScene.tsx";
@@ -86,6 +87,7 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 	useCompactAttribute(panelRef);
 	const reduce = Boolean(useReducedMotion());
 	const palette = useAppPalette();
+	const t = useT();
 	const rawId = useId();
 
 	const { entranceDone, entranceEnabled, entranceValue, resolvedEntrance, entrancePhase } = useSidebarEntrance({ entrance, palette, reduce, inView });
@@ -122,7 +124,7 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 						style={{ width: EXPANDED_WIDTH }}
 						data-scene={season?.id ?? "off"}
 						data-entrance={entrancePhase}
-						aria-label="Sidebar"
+						aria-label={t("sidebar.aria")}
 						{...plateEnter}
 					>
 						<div className={PLATE} data-enten-glass="plate" aria-hidden />

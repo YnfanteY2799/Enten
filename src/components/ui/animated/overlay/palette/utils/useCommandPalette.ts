@@ -38,6 +38,8 @@ export type UseCommandPaletteArgs = {
 	animation?: CommandPaletteAnimation;
 	backdrop?: CommandPaletteBackdrop;
 	width?: CommandPaletteWidth;
+	countLabel?: (count: number) => string;
+	drawerHint?: string;
 	closeHint?: string | false;
 	items: Array<CommandItem>;
 	shortcut?: string | false;
@@ -53,12 +55,18 @@ export type UseCommandPaletteArgs = {
 	label?: string;
 };
 
+function countCommands(count: number): string {
+	return `${String(count)} ${count === 1 ? "command" : "commands"}`;
+}
+
 export default function useCommandPalette(props: UseCommandPaletteArgs) {
 	const {
 		placeholder = "Type a command or search…",
 		emptyMessage = "No results found.",
 		label = "Command palette",
 		listLabel = "Commands",
+		drawerHint = "Drag the handle down to dismiss, or press Escape.",
+		countLabel = countCommands,
 		closeOnSelect = true,
 		open: controlledOpen,
 		animation = "snappy",
@@ -277,6 +285,8 @@ export default function useCommandPalette(props: UseCommandPaletteArgs) {
 		label,
 		listLabel,
 		placeholder,
+		countLabel,
+		drawerHint,
 		closeHint,
 		query,
 		width,
