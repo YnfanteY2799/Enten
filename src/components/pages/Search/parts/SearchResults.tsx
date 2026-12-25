@@ -1,4 +1,5 @@
 import { compareHits, hitInLibrary, hitKey, hitMatchesSources, type GetPhase, type SearchPhase, type SearchSort } from "../utils/index.ts";
+import Key from "@/components/ui/Key.tsx";
 import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -68,14 +69,6 @@ function Unfold({ still, children }: { still: boolean; children: ReactNode }): R
 		>
 			{children}
 		</m.div>
-	);
-}
-
-function Key({ children }: { children: ReactNode }): ReactNode {
-	return (
-		<kbd className="inline-grid min-w-5 place-items-center rounded-[5px] border border-border bg-card px-1 py-px font-sans text-[10.5px] font-medium text-foreground/80">
-			{children}
-		</kbd>
 	);
 }
 

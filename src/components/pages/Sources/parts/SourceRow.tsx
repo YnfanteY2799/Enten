@@ -206,7 +206,13 @@ export default function SourceRow(props: SourceRowProps): ReactNode {
 				</div>
 			)}
 
-			<button type="button" onClick={onOpen} className="group/open flex min-w-0 items-center gap-3.5 rounded-xl text-left outline-offset-4">
+			<button
+				type="button"
+				data-row-open
+				data-source-id={source.id}
+				onClick={onOpen}
+				className="group/open flex min-w-0 items-center gap-3.5 rounded-xl text-left outline-offset-4 focus-visible:outline-none"
+			>
 				<SourceSeal id={source.id} label={monogram} tone={tone} answered={answered} />
 				<span className="min-w-0 flex-1">
 					<span className="flex min-w-0 items-center gap-2">
@@ -278,6 +284,8 @@ export default function SourceRow(props: SourceRowProps): ReactNode {
 
 	const rowClass = cn(
 		"group relative rounded-2xl px-3 py-4 transition-colors hover:bg-foreground/[0.035]",
+		// J / K move the focus row by row (`useListKeys`): the whole row shows it, as on Search, and the name keeps no ring of its own.
+		"has-[[data-row-open]:focus-visible]:bg-foreground/[0.035] has-[[data-row-open]:focus-visible]:outline-2 has-[[data-row-open]:focus-visible]:-outline-offset-2 has-[[data-row-open]:focus-visible]:outline-ring/60",
 		"after:absolute after:inset-x-3 after:bottom-0 after:h-px after:bg-border/60 last:after:hidden",
 		selected && "bg-primary/[0.06]",
 	);

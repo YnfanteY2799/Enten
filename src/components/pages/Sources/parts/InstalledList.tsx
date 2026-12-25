@@ -7,7 +7,7 @@ import Select from "@/components/ui/Select.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { LANE_SLOTS } from "../utils/healthLane.ts";
 import Input from "@/components/ui/animated/form/input/index.tsx";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import EmptyNote from "@/components/ui/EmptyNote.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { Reorder } from "motion/react-m";
@@ -19,6 +19,8 @@ import LegalNote from "@/components/ui/LegalNote.tsx";
 import { showToast } from "@/stores/undoStore.ts";
 import { suggestOrder } from "../utils/suggestOrder.ts";
 import OrderSuggestion from "./OrderSuggestion.tsx";
+import useListKeys from "../utils/useListKeys.ts";
+import Key from "@/components/ui/Key.tsx";
 
 import type { Source, SourceHealthSnapshot } from "@/api/Sources/index.ts";
 
@@ -43,6 +45,28 @@ type InstalledListProps = {
 
 const FILTERS: ReadonlyArray<InstalledFilter> = ["all", "on", "resting", "look"];
 const SORTS: ReadonlyArray<InstalledSort> = ["order", "name", "health", "speed", "found"];
+
+/** The list's keys (`useListKeys`), said once under it. Hidden on narrow windows and touch screens, where a keyboard is less likely. */
+function ListKeysHint({ selectMode }: { selectMode: boolean }): ReactNode {
+	// Hooks
+	const t = useT();
+
+	return (
+		<p className="mt-3 hidden flex-wrap items-center gap-1.5 px-1 text-[12px] text-muted-foreground md:flex [@media(hover:none)]:hidden">
+			<Key>J</Key>
+			<Key>K</Key>
+			<span className="mr-2">{t("sources.keys.move")}</span>
+			<Key>↵</Key>
+			<span className="mr-2">{t("sources.keys.open")}</span>
+			<Key>{t("sources.keys.space")}</Key>
+			<span className="mr-2">{t(selectMode ? "sources.keys.tick" : "sources.keys.toggle")}</span>
+			<Key>C</Key>
+			<span className="mr-2">{t("sources.keys.check")}</span>
+			<Key>/</Key>
+			<span>{t("sources.keys.filter")}</span>
+		</p>
+	);
+}
 
 /**
  * Installed tab: toolbar, select/bulk bar, Share dialog, source list.
@@ -73,6 +97,10 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 	 * ponytail: it lasts until the page unmounts, like *Start here*'s Hide this. */
 	const [laterIds, setLaterIds] = useState<string | null>(null);
 
+	// Refs
+	const listRef = useRef<HTMLDivElement>(null);
+	const filterRef = useRef<HTMLDivElement>(null);
+
 	// Hooks
 	const t = useT();
 	const inOrder = useSettingsSlice("sources").value.searchMode === "ordered";
@@ -96,6 +124,20 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 
 	// Order
 	const order = useDropOrder({ orderIds, onReorder });
+
+	// Keys (F13)
+	useListKeys({
+		listRef,
+		filterRef,
+		onCheck: onTest,
+		onSpace: (id): void => {
+			if (selectMode) toggleId(id, !selected.has(id));
+			else {
+				const source = sourceById.get(id);
+				if (source) onEnabledChange(id, !source.enabled);
+			}
+		},
+	});
 
 	// Constants
 	const reorderEnabled = !selectMode && sort === "order" && filter === "all" && query.trim() === "";
@@ -238,7 +280,7 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 					})}
 				</fieldset>
 
-				<div className="ms-auto w-[min(100%,21rem)] max-md:w-full">
+				<div ref={filterRef} className="ms-auto w-[min(100%,21rem)] max-md:w-full">
 					<Input
 						isClearable
 						value={query}
@@ -315,16 +357,20 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 					<span />
 				</div>
 
-				{listIds.length === 0 ? (
-					<EmptyNote>{t("sources.installed.noMatch", { count: sources.length })}</EmptyNote>
-				) : reorderEnabled ? (
-					<Reorder.Group axis="y" values={listIds} className="m-0 list-none p-0" {...order.groupProps}>
-						{listIds.map((id) => renderRow(id))}
-					</Reorder.Group>
-				) : (
-					<ul className="m-0 list-none p-0">{listIds.map((id) => renderRow(id))}</ul>
-				)}
+				<div ref={listRef}>
+					{listIds.length === 0 ? (
+						<EmptyNote>{t("sources.installed.noMatch", { count: sources.length })}</EmptyNote>
+					) : reorderEnabled ? (
+						<Reorder.Group axis="y" values={listIds} className="m-0 list-none p-0" {...order.groupProps}>
+							{listIds.map((id) => renderRow(id))}
+						</Reorder.Group>
+					) : (
+						<ul className="m-0 list-none p-0">{listIds.map((id) => renderRow(id))}</ul>
+					)}
+				</div>
 			</section>
+
+			{listIds.length > 0 && <ListKeysHint selectMode={selectMode} />}
 
 			<LegalNote tone="plain" className="mt-5 px-1 text-[13px]" />
 
