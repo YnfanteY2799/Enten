@@ -419,9 +419,17 @@ impl SourceEngine {
                 }
                 if repos_looked.is_none_or(|at| at.elapsed() >= REPO_LOOK_EVERY) {
                     repos_looked = Some(Instant::now());
-                    engine
+                    let done = engine
                         .refresh_stale_repos(&db, settings.sources.auto_update)
                         .await;
+                    // Updating by itself is quiet; the page says so in a toast.
+                    if !done.sources.is_empty() {
+                        let event = types::SourcesUpdated {
+                            waiting: done.waiting_for_approval.len() as u32,
+                            updated: done.sources,
+                        };
+                        let _ = app.emit("enten:sources-updated", event);
+                    }
                 }
                 let Some(period) = settings.sources.check_every.period() else {
                     continue;
@@ -1013,6 +1021,18 @@ impl SourceEngine {
         url: Option<&str>,
         auto_default: bool,
     ) -> Result<Vec<Repo>, IpcError> {
+        self.refresh_repos_into(db, url, auto_default, &mut UpdateAllResult::default())
+            .await
+    }
+
+    /// `refresh_repos`, adding what the updates did to `done`.
+    async fn refresh_repos_into(
+        &self,
+        db: &Db,
+        url: Option<&str>,
+        auto_default: bool,
+        done: &mut UpdateAllResult,
+    ) -> Result<Vec<Repo>, IpcError> {
         let repos = persist::list_repos(db).await?;
         let mut failed = None;
         for repo in repos
@@ -1026,7 +1046,7 @@ impl SourceEngine {
             // a changed signing key.
             match repo::refresh_remote_url(&self.http, db, &repo.url).await {
                 Ok(_) if repo.auto_update.unwrap_or(auto_default) => {
-                    self.apply_updates(db, &repo.url).await;
+                    self.apply_updates(db, &repo.url, done).await;
                 }
                 Ok(_) => {}
                 Err(e) => {
@@ -1045,32 +1065,35 @@ impl SourceEngine {
     }
 
     /// F85 schedule: refreshes each remote repository that updates by itself and whose index is a
-    /// day old, which applies its updates. Failures are logged; the next look is in an hour.
-    async fn refresh_stale_repos(&self, db: &Db, auto_default: bool) {
+    /// day old, which applies its updates, and returns what they did. Failures are logged; the next
+    /// look is in an hour.
+    async fn refresh_stale_repos(&self, db: &Db, auto_default: bool) -> UpdateAllResult {
+        let mut done = UpdateAllResult::default();
         let Ok(stale) = persist::remote_repos_older_than(db, REPO_INDEX_MAX_AGE).await else {
-            return;
+            return done;
         };
         for repo in stale {
             if repo.auto_update.unwrap_or(auto_default) {
-                let _ = self.refresh_repos(db, Some(&repo.url), auto_default).await;
+                let _ = self
+                    .refresh_repos_into(db, Some(&repo.url), auto_default, &mut done)
+                    .await;
             }
         }
+        done
     }
 
     /// F85: installs the newer version the repository's stored index lists for each source installed
-    /// from it. An update that may reach a new host is left for the user in Available. Returns how
-    /// many sources were updated.
-    async fn apply_updates(&self, db: &Db, repo_url: &str) -> usize {
+    /// from it, adding what came of each to `done`. An update that may reach a new host is left for
+    /// the user in Available.
+    async fn apply_updates(&self, db: &Db, repo_url: &str, done: &mut UpdateAllResult) {
         let Ok(repo) = persist::get_repo(db, repo_url).await else {
-            return 0;
+            return;
         };
         let Ok(installed) = persist::list_sources(db, None).await else {
-            return 0;
+            return;
         };
-        let mut done = UpdateAllResult::default();
-        self.update_from_repo(db, &repo, &installed, |_| true, &mut done)
+        self.update_from_repo(db, &repo, &installed, |_| true, done)
             .await;
-        done.updated as usize
     }
 
     /// F85 *Update all*: every source of `mode` whose repository's stored index lists another
@@ -1236,7 +1259,16 @@ impl SourceEngine {
                 repo::update_from_remote(&self.http, db, &repo.url, &source.id).await
             };
             match outcome {
-                Ok(true) => done.updated += 1,
+                Ok(true) => {
+                    done.updated += 1;
+                    done.sources.push(types::UpdatedSource {
+                        id: source.id.clone(),
+                        name: source.name.clone(),
+                        mode: source.mode,
+                        from: source.version.clone(),
+                        to: plugin.version.clone(),
+                    });
+                }
                 Ok(false) => {
                     tracing::info!(source = %source.id, "an update that reaches further waits for the user");
                     done.waiting_for_approval.push(source.id.clone());
@@ -1840,6 +1872,52 @@ mod tests {
             &[("remote.a", "1.2.0", demo), ("remote.b", "1.1.0", wider)],
         );
         engine.refresh_repos(&db, None, true).await.unwrap();
+        assert_eq!(version(&engine, &db, "remote.a").await, "1.1.0");
+    }
+
+    #[tokio::test]
+    async fn the_daily_look_says_what_it_updated_by_itself_and_what_waits() {
+        let (db, _dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        let repo_url = "https://repo.example/index.min.json";
+        let demo: &[&str] = &["demo.example"];
+        let wider: &[&str] = &["demo.example", "extra.example"];
+        publish(
+            &engine,
+            &[("remote.a", "1.0.0", demo), ("remote.b", "1.0.0", demo)],
+        );
+        engine.add_remote_repo(&db, repo_url, true).await.unwrap();
+        for id in ["remote.a", "remote.b"] {
+            repo::install_plugin_from_remote(engine.http(), &db, repo_url, id)
+                .await
+                .unwrap();
+        }
+        publish(
+            &engine,
+            &[("remote.a", "1.1.0", demo), ("remote.b", "1.1.0", wider)],
+        );
+
+        // An index fetched today is not looked at again.
+        assert_eq!(
+            engine.refresh_stale_repos(&db, true).await,
+            UpdateAllResult::default()
+        );
+
+        // A day old: the same hosts update and are named; a new host waits.
+        let query = sqlx::query("UPDATE repos SET fetched_at = 0 WHERE url = ?1").bind(repo_url);
+        db.execute(crate::db::Priority::User, query).await.unwrap();
+        let done = engine.refresh_stale_repos(&db, true).await;
+        assert_eq!(done.updated, 1);
+        assert_eq!(done.waiting_for_approval, ["remote.b"]);
+        let updated = &done.sources[0];
+        assert_eq!(
+            (
+                updated.id.as_str(),
+                updated.from.as_deref(),
+                updated.to.as_str()
+            ),
+            ("remote.a", Some("1.0.0"), "1.1.0")
+        );
         assert_eq!(version(&engine, &db, "remote.a").await, "1.1.0");
     }
 

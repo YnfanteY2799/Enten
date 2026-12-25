@@ -9,6 +9,7 @@ import { useSidebarStore } from "@/stores/sidebarStore.ts";
 import ClipboardMagnetOffer from "@/components/session/parts/ClipboardMagnetOffer.tsx";
 import WhenDoneBanner from "@/components/session/parts/WhenDoneBanner.tsx";
 import DropAnywhere from "@/components/session/parts/DropAnywhere.tsx";
+import SourcesUpdatedToast from "@/components/session/parts/SourcesUpdatedToast.tsx";
 import Toasts from "@/components/session/parts/Toasts.tsx";
 import PageTransition from "./parts/PageTransition.tsx";
 import ShellSidebar from "./parts/ShellSidebar.tsx";
@@ -35,6 +36,7 @@ const OVERLAYS: ReactNode = (
 		<WhenDoneBanner />
 		<ClipboardMagnetOffer />
 		<DropAnywhere />
+		<SourcesUpdatedToast />
 		<Toasts />
 	</>
 );

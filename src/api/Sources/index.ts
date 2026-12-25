@@ -48,6 +48,16 @@ export type SourcePrefs = {
 	categoryChoices?: Array<CategoryChoice>;
 };
 
+/** One source an update replaced, from which version to which. */
+export type UpdatedSource = { id: string; name: string; mode: "anime" | "manga" | "both"; from: string | null; to: string };
+
+/** `enten:sources-updated`: what the daily schedule updated by itself (F85); sent only when it updated something. */
+export type SourcesUpdated = {
+	updated: Array<UpdatedSource>;
+	/** Updates left for the user in Available: they may reach a new site or run another way. */
+	waiting: number;
+};
+
 export type CategoryChoice = { id: string; label: string; mode: "anime" | "manga" | null; default: boolean };
 
 /** *What it may do* on the sheet (F86). */

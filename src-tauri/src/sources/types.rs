@@ -481,6 +481,30 @@ pub struct UpdateAllResult {
     pub waiting_for_approval: Vec<String>,
     /// The repository could not be reached or sent a manifest that does not check out.
     pub failed: Vec<String>,
+    /// What was updated, for `enten:sources-updated`. Not part of `sources_update_all`'s answer.
+    #[serde(skip)]
+    pub sources: Vec<UpdatedSource>,
+}
+
+/// One source an update replaced, from which version to which.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdatedSource {
+    pub id: String,
+    pub name: String,
+    pub mode: SourceMode,
+    pub from: Option<String>,
+    pub to: String,
+}
+
+/// `enten:sources-updated`: what the daily schedule updated by itself (F85). Sent only when it
+/// updated something.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SourcesUpdated {
+    pub updated: Vec<UpdatedSource>,
+    /// Updates it left for the user in Available: they may reach a new host or run another way.
+    pub waiting: u32,
 }
 
 /// One catalogue row for the Available tab (F85).
