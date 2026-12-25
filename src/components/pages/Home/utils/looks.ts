@@ -13,6 +13,9 @@ export const CARDS = {
 /** What the rows of a list lie on. */
 export const ROW_PAPER = "rounded-[24px] border border-border/60 bg-card/70 px-5 py-1 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:bg-card/55";
 
+/** What the lines of the compact layout lie on: down one column, then the other. */
+export const COMPACT_PAPER = cn(ROW_PAPER, "m-0 list-none py-2.5 @3xl:columns-2 @3xl:gap-x-12");
+
 /** The one button of a section with nothing to show. */
 export const EMPTY_ACTION = cn(
 	FOCUS_RING,

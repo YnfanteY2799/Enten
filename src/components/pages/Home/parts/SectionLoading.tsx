@@ -34,11 +34,32 @@ export default function SectionLoading({ block, name }: { block: HomeBlock; name
 		);
 	}
 
-	if (layout === "list") {
+	if (layout === "feature") {
+		return (
+			<div role="status" aria-label={label} className="grid gap-3 @3xl:h-88 @3xl:auto-rows-fr @3xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+				<DitherCard className="aspect-auto h-64 rounded-[24px] @3xl:row-span-3 @3xl:h-full" />
+				{places.map((index) => (
+					<DitherCard key={index} index={index + 1} className="aspect-auto h-19 rounded-[18px] @3xl:h-full" />
+				))}
+			</div>
+		);
+	}
+
+	if (layout === "ranked") {
+		return (
+			<div role="status" aria-label={label} className="grid gap-x-6 gap-y-4 @4xl:grid-cols-3">
+				{places.map((index) => (
+					<DitherCard key={index} index={index} className="aspect-auto h-42 rounded-[18px]" />
+				))}
+			</div>
+		);
+	}
+
+	if (layout === "list" || layout === "timeline" || layout === "compact") {
 		return (
 			<div role="status" aria-label={label} className={`${ROW_PAPER} flex flex-col gap-3 py-4`}>
 				{places.map((index) => (
-					<DitherCard key={index} index={index} className="aspect-auto h-12" />
+					<DitherCard key={index} index={index} className={`aspect-auto ${layout === "compact" ? "h-6" : "h-12"}`} />
 				))}
 			</div>
 		);

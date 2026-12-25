@@ -520,7 +520,7 @@ pub async fn builder(db: &Db, mode: Mode) -> Result<HomeBuilder, IpcError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::home::types::HomeBlock;
+    use crate::home::types::{HomeBlock, HomeLayout};
 
     #[test]
     fn today_is_the_day_on_the_users_clock() {
@@ -818,6 +818,38 @@ mod tests {
         let listed = persist::list_blocks(&db, Mode::Anime).await.unwrap();
         assert_eq!(listed.len(), 5);
         assert_eq!(json(&listed), json(&reset));
+    }
+
+    /// The new layouts survive a save, and today's old list is read as the timeline it always was.
+    #[tokio::test]
+    async fn layouts_are_kept_and_todays_list_is_a_timeline() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::db::open(&dir.path().join("enten.db")).await.unwrap();
+        let mut blocks = persist::list_blocks(&db, Mode::Anime).await.unwrap();
+        assert_eq!(blocks[4].config.layout, HomeLayout::Timeline);
+        for (block, layout) in blocks[1..].iter_mut().zip([
+            HomeLayout::Feature,
+            HomeLayout::Ranked,
+            HomeLayout::Compact,
+            HomeLayout::List,
+        ]) {
+            block.config.layout = layout;
+        }
+        persist::save_layout(&db, Mode::Anime, blocks)
+            .await
+            .unwrap();
+        let listed = persist::list_blocks(&db, Mode::Anime).await.unwrap();
+        let layouts: Vec<_> = listed.iter().map(|block| block.config.layout).collect();
+        assert_eq!(
+            layouts,
+            [
+                HomeLayout::Hero,
+                HomeLayout::Feature,
+                HomeLayout::Ranked,
+                HomeLayout::Compact,
+                HomeLayout::Timeline
+            ]
+        );
     }
 
     /// The welcome on Home names the unit of the first card, so it has to be the one touched last.

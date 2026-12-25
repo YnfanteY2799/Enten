@@ -10,8 +10,12 @@ fn parse_block_row(row: &sqlx::sqlite::SqliteRow) -> Result<HomeBlock, IpcError>
     let type_ = HomeBlockType::parse(&type_s)
         .ok_or_else(|| IpcError::new("db", format!("bad home block type `{type_s}`")))?;
     let config_s: String = row.try_get("config")?;
-    let config: HomeBlockConfig = serde_json::from_str(&config_s)
+    let mut config: HomeBlockConfig = serde_json::from_str(&config_s)
         .map_err(|e| IpcError::new("db", format!("bad home block config: {e}")))?;
+    // Before the timeline was a layout of its own, today's list was one. It offers no plain list.
+    if type_ == HomeBlockType::AiringToday && config.layout == HomeLayout::List {
+        config.layout = HomeLayout::Timeline;
+    }
     Ok(HomeBlock {
         id: row.try_get("id")?,
         mode: Mode::from_label(&row.try_get::<String, _>("mode")?),

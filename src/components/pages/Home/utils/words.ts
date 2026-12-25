@@ -46,6 +46,19 @@ export function upcoming(at: number, intl: IntlState["intl"], now = Date.now()):
 	return intl.formatDate(at, { day: "numeric", month: "short" });
 }
 
+/** "Today", "yesterday", else the weekday and the date. */
+export function dayLabel(at: number, intl: IntlState["intl"], now = Date.now()): string {
+	const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / DAY);
+	if (Math.abs(days) <= 1) return intl.formatRelativeTime(days, "day", { numeric: "auto" });
+	return intl.formatDate(at, { weekday: "short", day: "numeric", month: "short" });
+}
+
+/** When it came out, comes out, was added or downloaded, in Unix milliseconds. What is not about a time has none. */
+export function itemTime({ note, release }: HomeBlockItem): number | null {
+	if (release) return release.publishedUnix ? release.publishedUnix * 1000 : null;
+	return note && "at" in note ? note.at : null;
+}
+
 /** Why a card is in its section, in words. */
 export function noteText(note: HomeNote | undefined, mode: Mode, { t, intl }: Pick<IntlState, "t" | "intl">): string | null {
 	if (!note) return null;

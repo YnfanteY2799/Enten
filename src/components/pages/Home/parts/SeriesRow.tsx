@@ -10,7 +10,14 @@ import type { HomeBlockItem, HomeBlockType } from "@/api/Home/index.ts";
 import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
 
-type SeriesRowProps = { mode: Mode; type: HomeBlockType; item: HomeBlockItem; index: number };
+type SeriesRowProps = {
+	mode: Mode;
+	type: HomeBlockType;
+	item: HomeBlockItem;
+	/** Its place in the section, from 0. The plan and a ranking show it. */
+	index: number;
+	placed?: boolean;
+};
 
 /** More left than this and dots stop being countable: the note says the number. */
 const MAX_PIPS = 6;
@@ -38,7 +45,7 @@ function Pips({ count, finale }: { count: number; finale: boolean }): ReactNode 
  * <SeriesRow mode="anime" type="almost_done" item={item} index={0} />
  * ```
  */
-export default function SeriesRow({ mode, type, item, index }: SeriesRowProps): ReactNode {
+export default function SeriesRow({ mode, type, item, index, placed = type === "plan_list" }: SeriesRowProps): ReactNode {
 	// Hooks
 	const words = useIntl();
 
@@ -52,7 +59,7 @@ export default function SeriesRow({ mode, type, item, index }: SeriesRowProps): 
 				to={itemPath(item)}
 				className={cn(FOCUS_RING, "group/row -mx-2 flex items-center gap-4 rounded-2xl px-2 py-2.5 transition-colors hover:bg-foreground/[0.035]")}
 			>
-				{type === "plan_list" && (
+				{placed && (
 					<span aria-hidden className="w-6 shrink-0 text-center font-heading text-[17px] font-bold text-primary tabular-nums">
 						{index + 1}
 					</span>

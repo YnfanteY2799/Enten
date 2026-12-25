@@ -404,7 +404,7 @@ interface HomeBlock {
     | "tracker_list";
   config: {
     title?: string;
-    layout: "hero" | "carousel" | "grid" | "list";
+    layout: "hero" | "carousel" | "grid" | "list" | "feature" | "compact" | "timeline" | "ranked";
     limit: number;
     sourceId?: string;
     query?: string;

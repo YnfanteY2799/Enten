@@ -9,7 +9,13 @@ import type { HomeBlockItem } from "@/api/Home/index.ts";
 import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
 
-type WideCardProps = { mode: Mode; item: HomeBlockItem; className?: string };
+type WideCardProps = {
+	mode: Mode;
+	item: HomeBlockItem;
+	/** The large one of a feature: it fills the height it is given, with its cover beside the name. */
+	lead?: boolean;
+	className?: string;
+};
 
 /**
  * A series you are in the middle of, on its wide picture: where you are, its name, and how much is left (Continue, Tonight).
@@ -21,7 +27,7 @@ type WideCardProps = { mode: Mode; item: HomeBlockItem; className?: string };
  * <WideCard mode="anime" item={item} className="w-80" />
  * ```
  */
-export default function WideCard({ mode, item, className }: WideCardProps): ReactNode {
+export default function WideCard({ mode, item, lead = false, className }: WideCardProps): ReactNode {
 	// Hooks
 	const words = useIntl();
 
@@ -33,7 +39,8 @@ export default function WideCard({ mode, item, className }: WideCardProps): Reac
 			to={itemPath(item)}
 			className={cn(
 				FOCUS_RING,
-				"group/card relative isolate flex aspect-16/9 min-w-0 flex-col justify-end overflow-hidden rounded-[24px] shadow-[0_18px_36px_-24px_rgb(0_0_0/0.6)] ring-1 ring-foreground/10",
+				"group/card relative isolate flex min-w-0 flex-col justify-end overflow-hidden rounded-[24px] shadow-[0_18px_36px_-24px_rgb(0_0_0/0.6)] ring-1 ring-foreground/10",
+				lead ? "h-full" : "aspect-16/9",
 				className,
 			)}
 		>
@@ -48,11 +55,17 @@ export default function WideCard({ mode, item, className }: WideCardProps): Reac
 					{unitTag(item.unit.number, mode)}
 				</span>
 			)}
-			<span className="block px-4 pb-4 text-white">
-				<span title={item.title} className="line-clamp-2 font-heading text-[17px] leading-snug font-bold">
-					{item.title}
+			<span className={cn("flex items-end gap-5 text-white", lead ? "p-5 @3xl:p-6" : "px-4 pb-4")}>
+				{lead && item.banner && <Cover item={item} className="aspect-2/3 w-26 shrink-0 rounded-[14px] shadow-lg ring-1 ring-white/20" />}
+				<span className="min-w-0 pb-0.5">
+					<span
+						title={item.title}
+						className={cn("line-clamp-2 font-heading font-bold", lead ? "text-[26px] leading-tight text-balance" : "text-[17px] leading-snug")}
+					>
+						{item.title}
+					</span>
+					{note && <span className={cn("mt-1 block truncate text-white/85 tabular-nums", lead ? "text-[14px]" : "text-[12.5px]")}>{note}</span>}
 				</span>
-				{note && <span className="mt-1 block truncate text-[12.5px] text-white/85 tabular-nums">{note}</span>}
 			</span>
 			{item.progress !== undefined && (
 				<span aria-hidden className="absolute inset-x-0 bottom-0 h-1 bg-white/25">

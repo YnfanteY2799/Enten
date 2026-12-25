@@ -13,7 +13,7 @@ See also: `schema-v3-home.sql`, `ipc.md` (`home_*`), `design-system.md` (Home), 
 | `followed_new` | yes | Local following + release dates | `grid` | 6 | New episodes / chapters of followed series. |
 | `source_latest` | yes | One installed source, latest query | `grid` | 6 | Requires `config.sourceId`. Safety badges on items. One release in several qualities is one item (`versions`). |
 | `recently_downloaded` | yes | Local torrents / library (recent completed) | `grid` | 6 | |
-| `airing_today` | yes | Local following / calendar | `list` | 8 | Anime: airing today. Manga: expected today. |
+| `airing_today` | yes | Local following / calendar | `timeline` | 8 | Anime: airing today. Manga: expected today. |
 | `tracker_trending` | **Polished** | Connected tracker | `grid` | 6 | Needs Sync (M11+). `config.provider`. |
 | `tracker_seasonal` | **Polished** | Connected tracker | `grid` | 6 | |
 | `tracker_list` | **Polished** | Connected tracker list | `grid` | 6 | `config.listKind`: `planning` or `current`. |
@@ -29,7 +29,16 @@ See also: `schema-v3-home.sql`, `ipc.md` (`home_*`), `design-system.md` (Home), 
 | `ready_offline` | yes (F68, v1.5) | Local files | `grid` | 6 | Files on disk, not finished; most left first. |
 | `unread_volumes` | yes (F68, v1.5) | Local files | `carousel` | 5 | ≥ 9 unread chapters (≈ a volume) on disk; anime title "Unwatched batches" (≥ 6 episodes). |
 
-Layouts: `hero` (Spotlight only), `carousel`, `grid`, `list`. A block may switch among carousel / grid / list (not `hero` except on `hero` type). Resize of a block is Polished, not MVP.
+Layouts: `hero` (Spotlight only), and for the other sections `carousel`, `grid` and `list`, plus four that a section offers only where they say something (`layoutsFor` in `utils/catalog.ts`). The prototype has the plain three; the user asked for these on 25 Dec 2026.
+
+| Layout | What it is | Offered by |
+|---|---|---|
+| `feature` | One large, a few small beside it, the rest under both. Of only two, both are large. | continue, tonight, followed (new, this week), recently added, recently downloaded, source, because you liked, trending, this season |
+| `compact` | Lines of text without pictures, down one column and then the other. | recently added, recently downloaded, source, genre, custom rule, ready offline, unread volumes, plan, tracker list |
+| `timeline` | By the hour, the day named at its first item: filled in when it is out, a ring when it is still to come. | airing today, followed (new, this week), recently added, recently downloaded, source |
+| `ranked` | The first three beside a numeral as tall as their cover, the others as numbered lines. | plan, because you liked, trending |
+
+`airing_today` offers no plain list: its list always was the timeline, and one saved as `list` is read as `timeline` (`persist.rs`). Resize of a block is Polished, not MVP.
 
 `config` JSON:
 

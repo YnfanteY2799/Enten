@@ -89,6 +89,55 @@ function Rows({ hours }: { hours: boolean }): ReactNode {
 	);
 }
 
+/** Two columns of lines, each a name and its facts. */
+function Lines(): ReactNode {
+	return (
+		<span className="grid h-full min-w-60 flex-1 grid-cols-2 items-center gap-x-8">
+			{["w-3/5", "w-2/5", "w-1/2", "w-2/3", "w-2/5", "w-3/5", "w-1/2", "w-2/5"].map((width, index) => (
+				// biome-ignore lint/suspicious/noArrayIndexKey: the lines never move.
+				<span key={index} className="flex items-center gap-2">
+					<Line className={width} />
+					<span className="h-1 flex-1 bg-[radial-gradient(currentColor_0.7px,transparent_0.9px)] bg-size-[5px_4px] text-foreground/25" />
+					<Line className="w-6" />
+				</span>
+			))}
+		</span>
+	);
+}
+
+/** One large, and small ones beside it. */
+function Large(): ReactNode {
+	return (
+		<>
+			<span className={cn(FRAME, "h-full flex-2 rounded-[16px]")}>
+				<Ink />
+			</span>
+			<span className="flex h-full min-w-28 flex-1 flex-col gap-1.5">
+				{["w-3/5", "w-2/5", "w-1/2"].map((width) => (
+					<span key={width} className={cn(FRAME, "flex flex-1 items-center gap-2 rounded-[8px] pr-2")}>
+						<span className="relative h-full w-4 border-r border-foreground/15">
+							<Ink />
+						</span>
+						<Line className={width} />
+					</span>
+				))}
+			</span>
+		</>
+	);
+}
+
+/** Covers beside their numeral. */
+function Places(): ReactNode {
+	return [1, 2, 3].map((place) => (
+		<span key={place} className="flex h-full min-w-32 flex-1 items-end">
+			<span className="font-heading text-[4.5rem] leading-[0.76] font-bold text-primary/35">{place}</span>
+			<span className={cn(FRAME, "-ml-2 aspect-2/3 h-full rounded-[10px] bg-card")}>
+				<Ink />
+			</span>
+		</span>
+	));
+}
+
 /**
  * The outline of what a section will hold, in its own look: wide pictures for *Continue*, covers with their place for the plan, the hours
  * of today, tickets for downloads. It stands still: a shape that moves means loading.
@@ -104,12 +153,18 @@ export default function EmptyShape({ block, className }: { block: HomeBlock; cla
 	// Constants
 	const { type } = block;
 	const ticket = type === "recently_downloaded" || type === "source_latest";
-	const list = block.config.layout === "list" && !ticket;
+	const { layout } = block.config;
 
 	return (
 		<span aria-hidden className={cn("flex gap-2.5 overflow-hidden", className)}>
-			{list ? (
-				<Rows hours={type === "airing_today"} />
+			{layout === "timeline" || (layout === "list" && !ticket) ? (
+				<Rows hours={layout === "timeline"} />
+			) : layout === "compact" ? (
+				<Lines />
+			) : layout === "feature" ? (
+				<Large />
+			) : layout === "ranked" ? (
+				<Places />
 			) : (
 				Array.from({ length: isWide(type) || ticket ? 4 : 9 }, (_, index) => index).map((index) => <Piece key={index} block={block} index={index} />)
 			)}

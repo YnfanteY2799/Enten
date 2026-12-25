@@ -27,7 +27,7 @@ export type HomeBlockType =
 	| "tracker_seasonal"
 	| "tracker_list";
 
-export type HomeLayout = "hero" | "carousel" | "grid" | "list";
+export type HomeLayout = "hero" | "carousel" | "grid" | "list" | "feature" | "compact" | "timeline" | "ranked";
 
 /** The rule of a `custom_filter` section. What is left out does not narrow. */
 export type HomeFilter = {

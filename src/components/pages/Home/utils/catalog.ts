@@ -50,7 +50,7 @@ export const SECTIONS: ReadonlyArray<SectionKind> = [
 	{ type: "hero", group: "library", icon: HouseIcon, mark: "表紙", layout: "hero", limit: 4 },
 	{ type: "continue", group: "library", icon: PlayIcon, mark: "続き", layout: "carousel", limit: 3, perMode: true },
 	{ type: "recently_downloaded", group: "library", icon: DownloadSimpleIcon, mark: "到着", layout: "grid", limit: 6 },
-	{ type: "airing_today", group: "library", icon: CalendarDotsIcon, mark: "本日", layout: "list", limit: 8, perMode: true },
+	{ type: "airing_today", group: "library", icon: CalendarDotsIcon, mark: "本日", layout: "timeline", limit: 8, perMode: true },
 	{ type: "plan_list", group: "library", icon: ListNumbersIcon, mark: "予定", layout: "grid", limit: 6, perMode: true },
 	{ type: "recently_added", group: "library", icon: PlusCircleIcon, mark: "新入", layout: "grid", limit: 6 },
 	{ type: "ready_offline", group: "library", icon: HardDriveIcon, mark: "手元", layout: "grid", limit: 6 },
@@ -69,8 +69,38 @@ export const SECTIONS: ReadonlyArray<SectionKind> = [
 	{ type: "tracker_list", group: "trackers", icon: ListChecksIcon, mark: "一覧", layout: "grid", limit: 6 },
 ];
 
-/** What a section other than Spotlight can look like. */
-export const LAYOUTS: ReadonlyArray<HomeLayout> = ["carousel", "grid", "list"];
+const PLAIN: ReadonlyArray<HomeLayout> = ["carousel", "grid", "list"];
+
+/**
+ * The looks a section has beside the plain three, each where it says something: *feature* where the first one matters most, *compact* where
+ * there can be many, *timeline* where every item has its time, *ranked* where the order is the point.
+ */
+const MORE_LAYOUTS: Partial<Record<HomeBlockType, ReadonlyArray<HomeLayout>>> = {
+	continue: ["feature"],
+	tonight_30: ["feature"],
+	followed_new: ["feature", "timeline"],
+	followed_week: ["feature", "timeline"],
+	recently_added: ["feature", "compact", "timeline"],
+	recently_downloaded: ["feature", "compact", "timeline"],
+	source_latest: ["feature", "compact", "timeline"],
+	because_you: ["feature", "ranked"],
+	by_genre: ["compact"],
+	custom_filter: ["compact"],
+	ready_offline: ["compact"],
+	unread_volumes: ["compact"],
+	plan_list: ["compact", "ranked"],
+	tracker_trending: ["feature", "ranked"],
+	tracker_seasonal: ["feature"],
+	tracker_list: ["compact"],
+};
+
+/** What a section can look like, in the order the builder offers it. */
+export function layoutsFor(type: HomeBlockType): ReadonlyArray<HomeLayout> {
+	if (type === "hero") return ["hero"];
+	// Its list is the timeline.
+	if (type === "airing_today") return ["timeline", "carousel", "grid"];
+	return [...PLAIN, ...(MORE_LAYOUTS[type] ?? [])];
+}
 
 /** How many items a section may hold (docs: 3 to 12). */
 export const LIMIT = { min: 3, max: 12 } as const;

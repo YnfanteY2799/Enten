@@ -1,5 +1,19 @@
-import { EyeIcon, EyeSlashIcon, GridFourIcon, ListIcon, MinusIcon, PlusIcon, SlideshowIcon, TrashIcon, type Icon } from "@phosphor-icons/react";
-import { LAYOUTS, LIMIT } from "../utils/catalog.ts";
+import {
+	ClockIcon,
+	EyeIcon,
+	EyeSlashIcon,
+	GridFourIcon,
+	LayoutIcon,
+	ListIcon,
+	MinusIcon,
+	PlusIcon,
+	RankingIcon,
+	SlideshowIcon,
+	TextColumnsIcon,
+	TrashIcon,
+	type Icon,
+} from "@phosphor-icons/react";
+import { layoutsFor, LIMIT } from "../utils/catalog.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -14,7 +28,16 @@ type PreviewToolsProps = {
 	onRemove: () => void;
 };
 
-const LAYOUT_ICONS: Record<HomeLayout, Icon> = { hero: SlideshowIcon, carousel: SlideshowIcon, grid: GridFourIcon, list: ListIcon };
+const LAYOUT_ICONS: Record<HomeLayout, Icon> = {
+	hero: SlideshowIcon,
+	carousel: SlideshowIcon,
+	grid: GridFourIcon,
+	list: ListIcon,
+	feature: LayoutIcon,
+	compact: TextColumnsIcon,
+	timeline: ClockIcon,
+	ranked: RankingIcon,
+};
 
 const TOOL = cn(
 	FOCUS_RING,
@@ -64,7 +87,7 @@ export default function PreviewTools({ block, name, onChange, onRemove }: Previe
 		>
 			{layout !== "hero" && (
 				<>
-					{LAYOUTS.map((value) => {
+					{layoutsFor(block.type).map((value) => {
 						const LayoutIcon = LAYOUT_ICONS[value];
 						const label = t(`home.layout.${value}`);
 						return (

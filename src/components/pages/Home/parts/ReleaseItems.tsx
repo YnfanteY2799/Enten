@@ -1,11 +1,14 @@
 import useSearchGet from "@/components/pages/Search/utils/useSearchGet.ts";
 import GetConfirmDialog from "@/components/ui/safety/GetConfirmDialog.tsx";
-import ReleaseCard, { type ReleaseGet } from "./ReleaseCard.tsx";
-import { CARDS, ROW_PAPER } from "../utils/looks.ts";
+import { CARDS, COMPACT_PAPER, ROW_PAPER } from "../utils/looks.ts";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { cn } from "@/utils/functions/helpers.ts";
 import { itemKey } from "../utils/words.ts";
-import { useState, type ReactNode } from "react";
+import ReleaseCard from "./ReleaseCard.tsx";
+import ReleaseLine from "./ReleaseLine.tsx";
 import Carousel from "./Carousel.tsx";
+import Timeline from "./Timeline.tsx";
+import Feature from "./Feature.tsx";
 
 import type { HomeBlockItem, HomeLayout } from "@/api/Home/index.ts";
 import type { Mode } from "@/types/common.ts";
@@ -28,42 +31,85 @@ export default function ReleaseItems({ mode, name, layout, items }: ReleaseItems
 	/** The release picked on a card that has several qualities, by the card. Its title, not its place: a refresh may list another before it. */
 	const [picked, setPicked] = useState<Readonly<Record<string, string>>>({});
 
-	// Constants
-	const row = layout === "list";
-
-	const tickets = items.map((listed) => {
+	// Functions
+	/** The release behind a card: the one listed, or the quality picked on it. `key` follows it, so each quality has its own *Get*. */
+	function chosen(listed: HomeBlockItem): Pick<ComponentProps<typeof ReleaseCard>, "mode" | "item" | "get" | "onVersion"> {
 		const card = itemKey(listed);
 		const version = listed.versions?.find((one) => one.release.title === picked[card]);
 		const item = version ? { ...listed, ...version, sizeBytes: version.release.sizeBytes ?? undefined } : listed;
 		const key = itemKey(item);
 		const { release } = item;
-		const action: ReleaseGet | undefined = release && {
-			phase: get.phases[key] ?? "idle",
-			error: get.errors[key] ?? null,
-			note: get.notes[key] ?? null,
-			onGet: () => void get.start(release, key),
+		return {
+			mode,
+			item,
+			get: release && {
+				phase: get.phases[key] ?? "idle",
+				error: get.errors[key] ?? null,
+				note: get.notes[key] ?? null,
+				onGet: () => void get.start(release, key),
+			},
+			onVersion: (title) => setPicked((prev) => ({ ...prev, [card]: title })),
 		};
-		return (
-			<li key={card} className={cn("min-w-0", row && "border-b border-border/50 last:border-b-0", layout === "carousel" && "w-[min(24rem,88%)] shrink-0")}>
-				<ReleaseCard
-					mode={mode}
-					item={item}
-					look={row ? "row" : "card"}
-					get={action}
-					onVersion={(title): void => setPicked((prev) => ({ ...prev, [card]: title }))}
-					className={row ? undefined : "h-full"}
-				/>
-			</li>
-		);
-	});
+	}
+
+	function body(): ReactNode {
+		switch (layout) {
+			case "carousel":
+				return (
+					<Carousel label={name}>
+						{items.map((item) => (
+							<li key={itemKey(item)} className="w-[min(24rem,88%)] min-w-0 shrink-0">
+								<ReleaseCard {...chosen(item)} look="card" />
+							</li>
+						))}
+					</Carousel>
+				);
+			case "list":
+				return (
+					<ul className={cn(ROW_PAPER, "m-0 list-none")}>
+						{items.map((item) => (
+							<li key={itemKey(item)} className="min-w-0 border-b border-border/50 last:border-b-0">
+								<ReleaseCard {...chosen(item)} look="row" />
+							</li>
+						))}
+					</ul>
+				);
+			case "feature":
+				return (
+					<Feature items={items} beside={3}>
+						{(item, place) => <ReleaseCard {...chosen(item)} look={place === "small" ? "card" : place} />}
+					</Feature>
+				);
+			case "compact":
+				return (
+					<ul className={COMPACT_PAPER}>
+						{items.map((item) => (
+							<ReleaseLine key={itemKey(item)} {...chosen(item)} />
+						))}
+					</ul>
+				);
+			case "timeline":
+				return (
+					<Timeline newestFirst items={items}>
+						{(item) => <ReleaseCard {...chosen(item)} look="row" className="mx-0" />}
+					</Timeline>
+				);
+			default:
+				return (
+					<ul className={cn(CARDS.ticket, "m-0 list-none p-0")}>
+						{items.map((item) => (
+							<li key={itemKey(item)} className="min-w-0">
+								<ReleaseCard {...chosen(item)} look="card" />
+							</li>
+						))}
+					</ul>
+				);
+		}
+	}
 
 	return (
 		<>
-			{layout === "carousel" ? (
-				<Carousel label={name}>{tickets}</Carousel>
-			) : (
-				<ul className={cn(row ? ROW_PAPER : cn(CARDS.ticket, "p-0"), "m-0 list-none")}>{tickets}</ul>
-			)}
+			{body()}
 			<GetConfirmDialog
 				open={get.pending !== null}
 				title={get.pending?.torrent.name ?? ""}

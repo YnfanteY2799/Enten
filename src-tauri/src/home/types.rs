@@ -95,7 +95,8 @@ impl HomeBlockType {
         match self {
             Self::Hero => HomeLayout::Hero,
             Self::Continue | Self::Tonight30 | Self::UnreadVolumes => HomeLayout::Carousel,
-            Self::AiringToday | Self::AlmostDone | Self::FinaleSoon => HomeLayout::List,
+            Self::AlmostDone | Self::FinaleSoon => HomeLayout::List,
+            Self::AiringToday => HomeLayout::Timeline,
             _ => HomeLayout::Grid,
         }
     }
@@ -118,6 +119,14 @@ pub enum HomeLayout {
     Carousel,
     Grid,
     List,
+    /// One large, a few small beside it.
+    Feature,
+    /// Lines of text in two columns.
+    Compact,
+    /// Down the hours, a heading for each day.
+    Timeline,
+    /// By place, with large numerals.
+    Ranked,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

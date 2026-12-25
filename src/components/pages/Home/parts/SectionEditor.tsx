@@ -1,6 +1,6 @@
 import { EyeIcon, EyeSlashIcon } from "@phosphor-icons/react";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
-import { LAYOUTS, LIMIT, sectionKey, sectionKind } from "../utils/catalog.ts";
+import { layoutsFor, LIMIT, sectionKey, sectionKind } from "../utils/catalog.ts";
 import { FIELD_CLASS, FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { sectionTitle } from "../utils/words.ts";
@@ -8,7 +8,7 @@ import { cn } from "@/utils/functions/helpers.ts";
 import { useId, useState, type ReactNode } from "react";
 import Select from "@/components/ui/Select.tsx";
 
-import type { HomeBlock, HomeBlockConfig, HomeBuilder, HomeFilter, HomeLayout } from "@/api/Home/index.ts";
+import type { HomeBlock, HomeBlockConfig, HomeBuilder, HomeFilter } from "@/api/Home/index.ts";
 import type { Source } from "@/api/Sources/index.ts";
 
 type SectionEditorProps = {
@@ -22,7 +22,6 @@ type SectionEditorProps = {
 };
 
 const AMOUNTS: ReadonlyArray<number> = Array.from({ length: LIMIT.max - LIMIT.min + 1 }, (_, index) => index + LIMIT.min);
-const HERO_ONLY: ReadonlyArray<HomeLayout> = ["hero"];
 const STATUSES = ["any", "active", "planned", "completed"] as const satisfies ReadonlyArray<HomeFilter["status"]>;
 const SORTS = ["recent", "title", "year", "progress"] as const satisfies ReadonlyArray<HomeFilter["sort"]>;
 
@@ -204,7 +203,7 @@ export default function SectionEditor({ block, about, total, sources, builder, o
 							value={config.layout}
 							disabled={type === "hero"}
 							ariaLabel={t("home.config.layout")}
-							options={(type === "hero" ? HERO_ONLY : LAYOUTS).map((value) => ({ value, label: t(`home.layout.${value}`) }))}
+							options={layoutsFor(type).map((value) => ({ value, label: t(`home.layout.${value}`) }))}
 							onChange={(layout): void => onChange({ layout })}
 						/>
 					)}
