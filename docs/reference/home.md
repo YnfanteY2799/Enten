@@ -63,7 +63,7 @@ interface HomeBlockConfig {
 4. Results that come from the network are written to `home_cache` with `expires_at = now + TTL`.
 5. If the network fails or the app is offline, return the cached payload with `stale: true` when one exists; otherwise the block's empty/error state.
 
-Default TTLs: library live or 30 s; `followed_new` / `airing_today` 15 min; `source_latest` 15 min; tracker 30 min. A pull-to-refresh or `refresh: true` bypasses a non-expired cache.
+Default TTLs: library, `followed_new` and `airing_today` are read live (all local); `source_latest` 15 min; tracker 30 min. A pull-to-refresh or `refresh: true` bypasses a non-expired cache.
 
 ## Default layouts (first run)
 
@@ -83,9 +83,9 @@ The RC-03.1 prototype may show a source block already, because the mock profile 
 
 - Entry: "Customize" on Home (and ⌘/Ctrl+, is Settings — do not steal it). Deep link `#/home?edit=1`.
 - Reorder with LISS `Sortable` / `@dnd-kit` (already in LISS). Drag handle on each block.
-- Remove, configure (right sheet: title, layout, limit, source picker, list kind), "Add a block" (right sheet, grouped: library / following / sources / trackers).
-- `hero` can only exist once; the Add sheet marks it "Already on Home".
-- Tracker types in the Add sheet are visible in MVP but labelled "Needs Sync" and, if no account is connected, the block renders the connect empty state. Filling them is Polished (M11+ / M14).
+- Hide, remove (with Undo), settings and "Add a section". The last two open the section builder (below); there are no side sheets.
+- `hero` can only exist once. In the gallery, a section already on Home is ticked, and pressing it again takes it off.
+- Tracker types in the gallery are visible in MVP but labelled "Needs Sync" and, if no account is connected, the block renders the connect empty state. Filling them is Polished (M11+ / M14).
 - Reset, Done. Changes persist immediately via `home_save_layout` (no separate Save for reorder/remove).
 - Anime and manga layouts never mix.
 
@@ -95,7 +95,7 @@ Every block has all three. Empty copy is specific ("Pick a source", "Nothing in 
 
 ## IPC
 
-See `ipc.md`. Commands: `home_list_blocks`, `home_save_layout`, `home_reset_layout`, `home_block_data`. No events required in MVP; a later `enten:home-block-updated` is optional if a follow rule wants to refresh a block.
+See `ipc.md`. Commands: `home_list_blocks`, `home_save_layout`, `home_reset_layout`, `home_block_data`, `home_builder`. No events required in MVP; a later `enten:home-block-updated` is optional if a follow rule wants to refresh a block.
 
 ## Section builder (F68 · MVP · docs v1.1)
 
@@ -104,7 +104,7 @@ A full-page editor at `#/Home/Sections` (button *Sections* on Home, next to *Cus
 - **List**, top to bottom: name (falls back to the locale default), type, layout, item count. Per row: show/hide, move up/down, remove. Hidden blocks keep their config and are skipped when Home renders.
 - **Editor** for the selected block: name, layout, items (3–12), and per-type options (genre chips, *based on* series, source, tracker list, or the custom filter rule with a live match count). A **live preview** renders the real block.
 - **Add a section** gallery grouped as Your library / Smart sections / Following / Sources / Trackers. Tracker types show *Needs Sync* until a tracker is connected.
-- **Presets:** Default, Binge (continue, almost finished, airing today, plan), Collector (spotlight, recently added, by genre, custom “Finished, newest first”), Minimal (continue + plan as lists). Applying a preset replaces this mode's layout (undo via Reset).
+- **Presets:** Default, Binge (continue, almost finished, airing today, plan), Collector (spotlight, recently added, by genre, custom “Finished, newest first”), Tonight (continue, tonight's 30 minutes, finale soon, new this week), Offline (continue as a list, ready offline, unread volumes), Minimal (continue + plan as lists). Applying a preset replaces this mode's layout, with Undo.
 - Per mode, always. Saved on change. Product persistence: `home_blocks` (type CHECK widened, see `schema-v5-sources-draft.sql`).
 
 ## Prototype vs product
