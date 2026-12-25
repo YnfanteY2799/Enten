@@ -23,15 +23,14 @@ pub async fn export_list(db: &Db) -> Result<ExportedSources, IpcError> {
     let saved = persist::prefs_rows(db).await?;
     let mut out_sources = Vec::with_capacity(sources.len());
     for (source, manifest) in sources {
-        let prefs = persist::row_to_prefs(saved.get(&source.id), &source);
-        let lang = manifest.lang.clone();
+        let prefs = persist::row_to_prefs(saved.get(&source.id), &source, &manifest);
         let url = feed_url(&source.settings, manifest);
         out_sources.push(ExportedSource {
             id: source.id,
             name: source.name,
             mode: source.mode.as_str().into(),
             type_: source.type_.as_str().into(),
-            lang,
+            lang: source.lang,
             url,
             repo: source.repo_url,
             version: source.version,
@@ -45,7 +44,7 @@ pub async fn export_list(db: &Db) -> Result<ExportedSources, IpcError> {
                 groups: prefs.groups,
                 rate: prefs.rate_rps,
             },
-            categories: Vec::new(),
+            categories: prefs.categories,
             trusted_only: prefs.trusted_only,
             min_seeders: prefs.min_seeders,
         });
@@ -297,5 +296,7 @@ fn prefs_from_exported(source: &ExportedSource) -> SourcePrefs {
         rate_rps: source.prefs.rate,
         trusted_only: source.trusted_only,
         min_seeders: source.min_seeders,
+        categories: source.categories.clone(),
+        category_choices: Vec::new(),
     }
 }

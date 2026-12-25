@@ -1,4 +1,6 @@
-//! What one source is asked for a search: the query and the category.
+//! What one source is asked for a search: the query and the categories.
+
+use serde_json::Value;
 
 use super::manifest::Manifest;
 use super::types::SearchFilters;
@@ -6,8 +8,9 @@ use crate::settings::Mode;
 
 const SPANISH: &str = "(spanish|español|espanol|castellano|latino|latam|esp|spa)";
 
-/// The query and category to send. The category is the source's default for `mode` (a manifest
-/// can mark one default per mode).
+/// The query and categories to send. The categories are the ones picked on the source's sheet
+/// (`settings.categories`) that fit `mode`; with none picked, the source's default for `mode` (a
+/// manifest can mark one default per mode).
 ///
 /// Nyaa reads `(a|b)` as "a or b", so a language filter there also widens the query: the newest
 /// 75 releases of a show rarely hold its dubs. Spanish subtitles sit in *Non-English-translated*,
@@ -20,8 +23,9 @@ pub fn plan(
     mode: Mode,
     query: &str,
     filters: &SearchFilters,
-) -> (String, Option<String>) {
-    let category = default_category(manifest, mode);
+    settings: &Value,
+) -> (String, Vec<String>) {
+    let category = categories(manifest, mode, settings);
     let host = host(&manifest.endpoints.base);
     let nyaa = host == "nyaa.si" || host.ends_with(".nyaa.si");
     if !nyaa || !filters.wants_language() || query.trim().is_empty() {
@@ -48,7 +52,7 @@ pub fn plan(
 
     let spanish_or_multi = |v: Option<&str>| v.is_some_and(|c| c.starts_with("es") || c == "multi");
     let category = if host == "nyaa.si" && (spanish_or_multi(audio) || spanish_or_multi(subs)) {
-        Some(if mode == Mode::Manga { "3_0" } else { "1_0" }.to_owned())
+        vec![if mode == Mode::Manga { "3_0" } else { "1_0" }.to_owned()]
     } else {
         category
     };
@@ -61,8 +65,19 @@ pub fn plan(
     (widened, category)
 }
 
-fn default_category(manifest: &Manifest, mode: Mode) -> Option<String> {
+fn categories(manifest: &Manifest, mode: Mode, settings: &Value) -> Vec<String> {
     let fits = |c: &&super::manifest::Category| c.mode.is_none_or(|m| m.matches(mode));
+    let wanted = settings.get("categories").and_then(Value::as_array);
+    let picked: Vec<String> = manifest
+        .categories
+        .iter()
+        .filter(fits)
+        .filter(|c| wanted.is_some_and(|w| w.iter().any(|v| v.as_str() == Some(c.id.as_str()))))
+        .map(|c| c.id.clone())
+        .collect();
+    if !picked.is_empty() {
+        return picked;
+    }
     manifest
         .categories
         .iter()
@@ -70,6 +85,8 @@ fn default_category(manifest: &Manifest, mode: Mode) -> Option<String> {
         .find(|c| c.default)
         .or_else(|| manifest.categories.iter().find(fits))
         .map(|c| c.id.clone())
+        .into_iter()
+        .collect()
 }
 
 fn host(base: &str) -> String {
@@ -104,12 +121,24 @@ mod tests {
     fn default_category_follows_the_mode() {
         let m = nyaa();
         assert_eq!(
-            plan(&m, Mode::Anime, "frieren", &SearchFilters::default()),
-            ("frieren".into(), Some("1_2".into()))
+            plan(
+                &m,
+                Mode::Anime,
+                "frieren",
+                &SearchFilters::default(),
+                &Value::Null
+            ),
+            ("frieren".into(), vec!["1_2".to_string()])
         );
         assert_eq!(
-            plan(&m, Mode::Manga, "frieren", &SearchFilters::default()),
-            ("frieren".into(), Some("3_1".into()))
+            plan(
+                &m,
+                Mode::Manga,
+                "frieren",
+                &SearchFilters::default(),
+                &Value::Null
+            ),
+            ("frieren".into(), vec!["3_1".to_string()])
         );
     }
 
@@ -120,32 +149,82 @@ mod tests {
             Mode::Anime,
             " frieren ",
             &filters(Some("es-419"), None),
+            &Value::Null,
         );
         assert_eq!(q, format!("frieren {SPANISH}"));
-        assert_eq!(cat.as_deref(), Some("1_0"));
+        assert_eq!(cat, ["1_0"]);
         let (q, cat) = plan(
             &nyaa(),
             Mode::Anime,
             "frieren",
             &filters(Some("es"), Some("es")),
+            &Value::Null,
         );
         // The same Spanish words for both: one group.
         assert_eq!(q, format!("frieren {SPANISH}"));
-        assert_eq!(cat.as_deref(), Some("1_0"));
+        assert_eq!(cat, ["1_0"]);
     }
 
     #[test]
     fn english_and_japanese_keep_the_category() {
-        let (q, cat) = plan(&nyaa(), Mode::Anime, "frieren", &filters(Some("en"), None));
+        let (q, cat) = plan(
+            &nyaa(),
+            Mode::Anime,
+            "frieren",
+            &filters(Some("en"), None),
+            &Value::Null,
+        );
         assert!(q.starts_with("frieren (english|"));
-        assert_eq!(cat.as_deref(), Some("1_2"));
+        assert_eq!(cat, ["1_2"]);
         let (q, _) = plan(
             &nyaa(),
             Mode::Anime,
             "frieren",
             &filters(Some("ja"), Some("en")),
+            &Value::Null,
         );
         assert_eq!(q, "frieren");
+    }
+
+    #[test]
+    fn picked_categories_replace_the_default_for_their_mode_only() {
+        let m = nyaa();
+        let picked = serde_json::json!({ "categories": ["1_3", "1_4", "3_1", "nope"] });
+        assert_eq!(
+            plan(
+                &m,
+                Mode::Anime,
+                "frieren",
+                &SearchFilters::default(),
+                &picked
+            )
+            .1,
+            ["1_3", "1_4"]
+        );
+        assert_eq!(
+            plan(
+                &m,
+                Mode::Manga,
+                "frieren",
+                &SearchFilters::default(),
+                &picked
+            )
+            .1,
+            ["3_1"]
+        );
+        // A pick that no longer fits leaves the default.
+        let stale = serde_json::json!({ "categories": ["gone"] });
+        assert_eq!(
+            plan(
+                &m,
+                Mode::Anime,
+                "frieren",
+                &SearchFilters::default(),
+                &stale
+            )
+            .1,
+            ["1_2"]
+        );
     }
 
     #[test]
@@ -153,7 +232,14 @@ mod tests {
         let mut m = nyaa();
         m.endpoints.base = "https://tracker.example".into();
         assert_eq!(
-            plan(&m, Mode::Anime, "frieren", &filters(Some("es"), None)).0,
+            plan(
+                &m,
+                Mode::Anime,
+                "frieren",
+                &filters(Some("es"), None),
+                &Value::Null
+            )
+            .0,
             "frieren"
         );
     }

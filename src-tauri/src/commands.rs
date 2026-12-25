@@ -27,7 +27,7 @@ use crate::settings::{
 use crate::sources::{
     Asks, AvailablePlugin, ExportedSources, ImportApplyResult, ImportRead, Repo, RepoPreview,
     SearchFilters, SearchHandle, Source, SourceCheckResult, SourceEngine, SourceHealthSnapshot,
-    SourcePrefs, TestResult, TrySearchResult,
+    SourcePermissions, SourcePrefs, TestResult, TrySearchResult,
 };
 
 #[tauri::command]
@@ -622,6 +622,18 @@ pub async fn sources_get_prefs(
 ) -> Result<SourcePrefs, IpcError> {
     lock.require_unlocked()?;
     engine.get_prefs(&db, &id).await
+}
+
+/// *What it may do* on the source sheet (F86).
+#[tauri::command]
+pub async fn sources_permissions(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
+    id: String,
+) -> Result<SourcePermissions, IpcError> {
+    lock.require_unlocked()?;
+    engine.permissions(&db, &id).await
 }
 
 #[tauri::command]

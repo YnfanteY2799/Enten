@@ -20,8 +20,8 @@ pub use titles::{MoveTitlesResult, TitleMatch};
 pub use types::{
     AvailablePlugin, ExportedSources, Health, ImportApplyResult, ImportRead, PendingUpdate, Repo,
     RepoPreview, SearchFilters, SearchHandle, SearchHit, SearchUse, Source, SourceCheckResult,
-    SourceHealthSnapshot, SourceMode, SourcePrefs, SourceType, TestResult, TrySearchItem,
-    TrySearchResult, UpdateAllResult,
+    SourceHealthSnapshot, SourceMode, SourcePermissions, SourcePrefs, SourceType, TestResult,
+    TrySearchItem, TrySearchResult, UpdateAllResult,
 };
 
 use std::collections::{HashMap, VecDeque};
@@ -317,7 +317,7 @@ impl SourceEngine {
                     .await
                     .map(|_| ())
             } else {
-                adapters::latest(&self.http, &manifest, &settings, None)
+                adapters::latest(&self.http, &manifest, &settings, &[])
                     .await
                     .map(|_| ())
             }
@@ -470,6 +470,11 @@ impl SourceEngine {
         persist::get_prefs(db, id).await
     }
 
+    /// *What it may do* (F86): tier, hosts and signer of one source.
+    pub async fn permissions(&self, db: &Db, id: &str) -> Result<SourcePermissions, IpcError> {
+        persist::permissions(db, id).await
+    }
+
     pub async fn set_prefs(
         &self,
         db: &Db,
@@ -499,7 +504,10 @@ impl SourceEngine {
             _ => Mode::Anime,
         };
         let timeout = Duration::from_secs(u64::from(timeout_sec));
-        let search = adapters::search(&self.http, &manifest, &settings, q, None);
+        // The categories Search would ask, so the sheet's try matches it.
+        let (_, categories) =
+            request::plan(&manifest, mode, q, &SearchFilters::default(), &settings);
+        let search = adapters::search(&self.http, &manifest, &settings, q, &categories);
         let result = match tokio::time::timeout(timeout, search).await {
             Ok(inner) => inner,
             Err(_) => {
@@ -668,7 +676,7 @@ impl SourceEngine {
                 note = Some(format!("categories: {}", caps.categories.join(", ")));
             }
         }
-        let items = adapters::latest(&self.http, manifest, settings, None).await?;
+        let items = adapters::latest(&self.http, manifest, settings, &[]).await?;
         Ok(TestResult {
             ok: true,
             item_count: items.len() as u32,
@@ -1124,7 +1132,7 @@ impl SourceEngine {
                     .filter(|t| !t.trim().is_empty())
                     .take(2)
                 {
-                    let search = adapters::search(&http, &manifest, &settings, term.trim(), None);
+                    let search = adapters::search(&http, &manifest, &settings, term.trim(), &[]);
                     if let Ok(Ok(hits)) = tokio::time::timeout(timeout, search).await
                         && !hits.is_empty()
                     {
@@ -1280,7 +1288,7 @@ async fn searchable(
         if !source.enabled || !types::source_visible(&source, hide18) {
             continue;
         }
-        let prefs = persist::row_to_prefs(saved.get(&source.id), &source);
+        let prefs = persist::row_to_prefs(saved.get(&source.id), &source, &manifest);
         if purpose.accepts(&prefs.use_for) {
             out.push(Searchable {
                 source,
@@ -1362,10 +1370,11 @@ impl SourceAsk {
                             SEARCH_SOURCE_DEFAULT_MS
                         })
                     });
-                    let (query, category) = request::plan(&manifest, mode, &query, &filters);
+                    let (query, categories) =
+                        request::plan(&manifest, mode, &query, &filters, &settings);
                     match tokio::time::timeout(
                         timeout,
-                        adapters::search(&http, &manifest, &settings, &query, category.as_deref()),
+                        adapters::search(&http, &manifest, &settings, &query, &categories),
                     )
                     .await
                     {

@@ -159,6 +159,9 @@ pub struct Source {
     pub health: Health,
     pub settings: serde_json::Value,
     pub unsigned: bool,
+    /// The manifest's `lang`: a BCP 47 tag such as `en` or `es-419`, or `multi`.
+    #[serde(default)]
+    pub lang: String,
     /// *Always ask* (`source_prefs.pin`, F84): asked in order even after an earlier source found the title.
     #[serde(default)]
     pub pinned: bool,
@@ -258,6 +261,38 @@ pub struct SourcePrefs {
     pub rate_rps: Option<u32>,
     pub trusted_only: bool,
     pub min_seeders: u32,
+    /// Category ids Search asks (`settings_json.categories`); empty leaves the manifest's choice.
+    #[serde(default)]
+    pub categories: Vec<String>,
+    /// The manifest's categories for this source's mode, to pick from. Read only: ignored on save.
+    #[serde(default, skip_deserializing)]
+    pub category_choices: Vec<CategoryChoice>,
+}
+
+/// One of a manifest's categories, as the sheet offers it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CategoryChoice {
+    pub id: String,
+    pub label: String,
+    /// `anime` | `manga`; `None` fits either.
+    pub mode: Option<String>,
+    /// What Search asks while nothing is picked.
+    pub default: bool,
+}
+
+/// *What it may do* on the sheet (F86, `sources_permissions`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SourcePermissions {
+    /// 1: a built-in reader (RSS, JSON, HTML, Torznab); 2: a WASM extension in the sandbox.
+    pub tier: u8,
+    /// Every host it may contact; requests elsewhere are refused.
+    pub hosts: Vec<String>,
+    /// Key fingerprint (`xxxx xxxx xxxx xxxx`) of its repository or of its pinned author.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signer: Option<String>,
+    pub unsigned: bool,
 }
 
 impl Default for SourcePrefs {
@@ -272,6 +307,8 @@ impl Default for SourcePrefs {
             rate_rps: None,
             trusted_only: false,
             min_seeders: 0,
+            categories: Vec::new(),
+            category_choices: Vec::new(),
         }
     }
 }

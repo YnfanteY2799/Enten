@@ -84,6 +84,7 @@ pub fn run() {
             commands::sources_check,
             commands::sources_health,
             commands::sources_get_prefs,
+            commands::sources_permissions,
             commands::sources_set_prefs,
             commands::sources_try_search,
             commands::sources_available,

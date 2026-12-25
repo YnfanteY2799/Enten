@@ -32,9 +32,9 @@ pub async fn search(
     manifest: &Manifest,
     settings: &Value,
     query: &str,
-    category: Option<&str>,
+    categories: &[String],
 ) -> Result<Vec<RawRelease>, IpcError> {
-    let url = build_url(manifest, settings, "search", query, category, 1)?;
+    let url = build_url(manifest, settings, "search", query, categories, 1)?;
     let body = fetch(http, manifest, &url).await?;
     parse_body(manifest, &body, &url)
 }
@@ -43,14 +43,14 @@ pub async fn latest(
     http: &SourceHttp,
     manifest: &Manifest,
     settings: &Value,
-    category: Option<&str>,
+    categories: &[String],
 ) -> Result<Vec<RawRelease>, IpcError> {
     let endpoint = if manifest.endpoints.rss.is_some() {
         "rss"
     } else {
         "search"
     };
-    let url = build_url(manifest, settings, endpoint, "", category, 1)?;
+    let url = build_url(manifest, settings, endpoint, "", categories, 1)?;
     let body = fetch(http, manifest, &url).await?;
     parse_body(manifest, &body, &url)
 }
@@ -70,10 +70,10 @@ pub async fn fetch_caps(
     if manifest.type_ != SourceType::Torznab {
         return Ok(CapsInfo::default());
     }
-    let url = match build_url(manifest, settings, "caps", "", None, 1) {
+    let url = match build_url(manifest, settings, "caps", "", &[], 1) {
         Ok(u) => u,
         Err(_) => {
-            let search = build_url(manifest, settings, "search", "x", None, 1)?;
+            let search = build_url(manifest, settings, "search", "x", &[], 1)?;
             search_url_to_caps(&search)?
         }
     };
@@ -180,7 +180,7 @@ fn build_url(
     settings: &Value,
     kind: &str,
     query: &str,
-    category: Option<&str>,
+    categories: &[String],
     page: u32,
 ) -> Result<String, IpcError> {
     let template = match kind {
@@ -199,23 +199,26 @@ fn build_url(
     }
     .ok_or_else(|| IpcError::new("manifest_invalid", format!("no `{kind}` endpoint")))?;
 
-    let cat = category
-        .map(str::to_string)
-        .or_else(|| {
-            manifest
-                .categories
-                .iter()
-                .find(|c| c.default)
-                .map(|c| c.id.clone())
-        })
-        .or_else(|| manifest.categories.first().map(|c| c.id.clone()))
-        .unwrap_or_default();
+    // `{category}` takes one id, `{categories}` (Torznab) all of them, comma-separated.
+    let fallback = manifest
+        .categories
+        .iter()
+        .find(|c| c.default)
+        .or_else(|| manifest.categories.first())
+        .map(|c| c.id.clone());
+    let cats: Vec<String> = if categories.is_empty() {
+        fallback.into_iter().collect()
+    } else {
+        categories.to_vec()
+    };
+    let cat = cats.first().cloned().unwrap_or_default();
+    let all = cats.join(",");
 
     let mut out = template
         .replace("{base}", &manifest.endpoints.base)
         .replace("{query}", &urlencoding(query))
         .replace("{category}", &urlencoding(&cat))
-        .replace("{categories}", &urlencoding(&cat))
+        .replace("{categories}", &urlencoding(&all))
         .replace("{page}", &page.to_string())
         .replace("{offset}", "0")
         .replace("{limit}", "100");

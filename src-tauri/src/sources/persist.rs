@@ -5,7 +5,9 @@ use sqlx::{Row, SqliteConnection};
 
 use super::health;
 use super::manifest::{Manifest, parse_manifest};
-use super::types::{Health, Repo, Source, SourceMode, SourcePrefs, SourceType};
+use super::types::{
+    CategoryChoice, Health, Repo, Source, SourceMode, SourcePermissions, SourcePrefs, SourceType,
+};
 use crate::clock::now_secs;
 use crate::db::{Db, Priority, flag};
 use crate::error::IpcError;
@@ -384,12 +386,12 @@ pub async fn update_settings(
 
 pub async fn get_prefs(db: &Db, id: &str) -> Result<SourcePrefs, IpcError> {
     // Ensure the source exists (and is not soft-deleted).
-    let source = get_source(db, id).await?;
+    let (source, manifest) = load(db, id).await?;
     let row = sqlx::query(select_prefs!("WHERE source_id = ?1"))
         .bind(id)
         .fetch_optional(&db.reader)
         .await?;
-    Ok(row_to_prefs(row.as_ref(), &source))
+    Ok(row_to_prefs(row.as_ref(), &source, &manifest))
 }
 
 /// Every saved `source_prefs` row by source id, for [`row_to_prefs`].
@@ -401,7 +403,7 @@ pub async fn prefs_rows(db: &Db) -> Result<HashMap<String, SqliteRow>, IpcError>
 }
 
 /// What a source's sheet shows. A source nobody opened the sheet of has no row.
-pub fn row_to_prefs(row: Option<&SqliteRow>, source: &Source) -> SourcePrefs {
+pub fn row_to_prefs(row: Option<&SqliteRow>, source: &Source, manifest: &Manifest) -> SourcePrefs {
     let mut prefs = SourcePrefs::default();
     if let Some(r) = row {
         prefs.pin = r.get::<i64, _>("pin") != 0;
@@ -423,6 +425,8 @@ pub fn row_to_prefs(row: Option<&SqliteRow>, source: &Source) -> SourcePrefs {
     prefs.min_seeders = setting("minSeeders", "min_seeders")
         .and_then(|v| v.as_u64())
         .unwrap_or(0) as u32;
+    prefs.category_choices = category_choices(manifest, source.mode);
+    prefs.categories = picked_categories(manifest, source.mode, &source.settings);
     // allow18 in settings stays the live filter; prefer the prefs row when present.
     if !prefs.allow_nsfw {
         prefs.allow_nsfw = source
@@ -434,8 +438,97 @@ pub fn row_to_prefs(row: Option<&SqliteRow>, source: &Source) -> SourcePrefs {
     prefs
 }
 
+/// *What it may do* (F86): how it runs, the hosts it may reach, and whose key stands behind it.
+pub async fn permissions(db: &Db, id: &str) -> Result<SourcePermissions, IpcError> {
+    let (source, manifest) = load(db, id).await?;
+    let signer = match source.repo_url.as_deref() {
+        Some(url) => {
+            let row = sqlx::query("SELECT signed, public_key FROM repos WHERE url = ?1")
+                .bind(url)
+                .fetch_optional(&db.reader)
+                .await?;
+            row.filter(|r| r.get::<i64, _>("signed") != 0)
+                .and_then(|r| r.try_get::<Option<String>, _>("public_key").ok().flatten())
+                .and_then(|key| super::repo::fingerprint_hex16(&key))
+        }
+        // The pin is the whole key in hex; show its first 16 digits like a repository's.
+        None => signer_pin(db, id).await?.flatten().and_then(|hex| {
+            let hex = hex.get(..16)?;
+            Some(super::repo::group_hex16(hex))
+        }),
+    };
+    Ok(SourcePermissions {
+        tier: if source.type_ == SourceType::Wasm {
+            2
+        } else {
+            1
+        },
+        hosts: manifest.allow_hosts(),
+        signer,
+        unsigned: source.unsigned,
+    })
+}
+
+/// The manifest's categories that fit a source of `mode` (a `both` source sees them all).
+fn category_choices(manifest: &Manifest, mode: SourceMode) -> Vec<CategoryChoice> {
+    manifest
+        .categories
+        .iter()
+        .filter(|c| match (mode, c.mode) {
+            (SourceMode::Both, _) | (_, None) => true,
+            (mode, Some(m)) => m == mode,
+        })
+        .map(|c| CategoryChoice {
+            id: c.id.clone(),
+            label: c.label.clone(),
+            mode: c.mode.map(|m| m.as_str().to_string()),
+            default: c.default,
+        })
+        .collect()
+}
+
+/// Ids of the manifest's categories named in `wanted`, by id or by label (a shared list may carry
+/// either), in the manifest's order, each once. Anything else is dropped.
+pub(super) fn known_categories(manifest: &Manifest, wanted: &[String]) -> Vec<String> {
+    manifest
+        .categories
+        .iter()
+        .filter(|c| {
+            wanted
+                .iter()
+                .any(|w| *w == c.id || w.eq_ignore_ascii_case(&c.label))
+        })
+        .map(|c| c.id.clone())
+        .collect()
+}
+
+/// The source's picked categories that it can still ask (`settings_json.categories`).
+pub(super) fn picked_categories(
+    manifest: &Manifest,
+    mode: SourceMode,
+    settings: &serde_json::Value,
+) -> Vec<String> {
+    let wanted: Vec<String> = settings
+        .get("categories")
+        .and_then(|v| v.as_array())
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    let fits: Vec<String> = category_choices(manifest, mode)
+        .into_iter()
+        .map(|c| c.id)
+        .collect();
+    known_categories(manifest, &wanted)
+        .into_iter()
+        .filter(|id| fits.contains(id))
+        .collect()
+}
+
 pub async fn set_prefs(db: &Db, id: &str, prefs: SourcePrefs) -> Result<SourcePrefs, IpcError> {
-    let source = get_source(db, id).await?;
+    let (source, manifest) = load(db, id).await?;
     let use_for = match prefs.use_for.as_str() {
         known @ ("search" | "auto" | "both") => known,
         _ => "both",
@@ -469,9 +562,11 @@ pub async fn set_prefs(db: &Db, id: &str, prefs: SourcePrefs) -> Result<SourcePr
     // Keep F33 visibility in sync with the sheet switch. None of these keys is a secret.
     let mut settings = source.settings;
     if let Some(obj) = settings.as_object_mut() {
+        let picks = known_categories(&manifest, &prefs.categories);
         obj.insert("allow18".into(), prefs.allow_nsfw.into());
         obj.insert("trustedOnly".into(), prefs.trusted_only.into());
         obj.insert("minSeeders".into(), prefs.min_seeders.into());
+        obj.insert("categories".into(), picks.into());
     }
     write_settings_json(db, id, &settings).await?;
 
@@ -667,6 +762,7 @@ async fn row_to_source(
         health,
         settings,
         unsigned: flag(r, "unsigned_flag").unwrap_or(false),
+        lang: manifest.lang.clone(),
         pinned: flag(r, "pin_flag").unwrap_or(false),
         nsfw: manifest.is_adult(),
         title_count: r.try_get::<i64, _>("title_count").unwrap_or(0) as u32,
