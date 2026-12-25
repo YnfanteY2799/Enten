@@ -11,17 +11,28 @@ export type SourcesTestResult = {
 	capabilities?: Array<string>;
 };
 
-/** One `sources_check` / `enten:source-health` row (F83). */
-export type SourceCheckResult = { id: string; ok: boolean; error?: string | null; latencyMs?: number | null };
+/** Why a check got no answer, as `sources/fail.rs` sorts the raw error: the page puts it in plain words. */
+export type FailReason = {
+	kind: "timeout" | "http" | "badFeed" | "badJson" | "noHost" | "unreachable" | "tls" | "blockedHost" | "tooLarge" | "brokenSource" | "needsLater" | "other";
+	/** The HTTP status, for `http`. */
+	status?: number;
+	/** How long it waited, for `timeout`. */
+	seconds?: number;
+};
+
+/** One `sources_check` / `enten:source-health` row (F83). `error` is the raw text, `reason` its kind. */
+export type SourceCheckResult = { id: string; ok: boolean; error?: string | null; reason?: FailReason | null; latencyMs?: number | null };
 
 /** One stored check: Unix seconds, whether it answered, how fast, and why not. */
-export type HealthCheck = { at: number; ok: boolean; latencyMs?: number | null; error?: string | null };
+export type HealthCheck = { at: number; ok: boolean; latencyMs?: number | null; error?: string | null; reason?: FailReason | null };
 
 /** Spark payload from `sources_health`: up to 24 heights (0 = no answer), newest last. */
 export type SourceHealthSnapshot = {
 	id: string;
 	history: Array<number>;
+	/** The raw text of the newest check's failure: the sheet shows it under *Details*. */
 	lastError?: string | null;
+	lastReason?: FailReason | null;
 	checkedAt: number;
 	checkCount?: number;
 	answeredPct?: number;

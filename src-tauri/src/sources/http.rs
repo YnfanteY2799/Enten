@@ -381,8 +381,19 @@ fn build_client(proxy_url: Option<&str>) -> Result<Client, IpcError> {
         .map_err(|e| IpcError::new("http", e.to_string()))
 }
 
+/// The error and every cause under it ("error sending request for url (…): … dns error: No such host is known"):
+/// reqwest's own text stops at the first, which says nothing of why. Shown whole under the sheet's *Details*.
 fn redact_reqwest(err: reqwest::Error) -> String {
     let mut msg = err.to_string();
+    let mut cause = std::error::Error::source(&err);
+    while let Some(inner) = cause {
+        let text = inner.to_string();
+        if !msg.ends_with(&text) {
+            msg.push_str(": ");
+            msg.push_str(&text);
+        }
+        cause = inner.source();
+    }
     if let Some(url) = err.url() {
         let raw = url.as_str();
         msg = msg.replace(raw, &redact_url(raw));

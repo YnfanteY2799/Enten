@@ -1,5 +1,6 @@
 mod adapters;
 mod aggregate;
+mod fail;
 mod health;
 mod http;
 pub mod manifest;
@@ -333,6 +334,7 @@ impl SourceEngine {
             id: source_id.to_string(),
             ok,
             latency_ms: Some(ms),
+            reason: error.as_deref().map(fail::reason),
             error,
         };
         if let Some(app) = app {
@@ -374,6 +376,7 @@ impl SourceEngine {
                         id,
                         ok: false,
                         latency_ms: None,
+                        reason: Some(fail::reason(&e.message)),
                         error: Some(e.message),
                     };
                     if let Some(app) = &app {

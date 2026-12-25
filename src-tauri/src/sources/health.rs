@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use sqlx::{Row, sqlite::SqliteRow};
 
+use super::fail;
 use super::types::{Health, HealthCheck, SourceHealthSnapshot};
 use crate::clock::now_secs;
 use crate::db::{Db, Priority, flag};
@@ -96,13 +97,15 @@ async fn checks_by_source(
 }
 
 fn row_to_check(row: &SqliteRow) -> Result<HealthCheck, IpcError> {
+    let error: Option<String> = row.try_get("error")?;
     Ok(HealthCheck {
+        reason: error.as_deref().map(fail::reason),
         at: row.try_get("at")?,
         ok: flag(row, "ok")?,
         latency_ms: row
             .try_get::<Option<i64>, _>("latency_ms")?
             .map(|n| n as u32),
-        error: row.try_get("error")?,
+        error,
     })
 }
 
@@ -181,6 +184,7 @@ fn snapshot(id: String, mut checks: Vec<HealthCheck>) -> SourceHealthSnapshot {
 
     checks.reverse();
     let last = checks.last();
+    let failed = last.filter(|check| !check.ok);
     let mut history = vec![0.0; (RING as usize).saturating_sub(checks.len())];
     history.extend(
         checks
@@ -190,9 +194,8 @@ fn snapshot(id: String, mut checks: Vec<HealthCheck>) -> SourceHealthSnapshot {
     SourceHealthSnapshot {
         id,
         history,
-        last_error: last
-            .filter(|check| !check.ok)
-            .and_then(|check| check.error.clone()),
+        last_error: failed.and_then(|check| check.error.clone()),
+        last_reason: failed.and_then(|check| check.reason.clone()),
         checked_at: last.map_or(0, |check| check.at),
         check_count,
         answered_pct,
@@ -280,6 +283,12 @@ mod tests {
         assert_eq!(snap.history[95], 0.0);
         assert!(snap.history[94] >= SPARK_OK_FLOOR);
         assert_eq!(snap.last_error.as_deref(), Some("timed out after 8 s"));
+        let reason = snap.last_reason.expect("a failed check is sorted");
+        assert_eq!(
+            (reason.kind, reason.seconds),
+            (fail::FailKind::Timeout, Some(8))
+        );
+        assert!(snap.checks[0].reason.is_none());
         assert_eq!(snap.check_count, 2);
         assert_eq!(snap.answered_pct, 50);
         assert!(!snap.last_ok);

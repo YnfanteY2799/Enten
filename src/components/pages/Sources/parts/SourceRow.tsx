@@ -1,5 +1,5 @@
 import { ArrowsClockwiseIcon, CaretDownIcon, CaretUpIcon, DotsSixVerticalIcon } from "@phosphor-icons/react";
-import { SOURCE_TYPE_LABEL, checkedWhen, languageName, languagePill, latencyText, sourceTone, type SourceTone } from "../utils/index.ts";
+import { SOURCE_TYPE_LABEL, checkedWhen, failWords, languageName, languagePill, latencyText, sourceTone, type SourceTone } from "../utils/index.ts";
 import Checkbox from "@/components/ui/animated/form/checkbox/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
@@ -121,7 +121,9 @@ export default function SourceRow(props: SourceRowProps): ReactNode {
 	const checks = health?.checkCount ?? health?.history.filter((height) => height > 0).length ?? 0;
 	const slots = laneSlotsOf(health);
 	const ms = health?.medianMs ?? health?.lastLatencyMs ?? null;
-	const error = tone === "failing" ? health?.lastError?.trim() || (testNote && !/^\d+ ms$/.test(testNote) ? testNote : "") : "";
+	const error = tone === "failing" ? failWords(health?.lastReason, health?.lastError, t) || (testNote && !/^\d+ ms$/.test(testNote) ? testNote : "") : "";
+	// On hover the row shows the raw text the plain words came from.
+	const rawError = (tone === "failing" && health?.lastError?.trim()) || error;
 	const reading = resting
 		? t("sources.lanes.reading.resting")
 		: checks === 0
@@ -223,7 +225,7 @@ export default function SourceRow(props: SourceRowProps): ReactNode {
 								{error || tone === "ok" || tone === "slow" ? status.replace(/\.$/, "") : status}
 							</span>
 							{error && (
-								<span title={error} className="text-foreground/65">
+								<span title={rawError} className="text-foreground/65">
 									{" · "}
 									{error}
 								</span>

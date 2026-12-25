@@ -3,7 +3,7 @@ import useDitherCanvas from "@/components/ui/dither/useDitherCanvas.ts";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import useCells from "@/components/ui/dither/useCells.ts";
 import { cn } from "@/utils/functions/helpers.ts";
-import { checkedWhen, latencyText } from "../utils/index.ts";
+import { checkedWhen, failWords, latencyText } from "../utils/index.ts";
 import { useReducedMotion } from "motion/react";
 import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 
@@ -152,7 +152,7 @@ export default function LaneChart({ name, tone, slots, checks, checking, rows, k
 		if (value === null) return { head: t("sources.lanes.readout.none"), body: t("sources.lanes.readout.noneBody"), failed: false };
 		const head = check === null ? t("sources.lanes.readout.check", { n: slot + 1, total: LANE_SLOTS }) : when(check.at);
 		if (value === 0) {
-			const error = check?.error?.trim();
+			const error = failWords(check?.reason, check?.error, t);
 			return { head, body: error ? t("sources.lanes.readout.failedWhy", { error }) : t("sources.lanes.readout.failed"), failed: true };
 		}
 		const ms = check?.latencyMs;

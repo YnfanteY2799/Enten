@@ -1,4 +1,4 @@
-import type { Source, SourceHealthSnapshot, SourceHealthState } from "@/api/Sources/index.ts";
+import type { FailReason, Source, SourceHealthSnapshot, SourceHealthState } from "@/api/Sources/index.ts";
 import type { MessageValues } from "@/utils/i18n/types.ts";
 
 // Types
@@ -169,6 +169,31 @@ export function sortInstalled(
  */
 export function latencyText(ms: number, t: (id: string, values?: MessageValues) => string): string {
 	return ms < 1000 ? t("sources.lanes.ms", { ms: Math.round(ms) }) : t("sources.lanes.s", { s: Math.round(ms / 100) / 10 });
+}
+
+/**
+ * A failed check in plain words (F83), from the kind `sources/fail.rs` gave it: "timed out after 8 s", "the server
+ * answered 403". Without a kind (a check that never reached the backend) the raw text stands in.
+ *
+ * @example
+ * ```ts
+ * failWords({ kind: "http", status: 403 }, "HTTP 403 Forbidden for https://…", t); // "the server answered 403"
+ * ```
+ */
+export function failWords(
+	reason: FailReason | null | undefined,
+	raw: string | null | undefined,
+	t: (id: string, values?: MessageValues) => string,
+): string | null {
+	if (!reason) return raw?.trim() || null;
+	if (reason.kind === "timeout") return reason.seconds ? t("sources.fail.timeout", { seconds: reason.seconds }) : t("sources.fail.timeoutBare");
+	if (reason.kind === "http") return t("sources.fail.http", { status: reason.status ?? "" });
+	return t(`sources.fail.${reason.kind}`);
+}
+
+/** `text` with its first letter capitalised, for plain words that stand as a line of their own. */
+export function sentenceStart(text: string, locale: string): string {
+	return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1);
 }
 
 /** When a source was last checked, in a few words: "just now", "4m ago", "not yet". `checkedAt` is in seconds; 0 means never. */

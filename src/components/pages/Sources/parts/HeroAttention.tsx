@@ -1,9 +1,9 @@
-import { checkedWhen, latencyText, sourceTone } from "../utils/index.ts";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { checkedWhen, failWords, latencyText, sentenceStart, sourceTone } from "../utils/index.ts";
+import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import HealthDot from "./HealthDot.tsx";
 
-import type { HealthCheck, Source, SourceHealthSnapshot } from "@/api/Sources/index.ts";
+import type { FailReason, HealthCheck, Source, SourceHealthSnapshot } from "@/api/Sources/index.ts";
 import type { ReactNode } from "react";
 
 /** A source that needs a look, and what the stored checks say about it. */
@@ -14,7 +14,9 @@ export type TroubleItem = {
 	missed: number;
 	/** When that run of misses began, in Unix seconds; `null` when the backend sent no checks. */
 	since: number | null;
+	/** The raw text of the newest failure (shown on hover) and its kind (the plain words on the line). */
 	error: string | null;
+	reason: FailReason | null;
 	medianMs: number | null;
 };
 
@@ -71,6 +73,7 @@ export function attentionFor(sources: ReadonlyArray<Source>, healthById: Readonl
 				tone: source.health === "failing" ? "failing" : "slow",
 				...run,
 				error: health?.lastError?.trim() || null,
+				reason: health?.lastReason ?? null,
 				medianMs: health?.medianMs ?? null,
 			};
 		})
@@ -115,6 +118,7 @@ const ROW_ACTION =
 export default function HeroAttention({ attention, busyIds, onOpenSource, onCheckSource, onCheckSources, onRestSources }: HeroAttentionProps): ReactNode {
 	// Hooks
 	const t = useT();
+	const { locale } = useIntl();
 
 	// Functions
 	function sentence(item: TroubleItem): string {
@@ -154,7 +158,7 @@ export default function HeroAttention({ attention, busyIds, onOpenSource, onChec
 								</p>
 								{item.tone === "failing" && item.error !== null && (
 									<p title={item.error} className="mt-1 truncate ps-4 text-[14px] text-foreground/75">
-										{item.error}
+										{sentenceStart(failWords(item.reason, item.error, t) ?? item.error, locale)}
 									</p>
 								)}
 							</div>

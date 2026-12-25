@@ -1,4 +1,7 @@
-import { checkedWhen, sourceSparkBars, sourceTone, type SourceTone } from "../utils/index.ts";
+import { CaretRightIcon, CheckIcon, CopyIcon } from "@phosphor-icons/react";
+
+import { checkedWhen, failWords, sourceSparkBars, sourceTone, type SourceTone } from "../utils/index.ts";
+import useCopied from "@/components/pages/Search/utils/useCopied.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import HealthDot from "./HealthDot.tsx";
@@ -17,12 +20,19 @@ type SourceSheetStatusProps = {
 	onCheck: () => void;
 };
 
+/** Whether the sentence is about a check that got no answer (and so *Details* has something to show). */
+function failed(source: Source, tone: SourceTone, health: SourceHealthSnapshot | null): boolean {
+	if (!source.enabled || tone === "off" || !health || (health.checkCount ?? 0) === 0) return false;
+	return tone === "failing" || health.lastOk === false;
+}
+
 function statusSentence(source: Source, tone: SourceTone, health: SourceHealthSnapshot | null, t: Translate): string {
 	if (!source.enabled || tone === "off") return t("sources.sheet.health.off");
 	if (!health || (health.checkCount ?? 0) === 0) return t(HEALTH_FALLBACK[tone]);
 	const pct = health.answeredPct ?? 0;
-	if (tone === "failing" || health.lastOk === false) {
-		return health.lastError?.trim() ? t("sources.sheet.status.failingDetail", { error: health.lastError }) : t("sources.sheet.health.failing");
+	if (failed(source, tone, health)) {
+		const why = failWords(health.lastReason, health.lastError, t);
+		return why ? t("sources.sheet.status.failingDetail", { error: why }) : t("sources.sheet.health.failing");
 	}
 	const ms = health.lastLatencyMs ?? health.medianMs ?? 0;
 	if (tone === "slow") return t("sources.sheet.status.slow", { ms, pct });
@@ -36,7 +46,41 @@ const HEALTH_FALLBACK: Record<SourceHealthState, string> = {
 };
 
 /**
- * F86 status card: sentence, spark, answered/median line, Check now + quiet hint.
+ * The raw text of the last failure, folded under *Details* (F83): the sentence above says it in plain words, this is
+ * what to paste into a bug report or show the source's author.
+ */
+function FailDetails({ raw }: { raw: string }): ReactNode {
+	// Hooks
+	const t = useT();
+	const [copied, copy] = useCopied();
+
+	return (
+		<details className="group mt-2 ps-[18px]" data-test="source-fail-details">
+			<summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-full text-[12px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+				<CaretRightIcon aria-hidden weight="bold" className="size-3 transition-transform group-open:rotate-90 motion-reduce:transition-none" />
+				{t("sources.sheet.details")}
+			</summary>
+			<div className="mt-2 rounded-xl border border-border/50 bg-background/70 px-3.5 py-3">
+				<div className="flex items-start justify-between gap-3">
+					<p className="text-[12px] text-muted-foreground">{t("sources.sheet.detailsHint")}</p>
+					<button
+						type="button"
+						onClick={(): void => void copy(raw)}
+						className="-my-0.5 inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[12px] text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+					>
+						{copied ? <CheckIcon aria-hidden className="size-3.5" /> : <CopyIcon aria-hidden className="size-3.5" />}
+						<span aria-live="polite">{copied ? t("sources.sheet.detailsCopied") : t("sources.sheet.detailsCopy")}</span>
+					</button>
+				</div>
+				<p className="mt-1.5 font-mono text-[11.5px] leading-relaxed break-words text-foreground/85 select-text">{raw}</p>
+			</div>
+		</details>
+	);
+}
+
+/**
+ * F86 status card: sentence (a failure in plain words, its raw text under *Details*), spark, answered/median line,
+ * Check now + quiet hint.
  */
 export default function SourceSheetStatus({ source, busy, health, onCheck }: SourceSheetStatusProps): ReactNode {
 	// Hooks
@@ -46,6 +90,8 @@ export default function SourceSheetStatus({ source, busy, health, onCheck }: Sou
 	const tone = sourceTone(source);
 	const spark = sourceSparkBars(source.id, health?.history);
 	const sentence = statusSentence(source, tone, health, t);
+	// Without a kind the sentence already carries the raw text, so there is nothing more to unfold.
+	const raw = health?.lastReason && failed(source, tone, health) ? health.lastError?.trim() || null : null;
 	const pct = health?.answeredPct ?? 0;
 	const median = health?.medianMs;
 	const hasChecks = (health?.checkCount ?? 0) > 0;
@@ -58,6 +104,7 @@ export default function SourceSheetStatus({ source, busy, health, onCheck }: Sou
 				</span>
 				<span>{sentence}</span>
 			</p>
+			{raw && <FailDetails key={raw} raw={raw} />}
 
 			<div className="mt-5 w-full">
 				<SourceSpark bars={spark} tone={tone} checking={busy} alwaysShow />

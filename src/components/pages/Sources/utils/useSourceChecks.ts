@@ -48,11 +48,15 @@ function withCheck(prev: SourceHealthSnapshot | undefined, row: SourceCheckResul
 		checkedAt: at,
 		lastLatencyMs: row.ok ? latency : null,
 		lastError: row.ok ? null : (row.error ?? prev?.lastError ?? null),
+		lastReason: row.ok ? null : (row.reason ?? (row.error ? null : prev?.lastReason) ?? null),
 		history: appendSparkHistory(prev?.history, sparkHeightFromCheck(row.ok, row.latencyMs)),
 	};
 	// With the stored checks at hand, every figure is counted again from the newest of them, as `sources/health.rs` does.
 	if (prev === undefined || prev.checks !== undefined) {
-		const checks = [...(prev?.checks ?? []), { at, ok: row.ok, latencyMs: latency, error: row.ok ? null : (row.error ?? null) }].slice(-HEALTH_RING);
+		const checks = [
+			...(prev?.checks ?? []),
+			{ at, ok: row.ok, latencyMs: latency, error: row.ok ? null : (row.error ?? null), reason: row.ok ? null : (row.reason ?? null) },
+		].slice(-HEALTH_RING);
 		const recent = checks.slice(-RECENT_CHECKS);
 		const answered = recent.filter((check) => check.ok).length;
 		return { ...base, checks, checkCount: recent.length, answeredPct: Math.round((answered * 100) / recent.length), medianMs: medianLatency(recent) };

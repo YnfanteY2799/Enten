@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+pub use super::fail::FailReason;
 use crate::settings::Mode;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -206,6 +207,9 @@ pub struct SourceCheckResult {
     pub ok: bool,
     pub latency_ms: Option<u32>,
     pub error: Option<String>,
+    /// `error` sorted for the plain words; `error` itself is the raw text (*Details*).
+    #[serde(default)]
+    pub reason: Option<FailReason>,
 }
 
 /// One stored check, as the Sources hero reads it back: when, whether it answered, how fast, and why not.
@@ -217,6 +221,9 @@ pub struct HealthCheck {
     pub ok: bool,
     pub latency_ms: Option<u32>,
     pub error: Option<String>,
+    /// `error` sorted for the plain words.
+    #[serde(default)]
+    pub reason: Option<FailReason>,
 }
 
 /// `sources_health` spark payload: up to 24 heights (0 = no answer), newest last.
@@ -226,6 +233,9 @@ pub struct SourceHealthSnapshot {
     pub id: String,
     pub history: Vec<f64>,
     pub last_error: Option<String>,
+    /// `last_error` sorted for the plain words; `last_error` itself is shown under the sheet's *Details*.
+    #[serde(default)]
+    pub last_reason: Option<FailReason>,
     pub checked_at: i64,
     /// Real checks in the ring (padding zeros are not counted).
     #[serde(default)]
