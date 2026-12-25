@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { exampleItems, examplePool, libraryEmpty } from "./utils/examples.ts";
+import { exampleItems, examplePool, libraryEmpty, nothingYet } from "./utils/examples.ts";
 import { seriesByGenreOptions } from "@/api/Search/index.ts";
 import { sectionKey, sectionKind } from "./utils/catalog.ts";
 import { showToast } from "@/stores/undoStore.ts";
@@ -20,9 +20,10 @@ import ReadyMade from "./parts/ReadyMade.tsx";
 import SectionEditor from "./parts/SectionEditor.tsx";
 import { useReducedMotion } from "motion/react";
 import SectionList from "./parts/SectionList.tsx";
-import HomeSection from "./parts/HomeSection.tsx";
+import LivePreview from "./parts/LivePreview.tsx";
 import PresetRow from "./parts/PresetRow.tsx";
 import { useNavigate } from "react-router";
+import useSize from "./utils/useSize.ts";
 import useBoard from "./utils/useBoard.ts";
 
 import type { SectionKind } from "./utils/catalog.ts";
@@ -57,6 +58,7 @@ export default function HomeSectionsPage(): ReactNode {
 	const [searchParams, patchParams] = useUrlParams();
 	const { data: builder } = useQuery({ ...homeBuilderOptions(mode), enabled: isTauriRuntime() });
 	const { data: sources = [] } = useQuery({ ...sourcesListOptions(mode), enabled: isTauriRuntime() });
+	const [pageRef, page] = useSize<HTMLDivElement>();
 	useAmbientFocus(null, "calm");
 
 	// Constants
@@ -66,7 +68,7 @@ export default function HomeSectionsPage(): ReactNode {
 	const toAdd = searchParams.get("add") === "1";
 	const hidden = blocks.filter((block) => block.config.hidden).length;
 
-	/** Only what the page has already asked for: the list never makes a source answer by itself. */
+	/** What the preview's sections asked for: names for the list, and which ones need examples. It asks for the selected one itself. */
 	const known = useQueries({
 		queries: blocks.map((block) => ({ ...homeBlockDataOptions(mode, block.id), enabled: isTauriRuntime() && block.id === selected?.id })),
 	});
@@ -77,15 +79,15 @@ export default function HomeSectionsPage(): ReactNode {
 	const shelves = useQuery({ ...seriesByGenreOptions(mode), enabled: isTauriRuntime() && lacking });
 	const pool = useMemo(() => examplePool(shelves.data ?? []), [shelves.data]);
 
-	const own = selected ? known[blocks.indexOf(selected)]?.data : undefined;
 	/** A rule of your own that finds nothing in a library with series says so: that is its answer. */
-	const exampled =
-		selected !== null &&
-		builder !== undefined &&
-		own?.items.length === 0 &&
-		(own.emptyReason ?? "no_items") === "no_items" &&
-		(!sectionKind(selected.type).many || libraryEmpty(builder));
-	const example = exampled ? exampleItems(selected.type, pool, mode, selected.config.limit) : [];
+	const bare = builder !== undefined && libraryEmpty(builder);
+	const examples = Object.fromEntries(
+		blocks.flatMap((block, index) => {
+			if (!builder || !nothingYet(known[index]?.data) || (sectionKind(block.type).many && !bare)) return [];
+			const items = exampleItems(block.type, pool, mode, block.config.limit);
+			return items.length > 0 ? [[block.id, items]] : [];
+		}),
+	);
 
 	// Effects
 	useEffect(() => {
@@ -143,7 +145,7 @@ export default function HomeSectionsPage(): ReactNode {
 			</PageShell.Item>
 
 			<PageShell.Item className="@container">
-				<div className="grid items-start gap-6 @4xl:grid-cols-[minmax(22rem,28.75rem)_minmax(0,1fr)]">
+				<div ref={pageRef} className="grid items-start gap-6 @4xl:grid-cols-[minmax(22rem,28.75rem)_minmax(0,1fr)]">
 					<div className="flex min-w-0 flex-col gap-5">
 						<div className={PAPER}>
 							<h2 className={TITLE}>{t("home.builder.list")}</h2>
@@ -171,15 +173,7 @@ export default function HomeSectionsPage(): ReactNode {
 									onChange={(config): void => board.update(selected.id, config)}
 								/>
 							</div>
-							<div className="min-w-0">
-								<div className="mb-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-									<h2 className="text-[12px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">{t("home.builder.preview")}</h2>
-									{example.length > 0 && <p className="text-[12.5px] text-muted-foreground">{t("home.builder.example")}</p>}
-								</div>
-								<div inert className="overflow-hidden rounded-[26px] border border-dashed border-border p-5 select-none">
-									<HomeSection quiet key={selected.id} block={selected} example={example} />
-								</div>
-							</div>
+							<LivePreview mode={mode} blocks={blocks} abouts={abouts} selected={selected} examples={examples} pageWidth={page.width} onSelect={select} />
 						</div>
 					)}
 				</div>

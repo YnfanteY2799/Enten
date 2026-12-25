@@ -1,6 +1,6 @@
 import { READY_MADE, SECTIONS } from "./catalog.ts";
 
-import type { HomeBlockItem, HomeBlockType, HomeBuilder, HomeNote } from "@/api/Home/index.ts";
+import type { HomeBlockItem, HomeBlockPayload, HomeBlockType, HomeBuilder, HomeNote } from "@/api/Home/index.ts";
 import type { GenreShelf, SeriesCard } from "@/api/Search/index.ts";
 import type { Mode } from "@/types/common.ts";
 
@@ -15,6 +15,11 @@ export function examplePool(shelves: ReadonlyArray<GenreShelf>): Array<SeriesCar
 	const pool = new Map<number, SeriesCard>();
 	for (const { series } of shelves) for (const one of series) if (one.cover !== null && one.episodes !== 1) pool.set(one.anilistId, one);
 	return [...pool.values()];
+}
+
+/** It was asked and has nothing, without anything being wrong: a source that failed, or was not picked, is no reason for examples. */
+export function nothingYet(data: HomeBlockPayload | undefined): boolean {
+	return data !== undefined && data.items.length === 0 && (data.emptyReason ?? "no_items") === "no_items";
 }
 
 /** The library of this mode holds nothing yet. */

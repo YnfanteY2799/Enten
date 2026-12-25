@@ -51,7 +51,7 @@ export default function SectionItems({ block, items, name }: SectionItemsProps):
 		return (
 			<Carousel label={name}>
 				{items.map((item, index) => (
-					<li key={itemKey(item)} className={wide ? "max-w-120 min-w-[min(18rem,82%)] flex-1" : "w-[clamp(9rem,17cqw,12rem)] shrink-0"}>
+					<li key={itemKey(item)} className={wide ? "max-w-128 min-w-[min(18rem,82%)] flex-1" : "w-[clamp(9rem,17cqw,12rem)] shrink-0"}>
 						{wide ? <WideCard mode={mode} item={item} /> : <SeriesCard mode={mode} type={type} item={item} index={index} />}
 					</li>
 				))}
