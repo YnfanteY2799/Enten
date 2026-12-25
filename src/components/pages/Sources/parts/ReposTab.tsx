@@ -22,7 +22,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import EmptyNote from "@/components/ui/EmptyNote.tsx";
 import FormError from "@/components/ui/FormError.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
+import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import RepoPreviewDialog from "./RepoPreviewDialog.tsx";
 import LegalNote from "@/components/ui/LegalNote.tsx";
 import { checkedWhen } from "../utils/index.ts";
@@ -56,6 +57,9 @@ export default function ReposTab({ mode, repos, sources, onChanged, onOpenAvaila
 	const t = useT();
 	const queryClient = useQueryClient();
 	const autoByDefault = useSettingsSlice("sources").value.autoUpdate;
+	const [searchParams, patchParams] = useUrlParams();
+	/** `&preview=<repo url or host>`: the repository being looked inside. */
+	const linked = searchParams.get("preview");
 	const { data: plugins = [] } = useQuery({ ...sourcesAvailableOptions(mode), enabled: isTauriRuntime() && repos.length > 0 });
 
 	// Memoized Constants
@@ -68,13 +72,29 @@ export default function ReposTab({ mode, repos, sources, onChanged, onOpenAvaila
 	// Constants
 	const anyBusy = busy !== null;
 
+	// Effects — a new `&preview=` (a link, or *Look inside*) fills the box and looks.
+	const lookAt = useEffectEvent((url: string): void => {
+		setRepoUrl(url);
+		void look(url);
+	});
+
+	useEffect(() => {
+		if (linked) lookAt(linked);
+	}, [linked]);
+
 	// Functions
-	async function lookInside(): Promise<void> {
+	/** *Look inside* puts the address in the URL (`&preview=`); the effect below reads it, so a link does the same. */
+	function lookInside(): void {
 		const url = repoUrl.trim();
 		if (!url) {
 			setError(t("setup.sources.repoNeedUrl"));
 			return;
 		}
+		if (url === linked) void look(url);
+		else patchParams({ preview: url });
+	}
+
+	async function look(url: string): Promise<void> {
 		setBusy("look");
 		setError(null);
 		setStatus(null);
@@ -83,9 +103,16 @@ export default function ReposTab({ mode, repos, sources, onChanged, onOpenAvaila
 			setPreview(next);
 		} catch (cause) {
 			setError(ipcMessage(cause, t("setup.sources.repoError")));
+			// The error stays on the tab; the address lets go, so the same link can be tried again.
+			patchParams({ preview: null });
 		} finally {
 			setBusy(null);
 		}
+	}
+
+	function closePreview(): void {
+		setPreview(null);
+		patchParams({ preview: null });
 	}
 
 	async function confirmAdd(): Promise<void> {
@@ -101,7 +128,7 @@ export default function ReposTab({ mode, repos, sources, onChanged, onOpenAvaila
 					signed: repo.signed ? t("setup.sources.signed") : t("setup.sources.unsigned"),
 				}),
 			);
-			setPreview(null);
+			closePreview();
 			setRepoUrl("");
 			onChanged();
 			// F89: nothing is installed from it yet, so Undo is removing it again.
@@ -213,7 +240,7 @@ export default function ReposTab({ mode, repos, sources, onChanged, onOpenAvaila
 					value={repoUrl}
 				/>
 				<div className="flex flex-wrap gap-2">
-					<Button type="button" disabled={anyBusy || !repoUrl.trim()} className="rounded-full" onClick={(): void => void lookInside()}>
+					<Button type="button" disabled={anyBusy || !repoUrl.trim()} className="rounded-full" onClick={lookInside}>
 						{busy === "look" ? t("sources.repos.looking") : t("sources.repos.lookInside")}
 					</Button>
 				</div>
@@ -307,7 +334,7 @@ export default function ReposTab({ mode, repos, sources, onChanged, onOpenAvaila
 				preview={preview}
 				busy={busy === "add"}
 				onOpenChange={(open): void => {
-					if (!open) setPreview(null);
+					if (!open) closePreview();
 				}}
 				onConfirm={(): void => void confirmAdd()}
 			/>

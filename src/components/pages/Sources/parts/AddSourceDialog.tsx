@@ -13,11 +13,10 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { Transition } from "motion/react";
 import type { Mode } from "@/types/common.ts";
+import type { AddKind } from "../utils/index.ts";
 
 /** Same family as SetupStepShell — interruptible height so RSS ↔ Torznab ↔ Local doesn’t flash a scrollbar. */
 const PANEL_HEIGHT_SPRING = { type: "spring", stiffness: 200, damping: 28, mass: 0.95, restDelta: 0.5, restSpeed: 10 } as const satisfies Transition;
-
-type AddKind = "rss" | "torznab" | "local";
 
 type AddSourceDialogProps = {
 	open: boolean;
@@ -26,6 +25,8 @@ type AddSourceDialogProps = {
 	onAdded: () => void;
 	/** §4a: *From a file…* hands the picked file to the install sheet instead of installing it here. */
 	onLookInside?: (path: string) => void;
+	/** The kind it opens on (`&add=1&kind=…`); leave out for a feed. */
+	initialKind?: AddKind;
 };
 
 /**
@@ -38,7 +39,7 @@ type AddSourceDialogProps = {
  * <AddSourceDialog open={addOpen} mode={mode} onOpenChange={setAddOpen} onAdded={invalidate} />
  * ```
  */
-export default function AddSourceDialog({ open: dialogOpen, mode, onOpenChange, onAdded, onLookInside }: AddSourceDialogProps): ReactNode {
+export default function AddSourceDialog({ open: dialogOpen, mode, onOpenChange, onAdded, onLookInside, initialKind }: AddSourceDialogProps): ReactNode {
 	// Refs
 	const heldPanelHeightRef = useRef<number>(0);
 
@@ -98,6 +99,11 @@ export default function AddSourceDialog({ open: dialogOpen, mode, onOpenChange, 
 	useEffect(() => {
 		if (panelHeight > 0) heldPanelHeightRef.current = panelHeight;
 	}, [panelHeight]);
+
+	// A link that names a kind opens on it; closing resets to a feed (`resetForm`).
+	useEffect(() => {
+		if (dialogOpen && initialKind) setKind(initialKind);
+	}, [dialogOpen, initialKind]);
 
 	// Functions
 	function resetForm(nextMode: Mode = mode): void {

@@ -13,7 +13,6 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { Reorder } from "motion/react-m";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import useDropOrder from "@/utils/hooks/useDropOrder.ts";
-import ShareListDialog from "./ShareListDialog.tsx";
 import SourceRow, { ROW_GRID } from "./SourceRow.tsx";
 import HealthDot from "./HealthDot.tsx";
 import LegalNote from "@/components/ui/LegalNote.tsx";
@@ -35,7 +34,6 @@ type InstalledListProps = {
 	onBulkRemove?: (ids: ReadonlyArray<string>) => void;
 	/** F87: offered when exactly one source is selected. */
 	onMoveTitles?: (id: string) => void;
-	onSourcesChanged?: () => void;
 	/** Rows from `sources_health` by source id. */
 	healthById: Readonly<Record<string, SourceHealthSnapshot>>;
 };
@@ -63,16 +61,11 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 		onBulkCheck,
 		onBulkRemove,
 		onMoveTitles,
-		onSourcesChanged,
 	} = props;
 
 	// State
-	const [query, setQuery] = useState<string>("");
 	const [sort, setSort] = useState<InstalledSort>("order");
-	const [selectMode, setSelectMode] = useState<boolean>(false);
 	const [selected, setSelected] = useState<Set<string>>(new Set());
-	const [shareOpen, setShareOpen] = useState<boolean>(false);
-	const [shareEpoch, setShareEpoch] = useState<number>(0);
 
 	// Hooks
 	const t = useT();
@@ -80,6 +73,10 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 	// The chip lives in the address (`?filter=look`), so the hero can open the list on the sources that need a look.
 	const [searchParams, patchParams] = useUrlParams();
 	const filter = parseInstalledFilter(searchParams.get("filter"));
+	/** `&q=`: the filter box, so a link can open the list already filtered. */
+	const query = searchParams.get("q") ?? "";
+	/** `&select=1`: picking sources for the bulk bar. */
+	const selectMode = searchParams.get("select") === "1";
 
 	// Memoized Constants
 	const queried = useMemo(() => sources.filter((source) => matchesSourceQuery(source, query)), [sources, query]);
@@ -129,9 +126,13 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 		}
 	}
 
+	function setQuery(next: string): void {
+		patchParams({ q: next === "" ? null : next });
+	}
+
 	function toggleSelectMode(): void {
 		if (selectMode) clearSelection();
-		setSelectMode(!selectMode);
+		patchParams({ select: selectMode ? null : "1" });
 	}
 
 	function toggleId(id: string, next: boolean): void {
@@ -259,10 +260,7 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 							variant="outline"
 							size="sm"
 							className="h-10 rounded-full bg-transparent px-4 text-[14px]"
-							onClick={(): void => {
-								setShareEpoch((epoch) => epoch + 1);
-								setShareOpen(true);
-							}}
+							onClick={(): void => patchParams({ share: "export" })}
 						>
 							<ShareNetworkIcon className="size-4" />
 							{t("sources.installed.share")}
@@ -346,8 +344,6 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 					</Button>
 				</div>
 			)}
-
-			<ShareListDialog key={shareEpoch} open={shareOpen} onOpenChange={setShareOpen} onApplied={(): void => onSourcesChanged?.()} />
 		</div>
 	);
 }

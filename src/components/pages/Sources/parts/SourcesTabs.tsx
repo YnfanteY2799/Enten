@@ -17,6 +17,8 @@ type SourcesTabsProps = {
 	repoCount: number;
 	busyId: string | null;
 	installedCount: number;
+	/** `&empty=1`: Installed shows its empty state whatever is installed. */
+	showEmpty?: boolean;
 	onPasteFeed: () => void;
 	onReposChanged: () => void;
 	repos: ReadonlyArray<Repo>;
@@ -77,6 +79,7 @@ export default function SourcesTabs(props: SourcesTabsProps): ReactNode {
 		onMoveSource,
 		onReorderSources,
 		installedCount,
+		showEmpty = false,
 		onReposChanged,
 		onEnabledChange,
 		onBulkEnable,
@@ -116,7 +119,7 @@ export default function SourcesTabs(props: SourcesTabsProps): ReactNode {
 						onOpenAvailable={(): void => onTabChange("available")}
 					/>
 				)}
-				{installedCount === 0 ? (
+				{installedCount === 0 || showEmpty ? (
 					<EmptyState mode={mode} onAddRepository={onAddRepository} onPasteFeed={onPasteFeed} />
 				) : (
 					<InstalledList
@@ -134,7 +137,6 @@ export default function SourcesTabs(props: SourcesTabsProps): ReactNode {
 						onBulkCheck={onBulkCheck}
 						onBulkRemove={onBulkRemove}
 						onMoveTitles={onMoveTitles}
-						onSourcesChanged={onSourcesChanged}
 					/>
 				)}
 			</Tabs.Content>

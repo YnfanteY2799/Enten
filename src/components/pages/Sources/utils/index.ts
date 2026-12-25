@@ -16,6 +16,9 @@ export type SearchAsks = "all" | "ordered";
 
 export type InstalledFilter = "all" | "on" | "resting" | "look";
 
+/** What the Add dialog makes: a feed, a Torznab indexer, or something from this computer. */
+export type AddKind = "rss" | "torznab" | "local";
+
 export type InstalledSort = "order" | "name" | "health" | "speed";
 
 export type SourcesSummary = {
@@ -185,6 +188,16 @@ export function parseInstalledFilter(value: string | null): InstalledFilter {
 
 export function parseSourcesTab(value: string | null): SourcesTab {
 	return value === "available" || value === "repos" ? value : "installed";
+}
+
+/** `&share=`: which side Share opens on; `null` keeps it closed. */
+export function parseShareTab(value: string | null): "export" | "import" | null {
+	return value === "export" || value === "import" ? value : null;
+}
+
+/** `&kind=` with `&add=1`; anything else leaves the dialog's own first kind. */
+export function parseAddKind(value: string | null): AddKind | undefined {
+	return value === "rss" || value === "torznab" || value === "local" ? value : undefined;
 }
 
 /**

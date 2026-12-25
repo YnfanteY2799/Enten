@@ -1,4 +1,5 @@
-import { parseSourcesTab, summarize, toSourceEntry, type SourcesTab } from "./utils/index.ts";
+import { parseAddKind, parseShareTab, parseSourcesTab, summarize, toSourceEntry, type AddKind, type SourcesTab } from "./utils/index.ts";
+import ShareListDialog from "./parts/ShareListDialog.tsx";
 import { reposListOptions, sourcesListOptions } from "@/api/Sources/index.ts";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -49,7 +50,8 @@ export default function SourcesPage(): ReactNode {
 	// State
 	const [hintsHidden, setHintsHidden] = useState<boolean>(false);
 	const [addOpen, setAddOpen] = useState<boolean>(false);
-	const [sheetId, setSheetId] = useState<string | null>(null);
+	/** `&add=1&kind=…`: which kind the Add dialog opens on. */
+	const [addKind, setAddKind] = useState<AddKind | undefined>(undefined);
 	/** §4a: the picked or dropped files, one install sheet each; `at` is the one open. A new drop joins the end. */
 	const [installQueue, setInstallQueue] = useState<{ paths: ReadonlyArray<string>; at: number }>(NO_INSTALLS);
 
@@ -93,16 +95,37 @@ export default function SourcesPage(): ReactNode {
 
 	// Constants
 	const { checkedOnce, checkingIds } = checks;
-	const tab = parseSourcesTab(searchParams.get("tab"));
+	/** `&preview=<repo url or host>` looks inside a repository, which happens on Repositories. */
+	const previewUrl = searchParams.get("preview");
+	const tab = previewUrl ? "repos" : parseSourcesTab(searchParams.get("tab"));
+	/** `&sheet=<id>`: the source sheet follows the address, so a link opens it and closing it takes it out. */
+	const sheetId = searchParams.get("sheet");
+	/** `&share=export|import` opens Share on that side. */
+	const shareTab = parseShareTab(searchParams.get("share"));
+	// Each opening of Share starts afresh (a new key), and the key holds while it closes so it can animate out.
+	const [shareEpoch, setShareEpoch] = useState<number>(0);
+	const [lastShareTab, setLastShareTab] = useState(shareTab);
+	if (shareTab !== lastShareTab) {
+		setLastShareTab(shareTab);
+		if (lastShareTab === null) setShareEpoch(shareEpoch + 1);
+	}
 	const sheetSource = sources.find((source) => source.id === sheetId) ?? null;
 	/** F87: `&migrate=<id>` opens Move titles from that source, so a dead source's notice can link straight to it. */
 	const migrateFrom = searchParams.get("migrate");
 	const installPath = installQueue.paths[installQueue.at] ?? null;
-	const showStart = !hintsHidden && (sources.length === 0 || repos.length === 0 || !checkedOnce);
+	/** `&start=1` shows *Start here* even when it is done or hidden. */
+	const forceStart = searchParams.get("start") === "1";
+	const showStart = forceStart || (!hintsHidden && (sources.length === 0 || repos.length === 0 || !checkedOnce));
+	/** `&empty=1` shows Installed's empty state whatever is installed. */
+	const forceEmpty = searchParams.get("empty") === "1";
 
 	// Functions
 	function setTab(next: SourcesTab): void {
-		patchParams({ tab: next === "installed" ? null : next });
+		patchParams({ tab: next === "installed" ? null : next, preview: null });
+	}
+
+	function setSheetId(id: string | null): void {
+		patchParams({ sheet: id });
 	}
 
 	function queueInstall(path: string): void {
@@ -126,12 +149,13 @@ export default function SourcesPage(): ReactNode {
 	}
 
 	function openMoveTitles(id: string): void {
-		setSheetId(null);
-		patchParams({ migrate: id });
+		patchParams({ sheet: null, migrate: id });
 	}
 
 	function closeSheetOf(id: string): void {
-		setSheetId((prev) => (prev === id ? null : prev));
+		patchParams((params) => {
+			if (params.get("sheet") === id) params.delete("sheet");
+		});
 	}
 
 	function testSource(id: string): void {
@@ -161,16 +185,18 @@ export default function SourcesPage(): ReactNode {
 	}
 
 	// Effects
+	// `&preview=` belongs to Repositories: the tab stays there once the preview closes.
 	useEffect(() => {
-		if (searchParams.get("add") !== "1") return;
-		setAddOpen(true);
-		patchParams({ add: null });
+		if (searchParams.get("preview") && searchParams.get("tab") !== "repos") patchParams({ tab: "repos" });
 	}, [searchParams, patchParams]);
 
+	// `&add=1[&kind=rss|torznab|local]` opens Add once; the address lets go of it so a reload does not open it again.
 	useEffect(() => {
-		const sheet = searchParams.get("sheet");
-		if (sheet) setSheetId(sheet);
-	}, [searchParams]);
+		if (searchParams.get("add") !== "1") return;
+		setAddKind(parseAddKind(searchParams.get("kind")));
+		setAddOpen(true);
+		patchParams({ add: null, kind: null });
+	}, [searchParams, patchParams]);
 
 	return (
 		<PageShell>
@@ -201,7 +227,10 @@ export default function SourcesPage(): ReactNode {
 						repoCount={repos.length}
 						checked={checkedOnce}
 						sourceCount={sources.length}
-						onHide={() => setHintsHidden(true)}
+						onHide={(): void => {
+							setHintsHidden(true);
+							if (forceStart) patchParams({ start: null });
+						}}
 						onAddRepository={() => setTab("repos")}
 						onPasteFeed={openAdd}
 					/>
@@ -214,6 +243,7 @@ export default function SourcesPage(): ReactNode {
 						tab={tab}
 						onTabChange={setTab}
 						installedCount={sources.length}
+						showEmpty={forceEmpty}
 						repoCount={repos.length}
 						sources={sources}
 						repos={repos}
@@ -244,7 +274,11 @@ export default function SourcesPage(): ReactNode {
 			<AddSourceDialog
 				open={addOpen}
 				mode={mode}
-				onOpenChange={setAddOpen}
+				initialKind={addKind}
+				onOpenChange={(open: boolean): void => {
+					setAddOpen(open);
+					if (!open) setAddKind(undefined);
+				}}
 				onAdded={(): void => {
 					refreshSources();
 					refreshRepos();
@@ -319,6 +353,18 @@ export default function SourcesPage(): ReactNode {
 					</m.div>
 				)}
 			</AnimatePresence>
+			<ShareListDialog
+				key={shareEpoch}
+				open={shareTab !== null}
+				initialTab={shareTab ?? "export"}
+				onOpenChange={(open: boolean): void => {
+					if (!open) patchParams({ share: null });
+				}}
+				onApplied={(): void => {
+					refreshSources();
+					refreshRepos();
+				}}
+			/>
 			<SourcesSettingsSheet open={searchParams.get("settings") === "1"} onOpenChange={(open: boolean): void => patchParams({ settings: open ? "1" : null })} />
 		</PageShell>
 	);
