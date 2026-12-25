@@ -14,10 +14,10 @@ type HeroBoardProps = {
 	onOpenSource: (id: string) => void;
 };
 
-/** A source's square in *Every source*: switched on and never checked has its own, an outline. */
+/** A source's segment in the board's bar: switched on and never checked has its own, an outline. */
 type Bead = SourceTone | "unchecked";
 
-/** Squares print in this order, so the colours read as one bar: trouble first, resting last. */
+/** Segments print in this order, so the colours read as one bar: trouble first, resting last. */
 const BEAD_ORDER: ReadonlyArray<Bead> = ["failing", "slow", "ok", "unchecked", "off"];
 
 const BEAD_CLASS: Record<Bead, string> = {
@@ -37,7 +37,7 @@ const BEAD_COUNT_KEY: Record<Bead, string> = {
 };
 
 /** Height of the round lane in dither cells of 2px. */
-const ROWS = 20;
+const ROWS = 22;
 
 function median(values: ReadonlyArray<number>): number | null {
 	if (values.length === 0) return null;
@@ -46,35 +46,45 @@ function median(values: ReadonlyArray<number>): number | null {
 	return sorted.length % 2 === 1 ? (sorted[mid] ?? null) : Math.round(((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2);
 }
 
-/** A figure in the board's head, printed like the Downloads hero's speeds. */
-function Figure({ label, children }: { label: string; children: ReactNode }): ReactNode {
+/**
+ * A figure in the board's head, printed like the Downloads hero's speeds. The labels share a top line and the numbers sit on one floor,
+ * whatever their size, so the lead figure can be the largest without the row stepping.
+ */
+function Figure({ label, className, children }: { label: string; className?: string; children: ReactNode }): ReactNode {
 	return (
-		<div className="min-w-0">
-			<dt className="text-[14px] font-medium text-foreground/80">{label}</dt>
-			<dd className="m-0 mt-1 flex h-8 items-baseline gap-1">{children}</dd>
+		<div className={cn("min-w-0", className)}>
+			<dt title={label} className="truncate text-[13px] font-medium text-foreground/75">
+				{label}
+			</dt>
+			<dd className="m-0 mt-1.5 flex h-10 items-end">
+				<span className="flex items-baseline gap-1">{children}</span>
+			</dd>
 		</div>
 	);
 }
 
-/** One line of *standouts*: what, then the source (opens its sheet) and its figure. */
+/** One line of the standouts: what, the source (opens its sheet), and its figure at the end, so the three figures line up. */
 function Standout({ label, name, value, tone, onOpen }: { label: string; name: string; value: string; tone?: "warn"; onOpen: () => void }): ReactNode {
 	return (
-		<div className="flex min-w-0 items-baseline gap-3 py-1.5">
-			<dt className="w-40 shrink-0 text-[14px] text-foreground/75 @max-[26rem]:w-28">{label}</dt>
-			<dd className="m-0 min-w-0 flex-1 truncate text-[14px]">
-				<button type="button" onClick={onOpen} className="rounded-sm font-semibold text-foreground underline-offset-4 hover:underline">
+		<div className="grid min-w-0 grid-cols-[9.5rem_minmax(0,1fr)_auto] items-baseline gap-x-3 py-2 text-[14px] @max-[26rem]:grid-cols-[minmax(0,1fr)_auto] @max-[20rem]:grid-cols-1">
+			<dt className="truncate text-foreground/75 @max-[26rem]:col-span-2 @max-[20rem]:col-span-1">{label}</dt>
+			<dd className="m-0 min-w-0 truncate">
+				<button type="button" onClick={onOpen} className="rounded-sm font-semibold text-foreground underline-offset-4 hover:text-primary hover:underline">
 					{name}
 				</button>
-				<span className={cn("ms-2 tabular-nums", tone === "warn" ? "text-amber-800 dark:text-amber-400" : "text-foreground/75")}>{value}</span>
+			</dd>
+			<dd className={cn("m-0 text-end tabular-nums @max-[20rem]:text-start", tone === "warn" ? "text-amber-800 dark:text-amber-400" : "text-foreground/75")}>
+				{value}
 			</dd>
 		</div>
 	);
 }
 
 /**
- * The hero's health board, the same size with 3 sources or 30: three figures; one ribbon of every check round (all the switched-on
- * sources, checked together by *Check all* or the schedule); a square per source, coloured by how it stands, trouble first; and the
- * sources that stand out (fastest, found the most of your downloads, adds nothing new). Every source on it opens its sheet.
+ * The hero's health board, a panel the same size with 3 sources or 30: three figures, the first over a bar of one segment per source
+ * (coloured by how it stands, trouble first); one ribbon of every check round (all the switched-on sources, checked together by *Check all*
+ * or the schedule); and at its foot the sources that stand out (fastest, found the most of your downloads, adds nothing new). Every source
+ * on it opens its sheet.
  *
  * Why no lane per source: twenty lanes push the page down and say less than one. The list below has a lane on every row.
  * Trap: nothing here contacts a source; it reads the stored checks and counts (F83).
@@ -115,7 +125,7 @@ export default function HeroBoard({ sources, healthById, checkingIds, onOpenSour
 	const beads = [...rows].sort((a, b) => BEAD_ORDER.indexOf(a.bead) - BEAD_ORDER.indexOf(b.bead) || a.source.priority - b.source.priority);
 	const counts = BEAD_ORDER.flatMap((bead) => {
 		const count = rows.filter((row) => row.bead === bead).length;
-		return count > 0 ? [t(BEAD_COUNT_KEY[bead], { count })] : [];
+		return count > 0 ? [{ bead, text: t(BEAD_COUNT_KEY[bead], { count }) }] : [];
 	});
 	const fastest = enabled
 		.filter((row) => row.tone !== "failing" && typeof row.health?.medianMs === "number")
@@ -147,90 +157,51 @@ export default function HeroBoard({ sources, healthById, checkingIds, onOpenSour
 	}
 
 	return (
-		<figure className="@container m-0 min-w-0" aria-label={t("sources.board.label")}>
-			<dl className="mb-4 grid grid-cols-[auto_auto_auto] justify-start gap-x-10 @max-[30rem]:gap-x-6">
-				<Figure label={t("sources.lanes.answering")}>
-					<span className="font-heading text-[30px] leading-none font-bold tabular-nums">{checked === 0 ? "—" : answering}</span>
-					<span className="text-[16px] text-foreground/80 tabular-nums">/ {enabled.length}</span>
-				</Figure>
-				<Figure label={t("sources.lanes.typical")}>
-					{typical === null ? (
-						<span className="font-heading text-[22px] leading-none font-bold">—</span>
-					) : (
-						<>
-							<span className="font-heading text-[22px] leading-none font-bold tabular-nums">
-								{typical < 1000 ? typical : intl.formatNumber(Math.round(typical / 100) / 10)}
-							</span>
-							<span className="text-[14px] text-foreground/80">{typical < 1000 ? "ms" : "s"}</span>
-						</>
-					)}
-				</Figure>
-				<Figure label={t("sources.lanes.answered")}>
-					{checked === 0 ? (
-						<span className="font-heading text-[22px] leading-none font-bold">—</span>
-					) : (
-						<>
-							<span className="font-heading text-[22px] leading-none font-bold tabular-nums">{Math.round((answered * 100) / checked)}</span>
-							<span className="text-[14px] text-foreground/80">%</span>
-						</>
-					)}
-				</Figure>
-			</dl>
+		<figure
+			className="@container m-0 min-w-0 overflow-hidden rounded-2xl bg-[color-mix(in_srgb,var(--ink-surface)_94%,transparent)] ring-1 ring-border/60"
+			aria-label={t("sources.board.label")}
+		>
+			<div className="px-5 pt-5 pb-4 @max-[26rem]:px-4">
+				<dl className="m-0 grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)] gap-x-6 gap-y-3 @max-[24rem]:grid-cols-2 @max-[24rem]:gap-x-4">
+					<Figure label={t("sources.lanes.answering")} className="@max-[24rem]:col-span-2">
+						<span className="font-heading text-[38px] leading-none font-bold tabular-nums">{checked === 0 ? "—" : answering}</span>
+						<span className="text-[17px] text-foreground/75 tabular-nums">/ {enabled.length}</span>
+					</Figure>
+					<Figure label={t("sources.lanes.typical")}>
+						{typical === null ? (
+							<span className="font-heading text-[24px] leading-none font-bold">—</span>
+						) : (
+							<>
+								<span className="font-heading text-[24px] leading-none font-bold tabular-nums">
+									{typical < 1000 ? typical : intl.formatNumber(Math.round(typical / 100) / 10)}
+								</span>
+								<span className="text-[14px] text-foreground/75">{typical < 1000 ? "ms" : "s"}</span>
+							</>
+						)}
+					</Figure>
+					<Figure label={t("sources.lanes.answered")}>
+						{checked === 0 ? (
+							<span className="font-heading text-[24px] leading-none font-bold">—</span>
+						) : (
+							<>
+								<span className="font-heading text-[24px] leading-none font-bold tabular-nums">{Math.round((answered * 100) / checked)}</span>
+								<span className="text-[14px] text-foreground/75">%</span>
+							</>
+						)}
+					</Figure>
+				</dl>
 
-			<div className="flex items-baseline justify-between gap-3 text-[14px]">
-				<span className="font-medium text-foreground">{t("sources.board.all")}</span>
-				<span className="text-foreground/75 tabular-nums">{t("sources.board.rounds", { count: rounds.length })}</span>
-			</div>
-			<LaneChart
-				keyboard
-				name={t("sources.board.all")}
-				tone={enabled.length === 0 ? "off" : "ok"}
-				slots={lane.slots}
-				checks={lane.checks}
-				checking={checkingIds.length > 0}
-				rows={ROWS}
-				describe={describeRound}
-				className="mt-1.5"
-			/>
-			<div className="mt-2 flex items-center justify-between gap-3 text-[13px] whitespace-nowrap text-foreground/80">
-				<span className="flex items-center gap-3 @max-[22rem]:hidden">
-					<span className="flex items-center gap-1.5">
-						{/* A small rise, drawn like the ribbon: taller is faster. */}
-						<svg aria-hidden viewBox="0 0 12 8" className="h-2 w-3 text-primary">
-							<path d="M0 8 L0 6 C3 6 4 1 7 1 C9 1 10 3 12 3 L12 8 Z" fill="currentColor" />
-						</svg>
-						{t("sources.lanes.faster")}
-					</span>
-					<span className="flex items-center gap-1.5">
-						<span aria-hidden className="h-1.5 w-2 self-end rounded-t-[1px] bg-amber-600 dark:bg-amber-400" />
-						{t("sources.lanes.slow")}
-					</span>
-					<span className="flex items-center gap-1.5">
-						<span
-							aria-hidden
-							className="h-0.75 w-2.5 self-end bg-[repeating-linear-gradient(90deg,currentColor_0_2px,transparent_2px_4px)] text-red-600 dark:text-red-400"
-						/>
-						{t("sources.board.missed")}
-					</span>
-				</span>
-				<span>{t("sources.lanes.latest")}</span>
-			</div>
-
-			<div className="mt-5">
-				<div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-[14px]">
-					<span className="font-medium text-foreground">{t("sources.board.every")}</span>
-					<span className="text-foreground/75 tabular-nums">{counts.join(" · ")}</span>
-				</div>
-				<ul className="m-0 mt-2 flex list-none flex-wrap gap-1.5 p-0">
+				{/* The figure's evidence: one segment per source, trouble first, so *3 / 4* is something you can see and click. */}
+				<ul aria-label={t("sources.board.every")} className="m-0 mt-4 flex list-none flex-wrap gap-1 p-0">
 					{beads.map((row) => (
-						<li key={row.source.id}>
+						<li key={row.source.id} className="flex min-w-3 flex-1 basis-0">
 							<button
 								type="button"
 								onClick={(): void => onOpenSource(row.source.id)}
 								title={`${row.source.name} · ${beadState(row)}`}
 								aria-label={t("sources.lanes.row", { name: row.source.name, reading: beadState(row) })}
 								className={cn(
-									"block size-4 rounded-[4px] outline-offset-2 transition-transform hover:scale-125",
+									"block h-3 w-full rounded-[3px] outline-offset-2 transition-[transform,filter] hover:scale-y-150 hover:brightness-110",
 									BEAD_CLASS[row.bead],
 									checkingIds.includes(row.source.id) && "motion-safe:animate-pulse",
 								)}
@@ -238,10 +209,57 @@ export default function HeroBoard({ sources, healthById, checkingIds, onOpenSour
 						</li>
 					))}
 				</ul>
+				<ul className="m-0 mt-2.5 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[13px] text-foreground/80 tabular-nums">
+					{counts.map(({ bead, text }) => (
+						<li key={bead} className="flex items-center gap-1.5">
+							<span aria-hidden className={cn("size-2 rounded-[2px]", BEAD_CLASS[bead])} />
+							{text}
+						</li>
+					))}
+				</ul>
+
+				<div className="mt-5 flex items-baseline justify-between gap-3 text-[14px]">
+					<span className="font-medium text-foreground">{t("sources.board.all")}</span>
+					<span className="text-[13px] text-foreground/75 tabular-nums">{t("sources.board.rounds", { count: rounds.length })}</span>
+				</div>
+				<LaneChart
+					keyboard
+					name={t("sources.board.all")}
+					tone={enabled.length === 0 ? "off" : "ok"}
+					slots={lane.slots}
+					checks={lane.checks}
+					checking={checkingIds.length > 0}
+					rows={ROWS}
+					describe={describeRound}
+					className="mt-2"
+				/>
+				<div className="mt-2 flex items-center justify-between gap-3 text-[13px] whitespace-nowrap text-foreground/75">
+					<span className="flex items-center gap-3 @max-[22rem]:hidden">
+						<span className="flex items-center gap-1.5">
+							{/* A small rise, drawn like the ribbon: taller is faster. */}
+							<svg aria-hidden viewBox="0 0 12 8" className="h-2 w-3 text-primary">
+								<path d="M0 8 L0 6 C3 6 4 1 7 1 C9 1 10 3 12 3 L12 8 Z" fill="currentColor" />
+							</svg>
+							{t("sources.lanes.faster")}
+						</span>
+						<span className="flex items-center gap-1.5">
+							<span aria-hidden className="h-1.5 w-2 self-end rounded-t-[1px] bg-amber-600 dark:bg-amber-400" />
+							{t("sources.lanes.slow")}
+						</span>
+						<span className="flex items-center gap-1.5">
+							<span
+								aria-hidden
+								className="h-0.75 w-2.5 self-end bg-[repeating-linear-gradient(90deg,currentColor_0_2px,transparent_2px_4px)] text-red-600 dark:text-red-400"
+							/>
+							{t("sources.board.missed")}
+						</span>
+					</span>
+					<span>{t("sources.lanes.latest")}</span>
+				</div>
 			</div>
 
 			{(fastest || mostFound || firstIdle) && (
-				<dl className="m-0 mt-4 border-t border-border/60 pt-2">
+				<dl className="m-0 divide-y divide-border/50 bg-foreground/[0.035] px-5 py-1 @max-[26rem]:px-4">
 					{fastest && typeof fastest.health?.medianMs === "number" && (
 						<Standout
 							label={t("sources.board.fastest")}

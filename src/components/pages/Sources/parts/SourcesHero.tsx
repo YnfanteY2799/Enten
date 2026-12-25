@@ -61,13 +61,6 @@ const ACTION_PILL =
 const PRIMARY_PILL =
 	"inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-primary px-4.5 text-[14px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50";
 
-/**
- * Near-solid card surface behind the chart. Its labels are small and many, so they get the same backing as `SMALL_TEXT_WASH` gives a single
- * line, spread over the whole block. Trap: `-z-5` puts it in the card's stacking context, over the sky and under the text, like `InkTextWash`.
- */
-const CHART_WASH =
-	"pointer-events-none absolute -inset-x-5 -inset-y-4 -z-5 rounded-[26px] bg-[color-mix(in_srgb,var(--ink-surface)_90%,transparent)] shadow-[0_0_36px_18px_color-mix(in_srgb,var(--ink-surface)_70%,transparent)]";
-
 const PILL_DOT: Record<Pill["tone"], string> = { ok: "bg-emerald-600", slow: "bg-amber-500", failing: "bg-red-500", quiet: "bg-foreground/30" };
 
 /**
@@ -187,9 +180,8 @@ export default function SourcesHero(props: SourcesHeroProps): ReactNode {
 							</>
 						)}
 					</div>
+					{/* The board is its own panel, inset from the card's edge like the attention box, so the sky never prints under its labels. */}
 					<div data-sky-aside className="relative min-w-0 @min-[68rem]:col-start-3">
-						{/* The card's own surface right behind the chart, soft at the edges, so the sky never prints under its labels. */}
-						<div aria-hidden className={CHART_WASH} />
 						<HeroBoard sources={sources} healthById={healthById} checkingIds={checkingIds} onOpenSource={onOpenSource} />
 					</div>
 				</div>
