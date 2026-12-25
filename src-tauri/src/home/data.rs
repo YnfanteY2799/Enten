@@ -5,7 +5,7 @@ use super::persist;
 use super::types::{CachedPayload, HomeBlockItem, HomeBlockPayload, HomeBlockType, HomeUnit};
 use crate::clock::now_ms;
 use crate::db::Db;
-use crate::error::{IpcError, db_err};
+use crate::error::IpcError;
 use crate::settings::Mode;
 
 fn ttl_ms(kind: HomeBlockType) -> i64 {
@@ -46,6 +46,15 @@ fn from_cache(
     }
 }
 
+/// What `series_item` reads, from `series s`. The title you gave it wins.
+macro_rules! card_columns {
+    () => {
+        "s.id AS series_id, \
+         COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji) AS title, \
+         s.cover_url AS poster"
+    };
+}
+
 /// A card for a series, from a row with `series_id`, `title` and `poster`.
 fn series_item(
     row: &SqliteRow,
@@ -73,12 +82,12 @@ fn next_unit(row: &SqliteRow) -> Option<String> {
 }
 
 async fn continue_items(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlockItem>, IpcError> {
-    let mut conn = db.reader.acquire().await.map_err(db_err)?;
+    let mut conn = db.reader.acquire().await?;
     // One row per series. With a lone MAX, SQLite takes the other columns from the row that has it: the unit touched last.
-    let rows = sqlx::query(
-        "SELECT s.id AS series_id, \
-                COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji) AS title, \
-                s.cover_url AS poster, \
+    let rows = sqlx::query(concat!(
+        "SELECT ",
+        card_columns!(),
+        ", \
                 p.fraction AS fraction, u.kind AS unit_kind, u.number AS unit_number, \
                 MAX(p.updated_at) AS last_at \
          FROM library_items li \
@@ -90,12 +99,11 @@ async fn continue_items(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlock
          GROUP BY s.id \
          ORDER BY last_at DESC \
          LIMIT ?",
-    )
+    ))
     .bind(mode.as_str())
     .bind(limit as i64)
     .fetch_all(&mut *conn)
-    .await
-    .map_err(db_err)?;
+    .await?;
 
     Ok(rows
         .iter()
@@ -117,7 +125,7 @@ async fn recently_downloaded(
     mode: Mode,
     limit: u32,
 ) -> Result<Vec<HomeBlockItem>, IpcError> {
-    let mut conn = db.reader.acquire().await.map_err(db_err)?;
+    let mut conn = db.reader.acquire().await?;
     let rows = sqlx::query(
         "SELECT name, infohash, magnet, completed_at \
          FROM torrents \
@@ -128,8 +136,7 @@ async fn recently_downloaded(
     .bind(mode.as_str())
     .bind(limit as i64)
     .fetch_all(&mut *conn)
-    .await
-    .map_err(db_err)?;
+    .await?;
 
     Ok(rows
         .iter()
@@ -171,14 +178,14 @@ async fn hero_items(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlockItem
 }
 
 async fn followed_new(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlockItem>, IpcError> {
-    let mut conn = db.reader.acquire().await.map_err(db_err)?;
+    let mut conn = db.reader.acquire().await?;
     // Followed series with a recent unit air date (last 14 days) or next airing soon.
     let now = now_ms();
     let since = now - 14 * 24 * 60 * 60 * 1000;
-    let rows = sqlx::query(
-        "SELECT s.id AS series_id, \
-                COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji) AS title, \
-                s.cover_url AS poster, \
+    let rows = sqlx::query(concat!(
+        "SELECT ",
+        card_columns!(),
+        ", \
                 s.next_airing_unit AS next_unit \
          FROM follow_rules fr \
          JOIN series s ON s.id = fr.series_id \
@@ -188,13 +195,12 @@ async fn followed_new(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlockIt
                )) \
          ORDER BY COALESCE(s.next_airing_at, 0) DESC \
          LIMIT ?",
-    )
+    ))
     .bind(mode.as_str())
     .bind(since)
     .bind(limit as i64)
     .fetch_all(&mut *conn)
-    .await
-    .map_err(db_err)?;
+    .await?;
 
     Ok(rows
         .iter()
@@ -216,12 +222,11 @@ fn day_bounds<Tz: chrono::TimeZone>(now: &chrono::DateTime<Tz>) -> (i64, i64) {
 }
 
 async fn airing_today(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlockItem>, IpcError> {
-    let mut conn = db.reader.acquire().await.map_err(db_err)?;
+    let mut conn = db.reader.acquire().await?;
     let (start, end) = day_bounds(&chrono::Local::now());
     let rows = sqlx::query(
-        "SELECT s.id AS series_id, \
-                COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji) AS title, \
-                s.cover_url AS poster, \
+        concat!(
+            "SELECT ", card_columns!(), ", \
                 s.next_airing_unit AS next_unit \
          FROM series s \
          WHERE s.mode = ? AND s.next_airing_at IS NOT NULL \
@@ -230,14 +235,14 @@ async fn airing_today(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlockIt
                 OR EXISTS (SELECT 1 FROM follow_rules fr WHERE fr.series_id = s.id AND fr.enabled = 1 AND fr.deleted_at IS NULL)) \
          ORDER BY s.next_airing_at ASC \
          LIMIT ?",
+        ),
     )
     .bind(mode.as_str())
     .bind(start)
     .bind(end)
     .bind(limit as i64)
     .fetch_all(&mut *conn)
-    .await
-    .map_err(db_err)?;
+    .await?;
 
     Ok(rows
         .iter()

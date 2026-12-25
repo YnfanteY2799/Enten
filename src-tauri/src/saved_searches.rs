@@ -8,7 +8,7 @@ use sqlx::Row;
 
 use crate::clock::now_ms;
 use crate::db::{Db, Priority};
-use crate::error::{IpcError, db_err};
+use crate::error::IpcError;
 use crate::settings::Mode;
 
 /// Longest query kept. Longer text is not a search anyone types.
@@ -31,25 +31,24 @@ pub struct SavedSearch {
 
 /// The mode's saved searches, newest first.
 pub async fn list(db: &Db, mode: Mode) -> Result<Vec<SavedSearch>, IpcError> {
-    let mut conn = db.reader.acquire().await.map_err(db_err)?;
+    let mut conn = db.reader.acquire().await?;
     let rows = sqlx::query(
         "SELECT id, query, filters_json, notify, created_at FROM saved_searches WHERE mode = ? ORDER BY created_at DESC, id DESC",
     )
     .bind(mode.as_str())
     .fetch_all(&mut *conn)
-    .await
-    .map_err(db_err)?;
+    .await?;
     rows.iter()
         .map(|row| {
-            let filters: String = row.try_get("filters_json").map_err(db_err)?;
+            let filters: String = row.try_get("filters_json")?;
             Ok(SavedSearch {
-                id: row.try_get("id").map_err(db_err)?,
+                id: row.try_get("id")?,
                 mode,
-                query: row.try_get("query").map_err(db_err)?,
+                query: row.try_get("query")?,
                 filters: serde_json::from_str(&filters)
                     .unwrap_or_else(|_| Value::Object(Default::default())),
-                notify: row.try_get::<i64, _>("notify").map_err(db_err)? == 1,
-                created_at: row.try_get("created_at").map_err(db_err)?,
+                notify: row.try_get::<i64, _>("notify")? == 1,
+                created_at: row.try_get("created_at")?,
             })
         })
         .collect()
@@ -103,8 +102,7 @@ pub async fn add(
             Ok(true)
         })
     })
-    .await
-    .map_err(db_err)?
+    .await?
     .then_some(())
     .ok_or_else(|| IpcError::new("limit", format!("{MAX_PER_MODE} saved searches is the most a mode keeps")))?;
     list(db, mode).await
@@ -113,18 +111,13 @@ pub async fn add(
 /// Forgets a saved search. An id that is already gone is not an error.
 pub async fn remove(db: &Db, mode: Mode, id: i64) -> Result<Vec<SavedSearch>, IpcError> {
     let mode_s = mode.as_str();
-    db.write(Priority::User, move |conn| {
-        Box::pin(async move {
-            sqlx::query("DELETE FROM saved_searches WHERE id = ? AND mode = ?")
-                .bind(id)
-                .bind(mode_s)
-                .execute(&mut *conn)
-                .await?;
-            Ok(())
-        })
-    })
-    .await
-    .map_err(db_err)?;
+    db.execute(
+        Priority::User,
+        sqlx::query("DELETE FROM saved_searches WHERE id = ? AND mode = ?")
+            .bind(id)
+            .bind(mode_s),
+    )
+    .await?;
     list(db, mode).await
 }
 
@@ -149,8 +142,7 @@ pub async fn set_notify(
                 Ok(done.rows_affected())
             })
         })
-        .await
-        .map_err(db_err)?;
+        .await?;
     if changed == 0 {
         return Err(IpcError::new("not_found", "that saved search is gone"));
     }

@@ -15,7 +15,7 @@ use self::anilist::{AniList, AniMedia};
 use self::matching::{AUTO_LINK, OFFER, rank};
 use crate::clock::now_ms;
 use crate::db::{Db, Priority};
-use crate::error::{IpcError, db_err};
+use crate::error::IpcError;
 use crate::parse::{self, normalize_title};
 use crate::settings::Mode;
 
@@ -281,12 +281,12 @@ impl SeriesMatcher {
             })
         })
         .await
-        .map_err(db_err)
+        .map_err(IpcError::from)
     }
 }
 
 async fn picked_series(db: &Db, mode: Mode, key: &str) -> Result<Option<SeriesCard>, IpcError> {
-    let mut conn = db.reader.acquire().await.map_err(db_err)?;
+    let mut conn = db.reader.acquire().await?;
     let row = sqlx::query(
         "SELECT s.id, s.anilist_id, s.format, s.title_romaji, s.title_english, s.title_native, s.status, s.season, s.season_year, \
                 s.total_units, s.total_volumes, s.cover_url, s.cover_color, s.banner_url, s.next_airing_at, s.next_airing_unit, s.metadata_json \
@@ -297,40 +297,38 @@ async fn picked_series(db: &Db, mode: Mode, key: &str) -> Result<Option<SeriesCa
     .bind(key)
     .bind(mode.as_str())
     .fetch_optional(&mut *conn)
-    .await
-    .map_err(db_err)?;
+    .await?;
     let Some(row) = row else {
         return Ok(None);
     };
     let meta: serde_json::Value = row
-        .try_get::<Option<String>, _>("metadata_json")
-        .map_err(db_err)?
+        .try_get::<Option<String>, _>("metadata_json")?
         .and_then(|raw| serde_json::from_str(&raw).ok())
         .unwrap_or_default();
-    let romaji: Option<String> = row.try_get("title_romaji").map_err(db_err)?;
-    let english: Option<String> = row.try_get("title_english").map_err(db_err)?;
-    let units: Option<i64> = row.try_get("total_units").map_err(db_err)?;
-    let next_at: Option<i64> = row.try_get("next_airing_at").map_err(db_err)?;
-    let next_unit: Option<f64> = row.try_get("next_airing_unit").map_err(db_err)?;
+    let romaji: Option<String> = row.try_get("title_romaji")?;
+    let english: Option<String> = row.try_get("title_english")?;
+    let units: Option<i64> = row.try_get("total_units")?;
+    let next_at: Option<i64> = row.try_get("next_airing_at")?;
+    let next_unit: Option<f64> = row.try_get("next_airing_unit")?;
     Ok(Some(SeriesCard {
-        anilist_id: row.try_get("anilist_id").map_err(db_err)?,
-        series_id: Some(row.try_get("id").map_err(db_err)?),
+        anilist_id: row.try_get("anilist_id")?,
+        series_id: Some(row.try_get("id")?),
         title: english
             .clone()
             .or_else(|| romaji.clone())
             .unwrap_or_default(),
         title_romaji: romaji,
-        title_native: row.try_get("title_native").map_err(db_err)?,
-        format: row.try_get("format").map_err(db_err)?,
-        status: row.try_get("status").map_err(db_err)?,
-        season: row.try_get("season").map_err(db_err)?,
-        year: row.try_get("season_year").map_err(db_err)?,
+        title_native: row.try_get("title_native")?,
+        format: row.try_get("format")?,
+        status: row.try_get("status")?,
+        season: row.try_get("season")?,
+        year: row.try_get("season_year")?,
         episodes: if mode == Mode::Anime { units } else { None },
         chapters: if mode == Mode::Manga { units } else { None },
-        volumes: row.try_get("total_volumes").map_err(db_err)?,
-        cover: row.try_get("cover_url").map_err(db_err)?,
-        cover_color: row.try_get("cover_color").map_err(db_err)?,
-        banner: row.try_get("banner_url").map_err(db_err)?,
+        volumes: row.try_get("total_volumes")?,
+        cover: row.try_get("cover_url")?,
+        cover_color: row.try_get("cover_color")?,
+        banner: row.try_get("banner_url")?,
         studio: meta
             .get("studio")
             .and_then(|v| v.as_str())
@@ -427,7 +425,7 @@ async fn save_pick(db: &Db, mode: Mode, key: &str, media: &AniMedia) -> Result<i
         })
     })
     .await
-    .map_err(db_err)
+    .map_err(IpcError::from)
 }
 
 #[cfg(test)]

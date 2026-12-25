@@ -2,28 +2,20 @@ use sqlx::{Row, SqliteConnection};
 
 use super::types::{CachedPayload, HomeBlock, HomeBlockConfig, HomeBlockType, HomeLayout};
 use crate::db::{self, Db, Priority};
-use crate::error::{IpcError, db_err};
+use crate::error::IpcError;
 use crate::settings::Mode;
 
-fn parse_mode(s: &str) -> Result<Mode, IpcError> {
-    match s {
-        "anime" => Ok(Mode::Anime),
-        "manga" => Ok(Mode::Manga),
-        other => Err(IpcError::new("db", format!("bad home mode `{other}`"))),
-    }
-}
-
 fn parse_block_row(row: &sqlx::sqlite::SqliteRow) -> Result<HomeBlock, IpcError> {
-    let type_s: String = row.try_get("type").map_err(db_err)?;
+    let type_s: String = row.try_get("type")?;
     let type_ = HomeBlockType::parse(&type_s)
         .ok_or_else(|| IpcError::new("db", format!("bad home block type `{type_s}`")))?;
-    let config_s: String = row.try_get("config").map_err(db_err)?;
+    let config_s: String = row.try_get("config")?;
     let config: HomeBlockConfig = serde_json::from_str(&config_s)
         .map_err(|e| IpcError::new("db", format!("bad home block config: {e}")))?;
     Ok(HomeBlock {
-        id: row.try_get("id").map_err(db_err)?,
-        mode: parse_mode(row.try_get::<String, _>("mode").map_err(db_err)?.as_str())?,
-        position: row.try_get("position").map_err(db_err)?,
+        id: row.try_get("id")?,
+        mode: Mode::from_label(&row.try_get::<String, _>("mode")?),
+        position: row.try_get("position")?,
         type_,
         config,
     })
@@ -35,8 +27,7 @@ async fn list_on_conn(conn: &mut SqliteConnection, mode: Mode) -> Result<Vec<Hom
     )
     .bind(mode.as_str())
     .fetch_all(&mut *conn)
-    .await
-    .map_err(db_err)?;
+    .await?;
     rows.iter().map(parse_block_row).collect()
 }
 
@@ -82,7 +73,7 @@ async fn insert_blocks(conn: &mut SqliteConnection, blocks: &[HomeBlock]) -> sql
 /// Returns the layout for `mode`, seeding the local five when the board is empty.
 pub async fn list_blocks(db: &Db, mode: Mode) -> Result<Vec<HomeBlock>, IpcError> {
     let existing = {
-        let mut conn = db.reader.acquire().await.map_err(db_err)?;
+        let mut conn = db.reader.acquire().await?;
         list_on_conn(&mut conn, mode).await?
     };
     if !existing.is_empty() {
@@ -93,21 +84,19 @@ pub async fn list_blocks(db: &Db, mode: Mode) -> Result<Vec<HomeBlock>, IpcError
         let seeded = seeded.clone();
         move |conn| Box::pin(async move { insert_blocks(conn, &seeded).await })
     })
-    .await
-    .map_err(db_err)?;
+    .await?;
     Ok(seeded)
 }
 
 pub async fn get_block(db: &Db, mode: Mode, block_id: &str) -> Result<HomeBlock, IpcError> {
-    let mut conn = db.reader.acquire().await.map_err(db_err)?;
+    let mut conn = db.reader.acquire().await?;
     let row = sqlx::query(
         "SELECT id, mode, position, type, config FROM home_blocks WHERE id = ? AND mode = ?",
     )
     .bind(block_id)
     .bind(mode.as_str())
     .fetch_optional(&mut *conn)
-    .await
-    .map_err(db_err)?;
+    .await?;
     let Some(row) = row else {
         return Err(IpcError::new(
             "not_found",
@@ -151,43 +140,41 @@ pub async fn save_layout(
     }
 
     db.write(Priority::User, {
-        let mode_s = mode.as_str().to_string();
+        let mode_s = mode.as_str();
         let normalized = normalized.clone();
         move |conn| {
             Box::pin(async move {
-                db::shift_home_positions(conn, &mode_s)
+                db::shift_home_positions(conn, mode_s)
                     .await
                     .map_err(|e| sqlx::Error::Protocol(e.to_string()))?;
                 sqlx::query("DELETE FROM home_blocks WHERE mode = ?")
-                    .bind(&mode_s)
+                    .bind(mode_s)
                     .execute(&mut *conn)
                     .await?;
                 insert_blocks(conn, &normalized).await
             })
         }
     })
-    .await
-    .map_err(db_err)?;
+    .await?;
     Ok(normalized)
 }
 
 pub async fn reset_layout(db: &Db, mode: Mode) -> Result<Vec<HomeBlock>, IpcError> {
     let seeded = default_blocks(mode);
     db.write(Priority::User, {
-        let mode_s = mode.as_str().to_string();
+        let mode_s = mode.as_str();
         let seeded = seeded.clone();
         move |conn| {
             Box::pin(async move {
                 sqlx::query("DELETE FROM home_blocks WHERE mode = ?")
-                    .bind(&mode_s)
+                    .bind(mode_s)
                     .execute(&mut *conn)
                     .await?;
                 insert_blocks(conn, &seeded).await
             })
         }
     })
-    .await
-    .map_err(db_err)?;
+    .await?;
     Ok(seeded)
 }
 
@@ -195,19 +182,18 @@ pub async fn cache_get(
     db: &Db,
     block_id: &str,
 ) -> Result<Option<(i64, i64, CachedPayload)>, IpcError> {
-    let mut conn = db.reader.acquire().await.map_err(db_err)?;
+    let mut conn = db.reader.acquire().await?;
     let row =
         sqlx::query("SELECT fetched_at, expires_at, payload FROM home_cache WHERE block_id = ?")
             .bind(block_id)
             .fetch_optional(&mut *conn)
-            .await
-            .map_err(db_err)?;
+            .await?;
     let Some(row) = row else {
         return Ok(None);
     };
-    let fetched_at: i64 = row.try_get("fetched_at").map_err(db_err)?;
-    let expires_at: i64 = row.try_get("expires_at").map_err(db_err)?;
-    let payload_s: String = row.try_get("payload").map_err(db_err)?;
+    let fetched_at: i64 = row.try_get("fetched_at")?;
+    let expires_at: i64 = row.try_get("expires_at")?;
+    let payload_s: String = row.try_get("payload")?;
     let payload: CachedPayload = serde_json::from_str(&payload_s)
         .map_err(|e| IpcError::new("db", format!("bad home cache: {e}")))?;
     Ok(Some((fetched_at, expires_at, payload)))
@@ -220,28 +206,24 @@ pub async fn cache_put(
     expires_at: i64,
     payload: &CachedPayload,
 ) -> Result<(), IpcError> {
-    let payload_s = serde_json::to_string(payload).map_err(db_err)?;
+    let payload_s =
+        serde_json::to_string(payload).map_err(|e| IpcError::new("db", e.to_string()))?;
     let block_id = block_id.to_string();
-    db.write(Priority::Background, move |conn| {
-        Box::pin(async move {
-            sqlx::query(
-                "INSERT INTO home_cache (block_id, fetched_at, expires_at, payload) \
+    db.execute(
+        Priority::Background,
+        sqlx::query(
+            "INSERT INTO home_cache (block_id, fetched_at, expires_at, payload) \
                  VALUES (?, ?, ?, ?) \
                  ON CONFLICT(block_id) DO UPDATE SET \
                    fetched_at = excluded.fetched_at, \
                    expires_at = excluded.expires_at, \
                    payload = excluded.payload",
-            )
-            .bind(block_id)
-            .bind(fetched_at)
-            .bind(expires_at)
-            .bind(payload_s)
-            .execute(&mut *conn)
-            .await?;
-            Ok(())
-        })
-    })
-    .await
-    .map_err(db_err)?;
+        )
+        .bind(block_id)
+        .bind(fetched_at)
+        .bind(expires_at)
+        .bind(payload_s),
+    )
+    .await?;
     Ok(())
 }
