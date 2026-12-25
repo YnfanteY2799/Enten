@@ -6,7 +6,7 @@ import { cn } from "@/utils/functions/helpers.ts";
 import { Link } from "react-router";
 import Cover from "./Cover.tsx";
 
-import type { HomeBlockItem, HomeBlockType } from "@/api/Home/index.ts";
+import type { HomeBlockItem, HomeBlockType, HomeCard } from "@/api/Home/index.ts";
 import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
 
@@ -17,6 +17,8 @@ type SeriesRowProps = {
 	/** Its place in the section, from 0. The plan and a ranking show it. */
 	index: number;
 	placed?: boolean;
+	/** What stands before the name: the cover, the banner, a strip of its colour, or nothing. */
+	style?: HomeCard;
 };
 
 /** More left than this and dots stop being countable: the note says the number. */
@@ -45,12 +47,13 @@ function Pips({ count, finale }: { count: number; finale: boolean }): ReactNode 
  * <SeriesRow mode="anime" type="almost_done" item={item} index={0} />
  * ```
  */
-export default function SeriesRow({ mode, type, item, index, placed = type === "plan_list" }: SeriesRowProps): ReactNode {
+export default function SeriesRow({ mode, type, item, index, placed = type === "plan_list", style = "poster" }: SeriesRowProps): ReactNode {
 	// Hooks
 	const words = useIntl();
 
 	// Constants
 	const note = noteText(item.note, mode, words);
+	const both = (style === "info" || style === "minimal") && item.native !== item.title;
 	const left = item.note?.kind === "left" || item.note?.kind === "finale" ? item.note.count : 0;
 
 	return (
@@ -64,11 +67,17 @@ export default function SeriesRow({ mode, type, item, index, placed = type === "
 						{index + 1}
 					</span>
 				)}
-				<Cover item={item} className="h-15 w-10 shrink-0 rounded-[10px] ring-1 ring-foreground/10" />
+				{style === "spine" ? (
+					<span aria-hidden className="h-12 w-2.5 shrink-0 rounded-[3px] bg-primary" style={{ backgroundColor: item.color }} />
+				) : style === "banner" ? (
+					<Cover wide item={item} className="h-14 w-25 shrink-0 rounded-[12px] ring-1 ring-foreground/10" />
+				) : (
+					style !== "minimal" && <Cover item={item} className="h-15 w-10 shrink-0 rounded-[10px] ring-1 ring-foreground/10" />
+				)}
 				<span className="min-w-0 flex-1">
 					<span className="block truncate text-[14.5px] font-semibold text-foreground">{item.title}</span>
 					<span className="mt-0.5 block truncate text-[12.5px] text-muted-foreground tabular-nums">
-						{[item.unit && unitTag(item.unit.number, mode), note].filter(Boolean).join(" · ")}
+						{[both && item.native, item.unit && unitTag(item.unit.number, mode), note].filter(Boolean).join(" · ")}
 					</span>
 				</span>
 				{left > 0 && left <= MAX_PIPS ? (

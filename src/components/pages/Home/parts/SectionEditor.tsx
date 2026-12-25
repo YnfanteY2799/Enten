@@ -7,6 +7,7 @@ import { sectionTitle } from "../utils/words.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import { useId, useState, type ReactNode } from "react";
 import Select from "@/components/ui/Select.tsx";
+import CardStyles from "./CardStyles.tsx";
 
 import type { HomeBlock, HomeBlockConfig, HomeBuilder, HomeFilter } from "@/api/Home/index.ts";
 import type { Source } from "@/api/Sources/index.ts";
@@ -221,6 +222,8 @@ export default function SectionEditor({ block, about, total, sources, builder, o
 					)}
 				</Field>
 			</div>
+
+			{type !== "hero" && <CardStyles block={block} onPick={(card): void => onChange({ card })} />}
 
 			{type === "source_latest" && (
 				<div className="grid gap-5 @lg:grid-cols-2">

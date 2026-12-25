@@ -1,6 +1,6 @@
 import { cn } from "@/utils/functions/helpers.ts";
 import { PlayIcon } from "@phosphor-icons/react";
-import { isWide } from "../utils/looks.ts";
+import { cardOf, holdsReleases } from "../utils/catalog.ts";
 
 import type { HomeBlock } from "@/api/Home/index.ts";
 import type { ReactNode } from "react";
@@ -18,12 +18,34 @@ function Line({ className }: { className: string }): ReactNode {
 	return <span className={cn("block h-1.5 rounded-full bg-foreground/12", className)} />;
 }
 
+/** Enough of each to run out of the drawing. */
+const PIECES = { poster: 9, spine: 18, banner: 4, info: 4, minimal: 5 } as const;
+
 /** What it holds one of, at the height of the drawing. */
 function Piece({ block, index }: { block: HomeBlock; index: number }): ReactNode {
 	// Constants
 	const { type } = block;
+	const style = cardOf(block);
 
-	if (type === "recently_downloaded" || type === "source_latest") {
+	if (style === "spine") {
+		return (
+			<span className={cn(FRAME, "w-6 self-end rounded-t-[5px]", ["h-full", "h-11/12", "h-5/6"][index % 3])}>
+				<Ink />
+			</span>
+		);
+	}
+
+	if (style === "minimal") {
+		return (
+			<span className="flex w-28 shrink-0 flex-col gap-2 self-center">
+				<span className="h-0.5 bg-primary/45" />
+				<Line className="h-2 w-4/5" />
+				<Line className="w-1/2" />
+			</span>
+		);
+	}
+
+	if (style === "info") {
 		return (
 			<span className={cn(FRAME, "flex h-16 w-48 items-center gap-3 self-center rounded-[16px] px-2.5")}>
 				<span className="relative h-11 w-8 shrink-0 overflow-hidden rounded-[8px] border border-foreground/15">
@@ -37,7 +59,7 @@ function Piece({ block, index }: { block: HomeBlock; index: number }): ReactNode
 		);
 	}
 
-	if (isWide(type)) {
+	if (style === "banner") {
 		return (
 			<span className={cn(FRAME, "grid aspect-16/9 h-full place-items-center rounded-[16px]")}>
 				<Ink />
@@ -152,7 +174,8 @@ function Places(): ReactNode {
 export default function EmptyShape({ block, className }: { block: HomeBlock; className?: string }): ReactNode {
 	// Constants
 	const { type } = block;
-	const ticket = type === "recently_downloaded" || type === "source_latest";
+	const ticket = holdsReleases(type);
+	const style = cardOf(block);
 	const { layout } = block.config;
 
 	return (
@@ -166,7 +189,7 @@ export default function EmptyShape({ block, className }: { block: HomeBlock; cla
 			) : layout === "ranked" ? (
 				<Places />
 			) : (
-				Array.from({ length: isWide(type) || ticket ? 4 : 9 }, (_, index) => index).map((index) => <Piece key={index} block={block} index={index} />)
+				Array.from({ length: PIECES[style] }, (_, index) => index).map((index) => <Piece key={index} block={block} index={index} />)
 			)}
 		</span>
 	);

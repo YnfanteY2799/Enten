@@ -22,7 +22,9 @@ import {
 	type Icon,
 } from "@phosphor-icons/react";
 
-import type { HomeBlock, HomeBlockConfig, HomeBlockType, HomeLayout } from "@/api/Home/index.ts";
+import { isWide } from "./looks.ts";
+
+import type { HomeBlock, HomeBlockConfig, HomeBlockType, HomeCard, HomeLayout } from "@/api/Home/index.ts";
 import type { Mode } from "@/types/common.ts";
 
 export type SectionGroup = "library" | "smart" | "following" | "sources" | "trackers";
@@ -100,6 +102,30 @@ export function layoutsFor(type: HomeBlockType): ReadonlyArray<HomeLayout> {
 	// Its list is the timeline.
 	if (type === "airing_today") return ["timeline", "carousel", "grid"];
 	return [...PLAIN, ...(MORE_LAYOUTS[type] ?? [])];
+}
+
+const SERIES_CARDS: ReadonlyArray<HomeCard> = ["poster", "spine", "banner", "info", "minimal"];
+/** No spine, which has no room for *Get*, and no banner: words over a dithered print cannot be read. */
+const RELEASE_CARDS: ReadonlyArray<HomeCard> = ["info", "poster", "minimal"];
+
+/** It holds releases or downloads, which have a print and facts instead of a cover. */
+export function holdsReleases(type: HomeBlockType): boolean {
+	return type === "source_latest" || type === "recently_downloaded";
+}
+
+/** The card styles a section can take. None when its layout draws its own cards. */
+export function cardsFor({ type, config: { layout } }: Pick<HomeBlock, "type" | "config">): ReadonlyArray<HomeCard> {
+	if (!PLAIN.includes(layout)) return [];
+	if (!holdsReleases(type)) return SERIES_CARDS;
+	return layout === "list" ? ["info", "minimal"] : RELEASE_CARDS;
+}
+
+/** The card style a section shows: the one picked, where it still fits, else its own. */
+export function cardOf(block: Pick<HomeBlock, "type" | "config">): HomeCard {
+	const { type, config } = block;
+	if (config.card && cardsFor(block).includes(config.card)) return config.card;
+	if (holdsReleases(type)) return "info";
+	return isWide(type) && config.layout !== "list" ? "banner" : "poster";
 }
 
 /** How many items a section may hold (docs: 3 to 12). */

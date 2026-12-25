@@ -1,5 +1,6 @@
 import DitherCard from "@/components/ui/dither/DitherCard.tsx";
-import { CARDS, isWide, ROW_PAPER } from "../utils/looks.ts";
+import { CARDS, ROW_PAPER, SERIES_GRID } from "../utils/looks.ts";
+import { cardOf, holdsReleases } from "../utils/catalog.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
 import type { HomeBlock } from "@/api/Home/index.ts";
@@ -7,6 +8,13 @@ import type { ReactNode } from "react";
 
 /** Enough to show the shape. A section that ends up with fewer does not jump much. */
 const SHOWN = 3;
+
+const SHAPE = {
+	poster: "rounded-[18px]",
+	banner: "aspect-16/9 rounded-[24px]",
+	info: "aspect-auto h-27 rounded-[22px]",
+	minimal: "aspect-auto h-20 rounded-[8px]",
+} as const;
 
 /**
  * A section on its way, in the shape it will have: dithered cards, tickets or rows.
@@ -23,7 +31,8 @@ export default function SectionLoading({ block, name }: { block: HomeBlock; name
 	// Constants
 	const { layout, limit } = block.config;
 	const places = Array.from({ length: Math.min(limit, SHOWN) }, (_, index) => index);
-	const ticket = block.type === "source_latest" || block.type === "recently_downloaded";
+	const ticket = holdsReleases(block.type);
+	const style = cardOf(block);
 	const label = t("home.loading", { name });
 
 	if (layout === "hero") {
@@ -65,7 +74,7 @@ export default function SectionLoading({ block, name }: { block: HomeBlock; name
 		);
 	}
 
-	if (layout === "carousel" && isWide(block.type)) {
+	if (layout === "carousel" && style === "banner") {
 		return (
 			<div role="status" aria-label={label} className="flex gap-4 overflow-hidden">
 				{places.map((index) => (
@@ -75,14 +84,20 @@ export default function SectionLoading({ block, name }: { block: HomeBlock; name
 		);
 	}
 
+	if (style === "spine") {
+		return (
+			<div role="status" aria-label={label} className="flex items-end gap-1.5 border-b-4 border-foreground/12 px-2">
+				{Array.from({ length: limit }, (_, index) => index).map((index) => (
+					<DitherCard key={index} index={index} className="aspect-auto h-54 max-w-20 rounded-t-[7px] rounded-b-none" />
+				))}
+			</div>
+		);
+	}
+
 	return (
-		<div role="status" aria-label={label} className={ticket ? CARDS.ticket : isWide(block.type) ? CARDS.wide : CARDS.cover}>
+		<div role="status" aria-label={label} className={ticket && style === "info" ? CARDS.ticket : SERIES_GRID[style]}>
 			{places.map((index) => (
-				<DitherCard
-					key={index}
-					index={index}
-					className={ticket ? "aspect-auto h-25 rounded-[22px]" : isWide(block.type) ? "aspect-16/9 rounded-[24px]" : "rounded-[18px]"}
-				/>
+				<DitherCard key={index} index={index} className={SHAPE[style]} />
 			))}
 		</div>
 	);

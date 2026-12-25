@@ -405,6 +405,7 @@ interface HomeBlock {
   config: {
     title?: string;
     layout: "hero" | "carousel" | "grid" | "list" | "feature" | "compact" | "timeline" | "ranked";
+    card?: "poster" | "spine" | "banner" | "info" | "minimal";  // absent: the one its type has
     limit: number;
     sourceId?: string;
     query?: string;

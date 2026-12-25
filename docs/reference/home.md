@@ -38,6 +38,18 @@ Layouts: `hero` (Spotlight only), and for the other sections `carousel`, `grid` 
 | `timeline` | By the hour, the day named at its first item: filled in when it is out, a ring when it is still to come. | airing today, followed (new, this week), recently added, recently downloaded, source |
 | `ranked` | The first three beside a numeral as tall as their cover, the others as numbered lines. | plan, because you liked, trending |
 
+**Card styles** (`config.card`, asked by the user on 25 Dec 2026): the Library's five (F172, D-71), chosen per section in the builder (`CardStyles`). `cardsFor` says which a section can take and `cardOf` which one it shows. Home does not follow `library.cardStyle`.
+
+| Style | What it is |
+|---|---|
+| `poster` | The cover, the name under it. The default for series. |
+| `spine` | A shelf of books with both names down the back, in the cover's colour; the one pointed at or focused is pulled out and shown beside the shelf (`Shelf`). |
+| `banner` | The wide picture with the name on it. The default for Continue and Tonight. |
+| `info` | The cover beside both names, why it is here and the progress in numbers. For releases and downloads it is the ticket, their default. |
+| `minimal` | No picture: the names under a line in the cover's colour. |
+
+Carousel, grid and list take a style; in a list it is what stands before the name. The other layouts draw their own cards. Releases and downloads have `info`, `poster` and `minimal` (a list: `info` and `minimal`): a spine has no room for *Get*, and words over a dithered print cannot be read. A style that no longer fits is kept in the config and comes back with a layout that takes it.
+
 `airing_today` offers no plain list: its list always was the timeline, and one saved as `list` is read as `timeline` (`persist.rs`). Resize of a block is Polished, not MVP.
 
 `config` JSON:
@@ -129,7 +141,7 @@ Top to bottom, as in the prototype (RC-21):
 - **Ready-made sections:** six cards (tonight's 30 minutes, almost finished, new this week, finale soon, ready offline, unread volumes), each with three covers it would show now and *Add to anime Home*; pressing it again takes the section off.
 - **Sections, top to bottom** (left): number (drag it to reorder), name (falls back to the locale default), type, layout, item count, and show/hide, move up/down, remove. Hidden blocks keep their config and are skipped when Home renders.
 - **Add a section** (left, under the list): every type as a chip, grouped as Your library / Smart sections / Following / Sources / Trackers. One already on Home is ticked. Tracker types are locked until Sync.
-- **Editor and live preview** (right, stays in sight while the left scrolls): name, layout, items (3–12), *Shown on Home*, and per-type options (genre, *based on* series, source, or the custom filter rule with a live match count).
+- **Editor and live preview** (right, stays in sight while the left scrolls): name, layout, items (3–12), card style, *Shown on Home*, and per-type options (genre, *based on* series, source, or the custom filter rule with a live match count).
 - **Live preview** (`LivePreview`): a small window on Home itself, laid out at Home's real width and scaled down, so a grid has the columns it will have. *On your Home* shows every section with the one being set up lit in its place; *Close up* shows that section alone. Home is arranged right in it: press a section to pick it, drag it to move it (a line shows where it lands, Escape puts it back; arrow keys on the grip), press + between two to add one there, and use the tools at the foot for layout, items, hide and remove. The lit section is alive (rows scroll, Spotlight turns), but its links and *Get* rest: only controls marked `data-looks` work. The window follows a pick, a move or a change, and stays where the user scrolled it. A hidden section shows only while it is set up, tagged *Hidden from Home*.
 - **Examples:** while the library has nothing for a section, its card and the preview show popular series (`series_by_genre`, the cached AniList list Search uses) and say *Example*. The *Examples* switch over the preview turns them off, to see Home as it is today. Home itself never shows them, and a custom rule that matches nothing in a library with series says so instead. Without AniList, the card says it is empty for now.
 - Per mode, always. Saved on change. Product persistence: `home_blocks` (type CHECK widened, see `schema-v5-sources-draft.sql`).

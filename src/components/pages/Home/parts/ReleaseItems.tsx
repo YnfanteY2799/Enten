@@ -1,6 +1,6 @@
 import useSearchGet from "@/components/pages/Search/utils/useSearchGet.ts";
 import GetConfirmDialog from "@/components/ui/safety/GetConfirmDialog.tsx";
-import { CARDS, COMPACT_PAPER, ROW_PAPER } from "../utils/looks.ts";
+import { CARDS, CAROUSEL_CARD, COMPACT_PAPER, ROW_PAPER, SERIES_GRID } from "../utils/looks.ts";
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { cn } from "@/utils/functions/helpers.ts";
 import { itemKey } from "../utils/words.ts";
@@ -10,26 +10,30 @@ import Carousel from "./Carousel.tsx";
 import Timeline from "./Timeline.tsx";
 import Feature from "./Feature.tsx";
 
-import type { HomeBlockItem, HomeLayout } from "@/api/Home/index.ts";
+import type { HomeBlockItem, HomeCard, HomeLayout } from "@/api/Home/index.ts";
 import type { Mode } from "@/types/common.ts";
 
-type ReleaseItemsProps = { mode: Mode; name: string; layout: HomeLayout; items: ReadonlyArray<HomeBlockItem> };
+type ReleaseItemsProps = { mode: Mode; name: string; layout: HomeLayout; style: HomeCard; items: ReadonlyArray<HomeBlockItem> };
 
 /**
  * Releases and downloads as tickets, in any layout. *Get* works as in Search: Safety reads the torrent first and asks when it found something.
  *
  * @example
  * ```tsx
- * <ReleaseItems mode="anime" layout="grid" items={items} name="Latest from Nyaa" />
+ * <ReleaseItems mode="anime" layout="grid" style="info" items={items} name="Latest from Nyaa" />
  * ```
  */
-export default function ReleaseItems({ mode, name, layout, items }: ReleaseItemsProps): ReactNode {
+export default function ReleaseItems({ mode, name, layout, style, items }: ReleaseItemsProps): ReactNode {
 	// Hooks
 	const get = useSearchGet(mode);
 
 	// State
 	/** The release picked on a card that has several qualities, by the card. Its title, not its place: a refresh may list another before it. */
 	const [picked, setPicked] = useState<Readonly<Record<string, string>>>({});
+
+	// Constants
+	const shape = style === "poster" || style === "minimal" ? style : "info";
+	const look = shape === "info" ? "card" : shape;
 
 	// Functions
 	/** The release behind a card: the one listed, or the quality picked on it. `key` follows it, so each quality has its own *Get*. */
@@ -58,8 +62,8 @@ export default function ReleaseItems({ mode, name, layout, items }: ReleaseItems
 				return (
 					<Carousel label={name}>
 						{items.map((item) => (
-							<li key={itemKey(item)} className="w-[min(24rem,88%)] min-w-0 shrink-0">
-								<ReleaseCard {...chosen(item)} look="card" />
+							<li key={itemKey(item)} className={cn("min-w-0", CAROUSEL_CARD[shape])}>
+								<ReleaseCard {...chosen(item)} look={look} />
 							</li>
 						))}
 					</Carousel>
@@ -69,7 +73,7 @@ export default function ReleaseItems({ mode, name, layout, items }: ReleaseItems
 					<ul className={cn(ROW_PAPER, "m-0 list-none")}>
 						{items.map((item) => (
 							<li key={itemKey(item)} className="min-w-0 border-b border-border/50 last:border-b-0">
-								<ReleaseCard {...chosen(item)} look="row" />
+								<ReleaseCard {...chosen(item)} look="row" bare={style === "minimal"} />
 							</li>
 						))}
 					</ul>
@@ -96,10 +100,10 @@ export default function ReleaseItems({ mode, name, layout, items }: ReleaseItems
 				);
 			default:
 				return (
-					<ul className={cn(CARDS.ticket, "m-0 list-none p-0")}>
+					<ul className={cn(shape === "info" ? CARDS.ticket : SERIES_GRID[shape], "m-0 list-none p-0")}>
 						{items.map((item) => (
 							<li key={itemKey(item)} className="min-w-0">
-								<ReleaseCard {...chosen(item)} look="card" />
+								<ReleaseCard {...chosen(item)} look={look} />
 							</li>
 						))}
 					</ul>

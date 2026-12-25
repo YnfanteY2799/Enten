@@ -129,6 +129,17 @@ pub enum HomeLayout {
     Ranked,
 }
 
+/// How a section draws each card: the Library's five styles (F172).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HomeCard {
+    Poster,
+    Spine,
+    Banner,
+    Info,
+    Minimal,
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FilterStatus {
@@ -168,6 +179,9 @@ pub struct HomeBlockConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     pub layout: HomeLayout,
+    /// The one its type has when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card: Option<HomeCard>,
     pub limit: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_id: Option<String>,
@@ -194,6 +208,7 @@ impl HomeBlockConfig {
         Self {
             title: None,
             layout: kind.default_layout(),
+            card: None,
             limit: kind.default_limit(),
             source_id: None,
             query: None,

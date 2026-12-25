@@ -29,6 +29,9 @@ export type HomeBlockType =
 
 export type HomeLayout = "hero" | "carousel" | "grid" | "list" | "feature" | "compact" | "timeline" | "ranked";
 
+/** How a section draws each card: the Library's five styles (F172). */
+export type HomeCard = "poster" | "spine" | "banner" | "info" | "minimal";
+
 /** The rule of a `custom_filter` section. What is left out does not narrow. */
 export type HomeFilter = {
 	genre?: string;
@@ -46,6 +49,8 @@ export type HomeBlockConfig = {
 	hidden?: boolean;
 	sourceId?: string;
 	layout: HomeLayout;
+	/** The one its type has when left out (`cardOf`). */
+	card?: HomeCard;
 	filter?: HomeFilter;
 	seedSeriesId?: number;
 	filters?: SearchFilters;

@@ -14,6 +14,8 @@ type WideCardProps = {
 	item: HomeBlockItem;
 	/** The large one of a feature: it fills the height it is given, with its cover beside the name. */
 	lead?: boolean;
+	/** Its place in the section, where the order is yours. */
+	place?: number;
 	className?: string;
 };
 
@@ -27,12 +29,13 @@ type WideCardProps = {
  * <WideCard mode="anime" item={item} className="w-80" />
  * ```
  */
-export default function WideCard({ mode, item, lead = false, className }: WideCardProps): ReactNode {
+export default function WideCard({ mode, item, lead = false, place, className }: WideCardProps): ReactNode {
 	// Hooks
 	const words = useIntl();
 
 	// Constants
 	const note = noteText(item.note, mode, words);
+	const tag = place ?? (item.unit && unitTag(item.unit.number, mode));
 
 	return (
 		<Link
@@ -50,9 +53,9 @@ export default function WideCard({ mode, item, lead = false, className }: WideCa
 				className="absolute inset-0 -z-10 transition-transform duration-500 ease-out group-hover/card:scale-[1.035] motion-reduce:transition-none"
 			/>
 			<span aria-hidden className="absolute inset-0 -z-10 bg-linear-to-t from-black/85 via-black/35 to-black/5" />
-			{item.unit && (
+			{tag && (
 				<span className="absolute top-3 left-3 rounded-full bg-black/70 px-2.5 py-1 font-mono text-[11.5px] leading-none font-semibold text-white tabular-nums">
-					{unitTag(item.unit.number, mode)}
+					{tag}
 				</span>
 			)}
 			<span className={cn("flex items-end gap-5 text-white", lead ? "p-5 @3xl:p-6" : "px-4 pb-4")}>

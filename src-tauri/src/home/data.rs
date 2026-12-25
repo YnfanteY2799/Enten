@@ -520,7 +520,7 @@ pub async fn builder(db: &Db, mode: Mode) -> Result<HomeBuilder, IpcError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::home::types::{HomeBlock, HomeLayout};
+    use crate::home::types::{HomeBlock, HomeCard, HomeLayout};
 
     #[test]
     fn today_is_the_day_on_the_users_clock() {
@@ -820,7 +820,7 @@ mod tests {
         assert_eq!(json(&listed), json(&reset));
     }
 
-    /// The new layouts survive a save, and today's old list is read as the timeline it always was.
+    /// Layouts and card styles survive a save, and today's old list is read as the timeline it always was.
     #[tokio::test]
     async fn layouts_are_kept_and_todays_list_is_a_timeline() {
         let dir = tempfile::tempdir().unwrap();
@@ -835,11 +835,14 @@ mod tests {
         ]) {
             block.config.layout = layout;
         }
+        blocks[2].config.card = Some(HomeCard::Spine);
         persist::save_layout(&db, Mode::Anime, blocks)
             .await
             .unwrap();
         let listed = persist::list_blocks(&db, Mode::Anime).await.unwrap();
         let layouts: Vec<_> = listed.iter().map(|block| block.config.layout).collect();
+        assert_eq!(listed[2].config.card, Some(HomeCard::Spine));
+        assert_eq!(listed[1].config.card, None);
         assert_eq!(
             layouts,
             [

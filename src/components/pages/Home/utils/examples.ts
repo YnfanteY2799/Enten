@@ -107,6 +107,7 @@ export function exampleItems(type: HomeBlockType, pool: ReadonlyArray<SeriesCard
 			...item,
 			// Never the id of a series in the library.
 			seriesId: -series.anilistId,
+			native: series.titleNative ?? undefined,
 			poster: series.cover ?? undefined,
 			banner: series.banner ?? undefined,
 			color: series.coverColor ?? undefined,

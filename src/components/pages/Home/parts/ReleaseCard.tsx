@@ -17,8 +17,13 @@ import type { ReactNode } from "react";
 type ReleaseCardProps = {
 	mode: Mode;
 	item: HomeBlockItem;
-	/** `row` is a line of a list, `lead` the large one of a feature, `tall` one of two beside it: they fill the height they are given. */
-	look: "card" | "row" | "lead" | "tall";
+	/**
+	 * `row` is a line of a list, `lead` the large one of a feature, `tall` one of two beside it: they fill the height they are given.
+	 * `poster` stands upright under its print, and `minimal` has none.
+	 */
+	look: "card" | "row" | "lead" | "tall" | "poster" | "minimal";
+	/** A row without its print. */
+	bare?: boolean;
 	/** For a release a source lists. A finished download has none: it opens Downloads. */
 	get?: ReleaseGet;
 	/** Another quality of the same release was picked, by the title of its release. */
@@ -38,7 +43,7 @@ type ReleaseCardProps = {
  * <ReleaseCard mode="anime" look="card" item={item} get={{ phase: "idle", error: null, note: null, onGet: get }} />
  * ```
  */
-export default function ReleaseCard({ mode, item, look, get, onVersion, className }: ReleaseCardProps): ReactNode {
+export default function ReleaseCard({ mode, item, look, bare = false, get, onVersion, className }: ReleaseCardProps): ReactNode {
 	// Hooks
 	const words = useIntl();
 	const { t, intl } = words;
@@ -48,6 +53,9 @@ export default function ReleaseCard({ mode, item, look, get, onVersion, classNam
 	const { release, parsed, torrentId, versions = [] } = item;
 	const row = look === "row";
 	const lead = look === "lead";
+	const poster = look === "poster";
+	const upright = poster || look === "minimal";
+	const paper = !row && !upright;
 	const unit = formatUnitTag(parsed, mode);
 	const seeders = release?.seeders ?? null;
 	const age = release ? formatAge(release.publishedUnix, Math.floor(Date.now() / 1000)) : noteText(item.note, mode, words);
@@ -60,7 +68,10 @@ export default function ReleaseCard({ mode, item, look, get, onVersion, classNam
 	const badge = item.safetyBadge ?? (release ? "unchecked" : null);
 	const name = cn(
 		"font-semibold text-foreground",
-		lead ? "line-clamp-3 font-heading text-[24px] leading-tight text-balance" : look === "tall" ? "line-clamp-2 text-[14.5px]" : "truncate text-[14.5px]",
+		lead && "line-clamp-3 font-heading text-[24px] leading-tight text-balance",
+		look === "minimal" && "line-clamp-3 font-heading text-[17px] leading-tight",
+		(poster || look === "tall") && "line-clamp-2 text-[14.5px] leading-snug",
+		(row || look === "card") && "truncate text-[14.5px]",
 	);
 	const status = onDisk ? null : get?.phase === "error" ? get.error : get?.phase === "loading" ? get.note : null;
 
@@ -68,37 +79,47 @@ export default function ReleaseCard({ mode, item, look, get, onVersion, classNam
 		<div
 			className={cn(
 				"group/card relative flex min-w-0 items-stretch",
-				row ? "-mx-3 min-h-16 gap-3.5 rounded-2xl p-2" : "h-full min-h-27 overflow-hidden rounded-[22px] border border-border/60 bg-card/75 dark:bg-card/60",
-				"transition-colors hover:bg-foreground/[0.035]",
+				row && "-mx-3 min-h-16 gap-3.5 rounded-2xl p-2",
+				row && bare && "min-h-14 pl-3",
+				paper && "h-full min-h-27 overflow-hidden rounded-[22px] border border-border/60 bg-card/75 dark:bg-card/60",
+				upright ? "h-full flex-col gap-3" : "transition-colors hover:bg-foreground/[0.035]",
+				look === "minimal" && "border-t-2 border-primary/70 pt-3",
 				className,
 			)}
 		>
-			<Print
-				id={printId(item)}
-				dot={lead ? 5 : look === "tall" ? 3 : undefined}
-				className={cn(
-					"shrink-0",
-					row ? "w-16 rounded-[10px] ring-1 ring-foreground/10" : "border-r border-dashed border-foreground/20",
-					look === "card" && "w-19",
-					look === "tall" && "w-28",
-					lead && "w-2/5 max-w-70",
-				)}
-			/>
+			{!bare && look !== "minimal" && (
+				<Print
+					id={printId(item)}
+					dot={lead ? 5 : poster || look === "tall" ? 3 : undefined}
+					className={cn(
+						"shrink-0",
+						row && "w-16 rounded-[10px] ring-1 ring-foreground/10",
+						paper && "border-r border-dashed border-foreground/20",
+						look === "card" && "w-19",
+						look === "tall" && "w-28",
+						lead && "w-2/5 max-w-70",
+						poster && "aspect-2/3 w-full rounded-[18px] shadow-[0_14px_30px_-20px_rgb(0_0_0/0.55)] ring-1 ring-foreground/10",
+					)}
+				/>
+			)}
 			<div
 				className={cn(
 					"flex min-w-0 flex-1 gap-x-4",
-					lead ? "flex-col justify-center gap-y-5 p-5 @3xl:px-7" : "flex-wrap items-center gap-y-2",
-					!row && !lead && "py-3 pr-3.5 pl-4",
+					lead && "flex-col justify-center gap-y-5 p-5 @3xl:px-7",
+					upright && "flex-col gap-y-3",
+					!lead && !upright && "flex-wrap items-center gap-y-2",
+					paper && !lead && "py-3 pr-3.5 pl-4",
 				)}
 			>
 				<div
 					className={cn(
 						"flex flex-col",
-						lead ? "min-w-0 gap-2" : "min-w-40 flex-1 gap-1",
+						lead ? "min-w-0 gap-2" : "flex-1 gap-1",
+						upright ? "min-w-0 gap-1.5" : !lead && "min-w-40",
 						row && "@2xl:grid @2xl:grid-cols-[minmax(0,1fr)_13rem] @2xl:items-center @2xl:gap-x-5 @5xl:grid-cols-[minmax(0,1fr)_minmax(0,18rem)_13rem]",
 					)}
 				>
-					<div className={cn("flex min-w-0 items-baseline gap-2", lead && "flex-col gap-3")}>
+					<div className={cn("flex min-w-0 items-baseline gap-2", lead && "flex-col gap-3", upright && "flex-col gap-1.5")}>
 						{release ? (
 							<span title={release.title} className={name}>
 								{item.title}
@@ -111,9 +132,14 @@ export default function ReleaseCard({ mode, item, look, get, onVersion, classNam
 						)}
 						{unit && <span className="shrink-0 rounded-md bg-primary/12 px-1.5 text-[12px] font-semibold text-primary tabular-nums">{unit}</span>}
 					</div>
-					<div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-muted-foreground tabular-nums @2xl:flex-nowrap">
-						{many && <QualityChoice item={item} onPick={onVersion} />}
-						{facts.length > 0 && <span className="min-w-0 truncate">{facts.join(" · ")}</span>}
+					<div
+						className={cn(
+							"flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-muted-foreground tabular-nums",
+							!upright && "@2xl:flex-nowrap",
+						)}
+					>
+						{many && <QualityChoice small={upright} item={item} onPick={onVersion} />}
+						{facts.length > 0 && <span className={cn("min-w-0", upright ? "line-clamp-2" : "truncate")}>{facts.join(" · ")}</span>}
 					</div>
 					<div
 						className={cn(
@@ -140,7 +166,7 @@ export default function ReleaseCard({ mode, item, look, get, onVersion, classNam
 					)}
 				</div>
 				{/* As wide in every row, so the columns before it stay level. */}
-				<div className={cn("flex shrink-0", lead ? "justify-start" : "justify-end", row && "@2xl:min-w-30")}>
+				<div className={cn("flex shrink-0", lead || upright ? "justify-start" : "justify-end", row && "@2xl:min-w-30")}>
 					{onDisk ? <Yours onDisk={onDisk} title={item.title} /> : release && get && <GetAction item={item} get={get} />}
 					{torrentId !== undefined && badge !== "blocked" && <FolderAction named={lead} torrentId={torrentId} title={item.title} />}
 				</div>

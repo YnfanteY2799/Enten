@@ -7,7 +7,20 @@ import type { HomeBlockType } from "@/api/Home/index.ts";
 export const CARDS = {
 	cover: "grid grid-cols-2 gap-x-4 gap-y-6 @md:grid-cols-3 @2xl:grid-cols-4 @4xl:grid-cols-6 @4xl:gap-x-5 @[100rem]:grid-cols-8",
 	wide: "grid gap-4 @lg:grid-cols-2 @4xl:grid-cols-3 @[100rem]:grid-cols-4",
+	info: "grid gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3",
+	minimal: "grid grid-cols-2 gap-x-6 gap-y-7 @2xl:grid-cols-3 @4xl:grid-cols-4 @6xl:grid-cols-5",
 	ticket: "grid gap-3 @2xl:grid-cols-2 @6xl:grid-cols-3",
+} as const;
+
+/** The grid of each card style a series can have. */
+export const SERIES_GRID = { poster: CARDS.cover, banner: CARDS.wide, info: CARDS.info, minimal: CARDS.minimal } as const;
+
+/** How wide a card of each style is in a row that scrolls. */
+export const CAROUSEL_CARD = {
+	poster: "w-[clamp(9rem,17cqw,12rem)] shrink-0",
+	banner: "max-w-128 min-w-[min(18rem,82%)] flex-1",
+	info: "w-[min(24rem,88%)] shrink-0",
+	minimal: "w-[clamp(10rem,20cqw,14rem)] shrink-0",
 } as const;
 
 /** What the rows of a list lie on. */

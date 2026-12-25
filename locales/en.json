@@ -1806,6 +1806,7 @@
 	"home.group.trackers.say": "Needs a connected tracker (Sync)",
 	"home.config.name": "Name",
 	"home.config.layout": "Layout",
+	"home.config.card.own": "This layout draws its own cards.",
 	"home.config.limit": "Items",
 	"home.config.source": "Source",
 	"home.config.source.pick": "Pick a source",

@@ -1,4 +1,8 @@
-import { CARDS, COMPACT_PAPER, isWide, ROW_PAPER } from "../utils/looks.ts";
+import { CAROUSEL_CARD, COMPACT_PAPER, ROW_PAPER, SERIES_GRID } from "../utils/looks.ts";
+import { cardOf } from "../utils/catalog.ts";
+import SeriesMinimal from "./SeriesMinimal.tsx";
+import SeriesInfo from "./SeriesInfo.tsx";
+import Shelf from "./Shelf.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import SeriesMoment from "./SeriesMoment.tsx";
 import ReleaseItems from "./ReleaseItems.tsx";
@@ -33,23 +37,37 @@ export default function SectionItems({ block, items, name }: SectionItemsProps):
 	// Constants
 	const { mode, type } = block;
 	const { layout } = block.config;
-	const wide = isWide(type);
+	const style = cardOf(block);
 
 	if (items.every((item) => item.release !== undefined || item.torrentId !== undefined)) {
-		return <ReleaseItems mode={mode} layout={layout} items={items} name={name} />;
+		return <ReleaseItems mode={mode} layout={layout} style={style} items={items} name={name} />;
 	}
 
 	// Functions
 	function card(item: HomeBlockItem, index: number): ReactNode {
-		return wide ? <WideCard mode={mode} item={item} /> : <SeriesCard mode={mode} type={type} item={item} index={index} />;
+		const place = type === "plan_list" ? index + 1 : undefined;
+		switch (style) {
+			case "banner":
+				return <WideCard mode={mode} item={item} place={place} />;
+			case "info":
+				return <SeriesInfo mode={mode} item={item} place={place} />;
+			case "minimal":
+				return <SeriesMinimal mode={mode} item={item} place={place} />;
+			default:
+				return <SeriesCard mode={mode} type={type} item={item} index={index} />;
+		}
 	}
+
+	// A shelf is one thing, however its layout would have laid out the books.
+	if (style === "spine" && layout !== "list") return <Shelf mode={mode} items={items} placed={type === "plan_list"} />;
+	const shape = style === "spine" ? "poster" : style;
 
 	switch (layout) {
 		case "list":
 			return (
 				<ul className={cn(ROW_PAPER, "m-0 list-none")}>
 					{items.map((item, index) => (
-						<SeriesRow key={itemKey(item)} mode={mode} type={type} item={item} index={index} />
+						<SeriesRow key={itemKey(item)} mode={mode} type={type} item={item} index={index} style={style} />
 					))}
 				</ul>
 			);
@@ -57,7 +75,7 @@ export default function SectionItems({ block, items, name }: SectionItemsProps):
 			return (
 				<Carousel label={name}>
 					{items.map((item, index) => (
-						<li key={itemKey(item)} className={wide ? "max-w-128 min-w-[min(18rem,82%)] flex-1" : "w-[clamp(9rem,17cqw,12rem)] shrink-0"}>
+						<li key={itemKey(item)} className={CAROUSEL_CARD[shape]}>
 							{card(item, index)}
 						</li>
 					))}
@@ -87,7 +105,7 @@ export default function SectionItems({ block, items, name }: SectionItemsProps):
 			return <Ranked mode={mode} type={type} items={items} />;
 		default:
 			return (
-				<ul className={cn(wide ? CARDS.wide : CARDS.cover, "m-0 list-none p-0")}>
+				<ul className={cn(SERIES_GRID[shape], "m-0 list-none p-0")}>
 					{items.map((item, index) => (
 						<li key={itemKey(item)} className="min-w-0">
 							{card(item, index)}

@@ -1806,6 +1806,7 @@
 	"home.group.trackers.say": "Necesita un tracker conectado (Sincronización)",
 	"home.config.name": "Nombre",
 	"home.config.layout": "Diseño",
+	"home.config.card.own": "Este diseño dibuja sus propias tarjetas.",
 	"home.config.limit": "Elementos",
 	"home.config.source": "Fuente",
 	"home.config.source.pick": "Elige una fuente",
