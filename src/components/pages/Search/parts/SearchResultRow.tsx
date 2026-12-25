@@ -1,5 +1,5 @@
 import { CheckCircleIcon, CheckIcon, DownloadSimpleIcon, LinkSimpleIcon, SealCheckIcon, StackIcon, ArrowSquareOutIcon } from "@phosphor-icons/react";
-import { formatAge, formatUnitTag, qualityTags, type GetPhase } from "../utils/index.ts";
+import { formatAge, formatUnitTag, hitSourceOrder, qualityTags, type GetPhase } from "../utils/index.ts";
 import LanguageBadges from "./LanguageBadges.tsx";
 import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
@@ -31,6 +31,8 @@ type SearchResultRowProps = {
 	onToggle: () => void;
 	parsed: ParsedRelease | null;
 	sourceNames: Readonly<Record<string, string>>;
+	/** Source ids picked in the filters: the row names one of them first. Empty = all. */
+	sourceFilter?: ReadonlyArray<string>;
 	/** The searched words, marked in the release name. */
 	terms: ReadonlyArray<string>;
 	/** `AnimatePresence mode="popLayout"` measures the row through this. */
@@ -156,7 +158,8 @@ function RowActions({ hit, open }: RowActionsProps): ReactNode {
  * ```
  */
 export default function SearchResultRow(props: SearchResultRowProps): ReactNode {
-	const { hit, mode, parsed, sourceNames, terms, inLibrary, expanded, getPhase, getError, getNote = null, onToggle, onGet, ref, rowKey, onFocusRow } = props;
+	const { hit, mode, parsed, sourceNames, sourceFilter, terms, inLibrary, expanded, getPhase, getError, getNote = null } = props;
+	const { onToggle, onGet, ref, rowKey, onFocusRow } = props;
 
 	// Hooks
 	const t = useT();
@@ -165,8 +168,7 @@ export default function SearchResultRow(props: SearchResultRowProps): ReactNode 
 	const reduced = Boolean(useReducedMotion());
 
 	// Constants
-	const primary = sourceNames[hit.sourceId] ?? hit.sourceId;
-	const others = hit.alsoOn.map((id) => sourceNames[id] ?? id);
+	const [primary = hit.sourceId, ...others] = hitSourceOrder(hit, sourceFilter).map((id) => sourceNames[id] ?? id);
 	const unit = formatUnitTag(parsed, mode);
 	const tags = qualityTags(parsed);
 	const age = formatAge(hit.publishedUnix, Math.floor(Date.now() / 1000));

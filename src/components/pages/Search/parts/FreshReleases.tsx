@@ -1,5 +1,5 @@
 import { freshReleasesOptions, type SearchHit } from "@/api/Search/index.ts";
-import { hitInLibrary, hitKey, type GetPhase } from "../utils/index.ts";
+import { hitInLibrary, hitKey, hitMatchesSources, type GetPhase } from "../utils/index.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -20,6 +20,8 @@ import type { Mode } from "@/types/common.ts";
 type FreshReleasesProps = {
 	mode: Mode;
 	sourceNames: Readonly<Record<string, string>>;
+	/** Source ids picked in the hero's filters. Empty = all. */
+	sourceFilter: ReadonlyArray<string>;
 	libraryKeys: ReadonlyArray<string>;
 	getPhases: Record<string, GetPhase>;
 	getErrors: Record<string, string>;
@@ -58,7 +60,7 @@ export function freshKey(hit: SearchHit, index: number): string {
  * <FreshReleases mode="anime" sourceNames={names} libraryKeys={keys} getPhases={get.phases} getErrors={get.errors} getNotes={get.notes} onGet={get.start} />
  * ```
  */
-export default function FreshReleases({ mode, sourceNames, libraryKeys, getPhases, getErrors, getNotes, onGet }: FreshReleasesProps): ReactNode {
+export default function FreshReleases({ mode, sourceNames, sourceFilter, libraryKeys, getPhases, getErrors, getNotes, onGet }: FreshReleasesProps): ReactNode {
 	// Refs
 	const sectionRef = useRef<HTMLElement>(null);
 
@@ -76,15 +78,21 @@ export default function FreshReleases({ mode, sourceNames, libraryKeys, getPhase
 	const { data, isPending, isError, isFetching, refetch } = useQuery({ ...freshReleasesOptions(mode), enabled: isTauriRuntime() });
 
 	// Constants
-	const newest = useMemo(() => [...(data ?? [])].sort((a, b) => (b.publishedUnix ?? 0) - (a.publishedUnix ?? 0)), [data]);
+	const everything = useMemo(() => [...(data ?? [])].sort((a, b) => (b.publishedUnix ?? 0) - (a.publishedUnix ?? 0)), [data]);
+	// The hero's source filter applies here too. Each row keeps its place in the whole list, so its parse and its Get stay its own.
+	const newest = useMemo(
+		() => everything.map((hit, index) => ({ hit, index })).filter(({ hit }) => hitMatchesSources(hit, sourceFilter)),
+		[everything, sourceFilter],
+	);
+	const filtered = sourceFilter.length > 0;
 	const pages = Math.max(1, Math.ceil(newest.length / PAGE_SIZE));
 	const current = all ? Math.min(page, pages - 1) : 0;
 	const from = all ? current * PAGE_SIZE : 0;
-	const shown = newest.slice(from, from + (all ? PAGE_SIZE : SHOWN)).map((hit, offset) => ({ hit, index: from + offset }));
+	const shown = newest.slice(from, from + (all ? PAGE_SIZE : SHOWN));
 	const more = newest.length > SHOWN;
 	// Parsed by their place in the whole list, so a row keeps its parse from one page to the next. Memoized: the hook parses again on
 	// every new array.
-	const parsing = useMemo(() => (all ? newest : newest.slice(0, SHOWN)), [all, newest]);
+	const parsing = useMemo(() => (all || filtered ? everything : everything.slice(0, SHOWN)), [all, filtered, everything]);
 	const parsedByKey = useParsedTitles(parsing, mode);
 	const total = intl.formatNumber(newest.length);
 
@@ -131,6 +139,10 @@ export default function FreshReleases({ mode, sourceNames, libraryKeys, getPhase
 			{isPending ? (
 				<p role="status" className="text-[13.5px] text-muted-foreground">
 					{t("search.fresh.asking")}
+				</p>
+			) : everything.length > 0 && newest.length === 0 ? (
+				<p className="rounded-[24px] border border-border/60 bg-card/70 px-5 py-6 text-[14px] text-foreground/80 dark:bg-card/55">
+					{t("search.fresh.nonePicked")}
 				</p>
 			) : newest.length === 0 ? (
 				<div className="rounded-[24px] border border-border/60 bg-card/70 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:bg-card/55">
@@ -181,6 +193,7 @@ export default function FreshReleases({ mode, sourceNames, libraryKeys, getPhase
 												mode={mode}
 												terms={[]}
 												sourceNames={sourceNames}
+												sourceFilter={sourceFilter}
 												expanded={expandedKey === key}
 												parsed={parsed}
 												getPhase={getPhases[key] ?? "idle"}

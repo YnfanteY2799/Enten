@@ -226,6 +226,22 @@ export function sameSavedFilters(a: SavedSearchFilters, b: SavedSearchFilters): 
 	return savedFiltersShape(a) === savedFiltersShape(b);
 }
 
+/**
+ * A release's sources in the order a row names them: with sources picked, a picked one leads, so a row shown for Tokyo Toshokan says
+ * *Tokyo Toshokan +1* rather than the source that answered first.
+ *
+ * @example
+ * ```ts
+ * hitSourceOrder({ sourceId: "nyaa", alsoOn: ["tosho"] }, ["tosho"]); // ["tosho", "nyaa"]
+ * ```
+ */
+export function hitSourceOrder(hit: Pick<SearchHit, "sourceId" | "alsoOn">, sourceFilter: ReadonlyArray<string> = []): Array<string> {
+	const ids = [hit.sourceId, ...hit.alsoOn];
+	if (sourceFilter.length === 0) return ids;
+	const picked = new Set(sourceFilter);
+	return [...ids.filter((id) => picked.has(id)), ...ids.filter((id) => !picked.has(id))];
+}
+
 export function hitMatchesSources(hit: SearchHit, sourceFilter: ReadonlyArray<string>): boolean {
 	if (sourceFilter.length === 0) return true;
 	const ids = new Set([hit.sourceId, ...hit.alsoOn]);

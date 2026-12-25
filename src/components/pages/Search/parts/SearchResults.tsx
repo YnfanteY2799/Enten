@@ -357,6 +357,7 @@ export default function SearchResults(props: SearchResultsProps): ReactNode {
 				mode={mode}
 				terms={terms}
 				sourceNames={sourceNames}
+				sourceFilter={sourceFilter}
 				rowKey={key}
 				expanded={expandedKey === key}
 				onFocusRow={(): void => patchView(mode, runId, { focusKey: key })}
