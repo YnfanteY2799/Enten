@@ -24,9 +24,13 @@ use crate::settings::{Desktop, SettingsStore, WhenDoneAction};
 
 const TRAY_ID: &str = "enten-main";
 
-type AppMenuItem = MenuItem<Wry>;
-type AppCheckItem = CheckMenuItem<Wry>;
-type AppTray = TrayIcon<Wry>;
+/// The rows of the tray's "When downloads finish": menu id, label, what it does.
+const WHEN_DONE_ROWS: [(&str, &str, WhenDoneAction); 4] = [
+    ("when_none", "Nothing", WhenDoneAction::None),
+    ("when_sleep", "Sleep", WhenDoneAction::Sleep),
+    ("when_shutdown", "Shut down", WhenDoneAction::Shutdown),
+    ("when_quit", "Quit Enten", WhenDoneAction::Quit),
+];
 
 /// Live tray widgets + whether the OS accepted a tray icon.
 pub struct DesktopService {
@@ -40,21 +44,40 @@ pub struct DesktopService {
 struct DesktopInner {
     tray_available: bool,
     tray: Option<AppTray>,
-    status: Option<AppMenuItem>,
-    guard: Option<AppMenuItem>,
-    pause: Option<AppMenuItem>,
-    when_none: Option<AppCheckItem>,
-    when_sleep: Option<AppCheckItem>,
-    when_shutdown: Option<AppCheckItem>,
-    when_quit: Option<AppCheckItem>,
-    /// Last strings pushed to the tray, so an unchanged tick skips `set_text`.
-    status_text: String,
-    guard_text: String,
-    pause_text: String,
     when_done: WhenDoneAction,
     when_done_once: bool,
     /// `downloads.killSwitch` and a non-empty bind interface.
     guard_enabled: bool,
+}
+
+/// The installed tray icon and the menu rows that change.
+struct AppTray {
+    icon: TrayIcon<Wry>,
+    status: LiveRow,
+    guard: LiveRow,
+    pause: LiveRow,
+    when_done: Vec<(WhenDoneAction, CheckMenuItem<Wry>)>,
+}
+
+/// A menu row and the text last written to it, so an unchanged tick skips `set_text`.
+struct LiveRow {
+    item: MenuItem<Wry>,
+    text: String,
+}
+
+impl LiveRow {
+    fn new(item: MenuItem<Wry>) -> Self {
+        Self {
+            item,
+            text: String::new(),
+        }
+    }
+
+    fn set(&mut self, text: &str) {
+        if self.text != text && self.item.set_text(text).is_ok() {
+            self.text = text.to_owned();
+        }
+    }
 }
 
 impl DesktopService {
@@ -63,16 +86,6 @@ impl DesktopService {
             inner: Mutex::new(DesktopInner {
                 tray_available: false,
                 tray: None,
-                status: None,
-                guard: None,
-                pause: None,
-                when_none: None,
-                when_sleep: None,
-                when_shutdown: None,
-                when_quit: None,
-                status_text: String::new(),
-                guard_text: String::new(),
-                pause_text: String::new(),
                 when_done: WhenDoneAction::None,
                 when_done_once: true,
                 guard_enabled: false,
@@ -112,25 +125,12 @@ impl DesktopService {
         self.inner.lock().map(|g| g.guard_enabled).unwrap_or(false)
     }
 
-    fn tray_menu_open(&self) -> bool {
-        self.inner
-            .lock()
-            .map(|g| g.status.is_some())
-            .unwrap_or(false)
-    }
-
     /// Copies the fields the 1 Hz loop reads so it does not clone `Settings`.
     pub fn sync_prefs(&self, settings: &crate::settings::Settings) {
-        let enabled = settings.downloads.kill_switch
-            && settings
-                .downloads
-                .bind_interface
-                .as_ref()
-                .is_some_and(|name| !name.is_empty());
         if let Ok(mut guard) = self.inner.lock() {
             guard.when_done = settings.desktop.when_done;
             guard.when_done_once = settings.desktop.when_done_once;
-            guard.guard_enabled = enabled;
+            guard.guard_enabled = settings.downloads.guard_enabled();
             sync_when_checks(&guard, settings.desktop.when_done);
         }
     }
@@ -287,19 +287,9 @@ fn ensure_tray(app: &AppHandle, service: &DesktopService, desktop: &Desktop) {
         return;
     }
     match build_tray(app, desktop) {
-        Ok(built) => {
+        Ok(tray) => {
             guard.tray_available = true;
-            guard.status = Some(built.status);
-            guard.guard = Some(built.guard);
-            guard.pause = Some(built.pause);
-            guard.when_none = Some(built.when_none);
-            guard.when_sleep = Some(built.when_sleep);
-            guard.when_shutdown = Some(built.when_shutdown);
-            guard.when_quit = Some(built.when_quit);
-            guard.tray = Some(built.tray);
-            guard.status_text.clear();
-            guard.guard_text.clear();
-            guard.pause_text.clear();
+            guard.tray = Some(tray);
         }
         Err(e) => {
             tracing::warn!(error = %e, "tray icon unavailable");
@@ -313,115 +303,50 @@ fn remove_tray(service: &DesktopService) {
         return;
     };
     if let Some(tray) = guard.tray.take() {
-        let _ = tray.set_visible(false);
+        let _ = tray.icon.set_visible(false);
     }
-    guard.status = None;
-    guard.guard = None;
-    guard.pause = None;
-    guard.when_none = None;
-    guard.when_sleep = None;
-    guard.when_shutdown = None;
-    guard.when_quit = None;
     // tray_available stays true: the OS supported a tray; Settings can turn it back on.
 }
 
-struct BuiltTray {
-    tray: AppTray,
-    status: AppMenuItem,
-    guard: AppMenuItem,
-    pause: AppMenuItem,
-    when_none: AppCheckItem,
-    when_sleep: AppCheckItem,
-    when_shutdown: AppCheckItem,
-    when_quit: AppCheckItem,
-}
-
-fn build_tray(app: &AppHandle, desktop: &Desktop) -> Result<BuiltTray, String> {
-    let status =
-        MenuItem::with_id(app, "status", "Idle", false, None::<&str>).map_err(|e| e.to_string())?;
-    let guard_item = MenuItem::with_id(app, "guard", "VPN guard · off", false, None::<&str>)
-        .map_err(|e| e.to_string())?;
-    let pause = MenuItem::with_id(app, "pause_all", "Pause all", true, None::<&str>)
-        .map_err(|e| e.to_string())?;
+fn build_tray(app: &AppHandle, desktop: &Desktop) -> tauri::Result<AppTray> {
+    let row = |id: &str, label: &str, enabled: bool| {
+        MenuItem::with_id(app, id, label, enabled, None::<&str>)
+    };
+    let status = row("status", "Idle", false)?;
+    let guard = row("guard", "VPN guard · off", false)?;
+    let pause = row("pause_all", "Pause all", true)?;
     // ponytail: Following / calendar not built — one disabled row until M09 airing data exists.
-    let airing = MenuItem::with_id(app, "airing", "Airing today · none", false, None::<&str>)
-        .map_err(|e| e.to_string())?;
-    let open = MenuItem::with_id(app, "open", "Open Enten", true, None::<&str>)
-        .map_err(|e| e.to_string())?;
-    let quit =
-        MenuItem::with_id(app, "quit", "Quit", true, None::<&str>).map_err(|e| e.to_string())?;
+    let airing = row("airing", "Airing today · none", false)?;
 
-    let when_none = CheckMenuItem::with_id(
-        app,
-        "when_none",
-        "Nothing",
-        true,
-        desktop.when_done == WhenDoneAction::None,
-        None::<&str>,
-    )
-    .map_err(|e| e.to_string())?;
-    let when_sleep = CheckMenuItem::with_id(
-        app,
-        "when_sleep",
-        "Sleep",
-        true,
-        desktop.when_done == WhenDoneAction::Sleep,
-        None::<&str>,
-    )
-    .map_err(|e| e.to_string())?;
-    let when_shutdown = CheckMenuItem::with_id(
-        app,
-        "when_shutdown",
-        "Shut down",
-        true,
-        desktop.when_done == WhenDoneAction::Shutdown,
-        None::<&str>,
-    )
-    .map_err(|e| e.to_string())?;
-    let when_quit = CheckMenuItem::with_id(
-        app,
-        "when_quit",
-        "Quit Enten",
-        true,
-        desktop.when_done == WhenDoneAction::Quit,
-        None::<&str>,
-    )
-    .map_err(|e| e.to_string())?;
-
-    let when_done = Submenu::with_id_and_items(
-        app,
-        "when_done",
-        "When downloads finish",
-        true,
-        &[&when_none, &when_sleep, &when_shutdown, &when_quit],
-    )
-    .map_err(|e| e.to_string())?;
-
-    let sep1 = PredefinedMenuItem::separator(app).map_err(|e| e.to_string())?;
-    let sep2 = PredefinedMenuItem::separator(app).map_err(|e| e.to_string())?;
-    let sep3 = PredefinedMenuItem::separator(app).map_err(|e| e.to_string())?;
+    let when_menu = Submenu::with_id(app, "when_done", "When downloads finish", true)?;
+    let mut when_done = Vec::with_capacity(WHEN_DONE_ROWS.len());
+    for (id, label, action) in WHEN_DONE_ROWS {
+        let checked = desktop.when_done == action;
+        let item = CheckMenuItem::with_id(app, id, label, true, checked, None::<&str>)?;
+        when_menu.append(&item)?;
+        when_done.push((action, item));
+    }
 
     let menu = Menu::with_items(
         app,
         &[
             &status,
-            &guard_item,
-            &sep1,
+            &guard,
+            &PredefinedMenuItem::separator(app)?,
             &pause,
-            &when_done,
-            &sep2,
+            &when_menu,
+            &PredefinedMenuItem::separator(app)?,
             &airing,
-            &sep3,
-            &open,
-            &quit,
+            &PredefinedMenuItem::separator(app)?,
+            &row("open", "Open Enten", true)?,
+            &row("quit", "Quit", true)?,
         ],
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
 
     let icon = app
         .default_window_icon()
         .cloned()
-        .ok_or_else(|| "no default window icon for tray".to_string())?;
+        .ok_or_else(|| tauri::Error::AssetNotFound("default window icon".into()))?;
 
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .icon(icon)
@@ -440,17 +365,12 @@ fn build_tray(app: &AppHandle, desktop: &Desktop) -> Result<BuiltTray, String> {
         builder = builder.icon_as_template(true);
     }
 
-    let tray = builder.build(app).map_err(|e| e.to_string())?;
-
-    Ok(BuiltTray {
-        tray,
-        status,
-        guard: guard_item,
-        pause,
-        when_none,
-        when_sleep,
-        when_shutdown,
-        when_quit,
+    Ok(AppTray {
+        icon: builder.build(app)?,
+        status: LiveRow::new(status),
+        guard: LiveRow::new(guard),
+        pause: LiveRow::new(pause),
+        when_done,
     })
 }
 
@@ -486,11 +406,11 @@ fn on_menu(app: &AppHandle, id: &str) {
                 }
             });
         }
-        "when_none" => set_when_done(app, WhenDoneAction::None),
-        "when_sleep" => set_when_done(app, WhenDoneAction::Sleep),
-        "when_shutdown" => set_when_done(app, WhenDoneAction::Shutdown),
-        "when_quit" => set_when_done(app, WhenDoneAction::Quit),
-        _ => {}
+        _ => {
+            if let Some((.., action)) = WHEN_DONE_ROWS.into_iter().find(|row| row.0 == id) {
+                set_when_done(app, action);
+            }
+        }
     }
 }
 
@@ -536,22 +456,9 @@ fn set_when_done(app: &AppHandle, action: WhenDoneAction) {
 }
 
 fn sync_when_checks(inner: &DesktopInner, action: WhenDoneAction) {
-    let _ = inner
-        .when_none
-        .as_ref()
-        .map(|i| i.set_checked(action == WhenDoneAction::None));
-    let _ = inner
-        .when_sleep
-        .as_ref()
-        .map(|i| i.set_checked(action == WhenDoneAction::Sleep));
-    let _ = inner
-        .when_shutdown
-        .as_ref()
-        .map(|i| i.set_checked(action == WhenDoneAction::Shutdown));
-    let _ = inner
-        .when_quit
-        .as_ref()
-        .map(|i| i.set_checked(action == WhenDoneAction::Quit));
+    for (row, item) in inner.tray.iter().flat_map(|tray| &tray.when_done) {
+        let _ = item.set_checked(*row == action);
+    }
 }
 
 async fn hide_to_tray(app: &AppHandle, first_close: bool) {
@@ -638,7 +545,7 @@ async fn refresh_menu(app: &AppHandle) {
     let Some(service) = app.try_state::<DesktopService>() else {
         return;
     };
-    if !service.tray_menu_open() {
+    if !service.tray_active() {
         return;
     }
     let (active, down_bps) = app
@@ -665,26 +572,11 @@ async fn refresh_menu(app: &AppHandle) {
     let Ok(mut guard) = service.inner.lock() else {
         return;
     };
-    if label_changed(guard.status.as_ref(), &guard.status_text, &status_text) {
-        guard.status_text = status_text;
+    if let Some(tray) = guard.tray.as_mut() {
+        tray.status.set(&status_text);
+        tray.guard.set(guard_text);
+        tray.pause.set(pause_text);
     }
-    if label_changed(guard.guard.as_ref(), &guard.guard_text, guard_text) {
-        guard.guard_text = guard_text.to_string();
-    }
-    if label_changed(guard.pause.as_ref(), &guard.pause_text, pause_text) {
-        guard.pause_text = pause_text.to_string();
-    }
-}
-
-/// Writes `next` when the menu row exists and the text changed. The caller stores it after.
-fn label_changed(item: Option<&AppMenuItem>, current: &str, next: &str) -> bool {
-    let Some(item) = item else {
-        return false;
-    };
-    if current == next {
-        return false;
-    }
-    item.set_text(next).is_ok()
 }
 
 async fn guard_label(app: &AppHandle, enabled: bool) -> &'static str {
