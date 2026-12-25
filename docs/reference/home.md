@@ -11,7 +11,7 @@ See also: `schema-v3-home.sql`, `ipc.md` (`home_*`), `design-system.md` (Home), 
 | `hero` | yes | Library / featured ids | `hero` | 4 | At most one per mode (`once`). Full-bleed Spotlight. |
 | `continue` | yes | Local library (in-progress) | `carousel` | 3 | Continue watching / reading. |
 | `followed_new` | yes | Local following + release dates | `grid` | 6 | New episodes / chapters of followed series. |
-| `source_latest` | yes | One installed source, latest query | `grid` | 6 | Requires `config.sourceId`. Safety badges on items. |
+| `source_latest` | yes | One installed source, latest query | `grid` | 6 | Requires `config.sourceId`. Safety badges on items. One release in several qualities is one item (`versions`). |
 | `recently_downloaded` | yes | Local torrents / library (recent completed) | `grid` | 6 | |
 | `airing_today` | yes | Local following / calendar | `list` | 8 | Anime: airing today. Manga: expected today. |
 | `tracker_trending` | **Polished** | Connected tracker | `grid` | 6 | Needs Sync (M11+). `config.provider`. |
@@ -88,6 +88,16 @@ The RC-03.1 prototype may show a source block already, because the mock profile 
 - Tracker types in the gallery are visible in MVP but labelled "Needs Sync" and, if no account is connected, the block renders the connect empty state. Filling them is Polished (M11+ / M14).
 - Reset, Done. Changes persist immediately via `home_save_layout` (no separate Save for reorder/remove).
 - Anime and manga layouts never mix.
+
+## Releases and downloads
+
+*Latest from a source* and *Recently downloaded* share one ticket (`ReleaseCard`): a dithered print on the stub (`Print`, the same one Downloads shows for that torrent), the parsed name and unit, and the facts to pick by.
+
+- **Several qualities, one ticket:** the same group's same unit listed in more than one quality is folded in Rust (`fold_versions`) in the place of the newest. It starts on the sharpest with the most seeders; the chips switch the size, the seeders and what *Get* fetches. Two releases of the same quality stay apart.
+- **Already yours:** a listed release whose infohash is among your downloads says so where *Get* was: a percentage while it arrives, *In line*, *Paused*, *Checking*, *Stopped* or *On disk* (`useOnDisk`, live from `transfersStore`). It opens Downloads.
+- **Open folder** is on finished downloads, here and on Spotlight, never on one the Safety Check holds.
+- Spotlight and *Recently downloaded* ask again on `enten:torrent-event`, so a finished download appears while Home is open.
+- **Spotlight** keeps one height for any item. It turns every 8 s, and a bar on the lit thumbnail shows how long is left; the pointer or focus holds it, picking one stops it, reduced motion never turns it.
 
 ## Empty, loading, error
 

@@ -4,11 +4,11 @@ import ReleaseCard, { type ReleaseGet } from "./ReleaseCard.tsx";
 import { CARDS, ROW_PAPER } from "../utils/looks.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import { itemKey } from "../utils/words.ts";
+import { useState, type ReactNode } from "react";
 import Carousel from "./Carousel.tsx";
 
 import type { HomeBlockItem, HomeLayout } from "@/api/Home/index.ts";
 import type { Mode } from "@/types/common.ts";
-import type { ReactNode } from "react";
 
 type ReleaseItemsProps = { mode: Mode; name: string; layout: HomeLayout; items: ReadonlyArray<HomeBlockItem> };
 
@@ -24,10 +24,17 @@ export default function ReleaseItems({ mode, name, layout, items }: ReleaseItems
 	// Hooks
 	const get = useSearchGet(mode);
 
+	// State
+	/** The release picked on a card that has several qualities, by the card. Its title, not its place: a refresh may list another before it. */
+	const [picked, setPicked] = useState<Readonly<Record<string, string>>>({});
+
 	// Constants
 	const row = layout === "list";
 
-	const tickets = items.map((item) => {
+	const tickets = items.map((listed) => {
+		const card = itemKey(listed);
+		const version = listed.versions?.find((one) => one.release.title === picked[card]);
+		const item = version ? { ...listed, ...version, sizeBytes: version.release.sizeBytes ?? undefined } : listed;
 		const key = itemKey(item);
 		const { release } = item;
 		const action: ReleaseGet | undefined = release && {
@@ -37,8 +44,15 @@ export default function ReleaseItems({ mode, name, layout, items }: ReleaseItems
 			onGet: () => void get.start(release, key),
 		};
 		return (
-			<li key={key} className={cn("min-w-0", row && "border-b border-border/50 last:border-b-0", layout === "carousel" && "w-[min(24rem,88%)] shrink-0")}>
-				<ReleaseCard mode={mode} item={item} look={row ? "row" : "card"} get={action} className={row ? undefined : "h-full"} />
+			<li key={card} className={cn("min-w-0", row && "border-b border-border/50 last:border-b-0", layout === "carousel" && "w-[min(24rem,88%)] shrink-0")}>
+				<ReleaseCard
+					mode={mode}
+					item={item}
+					look={row ? "row" : "card"}
+					get={action}
+					onVersion={(title): void => setPicked((prev) => ({ ...prev, [card]: title }))}
+					className={row ? undefined : "h-full"}
+				/>
 			</li>
 		);
 	});

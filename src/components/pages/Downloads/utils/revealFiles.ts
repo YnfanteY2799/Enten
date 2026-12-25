@@ -1,4 +1,5 @@
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { torrentDetails } from "@/api/Torrents/index.ts";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { showToast } from "@/stores/undoStore.ts";
 
@@ -22,4 +23,14 @@ export default async function revealFiles(path: string | null, missing: string):
 			() => false,
 		));
 	if (!shown) showToast({ key: "open-folder", tone: "error", text: missing });
+}
+
+/** The same for a finished torrent by its id, from anywhere in the app. */
+export async function revealDownload(id: number, missing: string): Promise<void> {
+	if (!isTauriRuntime()) return;
+	const folder = await torrentDetails(id).then(
+		(details) => details.folder,
+		() => null,
+	);
+	await revealFiles(folder, missing);
 }

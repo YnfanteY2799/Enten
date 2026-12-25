@@ -1,7 +1,7 @@
-import SeriesTile from "@/components/pages/Downloads/parts/SeriesTile.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { useState, type ReactNode } from "react";
-import { itemKey } from "../utils/words.ts";
+import { printId } from "../utils/words.ts";
+import Print from "./Print.tsx";
 
 import type { HomeBlockItem } from "@/api/Home/index.ts";
 
@@ -9,6 +9,8 @@ type CoverProps = {
 	item: HomeBlockItem;
 	/** The wide picture, where there is one. */
 	wide?: boolean;
+	/** Size of a dot in the print of a download. */
+	dot?: number;
 	/** Size and shape. */
 	className?: string;
 };
@@ -23,7 +25,7 @@ type CoverProps = {
  * <Cover item={item} className="aspect-2/3 rounded-2xl" />
  * ```
  */
-export default function Cover({ item, wide = false, className }: CoverProps): ReactNode {
+export default function Cover({ item, wide = false, dot, className }: CoverProps): ReactNode {
 	// State
 	const [broken, setBroken] = useState<string | null>(null);
 
@@ -39,9 +41,7 @@ export default function Cover({ item, wide = false, className }: CoverProps): Re
 			{src && src !== broken ? (
 				<img src={src} alt="" loading="lazy" draggable={false} onError={(): void => setBroken(src)} className="size-full object-cover object-[50%_25%]" />
 			) : item.seriesId === undefined ? (
-				<span className="grid size-full place-items-center">
-					<SeriesTile id={itemKey(item)} />
-				</span>
+				<Print id={printId(item)} dot={dot} className="size-full" />
 			) : (
 				<span className="grid size-full place-items-center font-heading text-[28px] font-bold text-foreground/45">
 					{(item.native ?? item.title).slice(0, 1)}

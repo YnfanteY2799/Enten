@@ -4,12 +4,13 @@ use sqlx::sqlite::SqliteRow;
 use super::shelf::{self, unit_kind};
 use super::types::{
     HomeBlockConfig, HomeBlockItem, HomeBlockPayload, HomeBlockType, HomeBuilder, HomeNote,
-    HomePreview, HomeUnit, Section,
+    HomePreview, HomeUnit, HomeVersion, Section,
 };
 use super::{HomeSources, persist};
 use crate::clock::now_ms;
 use crate::db::Db;
 use crate::error::IpcError;
+use crate::parse::ParsedRelease;
 use crate::settings::Mode;
 use crate::sources::{SearchFilters, SearchHit};
 
@@ -317,6 +318,77 @@ impl HomeBlockItem {
     }
 }
 
+/// The same episodes by the same group, whatever the quality.
+fn same_release(a: &ParsedRelease, b: &ParsedRelease) -> bool {
+    (a.episodes.is_some() || a.chapters.is_some() || a.volumes.is_some() || a.is_batch)
+        && a.title.to_lowercase() == b.title.to_lowercase()
+        && a.group == b.group
+        && a.season == b.season
+        && a.is_batch == b.is_batch
+        && (a.episodes, a.chapters, a.volumes) == (b.episodes, b.chapters, b.volumes)
+        && a.languages == b.languages
+}
+
+fn lines(parsed: &ParsedRelease) -> u32 {
+    parsed
+        .resolution
+        .as_deref()
+        .map(|text| text.trim_end_matches(|c: char| !c.is_ascii_digit()))
+        .and_then(|digits| digits.parse().ok())
+        .unwrap_or(0)
+}
+
+/// Groups post an episode once per quality, minutes apart. Side by side they push everything else out of a section of six, so they
+/// become one card, in the place of the newest. It starts on the one the source's preferences rank first, then on the most seeded.
+///
+/// Two of the same quality stay apart: one of them is a new version or another encode, and the card could not say which.
+fn fold_versions(items: Vec<HomeBlockItem>) -> Vec<HomeBlockItem> {
+    let mut folded: Vec<(HomeBlockItem, Vec<HomeVersion>)> = Vec::new();
+    for item in items {
+        let version = match (&item.release, &item.parsed) {
+            (Some(release), Some(parsed)) if lines(parsed) > 0 => HomeVersion {
+                release: release.clone(),
+                parsed: parsed.clone(),
+            },
+            _ => {
+                folded.push((item, Vec::new()));
+                continue;
+            }
+        };
+        let home = folded.iter_mut().find(|(_, versions)| {
+            versions
+                .first()
+                .is_some_and(|one| same_release(&one.parsed, &version.parsed))
+                && versions
+                    .iter()
+                    .all(|one| lines(&one.parsed) != lines(&version.parsed))
+        });
+        match home {
+            Some((_, versions)) => versions.push(version),
+            None => folded.push((item, vec![version])),
+        }
+    }
+    folded
+        .into_iter()
+        .map(|(mut item, mut versions)| {
+            if versions.len() < 2 {
+                return item;
+            }
+            versions.sort_by_key(|one| std::cmp::Reverse(lines(&one.parsed)));
+            if let Some(best) = versions
+                .iter()
+                .max_by_key(|one| (one.release.rank, one.release.seeders))
+            {
+                item.size_bytes = best.release.size_bytes;
+                item.release = Some(best.release.clone());
+                item.parsed = Some(best.parsed.clone());
+            }
+            item.versions = versions;
+            item
+        })
+        .collect()
+}
+
 /// The newest releases of the source a section names. The last answer stands in when the source does not give a new one.
 async fn source_latest(
     db: &Db,
@@ -360,10 +432,11 @@ async fn source_latest(
         .await
     {
         Ok(hits) => {
-            let items = hits
-                .into_iter()
-                .map(|hit| release_item(hit, mode))
-                .collect();
+            let items = fold_versions(
+                hits.into_iter()
+                    .map(|hit| release_item(hit, mode))
+                    .collect(),
+            );
             let section = Section {
                 about: Some(name),
                 ..Section::cut(items, config.limit)
@@ -643,6 +716,63 @@ mod tests {
             .await
             .unwrap();
         assert!(persist::cache_get(&db, "latest").await.unwrap().is_none());
+    }
+
+    /// One episode in three qualities is one card, where the newest stood. A second 1080p of it is something else.
+    #[test]
+    fn one_episode_in_several_qualities_is_one_card() {
+        let hit = |title: &str, seeders: u32, rank: i32| SearchHit {
+            title: title.into(),
+            magnet: None,
+            torrent_url: None,
+            infohash: Some(title.into()),
+            size_bytes: Some(u64::from(seeders)),
+            seeders: Some(seeders),
+            leechers: None,
+            published_unix: None,
+            trusted: false,
+            remake: false,
+            category: None,
+            details_url: None,
+            source_id: "one".into(),
+            also_on: Vec::new(),
+            source_count: 1,
+            rank,
+        };
+        let fold = |hits: Vec<SearchHit>| {
+            fold_versions(
+                hits.into_iter()
+                    .map(|hit| release_item(hit, Mode::Anime))
+                    .collect(),
+            )
+        };
+        let items = fold(vec![
+            hit("[SubsPlease] One Piece - 1100 (480p) [A].mkv", 5, 0),
+            hit("[Other] Dandadan - 12 (1080p).mkv", 9, 0),
+            hit("[SubsPlease] One Piece - 1100 (1080p) [B].mkv", 90, 0),
+            hit("[SubsPlease] One Piece - 1100 (720p) [C].mkv", 30, 0),
+            hit("[SubsPlease] One Piece - 1101 (720p) [D].mkv", 30, 0),
+            hit("[Other] One Piece - 1100 (720p).mkv", 30, 0),
+            hit("[SubsPlease] One Piece - 1100 (1080p) [E].mkv", 1, 0),
+        ]);
+        let shown: Vec<_> = items
+            .iter()
+            .map(|item| (item.size_bytes.unwrap(), item.versions.len()))
+            .collect();
+        assert_eq!(shown, [(90, 3), (9, 0), (30, 0), (30, 0), (1, 0)]);
+        let qualities: Vec<_> = items[0]
+            .versions
+            .iter()
+            .map(|one| lines(&one.parsed))
+            .collect();
+        assert_eq!(qualities, [1080, 720, 480]);
+
+        // The source's own preference goes before how many share it.
+        let items = fold(vec![
+            hit("[SubsPlease] One Piece - 1100 (1080p) [B].mkv", 90, 0),
+            hit("[SubsPlease] One Piece - 1100 (720p) [C].mkv", 30, 5),
+        ]);
+        assert_eq!(items[0].size_bytes, Some(30));
     }
 
     /// A saved layout comes back as it was, and every empty block says why it is empty.

@@ -1,7 +1,7 @@
 import { torrentDetails, type TransferPriority } from "@/api/Torrents/index.ts";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import revealFiles from "./revealFiles.ts";
+import { revealDownload } from "./revealFiles.ts";
 
 import type { DownloadsQueue } from "./useDownloadsQueue.ts";
 import type { TorrentActions } from "./useTorrentActions.ts";
@@ -59,15 +59,6 @@ export default function useRowCommands({ queue, actions, onOpen, onSelect, onRem
 		void actions.setOptions(id, options);
 	}
 
-	async function openFolder(id: number): Promise<void> {
-		if (!isTauriRuntime()) return;
-		const folder = await torrentDetails(id).then(
-			(details) => details.folder,
-			() => null,
-		);
-		await revealFiles(folder, t("downloads.folder.missing"));
-	}
-
 	async function copyMagnet(id: number): Promise<void> {
 		if (!isTauriRuntime()) return;
 		const { magnet } = await torrentDetails(id);
@@ -86,7 +77,7 @@ export default function useRowCommands({ queue, actions, onOpen, onSelect, onRem
 		resumeMany: (ids) => void actions.resumeMany(ids),
 		move: (ids) => void actions.reorder(queue.placeInLine(ids)),
 		moveToEnd: (id, end) => void actions.reorder(queue.placeAtEnd(id, end)),
-		openFolder: (id) => void openFolder(id).catch(() => undefined),
+		openFolder: (id) => void revealDownload(id, t("downloads.folder.missing")),
 		copyMagnet: (id) => void copyMagnet(id).catch(() => undefined),
 		copyName: (id) => {
 			const row = queue.torrents.find((torrent) => torrent.id === id);

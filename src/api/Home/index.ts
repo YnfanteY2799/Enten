@@ -95,7 +95,11 @@ export type HomeBlockItem = {
 	release?: SearchHit;
 	/** What the release's name says, for `release` and `torrentId`. */
 	parsed?: ParsedRelease;
+	/** The same release in each quality it is listed in, the sharpest first. `release` is the one to start on. */
+	versions?: Array<HomeVersion>;
 };
+
+export type HomeVersion = { release: SearchHit; parsed: ParsedRelease };
 
 export type HomeEmptyReason = "no_source" | "source_off" | "no_items" | "no_tracker" | "error";
 

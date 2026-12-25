@@ -86,6 +86,13 @@ export function itemPath(item: HomeBlockItem): string {
 	return `/Search?q=${encodeURIComponent(item.romaji ?? item.title)}`;
 }
 
+/** What a card's dithered print is drawn for: a download has the one it has on Downloads, and a release keeps its own in every quality. */
+export function printId(item: HomeBlockItem): string {
+	if (item.torrentId !== undefined) return `torrent-${item.torrentId}`;
+	const [first] = item.versions ?? [];
+	return itemKey(first ? { title: item.title, release: first.release } : item);
+}
+
 /** One key per card. A section never lists the same series, download or release twice. */
 export function itemKey(item: HomeBlockItem): string {
 	if (item.torrentId !== undefined) return `torrent:${item.torrentId}`;

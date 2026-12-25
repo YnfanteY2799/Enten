@@ -15,10 +15,11 @@ import { homeBlockDataOptions, homeBuilderOptions } from "@/api/Home/index.ts";
 import { libraryEmpty, nothingYet } from "./utils/examples.ts";
 import WaitingSections from "./parts/WaitingSections.tsx";
 import { needsLibrary } from "./utils/catalog.ts";
+import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import HomeHeader from "./parts/HomeHeader.tsx";
 import EditBoard from "./parts/EditBoard.tsx";
 import { HOME_FACES } from "./utils/faces.ts";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import useBoard from "./utils/useBoard.ts";
 
@@ -43,7 +44,13 @@ export default function HomePage(): ReactNode {
 	const board = useBoard(mode);
 	const [searchParams, patchParams] = useUrlParams();
 	const { data: sources = [] } = useQuery({ ...sourcesListOptions(mode), enabled: isTauriRuntime() });
+	const client = useQueryClient();
 	useAmbientFocus(null, "hero");
+	// A download that finishes or goes away while Home is open. Both read this computer only, so asking again is cheap.
+	useTauriEvent("enten:torrent-event", () => {
+		for (const { id, type } of board.blocks)
+			if (type === "hero" || type === "recently_downloaded") void client.invalidateQueries({ queryKey: homeBlockDataOptions(mode, id).queryKey });
+	});
 
 	// State
 	const [answered, setAnswered] = useState<string | null>(null);

@@ -327,6 +327,17 @@ pub struct HomeBlockItem {
     /// What the release's name says. For `release` and `torrent_id`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parsed: Option<ParsedRelease>,
+    /// The same release in each quality it is listed in, the sharpest first. Empty when there is only one.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub versions: Vec<HomeVersion>,
+}
+
+/// One quality of a release.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HomeVersion {
+    pub release: SearchHit,
+    pub parsed: ParsedRelease,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -1,4 +1,7 @@
-import { ArrowRightIcon, DownloadSimpleIcon, MagnifyingGlassIcon, PlugsConnectedIcon, SquaresFourIcon, type Icon } from "@phosphor-icons/react";
+import { ArrowRightIcon, DownloadSimpleIcon, FolderOpenIcon, MagnifyingGlassIcon, PlugsConnectedIcon, SquaresFourIcon, type Icon } from "@phosphor-icons/react";
+import { formatUnitTag, qualityTags } from "@/components/pages/Search/utils/index.ts";
+import { revealDownload } from "@/components/pages/Downloads/utils/revealFiles.ts";
+import SafetyBadgeChip from "@/components/ui/safety/SafetyBadgeChip.tsx";
 import { itemKey, itemPath, noteText, unitTag } from "../utils/words.ts";
 import DitherProgress from "@/components/pages/Downloads/parts/DitherProgress.tsx";
 import { SMALL_TEXT_WASH } from "@/components/ui/cards/ink/utils/textWash.ts";
@@ -11,7 +14,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import InkCard from "@/components/ui/cards/ink/InkCard.tsx";
 import PondSky from "@/components/ui/dither/PondSky.tsx";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
-import { cn } from "@/utils/functions/helpers.ts";
+import { cn, formatSizeBytes } from "@/utils/functions/helpers.ts";
 import { Link } from "react-router";
 import Cover from "./Cover.tsx";
 
@@ -84,10 +87,14 @@ function Lit({ mode, item }: { mode: Mode; item: HomeBlockItem }): ReactNode {
 
 	// Constants
 	const note = noteText(item.note, mode, words);
-	const download = item.torrentId !== undefined;
-	const GoIcon: Icon = download ? DownloadSimpleIcon : MagnifyingGlassIcon;
-	const eyebrow = [t(eyebrowKey(item)), item.unit && unitTag(item.unit.number, mode)].filter(Boolean).join(" · ");
-	const line = [item.native, note].filter(Boolean).join(" · ");
+	const { torrentId, parsed, safetyBadge } = item;
+	const download = torrentId !== undefined;
+	const unit = item.unit ? unitTag(item.unit.number, mode) : formatUnitTag(parsed, mode);
+	const eyebrow = [t(eyebrowKey(item)), unit].filter(Boolean).join(" · ");
+	const facts = download ? [parsed?.group, qualityTags(parsed)[0], item.sizeBytes ? formatSizeBytes(item.sizeBytes) : null] : [item.native];
+	const line = [...facts, note].filter(Boolean).join(" · ");
+	/** Files that did not pass stay in quarantine: there is no folder to open. */
+	const folder = download && safetyBadge !== "blocked" ? torrentId : null;
 
 	return (
 		<>
@@ -100,11 +107,26 @@ function Lit({ mode, item }: { mode: Mode; item: HomeBlockItem }): ReactNode {
 					{words.intl.formatNumber(item.progress, { style: "percent" })}
 				</div>
 			)}
-			<div className="mt-6">
-				<Link to={itemPath(item)} className={PRIMARY}>
-					<GoIcon aria-hidden weight="bold" className="size-4" />
+			{safetyBadge && (
+				<div className="mt-3">
+					<SafetyBadgeChip badge={safetyBadge} />
+				</div>
+			)}
+			<div className="mt-6 flex flex-wrap gap-3">
+				{folder !== null && (
+					<button type="button" onClick={(): void => void revealDownload(folder, t("downloads.folder.missing"))} className={PRIMARY}>
+						<FolderOpenIcon aria-hidden weight="bold" className="size-4" />
+						{t("downloads.menu.folder")}
+					</button>
+				)}
+				<Link to={itemPath(item)} className={folder === null ? PRIMARY : SECONDARY}>
+					{download ? (
+						<DownloadSimpleIcon aria-hidden weight="bold" className="size-4" />
+					) : (
+						<MagnifyingGlassIcon aria-hidden weight="bold" className="size-4" />
+					)}
 					{t(download ? "home.spot.open" : "home.spot.find")}
-					<ArrowRightIcon aria-hidden weight="bold" className="size-3.5" />
+					{!download && <ArrowRightIcon aria-hidden weight="bold" className="size-3.5" />}
 				</Link>
 			</div>
 		</>
@@ -187,7 +209,8 @@ export default function Spotlight({ mode, items, hasSource, name }: SpotlightPro
 							</AnimatePresence>
 						</div>
 						{item && (
-							<div data-sky-aside className="shrink-0 self-end @max-xl:hidden">
+							// It stands in the water a little, so the card is as tall with it as without.
+							<div data-sky-aside className="relative z-10 -mb-14 shrink-0 self-end @max-xl:hidden">
 								<AnimatePresence mode="wait" initial={false}>
 									<m.div
 										key={itemKey(item)}
@@ -197,8 +220,9 @@ export default function Spotlight({ mode, items, hasSource, name }: SpotlightPro
 										transition={{ duration: 0.28, ease: "easeOut" }}
 									>
 										<Cover
+											dot={5}
 											item={item}
-											className="aspect-2/3 w-[clamp(9rem,20cqw,14.5rem)] rounded-[20px] bg-card shadow-[0_30px_60px_-28px_rgb(0_0_0/0.75)] ring-1 ring-foreground/15"
+											className="aspect-2/3 w-[clamp(9rem,20cqw,14rem)] rounded-[20px] bg-card shadow-[0_30px_60px_-28px_rgb(0_0_0/0.75)] ring-1 ring-foreground/15"
 										/>
 									</m.div>
 								</AnimatePresence>
@@ -219,13 +243,26 @@ export default function Spotlight({ mode, items, hasSource, name }: SpotlightPro
 									}}
 									className={cn(
 										FOCUS_RING,
-										"h-12 w-18 overflow-hidden rounded-[14px] transition-[opacity,transform] duration-300",
+										"relative h-12 w-18 shrink-0 overflow-hidden rounded-[14px] transition-[opacity,transform] duration-300",
 										index === at
 											? "opacity-100 ring-2 ring-primary ring-offset-2 ring-offset-(--ink-surface)"
 											: "opacity-65 hover:-translate-y-0.5 hover:opacity-100",
 									)}
 								>
 									<Cover wide item={other} className="size-full" />
+									{/* Its own presence: on the first page opened, PageTransition has everything under it skip `initial`, and the bar would start full. */}
+									<AnimatePresence>
+										{index === at && turning && (
+											// How long it stays.
+											<m.span
+												aria-hidden
+												initial={{ scaleX: 0 }}
+												animate={{ scaleX: 1 }}
+												transition={{ duration: TURN_MS / 1000, ease: "linear" }}
+												className="absolute inset-x-0 bottom-0 h-1 origin-left bg-primary"
+											/>
+										)}
+									</AnimatePresence>
 								</button>
 							))}
 					</div>

@@ -451,6 +451,7 @@ interface HomeBlockItem {
   safetyBadge?: "clean" | "skipped" | "blocked" | "unchecked";
   release?: SearchHit;     // a release a source lists
   parsed?: ParsedRelease;  // for `release` and `torrentId`
+  versions?: Array<{ release: SearchHit; parsed: ParsedRelease }>;  // the same release in each quality, the sharpest first; absent for one
 }
 
 // Tagged by `kind`: paused, tonight, left, finale, on_disk, unread, airs, released, added, downloaded, length, shares.
