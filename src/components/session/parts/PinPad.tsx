@@ -1,5 +1,6 @@
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { isTypingTarget, cn } from "@/utils/functions/helpers.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useEffect, useEffectEvent, useState } from "react";
 import { EASE_OUT_STRONG } from "@/utils/consts/ease.ts";
 import { BackspaceIcon } from "@phosphor-icons/react";
@@ -10,7 +11,7 @@ type PinPadProps = {
 	label: string;
 	hint?: string;
 	/** Shown when `onDone` returns false. */
-	wrongLabel?: string;
+	wrongLabel: string;
 	/** Return false for a wrong PIN: the dots shake and clear. May be async (lock IPC). */
 	onDone: (pin: string) => boolean | Promise<boolean>;
 	size?: "sm" | "md";
@@ -29,10 +30,10 @@ const TAP = { type: "spring", duration: 0.22, bounce: 0 } as const;
  *
  * @example
  * ```tsx
- * <PinPad label="Enter your PIN" onDone={unlock} />
+ * <PinPad label={t("session.lock.pinLabel")} wrongLabel={t("session.lock.wrong")} onDone={unlock} />
  * ```
  */
-export default function PinPad({ label, hint, wrongLabel = "That's not it. Try again.", onDone, size = "md" }: PinPadProps): ReactNode {
+export default function PinPad({ label, hint, wrongLabel, onDone, size = "md" }: PinPadProps): ReactNode {
 	// State
 	const [pin, setPin] = useState<string>("");
 	const [busy, setBusy] = useState<boolean>(false);
@@ -41,6 +42,7 @@ export default function PinPad({ label, hint, wrongLabel = "That's not it. Try a
 
 	// Hooks
 	const reduce = Boolean(useReducedMotion());
+	const t = useT();
 
 	// Memoized Functions
 	const onKeyPress = useEffectEvent((key: string): void => press(key));
@@ -111,7 +113,7 @@ export default function PinPad({ label, hint, wrongLabel = "That's not it. Try a
 				className="mt-4 flex items-center justify-center gap-3.5"
 				transition={{ duration: 0.42, ease: EASE_OUT_STRONG }}
 				animate={wrong ? { x: reduce ? 0 : [0, -11, 10, -7, 5, -2, 0] } : complete && !reduce ? { scale: [1, 1.04, 1] } : { x: 0, scale: 1 }}
-				aria-label={`${String(filled)} of ${String(LENGTH)} digits`}
+				aria-label={t("session.lock.digits", { filled, total: LENGTH })}
 			>
 				{[0, 1, 2, 3].map((i) => {
 					const on = filled > i;
@@ -173,7 +175,7 @@ export default function PinPad({ label, hint, wrongLabel = "That's not it. Try a
 							whileHover={reduce || busy ? undefined : { scale: 1.04, y: -1 }}
 							whileTap={reduce || busy ? undefined : { scale: 0.96, y: 1 }}
 							transition={TAP}
-							aria-label={key === "⌫" ? "Delete" : key}
+							aria-label={key === "⌫" ? t("session.lock.delete") : key}
 							onClick={(): void => press(key)}
 							className={cn(
 								"relative grid place-items-center overflow-hidden rounded-full font-sans font-semibold tracking-tight text-foreground tabular-nums disabled:opacity-55",

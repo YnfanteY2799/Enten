@@ -1,4 +1,5 @@
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import {
 	ArrowsClockwiseIcon,
@@ -43,6 +44,9 @@ type NotificationRowProps = { notice: SidebarNotice; onGo: () => void };
  * ```
  */
 export default function NotificationRow({ notice, onGo }: NotificationRowProps): ReactNode {
+	// Hooks
+	const t = useT();
+
 	// Constants
 	const KindIcon = KIND_ICON[notice.kind];
 
@@ -50,7 +54,7 @@ export default function NotificationRow({ notice, onGo }: NotificationRowProps):
 		<button
 			type="button"
 			onClick={onGo}
-			aria-label={`${notice.kind}: ${notice.title}`}
+			aria-label={`${t(`session.notices.kind.${notice.kind}`)}: ${notice.title}`}
 			className={cn("flex w-full items-start gap-3 rounded-xl px-3 py-3 text-left hover:bg-foreground/4 focus-visible:bg-foreground/4", FOCUS_RING)}
 		>
 			{/* Kind icon + colour — F36: status never by colour alone. */}

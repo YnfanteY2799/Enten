@@ -1,6 +1,7 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import CloseIcon from "@/components/ui/animated/Icons/Close.tsx";
 import useHoverCapable from "@/utils/hooks/useHoverCapable.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { m } from "motion/react";
 
 import type { ReactNode } from "react";
@@ -18,13 +19,14 @@ type DialogPanelCloseButtonProps = {
  */
 export default function DialogPanelCloseButton({ showCloseButton, dismissible, isFullscreenSize, reduceMotion }: DialogPanelCloseButtonProps): ReactNode {
 	const canHover = useHoverCapable();
+	const t = useT();
 
 	return !showCloseButton || !dismissible || isFullscreenSize ? null : (
 		<DialogPrimitive.Close
 			render={
 				<m.button
 					type="button"
-					aria-label="Close dialog"
+					aria-label={t("dialog.close")}
 					animate={{ opacity: 1, scale: 1 }}
 					exit={reduceMotion ? undefined : { opacity: 0 }}
 					transition={{ duration: reduceMotion ? 0 : 0.1 }}
