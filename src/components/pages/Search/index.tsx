@@ -358,6 +358,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 												<FreshReleases
 													mode={mode}
 													sourceNames={sourceNames}
+													filters={filters}
 													sourceFilter={shownSources}
 													libraryKeys={libraryKeys}
 													getPhases={get.phases}

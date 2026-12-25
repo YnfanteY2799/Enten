@@ -1709,6 +1709,7 @@
 	"search.fresh.failed": "Tus fuentes no respondieron.",
 	"search.fresh.failedHint": "Puede que estén caídas u ocupadas.",
 	"search.fresh.nonePicked": "Nada nuevo de las fuentes que elegiste. Elige otras arriba o muestra todas las fuentes.",
+	"search.fresh.noneMatch": "Nada nuevo coincide con estos filtros. Afloja alguno arriba o restablécelos.",
 	"search.fresh.retry": "Preguntar otra vez",
 	"search.genre.title": "Pasear por género",
 	"search.genre.loading": "Cargando los géneros y sus series más populares",

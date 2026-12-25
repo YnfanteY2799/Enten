@@ -119,11 +119,32 @@ export async function searchCollect(mode: Mode, query: string, filters?: SearchF
 	}
 }
 
-/** *Fresh from your sources*: the newest releases every source lists, asked with no words. */
-export function freshReleasesOptions(mode: Mode) {
+/**
+ * The filters that narrow anything, without the empty ones, so `{}` and `{ resolution: null }` share one cached answer.
+ *
+ * @example
+ * ```ts
+ * narrowedFilters({ resolution: "1080", group: " ", batches: false }); // { resolution: "1080", batches: false }
+ * ```
+ */
+export function narrowedFilters(filters?: SearchFilters): SearchFilters {
+	const out: SearchFilters = {};
+	for (const [name, value] of Object.entries(filters ?? {})) {
+		const kept = typeof value === "string" ? value.trim() : value;
+		if (kept !== null && kept !== undefined && kept !== "") Object.assign(out, { [name]: kept });
+	}
+	return out;
+}
+
+/**
+ * *Fresh from your sources*: the newest releases every source lists, asked with no words and the hero's filters, so the backend narrows
+ * them as it does a search (and asks Nyaa for a dub or Spanish subtitles, `sources/request.rs`). One cached answer per set of filters.
+ */
+export function freshReleasesOptions(mode: Mode, filters?: SearchFilters) {
+	const narrowed = narrowedFilters(filters);
 	return queryOptions({
-		queryKey: ["search-fresh", mode] as const,
-		queryFn: ({ signal }) => searchCollect(mode, "", undefined, signal),
+		queryKey: ["search-fresh", mode, narrowed] as const,
+		queryFn: ({ signal }) => searchCollect(mode, "", Object.keys(narrowed).length > 0 ? narrowed : undefined, signal),
 		staleTime: 5 * 60_000,
 		retry: false,
 	});

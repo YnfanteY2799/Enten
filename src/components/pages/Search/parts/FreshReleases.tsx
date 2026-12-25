@@ -1,13 +1,13 @@
-import { freshReleasesOptions, type SearchHit } from "@/api/Search/index.ts";
+import { freshReleasesOptions, narrowedFilters, type SearchFilters, type SearchHit } from "@/api/Search/index.ts";
 import { hitInLibrary, hitKey, hitMatchesSources, type GetPhase } from "../utils/index.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
-import { isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { cn, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import { ArrowClockwiseIcon, CaretDownIcon, SparkleIcon } from "@phosphor-icons/react";
 import SectionTitle from "@/components/ui/SectionTitle.tsx";
 import KaomojiEmpty from "@/components/ui/KaomojiEmpty.tsx";
 import { SEARCH_FACES } from "../utils/emptyFaces.ts";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import useParsedTitles from "../utils/useParsedTitles.ts";
 import { PAGE_VARIANTS } from "../utils/motion.ts";
 import SearchResultRow from "./SearchResultRow.tsx";
@@ -20,6 +20,8 @@ import type { Mode } from "@/types/common.ts";
 type FreshReleasesProps = {
 	mode: Mode;
 	sourceNames: Readonly<Record<string, string>>;
+	/** The hero's filters: the sources are asked with them. */
+	filters: SearchFilters;
 	/** Source ids picked in the hero's filters. Empty = all. */
 	sourceFilter: ReadonlyArray<string>;
 	libraryKeys: ReadonlyArray<string>;
@@ -60,7 +62,17 @@ export function freshKey(hit: SearchHit, index: number): string {
  * <FreshReleases mode="anime" sourceNames={names} libraryKeys={keys} getPhases={get.phases} getErrors={get.errors} getNotes={get.notes} onGet={get.start} />
  * ```
  */
-export default function FreshReleases({ mode, sourceNames, sourceFilter, libraryKeys, getPhases, getErrors, getNotes, onGet }: FreshReleasesProps): ReactNode {
+export default function FreshReleases({
+	mode,
+	sourceNames,
+	filters,
+	sourceFilter,
+	libraryKeys,
+	getPhases,
+	getErrors,
+	getNotes,
+	onGet,
+}: FreshReleasesProps): ReactNode {
 	// Refs
 	const sectionRef = useRef<HTMLElement>(null);
 
@@ -75,7 +87,12 @@ export default function FreshReleases({ mode, sourceNames, sourceFilter, library
 	const t = useT();
 	const { intl } = useIntl();
 	const reduced = Boolean(useReducedMotion());
-	const { data, isPending, isError, isFetching, refetch } = useQuery({ ...freshReleasesOptions(mode), enabled: isTauriRuntime() });
+	// Other filters keep the last rows up, dimmed, until the sources answer again, so the section does not collapse at every chip.
+	const { data, isPending, isError, isFetching, isPlaceholderData, refetch } = useQuery({
+		...freshReleasesOptions(mode, filters),
+		enabled: isTauriRuntime(),
+		placeholderData: keepPreviousData,
+	});
 
 	// Constants
 	const everything = useMemo(() => [...(data ?? [])].sort((a, b) => (b.publishedUnix ?? 0) - (a.publishedUnix ?? 0)), [data]);
@@ -85,6 +102,7 @@ export default function FreshReleases({ mode, sourceNames, sourceFilter, library
 		[everything, sourceFilter],
 	);
 	const filtered = sourceFilter.length > 0;
+	const narrowing = Object.keys(narrowedFilters(filters)).length > 0;
 	const pages = Math.max(1, Math.ceil(newest.length / PAGE_SIZE));
 	const current = all ? Math.min(page, pages - 1) : 0;
 	const from = all ? current * PAGE_SIZE : 0;
@@ -140,9 +158,15 @@ export default function FreshReleases({ mode, sourceNames, sourceFilter, library
 				<p role="status" className="text-[13.5px] text-muted-foreground">
 					{t("search.fresh.asking")}
 				</p>
-			) : everything.length > 0 && newest.length === 0 ? (
-				<p className="rounded-[24px] border border-border/60 bg-card/70 px-5 py-6 text-[14px] text-foreground/80 dark:bg-card/55">
-					{t("search.fresh.nonePicked")}
+			) : (everything.length > 0 && newest.length === 0) || (everything.length === 0 && narrowing && !isError) ? (
+				<p
+					aria-busy={isPlaceholderData}
+					className={cn(
+						"rounded-[24px] border border-border/60 bg-card/70 px-5 py-6 text-[14px] text-foreground/80 transition-opacity dark:bg-card/55",
+						isPlaceholderData && "opacity-60",
+					)}
+				>
+					{t(everything.length > 0 ? "search.fresh.nonePicked" : "search.fresh.noneMatch")}
 				</p>
 			) : newest.length === 0 ? (
 				<div className="rounded-[24px] border border-border/60 bg-card/70 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:bg-card/55">
@@ -169,7 +193,13 @@ export default function FreshReleases({ mode, sourceNames, sourceFilter, library
 					/>
 				</div>
 			) : (
-				<div className="rounded-[24px] border border-border/60 bg-card/70 px-4 py-1 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:bg-card/55">
+				<div
+					aria-busy={isPlaceholderData}
+					className={cn(
+						"rounded-[24px] border border-border/60 bg-card/70 px-4 py-1 shadow-[0_1px_2px_rgb(0_0_0/0.04)] transition-opacity dark:bg-card/55",
+						isPlaceholderData && "opacity-60",
+					)}
+				>
 					<FollowHeight appear={false} className="[overflow-clip-margin:8px]">
 						{/* The first page keeps the five's place: opening all lets the rest in under them, and a turn slides the page aside. */}
 						<AnimatePresence mode="wait" custom={direction} initial={false}>

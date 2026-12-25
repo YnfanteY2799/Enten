@@ -1709,6 +1709,7 @@
 	"search.fresh.failed": "Your sources didn't answer.",
 	"search.fresh.failedHint": "They may be offline or busy.",
 	"search.fresh.nonePicked": "Nothing new from the sources you picked. Pick others above, or show all sources.",
+	"search.fresh.noneMatch": "Nothing new matches these filters. Loosen one above, or reset them.",
 	"search.fresh.retry": "Ask again",
 	"search.genre.title": "Wander by genre",
 	"search.genre.loading": "Loading genres and their most popular series",
