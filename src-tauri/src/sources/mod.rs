@@ -2514,6 +2514,41 @@ mod tests {
         assert_eq!(moved.settings, serde_json::json!({ "minSeeders": 5 }));
     }
 
+    /// An empty column is no repo, not a repo called "": the database refuses that one, and an edited
+    /// file in a watched folder was never picked up.
+    #[tokio::test]
+    async fn a_source_without_a_repo_can_be_saved_again() {
+        let (db, _dir) = temp_db().await;
+        let text = fixture_manifest("test.own", "https://x.example");
+        let mut manifest = parse_manifest(&text).unwrap();
+        persist::replace_source_manifest(&db, &manifest, &text, None)
+            .await
+            .unwrap();
+        let source = persist::get_source(&db, "test.own").await.unwrap();
+        assert_eq!(source.repo_url, None);
+
+        // What the folder watcher does when the file changes.
+        manifest.name = "Edited".into();
+        persist::replace_source_manifest(&db, &manifest, &text, source.repo_url.as_deref())
+            .await
+            .unwrap();
+        let source = persist::get_source(&db, "test.own").await.unwrap();
+        assert_eq!(source.name, "Edited");
+
+        persist::upsert_repo(
+            &db,
+            "https://r.example/index.json",
+            "Unsigned",
+            None,
+            false,
+            "{}",
+        )
+        .await
+        .unwrap();
+        let repos = persist::list_repos(&db).await.unwrap();
+        assert_eq!(repos[0].public_key, None);
+    }
+
     #[tokio::test]
     async fn replacing_the_list_keeps_what_the_file_cannot_recreate() {
         let (db, dir) = temp_db().await;

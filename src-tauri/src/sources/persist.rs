@@ -658,8 +658,8 @@ pub async fn get_repo_pin(db: &Db, url: &str) -> Result<RepoPin, IpcError> {
     .ok_or_else(|| IpcError::new("not_found", format!("repo `{url}` not found")))?;
     Ok(RepoPin {
         signed: row.try_get::<i64, _>("signed").map_err(db_err)? != 0,
-        public_key: row.try_get("public_key").ok(),
-        index_json: row.try_get("index_json").ok(),
+        public_key: optional_text(&row, "public_key"),
+        index_json: optional_text(&row, "index_json"),
     })
 }
 
@@ -726,6 +726,13 @@ fn parse_type(s: &str) -> Result<SourceType, IpcError> {
     }
 }
 
+/// The text of a column that can be empty.
+///
+/// Trap: `try_get(..).ok()` reads a plain `String`, and SQLite hands an empty column over as `""`.
+fn optional_text(row: &sqlx::sqlite::SqliteRow, column: &str) -> Option<String> {
+    row.try_get::<Option<String>, _>(column).ok().flatten()
+}
+
 fn row_to_source(
     r: &sqlx::sqlite::SqliteRow,
     health: super::types::Health,
@@ -741,8 +748,8 @@ fn row_to_source(
         name: r.try_get("name").map_err(db_err)?,
         mode: parse_mode(&mode_s)?,
         type_: parse_type(&type_s)?,
-        version: r.try_get("version").ok(),
-        repo_url: r.try_get("repo_url").ok(),
+        version: optional_text(r, "version"),
+        repo_url: optional_text(r, "repo_url"),
         enabled: r.try_get::<i64, _>("enabled").map_err(db_err)? != 0,
         priority: r.try_get("priority").map_err(db_err)?,
         health,
@@ -765,7 +772,7 @@ fn nsfw_from_manifest(manifest_json: &str) -> bool {
 }
 
 fn row_to_repo(r: &sqlx::sqlite::SqliteRow) -> Result<Repo, IpcError> {
-    let index_json: Option<String> = r.try_get("index_json").ok();
+    let index_json = optional_text(r, "index_json");
     let plugin_count = index_json
         .as_deref()
         .and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok())
@@ -781,7 +788,7 @@ fn row_to_repo(r: &sqlx::sqlite::SqliteRow) -> Result<Repo, IpcError> {
         url,
         name: r.try_get("name").map_err(db_err)?,
         signed: r.try_get::<i64, _>("signed").map_err(db_err)? != 0,
-        public_key: r.try_get("public_key").ok(),
+        public_key: optional_text(r, "public_key"),
         plugin_count,
         local,
         fetched_at: r.try_get::<Option<i64>, _>("fetched_at").ok().flatten(),
