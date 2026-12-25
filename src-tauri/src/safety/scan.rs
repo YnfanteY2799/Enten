@@ -256,11 +256,7 @@ pub fn resolve_mpcmdrun() -> Option<PathBuf> {
 
 pub(crate) async fn scan_windows_defender(path: &Path, binary: Option<PathBuf>) -> ScanResult {
     let Some(bin) = binary else {
-        return ScanResult {
-            decision: ScanDecision::ScanUnavailable,
-            scanner: "defender".into(),
-            reason: Some("defender_missing".into()),
-        };
+        return defender(ScanDecision::ScanUnavailable, Some("defender_missing"));
     };
 
     let mut cmd = Command::new(&bin);
@@ -281,49 +277,35 @@ pub(crate) async fn scan_windows_defender(path: &Path, binary: Option<PathBuf>) 
     let output = match tokio::time::timeout(Duration::from_secs(120), cmd.output()).await {
         Ok(Ok(out)) => out,
         Ok(Err(_)) => {
-            return ScanResult {
-                decision: ScanDecision::ScanUnavailable,
-                scanner: "defender".into(),
-                reason: Some("defender_exec_failed".into()),
-            };
+            return defender(ScanDecision::ScanUnavailable, Some("defender_exec_failed"));
         }
         Err(_) => {
-            return ScanResult {
-                decision: ScanDecision::ScanUnavailable,
-                scanner: "defender".into(),
-                reason: Some("defender_timeout".into()),
-            };
+            return defender(ScanDecision::ScanUnavailable, Some("defender_timeout"));
         }
     };
 
     // If Defender quarantined/deleted the file out from under us, treat as fail.
     if !path.exists() {
-        return ScanResult {
-            decision: ScanDecision::Fail,
-            scanner: "defender".into(),
-            reason: Some("file_quarantined_by_defender".into()),
-        };
+        return defender(ScanDecision::Fail, Some("file_quarantined_by_defender"));
     }
 
     match output.status.code() {
-        Some(0) => ScanResult {
-            decision: ScanDecision::Pass,
-            scanner: "defender".into(),
-            reason: None,
-        },
+        Some(0) => defender(ScanDecision::Pass, None),
         // Microsoft uses 2 for a threat and for a scan that could not run.
         // A threat removes the file (handled above) or says so in the output.
         // Anything else must stay scan_unavailable, or a locked file becomes a permanent error.
-        Some(2) if output_mentions_threat(&output) => ScanResult {
-            decision: ScanDecision::Fail,
-            scanner: "defender".into(),
-            reason: Some("defender_threat".into()),
-        },
-        _ => ScanResult {
-            decision: ScanDecision::ScanUnavailable,
-            scanner: "defender".into(),
-            reason: Some("defender_unavailable".into()),
-        },
+        Some(2) if output_mentions_threat(&output) => {
+            defender(ScanDecision::Fail, Some("defender_threat"))
+        }
+        _ => defender(ScanDecision::ScanUnavailable, Some("defender_unavailable")),
+    }
+}
+
+fn defender(decision: ScanDecision, reason: Option<&str>) -> ScanResult {
+    ScanResult {
+        decision,
+        scanner: "defender".into(),
+        reason: reason.map(Into::into),
     }
 }
 

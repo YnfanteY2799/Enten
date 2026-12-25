@@ -484,13 +484,7 @@ fn staging_dir() -> Result<PathBuf, IpcError> {
 }
 
 fn sha256_bytes(bytes: &[u8]) -> String {
-    let digest = Sha256::digest(bytes);
-    let mut out = String::with_capacity(digest.len() * 2);
-    for byte in digest {
-        use std::fmt::Write as _;
-        let _ = write!(out, "{byte:02x}");
-    }
-    out
+    hex::encode(Sha256::digest(bytes))
 }
 
 async fn sha256_file(path: &Path) -> Result<String, IpcError> {

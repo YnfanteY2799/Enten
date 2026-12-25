@@ -215,30 +215,25 @@ impl LockService {
             clear_tracker_tokens().await;
             let _ = settings.set(json!({ "security": { "lock": false } })).await;
             let _ = Self::persist(&path, &LockFile::default());
-            return Ok(Self {
-                path,
-                inner: Mutex::new(Inner {
-                    locked: false,
-                    enabled: false,
-                    file: LockFile::default(),
-                    os_bypass_until_ms: None,
-                }),
-                verify: Arc::new(tokio::sync::Mutex::new(())),
-            });
+            return Ok(Self::with(path, LockFile::default(), false, false));
         }
 
         let flags = flags_from_settings(settings).await?;
         let locked = had_pin && flags.lock_on_start;
-        Ok(Self {
+        Ok(Self::with(path, file, had_pin, locked))
+    }
+
+    fn with(path: PathBuf, file: LockFile, enabled: bool, locked: bool) -> Self {
+        Self {
             path,
             inner: Mutex::new(Inner {
                 locked,
-                enabled: had_pin,
+                enabled,
                 file,
                 os_bypass_until_ms: None,
             }),
             verify: Arc::new(tokio::sync::Mutex::new(())),
-        })
+        }
     }
 
     pub fn require_unlocked(&self) -> Result<(), IpcError> {
@@ -257,18 +252,14 @@ impl LockService {
 
     /// Temp file, fsync, then rename, so a crash cannot leave a half-written `lock.json` that refuses to boot.
     fn persist(path: &Path, file: &LockFile) -> Result<(), IpcError> {
-        let text =
-            serde_json::to_string_pretty(file).map_err(|e| IpcError::new("io", e.to_string()))?;
+        let text = serde_json::to_string_pretty(file).map_err(io)?;
         let tmp = path.with_file_name("lock.json.tmp");
         {
-            let mut out =
-                std::fs::File::create(&tmp).map_err(|e| IpcError::new("io", e.to_string()))?;
-            out.write_all(text.as_bytes())
-                .map_err(|e| IpcError::new("io", e.to_string()))?;
-            out.sync_all()
-                .map_err(|e| IpcError::new("io", e.to_string()))?;
+            let mut out = std::fs::File::create(&tmp).map_err(io)?;
+            out.write_all(text.as_bytes()).map_err(io)?;
+            out.sync_all().map_err(io)?;
         }
-        std::fs::rename(&tmp, path).map_err(|e| IpcError::new("io", e.to_string()))
+        std::fs::rename(&tmp, path).map_err(io)
     }
 
     /// `sync_all` stays off the async worker. Caller holds `verify`, so a failed write can roll memory back.
@@ -679,11 +670,15 @@ pub struct OsVerifyResult {
     pub reason: Option<String>,
 }
 
+fn io(e: impl std::fmt::Display) -> IpcError {
+    IpcError::new("io", e.to_string())
+}
+
 /// `(file, missing)`. A file that does not parse is missing: same recovery as a deleted `lock.json`.
 fn load_lock_file(path: &Path) -> Result<(LockFile, bool), IpcError> {
     match std::fs::read_to_string(path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok((LockFile::default(), true)),
-        Err(e) => Err(IpcError::new("io", e.to_string())),
+        Err(e) => Err(io(e)),
         Ok(text) => match serde_json::from_str::<LockFile>(&text) {
             Ok(file) => Ok((file, false)),
             Err(e) => {

@@ -118,17 +118,9 @@ fn keychain_error(error: Error) -> IpcError {
         ),
         other => ("keychain", other.to_string()),
     };
-    IpcError {
-        code: code.into(),
-        message,
-        details: None,
-    }
+    IpcError::new(code, message)
 }
 
 fn join_error(error: JoinError) -> IpcError {
-    IpcError {
-        code: "keychain".into(),
-        message: error.to_string(),
-        details: None,
-    }
+    IpcError::new("keychain", error.to_string())
 }
