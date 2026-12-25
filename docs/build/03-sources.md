@@ -41,6 +41,8 @@ Enten can load manifests, talk to RSS / Torznab / JSON / HTML sources, test a fe
 11. **(v1.9) Rename `extension` → `wasm`.** Exact steps and checks: `../CHANGELOG.md` → v1.9 → *Code follow-up*. Keep reading `extension` as an alias; write only `wasm`; widen the SQLite CHECK with a **new** migration (never edit `0001_init.sql`).
 12. **(v1.9) Install from a file, Tier 1 only. Done 24 Dec 2026** (`sources/package.rs`; a signed `.enten` pins its author key, migration `0013_source_signer`). `sources_read_file` → preview → `sources_install_package` (`ipc.md`, `enten-package.md` §5). Accept a `.json` manifest, an `enten-sources.json` list, a repo index, and a `.enten` zip that holds only manifests. A `.enten` holding `source.wasm` is previewed and refused with "Needs a later Enten". Unsigned → strong warning + `acceptUnsigned`. No new crate for WASM.
 
+13. **A repository's key change asks again. Done 25 Dec 2026** (`repo.rs` `refresh_remote_url` notes each failure, `trust_key`; migration `0014_repo_refresh`; `repos_trust_key`, `ipc.md`). A changed key is still a hard stop unless announced as `nextPublicKey`; the user may trust the new one only after seeing it, and only that exact key is pinned.
+
 ## Acceptance criteria
 
 - Schema-invalid manifests are rejected with a clear `IpcError`.
