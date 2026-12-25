@@ -7,6 +7,7 @@ import InkCard from "@/components/ui/cards/ink/InkCard.tsx";
 import SearchQuickFilters from "./SearchQuickFilters.tsx";
 import useSkyStage from "@/components/ui/dither/useSkyStage.ts";
 import { cn } from "@/utils/functions/helpers.ts";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import SearchField from "./SearchField.tsx";
 import PondSky from "@/components/ui/dither/PondSky.tsx";
 import Fold from "./Fold.tsx";
@@ -98,6 +99,7 @@ export default function SearchHero(props: SearchHeroProps): ReactNode {
 	const t = useT();
 	const { intl } = useIntl();
 	const { anchorRef, stage } = useSkyStage();
+	const { value: sourceSettings } = useSettingsSlice("sources");
 
 	// Constants
 	const enabled = sources.filter((source) => source.enabled);
@@ -150,7 +152,11 @@ export default function SearchHero(props: SearchHeroProps): ReactNode {
 						<Fold open={!compact}>
 							<div className="pb-6">
 								<InkHeroCopy titleAs="h2" descriptionOnMobile title={t(mode === "anime" ? "search.hero.title.anime" : "search.hero.title.manga")}>
-									{names.length > 0 ? t("search.hero.body", { sources: intl.formatList(names, { type: "conjunction" }) }) : t("search.hero.bodyNoSources")}
+									{names.length > 0
+										? t(sourceSettings.searchMode === "ordered" ? "search.hero.bodyOrdered" : "search.hero.body", {
+												sources: intl.formatList(names, { type: "conjunction" }),
+											})
+										: t("search.hero.bodyNoSources")}
 								</InkHeroCopy>
 							</div>
 						</Fold>
