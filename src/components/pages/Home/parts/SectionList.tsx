@@ -2,7 +2,7 @@ import useDropOrder from "@/utils/hooks/useDropOrder.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { sectionTitle } from "../utils/words.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
-import { sectionKey, sectionKind } from "../utils/catalog.ts";
+import { sectionKey } from "../utils/catalog.ts";
 import SectionActions from "./SectionActions.tsx";
 import SortableItem from "./SortableItem.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -20,7 +20,7 @@ type SectionListProps = {
 };
 
 /**
- * The sections of this Home, top to bottom, in the builder: pick one to set it up, drag it, hide it or take it off.
+ * The sections of this Home, numbered top to bottom, in the builder: pick one to set it up, drag it by its number, hide it or take it off.
  *
  * @example
  * ```tsx
@@ -39,12 +39,11 @@ export default function SectionList({ board, selected, onSelect, abouts }: Secti
 
 	return (
 		<Reorder.Group as="ul" axis="y" values={order.ids} className="m-0 flex list-none flex-col gap-1 p-0" {...order.groupProps}>
-			{order.ids.map((id) => {
+			{order.ids.map((id, index) => {
 				const block = board.blocks.find((other) => other.id === id);
 				if (!block) return null;
 				const name = sectionTitle(block, abouts[id], t);
 				const kind = t(sectionKey("block", block.type, block.mode));
-				const { icon: KindIcon } = sectionKind(block.type);
 				const hidden = block.config.hidden === true;
 				const facts = [
 					hidden && t("home.edit.hidden"),
@@ -59,23 +58,30 @@ export default function SectionList({ board, selected, onSelect, abouts }: Secti
 						name={name}
 						onDragEnd={order.onDragEnd}
 						onDragStart={(): void => order.onDragStart(id)}
-						className="rounded-[18px] bg-card"
+						className="rounded-[20px] active:bg-card"
 					>
 						{(handle) => (
 							<div
 								className={cn(
-									"flex items-center gap-1 rounded-[18px] border py-1.5 pr-1.5 transition-colors",
+									"group/row flex items-center gap-1 rounded-[20px] border py-1.5 pr-1.5 pl-1 transition-colors",
 									id === selected ? "border-primary/50 bg-primary/8" : "border-transparent hover:bg-foreground/[0.035]",
 								)}
 							>
-								{handle}
+								<span className="relative grid size-9 shrink-0 place-items-center">
+									<span
+										aria-hidden
+										className="text-[12px] text-muted-foreground tabular-nums transition-opacity group-hover/row:opacity-0 pointer-coarse:hidden"
+									>
+										{index + 1}
+									</span>
+									<span className="absolute inset-0 opacity-0 transition-opacity group-hover/row:opacity-100 pointer-coarse:opacity-100">{handle}</span>
+								</span>
 								<button
 									type="button"
 									aria-pressed={id === selected}
 									onClick={(): void => onSelect(id)}
 									className={cn(FOCUS_RING, "flex min-w-0 flex-1 items-center gap-3 rounded-xl py-1 text-left", hidden && "opacity-55")}
 								>
-									<KindIcon aria-hidden weight="duotone" className="size-5 shrink-0 text-primary" />
 									<span className="min-w-0">
 										<span className="block truncate text-[14px] font-semibold text-foreground">{name}</span>
 										<span className="block truncate text-[12px] text-muted-foreground">{facts.filter(Boolean).join(" · ")}</span>

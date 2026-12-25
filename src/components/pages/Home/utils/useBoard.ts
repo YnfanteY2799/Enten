@@ -66,10 +66,13 @@ export default function useBoard(mode: Mode): Board {
 		if (!isTauriRuntime()) return;
 		saving = saving
 			.then(work)
-			.then(() => client.invalidateQueries({ queryKey: ["home-block-data", mode] }))
+			.then(() => {
+				// Not waited for: a source that takes its time would hold back the next save.
+				void client.invalidateQueries({ queryKey: ["home-block-data", mode] });
+			})
 			.catch((cause: unknown) => {
 				showToast({ key: "home-save", tone: "error", text: ipcMessage(cause, t(failure)) });
-				return client.invalidateQueries({ queryKey });
+				void client.invalidateQueries({ queryKey });
 			});
 	}
 

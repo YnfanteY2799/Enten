@@ -31,7 +31,7 @@ export type SectionKind = {
 	type: HomeBlockType;
 	group: SectionGroup;
 	icon: Icon;
-	/** Kanji beside the title, and the watermark of its gallery card. */
+	/** Kanji beside the title, and the watermark of its ready-made card. */
 	mark: string;
 	layout: HomeLayout;
 	limit: number;
@@ -42,32 +42,35 @@ export type SectionKind = {
 };
 
 /**
- * Every section a Home can hold, in gallery order. The defaults repeat `HomeBlockType::default_layout` / `default_limit` in Rust.
+ * Every section a Home can hold, in the order *Add a section* lists them. The defaults repeat `HomeBlockType::default_layout` / `default_limit` in Rust.
  *
  * To add one: a line here, `home.block.*` and `home.say.*` in both locales, and its rule in `src-tauri/src/home/`.
  */
 export const SECTIONS: ReadonlyArray<SectionKind> = [
 	{ type: "hero", group: "library", icon: HouseIcon, mark: "表紙", layout: "hero", limit: 4 },
 	{ type: "continue", group: "library", icon: PlayIcon, mark: "続き", layout: "carousel", limit: 3, perMode: true },
+	{ type: "recently_downloaded", group: "library", icon: DownloadSimpleIcon, mark: "到着", layout: "grid", limit: 6 },
+	{ type: "airing_today", group: "library", icon: CalendarDotsIcon, mark: "本日", layout: "list", limit: 8, perMode: true },
 	{ type: "plan_list", group: "library", icon: ListNumbersIcon, mark: "予定", layout: "grid", limit: 6, perMode: true },
 	{ type: "recently_added", group: "library", icon: PlusCircleIcon, mark: "新入", layout: "grid", limit: 6 },
-	{ type: "recently_downloaded", group: "library", icon: DownloadSimpleIcon, mark: "到着", layout: "grid", limit: 6 },
 	{ type: "ready_offline", group: "library", icon: HardDriveIcon, mark: "手元", layout: "grid", limit: 6 },
 	{ type: "unread_volumes", group: "library", icon: StackIcon, mark: "未読", layout: "carousel", limit: 5, perMode: true },
-	{ type: "tonight_30", group: "smart", icon: MoonIcon, mark: "今夜", layout: "carousel", limit: 4, perMode: true },
 	{ type: "almost_done", group: "smart", icon: FlagCheckeredIcon, mark: "あと少し", layout: "list", limit: 5, perMode: true },
-	{ type: "finale_soon", group: "smart", icon: FlagIcon, mark: "最終", layout: "list", limit: 4, perMode: true },
 	{ type: "by_genre", group: "smart", icon: TagIcon, mark: "分野", layout: "grid", limit: 6, many: true },
 	{ type: "because_you", group: "smart", icon: HeartIcon, mark: "縁", layout: "grid", limit: 6, many: true },
 	{ type: "custom_filter", group: "smart", icon: FunnelIcon, mark: "選", layout: "grid", limit: 6, many: true },
+	{ type: "tonight_30", group: "smart", icon: MoonIcon, mark: "今夜", layout: "carousel", limit: 4, perMode: true },
+	{ type: "finale_soon", group: "smart", icon: FlagIcon, mark: "最終", layout: "list", limit: 4, perMode: true },
 	{ type: "followed_new", group: "following", icon: BellIcon, mark: "新着", layout: "grid", limit: 6 },
 	{ type: "followed_week", group: "following", icon: CalendarCheckIcon, mark: "今週", layout: "grid", limit: 6 },
-	{ type: "airing_today", group: "following", icon: CalendarDotsIcon, mark: "本日", layout: "list", limit: 8, perMode: true },
 	{ type: "source_latest", group: "sources", icon: RssIcon, mark: "源", layout: "grid", limit: 6, many: true },
 	{ type: "tracker_trending", group: "trackers", icon: TrendUpIcon, mark: "流行", layout: "grid", limit: 6 },
 	{ type: "tracker_seasonal", group: "trackers", icon: SparkleIcon, mark: "季節", layout: "grid", limit: 6 },
 	{ type: "tracker_list", group: "trackers", icon: ListChecksIcon, mark: "一覧", layout: "grid", limit: 6 },
 ];
+
+/** The six the builder shows as cards, with covers. */
+export const READY_MADE: ReadonlyArray<HomeBlockType> = ["tonight_30", "almost_done", "followed_week", "finale_soon", "ready_offline", "unread_volumes"];
 
 export const GROUPS: ReadonlyArray<SectionGroup> = ["library", "smart", "following", "sources", "trackers"];
 

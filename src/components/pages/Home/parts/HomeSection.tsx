@@ -1,4 +1,4 @@
-import { homeBlockData, homeBlockDataOptions, type HomeBlock } from "@/api/Home/index.ts";
+import { homeBlockData, homeBlockDataOptions, type HomeBlock, type HomeBlockItem } from "@/api/Home/index.ts";
 import { ArrowClockwiseIcon, ArrowRightIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import CardAction from "@/components/pages/Search/parts/CardAction.tsx";
@@ -24,6 +24,8 @@ type HomeSectionProps = {
 	quiet?: boolean;
 	/** Its name already stands over it (the cards of edit mode). */
 	untitled?: boolean;
+	/** Shown while it has nothing of its own. Only the builder has these, and says so beside them. */
+	example?: ReadonlyArray<HomeBlockItem>;
 };
 
 /** The page that holds the rest of a section, where there is one. */
@@ -44,7 +46,7 @@ function moreLink({ type, config }: HomeBlock): { to: string; key: string } | nu
  * <HomeSection block={block} />
  * ```
  */
-export default function HomeSection({ block, quiet = false, untitled = false }: HomeSectionProps): ReactNode {
+export default function HomeSection({ block, quiet = false, untitled = false, example }: HomeSectionProps): ReactNode {
 	// Props
 	const { id, mode, type } = block;
 
@@ -64,13 +66,14 @@ export default function HomeSection({ block, quiet = false, untitled = false }: 
 
 	// Constants
 	const { data } = query;
-	const items = data?.items ?? [];
+	const own = data?.items ?? [];
 	const loading = query.isLoading;
 	const name = sectionTitle(block, data?.about, t);
 	const { icon, mark } = sectionKind(type);
 	const failure = again.error ?? query.error;
 	const failed = failure ? ipcMessage(failure, t("home.empty.error")) : data?.error;
-	const reason = failure && items.length === 0 ? "error" : (data?.emptyReason ?? "no_items");
+	const reason = failure && own.length === 0 ? "error" : (data?.emptyReason ?? "no_items");
+	const items = own.length === 0 && reason === "no_items" ? (example ?? own) : own;
 	const more = quiet || items.length === 0 ? null : moreLink(block);
 	const source = type === "source_latest" && data !== undefined && reason !== "no_source" && reason !== "source_off";
 	const welcome = returned && !quiet && type === "continue" && items.length > 0;

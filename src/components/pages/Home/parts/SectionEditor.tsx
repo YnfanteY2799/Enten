@@ -1,8 +1,7 @@
-import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
-import NumberStepper from "@/components/ui/settings/NumberStepper.tsx";
+import { EyeIcon, EyeSlashIcon } from "@phosphor-icons/react";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { sectionKey, sectionKind } from "../utils/catalog.ts";
-import { FIELD_CLASS } from "@/utils/consts/classes.ts";
+import { FIELD_CLASS, FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { sectionTitle } from "../utils/words.ts";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -22,10 +21,11 @@ type SectionEditorProps = {
 	onChange: (config: Partial<HomeBlockConfig>) => void;
 };
 
-/** What the docs let a section hold. */
-const ITEMS = { min: 3, max: 12 } as const;
+/** What the docs let a section hold: 3 to 12. */
+const AMOUNTS: ReadonlyArray<number> = Array.from({ length: 10 }, (_, index) => index + 3);
 
 const LAYOUTS: ReadonlyArray<HomeLayout> = ["carousel", "grid", "list"];
+const HERO_ONLY: ReadonlyArray<HomeLayout> = ["hero"];
 const STATUSES = ["any", "active", "planned", "completed"] as const satisfies ReadonlyArray<HomeFilter["status"]>;
 const SORTS = ["recent", "title", "year", "progress"] as const satisfies ReadonlyArray<HomeFilter["sort"]>;
 
@@ -94,6 +94,7 @@ function Rule({ filter, builder, total, onChange }: RuleProps): ReactNode {
 					{() => (
 						<Select
 							size="md"
+							className="w-full"
 							ariaLabel={t("home.rule.status")}
 							value={filter.status ?? "any"}
 							options={STATUSES.map((value) => ({ value, label: t(`home.rule.status.${value}`) }))}
@@ -105,6 +106,7 @@ function Rule({ filter, builder, total, onChange }: RuleProps): ReactNode {
 					{() => (
 						<Select
 							size="md"
+							className="w-full"
 							ariaLabel={t("home.rule.genre")}
 							value={filter.genre ?? null}
 							empty={{ label: t("home.rule.genre.any"), onPick: () => set({ genre: undefined }) }}
@@ -117,6 +119,7 @@ function Rule({ filter, builder, total, onChange }: RuleProps): ReactNode {
 					{() => (
 						<Select
 							size="md"
+							className="w-full"
 							ariaLabel={t("home.rule.sort")}
 							value={filter.sort ?? "recent"}
 							options={SORTS.map((value) => ({ value, label: t(`home.rule.sort.${value}`) }))}
@@ -169,7 +172,11 @@ export default function SectionEditor({ block, about, total, sources, builder, o
 	const t = useT();
 
 	// Constants
-	const { icon: KindIcon, mark } = sectionKind(type);
+	const { mark } = sectionKind(type);
+	const hidden = config.hidden === true;
+	const ShownIcon = hidden ? EyeSlashIcon : EyeIcon;
+	// An older layout may hold another number: it stays until you change it.
+	const amounts = AMOUNTS.includes(config.limit) ? AMOUNTS : [...AMOUNTS, config.limit].sort((a, b) => a - b);
 	const unnamed = sectionTitle({ type, mode, config: { ...config, title: undefined } }, about, t);
 	const genres = builder?.genres ?? [];
 	const seeds = builder?.seeds ?? [];
@@ -178,7 +185,6 @@ export default function SectionEditor({ block, about, total, sources, builder, o
 		<div className="@container flex flex-col gap-5">
 			<div>
 				<h2 className="flex items-center gap-2.5 font-heading text-[20px] font-semibold">
-					<KindIcon aria-hidden weight="duotone" className="size-5 text-primary" />
 					{t(sectionKey("block", type, mode))}
 					<span aria-hidden className="text-[12px] font-normal tracking-[0.2em] text-primary">
 						{mark}
@@ -187,12 +193,46 @@ export default function SectionEditor({ block, about, total, sources, builder, o
 				<p className="mt-1.5 text-[13.5px] text-pretty text-muted-foreground">{t(sectionKey("say", type, mode))}</p>
 			</div>
 
+			<div className="grid grid-cols-2 gap-4 @3xl:grid-cols-4">
+				<div className="col-span-2">
+					<Field label={t("home.config.name")}>
+						{(id) => <TextField id={id} value={config.title ?? ""} placeholder={unnamed} onSave={(title): void => onChange({ title: title || undefined })} />}
+					</Field>
+				</div>
+				<Field label={t("home.config.layout")}>
+					{() => (
+						<Select
+							size="md"
+							className="w-full"
+							value={config.layout}
+							disabled={type === "hero"}
+							ariaLabel={t("home.config.layout")}
+							options={(type === "hero" ? HERO_ONLY : LAYOUTS).map((value) => ({ value, label: t(`home.layout.${value}`) }))}
+							onChange={(layout): void => onChange({ layout })}
+						/>
+					)}
+				</Field>
+				<Field label={t("home.config.limit")}>
+					{() => (
+						<Select
+							size="md"
+							className="w-full"
+							value={String(config.limit)}
+							ariaLabel={t("home.config.limit")}
+							options={amounts.map((value) => ({ value: String(value), label: String(value) }))}
+							onChange={(limit): void => onChange({ limit: Number(limit) })}
+						/>
+					)}
+				</Field>
+			</div>
+
 			{type === "source_latest" && (
 				<div className="grid gap-5 @lg:grid-cols-2">
 					<Field label={t("home.config.source")} hint={sources.length === 0 ? t("home.config.source.none") : undefined}>
 						{() => (
 							<Select
 								size="md"
+								className="w-full"
 								disabled={sources.length === 0}
 								ariaLabel={t("home.config.source")}
 								value={config.sourceId ?? null}
@@ -220,6 +260,7 @@ export default function SectionEditor({ block, about, total, sources, builder, o
 					{() => (
 						<Select
 							size="md"
+							className="w-full"
 							disabled={genres.length === 0}
 							ariaLabel={t("home.config.genre")}
 							value={config.genre ?? null}
@@ -236,6 +277,7 @@ export default function SectionEditor({ block, about, total, sources, builder, o
 					{() => (
 						<Select
 							size="md"
+							className="w-full"
 							disabled={seeds.length === 0}
 							ariaLabel={t("home.config.seed")}
 							value={config.seedSeriesId === undefined ? null : String(config.seedSeriesId)}
@@ -247,36 +289,24 @@ export default function SectionEditor({ block, about, total, sources, builder, o
 				</Field>
 			)}
 
-			<Field label={t("home.config.name")}>
-				{(id) => <TextField id={id} value={config.title ?? ""} placeholder={unnamed} onSave={(title): void => onChange({ title: title || undefined })} />}
-			</Field>
-
-			<div className="flex flex-wrap gap-x-10 gap-y-5">
-				{type !== "hero" && (
-					<div className="flex flex-col gap-2">
-						<span className="text-[13px] font-medium text-foreground/85">{t("home.config.layout")}</span>
-						<Segmented
-							aria-label={t("home.config.layout")}
-							value={config.layout}
-							options={LAYOUTS.map((value) => ({ value, label: t(`home.layout.${value}`) }))}
-							onValueChange={(layout): void => onChange({ layout })}
-						/>
-					</div>
-				)}
-				<div className="flex flex-col gap-2">
-					<span className="text-[13px] font-medium text-foreground/85">{t("home.config.limit")}</span>
-					<NumberStepper
-						step={1}
-						min={ITEMS.min}
-						max={ITEMS.max}
-						value={config.limit}
-						ariaLabel={t("home.config.limit")}
-						onChange={(limit): void => onChange({ limit })}
-					/>
-				</div>
-			</div>
-
 			{type === "custom_filter" && <Rule filter={config.filter ?? {}} builder={builder} total={total} onChange={onChange} />}
+
+			<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+				<button
+					type="button"
+					aria-pressed={!hidden}
+					onClick={(): void => onChange({ hidden: !hidden })}
+					className={cn(
+						FOCUS_RING,
+						"inline-flex h-8.5 items-center gap-2 rounded-full border border-border px-3.5 text-[13px] font-medium transition-colors hover:border-foreground/30 hover:bg-foreground/5",
+						hidden && "text-muted-foreground",
+					)}
+				>
+					<ShownIcon aria-hidden weight="bold" className="size-4" />
+					{t(hidden ? "home.builder.hidden" : "home.builder.shown")}
+				</button>
+				<p className="text-[13px] text-muted-foreground">{t(`home.builder.saved.${mode}`)}</p>
+			</div>
 		</div>
 	);
 }

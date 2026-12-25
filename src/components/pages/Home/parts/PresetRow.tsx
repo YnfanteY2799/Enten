@@ -1,4 +1,4 @@
-import { matchingPreset, PRESETS, sectionKind, type PresetId } from "../utils/catalog.ts";
+import { matchingPreset, PRESETS, type PresetId } from "../utils/catalog.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -9,7 +9,7 @@ import type { ReactNode } from "react";
 type PresetRowProps = { blocks: ReadonlyArray<HomeBlock>; onPick: (preset: PresetId) => void };
 
 /**
- * Whole layouts to start from, each with the marks of its sections. Picking one takes the place of this mode's layout, with Undo.
+ * *Start from*: whole layouts, one pill each. Picking one takes the place of this mode's layout, with Undo. The one Home still matches is lit.
  *
  * @example
  * ```tsx
@@ -24,8 +24,11 @@ export default function PresetRow({ blocks, onPick }: PresetRowProps): ReactNode
 	const current = matchingPreset(blocks);
 
 	return (
-		<fieldset aria-label={t("home.presets")} className="grid min-w-0 grid-cols-2 gap-2.5 @2xl:grid-cols-3 @5xl:grid-cols-6">
-			{PRESETS.map(({ id, parts }) => {
+		<fieldset aria-label={t("home.presets")} className="flex min-w-0 flex-wrap items-center gap-2">
+			<span aria-hidden className="mr-1.5 text-[12px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
+				{t("home.presets")}
+			</span>
+			{PRESETS.map(({ id }) => {
 				const on = id === current;
 				return (
 					<button
@@ -37,19 +40,12 @@ export default function PresetRow({ blocks, onPick }: PresetRowProps): ReactNode
 						}}
 						className={cn(
 							FOCUS_RING,
-							"flex flex-col items-start gap-1 rounded-[20px] border px-4 py-3.5 text-left transition-colors",
-							on ? "border-primary/60 bg-primary/10" : "border-border/70 bg-card/60 hover:border-primary/40 hover:bg-card",
+							"rounded-[22px] border px-4 py-2 text-left transition-colors",
+							on ? "border-primary/60 bg-primary/10" : "border-border bg-card/75 hover:border-foreground/30 hover:bg-card",
 						)}
 					>
-						<span className="font-heading text-[16px] font-semibold text-foreground">{t(`home.preset.${id}`)}</span>
-						<span className="flex-1 text-[12.5px] leading-snug text-pretty text-muted-foreground">{t(`home.preset.${id}.say`)}</span>
-						<span aria-hidden className="mt-2 flex gap-1.5 text-primary">
-							{parts.map((part) => {
-								const type = typeof part === "string" ? part : part[0];
-								const { icon: PartIcon } = sectionKind(type);
-								return <PartIcon key={type} weight="duotone" className="size-4" />;
-							})}
-						</span>
+						<span className="block text-[13.5px] font-semibold text-foreground">{t(`home.preset.${id}`)}</span>
+						<span className="block text-[12px] text-muted-foreground">{t(`home.preset.${id}.say`)}</span>
 					</button>
 				);
 			})}

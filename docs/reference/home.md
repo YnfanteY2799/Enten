@@ -101,10 +101,15 @@ See `ipc.md`. Commands: `home_list_blocks`, `home_save_layout`, `home_reset_layo
 
 A full-page editor at `#/Home/Sections` (button *Sections* on Home, next to *Customize*). It complements the in-place edit mode:
 
-- **List**, top to bottom: name (falls back to the locale default), type, layout, item count. Per row: show/hide, move up/down, remove. Hidden blocks keep their config and are skipped when Home renders.
-- **Editor** for the selected block: name, layout, items (3–12), and per-type options (genre chips, *based on* series, source, tracker list, or the custom filter rule with a live match count). A **live preview** renders the real block.
-- **Add a section** gallery grouped as Your library / Smart sections / Following / Sources / Trackers. Tracker types show *Needs Sync* until a tracker is connected.
-- **Presets:** Default, Binge (continue, almost finished, airing today, plan), Collector (spotlight, recently added, by genre, custom “Finished, newest first”), Tonight (continue, tonight's 30 minutes, finale soon, new this week), Offline (continue as a list, ready offline, unread volumes), Minimal (continue + plan as lists). Applying a preset replaces this mode's layout, with Undo.
+Top to bottom, as in the prototype (RC-21):
+
+- **Header:** *Edit manga Home* / *Edit anime Home* (switches the mode) and *Open Home*.
+- **Start from** (presets), one pill each; the one Home still matches is lit: Default, Binge (continue, almost finished, airing today, plan), Collector (spotlight, recently added, by genre, custom “Finished, newest first”), Tonight (continue, tonight's 30 minutes, finale soon, new this week), Offline (continue as a list, ready offline, unread volumes), Minimal (continue + plan as lists). Applying one replaces this mode's layout, with Undo.
+- **Ready-made sections:** six cards (tonight's 30 minutes, almost finished, new this week, finale soon, ready offline, unread volumes), each with three covers it would show now and *Add to anime Home*; pressing it again takes the section off.
+- **Sections, top to bottom** (left): number (drag it to reorder), name (falls back to the locale default), type, layout, item count, and show/hide, move up/down, remove. Hidden blocks keep their config and are skipped when Home renders.
+- **Add a section** (left, under the list): every type as a chip, grouped as Your library / Smart sections / Following / Sources / Trackers. One already on Home is ticked. Tracker types are locked until Sync.
+- **Editor and live preview** (right, stays in sight while the left scrolls): name, layout, items (3–12), *Shown on Home*, and per-type options (genre, *based on* series, source, or the custom filter rule with a live match count). The preview renders the real block.
+- **Examples:** while the library has nothing for a section, its card and the preview show popular series (`series_by_genre`, the cached AniList list Search uses) and say *Example*. Home itself never shows them, and a custom rule that matches nothing in a library with series says so instead. Without AniList, the card says it is empty for now.
 - Per mode, always. Saved on change. Product persistence: `home_blocks` (type CHECK widened, see `schema-v5-sources-draft.sql`).
 
 ## Prototype vs product
