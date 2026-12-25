@@ -6,7 +6,7 @@ import { useTheme } from "@/components/providers/ThemeProvider.tsx";
 import { openCommandPalette, idFromPath } from "@/utils/functions/helpers.ts";
 import ShellCommandPalette from "./ShellCommandPalette.tsx";
 import SessionOverlays from "@/components/session/index.tsx";
-import useTransfers from "@/utils/hooks/useTransfers.ts";
+import useSidebarData from "@/utils/hooks/useSidebarData.ts";
 import Sidebar from "@/components/ui/sidebar/index.tsx";
 import { transitionTheme, type ThemeOrigin } from "@/utils/functions/themeTransition.ts";
 import useResolvedDark from "@/components/ui/theme/useResolvedDark.ts";
@@ -18,7 +18,7 @@ import { useLocation } from "react-router";
 import type { ShellSidebarProps } from "../utils/types.ts";
 
 /**
- * Binds the shell sidebar to store, theme, transfers and the palette event.
+ * Binds the shell sidebar to store, theme, live data and the palette event.
  *
  * Lives inside `AppLayout` so it can call `useLayout()`. Date follows the clock.
  * The palette button dispatches `enten:palette`; `ShellCommandPalette`, mounted
@@ -36,7 +36,7 @@ export default function ShellSidebar({ setMotionMode }: ShellSidebarProps): Reac
 	const { mode, setMode, setCollapsed, scene, hemisphere, hour, entrance, nav } = useLayout();
 	const { collapsed } = useCollapseMotion();
 	const { theme, setTheme } = useTheme();
-	const data = useTransfers();
+	const data = useSidebarData(mode);
 	const location = useLocation();
 	const t = useT();
 	const navOpen = useSidebarStore((s) => s.navOpen);

@@ -1,6 +1,6 @@
-import { LIMITED_SPEED, type ScheduleNow } from "@/utils/functions/schedule.ts";
 import { formatSizeBytes } from "@/utils/functions/helpers.ts";
 
+import type { PowerTone } from "@/components/pages/Downloads/utils/usePowerRule.ts";
 import type { Transfer } from "@/types/common.ts";
 import type { IntlState } from "@/utils/i18n/types.ts";
 
@@ -27,11 +27,12 @@ export function transferSizeLabel({ doneBytes, totalBytes }: Transfer, t: IntlSt
 	return t("sidebar.transfer.size", { done: formatSizeBytes(doneBytes), total: formatSizeBytes(totalBytes) });
 }
 
-/** What the download schedule does right now: full speed, limited or paused. */
-export function scheduleLabel({ cell }: ScheduleNow, t: IntlState["t"]): string {
-	if (cell === 2) return t("sidebar.schedule.paused");
-	return cell === 1 ? t("sidebar.schedule.limited", { speed: `${String(LIMITED_SPEED)} MB/s` }) : t("sidebar.schedule.full");
-}
+/** Colour of the line that says what decides the speed. */
+export const POWER_TEXT: Record<PowerTone, string> = {
+	full: "text-muted-foreground",
+	slow: "text-sky-600 dark:text-sky-400",
+	paused: "text-amber-600 dark:text-amber-400",
+};
 
 export function transferTotals(transfers: ReadonlyArray<Transfer>): TransferTotals {
 	const active = transfers.filter((transfer) => transfer.state === "downloading");

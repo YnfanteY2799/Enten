@@ -19,7 +19,6 @@ import LockButton from "./LockButton.tsx";
 
 import type { SceneTheme } from "../../animated/backgrounds/seasonal/utils/types.ts";
 import type { SidebarData } from "@/types/nav.ts";
-import type { Mode } from "@/types/common.ts";
 import type { ThemeOrigin } from "@/utils/functions/themeTransition.ts";
 import type { ReactNode, Ref } from "react";
 
@@ -28,7 +27,6 @@ type SidebarFooterProps = {
 	backgroundOn: boolean;
 	season: SceneTheme | null;
 	data: SidebarData;
-	mode: Mode;
 	activeId: string;
 	theme: "light" | "dark";
 	onThemeChange?: (theme: "light" | "dark", origin?: ThemeOrigin) => void;
@@ -50,7 +48,7 @@ type SidebarFooterProps = {
  *
  * @example
  * ```tsx
- * <SidebarFooter data={data} mode={mode} ... />
+ * <SidebarFooter data={data} ... />
  * ```
  */
 export default function SidebarFooter(props: SidebarFooterProps): ReactNode {
@@ -60,7 +58,6 @@ export default function SidebarFooter(props: SidebarFooterProps): ReactNode {
 		backgroundOn,
 		season,
 		data,
-		mode,
 		activeId,
 		theme,
 		onThemeChange,
@@ -122,7 +119,6 @@ export default function SidebarFooter(props: SidebarFooterProps): ReactNode {
 						>
 							<m.div className="w-full" {...transferEnter}>
 								<TransferReadout
-									mode={mode}
 									linkRef={readoutRef}
 									collapsed={collapsed}
 									transfers={data.transfers}

@@ -2075,7 +2075,7 @@
 	"sidebar.transfers.none": "Nothing in the queue",
 	"sidebar.transfers.idle": "Queue idle",
 	"sidebar.transfers.empty": "Nothing in the queue. Downloads you start show up here.",
-	"sidebar.transfers.count": "{count} {mode, select, manga {manga} other {anime}} {count, plural, one {download} other {downloads}}",
+	"sidebar.transfers.count": "{count, plural, one {# download} other {# downloads}}",
 	"sidebar.transfers.andQueued": "{active} · queued",
 	"sidebar.transfer.downloading": "Downloading",
 	"sidebar.transfer.paused": "Paused",
@@ -2083,9 +2083,6 @@
 	"sidebar.transfer.resolving": "Resolving",
 	"sidebar.transfer.size": "{done} of {total}",
 	"sidebar.transfer.left": "ETA {eta}",
-	"sidebar.schedule.full": "Full speed",
-	"sidebar.schedule.limited": "Limited by schedule · {speed}",
-	"sidebar.schedule.paused": "Paused by schedule",
 	"command.title": "Command palette",
 	"command.list": "Commands",
 	"command.placeholder": "Type a command or search…",
@@ -2104,5 +2101,10 @@
 	"command.words.theme": "theme, look, style",
 	"command.words.incognito": "hide",
 	"command.words.lock": "password",
-	"sidebar.transfers.title": "Transfers"
+	"sidebar.transfers.title": "Transfers",
+	"sidebar.search.resting": "All your sources are resting. Turn one on under Sources.",
+	"sidebar.sources.countResting": "{count} resting",
+	"sidebar.sources.resting": "Resting",
+	"sidebar.sources.unchecked": "Not checked",
+	"sidebar.sources.more": "and {count} more"
 }

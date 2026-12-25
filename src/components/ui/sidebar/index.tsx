@@ -167,7 +167,6 @@ export default function Sidebar(props: SidebarProps): ReactNode {
 								reduce={reduce}
 								theme={theme}
 								data={data}
-								mode={mode}
 							/>
 						</div>
 					</m.aside>

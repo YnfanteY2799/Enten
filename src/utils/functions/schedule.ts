@@ -1,12 +1,4 @@
-import { BYTES_PER_MB } from "./helpers.ts";
-
 import type { ScheduleCell } from "@/types/common.ts";
-
-/** Speed cap while a "limited" cell is active, in MB/s. RC-12 hard-codes 2. */
-export const LIMITED_SPEED = 2;
-
-/** The rule in force. Its words come from `scheduleLabel`, in the app's language. */
-export type ScheduleNow = { cell: ScheduleCell; toneClass: string };
 
 /** 7 days × 48 half-hours, Monday first. */
 const SCHEDULE_CELLS = 7 * 48;
@@ -19,16 +11,6 @@ export function defaultSchedule(): Array<ScheduleCell> {
 		for (let slot = 40; slot < 46; slot++) cells[day * 48 + slot] = 2;
 	}
 	return cells;
-}
-
-/** What the schedule says right now. Monday-first index, same as RC-12. */
-export function scheduleNow(cells: ReadonlyArray<ScheduleCell>, at: Date): ScheduleNow {
-	const day = (at.getDay() + 6) % 7;
-	const slot = at.getHours() * 2 + (at.getMinutes() >= 30 ? 1 : 0);
-	const cell = cells[day * 48 + slot] ?? 0;
-	if (cell === 2) return { cell, toneClass: "text-amber-600 dark:text-amber-400" };
-	if (cell === 1) return { cell, toneClass: "text-sky-600 dark:text-sky-400" };
-	return { cell, toneClass: "text-muted-foreground" };
 }
 
 /** The rule in force and when it next changes. `until` is `null` when the whole week is the same. */
@@ -53,10 +35,4 @@ export function scheduleWindow(cells: ReadonlyArray<ScheduleCell>, at: Date): Sc
 		return { cell, until };
 	}
 	return { cell, until: null };
-}
-
-/** The speed the queue really runs at, in bytes a second, once the schedule is applied. */
-export function effectiveSpeed(bps: number, now: ScheduleNow): number {
-	if (now.cell === 2) return 0;
-	return now.cell === 1 ? Math.min(bps, LIMITED_SPEED * BYTES_PER_MB) : bps;
 }

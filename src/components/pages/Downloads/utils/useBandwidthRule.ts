@@ -36,8 +36,7 @@ function tomorrowSixAm(): number {
 /**
  * The bandwidth schedule as the hero shows it: the rule in force, its end, and the quick override.
  *
- * Trap: the engine does not read `bandwidth.*` yet (F29). The week is the placeholder from `sessionStore`, the same one the sidebar shows,
- * so the two agree, but neither slows a download.
+ * Trap: no page shows this yet. The engine has no weekly schedule (F29, M09), so the week is a placeholder from `sessionStore`.
  *
  * @example
  * ```ts

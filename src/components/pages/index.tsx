@@ -81,7 +81,7 @@ const APP_NAV: ReadonlyArray<NavItemDef> = [
 		group: "connections",
 		icon: PlugsConnectedIcon,
 		flyout: FLYOUT_SLOTS.sources,
-		badge: (data) => (data.sources.some((source) => source.health === "failing") ? <NavBadge n={1} tone="dot" /> : undefined),
+		badge: (data) => (data.sources.some((source) => !source.resting && source.health === "failing") ? <NavBadge n={1} tone="dot" /> : undefined),
 	},
 	{
 		id: "sync",

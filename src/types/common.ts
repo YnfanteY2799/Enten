@@ -20,7 +20,16 @@ export type Transfer = {
 	state: "downloading" | "paused" | "queued";
 };
 
-export type SourceHealth = { id: string; name: string; health: SourceHealthState; latency: number };
+/** An installed source, as the sidebar lists it. */
+export type SourceHealth = {
+	id: string;
+	name: string;
+	health: SourceHealthState;
+	/** Its typical answer in milliseconds; `null` until a check was answered. */
+	latency: number | null;
+	/** Turned off: Search does not ask it, and its health does not count. */
+	resting: boolean;
+};
 
 /** Kinds of event the bell panel lists. Mirrors RC-12's notice kinds. */
 export type NoticeKind = "completed" | "grabbed" | "nothing" | "source" | "conflict" | "reconnect" | "update" | "disk";
