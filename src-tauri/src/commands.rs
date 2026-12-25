@@ -1042,12 +1042,13 @@ pub async fn torrent_add(
     torrent_path: Option<String>,
     torrent_url: Option<String>,
     file_indexes: Option<Vec<usize>>,
+    source_id: Option<String>,
 ) -> Result<Torrent, IpcError> {
     lock.require_unlocked()?;
     let max_active = max_active(&settings).await?;
     let torrent_path =
         fetched_torrent_path(&app, &sources, magnet.as_ref(), torrent_path, torrent_url).await?;
-    engine
+    let torrent = engine
         .add(
             Some(&app),
             &db,
@@ -1056,7 +1057,14 @@ pub async fn torrent_add(
             torrent_path,
             file_indexes,
         )
-        .await
+        .await?;
+    // Which source found it (the Sources sheet's tally); the download is added either way.
+    if let Some(source_id) = source_id.filter(|id| !id.is_empty())
+        && let Err(e) = sources.record_found(&db, &source_id, torrent.id).await
+    {
+        tracing::warn!(source = %source_id, error = %e.message, "noting which source found a download failed");
+    }
+    Ok(torrent)
 }
 
 #[tauri::command]

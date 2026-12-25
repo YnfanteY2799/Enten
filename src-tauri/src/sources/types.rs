@@ -172,6 +172,12 @@ pub struct Source {
     /// Followed titles whose rule names this source (F87); a rule that asks every source does not count.
     #[serde(default)]
     pub title_count: u32,
+    /// Downloads added from this source's search results, kept when they are removed (`source_prefs.found_count`).
+    #[serde(default)]
+    pub found_count: u32,
+    /// When the last of them was added, in Unix seconds.
+    #[serde(default)]
+    pub found_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

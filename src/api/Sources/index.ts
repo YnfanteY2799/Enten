@@ -195,6 +195,10 @@ export type Source = {
 	nsfw: boolean;
 	/** Followed titles whose rule names this source (F87); a rule that asks every source does not count. */
 	titleCount: number;
+	/** Downloads added from its search results, kept when they are removed (`source_prefs.found_count`). */
+	foundCount: number;
+	/** When the last of them was added, in Unix seconds. */
+	foundAt: number | null;
 	name: string;
 	id: string;
 };

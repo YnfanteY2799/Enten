@@ -42,7 +42,7 @@ type InstalledListProps = {
 };
 
 const FILTERS: ReadonlyArray<InstalledFilter> = ["all", "on", "resting", "look"];
-const SORTS: ReadonlyArray<InstalledSort> = ["order", "name", "health", "speed"];
+const SORTS: ReadonlyArray<InstalledSort> = ["order", "name", "health", "speed", "found"];
 
 /**
  * Installed tab: toolbar, select/bulk bar, Share dialog, source list.
@@ -143,6 +143,8 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 				return t("sources.installed.sort.health");
 			case "speed":
 				return t("sources.installed.sort.speed");
+			case "found":
+				return t("sources.installed.sort.found");
 			default:
 				return t("sources.installed.sort.order");
 		}
@@ -186,6 +188,7 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 				health={healthById[source.id]}
 				inOrder={inOrder}
 				askedFirst={inOrder && source.id === firstAskedId}
+				showFound={sort === "found"}
 				reorderEnabled={reorderEnabled}
 				selectMode={selectMode}
 				selected={selected.has(source.id)}

@@ -508,6 +508,16 @@ impl SourceEngine {
         self.watch.set(db.clone(), PathBuf::from(path), enabled)
     }
 
+    /// Notes that `torrent_id` was added from a search result of `source_id` (see [`persist::record_found`]).
+    pub async fn record_found(
+        &self,
+        db: &Db,
+        source_id: &str,
+        torrent_id: i64,
+    ) -> Result<bool, IpcError> {
+        persist::record_found(db, source_id, torrent_id).await
+    }
+
     pub async fn remove_source(&self, db: &Db, id: &str) -> Result<(), IpcError> {
         persist::remove_source(db, id).await
     }
@@ -1608,7 +1618,7 @@ struct SourceAnswer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db;
+    use crate::db::{self, Priority};
 
     const NYAA_RSS: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:nyaa="https://nyaa.si/xmlns/nyaa">
@@ -1786,6 +1796,75 @@ mod tests {
             .unwrap();
         assert!(!repo.signed);
         assert!(repo.local);
+    }
+
+    #[tokio::test]
+    async fn a_source_counts_each_download_it_found_once_and_keeps_the_count() {
+        let (db, dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        let man_path = dir.path().join("found.json");
+        std::fs::write(
+            &man_path,
+            fixture_manifest("test.found", "https://found.example"),
+        )
+        .unwrap();
+        engine
+            .import_manifest(&db, man_path.to_str().unwrap(), None)
+            .await
+            .unwrap();
+        let mut torrents = Vec::new();
+        for hash in ["a", "b"] {
+            let query = sqlx::query(
+                "INSERT INTO torrents (infohash, name, save_path, state, added_at, mode) \
+                 VALUES (?1, ?1, 'x', 'queued', 0, 'anime')",
+            )
+            .bind(hash.repeat(40));
+            torrents.push(
+                db.execute(Priority::User, query)
+                    .await
+                    .unwrap()
+                    .last_insert_rowid(),
+            );
+        }
+        async fn found(engine: &SourceEngine, db: &Db) -> (u32, bool) {
+            let source = engine.get_source(db, "test.found").await.unwrap();
+            (source.found_count, source.found_at.is_some())
+        }
+        assert_eq!(found(&engine, &db).await, (0, false));
+
+        // The same download added again counts once; a source that is not installed counts nothing.
+        assert!(
+            engine
+                .record_found(&db, "test.found", torrents[0])
+                .await
+                .unwrap()
+        );
+        assert!(
+            !engine
+                .record_found(&db, "test.found", torrents[0])
+                .await
+                .unwrap()
+        );
+        assert!(
+            !engine
+                .record_found(&db, "gone.source", torrents[1])
+                .await
+                .unwrap()
+        );
+        assert!(
+            engine
+                .record_found(&db, "test.found", torrents[1])
+                .await
+                .unwrap()
+        );
+        assert_eq!(found(&engine, &db).await, (2, true));
+
+        // Removing a download, or saving the sheet's prefs, keeps the count.
+        let query = sqlx::query("DELETE FROM torrents WHERE id = ?1").bind(torrents[0]);
+        db.execute(Priority::User, query).await.unwrap();
+        let prefs = engine.get_prefs(&db, "test.found").await.unwrap();
+        engine.set_prefs(&db, "test.found", prefs).await.unwrap();
+        assert_eq!(found(&engine, &db).await, (2, true));
     }
 
     #[tokio::test]

@@ -19,7 +19,7 @@ export type InstalledFilter = "all" | "on" | "resting" | "look";
 /** What the Add dialog makes: a feed, a Torznab indexer, or something from this computer. */
 export type AddKind = "rss" | "torznab" | "local";
 
-export type InstalledSort = "order" | "name" | "health" | "speed";
+export type InstalledSort = "order" | "name" | "health" | "speed" | "found";
 
 export type SourcesSummary = {
 	/** Enabled and not failing. */
@@ -135,7 +135,7 @@ const HEALTH_RANK: Record<SourceHealthState, number> = { failing: 0, slow: 1, ok
 
 /**
  * The Installed list in the chosen order. *Speed* puts the fastest typical answer first (`medianMs`); a rested source, and one that never
- * answered, go last, each in the user's order.
+ * answered, go last, each in the user's order. *Most found* puts the source that found the most of your downloads first.
  */
 export function sortInstalled(
 	sources: ReadonlyArray<Source>,
@@ -150,6 +150,8 @@ export function sortInstalled(
 				source.health === "failing" ? Number.POSITIVE_INFINITY : (healthById[source.id]?.medianMs ?? Number.POSITIVE_INFINITY);
 			return next.sort((a, b) => (a.enabled !== b.enabled ? (a.enabled ? -1 : 1) : speed(a) - speed(b) || a.priority - b.priority));
 		}
+		case "found":
+			return next.sort((a, b) => b.foundCount - a.foundCount || a.priority - b.priority);
 		case "name":
 			return next.sort((a, b) => a.name.localeCompare(b.name));
 		case "health":

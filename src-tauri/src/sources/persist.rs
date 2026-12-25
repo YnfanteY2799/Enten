@@ -25,7 +25,9 @@ macro_rules! select_sources {
              END AS unsigned_flag, \
              COALESCE((SELECT pin FROM source_prefs WHERE source_id = sources.id), 0) AS pin_flag, \
              (SELECT COUNT(*) FROM follow_rules fr WHERE fr.deleted_at IS NULL \
-               AND EXISTS (SELECT 1 FROM json_each(fr.source_ids) WHERE value = sources.id)) AS title_count \
+               AND EXISTS (SELECT 1 FROM json_each(fr.source_ids) WHERE value = sources.id)) AS title_count, \
+             COALESCE((SELECT found_count FROM source_prefs WHERE source_id = sources.id), 0) AS found_count, \
+             (SELECT found_at FROM source_prefs WHERE source_id = sources.id) AS found_at \
              FROM sources ",
             $rest
         )
@@ -342,6 +344,43 @@ pub async fn set_signer_pin(db: &Db, id: &str, signer_fp: Option<&str>) -> Resul
             .bind(id);
     db.execute(Priority::User, query).await?;
     Ok(())
+}
+
+/// Which source found a download (Search's *Get*): tags the torrent with it if it has no source yet, and only then
+/// counts it in the source's lasting tally, so adding the same torrent again counts once. A source that is not
+/// installed changes nothing. Returns whether it counted.
+pub async fn record_found(db: &Db, source_id: &str, torrent_id: i64) -> Result<bool, IpcError> {
+    let sid = source_id.to_string();
+    let now = now_secs();
+    let counted = db
+        .write(Priority::User, move |conn| {
+            Box::pin(async move {
+                let tagged = sqlx::query(
+                    "UPDATE torrents SET source_id = ?1 WHERE id = ?2 AND source_id IS NULL \
+                     AND EXISTS (SELECT 1 FROM sources WHERE id = ?1 AND deleted_at IS NULL)",
+                )
+                .bind(&sid)
+                .bind(torrent_id)
+                .execute(&mut *conn)
+                .await?
+                .rows_affected()
+                    == 1;
+                if tagged {
+                    sqlx::query(
+                        "INSERT INTO source_prefs (source_id, found_count, found_at) VALUES (?1, 1, ?2) \
+                         ON CONFLICT(source_id) DO UPDATE SET \
+                           found_count = found_count + 1, found_at = excluded.found_at",
+                    )
+                    .bind(&sid)
+                    .bind(now)
+                    .execute(&mut *conn)
+                    .await?;
+                }
+                Ok(tagged)
+            })
+        })
+        .await?;
+    Ok(counted)
 }
 
 pub async fn remove_source(db: &Db, id: &str) -> Result<(), IpcError> {
@@ -791,6 +830,8 @@ async fn row_to_source(
         pinned: flag(r, "pin_flag").unwrap_or(false),
         nsfw: manifest.is_adult(),
         title_count: r.try_get::<i64, _>("title_count").unwrap_or(0) as u32,
+        found_count: r.try_get::<i64, _>("found_count").unwrap_or(0) as u32,
+        found_at: r.try_get::<Option<i64>, _>("found_at").ok().flatten(),
     };
     Ok((source, manifest))
 }

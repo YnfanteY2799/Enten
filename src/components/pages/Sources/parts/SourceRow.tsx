@@ -30,6 +30,8 @@ type SourceRowProps = {
 	inOrder: boolean;
 	/** The first enabled source when Search asks in order. */
 	askedFirst: boolean;
+	/** Sorted by *Most found*: the row says how many of your downloads it found, under the number, instead of its turn. */
+	showFound?: boolean;
 	/** What the last check from this page said: an answer time, or why it failed. */
 	testNote: string | null;
 	/** Its row from `sources_health`; missing until it was checked once. */
@@ -91,6 +93,7 @@ export default function SourceRow(props: SourceRowProps): ReactNode {
 		reorderEnabled,
 		inOrder,
 		askedFirst,
+		showFound = false,
 		testNote,
 		health,
 		selectMode = false,
@@ -166,11 +169,18 @@ export default function SourceRow(props: SourceRowProps): ReactNode {
 					</button>
 					<span className="relative w-7 text-center font-heading text-[26px] leading-none font-bold text-foreground/85 tabular-nums">
 						{index}
-						{turn && (
-							<span className="absolute top-full left-1/2 mt-1.5 -translate-x-1/2 font-sans text-[11px] font-semibold whitespace-nowrap text-primary">
-								<span aria-hidden>{t(`sources.row.${turn}Mark`)}</span>
-								<span className="sr-only">{t(`sources.row.${turn}`)}</span>
+						{showFound ? (
+							<span className="absolute top-full left-1/2 mt-1.5 -translate-x-1/2 font-sans text-[11px] font-semibold whitespace-nowrap text-muted-foreground tabular-nums">
+								<span aria-hidden>{t("sources.row.foundMark", { count: source.foundCount })}</span>
+								<span className="sr-only">{t("sources.row.found", { count: source.foundCount })}</span>
 							</span>
+						) : (
+							turn && (
+								<span className="absolute top-full left-1/2 mt-1.5 -translate-x-1/2 font-sans text-[11px] font-semibold whitespace-nowrap text-primary">
+									<span aria-hidden>{t(`sources.row.${turn}Mark`)}</span>
+									<span className="sr-only">{t(`sources.row.${turn}`)}</span>
+								</span>
+							)
 						)}
 					</span>
 					<div className="flex flex-col opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 max-sm:hidden [@media(hover:none)]:opacity-100">

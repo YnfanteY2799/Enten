@@ -142,7 +142,7 @@ export default function useSearchGet(mode: Mode): SearchGet {
 		const sources = addOrder(links, read.from);
 		for (const [index, source] of sources.entries()) {
 			try {
-				const torrent = await startReadTorrentAdd(source, read.metadata, mode);
+				const torrent = await startReadTorrentAdd({ ...source, sourceId: hit.sourceId }, read.metadata, mode);
 				if (torrent) setPending({ hit, key, torrent });
 				setRowPhase(key, torrent ? "confirm" : "queued");
 				return;

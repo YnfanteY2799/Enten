@@ -9,7 +9,7 @@ import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ipcMessage, isTauriRuntime, sourceMonogram } from "@/utils/functions/helpers.ts";
 import SourceSheetTrySearch from "./SourceSheetTrySearch.tsx";
-import { languageName, sourceTone } from "../utils/index.ts";
+import { checkedWhen, languageName, sourceTone } from "../utils/index.ts";
 import SourceSheetPrefs from "./SourceSheetPrefs.tsx";
 import SourceSheetStatus from "./SourceSheetStatus.tsx";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -154,6 +154,13 @@ export default function SourceSheet(props: SourceSheetProps): ReactNode {
 							<SourceSheetStatus source={source} busy={busy} health={health} onCheck={onTest} />
 
 							<SourceSheetTrySearch sourceId={source.id} disabled={locked} />
+
+							<section data-test="sheet-found">
+								<div className="text-[14px] font-medium">{t("sources.sheet.found")}</div>
+								<p className="text-[12.5px] text-muted-foreground">
+									{t("sources.sheet.foundHint", { count: source.foundCount, when: source.foundAt ? checkedWhen(source.foundAt, t) : "" })}
+								</p>
+							</section>
 
 							{queue && queue.total > 1 && (
 								<SourceSheetQueue
