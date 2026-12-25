@@ -631,6 +631,8 @@ There's a strict Tauri capability allowlist (fs is scoped to the library roots +
 
 > **TL;DR** 36 features make the MVP. (The Suwayomi part of F34 and the finish of F36 are after the MVP; the backup and ID work is in.) Another 22 new features, plus extras on nine existing ones, make up the **polished version** (second checklist below). Each has hard acceptance criteria in the technical spec; here they are as a checklist, grouped by area.
 
+> The boxes are the plan and are not ticked as things are built. What works today is in [`STATUS.md`](../STATUS.md).
+
 **Finding things**
 - [ ] **F1 Search:** all sources in parallel, parsed and filterable, in < 2 s
 - [ ] **F2 Series matching:** auto-link when confident, "pick series" when not

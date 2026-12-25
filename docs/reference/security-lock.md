@@ -12,7 +12,7 @@ Yassett (pt87u): "Remove the profile thing, I don't see it useful when from the 
 
 What stays and is now app-wide: accessibility (F36), download folders, tracker and device sync, Home layout, look and preferences. They live in `settings.json` / the database like any other single-user setting, with no scoping layer.
 
-**In the real repo** (`dd1dc2f`), the profile placeholder is spread over a few files. Remove it with the session-store swap (Milestone 06b):
+**Done in Milestone 06b.** What was removed from the repo (as it was at `dd1dc2f`):
 - `src/stores/sessionStore.ts`: delete `profiles`, `activeProfileId` and the profile actions. What is left is a plain **lock session**: `{ locked: boolean }` with `lock()` / `unlock()`, later fed by the `lock_*` commands and the `enten:lock-changed` event. `PLACEHOLDER_PIN` stays until the real lock exists.
 - Delete `src/components/session/parts/ProfileSwitcher.tsx` and `ProfileAvatar.tsx`, and the `<ProfileSwitcher>` line in `ui/sidebar/parts/SidebarFooter.tsx` (the footer keeps the lock button).
 - `ui/sidebar/utils/utils.ts`: delete the `SidebarProfile` type (and the old `kids?` field with it).

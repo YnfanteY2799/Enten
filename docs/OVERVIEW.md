@@ -12,7 +12,7 @@
 
 **Is not:** a streaming site, a hosted index, a social network, or an antivirus. It does not come with Nyaa or any other source. You (and later, a community) add those.
 
-**The look:** ink on washi, Mincho titles, eleven palettes, motion from your LISS components. Not Netflix, not Spotify, not "AI SaaS".
+**The look:** ink on washi, Mincho titles, 24 palettes, motion from your LISS components. Not Netflix, not Spotify, not "AI SaaS".
 
 ---
 
@@ -161,7 +161,7 @@ The important split: **the extension never touches the file.** The Safety Check 
 
 Full list, order and dependencies: `docs/human/ROADMAP-PHASES.md`; contracts: `docs/reference/polished-features.md`.
 
-The build order in `docs/build/` puts the Rust foundation **before** the pretty shell. The earlier scaffold already had a router and a theme; the theme wiring is buggy, and `lib.rs` is still the Tauri `greet` template. An agent must fix hygiene and storage first, not jump to Home.
+The build order in `docs/build/` puts the Rust foundation **before** the pretty shell. Milestones 00–07 are done; [`STATUS.md`](STATUS.md) has the detail.
 
 ---
 
@@ -209,6 +209,6 @@ flowchart TB
 - **docs v1.0 scope rule:** the MVP is F1–F36. F37–F63 are approved and specified (`docs/reference/polished-features.md`) but not scheduled; do not build them during the MVP.
 - Design is RC-19 (v1.16: People pages, a filled Journal, Watch Party end to end, one unified player, reader parity + light novels, a Design switcher on Library and Following, Favorites with sync, two setup steps, daily touches, five card styles, Settings search; D-65…D-74) on top of RC-18 (v1.15: Library with hover / focus reveal, three views and franchise grouping; Following with countdowns, new since last visit and Week / Month; sidebar sub-menus; kaomoji empty states; blur strength; D-60, D-62; the approved backlog F120–F148 is phased in ROADMAP-PHASES §7, D-63) on top of RC-17.1 (v1.14: point update, Settings → Appearance → *Blur effects*; small blur on Windows / macOS, Linux opt-in, D-59) on top of RC-17 (v1.13: Stats → *The road so far* reacts to the hovered cover and has four layouts; a nine-card Recap story; F109–F111) on top of RC-16 (v1.12: Enten is single-user, no profiles; the app lock is a PIN; Settings → Devices; passive connection check; configurable disk reserve) on top of RC-15 (v1.11: F93–F108 — VPN guard, connection check, stalled swap, blocklists, tray, when-done, media keys, proxy, laptop & metered, disk guard, seeding end, qBittorrent import, autostart, clipboard, shortcuts, Anime4K; no kids profiles) on top of RC-14 (v1.10: Setup's lock step, Security settings, F90–F92; its profile parts withdrawn), on top of RC-13 (RC-03.1 look, every feature F1–F89 working; a Sources page with source health, a choice of how Search asks, repositories you look inside before you trust, per-source settings and Move titles; download limits, the schedule override, a Download settings sheet and a queue you can order right on the Downloads page; Search led by the series, a working app lock, Music and theme playlists on anime; Following as a week in ink, Library as a bookshelf, Downloads as a calm river, five ready-made Home sections; History as a journal, For you as an editorial shelf, Setup fixed end to end; 17 palettes incl. Frieren / Journey and their Night variants, Akira, Akira Night; OLED; ink-tide mode flip). SeaDex is opt-in; filler data = own marks + user-added lists; code sources are WASM in signed `.enten` files (QuickJS withdrawn 6 Dec). Do not redesign mid-build.
 - Mihon compatibility (F34) is in the v0.9 spec (`docs/reference/mihon-compat.md`): shared IDs, `.tachibk` backups, repo index, tracker IDs. Enten does not run Mihon APKs. Use LISS motion components and `motion/react`. Do not add `tw-animate-css`.
-- Theme tokens live in `docs/reference/globals.css`.
+- Theme tokens live in `src/css/app.css` (`docs/reference/globals.css` is what they started from).
 
 The full dated list is `docs/DECISIONS.md`. Open questions that only you can close are listed in `docs/CHANGELOG.md` (v1.9 → Open).

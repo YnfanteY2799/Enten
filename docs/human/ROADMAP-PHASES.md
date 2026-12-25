@@ -424,9 +424,9 @@ Asked t102u–t108u, go-ahead pt108u. Nothing jumps ahead of F121 (safety); phas
 | F159 | Setup: two more steps | MVP | Phase 1 (M06b) | ≈ 1 wk |
 | F160 | Home Continue row with frames | MVP | Phase 1 (M08) | ≈ 1 wk |
 | F163 | Mark watched / read up to here | MVP | Phase 1 (M08) | ≈ 0.5–1 d |
-| F166 | Downloads: ready-at, watchable, grouping, auto-priority | MVP | Phase 1 (M07) | ≈ 1 wk |
+| F166 | Downloads: ready-at, watchable, grouping, auto-priority | MVP | Phase 1 (M07; *watchable now* in M08) | ≈ 1 wk |
 | F167 | Library quick edit, badge, aired sort | MVP | Phase 1 (M08) | ≈ 1 wk |
-| F168 | Search: recent + your library first | MVP | Phase 1 (M07) | ≈ 0.5–1 d |
+| F168 | Search: recent + your library first | MVP | Phase 1 (M07; *library first* in M08) | ≈ 0.5–1 d |
 | F169 | In-app inbox | MVP | Phase 1 (M06) | ≈ 1 wk |
 | F170 | Undo toast | MVP | Phase 1 (M06) | ≈ 0.5–1 d |
 | F171 | Drop anywhere | MVP | Phase 1 (M07) | ≈ 0.5–1 d |

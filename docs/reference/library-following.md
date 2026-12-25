@@ -71,7 +71,7 @@ Rules: the face is `aria-hidden="true"` and decorative; the line (and optional h
 
 ## 7. F118 · Sidebar sub-menus
 
-Repo: `src/components/ui/sidebar/utils/defaultNav.tsx` gains `children` on `library` and `stats`; `RailFlyout` renders them on the collapsed rail (the Library flyout keeps its progress rows above the links). Expanded: chevron button at the row end (44 × 44), inline list with a left rule. Open groups persist in `enten.ui.sidebarGroups` (default `{ library: true }`). Keyboard as in D-62 (d). Phones: a strip of the same items at the top of Library.
+Repo: `APP_NAV` in `src/components/pages/index.tsx` has `children` on `library`, and `stats` gains them with its page; `RailFlyout` renders them on the collapsed rail (the Library flyout keeps its progress rows above the links). Expanded: chevron button at the row end (44 × 44), inline list with a left rule. Open groups persist in `enten.ui.navOpen` (a list of ids). Keyboard as in D-62 (d). Phones: a strip of the same items at the top of Library.
 
 Sub-routes: All `#/Library?tab=all` · Collections `#/Library/Collections` · Tags `#/Library?chips=tags` · History `#/History` · Journal `#/Library/Journal` (stub until F131) · Road `#/Stats?at=road` · Recap `#/Stats/recap`.
 

@@ -58,3 +58,11 @@ Library and Series match RC-03 structure, and Watch opens the external player wi
 - **F154 Design switcher** (`library.design`, `following.design`; D-70), **F155 Library New** (hero follows hover / focus, Favorites shelf + tab, `library.sort` incl. *aired*), **F167** quick edit (status, score, heart, remove + undo), unwatched badge (`library.unwatchedBadge`), **F172** card styles (`library.cardStyle`, D-71).
 - Series page: **F162** Previously…, **F163** mark up to here, **F149** credits → People.
 - Home: **F160** Continue row with frames (`home.continueFrames`), **F161** Tonight (`home.tonight`).
+
+## Moved here from M07 (25 Dec 2026)
+
+- **F166** *watchable now* on Downloads: needs the player and the D-64 checks.
+- **F168** library matches first in Search (`search.libraryFirst`): needs the library.
+- Home waits on this milestone for library data, `plan_order`, the unit in *Welcome back*, and series cards that open the Series page (they open Search for now).
+- Finished downloads stay in `<app data>/completed` until task 1 files them.
+- `qb_import`'s `matchLibrary` and the sidebar's Library card are empty until the library exists.

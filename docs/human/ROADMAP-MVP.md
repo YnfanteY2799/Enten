@@ -2,6 +2,8 @@
 
 > **TL;DR** Eight "episodes", about **16–17 weeks** for one focused developer, **plus about 4–5 weeks** for the three small additions in docs v1.0 (open-in-Enten + drop folder, F35 tracker list import, the F36 accessibility slice). At the end, Enten is a **usable desktop app (Windows, macOS, Linux) plus an Android beta**. You can add your own sources, follow anime and manga, have new releases download and file themselves, then watch them in your player or read them in the built-in reader, with progress synced to AniList, MAL or Kitsu. Everything stays on your disk.
 
+> The boxes are the plan and are not ticked as things are built. What works today is in [`STATUS.md`](../STATUS.md).
+
 *Durations are rough and assume one person working full time on it. Dates in the chart are illustrative (week 1 = whenever you start). The feature numbers (F1–F36) point to [SPEC.md](SPEC.md) §19 and the acceptance criteria in [SPEC-technical.md](../reference/SPEC-technical.md).*
 
 ```mermaid

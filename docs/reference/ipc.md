@@ -16,9 +16,9 @@ pub struct IpcError { pub code: String, pub message: String, #[serde(skip_serial
 
 Do not expose raw `sqlx` or `reqwest` errors to the UI.
 
-### What is registered today (checked 12 Dec 2026, HEAD `dd1dc2f`)
+### What is registered today
 
-36 commands are registered in `src-tauri/src/lib.rs`: `settings_get`, `settings_set`, `backup_export`, `backup_import`, `parse_title`, `repos_list`, `repos_add`, `repos_remove`, `repos_refresh`, `sources_list`, `sources_add_feed`, `sources_import_manifest`, `sources_add_local_repo`, `sources_watch_local`, `sources_test`, `sources_install`, `sources_remove`, `sources_set_enabled`, `sources_reorder`, `sources_update_settings`, `search_query`, `search_cancel`, `torrent_inspect`, `torrent_add`, `torrent_list`, `torrent_pause`, `torrent_resume`, `torrent_remove`, `torrent_reorder`, `torrent_set_files`, `intake_list`, `intake_reject`, `intake_confirm`, `safety_evaluate`, `safety_scan`, `safety_events`. Everything else below is specified, not built. No `lock_*` command exists yet: the lock screen, PIN pad and profile switcher in `src/components/session/` read the in-memory placeholder `src/stores/sessionStore.ts`.
+`src-tauri/src/lib.rs` is the list of what exists; [`../STATUS.md`](../STATUS.md) keeps the count (119 on 25 Dec 2026). Every registered command is described below. These parts are **specified, not built**: *Library, series, progress*, *Rules*, *Sync*, *Reader*, *Player*, *Stats road and Recap*, *Library, Following and people*, and the v1.16 (RC-19) commands.
 
 ## Commands
 
@@ -30,6 +30,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `settings_set` | `SettingsPatch` | `Settings` | 01 |
 | `backup_export` | `{ path: string }` | `{ path: string; bytes: number }` | 01 |
 | `backup_import` | `{ path: string; confirm: boolean }` | `{ summary: BackupSummary; applied: boolean }` | 01 |
+| `drop_file` | the file's bytes as the raw request body, its name in the `x-file-name` header (`encodeURIComponent`) | `string`: where it was saved, for the commands that read a path (`torrent_inspect`, `backup_import`, `sources_read_file`). Only the extension is kept from the name; `<app data>/dropped/` is emptied at every start. `drop_kind` (not a `.torrent`, `.json`, `.enten`, `.enten-backup`, `.tachibk` or `.zip`), `drop_size` | 07 (F171) |
 
 ### Parser (also used internally)
 
@@ -118,6 +119,9 @@ type SavedSearch = { id: number; mode: Mode; query: string; filters: Record<stri
 | `torrent_remove` | `{ id: number; deleteFiles: boolean }` | `{ ok: true }` | 04 |
 | `torrent_reorder` | `{ ids: number[] }` | `Torrent[]` | 04 |
 | `torrent_set_files` | `{ id: number; selected: number[] }` | `Torrent` | 04 / 05 |
+| `torrent_start_now` | `{ id: number }` | `Torrent` (starts a queued or paused torrent even when every slot is taken) | 07 |
+| `torrent_set_options` | `{ id: number; options: TransferOptions }` | `Torrent` (migration 0009) | 07 (F82) |
+| `torrent_details` | `{ id: number }` | `TorrentDetails`, asked once a second while the detail sheet is open | 07 (F82) |
 | `downloads_pause_all` | none | `{ paused: true }` | F82 |
 | `downloads_resume_all` | none | `{ paused: boolean }` | F82 |
 | `downloads_pause_all_status` | none | `{ paused: boolean }` | F82 |
@@ -129,6 +133,51 @@ type SavedSearch = { id: number; mode: Mode; query: string; filters: Record<stri
 
 `torrent_inspect` is metadata-only (`list_only`). The Safety Check runs on this result before `torrent_add` unless `settings.safety.level === "off"` (files are still never auto-executed).
 
+```ts
+type TransferOptions = {
+  limitKbps: number | null; // KiB/s, under the global limit
+  priority: "high" | "normal" | "low";
+  seedUntil: "default" | "ratio1" | "ratio2" | "hours48" | "never"; // default = the goal in Settings
+};
+type TorrentDetails = {
+  magnet: string;
+  folder: string | null; // null until the files passed the Safety Check
+  pieces: {
+    total: number; have: number; pieceBytes: number;
+    piecesPerCell: number; cells: number[]; // how much of each cell is here, in percent
+    files: { index: number; firstPiece: number; endPiece: number; readyBytes: number }[]; // endPiece is one past the last
+  } | null; // null while it is not in the session or its files are being checked
+  peers: { address: string; client: string | null; downBytes: number; upBytes: number; incoming: boolean }[];
+  trackers: string[];
+  dhtNodes: number | null; // null when DHT is off or the torrent is private
+  private: boolean;
+};
+```
+
+### Direct downloads (F64, the queue) — Milestone 07
+
+Files that come straight from a host by link (`engine/direct/`, migration 0010). They need the app unlocked.
+
+| Command | Args | Result | Milestone |
+|---|---|---|---|
+| `direct_inspect` | `{ mode: Mode; url: string }` | `TorrentMetadata` for `safety_evaluate`; nothing is added | 07 |
+| `direct_add` | `{ mode: Mode; url: string }` | `DirectTransfer` (a link that is already here is not added twice) | 07 |
+| `direct_list` | `{ mode?: Mode }` | `{ hold: "pauseAll" \| "vpn" \| "power" \| "gaming" \| "away" \| null; transfers: DirectTransfer[] }` (`hold` is why nothing direct may run now; the rows stay queued and start again on their own) | 07 |
+| `direct_pause` / `direct_resume` | `{ id: number }` | `DirectTransfer` (resume also retries one that stopped on an error, but not one the Safety Check holds) | 07 |
+| `direct_move_first` | `{ id: number }` | `DirectTransfer` (first in line; its mode's `downloads.queueOrder` becomes `manual`) | 07 |
+| `direct_remove` | `{ id: number; deleteFile: boolean }` | `{ ok: true }` (only a finished file can stay on disk) | 07 |
+
+```ts
+type DirectTransfer = {
+  id: number; url: string; host: string; name: string;
+  state: TorrentState; // never "metadata" or "seeding"
+  queuePos: number | null; sizeBytes: number | null; doneBytes: number;
+  resumable: boolean; // false: a pause starts it over
+  error: string | null; addedAt: number; completedAt: number | null;
+  boosted: boolean; folder: string | null; // null until it passed the Safety Check
+};
+```
+
 ### Network, power and seeding (F93–F96, F100–F104) — Milestone 04 follow-up (04b) / 07 (v1.11)
 
 | Command | Args | Result | Milestone |
@@ -136,6 +185,7 @@ type SavedSearch = { id: number; mode: Mode; query: string; filters: Record<stri
 | `net_interfaces` | — | `{ name: string; label: string; up: boolean; vpnLikely: boolean }[]` (adapters for the bind picker; Android returns the system VPN state only) | 04b |
 | `net_guard_status` | — | `{ enabled: boolean; iface: string \| null; up: boolean; holding: boolean; since: number }` | 04b |
 | `net_check_run` | — | `{ handle: string }`; steps stream on `enten:net-check`. **Passive (D-56):** the port step reads the engine's inbound-connection counter (peers that connected to us in the last hour) and the UPnP / NAT-PMP mapping status; it never calls an outside service | 07 |
+| `blocklist_list` | — | `Blocklist[]` | 04b |
 | `blocklist_add` | `{ src: string; kind: "url" \| "file" }` | `Blocklist` (`{ id, name, src, kind, enabled, ranges, updatedAt }`; `BadBlocklist` if it doesn't parse) | 04b |
 | `blocklist_remove` / `blocklist_toggle` | `{ id }` / `{ id; enabled: boolean }` | `Blocklist[]` | 04b |
 | `blocklist_refresh` | `{ id?: string }` | `Blocklist[]` (`BadBlocklist` names each list that failed; those keep their old copy, the others are updated) | 04b |
@@ -267,6 +317,10 @@ Listen with `listen(name, handler)` from `@tauri-apps/api/event`.
 |---|---|---|
 | `enten:torrent-stats` | `{ items: TorrentStats[] }` | 1 Hz while any torrent is active |
 | `enten:torrent-event` | `{ id: number; kind: "metadata" \| "queued" \| "state" \| "completed" \| "error"; torrent: Torrent }` | on change |
+| `enten:direct-stats` | `{ items: { id: number; doneBytes: number; totalBytes: number \| null; downloadBps: number; etaSecs: number \| null }[] }` | 1 Hz while a direct download runs, and once more (empty) when the last one stops |
+| `enten:direct-event` | `{ id: number }` (0 when it is not about one row) | the list of direct downloads changed: ask `direct_list` again |
+| `enten:pause-all` | `{ paused: boolean }` | F82 · *Pause all* went on or off |
+| `enten:intake` | `{ item: IntakeItem }` | F3 · an item arrived, or was added or rejected |
 | `enten:download-completed` | `{ id: number; seriesId?: number; unitIds: number[] }` | on completion after Safety pass and library move |
 | `enten:safety-status` | `SafetyReport` | after inspect, after scan, on policy skip |
 | `enten:search-results` | `{ handle: string; status: "partial" \| "done" \| "error"; items: SearchHit[]; errors?: IpcError[]; sources: SourceAnswer[] }` (`SourceAnswer = { id: string; state: "asking" \| "answered" \| "failed" \| "timeout" \| "waiting" \| "skipped"; ms: number \| null }`, one per source in the user's order; `ms` counts from the start of the search. The first event lists every source as `asking`, before any answers; in order, the line after its first source starts `waiting`, and the sources the line never reaches end `skipped`) | streaming |
@@ -279,13 +333,14 @@ Listen with `listen(name, handler)` from `@tauri-apps/api/event`.
 | `enten:vpn-guard` | `{ up: boolean; iface: string; holding: boolean }` | F93 · on change (also drives the tray icon) |
 | `enten:net-check` | `{ handle: string; step: { id; state: "run" \| "ok" \| "warn" \| "bad"; detail }; diagnosis?: string }` | F94 · per step |
 | `enten:stalled` | `StalledOffer` | F95 · when a torrent crosses `stalledAfterMin` |
-| `enten:power` | `{ onBattery: boolean; metered: boolean; applied: string }` | F101 · on change |
+| `enten:power` | the same as `power_status` | F101, F82 · when any field changes |
 | `enten:disk-guard` | `{ freeGb: number; reserveGb: number; waiting: number[] }` | F102 · on change |
 | `enten:when-done` | `{ action: string; endsAt: number } \| { cancelled: true }` | F98 · countdown start / cancel |
 | `enten:clipboard-magnet` | `{ magnet: string; name?: string }` | F106 · only when `intake.clipboard` |
 | `enten:media-key` | `{ key: "play" \| "pause" \| "next" \| "previous" \| "stop" }` | F99 · OS media session → player |
 | `enten:shortcut` | `{ id: "show" \| "pauseAll" }` | F107 · default `Ctrl+Alt+E` / `Ctrl+Alt+P` (confirmed, D-57) |
 | `enten:lock-changed` | `{ locked: boolean }` | F33 · after lock / unlock (the webview's lock session follows it) |
+| `enten:privacy-curtain` | `{ visible: boolean }` | F33 · the window lost or got back focus, or was minimised, while `security.secureScreen` is on |
 | `enten:qb-import` | `{ done: number; total: number; current?: string }` | F104 · progress |
 
 ---
@@ -297,9 +352,11 @@ See also `docs/reference/SPEC-technical.md`. Abbreviated here so every milestone
 ```ts
 type Mode = "anime" | "manga";
 type ThemeBase = "light" | "dark" | "system";
-type PaletteId =
-  | "shu" | "ai" | "matcha" | "sakura" | "kinzumi"
-  | "jazz" | "jazz-night" | "tokyo" | "tokyo-jazz" | "tokyo-night" | "tokyo-jazz-night";
+type PaletteId = // 24, `src/utils/consts/palettes.ts`
+  | "shu" | "ai" | "matcha" | "sakura" | "kinzumi" | "jazz"
+  | "jazz-night" | "tokyo" | "tokyo-jazz" | "tokyo-night" | "tokyo-jazz-night" | "frieren"
+  | "frieren-night" | "journey" | "journey-night" | "akira" | "akira-night" | "enten"
+  | "magatsumi" | "tobimune" | "koyoi" | "kuregumo" | "mumei" | "mumei-night";
 type SafetyLevel = "strict" | "balanced" | "off";
 
 interface ParsedRelease {

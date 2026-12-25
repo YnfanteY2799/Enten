@@ -4,9 +4,9 @@ You are implementing **Enten** in the existing repo:
 
 `C:\Users\yasse\Documents\Projects\LISS\Enten`
 
-**Docs v1.9 · 9 Dec 2026.** This file is the entry point. Read it once per session, then [`STATUS.md`](STATUS.md) (what is built), then only the current milestone in `docs/build/`. Obey `docs/reference/` when a milestone and a human doc disagree, and [`DECISIONS.md`](DECISIONS.md) over both.
+This file is the entry point. Read it once per session, then [`STATUS.md`](STATUS.md) (what is built), then only the current milestone in `docs/build/`. Obey `docs/reference/` when a milestone and a human doc disagree, and [`DECISIONS.md`](DECISIONS.md) over both.
 
-The repo already has working storage, parser, sources and torrent engine (Milestones 01–04). Build on it; do not throw it away. Follow the milestone order from where `STATUS.md` says you are.
+The repo already has everything through Milestone 07 working (storage, parser, sources, torrent engine, Safety Check, shell, Setup, lock, Home, Search, Downloads). Build on it; do not throw it away. Follow the milestone order from where `STATUS.md` says you are.
 
 ---
 
@@ -29,8 +29,8 @@ MUST:
 5. **Secrets stay in the OS keychain.** Never write tokens or API keys to SQLite, `settings.json`, logs, or crash reports. Store only a `secret_ref`.
 6. **Design-first.** Match RC-13 (same look as RC-03.1 / RC-04). Use the owner's LISS animated components (copy them into the repo if needed). Do not change LISS component behaviour.
 7. **Motion is `motion/react` only.** MUST NOT add or import `tw-animate-css`.
-8. **Theme tokens** come from `docs/reference/globals.css` (already missing `tw-animate-css`; includes all eleven palettes). Copy into the app as `src/css/globals.css` (replace the current theme file; the repo's file is currently `src/css/app.css`, imported as `@/css/app.css`, so keep that lowercase name if you do not rename it).
-9. **Accessibility.** All 44 base × palette × mode combinations (11 palettes × 2 bases × 2 modes) MUST pass WCAG AA. Honour `prefers-reduced-motion` (instant sidebar, no bloom, no ambient drift, no `--primary` fade).
+8. **Theme tokens** came from `docs/reference/globals.css` at the start, and live in **`src/css/app.css`** now (imported as `@/css/app.css`). That file is ahead of the reference (24 palettes): edit it, never copy the reference over it.
+9. **Accessibility.** All 144 combinations (24 palettes × 2 bases × 2 modes, plus OLED on every dark one) MUST pass WCAG AA: `bun run contrast`. Honour `prefers-reduced-motion` (instant sidebar, no bloom, no ambient drift, no `--primary` fade).
 10. **IP rules.** No official service logos (Nyaa, MAL, AniList, Kitsu, etc.). No copyrighted character art in the product UI; the characters strip uses initials + a silhouette. Mock data only in tests and screenshots you generate.
 11. **Safety is core (F31).** Extensions MUST NOT scan or touch downloaded files. The Safety Check runs for every source.
 12. **Do not invent APIs** for Windows Defender, AMSI, Gatekeeper, ClamAV, or Play Protect. Use only what `docs/reference/safety.md` specifies.
@@ -41,18 +41,21 @@ MUST:
 
 ## 3. Current repo — start from this state
 
-The repo is past the scaffold stage. **Read [`STATUS.md`](STATUS.md) before you plan anything**: it lists, per milestone, what exists in code (checked at HEAD `55cd5e6`, 9 Dec 2026) and which IPC commands are registered. In short: Milestones 01–04 are built (storage, parser, sources with signed repos, librqbit engine with F3 intake); 05 (Safety Check) is not started; 06 (theme + shell) is in progress; the Sources page is an RC-13 shell with placeholder data.
+**Read [`STATUS.md`](STATUS.md) before you plan anything**: it lists, per milestone, what exists in code and what does not. In short (25 Dec 2026): Milestones 00–07 are closed, with 04b, 06b and 06c; **08 (Library, Series, external playback) is next**. Library, Following, Calendar, History and Stats are empty pages until their milestones.
 
-Two traps:
+Traps:
 
-- **`src-tauri/src/sources/manifest.rs` embeds `docs/reference/schema/source-manifest.v1.json` and a Rust test embeds `docs/reference/schema/examples/community.nyaa-si.json`** (`include_str!`). Changing or moving those files changes the build. Keep schema edits backward-compatible and run `cargo test` after any docs update.
-- The manifest type `extension` still exists in code; v1.9 renames it to `wasm` (`CHANGELOG.md` → v1.9 → *Code follow-up*). Until then the schema accepts both.
+- **Rust embeds files from `docs/`** (`include_str!`): `docs/reference/schema/source-manifest.v1.json` (`sources/manifest.rs`), and in tests `docs/reference/schema/examples/community.nyaa-si.json` and `docs/reference/settings.schema.json`. Moving or changing them changes the build. Keep schema edits backward-compatible and run `cargo test` after touching them.
+- **Never edit a migration that shipped** (0001–0017): they are checksummed and applied in real databases. Add the next number.
+- **Never redirect a page from its own address.** During a page transition the page that is leaving renders with the next address. Use a router `loader` (see `toHome` in `src/components/pages/index.tsx`).
 
 ---
 
 ## 4. Stack and dependencies
 
 Package manager: **Bun** (`bun.lock` is already in the repo). MUST use `bun`, not npm, for frontend scripts.
+
+`package.json` and `src-tauri/Cargo.toml` say what is installed. The lists below are the original plan.
 
 ### MUST add (frontend)
 
@@ -63,7 +66,7 @@ Package manager: **Bun** (`bun.lock` is already in the repo). MUST use `bun`, no
 - `class-variance-authority`
 - `clsx` and `tailwind-merge` (for `cn`)
 - ~~`react-hook-form` (LISS FormStepper)~~ not used: Setup uses the repo's own light step pattern (D-41, v1.10); the repo has no `react-hook-form`
-- `@dnd-kit/core` `@dnd-kit/sortable` `@dnd-kit/utilities`
+- ~~`@dnd-kit/*`~~ not used: drag to reorder is the repo's own (`src/utils/hooks/useDropOrder.ts`)
 - `@formatjs/intl` (ICU MessageFormat; F23)
 
 ### MUST add (Tauri / Rust)
@@ -94,65 +97,32 @@ Use `React.lazy` + `Suspense` for page code-splitting. Do not add a second route
 
 ---
 
-## 5. Target repo layout
-
-Keep the existing Tauri/Vite roots. Grow into this shape. Paths below are relative to the repo root.
+## 5. Repo layout
 
 ```
-package.json
-bun.lock
-index.html
-vite.config.ts
-tsconfig.json
-biome.json
-rust-toolchain.toml
+index.html                     first paint: theme before React
+locales/en.json, es.json       every string, in both
 src/
-  main.tsx
-  App.tsx
-  css/globals.css              ← copy from docs/reference/globals.css
-  lib/cn.ts
-  lib/i18n.ts
-  stores/prefs.ts              ← zustand, mirrors UI prefs
-  stores/ambient.ts
-  app/
-    shell/                     AppShell, Sidebar, ModeSwitch, CommandPalette
-    setup/                     Setup flow, SetupBackground, KoiPond hookup
-    splash/
-    discover/
-    search/
-    series/
-    downloads/
-    library/
-    history/
-    following/
-    sources/
-    sync/
-    settings/
-    reader/
-    ui/                        Ambient, Cover, Book, … (Enten-side pieces)
-  components/ui/animated/      LISS components, behaviour unchanged
+  App.tsx                      providers and the hash router, at module scope
+  css/app.css                  theme tokens, 24 palettes
+  api/<Area>/index.ts          commands, DTO types and query options, one folder per area
+  components/
+    pages/index.tsx            the routes and the navigation (APP_NAV)
+    pages/<Page>/              index.tsx + parts/ + utils/ (Setup has steps/)
+    providers/                 MainAppProvider (the shell), ThemeProvider
+    session/                   lock screen, notifications, toasts
+    ui/                        shared pieces; ui/animated and ui/primitives are LISS components
+  stores/                      zustand
+  types/
+  utils/                       consts, functions, hooks, i18n, sound, uiPrefs.ts
 src-tauri/
-  Cargo.toml
-  tauri.conf.json
-  capabilities/
-  migrations/                  0001_init.sql, 0002_safety.sql
+  migrations/                  0001 … 0017
   src/
-    lib.rs                     app builder, plugin init, command registration
-    main.rs
-    error.rs                   crate-wide error type, serialised to the UI
-    db/mod.rs                  pool, writer actor, migrations
-    settings.rs
-    keychain.rs
-    parse/mod.rs
-    sources/mod.rs             manifest, adapters, aggregate
-    engine/mod.rs              librqbit session
-    safety/mod.rs
-    library/mod.rs
-    sync/mod.rs
-    backup.rs
-    ipc/mod.rs                 thin wrappers; business logic stays out of this file
-  tests/                       Rust integration tests if they do not fit next to modules
-.github/workflows/ci.yml       deferred until after the MVP
+    lib.rs                     app builder, plugins, command registration
+    commands.rs                thin wrappers; business logic stays out of this file
+    db/ parse/ sources/ engine/ safety/ home/ series/ desktop/
+    settings.rs keychain.rs lock.rs lock_os.rs backup.rs …
+tools/                         check-contrast.ts
 ```
 
 Frontend MUST import Rust work only through `@tauri-apps/api` (`invoke`, `listen`) using the names in `docs/reference/ipc.md`. MUST NOT open SQLite from TypeScript.
@@ -166,13 +136,13 @@ Frontend MUST import Rust work only through `@tauri-apps/api` (`invoke`, `listen
 - **DB writes:** never await another `Db::write` from inside a write job, including across `tokio::spawn`. Same-task re-entry is rejected; a spawned child that the job awaits deadlocks the writer.
 - **TypeScript:** strict mode. Shared DTO types in `src/types/` MUST match the Rust serde structs (same field names, `camelCase` on the wire via `#[serde(rename_all = "camelCase")]`).
 - **IPC names** are the strings in `docs/reference/ipc.md`. MUST NOT invent parallel names. Add a new command only if a milestone says so, and update `ipc.md` in the same change.
-- **Router:** `createHashRouter` at **module scope** in `src/App.tsx` (or `src/router.tsx`). App routes are PascalCase: `#/Home` (canonical; `#/Discover` aliases it), `#/Search`, `#/Library`, `#/Downloads`, `#/Following`, `#/Sources`, `#/Sync`, `#/Series/:id`, `#/Read/:id`, `#/Settings`, `#/Setup`, `#/Splash`, `#/History`. The RC-03 HTML prototype keeps its own lowercase hashes, so deep links into the prototype stay lowercase.
+- **Router:** `createHashRouter` at **module scope** in `src/App.tsx`; the routes are in `src/components/pages/index.tsx`. App routes are PascalCase: `#/` is Home (`#/Home` and `#/Discover` lead there), `#/Home/Sections`, `#/Search`, `#/Library`, `#/Downloads`, `#/Following`, `#/Sources`, `#/Sync`, `#/Series/:id`, `#/Read/:id`, `#/Settings`, `#/Setup`, `#/Splash`, `#/History`. The RC-03 HTML prototype keeps its own lowercase hashes, so deep links into the prototype stay lowercase.
 - **Prefs / FOUC contract.** Authoritative copy of user prefs is `settings.json` (Rust). For first paint, also mirror `{ base, palette, mode, sidebar }` to `localStorage` key **`enten.ui`**. The inline script in `index.html` MUST:
   1. Read `enten.ui` (ignore any legacy `theme` / `appTheme` keys after a one-time migration).
   2. Set `class="dark"` when base is `dark`, or when base is `system` and `prefers-color-scheme: dark`.
   3. Set `data-mode` and `data-palette`.
   4. Subscribe to `prefers-color-scheme` when base is `system`.
-- **Fonts:** self-host M PLUS 1 Variable (UI), Shippori Mincho (titles), and M PLUS 1 Code Variable (mono) via Fontsource — no CDN (offline). `globals.css` / `src/css/app.css` import them.
+- **Fonts:** self-host M PLUS 1 Variable (UI), Shippori Mincho (titles), and M PLUS 1 Code Variable (mono) via Fontsource — no CDN (offline). `src/css/app.css` imports them.
 - **i18n:** every user-visible string goes through ICU MessageFormat. Default locale `en`, second locale `es` (F23, MVP).
 - **Logging:** `tracing`. Redact secrets. No query parameters that contain API keys.
 - **Commits:** one logical change per commit. Prefix like `feat(sources):`, `fix(theme):`, `test(parse):`, `chore(ci):`. Do not bundle unrelated refactors.
@@ -217,7 +187,7 @@ cd src-tauri && cargo test && cargo clippy --all-targets -- -D warnings
 bun run td                   # runs tauri dev
 ```
 
-CI (deferred until after the MVP) MUST run: `tsc --noEmit`, `biome check`, `cargo test`, `cargo clippy -D warnings`, and the contrast check once `tools/check-contrast.ts` exists (Milestone 06).
+CI (deferred until after the MVP) MUST run: `tsc --noEmit`, `biome check`, `cargo test`, `cargo clippy -D warnings`, and the contrast check (`bun run contrast`).
 
 Definition of done for a milestone is the **Done when** section of that file, not "it compiles".
 
@@ -277,7 +247,7 @@ Polished 1.0 (approved 2 Dec 2026; **no build docs yet**): arcs 10–15 in `docs
 8. **F76 filler data = the user's own marks + community lists the user adds** (signed, user-chosen). Enten bundles and scrapes none.
 9. ~~F65 script sandbox = QuickJS (rquickjs).~~ **Superseded (6 Dec 2026, D-30):** no JavaScript sources. Code sources are **WASM** only, packaged as signed `.enten` extensions (`reference/enten-package.md`), scheduled for v1.x Arc 4 after torrents work (D-35). Do not add QuickJS, rquickjs, wasmtime or any script engine during the MVP.
 10. **Phases for F73–F79** are as in `ROADMAP-PHASES.md` §4.1 (accepted 3 Dec 2026). Still open: whether F67–F70 stay in the MVP.
-11. **Palettes:** 17 (RC-08, unchanged in RC-09 to RC-13). Mode flips use the ink-tide transition (`design-system.md` → Motion); reduced motion = colour cross-fade only.
+11. **Palettes:** 24 in the app (`src/utils/consts/palettes.ts`; the RC-08 design had 17). Mode flips use the ink-tide transition (`design-system.md` → Motion); reduced motion = colour cross-fade only.
 12. **History, For you and Setup follow RC-09** (4 Dec 2026): story first, controls quiet (`polished-features.md` §2.10). Setup must pass every item of the F16 acceptance list there, desktop and phone, EN and ES.
 13. **Following, Library, Downloads and Home presets follow RC-10** (4 Dec 2026): sentence first, numbers quiet (`polished-features.md` §2.11). Never use `<form>` submission or `location.hash =` for app actions: plain buttons and the router's `navigate()` (History API), so the UI works in any embedding.
 14. **Lock and music follow `security-lock.md` and `music.md`** (4 Dec 2026; profiles removed in v1.12). The PIN is Argon2id in the OS keychain and the lock state is owned by Rust. The 18+ filter (`security.hide18` + the source flag) is applied in Rust queries. Enten never bundles, downloads or proxies music: it plays the user's own files and links out.
