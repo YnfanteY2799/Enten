@@ -27,6 +27,8 @@ struct Server {
     url: String,
     requests: Arc<AtomicUsize>,
     etag: Arc<parking_lot::Mutex<&'static str>>,
+    /// Read again for every request, so a test can change them on the way.
+    manners: Arc<parking_lot::Mutex<Manners>>,
 }
 
 /// A Matroska file: the Safety Check looks at the first bytes.
@@ -41,10 +43,12 @@ async fn serve(body: Vec<u8>, manners: Manners) -> Server {
     let url = format!("http://{}", listener.local_addr().unwrap());
     let requests = Arc::new(AtomicUsize::new(0));
     let etag = Arc::new(parking_lot::Mutex::new("\"one\""));
-    let (count, tag) = (requests.clone(), etag.clone());
+    let manners = Arc::new(parking_lot::Mutex::new(manners));
+    let (count, tag, asked) = (requests.clone(), etag.clone(), manners.clone());
     tokio::spawn(async move {
         while let Ok((socket, _)) = listener.accept().await {
-            let (body, count, tag) = (body.clone(), count.clone(), tag.clone());
+            let (body, count) = (body.clone(), count.clone());
+            let (tag, asked) = (tag.clone(), asked.clone());
             tokio::spawn(async move {
                 let (read, mut write) = socket.into_split();
                 let mut lines = BufReader::new(read).lines();
@@ -63,6 +67,7 @@ async fn serve(body: Vec<u8>, manners: Manners) -> Server {
                 }
                 count.fetch_add(1, Ordering::SeqCst);
                 let tag = *tag.lock();
+                let manners = *asked.lock();
                 let same = if_range.is_none_or(|value| value == tag);
                 let range = range.filter(|_| same && !manners.no_ranges);
                 let (from, to) = range.map_or((0, body.len()), |(from, to)| {
@@ -99,6 +104,7 @@ async fn serve(body: Vec<u8>, manners: Manners) -> Server {
         url,
         requests,
         etag,
+        manners,
     }
 }
 
@@ -268,10 +274,10 @@ async fn a_host_without_ranges_starts_over() {
     assert!(!row.resumable);
     rig.until(row.id, |row| row.done_bytes == 50_000).await;
     rig.pause(row.id).await;
+    server.manners.lock().hang_after = Some(30_000);
     rig.resume(row.id).await.unwrap();
-    // Not 100 000: the second connection brought the first half again.
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    assert_eq!(rig.get(row.id).await.done_bytes, 50_000);
+    // From the start again: added to what was there it would be 80 000.
+    rig.until(row.id, |row| row.done_bytes == 30_000).await;
 }
 
 #[tokio::test]
@@ -286,9 +292,10 @@ async fn a_file_that_changed_on_the_host_is_not_glued_to_the_old_half() {
     rig.until(row.id, |row| row.done_bytes == 50_000).await;
     rig.pause(row.id).await;
     *server.etag.lock() = "\"two\"";
+    server.manners.lock().hang_after = Some(30_000);
     rig.resume(row.id).await.unwrap();
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    assert_eq!(rig.get(row.id).await.done_bytes, 50_000);
+    // The new file from its start: glued to the old half it would be 80 000.
+    rig.until(row.id, |row| row.done_bytes == 30_000).await;
 }
 
 #[tokio::test]
