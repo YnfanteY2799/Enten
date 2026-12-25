@@ -277,7 +277,7 @@ Customize (top right) opens edit mode: LISS Sortable handles, config gear, remov
 - `01-screens/manga-dark-02-search.png`
 - `02-sources/anime-dark-source-chips.png`
 - `02-sources/anime-light-no-sources.png`
-- Filters, source chips, merged `+N` tag. Empty-sources state explains how to add one. Get button: idle → loading → queued.
+- Filters, source chips (past five sources, one *Sources* chip that opens a ticked list, so the hero keeps its size), merged `+N` tag. Empty-sources state explains how to add one. Get button: idle → loading → queued.
 
 ### Series (`#/Series/:id`)
 
