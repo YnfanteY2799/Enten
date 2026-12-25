@@ -1,6 +1,7 @@
 import MainAppProvider from "@/components/providers/MainAppProvider/index.tsx";
 import { FLYOUT_SLOTS } from "@/components/ui/sidebar/utils/flyoutSlots.ts";
 import NavBadge from "@/components/ui/sidebar/parts/NavBadge.tsx";
+import { redirect } from "react-router";
 import { lazy } from "react";
 import {
 	BooksIcon,
@@ -20,7 +21,7 @@ import {
 } from "@phosphor-icons/react";
 
 import type { NavItemDef } from "@/types/nav.ts";
-import type { RouteObject } from "react-router";
+import type { LoaderFunctionArgs, RouteObject } from "react-router";
 
 /* Imports Pages */
 
@@ -95,6 +96,11 @@ const APP_NAV: ReadonlyArray<NavItemDef> = [
 	{ id: "devices", label: "Devices", hint: "端末", icon: DeviceMobileIcon, group: "connections", description: "Your phone remote and remote engines." },
 ];
 
+/** `/Home` and `/Discover`, Home's names in the docs and in old links, lead to `/` with their query kept (`/Home?edit=1`). */
+function toHome({ request }: LoaderFunctionArgs): Response {
+	return redirect(`/${new URL(request.url).search}`);
+}
+
 export const TOTAL_APP_ROUTES: Array<RouteObject> = [
 	{ path: "/Setup", element: <SetupPage /> },
 	{ path: "/Splash", element: <SplashPage /> },
@@ -102,8 +108,8 @@ export const TOTAL_APP_ROUTES: Array<RouteObject> = [
 		element: <MainAppProvider nav={APP_NAV} />,
 		children: [
 			{ path: "/", element: <HomeRoute /> },
-			{ path: "/Home", element: <HomeRoute /> },
-			{ path: "/Discover", element: <HomeRoute /> },
+			{ path: "/Home", loader: toHome },
+			{ path: "/Discover", loader: toHome },
 			{ path: "/Home/Sections", element: <HomeSectionsPage /> },
 			{ path: "/Search", element: <SearchPage /> },
 			{ path: "/Sources", element: <SourcesPage /> },
