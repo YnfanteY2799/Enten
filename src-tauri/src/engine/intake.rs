@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::Row;
 use sqlx::sqlite::SqliteRow;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter};
 use tokio::sync::mpsc;
 use tracing::warn;
 
@@ -29,8 +29,8 @@ use super::magnet;
 use super::types::AddSource;
 use crate::clock::now_ms;
 use crate::db::{Db, Priority};
-use crate::error::{IpcError, db_err};
-use crate::settings::{Settings, SettingsStore};
+use crate::error::IpcError;
+use crate::settings::Settings;
 
 /// F3 hard limit: a `.torrent` file is at most 10 MB.
 pub const MAX_TORRENT_BYTES: u64 = 10 * 1024 * 1024;
@@ -423,7 +423,7 @@ async fn process_file(
             engine.intake_stash(item.id, source, origin, after_add);
         }
         DropAction::Add => {
-            let max_active = read_max_active(app).await;
+            let max_active = super::max_active(app).await;
             let (magnet, torrent_path) = source_args(&source);
             match engine
                 .add(Some(app), db, max_active, magnet, torrent_path, None)
@@ -557,31 +557,24 @@ async fn insert(
     ref_: &str,
     status: IntakeStatus,
 ) -> Result<IntakeItem, IpcError> {
-    let kind_s = kind.as_str().to_string();
-    let ref_s = ref_.to_string();
-    let status_s = status.as_str().to_string();
+    let ref_ = ref_.to_string();
     let now = now_ms();
-    let id = db
-        .write(Priority::User, move |conn| {
-            Box::pin(async move {
-                let res = sqlx::query(
-                    "INSERT INTO intake_items (kind, ref, status, created_at) VALUES (?1, ?2, ?3, ?4)",
-                )
-                .bind(&kind_s)
-                .bind(&ref_s)
-                .bind(&status_s)
-                .bind(now)
-                .execute(&mut *conn)
-                .await?;
-                Ok(res.last_insert_rowid())
-            })
-        })
-        .await
-        .map_err(db_err)?;
+    let added = db
+        .execute(
+            Priority::User,
+            sqlx::query(
+                "INSERT INTO intake_items (kind, ref, status, created_at) VALUES (?1, ?2, ?3, ?4)",
+            )
+            .bind(kind.as_str())
+            .bind(ref_.clone())
+            .bind(status.as_str())
+            .bind(now),
+        )
+        .await?;
     Ok(IntakeItem {
-        id,
+        id: added.last_insert_rowid(),
         kind,
-        ref_: ref_.to_string(),
+        ref_,
         status,
         created_at: now,
     })
@@ -595,8 +588,7 @@ pub async fn list(db: &Db) -> Result<Vec<IntakeItem>, IpcError> {
          ORDER BY (status = 'pending') DESC, created_at DESC, id DESC LIMIT 200",
     )
     .fetch_all(&db.reader)
-    .await
-    .map_err(db_err)?;
+    .await?;
     rows.iter().map(row_to_item).collect()
 }
 
@@ -605,37 +597,31 @@ pub async fn get(db: &Db, id: i64) -> Result<IntakeItem, IpcError> {
         sqlx::query("SELECT id, kind, ref, status, created_at FROM intake_items WHERE id = ?1")
             .bind(id)
             .fetch_optional(&db.reader)
-            .await
-            .map_err(db_err)?
+            .await?
             .ok_or_else(|| IpcError::new("not_found", format!("intake item {id} not found")))?;
     row_to_item(&row)
 }
 
 async fn set_status(db: &Db, id: i64, status: IntakeStatus) -> Result<(), IpcError> {
-    let status_s = status.as_str().to_string();
-    db.write(Priority::User, move |conn| {
-        Box::pin(async move {
-            sqlx::query("UPDATE intake_items SET status = ?1 WHERE id = ?2")
-                .bind(&status_s)
-                .bind(id)
-                .execute(&mut *conn)
-                .await?;
-            Ok(())
-        })
-    })
-    .await
-    .map_err(db_err)
+    db.execute(
+        Priority::User,
+        sqlx::query("UPDATE intake_items SET status = ?1 WHERE id = ?2")
+            .bind(status.as_str())
+            .bind(id),
+    )
+    .await?;
+    Ok(())
 }
 
 fn row_to_item(row: &SqliteRow) -> Result<IntakeItem, IpcError> {
-    let kind: String = row.try_get("kind").map_err(db_err)?;
-    let status: String = row.try_get("status").map_err(db_err)?;
+    let kind: String = row.try_get("kind")?;
+    let status: String = row.try_get("status")?;
     Ok(IntakeItem {
-        id: row.try_get("id").map_err(db_err)?,
+        id: row.try_get("id")?,
         kind: IntakeKind::parse(&kind)?,
-        ref_: row.try_get("ref").map_err(db_err)?,
+        ref_: row.try_get("ref")?,
         status: IntakeStatus::parse(&status)?,
-        created_at: row.try_get("created_at").map_err(db_err)?,
+        created_at: row.try_get("created_at")?,
     })
 }
 
@@ -669,17 +655,6 @@ fn ext_lower(p: &Path) -> Option<String> {
 
 fn file_len(p: &Path) -> Option<u64> {
     std::fs::metadata(p).ok().map(|m| m.len())
-}
-
-async fn read_max_active(app: &AppHandle) -> u32 {
-    match app.try_state::<SettingsStore>() {
-        Some(store) => store
-            .get()
-            .await
-            .map(|s| s.downloads.max_active.get())
-            .unwrap_or(super::DEFAULT_MAX_ACTIVE),
-        None => super::DEFAULT_MAX_ACTIVE,
-    }
 }
 
 fn io(e: std::io::Error) -> IpcError {

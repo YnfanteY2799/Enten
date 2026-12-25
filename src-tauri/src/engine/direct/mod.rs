@@ -19,6 +19,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+use serde::Serialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter};
@@ -35,7 +36,7 @@ use super::{TorrentEngine, WAITING_SPACE, disk, guard, net};
 use crate::db::Db;
 use crate::error::IpcError;
 use crate::lock::library_events_allowed;
-use crate::safety::{self, ScanTarget, TrustFlags};
+use crate::safety::{self, FileReport, PreDecision, ScanTarget, TrustFlags};
 use crate::settings::{Mode, Safety, Settings};
 
 pub use self::types::{DirectList, DirectTransfer};
@@ -267,18 +268,11 @@ impl DirectEngine {
         if !report.blocked && file.selected {
             return Ok(());
         }
-        let _ = safety::record_event(
-            db,
-            Some(&meta.infohash),
-            None,
-            None,
-            Some(&file.path),
-            "pre_download",
-            "block",
-            file.reason.as_deref(),
-            None,
-        )
-        .await;
+        let refused = FileReport {
+            decision: PreDecision::Block,
+            ..file.clone()
+        };
+        let _ = safety::record_decisions(db, &meta.infohash, None, &[refused], |_| true).await;
         Err(IpcError::new(
             "safety_blocked",
             "The Safety Check does not let this kind of file in.",
@@ -419,7 +413,7 @@ impl DirectEngine {
             && let Some(app) = app
             && library_events_allowed(app)
         {
-            let _ = app.emit("enten:direct-stats", json!({ "items": items }));
+            let _ = app.emit("enten:direct-stats", StatsEvent { items: &items });
         }
         Ok(())
     }
@@ -610,7 +604,10 @@ impl DirectEngine {
         if self.torrents.pause_all_status() {
             return Some(Hold::PauseAll);
         }
-        let adapter_gone = bound_adapter(settings).is_some_and(|name| !guard::interface_up(name));
+        let adapter_gone = settings
+            .downloads
+            .bound_interface()
+            .is_some_and(|name| !guard::interface_up(name));
         if adapter_gone || self.torrents.guard.lock().await.is_holding() {
             return Some(Hold::Vpn);
         }
@@ -626,7 +623,7 @@ impl DirectEngine {
 
     /// Made for each download, so it always has the proxy and the adapter of this moment.
     async fn client(&self, settings: &Settings) -> Result<reqwest::Client, IpcError> {
-        let bind = match bound_adapter(settings) {
+        let bind = match settings.downloads.bound_interface() {
             Some(name) => Some(
                 guard::adapter_id(name)
                     .and_then(|adapter| adapter.ip())
@@ -746,9 +743,10 @@ impl DirectEngine {
     }
 }
 
-fn bound_adapter(settings: &Settings) -> Option<&str> {
-    let name = settings.downloads.bind_interface.as_deref()?;
-    (!name.is_empty()).then_some(name)
+/// `enten:direct-stats`.
+#[derive(Clone, Serialize)]
+struct StatsEvent<'a> {
+    items: &'a [DirectStats],
 }
 
 /// The same link in the other mode is another download: nothing is ever shared between modes.

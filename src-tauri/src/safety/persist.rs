@@ -3,9 +3,9 @@ use sqlx::{Row, sqlite::SqliteRow};
 
 use crate::clock::now_ms;
 use crate::db::{Db, Priority};
-use crate::error::{IpcError, db_err};
+use crate::error::IpcError;
 
-use super::policy::FileReport;
+use super::policy::{FileReport, PreDecision};
 
 /// One row from `safety_events`, returned by `safety_events` IPC.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -48,8 +48,8 @@ pub async fn save_file_decisions(
             Ok(())
         })
     })
-    .await
-    .map_err(db_err)
+    .await?;
+    Ok(())
 }
 
 /// One `safety_events` insert. A scan records the whole torrent in one write.
@@ -92,54 +92,33 @@ pub async fn record_events(db: &Db, events: Vec<SafetyEventDraft>) -> Result<(),
             Ok(())
         })
     })
-    .await
-    .map_err(db_err)
+    .await?;
+    Ok(())
 }
 
-/// Records a single row in `safety_events`.
-#[allow(clippy::too_many_arguments)]
-pub async fn record_event(
+/// Records what the check before the download decided about the files `keep` picks.
+pub async fn record_decisions(
     db: &Db,
-    infohash: Option<&str>,
+    infohash: &str,
     torrent_id: Option<i64>,
-    torrent_file_id: Option<i64>,
-    file_path: Option<&str>,
-    stage: &str,
-    decision: &str,
-    reason: Option<&str>,
-    scanner: Option<&str>,
+    files: &[FileReport],
+    keep: impl Fn(PreDecision) -> bool,
 ) -> Result<(), IpcError> {
-    let infohash = infohash.map(str::to_string);
-    let file_path = file_path.map(str::to_string);
-    let stage = stage.to_string();
-    let decision = decision.to_string();
-    let reason = reason.map(str::to_string);
-    let scanner = scanner.map(str::to_string);
-    let at = now_ms();
-
-    db.write(Priority::User, move |conn| {
-        Box::pin(async move {
-            sqlx::query(
-                "INSERT INTO safety_events \
-                 (infohash, torrent_id, torrent_file_id, file_path, stage, decision, reason, scanner, at) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-            )
-            .bind(infohash.as_deref())
-            .bind(torrent_id)
-            .bind(torrent_file_id)
-            .bind(file_path.as_deref())
-            .bind(&stage)
-            .bind(&decision)
-            .bind(reason.as_deref())
-            .bind(scanner.as_deref())
-            .bind(at)
-            .execute(&mut *conn)
-            .await?;
-            Ok(())
+    let events = files
+        .iter()
+        .filter(|file| keep(file.decision))
+        .map(|file| SafetyEventDraft {
+            infohash: Some(infohash.to_string()),
+            torrent_id,
+            torrent_file_id: None,
+            file_path: Some(file.path.clone()),
+            stage: "pre_download".to_string(),
+            decision: file.decision.as_str().to_string(),
+            reason: file.reason.clone(),
+            scanner: None,
         })
-    })
-    .await
-    .map_err(db_err)
+        .collect();
+    record_events(db, events).await
 }
 
 /// Lists recent `safety_events`, optionally filtered by `torrent_id`.
@@ -148,28 +127,32 @@ pub async fn list_events(
     torrent_id: Option<i64>,
     limit: u32,
 ) -> Result<Vec<SafetyEvent>, IpcError> {
+    /// The columns `row_to_event` reads, and the end of the statement.
+    macro_rules! select_events {
+        ($rest:literal) => {
+            concat!(
+                "SELECT id, infohash, torrent_id, torrent_file_id, file_path, stage, decision, reason, scanner, at \
+                 FROM safety_events ",
+                $rest
+            )
+        };
+    }
     let cap = i64::from(limit.clamp(1, 500));
     let rows = match torrent_id {
         Some(tid) => {
-            sqlx::query(
-                "SELECT id, infohash, torrent_id, torrent_file_id, file_path, stage, decision, reason, scanner, at \
-                 FROM safety_events WHERE torrent_id = ?1 ORDER BY at DESC, id DESC LIMIT ?2",
-            )
+            sqlx::query(select_events!(
+                "WHERE torrent_id = ?1 ORDER BY at DESC, id DESC LIMIT ?2"
+            ))
             .bind(tid)
             .bind(cap)
             .fetch_all(&db.reader)
-            .await
-            .map_err(db_err)?
+            .await?
         }
         None => {
-            sqlx::query(
-                "SELECT id, infohash, torrent_id, torrent_file_id, file_path, stage, decision, reason, scanner, at \
-                 FROM safety_events ORDER BY at DESC, id DESC LIMIT ?1",
-            )
-            .bind(cap)
-            .fetch_all(&db.reader)
-            .await
-            .map_err(db_err)?
+            sqlx::query(select_events!("ORDER BY at DESC, id DESC LIMIT ?1"))
+                .bind(cap)
+                .fetch_all(&db.reader)
+                .await?
         }
     };
     rows.iter().map(row_to_event).collect()
@@ -177,15 +160,15 @@ pub async fn list_events(
 
 fn row_to_event(row: &SqliteRow) -> Result<SafetyEvent, IpcError> {
     Ok(SafetyEvent {
-        id: row.try_get("id").map_err(db_err)?,
-        infohash: row.try_get("infohash").map_err(db_err)?,
-        torrent_id: row.try_get("torrent_id").map_err(db_err)?,
-        torrent_file_id: row.try_get("torrent_file_id").map_err(db_err)?,
-        file_path: row.try_get("file_path").map_err(db_err)?,
-        stage: row.try_get("stage").map_err(db_err)?,
-        decision: row.try_get("decision").map_err(db_err)?,
-        reason: row.try_get("reason").map_err(db_err)?,
-        scanner: row.try_get("scanner").map_err(db_err)?,
-        at: row.try_get("at").map_err(db_err)?,
+        id: row.try_get("id")?,
+        infohash: row.try_get("infohash")?,
+        torrent_id: row.try_get("torrent_id")?,
+        torrent_file_id: row.try_get("torrent_file_id")?,
+        file_path: row.try_get("file_path")?,
+        stage: row.try_get("stage")?,
+        decision: row.try_get("decision")?,
+        reason: row.try_get("reason")?,
+        scanner: row.try_get("scanner")?,
+        at: row.try_get("at")?,
     })
 }

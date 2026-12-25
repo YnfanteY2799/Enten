@@ -29,6 +29,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+use serde::Serialize;
 use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::Mutex;
@@ -43,7 +44,7 @@ use crate::settings::{
 
 use self::boost::{LineRow, Plan};
 use self::live::LiveBackend;
-use self::persist::SessionSlot;
+use self::persist::{ActiveRef, SessionSlot};
 use self::types::{AddSource, BackendStats};
 
 pub use self::blocklist::{Blocklist, BlocklistStats, BlocklistStore};
@@ -62,7 +63,7 @@ pub use self::types::{
     MetaFile, Torrent, TorrentDetails, TorrentMetadata, TorrentState, TorrentStats, TransferOptions,
 };
 
-/// Fallback when settings cannot be read inside the stats loop.
+/// Fallback when settings cannot be read inside a loop.
 const DEFAULT_MAX_ACTIVE: u32 = 3;
 
 /// How long an inbound-connection delta stays visible to the port check (F94, D-56).
@@ -357,26 +358,44 @@ impl TorrentEngine {
         let (proxy_url, merged) = net::session_inputs(&blocklists, settings).await?;
         let live =
             LiveBackend::new(&app_data, &settings.downloads, proxy_url, merged.as_deref()).await;
-        Ok(Self {
-            backend: Backend::Live(live),
+        Ok(Self::with_backend(
+            Backend::Live(live),
+            app_data,
+            hints,
+            blocklists,
+            settings.downloads.auto_priority_next,
+            settings.downloads.queue_order,
+        ))
+    }
+
+    fn with_backend(
+        backend: Backend,
+        app_data: PathBuf,
+        hints: ReleaseHints,
+        blocklists: Arc<blocklist::BlocklistStore>,
+        boost: bool,
+        queue_order: QueueOrders,
+    ) -> Self {
+        Self {
+            backend,
             app_data,
             gate: Arc::new(Mutex::new(())),
             intake: Arc::new(intake::Intake::new()),
             hints,
-            guard: Arc::new(Mutex::new(guard::VpnGuard::default())),
+            guard: Arc::default(),
             blocklists,
-            power: Arc::new(parking_lot::Mutex::new(power::PowerRuntime::default())),
-            disk_alert: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            tray_active: Arc::new(AtomicUsize::new(0)),
-            tray_down_bps: Arc::new(AtomicU64::new(0)),
-            paused_all: Arc::new(Mutex::new(HashSet::new())),
-            session_paused_all: Arc::new(AtomicBool::new(false)),
-            stalled: Arc::new(Mutex::new(stalled::StalledBook::default())),
-            seed_base: Arc::new(parking_lot::Mutex::new(HashMap::new())),
-            boost: Arc::new(AtomicBool::new(settings.downloads.auto_priority_next)),
-            queue_order: Arc::new(parking_lot::Mutex::new(settings.downloads.queue_order)),
-            inbound: Arc::new(parking_lot::Mutex::new(InboundWindow::default())),
-        })
+            power: Arc::default(),
+            disk_alert: Arc::default(),
+            tray_active: Arc::default(),
+            tray_down_bps: Arc::default(),
+            paused_all: Arc::default(),
+            session_paused_all: Arc::default(),
+            stalled: Arc::default(),
+            seed_base: Arc::default(),
+            boost: Arc::new(AtomicBool::new(boost)),
+            queue_order: Arc::new(parking_lot::Mutex::new(queue_order)),
+            inbound: Arc::default(),
+        }
     }
 
     /// Drops session torrents SQLite no longer wants and re-adds rows the session lost.
@@ -442,50 +461,75 @@ impl TorrentEngine {
 
     /// Puts one row back into the session. The row may have changed since `reconcile` read it.
     async fn readd(&self, app: Option<&AppHandle>, db: &Db, max_active: u32, row: SessionSlot) {
-        let state = match persist::get(db, row.id).await {
-            Ok(current) if state_needs_backend(current.state) => current.state,
+        let torrent = match persist::get(db, row.id).await {
+            Ok(current) if state_needs_backend(current.state) => current,
             _ => return,
         };
-        // A .torrent add has no magnet. Its add (and a qB import) keeps a copy under `torrents/<infohash>.torrent`.
-        let key = row.infohash.to_ascii_lowercase();
-        let Some(source) = readd_source(&self.app_data, &key, row.magnet) else {
+        let Some(source) = readd_source(&self.app_data, &row.infohash, row.magnet) else {
             tracing::warn!(infohash = %row.infohash, "session is missing a torrent-file add and it cannot be re-added");
             return;
         };
-        let paused = !matches!(state, TorrentState::Downloading | TorrentState::Seeding)
-            || self.start_is_held(true).await;
-        let selected: Vec<usize> = row
-            .files
-            .iter()
-            .filter(|f| f.selected)
-            .map(|f| f.index as usize)
-            .collect();
-        let only_files = if row.files.is_empty() || selected.len() == row.files.len() {
-            None
-        } else {
-            Some(selected)
-        };
-        let meta = TorrentMetadata {
-            infohash: row.infohash.clone(),
-            name: row.name,
-            total_bytes: row.files.iter().map(|f| f.size_bytes).sum(),
-            files: row.files,
-        };
-        let output = PathBuf::from(&row.save_path);
-        let added = match self
-            .backend
-            .add(&source, &meta, &output, only_files, paused)
+        if let Err(e) = self
+            .rejoin(app, db, max_active, &source, &torrent, true)
             .await
         {
-            Ok(()) => self
-                .settle_added(app, db, max_active, row.id, &row.infohash, true)
-                .await
-                .map(drop),
-            Err(e) => Err(e),
-        };
-        if let Err(e) = added {
             tracing::warn!(infohash = %row.infohash, error = %e.message, "re-adding a torrent failed");
         }
+    }
+
+    /// Hands a saved torrent back to the session and brings it in line with its row.
+    async fn rejoin(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        max_active: u32,
+        source: &AddSource,
+        torrent: &Torrent,
+        block_start: bool,
+    ) -> Result<Torrent, IpcError> {
+        let paused = !matches!(
+            torrent.state,
+            TorrentState::Downloading | TorrentState::Seeding
+        ) || self.start_is_held(block_start).await;
+        self.add_saved(source, torrent, Path::new(&torrent.save_path), paused)
+            .await?;
+        self.settle_added(
+            app,
+            db,
+            max_active,
+            torrent.id,
+            &torrent.infohash,
+            block_start,
+        )
+        .await
+    }
+
+    /// Adds a torrent that already has a row to the session, with the files that row selected.
+    async fn add_saved(
+        &self,
+        source: &AddSource,
+        torrent: &Torrent,
+        output: &Path,
+        paused: bool,
+    ) -> Result<(), IpcError> {
+        // Named even when it is every file: a magnet can carry a selection of its own.
+        let only_files = (!torrent.files.is_empty()).then(|| {
+            torrent
+                .files
+                .iter()
+                .filter(|f| f.selected)
+                .map(|f| f.index as usize)
+                .collect()
+        });
+        let meta = TorrentMetadata {
+            infohash: torrent.infohash.clone(),
+            name: torrent.name.clone(),
+            total_bytes: torrent.size_bytes.unwrap_or(0),
+            files: torrent.files.clone(),
+        };
+        self.backend
+            .add(source, &meta, output, only_files, paused)
+            .await
     }
 
     /// True while nothing new may start. `block_start` is `downloads.guardBlockStart`.
@@ -644,22 +688,10 @@ impl TorrentEngine {
         }
         // A file list narrows the policy selection. It does not waive a strict block.
         if report.blocked {
-            for f in &report.files {
-                if f.decision == safety::PreDecision::Block {
-                    let _ = safety::record_event(
-                        db,
-                        Some(&meta.infohash),
-                        None,
-                        None,
-                        Some(&f.path),
-                        "pre_download",
-                        "block",
-                        f.reason.as_deref(),
-                        None,
-                    )
-                    .await;
-                }
-            }
+            let _ = safety::record_decisions(db, &meta.infohash, None, &report.files, |decision| {
+                decision == safety::PreDecision::Block
+            })
+            .await;
             return Err(IpcError::new(
                 "safety_blocked",
                 "torrent blocked by Safety Check",
@@ -725,22 +757,10 @@ impl TorrentEngine {
             (id, paused)
         };
 
-        for f in &report.files {
-            if f.decision != safety::PreDecision::Allow {
-                let _ = safety::record_event(
-                    db,
-                    Some(&meta.infohash),
-                    Some(id),
-                    None,
-                    Some(&f.path),
-                    "pre_download",
-                    f.decision.as_str(),
-                    f.reason.as_deref(),
-                    None,
-                )
-                .await;
-            }
-        }
+        let _ = safety::record_decisions(db, &meta.infohash, Some(id), &report.files, |decision| {
+            decision != safety::PreDecision::Allow
+        })
+        .await;
 
         if let Err(e) = self
             .backend
@@ -756,12 +776,7 @@ impl TorrentEngine {
         let torrent = self
             .settle_added(app, db, max_active, id, &meta.infohash, block_start)
             .await?;
-        let kind = if torrent.state == TorrentState::Queued {
-            "queued"
-        } else {
-            "state"
-        };
-        self.emit_event(app, &torrent, kind);
+        self.emit_event(app, &torrent, placed_kind(&torrent));
         Ok(torrent)
     }
 
@@ -979,22 +994,15 @@ impl TorrentEngine {
         let active = persist::count_active(db).await?;
         if active < max_active && !self.power_paused() {
             self.backend.resume(&current.infohash).await?;
-            persist::update_state(db, id, TorrentState::Downloading, None).await?;
-            persist::update_queue_pos(db, id, None).await?;
+            persist::move_to(db, id, TorrentState::Downloading, None).await?;
         } else {
             // No free slot: keep it paused in the backend and park it in the queue.
             let pos = persist::next_queue_pos(db).await?;
-            persist::update_state(db, id, TorrentState::Queued, None).await?;
-            persist::update_queue_pos(db, id, Some(pos)).await?;
+            persist::move_to(db, id, TorrentState::Queued, Some(pos)).await?;
         }
         self.promote_locked(app, db, max_active).await?;
         let torrent = persist::get(db, id).await?;
-        let kind = if torrent.state == TorrentState::Queued {
-            "queued"
-        } else {
-            "state"
-        };
-        self.emit_event(app, &torrent, kind);
+        self.emit_event(app, &torrent, placed_kind(&torrent));
         Ok(torrent)
     }
 
@@ -1216,10 +1224,19 @@ impl TorrentEngine {
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             loop {
                 interval.tick().await;
-                if let Err(e) = engine.tick(&app, &db).await {
+                engine.sample_inbound();
+                engine.retire_swaps(&app, &db).await;
+                let active = match persist::list_active(&db).await {
+                    Ok(active) => active,
+                    Err(e) => {
+                        tracing::warn!(error = %e.message, "reading the active torrents failed");
+                        continue;
+                    }
+                };
+                if let Err(e) = engine.tick(&app, &db, &active).await {
                     tracing::warn!(error = %e.message, "torrent stats tick failed");
                 }
-                if let Err(e) = engine.housekeeping_tick(&app, &db).await {
+                if let Err(e) = engine.housekeeping_tick(&app, &db, &active).await {
                     tracing::warn!(error = %e.message, "disk / seeding tick failed");
                 }
             }
@@ -1240,10 +1257,7 @@ impl TorrentEngine {
         self.inbound.lock().sum(Instant::now())
     }
 
-    async fn tick(&self, app: &AppHandle, db: &Db) -> Result<(), IpcError> {
-        self.sample_inbound();
-        self.retire_swaps(app, db).await;
-        let active = persist::list_active(db).await?;
+    async fn tick(&self, app: &AppHandle, db: &Db, active: &[ActiveRef]) -> Result<(), IpcError> {
         if active.is_empty() {
             self.publish_tray(0, 0);
             return Ok(());
@@ -1252,29 +1266,24 @@ impl TorrentEngine {
         let mut finished = Vec::new();
         let mut stall_samples = Vec::new();
         let mut down_bps = 0u64;
-        for t in &active {
+        for t in active {
             let Some(stats) = self.backend.stats(&t.infohash) else {
                 continue;
             };
             down_bps = down_bps.saturating_add(stats.download_bps.max(0) as u64);
-            items.push(stats_item(t.id, t.state, &stats));
             if stats.finished && t.state == TorrentState::Downloading {
                 finished.push((t.id, stats.total_bytes));
             } else if t.state == TorrentState::Downloading {
                 stall_samples.push((t.id, stats.progress_bytes, stats.seeds));
             }
+            items.push(stats_item(t.id, t.state, stats));
         }
         self.publish_tray(active.len(), down_bps);
         if !items.is_empty() && library_events_allowed(app) {
-            let _ = app.emit("enten:torrent-stats", json!({ "items": items }));
+            let _ = app.emit("enten:torrent-stats", StatsEvent { items: &items });
         }
         if !finished.is_empty() {
-            let max_active = app
-                .state::<SettingsStore>()
-                .get()
-                .await
-                .map(|s| s.downloads.max_active.get())
-                .unwrap_or(DEFAULT_MAX_ACTIVE);
+            let max_active = max_active(app).await;
             let _gate = self.gate.lock().await;
             for (id, total) in finished {
                 let torrent = persist::get(db, id).await?;
@@ -1359,16 +1368,12 @@ impl TorrentEngine {
                 } else {
                     torrent.size_bytes.unwrap_or(0)
                 };
-                let downloads = match app {
-                    Some(app) => net::load_settings(app)
-                        .await
-                        .map(|settings| settings.downloads.clone()),
+                let settings = match app {
+                    Some(app) => net::load_settings(app).await,
                     None => None,
                 };
-                if !self
-                    .start_seeding(db, &torrent, done, downloads.as_ref())
-                    .await
-                {
+                let downloads = settings.as_ref().map(|settings| &settings.downloads);
+                if !self.start_seeding(db, &torrent, done, downloads).await {
                     persist::set_completed(db, torrent.id, done).await?;
                 }
                 persist::get(db, torrent.id).await?;
@@ -1408,8 +1413,7 @@ impl TorrentEngine {
         torrent: &Torrent,
         total: i64,
     ) -> Result<(), IpcError> {
-        persist::update_state(db, torrent.id, TorrentState::Scanning, None).await?;
-        persist::set_done_bytes(db, torrent.id, total).await?;
+        persist::set_scanning(db, torrent.id, total).await?;
         let _ = self.backend.remove(&torrent.infohash, false).await;
         if let Ok(updated) = persist::get(db, torrent.id).await {
             self.emit_event(Some(app), &updated, "state");
@@ -1417,42 +1421,28 @@ impl TorrentEngine {
         let engine = self.clone();
         let (app, db, id) = (app.clone(), db.clone(), torrent.id);
         tauri::async_runtime::spawn(async move {
-            let (mode, safety_cfg) = safety_settings(&app).await;
-            if let Err(e) = engine
-                .scan_torrent(Some(&app), &db, id, mode, &safety_cfg)
-                .await
-            {
-                tracing::warn!(error = %e.message, "safety scan failed");
-                let _ = persist::update_state(
-                    &db,
-                    id,
-                    TorrentState::Error,
-                    Some(format!("safety: {}", e.message)),
-                )
-                .await;
-            }
+            engine.scan_or_fail(&app, &db, id).await;
         });
         Ok(())
     }
 
+    /// Runs the Safety Check with the saved settings. One that could not run fails the torrent.
+    async fn scan_or_fail(&self, app: &AppHandle, db: &Db, id: i64) {
+        let (mode, safety_cfg) = safety_settings(app).await;
+        if let Err(e) = self
+            .scan_torrent(Some(app), db, id, mode, &safety_cfg)
+            .await
+        {
+            tracing::warn!(id, error = %e.message, "safety scan failed");
+            let error = Some(format!("safety: {}", e.message));
+            let _ = persist::update_state(db, id, TorrentState::Error, error).await;
+        }
+    }
+
     /// Re-runs Safety Check for rows left in `scanning` by a crash or a restart.
     async fn resume_safety_scans(&self, app: &AppHandle, db: &Db) -> Result<(), IpcError> {
-        let ids = persist::ids_in_state(db, TorrentState::Scanning).await?;
-        for id in ids {
-            let (mode, safety_cfg) = safety_settings(app).await;
-            if let Err(e) = self
-                .scan_torrent(Some(app), db, id, mode, &safety_cfg)
-                .await
-            {
-                tracing::warn!(error = %e.message, "safety scan resume failed");
-                let _ = persist::update_state(
-                    db,
-                    id,
-                    TorrentState::Error,
-                    Some(format!("safety: {}", e.message)),
-                )
-                .await;
-            }
+        for id in persist::ids_in_state(db, TorrentState::Scanning).await? {
+            self.scan_or_fail(app, db, id).await;
         }
         Ok(())
     }
@@ -1485,8 +1475,7 @@ impl TorrentEngine {
         if live && !held {
             self.pause_if_live(infohash).await?;
         }
-        persist::update_state(db, id, TorrentState::Paused, None).await?;
-        persist::update_queue_pos(db, id, None).await?;
+        persist::move_to(db, id, TorrentState::Paused, None).await?;
         let torrent = persist::get(db, id).await?;
         self.emit_event(app, &torrent, "state");
         Ok(torrent)
@@ -1513,12 +1502,7 @@ impl TorrentEngine {
         self.save_progress(db, id, infohash).await?;
         self.pause_if_live(infohash).await?;
         let pos = persist::front_queue_pos(db).await?;
-        if let Err(e) = persist::update_state(db, id, TorrentState::Queued, None).await {
-            let _ = self.backend.resume(infohash).await;
-            return Err(e);
-        }
-        if let Err(e) = persist::update_queue_pos(db, id, Some(pos)).await {
-            let _ = persist::update_state(db, id, TorrentState::Downloading, None).await;
+        if let Err(e) = persist::move_to(db, id, TorrentState::Queued, Some(pos)).await {
             let _ = self.backend.resume(infohash).await;
             return Err(e);
         }
@@ -1556,7 +1540,7 @@ impl TorrentEngine {
         app: Option<&AppHandle>,
         db: &Db,
         failed: &[i64],
-    ) -> Result<Plan, IpcError> {
+    ) -> Result<(Vec<LineRow>, Plan), IpcError> {
         let (rows, plan) = self.line_locked(db, failed).await?;
         let mut line: Vec<(Option<i64>, i64)> = rows
             .iter()
@@ -1579,7 +1563,7 @@ impl TorrentEngine {
         if let Some(id) = changed.or(plan.line.first().copied().filter(|_| moved)) {
             self.emit_event(app, &persist::get(db, id).await?, "queued");
         }
-        Ok(plan)
+        Ok((rows, plan))
     }
 
     /// Puts downloads back in line until the active count fits `max_active`: the least wanted first.
@@ -1591,10 +1575,10 @@ impl TorrentEngine {
         max_active: u32,
     ) -> Result<(), IpcError> {
         loop {
-            if persist::count_active(db).await? <= max_active {
+            let (rows, _) = self.line_locked(db, &[]).await?;
+            if downloading(&rows) <= max_active {
                 return Ok(());
             }
-            let (rows, _) = self.line_locked(db, &[]).await?;
             let Some(row) = boost::first_to_yield(&rows, self.boost.load(Ordering::Relaxed)) else {
                 return Ok(());
             };
@@ -1617,20 +1601,22 @@ impl TorrentEngine {
         let held = self.start_is_held(true).await;
         let mut skip = Vec::new();
         loop {
-            let plan = self.settle_line_locked(app, db, &skip).await?;
+            let (rows, plan) = self.settle_line_locked(app, db, &skip).await?;
             if held {
                 break;
             }
-            if persist::count_active(db).await? >= max_active {
-                let Some(id) = plan.yields else {
+            let row = |id: i64| rows.iter().find(|row| row.id == id);
+            if downloading(&rows) >= max_active {
+                let Some(running) = plan.yields.and_then(row) else {
                     break;
                 };
-                let running = persist::get(db, id).await?;
-                self.yield_slot_locked(app, db, id, &running.infohash)
+                self.yield_slot_locked(app, db, running.id, &running.infohash)
                     .await?;
                 continue;
             }
-            let Some(next) = persist::next_queued(db, &skip).await? else {
+            // `can_start` leaves out what waits for disk space and what failed to start above.
+            let mut waiting = plan.line.iter().filter_map(|id| row(*id));
+            let Some(next) = waiting.find(|row| row.can_start) else {
                 break;
             };
             if let Err(e) = self.backend.resume(&next.infohash).await {
@@ -1638,8 +1624,7 @@ impl TorrentEngine {
                 skip.push(next.id);
                 continue;
             }
-            persist::update_state(db, next.id, TorrentState::Downloading, None).await?;
-            persist::update_queue_pos(db, next.id, None).await?;
+            persist::move_to(db, next.id, TorrentState::Downloading, None).await?;
             let torrent = persist::get(db, next.id).await?;
             self.emit_event(app, &torrent, "state");
         }
@@ -1654,13 +1639,8 @@ impl TorrentEngine {
     }
 
     async fn paused_or_queued_ids(&self, db: &Db) -> Result<Vec<i64>, IpcError> {
-        let mut ids: Vec<i64> = self
-            .list(db, None)
-            .await?
-            .into_iter()
-            .filter(|torrent| matches!(torrent.state, TorrentState::Paused | TorrentState::Queued))
-            .map(|torrent| torrent.id)
-            .collect();
+        let mut ids = persist::ids_in_state(db, TorrentState::Paused).await?;
+        ids.extend(persist::ids_in_state(db, TorrentState::Queued).await?);
         ids.sort_unstable();
         Ok(ids)
     }
@@ -1679,42 +1659,44 @@ impl TorrentEngine {
         {
             let _ = app.emit(
                 "enten:torrent-event",
-                json!({ "id": torrent.id, "kind": kind, "torrent": torrent }),
+                TorrentEvent {
+                    id: torrent.id,
+                    kind,
+                    torrent,
+                },
             );
         }
     }
 
     #[cfg(test)]
     fn with_mock(mock: mock::MockBackend, app_data: PathBuf) -> Self {
-        Self {
-            blocklists: Arc::new(blocklist::BlocklistStore::new(&app_data)),
-            backend: Backend::Mock(mock),
+        let blocklists = Arc::new(blocklist::BlocklistStore::new(&app_data));
+        Self::with_backend(
+            Backend::Mock(mock),
             app_data,
-            gate: Arc::new(Mutex::new(())),
-            intake: Arc::new(intake::Intake::new()),
-            hints: ReleaseHints::new(),
-            guard: Arc::new(Mutex::new(guard::VpnGuard::default())),
-            power: Arc::new(parking_lot::Mutex::new(power::PowerRuntime::default())),
-            disk_alert: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            tray_active: Arc::new(AtomicUsize::new(0)),
-            tray_down_bps: Arc::new(AtomicU64::new(0)),
-            paused_all: Arc::new(Mutex::new(HashSet::new())),
-            session_paused_all: Arc::new(AtomicBool::new(false)),
-            stalled: Arc::new(Mutex::new(stalled::StalledBook::default())),
-            seed_base: Arc::new(parking_lot::Mutex::new(HashMap::new())),
-            boost: Arc::new(AtomicBool::new(true)),
-            queue_order: Arc::default(),
-            inbound: Arc::new(parking_lot::Mutex::new(InboundWindow::default())),
-        }
+            ReleaseHints::new(),
+            blocklists,
+            true,
+            QueueOrders::default(),
+        )
     }
 }
 
+/// What a saved torrent can be added from again. A `.torrent` add has no magnet: it (and a qB import) keeps a
+/// copy under `torrents/<infohash>.torrent`.
 fn readd_source(app_data: &Path, infohash: &str, magnet: Option<String>) -> Option<AddSource> {
     if let Some(magnet) = magnet.filter(|value| !value.is_empty()) {
         return Some(AddSource::Magnet(magnet));
     }
     let copy = qb::torrent_copy_path(app_data, infohash);
     copy.is_file().then_some(AddSource::TorrentFile(copy))
+}
+
+/// Download slots in use.
+fn downloading(rows: &[LineRow]) -> u32 {
+    rows.iter()
+        .filter(|row| row.state == TorrentState::Downloading)
+        .count() as u32
 }
 
 fn download_files_dir(app_data: &Path, infohash: &str) -> Option<PathBuf> {
@@ -1738,14 +1720,19 @@ fn default_safety() -> (Mode, Safety) {
 }
 
 async fn safety_settings(app: &AppHandle) -> (Mode, Safety) {
-    match app.try_state::<SettingsStore>() {
-        Some(store) => store
-            .get()
-            .await
-            .ok()
-            .map_or_else(default_safety, |s| (s.mode, s.safety.clone())),
+    match net::load_settings(app).await {
+        Some(settings) => (settings.mode, settings.safety.clone()),
         None => default_safety(),
     }
+}
+
+/// `downloads.maxActive`, for code no command handed it to.
+async fn max_active(app: &AppHandle) -> u32 {
+    net::load_settings(app)
+        .await
+        .map_or(DEFAULT_MAX_ACTIVE, |settings| {
+            settings.downloads.max_active.get()
+        })
 }
 
 async fn reuse_existing(
@@ -1760,37 +1747,18 @@ async fn reuse_existing(
     if engine.backend.contains(&existing.infohash) || !state_needs_backend(existing.state) {
         return Ok(existing);
     }
-    let paused = !matches!(
-        existing.state,
-        TorrentState::Downloading | TorrentState::Seeding
-    ) || engine.start_is_held(block_start).await;
-    let indexes: Vec<usize> = existing
-        .files
-        .iter()
-        .filter(|file| file.selected)
-        .map(|file| file.index as usize)
-        .collect();
-    let output = PathBuf::from(&existing.save_path);
-    let meta = TorrentMetadata {
-        infohash: existing.infohash.clone(),
-        name: existing.name.clone(),
-        total_bytes: existing.size_bytes.unwrap_or(0),
-        files: existing.files.clone(),
-    };
     engine
-        .backend
-        .add(source, &meta, &output, Some(indexes), paused)
-        .await?;
-    engine
-        .settle_added(
-            app,
-            db,
-            max_active,
-            existing.id,
-            &existing.infohash,
-            block_start,
-        )
+        .rejoin(app, db, max_active, source, &existing, block_start)
         .await
+}
+
+/// The kind of `enten:torrent-event` for a torrent that was just given its place.
+fn placed_kind(torrent: &Torrent) -> &'static str {
+    if torrent.state == TorrentState::Queued {
+        "queued"
+    } else {
+        "state"
+    }
 }
 
 fn state_needs_backend(state: TorrentState) -> bool {
@@ -1835,7 +1803,21 @@ fn apply_selection(
     Some(chosen)
 }
 
-fn stats_item(id: i64, state: TorrentState, stats: &BackendStats) -> TorrentStats {
+/// `enten:torrent-stats`.
+#[derive(Clone, Serialize)]
+struct StatsEvent<'a> {
+    items: &'a [TorrentStats],
+}
+
+/// `enten:torrent-event`.
+#[derive(Clone, Serialize)]
+struct TorrentEvent<'a> {
+    id: i64,
+    kind: &'a str,
+    torrent: &'a Torrent,
+}
+
+fn stats_item(id: i64, state: TorrentState, stats: BackendStats) -> TorrentStats {
     let done_fraction = if stats.total_bytes > 0 {
         (stats.progress_bytes as f64 / stats.total_bytes as f64).clamp(0.0, 1.0)
     } else {
@@ -1859,7 +1841,7 @@ fn stats_item(id: i64, state: TorrentState, stats: &BackendStats) -> TorrentStat
         peers: stats.peers,
         seeds: stats.seeds,
         eta_secs,
-        file_progress: stats.file_progress.clone(),
+        file_progress: stats.file_progress,
     }
 }
 

@@ -24,10 +24,11 @@ type PowerKey = (
     Option<u64>,
     bool,
 );
-use super::types::{AddSource, SeedGoal, Torrent, TorrentMetadata, TorrentState};
+use super::persist::ActiveRef;
+use super::types::{SeedGoal, Torrent, TorrentState};
 use super::{
     DiskStatus, GuardStatus, NetInterface, PowerStatus, ProxyTestResult, TorrentEngine, disk,
-    guard, persist, power, proxy,
+    guard, persist, power, proxy, readd_source,
 };
 use crate::db::Db;
 use crate::error::IpcError;
@@ -261,11 +262,7 @@ impl TorrentEngine {
     /// resumes the ones the guard paused (release). Also called right after settings change.
     pub async fn guard_step(&self, app: Option<&AppHandle>, db: &Db, settings: &Settings) {
         let downloads = &settings.downloads;
-        let iface_up = downloads
-            .bind_interface
-            .as_deref()
-            .filter(|name| !name.is_empty())
-            .is_none_or(guard::interface_up);
+        let iface_up = downloads.bound_interface().is_none_or(guard::interface_up);
         let (flip, status) = {
             let mut guard = self.guard.lock().await;
             (guard.observe(downloads, iface_up), guard.status(downloads))
@@ -517,12 +514,17 @@ impl TorrentEngine {
     }
 
     /// Runs on the 1 Hz stats tick: disk-reserve waiting queue, then seeding limits.
-    pub(super) async fn housekeeping_tick(&self, app: &AppHandle, db: &Db) -> Result<(), IpcError> {
+    pub(super) async fn housekeeping_tick(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        active: &[ActiveRef],
+    ) -> Result<(), IpcError> {
         let Some(settings) = load_settings(app).await else {
             return Ok(());
         };
         self.disk_tick(app, db, &settings).await?;
-        self.seeding_tick(app, db, &settings).await;
+        self.seeding_tick(app, db, &settings, active).await;
         Ok(())
     }
 
@@ -539,10 +541,11 @@ impl TorrentEngine {
     ) -> Result<(), IpcError> {
         let storage = &settings.storage;
         let free = disk::free_space(&self.app_data)?;
+        let reserve = disk::reserve_bytes(storage);
         let mut waiting = Vec::new();
         let mut released = false;
         for (id, remaining) in persist::waiting_space(db).await? {
-            if disk::check_space(&self.app_data, remaining, storage).is_ok() {
+            if disk::disk_ok(free, remaining.max(0) as u64, reserve) {
                 persist::update_state(db, id, TorrentState::Queued, None).await?;
                 released = true;
             } else {
@@ -610,33 +613,13 @@ impl TorrentEngine {
         } else {
             return false;
         };
-        let source = match persist::magnet(db, torrent.id).await {
-            Ok(Some(magnet)) if !magnet.is_empty() => AddSource::Magnet(magnet),
-            _ => {
-                let copy = super::qb::torrent_copy_path(&self.app_data, &torrent.infohash);
-                if !copy.is_file() {
-                    return false;
-                }
-                AddSource::TorrentFile(copy)
-            }
-        };
-        let selected: Vec<usize> = torrent
-            .files
-            .iter()
-            .filter(|f| f.selected)
-            .map(|f| f.index as usize)
-            .collect();
-        let only_files = (!torrent.files.is_empty() && selected.len() != torrent.files.len())
-            .then_some(selected);
-        let meta = TorrentMetadata {
-            infohash: torrent.infohash.clone(),
-            name: torrent.name.clone(),
-            total_bytes: torrent.size_bytes.unwrap_or(0),
-            files: torrent.files.clone(),
+        let magnet = persist::magnet(db, torrent.id).await.unwrap_or_default();
+        let Some(source) = readd_source(&self.app_data, &torrent.infohash, magnet) else {
+            return false;
         };
         let added = tokio::time::timeout(
             RESEED_TIMEOUT,
-            self.backend.add(&source, &meta, &output, only_files, false),
+            self.add_saved(&source, torrent, &output, false),
         )
         .await;
         let seeding = match added {
@@ -669,11 +652,14 @@ impl TorrentEngine {
     /// A limit of 0 means "no limit" for that rule. Private torrents skip the limits when
     /// `seedPrivate` is on (read live from the info dict). A torrent with a goal of its own (F82)
     /// follows that one instead, private or not.
-    async fn seeding_tick(&self, app: &AppHandle, db: &Db, settings: &Settings) {
+    async fn seeding_tick(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        settings: &Settings,
+        active: &[ActiveRef],
+    ) {
         let downloads = &settings.downloads;
-        let Ok(active) = persist::list_active(db).await else {
-            return;
-        };
         let max_active = downloads.max_active.get();
         for row in active
             .iter()
@@ -700,13 +686,9 @@ impl TorrentEngine {
                 && uploaded as f64 / stats.total_bytes as f64 >= goal.ratio;
             let hours_met = !ratio_met
                 && goal.hours > 0.0
-                && persist::get(db, row.id)
-                    .await
-                    .ok()
-                    .and_then(|torrent| torrent.completed_at)
-                    .is_some_and(|at| {
-                        (crate::clock::now_ms() - at) as f64 / MS_PER_HOUR >= goal.hours
-                    });
+                && row.completed_at.is_some_and(|at| {
+                    (crate::clock::now_ms() - at) as f64 / MS_PER_HOUR >= goal.hours
+                });
             if !ratio_met && !hours_met {
                 continue;
             }

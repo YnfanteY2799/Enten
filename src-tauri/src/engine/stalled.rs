@@ -23,8 +23,6 @@ use crate::sources::{SearchFilters, SearchHit, SearchUse, SourceEngine};
 /// Upgrade: rank with the F25 preference table, then inspect.
 const INSPECT_CAP: usize = 3;
 
-const DEFAULT_MAX_ACTIVE: u32 = 3;
-
 /// Wire shape of `stalled_list` / `enten:stalled`. `seeders` is the stalled torrent, always 0.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -177,7 +175,7 @@ impl TorrentEngine {
         if pending.is_empty() {
             return;
         }
-        let max_active = max_active(app).await;
+        let max_active = super::max_active(app).await;
         for (repl, stalled) in pending {
             let state = match persist::get(db, repl).await {
                 Ok(torrent) => torrent.state,
@@ -271,7 +269,7 @@ impl TorrentEngine {
             track.swapping = true;
             magnet
         };
-        let max_active = max_active(app).await;
+        let max_active = super::max_active(app).await;
         if let Err(e) = self.pause(Some(app), db, max_active, id).await {
             self.clear_swapping(id).await;
             return Err(e);
@@ -378,16 +376,13 @@ impl TorrentEngine {
                 return Lookup::Offer(None);
             }
         };
-        let mode_label = match persist::torrent_mode(db, id).await {
+        let mode = match persist::torrent_mode(db, id).await {
             Ok(mode) => mode,
             Err(e) if e.code == "not_found" => return Lookup::Gone,
             Err(e) => {
                 tracing::warn!(error = %e.message, id, "stalled mode lookup failed");
                 return Lookup::Offer(None);
             }
-        };
-        let Some(mode) = parse_mode(&mode_label) else {
-            return Lookup::Offer(None);
         };
         let parsed = parse::parse(&torrent.name, mode);
         let Some(query) = stall_query(&parsed) else {
@@ -478,25 +473,6 @@ async fn safety_policy(app: &AppHandle) -> (SafetyLevel, bool) {
         .await
         .map(|settings| (settings.safety.level, settings.hide18()))
         .unwrap_or((SafetyLevel::Balanced, true))
-}
-
-async fn max_active(app: &AppHandle) -> u32 {
-    let Some(store) = app.try_state::<SettingsStore>() else {
-        return DEFAULT_MAX_ACTIVE;
-    };
-    store
-        .get()
-        .await
-        .map(|settings| settings.downloads.max_active.get())
-        .unwrap_or(DEFAULT_MAX_ACTIVE)
-}
-
-fn parse_mode(mode: &str) -> Option<Mode> {
-    match mode {
-        "anime" => Some(Mode::Anime),
-        "manga" => Some(Mode::Manga),
-        _ => None,
-    }
 }
 
 /// Search string for a single episode or chapter. A batch, a range, or a title we cannot parse does not search.

@@ -18,7 +18,8 @@ use crate::settings::{Mode, Safety, SafetyLevel};
 
 pub use self::hints::ReleaseHints;
 pub use self::persist::{
-    SafetyEvent, SafetyEventDraft, list_events, record_event, record_events, save_file_decisions,
+    SafetyEvent, SafetyEventDraft, list_events, record_decisions, record_events,
+    save_file_decisions,
 };
 pub use self::policy::{
     FileReport, MAX_1080P_EPISODE_BYTES, MAX_SINGLE_CHAPTER_BYTES, MIN_1080P_EPISODE_BYTES,
