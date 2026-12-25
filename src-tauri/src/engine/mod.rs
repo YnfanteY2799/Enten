@@ -608,7 +608,7 @@ impl TorrentEngine {
                 (
                     settings.mode,
                     settings.safety.level,
-                    settings.storage,
+                    settings.storage.clone(),
                     settings.downloads.guard_block_start,
                 )
             }
@@ -1362,7 +1362,7 @@ impl TorrentEngine {
                 let downloads = match app {
                     Some(app) => net::load_settings(app)
                         .await
-                        .map(|settings| settings.downloads),
+                        .map(|settings| settings.downloads.clone()),
                     None => None,
                 };
                 if !self
@@ -1743,7 +1743,7 @@ async fn safety_settings(app: &AppHandle) -> (Mode, Safety) {
             .get()
             .await
             .ok()
-            .map_or_else(default_safety, |s| (s.mode, s.safety)),
+            .map_or_else(default_safety, |s| (s.mode, s.safety.clone())),
         None => default_safety(),
     }
 }
@@ -2336,7 +2336,7 @@ mod tests {
                 manga: "m".into(),
             },
         );
-        let mut settings = store.get().await.unwrap();
+        let mut settings = Arc::unwrap_or_clone(store.get().await.unwrap());
         settings.downloads = kill_switch_on("no-such-adapter");
         engine.guard_step(None, &db, &settings).await;
         assert_eq!(mock.is_paused(&rows[0].infohash), Some(true));

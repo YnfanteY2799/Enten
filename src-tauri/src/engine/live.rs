@@ -98,10 +98,7 @@ struct ListenCfg {
 
 impl ListenCfg {
     fn new(downloads: &Downloads, proxy_url: Option<String>, blocklist: Option<&Path>) -> Self {
-        let bind = downloads
-            .bind_interface
-            .clone()
-            .filter(|name| !name.is_empty());
+        let bind = downloads.bound_interface().map(str::to_owned);
         Self {
             port: downloads.port.unwrap_or(0),
             upnp: downloads.upnp,

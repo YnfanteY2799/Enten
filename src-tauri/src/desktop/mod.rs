@@ -257,18 +257,18 @@ pub async fn desktop_status(
     settings: State<'_, SettingsStore>,
     desktop: State<'_, DesktopService>,
 ) -> Result<DesktopStatus, IpcError> {
-    Ok(status_of(&app, &desktop, settings.get().await?.desktop))
+    Ok(status_of(&app, &desktop, &settings.get().await?.desktop))
 }
 
 /// What is saved, next to what the system really does.
-fn status_of(app: &AppHandle, service: &DesktopService, saved: Desktop) -> DesktopStatus {
+fn status_of(app: &AppHandle, service: &DesktopService, saved: &Desktop) -> DesktopStatus {
     DesktopStatus {
         tray: saved.tray && service.tray_available(),
         tray_available: service.tray_available(),
         autostart: autostart_enabled(app),
         shortcuts: ShortcutStatus {
-            show: saved.shortcuts.show,
-            pause_all: saved.shortcuts.pause_all,
+            show: saved.shortcuts.show.clone(),
+            pause_all: saved.shortcuts.pause_all.clone(),
             registered: service
                 .shortcuts_registered
                 .lock()

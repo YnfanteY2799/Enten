@@ -48,7 +48,7 @@ pub async fn desktop_set_autostart(
         }))
         .await?;
 
-    Ok(status_of(&app, &desktop, loaded.desktop))
+    Ok(status_of(&app, &desktop, &loaded.desktop))
 }
 
 /// Align OS login item with saved settings on launch (D-51 migrate path).

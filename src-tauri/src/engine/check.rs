@@ -119,11 +119,7 @@ fn internet_step(ifaces: &[NetInterface]) -> Planned {
 }
 
 fn connection_step(downloads: &Downloads, ifaces: &[NetInterface]) -> Planned {
-    let bound = downloads
-        .bind_interface
-        .as_deref()
-        .filter(|name| !name.is_empty());
-    if let Some(name) = bound {
+    if let Some(name) = downloads.bound_interface() {
         let known = ifaces.iter().find(|iface| iface.name == name);
         let up = known.is_some_and(|iface| iface.up);
         let label = known

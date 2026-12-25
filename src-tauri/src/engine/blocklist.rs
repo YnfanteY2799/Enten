@@ -3,6 +3,7 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
+use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -115,9 +116,9 @@ impl BlocklistStore {
         &self,
         store: &SettingsStore,
         change: impl FnOnce(&mut Vec<BlocklistEntry>) -> Result<(), IpcError>,
-    ) -> Result<(MutexGuard<'_, ()>, Settings), IpcError> {
+    ) -> Result<(MutexGuard<'_, ()>, Arc<Settings>), IpcError> {
         let guard = self.lock_edits().await;
-        let mut lists = store.get().await?.network.blocklists.lists;
+        let mut lists = store.get().await?.network.blocklists.lists.clone();
         change(&mut lists)?;
         let settings = store
             .set(json!({ "network": { "blocklists": { "lists": lists } } }))

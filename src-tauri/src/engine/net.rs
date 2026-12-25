@@ -4,6 +4,7 @@
 
 use std::collections::HashSet;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -67,7 +68,7 @@ pub(super) async fn session_inputs(
     Ok((proxy_url, merged))
 }
 
-pub(super) async fn load_settings(app: &AppHandle) -> Option<Settings> {
+pub(super) async fn load_settings(app: &AppHandle) -> Option<Arc<Settings>> {
     let store = app.try_state::<SettingsStore>()?;
     store.get().await.ok()
 }

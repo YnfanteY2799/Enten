@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::Value;
@@ -30,7 +31,7 @@ use crate::sources::{
 };
 
 #[tauri::command]
-pub async fn settings_get(store: State<'_, SettingsStore>) -> Result<Settings, IpcError> {
+pub async fn settings_get(store: State<'_, SettingsStore>) -> Result<Arc<Settings>, IpcError> {
     store.get().await
 }
 
@@ -42,7 +43,7 @@ pub async fn settings_set(
     db: State<'_, Db>,
     lock: State<'_, LockService>,
     patch: Value,
-) -> Result<Settings, IpcError> {
+) -> Result<Arc<Settings>, IpcError> {
     lock.require_unlocked()?;
     let touches_intake = patch.get("intake").is_some();
     let touches_downloads = patch.get("downloads").is_some();
@@ -143,7 +144,7 @@ async fn edit_blocklists(
     engine: &TorrentEngine,
     db: &Db,
     change: impl FnOnce(&mut Vec<BlocklistEntry>) -> Result<(), IpcError>,
-) -> Result<Settings, IpcError> {
+) -> Result<Arc<Settings>, IpcError> {
     let (_guard, settings) = engine.blocklists().edit(store, change).await?;
     engine.reload_blocklists(db, &settings).await?;
     Ok(settings)
@@ -283,7 +284,7 @@ pub async fn blocklist_stats(
 
 #[tauri::command]
 pub async fn proxy_test(store: State<'_, SettingsStore>) -> Result<ProxyTestResult, IpcError> {
-    Ok(TorrentEngine::proxy_test(&store.get().await?).await)
+    Ok(TorrentEngine::proxy_test(&*store.get().await?).await)
 }
 
 /// The proxy password lives in the keychain, never in `settings.json`.
@@ -310,7 +311,7 @@ pub async fn proxy_set_password(
 
 #[tauri::command]
 pub async fn power_status(store: State<'_, SettingsStore>) -> Result<PowerStatus, IpcError> {
-    Ok(TorrentEngine::power_status(&store.get().await?))
+    Ok(TorrentEngine::power_status(&*store.get().await?))
 }
 
 #[tauri::command]
@@ -576,16 +577,10 @@ pub async fn sources_test(
     if let Some(id) = source_id {
         return engine.test_source(&db, &id).await;
     }
-    let url = url.ok_or_else(|| IpcError {
-        code: "invalid_args".into(),
-        message: "sources_test needs sourceId or url+type".into(),
-        details: None,
-    })?;
-    let type_ = r#type.ok_or_else(|| IpcError {
-        code: "invalid_args".into(),
-        message: "sources_test needs type for a feed URL".into(),
-        details: None,
-    })?;
+    let url = url
+        .ok_or_else(|| IpcError::new("invalid_args", "sources_test needs sourceId or url+type"))?;
+    let type_ = r#type
+        .ok_or_else(|| IpcError::new("invalid_args", "sources_test needs type for a feed URL"))?;
     engine.test_url(&url, &type_, api_key).await
 }
 
@@ -1020,7 +1015,7 @@ pub async fn torrent_add(
     file_indexes: Option<Vec<usize>>,
 ) -> Result<Torrent, IpcError> {
     lock.require_unlocked()?;
-    let max_active = settings.get().await?.downloads.max_active.get();
+    let max_active = max_active(&settings).await?;
     let torrent_path =
         fetched_torrent_path(&app, &sources, magnet.as_ref(), torrent_path, torrent_url).await?;
     engine
@@ -1056,7 +1051,7 @@ pub async fn torrent_pause(
     id: i64,
 ) -> Result<Torrent, IpcError> {
     lock.require_unlocked()?;
-    let max_active = settings.get().await?.downloads.max_active.get();
+    let max_active = max_active(&settings).await?;
     engine.pause(Some(&app), &db, max_active, id).await
 }
 
@@ -1070,7 +1065,7 @@ pub async fn torrent_resume(
     id: i64,
 ) -> Result<Torrent, IpcError> {
     lock.require_unlocked()?;
-    let max_active = settings.get().await?.downloads.max_active.get();
+    let max_active = max_active(&settings).await?;
     engine.resume(Some(&app), &db, max_active, id).await
 }
 
@@ -1085,7 +1080,7 @@ pub async fn torrent_remove(
     delete_files: bool,
 ) -> Result<OkTrue, IpcError> {
     lock.require_unlocked()?;
-    let max_active = settings.get().await?.downloads.max_active.get();
+    let max_active = max_active(&settings).await?;
     engine
         .remove(Some(&app), &db, max_active, id, delete_files)
         .await?;
@@ -1114,7 +1109,7 @@ async fn keep_hand_order(
     store: &SettingsStore,
     engine: &TorrentEngine,
     modes: &[Mode],
-) -> Result<Settings, IpcError> {
+) -> Result<Arc<Settings>, IpcError> {
     let current = store.get().await?;
     let sorted: serde_json::Map<String, Value> = modes
         .iter()
@@ -1142,7 +1137,7 @@ pub async fn torrent_start_now(
     id: i64,
 ) -> Result<Torrent, IpcError> {
     lock.require_unlocked()?;
-    let max_active = settings.get().await?.downloads.max_active.get();
+    let max_active = max_active(&settings).await?;
     engine.start_now(Some(&app), &db, max_active, id).await
 }
 
@@ -1157,7 +1152,7 @@ pub async fn torrent_set_options(
     options: TransferOptions,
 ) -> Result<Torrent, IpcError> {
     lock.require_unlocked()?;
-    let max_active = settings.get().await?.downloads.max_active.get();
+    let max_active = max_active(&settings).await?;
     engine
         .set_options(Some(&app), &db, max_active, id, options)
         .await
@@ -1203,7 +1198,7 @@ pub async fn downloads_resume_all(
     lock: State<'_, LockService>,
 ) -> Result<PauseAllStatus, IpcError> {
     lock.require_unlocked()?;
-    let max_active = settings.get().await?.downloads.max_active.get();
+    let max_active = max_active(&settings).await?;
     engine.resume_all(Some(&app), &db, max_active).await?;
     Ok(PauseAllStatus {
         paused: engine.pause_all_status(),
@@ -1220,7 +1215,7 @@ pub async fn direct_inspect(
     url: String,
 ) -> Result<TorrentMetadata, IpcError> {
     lock.require_unlocked()?;
-    direct.inspect(&settings.get().await?, mode, &url).await
+    direct.inspect(&*settings.get().await?, mode, &url).await
 }
 
 #[tauri::command]
@@ -1235,7 +1230,7 @@ pub async fn direct_add(
 ) -> Result<DirectTransfer, IpcError> {
     lock.require_unlocked()?;
     direct
-        .add(Some(&app), &db, &settings.get().await?, mode, &url)
+        .add(Some(&app), &db, &*settings.get().await?, mode, &url)
         .await
 }
 
@@ -1261,7 +1256,7 @@ pub async fn direct_pause(
 ) -> Result<DirectTransfer, IpcError> {
     lock.require_unlocked()?;
     direct
-        .pause(Some(&app), &db, &settings.get().await?, id)
+        .pause(Some(&app), &db, &*settings.get().await?, id)
         .await
 }
 
@@ -1276,7 +1271,7 @@ pub async fn direct_resume(
 ) -> Result<DirectTransfer, IpcError> {
     lock.require_unlocked()?;
     direct
-        .resume(Some(&app), &db, &settings.get().await?, id)
+        .resume(Some(&app), &db, &*settings.get().await?, id)
         .await
 }
 
@@ -1308,7 +1303,7 @@ pub async fn direct_remove(
 ) -> Result<OkTrue, IpcError> {
     lock.require_unlocked()?;
     direct
-        .remove(Some(&app), &db, &settings.get().await?, id, delete_file)
+        .remove(Some(&app), &db, &*settings.get().await?, id, delete_file)
         .await?;
     Ok(OkTrue { ok: true })
 }
@@ -1444,7 +1439,7 @@ pub async fn intake_confirm(
     id: i64,
 ) -> Result<Torrent, IpcError> {
     lock.require_unlocked()?;
-    let max_active = settings.get().await?.downloads.max_active.get();
+    let max_active = max_active(&settings).await?;
     engine.intake_confirm(Some(&app), &db, max_active, id).await
 }
 
@@ -1537,10 +1532,13 @@ pub struct OkTrue {
     pub ok: bool,
 }
 
+/// `downloads.maxActive`, which every change to the queue needs.
+async fn max_active(settings: &SettingsStore) -> Result<u32, IpcError> {
+    Ok(settings.get().await?.downloads.max_active.get())
+}
+
 fn app_data(app: &AppHandle) -> Result<PathBuf, IpcError> {
-    app.path().app_data_dir().map_err(|e| IpcError {
-        code: "backup_io".into(),
-        message: e.to_string(),
-        details: None,
-    })
+    app.path()
+        .app_data_dir()
+        .map_err(|e| IpcError::new("backup_io", e.to_string()))
 }

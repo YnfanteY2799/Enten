@@ -1,6 +1,7 @@
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::process;
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -112,6 +113,15 @@ impl Mode {
         match self {
             Self::Anime => "anime",
             Self::Manga => "manga",
+        }
+    }
+
+    /// The other way round. Anything but `manga` is anime: the tables allow no third value.
+    pub fn from_label(label: &str) -> Self {
+        if label == "manga" {
+            Self::Manga
+        } else {
+            Self::Anime
         }
     }
 }
@@ -264,6 +274,20 @@ pub struct Downloads {
     /// Which link Search's Get starts from when a release has both. Only the UI reads it.
     #[serde(default)]
     pub get_from: GetFrom,
+}
+
+impl Downloads {
+    /// The adapter transfers are bound to. An empty name in the settings means none.
+    pub fn bound_interface(&self) -> Option<&str> {
+        self.bind_interface
+            .as_deref()
+            .filter(|name| !name.is_empty())
+    }
+
+    /// The VPN guard needs its switch and an adapter to watch.
+    pub fn guard_enabled(&self) -> bool {
+        self.kill_switch && self.bound_interface().is_some()
+    }
 }
 
 /// Search's Get: a `.torrent` file carries its trackers and file list, so it starts at once;
@@ -855,7 +879,7 @@ pub enum UpdateChannel {
 pub struct SettingsStore {
     path: PathBuf,
     folders: Folders,
-    cache: Mutex<Option<Settings>>,
+    cache: parking_lot::Mutex<Option<Arc<Settings>>>,
     file_gate: Mutex<()>,
 }
 
@@ -865,39 +889,45 @@ impl SettingsStore {
         Self {
             path,
             folders,
-            cache: Mutex::new(None),
+            cache: parking_lot::Mutex::new(None),
             file_gate: Mutex::new(()),
         }
     }
 
     /// Returns the saved settings. On first run this writes the defaults, so `settings.json` exists.
-    pub async fn get(&self) -> Result<Settings, IpcError> {
-        if let Some(settings) = self.cache.lock().await.as_ref() {
-            return Ok(settings.clone());
+    ///
+    /// Loops ask several times a second, so every caller shares the cached copy.
+    pub async fn get(&self) -> Result<Arc<Settings>, IpcError> {
+        if let Some(settings) = self.cached() {
+            return Ok(settings);
         }
         let _gate = self.file_gate.lock().await;
         self.load_into_cache().await
     }
 
+    fn cached(&self) -> Option<Arc<Settings>> {
+        self.cache.lock().clone()
+    }
+
     /// Applies `patch` as an RFC 7386 merge patch, validates the result, writes it and returns it.
-    pub async fn set(&self, patch: Value) -> Result<Settings, IpcError> {
+    pub async fn set(&self, patch: Value) -> Result<Arc<Settings>, IpcError> {
         let _gate = self.file_gate.lock().await;
         let current = self.load_into_cache().await?;
-        let mut value = serde_json::to_value(&current).map_err(|e| invalid(e.to_string()))?;
+        let mut value = serde_json::to_value(&*current).map_err(|e| invalid(e.to_string()))?;
         merge(&mut value, patch);
-        let settings = parse(value)?;
+        let settings = Arc::new(parse(value)?);
         write_atomic(&self.path, &settings).await?;
-        *self.cache.lock().await = Some(settings.clone());
+        *self.cache.lock() = Some(Arc::clone(&settings));
         Ok(settings)
     }
 
     /// Caller must hold `file_gate` when the cache might be empty (cold load writes the file).
-    async fn load_into_cache(&self) -> Result<Settings, IpcError> {
-        if let Some(settings) = self.cache.lock().await.as_ref() {
-            return Ok(settings.clone());
+    async fn load_into_cache(&self) -> Result<Arc<Settings>, IpcError> {
+        if let Some(settings) = self.cached() {
+            return Ok(settings);
         }
-        let loaded = self.load().await?;
-        *self.cache.lock().await = Some(loaded.clone());
+        let loaded = Arc::new(self.load().await?);
+        *self.cache.lock() = Some(Arc::clone(&loaded));
         Ok(loaded)
     }
 
@@ -1087,19 +1117,11 @@ async fn write_atomic(path: &Path, settings: &Settings) -> Result<(), IpcError> 
 }
 
 fn invalid(message: impl Into<String>) -> IpcError {
-    IpcError {
-        code: "settings_invalid".into(),
-        message: message.into(),
-        details: None,
-    }
+    IpcError::new("settings_invalid", message)
 }
 
 fn io(e: std::io::Error) -> IpcError {
-    IpcError {
-        code: "settings_io".into(),
-        message: e.to_string(),
-        details: None,
-    }
+    IpcError::new("settings_io", e.to_string())
 }
 
 #[cfg(test)]

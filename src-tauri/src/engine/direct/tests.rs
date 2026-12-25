@@ -124,7 +124,7 @@ impl Rig {
             manga: String::new(),
         };
         let store = SettingsStore::new(dir.path().join("settings.json"), folders);
-        let mut settings = store.get().await.unwrap();
+        let mut settings = std::sync::Arc::unwrap_or_clone(store.get().await.unwrap());
         // The default reserve fails on a nearly full disk.
         settings.storage.reserve_gb = 5;
         let torrents = TorrentEngine::with_mock(MockBackend::default(), dir.path().to_path_buf());

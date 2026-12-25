@@ -33,27 +33,21 @@ pub struct GuardStatus {
 #[derive(Debug, Default)]
 pub struct VpnGuard {
     holding: bool,
+    /// When the hold began, 0 while there is none.
     since_ms: i64,
     /// Torrent ids the guard paused (backend only; DB state left alone).
     held_ids: HashSet<i64>,
-    last_iface: Option<String>,
     last_up: bool,
 }
 
 impl VpnGuard {
     pub fn status(&self, downloads: &Downloads) -> GuardStatus {
-        let iface = downloads
-            .bind_interface
-            .as_ref()
-            .filter(|name| !name.is_empty())
-            .cloned();
-        let enabled = downloads.kill_switch && iface.is_some();
         GuardStatus {
-            enabled,
-            iface: iface.clone(),
+            enabled: downloads.guard_enabled(),
+            iface: downloads.bound_interface().map(str::to_owned),
             up: self.last_up,
             holding: self.holding,
-            since: if self.holding { self.since_ms } else { 0 },
+            since: self.since_ms,
         }
     }
 
@@ -84,74 +78,39 @@ impl VpnGuard {
     /// Recomputes hold from settings + whether the bound interface is up.
     /// Returns `Some(holding)` when the hold flag flipped.
     pub fn observe(&mut self, downloads: &Downloads, iface_up: bool) -> Option<bool> {
-        let iface = downloads
-            .bind_interface
-            .as_ref()
-            .filter(|name| !name.is_empty())
-            .cloned();
-        self.last_iface = iface.clone();
         self.last_up = iface_up;
-
-        let enabled = downloads.kill_switch && iface.is_some();
-        let should_hold = if !enabled {
-            false
-        } else if !iface_up {
-            // Missing or down: hold. `guardBlockStart` covers launch; runtime drops always hold.
-            true
-        } else {
-            false
-        };
-
+        // Missing or down: hold. `guardBlockStart` covers launch; runtime drops always hold.
+        let should_hold = downloads.guard_enabled() && !iface_up;
         if should_hold == self.holding {
             return None;
         }
         self.holding = should_hold;
-        if should_hold {
-            self.since_ms = now_ms();
-        } else {
-            self.since_ms = 0;
-        }
+        self.since_ms = if should_hold { now_ms() } else { 0 };
         Some(should_hold)
     }
 }
 
 /// Lists adapters for the bind picker. `vpnLikely` is a name heuristic only.
 pub fn list_interfaces() -> Vec<NetInterface> {
-    match if_addrs::get_if_addrs() {
-        Ok(addrs) => {
-            let mut out: Vec<NetInterface> = Vec::new();
-            for iface in addrs {
-                if iface.is_loopback() {
-                    continue;
-                }
-                let name = iface.name.clone();
-                if out.iter().any(|row| row.name == name) {
-                    continue;
-                }
-                let vpn_likely = vpn_likely(&name);
-                out.push(NetInterface {
-                    label: name.clone(),
-                    name,
-                    up: true,
-                    vpn_likely,
-                });
-            }
-            out.sort_by(|a, b| {
-                a.name
-                    .to_ascii_lowercase()
-                    .cmp(&b.name.to_ascii_lowercase())
-            });
-            out
+    let mut out: Vec<NetInterface> = Vec::new();
+    // One row per address: an adapter with two is listed once.
+    for iface in if_addrs::get_if_addrs().unwrap_or_default() {
+        if iface.is_loopback() || out.iter().any(|row| row.name == iface.name) {
+            continue;
         }
-        Err(_) => Vec::new(),
+        out.push(NetInterface {
+            label: iface.name.clone(),
+            vpn_likely: vpn_likely(&iface.name),
+            name: iface.name,
+            up: true,
+        });
     }
+    out.sort_by_cached_key(|row| row.name.to_ascii_lowercase());
+    out
 }
 
 /// Whether the named interface is currently present (and thus "up" for the guard).
 pub fn interface_up(name: &str) -> bool {
-    if name.is_empty() {
-        return true;
-    }
     adapter_id(name).is_some()
 }
 
