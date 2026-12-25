@@ -112,7 +112,7 @@ type SavedSearch = { id: number; mode: Mode; query: string; filters: Record<stri
 | Command | Args | Result | Milestone |
 |---|---|---|---|
 | `torrent_inspect` | `{ magnet?: string; torrentPath?: string; torrentUrl?: string }` | `TorrentMetadata` | 04 / 05 |
-| `torrent_add` | `{ magnet?: string; torrentPath?: string; torrentUrl?: string; sourceId?: string; seriesId?: number; unitIds?: number[]; fileIndexes?: number[] }` | `Torrent` (`save_path` from `folders.<mode>`; `DiskReserve { needGb, freeGb }` when the F102 preflight fails, using `storage.reserveGb`, default 15). `sourceId` (built 25 Dec 2026, sent by Search's *Get*): the source whose search result it is; once the torrent is added it is written to `torrents.source_id` if that is empty, and only then counted in `source_prefs.found_count` / `found_at` (migration 0015), so the same torrent added again counts once; an unknown source is ignored and never fails the add | 04 |
+| `torrent_add` | `{ magnet?: string; torrentPath?: string; torrentUrl?: string; sourceId?: string; fileIndexes?: number[] }` | `Torrent` (`save_path` from `folders.<mode>`; `DiskReserve { needGb, freeGb }` when the F102 preflight fails, using `storage.reserveGb`, default 15). `sourceId` (built 25 Dec 2026, sent by Search's *Get*): the source whose search result it is; once the torrent is added it is written to `torrents.source_id` if that is empty, and only then counted in `source_prefs.found_count` / `found_at` (migration 0015), so the same torrent added again counts once; an unknown source is ignored and never fails the add. M08 adds `seriesId?` and `unitIds?`, so filing knows what the download is; they are not accepted yet | 04 |
 | `torrent_list` | `{ mode?: Mode }` | `Torrent[]` | 04 |
 | `torrent_pause` | `{ id: number }` | `Torrent` | 04 |
 | `torrent_resume` | `{ id: number }` | `Torrent` | 04 |
@@ -321,7 +321,7 @@ Listen with `listen(name, handler)` from `@tauri-apps/api/event`.
 | `enten:direct-event` | `{ id: number }` (0 when it is not about one row) | the list of direct downloads changed: ask `direct_list` again |
 | `enten:pause-all` | `{ paused: boolean }` | F82 · *Pause all* went on or off |
 | `enten:intake` | `{ item: IntakeItem }` | F3 · an item arrived, or was added or rejected |
-| `enten:download-completed` | `{ id: number; seriesId?: number; unitIds: number[] }` | on completion after Safety pass and library move |
+| `enten:download-completed` | `{ id: number; seriesId?: number; unitIds: number[] }` | on completion after the Safety pass. Until M08 there is no library move, `unitIds` is always empty and `seriesId` is not sent |
 | `enten:safety-status` | `SafetyReport` | after inspect, after scan, on policy skip |
 | `enten:search-results` | `{ handle: string; status: "partial" \| "done" \| "error"; items: SearchHit[]; errors?: IpcError[]; sources: SourceAnswer[] }` (`SourceAnswer = { id: string; state: "asking" \| "answered" \| "failed" \| "timeout" \| "waiting" \| "skipped"; ms: number \| null }`, one per source in the user's order; `ms` counts from the start of the search. The first event lists every source as `asking`, before any answers; in order, the line after its first source starts `waiting`, and the sources the line never reaches end `skipped`) | streaming |
 | `enten:source-health` | `{ id: string; ok: boolean; latencyMs: number \| null; error: string \| null; reason: FailReason \| null }` (`sources_health`) | after each probe |
