@@ -461,9 +461,47 @@ impl SourceEngine {
                 }
                 last = Instant::now();
                 let timeout = settings.sources.timeout;
-                let _ = engine.check_sources(Some(&app), &db, &[], timeout).await;
+                // Out of sight, so a source that stops answering says so in a toast, once.
+                let stopped = engine.scheduled_checks(&app, &db, timeout).await;
+                if !stopped.is_empty() {
+                    let _ = app.emit("enten:sources-stopped", types::SourcesStopped { stopped });
+                }
             }
         });
+    }
+
+    /// One scheduled round of checks, and the sources it found had just stopped answering.
+    async fn scheduled_checks(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        timeout_sec: u32,
+    ) -> Vec<types::StoppedSource> {
+        let before = health::statuses(db).await.unwrap_or_default();
+        let Ok(rows) = self.check_sources(Some(app), db, &[], timeout_sec).await else {
+            return Vec::new();
+        };
+        let after = health::statuses(db).await.unwrap_or_default();
+        let ids = newly_failing(&before, &after, &rows);
+        if ids.is_empty() {
+            return Vec::new();
+        }
+        let Ok(sources) = persist::list_sources(db, None).await else {
+            return Vec::new();
+        };
+        rows.into_iter()
+            .filter(|row| ids.contains(&row.id))
+            .filter_map(|row| {
+                let source = sources.iter().find(|source| source.id == row.id)?;
+                Some(types::StoppedSource {
+                    id: row.id,
+                    name: source.name.clone(),
+                    mode: source.mode,
+                    error: row.error,
+                    reason: row.reason,
+                })
+            })
+            .collect()
     }
 
     pub async fn watch_local(&self, db: &Db, path: &str, enabled: bool) -> Result<(), IpcError> {
@@ -1459,6 +1497,21 @@ impl SourceAsk {
     }
 }
 
+/// The checked sources that did not answer and are failing now but were not before the round: the moment a source
+/// stops answering, reported once however long it stays down.
+fn newly_failing(
+    before: &HashMap<String, Health>,
+    after: &HashMap<String, Health>,
+    rows: &[SourceCheckResult],
+) -> Vec<String> {
+    rows.iter()
+        .filter(|row| !row.ok)
+        .filter(|row| after.get(&row.id) == Some(&Health::Failing))
+        .filter(|row| before.get(&row.id) != Some(&Health::Failing))
+        .map(|row| row.id.clone())
+        .collect()
+}
+
 /// The manifest of a feed that is only a URL. The caller adds its limits.
 fn feed_manifest(
     id: &str,
@@ -1786,6 +1839,41 @@ mod tests {
             "ed25519:{}",
             base64::engine::general_purpose::STANDARD.encode(key.verifying_key().as_bytes())
         )
+    }
+
+    #[test]
+    fn only_a_source_that_just_tipped_into_failing_is_reported() {
+        let row = |id: &str, ok: bool| SourceCheckResult {
+            id: id.into(),
+            ok,
+            latency_ms: None,
+            error: None,
+            reason: None,
+        };
+        let map = |pairs: &[(&str, Health)]| -> HashMap<String, Health> {
+            pairs.iter().map(|(id, h)| (id.to_string(), *h)).collect()
+        };
+        let before = map(&[
+            ("tipped", Health::Slow),
+            ("down", Health::Failing),
+            ("missed", Health::Ok),
+        ]);
+        let after = map(&[
+            ("tipped", Health::Failing),
+            ("down", Health::Failing),
+            ("missed", Health::Slow),
+            ("new", Health::Failing),
+            ("back", Health::Ok),
+        ]);
+        let rows = [
+            row("tipped", false),
+            row("down", false),
+            row("missed", false),
+            row("new", false),
+            row("back", true),
+        ];
+        // `down` was already failing; `missed` missed once but is not failing yet; `new` was never checked before.
+        assert_eq!(newly_failing(&before, &after, &rows), ["tipped", "new"]);
     }
 
     async fn the_repo(engine: &SourceEngine, db: &Db) -> Repo {

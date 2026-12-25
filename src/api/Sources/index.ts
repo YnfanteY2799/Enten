@@ -59,6 +59,12 @@ export type SourcePrefs = {
 	categoryChoices?: Array<CategoryChoice>;
 };
 
+/** One source a scheduled check found had just stopped answering; `error` is the raw text, `reason` its kind. */
+export type StoppedSource = { id: string; name: string; mode: "anime" | "manga" | "both"; error: string | null; reason: FailReason | null };
+
+/** `enten:sources-stopped`: sources a scheduled check found had just stopped answering (F83); each is sent once per outage. */
+export type SourcesStopped = { stopped: Array<StoppedSource> };
+
 /** One source an update replaced, from which version to which. */
 export type UpdatedSource = { id: string; name: string; mode: "anime" | "manga" | "both"; from: string | null; to: string };
 

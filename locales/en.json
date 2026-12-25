@@ -455,6 +455,8 @@
 	"sources.auto.count": "{count, plural, one {# source updated itself} other {# sources updated themselves}}",
 	"sources.auto.countShort": "{count, plural, one {# source updated} other {# sources updated}}",
 	"sources.auto.waiting": "{count, plural, one {# waits for you} other {# wait for you}}",
+	"sources.stopped.text": "{count, plural, one {{first} stopped answering} =2 {{first} and {second} stopped answering} other {# sources stopped answering}}",
+	"sources.stopped.seeWhy": "See why",
 	"splash.tagline": "Anime & manga, local first",
 	"splash.skip": "Skip splash screen",
 	"session.lock.aria": "Enten is locked",

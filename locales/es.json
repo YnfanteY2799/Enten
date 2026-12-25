@@ -456,6 +456,8 @@
 	"sources.auto.countShort": "{count, plural, one {# fuente actualizada} other {# fuentes actualizadas}}",
 	"sources.auto.waiting": "{count, plural, one {# te espera} other {# te esperan}}",
 	"splash.tagline": "Anime y manga, primero en local",
+	"sources.stopped.text": "{count, plural, one {{first} dejó de responder} =2 {{first} y {second} dejaron de responder} other {# fuentes dejaron de responder}}",
+	"sources.stopped.seeWhy": "Ver por qué",
 	"splash.skip": "Omitir pantalla de inicio",
 	"session.lock.aria": "Enten está bloqueado",
 	"session.lock.eyebrow": "Enten está bloqueado",

@@ -589,6 +589,27 @@ pub struct SourcesUpdated {
     pub waiting: u32,
 }
 
+/// One source a scheduled check found had just stopped answering, and why (F83).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct StoppedSource {
+    pub id: String,
+    pub name: String,
+    pub mode: SourceMode,
+    /// The raw text of its last failure.
+    pub error: Option<String>,
+    /// `error` sorted for the plain words.
+    pub reason: Option<FailReason>,
+}
+
+/// `enten:sources-stopped`: the sources a scheduled check found had just stopped answering (three misses in a row
+/// now, not before). Sent only when there is one; a source that stays down is not reported again.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SourcesStopped {
+    pub stopped: Vec<StoppedSource>,
+}
+
 /// One catalogue row for the Available tab (F85).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
