@@ -61,9 +61,10 @@ fn default_blocks(mode: Mode) -> Vec<HomeBlock> {
         .collect()
 }
 
-async fn insert_blocks(conn: &mut SqliteConnection, blocks: &[HomeBlock]) -> Result<(), IpcError> {
+async fn insert_blocks(conn: &mut SqliteConnection, blocks: &[HomeBlock]) -> sqlx::Result<()> {
     for b in blocks {
-        let config = serde_json::to_string(&b.config).map_err(db_err)?;
+        let config =
+            serde_json::to_string(&b.config).map_err(|e| sqlx::Error::Protocol(e.to_string()))?;
         sqlx::query(
             "INSERT INTO home_blocks (id, mode, position, type, config) VALUES (?, ?, ?, ?, ?)",
         )
@@ -73,8 +74,7 @@ async fn insert_blocks(conn: &mut SqliteConnection, blocks: &[HomeBlock]) -> Res
         .bind(b.type_.as_str())
         .bind(config)
         .execute(&mut *conn)
-        .await
-        .map_err(db_err)?;
+        .await?;
     }
     Ok(())
 }
@@ -91,14 +91,7 @@ pub async fn list_blocks(db: &Db, mode: Mode) -> Result<Vec<HomeBlock>, IpcError
     let seeded = default_blocks(mode);
     db.write(Priority::User, {
         let seeded = seeded.clone();
-        move |conn| {
-            Box::pin(async move {
-                insert_blocks(conn, &seeded)
-                    .await
-                    .map_err(|e| sqlx::Error::Protocol(e.message))?;
-                Ok(())
-            })
-        }
+        move |conn| Box::pin(async move { insert_blocks(conn, &seeded).await })
     })
     .await
     .map_err(db_err)?;
@@ -169,21 +162,7 @@ pub async fn save_layout(
                     .bind(&mode_s)
                     .execute(&mut *conn)
                     .await?;
-                for b in &normalized {
-                    let config = serde_json::to_string(&b.config)
-                        .map_err(|e| sqlx::Error::Protocol(e.to_string()))?;
-                    sqlx::query(
-                        "INSERT INTO home_blocks (id, mode, position, type, config) VALUES (?, ?, ?, ?, ?)",
-                    )
-                    .bind(&b.id)
-                    .bind(&mode_s)
-                    .bind(b.position)
-                    .bind(b.type_.as_str())
-                    .bind(config)
-                    .execute(&mut *conn)
-                    .await?;
-                }
-                Ok(())
+                insert_blocks(conn, &normalized).await
             })
         }
     })
@@ -203,10 +182,7 @@ pub async fn reset_layout(db: &Db, mode: Mode) -> Result<Vec<HomeBlock>, IpcErro
                     .bind(&mode_s)
                     .execute(&mut *conn)
                     .await?;
-                insert_blocks(conn, &seeded)
-                    .await
-                    .map_err(|e| sqlx::Error::Protocol(e.message))?;
-                Ok(())
+                insert_blocks(conn, &seeded).await
             })
         }
     })

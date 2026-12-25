@@ -1,9 +1,8 @@
 use sqlx::Row;
+use sqlx::sqlite::SqliteRow;
 
 use super::persist;
-use super::types::{
-    CachedPayload, HomeBlock, HomeBlockItem, HomeBlockPayload, HomeBlockType, HomeUnit,
-};
+use super::types::{CachedPayload, HomeBlockItem, HomeBlockPayload, HomeBlockType, HomeUnit};
 use crate::clock::now_ms;
 use crate::db::Db;
 use crate::error::{IpcError, db_err};
@@ -47,6 +46,31 @@ fn from_cache(
     }
 }
 
+/// A card for a series, from a row with `series_id`, `title` and `poster`.
+fn series_item(
+    row: &SqliteRow,
+    subtitle: Option<String>,
+    unit: Option<HomeUnit>,
+) -> Option<HomeBlockItem> {
+    Some(HomeBlockItem {
+        series_id: Some(row.try_get("series_id").ok()?),
+        source_id: None,
+        title: row.try_get("title").ok()?,
+        subtitle,
+        poster: row.try_get("poster").ok()?,
+        magnet: None,
+        infohash: None,
+        safety_badge: None,
+        unit,
+    })
+}
+
+/// `#5` when the row knows which unit airs next.
+fn next_unit(row: &SqliteRow) -> Option<String> {
+    let number: f64 = row.try_get("next_unit").ok()?;
+    Some(format!("#{number}"))
+}
+
 async fn continue_items(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlockItem>, IpcError> {
     let mut conn = db.reader.acquire().await.map_err(db_err)?;
     // One row per series. With a lone MAX, SQLite takes the other columns from the row that has it: the unit touched last.
@@ -75,25 +99,14 @@ async fn continue_items(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlock
     Ok(rows
         .iter()
         .filter_map(|row| {
-            let title: String = row.try_get("title").ok()?;
-            let series_id: i64 = row.try_get("series_id").ok()?;
-            let poster: Option<String> = row.try_get("poster").ok()?;
             let fraction: f64 = row.try_get("fraction").unwrap_or(0.0);
-            Some(HomeBlockItem {
-                series_id: Some(series_id),
-                source_id: None,
-                title,
-                subtitle: Some(format!("{}%", (fraction * 100.0).round() as i64)),
-                poster,
-                magnet: None,
-                infohash: None,
-                safety_badge: None,
-                unit: row
-                    .try_get("unit_kind")
-                    .ok()
-                    .zip(row.try_get("unit_number").ok())
-                    .map(|(kind, number)| HomeUnit { kind, number }),
-            })
+            let percent = format!("{}%", (fraction * 100.0).round() as i64);
+            let unit = row
+                .try_get("unit_kind")
+                .ok()
+                .zip(row.try_get("unit_number").ok())
+                .map(|(kind, number)| HomeUnit { kind, number });
+            series_item(row, Some(percent), unit)
         })
         .collect())
 }
@@ -184,23 +197,7 @@ async fn followed_new(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlockIt
 
     Ok(rows
         .iter()
-        .filter_map(|row| {
-            let title: String = row.try_get("title").ok()?;
-            let series_id: i64 = row.try_get("series_id").ok()?;
-            let poster: Option<String> = row.try_get("poster").ok()?;
-            let next_unit: Option<f64> = row.try_get("next_unit").ok();
-            Some(HomeBlockItem {
-                series_id: Some(series_id),
-                source_id: None,
-                title,
-                subtitle: next_unit.map(|n| format!("#{n}")),
-                poster,
-                magnet: None,
-                infohash: None,
-                safety_badge: None,
-                unit: None,
-            })
-        })
+        .filter_map(|row| series_item(row, next_unit(row), None))
         .collect())
 }
 
@@ -243,33 +240,8 @@ async fn airing_today(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlockIt
 
     Ok(rows
         .iter()
-        .filter_map(|row| {
-            let title: String = row.try_get("title").ok()?;
-            let series_id: i64 = row.try_get("series_id").ok()?;
-            let poster: Option<String> = row.try_get("poster").ok()?;
-            let next_unit: Option<f64> = row.try_get("next_unit").ok();
-            Some(HomeBlockItem {
-                series_id: Some(series_id),
-                source_id: None,
-                title,
-                subtitle: next_unit.map(|n| format!("#{n}")),
-                poster,
-                magnet: None,
-                infohash: None,
-                safety_badge: None,
-                unit: None,
-            })
-        })
+        .filter_map(|row| series_item(row, next_unit(row), None))
         .collect())
-}
-
-async fn source_latest_empty(block: &HomeBlock) -> (Vec<HomeBlockItem>, Option<String>) {
-    if block.config.source_id.as_deref().unwrap_or("").is_empty() {
-        (Vec::new(), Some("no_source".into()))
-    } else {
-        // Full source fan-out is Search; Home MVP shows an empty "no items" until a dedicated latest probe lands.
-        (Vec::new(), Some("no_items".into()))
-    }
 }
 
 /// Resolve items for one block, honouring cache unless `refresh`.
@@ -294,57 +266,24 @@ pub async fn block_data(
     }
 
     let limit = block.config.limit.clamp(1, 24);
-    let (items, empty_reason) = match block.type_ {
-        HomeBlockType::Hero => {
-            let items = hero_items(db, mode, limit).await?;
-            let reason = if items.is_empty() {
-                Some("no_items".into())
-            } else {
-                None
-            };
-            (items, reason)
-        }
-        HomeBlockType::Continue => {
-            let items = continue_items(db, mode, limit).await?;
-            let reason = if items.is_empty() {
-                Some("no_items".into())
-            } else {
-                None
-            };
-            (items, reason)
-        }
-        HomeBlockType::FollowedNew => {
-            let items = followed_new(db, mode, limit).await?;
-            let reason = if items.is_empty() {
-                Some("no_items".into())
-            } else {
-                None
-            };
-            (items, reason)
-        }
-        HomeBlockType::RecentlyDownloaded => {
-            let items = recently_downloaded(db, mode, limit).await?;
-            let reason = if items.is_empty() {
-                Some("no_items".into())
-            } else {
-                None
-            };
-            (items, reason)
-        }
-        HomeBlockType::AiringToday => {
-            let items = airing_today(db, mode, limit).await?;
-            let reason = if items.is_empty() {
-                Some("no_items".into())
-            } else {
-                None
-            };
-            (items, reason)
-        }
-        HomeBlockType::SourceLatest => source_latest_empty(&block).await,
+    let items = match block.type_ {
+        HomeBlockType::Hero => hero_items(db, mode, limit).await?,
+        HomeBlockType::Continue => continue_items(db, mode, limit).await?,
+        HomeBlockType::FollowedNew => followed_new(db, mode, limit).await?,
+        HomeBlockType::RecentlyDownloaded => recently_downloaded(db, mode, limit).await?,
+        HomeBlockType::AiringToday => airing_today(db, mode, limit).await?,
+        // Full source fan-out is Search; Home MVP shows an empty "no items" until a dedicated latest probe lands.
+        HomeBlockType::SourceLatest => Vec::new(),
+        // Answered above, before the cache.
         HomeBlockType::TrackerTrending
         | HomeBlockType::TrackerSeasonal
-        | HomeBlockType::TrackerList => (Vec::new(), Some("no_tracker".into())),
+        | HomeBlockType::TrackerList => Vec::new(),
     };
+    let no_source = block.type_ == HomeBlockType::SourceLatest
+        && block.config.source_id.as_deref().unwrap_or("").is_empty();
+    let empty_reason = items
+        .is_empty()
+        .then(|| if no_source { "no_source" } else { "no_items" }.to_string());
 
     let cached = CachedPayload {
         items: items.clone(),
@@ -367,6 +306,7 @@ pub async fn block_data(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::home::types::HomeBlock;
 
     #[test]
     fn today_is_the_day_on_the_users_clock() {
@@ -413,6 +353,44 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["In the library"]
         );
+    }
+
+    /// A saved layout comes back as it was, and every empty block says why it is empty.
+    #[tokio::test]
+    async fn an_empty_block_says_why() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::db::open(&dir.path().join("enten.db")).await.unwrap();
+        let mut blocks = persist::list_blocks(&db, Mode::Anime).await.unwrap();
+        for (type_, source_id) in [
+            (HomeBlockType::SourceLatest, None),
+            (HomeBlockType::SourceLatest, Some("nyaa")),
+            (HomeBlockType::TrackerList, None),
+        ] {
+            let mut block = blocks[1].clone();
+            block.id = String::new();
+            block.type_ = type_;
+            block.config.source_id = source_id.map(Into::into);
+            blocks.push(block);
+        }
+        let saved = persist::save_layout(&db, Mode::Anime, blocks)
+            .await
+            .unwrap();
+        let listed = persist::list_blocks(&db, Mode::Anime).await.unwrap();
+        let json = |blocks: &[HomeBlock]| serde_json::to_string(blocks).unwrap();
+        assert_eq!(json(&listed), json(&saved));
+
+        let mut reasons = Vec::new();
+        for block in &listed {
+            let data = block_data(&db, Mode::Anime, &block.id, true).await.unwrap();
+            reasons.push(data.empty_reason.unwrap());
+        }
+        assert_eq!(reasons[..5], ["no_items"; 5]);
+        assert_eq!(reasons[5..], ["no_source", "no_items", "no_tracker"]);
+
+        let reset = persist::reset_layout(&db, Mode::Anime).await.unwrap();
+        let listed = persist::list_blocks(&db, Mode::Anime).await.unwrap();
+        assert_eq!(listed.len(), 5);
+        assert_eq!(json(&listed), json(&reset));
     }
 
     /// The welcome on Home names the unit of the first card, so it has to be the one touched last.
