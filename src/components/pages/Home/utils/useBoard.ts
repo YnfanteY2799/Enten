@@ -14,12 +14,14 @@ export type Board = {
 	/** The layout could not be read. */
 	failed: boolean;
 	retry: () => void;
-	/** Returns the new section's id. */
-	add: (type: HomeBlockType, config?: Partial<HomeBlockConfig>) => string;
+	/** Returns the new section's id. `before` puts it right before another one (`null`: at the end). */
+	add: (type: HomeBlockType, config?: Partial<HomeBlockConfig>, before?: string | null) => string;
 	remove: (id: string) => void;
 	update: (id: string, config: Partial<HomeBlockConfig>) => void;
 	reorder: (ids: ReadonlyArray<string>) => void;
 	move: (id: string, direction: -1 | 1) => void;
+	/** Moves one right before another, or to the end (`null`). */
+	place: (id: string, before: string | null) => void;
 	/** Puts another layout in this one's place. */
 	start: (preset: PresetId) => void;
 };
@@ -29,6 +31,13 @@ let saving: Promise<unknown> = Promise.resolve();
 
 function placed(blocks: ReadonlyArray<HomeBlock>): Array<HomeBlock> {
 	return blocks.map((block, position) => ({ ...block, position }));
+}
+
+/** The layout with `block` right before the one called `before`, or last. */
+function putBefore(blocks: ReadonlyArray<HomeBlock>, block: HomeBlock, before: string | null): Array<HomeBlock> {
+	const others = blocks.filter((other) => other.id !== block.id);
+	const at = others.findIndex((other) => other.id === before);
+	return at < 0 ? [...others, block] : [...others.slice(0, at), block, ...others.slice(at)];
 }
 
 /**
@@ -84,8 +93,12 @@ export default function useBoard(mode: Mode): Board {
 		run(() => homeSaveLayout(mode, blocks), "home.error.save");
 	}
 
-	function add(type: HomeBlockType, config?: Partial<HomeBlockConfig>): string {
+	function add(type: HomeBlockType, config?: Partial<HomeBlockConfig>, before?: string | null): string {
 		const block = newBlock(mode, type, config);
+		if (before !== undefined) {
+			save(putBefore(now(), block, before));
+			return block.id;
+		}
 		// Spotlight is the page's cover: it goes on top.
 		save(type === "hero" ? [block, ...now()] : [...now(), block]);
 		return block.id;
@@ -126,6 +139,11 @@ export default function useBoard(mode: Mode): Board {
 		reorder(ids);
 	}
 
+	function place(id: string, before: string | null): void {
+		const block = now().find((other) => other.id === id);
+		if (block) save(putBefore(now(), block, before));
+	}
+
 	function start(preset: PresetId): void {
 		const before = now();
 		if (preset === "default" && isTauriRuntime()) {
@@ -149,6 +167,7 @@ export default function useBoard(mode: Mode): Board {
 		update,
 		reorder,
 		move,
+		place,
 		start,
 	};
 }

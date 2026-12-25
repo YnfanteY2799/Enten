@@ -1,3 +1,6 @@
+import { FOCUS_RING } from "@/utils/consts/classes.ts";
+import { cn } from "@/utils/functions/helpers.ts";
+
 import type { HomeBlockType } from "@/api/Home/index.ts";
 
 /** Grids by what they hold. Sizes follow the section, not the window: the builder shows the same section in half the room. */
@@ -9,6 +12,12 @@ export const CARDS = {
 
 /** What the rows of a list lie on. */
 export const ROW_PAPER = "rounded-[24px] border border-border/60 bg-card/70 px-5 py-1 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:bg-card/55";
+
+/** The one button of a section with nothing to show. */
+export const EMPTY_ACTION = cn(
+	FOCUS_RING,
+	"inline-flex h-9 shrink-0 items-center gap-2 rounded-full border border-border bg-background/60 px-4 text-[13px] font-medium transition-colors hover:border-primary/50 hover:bg-primary/10 disabled:opacity-60",
+);
 
 /** Sections about the unit you are on, shown on wide pictures instead of covers. */
 export function isWide(type: HomeBlockType): boolean {

@@ -1,15 +1,22 @@
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import PageHeader from "@/components/ui/Shell/PageHeader.tsx";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import PreviewSection, { PreviewGap } from "./PreviewSection.tsx";
+import usePreviewDrag, { nextOf } from "../utils/usePreviewDrag.ts";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
+import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { m, useReducedMotion } from "motion/react";
 import { sectionTitle } from "../utils/words.ts";
 import { cn } from "@/utils/functions/helpers.ts";
-import HomeSection from "./HomeSection.tsx";
+import PreviewTools from "./PreviewTools.tsx";
+import { XIcon } from "@phosphor-icons/react";
+import AddSection from "./AddSection.tsx";
 import useSize from "../utils/useSize.ts";
 
 import type { HomeBlock, HomeBlockItem } from "@/api/Home/index.ts";
+import type { SectionKind } from "../utils/catalog.ts";
+import type { Board } from "../utils/useBoard.ts";
 import type { Mode } from "@/types/common.ts";
 
 /** `place`: the whole Home, small, with the section lit where it stands. `close`: the section alone, large enough to read. */
@@ -17,9 +24,11 @@ type View = "place" | "close";
 
 type LivePreviewProps = {
 	mode: Mode;
-	blocks: ReadonlyArray<HomeBlock>;
+	board: Board;
 	selected: HomeBlock;
 	onSelect: (id: string) => void;
+	/** Adds a section right before another one, or at the end. */
+	onAdd: (kind: SectionKind, before: string | null) => void;
 	/** What each section turned out to show (a source, a genre), by id. */
 	abouts: Readonly<Record<string, string | undefined>>;
 	/** Example items, by section, for the ones that have nothing of their own. */
@@ -32,47 +41,44 @@ type LivePreviewProps = {
 const MARGIN = 44;
 /** Under this a close look is too small to read, so the section gets less room instead. */
 const CLOSE_SCALE = 0.74;
+/** Kept free under the last section for the tools that float there, on screen. */
+const TOOLS_ROOM = 56;
+/** Where the landing line stands while the list of sections covers the rest of the window. */
+const LINE_AT = 0.26;
 
 const FADE = "[mask-image:linear-gradient(to_bottom,transparent,black_22px,black_calc(100%-22px),transparent)]";
 
-/** A label that keeps its size while everything around it is scaled down. */
-function Tag({ scale, hero, dim, children }: { scale: number; hero: boolean; dim: boolean; children: ReactNode }): ReactNode {
-	return (
-		<span
-			style={{ transform: `scale(${1 / scale})` }}
-			className={cn(
-				"pointer-events-none absolute z-10 rounded-full border border-border bg-card px-2.5 py-1 text-[11.5px] leading-none font-semibold whitespace-nowrap text-foreground transition-opacity duration-300",
-				dim && "opacity-45 group-hover/section:opacity-90",
-				hero ? "top-5 left-6 origin-top-left" : "top-0 right-0 origin-top-right",
-			)}
-		>
-			{children}
-		</span>
-	);
-}
-
 /**
  * The live preview of the section builder: a small window on the Home you are making. It is Home itself, laid out as wide as the real one
- * and scaled down, so a grid has the columns it will have. The section you are setting up is lit where it stands, the window follows it,
- * and pressing another one picks that one. *Close up* shows it alone.
+ * and scaled down, so a grid has the columns it will have. The section you are setting up is lit where it stands, and the window follows it.
+ *
+ * You can arrange Home right in it: press a section to pick it, drag it to move it, press + between two to add one there, and change the
+ * lit one with the tools at the foot. *Close up* shows that one alone.
  *
  * The window moves by itself only when you pick, move or change something: once you scroll it, it stays where you left it.
  *
  * @example
  * ```tsx
- * <LivePreview mode="anime" blocks={board.blocks} selected={block} onSelect={select} abouts={{}} examples={{}} pageWidth={1112} />
+ * <LivePreview mode="anime" board={board} selected={block} onSelect={select} onAdd={add} abouts={{}} examples={{}} pageWidth={1112} />
  * ```
  */
-export default function LivePreview({ mode, blocks, selected, onSelect, abouts, examples, pageWidth }: LivePreviewProps): ReactNode {
+export default function LivePreview({ mode, board, selected, onSelect, onAdd, abouts, examples, pageWidth }: LivePreviewProps): ReactNode {
 	// Refs
 	const frameRef = useRef<HTMLDivElement>(null);
 	/** The user scrolled the window: leave it there. */
 	const heldRef = useRef<boolean>(false);
 	const shownRef = useRef<boolean>(false);
+	/** Where the focus was before the list of sections opened. */
+	const backRef = useRef<Element | null>(null);
+	const pickerRef = useRef<HTMLDivElement>(null);
 
 	// State
 	const [view, setView] = useState<View>("place");
 	const [filled, setFilled] = useState<boolean>(true);
+	/** The gap a new section goes in: before this one, or at the end (`null`). */
+	const [gap, setGap] = useState<{ before: string | null } | null>(null);
+	/** The section where a resting link was pressed: the line under the window says so. */
+	const [rested, setRested] = useState<string | null>(null);
 
 	// Hooks
 	const t = useT();
@@ -81,15 +87,21 @@ export default function LivePreview({ mode, blocks, selected, onSelect, abouts, 
 	const [stageRef, stage] = useSize<HTMLDivElement>();
 
 	// Constants
+	const { blocks } = board;
 	const place = view === "place";
 	const fit = Math.min(1, room.width / (pageWidth + MARGIN * 2));
 	const scale = place ? fit : Math.max(fit, CLOSE_SCALE);
 	const ready = room.width > 0 && pageWidth > 0;
 	// A hidden section is not on Home. It is here only while you set it up.
 	const shown = place ? blocks.filter((block) => block.config.hidden !== true || block.id === selected.id) : [selected];
+	const ids = shown.map((block) => block.id);
 	const lacking = shown.some((block) => examples[block.id] !== undefined);
 	/** Changes when the window has a reason to move. */
-	const reason = [view, selected.id, ...shown.map((block) => block.id)].join(" ");
+	const reason = [view, selected.id, ...ids].join(" ");
+	const picking = place ? gap : null;
+
+	// Drag
+	const { drag, grab, dragged } = usePreviewDrag({ frameRef, scale, ids, onDrop: drop });
 
 	// Effects
 	useEffect(() => {
@@ -109,10 +121,74 @@ export default function LivePreview({ mode, blocks, selected, onSelect, abouts, 
 		shownRef.current = true;
 	}, [reason, selected.id, scale, stage.height, ready, reduced]);
 
+	useEffect(() => {
+		const frame = frameRef.current;
+		if (!picking || !frame) return;
+		pickerRef.current?.querySelector<HTMLElement>("fieldset button")?.focus({ preventScroll: true });
+		// The line where it lands, in sight over the list.
+		const next = picking.before === null ? null : frame.querySelector<HTMLElement>(`[data-section="${CSS.escape(picking.before)}"]`);
+		const line = (next ? next.offsetTop : stage.height) * scale;
+		heldRef.current = true;
+		frame.scrollTo({ top: line - frame.clientHeight * LINE_AT, behavior: reduced ? "auto" : "smooth" });
+	}, [picking, scale, reduced, stage.height]);
+
 	// Functions
 	function hold(): void {
 		heldRef.current = true;
 	}
+
+	function drop(id: string, before: string | null): void {
+		board.place(id, before);
+		onSelect(id);
+	}
+
+	function step(id: string, direction: -1 | 1): void {
+		const at = ids.indexOf(id) + direction;
+		if (at < 0 || at >= ids.length) return;
+		board.place(id, ids[direction === 1 ? at + 1 : at] ?? null);
+	}
+
+	function openGap(before: string | null): void {
+		backRef.current = document.activeElement;
+		setGap({ before });
+	}
+
+	function closeGap(): void {
+		setGap(null);
+		if (backRef.current instanceof HTMLElement) backRef.current.focus({ preventScroll: true });
+	}
+
+	function addHere(kind: SectionKind): void {
+		if (!gap) return;
+		onAdd(kind, gap.before);
+		setGap(null);
+	}
+
+	function onPickerKey(event: KeyboardEvent): void {
+		if (event.key !== "Escape") return;
+		event.stopPropagation();
+		closeGap();
+	}
+
+	function landsAt(before: string | null): boolean {
+		if (drag) return drag.before === before && drag.id !== before && nextOf(ids, drag.id) !== before;
+		return picking !== null && picking.before === before;
+	}
+
+	const gapFor = (before: HomeBlock | null): ReactNode => {
+		const name = before && sectionTitle(before, abouts[before.id], t);
+		return (
+			<PreviewGap
+				scale={scale}
+				end={before === null}
+				quiet={drag !== null}
+				near={place && (before === null ? nextOf(ids, selected.id) === null : before.id === selected.id || nextOf(ids, selected.id) === before.id)}
+				active={landsAt(before?.id ?? null)}
+				label={name === null ? t("home.preview.addEnd") : t("home.preview.addBefore", { name })}
+				onAdd={(): void => openGap(before?.id ?? null)}
+			/>
+		);
+	};
 
 	return (
 		<section aria-label={t("home.builder.preview")} className="min-w-0">
@@ -135,7 +211,7 @@ export default function LivePreview({ mode, blocks, selected, onSelect, abouts, 
 					]}
 				/>
 			</div>
-			<div className="overflow-hidden rounded-[26px] border border-border bg-background/75 shadow-[inset_0_1px_14px_rgb(0_0_0/0.12)]">
+			<div className="relative overflow-hidden rounded-[26px] border border-border bg-background/75 shadow-[inset_0_1px_14px_rgb(0_0_0/0.12)]">
 				<div
 					ref={frameRef}
 					onWheel={hold}
@@ -147,7 +223,7 @@ export default function LivePreview({ mode, blocks, selected, onSelect, abouts, 
 						"[--window:clamp(22rem,calc(100dvh-29rem),46rem)]",
 					)}
 				>
-					<div ref={roomRef} style={{ height: ready ? stage.height * scale : undefined }} className="relative overflow-hidden">
+					<div ref={roomRef} style={{ height: ready ? stage.height * scale + TOOLS_ROOM : undefined }} className="relative overflow-hidden">
 						{ready && (
 							<div
 								ref={stageRef}
@@ -155,65 +231,89 @@ export default function LivePreview({ mode, blocks, selected, onSelect, abouts, 
 								className="absolute top-0 left-0 flex origin-top-left flex-col gap-11"
 							>
 								{place && (
-									<div aria-hidden inert className="-mb-10 opacity-45">
+									<div aria-hidden inert className="-mb-6 opacity-45">
 										<PageHeader title={t("home.title")} mark="家" eyebrow={t(`home.eyebrow.${mode}`)} />
 									</div>
 								)}
-								{shown.map((block) => {
-									const lit = block.id === selected.id;
-									const hidden = block.config.hidden === true;
-									const hero = block.type === "hero";
-									const example = filled ? examples[block.id] : undefined;
-									const name = sectionTitle(block, abouts[block.id], t);
-									return (
-										<div key={block.id} data-section={block.id} className="group/section relative">
-											<div className={cn("transition-opacity duration-300", !lit ? "opacity-40 group-hover/section:opacity-80" : hidden && "opacity-55")}>
-												{/* Another layout fades in, so the change is seen and not only its result. */}
-												<m.div
-													key={block.config.layout}
-													inert
-													initial={{ opacity: 0 }}
-													animate={{ opacity: 1 }}
-													transition={{ duration: 0.35, ease: "easeOut" }}
-												>
-													<HomeSection quiet block={block} example={example} />
-												</m.div>
-											</div>
-											{hidden ? (
-												<Tag scale={scale} hero={hero} dim={false}>
-													{t("home.builder.hidden")}
-												</Tag>
-											) : (
-												example !== undefined && (
-													<Tag scale={scale} hero={hero} dim={!lit}>
-														{t("home.ready.example")}
-													</Tag>
-												)
-											)}
-											{place && (
-												<button
-													type="button"
-													aria-current={lit}
-													title={lit ? undefined : t("home.edit.settings", { name })}
-													aria-label={t("home.edit.settings", { name })}
-													onClick={(): void => onSelect(block.id)}
-													style={{ outlineWidth: 2 / scale }}
-													className={cn(
-														"absolute -inset-5 cursor-pointer rounded-[36px] outline-transparent transition-[outline-color] duration-300",
-														hidden ? "outline-dashed" : "outline-solid",
-														lit ? "cursor-default outline-primary/75" : "hover:outline-foreground/25 focus-visible:outline-ring",
-													)}
-												/>
-											)}
-										</div>
-									);
-								})}
+								{shown.map((block, index) => (
+									<div key={block.id} data-section={block.id} className="group/section relative">
+										<PreviewSection
+											block={block}
+											place={place}
+											scale={scale}
+											lit={block.id === selected.id}
+											name={sectionTitle(block, abouts[block.id], t)}
+											example={filled ? examples[block.id] : undefined}
+											pull={drag?.id === block.id ? drag.pull : null}
+											onGrab={(event): void => grab(event, block.id)}
+											onPick={(): void => {
+												if (!dragged()) onSelect(block.id);
+											}}
+											onStep={(direction): void => step(block.id, direction)}
+											onRest={(): void => setRested(block.id)}
+										/>
+										{place && gapFor(block)}
+										{place && index === shown.length - 1 && gapFor(null)}
+									</div>
+								))}
 							</div>
 						)}
 					</div>
+					{/* Room to scroll the last gap up over the list. */}
+					{picking && <div aria-hidden className="h-112" />}
 				</div>
+				<div
+					className={cn(
+						"pointer-events-none absolute inset-x-0 bottom-3 flex justify-center transition-opacity duration-200",
+						(drag || picking) && "opacity-0",
+					)}
+				>
+					<div inert={drag !== null || picking !== null} className="pointer-events-auto">
+						<PreviewTools
+							block={selected}
+							name={sectionTitle(selected, abouts[selected.id], t)}
+							onChange={(config): void => board.update(selected.id, config)}
+							onRemove={(): void => board.remove(selected.id)}
+						/>
+					</div>
+				</div>
+				<AnimatePresence>
+					{picking && (
+						<m.div
+							ref={pickerRef}
+							role="dialog"
+							aria-label={t("home.preview.addHere")}
+							onKeyDown={onPickerKey}
+							initial={reduced ? { opacity: 0 } : { opacity: 0, y: 24 }}
+							animate={{ opacity: 1, y: 0 }}
+							exit={reduced ? { opacity: 0 } : { opacity: 0, y: 16 }}
+							transition={{ duration: 0.2, ease: "easeOut" }}
+							className="absolute inset-x-2 bottom-2 z-40 flex max-h-[62%] flex-col rounded-[20px] border border-border bg-card shadow-[0_-18px_40px_-24px_rgb(0_0_0/0.8)]"
+						>
+							<div className="flex items-center justify-between gap-3 px-4 pt-3 pb-2">
+								<h3 className="text-[14px] font-semibold">{t("home.preview.addHere")}</h3>
+								<button
+									type="button"
+									title={t("home.preview.closeAdd")}
+									aria-label={t("home.preview.closeAdd")}
+									onClick={closeGap}
+									className={cn(FOCUS_RING, "grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-foreground/8 hover:text-foreground")}
+								>
+									<XIcon aria-hidden weight="bold" className="size-3.5" />
+								</button>
+							</div>
+							<div className="overflow-y-auto overscroll-contain px-4 pb-4">
+								<AddSection missing mode={mode} blocks={blocks} onAdd={addHere} />
+							</div>
+						</m.div>
+					)}
+				</AnimatePresence>
 			</div>
-			{lacking && filled && <p className="mt-2 text-[12.5px] text-pretty text-muted-foreground">{t("home.builder.example")}</p>}
+			<p role="status" className="mt-2 text-[12.5px] text-pretty text-muted-foreground">
+				{rested === selected.id
+					? t("home.preview.rests")
+					: [place && t("home.preview.how"), lacking && filled && t("home.builder.example")].filter(Boolean).join(" ")}
+			</p>
 		</section>
 	);
 }

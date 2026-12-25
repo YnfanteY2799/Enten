@@ -1,6 +1,6 @@
 import { EyeIcon, EyeSlashIcon } from "@phosphor-icons/react";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
-import { sectionKey, sectionKind } from "../utils/catalog.ts";
+import { LAYOUTS, LIMIT, sectionKey, sectionKind } from "../utils/catalog.ts";
 import { FIELD_CLASS, FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { sectionTitle } from "../utils/words.ts";
@@ -21,10 +21,7 @@ type SectionEditorProps = {
 	onChange: (config: Partial<HomeBlockConfig>) => void;
 };
 
-/** What the docs let a section hold: 3 to 12. */
-const AMOUNTS: ReadonlyArray<number> = Array.from({ length: 10 }, (_, index) => index + 3);
-
-const LAYOUTS: ReadonlyArray<HomeLayout> = ["carousel", "grid", "list"];
+const AMOUNTS: ReadonlyArray<number> = Array.from({ length: LIMIT.max - LIMIT.min + 1 }, (_, index) => index + LIMIT.min);
 const HERO_ONLY: ReadonlyArray<HomeLayout> = ["hero"];
 const STATUSES = ["any", "active", "planned", "completed"] as const satisfies ReadonlyArray<HomeFilter["status"]>;
 const SORTS = ["recent", "title", "year", "progress"] as const satisfies ReadonlyArray<HomeFilter["sort"]>;

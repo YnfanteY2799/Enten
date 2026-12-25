@@ -103,9 +103,9 @@ export default function HomeSectionsPage(): ReactNode {
 	}
 
 	/** `near`: the settings are beside what was pressed, so they open. From a ready-made card the page stays where it is. */
-	function add(kind: SectionKind, near: boolean): void {
+	function add(kind: SectionKind, near: boolean, before?: string | null): void {
 		const source = sources.find((candidate) => candidate.enabled);
-		const id = board.add(kind.type, kind.type === "source_latest" && source ? { sourceId: source.id } : undefined);
+		const id = board.add(kind.type, kind.type === "source_latest" && source ? { sourceId: source.id } : undefined, before);
 		select(id);
 		showToast({ key: `home-add:${id}`, tone: "done", text: t("home.builder.added", { name: t(sectionKey("block", kind.type, mode)) }) });
 		// It has something to choose, and in one column that is out of sight.
@@ -173,7 +173,16 @@ export default function HomeSectionsPage(): ReactNode {
 									onChange={(config): void => board.update(selected.id, config)}
 								/>
 							</div>
-							<LivePreview mode={mode} blocks={blocks} abouts={abouts} selected={selected} examples={examples} pageWidth={page.width} onSelect={select} />
+							<LivePreview
+								mode={mode}
+								board={board}
+								abouts={abouts}
+								selected={selected}
+								examples={examples}
+								pageWidth={page.width}
+								onSelect={select}
+								onAdd={(kind, before): void => add(kind, true, before)}
+							/>
 						</div>
 					)}
 				</div>

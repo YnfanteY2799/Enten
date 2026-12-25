@@ -1,0 +1,118 @@
+import { cn } from "@/utils/functions/helpers.ts";
+import { PlayIcon } from "@phosphor-icons/react";
+import { isWide } from "../utils/looks.ts";
+
+import type { HomeBlock } from "@/api/Home/index.ts";
+import type { ReactNode } from "react";
+
+/** Ink dots that thin out toward the top, like the prints of the dithered covers. */
+const INK =
+	"bg-[radial-gradient(currentColor_0.9px,transparent_1.1px)] bg-size-[5px_5px] text-primary/45 [mask-image:linear-gradient(to_top,black,transparent_85%)]";
+const FRAME = "relative block shrink-0 overflow-hidden border border-dashed border-foreground/20 bg-foreground/[0.02]";
+
+function Ink({ className }: { className?: string }): ReactNode {
+	return <span className={cn("absolute inset-x-0 bottom-0 h-full", INK, className)} />;
+}
+
+function Line({ className }: { className: string }): ReactNode {
+	return <span className={cn("block h-1.5 rounded-full bg-foreground/12", className)} />;
+}
+
+/** What it holds one of, at the height of the drawing. */
+function Piece({ block, index }: { block: HomeBlock; index: number }): ReactNode {
+	// Constants
+	const { type } = block;
+
+	if (type === "recently_downloaded" || type === "source_latest") {
+		return (
+			<span className={cn(FRAME, "flex h-16 w-48 items-center gap-3 self-center rounded-[16px] px-2.5")}>
+				<span className="relative h-11 w-8 shrink-0 overflow-hidden rounded-[8px] border border-foreground/15">
+					<Ink />
+				</span>
+				<span className="flex flex-1 flex-col gap-2">
+					<Line className="w-4/5" />
+					<Line className="w-1/2" />
+				</span>
+			</span>
+		);
+	}
+
+	if (isWide(type)) {
+		return (
+			<span className={cn(FRAME, "grid aspect-16/9 h-full place-items-center rounded-[16px]")}>
+				<Ink />
+				{index === 0 && <PlayIcon weight="fill" className="relative size-5 text-primary/70" />}
+				{type === "continue" && (
+					<span className="absolute inset-x-0 bottom-0 h-1 bg-foreground/10">
+						<span className="block h-full bg-primary/60" style={{ width: `${62 - index * 22}%` }} />
+					</span>
+				)}
+			</span>
+		);
+	}
+
+	const stacked = type === "unread_volumes";
+	return (
+		<span className={cn("relative block aspect-2/3 h-full shrink-0", stacked && "pt-2")}>
+			{stacked && <span className="absolute inset-x-2 top-0 h-4 rounded-t-[10px] bg-foreground/10" />}
+			<span className={cn(FRAME, "block size-full rounded-[12px]")}>
+				<Ink />
+				{type === "plan_list" && (
+					<span className="absolute top-0 left-0 grid size-6 place-items-center rounded-br-[10px] bg-card font-heading text-[13px] leading-none font-bold text-primary/70">
+						{index + 1}
+					</span>
+				)}
+			</span>
+		</span>
+	);
+}
+
+/** Rows of a list, and the hours of a day where the section is about today. */
+function Rows({ hours }: { hours: boolean }): ReactNode {
+	return (
+		<span className="flex h-full min-w-60 flex-1 flex-col justify-between">
+			{[0, 1, 2].map((index) => (
+				<span key={index} className="relative flex flex-1 items-center gap-3">
+					{hours && (
+						<span className="relative grid h-full w-2.5 shrink-0 place-items-center">
+							<span className={cn("absolute w-px bg-foreground/15", index === 0 ? "top-1/2" : "top-0", index === 2 ? "bottom-1/2" : "bottom-0")} />
+							<span className={cn("relative size-2 rounded-full", index === 0 ? "bg-primary/70" : "bg-card ring-2 ring-primary/50 ring-inset")} />
+						</span>
+					)}
+					<span className={cn(FRAME, "size-6 rounded-[7px]")}>
+						<Ink />
+					</span>
+					<Line className={["w-3/5", "w-2/5", "w-1/2"][index] ?? "w-1/2"} />
+				</span>
+			))}
+		</span>
+	);
+}
+
+/**
+ * The outline of what a section will hold, in its own look: wide pictures for *Continue*, covers with their place for the plan, the hours
+ * of today, tickets for downloads. It stands still: a shape that moves means loading.
+ *
+ * Trap: decorative. Give it a height, and say beside it what the section is waiting for.
+ *
+ * @example
+ * ```tsx
+ * <EmptyShape block={block} className="h-20" />
+ * ```
+ */
+export default function EmptyShape({ block, className }: { block: HomeBlock; className?: string }): ReactNode {
+	// Constants
+	const { type } = block;
+	const ticket = type === "recently_downloaded" || type === "source_latest";
+	const list = block.config.layout === "list" && !ticket;
+
+	return (
+		<span aria-hidden className={cn("flex gap-2.5 overflow-hidden", className)}>
+			{list ? (
+				<Rows hours={type === "airing_today"} />
+			) : (
+				Array.from({ length: isWide(type) || ticket ? 4 : 9 }, (_, index) => index).map((index) => <Piece key={index} block={block} index={index} />)
+			)}
+		</span>
+	);
+}

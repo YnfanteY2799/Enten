@@ -69,12 +69,24 @@ export const SECTIONS: ReadonlyArray<SectionKind> = [
 	{ type: "tracker_list", group: "trackers", icon: ListChecksIcon, mark: "一覧", layout: "grid", limit: 6 },
 ];
 
+/** What a section other than Spotlight can look like. */
+export const LAYOUTS: ReadonlyArray<HomeLayout> = ["carousel", "grid", "list"];
+
+/** How many items a section may hold (docs: 3 to 12). */
+export const LIMIT = { min: 3, max: 12 } as const;
+
 /** The six the builder shows as cards, with covers. */
 export const READY_MADE: ReadonlyArray<HomeBlockType> = ["tonight_30", "almost_done", "followed_week", "finale_soon", "ready_offline", "unread_volumes"];
 
 export const GROUPS: ReadonlyArray<SectionGroup> = ["library", "smart", "following", "sources", "trackers"];
 
 const BY_TYPE = new Map(SECTIONS.map((kind) => [kind.type, kind]));
+
+/** Only a library fills it: no series, nothing to show. Spotlight and the finished downloads have something without one. */
+export function needsLibrary(type: HomeBlockType): boolean {
+	const { group } = sectionKind(type);
+	return type !== "hero" && type !== "recently_downloaded" && group !== "sources" && group !== "trackers";
+}
 
 export function sectionKind(type: HomeBlockType): SectionKind {
 	const kind = BY_TYPE.get(type);

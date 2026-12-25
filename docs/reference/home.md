@@ -91,6 +91,8 @@ The RC-03.1 prototype may show a source block already, because the mock profile 
 
 ## Empty, loading, error
 
+**Waiting for your library** (`WaitingSections`): while the library has no series, two or more sections only it can fill (`needsLibrary`) are gathered at the bottom of Home, each with the outline of its own look, and open in the builder. With series, an empty section stays in its place (`SectionEmpty`): that is its answer, beside the same outline (`EmptyShape`) and with a button only where there is something to do. The saved order never changes. The buttons lead to Search, Sources or the builder; `/Library`, `/Following` and `/Calendar` join when those pages exist.
+
 Every block has all three. Empty copy is specific ("Pick a source", "Nothing in progress yet", "Connect a tracker"). Source items that went through F31 show Safety badges (`Checked`, `1 file skipped`, etc.). A failed source fetch does not blank the rest of Home.
 
 ## IPC
@@ -109,7 +111,7 @@ Top to bottom, as in the prototype (RC-21):
 - **Sections, top to bottom** (left): number (drag it to reorder), name (falls back to the locale default), type, layout, item count, and show/hide, move up/down, remove. Hidden blocks keep their config and are skipped when Home renders.
 - **Add a section** (left, under the list): every type as a chip, grouped as Your library / Smart sections / Following / Sources / Trackers. One already on Home is ticked. Tracker types are locked until Sync.
 - **Editor and live preview** (right, stays in sight while the left scrolls): name, layout, items (3–12), *Shown on Home*, and per-type options (genre, *based on* series, source, or the custom filter rule with a live match count).
-- **Live preview** (`LivePreview`): a small window on Home itself, laid out at Home's real width and scaled down, so a grid has the columns it will have. *On your Home* shows every section with the one being set up lit in its place; pressing another one picks it. *Close up* shows that section alone. The window follows a pick, a move or a change, and stays where the user scrolled it. A hidden section shows only while it is set up, tagged *Hidden from Home*.
+- **Live preview** (`LivePreview`): a small window on Home itself, laid out at Home's real width and scaled down, so a grid has the columns it will have. *On your Home* shows every section with the one being set up lit in its place; *Close up* shows that section alone. Home is arranged right in it: press a section to pick it, drag it to move it (a line shows where it lands, Escape puts it back; arrow keys on the grip), press + between two to add one there, and use the tools at the foot for layout, items, hide and remove. The lit section is alive (rows scroll, Spotlight turns), but its links and *Get* rest: only controls marked `data-looks` work. The window follows a pick, a move or a change, and stays where the user scrolled it. A hidden section shows only while it is set up, tagged *Hidden from Home*.
 - **Examples:** while the library has nothing for a section, its card and the preview show popular series (`series_by_genre`, the cached AniList list Search uses) and say *Example*. The *Examples* switch over the preview turns them off, to see Home as it is today. Home itself never shows them, and a custom rule that matches nothing in a library with series says so instead. Without AniList, the card says it is empty for now.
 - Per mode, always. Saved on change. Product persistence: `home_blocks` (type CHECK widened, see `schema-v5-sources-draft.sql`).
 

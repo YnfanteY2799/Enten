@@ -77,12 +77,12 @@ export default function Carousel({ label, children }: CarouselProps): ReactNode 
 				{children}
 			</ul>
 			{more.back && (
-				<button type="button" tabIndex={-1} aria-label={t("home.carousel.back")} onClick={(): void => go(-1)} className={cn(ARROW, "left-1")}>
+				<button type="button" data-looks tabIndex={-1} aria-label={t("home.carousel.back")} onClick={(): void => go(-1)} className={cn(ARROW, "left-1")}>
 					<CaretLeftIcon aria-hidden weight="bold" className="size-4" />
 				</button>
 			)}
 			{more.on && (
-				<button type="button" tabIndex={-1} aria-label={t("home.carousel.on")} onClick={(): void => go(1)} className={cn(ARROW, "right-1")}>
+				<button type="button" data-looks tabIndex={-1} aria-label={t("home.carousel.on")} onClick={(): void => go(1)} className={cn(ARROW, "right-1")}>
 					<CaretRightIcon aria-hidden weight="bold" className="size-4" />
 				</button>
 			)}

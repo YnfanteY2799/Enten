@@ -11,16 +11,22 @@ import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useEffect, useState, type ReactNode } from "react";
 import HomeSection from "./parts/HomeSection.tsx";
+import { homeBlockDataOptions, homeBuilderOptions } from "@/api/Home/index.ts";
+import { libraryEmpty, nothingYet } from "./utils/examples.ts";
+import WaitingSections from "./parts/WaitingSections.tsx";
+import { needsLibrary } from "./utils/catalog.ts";
 import HomeHeader from "./parts/HomeHeader.tsx";
 import EditBoard from "./parts/EditBoard.tsx";
 import { HOME_FACES } from "./utils/faces.ts";
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import useBoard from "./utils/useBoard.ts";
 
 /**
  * Home (F32): the sections you put on it, in your order, one board per mode. The page itself only holds them; every section brings its own
  * look and data (`HomeSection`), and Spotlight, the one with a pond, can be taken off like any other.
+ *
+ * While the library is empty, the sections only it can fill are gathered at the bottom (`WaitingSections`).
  *
  * *Customize* (`?edit=1`) arranges it in place. *Sections* opens the builder, where sections are picked and set up.
  *
@@ -48,6 +54,15 @@ export default function HomePage(): ReactNode {
 	const editing = searchParams.get("edit") === "1";
 	const shown = board.blocks.filter((block) => block.config.hidden !== true);
 	const source = sources.find((candidate) => candidate.enabled);
+	const local = shown.filter((block) => needsLibrary(block.type));
+	/** The same answers the sections themselves ask for. */
+	const answers = useQueries({ queries: local.map((block) => ({ ...homeBlockDataOptions(mode, block.id), enabled: isTauriRuntime() && !editing })) });
+	const lacking = new Set(local.filter((_, index) => nothingYet(answers[index]?.data)).map((block) => block.id));
+	const library = useQuery({ ...homeBuilderOptions(mode), enabled: isTauriRuntime() && lacking.size > 1 });
+	const bare = library.data !== undefined && libraryEmpty(library.data);
+	/** One alone keeps its place: there is nothing to gather. */
+	const waiting = bare && lacking.size > 1 ? shown.filter((block) => lacking.has(block.id)) : [];
+	const settling = lacking.size > 1 && library.isPending;
 	const ask =
 		source !== undefined &&
 		!editing &&
@@ -117,11 +132,20 @@ export default function HomePage(): ReactNode {
 					/>
 				</PageShell.Item>
 			) : (
-				shown.map((block) => (
-					<PageShell.Item key={block.id} id={`section-${block.id}`}>
-						<HomeSection block={block} />
-					</PageShell.Item>
-				))
+				<>
+					{shown
+						.filter((block) => !waiting.includes(block))
+						.map((block) => (
+							<PageShell.Item key={block.id} id={`section-${block.id}`}>
+								<HomeSection block={block} hold={settling && lacking.has(block.id)} />
+							</PageShell.Item>
+						))}
+					{waiting.length > 0 && (
+						<PageShell.Item key="waiting">
+							<WaitingSections mode={mode} blocks={waiting} hasSource={sources.length > 0} lead={!shown.some((block) => block.type === "hero")} />
+						</PageShell.Item>
+					)}
+				</>
 			)}
 		</PageShell>
 	);

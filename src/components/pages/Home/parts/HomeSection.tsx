@@ -24,6 +24,8 @@ type HomeSectionProps = {
 	quiet?: boolean;
 	/** Its name already stands over it (the cards of edit mode). */
 	untitled?: boolean;
+	/** Its place on the page is not known yet: it stays loading. */
+	hold?: boolean;
 	/** Shown while it has nothing of its own. Only the builder has these, and says so beside them. */
 	example?: ReadonlyArray<HomeBlockItem>;
 };
@@ -46,7 +48,7 @@ function moreLink({ type, config }: HomeBlock): { to: string; key: string } | nu
  * <HomeSection block={block} />
  * ```
  */
-export default function HomeSection({ block, quiet = false, untitled = false, example }: HomeSectionProps): ReactNode {
+export default function HomeSection({ block, quiet = false, untitled = false, hold = false, example }: HomeSectionProps): ReactNode {
 	// Props
 	const { id, mode, type } = block;
 
@@ -58,7 +60,7 @@ export default function HomeSection({ block, quiet = false, untitled = false, ex
 	const returned = useVisitStore((state) => state.returned);
 	const options = homeBlockDataOptions(mode, id);
 	const query = useQuery({ ...options, enabled: isTauriRuntime() });
-	const { data: sources } = useQuery({ ...sourcesListOptions(mode), enabled: isTauriRuntime() && type === "hero" });
+	const { data: sources } = useQuery({ ...sourcesListOptions(mode), enabled: isTauriRuntime() });
 	const again = useMutation({
 		mutationFn: () => homeBlockData(mode, id, true),
 		onSuccess: (fresh) => client.setQueryData(options.queryKey, fresh),
@@ -67,7 +69,8 @@ export default function HomeSection({ block, quiet = false, untitled = false, ex
 	// Constants
 	const { data } = query;
 	const own = data?.items ?? [];
-	const loading = query.isLoading;
+	const hasSource = (sources?.length ?? 0) > 0;
+	const loading = query.isLoading || hold;
 	const name = sectionTitle(block, data?.about, t);
 	const { icon, mark } = sectionKind(type);
 	const failure = again.error ?? query.error;
@@ -86,7 +89,7 @@ export default function HomeSection({ block, quiet = false, untitled = false, ex
 	if (type === "hero") {
 		return (
 			<section aria-label={name} className="@container">
-				{loading ? <SectionLoading block={block} name={name} /> : <Spotlight mode={mode} items={items} name={name} hasSource={(sources?.length ?? 0) > 0} />}
+				{loading ? <SectionLoading block={block} name={name} /> : <Spotlight mode={mode} items={items} name={name} hasSource={hasSource} />}
 			</section>
 		);
 	}
@@ -94,7 +97,7 @@ export default function HomeSection({ block, quiet = false, untitled = false, ex
 	const body = loading ? (
 		<SectionLoading block={block} name={name} />
 	) : items.length === 0 ? (
-		<SectionEmpty key={reason} mode={mode} block={block} reason={reason} error={failed} busy={again.isPending} onRetry={retry} />
+		<SectionEmpty key={reason} mode={mode} block={block} reason={reason} error={failed} busy={again.isPending} onRetry={retry} hasSource={hasSource} />
 	) : (
 		<SectionItems block={block} items={items} name={name} />
 	);

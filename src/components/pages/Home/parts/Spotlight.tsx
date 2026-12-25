@@ -205,7 +205,7 @@ export default function Spotlight({ mode, items, hasSource, name }: SpotlightPro
 							</div>
 						)}
 					</div>
-					<div data-sky-water className="flex h-22 shrink-0 items-center gap-2.5 px-8 @max-xl:px-5">
+					<div data-sky-water data-looks className="flex h-22 shrink-0 items-center gap-2.5 px-8 @max-xl:px-5">
 						{items.length > 1 &&
 							items.map((other, index) => (
 								<button
