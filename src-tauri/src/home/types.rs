@@ -132,6 +132,14 @@ pub struct HomeBlock {
     pub config: HomeBlockConfig,
 }
 
+/// The episode, chapter, volume or special a card is about.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HomeUnit {
+    /// `units.kind`.
+    pub kind: String,
+    pub number: f64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HomeBlockItem {
@@ -150,6 +158,9 @@ pub struct HomeBlockItem {
     pub infohash: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub safety_badge: Option<String>,
+    /// Continue: where you stopped.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<HomeUnit>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

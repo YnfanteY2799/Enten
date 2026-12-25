@@ -1,7 +1,9 @@
 use sqlx::Row;
 
 use super::persist;
-use super::types::{CachedPayload, HomeBlock, HomeBlockItem, HomeBlockPayload, HomeBlockType};
+use super::types::{
+    CachedPayload, HomeBlock, HomeBlockItem, HomeBlockPayload, HomeBlockType, HomeUnit,
+};
 use crate::clock::now_ms;
 use crate::db::Db;
 use crate::error::{IpcError, db_err};
@@ -47,11 +49,13 @@ fn from_cache(
 
 async fn continue_items(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlockItem>, IpcError> {
     let mut conn = db.reader.acquire().await.map_err(db_err)?;
+    // One row per series. With a lone MAX, SQLite takes the other columns from the row that has it: the unit touched last.
     let rows = sqlx::query(
         "SELECT s.id AS series_id, \
                 COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji) AS title, \
                 s.cover_url AS poster, \
-                p.fraction AS fraction \
+                p.fraction AS fraction, u.kind AS unit_kind, u.number AS unit_number, \
+                MAX(p.updated_at) AS last_at \
          FROM library_items li \
          JOIN series s ON s.id = li.series_id \
          JOIN units u ON u.series_id = s.id \
@@ -59,7 +63,7 @@ async fn continue_items(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlock
          WHERE s.mode = ? AND li.deleted_at IS NULL AND li.list_status = 'current' \
            AND p.completed = 0 AND p.fraction > 0 \
          GROUP BY s.id \
-         ORDER BY MAX(p.updated_at) DESC \
+         ORDER BY last_at DESC \
          LIMIT ?",
     )
     .bind(mode.as_str())
@@ -84,6 +88,11 @@ async fn continue_items(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlock
                 magnet: None,
                 infohash: None,
                 safety_badge: None,
+                unit: row
+                    .try_get("unit_kind")
+                    .ok()
+                    .zip(row.try_get("unit_number").ok())
+                    .map(|(kind, number)| HomeUnit { kind, number }),
             })
         })
         .collect())
@@ -123,6 +132,7 @@ async fn recently_downloaded(
                 magnet,
                 infohash: Some(infohash),
                 safety_badge: Some("unchecked".into()),
+                unit: None,
             })
         })
         .collect())
@@ -188,6 +198,7 @@ async fn followed_new(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlockIt
                 magnet: None,
                 infohash: None,
                 safety_badge: None,
+                unit: None,
             })
         })
         .collect())
@@ -246,6 +257,7 @@ async fn airing_today(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlockIt
                 magnet: None,
                 infohash: None,
                 safety_badge: None,
+                unit: None,
             })
         })
         .collect())
@@ -401,5 +413,42 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["In the library"]
         );
+    }
+
+    /// The welcome on Home names the unit of the first card, so it has to be the one touched last.
+    #[tokio::test]
+    async fn continue_names_the_unit_you_touched_last() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::db::open(&dir.path().join("enten.db")).await.unwrap();
+        db.write(crate::db::Priority::User, move |conn| {
+            Box::pin(async move {
+                for sql in [
+                    "INSERT INTO series (id, mode, anilist_id, title_romaji, created_at, updated_at) \
+                     VALUES (1, 'anime', 10, 'Older', 0, 0), (2, 'anime', 11, 'Newer', 0, 0)",
+                    "INSERT INTO library_items (series_id, added_at, updated_at) VALUES (1, 0, 0), (2, 0, 0)",
+                    "INSERT INTO units (id, series_id, kind, number) VALUES \
+                     (1, 1, 'episode', 3), (2, 2, 'episode', 6), (3, 2, 'episode', 7), (4, 2, 'episode', 8)",
+                    "INSERT INTO progress (unit_id, fraction, completed, updated_at) VALUES \
+                     (1, 0.5, 0, 100), (2, 0.9, 0, 200), (3, 0.4, 0, 400), (4, 0.1, 0, 300)",
+                ] {
+                    sqlx::query(sql).execute(&mut *conn).await?;
+                }
+                Ok(())
+            })
+        })
+        .await
+        .unwrap();
+        let items = continue_items(&db, Mode::Anime, 3).await.unwrap();
+        let unit = |number| {
+            Some(HomeUnit {
+                kind: "episode".into(),
+                number,
+            })
+        };
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].title, "Newer");
+        assert_eq!(items[0].unit, unit(7.0));
+        assert_eq!(items[0].subtitle.as_deref(), Some("40%"));
+        assert_eq!(items[1].unit, unit(3.0));
     }
 }

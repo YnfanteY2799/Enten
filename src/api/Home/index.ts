@@ -31,6 +31,8 @@ export type HomeBlockItem = {
 	sourceId?: string;
 	infohash?: string;
 	subtitle?: string;
+	/** Continue: the episode or chapter you are in the middle of. */
+	unit?: { kind: "episode" | "chapter" | "volume" | "special"; number: number };
 	safetyBadge?: "clean" | "skipped" | "blocked" | "unchecked";
 };
 
