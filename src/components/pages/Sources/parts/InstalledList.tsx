@@ -16,6 +16,9 @@ import useDropOrder from "@/utils/hooks/useDropOrder.ts";
 import SourceRow, { ROW_GRID } from "./SourceRow.tsx";
 import HealthDot from "./HealthDot.tsx";
 import LegalNote from "@/components/ui/LegalNote.tsx";
+import { showToast } from "@/stores/undoStore.ts";
+import { suggestOrder } from "../utils/suggestOrder.ts";
+import OrderSuggestion from "./OrderSuggestion.tsx";
 
 import type { Source, SourceHealthSnapshot } from "@/api/Sources/index.ts";
 
@@ -66,6 +69,9 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 	// State
 	const [sort, setSort] = useState<InstalledSort>("order");
 	const [selected, setSelected] = useState<Set<string>>(new Set());
+	/** *Not now* on a suggestion: the order it proposed. Another suggestion shows again.
+	 * ponytail: it lasts until the page unmounts, like *Start here*'s Hide this. */
+	const [laterIds, setLaterIds] = useState<string | null>(null);
 
 	// Hooks
 	const t = useT();
@@ -94,8 +100,24 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 	// Constants
 	const reorderEnabled = !selectMode && sort === "order" && filter === "all" && query.trim() === "";
 	const listIds = reorderEnabled ? order.ids : rows.map((source) => source.id);
+	// F84: only where the order decides what Search finds, and only where the list shows that order.
+	const suggestion = inOrder && reorderEnabled ? suggestOrder(sources, healthById) : null;
+	const shownSuggestion = suggestion && suggestion.ids.join(" ") !== laterIds ? suggestion : null;
 
 	// Functions
+	/** *Use this order*: applied at once, with Undo putting the old order back. */
+	function applySuggestion(): void {
+		if (!shownSuggestion) return;
+		const before = orderIds;
+		onReorder(shownSuggestion.ids);
+		showToast({
+			key: "sources-order-suggested",
+			tone: "done",
+			text: t("sources.suggest.applied", { lead: shownSuggestion.lead.source.name, behind: shownSuggestion.behind.source.name }),
+			undo: () => onReorder(before),
+		});
+	}
+
 	function setFilter(next: InstalledFilter): void {
 		patchParams({ filter: next === "all" ? null : next });
 	}
@@ -278,6 +300,10 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 						</Button>
 					</div>
 				</div>
+				{shownSuggestion && (
+					<OrderSuggestion suggestion={shownSuggestion} onUse={applySuggestion} onLater={(): void => setLaterIds(shownSuggestion.ids.join(" "))} />
+				)}
+
 				<div aria-hidden className={cn(ROW_GRID, "hidden px-3 pt-1.5 pb-3 text-[13px] font-medium text-foreground/65 @min-[48rem]:grid")}>
 					<span>{t("sources.installed.col.order")}</span>
 					<span>{t("sources.installed.col.source")}</span>
