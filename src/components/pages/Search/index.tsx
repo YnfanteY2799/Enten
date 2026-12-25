@@ -14,6 +14,7 @@ import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import useParsedTitles from "./utils/useParsedTitles.ts";
 import SavedSearches from "./parts/SavedSearches.tsx";
 import FreshReleases from "./parts/FreshReleases.tsx";
+import PresenceShield from "./parts/PresenceShield.tsx";
 import WanderByGenre from "./parts/WanderByGenre.tsx";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
@@ -317,57 +318,60 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 										exit={reduced ? undefined : "gone"}
 										className="min-w-0"
 									>
-										{searching ? (
-											<SearchResults
-												key={search.startedAt ?? 0}
-												runId={search.startedAt ?? 0}
-												resumed={kept !== null && search.startedAt === kept.startedAt}
-												query={searchedQuery}
-												mode={mode}
-												phase={phase}
-												items={search.items}
-												sort={sort}
-												sourceFilter={shownSources}
-												sourceNames={sourceNames}
-												libraryKeys={libraryKeys}
-												parsedByKey={parsedByKey}
-												// ponytail: library_list is M08 — torrent names stand in for "already on disk" until then.
-												libraryFirst
-												error={search.error}
-												getPhases={get.phases}
-												getErrors={get.errors}
-												getNotes={get.notes}
-												onGet={(hit, key): void => void get.start(hit, key)}
-												note={<SourceRulesNote sources={sources} />}
-												failed={<SearchFailed onRetry={(): void => runSearch(searchedQuery, filters)} />}
-												empty={
-													<NothingFound
-														mode={mode}
-														query={searchedQuery}
-														filtered={activeFilters > 0}
-														onLookInOther={lookInOtherMode}
-														onResetFilters={resetFilters}
-														onClear={clearQuery}
-													/>
-												}
-											/>
-										) : (
-											// Level with the side card's title (its border and padding), so the two columns' titles read as one line.
-											<div className="flex flex-col gap-10 @min-[68rem]:pt-[21px]">
-												<SavedSearches mode={mode} sourceNames={sourceNames} onRun={runSaved} />
-												<FreshReleases
+										{/* Shielded: something mounting in the leaving state (Fresh answering mid-switch) must not hold the next one back. */}
+										<PresenceShield>
+											{searching ? (
+												<SearchResults
+													key={search.startedAt ?? 0}
+													runId={search.startedAt ?? 0}
+													resumed={kept !== null && search.startedAt === kept.startedAt}
+													query={searchedQuery}
 													mode={mode}
-													sourceNames={sourceNames}
-													filters={filters}
+													phase={phase}
+													items={search.items}
+													sort={sort}
 													sourceFilter={shownSources}
+													sourceNames={sourceNames}
 													libraryKeys={libraryKeys}
+													parsedByKey={parsedByKey}
+													// ponytail: library_list is M08 — torrent names stand in for "already on disk" until then.
+													libraryFirst
+													error={search.error}
 													getPhases={get.phases}
 													getErrors={get.errors}
 													getNotes={get.notes}
 													onGet={(hit, key): void => void get.start(hit, key)}
+													note={<SourceRulesNote sources={sources} />}
+													failed={<SearchFailed onRetry={(): void => runSearch(searchedQuery, filters)} />}
+													empty={
+														<NothingFound
+															mode={mode}
+															query={searchedQuery}
+															filtered={activeFilters > 0}
+															onLookInOther={lookInOtherMode}
+															onResetFilters={resetFilters}
+															onClear={clearQuery}
+														/>
+													}
 												/>
-											</div>
-										)}
+											) : (
+												// Level with the side card's title (its border and padding), so the two columns' titles read as one line.
+												<div className="flex flex-col gap-10 @min-[68rem]:pt-[21px]">
+													<SavedSearches mode={mode} sourceNames={sourceNames} onRun={runSaved} />
+													<FreshReleases
+														mode={mode}
+														sourceNames={sourceNames}
+														filters={filters}
+														sourceFilter={shownSources}
+														libraryKeys={libraryKeys}
+														getPhases={get.phases}
+														getErrors={get.errors}
+														getNotes={get.notes}
+														onGet={(hit, key): void => void get.start(hit, key)}
+													/>
+												</div>
+											)}
+										</PresenceShield>
 									</m.div>
 								</AnimatePresence>
 								{/* Under the page, the two cards sit side by side once there is room for both. */}
@@ -389,7 +393,9 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 									exit={reduced ? undefined : "gone"}
 									className="pt-12"
 								>
-									<WanderByGenre mode={mode} onPick={pickRecent} />
+									<PresenceShield>
+										<WanderByGenre mode={mode} onPick={pickRecent} />
+									</PresenceShield>
 								</m.div>
 							)}
 						</AnimatePresence>
