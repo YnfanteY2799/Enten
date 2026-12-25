@@ -67,8 +67,9 @@ fn series_item(
 
 /// `#5` when the row knows which unit airs next.
 fn next_unit(row: &SqliteRow) -> Option<String> {
-    let number: f64 = row.try_get("next_unit").ok()?;
-    Some(format!("#{number}"))
+    // Read as an `Option`: a plain f64 turns an empty column into 0.
+    let number: Option<f64> = row.try_get("next_unit").ok()?;
+    number.map(|number| format!("#{number}"))
 }
 
 async fn continue_items(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlockItem>, IpcError> {
@@ -353,6 +354,31 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["In the library"]
         );
+    }
+
+    /// SQLite reads an empty number as 0, so a series with no known next episode must not say `#0`.
+    #[tokio::test]
+    async fn no_known_next_episode_shows_no_number() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::db::open(&dir.path().join("enten.db")).await.unwrap();
+        db.write(crate::db::Priority::User, move |conn| {
+            Box::pin(async move {
+                for sql in [
+                    "INSERT INTO series (id, mode, title_romaji, next_airing_at, next_airing_unit, created_at, updated_at) \
+                     VALUES (1, 'anime', 'Known', 20, 12.5, 0, 0), (2, 'anime', 'Not known', 10, NULL, 0, 0)",
+                    "INSERT INTO follow_rules (series_id, search_terms, created_at, updated_at) \
+                     VALUES (1, '[]', 0, 0), (2, '[]', 0, 0)",
+                ] {
+                    sqlx::query(sql).execute(&mut *conn).await?;
+                }
+                Ok(())
+            })
+        })
+        .await
+        .unwrap();
+        let items = followed_new(&db, Mode::Anime, 8).await.unwrap();
+        let subtitles: Vec<_> = items.iter().map(|item| item.subtitle.as_deref()).collect();
+        assert_eq!(subtitles, [Some("#12.5"), None]);
     }
 
     /// A saved layout comes back as it was, and every empty block says why it is empty.
