@@ -258,6 +258,24 @@ impl SourceEngine {
         repo::add_remote_url(&self.http, db, url, confirm_unsigned).await
     }
 
+    /// F85 *Trust the new key*: pins exactly the key the user was shown (`None`: trust it unsigned), then, for a
+    /// repository that updates by itself (its own *Auto-update*, else `auto_default`), applies the updates that
+    /// waited for it.
+    pub async fn trust_repo_key(
+        &self,
+        db: &Db,
+        url: &str,
+        public_key: Option<&str>,
+        auto_default: bool,
+    ) -> Result<Repo, IpcError> {
+        let repo = repo::trust_key(&self.http, db, url, public_key).await?;
+        if repo.auto_update.unwrap_or(auto_default) {
+            self.apply_updates(db, &repo.url, &mut UpdateAllResult::default())
+                .await;
+        }
+        persist::get_repo(db, &repo.url).await
+    }
+
     /// F85 Look-before-you-trust (read-only).
     pub async fn preview_remote_repo(&self, db: &Db, url: &str) -> Result<RepoPreview, IpcError> {
         repo::preview_remote_url(&self.http, db, url).await
@@ -1739,6 +1757,177 @@ mod tests {
         let list = engine.sources_list(&db, None).await.unwrap();
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].health, Health::Ok);
+    }
+
+    /// An index signed by `key` (`None`: unsigned), naming `named` as its key.
+    fn repo_index(
+        key: Option<&ed25519_dalek::SigningKey>,
+        named: Option<&ed25519_dalek::SigningKey>,
+    ) -> String {
+        use base64::Engine;
+        use ed25519_dalek::Signer;
+        let b64 = base64::engine::general_purpose::STANDARD;
+        let mut index = serde_json::json!({ "schema": 1, "name": "Keyed", "updated": "2026-12-25T00:00:00Z", "plugins": [] });
+        if let Some(named) = named {
+            index["publicKey"] =
+                format!("ed25519:{}", b64.encode(named.verifying_key().as_bytes())).into();
+        }
+        if let Some(key) = key {
+            let canonical = serde_json_canonicalizer::to_vec(&index).unwrap();
+            index["signature"] =
+                format!("ed25519:{}", b64.encode(key.sign(&canonical).to_bytes())).into();
+        }
+        index.to_string()
+    }
+
+    fn public_key(key: &ed25519_dalek::SigningKey) -> String {
+        use base64::Engine;
+        format!(
+            "ed25519:{}",
+            base64::engine::general_purpose::STANDARD.encode(key.verifying_key().as_bytes())
+        )
+    }
+
+    async fn the_repo(engine: &SourceEngine, db: &Db) -> Repo {
+        engine.repos_list(db).await.unwrap().remove(0)
+    }
+
+    #[tokio::test]
+    async fn a_changed_key_is_noted_shown_and_trusted_only_as_it_was_shown() {
+        let (db, _dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        let url = "https://keys.example/index.min.json";
+        let [old, new, other] =
+            [7u8, 8, 9].map(|b| ed25519_dalek::SigningKey::from_bytes(&[b; 32]));
+        engine
+            .http()
+            .set_fixture(url, repo_index(Some(&old), Some(&old)).into_bytes());
+        engine.add_remote_repo(&db, url, false).await.unwrap();
+        assert!(the_repo(&engine, &db).await.problem.is_none());
+
+        // Signed with a new key that verifies its own index: refused, noted, and offered.
+        engine
+            .http()
+            .set_fixture(url, repo_index(Some(&new), Some(&new)).into_bytes());
+        assert_eq!(
+            engine
+                .refresh_repos(&db, Some(url), false)
+                .await
+                .unwrap_err()
+                .code,
+            "repo_signature"
+        );
+        let problem = the_repo(&engine, &db)
+            .await
+            .problem
+            .expect("the refusal is noted");
+        assert_eq!(problem.kind, types::RepoProblemKind::KeyChanged);
+        assert_eq!(
+            problem.fingerprint,
+            repo::fingerprint_hex16(&public_key(&new))
+        );
+        assert!(problem.since > 0);
+        let preview = engine.preview_remote_repo(&db, url).await.unwrap();
+        assert!(preview.signed && preview.already_added);
+        assert_eq!(
+            preview.public_key.as_deref(),
+            Some(public_key(&new).as_str())
+        );
+        let pinned = preview
+            .pinned
+            .expect("an added repository says what is pinned");
+        assert!(pinned.signed);
+        assert_eq!(
+            pinned.fingerprint,
+            repo::fingerprint_hex16(&public_key(&old))
+        );
+
+        // Trusting a key the index does not name, or trusting it unsigned, is refused.
+        let moved = engine
+            .trust_repo_key(&db, url, Some(&public_key(&other)), false)
+            .await
+            .unwrap_err();
+        assert_eq!(moved.code, "repo_key_moved");
+        assert_eq!(
+            engine
+                .trust_repo_key(&db, url, None, false)
+                .await
+                .unwrap_err()
+                .code,
+            "repo_key_moved"
+        );
+
+        // Trusting the key it showed pins it and clears the note; the next refresh is good.
+        let repo = engine
+            .trust_repo_key(&db, url, Some(&public_key(&new)), false)
+            .await
+            .unwrap();
+        assert_eq!(repo.public_key.as_deref(), Some(public_key(&new).as_str()));
+        assert!(repo.problem.is_none());
+        engine.refresh_repos(&db, Some(url), false).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn an_index_no_longer_signed_or_badly_signed_or_unreadable_says_which() {
+        let (db, _dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        let url = "https://keys.example/index.min.json";
+        let (old, stranger) = (
+            ed25519_dalek::SigningKey::from_bytes(&[7u8; 32]),
+            ed25519_dalek::SigningKey::from_bytes(&[5u8; 32]),
+        );
+        engine
+            .http()
+            .set_fixture(url, repo_index(Some(&old), Some(&old)).into_bytes());
+        engine.add_remote_repo(&db, url, false).await.unwrap();
+
+        // Names the pinned key but another one signed it: nothing to offer.
+        engine
+            .http()
+            .set_fixture(url, repo_index(Some(&stranger), Some(&old)).into_bytes());
+        let _ = engine.refresh_repos(&db, Some(url), false).await;
+        let first = the_repo(&engine, &db).await.problem.unwrap();
+        assert_eq!(first.kind, types::RepoProblemKind::BadSignature);
+        assert!(first.fingerprint.is_none());
+
+        // Not an index: failing, in plain words, and the run keeps its first time.
+        engine
+            .http()
+            .set_fixture(url, b"<html>moved</html>".to_vec());
+        let _ = engine.refresh_repos(&db, Some(url), false).await;
+        let failing = the_repo(&engine, &db).await.problem.unwrap();
+        assert_eq!(failing.kind, types::RepoProblemKind::Failing);
+        assert!(failing.reason.is_some());
+        assert_eq!(failing.since, first.since);
+
+        // No longer signed: the user may trust it unsigned, which clears the note.
+        engine
+            .http()
+            .set_fixture(url, repo_index(None, None).into_bytes());
+        assert_eq!(
+            engine
+                .refresh_repos(&db, Some(url), false)
+                .await
+                .unwrap_err()
+                .code,
+            "repo_downgrade"
+        );
+        assert_eq!(
+            the_repo(&engine, &db).await.problem.unwrap().kind,
+            types::RepoProblemKind::UnsignedNow
+        );
+        let repo = engine.trust_repo_key(&db, url, None, false).await.unwrap();
+        assert!(!repo.signed && repo.public_key.is_none() && repo.problem.is_none());
+
+        // Removing and adding again forgets an old note.
+        engine.http().set_fixture(url, b"not json".to_vec());
+        let _ = engine.refresh_repos(&db, Some(url), false).await;
+        persist::remove_repo(&db, url).await.unwrap();
+        engine
+            .http()
+            .set_fixture(url, repo_index(None, None).into_bytes());
+        engine.add_remote_repo(&db, url, true).await.unwrap();
+        assert!(the_repo(&engine, &db).await.problem.is_none());
     }
 
     #[tokio::test]

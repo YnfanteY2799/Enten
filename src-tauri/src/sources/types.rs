@@ -187,6 +187,61 @@ pub struct Repo {
     pub fetched_at: Option<i64>,
     /// F85 per repository; `None` follows `sources.autoUpdate`.
     pub auto_update: Option<bool>,
+    /// Why its last refresh failed; `None` when it was good (or it was never refreshed).
+    #[serde(default)]
+    pub problem: Option<RepoProblem>,
+}
+
+/// What stopped a repository's last refresh (migration 0014). Its updates wait until a refresh is good again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RepoProblemKind {
+    /// Signed with another key, which verifies the new index: the user may look and trust it (`repos_trust_key`).
+    KeyChanged,
+    /// It was signed and its index no longer is: the user may trust it unsigned.
+    UnsignedNow,
+    /// A signature that matches neither the pinned key nor its own: nothing to trust.
+    BadSignature,
+    /// Not fetched, or not a valid index.
+    Failing,
+}
+
+impl RepoProblemKind {
+    /// The text in `repos.refresh_kind`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::KeyChanged => "key_changed",
+            Self::UnsignedNow => "unsigned_now",
+            Self::BadSignature => "bad_signature",
+            Self::Failing => "failing",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "key_changed" => Some(Self::KeyChanged),
+            "unsigned_now" => Some(Self::UnsignedNow),
+            "bad_signature" => Some(Self::BadSignature),
+            "failing" => Some(Self::Failing),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoProblem {
+    pub kind: RepoProblemKind,
+    /// When this run of failures began, in Unix seconds.
+    pub since: i64,
+    /// The raw text of the newest failure.
+    pub error: String,
+    /// `error` sorted for the plain words, for `failing`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<FailReason>,
+    /// For `keyChanged`: the new key's fingerprint (`xxxx xxxx xxxx xxxx`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -363,7 +418,16 @@ pub struct RepoPreview {
     pub url: String,
     pub signed: bool,
     pub fingerprint: Option<String>,
+    /// The key the index names (`ed25519:…`): trusting a new key passes back exactly this one.
+    #[serde(default)]
+    pub public_key: Option<String>,
+    /// The index carries a signature that does not verify with its own key: nothing here can be trusted.
+    #[serde(default)]
+    pub signature_broken: bool,
     pub already_added: bool,
+    /// For a repository already added, what Enten pinned: the page compares it with `signed` and `fingerprint`.
+    #[serde(default)]
+    pub pinned: Option<RepoPinned>,
     pub by_mode: RepoPreviewModes,
     pub by_lang: Vec<RepoPreviewLang>,
     pub nsfw_count: u32,
@@ -371,6 +435,14 @@ pub struct RepoPreview {
     pub wasm_count: u32,
     pub sample_names: Vec<String>,
     pub plugin_count: u32,
+}
+
+/// What Enten pinned for a repository already added.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoPinned {
+    pub signed: bool,
+    pub fingerprint: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

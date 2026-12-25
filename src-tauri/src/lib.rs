@@ -69,6 +69,7 @@ pub fn run() {
             commands::repos_list,
             commands::repos_preview,
             commands::repos_add,
+            commands::repos_trust_key,
             commands::repos_remove,
             commands::repos_refresh,
             commands::repos_set_auto_update,

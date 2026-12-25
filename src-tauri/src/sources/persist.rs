@@ -6,7 +6,8 @@ use sqlx::{Row, SqliteConnection};
 use super::health;
 use super::manifest::{Manifest, parse_manifest};
 use super::types::{
-    CategoryChoice, Health, Repo, Source, SourceMode, SourcePermissions, SourcePrefs, SourceType,
+    CategoryChoice, Health, Repo, RepoProblem, RepoProblemKind, Source, SourceMode,
+    SourcePermissions, SourcePrefs, SourceType,
 };
 use crate::clock::now_secs;
 use crate::db::{Db, Priority, flag};
@@ -46,7 +47,7 @@ macro_rules! select_prefs {
 macro_rules! select_repos {
     ($rest:literal) => {
         concat!(
-            "SELECT url, name, public_key, signed, fetched_at, \
+            "SELECT url, name, public_key, signed, fetched_at, refresh_kind, refresh_error, refresh_failed_at, offered_key, \
              CASE WHEN json_valid(index_json) THEN json_array_length(index_json, '$.plugins') END AS plugin_count, \
              (SELECT auto_update FROM repo_prefs WHERE repo_url = repos.url) AS auto_pref \
              FROM repos ",
@@ -629,7 +630,8 @@ pub async fn upsert_repo(
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6) \
          ON CONFLICT(url) DO UPDATE SET \
            name=excluded.name, public_key=excluded.public_key, signed=excluded.signed, \
-           index_json=excluded.index_json, fetched_at=excluded.fetched_at, deleted_at=NULL",
+           index_json=excluded.index_json, fetched_at=excluded.fetched_at, deleted_at=NULL, \
+           refresh_kind=NULL, refresh_error=NULL, refresh_failed_at=NULL, offered_key=NULL",
     )
     .bind(url)
     .bind(name)
@@ -639,6 +641,29 @@ pub async fn upsert_repo(
     .bind(now_secs());
     db.execute(Priority::User, query).await?;
     get_repo(db, url).await
+}
+
+/// Notes why refreshing `url` failed (migration 0014); a good refresh clears it again (`upsert_repo`). The run keeps
+/// the time of its first failure.
+pub async fn record_repo_problem(
+    db: &Db,
+    url: &str,
+    kind: RepoProblemKind,
+    error: &str,
+    offered_key: Option<&str>,
+) -> Result<(), IpcError> {
+    let query = sqlx::query(
+        "UPDATE repos SET refresh_kind = ?2, refresh_error = ?3, offered_key = ?4, \
+           refresh_failed_at = COALESCE(refresh_failed_at, ?5) \
+         WHERE url = ?1 AND deleted_at IS NULL",
+    )
+    .bind(url)
+    .bind(kind.as_str())
+    .bind(error)
+    .bind(offered_key)
+    .bind(now_secs());
+    db.execute(Priority::Background, query).await?;
+    Ok(())
 }
 
 pub async fn get_repo(db: &Db, url: &str) -> Result<Repo, IpcError> {
@@ -786,6 +811,25 @@ fn row_to_repo(r: &SqliteRow) -> Result<Repo, IpcError> {
             .ok()
             .flatten()
             .map(|n| n != 0),
+        problem: repo_problem(r),
+    })
+}
+
+fn repo_problem(r: &SqliteRow) -> Option<RepoProblem> {
+    let kind = RepoProblemKind::parse(&optional_text(r, "refresh_kind")?)?;
+    let error = optional_text(r, "refresh_error").unwrap_or_default();
+    Some(RepoProblem {
+        kind,
+        since: r
+            .try_get::<Option<i64>, _>("refresh_failed_at")
+            .ok()
+            .flatten()
+            .unwrap_or_default(),
+        reason: (kind == RepoProblemKind::Failing).then(|| super::fail::reason(&error)),
+        fingerprint: optional_text(r, "offered_key")
+            .as_deref()
+            .and_then(super::repo::fingerprint_hex16),
+        error,
     })
 }
 

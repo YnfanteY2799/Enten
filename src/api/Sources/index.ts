@@ -117,6 +117,12 @@ export type RepoPreview = {
 	hosts: Array<string>;
 	alreadyAdded: boolean;
 	fingerprint: string | null;
+	/** The key the index names (`ed25519:…`): *Trust the new key* passes back exactly this one. */
+	publicKey?: string | null;
+	/** It carries a signature that does not verify with its own key: nothing here can be trusted. */
+	signatureBroken?: boolean;
+	/** For a repository already added: what Enten pinned when it was added. */
+	pinned?: { signed: boolean; fingerprint: string | null } | null;
 	sampleNames: Array<string>;
 	byLang: Array<{ lang: string; count: number }>;
 	byMode: { anime: number; manga: number; both: number };
@@ -196,6 +202,24 @@ export type Repo = {
 	fetchedAt: number | null;
 	/** F85: this repository's own Auto-update; `null` follows `sources.autoUpdate`. */
 	autoUpdate: boolean | null;
+	/** Why its last refresh failed; its updates wait until one is good. `null` when it was good. */
+	problem?: RepoProblem | null;
+};
+
+/**
+ * What stopped a repository's last refresh: signed with a new key (*Look again* can trust it), no longer signed, a
+ * signature that matches no key, or not fetched at all.
+ */
+export type RepoProblem = {
+	kind: "keyChanged" | "unsignedNow" | "badSignature" | "failing";
+	/** When this run of failures began, in Unix seconds. */
+	since: number;
+	/** The raw text of the newest failure. */
+	error: string;
+	/** For `failing`: `error` sorted for the plain words. */
+	reason?: FailReason;
+	/** For `keyChanged`: the new key's fingerprint. */
+	fingerprint?: string;
 };
 
 /** @deprecated Prefer `Repo` — kept for Setup panels that already import this name. */
@@ -215,6 +239,11 @@ export function reposPreview(url: string): Promise<RepoPreview> {
 
 export function reposAdd(url: string, confirmUnsigned: boolean): Promise<Repo> {
 	return invoke<Repo>("repos_add", { url, confirmUnsigned });
+}
+
+/** F85: pins the key a repository's preview showed after its key changed; `null` trusts it unsigned. */
+export function reposTrustKey(url: string, publicKey: string | null): Promise<Repo> {
+	return invoke<Repo>("repos_trust_key", { url, publicKey });
 }
 
 export function sourcesExport(): Promise<ExportedSources> {

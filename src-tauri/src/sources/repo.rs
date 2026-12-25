@@ -9,7 +9,9 @@ use serde_json::Value;
 use super::http::{SourceHttp, host_key};
 use super::manifest::Manifest;
 use super::persist::{self, sha256_hex};
-use super::types::{Repo, RepoPreview, RepoPreviewLang, RepoPreviewModes};
+use super::types::{
+    Repo, RepoPinned, RepoPreview, RepoPreviewLang, RepoPreviewModes, RepoProblemKind,
+};
 use crate::db::Db;
 use crate::error::IpcError;
 use std::collections::{BTreeMap, BTreeSet};
@@ -296,8 +298,11 @@ pub async fn preview_remote_url(
         (None, _) => false,
     };
 
-    let already_added = persist::get_repo_pin(db, &fetch_url).await.is_ok()
-        || persist::get_repo_pin(db, trimmed).await.is_ok();
+    let pin = match persist::get_repo_pin(db, &fetch_url).await {
+        Ok(pin) => Some(pin),
+        Err(_) => persist::get_repo_pin(db, trimmed).await.ok(),
+    };
+    let already_added = pin.is_some();
 
     let mut by_mode = RepoPreviewModes {
         anime: 0,
@@ -345,7 +350,13 @@ pub async fn preview_remote_url(
         url: fetch_url,
         signed,
         fingerprint,
+        public_key: index.public_key.clone(),
+        signature_broken: index.signature.is_some() && !signed,
         already_added,
+        pinned: pin.map(|pin| RepoPinned {
+            signed: pin.signed,
+            fingerprint: pin.public_key.as_deref().and_then(fingerprint_hex16),
+        }),
         by_mode,
         by_lang,
         nsfw_count,
@@ -377,7 +388,8 @@ pub(super) fn group_hex16(hex: &str) -> String {
     )
 }
 
-/// Re-fetch a known remote repo; verifies against the stored TOFU pin (no unsigned downgrade).
+/// Re-fetch a known remote repo; verifies against the stored TOFU pin (no unsigned downgrade). A failure is noted on
+/// the repository (migration 0014) before it is returned, so its row can say why its updates wait.
 pub async fn refresh_remote_url(http: &SourceHttp, db: &Db, url: &str) -> Result<Repo, IpcError> {
     let pin_row = persist::get_repo_pin(db, url).await?;
     let announced_next = pin_row
@@ -387,17 +399,102 @@ pub async fn refresh_remote_url(http: &SourceHttp, db: &Db, url: &str) -> Result
         .and_then(|prev| prev.next_public_key);
 
     let (fetch_url, host) = resolve_remote_fetch(url)?;
-    let body = http.get(&fetch_url, &[host], 1.0, 8000, 0).await?;
-    let text = index_text(&body)?;
-    let index = parse_index_text(text)?;
-    let (signed, pin) = verify_refresh(
+    let fetched = async {
+        let body = http.get(&fetch_url, &[host], 1.0, 8000, 0).await?;
+        let text = index_text(&body)?.to_string();
+        let index = parse_index_text(&text)?;
+        Ok::<_, IpcError>((text, index))
+    }
+    .await;
+    let (text, index) = match fetched {
+        Ok(fetched) => fetched,
+        Err(e) => return Err(noted(db, url, RepoProblemKind::Failing, None, e).await),
+    };
+    match verify_refresh(
         &index,
-        text,
+        &text,
         pin_row.public_key.as_deref(),
         pin_row.signed,
         announced_next.as_deref(),
-    )?;
-    persist::upsert_repo(db, &fetch_url, &index.name, pin.as_deref(), signed, text).await
+    ) {
+        Ok((signed, pin)) => {
+            persist::upsert_repo(db, &fetch_url, &index.name, pin.as_deref(), signed, &text).await
+        }
+        Err(e) => {
+            let (kind, offered) = refused(&index, &text, pin_row.public_key.as_deref(), &e);
+            Err(noted(db, url, kind, offered, e).await)
+        }
+    }
+}
+
+/// Why `verify_refresh` refused an index: a new key that signs its own index can be offered to the user; a signature
+/// that matches no key cannot.
+fn refused(
+    index: &RepoIndex,
+    text: &str,
+    pinned: Option<&str>,
+    error: &IpcError,
+) -> (RepoProblemKind, Option<String>) {
+    if error.code == "repo_downgrade" {
+        return (RepoProblemKind::UnsignedNow, None);
+    }
+    match (index.signature.as_deref(), index.public_key.as_deref()) {
+        (Some(sig), Some(offered))
+            if Some(offered) != pinned && verify_index_signature(text, offered, sig).is_ok() =>
+        {
+            (RepoProblemKind::KeyChanged, Some(offered.to_string()))
+        }
+        _ => (RepoProblemKind::BadSignature, None),
+    }
+}
+
+/// Notes the failure on the repository and hands the error back. Noting it may fail too; the error still goes back.
+async fn noted(
+    db: &Db,
+    url: &str,
+    kind: RepoProblemKind,
+    offered: Option<String>,
+    error: IpcError,
+) -> IpcError {
+    if let Err(e) =
+        persist::record_repo_problem(db, url, kind, &error.message, offered.as_deref()).await
+    {
+        tracing::warn!(error = %e.message, "noting a repository's failed refresh failed");
+    }
+    error
+}
+
+/// F85 *Trust the new key*: fetches the index again and pins `public_key` only if it is the key the index names and
+/// signs it with; `None` accepts an index that is no longer signed. Anything else (the key changed again, or the index
+/// is signed again) is refused, so the user only ever trusts what the preview showed.
+pub async fn trust_key(
+    http: &SourceHttp,
+    db: &Db,
+    url: &str,
+    public_key: Option<&str>,
+) -> Result<Repo, IpcError> {
+    persist::get_repo_pin(db, url).await?;
+    let (fetch_url, host) = resolve_remote_fetch(url)?;
+    let body = http.get(&fetch_url, &[host], 1.0, 8000, 0).await?;
+    let text = index_text(&body)?;
+    let index = parse_index_text(text)?;
+    let look_again = || {
+        IpcError::new(
+            "repo_key_moved",
+            "The repository changed again since you looked. Look inside it again.",
+        )
+    };
+    match (public_key, index.signature.as_deref()) {
+        (Some(key), Some(sig)) => {
+            if index.public_key.as_deref() != Some(key) {
+                return Err(look_again());
+            }
+            verify_index_signature(text, key, sig)?;
+            persist::upsert_repo(db, &fetch_url, &index.name, Some(key), true, text).await
+        }
+        (None, None) => persist::upsert_repo(db, &fetch_url, &index.name, None, false, text).await,
+        _ => Err(look_again()),
+    }
 }
 
 /// The text of an index that came over the network.

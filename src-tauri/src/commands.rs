@@ -419,6 +419,23 @@ pub async fn repos_add(
     engine.add_remote_repo(&db, &url, confirm).await
 }
 
+/// F85: trusts the new signing key of a repository whose key changed (`publicKey: null` trusts it unsigned).
+#[tauri::command]
+pub async fn repos_trust_key(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    store: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    url: String,
+    public_key: Option<String>,
+) -> Result<Repo, IpcError> {
+    lock.require_unlocked()?;
+    let auto_default = store.get().await?.sources.auto_update;
+    engine
+        .trust_repo_key(&db, &url, public_key.as_deref(), auto_default)
+        .await
+}
+
 #[tauri::command]
 pub async fn sources_export(
     db: State<'_, Db>,

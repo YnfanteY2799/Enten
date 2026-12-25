@@ -5,6 +5,7 @@ import {
 	reposRefresh,
 	reposRemove,
 	reposSetAutoUpdate,
+	reposTrustKey,
 	sourcesAvailableOptions,
 	sourcesList,
 	type Repo,
@@ -26,10 +27,22 @@ import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "re
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import RepoPreviewDialog from "./RepoPreviewDialog.tsx";
 import LegalNote from "@/components/ui/LegalNote.tsx";
-import { checkedWhen } from "../utils/index.ts";
+import { checkedWhen, failWords } from "../utils/index.ts";
+import { cn } from "@/utils/functions/helpers.ts";
 import { pendingUpdates } from "../utils/updates.ts";
 
 import type { Mode } from "@/types/common.ts";
+
+type Translate = ReturnType<typeof useT>;
+
+/** Why a repository's updates wait, in a sentence for its row. */
+function problemText(repo: Repo, t: Translate): string {
+	const problem = repo.problem;
+	if (!problem) return "";
+	const when = checkedWhen(problem.since, t);
+	if (problem.kind !== "failing") return t(`sources.repos.problem.${problem.kind}`, { when });
+	return t("sources.repos.problem.failing", { when, why: failWords(problem.reason, problem.error, t) ?? problem.error });
+}
 
 type ReposTabProps = {
 	mode: Mode;
@@ -115,6 +128,40 @@ export default function ReposTab({ mode, repos, sources, onChanged, onOpenAvaila
 		patchParams({ preview: null });
 	}
 
+	/** *Trust the new key* (or trust it unsigned) for an added repository whose key changed; its waiting updates follow. */
+	async function trustKey(publicKey: string | null): Promise<void> {
+		if (!preview) return;
+		setBusy("add");
+		setError(null);
+		try {
+			const repo = await reposTrustKey(preview.url, publicKey);
+			closePreview();
+			setRepoUrl("");
+			onChanged();
+			showToast({ key: `repo-trusted-${repo.url}`, tone: "done", text: t("sources.repos.key.trustedToast", { name: repo.name || repo.url }) });
+			await Promise.all([queryClient.invalidateQueries({ queryKey: ["sources"] }), queryClient.invalidateQueries({ queryKey: ["sources-available", mode] })]);
+		} catch (cause) {
+			setError(ipcMessage(cause, t("sources.repos.key.trustError")));
+			closePreview();
+		} finally {
+			setBusy(null);
+		}
+	}
+
+	/** *Try again* on a repository whose last refresh failed: fetches just that one. */
+	async function retry(repo: Repo): Promise<void> {
+		setBusy(repo.url);
+		setError(null);
+		try {
+			await reposRefresh(repo.url);
+		} catch {
+			// Its row says why, from the note the refresh left.
+		} finally {
+			onChanged();
+			setBusy(null);
+		}
+	}
+
 	async function confirmAdd(): Promise<void> {
 		if (!preview) return;
 		setBusy("add");
@@ -160,9 +207,10 @@ export default function ReposTab({ mode, repos, sources, onChanged, onOpenAvaila
 		let failed = false;
 		try {
 			await reposRefresh();
-		} catch (cause) {
+		} catch {
+			// Each repository that failed says why on its own row.
 			failed = true;
-			setError(ipcMessage(cause, t("sources.repos.refreshError")));
+			setError(t("sources.repos.refreshSome"));
 		}
 		// One repository failing does not stop the others from updating: count what happened either way.
 		try {
@@ -285,6 +333,35 @@ export default function ReposTab({ mode, repos, sources, onChanged, onOpenAvaila
 										{!repo.local && repo.fetchedAt ? ` · ${t("sources.repos.fetched", { when: checkedWhen(repo.fetchedAt, t) })}` : ""}
 									</span>
 								</div>
+								{repo.problem && (
+									<p className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12.5px]" data-repo-problem={repo.problem.kind}>
+										<span
+											title={repo.problem.error}
+											className={cn("font-medium", repo.problem.kind === "failing" ? "text-amber-700 dark:text-amber-400" : "text-red-700 dark:text-red-400")}
+										>
+											{problemText(repo, t)}
+										</span>
+										{repo.problem.kind === "keyChanged" || repo.problem.kind === "unsignedNow" ? (
+											<button
+												type="button"
+												disabled={anyBusy}
+												onClick={(): void => patchParams({ preview: repo.url })}
+												className="rounded-full px-2.5 py-0.5 font-semibold text-primary ring-1 ring-primary/30 transition-colors hover:bg-primary/10 disabled:opacity-40"
+											>
+												{t("sources.repos.key.lookAgain")}
+											</button>
+										) : (
+											<button
+												type="button"
+												disabled={anyBusy}
+												onClick={(): void => void retry(repo)}
+												className="rounded-full px-2.5 py-0.5 font-medium text-foreground/80 ring-1 ring-border transition-colors hover:bg-foreground/[0.05] disabled:opacity-40"
+											>
+												{busy === repo.url ? t("sources.repos.refreshing") : t("sources.repos.tryAgain")}
+											</button>
+										)}
+									</p>
+								)}
 							</div>
 							{(updatesByRepo.get(repo.url) ?? 0) > 0 && (
 								<button
@@ -337,6 +414,7 @@ export default function ReposTab({ mode, repos, sources, onChanged, onOpenAvaila
 					if (!open) closePreview();
 				}}
 				onConfirm={(): void => void confirmAdd()}
+				onTrust={(publicKey): void => void trustKey(publicKey)}
 			/>
 		</div>
 	);
