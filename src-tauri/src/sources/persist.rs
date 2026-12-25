@@ -8,18 +8,28 @@ use crate::db::{Db, Priority};
 use crate::error::{IpcError, db_err};
 use crate::settings::Mode;
 
+/// The columns `row_to_source` reads, plus the rest of the query.
+macro_rules! select_sources {
+    ($rest:literal) => {
+        concat!(
+            "SELECT id, mode, type, name, version, repo_url, enabled, priority, settings_json, manifest_json, \
+             CASE WHEN sources.repo_url IS NULL \
+               THEN (sources.signer_fp IS NULL AND sources.id NOT LIKE 'user.%') \
+               ELSE COALESCE((SELECT CASE WHEN signed = 0 THEN 1 ELSE 0 END FROM repos WHERE url = sources.repo_url), 0) \
+             END AS unsigned_flag, \
+             COALESCE((SELECT pin FROM source_prefs WHERE source_id = sources.id), 0) AS pin_flag, \
+             (SELECT COUNT(*) FROM follow_rules fr WHERE fr.deleted_at IS NULL \
+               AND EXISTS (SELECT 1 FROM json_each(fr.source_ids) WHERE value = sources.id)) AS title_count \
+             FROM sources ",
+            $rest
+        )
+    };
+}
+
 pub async fn list_sources(db: &Db, mode: Option<Mode>) -> Result<Vec<Source>, IpcError> {
-    let records = sqlx::query(
-        "SELECT id, mode, type, name, version, repo_url, enabled, priority, settings_json, manifest_json, \
-         CASE WHEN sources.repo_url IS NULL \
-           THEN (sources.signer_fp IS NULL AND sources.id NOT LIKE 'user.%') \
-           ELSE COALESCE((SELECT CASE WHEN signed = 0 THEN 1 ELSE 0 END FROM repos WHERE url = sources.repo_url), 0) \
-         END AS unsigned_flag, \
-         COALESCE((SELECT pin FROM source_prefs WHERE source_id = sources.id), 0) AS pin_flag, \
-         (SELECT COUNT(*) FROM follow_rules fr WHERE fr.deleted_at IS NULL \
-           AND EXISTS (SELECT 1 FROM json_each(fr.source_ids) WHERE value = sources.id)) AS title_count \
-         FROM sources WHERE deleted_at IS NULL ORDER BY priority ASC",
-    )
+    let records = sqlx::query(select_sources!(
+        "WHERE deleted_at IS NULL ORDER BY priority ASC"
+    ))
     .fetch_all(&db.reader)
     .await
     .map_err(db_err)?;
@@ -60,39 +70,9 @@ pub async fn insert_source(
     repo_url: Option<&str>,
     settings: serde_json::Value,
 ) -> Result<Source, IpcError> {
-    let settings = super::secrets::seal(manifest, &manifest.id, settings).await?;
-    let sha = sha256_hex(manifest_json.as_bytes());
-    let now = now_secs();
-    let priority = next_priority(db, manifest.mode).await?;
-    let settings_s = settings.to_string();
-    let id = manifest.id.clone();
-    let name = manifest.name.clone();
-    let version = manifest.version.clone();
-    let mode = manifest.mode.as_str().to_string();
-    let type_ = manifest.type_.as_str().to_string();
-    let repo = repo_url.map(str::to_string);
-    let manifest_owned = manifest_json.to_string();
-
+    let row = source_row(db, manifest, manifest_json, repo_url, settings).await?;
     db.write(Priority::User, move |conn| {
-        Box::pin(async move {
-            insert_source_conn(
-                conn,
-                SourceInsert {
-                    id: &id,
-                    mode: &mode,
-                    type_: &type_,
-                    name: &name,
-                    version: &version,
-                    repo_url: repo.as_deref(),
-                    manifest_json: &manifest_owned,
-                    sha: &sha,
-                    priority,
-                    settings_json: &settings_s,
-                    now,
-                },
-            )
-            .await
-        })
+        Box::pin(async move { insert_source_conn(conn, &row).await })
     })
     .await
     .map_err(db_err)?;
@@ -142,19 +122,7 @@ pub async fn replace_source_manifest(
     repo_url: Option<&str>,
 ) -> Result<Source, IpcError> {
     let settings = carry_settings(db, manifest).await?;
-    let settings = super::secrets::seal(manifest, &manifest.id, settings).await?;
-    let sha = sha256_hex(manifest_json.as_bytes());
-    let now = now_secs();
-    let priority = next_priority(db, manifest.mode).await?;
-    let settings_s = settings.to_string();
-    let id = manifest.id.clone();
-    let name = manifest.name.clone();
-    let version = manifest.version.clone();
-    let mode = manifest.mode.as_str().to_string();
-    let type_ = manifest.type_.as_str().to_string();
-    let repo = repo_url.map(str::to_string);
-    let manifest_owned = manifest_json.to_string();
-
+    let row = source_row(db, manifest, manifest_json, repo_url, settings).await?;
     db.write(Priority::User, move |conn| {
         Box::pin(async move {
             let updated = sqlx::query(
@@ -162,36 +130,20 @@ pub async fn replace_source_manifest(
                  manifest_json = ?6, manifest_sha = ?7, settings_json = ?8, updated_at = ?9, deleted_at = NULL \
                  WHERE id = ?10",
             )
-            .bind(&mode)
-            .bind(&type_)
-            .bind(&name)
-            .bind(&version)
-            .bind(repo.as_deref())
-            .bind(&manifest_owned)
-            .bind(&sha)
-            .bind(&settings_s)
-            .bind(now)
-            .bind(&id)
+            .bind(row.mode)
+            .bind(row.type_)
+            .bind(&row.name)
+            .bind(&row.version)
+            .bind(row.repo_url.as_deref())
+            .bind(&row.manifest_json)
+            .bind(&row.sha)
+            .bind(&row.settings_json)
+            .bind(row.now)
+            .bind(&row.id)
             .execute(&mut *conn)
             .await?;
             if updated.rows_affected() == 0 {
-                insert_source_conn(
-                    conn,
-                    SourceInsert {
-                        id: &id,
-                        mode: &mode,
-                        type_: &type_,
-                        name: &name,
-                        version: &version,
-                        repo_url: repo.as_deref(),
-                        manifest_json: &manifest_owned,
-                        sha: &sha,
-                        priority,
-                        settings_json: &settings_s,
-                        now,
-                    },
-                )
-                .await?;
+                insert_source_conn(conn, &row).await?;
             }
             Ok(())
         })
@@ -203,22 +155,12 @@ pub async fn replace_source_manifest(
 }
 
 pub async fn get_source(db: &Db, id: &str) -> Result<Source, IpcError> {
-    let row = sqlx::query(
-        "SELECT id, mode, type, name, version, repo_url, enabled, priority, settings_json, manifest_json, \
-         CASE WHEN sources.repo_url IS NULL \
-           THEN (sources.signer_fp IS NULL AND sources.id NOT LIKE 'user.%') \
-           ELSE COALESCE((SELECT CASE WHEN signed = 0 THEN 1 ELSE 0 END FROM repos WHERE url = sources.repo_url), 0) \
-         END AS unsigned_flag, \
-         COALESCE((SELECT pin FROM source_prefs WHERE source_id = sources.id), 0) AS pin_flag, \
-         (SELECT COUNT(*) FROM follow_rules fr WHERE fr.deleted_at IS NULL \
-           AND EXISTS (SELECT 1 FROM json_each(fr.source_ids) WHERE value = sources.id)) AS title_count \
-         FROM sources WHERE id = ?1 AND deleted_at IS NULL",
-    )
-    .bind(id)
-    .fetch_optional(&db.reader)
-    .await
-    .map_err(db_err)?
-    .ok_or_else(|| IpcError::new("not_found", format!("source `{id}` not found")))?;
+    let row = sqlx::query(select_sources!("WHERE id = ?1 AND deleted_at IS NULL"))
+        .bind(id)
+        .fetch_optional(&db.reader)
+        .await
+        .map_err(db_err)?
+        .ok_or_else(|| IpcError::new("not_found", format!("source `{id}` not found")))?;
     let settings = stored_settings(&row)?;
     let manifest_json: String = row.try_get("manifest_json").map_err(db_err)?;
     let (_, settings) = seal_stored(db, id, &manifest_json, settings).await?;
@@ -226,39 +168,65 @@ pub async fn get_source(db: &Db, id: &str) -> Result<Source, IpcError> {
     row_to_source(&row, health, settings, &manifest_json)
 }
 
-struct SourceInsert<'a> {
-    id: &'a str,
-    mode: &'a str,
-    type_: &'a str,
-    name: &'a str,
-    version: &'a str,
-    repo_url: Option<&'a str>,
-    manifest_json: &'a str,
-    sha: &'a str,
+/// What a source's row holds when its manifest is written.
+struct SourceRow {
+    id: String,
+    mode: &'static str,
+    type_: &'static str,
+    name: String,
+    version: String,
+    repo_url: Option<String>,
+    manifest_json: String,
+    sha: String,
+    /// Last in line. A source that is already there keeps its place.
     priority: i64,
-    settings_json: &'a str,
+    settings_json: String,
     now: i64,
+}
+
+/// The row for a manifest, with the secrets in its settings sealed.
+async fn source_row(
+    db: &Db,
+    manifest: &Manifest,
+    manifest_json: &str,
+    repo_url: Option<&str>,
+    settings: serde_json::Value,
+) -> Result<SourceRow, IpcError> {
+    let settings = super::secrets::seal(manifest, &manifest.id, settings).await?;
+    Ok(SourceRow {
+        id: manifest.id.clone(),
+        mode: manifest.mode.as_str(),
+        type_: manifest.type_.as_str(),
+        name: manifest.name.clone(),
+        version: manifest.version.clone(),
+        repo_url: repo_url.map(str::to_string),
+        manifest_json: manifest_json.to_string(),
+        sha: sha256_hex(manifest_json.as_bytes()),
+        priority: next_priority(db, manifest.mode).await?,
+        settings_json: settings.to_string(),
+        now: now_secs(),
+    })
 }
 
 async fn insert_source_conn(
     conn: &mut SqliteConnection,
-    row: SourceInsert<'_>,
+    row: &SourceRow,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO sources (id, mode, type, name, version, repo_url, manifest_json, manifest_sha, \
          enabled, priority, settings_json, installed_at, updated_at) \
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1, ?9, ?10, ?11, ?11)",
     )
-    .bind(row.id)
+    .bind(&row.id)
     .bind(row.mode)
     .bind(row.type_)
-    .bind(row.name)
-    .bind(row.version)
-    .bind(row.repo_url)
-    .bind(row.manifest_json)
-    .bind(row.sha)
+    .bind(&row.name)
+    .bind(&row.version)
+    .bind(row.repo_url.as_deref())
+    .bind(&row.manifest_json)
+    .bind(&row.sha)
     .bind(row.priority)
-    .bind(row.settings_json)
+    .bind(&row.settings_json)
     .bind(row.now)
     .execute(&mut *conn)
     .await?;
