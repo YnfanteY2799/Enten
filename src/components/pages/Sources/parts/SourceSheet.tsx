@@ -53,7 +53,7 @@ const DEFAULT_PREFS: SourcePrefs = {
 
 function Chip({ children }: { children: ReactNode }): ReactNode {
 	return (
-		<span className="inline-flex h-7 items-center rounded-full bg-foreground/[0.05] px-3 text-[12px] font-medium text-foreground/70 ring-1 ring-border/55">
+		<span className="inline-flex h-7 items-center rounded-full bg-foreground/5 px-3 text-[12px] font-medium text-foreground/70 ring-1 ring-border/55">
 			{children}
 		</span>
 	);

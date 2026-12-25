@@ -349,7 +349,7 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 					<OrderSuggestion suggestion={shownSuggestion} onUse={applySuggestion} onLater={(): void => setLaterIds(shownSuggestion.ids.join(" "))} />
 				)}
 
-				<div aria-hidden className={cn(ROW_GRID, "hidden px-3 pt-1.5 pb-3 text-[13px] font-medium text-foreground/65 @min-[48rem]:grid")}>
+				<div aria-hidden className={cn(ROW_GRID, "hidden px-3 pt-1.5 pb-3 text-[13px] font-medium text-foreground/65 @3xl:grid")}>
 					<span>{t("sources.installed.col.order")}</span>
 					<span>{t("sources.installed.col.source")}</span>
 					<span>{t("sources.installed.col.checks", { count: LANE_SLOTS })}</span>
