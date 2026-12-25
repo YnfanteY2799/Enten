@@ -21,7 +21,14 @@ impl IpcError {
     }
 }
 
-/// A failed query. The backup reports its own as `backup_db`.
+/// A failed query, so `?` is enough after one. The backup reports its own as `backup_db`.
+impl From<sqlx::Error> for IpcError {
+    fn from(e: sqlx::Error) -> Self {
+        Self::new("db", e.to_string())
+    }
+}
+
+/// The same by hand, for code that does not use `?` yet.
 pub fn db_err(e: impl std::fmt::Display) -> IpcError {
     IpcError::new("db", e.to_string())
 }

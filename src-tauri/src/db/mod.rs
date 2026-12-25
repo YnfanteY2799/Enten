@@ -10,10 +10,12 @@ use std::sync::{Arc, Mutex as StdMutex};
 use std::task::Poll;
 use std::time::Duration;
 
+use sqlx::query::Query;
 use sqlx::sqlite::{
-    SqliteConnectOptions, SqliteConnection, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous,
+    SqliteArguments, SqliteConnectOptions, SqliteConnection, SqliteJournalMode, SqlitePoolOptions,
+    SqliteQueryResult, SqliteRow, SqliteSynchronous,
 };
-use sqlx::{ConnectOptions, Connection, SqlitePool};
+use sqlx::{ConnectOptions, Connection, Row, Sqlite, SqlitePool};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::Id;
 
@@ -72,8 +74,19 @@ impl Db {
         .await
     }
 
-    /// `write` without the transaction, for the few statements SQLite refuses inside one
-    /// (`VACUUM`).
+    /// Runs one statement on the writer. SQLite makes a single statement all or nothing by itself,
+    /// so it needs no transaction around it.
+    pub async fn execute(
+        &self,
+        priority: Priority,
+        query: Query<'static, Sqlite, SqliteArguments>,
+    ) -> Result<SqliteQueryResult, sqlx::Error> {
+        self.write_plain(priority, move |conn| Box::pin(query.execute(conn)))
+            .await
+    }
+
+    /// `write` without the transaction, for a single statement (`execute`) and for the few that
+    /// SQLite refuses inside one (`VACUUM`).
     pub async fn write_plain<T, F>(&self, priority: Priority, work: F) -> Result<T, sqlx::Error>
     where
         T: Send + 'static,
@@ -210,6 +223,16 @@ pub async fn open(path: &Path) -> Result<Db, sqlx::Error> {
         background,
         writer,
     })
+}
+
+/// A 0/1 column.
+pub fn flag(row: &SqliteRow, column: &str) -> Result<bool, sqlx::Error> {
+    Ok(row.try_get::<i64, _>(column)? != 0)
+}
+
+/// Ids as the JSON list a statement reads with `json_each`.
+pub fn json_ids(ids: &[i64]) -> String {
+    serde_json::Value::from(ids).to_string()
 }
 
 /// Parks every Home block for `mode` at `position + 1_000_000`.
