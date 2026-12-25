@@ -1,0 +1,80 @@
+import { itemPath, noteText, unitTag } from "../utils/words.ts";
+import { FOCUS_RING } from "@/utils/consts/classes.ts";
+import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
+import { CaretRightIcon } from "@phosphor-icons/react";
+import { cn } from "@/utils/functions/helpers.ts";
+import { Link } from "react-router";
+import Cover from "./Cover.tsx";
+
+import type { HomeBlockItem, HomeBlockType } from "@/api/Home/index.ts";
+import type { Mode } from "@/types/common.ts";
+import type { ReactNode } from "react";
+
+type SeriesRowProps = { mode: Mode; type: HomeBlockType; item: HomeBlockItem; index: number };
+
+/** More left than this and dots stop being countable: the note says the number. */
+const MAX_PIPS = 6;
+
+/** One dot for each unit still to go. The finale's last one is a ring, the end itself. */
+function Pips({ count, finale }: { count: number; finale: boolean }): ReactNode {
+	return (
+		<span aria-hidden className="flex items-center gap-1.5">
+			{Array.from({ length: count }, (_, place) => (
+				<span
+					// biome-ignore lint/suspicious/noArrayIndexKey: the dots are all the same and never move.
+					key={place}
+					className={cn("size-2 rounded-full", finale && place === count - 1 ? "ring-2 ring-primary ring-inset" : "bg-primary")}
+				/>
+			))}
+		</span>
+	);
+}
+
+/**
+ * A series as one line of a list. *Almost finished* and *Finale soon* count down what is left in dots.
+ *
+ * @example
+ * ```tsx
+ * <SeriesRow mode="anime" type="almost_done" item={item} index={0} />
+ * ```
+ */
+export default function SeriesRow({ mode, type, item, index }: SeriesRowProps): ReactNode {
+	// Hooks
+	const words = useIntl();
+
+	// Constants
+	const note = noteText(item.note, mode, words);
+	const left = item.note?.kind === "left" || item.note?.kind === "finale" ? item.note.count : 0;
+
+	return (
+		<li className="border-b border-border/50 last:border-b-0">
+			<Link
+				to={itemPath(item)}
+				className={cn(FOCUS_RING, "group/row -mx-2 flex items-center gap-4 rounded-2xl px-2 py-2.5 transition-colors hover:bg-foreground/[0.035]")}
+			>
+				{type === "plan_list" && (
+					<span aria-hidden className="w-6 shrink-0 text-center font-heading text-[17px] font-bold text-primary tabular-nums">
+						{index + 1}
+					</span>
+				)}
+				<Cover item={item} className="h-15 w-10 shrink-0 rounded-[10px] ring-1 ring-foreground/10" />
+				<span className="min-w-0 flex-1">
+					<span className="block truncate text-[14.5px] font-semibold text-foreground">{item.title}</span>
+					<span className="mt-0.5 block truncate text-[12.5px] text-muted-foreground tabular-nums">
+						{[item.unit && unitTag(item.unit.number, mode), note].filter(Boolean).join(" · ")}
+					</span>
+				</span>
+				{left > 0 && left <= MAX_PIPS ? (
+					<Pips count={left} finale={item.note?.kind === "finale"} />
+				) : (
+					item.progress !== undefined && (
+						<span aria-hidden className="h-1 w-24 shrink-0 overflow-hidden rounded-full bg-foreground/12 @max-md:hidden">
+							<span className="block h-full origin-left bg-primary" style={{ transform: `scaleX(${item.progress})` }} />
+						</span>
+					)
+				)}
+				<CaretRightIcon aria-hidden weight="bold" className="size-3.5 shrink-0 text-muted-foreground transition-transform group-hover/row:translate-x-0.5" />
+			</Link>
+		</li>
+	);
+}

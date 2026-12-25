@@ -1,21 +1,53 @@
 import { queryOptions } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 
-import type { Mode } from "@/types/common.ts";
-import type { SearchFilters } from "@/api/Search/index.ts";
+import type { SearchFilters, SearchHit } from "@/api/Search/index.ts";
+import type { Mode, SafetyBadge } from "@/types/common.ts";
+import type { ParsedRelease } from "@/api/Parse/index.ts";
 
 export type HomeBlockType =
-	"hero" | "continue" | "followed_new" | "source_latest" | "recently_downloaded" | "airing_today" | "tracker_trending" | "tracker_seasonal" | "tracker_list";
+	| "hero"
+	| "continue"
+	| "followed_new"
+	| "source_latest"
+	| "recently_downloaded"
+	| "airing_today"
+	| "plan_list"
+	| "recently_added"
+	| "almost_done"
+	| "by_genre"
+	| "because_you"
+	| "custom_filter"
+	| "tonight_30"
+	| "followed_week"
+	| "finale_soon"
+	| "ready_offline"
+	| "unread_volumes"
+	| "tracker_trending"
+	| "tracker_seasonal"
+	| "tracker_list";
 
 export type HomeLayout = "hero" | "carousel" | "grid" | "list";
+
+/** The rule of a `custom_filter` section. What is left out does not narrow. */
+export type HomeFilter = {
+	genre?: string;
+	minYear?: number;
+	unwatchedOnly?: boolean;
+	sort?: "recent" | "title" | "year" | "progress";
+	status?: "any" | "active" | "planned" | "completed";
+};
 
 export type HomeBlockConfig = {
 	limit: number;
 	title?: string;
 	query?: string;
+	genre?: string;
 	hidden?: boolean;
 	sourceId?: string;
 	layout: HomeLayout;
+	filter?: HomeFilter;
+	seedSeriesId?: number;
 	filters?: SearchFilters;
 	listKind?: "planning" | "current";
 	provider?: "anilist" | "mal" | "kitsu";
@@ -23,35 +55,81 @@ export type HomeBlockConfig = {
 
 export type HomeBlock = { id: string; mode: Mode; position: number; type: HomeBlockType; config: HomeBlockConfig };
 
+export type HomeUnitKind = "episode" | "chapter" | "volume" | "special";
+
+/** Why a card is in its section, as numbers. `noteText` puts them into words. Times are Unix milliseconds. */
+export type HomeNote =
+	| { kind: "paused"; minutes: number | null }
+	| { kind: "tonight"; count: number; minutes: number }
+	| { kind: "left"; count: number }
+	| { kind: "finale"; count: number }
+	| { kind: "on_disk"; count: number }
+	| { kind: "unread"; count: number; volumes: number | null }
+	| { kind: "airs"; unit: number | null; at: number }
+	| { kind: "released"; unit: number; at: number }
+	| { kind: "added"; at: number }
+	| { kind: "downloaded"; at: number }
+	| { kind: "length"; count: number; year: number | null }
+	| { kind: "shares"; genres: Array<string> };
+
 export type HomeBlockItem = {
 	title: string;
+	/** The name release groups use, for looking it up in Search. */
+	romaji?: string;
+	native?: string;
 	poster?: string;
-	magnet?: string;
+	banner?: string;
+	/** The cover's main colour. */
+	color?: string;
 	seriesId?: number;
-	sourceId?: string;
-	infohash?: string;
-	subtitle?: string;
+	/** 0 to 1: of the unit in Continue, of the series elsewhere. */
+	progress?: number;
 	/** Continue: the episode or chapter you are in the middle of. */
-	unit?: { kind: "episode" | "chapter" | "volume" | "special"; number: number };
-	safetyBadge?: "clean" | "skipped" | "blocked" | "unchecked";
+	unit?: { kind: HomeUnitKind; number: number };
+	note?: HomeNote;
+	/** A finished download. */
+	torrentId?: number;
+	sizeBytes?: number;
+	safetyBadge?: SafetyBadge;
+	/** A release a source lists. */
+	release?: SearchHit;
+	/** What the release's name says, for `release` and `torrentId`. */
+	parsed?: ParsedRelease;
 };
 
-export type HomeEmptyReason = "no_source" | "no_items" | "no_tracker" | "offline_empty" | "error";
+export type HomeEmptyReason = "no_source" | "source_off" | "no_items" | "no_tracker" | "error";
 
-export type HomeBlockPayload = {
+export type HomeSection = {
+	items: Array<HomeBlockItem>;
+	/** How many match in all, before the section's limit. */
+	total: number;
+	/** What the section is about: the genre, the seed's title or the source's name. */
+	about?: string;
+};
+
+export type HomeBlockPayload = HomeSection & {
+	/** `items` are from before: the source did not answer just now (`error`). */
 	stale: boolean;
 	error?: string;
 	blockId: string;
 	fetchedAt: number;
-	items: Array<HomeBlockItem>;
 	emptyReason?: HomeEmptyReason;
+};
+
+/** What the section builder offers beside the layout (F68). */
+export type HomeBuilder = {
+	previews: Array<HomeSection & { type: HomeBlockType }>;
+	/** Genres and tags of the library, the most common first. */
+	genres: Array<string>;
+	/** Series *Because you liked* can start from, the best liked first. */
+	seeds: Array<{ seriesId: number; title: string }>;
 };
 
 export function homeListBlocks(mode: Mode): Promise<Array<HomeBlock>> {
 	return invoke<Array<HomeBlock>>("home_list_blocks", { mode });
 }
 
-export function homeSaveLayout(mode: Mode, blocks: Array<HomeBlock>): Promise<Array<HomeBlock>> {
+export function homeSaveLayout(mode: Mode, blocks: ReadonlyArray<HomeBlock>): Promise<Array<HomeBlock>> {
 	return invoke<Array<HomeBlock>>("home_save_layout", { mode, blocks });
 }
 
@@ -59,27 +137,19 @@ export function homeResetLayout(mode: Mode): Promise<Array<HomeBlock>> {
 	return invoke<Array<HomeBlock>>("home_reset_layout", { mode });
 }
 
-export function homeBlockData(mode: Mode, blockId: string, refresh?: boolean): Promise<HomeBlockPayload> {
-	return invoke<HomeBlockPayload>("home_block_data", { mode, blockId, refresh: refresh ?? null });
+/** `refresh` asks a source again before its last answer is old. */
+export function homeBlockData(mode: Mode, blockId: string, refresh = false): Promise<HomeBlockPayload> {
+	return invoke<HomeBlockPayload>("home_block_data", { mode, blockId, refresh });
 }
 
 export function homeListBlocksOptions(mode: Mode) {
-	return queryOptions({ queryKey: ["home-blocks", mode], queryFn: (): Promise<Array<HomeBlock>> => homeListBlocks(mode) });
+	return queryOptions({ queryKey: ["home-blocks", mode] as const, queryFn: () => homeListBlocks(mode) });
 }
 
 export function homeBlockDataOptions(mode: Mode, blockId: string) {
-	return queryOptions({ queryKey: ["home-block-data", mode, blockId], queryFn: (): Promise<HomeBlockPayload> => homeBlockData(mode, blockId) });
+	return queryOptions({ queryKey: ["home-block-data", mode, blockId] as const, queryFn: () => homeBlockData(mode, blockId) });
 }
 
-export function defaultConfigForType(type: HomeBlockType): HomeBlockConfig {
-	switch (type) {
-		case "hero":
-			return { layout: "hero", limit: 4 };
-		case "continue":
-			return { layout: "carousel", limit: 3 };
-		case "airing_today":
-			return { layout: "list", limit: 8 };
-		default:
-			return { layout: "grid", limit: 6 };
-	}
+export function homeBuilderOptions(mode: Mode) {
+	return queryOptions({ queryKey: ["home-builder", mode] as const, queryFn: () => invoke<HomeBuilder>("home_builder", { mode }) });
 }

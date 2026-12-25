@@ -1,25 +1,28 @@
-import { homeListBlocksOptions, homeResetLayout, homeSaveLayout, type HomeBlock, type HomeBlockType } from "@/api/Home/index.ts";
-import { useLayout } from "@/utils/hooks/useLayout.ts";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import KaomojiEmpty from "@/components/ui/KaomojiEmpty.tsx";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
-import { demoBlocks, newBlock } from "./utils/index.ts";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
+import Button from "@/components/ui/animated/form/button/index.tsx";
+import { sourcePromptDone, finishSourcePrompt } from "./utils/sourcePrompt.ts";
 import { sourcesListOptions } from "@/api/Sources/index.ts";
+import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import HomeSourcePrompt from "./parts/HomeSourcePrompt.tsx";
-import HomeBlockSection from "./parts/HomeBlockSection.tsx";
-import HomeConfigSheet from "./parts/HomeConfigSheet.tsx";
-import PageShell from "@/components/ui/Shell/Page.tsx";
-import FormError from "@/components/ui/FormError.tsx";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import HomeAddSheet from "./parts/HomeAddSheet.tsx";
-import HomeHeader from "./parts/HomeHeader.tsx";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
+import PageShell from "@/components/ui/Shell/Page.tsx";
+import { useLayout } from "@/utils/hooks/useLayout.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { useEffect, useState, type ReactNode } from "react";
+import HomeSection from "./parts/HomeSection.tsx";
+import HomeHeader from "./parts/HomeHeader.tsx";
+import EditBoard from "./parts/EditBoard.tsx";
+import { HOME_FACES } from "./utils/faces.ts";
+import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "react-router";
+import useBoard from "./utils/useBoard.ts";
 
 /**
- * Configurable Home board: per-mode blocks, customize, source_latest prompt.
+ * Home (F32): the sections you put on it, in your order, one board per mode. The page itself only holds them; every section brings its own
+ * look and data (`HomeSection`), and Spotlight, the one with a pond, can be taken off like any other.
  *
- * Trap: layouts never mix anime/manga — `home_list_blocks` is keyed by mode.
+ * *Customize* (`?edit=1`) arranges it in place. *Sections* opens the builder, where sections are picked and set up.
  *
  * @example
  * ```tsx
@@ -29,175 +32,96 @@ import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 export default function HomePage(): ReactNode {
 	// Hooks
 	const { mode } = useLayout();
-
-	// State
-	const [configBlock, setConfigBlock] = useState<HomeBlock | null>(null);
-	const [promptDismissed, setPromptDismissed] = useState<boolean>(false);
-	const [blocks, setBlocks] = useState<Array<HomeBlock> | null>(null);
-	const [error, setError] = useState<string | null>(null);
-	const [addOpen, setAddOpen] = useState<boolean>(false);
-	const [prevMode, setPrevMode] = useState(mode);
-
-	// Hooks
 	const t = useT();
-	const queryClient = useQueryClient();
+	const navigate = useNavigate();
+	const board = useBoard(mode);
 	const [searchParams, patchParams] = useUrlParams();
+	const { data: sources = [] } = useQuery({ ...sourcesListOptions(mode), enabled: isTauriRuntime() });
 	useAmbientFocus(null, "hero");
 
+	// State
+	const [answered, setAnswered] = useState<string | null>(null);
+	/** The section just added from the prompt: the page scrolls to it. */
+	const [fresh, setFresh] = useState<string | null>(null);
+
+	// Constants
 	const editing = searchParams.get("edit") === "1";
-	const listQuery = useQuery({ ...homeListBlocksOptions(mode), enabled: isTauriRuntime(), placeholderData: isTauriRuntime() ? undefined : demoBlocks(mode) });
-	const { data: sources = [] } = useQuery({ ...sourcesListOptions(mode), enabled: isTauriRuntime() });
-
-	// Memoized Constants
-	const firstSource = sources[0] ?? null;
-	const board = useMemo((): Array<HomeBlock> => blocks ?? listQuery.data ?? (isTauriRuntime() ? [] : demoBlocks(mode)), [blocks, listQuery.data, mode]);
-
-	const hasHero = board.some((block) => block.type === "hero");
-	const hasSourceLatest = board.some((block) => block.type === "source_latest");
-	const showSourcePrompt = !editing && !promptDismissed && !hasSourceLatest && firstSource !== null && isTauriRuntime();
-
-	const visibleBoard = useMemo(() => (editing ? board : board.filter((block) => !block.config.hidden)), [board, editing]);
+	const shown = board.blocks.filter((block) => block.config.hidden !== true);
+	const source = sources.find((candidate) => candidate.enabled);
+	const ask =
+		source !== undefined &&
+		!editing &&
+		!board.loading &&
+		answered !== mode &&
+		!sourcePromptDone(mode) &&
+		!board.blocks.some((block) => block.type === "source_latest");
 
 	// Effects
 	useEffect(() => {
-		if (listQuery.data) setBlocks(listQuery.data);
-	}, [listQuery.data]);
-
-	if (prevMode !== mode) {
-		setPrevMode(mode);
-		setBlocks(null);
-		setPromptDismissed(false);
-		setError(null);
-	}
+		if (fresh === null) return;
+		document.getElementById(`section-${fresh}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+		setFresh(null);
+	}, [fresh]);
 
 	// Functions
-	async function persist(next: Array<HomeBlock>): Promise<void> {
-		setBlocks(next);
-		if (!isTauriRuntime()) return;
-		try {
-			const saved = await homeSaveLayout(mode, next);
-			setBlocks(saved);
-			void queryClient.invalidateQueries({ queryKey: ["home-blocks", mode] });
-			void queryClient.invalidateQueries({ queryKey: ["home-block-data", mode] });
-		} catch (cause) {
-			setError(ipcMessage(cause, t("home.error.save")));
-		}
-	}
-
-	function setEditing(next: boolean): void {
-		patchParams({ edit: next ? "1" : null });
-	}
-
-	function moveBlock(id: string, direction: -1 | 1): void {
-		const index = board.findIndex((block) => block.id === id);
-		if (index < 0) return;
-		const target = index + direction;
-		if (target < 0 || target >= board.length) return;
-		const next = [...board];
-		const [row] = next.splice(index, 1);
-		if (!row) return;
-		next.splice(target, 0, row);
-		void persist(next.map((block, position) => ({ ...block, position })));
-	}
-
-	function removeBlock(id: string): void {
-		void persist(board.filter((block) => block.id !== id).map((block, position) => ({ ...block, position })));
-	}
-
-	function addBlock(type: HomeBlockType): void {
-		if (type === "hero" && hasHero) return;
-		const next = [...board, newBlock(mode, type, board.length)];
-		void persist(next);
-	}
-
-	function saveConfig(block: HomeBlock): void {
-		void persist(board.map((row) => (row.id === block.id ? block : row)));
-	}
-
-	async function resetBoard(): Promise<void> {
-		if (!isTauriRuntime()) {
-			setBlocks(demoBlocks(mode));
-			return;
-		}
-		try {
-			const next = await homeResetLayout(mode);
-			setBlocks(next);
-			void queryClient.invalidateQueries({ queryKey: ["home-blocks", mode] });
-			void queryClient.invalidateQueries({ queryKey: ["home-block-data", mode] });
-		} catch (cause) {
-			setError(ipcMessage(cause, t("home.error.reset")));
-		}
-	}
-
-	function acceptSourcePrompt(): void {
-		if (!firstSource) return;
-		const next = [...board, newBlock(mode, "source_latest", board.length, firstSource.id)];
-		void persist(next);
-		setPromptDismissed(true);
+	function answer(sourceId: string | null): void {
+		finishSourcePrompt(mode);
+		setAnswered(mode);
+		if (sourceId !== null) setFresh(board.add("source_latest", { sourceId }));
 	}
 
 	return (
-		<PageShell>
-			<PageShell.Item>
+		<PageShell key={mode} className="flex flex-col gap-11">
+			<PageShell.Item className="-mb-6">
 				<HomeHeader
 					mode={mode}
 					editing={editing}
-					onToggleEdit={(): void => setEditing(!editing)}
-					onReset={(): void => {
-						void resetBoard();
-					}}
+					onReset={(): void => board.start("default")}
+					onToggleEdit={(): void => patchParams({ edit: editing ? null : "1" })}
 				/>
 			</PageShell.Item>
-			{showSourcePrompt && (
-				<PageShell.Item>
-					<HomeSourcePrompt sourceName={firstSource.name} onAccept={acceptSourcePrompt} onDismiss={(): void => setPromptDismissed(true)} />
+			{ask && (
+				<PageShell.Item className="-mt-5">
+					<HomeSourcePrompt sourceName={source.name} onAccept={(): void => answer(source.id)} onDismiss={(): void => answer(null)} />
 				</PageShell.Item>
 			)}
-			{error && (
+			{board.failed ? (
 				<PageShell.Item>
-					<FormError className="text-[13px]">{error}</FormError>
-				</PageShell.Item>
-			)}
-			{listQuery.isLoading && isTauriRuntime() && (
-				<PageShell.Item>
-					<p className="text-[14px] text-muted-foreground">{t("home.loading")}</p>
-				</PageShell.Item>
-			)}
-			{visibleBoard.map((block, index) => (
-				<PageShell.Item key={block.id}>
-					<HomeBlockSection
-						block={block}
-						mode={mode}
-						editing={editing}
-						isFirst={index === 0}
-						isLast={index === visibleBoard.length - 1}
-						onMove={(direction): void => moveBlock(block.id, direction)}
-						onRemove={(): void => removeBlock(block.id)}
-						onConfigure={(): void => setConfigBlock(block)}
+					<KaomojiEmpty
+						kind="home-layout-failed"
+						faces={HOME_FACES.error}
+						line={t("home.error.load")}
+						action={
+							<Button type="button" variant="outline" className="rounded-full px-4" onClick={board.retry}>
+								{t("home.retry")}
+							</Button>
+						}
 					/>
 				</PageShell.Item>
-			))}
-			{editing && (
+			) : editing ? (
 				<PageShell.Item>
-					<button
-						type="button"
-						className="w-full rounded-[28px] border border-dashed border-border px-6 py-8 text-center text-[14.5px] font-medium text-muted-foreground hover:border-primary/40 hover:text-foreground"
-						onClick={(): void => setAddOpen(true)}
-					>
-						{t("home.add.cta")}
-					</button>
+					<EditBoard board={board} />
 				</PageShell.Item>
-			)}
-			<HomeAddSheet open={addOpen} hasHero={hasHero} onOpenChange={setAddOpen} onAdd={addBlock} />
-			{configBlock && (
-				<HomeConfigSheet
-					key={configBlock.id}
-					block={configBlock}
-					onOpenChange={(open): void => {
-						if (!open) setConfigBlock(null);
-					}}
-					onSave={saveConfig}
-				/>
+			) : !board.loading && shown.length === 0 ? (
+				<PageShell.Item>
+					<KaomojiEmpty
+						kind="home-bare"
+						faces={HOME_FACES.no_source}
+						line={t("home.bare.line")}
+						hint={t("home.bare.hint")}
+						action={
+							<Button type="button" className="rounded-full px-4" onClick={(): void => void navigate("/Home/Sections?add=1")}>
+								{t("home.add.cta")}
+							</Button>
+						}
+					/>
+				</PageShell.Item>
+			) : (
+				shown.map((block) => (
+					<PageShell.Item key={block.id} id={`section-${block.id}`}>
+						<HomeSection block={block} />
+					</PageShell.Item>
+				))
 			)}
 		</PageShell>
 	);

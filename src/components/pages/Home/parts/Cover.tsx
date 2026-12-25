@@ -1,0 +1,52 @@
+import SeriesTile from "@/components/pages/Downloads/parts/SeriesTile.tsx";
+import { cn } from "@/utils/functions/helpers.ts";
+import { useState, type ReactNode } from "react";
+import { itemKey } from "../utils/words.ts";
+
+import type { HomeBlockItem } from "@/api/Home/index.ts";
+
+type CoverProps = {
+	item: HomeBlockItem;
+	/** The wide picture, where there is one. */
+	wide?: boolean;
+	/** Size and shape. */
+	className?: string;
+};
+
+/**
+ * A card's picture: the cover or banner, else the series' colour with its first letter. A download has no series yet, so it gets its dithered print.
+ *
+ * Trap: decorative. The title stands beside it.
+ *
+ * @example
+ * ```tsx
+ * <Cover item={item} className="aspect-2/3 rounded-2xl" />
+ * ```
+ */
+export default function Cover({ item, wide = false, className }: CoverProps): ReactNode {
+	// State
+	const [broken, setBroken] = useState<string | null>(null);
+
+	// Constants
+	const src = wide ? (item.banner ?? item.poster) : item.poster;
+
+	return (
+		<span
+			aria-hidden
+			style={{ backgroundColor: item.color ? `color-mix(in oklab, ${item.color} 45%, var(--card))` : undefined }}
+			className={cn("relative block overflow-hidden bg-primary/12", className)}
+		>
+			{src && src !== broken ? (
+				<img src={src} alt="" loading="lazy" draggable={false} onError={(): void => setBroken(src)} className="size-full object-cover object-[50%_25%]" />
+			) : item.seriesId === undefined ? (
+				<span className="grid size-full place-items-center">
+					<SeriesTile id={itemKey(item)} />
+				</span>
+			) : (
+				<span className="grid size-full place-items-center font-heading text-[28px] font-bold text-foreground/45">
+					{(item.native ?? item.title).slice(0, 1)}
+				</span>
+			)}
+		</span>
+	);
+}

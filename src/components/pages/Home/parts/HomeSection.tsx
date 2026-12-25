@@ -1,0 +1,145 @@
+import { homeBlockData, homeBlockDataOptions, type HomeBlock } from "@/api/Home/index.ts";
+import { ArrowClockwiseIcon, ArrowRightIcon } from "@phosphor-icons/react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import CardAction from "@/components/pages/Search/parts/CardAction.tsx";
+import { ipcMessage, isTauriRuntime, cn } from "@/utils/functions/helpers.ts";
+import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
+import { sourcesListOptions } from "@/api/Sources/index.ts";
+import { relative, sectionTitle } from "../utils/words.ts";
+import SectionTitle from "@/components/ui/SectionTitle.tsx";
+import { FOCUS_RING } from "@/utils/consts/classes.ts";
+import { useVisitStore } from "@/stores/visitStore.ts";
+import { sectionKind } from "../utils/catalog.ts";
+import SectionLoading from "./SectionLoading.tsx";
+import SectionItems from "./SectionItems.tsx";
+import SectionEmpty from "./SectionEmpty.tsx";
+import HomeWelcome from "./HomeWelcome.tsx";
+import { useId, type ReactNode } from "react";
+import Spotlight from "./Spotlight.tsx";
+import { Link } from "react-router";
+
+type HomeSectionProps = {
+	block: HomeBlock;
+	/** Someone is arranging Home: the section shows what it holds and nothing else (no welcome, no buttons). */
+	quiet?: boolean;
+	/** Its name already stands over it (the cards of edit mode). */
+	untitled?: boolean;
+};
+
+/** The page that holds the rest of a section, where there is one. */
+function moreLink({ type, config }: HomeBlock): { to: string; key: string } | null {
+	if (type === "source_latest" && config.sourceId) return { to: `/Search?src=${encodeURIComponent(config.sourceId)}`, key: "home.more.search" };
+	if (type === "recently_downloaded") return { to: "/Downloads?tab=completed", key: "home.more.downloads" };
+	return null;
+}
+
+/**
+ * One section of Home with its live data: its name, its items in the look it asks for, or why there are none. The page and the builder's
+ * preview both render this one, so what you arrange is what you get.
+ *
+ * Each section asks for its own data, so a slow source never holds the others back.
+ *
+ * @example
+ * ```tsx
+ * <HomeSection block={block} />
+ * ```
+ */
+export default function HomeSection({ block, quiet = false, untitled = false }: HomeSectionProps): ReactNode {
+	// Props
+	const { id, mode, type } = block;
+
+	// Hooks
+	const titleId = useId();
+	const words = useIntl();
+	const { t, intl } = words;
+	const client = useQueryClient();
+	const returned = useVisitStore((state) => state.returned);
+	const options = homeBlockDataOptions(mode, id);
+	const query = useQuery({ ...options, enabled: isTauriRuntime() });
+	const { data: sources } = useQuery({ ...sourcesListOptions(mode), enabled: isTauriRuntime() && type === "hero" });
+	const again = useMutation({
+		mutationFn: () => homeBlockData(mode, id, true),
+		onSuccess: (fresh) => client.setQueryData(options.queryKey, fresh),
+	});
+
+	// Constants
+	const { data } = query;
+	const items = data?.items ?? [];
+	const loading = query.isLoading;
+	const name = sectionTitle(block, data?.about, t);
+	const { icon, mark } = sectionKind(type);
+	const failure = again.error ?? query.error;
+	const failed = failure ? ipcMessage(failure, t("home.empty.error")) : data?.error;
+	const reason = failure && items.length === 0 ? "error" : (data?.emptyReason ?? "no_items");
+	const more = quiet || items.length === 0 ? null : moreLink(block);
+	const source = type === "source_latest" && data !== undefined && reason !== "no_source" && reason !== "source_off";
+	const welcome = returned && !quiet && type === "continue" && items.length > 0;
+
+	// Functions
+	function retry(): void {
+		again.mutate();
+	}
+
+	if (type === "hero") {
+		return (
+			<section aria-label={name} className="@container">
+				{loading ? <SectionLoading block={block} name={name} /> : <Spotlight mode={mode} items={items} name={name} hasSource={(sources?.length ?? 0) > 0} />}
+			</section>
+		);
+	}
+
+	const body = loading ? (
+		<SectionLoading block={block} name={name} />
+	) : items.length === 0 ? (
+		<SectionEmpty key={reason} mode={mode} block={block} reason={reason} error={failed} busy={again.isPending} onRetry={retry} />
+	) : (
+		<SectionItems block={block} items={items} name={name} />
+	);
+
+	return (
+		<section aria-label={untitled ? name : undefined} aria-labelledby={untitled ? undefined : titleId} className="@container flex flex-col gap-4">
+			<div className={cn("flex flex-wrap items-center justify-between gap-x-6 gap-y-2", untitled && "hidden")}>
+				<SectionTitle id={titleId} icon={icon} mark={mark}>
+					{name}
+				</SectionTitle>
+				{!quiet && (
+					<div className="flex items-center gap-3 text-[12.5px] text-muted-foreground">
+						{source && items.length > 0 && data && <span className="tabular-nums">{t("home.source.asked", { when: relative(data.fetchedAt, intl) })}</span>}
+						{source && (
+							<CardAction
+								icon={ArrowClockwiseIcon}
+								label={t(again.isPending ? "home.source.asking" : "home.source.ask")}
+								busy={again.isPending}
+								onClick={retry}
+							/>
+						)}
+						{more && (
+							<Link
+								to={more.to}
+								className={cn(FOCUS_RING, "inline-flex items-center gap-1.5 rounded-sm font-medium text-foreground underline-offset-4 hover:underline")}
+							>
+								{t(more.key)}
+								<ArrowRightIcon aria-hidden weight="bold" className="size-3" />
+							</Link>
+						)}
+					</div>
+				)}
+			</div>
+			{failed && items.length > 0 && (
+				<p role="status" className="text-[13px] text-pretty text-muted-foreground">
+					{t("home.stale", { reason: failed })}
+				</p>
+			)}
+			{welcome ? (
+				// Beside the cards, or over them where there is no room: under them it is below the fold of a small window.
+				// Clipped sideways, or Kaeru hopping in at the edge gives the page a scrollbar.
+				<div className="flex flex-col-reverse gap-5 overflow-x-clip xl:flex-row xl:items-end xl:gap-8">
+					<div className="@container min-w-0 flex-1">{body}</div>
+					<HomeWelcome last={items[0]} />
+				</div>
+			) : (
+				body
+			)}
+		</section>
+	);
+}

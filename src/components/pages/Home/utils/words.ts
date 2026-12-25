@@ -1,0 +1,95 @@
+import { sectionKey } from "./catalog.ts";
+
+import type { HomeBlock, HomeBlockItem, HomeNote } from "@/api/Home/index.ts";
+import type { IntlState } from "@/utils/i18n/types.ts";
+import type { Mode } from "@/types/common.ts";
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/** The sections whose own name says what they are about once it is known (`home.about.<type>`). */
+const ABOUT: ReadonlySet<HomeBlock["type"]> = new Set(["by_genre", "because_you", "source_latest"]);
+
+/** The name the user gave a section, or its own. `about` is the genre, seed or source it turned out to show. */
+export function sectionTitle({ type, config, mode }: Pick<HomeBlock, "type" | "config" | "mode">, about: string | undefined, t: IntlState["t"]): string {
+	const own = config.title?.trim();
+	if (own) return own;
+	return about && ABOUT.has(type) ? t(`home.about.${type}`, { about }) : t(sectionKey("block", type, mode));
+}
+
+/** `E8` or `C8.5`, as Search writes units. */
+export function unitTag(number: number, mode: Mode): string {
+	return `${mode === "anime" ? "E" : "C"}${number}`;
+}
+
+/** "2 hours ago", "yesterday", "in 3 hours". */
+export function relative(at: number, intl: IntlState["intl"], now = Date.now()): string {
+	const delta = at - now;
+	const size = Math.abs(delta);
+	const [value, unit] =
+		size < HOUR
+			? ([delta / MINUTE, "minute"] as const)
+			: size < DAY
+				? ([delta / HOUR, "hour"] as const)
+				: size < 45 * DAY
+					? ([delta / DAY, "day"] as const)
+					: ([delta / (30 * DAY), "month"] as const);
+	return intl.formatRelativeTime(Math.trunc(value), unit, { numeric: "auto" });
+}
+
+/** The hour today, the weekday this week, else the date. */
+export function upcoming(at: number, intl: IntlState["intl"], now = Date.now()): string {
+	const sameDay = new Date(at).toDateString() === new Date(now).toDateString();
+	if (sameDay) return intl.formatTime(at, { hour: "2-digit", minute: "2-digit" });
+	if (Math.abs(at - now) < 6 * DAY) return intl.formatDate(at, { weekday: "short", hour: "2-digit", minute: "2-digit" });
+	return intl.formatDate(at, { day: "numeric", month: "short" });
+}
+
+/** Why a card is in its section, in words. */
+export function noteText(note: HomeNote | undefined, mode: Mode, { t, intl }: Pick<IntlState, "t" | "intl">): string | null {
+	if (!note) return null;
+	switch (note.kind) {
+		case "paused":
+			return note.minutes === null ? null : t("home.note.paused", { minutes: note.minutes });
+		case "tonight":
+			return t("home.note.tonight", { mode, count: note.count, minutes: note.minutes });
+		case "left":
+		case "finale":
+		case "on_disk":
+			return t(`home.note.${note.kind}`, { mode, count: note.count });
+		case "unread":
+			return note.volumes === null
+				? t("home.note.unread", { mode, count: note.count })
+				: t("home.note.unreadVolumes", { count: note.count, volumes: note.volumes });
+		case "airs":
+			return [note.unit === null ? null : unitTag(note.unit, mode), upcoming(note.at, intl)].filter(Boolean).join(" · ");
+		case "released":
+			return `${unitTag(note.unit, mode)} · ${relative(note.at, intl)}`;
+		case "added":
+			return t("home.note.added", { when: relative(note.at, intl) });
+		case "downloaded":
+			return relative(note.at, intl);
+		case "length":
+			return [t("home.note.length", { mode, count: note.count }), note.year].filter(Boolean).join(" · ");
+		case "shares":
+			return note.genres.slice(0, 3).join(" · ");
+	}
+}
+
+/**
+ * Where a card goes. A series is looked up in Search by the name release groups use.
+ * ponytail: `/Series/:id` takes over from Search here once M08 has that page.
+ */
+export function itemPath(item: HomeBlockItem): string {
+	if (item.torrentId !== undefined) return `/Downloads?t=${item.torrentId}`;
+	return `/Search?q=${encodeURIComponent(item.romaji ?? item.title)}`;
+}
+
+/** One key per card. A section never lists the same series, download or release twice. */
+export function itemKey(item: HomeBlockItem): string {
+	if (item.torrentId !== undefined) return `torrent:${item.torrentId}`;
+	if (item.seriesId !== undefined) return `series:${item.seriesId}`;
+	const { release } = item;
+	return release ? `release:${release.infohash ?? release.magnet ?? release.torrentUrl ?? release.title}` : item.title;
+}
