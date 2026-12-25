@@ -14,6 +14,19 @@ use super::types::{RawRelease, SourceType};
 use crate::engine::magnet::infohash_from_magnet;
 use crate::error::IpcError;
 
+/// Asks one of the source's addresses, within the hosts and limits of its manifest.
+async fn fetch(http: &SourceHttp, manifest: &Manifest, url: &str) -> Result<Vec<u8>, IpcError> {
+    let limits = &manifest.limits;
+    http.get(
+        url,
+        &manifest.allow_hosts(),
+        limits.rps,
+        limits.timeout_ms,
+        limits.cache_sec,
+    )
+    .await
+}
+
 pub async fn search(
     http: &SourceHttp,
     manifest: &Manifest,
@@ -22,15 +35,7 @@ pub async fn search(
     category: Option<&str>,
 ) -> Result<Vec<RawRelease>, IpcError> {
     let url = build_url(manifest, settings, "search", query, category, 1)?;
-    let body = http
-        .get(
-            &url,
-            &manifest.allow_hosts(),
-            manifest.limits.rps,
-            manifest.limits.timeout_ms,
-            manifest.limits.cache_sec,
-        )
-        .await?;
+    let body = fetch(http, manifest, &url).await?;
     parse_body(manifest, &body, &url)
 }
 
@@ -46,15 +51,7 @@ pub async fn latest(
         "search"
     };
     let url = build_url(manifest, settings, endpoint, "", category, 1)?;
-    let body = http
-        .get(
-            &url,
-            &manifest.allow_hosts(),
-            manifest.limits.rps,
-            manifest.limits.timeout_ms,
-            manifest.limits.cache_sec,
-        )
-        .await?;
+    let body = fetch(http, manifest, &url).await?;
     parse_body(manifest, &body, &url)
 }
 
@@ -80,15 +77,7 @@ pub async fn fetch_caps(
             search_url_to_caps(&search)?
         }
     };
-    let body = http
-        .get(
-            &url,
-            &manifest.allow_hosts(),
-            manifest.limits.rps,
-            manifest.limits.timeout_ms,
-            manifest.limits.cache_sec,
-        )
-        .await?;
+    let body = fetch(http, manifest, &url).await?;
     parse_caps(&body)
 }
 
