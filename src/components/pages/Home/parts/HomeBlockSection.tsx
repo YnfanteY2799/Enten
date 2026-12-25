@@ -6,7 +6,9 @@ import FormError from "@/components/ui/FormError.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useQuery } from "@tanstack/react-query";
 import HomeBlockControls from "./HomeBlockControls.tsx";
+import { useVisitStore } from "@/stores/visitStore.ts";
 import HomeBlockItems from "./HomeBlockItems.tsx";
+import HomeWelcome from "./HomeWelcome.tsx";
 
 import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
@@ -34,10 +36,10 @@ function demoPayload(blockId: string): HomeBlockPayload {
 	};
 }
 
-type HomeBlockBodyProps = { block: HomeBlock; data: HomeBlockPayload | undefined; isLoading: boolean; error: Error | null };
+type HomeBlockBodyProps = { block: HomeBlock; data: HomeBlockPayload | undefined; isLoading: boolean; error: Error | null; welcome: boolean };
 
-/** The cards of a block, or why there are none. An error shows above cards that are still cached. */
-function HomeBlockBody({ block, data, isLoading, error }: HomeBlockBodyProps): ReactNode {
+/** The cards of a block, or why there are none. An error shows above cards that are still cached. `welcome` puts Kaeru beside them. */
+function HomeBlockBody({ block, data, isLoading, error, welcome }: HomeBlockBodyProps): ReactNode {
 	// Hooks
 	const t = useT();
 
@@ -46,12 +48,22 @@ function HomeBlockBody({ block, data, isLoading, error }: HomeBlockBodyProps): R
 	// Constants
 	const items = data?.items ?? [];
 
-	return (
+	const cards = (
 		<>
 			{error && <FormError className="py-6 text-[13.5px]">{ipcMessage(error, t("home.empty.error"))}</FormError>}
 			{!error && items.length === 0 && <EmptyNote className="px-4 py-8">{t(emptyCopyKey(data?.emptyReason, block.type))}</EmptyNote>}
 			{items.length > 0 && <HomeBlockItems items={items} layout={block.config.layout} />}
 		</>
+	);
+	if (!welcome || error) return cards;
+
+	return (
+		// Beside the cards, or over them where there is no room: under them it is below the fold of a small window.
+		// Clipped sideways, or Kaeru hopping in at the edge gives the page a scrollbar.
+		<div className="flex flex-col-reverse gap-5 overflow-x-clip xl:flex-row xl:items-end xl:gap-8">
+			<div className={cn("min-w-0", (items.length === 0 || block.config.layout !== "carousel") && "xl:flex-1")}>{cards}</div>
+			<HomeWelcome last={items[0]} />
+		</div>
 	);
 }
 
@@ -69,6 +81,7 @@ export default function HomeBlockSection(props: HomeBlockSectionProps): ReactNod
 
 	// Hooks
 	const t = useT();
+	const returned = useVisitStore((state) => state.returned);
 	const query = useQuery({ ...homeBlockDataOptions(mode, block.id), enabled: isTauriRuntime() && block.config.hidden !== true });
 
 	if (block.config.hidden === true && !editing) return null;
@@ -86,7 +99,7 @@ export default function HomeBlockSection(props: HomeBlockSectionProps): ReactNod
 				</div>
 				{editing && <HomeBlockControls isFirst={isFirst} isLast={isLast} onMove={onMove} onRemove={onRemove} onConfigure={onConfigure} />}
 			</div>
-			<HomeBlockBody block={block} data={data} isLoading={query.isLoading} error={query.error} />
+			<HomeBlockBody block={block} data={data} isLoading={query.isLoading} error={query.error} welcome={returned && !editing && block.type === "continue"} />
 		</section>
 	);
 }

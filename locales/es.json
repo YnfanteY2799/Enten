@@ -1498,6 +1498,8 @@
 	"home.empty.noTracker": "Conecta un tracker para llenar este bloque.",
 	"home.empty.offline": "Sin conexión — aún no hay caché.",
 	"home.empty.error": "Este bloque no se pudo cargar.",
+	"home.welcome.title": "Hola de nuevo.",
+	"home.welcome.stopped": "Te quedaste en el {kind, select, chapter {capítulo} volume {volumen} special {especial} other {episodio}} {number, number, ::group-off} de {title}.",
 	"home.prompt.source": "¿Mostrar lo último de {name} en Inicio?",
 	"home.prompt.accept": "Añadirlo",
 	"home.prompt.dismiss": "Ahora no",

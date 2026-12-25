@@ -1498,6 +1498,8 @@
 	"home.empty.noTracker": "Connect a tracker to fill this block.",
 	"home.empty.offline": "Offline — nothing cached yet.",
 	"home.empty.error": "This block failed to load.",
+	"home.welcome.title": "Welcome back.",
+	"home.welcome.stopped": "You stopped at {kind, select, chapter {chapter} volume {volume} special {special} other {episode}} {number, number, ::group-off} of {title}.",
 	"home.prompt.source": "Show the latest from {name} on Home?",
 	"home.prompt.accept": "Add it",
 	"home.prompt.dismiss": "Not now",
