@@ -286,7 +286,7 @@ export default function SourcesPage(): ReactNode {
 				onLookInside={queueInstall}
 			/>
 			<SourceSheet
-				key={sheetSource?.id ?? "closed"}
+				key={`sheet-${sheetSource?.id ?? "closed"}`}
 				source={sheetSource}
 				busy={sheetSource !== null && (checkingIds.includes(sheetSource.id) || actions.busyId === sheetSource.id)}
 				health={sheetSource ? (checks.healthById[sheetSource.id] ?? null) : null}
@@ -315,7 +315,7 @@ export default function SourcesPage(): ReactNode {
 				}}
 			/>
 			<MoveTitlesDialog
-				key={migrateFrom ?? "closed"}
+				key={`move-${migrateFrom ?? "closed"}`}
 				open={migrateFrom !== null}
 				mode={mode}
 				sources={orderedSources}
@@ -326,7 +326,7 @@ export default function SourcesPage(): ReactNode {
 				onMoved={refreshSources}
 			/>
 			<InstallFileDialog
-				key={installPath === null ? "closed" : `${installQueue.at}-${installPath}`}
+				key={installPath === null ? "install-closed" : `install-${installQueue.at}-${installPath}`}
 				path={installPath}
 				position={{ at: installQueue.at + 1, of: installQueue.paths.length }}
 				mode={mode}

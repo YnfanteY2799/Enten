@@ -7,6 +7,7 @@ import SidebarIconButton from "./SidebarIconButton.tsx";
 import NotificationsBell from "./NotificationsBell.tsx";
 import TransferReadout from "./TransferReadout.tsx";
 import { AnimatePresence, m } from "motion/react";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn, pathForId } from "@/utils/functions/helpers.ts";
 import { shortcutLabel } from "../utils/utils.ts";
 import { hasActiveTransfers } from "@/stores/transfersStore.ts";
@@ -74,6 +75,7 @@ export default function SidebarFooter(props: SidebarFooterProps): ReactNode {
 	// Hooks
 	const collapsed = useCompact();
 	const fade = useCompactFade();
+	const t = useT();
 
 	// Constants
 	// Only while something is downloading or queued; paused-only and empty queues hide the card.
@@ -134,7 +136,7 @@ export default function SidebarFooter(props: SidebarFooterProps): ReactNode {
 
 				<m.div className={FOOTER} {...footerEnter}>
 					<div className={FOOTER_TOOLS}>
-						<SidebarIconButton label="Settings" active={activeId === "settings"} to={pathForId("settings")}>
+						<SidebarIconButton label={t("settings.title")} active={activeId === "settings"} to={pathForId("settings")}>
 							<GearSixIcon weight={activeId === "settings" ? "fill" : "regular"} className="size-4.5" />
 						</SidebarIconButton>
 						{onThemeChange && (

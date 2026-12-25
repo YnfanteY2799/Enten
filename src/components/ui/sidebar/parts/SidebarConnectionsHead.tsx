@@ -1,5 +1,6 @@
 import { useCollapseMotion, useRailLength } from "../utils/useCollapseMotion.ts";
 import { RAIL_RULE } from "../utils/chrome.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { m, useTransform } from "motion/react";
 
 import type { ReactNode } from "react";
@@ -21,6 +22,7 @@ export default function SidebarConnectionsHead({ collapsed, enter }: SidebarConn
 	const height = useRailLength("9px", "1.375rem");
 	const title = useTransform(progress, [0.4, 0.85], [0, 1]);
 	const rule = useTransform(progress, [0, 0.4], [1, 0]);
+	const t = useT();
 
 	return (
 		<m.div className="relative" style={{ height }}>
@@ -30,7 +32,7 @@ export default function SidebarConnectionsHead({ collapsed, enter }: SidebarConn
 					aria-hidden={collapsed || undefined}
 					className="absolute top-0 left-0 flex w-[223px] items-center gap-3 pr-4.5 pl-4.5 text-[10.5px] font-semibold tracking-[0.16em] whitespace-nowrap text-muted-foreground uppercase"
 				>
-					Connections
+					{t("nav.connections")}
 					<span className="h-px flex-1 bg-[linear-gradient(90deg,color-mix(in_oklab,var(--foreground)_14%,transparent),transparent)]" />
 				</m.div>
 				<m.div aria-hidden className={RAIL_RULE} style={{ opacity: rule }} />

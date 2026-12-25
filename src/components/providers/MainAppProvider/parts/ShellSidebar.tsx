@@ -11,6 +11,7 @@ import Sidebar from "@/components/ui/sidebar/index.tsx";
 import { transitionTheme, type ThemeOrigin } from "@/utils/functions/themeTransition.ts";
 import useResolvedDark from "@/components/ui/theme/useResolvedDark.ts";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useLocation } from "react-router";
 
@@ -37,6 +38,7 @@ export default function ShellSidebar({ setMotionMode }: ShellSidebarProps): Reac
 	const { theme, setTheme } = useTheme();
 	const data = useTransfers();
 	const location = useLocation();
+	const t = useT();
 	const navOpen = useSidebarStore((s) => s.navOpen);
 	const setNavOpen = useSidebarStore((s) => s.setNavOpen);
 
@@ -45,7 +47,7 @@ export default function ShellSidebar({ setMotionMode }: ShellSidebarProps): Reac
 	const resolvedTheme = resolvedDark ? "dark" : "light";
 
 	// Memoized Constants
-	const items = useMemo(() => resolveNav(nav, data), [nav, data]);
+	const items = useMemo(() => resolveNav(nav, data, t), [nav, data, t]);
 
 	// Constants (derived)
 	const activeChild = findActiveChild(items, location.pathname, location.search);

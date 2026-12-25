@@ -1,6 +1,6 @@
 import { childHref } from "@/utils/functions/helpers.ts";
 
-import type { NavChildDef, SidebarItemDef } from "@/types/nav.ts";
+import type { SidebarChildDef, SidebarItemDef } from "@/types/nav.ts";
 
 /** How closely a child matches the location: longer path first, then more query params. */
 type Match = { segments: number; params: number };
@@ -18,7 +18,7 @@ function segmentsOf(path: string): Array<string> {
  * never `/Libraryx`; a root child matches only the root). Every query param the child names must be in the location.
  * A `default` child also matches its bare path: params the location lacks are fine, params it contradicts are not.
  */
-function matchOf(child: NavChildDef, pathname: string, search: string): Match | undefined {
+function matchOf(child: SidebarChildDef, pathname: string, search: string): Match | undefined {
 	const [path = "", query] = childHref(child).split("?");
 	const want = segmentsOf(path);
 	const here = segmentsOf(pathname);

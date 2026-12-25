@@ -39,13 +39,14 @@ export type NavChildDef = {
 	to?: string;
 	/** Selected on the bare parent path (`/Library`) when no child matches it more closely, e.g. an "All" row whose `to` carries a filter. */
 	default?: true;
-	label: string;
+	/** Message id of the row's name; `resolveNav` turns it into `label`. */
+	labelKey: string;
 	icon: NavIcon;
 	badge?: NavBadgeSource;
 };
 
-/** A child row with its badge resolved. */
-export type SidebarChildDef = Omit<NavChildDef, "badge"> & { badge?: ReactNode };
+/** A child row with its name and badge resolved. */
+export type SidebarChildDef = Omit<NavChildDef, "badge" | "labelKey"> & { label: string; badge?: ReactNode };
 
 export type SidebarItemDef = {
 	id: string;
@@ -79,8 +80,15 @@ export type SidebarItemDef = {
 /** A badge as declared in the nav: a node, or a function of the live sidebar data. */
 export type NavBadgeSource = ReactNode | ((data: SidebarData) => ReactNode);
 
-/** A nav entry as declared in `pages/index.tsx`. The shell resolves badge functions into a `SidebarItemDef`. */
-export type NavItemDef = Omit<SidebarItemDef, "badge" | "children"> & { badge?: NavBadgeSource; children?: ReadonlyArray<NavChildDef> };
+/** A nav entry as declared in `pages/index.tsx`. `resolveNav` turns its message ids and badge functions into a `SidebarItemDef`. */
+export type NavItemDef = Omit<SidebarItemDef, "badge" | "children" | "label" | "description"> & {
+	/** Message id of the name, so the sidebar and ⌘K follow the app's language. */
+	labelKey: string;
+	/** Message id of the plain flyout's line. */
+	descriptionKey?: string;
+	badge?: NavBadgeSource;
+	children?: ReadonlyArray<NavChildDef>;
+};
 
 type SyncPreview = { connected: Array<string>; conflicts: number; lastSync?: string };
 type FollowedItem = { id: string; title: string; meta: string; isNew?: boolean };

@@ -1,6 +1,7 @@
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { DURATION, EASE_OUT_STRONG } from "../utils/motion.ts";
 import { CaretDownIcon } from "@phosphor-icons/react";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { tapProp } from "../utils/chrome.ts";
 
@@ -30,6 +31,7 @@ const TURN = { duration: 0.28, ease: EASE_OUT_STRONG } as const;
 export default function SidebarNavToggle({ open, label, dense, controls, collapsed, onToggle }: SidebarNavToggleProps): ReactNode {
 	// Hooks
 	const reduce = Boolean(useReducedMotion());
+	const t = useT();
 
 	return (
 		<AnimatePresence initial={false}>
@@ -46,7 +48,7 @@ export default function SidebarNavToggle({ open, label, dense, controls, collaps
 					initial={{ opacity: 0 }}
 					animate={{ opacity: 1 }}
 					exit={{ opacity: 0 }}
-					aria-label={`${open ? "Collapse" : "Expand"} ${label}`}
+					aria-label={t(open ? "nav.collapse" : "nav.expand", { name: label })}
 					className={cn(
 						"absolute top-0 right-1 z-[2] grid w-8 cursor-pointer place-items-center rounded-lg border-0 bg-transparent text-muted-foreground/80 transition-colors duration-150 hover:text-foreground",
 						dense ? "h-9" : "h-10",

@@ -47,7 +47,7 @@ function keepClosed(): void {}
  *
  * @example
  * ```tsx
- * <Sidebar items={resolveNav(nav, data)} activeId="library" mode={mode} onModeChange={setMode} onCollapsedChange={setCollapsed} />
+ * <Sidebar items={resolveNav(nav, data, t)} activeId="library" mode={mode} onModeChange={setMode} onCollapsedChange={setCollapsed} />
  * ```
  */
 export default function Sidebar(props: SidebarProps): ReactNode {

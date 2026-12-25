@@ -63,10 +63,10 @@ export default function ShellCommandPalette(): ReactNode {
 	const items = useMemo<Array<CommandItem>>(() => {
 		const nextMode = mode === "anime" ? "manga" : "anime";
 		const pages: Array<CommandItem> = nav.flatMap(
-			({ id, label, shortcut, icon, hint, children = [] }): Array<CommandItem> => [
+			({ id, labelKey, shortcut, icon, hint, children = [] }): Array<CommandItem> => [
 				{
 					id,
-					label,
+					label: t(labelKey),
 					group: "Go to",
 					hint: shortcut,
 					keywords: hint ? [hint] : [],
@@ -77,9 +77,9 @@ export default function ShellCommandPalette(): ReactNode {
 				...children.map(
 					(child): CommandItem => ({
 						id: child.id,
-						label: `${label}: ${child.label}`,
+						label: `${t(labelKey)}: ${t(child.labelKey)}`,
 						group: "Go to",
-						keywords: [label, child.label],
+						keywords: [t(labelKey), t(child.labelKey)],
 						icon: child.icon as CommandItem["icon"],
 						onSelect: (): void => void navigate(childHref(child)),
 					}),
@@ -88,7 +88,7 @@ export default function ShellCommandPalette(): ReactNode {
 		);
 		const settings: CommandItem = {
 			id: "settings",
-			label: "Settings",
+			label: t("settings.title"),
 			icon: GearSixIcon,
 			group: "Go to",
 			onSelect: (): void => void navigate(pathForId("settings")),
@@ -97,7 +97,7 @@ export default function ShellCommandPalette(): ReactNode {
 			const label = t(group.labelKey);
 			return {
 				id: `settings-${group.id}`,
-				label: `Settings: ${label}`,
+				label: `${t("settings.title")}: ${label}`,
 				icon: group.icon,
 				group: "Settings",
 				keywords: [group.id, group.mark, label, t(group.titleKey)],
