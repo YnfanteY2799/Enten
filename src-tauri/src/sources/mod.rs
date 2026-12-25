@@ -399,11 +399,12 @@ impl SourceEngine {
         health::snapshots(db, sources.into_iter().map(|src| src.id)).await
     }
 
-    /// F83 schedule: every `sources.checkEvery` (never at launch), enabled sources only, never on battery.
+    /// F83 schedule: every `sources.checkEvery` (never at launch), enabled sources only, never while battery
+    /// saver is on (the daily repository look waits too). On battery with the saver off, checks run.
     ///
     /// Why a one-minute tick and not a timer of the chosen length: a change on the gear sheet applies
-    /// within a minute without restarting anything.
-    /// Trap: the OS's battery-saver flag is not read; being on battery is taken as the same thing.
+    /// within a minute without restarting anything, and the first tick after the saver goes off runs.
+    /// Trap: only Windows reports the saver; elsewhere it reads as off, so the schedule always runs.
     pub fn start_health_loop(&self, app: AppHandle, db: Db) {
         let engine = self.clone();
         tauri::async_runtime::spawn(async move {
@@ -417,7 +418,7 @@ impl SourceEngine {
                 let Ok(settings) = store.get().await else {
                     continue;
                 };
-                if crate::engine::TorrentEngine::power_status(&settings).on_battery {
+                if crate::engine::TorrentEngine::power_status(&settings).battery_saver {
                     continue;
                 }
                 if repos_looked.is_none_or(|at| at.elapsed() >= REPO_LOOK_EVERY) {

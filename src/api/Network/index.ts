@@ -75,6 +75,8 @@ export type PowerReason = "gaming" | "away" | "metered" | "battery";
 export type PowerStatus = {
 	onBattery: boolean;
 	batteryPct: number | null;
+	/** Windows' battery saver (energy saver) is on, plugged in or not; scheduled source checks wait while it is. */
+	batterySaver: boolean;
 	metered: boolean;
 	applied: "none" | "throttle" | "pause";
 	reason: PowerReason | null;

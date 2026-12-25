@@ -58,6 +58,9 @@ impl Default for PowerRuntime {
 pub struct PowerStatus {
     pub on_battery: bool,
     pub battery_pct: Option<u8>,
+    /// Windows' battery saver (energy saver on Windows 11) is on, plugged in or not. Scheduled source checks and
+    /// the daily repository look wait while it is (F83); downloads follow `power.onBattery` instead.
+    pub battery_saver: bool,
     pub metered: bool,
     pub applied: AppliedPower,
     pub reason: Option<PowerReason>,
@@ -148,7 +151,11 @@ pub fn decide(power: &Power, rules: &BandwidthRules, signals: Signals) -> Decisi
 
 pub fn status(settings: &Settings) -> PowerStatus {
     let rules = settings.bandwidth_rules();
-    let (on_battery, battery_pct) = battery_state();
+    let Battery {
+        on_battery,
+        pct: battery_pct,
+        saver: battery_saver,
+    } = battery_state();
     let signals = Signals {
         on_battery,
         metered: is_metered(),
@@ -162,6 +169,7 @@ pub fn status(settings: &Settings) -> PowerStatus {
     PowerStatus {
         on_battery,
         battery_pct,
+        battery_saver,
         metered: signals.metered,
         applied: decision.applied,
         reason: decision.reason,
@@ -211,8 +219,21 @@ fn idle_seconds() -> Option<u64> {
     None
 }
 
+/// What the OS says about the battery.
+#[derive(Debug, Clone, Copy, Default)]
+struct Battery {
+    on_battery: bool,
+    pct: Option<u8>,
+    saver: bool,
+}
+
+/// `SYSTEM_POWER_STATUS.SystemStatusFlag`: 1 while battery saver is on (Windows 10 and later; Windows 11's energy
+/// saver sets it too, also on mains power).
 #[cfg(windows)]
-fn battery_state() -> (bool, Option<u8>) {
+const BATTERY_SAVER_ON: u8 = 1;
+
+#[cfg(windows)]
+fn battery_state() -> Battery {
     // SYSTEM_POWER_STATUS via windows-sys would need an extra dep; use a tiny FFI.
     #[repr(C)]
     struct SystemPowerStatus {
@@ -237,21 +258,20 @@ fn battery_state() -> (bool, Option<u8>) {
     // SAFETY: GetSystemPowerStatus writes into our stack struct.
     let ok = unsafe { GetSystemPowerStatus(&mut status) };
     if ok == 0 {
-        return (false, None);
+        return Battery::default();
     }
-    let on_battery = status.ac_line_status == 0;
-    let pct = if status.battery_life_percent <= 100 {
-        Some(status.battery_life_percent)
-    } else {
-        None
-    };
-    (on_battery, pct)
+    Battery {
+        on_battery: status.ac_line_status == 0,
+        pct: (status.battery_life_percent <= 100).then_some(status.battery_life_percent),
+        saver: status.system_status_flag == BATTERY_SAVER_ON,
+    }
 }
 
 #[cfg(not(windows))]
-fn battery_state() -> (bool, Option<u8>) {
-    // ponytail: Linux/macOS full IOKit/UPower wiring later. Offline desktop = AC.
-    (false, None)
+fn battery_state() -> Battery {
+    // ponytail: Linux/macOS full IOKit/UPower wiring later (macOS Low Power Mode, power-profiles-daemon's
+    // power-saver). Offline desktop = AC, saver off.
+    Battery::default()
 }
 
 #[cfg(windows)]
