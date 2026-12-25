@@ -1,94 +1,59 @@
 use sqlx::Row;
 use sqlx::sqlite::SqliteRow;
 
-use super::persist;
-use super::types::{CachedPayload, HomeBlockItem, HomeBlockPayload, HomeBlockType, HomeUnit};
+use super::shelf::{self, unit_kind};
+use super::types::{
+    HomeBlockConfig, HomeBlockItem, HomeBlockPayload, HomeBlockType, HomeBuilder, HomeNote,
+    HomePreview, HomeUnit, Section,
+};
+use super::{HomeSources, persist};
 use crate::clock::now_ms;
 use crate::db::Db;
 use crate::error::IpcError;
 use crate::settings::Mode;
+use crate::sources::{SearchFilters, SearchHit};
 
-fn ttl_ms(kind: HomeBlockType) -> i64 {
-    match kind {
-        HomeBlockType::RecentlyDownloaded | HomeBlockType::Continue | HomeBlockType::Hero => 30_000,
-        HomeBlockType::FollowedNew | HomeBlockType::AiringToday | HomeBlockType::SourceLatest => {
-            15 * 60_000
-        }
-        _ => 30 * 60_000,
-    }
-}
+/// How long a source's answer counts as fresh. Every other section reads this computer's own data, live.
+const SOURCE_TTL_MS: i64 = 15 * 60_000;
 
-fn empty_payload(block_id: &str, reason: &str, fetched_at: i64) -> HomeBlockPayload {
-    HomeBlockPayload {
-        block_id: block_id.to_string(),
-        stale: false,
-        fetched_at,
-        items: Vec::new(),
-        empty_reason: Some(reason.into()),
-        error: None,
-    }
-}
+const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
-fn from_cache(
-    block_id: &str,
-    fetched_at: i64,
-    expires_at: i64,
-    cached: CachedPayload,
-    now: i64,
-) -> HomeBlockPayload {
-    HomeBlockPayload {
-        block_id: block_id.to_string(),
-        stale: now > expires_at,
-        fetched_at,
-        items: cached.items,
-        empty_reason: cached.empty_reason,
-        error: cached.error,
-    }
-}
+/// Cards in a preview of the section builder.
+const PREVIEW_ITEMS: u32 = 3;
 
 /// What `series_item` reads, from `series s`. The title you gave it wins.
 macro_rules! card_columns {
     () => {
         "s.id AS series_id, \
          COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji) AS title, \
-         s.cover_url AS poster"
+         s.title_romaji AS romaji, s.title_native AS native, \
+         s.cover_url AS poster, s.banner_url AS banner, s.cover_color AS color"
     };
 }
+pub(super) use card_columns;
 
-/// A card for a series, from a row with `series_id`, `title` and `poster`.
-fn series_item(
-    row: &SqliteRow,
-    subtitle: Option<String>,
-    unit: Option<HomeUnit>,
-) -> Option<HomeBlockItem> {
-    Some(HomeBlockItem {
-        series_id: Some(row.try_get("series_id").ok()?),
-        source_id: None,
-        title: row.try_get("title").ok()?,
-        subtitle,
-        poster: row.try_get("poster").ok()?,
-        magnet: None,
-        infohash: None,
-        safety_badge: None,
-        unit,
+/// A card for a series, from a row with the `card_columns`.
+pub(super) fn series_item(row: &SqliteRow) -> Result<HomeBlockItem, sqlx::Error> {
+    Ok(HomeBlockItem {
+        series_id: row.try_get("series_id")?,
+        title: row.try_get("title")?,
+        romaji: row.try_get("romaji")?,
+        native: row.try_get("native")?,
+        poster: row.try_get("poster")?,
+        banner: row.try_get("banner")?,
+        color: row.try_get("color")?,
+        ..HomeBlockItem::default()
     })
 }
 
-/// `#5` when the row knows which unit airs next.
-fn next_unit(row: &SqliteRow) -> Option<String> {
-    // Read as an `Option`: a plain f64 turns an empty column into 0.
-    let number: Option<f64> = row.try_get("next_unit").ok()?;
-    number.map(|number| format!("#{number}"))
-}
-
-async fn continue_items(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlockItem>, IpcError> {
+async fn continue_items(db: &Db, mode: Mode) -> Result<Vec<HomeBlockItem>, IpcError> {
     let mut conn = db.reader.acquire().await?;
     // One row per series. With a lone MAX, SQLite takes the other columns from the row that has it: the unit touched last.
     let rows = sqlx::query(concat!(
         "SELECT ",
         card_columns!(),
         ", \
-                p.fraction AS fraction, u.kind AS unit_kind, u.number AS unit_number, \
+                p.fraction AS fraction, u.kind AS unit_kind, u.number AS unit_number, u.duration_s, \
                 MAX(p.updated_at) AS last_at \
          FROM library_items li \
          JOIN series s ON s.id = li.series_id \
@@ -97,29 +62,33 @@ async fn continue_items(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlock
          WHERE s.mode = ? AND li.deleted_at IS NULL AND li.list_status = 'current' \
            AND p.completed = 0 AND p.fraction > 0 \
          GROUP BY s.id \
-         ORDER BY last_at DESC \
-         LIMIT ?",
+         ORDER BY last_at DESC",
     ))
     .bind(mode.as_str())
-    .bind(limit as i64)
     .fetch_all(&mut *conn)
     .await?;
 
-    Ok(rows
-        .iter()
-        .filter_map(|row| {
-            let fraction: f64 = row.try_get("fraction").unwrap_or(0.0);
-            let percent = format!("{}%", (fraction * 100.0).round() as i64);
-            let unit = row
-                .try_get("unit_kind")
-                .ok()
-                .zip(row.try_get("unit_number").ok())
-                .map(|(kind, number)| HomeUnit { kind, number });
-            series_item(row, Some(percent), unit)
+    rows.iter()
+        .map(|row| {
+            let fraction: f64 = row.try_get("fraction")?;
+            let seconds: Option<i64> = row.try_get("duration_s")?;
+            let minutes = seconds
+                .filter(|&seconds| seconds > 0)
+                .map(|seconds| ((seconds as f64 * (1.0 - fraction) / 60.0).ceil() as u32).max(1));
+            Ok(HomeBlockItem {
+                progress: Some(fraction),
+                unit: Some(HomeUnit {
+                    kind: row.try_get("unit_kind")?,
+                    number: row.try_get("unit_number")?,
+                }),
+                note: Some(HomeNote::Paused { minutes }),
+                ..series_item(row)?
+            })
         })
-        .collect())
+        .collect()
 }
 
+/// Downloads that finished and passed the Safety Check, newest first.
 async fn recently_downloaded(
     db: &Db,
     mode: Mode,
@@ -127,85 +96,115 @@ async fn recently_downloaded(
 ) -> Result<Vec<HomeBlockItem>, IpcError> {
     let mut conn = db.reader.acquire().await?;
     let rows = sqlx::query(
-        "SELECT name, infohash, magnet, completed_at \
-         FROM torrents \
-         WHERE mode = ? AND state IN ('completed', 'seeding') \
-         ORDER BY COALESCE(completed_at, added_at) DESC \
+        "SELECT t.id, t.name, t.size_bytes, COALESCE(t.completed_at, t.added_at) AS at, \
+                COUNT(f.id) AS files, COALESCE(SUM(f.safety_decision = 'block'), 0) AS blocked, \
+                COALESCE(SUM(f.safety_decision = 'deselect' OR f.selected = 0), 0) AS skipped \
+         FROM torrents t LEFT JOIN torrent_files f ON f.torrent_id = t.id \
+         WHERE t.mode = ? AND t.state IN ('completed', 'seeding') \
+         GROUP BY t.id \
+         ORDER BY at DESC \
          LIMIT ?",
     )
     .bind(mode.as_str())
-    .bind(limit as i64)
+    .bind(i64::from(limit))
     .fetch_all(&mut *conn)
     .await?;
 
-    Ok(rows
-        .iter()
-        .filter_map(|row| {
-            let title: String = row.try_get("name").ok()?;
-            let infohash: String = row.try_get("infohash").ok()?;
-            let magnet: Option<String> = row.try_get("magnet").ok()?;
-            Some(HomeBlockItem {
-                series_id: None,
-                source_id: None,
-                title,
-                subtitle: None,
-                poster: None,
-                magnet,
-                infohash: Some(infohash),
-                safety_badge: Some("unchecked".into()),
-                unit: None,
+    rows.iter()
+        .map(|row| {
+            let name: String = row.try_get("name")?;
+            let size: Option<i64> = row.try_get("size_bytes")?;
+            // The badge the row has on Downloads (`badgeFromReport`).
+            let badge = if row.try_get::<i64, _>("files")? == 0 {
+                "unchecked"
+            } else if row.try_get::<i64, _>("blocked")? > 0 {
+                "blocked"
+            } else if row.try_get::<i64, _>("skipped")? > 0 {
+                "skipped"
+            } else {
+                "clean"
+            };
+            Ok(HomeBlockItem {
+                torrent_id: Some(row.try_get("id")?),
+                size_bytes: size.and_then(|n| u64::try_from(n).ok()),
+                safety_badge: Some(badge.into()),
+                note: Some(HomeNote::Downloaded {
+                    at: row.try_get("at")?,
+                }),
+                ..named_release(&name, mode)
             })
         })
-        .collect())
+        .collect()
 }
 
-async fn hero_items(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlockItem>, IpcError> {
-    // Spotlight: prefer continue, then recently downloaded.
-    let mut items = continue_items(db, mode, limit).await?;
-    if items.len() < limit as usize {
-        let extra = recently_downloaded(db, mode, limit).await?;
-        for item in extra {
-            if items.len() >= limit as usize {
-                break;
-            }
-            if items.iter().any(|i| i.title == item.title) {
-                continue;
-            }
-            items.push(item);
-        }
+/// A card for a release: the title its name carries, and the rest of the name read.
+fn named_release(name: &str, mode: Mode) -> HomeBlockItem {
+    let parsed = crate::parse::parse(name, mode);
+    let title = Some(parsed.title.trim())
+        .filter(|title| !title.is_empty())
+        .unwrap_or(name)
+        .to_string();
+    HomeBlockItem {
+        title,
+        parsed: Some(parsed),
+        ..HomeBlockItem::default()
     }
-    Ok(items)
 }
 
-async fn followed_new(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlockItem>, IpcError> {
+/// Followed series that had a release in the last `days`, newest first; with `soon`, then the ones with a known next date.
+async fn followed(
+    db: &Db,
+    mode: Mode,
+    days: i64,
+    soon: bool,
+) -> Result<Vec<HomeBlockItem>, IpcError> {
     let mut conn = db.reader.acquire().await?;
-    // Followed series with a recent unit air date (last 14 days) or next airing soon.
     let now = now_ms();
-    let since = now - 14 * 24 * 60 * 60 * 1000;
+    // The lone MAX again: `unit` is the newest one.
     let rows = sqlx::query(concat!(
         "SELECT ",
         card_columns!(),
         ", \
-                s.next_airing_unit AS next_unit \
+                u.number AS unit, MAX(u.aired_at) AS released_at, \
+                CASE WHEN s.next_airing_at > ?1 THEN s.next_airing_at END AS next_at, s.next_airing_unit AS next_unit \
          FROM follow_rules fr \
          JOIN series s ON s.id = fr.series_id \
-         WHERE s.mode = ? AND fr.enabled = 1 AND fr.deleted_at IS NULL \
-           AND (s.next_airing_at IS NOT NULL OR EXISTS ( \
-                 SELECT 1 FROM units u WHERE u.series_id = s.id AND u.aired_at >= ? \
-               )) \
-         ORDER BY COALESCE(s.next_airing_at, 0) DESC \
-         LIMIT ?",
+         LEFT JOIN units u ON u.series_id = s.id AND u.kind = ?2 AND u.aired_at BETWEEN ?3 AND ?1 \
+         WHERE s.mode = ?4 AND fr.enabled = 1 AND fr.deleted_at IS NULL \
+         GROUP BY s.id \
+         HAVING released_at IS NOT NULL OR (?5 AND next_at IS NOT NULL) \
+         ORDER BY released_at IS NULL, released_at DESC, next_at ASC, title ASC",
     ))
+    .bind(now)
+    .bind(unit_kind(mode))
+    .bind(now - days * DAY_MS)
     .bind(mode.as_str())
-    .bind(since)
-    .bind(limit as i64)
+    .bind(soon)
     .fetch_all(&mut *conn)
     .await?;
 
-    Ok(rows
-        .iter()
-        .filter_map(|row| series_item(row, next_unit(row), None))
-        .collect())
+    rows.iter()
+        .map(|row| {
+            // Read as `Option`s: a plain f64 turns an empty column into 0.
+            let released: Option<i64> = row.try_get("released_at")?;
+            let unit: Option<f64> = row.try_get("unit")?;
+            let note = match released.zip(unit) {
+                Some((at, unit)) => Some(HomeNote::Released { unit, at }),
+                None => airs(row, "next_at")?,
+            };
+            Ok(HomeBlockItem {
+                note,
+                ..series_item(row)?
+            })
+        })
+        .collect()
+}
+
+/// When the next unit is out, from a column with the time and `next_unit`.
+fn airs(row: &SqliteRow, at: &str) -> Result<Option<HomeNote>, sqlx::Error> {
+    let unit: Option<f64> = row.try_get("next_unit")?;
+    let at: Option<i64> = row.try_get(at)?;
+    Ok(at.map(|at| HomeNote::Airs { unit, at }))
 }
 
 /// Start of `now`'s calendar day and of the next one, in ms. The zone of `now` decides the day.
@@ -221,91 +220,227 @@ fn day_bounds<Tz: chrono::TimeZone>(now: &chrono::DateTime<Tz>) -> (i64, i64) {
     (start_of(today), start_of(today.succ_opt().unwrap_or(today)))
 }
 
-async fn airing_today(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlockItem>, IpcError> {
+async fn airing_today(db: &Db, mode: Mode) -> Result<Vec<HomeBlockItem>, IpcError> {
     let mut conn = db.reader.acquire().await?;
     let (start, end) = day_bounds(&chrono::Local::now());
     let rows = sqlx::query(
         concat!(
             "SELECT ", card_columns!(), ", \
-                s.next_airing_unit AS next_unit \
+                s.next_airing_at AS next_at, s.next_airing_unit AS next_unit \
          FROM series s \
          WHERE s.mode = ? AND s.next_airing_at IS NOT NULL \
            AND s.next_airing_at >= ? AND s.next_airing_at < ? \
            AND (EXISTS (SELECT 1 FROM library_items li WHERE li.series_id = s.id AND li.deleted_at IS NULL) \
                 OR EXISTS (SELECT 1 FROM follow_rules fr WHERE fr.series_id = s.id AND fr.enabled = 1 AND fr.deleted_at IS NULL)) \
-         ORDER BY s.next_airing_at ASC \
-         LIMIT ?",
+         ORDER BY s.next_airing_at ASC",
         ),
     )
     .bind(mode.as_str())
     .bind(start)
     .bind(end)
-    .bind(limit as i64)
     .fetch_all(&mut *conn)
     .await?;
 
-    Ok(rows
-        .iter()
-        .filter_map(|row| series_item(row, next_unit(row), None))
-        .collect())
+    rows.iter()
+        .map(|row| {
+            Ok(HomeBlockItem {
+                note: airs(row, "next_at")?,
+                ..series_item(row)?
+            })
+        })
+        .collect()
 }
 
-/// Resolve items for one block, honouring cache unless `refresh`.
+/// Spotlight: what you are in the middle of, then what came out, what you added, and what finished downloading.
+async fn hero_items(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlockItem>, IpcError> {
+    let mut items = continue_items(db, mode).await?;
+    if items.len() < limit as usize {
+        items.extend(followed(db, mode, 14, false).await?);
+        let added = HomeBlockConfig::for_type(HomeBlockType::RecentlyAdded);
+        let rows = shelf::load(db, mode).await?;
+        items.extend(
+            shelf::section(&rows, HomeBlockType::RecentlyAdded, &added, mode)
+                .unwrap_or_default()
+                .items,
+        );
+        items.extend(recently_downloaded(db, mode, limit).await?);
+    }
+    let mut seen = std::collections::HashSet::new();
+    items.retain(|item| seen.insert(item.title.to_lowercase()));
+    Ok(items)
+}
+
+/// A section read from this computer's own data. `rows` is the library, when the caller has it already.
+async fn local_section(
+    db: &Db,
+    mode: Mode,
+    kind: HomeBlockType,
+    config: &HomeBlockConfig,
+    rows: Option<&[shelf::ShelfRow]>,
+) -> Result<Section, IpcError> {
+    let limit = config.limit;
+    let items = match kind {
+        HomeBlockType::Hero => hero_items(db, mode, limit).await?,
+        HomeBlockType::Continue => continue_items(db, mode).await?,
+        HomeBlockType::FollowedNew => followed(db, mode, 14, true).await?,
+        HomeBlockType::FollowedWeek => followed(db, mode, 7, false).await?,
+        HomeBlockType::AiringToday => airing_today(db, mode).await?,
+        HomeBlockType::RecentlyDownloaded => recently_downloaded(db, mode, limit).await?,
+        _ => {
+            let loaded;
+            let rows = match rows {
+                Some(rows) => rows,
+                None => {
+                    loaded = shelf::load(db, mode).await?;
+                    &loaded
+                }
+            };
+            return Ok(shelf::section(rows, kind, config, mode).unwrap_or_default());
+        }
+    };
+    Ok(Section::cut(items, limit))
+}
+
+fn release_item(hit: SearchHit, mode: Mode) -> HomeBlockItem {
+    HomeBlockItem {
+        size_bytes: hit.size_bytes,
+        safety_badge: Some("unchecked".into()),
+        ..named_release(&hit.title, mode)
+    }
+    .with_release(hit)
+}
+
+impl HomeBlockItem {
+    fn with_release(mut self, hit: SearchHit) -> Self {
+        self.release = Some(hit);
+        self
+    }
+}
+
+/// The newest releases of the source a section names. The last answer stands in when the source does not give a new one.
+async fn source_latest(
+    db: &Db,
+    mode: Mode,
+    block_id: &str,
+    config: &HomeBlockConfig,
+    refresh: bool,
+    sources: &HomeSources<'_>,
+) -> Result<HomeBlockPayload, IpcError> {
+    let now = now_ms();
+    let reason = |reason: &str| HomeBlockPayload {
+        empty_reason: Some(reason.into()),
+        ..payload(block_id, Section::default(), now)
+    };
+    let Some(source_id) = config.source_id.as_deref().filter(|id| !id.is_empty()) else {
+        return Ok(reason("no_source"));
+    };
+    let Some(asked) = sources
+        .engine
+        .searchable_one(db, mode, source_id, sources.hide18)
+        .await?
+    else {
+        // Removed, resting, 18+ while that is hidden, or not for this mode.
+        return Ok(reason("source_off"));
+    };
+
+    let cached = persist::cache_get(db, block_id).await?;
+    if !refresh
+        && let Some((fetched_at, expires_at, section)) = &cached
+        && now <= *expires_at
+    {
+        return Ok(payload(block_id, section.clone(), *fetched_at));
+    }
+
+    let name = asked.name().to_string();
+    let filters: SearchFilters = config.filters.clone().unwrap_or_default();
+    let query = config.query.as_deref().unwrap_or("").trim();
+    match sources
+        .engine
+        .latest_of(db, mode, asked, query, &filters)
+        .await
+    {
+        Ok(hits) => {
+            let items = hits
+                .into_iter()
+                .map(|hit| release_item(hit, mode))
+                .collect();
+            let section = Section {
+                about: Some(name),
+                ..Section::cut(items, config.limit)
+            };
+            persist::cache_put(db, block_id, now, now + SOURCE_TTL_MS, &section).await?;
+            Ok(payload(block_id, section, now))
+        }
+        Err(error) => {
+            let (fetched_at, section) =
+                cached.map_or((now, Section::default()), |(at, _, section)| (at, section));
+            Ok(HomeBlockPayload {
+                stale: !section.items.is_empty(),
+                about: Some(name),
+                error: Some(error.message),
+                empty_reason: section.items.is_empty().then(|| "error".into()),
+                ..payload(block_id, section, fetched_at)
+            })
+        }
+    }
+}
+
+fn payload(block_id: &str, section: Section, fetched_at: i64) -> HomeBlockPayload {
+    HomeBlockPayload {
+        block_id: block_id.to_string(),
+        stale: false,
+        fetched_at,
+        empty_reason: section.items.is_empty().then(|| "no_items".into()),
+        items: section.items,
+        total: section.total,
+        about: section.about,
+        error: None,
+    }
+}
+
+/// The cards of one block. `refresh` asks a source again before its answer is old.
 pub async fn block_data(
     db: &Db,
     mode: Mode,
     block_id: &str,
     refresh: bool,
+    sources: &HomeSources<'_>,
 ) -> Result<HomeBlockPayload, IpcError> {
     let block = persist::get_block(db, mode, block_id).await?;
-    let now = now_ms();
-
+    let mut config = block.config;
+    config.limit = config.limit.clamp(1, 24);
     if block.type_.is_tracker() {
-        return Ok(empty_payload(block_id, "no_tracker", now));
+        return Ok(HomeBlockPayload {
+            empty_reason: Some("no_tracker".into()),
+            ..payload(block_id, Section::default(), now_ms())
+        });
     }
-
-    if !refresh
-        && let Some((fetched_at, expires_at, cached)) = persist::cache_get(db, block_id).await?
-        && now <= expires_at
-    {
-        return Ok(from_cache(block_id, fetched_at, expires_at, cached, now));
+    if block.type_ == HomeBlockType::SourceLatest {
+        return source_latest(db, mode, block_id, &config, refresh, sources).await;
     }
+    let section = local_section(db, mode, block.type_, &config, None).await?;
+    Ok(payload(block_id, section, now_ms()))
+}
 
-    let limit = block.config.limit.clamp(1, 24);
-    let items = match block.type_ {
-        HomeBlockType::Hero => hero_items(db, mode, limit).await?,
-        HomeBlockType::Continue => continue_items(db, mode, limit).await?,
-        HomeBlockType::FollowedNew => followed_new(db, mode, limit).await?,
-        HomeBlockType::RecentlyDownloaded => recently_downloaded(db, mode, limit).await?,
-        HomeBlockType::AiringToday => airing_today(db, mode, limit).await?,
-        // Full source fan-out is Search; Home MVP shows an empty "no items" until a dedicated latest probe lands.
-        HomeBlockType::SourceLatest => Vec::new(),
-        // Answered above, before the cache.
-        HomeBlockType::TrackerTrending
-        | HomeBlockType::TrackerSeasonal
-        | HomeBlockType::TrackerList => Vec::new(),
-    };
-    let no_source = block.type_ == HomeBlockType::SourceLatest
-        && block.config.source_id.as_deref().unwrap_or("").is_empty();
-    let empty_reason = items
-        .is_empty()
-        .then(|| if no_source { "no_source" } else { "no_items" }.to_string());
-
-    let cached = CachedPayload {
-        items: items.clone(),
-        empty_reason: empty_reason.clone(),
-        error: None,
-    };
-    let expires_at = now + ttl_ms(block.type_);
-    let _ = persist::cache_put(db, block_id, now, expires_at, &cached).await;
-
-    Ok(HomeBlockPayload {
-        block_id: block_id.to_string(),
-        stale: false,
-        fetched_at: now,
-        items,
-        empty_reason,
-        error: None,
+/// What the section builder shows beside the layout. It reads the library once and asks no source.
+pub async fn builder(db: &Db, mode: Mode) -> Result<HomeBuilder, IpcError> {
+    let rows = shelf::load(db, mode).await?;
+    let mut previews = Vec::new();
+    for type_ in HomeBlockType::ALL {
+        if type_.is_tracker() || type_ == HomeBlockType::SourceLatest {
+            continue;
+        }
+        let config = HomeBlockConfig {
+            limit: PREVIEW_ITEMS,
+            ..HomeBlockConfig::for_type(type_)
+        };
+        let section = local_section(db, mode, type_, &config, Some(&rows)).await?;
+        previews.push(HomePreview { type_, section });
+    }
+    Ok(HomeBuilder {
+        previews,
+        genres: shelf::genres(&rows),
+        seeds: shelf::seeds(&rows),
     })
 }
 
@@ -351,7 +486,7 @@ mod tests {
         })
         .await
         .unwrap();
-        let items = airing_today(&db, Mode::Anime, 8).await.unwrap();
+        let items = airing_today(&db, Mode::Anime).await.unwrap();
         assert_eq!(
             items
                 .iter()
@@ -361,18 +496,97 @@ mod tests {
         );
     }
 
-    /// SQLite reads an empty number as 0, so a series with no known next episode must not say `#0`.
+    /// New releases come first, then what is out next. SQLite reads an empty number as 0, so a series with no known next
+    /// episode must not say it is episode 0.
     #[tokio::test]
-    async fn no_known_next_episode_shows_no_number() {
+    async fn following_shows_what_came_out_then_what_is_next() {
         let dir = tempfile::tempdir().unwrap();
         let db = crate::db::open(&dir.path().join("enten.db")).await.unwrap();
+        let now = now_ms();
+        db.write(crate::db::Priority::User, move |conn| {
+            Box::pin(async move {
+                sqlx::query(
+                    "INSERT INTO series (id, mode, title_romaji, next_airing_at, next_airing_unit, created_at, updated_at) VALUES \
+                     (1, 'anime', 'Later', ?1 + 20000000, 12.5, 0, 0), (2, 'anime', 'Sooner', ?1 + 10000000, NULL, 0, 0), \
+                     (3, 'anime', 'Out', ?1 + 5000000, 9, 0, 0), (4, 'anime', 'Out ten days ago', NULL, NULL, 0, 0), \
+                     (5, 'anime', 'Old news', ?1 - 5000, 3, 0, 0)",
+                )
+                .bind(now)
+                .execute(&mut *conn)
+                .await?;
+                sqlx::query(
+                    "INSERT INTO follow_rules (series_id, search_terms, created_at, updated_at) \
+                     VALUES (1, '[]', 0, 0), (2, '[]', 0, 0), (3, '[]', 0, 0), (4, '[]', 0, 0), (5, '[]', 0, 0)",
+                )
+                .execute(&mut *conn)
+                .await?;
+                sqlx::query(
+                    "INSERT INTO units (series_id, kind, number, aired_at) VALUES \
+                     (3, 'episode', 7, ?1 - 600000000), (3, 'episode', 8, ?1 - 1000), (3, 'episode', 9, ?1 + 5000000), \
+                     (4, 'episode', 2, ?1 - 864000000)",
+                )
+                .bind(now)
+                .execute(&mut *conn)
+                .await?;
+                Ok(())
+            })
+        })
+        .await
+        .unwrap();
+        let notes = |items: Vec<HomeBlockItem>| -> Vec<(String, Option<HomeNote>)> {
+            items
+                .into_iter()
+                .map(|item| (item.title, item.note))
+                .collect()
+        };
+        let released = |unit, ago| {
+            Some(HomeNote::Released {
+                unit,
+                at: now - ago,
+            })
+        };
+        let airs = |unit, ahead| {
+            Some(HomeNote::Airs {
+                unit,
+                at: now + ahead,
+            })
+        };
+        assert_eq!(
+            notes(followed(&db, Mode::Anime, 14, true).await.unwrap()),
+            [
+                ("Out".to_string(), released(8.0, 1000)),
+                ("Out ten days ago".to_string(), released(2.0, 864_000_000)),
+                ("Sooner".to_string(), airs(None, 10_000_000)),
+                ("Later".to_string(), airs(Some(12.5), 20_000_000)),
+            ]
+        );
+        let week = notes(followed(&db, Mode::Anime, 7, false).await.unwrap());
+        assert_eq!(week, [("Out".to_string(), released(8.0, 1000))]);
+    }
+
+    /// The builder answers for every section it can fill by itself, also with an empty library.
+    #[tokio::test]
+    async fn the_builder_previews_every_local_section() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::db::open(&dir.path().join("enten.db")).await.unwrap();
+        let empty = builder(&db, Mode::Anime).await.unwrap();
+        assert_eq!(empty.previews.len(), HomeBlockType::ALL.len() - 4);
+        assert!(
+            empty
+                .previews
+                .iter()
+                .all(|one| one.section.items.is_empty())
+        );
+        assert!(empty.genres.is_empty() && empty.seeds.is_empty());
+
         db.write(crate::db::Priority::User, move |conn| {
             Box::pin(async move {
                 for sql in [
-                    "INSERT INTO series (id, mode, title_romaji, next_airing_at, next_airing_unit, created_at, updated_at) \
-                     VALUES (1, 'anime', 'Known', 20, 12.5, 0, 0), (2, 'anime', 'Not known', 10, NULL, 0, 0)",
-                    "INSERT INTO follow_rules (series_id, search_terms, created_at, updated_at) \
-                     VALUES (1, '[]', 0, 0), (2, '[]', 0, 0)",
+                    "INSERT INTO torrents (id, infohash, name, save_path, state, mode, size_bytes, added_at, completed_at) VALUES \
+                     (7, 'aa', '[SubsPlease] Sousou no Frieren - 05 (1080p) [ABCD1234].mkv', 'x', 'completed', 'anime', 10, 1, 2), \
+                     (8, 'bb', 'Still going', 'y', 'downloading', 'anime', 10, 1, NULL)",
+                    "INSERT INTO torrent_files (torrent_id, index_in_torrent, relative_path, size_bytes, selected, safety_decision) \
+                     VALUES (7, 0, 'a.mkv', 9, 1, 'allow'), (7, 1, 'b.exe', 1, 0, 'deselect')",
                 ] {
                     sqlx::query(sql).execute(&mut *conn).await?;
                 }
@@ -381,9 +595,54 @@ mod tests {
         })
         .await
         .unwrap();
-        let items = followed_new(&db, Mode::Anime, 8).await.unwrap();
-        let subtitles: Vec<_> = items.iter().map(|item| item.subtitle.as_deref()).collect();
-        assert_eq!(subtitles, [Some("#12.5"), None]);
+        let filled = builder(&db, Mode::Anime).await.unwrap();
+        for type_ in [HomeBlockType::RecentlyDownloaded, HomeBlockType::Hero] {
+            let found = filled
+                .previews
+                .iter()
+                .find(|one| one.type_ == type_)
+                .unwrap();
+            assert_eq!(found.section.total, 1);
+            let item = &found.section.items[0];
+            assert_eq!(item.title, "Sousou no Frieren");
+            assert_eq!(item.torrent_id, Some(7));
+            assert_eq!(item.safety_badge.as_deref(), Some("skipped"));
+        }
+    }
+
+    /// Moving or renaming a section keeps what its source answered; asking something else does not.
+    #[tokio::test]
+    async fn a_source_answer_survives_a_move_but_not_another_question() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::db::open(&dir.path().join("enten.db")).await.unwrap();
+        let mut blocks = persist::list_blocks(&db, Mode::Anime).await.unwrap();
+        let mut latest = blocks[1].clone();
+        latest.id = "latest".into();
+        latest.type_ = HomeBlockType::SourceLatest;
+        latest.config = HomeBlockConfig::for_type(HomeBlockType::SourceLatest);
+        latest.config.source_id = Some("one".into());
+        blocks.push(latest);
+        let mut blocks = persist::save_layout(&db, Mode::Anime, blocks)
+            .await
+            .unwrap();
+        let answer = Section::cut(vec![named_release("Frieren - 01", Mode::Anime)], 6);
+        persist::cache_put(&db, "latest", 1, 2, &answer)
+            .await
+            .unwrap();
+
+        blocks.rotate_right(1);
+        blocks[0].config.title = Some("Fresh".into());
+        let mut blocks = persist::save_layout(&db, Mode::Anime, blocks)
+            .await
+            .unwrap();
+        assert_eq!(blocks[0].id, "latest");
+        assert!(persist::cache_get(&db, "latest").await.unwrap().is_some());
+
+        blocks[0].config.source_id = Some("two".into());
+        persist::save_layout(&db, Mode::Anime, blocks)
+            .await
+            .unwrap();
+        assert!(persist::cache_get(&db, "latest").await.unwrap().is_none());
     }
 
     /// A saved layout comes back as it was, and every empty block says why it is empty.
@@ -410,13 +669,20 @@ mod tests {
         let json = |blocks: &[HomeBlock]| serde_json::to_string(blocks).unwrap();
         assert_eq!(json(&listed), json(&saved));
 
+        let engine = crate::sources::SourceEngine::new().unwrap();
+        let sources = HomeSources {
+            engine: &engine,
+            hide18: true,
+        };
         let mut reasons = Vec::new();
         for block in &listed {
-            let data = block_data(&db, Mode::Anime, &block.id, true).await.unwrap();
+            let data = block_data(&db, Mode::Anime, &block.id, true, &sources)
+                .await
+                .unwrap();
             reasons.push(data.empty_reason.unwrap());
         }
         assert_eq!(reasons[..5], ["no_items"; 5]);
-        assert_eq!(reasons[5..], ["no_source", "no_items", "no_tracker"]);
+        assert_eq!(reasons[5..], ["no_source", "source_off", "no_tracker"]);
 
         let reset = persist::reset_layout(&db, Mode::Anime).await.unwrap();
         let listed = persist::list_blocks(&db, Mode::Anime).await.unwrap();
@@ -447,7 +713,7 @@ mod tests {
         })
         .await
         .unwrap();
-        let items = continue_items(&db, Mode::Anime, 3).await.unwrap();
+        let items = continue_items(&db, Mode::Anime).await.unwrap();
         let unit = |number| {
             Some(HomeUnit {
                 kind: "episode".into(),
@@ -457,7 +723,7 @@ mod tests {
         assert_eq!(items.len(), 2);
         assert_eq!(items[0].title, "Newer");
         assert_eq!(items[0].unit, unit(7.0));
-        assert_eq!(items[0].subtitle.as_deref(), Some("40%"));
+        assert_eq!(items[0].progress, Some(0.4));
         assert_eq!(items[1].unit, unit(3.0));
     }
 }

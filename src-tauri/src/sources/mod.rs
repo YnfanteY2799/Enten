@@ -70,13 +70,20 @@ pub struct SourceEngine {
 }
 
 /// A source to search, read once for the whole search.
-struct Searchable {
+/// A source that may be asked now, with its sheet.
+pub(crate) struct Searchable {
     source: Source,
     manifest: Manifest,
     prefs: SourcePrefs,
 }
 
 /// What a source without its own rate or language follows (`sources.rate`, `sources.lang`).
+impl Searchable {
+    pub(crate) fn name(&self) -> &str {
+        &self.source.name
+    }
+}
+
 #[derive(Debug, Clone)]
 struct SourceDefaults {
     rate: u32,
@@ -799,6 +806,53 @@ impl SourceEngine {
         }
         self.searches.lock().remove(&handle);
         Ok(last)
+    }
+
+    /// The source with this id when it may be asked in `mode`: installed, on, and not hidden as 18+.
+    pub(crate) async fn searchable_one(
+        &self,
+        db: &Db,
+        mode: Mode,
+        id: &str,
+        hide18: bool,
+    ) -> Result<Option<Searchable>, IpcError> {
+        let all = searchable(db, mode, hide18, SearchUse::Search).await?;
+        Ok(all.into_iter().find(|asked| asked.source.id == id))
+    }
+
+    /// What one source lists for `query` (its newest page when empty), through its own sheet, newest first. The answer
+    /// counts in its health like any other. For Home's *Latest from a source* (F32).
+    pub(crate) async fn latest_of(
+        &self,
+        db: &Db,
+        mode: Mode,
+        asked: Searchable,
+        query: &str,
+        filters: &SearchFilters,
+    ) -> Result<Vec<SearchHit>, IpcError> {
+        // Held until the answer is in: dropping it cancels the ask.
+        let (_alive, cancel) = live_watch::channel(true);
+        let (tx, mut rx) = mpsc::unbounded_channel::<SourceResult>();
+        SourceAsk {
+            db: db.clone(),
+            http: self.http.clone(),
+            mode,
+            query: query.to_owned(),
+            filters: filters.clone(),
+            cap: None,
+            defaults: self.defaults.lock().clone(),
+        }
+        .spawn(0, asked, tx, cancel);
+        let (rules, raw) = match rx.recv().await {
+            Some((_, answer)) => answer?,
+            None => return Err(IpcError::new("source", "the source gave no answer")),
+        };
+        let mut by_hash = HashMap::new();
+        let mut no_hash = Vec::new();
+        aggregate::fold_into(&mut by_hash, &mut no_hash, raw, filters, mode, &rules);
+        let mut hits = hits_so_far(&by_hash, &no_hash, &self.hints);
+        hits.sort_by_key(|hit| std::cmp::Reverse(hit.published_unix));
+        Ok(hits)
     }
 
     #[allow(clippy::too_many_arguments)]

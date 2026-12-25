@@ -216,6 +216,7 @@ New `IpcError` variants: `Locked`, `WrongSecret { triesLeft: number }`, `Wait { 
 | `home_save_layout` | `{ mode: Mode; blocks: HomeBlock[] }` | `HomeBlock[]` | 07 |
 | `home_reset_layout` | `{ mode: Mode }` | `HomeBlock[]` | 07 |
 | `home_block_data` | `{ mode: Mode; blockId: string; refresh?: boolean }` | `HomeBlockPayload` | 07 / 11 |
+| `home_builder` | `{ mode: Mode }` | `HomeBuilder` (what the section builder offers: a few items per local section, genres, seeds; never asks a source) | 07 (F68) |
 
 ### Library, series, progress
 
@@ -387,6 +388,17 @@ interface HomeBlock {
     | "source_latest"
     | "recently_downloaded"
     | "airing_today"
+    | "plan_list"
+    | "recently_added"
+    | "almost_done"
+    | "by_genre"
+    | "because_you"
+    | "custom_filter"
+    | "tonight_30"
+    | "followed_week"
+    | "finale_soon"
+    | "ready_offline"
+    | "unread_volumes"
     | "tracker_trending"
     | "tracker_seasonal"
     | "tracker_list";
@@ -399,6 +411,16 @@ interface HomeBlock {
     filters?: SearchFilters;
     listKind?: "planning" | "current";
     provider?: "anilist" | "mal" | "kitsu";
+    hidden?: boolean;
+    genre?: string;        // by_genre; unset = the library's most common
+    seedSeriesId?: number; // because_you; unset = the best liked
+    filter?: {             // custom_filter
+      status?: "any" | "active" | "planned" | "completed";
+      genre?: string;
+      minYear?: number;
+      sort?: "recent" | "title" | "year" | "progress";
+      unwatchedOnly?: boolean;
+    };
   };
 }
 
@@ -406,18 +428,39 @@ interface HomeBlockPayload {
   blockId: string;
   stale: boolean;
   fetchedAt: number;
-  items: Array<{
-    seriesId?: number;
-    sourceId?: string;
-    title: string;
-    subtitle?: string;
-    poster?: string;
-    magnet?: string;
-    infohash?: string;
-    safetyBadge?: "clean" | "skipped" | "blocked" | "unchecked";
-  }>;
-  emptyReason?: "no_source" | "no_items" | "no_tracker" | "offline_empty" | "error";
-  error?: string;
+  items: HomeBlockItem[];
+  total: number;   // how many match, before the limit
+  about?: string;  // the genre, the seed's title or the source's name
+  emptyReason?: "no_source" | "source_off" | "no_items" | "no_tracker" | "error";
+  error?: string;  // also beside items: they are from before (`stale`)
+}
+
+interface HomeBlockItem {
+  title: string;
+  romaji?: string;
+  native?: string;
+  poster?: string;
+  banner?: string;
+  color?: string;
+  seriesId?: number;
+  progress?: number;       // 0 to 1
+  unit?: { kind: "episode" | "chapter" | "volume" | "special"; number: number };
+  note?: HomeNote;         // why it is here, as numbers; the UI words it
+  torrentId?: number;      // a finished download
+  sizeBytes?: number;
+  safetyBadge?: "clean" | "skipped" | "blocked" | "unchecked";
+  release?: SearchHit;     // a release a source lists
+  parsed?: ParsedRelease;  // for `release` and `torrentId`
+}
+
+// Tagged by `kind`: paused, tonight, left, finale, on_disk, unread, airs, released, added, downloaded, length, shares.
+// The fields of each are in `src/api/Home/index.ts`.
+type HomeNote = { kind: string };
+
+interface HomeBuilder {
+  previews: Array<{ type: HomeBlock["type"]; items: HomeBlockItem[]; total: number; about?: string }>;
+  genres: string[];
+  seeds: Array<{ seriesId: number; title: string }>;
 }
 
 Full `Settings` is `docs/reference/settings.schema.json`.

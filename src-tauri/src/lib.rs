@@ -147,6 +147,7 @@ pub fn run() {
             commands::home_save_layout,
             commands::home_reset_layout,
             commands::home_block_data,
+            commands::home_builder,
             commands::net_interfaces,
             commands::quarantine_folder,
             commands::net_guard_status,

@@ -14,7 +14,7 @@ use crate::engine::{
     qb_detect_backup, qb_resolve_backup, qb_scan_backup,
 };
 use crate::error::IpcError;
-use crate::home::{self, HomeBlock, HomeBlockPayload};
+use crate::home::{self, HomeBlock, HomeBlockPayload, HomeBuilder, HomeSources};
 use crate::lock::LockService;
 use crate::parse::{self, ParsedRelease};
 use crate::platform::{self, PlatformInfo};
@@ -1555,13 +1555,30 @@ pub async fn home_reset_layout(
 #[tauri::command]
 pub async fn home_block_data(
     db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    store: State<'_, SettingsStore>,
     lock: State<'_, LockService>,
     mode: Mode,
     block_id: String,
     refresh: Option<bool>,
 ) -> Result<HomeBlockPayload, IpcError> {
     lock.require_unlocked()?;
-    home::block_data(&db, mode, block_id, refresh.unwrap_or(false)).await
+    let sources = HomeSources {
+        engine: &engine,
+        hide18: store.get().await?.hide18(),
+    };
+    home::block_data(&db, mode, block_id, refresh.unwrap_or(false), sources).await
+}
+
+/// The section builder (F68): a preview of every local section, and the genres and series to pick from.
+#[tauri::command]
+pub async fn home_builder(
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<HomeBuilder, IpcError> {
+    lock.require_unlocked()?;
+    home::builder(&db, mode).await
 }
 
 #[derive(serde::Serialize)]

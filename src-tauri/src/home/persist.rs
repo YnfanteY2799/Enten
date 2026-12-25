@@ -1,6 +1,6 @@
 use sqlx::{Row, SqliteConnection};
 
-use super::types::{CachedPayload, HomeBlock, HomeBlockConfig, HomeBlockType, HomeLayout};
+use super::types::{HomeBlock, HomeBlockConfig, HomeBlockType, HomeLayout, Section};
 use crate::db::{self, Db, Priority};
 use crate::error::IpcError;
 use crate::settings::Mode;
@@ -52,12 +52,13 @@ fn default_blocks(mode: Mode) -> Vec<HomeBlock> {
         .collect()
 }
 
-async fn insert_blocks(conn: &mut SqliteConnection, blocks: &[HomeBlock]) -> sqlx::Result<()> {
+async fn put_blocks(conn: &mut SqliteConnection, blocks: &[HomeBlock]) -> sqlx::Result<()> {
     for b in blocks {
         let config =
             serde_json::to_string(&b.config).map_err(|e| sqlx::Error::Protocol(e.to_string()))?;
         sqlx::query(
-            "INSERT INTO home_blocks (id, mode, position, type, config) VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO home_blocks (id, mode, position, type, config) VALUES (?, ?, ?, ?, ?) \
+             ON CONFLICT (id) DO UPDATE SET position = excluded.position, type = excluded.type, config = excluded.config",
         )
         .bind(&b.id)
         .bind(b.mode.as_str())
@@ -82,7 +83,7 @@ pub async fn list_blocks(db: &Db, mode: Mode) -> Result<Vec<HomeBlock>, IpcError
     let seeded = default_blocks(mode);
     db.write(Priority::User, {
         let seeded = seeded.clone();
-        move |conn| Box::pin(async move { insert_blocks(conn, &seeded).await })
+        move |conn| Box::pin(async move { put_blocks(conn, &seeded).await })
     })
     .await?;
     Ok(seeded)
@@ -139,19 +140,51 @@ pub async fn save_layout(
         normalized.push(b);
     }
 
+    // Rows are updated in place: deleting them would take every source's last answer along (`home_cache` cascades).
+    let before = {
+        let mut conn = db.reader.acquire().await?;
+        list_on_conn(&mut conn, mode).await?
+    };
+    let gone: Vec<String> = before
+        .iter()
+        .filter(|old| !normalized.iter().any(|b| b.id == old.id))
+        .map(|old| old.id.clone())
+        .collect();
+    let asks_anew: Vec<String> = before
+        .iter()
+        .filter(|old| {
+            normalized.iter().any(|b| {
+                b.id == old.id && (b.type_ != old.type_ || !b.config.asks_same_as(&old.config))
+            })
+        })
+        .map(|old| old.id.clone())
+        .collect();
+
     db.write(Priority::User, {
         let mode_s = mode.as_str();
         let normalized = normalized.clone();
         move |conn| {
             Box::pin(async move {
-                db::shift_home_positions(conn, mode_s)
-                    .await
-                    .map_err(|e| sqlx::Error::Protocol(e.to_string()))?;
-                sqlx::query("DELETE FROM home_blocks WHERE mode = ?")
+                db::shift_home_positions(conn, mode_s).await?;
+                for id in &gone {
+                    sqlx::query("DELETE FROM home_blocks WHERE id = ?")
+                        .bind(id)
+                        .execute(&mut *conn)
+                        .await?;
+                }
+                for id in &asks_anew {
+                    sqlx::query("DELETE FROM home_cache WHERE block_id = ?")
+                        .bind(id)
+                        .execute(&mut *conn)
+                        .await?;
+                }
+                put_blocks(conn, &normalized).await?;
+                // A save that ran in between may have left a row this layout does not know.
+                sqlx::query("DELETE FROM home_blocks WHERE mode = ? AND position >= 1000000")
                     .bind(mode_s)
                     .execute(&mut *conn)
                     .await?;
-                insert_blocks(conn, &normalized).await
+                Ok(())
             })
         }
     })
@@ -170,7 +203,7 @@ pub async fn reset_layout(db: &Db, mode: Mode) -> Result<Vec<HomeBlock>, IpcErro
                     .bind(mode_s)
                     .execute(&mut *conn)
                     .await?;
-                insert_blocks(conn, &seeded).await
+                put_blocks(conn, &seeded).await
             })
         }
     })
@@ -178,10 +211,7 @@ pub async fn reset_layout(db: &Db, mode: Mode) -> Result<Vec<HomeBlock>, IpcErro
     Ok(seeded)
 }
 
-pub async fn cache_get(
-    db: &Db,
-    block_id: &str,
-) -> Result<Option<(i64, i64, CachedPayload)>, IpcError> {
+pub async fn cache_get(db: &Db, block_id: &str) -> Result<Option<(i64, i64, Section)>, IpcError> {
     let mut conn = db.reader.acquire().await?;
     let row =
         sqlx::query("SELECT fetched_at, expires_at, payload FROM home_cache WHERE block_id = ?")
@@ -194,7 +224,7 @@ pub async fn cache_get(
     let fetched_at: i64 = row.try_get("fetched_at")?;
     let expires_at: i64 = row.try_get("expires_at")?;
     let payload_s: String = row.try_get("payload")?;
-    let payload: CachedPayload = serde_json::from_str(&payload_s)
+    let payload: Section = serde_json::from_str(&payload_s)
         .map_err(|e| IpcError::new("db", format!("bad home cache: {e}")))?;
     Ok(Some((fetched_at, expires_at, payload)))
 }
@@ -204,7 +234,7 @@ pub async fn cache_put(
     block_id: &str,
     fetched_at: i64,
     expires_at: i64,
-    payload: &CachedPayload,
+    payload: &Section,
 ) -> Result<(), IpcError> {
     let payload_s =
         serde_json::to_string(payload).map_err(|e| IpcError::new("db", e.to_string()))?;
