@@ -1,8 +1,8 @@
 //! F96 peer blocklists: fetch/parse P2P (and gzip), cache, merge into librqbit IpRanges.
 
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::borrow::Cow;
+use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
-use std::str::FromStr;
 use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -58,7 +58,7 @@ impl BlocklistStore {
     }
 
     pub fn ensure_dir(&self) -> Result<(), IpcError> {
-        std::fs::create_dir_all(&self.root).map_err(|e| IpcError::new("disk_io", e.to_string()))
+        std::fs::create_dir_all(&self.root).map_err(disk_io)
     }
 
     pub fn cache_path(&self, id: &str) -> PathBuf {
@@ -71,7 +71,7 @@ impl BlocklistStore {
             .lists
             .iter()
             .filter(|l| l.enabled)
-            .filter_map(|l| self.read_range_count(&l.id).ok())
+            .map(|l| self.count_ranges(&l.id))
             .sum();
         BlocklistStats {
             ranges,
@@ -84,7 +84,6 @@ impl BlocklistStore {
             .lists
             .iter()
             .map(|entry| {
-                let ranges = self.read_range_count(&entry.id).unwrap_or(0);
                 let updated_at = self
                     .cache_path(&entry.id)
                     .metadata()
@@ -94,11 +93,11 @@ impl BlocklistStore {
                     .map_or(0, |d| d.as_millis() as i64);
                 Blocklist {
                     id: entry.id.clone(),
-                    name: entry.name.clone().unwrap_or_else(|| guess_name(&entry.src)),
+                    name: name_of(entry),
                     src: entry.src.clone(),
                     kind: entry.kind,
                     enabled: entry.enabled,
-                    ranges,
+                    ranges: self.count_ranges(&entry.id),
                     updated_at,
                 }
             })
@@ -136,11 +135,7 @@ impl BlocklistStore {
     ) -> Result<BlocklistEntry, IpcError> {
         self.ensure_dir()?;
         let id = Uuid::new_v4().to_string();
-        let bytes = load_bytes(&src, kind, proxy_url).await?;
-        let text = ranges_to_p2p(&parse_and_validate(&bytes)?);
-        tokio::fs::write(self.cache_path(&id), text)
-            .await
-            .map_err(|e| IpcError::new("disk_io", e.to_string()))?;
+        self.store_list(&id, &src, kind, proxy_url).await?;
         Ok(BlocklistEntry {
             id,
             name: Some(guess_name(&src)),
@@ -170,10 +165,10 @@ impl BlocklistStore {
             .iter()
             .filter(|l| id.is_none_or(|want| want == l.id))
         {
-            if let Err(e) = self.refresh_one(entry, proxy_url).await {
+            let stored = self.store_list(&entry.id, &entry.src, entry.kind, proxy_url);
+            if let Err(e) = stored.await {
                 tracing::warn!(id = %entry.id, error = %e.message, "blocklist refresh failed; keeping previous");
-                let name = entry.name.clone().unwrap_or_else(|| guess_name(&entry.src));
-                failed.push(format!("{name}: {}", e.message));
+                failed.push(format!("{}: {}", name_of(entry), e.message));
             }
         }
         if failed.is_empty() {
@@ -181,18 +176,6 @@ impl BlocklistStore {
         } else {
             Err(bad_list(failed.join("; ")))
         }
-    }
-
-    async fn refresh_one(
-        &self,
-        entry: &BlocklistEntry,
-        proxy_url: Option<&str>,
-    ) -> Result<(), IpcError> {
-        let bytes = load_bytes(&entry.src, entry.kind, proxy_url).await?;
-        let text = ranges_to_p2p(&parse_and_validate(&bytes)?);
-        tokio::fs::write(self.cache_path(&entry.id), text)
-            .await
-            .map_err(|e| IpcError::new("disk_io", e.to_string()))
     }
 
     /// Merges enabled cached lists into one file path for librqbit `IpRanges::load_from_file`.
@@ -225,18 +208,41 @@ impl BlocklistStore {
             .await
             .is_ok_and(|old| old == merged);
         if !unchanged {
-            tokio::fs::write(&out, merged)
-                .await
-                .map_err(|e| IpcError::new("disk_io", e.to_string()))?;
+            tokio::fs::write(&out, merged).await.map_err(disk_io)?;
         }
         Ok(Some(out))
     }
 
-    fn read_range_count(&self, id: &str) -> Result<u64, IpcError> {
-        let text = std::fs::read_to_string(self.cache_path(id))
-            .map_err(|e| IpcError::new("disk_io", e.to_string()))?;
-        Ok(text.lines().filter(|l| parse_p2p_line(l).is_some()).count() as u64)
+    /// How many ranges a cached list has, 0 when it is not there. Every range was checked when
+    /// the file was written, so its lines only need counting.
+    fn count_ranges(&self, id: &str) -> u64 {
+        std::fs::read(self.cache_path(id)).map_or(0, |bytes| {
+            bytes.iter().filter(|&&byte| byte == b'\n').count() as u64
+        })
     }
+
+    /// Fetches or reads a list, validates it and writes its cache file.
+    async fn store_list(
+        &self,
+        id: &str,
+        src: &str,
+        kind: BlocklistSourceKind,
+        proxy_url: Option<&str>,
+    ) -> Result<(), IpcError> {
+        let bytes = load_bytes(src, kind, proxy_url).await?;
+        let path = self.cache_path(id);
+        // A large list has hundreds of thousands of lines: too much work for an async thread.
+        tokio::task::spawn_blocking(move || {
+            let text = ranges_to_p2p(&parse_and_validate(&bytes)?);
+            std::fs::write(path, text).map_err(disk_io)
+        })
+        .await
+        .map_err(|e| IpcError::new("disk_io", e.to_string()))?
+    }
+}
+
+fn disk_io(e: std::io::Error) -> IpcError {
+    IpcError::new("disk_io", e.to_string())
 }
 
 fn bad_list(message: impl Into<String>) -> IpcError {
@@ -277,24 +283,20 @@ async fn load_bytes(
     }
 }
 
-#[derive(Debug, Clone)]
-enum IpRange {
-    V4(Ipv4Addr, Ipv4Addr),
-    V6(Ipv6Addr, Ipv6Addr),
-}
+/// First and last address, both of the same family.
+type IpRange = (IpAddr, IpAddr);
 
 /// Parses P2P text, gzip'd P2P, eMule text DAT, or PeerGuardian-style binary DAT.
 fn parse_and_validate(bytes: &[u8]) -> Result<Vec<IpRange>, IpcError> {
-    let raw = if bytes.len() >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b {
-        decompress_gzip(bytes)?
+    let raw = if bytes.starts_with(&[0x1f, 0x8b]) {
+        Cow::Owned(decompress_gzip(bytes)?)
     } else {
-        bytes.to_vec()
+        Cow::Borrowed(bytes)
     };
     if looks_binary(&raw) {
         return parse_dat_binary(&raw);
     }
-    let text = String::from_utf8(raw)
-        .map_err(|e| IpcError::new("bad_blocklist", format!("not UTF-8 text: {e}")))?;
+    let text = std::str::from_utf8(&raw).map_err(|e| bad_list(format!("not UTF-8 text: {e}")))?;
     let mut ranges = Vec::new();
     for (idx, line) in text.lines().enumerate() {
         let trimmed = line.trim();
@@ -304,15 +306,12 @@ fn parse_and_validate(bytes: &[u8]) -> Result<Vec<IpRange>, IpcError> {
         match parse_p2p_line(trimmed).or_else(|| parse_emule_dat_line(trimmed)) {
             Some(range) => ranges.push(range),
             None => {
-                return Err(IpcError::new(
-                    "bad_blocklist",
-                    format!("corrupt line {}: {trimmed}", idx + 1),
-                ));
+                return Err(bad_list(format!("corrupt line {}: {trimmed}", idx + 1)));
             }
         }
     }
     if ranges.is_empty() {
-        return Err(IpcError::new("bad_blocklist", "list has no IP ranges"));
+        return Err(bad_list("list has no IP ranges"));
     }
     Ok(ranges)
 }
@@ -331,80 +330,59 @@ fn parse_dat_binary(raw: &[u8]) -> Result<Vec<IpRange>, IpcError> {
         } else if raw.len().is_multiple_of(8) {
             raw
         } else {
-            return Err(IpcError::new(
-                "bad_blocklist",
-                "binary DAT length is not a multiple of 8",
-            ));
+            return Err(bad_list("binary DAT length is not a multiple of 8"));
         }
     } else {
-        return Err(IpcError::new("bad_blocklist", "binary DAT is too short"));
+        return Err(bad_list("binary DAT is too short"));
     };
     if body.is_empty() || body.len() % 8 != 0 {
-        return Err(IpcError::new(
-            "bad_blocklist",
-            "binary DAT has no complete IP ranges",
-        ));
+        return Err(bad_list("binary DAT has no complete IP ranges"));
     }
     let mut ranges = Vec::with_capacity(body.len() / 8);
     for chunk in body.as_chunks::<8>().0 {
         let start = Ipv4Addr::from(u32::from_be_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]));
         let end = Ipv4Addr::from(u32::from_be_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]));
         if start <= end {
-            ranges.push(IpRange::V4(start, end));
+            ranges.push((start.into(), end.into()));
         }
     }
     if ranges.is_empty() {
-        return Err(IpcError::new(
-            "bad_blocklist",
-            "binary DAT has no IP ranges",
-        ));
+        return Err(bad_list("binary DAT has no IP ranges"));
     }
     Ok(ranges)
 }
 
 /// eMule text DAT: `a.b.c.d - e.f.g.h , level , description`
 fn parse_emule_dat_line(line: &str) -> Option<IpRange> {
-    let (range_part, _) = line.split_once(',')?;
-    let (start, end) = range_part.split_once('-')?;
-    match (
-        IpAddr::from_str(start.trim()).ok()?,
-        IpAddr::from_str(end.trim()).ok()?,
-    ) {
-        (IpAddr::V4(a), IpAddr::V4(b)) if a <= b => Some(IpRange::V4(a, b)),
-        (IpAddr::V6(a), IpAddr::V6(b)) if a <= b => Some(IpRange::V6(a, b)),
-        _ => None,
-    }
+    parse_range(line.split_once(',')?.0)
 }
 
+/// P2P text: `name:a.b.c.d-e.f.g.h`. More than two colons mean the addresses are IPv6.
 fn parse_p2p_line(line: &str) -> Option<IpRange> {
-    let line = line.trim();
-    if line.starts_with('#') || line.is_empty() {
-        return None;
-    }
     let is_ipv6 = line.matches(':').count() > 2;
     let (_name, ips) = if is_ipv6 {
         line.split_once(':')?
     } else {
         line.rsplit_once(':')?
     };
-    let (start, end) = ips.split_once('-')?;
-    match (
-        IpAddr::from_str(start.trim()).ok()?,
-        IpAddr::from_str(end.trim()).ok()?,
-    ) {
-        (IpAddr::V4(a), IpAddr::V4(b)) if a <= b => Some(IpRange::V4(a, b)),
-        (IpAddr::V6(a), IpAddr::V6(b)) if a <= b => Some(IpRange::V6(a, b)),
-        _ => None,
-    }
+    parse_range(ips)
 }
 
+/// `first-last`, in order and of one family.
+fn parse_range(ips: &str) -> Option<IpRange> {
+    let (start, end) = ips.split_once('-')?;
+    let start: IpAddr = start.trim().parse().ok()?;
+    let end: IpAddr = end.trim().parse().ok()?;
+    (start.is_ipv4() == end.is_ipv4() && start <= end).then_some((start, end))
+}
+
+/// One range per line, which is what `count_ranges` counts.
 fn ranges_to_p2p(ranges: &[IpRange]) -> String {
-    let mut out = String::new();
-    for (i, range) in ranges.iter().enumerate() {
-        match range {
-            IpRange::V4(a, b) => out.push_str(&format!("r{i}:{a}-{b}\n")),
-            IpRange::V6(a, b) => out.push_str(&format!("r{i}:{a}-{b}\n")),
-        }
+    use std::fmt::Write;
+    let mut out = String::with_capacity(ranges.len() * 32);
+    for (i, (start, end)) in ranges.iter().enumerate() {
+        // Writing to a string cannot fail.
+        let _ = writeln!(out, "r{i}:{start}-{end}");
     }
     out
 }
@@ -420,6 +398,10 @@ fn decompress_gzip(bytes: &[u8]) -> Result<Vec<u8>, IpcError> {
         return Err(bad_list("the list is too large"));
     }
     Ok(out)
+}
+
+fn name_of(entry: &BlocklistEntry) -> String {
+    entry.name.clone().unwrap_or_else(|| guess_name(&entry.src))
 }
 
 fn guess_name(src: &str) -> String {
@@ -468,13 +450,32 @@ mod tests {
         bytes.extend_from_slice(&u32::from(Ipv4Addr::new(1, 2, 3, 255)).to_be_bytes());
         let ranges = parse_and_validate(&bytes).expect("binary dat");
         assert_eq!(ranges.len(), 1);
-        match &ranges[0] {
-            IpRange::V4(a, b) => {
-                assert_eq!(*a, Ipv4Addr::new(1, 2, 3, 0));
-                assert_eq!(*b, Ipv4Addr::new(1, 2, 3, 255));
-            }
-            IpRange::V6(..) => panic!("expected v4"),
-        }
+        assert_eq!(ranges[0].0, Ipv4Addr::new(1, 2, 3, 0));
+        assert_eq!(ranges[0].1, Ipv4Addr::new(1, 2, 3, 255));
+    }
+
+    #[test]
+    fn a_range_is_in_order_and_of_one_family() {
+        assert!(parse_p2p_line("Six:2001:db8::1-2001:db8::ff").is_some());
+        assert!(parse_p2p_line("Backwards:1.2.3.9-1.2.3.1").is_none());
+        assert!(parse_p2p_line("Mixed:1.2.3.4-::1").is_none());
+    }
+
+    #[tokio::test]
+    async fn a_stored_list_counts_its_ranges_and_not_its_comments() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("list.txt");
+        std::fs::write(
+            &src,
+            "# mine\n\nA:1.2.3.0-1.2.3.255\nB:2001:db8::1-2001:db8::2",
+        )
+        .unwrap();
+        let store = BlocklistStore::new(dir.path());
+        let src = src.to_string_lossy().into_owned();
+        let kind = BlocklistSourceKind::File;
+        let entry = store.fetch_new(src, kind, None).await.unwrap();
+        assert_eq!(store.count_ranges(&entry.id), 2);
+        assert_eq!(store.count_ranges("missing"), 0);
     }
 
     #[test]
