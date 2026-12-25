@@ -471,7 +471,7 @@
 	"sources.available.installed": "Instalada",
 	"sources.available.installError": "No se pudo instalar esa fuente.",
 	"sources.available.had": "tenías v{version}",
-	"sources.available.yours": "tienes v{version}",
+	"sources.available.yoursVersion": "tienes v{version}",
 	"sources.available.needsOk": "Necesita tu visto bueno:",
 	"sources.available.newHosts": "{count, plural, one {también puede llegar a {hosts}.} other {también puede llegar a {hosts}.}}",
 	"sources.available.newType": "ahora funciona como {type} (antes {was}).",

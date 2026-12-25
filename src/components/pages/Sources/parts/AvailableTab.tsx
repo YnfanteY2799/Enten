@@ -151,7 +151,7 @@ function PluginGroup({ title, plugins, busyId, action, held, onAction }: PluginG
 								<p className="mt-1 truncate text-[12.5px] text-muted-foreground">
 									{plugin.repoName} · v{plugin.version}
 									{plugin.installedVersion && plugin.installedVersion !== plugin.version
-										? ` · ${t(hasNewerVersion(plugin) ? "sources.available.had" : "sources.available.yours", { version: plugin.installedVersion })}`
+										? ` · ${t(hasNewerVersion(plugin) ? "sources.available.had" : "sources.available.yoursVersion", { version: plugin.installedVersion })}`
 										: ""}
 									{plugin.lang ? ` · ${plugin.lang}` : ""}
 								</p>
