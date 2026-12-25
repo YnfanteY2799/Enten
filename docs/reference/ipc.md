@@ -269,6 +269,7 @@ Listen with `listen(name, handler)` from `@tauri-apps/api/event`.
 | `enten:safety-status` | `SafetyReport` | after inspect, after scan, on policy skip |
 | `enten:search-results` | `{ handle: string; status: "partial" \| "done" \| "error"; items: SearchHit[]; errors?: IpcError[]; sources: SourceAnswer[] }` (`SourceAnswer = { id: string; state: "asking" \| "answered" \| "failed" \| "timeout" \| "waiting" \| "skipped"; ms: number \| null }`, one per source in the user's order; `ms` counts from the start of the search. The first event lists every source as `asking`, before any answers; in order, the line after its first source starts `waiting`, and the sources the line never reaches end `skipped`) | streaming |
 | `enten:source-health` | `{ sourceId: string; health: Health }` | after each probe |
+| `enten:sources-updated` | `{ updated: { id: string; name: string; mode: "anime" \| "manga" \| "both"; from: string \| null; to: string }[]; waiting: number }` | F85 · after the daily schedule updated sources by itself, only when it updated at least one; `waiting` counts updates it left for the user (a new host or another way of running) |
 | `enten:sync-auth` | `{ service: string; ok: boolean; username?: string; error?: IpcError }` | OAuth finished |
 | `enten:sync-event` | `{ service: string; phase: string; counts?: Record<string, number> }` | during sync |
 | `enten:notification` | `AppNotification` | when a notification is stored |
