@@ -32,6 +32,7 @@ const CalendarPage = lazy(() => import("./Calendar/index.tsx"));
 const SourcesPage = lazy(() => import("./Sources/index.tsx"));
 const LibraryPage = lazy(() => import("./Library/index.tsx"));
 const HistoryPage = lazy(() => import("./History/index.tsx"));
+const HomeSectionsPage = lazy(() => import("./Home/Sections.tsx"));
 const HomeRoute = lazy(() => import("./Home/HomeRoute.tsx"));
 const SplashPage = lazy(() => import("./Splash/index.tsx"));
 const SearchPage = lazy(() => import("./Search/index.tsx"));
@@ -101,6 +102,9 @@ export const TOTAL_APP_ROUTES: Array<RouteObject> = [
 		element: <MainAppProvider nav={APP_NAV} />,
 		children: [
 			{ path: "/", element: <HomeRoute /> },
+			{ path: "/Home", element: <HomeRoute /> },
+			{ path: "/Discover", element: <HomeRoute /> },
+			{ path: "/Home/Sections", element: <HomeSectionsPage /> },
 			{ path: "/Search", element: <SearchPage /> },
 			{ path: "/Sources", element: <SourcesPage /> },
 			{ path: "/Library", element: <LibraryPage /> },
