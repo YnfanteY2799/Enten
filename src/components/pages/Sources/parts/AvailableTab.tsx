@@ -34,10 +34,7 @@ export default function AvailableTab({ repoCount, onAddRepository, onInstalled }
 	const { mode } = useLayout();
 	const queryClient = useQueryClient();
 	const held = useHeldUpdates((state) => state.held);
-	const { data: plugins = [], isLoading } = useQuery({
-		...sourcesAvailableOptions(mode),
-		enabled: isTauriRuntime() && repoCount > 0,
-	});
+	const { data: plugins = [], isLoading } = useQuery({ ...sourcesAvailableOptions(mode), enabled: isTauriRuntime() && repoCount > 0 });
 
 	// Memoized Constants
 	const filtered = useMemo(() => {
