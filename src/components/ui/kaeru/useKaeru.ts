@@ -1,49 +1,90 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { FIRST_FRAME, hoppingFrame, playScene, pokedFrame, type KaeruScene } from "./scenes.ts";
+import { FPS, type SceneFrame } from "./acting.ts";
 import { useReducedMotion } from "motion/react";
 
-import type { KaeruEyes, KaeruLook, KaeruPose } from "./sprites.ts";
+import type { KaeruLook } from "./sprites.ts";
+import type { EntenPalette } from "@/utils/consts/palettes.ts";
 
-/** idle: content, blinks. empty: looks around for something. error: flat on the floor. */
-export type KaeruMood = "idle" | "empty" | "error";
 export type KaeruPhase = "rest" | "croak" | "leave" | "away" | "return";
 
 /** How long each phase lasts and what follows it. `rest` stays until a poke. */
 const NEXT: Record<Exclude<KaeruPhase, "rest">, { to: KaeruPhase; ms: number }> = {
-	croak: { to: "rest", ms: 420 },
+	croak: { to: "rest", ms: 700 },
 	leave: { to: "away", ms: 800 },
 	away: { to: "return", ms: 1400 },
 	return: { to: "rest", ms: 800 },
 };
 
-/** This many pokes inside the window and it hops off. */
+/** This many pokes inside the window and he hops off. */
 const PATIENCE = 4;
 const PATIENCE_MS = 1800;
 
-const BLINK_MS = 130;
-/** Chance that a move is a glance and not a blink. */
-const GLANCE: Record<KaeruMood, number> = { idle: 0.25, empty: 0.65, error: 0 };
+/** He notices a cursor this near (px), and forgets one that has been still this long. */
+const NOTICE = 320;
+const FORGET_MS = 2500;
 
-type Kaeru = { phase: KaeruPhase; pose: KaeruPose; eyes: KaeruEyes; look: KaeruLook; croaks: number; poke: () => void };
+type Kaeru = { phase: KaeruPhase; frame: SceneFrame; croaks: number; poke: () => void };
+
+/** Which way the cursor is from him, or null when it is far off or has not moved for a while. */
+function useCursorSide(ref: RefObject<HTMLElement | null>, enabled: boolean): () => KaeruLook | null {
+	// Refs
+	const cursorRef = useRef({ x: 0, y: 0, at: Number.NEGATIVE_INFINITY });
+
+	// Effects
+	useEffect(() => {
+		if (!enabled) return;
+		const onMove = (event: PointerEvent): void => {
+			cursorRef.current = { x: event.clientX, y: event.clientY, at: performance.now() };
+		};
+		window.addEventListener("pointermove", onMove, { passive: true });
+		return (): void => window.removeEventListener("pointermove", onMove);
+	}, [enabled]);
+
+	return () => {
+		const { x, y, at } = cursorRef.current;
+		const box = ref.current?.getBoundingClientRect();
+		if (!box || performance.now() - at > FORGET_MS) return null;
+		const dx = x - (box.left + box.width / 2);
+		const dy = y - (box.top + box.height / 2);
+		if (Math.hypot(dx, dy) > NOTICE) return null;
+		return [Math.abs(dx) < 24 ? 0 : Math.sign(dx), dy < -24 ? -1 : 1];
+	};
+}
 
 /**
- * What Kaeru is doing: blinks and glances by itself, croaks when poked, and hops off for a moment when poked too much.
+ * What Kaeru is doing: plays his scene the way the palette has it, looks at the cursor when he has nothing better to watch, croaks when poked, and hops off for a moment when
+ * poked too much.
  *
- * With reduced motion it holds still and only answers a poke.
+ * With reduced motion he holds the scene's first frame and only answers a poke.
+ *
+ * @param night A dark page. He has other acts for it.
+ * @param arriving Starts away and hops in a moment after he mounts, once the page has settled.
  */
-export default function useKaeru(mood: KaeruMood): Kaeru {
+export default function useKaeru(
+	scene: KaeruScene,
+	ref: RefObject<HTMLElement | null>,
+	{ palette, night, arriving = false }: { palette: EntenPalette; night: boolean; arriving?: boolean },
+): Kaeru {
+	// Hooks
+	const reduce = Boolean(useReducedMotion());
+	const cursorSide = useCursorSide(ref, !reduce);
+
 	// State
-	const [phase, setPhase] = useState<KaeruPhase>("rest");
+	const [phase, setPhase] = useState<KaeruPhase>(arriving && !reduce ? "away" : "rest");
 	const [croaks, setCroaks] = useState(0);
-	const [look, setLook] = useState<KaeruLook>(0);
-	const [blinking, setBlinking] = useState(false);
+	const [seed] = useState(() => Math.floor(Math.random() * 1000));
+	const [clock, setClock] = useState<{ frame: number; cursor: KaeruLook | null }>({ frame: FIRST_FRAME[scene], cursor: null });
 
 	// Refs
 	const pokesRef = useRef<Array<number>>([]);
-
-	// Hooks
-	const reduce = Boolean(useReducedMotion());
+	const cursorSideRef = useRef(cursorSide);
 
 	// Effects
+	useEffect(() => {
+		cursorSideRef.current = cursorSide;
+	});
+
 	// `croaks` is here so that a poke during a croak starts its time again.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: see above
 	useEffect(() => {
@@ -54,30 +95,14 @@ export default function useKaeru(mood: KaeruMood): Kaeru {
 	}, [phase, croaks]);
 
 	useEffect(() => {
-		if (reduce || mood === "error") return;
-		let timer = 0;
-		const wait = (): void => {
-			timer = window.setTimeout(move, 1200 + Math.random() * 2400);
-		};
-		const move = (): void => {
-			if (Math.random() < GLANCE[mood]) {
-				setLook((last) => (last === 0 ? (Math.random() < 0.5 ? -1 : 1) : 0));
-				wait();
-				return;
-			}
-			setBlinking(true);
-			timer = window.setTimeout(() => {
-				setBlinking(false);
-				wait();
-			}, BLINK_MS);
-		};
-		wait();
-		return (): void => {
-			window.clearTimeout(timer);
-			setBlinking(false);
-			setLook(0);
-		};
-	}, [mood, reduce]);
+		if (reduce) return;
+		const timer = window.setInterval(() => {
+			if (document.hidden) return;
+			const cursor = cursorSideRef.current();
+			setClock((last) => ({ frame: last.frame + 1, cursor }));
+		}, 1000 / FPS);
+		return (): void => window.clearInterval(timer);
+	}, [reduce]);
 
 	// Functions
 	function poke(): void {
@@ -86,7 +111,7 @@ export default function useKaeru(mood: KaeruMood): Kaeru {
 		pokesRef.current = [...pokesRef.current.filter((at) => now - at < PATIENCE_MS), now];
 		if (!reduce && pokesRef.current.length >= PATIENCE) {
 			pokesRef.current = [];
-			// No croak left in the air behind it.
+			// No croak left in the air behind him.
 			setCroaks(0);
 			setPhase("leave");
 			return;
@@ -95,15 +120,11 @@ export default function useKaeru(mood: KaeruMood): Kaeru {
 		setPhase("croak");
 	}
 
-	const hopping = phase === "leave" || phase === "return";
-	const down = mood === "error" && !hopping;
-	return {
-		phase,
-		look,
-		croaks,
-		poke,
-		pose: hopping ? "hop" : down ? "flop" : phase === "croak" ? "puff" : "sit",
-		// Knocked out, it opens its eyes for a poke.
-		eyes: down && phase !== "croak" ? "crossed" : blinking ? "closed" : "open",
-	};
+	// Constants
+	const played = playScene(scene, { frame: clock.frame, seed, night, palette });
+	const frame: SceneFrame = !played.busy && clock.cursor ? { ...played, look: clock.cursor } : played;
+
+	if (phase === "leave" || phase === "return") return { phase, croaks, poke, frame: hoppingFrame(frame) };
+	if (phase === "croak") return { phase, croaks, poke, frame: pokedFrame(frame, scene, croaks, palette) };
+	return { phase, croaks, poke, frame };
 }

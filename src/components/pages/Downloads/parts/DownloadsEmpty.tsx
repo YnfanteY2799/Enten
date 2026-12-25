@@ -1,6 +1,6 @@
 import { LinkSimpleIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
 import KaomojiEmpty from "@/components/ui/KaomojiEmpty.tsx";
-import { EMPTY_MOODS } from "../utils/emptyStates.ts";
+import { EMPTY_SCENES } from "../utils/emptyStates.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -31,7 +31,7 @@ export default function DownloadsEmpty({ tab, mode, onAdd }: { tab: DownloadsTab
 		<KaomojiEmpty
 			key={`${mode}-${tab}`}
 			kind={`downloads-${tab}`}
-			mascot={EMPTY_MOODS[tab]}
+			mascot={EMPTY_SCENES[tab]}
 			line={t(`downloads.empty.${tab}`)}
 			hint={t(tab === "completed" ? `downloads.empty.completedHint.${mode}` : `downloads.empty.${tab}Hint`)}
 			action={

@@ -4,7 +4,7 @@ import useKaomoji from "@/utils/hooks/useKaomoji.ts";
 import { m, useReducedMotion } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
 
-import type { KaeruMood } from "@/components/ui/kaeru/useKaeru.ts";
+import type { KaeruScene } from "@/components/ui/kaeru/scenes.ts";
 
 type KaomojiEmptyProps = {
 	/** Which empty place this is. Each place remembers the face it showed last. */
@@ -17,7 +17,7 @@ type KaomojiEmptyProps = {
 	/** A small card's version: a smaller face and less room around it. */
 	compact?: boolean;
 	className?: string;
-} & ({ faces: ReadonlyArray<string>; mascot?: undefined } | { mascot: KaeruMood; faces?: undefined });
+} & ({ faces: ReadonlyArray<string>; mascot?: undefined } | { mascot: KaeruScene; faces?: undefined });
 
 function Face({ kind, faces, compact }: { kind: string; faces: ReadonlyArray<string>; compact?: boolean }): ReactNode {
 	// Hooks
@@ -40,7 +40,7 @@ function Face({ kind, faces, compact }: { kind: string; faces: ReadonlyArray<str
 
 /**
  * Empty state with a kaomoji (F117): a face, one line, one hint and at most one action. The face is new on every visit.
- * With `mascot`, Kaeru sits there in that mood and takes the place of the face.
+ * With `mascot`, Kaeru plays that scene there and takes the place of the face.
  *
  * Trap: the face is picked on mount. Give it a `key` when the same spot can show another empty place, like a tab.
  * Trap: not a loading state. Show it only once the list is known to be empty.
@@ -62,7 +62,7 @@ export default function KaomojiEmpty({ kind, faces, line, hint, action, mascot, 
 			initial={reduce ? { opacity: 0 } : { opacity: 0, y: 8 }}
 			className={cn("flex flex-col items-center text-center", compact ? "gap-3 px-2 pt-6 pb-2" : "gap-5 px-6 py-14", className)}
 		>
-			{mascot ? <Kaeru mood={mascot} /> : faces && <Face kind={kind} faces={faces} compact={compact} />}
+			{mascot ? <Kaeru scene={mascot} /> : faces && <Face kind={kind} faces={faces} compact={compact} />}
 			<div role="status" className="flex flex-col items-center gap-1.5">
 				<p data-empty-line className="text-[15px] font-medium text-foreground">
 					{line}

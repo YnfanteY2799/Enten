@@ -1,28 +1,19 @@
-import { KAERU_COLS, KAERU_ROWS, drawKaeru, type Ink } from "./sprites.ts";
-import useKaeru, { type KaeruMood, type KaeruPhase } from "./useKaeru.ts";
+import { KAERU_COLS, KAERU_ROWS, SCALE, drawBody, drawHead, headAt, type Ink, type Layer } from "./sprites.ts";
+import useResolvedDark from "@/components/ui/theme/useResolvedDark.ts";
+import { useTheme } from "@/components/providers/ThemeProvider.tsx";
+import useAppPalette from "@/utils/hooks/useAppPalette.ts";
+import useKaeru, { type KaeruPhase } from "./useKaeru.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import { m } from "motion/react";
+import { croakTo, type KaeruScene } from "./scenes.ts";
+import { inksFor } from "./inks.ts";
+import { useRef } from "react";
 
 import type { TargetAndTransition } from "motion/react";
+import type { SceneFrame } from "./acting.ts";
 import type { ReactNode } from "react";
-
-/** The brand icon's vermilion, washi and sumi (`Icons/Brand/art/palette.ts`), light and dark. */
-const INKS: Record<Ink, string> = {
-	H: "fill-[#d23a1f] dark:fill-[#ee4b2c]",
-	B: "fill-[#b32d18] dark:fill-[#cc3a22]",
-	K: "fill-[#9e261a] dark:fill-[#b73521]",
-	F: "fill-[#e2563a] dark:fill-[#f87556]",
-	// Deeper than the washi in light, or the belly is the colour of the page.
-	L: "fill-[#f2c79c] dark:fill-[#ebe3cf]",
-	E: "fill-[#fbf6ea] dark:fill-[#f6edd9]",
-	M: "fill-[#4d0a08] dark:fill-[#3a0806]",
-	P: "fill-[#191816] dark:fill-[#08080b]",
-};
-
-/** Screen pixels per sprite pixel. Whole, so the squares stay sharp. */
-const SCALE = 4;
 
 const HOPS = { duration: 0.8, ease: "easeInOut" } as const;
 
@@ -32,47 +23,118 @@ const MOVES: Record<KaeruPhase, TargetAndTransition> = {
 	croak: { x: 0, y: [0, -SCALE, 0], opacity: 1, transition: { duration: 0.22 } },
 	leave: { x: [0, 28, 56, 84, 112], y: [0, -26, 0, -20, 0], opacity: [1, 1, 1, 0.8, 0], transition: HOPS },
 	away: { x: 112, y: 0, opacity: 0, transition: { duration: 0 } },
+	// From the left. `from` can mirror it.
 	return: { x: [-112, -84, -56, -28, 0], y: [0, -20, 0, -26, 0], opacity: [0, 0.8, 1, 1, 1], transition: HOPS },
 };
 
+const RETURN_FROM_RIGHT: TargetAndTransition = { ...MOVES.return, x: [112, 84, 56, 28, 0] };
+
+type Inks = Record<Ink, string>;
+
+function Pixels({ layers, inks }: { layers: ReadonlyArray<Layer>; inks: Inks }): ReactNode {
+	return layers.map(([ink, path], index) => (
+		// biome-ignore lint/suspicious/noArrayIndexKey: the layers are a stack, and an ink can come twice
+		<path key={index} d={path} style={{ fill: inks[ink] }} />
+	));
+}
+
+/** How far his things may reach, in sprite pixels: the text starts under the ground, and nothing flies off into the next panel. */
+const AIR = { left: -44, right: 70, top: -40 };
+
+/** What is around him, cut off at the ground and at the edges of his air. */
+function Around({ layers, inks }: { layers: ReadonlyArray<Layer>; inks: Inks }): ReactNode {
+	const box = { x: AIR.left, y: AIR.top, width: AIR.right - AIR.left, height: KAERU_ROWS - AIR.top };
+	return (
+		<svg aria-hidden="true" {...box} viewBox={`${box.x} ${box.y} ${box.width} ${box.height}`} overflow="hidden">
+			<Pixels layers={layers} inks={inks} />
+		</svg>
+	);
+}
+
 /**
- * Kaeru (蛙 frog, 帰る to return), Enten's mascot. Poke it and it croaks; poke it four times quickly and it hops off, then comes back.
+ * One frame of Kaeru with his things. They may reach outside the box, which is only as big as he is.
+ *
+ * @example
+ * ```tsx
+ * <KaeruArt frame={playScene("fishing", { frame: 4, seed: 0, night: false, palette: "shu" })} inks={inksFor("shu", false)} />
+ * ```
+ */
+export function KaeruArt({ frame, inks }: { frame: SceneFrame; inks: Inks }): ReactNode {
+	return (
+		<svg
+			aria-hidden="true"
+			className="block overflow-visible"
+			shapeRendering="crispEdges"
+			width={KAERU_COLS * SCALE}
+			height={KAERU_ROWS * SCALE}
+			viewBox={`0 0 ${KAERU_COLS} ${KAERU_ROWS}`}
+		>
+			<Around layers={frame.behind} inks={inks} />
+			<g transform={`translate(0 ${-frame.lift})`}>
+				<g transform={frame.mirror ? `matrix(-1 0 0 1 ${KAERU_COLS} 0)` : undefined}>
+					<Pixels layers={drawBody(frame)} inks={inks} />
+				</g>
+				<g transform={`translate(${headAt(frame).join(" ")})`}>
+					<Pixels layers={drawHead(frame)} inks={inks} />
+					<g transform={frame.loose ? `translate(0 ${-frame.loose})` : undefined}>
+						<Pixels layers={frame.worn} inks={inks} />
+					</g>
+				</g>
+				<Pixels layers={frame.held} inks={inks} />
+			</g>
+			<Around layers={frame.props} inks={inks} />
+		</svg>
+	);
+}
+
+type KaeruProps = {
+	scene?: KaeruScene;
+	/** Hops in a moment after it mounts. */
+	arriving?: boolean;
+	/** The side it hops in from. It always leaves to the right, so `right` keeps it off whatever is on its left. */
+	from?: "left" | "right";
+	className?: string;
+};
+
+/**
+ * Kaeru (蛙 frog, 帰る to return), Enten's mascot. Poke him and he croaks; poke him four times quickly and he hops off, then comes
+ * back.
+ *
+ * He takes after the palette: his colours (`inks.ts`), what he wears, what drifts around him (`themes.ts`), and what turns up in his stories (`casts.ts`, `timers.ts`).
  *
  * Trap: one on screen at a time, and never over a video or a manga page.
  *
  * @example
  * ```tsx
- * <Kaeru mood="empty" />
+ * <Kaeru scene="fishing" />
  * ```
  */
-export default function Kaeru({ mood = "idle", className }: { mood?: KaeruMood; className?: string }): ReactNode {
+export default function Kaeru({ scene = "idle", arriving = false, from = "left", className }: KaeruProps): ReactNode {
+	// Refs
+	const buttonRef = useRef<HTMLButtonElement>(null);
+
 	// Hooks
 	const t = useT();
-	const { phase, pose, eyes, look, croaks, poke } = useKaeru(mood);
+	const palette = useAppPalette();
+	const night = useResolvedDark(useTheme().theme);
+	const { phase, frame, croaks, poke } = useKaeru(scene, buttonRef, { palette, night, arriving });
+
+	// Constants
+	const inks = inksFor(palette, night);
 
 	return (
 		<button
+			ref={buttonRef}
 			type="button"
 			onClick={poke}
-			data-kaeru={mood}
+			data-kaeru={scene}
+			data-kaeru-palette={palette}
 			data-kaeru-phase={phase}
 			aria-label={t("kaeru.poke")}
 			className={cn(FOCUS_RING, "relative cursor-pointer touch-manipulation rounded-xl select-none", className)}
 		>
-			<m.span className="block" initial={false} animate={MOVES[phase]}>
-				<svg
-					aria-hidden="true"
-					className="block"
-					shapeRendering="crispEdges"
-					width={KAERU_COLS * SCALE}
-					height={KAERU_ROWS * SCALE}
-					viewBox={`0 0 ${KAERU_COLS} ${KAERU_ROWS}`}
-				>
-					{drawKaeru(pose, eyes, look, mood === "empty" ? "flat" : "smile").map(([ink, path], index) => (
-						// biome-ignore lint/suspicious/noArrayIndexKey: the layers are a fixed stack, and an ink can come twice
-						<path key={index} d={path} className={INKS[ink]} />
-					))}
-				</svg>
+			<m.span className="block" initial={arriving && { opacity: 0 }} animate={phase === "return" && from === "right" ? RETURN_FROM_RIGHT : MOVES[phase]}>
+				<KaeruArt frame={frame} inks={inks} />
 			</m.span>
 			{croaks > 0 && (
 				<m.span
@@ -81,9 +143,9 @@ export default function Kaeru({ mood = "idle", className }: { mood?: KaeruMood; 
 					initial={{ opacity: 0, y: 4 }}
 					animate={{ opacity: [0, 1, 1, 0], y: -10 }}
 					transition={{ duration: 0.9, ease: "easeOut" }}
-					className="pointer-events-none absolute -top-1 left-full text-[13px] font-medium whitespace-nowrap text-muted-foreground"
+					className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 text-[13px] font-medium whitespace-nowrap text-muted-foreground"
 				>
-					{mood === "error" ? "ケロ…" : "ケロ!"}
+					{croakTo(scene, croaks)}
 				</m.span>
 			)}
 		</button>

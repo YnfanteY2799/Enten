@@ -1,0 +1,217 @@
+import { AHEAD, FPS, breathe, notes, rays, type Act, type Scene, type SceneFrame, type Stage } from "./acting.ts";
+import { dots, stamp, type Layer, type KaeruLook } from "./sprites.ts";
+import { scatter } from "@/components/ui/dither/dither.ts";
+import { unboxing } from "./stories/unboxing.ts";
+import { guarding } from "./stories/guarding.ts";
+import { planting } from "./stories/planting.ts";
+import { fishing } from "./stories/fishing.ts";
+import { hunting } from "./stories/hunting.ts";
+import { waiting } from "./stories/waiting.ts";
+import { asleep } from "./stories/asleep.ts";
+import { planes } from "./stories/planes.ts";
+import { dizzy } from "./stories/dizzy.ts";
+import { idle } from "./stories/idle.ts";
+import { TIMERS } from "./timers.ts";
+import { CASTS } from "./casts.ts";
+import { THEMES } from "./themes.ts";
+
+import type { EntenPalette } from "@/utils/consts/palettes.ts";
+
+/**
+ * What Kaeru is up to. The place is the same in every palette; what turns up in it and how it ends is the palette's (`casts.ts`).
+ *
+ * idle: says hello and passes the time. hunting: something small in the air. fishing: a bite, and what is it? waiting: a timer runs.
+ * asleep: nightcap and dreams. planting: grows a flower. unboxing: a box with something in it. planes: something in the sky.
+ * guarding: a hat and a pole. dizzy: flat on the floor.
+ */
+export type KaeruScene = "idle" | "hunting" | "fishing" | "waiting" | "asleep" | "planting" | "unboxing" | "planes" | "guarding" | "dizzy";
+
+/** One blink every 22 frames, never on the beat, now and then a double one. */
+function blinks({ frame, seed }: Stage): boolean {
+	const turn = Math.floor(frame / 22);
+	const since = (frame % 22) - Math.floor(scatter(turn + seed) * 18);
+	return since === 0 || (since === 2 && scatter(turn + seed + 31) < 0.3);
+}
+
+/** A new place to look every 14 frames, ahead about half of the time. */
+function glance({ frame, seed }: Stage): KaeruLook {
+	const pick = scatter(Math.floor(frame / 14) + seed + 7);
+	if (pick < 0.2) return [-1, 1];
+	if (pick < 0.4) return [1, 1];
+	return pick < 0.5 ? [0, -1] : AHEAD;
+}
+
+const base = (stage: Stage): SceneFrame => ({
+	pose: "sit",
+	eyes: blinks(stage) ? "closed" : "calm",
+	look: glance(stage),
+	mouth: "smile",
+	sink: breathe(stage.frame),
+	sway: 0,
+	puffed: false,
+	beat: 0,
+	lift: 0,
+	mirror: false,
+	behind: [],
+	worn: stage.worn,
+	held: [],
+	props: [],
+	busy: false,
+	loose: 0,
+});
+
+const SCENES: Record<KaeruScene, Scene> = { idle, hunting, fishing, waiting, asleep, planting, unboxing, planes, guarding, dizzy };
+
+/** The frame each scene opens on, and the only one shown with reduced motion: it has to say what the scene is. */
+export const FIRST_FRAME: Record<KaeruScene, number> = {
+	idle: 0,
+	hunting: 20,
+	fishing: 6,
+	waiting: 10,
+	asleep: 14,
+	planting: 0,
+	unboxing: 0,
+	planes: 14,
+	guarding: 14,
+	dizzy: 2,
+};
+
+/** He takes a breath of this many frames between two acts. */
+const PAUSE = 12;
+/** The clock starts over after two hours, so finding the act never takes long. */
+const LOOP = 2 * 60 * 60 * FPS;
+
+/**
+ * The act he is in. The first round goes in order, from the scene's own opening. Later rounds are shuffled. No act comes twice in a row.
+ */
+function actAt(acts: ReadonlyArray<Act>, frame: number, seed: number): { act: Act; at: number } | null {
+	let start = 0;
+	let last: Act | undefined;
+	for (let round = 0; ; round += 1) {
+		const order =
+			round === 0
+				? [...acts]
+				: acts
+						.map((act, index) => ({ act, rank: scatter(seed + round * 13 + index * 5) }))
+						.sort((a, b) => a.rank - b.rank)
+						.map(({ act }) => act);
+		if (order.length > 1 && order[0] === last) order.push(...order.splice(0, 1));
+		for (const act of order) {
+			if (frame < start + act.length) return { act, at: frame - start };
+			start += act.length + PAUSE;
+			if (frame < start) return null;
+			last = act;
+		}
+	}
+}
+
+type Moment = { frame: number; seed: number; night: boolean; palette: EntenPalette };
+
+/** The scene and the act together, before the finishing touches. */
+function compose(scene: KaeruScene, { frame, seed, night, palette }: Moment): SceneFrame {
+	const { rest, acts } = SCENES[scene];
+	const theme = THEMES[palette];
+	const stage: Stage = { frame: frame % LOOP, seed, night, token: theme.token, cast: CASTS[palette], timer: TIMERS[palette], worn: theme.wear };
+	const resting: SceneFrame = { ...base(stage), ...rest(stage) };
+	const playing = actAt(
+		acts.filter(({ when }) => !when || when === (night ? "night" : "day")),
+		stage.frame,
+		seed,
+	);
+	const acting = playing?.act.play(playing.at, stage) ?? {};
+	return {
+		...resting,
+		...acting,
+		// Something to watch opens his eyes all the way.
+		eyes: acting.eyes ?? (acting.busy && resting.eyes === "calm" ? "open" : resting.eyes),
+	};
+}
+
+/** Dust at both sides, `age` frames after he came down. */
+const dust = (age: number): Array<Layer> => [
+	dots(
+		"N",
+		age < 3
+			? [
+					[-1 - age * 2, 20],
+					[26 + age * 2, 20],
+					[-2 - age * 2, 19],
+					[27 + age * 2, 19],
+				]
+			: [
+					[-7, 18],
+					[32, 18],
+				],
+	),
+];
+
+/**
+ * One frame of a scene in a palette. The same moment always gives the same picture.
+ *
+ * What follows from how he just moved is added here, for every act at once: dust where he lands, a hat that comes down after him, and heavy
+ * lids when he opens his eyes after a while.
+ */
+export function playScene(scene: KaeruScene, moment: Moment): SceneFrame {
+	const now = compose(scene, moment);
+	const theme = THEMES[moment.palette];
+	const [first = now, second = now, third = now] = [1, 2, 3].map((back) =>
+		moment.frame >= back ? compose(scene, { ...moment, frame: moment.frame - back }) : now,
+	);
+	const landed = now.lift > 0 ? 0 : first.lift > 0 ? 1 : second.lift > 0 ? 2 : third.lift > 0 ? 3 : 0;
+	const waking = (now.eyes === "open" || now.eyes === "calm") && first.eyes === "closed" && second.eyes === "closed" && third.eyes === "closed";
+	return {
+		...now,
+		eyes: waking ? "half" : now.eyes,
+		loose: now.lift > 0 && first.lift > now.lift && !(theme.fixed && now.worn === theme.wear) ? 1 : 0,
+		behind: [...theme.drift(moment.frame % LOOP, moment.seed), ...now.behind],
+		props: landed > 0 ? [...now.props, ...dust(landed)] : now.props,
+	};
+}
+
+/** What he says and does when he is poked, one after the other. */
+const REACTIONS: ReadonlyArray<{ says: string; frame: Partial<SceneFrame>; shows?: "token" }> = [
+	{ says: "ケロ!", frame: { puffed: true, eyes: "open", mouth: "smile" } },
+	{ says: "ケロ♪", frame: { eyes: "happy", mouth: "laugh", sink: 1, props: notes([30, 6], 4, 1) } },
+	{ says: "ゲコ!?", frame: { pose: "hop", lift: 4, eyes: "wide", mouth: "open" } },
+	{ says: "ケロロ", frame: { eyes: "squeezed", mouth: "smile", sink: 2, sway: 1 } },
+	{ says: "ケロ~", frame: { eyes: "wink", mouth: "smirk" } },
+	{ says: "ケロッ!", frame: { pose: "cheer", eyes: "happy", mouth: "laugh" }, shows: "token" },
+];
+const reactionTo = (count: number): (typeof REACTIONS)[number] | undefined => REACTIONS[Math.max(0, count - 1) % REACTIONS.length];
+
+/** What he answers to poke number `count`. On the floor he has less to say. */
+export const croakTo = (scene: KaeruScene, count: number): string => (scene === "dizzy" ? "ケロ…" : (reactionTo(count)?.says ?? ""));
+
+/** The scene's frame, changed to his answer to poke number `count`. A poke gets all of him: he wakes up, or opens his eyes on the floor. */
+export function pokedFrame(frame: SceneFrame, scene: KaeruScene, count: number, palette: EntenPalette): SceneFrame {
+	const { frame: answer = {}, shows } = reactionTo(count) ?? {};
+	const { props = [], pose = "sit", ...reaction } = answer;
+	return {
+		...frame,
+		look: AHEAD,
+		sink: 0,
+		lift: 0,
+		sway: 0,
+		held: [],
+		...reaction,
+		pose: scene === "dizzy" ? "flop" : pose,
+		props: [...(scene === "asleep" ? [] : frame.props), ...props, ...(shows ? [...stamp(THEMES[palette].token, 10, -11), ...rays([13, -8], 7, 9)] : [])],
+	};
+}
+
+/** Hopping off or coming back: his things stay behind, his hat does not. */
+export const hoppingFrame = (frame: SceneFrame): SceneFrame => ({
+	...frame,
+	pose: "hop",
+	eyes: "open",
+	look: AHEAD,
+	mouth: "laugh",
+	sink: 0,
+	sway: 0,
+	lift: 0,
+	puffed: false,
+	loose: 0,
+	behind: [],
+	held: [],
+	props: [],
+});

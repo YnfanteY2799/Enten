@@ -22,7 +22,7 @@ export default function SearchFailed({ onRetry }: { onRetry: () => void }): Reac
 		<div className="rounded-[28px] border border-dashed border-border">
 			<KaomojiEmpty
 				kind="search-failed"
-				mascot="error"
+				mascot="dizzy"
 				line={t("search.failed.line")}
 				hint={t("search.failed.hint")}
 				action={

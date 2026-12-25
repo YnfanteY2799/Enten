@@ -1,14 +1,14 @@
-import type { KaeruMood } from "@/components/ui/kaeru/useKaeru.ts";
+import type { KaeruScene } from "@/components/ui/kaeru/scenes.ts";
 import type { DownloadsTab } from "./index.ts";
 
-/** Kaeru's mood on each empty tab: it looks around where something is missing, and sits content where empty is fine. */
-export const EMPTY_MOODS: Record<DownloadsTab, KaeruMood> = {
-	all: "empty",
-	downloading: "empty",
-	queued: "idle",
-	paused: "idle",
-	seeding: "idle",
-	completed: "empty",
-	direct: "empty",
-	quarantine: "idle",
+/** What Kaeru does on each empty tab. Each acts out that tab's text, and no two are the same. */
+export const EMPTY_SCENES: Record<DownloadsTab, KaeruScene> = {
+	all: "hunting",
+	downloading: "fishing",
+	queued: "waiting",
+	paused: "asleep",
+	seeding: "planting",
+	completed: "unboxing",
+	direct: "planes",
+	quarantine: "guarding",
 };
