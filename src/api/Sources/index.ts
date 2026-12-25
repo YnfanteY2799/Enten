@@ -105,6 +105,8 @@ export type AvailablePlugin = {
 	installed: boolean;
 	deprecated?: string | null;
 	installedVersion?: string | null;
+	/** Installed from this repository, and the index lists a later version (the backend compares the numbers). */
+	update: boolean;
 	/** For an update of a source installed from this repository: hosts its index lists that the installed version cannot reach. */
 	newHosts: Array<string>;
 	/** For such an update: how the installed version runs, when the new one runs another way. */
@@ -420,9 +422,9 @@ export function sourcesUpdateAll(mode: Mode): Promise<UpdateAllResult> {
 	return invoke<UpdateAllResult>("sources_update_all", { mode });
 }
 
-/** An installed source whose repository lists another version: Available's *Updates*. */
+/** An installed source whose repository lists a later version: Available's *Updates*. */
 export function hasNewerVersion(plugin: AvailablePlugin): boolean {
-	return plugin.installed && !!plugin.installedVersion && plugin.installedVersion !== plugin.version;
+	return plugin.update;
 }
 
 export function sourcesRemove(id: string): Promise<{ ok: true }> {

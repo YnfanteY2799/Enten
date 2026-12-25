@@ -442,6 +442,7 @@
 	"sources.available.installed": "Installed",
 	"sources.available.installError": "Couldn’t install that source.",
 	"sources.available.had": "had v{version}",
+	"sources.available.yours": "you have v{version}",
 	"sources.available.needsOk": "Needs your OK:",
 	"sources.available.newHosts": "{count, plural, one {it may also reach {hosts}.} other {it may also reach {hosts}.}}",
 	"sources.available.newType": "it now runs as {type} (was {was}).",

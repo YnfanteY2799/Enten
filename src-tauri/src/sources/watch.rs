@@ -8,6 +8,7 @@ use tracing::warn;
 
 use super::manifest::parse_manifest;
 use super::persist;
+use super::repo::{path_url, refresh_local_folder};
 use crate::db::Db;
 use crate::error::IpcError;
 
@@ -77,6 +78,21 @@ impl LocalWatch {
                         }
                         map.insert(p.clone(), modified);
                     }
+                    if is_index_file(&p) {
+                        // The folder's index changed: what Available and the updates list follow.
+                        let Some(folder) = p.parent().map(path_url) else {
+                            continue;
+                        };
+                        let db2 = db_for_cb.clone();
+                        tauri::async_runtime::spawn(async move {
+                            if let Err(e) = refresh_local_folder(&db2, &folder).await
+                                && e.code != "not_found"
+                            {
+                                warn!(folder = %folder, error = %e.message, "local repository index reload failed");
+                            }
+                        });
+                        continue;
+                    }
                     let Ok(text) = std::fs::read_to_string(&p) else {
                         continue;
                     };
@@ -132,4 +148,12 @@ impl LocalWatch {
         });
         Ok(())
     }
+}
+
+/// `index.min.json` or `index.json`: a repository folder's index, not a source's manifest.
+fn is_index_file(path: &Path) -> bool {
+    matches!(
+        path.file_name().and_then(|name| name.to_str()),
+        Some("index.min.json" | "index.json")
+    )
 }

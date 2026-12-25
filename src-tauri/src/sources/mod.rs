@@ -644,7 +644,7 @@ impl SourceEngine {
                 // What an update of a source installed from here would change, from the index.
                 let update = installed_row.filter(|(s, _)| {
                     s.repo_url.as_deref() == Some(repo.url.as_str())
-                        && s.version.as_deref() != Some(plugin.version.as_str())
+                        && repo::is_newer(&plugin.version, s.version.as_deref())
                 });
                 let new_hosts = match update.map(|(_, manifest)| manifest.allow_hosts()) {
                     Some(known) => plugin
@@ -675,6 +675,7 @@ impl SourceEngine {
                     installed: installed_row.is_some(),
                     installed_version: installed_row.and_then(|(s, _)| s.version.clone()),
                     deprecated: plugin.deprecated,
+                    update: update.is_some(),
                     new_hosts,
                     was_type,
                 });
@@ -1072,8 +1073,8 @@ impl SourceEngine {
         persist::set_repo_auto_update(db, url, auto).await
     }
 
-    /// Fetches the index of every remote repository (or just `url`) again; one that updates by
-    /// itself (its own *Auto-update*, else `auto_default`, `sources.autoUpdate`) then installs the
+    /// Reads the index of every repository (or just `url`) again, a local folder's from the folder; one that
+    /// updates by itself (its own *Auto-update*, else `auto_default`, `sources.autoUpdate`) then installs the
     /// newer versions it lists for the sources installed from it.
     pub async fn refresh_repos(
         &self,
@@ -1099,13 +1100,16 @@ impl SourceEngine {
             .iter()
             .filter(|r| url.map(|u| u == r.url).unwrap_or(true))
         {
-            if repo.local {
-                continue;
-            }
             // A failure must not stop the rest, but it is reported once they are done: it can be
             // a changed signing key.
-            match repo::refresh_remote_url(&self.http, db, &repo.url).await {
-                Ok(_) if repo.auto_update.unwrap_or(auto_default) => {
+            let refreshed = if repo.local {
+                repo::refresh_local_folder(db, &repo.url).await
+            } else {
+                repo::refresh_remote_url(&self.http, db, &repo.url).await
+            };
+            match refreshed {
+                // A local folder has no Auto-update: its sources change when the user installs or the watcher does.
+                Ok(_) if !repo.local && repo.auto_update.unwrap_or(auto_default) => {
                     self.apply_updates(db, &repo.url, done).await;
                 }
                 Ok(_) => {}
@@ -1156,7 +1160,7 @@ impl SourceEngine {
             .await;
     }
 
-    /// F85 *Update all*: every source of `mode` whose repository's stored index lists another
+    /// F85 *Update all*: every source of `mode` whose repository's stored index lists a later
     /// version, by the same rule as auto-update (one that reaches further waits in Available).
     /// 18+ sources the user hides are left alone, as Available does not show them.
     pub async fn update_all(
@@ -1306,6 +1310,10 @@ impl SourceEngine {
         keep: impl Fn(&repo::RepoPlugin) -> bool,
         done: &mut UpdateAllResult,
     ) {
+        // A folder may have changed since it was last read; a failure is noted on the repository.
+        if repo.local {
+            let _ = repo::refresh_local_folder(db, &repo.url).await;
+        }
         let Some(index) = stored_index(db, &repo.url).await else {
             return;
         };
@@ -1351,8 +1359,8 @@ async fn stored_index(db: &Db, repo_url: &str) -> Option<repo::RepoIndex> {
         .and_then(|json| repo::parse_index_text(&json).ok())
 }
 
-/// The sources of `installed` that came from `repo` and whose version `index` does not list, each
-/// with the index row it lists instead.
+/// The sources of `installed` that came from `repo` and that `index` lists a later version of, each
+/// with that index row. An index behind what is installed (a folder edited after it was read) offers nothing.
 fn pending_in<'a>(
     index: &'a repo::RepoIndex,
     repo: &'a Repo,
@@ -1363,7 +1371,7 @@ fn pending_in<'a>(
         .filter(move |s| s.repo_url.as_deref() == Some(repo.url.as_str()))
         .filter_map(move |source| {
             let plugin = index.plugins.iter().find(|p| p.id == source.id)?;
-            (source.version.as_deref() != Some(plugin.version.as_str())).then_some((source, plugin))
+            repo::is_newer(&plugin.version, source.version.as_deref()).then_some((source, plugin))
         })
 }
 
@@ -2336,6 +2344,69 @@ mod tests {
         engine.refresh_repos(&db, None, false).await.unwrap();
         assert!(engine.check_updates(&db, true).await.unwrap().is_empty());
         assert_eq!(engine.check_updates(&db, false).await.unwrap().len(), 1);
+    }
+
+    /// Writes `local.a` at `manifest` into `folder`'s plugins, and an unsigned index listing it at `listed`.
+    fn write_folder(folder: &std::path::Path, manifest: &str, listed: &str) {
+        let mut man: serde_json::Value =
+            serde_json::from_str(&fixture_manifest("local.a", "https://local.example")).unwrap();
+        man["version"] = manifest.into();
+        std::fs::create_dir_all(folder.join("plugins")).unwrap();
+        std::fs::write(folder.join("plugins/local.a.json"), man.to_string()).unwrap();
+        let index = serde_json::json!({
+            "schema": 1, "name": "Folder", "updated": "2026-12-25T00:00:00Z",
+            "plugins": [{ "id": "local.a", "name": "A", "version": listed, "mode": "anime", "lang": "en",
+                          "type": "rss", "manifest": "plugins/local.a.json", "sha256": "" }]
+        });
+        std::fs::write(folder.join("index.min.json"), index.to_string()).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_local_folder_is_read_again_and_never_offers_an_older_version() {
+        let (db, dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        let folder = dir.path().join("folder");
+        write_folder(&folder, "1.0.0", "1.0.0");
+        let url = engine
+            .add_local_repo(&db, folder.to_str().unwrap(), true)
+            .await
+            .unwrap()
+            .url;
+
+        // The manifest is edited before its index (what the folder watcher installs): the stored index is now
+        // behind what is installed, which is no update.
+        write_folder(&folder, "1.0.1", "1.0.0");
+        repo::install_plugin_from_local(&db, &folder, "local.a")
+            .await
+            .unwrap();
+        assert_eq!(version(&engine, &db, "local.a").await, "1.0.1");
+        assert!(engine.check_updates(&db, false).await.unwrap().is_empty());
+        let available = engine
+            .list_available(&db, Mode::Anime, false)
+            .await
+            .unwrap();
+        assert!(!available[0].update);
+
+        // A later version in the folder shows once the folder is read again (Check for updates), and
+        // Update all takes it and leaves nothing pending.
+        write_folder(&folder, "1.2.0", "1.2.0");
+        assert!(engine.check_updates(&db, false).await.unwrap().is_empty());
+        engine.refresh_repos(&db, Some(&url), false).await.unwrap();
+        let pending = engine.check_updates(&db, false).await.unwrap();
+        assert_eq!(
+            (pending[0].from.as_str(), pending[0].to.as_str()),
+            ("1.0.1", "1.2.0")
+        );
+        assert!(
+            engine
+                .list_available(&db, Mode::Anime, false)
+                .await
+                .unwrap()[0]
+                .update
+        );
+        engine.update_all(&db, Mode::Anime, false).await.unwrap();
+        assert_eq!(version(&engine, &db, "local.a").await, "1.2.0");
+        assert!(engine.check_updates(&db, false).await.unwrap().is_empty());
     }
 
     #[tokio::test]

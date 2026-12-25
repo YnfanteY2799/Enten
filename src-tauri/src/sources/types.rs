@@ -627,6 +627,8 @@ pub struct AvailablePlugin {
     pub installed: bool,
     pub installed_version: Option<String>,
     pub deprecated: Option<String>,
+    /// A source installed from this repository, and the index lists a later version of it.
+    pub update: bool,
     /// For an update of a source installed from this repository: the hosts its index lists that
     /// the installed version cannot reach (empty when there are none or the index lists none).
     pub new_hosts: Vec<String>,
@@ -634,7 +636,7 @@ pub struct AvailablePlugin {
     pub was_type: Option<SourceType>,
 }
 
-/// One source of `repos_check_updates` (F85): its repository's stored index lists another version.
+/// One source of `repos_check_updates` (F85): its repository's stored index lists a later version.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct PendingUpdate {

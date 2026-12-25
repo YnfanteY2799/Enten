@@ -392,11 +392,7 @@ pub(super) fn group_hex16(hex: &str) -> String {
 /// the repository (migration 0014) before it is returned, so its row can say why its updates wait.
 pub async fn refresh_remote_url(http: &SourceHttp, db: &Db, url: &str) -> Result<Repo, IpcError> {
     let pin_row = persist::get_repo_pin(db, url).await?;
-    let announced_next = pin_row
-        .index_json
-        .as_deref()
-        .and_then(|j| serde_json::from_str::<RepoIndex>(j).ok())
-        .and_then(|prev| prev.next_public_key);
+    let announced_next = announced_next_key(&pin_row);
 
     let (fetch_url, host) = resolve_remote_fetch(url)?;
     let fetched = async {
@@ -410,20 +406,93 @@ pub async fn refresh_remote_url(http: &SourceHttp, db: &Db, url: &str) -> Result
         Ok(fetched) => fetched,
         Err(e) => return Err(noted(db, url, RepoProblemKind::Failing, None, e).await),
     };
-    match verify_refresh(
+    store_refreshed(
+        db,
+        url,
+        &fetch_url,
+        &pin_row,
+        announced_next.as_deref(),
         &index,
         &text,
-        pin_row.public_key.as_deref(),
-        pin_row.signed,
+    )
+    .await
+}
+
+/// Reads a local folder's index again, checked against its pinned key like a remote refresh, so what the
+/// app lists from it (Available, updates) follows the folder. Adding the folder was the only read before.
+pub async fn refresh_local_folder(db: &Db, url: &str) -> Result<Repo, IpcError> {
+    let pin_row = persist::get_repo_pin(db, url).await?;
+    let announced_next = announced_next_key(&pin_row);
+    let read = index_path_in(Path::new(url)).and_then(|path| load_index_file(&path));
+    let (index, text) = match read {
+        Ok(read) => read,
+        Err(e) => return Err(noted(db, url, RepoProblemKind::Failing, None, e).await),
+    };
+    store_refreshed(
+        db,
+        url,
+        url,
+        &pin_row,
         announced_next.as_deref(),
-    ) {
+        &index,
+        &text,
+    )
+    .await
+}
+
+/// The `nextPublicKey` the stored index announced, which a refreshed index may be signed with instead.
+fn announced_next_key(pin_row: &persist::RepoPin) -> Option<String> {
+    pin_row
+        .index_json
+        .as_deref()
+        .and_then(|j| serde_json::from_str::<RepoIndex>(j).ok())
+        .and_then(|prev| prev.next_public_key)
+}
+
+/// Stores a refreshed index at `store_url` if `verify_refresh` accepts it; otherwise notes on `url` why not.
+async fn store_refreshed(
+    db: &Db,
+    url: &str,
+    store_url: &str,
+    pin_row: &persist::RepoPin,
+    announced_next: Option<&str>,
+    index: &RepoIndex,
+    text: &str,
+) -> Result<Repo, IpcError> {
+    let pinned = pin_row.public_key.as_deref();
+    match verify_refresh(index, text, pinned, pin_row.signed, announced_next) {
         Ok((signed, pin)) => {
-            persist::upsert_repo(db, &fetch_url, &index.name, pin.as_deref(), signed, &text).await
+            persist::upsert_repo(db, store_url, &index.name, pin.as_deref(), signed, text).await
         }
         Err(e) => {
-            let (kind, offered) = refused(&index, &text, pin_row.public_key.as_deref(), &e);
+            let (kind, offered) = refused(index, text, pinned, &e);
             Err(noted(db, url, kind, offered, e).await)
         }
+    }
+}
+
+/// Whether `listed` is a later version than `installed` (none installed: yes). Dot-separated numbers are
+/// compared in turn, a missing one as 0 (1.0.10 after 1.0.9, 1.1 after 1.0.9, 1.0 the same as 1.0.0); a
+/// `-` or `+` suffix is ignored. A version that is not numbers counts as later whenever it differs.
+pub fn is_newer(listed: &str, installed: Option<&str>) -> bool {
+    let Some(installed) = installed else {
+        return true;
+    };
+    let numbers = |version: &str| -> Option<Vec<u64>> {
+        let core = version.trim().trim_start_matches(['v', 'V']);
+        let core = core.split(['-', '+']).next()?;
+        core.split('.').map(|part| part.parse().ok()).collect()
+    };
+    match (numbers(listed), numbers(installed)) {
+        (Some(a), Some(b)) => {
+            let len = a.len().max(b.len());
+            let at = |v: &[u64], i: usize| v.get(i).copied().unwrap_or(0);
+            (0..len)
+                .map(|i| at(&a, i).cmp(&at(&b, i)))
+                .find(|order| order.is_ne())
+                .is_some_and(|order| order.is_gt())
+        }
+        _ => listed.trim() != installed.trim(),
     }
 }
 
@@ -525,7 +594,10 @@ pub async fn install_plugin_from_local(
     plugin_id: &str,
 ) -> Result<(), IpcError> {
     let (manifest, json) = read_local_plugin(repo_path, plugin_id)?;
-    persist::replace_source_manifest(db, &manifest, &json, Some(&path_url(repo_path))).await?;
+    let url = path_url(repo_path);
+    persist::replace_source_manifest(db, &manifest, &json, Some(&url)).await?;
+    // The folder was read again for this, so the stored index follows it; a failure is noted on the repository.
+    let _ = refresh_local_folder(db, &url).await;
     Ok(())
 }
 
@@ -844,6 +916,20 @@ fn read_plugin_bytes(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_later_version_is_later_by_its_numbers() {
+        let newer = |listed: &str, installed: &str| is_newer(listed, Some(installed));
+        assert!(newer("1.0.10", "1.0.9"));
+        assert!(newer("1.1", "1.0.9"));
+        assert!(newer("2.0.0", "v1.9.9"));
+        assert!(!newer("1.0.0", "1.0.1"));
+        assert!(!newer("1.0", "1.0.0"));
+        assert!(!newer("1.0.1-beta", "1.0.1"));
+        assert!(newer("next", "1.0.0"));
+        assert!(!newer("next", "next"));
+        assert!(is_newer("1.0.0", None));
+    }
     use ed25519_dalek::{Signer, SigningKey};
 
     fn sign_index(signing: &SigningKey, mut index: Value) -> String {
