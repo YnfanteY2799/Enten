@@ -54,6 +54,7 @@ As built (25 Dec 2026): every link above works except `&test=ok|fail`, which onl
 
 ## 3. F84 · Order, "Search asks", and Always ask
 
+- **Keys** (F13, built 25 Dec 2026, `utils/useListKeys.ts`): **J / K** move the focus row by row (the whole row shows it, as on Search), **Enter** opens its sheet, **Space** turns it on or rests it (while picking with *Select*, ticks it), **C** checks it, **/** goes to the filter box. Not in a text field, a dialog or a menu, and not with Ctrl, ⌘ or Alt held; Space on the row's switch, Check button or checkbox stays theirs. A quiet line under the list says them, from 768 px and only where there is a pointer that hovers.
 - **Order** is the user's drag order per mode (`sources.priority`). Drag a row by its handle, press ↑/↓ on the row, or use **Ask first / ↑ / ↓** in the sheet. Sorting or filtering switches dragging off (the handle greys out and the hint says why); the order itself never changes by sorting.
 - **Search asks** (`sources.searchMode`, device scope):
   - `all` (default): every enabled source is asked at once; results are merged and de-duplicated; the order only breaks ties.
