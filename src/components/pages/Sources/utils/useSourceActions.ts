@@ -26,6 +26,8 @@ export type SourceActions = {
 	/** One undo toast for all of them. */
 	removeMany: (ids: ReadonlyArray<string>) => void;
 	move: (id: string, direction: -1 | 1) => Promise<void>;
+	/** *Ask first* on the sheet: to the top of Search's order. */
+	moveToFront: (id: string) => Promise<void>;
 	setEnabled: (id: string, enabled: boolean) => Promise<void>;
 	setManyEnabled: (ids: ReadonlyArray<string>, enabled: boolean) => Promise<void>;
 	/** Mark a source busy while `work` runs. */
@@ -141,5 +143,11 @@ export default function useSourceActions({ mode, sources, onRemoved, onMoveTitle
 		await runWithBusy(id, () => reorder(ids));
 	}
 
-	return { busyId, remove, reorder, removeMany, move, setEnabled, setManyEnabled, runWithBusy };
+	async function moveToFront(id: string): Promise<void> {
+		const ids = [...sources].sort((a, b) => a.priority - b.priority).map((source) => source.id);
+		if (ids[0] === id || !ids.includes(id)) return;
+		await runWithBusy(id, () => reorder([id, ...ids.filter((one) => one !== id)]));
+	}
+
+	return { busyId, remove, reorder, removeMany, move, moveToFront, setEnabled, setManyEnabled, runWithBusy };
 }

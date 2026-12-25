@@ -99,7 +99,12 @@ export function appendSparkHistory(history: ReadonlyArray<number> | undefined, h
 
 export function matchesSourceQuery(source: Source, query: string): boolean {
 	const q = query.trim().toLowerCase();
-	return !q ? true : source.name.toLowerCase().includes(q) || source.type.includes(q) || (source.repoUrl?.toLowerCase().includes(q) ?? false);
+	return !q
+		? true
+		: source.name.toLowerCase().includes(q) ||
+				source.type.includes(q) ||
+				source.lang.toLowerCase() === q ||
+				(source.repoUrl?.toLowerCase().includes(q) ?? false);
 }
 
 export function toSourceEntry(source: Source): SourceEntry {
@@ -180,4 +185,27 @@ export function parseInstalledFilter(value: string | null): InstalledFilter {
 
 export function parseSourcesTab(value: string | null): SourcesTab {
 	return value === "available" || value === "repos" ? value : "installed";
+}
+
+/**
+ * A source's language as a short pill: `EN`, `ES-419`. `null` for `multi` or none, which the caller words itself.
+ *
+ * @example `languagePill("es-419") === "ES-419"`
+ */
+export function languagePill(lang: string): string | null {
+	return !lang || lang === "multi" ? null : lang.toUpperCase();
+}
+
+/**
+ * A source's language in words, in the app's language: *English*, *Latin American Spanish*. `null` for `multi` or none.
+ *
+ * @example `languageName("ja", "en") === "Japanese"`
+ */
+export function languageName(lang: string, locale: string): string | null {
+	if (!lang || lang === "multi") return null;
+	try {
+		return new Intl.DisplayNames([locale], { type: "language" }).of(lang) ?? lang;
+	} catch {
+		return lang;
+	}
 }

@@ -1,12 +1,12 @@
 import { ArrowsClockwiseIcon, CaretDownIcon, CaretUpIcon, DotsSixVerticalIcon } from "@phosphor-icons/react";
-import { SOURCE_TYPE_LABEL, checkedWhen, latencyText, sourceTone, type SourceTone } from "../utils/index.ts";
+import { SOURCE_TYPE_LABEL, checkedWhen, languageName, languagePill, latencyText, sourceTone, type SourceTone } from "../utils/index.ts";
 import Checkbox from "@/components/ui/animated/form/checkbox/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { cn, sourceMonogram } from "@/utils/functions/helpers.ts";
 import { laneSlotsOf, slotChecks } from "../utils/healthLane.ts";
 import DitherFrame from "@/components/ui/dither/DitherFrame.tsx";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import { READING_TONE } from "./HealthLane.tsx";
 import { useDragControls } from "motion/react";
 import Chip from "@/components/ui/Chip.tsx";
@@ -107,6 +107,7 @@ export default function SourceRow(props: SourceRowProps): ReactNode {
 
 	// Hooks
 	const t = useT();
+	const { locale } = useIntl();
 	const dragControls = useDragControls();
 
 	// Constants — in order (F84), the mark under the number: asked first, or always asked.
@@ -205,7 +206,15 @@ export default function SourceRow(props: SourceRowProps): ReactNode {
 						>
 							{source.name}
 						</span>
-						<Chip tone="outline">{SOURCE_TYPE_LABEL[source.type]}</Chip>
+						<Chip tone="outline" className="shrink-0 whitespace-nowrap">
+							{SOURCE_TYPE_LABEL[source.type]}
+							{source.lang && (
+								<span title={languageName(source.lang, locale) ?? t("sources.lang.multi")} data-test="row-lang">
+									{" · "}
+									{languagePill(source.lang) ?? t("sources.lang.multiShort")}
+								</span>
+							)}
+						</Chip>
 						{source.unsigned && <Chip tone="warning">{t("setup.sources.unsigned")}</Chip>}
 					</span>
 					<span className="mt-1 flex min-w-0 items-center text-[14px] leading-snug text-foreground/75">

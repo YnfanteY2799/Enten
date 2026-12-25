@@ -9,11 +9,13 @@ import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ipcMessage, isTauriRuntime, sourceMonogram } from "@/utils/functions/helpers.ts";
 import SourceSheetTrySearch from "./SourceSheetTrySearch.tsx";
-import { sourceTone } from "../utils/index.ts";
+import { languageName, sourceTone } from "../utils/index.ts";
 import SourceSheetPrefs from "./SourceSheetPrefs.tsx";
 import SourceSheetStatus from "./SourceSheetStatus.tsx";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import SourceMonogram from "./SourceMonogram.tsx";
+import SourceSheetQueue from "./SourceSheetQueue.tsx";
+import SourceSheetPermissions from "./SourceSheetPermissions.tsx";
 
 type SourceSheetProps = {
 	busy: boolean;
@@ -26,18 +28,15 @@ type SourceSheetProps = {
 	onEnabledChange: (enabled: boolean) => void;
 	/** F87: opens Move titles from this source. */
 	onMoveTitles?: () => void;
+	/** *In the queue*: its 1-based place in Search's order, of how many. Leave out to hide the section. */
+	queue?: { position: number; total: number };
+	onAskFirst?: () => void;
+	onMove?: (direction: -1 | 1) => void;
 };
 
 const TYPE_LABEL: Record<Source["type"], string> = { rss: "RSS", torznab: "Torznab", json: "JSON", html: "HTML", wasm: "WASM" };
 
 const MODE_LABEL: Record<Source["mode"], string> = { anime: "Anime", manga: "Manga", both: "Both" };
-
-const LANG_LABEL: Record<string, string> = {
-	any: "Any",
-	en: "English",
-	es: "Español",
-	ja: "日本語",
-};
 
 const DEFAULT_PREFS: SourcePrefs = {
 	pin: false,
@@ -49,6 +48,7 @@ const DEFAULT_PREFS: SourcePrefs = {
 	rateRps: null,
 	trustedOnly: false,
 	minSeeders: 0,
+	categories: [],
 };
 
 function Chip({ children }: { children: ReactNode }): ReactNode {
@@ -60,8 +60,8 @@ function Chip({ children }: { children: ReactNode }): ReactNode {
 }
 
 /**
- * Per-source right sheet: status, try-search, prefs, enable, remove.
- * Trap: Move titles (F87) is still deferred. Prefs save on each change.
+ * Per-source right sheet: status, try-search, its place in the queue, prefs, what it may do, titles, remove.
+ * Prefs save on each change.
  *
  * @example
  * ```tsx
@@ -70,7 +70,7 @@ function Chip({ children }: { children: ReactNode }): ReactNode {
  */
 export default function SourceSheet(props: SourceSheetProps): ReactNode {
 	// Props
-	const { source, busy, health, onOpenChange, onTest, onRemove, onEnabledChange, onPrefsSaved, onMoveTitles } = props;
+	const { source, busy, health, onOpenChange, onTest, onRemove, onEnabledChange, onPrefsSaved, onMoveTitles, queue, onAskFirst, onMove } = props;
 
 	// State
 	const [prefsBusy, setPrefsBusy] = useState<boolean>(false);
@@ -79,6 +79,7 @@ export default function SourceSheet(props: SourceSheetProps): ReactNode {
 
 	// Hooks
 	const t = useT();
+	const { locale } = useIntl();
 	const { mode } = useLayout();
 	const { value: privacy } = useSettingsSlice("security");
 	const sourceId = source?.id ?? "";
@@ -89,7 +90,8 @@ export default function SourceSheet(props: SourceSheetProps): ReactNode {
 	const open = source !== null;
 	const locked = busy || prefsBusy;
 	const prefs = isTauriRuntime() ? (remotePrefs ?? DEFAULT_PREFS) : demoPrefs;
-	const langChip = LANG_LABEL[prefs.lang] ?? prefs.lang;
+	/** The source's own language (its manifest), not the *Language* preference below. */
+	const langChip = source?.lang ? (languageName(source.lang, locale) ?? t("sources.lang.multi")) : null;
 
 	// Functions
 	async function savePrefs(next: SourcePrefs): Promise<void> {
@@ -139,10 +141,11 @@ export default function SourceSheet(props: SourceSheetProps): ReactNode {
 									</Description>
 									<div className="flex flex-wrap gap-1.5">
 										<Chip>{TYPE_LABEL[source.type]}</Chip>
-										<Chip>{langChip}</Chip>
+										{langChip && <Chip>{langChip}</Chip>}
 										<Chip>{MODE_LABEL[source.mode]}</Chip>
-										{source.unsigned && <Chip>{t("setup.sources.unsigned")}</Chip>}
 										{source.version && <Chip>v{source.version}</Chip>}
+										{source.nsfw && <Chip>18+</Chip>}
+										{source.unsigned && <Chip>{t("setup.sources.unsigned")}</Chip>}
 									</div>
 								</div>
 							</div>
@@ -151,6 +154,17 @@ export default function SourceSheet(props: SourceSheetProps): ReactNode {
 							<SourceSheetStatus source={source} busy={busy} health={health} onCheck={onTest} />
 
 							<SourceSheetTrySearch sourceId={source.id} disabled={locked} />
+
+							{queue && queue.total > 1 && (
+								<SourceSheetQueue
+									position={queue.position}
+									total={queue.total}
+									disabled={locked}
+									onAskFirst={(): void => onAskFirst?.()}
+									onMoveUp={(): void => onMove?.(-1)}
+									onMoveDown={(): void => onMove?.(1)}
+								/>
+							)}
 
 							<section className="flex items-center justify-between gap-3">
 								<div>
@@ -162,6 +176,7 @@ export default function SourceSheet(props: SourceSheetProps): ReactNode {
 
 							<SourceSheetPrefs prefs={prefs} mode={mode} hide18={privacy.hide18} disabled={locked} onChange={(next): void => void savePrefs(next)} />
 							<FormError>{prefsError}</FormError>
+							<SourceSheetPermissions source={source} />
 							<section className="flex items-center justify-between gap-3" data-test="sheet-titles">
 								<div>
 									<div className="text-[14px] font-medium">{t("sources.sheet.titles")}</div>

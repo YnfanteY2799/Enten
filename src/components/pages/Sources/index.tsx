@@ -272,6 +272,13 @@ export default function SourcesPage(): ReactNode {
 				onMoveTitles={(): void => {
 					if (sheetSource) openMoveTitles(sheetSource.id);
 				}}
+				queue={sheetSource ? { position: orderedSources.indexOf(sheetSource) + 1, total: orderedSources.length } : undefined}
+				onAskFirst={(): void => {
+					if (sheetSource) void actions.moveToFront(sheetSource.id);
+				}}
+				onMove={(direction): void => {
+					if (sheetSource) void actions.move(sheetSource.id, direction);
+				}}
 			/>
 			<MoveTitlesDialog
 				key={migrateFrom ?? "closed"}

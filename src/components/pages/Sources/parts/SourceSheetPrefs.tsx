@@ -3,6 +3,7 @@ import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import Input from "@/components/ui/animated/form/input/index.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
+import { cn } from "@/utils/functions/helpers.ts";
 
 import type { Mode } from "@/types/common.ts";
 import type { SourcePrefs } from "@/api/Sources/index.ts";
@@ -64,10 +65,19 @@ export default function SourceSheetPrefs(props: SourceSheetPrefsProps): ReactNod
 	// Constants
 	const qualityOptions = mode === "manga" ? MANGA_QUALITY : ANIME_QUALITY;
 	const nsfwLocked = hide18;
+	const choices = prefs.categoryChoices ?? [];
+	/** What Search asks while nothing is picked: the manifest's default, else its first. */
+	const fallback = choices.find((choice) => choice.default) ?? choices[0];
 
 	// Functions
 	function patch(partial: Partial<SourcePrefs>): void {
 		onChange({ ...prefs, ...partial });
+	}
+
+	function toggleCategory(id: string): void {
+		const picked = prefs.categories.includes(id) ? prefs.categories.filter((one) => one !== id) : [...prefs.categories, id];
+		// Kept in the manifest's order, like the backend stores them.
+		patch({ categories: choices.map((choice) => choice.id).filter((one) => picked.includes(one)) });
 	}
 
 	return (
@@ -132,6 +142,38 @@ export default function SourceSheetPrefs(props: SourceSheetPrefsProps): ReactNod
 						}
 					/>
 				</div>
+				{choices.length > 1 && (
+					<div data-test="sheet-categories">
+						<div className="mb-1.5 text-[14px] font-medium">{t("sources.sheet.prefs.categories")}</div>
+						<div className="flex flex-wrap gap-1.5">
+							{choices.map((choice) => {
+								const on = prefs.categories.includes(choice.id);
+								return (
+									<button
+										key={choice.id}
+										type="button"
+										disabled={disabled}
+										aria-pressed={on}
+										onClick={(): void => toggleCategory(choice.id)}
+										className={cn(
+											"h-8 rounded-full px-3 text-[12.5px] font-medium ring-1 transition-colors disabled:opacity-50",
+											on
+												? "bg-primary text-primary-foreground ring-primary"
+												: "bg-foreground/[0.03] text-foreground/80 ring-border/70 hover:bg-foreground/[0.06]",
+										)}
+									>
+										{choice.label}
+									</button>
+								);
+							})}
+						</div>
+						<p className="mt-1.5 text-[12.5px] text-muted-foreground">
+							{prefs.categories.length === 0
+								? t("sources.sheet.prefs.categoriesNone", { label: fallback?.label ?? "" })
+								: t("sources.sheet.prefs.categoriesSome", { count: prefs.categories.length })}
+						</p>
+					</div>
+				)}
 			</section>
 
 			<section className="space-y-3">

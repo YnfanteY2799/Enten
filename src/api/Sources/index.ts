@@ -42,6 +42,23 @@ export type SourcePrefs = {
 	rateRps: number | null;
 	trustedOnly: boolean;
 	minSeeders: number;
+	/** Category ids Search asks; empty leaves the source's own choice. */
+	categories: Array<string>;
+	/** The manifest's categories for this source's mode. Read only: ignored when saved. */
+	categoryChoices?: Array<CategoryChoice>;
+};
+
+export type CategoryChoice = { id: string; label: string; mode: "anime" | "manga" | null; default: boolean };
+
+/** *What it may do* on the sheet (F86). */
+export type SourcePermissions = {
+	/** 1: a built-in reader; 2: a WASM extension in the sandbox. */
+	tier: 1 | 2;
+	/** Every host it may contact; requests elsewhere are refused. */
+	hosts: Array<string>;
+	/** Key fingerprint (`xxxx xxxx xxxx xxxx`) of its repository or its pinned author. */
+	signer?: string;
+	unsigned: boolean;
 };
 
 export type TrySearchItem = { name: string; group: string; quality: string; sizeBytes: number | null };
@@ -134,6 +151,8 @@ export type Source = {
 	version: string | null;
 	repoUrl: string | null;
 	unsigned: boolean;
+	/** The manifest's language: a BCP 47 tag (`en`, `es-419`) or `multi`. */
+	lang: string;
 	/** *Always ask* (F84): in order, asked even after an earlier source found the title. */
 	pinned: boolean;
 	enabled: boolean;
@@ -294,6 +313,10 @@ export function sourcesSetPrefs(id: string, prefs: SourcePrefs): Promise<SourceP
 	return invoke<SourcePrefs>("sources_set_prefs", { id, prefs });
 }
 
+export function sourcesPermissions(id: string): Promise<SourcePermissions> {
+	return invoke<SourcePermissions>("sources_permissions", { id });
+}
+
 export function sourcesTrySearch(id: string, query: string): Promise<TrySearchResult> {
 	return invoke<TrySearchResult>("sources_try_search", { id, query });
 }
@@ -373,6 +396,13 @@ export function sourcesPrefsOptions(id: string) {
 	return queryOptions({
 		queryKey: ["sources-prefs", id] as const,
 		queryFn: () => sourcesGetPrefs(id),
+	});
+}
+
+export function sourcesPermissionsOptions(id: string) {
+	return queryOptions({
+		queryKey: ["sources-permissions", id] as const,
+		queryFn: () => sourcesPermissions(id),
 	});
 }
 
