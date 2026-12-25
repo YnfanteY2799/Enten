@@ -8,7 +8,7 @@ use sqlx::Row;
 
 use crate::clock::now_secs;
 use crate::db::{Db, Priority};
-use crate::error::{IpcError, db_err};
+use crate::error::IpcError;
 use crate::settings::Mode;
 
 /// A followed title that uses the source being moved from.
@@ -41,10 +41,6 @@ pub struct MoveTitlesResult {
 
 /// The followed titles of `mode` whose rule names `source_id`, by title.
 pub async fn titles_using(db: &Db, mode: Mode, source_id: &str) -> Result<Vec<TitleUse>, IpcError> {
-    let mode_s = match mode {
-        Mode::Anime => "anime",
-        Mode::Manga => "manga",
-    };
     let rows = sqlx::query(
         "SELECT fr.series_id, COALESCE(s.title_user, s.title_english, s.title_romaji) AS title, \
          fr.search_terms FROM follow_rules fr JOIN series s ON s.id = fr.series_id \
@@ -52,17 +48,16 @@ pub async fn titles_using(db: &Db, mode: Mode, source_id: &str) -> Result<Vec<Ti
            AND EXISTS (SELECT 1 FROM json_each(fr.source_ids) WHERE value = ?2) \
          ORDER BY title COLLATE NOCASE",
     )
-    .bind(mode_s)
+    .bind(mode.as_str())
     .bind(source_id)
     .fetch_all(&db.reader)
-    .await
-    .map_err(db_err)?;
+    .await?;
     rows.iter()
         .map(|r| {
-            let terms: String = r.try_get("search_terms").map_err(db_err)?;
+            let terms: String = r.try_get("search_terms")?;
             Ok(TitleUse {
-                series_id: r.try_get("series_id").map_err(db_err)?,
-                title: r.try_get("title").map_err(db_err)?,
+                series_id: r.try_get("series_id")?,
+                title: r.try_get("title")?,
                 search_terms: serde_json::from_str(&terms).unwrap_or_default(),
             })
         })
@@ -114,7 +109,7 @@ pub async fn move_titles(
         })
     })
     .await
-    .map_err(db_err)
+    .map_err(IpcError::from)
 }
 
 /// `source_ids` with `from` taken out and `to` in its place (once), or `None` if it did not name `from`.

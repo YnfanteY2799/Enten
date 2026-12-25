@@ -16,6 +16,9 @@ const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
 /// Soft cap on cached URL entries; expired rows are dropped first.
 const CACHE_MAX_ENTRIES: usize = 256;
 
+/// A response body. Shared with the cache, so a repeated search does not copy a whole feed.
+pub type Body = Arc<Vec<u8>>;
+
 #[derive(Clone)]
 pub struct SourceHttp {
     /// Swappable so F100 can change the proxy without rebuilding rate/ETag caches.
@@ -28,7 +31,7 @@ pub struct SourceHttp {
 }
 
 struct Cached {
-    body: Vec<u8>,
+    body: Body,
     expires: Instant,
     etag: Option<String>,
     last_modified: Option<String>,
@@ -116,7 +119,7 @@ impl SourceHttp {
         rps: f64,
         timeout_ms: u64,
         cache_sec: u64,
-    ) -> Result<Vec<u8>, IpcError> {
+    ) -> Result<Body, IpcError> {
         let parsed = Url::parse(url).map_err(|e| IpcError::new("bad_url", e.to_string()))?;
         ensure_allowed(&parsed, hosts)?;
 
@@ -125,22 +128,22 @@ impl SourceHttp {
             return self.apply_fixture(url, fx, cache_sec);
         }
 
-        let host_key = host_key(&parsed);
-        throttle(&self.next_ok, &host_key, rps).await;
-
-        let (etag, last_modified, stale_body) = {
-            let cache = self.cache.lock();
-            match cache.get(url) {
-                Some(hit) if hit.expires > Instant::now() && cache_sec > 0 => {
-                    return Ok(hit.body.clone());
-                }
-                Some(hit) => (
-                    hit.etag.clone(),
-                    hit.last_modified.clone(),
-                    Some(hit.body.clone()),
-                ),
-                None => (None, None, None),
-            }
+        // An answer still in the cache sends nothing, so it neither waits for the rate limit nor uses it up.
+        if let Some(body) = self.fresh(url, cache_sec) {
+            return Ok(body);
+        }
+        throttle(&self.next_ok, &host_key(&parsed), rps).await;
+        // The same request may have been answered during the wait.
+        if let Some(body) = self.fresh(url, cache_sec) {
+            return Ok(body);
+        }
+        let (etag, last_modified, stale_body) = match self.cache.lock().get(url) {
+            Some(hit) => (
+                hit.etag.clone(),
+                hit.last_modified.clone(),
+                Some(Arc::clone(&hit.body)),
+            ),
+            None => (None, None, None),
         };
 
         let mut current = url.to_string();
@@ -235,22 +238,37 @@ impl SourceHttp {
                     ),
                 ));
             }
-            let body = read_body_capped(resp).await?;
-            self.store_cache(url, body.clone(), new_etag, new_lm, cache_sec);
+            let body = Arc::new(read_body_capped(resp).await?);
+            self.store_cache(url, Arc::clone(&body), new_etag, new_lm, cache_sec);
             return Ok(body);
         }
     }
 
+    fn fresh(&self, url: &str, cache_sec: u64) -> Option<Body> {
+        let cache = self.cache.lock();
+        cache
+            .get(url)
+            .filter(|hit| cache_sec > 0 && hit.expires > Instant::now())
+            .map(|hit| Arc::clone(&hit.body))
+    }
+
     #[cfg(test)]
-    fn apply_fixture(&self, url: &str, fx: Fixture, cache_sec: u64) -> Result<Vec<u8>, IpcError> {
+    fn apply_fixture(&self, url: &str, fx: Fixture, cache_sec: u64) -> Result<Body, IpcError> {
         match fx {
             Fixture::Body {
                 bytes,
                 etag,
                 last_modified,
             } => {
-                self.store_cache(url, bytes.clone(), etag, last_modified, cache_sec.max(1));
-                Ok(bytes)
+                let body = Arc::new(bytes);
+                self.store_cache(
+                    url,
+                    Arc::clone(&body),
+                    etag,
+                    last_modified,
+                    cache_sec.max(1),
+                );
+                Ok(body)
             }
             Fixture::NotModified => {
                 let (body, etag, lm) = {
@@ -275,25 +293,31 @@ impl SourceHttp {
     fn serve_not_modified(
         &self,
         url: &str,
-        body: Option<Vec<u8>>,
+        body: Option<Body>,
         etag: Option<String>,
         last_modified: Option<String>,
         cache_sec: u64,
-    ) -> Result<Vec<u8>, IpcError> {
+    ) -> Result<Body, IpcError> {
         let body = body.ok_or_else(|| {
             IpcError::new(
                 "network",
                 format!("HTTP 304 with empty cache for {}", redact_url(url)),
             )
         })?;
-        self.store_cache(url, body.clone(), etag, last_modified, cache_sec.max(1));
+        self.store_cache(
+            url,
+            Arc::clone(&body),
+            etag,
+            last_modified,
+            cache_sec.max(1),
+        );
         Ok(body)
     }
 
     fn store_cache(
         &self,
         url: &str,
-        body: Vec<u8>,
+        body: Body,
         etag: Option<String>,
         last_modified: Option<String>,
         cache_sec: u64,
@@ -371,11 +395,12 @@ fn redact_url(url: &str) -> String {
     redact::redact_url(url, "***")
 }
 
-fn host_key(url: &Url) -> String {
-    let host = url.host_str().unwrap_or("").to_string();
+/// The host as allowlists and rate limits name it: with the port when it is not the scheme's own.
+pub fn host_key(url: &Url) -> String {
+    let host = url.host_str().unwrap_or("");
     match url.port() {
         Some(p) => format!("{host}:{p}"),
-        None => host,
+        None => host.to_string(),
     }
 }
 
@@ -447,10 +472,26 @@ mod tests {
             Some("Wed, 01 Jan 2025 00:00:00 GMT"),
         );
         let first = http.get(url, &hosts, 10.0, 1000, 1).await.unwrap();
-        assert_eq!(first, b"v1");
+        assert_eq!(*first, b"v1");
         http.set_fixture_not_modified(url);
         let second = http.get(url, &hosts, 10.0, 1000, 0).await.unwrap();
-        assert_eq!(second, b"v1");
+        assert_eq!(*second, b"v1");
+    }
+
+    #[tokio::test]
+    async fn a_cached_answer_does_not_wait_for_the_rate_limit() {
+        let http = SourceHttp::new().unwrap();
+        let url = "https://example.com/feed.xml";
+        let hosts = vec!["example.com".into()];
+        http.store_cache(url, Arc::new(b"v1".to_vec()), None, None, 60);
+        // The next request to this host may go out in ten minutes.
+        throttle(&http.next_ok, "example.com", 1.0 / 600.0).await;
+        let cached = http.get(url, &hosts, 1.0, 1000, 60);
+        let body = tokio::time::timeout(Duration::from_secs(5), cached)
+            .await
+            .expect("answered from the cache")
+            .unwrap();
+        assert_eq!(*body, b"v1");
     }
 
     #[test]

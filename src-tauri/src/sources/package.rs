@@ -444,7 +444,7 @@ fn sniff(path: &Path) -> Result<FileRead, IpcError> {
         return Ok(FileRead::List(text));
     }
     if value.get("plugins").is_some_and(Value::is_array) {
-        let (index, text) = repo::parse_index_text(&text)?;
+        let index = repo::parse_index_text(&text)?;
         return Ok(FileRead::Index { index, text });
     }
     if value.get("endpoints").is_some() || value.get("type").is_some() {

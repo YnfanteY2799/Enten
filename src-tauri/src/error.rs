@@ -28,11 +28,6 @@ impl From<sqlx::Error> for IpcError {
     }
 }
 
-/// The same by hand, for code that does not use `?` yet.
-pub fn db_err(e: impl std::fmt::Display) -> IpcError {
-    IpcError::new("db", e.to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use super::IpcError;

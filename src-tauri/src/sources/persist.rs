@@ -1,11 +1,14 @@
+use std::collections::HashMap;
+
+use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqliteConnection};
 
 use super::health;
 use super::manifest::{Manifest, parse_manifest};
-use super::types::{Repo, Source, SourceMode, SourcePrefs, SourceType};
+use super::types::{Health, Repo, Source, SourceMode, SourcePrefs, SourceType};
 use crate::clock::now_secs;
-use crate::db::{Db, Priority};
-use crate::error::{IpcError, db_err};
+use crate::db::{Db, Priority, flag};
+use crate::error::IpcError;
 use crate::settings::Mode;
 
 /// The columns `row_to_source` reads, plus the rest of the query.
@@ -26,39 +29,62 @@ macro_rules! select_sources {
     };
 }
 
+/// The columns `row_to_prefs` reads, plus the rest of the query.
+macro_rules! select_prefs {
+    ($rest:literal) => {
+        concat!(
+            "SELECT source_id, pin, use_for, lang, quality, groups_json, allow_nsfw, rate_rps FROM source_prefs ",
+            $rest
+        )
+    };
+}
+
+/// The columns `row_to_repo` reads, plus the rest of the query. SQLite counts the plugins, so a list of
+/// repositories does not read every whole index.
+macro_rules! select_repos {
+    ($rest:literal) => {
+        concat!(
+            "SELECT url, name, public_key, signed, fetched_at, \
+             CASE WHEN json_valid(index_json) THEN json_array_length(index_json, '$.plugins') END AS plugin_count, \
+             (SELECT auto_update FROM repo_prefs WHERE repo_url = repos.url) AS auto_pref \
+             FROM repos ",
+            $rest
+        )
+    };
+}
+
 pub async fn list_sources(db: &Db, mode: Option<Mode>) -> Result<Vec<Source>, IpcError> {
+    let loaded = list_loaded(db, mode).await?;
+    Ok(loaded.into_iter().map(|(source, _)| source).collect())
+}
+
+/// `list_sources`, each with the manifest its row holds. Reading one checks it against the schema, so a
+/// caller that needs both should not read it a second time.
+pub async fn list_loaded(db: &Db, mode: Option<Mode>) -> Result<Vec<(Source, Manifest)>, IpcError> {
     let records = sqlx::query(select_sources!(
         "WHERE deleted_at IS NULL ORDER BY priority ASC"
     ))
     .fetch_all(&db.reader)
-    .await
-    .map_err(db_err)?;
+    .await?;
+    let health = health::statuses(db).await?;
 
-    let mut out = Vec::new();
-    for r in records {
-        let id: String = r.try_get("id").map_err(db_err)?;
-        let manifest_json: String = r.try_get("manifest_json").map_err(db_err)?;
-        let settings = match seal_stored(db, &id, &manifest_json, stored_settings(&r)?).await {
-            Ok((_, settings)) => settings,
-            // One source saved by another version must not hide all the others.
-            Err(e) if e.code == "manifest_invalid" => {
-                tracing::warn!(%id, error = %e.message, "leaving out a source with an invalid manifest");
-                continue;
-            }
-            Err(e) => return Err(e),
-        };
-        let source = row_to_source(
-            &r,
-            health::status_for(db, &id).await?,
-            settings,
-            &manifest_json,
-        )?;
+    let mut out = Vec::with_capacity(records.len());
+    for r in &records {
         if let Some(m) = mode
-            && !source.mode.matches(m)
+            && !parse_mode(&r.try_get::<String, _>("mode")?)?.matches(m)
         {
             continue;
         }
-        out.push(source);
+        let id: String = r.try_get("id")?;
+        let health = health.get(&id).copied().unwrap_or(Health::Ok);
+        match row_to_source(db, r, health).await {
+            Ok(loaded) => out.push(loaded),
+            // One source saved by another version must not hide all the others.
+            Err(e) if e.code == "manifest_invalid" => {
+                tracing::warn!(%id, error = %e.message, "leaving out a source with an invalid manifest");
+            }
+            Err(e) => return Err(e),
+        }
     }
     Ok(out)
 }
@@ -74,8 +100,7 @@ pub async fn insert_source(
     db.write(Priority::User, move |conn| {
         Box::pin(async move { insert_source_conn(conn, &row).await })
     })
-    .await
-    .map_err(db_err)?;
+    .await?;
 
     get_source(db, &manifest.id).await
 }
@@ -90,12 +115,11 @@ async fn carry_settings(db: &Db, manifest: &Manifest) -> Result<serde_json::Valu
     )
     .bind(&manifest.id)
     .fetch_optional(&db.reader)
-    .await
-    .map_err(db_err)?;
+    .await?;
     let Some(row) = row else {
         return Ok(serde_json::Value::Object(merged));
     };
-    let old_manifest: String = row.try_get("manifest_json").map_err(db_err)?;
+    let old_manifest: String = row.try_get("manifest_json")?;
     let old_hosts = parse_manifest(&old_manifest)
         .map(|old| old.allow_hosts())
         .unwrap_or_default();
@@ -148,24 +172,27 @@ pub async fn replace_source_manifest(
             Ok(())
         })
     })
-    .await
-    .map_err(db_err)?;
+    .await?;
 
     get_source(db, &manifest.id).await
 }
 
 pub async fn get_source(db: &Db, id: &str) -> Result<Source, IpcError> {
+    Ok(load(db, id).await?.0)
+}
+
+/// One source with the manifest its row holds.
+async fn load(db: &Db, id: &str) -> Result<(Source, Manifest), IpcError> {
     let row = sqlx::query(select_sources!("WHERE id = ?1 AND deleted_at IS NULL"))
         .bind(id)
         .fetch_optional(&db.reader)
-        .await
-        .map_err(db_err)?
-        .ok_or_else(|| IpcError::new("not_found", format!("source `{id}` not found")))?;
-    let settings = stored_settings(&row)?;
-    let manifest_json: String = row.try_get("manifest_json").map_err(db_err)?;
-    let (_, settings) = seal_stored(db, id, &manifest_json, settings).await?;
-    let health = health::status_for(db, id).await?;
-    row_to_source(&row, health, settings, &manifest_json)
+        .await?
+        .ok_or_else(|| source_not_found(id))?;
+    row_to_source(db, &row, health::status_for(db, id).await?).await
+}
+
+fn source_not_found(id: &str) -> IpcError {
+    IpcError::new("not_found", format!("source `{id}` not found"))
 }
 
 /// What a source's row holds when its manifest is written.
@@ -233,133 +260,92 @@ async fn insert_source_conn(
     Ok(())
 }
 
-pub async fn load_manifest(db: &Db, id: &str) -> Result<(Manifest, serde_json::Value), IpcError> {
-    let row = sqlx::query(
-        "SELECT manifest_json, settings_json FROM sources WHERE id = ?1 AND deleted_at IS NULL",
+/// The manifest of an installed source, without its settings.
+pub async fn load_manifest(db: &Db, id: &str) -> Result<Manifest, IpcError> {
+    let json: String = sqlx::query_scalar(
+        "SELECT manifest_json FROM sources WHERE id = ?1 AND deleted_at IS NULL",
     )
     .bind(id)
     .fetch_optional(&db.reader)
-    .await
-    .map_err(db_err)?
-    .ok_or_else(|| IpcError::new("not_found", format!("source `{id}` not found")))?;
-    let mj: String = row.try_get("manifest_json").map_err(db_err)?;
-    let sj: String = row.try_get("settings_json").map_err(db_err)?;
-    let settings: serde_json::Value =
-        serde_json::from_str(&sj).unwrap_or_else(|_| serde_json::json!({}));
-    let (manifest, sealed) = seal_stored(db, id, &mj, settings).await?;
-    Ok((manifest, super::secrets::reveal(&sealed).await?))
+    .await?
+    .ok_or_else(|| source_not_found(id))?;
+    parse_manifest(&json)
 }
 
-/// The hosts each installed source's manifest may reach, by id, read without touching its settings.
-pub async fn installed_hosts(
-    db: &Db,
-) -> Result<std::collections::HashMap<String, Vec<String>>, IpcError> {
-    let rows = sqlx::query("SELECT id, manifest_json FROM sources WHERE deleted_at IS NULL")
-        .fetch_all(&db.reader)
-        .await
-        .map_err(db_err)?;
-    let mut out = std::collections::HashMap::new();
-    for r in rows {
-        let id: String = r.try_get("id").map_err(db_err)?;
-        let json: String = r.try_get("manifest_json").map_err(db_err)?;
-        if let Ok(manifest) = parse_manifest(&json) {
-            out.insert(id, manifest.allow_hosts());
-        }
-    }
-    Ok(out)
-}
-
-/// The source's manifest and settings with the requests per second it may use: its sheet's own rate,
-/// else the manifest's limit slowed to `default_rps` (`sources.rate`).
-///
-/// Why the default never speeds a source up: the manifest's `limits.rps` is what its host allows, and
-/// only a rate the user set on that source may go past it (`source-manifest.v1.json`, `limits.rps`).
+/// The source's manifest and settings with the requests per second it may use, see [`for_request`].
 pub async fn load_for_request(
     db: &Db,
     id: &str,
     default_rps: u32,
 ) -> Result<(Manifest, serde_json::Value), IpcError> {
-    let (mut manifest, settings) = load_manifest(db, id).await?;
-    let rate: Option<Option<i64>> =
-        sqlx::query_scalar("SELECT rate_rps FROM source_prefs WHERE source_id = ?1")
-            .bind(id)
-            .fetch_optional(&db.reader)
-            .await
-            .map_err(db_err)?;
-    manifest.limits.rps = match rate.flatten() {
-        Some(rate) => rate as f64,
+    let row = sqlx::query(
+        "SELECT manifest_json, settings_json, \
+         (SELECT rate_rps FROM source_prefs WHERE source_id = sources.id) AS rate_rps \
+         FROM sources WHERE id = ?1 AND deleted_at IS NULL",
+    )
+    .bind(id)
+    .fetch_optional(&db.reader)
+    .await?
+    .ok_or_else(|| source_not_found(id))?;
+    let manifest_json: String = row.try_get("manifest_json")?;
+    let (manifest, sealed) = seal_stored(db, id, &manifest_json, stored_settings(&row)?).await?;
+    for_request(manifest, &sealed, row.try_get("rate_rps")?, default_rps).await
+}
+
+/// Readies a source for a request: its settings with the secrets in them, and the rate of its own
+/// sheet, else the manifest's limit slowed to `default_rps` (`sources.rate`).
+///
+/// Why the default never speeds a source up: the manifest's `limits.rps` is what its host allows, and
+/// only a rate the user set on that source may go past it (`source-manifest.v1.json`, `limits.rps`).
+pub async fn for_request(
+    mut manifest: Manifest,
+    settings: &serde_json::Value,
+    rate: Option<u32>,
+    default_rps: u32,
+) -> Result<(Manifest, serde_json::Value), IpcError> {
+    manifest.limits.rps = match rate {
+        Some(rate) => f64::from(rate),
         None => manifest.limits.rps.min(f64::from(default_rps)),
     };
-    Ok((manifest, settings))
+    Ok((manifest, super::secrets::reveal(settings).await?))
 }
 
 pub async fn set_enabled(db: &Db, id: &str, enabled: bool) -> Result<Source, IpcError> {
-    let now = now_secs();
-    let en = if enabled { 1i64 } else { 0 };
-    let id_owned = id.to_string();
-    db.write(Priority::User, move |conn| {
-        Box::pin(async move {
-            sqlx::query(
-                "UPDATE sources SET enabled = ?1, updated_at = ?2 WHERE id = ?3 AND deleted_at IS NULL",
-            )
-            .bind(en)
-            .bind(now)
-            .bind(&id_owned)
-            .execute(&mut *conn)
-            .await?;
-            Ok(())
-        })
-    })
-    .await
-    .map_err(db_err)?;
+    let query = sqlx::query(
+        "UPDATE sources SET enabled = ?1, updated_at = ?2 WHERE id = ?3 AND deleted_at IS NULL",
+    )
+    .bind(enabled)
+    .bind(now_secs())
+    .bind(id);
+    db.execute(Priority::User, query).await?;
     get_source(db, id).await
 }
 
 /// §4a: the author key a live source was installed with. `None`: no such source; `Some(None)`: installed, not pinned.
 pub async fn signer_pin(db: &Db, id: &str) -> Result<Option<Option<String>>, IpcError> {
-    let row = sqlx::query("SELECT signer_fp FROM sources WHERE id = ?1 AND deleted_at IS NULL")
-        .bind(id)
-        .fetch_optional(&db.reader)
-        .await
-        .map_err(db_err)?;
-    row.map(|row| row.try_get::<Option<String>, _>("signer_fp"))
-        .transpose()
-        .map_err(db_err)
+    let pin =
+        sqlx::query_scalar("SELECT signer_fp FROM sources WHERE id = ?1 AND deleted_at IS NULL")
+            .bind(id)
+            .fetch_optional(&db.reader)
+            .await?;
+    Ok(pin)
 }
 
 /// §4a: pins (or clears) the author key of a source installed from a file.
 pub async fn set_signer_pin(db: &Db, id: &str, signer_fp: Option<&str>) -> Result<(), IpcError> {
-    let id_owned = id.to_string();
-    let fp = signer_fp.map(str::to_string);
-    db.write(Priority::User, move |conn| {
-        Box::pin(async move {
-            sqlx::query("UPDATE sources SET signer_fp = ?1 WHERE id = ?2 AND deleted_at IS NULL")
-                .bind(&fp)
-                .bind(&id_owned)
-                .execute(&mut *conn)
-                .await?;
-            Ok(())
-        })
-    })
-    .await
-    .map_err(db_err)
+    let query =
+        sqlx::query("UPDATE sources SET signer_fp = ?1 WHERE id = ?2 AND deleted_at IS NULL")
+            .bind(signer_fp)
+            .bind(id);
+    db.execute(Priority::User, query).await?;
+    Ok(())
 }
 
 pub async fn remove_source(db: &Db, id: &str) -> Result<(), IpcError> {
-    let now = now_secs();
-    let id_owned = id.to_string();
-    db.write(Priority::User, move |conn| {
-        Box::pin(async move {
-            sqlx::query("UPDATE sources SET deleted_at = ?1 WHERE id = ?2")
-                .bind(now)
-                .bind(&id_owned)
-                .execute(&mut *conn)
-                .await?;
-            Ok(())
-        })
-    })
-    .await
-    .map_err(db_err)?;
+    let query = sqlx::query("UPDATE sources SET deleted_at = ?1 WHERE id = ?2")
+        .bind(now_secs())
+        .bind(id);
+    db.execute(Priority::User, query).await?;
     Ok(())
 }
 
@@ -381,8 +367,7 @@ pub async fn reorder(db: &Db, mode: Mode, ids: &[String]) -> Result<Vec<Source>,
             Ok(())
         })
     })
-    .await
-    .map_err(db_err)?;
+    .await?;
     list_sources(db, Some(mode)).await
 }
 
@@ -391,7 +376,7 @@ pub async fn update_settings(
     id: &str,
     settings: serde_json::Value,
 ) -> Result<Source, IpcError> {
-    let (manifest, _) = load_manifest(db, id).await?;
+    let manifest = load_manifest(db, id).await?;
     let sealed = super::secrets::seal(&manifest, id, settings).await?;
     write_settings_json(db, id, &sealed).await?;
     get_source(db, id).await
@@ -400,46 +385,42 @@ pub async fn update_settings(
 pub async fn get_prefs(db: &Db, id: &str) -> Result<SourcePrefs, IpcError> {
     // Ensure the source exists (and is not soft-deleted).
     let source = get_source(db, id).await?;
-    let row = sqlx::query(
-        "SELECT pin, use_for, lang, quality, groups_json, allow_nsfw, rate_rps \
-         FROM source_prefs WHERE source_id = ?1",
-    )
-    .bind(id)
-    .fetch_optional(&db.reader)
-    .await
-    .map_err(db_err)?;
+    let row = sqlx::query(select_prefs!("WHERE source_id = ?1"))
+        .bind(id)
+        .fetch_optional(&db.reader)
+        .await?;
+    Ok(row_to_prefs(row.as_ref(), &source))
+}
 
+/// Every saved `source_prefs` row by source id, for [`row_to_prefs`].
+pub async fn prefs_rows(db: &Db) -> Result<HashMap<String, SqliteRow>, IpcError> {
+    let rows = sqlx::query(select_prefs!("")).fetch_all(&db.reader).await?;
+    rows.into_iter()
+        .map(|row| Ok((row.try_get("source_id")?, row)))
+        .collect()
+}
+
+/// What a source's sheet shows. A source nobody opened the sheet of has no row.
+pub fn row_to_prefs(row: Option<&SqliteRow>, source: &Source) -> SourcePrefs {
     let mut prefs = SourcePrefs::default();
     if let Some(r) = row {
         prefs.pin = r.get::<i64, _>("pin") != 0;
-        prefs.use_for = r
-            .try_get::<String, _>("use_for")
-            .unwrap_or_else(|_| "both".into());
-        prefs.lang = r
-            .try_get::<String, _>("lang")
-            .unwrap_or_else(|_| "any".into());
-        prefs.quality = r
-            .try_get::<String, _>("quality")
-            .unwrap_or_else(|_| "any".into());
+        prefs.use_for = r.try_get("use_for").unwrap_or_else(|_| "both".into());
+        prefs.lang = r.try_get("lang").unwrap_or_else(|_| "any".into());
+        prefs.quality = r.try_get("quality").unwrap_or_else(|_| "any".into());
         let groups_s: String = r.try_get("groups_json").unwrap_or_else(|_| "[]".into());
         prefs.groups = serde_json::from_str(&groups_s).unwrap_or_default();
         prefs.allow_nsfw = r.get::<i64, _>("allow_nsfw") != 0;
-        prefs.rate_rps = r
-            .try_get::<Option<i64>, _>("rate_rps")
-            .ok()
-            .flatten()
-            .map(|n| n as u32);
+        prefs.rate_rps = r.try_get("rate_rps").ok().flatten();
     }
-    prefs.trusted_only = source
-        .settings
-        .get("trustedOnly")
-        .or_else(|| source.settings.get("trusted_only"))
+    let setting = |key: &str, old_key: &str| {
+        let settings = &source.settings;
+        settings.get(key).or_else(|| settings.get(old_key))
+    };
+    prefs.trusted_only = setting("trustedOnly", "trusted_only")
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
-    prefs.min_seeders = source
-        .settings
-        .get("minSeeders")
-        .or_else(|| source.settings.get("min_seeders"))
+    prefs.min_seeders = setting("minSeeders", "min_seeders")
         .and_then(|v| v.as_u64())
         .unwrap_or(0) as u32;
     // allow18 in settings stays the live filter; prefer the prefs row when present.
@@ -450,77 +431,49 @@ pub async fn get_prefs(db: &Db, id: &str) -> Result<SourcePrefs, IpcError> {
             .and_then(|v| v.as_bool())
             .unwrap_or(false);
     }
-    Ok(prefs)
+    prefs
 }
 
 pub async fn set_prefs(db: &Db, id: &str, prefs: SourcePrefs) -> Result<SourcePrefs, IpcError> {
-    let _ = get_source(db, id).await?;
+    let source = get_source(db, id).await?;
     let use_for = match prefs.use_for.as_str() {
-        "search" | "auto" | "both" => prefs.use_for.clone(),
-        _ => "both".into(),
+        known @ ("search" | "auto" | "both") => known,
+        _ => "both",
     };
     let lang = match prefs.lang.as_str() {
-        "en" | "es" | "ja" | "any" => prefs.lang.clone(),
-        _ => "any".into(),
+        known @ ("en" | "es" | "ja" | "any") => known,
+        _ => "any",
     };
-    let quality = if prefs.quality.trim().is_empty() {
-        "any".into()
-    } else {
-        prefs.quality.clone()
+    let quality = match prefs.quality.as_str() {
+        blank if blank.trim().is_empty() => "any",
+        quality => quality,
     };
-    let rate = prefs.rate_rps.map(|n| n.clamp(1, 10) as i64);
-    let groups_json = serde_json::to_string(&prefs.groups).unwrap_or_else(|_| "[]".into());
-    let pin = if prefs.pin { 1i64 } else { 0 };
-    let allow = if prefs.allow_nsfw { 1i64 } else { 0 };
-    let sid = id.to_string();
-    let use_o = use_for.clone();
-    let lang_o = lang.clone();
-    let quality_o = quality.clone();
-    let groups_o = groups_json.clone();
+    let query = sqlx::query(
+        "INSERT INTO source_prefs (source_id, pin, use_for, lang, quality, groups_json, allow_nsfw, rate_rps) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) \
+         ON CONFLICT(source_id) DO UPDATE SET \
+           pin = excluded.pin, use_for = excluded.use_for, lang = excluded.lang, \
+           quality = excluded.quality, groups_json = excluded.groups_json, \
+           allow_nsfw = excluded.allow_nsfw, rate_rps = excluded.rate_rps",
+    )
+    .bind(id)
+    .bind(prefs.pin)
+    .bind(use_for)
+    .bind(lang)
+    .bind(quality)
+    .bind(serde_json::Value::from(prefs.groups.as_slice()).to_string())
+    .bind(prefs.allow_nsfw)
+    .bind(prefs.rate_rps.map(|n| n.clamp(1, 10)));
+    db.execute(Priority::User, query).await?;
 
-    db.write(Priority::User, move |conn| {
-        Box::pin(async move {
-            sqlx::query(
-                "INSERT INTO source_prefs (source_id, pin, use_for, lang, quality, groups_json, allow_nsfw, rate_rps) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) \
-                 ON CONFLICT(source_id) DO UPDATE SET \
-                   pin = excluded.pin, use_for = excluded.use_for, lang = excluded.lang, \
-                   quality = excluded.quality, groups_json = excluded.groups_json, \
-                   allow_nsfw = excluded.allow_nsfw, rate_rps = excluded.rate_rps",
-            )
-            .bind(&sid)
-            .bind(pin)
-            .bind(&use_o)
-            .bind(&lang_o)
-            .bind(&quality_o)
-            .bind(&groups_o)
-            .bind(allow)
-            .bind(rate)
-            .execute(&mut *conn)
-            .await?;
-            Ok(())
-        })
-    })
-    .await
-    .map_err(db_err)?;
-
-    // Keep F33 visibility in sync with the sheet switch.
-    let mut settings = {
-        let (_, s) = load_manifest(db, id).await?;
-        s
-    };
+    // Keep F33 visibility in sync with the sheet switch. None of these keys is a secret.
+    let mut settings = source.settings;
     if let Some(obj) = settings.as_object_mut() {
-        obj.insert("allow18".into(), serde_json::Value::Bool(prefs.allow_nsfw));
-        obj.insert(
-            "trustedOnly".into(),
-            serde_json::Value::Bool(prefs.trusted_only),
-        );
-        obj.insert(
-            "minSeeders".into(),
-            serde_json::Value::Number(prefs.min_seeders.into()),
-        );
+        obj.insert("allow18".into(), prefs.allow_nsfw.into());
+        obj.insert("trustedOnly".into(), prefs.trusted_only.into());
+        obj.insert("minSeeders".into(), prefs.min_seeders.into());
     }
-    let _ = update_settings(db, id, settings).await?;
+    write_settings_json(db, id, &settings).await?;
 
     get_prefs(db, id).await
 }
@@ -530,24 +483,14 @@ async fn write_settings_json(
     id: &str,
     settings: &serde_json::Value,
 ) -> Result<(), IpcError> {
-    let now = now_secs();
-    let id_owned = id.to_string();
-    let settings_s = settings.to_string();
-    db.write(Priority::User, move |conn| {
-        Box::pin(async move {
-            sqlx::query(
-                "UPDATE sources SET settings_json = ?1, updated_at = ?2 WHERE id = ?3 AND deleted_at IS NULL",
-            )
-            .bind(&settings_s)
-            .bind(now)
-            .bind(&id_owned)
-            .execute(&mut *conn)
-            .await?;
-            Ok(())
-        })
-    })
-    .await
-    .map_err(db_err)
+    let query = sqlx::query(
+        "UPDATE sources SET settings_json = ?1, updated_at = ?2 WHERE id = ?3 AND deleted_at IS NULL",
+    )
+    .bind(settings.to_string())
+    .bind(now_secs())
+    .bind(id);
+    db.execute(Priority::User, query).await?;
+    Ok(())
 }
 
 /// Moves a plaintext secret out of SQLite. Returns the sealed document.
@@ -566,25 +509,16 @@ async fn seal_stored(
     Ok((manifest, sealed))
 }
 
-fn stored_settings(row: &sqlx::sqlite::SqliteRow) -> Result<serde_json::Value, IpcError> {
-    let settings_s: String = row.try_get("settings_json").map_err(db_err)?;
+fn stored_settings(row: &SqliteRow) -> Result<serde_json::Value, IpcError> {
+    let settings_s: String = row.try_get("settings_json")?;
     Ok(serde_json::from_str(&settings_s).unwrap_or_else(|_| serde_json::json!({})))
 }
 
 pub async fn list_repos(db: &Db) -> Result<Vec<Repo>, IpcError> {
-    let rows = sqlx::query(
-        "SELECT url, name, public_key, signed, index_json, fetched_at, \
-         (SELECT auto_update FROM repo_prefs WHERE repo_url = repos.url) AS auto_pref \
-         FROM repos WHERE deleted_at IS NULL",
-    )
-    .fetch_all(&db.reader)
-    .await
-    .map_err(db_err)?;
-    let mut out = Vec::new();
-    for r in rows {
-        out.push(row_to_repo(&r)?);
-    }
-    Ok(out)
+    let rows = sqlx::query(select_repos!("WHERE deleted_at IS NULL"))
+        .fetch_all(&db.reader)
+        .await?;
+    rows.iter().map(row_to_repo).collect()
 }
 
 pub async fn upsert_repo(
@@ -595,49 +529,34 @@ pub async fn upsert_repo(
     signed: bool,
     index_json: &str,
 ) -> Result<Repo, IpcError> {
-    let now = now_secs();
-    let url_o = url.to_string();
-    let name_o = name.to_string();
-    let pk = public_key.map(str::to_string);
-    let index_o = index_json.to_string();
-    let signed_i = if signed { 1i64 } else { 0 };
-    db.write(Priority::User, move |conn| {
-        Box::pin(async move {
-            sqlx::query(
-                "INSERT INTO repos (url, name, public_key, signed, index_json, fetched_at, added_at) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6) \
-                 ON CONFLICT(url) DO UPDATE SET \
-                   name=excluded.name, public_key=excluded.public_key, signed=excluded.signed, \
-                   index_json=excluded.index_json, fetched_at=excluded.fetched_at, deleted_at=NULL",
-            )
-            .bind(&url_o)
-            .bind(&name_o)
-            .bind(pk.as_deref())
-            .bind(signed_i)
-            .bind(&index_o)
-            .bind(now)
-            .execute(&mut *conn)
-            .await?;
-            Ok(())
-        })
-    })
-    .await
-    .map_err(db_err)?;
+    let query = sqlx::query(
+        "INSERT INTO repos (url, name, public_key, signed, index_json, fetched_at, added_at) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6) \
+         ON CONFLICT(url) DO UPDATE SET \
+           name=excluded.name, public_key=excluded.public_key, signed=excluded.signed, \
+           index_json=excluded.index_json, fetched_at=excluded.fetched_at, deleted_at=NULL",
+    )
+    .bind(url)
+    .bind(name)
+    .bind(public_key)
+    .bind(signed)
+    .bind(index_json)
+    .bind(now_secs());
+    db.execute(Priority::User, query).await?;
     get_repo(db, url).await
 }
 
 pub async fn get_repo(db: &Db, url: &str) -> Result<Repo, IpcError> {
-    let row = sqlx::query(
-        "SELECT url, name, public_key, signed, index_json, fetched_at, \
-         (SELECT auto_update FROM repo_prefs WHERE repo_url = repos.url) AS auto_pref \
-         FROM repos WHERE url = ?1 AND deleted_at IS NULL",
-    )
-    .bind(url)
-    .fetch_optional(&db.reader)
-    .await
-    .map_err(db_err)?
-    .ok_or_else(|| IpcError::new("not_found", format!("repo `{url}` not found")))?;
+    let row = sqlx::query(select_repos!("WHERE url = ?1 AND deleted_at IS NULL"))
+        .bind(url)
+        .fetch_optional(&db.reader)
+        .await?
+        .ok_or_else(|| repo_not_found(url))?;
     row_to_repo(&row)
+}
+
+fn repo_not_found(url: &str) -> IpcError {
+    IpcError::new("not_found", format!("repo `{url}` not found"))
 }
 
 /// Trust material for refresh: pinned TOFU key + last index (for announced `nextPublicKey`).
@@ -653,11 +572,10 @@ pub async fn get_repo_pin(db: &Db, url: &str) -> Result<RepoPin, IpcError> {
     )
     .bind(url)
     .fetch_optional(&db.reader)
-    .await
-    .map_err(db_err)?
-    .ok_or_else(|| IpcError::new("not_found", format!("repo `{url}` not found")))?;
+    .await?
+    .ok_or_else(|| repo_not_found(url))?;
     Ok(RepoPin {
-        signed: row.try_get::<i64, _>("signed").map_err(db_err)? != 0,
+        signed: flag(&row, "signed")?,
         public_key: optional_text(&row, "public_key"),
         index_json: optional_text(&row, "index_json"),
     })
@@ -681,29 +599,24 @@ pub async fn remove_repo(db: &Db, url: &str) -> Result<(), IpcError> {
             Ok(())
         })
     })
-    .await
-    .map_err(db_err)?;
+    .await?;
     Ok(())
 }
 
 async fn next_priority(db: &Db, mode: SourceMode) -> Result<i64, IpcError> {
-    let mode_s = mode.as_str();
-    let row = sqlx::query(
-        "SELECT COALESCE(MAX(priority), -1) + 1 AS p FROM sources \
+    let next = sqlx::query_scalar(
+        "SELECT COALESCE(MAX(priority), -1) + 1 FROM sources \
          WHERE deleted_at IS NULL AND (mode = ?1 OR mode = 'both')",
     )
-    .bind(mode_s)
+    .bind(mode.as_str())
     .fetch_one(&db.reader)
-    .await
-    .map_err(db_err)?;
-    row.try_get("p").map_err(db_err)
+    .await?;
+    Ok(next)
 }
 
 pub fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
-    let mut h = Sha256::new();
-    h.update(bytes);
-    hex::encode(h.finalize())
+    hex::encode(Sha256::digest(bytes))
 }
 
 fn parse_mode(s: &str) -> Result<SourceMode, IpcError> {
@@ -729,67 +642,47 @@ fn parse_type(s: &str) -> Result<SourceType, IpcError> {
 /// The text of a column that can be empty.
 ///
 /// Trap: `try_get(..).ok()` reads a plain `String`, and SQLite hands an empty column over as `""`.
-fn optional_text(row: &sqlx::sqlite::SqliteRow, column: &str) -> Option<String> {
+fn optional_text(row: &SqliteRow, column: &str) -> Option<String> {
     row.try_get::<Option<String>, _>(column).ok().flatten()
 }
 
-fn row_to_source(
-    r: &sqlx::sqlite::SqliteRow,
-    health: super::types::Health,
-    settings: serde_json::Value,
-    manifest_json: &str,
-) -> Result<Source, IpcError> {
-    let mode_s: String = r.try_get("mode").map_err(db_err)?;
-    let type_s: String = r.try_get("type").map_err(db_err)?;
-    let unsigned_flag: i64 = r.try_get("unsigned_flag").unwrap_or(0);
-    let pin_flag: i64 = r.try_get("pin_flag").unwrap_or(0);
-    Ok(Source {
-        id: r.try_get("id").map_err(db_err)?,
-        name: r.try_get("name").map_err(db_err)?,
-        mode: parse_mode(&mode_s)?,
-        type_: parse_type(&type_s)?,
+/// Reads a row of `select_sources!` and the manifest in it, sealing a secret an older version left in SQLite.
+async fn row_to_source(
+    db: &Db,
+    r: &SqliteRow,
+    health: Health,
+) -> Result<(Source, Manifest), IpcError> {
+    let id: String = r.try_get("id")?;
+    let manifest_json: String = r.try_get("manifest_json")?;
+    let (manifest, settings) = seal_stored(db, &id, &manifest_json, stored_settings(r)?).await?;
+    let source = Source {
+        id,
+        name: r.try_get("name")?,
+        mode: parse_mode(&r.try_get::<String, _>("mode")?)?,
+        type_: parse_type(&r.try_get::<String, _>("type")?)?,
         version: optional_text(r, "version"),
         repo_url: optional_text(r, "repo_url"),
-        enabled: r.try_get::<i64, _>("enabled").map_err(db_err)? != 0,
-        priority: r.try_get("priority").map_err(db_err)?,
+        enabled: flag(r, "enabled")?,
+        priority: r.try_get("priority")?,
         health,
         settings,
-        unsigned: unsigned_flag != 0,
-        pinned: pin_flag != 0,
-        nsfw: nsfw_from_manifest(manifest_json),
+        unsigned: flag(r, "unsigned_flag").unwrap_or(false),
+        pinned: flag(r, "pin_flag").unwrap_or(false),
+        nsfw: manifest.is_adult(),
         title_count: r.try_get::<i64, _>("title_count").unwrap_or(0) as u32,
-    })
-}
-
-fn nsfw_from_manifest(manifest_json: &str) -> bool {
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(manifest_json) else {
-        return false;
     };
-    if value.get("nsfw").and_then(|v| v.as_bool()) == Some(true) {
-        return true;
-    }
-    value.get("contentWarning").and_then(|v| v.as_str()) == Some("adult")
+    Ok((source, manifest))
 }
 
-fn row_to_repo(r: &sqlx::sqlite::SqliteRow) -> Result<Repo, IpcError> {
-    let index_json = optional_text(r, "index_json");
-    let plugin_count = index_json
-        .as_deref()
-        .and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok())
-        .and_then(|v| {
-            v.get("plugins")
-                .and_then(|p| p.as_array())
-                .map(|a| a.len() as u32)
-        })
-        .unwrap_or(0);
-    let url: String = r.try_get("url").map_err(db_err)?;
+fn row_to_repo(r: &SqliteRow) -> Result<Repo, IpcError> {
+    let url: String = r.try_get("url")?;
     let local = url.starts_with("file:") || std::path::Path::new(&url).exists();
     Ok(Repo {
         url,
-        name: r.try_get("name").map_err(db_err)?,
-        signed: r.try_get::<i64, _>("signed").map_err(db_err)? != 0,
+        name: r.try_get("name")?,
+        signed: flag(r, "signed")?,
         public_key: optional_text(r, "public_key"),
-        plugin_count,
+        plugin_count: r.try_get::<Option<i64>, _>("plugin_count")?.unwrap_or(0) as u32,
         local,
         fetched_at: r.try_get::<Option<i64>, _>("fetched_at").ok().flatten(),
         auto_update: r
@@ -806,38 +699,21 @@ pub async fn remote_repos_older_than(
     age: std::time::Duration,
 ) -> Result<Vec<Repo>, IpcError> {
     let before = now_secs().saturating_sub(age.as_secs() as i64);
-    let rows = sqlx::query(
-        "SELECT url, name, public_key, signed, index_json, fetched_at, \
-         (SELECT auto_update FROM repo_prefs WHERE repo_url = repos.url) AS auto_pref \
-         FROM repos WHERE deleted_at IS NULL AND (fetched_at IS NULL OR fetched_at < ?1)",
-    )
-    .bind(before)
-    .fetch_all(&db.reader)
-    .await
-    .map_err(db_err)?;
-    let repos: Result<Vec<Repo>, IpcError> = rows.iter().map(row_to_repo).collect();
-    Ok(repos?.into_iter().filter(|repo| !repo.local).collect())
+    let mut repos = list_repos(db).await?;
+    repos.retain(|repo| !repo.local && repo.fetched_at.is_none_or(|at| at < before));
+    Ok(repos)
 }
 
 /// F85: the repository's own *Auto-update*.
 pub async fn set_repo_auto_update(db: &Db, url: &str, auto: bool) -> Result<Repo, IpcError> {
     get_repo(db, url).await?;
-    let url_o = url.to_string();
-    db.write(Priority::User, move |conn| {
-        Box::pin(async move {
-            sqlx::query(
-                "INSERT INTO repo_prefs (repo_url, auto_update) VALUES (?1, ?2) \
-                 ON CONFLICT(repo_url) DO UPDATE SET auto_update = excluded.auto_update",
-            )
-            .bind(&url_o)
-            .bind(i64::from(auto))
-            .execute(&mut *conn)
-            .await?;
-            Ok(())
-        })
-    })
-    .await
-    .map_err(db_err)?;
+    let query = sqlx::query(
+        "INSERT INTO repo_prefs (repo_url, auto_update) VALUES (?1, ?2) \
+         ON CONFLICT(repo_url) DO UPDATE SET auto_update = excluded.auto_update",
+    )
+    .bind(url)
+    .bind(auto);
+    db.execute(Priority::User, query).await?;
     get_repo(db, url).await
 }
 

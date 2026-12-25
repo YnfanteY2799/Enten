@@ -1,8 +1,10 @@
+use std::cell::LazyCell;
 use std::collections::HashMap;
+use std::ops::Deref;
 
 use super::types::{RawRelease, SearchFilters, SearchHit, SourcePrefs};
 use crate::engine::magnet::infohash_from_magnet;
-use crate::parse::Languages;
+use crate::parse::{Languages, ParsedRelease};
 use crate::settings::Mode;
 
 /// What one source's sheet asks of its results.
@@ -22,12 +24,11 @@ impl SourceRules {
 
     /// Preferences only move a row: up for the quality and the groups, down below everything
     /// else for another language.
-    fn rank(&self, title: &str, mode: Mode) -> i32 {
+    fn rank(&self, title: &str, parsed: &impl Deref<Target = ParsedRelease>) -> i32 {
         let prefs = &self.prefs;
         if prefs.quality == "any" && prefs.groups.is_empty() && prefs.lang == "any" {
             return 0;
         }
-        let parsed = crate::parse::parse(title, mode);
         let lower = title.to_lowercase();
         let quality = match prefs.quality.to_ascii_lowercase().as_str() {
             "any" => false,
@@ -36,12 +37,10 @@ impl SourceRules {
             "scans" => lower.contains("scan"),
             want => resolution_matches(parsed.resolution.as_deref().unwrap_or(""), want),
         };
-        let group = parsed.group.is_some_and(|g| {
-            prefs
-                .groups
-                .iter()
-                .any(|want| want.eq_ignore_ascii_case(&g))
-        });
+        let group = parsed
+            .group
+            .as_ref()
+            .is_some_and(|g| prefs.groups.iter().any(|want| want.eq_ignore_ascii_case(g)));
         let lang = parsed
             .subs_lang
             .as_deref()
@@ -79,11 +78,16 @@ pub fn fold_into(
 ) -> usize {
     let mut kept = 0usize;
     for r in raw {
-        if !rules.allows(&r) || !passes_filters(&r, filters, mode, &rules.lang) {
+        if !rules.allows(&r) {
+            continue;
+        }
+        // Read the first time the filters or the ranking ask, and only once for both.
+        let parsed = LazyCell::new(|| crate::parse::parse(&r.title, mode));
+        if !passes_filters(&r, &parsed, filters, mode, &rules.lang) {
             continue;
         }
         kept += 1;
-        let rank = rules.rank(&r.title, mode);
+        let rank = rules.rank(&r.title, &parsed);
 
         let hash = r
             .infohash
@@ -125,11 +129,15 @@ pub fn fold_into(
                     existing.also_on.push(hit.source_id.clone());
                     existing.source_count += 1;
                 }
-                existing.seeders = max_opt(existing.seeders, hit.seeders);
-                existing.leechers = max_opt(existing.leechers, hit.leechers);
+                // `None` is less than any number.
+                existing.seeders = existing.seeders.max(hit.seeders);
+                existing.leechers = existing.leechers.max(hit.leechers);
                 existing.rank = existing.rank.max(hit.rank);
                 existing.trusted = existing.trusted || hit.trusted;
-                existing.published_unix = min_opt(existing.published_unix, hit.published_unix);
+                existing.published_unix = [existing.published_unix, hit.published_unix]
+                    .into_iter()
+                    .flatten()
+                    .min();
                 if existing.magnet.is_none() {
                     existing.magnet = hit.magnet;
                 }
@@ -162,7 +170,13 @@ pub fn sorted_snapshot(
     out
 }
 
-fn passes_filters(r: &RawRelease, filters: &SearchFilters, mode: Mode, source_lang: &str) -> bool {
+fn passes_filters(
+    r: &RawRelease,
+    parsed: &impl Deref<Target = ParsedRelease>,
+    filters: &SearchFilters,
+    mode: Mode,
+    source_lang: &str,
+) -> bool {
     if filters.trusted_only == Some(true) && !r.trusted {
         return false;
     }
@@ -184,12 +198,6 @@ fn passes_filters(r: &RawRelease, filters: &SearchFilters, mode: Mode, source_la
             return false;
         }
     }
-    let needs_parse =
-        filters.resolution.is_some() || filters.group.is_some() || filters.batches.is_some();
-    if !needs_parse {
-        return true;
-    }
-    let parsed = crate::parse::parse(&r.title, mode);
     if let Some(ref want) = filters.resolution {
         let ok = match manga_quality(mode, want) {
             Some(word) => r.title.to_ascii_lowercase().contains(word),
@@ -282,24 +290,6 @@ fn resolution_matches(got: &str, want: &str) -> bool {
     let g = got.trim_end_matches(['p', 'P']);
     let w = want.trim_end_matches(['p', 'P']);
     g.eq_ignore_ascii_case(w) || got.eq_ignore_ascii_case(want)
-}
-
-fn max_opt(a: Option<u32>, b: Option<u32>) -> Option<u32> {
-    match (a, b) {
-        (Some(x), Some(y)) => Some(x.max(y)),
-        (Some(x), None) => Some(x),
-        (None, Some(y)) => Some(y),
-        (None, None) => None,
-    }
-}
-
-fn min_opt(a: Option<i64>, b: Option<i64>) -> Option<i64> {
-    match (a, b) {
-        (Some(x), Some(y)) => Some(x.min(y)),
-        (Some(x), None) => Some(x),
-        (None, Some(y)) => Some(y),
-        (None, None) => None,
-    }
 }
 
 #[cfg(test)]
@@ -411,7 +401,12 @@ mod tests {
             lang: "es".into(),
             ..SourcePrefs::default()
         });
-        assert!(spanish.rank(best, Mode::Anime) < 0);
+        assert!(
+            spanish.rank(
+                best,
+                &LazyCell::new(|| crate::parse::parse(best, Mode::Anime))
+            ) < 0
+        );
     }
 
     fn nyaa(title: &str, category: &str) -> RawRelease {

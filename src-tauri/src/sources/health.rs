@@ -1,9 +1,11 @@
-use sqlx::Row;
+use std::collections::HashMap;
+
+use sqlx::{Row, sqlite::SqliteRow};
 
 use super::types::{Health, HealthCheck, SourceHealthSnapshot};
 use crate::clock::now_secs;
-use crate::db::{Db, Priority};
-use crate::error::{IpcError, db_err};
+use crate::db::{Db, Priority, flag};
+use crate::error::IpcError;
 
 /// Checks kept per source: the lanes draw them all (four days of the default hourly check).
 const RING: i64 = 96;
@@ -54,176 +56,160 @@ pub async fn record_probe(
             Ok(())
         })
     })
-    .await
-    .map_err(db_err)?;
+    .await?;
     Ok(())
 }
 
-pub async fn status_for(db: &Db, source_id: &str) -> Result<Health, IpcError> {
-    let rows = sqlx::query(
-        "SELECT ok, latency_ms, error FROM source_health \
-         WHERE source_id = ?1 ORDER BY at DESC, id DESC LIMIT ?2",
-    )
-    .bind(source_id)
-    .bind(RECENT as i64)
-    .fetch_all(&db.reader)
-    .await
-    .map_err(db_err)?;
-
-    if rows.is_empty() {
-        return Ok(Health::Ok);
-    }
-
-    let fail_streak = rows
-        .iter()
-        .take_while(|r| r.get::<i64, _>("ok") == 0)
-        .count();
-    if fail_streak >= 3 {
-        return Ok(Health::Failing);
-    }
-
-    let recent: Vec<_> = rows.iter().take(3).collect();
-    let any_timeout = recent.iter().any(|r| {
-        let err: Option<String> = r.try_get("error").ok().flatten();
-        err.is_some_and(|e| e.contains("timeout") || e.contains("timed out"))
-    });
-
-    let mut latencies: Vec<i64> = rows
-        .iter()
-        .filter_map(|r| {
-            if r.get::<i64, _>("ok") == 1 {
-                r.try_get::<Option<i64>, _>("latency_ms").ok().flatten()
-            } else {
-                None
-            }
-        })
-        .collect();
-    latencies.sort_unstable();
-    let p50 = if latencies.is_empty() {
-        0
-    } else {
-        latencies[latencies.len() / 2]
-    };
-
-    if any_timeout || p50 >= 600 {
-        Ok(Health::Slow)
-    } else {
-        Ok(Health::Ok)
-    }
-}
-
-/// The last `RING` checks for one source as spark heights (0 = fail) and as checks, newest last; the
-/// figures (`check_count`, `answered_pct`, `median_ms`) count only the newest `RECENT`.
-pub async fn snapshot_for(db: &Db, source_id: &str) -> Result<SourceHealthSnapshot, IpcError> {
+/// The newest `limit` checks of one source, newest first.
+async fn checks_of(db: &Db, source_id: &str, limit: i64) -> Result<Vec<HealthCheck>, IpcError> {
     let rows = sqlx::query(
         "SELECT at, ok, latency_ms, error FROM source_health \
          WHERE source_id = ?1 ORDER BY at DESC, id DESC LIMIT ?2",
     )
     .bind(source_id)
-    .bind(RING)
+    .bind(limit)
     .fetch_all(&db.reader)
-    .await
-    .map_err(db_err)?;
+    .await?;
+    rows.iter().map(row_to_check).collect()
+}
 
-    let checked_at = rows.first().map(|r| r.get::<i64, _>("at")).unwrap_or(0);
-    let last_ok = rows
-        .first()
-        .map(|r| r.get::<i64, _>("ok") == 1)
-        .unwrap_or(false);
-    let last_latency_ms = rows.first().and_then(|r| {
-        if r.get::<i64, _>("ok") == 1 {
-            r.try_get::<Option<i64>, _>("latency_ms")
-                .ok()
-                .flatten()
-                .map(|n| n as u32)
-        } else {
-            None
-        }
-    });
-    let last_error = rows.first().and_then(|r| {
-        if r.get::<i64, _>("ok") == 0 {
-            r.try_get::<Option<String>, _>("error").ok().flatten()
-        } else {
-            None
-        }
-    });
-
-    let recent = &rows[..rows.len().min(RECENT)];
-    let check_count = recent.len() as u32;
-    let ok_latencies: Vec<i64> = recent
-        .iter()
-        .filter_map(|r| {
-            if r.get::<i64, _>("ok") == 1 {
-                r.try_get::<Option<i64>, _>("latency_ms").ok().flatten()
-            } else {
-                None
-            }
-        })
-        .collect();
-    let answered = ok_latencies.len() as u32;
-    let answered_pct = if check_count == 0 {
-        0
-    } else {
-        ((answered as u64 * 100) / u64::from(check_count)) as u32
-    };
-    let mut sorted = ok_latencies;
-    sorted.sort_unstable();
-    let median_ms = if sorted.is_empty() {
-        None
-    } else {
-        Some(sorted[sorted.len() / 2] as u32)
-    };
-
-    // Query is newest-first; reverse so history is oldest → newest (newest last).
-    let mut history: Vec<f64> = rows
-        .iter()
-        .rev()
-        .map(|r| {
-            let ok = r.get::<i64, _>("ok") == 1;
-            let latency = r.try_get::<Option<i64>, _>("latency_ms").ok().flatten();
-            spark_height(ok, latency)
-        })
-        .collect();
-    let checks: Vec<HealthCheck> = rows
-        .iter()
-        .rev()
-        .map(|r| HealthCheck {
-            at: r.get::<i64, _>("at"),
-            ok: r.get::<i64, _>("ok") == 1,
-            latency_ms: r
-                .try_get::<Option<i64>, _>("latency_ms")
-                .ok()
-                .flatten()
-                .map(|n| n as u32),
-            error: r.try_get::<Option<String>, _>("error").ok().flatten(),
-        })
-        .collect();
-    if history.len() < RING as usize {
-        let pad = RING as usize - history.len();
-        let mut padded = vec![0.0; pad];
-        padded.append(&mut history);
-        history = padded;
+/// `checks_of` for every source at once, by source id.
+async fn checks_by_source(
+    db: &Db,
+    limit: i64,
+) -> Result<HashMap<String, Vec<HealthCheck>>, IpcError> {
+    let rows = sqlx::query(
+        "SELECT source_id, at, ok, latency_ms, error FROM ( \
+           SELECT *, ROW_NUMBER() OVER (PARTITION BY source_id ORDER BY at DESC, id DESC) AS place FROM source_health \
+         ) WHERE place <= ?1 ORDER BY source_id, place",
+    )
+    .bind(limit)
+    .fetch_all(&db.reader)
+    .await?;
+    let mut out: HashMap<String, Vec<HealthCheck>> = HashMap::new();
+    for row in &rows {
+        out.entry(row.try_get("source_id")?)
+            .or_default()
+            .push(row_to_check(row)?);
     }
+    Ok(out)
+}
 
-    Ok(SourceHealthSnapshot {
-        id: source_id.to_string(),
-        history,
-        last_error,
-        checked_at,
-        check_count,
-        answered_pct,
-        median_ms,
-        last_latency_ms,
-        last_ok,
-        checks,
+fn row_to_check(row: &SqliteRow) -> Result<HealthCheck, IpcError> {
+    Ok(HealthCheck {
+        at: row.try_get("at")?,
+        ok: flag(row, "ok")?,
+        latency_ms: row
+            .try_get::<Option<i64>, _>("latency_ms")?
+            .map(|n| n as u32),
+        error: row.try_get("error")?,
     })
 }
 
-fn spark_height(ok: bool, latency_ms: Option<i64>) -> f64 {
+pub async fn status_for(db: &Db, source_id: &str) -> Result<Health, IpcError> {
+    Ok(judge(&checks_of(db, source_id, RECENT as i64).await?))
+}
+
+/// `status_for` every source that was ever checked, by id.
+pub async fn statuses(db: &Db) -> Result<HashMap<String, Health>, IpcError> {
+    let checks = checks_by_source(db, RECENT as i64).await?;
+    Ok(checks
+        .into_iter()
+        .map(|(id, checks)| (id, judge(&checks)))
+        .collect())
+}
+
+/// `checks` are the newest `RECENT`, newest first. A source nobody checked yet counts as well.
+fn judge(checks: &[HealthCheck]) -> Health {
+    if checks.iter().take_while(|check| !check.ok).count() >= 3 {
+        return Health::Failing;
+    }
+    let any_timeout = checks.iter().take(3).any(|check| {
+        check
+            .error
+            .as_ref()
+            .is_some_and(|e| e.contains("timeout") || e.contains("timed out"))
+    });
+    if any_timeout || median(&answer_times(checks)).is_some_and(|ms| ms >= 600) {
+        Health::Slow
+    } else {
+        Health::Ok
+    }
+}
+
+/// How long each check that got an answer took.
+fn answer_times(checks: &[HealthCheck]) -> Vec<u32> {
+    checks
+        .iter()
+        .filter(|check| check.ok)
+        .filter_map(|check| check.latency_ms)
+        .collect()
+}
+
+fn median(times: &[u32]) -> Option<u32> {
+    let mut sorted = times.to_vec();
+    sorted.sort_unstable();
+    sorted.get(sorted.len() / 2).copied()
+}
+
+/// One snapshot per source of `ids`, in that order.
+pub async fn snapshots(
+    db: &Db,
+    ids: impl IntoIterator<Item = String>,
+) -> Result<Vec<SourceHealthSnapshot>, IpcError> {
+    let mut checks = checks_by_source(db, RING).await?;
+    Ok(ids
+        .into_iter()
+        .map(|id| {
+            let own = checks.remove(&id).unwrap_or_default();
+            snapshot(id, own)
+        })
+        .collect())
+}
+
+/// The last `RING` checks for one source as spark heights (0 = fail) and as checks, newest last; the
+/// figures (`check_count`, `answered_pct`, `median_ms`) count only the newest `RECENT`.
+/// `checks` arrive newest first.
+fn snapshot(id: String, mut checks: Vec<HealthCheck>) -> SourceHealthSnapshot {
+    let recent = &checks[..checks.len().min(RECENT)];
+    let times = answer_times(recent);
+    let answered_pct = (times.len() * 100)
+        .checked_div(recent.len())
+        .unwrap_or_default() as u32;
+    let check_count = recent.len() as u32;
+    let median_ms = median(&times);
+
+    checks.reverse();
+    let last = checks.last();
+    let mut history = vec![0.0; (RING as usize).saturating_sub(checks.len())];
+    history.extend(
+        checks
+            .iter()
+            .map(|check| spark_height(check.ok, check.latency_ms)),
+    );
+    SourceHealthSnapshot {
+        id,
+        history,
+        last_error: last
+            .filter(|check| !check.ok)
+            .and_then(|check| check.error.clone()),
+        checked_at: last.map_or(0, |check| check.at),
+        check_count,
+        answered_pct,
+        median_ms,
+        last_latency_ms: last
+            .filter(|check| check.ok)
+            .and_then(|check| check.latency_ms),
+        last_ok: last.is_some_and(|check| check.ok),
+        checks,
+    }
+}
+
+fn spark_height(ok: bool, latency_ms: Option<u32>) -> f64 {
     if !ok {
         return 0.0;
     }
-    let ms = latency_ms.unwrap_or(0) as f64;
+    let ms = f64::from(latency_ms.unwrap_or(0));
     ((SPARK_LATENCY_CAP_MS - ms.min(SPARK_LATENCY_CAP_MS)) / SPARK_LATENCY_CAP_MS)
         .clamp(SPARK_OK_FLOOR, 1.0)
 }
@@ -289,7 +275,7 @@ mod tests {
         )
         .await
         .unwrap();
-        let snap = snapshot_for(&db, "h3").await.unwrap();
+        let snap = snapshots(&db, ["h3".to_string()]).await.unwrap().remove(0);
         assert_eq!(snap.history.len(), RING as usize);
         assert_eq!(snap.history[95], 0.0);
         assert!(snap.history[94] >= SPARK_OK_FLOOR);
@@ -332,7 +318,7 @@ mod tests {
                 .await
                 .unwrap();
         }
-        let snap = snapshot_for(&db, "h4").await.unwrap();
+        let snap = snapshots(&db, ["h4".to_string()]).await.unwrap().remove(0);
         assert_eq!(snap.history.len(), RING as usize);
         assert_eq!(snap.checks.len(), RING as usize);
         assert_eq!(snap.checks[0].latency_ms, Some(900));

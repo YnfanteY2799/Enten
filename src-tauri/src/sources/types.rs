@@ -295,6 +295,18 @@ pub struct TrySearchResult {
     pub error: Option<String>,
 }
 
+impl TrySearchResult {
+    pub fn failed(ms: u32, error: impl Into<String>) -> Self {
+        Self {
+            ok: false,
+            ms,
+            total: 0,
+            items: Vec::new(),
+            error: Some(error.into()),
+        }
+    }
+}
+
 /// F85 Look-before-you-trust preview (`repos_preview`). Always `ok: true` on success; errors via `IpcError`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

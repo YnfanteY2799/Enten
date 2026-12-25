@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use chrono::Utc;
 
+use super::manifest::Manifest;
 use super::persist;
 use super::redact::{SECRET_KEYS, redact_url};
 use super::types::{
@@ -18,16 +19,13 @@ const KEY_PLACEHOLDER: &str = "{apikey}";
 
 pub async fn export_list(db: &Db) -> Result<ExportedSources, IpcError> {
     let repos = persist::list_repos(db).await?;
-    let sources = persist::list_sources(db, None).await?;
+    let sources = persist::list_loaded(db, None).await?;
+    let saved = persist::prefs_rows(db).await?;
     let mut out_sources = Vec::with_capacity(sources.len());
-    for source in sources {
-        let prefs = persist::get_prefs(db, &source.id).await.unwrap_or_default();
-        let url = feed_url_for_source(db, &source.id, &source.settings).await;
-        let lang = persist::load_manifest(db, &source.id)
-            .await
-            .ok()
-            .map(|(m, _)| m.lang)
-            .unwrap_or_else(|| "any".into());
+    for (source, manifest) in sources {
+        let prefs = persist::row_to_prefs(saved.get(&source.id), &source);
+        let lang = manifest.lang.clone();
+        let url = feed_url(&source.settings, manifest);
         out_sources.push(ExportedSource {
             id: source.id,
             name: source.name,
@@ -183,7 +181,7 @@ pub async fn import_apply(
                 id
             }
             (None, Some(url)) => {
-                let mode = parse_mode(&source.mode);
+                let mode = Mode::from_label(&source.mode);
                 let name = Some(source.name.clone());
                 match engine
                     .add_feed(db, url, &source.type_, None, mode, name)
@@ -272,7 +270,7 @@ fn strip_secret_fields(value: &mut serde_json::Value) -> u32 {
 }
 
 /// A key in the URL becomes `{apikey}`, which the importing app fills from the source's own key setting.
-async fn feed_url_for_source(db: &Db, id: &str, settings: &serde_json::Value) -> Option<String> {
+fn feed_url(settings: &serde_json::Value, manifest: Manifest) -> Option<String> {
     if let Some(url) = settings
         .get("url")
         .and_then(|v| v.as_str())
@@ -280,7 +278,6 @@ async fn feed_url_for_source(db: &Db, id: &str, settings: &serde_json::Value) ->
     {
         return Some(redact_url(url, KEY_PLACEHOLDER));
     }
-    let (manifest, _) = persist::load_manifest(db, id).await.ok()?;
     manifest
         .endpoints
         .rss
@@ -300,12 +297,5 @@ fn prefs_from_exported(source: &ExportedSource) -> SourcePrefs {
         rate_rps: source.prefs.rate,
         trusted_only: source.trusted_only,
         min_seeders: source.min_seeders,
-    }
-}
-
-fn parse_mode(mode: &str) -> Mode {
-    match mode {
-        "manga" => Mode::Manga,
-        _ => Mode::Anime,
     }
 }

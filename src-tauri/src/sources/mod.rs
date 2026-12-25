@@ -24,13 +24,12 @@ pub use types::{
     TrySearchResult, UpdateAllResult,
 };
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
-use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::{mpsc, watch as live_watch};
 use uuid::Uuid;
@@ -49,8 +48,8 @@ const REPO_INDEX_MAX_AGE: Duration = Duration::from_secs(24 * 60 * 60);
 const REPO_LOOK_EVERY: Duration = Duration::from_secs(60 * 60);
 
 use self::aggregate::SourceRules;
-use self::http::SourceHttp;
-use self::manifest::parse_manifest;
+use self::http::{SourceHttp, host_key};
+use self::manifest::{Manifest, parse_manifest};
 use self::types::RawRelease;
 use self::watch::LocalWatch;
 use crate::db::Db;
@@ -67,6 +66,13 @@ pub struct SourceEngine {
     hints: ReleaseHints,
     /// `sources.rate` and `sources.lang`, for sources whose sheet leaves them to the Sources settings.
     defaults: Arc<Mutex<SourceDefaults>>,
+}
+
+/// A source to search, read once for the whole search.
+struct Searchable {
+    source: Source,
+    manifest: Manifest,
+    prefs: SourcePrefs,
 }
 
 /// What a source without its own rate or language follows (`sources.rate`, `sources.lang`).
@@ -124,7 +130,7 @@ impl SourceEngine {
         &self,
         db: &Db,
         id: &str,
-    ) -> Result<(manifest::Manifest, serde_json::Value), IpcError> {
+    ) -> Result<(Manifest, serde_json::Value), IpcError> {
         let rate = self.defaults.lock().rate;
         persist::load_for_request(db, id, rate).await
     }
@@ -201,15 +207,7 @@ impl SourceEngine {
         display_name: Option<String>,
     ) -> Result<Source, IpcError> {
         let id = feed_id(type_, url);
-        let source_mode = match mode {
-            Mode::Anime => SourceMode::Anime,
-            Mode::Manga => SourceMode::Manga,
-        };
         let parsed = url::Url::parse(url).map_err(|e| IpcError::new("bad_url", e.to_string()))?;
-        let host = match parsed.port() {
-            Some(p) => format!("{}:{p}", parsed.host_str().unwrap_or("")),
-            None => parsed.host_str().unwrap_or("").to_string(),
-        };
         let mut settings = serde_json::Map::new();
         if let Some(k) = api_key {
             settings.insert("apikey".into(), serde_json::Value::String(k));
@@ -217,24 +215,12 @@ impl SourceEngine {
         let name = display_name
             .map(|n| n.trim().to_string())
             .filter(|n| !n.is_empty())
-            .unwrap_or_else(|| format!("Feed {host}"));
-        let mut manifest_json = serde_json::json!({
-            "schema": 1,
-            "id": id,
-            "name": name,
-            "version": "1.0.0",
-            "mode": source_mode.as_str(),
-            "lang": "multi",
-            "type": type_,
-            "endpoints": {
-                "base": format!("{}://{}", parsed.scheme(), host),
-                "search": url,
-                "rss": url
-            },
-            "permissions": { "hosts": [host] },
-            "capabilities": ["search", "rss", "infohash", "magnet", "seeders", "size"],
-            "limits": { "rps": 1.0, "timeoutMs": 4000, "cacheSec": 60 }
-        });
+            .unwrap_or_else(|| format!("Feed {}", host_key(&parsed)));
+        let mut manifest_json = feed_manifest(&id, &name, mode, type_, &parsed, url);
+        manifest_json["capabilities"] =
+            serde_json::json!(["search", "rss", "infohash", "magnet", "seeders", "size"]);
+        manifest_json["limits"] =
+            serde_json::json!({ "rps": 1.0, "timeoutMs": 4000, "cacheSec": 60 });
         // A shared list has `{apikey}` where the key was: give the user a field to type it into.
         if settings.contains_key("apikey") || url.contains("{apikey}") {
             manifest_json["settings"] = serde_json::json!([
@@ -398,9 +384,7 @@ impl SourceEngine {
                 (index, row)
             });
         }
-        let mut rows = running.join_all().await;
-        rows.sort_by_key(|(index, _)| *index);
-        Ok(rows.into_iter().map(|(_, row)| row).collect())
+        Ok(in_order(running).await)
     }
 
     pub async fn health_snapshots(
@@ -409,11 +393,7 @@ impl SourceEngine {
         mode: Mode,
     ) -> Result<Vec<SourceHealthSnapshot>, IpcError> {
         let sources = persist::list_sources(db, Some(mode)).await?;
-        let mut out = Vec::with_capacity(sources.len());
-        for src in sources {
-            out.push(health::snapshot_for(db, &src.id).await?);
-        }
-        Ok(out)
+        health::snapshots(db, sources.into_iter().map(|src| src.id)).await
     }
 
     /// F83 schedule: every `sources.checkEvery` (never at launch), enabled sources only, never on battery.
@@ -509,13 +489,7 @@ impl SourceEngine {
     ) -> Result<TrySearchResult, IpcError> {
         let q = query.trim();
         if q.is_empty() {
-            return Ok(TrySearchResult {
-                ok: false,
-                ms: 0,
-                total: 0,
-                items: Vec::new(),
-                error: Some("Type a title to try.".into()),
-            });
+            return Ok(TrySearchResult::failed(0, "Type a title to try."));
         }
         let timeout_sec = timeout_sec.clamp(2, 30);
         let start = Instant::now();
@@ -529,13 +503,9 @@ impl SourceEngine {
         let result = match tokio::time::timeout(timeout, search).await {
             Ok(inner) => inner,
             Err(_) => {
-                return Ok(TrySearchResult {
-                    ok: false,
-                    ms: start.elapsed().as_millis() as u32,
-                    total: 0,
-                    items: Vec::new(),
-                    error: Some(format!("timed out after {timeout_sec} s")),
-                });
+                let ms = start.elapsed().as_millis() as u32;
+                let error = format!("timed out after {timeout_sec} s");
+                return Ok(TrySearchResult::failed(ms, error));
             }
         };
         let ms = start.elapsed().as_millis() as u32;
@@ -563,13 +533,7 @@ impl SourceEngine {
                     error: None,
                 })
             }
-            Err(e) => Ok(TrySearchResult {
-                ok: false,
-                ms,
-                total: 0,
-                items: Vec::new(),
-                error: Some(e.message),
-            }),
+            Err(e) => Ok(TrySearchResult::failed(ms, e.message)),
         }
     }
 
@@ -581,41 +545,32 @@ impl SourceEngine {
         hide18: bool,
     ) -> Result<Vec<AvailablePlugin>, IpcError> {
         let repos = persist::list_repos(db).await?;
-        let installed = persist::list_sources(db, None).await?;
-        let installed_by_id: HashMap<String, Source> =
-            installed.into_iter().map(|s| (s.id.clone(), s)).collect();
-        let hosts_by_id = persist::installed_hosts(db).await?;
+        let installed: HashMap<String, (Source, Manifest)> = persist::list_loaded(db, None)
+            .await?
+            .into_iter()
+            .map(|loaded| (loaded.0.id.clone(), loaded))
+            .collect();
 
         let mut out = Vec::new();
         for repo in repos {
-            let Some(index_json) = persist::get_repo_pin(db, &repo.url)
-                .await
-                .ok()
-                .and_then(|p| p.index_json)
-            else {
-                continue;
-            };
-            let Ok((index, _)) = repo::parse_index_text(&index_json) else {
+            let Some(index) = stored_index(db, &repo.url).await else {
                 continue;
             };
             for plugin in index.plugins {
                 let plugin_mode = plugin.mode.to_lowercase();
-                let matches = plugin_mode == "both"
-                    || (mode == Mode::Anime && plugin_mode == "anime")
-                    || (mode == Mode::Manga && plugin_mode == "manga");
-                if !matches {
+                if plugin_mode != "both" && plugin_mode != mode.as_str() {
                     continue;
                 }
                 if hide18 && plugin.nsfw {
                     continue;
                 }
-                let installed_row = installed_by_id.get(&plugin.id);
+                let installed_row = installed.get(&plugin.id);
                 // What an update of a source installed from here would change, from the index.
-                let update = installed_row.filter(|s| {
+                let update = installed_row.filter(|(s, _)| {
                     s.repo_url.as_deref() == Some(repo.url.as_str())
                         && s.version.as_deref() != Some(plugin.version.as_str())
                 });
-                let new_hosts = match update.and_then(|s| hosts_by_id.get(&s.id)) {
+                let new_hosts = match update.map(|(_, manifest)| manifest.allow_hosts()) {
                     Some(known) => plugin
                         .hosts
                         .iter()
@@ -629,7 +584,7 @@ impl SourceEngine {
                 ))
                 .ok();
                 let was_type = update
-                    .map(|s| s.type_)
+                    .map(|(s, _)| s.type_)
                     .filter(|t| next_type.is_some_and(|next| next != *t));
                 out.push(AvailablePlugin {
                     id: plugin.id,
@@ -642,18 +597,15 @@ impl SourceEngine {
                     repo_url: repo.url.clone(),
                     repo_name: repo.name.clone(),
                     installed: installed_row.is_some(),
-                    installed_version: installed_row.and_then(|s| s.version.clone()),
+                    installed_version: installed_row.and_then(|(s, _)| s.version.clone()),
                     deprecated: plugin.deprecated,
                     new_hosts,
                     was_type,
                 });
             }
         }
-        out.sort_by(|a, b| match (a.installed, b.installed) {
-            (false, true) => std::cmp::Ordering::Less,
-            (true, false) => std::cmp::Ordering::Greater,
-            _ => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
-        });
+        // What is not installed yet comes first, each part by name.
+        out.sort_by_cached_key(|plugin| (plugin.installed, plugin.name.to_lowercase()));
         Ok(out)
     }
 
@@ -669,42 +621,23 @@ impl SourceEngine {
     ) -> Result<TestResult, IpcError> {
         let start = Instant::now();
         let parsed = url::Url::parse(url).map_err(|e| IpcError::new("bad_url", e.to_string()))?;
-        let host = match parsed.port() {
-            Some(p) => format!("{}:{p}", parsed.host_str().unwrap_or("")),
-            None => parsed.host_str().unwrap_or("").to_string(),
-        };
         let mut settings = serde_json::Map::new();
         if let Some(k) = api_key {
             settings.insert("apikey".into(), serde_json::Value::String(k));
         }
-        let caps_url = if type_ == "torznab" {
-            Some(adapters::search_url_to_caps(url)?)
-        } else {
-            None
-        };
-        let mut endpoints = serde_json::json!({
-            "base": format!("{}://{}", parsed.scheme(), host),
-            "search": url,
-            "rss": url
-        });
-        if let Some(caps) = &caps_url {
-            endpoints
-                .as_object_mut()
-                .unwrap()
-                .insert("caps".into(), serde_json::Value::String(caps.clone()));
+        let mut manifest_json = feed_manifest(
+            "user.test.ephemeral",
+            "Test",
+            Mode::Anime,
+            type_,
+            &parsed,
+            url,
+        );
+        if type_ == "torznab" {
+            manifest_json["endpoints"]["caps"] = adapters::search_url_to_caps(url)?.into();
         }
-        let manifest_json = serde_json::json!({
-            "schema": 1,
-            "id": "user.test.ephemeral",
-            "name": "Test",
-            "version": "1.0.0",
-            "mode": "anime",
-            "lang": "multi",
-            "type": type_,
-            "endpoints": endpoints,
-            "permissions": { "hosts": [host] },
-            "limits": { "rps": 1.0, "timeoutMs": 8000, "cacheSec": 0 }
-        });
+        manifest_json["limits"] =
+            serde_json::json!({ "rps": 1.0, "timeoutMs": 8000, "cacheSec": 0 });
         let manifest = parse_manifest(&manifest_json.to_string())?;
         let settings_v = serde_json::Value::Object(settings);
         self.run_test(&manifest, &settings_v, start).await
@@ -718,7 +651,7 @@ impl SourceEngine {
 
     async fn run_test(
         &self,
-        manifest: &manifest::Manifest,
+        manifest: &Manifest,
         settings: &serde_json::Value,
         start: Instant,
     ) -> Result<TestResult, IpcError> {
@@ -819,19 +752,16 @@ impl SourceEngine {
                 if !alive {
                     break;
                 }
-                let mut payload = serde_json::json!({
-                    "handle": handle_bg,
-                    "status": update.status,
-                    "items": update.items,
-                    "sources": update.sources,
-                });
-                if !update.errors.is_empty() {
-                    payload.as_object_mut().unwrap().insert(
-                        "errors".into(),
-                        serde_json::to_value(&update.errors).unwrap(),
-                    );
-                }
-                let _ = app.emit("enten:search-results", payload);
+                let _ = app.emit(
+                    "enten:search-results",
+                    SearchEvent {
+                        handle: &handle_bg,
+                        status: update.status,
+                        items: &update.items,
+                        sources: &update.sources,
+                        errors: &update.errors,
+                    },
+                );
                 if update.status == "done" || update.status == "error" {
                     break;
                 }
@@ -893,7 +823,7 @@ impl SourceEngine {
             // In order, the sources outside *Always ask* form a line: one is out at a time.
             let in_line: Vec<bool> = sources
                 .iter()
-                .map(|(_, prefs)| cap.is_some() && !prefs.pin)
+                .map(|asked| cap.is_some() && !asked.prefs.pin)
                 .collect();
             let first_in_line = in_line.iter().position(|&queued| queued);
 
@@ -901,8 +831,8 @@ impl SourceEngine {
             let mut answers: Vec<SourceAnswer> = sources
                 .iter()
                 .enumerate()
-                .map(|(index, (src, _))| SourceAnswer {
-                    id: src.id.clone(),
+                .map(|(index, asked)| SourceAnswer {
+                    id: asked.source.id.clone(),
                     state: if in_line[index] && Some(index) != first_in_line {
                         "waiting"
                     } else {
@@ -929,17 +859,16 @@ impl SourceEngine {
                 cap,
                 defaults,
             };
-            let mut line: std::collections::VecDeque<(usize, Source, SourcePrefs)> =
-                std::collections::VecDeque::new();
-            for (index, (src, prefs)) in sources.into_iter().enumerate() {
+            let mut line: VecDeque<(usize, Searchable)> = VecDeque::new();
+            for (index, asked) in sources.into_iter().enumerate() {
                 if in_line[index] {
-                    line.push_back((index, src, prefs));
+                    line.push_back((index, asked));
                 } else {
-                    ask.spawn(index, src, prefs, raw_tx.clone(), cancel_rx.clone());
+                    ask.spawn(index, asked, raw_tx.clone(), cancel_rx.clone());
                 }
             }
-            if let Some((index, src, prefs)) = line.pop_front() {
-                ask.spawn(index, src, prefs, raw_tx.clone(), cancel_rx.clone());
+            if let Some((index, asked)) = line.pop_front() {
+                ask.spawn(index, asked, raw_tx.clone(), cancel_rx.clone());
             }
             // Kept only while someone still waits in line, so the channel closes when the last answer is in.
             let mut feed = (!line.is_empty()).then_some(raw_tx);
@@ -967,11 +896,9 @@ impl SourceEngine {
                     }
                     msg = raw_rx.recv() => {
                         let Some((index, result)) = msg else {
-                            let items = aggregate::sorted_snapshot(&by_hash, &no_hash);
-                            note_hints(&hints, &items);
                             let _ = tx.send(SearchUpdate {
                                 status: "done",
-                                items,
+                                items: hits_so_far(&by_hash, &no_hash, &hints),
                                 errors,
                                 sources: answers,
                             });
@@ -1005,24 +932,21 @@ impl SourceEngine {
                         if in_line[index] {
                             if found {
                                 // The title is found: the rest of the line is not asked.
-                                for (later, _, _) in line.drain(..) {
+                                for (later, _) in line.drain(..) {
                                     answers[later].state = "skipped";
                                     expected -= 1;
                                 }
-                            } else if let (Some((next, src, prefs)), Some(raw_tx)) = (line.pop_front(), &feed) {
+                            } else if let (Some((next, asked)), Some(raw_tx)) = (line.pop_front(), &feed) {
                                 answers[next].state = "asking";
-                                ask.spawn(next, src, prefs, raw_tx.clone(), line_cancel.clone());
+                                ask.spawn(next, asked, raw_tx.clone(), line_cancel.clone());
                             }
                             if line.is_empty() {
                                 feed = None;
                             }
                         }
-                        let items = aggregate::sorted_snapshot(&by_hash, &no_hash);
-                        note_hints(&hints, &items);
-                        let status = if finished >= expected { "done" } else { "partial" };
                         let _ = tx.send(SearchUpdate {
-                            status,
-                            items,
+                            status: if finished >= expected { "done" } else { "partial" },
+                            items: hits_so_far(&by_hash, &no_hash, &hints),
                             errors: errors.clone(),
                             sources: answers.clone(),
                         });
@@ -1033,11 +957,9 @@ impl SourceEngine {
                     _ = &mut budget, if !budget_hit => {
                         budget_hit = true;
                         // Show what we have; keep waiting for late sources (they still emit partial/done).
-                        let items = aggregate::sorted_snapshot(&by_hash, &no_hash);
-                        note_hints(&hints, &items);
                         let _ = tx.send(SearchUpdate {
                             status: if finished >= expected { "done" } else { "partial" },
-                            items,
+                            items: hits_so_far(&by_hash, &no_hash, &hints),
                             errors: errors.clone(),
                             sources: answers.clone(),
                         });
@@ -1218,9 +1140,7 @@ impl SourceEngine {
                 (index, matched)
             });
         }
-        let mut rows = running.join_all().await;
-        rows.sort_by_key(|(index, _)| *index);
-        Ok(rows.into_iter().map(|(_, row)| row).collect())
+        Ok(in_order(running).await)
     }
 
     /// F87: the rules of `series_ids` ask `to` where they asked `from`. Both must be sources of `mode`.
@@ -1329,7 +1249,6 @@ async fn stored_index(db: &Db, repo_url: &str) -> Option<repo::RepoIndex> {
         .ok()
         .and_then(|pin| pin.index_json)
         .and_then(|json| repo::parse_index_text(&json).ok())
-        .map(|(index, _)| index)
 }
 
 /// The sources of `installed` that came from `repo` and whose version `index` does not list, each
@@ -1354,15 +1273,20 @@ async fn searchable(
     mode: Mode,
     hide18: bool,
     purpose: SearchUse,
-) -> Result<Vec<(Source, SourcePrefs)>, IpcError> {
+) -> Result<Vec<Searchable>, IpcError> {
+    let saved = persist::prefs_rows(db).await?;
     let mut out = Vec::new();
-    for source in persist::list_sources(db, Some(mode)).await? {
+    for (source, manifest) in persist::list_loaded(db, Some(mode)).await? {
         if !source.enabled || !types::source_visible(&source, hide18) {
             continue;
         }
-        let prefs = persist::get_prefs(db, &source.id).await?;
+        let prefs = persist::row_to_prefs(saved.get(&source.id), &source);
         if purpose.accepts(&prefs.use_for) {
-            out.push((source, prefs));
+            out.push(Searchable {
+                source,
+                manifest,
+                prefs,
+            });
         }
     }
     Ok(out)
@@ -1399,11 +1323,15 @@ impl SourceAsk {
     fn spawn(
         &self,
         index: usize,
-        src: Source,
-        mut prefs: SourcePrefs,
+        asked: Searchable,
         raw_tx: mpsc::UnboundedSender<SourceResult>,
         mut cancel: live_watch::Receiver<bool>,
     ) {
+        let Searchable {
+            source: src,
+            manifest,
+            mut prefs,
+        } = asked;
         // A sheet left at *Any* follows `sources.lang`.
         if prefs.lang == "any" {
             prefs.lang = self.defaults.lang.into();
@@ -1425,7 +1353,8 @@ impl SourceAsk {
                     return;
                 }
                 result = async {
-                    let (manifest, settings) = persist::load_for_request(&db, &src.id, rate).await?;
+                    let (manifest, settings) =
+                        persist::for_request(manifest, &src.settings, prefs.rate_rps, rate).await?;
                     let timeout = cap.unwrap_or_else(|| {
                         Duration::from_millis(if manifest.limits.timeout_ms > 0 {
                             manifest.limits.timeout_ms
@@ -1467,18 +1396,59 @@ impl SourceAsk {
     }
 }
 
+/// The manifest of a feed that is only a URL. The caller adds its limits.
+fn feed_manifest(
+    id: &str,
+    name: &str,
+    mode: Mode,
+    type_: &str,
+    parsed: &url::Url,
+    url: &str,
+) -> serde_json::Value {
+    let host = host_key(parsed);
+    serde_json::json!({
+        "schema": 1,
+        "id": id,
+        "name": name,
+        "version": "1.0.0",
+        "mode": mode.as_str(),
+        "lang": "multi",
+        "type": type_,
+        "endpoints": {
+            "base": format!("{}://{host}", parsed.scheme()),
+            "search": url,
+            "rss": url
+        },
+        "permissions": { "hosts": [host] },
+    })
+}
+
+/// Waits for every task and puts the answers back in the order the tasks were started in.
+async fn in_order<T: 'static>(running: tokio::task::JoinSet<(usize, T)>) -> Vec<T> {
+    let mut rows = running.join_all().await;
+    rows.sort_by_key(|(index, _)| *index);
+    rows.into_iter().map(|(_, row)| row).collect()
+}
+
 /// Id of a source the user added by URL. The same URL always gives the same source.
 fn feed_id(type_: &str, url: &str) -> String {
-    let hash = hex::encode(Sha256::digest(url.as_bytes()));
+    let hash = persist::sha256_hex(url.as_bytes());
     format!("user.{type_}.{}", &hash[..12])
 }
 
-fn note_hints(hints: &ReleaseHints, items: &[types::SearchHit]) {
-    for hit in items {
+/// The merged hits, best first. Their trust flags are kept for the Safety Check of a later add.
+fn hits_so_far(
+    by_hash: &HashMap<String, SearchHit>,
+    no_hash: &[SearchHit],
+    hints: &ReleaseHints,
+) -> Vec<SearchHit> {
+    let items = aggregate::sorted_snapshot(by_hash, no_hash);
+    for hit in &items {
         if let Some(hash) = hit.infohash.as_deref() {
             hints.record(hash, hit.trusted, hit.remake);
         }
     }
+    items
 }
 
 struct SearchUpdate {
@@ -1487,6 +1457,17 @@ struct SearchUpdate {
     errors: Vec<IpcError>,
     /// Every source this search asked, in the order they were asked, with how each one did so far.
     sources: Vec<SourceAnswer>,
+}
+
+/// `enten:search-results`.
+#[derive(Clone, serde::Serialize)]
+struct SearchEvent<'a> {
+    handle: &'a str,
+    status: &'a str,
+    items: &'a [SearchHit],
+    sources: &'a [SourceAnswer],
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    errors: &'a [IpcError],
 }
 
 /// How one source answered a search: `asking`, `answered`, `failed` or `timeout`; in order also `waiting`

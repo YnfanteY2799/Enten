@@ -6,7 +6,7 @@ use ed25519_dalek::{Signature, Verifier, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::http::SourceHttp;
+use super::http::{SourceHttp, host_key};
 use super::manifest::Manifest;
 use super::persist::{self, sha256_hex};
 use super::types::{Repo, RepoPreview, RepoPreviewLang, RepoPreviewModes};
@@ -56,10 +56,10 @@ pub struct RepoPlugin {
 
 pub fn load_index_file(path: &Path) -> Result<(RepoIndex, String), IpcError> {
     let text = std::fs::read_to_string(path).map_err(io)?;
-    parse_index_text(&text)
+    Ok((parse_index_text(&text)?, text))
 }
 
-pub fn parse_index_text(text: &str) -> Result<(RepoIndex, String), IpcError> {
+pub fn parse_index_text(text: &str) -> Result<RepoIndex, IpcError> {
     let index: RepoIndex =
         serde_json::from_str(text).map_err(|e| IpcError::new("repo_invalid", e.to_string()))?;
     if index.schema != 1 {
@@ -68,7 +68,7 @@ pub fn parse_index_text(text: &str) -> Result<(RepoIndex, String), IpcError> {
             "unsupported repo index schema",
         ));
     }
-    Ok((index, text.to_string()))
+    Ok(index)
 }
 
 /// First-add TOFU: verify with keys in the document, then pin the key that verified.
@@ -240,10 +240,10 @@ pub async fn add_remote_url(
 ) -> Result<Repo, IpcError> {
     let (fetch_url, host) = resolve_remote_fetch(url)?;
     let body = http.get(&fetch_url, &[host], 1.0, 8000, 0).await?;
-    let text = String::from_utf8(body).map_err(|e| IpcError::new("repo_invalid", e.to_string()))?;
-    let (index, text) = parse_index_text(&text)?;
-    let (signed, pin) = verify_or_confirm(&index, &text, confirm_unsigned)?;
-    persist::upsert_repo(db, &fetch_url, &index.name, pin.as_deref(), signed, &text).await
+    let text = index_text(&body)?;
+    let index = parse_index_text(text)?;
+    let (signed, pin) = verify_or_confirm(&index, text, confirm_unsigned)?;
+    persist::upsert_repo(db, &fetch_url, &index.name, pin.as_deref(), signed, text).await
 }
 
 /// Read-only Look-before-you-trust preview (F85). Does not write the DB.
@@ -281,8 +281,8 @@ pub async fn preview_remote_url(
             "The index is too large (over 2 MB).",
         ));
     }
-    let text = String::from_utf8(body).map_err(|e| IpcError::new("repo_invalid", e.to_string()))?;
-    let (index, raw) = parse_index_text(&text).map_err(|e| {
+    let raw = index_text(&body)?;
+    let index = parse_index_text(raw).map_err(|e| {
         IpcError::new(
             "repo_invalid",
             format!("The index is not valid ({})", e.message),
@@ -291,7 +291,7 @@ pub async fn preview_remote_url(
 
     let fingerprint = index.public_key.as_deref().and_then(fingerprint_hex16);
     let signed = match (&index.signature, index.public_key.as_deref()) {
-        (Some(sig), Some(pk)) => verify_index_signature(&raw, pk, sig).is_ok(),
+        (Some(sig), Some(pk)) => verify_index_signature(raw, pk, sig).is_ok(),
         (Some(_), None) => false,
         (None, _) => false,
     };
@@ -363,14 +363,18 @@ pub(super) fn fingerprint_hex16(public_key: &str) -> Option<String> {
     if bytes.len() < 8 {
         return None;
     }
-    let hex = hex::encode(&bytes[..8]);
-    Some(format!(
+    Some(group_hex16(&hex::encode(&bytes[..8])))
+}
+
+/// 16 hex digits as `xxxx xxxx xxxx xxxx`.
+pub(super) fn group_hex16(hex: &str) -> String {
+    format!(
         "{} {} {} {}",
-        &hex[0..4],
+        &hex[..4],
         &hex[4..8],
         &hex[8..12],
         &hex[12..16]
-    ))
+    )
 }
 
 /// Re-fetch a known remote repo; verifies against the stored TOFU pin (no unsigned downgrade).
@@ -384,16 +388,21 @@ pub async fn refresh_remote_url(http: &SourceHttp, db: &Db, url: &str) -> Result
 
     let (fetch_url, host) = resolve_remote_fetch(url)?;
     let body = http.get(&fetch_url, &[host], 1.0, 8000, 0).await?;
-    let text = String::from_utf8(body).map_err(|e| IpcError::new("repo_invalid", e.to_string()))?;
-    let (index, text) = parse_index_text(&text)?;
+    let text = index_text(&body)?;
+    let index = parse_index_text(text)?;
     let (signed, pin) = verify_refresh(
         &index,
-        &text,
+        text,
         pin_row.public_key.as_deref(),
         pin_row.signed,
         announced_next.as_deref(),
     )?;
-    persist::upsert_repo(db, &fetch_url, &index.name, pin.as_deref(), signed, &text).await
+    persist::upsert_repo(db, &fetch_url, &index.name, pin.as_deref(), signed, text).await
+}
+
+/// The text of an index that came over the network.
+fn index_text(body: &[u8]) -> Result<&str, IpcError> {
+    std::str::from_utf8(body).map_err(|e| IpcError::new("repo_invalid", e.to_string()))
 }
 
 fn resolve_remote_fetch(url: &str) -> Result<(String, String), IpcError> {
@@ -410,11 +419,7 @@ fn resolve_remote_fetch(url: &str) -> Result<(String, String), IpcError> {
     };
     let parsed =
         url::Url::parse(&fetch_url).map_err(|e| IpcError::new("bad_url", e.to_string()))?;
-    let host = match parsed.port() {
-        Some(p) => format!("{}:{p}", parsed.host_str().unwrap_or("")),
-        None => parsed.host_str().unwrap_or("").to_string(),
-    };
-    Ok((fetch_url, host))
+    Ok((fetch_url, host_key(&parsed)))
 }
 
 pub async fn install_plugin_from_local(
@@ -434,13 +439,17 @@ pub async fn update_from_local(
     repo_path: &Path,
     plugin_id: &str,
 ) -> Result<bool, IpcError> {
-    let (installed, _) = persist::load_manifest(db, plugin_id).await?;
+    let installed = persist::load_manifest(db, plugin_id).await?;
     let (manifest, json) = read_local_plugin(repo_path, plugin_id)?;
     if !reaches_no_further(&installed, &manifest) {
         return Ok(false);
     }
     persist::replace_source_manifest(db, &manifest, &json, Some(&path_url(repo_path))).await?;
     Ok(true)
+}
+
+fn plugin_not_found(plugin_id: &str) -> IpcError {
+    IpcError::new("not_found", format!("plugin `{plugin_id}` not in index"))
 }
 
 /// A plugin's manifest as the folder holds it now (its index is read again, not the stored one).
@@ -451,11 +460,11 @@ fn read_local_plugin(repo_path: &Path, plugin_id: &str) -> Result<(Manifest, Str
         .plugins
         .iter()
         .find(|p| p.id == plugin_id)
-        .ok_or_else(|| IpcError::new("not_found", format!("plugin `{plugin_id}` not in index")))?;
+        .ok_or_else(|| plugin_not_found(plugin_id))?;
     let manifest_path = manifest_path_in(repo_path, &plugin.manifest)?;
     let bytes = std::fs::read(&manifest_path).map_err(io)?;
     // ponytail: local folders are for writing plugins — skip stale index sha256.
-    read_plugin_bytes(plugin, bytes, false)
+    read_plugin_bytes(plugin, &bytes, false)
 }
 
 pub async fn install_plugin_from_remote(
@@ -478,7 +487,7 @@ pub async fn update_from_remote(
     repo_url: &str,
     plugin_id: &str,
 ) -> Result<bool, IpcError> {
-    let (installed, _) = persist::load_manifest(db, plugin_id).await?;
+    let installed = persist::load_manifest(db, plugin_id).await?;
     let (manifest, json) = fetch_remote_plugin(http, db, repo_url, plugin_id).await?;
     if !reaches_no_further(&installed, &manifest) {
         return Ok(false);
@@ -509,18 +518,18 @@ async fn fetch_remote_plugin(
             format!("repo `{repo_url}` has no stored index"),
         )
     })?;
-    let (index, _) = parse_index_text(&index_json)?;
+    let index = parse_index_text(&index_json)?;
     let plugin = index
         .plugins
         .iter()
         .find(|p| p.id == plugin_id)
-        .ok_or_else(|| IpcError::new("not_found", format!("plugin `{plugin_id}` not in index")))?;
+        .ok_or_else(|| plugin_not_found(plugin_id))?;
     let (_, host) = resolve_remote_fetch(repo_url)?;
     let manifest_url = manifest_url(repo_url, &plugin.manifest)?;
     let bytes = http
         .get(manifest_url.as_str(), &[host], 1.0, 8000, 0)
         .await?;
-    read_plugin_bytes(plugin, bytes, true)
+    read_plugin_bytes(plugin, &bytes, true)
 }
 
 pub(super) fn manifest_path_in(repo: &Path, manifest: &str) -> Result<PathBuf, IpcError> {
@@ -624,30 +633,15 @@ async fn install_all_from_local(
     let mut installed = 0usize;
     let mut first_err: Option<IpcError> = None;
     for plugin in &index.plugins {
-        let manifest_path = match manifest_path_in(repo_path, &plugin.manifest) {
-            Ok(p) => p,
-            Err(e) => {
-                if first_err.is_none() {
-                    first_err = Some(e);
-                }
-                continue;
-            }
+        let installing = async {
+            let manifest_path = manifest_path_in(repo_path, &plugin.manifest)?;
+            let bytes = std::fs::read(&manifest_path).map_err(io)?;
+            install_plugin_bytes(db, &url, plugin, bytes, require_checksum).await
         };
-        let bytes = match std::fs::read(&manifest_path) {
-            Ok(b) => b,
-            Err(e) => {
-                if first_err.is_none() {
-                    first_err = Some(io(e));
-                }
-                continue;
-            }
-        };
-        match install_plugin_bytes(db, &url, plugin, bytes, require_checksum).await {
+        match installing.await {
             Ok(()) => installed += 1,
             Err(e) => {
-                if first_err.is_none() {
-                    first_err = Some(e);
-                }
+                first_err.get_or_insert(e);
             }
         }
     }
@@ -679,30 +673,15 @@ async fn import_loose_folder(db: &Db, path: &Path) -> Result<Repo, IpcError> {
         if !name.ends_with(".json") || name == "index.json" || name == "index.min.json" {
             continue;
         }
-        let text = match std::fs::read_to_string(&file) {
-            Ok(t) => t,
-            Err(e) => {
-                if first_err.is_none() {
-                    first_err = Some(io(e));
-                }
-                continue;
-            }
+        let importing = async {
+            let text = std::fs::read_to_string(&file).map_err(io)?;
+            let manifest = super::manifest::parse_manifest(&text)?;
+            persist::replace_source_manifest(db, &manifest, &text, Some(&url)).await
         };
-        let manifest = match super::manifest::parse_manifest(&text) {
-            Ok(m) => m,
-            Err(e) => {
-                if first_err.is_none() {
-                    first_err = Some(e);
-                }
-                continue;
-            }
-        };
-        match persist::replace_source_manifest(db, &manifest, &text, Some(&url)).await {
+        match importing.await {
             Ok(_) => installed += 1,
             Err(e) => {
-                if first_err.is_none() {
-                    first_err = Some(e);
-                }
+                first_err.get_or_insert(e);
             }
         }
     }
@@ -736,7 +715,7 @@ async fn install_plugin_bytes(
     bytes: Vec<u8>,
     require_checksum: bool,
 ) -> Result<(), IpcError> {
-    let (manifest, json) = read_plugin_bytes(plugin, bytes, require_checksum)?;
+    let (manifest, json) = read_plugin_bytes(plugin, &bytes, require_checksum)?;
     persist::replace_source_manifest(db, &manifest, &json, Some(repo_url)).await?;
     Ok(())
 }
@@ -744,11 +723,11 @@ async fn install_plugin_bytes(
 /// Checks a plugin's manifest bytes against the index's sha256 and parses them.
 fn read_plugin_bytes(
     plugin: &RepoPlugin,
-    bytes: Vec<u8>,
+    bytes: &[u8],
     require_checksum: bool,
 ) -> Result<(Manifest, String), IpcError> {
     if require_checksum {
-        let digest = sha256_hex(&bytes);
+        let digest = sha256_hex(bytes);
         if digest != plugin.sha256 {
             return Err(IpcError::new(
                 "checksum_mismatch",
@@ -760,9 +739,9 @@ fn read_plugin_bytes(
         }
     }
     let json =
-        String::from_utf8(bytes).map_err(|e| IpcError::new("manifest_invalid", e.to_string()))?;
-    let manifest = super::manifest::parse_manifest(&json)?;
-    Ok((manifest, json))
+        std::str::from_utf8(bytes).map_err(|e| IpcError::new("manifest_invalid", e.to_string()))?;
+    let manifest = super::manifest::parse_manifest(json)?;
+    Ok((manifest, json.to_string()))
 }
 
 #[cfg(test)]
@@ -793,7 +772,7 @@ mod tests {
             "plugins": []
         });
         let text = sign_index(&signing, index);
-        let (parsed, _) = parse_index_text(&text).unwrap();
+        let parsed = parse_index_text(&text).unwrap();
         let (signed, pin) = verify_or_confirm(&parsed, &text, false).unwrap();
         assert!(signed);
         assert!(pin.is_some());
@@ -810,7 +789,7 @@ mod tests {
             "signature": format!("ed25519:{}", B64.encode([2u8; 64]))
         });
         let text = index.to_string();
-        let (parsed, _) = parse_index_text(&text).unwrap();
+        let parsed = parse_index_text(&text).unwrap();
         let err = verify_or_confirm(&parsed, &text, false).unwrap_err();
         assert_eq!(err.code, "repo_signature");
     }
@@ -833,7 +812,7 @@ mod tests {
             "plugins": []
         });
         let text = sign_index(&attacker, evil);
-        let (parsed, _) = parse_index_text(&text).unwrap();
+        let parsed = parse_index_text(&text).unwrap();
         let err = verify_refresh(&parsed, &text, Some(&pin), true, None).unwrap_err();
         assert_eq!(err.code, "repo_signature");
     }
@@ -843,7 +822,7 @@ mod tests {
         let pin = format!("ed25519:{}", B64.encode([7u8; 32]));
         let text =
             r#"{"schema":1,"name":"Downgrade","updated":"2026-12-04T00:00:00Z","plugins":[]}"#;
-        let (parsed, _) = parse_index_text(text).unwrap();
+        let parsed = parse_index_text(text).unwrap();
         let err = verify_refresh(&parsed, text, Some(&pin), true, None).unwrap_err();
         assert_eq!(err.code, "repo_downgrade");
     }
@@ -863,7 +842,7 @@ mod tests {
             "plugins": []
         });
         let text = sign_index(&next, rotated);
-        let (parsed, _) = parse_index_text(&text).unwrap();
+        let parsed = parse_index_text(&text).unwrap();
         let (signed, stored) =
             verify_refresh(&parsed, &text, Some(&pin), true, Some(&next_pk)).unwrap();
         assert!(signed);

@@ -3,6 +3,7 @@ use std::sync::OnceLock;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::http::host_key;
 use super::types::{SourceMode, SourceType};
 use crate::error::IpcError;
 
@@ -26,6 +27,9 @@ pub struct Manifest {
     pub type_: SourceType,
     #[serde(default)]
     pub nsfw: bool,
+    /// Only `adult` means anything here, see [`Manifest::is_adult`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_warning: Option<String>,
     pub endpoints: Endpoints,
     #[serde(default)]
     pub categories: Vec<Category>,
@@ -169,20 +173,18 @@ fn validate_against_schema(value: &Value) -> Result<(), IpcError> {
 }
 
 impl Manifest {
+    pub fn is_adult(&self) -> bool {
+        self.nsfw || self.content_warning.as_deref() == Some("adult")
+    }
+
     pub fn allow_hosts(&self) -> Vec<String> {
         if !self.permissions.hosts.is_empty() {
             return self.permissions.hosts.clone();
         }
         url::Url::parse(&self.endpoints.base)
             .ok()
-            .and_then(|u| {
-                let host = u.host_str()?.to_string();
-                let with_port = match u.port() {
-                    Some(p) => format!("{host}:{p}"),
-                    None => host,
-                };
-                Some(vec![with_port])
-            })
+            .filter(url::Url::has_host)
+            .map(|url| vec![host_key(&url)])
             .unwrap_or_default()
     }
 

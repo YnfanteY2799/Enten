@@ -8,14 +8,14 @@ use scraper::{Html, Selector};
 use serde_json::Value;
 use serde_json_path::JsonPath;
 
-use super::http::SourceHttp;
+use super::http::{Body, SourceHttp};
 use super::manifest::Manifest;
 use super::types::{RawRelease, SourceType};
 use crate::engine::magnet::infohash_from_magnet;
 use crate::error::IpcError;
 
 /// Asks one of the source's addresses, within the hosts and limits of its manifest.
-async fn fetch(http: &SourceHttp, manifest: &Manifest, url: &str) -> Result<Vec<u8>, IpcError> {
+async fn fetch(http: &SourceHttp, manifest: &Manifest, url: &str) -> Result<Body, IpcError> {
     let limits = &manifest.limits;
     http.get(
         url,
@@ -91,8 +91,8 @@ pub fn parse_caps(body: &[u8]) -> Result<CapsInfo, IpcError> {
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(e)) | Ok(Event::Empty(e)) => {
-                let name = e.name().as_ref().to_string();
-                let local = local_name(&name);
+                let name = e.name();
+                let local = local_name(name.as_ref());
                 if local == "searching" {
                     in_searching = true;
                 } else if in_searching {
@@ -126,8 +126,8 @@ pub fn parse_caps(body: &[u8]) -> Result<CapsInfo, IpcError> {
                 }
             }
             Ok(Event::End(e)) => {
-                let name = e.name().as_ref().to_string();
-                if local_name(&name) == "searching" {
+                let name = e.name();
+                if local_name(name.as_ref()) == "searching" {
                     in_searching = false;
                 }
             }
@@ -263,8 +263,8 @@ fn parse_rss(manifest: &Manifest, body: &[u8]) -> Result<Vec<RawRelease>, IpcErr
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(e)) => {
-                let name = e.name().as_ref().to_string();
-                let local = local_name(&name);
+                let name = e.name();
+                let local = local_name(name.as_ref());
                 if local == "item" || local == "entry" {
                     in_item = true;
                     cur.clear();
@@ -275,8 +275,8 @@ fn parse_rss(manifest: &Manifest, body: &[u8]) -> Result<Vec<RawRelease>, IpcErr
                 }
             }
             Ok(Event::Empty(e)) if in_item => {
-                let name = e.name().as_ref().to_string();
-                read_attributes(local_name(&name), &e, &mut cur);
+                let name = e.name();
+                read_attributes(local_name(name.as_ref()), &e, &mut cur);
             }
             Ok(Event::Text(t)) => value.push_str(t.as_ref()),
             Ok(Event::CData(t)) => value.push_str(t.as_ref()),
@@ -292,8 +292,8 @@ fn parse_rss(manifest: &Manifest, body: &[u8]) -> Result<Vec<RawRelease>, IpcErr
                 },
             },
             Ok(Event::End(e)) => {
-                let name = e.name().as_ref().to_string();
-                let local = local_name(&name);
+                let name = e.name();
+                let local = local_name(name.as_ref());
                 if local == "item" || local == "entry" {
                     if let Some(rel) = item_to_release(manifest, &cur) {
                         items.push(rel);
