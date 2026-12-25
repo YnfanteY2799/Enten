@@ -9,7 +9,7 @@ import { ArrowsClockwiseIcon } from "@phosphor-icons/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import SearchAsksChoice from "./SearchAsksChoice.tsx";
-import HealthLanes from "./HealthLanes.tsx";
+import HeroBoard from "./HeroBoard.tsx";
 import HeroAttention, { attentionFor } from "./HeroAttention.tsx";
 import HeroTitle from "./HeroTitle.tsx";
 
@@ -72,7 +72,7 @@ const PILL_DOT: Record<Pill["tone"], string> = { ok: "bg-emerald-600", slow: "bg
 
 /**
  * The Sources hero on the koi pond, built like the Search and Downloads ones: a live line on top; the sentence about the sources on the
- * left and their health chart on the right, with the hour's sun between; and in the water at the bottom, how Search asks them and *Check all*.
+ * left and their health board on the right (`HeroBoard`, the same size however many sources there are), with the hour's sun between; and in the water at the bottom, how Search asks them and *Check all*.
  * When a source fails or is slow, the sentence names it underneath, with its last error and *Check again* / *Rest it*.
  *
  * Trap: nothing here contacts a source on its own. The chart and the line read the checks already stored; only *Check all*, a lane's
@@ -190,7 +190,7 @@ export default function SourcesHero(props: SourcesHeroProps): ReactNode {
 					<div data-sky-aside className="relative min-w-0 @min-[68rem]:col-start-3">
 						{/* The card's own surface right behind the chart, soft at the edges, so the sky never prints under its labels. */}
 						<div aria-hidden className={CHART_WASH} />
-						<HealthLanes sources={sources} healthById={healthById} checkingIds={checkingIds} onOpenSource={onOpenSource} onCheckSource={onCheckSource} />
+						<HeroBoard sources={sources} healthById={healthById} checkingIds={checkingIds} onOpenSource={onOpenSource} />
 					</div>
 				</div>
 

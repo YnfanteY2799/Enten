@@ -24,6 +24,8 @@ type LaneChartProps = {
 	 * source and the row says the same in words.
 	 */
 	keyboard?: boolean;
+	/** The readout's second line for a slot, in place of the check's own: the hero's round lane says how many answered. */
+	describe?: (slot: number) => string | null;
 	className?: string;
 };
 
@@ -44,7 +46,7 @@ const SETTLE = 0.7;
  * <LaneChart name="Nyaa" tone="ok" slots={slots} checks={checks} checking={false} rows={11} keyboard />
  * ```
  */
-export default function LaneChart({ name, tone, slots, checks, checking, rows, keyboard = false, className }: LaneChartProps): ReactNode {
+export default function LaneChart({ name, tone, slots, checks, checking, rows, keyboard = false, describe, className }: LaneChartProps): ReactNode {
 	// Refs
 	const failRef = useRef<HTMLSpanElement>(null);
 	const slowRef = useRef<HTMLSpanElement>(null);
@@ -151,6 +153,8 @@ export default function LaneChart({ name, tone, slots, checks, checking, rows, k
 		const check = checks[slot] ?? null;
 		if (value === null) return { head: t("sources.lanes.readout.none"), body: t("sources.lanes.readout.noneBody"), failed: false };
 		const head = check === null ? t("sources.lanes.readout.check", { n: slot + 1, total: LANE_SLOTS }) : when(check.at);
+		const described = describe?.(slot);
+		if (described) return { head, body: described, failed: value === 0 };
 		if (value === 0) {
 			const error = failWords(check?.reason, check?.error, t);
 			return { head, body: error ? t("sources.lanes.readout.failedWhy", { error }) : t("sources.lanes.readout.failed"), failed: true };

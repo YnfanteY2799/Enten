@@ -987,7 +987,7 @@ impl SourceEngine {
                                 status: "done",
                                 items: hits_so_far(&by_hash, &no_hash, &hints),
                                 errors,
-                                sources: answers,
+                                sources: answers.clone(),
                             });
                             break;
                         };
@@ -1054,6 +1054,21 @@ impl SourceEngine {
                             break;
                         }
                     }
+                }
+            }
+
+            // A finished search the user ran says which sources added something the others did not.
+            if purpose == SearchUse::Search && *cancel_rx.borrow() {
+                let answered: Vec<&str> = answers
+                    .iter()
+                    .filter(|answer| answer.state == "answered")
+                    .map(|answer| answer.id.as_str())
+                    .collect();
+                let outcomes = compared_outcomes(&answered, &by_hash, &no_hash);
+                if !outcomes.is_empty()
+                    && let Err(e) = persist::record_compared(&db, outcomes).await
+                {
+                    tracing::warn!(error = %e.message, "counting what each source added failed");
                 }
             }
         });
@@ -1571,6 +1586,29 @@ fn feed_id(type_: &str, url: &str) -> String {
 }
 
 /// The merged hits, best first. Their trust flags are kept for the Safety Check of a later add.
+/// For a finished search, each source that answered with whether it had a release no other source had (a merged release
+/// lists the others in `also_on`; one without an infohash cannot be matched, so it counts as its own). Empty unless at least
+/// two sources answered and something was found: with one, or with nothing at all, there is nothing to compare.
+fn compared_outcomes(
+    answered: &[&str],
+    by_hash: &HashMap<String, types::SearchHit>,
+    no_hash: &[types::SearchHit],
+) -> Vec<(String, bool)> {
+    if answered.len() < 2 || (by_hash.is_empty() && no_hash.is_empty()) {
+        return Vec::new();
+    }
+    answered
+        .iter()
+        .map(|id| {
+            let own = by_hash
+                .values()
+                .any(|hit| hit.source_id == *id && hit.also_on.is_empty())
+                || no_hash.iter().any(|hit| hit.source_id == *id);
+            (id.to_string(), own)
+        })
+        .collect()
+}
+
 fn hits_so_far(
     by_hash: &HashMap<String, SearchHit>,
     no_hash: &[SearchHit],
@@ -2889,6 +2927,21 @@ mod tests {
 
     /// Runs one search in order and returns its first and last updates.
     async fn search_in_order(engine: &SourceEngine, db: &Db) -> (SearchUpdate, SearchUpdate) {
+        search_with(
+            engine,
+            db,
+            Asks::InOrder {
+                timeout: Duration::from_secs(2),
+            },
+        )
+        .await
+    }
+
+    async fn search_with(
+        engine: &SourceEngine,
+        db: &Db,
+        asks: Asks,
+    ) -> (SearchUpdate, SearchUpdate) {
         let handle = format!("line-{}", Uuid::new_v4());
         let (alive_tx, _) = live_watch::channel(true);
         engine.searches.lock().insert(handle.clone(), alive_tx);
@@ -2902,9 +2955,7 @@ mod tests {
             tx,
             false,
             SearchUse::Search,
-            Asks::InOrder {
-                timeout: Duration::from_secs(2),
-            },
+            asks,
         );
         let first = rx.recv().await.unwrap();
         let mut last = None;
@@ -2925,6 +2976,55 @@ mod tests {
             .iter()
             .map(|a| (a.id.as_str(), a.state))
             .collect()
+    }
+
+    /// Each source's (compared, added) once `want` searches were counted (the count lands just after the search is done).
+    async fn compared(engine: &SourceEngine, db: &Db, want: u32) -> Vec<(String, u32, u32)> {
+        for _ in 0..100 {
+            let list = engine.sources_list(db, Some(Mode::Anime)).await.unwrap();
+            if list.iter().all(|s| s.searches_compared >= want) {
+                return list
+                    .into_iter()
+                    .map(|s| (s.id, s.searches_compared, s.searches_added))
+                    .collect();
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("the search was not counted");
+    }
+
+    #[tokio::test]
+    async fn a_search_counts_which_sources_had_a_release_no_other_had() {
+        let (db, dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        line_of_three(&engine, &db, &dir).await;
+        let row = |id: &str, n: u32, added: u32| (id.to_string(), n, added);
+
+        // B and C list the same release and A finds nothing: none of them added anything.
+        search_with(&engine, &db, Asks::All).await;
+        assert_eq!(
+            compared(&engine, &db, 1).await,
+            [
+                row("test.a", 1, 0),
+                row("test.b", 1, 0),
+                row("test.c", 1, 0)
+            ]
+        );
+
+        // C now lists another release: B and C each had one the others did not.
+        let other = NYAA_RSS.replace("ABCDEF0123456789", "1234567890FEDCBA");
+        engine
+            .http()
+            .set_fixture("https://c.example/?page=rss&q=frieren", other.as_bytes());
+        search_with(&engine, &db, Asks::All).await;
+        assert_eq!(
+            compared(&engine, &db, 2).await,
+            [
+                row("test.a", 2, 0),
+                row("test.b", 2, 1),
+                row("test.c", 2, 1)
+            ]
+        );
     }
 
     #[tokio::test]

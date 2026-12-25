@@ -51,6 +51,30 @@ export function sourceTone(source: SourceEntry): SourceTone {
 	return source.enabled ? source.health : "off";
 }
 
+/** Reading colours, the AA-checked pair from the source rows. */
+export const READING_TONE: Record<SourceTone, string> = {
+	ok: "text-foreground/85",
+	slow: "text-amber-800 dark:text-amber-400",
+	failing: "text-red-700 dark:text-red-400",
+	off: "text-muted-foreground",
+};
+
+/** Searches compared with the others before a source can be said to add nothing: fewer could be chance. */
+export const ADDS_NOTHING_AFTER = 10;
+
+/**
+ * Whether a switched-on source adds nothing: in at least `ADDS_NOTHING_AFTER` searches that another source answered too, it never had a
+ * release the others did not (`searchesCompared` / `searchesAdded`, counted by the backend once a search is done).
+ *
+ * @example
+ * ```ts
+ * addsNothing({ enabled: true, searchesCompared: 14, searchesAdded: 0 }); // true
+ * ```
+ */
+export function addsNothing(source: Pick<Source, "enabled" | "searchesCompared" | "searchesAdded">): boolean {
+	return source.enabled && source.searchesCompared >= ADDS_NOTHING_AFTER && source.searchesAdded === 0;
+}
+
 /** How a source's kind is written on its chip. */
 export const SOURCE_TYPE_LABEL: Readonly<Record<Source["type"], string>> = { rss: "RSS", torznab: "Torznab", json: "JSON", html: "HTML", wasm: "WASM" };
 

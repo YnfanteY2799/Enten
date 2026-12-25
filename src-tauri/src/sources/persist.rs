@@ -27,7 +27,9 @@ macro_rules! select_sources {
              (SELECT COUNT(*) FROM follow_rules fr WHERE fr.deleted_at IS NULL \
                AND EXISTS (SELECT 1 FROM json_each(fr.source_ids) WHERE value = sources.id)) AS title_count, \
              COALESCE((SELECT found_count FROM source_prefs WHERE source_id = sources.id), 0) AS found_count, \
-             (SELECT found_at FROM source_prefs WHERE source_id = sources.id) AS found_at \
+             (SELECT found_at FROM source_prefs WHERE source_id = sources.id) AS found_at, \
+             COALESCE((SELECT compared_count FROM source_prefs WHERE source_id = sources.id), 0) AS compared_count, \
+             COALESCE((SELECT added_count FROM source_prefs WHERE source_id = sources.id), 0) AS added_count \
              FROM sources ",
             $rest
         )
@@ -381,6 +383,30 @@ pub async fn record_found(db: &Db, source_id: &str, torrent_id: i64) -> Result<b
         })
         .await?;
     Ok(counted)
+}
+
+/// Counts one finished search for each source in `outcomes`: it was compared with the others, and `true` when it had a
+/// release no other source had (see `compared_outcomes`). One transaction, at background priority.
+pub async fn record_compared(db: &Db, outcomes: Vec<(String, bool)>) -> Result<(), IpcError> {
+    db.write(Priority::Background, move |conn| {
+        Box::pin(async move {
+            for (id, added) in &outcomes {
+                sqlx::query(
+                    "INSERT INTO source_prefs (source_id, compared_count, added_count) \
+                     SELECT ?1, 1, ?2 WHERE EXISTS (SELECT 1 FROM sources WHERE id = ?1) \
+                     ON CONFLICT(source_id) DO UPDATE SET \
+                       compared_count = compared_count + 1, added_count = added_count + excluded.added_count",
+                )
+                .bind(id)
+                .bind(i64::from(*added))
+                .execute(&mut *conn)
+                .await?;
+            }
+            Ok(())
+        })
+    })
+    .await?;
+    Ok(())
 }
 
 pub async fn remove_source(db: &Db, id: &str) -> Result<(), IpcError> {
@@ -832,6 +858,8 @@ async fn row_to_source(
         title_count: r.try_get::<i64, _>("title_count").unwrap_or(0) as u32,
         found_count: r.try_get::<i64, _>("found_count").unwrap_or(0) as u32,
         found_at: r.try_get::<Option<i64>, _>("found_at").ok().flatten(),
+        searches_compared: r.try_get::<i64, _>("compared_count").unwrap_or(0) as u32,
+        searches_added: r.try_get::<i64, _>("added_count").unwrap_or(0) as u32,
     };
     Ok((source, manifest))
 }

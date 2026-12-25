@@ -199,6 +199,10 @@ export type Source = {
 	foundCount: number;
 	/** When the last of them was added, in Unix seconds. */
 	foundAt: number | null;
+	/** Searches it answered while another source answered too. */
+	searchesCompared: number;
+	/** Of those, the ones where it had a release no other source had. */
+	searchesAdded: number;
 	name: string;
 	id: string;
 };

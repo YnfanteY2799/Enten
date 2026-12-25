@@ -1,5 +1,15 @@
 import { ArrowsClockwiseIcon, CaretDownIcon, CaretUpIcon, DotsSixVerticalIcon } from "@phosphor-icons/react";
-import { SOURCE_TYPE_LABEL, checkedWhen, failWords, languageName, languagePill, latencyText, sourceTone, type SourceTone } from "../utils/index.ts";
+import {
+	READING_TONE,
+	SOURCE_TYPE_LABEL,
+	checkedWhen,
+	failWords,
+	languageName,
+	languagePill,
+	latencyText,
+	sourceTone,
+	type SourceTone,
+} from "../utils/index.ts";
 import Checkbox from "@/components/ui/animated/form/checkbox/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
@@ -7,7 +17,6 @@ import { cn, sourceMonogram } from "@/utils/functions/helpers.ts";
 import { laneSlotsOf, slotChecks } from "../utils/healthLane.ts";
 import DitherFrame from "@/components/ui/dither/DitherFrame.tsx";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
-import { READING_TONE } from "./HealthLane.tsx";
 import { useDragControls } from "motion/react";
 import Chip from "@/components/ui/Chip.tsx";
 import SourceSeal from "./SourceSeal.tsx";

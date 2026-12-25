@@ -7,9 +7,9 @@ import { useState, type ReactNode } from "react";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ipcMessage, isTauriRuntime, sourceMonogram } from "@/utils/functions/helpers.ts";
+import { cn, ipcMessage, isTauriRuntime, sourceMonogram } from "@/utils/functions/helpers.ts";
 import SourceSheetTrySearch from "./SourceSheetTrySearch.tsx";
-import { checkedWhen, languageName, sourceTone } from "../utils/index.ts";
+import { addsNothing, checkedWhen, languageName, sourceTone } from "../utils/index.ts";
 import SourceSheetPrefs from "./SourceSheetPrefs.tsx";
 import SourceSheetStatus from "./SourceSheetStatus.tsx";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -160,6 +160,11 @@ export default function SourceSheet(props: SourceSheetProps): ReactNode {
 								<p className="text-[12.5px] text-muted-foreground">
 									{t("sources.sheet.foundHint", { count: source.foundCount, when: source.foundAt ? checkedWhen(source.foundAt, t) : "" })}
 								</p>
+								{source.searchesCompared > 0 && (
+									<p className={cn("text-[12.5px]", addsNothing(source) ? "text-amber-800 dark:text-amber-400" : "text-muted-foreground")}>
+										{t("sources.sheet.adds", { added: source.searchesAdded, compared: source.searchesCompared })}
+									</p>
+								)}
 							</section>
 
 							{queue && queue.total > 1 && (

@@ -178,6 +178,12 @@ pub struct Source {
     /// When the last of them was added, in Unix seconds.
     #[serde(default)]
     pub found_at: Option<i64>,
+    /// Searches it answered while another source answered too (`source_prefs.compared_count`).
+    #[serde(default)]
+    pub searches_compared: u32,
+    /// Of those, the ones where it had a release no other source had (`source_prefs.added_count`).
+    #[serde(default)]
+    pub searches_added: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
