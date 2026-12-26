@@ -31,7 +31,7 @@ export default function SeriesMoment({ mode, item, moment }: { mode: Mode; item:
 			to={itemPath(item)}
 			className={cn(FOCUS_RING, "my-1 flex min-w-0 items-center gap-3.5 rounded-2xl px-2 py-1.5 transition-colors hover:bg-foreground/[0.035]")}
 		>
-			<Cover item={item} className="size-11 shrink-0 rounded-[12px] ring-1 ring-foreground/10" />
+			<Cover item={item} className="size-11 shrink-0 rounded-(--pic,12px) ring-1 ring-foreground/10" />
 			<span className="min-w-0 flex-1">
 				<span className="block truncate text-[14.5px] font-semibold text-foreground">{item.title}</span>
 				{unit !== null && <span className="block text-[12.5px] text-muted-foreground tabular-nums">{unitTag(unit, mode)}</span>}

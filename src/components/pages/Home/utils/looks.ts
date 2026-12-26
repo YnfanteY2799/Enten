@@ -1,7 +1,7 @@
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 
-import type { HomeBlockType } from "@/api/Home/index.ts";
+import type { HomeBlockType, HomeCard } from "@/api/Home/index.ts";
 
 /** Grids by what they hold. Sizes follow the section, not the window: the builder shows the same section in half the room. */
 export const CARDS = {
@@ -12,7 +12,13 @@ export const CARDS = {
 	ticket: "grid gap-3 @2xl:grid-cols-2 @6xl:grid-cols-3",
 } as const;
 
-/** The grid of each card style a series can have. */
+/** The room a card takes: most styles are a cover with its name under it, and *drift* is a banner. */
+export function shapeOf(card: HomeCard): "poster" | "spine" | "banner" | "info" | "minimal" {
+	if (card === "drift") return "banner";
+	return card === "spine" || card === "banner" || card === "info" || card === "minimal" ? card : "poster";
+}
+
+/** The grid of each shape a series can have. */
 export const SERIES_GRID = { poster: CARDS.cover, banner: CARDS.wide, info: CARDS.info, minimal: CARDS.minimal } as const;
 
 /** How wide a card of each style is in a row that scrolls. */
@@ -23,11 +29,15 @@ export const CAROUSEL_CARD = {
 	minimal: "w-[clamp(10rem,20cqw,14rem)] shrink-0",
 } as const;
 
-/** What the rows of a list lie on. */
-export const ROW_PAPER = "rounded-[24px] border border-border/60 bg-card/70 px-5 py-1 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:bg-card/55";
+/** What the rows of a list lie on: paper of their own, unless the design of the page has laid the section on some already, or rules it. */
+export const ROW_PAPER =
+	"rounded-(--pic,24px) border border-border/60 bg-card/70 px-5 py-1 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:bg-card/55 in-data-[design]:border-0 in-data-[design]:bg-transparent dark:in-data-[design]:bg-transparent in-data-[design]:px-0 in-data-[design]:shadow-none";
 
 /** What the lines of the compact layout lie on: down one column, then the other. */
 export const COMPACT_PAPER = cn(ROW_PAPER, "m-0 list-none py-2.5 @3xl:columns-2 @3xl:gap-x-12");
+
+/** The white border of an instant photo. It is paper in either theme, so what is written on it is always dark. */
+export const PHOTO_PAPER = "rounded-[3px] bg-[#faf8f2] text-[#26221c] shadow-[0_14px_26px_-16px_rgb(0_0_0/0.6)] ring-1 ring-black/10";
 
 /** The one button of a section with nothing to show. */
 export const EMPTY_ACTION = cn(

@@ -25,12 +25,31 @@ export type HomeBlockType =
 	| "unread_volumes"
 	| "tracker_trending"
 	| "tracker_seasonal"
-	| "tracker_list";
+	| "tracker_list"
+	| "widget_clock"
+	| "widget_search"
+	| "widget_downloads"
+	| "widget_storage"
+	| "widget_next"
+	| "widget_numbers"
+	| "widget_pick"
+	| "widget_note"
+	| "widget_todo"
+	| "widget_missing"
+	| "widget_add"
+	| "widget_cleanup";
 
-export type HomeLayout = "hero" | "carousel" | "grid" | "list" | "feature" | "compact" | "timeline" | "ranked";
+export type HomeLayout = "hero" | "carousel" | "grid" | "list" | "feature" | "compact" | "timeline" | "ranked" | "week" | "deck" | "mosaic" | "widget";
 
-/** How a section draws each card: the Library's five styles (F172). */
-export type HomeCard = "poster" | "spine" | "banner" | "info" | "minimal";
+/** How much of a row a section takes. Neighbours that fit share one. */
+export type HomeWidth = "full" | "two_thirds" | "half" | "third";
+
+/** How a section's items come in when it is first seen. */
+export type HomeEntrance = "rise" | "drop" | "slide" | "ripple" | "deal" | "turn" | "fade" | "none";
+
+/** How a section draws each card: the Library's five styles (F172), and Home's own. From `tilt` on they move. */
+export type HomeCard =
+	"poster" | "spine" | "banner" | "info" | "minimal" | "obi" | "stamp" | "photo" | "tilt" | "flip" | "book" | "tide" | "drift" | "foil" | "shoji" | "season";
 
 /** The rule of a `custom_filter` section. What is left out does not narrow. */
 export type HomeFilter = {
@@ -51,6 +70,12 @@ export type HomeBlockConfig = {
 	layout: HomeLayout;
 	/** The one its type has when left out (`cardOf`). */
 	card?: HomeCard;
+	/** The one its layout has when left out (`ownEntrance`). */
+	entrance?: HomeEntrance;
+	/** All of the row for a section and a third for a widget, when left out (`widthOf`). */
+	width?: HomeWidth;
+	/** The words of a note widget. */
+	note?: string;
 	filter?: HomeFilter;
 	seedSeriesId?: number;
 	filters?: SearchFilters;
@@ -74,6 +99,8 @@ export type HomeNote =
 	| { kind: "released"; unit: number; at: number }
 	| { kind: "added"; at: number }
 	| { kind: "downloaded"; at: number }
+	/** Out and not on this computer: how many, and the first few by number. */
+	| { kind: "missing"; count: number; units: Array<number> }
 	| { kind: "length"; count: number; year: number | null }
 	| { kind: "shares"; genres: Array<string> };
 
@@ -114,7 +141,12 @@ export type HomeSection = {
 	total: number;
 	/** What the section is about: the genre, the seed's title or the source's name. */
 	about?: string;
+	/** Only for *Library in numbers*. */
+	numbers?: HomeNumbers;
 };
+
+/** One mode's library, counted. `done` and `onDisk` are episodes or chapters. */
+export type HomeNumbers = { series: number; finished: number; done: number; onDisk: number; bytes: number };
 
 export type HomeBlockPayload = HomeSection & {
 	/** `items` are from before: the source did not answer just now (`error`). */

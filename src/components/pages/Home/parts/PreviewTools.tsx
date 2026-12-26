@@ -1,8 +1,18 @@
+import { isWidget, layoutsFor, LIMIT } from "../utils/catalog.ts";
+import { widthOf, widthsFor } from "../utils/width.ts";
+import { FOCUS_RING } from "@/utils/consts/classes.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { cn } from "@/utils/functions/helpers.ts";
 import {
+	ArrowsInLineHorizontalIcon,
+	ArrowsOutLineHorizontalIcon,
+	CalendarDotsIcon,
+	CardsThreeIcon,
 	ClockIcon,
 	EyeIcon,
 	EyeSlashIcon,
 	GridFourIcon,
+	GridNineIcon,
 	LayoutIcon,
 	ListIcon,
 	MinusIcon,
@@ -13,10 +23,6 @@ import {
 	TrashIcon,
 	type Icon,
 } from "@phosphor-icons/react";
-import { layoutsFor, LIMIT } from "../utils/catalog.ts";
-import { FOCUS_RING } from "@/utils/consts/classes.ts";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { cn } from "@/utils/functions/helpers.ts";
 
 import type { HomeBlock, HomeBlockConfig, HomeLayout } from "@/api/Home/index.ts";
 import type { ReactNode } from "react";
@@ -28,7 +34,7 @@ type PreviewToolsProps = {
 	onRemove: () => void;
 };
 
-const LAYOUT_ICONS: Record<HomeLayout, Icon> = {
+const LAYOUT_ICONS: Record<Exclude<HomeLayout, "widget">, Icon> = {
 	hero: SlideshowIcon,
 	carousel: SlideshowIcon,
 	grid: GridFourIcon,
@@ -37,6 +43,9 @@ const LAYOUT_ICONS: Record<HomeLayout, Icon> = {
 	compact: TextColumnsIcon,
 	timeline: ClockIcon,
 	ranked: RankingIcon,
+	week: CalendarDotsIcon,
+	deck: CardsThreeIcon,
+	mosaic: GridNineIcon,
 };
 
 const TOOL = cn(
@@ -49,7 +58,7 @@ function Rule(): ReactNode {
 }
 
 /**
- * The lit section's tools, at the foot of the live preview: its layout, one item more or less, hide and remove. The same settings as in the
+ * The lit section's tools, at the foot of the live preview: its layout, a step wider or narrower, one item more or less, hide and remove. The same settings as in the
  * form above, within reach of what they change.
  *
  * @example
@@ -66,13 +75,19 @@ export default function PreviewTools({ block, name, onChange, onRemove }: Previe
 	const hide = t(hidden ? "home.edit.show" : "home.edit.hide", { name });
 	const remove = t("home.edit.remove", { name });
 
-	const step = (key: string, StepIcon: Icon, next: number): ReactNode => (
+	const widget = isWidget(block.type);
+	const widths = widthsFor(block.type);
+	const at = widths.indexOf(widthOf(block));
+
+	const step = (key: string, StepIcon: Icon, config: Partial<HomeBlockConfig> | null): ReactNode => (
 		<button
 			type="button"
 			title={t(key)}
 			aria-label={t(key)}
-			disabled={next < LIMIT.min || next > LIMIT.max}
-			onClick={(): void => onChange({ limit: next })}
+			disabled={config === null}
+			onClick={(): void => {
+				if (config) onChange(config);
+			}}
 			className={TOOL}
 		>
 			<StepIcon aria-hidden weight="bold" className="size-3.5" />
@@ -83,11 +98,12 @@ export default function PreviewTools({ block, name, onChange, onRemove }: Previe
 		<div
 			role="toolbar"
 			aria-label={name}
-			className="flex items-center rounded-full border border-border bg-card p-1 shadow-[0_14px_34px_-16px_rgb(0_0_0/0.7)] select-none"
+			className="flex max-w-full scrollbar-none items-center overflow-x-auto rounded-full border border-border bg-card p-1 shadow-[0_14px_34px_-16px_rgb(0_0_0/0.7)] select-none"
 		>
-			{layout !== "hero" && (
+			{layout !== "hero" && !widget && (
 				<>
 					{layoutsFor(block.type).map((value) => {
+						if (value === "widget") return null;
 						const LayoutIcon = LAYOUT_ICONS[value];
 						const label = t(`home.layout.${value}`);
 						return (
@@ -107,12 +123,22 @@ export default function PreviewTools({ block, name, onChange, onRemove }: Previe
 					<Rule />
 				</>
 			)}
-			{step("home.preview.fewer", MinusIcon, limit - 1)}
-			<span role="status" className="min-w-14 text-center text-[12.5px] font-semibold whitespace-nowrap text-foreground tabular-nums">
-				{t("home.items", { count: limit })}
+			{step("home.preview.narrower", ArrowsInLineHorizontalIcon, widths[at + 1] ? { width: widths[at + 1] } : null)}
+			<span role="status" className="min-w-16 text-center text-[12.5px] font-semibold whitespace-nowrap text-foreground">
+				{t(`home.width.${widthOf(block)}`)}
 			</span>
-			{step("home.preview.more", PlusIcon, limit + 1)}
+			{step("home.preview.wider", ArrowsOutLineHorizontalIcon, widths[at - 1] ? { width: widths[at - 1] } : null)}
 			<Rule />
+			{!widget && (
+				<>
+					{step("home.preview.fewer", MinusIcon, limit > LIMIT.min ? { limit: limit - 1 } : null)}
+					<span role="status" className="min-w-14 text-center text-[12.5px] font-semibold whitespace-nowrap text-foreground tabular-nums">
+						{t("home.items", { count: limit })}
+					</span>
+					{step("home.preview.more", PlusIcon, limit < LIMIT.max ? { limit: limit + 1 } : null)}
+					<Rule />
+				</>
+			)}
 			<button type="button" title={hide} aria-label={hide} onClick={(): void => onChange({ hidden: !hidden })} className={TOOL}>
 				{hidden ? <EyeSlashIcon aria-hidden weight="bold" className="size-4" /> : <EyeIcon aria-hidden weight="bold" className="size-4" />}
 			</button>

@@ -19,6 +19,18 @@ import {
 	FlagCheckeredIcon,
 	DownloadSimpleIcon,
 	ListChecksIcon,
+	ClockIcon,
+	DiceFiveIcon,
+	ChartBarIcon,
+	WaveSineIcon,
+	HourglassIcon,
+	NotePencilIcon,
+	HardDrivesIcon,
+	MagnifyingGlassIcon,
+	BellRingingIcon,
+	BroomIcon,
+	LinkSimpleIcon,
+	PuzzlePieceIcon,
 	type Icon,
 } from "@phosphor-icons/react";
 
@@ -27,7 +39,7 @@ import { isWide } from "./looks.ts";
 import type { HomeBlock, HomeBlockConfig, HomeBlockType, HomeCard, HomeLayout } from "@/api/Home/index.ts";
 import type { Mode } from "@/types/common.ts";
 
-export type SectionGroup = "library" | "smart" | "following" | "sources" | "trackers";
+export type SectionGroup = "library" | "smart" | "following" | "sources" | "widgets" | "trackers";
 
 export type SectionKind = {
 	type: HomeBlockType;
@@ -66,6 +78,18 @@ export const SECTIONS: ReadonlyArray<SectionKind> = [
 	{ type: "followed_new", group: "following", icon: BellIcon, mark: "新着", layout: "grid", limit: 6 },
 	{ type: "followed_week", group: "following", icon: CalendarCheckIcon, mark: "今週", layout: "grid", limit: 6 },
 	{ type: "source_latest", group: "sources", icon: RssIcon, mark: "源", layout: "grid", limit: 6, many: true },
+	{ type: "widget_todo", group: "widgets", icon: BellRingingIcon, mark: "用事", layout: "widget", limit: 6 },
+	{ type: "widget_missing", group: "widgets", icon: PuzzlePieceIcon, mark: "抜け", layout: "widget", limit: 4, perMode: true },
+	{ type: "widget_add", group: "widgets", icon: LinkSimpleIcon, mark: "追加", layout: "widget", limit: 6 },
+	{ type: "widget_cleanup", group: "widgets", icon: BroomIcon, mark: "片付け", layout: "widget", limit: 6 },
+	{ type: "widget_clock", group: "widgets", icon: ClockIcon, mark: "時計", layout: "widget", limit: 6 },
+	{ type: "widget_next", group: "widgets", icon: HourglassIcon, mark: "次", layout: "widget", limit: 3, perMode: true },
+	{ type: "widget_pick", group: "widgets", icon: DiceFiveIcon, mark: "お任せ", layout: "widget", limit: 24 },
+	{ type: "widget_downloads", group: "widgets", icon: WaveSineIcon, mark: "流れ", layout: "widget", limit: 6 },
+	{ type: "widget_storage", group: "widgets", icon: HardDrivesIcon, mark: "空き", layout: "widget", limit: 6 },
+	{ type: "widget_numbers", group: "widgets", icon: ChartBarIcon, mark: "数", layout: "widget", limit: 6 },
+	{ type: "widget_search", group: "widgets", icon: MagnifyingGlassIcon, mark: "検索", layout: "widget", limit: 6 },
+	{ type: "widget_note", group: "widgets", icon: NotePencilIcon, mark: "覚え書き", layout: "widget", limit: 6, many: true },
 	{ type: "tracker_trending", group: "trackers", icon: TrendUpIcon, mark: "流行", layout: "grid", limit: 6 },
 	{ type: "tracker_seasonal", group: "trackers", icon: SparkleIcon, mark: "季節", layout: "grid", limit: 6 },
 	{ type: "tracker_list", group: "trackers", icon: ListChecksIcon, mark: "一覧", layout: "grid", limit: 6 },
@@ -73,40 +97,59 @@ export const SECTIONS: ReadonlyArray<SectionKind> = [
 
 const PLAIN: ReadonlyArray<HomeLayout> = ["carousel", "grid", "list"];
 
+/** Any series can be dealt out one by one, or laid edge to edge. */
+const PICTURES: ReadonlyArray<HomeLayout> = ["deck", "mosaic"];
+
 /**
- * The looks a section has beside the plain three, each where it says something: *feature* where the first one matters most, *compact* where
- * there can be many, *timeline* where every item has its time, *ranked* where the order is the point.
+ * The looks a section has beside the plain three, each where it can be drawn: *feature* where the first one matters most, *compact* where
+ * there can be many, *timeline* and *week* where every item has its time, *ranked* where the order is the point. Releases and downloads have
+ * no *mosaic*: a tile has no room for *Get* or for what the Safety Check found.
  */
 const MORE_LAYOUTS: Partial<Record<HomeBlockType, ReadonlyArray<HomeLayout>>> = {
-	continue: ["feature"],
-	tonight_30: ["feature"],
-	followed_new: ["feature", "timeline"],
-	followed_week: ["feature", "timeline"],
-	recently_added: ["feature", "compact", "timeline"],
-	recently_downloaded: ["feature", "compact", "timeline"],
-	source_latest: ["feature", "compact", "timeline"],
-	because_you: ["feature", "ranked"],
-	by_genre: ["compact"],
-	custom_filter: ["compact"],
-	ready_offline: ["compact"],
-	unread_volumes: ["compact"],
-	plan_list: ["compact", "ranked"],
-	tracker_trending: ["feature", "ranked"],
-	tracker_seasonal: ["feature"],
-	tracker_list: ["compact"],
+	continue: ["feature", ...PICTURES],
+	tonight_30: ["feature", ...PICTURES],
+	almost_done: PICTURES,
+	finale_soon: PICTURES,
+	followed_new: ["feature", "timeline", "week", ...PICTURES],
+	followed_week: ["feature", "timeline", "week", ...PICTURES],
+	recently_added: ["feature", "compact", "timeline", "week", ...PICTURES],
+	recently_downloaded: ["feature", "compact", "timeline", "deck"],
+	source_latest: ["feature", "compact", "timeline", "deck"],
+	because_you: ["feature", "ranked", ...PICTURES],
+	by_genre: ["compact", ...PICTURES],
+	custom_filter: ["compact", ...PICTURES],
+	ready_offline: ["compact", ...PICTURES],
+	unread_volumes: ["compact", ...PICTURES],
+	plan_list: ["compact", "ranked", ...PICTURES],
+	tracker_trending: ["feature", "ranked", ...PICTURES],
+	tracker_seasonal: ["feature", ...PICTURES],
+	tracker_list: ["compact", ...PICTURES],
 };
 
 /** What a section can look like, in the order the builder offers it. */
 export function layoutsFor(type: HomeBlockType): ReadonlyArray<HomeLayout> {
 	if (type === "hero") return ["hero"];
+	if (isWidget(type)) return ["widget"];
 	// Its list is the timeline.
-	if (type === "airing_today") return ["timeline", "carousel", "grid"];
+	if (type === "airing_today") return ["timeline", "carousel", "grid", ...PICTURES];
 	return [...PLAIN, ...(MORE_LAYOUTS[type] ?? [])];
 }
 
-const SERIES_CARDS: ReadonlyArray<HomeCard> = ["poster", "spine", "banner", "info", "minimal"];
-/** No spine, which has no room for *Get*, and no banner: words over a dithered print cannot be read. */
-const RELEASE_CARDS: ReadonlyArray<HomeCard> = ["info", "poster", "minimal"];
+/** The styles that move, by the pointer or by themselves. */
+export const MOVING_CARDS: ReadonlyArray<HomeCard> = ["tilt", "flip", "book", "shoji", "tide", "drift", "foil", "season"];
+
+const LINE_CARDS: ReadonlyArray<HomeCard> = ["poster", "spine", "banner", "info", "minimal"];
+const SERIES_CARDS: ReadonlyArray<HomeCard> = [...LINE_CARDS, "obi", "stamp", "photo", ...MOVING_CARDS];
+/**
+ * No spine, which has no room for *Get*, and no banner: words over a dithered print cannot be read. What turns or opens is for series: a
+ * release has no facts to put behind its print that are not under it already.
+ */
+const RELEASE_CARDS: ReadonlyArray<HomeCard> = ["info", "poster", "minimal", "stamp", "photo", "tilt", "foil", "season"];
+
+/** One small card with its own look, instead of a row of items: it has no layout, amount, card style or animation to pick. */
+export function isWidget(type: HomeBlockType): boolean {
+	return sectionKind(type).group === "widgets";
+}
 
 /** It holds releases or downloads, which have a print and facts instead of a cover. */
 export function holdsReleases(type: HomeBlockType): boolean {
@@ -116,7 +159,8 @@ export function holdsReleases(type: HomeBlockType): boolean {
 /** The card styles a section can take. None when its layout draws its own cards. */
 export function cardsFor({ type, config: { layout } }: Pick<HomeBlock, "type" | "config">): ReadonlyArray<HomeCard> {
 	if (!PLAIN.includes(layout)) return [];
-	if (!holdsReleases(type)) return SERIES_CARDS;
+	// In a list the style is only what stands before the name: too small to move, or to wear a band.
+	if (!holdsReleases(type)) return layout === "list" ? LINE_CARDS : SERIES_CARDS;
 	return layout === "list" ? ["info", "minimal"] : RELEASE_CARDS;
 }
 
@@ -128,20 +172,23 @@ export function cardOf(block: Pick<HomeBlock, "type" | "config">): HomeCard {
 	return isWide(type) && config.layout !== "list" ? "banner" : "poster";
 }
 
+/** Characters in a note widget. Rust refuses more (`NOTE_MAX` in `persist.rs`). */
+export const NOTE_MAX = 1000;
+
 /** How many items a section may hold (docs: 3 to 12). */
 export const LIMIT = { min: 3, max: 12 } as const;
 
 /** The six the builder shows as cards, with covers. */
 export const READY_MADE: ReadonlyArray<HomeBlockType> = ["tonight_30", "almost_done", "followed_week", "finale_soon", "ready_offline", "unread_volumes"];
 
-export const GROUPS: ReadonlyArray<SectionGroup> = ["library", "smart", "following", "sources", "trackers"];
+export const GROUPS: ReadonlyArray<SectionGroup> = ["library", "smart", "following", "sources", "widgets", "trackers"];
 
 const BY_TYPE = new Map(SECTIONS.map((kind) => [kind.type, kind]));
 
 /** Only a library fills it: no series, nothing to show. Spotlight and the finished downloads have something without one. */
 export function needsLibrary(type: HomeBlockType): boolean {
 	const { group } = sectionKind(type);
-	return type !== "hero" && type !== "recently_downloaded" && group !== "sources" && group !== "trackers";
+	return type !== "hero" && type !== "recently_downloaded" && group !== "sources" && group !== "trackers" && group !== "widgets";
 }
 
 export function sectionKind(type: HomeBlockType): SectionKind {

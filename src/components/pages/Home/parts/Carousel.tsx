@@ -1,5 +1,5 @@
-import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -67,12 +67,12 @@ export default function Carousel({ label, children }: CarouselProps): ReactNode 
 
 	return (
 		<div className="relative">
-			{/* Padded and pulled back out, or the row cuts off the cards' shadows and focus rings. */}
+			{/* Padded and pulled back out, or the row cuts off the cards' shadows and focus rings. In the magazine it ends where the rule over it ends. */}
 			<ul
 				ref={rowRef}
 				aria-label={label}
 				onScroll={measure}
-				className="-mx-2 -mt-3 -mb-10 flex snap-x scroll-px-2 [scrollbar-width:none] list-none gap-4 overflow-x-auto overscroll-x-contain px-2 pt-3 pb-10 *:snap-start"
+				className="-mx-2 -mt-3 -mb-10 flex snap-x scroll-px-2 scrollbar-none list-none gap-4 overflow-x-auto overscroll-x-contain px-2 pt-3 pb-10 *:snap-start in-data-[design=magazine]:mr-0 in-data-[design=magazine]:pr-0.5"
 			>
 				{children}
 			</ul>

@@ -69,7 +69,7 @@ export default function ReadyMade({ mode, blocks, builder, pool, loading, onAdd,
 						<li key={type} className="relative isolate flex flex-col overflow-hidden rounded-[24px] border border-border/80 bg-card/85 p-4.5">
 							<span
 								aria-hidden
-								className="pointer-events-none absolute -right-2 -bottom-7 -z-10 font-heading text-[92px] leading-none font-bold whitespace-nowrap text-foreground/[0.05] select-none"
+								className="pointer-events-none absolute -right-2 -bottom-7 -z-10 font-heading text-[92px] leading-none font-bold whitespace-nowrap text-foreground/5 select-none"
 							>
 								{kind.mark.slice(0, 2)}
 							</span>

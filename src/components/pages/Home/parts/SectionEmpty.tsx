@@ -63,7 +63,7 @@ export default function SectionEmpty({ mode, block, reason, error, onRetry, busy
 	return (
 		<div
 			data-empty={`home-${reason}`}
-			className="relative flex min-h-34 items-center overflow-hidden rounded-[24px] border border-dashed border-border bg-card/40"
+			className="relative flex min-h-34 items-center overflow-hidden rounded-(--pic,24px) border border-dashed border-border bg-card/40"
 		>
 			<div className="relative z-10 flex w-full flex-col items-start gap-3.5 px-6 py-5 @2xl:max-w-[30rem]">
 				<div className="flex items-center gap-4">

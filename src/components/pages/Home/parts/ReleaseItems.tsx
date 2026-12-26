@@ -7,8 +7,10 @@ import { itemKey } from "../utils/words.ts";
 import ReleaseCard from "./ReleaseCard.tsx";
 import ReleaseLine from "./ReleaseLine.tsx";
 import Carousel from "./Carousel.tsx";
+import Deck from "./Deck.tsx";
 import Timeline from "./Timeline.tsx";
 import Feature from "./Feature.tsx";
+import { Arrive } from "./Entrance.tsx";
 
 import type { HomeBlockItem, HomeCard, HomeLayout } from "@/api/Home/index.ts";
 import type { Mode } from "@/types/common.ts";
@@ -32,7 +34,8 @@ export default function ReleaseItems({ mode, name, layout, style, items }: Relea
 	const [picked, setPicked] = useState<Readonly<Record<string, string>>>({});
 
 	// Constants
-	const shape = style === "poster" || style === "minimal" ? style : "info";
+	const how = style === "tilt" || style === "foil" || style === "season" || style === "stamp" || style === "photo" ? style : null;
+	const shape = how ? "poster" : style === "poster" || style === "minimal" ? style : "info";
 	const look = shape === "info" ? "card" : shape;
 
 	// Functions
@@ -61,10 +64,10 @@ export default function ReleaseItems({ mode, name, layout, style, items }: Relea
 			case "carousel":
 				return (
 					<Carousel label={name}>
-						{items.map((item) => (
-							<li key={itemKey(item)} className={cn("min-w-0", CAROUSEL_CARD[shape])}>
-								<ReleaseCard {...chosen(item)} look={look} />
-							</li>
+						{items.map((item, index) => (
+							<Arrive key={itemKey(item)} className={cn("min-w-0", CAROUSEL_CARD[shape])}>
+								<ReleaseCard {...chosen(item)} look={look} dress={how ? { how, index } : undefined} />
+							</Arrive>
 						))}
 					</Carousel>
 				);
@@ -72,9 +75,9 @@ export default function ReleaseItems({ mode, name, layout, style, items }: Relea
 				return (
 					<ul className={cn(ROW_PAPER, "m-0 list-none")}>
 						{items.map((item) => (
-							<li key={itemKey(item)} className="min-w-0 border-b border-border/50 last:border-b-0">
+							<Arrive key={itemKey(item)} className="min-w-0 border-b border-border/50 last:border-b-0">
 								<ReleaseCard {...chosen(item)} look="row" bare={style === "minimal"} />
-							</li>
+							</Arrive>
 						))}
 					</ul>
 				);
@@ -98,13 +101,15 @@ export default function ReleaseItems({ mode, name, layout, style, items }: Relea
 						{(item) => <ReleaseCard {...chosen(item)} look="row" className="mx-0" />}
 					</Timeline>
 				);
+			case "deck":
+				return <Deck mode={mode} items={items} detail={(item) => <ReleaseCard {...chosen(item)} look="minimal" />} />;
 			default:
 				return (
 					<ul className={cn(shape === "info" ? CARDS.ticket : SERIES_GRID[shape], "m-0 list-none p-0")}>
-						{items.map((item) => (
-							<li key={itemKey(item)} className="min-w-0">
-								<ReleaseCard {...chosen(item)} look={look} />
-							</li>
+						{items.map((item, index) => (
+							<Arrive key={itemKey(item)} className="min-w-0">
+								<ReleaseCard {...chosen(item)} look={look} dress={how ? { how, index } : undefined} />
+							</Arrive>
 						))}
 					</ul>
 				);

@@ -1,8 +1,9 @@
 import { itemKey, itemPath, noteText } from "../utils/words.ts";
-import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
+import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import { ROW_PAPER } from "../utils/looks.ts";
+import { Arrive } from "./Entrance.tsx";
 import SeriesRow from "./SeriesRow.tsx";
 import { Link } from "react-router";
 import Cover from "./Cover.tsx";
@@ -38,8 +39,8 @@ export default function Ranked({ mode, type, items }: RankedProps): ReactNode {
 				{items.slice(0, PODIUM).map((item, index) => {
 					const note = noteText(item.note, mode, words);
 					return (
-						<li key={itemKey(item)} className="min-w-0">
-							<Link to={itemPath(item)} className={cn(FOCUS_RING, "group/card flex min-w-0 items-end gap-4 rounded-[18px]")}>
+						<Arrive key={itemKey(item)} className="min-w-0">
+							<Link to={itemPath(item)} className={cn(FOCUS_RING, "group/card flex min-w-0 items-end gap-4 rounded-(--pic,18px)")}>
 								<span className="flex shrink-0 items-end">
 									<span
 										aria-hidden
@@ -47,7 +48,7 @@ export default function Ranked({ mode, type, items }: RankedProps): ReactNode {
 									>
 										{index + 1}
 									</span>
-									<span className="relative -ml-7 block overflow-hidden rounded-[16px] shadow-[0_14px_30px_-20px_rgb(0_0_0/0.55)] ring-1 ring-foreground/10">
+									<span className="relative -ml-7 block overflow-hidden rounded-(--pic,16px) shadow-[0_14px_30px_-20px_rgb(0_0_0/0.55)] ring-1 ring-foreground/10">
 										<Cover
 											item={item}
 											className="aspect-2/3 w-28 transition-transform duration-500 ease-out group-hover/card:scale-[1.035] motion-reduce:transition-none"
@@ -61,7 +62,7 @@ export default function Ranked({ mode, type, items }: RankedProps): ReactNode {
 									{note && <span className="mt-1 block truncate text-[12.5px] text-muted-foreground tabular-nums">{note}</span>}
 								</span>
 							</Link>
-						</li>
+						</Arrive>
 					);
 				})}
 			</ol>

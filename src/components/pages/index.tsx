@@ -100,7 +100,7 @@ const APP_NAV: ReadonlyArray<NavItemDef> = [
 	{ id: "devices", labelKey: "nav.devices", hint: "端末", icon: DeviceMobileIcon, group: "connections", descriptionKey: "nav.devices.about" },
 ];
 
-/** `/Home` and `/Discover`, Home's names in the docs and in old links, lead to `/` with their query kept (`/Home?edit=1`). */
+/** `/Home` and `/Discover`, Home's names in the docs and in old links, lead to `/` with their query kept. */
 function toHome({ request }: LoaderFunctionArgs): Response {
 	return redirect(`/${new URL(request.url).search}`);
 }

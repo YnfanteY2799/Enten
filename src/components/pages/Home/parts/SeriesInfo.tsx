@@ -38,10 +38,10 @@ export default function SeriesInfo({ mode, item, place }: SeriesInfoProps): Reac
 			to={itemPath(item)}
 			className={cn(
 				FOCUS_RING,
-				"group/card flex h-full min-w-0 gap-4 rounded-[22px] border border-border/60 bg-card/75 p-2.5 transition-colors hover:bg-foreground/[0.035] dark:bg-card/60",
+				"group/card flex h-full min-w-0 gap-4 rounded-(--pic,22px) border border-border/60 bg-card/75 p-2.5 transition-colors hover:bg-foreground/[0.035] dark:bg-card/60",
 			)}
 		>
-			<Cover item={item} className="aspect-2/3 w-22 shrink-0 self-start rounded-[14px] ring-1 ring-foreground/10" />
+			<Cover item={item} className="aspect-2/3 w-22 shrink-0 self-start rounded-(--pic,14px) ring-1 ring-foreground/10" />
 			<span className="flex min-w-0 flex-1 flex-col gap-1 py-1.5 pr-1.5">
 				<span title={item.title} className="line-clamp-2 text-[14.5px] leading-snug font-semibold text-foreground">
 					{place !== undefined && <span className="mr-1.5 font-heading font-bold text-primary tabular-nums">{place}</span>}

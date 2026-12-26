@@ -7,7 +7,7 @@ import { cn, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -22,18 +22,22 @@ import { useReducedMotion } from "motion/react";
 import SectionList from "./parts/SectionList.tsx";
 import LivePreview from "./parts/LivePreview.tsx";
 import PresetRow from "./parts/PresetRow.tsx";
+import DesignPicks from "./parts/DesignPicks.tsx";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { useNavigate } from "react-router";
 import useSize from "./utils/useSize.ts";
 import useBoard from "./utils/useBoard.ts";
+import { widthsFor } from "./utils/width.ts";
 
 import type { SectionKind } from "./utils/catalog.ts";
+import type { HomeWidth } from "@/api/Home/index.ts";
 
 const PAPER = "rounded-[26px] border border-border/70 bg-card/85 p-5";
 const PILL = "h-10 rounded-full px-4 text-[13.5px]";
 const TITLE = "font-heading text-[19px] font-bold";
 
 /**
- * The section builder (F68): start from a layout, add a ready-made section, and set up the ones you have beside a live preview. One
+ * The section builder (F68): pick a design for the page, start from a layout, add a ready-made section, and set up the ones you have beside a live preview. One
  * Home per mode; the sidebar's mode says which. Everything is saved as it changes.
  *
  * `?sel=<id>` opens one section's settings and `?add=1` goes to *Add a section*. While the library is empty, cards and preview show popular series from AniList,
@@ -49,6 +53,10 @@ export default function HomeSectionsPage(): ReactNode {
 	const addRef = useRef<HTMLDivElement>(null);
 	const editorRef = useRef<HTMLDivElement>(null);
 
+	// State
+	/** What is set up until you pick one. */
+	const [first, setFirst] = useState<string | null>(null);
+
 	// Hooks
 	const t = useT();
 	const { mode, setMode } = useLayout();
@@ -56,6 +64,7 @@ export default function HomeSectionsPage(): ReactNode {
 	const board = useBoard(mode);
 	const reduced = Boolean(useReducedMotion());
 	const [searchParams, patchParams] = useUrlParams();
+	const { value: looks, patch: patchLooks } = useSettingsSlice("home");
 	const { data: builder } = useQuery({ ...homeBuilderOptions(mode), enabled: isTauriRuntime() });
 	const { data: sources = [] } = useQuery({ ...sourcesListOptions(mode), enabled: isTauriRuntime() });
 	const [pageRef, page] = useSize<HTMLDivElement>();
@@ -63,7 +72,9 @@ export default function HomeSectionsPage(): ReactNode {
 
 	// Constants
 	const { blocks } = board;
-	const selected = blocks.find((block) => block.id === searchParams.get("sel")) ?? blocks[0] ?? null;
+	const selected = blocks.find((block) => block.id === searchParams.get("sel")) ?? blocks.find((block) => block.id === first) ?? blocks[0] ?? null;
+	// Kept by its id: when it moves, it stays the one being set up.
+	if (blocks[0] && !blocks.some((block) => block.id === first)) setFirst(blocks[0].id);
 	const other = mode === "anime" ? "manga" : "anime";
 	const toAdd = searchParams.get("add") === "1";
 	const hidden = blocks.filter((block) => block.config.hidden).length;
@@ -103,9 +114,10 @@ export default function HomeSectionsPage(): ReactNode {
 	}
 
 	/** `near`: the settings are beside what was pressed, so they open. From a ready-made card the page stays where it is. */
-	function add(kind: SectionKind, near: boolean, before?: string | null): void {
+	function add(kind: SectionKind, near: boolean, before?: string | null, width?: HomeWidth): void {
 		const source = sources.find((candidate) => candidate.enabled);
-		const id = board.add(kind.type, kind.type === "source_latest" && source ? { sourceId: source.id } : undefined, before);
+		const fits = width !== undefined && widthsFor(kind.type).includes(width);
+		const id = board.add(kind.type, { ...(kind.type === "source_latest" && source && { sourceId: source.id }), ...(fits && { width }) }, before);
 		select(id);
 		showToast({ key: `home-add:${id}`, tone: "done", text: t("home.builder.added", { name: t(sectionKey("block", kind.type, mode)) }) });
 		// It has something to choose, and in one column that is out of sight.
@@ -126,6 +138,10 @@ export default function HomeSectionsPage(): ReactNode {
 						</Button>
 					</div>
 				</PageHeader>
+			</PageShell.Item>
+
+			<PageShell.Item className="@container">
+				<DesignPicks picked={looks.design[mode]} onPick={(design): void => patchLooks({ design: { ...looks.design, [mode]: design } })} />
 			</PageShell.Item>
 
 			<PageShell.Item>
@@ -176,12 +192,13 @@ export default function HomeSectionsPage(): ReactNode {
 							<LivePreview
 								mode={mode}
 								board={board}
+								design={looks.design[mode]}
 								abouts={abouts}
 								selected={selected}
 								examples={examples}
 								pageWidth={page.width}
 								onSelect={select}
-								onAdd={(kind, before): void => add(kind, true, before)}
+								onAdd={(kind, before, width): void => add(kind, true, before, width)}
 							/>
 						</div>
 					)}

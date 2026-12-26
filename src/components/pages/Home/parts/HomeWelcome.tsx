@@ -1,5 +1,5 @@
-import Kaeru from "@/components/ui/kaeru/Kaeru.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import Kaeru from "@/components/ui/kaeru/Kaeru.tsx";
 
 import type { HomeBlockItem } from "@/api/Home/index.ts";
 import type { ReactNode } from "react";

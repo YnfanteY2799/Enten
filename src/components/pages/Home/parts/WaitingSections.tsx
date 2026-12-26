@@ -1,5 +1,5 @@
 import { ArrowRightIcon, HourglassMediumIcon, MagnifyingGlassIcon, PlugsConnectedIcon } from "@phosphor-icons/react";
-import SectionTitle from "@/components/ui/SectionTitle.tsx";
+import HomeSectionTitle from "./HomeSectionTitle.tsx";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { sectionTitle } from "../utils/words.ts";
@@ -40,19 +40,24 @@ export default function WaitingSections({ mode, blocks, lead, hasSource }: Waiti
 
 	return (
 		<section aria-labelledby={titleId} className="@container flex flex-col gap-4">
-			<div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-				<div className="min-w-0">
-					<SectionTitle id={titleId} icon={HourglassMediumIcon} mark="待ち">
-						{t("home.waiting.title")}
-					</SectionTitle>
-					<p className="mt-1.5 text-[13.5px] text-pretty text-muted-foreground">{t("home.waiting.say")}</p>
-				</div>
-				{lead && (
-					<Link to={hasSource ? "/Search" : "/Sources"} className={EMPTY_ACTION}>
-						<First aria-hidden weight="bold" className="size-3.5" />
-						{t(hasSource ? "home.empty.find" : "home.spot.empty.source")}
-					</Link>
-				)}
+			<div>
+				<HomeSectionTitle
+					id={titleId}
+					icon={HourglassMediumIcon}
+					mark="待ち"
+					part={0}
+					beside={
+						lead && (
+							<Link to={hasSource ? "/Search" : "/Sources"} className={EMPTY_ACTION}>
+								<First aria-hidden weight="bold" className="size-3.5" />
+								{t(hasSource ? "home.empty.find" : "home.spot.empty.source")}
+							</Link>
+						)
+					}
+				>
+					{t("home.waiting.title")}
+				</HomeSectionTitle>
+				<p className="mt-1.5 text-[13.5px] text-pretty text-muted-foreground">{t("home.waiting.say")}</p>
 			</div>
 			<ul className="m-0 grid list-none gap-3 p-0 @lg:grid-cols-2 @4xl:grid-cols-3">
 				{blocks.map((block) => {
@@ -63,7 +68,7 @@ export default function WaitingSections({ mode, blocks, lead, hasSource }: Waiti
 								to={`/Home/Sections?sel=${block.id}`}
 								className={cn(
 									FOCUS_RING,
-									"group/wait flex h-full flex-col gap-4 overflow-hidden rounded-[24px] border border-dashed border-border bg-card/40 p-4 transition-colors hover:border-primary/50 hover:bg-card/70",
+									"group/wait flex h-full flex-col gap-4 overflow-hidden rounded-(--pic,24px) border border-dashed border-border bg-card/40 p-4 transition-colors hover:border-primary/50 hover:bg-card/70",
 								)}
 							>
 								<EmptyShape

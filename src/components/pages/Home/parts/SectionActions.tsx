@@ -11,11 +11,9 @@ type SectionActionsProps = {
 	board: Board;
 	block: HomeBlock;
 	name: string;
-	/** More buttons, before Remove. */
-	children?: ReactNode;
 };
 
-export const ROUND = cn(
+const ROUND = cn(
 	FOCUS_RING,
 	"grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/8 hover:text-foreground disabled:pointer-events-none disabled:opacity-35",
 );
@@ -28,7 +26,7 @@ export const ROUND = cn(
  * <SectionActions board={board} block={block} name="Continue watching" />
  * ```
  */
-export default function SectionActions({ board, block, name, children }: SectionActionsProps): ReactNode {
+export default function SectionActions({ board, block, name }: SectionActionsProps): ReactNode {
 	// Hooks
 	const t = useT();
 
@@ -47,7 +45,6 @@ export default function SectionActions({ board, block, name, children }: Section
 			{button(hidden ? "home.edit.show" : "home.edit.hide", hidden ? EyeSlashIcon : EyeIcon, () => board.update(block.id, { hidden: !hidden }))}
 			{button("home.edit.up", ArrowUpIcon, () => board.move(block.id, -1), at <= 0)}
 			{button("home.edit.down", ArrowDownIcon, () => board.move(block.id, 1), at === board.blocks.length - 1)}
-			{children}
 			{button("home.edit.remove", TrashIcon, () => board.remove(block.id))}
 		</div>
 	);

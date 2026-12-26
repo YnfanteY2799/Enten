@@ -29,7 +29,7 @@ export default function SeriesSmall({ mode, item }: { mode: Mode; item: HomeBloc
 			to={itemPath(item)}
 			className={cn(
 				FOCUS_RING,
-				"group/card relative flex h-full min-h-19 min-w-0 items-stretch overflow-hidden rounded-[18px] border border-border/60 bg-card/75 transition-colors hover:bg-foreground/[0.035] dark:bg-card/60",
+				"group/card relative flex h-full min-h-19 min-w-0 items-stretch overflow-hidden rounded-(--pic,18px) border border-border/60 bg-card/75 transition-colors hover:bg-foreground/[0.035] dark:bg-card/60",
 			)}
 		>
 			{/* Laid over its place, so the cover never decides how tall the card is. */}

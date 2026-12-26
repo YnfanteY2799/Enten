@@ -2,7 +2,8 @@ import useDropOrder from "@/utils/hooks/useDropOrder.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { sectionTitle } from "../utils/words.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
-import { sectionKey } from "../utils/catalog.ts";
+import { isWidget, sectionKey } from "../utils/catalog.ts";
+import { widthOf } from "../utils/width.ts";
 import SectionActions from "./SectionActions.tsx";
 import SortableItem from "./SortableItem.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -48,8 +49,10 @@ export default function SectionList({ board, selected, onSelect, abouts }: Secti
 				const facts = [
 					hidden && t("home.edit.hidden"),
 					kind !== name && kind,
-					block.type !== "hero" && t(`home.layout.${block.config.layout}`),
-					t("home.items", { count: block.config.limit }),
+					isWidget(block.type) && t("home.widget"),
+					widthOf(block) !== "full" && t(`home.width.${widthOf(block)}`),
+					block.type !== "hero" && !isWidget(block.type) && t(`home.layout.${block.config.layout}`),
+					!isWidget(block.type) && t("home.items", { count: block.config.limit }),
 				];
 				return (
 					<SortableItem

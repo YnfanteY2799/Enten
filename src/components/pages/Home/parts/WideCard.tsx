@@ -3,6 +3,7 @@ import { itemPath, noteText, unitTag } from "../utils/words.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { Link } from "react-router";
+import DriftPicture from "./DriftPicture.tsx";
 import Cover from "./Cover.tsx";
 
 import type { HomeBlockItem } from "@/api/Home/index.ts";
@@ -16,6 +17,8 @@ type WideCardProps = {
 	lead?: boolean;
 	/** Its place in the section, where the order is yours. */
 	place?: number;
+	/** The *Drift* style: the picture pans by itself. The number, its place from 0, keeps neighbours out of step. */
+	drift?: number;
 	className?: string;
 };
 
@@ -29,7 +32,7 @@ type WideCardProps = {
  * <WideCard mode="anime" item={item} className="w-80" />
  * ```
  */
-export default function WideCard({ mode, item, lead = false, place, className }: WideCardProps): ReactNode {
+export default function WideCard({ mode, item, lead = false, place, drift, className }: WideCardProps): ReactNode {
 	// Hooks
 	const words = useIntl();
 
@@ -42,16 +45,22 @@ export default function WideCard({ mode, item, lead = false, place, className }:
 			to={itemPath(item)}
 			className={cn(
 				FOCUS_RING,
-				"group/card relative isolate flex min-w-0 flex-col justify-end overflow-hidden rounded-[24px] shadow-[0_18px_36px_-24px_rgb(0_0_0/0.6)] ring-1 ring-foreground/10",
+				"group/card relative isolate flex min-w-0 flex-col justify-end overflow-hidden rounded-(--pic,24px) shadow-[0_18px_36px_-24px_rgb(0_0_0/0.6)] ring-1 ring-foreground/10",
 				lead ? "h-full" : "aspect-16/9",
 				className,
 			)}
 		>
-			<Cover
-				wide
-				item={item}
-				className="absolute inset-0 -z-10 transition-transform duration-500 ease-out group-hover/card:scale-[1.035] motion-reduce:transition-none"
-			/>
+			{drift === undefined ? (
+				<Cover
+					wide
+					item={item}
+					className="absolute inset-0 -z-10 transition-transform duration-500 ease-out group-hover/card:scale-[1.035] motion-reduce:transition-none"
+				/>
+			) : (
+				<DriftPicture index={drift}>
+					<Cover wide item={item} className="size-full" />
+				</DriftPicture>
+			)}
 			<span aria-hidden className="absolute inset-0 -z-10 bg-linear-to-t from-black/85 via-black/35 to-black/5" />
 			{tag && (
 				<span className="absolute top-3 left-3 rounded-full bg-black/70 px-2.5 py-1 font-mono text-[11.5px] leading-none font-semibold text-white tabular-nums">
@@ -59,7 +68,7 @@ export default function WideCard({ mode, item, lead = false, place, className }:
 				</span>
 			)}
 			<span className={cn("flex items-end gap-5 text-white", lead ? "p-5 @3xl:p-6" : "px-4 pb-4")}>
-				{lead && item.banner && <Cover item={item} className="aspect-2/3 w-26 shrink-0 rounded-[14px] shadow-lg ring-1 ring-white/20" />}
+				{lead && item.banner && <Cover item={item} className="aspect-2/3 w-26 shrink-0 rounded-(--pic,14px) shadow-lg ring-1 ring-white/20" />}
 				<span className="min-w-0 pb-0.5">
 					<span
 						title={item.title}

@@ -1,4 +1,5 @@
 import { cn } from "@/utils/functions/helpers.ts";
+import { Arrive } from "./Entrance.tsx";
 
 import type { ReactNode } from "react";
 
@@ -20,7 +21,7 @@ type CompactLineProps = {
  */
 export default function CompactLine({ place, title, children }: CompactLineProps): ReactNode {
 	return (
-		<li className="relative -mx-2 flex h-9 min-w-0 break-inside-avoid items-center gap-2.5 rounded-xl px-2 transition-colors hover:bg-foreground/[0.035]">
+		<Arrive className="relative -mx-2 flex h-9 min-w-0 break-inside-avoid items-center gap-2.5 rounded-xl px-2 transition-colors hover:bg-foreground/[0.035]">
 			{place !== undefined && (
 				<span aria-hidden className="w-5 shrink-0 text-right font-heading text-[14px] font-bold text-primary tabular-nums">
 					{place}
@@ -32,6 +33,6 @@ export default function CompactLine({ place, title, children }: CompactLineProps
 				className={cn("h-1 min-w-3 flex-1 text-foreground/30", "bg-[radial-gradient(currentColor_0.8px,transparent_1px)] bg-size-[6px_4px] bg-repeat-x")}
 			/>
 			<span className="flex shrink-0 items-center gap-2 text-[12.5px] text-muted-foreground tabular-nums">{children}</span>
-		</li>
+		</Arrive>
 	);
 }

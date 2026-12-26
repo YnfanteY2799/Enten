@@ -4,6 +4,7 @@ import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { useState, type ReactNode } from "react";
 import SeriesInfo from "./SeriesInfo.tsx";
+import { Arrive } from "./Entrance.tsx";
 import { Link } from "react-router";
 
 import type { HomeBlockItem } from "@/api/Home/index.ts";
@@ -54,7 +55,7 @@ export default function Shelf({ mode, items, placed }: ShelfProps): ReactNode {
 					const key = itemKey(item);
 					const pull = (): void => setPicked(key);
 					return (
-						<li key={key} className="max-w-20 min-w-13 flex-1">
+						<Arrive key={key} className="max-w-20 min-w-13 flex-1">
 							<Link
 								to={itemPath(item)}
 								onFocus={pull}
@@ -90,7 +91,7 @@ export default function Shelf({ mode, items, placed }: ShelfProps): ReactNode {
 									</span>
 								)}
 							</Link>
-						</li>
+						</Arrive>
 					);
 				})}
 			</ul>

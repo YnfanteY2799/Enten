@@ -4,6 +4,7 @@ import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { CaretRightIcon } from "@phosphor-icons/react";
 import { cn } from "@/utils/functions/helpers.ts";
 import { Link } from "react-router";
+import { Arrive } from "./Entrance.tsx";
 import Cover from "./Cover.tsx";
 
 import type { HomeBlockItem, HomeBlockType, HomeCard } from "@/api/Home/index.ts";
@@ -57,7 +58,7 @@ export default function SeriesRow({ mode, type, item, index, placed = type === "
 	const left = item.note?.kind === "left" || item.note?.kind === "finale" ? item.note.count : 0;
 
 	return (
-		<li className="border-b border-border/50 last:border-b-0">
+		<Arrive className="border-b border-border/50 last:border-b-0">
 			<Link
 				to={itemPath(item)}
 				className={cn(FOCUS_RING, "group/row -mx-2 flex items-center gap-4 rounded-2xl px-2 py-2.5 transition-colors hover:bg-foreground/[0.035]")}
@@ -70,9 +71,9 @@ export default function SeriesRow({ mode, type, item, index, placed = type === "
 				{style === "spine" ? (
 					<span aria-hidden className="h-12 w-2.5 shrink-0 rounded-[3px] bg-primary" style={{ backgroundColor: item.color }} />
 				) : style === "banner" ? (
-					<Cover wide item={item} className="h-14 w-25 shrink-0 rounded-[12px] ring-1 ring-foreground/10" />
+					<Cover wide item={item} className="h-14 w-25 shrink-0 rounded-(--pic,12px) ring-1 ring-foreground/10" />
 				) : (
-					style !== "minimal" && <Cover item={item} className="h-15 w-10 shrink-0 rounded-[10px] ring-1 ring-foreground/10" />
+					style !== "minimal" && <Cover item={item} className="h-15 w-10 shrink-0 rounded-(--pic,10px) ring-1 ring-foreground/10" />
 				)}
 				<span className="min-w-0 flex-1">
 					<span className="block truncate text-[14.5px] font-semibold text-foreground">{item.title}</span>
@@ -91,6 +92,6 @@ export default function SeriesRow({ mode, type, item, index, placed = type === "
 				)}
 				<CaretRightIcon aria-hidden weight="bold" className="size-3.5 shrink-0 text-muted-foreground transition-transform group-hover/row:translate-x-0.5" />
 			</Link>
-		</li>
+		</Arrive>
 	);
 }

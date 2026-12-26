@@ -1,12 +1,14 @@
 import { EyeIcon, EyeSlashIcon } from "@phosphor-icons/react";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
-import { layoutsFor, LIMIT, sectionKey, sectionKind } from "../utils/catalog.ts";
+import { isWidget, layoutsFor, LIMIT, NOTE_MAX, sectionKey, sectionKind } from "../utils/catalog.ts";
 import { FIELD_CLASS, FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { sectionTitle } from "../utils/words.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import { useId, useState, type ReactNode } from "react";
 import Select from "@/components/ui/Select.tsx";
+import EntrancePicks from "./EntrancePicks.tsx";
+import WidthPicks from "./WidthPicks.tsx";
 import CardStyles from "./CardStyles.tsx";
 
 import type { HomeBlock, HomeBlockConfig, HomeBuilder, HomeFilter } from "@/api/Home/index.ts";
@@ -171,6 +173,7 @@ export default function SectionEditor({ block, about, total, sources, builder, o
 
 	// Constants
 	const { mark } = sectionKind(type);
+	const widget = isWidget(type);
 	const hidden = config.hidden === true;
 	const ShownIcon = hidden ? EyeSlashIcon : EyeIcon;
 	// An older layout may hold another number: it stays until you change it.
@@ -192,39 +195,67 @@ export default function SectionEditor({ block, about, total, sources, builder, o
 			</div>
 
 			<div className="grid grid-cols-2 gap-4 @3xl:grid-cols-4">
-				<div className="col-span-2">
+				<div className={widget ? "col-span-full" : "col-span-2"}>
 					<Field label={t("home.config.name")}>
 						{(id) => <TextField id={id} value={config.title ?? ""} placeholder={unnamed} onSave={(title): void => onChange({ title: title || undefined })} />}
 					</Field>
 				</div>
-				<Field label={t("home.config.layout")}>
-					{() => (
-						<Select
-							size="md"
-							className="w-full"
-							value={config.layout}
-							disabled={type === "hero"}
-							ariaLabel={t("home.config.layout")}
-							options={layoutsFor(type).map((value) => ({ value, label: t(`home.layout.${value}`) }))}
-							onChange={(layout): void => onChange({ layout })}
-						/>
-					)}
-				</Field>
-				<Field label={t("home.config.limit")}>
-					{() => (
-						<Select
-							size="md"
-							className="w-full"
-							value={String(config.limit)}
-							ariaLabel={t("home.config.limit")}
-							options={amounts.map((value) => ({ value: String(value), label: String(value) }))}
-							onChange={(limit): void => onChange({ limit: Number(limit) })}
-						/>
-					)}
-				</Field>
+				{!widget && (
+					<>
+						<Field label={t("home.config.layout")}>
+							{() => (
+								<Select
+									size="md"
+									className="w-full"
+									value={config.layout}
+									disabled={type === "hero"}
+									ariaLabel={t("home.config.layout")}
+									options={layoutsFor(type).map((value) => ({ value, label: t(`home.layout.${value}`) }))}
+									onChange={(layout): void => onChange({ layout })}
+								/>
+							)}
+						</Field>
+						<Field label={t("home.config.limit")}>
+							{() => (
+								<Select
+									size="md"
+									className="w-full"
+									value={String(config.limit)}
+									ariaLabel={t("home.config.limit")}
+									options={amounts.map((value) => ({ value: String(value), label: String(value) }))}
+									onChange={(limit): void => onChange({ limit: Number(limit) })}
+								/>
+							)}
+						</Field>
+					</>
+				)}
 			</div>
 
-			{type !== "hero" && <CardStyles block={block} onPick={(card): void => onChange({ card })} />}
+			<WidthPicks block={block} onPick={(width): void => onChange({ width })} />
+
+			{type === "widget_note" && (
+				<Field label={t("home.widget.note.field")}>
+					{(id) => (
+						<textarea
+							// Written on Home too: what is saved there comes back here.
+							key={config.note}
+							id={id}
+							rows={4}
+							maxLength={NOTE_MAX}
+							defaultValue={config.note}
+							placeholder={t("home.widget.note.empty")}
+							onBlur={({ target }): void => {
+								if (target.value !== (config.note ?? "")) onChange({ note: target.value.trim() === "" ? undefined : target.value });
+							}}
+							className={cn(FIELD_CLASS, "h-auto w-full resize-y rounded-[16px] py-2.5 text-[14px] leading-relaxed")}
+						/>
+					)}
+				</Field>
+			)}
+
+			{type !== "hero" && !widget && <CardStyles block={block} onPick={(card): void => onChange({ card })} />}
+
+			{type !== "hero" && !widget && <EntrancePicks block={block} onPick={(entrance): void => onChange({ entrance })} />}
 
 			{type === "source_latest" && (
 				<div className="grid gap-5 @lg:grid-cols-2">

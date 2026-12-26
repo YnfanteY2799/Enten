@@ -85,6 +85,8 @@ export function noteText(note: HomeNote | undefined, mode: Mode, { t, intl }: Pi
 			return relative(note.at, intl);
 		case "length":
 			return [t("home.note.length", { mode, count: note.count }), note.year].filter(Boolean).join(" · ");
+		case "missing":
+			return t("home.note.missing", { mode, count: note.count });
 		case "shares":
 			return note.genres.slice(0, 3).join(" · ");
 	}

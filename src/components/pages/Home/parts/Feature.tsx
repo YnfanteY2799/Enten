@@ -1,5 +1,6 @@
 import { cn } from "@/utils/functions/helpers.ts";
 import { itemKey } from "../utils/words.ts";
+import { Arrive } from "./Entrance.tsx";
 
 import type { HomeBlockItem } from "@/api/Home/index.ts";
 import type { CSSProperties, ReactNode } from "react";
@@ -41,22 +42,22 @@ export default function Feature({ items, beside, children }: FeatureProps): Reac
 				)}
 			>
 				{items.slice(0, 1).map((item) => (
-					<li key={itemKey(item)} className={cn("h-64 min-w-0", !pair && "@3xl:h-88", !pair && side.length > 0 && "@3xl:row-span-(--beside)")}>
+					<Arrive key={itemKey(item)} className={cn("h-64 min-w-0", !pair && "@3xl:h-88", !pair && side.length > 0 && "@3xl:row-span-(--beside)")}>
 						{children(item, "lead")}
-					</li>
+					</Arrive>
 				))}
 				{side.map((item) => (
-					<li key={itemKey(item)} className={cn("min-w-0", pair && "h-64")}>
+					<Arrive key={itemKey(item)} className={cn("min-w-0", pair && "h-64")}>
 						{children(item, pair ? "lead" : side.length === 2 ? "tall" : "small")}
-					</li>
+					</Arrive>
 				))}
 			</ul>
 			{rest.length > 0 && (
 				<ul className="m-0 grid list-none gap-3 p-0 @2xl:grid-cols-[repeat(auto-fit,minmax(18rem,1fr))]">
 					{rest.map((item) => (
-						<li key={itemKey(item)} className="min-w-0">
+						<Arrive key={itemKey(item)} className="min-w-0">
 							{children(item, "small")}
-						</li>
+						</Arrive>
 					))}
 				</ul>
 			)}

@@ -1,21 +1,21 @@
 import { useEffect, useEffectEvent, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 
 /** How far a section was pulled and where it is held, in Home's pixels. */
-export type Pull = { by: number; origin: string };
+export type Pull = { across: number; by: number; origin: string };
 
 /** A section on its way, and the one it would land before (`null`: the end). */
 export type PreviewDrag = { id: string; pull: Pull; before: string | null };
 
 type UsePreviewDragOptions = {
-	/** The window that scrolls. Its sections carry `data-section`. */
+	/** The window that scrolls. Its sections carry `data-section`, and `data-beside` when they share their row. */
 	frameRef: RefObject<HTMLElement | null>;
 	scale: number;
-	/** The sections in the window, top to bottom. */
+	/** The sections in the window, in reading order. */
 	ids: ReadonlyArray<string>;
 	onDrop: (id: string, before: string | null) => void;
 };
 
-type Held = { id: string; origin: string; pointer: number; startY: number; y: number; scrolled: number; moving: boolean };
+type Held = { id: string; origin: string; pointer: number; startX: number; startY: number; x: number; y: number; scrolled: number; moving: boolean };
 
 /** Less than this is a press. */
 const SLACK_PX = 6;
@@ -29,7 +29,7 @@ export function nextOf(ids: ReadonlyArray<string>, id: string): string | null {
 }
 
 /**
- * Drags a section of the live preview up or down. The others stay put and a line shows where it lands: sections are of very different
+ * Drags a section of the live preview to another place, or beside another one that shares its row. The others stay put and a line shows where it lands: sections are of very different
  * heights, and tall ones changing places under the pointer are hard to follow.
  *
  * Trap: the browser sends a click after a drop. Ask `dragged()` in the click handler and do nothing when it says yes.
@@ -58,15 +58,20 @@ export default function usePreviewDrag({ frameRef, scale, ids, onDrop }: UsePrev
 		const held = heldRef.current;
 		const frame = frameRef.current;
 		if (!held || !frame) return;
-		if (!held.moving && Math.abs(held.y - held.startY) < SLACK_PX) return;
+		if (!held.moving && Math.hypot(held.x - held.startX, held.y - held.startY) < SLACK_PX) return;
 		held.moving = true;
-		const at = (held.y - frame.getBoundingClientRect().top + frame.scrollTop) / scale;
+		const { left, top } = frame.getBoundingClientRect();
+		const at = { x: (held.x - left) / scale, y: (held.y - top + frame.scrollTop) / scale };
 		const before = ids.find((id) => {
 			const section = id === held.id ? null : frame.querySelector<HTMLElement>(`[data-section="${CSS.escape(id)}"]`);
-			return section ? at < section.offsetTop + section.offsetHeight / 2 : false;
+			if (!section) return false;
+			// In a row of its own it is over or under it; beside others, before or after it.
+			if (section.dataset.beside === undefined) return at.y < section.offsetTop + section.offsetHeight / 2;
+			return at.y < section.offsetTop || (at.y < section.offsetTop + section.offsetHeight && at.x < section.offsetLeft + section.offsetWidth / 2);
 		});
 		const by = (held.y - held.startY + frame.scrollTop - held.scrolled) / scale;
-		setDrag({ id: held.id, pull: { by, origin: held.origin }, before: before ?? null });
+		const across = (held.x - held.startX) / scale;
+		setDrag({ id: held.id, pull: { across, by, origin: held.origin }, before: before ?? null });
 	});
 
 	const drop = useEffectEvent((keep: boolean): void => {
@@ -104,6 +109,7 @@ export default function usePreviewDrag({ frameRef, scale, ids, onDrop }: UsePrev
 		const move = (event: PointerEvent): void => {
 			const held = heldRef.current;
 			if (!held || event.pointerId !== held.pointer) return;
+			held.x = event.clientX;
 			held.y = event.clientY;
 			follow();
 		};
@@ -140,7 +146,9 @@ export default function usePreviewDrag({ frameRef, scale, ids, onDrop }: UsePrev
 			id,
 			origin: `${(event.clientX - left) / scale}px ${(event.clientY - top) / scale}px`,
 			pointer: event.pointerId,
+			startX: event.clientX,
 			startY: event.clientY,
+			x: event.clientX,
 			y: event.clientY,
 			scrolled: frame.scrollTop,
 			moving: false,

@@ -2,12 +2,18 @@ import { formatAge, formatUnitTag, qualityTags } from "@/components/pages/Search
 import { FolderAction, GetAction, QualityChoice, Yours, type ReleaseGet } from "./ReleaseActions.tsx";
 import SafetyBadgeChip from "@/components/ui/safety/SafetyBadgeChip.tsx";
 import { cn, formatSizeBytes } from "@/utils/functions/helpers.ts";
-import { itemPath, noteText, printId } from "../utils/words.ts";
+import { itemPath, itemTime, noteText, printId } from "../utils/words.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { SealCheckIcon } from "@phosphor-icons/react";
 import useOnDisk from "../utils/useOnDisk.ts";
 import { Link } from "react-router";
+import { PHOTO_PAPER } from "../utils/looks.ts";
+import SeasonPicture from "./SeasonPicture.tsx";
+import StampPicture from "./StampPicture.tsx";
+import FoilPicture from "./FoilPicture.tsx";
+import TiltPicture from "./TiltPicture.tsx";
+import useTilt from "../utils/useTilt.ts";
 import Print from "./Print.tsx";
 
 import type { HomeBlockItem } from "@/api/Home/index.ts";
@@ -24,6 +30,8 @@ type ReleaseCardProps = {
 	look: "card" | "row" | "lead" | "tall" | "poster" | "minimal";
 	/** A row without its print. */
 	bare?: boolean;
+	/** What the print of a `poster` is made of or does, and its place in the section. */
+	dress?: { how: "tilt" | "foil" | "season" | "stamp" | "photo"; index: number };
 	/** For a release a source lists. A finished download has none: it opens Downloads. */
 	get?: ReleaseGet;
 	/** Another quality of the same release was picked, by the title of its release. */
@@ -43,20 +51,22 @@ type ReleaseCardProps = {
  * <ReleaseCard mode="anime" look="card" item={item} get={{ phase: "idle", error: null, note: null, onGet: get }} />
  * ```
  */
-export default function ReleaseCard({ mode, item, look, bare = false, get, onVersion, className }: ReleaseCardProps): ReactNode {
+export default function ReleaseCard({ mode, item, look, bare = false, dress, get, onVersion, className }: ReleaseCardProps): ReactNode {
 	// Hooks
 	const words = useIntl();
 	const { t, intl } = words;
 	const onDisk = useOnDisk(item.release);
+	const tilt = useTilt();
 
 	// Constants
 	const { release, parsed, torrentId, versions = [] } = item;
 	const row = look === "row";
 	const lead = look === "lead";
 	const poster = look === "poster";
-	const upright = poster || look === "minimal";
-	const paper = !row && !upright;
 	const unit = formatUnitTag(parsed, mode);
+	const upright = poster || look === "minimal";
+
+	const paper = !row && !upright;
 	const seeders = release?.seeders ?? null;
 	const age = release ? formatAge(release.publishedUnix, Math.floor(Date.now() / 1000)) : noteText(item.note, mode, words);
 	const size = release ? release.sizeBytes : item.sizeBytes;
@@ -75,30 +85,57 @@ export default function ReleaseCard({ mode, item, look, bare = false, get, onVer
 	);
 	const status = onDisk ? null : get?.phase === "error" ? get.error : get?.phase === "loading" ? get.note : null;
 
+	// Functions
+	function picture({ how, index }: NonNullable<typeof dress>): ReactNode {
+		const print = <Print id={printId(item)} dot={3} className="aspect-2/3 w-full" />;
+		switch (how) {
+			case "tilt":
+				return <TiltPicture tilt={tilt}>{print}</TiltPicture>;
+			case "foil":
+				return <FoilPicture index={index}>{print}</FoilPicture>;
+			case "season":
+				return <SeasonPicture index={index}>{print}</SeasonPicture>;
+			case "stamp":
+				return (
+					<StampPicture at={itemTime(item)} value={unit}>
+						<Print id={printId(item)} dot={3} className="size-full" />
+					</StampPicture>
+				);
+			case "photo":
+				return (
+					<span aria-hidden className={cn(PHOTO_PAPER, "block p-2 pb-8", index % 2 === 0 ? "-rotate-1" : "rotate-[0.8deg]")}>
+						<Print id={printId(item)} dot={3} className="aspect-4/5 w-full ring-1 ring-black/15" />
+					</span>
+				);
+		}
+	}
+
 	return (
 		<div
+			{...(dress?.how === "tilt" ? tilt.on : undefined)}
 			className={cn(
 				"group/card relative flex min-w-0 items-stretch",
 				row && "-mx-3 min-h-16 gap-3.5 rounded-2xl p-2",
 				row && bare && "min-h-14 pl-3",
-				paper && "h-full min-h-27 overflow-hidden rounded-[22px] border border-border/60 bg-card/75 dark:bg-card/60",
+				paper && "h-full min-h-27 overflow-hidden rounded-(--pic,22px) border border-border/60 bg-card/75 dark:bg-card/60",
 				upright ? "h-full flex-col gap-3" : "transition-colors hover:bg-foreground/[0.035]",
 				look === "minimal" && "border-t-2 border-primary/70 pt-3",
 				className,
 			)}
 		>
-			{!bare && look !== "minimal" && (
+			{dress && picture(dress)}
+			{!bare && !dress && look !== "minimal" && (
 				<Print
 					id={printId(item)}
 					dot={lead ? 5 : poster || look === "tall" ? 3 : undefined}
 					className={cn(
 						"shrink-0",
-						row && "w-16 rounded-[10px] ring-1 ring-foreground/10",
+						row && "w-16 rounded-(--pic,10px) ring-1 ring-foreground/10",
 						paper && "border-r border-dashed border-foreground/20",
 						look === "card" && "w-19",
 						look === "tall" && "w-28",
 						lead && "w-2/5 max-w-70",
-						poster && "aspect-2/3 w-full rounded-[18px] shadow-[0_14px_30px_-20px_rgb(0_0_0/0.55)] ring-1 ring-foreground/10",
+						poster && "aspect-2/3 w-full rounded-(--pic,18px) shadow-[0_14px_30px_-20px_rgb(0_0_0/0.55)] ring-1 ring-foreground/10",
 					)}
 				/>
 			)}

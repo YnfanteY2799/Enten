@@ -40,11 +40,11 @@ export default function Cover({ item, wide = false, dot, className }: CoverProps
 		>
 			{src && src !== broken ? (
 				<img
-					referrerPolicy="no-referrer"
-					src={src}
 					alt=""
+					src={src}
 					loading="lazy"
 					draggable={false}
+					referrerPolicy="no-referrer"
 					onError={(): void => setBroken(src)}
 					className="size-full object-cover object-[50%_25%]"
 				/>

@@ -2,6 +2,7 @@ import { dayLabel, itemKey, itemTime } from "../utils/words.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { ROW_PAPER } from "../utils/looks.ts";
+import { Arrive } from "./Entrance.tsx";
 
 import type { HomeBlockItem } from "@/api/Home/index.ts";
 import type { ReactNode } from "react";
@@ -50,7 +51,7 @@ export default function Timeline({ items, newestFirst = false, children }: Timel
 				const out = at === null || at <= now;
 				const opens = named && (index === 0 || dayOf(rows[index - 1]?.at) !== dayOf(at));
 				return (
-					<li
+					<Arrive
 						key={itemKey(item)}
 						className={cn(
 							"grid items-stretch gap-x-3 @max-md:gap-x-2",
@@ -87,7 +88,7 @@ export default function Timeline({ items, newestFirst = false, children }: Timel
 							<span className={cn("relative size-2.5 rounded-full", out ? "bg-primary" : "bg-card ring-2 ring-primary ring-inset")} />
 						</span>
 						<div className="@container min-w-0">{children(item, { at, out, next: at !== null && at === next })}</div>
-					</li>
+					</Arrive>
 				);
 			})}
 		</ol>

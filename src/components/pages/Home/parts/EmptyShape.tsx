@@ -1,6 +1,7 @@
+import { cardOf, holdsReleases } from "../utils/catalog.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import { PlayIcon } from "@phosphor-icons/react";
-import { cardOf, holdsReleases } from "../utils/catalog.ts";
+import { shapeOf } from "../utils/looks.ts";
 
 import type { HomeBlock } from "@/api/Home/index.ts";
 import type { ReactNode } from "react";
@@ -25,68 +26,64 @@ const PIECES = { poster: 9, spine: 18, banner: 4, info: 4, minimal: 5 } as const
 function Piece({ block, index }: { block: HomeBlock; index: number }): ReactNode {
 	// Constants
 	const { type } = block;
-	const style = cardOf(block);
+	const style = shapeOf(cardOf(block));
 
-	if (style === "spine") {
-		return (
-			<span className={cn(FRAME, "w-6 self-end rounded-t-[5px]", ["h-full", "h-11/12", "h-5/6"][index % 3])}>
-				<Ink />
-			</span>
-		);
-	}
-
-	if (style === "minimal") {
-		return (
-			<span className="flex w-28 shrink-0 flex-col gap-2 self-center">
-				<span className="h-0.5 bg-primary/45" />
-				<Line className="h-2 w-4/5" />
-				<Line className="w-1/2" />
-			</span>
-		);
-	}
-
-	if (style === "info") {
-		return (
-			<span className={cn(FRAME, "flex h-16 w-48 items-center gap-3 self-center rounded-[16px] px-2.5")}>
-				<span className="relative h-11 w-8 shrink-0 overflow-hidden rounded-[8px] border border-foreground/15">
+	switch (style) {
+		case "spine":
+			return (
+				<span className={cn(FRAME, "w-6 self-end rounded-t-[5px]", ["h-full", "h-11/12", "h-5/6"][index % 3])}>
 					<Ink />
 				</span>
-				<span className="flex flex-1 flex-col gap-2">
-					<Line className="w-4/5" />
+			);
+		case "minimal":
+			return (
+				<span className="flex w-28 shrink-0 flex-col gap-2 self-center">
+					<span className="h-0.5 bg-primary/45" />
+					<Line className="h-2 w-4/5" />
 					<Line className="w-1/2" />
 				</span>
-			</span>
-		);
-	}
-
-	if (style === "banner") {
-		return (
-			<span className={cn(FRAME, "grid aspect-16/9 h-full place-items-center rounded-[16px]")}>
-				<Ink />
-				{index === 0 && <PlayIcon weight="fill" className="relative size-5 text-primary/70" />}
-				{type === "continue" && (
-					<span className="absolute inset-x-0 bottom-0 h-1 bg-foreground/10">
-						<span className="block h-full bg-primary/60" style={{ width: `${62 - index * 22}%` }} />
+			);
+		case "info":
+			return (
+				<span className={cn(FRAME, "flex h-16 w-48 items-center gap-3 self-center rounded-[16px] px-2.5")}>
+					<span className="relative h-11 w-8 shrink-0 overflow-hidden rounded-xl border border-foreground/15">
+						<Ink />
 					</span>
-				)}
-			</span>
-		);
-	}
-
-	const stacked = type === "unread_volumes";
-	return (
-		<span className={cn("relative block aspect-2/3 h-full shrink-0", stacked && "pt-2")}>
-			{stacked && <span className="absolute inset-x-2 top-0 h-4 rounded-t-[10px] bg-foreground/10" />}
-			<span className={cn(FRAME, "block size-full rounded-[12px]")}>
-				<Ink />
-				{type === "plan_list" && (
-					<span className="absolute top-0 left-0 grid size-6 place-items-center rounded-br-[10px] bg-card font-heading text-[13px] leading-none font-bold text-primary/70">
-						{index + 1}
+					<span className="flex flex-1 flex-col gap-2">
+						<Line className="w-4/5" />
+						<Line className="w-1/2" />
 					</span>
-				)}
-			</span>
-		</span>
-	);
+				</span>
+			);
+		case "banner":
+			return (
+				<span className={cn(FRAME, "grid aspect-video h-full place-items-center rounded-[16px]")}>
+					<Ink />
+					{index === 0 && <PlayIcon weight="fill" className="relative size-5 text-primary/70" />}
+					{type === "continue" && (
+						<span className="absolute inset-x-0 bottom-0 h-1 bg-foreground/10">
+							<span className="block h-full bg-primary/60" style={{ width: `${62 - index * 22}%` }} />
+						</span>
+					)}
+				</span>
+			);
+		default: {
+			const stacked = type === "unread_volumes";
+			return (
+				<span className={cn("relative block aspect-2/3 h-full shrink-0", stacked && "pt-2")}>
+					{stacked && <span className="absolute inset-x-2 top-0 h-4 rounded-t-[10px] bg-foreground/10" />}
+					<span className={cn(FRAME, "block size-full rounded-[12px]")}>
+						<Ink />
+						{type === "plan_list" && (
+							<span className="absolute top-0 left-0 grid size-6 place-items-center rounded-br-[10px] bg-card font-heading text-[13px] leading-none font-bold text-primary/70">
+								{index + 1}
+							</span>
+						)}
+					</span>
+				</span>
+			);
+		}
+	}
 }
 
 /** Rows of a list, and the hours of a day where the section is about today. */
@@ -136,7 +133,7 @@ function Large(): ReactNode {
 			</span>
 			<span className="flex h-full min-w-28 flex-1 flex-col gap-1.5">
 				{["w-3/5", "w-2/5", "w-1/2"].map((width) => (
-					<span key={width} className={cn(FRAME, "flex flex-1 items-center gap-2 rounded-[8px] pr-2")}>
+					<span key={width} className={cn(FRAME, "flex flex-1 items-center gap-2 rounded-xl pr-2")}>
 						<span className="relative h-full w-4 border-r border-foreground/15">
 							<Ink />
 						</span>
@@ -160,6 +157,52 @@ function Places(): ReactNode {
 	));
 }
 
+/** Seven days, a few with something on them. */
+function Days(): ReactNode {
+	return [0, 1, 2, 3, 4, 5, 6].map((day) => (
+		<span key={day} className={cn(FRAME, "flex h-full min-w-10 flex-1 flex-col gap-1.5 rounded-[12px] p-1.5", day === 6 && "border-primary/45")}>
+			<Line className="w-3" />
+			{day % 3 === 0 && (
+				<span className="relative block flex-1 overflow-hidden rounded-[7px]">
+					<Ink />
+				</span>
+			)}
+		</span>
+	));
+}
+
+/** One cover, and the edges of the ones behind it. */
+function Fan(): ReactNode {
+	return (
+		<>
+			<span className="flex h-full shrink-0">
+				{[0, 1, 2, 3, 4].map((depth) => (
+					<span key={depth} style={{ zIndex: 5 - depth }} className={cn(FRAME, "aspect-2/3 h-full rounded-[12px] bg-card", depth > 0 && "-ml-9")}>
+						<Ink />
+					</span>
+				))}
+			</span>
+			<span className="flex flex-1 flex-col justify-center gap-2.5 pl-3">
+				<Line className="h-2.5 w-2/5" />
+				<Line className="w-1/4" />
+			</span>
+		</>
+	);
+}
+
+/** Covers edge to edge. */
+function Tiles(): ReactNode {
+	return (
+		<span className="flex h-full flex-1 gap-0.5 overflow-hidden rounded-[14px]">
+			{[0, 1, 2, 3, 4, 5, 6, 7].map((tile) => (
+				<span key={tile} className={cn(FRAME, "h-full min-w-10 flex-1")}>
+					<Ink />
+				</span>
+			))}
+		</span>
+	);
+}
+
 /**
  * The outline of what a section will hold, in its own look: wide pictures for *Continue*, covers with their place for the plan, the hours
  * of today, tickets for downloads. It stands still: a shape that moves means loading.
@@ -173,9 +216,8 @@ function Places(): ReactNode {
  */
 export default function EmptyShape({ block, className }: { block: HomeBlock; className?: string }): ReactNode {
 	// Constants
-	const { type } = block;
-	const ticket = holdsReleases(type);
-	const style = cardOf(block);
+	const ticket = holdsReleases(block.type);
+	const style = shapeOf(cardOf(block));
 	const { layout } = block.config;
 
 	return (
@@ -188,6 +230,12 @@ export default function EmptyShape({ block, className }: { block: HomeBlock; cla
 				<Large />
 			) : layout === "ranked" ? (
 				<Places />
+			) : layout === "week" ? (
+				<Days />
+			) : layout === "deck" ? (
+				<Fan />
+			) : layout === "mosaic" ? (
+				<Tiles />
 			) : (
 				Array.from({ length: PIECES[style] }, (_, index) => index).map((index) => <Piece key={index} block={block} index={index} />)
 			)}

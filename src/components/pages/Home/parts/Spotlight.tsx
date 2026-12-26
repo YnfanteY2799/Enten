@@ -188,7 +188,7 @@ export default function Spotlight({ mode, items, hasSource, name }: SpotlightPro
 				koiCount={2}
 				koiPalette="auto"
 				className="mb-0 max-md:mb-0"
-				cardClassName="rounded-3xl p-0"
+				cardClassName="rounded-(--pic,24px) p-0 in-data-[design=bento]:rounded-[24px]"
 				renderSky={renderSky}
 				pond={stage === null ? undefined : { top: stage.horizon - 20, height: stage.height - stage.horizon + 20, surface: 20 }}
 			>
@@ -222,7 +222,7 @@ export default function Spotlight({ mode, items, hasSource, name }: SpotlightPro
 										<Cover
 											dot={5}
 											item={item}
-											className="aspect-2/3 w-[clamp(9rem,20cqw,14rem)] rounded-[20px] bg-card shadow-[0_30px_60px_-28px_rgb(0_0_0/0.75)] ring-1 ring-foreground/15"
+											className="aspect-2/3 w-[clamp(9rem,20cqw,14rem)] rounded-(--pic,20px) bg-card shadow-[0_30px_60px_-28px_rgb(0_0_0/0.75)] ring-1 ring-foreground/15"
 										/>
 									</m.div>
 								</AnimatePresence>
@@ -243,7 +243,7 @@ export default function Spotlight({ mode, items, hasSource, name }: SpotlightPro
 									}}
 									className={cn(
 										FOCUS_RING,
-										"relative h-12 w-18 shrink-0 overflow-hidden rounded-[14px] transition-[opacity,transform] duration-300",
+										"relative h-12 w-18 shrink-0 overflow-hidden rounded-(--pic,14px) transition-[opacity,transform] duration-300",
 										index === at
 											? "opacity-100 ring-2 ring-primary ring-offset-2 ring-offset-(--ink-surface)"
 											: "opacity-65 hover:-translate-y-0.5 hover:opacity-100",

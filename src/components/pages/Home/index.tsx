@@ -3,9 +3,8 @@ import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { sourcePromptDone, finishSourcePrompt } from "./utils/sourcePrompt.ts";
 import { sourcesListOptions } from "@/api/Sources/index.ts";
-import { isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { cn, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import HomeSourcePrompt from "./parts/HomeSourcePrompt.tsx";
-import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -17,12 +16,17 @@ import WaitingSections from "./parts/WaitingSections.tsx";
 import { needsLibrary } from "./utils/catalog.ts";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import HomeHeader from "./parts/HomeHeader.tsx";
-import EditBoard from "./parts/EditBoard.tsx";
 import { HOME_FACES } from "./utils/faces.ts";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useReducedMotion } from "motion/react";
+import { m, useReducedMotion, type Variants } from "motion/react";
 import { useNavigate } from "react-router";
 import useBoard from "./utils/useBoard.ts";
+import { BOARD, COLUMNS, widthOf } from "./utils/width.ts";
+import { BOARDS, DESIGN_FLOW, DESIGN_ROOT, HomeDesignProvider, marker, partOf } from "./utils/design.ts";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
+
+/** The sections come in one after another, like the blocks of any page. */
+const PACE: Variants = { hidden: {}, visible: { transition: { staggerChildren: 0.05 } } };
 
 /**
  * Home (F32): the sections you put on it, in your order, one board per mode. The page itself only holds them; every section brings its own
@@ -30,7 +34,7 @@ import useBoard from "./utils/useBoard.ts";
  *
  * While the library is empty, the sections only it can fill are gathered at the bottom (`WaitingSections`).
  *
- * *Customize* (`?edit=1`) arranges it in place. *Sections* opens the builder, where sections are picked and set up.
+ * *Customize* opens the builder, where sections are picked, arranged and set up.
  *
  * @example
  * ```tsx
@@ -44,7 +48,7 @@ export default function HomePage(): ReactNode {
 	const navigate = useNavigate();
 	const reduced = Boolean(useReducedMotion());
 	const board = useBoard(mode);
-	const [searchParams, patchParams] = useUrlParams();
+	const { value: looks } = useSettingsSlice("home");
 	const { data: sources = [] } = useQuery({ ...sourcesListOptions(mode), enabled: isTauriRuntime() });
 	const client = useQueryClient();
 	useAmbientFocus(null, "hero");
@@ -60,25 +64,21 @@ export default function HomePage(): ReactNode {
 	const [fresh, setFresh] = useState<string | null>(null);
 
 	// Constants
-	const editing = searchParams.get("edit") === "1";
+	const design = looks.design[mode];
 	const shown = board.blocks.filter((block) => block.config.hidden !== true);
 	const source = sources.find((candidate) => candidate.enabled);
 	const local = shown.filter((block) => needsLibrary(block.type));
 	/** The same answers the sections themselves ask for. */
-	const answers = useQueries({ queries: local.map((block) => ({ ...homeBlockDataOptions(mode, block.id), enabled: isTauriRuntime() && !editing })) });
+	const answers = useQueries({ queries: local.map((block) => ({ ...homeBlockDataOptions(mode, block.id), enabled: isTauriRuntime() })) });
 	const lacking = new Set(local.filter((_, index) => nothingYet(answers[index]?.data)).map((block) => block.id));
 	const library = useQuery({ ...homeBuilderOptions(mode), enabled: isTauriRuntime() && lacking.size > 1 });
 	const bare = library.data !== undefined && libraryEmpty(library.data);
 	/** One alone keeps its place: there is nothing to gather. */
 	const waiting = bare && lacking.size > 1 ? shown.filter((block) => lacking.has(block.id)) : [];
+	const placed = shown.filter((block) => !waiting.includes(block));
 	const settling = lacking.size > 1 && library.isPending;
 	const ask =
-		source !== undefined &&
-		!editing &&
-		!board.loading &&
-		answered !== mode &&
-		!sourcePromptDone(mode) &&
-		!board.blocks.some((block) => block.type === "source_latest");
+		source !== undefined && !board.loading && answered !== mode && !sourcePromptDone(mode) && !board.blocks.some((block) => block.type === "source_latest");
 
 	// Effects
 	useEffect(() => {
@@ -95,67 +95,60 @@ export default function HomePage(): ReactNode {
 	}
 
 	return (
-		<PageShell key={mode} className="flex flex-col gap-11">
-			<PageShell.Item className="-mb-6">
-				<HomeHeader
-					mode={mode}
-					editing={editing}
-					onReset={(): void => board.start("default")}
-					onToggleEdit={(): void => patchParams({ edit: editing ? null : "1" })}
-				/>
-			</PageShell.Item>
-			{ask && (
-				<PageShell.Item className="-mt-5">
-					<HomeSourcePrompt sourceName={source.name} onAccept={(): void => answer(source.id)} onDismiss={(): void => answer(null)} />
+		<HomeDesignProvider value={design}>
+			<PageShell key={mode} data-design={marker(design)} className={cn("flex flex-col", DESIGN_FLOW[design], DESIGN_ROOT[design])}>
+				<PageShell.Item className={design === "original" ? "-mb-6" : undefined}>
+					<HomeHeader mode={mode} />
 				</PageShell.Item>
-			)}
-			{board.failed ? (
-				<PageShell.Item>
-					<KaomojiEmpty
-						kind="home-layout-failed"
-						faces={HOME_FACES.error}
-						line={t("home.error.load")}
-						action={
-							<Button type="button" variant="outline" className="rounded-full px-4" onClick={board.retry}>
-								{t("home.retry")}
-							</Button>
-						}
-					/>
-				</PageShell.Item>
-			) : editing ? (
-				<PageShell.Item>
-					<EditBoard board={board} />
-				</PageShell.Item>
-			) : !board.loading && shown.length === 0 ? (
-				<PageShell.Item>
-					<KaomojiEmpty
-						kind="home-bare"
-						faces={HOME_FACES.no_source}
-						line={t("home.bare.line")}
-						hint={t("home.bare.hint")}
-						action={
-							<Button type="button" className="rounded-full px-4" onClick={(): void => void navigate("/Home/Sections?add=1")}>
-								{t("home.add.cta")}
-							</Button>
-						}
-					/>
-				</PageShell.Item>
-			) : (
-				<>
-					{shown
-						.filter((block) => !waiting.includes(block))
-						.map((block) => (
-							<PageShell.Item key={block.id} id={`section-${block.id}`}>
-								<HomeSection block={block} hold={settling && lacking.has(block.id)} />
+				{ask && (
+					<PageShell.Item className={design === "original" ? "-mt-5" : undefined}>
+						<HomeSourcePrompt sourceName={source.name} onAccept={(): void => answer(source.id)} onDismiss={(): void => answer(null)} />
+					</PageShell.Item>
+				)}
+				{board.failed ? (
+					<PageShell.Item>
+						<KaomojiEmpty
+							kind="home-layout-failed"
+							faces={HOME_FACES.error}
+							line={t("home.error.load")}
+							action={
+								<Button type="button" variant="outline" className="rounded-full px-4" onClick={board.retry}>
+									{t("home.retry")}
+								</Button>
+							}
+						/>
+					</PageShell.Item>
+				) : !board.loading && shown.length === 0 ? (
+					<PageShell.Item>
+						<KaomojiEmpty
+							kind="home-bare"
+							faces={HOME_FACES.no_source}
+							line={t("home.bare.line")}
+							hint={t("home.bare.hint")}
+							action={
+								<Button type="button" className="rounded-full px-4" onClick={(): void => void navigate("/Home/Sections?add=1")}>
+									{t("home.add.cta")}
+								</Button>
+							}
+						/>
+					</PageShell.Item>
+				) : (
+					<div className={cn("@container flex flex-col", DESIGN_FLOW[design])}>
+						<m.div variants={PACE} className={cn(BOARD, BOARDS[design], "empty:hidden")}>
+							{placed.map((block) => (
+								<PageShell.Item key={block.id} id={`section-${block.id}`} className={COLUMNS[widthOf(block)]}>
+									<HomeSection block={block} part={partOf(block, placed)} hold={settling && lacking.has(block.id)} />
+								</PageShell.Item>
+							))}
+						</m.div>
+						{waiting.length > 0 && (
+							<PageShell.Item key="waiting">
+								<WaitingSections mode={mode} blocks={waiting} hasSource={sources.length > 0} lead={!shown.some((block) => block.type === "hero")} />
 							</PageShell.Item>
-						))}
-					{waiting.length > 0 && (
-						<PageShell.Item key="waiting">
-							<WaitingSections mode={mode} blocks={waiting} hasSource={sources.length > 0} lead={!shown.some((block) => block.type === "hero")} />
-						</PageShell.Item>
-					)}
-				</>
-			)}
-		</PageShell>
+						)}
+					</div>
+				)}
+			</PageShell>
+		</HomeDesignProvider>
 	);
 }
