@@ -1,6 +1,7 @@
 //! Configurable Home (F32) and its section builder (F68): per-mode board of blocks and what fills them.
 
 mod data;
+mod missing;
 mod persist;
 mod shelf;
 mod types;

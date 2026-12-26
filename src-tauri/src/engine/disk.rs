@@ -94,6 +94,8 @@ pub fn below_alert(free_bytes: u64, storage: &Storage) -> bool {
 #[serde(rename_all = "camelCase")]
 pub struct DiskStatus {
     pub free_gb: f64,
+    /// The size of the drive.
+    pub total_gb: f64,
     pub reserve_gb: u32,
     pub waiting: Vec<i64>,
 }
@@ -102,6 +104,7 @@ pub fn status(path: &Path, storage: &Storage, waiting: Vec<i64>) -> Result<DiskS
     let free = free_space(path)?;
     Ok(DiskStatus {
         free_gb: free as f64 / GIB as f64,
+        total_gb: fs4::total_space(path).map_err(io)? as f64 / GIB as f64,
         reserve_gb: Storage::clamp_reserve(storage.reserve_gb),
         waiting,
     })

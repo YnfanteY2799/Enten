@@ -86,6 +86,9 @@ pub struct Settings {
     /// The Library page (F114, F154, F155, F167, F172). Only the UI reads them.
     #[serde(default)]
     pub library: LibraryView,
+    /// The Home page (F160, F161) and its design. Only the UI reads them.
+    #[serde(default)]
+    pub home: HomeView,
     /// F116 / F159.
     #[serde(default)]
     pub following: Map<String, Value>,
@@ -858,6 +861,44 @@ pub enum GamingAction {
     Pause,
 }
 
+/// How the Home page looks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct HomeView {
+    pub continue_frames: bool,
+    pub tonight: bool,
+    pub design: HomeDesigns,
+}
+
+impl Default for HomeView {
+    fn default() -> Self {
+        Self {
+            continue_frames: true,
+            tonight: true,
+            design: HomeDesigns::default(),
+        }
+    }
+}
+
+/// Each mode has its own Home, so each has its own design.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct HomeDesigns {
+    pub anime: HomeDesign,
+    pub manga: HomeDesign,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HomeDesign {
+    #[default]
+    Original,
+    /// A lacquer tray, a compartment for each section.
+    Bento,
+    /// A masthead, rules and numbered titles.
+    Magazine,
+}
+
 /// How the Library page looks. The card style is kept per mode: manga starts as a shelf of spines.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields, default)]
@@ -1238,7 +1279,7 @@ mod tests {
 
     /// What the schema offers, and what it starts with, is what Rust reads and writes.
     #[test]
-    fn the_library_settings_are_the_ones_of_the_schema() {
+    fn the_page_settings_are_the_ones_of_the_schema() {
         let schema: Value =
             serde_json::from_str(include_str!("../../docs/reference/settings.schema.json"))
                 .unwrap();
@@ -1246,27 +1287,30 @@ mod tests {
             anime: "a".into(),
             manga: "m".into(),
         };
-        let saved = serde_json::to_value(parse(defaults(&folders)).unwrap().library).unwrap();
-        let properties = &schema["properties"]["library"]["properties"];
-        let mut fields: Vec<(String, &Value)> = Vec::new();
-        for (key, field) in properties.as_object().unwrap() {
-            match field["properties"].as_object() {
-                Some(modes) => fields.extend(
-                    modes
-                        .iter()
-                        .map(|(mode, field)| (format!("/{key}/{mode}"), field)),
-                ),
-                None => fields.push((format!("/{key}"), field)),
+        let whole = serde_json::to_value(parse(defaults(&folders)).unwrap()).unwrap();
+        for (page, count) in [("library", 8), ("home", 4)] {
+            let saved = &whole[page];
+            let properties = &schema["properties"][page]["properties"];
+            let mut fields: Vec<(String, &Value)> = Vec::new();
+            for (key, field) in properties.as_object().unwrap() {
+                match field["properties"].as_object() {
+                    Some(modes) => fields.extend(
+                        modes
+                            .iter()
+                            .map(|(mode, field)| (format!("/{key}/{mode}"), field)),
+                    ),
+                    None => fields.push((format!("/{key}"), field)),
+                }
             }
-        }
-        assert_eq!(fields.len(), 8);
-        for (path, field) in fields {
-            assert_eq!(saved.pointer(&path), Some(&field["default"]), "{path}");
-            for value in field["enum"].as_array().into_iter().flatten() {
-                let mut settings = defaults(&folders);
-                settings["library"] = saved.clone();
-                *settings["library"].pointer_mut(&path).unwrap() = value.clone();
-                assert!(parse(settings).is_ok(), "{path} cannot be {value}");
+            assert_eq!(fields.len(), count, "{page}");
+            for (path, field) in fields {
+                assert_eq!(saved.pointer(&path), Some(&field["default"]), "{path}");
+                for value in field["enum"].as_array().into_iter().flatten() {
+                    let mut settings = defaults(&folders);
+                    settings[page] = saved.clone();
+                    *settings[page].pointer_mut(&path).unwrap() = value.clone();
+                    assert!(parse(settings).is_ok(), "{path} cannot be {value}");
+                }
             }
         }
     }

@@ -348,6 +348,28 @@ fn custom(rows: &[ShelfRow], filter: &HomeFilter) -> Vec<HomeBlockItem> {
         .collect()
 }
 
+/// What *Pick for me* draws from: what you planned or are in the middle of, shuffled by `seed` so a large library is not cut to the same few.
+pub fn to_pick(rows: &[ShelfRow], seed: u64) -> Vec<HomeBlockItem> {
+    let shuffled = |row: &ShelfRow| {
+        let id = row.card.series_id.unwrap_or(0).unsigned_abs();
+        // splitmix64: neighbours in the library end up far apart.
+        let mut x = id.wrapping_add(seed).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        x ^ (x >> 27)
+    };
+    sorted(
+        rows,
+        |row| {
+            matches!(row.status.as_str(), "planning" | "current" | "repeating")
+                && row.left() != Some(0)
+        },
+        shuffled,
+    )
+    .into_iter()
+    .map(|row| row.item(row.standing()))
+    .collect()
+}
+
 /// What a library section shows. `None` for a type that is not read from the library.
 pub fn section(
     rows: &[ShelfRow],

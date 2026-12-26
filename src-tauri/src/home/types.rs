@@ -28,10 +28,23 @@ pub enum HomeBlockType {
     TrackerTrending,
     TrackerSeasonal,
     TrackerList,
+    // Widgets: one small card each, instead of a row of items.
+    WidgetClock,
+    WidgetSearch,
+    WidgetDownloads,
+    WidgetStorage,
+    WidgetNext,
+    WidgetNumbers,
+    WidgetPick,
+    WidgetNote,
+    WidgetTodo,
+    WidgetMissing,
+    WidgetAdd,
+    WidgetCleanup,
 }
 
 impl HomeBlockType {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 32] = [
         Self::Hero,
         Self::Continue,
         Self::FollowedNew,
@@ -52,6 +65,18 @@ impl HomeBlockType {
         Self::TrackerTrending,
         Self::TrackerSeasonal,
         Self::TrackerList,
+        Self::WidgetClock,
+        Self::WidgetSearch,
+        Self::WidgetDownloads,
+        Self::WidgetStorage,
+        Self::WidgetNext,
+        Self::WidgetNumbers,
+        Self::WidgetPick,
+        Self::WidgetTodo,
+        Self::WidgetMissing,
+        Self::WidgetAdd,
+        Self::WidgetCleanup,
+        Self::WidgetNote,
     ];
 
     /// The text in the database and over IPC.
@@ -77,6 +102,18 @@ impl HomeBlockType {
             Self::TrackerTrending => "tracker_trending",
             Self::TrackerSeasonal => "tracker_seasonal",
             Self::TrackerList => "tracker_list",
+            Self::WidgetClock => "widget_clock",
+            Self::WidgetSearch => "widget_search",
+            Self::WidgetDownloads => "widget_downloads",
+            Self::WidgetStorage => "widget_storage",
+            Self::WidgetNext => "widget_next",
+            Self::WidgetNumbers => "widget_numbers",
+            Self::WidgetPick => "widget_pick",
+            Self::WidgetNote => "widget_note",
+            Self::WidgetTodo => "widget_todo",
+            Self::WidgetMissing => "widget_missing",
+            Self::WidgetAdd => "widget_add",
+            Self::WidgetCleanup => "widget_cleanup",
         }
     }
 
@@ -91,9 +128,28 @@ impl HomeBlockType {
         )
     }
 
+    pub fn is_widget(self) -> bool {
+        matches!(
+            self,
+            Self::WidgetClock
+                | Self::WidgetSearch
+                | Self::WidgetDownloads
+                | Self::WidgetStorage
+                | Self::WidgetNext
+                | Self::WidgetNumbers
+                | Self::WidgetPick
+                | Self::WidgetNote
+                | Self::WidgetTodo
+                | Self::WidgetMissing
+                | Self::WidgetAdd
+                | Self::WidgetCleanup
+        )
+    }
+
     pub fn default_layout(self) -> HomeLayout {
         match self {
             Self::Hero => HomeLayout::Hero,
+            _ if self.is_widget() => HomeLayout::Widget,
             Self::Continue | Self::Tonight30 | Self::UnreadVolumes => HomeLayout::Carousel,
             Self::AlmostDone | Self::FinaleSoon => HomeLayout::List,
             Self::AiringToday => HomeLayout::Timeline,
@@ -103,10 +159,11 @@ impl HomeBlockType {
 
     pub fn default_limit(self) -> u32 {
         match self {
-            Self::Continue => 3,
-            Self::Hero | Self::Tonight30 | Self::FinaleSoon => 4,
+            Self::Continue | Self::WidgetNext => 3,
+            Self::Hero | Self::Tonight30 | Self::FinaleSoon | Self::WidgetMissing => 4,
             Self::AlmostDone | Self::UnreadVolumes => 5,
             Self::AiringToday => 8,
+            Self::WidgetPick => 24,
             _ => 6,
         }
     }
@@ -127,9 +184,44 @@ pub enum HomeLayout {
     Timeline,
     /// By place, with large numerals.
     Ranked,
+    /// A column for each of seven days.
+    Week,
+    /// One at a time, the next ones fanned out behind it.
+    Deck,
+    /// Covers edge to edge.
+    Mosaic,
+    /// The only one a widget has.
+    Widget,
 }
 
-/// How a section draws each card: the Library's five styles (F172).
+/// How much of a row a section takes. Neighbours that fit share one. Left out, a section takes all of it and a widget a third.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HomeWidth {
+    Full,
+    TwoThirds,
+    Half,
+    Third,
+}
+
+/// How a section's items come in when it is first seen. Left out, each layout has its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HomeEntrance {
+    Rise,
+    Drop,
+    Slide,
+    /// From the middle outward.
+    Ripple,
+    /// From a hand at the left, each a little turned.
+    Deal,
+    /// On a hinge at its left edge.
+    Turn,
+    Fade,
+    None,
+}
+
+/// How a section draws each card: the Library's five styles (F172), and Home's own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum HomeCard {
@@ -138,6 +230,29 @@ pub enum HomeCard {
     Banner,
     Info,
     Minimal,
+    /// A cover in its paper band, with the name on the band.
+    Obi,
+    /// A postage stamp: a perforated edge, and the date as its postmark.
+    Stamp,
+    /// An instant photo, with the name on its white border.
+    Photo,
+    // The ones that move.
+    /// Leans toward the pointer.
+    Tilt,
+    /// Turns over to its facts.
+    Flip,
+    /// Opens like a book.
+    Book,
+    /// Ink rises over the cover, as high as you are far.
+    Tide,
+    /// A wide picture that pans slowly.
+    Drift,
+    /// Light runs over it, as over foil.
+    Foil,
+    /// Slides apart like paper doors.
+    Shoji,
+    /// What the season lets fall comes down over it.
+    Season,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -182,6 +297,11 @@ pub struct HomeBlockConfig {
     /// The one its type has when left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub card: Option<HomeCard>,
+    /// The one its layout has when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entrance: Option<HomeEntrance>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<HomeWidth>,
     pub limit: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_id: Option<String>,
@@ -201,6 +321,9 @@ pub struct HomeBlockConfig {
     pub seed_series_id: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filter: Option<HomeFilter>,
+    /// The words of a note widget.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 impl HomeBlockConfig {
@@ -209,6 +332,8 @@ impl HomeBlockConfig {
             title: None,
             layout: kind.default_layout(),
             card: None,
+            entrance: None,
+            width: None,
             limit: kind.default_limit(),
             source_id: None,
             query: None,
@@ -219,6 +344,7 @@ impl HomeBlockConfig {
             genre: None,
             seed_series_id: None,
             filter: None,
+            note: None,
         }
     }
 
@@ -306,6 +432,11 @@ pub enum HomeNote {
         count: u32,
         year: Option<i64>,
     },
+    /// Out, after the last one you saw, and not on this computer. `units` names the first few.
+    Missing {
+        count: u32,
+        units: Vec<u32>,
+    },
     /// The genres it shares with the seed.
     Shares {
         genres: Vec<String>,
@@ -373,6 +504,9 @@ pub struct HomeBlockPayload {
     pub items: Vec<HomeBlockItem>,
     /// How many match in all, before the section's limit.
     pub total: u32,
+    /// Only for *Library in numbers*.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub numbers: Option<HomeNumbers>,
     /// What the section is about: the genre, the seed's title or the source's name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub about: Option<String>,
@@ -380,6 +514,20 @@ pub struct HomeBlockPayload {
     pub empty_reason: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+}
+
+/// One mode's library, counted.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HomeNumbers {
+    pub series: u32,
+    /// Series on the completed list.
+    pub finished: u32,
+    /// Episodes or chapters watched or read.
+    pub done: u32,
+    /// Episodes or chapters with a file.
+    pub on_disk: u32,
+    pub bytes: u64,
 }
 
 /// What a section holds, before it becomes a payload.
@@ -390,6 +538,8 @@ pub struct Section {
     pub total: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub about: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub numbers: Option<HomeNumbers>,
 }
 
 impl Section {
@@ -400,7 +550,7 @@ impl Section {
         Self {
             items,
             total,
-            about: None,
+            ..Self::default()
         }
     }
 }

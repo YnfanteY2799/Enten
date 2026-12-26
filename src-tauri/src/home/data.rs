@@ -1,10 +1,11 @@
 use sqlx::Row;
 use sqlx::sqlite::SqliteRow;
 
+use super::missing::missing;
 use super::shelf::{self, unit_kind};
 use super::types::{
     HomeBlockConfig, HomeBlockItem, HomeBlockPayload, HomeBlockType, HomeBuilder, HomeNote,
-    HomePreview, HomeUnit, HomeVersion, Section,
+    HomeNumbers, HomePreview, HomeUnit, HomeVersion, Section,
 };
 use super::{HomeSources, persist};
 use crate::clock::now_ms;
@@ -221,9 +222,13 @@ fn day_bounds<Tz: chrono::TimeZone>(now: &chrono::DateTime<Tz>) -> (i64, i64) {
     (start_of(today), start_of(today.succ_opt().unwrap_or(today)))
 }
 
-async fn airing_today(db: &Db, mode: Mode) -> Result<Vec<HomeBlockItem>, IpcError> {
+/// Your series with their next unit out from `start` up to `end`, the soonest first.
+async fn airing(
+    db: &Db,
+    mode: Mode,
+    (start, end): (i64, i64),
+) -> Result<Vec<HomeBlockItem>, IpcError> {
     let mut conn = db.reader.acquire().await?;
-    let (start, end) = day_bounds(&chrono::Local::now());
     let rows = sqlx::query(
         concat!(
             "SELECT ", card_columns!(), ", \
@@ -250,6 +255,42 @@ async fn airing_today(db: &Db, mode: Mode) -> Result<Vec<HomeBlockItem>, IpcErro
             })
         })
         .collect()
+}
+
+async fn airing_today(db: &Db, mode: Mode) -> Result<Vec<HomeBlockItem>, IpcError> {
+    airing(db, mode, day_bounds(&chrono::Local::now())).await
+}
+
+/// One mode's library, counted.
+async fn numbers(db: &Db, mode: Mode) -> Result<HomeNumbers, IpcError> {
+    let mut conn = db.reader.acquire().await?;
+    // A file that took another's place counts, the one it replaced does not.
+    let (series, finished, done, on_disk, bytes): (i64, i64, i64, i64, i64) = sqlx::query_as(
+        "WITH mine AS ( \
+           SELECT li.series_id, li.list_status FROM library_items li JOIN series s ON s.id = li.series_id \
+           WHERE s.mode = ?1 AND li.deleted_at IS NULL), \
+         held AS ( \
+           SELECT f.unit_id, f.size_bytes FROM files f JOIN mine ON mine.series_id = f.series_id \
+           WHERE f.superseded_by IS NULL) \
+         SELECT (SELECT COUNT(*) FROM mine), \
+                (SELECT COUNT(*) FROM mine WHERE list_status = 'completed'), \
+                (SELECT COUNT(*) FROM units u JOIN mine ON mine.series_id = u.series_id \
+                   JOIN progress p ON p.unit_id = u.id WHERE u.kind = ?2 AND p.completed = 1), \
+                (SELECT COUNT(DISTINCT held.unit_id) FROM held JOIN units u ON u.id = held.unit_id WHERE u.kind = ?2), \
+                (SELECT COALESCE(SUM(size_bytes), 0) FROM held)",
+    )
+    .bind(mode.as_str())
+    .bind(unit_kind(mode))
+    .fetch_one(&mut *conn)
+    .await?;
+    let small = |n: i64| u32::try_from(n).unwrap_or(0);
+    Ok(HomeNumbers {
+        series: small(series),
+        finished: small(finished),
+        done: small(done),
+        on_disk: small(on_disk),
+        bytes: u64::try_from(bytes).unwrap_or(0),
+    })
 }
 
 /// Spotlight: what you are in the middle of, then what came out, what you added, and what finished downloading.
@@ -286,6 +327,19 @@ async fn local_section(
         HomeBlockType::FollowedNew => followed(db, mode, 14, true).await?,
         HomeBlockType::FollowedWeek => followed(db, mode, 7, false).await?,
         HomeBlockType::AiringToday => airing_today(db, mode).await?,
+        HomeBlockType::WidgetNext => airing(db, mode, (now_ms(), i64::MAX)).await?,
+        HomeBlockType::WidgetMissing => missing(db, mode).await?,
+        HomeBlockType::WidgetNumbers => {
+            return Ok(Section {
+                numbers: Some(numbers(db, mode).await?),
+                ..Section::default()
+            });
+        }
+        HomeBlockType::WidgetPick => {
+            shelf::to_pick(&shelf::load(db, mode).await?, now_ms().unsigned_abs())
+        }
+        // The page has what the others show.
+        _ if kind.is_widget() => return Ok(Section::default()),
         HomeBlockType::RecentlyDownloaded => recently_downloaded(db, mode, limit).await?,
         _ => {
             let loaded;
@@ -467,6 +521,7 @@ fn payload(block_id: &str, section: Section, fetched_at: i64) -> HomeBlockPayloa
         items: section.items,
         total: section.total,
         about: section.about,
+        numbers: section.numbers,
         error: None,
     }
 }
@@ -500,7 +555,7 @@ pub async fn builder(db: &Db, mode: Mode) -> Result<HomeBuilder, IpcError> {
     let rows = shelf::load(db, mode).await?;
     let mut previews = Vec::new();
     for type_ in HomeBlockType::ALL {
-        if type_.is_tracker() || type_ == HomeBlockType::SourceLatest {
+        if type_.is_tracker() || type_.is_widget() || type_ == HomeBlockType::SourceLatest {
             continue;
         }
         let config = HomeBlockConfig {
@@ -520,7 +575,7 @@ pub async fn builder(db: &Db, mode: Mode) -> Result<HomeBuilder, IpcError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::home::types::{HomeBlock, HomeCard, HomeLayout};
+    use crate::home::types::{HomeBlock, HomeCard, HomeEntrance, HomeLayout, HomeWidth};
 
     #[test]
     fn today_is_the_day_on_the_users_clock() {
@@ -643,7 +698,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let db = crate::db::open(&dir.path().join("enten.db")).await.unwrap();
         let empty = builder(&db, Mode::Anime).await.unwrap();
-        assert_eq!(empty.previews.len(), HomeBlockType::ALL.len() - 4);
+        assert_eq!(empty.previews.len(), HomeBlockType::ALL.len() - 16);
         assert!(
             empty
                 .previews
@@ -855,6 +910,39 @@ mod tests {
         );
     }
 
+    /// The picked entrance is kept, `none` too: it is a choice, not the lack of one. The names are the ones the page sends.
+    #[tokio::test]
+    async fn the_entrance_and_the_newer_layouts_are_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::db::open(&dir.path().join("enten.db")).await.unwrap();
+        let mut blocks = persist::list_blocks(&db, Mode::Anime).await.unwrap();
+        for (block, config) in blocks[1..4].iter_mut().zip([
+            r#"{"layout":"week","limit":6,"entrance":"none"}"#,
+            r#"{"layout":"deck","limit":6,"entrance":"ripple"}"#,
+            r#"{"layout":"mosaic","limit":6}"#,
+        ]) {
+            block.config = serde_json::from_str(config).unwrap();
+        }
+        blocks[4].config.card = serde_json::from_str("\"tide\"").unwrap();
+        persist::save_layout(&db, Mode::Anime, blocks)
+            .await
+            .unwrap();
+        let listed = persist::list_blocks(&db, Mode::Anime).await.unwrap();
+        let kept: Vec<_> = listed[1..4]
+            .iter()
+            .map(|block| (block.config.layout, block.config.entrance))
+            .collect();
+        assert_eq!(
+            kept,
+            [
+                (HomeLayout::Week, Some(HomeEntrance::None)),
+                (HomeLayout::Deck, Some(HomeEntrance::Ripple)),
+                (HomeLayout::Mosaic, None),
+            ]
+        );
+        assert_eq!(listed[4].config.card, Some(HomeCard::Tide));
+    }
+
     /// The welcome on Home names the unit of the first card, so it has to be the one touched last.
     #[tokio::test]
     async fn continue_names_the_unit_you_touched_last() {
@@ -890,5 +978,174 @@ mod tests {
         assert_eq!(items[0].unit, unit(7.0));
         assert_eq!(items[0].progress, Some(0.4));
         assert_eq!(items[1].unit, unit(3.0));
+    }
+
+    /// A widget keeps its width and words, has only its own layout, and shares a row's worth of settings with any section.
+    #[tokio::test]
+    async fn widgets_and_widths_survive_a_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::db::open(&dir.path().join("enten.db")).await.unwrap();
+        let block = |type_: HomeBlockType| HomeBlock {
+            id: type_.as_str().into(),
+            mode: Mode::Anime,
+            position: 0,
+            type_,
+            config: HomeBlockConfig::for_type(type_),
+        };
+        let mut blocks: Vec<HomeBlock> = HomeBlockType::ALL.into_iter().map(block).collect();
+        for one in &mut blocks {
+            one.config.width = Some(HomeWidth::TwoThirds);
+        }
+        let note = blocks.len() - 1;
+        blocks[note].config.layout = HomeLayout::Grid;
+        blocks[note].config.note = Some("続きは土曜日".into());
+        persist::save_layout(&db, Mode::Anime, blocks.clone())
+            .await
+            .unwrap();
+        let listed = persist::list_blocks(&db, Mode::Anime).await.unwrap();
+        assert_eq!(listed.len(), HomeBlockType::ALL.len());
+        assert!(
+            listed
+                .iter()
+                .all(|one| one.config.width == Some(HomeWidth::TwoThirds))
+        );
+        assert_eq!(listed[note].config.layout, HomeLayout::Widget);
+        assert_eq!(listed[note].config.note.as_deref(), Some("続きは土曜日"));
+
+        blocks[note].config.note = Some("あ".repeat(1001));
+        assert!(
+            persist::save_layout(&db, Mode::Anime, blocks)
+                .await
+                .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn widgets_count_the_library_and_know_what_is_next() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::db::open(&dir.path().join("enten.db")).await.unwrap();
+        let now = now_ms();
+        db.write(crate::db::Priority::User, move |conn| {
+            Box::pin(async move {
+                sqlx::query(
+                    "INSERT INTO series (id, mode, title_romaji, total_units, next_airing_at, next_airing_unit, created_at, updated_at) VALUES \
+                     (1, 'anime', 'Out', 12, ?1 - 5000, 3, 0, 0), (2, 'anime', 'Next week', 12, ?1 + 600000000, 4, 0, 0), \
+                     (3, 'anime', 'Tomorrow', NULL, ?1 + 80000000, 9, 0, 0), (4, 'anime', 'Not mine', NULL, ?1 + 1000, 1, 0, 0), \
+                     (5, 'manga', 'A manga', NULL, NULL, NULL, 0, 0)",
+                )
+                .bind(now)
+                .execute(&mut *conn)
+                .await?;
+                for sql in [
+                    "INSERT INTO library_items (series_id, list_status, added_at, updated_at) VALUES \
+                     (1, 'completed', 0, 0), (2, 'current', 0, 0), (3, 'planning', 0, 0), (5, 'current', 0, 0)",
+                    "INSERT INTO units (id, series_id, kind, number) VALUES \
+                     (1, 1, 'episode', 1), (2, 1, 'episode', 2), (3, 2, 'episode', 1), (4, 5, 'chapter', 1)",
+                    "INSERT INTO progress (unit_id, fraction, completed, updated_at) VALUES (1, 1, 1, 1), (2, 1, 1, 2), (3, 0.5, 0, 3), (4, 1, 1, 4)",
+                    "INSERT INTO files (id, path, size_bytes, mtime, series_id, unit_id, superseded_by, seen_at) VALUES \
+                     (1, 'a', 100, 0, 1, 1, NULL, 0), (2, 'b', 40, 0, 1, 1, 1, 0), (3, 'c', 10, 0, 1, 1, NULL, 0), \
+                     (4, 'd', 7, 0, 2, NULL, NULL, 0), (5, 'e', 9, 0, 5, 4, NULL, 0)",
+                ] {
+                    sqlx::query(sql).execute(&mut *conn).await?;
+                }
+                Ok(())
+            })
+        })
+        .await
+        .unwrap();
+        let ask = |kind: HomeBlockType| {
+            let db = &db;
+            async move {
+                local_section(
+                    db,
+                    Mode::Anime,
+                    kind,
+                    &HomeBlockConfig::for_type(kind),
+                    None,
+                )
+                .await
+                .unwrap()
+            }
+        };
+        assert_eq!(
+            ask(HomeBlockType::WidgetNumbers).await.numbers,
+            Some(HomeNumbers {
+                series: 3,
+                finished: 1,
+                done: 2,
+                on_disk: 1,
+                bytes: 117,
+            })
+        );
+        let titles = |section: Section| -> Vec<String> {
+            section.items.into_iter().map(|item| item.title).collect()
+        };
+        assert_eq!(
+            titles(ask(HomeBlockType::WidgetNext).await),
+            ["Tomorrow", "Next week"]
+        );
+        let mut picks = titles(ask(HomeBlockType::WidgetPick).await);
+        picks.sort();
+        assert_eq!(picks, ["Next week", "Tomorrow"]);
+        assert!(titles(ask(HomeBlockType::WidgetClock).await).is_empty());
+    }
+
+    /// The table is built again by 0019: what is on Home before it is still there after.
+    #[tokio::test]
+    async fn the_widget_migration_keeps_your_home() {
+        use sqlx::migrate::Migrate as _;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("enten.db");
+        drop(crate::db::open(&path).await.unwrap());
+        let options = sqlx::sqlite::SqliteConnectOptions::new()
+            .filename(&path)
+            .foreign_keys(true)
+            .collation("ENTEN_PATH", |a, b| a.cmp(b));
+        let mut conn = <sqlx::SqliteConnection as sqlx::Connection>::connect_with(&options)
+            .await
+            .unwrap();
+        // Back to how 0017 left it, with a Home on it.
+        sqlx::raw_sql("DROP TABLE home_cache; DROP TABLE home_blocks; DELETE FROM _sqlx_migrations WHERE version = 19;")
+            .execute(&mut conn)
+            .await
+            .unwrap();
+        sqlx::raw_sql(include_str!("../../migrations/0003_home.sql"))
+            .execute(&mut conn)
+            .await
+            .unwrap();
+        sqlx::raw_sql(include_str!("../../migrations/0017_home_sections.sql"))
+            .execute(&mut conn)
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO home_blocks (id, mode, position, type, config) VALUES \
+             ('a', 'anime', 0, 'hero', '{\"layout\":\"hero\",\"limit\":4}'), \
+             ('b', 'anime', 1, 'continue', '{\"layout\":\"deck\",\"limit\":5,\"card\":\"tide\",\"title\":\"Mine\"}'), \
+             ('c', 'manga', 0, 'plan_list', '{\"layout\":\"list\",\"limit\":6}'); \
+             INSERT INTO home_cache VALUES ('b', 1, 2, '{}');",
+        )
+        .execute(&mut conn)
+        .await
+        .unwrap();
+        sqlx::migrate!("./migrations").run(&mut conn).await.unwrap();
+        assert_eq!(
+            conn.list_applied_migrations("_sqlx_migrations")
+                .await
+                .unwrap()
+                .last()
+                .unwrap()
+                .version,
+            19
+        );
+        drop(conn);
+
+        let db = crate::db::open(&path).await.unwrap();
+        let anime = persist::list_blocks(&db, Mode::Anime).await.unwrap();
+        assert_eq!(anime.len(), 2);
+        assert_eq!(anime[1].config.title.as_deref(), Some("Mine"));
+        assert_eq!(anime[1].config.card, Some(HomeCard::Tide));
+        assert_eq!(anime[1].config.width, None);
+        let manga = persist::list_blocks(&db, Mode::Manga).await.unwrap();
+        assert_eq!(manga[0].id, "c");
     }
 }

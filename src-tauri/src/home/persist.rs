@@ -5,6 +5,9 @@ use crate::db::{self, Db, Priority};
 use crate::error::IpcError;
 use crate::settings::Mode;
 
+/// Characters in a note widget. The field on the page stops there too.
+const NOTE_MAX: usize = 1000;
+
 fn parse_block_row(row: &sqlx::sqlite::SqliteRow) -> Result<HomeBlock, IpcError> {
     let type_s: String = row.try_get("type")?;
     let type_ = HomeBlockType::parse(&type_s)
@@ -129,6 +132,16 @@ pub async fn save_layout(
                 ));
             }
             b.config.layout = HomeLayout::Hero;
+        }
+        if b.type_.is_widget() {
+            b.config.layout = HomeLayout::Widget;
+        }
+        if b.config
+            .note
+            .as_ref()
+            .is_some_and(|note| note.chars().count() > NOTE_MAX)
+        {
+            return Err(IpcError::new("invalid_args", "home note is too long"));
         }
         if b.config.limit == 0 || b.config.limit > 24 {
             return Err(IpcError::new(
