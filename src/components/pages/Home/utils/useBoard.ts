@@ -1,4 +1,12 @@
-import { homeListBlocksOptions, homeResetLayout, homeSaveLayout, type HomeBlock, type HomeBlockConfig, type HomeBlockType } from "@/api/Home/index.ts";
+import {
+	homeBlocksDataKey,
+	homeListBlocksOptions,
+	homeResetLayout,
+	homeSaveLayout,
+	type HomeBlock,
+	type HomeBlockConfig,
+	type HomeBlockType,
+} from "@/api/Home/index.ts";
 import { newBlock, presetBlocks, type PresetId } from "./catalog.ts";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -77,7 +85,7 @@ export default function useBoard(mode: Mode): Board {
 			.then(work)
 			.then(() => {
 				// Not waited for: a source that takes its time would hold back the next save.
-				void client.invalidateQueries({ queryKey: ["home-block-data", mode] });
+				void client.invalidateQueries({ queryKey: homeBlocksDataKey(mode) });
 			})
 			.catch((cause: unknown) => {
 				showToast({ key: "home-save", tone: "error", text: ipcMessage(cause, t(failure)) });

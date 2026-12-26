@@ -102,14 +102,15 @@ export default function SourceSheet(props: SourceSheetProps): ReactNode {
 		if (!source) return;
 		setPrefsBusy(true);
 		setPrefsError(null);
-		queryClient.setQueryData(["sources-prefs", source.id], next);
+		const { queryKey } = sourcesPrefsOptions(source.id);
+		queryClient.setQueryData(queryKey, next);
 		try {
 			const saved = await sourcesSetPrefs(source.id, next);
-			queryClient.setQueryData(["sources-prefs", source.id], saved);
-			void queryClient.invalidateQueries({ queryKey: ["sources-prefs", source.id] });
+			queryClient.setQueryData(queryKey, saved);
+			void queryClient.invalidateQueries({ queryKey });
 			onPrefsSaved?.();
 		} catch (cause) {
-			void queryClient.invalidateQueries({ queryKey: ["sources-prefs", source.id] });
+			void queryClient.invalidateQueries({ queryKey });
 			setPrefsError(ipcMessage(cause, t("sources.sheet.prefs.saveError")));
 		} finally {
 			setPrefsBusy(false);

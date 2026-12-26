@@ -1,4 +1,4 @@
-import { directMoveFirst, directPause, directRemove, directResume } from "@/api/Direct/index.ts";
+import { DIRECT_LISTS_KEY, directMoveFirst, directPause, directRemove, directResume } from "@/api/Direct/index.ts";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { keepHandOrder, removeDownload } from "./undoable.ts";
 import { useQueryClient } from "@tanstack/react-query";
@@ -85,7 +85,7 @@ export default function useDirectCommands(mode: Mode, queue: DirectQueue): Direc
 					if (isTauriRuntime()) await directRemove(id, deleteFile);
 				},
 				forget: () => {
-					queryClient.setQueriesData<DirectList>({ queryKey: ["direct-list"] }, (list) =>
+					queryClient.setQueriesData<DirectList>({ queryKey: DIRECT_LISTS_KEY }, (list) =>
 						list ? { ...list, transfers: list.transfers.filter((row) => row.id !== id) } : list,
 					);
 					queue.refresh();

@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { showToast } from "@/stores/undoStore.ts";
 import { useNavigate } from "react-router";
 
-import type { SourcesStopped } from "@/api/Sources/index.ts";
+import { SOURCES_KEYS, type SourcesStopped } from "@/api/Sources/index.ts";
 
 /**
  * The toast when a scheduled check finds a source has just stopped answering (F83, `enten:sources-stopped`), wherever
@@ -29,7 +29,7 @@ export default function SourcesStoppedToast(): null {
 
 	useTauriEvent<SourcesStopped>("enten:sources-stopped", ({ stopped }) => {
 		if (stopped.length === 0) return;
-		for (const key of ["sources", "sources-health"]) void queryClient.invalidateQueries({ queryKey: [key] });
+		for (const queryKey of [SOURCES_KEYS.list, SOURCES_KEYS.health]) void queryClient.invalidateQueries({ queryKey });
 
 		const one = stopped.length === 1 ? stopped[0] : undefined;
 		const other = mode === "anime" ? "manga" : "anime";

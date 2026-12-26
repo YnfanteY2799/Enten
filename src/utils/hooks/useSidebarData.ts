@@ -1,5 +1,5 @@
 import { directTransfers, startTransfersSync, toTransfers, useTransfersStore } from "@/stores/transfersStore.ts";
-import { sourcesHealthOptions, sourcesListOptions } from "@/api/Sources/index.ts";
+import { SOURCES_KEYS, sourcesHealthOptions, sourcesListOptions } from "@/api/Sources/index.ts";
 import { EMPTY_SIDEBAR_DATA } from "@/components/ui/sidebar/utils/utils.ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
@@ -51,7 +51,7 @@ export default function useSidebarData(mode: Mode): SidebarData {
 
 	// Functions
 	function refreshSources(): void {
-		for (const key of ["sources", "sources-health"]) void queryClient.invalidateQueries({ queryKey: [key] });
+		for (const queryKey of [SOURCES_KEYS.list, SOURCES_KEYS.health]) void queryClient.invalidateQueries({ queryKey });
 	}
 
 	// Memoized Functions

@@ -1,4 +1,5 @@
 import {
+	TORRENT_LISTS_KEY,
 	torrentPause,
 	torrentRemove,
 	torrentReorder,
@@ -112,7 +113,7 @@ export default function useTorrentActions(mode: Mode, onChanged: () => void): To
 				if (isTauriRuntime()) await torrentRemove(id, deleteFiles);
 			},
 			forget: () => {
-				queryClient.setQueriesData<Array<Torrent>>({ queryKey: ["torrent-list"] }, (rows) => rows?.filter((row) => row.id !== id));
+				queryClient.setQueriesData<Array<Torrent>>({ queryKey: TORRENT_LISTS_KEY }, (rows) => rows?.filter((row) => row.id !== id));
 				onChanged();
 			},
 		});

@@ -1,5 +1,5 @@
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
-import { sourcesCheck } from "@/api/Sources/index.ts";
+import { SOURCES_KEYS, sourcesCheck } from "@/api/Sources/index.ts";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { secondsValue, type LaneInk } from "./answerLine.ts";
@@ -207,7 +207,7 @@ export default function useSourceAnswers({ sources, health, answers, startedAt, 
 			results = Object.fromEntries(ids.map((id) => [id, { state: "failed", startedAt: begun, ms: took() } satisfies Test]));
 		}
 		setTests((prev) => ({ ...prev, ...results }));
-		void queryClient.invalidateQueries({ queryKey: ["sources-health"] });
+		void queryClient.invalidateQueries({ queryKey: SOURCES_KEYS.health });
 	}
 
 	function figure(now: number): { ms: number | null; label: string } {

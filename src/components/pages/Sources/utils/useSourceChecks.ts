@@ -1,4 +1,12 @@
-import { sourcesCheck, sourcesHealthOptions, type HealthCheck, type Source, type SourceCheckResult, type SourceHealthSnapshot } from "@/api/Sources/index.ts";
+import {
+	sourcesCheck,
+	sourcesHealthOptions,
+	sourcesListOptions,
+	type HealthCheck,
+	type Source,
+	type SourceCheckResult,
+	type SourceHealthSnapshot,
+} from "@/api/Sources/index.ts";
 import { appendSparkHistory, HEALTH_RING, RECENT_CHECKS, softHealthFromCheck, sparkHeightFromCheck } from "./index.ts";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -105,12 +113,12 @@ export default function useSourceChecks(mode: Mode, sources: ReadonlyArray<Sourc
 		setNote(row.id, checkNote(row));
 		setCheckingIds((prev) => prev.filter((id) => id !== row.id));
 
-		queryClient.setQueryData<Array<SourceHealthSnapshot>>(["sources-health", mode], (prev = []) => {
+		queryClient.setQueryData(sourcesHealthOptions(mode).queryKey, (prev = []) => {
 			const existing = prev.find((snap) => snap.id === row.id);
 			const next = withCheck(existing, row);
 			return existing ? prev.map((snap) => (snap === existing ? next : snap)) : [...prev, next];
 		});
-		queryClient.setQueryData<Array<Source>>(["sources", mode], (prev = []) => prev.map((source) => (source.id === row.id ? { ...source, health } : source)));
+		queryClient.setQueryData(sourcesListOptions(mode).queryKey, (prev = []) => prev.map((source) => (source.id === row.id ? { ...source, health } : source)));
 	});
 
 	// Functions

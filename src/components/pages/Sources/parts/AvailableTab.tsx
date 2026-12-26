@@ -59,7 +59,7 @@ export default function AvailableTab({ repoCount, onAddRepository, onInstalled }
 		setError(null);
 		try {
 			if (isTauriRuntime()) await sourcesInstall(plugin.repoUrl, plugin.id);
-			await queryClient.invalidateQueries({ queryKey: ["sources-available", mode] });
+			await queryClient.invalidateQueries({ queryKey: sourcesAvailableOptions(mode).queryKey });
 			onInstalled();
 		} catch (cause) {
 			setError(ipcMessage(cause, t("sources.available.installError")));

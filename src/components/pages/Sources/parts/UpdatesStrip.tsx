@@ -3,9 +3,10 @@ import { showToast, useHiddenKeys } from "@/stores/undoStore.ts";
 import { cn, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { ArrowCircleUpIcon } from "@phosphor-icons/react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useMemo, type ReactNode } from "react";
 import { holdUpdates, needsOk, pendingUpdates, useHeldUpdates } from "../utils/updates.ts";
+import useSourcesRefresh from "../utils/useSourcesRefresh.ts";
 
 import type { Mode } from "@/types/common.ts";
 
@@ -41,7 +42,7 @@ export default function UpdatesStrip({ mode, repoCount, sources, className, onSe
 	const t = useT();
 	const hidden = useHiddenKeys();
 	const held = useHeldUpdates((state) => state.held);
-	const queryClient = useQueryClient();
+	const { refreshUpdates } = useSourcesRefresh(mode);
 	const { data: plugins = [] } = useQuery({ ...sourcesAvailableOptions(mode), enabled: isTauriRuntime() && repoCount > 0 });
 
 	// Memoized Constants
@@ -71,7 +72,7 @@ export default function UpdatesStrip({ mode, repoCount, sources, className, onSe
 		} catch (cause) {
 			showToast({ key: `update-all-done-${mode}`, tone: "error", text: ipcMessage(cause, t("sources.updates.error")) });
 		} finally {
-			await Promise.all([queryClient.invalidateQueries({ queryKey: ["sources"] }), queryClient.invalidateQueries({ queryKey: ["sources-available", mode] })]);
+			await refreshUpdates();
 		}
 	}
 

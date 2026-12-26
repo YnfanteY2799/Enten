@@ -1,3 +1,4 @@
+import { queryOptions } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 
 import type { TorrentMetadata, TorrentState } from "@/api/Torrents/index.ts";
@@ -38,6 +39,13 @@ export type DirectStats = { id: number; doneBytes: number; totalBytes: number | 
 
 export function directList(mode?: Mode): Promise<DirectList> {
 	return invoke<DirectList>("direct_list", { mode: mode ?? null });
+}
+
+/** The lists of both modes. One mode's own key is on `directListOptions`. */
+export const DIRECT_LISTS_KEY = ["direct-list"] as const;
+
+export function directListOptions(mode: Mode) {
+	return queryOptions({ queryKey: [...DIRECT_LISTS_KEY, mode] as const, queryFn: () => directList(mode) });
 }
 
 /** What is behind a link, for `safetyEvaluate`. Nothing is added. */

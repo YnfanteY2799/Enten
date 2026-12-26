@@ -1,7 +1,7 @@
 import { useHiddenKeys } from "@/stores/undoStore.ts";
 import { DEMO_STATS, DEMO_TORRENTS, badgeFromReport, filterTorrents, isHeld, liveState, tabCounts, type DownloadsTab } from "./index.ts";
 import { groupBySeries, isWaitingForSpace, mergeOrder, sortQueue, type QueueSection, type ReleaseName } from "./queueOrder.ts";
-import { torrentList, type Torrent, type TorrentStats, type TransferOptions } from "@/api/Torrents/index.ts";
+import { torrentListOptions, type Torrent, type TorrentStats, type TransferOptions } from "@/api/Torrents/index.ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTransfersStore } from "@/stores/transfersStore.ts";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
@@ -66,12 +66,11 @@ export default function useDownloadsQueue({ mode, tab, grouped }: UseDownloadsQu
 	const queryClient = useQueryClient();
 	const storeStats = useTransfersStore((s) => s.stats);
 	const hidden = useHiddenKeys();
-	const listQuery = useQuery({
-		queryKey: ["torrent-list", mode],
-		queryFn: async (): Promise<Array<Torrent>> => (!isTauriRuntime() ? DEMO_TORRENTS : torrentList(mode)),
-	});
+	const listOptions = torrentListOptions(mode);
+	const listQuery = useQuery(isTauriRuntime() ? listOptions : { ...listOptions, queryFn: () => DEMO_TORRENTS });
 
 	// Constants
+	const { queryKey } = listOptions;
 	const stats = isTauriRuntime() ? storeStats : DEMO_STATS;
 
 	// Memoized Constants
@@ -106,7 +105,7 @@ export default function useDownloadsQueue({ mode, tab, grouped }: UseDownloadsQu
 
 	// Functions
 	function refresh(): void {
-		void queryClient.invalidateQueries({ queryKey: ["torrent-list", mode] });
+		void queryClient.invalidateQueries({ queryKey });
 	}
 
 	function applyReport(report: SafetyReport): void {
@@ -115,7 +114,7 @@ export default function useDownloadsQueue({ mode, tab, grouped }: UseDownloadsQu
 
 	function showLine(ids: Array<number>): Array<number> {
 		const placeOf = new Map(ids.map((id, place) => [id, place]));
-		queryClient.setQueryData<Array<Torrent>>(["torrent-list", mode], (rows) => rows?.map((row) => ({ ...row, queuePos: placeOf.get(row.id) ?? row.queuePos })));
+		queryClient.setQueryData(queryKey, (rows) => rows?.map((row) => ({ ...row, queuePos: placeOf.get(row.id) ?? row.queuePos })));
 		return ids;
 	}
 
@@ -130,7 +129,7 @@ export default function useDownloadsQueue({ mode, tab, grouped }: UseDownloadsQu
 	}
 
 	function showOptions(id: number, options: TransferOptions): void {
-		queryClient.setQueryData<Array<Torrent>>(["torrent-list", mode], (rows) => rows?.map((row) => (row.id === id ? { ...row, options } : row)));
+		queryClient.setQueryData(queryKey, (rows) => rows?.map((row) => (row.id === id ? { ...row, options } : row)));
 	}
 
 	return {

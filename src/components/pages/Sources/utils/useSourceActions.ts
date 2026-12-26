@@ -1,4 +1,4 @@
-import { sourcesRemove, sourcesReorder, sourcesSetEnabled, type Source } from "@/api/Sources/index.ts";
+import { sourcesListOptions, sourcesRemove, sourcesReorder, sourcesSetEnabled, type Source } from "@/api/Sources/index.ts";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { removeLater } from "@/utils/functions/removeLater.ts";
 import { undoToast } from "@/stores/undoStore.ts";
@@ -66,7 +66,7 @@ export default function useSourceActions({ mode, sources, onRemoved, onMoveTitle
 		return runWithBusy(id, async () => {
 			if (isTauriRuntime()) await sourcesSetEnabled(id, enabled);
 			else {
-				queryClient.setQueryData<Array<Source>>(["sources", mode], (prev = []) => prev.map((source) => (source.id === id ? { ...source, enabled } : source)));
+				queryClient.setQueryData(sourcesListOptions(mode).queryKey, (prev = []) => prev.map((source) => (source.id === id ? { ...source, enabled } : source)));
 			}
 			refreshSources();
 		});
@@ -79,7 +79,7 @@ export default function useSourceActions({ mode, sources, onRemoved, onMoveTitle
 	}
 
 	function forget(ids: ReadonlyArray<string>): void {
-		queryClient.setQueryData<Array<Source>>(["sources", mode], (prev) => prev?.filter((source) => !ids.includes(source.id)));
+		queryClient.setQueryData(sourcesListOptions(mode).queryKey, (prev) => prev?.filter((source) => !ids.includes(source.id)));
 		refreshSources();
 	}
 

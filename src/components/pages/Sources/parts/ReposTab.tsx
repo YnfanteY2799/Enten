@@ -1,5 +1,6 @@
 import {
 	reposAdd,
+	reposListOptions,
 	reposCheckUpdates,
 	reposPreview,
 	reposRefresh,
@@ -30,6 +31,7 @@ import LegalNote from "@/components/ui/LegalNote.tsx";
 import { checkedWhen, failWords } from "../utils/index.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import { pendingUpdates } from "../utils/updates.ts";
+import useSourcesRefresh from "../utils/useSourcesRefresh.ts";
 
 import type { Mode } from "@/types/common.ts";
 
@@ -69,6 +71,7 @@ export default function ReposTab({ mode, repos, sources, onChanged, onOpenAvaila
 	// Hooks
 	const t = useT();
 	const queryClient = useQueryClient();
+	const { refreshUpdates } = useSourcesRefresh(mode);
 	const autoByDefault = useSettingsSlice("sources").value.autoUpdate;
 	const [searchParams, patchParams] = useUrlParams();
 	/** `&preview=<repo url or host>`: the repository being looked inside. */
@@ -139,7 +142,7 @@ export default function ReposTab({ mode, repos, sources, onChanged, onOpenAvaila
 			setRepoUrl("");
 			onChanged();
 			showToast({ key: `repo-trusted-${repo.url}`, tone: "done", text: t("sources.repos.key.trustedToast", { name: repo.name || repo.url }) });
-			await Promise.all([queryClient.invalidateQueries({ queryKey: ["sources"] }), queryClient.invalidateQueries({ queryKey: ["sources-available", mode] })]);
+			await refreshUpdates();
 		} catch (cause) {
 			setError(ipcMessage(cause, t("sources.repos.key.trustError")));
 			closePreview();
@@ -229,7 +232,7 @@ export default function ReposTab({ mode, repos, sources, onChanged, onOpenAvaila
 			// The list below still refreshes; the toast is only a summary.
 		} finally {
 			onChanged();
-			await Promise.all([queryClient.invalidateQueries({ queryKey: ["sources"] }), queryClient.invalidateQueries({ queryKey: ["sources-available", mode] })]);
+			await refreshUpdates();
 			setBusy(null);
 		}
 	}
@@ -245,7 +248,7 @@ export default function ReposTab({ mode, repos, sources, onChanged, onOpenAvaila
 	async function setAutoUpdate(repo: Repo, auto: boolean): Promise<void> {
 		setError(null);
 		const put = (next: boolean | null): void => {
-			queryClient.setQueryData<Array<Repo>>(["repos"], (prev) => prev?.map((one) => (one.url === repo.url ? { ...one, autoUpdate: next } : one)));
+			queryClient.setQueryData(reposListOptions().queryKey, (prev) => prev?.map((one) => (one.url === repo.url ? { ...one, autoUpdate: next } : one)));
 		};
 		put(auto);
 		try {
@@ -264,7 +267,7 @@ export default function ReposTab({ mode, repos, sources, onChanged, onOpenAvaila
 			text: t("undo.removed", { name: repo.name || repo.url }),
 			remove: () => reposRemove(repo.url),
 			forget: () => {
-				queryClient.setQueryData<Array<Repo>>(["repos"], (prev) => prev?.filter((one) => one.url !== repo.url));
+				queryClient.setQueryData(reposListOptions().queryKey, (prev) => prev?.filter((one) => one.url !== repo.url));
 				onChanged();
 			},
 			failed: (cause) => ipcMessage(cause, t("sources.repos.removeError")),

@@ -447,13 +447,21 @@ export function sourcesReorder(mode: Mode, ids: Array<string>): Promise<Array<So
 	return invoke<Array<Source>>("sources_reorder", { mode, ids });
 }
 
+/** The keys of both modes at once, for reading everything again. One mode's own key is on its options. */
+export const SOURCES_KEYS = {
+	list: ["sources"],
+	health: ["sources-health"],
+	available: ["sources-available"],
+	repos: ["repos"],
+} as const;
+
 export function sourcesListOptions(mode: Mode) {
-	return queryOptions({ queryKey: ["sources", mode] as const, queryFn: () => sourcesList(mode) });
+	return queryOptions({ queryKey: [...SOURCES_KEYS.list, mode] as const, queryFn: () => sourcesList(mode) });
 }
 
 export function sourcesHealthOptions(mode: Mode) {
 	return queryOptions({
-		queryKey: ["sources-health", mode] as const,
+		queryKey: [...SOURCES_KEYS.health, mode] as const,
 		queryFn: () => sourcesHealth(mode),
 	});
 }
@@ -474,11 +482,11 @@ export function sourcesPermissionsOptions(id: string) {
 
 export function sourcesAvailableOptions(mode: Mode) {
 	return queryOptions({
-		queryKey: ["sources-available", mode] as const,
+		queryKey: [...SOURCES_KEYS.available, mode] as const,
 		queryFn: () => sourcesAvailable(mode),
 	});
 }
 
 export function reposListOptions() {
-	return queryOptions({ queryKey: ["repos"] as const, queryFn: () => reposList() });
+	return queryOptions({ queryKey: SOURCES_KEYS.repos, queryFn: () => reposList() });
 }

@@ -7,7 +7,7 @@ import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import { useQueryClient } from "@tanstack/react-query";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
-import type { Torrent } from "@/api/Torrents/index.ts";
+import { TORRENT_LISTS_KEY, type Torrent } from "@/api/Torrents/index.ts";
 
 type StalledOffersProps = {
 	focus: boolean;
@@ -60,7 +60,7 @@ export default function StalledOffers({ focus, torrents }: StalledOffersProps): 
 		try {
 			if (isTauriRuntime()) await stalledSwap(id);
 			setOffers((prev) => prev.filter((row) => row.torrentId !== id));
-			void queryClient.invalidateQueries({ queryKey: ["torrent-list"] });
+			void queryClient.invalidateQueries({ queryKey: TORRENT_LISTS_KEY });
 		} catch (cause) {
 			setFault({ id, message: ipcMessage(cause, t("downloads.stalled.error")) });
 		} finally {

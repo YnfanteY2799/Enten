@@ -1,3 +1,4 @@
+import { queryOptions } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 
 import type { Mode } from "@/types/common.ts";
@@ -127,6 +128,13 @@ export type TorrentEvent = {
 
 export function torrentList(mode?: Mode): Promise<Array<Torrent>> {
 	return mode === undefined ? invoke<Array<Torrent>>("torrent_list") : invoke<Array<Torrent>>("torrent_list", { mode });
+}
+
+/** The lists of both modes. One mode's own key is on `torrentListOptions`. */
+export const TORRENT_LISTS_KEY = ["torrent-list"] as const;
+
+export function torrentListOptions(mode: Mode) {
+	return queryOptions({ queryKey: [...TORRENT_LISTS_KEY, mode] as const, queryFn: () => torrentList(mode) });
 }
 
 /** `torrentUrl` is a source's `.torrent` link: the backend fetches it (code `torrent_url` when that fails). Used only without a magnet or a path. */

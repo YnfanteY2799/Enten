@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { showToast } from "@/stores/undoStore.ts";
 import { useNavigate } from "react-router";
 
-import type { SourcesUpdated } from "@/api/Sources/index.ts";
+import { SOURCES_KEYS, type SourcesUpdated } from "@/api/Sources/index.ts";
 
 /**
  * The toast after the daily schedule updated sources by itself (F85, `enten:sources-updated`), wherever the user is.
@@ -29,7 +29,7 @@ export default function SourcesUpdatedToast(): null {
 
 	useTauriEvent<SourcesUpdated>("enten:sources-updated", ({ updated, waiting }) => {
 		if (updated.length === 0) return;
-		for (const key of ["sources", "sources-available", "repos"]) void queryClient.invalidateQueries({ queryKey: [key] });
+		for (const queryKey of [SOURCES_KEYS.list, SOURCES_KEYS.available, SOURCES_KEYS.repos]) void queryClient.invalidateQueries({ queryKey });
 
 		// One line: name one or two, else count; with something waiting, count from two and say less, so both parts fit.
 		const named = updated.length === 1 || (updated.length === 2 && waiting === 0);

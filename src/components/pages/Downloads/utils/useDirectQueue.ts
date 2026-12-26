@@ -1,5 +1,5 @@
 import { useHiddenKeys } from "@/stores/undoStore.ts";
-import { directList, type DirectHold, type DirectList, type DirectStats, type DirectTransfer } from "@/api/Direct/index.ts";
+import { directListOptions, type DirectHold, type DirectList, type DirectStats, type DirectTransfer } from "@/api/Direct/index.ts";
 import { isWaitingForSpace, sortQueue, type ReleaseName } from "./queueOrder.ts";
 import { DEMO_DIRECT, tabCounts, tabMatches, type DownloadsTab } from "./index.ts";
 import { useTransfersStore } from "@/stores/transfersStore.ts";
@@ -44,10 +44,8 @@ export default function useDirectQueue({ mode, tab }: { mode: Mode; tab: Downloa
 	const queryClient = useQueryClient();
 	const stats = useTransfersStore((state) => state.directStats);
 	const hidden = useHiddenKeys();
-	const { data = NOTHING } = useQuery({
-		queryKey: ["direct-list", mode],
-		queryFn: async (): Promise<DirectList> => (isTauriRuntime() ? directList(mode) : DEMO_DIRECT),
-	});
+	const listOptions = directListOptions(mode);
+	const { data = NOTHING } = useQuery(isTauriRuntime() ? listOptions : { ...listOptions, queryFn: () => DEMO_DIRECT });
 
 	// Memoized Constants
 	// Removed, waiting for its undo toast to run out.
@@ -66,7 +64,7 @@ export default function useDirectQueue({ mode, tab }: { mode: Mode; tab: Downloa
 
 	// Functions
 	function refresh(): void {
-		void queryClient.invalidateQueries({ queryKey: ["direct-list", mode] });
+		void queryClient.invalidateQueries({ queryKey: listOptions.queryKey });
 	}
 
 	return { transfers, rows, hold: data.hold, stats, names, ahead, counts, refresh };

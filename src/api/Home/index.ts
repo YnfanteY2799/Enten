@@ -155,8 +155,13 @@ export function homeListBlocksOptions(mode: Mode) {
 	return queryOptions({ queryKey: ["home-blocks", mode] as const, queryFn: () => homeListBlocks(mode) });
 }
 
+/** What every section of one Home shows. */
+export function homeBlocksDataKey(mode: Mode) {
+	return ["home-block-data", mode] as const;
+}
+
 export function homeBlockDataOptions(mode: Mode, blockId: string) {
-	return queryOptions({ queryKey: ["home-block-data", mode, blockId] as const, queryFn: () => homeBlockData(mode, blockId) });
+	return queryOptions({ queryKey: [...homeBlocksDataKey(mode), blockId] as const, queryFn: () => homeBlockData(mode, blockId) });
 }
 
 export function homeBuilderOptions(mode: Mode) {
