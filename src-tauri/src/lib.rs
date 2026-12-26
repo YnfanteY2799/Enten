@@ -143,6 +143,7 @@ pub fn run() {
             commands::intake_confirm,
             commands::safety_evaluate,
             commands::safety_scan,
+            commands::share_create,
             commands::safety_events,
             commands::home_list_blocks,
             commands::home_save_layout,

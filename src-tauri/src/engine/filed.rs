@@ -1,17 +1,36 @@
 //! What happens to a torrent once its download is done: its files go to the library, and it is shared from there
-//! when the user wants that (D-76).
+//! when the user wants that (D-76). *Share* for a single library file is here too (D-78).
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use serde::Serialize;
 use tauri::AppHandle;
 
-use super::types::{Torrent, TorrentState, TransferOptions};
-use super::{TorrentEngine, disk, net, persist};
-use crate::db::Db;
+use super::types::{AddSource, SeedUntil, Torrent, TorrentMetadata, TorrentState, TransferOptions};
+use super::{TorrentEngine, disk, net, persist, qb};
+use crate::db::{Db, Priority};
 use crate::error::IpcError;
 use crate::library::{self, Filed, From, Incoming, Release};
 use crate::settings::{Downloads, Mode};
+
+/// `share_create`.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShareLink {
+    pub magnet: String,
+    pub torrent_id: i64,
+    pub kind: ShareKind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ShareKind {
+    /// The torrent the file came from. Others may be sharing it too.
+    Original,
+    /// Made now. Nobody else has it yet.
+    New,
+}
 
 impl TorrentEngine {
     /// Moves what a torrent brought from `folder` into the library. `partly` is for folders that may have lost files
@@ -272,6 +291,196 @@ impl TorrentEngine {
         }
         disk::remove_empty_dirs(folder);
         Ok(())
+    }
+
+    /// *Share* on a library file: the magnet of the torrent it came from, or of a new one made from it. It is shared
+    /// until the user stops it.
+    pub async fn share_file(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        downloads: &Downloads,
+        file_id: i64,
+    ) -> Result<ShareLink, IpcError> {
+        let file = library::shareable(app, db, file_id).await?;
+        let (torrent, kind, made) = match file.torrent_id {
+            Some(id) => (persist::get(db, id).await?, ShareKind::Original, false),
+            None if !downloads.dht => {
+                return Err(IpcError::new(
+                    "share_needs_dht",
+                    "A new torrent is only found through DHT, and DHT is off.",
+                ));
+            }
+            None => {
+                let (torrent, made) = self.make_torrent(db, &file).await?;
+                (torrent, ShareKind::New, made)
+            }
+        };
+        match self.share_now(app, db, downloads, &torrent).await {
+            Ok(magnet) => Ok(ShareLink {
+                magnet,
+                torrent_id: torrent.id,
+                kind,
+            }),
+            Err(e) => {
+                if made {
+                    // A torrent nobody shares has no place in the list.
+                    qb::remove_torrent_copy(&self.app_data, &torrent.infohash);
+                    persist::remove(db, torrent.id).await?;
+                    self.shared.load(db).await?;
+                }
+                Err(e)
+            }
+        }
+    }
+
+    async fn share_now(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        downloads: &Downloads,
+        torrent: &Torrent,
+    ) -> Result<String, IpcError> {
+        let magnet = persist::magnet(db, torrent.id).await?;
+        let source = super::readd_source(&self.app_data, &torrent.infohash, magnet.clone())
+            .ok_or_else(|| {
+                IpcError::new(
+                    "share_failed",
+                    "The torrent of this file is not here any more.",
+                )
+            })?;
+        let private = self.backend.is_private(&torrent.infohash)
+            || matches!(&source, AddSource::TorrentFile(_))
+                && self.backend.inspect(&source).await?.private;
+        if private {
+            return Err(IpcError::new(
+                "share_private",
+                "This file is from a private tracker. Its link does not work outside it.",
+            ));
+        }
+        let options = TransferOptions {
+            share: Some(true),
+            seed_until: SeedUntil::Never,
+            ..torrent.options
+        };
+        persist::set_options(db, torrent.id, options).await?;
+        let now = persist::get(db, torrent.id).await?;
+        let shares = match now.state {
+            TorrentState::Seeding => true,
+            TorrentState::Paused if now.completed_at.is_some() => {
+                let resumed = self.resume(app, db, downloads.max_active.get(), now.id);
+                if let Err(e) = resumed.await {
+                    persist::set_options(db, torrent.id, torrent.options).await?;
+                    return Err(e);
+                }
+                true
+            }
+            TorrentState::Completed => {
+                self.start_seeding(db, &now, now.done_bytes, Some(downloads))
+                    .await
+            }
+            _ => false,
+        };
+        if !shares {
+            persist::set_options(db, torrent.id, torrent.options).await?;
+            return Err(IpcError::new(
+                "share_failed",
+                "This file could not be shared. The VPN guard or a power rule may be holding transfers.",
+            ));
+        }
+        let now = persist::get(db, torrent.id).await?;
+        self.emit_event(app, &now, "state");
+        Ok(match magnet.filter(|magnet| !magnet.is_empty()) {
+            Some(magnet) => magnet,
+            None => magnet_of(
+                &now.infohash,
+                &now.name,
+                &self.backend.details(&now.infohash).trackers,
+            ),
+        })
+    }
+
+    /// Makes a torrent of a library file, or of the folder of images it is in, and links the library to it. False
+    /// when that torrent was in the list already.
+    async fn make_torrent(
+        &self,
+        db: &Db,
+        file: &library::Shareable,
+    ) -> Result<(Torrent, bool), IpcError> {
+        let failed = |e: String| IpcError::new("share_failed", e);
+        let path = file.path.clone();
+        // Reading a whole file takes a while, and librqbit's hasher cannot move between threads on every OS.
+        let runtime = tokio::runtime::Handle::current();
+        let (infohash, bytes) = tokio::task::spawn_blocking(move || {
+            runtime.block_on(async {
+                let made = librqbit::create_torrent(
+                    &path,
+                    librqbit::CreateTorrentOptions::default(),
+                    &librqbit::spawn_utils::BlockingSpawner::new(1),
+                )
+                .await?;
+                anyhow::Ok((made.info_hash().as_string(), made.as_bytes()?))
+            })
+        })
+        .await
+        .map_err(|e| failed(e.to_string()))?
+        .map_err(|e| failed(e.to_string()))?;
+        if let Some(existing) = persist::get_by_infohash(db, &infohash).await? {
+            return Ok((existing, false));
+        }
+        let copy = qb::torrent_copy_path(&self.app_data, &infohash);
+        if let Some(folder) = copy.parent() {
+            std::fs::create_dir_all(folder).map_err(|e| failed(e.to_string()))?;
+        }
+        std::fs::write(&copy, &bytes).map_err(|e| failed(e.to_string()))?;
+        let meta: TorrentMetadata = self.backend.inspect(&AddSource::TorrentFile(copy)).await?;
+        let rest = disk::rest_dir(&self.app_data, &infohash);
+        let id = persist::insert(
+            db,
+            &meta,
+            None,
+            &rest.to_string_lossy(),
+            TorrentState::Completed,
+            None,
+            file.mode.as_str(),
+        )
+        .await?;
+        persist::insert_files(db, id, &meta.files).await?;
+        persist::set_completed(db, id, meta.total_bytes).await?;
+        let links: Vec<(String, u32)> = meta
+            .files
+            .iter()
+            .map(|inside| {
+                let path = if file.path.is_dir() {
+                    file.path.join(&inside.path)
+                } else {
+                    file.path.clone()
+                };
+                (path.to_string_lossy().into_owned(), inside.index)
+            })
+            .collect();
+        db.write(Priority::User, move |conn| {
+            Box::pin(async move {
+                for (path, index) in &links {
+                    // `torrent_id` stays empty: this torrent did not bring the file, so removing it with its files
+                    // must not take the file along.
+                    sqlx::query(
+                        "UPDATE files SET torrent_file_id = \
+                           (SELECT id FROM torrent_files WHERE torrent_id = ?1 AND index_in_torrent = ?2) \
+                         WHERE path = ?3",
+                    )
+                    .bind(id)
+                    .bind(i64::from(*index))
+                    .bind(path)
+                    .execute(&mut *conn)
+                    .await?;
+                }
+                Ok(())
+            })
+        })
+        .await?;
+        self.shared.load(db).await?;
+        Ok((persist::get(db, id).await?, true))
     }
 }
 

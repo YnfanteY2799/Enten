@@ -10,8 +10,8 @@ use crate::db::Db;
 use crate::engine::{
     Blocklist, BlocklistStats, DirectEngine, DirectList, DirectTransfer, DiskStatus, GuardStatus,
     IntakeItem, NetInterface, PowerStatus, ProxyTestResult, Purpose, QbDetect, QbImportResult,
-    QbItem, StalledOffer, Torrent, TorrentDetails, TorrentEngine, TorrentMetadata, TransferOptions,
-    qb_detect_backup, qb_resolve_backup, qb_scan_backup,
+    QbItem, ShareLink, StalledOffer, Torrent, TorrentDetails, TorrentEngine, TorrentMetadata,
+    TransferOptions, qb_detect_backup, qb_resolve_backup, qb_scan_backup,
 };
 use crate::error::IpcError;
 use crate::home::{self, HomeBlock, HomeBlockPayload, HomeBuilder, HomeSources};
@@ -1513,6 +1513,23 @@ pub async fn safety_scan(
     let loaded = settings.get().await?;
     engine
         .scan_torrent(Some(&app), &db, torrent_id, &loaded.safety)
+        .await
+}
+
+/// D-78: a magnet for one library file, shared from now on.
+#[tauri::command]
+pub async fn share_create(
+    app: AppHandle,
+    db: State<'_, Db>,
+    engine: State<'_, TorrentEngine>,
+    settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    file_id: i64,
+) -> Result<ShareLink, IpcError> {
+    lock.require_unlocked()?;
+    let loaded = settings.get().await?;
+    engine
+        .share_file(Some(&app), &db, &loaded.downloads, file_id)
         .await
 }
 

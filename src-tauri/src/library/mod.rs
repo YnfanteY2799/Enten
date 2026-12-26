@@ -227,3 +227,56 @@ async fn modes_of(db: &Db, series_ids: &[i64]) -> Result<Vec<Mode>, IpcError> {
     .await?;
     Ok(modes.iter().map(|mode| Mode::from_label(mode)).collect())
 }
+
+/// A library file on its way to someone else.
+pub struct Shareable {
+    /// The file, or the folder of a chapter made of images.
+    pub path: PathBuf,
+    pub mode: Mode,
+    /// The torrent it came from, while that one is still in the list.
+    pub torrent_id: Option<i64>,
+}
+
+pub async fn shareable(
+    app: Option<&AppHandle>,
+    db: &Db,
+    file_id: i64,
+) -> Result<Shareable, IpcError> {
+    type Row = (String, Option<i64>, Option<String>, Option<i64>);
+    let row: Option<Row> = sqlx::query_as(
+        "SELECT f.path, f.missing_at, s.mode, tf.torrent_id FROM files f \
+         LEFT JOIN series s ON s.id = f.series_id LEFT JOIN torrent_files tf ON tf.id = f.torrent_file_id \
+         WHERE f.id = ?1",
+    )
+    .bind(file_id)
+    .fetch_optional(&db.reader)
+    .await?;
+    let (path, missing_at, mode, torrent_id) =
+        row.ok_or_else(|| IpcError::new("not_found", "that file is not in the library"))?;
+    let path = PathBuf::from(path);
+    if missing_at.is_some() || !path.is_file() {
+        return Err(IpcError::new("file_missing", "The file is not there."));
+    }
+    let mode = match mode {
+        Some(mode) => Mode::from_label(&mode),
+        None => {
+            let (folders, _) = places(app, Path::new("")).await?;
+            if path.starts_with(folders.manga) {
+                Mode::Manga
+            } else {
+                Mode::Anime
+            }
+        }
+    };
+    let whole = match path.parent() {
+        Some(folder) if torrent_id.is_none() && layout::is_page(&path.to_string_lossy()) => {
+            folder.to_path_buf()
+        }
+        _ => path,
+    };
+    Ok(Shareable {
+        path: whole,
+        mode,
+        torrent_id,
+    })
+}

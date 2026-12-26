@@ -54,6 +54,7 @@ use self::types::{AddSource, BackendStats};
 pub use self::blocklist::{Blocklist, BlocklistStats, BlocklistStore};
 pub use self::direct::{DirectEngine, DirectList, DirectTransfer};
 pub use self::disk::DiskStatus;
+pub use self::filed::ShareLink;
 pub use self::guard::{GuardStatus, NetInterface};
 pub use self::intake::IntakeItem;
 pub use self::power::PowerStatus;
@@ -2421,6 +2422,125 @@ mod tests {
         assert_eq!(on.await.unwrap().state, TorrentState::Seeding);
         let follow = engine.set_options(None, &db, 3, row.id, share(None));
         assert_eq!(follow.await.unwrap().state, TorrentState::Completed);
+    }
+
+    async fn file_id(db: &Db) -> i64 {
+        sqlx::query_scalar("SELECT id FROM files")
+            .fetch_one(&db.reader)
+            .await
+            .unwrap()
+    }
+
+    fn sharing(dht: bool) -> Downloads {
+        Downloads {
+            dht,
+            ..kill_switch_on("")
+        }
+    }
+
+    #[tokio::test]
+    async fn share_gives_the_torrent_the_file_came_from() {
+        let (db, dir, mock, engine, row) =
+            added_for("Frieren", "Frieren - 01", &[("Frieren - 01.mkv", 10)]).await;
+        mock.remove(&row.infohash, false).await.unwrap();
+        arrive(&engine, &db, &row, &dir).await;
+        assert_eq!(state_of(&db, &row).await, TorrentState::Completed);
+
+        let link = engine
+            .share_file(None, &db, &sharing(false), file_id(&db).await)
+            .await
+            .unwrap();
+        assert_eq!(link.torrent_id, row.id);
+        assert!(link.magnet.contains(&row.infohash), "{}", link.magnet);
+        assert_eq!(state_of(&db, &row).await, TorrentState::Seeding);
+        assert_eq!(
+            persist::get(&db, row.id).await.unwrap().options.share,
+            Some(true)
+        );
+    }
+
+    #[tokio::test]
+    async fn a_file_of_a_private_tracker_is_not_shared() {
+        let (db, dir, mock, engine, row) =
+            added_for("Frieren", "Frieren - 01", &[("Frieren - 01.mkv", 10)]).await;
+        mock.remove(&row.infohash, false).await.unwrap();
+        arrive(&engine, &db, &row, &dir).await;
+        let copy = qb::torrent_copy_path(dir.path(), &row.infohash);
+        std::fs::create_dir_all(copy.parent().unwrap()).unwrap();
+        std::fs::write(&copy, b"d").unwrap();
+        let private = TorrentMetadata {
+            private: true,
+            ..meta(&row.infohash, &[("Frieren - 01.mkv", 10)])
+        };
+        mock.add_fixture(&AddSource::TorrentFile(copy), private);
+
+        let refused = engine
+            .share_file(None, &db, &sharing(true), file_id(&db).await)
+            .await;
+        assert_eq!(refused.err().unwrap().code, "share_private");
+        assert_eq!(state_of(&db, &row).await, TorrentState::Completed);
+        assert!(!mock.contains(&row.infohash));
+    }
+
+    #[tokio::test]
+    async fn a_file_whose_torrent_is_gone_gets_a_new_one_that_never_takes_the_file_along() {
+        let (db, dir, mock, engine, row) =
+            added_for("Frieren", "Frieren - 01", &[("Frieren - 01.mkv", 10)]).await;
+        mock.remove(&row.infohash, false).await.unwrap();
+        arrive(&engine, &db, &row, &dir).await;
+        engine
+            .remove(None, &db, MAX_THREE, row.id, false)
+            .await
+            .unwrap();
+        let file = dir
+            .path()
+            .join("Anime/Frieren/Season 01/Frieren - S01E01.mkv");
+        assert!(file.is_file());
+        let id = file_id(&db).await;
+
+        let refused = engine.share_file(None, &db, &sharing(false), id).await;
+        assert_eq!(refused.err().unwrap().code, "share_needs_dht");
+
+        // The mock only reads torrents it knows, so make the same one first.
+        let made = librqbit::create_torrent(
+            &file,
+            librqbit::CreateTorrentOptions::default(),
+            &librqbit::spawn_utils::BlockingSpawner::new(1),
+        )
+        .await
+        .unwrap();
+        let infohash = made.info_hash().as_string();
+        let copy = qb::torrent_copy_path(dir.path(), &infohash);
+        mock.add_fixture(
+            &AddSource::TorrentFile(copy.clone()),
+            meta(&infohash, &[("Frieren - S01E01.mkv", 10)]),
+        );
+        let link = engine
+            .share_file(None, &db, &sharing(true), id)
+            .await
+            .unwrap();
+        assert!(link.magnet.contains(&infohash), "{}", link.magnet);
+        assert!(copy.is_file() && mock.contains(&infohash));
+
+        // Shared again while nothing may run: it is refused, and the first share stays in the list.
+        engine
+            .pause(None, &db, MAX_THREE, link.torrent_id)
+            .await
+            .unwrap();
+        for up in [true, false] {
+            let bound = kill_switch_on("wg0");
+            engine.guard.lock().await.observe(&bound, up);
+        }
+        let held = engine.share_file(None, &db, &sharing(true), id).await;
+        assert_eq!(held.err().unwrap().code, "guard_holding");
+        assert_eq!(engine.list(&db, None).await.unwrap().len(), 1);
+
+        engine
+            .remove(None, &db, MAX_THREE, link.torrent_id, true)
+            .await
+            .unwrap();
+        assert!(file.is_file(), "a new torrent did not bring the file");
+        assert_eq!(file_id(&db).await, id);
     }
 
     #[tokio::test]
