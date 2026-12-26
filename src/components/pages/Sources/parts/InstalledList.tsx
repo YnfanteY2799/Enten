@@ -52,7 +52,7 @@ type InstalledListProps = {
 };
 
 const FILTERS: ReadonlyArray<InstalledFilter> = ["all", "on", "resting", "look"];
-const SORTS: ReadonlyArray<InstalledSort> = ["order", "name", "health", "speed", "found"];
+const SORTS: ReadonlyArray<InstalledSort> = ["order", "name", "health", "speed", "found", "brings"];
 
 /** The list's keys (`useListKeys`), said once under it. Hidden on narrow windows and touch screens, where a keyboard is less likely. */
 function ListKeysHint({ selectMode }: { selectMode: boolean }): ReactNode {
@@ -195,6 +195,8 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 				return t("sources.installed.sort.speed");
 			case "found":
 				return t("sources.installed.sort.found");
+			case "brings":
+				return t("sources.installed.sort.brings");
 			default:
 				return t("sources.installed.sort.order");
 		}

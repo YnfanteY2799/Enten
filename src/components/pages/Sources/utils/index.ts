@@ -19,7 +19,7 @@ export type InstalledFilter = "all" | "on" | "resting" | "look";
 /** What the Add dialog makes: a feed, a Torznab indexer, or something from this computer. */
 export type AddKind = "rss" | "torznab" | "local";
 
-export type InstalledSort = "order" | "name" | "health" | "speed" | "found";
+export type InstalledSort = "order" | "name" | "health" | "speed" | "found" | "brings";
 
 export type SourcesSummary = {
 	/** Enabled and not failing. */
@@ -73,6 +73,19 @@ export const ADDS_NOTHING_AFTER = 10;
  */
 export function addsNothing(source: Pick<Source, "enabled" | "searchesCompared" | "searchesAdded">): boolean {
 	return source.enabled && source.searchesCompared >= ADDS_NOTHING_AFTER && source.searchesAdded === 0;
+}
+
+/**
+ * In what share of its compared searches a source had a release no other source had, 0 to 1; `null` while there are fewer than
+ * `ADDS_NOTHING_AFTER` of them.
+ *
+ * @example
+ * ```ts
+ * broughtShare({ searchesCompared: 40, searchesAdded: 12 }); // 0.3
+ * ```
+ */
+export function broughtShare(source: Pick<Source, "searchesCompared" | "searchesAdded">): number | null {
+	return source.searchesCompared < ADDS_NOTHING_AFTER ? null : source.searchesAdded / source.searchesCompared;
 }
 
 /** How a source's kind is written on its chip. */
@@ -164,7 +177,8 @@ const HEALTH_RANK: Record<SourceHealthState, number> = { failing: 0, slow: 1, ok
 
 /**
  * The Installed list in the chosen order. *Speed* puts the fastest typical answer first (`medianMs`); a rested source, and one that never
- * answered, go last, each in the user's order. *Most found* puts the source that found the most of your downloads first.
+ * answered, go last, each in the user's order. *Most found* puts the source that found the most of your downloads first, *Brings the most*
+ * the one that most often had something no other source had (`broughtShare`; too few searches to tell goes last).
  */
 export function sortInstalled(
 	sources: ReadonlyArray<Source>,
@@ -181,6 +195,8 @@ export function sortInstalled(
 		}
 		case "found":
 			return next.sort((a, b) => b.foundCount - a.foundCount || a.priority - b.priority);
+		case "brings":
+			return next.sort((a, b) => (broughtShare(b) ?? -1) - (broughtShare(a) ?? -1) || a.priority - b.priority);
 		case "name":
 			return next.sort((a, b) => a.name.localeCompare(b.name));
 		case "health":

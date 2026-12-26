@@ -11,6 +11,7 @@ import { rowReading } from "../utils/rowReading.ts";
 import { READING_TONE } from "../utils/index.ts";
 import SourceRowOrder, { type SourceTurn } from "./SourceRowOrder.tsx";
 import SourceRowName from "./SourceRowName.tsx";
+import RowBrings from "./RowBrings.tsx";
 import { Reorder } from "motion/react-m";
 import LaneChart from "./LaneChart.tsx";
 import InkBleed from "./InkBleed.tsx";
@@ -142,6 +143,7 @@ export default function SourceRow(props: SourceRowProps): ReactNode {
 
 				<div className={cn("hidden min-w-0 @3xl:block", reading.resting && "opacity-70")}>
 					<LaneChart name={source.name} tone={tone} slots={slots} checks={slotChecks(slots, health?.checks)} checking={busy} rows={LANE_ROWS} />
+					<RowBrings brings={reading.brings} className="mt-1.5" />
 				</div>
 
 				<div className="hidden min-w-0 text-right @3xl:block">
@@ -157,10 +159,10 @@ export default function SourceRow(props: SourceRowProps): ReactNode {
 						variant="ghost"
 						onClick={onTest}
 						aria-label={t("sources.lanes.checkOne", { name: source.name })}
-						className="h-9 gap-1.5 rounded-full px-3.5 text-[14px] text-foreground/80 ring-1 ring-border/70 hover:text-foreground hover:ring-border max-sm:w-9 max-sm:px-0"
+						className="h-9 gap-1.5 rounded-full px-3.5 text-[14px] text-foreground/80 ring-1 ring-border/70 hover:text-foreground hover:ring-border @max-[34rem]:w-9 @max-[34rem]:px-0"
 					>
 						<ArrowsClockwiseIcon aria-hidden weight="bold" className={cn("size-3.5", busy && "motion-safe:animate-spin")} />
-						<span className="max-sm:sr-only">{t("sources.row.check")}</span>
+						<span className="@max-[34rem]:sr-only">{t("sources.row.check")}</span>
 					</Button>
 					<Switch
 						size="sm"

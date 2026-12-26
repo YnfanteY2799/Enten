@@ -1,4 +1,4 @@
-import { checkedWhen, failWords, lacksKey, latencyText, sourceTone, type SourceTone } from "./index.ts";
+import { ADDS_NOTHING_AFTER, addsNothing, checkedWhen, failWords, lacksKey, latencyText, sourceTone, type SourceTone } from "./index.ts";
 
 import type { Source, SourceHealthSnapshot } from "@/api/Sources/index.ts";
 import type { IntlState } from "@/utils/i18n/types.ts";
@@ -24,6 +24,8 @@ export type RowReading = {
 	answered: number | null;
 	/** It cannot work before it is given its key. `status` says so. */
 	needsKey: boolean;
+	/** What it had that the other sources did not, over the searches they all answered. `null` while there are too few to tell. */
+	brings: { text: string; nothing: boolean } | null;
 };
 
 function statusOf(source: Source, tone: SourceTone, t: Translate): string {
@@ -56,6 +58,12 @@ function answerOf(tone: SourceTone, checks: number, health: SourceHealthSnapshot
 	return ms === null ? t("sources.lanes.reading.answered") : latencyText(ms, t);
 }
 
+function bringsOf(source: Source, t: Translate): RowReading["brings"] {
+	const { searchesAdded: added, searchesCompared: compared } = source;
+	if (compared < ADDS_NOTHING_AFTER) return null;
+	return { text: added === 0 ? t("sources.row.bringsNothing", { compared }) : t("sources.row.brings", { added, compared }), nothing: addsNothing(source) };
+}
+
 /**
  * Puts a source's health into the words its row shows. `testNote` is what the last check from this page said.
  *
@@ -81,6 +89,7 @@ export function rowReading(source: Source, health: SourceHealthSnapshot | undefi
 		answer: answerOf(tone, checks, health, t),
 		when: checks === 0 ? t("sources.row.never") : t("sources.row.checked", { when: checkedWhen(health?.checkedAt, t) }),
 		needsKey,
+		brings: bringsOf(source, t),
 		answered: checks > 0 && health?.answeredPct !== undefined ? health.answeredPct / 100 : null,
 	};
 }

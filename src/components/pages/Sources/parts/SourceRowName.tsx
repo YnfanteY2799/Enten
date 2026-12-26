@@ -3,6 +3,7 @@ import { cn, sourceMonogram } from "@/utils/functions/helpers.ts";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import Chip from "@/components/ui/Chip.tsx";
 import SourceSeal from "./SourceSeal.tsx";
+import RowBrings from "./RowBrings.tsx";
 
 import type { RowReading } from "../utils/rowReading.ts";
 import type { Source } from "@/api/Sources/index.ts";
@@ -62,7 +63,10 @@ export default function SourceRowName({ source, reading, onOpen }: SourceRowName
 			onClick={onOpen}
 			className="group/open flex min-w-0 items-center gap-3.5 rounded-xl text-left outline-offset-4 focus-visible:outline-none"
 		>
-			<SourceSeal id={source.id} label={sourceMonogram(source.name)} tone={reading.tone} answered={reading.answered} />
+			{/* In a very narrow list the name needs the room more than its seal and its kind do. */}
+			<span className="contents @max-[26rem]:hidden">
+				<SourceSeal id={source.id} label={sourceMonogram(source.name)} tone={reading.tone} answered={reading.answered} />
+			</span>
 			<span className="min-w-0 flex-1">
 				<span className="flex min-w-0 items-center gap-2">
 					<span
@@ -73,7 +77,7 @@ export default function SourceRowName({ source, reading, onOpen }: SourceRowName
 					>
 						{source.name}
 					</span>
-					<Chip tone="outline" className="shrink-0 whitespace-nowrap">
+					<Chip tone="outline" className="shrink-0 whitespace-nowrap @max-[26rem]:hidden">
 						{SOURCE_TYPE_LABEL[source.type]}
 						{source.lang && (
 							<span title={languageName(source.lang, locale) ?? t("sources.lang.multi")} data-test="row-lang">
@@ -85,6 +89,8 @@ export default function SourceRowName({ source, reading, onOpen }: SourceRowName
 					{source.unsigned && <Chip tone="warning">{t("setup.sources.unsigned")}</Chip>}
 				</span>
 				<StatusLine reading={reading} />
+				{/* From there up it stands under the lane. */}
+				<RowBrings brings={reading.brings} className="mt-0.5 @3xl:hidden" />
 			</span>
 		</button>
 	);
