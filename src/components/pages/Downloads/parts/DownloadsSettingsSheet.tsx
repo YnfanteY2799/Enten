@@ -130,7 +130,7 @@ export default function DownloadsSettingsSheet({ compact, open, group, onOpenCha
 						<DownloadSettingRows undoable show={["perTransferLimits"]} />
 					</SheetGroup>
 					<SheetGroup id="seeding" title={t("downloads.settings.group.seeding")} summary={t("downloads.settings.summary.seeding")}>
-						<DownloadSettingRows undoable show={["seedRatio", "seedHours", "stopWhenDone", "seedAction", "seedPrivate"]} />
+						<DownloadSettingRows undoable show={["shareWhenDone", "seedRatio", "seedHours", "seedAction", "seedPrivate"]} />
 					</SheetGroup>
 					<SheetGroup id="stalled" title={t("settings.downloads.group.stalled")} summary={t("downloads.settings.summary.stalled")}>
 						<DownloadSettingRows undoable show={["stalledAfter", "stalledAction"]} />

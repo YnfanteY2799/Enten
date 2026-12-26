@@ -16,7 +16,7 @@ export type DownloadSetting =
 	| "seedHours"
 	| "seedAction"
 	| "seedPrivate"
-	| "stopWhenDone"
+	| "shareWhenDone"
 	| "stalledAfter"
 	| "stalledAction"
 	| "reserveGb"
@@ -132,9 +132,13 @@ export default function DownloadSettingRows({ show, undoable = false }: Download
 				);
 			case "seedPrivate":
 				return <SwitchRow {...download} checked={downloads.seedPrivate} onChange={(seedPrivate): void => patchDownloads({ seedPrivate }, said(seedPrivate))} />;
-			case "stopWhenDone":
+			case "shareWhenDone":
 				return (
-					<SwitchRow {...download} checked={downloads.stopWhenDone} onChange={(stopWhenDone): void => patchDownloads({ stopWhenDone }, said(stopWhenDone))} />
+					<SwitchRow
+						{...download}
+						checked={downloads.shareWhenDone}
+						onChange={(shareWhenDone): void => patchDownloads({ shareWhenDone }, said(shareWhenDone))}
+					/>
 				);
 			case "stalledAfter":
 				return (

@@ -269,13 +269,18 @@ impl TorrentEngine {
             track.swapping = true;
             magnet
         };
+        // The safer release is for the same series, and shared or not like this one.
+        let purpose = super::Purpose {
+            series_id: persist::series_id(db, id).await?,
+            share: persist::get(db, id).await?.options.share,
+        };
         let max_active = super::max_active(app).await;
         if let Err(e) = self.pause(Some(app), db, max_active, id).await {
             self.clear_swapping(id).await;
             return Err(e);
         }
         match self
-            .add(Some(app), db, max_active, Some(magnet), None, None)
+            .add(Some(app), db, max_active, Some(magnet), None, None, purpose)
             .await
         {
             Ok(added) => {

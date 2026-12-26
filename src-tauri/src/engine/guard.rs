@@ -209,7 +209,7 @@ mod tests {
             kill_switch: kill,
             guard_auto_resume: true,
             guard_block_start: true,
-            stop_when_done: false,
+            share_when_done: false,
             seed_action: crate::settings::SeedAction::Pause,
             seed_private: true,
             stalled_after_min: 30,

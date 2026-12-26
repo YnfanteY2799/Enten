@@ -242,8 +242,9 @@ pub struct Downloads {
     pub guard_auto_resume: bool,
     #[serde(default = "default_true")]
     pub guard_block_start: bool,
+    /// Keep sharing a torrent from the library once it is filed (D-76).
     #[serde(default)]
-    pub stop_when_done: bool,
+    pub share_when_done: bool,
     #[serde(default)]
     pub seed_action: SeedAction,
     #[serde(default = "default_true")]
@@ -1007,7 +1008,7 @@ fn defaults(folders: &Folders) -> Value {
             "killSwitch": false,
             "guardAutoResume": true,
             "guardBlockStart": true,
-            "stopWhenDone": false,
+            "shareWhenDone": false,
             "seedAction": "pause",
             "seedPrivate": true
         },
@@ -1048,7 +1049,7 @@ fn defaults(folders: &Folders) -> Value {
 
 /// Validates by deserialising into `Settings`, then checks the schema version.
 fn parse(value: Value) -> Result<Settings, IpcError> {
-    let value = migrate_power_from_bandwidth(value);
+    let value = drop_retired(migrate_power_from_bandwidth(value));
     let mut settings: Settings =
         serde_json::from_value(value).map_err(|e| invalid(e.to_string()))?;
     if settings.schema != 1 {
@@ -1063,6 +1064,15 @@ fn parse(value: Value) -> Result<Settings, IpcError> {
     settings.sources.timeout = settings.sources.timeout.clamp(2, 30);
     settings.sources.rate = settings.sources.rate.clamp(1, 10);
     Ok(settings)
+}
+
+/// D-76: `downloads.stopWhenDone` is gone. Sharing is off until `shareWhenDone` turns it on, so the old answer
+/// is not carried over.
+fn drop_retired(mut value: Value) -> Value {
+    if let Some(downloads) = value.get_mut("downloads").and_then(Value::as_object_mut) {
+        downloads.remove("stopWhenDone");
+    }
+    value
 }
 
 /// F101 / D-51: old `bandwidth.pauseOnMetered = true` becomes `power.onMetered = "pause"`
@@ -1235,6 +1245,25 @@ mod tests {
         let mut value = defaults(&folders);
         value["sources"] = serde_json::json!({ "priority": [] });
         assert!(parse(value).is_err());
+    }
+
+    #[test]
+    fn sharing_is_off_even_for_someone_who_shared_before() {
+        let folders = Folders {
+            anime: "a".into(),
+            manga: "m".into(),
+        };
+        let mut value = defaults(&folders);
+        value["downloads"]["stopWhenDone"] = json!(false);
+        let settings = parse(value.clone()).unwrap();
+        assert!(!settings.downloads.share_when_done);
+        assert!(
+            !serde_json::to_string(&settings)
+                .unwrap()
+                .contains("stopWhenDone")
+        );
+        value["downloads"]["shareWhenDone"] = json!(true);
+        assert!(parse(value).unwrap().downloads.share_when_done);
     }
 
     #[test]

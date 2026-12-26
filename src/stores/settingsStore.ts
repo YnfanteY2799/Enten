@@ -21,7 +21,7 @@ export type DownloadsPrefs = {
 	seedHours: number;
 	killSwitch: boolean;
 	seedPrivate: boolean;
-	stopWhenDone: boolean;
+	shareWhenDone: boolean;
 	seedAction: SeedAction;
 	guardAutoResume: boolean;
 	guardBlockStart: boolean;
@@ -195,7 +195,7 @@ const SLICE_DEFAULTS: SliceMap = {
 		killSwitch: false,
 		seedPrivate: true,
 		seedAction: "pause",
-		stopWhenDone: false,
+		shareWhenDone: false,
 		bindInterface: null,
 		guardAutoResume: true,
 		guardBlockStart: true,

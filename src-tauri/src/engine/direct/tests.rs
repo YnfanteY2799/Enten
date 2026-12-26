@@ -138,7 +138,7 @@ impl Rig {
 
     async fn add(&self, url: &str) -> Result<DirectTransfer, IpcError> {
         self.engine
-            .add(None, &self.db, &self.settings, Mode::Anime, url)
+            .add(None, &self.db, &self.settings, Mode::Anime, url, None)
             .await
     }
 
@@ -206,8 +206,11 @@ async fn a_file_arrives_passes_the_check_and_is_whole() {
     assert_eq!(row.state, TorrentState::Downloading);
     assert!(row.resumable);
     let done = rig.until_state(row.id, TorrentState::Completed).await;
-    assert_eq!(std::fs::read(done.folder.unwrap()).unwrap(), body);
+    let filed = PathBuf::from(done.folder.unwrap());
+    assert!(filed.starts_with(rig.dir.path().join("Anime")), "{filed:?}");
+    assert_eq!(std::fs::read(filed).unwrap(), body);
     assert!(!disk::incomplete_dir(rig.dir.path(), &row.key).exists());
+    assert!(!disk::quarantine_dir(rig.dir.path(), &row.key).exists());
     assert!(!rig.engine.busy(&rig.db).await.unwrap());
 }
 
@@ -441,6 +444,24 @@ async fn a_program_with_the_name_of_a_video_stays_in_quarantine() {
         .await
         .unwrap();
     assert!(!disk::quarantine_dir(rig.dir.path(), &row.key).exists());
+}
+
+#[tokio::test]
+async fn a_file_that_cannot_be_filed_waits_for_resume() {
+    let rig = Rig::new().await;
+    let server = serve(video(4_000), Manners::default()).await;
+    // A file where the library folder belongs.
+    std::fs::write(rig.dir.path().join("Anime"), b"").unwrap();
+    let row = rig.add(&format!("{}/a.mkv", server.url)).await.unwrap();
+    let stopped = rig.until_state(row.id, TorrentState::Error).await;
+    assert!(stopped.error.unwrap().starts_with("filing: "));
+    let asked = server.requests.load(Ordering::SeqCst);
+
+    std::fs::remove_file(rig.dir.path().join("Anime")).unwrap();
+    rig.resume(row.id).await.unwrap();
+    let done = rig.until_state(row.id, TorrentState::Completed).await;
+    assert!(PathBuf::from(done.folder.unwrap()).is_file());
+    assert_eq!(server.requests.load(Ordering::SeqCst), asked, "not again");
 }
 
 #[tokio::test]

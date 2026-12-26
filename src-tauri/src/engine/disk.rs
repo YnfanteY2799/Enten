@@ -17,8 +17,8 @@ pub fn quarantine_root(app_data: &Path) -> PathBuf {
     app_data.join("quarantine")
 }
 
-/// Staging root for finished torrents: `<app_data>/completed`.
-/// ponytail: M04/M05 stage here after safety pass; M08 does the real library rename + move.
+/// Where finished downloads stayed before there was a library: `<app_data>/completed`. Emptied on the first start
+/// that finds it, and never made again.
 pub fn completed_root(app_data: &Path) -> PathBuf {
     app_data.join("completed")
 }
@@ -33,11 +33,15 @@ pub fn quarantine_dir(app_data: &Path, infohash: &str) -> PathBuf {
     quarantine_root(app_data).join(infohash)
 }
 
-/// Creates the incomplete, quarantine and completed roots if they are missing.
+/// The bits of unwanted files that a torrent shared from the library still needs: `<app_data>/shared/<infohash>`.
+pub fn rest_dir(app_data: &Path, infohash: &str) -> PathBuf {
+    app_data.join("shared").join(infohash)
+}
+
+/// Creates the incomplete and quarantine roots if they are missing.
 pub fn ensure_dirs(app_data: &Path) -> Result<(), IpcError> {
     std::fs::create_dir_all(incomplete_root(app_data)).map_err(io)?;
     std::fs::create_dir_all(quarantine_root(app_data)).map_err(io)?;
-    std::fs::create_dir_all(completed_root(app_data)).map_err(io)?;
     Ok(())
 }
 
@@ -103,26 +107,6 @@ pub fn status(path: &Path, storage: &Storage, waiting: Vec<i64>) -> Result<DiskS
     })
 }
 
-/// Moves a finished torrent's folder from quarantine (or `.incomplete`) to the completed staging
-/// root. Best-effort: a missing source (e.g. unit tests with no real files) is a no-op.
-pub fn stage_completed(app_data: &Path, infohash: &str) -> Result<(), IpcError> {
-    let q = quarantine_dir(app_data, infohash);
-    let from = if q.exists() {
-        q
-    } else {
-        incomplete_dir(app_data, infohash)
-    };
-    if !from.exists() {
-        return Ok(());
-    }
-    let to = completed_root(app_data).join(infohash);
-    if let Some(parent) = to.parent() {
-        std::fs::create_dir_all(parent).map_err(io)?;
-    }
-    let _ = std::fs::remove_dir_all(&to);
-    std::fs::rename(&from, &to).map_err(io)
-}
-
 /// The first file or folder inside `dir`, by name. Revealing it opens `dir` itself with it selected, where
 /// revealing `dir` would open its parent, full of folders named by hash.
 pub fn first_entry(dir: &Path) -> Option<PathBuf> {
@@ -134,12 +118,23 @@ pub fn first_entry(dir: &Path) -> Option<PathBuf> {
     entries.into_iter().next()
 }
 
-/// Removes every folder the app keeps for a torrent: in progress, quarantined and finished
-/// (used when the user deletes files).
+/// Removes `dir` and the folders in it, as long as no file is left.
+pub fn remove_empty_dirs(dir: &Path) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            remove_empty_dirs(&entry.path());
+        }
+    }
+    let _ = std::fs::remove_dir(dir);
+}
+
+/// Removes every folder the app keeps for a torrent (used when the user deletes files).
+/// What is in the library is not here.
 pub fn remove_files(app_data: &Path, infohash: &str) {
     let _ = std::fs::remove_dir_all(incomplete_dir(app_data, infohash));
     let _ = std::fs::remove_dir_all(quarantine_dir(app_data, infohash));
     let _ = std::fs::remove_dir_all(completed_root(app_data).join(infohash));
+    let _ = std::fs::remove_dir_all(rest_dir(app_data, infohash));
 }
 
 fn io(e: std::io::Error) -> IpcError {

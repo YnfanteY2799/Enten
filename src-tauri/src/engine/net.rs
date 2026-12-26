@@ -576,16 +576,13 @@ impl TorrentEngine {
         Ok(())
     }
 
-    /// F103: a staged torrent that passed Safety Check re-enters the session so it keeps
-    /// sharing, and its row becomes `seeding`. Returns false when it is not seeding; the
+    /// F103: a filed torrent re-enters the session when it is to be shared, and its row becomes `seeding`. Returns false when it is not seeding; the
     /// caller then marks it `completed`. A failed re-add never fails the download.
     ///
     /// No seed limit can already be met here: the backend counters restart at 0 and the
     /// `seedHours` clock starts now (a limit of 0 means unlimited, as in `seeding_tick`).
     ///
-    /// ponytail: re-adds from the stored magnet, or from `torrents/<infohash>.torrent` when qB
-    /// import left that copy. A `.torrent` add with neither stays `completed`, as does a row
-    /// finishing under a guard or power hold. Upgrade: add paused under a hold so release resumes it.
+    /// ponytail: a row finishing under a guard or power hold stays `completed`. Upgrade: add paused under a hold so release resumes it.
     pub(super) async fn start_seeding(
         &self,
         db: &Db,
@@ -593,22 +590,18 @@ impl TorrentEngine {
         done_bytes: i64,
         downloads: Option<&Downloads>,
     ) -> bool {
-        if downloads.is_none_or(|downloads| downloads.stop_when_done) {
+        if !Self::wants_share(torrent, downloads) {
             return false;
         }
         if self.guard.lock().await.is_holding() || self.power_paused() {
             return false;
         }
-        let staged = disk::completed_root(&self.app_data).join(&torrent.infohash);
         let saved = PathBuf::from(&torrent.save_path);
-        // Quarantine and incomplete still on disk means a normal add that did not stage.
-        // An imported torrent never used those folders, so it seeds from `save_path`.
-        let output = if staged.is_dir() {
-            staged
-        } else if !disk::quarantine_dir(&self.app_data, &torrent.infohash).exists()
-            && !disk::incomplete_dir(&self.app_data, &torrent.infohash).exists()
-            && saved.is_dir()
-        {
+        // The files are in the library, and the folder is only for what the library does not have. An import never
+        // moved: it shares from where qBittorrent had it.
+        let output = if self.shared.holds(&torrent.infohash) {
+            disk::rest_dir(&self.app_data, &torrent.infohash)
+        } else if !saved.starts_with(&self.app_data) && saved.is_dir() {
             saved
         } else {
             return false;
@@ -665,6 +658,13 @@ impl TorrentEngine {
             .iter()
             .filter(|row| row.state == TorrentState::Seeding)
         {
+            if let Some(reason) = self.backend.failure(&row.infohash) {
+                tracing::warn!(error = %reason, id = row.id, "a shared torrent stopped");
+                if let Err(e) = self.stop_sharing(Some(app), db, row.id).await {
+                    tracing::warn!(error = %e.message, id = row.id, "ending a share failed");
+                }
+                continue;
+            }
             let goal = row.seed_goal.unwrap_or(SeedGoal {
                 ratio: downloads.seed_ratio,
                 hours: downloads.seed_hours,
@@ -697,7 +697,7 @@ impl TorrentEngine {
                     .pause(Some(app), db, max_active, row.id)
                     .await
                     .map(drop),
-                // Keep files and the DB row (M08 library move still needs it); only drop the session torrent.
+                // Keep the files and the row; only drop the session torrent.
                 SeedAction::Remove => {
                     let _gate = self.gate.lock().await;
                     let _ = self.backend.remove(&row.infohash, false).await;

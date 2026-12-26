@@ -9,8 +9,8 @@ use crate::backup::{self, ExportResult, ImportResult};
 use crate::db::Db;
 use crate::engine::{
     Blocklist, BlocklistStats, DirectEngine, DirectList, DirectTransfer, DiskStatus, GuardStatus,
-    IntakeItem, NetInterface, PowerStatus, ProxyTestResult, QbDetect, QbImportResult, QbItem,
-    StalledOffer, Torrent, TorrentDetails, TorrentEngine, TorrentMetadata, TransferOptions,
+    IntakeItem, NetInterface, PowerStatus, ProxyTestResult, Purpose, QbDetect, QbImportResult,
+    QbItem, StalledOffer, Torrent, TorrentDetails, TorrentEngine, TorrentMetadata, TransferOptions,
     qb_detect_backup, qb_resolve_backup, qb_scan_backup,
 };
 use crate::error::IpcError;
@@ -1043,6 +1043,8 @@ pub async fn torrent_add(
     torrent_url: Option<String>,
     file_indexes: Option<Vec<usize>>,
     source_id: Option<String>,
+    series_id: Option<i64>,
+    share: Option<bool>,
 ) -> Result<Torrent, IpcError> {
     lock.require_unlocked()?;
     let max_active = max_active(&settings).await?;
@@ -1056,6 +1058,7 @@ pub async fn torrent_add(
             magnet,
             torrent_path,
             file_indexes,
+            Purpose { series_id, share },
         )
         .await?;
     // Which source found it (the Sources sheet's tally); the download is added either way.
@@ -1256,6 +1259,7 @@ pub async fn direct_inspect(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn direct_add(
     app: AppHandle,
     db: State<'_, Db>,
@@ -1264,10 +1268,12 @@ pub async fn direct_add(
     lock: State<'_, LockService>,
     mode: Mode,
     url: String,
+    series_id: Option<i64>,
 ) -> Result<DirectTransfer, IpcError> {
     lock.require_unlocked()?;
+    let settings = settings.get().await?;
     direct
-        .add(Some(&app), &db, &*settings.get().await?, mode, &url)
+        .add(Some(&app), &db, &settings, mode, &url, series_id)
         .await
 }
 
@@ -1506,7 +1512,7 @@ pub async fn safety_scan(
     lock.require_unlocked()?;
     let loaded = settings.get().await?;
     engine
-        .scan_torrent(Some(&app), &db, torrent_id, loaded.mode, &loaded.safety)
+        .scan_torrent(Some(&app), &db, torrent_id, &loaded.safety)
         .await
 }
 

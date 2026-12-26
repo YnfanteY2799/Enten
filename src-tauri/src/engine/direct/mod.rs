@@ -14,7 +14,7 @@ mod tests;
 mod types;
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -32,9 +32,10 @@ use self::types::{DirectStats, Hold};
 use super::boost::Plan;
 use super::power::PowerReason;
 use super::types::{MetaFile, TorrentMetadata, TorrentState};
-use super::{TorrentEngine, WAITING_SPACE, disk, guard, net};
+use super::{TorrentEngine, WAITING_SPACE, disk, filed, guard, net};
 use crate::db::Db;
 use crate::error::IpcError;
+use crate::library;
 use crate::lock::library_events_allowed;
 use crate::safety::{self, FileReport, PreDecision, ScanTarget, TrustFlags};
 use crate::settings::{Mode, Safety, Settings};
@@ -216,6 +217,7 @@ impl DirectEngine {
         settings: &Settings,
         mode: Mode,
         raw_url: &str,
+        series_id: Option<i64>,
     ) -> Result<DirectTransfer, IpcError> {
         let url = link::parse(raw_url)?;
         let key = key_of(mode, url.as_str());
@@ -245,6 +247,7 @@ impl DirectEngine {
                 size_bytes: remote.size.map(|size| size as i64),
                 validator: remote.validator,
                 resumable: remote.resumable,
+                series_id,
             },
         )
         .await?;
@@ -326,6 +329,12 @@ impl DirectEngine {
                     "The Safety Check holds this file.",
                 ));
             }
+            // The file is here and fine. Only its way into the library failed.
+            TorrentState::Error if filed::is_unfiled(row.state, row.error.as_deref()) => {
+                store::set_state(db, id, TorrentState::Scanning, None).await?;
+                self.spawn_scan(app, db, id);
+                self.emit_changed(app, id);
+            }
             TorrentState::Paused | TorrentState::Error => {
                 store::enqueue(db, id, false).await?;
                 self.fill(&mut queue, app, db, settings).await?;
@@ -363,10 +372,11 @@ impl DirectEngine {
         let mut queue = self.queue.lock().await;
         let row = store::get(db, id).await?;
         self.stop(&mut queue, db, id).await?;
-        store::remove(db, id).await?;
         if delete_file || row.state != TorrentState::Completed {
+            library::delete_files(app, db, &self.app_data, library::Brought::ByDirect(id)).await?;
             disk::remove_files(&self.app_data, &row.key);
         }
+        store::remove(db, id).await?;
         self.fill(&mut queue, app, db, settings).await?;
         self.emit_changed(app, id);
         Ok(())
@@ -657,11 +667,11 @@ impl DirectEngine {
     fn spawn_scan(&self, app: Option<&AppHandle>, db: &Db, id: i64) {
         let (engine, app, db) = (self.clone(), app.cloned(), db.clone());
         tokio::spawn(async move {
-            let (_, safety) = match &app {
+            let safety = match &app {
                 Some(app) => super::safety_settings(app).await,
                 None => super::default_safety(),
             };
-            if let Err(e) = engine.scan(&db, id, &safety).await {
+            if let Err(e) = engine.scan(app.as_ref(), &db, id, &safety).await {
                 tracing::warn!(error = %e.message, "safety check of a direct download failed");
                 let error = Some(format!("safety: {}", e.message));
                 let _ = store::set_state(&db, id, TorrentState::Error, error).await;
@@ -677,7 +687,13 @@ impl DirectEngine {
         });
     }
 
-    async fn scan(&self, db: &Db, id: i64, safety: &Safety) -> Result<(), IpcError> {
+    async fn scan(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        id: i64,
+        safety: &Safety,
+    ) -> Result<(), IpcError> {
         let row = store::get(db, id).await?;
         let mode = store::mode(db, id).await?;
         let size = row.size_bytes.map(|size| size as u64);
@@ -688,21 +704,47 @@ impl DirectEngine {
             files: &meta.files,
         };
         let root = disk::quarantine_dir(&self.app_data, &row.key);
-        let (failed, _) = safety::scan_files(db, &target, &root, mode, safety).await?;
-
-        let _queue = self.queue.lock().await;
+        // Enten closed while it was moving: it passed the check before that.
+        let moved = !root.join(&row.name).is_file() && store::has_place(db, id).await?;
+        let failed = if moved {
+            None
+        } else {
+            safety::scan_files(db, &target, &root, mode, safety)
+                .await?
+                .0
+        };
         if store::by_key(db, &row.key).await?.is_none() {
             // Removed while it was checked.
             return Ok(());
         }
-        match failed {
-            Some(reason) => {
-                let error = Some(format!("safety: {reason}"));
-                store::set_state(db, id, TorrentState::Error, error).await
-            }
-            None => {
-                disk::stage_completed(&self.app_data, &row.key)?;
+        if let Some(reason) = failed {
+            let error = Some(format!("safety: {reason}"));
+            return store::set_state(db, id, TorrentState::Error, error).await;
+        }
+        let release = library::Release {
+            mode,
+            name: &row.name,
+            from: library::From::Direct(id),
+            folder: &root,
+            files: vec![library::Incoming {
+                path: row.name.clone(),
+                torrent_file_id: None,
+            }],
+        };
+        let series = store::series_id(db, id).await?;
+        let filed = {
+            let _filing = self.torrents.filing.lock().await;
+            library::file_release(app, db, &self.app_data, series, release).await
+        };
+        match filed {
+            Ok(_) => {
+                let _ = std::fs::remove_dir_all(&root);
                 store::set_completed(db, id).await
+            }
+            Err(e) => {
+                tracing::warn!(id, error = %e.message, "filing a direct download failed");
+                let error = Some(format!("filing: {}", e.message));
+                store::set_state(db, id, TorrentState::Error, error).await
             }
         }
     }
@@ -722,14 +764,9 @@ impl DirectEngine {
 
     fn with_folder(&self, mut row: DirectTransfer) -> DirectTransfer {
         // A file moved or deleted outside Enten has nothing to show.
-        row.folder = (row.state == TorrentState::Completed)
-            .then(|| {
-                disk::completed_root(&self.app_data)
-                    .join(&row.key)
-                    .join(&row.name)
-            })
-            .filter(|path| path.is_file())
-            .map(|path| path.to_string_lossy().into_owned());
+        row.folder = row
+            .folder
+            .filter(|path| row.state == TorrentState::Completed && Path::new(path).is_file());
         row
     }
 
@@ -741,6 +778,26 @@ impl DirectEngine {
             let _ = app.emit("enten:direct-event", json!({ "id": id }));
         }
     }
+}
+
+/// A download an older version left in `<app data>/completed`.
+pub(super) struct Old {
+    pub id: i64,
+    pub mode: Mode,
+    pub name: String,
+    pub series_id: Option<i64>,
+}
+
+pub(super) async fn by_key(db: &Db, key: &str) -> Result<Option<Old>, IpcError> {
+    let Some(row) = store::by_key(db, key).await? else {
+        return Ok(None);
+    };
+    Ok(Some(Old {
+        id: row.id,
+        mode: store::mode(db, row.id).await?,
+        series_id: store::series_id(db, row.id).await?,
+        name: row.name,
+    }))
 }
 
 /// `enten:direct-stats`.
@@ -774,6 +831,7 @@ fn metadata(key: String, name: String, size: Option<u64>) -> TorrentMetadata {
             size_bytes,
             selected: true,
         }],
+        private: false,
     }
 }
 

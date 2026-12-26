@@ -85,6 +85,9 @@ pub struct TorrentMetadata {
     pub name: String,
     pub total_bytes: i64,
     pub files: Vec<MetaFile>,
+    /// From a private tracker, which counts how much each user shares. A magnet never says so.
+    #[serde(default)]
+    pub private: bool,
 }
 
 /// Who goes first (F82). Matches the `torrents.priority` CHECK in migration 0009.
@@ -170,6 +173,9 @@ pub struct TransferOptions {
     pub limit_kbps: Option<u32>,
     pub priority: TransferPriority,
     pub seed_until: SeedUntil,
+    /// Share it once it is in the library. `None` follows `downloads.shareWhenDone`.
+    #[serde(default)]
+    pub share: Option<bool>,
 }
 
 /// A persisted torrent plus its files, as returned by the torrent commands.

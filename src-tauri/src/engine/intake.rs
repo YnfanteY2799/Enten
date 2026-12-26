@@ -426,7 +426,15 @@ async fn process_file(
             let max_active = super::max_active(app).await;
             let (magnet, torrent_path) = source_args(&source);
             match engine
-                .add(Some(app), db, max_active, magnet, torrent_path, None)
+                .add(
+                    Some(app),
+                    db,
+                    max_active,
+                    magnet,
+                    torrent_path,
+                    None,
+                    super::Purpose::default(),
+                )
                 .await
             {
                 Ok(_) => {
@@ -768,7 +776,15 @@ impl TorrentEngine {
             })?;
         let (magnet, torrent_path) = source_args(&pending.source);
         let torrent = self
-            .add(app, db, max_active, magnet, torrent_path, None)
+            .add(
+                app,
+                db,
+                max_active,
+                magnet,
+                torrent_path,
+                None,
+                super::Purpose::default(),
+            )
             .await?;
         set_status(db, id, IntakeStatus::Added).await?;
         self.intake.pending.lock().remove(&id);

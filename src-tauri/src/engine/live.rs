@@ -21,6 +21,7 @@ use librqbit::{
 
 use super::disk;
 use super::guard::{self, AdapterId};
+use super::shared::SharedFiles;
 use super::types::{
     AddSource, BackendStats, MetaFile, PeerInfo, PieceFile, PieceMap, TorrentDetails,
     TorrentMetadata,
@@ -115,6 +116,8 @@ impl ListenCfg {
 #[derive(Clone)]
 pub struct LiveBackend {
     app_data: PathBuf,
+    /// Where the files of filed torrents are.
+    shared: SharedFiles,
     /// The error is why there is no session: a fixed port in use, a bound adapter that is missing.
     /// Every call returns it until a retry opens one. Falling back to other listen settings
     /// instead could send traffic outside the adapter or proxy the user chose.
@@ -137,14 +140,16 @@ impl LiveBackend {
         downloads: &Downloads,
         proxy_url: Option<String>,
         blocklist: Option<&Path>,
+        shared: SharedFiles,
     ) -> Self {
         let cfg = ListenCfg::new(downloads, proxy_url, blocklist);
-        let session = open_session(app_data, downloads, &cfg).await;
+        let session = open_session(app_data, downloads, &cfg, &shared).await;
         if let Err(e) = &session {
             tracing::warn!(error = %e.message, "torrent session did not open; it will be retried");
         }
         Self {
             app_data: app_data.to_path_buf(),
+            shared,
             sessions: Arc::new(RwLock::new(session)),
             op: Arc::new(tokio::sync::Mutex::new(())),
             listen: Arc::new(parking_lot::Mutex::new(cfg)),
@@ -271,7 +276,7 @@ impl LiveBackend {
         if let Ok(old) = self.session() {
             old.stop().await;
         }
-        let session = open_session(&self.app_data, downloads, &next).await;
+        let session = open_session(&self.app_data, downloads, &next, &self.shared).await;
         let opened = session.as_ref().map(|_| true).map_err(Clone::clone);
         *self.listen.lock() = next;
         *self.sessions.write() = session;
@@ -646,6 +651,21 @@ impl LiveBackend {
     }
 
     /// Reads the info-dict `private` bit from a live torrent (F103 `seedPrivate`).
+    /// The `.torrent` of a magnet whose file list came in, trackers included.
+    pub fn torrent_file(&self, infohash: &str) -> Option<Vec<u8>> {
+        let kept = self.resolved.lock();
+        let resolved = kept.get(&infohash.to_ascii_lowercase())?;
+        Some(resolved.torrent_bytes.clone())
+    }
+
+    /// Why librqbit gave up on a torrent: a file that is gone or was changed, a full disk.
+    pub fn failure(&self, infohash: &str) -> Option<String> {
+        self.handle(infohash).ok()?.with_state(|state| match state {
+            ManagedTorrentState::Error(e) => Some(e.to_string()),
+            _ => None,
+        })
+    }
+
     pub fn is_private(&self, infohash: &str) -> bool {
         self.handle(infohash)
             .ok()
@@ -779,7 +799,8 @@ fn metadata_from_list_only(r: &ListOnlyResponse) -> TorrentMetadata {
             index: index as u32,
             path: d.filename.to_string(),
             size_bytes: d.len as i64,
-            selected: true,
+            // Padding only lines files up with pieces. It never reaches the disk.
+            selected: !d.attrs().padding,
         })
         .collect();
     TorrentMetadata {
@@ -787,6 +808,7 @@ fn metadata_from_list_only(r: &ListOnlyResponse) -> TorrentMetadata {
         name,
         total_bytes,
         files,
+        private: r.info.info().private,
     }
 }
 
@@ -794,6 +816,7 @@ async fn open_session(
     app_data: &Path,
     downloads: &Downloads,
     listen_cfg: &ListenCfg,
+    shared: &SharedFiles,
 ) -> Result<Arc<Session>, IpcError> {
     // On Windows this keeps incoming peers on the adapter; elsewhere `bind_device_name` does.
     let listen_ip = match (&listen_cfg.bind, &listen_cfg.adapter) {
@@ -851,6 +874,7 @@ async fn open_session(
                 ..Default::default()
             }),
         blocklist_url,
+        default_storage_factory: Some(shared.storage()),
         ..Default::default()
     };
     Session::new_with_opts(output, opts)
@@ -902,7 +926,8 @@ mod tests {
     async fn a_lost_adapter_closes_the_session_until_it_is_back() {
         let dir = tempfile::tempdir().unwrap();
         let downloads = bound_to(&loopback());
-        let backend = LiveBackend::new(dir.path(), &downloads, None, None).await;
+        let backend =
+            LiveBackend::new(dir.path(), &downloads, None, None, SharedFiles::default()).await;
         let session = backend.session().unwrap();
         assert!(session.listen_addr().unwrap().ip().is_loopback());
         assert!(!backend.close_if_adapter_lost().await);
@@ -961,7 +986,14 @@ mod tests {
     #[tokio::test]
     async fn a_missing_adapter_keeps_the_session_closed() {
         let dir = tempfile::tempdir().unwrap();
-        let backend = LiveBackend::new(dir.path(), &bound_to("no-such-vpn"), None, None).await;
+        let backend = LiveBackend::new(
+            dir.path(),
+            &bound_to("no-such-vpn"),
+            None,
+            None,
+            SharedFiles::default(),
+        )
+        .await;
         assert!(!backend.is_open());
         assert!(!backend.adapter_changed());
     }
@@ -970,7 +1002,8 @@ mod tests {
     async fn a_session_reopens_when_its_adapter_comes_back_different() {
         let dir = tempfile::tempdir().unwrap();
         let downloads = bound_to(&loopback());
-        let backend = LiveBackend::new(dir.path(), &downloads, None, None).await;
+        let backend =
+            LiveBackend::new(dir.path(), &downloads, None, None, SharedFiles::default()).await;
         assert!(backend.is_open() && !backend.adapter_changed());
         backend.listen.lock().adapter = None;
         assert!(backend.adapter_changed());
@@ -989,7 +1022,8 @@ mod tests {
         let blocked = dir.path().join("session");
         std::fs::write(&blocked, b"").unwrap();
 
-        let backend = LiveBackend::new(dir.path(), &downloads, None, None).await;
+        let backend =
+            LiveBackend::new(dir.path(), &downloads, None, None, SharedFiles::default()).await;
         assert!(!backend.is_open());
         let hash = "a".repeat(40);
         assert_eq!(
@@ -1011,8 +1045,10 @@ mod tests {
             "maxActive": 3, "seedRatio": 1.0, "seedHours": 48, "upnp": false,
         }))
         .unwrap();
-        let first = LiveBackend::new(a.path(), &downloads, None, None).await;
-        let second = LiveBackend::new(b.path(), &downloads, None, None).await;
+        let first =
+            LiveBackend::new(a.path(), &downloads, None, None, SharedFiles::default()).await;
+        let second =
+            LiveBackend::new(b.path(), &downloads, None, None, SharedFiles::default()).await;
         assert!(first.is_open() && second.is_open());
     }
 
@@ -1023,7 +1059,8 @@ mod tests {
             "maxActive": 3, "seedRatio": 1.0, "seedHours": 48, "upnp": false,
         }))
         .unwrap();
-        let backend = LiveBackend::new(dir.path(), &downloads, None, None).await;
+        let backend =
+            LiveBackend::new(dir.path(), &downloads, None, None, SharedFiles::default()).await;
         let hash = "a".repeat(40);
         let magnet = AddSource::Magnet(format!("magnet:?xt=urn:btih:{hash}"));
         let looking = backend.inspect(&magnet);
@@ -1057,7 +1094,8 @@ mod tests {
             "maxActive": 3, "seedRatio": 1.0, "seedHours": 48, "upnp": false,
         }))
         .unwrap();
-        let backend = LiveBackend::new(dir.path(), &downloads, None, None).await;
+        let backend =
+            LiveBackend::new(dir.path(), &downloads, None, None, SharedFiles::default()).await;
         let source = AddSource::TorrentFile(file);
         let meta = backend.inspect(&source).await.unwrap();
         backend
@@ -1117,7 +1155,8 @@ mod tests {
             "maxActive": 3, "seedRatio": 1.0, "seedHours": 48, "upnp": false,
         }))
         .unwrap();
-        let backend = LiveBackend::new(dir.path(), &downloads, None, None).await;
+        let backend =
+            LiveBackend::new(dir.path(), &downloads, None, None, SharedFiles::default()).await;
         let source = AddSource::TorrentFile(file);
         let meta = backend.inspect(&source).await.unwrap();
         backend

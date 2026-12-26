@@ -9,6 +9,7 @@ mod boost;
 mod check;
 mod direct;
 pub(crate) mod disk;
+mod filed;
 mod guard;
 mod intake;
 mod live;
@@ -20,6 +21,7 @@ mod persist;
 mod power;
 mod proxy;
 mod qb;
+mod shared;
 mod stalled;
 mod types;
 
@@ -36,6 +38,7 @@ use tokio::sync::Mutex;
 
 use crate::db::Db;
 use crate::error::IpcError;
+use crate::library::{self, Filed};
 use crate::lock::library_events_allowed;
 use crate::safety::{self, ReleaseHints, SafetyReport};
 use crate::settings::{
@@ -45,6 +48,7 @@ use crate::settings::{
 use self::boost::{LineRow, Plan};
 use self::live::LiveBackend;
 use self::persist::{ActiveRef, SessionSlot};
+use self::shared::SharedFiles;
 use self::types::{AddSource, BackendStats};
 
 pub use self::blocklist::{Blocklist, BlocklistStats, BlocklistStore};
@@ -62,6 +66,15 @@ pub use self::stalled::StalledOffer;
 pub use self::types::{
     MetaFile, Torrent, TorrentDetails, TorrentMetadata, TorrentState, TorrentStats, TransferOptions,
 };
+
+/// What a download is for, when the page that adds it knows.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Purpose {
+    /// The series it is filed under. Without one, the release name decides.
+    pub series_id: Option<i64>,
+    /// See [`TransferOptions::share`].
+    pub share: Option<bool>,
+}
 
 /// Fallback when settings cannot be read inside a loop.
 const DEFAULT_MAX_ACTIVE: u32 = 3;
@@ -211,6 +224,22 @@ impl Backend {
         }
     }
 
+    fn torrent_file(&self, infohash: &str) -> Option<Vec<u8>> {
+        match self {
+            Backend::Live(b) => b.torrent_file(infohash),
+            #[cfg(test)]
+            Backend::Mock(_) => None,
+        }
+    }
+
+    fn failure(&self, infohash: &str) -> Option<String> {
+        match self {
+            Backend::Live(b) => b.failure(infohash),
+            #[cfg(test)]
+            Backend::Mock(_) => None,
+        }
+    }
+
     fn inbound_connections(&self) -> u64 {
         match self {
             Backend::Live(b) => b.inbound_connections(),
@@ -342,6 +371,10 @@ pub struct TorrentEngine {
     queue_order: Arc<parking_lot::Mutex<QueueOrders>>,
     /// Inbound peer arrivals over the last hour. One lock: the baseline and the window move together.
     inbound: Arc<parking_lot::Mutex<InboundWindow>>,
+    /// Library files of filed torrents, for sharing from the library.
+    shared: SharedFiles,
+    /// One release is filed at a time, so two cannot pick the same name.
+    filing: Arc<Mutex<()>>,
 }
 
 impl TorrentEngine {
@@ -352,12 +385,21 @@ impl TorrentEngine {
         app_data: PathBuf,
         settings: &Settings,
         hints: ReleaseHints,
+        db: &Db,
     ) -> Result<Self, IpcError> {
         disk::ensure_dirs(&app_data)?;
+        let shared = SharedFiles::default();
+        shared.load(db).await?;
         let blocklists = Arc::new(blocklist::BlocklistStore::new(&app_data));
         let (proxy_url, merged) = net::session_inputs(&blocklists, settings).await?;
-        let live =
-            LiveBackend::new(&app_data, &settings.downloads, proxy_url, merged.as_deref()).await;
+        let live = LiveBackend::new(
+            &app_data,
+            &settings.downloads,
+            proxy_url,
+            merged.as_deref(),
+            shared.clone(),
+        )
+        .await;
         Ok(Self::with_backend(
             Backend::Live(live),
             app_data,
@@ -365,6 +407,7 @@ impl TorrentEngine {
             blocklists,
             settings.downloads.auto_priority_next,
             settings.downloads.queue_order,
+            shared,
         ))
     }
 
@@ -375,6 +418,7 @@ impl TorrentEngine {
         blocklists: Arc<blocklist::BlocklistStore>,
         boost: bool,
         queue_order: QueueOrders,
+        shared: SharedFiles,
     ) -> Self {
         Self {
             backend,
@@ -395,6 +439,8 @@ impl TorrentEngine {
             boost: Arc::new(AtomicBool::new(boost)),
             queue_order: Arc::new(parking_lot::Mutex::new(queue_order)),
             inbound: Arc::default(),
+            shared,
+            filing: Arc::default(),
         }
     }
 
@@ -474,6 +520,12 @@ impl TorrentEngine {
             .await
         {
             tracing::warn!(infohash = %row.infohash, error = %e.message, "re-adding a torrent failed");
+            // A library file that is gone or changed: this one cannot be shared any more.
+            if self.shared.holds(&row.infohash)
+                && let Err(e) = self.stop_sharing(app, db, row.id).await
+            {
+                tracing::warn!(infohash = %row.infohash, error = %e.message, "ending a share failed");
+            }
         }
     }
 
@@ -526,6 +578,7 @@ impl TorrentEngine {
             name: torrent.name.clone(),
             total_bytes: torrent.size_bytes.unwrap_or(0),
             files: torrent.files.clone(),
+            private: false,
         };
         self.backend
             .add(source, &meta, output, only_files, paused)
@@ -608,6 +661,7 @@ impl TorrentEngine {
             .apply_listen(downloads, proxy_url, merged.as_deref())
             .await?;
         self.apply_rates(settings);
+        self.stop_unwanted(app, db, downloads).await?;
         if restarted {
             self.reconcile(app, db, downloads.max_active.get()).await?;
             self.reapply_holds(db).await;
@@ -642,6 +696,7 @@ impl TorrentEngine {
         magnet: Option<String>,
         torrent_path: Option<String>,
         file_indexes: Option<Vec<usize>>,
+        purpose: Purpose,
     ) -> Result<Torrent, IpcError> {
         let (mode, level, storage, block_start) = match app {
             Some(app) => {
@@ -744,6 +799,7 @@ impl TorrentEngine {
             )
             .await?;
             persist::insert_files(db, id, &meta.files).await?;
+            persist::set_purpose(db, id, purpose.series_id, purpose.share).await?;
             safety::save_file_decisions(db, id, &report.files).await?;
             // A .torrent add has no magnet to come back from: keep the file, so a restart can re-add it.
             if let AddSource::TorrentFile(path) = &source
@@ -771,6 +827,12 @@ impl TorrentEngine {
             let _ = persist::remove(db, id).await;
             let _ = self.promote_locked(app, db, max_active).await;
             return Err(e);
+        }
+        // Sharing it later, or after a restart, then needs no peer to send the file list again.
+        if let Some(bytes) = self.backend.torrent_file(&meta.infohash)
+            && let Err(e) = qb::store_torrent_bytes(&self.app_data, &meta.infohash, &bytes)
+        {
+            tracing::warn!(infohash = %meta.infohash, error = %e.message, "could not keep the torrent file of a magnet");
         }
 
         let torrent = self
@@ -962,14 +1024,18 @@ impl TorrentEngine {
         max_active: u32,
         id: i64,
     ) -> Result<Torrent, IpcError> {
+        let _gate = self.gate.lock().await;
+        let current = persist::get(db, id).await?;
+        // Moving a file needs no network, so the VPN guard has no say.
+        if filed::is_unfiled(current.state, current.error.as_deref()) {
+            return self.refile_locked(app, db, &current).await;
+        }
         if self.guard.lock().await.is_holding() {
             return Err(IpcError::new(
                 "guard_holding",
                 "the VPN guard is holding transfers until the bound interface is back",
             ));
         }
-        let _gate = self.gate.lock().await;
-        let current = persist::get(db, id).await?;
         match current.state {
             TorrentState::Paused | TorrentState::Queued => {}
             // Already running, or past the point where a slot means anything.
@@ -1046,10 +1112,13 @@ impl TorrentEngine {
         // Best-effort: the torrent may already be gone from the backend.
         let _ = self.backend.remove(&current.infohash, delete_files).await;
         if delete_files {
+            library::delete_files(app, db, &self.app_data, library::Brought::ByTorrent(id)).await?;
             disk::remove_files(&self.app_data, &current.infohash);
         }
+        let _ = std::fs::remove_dir_all(disk::rest_dir(&self.app_data, &current.infohash));
         qb::remove_torrent_copy(&self.app_data, &current.infohash);
         persist::remove(db, id).await?;
+        self.shared.load(db).await?;
         self.promote_locked(app, db, max_active).await?;
         self.emit_event(app, &current, "state");
         Ok(())
@@ -1153,6 +1222,8 @@ impl TorrentEngine {
         }
         persist::set_options(db, id, options).await?;
         self.promote_locked(app, db, max_active).await?;
+        drop(_gate);
+        self.follow_share_option(app, db, &current).await?;
         let torrent = persist::get(db, id).await?;
         self.emit_event(app, &torrent, "state");
         Ok(torrent)
@@ -1176,14 +1247,13 @@ impl TorrentEngine {
             .into_iter()
             .find(|dir| *dir != quarantine && dir.is_dir())
             .filter(|_| torrent.completed_at.is_some())
-            .map(|dir| disk::first_entry(&dir).unwrap_or(dir));
+            .map(|dir| disk::first_entry(&dir).unwrap_or(dir))
+            .map(|dir| dir.to_string_lossy().into_owned());
+        let folder = library::first_file(db, id).await?.or(folder);
         Ok(TorrentDetails {
-            magnet: magnet.unwrap_or_else(|| {
-                let name: String =
-                    url::form_urlencoded::byte_serialize(torrent.name.as_bytes()).collect();
-                format!("magnet:?xt=urn:btih:{}&dn={name}", torrent.infohash)
-            }),
-            folder: folder.map(|dir| dir.to_string_lossy().into_owned()),
+            magnet: magnet
+                .unwrap_or_else(|| filed::magnet_of(&torrent.infohash, &torrent.name, &[])),
+            folder,
             ..self.backend.details(&torrent.infohash)
         })
     }
@@ -1204,8 +1274,8 @@ impl TorrentEngine {
         Ok(torrent)
     }
 
-    /// Emits `enten:torrent-stats` once a second while any torrent is active,
-    /// and stages finished torrents out of `.incomplete`.
+    /// Emits `enten:torrent-stats` once a second while any torrent is active, and hands finished ones
+    /// to the Safety Check and the library.
     ///
     /// Rows left in `scanning` resume on a separate task. Awaiting them here
     /// would hold the first stats ticks until every resumed Defender pass finished.
@@ -1216,6 +1286,7 @@ impl TorrentEngine {
             if let Err(e) = resume.resume_safety_scans(&resume_app, &resume_db).await {
                 tracing::warn!(error = %e.message, "safety scan resume failed");
             }
+            resume.adopt_completed(Some(&resume_app), &resume_db).await;
         });
 
         let engine = self.clone();
@@ -1299,18 +1370,18 @@ impl TorrentEngine {
     }
 
     /// Runs post-download Safety Check (magic bytes + OS scan) on a torrent's
-    /// quarantined files. On pass, stages the files, emits `enten:download-completed` and
-    /// the row becomes `seeding` (re-added to the session) or, when it cannot seed, `completed`;
-    /// on fail, the row goes to `error` as `safety: <reason>`.
+    /// quarantined files. On pass, files them in the library, emits `enten:download-completed` and
+    /// the row becomes `seeding` when it is shared, else `completed`. On fail the row goes to `error` as
+    /// `safety: <reason>`, and as `filing: <reason>` when the files could not be moved.
     pub async fn scan_torrent(
         &self,
         app: Option<&AppHandle>,
         db: &Db,
         torrent_id: i64,
-        mode: Mode,
         safety_cfg: &Safety,
     ) -> Result<SafetyReport, IpcError> {
         let torrent = persist::get(db, torrent_id).await?;
+        let mode = persist::torrent_mode(db, torrent_id).await?;
         if matches!(
             torrent.state,
             TorrentState::Metadata
@@ -1326,7 +1397,7 @@ impl TorrentEngine {
         }
         let Some(root) = download_files_dir(&self.app_data, &torrent.infohash).or_else(|| {
             let saved = PathBuf::from(&torrent.save_path);
-            saved.is_dir().then_some(saved)
+            (saved.is_dir() || self.shared.holds(&torrent.infohash)).then_some(saved)
         }) else {
             if torrent.state == TorrentState::Completed {
                 return Ok(safety::passed_report(
@@ -1341,13 +1412,18 @@ impl TorrentEngine {
             ));
         };
         let already_completed = torrent.state == TorrentState::Completed;
-        let target = safety::ScanTarget {
-            infohash: &torrent.infohash,
-            torrent_id: Some(torrent.id),
-            files: &torrent.files,
+        let to_check = self.unfiled(db, &torrent, &root).await?;
+        let (fail_reason, report) = if to_check.is_empty() {
+            let report = safety::passed_report(&torrent.infohash, mode, safety_cfg.level);
+            (None, report)
+        } else {
+            let target = safety::ScanTarget {
+                infohash: &torrent.infohash,
+                torrent_id: Some(torrent.id),
+                files: &to_check,
+            };
+            safety::scan_files(db, &target, &root, mode, safety_cfg).await?
         };
-        let (fail_reason, report) =
-            safety::scan_files(db, &target, &root, mode, safety_cfg).await?;
 
         if let Some(app) = app {
             let _ = app.emit("enten:safety-status", &report);
@@ -1356,13 +1432,27 @@ impl TorrentEngine {
         match fail_reason {
             None if already_completed => {}
             None => {
-                {
-                    // A scan takes a while. Moving the files of a torrent removed meanwhile
-                    // would leave them behind with no row.
-                    let _gate = self.gate.lock().await;
-                    persist::get(db, torrent.id).await?;
-                    disk::stage_completed(&self.app_data, &torrent.infohash)?;
-                }
+                // A scan takes a while, and so does a copy to another drive. The user may have removed or changed
+                // the torrent meanwhile.
+                let torrent = persist::get(db, torrent.id).await?;
+                // An import stays where qBittorrent had it.
+                let filed = if root.starts_with(&self.app_data) {
+                    match self.file_torrent(app, db, &torrent, &root, false).await {
+                        Ok(filed) => filed,
+                        Err(e) => {
+                            persist::get(db, torrent.id).await?;
+                            tracing::warn!(id = torrent.id, error = %e.message, "filing a download failed");
+                            let error = Some(format!("filing: {}", e.message));
+                            persist::update_state(db, torrent.id, TorrentState::Error, error)
+                                .await?;
+                            let row = persist::get(db, torrent.id).await?;
+                            self.emit_event(app, &row, "error");
+                            return Ok(report);
+                        }
+                    }
+                } else {
+                    Filed::default()
+                };
                 let done = if torrent.done_bytes > 0 {
                     torrent.done_bytes
                 } else {
@@ -1373,6 +1463,11 @@ impl TorrentEngine {
                     None => None,
                 };
                 let downloads = settings.as_ref().map(|settings| &settings.downloads);
+                let torrent = persist::get(db, torrent.id).await?;
+                self.keep_or_drop_leftovers(
+                    &torrent.infohash,
+                    Self::wants_share(&torrent, downloads),
+                );
                 if !self.start_seeding(db, &torrent, done, downloads).await {
                     persist::set_completed(db, torrent.id, done).await?;
                 }
@@ -1380,7 +1475,7 @@ impl TorrentEngine {
                 if let Some(app) = app {
                     let _ = app.emit(
                         "enten:download-completed",
-                        json!({ "id": torrent.id, "unitIds": Vec::<i64>::new() }),
+                        json!({ "id": torrent.id, "seriesId": filed.series_id, "unitIds": filed.unit_ids }),
                     );
                     crate::desktop::notify_finished(app, &torrent.name).await;
                 }
@@ -1401,11 +1496,11 @@ impl TorrentEngine {
         Ok(report)
     }
 
-    /// The torrent leaves the session while its files are scanned and staged. The row stays
+    /// The torrent leaves the session while its files are scanned and filed. The row stays
     /// `scanning` until the scan passes, so a crash or a failed scan cannot look finished;
     /// `scan_torrent` then re-adds it to seed (F103) or marks it `completed`.
     /// The scan itself runs in the background so the stats loop does not wait
-    /// on Defender. The real library move is M08.
+    /// on Defender.
     async fn complete(
         &self,
         app: &AppHandle,
@@ -1428,11 +1523,8 @@ impl TorrentEngine {
 
     /// Runs the Safety Check with the saved settings. One that could not run fails the torrent.
     async fn scan_or_fail(&self, app: &AppHandle, db: &Db, id: i64) {
-        let (mode, safety_cfg) = safety_settings(app).await;
-        if let Err(e) = self
-            .scan_torrent(Some(app), db, id, mode, &safety_cfg)
-            .await
-        {
+        let safety_cfg = safety_settings(app).await;
+        if let Err(e) = self.scan_torrent(Some(app), db, id, &safety_cfg).await {
             tracing::warn!(id, error = %e.message, "safety scan failed");
             let error = Some(format!("safety: {}", e.message));
             let _ = persist::update_state(db, id, TorrentState::Error, error).await;
@@ -1678,18 +1770,21 @@ impl TorrentEngine {
             blocklists,
             true,
             QueueOrders::default(),
+            SharedFiles::default(),
         )
     }
 }
 
-/// What a saved torrent can be added from again. A `.torrent` add has no magnet: it (and a qB import) keeps a
-/// copy under `torrents/<infohash>.torrent`.
+/// What a saved torrent can be added from again: the copy under `torrents/<infohash>.torrent`, which needs no
+/// peers, else its magnet.
 fn readd_source(app_data: &Path, infohash: &str, magnet: Option<String>) -> Option<AddSource> {
-    if let Some(magnet) = magnet.filter(|value| !value.is_empty()) {
-        return Some(AddSource::Magnet(magnet));
-    }
     let copy = qb::torrent_copy_path(app_data, infohash);
-    copy.is_file().then_some(AddSource::TorrentFile(copy))
+    if copy.is_file() {
+        return Some(AddSource::TorrentFile(copy));
+    }
+    magnet
+        .filter(|value| !value.is_empty())
+        .map(AddSource::Magnet)
 }
 
 /// Download slots in use.
@@ -1708,20 +1803,17 @@ fn download_files_dir(app_data: &Path, infohash: &str) -> Option<PathBuf> {
     completed.exists().then_some(completed)
 }
 
-fn default_safety() -> (Mode, Safety) {
-    (
-        Mode::Anime,
-        Safety {
-            level: SafetyLevel::Balanced,
-            scan_enabled: true,
-            blocklist_urls: Vec::new(),
-        },
-    )
+fn default_safety() -> Safety {
+    Safety {
+        level: SafetyLevel::Balanced,
+        scan_enabled: true,
+        blocklist_urls: Vec::new(),
+    }
 }
 
-async fn safety_settings(app: &AppHandle) -> (Mode, Safety) {
+async fn safety_settings(app: &AppHandle) -> Safety {
     match net::load_settings(app).await {
-        Some(settings) => (settings.mode, settings.safety.clone()),
+        Some(settings) => settings.safety.clone(),
         None => default_safety(),
     }
 }
@@ -1875,6 +1967,7 @@ mod tests {
                     selected: true,
                 })
                 .collect(),
+            private: false,
         }
     }
 
@@ -1929,12 +2022,28 @@ mod tests {
 
         // First add fills the single slot; second is queued.
         let a = engine
-            .add(None, &db, MAX_ONE, Some(mag_a), None, None)
+            .add(
+                None,
+                &db,
+                MAX_ONE,
+                Some(mag_a),
+                None,
+                None,
+                Purpose::default(),
+            )
             .await
             .unwrap();
         assert_eq!(a.state, TorrentState::Downloading);
         let b = engine
-            .add(None, &db, MAX_ONE, Some(mag_b), None, None)
+            .add(
+                None,
+                &db,
+                MAX_ONE,
+                Some(mag_b),
+                None,
+                None,
+                Purpose::default(),
+            )
             .await
             .unwrap();
         assert_eq!(b.state, TorrentState::Queued);
@@ -1988,7 +2097,15 @@ mod tests {
         let engine = engine_with(mock, &dir);
 
         let a = engine
-            .add(None, &db, MAX_THREE, Some(mag_a), None, None)
+            .add(
+                None,
+                &db,
+                MAX_THREE,
+                Some(mag_a),
+                None,
+                None,
+                Purpose::default(),
+            )
             .await
             .unwrap();
         assert_eq!(a.state, TorrentState::Downloading);
@@ -2003,7 +2120,15 @@ mod tests {
         let err = engine.resume(None, &db, MAX_THREE, a.id).await.unwrap_err();
         assert_eq!(err.code, "guard_holding");
         let b = engine
-            .add(None, &db, MAX_THREE, Some(mag_b), None, None)
+            .add(
+                None,
+                &db,
+                MAX_THREE,
+                Some(mag_b),
+                None,
+                None,
+                Purpose::default(),
+            )
             .await
             .unwrap();
         assert_eq!(b.state, TorrentState::Queued);
@@ -2020,7 +2145,15 @@ mod tests {
 
         engine.power.lock().applied = power::AppliedPower::Pause;
         let t = engine
-            .add(None, &db, MAX_THREE, Some(mag), None, None)
+            .add(
+                None,
+                &db,
+                MAX_THREE,
+                Some(mag),
+                None,
+                None,
+                Purpose::default(),
+            )
             .await
             .unwrap();
         assert_eq!(t.state, TorrentState::Queued);
@@ -2061,7 +2194,15 @@ mod tests {
         let engine = engine_with(mock, &dir);
 
         let err = engine
-            .add(None, &db, MAX_THREE, Some(mag), None, None)
+            .add(
+                None,
+                &db,
+                MAX_THREE,
+                Some(mag),
+                None,
+                None,
+                Purpose::default(),
+            )
             .await
             .unwrap_err();
         assert_eq!(err.code, "disk_reserve");
@@ -2087,11 +2228,27 @@ mod tests {
         let engine = engine_with(mock.clone(), &dir);
 
         let keep = engine
-            .add(None, &db, MAX_THREE, Some(mag_keep), None, None)
+            .add(
+                None,
+                &db,
+                MAX_THREE,
+                Some(mag_keep),
+                None,
+                None,
+                Purpose::default(),
+            )
             .await
             .unwrap();
         let wipe = engine
-            .add(None, &db, MAX_THREE, Some(mag_wipe), None, None)
+            .add(
+                None,
+                &db,
+                MAX_THREE,
+                Some(mag_wipe),
+                None,
+                None,
+                Purpose::default(),
+            )
             .await
             .unwrap();
 
@@ -2135,12 +2292,243 @@ mod tests {
             );
             rows.push(
                 engine
-                    .add(None, &db, max, Some(magnet), None, None)
+                    .add(None, &db, max, Some(magnet), None, None, Purpose::default())
                     .await
                     .unwrap(),
             );
         }
         (db, dir, mock, engine, rows)
+    }
+
+    /// A Matroska header, so the type check passes.
+    const MKV: &[u8] = &[0x1A, 0x45, 0xDF, 0xA3, 1, 2, 3, 4, 5, 6];
+
+    fn unscanned() -> Safety {
+        Safety {
+            scan_enabled: false,
+            ..default_safety()
+        }
+    }
+
+    /// The files of `row` are complete: they are in quarantine, and the Safety Check runs.
+    async fn arrive(engine: &TorrentEngine, db: &Db, row: &Torrent, dir: &tempfile::TempDir) {
+        let folder = disk::quarantine_dir(dir.path(), &row.infohash);
+        for file in &row.files {
+            let path = folder.join(&file.path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, MKV).unwrap();
+        }
+        persist::set_scanning(db, row.id, 10).await.unwrap();
+        engine
+            .scan_torrent(None, db, row.id, &unscanned())
+            .await
+            .unwrap();
+    }
+
+    async fn new_series(db: &Db, title: &str) -> i64 {
+        let query = sqlx::query(
+            "INSERT INTO series (mode, title_romaji, created_at, updated_at) VALUES ('anime', ?1, 0, 0)",
+        )
+        .bind(title.to_string());
+        db.execute(crate::db::Priority::User, query)
+            .await
+            .unwrap()
+            .last_insert_rowid()
+    }
+
+    /// One torrent with these files, got for `series`.
+    async fn added_for(
+        series: &str,
+        name: &str,
+        files: &[(&str, i64)],
+    ) -> (Db, tempfile::TempDir, MockBackend, TorrentEngine, Torrent) {
+        let (db, dir) = temp().await;
+        let mock = MockBackend::default();
+        let engine = engine_with(mock.clone(), &dir);
+        let ih = "c".repeat(40);
+        let magnet = magnet_for(&ih);
+        let fixture = TorrentMetadata {
+            name: name.into(),
+            ..meta(&ih, files)
+        };
+        mock.add_fixture(&AddSource::Magnet(magnet.clone()), fixture);
+        let purpose = Purpose {
+            series_id: Some(new_series(&db, series).await),
+            share: None,
+        };
+        let row = engine
+            .add(None, &db, 3, Some(magnet), None, None, purpose)
+            .await
+            .unwrap();
+        (db, dir, mock, engine, row)
+    }
+
+    #[tokio::test]
+    async fn a_finished_torrent_is_filed_under_its_series_and_not_shared() {
+        let (db, dir, mock, engine, row) = added_for(
+            "Frieren",
+            "[Kira] Sousou no Frieren - 01-02 (1080p)",
+            &[("Frieren - 01.mkv", 10), ("Frieren - 02.mkv", 10)],
+        )
+        .await;
+        mock.remove(&row.infohash, false).await.unwrap();
+        arrive(&engine, &db, &row, &dir).await;
+
+        let season = dir.path().join("Anime/Frieren/Season 01");
+        assert!(season.join("Frieren - S01E01 [Kira][1080p].mkv").is_file());
+        assert!(season.join("Frieren - S01E02 [Kira][1080p].mkv").is_file());
+        assert_eq!(state_of(&db, &row).await, TorrentState::Completed);
+        assert!(!mock.contains(&row.infohash), "sharing is off");
+        assert!(!disk::quarantine_dir(dir.path(), &row.infohash).exists());
+        assert!(engine.shared.holds(&row.infohash));
+        let (status, units, bytes): (String, i64, i64) =
+            sqlx::query_as("SELECT list_status, on_disk_units, on_disk_bytes FROM library_items")
+                .fetch_one(&db.reader)
+                .await
+                .unwrap();
+        assert_eq!((status.as_str(), units, bytes), ("current", 2, 20));
+        let folder = engine.details(&db, row.id).await.unwrap().folder.unwrap();
+        assert!(folder.ends_with("Frieren - S01E01 [Kira][1080p].mkv"));
+    }
+
+    #[tokio::test]
+    async fn sharing_starts_only_for_the_torrent_that_asks_and_ends_when_it_stops_asking() {
+        let (db, dir, mock, engine, row) =
+            added_for("Frieren", "Frieren - 01", &[("Frieren - 01.mkv", 10)]).await;
+        mock.remove(&row.infohash, false).await.unwrap();
+        persist::set_purpose(&db, row.id, None, Some(true))
+            .await
+            .unwrap();
+        arrive(&engine, &db, &row, &dir).await;
+        assert_eq!(state_of(&db, &row).await, TorrentState::Seeding);
+        assert!(mock.contains(&row.infohash));
+
+        // The switch in Settings is off. This one has its own answer.
+        engine
+            .stop_unwanted(None, &db, &kill_switch_on(""))
+            .await
+            .unwrap();
+        assert_eq!(state_of(&db, &row).await, TorrentState::Seeding);
+
+        let share = |share| TransferOptions {
+            share,
+            ..TransferOptions::default()
+        };
+        let off = engine.set_options(None, &db, 3, row.id, share(Some(false)));
+        assert_eq!(off.await.unwrap().state, TorrentState::Completed);
+        assert!(!mock.contains(&row.infohash));
+        let on = engine.set_options(None, &db, 3, row.id, share(Some(true)));
+        assert_eq!(on.await.unwrap().state, TorrentState::Seeding);
+        let follow = engine.set_options(None, &db, 3, row.id, share(None));
+        assert_eq!(follow.await.unwrap().state, TorrentState::Completed);
+    }
+
+    #[tokio::test]
+    async fn filing_that_fails_keeps_the_files_and_says_why() {
+        let (db, dir, _mock, engine, row) =
+            added_for("Frieren", "Frieren - 01", &[("Frieren - 01.mkv", 10)]).await;
+        // A file where the folder belongs.
+        std::fs::write(dir.path().join("Anime"), b"").unwrap();
+        arrive(&engine, &db, &row, &dir).await;
+        let now = persist::get(&db, row.id).await.unwrap();
+        assert!(
+            filed::is_unfiled(now.state, now.error.as_deref()),
+            "{:?}",
+            now.error
+        );
+        let waiting = disk::quarantine_dir(dir.path(), &row.infohash).join("Frieren - 01.mkv");
+        assert!(waiting.is_file());
+        let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM files")
+            .fetch_one(&db.reader)
+            .await
+            .unwrap();
+        assert_eq!(rows, 0);
+
+        std::fs::remove_file(dir.path().join("Anime")).unwrap();
+        // Resume is *Try again*. Nothing is downloaded, so the row goes straight to the check.
+        let again = engine.resume(None, &db, MAX_THREE, row.id).await.unwrap();
+        assert_eq!((again.state, again.error), (TorrentState::Scanning, None));
+        engine
+            .scan_torrent(None, &db, row.id, &unscanned())
+            .await
+            .unwrap();
+        assert_eq!(state_of(&db, &row).await, TorrentState::Completed);
+        assert!(!waiting.exists());
+    }
+
+    #[tokio::test]
+    async fn a_crash_between_two_files_is_picked_up_again() {
+        let (db, dir, _mock, engine, row) = added_for(
+            "Frieren",
+            "Frieren",
+            &[("Frieren - 01.mkv", 10), ("Frieren - 02.mkv", 10)],
+        )
+        .await;
+        arrive(&engine, &db, &row, &dir).await;
+        let season = dir.path().join("Anime/Frieren/Season 01");
+        // As if Enten closed right after moving the first file, and before moving the second.
+        let quarantine = disk::quarantine_dir(dir.path(), &row.infohash);
+        std::fs::create_dir_all(&quarantine).unwrap();
+        std::fs::rename(
+            season.join("Frieren - S01E02.mkv"),
+            quarantine.join("Frieren - 02.mkv"),
+        )
+        .unwrap();
+        db.execute(
+            crate::db::Priority::User,
+            sqlx::query("UPDATE files SET missing_at = 1"),
+        )
+        .await
+        .unwrap();
+        persist::set_scanning(&db, row.id, 10).await.unwrap();
+        engine
+            .scan_torrent(None, &db, row.id, &unscanned())
+            .await
+            .unwrap();
+        assert!(season.join("Frieren - S01E01.mkv").is_file());
+        assert!(season.join("Frieren - S01E02.mkv").is_file());
+        let there: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM files WHERE missing_at IS NULL")
+            .fetch_one(&db.reader)
+            .await
+            .unwrap();
+        assert_eq!(there, 2);
+        assert_eq!(state_of(&db, &row).await, TorrentState::Completed);
+    }
+
+    #[tokio::test]
+    async fn what_an_older_version_finished_is_filed_once() {
+        let (db, dir, mock, engine, row) =
+            added_for("Frieren", "Frieren - 01", &[("Frieren - 01.mkv", 10)]).await;
+        let root = disk::completed_root(dir.path());
+        let old = root.join(&row.infohash);
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("Frieren - 01.mkv"), MKV).unwrap();
+        persist::set_seeding(&db, row.id, 10, &old.to_string_lossy())
+            .await
+            .unwrap();
+        // A download that is gone from the list, but whose file the user kept.
+        let kept = root.join("d".repeat(40));
+        std::fs::create_dir_all(&kept).unwrap();
+        std::fs::write(kept.join("Berserk v01.cbz"), b"PK").unwrap();
+
+        engine
+            .settle_sharing(&db, &kill_switch_on(""))
+            .await
+            .unwrap();
+        assert_eq!(state_of(&db, &row).await, TorrentState::Completed);
+        assert!(!mock.contains(&row.infohash));
+        engine.adopt_completed(None, &db).await;
+        assert!(
+            dir.path()
+                .join("Anime/Frieren/Season 01/Frieren - S01E01.mkv")
+                .is_file()
+        );
+        assert!(
+            dir.path()
+                .join("Manga/Unsorted/Berserk v01/Berserk v01.cbz")
+                .is_file()
+        );
+        assert!(!root.exists());
     }
 
     async fn state_of(db: &Db, row: &Torrent) -> TorrentState {
@@ -2230,19 +2618,27 @@ mod tests {
     async fn deleting_files_also_deletes_a_finished_download() {
         let (db, dir, _mock, engine, rows) = added(2, "ab").await;
         for row in &rows {
-            let done = disk::completed_root(dir.path()).join(&row.infohash);
-            std::fs::create_dir_all(&done).unwrap();
-            std::fs::write(done.join("x.mkv"), b"x").unwrap();
-            persist::set_completed(&db, row.id, 10).await.unwrap();
+            arrive(&engine, &db, row, &dir).await;
         }
+        let unsorted = |row: &Torrent| {
+            dir.path()
+                .join("Anime/Unsorted")
+                .join(format!("torrent-{}", row.infohash))
+        };
+        assert!(rows.iter().all(|row| unsorted(row).join("x.mkv").is_file()));
         engine.remove(None, &db, 2, rows[0].id, true).await.unwrap();
         engine
             .remove(None, &db, 2, rows[1].id, false)
             .await
             .unwrap();
-        let root = disk::completed_root(dir.path());
-        assert!(!root.join(&rows[0].infohash).exists());
-        assert!(root.join(&rows[1].infohash).exists());
+        assert!(!unsorted(&rows[0]).exists());
+        assert!(unsorted(&rows[1]).join("x.mkv").is_file());
+        // The one that stays is no longer tied to a download.
+        let left: Vec<Option<i64>> = sqlx::query_scalar("SELECT torrent_id FROM files")
+            .fetch_all(&db.reader)
+            .await
+            .unwrap();
+        assert_eq!(left, [None]);
     }
 
     /// Starts an add whose metadata has not arrived, runs `meanwhile` on its row, then lets it finish.
@@ -2263,7 +2659,11 @@ mod tests {
         let go = mock.hold_adds();
         let adding = {
             let (engine, db) = (engine.clone(), db.clone());
-            tokio::spawn(async move { engine.add(None, &db, 3, Some(magnet), None, None).await })
+            tokio::spawn(async move {
+                engine
+                    .add(None, &db, 3, Some(magnet), None, None, Purpose::default())
+                    .await
+            })
         };
         let row = loop {
             if let Some(row) = persist::get_by_infohash(&db, &ih).await.unwrap() {
@@ -2336,11 +2736,14 @@ mod tests {
         let (db, dir, mock, engine, rows) = added(1, "a").await;
         let row = persist::get(&db, rows[0].id).await.unwrap();
         mock.remove(&row.infohash, false).await.unwrap();
-        std::fs::create_dir_all(disk::completed_root(dir.path()).join(&row.infohash)).unwrap();
+        arrive(&engine, &db, &row, &dir).await;
         let go = mock.hold_adds();
         let seeding = {
             let (engine, db, row) = (engine.clone(), db.clone(), row.clone());
-            let downloads = kill_switch_on("");
+            let downloads = Downloads {
+                share_when_done: true,
+                ..kill_switch_on("")
+            };
             tokio::spawn(async move { engine.start_seeding(&db, &row, 10, Some(&downloads)).await })
         };
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -2374,7 +2777,9 @@ mod tests {
                     ..meta(&ih, &[("x.mkv", 100)])
                 },
             );
-            let row = engine.add(None, &db, max, Some(magnet), None, None).await;
+            let row = engine
+                .add(None, &db, max, Some(magnet), None, None, Purpose::default())
+                .await;
             rows.push(row.unwrap());
         }
         (db, dir, mock, engine, rows)
@@ -2422,7 +2827,7 @@ mod tests {
             },
         );
         let early = engine
-            .add(None, &db, 1, Some(mag), None, None)
+            .add(None, &db, 1, Some(mag), None, None, Purpose::default())
             .await
             .unwrap();
         assert_eq!(early.state, TorrentState::Queued);

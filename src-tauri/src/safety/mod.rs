@@ -187,6 +187,7 @@ mod tests {
                     selected: true,
                 })
                 .collect(),
+            private: false,
         }
     }
 

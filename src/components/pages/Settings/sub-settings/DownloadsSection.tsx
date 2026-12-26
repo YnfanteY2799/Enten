@@ -34,7 +34,7 @@ export default function DownloadsSection({ title, mark }: DownloadsSectionProps)
 			<GamingIdleGroup />
 
 			<SettingGroupTitle>{t("settings.downloads.group.sharing")}</SettingGroupTitle>
-			<DownloadSettingRows show={["seedRatio", "seedHours", "seedAction", "seedPrivate", "stopWhenDone"]} />
+			<DownloadSettingRows show={["shareWhenDone", "seedRatio", "seedHours", "seedAction", "seedPrivate"]} />
 
 			<SettingGroupTitle>{t("settings.downloads.group.stalled")}</SettingGroupTitle>
 			<DownloadSettingRows show={["stalledAfter", "stalledAction"]} />

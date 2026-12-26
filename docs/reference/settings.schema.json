@@ -237,10 +237,10 @@
      "default": true,
      "description": "F82. Fetch the first waiting transfer's pieces in order so it can start playing or reading early."
     },
-    "stopWhenDone": {
+    "shareWhenDone": {
      "type": "boolean",
      "default": false,
-     "description": "F82. Stop sharing as soon as a download finishes (overrides seedRatio / seedHours)."
+     "description": "M08 (D-76). Share finished downloads, from the library file, until seedRatio / seedHours. Off by default. torrents.share overrides it for one download. Rust: Downloads.share_when_done: bool."
     },
     "autoGrab": {
      "type": "boolean",
@@ -450,6 +450,13 @@
    "type": "object",
    "description": "F20 (existing keys), F37, F42–F45. Keys for features not yet shipped are ignored by older builds.",
    "properties": {
+    "watchedAt": {
+     "type": "integer",
+     "minimum": 50,
+     "maximum": 100,
+     "default": 85,
+     "description": "F20 (M08). Percent of an episode after which it counts as watched. Rust: Player.watched_at: u8."
+    },
     "builtin": {
      "type": "boolean",
      "default": false,

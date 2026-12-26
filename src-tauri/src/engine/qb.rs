@@ -265,6 +265,7 @@ impl TorrentEngine {
             name: ready.item.name.clone(),
             total_bytes: ready.item.size_bytes,
             files: ready.files.clone(),
+            private: false,
         };
         let complete = matches!(ready.item.state, QbState::Done | QbState::Seeding);
 
@@ -306,7 +307,12 @@ impl TorrentEngine {
                         return Err(err.message);
                     }
                 };
-            if let Err(err) = persist::insert_files(db, id, &meta.files).await {
+            // *Keep seeding* is its own answer, whatever Settings says.
+            let noted = match persist::insert_files(db, id, &meta.files).await {
+                Ok(()) => persist::set_purpose(db, id, None, Some(keep_seeding)).await,
+                Err(err) => Err(err),
+            };
+            if let Err(err) = noted {
                 let _ = persist::remove(db, id).await;
                 remove_torrent_copy(&self.app_data, hash);
                 return Err(err.message);
@@ -593,6 +599,19 @@ pub(super) fn store_torrent_copy(
     }
     std::fs::copy(src, &dest).map_err(|err| IpcError::new("qb_import", err.to_string()))?;
     Ok(dest)
+}
+
+pub(super) fn store_torrent_bytes(
+    app_data: &Path,
+    infohash: &str,
+    bytes: &[u8],
+) -> Result<(), IpcError> {
+    let dest = torrent_copy_path(app_data, infohash);
+    let io = |err: std::io::Error| IpcError::new("torrent_file", err.to_string());
+    if let Some(dir) = dest.parent() {
+        std::fs::create_dir_all(dir).map_err(io)?;
+    }
+    std::fs::write(&dest, bytes).map_err(io)
 }
 
 pub(super) fn remove_torrent_copy(app_data: &Path, infohash: &str) {

@@ -13,7 +13,9 @@ macro_rules! select_transfers {
     ($rest:literal) => {
         concat!(
             "SELECT id, key, url, host, filename, size_bytes, done_bytes, validator, resumable, state, error, \
-             queue_pos, boosted, added_at, completed_at FROM http_transfers ",
+             queue_pos, boosted, added_at, completed_at, \
+             (SELECT path FROM files WHERE files.id = http_transfers.file_id AND missing_at IS NULL) AS folder \
+             FROM http_transfers ",
             $rest
         )
     };
@@ -28,13 +30,16 @@ pub struct NewTransfer {
     pub size_bytes: Option<i64>,
     pub validator: Option<String>,
     pub resumable: bool,
+    /// The series it is filed under. Without one, its name decides.
+    pub series_id: Option<i64>,
 }
 
 /// Inserts it at the end of the line.
 pub async fn insert(db: &Db, new: NewTransfer) -> Result<i64, IpcError> {
     let query = sqlx::query(
-        "INSERT INTO http_transfers (mode, key, url, host, filename, size_bytes, validator, resumable, state, queue_pos, added_at) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'queued', (SELECT COALESCE(MAX(queue_pos), -1) + 1 FROM http_transfers), ?9)",
+        "INSERT INTO http_transfers (mode, key, url, host, filename, size_bytes, validator, resumable, state, queue_pos, added_at, series_id) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'queued', (SELECT COALESCE(MAX(queue_pos), -1) + 1 FROM http_transfers), ?9, \
+                 (SELECT id FROM series WHERE id = ?10 AND mode = ?1))",
     )
     .bind(new.mode)
     .bind(new.key)
@@ -44,7 +49,8 @@ pub async fn insert(db: &Db, new: NewTransfer) -> Result<i64, IpcError> {
     .bind(new.size_bytes)
     .bind(new.validator)
     .bind(i64::from(new.resumable))
-    .bind(now_ms());
+    .bind(now_ms())
+    .bind(new.series_id);
     Ok(db.execute(Priority::User, query).await?.last_insert_rowid())
 }
 
@@ -74,6 +80,25 @@ pub async fn list(db: &Db, mode: Option<&str>) -> Result<Vec<DirectTransfer>, Ip
     .fetch_all(&db.reader)
     .await?;
     rows.iter().map(row_to_transfer).collect()
+}
+
+/// True once filing has picked a place for its file.
+pub async fn has_place(db: &Db, id: i64) -> Result<bool, IpcError> {
+    let placed: i64 = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM http_transfers WHERE id = ?1 AND file_id IS NOT NULL)",
+    )
+    .bind(id)
+    .fetch_one(&db.reader)
+    .await?;
+    Ok(placed != 0)
+}
+
+pub async fn series_id(db: &Db, id: i64) -> Result<Option<i64>, IpcError> {
+    let series = sqlx::query_scalar("SELECT series_id FROM http_transfers WHERE id = ?1")
+        .bind(id)
+        .fetch_optional(&db.reader)
+        .await?;
+    Ok(series.flatten())
 }
 
 pub async fn mode(db: &Db, id: i64) -> Result<Mode, IpcError> {
@@ -227,6 +252,6 @@ fn row_to_transfer(row: &SqliteRow) -> Result<DirectTransfer, IpcError> {
         completed_at: row.try_get("completed_at")?,
         boosted: flag(row, "boosted")?
             && matches!(state, TorrentState::Queued | TorrentState::Downloading),
-        folder: None,
+        folder: row.try_get("folder")?,
     })
 }

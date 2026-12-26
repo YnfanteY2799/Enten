@@ -209,8 +209,11 @@ pub fn run() {
                 dir.clone(),
                 &loaded,
                 hints.clone(),
+                &db,
             ))
             .map_err(|e| std::io::Error::other(e.message))?;
+            tauri::async_runtime::block_on(torrent_engine.settle_sharing(&db, &loaded.downloads))
+                .map_err(|e| std::io::Error::other(e.message))?;
             tauri::async_runtime::block_on(torrent_engine.reconcile(
                 None,
                 &db,
@@ -219,24 +222,26 @@ pub fn run() {
             .map_err(|e| std::io::Error::other(e.message))?;
             // The session restored its torrents running: hold them now if the bound adapter is down.
             tauri::async_runtime::block_on(torrent_engine.guard_step(None, &db, &loaded));
-            torrent_engine.start_stats_loop(app.handle().clone(), db.clone());
             torrent_engine.start_network_loops(app.handle().clone(), db.clone());
             torrent_engine.start_intake(app.handle().clone(), db.clone(), &loaded);
             let direct_engine = engine::DirectEngine::new(dir.clone(), torrent_engine.clone());
-            direct_engine.start(app.handle().clone(), db.clone());
             let lock = tauri::async_runtime::block_on(lock::LockService::open(
                 dir.join("lock.json"),
                 &settings,
             ))
             .map_err(|e| std::io::Error::other(e.message))?;
-            app.manage(db);
+            app.manage(db.clone());
             app.manage(settings);
             app.manage(engine);
-            app.manage(torrent_engine);
-            app.manage(direct_engine);
+            app.manage(torrent_engine.clone());
+            app.manage(direct_engine.clone());
             app.manage(hints);
             app.manage(lock);
             app.manage(series::SeriesMatcher::default());
+            // These finish what the last run left in the Safety Check, and filing asks the state above for the
+            // folders and the series.
+            torrent_engine.start_stats_loop(app.handle().clone(), db.clone());
+            direct_engine.start(app.handle().clone(), db);
             lock_os::install(app.handle());
             desktop::install(app.handle());
             // F105: `--hidden` (autostart tray) starts with no window.

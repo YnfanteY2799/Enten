@@ -17,7 +17,7 @@ macro_rules! select_torrents {
     ($rest:literal) => {
         concat!(
             "SELECT id, infohash, name, state, save_path, queue_pos, size_bytes, done_bytes, error, added_at, \
-             completed_at, limit_kbps, priority, seed_ratio, seed_hours, boosted FROM torrents ",
+             completed_at, limit_kbps, priority, seed_ratio, seed_hours, share, boosted FROM torrents ",
             $rest
         )
     };
@@ -86,6 +86,52 @@ pub async fn torrent_mode(db: &Db, id: i64) -> Result<Mode, IpcError> {
         .await?;
     mode.map(|mode| Mode::from_label(&mode))
         .ok_or_else(|| not_found(id))
+}
+
+/// The series a torrent was got for.
+pub async fn series_id(db: &Db, id: i64) -> Result<Option<i64>, IpcError> {
+    let series = sqlx::query_scalar("SELECT series_id FROM torrents WHERE id = ?1")
+        .bind(id)
+        .fetch_optional(&db.reader)
+        .await?;
+    Ok(series.flatten())
+}
+
+/// What a download is for, as the user said when adding it.
+pub async fn set_purpose(
+    db: &Db,
+    id: i64,
+    series_id: Option<i64>,
+    share: Option<bool>,
+) -> Result<(), IpcError> {
+    let query = sqlx::query(
+        "UPDATE torrents SET share = ?2, series_id = (SELECT id FROM series WHERE id = ?3 AND mode = torrents.mode) \
+         WHERE id = ?1",
+    )
+    .bind(id)
+    .bind(share)
+    .bind(series_id);
+    db.execute(Priority::User, query).await?;
+    Ok(())
+}
+
+/// A file of a torrent, and whether the library has a row for it.
+#[derive(sqlx::FromRow)]
+pub struct PlacedFile {
+    pub id: i64,
+    pub index: u32,
+    pub known: bool,
+}
+
+pub async fn placed_files(db: &Db, torrent_id: i64) -> Result<Vec<PlacedFile>, IpcError> {
+    let rows = sqlx::query_as(
+        "SELECT tf.id, tf.index_in_torrent AS \"index\", f.id IS NOT NULL AS known \
+         FROM torrent_files tf LEFT JOIN files f ON f.torrent_file_id = tf.id WHERE tf.torrent_id = ?1",
+    )
+    .bind(torrent_id)
+    .fetch_all(&db.reader)
+    .await?;
+    Ok(rows)
 }
 
 fn not_found(id: i64) -> IpcError {
@@ -276,14 +322,15 @@ pub async fn set_hand_placed(db: &Db, ids: &[i64]) -> Result<(), IpcError> {
 pub async fn set_options(db: &Db, id: i64, options: TransferOptions) -> Result<(), IpcError> {
     let goal = options.seed_until.goal();
     let query = sqlx::query(
-        "UPDATE torrents SET limit_kbps = ?1, seed_ratio = ?2, seed_hours = ?3, \
+        "UPDATE torrents SET limit_kbps = ?1, seed_ratio = ?2, seed_hours = ?3, share = ?6, \
                 hand_placed = hand_placed AND priority = ?4, priority = ?4 WHERE id = ?5",
     )
     .bind(options.limit_kbps)
     .bind(goal.map(|goal| goal.ratio))
     .bind(goal.map(|goal| goal.hours))
     .bind(options.priority.as_str())
-    .bind(id);
+    .bind(id)
+    .bind(options.share);
     db.execute(Priority::User, query).await?;
     Ok(())
 }
@@ -397,7 +444,17 @@ pub async fn set_completed(db: &Db, id: i64, done_bytes: i64) -> Result<(), IpcE
     Ok(())
 }
 
-/// A finished, staged torrent that keeps sharing from `save_path`. `completed_at` starts the
+/// Sharing ended. When it finished stays the same.
+pub async fn set_shared_no_more(db: &Db, id: i64) -> Result<(), IpcError> {
+    let query = sqlx::query(
+        "UPDATE torrents SET state = 'completed', queue_pos = NULL, error = NULL WHERE id = ?1",
+    )
+    .bind(id);
+    db.execute(Priority::User, query).await?;
+    Ok(())
+}
+
+/// A finished, filed torrent that keeps sharing from `save_path`. `completed_at` starts the
 /// `seedHours` clock.
 pub async fn set_seeding(
     db: &Db,
@@ -524,6 +581,7 @@ fn row_to_torrent(row: &SqliteRow, files: Vec<MetaFile>) -> Result<Torrent, IpcE
             limit_kbps: row.try_get("limit_kbps")?,
             priority: TransferPriority::parse(&priority)?,
             seed_until: SeedUntil::from_goal(seed_goal(row)?),
+            share: row.try_get("share")?,
         },
         boosted: flag(row, "boosted")? && matches!(state.as_str(), "downloading" | "queued"),
         files,
