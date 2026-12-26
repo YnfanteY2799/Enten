@@ -124,7 +124,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 | PotPlayer, custom | Only knows when it closes | Asks *Finished episode 27?* |
 
 - Without a position, closing the player asks, pre-answered from the time it was open against the episode's length.
-- **Continue frames (F160):** the player takes the picture of the stop point (VLC's and mpv's snapshot commands), kept small in `<app data>/images/frames`, replaced each time, deleted once the unit is watched. No ffmpeg. Proven with VLC. Without a picture the row shows the banner. `home.continueFrames` turns it off.
+- **Continue frames (F160):** the player takes the picture of the stop point (VLC's and mpv's snapshot commands), kept in `<app data>/images/frames`, replaced each time, deleted once the unit is watched. No ffmpeg. Proven with VLC. Without a picture the row shows the banner. `home.continueFrames` turns it off.
 
 *Built 26 Dec 2026 (`src-tauri/src/player/`, `src/components/session/parts/player/`).*
 
@@ -136,7 +136,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 - **A player that cannot be followed** asks when it closes, unless it was open for less than a minute. The likely answer is the filled button; closing the question writes nothing.
 - **The same file twice** starts nothing: the dialog that says what plays comes back.
 - **The first *Watch*** shows the players found, *Another program...*, and where to get VLC when there is none. A program chosen by hand is recognized by its name. Settings › Playback has the same choice, its arguments (`{file}`, `{start}`, `{title}`), the percent and the pictures.
-- **Not yet:** the pictures are kept but not shown; Home's Continue row takes them with task 8.
+- **The size of the picture** is the player's own. VLC takes none at all when it is asked for a smaller one through that page. Home shows it: §6.4.
 
 ## 6. Screens
 
@@ -146,6 +146,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 - **Not shown until they work:** *Read* (M10), *Follow* (M09). Manga can be opened in its folder and marked read.
 - **Previously (F162):** after 14 days away from a started series: where you stopped, when, and the titles of the last three units you finished. No plot recap: AniList has no episode summaries, and the prototype's text is mock.
 - **People (F149):** `#/People`, `#/People/:id`, reached from a series' credits. Initials and silhouettes, never portraits (AGENTS rule 10). Fetched when opened, cached 30 days. Following a person and alerts come with M09. Built 26 Dec 2026: §6.3.
+- **Home and Search** built 26 Dec 2026: §6.4.
 - **Home:** Tonight (F161) picks one unwatched thing on disk for *half an hour*, *an hour or two* and *a long night*, from known lengths (anime) or page counts (manga). *Welcome back* names the unit. Series cards open the Series page.
 - **Search:** library matches first (F168, `search.libraryFirst`) and Plan to Watch / Read (F67).
 - **18+:** with `security.hide18` on, Rust leaves adult series out of every answer here. With it off, matching may also ask AniList for adult titles.
@@ -201,6 +202,20 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 - **No portraits:** Enten never asks AniList for the picture of a person or a character.
 
 **Differs from the prototype on purpose:** no *Following* tab, *Follow*, hearts or alerts yet (M09, and `favorites_*` for people after M08); no *Founded* or birthplace; the works that are not in the library have their own section, because *In your anime* would not be true of them.
+
+### 6.4 Home and Search
+
+*Built 26 Dec 2026 (`home/tonight.rs`, `home/shelf.rs`, `library/order.rs`, `Home/parts/Tonight.tsx`, `Search/parts/PlanToWatch.tsx`).*
+
+- **Continue (F160):** the picture the episode was left at, else the banner. One click on the card resumes it in the player; its name opens the series. Wide cards, the list and Spotlight have the play button. The other card styles open the series.
+- **Tonight (F161)** is under the Continue row, and goes with it: no Continue section, no Tonight. It offers *30 min* (up to 30), *1–2 h* (45 to 120) and *A long night* (150 to 300 minutes): what you are in the middle of first, then the plan. Units have to be on disk, one after another. Each length gets a series of its own when there are enough. A length nothing fits says so; when none fits, Tonight is not shown. `home.tonight` turns it off.
+- **Minutes:** an episode's own length, else 24. A chapter's pages at three a minute, else 7. A volume 60, and volumes count only when no chapter is on disk.
+- **Plan to Watch / Read (F67)** on Search: *My order*, *Priority*, *Shortest*, *Newest*; a star; drag, Space and the arrows, or the arrow buttons; find releases; remove with Undo; *Start the next one*. It shows 12, or 4 beside results. Home shows the same list, and its order is the one set here. Removing takes the series out of the library; its files stay.
+- **Library first (F168):** the series a search names are listed over the results, and their releases go first. Names are compared as whole words, by the English, romaji and Japanese titles.
+- **Settings:** Settings › Playback has the pictures and Tonight. Settings › Sources & sync has the plan, library first and past searches (`search.*`).
+- **Home is asked again** when the library changes. Missing files do not count as on disk.
+- **qBittorrent import** with *Add them to the library*: each torrent's series is looked up after the import, one name every two seconds. When it is sure and the download is whole, its files join the library where they are (`origin` `import`); nothing is moved. When it is not sure, the torrent stays in Downloads only.
+- **Not here yet:** a manga in Tonight opens its series (the reader is M10). `favorites_list` and `favorites_reorder` work, but no page sets the order of favorites yet.
 
 ## 7. Not in M08
 

@@ -19,7 +19,7 @@ How the whole page looks (asked by the user on 26 Dec 2026; `utils/design.ts`, `
 | `type` | MVP? | Provider | Default layout | Default limit | Notes |
 |---|---|---|---|---|---|
 | `hero` | yes | Library / featured ids | `hero` | 4 | At most one per mode (`once`). Full-bleed Spotlight. |
-| `continue` | yes | Local library (in-progress) | `carousel` | 3 | Continue watching / reading. |
+| `continue` | yes | Local library (in-progress) | `carousel` | 3 | Continue watching / reading. An episode on this computer shows the picture it was left at and resumes with one click (F160). *Tonight* (F161) is under its row: [`library.md`](library.md) §6.4. |
 | `followed_new` | yes | Local following + release dates | `grid` | 6 | New episodes / chapters of followed series. |
 | `source_latest` | yes | One installed source, latest query | `grid` | 6 | Requires `config.sourceId`. Safety badges on items. One release in several qualities is one item (`versions`). |
 | `recently_downloaded` | yes | Local torrents / library (recent completed) | `grid` | 6 | |
@@ -27,7 +27,7 @@ How the whole page looks (asked by the user on 26 Dec 2026; `utils/design.ts`, `
 | `tracker_trending` | **Polished** | Connected tracker | `grid` | 6 | Needs Sync (M11+). `config.provider`. |
 | `tracker_seasonal` | **Polished** | Connected tracker | `grid` | 6 | |
 | `tracker_list` | **Polished** | Connected tracker list | `grid` | 6 | `config.listKind`: `planning` or `current`. |
-| `plan_list` | yes (v1.1, F67/F68) | Local plan order (`plan_order`) | `grid` | 6 | Your Plan to Watch / Read in your own order. Same list as the Search column. |
+| `plan_list` | yes (v1.1, F67/F68) | Local plan order (`plan_order`) | `grid` | 6 | Your Plan to Watch / Read in your own order. Same list as the Search column, where the order is set. |
 | `recently_added` | yes (F68) | Local library, newest added first | `grid` | 6 | |
 | `almost_done` | yes (F68) | Local library | `list` | 5 | In progress with ≤ max(4, 25 %) units left, fewest left first. |
 | `by_genre` | yes (F68) | Local library | `grid` | 6 | `config.genre` (genre or user tag). |

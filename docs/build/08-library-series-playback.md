@@ -28,7 +28,7 @@ Finished, safe downloads are filed into the library, show up in Library and Seri
 5. **Series page.** Both layouts, release options, *Get missing*, comparison, mark up to here, Previously. *(Built 26 Dec 2026: `library.md` §6.2.)*
 6. **Player.** VLC, then mpv, then MPC-HC / BE; IINA, PotPlayer and custom. Progress and history. *(Built 26 Dec 2026: `library.md` §5. Only VLC was tested for real.)*
 7. **People.** Credits, index and profile. *(Built 26 Dec 2026: `library.md` §6.3.)*
-8. **What was waiting.** Home, Search, Plan, sidebar, qBittorrent matching, Tonight, then Continue frames.
+8. **What was waiting.** Home, Search, Plan, sidebar, qBittorrent matching, Tonight, then Continue frames. *(Built 26 Dec 2026: `library.md` §6.4.)*
 
 ## Acceptance criteria
 

@@ -21,6 +21,7 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 - **Built 26 Dec 2026:** task 5 (the Series page), with `series_open`, `series_get`, `progress_set` and `units_mark_upto`. `SeriesDetail` gained `mode`, `author`, `anilist` and `counted`. `library.md` §6.2 has how the page works, where it differs from the prototype and what it leaves out.
 - **Built 26 Dec 2026:** task 6 (the player), with `player_detect`, `player_open` and `series_set_player`. `enten:player` gained `unitIds`, `seriesId`, `title`, `unit`, `player`, `watched` and the state `paused`; `player_open` answers `launched: false` when the file is open already. MPC gets its web port at launch, so the user turns nothing on. `library.md` §5 has how each player is followed and what was tested.
 - **Built 26 Dec 2026:** task 7 (People), with `series_credits`, `people_list` and `people_get`. `Person` gained `seriesTitle` and `PersonDetail` gained `anilist`. `library.md` §6.3 has who is kept, when AniList is asked and what waits for M09.
+- **Built 26 Dec 2026:** task 8 (what was waiting), with `plan_reorder`, `plan_star`, `favorites_list`, `favorites_reorder` and `home_tonight`; `qb_import` matches the library. The units of `TonightPick` gained `kind`, because a volume is not a chapter. `library.md` §6.4 has how Home and Search use the library.
 - **Dropped:** `release_compare`, and the `tab` / `filters` args of `library_list`: the page already has the data.
 
 ---

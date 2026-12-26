@@ -18,7 +18,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 
 ### What is registered today
 
-`src-tauri/src/lib.rs` is the list of what exists; [`../STATUS.md`](../STATUS.md) keeps the count (140 on 26 Dec 2026). Every registered command is described below. These parts are **specified, not built**: *Library, series, progress* (except `library_scan`, `library_unsorted`, `library_match`, `library_list`, `library_set`, `library_remove`, `favorite_set`, `share_create`, `series_open`, `series_get`, `progress_set`, `units_mark_upto`, `player_detect`, `player_open`, `series_set_player`, `series_credits`, `people_list` and `people_get`), *Rules*, *Sync*, *Reader*, the built-in *Player* (M18), *Stats road and Recap*, *Library, Following and people*, and the v1.16 (RC-19) commands.
+`src-tauri/src/lib.rs` is the list of what exists; [`../STATUS.md`](../STATUS.md) keeps the count (145 on 26 Dec 2026). Every registered command is described below. These parts are **specified, not built**: *Library, series, progress* (except `library_scan`, `library_unsorted`, `library_match`, `library_list`, `library_set`, `library_remove`, `favorite_set`, `share_create`, `series_open`, `series_get`, `progress_set`, `units_mark_upto`, `player_detect`, `player_open`, `series_set_player`, `series_credits`, `people_list`, `people_get`, `plan_reorder`, `plan_star`, `favorites_list`, `favorites_reorder` and `home_tonight`), *Rules*, *Sync*, *Reader*, the built-in *Player* (M18), *Stats road and Recap*, *Library, Following and people*, and the v1.16 (RC-19) commands.
 
 ## Commands
 
@@ -314,8 +314,8 @@ Changed by M08:
 | `torrent_inspect` | its result gains `private: boolean`, for the ratio warning |
 | `torrent_resume`, `direct_resume` | on a row that stopped with `filing: …`: files it again, without downloading |
 | `torrent_set_options` | `TransferOptions` gains `share: boolean \| null` (null follows `downloads.shareWhenDone`) |
-| `qb_import` | `matchLibrary` works; `keepSeeding` writes `share` |
-| `home_block_data` | `HomeBlockItem` gains `unitId?`, `fileId?` and `frame?` (F160) |
+| `qb_import` | `matchLibrary` works: the command answers first, then the series are looked up one by one and `enten:library-changed` says when one is in; `keepSeeding` writes `share` |
+| `home_block_data` | `HomeBlockItem` gains `unitId?`, `fileId?` and `frame?` (F160). `frame` is a `data:` URL, left out over 2 MB or with `home.continueFrames` off. Adult series are left out of every section while *Hide 18+* is on |
 
 ```ts
 type ListStatus = "current" | "planning" | "completed" | "paused" | "dropped" | "repeating";
@@ -391,7 +391,7 @@ type PersonDetail = {
   upcoming: SeriesCard[];             // soonest first
   workedWith: Person[];               // a character's voices; a voice actor's characters, then at most six colleagues
 };
-type TonightPick = { length: "half_hour" | "evening" | "long_night"; seriesId: number; title: string; cover: string | null; units: { unitId: number; fileId: number; number: number }[]; minutes: number };
+type TonightPick = { length: "half_hour" | "evening" | "long_night"; seriesId: number; title: string; cover: string | null; units: { unitId: number; fileId: number; kind: "episode" | "chapter" | "volume"; number: number }[]; minutes: number };
 ```
 
 Error codes: `not_found`, `folder_offline` (the library folder cannot be reached), `trash_failed`, `filing_failed`, `file_missing`, `file_unsafe` (it failed the Safety Check), `player_not_set`, `player_not_found` (the saved path is gone), `player_failed`, `anilist_error`.
@@ -639,6 +639,9 @@ interface HomeBlockItem {
   seriesId?: number;
   progress?: number;       // 0 to 1
   unit?: { kind: "episode" | "chapter" | "volume" | "special"; number: number };
+  unitId?: number;
+  fileId?: number;         // Continue: its file, while it is on this computer
+  frame?: string;          // Continue: the picture it was left at, a `data:` URL
   note?: HomeNote;         // why it is here, as numbers; the UI words it
   torrentId?: number;      // a finished download
   sizeBytes?: number;
