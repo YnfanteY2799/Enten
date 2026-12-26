@@ -317,15 +317,46 @@ pub async fn for_request(
     Ok((manifest, super::secrets::reveal(settings).await?))
 }
 
-pub async fn set_enabled(db: &Db, id: &str, enabled: bool) -> Result<Source, IpcError> {
+/// Switches a source on or off. `until_it_answers` rests it only until the schedule finds it answering again; every other
+/// switch takes that wish back.
+///
+/// It lives in `settings_json` beside the source's other choices, so it goes with the source and needs no column.
+pub async fn set_enabled(
+    db: &Db,
+    id: &str,
+    enabled: bool,
+    until_it_answers: bool,
+) -> Result<Source, IpcError> {
     let query = sqlx::query(
-        "UPDATE sources SET enabled = ?1, updated_at = ?2 WHERE id = ?3 AND deleted_at IS NULL",
+        "UPDATE sources SET enabled = ?1, updated_at = ?2, settings_json = CASE WHEN ?4 \
+           THEN json_set(settings_json, '$.waitsToAnswer', json('true')) \
+           ELSE json_remove(settings_json, '$.waitsToAnswer') END \
+         WHERE id = ?3 AND deleted_at IS NULL",
     )
     .bind(enabled)
     .bind(now_secs())
-    .bind(id);
+    .bind(id)
+    .bind(until_it_answers && !enabled);
     db.execute(Priority::User, query).await?;
     get_source(db, id).await
+}
+
+/// Switches a source that rests until it answers back on. `false` when it no longer waits: the user may have changed their
+/// mind while the check ran.
+pub async fn wake(db: &Db, id: &str) -> Result<bool, IpcError> {
+    let query = sqlx::query(
+        "UPDATE sources SET enabled = 1, updated_at = ?1, \
+           settings_json = json_remove(settings_json, '$.waitsToAnswer') \
+         WHERE id = ?2 AND deleted_at IS NULL AND enabled = 0 \
+           AND json_extract(settings_json, '$.waitsToAnswer') = 1",
+    )
+    .bind(now_secs())
+    .bind(id);
+    Ok(db
+        .execute(Priority::Background, query)
+        .await?
+        .rows_affected()
+        == 1)
 }
 
 /// A feed added in Enten as Torznab: it can always be given a key, whether or not one came with it.
@@ -921,6 +952,7 @@ async fn row_to_source(
         enabled: flag(r, "enabled")?,
         priority: r.try_get("priority")?,
         health,
+        waits_to_answer: settings.get("waitsToAnswer") == Some(&serde_json::Value::Bool(true)),
         keys: source_keys(&manifest, &settings),
         settings,
         unsigned: flag(r, "unsigned_flag").unwrap_or(false),

@@ -834,9 +834,12 @@ pub async fn sources_set_enabled(
     lock: State<'_, LockService>,
     id: String,
     enabled: bool,
+    until_it_answers: Option<bool>,
 ) -> Result<Source, IpcError> {
     lock.require_unlocked()?;
-    engine.set_enabled(&db, &id, enabled).await
+    engine
+        .set_enabled(&db, &id, enabled, until_it_answers.unwrap_or(false))
+        .await
 }
 
 /// F86: gives a source its key, or takes it away (an empty `value`). It goes to the OS keychain.

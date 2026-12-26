@@ -28,8 +28,9 @@ export type SourceActions = {
 	move: (id: string, direction: -1 | 1) => Promise<void>;
 	/** *Ask first* on the sheet: to the top of Search's order. */
 	moveToFront: (id: string) => Promise<void>;
-	setEnabled: (id: string, enabled: boolean) => Promise<void>;
-	setManyEnabled: (ids: ReadonlyArray<string>, enabled: boolean) => Promise<void>;
+	/** `untilItAnswers` rests it only until the schedule finds it answering again. */
+	setEnabled: (id: string, enabled: boolean, untilItAnswers?: boolean) => Promise<void>;
+	setManyEnabled: (ids: ReadonlyArray<string>, enabled: boolean, untilItAnswers?: boolean) => Promise<void>;
 	/** Mark a source busy while `work` runs. */
 	runWithBusy: (id: string, work: () => Promise<void>) => Promise<void>;
 };
@@ -62,9 +63,9 @@ export default function useSourceActions({ mode, sources, onRemoved, onMoveTitle
 		}
 	}
 
-	function setEnabled(id: string, enabled: boolean): Promise<void> {
+	function setEnabled(id: string, enabled: boolean, untilItAnswers = false): Promise<void> {
 		return runWithBusy(id, async () => {
-			if (isTauriRuntime()) await sourcesSetEnabled(id, enabled);
+			if (isTauriRuntime()) await sourcesSetEnabled(id, enabled, untilItAnswers);
 			else {
 				queryClient.setQueryData(sourcesListOptions(mode).queryKey, (prev = []) => prev.map((source) => (source.id === id ? { ...source, enabled } : source)));
 			}
@@ -72,9 +73,9 @@ export default function useSourceActions({ mode, sources, onRemoved, onMoveTitle
 		});
 	}
 
-	async function setManyEnabled(ids: ReadonlyArray<string>, enabled: boolean): Promise<void> {
+	async function setManyEnabled(ids: ReadonlyArray<string>, enabled: boolean, untilItAnswers = false): Promise<void> {
 		// Settled, not all: one failure must not hold back the refresh for the rest.
-		await Promise.allSettled(ids.map((id) => sourcesSetEnabled(id, enabled)));
+		await Promise.allSettled(ids.map((id) => sourcesSetEnabled(id, enabled, untilItAnswers)));
 		refreshSources();
 	}
 

@@ -238,7 +238,7 @@ pub async fn import_apply(
             }
         };
         let _ = persist::set_prefs(db, &id, prefs_from_exported(source)).await;
-        let _ = persist::set_enabled(db, &id, source.enabled).await;
+        let _ = persist::set_enabled(db, &id, source.enabled, false).await;
         kept.push(id);
     }
 

@@ -28,6 +28,7 @@ export type RowReading = {
 
 function statusOf(source: Source, tone: SourceTone, t: Translate): string {
 	if (tone !== "off" && lacksKey(source)) return t("sources.row.status.needsKey");
+	if (tone === "off" && source.waitsToAnswer) return t("sources.row.status.waits");
 	switch (tone) {
 		case "ok":
 			return t("sources.row.status.ok");

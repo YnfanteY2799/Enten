@@ -1,5 +1,6 @@
 import { checkedWhen, failWords, latencyText, sentenceStart, sourceTone } from "../utils/index.ts";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import HealthDot from "./HealthDot.tsx";
 
@@ -95,8 +96,8 @@ type HeroAttentionProps = {
 	onCheckSource: (id: string) => void;
 	/** Checks several at once, as one run with progress. */
 	onCheckSources: (ids: ReadonlyArray<string>) => void;
-	/** Switches them off (with an Undo), so Search stops waiting for them. */
-	onRestSources: (ids: ReadonlyArray<string>) => void;
+	/** Switches them off (with an Undo), so Search stops waiting for them. `untilItAnswers`: until the schedule finds them answering again. */
+	onRestSources: (ids: ReadonlyArray<string>, untilItAnswers?: boolean) => void;
 };
 
 /** Small actions on a row, the hero's quiet pill at a smaller size. */
@@ -105,7 +106,8 @@ const ROW_ACTION =
 
 /**
  * Under the hero's sentence: which sources it is talking about, what their checks say in plain words, and the two things to do about it.
- * Check again asks the source once more; Rest it switches it off, so Search stops waiting for it. With two or more, the foot does the same
+ * Check again asks the source once more; Rest it switches it off, so Search stops waiting for it, and one that stopped answering comes back by
+ * itself when it answers again (while the schedule checks sources at all). With two or more, the foot does the same
  * for all of them at once.
  *
  * Why a solid surface: the text is small and sits over the sky, so it needs the card's colour right behind it to keep 4.5:1.
@@ -119,6 +121,7 @@ export default function HeroAttention({ attention, busyIds, onOpenSource, onChec
 	// Hooks
 	const t = useT();
 	const { locale } = useIntl();
+	const comesBack = useSettingsSlice("sources").value.checkEvery !== "never";
 
 	// Functions
 	function sentence(item: TroubleItem): string {
@@ -138,6 +141,7 @@ export default function HeroAttention({ attention, busyIds, onOpenSource, onChec
 			<ul className="divide-y divide-border/60">
 				{attention.items.map((item) => {
 					const busy = busyIds.includes(item.source.id);
+					const untilItAnswers = comesBack && item.tone === "failing";
 					return (
 						<li key={item.source.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
 							<div className="min-w-0 flex-1 basis-56">
@@ -170,10 +174,10 @@ export default function HeroAttention({ attention, busyIds, onOpenSource, onChec
 									type="button"
 									disabled={busy}
 									className={ROW_ACTION}
-									title={t("sources.attention.restHint")}
-									onClick={(): void => onRestSources([item.source.id])}
+									title={t(untilItAnswers ? "sources.attention.restUntilHint" : "sources.attention.restHint")}
+									onClick={(): void => onRestSources([item.source.id], untilItAnswers)}
 								>
-									{t("sources.attention.rest")}
+									{t(untilItAnswers ? "sources.attention.restUntil" : "sources.attention.rest")}
 								</button>
 							</div>
 						</li>
@@ -188,7 +192,7 @@ export default function HeroAttention({ attention, busyIds, onOpenSource, onChec
 							{t("sources.attention.checkThese", { count: attention.ids.length })}
 						</button>
 						{attention.failingIds.length > 1 && (
-							<button type="button" disabled={busyIds.length > 0} className={ROW_ACTION} onClick={(): void => onRestSources(attention.failingIds)}>
+							<button type="button" disabled={busyIds.length > 0} className={ROW_ACTION} onClick={(): void => onRestSources(attention.failingIds, comesBack)}>
 								{t("sources.attention.restThese", { count: attention.failingIds.length })}
 							</button>
 						)}

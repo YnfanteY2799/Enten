@@ -34,7 +34,7 @@ type SourcesHeroProps = {
 	/** Checks several at once, as one run with progress. */
 	onCheckSources: (ids: ReadonlyArray<string>) => void;
 	/** Switches sources off (with an Undo), so Search stops waiting for them. */
-	onRestSources: (ids: ReadonlyArray<string>) => void;
+	onRestSources: (ids: ReadonlyArray<string>, untilItAnswers?: boolean) => void;
 	/** Opens the list below on the sources that need a look. */
 	onShowTrouble: () => void;
 };

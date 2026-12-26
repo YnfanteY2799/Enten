@@ -78,6 +78,9 @@ export type StoppedSource = { id: string; name: string; mode: "anime" | "manga" 
 /** `enten:sources-stopped`: sources a scheduled check found had just stopped answering (F83); each is sent once per outage. */
 export type SourcesStopped = { stopped: Array<StoppedSource> };
 
+/** `enten:sources-back`: resting sources the schedule found answering again and switched back on. */
+export type SourcesBack = { back: Array<{ id: string; name: string; mode: "anime" | "manga" | "both" }> };
+
 /** One source an update replaced, from which version to which. */
 export type UpdatedSource = { id: string; name: string; mode: "anime" | "manga" | "both"; from: string | null; to: string };
 
@@ -230,6 +233,8 @@ export type Source = {
 	searchesCompared: number;
 	/** Of those, the ones where it had a release no other source had. */
 	searchesAdded: number;
+	/** Resting until it answers again: the schedule goes on checking it and then switches it back on. */
+	waitsToAnswer: boolean;
 	/** The keys it can be given. Never their values. */
 	keys: Array<SourceKey>;
 	name: string;
@@ -483,8 +488,9 @@ export function sourcesRemove(id: string): Promise<{ ok: true }> {
 	return invoke<{ ok: true }>("sources_remove", { id });
 }
 
-export function sourcesSetEnabled(id: string, enabled: boolean): Promise<Source> {
-	return invoke<Source>("sources_set_enabled", { id, enabled });
+/** `untilItAnswers` rests it only until the schedule finds it answering again. */
+export function sourcesSetEnabled(id: string, enabled: boolean, untilItAnswers = false): Promise<Source> {
+	return invoke<Source>("sources_set_enabled", { id, enabled, untilItAnswers });
 }
 
 /** Gives a source its key (`SourceKey.key`), or takes it away with an empty `value`. */

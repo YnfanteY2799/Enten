@@ -22,7 +22,7 @@ type HeroLeadProps = {
 	onOpenSource: (id: string) => void;
 	onCheckSource: (id: string) => void;
 	onCheckSources: (ids: ReadonlyArray<string>) => void;
-	onRestSources: (ids: ReadonlyArray<string>) => void;
+	onRestSources: (ids: ReadonlyArray<string>, untilItAnswers?: boolean) => void;
 };
 
 /**

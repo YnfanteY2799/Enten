@@ -26,7 +26,8 @@ type SourceSheetProps = {
 	health: SourceHealthSnapshot | null;
 	onPrefsSaved?: () => void;
 	onOpenChange: (open: boolean) => void;
-	onEnabledChange: (enabled: boolean) => void;
+	/** `untilItAnswers` rests it only until the schedule finds it answering again. */
+	onEnabledChange: (enabled: boolean, untilItAnswers?: boolean) => void;
 	/** A key was stored or taken away: the source has to be read again. */
 	onKeyChanged?: () => void;
 	/** F87: opens Move titles from this source. */
@@ -85,6 +86,7 @@ export default function SourceSheet(props: SourceSheetProps): ReactNode {
 	const { locale } = useIntl();
 	const { mode } = useLayout();
 	const { value: privacy } = useSettingsSlice("security");
+	const scheduled = useSettingsSlice("sources").value.checkEvery !== "never";
 	const sourceId = source?.id ?? "";
 	const queryClient = useQueryClient();
 	const { data: remotePrefs } = useQuery({ ...sourcesPrefsOptions(sourceId), enabled: isTauriRuntime() && sourceId.length > 0 });
@@ -93,6 +95,8 @@ export default function SourceSheet(props: SourceSheetProps): ReactNode {
 	const open = source !== null;
 	const locked = busy || prefsBusy;
 	const prefs = isTauriRuntime() ? (remotePrefs ?? DEFAULT_PREFS) : demoPrefs;
+	/** Offered while it is resting and did not answer last: one that answers would be back at the next check. */
+	const mayComeBack = source !== null && !source.enabled && (source.waitsToAnswer || source.health === "failing" || health?.lastOk === false);
 	/** The source's own language (its manifest), not the *Language* preference below. */
 	const langChip = source?.lang ? (languageName(source.lang, locale) ?? t("sources.lang.multi")) : null;
 
@@ -202,8 +206,27 @@ export default function SourceSheet(props: SourceSheetProps): ReactNode {
 									<div className="text-[14px] font-medium">{t("sources.sheet.use")}</div>
 									<p className="text-[12.5px] text-muted-foreground">{t("sources.sheet.useHint")}</p>
 								</div>
-								<Switch checked={source.enabled} disabled={locked} ariaLabel={t("sources.sheet.use")} onCheckedChange={onEnabledChange} />
+								<Switch
+									checked={source.enabled}
+									disabled={locked}
+									ariaLabel={t("sources.sheet.use")}
+									onCheckedChange={(enabled): void => onEnabledChange(enabled)}
+								/>
 							</section>
+							{mayComeBack && (
+								<section className="-mt-2 flex items-center justify-between gap-3" data-test="sheet-comes-back">
+									<div>
+										<div className="text-[14px] font-medium">{t("sources.sheet.comesBack")}</div>
+										<p className="text-[12.5px] text-muted-foreground">{t(scheduled ? "sources.sheet.comesBackHint" : "sources.sheet.comesBackNever")}</p>
+									</div>
+									<Switch
+										checked={source.waitsToAnswer}
+										disabled={locked || (!scheduled && !source.waitsToAnswer)}
+										ariaLabel={t("sources.sheet.comesBack")}
+										onCheckedChange={(waits): void => onEnabledChange(false, waits)}
+									/>
+								</section>
+							)}
 
 							<SourceSheetPrefs prefs={prefs} mode={mode} hide18={privacy.hide18} disabled={locked} onChange={(next): void => void savePrefs(next)} />
 							<FormError>{prefsError}</FormError>

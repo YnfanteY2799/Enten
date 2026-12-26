@@ -184,6 +184,9 @@ pub struct Source {
     /// Of those, the ones where it had a release no other source had (`source_prefs.added_count`).
     #[serde(default)]
     pub searches_added: u32,
+    /// Resting until it answers again: the schedule goes on checking it and then switches it back on.
+    #[serde(default)]
+    pub waits_to_answer: bool,
     /// The keys it can be given. Never their values.
     #[serde(default)]
     pub keys: Vec<SourceKey>,
@@ -403,6 +406,21 @@ impl Default for SourcePrefs {
             category_choices: Vec::new(),
         }
     }
+}
+
+/// `enten:sources-back`: resting sources the schedule found answering again and switched back on.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourcesBack {
+    pub back: Vec<BackSource>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackSource {
+    pub id: String,
+    pub name: String,
+    pub mode: SourceMode,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -165,18 +165,22 @@ export default function SourcesPage(): ReactNode {
 		void actions.runWithBusy(id, () => checks.checkOne(id));
 	}
 
-	function setEnabled(id: string, enabled: boolean): void {
-		void actions.setEnabled(id, enabled);
+	function setEnabled(id: string, enabled: boolean, untilItAnswers?: boolean): void {
+		void actions.setEnabled(id, enabled, untilItAnswers);
 	}
 
-	/** Rests them now and offers to switch them back on. */
-	function restSources(ids: ReadonlyArray<string>): void {
+	/** Rests them now, for good or until they answer again, and offers to switch them back on. */
+	function restSources(ids: ReadonlyArray<string>, untilItAnswers = false): void {
 		if (ids.length === 0) return;
 		const name = sources.find((source) => source.id === ids[0])?.name ?? "";
-		void actions.setManyEnabled(ids, false);
+		void actions.setManyEnabled(ids, false, untilItAnswers);
 		showToast({
 			key: `rest-${ids.join(",")}`,
-			text: ids.length === 1 ? t("sources.attention.rested", { name }) : t("sources.attention.restedMany", { count: ids.length }),
+			text: untilItAnswers
+				? t("sources.attention.restedUntil", { count: ids.length, name })
+				: ids.length === 1
+					? t("sources.attention.rested", { name })
+					: t("sources.attention.restedMany", { count: ids.length }),
 			undo: () => void actions.setManyEnabled(ids, true),
 		});
 	}
@@ -308,8 +312,8 @@ export default function SourcesPage(): ReactNode {
 				onRemove={(): void => {
 					if (sheetSource) actions.remove(sheetSource.id);
 				}}
-				onEnabledChange={(enabled: boolean): void => {
-					if (sheetSource) setEnabled(sheetSource.id, enabled);
+				onEnabledChange={(enabled, untilItAnswers): void => {
+					if (sheetSource) setEnabled(sheetSource.id, enabled, untilItAnswers);
 				}}
 				onPrefsSaved={refreshSources}
 				onKeyChanged={refreshSources}

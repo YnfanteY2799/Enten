@@ -479,35 +479,59 @@ impl SourceEngine {
                 last = Instant::now();
                 let timeout = settings.sources.timeout;
                 // Out of sight, so a source that stops answering says so in a toast, once.
-                let stopped = engine.scheduled_checks(&app, &db, timeout).await;
+                let (stopped, back) = engine.scheduled_checks(Some(&app), &db, timeout).await;
                 if !stopped.is_empty() {
                     let _ = app.emit("enten:sources-stopped", types::SourcesStopped { stopped });
+                }
+                if !back.is_empty() {
+                    let _ = app.emit("enten:sources-back", types::SourcesBack { back });
                 }
             }
         });
     }
 
-    /// One scheduled round of checks, and the sources it found had just stopped answering.
+    /// One scheduled round of checks: the sources it found had just stopped answering, and the resting ones that answer
+    /// again and are back on.
     async fn scheduled_checks(
         &self,
-        app: &AppHandle,
+        app: Option<&AppHandle>,
         db: &Db,
         timeout_sec: u32,
-    ) -> Vec<types::StoppedSource> {
+    ) -> (Vec<types::StoppedSource>, Vec<types::BackSource>) {
+        let Ok(sources) = persist::list_sources(db, None).await else {
+            return (Vec::new(), Vec::new());
+        };
+        // A source that rests until it answers is asked too: that is how Enten finds out.
+        let (on, waiting): (Vec<&Source>, Vec<&Source>) = sources
+            .iter()
+            .filter(|source| source.enabled || source.waits_to_answer)
+            .partition(|source| source.enabled);
+        let asked: Vec<String> = on.iter().chain(&waiting).map(|s| s.id.clone()).collect();
+        if asked.is_empty() {
+            return (Vec::new(), Vec::new());
+        }
         let before = health::statuses(db).await.unwrap_or_default();
-        let Ok(rows) = self.check_sources(Some(app), db, &[], timeout_sec).await else {
-            return Vec::new();
+        let Ok(rows) = self.check_sources(app, db, &asked, timeout_sec).await else {
+            return (Vec::new(), Vec::new());
         };
         let after = health::statuses(db).await.unwrap_or_default();
-        let ids = newly_failing(&before, &after, &rows);
-        if ids.is_empty() {
-            return Vec::new();
+
+        let mut back = Vec::new();
+        for source in waiting {
+            let steady = health::answers_again(db, &source.id).await.unwrap_or(false);
+            if steady && persist::wake(db, &source.id).await.unwrap_or(false) {
+                back.push(types::BackSource {
+                    id: source.id.clone(),
+                    name: source.name.clone(),
+                    mode: source.mode,
+                });
+            }
         }
-        let Ok(sources) = persist::list_sources(db, None).await else {
-            return Vec::new();
-        };
-        rows.into_iter()
-            .filter(|row| ids.contains(&row.id))
+
+        let ids = newly_failing(&before, &after, &rows);
+        let stopped = rows
+            .into_iter()
+            .filter(|row| ids.contains(&row.id) && on.iter().any(|source| source.id == row.id))
             .filter_map(|row| {
                 let source = sources.iter().find(|source| source.id == row.id)?;
                 Some(types::StoppedSource {
@@ -518,7 +542,8 @@ impl SourceEngine {
                     reason: row.reason,
                 })
             })
-            .collect()
+            .collect();
+        (stopped, back)
     }
 
     pub async fn watch_local(&self, db: &Db, path: &str, enabled: bool) -> Result<(), IpcError> {
@@ -539,8 +564,15 @@ impl SourceEngine {
         persist::remove_source(db, id).await
     }
 
-    pub async fn set_enabled(&self, db: &Db, id: &str, enabled: bool) -> Result<Source, IpcError> {
-        persist::set_enabled(db, id, enabled).await
+    /// `until_it_answers`: rests it only until the schedule finds it answering again (see [`persist::set_enabled`]).
+    pub async fn set_enabled(
+        &self,
+        db: &Db,
+        id: &str,
+        enabled: bool,
+        until_it_answers: bool,
+    ) -> Result<Source, IpcError> {
+        persist::set_enabled(db, id, enabled, until_it_answers).await
     }
 
     pub async fn set_key(
@@ -2473,7 +2505,10 @@ mod tests {
                 .await
                 .unwrap();
         }
-        engine.set_enabled(&db, "remote.a", false).await.unwrap();
+        engine
+            .set_enabled(&db, "remote.a", false, false)
+            .await
+            .unwrap();
 
         // The index now lists new versions (auto-update off): one as before, one that reaches a
         // new host, one whose manifest no longer matches the index.
@@ -3627,6 +3662,96 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(found.reason.unwrap().kind, fail::FailKind::BadKey);
+    }
+
+    #[tokio::test]
+    async fn a_source_that_rests_until_it_answers_comes_back_by_itself() {
+        let (db, dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        let mut latest = Vec::new();
+        for id in ["test.waits", "test.rests", "test.on"] {
+            let base = format!("https://{id}.example");
+            let path = dir.path().join(format!("{id}.json"));
+            std::fs::write(&path, fixture_manifest(id, &base)).unwrap();
+            engine
+                .import_manifest(&db, path.to_str().unwrap(), None)
+                .await
+                .unwrap();
+            latest.push(format!("{base}/?page=rss"));
+            for _ in 0..2 {
+                health::record_probe(&db, id, false, None, None, Some("HTTP 503"))
+                    .await
+                    .unwrap();
+            }
+        }
+        let answer = |body: &str| {
+            for url in &latest {
+                engine.http().set_fixture(url, body.as_bytes());
+            }
+        };
+        let source = engine
+            .set_enabled(&db, "test.waits", false, true)
+            .await
+            .unwrap();
+        assert!(source.waits_to_answer && !source.enabled);
+        engine
+            .set_enabled(&db, "test.rests", false, false)
+            .await
+            .unwrap();
+
+        // The third miss in a row: only the one that is on has stopped answering.
+        answer("<a></b>");
+        let (stopped, back) = engine.scheduled_checks(None, &db, 5).await;
+        assert_eq!(
+            stopped.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+            ["test.on"]
+        );
+        assert!(back.is_empty());
+
+        answer(NYAA_RSS);
+        for _ in 0..2 {
+            let (_, back) = engine.scheduled_checks(None, &db, 5).await;
+            assert!(back.is_empty(), "two answers could be luck");
+        }
+        let (_, back) = engine.scheduled_checks(None, &db, 5).await;
+        assert_eq!(
+            back.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+            ["test.waits"]
+        );
+        let source = engine.get_source(&db, "test.waits").await.unwrap();
+        assert!(source.enabled && !source.waits_to_answer);
+        // The one the user simply rested was never asked.
+        assert!(!engine.get_source(&db, "test.rests").await.unwrap().enabled);
+        let asked = health::snapshots(&db, ["test.rests".to_string()])
+            .await
+            .unwrap();
+        assert_eq!(asked[0].checks.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_source_the_user_switched_meanwhile_is_left_alone() {
+        let (db, dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        let path = dir.path().join("m.json");
+        std::fs::write(&path, fixture_manifest("test.w", "https://w.example")).unwrap();
+        engine
+            .import_manifest(&db, path.to_str().unwrap(), None)
+            .await
+            .unwrap();
+        engine
+            .set_enabled(&db, "test.w", false, true)
+            .await
+            .unwrap();
+        // Rested for good: the wish to come back is gone.
+        engine
+            .set_enabled(&db, "test.w", false, false)
+            .await
+            .unwrap();
+        assert!(!persist::wake(&db, "test.w").await.unwrap());
+        assert!(!engine.get_source(&db, "test.w").await.unwrap().enabled);
+        // Asking for both at once is asking for it to be on.
+        let source = engine.set_enabled(&db, "test.w", true, true).await.unwrap();
+        assert!(source.enabled && !source.waits_to_answer);
     }
 
     #[tokio::test]

@@ -10,6 +10,7 @@ import ClipboardMagnetOffer from "@/components/session/parts/ClipboardMagnetOffe
 import WhenDoneBanner from "@/components/session/parts/WhenDoneBanner.tsx";
 import DropAnywhere from "@/components/session/parts/DropAnywhere.tsx";
 import SourcesStoppedToast from "@/components/session/parts/SourcesStoppedToast.tsx";
+import SourcesBackToast from "@/components/session/parts/SourcesBackToast.tsx";
 import SourcesUpdatedToast from "@/components/session/parts/SourcesUpdatedToast.tsx";
 import Toasts from "@/components/session/parts/Toasts.tsx";
 import PageTransition from "./parts/PageTransition.tsx";
@@ -39,6 +40,7 @@ const OVERLAYS: ReactNode = (
 		<DropAnywhere />
 		<SourcesUpdatedToast />
 		<SourcesStoppedToast />
+		<SourcesBackToast />
 		<Toasts />
 	</>
 );

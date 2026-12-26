@@ -13,6 +13,8 @@ const RING: i64 = 96;
 /// The newest checks the source is judged on (ok / slow / failing) and its figures are counted from: a
 /// day at the default schedule, so a source that recovers reads well again the same day.
 const RECENT: usize = 24;
+/// Checks in a row that settle it: this many misses is failing, this many answers is back.
+const STEADY: usize = 3;
 /// Spark: faster answers draw taller bars; anything over 2 s sits at the floor.
 const SPARK_LATENCY_CAP_MS: f64 = 2_000.0;
 const SPARK_OK_FLOOR: f64 = 0.12;
@@ -113,6 +115,13 @@ pub async fn status_for(db: &Db, source_id: &str) -> Result<Health, IpcError> {
     Ok(judge(&checks_of(db, source_id, RECENT as i64).await?))
 }
 
+/// Whether a source that had stopped answering can be trusted again: its newest `STEADY` checks all got an answer, as
+/// many in a row as it takes to call one failing.
+pub async fn answers_again(db: &Db, source_id: &str) -> Result<bool, IpcError> {
+    let checks = checks_of(db, source_id, STEADY as i64).await?;
+    Ok(checks.len() == STEADY && checks.iter().all(|check| check.ok))
+}
+
 /// `status_for` every source that was ever checked, by id.
 pub async fn statuses(db: &Db) -> Result<HashMap<String, Health>, IpcError> {
     let checks = checks_by_source(db, RECENT as i64).await?;
@@ -124,7 +133,7 @@ pub async fn statuses(db: &Db) -> Result<HashMap<String, Health>, IpcError> {
 
 /// `checks` are the newest `RECENT`, newest first. A source nobody checked yet counts as well.
 fn judge(checks: &[HealthCheck]) -> Health {
-    if checks.iter().take_while(|check| !check.ok).count() >= 3 {
+    if checks.iter().take_while(|check| !check.ok).count() >= STEADY {
         return Health::Failing;
     }
     let any_timeout = checks.iter().take(3).any(|check| {
