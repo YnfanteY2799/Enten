@@ -7,6 +7,7 @@
 pub mod anilist;
 pub mod detail;
 pub mod matching;
+pub mod people;
 mod units;
 
 pub use self::units::complete_all as complete_units;
@@ -183,6 +184,7 @@ pub(crate) fn title_key(title: &str, mode: Mode) -> Option<(String, u32)> {
 pub struct SeriesMatcher {
     anilist: AniList,
     asked: detail::Asked,
+    people: people::Questions,
 }
 
 impl SeriesMatcher {

@@ -294,7 +294,7 @@ fn episode_titles<'a>(
 }
 
 /// AniList's text without its HTML.
-fn plain(text: &str) -> String {
+pub(super) fn plain(text: &str) -> String {
     static BREAK: LazyLock<Option<Regex>> =
         LazyLock::new(|| Regex::new(r"(?i)\s*<br\s*/?>\s*").ok());
     static TAG: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"(?i)</?[a-z][^<>]*>").ok());

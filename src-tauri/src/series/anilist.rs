@@ -2,6 +2,8 @@
 //!
 //! It takes the sources' HTTP client on every call, so the F100 proxy applies here too.
 
+pub mod people;
+
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 

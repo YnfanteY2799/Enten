@@ -25,6 +25,7 @@ use crate::platform::{self, PlatformInfo};
 use crate::player::{self, Launched, PlayerFound, PlayerKind, Players};
 use crate::safety::{self, ReleaseHints, SafetyEvent, SafetyReport};
 use crate::saved_searches::{self, SavedSearch};
+use crate::series::people::{self, Person, PersonDetail, PersonKind, SeriesCredit};
 use crate::series::{AniSeason, GenreShelf, SeasonSeries, SeriesMatch, SeriesMatcher};
 use crate::settings::{
     BlocklistEntry, BlocklistSourceKind, Mode, QueueOrder, SearchMode, Settings, SettingsStore,
@@ -1661,6 +1662,66 @@ pub async fn series_get(
     lock.require_unlocked()?;
     let hide18 = store.get().await?.hide18();
     library.detail(&app, &db, id, hide18).await
+}
+
+/// Who made a series and who is in it (F149). AniList is asked the first time, and again after 30 days.
+#[tauri::command]
+pub async fn series_credits(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    matcher: State<'_, SeriesMatcher>,
+    store: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    series_id: i64,
+) -> Result<Vec<SeriesCredit>, IpcError> {
+    lock.require_unlocked()?;
+    let hide18 = store.get().await?.hide18();
+    let client = engine.http().client();
+    matcher.credits(&db, &client, series_id, hide18).await
+}
+
+/// Everyone credited in the library of a mode (F149). Series that nobody opened yet are asked about in the background, and
+/// `enten:library-changed` says when there are more people.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn people_list(
+    app: AppHandle,
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    store: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    kind: Option<PersonKind>,
+    q: Option<String>,
+) -> Result<Vec<Person>, IpcError> {
+    lock.require_unlocked()?;
+    let hide18 = store.get().await?.hide18();
+    let (db, client) = (db.inner().clone(), engine.http().client());
+    let found = people::list(&db, mode, kind, q.as_deref(), hide18).await?;
+    tauri::async_runtime::spawn(async move {
+        let matcher = app.state::<SeriesMatcher>();
+        let tell = |series: &[i64]| library::emit_changed(&app, mode, series);
+        if let Err(e) = matcher.fill_library(&db, &client, mode, tell).await {
+            tracing::warn!(error = %e.message, "asking AniList who made the library failed");
+        }
+    });
+    Ok(found)
+}
+
+/// One studio, staff member, author, artist, voice actor or character (F149).
+#[tauri::command]
+pub async fn people_get(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    matcher: State<'_, SeriesMatcher>,
+    store: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    id: i64,
+) -> Result<PersonDetail, IpcError> {
+    lock.require_unlocked()?;
+    let hide18 = store.get().await?.hide18();
+    let client = engine.http().client();
+    matcher.person(&db, &client, id, hide18).await
 }
 
 /// How far along an episode, chapter or volume is.
