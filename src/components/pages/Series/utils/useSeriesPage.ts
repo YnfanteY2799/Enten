@@ -10,6 +10,7 @@ import { sourcesListOptions } from "@/api/Sources/index.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { waitingDone, withDone } from "@/components/pages/Library/utils/shelf.ts";
 import { unitLabel } from "./words.ts";
 import { useReducedMotion } from "motion/react";
 
@@ -21,6 +22,9 @@ export type SeriesPageModel = {
 	/** Its place in the library, or `null`, also while a remove waits for its undo. */
 	item: LibraryItem | null;
 	edits: LibraryEdits;
+	/** *Edit* is open (`?edit=`). */
+	editing: boolean;
+	closeEditor: () => void;
 	binning: LibraryItem | null;
 	closeBin: () => void;
 	bin: (item: LibraryItem) => Promise<void>;
@@ -62,7 +66,7 @@ export type SeriesPageModel = {
 
 const byNumber = (a: Unit, b: Unit): number => a.number - b.number;
 
-/** What the page shows while *Mark up to here* can still be undone. */
+/** What the page shows while *Mark up to here*, or a new count from *Edit*, can still be undone. */
 function asWatched(unit: Unit): Unit {
 	return unit.state === "watched" ? unit : { ...unit, state: "watched" };
 }
@@ -113,13 +117,22 @@ export default function useSeriesPage(detail: SeriesDetail): SeriesPageModel {
 	const { queryKey } = seriesDetailOptions(mode, seriesId);
 	const { units, volumes, specials } = useMemo(() => {
 		const upto = detail.units.find((unit) => hidden.has(`upto-${unit.id}`));
-		const shown = detail.units.map((unit) => (upto && unit.kind === upto.kind && unit.number <= upto.number ? asWatched(unit) : unit)).sort(byNumber);
+		const done = waitingDone(hidden).get(seriesId);
+		const sorted = [...detail.units].sort(byNumber);
+		const first = done === undefined ? null : new Set(sorted.filter((unit) => unit.kind === counted).slice(0, done));
+		const shown = sorted.map((unit) => {
+			if (first && unit.kind === counted) {
+				if (first.has(unit)) return asWatched(unit);
+				return unit.state === "watched" ? { ...unit, state: backTo(unit) } : unit;
+			}
+			return upto && unit.kind === upto.kind && unit.number <= upto.number ? asWatched(unit) : unit;
+		});
 		const of = (kind: UnitKind): Array<Unit> => shown.filter((unit) => unit.kind === kind);
 		return { units: of(counted), volumes: counted === "volume" ? [] : of("volume"), specials: of("special") };
-	}, [detail.units, hidden, counted]);
+	}, [detail.units, hidden, counted, seriesId]);
 
 	// Constants
-	const item = hidden.has(`series-${seriesId}`) ? null : inLibrary;
+	const item = hidden.has(`series-${seriesId}`) || inLibrary === null ? null : withDone(inLibrary, waitingDone(hidden).get(seriesId));
 	const next = units.find((unit) => unit.state !== "watched" && unit.state !== "upcoming") ?? null;
 	const missing = units.filter((unit) => unit.state === "missing");
 	const kind = params.get("kind") ?? counted;
@@ -249,6 +262,8 @@ export default function useSeriesPage(detail: SeriesDetail): SeriesPageModel {
 		detail,
 		item,
 		edits,
+		editing: params.get("edit") !== null,
+		closeEditor: () => patchParams({ edit: null }),
 		binning,
 		closeBin,
 		bin,

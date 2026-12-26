@@ -148,18 +148,21 @@ export type BlurLevel = "small" | "medium" | "high";
 export type ThemeBlurPrefs = { blurEffects: BlurEffects; blurLevel: BlurLevel };
 
 export type LibraryLayout = "grid" | "list" | "compact";
-/** F154: *New*, *RC-18* and *Original*. */
-export type LibraryDesign = "flow" | "rc18" | "original";
 /** F172. */
-export type LibraryCard = "poster" | "spine" | "banner" | "info" | "minimal";
-export type LibrarySort = "recent" | "aired" | "title" | "score";
+export type LibraryCard = "poster" | "spine" | "banner" | "info" | "minimal" | "book";
+export type LibrarySize = "small" | "medium" | "large";
+/** What a card says about its series besides the title (D-79). */
+export type LibraryShow = "next" | "progress" | "count" | "facts" | "genres" | "score" | "native";
+export type LibrarySort = "recent" | "added" | "aired" | "title" | "score" | "size";
 
-/** The Library page (F114, F154, F155, F167, F172). */
+/** The Library page (F114, F155, F167, F172, D-79). */
 export type LibraryPrefs = {
 	view: LibraryLayout;
-	design: LibraryDesign;
 	/** Per mode: manga starts as a shelf of spines. */
 	cardStyle: { anime: LibraryCard; manga: LibraryCard };
+	/** Per mode, for the grid. */
+	cardSize: { anime: LibrarySize; manga: LibrarySize };
+	cardShow: { anime: ReadonlyArray<LibraryShow>; manga: ReadonlyArray<LibraryShow> };
 	/** The hero follows the card under the pointer or the focus. */
 	hoverCard: boolean;
 	sort: LibrarySort;
@@ -217,7 +220,15 @@ export type SliceKey = keyof SliceMap;
 
 /** Mirrors `settings.rs` defaults so the pane renders sensibly before (or without) the backend. */
 const SLICE_DEFAULTS: SliceMap = {
-	library: { view: "grid", design: "flow", cardStyle: { anime: "poster", manga: "spine" }, hoverCard: true, sort: "recent", unwatchedBadge: true },
+	library: {
+		view: "grid",
+		cardStyle: { anime: "poster", manga: "spine" },
+		cardSize: { anime: "medium", manga: "medium" },
+		cardShow: { anime: ["next", "progress"], manga: ["next", "progress"] },
+		hoverCard: true,
+		sort: "recent",
+		unwatchedBadge: true,
+	},
 	home: { design: { anime: "original", manga: "original" }, continueFrames: true, tonight: true },
 	search: { showPlanList: true, recent: true, libraryFirst: true },
 	ui: { undoSeconds: 8 },

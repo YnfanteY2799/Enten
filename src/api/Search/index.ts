@@ -155,8 +155,9 @@ export type SeriesCard = {
 	anilistId: number;
 	/** The local row, once the user has picked this series. */
 	seriesId: number | null;
-	/** English when AniList has one, else romaji. */
+	/** The user's own, else the English one when AniList has it, else romaji. */
 	title: string;
+	titleEnglish: string | null;
 	titleRomaji: string | null;
 	titleNative: string | null;
 	format: string | null;

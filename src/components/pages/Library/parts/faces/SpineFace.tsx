@@ -1,14 +1,14 @@
 import ShelfProgress from "../ShelfProgress.tsx";
 import { countText, unitName } from "../../utils/words.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { spineColors } from "../../utils/shelf.ts";
+import { shelfName, spineColors } from "../../utils/shelf.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 
 import type { FaceProps } from "../ShelfFace.tsx";
 import type { ReactNode } from "react";
 
 /** *Spine*: the back of a book in the colour of its cover, its name written down it as on a Japanese shelf. */
-export default function SpineFace({ item, compact }: FaceProps): ReactNode {
+export default function SpineFace({ item, compact, show }: FaceProps): ReactNode {
 	// Hooks
 	const t = useT();
 
@@ -24,7 +24,7 @@ export default function SpineFace({ item, compact }: FaceProps): ReactNode {
 			className={cn(
 				"relative flex w-full flex-col items-center gap-2 overflow-hidden rounded-[6px] px-1 pt-3 pb-3 text-white",
 				"shadow-[inset_3px_0_0_rgb(255_255_255/0.14),inset_-3px_0_0_rgb(0_0_0/0.2),0_10px_20px_-14px_rgb(0_0_0/0.7)]",
-				compact ? "h-40" : "h-58",
+				compact ? "h-40" : "h-[var(--spine,14.5rem)]",
 			)}
 		>
 			<span
@@ -33,10 +33,10 @@ export default function SpineFace({ item, compact }: FaceProps): ReactNode {
 					compact ? "text-[12px]" : "text-[14px]",
 				)}
 			>
-				{item.titleNative ?? item.title}
+				{shelfName(item)}
 			</span>
-			{!compact && <span className="text-[10.5px] leading-none font-semibold text-white/85 tabular-nums">{count}</span>}
-			<ShelfProgress item={item} className="absolute inset-x-0 bottom-0 h-1 bg-white/25" barClassName="bg-white" />
+			{show.includes("count") && <span className="text-[10.5px] leading-none font-semibold text-white/85 tabular-nums">{count}</span>}
+			{show.includes("progress") && <ShelfProgress item={item} className="absolute inset-x-0 bottom-0 h-1 bg-white/25" barClassName="bg-white" />}
 		</span>
 	);
 }

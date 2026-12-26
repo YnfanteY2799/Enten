@@ -4,11 +4,10 @@ import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { useEffect, useMemo, type ReactNode } from "react";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
-import { parseTab, type ShelfTab } from "./utils/shelf.ts";
+import { parseTab, waitingDone, withDone } from "./utils/shelf.ts";
 import useLibraryEdits from "./utils/useLibraryEdits.ts";
 import useLibraryScan from "./utils/useLibraryScan.ts";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
-import OriginalLibrary from "./designs/OriginalLibrary.tsx";
 import { useHiddenKeys } from "@/stores/undoStore.ts";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
 import PageShell from "@/components/ui/Shell/Page.tsx";
@@ -20,20 +19,18 @@ import { useQuery } from "@tanstack/react-query";
 import LibraryNotices from "./parts/LibraryNotices.tsx";
 import UnsortedDialog from "./parts/UnsortedDialog.tsx";
 import LibraryHeader from "./parts/LibraryHeader.tsx";
-import FlowLibrary from "./designs/FlowLibrary.tsx";
-import Rc18Library from "./designs/Rc18Library.tsx";
-import DesignSwitch from "./parts/DesignSwitch.tsx";
+import SeriesEditor from "./parts/SeriesEditor.tsx";
 import ShelfLoading from "./parts/ShelfLoading.tsx";
 import ShelfEmpty from "./parts/ShelfEmpty.tsx";
 import BinDialog from "./parts/BinDialog.tsx";
-
-import type { ShelfLook } from "./parts/ShelfFace.tsx";
+import Shelf from "./parts/Shelf.tsx";
 
 /**
- * Library: every series of one mode, in one of three designs (F154). Quick edit, *Scan now* and *Unsorted* are the same in all of them.
+ * Library: every series of one mode (D-79).
  *
- * Trap: the tab (`?tab=`), the tag (`?tag=`), the card styles (`?gallery=1`) and *Unsorted* (`?unsorted=1`) live in the address, so the
- * sidebar and other screens can link to them. Layout, sort, design and card style are settings.
+ * Trap: the tab (`?tab=`), the filter (`?q= ?show= ?format= ?tag=`), *Edit cards* (`?cards=1`), the series that is edited (`?edit=<id>`) and
+ * *Unsorted* (`?unsorted=1`) live in the address, so the sidebar and other screens can link to them. Layout, sort and how the cards look are
+ * settings.
  *
  * @example
  * ```tsx
@@ -54,22 +51,13 @@ export default function LibraryPage(): ReactNode {
 	useAmbientFocus(null, "calm");
 
 	// Memoized Constants
-	const items = useMemo(() => (data ?? []).filter((item) => !hidden.has(`series-${item.seriesId}`)), [data, hidden]);
+	const items = useMemo(() => {
+		const waiting = waitingDone(hidden);
+		return (data ?? []).filter((item) => !hidden.has(`series-${item.seriesId}`)).map((item) => withDone(item, waiting.get(item.seriesId)));
+	}, [data, hidden]);
 
 	// Constants
-	const { design } = prefs;
-	const look: ShelfLook = design === "flow" ? prefs.cardStyle[mode] : design === "rc18" ? "rc18" : "book";
-	const shelf = {
-		mode,
-		items,
-		prefs,
-		edits,
-		onPrefs: patch,
-		tag: params.get("tag"),
-		tab: parseTab(params.get("tab")),
-		onTag: (tag: string | null): void => patchParams({ tag }),
-		onTab: (tab: ShelfTab): void => patchParams({ tab: tab === "all" ? null : tab }),
-	};
+	const editing = items.find((item) => String(item.seriesId) === params.get("edit")) ?? null;
 
 	// Effects
 	// The hero must not open on a series of the other mode, or on what was pointed at an hour ago.
@@ -86,22 +74,32 @@ export default function LibraryPage(): ReactNode {
 					</Button>
 				</div>
 			);
-		if (isPending) return <ShelfLoading look={look} hero={design !== "rc18"} />;
+		if (isPending) return <ShelfLoading look={prefs.cardStyle[mode]} size={prefs.cardSize[mode]} />;
 		if (items.length === 0) return <ShelfEmpty bare mode={mode} tab="all" />;
-		if (design === "rc18") return <Rc18Library {...shelf} />;
-		if (design === "original") return <OriginalLibrary {...shelf} />;
-		return <FlowLibrary {...shelf} gallery={params.get("gallery") === "1"} onGallery={(open): void => patchParams({ gallery: open ? "1" : null })} />;
+		return (
+			<Shelf
+				mode={mode}
+				items={items}
+				edits={edits}
+				prefs={prefs}
+				onPrefs={patch}
+				tab={parseTab(params.get("tab"))}
+				editing={params.get("cards") === "1"}
+				onTab={(tab): void => patchParams({ tab: tab === "all" ? null : tab })}
+				onEditing={(open): void => patchParams({ cards: open ? "1" : null })}
+			/>
+		);
 	}
 
 	return (
 		<PageShell>
 			<PageShell.Item>
-				<DesignSwitch value={design} onChange={(next): void => patch({ design: next })} />
-				<LibraryHeader mode={mode} design={design} items={data ? items : null} scanning={scanning} onScan={scan} />
+				<LibraryHeader mode={mode} items={data ? items : null} scanning={scanning} onScan={scan} />
 				<LibraryNotices mode={mode} offline={offline} onSort={(): void => patchParams({ unsorted: "1" })} />
 			</PageShell.Item>
-			<PageShell.Item key={`${mode}-${design}`}>{renderShelf()}</PageShell.Item>
+			<PageShell.Item key={mode}>{renderShelf()}</PageShell.Item>
 			<UnsortedDialog mode={mode} open={params.get("unsorted") === "1"} onOpenChange={(open): void => patchParams({ unsorted: open ? "1" : null })} />
+			<SeriesEditor item={editing} edits={edits} onClose={(): void => patchParams({ edit: null })} />
 			<BinDialog item={binning} onClose={closeBin} onBin={(item): void => void bin(item)} />
 		</PageShell>
 	);

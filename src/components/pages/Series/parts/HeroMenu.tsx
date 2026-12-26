@@ -1,4 +1,12 @@
-import { ArrowsLeftRightIcon, ArrowSquareOutIcon, CheckIcon, DotsThreeCircleIcon, FolderOpenIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
+import {
+	ArrowsLeftRightIcon,
+	ArrowSquareOutIcon,
+	CheckIcon,
+	DotsThreeCircleIcon,
+	FolderOpenIcon,
+	MagnifyingGlassIcon,
+	PencilSimpleIcon,
+} from "@phosphor-icons/react";
 import { MENU_ITEM, MENU_POPUP, MenuItem, MenuRule } from "@/components/pages/Downloads/parts/RowMenuKit.tsx";
 import revealFiles from "@/components/pages/Downloads/utils/revealFiles.ts";
 import { playerDetectOptions, seriesSetPlayer, type PlayerKind } from "@/api/Player/index.ts";
@@ -21,7 +29,7 @@ import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
 import type { ReactNode } from "react";
 
 /**
- * *More*: its folder, a search of your own, its AniList page, the player this series opens in (F124), and *These files are another series*.
+ * *More*: *Edit*, its folder, a search of your own, its AniList page, the player this series opens in (F124), and *These files are another series*.
  *
  * @example
  * ```tsx
@@ -61,6 +69,11 @@ export default function HeroMenu({ page, onWrongSeries }: { page: SeriesPageMode
 			<Menu.Portal>
 				<Menu.Positioner align="start" sideOffset={6} className="z-50 outline-none">
 					<Menu.Popup className={MENU_POPUP}>
+						{page.item && (
+							<MenuItem icon={PencilSimpleIcon} onClick={(): void => page.edits.open(page.item?.seriesId ?? 0)}>
+								{t("library.editor.action")}
+							</MenuItem>
+						)}
 						{file && (
 							<MenuItem icon={FolderOpenIcon} onClick={(): void => void revealFiles(file.path, t("series.file.gone"))}>
 								{t("series.more.folder")}

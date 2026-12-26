@@ -1,34 +1,32 @@
 import Tabs from "@/components/ui/animated/layout/tabs/index.tsx";
-import { SHELF_TABS, type ShelfTab } from "../utils/shelf.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
+import type { ShelfTab } from "../utils/shelf.ts";
 import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
 
 type ShelfTabsProps = {
 	mode: Mode;
 	tab: ShelfTab;
-	tabs?: ReadonlyArray<ShelfTab>;
+	tabs: ReadonlyArray<ShelfTab>;
+	/** With the filter that is on. */
 	counts: Record<ShelfTab, number>;
 	onTab: (tab: ShelfTab) => void;
-	/** Beside the tabs. */
-	filters?: ReactNode;
-	/** On the right of the bar: sort, layout, card style. */
+	/** The second line of the bar: find, filter, sort, layout, cards. */
 	tools: ReactNode;
 	/** The shelf. */
 	children: ReactNode;
 };
 
 /**
- * The bar over the shelf, with the shelf under it: tabs with their counts, and what the design adds on the right. The bar stays at the
- * top while the shelf scrolls.
+ * The bar over the shelf, with the shelf under it: tabs with their counts, and the tools. It stays at the top while the shelf scrolls.
  *
  * @example
  * ```tsx
- * <ShelfTabs mode="anime" tab={tab} counts={counts} onTab={setTab} tools={<Segmented … />}><ShelfGrid … /></ShelfTabs>
+ * <ShelfTabs mode="anime" tab={tab} tabs={tabs} counts={counts} onTab={setTab} tools={<ShelfTools … />}><ShelfGrid … /></ShelfTabs>
  * ```
  */
-export default function ShelfTabs({ mode, tab, tabs = SHELF_TABS, counts, onTab, filters, tools, children }: ShelfTabsProps): ReactNode {
+export default function ShelfTabs({ mode, tab, tabs, counts, onTab, tools, children }: ShelfTabsProps): ReactNode {
 	// Hooks
 	const t = useT();
 
@@ -51,8 +49,7 @@ export default function ShelfTabs({ mode, tab, tabs = SHELF_TABS, counts, onTab,
 						</Tabs.Trigger>
 					))}
 				</Tabs.List>
-				{filters}
-				<div className="ml-auto flex flex-wrap items-center gap-2">{tools}</div>
+				{tools}
 			</div>
 			<Tabs.Content tabStop={false} value={tab}>
 				{children}

@@ -6,7 +6,7 @@ import type { LibraryItem } from "@/api/Library/index.ts";
 import type { ReactNode } from "react";
 
 /**
- * The badge of *RC-18* and *Original*: which unit is waiting on this computer, "E19 ready". Nothing when the next one is not here.
+ * The badge of a book: which unit is waiting on this computer, "E19 ready". Nothing when the next one is not here.
  *
  * @example
  * ```tsx

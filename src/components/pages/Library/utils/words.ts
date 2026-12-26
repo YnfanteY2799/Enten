@@ -1,4 +1,5 @@
 import { clockText } from "@/components/session/utils/players.ts";
+import { genreName } from "@/utils/i18n/genre.ts";
 
 import type { LibraryItem, NextUnit } from "@/api/Library/index.ts";
 import type { IntlState } from "@/utils/i18n/types.ts";
@@ -49,7 +50,15 @@ export function factsText({ year, format }: LibraryItem, t: IntlState["t"]): str
 	return [year, format && t("library.format", { format })].filter(Boolean).join(" · ");
 }
 
-/** Where you are, as *Original* says it: "Episode 18 of 24", "One left. Almost there". */
+/** "Drama, Fantasy": the first two. */
+export function genresText({ genres }: LibraryItem, t: IntlState["t"]): string {
+	return genres
+		.slice(0, 2)
+		.map((genre) => genreName(genre, t))
+		.join(", ");
+}
+
+/** Where you are, in words: "Episode 18 of 24", "One left. Almost there". */
 export function placeText({ done, totalUnits, mode, status }: LibraryItem, t: IntlState["t"]): string {
 	const left = totalUnits === null ? null : totalUnits - done;
 	if (status === "completed" || (left !== null && left <= 0)) return t("library.next.finished");

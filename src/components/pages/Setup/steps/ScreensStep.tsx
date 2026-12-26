@@ -152,6 +152,7 @@ export default function ScreensStep(): ReactNode {
 						{ value: "spine", label: t("setup.screens.card.spine") },
 						{ value: "banner", label: t("setup.screens.card.banner") },
 						{ value: "poster", label: t("setup.screens.card.poster") },
+						{ value: "book", label: t("setup.screens.card.book") },
 						{ value: "minimal", label: t("setup.screens.card.minimal") },
 					]}
 				/>

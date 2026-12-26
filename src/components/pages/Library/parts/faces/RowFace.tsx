@@ -1,26 +1,17 @@
-import { countText, factsText, nextText } from "../../utils/words.ts";
-import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { spineColors } from "../../utils/shelf.ts";
 import ShelfProgress from "../ShelfProgress.tsx";
 import ShelfPicture from "../ShelfPicture.tsx";
+import NativeTitle from "../NativeTitle.tsx";
+import CardFacts from "../CardFacts.tsx";
 
+import type { LibraryCard, LibraryShow } from "@/stores/settingsStore.ts";
 import type { LibraryItem } from "@/api/Library/index.ts";
-import type { ShelfLook } from "../ShelfFace.tsx";
 import type { ReactNode } from "react";
 
 /** A line of the *List* layout. The card style decides what stands in front of the name. */
-export default function RowFace({ item, look }: { item: LibraryItem; look: ShelfLook }): ReactNode {
-	// Hooks
-	const words = useIntl();
-
+export default function RowFace({ item, look, show }: { item: LibraryItem; look: LibraryCard; show: ReadonlyArray<LibraryShow> }): ReactNode {
 	// Constants
-	const { title, titleNative } = item;
-	const facts = [
-		look === "minimal" && titleNative !== title && titleNative,
-		nextText(item, words),
-		countText(item, words.t),
-		look === "info" && factsText(item, words.t),
-	];
+	const { title } = item;
 
 	return (
 		<span className="flex min-w-0 flex-1 items-center gap-4">
@@ -30,14 +21,19 @@ export default function RowFace({ item, look }: { item: LibraryItem; look: Shelf
 				<ShelfPicture item={item} className="h-14 w-10 shrink-0 rounded-[7px] ring-1 ring-foreground/10" />
 			)}
 			<span className="min-w-0 flex-1">
-				<span title={title} className="block truncate text-[14.5px] font-semibold text-foreground">
-					{title}
+				<span className="flex min-w-0 items-baseline gap-2.5">
+					<span title={title} className="truncate text-[14.5px] font-semibold text-foreground">
+						{title}
+					</span>
+					{show.includes("native") && <NativeTitle item={item} className="min-w-0 shrink-[3]" />}
 				</span>
-				<span className="block truncate text-[12.5px] text-muted-foreground tabular-nums">{facts.filter(Boolean).join(" · ")}</span>
+				<CardFacts line item={item} show={show} />
 			</span>
-			<span className="w-28 shrink-0 max-md:hidden">
-				<ShelfProgress item={item} className="h-1 rounded-full bg-foreground/12" />
-			</span>
+			{show.includes("progress") && (
+				<span className="w-28 shrink-0 max-md:hidden">
+					<ShelfProgress item={item} className="h-1 rounded-full bg-foreground/12" />
+				</span>
+			)}
 		</span>
 	);
 }

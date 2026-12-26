@@ -14,7 +14,7 @@ type ShelfEmptyProps = {
 	tab: ShelfTab;
 	/** The library has nothing at all, whatever the tab. */
 	bare: boolean;
-	/** Set while a tag or a chip hides what the tab has. */
+	/** Set while the filter hides what the tab has. */
 	onClear?: () => void;
 };
 
@@ -29,6 +29,8 @@ const FACES: Record<ShelfTab | "filtered", ReadonlyArray<string>> = {
 	completed: ["(ง •̀_•́)ง", "ᕙ(⇀‸↼‶)ᕗ", "(•̀o•́)ง"],
 	planning: ["(￣ω￣;)", "( ´-ω･)︻", "(・・ )?"],
 	favorites: ["(♡˙︶˙♡)", "( ˘ ³˘)♥", "(｡♥‿♥｡)"],
+	paused: ["(－_－) zzZ", "( ˘ω˘ )", "(´-ω-`)"],
+	dropped: ["(・_・)", "( ´_ゝ`)", "(￣ー￣)"],
 	filtered: ["(⊙_⊙)?", "┐('～`;)┌", "(・・;)ゞ"],
 };
 

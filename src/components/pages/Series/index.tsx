@@ -2,6 +2,7 @@ import { seriesDetailOptions, type LibraryFile, type SeriesDetail } from "@/api/
 import { ipcCode, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import GetConfirmDialog from "@/components/ui/safety/GetConfirmDialog.tsx";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
+import SeriesEditor from "@/components/pages/Library/parts/SeriesEditor.tsx";
 import BinDialog from "@/components/pages/Library/parts/BinDialog.tsx";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -117,6 +118,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 			<GetMissingDialog page={page} open={getting} onClose={(): void => setGetting(false)} />
 			<WrongSeriesDialog detail={detail} files={files} open={moving} onClose={(): void => setMoving(false)} />
 			<ShareDialog file={sharing} onClose={(): void => setSharing(null)} />
+			<SeriesEditor item={page.editing ? page.item : null} edits={page.edits} onClose={page.closeEditor} />
 			<BinDialog item={page.binning} onClose={page.closeBin} onBin={(item): void => void page.bin(item)} />
 		</>
 	);

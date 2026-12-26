@@ -65,7 +65,7 @@ export type SetupBlurLevel = "small" | "medium" | "high";
 
 export type SetupLibraryView = "grid" | "list" | "compact";
 
-export type SetupCardStyle = "poster" | "spine" | "banner" | "info" | "minimal";
+export type SetupCardStyle = "poster" | "book" | "spine" | "banner" | "info" | "minimal";
 
 export type SetupFollowingView = "upcoming" | "week" | "month";
 

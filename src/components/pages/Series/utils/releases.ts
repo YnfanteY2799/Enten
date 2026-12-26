@@ -70,8 +70,9 @@ function searchWords(title: string): string {
 export type SeriesNames = { keys: ReadonlySet<string>; season: number; searches: ReadonlyArray<string> };
 
 export function namesOf({ series, synonyms }: Pick<SeriesDetail, "series" | "synonyms">): SeriesNames {
-	const { title, titleRomaji, titleNative } = series;
-	const main = [titleRomaji, title].filter((name): name is string => Boolean(name));
+	const { titleEnglish, titleRomaji, titleNative } = series;
+	// Not `title`: that can be the user's own name for it, which no release has.
+	const main = [titleRomaji, titleEnglish].filter((name): name is string => Boolean(name));
 	const season = main.map((name) => splitSeason(name).season).find((found) => found !== null) ?? 1;
 	const all = [...main, titleNative, ...synonyms].filter((name): name is string => Boolean(name)).map((name) => splitSeason(name).base);
 	const searches = [...new Set(main.map((name) => searchWords(splitSeason(name).base)))].filter((words) => words.length >= 2);

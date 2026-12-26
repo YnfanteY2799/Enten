@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type FocusEvent, type PointerEvent, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import QuickEdit, { QuickActions } from "./QuickEdit.tsx";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
@@ -8,18 +8,20 @@ import { cn } from "@/utils/functions/helpers.ts";
 import ShelfRowTools from "./ShelfRowTools.tsx";
 import WaitingBadge from "./WaitingBadge.tsx";
 import ReadyBadge from "./ReadyBadge.tsx";
-import ShelfFace, { type ShelfLook } from "./ShelfFace.tsx";
+import ShelfFace from "./ShelfFace.tsx";
 import { Link } from "react-router";
 import { m } from "motion/react";
 
-import type { LibraryLayout } from "@/stores/settingsStore.ts";
+import type { LibraryCard, LibraryLayout, LibraryShow, LibrarySize } from "@/stores/settingsStore.ts";
 import type { LibraryEdits } from "../utils/useLibraryEdits.ts";
 import type { LibraryItem } from "@/api/Library/index.ts";
 
 type ShelfCardProps = {
 	item: LibraryItem;
-	look: ShelfLook;
+	look: LibraryCard;
 	layout: LibraryLayout;
+	size: LibrarySize;
+	show: ReadonlyArray<LibraryShow>;
 	/** Its place on the shelf, from 0. */
 	index: number;
 	/** The one Tab lands on. */
@@ -50,24 +52,29 @@ function sideOf(card: HTMLElement): Side {
 }
 
 /**
- * A series on the shelf: its face, the badge, and quick edit while the pointer rests on it or the focus is in it (F155, F167, F172).
+ * A series on the shelf: its face, the badge, and quick edit while the pointer rests on it or the focus is in it (F155, F167, F172). *E* opens
+ * the editor of the series.
  *
  * Where quick edit goes: over the picture where there is room (poster, banner, info), else under the card with the name on top, because a
  * spine or a small cover does not say it.
+ *
+ * Trap: the scroll margin keeps the card with the focus from under the bar, which is three lines high in a narrow window.
  *
  * Trap: `memo`. The shelf can hold hundreds, so everything it is given has to stay the same object while nothing changes.
  *
  * @example
  * ```tsx
- * <ShelfCard item={item} look="poster" layout="grid" index={0} tabbable badge glides edits={edits} onStop={setStop} onPoint={point} />
+ * <ShelfCard item={item} look="poster" layout="grid" size="medium" show={show} index={0} tabbable badge glides edits={edits} onStop={setStop} onPoint={point} />
  * ```
  */
 function ShelfCard(props: ShelfCardProps): ReactNode {
 	// Props
-	const { item, look, layout, index, tabbable, badge, glides, edits, onStop, onPoint } = props;
+	const { item, look, layout, size, show, index, tabbable, badge, glides, edits, onStop, onPoint } = props;
 
 	// Refs
 	const timerRef = useRef<number | undefined>(undefined);
+	/** The pointer is over the card, and has not moved there yet. */
+	const stillRef = useRef<boolean>(false);
 
 	// State
 	const [side, setSide] = useState<Side | null>(null);
@@ -79,9 +86,9 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 	const { seriesId, title } = item;
 	const open = side !== null;
 	const row = layout === "list";
-	const under = !row && (layout === "compact" || look === "spine" || look === "minimal");
-	const cover = look === "poster" || look === "rc18" || look === "book";
-	const named = look === "rc18" || look === "book";
+	const cover = look === "poster" || look === "book";
+	// A small cover is narrower than quick edit.
+	const under = !row && (layout === "compact" || look === "spine" || look === "minimal" || (cover && size === "small"));
 	const next = nextText(item, words);
 
 	// Functions
@@ -94,13 +101,24 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 	}
 
 	function leave(card: HTMLElement): void {
+		stillRef.current = false;
 		window.clearTimeout(timerRef.current);
 		// The pointer can leave while the keyboard is still in quick edit.
 		if (!card.contains(document.activeElement)) setSide(null);
 	}
 
 	function onPointerEnter(event: PointerEvent<HTMLElement>): void {
-		if (event.pointerType === "mouse") rest(event.currentTarget, REST_MS);
+		if (event.pointerType !== "mouse") return;
+		// The arrows scroll the shelf under a pointer that lies still, and that also "enters": wait until it really moves, so it does not take
+		// the hero from the card with the focus.
+		stillRef.current = Boolean(document.activeElement?.matches("[data-shelf-link]:focus-visible"));
+		if (!stillRef.current) rest(event.currentTarget, REST_MS);
+	}
+
+	function onPointerMove(event: PointerEvent<HTMLElement>): void {
+		if (!stillRef.current) return;
+		stillRef.current = false;
+		rest(event.currentTarget, REST_MS);
 	}
 
 	function onFocus(event: FocusEvent<HTMLElement>): void {
@@ -114,6 +132,12 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 		if (!event.currentTarget.matches(":hover")) setSide(null);
 	}
 
+	function onKeyDown(event: KeyboardEvent<HTMLAnchorElement>): void {
+		if (event.key.toLowerCase() !== "e" || event.ctrlKey || event.metaKey || event.altKey) return;
+		event.preventDefault();
+		edits.open(seriesId);
+	}
+
 	// Effects
 	useEffect(() => (): void => window.clearTimeout(timerRef.current), []);
 
@@ -123,6 +147,7 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 			data-flow-card={seriesId}
 			layout={glides ? "position" : false}
 			transition={{ layout: { type: "spring", stiffness: 420, damping: 38 } }}
+			onPointerMove={onPointerMove}
 			onPointerEnter={onPointerEnter}
 			onPointerLeave={(event): void => leave(event.currentTarget)}
 			onFocus={onFocus}
@@ -140,23 +165,18 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 					data-shelf-link
 					to={shelfPath(item)}
 					draggable={false}
+					onKeyDown={onKeyDown}
+					aria-keyshortcuts="E"
 					tabIndex={tabbable ? 0 : -1}
 					aria-label={`${title}, ${next}`}
-					className={cn(FOCUS_RING, "block w-full min-w-0 text-left", row ? "flex rounded-lg" : "h-full rounded-[16px]")}
+					className={cn(FOCUS_RING, "block w-full min-w-0 scroll-mt-42 scroll-mb-8 text-left", row ? "flex rounded-lg" : "h-full rounded-[16px]")}
 				>
-					<ShelfFace item={item} look={look} layout={layout} />
+					<ShelfFace item={item} look={look} layout={layout} show={show} />
 				</Link>
-				{badge && !row && named && (
-					<ReadyBadge
-						item={item}
-						className={cn(
-							"pointer-events-none absolute top-2",
-							look === "book" ? "right-2 bg-black/75 text-white" : "left-2 bg-primary text-primary-foreground",
-							open && !under && "invisible",
-						)}
-					/>
+				{badge && !row && look === "book" && (
+					<ReadyBadge item={item} className={cn("pointer-events-none absolute top-2 right-2 bg-black/75 text-white", open && !under && "invisible")} />
 				)}
-				{badge && !row && !named && (
+				{badge && !row && look !== "book" && (
 					<WaitingBadge
 						item={item}
 						className={cn("pointer-events-none absolute", look === "minimal" ? "top-2.5 right-0" : look === "spine" ? "-top-2 -right-1.5" : "top-2 left-2")}

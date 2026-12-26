@@ -6,6 +6,7 @@ import {
 	librarySet,
 	libraryListOptions,
 	seriesDetailOptions,
+	unitsSetDone,
 	type LibraryChange,
 	type LibraryItem,
 	type ListStatus,
@@ -15,13 +16,21 @@ import { ipcCode, ipcMessage } from "@/utils/functions/helpers.ts";
 import { removeLater } from "@/utils/functions/removeLater.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import useUrlParams from "@/utils/hooks/useUrlParams.ts";
+import { anilistTitle, doneKey } from "./shelf.ts";
 
 import type { Mode } from "@/types/common.ts";
 
 export type LibraryEdits = {
 	/** Moves it now, with an Undo: the card may leave the tab it is on. */
 	setStatus: (item: LibraryItem, status: ListStatus) => void;
+	/** Any of its details, at once. */
+	change: (item: LibraryItem, next: LibraryChange) => void;
+	/** How far along it is, up or down. Shows now, and is saved once the undo toast ends, because it changes many at once. */
+	setDone: (item: LibraryItem, done: number) => void;
+	/** Opens *Edit* for this series (`?edit=`). */
+	open: (seriesId: number) => void;
 	/** 0–10, or `null` for no score. */
 	setScore: (item: LibraryItem, score: number | null) => void;
 	/** Also for a series that is not in the library. */
@@ -54,12 +63,22 @@ const REMOVE_ERRORS: ReadonlySet<string> = new Set(["trash_failed", "folder_offl
  * ```
  */
 export default function useLibraryEdits(mode: Mode): UseLibraryEdits {
+	// Refs
+	const patchRef = useRef<((patch: Record<string, string | null>) => void) | null>(null);
+
 	// State
 	const [binning, setBinning] = useState<LibraryItem | null>(null);
 
 	// Hooks
 	const { t } = useIntl();
 	const client = useQueryClient();
+	const [, patchParams] = useUrlParams();
+
+	// Effects
+	// The address setter is a new one after each change of the address, and `edits` has to stay the same object.
+	useEffect(() => {
+		patchRef.current = patchParams;
+	}, [patchParams]);
 
 	// Memoized Constants
 	const { edits, forget } = useMemo(() => {
@@ -68,7 +87,7 @@ export default function useLibraryEdits(mode: Mode): UseLibraryEdits {
 		function show(seriesId: number, next: Partial<LibraryItem>): void {
 			client.setQueryData(queryKey, (prev) => prev?.map((item) => (item.seriesId === seriesId ? { ...item, ...next } : item)));
 			client.setQueryData(seriesDetailOptions(mode, seriesId).queryKey, (prev) =>
-				prev?.inLibrary ? { ...prev, inLibrary: { ...prev.inLibrary, ...next } } : prev,
+				prev?.inLibrary ? { ...prev, series: { ...prev.series, title: next.title ?? prev.series.title }, inLibrary: { ...prev.inLibrary, ...next } } : prev,
 			);
 		}
 
@@ -78,7 +97,12 @@ export default function useLibraryEdits(mode: Mode): UseLibraryEdits {
 		}
 
 		async function change(item: LibraryItem, next: LibraryChange): Promise<void> {
-			show(item.seriesId, next);
+			const { title, tags, ...rest } = next;
+			show(item.seriesId, {
+				...rest,
+				...(tags && { tags: [...tags] }),
+				...(title !== undefined && { titleUser: title, title: title ?? anilistTitle(item) }),
+			});
 			try {
 				show(item.seriesId, await librarySet(item.seriesId, next));
 			} catch (cause) {
@@ -101,6 +125,21 @@ export default function useLibraryEdits(mode: Mode): UseLibraryEdits {
 					undo: () => void change(item, { status: item.status }),
 				});
 			},
+			change: (item, next) => void change(item, next),
+			setDone: (item, done) => {
+				const { seriesId, title } = item;
+				showToast({
+					key: `done-${seriesId}`,
+					text: t("library.edit.done", { mode, name: title, count: done }),
+					hides: [doneKey(seriesId, done)],
+					undo: () => undefined,
+					commit: async () => {
+						await unitsSetDone(seriesId, done).catch((cause: unknown) => failed(title, cause));
+						await client.invalidateQueries({ queryKey: [LIBRARY_KEY, mode] });
+					},
+				});
+			},
+			open: (seriesId) => patchRef.current?.({ edit: String(seriesId) }),
 			setScore: (item, score) => void change(item, { score }),
 			setFavorite: async (item, on) => {
 				show(item.seriesId, { favorite: on ? Number.MAX_SAFE_INTEGER : null });

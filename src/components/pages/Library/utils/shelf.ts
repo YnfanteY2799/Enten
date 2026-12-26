@@ -3,10 +3,13 @@ import { seriesPath } from "@/components/pages/Series/utils/paths.ts";
 import type { LibraryItem, ListStatus } from "@/api/Library/index.ts";
 import type { LibrarySort } from "@/stores/settingsStore.ts";
 
-export const SHELF_TABS = ["all", "current", "completed", "planning", "favorites"] as const;
+export const SHELF_TABS = ["all", "current", "completed", "planning", "favorites", "paused", "dropped"] as const;
 export type ShelfTab = (typeof SHELF_TABS)[number];
 
-/** The statuses quick edit offers. The other two show only while a series has them. */
+/** These two stand on the bar only while they have something. */
+const RARE_TABS: ReadonlyArray<ShelfTab> = ["paused", "dropped"];
+
+/** The statuses quick edit offers. The other two are in the editor of a series, and here while a series has them. */
 export const QUICK_STATUSES: ReadonlyArray<ListStatus> = ["current", "completed", "planning", "dropped"];
 
 export function parseTab(raw: string | null): ShelfTab {
@@ -26,8 +29,13 @@ export function onTab(item: LibraryItem, tab: ShelfTab): boolean {
 	}
 }
 
+/** The tabs on the bar. The one that is open stays, also after its last series left. */
+export function tabsOf(counts: Record<ShelfTab, number>, open: ShelfTab): Array<ShelfTab> {
+	return SHELF_TABS.filter((tab) => tab === open || counts[tab] > 0 || !RARE_TABS.includes(tab));
+}
+
 export function countTabs(items: ReadonlyArray<LibraryItem>): Record<ShelfTab, number> {
-	const counts: Record<ShelfTab, number> = { all: 0, current: 0, completed: 0, planning: 0, favorites: 0 };
+	const counts: Record<ShelfTab, number> = { all: 0, current: 0, completed: 0, planning: 0, favorites: 0, paused: 0, dropped: 0 };
 	for (const item of items) for (const tab of SHELF_TABS) if (onTab(item, tab)) counts[tab] += 1;
 	return counts;
 }
@@ -39,8 +47,9 @@ function newest(a: number | null, b: number | null): number {
 
 const byTitle = (a: LibraryItem, b: LibraryItem): number => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: "base" });
 
-const ORDERS: Record<LibrarySort | "size", (a: LibraryItem, b: LibraryItem) => number> = {
+const ORDERS: Record<LibrarySort, (a: LibraryItem, b: LibraryItem) => number> = {
 	recent: (a, b) => newest(a.lastActivityAt, b.lastActivityAt) || newest(a.addedAt, b.addedAt),
+	added: (a, b) => newest(a.addedAt, b.addedAt),
 	aired: (a, b) => newest(a.lastAiredAt, b.lastAiredAt) || newest(a.year, b.year),
 	score: (a, b) => newest(a.score, b.score),
 	size: (a, b) => b.bytes - a.bytes,
@@ -56,30 +65,9 @@ export function favoritesOf(items: ReadonlyArray<LibraryItem>): Array<LibraryIte
 	return items.filter((item) => item.favorite !== null).sort((a, b) => (a.favorite ?? 0) - (b.favorite ?? 0) || byTitle(a, b));
 }
 
-export function sortShelf(items: ReadonlyArray<LibraryItem>, sort: LibrarySort | "size", tab: ShelfTab): Array<LibraryItem> {
+export function sortShelf(items: ReadonlyArray<LibraryItem>, sort: LibrarySort, tab: ShelfTab): Array<LibraryItem> {
 	const order = tab === "planning" && sort === "recent" ? byPlan : ORDERS[sort];
 	return [...items].sort((a, b) => order(a, b) || byTitle(a, b));
-}
-
-const wordsOf = (item: LibraryItem): Array<string> => [...item.genres, ...item.tags];
-
-export function hasTag(item: LibraryItem, tag: string): boolean {
-	return wordsOf(item).some((word) => word.toLowerCase() === tag.toLowerCase());
-}
-
-/** Genres and the user's own tags, the most common first. */
-export function shelfTags(items: ReadonlyArray<LibraryItem>, most: number): Array<string> {
-	const seen = new Map<string, { word: string; count: number }>();
-	for (const word of items.flatMap(wordsOf)) {
-		const key = word.toLowerCase();
-		const entry = seen.get(key);
-		if (entry) entry.count += 1;
-		else seen.set(key, { word, count: 1 });
-	}
-	return [...seen.values()]
-		.sort((a, b) => b.count - a.count || a.word.localeCompare(b.word))
-		.slice(0, most)
-		.map(({ word }) => word);
 }
 
 /** How far along it is, 0 to 1, with what was seen of the current unit. `null` when its length is not known. */
@@ -103,6 +91,42 @@ export function shelfPath(item: LibraryItem): string {
 /** Where *Find E12* goes: the series, with the releases of that episode. */
 export function findPath({ seriesId, next }: LibraryItem): string {
 	return seriesPath(seriesId, next?.number);
+}
+
+/** The name on a spine: the user's own, else the Japanese one as on a shelf in Japan. */
+export function shelfName({ titleUser, titleNative, title }: LibraryItem): string {
+	return titleUser ?? titleNative ?? title;
+}
+
+/** What AniList calls it, whatever the user does. */
+export function anilistTitle({ titleEnglish, titleRomaji }: LibraryItem): string {
+	return titleEnglish ?? titleRomaji;
+}
+
+const DONE_KEY = /^done-(\d+)-(\d+)$/;
+
+/** Says, among the hidden keys of the undo toasts, how far along a series will be once its toast ends. */
+export function doneKey(seriesId: number, done: number): string {
+	return `done-${String(seriesId)}-${String(done)}`;
+}
+
+/** The count that waits for its undo toast, by series. */
+export function waitingDone(hidden: ReadonlySet<string>): ReadonlyMap<number, number> {
+	const found = [...hidden].map((key) => DONE_KEY.exec(key)).filter((match) => match !== null);
+	return new Map(found.map(([, id, done]) => [Number(id), Number(done)]));
+}
+
+/** A series as it will be with `done` of it watched. Which file is next is only known once it is saved. */
+export function withDone(item: LibraryItem, done: number | undefined): LibraryItem {
+	if (done === undefined || done === item.done) return item;
+	const { totalUnits, mode, next } = item;
+	const kind = next?.kind ?? (mode === "anime" ? "episode" : "chapter");
+	const ended = totalUnits !== null && done >= totalUnits;
+	return {
+		...item,
+		done,
+		next: ended ? null : { unitId: 0, kind, number: done + 1, title: null, fileId: null, fraction: 0, positionS: null, durationS: null },
+	};
 }
 
 /** Two colours for a spine. A cover's colour can be anything and the names on it are white, so both are mixed with black. */

@@ -29,6 +29,9 @@ export type LibraryItem = {
 	title: string;
 	titleRomaji: string;
 	titleNative: string | null;
+	/** The title the user gave it, which is what `title` is then. */
+	titleUser: string | null;
+	titleEnglish: string | null;
 	cover: string | null;
 	coverColor: string | null;
 	banner: string | null;
@@ -55,6 +58,8 @@ export type LibraryItem = {
 	lastAiredAt: number | null;
 	lastActivityAt: number | null;
 	addedAt: number;
+	startedAt: number | null;
+	completedAt: number | null;
 };
 
 export type LibraryFile = {
@@ -169,8 +174,17 @@ export function libraryMatch(mode: Mode, fileIds: ReadonlyArray<number>, anilist
 	return invoke("library_match", { mode, fileIds, anilistId });
 }
 
-/** What is left out stays as it is. `score: null` takes the score away. */
-export type LibraryChange = { status?: ListStatus; score?: number | null };
+/** What is left out stays as it is. `null` takes the score, the user's own title or the date away. */
+export type LibraryChange = {
+	status?: ListStatus;
+	score?: number | null;
+	/** Only for showing: folders, matching and searches keep AniList's. */
+	title?: string | null;
+	/** All of them. */
+	tags?: ReadonlyArray<string>;
+	startedAt?: number | null;
+	completedAt?: number | null;
+};
 
 export function librarySet(seriesId: number, change: LibraryChange): Promise<LibraryItem> {
 	return invoke<LibraryItem>("library_set", { seriesId, ...change });
@@ -202,6 +216,11 @@ export function progressSet(unitId: number, step: { fraction: number; completed?
 /** F163: this one and every earlier one of its kind. */
 export function unitsMarkUpto(unitId: number): Promise<{ changed: number }> {
 	return invoke<{ changed: number }>("units_mark_upto", { unitId });
+}
+
+/** D-79: the first `done` it is counted in are watched or read, and the later ones are not. */
+export function unitsSetDone(seriesId: number, done: number): Promise<{ changed: number }> {
+	return invoke<{ changed: number }>("units_set_done", { seriesId, done });
 }
 
 /** D-78. The file is shared from the library until its row in Downloads is stopped. */

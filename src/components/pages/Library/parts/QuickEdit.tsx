@@ -3,6 +3,7 @@ import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import HeartButton from "./HeartButton.tsx";
+import EditButton from "./EditButton.tsx";
 import StarScore from "./StarScore.tsx";
 import { TrashIcon } from "@phosphor-icons/react";
 
@@ -20,7 +21,7 @@ type QuickEditProps = {
 	className?: string;
 };
 
-/** The heart and the bin, side by side. */
+/** The heart, the pencil and the bin, side by side. */
 export function QuickActions({ item, edits, className }: Pick<QuickEditProps, "item" | "edits" | "className">): ReactNode {
 	// Hooks
 	const t = useT();
@@ -28,6 +29,7 @@ export function QuickActions({ item, edits, className }: Pick<QuickEditProps, "i
 	return (
 		<span className={cn("flex gap-1", className)}>
 			<HeartButton onArt title={item.title} on={item.favorite !== null} onChange={(on): void => edits.setFavorite(item, on)} />
+			<EditButton onArt title={item.title} onClick={(): void => edits.open(item.seriesId)} />
 			<button
 				type="button"
 				title={t("library.remove.action")}
@@ -42,7 +44,7 @@ export function QuickActions({ item, edits, className }: Pick<QuickEditProps, "i
 }
 
 /**
- * Quick edit (F167): the shelf a series is on, its score, the heart and the bin. Dark in both themes, because it mostly lies on artwork.
+ * Quick edit (F167): the shelf a series is on, its score, the heart, the pencil and the bin. Dark in both themes, because it mostly lies on artwork.
  *
  * @example
  * ```tsx

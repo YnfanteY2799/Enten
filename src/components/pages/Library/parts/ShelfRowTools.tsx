@@ -5,13 +5,14 @@ import { cn } from "@/utils/functions/helpers.ts";
 import { TrashIcon } from "@phosphor-icons/react";
 import Select from "@/components/ui/Select.tsx";
 import HeartButton from "./HeartButton.tsx";
+import EditButton from "./EditButton.tsx";
 
 import type { LibraryItem, ListStatus } from "@/api/Library/index.ts";
 import type { LibraryEdits } from "../utils/useLibraryEdits.ts";
 import type { ReactNode } from "react";
 
 /**
- * Quick edit on a line of the *List*: the shelf it is on, the heart and the bin. They keep their room while hidden, so nothing moves.
+ * Quick edit on a line of the *List*: the shelf it is on, the heart, the pencil and the bin. They keep their room while hidden, so nothing moves.
  *
  * @example
  * ```tsx
@@ -36,6 +37,7 @@ export default function ShelfRowTools({ item, edits, shown }: { item: LibraryIte
 				className="max-md:hidden"
 			/>
 			<HeartButton title={title} on={favorite !== null} onChange={(on): void => edits.setFavorite(item, on)} className={cn(favorite !== null && "visible")} />
+			<EditButton title={title} onClick={(): void => edits.open(item.seriesId)} />
 			<button
 				type="button"
 				title={t("library.remove.action")}
