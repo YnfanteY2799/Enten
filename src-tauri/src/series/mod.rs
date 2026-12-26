@@ -7,6 +7,9 @@
 pub mod anilist;
 pub mod matching;
 
+use std::sync::LazyLock;
+
+use regex::Regex;
 use serde::Serialize;
 use serde_json::json;
 use sqlx::{Row, SqliteConnection};
@@ -142,6 +145,16 @@ pub fn title_of(query: &str, mode: Mode) -> Option<(String, String)> {
     (!key.is_empty()).then_some((title, key))
 }
 
+/// The season a series title names: "Season 3", "3rd Season", "S3".
+fn season_of(title: &str) -> Option<u32> {
+    static NTH: LazyLock<Option<Regex>> =
+        LazyLock::new(|| Regex::new(r"(?i)\b(\d{1,2})(?:st|nd|rd|th) season\b").ok());
+    NTH.as_ref()
+        .and_then(|nth| nth.captures(title))
+        .and_then(|found| found[1].parse().ok())
+        .or_else(|| parse::parse(title, Mode::Anime).season)
+}
+
 #[derive(Default)]
 pub struct SeriesMatcher {
     anilist: AniList,
@@ -227,6 +240,77 @@ impl SeriesMatcher {
             picked: false,
             candidates,
         }))
+    }
+
+    /// The local series a release name means, stored when it is new. `None` when nobody can be sure: a match below
+    /// [`AUTO_LINK`], or AniList not answering for words the user has not picked a series for.
+    pub async fn resolve(
+        &self,
+        db: &Db,
+        client: &reqwest::Client,
+        mode: Mode,
+        release: &str,
+    ) -> Result<Option<i64>, IpcError> {
+        let Some((title, key)) = title_of(release, mode) else {
+            return Ok(None);
+        };
+        // AniList has an entry per season, and the key has no season in it. A season that finds no entry of its own
+        // is not sure: episode 12 of season 3 must not become episode 12 of season 1.
+        let season = parse::parse(release, mode).season.unwrap_or(1);
+        let fits = |titles: &mut dyn Iterator<Item = &str>| {
+            let named = titles.filter_map(season_of).max().unwrap_or(1);
+            named == season
+        };
+        let (search_key, search_title) = if season > 1 {
+            (
+                format!("{key} season {season}"),
+                format!("{title} Season {season}"),
+            )
+        } else {
+            (key.clone(), title)
+        };
+        if season > 1
+            && let Some(id) = picked_series(db, mode, &search_key)
+                .await?
+                .and_then(|card| card.series_id)
+        {
+            return Ok(Some(id));
+        }
+        if let Some(card) = picked_series(db, mode, &key).await? {
+            let mut titles = [Some(card.title.as_str()), card.title_romaji.as_deref()]
+                .into_iter()
+                .flatten();
+            // Someone who picked a series for a name without a season meant that series.
+            if season == 1 || fits(&mut titles) {
+                return Ok(card.series_id);
+            }
+        }
+        let found = match self
+            .anilist
+            .search(client, mode, &search_key, &search_title)
+            .await
+        {
+            Ok(found) => found,
+            Err(e) => {
+                tracing::warn!(error = %e.message, "matching a release needs AniList");
+                return Ok(None);
+            }
+        };
+        let Some((media, confidence)) = rank(&key, &found)
+            .into_iter()
+            .find(|(media, _)| fits(&mut media.titles()))
+        else {
+            return Ok(None);
+        };
+        if confidence < AUTO_LINK {
+            return Ok(None);
+        }
+        let id = db
+            .write(Priority::User, move |conn| {
+                Box::pin(async move { upsert_series(conn, mode, &media).await })
+            })
+            .await?;
+        Ok(Some(id))
     }
 
     /// Keeps the user's choice for these words: stores the series and points the words at it.
@@ -367,16 +451,40 @@ async fn forget_pick(
 
 /// Stores (or refreshes) the series row and points `key` at it, replacing an earlier pick for the same words.
 async fn save_pick(db: &Db, mode: Mode, key: &str, media: &AniMedia) -> Result<i64, IpcError> {
-    let mode_s = mode.as_str();
     let key = key.to_string();
     let media = media.clone();
     db.write(Priority::User, move |conn| {
         Box::pin(async move {
-            let now = now_ms();
-            let card = SeriesCard::from_media(&media, None);
-            let units = if mode_s == "anime" { media.episodes } else { media.chapters };
-            let meta = json!({ "studio": card.studio, "genres": card.genres });
-            let series_id: i64 = sqlx::query_scalar(
+            let series_id = upsert_series(conn, mode, &media).await?;
+            forget_pick(conn, mode.as_str(), &key).await?;
+            sqlx::query("INSERT OR REPLACE INTO series_aliases (normalized, series_id, source) VALUES (?, ?, 'user')")
+                .bind(&key)
+                .bind(series_id)
+                .execute(&mut *conn)
+                .await?;
+            Ok(series_id)
+        })
+    })
+    .await
+    .map_err(IpcError::from)
+}
+
+/// Stores what AniList says about a series, or refreshes it, and returns its local id.
+async fn upsert_series(
+    conn: &mut SqliteConnection,
+    mode: Mode,
+    media: &AniMedia,
+) -> Result<i64, sqlx::Error> {
+    let mode_s = mode.as_str();
+    let now = now_ms();
+    let card = SeriesCard::from_media(media, None);
+    let units = if mode_s == "anime" {
+        media.episodes
+    } else {
+        media.chapters
+    };
+    let meta = json!({ "studio": card.studio, "genres": card.genres });
+    sqlx::query_scalar(
                 "INSERT INTO series (mode, anilist_id, mal_id, format, title_romaji, title_english, title_native, synonyms, status, season, \
                    season_year, total_units, total_volumes, cover_url, banner_url, cover_color, country, next_airing_at, next_airing_unit, \
                    metadata_json, metadata_at, created_at, updated_at) \
@@ -414,18 +522,7 @@ async fn save_pick(db: &Db, mode: Mode, key: &str, media: &AniMedia) -> Result<i
             .bind(now)
             .bind(now)
             .fetch_one(&mut *conn)
-            .await?;
-            forget_pick(conn, mode_s, &key).await?;
-            sqlx::query("INSERT OR REPLACE INTO series_aliases (normalized, series_id, source) VALUES (?, ?, 'user')")
-                .bind(&key)
-                .bind(series_id)
-                .execute(&mut *conn)
-                .await?;
-            Ok(series_id)
-        })
-    })
-    .await
-    .map_err(IpcError::from)
+            .await
 }
 
 #[cfg(test)]
@@ -512,6 +609,49 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(after.series.anilist_id, 1);
+    }
+
+    #[test]
+    fn a_title_names_its_season() {
+        assert_eq!(season_of("One-Punch Man Season 3"), Some(3));
+        assert_eq!(season_of("Dr. Stone 2nd Season"), Some(2));
+        assert_eq!(season_of("One Punch Man"), None);
+    }
+
+    #[tokio::test]
+    async fn a_release_finds_the_entry_of_its_own_season() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = db::open(&dir.path().join("enten.db")).await.unwrap();
+        let client = reqwest::Client::new();
+        let matcher = SeriesMatcher::default();
+        let release = "[SubsPlease] One-Punch Man S3 - 12 (480p) [ADF7399D].mkv";
+        let (_, key) = title_of(release, Mode::Anime).unwrap();
+        let first = media(1, "One Punch Man", "One-Punch Man");
+        let third = media(3, "One Punch Man 3", "One-Punch Man Season 3");
+        let of = async |id: Option<i64>| -> Option<i64> {
+            sqlx::query_scalar("SELECT anilist_id FROM series WHERE id = ?1")
+                .bind(id?)
+                .fetch_one(&db.reader)
+                .await
+                .unwrap()
+        };
+        let third_key = format!("{key} season 3");
+        matcher
+            .anilist()
+            .remember(Mode::Anime, &third_key, vec![first.clone()]);
+        let resolve = async |name: &str| matcher.resolve(&db, &client, Mode::Anime, name).await;
+        assert_eq!(resolve(release).await.unwrap(), None);
+
+        let both = vec![first, third];
+        matcher
+            .anilist()
+            .remember(Mode::Anime, &third_key, both.clone());
+        assert_eq!(of(resolve(release).await.unwrap()).await, Some(3));
+        matcher
+            .anilist()
+            .remember(Mode::Anime, &key, both.into_iter().rev().collect());
+        let plain = "[SubsPlease] One-Punch Man - 12 (480p).mkv";
+        assert_eq!(of(resolve(plain).await.unwrap()).await, Some(1));
     }
 
     #[tokio::test]
