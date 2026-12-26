@@ -1,3 +1,4 @@
+import { seriesPath } from "@/components/pages/Series/utils/paths.ts";
 import { sectionKey } from "./catalog.ts";
 
 import type { HomeBlock, HomeBlockItem, HomeNote } from "@/api/Home/index.ts";
@@ -95,17 +96,16 @@ export function noteText(note: HomeNote | undefined, mode: Mode, { t, intl }: Pi
 	}
 }
 
-/**
- * Where a card goes. A series is looked up in Search by the name release groups use.
- * ponytail: `/Series/:id` takes over from Search here once M08 has that page.
- */
+/** Where a card goes: its series' page. What Enten has no series for is looked up in Search, by the name release groups use. */
 export function itemPath(item: HomeBlockItem): string {
 	if (item.torrentId !== undefined) return `/Downloads?t=${item.torrentId}`;
+	if (item.seriesId !== undefined) return seriesPath(item.seriesId);
 	return `/Search?q=${encodeURIComponent(item.romaji ?? item.title)}`;
 }
 
-/** Looks up one episode or chapter of it, numbered as release groups do. */
+/** One episode or chapter of it: its releases on the series' page, or a search numbered as release groups do. */
 export function unitPath(item: HomeBlockItem, unit: number): string {
+	if (item.seriesId !== undefined) return seriesPath(item.seriesId, unit);
 	return `/Search?q=${encodeURIComponent(`${item.romaji ?? item.title} ${String(unit).padStart(2, "0")}`)}`;
 }
 

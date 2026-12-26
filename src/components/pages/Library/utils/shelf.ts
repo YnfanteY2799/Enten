@@ -1,3 +1,5 @@
+import { seriesPath } from "@/components/pages/Series/utils/paths.ts";
+
 import type { LibraryItem, ListStatus } from "@/api/Library/index.ts";
 import type { LibrarySort } from "@/stores/settingsStore.ts";
 
@@ -88,12 +90,14 @@ export function pickUp(items: ReadonlyArray<LibraryItem>): LibraryItem | undefin
 	return going.find((item) => item.lastActivityAt !== null && item.next) ?? going.find((item) => item.waiting > 0) ?? going[0] ?? recent[0];
 }
 
-/**
- * Where a card goes.
- * ponytail: `/Series/:id` takes over from Search here once M08 has that page, as in Home's `itemPath`.
- */
+/** Where a card goes. */
 export function shelfPath(item: LibraryItem): string {
-	return `/Search?q=${encodeURIComponent(item.titleRomaji)}`;
+	return seriesPath(item.seriesId);
+}
+
+/** Where *Find E12* goes: the series, with the releases of that episode. */
+export function findPath({ seriesId, next }: LibraryItem): string {
+	return seriesPath(seriesId, next?.number);
 }
 
 /** Two colours for a spine. A cover's colour can be anything and the names on it are white, so both are mixed with black. */

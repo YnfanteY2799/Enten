@@ -3,6 +3,8 @@ import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-prese
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
+import useOpenSeries from "@/components/pages/Series/utils/useOpenSeries.ts";
+import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import { useState, type ReactNode } from "react";
 
@@ -54,6 +56,7 @@ export default function SeriesMatchBanner({ mode, query, match, releases, settli
 	const t = useT();
 	const { intl } = useIntl();
 	const client = useQueryClient();
+	const { open, opening } = useOpenSeries();
 	const reduced = Boolean(useReducedMotion());
 
 	// State
@@ -128,7 +131,17 @@ export default function SeriesMatchBanner({ mode, query, match, releases, settli
 					<Cover series={series} className="h-40 w-28 shrink-0 rounded-[14px] shadow-[0_12px_28px_-14px_rgb(0_0_0/0.6)]" />
 					<div className="flex max-w-176 min-w-0 flex-col gap-2">
 						{eyebrow && <p className="text-[11.5px] font-semibold tracking-[0.2em] text-muted-foreground uppercase">{eyebrow}</p>}
-						<h2 className="font-heading text-[clamp(24px,3vw,36px)] leading-[1.1] font-semibold text-foreground">{series.title}</h2>
+						<h2 className="font-heading text-[clamp(24px,3vw,36px)] leading-[1.1] font-semibold text-foreground">
+							<button
+								type="button"
+								title={t("search.match.open")}
+								aria-busy={opening !== null}
+								onClick={(): void => void open(series, mode)}
+								className={cn(FOCUS_RING, "rounded-md text-left decoration-primary decoration-2 underline-offset-4 hover:underline")}
+							>
+								{series.title}
+							</button>
+						</h2>
 						<p role="status" className="max-w-[60ch] text-[15px] leading-relaxed text-foreground/80">
 							{sentence()}
 						</p>

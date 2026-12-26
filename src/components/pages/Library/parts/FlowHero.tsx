@@ -2,7 +2,7 @@ import { CheckCircleIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { MOTION_EASE_OUT } from "@/components/ui/animated/shared/motion-presets.ts";
 import { countText, factsText, nextText, unitName, waitingText } from "../utils/words.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
-import { pickUp, shelfPath } from "../utils/shelf.ts";
+import { pickUp, findPath } from "../utils/shelf.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { usePointed } from "../utils/pointed.ts";
@@ -86,7 +86,7 @@ export default function FlowHero({ items, edits, follows }: FlowHeroProps): Reac
 					<div className="mt-2.5 flex flex-wrap items-center gap-2.5">
 						{next && next.fileId === null ? (
 							<Link
-								to={shelfPath(item)}
+								to={findPath(item)}
 								className={cn(
 									FOCUS_RING,
 									"inline-flex h-10 items-center gap-2 rounded-full bg-primary px-5 text-[14.5px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90",

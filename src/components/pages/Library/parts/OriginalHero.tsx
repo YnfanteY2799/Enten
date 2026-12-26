@@ -2,7 +2,7 @@ import { SMALL_TEXT_WASH } from "@/components/ui/cards/ink/utils/textWash.ts";
 import InkHeroCopy from "@/components/ui/cards/ink/parts/InkHeroCopy.tsx";
 import { InkAccent, InkTextWash } from "@/components/ui/cards/ink/index.tsx";
 import useSkyStage from "@/components/ui/dither/useSkyStage.ts";
-import { pickUp, shelfPath, shelfProgress } from "../utils/shelf.ts";
+import { pickUp, findPath, shelfProgress } from "../utils/shelf.ts";
 import InkCard from "@/components/ui/cards/ink/InkCard.tsx";
 import PondSky from "@/components/ui/dither/PondSky.tsx";
 import { nextText, placeText } from "../utils/words.ts";
@@ -88,7 +88,7 @@ export default function OriginalHero({ mode, items, counts }: { mode: Mode; item
 					</div>
 					{left && (
 						<Link
-							to={shelfPath(left)}
+							to={findPath(left)}
 							data-sky-aside
 							className={cn(
 								FOCUS_RING,
