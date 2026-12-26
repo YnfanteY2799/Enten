@@ -20,6 +20,7 @@ import HomeHeader from "./parts/HomeHeader.tsx";
 import EditBoard from "./parts/EditBoard.tsx";
 import { HOME_FACES } from "./utils/faces.ts";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useReducedMotion } from "motion/react";
 import { useNavigate } from "react-router";
 import useBoard from "./utils/useBoard.ts";
 
@@ -41,6 +42,7 @@ export default function HomePage(): ReactNode {
 	const { mode } = useLayout();
 	const t = useT();
 	const navigate = useNavigate();
+	const reduced = Boolean(useReducedMotion());
 	const board = useBoard(mode);
 	const [searchParams, patchParams] = useUrlParams();
 	const { data: sources = [] } = useQuery({ ...sourcesListOptions(mode), enabled: isTauriRuntime() });
@@ -81,9 +83,9 @@ export default function HomePage(): ReactNode {
 	// Effects
 	useEffect(() => {
 		if (fresh === null) return;
-		document.getElementById(`section-${fresh}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+		document.getElementById(`section-${fresh}`)?.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" });
 		setFresh(null);
-	}, [fresh]);
+	}, [fresh, reduced]);
 
 	// Functions
 	function answer(sourceId: string | null): void {
