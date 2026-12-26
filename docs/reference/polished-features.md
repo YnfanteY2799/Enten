@@ -877,11 +877,11 @@ Asked t102u–t108u, approved pt108u. Screen contract: **`rc19-screens.md`**; pr
 - **Mode:** manga. **Phase:** Phase 2. **Extends:** F8, F49, F125, F127. **Asked:** t104u.
 
 #### F154 · Design switcher · MVP · Phase 1 (M08 / M09–10) · S
-- **What:** Original / RC-18 / New on Library and Following, remembered per screen.
+- **What:** Original / RC-18 / New on Following, remembered. *The Library had it until 26 Dec 2026; it is one design now (D-79).*
 - **Mode:** both. **Phase:** Phase 1. **Extends:** F114, F116. **Asked:** t105u.
 
 #### F155 · Library, New design · MVP · Phase 1 (M08) · M
-- **What:** a hero that follows the hovered or focused card, Favorites shelf and tab, sort incl. Recently aired, layout and card-style controls.
+- **What:** the one design of the Library (D-79): the pond with the hovered or focused series beside it, Favorites shelf and tab, find and filter, sort incl. Recently aired, layout and card controls.
 - **Mode:** per mode. **Phase:** Phase 1. **Extends:** F114, F115. **Asked:** t105u.
 
 #### F156 · Following, New design · MVP · Phase 1 (M09–10) · M
@@ -929,7 +929,7 @@ Asked t102u–t108u, approved pt108u. Screen contract: **`rc19-screens.md`**; pr
 - **Mode:** per mode. **Phase:** Phase 1. **Extends:** F3, F82. **Asked:** t107u.
 
 #### F167 · Library quick edit, badge, aired sort · MVP · Phase 1 (M08) · S
-- **What:** status, score, heart and remove (with undo) on hover / focus; unwatched / unread badge; Recently aired sort.
+- **What:** status, score, heart and remove (with undo) on hover / focus; unwatched / unread badge; Recently aired sort. *E* or the pencil opens the editor: own title, tags, episodes watched, dates (D-79).
 - **Mode:** per mode. **Phase:** Phase 1. **Extends:** F114. **Asked:** t107u.
 
 #### F168 · Search: recent + your library first · MVP · Phase 1 (M07) · XS
@@ -949,7 +949,7 @@ Asked t102u–t108u, approved pt108u. Screen contract: **`rc19-screens.md`**; pr
 - **Mode:** both. **Phase:** Phase 1. **Extends:** F3. **Asked:** t107u.
 
 #### F172 · Library card styles · MVP · Phase 1 (M08) · S
-- **What:** Poster, Spine, Wide banner, Info-rich, Minimal; each works with Grid / List / Compact; per mode; gallery with live preview on Library and in Settings.
+- **What:** Poster, Spine, Wide banner, Info-rich, Minimal, Book; each works with Grid / List / Compact; size and what a card shows; per mode. *Edit cards* on the Library shows each with one of your own series (D-79).
 - **Mode:** per mode. **Phase:** Phase 3. **Extends:** F114. **Asked:** t108u.
 
 #### F173 · Settings search · MVP · Phase 1 (M06) · S

@@ -393,8 +393,8 @@ Everything below is approved for the polished version (2 Dec 2026) but is **not*
 | F151 | **Watch Party end to end**: create (same network or internet), invite code + link, join, host controls (pause for everyone, sync all to me, pass host, end), drift sync with per-member state, chat and reactions, missing-episode handling; Settings → Watch Party and a setup step | anime only | Polished (Phase 3) | M |
 | F152 | **Unified player**: one player for every agreed feature: watch while downloading with the safety gate and chip, skip intro / credits, next-up, subtitle tools, capture, spoiler shield, Anime4K, party, cast, volume boost, external players, info / formats, mini-player, heart | anime | v1.x (Phase 2 (with F120–F124)) | L |
 | F153 | **Reader parity + light novels**: page spreads Auto / Single / Double, reading-time estimate learned from your pace, heart, Continue at page; light-novel reader with text size, Paper / Sepia / Night and bookmarks | manga | v1.x (Phase 2 (with F125, F127)) | M |
-| F154 | **Design switcher**: Original / RC-18 / New on Library and Following, remembered per screen | both | MVP (Phase 1 (M08 / M09–10)) | S |
-| F155 | **Library, New design**: a hero that follows the hovered or focused card, Favorites shelf and tab, sort incl. Recently aired, layout and card-style controls | per mode | MVP (Phase 1 (M08)) | M |
+| F154 | **Design switcher**: Original / RC-18 / New on Following, remembered. The Library has one design (D-79) | both | MVP (Phase 1 (M08 / M09–10)) | S |
+| F155 | **Library, its one design (D-79)**: a hero that follows the hovered or focused card, Favorites shelf and tab, find and filter, sort incl. Recently aired, layout and card controls | per mode | MVP (Phase 1 (M08)) | M |
 | F156 | **Following, New design**: a live countdown stage, new since your last visit, This week, in ink (a brush line to now, day focus, hover / focus previews), a list, and the people you follow | per mode | MVP (Phase 1 (M09–10)) | M |
 | F157 | **Favorites**: one heart for series, characters, studios, staff, authors and music themes; #/Favorites with tabs per mode (Music only in anime); Library filter and shelf; favourites are never auto-deleted | per mode | series: MVP (Phase 1 (M08)); the rest: v1.x (Phase 3) | M |
 | F158 | **Favourites sync**: two-way with AniList, pull-only option; MAL has no studio favourites (those stay local); union on conflict, a remote removal is always asked | both | v1.x (Phase 5 (with F138–F141)) | S |
@@ -411,7 +411,7 @@ Everything below is approved for the polished version (2 Dec 2026) but is **not*
 | F169 | **In-app inbox**: per mode, unread state, ready / new work / party / sync / safety items behind the bell, 30-day retention | per mode | MVP (Phase 1 (M06)) | S |
 | F170 | **Undo toast**: after every delete or remove: 5 / 8 / 15 s | both | MVP (Phase 1 (M06)) | XS |
 | F171 | **Drop anywhere**: .torrent or magnet dropped anywhere on the window opens the add sheet | both | MVP (Phase 1 (M07)) | XS |
-| F172 | **Library card styles**: Poster, Spine, Wide banner, Info-rich, Minimal; each works with Grid / List / Compact; per mode; gallery with live preview on Library and in Settings | per mode | MVP (Phase 1 (M08)) | S |
+| F172 | **Library card styles**: Poster, Spine, Wide banner, Info-rich, Minimal, Book; each works with Grid / List / Compact; size and what a card shows (D-79); per mode; live preview on Library | per mode | MVP (Phase 1 (M08)) | S |
 | F173 | **Settings search**: names, descriptions and synonyms (dark → OLED, sleep → When downloads finish), keyboard, jumps to the group and highlights the row | both | MVP (Phase 1 (M06)) | S |
 | F174 | **Settings for every RC-18 and RC-19 feature**: new groups: Library & Following, Streaming & player, Watch Party, People & favourites, Everyday; all indexed by search | both | MVP (Phase 1 (M06)) | S |
 

@@ -15,7 +15,7 @@ Finished, safe downloads are filed into the library, show up in Library and Seri
 
 ## Scope
 
-**In:** filing, sharing from the library, Share a file (D-78), scan, Unsorted; Library in three designs (F114, F154, F155), card styles (F172), quick edit (F167); Series page (F7), mark up to here (F163), Previously (F162), release comparison (F164), credits and People pages (F149); player and progress (F20, F124); hearts on series (F157); Plan to Watch / Read (F67); Home: Continue frames (F160), Tonight (F161), real library data; Search: library first (F168); `qb_import`'s `matchLibrary`; the sidebar's Library card.
+**In:** filing, sharing from the library, Share a file (D-78), scan, Unsorted; Library in one design (F114, F155, D-79), card styles you can edit (F172), quick edit (F167) and an editor for each series; Series page (F7), mark up to here (F163), Previously (F162), release comparison (F164), credits and People pages (F149); player and progress (F20, F124); hearts on series (F157); Plan to Watch / Read (F67); Home: Continue frames (F160), Tonight (F161), real library data; Search: library first (F168); `qb_import`'s `matchLibrary`; the sidebar's Library card.
 
 **Out:** see `library.md` §7. In short: *watchable now* and streaming, reader, Follow and rules, trackers, auto-delete, franchise grouping, Collections, mini-player.
 
@@ -24,7 +24,7 @@ Finished, safe downloads are filed into the library, show up in Library and Seri
 1. **Base.** Migration 0018. Typed `library`, `player`, `home` and `search` settings, `shareWhenDone`. Types in `src/api/Library`, `Series`, `Player`, `People`.
 2. **Filing and sharing.** Match, templates, move, `Unsorted`, retry; the librqbit storage factory; file what is in `completed`; then *Share* (`share_create`).
 3. **Scan.** Launch, folder watcher (2 s), missing and moved files, a folder that is offline. With `library_scan`, `library_unsorted` and `library_match`; their buttons come with task 4. *(Built 26 Dec 2026.)*
-4. **Library page.** New design first, then RC-18 and Original. *(Built 26 Dec 2026.)*
+4. **Library page.** *(Built 26 Dec 2026 in three designs, made one the same day: D-79, `library.md` §6.5.)*
 5. **Series page.** Both layouts, release options, *Get missing*, comparison, mark up to here, Previously. *(Built 26 Dec 2026: `library.md` §6.2.)*
 6. **Player.** VLC, then mpv, then MPC-HC / BE; IINA, PotPlayer and custom. Progress and history. *(Built 26 Dec 2026: `library.md` §5. Only VLC was tested for real.)*
 7. **People.** Credits, index and profile. *(Built 26 Dec 2026: `library.md` §6.3.)*

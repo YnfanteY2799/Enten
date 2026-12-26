@@ -9,7 +9,7 @@
 | Watch Party | `#/Watch/<id>?panel=party&party=create|join|live` | party-stage, party-code, party-members, party-chat, party-start | F151 |
 | Unified player | `#/Watch/<id>` `?stream=1` `&gate=1` `?panel=subs|capture|episodes|cast|sound|anime4k|external|safety|info` | player19, stream-chip, stream-gate, skip-intro, mini-btn | F152 |
 | Reader + novel | `#/Read/<id>`, `?novel=1` | reader-tools19, reading-time, novel-reader | F153 |
-| Design switcher | `#/Library?design=original|rc18|flow`, same on Following | design-bar, design-switch | F154 |
+| Design switcher | `#/Following?design=original|rc18|flow`. Not on the Library: one design since D-79, `library.md` §6.5 | design-bar, design-switch | F154 |
 | Library New | `#/Library` `?focus=` `?tab=fav` `?sort=aired` | flow-hero, flow-card, fav-shelf, quick-edit, unwatched, lib-sort | F155, F167 |
 | Following New | `#/Following` `?fresh=1` `?day=3` | flow-stage, ink-week, ink-day, ink-slot, fresh-band, people-entry | F156 |
 | Favorites | `#/Favorites` `?tab=` | fav-grid, heart, fav-sync | F157, F158 |

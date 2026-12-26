@@ -1,6 +1,6 @@
 # Library, Series and playback (M08) · docs v1.17
 
-> **Contract for Milestone 08, approved by Yassett on 25 Dec 2026.** Decisions: sharing, filing and `Unsorted` (**D-76**), scope (**D-77**), Share (**D-78**). Commands and types: [`ipc.md`](ipc.md) → *Library, series, progress*. Tables: [`schema-v11-library.sql`](schema-v11-library.sql) (migration 0018; it has shipped, so later changes go in the next free number: 0019 is Home's widgets). Screens: [`library-following.md`](library-following.md), [`rc19-screens.md`](rc19-screens.md), SPEC-technical §3.4, §5.1, §10.
+> **Contract for Milestone 08, approved by Yassett on 25 Dec 2026.** Decisions: sharing, filing and `Unsorted` (**D-76**), scope (**D-77**), Share (**D-78**), one Library (**D-79**). Commands and types: [`ipc.md`](ipc.md) → *Library, series, progress*. Tables: [`schema-v11-library.sql`](schema-v11-library.sql) (migration 0018; it has shipped, so later changes go in the next free number: 0019 is Home's widgets). Screens: [`library-following.md`](library-following.md), [`rc19-screens.md`](rc19-screens.md), SPEC-technical §3.4, §5.1, §10.
 
 ## 1. Filing
 
@@ -140,9 +140,9 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 
 ## 6. Screens
 
-- **Library:** three designs (F154), New first. Tabs: All · Watching / Reading · Finished · Up next (planned) · Favorites. Tabs, tags, sort and view are worked out in the page from one `library_list`. Card styles (F172), quick edit, badge and *aired* sort (F167). Franchise cards and Collections are not shown until M21.
-  Built 26 Dec 2026: §6.1.
-- **Order of the favorites (F157):** the Favorites tab of *New* opens in *My order*. *Change order* makes it a list: drag by the handle, Space and the arrows, or the arrow buttons. The Favorites row above the shelf has the same order. *Original* and *RC-18* have no Favorites tab.
+- **Library:** one design, with cards you can edit (D-79, instead of the three of F154). Tabs, find, filter, sort and view are worked out in the page from one `library_list`. Card styles (F172), quick edit, badge and *aired* sort (F167). Franchise cards and Collections are not shown until M21.
+  Built 26 Dec 2026: §6.1 and §6.5.
+- **Order of the favorites (F157):** the Favorites tab opens in *My order*. *Change order* makes it a list: drag by the handle, Space and the arrows, or the arrow buttons. The Favorites row above the shelf has the same order.
 - **Series** `#/Series/:id`: SPEC-technical §3.4. A series card anywhere calls `series_open` first, which gives a series its id without adding it to the library. Built 26 Dec 2026: §6.2. Release options and *Get missing* use `search_query`; release comparison (F164) sets two or three of those results side by side, so neither needs a command.
 - **Not shown until they work:** *Read* (M10), *Follow* (M09). Manga can be opened in its folder and marked read.
 - **Previously (F162):** after 14 days away from a started series: where you stopped, when, and the titles of the last three units you finished. No plot recap: AniList has no episode summaries, and the prototype's text is mock.
@@ -156,12 +156,12 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 
 *Built 26 Dec 2026 (`src/components/pages/Library/`, `library/items.rs`, `edit.rs`).*
 
-- **Address:** `?tab=`, `?tag=`, `?gallery=1` (the card styles) and `?unsorted=1`. View, design, sort, the badge and *Hero follows the card* are `library.*` settings; the card style is kept per mode. They are also in Settings › Appearance.
+- **Address:** `?tab=`, `?q=`, `?show=`, `?format=`, `?tag=`, `?cards=1` (*Edit cards*), `?edit=<seriesId>` and `?unsorted=1`. View, sort, the badge and *The hero follows the card* are `library.*` settings; style, size and what a card shows are kept per mode. They are also in Settings › Appearance.
 - **What it counts:** episodes or chapters; volumes when a manga has no chapters. Specials never count. A file with two episodes counts for both. A missing file does not count.
 - **Quick edit:** status, score, heart, *Remove*. Status has Undo. *Remove* waits for the undo toast.
 - ***Delete files too*** asks first, then sends the files to the recycle bin and stops sharing them. When a drive has no bin or a file is in use, the series stays and the page says so. Nothing is ever deleted for good.
 - **Removing without deleting** keeps the files and the progress. Scans leave the series out until it is added again.
-- **Keyboard:** the shelf is one tab stop. Arrows, Home and End move inside it.
+- **Keyboard:** the shelf is one tab stop. Arrows, Home and End move inside it, *E* edits the series. The hero stays with the card that has the focus until the mouse really moves.
 - **Unsorted** groups the files of one release, so one pick links them all.
 
 **Differs from the prototype until later:** the hero offers *Watch* or *Resume* when the next episode is on this computer, or *Find*, which opens the Series page on that unit. A manga only says that the chapter is here: no *Read* (M10), no History link (M13), no franchises or Collections (M21). The hero shows facts in place of a synopsis: `library_list` has none.
@@ -217,6 +217,72 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 - **Home is asked again** when the library changes. Missing files do not count as on disk.
 - **qBittorrent import** with *Add them to the library*: each torrent's series is looked up after the import, one name every two seconds. When it is sure and the download is whole, its files join the library where they are (`origin` `import`); nothing is moved. When it is not sure, the torrent stays in Downloads only.
 - **Not here yet:** a manga in Tonight opens its series (the reader is M10).
+
+### 6.5 One Library, and cards you can edit (D-79)
+
+*Approved and built 26 Dec 2026 (`src/components/pages/Library/`, `library/edit.rs`, `progress.rs`, `settings.rs`). Types: `ipc.md` and `settings.schema.json`.*
+
+**One design.** *Original*, *RC-18* and *New* became one page. The switch at the top is gone, in Settings too. What stayed of each:
+
+| From | Stayed | Went |
+|---|---|---|
+| Original | the pond, its sentence and the chart of the real shelf; the book card, as a sixth card style; the filters *Unwatched* and *Downloaded*; sort by size | its own tabs and its own sort |
+| RC-18 | the tags | its poster: *Poster* already is one |
+| New | the art that follows what you point at, the Favorites row and *My order*, card styles, views, sort | its wide hero |
+
+**The page, from the top:**
+
+1. Title, *Scan now*, and the notices (a drive that is away, files that need a series).
+2. **Hero:** one ink card. Left: how the shelf stands, in a sentence. Right: the art of the series you left off at, with *Resume* or *Find*, the heart and *Edit*; it changes to the series you point at when `library.hoverCard` is on. Below, in the water: every series by how far along it is. In a narrow window the art goes under the sentence.
+3. **Favorites** row. Not on the Favorites tab, and not while something is searched or filtered.
+4. **Toolbar**, which stays at the top while you scroll: tabs, *Find in your library*, *Filter*, sort, view, *Edit cards*.
+5. The shelf.
+
+- **Tabs:** All, Watching / Reading, Finished, Up next, Favorites; *Paused* and *Dropped* only while they have something. The numbers are the ones of what is searched and filtered.
+- **Find:** looks in every title of a series (yours, English, romaji, Japanese) and in your tags. In the address as `?q=`.
+- **Filter:** unwatched, on this computer, still airing, format, genres and your tags. What is on stands beside the toolbar as chips you can take away, with *Clear all*.
+- **Sort:** as now, plus *Recently added* and *Size on disk*.
+
+**Edit cards** (`?cards=1`) opens over the shelf, and the shelf changes as you choose. Saved for anime and manga apart:
+
+- **Style:** Poster, Spine, Banner, Info, Minimal, Book. Each is drawn with one of your own series.
+- **Size:** small, medium or large, for the Grid view.
+- **What it shows:** next episode, progress line, count, year and format, genres, your score and Japanese title. The unwatched badge is here too, one switch for both modes. What a style has no room for is off and says why.
+- ***Back to the start*** puts the mode's defaults back, with Undo.
+
+**Edit a series** (`?edit=<seriesId>`) is a panel at the side. It opens from the pencil in quick edit, in the hero and in the list, with *E* on a card, and from *More* on the Series page. Quick edit stays for one-click changes.
+
+- **Fields:** your own title, your tags (it offers the ones you already use), status, score, episodes watched, the dates you started and finished, the heart, and *Remove from library*.
+- **Saving:** each change shows at once and is saved when you leave the field. Fewer or more episodes watched waits for the undo toast, because it changes many at once.
+- **Your title is only for showing.** Folders, matching and searches keep AniList's names, so a nickname cannot break them. Empty: AniList's title is back. The folder name is `series_name` in `library/mod.rs`; the names a release is searched and matched by are `namesOf` in `Series/utils/releases.ts`.
+
+**Settings** (`library.*`):
+
+| Key | Values | Default |
+|---|---|---|
+| `cardStyle.anime`, `.manga` | gained `book` | poster, spine |
+| `cardSize.anime`, `.manga` (new) | small · medium · large | medium |
+| `cardShow.anime`, `.manga` (new) | list of `next` · `progress` · `count` · `facts` · `genres` · `score` · `native` | next, progress |
+| `sort` | gained `added` · `size` | recent |
+
+`unwatchedBadge`, `hoverCard` and `view` are as they were. `design` was taken out: an old settings file or backup that has it still opens, and the key is dropped when it is read.
+
+**Commands:** `library_set` takes `title`, `tags`, `startedAt` and `completedAt` too; `units_set_done` is new. `LibraryItem` and `SeriesCard` gained the titles and dates the editor needs.
+
+**No migration:** `series.title_user`, `library_items.tags`, `started_at` and `completed_at` have been in the database since 0001.
+
+**Not in this:** your own cover picture (F128), changing several series at once (F71), collections and franchises (M21), and the switch of Following (M09), which keeps `following.design` until it is decided there.
+
+**Done when:**
+
+1. The page has one design, and settings and backups from before still open.
+2. Everything in the table above that stays can be reached.
+3. A change in *Edit cards* shows on the shelf at once and is there after a restart, for its mode only.
+4. A series with your own title is still filed, matched and searched by AniList's names.
+5. Each field of *Edit a series* is there after a restart, and a failed save is taken back and says so.
+6. All of it works with the keyboard alone, in both themes, both languages, at 900 px and with reduced motion.
+
+**Checked 26 Dec 2026.** 1, 3 and 5 in a copy of the app with its own data and an old settings file, before and after a restart; the failed save of 5 in the mocked preview. 4 by a unit test for the folder name, not with a real download. 2 and 6 in the mocked preview, with real keys and pointer. Not run: macOS and Linux.
 
 ## 7. Not in M08
 

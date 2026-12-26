@@ -4,6 +4,18 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.18 · 26 Dec 2026 — One Library, and cards you can edit
+
+**Why:** three designs of the same page meant three sets of tabs and sorts, and none had everything. What a card says could not be chosen, and a series' tags, dates and title could not be changed at all.
+
+### What changed
+
+- **D-79:** *Original*, *RC-18* and *New* are one page (`library.md` §6.5). F154 is now about Following only.
+- **Settings schema:** `library.design` taken out; `library.cardSize` and `library.cardShow` added, per mode; `cardStyle` gained `book`; `sort` gained `added` and `size`. Old files and backups still open.
+- **IPC:** `library_set` takes `title`, `tags`, `startedAt` and `completedAt`. New `units_set_done`. `LibraryItem` gained `titleUser`, `titleEnglish`, `startedAt` and `completedAt`; `SeriesCard` gained `titleEnglish`. No migration.
+
+---
+
 ## v1.17 · 25 Dec 2026 — M08 contracts: Library, Series, playback
 
 **Why:** M07 is closed and M08 had commands without types, no filing rules for sharing, and features labelled phase 3 by mistake.
