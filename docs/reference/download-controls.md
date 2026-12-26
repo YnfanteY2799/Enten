@@ -29,7 +29,7 @@ A right-side sheet (a full-height sheet on phones; the speed controls appear at 
 |---|---|---|---|
 | **Folders** | Anime folder, Manga folder (`folders.anime`, `folders.manga`), Incomplete folder (`downloads.incompletePath`), Efficient filing copy / move / hardlink / reflink (`filing.linkMode`) | device | F3, F61 |
 | **Transfers** | Active at once (`downloads.maxActive`), Queue order mine / newest / smallest (`downloads.queueOrder`), Limits on single transfers (`downloads.perTransferLimits`), Sequential for the next-up one (`downloads.sequentialNext`) | device | F4 |
-| **Seeding** | Share back until ratio (`downloads.seedRatio`), …or this many hours (`downloads.seedHours`), Stop sharing as soon as it finishes (`downloads.stopWhenDone`) | device | F4 |
+| **Seeding** | Share finished downloads (`downloads.shareWhenDone`, off by default; M08, D-76, replaces `stopWhenDone`), then until ratio (`downloads.seedRatio`), …or this many hours (`downloads.seedHours`) | device | F4 |
 | **Connection** | Port, UPnP (`downloads.port`, `downloads.upnp`), Encryption prefer / require / off (`downloads.encryption`), Peers per transfer (`downloads.maxPeers`), DHT/PEX/LPD (`downloads.dht`), Bind to interface, VPN kill-switch (`downloads.bindInterface`, `downloads.killSwitch`) | device | F33 (VPN) |
 | **Direct downloads** | Connections per file (`directSources.connectionsPerFile`, new, 1–8, default 4; `directSources.maxParallel` stays the files-at-once cap), Files at once per host (`directSources.perHost`, new); host resolvers link to Sources → Direct | device | F64, F66 |
 | **Auto-download & rules** | Grab new episodes/chapters automatically (`downloads.autoGrab`; off turns rule matches into Inbox suggestions); link to Following | device | F5, F25 |

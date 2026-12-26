@@ -34,7 +34,7 @@ MUST:
 10. **IP rules.** No official service logos (Nyaa, MAL, AniList, Kitsu, etc.). No copyrighted character art in the product UI; the characters strip uses initials + a silhouette. Mock data only in tests and screenshots you generate.
 11. **Safety is core (F31).** Extensions MUST NOT scan or touch downloaded files. The Safety Check runs for every source.
 12. **Do not invent APIs** for Windows Defender, AMSI, Gatekeeper, ClamAV, or Play Protect. Use only what `docs/reference/safety.md` specifies.
-13. **MVP scope is F1–F36 (docs v1.0).** F37–F63 and the polished extensions to F7, F8, F10, F14, F25, F27, F28, F29 are specified in `docs/reference/polished-features.md` but are **not scheduled**: do not implement, stub or add dependencies for them (libmpv, iroh, ffmpeg, upscaling models, ntfy clients) during the MVP milestones. The only v1.0 additions inside the MVP are open-in-Enten + the drop folder (F3), F35 and the F36 slice; the only schema for them is `docs/reference/schema-v4-mvp-additions.sql` (migration 0004).
+13. **MVP scope is F1–F36 (docs v1.0).** F37–F63 and the polished extensions to F7, F8, F10, F14, F25, F27, F28, F29 are specified in `docs/reference/polished-features.md` but are **not scheduled**: do not implement, stub or add dependencies for them (libmpv, iroh, ffmpeg, upscaling models, ntfy clients) during the MVP milestones. **Except** what a milestone's build doc lists as **In** (for M08: D-77). The only v1.0 additions inside the MVP are open-in-Enten + the drop folder (F3), F35 and the F36 slice; the only schema for them is `docs/reference/schema-v4-mvp-additions.sql` (migration 0004).
 14. **Optional third-party calls** (AniSkip, trace.moe, SauceNAO, ntfy, iroh relays, trailer embeds, model downloads) must be listed in the network ledger (`polished-features.md` §3), **off or click-to-confirm by default**, and silent for incognito series. No new Enten-run service, ever.
 
 ---
@@ -46,7 +46,8 @@ MUST:
 Traps:
 
 - **Rust embeds files from `docs/`** (`include_str!`): `docs/reference/schema/source-manifest.v1.json` (`sources/manifest.rs`), and in tests `docs/reference/schema/examples/community.nyaa-si.json` and `docs/reference/settings.schema.json`. Moving or changing them changes the build. Keep schema edits backward-compatible and run `cargo test` after touching them.
-- **Never edit a migration that shipped** (0001–0017): they are checksummed and applied in real databases. Add the next number.
+- **Never edit a migration that shipped** (0001–0018): they are checksummed and applied in real databases. Add the next number.
+- **A running `tauri dev` rebuilds on every save in `src-tauri` and runs on the real database and the real library.** Work on filing, migrations or deletion in a copy of the tree with its own `CARGO_TARGET_DIR`, and bring it over once its tests pass.
 - **Never redirect a page from its own address.** During a page transition the page that is leaving renders with the next address. Use a router `loader` (see `toHome` in `src/components/pages/index.tsx`).
 
 ---
@@ -116,7 +117,7 @@ src/
   types/
   utils/                       consts, functions, hooks, i18n, sound, uiPrefs.ts
 src-tauri/
-  migrations/                  0001 … 0017
+  migrations/                  0001 … 0018
   src/
     lib.rs                     app builder, plugins, command registration
     commands.rs                thin wrappers; business logic stays out of this file

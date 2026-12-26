@@ -15,6 +15,7 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 - **D-77:** M08 takes what belongs to it and depends on no other milestone. *Watchable now* moves to streaming (F120).
 - **D-78:** *Share* a library file as a magnet link (`share_create`).
 - **Settings schema:** `downloads.shareWhenDone` (replaces `stopWhenDone`), `player.watchedAt`.
+- **Built the same day:** tasks 1–2 of M08 (filing, sharing). Retrying a download that could not be filed is `torrent_resume` / `direct_resume`, so `library_file_download` was dropped. A release of season 2 or later only matches the AniList entry of its own season.
 - **Dropped:** `release_compare`, and the `tab` / `filters` args of `library_list`: the page already has the data.
 
 ---
