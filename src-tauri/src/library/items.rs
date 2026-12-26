@@ -48,6 +48,9 @@ pub struct LibraryItem {
     pub title: String,
     pub title_romaji: String,
     pub title_native: Option<String>,
+    /// The title the user gave it, which is what `title` is then.
+    pub title_user: Option<String>,
+    pub title_english: Option<String>,
     pub cover: Option<String>,
     pub cover_color: Option<String>,
     pub banner: Option<String>,
@@ -72,6 +75,8 @@ pub struct LibraryItem {
     pub last_aired_at: Option<i64>,
     pub last_activity_at: Option<i64>,
     pub added_at: i64,
+    pub started_at: Option<i64>,
+    pub completed_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -207,10 +212,10 @@ async fn read(
     let rows = sqlx::query(
         "SELECT s.id, s.anilist_id, s.mode, \
                 COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji) AS title, \
-                s.title_romaji, s.title_native, s.cover_url, s.cover_color, s.banner_url, s.format, s.season_year, s.status, \
+                s.title_romaji, s.title_native, NULLIF(s.title_user, '') AS title_user, NULLIF(s.title_english, '') AS title_english, s.cover_url, s.cover_color, s.banner_url, s.format, s.season_year, s.status, \
                 s.total_units, s.total_volumes, s.next_airing_at, s.next_airing_unit, \
                 json_extract(s.metadata_json, '$.genres') AS genres, \
-                li.list_status, li.score, li.tags, li.on_disk_bytes, li.added_at, \
+                li.list_status, li.score, li.tags, li.on_disk_bytes, li.added_at, li.started_at, li.completed_at, \
                 (SELECT f.position FROM favorites f WHERE f.mode = s.mode AND f.kind = 'series' AND f.ref = s.id) AS favorite, \
                 po.position AS plan_position, po.starred, \
                 (SELECT MAX(h.at) FROM history h WHERE h.series_id = s.id AND h.deleted_at IS NULL AND h.event IN ('started','completed')) AS seen_at \
@@ -327,6 +332,8 @@ fn item(row: &SqliteRow, mut units: Vec<Unit>, now: i64) -> Result<LibraryItem, 
         title: row.try_get("title")?,
         title_romaji: row.try_get("title_romaji")?,
         title_native: row.try_get("title_native")?,
+        title_user: row.try_get("title_user")?,
+        title_english: row.try_get("title_english")?,
         cover: row.try_get("cover_url")?,
         cover_color: row.try_get("cover_color")?,
         banner: row.try_get("banner_url")?,
@@ -359,6 +366,8 @@ fn item(row: &SqliteRow, mut units: Vec<Unit>, now: i64) -> Result<LibraryItem, 
         last_aired_at: aired.or_else(|| before(next_at?, next_unit, now)),
         last_activity_at: touched.max(seen),
         added_at: row.try_get("added_at")?,
+        started_at: row.try_get("started_at")?,
+        completed_at: row.try_get("completed_at")?,
         next: next(units, counted, &released),
     })
 }

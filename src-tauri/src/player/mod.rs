@@ -167,7 +167,7 @@ async fn item(db: &Db, file_id: i64, hide18: bool) -> Result<Item, IpcError> {
     let row = sqlx::query(
         "SELECT f.path, f.missing_at IS NOT NULL AS missing, f.series_id, f.unit_id, u.kind, u.number, u.duration_s, \
                 p.position_s, COALESCE(p.fraction, 0.0) AS fraction, \
-                COALESCE(s.title_user, s.title_english, s.title_romaji) AS title, \
+                COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji) AS title, \
                 COALESCE(json_extract(s.metadata_json, '$.adult'), 0) AS adult, \
                 (SELECT player_kind FROM series_prefs WHERE series_id = f.series_id) AS picked \
          FROM files f LEFT JOIN units u ON u.id = f.unit_id LEFT JOIN progress p ON p.unit_id = f.unit_id \

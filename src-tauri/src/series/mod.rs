@@ -44,8 +44,9 @@ pub struct SeriesCard {
     pub anilist_id: i64,
     /// The local row, when the user has picked this series before.
     pub series_id: Option<i64>,
-    /// English title when AniList has one, else romaji.
+    /// The user's own title, else the English one when AniList has one, else romaji.
     pub title: String,
+    pub title_english: Option<String>,
     pub title_romaji: Option<String>,
     pub title_native: Option<String>,
     pub format: Option<String>,
@@ -131,6 +132,7 @@ impl SeriesCard {
                 .clone()
                 .or_else(|| romaji.clone())
                 .unwrap_or_default(),
+            title_english: media.title.english.clone(),
             title_romaji: romaji,
             title_native: media.title.native.clone(),
             format: media.format.clone(),
@@ -552,14 +554,11 @@ pub(crate) fn card_of(row: &SqliteRow) -> Result<SeriesCard, sqlx::Error> {
         .and_then(|raw| serde_json::from_str(&raw).ok())
         .unwrap_or_default();
     let romaji: Option<String> = row.try_get("title_romaji")?;
-    let title = [
-        row.try_get("title_user")?,
-        row.try_get("title_english")?,
-        romaji.clone(),
-    ]
-    .into_iter()
-    .flatten()
-    .find(|title: &String| !title.is_empty());
+    let english: Option<String> = row.try_get("title_english")?;
+    let title = [row.try_get("title_user")?, english.clone(), romaji.clone()]
+        .into_iter()
+        .flatten()
+        .find(|title: &String| !title.is_empty());
     let units: Option<i64> = row.try_get("total_units")?;
     let next_at: Option<i64> = row.try_get("next_airing_at")?;
     let next_unit: Option<f64> = row.try_get("next_airing_unit")?;
@@ -569,6 +568,7 @@ pub(crate) fn card_of(row: &SqliteRow) -> Result<SeriesCard, sqlx::Error> {
             .unwrap_or_default(),
         series_id: Some(row.try_get("id")?),
         title: title.unwrap_or_default(),
+        title_english: english.filter(|title| !title.is_empty()),
         title_romaji: romaji,
         title_native: row.try_get("title_native")?,
         format: row.try_get("format")?,

@@ -18,7 +18,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 
 ### What is registered today
 
-`src-tauri/src/lib.rs` is the list of what exists; [`../STATUS.md`](../STATUS.md) keeps the count (145 on 26 Dec 2026). Every registered command is described below. These parts are **specified, not built**: *Library, series, progress* (except `library_scan`, `library_unsorted`, `library_match`, `library_list`, `library_set`, `library_remove`, `favorite_set`, `share_create`, `series_open`, `series_get`, `progress_set`, `units_mark_upto`, `player_detect`, `player_open`, `series_set_player`, `series_credits`, `people_list`, `people_get`, `plan_reorder`, `plan_star`, `favorites_list`, `favorites_reorder` and `home_tonight`), *Rules*, *Sync*, *Reader*, the built-in *Player* (M18), *Stats road and Recap*, *Library, Following and people*, and the v1.16 (RC-19) commands.
+`src-tauri/src/lib.rs` is the list of what exists; [`../STATUS.md`](../STATUS.md) keeps the count (146 on 26 Dec 2026). Every registered command is described below. These parts are **specified, not built**: *Library, series, progress* (except `library_scan`, `library_unsorted`, `library_match`, `library_list`, `library_set`, `library_remove`, `favorite_set`, `share_create`, `series_open`, `series_get`, `progress_set`, `units_mark_upto`, `units_set_done`, `player_detect`, `player_open`, `series_set_player`, `series_credits`, `people_list`, `people_get`, `plan_reorder`, `plan_star`, `favorites_list`, `favorites_reorder` and `home_tonight`), *Rules*, *Sync*, *Reader*, the built-in *Player* (M18), *Stats road and Recap*, *Library, Following and people*, and the v1.16 (RC-19) commands.
 
 ## Commands
 
@@ -98,6 +98,7 @@ type GenreShelf = { genre: string; series: SeriesCard[] };
 
 type SeriesCard = {
   anilistId: number; seriesId: number | null; title: string; titleRomaji: string | null; titleNative: string | null;
+  titleEnglish: string | null;        // `title` can be the user's own, so search and match by these (D-79)
   format: string | null; status: string | null; season: string | null; year: number | null;
   episodes: number | null; chapters: number | null; volumes: number | null;
   cover: string | null; coverColor: string | null; banner: string | null; studio: string | null; genres: string[];
@@ -283,7 +284,7 @@ New `IpcError` variants: `Locked`, `WrongSecret { triesLeft: number }`, `Wait { 
 | `library_unsorted` | `{ mode: Mode }` | `UnsortedFile[]`. A chapter made of images is one entry: `path` and `name` are its folder, `id` its first page. `candidates` come from what AniList answered in the last 24 h and can be empty; `series_match` asks | 08 |
 | `library_match` | `{ mode: Mode; fileIds: number[]; anilistId: number }` | `{ seriesId: number; linked: number; filed: number }`. Remembers the pick for the parsed name. Only files a download brought are moved. Also corrects files that have another series. `linked` counts the pages and subtitles that went along. Errors: `not_found`, `anilist_*` | 08 |
 | `share_create` | `{ fileId: number }` | `ShareLink`: the file's original magnet, or a new torrent made from it, shared from the library until the user stops it. Errors: `share_private`, `share_needs_dht`, `file_missing`, `share_failed`, `guard_holding`, `not_found` | 08 (D-78) |
-| `library_set` | `{ seriesId: number; status?: ListStatus; score?: number \| null }` | `LibraryItem` (F167). Adds the series when it is not in the library, so *Plan* is `status: "planning"`; without a status a new one is `current`. `score: null` takes the score away. Errors: `not_found`, `invalid_args` (a score outside 0–10) | 08 |
+| `library_set` | `{ seriesId: number; status?: ListStatus; score?: number \| null; title?: string \| null; tags?: string[]; startedAt?: number \| null; completedAt?: number \| null }` | `LibraryItem` (F167, D-79). What is left out stays as it is. Adds the series when it is not in the library, so *Plan* is `status: "planning"`; without a status a new one is `current`. `score: null` takes the score away. `title` is the user's own and only for showing: 1–200 characters, `null` is AniList's again. `tags` are all of them: at most 20 of 1–40 characters, the same word once. Finished is not before started. Errors: `not_found`, `invalid_args` (a value outside these limits; nothing is changed) | 08 |
 | `library_remove` | `{ seriesId: number; deleteFiles: boolean }` | `null`. Progress and history stay. `deleteFiles` sends its files to the OS trash and stops sharing them; without it they stay on disk and scans leave the series out. Errors: `not_found`, `folder_offline` (nothing was touched), `trash_failed` (a file is in use, or its drive has no bin: the series stays with what is left; nothing is deleted for good) | 08 |
 | `plan_reorder` | `{ mode: Mode; seriesIds: number[] }` | `null` (F67) | 08 |
 | `plan_star` | `{ seriesId: number; starred: boolean }` | `null` (F67) | 08 |
@@ -295,6 +296,7 @@ New `IpcError` variants: `Locked`, `WrongSecret { triesLeft: number }`, `Wait { 
 | `series_set_incognito` | `{ id: number; incognito: boolean }` | `SeriesDetail` | 13 |
 | `progress_set` | `{ unitId: number; positionS?: number; page?: number; fraction: number; completed?: boolean }` | `Progress` (`completed: false` with `fraction: 0` marks it unwatched) | 08 |
 | `units_mark_upto` | `{ unitId: number }` | `{ changed: number }`: this unit and every earlier one of its kind. The page calls it when the undo toast ends | 08 (F163) |
+| `units_set_done` | `{ seriesId: number; done: number }` | `{ changed: number }`: the first `done` main units are watched and the later ones are not. History stays. The page calls it when the undo toast ends. Errors: `not_found`, `invalid_args` | 08 (D-79) |
 | `history_list` | `{ mode: Mode; cursor?: number }` | `HistoryPage` | 13 |
 | `player_detect` | none | `PlayerFound[]` (nothing is started) | 08 (F124) |
 | `player_open` | `{ fileId: number; startS?: number }` | `{ launched: boolean; player: PlayerKind }`. Without `startS` it resumes where the unit stopped. `launched: false`: that file is open already, and nothing was started. Errors: `not_found`, `invalid_args` (not a video), `file_missing`, `file_unsafe`, `player_not_set`, `player_not_found`, `player_failed` | 08 |
@@ -326,7 +328,8 @@ type PersonKind = "studio" | "staff" | "author" | "artist" | "character" | "va";
 
 type LibraryItem = {
   seriesId: number; anilistId: number | null; mode: Mode;
-  title: string; titleRomaji: string; titleNative: string | null;
+  title: string;                      // the user's own, else AniList's
+  titleUser: string | null; titleEnglish: string | null; titleRomaji: string; titleNative: string | null;
   cover: string | null; coverColor: string | null; banner: string | null;
   format: string | null; year: number | null; genres: string[]; tags: string[];
   airing: string | null;              // AniList's status: RELEASING, FINISHED …
@@ -341,6 +344,7 @@ type LibraryItem = {
   nextAiring: { at: number; unit: number } | null;
   // The newest unit that is out, else the stored next airing once it has passed, else a week before it.
   lastAiredAt: number | null; lastActivityAt: number | null; addedAt: number;
+  startedAt: number | null; completedAt: number | null;
 };
 type NextUnit = { unitId: number; kind: UnitKind; number: number; title: string | null; fileId: number | null; fraction: number; positionS: number | null; durationS: number | null };
 

@@ -169,6 +169,7 @@ pub fn run() {
             commands::player_open,
             commands::series_set_player,
             commands::units_mark_upto,
+            commands::units_set_done,
             commands::safety_events,
             commands::home_list_blocks,
             commands::home_save_layout,

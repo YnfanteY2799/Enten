@@ -4,6 +4,7 @@ use serde::Serialize;
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqliteConnection};
 
+use super::items::counted_kind;
 use crate::clock::now_ms;
 use crate::db::{Db, Priority};
 use crate::error::IpcError;
@@ -246,6 +247,99 @@ pub(super) async fn mark_upto(db: &Db, series_id: i64, unit_id: i64) -> Result<u
     Ok(changed)
 }
 
+/// The most that can be marked in a series whose length nobody knows.
+const MOST_UNITS: u32 = 5000;
+
+/// `units_set_done`: the first `done` of what the series is counted in are watched or read, and the later ones are not.
+/// Like the other bulk mark, history hears nothing of it. What is half seen stays half seen. Returns how many changed.
+pub(super) async fn set_done(db: &Db, series_id: i64, done: u32) -> Result<u64, IpcError> {
+    let mode = super::edit::mode_of(db, series_id).await?;
+    let units: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT u.kind, COALESCE(p.completed OR p.fraction > 0, 0) OR EXISTS (SELECT 1 FROM files f \
+             WHERE f.unit_id = u.id AND f.missing_at IS NULL AND f.superseded_by IS NULL) \
+         FROM units u LEFT JOIN progress p ON p.unit_id = u.id WHERE u.series_id = ?1",
+    )
+    .bind(series_id)
+    .fetch_all(&db.reader)
+    .await?;
+    let kind = counted_kind(
+        mode,
+        units.iter().map(|(kind, used)| (kind.as_str(), *used)),
+    );
+    let known = units.iter().filter(|(one, _)| one == kind).count();
+    let total: Option<u32> = sqlx::query_scalar(if kind == "volume" {
+        "SELECT total_volumes FROM series WHERE id = ?1"
+    } else {
+        "SELECT total_units FROM series WHERE id = ?1"
+    })
+    .bind(series_id)
+    .fetch_one(&db.reader)
+    .await?;
+    let most = total
+        .filter(|&total| total > 0)
+        .unwrap_or(MOST_UNITS)
+        .max(u32::try_from(known).unwrap_or(u32::MAX));
+    if done > most {
+        return Err(IpcError::new(
+            "invalid_args",
+            format!("this series has {most} at most"),
+        ));
+    }
+    let changed = db
+        .write(Priority::User, move |conn| {
+            Box::pin(async move {
+                let now = now_ms();
+                // The ones that have no row yet, never past the end of the series.
+                sqlx::query(
+                    "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?3) \
+                     INSERT INTO units (series_id, kind, number) SELECT ?1, ?2, i FROM n WHERE i <= ?3 \
+                     ON CONFLICT (series_id, kind, number) DO NOTHING",
+                )
+                .bind(series_id)
+                .bind(kind)
+                .bind(total.filter(|&total| total > 0).map_or(done, |total| done.min(total)))
+                .execute(&mut *conn)
+                .await?;
+                let seen = sqlx::query(
+                    "INSERT INTO progress (unit_id, fraction, completed, completed_at, updated_at) \
+                     SELECT id, 1, 1, ?4, ?4 FROM (SELECT id FROM units WHERE series_id = ?1 AND kind = ?2 ORDER BY number LIMIT ?3) \
+                     WHERE true \
+                     ON CONFLICT (unit_id) DO UPDATE SET fraction = 1, completed = 1, completed_at = excluded.completed_at, \
+                       position_s = NULL, page = NULL, updated_at = excluded.updated_at WHERE completed = 0",
+                )
+                .bind(series_id)
+                .bind(kind)
+                .bind(done)
+                .bind(now)
+                .execute(&mut *conn)
+                .await?
+                .rows_affected();
+                let unseen = sqlx::query(
+                    "DELETE FROM progress WHERE completed = 1 AND unit_id IN ( \
+                       SELECT id FROM units WHERE series_id = ?1 AND kind = ?2 ORDER BY number LIMIT -1 OFFSET ?3)",
+                )
+                .bind(series_id)
+                .bind(kind)
+                .bind(done)
+                .execute(&mut *conn)
+                .await?
+                .rows_affected();
+                if unseen > 0 {
+                    reopen(conn, series_id, now).await?;
+                }
+                if seen > 0 {
+                    begin(conn, series_id, now).await?;
+                }
+                if done > 0 && seen + unseen > 0 {
+                    finish(conn, series_id, now).await?;
+                }
+                Ok(seen + unseen)
+            })
+        })
+        .await?;
+    Ok(changed)
+}
+
 /// A series someone started is being watched: it joins the library, and leaves the plan.
 async fn begin(conn: &mut SqliteConnection, series_id: i64, now: i64) -> Result<(), sqlx::Error> {
     super::filing::join_library(conn, series_id).await?;
@@ -365,6 +459,58 @@ mod tests {
         let item = one(&db, 2).await.unwrap().unwrap();
         assert_eq!((item.status.as_str(), item.done), ("current", 5));
         assert_eq!(mark_upto(&db, 2, 4).await.unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn how_far_along_goes_both_ways() {
+        let (_dir, db) = rig().await;
+        set(&db, 1, 3, step(0.4, None)).await.unwrap();
+        let wrote = events(&db).await;
+        assert_eq!(set_done(&db, 1, 2).await.unwrap(), 2);
+        let state = async |id| {
+            let item = one(&db, id).await.unwrap().unwrap();
+            (item.status, item.done)
+        };
+        assert_eq!(state(1).await, ("current".into(), 2));
+        assert_eq!(set_done(&db, 1, 1).await.unwrap(), 1);
+        let half: f64 = sqlx::query_scalar("SELECT fraction FROM progress WHERE unit_id = 3")
+            .fetch_one(&db.reader)
+            .await
+            .unwrap();
+        assert_eq!(half, 0.4, "what is half seen stays");
+
+        assert_eq!(set_done(&db, 1, 3).await.unwrap(), 2);
+        assert_eq!(state(1).await, ("completed".into(), 3));
+        assert_eq!(set_done(&db, 1, 3).await.unwrap(), 0);
+        assert_eq!(set_done(&db, 1, 0).await.unwrap(), 3);
+        assert_eq!(state(1).await, ("current".into(), 0));
+        assert_eq!(events(&db).await, wrote, "a bulk mark is not history");
+
+        assert_eq!(set_done(&db, 1, 4).await.unwrap_err().code, "invalid_args");
+        assert_eq!(set_done(&db, 9, 1).await.unwrap_err().code, "not_found");
+    }
+
+    #[tokio::test]
+    async fn chapters_nobody_listed_are_made_and_counted_in_order() {
+        let (_dir, db) = rig().await;
+        assert_eq!(set_done(&db, 2, 5).await.unwrap(), 5);
+        let read = async || -> Vec<f64> {
+            sqlx::query_scalar(
+                "SELECT u.number FROM units u JOIN progress p ON p.unit_id = u.id WHERE u.series_id = 2 ORDER BY u.number",
+            )
+            .fetch_all(&db.reader)
+            .await
+            .unwrap()
+        };
+        // Five are read, and 4.5 is one of them.
+        assert_eq!(read().await, [1.0, 2.0, 3.0, 4.0, 4.5]);
+        assert_eq!(one(&db, 2).await.unwrap().unwrap().done, 5);
+        assert_eq!(set_done(&db, 2, 2).await.unwrap(), 3);
+        assert_eq!(read().await, [1.0, 2.0]);
+        assert_eq!(
+            set_done(&db, 2, 5001).await.unwrap_err().code,
+            "invalid_args"
+        );
     }
 
     #[tokio::test]

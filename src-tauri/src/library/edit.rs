@@ -14,11 +14,51 @@ use crate::db::{Db, Priority, json_ids, path_key};
 use crate::error::IpcError;
 use crate::settings::Mode;
 
-/// What `library_set` changes. What is `None` stays as it is; `score: Some(None)` takes the score away.
-#[derive(Debug, Clone, Copy, Default)]
+/// What `library_set` changes. What is `None` stays as it is; `Some(None)` takes the score, the title or the date away.
+#[derive(Debug, Clone, Default)]
 pub struct Change {
     pub status: Option<ListStatus>,
     pub score: Option<Option<f64>>,
+    /// The user's own title. It is only for showing: folders and matching keep AniList's.
+    pub title: Option<Option<String>>,
+    pub tags: Option<Vec<String>>,
+    pub started_at: Option<Option<i64>>,
+    pub completed_at: Option<Option<i64>>,
+}
+
+const MAX_TITLE: usize = 200;
+const MAX_TAGS: usize = 20;
+const MAX_TAG: usize = 40;
+
+fn wrong(message: &str) -> IpcError {
+    IpcError::new("invalid_args", message)
+}
+
+fn clean_title(title: &str) -> Result<String, IpcError> {
+    let title = title.trim();
+    if title.is_empty() || title.chars().count() > MAX_TITLE {
+        return Err(wrong("a title has 1 to 200 characters"));
+    }
+    Ok(title.to_string())
+}
+
+/// The tags as they are kept: without space around them, and the same word once whatever its capitals.
+fn clean_tags(tags: &[String]) -> Result<Vec<String>, IpcError> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for tag in tags {
+        let tag = tag.trim();
+        if tag.is_empty() || tag.chars().count() > MAX_TAG {
+            return Err(wrong("a tag has 1 to 40 characters"));
+        }
+        if seen.insert(tag.to_lowercase()) {
+            out.push(tag.to_string());
+        }
+    }
+    if out.len() > MAX_TAGS {
+        return Err(wrong("a series has at most 20 tags"));
+    }
+    Ok(out)
 }
 
 /// The mode of a series, or `not_found`.
@@ -33,12 +73,50 @@ pub(super) async fn mode_of(db: &Db, series_id: i64) -> Result<Mode, IpcError> {
 
 /// Changes a series, and puts it in the library when it is not there. A new one without a status is *Watching*.
 pub(super) async fn set(db: &Db, series_id: i64, change: Change) -> Result<(), IpcError> {
-    let Change { status, score } = change;
+    let Change {
+        status,
+        score,
+        title,
+        tags,
+        started_at,
+        completed_at,
+    } = change;
     if score
         .flatten()
         .is_some_and(|score| !(0.0..=10.0).contains(&score))
     {
-        return Err(IpcError::new("invalid_args", "a score goes from 0 to 10"));
+        return Err(wrong("a score goes from 0 to 10"));
+    }
+    if [started_at, completed_at]
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|at| at < 0)
+    {
+        return Err(wrong("a date is not before 1970"));
+    }
+    let title = title
+        .map(|title| title.as_deref().map(clean_title).transpose())
+        .transpose()?;
+    let tags = tags
+        .as_deref()
+        .map(clean_tags)
+        .transpose()?
+        .map(|tags| serde_json::json!(tags).to_string());
+    if started_at.is_some() || completed_at.is_some() {
+        let saved: Option<(Option<i64>, Option<i64>)> = sqlx::query_as(
+            "SELECT started_at, completed_at FROM library_items WHERE series_id = ?1 AND deleted_at IS NULL",
+        )
+        .bind(series_id)
+        .fetch_optional(&db.reader)
+        .await?;
+        let (started, completed) = saved.unwrap_or_default();
+        let dates = started_at
+            .unwrap_or(started)
+            .zip(completed_at.unwrap_or(completed));
+        if dates.is_some_and(|(started, completed)| completed < started) {
+            return Err(wrong("a series is not finished before it is started"));
+        }
     }
     db.write(Priority::User, move |conn| {
         Box::pin(async move {
@@ -75,6 +153,34 @@ pub(super) async fn set(db: &Db, series_id: i64, change: Change) -> Result<(), I
                     .execute(&mut *conn)
                     .await?;
             }
+            if let Some(title) = title {
+                sqlx::query("UPDATE series SET title_user = ?2, updated_at = ?3 WHERE id = ?1")
+                    .bind(series_id)
+                    .bind(title)
+                    .bind(now)
+                    .execute(&mut *conn)
+                    .await?;
+            }
+            if let Some(tags) = tags {
+                sqlx::query("UPDATE library_items SET tags = ?2 WHERE series_id = ?1")
+                    .bind(series_id)
+                    .bind(tags)
+                    .execute(&mut *conn)
+                    .await?;
+            }
+            // After the status, which dates a series by itself.
+            sqlx::query(
+                "UPDATE library_items SET started_at = CASE WHEN ?2 THEN ?3 ELSE started_at END, \
+                   completed_at = CASE WHEN ?4 THEN ?5 ELSE completed_at END \
+                 WHERE series_id = ?1 AND (?2 OR ?4)",
+            )
+            .bind(series_id)
+            .bind(started_at.is_some())
+            .bind(started_at.flatten())
+            .bind(completed_at.is_some())
+            .bind(completed_at.flatten())
+            .execute(&mut *conn)
+            .await?;
             count_files(conn, series_id).await
         })
     })
@@ -327,6 +433,73 @@ mod tests {
             set(&db, 1, score(Some(11.0))).await.unwrap_err().code,
             "invalid_args"
         );
+    }
+
+    #[tokio::test]
+    async fn the_users_own_title_tags_and_dates() {
+        let (_dir, db) = open().await;
+        set(
+            &db,
+            1,
+            Change {
+                title: Some(Some("  My One ".into())),
+                tags: Some(["Rewatch", " cozy", "rewatch"].map(String::from).to_vec()),
+                started_at: Some(Some(10)),
+                completed_at: Some(Some(20)),
+                ..Change::default()
+            },
+        )
+        .await
+        .unwrap();
+        let item = one(&db, 1).await.unwrap().unwrap();
+        assert_eq!(
+            (item.title.as_str(), item.title_romaji.as_str()),
+            ("My One", "One")
+        );
+        assert_eq!(item.title_user.as_deref(), Some("My One"));
+        assert_eq!(item.tags, ["Rewatch", "cozy"]);
+        assert_eq!((item.started_at, item.completed_at), (Some(10), Some(20)));
+        // Folders and matching never see it.
+        let name = super::super::series_name(&db, 1).await.unwrap().unwrap();
+        assert_eq!(name.title, "One");
+
+        // One thing alone leaves the others.
+        let dates = |started_at, completed_at| Change {
+            started_at,
+            completed_at,
+            ..Change::default()
+        };
+        set(&db, 1, dates(None, Some(None))).await.unwrap();
+        let back = Change {
+            title: Some(None),
+            ..Change::default()
+        };
+        set(&db, 1, back).await.unwrap();
+        let item = one(&db, 1).await.unwrap().unwrap();
+        assert_eq!((item.title.as_str(), item.title_user), ("One", None));
+        assert_eq!((item.started_at, item.completed_at), (Some(10), None));
+        assert_eq!(item.tags.len(), 2);
+
+        let title = |title: String| Change {
+            title: Some(Some(title)),
+            ..Change::default()
+        };
+        let tags = |tags: Vec<String>| Change {
+            tags: Some(tags),
+            ..Change::default()
+        };
+        for bad in [
+            title("  ".into()),
+            title("x".repeat(201)),
+            tags(vec![String::new()]),
+            tags(vec!["x".repeat(41)]),
+            tags((0..21).map(|n| n.to_string()).collect()),
+            dates(None, Some(Some(9))),
+            dates(Some(Some(-1)), None),
+        ] {
+            let error = set(&db, 1, bad).await.unwrap_err();
+            assert_eq!(error.code, "invalid_args");
+        }
     }
 
     #[tokio::test]

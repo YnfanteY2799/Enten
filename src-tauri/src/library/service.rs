@@ -327,6 +327,20 @@ impl Library {
         Ok(changed)
     }
 
+    /// `units_set_done`.
+    pub async fn set_done(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        series_id: i64,
+        done: u32,
+    ) -> Result<u64, IpcError> {
+        let mode = edit::mode_of(db, series_id).await?;
+        let changed = progress::set_done(db, series_id, done).await?;
+        emit_changed(app, mode, &[series_id]);
+        Ok(changed)
+    }
+
     /// The first half of a scan: the disk.
     async fn look(
         &self,

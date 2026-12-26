@@ -930,8 +930,9 @@ pub enum HomeDesign {
 #[serde(rename_all = "camelCase", deny_unknown_fields, default)]
 pub struct LibraryView {
     pub view: LibraryLayout,
-    pub design: LibraryDesign,
     pub card_style: LibraryCards,
+    pub card_size: LibrarySizes,
+    pub card_show: LibraryShows,
     /// The hero follows the card under the pointer or the focus.
     pub hover_card: bool,
     pub sort: LibrarySort,
@@ -944,8 +945,9 @@ impl Default for LibraryView {
     fn default() -> Self {
         Self {
             view: LibraryLayout::Grid,
-            design: LibraryDesign::Flow,
             card_style: LibraryCards::default(),
+            card_size: LibrarySizes::default(),
+            card_show: LibraryShows::default(),
             hover_card: true,
             sort: LibrarySort::Recent,
             unwatched_badge: true,
@@ -978,12 +980,51 @@ pub enum LibraryLayout {
     Compact,
 }
 
+/// How big the cards of the grid are.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct LibrarySizes {
+    pub anime: LibrarySize,
+    pub manga: LibrarySize,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LibrarySize {
+    Small,
+    #[default]
+    Medium,
+    Large,
+}
+
+/// What a card says about its series, besides its title.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct LibraryShows {
+    pub anime: Vec<LibraryShow>,
+    pub manga: Vec<LibraryShow>,
+}
+
+impl Default for LibraryShows {
+    fn default() -> Self {
+        let first = vec![LibraryShow::Next, LibraryShow::Progress];
+        Self {
+            anime: first.clone(),
+            manga: first,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum LibraryDesign {
-    Original,
-    Rc18,
-    Flow,
+pub enum LibraryShow {
+    Next,
+    Progress,
+    Count,
+    Facts,
+    Genres,
+    Score,
+    Native,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -994,15 +1035,18 @@ pub enum LibraryCard {
     Banner,
     Info,
     Minimal,
+    Book,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum LibrarySort {
     Recent,
+    Added,
     Aired,
     Title,
     Score,
+    Size,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1214,10 +1258,13 @@ fn parse(value: Value) -> Result<Settings, IpcError> {
 }
 
 /// D-76: `downloads.stopWhenDone` is gone. Sharing is off until `shareWhenDone` turns it on, so the old answer
-/// is not carried over.
+/// is not carried over. D-79: the Library has one design, so `library.design` is gone.
 fn drop_retired(mut value: Value) -> Value {
     if let Some(downloads) = value.get_mut("downloads").and_then(Value::as_object_mut) {
         downloads.remove("stopWhenDone");
+    }
+    if let Some(library) = value.get_mut("library").and_then(Value::as_object_mut) {
+        library.remove("design");
     }
     value
 }
@@ -1314,7 +1361,7 @@ mod tests {
             manga: "m".into(),
         };
         let whole = serde_json::to_value(parse(defaults(&folders)).unwrap()).unwrap();
-        for (page, count) in [("library", 8), ("home", 4)] {
+        for (page, count) in [("library", 11), ("home", 4)] {
             let saved = &whole[page];
             let properties = &schema["properties"][page]["properties"];
             let mut fields: Vec<(String, &Value)> = Vec::new();
@@ -1331,7 +1378,9 @@ mod tests {
             assert_eq!(fields.len(), count, "{page}");
             for (path, field) in fields {
                 assert_eq!(saved.pointer(&path), Some(&field["default"]), "{path}");
-                for value in field["enum"].as_array().into_iter().flatten() {
+                // A list is tried with everything in it.
+                let all = field["items"]["enum"].as_array().cloned().map(Value::Array);
+                for value in field["enum"].as_array().into_iter().flatten().chain(&all) {
                     let mut settings = defaults(&folders);
                     settings[page] = saved.clone();
                     *settings[page].pointer_mut(&path).unwrap() = value.clone();
@@ -1449,6 +1498,24 @@ mod tests {
         );
         value["downloads"]["shareWhenDone"] = json!(true);
         assert!(parse(value).unwrap().downloads.share_when_done);
+    }
+
+    #[test]
+    fn a_file_with_the_old_library_design_keeps_the_rest_of_the_page() {
+        let folders = Folders {
+            anime: "a".into(),
+            manga: "m".into(),
+        };
+        let mut value = defaults(&folders);
+        for design in ["original", "rc18", "flow"] {
+            value["library"] = json!({ "design": design, "view": "list", "sort": "title", "cardStyle": { "manga": "info" } });
+            let settings = parse(value.clone()).unwrap();
+            assert_eq!(settings.library.view, LibraryLayout::List);
+            assert_eq!(settings.library.sort, LibrarySort::Title);
+            assert_eq!(settings.library.card_style.manga, LibraryCard::Info);
+            let saved = serde_json::to_value(&settings).unwrap();
+            assert!(saved["library"].get("design").is_none());
+        }
     }
 
     #[test]

@@ -42,7 +42,7 @@ pub struct MoveTitlesResult {
 /// The followed titles of `mode` whose rule names `source_id`, by title.
 pub async fn titles_using(db: &Db, mode: Mode, source_id: &str) -> Result<Vec<TitleUse>, IpcError> {
     let rows = sqlx::query(
-        "SELECT fr.series_id, COALESCE(s.title_user, s.title_english, s.title_romaji) AS title, \
+        "SELECT fr.series_id, COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji) AS title, \
          fr.search_terms FROM follow_rules fr JOIN series s ON s.id = fr.series_id \
          WHERE fr.deleted_at IS NULL AND s.mode = ?1 \
            AND EXISTS (SELECT 1 FROM json_each(fr.source_ids) WHERE value = ?2) \

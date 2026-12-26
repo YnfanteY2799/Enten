@@ -143,9 +143,10 @@ async fn find_series(
     }
 }
 
+/// What a series is called on disk and in release names. Never the user's own title, which is only for showing.
 async fn series_name(db: &Db, id: i64) -> Result<Option<SeriesName>, IpcError> {
     let row: Option<(String, Option<String>, Option<i64>)> = sqlx::query_as(
-        "SELECT COALESCE(title_user, title_english, title_romaji), format, total_units FROM series WHERE id = ?1",
+        "SELECT COALESCE(NULLIF(title_english, ''), title_romaji), format, total_units FROM series WHERE id = ?1",
     )
     .bind(id)
     .fetch_optional(&db.reader)

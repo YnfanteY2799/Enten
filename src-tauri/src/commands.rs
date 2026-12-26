@@ -1785,9 +1785,9 @@ pub async fn series_set_player(
     player::set_for_series(&app, &db, id, kind).await
 }
 
-/// What `units_mark_upto` answers.
+/// What `units_mark_upto` and `units_set_done` answer.
 #[derive(serde::Serialize)]
-pub struct MarkedUpto {
+pub struct Marked {
     changed: u64,
 }
 
@@ -1799,13 +1799,43 @@ pub async fn units_mark_upto(
     library: State<'_, Library>,
     lock: State<'_, LockService>,
     unit_id: i64,
-) -> Result<MarkedUpto, IpcError> {
+) -> Result<Marked, IpcError> {
     lock.require_unlocked()?;
     let changed = library.mark_upto(&app, &db, unit_id).await?;
-    Ok(MarkedUpto { changed })
+    Ok(Marked { changed })
 }
 
-/// F167: the status, the score, or both. Adds the series when it is not in the library.
+/// D-79: how far along a series is, up or down.
+#[tauri::command]
+pub async fn units_set_done(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    series_id: i64,
+    done: u32,
+) -> Result<Marked, IpcError> {
+    lock.require_unlocked()?;
+    let changed = library.set_done(&app, &db, series_id, done).await?;
+    Ok(Marked { changed })
+}
+
+/// An argument that may be `null` to take something away. As a plain argument, that is the same as leaving it out.
+fn nullable<T: serde::de::DeserializeOwned>(
+    request: &tauri::ipc::Request<'_>,
+    name: &str,
+) -> Result<Option<Option<T>>, IpcError> {
+    let given = match request.body() {
+        tauri::ipc::InvokeBody::Json(args) => args.get(name),
+        tauri::ipc::InvokeBody::Raw(_) => None,
+    };
+    given
+        .map(|given| serde_json::from_value(given.clone()))
+        .transpose()
+        .map_err(|e| IpcError::new("invalid_args", format!("{name}: {e}")))
+}
+
+/// F167, D-79: what the user says about a series. What is left out stays. Adds the series when it is not in the library.
 #[tauri::command]
 pub async fn library_set(
     app: AppHandle,
@@ -1814,21 +1844,17 @@ pub async fn library_set(
     lock: State<'_, LockService>,
     request: tauri::ipc::Request<'_>,
     series_id: i64,
-    status: Option<ListStatus>,
 ) -> Result<LibraryItem, IpcError> {
     lock.require_unlocked()?;
-    // As an argument, a score of `null` could not be told from no score at all.
-    let score = match request.body() {
-        tauri::ipc::InvokeBody::Json(args) => args.get("score"),
-        tauri::ipc::InvokeBody::Raw(_) => None,
+    let change = library::Change {
+        status: nullable::<ListStatus>(&request, "status")?.flatten(),
+        score: nullable(&request, "score")?,
+        title: nullable(&request, "title")?,
+        tags: nullable::<Vec<String>>(&request, "tags")?.flatten(),
+        started_at: nullable(&request, "startedAt")?,
+        completed_at: nullable(&request, "completedAt")?,
     };
-    let score = score
-        .map(|score| serde_json::from_value::<Option<f64>>(score.clone()))
-        .transpose()
-        .map_err(|e| IpcError::new("invalid_args", e.to_string()))?;
-    library
-        .set(&app, &db, series_id, library::Change { status, score })
-        .await
+    library.set(&app, &db, series_id, change).await
 }
 
 #[tauri::command]

@@ -2116,15 +2116,6 @@
      "default": true,
      "description": "F115: fold seasons, films and side stories of one franchise into one card."
     },
-    "design": {
-     "enum": [
-      "original",
-      "rc18",
-      "flow"
-     ],
-     "default": "flow",
-     "description": "F154 (RC-19, D-70). Rust: Library.design: Design (#[serde(default)], default Flow, lowercase)."
-    },
     "cardStyle": {
      "type": "object",
      "additionalProperties": false,
@@ -2136,7 +2127,8 @@
         "spine",
         "banner",
         "info",
-        "minimal"
+        "minimal",
+        "book"
        ],
        "default": "poster"
       },
@@ -2146,9 +2138,78 @@
         "spine",
         "banner",
         "info",
-        "minimal"
+        "minimal",
+        "book"
        ],
        "default": "spine"
+      }
+     }
+    },
+    "cardSize": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "D-79, per mode: how big the cards of the Grid view are. Rust: LibraryView.card_size.",
+     "properties": {
+      "anime": {
+       "enum": [
+        "small",
+        "medium",
+        "large"
+       ],
+       "default": "medium"
+      },
+      "manga": {
+       "enum": [
+        "small",
+        "medium",
+        "large"
+       ],
+       "default": "medium"
+      }
+     }
+    },
+    "cardShow": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "D-79, per mode: what a card says besides its title. Rust: LibraryView.card_show.",
+     "properties": {
+      "anime": {
+       "type": "array",
+       "uniqueItems": true,
+       "items": {
+        "enum": [
+         "next",
+         "progress",
+         "count",
+         "facts",
+         "genres",
+         "score",
+         "native"
+        ]
+       },
+       "default": [
+        "next",
+        "progress"
+       ]
+      },
+      "manga": {
+       "type": "array",
+       "uniqueItems": true,
+       "items": {
+        "enum": [
+         "next",
+         "progress",
+         "count",
+         "facts",
+         "genres",
+         "score",
+         "native"
+        ]
+       },
+       "default": [
+        "next",
+        "progress"
+       ]
       }
      }
     },
@@ -2160,12 +2221,14 @@
     "sort": {
      "enum": [
       "recent",
+      "added",
       "aired",
       "title",
-      "score"
+      "score",
+      "size"
      ],
      "default": "recent",
-     "description": "F167. Rust: Library.sort: LibrarySort."
+     "description": "F167, with added and size from D-79. Rust: LibraryView.sort."
     },
     "unwatchedBadge": {
      "type": "boolean",
