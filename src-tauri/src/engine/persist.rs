@@ -97,6 +97,15 @@ pub async fn series_id(db: &Db, id: i64) -> Result<Option<i64>, IpcError> {
     Ok(series.flatten())
 }
 
+/// The series Enten found for an import.
+pub async fn set_series(db: &Db, id: i64, series_id: i64) -> Result<(), IpcError> {
+    let query = sqlx::query("UPDATE torrents SET series_id = ?2 WHERE id = ?1")
+        .bind(id)
+        .bind(series_id);
+    db.execute(Priority::User, query).await?;
+    Ok(())
+}
+
 /// What a download is for, as the user said when adding it.
 pub async fn set_purpose(
     db: &Db,

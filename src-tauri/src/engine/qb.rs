@@ -1,7 +1,10 @@
 //! F104 import from qBittorrent's `BT_backup`.
 //!
-//! ponytail: `matchLibrary` is accepted and ignored. Ceiling: no series link (M08).
-//! Upgrade: parse the name and attach a library series at confidence ≥ 0.85.
+//! With `matchLibrary`, a torrent whose series is sure joins the library where its files are (`match_imports`).
+//!
+//! ponytail: matching goes on after the import has answered, and is not picked up again when Enten closes before it is
+//! done. Ceiling: thousands of torrents, at one AniList question every two seconds. Upgrade: a column that says a match
+//! is wanted.
 //!
 //! ponytail: fastresume contributes `save_path`, paused, category and tags. File state is
 //! "does this path exist at the expected size", not qB's piece bitfield. librqbit cannot
@@ -157,9 +160,6 @@ impl TorrentEngine {
         match_library: bool,
         path: Option<&str>,
     ) -> Result<QbImportResult, IpcError> {
-        if match_library {
-            tracing::debug!("qb import matchLibrary is a no-op until series matching (M08)");
-        }
         let backup = resolve_backup(path)?;
         let ready = load_backup(&backup)?;
         let mut by_hash: HashMap<String, QbReady> = HashMap::with_capacity(ready.len());
@@ -177,7 +177,7 @@ impl TorrentEngine {
             },
         );
 
-        let mut imported = 0u32;
+        let mut imported = Vec::new();
         let mut skipped = Vec::new();
         for (index, raw) in infohashes.iter().enumerate() {
             let hash = raw.trim().to_ascii_lowercase();
@@ -194,7 +194,7 @@ impl TorrentEngine {
                 .import_one(app, db, settings, &by_hash, &hash, keep_seeding)
                 .await
             {
-                Ok(()) => imported += 1,
+                Ok(id) => imported.push(id),
                 Err(reason) => skipped.push(QbSkip {
                     infohash: if hash.is_empty() { raw.clone() } else { hash },
                     reason,
@@ -209,7 +209,17 @@ impl TorrentEngine {
                 current: None,
             },
         );
-        Ok(QbImportResult { imported, skipped })
+        let count = imported.len() as u32;
+        if match_library && count > 0 {
+            let (engine, app, db) = (self.clone(), app.clone(), db.clone());
+            tauri::async_runtime::spawn(
+                async move { engine.match_imports(&app, &db, imported).await },
+            );
+        }
+        Ok(QbImportResult {
+            imported: count,
+            skipped,
+        })
     }
 
     async fn import_one(
@@ -220,7 +230,7 @@ impl TorrentEngine {
         by_hash: &HashMap<String, QbReady>,
         hash: &str,
         keep_seeding: bool,
-    ) -> Result<(), String> {
+    ) -> Result<i64, String> {
         if !is_infohash(hash) {
             return Err("invalid".to_owned());
         }
@@ -384,7 +394,7 @@ impl TorrentEngine {
             };
             self.emit_event(Some(app), &torrent, kind);
         }
-        Ok(())
+        Ok(id)
     }
 }
 

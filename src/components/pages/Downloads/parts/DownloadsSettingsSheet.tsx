@@ -46,8 +46,8 @@ const ROW_BUTTON = "h-8.5 rounded-full bg-transparent px-4 text-[13px]";
  * group into view: speed (small windows only), transfers, seeding, stalled, direct, disk, safety, finished, connection or import.
  * Below 1024 px the dialog is a bottom sheet; its content is longer than the window, so it fills the height and scrolls inside.
  *
- * Trap: `maxActive` is clamped to 1–99 here. The backend only requires ≥ 1. Where finished files go, and the unfinished-files folder, wait
- * for library filing (M08): until then everything stays in Enten's own folder.
+ * Trap: `maxActive` is clamped to 1–99 here. The backend only requires ≥ 1. Where finished files go is not here: it
+ * is the library folder of each mode, picked in Setup.
  *
  * @example
  * ```tsx

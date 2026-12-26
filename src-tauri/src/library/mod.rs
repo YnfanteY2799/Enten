@@ -63,6 +63,36 @@ pub async fn file_release(
     Ok(filed)
 }
 
+/// Which series a release is of, when Enten is sure.
+pub async fn guess(
+    app: &AppHandle,
+    db: &Db,
+    mode: Mode,
+    release: &str,
+) -> Result<Option<i64>, IpcError> {
+    let found = find_series(Some(app), db, mode, release).await?;
+    Ok(found.map(|series| series.id))
+}
+
+/// Lists files where they are, under their series, and tells the app. For what came from qBittorrent: it is never
+/// moved nor renamed.
+pub async fn link_release(
+    app: Option<&AppHandle>,
+    db: &Db,
+    series_id: i64,
+    release: Release<'_>,
+) -> Result<Filed, IpcError> {
+    let mode = release.mode;
+    let series = series_name(db, series_id)
+        .await?
+        .ok_or_else(|| IpcError::new("not_found", "that series is not known"))?;
+    let filed = filing::link(db, &series, release).await?;
+    if let Some(app) = app {
+        emit_changed(app, mode, filed.series_id.as_slice());
+    }
+    Ok(filed)
+}
+
 fn roots(folders: &Folders) -> [Root; 2] {
     [
         Root::new(Mode::Anime, &folders.anime),

@@ -22,11 +22,14 @@ export type QbImportFlow = {
 	/** How many rows will be imported. */
 	chosenCount: number;
 	keepSeeding: boolean;
+	/** The files join the library, each under its series, without being moved. */
+	matchLibrary: boolean;
 	result: QbImportResult | null;
 	progress: QbImportEvent | null;
 	selectReady: () => void;
 	runImport: () => Promise<void>;
 	setKeepSeeding: (on: boolean) => void;
+	setMatchLibrary: (on: boolean) => void;
 	toggle: (hash: string, on: boolean) => void;
 };
 
@@ -45,7 +48,7 @@ function importableHashes(items: ReadonlyArray<QbItem>, known: ReadonlySet<strin
 /**
  * The qBittorrent import steps: find the backup, pick torrents, import them. Starts over each time `open` turns true.
  *
- * Trap: `matchLibrary` is always false. Series matching is not built yet.
+ * With `matchLibrary`, Enten looks the series up after the import has answered, one name every two seconds; the library fills in as it goes.
  *
  * @example
  * ```ts
@@ -58,6 +61,7 @@ export default function useQbImport({ open, knownHashes, onImported }: UseQbImpo
 	const [items, setItems] = useState<Array<QbItem>>([]);
 	const [selected, setSelected] = useState<Set<string>>(new Set());
 	const [keepSeeding, setKeepSeeding] = useState<boolean>(true);
+	const [matchLibrary, setMatchLibrary] = useState<boolean>(true);
 	const [error, setError] = useState<string | null>(null);
 	const [progress, setProgress] = useState<QbImportEvent | null>(null);
 	const [result, setResult] = useState<QbImportResult | null>(null);
@@ -134,7 +138,7 @@ export default function useQbImport({ open, knownHashes, onImported }: UseQbImpo
 		setError(null);
 		setProgress({ done: 0, total: chosen.length });
 		try {
-			setResult(await qbImport({ infohashes: chosen, keepSeeding, matchLibrary: false }));
+			setResult(await qbImport({ infohashes: chosen, keepSeeding, matchLibrary }));
 			setPhase("result");
 			onImported();
 		} catch (cause) {
@@ -163,5 +167,19 @@ export default function useQbImport({ open, knownHashes, onImported }: UseQbImpo
 		};
 	}, [open]);
 
-	return { rows, phase, error, result, progress, keepSeeding, chosenCount: chosen.length, toggle, selectReady, runImport, setKeepSeeding };
+	return {
+		rows,
+		phase,
+		error,
+		result,
+		progress,
+		keepSeeding,
+		matchLibrary,
+		chosenCount: chosen.length,
+		toggle,
+		selectReady,
+		runImport,
+		setKeepSeeding,
+		setMatchLibrary,
+	};
 }

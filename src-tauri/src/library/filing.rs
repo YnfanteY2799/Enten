@@ -97,6 +97,85 @@ pub(super) async fn file(
     })
 }
 
+/// Gives every file of a release its row where it lies. A file that has a series already keeps it.
+pub(super) async fn link(
+    db: &Db,
+    series: &SeriesName,
+    release: Release<'_>,
+) -> Result<Filed, IpcError> {
+    let names: Vec<String> = release.files.iter().map(|file| file.path.clone()).collect();
+    let places = layout(release.mode, Some(series), release.name, &names, 0);
+    let mut paths = Vec::with_capacity(names.len());
+    for name in &names {
+        let path = crate::safety::contained_path(release.folder, name)
+            .ok_or_else(|| failed("bad_path"))?;
+        paths.push(path);
+    }
+    let looked = blocking(move || {
+        paths
+            .into_iter()
+            .map(|path| Ok((look_at(&path)?, path)))
+            .collect::<std::io::Result<Vec<_>>>()
+    })
+    .await?;
+    let torrent_id = match release.from {
+        From::Torrent(id) => Some(id),
+        _ => None,
+    };
+    let rows: Vec<_> = release
+        .files
+        .into_iter()
+        .zip(places)
+        .zip(looked)
+        .map(|((file, place), (seen, path))| (file.torrent_file_id, place, seen, path))
+        .collect();
+    let series_id = series.id;
+    let unit_ids = db
+        .write(Priority::User, move |conn| {
+            Box::pin(async move {
+                let mut all = Vec::new();
+                for (torrent_file_id, place, seen, path) in rows {
+                    let units = match &place.unit {
+                        Some(unit) => ensure_units(conn, series_id, unit).await?,
+                        None => Vec::new(),
+                    };
+                    sqlx::query(
+                        "INSERT INTO files (path, size_bytes, mtime, hash, series_id, unit_id, unit_to, torrent_id, torrent_file_id, \
+                                            quality, origin, seen_at) \
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, (SELECT id FROM torrents WHERE id = ?8), \
+                                 (SELECT id FROM torrent_files WHERE id = ?9), ?10, 'import', ?11) \
+                         ON CONFLICT (path) DO UPDATE SET size_bytes = excluded.size_bytes, mtime = excluded.mtime, hash = excluded.hash, \
+                           unit_id = CASE WHEN series_id IS NULL THEN excluded.unit_id ELSE unit_id END, \
+                           unit_to = CASE WHEN series_id IS NULL THEN excluded.unit_to ELSE unit_to END, \
+                           series_id = COALESCE(series_id, excluded.series_id), quality = COALESCE(quality, excluded.quality), \
+                           torrent_id = excluded.torrent_id, torrent_file_id = excluded.torrent_file_id, missing_at = NULL",
+                    )
+                    .bind(path.to_string_lossy().into_owned())
+                    .bind(seen.size)
+                    .bind(seen.mtime)
+                    .bind(seen.hash)
+                    .bind(series_id)
+                    .bind(units.first())
+                    .bind(place.unit.and_then(|unit| unit.to))
+                    .bind(torrent_id)
+                    .bind(torrent_file_id)
+                    .bind(place.quality)
+                    .bind(now_ms())
+                    .execute(&mut *conn)
+                    .await?;
+                    all.extend(units);
+                }
+                join_library(conn, series_id).await?;
+                Ok(all)
+            })
+        })
+        .await?;
+    Ok(Filed {
+        series_id: Some(series_id),
+        unit_ids,
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn file_one(
     db: &Db,

@@ -19,7 +19,7 @@ const CELLS: Record<NonNullable<SeriesTileProps["size"]>, { cols: number; rows: 
 /**
  * Stands where the cover goes: a small dithered print, picked at random for each download.
  *
- * Trap: a download is not linked to a series until the library lands (M08), so there is no cover to show yet.
+ * Trap: a print and not a cover, also once the files are in the library: the list of downloads does not say which series a row is of.
  *
  * @example
  * ```tsx

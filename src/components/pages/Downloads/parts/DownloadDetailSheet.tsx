@@ -61,7 +61,7 @@ type DetailHeadProps = Pick<DownloadDetailSheetProps, "badge" | "ahead"> & { tor
 /**
  * What it is, and what is special about it.
  *
- * Why: no "goes to" folder here. Until library filing (M08) finished files stay in Enten's own folder, whatever folder Settings names.
+ * Why: no "goes to" folder here. Until it is done the files are in Enten's own folder; then *Open folder* opens where they were filed.
  */
 function DetailHead({ torrent, title, badge, ahead }: DetailHeadProps): ReactNode {
 	return (

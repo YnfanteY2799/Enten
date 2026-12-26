@@ -120,18 +120,26 @@ function QbChecklist({ flow }: { flow: QbImportFlow }): ReactNode {
 				disabled={importing}
 				onChange={flow.setKeepSeeding}
 			/>
+			<SwitchRow
+				title={t("downloads.qb.match")}
+				hint={t("downloads.qb.matchHint")}
+				checked={flow.matchLibrary}
+				disabled={importing}
+				onChange={flow.setMatchLibrary}
+			/>
 			{importing && flow.progress && <QbProgress progress={flow.progress} />}
 		</>
 	);
 }
 
-function QbResult({ result }: { result: QbImportResult }): ReactNode {
+function QbResult({ result, matching }: { result: QbImportResult; matching: boolean }): ReactNode {
 	// Hooks
 	const t = useT();
 
 	return (
 		<div className="flex flex-col gap-2 text-[13.5px]">
 			<p>{t("downloads.qb.done", { n: result.imported })}</p>
+			{matching && <p className="text-pretty text-muted-foreground">{t("downloads.qb.matching")}</p>}
 			{result.skipped.length > 0 && (
 				<ul className="flex max-h-48 flex-col gap-1 overflow-y-auto text-[12.5px] text-muted-foreground">
 					{result.skipped.map((row) => (
@@ -181,7 +189,7 @@ export default function QbImportDialog({ open, knownHashes, onOpenChange, onImpo
 				{phase === "loading" && <p className="text-[13.5px] text-muted-foreground">{t("downloads.qb.loading")}</p>}
 				{phase === "absent" && <p className="text-[13.5px] text-muted-foreground">{error ?? t("downloads.qb.missing")}</p>}
 				{(phase === "list" || phase === "importing") && <QbChecklist flow={flow} />}
-				{phase === "result" && result && <QbResult result={result} />}
+				{phase === "result" && result && <QbResult result={result} matching={flow.matchLibrary && result.imported > 0} />}
 				{phase !== "absent" && <FormError>{error}</FormError>}
 				<Footer className="items-center justify-between gap-3">
 					<Close

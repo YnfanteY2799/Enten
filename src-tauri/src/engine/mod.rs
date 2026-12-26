@@ -1452,7 +1452,11 @@ impl TorrentEngine {
                         }
                     }
                 } else {
-                    Filed::default()
+                    let linked = self.link_import(app, db, &torrent).await;
+                    linked.unwrap_or_else(|e| {
+                        tracing::warn!(id = torrent.id, error = %e.message, "listing an import in the library failed");
+                        Filed::default()
+                    })
                 };
                 let done = if torrent.done_bytes > 0 {
                     torrent.done_bytes
@@ -2390,6 +2394,70 @@ mod tests {
         assert_eq!((status.as_str(), units, bytes), ("current", 2, 20));
         let folder = engine.details(&db, row.id).await.unwrap().folder.unwrap();
         assert!(folder.ends_with("Frieren - S01E01 [Kira][1080p].mkv"));
+    }
+
+    /// What qBittorrent had joins the library where it lies, whether it was whole or finishes here.
+    #[tokio::test]
+    async fn an_import_with_a_series_is_listed_and_never_moved() {
+        let (db, dir, mock, engine, row) = added_for(
+            "Frieren",
+            "[Kira] Sousou no Frieren - 01-02 (1080p)",
+            &[
+                ("S1/Frieren - 01.mkv", 10),
+                ("S1/Frieren - 02.mkv", 10),
+                ("info.nfo", 3),
+            ],
+        )
+        .await;
+        let mine = dir.path().join("mine");
+        std::fs::create_dir_all(mine.join("S1")).unwrap();
+        for (path, size) in [
+            ("S1/Frieren - 01.mkv", 10),
+            ("S1/Frieren - 02.mkv", 10),
+            ("info.nfo", 3),
+        ] {
+            std::fs::write(mine.join(path), vec![7u8; size]).unwrap();
+        }
+        let _ = std::fs::remove_dir_all(disk::quarantine_dir(dir.path(), &row.infohash));
+        let query =
+            sqlx::query("UPDATE torrents SET save_path = ?1, done_bytes = 23, size_bytes = 23")
+                .bind(mine.to_string_lossy().into_owned());
+        db.execute(crate::db::Priority::User, query).await.unwrap();
+        mock.remove(&row.infohash, false).await.unwrap();
+
+        // While it downloads, a file can be there in full size and still be full of holes.
+        let running = persist::get(&db, row.id).await.unwrap();
+        assert_eq!(running.state, TorrentState::Downloading);
+        let nothing = engine.link_import(None, &db, &running).await.unwrap();
+        assert_eq!(nothing, Filed::default());
+
+        persist::update_state(&db, row.id, TorrentState::Paused, None)
+            .await
+            .unwrap();
+        let whole = persist::get(&db, row.id).await.unwrap();
+        let linked = engine.link_import(None, &db, &whole).await.unwrap();
+        assert_eq!(linked.unit_ids.len(), 2);
+        // Asking twice changes nothing.
+        engine.link_import(None, &db, &whole).await.unwrap();
+
+        assert!(mine.join("S1/Frieren - 01.mkv").is_file());
+        assert!(!dir.path().join("Anime").exists());
+        let files: Vec<(String, Option<f64>, bool)> = sqlx::query_as(
+            "SELECT f.origin, u.number, f.torrent_file_id IS NOT NULL FROM files f LEFT JOIN units u ON u.id = f.unit_id ORDER BY u.number IS NULL, u.number",
+        )
+        .fetch_all(&db.reader)
+        .await
+        .unwrap();
+        let import = |number| ("import".to_string(), number, true);
+        // Every file of it has a row, or sharing would look for the rest somewhere else.
+        assert_eq!(files, [import(Some(1.0)), import(Some(2.0)), import(None)]);
+        assert!(engine.shared.holds(&row.infohash));
+        let shelf: (i64, i64) =
+            sqlx::query_as("SELECT on_disk_units, on_disk_bytes FROM library_items")
+                .fetch_one(&db.reader)
+                .await
+                .unwrap();
+        assert_eq!(shelf, (2, 23));
     }
 
     #[tokio::test]

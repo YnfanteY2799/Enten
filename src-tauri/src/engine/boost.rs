@@ -2,8 +2,7 @@
 //!
 //! Pure. `mod.rs` reads the rows, asks for a [`Plan`] and carries it out.
 //!
-//! What's next is the earliest episode or chapter of a series that is still on its way. Once the library
-//! knows what was watched (M08), a row the user is already past can be left out before it gets here.
+//! What's next is the earliest episode or chapter of a series that is still on its way, watched before or not.
 
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};

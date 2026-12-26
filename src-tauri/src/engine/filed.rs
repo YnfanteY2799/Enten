@@ -70,6 +70,76 @@ impl TorrentEngine {
         filed
     }
 
+    /// Finds the series of torrents that came from qBittorrent. One that is not sure stays in Downloads only.
+    pub(super) async fn match_imports(&self, app: &AppHandle, db: &Db, ids: Vec<i64>) {
+        for id in ids {
+            if let Err(e) = self.match_import(app, db, id).await {
+                tracing::warn!(id, error = %e.message, "matching an imported torrent failed");
+            }
+        }
+    }
+
+    async fn match_import(&self, app: &AppHandle, db: &Db, id: i64) -> Result<(), IpcError> {
+        let torrent = persist::get(db, id).await?;
+        let mode = persist::torrent_mode(db, id).await?;
+        let plays = |path: &str| library::mode_of_file(path) == Some(mode);
+        if !torrent.files.iter().any(|file| plays(&file.path)) {
+            return Ok(());
+        }
+        let Some(series) = library::guess(app, db, mode, &torrent.name).await? else {
+            return Ok(());
+        };
+        persist::set_series(db, id, series).await?;
+        // AniList took its time: the download may be done by now.
+        let torrent = persist::get(db, id).await?;
+        self.link_import(Some(app), db, &torrent).await?;
+        Ok(())
+    }
+
+    /// Lists the files of an import in the library, where qBittorrent had them. Nothing while its series is not known,
+    /// or while it still downloads: that comes back here when it is done.
+    pub(super) async fn link_import(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        torrent: &Torrent,
+    ) -> Result<Filed, IpcError> {
+        let whole = match torrent.state {
+            TorrentState::Completed | TorrentState::Seeding | TorrentState::Scanning => true,
+            TorrentState::Paused => torrent
+                .size_bytes
+                .is_some_and(|size| size > 0 && torrent.done_bytes >= size),
+            _ => false,
+        };
+        let Some(series) = persist::series_id(db, torrent.id).await?.filter(|_| whole) else {
+            return Ok(Filed::default());
+        };
+        let rows = persist::placed_files(db, torrent.id).await?;
+        let files = torrent
+            .files
+            .iter()
+            .filter(|file| file.selected)
+            .map(|file| Incoming {
+                path: file.path.clone(),
+                torrent_file_id: rows
+                    .iter()
+                    .find(|row| row.index == file.index)
+                    .map(|row| row.id),
+            })
+            .collect();
+        let release = Release {
+            mode: persist::torrent_mode(db, torrent.id).await?,
+            name: &torrent.name,
+            from: From::Torrent(torrent.id),
+            folder: Path::new(&torrent.save_path),
+            files,
+        };
+        let _filing = self.filing.lock().await;
+        let linked = library::link_release(app, db, series, release).await?;
+        self.shared.load(db).await?;
+        Ok(linked)
+    }
+
     /// The files the Safety Check still has to look at: the ones an earlier, interrupted try did not move yet.
     pub(super) async fn unfiled(
         &self,
