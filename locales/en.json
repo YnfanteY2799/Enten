@@ -1234,6 +1234,7 @@
 	"settings.network.check.diagnosisUpnp": "UPnP is off, so a router may not be forwarding the port.",
 	"settings.network.check.diagnosisOk": "Peers have connected to you in the last hour.",
 	"settings.network.check.diagnosisUnknown": "The check finished. DHT and tracker status are not available from the engine.",
+	"settings.network.check.unfinished": "The check stopped before it finished. Run it again.",
 	"settings.network.check.state.run": "Checking",
 	"settings.network.check.state.ok": "OK",
 	"settings.network.check.state.warn": "Warning",

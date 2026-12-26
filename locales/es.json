@@ -1234,6 +1234,7 @@
 	"settings.network.check.diagnosisUpnp": "UPnP está desactivado, así que el router puede no estar reenviando el puerto.",
 	"settings.network.check.diagnosisOk": "Se han conectado pares contigo en la última hora.",
 	"settings.network.check.diagnosisUnknown": "La comprobación terminó. El motor no informa del estado de DHT ni de los trackers.",
+	"settings.network.check.unfinished": "La comprobación se detuvo antes de terminar. Vuelve a ejecutarla.",
 	"settings.network.check.state.run": "Comprobando",
 	"settings.network.check.state.ok": "Bien",
 	"settings.network.check.state.warn": "Aviso",

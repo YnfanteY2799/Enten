@@ -127,6 +127,8 @@ export default function ConnectionCheckGroup(): ReactNode {
 	const [steps, setSteps] = useState<Array<NetCheckStep>>([]);
 	const [running, setRunning] = useState<boolean>(false);
 	const [finished, setFinished] = useState<boolean>(false);
+	/** It ran out of time, or could not start. */
+	const [unfinished, setUnfinished] = useState<boolean>(false);
 
 	// Hooks
 	const t = useT();
@@ -148,6 +150,7 @@ export default function ConnectionCheckGroup(): ReactNode {
 		if (event.diagnosis === undefined) return;
 		setFinished(true);
 		setRunning(false);
+		setUnfinished(false);
 		if (stopTimerRef.current !== null) {
 			window.clearTimeout(stopTimerRef.current);
 			stopTimerRef.current = null;
@@ -155,6 +158,13 @@ export default function ConnectionCheckGroup(): ReactNode {
 	}, []);
 
 	const listenReadyRef = useTauriEvent<NetCheckEvent>("enten:net-check", accept);
+
+	/** A step that never got its answer goes away: it would say "Checking" for ever. */
+	const giveUp = useCallback((): void => {
+		setRunning(false);
+		setUnfinished(true);
+		setSteps((prev) => prev.filter((step) => step.state !== "run"));
+	}, []);
 
 	const runCheck = useCallback((): void => {
 		if (!isTauriRuntime()) return;
@@ -168,6 +178,7 @@ export default function ConnectionCheckGroup(): ReactNode {
 		pendingRef.current = [];
 		setSteps([]);
 		setFinished(false);
+		setUnfinished(false);
 		setRunning(true);
 		void (async (): Promise<void> => {
 			await listenReadyRef.current;
@@ -180,13 +191,13 @@ export default function ConnectionCheckGroup(): ReactNode {
 				pendingRef.current = [];
 				for (const event of queued) accept(event);
 				stopTimerRef.current = window.setTimeout(() => {
-					if (runIdRef.current === runId) setRunning(false);
+					if (runIdRef.current === runId) giveUp();
 				}, CHECK_TIMEOUT_MS);
 			} catch {
-				if (runIdRef.current === runId) setRunning(false);
+				if (runIdRef.current === runId) giveUp();
 			}
 		})();
-	}, [accept, listenReadyRef]);
+	}, [accept, giveUp, listenReadyRef]);
 
 	// Effects
 	useEffect(() => {
@@ -235,6 +246,11 @@ export default function ConnectionCheckGroup(): ReactNode {
 				</ul>
 			)}
 			{finished && <p className="pt-3 text-[13.5px] text-foreground">{diagnosis}</p>}
+			{unfinished && (
+				<p role="status" className="pt-3 text-[13.5px] text-foreground">
+					{t("settings.network.check.unfinished")}
+				</p>
+			)}
 		</>
 	);
 }
