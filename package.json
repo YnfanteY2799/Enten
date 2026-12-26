@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
+    "@base-ui/utils": "^0.6.0",
     "@floating-ui/react": "^0.27.20",
     "@fontsource-variable/m-plus-1": "^6.0.0",
     "@fontsource-variable/m-plus-1-code": "^6.0.0",
