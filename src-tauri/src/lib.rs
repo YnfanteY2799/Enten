@@ -15,6 +15,7 @@ pub mod lock_os;
 pub mod parse;
 pub mod percent;
 pub mod platform;
+pub mod player;
 pub mod safety;
 pub mod saved_searches;
 pub mod series;
@@ -157,6 +158,9 @@ pub fn run() {
             commands::series_open,
             commands::series_get,
             commands::progress_set,
+            commands::player_detect,
+            commands::player_open,
+            commands::series_set_player,
             commands::units_mark_upto,
             commands::safety_events,
             commands::home_list_blocks,
@@ -255,6 +259,7 @@ pub fn run() {
             app.manage(series::SeriesMatcher::default());
             let library = library::Library::default();
             app.manage(library.clone());
+            app.manage(player::Players::default());
             // These finish what the last run left in the Safety Check, and filing asks the state above for the
             // folders and the series.
             torrent_engine.start_stats_loop(app.handle().clone(), db.clone());

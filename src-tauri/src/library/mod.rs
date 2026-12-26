@@ -22,7 +22,7 @@ pub use self::edit::Change;
 pub use self::filing::{Filed, From, Incoming, Release};
 pub use self::items::{LibraryItem, ListStatus};
 use self::layout::SeriesName;
-pub use self::progress::{Progress, Step};
+pub use self::progress::{Progress, Step, keep_progress, units_in};
 use self::scan::Root;
 pub use self::service::{Library, ScanSummary};
 pub use self::sorting::{LibraryFile, Matched, UnsortedFile};

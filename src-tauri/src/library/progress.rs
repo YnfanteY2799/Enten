@@ -46,6 +46,31 @@ pub struct Step {
     pub fraction: f64,
     /// `None` keeps what it was. `Some(false)` with a fraction of 0 marks it unwatched.
     pub completed: Option<bool>,
+    /// The first of a sitting: the history says when each one started.
+    pub begins: bool,
+    /// What it was seen with, for the history.
+    pub player: Option<&'static str>,
+}
+
+/// Every unit in a file: a file with two episodes counts for both. The first one comes first.
+pub async fn units_in(db: &Db, file_id: i64) -> Result<Vec<i64>, IpcError> {
+    let units = sqlx::query_scalar(
+        "SELECT u.id FROM files f JOIN units first ON first.id = f.unit_id \
+         JOIN units u ON u.series_id = first.series_id AND u.kind = first.kind \
+           AND u.number BETWEEN first.number AND COALESCE(f.unit_to, first.number) \
+         WHERE f.id = ?1 AND (u.id = first.id OR u.number = CAST(u.number AS INTEGER)) ORDER BY u.number",
+    )
+    .bind(file_id)
+    .fetch_all(&db.reader)
+    .await?;
+    Ok(units)
+}
+
+/// What a player tells while it plays. It comes every few seconds, so it says nothing to the page; the player does, when
+/// it matters.
+pub async fn keep_progress(db: &Db, unit_id: i64, step: Step) -> Result<Progress, IpcError> {
+    let (series_id, _) = series_of(db, unit_id).await?;
+    set(db, series_id, unit_id, step).await
 }
 
 /// The series of a unit and its mode, or `not_found`.
@@ -147,9 +172,9 @@ async fn write(
     .await?;
     let progress = Progress::of(unit_id, &row)?;
     if done && !was_done {
-        note(conn, series_id, unit_id, "completed", now).await?;
-    } else if !was_begun && step.fraction > 0.0 {
-        note(conn, series_id, unit_id, "started", now).await?;
+        note(conn, series_id, unit_id, "completed", step.player, now).await?;
+    } else if step.begins || (!was_begun && step.fraction > 0.0) {
+        note(conn, series_id, unit_id, "started", step.player, now).await?;
     }
     if done || step.fraction > 0.0 {
         begin(conn, series_id, now).await?;
@@ -165,15 +190,19 @@ async fn note(
     series_id: i64,
     unit_id: i64,
     event: &str,
+    player: Option<&str>,
     now: i64,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query("INSERT INTO history (unit_id, series_id, event, at) VALUES (?1, ?2, ?3, ?4)")
-        .bind(unit_id)
-        .bind(series_id)
-        .bind(event)
-        .bind(now)
-        .execute(&mut *conn)
-        .await?;
+    sqlx::query(
+        "INSERT INTO history (unit_id, series_id, event, at, player) VALUES (?1, ?2, ?3, ?4, ?5)",
+    )
+    .bind(unit_id)
+    .bind(series_id)
+    .bind(event)
+    .bind(now)
+    .bind(player)
+    .execute(&mut *conn)
+    .await?;
     Ok(())
 }
 

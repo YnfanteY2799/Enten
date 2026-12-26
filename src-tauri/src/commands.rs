@@ -22,6 +22,7 @@ use crate::library::{
 use crate::lock::LockService;
 use crate::parse::{self, ParsedRelease};
 use crate::platform::{self, PlatformInfo};
+use crate::player::{self, Launched, PlayerFound, PlayerKind, Players};
 use crate::safety::{self, ReleaseHints, SafetyEvent, SafetyReport};
 use crate::saved_searches::{self, SavedSearch};
 use crate::series::{AniSeason, GenreShelf, SeasonSeries, SeriesMatch, SeriesMatcher};
@@ -1682,8 +1683,45 @@ pub async fn progress_set(
         page,
         fraction,
         completed,
+        ..Step::default()
     };
     library.set_progress(&app, &db, unit_id, step).await
+}
+
+/// The players this computer has. Nothing is started.
+#[tauri::command]
+pub async fn player_detect(lock: State<'_, LockService>) -> Result<Vec<PlayerFound>, IpcError> {
+    lock.require_unlocked()?;
+    tokio::task::spawn_blocking(player::detect)
+        .await
+        .map_err(|e| IpcError::new("internal", e.to_string()))
+}
+
+/// Plays a file of the library in the user's player, from where it was left.
+#[tauri::command]
+pub async fn player_open(
+    app: AppHandle,
+    db: State<'_, Db>,
+    players: State<'_, Players>,
+    lock: State<'_, LockService>,
+    file_id: i64,
+    start_s: Option<f64>,
+) -> Result<Launched, IpcError> {
+    lock.require_unlocked()?;
+    players.open(&app, &db, file_id, start_s).await
+}
+
+/// F124 *Open with*: the player for one series.
+#[tauri::command]
+pub async fn series_set_player(
+    app: AppHandle,
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+    id: i64,
+    kind: Option<PlayerKind>,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    player::set_for_series(&app, &db, id, kind).await
 }
 
 /// What `units_mark_upto` answers.

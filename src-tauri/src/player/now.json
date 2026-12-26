@@ -1,0 +1,24 @@
+<?vlc
+--[[ Enten's own page for VLC, served only on this computer behind a password that is new for every launch. It answers
+where the player is, and with ?frame=<folder> it saves the picture on the screen there. The user's own snapshot settings
+are given back right after, so a picture they take goes where it always goes. Its text
+is off for that moment, or it would write the picture's path over the episode. ]]
+local json = require("dkjson")
+local input, item, vout = vlc.object.input(), vlc.input.item(), vlc.object.vout()
+local now = { state = vlc.playlist.status() }
+if input and item then
+	now.time, now.length, now.uri = vlc.var.get(input, "time"), item:duration(), item:uri()
+end
+if vout and _GET.frame then
+	local mine = { ["snapshot-path"] = _GET.frame, ["snapshot-prefix"] = "enten-", ["snapshot-format"] = "jpg", ["snapshot-preview"] = false, osd = false }
+	local theirs = {}
+	for name, value in pairs(mine) do
+		theirs[name] = vlc.var.inherit(vout, name)
+		if vlc.var.get(vout, name) == nil then vlc.var.create(vout, name, value) else vlc.var.set(vout, name, value) end
+	end
+	local taken = pcall(vlc.var.set, vout, "video-snapshot", nil)
+	for name, value in pairs(theirs) do vlc.var.set(vout, name, value) end
+	now.frame = taken
+end
+print(json.encode(now))
+?>
