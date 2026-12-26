@@ -26,6 +26,7 @@ import PrimaryAction from "./parts/PrimaryAction.tsx";
 import RelatedSeries from "./parts/RelatedSeries.tsx";
 import SeriesLoading from "./parts/SeriesLoading.tsx";
 import ShareDialog from "./parts/ShareDialog.tsx";
+import CreditsRow from "./parts/CreditsRow.tsx";
 import FactsStrip from "./parts/FactsStrip.tsx";
 import StatusMenu from "./parts/StatusMenu.tsx";
 import AnimeHero from "./parts/AnimeHero.tsx";
@@ -93,6 +94,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 					<FactsStrip page={page} />
 					<Synopsis detail={detail} />
 					<UnitTabs page={page} onShare={setSharing} />
+					<CreditsRow detail={detail} />
 				</PageShell.Item>
 				<PageShell.Item className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-19 xl:max-h-[calc(100dvh-6rem)] xl:overflow-y-auto xl:overscroll-contain xl:rounded-[26px]">
 					{mode === "manga" && nextAiring && <Countdown mode={mode} at={nextAiring.at} unit={nextAiring.unit} />}

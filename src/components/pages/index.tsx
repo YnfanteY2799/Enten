@@ -20,6 +20,7 @@ import {
 	ArrowsClockwiseIcon,
 	MagnifyingGlassIcon,
 	ClockCounterClockwiseIcon,
+	UsersThreeIcon,
 } from "@phosphor-icons/react";
 
 import type { NavItemDef } from "@/types/nav.ts";
@@ -29,6 +30,7 @@ import type { LoaderFunctionArgs, RouteObject } from "react-router";
 
 const StadisticsPage = lazy(() => import("./Stadistics/index.tsx"));
 const SeriesPage = lazy(() => import("./Series/index.tsx"));
+const ProfilePage = lazy(() => import("./People/Profile.tsx"));
 const DownloadsPage = lazy(() => import("./Downloads/index.tsx"));
 const FollowingPage = lazy(() => import("./Following/index.tsx"));
 const SettingsPage = lazy(() => import("./Settings/index.tsx"));
@@ -39,6 +41,7 @@ const HistoryPage = lazy(() => import("./History/index.tsx"));
 const HomeSectionsPage = lazy(() => import("./Home/Sections.tsx"));
 const HomeRoute = lazy(() => import("./Home/HomeRoute.tsx"));
 const SplashPage = lazy(() => import("./Splash/index.tsx"));
+const PeoplePage = lazy(() => import("./People/index.tsx"));
 const SearchPage = lazy(() => import("./Search/index.tsx"));
 const SetupPage = lazy(() => import("./Setup/index.tsx"));
 const SoonPage = lazy(() => import("./Soon/index.tsx"));
@@ -64,6 +67,7 @@ const APP_NAV: ReadonlyArray<NavItemDef> = [
 		children: [
 			{ id: "library-all", to: "/Library", default: true, labelKey: "nav.library.all", icon: BooksIcon },
 			{ id: "library-favorites", to: "/Library?tab=favorites", labelKey: "nav.library.favorites", icon: HeartIcon },
+			{ id: "library-people", to: "/People", labelKey: "nav.library.people", icon: UsersThreeIcon },
 		],
 	},
 	{
@@ -127,7 +131,9 @@ export const TOTAL_APP_ROUTES: Array<RouteObject> = [
 			{ path: "/Search", element: <SearchPage /> },
 			{ path: "/Sources", element: <SourcesPage /> },
 			{ path: "/Library", element: <LibraryPage /> },
+			{ path: "/People", element: <PeoplePage /> },
 			{ path: "/Series/:id", element: <SeriesPage /> },
+			{ path: "/People/:id", element: <ProfilePage /> },
 			{ path: "/History", element: <HistoryPage /> },
 			{ path: "/Stats", element: <StadisticsPage /> },
 			{ path: "/Settings", element: <SettingsPage /> },
