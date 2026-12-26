@@ -1,21 +1,21 @@
 import { checkedWhen, type SearchAsks, type SourcesSummary } from "../utils/index.ts";
 import { SMALL_TEXT_WASH } from "@/components/ui/cards/ink/utils/textWash.ts";
-import useSkyStage from "@/components/ui/dither/useSkyStage.ts";
 import { InkTextWash } from "@/components/ui/cards/ink/index.tsx";
+import useSkyStage from "@/components/ui/dither/useSkyStage.ts";
 import InkCard from "@/components/ui/cards/ink/InkCard.tsx";
-import PondSky from "@/components/ui/dither/PondSky.tsx";
 import { ArrowsClockwiseIcon } from "@phosphor-icons/react";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { cn } from "@/utils/functions/helpers.ts";
+import { useMemo, useState, type ReactNode } from "react";
+import PondSky from "@/components/ui/dither/PondSky.tsx";
 import SearchAsksChoice from "./SearchAsksChoice.tsx";
-import HeroBoard from "./HeroBoard.tsx";
-import { attentionFor } from "./HeroAttention.tsx";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { standoutsOf } from "../utils/standouts.ts";
+import { attentionFor } from "./HeroAttention.tsx";
+import { cn } from "@/utils/functions/helpers.ts";
+import HeroBoard from "./HeroBoard.tsx";
 import HeroLead from "./HeroLead.tsx";
 
 import type { Source, SourceHealthSnapshot } from "@/api/Sources/index.ts";
 import type { InkSky } from "@/components/ui/cards/ink/utils/types.ts";
-import { useMemo, useState, type ReactNode } from "react";
 
 type SourcesHeroProps = {
 	/** The current mode's sources, in the user's order or not: the chart sorts them. */
@@ -191,16 +191,16 @@ export default function SourcesHero(props: SourcesHeroProps): ReactNode {
 					<HeroLead
 						ref={anchorRef}
 						summary={summary}
-						checked={lastCheckedAt > 0 && !firstCheck}
 						attention={attention}
-						// One source in trouble already takes some of the height, and matters more.
-						standouts={onLeft ? standouts.slice(0, listed === 0 ? 3 : 2) : []}
-						action={firstCheck ? checkAllButton : undefined}
 						busyIds={checkingIds}
 						onOpenSource={onOpenSource}
 						onCheckSource={onCheckSource}
-						onCheckSources={onCheckSources}
 						onRestSources={onRestSources}
+						onCheckSources={onCheckSources}
+						checked={lastCheckedAt > 0 && !firstCheck}
+						action={firstCheck ? checkAllButton : undefined}
+						// One source in trouble already takes some of the height, and matters more.
+						standouts={onLeft ? standouts.slice(0, listed === 0 ? 3 : 2) : []}
 					/>
 					{/* The board is its own panel, inset from the card's edge like the attention box, so the sky never prints under its labels. */}
 					<div data-sky-aside className="relative min-w-0 @min-[68rem]:col-start-3">

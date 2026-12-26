@@ -12,6 +12,7 @@ type SourceSparkProps = {
 	/** Show on small screens too (sheet status card). */
 	alwaysShow?: boolean;
 };
+
 type SparkBarPartProps = {
 	bar: SparkBar;
 	index: number;

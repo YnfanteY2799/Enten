@@ -1,14 +1,14 @@
 import Tabs from "@/components/ui/animated/layout/tabs/index.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import InstalledList from "./InstalledList.tsx";
-import EmptyState from "./EmptyState.tsx";
-import AvailableTab from "./AvailableTab.tsx";
-import ReposTab from "./ReposTab.tsx";
 import UpdatesStrip from "./UpdatesStrip.tsx";
+import AvailableTab from "./AvailableTab.tsx";
+import EmptyState from "./EmptyState.tsx";
+import ReposTab from "./ReposTab.tsx";
 
-import type { Mode } from "@/types/common.ts";
 import type { Source, Repo, SourceHealthSnapshot } from "@/api/Sources/index.ts";
 import type { SourcesTab } from "../utils/index.ts";
+import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
 
 type SourcesTabsProps = {
@@ -113,8 +113,8 @@ export default function SourcesTabs(props: SourcesTabsProps): ReactNode {
 					<UpdatesStrip
 						mode={mode}
 						className="mt-3"
-						repoCount={repoCount}
 						sources={sources}
+						repoCount={repoCount}
 						onSeeThem={(): void => onTabChange("available")}
 						onOpenAvailable={(): void => onTabChange("available")}
 					/>
@@ -129,14 +129,14 @@ export default function SourcesTabs(props: SourcesTabsProps): ReactNode {
 						onOpen={onOpenSource}
 						onTest={onTestSource}
 						onMove={onMoveSource}
-						onReorder={onReorderSources}
 						healthById={healthById}
 						checkingIds={checkingIds}
-						onEnabledChange={onEnabledChange}
-						onBulkEnable={onBulkEnable}
 						onBulkCheck={onBulkCheck}
+						onBulkEnable={onBulkEnable}
 						onBulkRemove={onBulkRemove}
 						onMoveTitles={onMoveTitles}
+						onReorder={onReorderSources}
+						onEnabledChange={onEnabledChange}
 					/>
 				)}
 			</Tabs.Content>

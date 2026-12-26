@@ -1,12 +1,12 @@
 import { sourcesAvailableOptions, sourcesUpdateAll, type Source, type UpdateAllResult } from "@/api/Sources/index.ts";
-import { showToast, useHiddenKeys } from "@/stores/undoStore.ts";
+import { holdUpdates, needsOk, pendingUpdates, useHeldUpdates } from "../utils/updates.ts";
 import { cn, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { showToast, useHiddenKeys } from "@/stores/undoStore.ts";
+import useSourcesRefresh from "../utils/useSourcesRefresh.ts";
 import { ArrowCircleUpIcon } from "@phosphor-icons/react";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, type ReactNode } from "react";
-import { holdUpdates, needsOk, pendingUpdates, useHeldUpdates } from "../utils/updates.ts";
-import useSourcesRefresh from "../utils/useSourcesRefresh.ts";
 
 import type { Mode } from "@/types/common.ts";
 
@@ -97,9 +97,9 @@ export default function UpdatesStrip({ mode, repoCount, sources, className, onSe
 
 	return (
 		<section
-			aria-label={t("sources.updates.label")}
 			data-test="updates-strip"
-			className={cn("flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-2xl bg-primary/[0.06] px-4 py-3 ring-1 ring-primary/25", className)}
+			aria-label={t("sources.updates.label")}
+			className={cn("flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-2xl bg-primary/6 px-4 py-3 ring-1 ring-primary/25", className)}
 		>
 			<ArrowCircleUpIcon aria-hidden weight="duotone" className="size-6 shrink-0 text-primary" />
 			<div className="min-w-0 flex-1">

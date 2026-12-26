@@ -1,3 +1,25 @@
+import { GearSixIcon, ListNumbersIcon, MagnifyingGlassIcon, ShareNetworkIcon } from "@phosphor-icons/react";
+import Button from "@/components/ui/animated/form/button/index.tsx";
+import Input from "@/components/ui/animated/form/input/index.tsx";
+import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
+import SectionTitle from "@/components/ui/SectionTitle.tsx";
+import useUrlParams from "@/utils/hooks/useUrlParams.ts";
+import useDropOrder from "@/utils/hooks/useDropOrder.ts";
+import { suggestOrder } from "../utils/suggestOrder.ts";
+import EmptyNote from "@/components/ui/EmptyNote.tsx";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import SourceRow, { ROW_GRID } from "./SourceRow.tsx";
+import LegalNote from "@/components/ui/LegalNote.tsx";
+import OrderSuggestion from "./OrderSuggestion.tsx";
+import { LANE_SLOTS } from "../utils/healthLane.ts";
+import useListKeys from "../utils/useListKeys.ts";
+import { showToast } from "@/stores/undoStore.ts";
+import { cn } from "@/utils/functions/helpers.ts";
+import Select from "@/components/ui/Select.tsx";
+import Key from "@/components/ui/Key.tsx";
+import { Reorder } from "motion/react-m";
+import HealthDot from "./HealthDot.tsx";
 import {
 	needsALook,
 	sortInstalled,
@@ -7,28 +29,6 @@ import {
 	type InstalledFilter,
 	type InstalledSort,
 } from "../utils/index.ts";
-import useUrlParams from "@/utils/hooks/useUrlParams.ts";
-import { GearSixIcon, ListNumbersIcon, MagnifyingGlassIcon, ShareNetworkIcon } from "@phosphor-icons/react";
-import SectionTitle from "@/components/ui/SectionTitle.tsx";
-import Button from "@/components/ui/animated/form/button/index.tsx";
-import Select from "@/components/ui/Select.tsx";
-import { cn } from "@/utils/functions/helpers.ts";
-import { LANE_SLOTS } from "../utils/healthLane.ts";
-import Input from "@/components/ui/animated/form/input/index.tsx";
-import { useMemo, useRef, useState, type ReactNode } from "react";
-import EmptyNote from "@/components/ui/EmptyNote.tsx";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { Reorder } from "motion/react-m";
-import { useSettingsSlice } from "@/stores/settingsStore.ts";
-import useDropOrder from "@/utils/hooks/useDropOrder.ts";
-import SourceRow, { ROW_GRID } from "./SourceRow.tsx";
-import HealthDot from "./HealthDot.tsx";
-import LegalNote from "@/components/ui/LegalNote.tsx";
-import { showToast } from "@/stores/undoStore.ts";
-import { suggestOrder } from "../utils/suggestOrder.ts";
-import OrderSuggestion from "./OrderSuggestion.tsx";
-import useListKeys from "../utils/useListKeys.ts";
-import Key from "@/components/ui/Key.tsx";
 
 import type { Source, SourceHealthSnapshot } from "@/api/Sources/index.ts";
 
