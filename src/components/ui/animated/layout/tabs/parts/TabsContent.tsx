@@ -15,6 +15,8 @@ export type TabsContentProps = {
 	lazy?: boolean;
 	/** Always keep mounted (hidden when inactive) — wins over `lazy`. */
 	forceMount?: boolean;
+	/** Tab stops on the panel itself. Off when it always starts with something to focus: the stop says nothing there. @default true */
+	tabStop?: boolean;
 };
 
 type PanelMotion = Pick<HTMLMotionProps<"div">, "initial" | "animate" | "transition">;
@@ -34,7 +36,7 @@ function panelMotion(active: boolean, motionOn: boolean, vertical: boolean, trav
  * Keep one DOM tree while mounted — swapping wrappers on active/inactive remounts
  * children and breaks `forceMount` / inflate mount counters.
  */
-export default function TabsContent({ value, children, className, lazy: lazyProp, forceMount = false }: TabsContentProps): ReactNode {
+export default function TabsContent({ value, children, className, lazy: lazyProp, forceMount = false, tabStop = true }: TabsContentProps): ReactNode {
 	// Hooks
 	const { value: current, baseId, direction, orientation, animate, reduce, lazy: lazyRoot } = useTabs();
 
@@ -54,7 +56,7 @@ export default function TabsContent({ value, children, className, lazy: lazyProp
 		<m.div
 			id={id}
 			role="tabpanel"
-			tabIndex={active ? 0 : undefined}
+			tabIndex={active && tabStop ? 0 : undefined}
 			aria-labelledby={labelledBy}
 			hidden={active ? undefined : true}
 			inert={active ? undefined : true}

@@ -51,8 +51,8 @@ export default function SidebarChildItem({ child, active, tabIndex, itemRef, onF
 				<span className={cn("grid size-4 shrink-0 place-items-center [&_svg]:block", active && "text-primary")}>
 					<Icon weight="regular" className="size-4" />
 				</span>
-				{/* Not flex-1: the crest reads where the text ends from this span's width. */}
-				<span data-crest-text className="mr-auto min-w-0 truncate">
+				{/* Not flex-1: the crest reads where the text ends from this span's width. `truncate` cuts what hangs below the line, so it needs its height. */}
+				<span data-crest-text className="mr-auto min-w-0 truncate leading-5">
 					{child.label}
 				</span>
 				<AnimatePresence>{badge}</AnimatePresence>

@@ -65,6 +65,9 @@ export function isTabDisabled(tab: HTMLElement): boolean {
 	return tab.getAttribute("aria-disabled") === "true";
 }
 
+/** How thick the line of `underline` is. */
+const LINE = 3;
+
 /** Scrollport-relative box — pairs with a clipped indicator layer so springs can't inflate scrollWidth. */
 export function readIndicatorBox(list: HTMLElement, active: HTMLElement, variant: TabsVariant, orientation: TabsOrientation): IndicatorBox {
 	const listBox = list.getBoundingClientRect();
@@ -76,9 +79,13 @@ export function readIndicatorBox(list: HTMLElement, active: HTMLElement, variant
 
 	if (variant !== "underline") return { x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) };
 
+	// `clientWidth` and `clientHeight` are rounded, and a line half a pixel too far is cut off or not drawn at all.
+	const innerWidth = Math.floor(listBox.width - (list.offsetWidth - list.clientWidth));
+	const innerHeight = Math.floor(listBox.height - (list.offsetHeight - list.clientHeight));
+
 	return orientation === "vertical"
-		? { x: Math.round(list.clientWidth - 1), y: Math.round(y), width: 1, height: Math.round(height) }
-		: { x: Math.round(x), y: Math.round(list.clientHeight - 1), width: Math.round(width), height: 1 };
+		? { x: innerWidth - LINE, y: Math.round(y), width: LINE, height: Math.round(height) }
+		: { x: Math.round(x), y: innerHeight - LINE, width: Math.round(width), height: LINE };
 }
 
 /** Scroll only the list — `scrollIntoView` walks ancestors and can flash a page scrollbar. */
