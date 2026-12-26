@@ -71,6 +71,8 @@ strip = true
 tauri-plugin-single-instance = "2"
 # F99: SMTC (Windows) / MPRIS (Linux) / Now Playing (macOS). Player wiring is M18.
 souvlaki = "0.9"
+# library_remove: files go to the recycle bin, where they can be taken back.
+trash = "5"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # F112 platform_info: the WebKitGTK version loaded at runtime. Same crate and version wry already pulls in.

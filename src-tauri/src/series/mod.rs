@@ -595,7 +595,7 @@ async fn upsert_series(
     } else {
         media.chapters
     };
-    let meta = json!({ "studio": card.studio, "genres": card.genres });
+    let meta = json!({ "studio": card.studio, "genres": card.genres, "adult": media.is_adult });
     sqlx::query_scalar(
                 "INSERT INTO series (mode, anilist_id, mal_id, format, title_romaji, title_english, title_native, synonyms, status, season, \
                    season_year, total_units, total_volumes, cover_url, banner_url, cover_color, country, next_airing_at, next_airing_unit, \

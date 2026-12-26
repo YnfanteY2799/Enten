@@ -1,7 +1,9 @@
 //! The library (M08): where finished downloads go, what is in the folders, and which series it belongs to.
 //! Contract: `docs/reference/library.md`.
 
+mod edit;
 mod filing;
+mod items;
 mod layout;
 mod names;
 mod scan;
@@ -13,7 +15,9 @@ use std::path::{Path, PathBuf};
 use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager};
 
+pub use self::edit::Change;
 pub use self::filing::{Filed, From, Incoming, Release};
+pub use self::items::{LibraryItem, ListStatus};
 use self::layout::SeriesName;
 use self::scan::Root;
 pub use self::service::{Library, ScanSummary};
@@ -116,6 +120,11 @@ async fn series_name(db: &Db, id: i64) -> Result<Option<SeriesName>, IpcError> {
         single: units == Some(1)
             || matches!(format.as_deref(), Some("MOVIE" | "ONE_SHOT")) && units.is_none(),
     }))
+}
+
+/// `library_list`.
+pub async fn list(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<LibraryItem>, IpcError> {
+    items::list(db, mode, hide18).await
 }
 
 /// `enten:library-changed`. No ids: ask for the whole library again.
@@ -225,8 +234,13 @@ fn remove_empty_parents(path: &Path, roots: &[PathBuf]) {
         let inside = roots
             .iter()
             .any(|root| folder.starts_with(root) && folder != root);
-        if !inside || std::fs::remove_dir(folder).is_err() {
+        if !inside {
             return;
+        }
+        // One that is not there went to the bin whole: its parents may be empty now.
+        match std::fs::remove_dir(folder) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return,
+            _ => {}
         }
         dir = folder.parent();
     }

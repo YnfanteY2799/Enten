@@ -1,0 +1,425 @@
+//! `library_list`: the whole library of a mode, with how far along each series is.
+
+use std::collections::HashMap;
+
+use serde::{Deserialize, Serialize};
+use sqlx::Row;
+use sqlx::sqlite::SqliteRow;
+
+use crate::clock::now_ms;
+use crate::db::Db;
+use crate::error::IpcError;
+use crate::settings::Mode;
+
+/// AniList only says when the next episode airs. The one before it aired a week earlier.
+const WEEK_MS: i64 = 7 * 24 * 60 * 60 * 1000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ListStatus {
+    Current,
+    Planning,
+    Completed,
+    Paused,
+    Dropped,
+    Repeating,
+}
+
+impl ListStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Current => "current",
+            Self::Planning => "planning",
+            Self::Completed => "completed",
+            Self::Paused => "paused",
+            Self::Dropped => "dropped",
+            Self::Repeating => "repeating",
+        }
+    }
+}
+
+/// `LibraryItem` in `ipc.md`.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryItem {
+    pub series_id: i64,
+    pub anilist_id: Option<i64>,
+    pub mode: Mode,
+    pub title: String,
+    pub title_romaji: String,
+    pub title_native: Option<String>,
+    pub cover: Option<String>,
+    pub cover_color: Option<String>,
+    pub banner: Option<String>,
+    pub format: Option<String>,
+    pub year: Option<i64>,
+    pub genres: Vec<String>,
+    pub tags: Vec<String>,
+    /// AniList's status.
+    pub airing: Option<String>,
+    pub status: String,
+    pub score: Option<f64>,
+    pub favorite: Option<i64>,
+    pub plan: Option<Plan>,
+    pub total_units: Option<i64>,
+    pub done: u32,
+    pub on_disk: u32,
+    /// On disk and not watched or read.
+    pub waiting: u32,
+    pub bytes: i64,
+    pub next: Option<NextUnit>,
+    pub next_airing: Option<Airing>,
+    pub last_aired_at: Option<i64>,
+    pub last_activity_at: Option<i64>,
+    pub added_at: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Plan {
+    pub position: i64,
+    pub starred: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Airing {
+    pub at: i64,
+    pub unit: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NextUnit {
+    pub unit_id: i64,
+    pub kind: String,
+    pub number: f64,
+    pub title: Option<String>,
+    pub file_id: Option<i64>,
+    pub fraction: f64,
+    pub position_s: Option<f64>,
+    pub duration_s: Option<i64>,
+}
+
+/// One episode, chapter or volume with what was seen of it.
+struct Unit {
+    id: i64,
+    kind: String,
+    number: f64,
+    title: Option<String>,
+    duration_s: Option<i64>,
+    aired_at: Option<i64>,
+    fraction: f64,
+    completed: bool,
+    position_s: Option<f64>,
+    touched_at: Option<i64>,
+    file: Option<i64>,
+    /// The last unit in the same file, for "E01-E02".
+    file_to: Option<f64>,
+}
+
+/// The whole library of `mode`, by title. `hide18` leaves adult series out.
+pub(super) async fn list(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<LibraryItem>, IpcError> {
+    read(db, Some(mode), None, hide18).await
+}
+
+/// One series of the library.
+pub(super) async fn one(db: &Db, series_id: i64) -> Result<Option<LibraryItem>, IpcError> {
+    Ok(read(db, None, Some(series_id), false).await?.pop())
+}
+
+async fn read(
+    db: &Db,
+    mode: Option<Mode>,
+    only: Option<i64>,
+    hide18: bool,
+) -> Result<Vec<LibraryItem>, IpcError> {
+    // One transaction, so that a file that lands in between is in both answers or in none.
+    let mut tx = db.reader.begin().await?;
+    let mode = mode.map(Mode::as_str);
+    let rows = sqlx::query(
+        "SELECT s.id, s.anilist_id, s.mode, \
+                COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji) AS title, \
+                s.title_romaji, s.title_native, s.cover_url, s.cover_color, s.banner_url, s.format, s.season_year, s.status, \
+                s.total_units, s.total_volumes, s.next_airing_at, s.next_airing_unit, \
+                json_extract(s.metadata_json, '$.genres') AS genres, \
+                li.list_status, li.score, li.tags, li.on_disk_bytes, li.added_at, \
+                (SELECT f.position FROM favorites f WHERE f.mode = s.mode AND f.kind = 'series' AND f.ref = s.id) AS favorite, \
+                po.position AS plan_position, po.starred, \
+                (SELECT MAX(h.at) FROM history h WHERE h.series_id = s.id AND h.deleted_at IS NULL AND h.event IN ('started','completed')) AS seen_at \
+         FROM library_items li JOIN series s ON s.id = li.series_id LEFT JOIN plan_order po ON po.series_id = s.id \
+         WHERE li.deleted_at IS NULL AND (?1 IS NULL OR s.mode = ?1) AND (?2 IS NULL OR s.id = ?2) \
+           AND NOT (?3 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) \
+         ORDER BY title COLLATE NOCASE, s.id",
+    )
+    .bind(mode)
+    .bind(only)
+    .bind(hide18)
+    .fetch_all(&mut *tx)
+    .await?;
+    let units = sqlx::query(
+        "SELECT u.id, u.series_id, u.kind, u.number, u.title, u.duration_s, u.aired_at, \
+                p.fraction, p.completed, p.position_s, p.updated_at, f.file_id, f.unit_to \
+         FROM library_items li JOIN series s ON s.id = li.series_id JOIN units u ON u.series_id = s.id \
+         LEFT JOIN progress p ON p.unit_id = u.id \
+         LEFT JOIN (SELECT unit_id, MIN(id) AS file_id, MAX(unit_to) AS unit_to FROM files \
+                    WHERE unit_id IS NOT NULL AND missing_at IS NULL AND superseded_by IS NULL GROUP BY unit_id) f ON f.unit_id = u.id \
+         WHERE li.deleted_at IS NULL AND (?1 IS NULL OR s.mode = ?1) AND (?2 IS NULL OR s.id = ?2) \
+         ORDER BY u.series_id, u.kind, u.number",
+    )
+    .bind(mode)
+    .bind(only)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    let mut by_series: HashMap<i64, Vec<Unit>> = HashMap::new();
+    for row in &units {
+        by_series
+            .entry(row.try_get("series_id")?)
+            .or_default()
+            .push(unit(row)?);
+    }
+    let now = now_ms();
+    rows.iter()
+        .map(|row| {
+            let units = by_series.remove(&row.try_get("id")?).unwrap_or_default();
+            item(row, units, now).map_err(IpcError::from)
+        })
+        .collect()
+}
+
+fn unit(row: &SqliteRow) -> Result<Unit, sqlx::Error> {
+    Ok(Unit {
+        id: row.try_get("id")?,
+        kind: row.try_get("kind")?,
+        number: row.try_get("number")?,
+        title: row.try_get("title")?,
+        duration_s: row.try_get("duration_s")?,
+        aired_at: row.try_get("aired_at")?,
+        fraction: row.try_get::<Option<f64>, _>("fraction")?.unwrap_or(0.0),
+        completed: row
+            .try_get::<Option<bool>, _>("completed")?
+            .unwrap_or(false),
+        position_s: row.try_get("position_s")?,
+        touched_at: row.try_get("updated_at")?,
+        file: row.try_get("file_id")?,
+        file_to: row.try_get("unit_to")?,
+    })
+}
+
+fn item(row: &SqliteRow, mut units: Vec<Unit>, now: i64) -> Result<LibraryItem, sqlx::Error> {
+    let mode = Mode::from_label(&row.try_get::<String, _>("mode")?);
+    spread_files(&mut units);
+    let touched = units.iter().filter_map(|unit| unit.touched_at).max();
+    let aired = units
+        .iter()
+        .filter_map(|unit| unit.aired_at)
+        .filter(|&at| at <= now)
+        .max();
+
+    // Manga that only comes in volumes is counted in volumes. Specials are never part of the count.
+    let main = match mode {
+        Mode::Anime => "episode",
+        Mode::Manga => "chapter",
+    };
+    let volumes = mode == Mode::Manga && !units.iter().any(|unit| unit.kind == main);
+    let counted = if volumes { "volume" } else { main };
+    let total: Option<i64> = row.try_get(if volumes && !units.is_empty() {
+        "total_volumes"
+    } else {
+        "total_units"
+    })?;
+    let count = |keep: &dyn Fn(&Unit) -> bool| -> u32 {
+        u32::try_from(units.iter().filter(|unit| keep(unit)).count()).unwrap_or(u32::MAX)
+    };
+    let shelved = |unit: &Unit| unit.kind != "special" && unit.file.is_some();
+    let done = count(&|unit| unit.kind == counted && unit.completed);
+    let on_disk = count(&shelved);
+    let waiting = count(&|unit| shelved(unit) && !unit.completed);
+
+    let next_at: Option<i64> = row.try_get("next_airing_at")?;
+    let next_unit: Option<f64> = row.try_get("next_airing_unit")?;
+    let status: String = row.try_get("list_status")?;
+    let plan: Option<i64> = row.try_get("plan_position")?;
+    let seen: Option<i64> = row.try_get("seen_at")?;
+    Ok(LibraryItem {
+        series_id: row.try_get("id")?,
+        anilist_id: row.try_get("anilist_id")?,
+        mode,
+        title: row.try_get("title")?,
+        title_romaji: row.try_get("title_romaji")?,
+        title_native: row.try_get("title_native")?,
+        cover: row.try_get("cover_url")?,
+        cover_color: row.try_get("cover_color")?,
+        banner: row.try_get("banner_url")?,
+        format: row.try_get("format")?,
+        year: row.try_get("season_year")?,
+        genres: words(row.try_get("genres")?),
+        tags: words(row.try_get("tags")?),
+        airing: row.try_get("status")?,
+        score: row.try_get("score")?,
+        favorite: row.try_get("favorite")?,
+        plan: plan
+            .filter(|_| status == ListStatus::Planning.as_str())
+            .map(|position| {
+                Ok::<_, sqlx::Error>(Plan {
+                    position,
+                    starred: row.try_get("starred")?,
+                })
+            })
+            .transpose()?,
+        status,
+        total_units: total.filter(|&total| total > 0),
+        done,
+        on_disk,
+        waiting,
+        bytes: row.try_get("on_disk_bytes")?,
+        next_airing: next_at
+            .zip(next_unit)
+            .filter(|(at, _)| *at > now)
+            .map(|(at, unit)| Airing { at, unit }),
+        last_aired_at: aired.or_else(|| before(next_at?, next_unit, now)),
+        last_activity_at: touched.max(seen),
+        added_at: row.try_get("added_at")?,
+        next: next(units, counted),
+    })
+}
+
+/// When the last episode aired, from the date AniList gave for the next one. That date may have passed since.
+fn before(next_at: i64, unit: Option<f64>, now: i64) -> Option<i64> {
+    if next_at <= now {
+        return Some(next_at);
+    }
+    unit.filter(|&unit| unit > 1.0)
+        .map(|_| next_at - WEEK_MS)
+        .filter(|&at| at <= now)
+}
+
+/// A file with several units is only linked to the first. The others are on disk too.
+fn spread_files(units: &mut [Unit]) {
+    let spans: Vec<(String, f64, f64, i64)> = units
+        .iter()
+        .filter_map(|unit| Some((unit.kind.clone(), unit.number, unit.file_to?, unit.file?)))
+        .collect();
+    for (kind, from, to, file) in spans {
+        for unit in units.iter_mut() {
+            if unit.file.is_none() && unit.kind == kind && unit.number > from && unit.number <= to {
+                unit.file = Some(file);
+            }
+        }
+    }
+}
+
+/// What *Play* opens: the unit in progress, the last touched one first, else the first that is not done.
+fn next(units: Vec<Unit>, counted: &str) -> Option<NextUnit> {
+    let begun = |unit: &Unit| !unit.completed && unit.fraction > 0.0;
+    let at = units
+        .iter()
+        .enumerate()
+        .filter(|(_, unit)| begun(unit))
+        .max_by_key(|(_, unit)| unit.touched_at)
+        .or_else(|| {
+            units
+                .iter()
+                .enumerate()
+                .find(|(_, unit)| unit.kind == counted && !unit.completed)
+        })?
+        .0;
+    units.into_iter().nth(at).map(|unit| NextUnit {
+        unit_id: unit.id,
+        kind: unit.kind,
+        number: unit.number,
+        title: unit.title,
+        file_id: unit.file,
+        fraction: unit.fraction,
+        position_s: unit.position_s,
+        duration_s: unit.duration_s,
+    })
+}
+
+fn words(raw: Option<String>) -> Vec<String> {
+    raw.and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::{self, Priority};
+
+    async fn library(sql: &'static [&'static str]) -> (tempfile::TempDir, Db) {
+        let dir = tempfile::tempdir().unwrap();
+        let db = db::open(&dir.path().join("enten.db")).await.unwrap();
+        db.write(Priority::User, move |conn| {
+            Box::pin(async move {
+                for one in sql {
+                    sqlx::query(*one).execute(&mut *conn).await?;
+                }
+                Ok(())
+            })
+        })
+        .await
+        .unwrap();
+        (dir, db)
+    }
+
+    #[tokio::test]
+    async fn the_list_counts_units_files_and_what_is_next() {
+        let (_dir, db) = library(&[
+            "INSERT INTO series (id, mode, title_romaji, title_english, total_units, metadata_json, created_at, updated_at) VALUES \
+             (1, 'anime', 'Romaji', 'Frieren', 12, '{\"genres\":[\"Drama\"]}', 0, 0), \
+             (2, 'anime', 'Adult', NULL, 1, '{\"adult\":true}', 0, 0), \
+             (3, 'anime', 'Removed', NULL, 1, NULL, 0, 0), (4, 'manga', 'Other mode', NULL, 1, NULL, 0, 0)",
+            "INSERT INTO library_items (series_id, tags, on_disk_bytes, added_at, updated_at, deleted_at) VALUES \
+             (1, '[\"cosy\"]', 900, 5, 0, NULL), (2, '[]', 0, 5, 0, NULL), (3, '[]', 0, 5, 0, 7), (4, '[]', 0, 5, 0, NULL)",
+            "INSERT INTO units (id, series_id, kind, number, duration_s) VALUES (1, 1, 'episode', 1, 1440), (2, 1, 'episode', 2, 1440), \
+             (3, 1, 'episode', 3, 1440), (4, 1, 'episode', 4, NULL), (5, 1, 'special', 1, NULL)",
+            "INSERT INTO progress (unit_id, fraction, completed, updated_at) VALUES (1, 1, 1, 100)",
+            "INSERT INTO files (id, path, size_bytes, mtime, series_id, unit_id, unit_to, seen_at, missing_at) VALUES \
+             (1, 'a', 1, 0, 1, 1, NULL, 0, NULL), (2, 'b', 1, 0, 1, 2, 3, 0, NULL), (3, 'c', 1, 0, 1, 4, NULL, 0, 9), \
+             (4, 'd', 1, 0, 1, 5, NULL, 0, NULL)",
+            "INSERT INTO favorites (mode, kind, ref, position, created_at) VALUES ('anime', 'series', 1, 3, 0)",
+        ])
+        .await;
+        let all = list(&db, Mode::Anime, true).await.unwrap();
+        assert_eq!(all.len(), 1, "adult, removed and manga series stay out");
+        let one = &all[0];
+        assert_eq!(one.title, "Frieren");
+        assert_eq!((one.genres.len(), one.tags.len()), (1, 1));
+        // Episode 3 is in the file of episode 2. Episode 4 is missing, and a special does not count.
+        assert_eq!((one.done, one.on_disk, one.waiting), (1, 3, 2));
+        assert_eq!((one.favorite, one.last_activity_at), (Some(3), Some(100)));
+        let next = one.next.as_ref().unwrap();
+        assert_eq!((next.number, next.file_id), (2.0, Some(2)));
+        assert_eq!(list(&db, Mode::Anime, false).await.unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn the_unit_in_progress_comes_first_and_volumes_count_alone() {
+        let (_dir, db) = library(&[
+            "INSERT INTO series (id, mode, title_romaji, total_units, total_volumes, created_at, updated_at) VALUES \
+             (1, 'manga', 'Chapters', 100, 10, 0, 0), (2, 'manga', 'Volumes', 100, 10, 0, 0)",
+            "INSERT INTO library_items (series_id, added_at, updated_at) VALUES (1, 5, 0), (2, 5, 0)",
+            "INSERT INTO units (id, series_id, kind, number) VALUES (1, 1, 'chapter', 1), (2, 1, 'chapter', 2), (3, 1, 'chapter', 3), \
+             (4, 2, 'volume', 1), (5, 2, 'volume', 2)",
+            "INSERT INTO progress (unit_id, fraction, completed, updated_at) VALUES (2, 0.2, 0, 50), (3, 0.5, 0, 90), (4, 1, 1, 80)",
+        ])
+        .await;
+        let all = list(&db, Mode::Manga, true).await.unwrap();
+        let next: Vec<_> = all
+            .iter()
+            .map(|one| one.next.as_ref().unwrap().number)
+            .collect();
+        assert_eq!(next, [3.0, 2.0]);
+        assert_eq!((all[0].total_units, all[0].done), (Some(100), 0));
+        assert_eq!((all[1].total_units, all[1].done), (Some(10), 1));
+    }
+
+    #[test]
+    fn the_last_episode_aired_a_week_before_the_next() {
+        let now = 10 * WEEK_MS;
+        assert_eq!(before(now - 5, Some(4.0), now), Some(now - 5));
+        assert_eq!(before(now + 5, Some(4.0), now), Some(now + 5 - WEEK_MS));
+        assert_eq!(before(now + 5, Some(1.0), now), None, "it has not begun");
+        assert_eq!(before(now + 2 * WEEK_MS, Some(4.0), now), None);
+    }
+}

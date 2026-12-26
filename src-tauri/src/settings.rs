@@ -83,9 +83,9 @@ pub struct Settings {
     pub spoilers: Map<String, Value>,
     #[serde(default)]
     pub stats: Map<String, Value>,
-    /// F114 / F159 — view, cardStyle, etc. Untyped until those panes land.
+    /// The Library page (F114, F154, F155, F167, F172). Only the UI reads them.
     #[serde(default)]
-    pub library: Map<String, Value>,
+    pub library: LibraryView,
     /// F116 / F159.
     #[serde(default)]
     pub following: Map<String, Value>,
@@ -858,6 +858,86 @@ pub enum GamingAction {
     Pause,
 }
 
+/// How the Library page looks. The card style is kept per mode: manga starts as a shelf of spines.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct LibraryView {
+    pub view: LibraryLayout,
+    pub design: LibraryDesign,
+    pub card_style: LibraryCards,
+    /// The hero follows the card under the pointer or the focus.
+    pub hover_card: bool,
+    pub sort: LibrarySort,
+    pub unwatched_badge: bool,
+    /// F115, with franchises (M21).
+    pub group_franchises: bool,
+}
+
+impl Default for LibraryView {
+    fn default() -> Self {
+        Self {
+            view: LibraryLayout::Grid,
+            design: LibraryDesign::Flow,
+            card_style: LibraryCards::default(),
+            hover_card: true,
+            sort: LibrarySort::Recent,
+            unwatched_badge: true,
+            group_franchises: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct LibraryCards {
+    pub anime: LibraryCard,
+    pub manga: LibraryCard,
+}
+
+impl Default for LibraryCards {
+    fn default() -> Self {
+        Self {
+            anime: LibraryCard::Poster,
+            manga: LibraryCard::Spine,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LibraryLayout {
+    Grid,
+    List,
+    Compact,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LibraryDesign {
+    Original,
+    Rc18,
+    Flow,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LibraryCard {
+    Poster,
+    Spine,
+    Banner,
+    Info,
+    Minimal,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LibrarySort {
+    Recent,
+    Aired,
+    Title,
+    Score,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Updates {
@@ -1153,6 +1233,41 @@ mod tests {
             let read = serde_json::from_value::<Palette>(palette.clone());
             assert!(read.is_ok(), "{palette} is not in `Palette`");
             assert_eq!(&serde_json::to_value(read.unwrap()).unwrap(), palette);
+        }
+    }
+
+    /// What the schema offers, and what it starts with, is what Rust reads and writes.
+    #[test]
+    fn the_library_settings_are_the_ones_of_the_schema() {
+        let schema: Value =
+            serde_json::from_str(include_str!("../../docs/reference/settings.schema.json"))
+                .unwrap();
+        let folders = Folders {
+            anime: "a".into(),
+            manga: "m".into(),
+        };
+        let saved = serde_json::to_value(parse(defaults(&folders)).unwrap().library).unwrap();
+        let properties = &schema["properties"]["library"]["properties"];
+        let mut fields: Vec<(String, &Value)> = Vec::new();
+        for (key, field) in properties.as_object().unwrap() {
+            match field["properties"].as_object() {
+                Some(modes) => fields.extend(
+                    modes
+                        .iter()
+                        .map(|(mode, field)| (format!("/{key}/{mode}"), field)),
+                ),
+                None => fields.push((format!("/{key}"), field)),
+            }
+        }
+        assert_eq!(fields.len(), 8);
+        for (path, field) in fields {
+            assert_eq!(saved.pointer(&path), Some(&field["default"]), "{path}");
+            for value in field["enum"].as_array().into_iter().flatten() {
+                let mut settings = defaults(&folders);
+                settings["library"] = saved.clone();
+                *settings["library"].pointer_mut(&path).unwrap() = value.clone();
+                assert!(parse(settings).is_ok(), "{path} cannot be {value}");
+            }
         }
     }
 

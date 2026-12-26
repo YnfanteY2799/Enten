@@ -49,7 +49,7 @@ const MEDIA_FIELDS: &str =
       bannerImage
       studios(isMain: true) { nodes { name } }
       nextAiringEpisode { airingAt episode }
-      genres";
+      genres isAdult";
 
 /// One request for every genre: one aliased `Page` per genre (`g0`, `g1`…), each its most popular non-adult series.
 fn genre_query(genres: &[&str]) -> String {
@@ -155,6 +155,8 @@ pub struct AniMedia {
     pub next_airing_episode: Option<AniAiring>,
     #[serde(default)]
     pub genres: Vec<String>,
+    #[serde(default)]
+    pub is_adult: bool,
 }
 
 impl AniMedia {

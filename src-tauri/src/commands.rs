@@ -15,7 +15,7 @@ use crate::engine::{
 };
 use crate::error::IpcError;
 use crate::home::{self, HomeBlock, HomeBlockPayload, HomeBuilder, HomeSources};
-use crate::library::{Library, Matched, ScanSummary, UnsortedFile};
+use crate::library::{self, Library, LibraryItem, ListStatus, Matched, ScanSummary, UnsortedFile};
 use crate::lock::LockService;
 use crate::parse::{self, ParsedRelease};
 use crate::platform::{self, PlatformInfo};
@@ -1574,6 +1574,83 @@ pub async fn library_unsorted(
 ) -> Result<Vec<UnsortedFile>, IpcError> {
     lock.require_unlocked()?;
     library.unsorted(&app, &db, mode).await
+}
+
+/// The whole library of a mode. Adult series stay out while `security.hide18` is on.
+#[tauri::command]
+pub async fn library_list(
+    db: State<'_, Db>,
+    store: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<Vec<LibraryItem>, IpcError> {
+    lock.require_unlocked()?;
+    let hide18 = store.get().await?.hide18();
+    library::list(&db, mode, hide18).await
+}
+
+/// F167: the status, the score, or both. Adds the series when it is not in the library.
+#[tauri::command]
+pub async fn library_set(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    request: tauri::ipc::Request<'_>,
+    series_id: i64,
+    status: Option<ListStatus>,
+) -> Result<LibraryItem, IpcError> {
+    lock.require_unlocked()?;
+    // As an argument, a score of `null` could not be told from no score at all.
+    let score = match request.body() {
+        tauri::ipc::InvokeBody::Json(args) => args.get("score"),
+        tauri::ipc::InvokeBody::Raw(_) => None,
+    };
+    let score = score
+        .map(|score| serde_json::from_value::<Option<f64>>(score.clone()))
+        .transpose()
+        .map_err(|e| IpcError::new("invalid_args", e.to_string()))?;
+    library
+        .set(&app, &db, series_id, library::Change { status, score })
+        .await
+}
+
+#[tauri::command]
+pub async fn library_remove(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    series_id: i64,
+    delete_files: bool,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    library.remove(&app, &db, series_id, delete_files).await
+}
+
+/// What can be a favorite. Characters, studios, staff and authors come with the rest of F157.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FavoriteKind {
+    Series,
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn favorite_set(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    kind: FavoriteKind,
+    r#ref: i64,
+    on: bool,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    match kind {
+        FavoriteKind::Series => library.set_favorite(&app, &db, mode, r#ref, on).await,
+    }
 }
 
 /// *Pick series*. The pick is remembered for the names of these files.

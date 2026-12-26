@@ -12,6 +12,8 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager};
 use tokio::sync::{Mutex, Notify, mpsc};
 
+use super::edit::{self, Change};
+use super::items::{self, LibraryItem};
 use super::scan::{Report, Root, is_hidden, scan};
 use super::sorting::{Desk, Matched, UnsortedFile, unsorted};
 use super::{emit_changed, places, roots};
@@ -140,6 +142,68 @@ impl Library {
             }
         });
         Ok(matched)
+    }
+
+    /// `library_set`.
+    pub async fn set(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        series_id: i64,
+        change: Change,
+    ) -> Result<LibraryItem, IpcError> {
+        let mode = edit::mode_of(db, series_id).await?;
+        edit::set(db, series_id, change).await?;
+        emit_changed(app, mode, &[series_id]);
+        items::one(db, series_id)
+            .await?
+            .ok_or_else(|| IpcError::new("not_found", "that series is not in the library"))
+    }
+
+    /// `favorite_set`, for a series.
+    pub async fn set_favorite(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        mode: Mode,
+        series_id: i64,
+        on: bool,
+    ) -> Result<(), IpcError> {
+        edit::set_favorite(db, mode, series_id, on).await?;
+        emit_changed(app, mode, &[series_id]);
+        Ok(())
+    }
+
+    /// `library_remove`. When a file cannot go to the bin the series stays, with what is left of it.
+    pub async fn remove(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        series_id: i64,
+        delete_files: bool,
+    ) -> Result<(), IpcError> {
+        let mode = edit::mode_of(db, series_id).await?;
+        if delete_files {
+            let engine = app.state::<TorrentEngine>();
+            // Nothing files or moves meanwhile, and no scan finds half of it gone.
+            let _scanning = self.0.scanning.lock().await;
+            let _moving = engine.filing_lock().lock().await;
+            let (folders, _) = places(Some(app), Path::new("")).await?;
+            let files = edit::files_of(db, series_id).await?;
+            engine.library_changed(Some(app), db, &files.shared).await?;
+            let roots = [PathBuf::from(folders.anime), PathBuf::from(folders.manga)];
+            let binned = edit::bin_files(db, roots, series_id, files, |paths| {
+                trash::delete_all(paths).map_err(|e| e.to_string())
+            })
+            .await;
+            if let Err(e) = binned {
+                emit_changed(app, mode, &[series_id]);
+                return Err(e);
+            }
+        }
+        edit::remove(db, series_id).await?;
+        emit_changed(app, mode, &[series_id]);
+        Ok(())
     }
 
     /// The first half of a scan: the disk.
