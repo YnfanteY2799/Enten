@@ -145,7 +145,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 - **Series** `#/Series/:id`: SPEC-technical §3.4. A series card anywhere calls `series_open` first, which gives a series its id without adding it to the library. Built 26 Dec 2026: §6.2. Release options and *Get missing* use `search_query`; release comparison (F164) sets two or three of those results side by side, so neither needs a command.
 - **Not shown until they work:** *Read* (M10), *Follow* (M09). Manga can be opened in its folder and marked read.
 - **Previously (F162):** after 14 days away from a started series: where you stopped, when, and the titles of the last three units you finished. No plot recap: AniList has no episode summaries, and the prototype's text is mock.
-- **People (F149):** `#/People`, `#/People/:id`, reached from a series' credits. Initials and silhouettes, never portraits (AGENTS rule 10). Fetched when opened, cached 30 days. Following a person and alerts come with M09.
+- **People (F149):** `#/People`, `#/People/:id`, reached from a series' credits. Initials and silhouettes, never portraits (AGENTS rule 10). Fetched when opened, cached 30 days. Following a person and alerts come with M09. Built 26 Dec 2026: §6.3.
 - **Home:** Tonight (F161) picks one unwatched thing on disk for *half an hour*, *an hour or two* and *a long night*, from known lengths (anime) or page counts (manga). *Welcome back* names the unit. Series cards open the Series page.
 - **Search:** library matches first (F168, `search.libraryFirst`) and Plan to Watch / Read (F67).
 - **18+:** with `security.hide18` on, Rust leaves adult series out of every answer here. With it off, matching may also ask AniList for adult titles.
@@ -178,13 +178,29 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 - ***Get missing*** lists what is out and not on disk, in one batch or one by one from mostly the same group. Safety looks at each; what it doubts is asked at the end.
 - ***Mark up to here*** shows at once and is written when the undo toast ends.
 - ***These files are another series*** moves the files to the right one with `library_match`, which remembers the names.
+- **Credits:** one row under the units: studio, staff, characters and their voices. Someone with two parts is there once. Each opens a profile (§6.3).
 - ***Share...*** says what it means first (Enten stays open, a port, not private), then makes the link.
 
 **Differs from the prototype on purpose:** *Plan* becomes the shelf menu (Watching, Up next, Finished...) once the series is in the library; your score is stars; an episode's date is under its title; *Get missing* asks how before it starts; a manga's backdrop is its cover out of focus, so the text stays readable.
 
-**Left out until later:** *Follow* (M09), *Read* (M10), trackers (M11), incognito (M13), credits (task 7), and watch order, Music, filler marks and SeaDex.
+**Left out until later:** *Follow* (M09), *Read* (M10), trackers (M11), incognito (M13), and watch order, Music, filler marks and SeaDex.
 
 **Known limit:** AniList has no chapter count for a manga that is still coming out. Its list has only what is on disk, and the picker shows everything the sources have.
+
+### 6.3 People
+
+*Built 26 Dec 2026 (`src/components/pages/People/`, `Series/parts/CreditsRow.tsx`, `series/people.rs` and `series/people/`, `series/anilist/people.rs`).*
+
+- **Address:** `#/People?kind=staff&q=saito` and `#/People/:id`. Reached from a series' credits and from *People* under Library in the sidebar.
+- **Who is kept:** the main studios, 18 staff roles (director, script, music...), and main and supporting characters with their Japanese voices. For manga, who wrote it (author) or drew it (artist), and the characters. Translators, letterers, assistants and background characters are left out. AniList sends at most 25 staff and 25 characters a series.
+- **Where:** `people` and `people_credits`. When a series was asked about is in `series.metadata_json.$.credits.at`. A profile's works are in `app_state` under `people:<id>`, and dropped after 60 days without a new answer.
+- **The index** counts only the library. The first time it is open, Enten asks about every series it has no credits for, eight in one request, so the lists grow while you look. After a failure it rests for a minute.
+- **A profile** shows what comes next, the works in your library, who they work with there, then the works that are not in your library. AniList sends the 25 newest and the 25 best known; your own series are always there. A bio has no links, and what AniList marks as a spoiler is cut.
+- **Modes:** the same human is one person in anime and another in manga. A profile of the other mode only offers to switch.
+- **18+:** with `security.hide18` on, adult series are not shown and not counted, and someone who is only in those is not in the index.
+- **No portraits:** Enten never asks AniList for the picture of a person or a character.
+
+**Differs from the prototype on purpose:** no *Following* tab, *Follow*, hearts or alerts yet (M09, and `favorites_*` for people after M08); no *Founded* or birthplace; the works that are not in the library have their own section, because *In your anime* would not be true of them.
 
 ## 7. Not in M08
 

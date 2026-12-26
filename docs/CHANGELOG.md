@@ -20,6 +20,7 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 - **Built 26 Dec 2026:** task 4 (the Library page), with `library_list`, `library_set`, `library_remove` and `favorite_set`. `library.md` §6.1 has what the page counts, what *Remove* does with files, and what it leaves out until later. `library.*` is typed in `settings.rs`. New error `trash_failed`; `library_set` takes `score: null` to clear a score. The dead *Collections* link left the sidebar (M21).
 - **Built 26 Dec 2026:** task 5 (the Series page), with `series_open`, `series_get`, `progress_set` and `units_mark_upto`. `SeriesDetail` gained `mode`, `author`, `anilist` and `counted`. `library.md` §6.2 has how the page works, where it differs from the prototype and what it leaves out.
 - **Built 26 Dec 2026:** task 6 (the player), with `player_detect`, `player_open` and `series_set_player`. `enten:player` gained `unitIds`, `seriesId`, `title`, `unit`, `player`, `watched` and the state `paused`; `player_open` answers `launched: false` when the file is open already. MPC gets its web port at launch, so the user turns nothing on. `library.md` §5 has how each player is followed and what was tested.
+- **Built 26 Dec 2026:** task 7 (People), with `series_credits`, `people_list` and `people_get`. `Person` gained `seriesTitle` and `PersonDetail` gained `anilist`. `library.md` §6.3 has who is kept, when AniList is asked and what waits for M09.
 - **Dropped:** `release_compare`, and the `tab` / `filters` args of `library_list`: the page already has the data.
 
 ---

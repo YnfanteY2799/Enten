@@ -18,7 +18,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 
 ### What is registered today
 
-`src-tauri/src/lib.rs` is the list of what exists; [`../STATUS.md`](../STATUS.md) keeps the count (137 on 26 Dec 2026). Every registered command is described below. These parts are **specified, not built**: *Library, series, progress* (except `library_scan`, `library_unsorted`, `library_match`, `library_list`, `library_set`, `library_remove`, `favorite_set`, `share_create`, `series_open`, `series_get`, `progress_set`, `units_mark_upto`, `player_detect`, `player_open` and `series_set_player`), *Rules*, *Sync*, *Reader*, the built-in *Player* (M18), *Stats road and Recap*, *Library, Following and people*, and the v1.16 (RC-19) commands.
+`src-tauri/src/lib.rs` is the list of what exists; [`../STATUS.md`](../STATUS.md) keeps the count (140 on 26 Dec 2026). Every registered command is described below. These parts are **specified, not built**: *Library, series, progress* (except `library_scan`, `library_unsorted`, `library_match`, `library_list`, `library_set`, `library_remove`, `favorite_set`, `share_create`, `series_open`, `series_get`, `progress_set`, `units_mark_upto`, `player_detect`, `player_open`, `series_set_player`, `series_credits`, `people_list` and `people_get`), *Rules*, *Sync*, *Reader*, the built-in *Player* (M18), *Stats road and Recap*, *Library, Following and people*, and the v1.16 (RC-19) commands.
 
 ## Commands
 
@@ -290,7 +290,7 @@ New `IpcError` variants: `Locked`, `WrongSecret { triesLeft: number }`, `Wait { 
 | `series_open` | `{ mode: Mode; anilistId: number }` | `{ id: number }`: the local series, made from AniList when there is none. It does not join the library | 08 |
 | `series_get` | `{ id: number }` | `SeriesDetail`. Answers from the database; AniList data older than 24 h is asked for again and arrives as `enten:library-changed` | 08 |
 | `series_set_player` | `{ id: number; kind: PlayerKind \| null }` | `null` (F124 *Open with*; null follows `player.external`) | 08 |
-| `series_credits` | `{ seriesId: number }` | `SeriesCredit[]`, in AniList's order, cached 30 days | 08 (F149) |
+| `series_credits` | `{ seriesId: number }` | `SeriesCredit[]`: studios, staff, main characters, their voices, then the other characters and theirs, each in AniList's order. Waits for AniList the first time, then kept 30 days. Errors: `not_found`, `anilist_*` (only when nothing was kept) | 08 (F149) |
 | `series_follow` | `{ id: number; follow: boolean }` | `SeriesDetail` | 09 |
 | `series_set_incognito` | `{ id: number; incognito: boolean }` | `SeriesDetail` | 13 |
 | `progress_set` | `{ unitId: number; positionS?: number; page?: number; fraction: number; completed?: boolean }` | `Progress` (`completed: false` with `fraction: 0` marks it unwatched) | 08 |
@@ -301,8 +301,8 @@ New `IpcError` variants: `Locked`, `WrongSecret { triesLeft: number }`, `Wait { 
 | `favorites_list` | `{ mode: Mode; kind: "series" }` | `number[]`, series ids in the user's order. Other kinds: [`favorites.md`](favorites.md), after M08 | 08 (F157) |
 | `favorite_set` | `{ mode: Mode; kind: "series"; ref: number; on: boolean }` | `null` | 08 (F157) |
 | `favorites_reorder` | `{ mode: Mode; kind: "series"; refs: number[] }` | `null` | 08 (F157) |
-| `people_list` | `{ mode: Mode; kind?: PersonKind; q?: string }` | `Person[]`, people credited in the user's library | 08 (F149) |
-| `people_get` | `{ id: number }` | `PersonDetail` | 08 (F149) |
+| `people_list` | `{ mode: Mode; kind?: PersonKind; q?: string }` | `Person[]`, people credited in the user's library, the ones in most series first. Series whose credits are not known are asked about in the background, and `enten:library-changed` says when there are more people | 08 (F149) |
+| `people_get` | `{ id: number }` | `PersonDetail`. Waits for AniList the first time, then kept 30 days. When it does not answer, `anilist` is `failed`. Errors: `not_found` | 08 (F149) |
 | `home_tonight` | `{ mode: Mode }` | `TonightPick[]`, at most one per length | 08 (F161) |
 
 Changed by M08:
@@ -377,13 +377,19 @@ type UnsortedFile = { file: LibraryFile; parsed: ParsedRelease; candidates: { se
 type Progress = { unitId: number; positionS: number | null; page: number | null; pages: number | null; fraction: number; completed: boolean; completedAt: number | null; updatedAt: number };
 type PlayerFound = { kind: PlayerKind; name: string; path: string; follows: boolean };  // follows: Enten can read its position
 
-type Person = { id: number; mode: Mode; kind: PersonKind; name: string; nameNative: string | null; role: string | null; inLibrary: number };
-type SeriesCredit = { person: Person; role: string; character: Person | null };
+type Person = {
+  id: number; mode: Mode; kind: PersonKind; name: string; nameNative: string | null;
+  role: string | null;                // what they are credited with most, in AniList's words; null for characters and voice actors
+  inLibrary: number;
+  seriesTitle: string | null;         // a character's series in the library
+};
+type SeriesCredit = { person: Person; role: string; character: Person | null };   // role: "Director"; MAIN or SUPPORTING for a character and their voice
 type PersonDetail = {
   person: Person; bio: string | null;
-  works: { role: string; character: string | null; series: SeriesCard }[];   // newest first; seriesId tells which are local
-  upcoming: SeriesCard[];
-  workedWith: Person[];
+  anilist: "fresh" | "failed";        // failed: what was kept, and the credits of the library
+  works: { role: string; character: string | null; series: SeriesCard }[];   // newest first; "Director, Script" when there is more than one part
+  upcoming: SeriesCard[];             // soonest first
+  workedWith: Person[];               // a character's voices; a voice actor's characters, then at most six colleagues
 };
 type TonightPick = { length: "half_hour" | "evening" | "long_night"; seriesId: number; title: string; cover: string | null; units: { unitId: number; fileId: number; number: number }[]; minutes: number };
 ```
@@ -431,7 +437,7 @@ Listen with `listen(name, handler)` from `@tauri-apps/api/event`.
 | `enten:pause-all` | `{ paused: boolean }` | F82 · *Pause all* went on or off |
 | `enten:intake` | `{ item: IntakeItem }` | F3 · an item arrived, or was added or rejected |
 | `enten:download-completed` | `{ id: number; seriesId?: number; unitIds: number[] }` | once the files are in the library. `seriesId` is left out for `Unsorted` |
-| `enten:library-changed` | `{ mode: Mode; seriesIds: number[] }` (empty: ask for the whole library again) | 08 · after filing, a scan or a match; while matching, at most one a second. After `library_set`, `library_remove` and `favorite_set` too. After fresh AniList data: specified |
+| `enten:library-changed` | `{ mode: Mode; seriesIds: number[] }` (empty: ask for the whole library again) | 08 · after filing, a scan or a match; while matching, at most one a second. After `library_set`, `library_remove` and `favorite_set` too. After fresh AniList data, and while the credits of the library are being asked for |
 | `enten:player` | `{ fileId: number; unitId: number \| null; unitIds: number[]; seriesId: number \| null; title: string \| null; unit: { kind: UnitKind; number: number } \| null; player: PlayerKind; state: "opening" \| "playing" \| "paused" \| "ended"; positionS: number \| null; durationS: number \| null; ask: boolean; watched: boolean }` | 08 · on change, and about every 5 s while it is open. `unitIds` has every episode in the file. `ask` with `ended`: the player gave no position, so ask whether it was finished; `positionS` is then a guess from the time it was open. `watched`: it reached the mark in this sitting. While the app is locked nothing is sent, and `ended` waits for the unlock |
 | `enten:safety-status` | `SafetyReport` | after inspect, after scan, on policy skip |
 | `enten:search-results` | `{ handle: string; status: "partial" \| "done" \| "error"; items: SearchHit[]; errors?: IpcError[]; sources: SourceAnswer[] }` (`SourceAnswer = { id: string; state: "asking" \| "answered" \| "failed" \| "timeout" \| "waiting" \| "skipped"; ms: number \| null }`, one per source in the user's order; `ms` counts from the start of the search. The first event lists every source as `asking`, before any answers; in order, the line after its first source starts `waiting`, and the sources the line never reaches end `skipped`) | streaming |

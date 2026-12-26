@@ -13,11 +13,13 @@ Anime and manga never mix: a manga author opened in anime mode shows *This profi
 
 ## Profile page
 
+*Built in M08 without **Follow**, the heart and the alerts: `library.md` §6.3.*
+
 Header (glyph or image, kind, role, since), **Follow** (with undo), heart (F157), **New-work alerts** switch (per person; default from `people.newWorkAlerts`), *Coming next*, *In your anime / manga*, *Voiced by* (character) or *Characters* (VA), *Worked with*. Links in: series credits (Series → Credits), Following → *People you follow*, Search, Stats makers, Favorites.
 
-## Data (migration 0007)
+## Data (migration 0018; `people_follows` with M09)
 
-`people`, `people_credits`, `people_follows` — see `schema-v10-rc19-draft.sql`. Filled from AniList (Staff / Studio / Character queries) when a series is added or refreshed, cached 30 d; MAL ids kept for sync.
+`people` and `people_credits`. Filled from AniList when a series, a profile or the index is opened, and kept for 30 days: `library.md` §6.3 has what is built. MAL ids are not filled yet.
 
 ## Alerts
 
