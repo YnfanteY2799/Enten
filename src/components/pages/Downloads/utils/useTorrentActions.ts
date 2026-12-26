@@ -74,6 +74,15 @@ export default function useTorrentActions(mode: Mode, onChanged: () => void): To
 		}
 	}
 
+	/** One after the other, in the order given: every pause frees a slot, and the engine fills it. One that fails does not hold back the rest. */
+	async function runMany(ids: ReadonlyArray<number>, work: (id: number) => Promise<unknown>): Promise<void> {
+		await run(null, async () => {
+			const failures: Array<unknown> = [];
+			for (const id of ids) await work(id).catch((cause: unknown) => failures.push(cause));
+			if (failures.length > 0) throw failures[0];
+		});
+	}
+
 	async function pause(id: number): Promise<void> {
 		await run(id, () => torrentPause(id));
 	}
@@ -86,17 +95,12 @@ export default function useTorrentActions(mode: Mode, onChanged: () => void): To
 		await run(id, () => torrentStartNow(id));
 	}
 
-	// One after the other, in the order given: every pause frees a slot, and the engine fills it.
 	async function pauseMany(ids: ReadonlyArray<number>): Promise<void> {
-		await run(null, async () => {
-			for (const id of ids) await torrentPause(id);
-		});
+		await runMany(ids, torrentPause);
 	}
 
 	async function resumeMany(ids: ReadonlyArray<number>): Promise<void> {
-		await run(null, async () => {
-			for (const id of ids) await torrentResume(id);
-		});
+		await runMany(ids, torrentResume);
 	}
 
 	function remove(id: number, deleteFiles: boolean, name: string): void {
