@@ -47,6 +47,8 @@
 	"sources.board.foundValue": "{count} de tus descargas",
 	"sources.board.addsNothing": "No aporta nada nuevo",
 	"sources.board.addsNothingValue": "en {count} búsquedas",
+	"sources.board.first": "La primera en tu orden",
+	"sources.board.firstValue": "respondió el {pct} % de las veces",
 	"sources.board.andMore": "{name} y {count} más",
 	"sources.board.empty": "Añade una fuente y aquí verás sus comprobaciones: lo rápido que responden tus fuentes y cuáles destacan.",
 	"sources.sheet.adds": "Tuvo algo que ninguna otra fuente tenía en {added} de {compared} búsquedas.",

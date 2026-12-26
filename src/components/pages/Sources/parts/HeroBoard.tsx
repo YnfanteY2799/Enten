@@ -1,16 +1,20 @@
-import { addsNothing, latencyText, sourceTone, type SourceTone } from "../utils/index.ts";
+import { latencyText, sourceTone, type SourceTone } from "../utils/index.ts";
 import { checkRounds, roundLane } from "../utils/checkRounds.ts";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { useMemo, type ReactNode } from "react";
+import HeroStandouts from "./HeroStandouts.tsx";
 import LaneChart from "./LaneChart.tsx";
 
 import type { Source, SourceHealthSnapshot } from "@/api/Sources/index.ts";
+import type { Standout } from "../utils/standouts.ts";
 
 type HeroBoardProps = {
 	sources: ReadonlyArray<Source>;
 	healthById: Readonly<Record<string, SourceHealthSnapshot>>;
 	checkingIds: ReadonlyArray<string>;
+	/** Printed at its foot; empty while the left side of the hero shows them. */
+	standouts: ReadonlyArray<Standout>;
 	onOpenSource: (id: string) => void;
 };
 
@@ -36,8 +40,8 @@ const BEAD_COUNT_KEY: Record<Bead, string> = {
 	off: "sources.board.count.resting",
 };
 
-/** Height of the round lane in dither cells of 2px. */
-const ROWS = 22;
+/** Height of the round lane in dither cells of 2px. One with nothing in it yet stays low. */
+const ROWS = { low: 22, tall: 62 } as const;
 
 function median(values: ReadonlyArray<number>): number | null {
 	if (values.length === 0) return null;
@@ -63,38 +67,20 @@ function Figure({ label, className, children }: { label: string; className?: str
 	);
 }
 
-/** One line of the standouts: what, the source (opens its sheet), and its figure at the end, so the three figures line up. */
-function Standout({ label, name, value, tone, onOpen }: { label: string; name: string; value: string; tone?: "warn"; onOpen: () => void }): ReactNode {
-	return (
-		<div className="grid min-w-0 grid-cols-[9.5rem_minmax(0,1fr)_auto] items-baseline gap-x-3 py-2 text-[14px] @max-[26rem]:grid-cols-[minmax(0,1fr)_auto] @max-[20rem]:grid-cols-1">
-			<dt className="truncate text-foreground/75 @max-[26rem]:col-span-2 @max-[20rem]:col-span-1">{label}</dt>
-			<dd className="m-0 min-w-0 truncate">
-				<button type="button" onClick={onOpen} className="rounded-sm font-semibold text-foreground underline-offset-4 hover:text-primary hover:underline">
-					{name}
-				</button>
-			</dd>
-			<dd className={cn("m-0 text-end tabular-nums @max-[20rem]:text-start", tone === "warn" ? "text-amber-800 dark:text-amber-400" : "text-foreground/75")}>
-				{value}
-			</dd>
-		</div>
-	);
-}
-
 /**
  * The hero's health board, a panel the same size with 3 sources or 30: three figures, the first over a bar of one segment per source
  * (coloured by how it stands, trouble first); one ribbon of every check round (all the switched-on sources, checked together by *Check all*
- * or the schedule); and at its foot the sources that stand out (fastest, found the most of your downloads, adds nothing new). Every source
- * on it opens its sheet.
+ * or the schedule); and at its foot, when the left side has no room for them, the sources that stand out. Every source on it opens its sheet.
  *
  * Why no lane per source: twenty lanes push the page down and say less than one. The list below has a lane on every row.
  * Trap: nothing here contacts a source; it reads the stored checks and counts (F83).
  *
  * @example
  * ```tsx
- * <HeroBoard sources={sources} healthById={checks.healthById} checkingIds={checks.checkingIds} onOpenSource={setSheetId} />
+ * <HeroBoard sources={sources} healthById={checks.healthById} checkingIds={checks.checkingIds} standouts={[]} onOpenSource={setSheetId} />
  * ```
  */
-export default function HeroBoard({ sources, healthById, checkingIds, onOpenSource }: HeroBoardProps): ReactNode {
+export default function HeroBoard({ sources, healthById, checkingIds, standouts, onOpenSource }: HeroBoardProps): ReactNode {
 	// Hooks
 	const t = useT();
 	const { intl } = useIntl();
@@ -127,12 +113,6 @@ export default function HeroBoard({ sources, healthById, checkingIds, onOpenSour
 		const count = rows.filter((row) => row.bead === bead).length;
 		return count > 0 ? [{ bead, text: t(BEAD_COUNT_KEY[bead], { count }) }] : [];
 	});
-	const fastest = enabled
-		.filter((row) => row.tone !== "failing" && typeof row.health?.medianMs === "number")
-		.sort((a, b) => (a.health?.medianMs ?? 0) - (b.health?.medianMs ?? 0))[0];
-	const mostFound = [...rows].filter((row) => row.source.foundCount > 0).sort((a, b) => b.source.foundCount - a.source.foundCount)[0];
-	const idle = rows.filter((row) => addsNothing(row.source)).sort((a, b) => b.source.searchesCompared - a.source.searchesCompared);
-	const firstIdle = idle[0];
 
 	// Functions
 	function beadState(row: (typeof rows)[number]): string {
@@ -229,7 +209,7 @@ export default function HeroBoard({ sources, healthById, checkingIds, onOpenSour
 					slots={lane.slots}
 					checks={lane.checks}
 					checking={checkingIds.length > 0}
-					rows={ROWS}
+					rows={rounds.length > 0 ? ROWS.tall : ROWS.low}
 					describe={describeRound}
 					className="mt-2"
 				/>
@@ -258,35 +238,7 @@ export default function HeroBoard({ sources, healthById, checkingIds, onOpenSour
 				</div>
 			</div>
 
-			{(fastest || mostFound || firstIdle) && (
-				<dl className="m-0 divide-y divide-border/50 bg-foreground/[0.035] px-5 py-1 @max-[26rem]:px-4">
-					{fastest && typeof fastest.health?.medianMs === "number" && (
-						<Standout
-							label={t("sources.board.fastest")}
-							name={fastest.source.name}
-							value={latencyText(fastest.health.medianMs, t)}
-							onOpen={(): void => onOpenSource(fastest.source.id)}
-						/>
-					)}
-					{mostFound && (
-						<Standout
-							label={t("sources.board.mostFound")}
-							name={mostFound.source.name}
-							value={t("sources.board.foundValue", { count: mostFound.source.foundCount })}
-							onOpen={(): void => onOpenSource(mostFound.source.id)}
-						/>
-					)}
-					{firstIdle && (
-						<Standout
-							tone="warn"
-							label={t("sources.board.addsNothing")}
-							name={idle.length > 1 ? t("sources.board.andMore", { name: firstIdle.source.name, count: idle.length - 1 }) : firstIdle.source.name}
-							value={t("sources.board.addsNothingValue", { count: firstIdle.source.searchesCompared })}
-							onOpen={(): void => onOpenSource(firstIdle.source.id)}
-						/>
-					)}
-				</dl>
-			)}
+			<HeroStandouts look="foot" standouts={standouts} onOpenSource={onOpenSource} />
 		</figure>
 	);
 }

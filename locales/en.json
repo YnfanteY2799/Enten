@@ -47,6 +47,8 @@
 	"sources.board.foundValue": "{count} of your downloads",
 	"sources.board.addsNothing": "Adds nothing new",
 	"sources.board.addsNothingValue": "in {count} searches",
+	"sources.board.first": "First in your order",
+	"sources.board.firstValue": "answered {pct}% of its checks",
 	"sources.board.andMore": "{name} and {count} more",
 	"sources.board.empty": "Add a source and its checks show here: how fast your sources answer, and which of them stand out.",
 	"sources.sheet.adds": "Had something no other source had in {added} of {compared} searches.",

@@ -1,6 +1,5 @@
 import { checkedWhen, type SearchAsks, type SourcesSummary } from "../utils/index.ts";
 import { SMALL_TEXT_WASH } from "@/components/ui/cards/ink/utils/textWash.ts";
-import InkHeroCopy from "@/components/ui/cards/ink/parts/InkHeroCopy.tsx";
 import useSkyStage from "@/components/ui/dither/useSkyStage.ts";
 import { InkTextWash } from "@/components/ui/cards/ink/index.tsx";
 import InkCard from "@/components/ui/cards/ink/InkCard.tsx";
@@ -10,12 +9,13 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import SearchAsksChoice from "./SearchAsksChoice.tsx";
 import HeroBoard from "./HeroBoard.tsx";
-import HeroAttention, { attentionFor } from "./HeroAttention.tsx";
-import HeroTitle from "./HeroTitle.tsx";
+import { attentionFor } from "./HeroAttention.tsx";
+import { standoutsOf } from "../utils/standouts.ts";
+import HeroLead from "./HeroLead.tsx";
 
 import type { Source, SourceHealthSnapshot } from "@/api/Sources/index.ts";
 import type { InkSky } from "@/components/ui/cards/ink/utils/types.ts";
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 type SourcesHeroProps = {
 	/** The current mode's sources, in the user's order or not: the chart sorts them. */
@@ -47,11 +47,12 @@ const KOI_OVER = 20;
 const PAD = "px-6 max-md:px-4";
 
 /**
- * The text on the left, open sky for the sun in the middle, the health chart on the right. Narrower cards drop the sky, then stack.
+ * The text on the left, open sky for the sun in the middle, the health chart on the right. Narrower cards drop the sky, then stack;
+ * on a wide one both sides grow, so the sky does not become a hole between them.
  * Measured on the card (`@container`), not the window, because the sidebar takes a different share of it.
  */
 const COLUMNS =
-	"grid items-start gap-x-8 gap-y-7 @min-[46rem]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @min-[68rem]:grid-cols-[minmax(0,26rem)_minmax(5rem,1fr)_minmax(0,31rem)]";
+	"grid items-start gap-x-8 gap-y-7 @min-[46rem]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @min-[68rem]:grid-cols-[minmax(0,26rem)_minmax(5rem,1fr)_minmax(0,31rem)] @min-[84rem]:grid-cols-[minmax(0,34rem)_minmax(5rem,1fr)_minmax(0,40rem)]";
 
 /** The quiet pill the Downloads hero uses for its own actions. */
 const ACTION_PILL =
@@ -68,6 +69,9 @@ const PILL_DOT: Record<Pill["tone"], string> = { ok: "bg-emerald-600", slow: "bg
  * left and their health board on the right (`HeroBoard`, the same size however many sources there are), with the hour's sun between; and in the water at the bottom, how Search asks them and *Check all*.
  * When a source fails or is slow, the sentence names it underneath, with its last error and *Check again* / *Rest it*.
  *
+ * Both sides stay about as tall as each other: the standouts go under the sentence while at most one source needs a look, and to the
+ * foot of the board when the left side is full. Before the first check *Check all* stands under the sentence that explains it.
+ *
  * Trap: nothing here contacts a source on its own. The chart and the line read the checks already stored; only *Check all*, a lane's
  * check button and *Check again* ask (F83).
  *
@@ -82,6 +86,10 @@ export default function SourcesHero(props: SourcesHeroProps): ReactNode {
 	const { sources, summary, healthById, checkingIds, progress, searchAsks, onCheckAll, onSearchAsksChange, onOpenSource } = props;
 	const { onCheckSource, onCheckSources, onRestSources, onShowTrouble } = props;
 
+	// State
+	/** *Check all* was pressed with nothing checked yet: the left side holds still until that run is over. */
+	const [firstRun, setFirstRun] = useState<boolean>(false);
+
 	// Hooks
 	const t = useT();
 	const { anchorRef, stage } = useSkyStage();
@@ -90,10 +98,14 @@ export default function SourcesHero(props: SourcesHeroProps): ReactNode {
 	const checking = checkingIds.length > 0;
 	const lastCheckedAt = Math.max(0, ...sources.map((source) => healthById[source.id]?.checkedAt ?? 0));
 	const pill = statusPill();
-	const firstCheck = lastCheckedAt === 0 && summary.on > 0;
+	const firstCheck = summary.on > 0 && (lastCheckedAt === 0 || (firstRun && progress !== null));
 
 	// Memoized Constants
-	const attention = useMemo(() => attentionFor(sources, healthById), [sources, healthById]);
+	const attention = useMemo(() => (firstCheck ? ({ kind: "unchecked" } as const) : attentionFor(sources, healthById)), [firstCheck, sources, healthById]);
+	/** How many sources the left side already lists: with two or more it has no room for the standouts. */
+	const listed = attention?.kind === "trouble" ? attention.items.length : 0;
+	const standouts = useMemo(() => (firstCheck ? [] : standoutsOf(sources, healthById, { fill: listed === 0 })), [firstCheck, listed, sources, healthById]);
+	const onLeft = listed < 2;
 
 	// Functions
 	function renderSky({ sky, dark }: { sky: InkSky; dark: boolean }): ReactNode {
@@ -119,6 +131,21 @@ export default function SourcesHero(props: SourcesHeroProps): ReactNode {
 		if (summary.slow > 0) return { tone: "slow", text: t("sources.hero.pill.slow", { count: summary.slow }) };
 		return { tone: "ok", text: t("sources.hero.pill.ok") };
 	}
+
+	const checkAllButton = (
+		<button
+			type="button"
+			className={firstCheck ? PRIMARY_PILL : ACTION_PILL}
+			disabled={checking || summary.on === 0}
+			onClick={(): void => {
+				setFirstRun(firstCheck);
+				onCheckAll();
+			}}
+		>
+			<ArrowsClockwiseIcon aria-hidden weight="bold" className={cn("size-3.5", progress !== null && "motion-safe:animate-spin")} />
+			{progress !== null ? t("sources.hero.checkingProgress", progress) : t("sources.status.checkAll")}
+		</button>
+	);
 
 	return (
 		<InkCard
@@ -161,28 +188,23 @@ export default function SourcesHero(props: SourcesHeroProps): ReactNode {
 				</div>
 
 				<div className={`${PAD} ${COLUMNS} pt-6`}>
-					<div ref={anchorRef} className="min-w-0">
-						{attention === null ? (
-							<InkHeroCopy titleAs="h2" descriptionOnMobile={false} title={<HeroTitle summary={summary} checked={lastCheckedAt > 0} />}>
-								{t("sources.hero.shipNone")}
-							</InkHeroCopy>
-						) : (
-							<>
-								<InkHeroCopy titleAs="h2" descriptionOnMobile={false} title={<HeroTitle summary={summary} checked={lastCheckedAt > 0} />} />
-								<HeroAttention
-									attention={attention}
-									busyIds={checkingIds}
-									onOpenSource={onOpenSource}
-									onCheckSource={onCheckSource}
-									onCheckSources={onCheckSources}
-									onRestSources={onRestSources}
-								/>
-							</>
-						)}
-					</div>
+					<HeroLead
+						ref={anchorRef}
+						summary={summary}
+						checked={lastCheckedAt > 0 && !firstCheck}
+						attention={attention}
+						// One source in trouble already takes some of the height, and matters more.
+						standouts={onLeft ? standouts.slice(0, listed === 0 ? 3 : 2) : []}
+						action={firstCheck ? checkAllButton : undefined}
+						busyIds={checkingIds}
+						onOpenSource={onOpenSource}
+						onCheckSource={onCheckSource}
+						onCheckSources={onCheckSources}
+						onRestSources={onRestSources}
+					/>
 					{/* The board is its own panel, inset from the card's edge like the attention box, so the sky never prints under its labels. */}
 					<div data-sky-aside className="relative min-w-0 @min-[68rem]:col-start-3">
-						<HeroBoard sources={sources} healthById={healthById} checkingIds={checkingIds} onOpenSource={onOpenSource} />
+						<HeroBoard sources={sources} healthById={healthById} checkingIds={checkingIds} standouts={onLeft ? [] : standouts} onOpenSource={onOpenSource} />
 					</div>
 				</div>
 
@@ -195,12 +217,7 @@ export default function SourcesHero(props: SourcesHeroProps): ReactNode {
 						</p>
 						<SearchAsksChoice value={searchAsks} onChange={onSearchAsksChange} />
 					</div>
-					{summary.total > 0 && (
-						<button type="button" className={firstCheck ? PRIMARY_PILL : ACTION_PILL} disabled={checking || summary.on === 0} onClick={onCheckAll}>
-							<ArrowsClockwiseIcon aria-hidden weight="bold" className={cn("size-3.5", progress !== null && "motion-safe:animate-spin")} />
-							{progress !== null ? t("sources.hero.checkingProgress", progress) : t("sources.status.checkAll")}
-						</button>
-					)}
+					{summary.total > 0 && !firstCheck && checkAllButton}
 				</div>
 			</div>
 		</InkCard>

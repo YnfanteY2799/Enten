@@ -33,8 +33,8 @@ export type Attention =
 			failingIds: Array<string>;
 	  };
 
-/** Rows shown at most; the rest are counted, and the *Needs a look* chip in the list holds them all. */
-const MAX_ITEMS = 3;
+/** Rows shown at most, so the left side stays about as tall as the board; the rest are counted, and the *Needs a look* chip in the list holds them all. */
+const MAX_ITEMS = 2;
 
 /** The run of misses at the newest end of the stored checks. */
 function missedRun(checks: ReadonlyArray<HealthCheck>): { missed: number; since: number | null } {
@@ -101,7 +101,7 @@ type HeroAttentionProps = {
 
 /** Small actions on a row, the hero's quiet pill at a smaller size. */
 const ROW_ACTION =
-	"inline-flex h-8 items-center rounded-full bg-foreground/8 px-3.5 text-[13.5px] font-medium transition-colors hover:bg-foreground/15 disabled:pointer-events-none disabled:opacity-50";
+	"inline-flex min-h-8 items-center rounded-full bg-foreground/8 px-3.5 py-1 text-start text-[13.5px] font-medium transition-colors hover:bg-foreground/15 disabled:pointer-events-none disabled:opacity-50";
 
 /**
  * Under the hero's sentence: which sources it is talking about, what their checks say in plain words, and the two things to do about it.
@@ -162,7 +162,7 @@ export default function HeroAttention({ attention, busyIds, onOpenSource, onChec
 									</p>
 								)}
 							</div>
-							<div className="flex shrink-0 gap-2">
+							<div className="flex max-w-full flex-wrap gap-2">
 								<button type="button" disabled={busy} className={ROW_ACTION} onClick={(): void => onCheckSource(item.source.id)}>
 									{t("sources.attention.checkAgain")}
 								</button>
