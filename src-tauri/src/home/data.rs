@@ -135,11 +135,12 @@ async fn adults(db: &Db, mode: Mode, allowed: Allowed) -> Result<HashSet<i64>, I
     Ok(ids.into_iter().collect())
 }
 
-/// Downloads that finished and passed the Safety Check, newest first.
+/// Downloads that finished and passed the Safety Check, newest first. One of an adult series stays out with it.
 async fn recently_downloaded(
     db: &Db,
     mode: Mode,
     limit: u32,
+    hide18: bool,
 ) -> Result<Vec<HomeBlockItem>, IpcError> {
     let mut conn = db.reader.acquire().await?;
     let rows = sqlx::query(
@@ -147,13 +148,19 @@ async fn recently_downloaded(
                 COUNT(f.id) AS files, COALESCE(SUM(f.safety_decision = 'block'), 0) AS blocked, \
                 COALESCE(SUM(f.safety_decision = 'deselect' OR f.selected = 0), 0) AS skipped \
          FROM torrents t LEFT JOIN torrent_files f ON f.torrent_id = t.id \
-         WHERE t.mode = ? AND t.state IN ('completed', 'seeding') \
+         WHERE t.mode = ?1 AND t.state IN ('completed', 'seeding') \
+           AND NOT (?3 AND EXISTS ( \
+             SELECT 1 FROM series s WHERE COALESCE(json_extract(s.metadata_json, '$.adult'), 0) \
+               AND (s.id = t.series_id OR s.id IN ( \
+                 SELECT held.series_id FROM files held LEFT JOIN torrent_files tf ON tf.id = held.torrent_file_id \
+                 WHERE held.torrent_id = t.id OR tf.torrent_id = t.id)))) \
          GROUP BY t.id \
          ORDER BY at DESC \
-         LIMIT ?",
+         LIMIT ?2",
     )
     .bind(mode.as_str())
     .bind(i64::from(limit))
+    .bind(hide18)
     .fetch_all(&mut *conn)
     .await?;
 
@@ -357,7 +364,7 @@ async fn hero_items(
                 .unwrap_or_default()
                 .items,
         );
-        items.extend(recently_downloaded(db, mode, limit).await?);
+        items.extend(recently_downloaded(db, mode, limit, allowed.hide18).await?);
     }
     let mut seen = HashSet::new();
     items.retain(|item| seen.insert(item.title.to_lowercase()));
@@ -398,7 +405,9 @@ async fn local_section(
         }
         // The page has what the others show.
         _ if kind.is_widget() => return Ok(Section::default()),
-        HomeBlockType::RecentlyDownloaded => recently_downloaded(db, mode, limit).await?,
+        HomeBlockType::RecentlyDownloaded => {
+            recently_downloaded(db, mode, limit, allowed.hide18).await?
+        }
         _ => {
             let loaded;
             let rows = match rows {
@@ -1074,7 +1083,13 @@ mod tests {
                     "INSERT INTO library_items (series_id, added_at, updated_at) VALUES (1, 0, 0)",
                     "INSERT INTO units (id, series_id, kind, number) VALUES (1, 1, 'episode', 1), (2, 1, 'episode', 2)",
                     "INSERT INTO progress (unit_id, fraction, completed, updated_at) VALUES (1, 0.5, 0, 1)",
-                    "INSERT INTO files (path, size_bytes, mtime, series_id, unit_id, seen_at) VALUES ('a', 1, 0, 1, 1, 0)",
+                    // Got for the series, filed under it, and made from its file by *Share*.
+                    "INSERT INTO torrents (id, infohash, name, save_path, state, series_id, added_at) VALUES \
+                     (1, 'a', 'Adult - 01', '', 'completed', 1, 0), (2, 'b', 'Adult - 01', '', 'completed', NULL, 0), \
+                     (3, 'c', 'Adult - 01', '', 'seeding', NULL, 0)",
+                    "INSERT INTO torrent_files (id, torrent_id, index_in_torrent, relative_path, size_bytes) VALUES (1, 3, 0, 'a', 1)",
+                    "INSERT INTO files (path, size_bytes, mtime, series_id, unit_id, torrent_id, torrent_file_id, seen_at) \
+                     VALUES ('a', 1, 0, 1, 1, 2, 1, 0)",
                 ] {
                     sqlx::query(sql).execute(&mut *conn).await?;
                 }
