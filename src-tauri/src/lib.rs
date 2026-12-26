@@ -9,6 +9,7 @@ pub mod error;
 pub mod home;
 pub mod http_client;
 pub mod keychain;
+pub mod library;
 pub mod lock;
 pub mod lock_os;
 pub mod parse;

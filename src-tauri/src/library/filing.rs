@@ -1,0 +1,588 @@
+//! Moves the files of a finished download into the library (`docs/reference/library.md` §1).
+//!
+//! Each file gets its `files` row, marked missing, before it moves, and loses the mark once it is there.
+//! A crash in between leaves enough to finish the move on the next start, and nothing that looks filed is not.
+
+use std::fs::File;
+use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+
+use sha2::{Digest, Sha256};
+use sqlx::SqliteConnection;
+
+use super::layout::{Place, SeriesName, UnitRef, layout};
+use crate::clock::now_ms;
+use crate::db::{Db, Priority};
+use crate::engine::disk;
+use crate::error::IpcError;
+use crate::settings::{Mode, Storage};
+
+/// The fast hash reads this much of each end of a file.
+const HASH_EDGE: u64 = 1024 * 1024;
+
+/// The download the files came with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum From {
+    Torrent(i64),
+    Direct(i64),
+    /// No row any more: the user took the download off the list and kept its files.
+    Nowhere,
+}
+
+pub struct Incoming {
+    /// Its path inside the release.
+    pub path: String,
+    pub torrent_file_id: Option<i64>,
+}
+
+pub struct Release<'a> {
+    pub mode: Mode,
+    pub name: &'a str,
+    pub from: From,
+    /// Where the files are now.
+    pub folder: &'a Path,
+    pub files: Vec<Incoming>,
+}
+
+#[derive(Debug, Default, PartialEq)]
+pub struct Filed {
+    pub series_id: Option<i64>,
+    pub unit_ids: Vec<i64>,
+}
+
+/// Files a whole release under `root`, the mode's folder. Files that are in the library already are left alone,
+/// so calling it again finishes what an earlier call started.
+pub(super) async fn file(
+    db: &Db,
+    root: &Path,
+    storage: &Storage,
+    series: Option<&SeriesName>,
+    release: Release<'_>,
+) -> Result<Filed, IpcError> {
+    let names: Vec<String> = release.files.iter().map(|file| file.path.clone()).collect();
+    let root_len = root.as_os_str().len();
+    let places = layout(release.mode, series, release.name, &names, root_len);
+    let mut unit_ids = Vec::new();
+    for (incoming, place) in release.files.iter().zip(places) {
+        let source = crate::safety::contained_path(release.folder, &incoming.path)
+            .ok_or_else(|| failed("bad_path"))?;
+        let filed = file_one(
+            db,
+            root,
+            storage,
+            series,
+            release.from,
+            incoming,
+            &source,
+            place,
+        )
+        .await?;
+        for id in filed {
+            if !unit_ids.contains(&id) {
+                unit_ids.push(id);
+            }
+        }
+    }
+    let series_id = series.map(|series| series.id);
+    if let Some(id) = series_id {
+        db.write(Priority::User, move |conn| {
+            Box::pin(async move { join_library(conn, id).await })
+        })
+        .await?;
+    }
+    Ok(Filed {
+        series_id,
+        unit_ids,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn file_one(
+    db: &Db,
+    root: &Path,
+    storage: &Storage,
+    series: Option<&SeriesName>,
+    from: From,
+    incoming: &Incoming,
+    source: &Path,
+    place: Place,
+) -> Result<Vec<i64>, IpcError> {
+    let here = source.is_file();
+    let (file_id, target, unit_ids) = match started(db, from, incoming.torrent_file_id).await? {
+        Some(row) if row.there => return units_of(db, row.id).await,
+        Some(row) => (row.id, PathBuf::from(row.path), None),
+        None if !here => return Err(failed("file_missing")),
+        None => {
+            // Through its parts, so the path has the separators of this OS.
+            let target = free_path(root.join(&place.path).components().collect());
+            let row = Reserve {
+                path: target.to_string_lossy().into_owned(),
+                from,
+                torrent_file_id: incoming.torrent_file_id,
+                series_id: series.map(|series| series.id),
+                unit: place.unit,
+                quality: place.quality,
+            };
+            let (id, units) = db
+                .write(Priority::User, move |conn| {
+                    Box::pin(async move { reserve(conn, row).await })
+                })
+                .await?;
+            (id, target, Some(units))
+        }
+    };
+    if here {
+        if let Err(e) = move_file(source, &target, root, storage, file_id).await {
+            // Still in quarantine: the library must not list it.
+            let query = sqlx::query("DELETE FROM files WHERE id = ?1").bind(file_id);
+            db.execute(Priority::User, query).await?;
+            return Err(e);
+        }
+    } else if !target.is_file() {
+        return Err(failed("file_missing"));
+    }
+    if !arrived(db, file_id, &target).await? {
+        // The user removed the download with its files while this one was moving.
+        let _ = std::fs::remove_file(&target);
+        return Err(failed("removed"));
+    }
+    match unit_ids {
+        Some(ids) => Ok(ids),
+        None => units_of(db, file_id).await,
+    }
+}
+
+struct Started {
+    id: i64,
+    path: String,
+    there: bool,
+}
+
+/// The row of an earlier try.
+async fn started(
+    db: &Db,
+    from: From,
+    torrent_file_id: Option<i64>,
+) -> Result<Option<Started>, IpcError> {
+    let row: Option<(i64, String, Option<i64>)> = match (from, torrent_file_id) {
+        (From::Direct(id), _) => {
+            sqlx::query_as(
+                "SELECT f.id, f.path, f.missing_at FROM http_transfers h JOIN files f ON f.id = h.file_id \
+                 WHERE h.id = ?1",
+            )
+            .bind(id)
+            .fetch_optional(&db.reader)
+            .await?
+        }
+        (_, Some(id)) => {
+            sqlx::query_as("SELECT id, path, missing_at FROM files WHERE torrent_file_id = ?1")
+                .bind(id)
+                .fetch_optional(&db.reader)
+                .await?
+        }
+        _ => None,
+    };
+    Ok(row.map(|(id, path, missing_at)| Started {
+        id,
+        path,
+        there: missing_at.is_none(),
+    }))
+}
+
+async fn units_of(db: &Db, file_id: i64) -> Result<Vec<i64>, IpcError> {
+    let ids = sqlx::query_scalar(
+        "SELECT u.id FROM files f JOIN units first ON first.id = f.unit_id \
+         JOIN units u ON u.series_id = first.series_id AND u.kind = first.kind \
+           AND u.number BETWEEN first.number AND COALESCE(f.unit_to, first.number) \
+         WHERE f.id = ?1 ORDER BY u.number",
+    )
+    .bind(file_id)
+    .fetch_all(&db.reader)
+    .await?;
+    Ok(ids)
+}
+
+struct Reserve {
+    path: String,
+    from: From,
+    torrent_file_id: Option<i64>,
+    series_id: Option<i64>,
+    unit: Option<UnitRef>,
+    quality: Option<String>,
+}
+
+/// Writes the row of a file that is about to move, and the units it holds. A row left by a file that is no longer on
+/// disk at that path is taken over.
+async fn reserve(
+    conn: &mut SqliteConnection,
+    row: Reserve,
+) -> Result<(i64, Vec<i64>), sqlx::Error> {
+    let units = match (row.series_id, row.unit) {
+        (Some(series_id), Some(unit)) => ensure_units(conn, series_id, &unit).await?,
+        _ => Vec::new(),
+    };
+    let torrent_id = match row.from {
+        From::Torrent(id) => Some(id),
+        _ => None,
+    };
+    // A download can leave the list while its files are on the way. They are filed all the same.
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO files (path, size_bytes, mtime, series_id, unit_id, unit_to, torrent_id, torrent_file_id, quality, \
+                            origin, seen_at, missing_at) \
+         VALUES (?1, 0, 0, ?2, ?3, ?4, (SELECT id FROM torrents WHERE id = ?5), \
+                 (SELECT id FROM torrent_files WHERE id = ?6), ?7, 'download', ?8, ?8) \
+         ON CONFLICT (path) DO UPDATE SET hash = NULL, series_id = excluded.series_id, unit_id = excluded.unit_id, \
+           unit_to = excluded.unit_to, torrent_id = excluded.torrent_id, torrent_file_id = excluded.torrent_file_id, \
+           quality = excluded.quality, superseded_by = NULL, origin = 'download', missing_at = excluded.missing_at \
+         RETURNING id",
+    )
+    .bind(row.path)
+    .bind(row.series_id)
+    .bind(units.first())
+    .bind(row.unit.and_then(|unit| unit.to))
+    .bind(torrent_id)
+    .bind(row.torrent_file_id)
+    .bind(row.quality)
+    .bind(now_ms())
+    .fetch_one(&mut *conn)
+    .await?;
+    if let From::Direct(transfer) = row.from {
+        sqlx::query("UPDATE http_transfers SET file_id = ?1 WHERE id = ?2")
+            .bind(id)
+            .bind(transfer)
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok((id, units))
+}
+
+/// The rows of every unit a file holds, the first one first.
+pub(super) async fn ensure_units(
+    conn: &mut SqliteConnection,
+    series_id: i64,
+    unit: &UnitRef,
+) -> Result<Vec<i64>, sqlx::Error> {
+    // A name that says 1-9999 is a mistake, not ten thousand episodes.
+    const MOST: usize = 400;
+    let mut numbers = vec![unit.number];
+    if let Some(to) = unit.to {
+        let mut next = unit.number.floor() + 1.0;
+        while next <= to && numbers.len() < MOST {
+            numbers.push(next);
+            next += 1.0;
+        }
+    }
+    let mut ids = Vec::with_capacity(numbers.len());
+    for number in numbers {
+        let id: i64 = sqlx::query_scalar(
+            "INSERT INTO units (series_id, kind, number, volume) VALUES (?1, ?2, ?3, ?4) \
+             ON CONFLICT (series_id, kind, number) DO UPDATE SET volume = COALESCE(volume, excluded.volume) \
+             RETURNING id",
+        )
+        .bind(series_id)
+        .bind(unit.kind.as_str())
+        .bind(number)
+        .bind(unit.volume)
+        .fetch_one(&mut *conn)
+        .await?;
+        ids.push(id);
+    }
+    Ok(ids)
+}
+
+/// Takes the missing mark off. False when the row is gone.
+async fn arrived(db: &Db, file_id: i64, target: &Path) -> Result<bool, IpcError> {
+    let path = target.to_path_buf();
+    let seen = blocking(move || look_at(&path)).await?;
+    let query = sqlx::query(
+        "UPDATE files SET missing_at = NULL, size_bytes = ?2, mtime = ?3, hash = ?4, seen_at = ?5 WHERE id = ?1",
+    )
+    .bind(file_id)
+    .bind(seen.size)
+    .bind(seen.mtime)
+    .bind(seen.hash)
+    .bind(now_ms());
+    Ok(db.execute(Priority::User, query).await?.rows_affected() > 0)
+}
+
+/// Puts a series on the shelf as *Watching* / *Reading* unless it has a place already, and counts its files again.
+/// `library_items` revives a removed series with a trigger, so this reads nothing back from the insert.
+pub(super) async fn join_library(
+    conn: &mut SqliteConnection,
+    series_id: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO library_items (series_id, list_status, added_at, updated_at) \
+         SELECT ?1, 'current', ?2, ?2 \
+         WHERE NOT EXISTS (SELECT 1 FROM library_items WHERE series_id = ?1 AND deleted_at IS NULL)",
+    )
+    .bind(series_id)
+    .bind(now_ms())
+    .execute(&mut *conn)
+    .await?;
+    count_files(conn, series_id).await
+}
+
+/// `library_items.on_disk_*`, from the rows of the files that are there.
+pub(super) async fn count_files(
+    conn: &mut SqliteConnection,
+    series_id: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE library_items SET updated_at = ?2, \
+           on_disk_units = (SELECT COUNT(DISTINCT unit_id) FROM files WHERE series_id = ?1 AND missing_at IS NULL), \
+           on_disk_bytes = (SELECT COALESCE(SUM(size_bytes), 0) FROM files WHERE series_id = ?1 AND missing_at IS NULL) \
+         WHERE series_id = ?1",
+    )
+    .bind(series_id)
+    .bind(now_ms())
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// `path`, or with ` (1)`, ` (2)` … when something is there already.
+fn free_path(path: PathBuf) -> PathBuf {
+    if !path.exists() {
+        return path;
+    }
+    let stem = path
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let ext = path
+        .extension()
+        .map(|ext| format!(".{}", ext.to_string_lossy()))
+        .unwrap_or_default();
+    (1u32..)
+        .map(|n| path.with_file_name(format!("{stem} ({n}){ext}")))
+        .find(|candidate| !candidate.exists())
+        .unwrap_or(path)
+}
+
+async fn move_file(
+    source: &Path,
+    target: &Path,
+    root: &Path,
+    storage: &Storage,
+    file_id: i64,
+) -> Result<(), IpcError> {
+    let folder = target.parent().unwrap_or(root).to_path_buf();
+    let (from, to) = (source.to_path_buf(), target.to_path_buf());
+    let other_drive = blocking(move || {
+        std::fs::create_dir_all(&folder)?;
+        match std::fs::rename(&from, &to) {
+            Err(e) if e.kind() == ErrorKind::CrossesDevices => Ok(true),
+            other => other.map(|()| false),
+        }
+    })
+    .await?;
+    if !other_drive {
+        return Ok(());
+    }
+    let size = std::fs::metadata(source).map_err(reason)?.len();
+    disk::check_space(root, size as i64, storage).map_err(|e| {
+        if e.code == "disk_reserve" {
+            failed("disk_full")
+        } else {
+            e
+        }
+    })?;
+    let part = target.with_file_name(format!(".enten-{file_id}.part"));
+    let (from, to) = (source.to_path_buf(), target.to_path_buf());
+    blocking(move || {
+        let copied = copy_checked(&from, &part, &to);
+        if copied.is_err() {
+            let _ = std::fs::remove_file(&part);
+        }
+        copied
+    })
+    .await
+}
+
+/// Copies to `part`, reads it back, and only then gives it its name and deletes the source.
+fn copy_checked(from: &Path, part: &Path, to: &Path) -> std::io::Result<()> {
+    let mut source = File::open(from)?;
+    let mut out = File::create(part)?;
+    let mut sent = Sha256::new();
+    let mut buf = vec![0u8; HASH_EDGE as usize];
+    loop {
+        let n = source.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        sent.update(&buf[..n]);
+        out.write_all(&buf[..n])?;
+    }
+    if let Ok(modified) = source.metadata().and_then(|meta| meta.modified()) {
+        let _ = out.set_modified(modified);
+    }
+    out.sync_all()?;
+    drop(out);
+    let mut copy = File::open(part)?;
+    let mut kept = Sha256::new();
+    loop {
+        let n = copy.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        kept.update(&buf[..n]);
+    }
+    drop(copy);
+    if sent.finalize() != kept.finalize() {
+        return Err(std::io::Error::new(
+            ErrorKind::InvalidData,
+            "the copy is different",
+        ));
+    }
+    std::fs::rename(part, to)?;
+    drop(source);
+    std::fs::remove_file(from)
+}
+
+pub(super) struct Seen {
+    pub size: i64,
+    /// Unix milliseconds.
+    pub mtime: i64,
+    pub hash: String,
+}
+
+/// Size, time and the fast hash that finds a moved file again: both ends of it and its size.
+pub(super) fn look_at(path: &Path) -> std::io::Result<Seen> {
+    let mut file = File::open(path)?;
+    let meta = file.metadata()?;
+    let size = meta.len();
+    let mut hasher = Sha256::new();
+    let mut edge = Vec::new();
+    Read::by_ref(&mut file)
+        .take(HASH_EDGE)
+        .read_to_end(&mut edge)?;
+    hasher.update(&edge);
+    if size > HASH_EDGE {
+        file.seek(SeekFrom::Start(
+            size.saturating_sub(HASH_EDGE).max(HASH_EDGE),
+        ))?;
+        edge.clear();
+        file.take(HASH_EDGE).read_to_end(&mut edge)?;
+        hasher.update(&edge);
+    }
+    hasher.update(size.to_le_bytes());
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|at| at.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |since| since.as_millis() as i64);
+    Ok(Seen {
+        size: size as i64,
+        mtime,
+        hash: hex::encode(hasher.finalize()),
+    })
+}
+
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> std::io::Result<T> + Send + 'static,
+) -> Result<T, IpcError> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|e| failed(&e.to_string()))?
+        .map_err(reason)
+}
+
+fn failed(reason: &str) -> IpcError {
+    IpcError::new("filing", reason)
+}
+
+/// Why a file did not move, in the words the row keeps after `filing: `.
+fn reason(e: std::io::Error) -> IpcError {
+    match e.kind() {
+        ErrorKind::NotFound => failed("folder_missing"),
+        ErrorKind::PermissionDenied => failed("no_permission"),
+        ErrorKind::StorageFull => failed("disk_full"),
+        _ => failed(&e.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db;
+
+    #[test]
+    fn a_copy_is_checked_before_the_source_goes() {
+        let dir = tempfile::tempdir().unwrap();
+        let (from, part, to) = (
+            dir.path().join("a.mkv"),
+            dir.path().join(".part"),
+            dir.path().join("b.mkv"),
+        );
+        let bytes: Vec<u8> = (0..3_000_000u32).map(|n| (n % 251) as u8).collect();
+        std::fs::write(&from, &bytes).unwrap();
+        copy_checked(&from, &part, &to).unwrap();
+        assert_eq!(std::fs::read(&to).unwrap(), bytes);
+        assert!(!from.exists() && !part.exists());
+    }
+
+    #[test]
+    fn the_fast_hash_sees_both_ends_and_the_size() {
+        let dir = tempfile::tempdir().unwrap();
+        let hash = |bytes: &[u8]| {
+            let path = dir.path().join("x");
+            std::fs::write(&path, bytes).unwrap();
+            look_at(&path).unwrap().hash
+        };
+        let mut bytes = vec![0u8; 2_500_000];
+        let plain = hash(&bytes);
+        assert_eq!(plain, hash(&bytes));
+        bytes[2_499_999] = 1;
+        assert_ne!(plain, hash(&bytes));
+        assert_ne!(hash(&[0; 10]), hash(&[0; 11]));
+    }
+
+    #[tokio::test]
+    async fn a_taken_name_gets_a_number_and_a_dead_row_is_used_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = db::open(&dir.path().join("enten.db")).await.unwrap();
+        let root = dir.path().join("Anime");
+        let folder = dir.path().join("in");
+        let storage = Storage {
+            reserve_gb: 5,
+            ..Storage::default()
+        };
+        let bring = async || {
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join("a.mkv"), b"new").unwrap();
+            let release = Release {
+                mode: Mode::Anime,
+                name: "a",
+                from: From::Nowhere,
+                folder: &folder,
+                files: vec![Incoming {
+                    path: "a.mkv".into(),
+                    torrent_file_id: None,
+                }],
+            };
+            file(&db, &root, &storage, None, release).await.unwrap();
+        };
+        let unsorted = root.join("Unsorted/a");
+        std::fs::create_dir_all(&unsorted).unwrap();
+        std::fs::write(unsorted.join("a.mkv"), b"mine").unwrap();
+        bring().await;
+        assert_eq!(std::fs::read(unsorted.join("a.mkv")).unwrap(), b"mine");
+        assert_eq!(std::fs::read(unsorted.join("a (1).mkv")).unwrap(), b"new");
+
+        // Deleted outside Enten, then downloaded again.
+        std::fs::remove_file(unsorted.join("a (1).mkv")).unwrap();
+        bring().await;
+        let rows: Vec<Option<i64>> = sqlx::query_scalar("SELECT missing_at FROM files")
+            .fetch_all(&db.reader)
+            .await
+            .unwrap();
+        assert_eq!(rows, [None]);
+        let path: String = sqlx::query_scalar("SELECT path FROM files")
+            .fetch_one(&db.reader)
+            .await
+            .unwrap();
+        assert!(!cfg!(windows) || !path.contains('/'), "{path}");
+    }
+}

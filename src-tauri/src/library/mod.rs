@@ -1,0 +1,229 @@
+//! The library (M08): where finished downloads go, what is in the folders, and which series it belongs to.
+//! Contract: `docs/reference/library.md`.
+
+mod filing;
+mod layout;
+
+use std::path::{Path, PathBuf};
+
+use serde_json::json;
+use tauri::{AppHandle, Emitter, Manager};
+
+pub use self::filing::{Filed, From, Incoming, Release};
+use self::layout::SeriesName;
+use crate::db::{Db, Priority, json_ids};
+use crate::error::IpcError;
+use crate::lock::library_events_allowed;
+use crate::series::SeriesMatcher;
+use crate::settings::{Folders, Mode, SettingsStore, Storage};
+use crate::sources::SourceEngine;
+
+/// Files a finished, checked download: finds its series, moves its files, and tells the app.
+///
+/// `series_id` is the series the download was got for. `app_data` is only used without an app (unit tests), where the
+/// library is a folder inside it.
+pub async fn file_release(
+    app: Option<&AppHandle>,
+    db: &Db,
+    app_data: &Path,
+    series_id: Option<i64>,
+    release: Release<'_>,
+) -> Result<Filed, IpcError> {
+    let mode = release.mode;
+    let (folders, storage) = places(app, app_data).await?;
+    let root = PathBuf::from(match mode {
+        Mode::Anime => &folders.anime,
+        Mode::Manga => &folders.manga,
+    });
+    let series = match series_id {
+        Some(id) => series_name(db, id).await?,
+        None => find_series(app, db, mode, release.name).await?,
+    };
+    let filed = filing::file(db, &root, &storage, series.as_ref(), release).await?;
+    if let Some(app) = app {
+        emit_changed(app, mode, filed.series_id.as_slice());
+    }
+    Ok(filed)
+}
+
+async fn places(app: Option<&AppHandle>, app_data: &Path) -> Result<(Folders, Storage), IpcError> {
+    let Some(app) = app else {
+        let folder = |name: &str| app_data.join(name).to_string_lossy().into_owned();
+        return Ok((
+            Folders {
+                anime: folder("Anime"),
+                manga: folder("Manga"),
+            },
+            Storage {
+                reserve_gb: 5,
+                ..Storage::default()
+            },
+        ));
+    };
+    let store = app
+        .try_state::<SettingsStore>()
+        .ok_or_else(|| IpcError::new("settings_io", "settings are not loaded"))?;
+    let settings = store.get().await?;
+    Ok((settings.folders.clone(), settings.storage.clone()))
+}
+
+/// Enten's own guess, or the user's earlier pick for the same words. `None` when it is not sure.
+async fn find_series(
+    app: Option<&AppHandle>,
+    db: &Db,
+    mode: Mode,
+    release: &str,
+) -> Result<Option<SeriesName>, IpcError> {
+    let Some((matcher, sources)) = app.and_then(|app| {
+        Some((
+            app.try_state::<SeriesMatcher>()?,
+            app.try_state::<SourceEngine>()?,
+        ))
+    }) else {
+        return Ok(None);
+    };
+    let client = sources.http().client();
+    match matcher.resolve(db, &client, mode, release).await? {
+        Some(id) => series_name(db, id).await,
+        None => Ok(None),
+    }
+}
+
+async fn series_name(db: &Db, id: i64) -> Result<Option<SeriesName>, IpcError> {
+    let row: Option<(String, Option<String>, Option<i64>)> = sqlx::query_as(
+        "SELECT COALESCE(title_user, title_english, title_romaji), format, total_units FROM series WHERE id = ?1",
+    )
+    .bind(id)
+    .fetch_optional(&db.reader)
+    .await?;
+    Ok(row.map(|(title, format, units)| SeriesName {
+        id,
+        title,
+        single: units == Some(1)
+            || matches!(format.as_deref(), Some("MOVIE" | "ONE_SHOT")) && units.is_none(),
+    }))
+}
+
+/// `enten:library-changed`. No ids: ask for the whole library again.
+pub fn emit_changed(app: &AppHandle, mode: Mode, series_ids: &[i64]) {
+    if library_events_allowed(app) {
+        let _ = app.emit(
+            "enten:library-changed",
+            json!({ "mode": mode, "seriesIds": series_ids }),
+        );
+    }
+}
+
+/// What a file name says about the mode it belongs to. `None` for one Enten does not play or read.
+pub fn mode_of_file(path: &str) -> Option<Mode> {
+    layout::mode_of(path)
+}
+
+/// The first file a torrent brought, for "Show in folder".
+pub async fn first_file(db: &Db, torrent_id: i64) -> Result<Option<String>, IpcError> {
+    let path = sqlx::query_scalar(
+        "SELECT f.path FROM files f JOIN torrent_files tf ON tf.id = f.torrent_file_id \
+         WHERE tf.torrent_id = ?1 AND f.missing_at IS NULL ORDER BY f.path LIMIT 1",
+    )
+    .bind(torrent_id)
+    .fetch_optional(&db.reader)
+    .await?;
+    Ok(path)
+}
+
+/// Whose files `delete_files` deletes.
+#[derive(Debug, Clone, Copy)]
+pub enum Brought {
+    ByTorrent(i64),
+    ByDirect(i64),
+}
+
+/// Deletes from the disk what one download brought, with the folders that leaves empty. A file that cannot be deleted,
+/// because a player has it open for example, keeps its row.
+pub async fn delete_files(
+    app: Option<&AppHandle>,
+    db: &Db,
+    app_data: &Path,
+    brought: Brought,
+) -> Result<(), IpcError> {
+    let (query, id) = match brought {
+        Brought::ByTorrent(id) => (
+            "SELECT id, path, series_id FROM files WHERE torrent_id = ?1",
+            id,
+        ),
+        Brought::ByDirect(id) => (
+            "SELECT f.id, f.path, f.series_id FROM files f JOIN http_transfers h ON h.file_id = f.id WHERE h.id = ?1",
+            id,
+        ),
+    };
+    let rows: Vec<(i64, String, Option<i64>)> =
+        sqlx::query_as(query).bind(id).fetch_all(&db.reader).await?;
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let (folders, _) = places(app, app_data).await?;
+    let roots = [PathBuf::from(folders.anime), PathBuf::from(folders.manga)];
+    let mut gone = Vec::new();
+    let mut series: Vec<i64> = Vec::new();
+    for (id, path, series_id) in rows {
+        let path = PathBuf::from(path);
+        match std::fs::remove_file(&path) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => {
+                tracing::warn!(path = %path.display(), error = %e, "deleting a library file failed");
+                continue;
+            }
+        }
+        remove_empty_parents(&path, &roots);
+        gone.push(id);
+        series.extend(series_id);
+    }
+    series.sort_unstable();
+    series.dedup();
+    let touched = series.clone();
+    db.write(Priority::User, move |conn| {
+        Box::pin(async move {
+            sqlx::query("DELETE FROM files WHERE id IN (SELECT value FROM json_each(?1))")
+                .bind(json_ids(&gone))
+                .execute(&mut *conn)
+                .await?;
+            for id in touched {
+                filing::count_files(conn, id).await?;
+            }
+            Ok(())
+        })
+    })
+    .await?;
+    if let Some(app) = app {
+        for mode in modes_of(db, &series).await? {
+            emit_changed(app, mode, &series);
+        }
+    }
+    Ok(())
+}
+
+/// Goes up from a deleted file and removes the folders that are empty now. Never a mode's own folder, nor anything
+/// outside of one.
+fn remove_empty_parents(path: &Path, roots: &[PathBuf]) {
+    let mut dir = path.parent();
+    while let Some(folder) = dir {
+        let inside = roots
+            .iter()
+            .any(|root| folder.starts_with(root) && folder != root);
+        if !inside || std::fs::remove_dir(folder).is_err() {
+            return;
+        }
+        dir = folder.parent();
+    }
+}
+
+async fn modes_of(db: &Db, series_ids: &[i64]) -> Result<Vec<Mode>, IpcError> {
+    let modes: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT mode FROM series WHERE id IN (SELECT value FROM json_each(?1))",
+    )
+    .bind(json_ids(series_ids))
+    .fetch_all(&db.reader)
+    .await?;
+    Ok(modes.iter().map(|mode| Mode::from_label(mode)).collect())
+}

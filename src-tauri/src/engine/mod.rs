@@ -8,7 +8,7 @@ mod blocklist;
 mod boost;
 mod check;
 mod direct;
-mod disk;
+pub(crate) mod disk;
 mod guard;
 mod intake;
 mod live;
