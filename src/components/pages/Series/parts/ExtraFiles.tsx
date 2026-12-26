@@ -1,10 +1,12 @@
-import { FolderOpenIcon, ShareNetworkIcon } from "@phosphor-icons/react";
+import { FolderOpenIcon, PlayIcon, ShareNetworkIcon } from "@phosphor-icons/react";
 import { MenuItem, MoreButton } from "@/components/pages/Downloads/parts/RowMenuKit.tsx";
 import revealFiles from "@/components/pages/Downloads/utils/revealFiles.ts";
+import usePlay from "@/components/session/utils/usePlay.ts";
+import { targetOf } from "../utils/play.ts";
 import { formatSizeBytes } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
-import type { LibraryFile } from "@/api/Library/index.ts";
+import type { LibraryFile, SeriesDetail } from "@/api/Library/index.ts";
 import type { ReactNode } from "react";
 
 /**
@@ -12,16 +14,29 @@ import type { ReactNode } from "react";
  *
  * @example
  * ```tsx
- * <ExtraFiles files={detail.extras} onShare={setSharing} />
+ * <ExtraFiles detail={detail} onShare={setSharing} />
  * ```
  */
-export default function ExtraFiles({ files, onShare }: { files: ReadonlyArray<LibraryFile>; onShare: (file: LibraryFile) => void }): ReactNode {
+export default function ExtraFiles({ detail, onShare }: { detail: SeriesDetail; onShare: (file: LibraryFile) => void }): ReactNode {
 	// Hooks
 	const t = useT();
+	const play = usePlay();
+
+	// Functions
+	function renderWatch(file: LibraryFile): ReactNode {
+		const target = targetOf(detail, file, null);
+		return (
+			target && (
+				<MenuItem icon={PlayIcon} onClick={(): void => play(target)}>
+					{t("series.menu.watch")}
+				</MenuItem>
+			)
+		);
+	}
 
 	return (
 		<ul className="m-0 flex list-none flex-col p-0">
-			{files.map((file) => (
+			{detail.extras.map((file) => (
 				<li key={file.id} className="flex items-center gap-3 rounded-[16px] py-1.5 pr-1 pl-3 hover:bg-foreground/5">
 					<span title={file.path} className="min-w-0 flex-1 truncate text-[14px]">
 						{file.name}
@@ -30,6 +45,7 @@ export default function ExtraFiles({ files, onShare }: { files: ReadonlyArray<Li
 						{file.missing ? t("series.file.missing") : formatSizeBytes(file.bytes)}
 					</span>
 					<MoreButton name={file.name} busy={file.missing}>
+						{renderWatch(file)}
 						<MenuItem icon={FolderOpenIcon} onClick={(): void => void revealFiles(file.path, t("series.file.gone"))}>
 							{t("series.menu.show")}
 						</MenuItem>

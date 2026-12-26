@@ -1,6 +1,9 @@
-import { CheckCircleIcon, CircleIcon, DownloadSimpleIcon, FolderOpenIcon, ListChecksIcon, ShareNetworkIcon } from "@phosphor-icons/react";
+import { CheckCircleIcon, CircleIcon, DownloadSimpleIcon, FolderOpenIcon, ListChecksIcon, PlayIcon, RewindIcon, ShareNetworkIcon } from "@phosphor-icons/react";
 import { MenuItem, MenuRule } from "@/components/pages/Downloads/parts/RowMenuKit.tsx";
 import revealFiles from "@/components/pages/Downloads/utils/revealFiles.ts";
+import { clockText } from "@/components/session/utils/players.ts";
+import usePlay from "@/components/session/utils/usePlay.ts";
+import { leftAt, targetOf } from "../utils/play.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
 import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
@@ -20,6 +23,7 @@ type UnitMenuProps = { page: SeriesPageModel; unit: Unit; onShare: (file: Librar
 export default function UnitMenu({ page, unit, onShare }: UnitMenuProps): ReactNode {
 	// Hooks
 	const t = useT();
+	const play = usePlay();
 
 	// Constants
 	const { setWatched, markUpto, getUnit, detail } = page;
@@ -27,9 +31,22 @@ export default function UnitMenu({ page, unit, onShare }: UnitMenuProps): ReactN
 	const { state, file } = unit;
 	const here = file && !file.missing ? file : null;
 	const watched = state === "watched";
+	const target = targetOf(detail, file, unit);
+	const at = leftAt(unit);
 
 	return (
 		<>
+			{target && (
+				<MenuItem icon={PlayIcon} onClick={(): void => play(target)}>
+					{at === null ? t("series.menu.watch") : t("series.menu.resume", { at: clockText(at) })}
+				</MenuItem>
+			)}
+			{target && at !== null && (
+				<MenuItem icon={RewindIcon} onClick={(): void => play({ ...target, startS: 0 })}>
+					{t("series.menu.again")}
+				</MenuItem>
+			)}
+			{target && <MenuRule />}
 			{!here && !unit.download && state !== "upcoming" && (
 				<MenuItem icon={DownloadSimpleIcon} onClick={(): void => void getUnit(unit)}>
 					{t("series.menu.get")}

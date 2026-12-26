@@ -1,19 +1,27 @@
-import { ArrowsLeftRightIcon, ArrowSquareOutIcon, DotsThreeCircleIcon, FolderOpenIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
-import { MENU_POPUP, MenuItem, MenuRule } from "@/components/pages/Downloads/parts/RowMenuKit.tsx";
+import { ArrowsLeftRightIcon, ArrowSquareOutIcon, CheckIcon, DotsThreeCircleIcon, FolderOpenIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
+import { MENU_ITEM, MENU_POPUP, MenuItem, MenuRule } from "@/components/pages/Downloads/parts/RowMenuKit.tsx";
 import revealFiles from "@/components/pages/Downloads/utils/revealFiles.ts";
+import { playerDetectOptions, seriesSetPlayer, type PlayerKind } from "@/api/Player/index.ts";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
+import { playerName } from "@/components/session/utils/players.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { cn } from "@/utils/functions/helpers.ts";
+import { cn, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { showToast } from "@/stores/undoStore.ts";
+import { useQuery } from "@tanstack/react-query";
 import { Menu } from "@base-ui/react/menu";
 import { useNavigate } from "react-router";
 import { PILL } from "./card.ts";
+
+/** The choice for "the usual one". */
+const USUAL = "usual";
 
 import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
 import type { ReactNode } from "react";
 
 /**
- * *More*: its folder, a search of your own, its AniList page, and *These files are another series*.
+ * *More*: its folder, a search of your own, its AniList page, the player this series opens in (F124), and *These files are another series*.
  *
  * @example
  * ```tsx
@@ -25,10 +33,24 @@ export default function HeroMenu({ page, onWrongSeries }: { page: SeriesPageMode
 	const t = useT();
 	const navigate = useNavigate();
 
+	const { value: external } = useSettingsSlice("player.external");
+	const { data: found } = useQuery({ ...playerDetectOptions, enabled: page.detail.mode === "anime" && isTauriRuntime() });
+
 	// Constants
+	const { player } = page.detail;
+	const others = (found ?? []).filter(({ kind }) => kind !== external.kind);
 	const { series, mode, units, extras } = page.detail;
 	const file = [...units.map((unit) => unit.file), ...extras].find((one) => one && !one.missing);
 	const { anilistId, title, titleRomaji } = series;
+
+	// Functions
+	function openWith(choice: string): void {
+		const kind = found?.find((one) => one.kind === choice)?.kind ?? null;
+		if (series.seriesId === null || series.seriesId === undefined) return;
+		void seriesSetPlayer(series.seriesId, kind).catch((cause: unknown) =>
+			showToast({ key: "player", tone: "error", text: ipcMessage(cause, t("undo.failed")) }),
+		);
+	}
 
 	return (
 		<Menu.Root modal={false}>
@@ -51,6 +73,28 @@ export default function HeroMenu({ page, onWrongSeries }: { page: SeriesPageMode
 							<MenuItem icon={ArrowSquareOutIcon} onClick={(): void => void openUrl(`https://anilist.co/${mode}/${String(anilistId)}`).catch(() => undefined)}>
 								{t("series.more.anilist")}
 							</MenuItem>
+						)}
+						{external.kind !== "none" && (others.length > 0 || player !== null) && (
+							<>
+								<MenuRule />
+								<Menu.RadioGroup aria-label={t("series.openWith")} value={player ?? USUAL} onValueChange={openWith}>
+									<p aria-hidden className="px-2.5 pt-1 pb-0.5 text-[12px] font-semibold text-muted-foreground">
+										{t("series.openWith")}
+									</p>
+									{[USUAL, ...others.map(({ kind }) => kind)].map((choice) => (
+										<Menu.RadioItem key={choice} value={choice} closeOnClick className={MENU_ITEM}>
+											<span className="grid size-4 shrink-0 place-items-center">
+												<Menu.RadioItemIndicator>
+													<CheckIcon aria-hidden weight="bold" className="size-3.5 text-primary" />
+												</Menu.RadioItemIndicator>
+											</span>
+											{choice === USUAL
+												? t("series.openWith.usual", { player: playerName(external.kind as PlayerKind, t) })
+												: (found?.find(({ kind }) => kind === choice)?.name ?? choice)}
+										</Menu.RadioItem>
+									))}
+								</Menu.RadioGroup>
+							</>
 						)}
 						{file && (
 							<>

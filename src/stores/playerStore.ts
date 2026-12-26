@@ -1,0 +1,56 @@
+import { create } from "zustand";
+
+import type { PlayerEvent, PlayerKind } from "@/api/Player/index.ts";
+import type { UnitKind } from "@/api/Library/index.ts";
+
+/** What the user wants to watch, with what the dialogs show of it. */
+export type PlayTarget = {
+	fileId: number;
+	seriesId: number | null;
+	series: string;
+	cover: string | null;
+	unit: { kind: UnitKind; number: number } | null;
+	/** The name of the episode, or of the file when it is none. */
+	name: string | null;
+	path: string | null;
+	/** Left out: where it was left. */
+	startS?: number;
+};
+
+type PlayerState = {
+	/** Open in a player now, by file. */
+	open: ReadonlyMap<number, PlayerEvent>;
+	/** The file Enten is about to start: its button waits. */
+	starting: number | null;
+	/** The small dialog that says what happens. */
+	launch: { target: PlayTarget; player: PlayerKind } | null;
+	/** Waits until a player is picked. `lost`: the one that was picked is gone. */
+	picking: { target: PlayTarget; lost: boolean } | null;
+	/** Closed without saying where it was. One question at a time. */
+	asking: ReadonlyArray<PlayerEvent>;
+};
+
+/** What plays now, and what the user is asked about it. `session/parts/player` shows it. */
+export const usePlayerStore = create<PlayerState>(() => ({ open: new Map(), starting: null, launch: null, picking: null, asking: [] }));
+
+/**
+ * Takes in what a player tells.
+ *
+ * @example
+ * ```ts
+ * useTauriEvent<PlayerEvent>("enten:player", notePlayer);
+ * ```
+ */
+export function notePlayer(event: PlayerEvent): void {
+	usePlayerStore.setState(({ open, launch, asking }) => {
+		const next = new Map(open);
+		const ended = event.state === "ended";
+		if (ended) next.delete(event.fileId);
+		else next.set(event.fileId, event);
+		return {
+			open: next,
+			launch: ended && launch?.target.fileId === event.fileId ? null : launch,
+			asking: event.ask ? [...asking.filter((one) => one.fileId !== event.fileId), event] : asking,
+		};
+	});
+}

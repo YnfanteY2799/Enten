@@ -4,6 +4,7 @@ import { create } from "zustand";
 
 import type { WhenDoneAction } from "@/api/Desktop/index.ts";
 import type { SafetyPrefs } from "@/api/Settings/index.ts";
+import type { PlayerKind } from "@/api/Player/index.ts";
 
 /** Only the keys the Settings panes edit; the backend owns the rest of each object. */
 export type SeedAction = "pause" | "remove";
@@ -82,6 +83,12 @@ export type DesktopPrefs = {
 	whenDoneOnce: boolean;
 	shortcuts: { enabled: boolean; show: string; pauseAll: string };
 };
+
+/** F20: the percent of an episode after which it counts as watched, 50–100. */
+export type PlayerPrefs = { watchedAt: number };
+
+/** F124. `path` is empty while Enten finds the program itself. `args` is only for a program of the user's own. */
+export type ExternalPlayerPrefs = { kind: "none" | PlayerKind; path: string; args: string };
 
 export type MediaControlsPrefs = { enabled: boolean; showTitles: boolean };
 
@@ -163,7 +170,11 @@ export type LibraryPrefs = {
 export type HomeDesign = "original" | "bento" | "magazine";
 
 /** The Home page. Each mode has its own Home, so each has its own design. */
-export type HomePrefs = { design: { anime: HomeDesign; manga: HomeDesign } };
+export type HomePrefs = {
+	design: { anime: HomeDesign; manga: HomeDesign };
+	/** F160: a picture of where an episode was left. */
+	continueFrames: boolean;
+};
 
 export type SliceMap = {
 	home: HomePrefs;
@@ -181,6 +192,8 @@ export type SliceMap = {
 	bandwidth: BandwidthPrefs;
 	folders: FoldersPrefs;
 	notifications: NotificationsPrefs;
+	player: PlayerPrefs;
+	"player.external": ExternalPlayerPrefs;
 	"player.mediaControls": MediaControlsPrefs;
 	"network.proxy": ProxyPrefs;
 	"network.blocklists": BlocklistsPrefs;
@@ -192,7 +205,7 @@ export type SliceKey = keyof SliceMap;
 /** Mirrors `settings.rs` defaults so the pane renders sensibly before (or without) the backend. */
 const SLICE_DEFAULTS: SliceMap = {
 	library: { view: "grid", design: "flow", cardStyle: { anime: "poster", manga: "spine" }, hoverCard: true, sort: "recent", unwatchedBadge: true },
-	home: { design: { anime: "original", manga: "original" } },
+	home: { design: { anime: "original", manga: "original" }, continueFrames: true },
 	ui: { undoSeconds: 8 },
 	theme: { blurEffects: "auto", blurLevel: "high" },
 	intake: { clipboard: false, dropAnywhere: true },
@@ -212,6 +225,8 @@ const SLICE_DEFAULTS: SliceMap = {
 		trayFirstClose: true,
 		shortcuts: { enabled: true, show: "CommandOrControl+Alt+E", pauseAll: "CommandOrControl+Alt+P" },
 	},
+	player: { watchedAt: 85 },
+	"player.external": { kind: "none", path: "", args: "{file}" },
 	"player.mediaControls": { enabled: true, showTitles: true },
 	"network.blocklists": { enabled: true },
 	bandwidth: { scheduleEnabled: true, idleOnly: false, idleAfterMin: 5, override: null, gamingMode: false, gamingAction: "limit", gamingLimitKbps: 1024 },
@@ -325,15 +340,21 @@ export function currentSlice<K extends SliceKey>(path: K): SliceMap[K] {
  * ```
  */
 export function saveSlice<K extends SliceKey>(path: K, next: Partial<SliceMap[K]>): void {
-	patchSlice(path, next);
+	void patchSlice(path, next);
 }
 
-function patchSlice(path: SliceKey, next: object): void {
+/** The same, for work that needs the backend to know: it settles once the file is written. */
+export function saveSliceNow<K extends SliceKey>(path: K, next: Partial<SliceMap[K]>): Promise<void> {
+	return patchSlice(path, next);
+}
+
+async function patchSlice(path: SliceKey, next: object): Promise<void> {
 	const write: SliceWrite = { path, next };
 	useSettingsStore.setState((state) => ({ values: withWrite(state.values, write) }));
 	unsaved.add(write);
 	overlay?.push(write);
-	void saveSettingsPatch(buildPatch(path, next)).then(() => unsaved.delete(write));
+	await saveSettingsPatch(buildPatch(path, next));
+	unsaved.delete(write);
 }
 
 /**
@@ -348,7 +369,7 @@ export function useSettingsSlice<K extends SliceKey>(path: K): { value: SliceMap
 	const ready = useSettingsStore((state) => state.ready);
 
 	// Memoized Functions
-	const patch = useCallback((next: Partial<SliceMap[K]>): void => patchSlice(path, next), [path]);
+	const patch = useCallback((next: Partial<SliceMap[K]>): void => void patchSlice(path, next), [path]);
 
 	// Effects
 	useEffect(() => {

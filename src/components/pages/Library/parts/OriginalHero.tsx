@@ -5,13 +5,16 @@ import useSkyStage from "@/components/ui/dither/useSkyStage.ts";
 import { pickUp, findPath, shelfProgress } from "../utils/shelf.ts";
 import InkCard from "@/components/ui/cards/ink/InkCard.tsx";
 import PondSky from "@/components/ui/dither/PondSky.tsx";
-import { nextText, placeText } from "../utils/words.ts";
+import { nextText, placeText, watchText } from "../utils/words.ts";
+import usePlay from "@/components/session/utils/usePlay.ts";
+import { targetOfItem } from "../utils/play.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import ShelfProgress from "./ShelfProgress.tsx";
 import ShelfPicture from "./ShelfPicture.tsx";
 import ShelfRibbon from "./ShelfRibbon.tsx";
+import { PlayIcon } from "@phosphor-icons/react";
 import { Link } from "react-router";
 
 import type { InkSky } from "@/components/ui/cards/ink/utils/types.ts";
@@ -38,10 +41,12 @@ export default function OriginalHero({ mode, items, counts }: { mode: Mode; item
 	// Hooks
 	const words = useIntl();
 	const { anchorRef, stage } = useSkyStage();
+	const play = usePlay();
 
 	// Constants
 	const { t } = words;
 	const left = pickUp(items);
+	const target = left ? targetOfItem(left) : null;
 	const open = items.filter((item) => item.status === "current" || item.status === "repeating");
 	const nearing = open.filter((item) => item.done > 0 && (shelfProgress(item) ?? 0) < 1).sort((a, b) => (shelfProgress(b) ?? 0) - (shelfProgress(a) ?? 0));
 	const nearly = nearing.filter((item) => (shelfProgress(item) ?? 0) >= NEARLY).length;
@@ -87,25 +92,40 @@ export default function OriginalHero({ mode, items, counts }: { mode: Mode; item
 						</InkHeroCopy>
 					</div>
 					{left && (
-						<Link
-							to={findPath(left)}
-							data-sky-aside
-							className={cn(
-								FOCUS_RING,
-								"group/left relative isolate flex h-52 min-w-0 flex-col justify-end overflow-hidden rounded-[20px] bg-black p-5 text-white shadow-[0_18px_40px_-24px_rgb(0_0_0/0.8)] @min-[56rem]:col-start-3",
+						<div className="relative min-w-0 @min-[56rem]:col-start-3">
+							<Link
+								to={findPath(left)}
+								data-sky-aside
+								className={cn(
+									FOCUS_RING,
+									"group/left relative isolate flex h-52 min-w-0 flex-col justify-end overflow-hidden rounded-[20px] bg-black p-5 text-white shadow-[0_18px_40px_-24px_rgb(0_0_0/0.8)]",
+								)}
+							>
+								<ShelfPicture
+									wide
+									item={left}
+									className="absolute! inset-0 -z-20 size-full bg-black! transition-transform duration-500 ease-out group-hover/left:scale-[1.03] motion-reduce:transform-none"
+								/>
+								<span aria-hidden className="absolute inset-0 -z-10 bg-linear-to-t from-black/90 via-black/55 to-black/10" />
+								<span className="text-[11.5px] font-semibold tracking-[0.16em] text-white/90 uppercase">{t("library.original.left")}</span>
+								<span className="mt-1 line-clamp-2 pb-0.5 font-heading text-[25px] leading-tight font-bold">{left.title}</span>
+								<span className="mt-0.5 truncate text-[13.5px] text-white/90 tabular-nums">{`${nextText(left, words)} · ${placeText(left, t)}`}</span>
+								<ShelfProgress item={left} className="mt-3 h-1 rounded-full bg-white/30" />
+							</Link>
+							{target && left.next && (
+								<button
+									type="button"
+									onClick={(): void => play(target)}
+									className={cn(
+										FOCUS_RING,
+										"absolute top-4 right-4 inline-flex h-10 items-center gap-2 rounded-full bg-primary px-4.5 text-[14px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90",
+									)}
+								>
+									<PlayIcon aria-hidden weight="fill" className="size-4" />
+									{watchText(left.next, t)}
+								</button>
 							)}
-						>
-							<ShelfPicture
-								wide
-								item={left}
-								className="absolute! inset-0 -z-20 size-full bg-black! transition-transform duration-500 ease-out group-hover/left:scale-[1.03] motion-reduce:transform-none"
-							/>
-							<span aria-hidden className="absolute inset-0 -z-10 bg-linear-to-t from-black/90 via-black/55 to-black/10" />
-							<span className="text-[11.5px] font-semibold tracking-[0.16em] text-white/90 uppercase">{t("library.original.left")}</span>
-							<span className="mt-1 line-clamp-2 pb-0.5 font-heading text-[25px] leading-tight font-bold">{left.title}</span>
-							<span className="mt-0.5 truncate text-[13.5px] text-white/90 tabular-nums">{`${nextText(left, words)} · ${placeText(left, t)}`}</span>
-							<ShelfProgress item={left} className="mt-3 h-1 rounded-full bg-white/30" />
-						</Link>
+						</div>
 					)}
 				</div>
 				<div data-sky-water className={`${PAD} mt-6 pt-6 pb-5`}>

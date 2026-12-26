@@ -1,0 +1,65 @@
+import { LIBRARY_KEY, libraryListOptions } from "@/api/Library/index.ts";
+import { notePlayer, usePlayerStore } from "@/stores/playerStore.ts";
+import { targetOfItem } from "@/components/pages/Library/utils/play.ts";
+import { unitName } from "@/components/pages/Library/utils/words.ts";
+import { unitLabel } from "@/components/pages/Series/utils/words.ts";
+import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { useQueryClient } from "@tanstack/react-query";
+import { showToast } from "@/stores/undoStore.ts";
+import usePlay from "../../utils/usePlay.ts";
+
+import FinishedDialog from "./FinishedDialog.tsx";
+import LaunchDialog from "./LaunchDialog.tsx";
+import PickDialog from "./PickDialog.tsx";
+
+import type { PlayerEvent } from "@/api/Player/index.ts";
+import type { ReactNode } from "react";
+
+/**
+ * Everything the app says about the user's player, wherever they are: that it opens, which one to use, whether they finished, and what is next.
+ *
+ * @example
+ * ```tsx
+ * <PlayerSession />
+ * ```
+ */
+export default function PlayerSession(): ReactNode {
+	// Hooks
+	const t = useT();
+	const play = usePlay();
+	const client = useQueryClient();
+	const launch = usePlayerStore((state) => state.launch);
+	const picking = usePlayerStore((state) => state.picking);
+	const question = usePlayerStore((state) => state.asking[0] ?? null);
+
+	useTauriEvent<PlayerEvent>("enten:player", (event) => {
+		notePlayer(event);
+		if (event.state !== "ended") return;
+		void client.invalidateQueries({ queryKey: [LIBRARY_KEY, "anime"] });
+		if (event.watched) void sayWatched(event);
+	});
+
+	// Functions
+	async function sayWatched({ seriesId, title, unit }: PlayerEvent): Promise<void> {
+		if (!unit) return;
+		const items = await client.fetchQuery({ ...libraryListOptions("anime"), staleTime: 0 }).catch(() => []);
+		const item = items.find((one) => one.seriesId === seriesId);
+		const target = item ? targetOfItem(item) : null;
+		showToast({
+			key: "player",
+			tone: "done",
+			seconds: target ? 12 : undefined,
+			text: t("player.watched", { unit: unitLabel(unit, t), title: title ?? "" }),
+			action: target?.unit ? { label: t("player.watch", { unit: unitName(target.unit, t) }), run: () => play(target) } : undefined,
+		});
+	}
+
+	return (
+		<>
+			<LaunchDialog launch={launch} />
+			<PickDialog picking={picking} />
+			<FinishedDialog question={question} />
+		</>
+	);
+}

@@ -1,3 +1,5 @@
+import { clockText } from "@/components/session/utils/players.ts";
+
 import type { LibraryItem, NextUnit } from "@/api/Library/index.ts";
 import type { IntlState } from "@/utils/i18n/types.ts";
 import type { Mode } from "@/types/common.ts";
@@ -7,6 +9,12 @@ type Words = Pick<IntlState, "t" | "intl">;
 /** `E28`, `Ch 172`, `Vol 3`: as the prototype writes units on the shelf. */
 export function unitName({ kind, number }: Pick<NextUnit, "kind" | "number">, t: IntlState["t"]): string {
 	return t(`library.unit.${kind}`, { n: number });
+}
+
+/** The button that opens it: "Watch E28", "Resume E28 at 12:30". */
+export function watchText(next: NextUnit, t: IntlState["t"]): string {
+	const unit = unitName(next, t);
+	return next.positionS !== null && next.positionS >= 5 ? t("player.resume", { unit, at: clockText(next.positionS) }) : t("player.watch", { unit });
 }
 
 /** Where a series goes on: "Next · E28", "Start · E1", or why there is nothing to go on with. */

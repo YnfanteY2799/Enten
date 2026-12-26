@@ -1,7 +1,11 @@
-import { CheckCircleIcon, DownloadSimpleIcon, FolderOpenIcon, SpinnerGapIcon } from "@phosphor-icons/react";
+import { CheckCircleIcon, DownloadSimpleIcon, FolderOpenIcon, PlayIcon, SpinnerGapIcon, WaveformIcon } from "@phosphor-icons/react";
 import revealFiles from "@/components/pages/Downloads/utils/revealFiles.ts";
 import { unitName } from "@/components/pages/Library/utils/words.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
+import { clockText } from "@/components/session/utils/players.ts";
+import usePlay from "@/components/session/utils/usePlay.ts";
+import { usePlayerStore } from "@/stores/playerStore.ts";
+import { leftAt, targetOf } from "../utils/play.ts";
 import useUnitFraction from "../utils/useUnitFraction.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -12,9 +16,9 @@ import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
 import type { ReactNode } from "react";
 
 /**
- * Where to go on: get the next episode or chapter, see how far its download is, or open the file that is already here.
+ * Where to go on: watch the next episode from where it was left, see how far its download is, or get it.
  *
- * ponytail: *Play* takes the place of *Show the file* once M08's player is in (task 6), and *Read* with the reader (M10).
+ * ponytail: a chapter that is here only shows its folder until the reader is in (M10).
  *
  * @example
  * ```tsx
@@ -24,7 +28,10 @@ import type { ReactNode } from "react";
 export default function PrimaryAction({ page, compact = false }: { page: SeriesPageModel; compact?: boolean }): ReactNode {
 	// Hooks
 	const t = useT();
+	const play = usePlay();
 	const fraction = useUnitFraction(page.next?.download ?? null);
+	const starting = usePlayerStore((state) => state.starting);
+	const now = usePlayerStore((state) => (page.next?.file ? (state.open.get(page.next.file.id) ?? null) : null));
 
 	// Constants
 	const { next, finding, getUnit, units, detail } = page;
@@ -49,6 +56,30 @@ export default function PrimaryAction({ page, compact = false }: { page: SeriesP
 		);
 	}
 	const { file } = next;
+	const target = targetOf(detail, file, next);
+	if (target && now) {
+		return (
+			<button type="button" onClick={(): void => play(target)} className={cn(FOCUS_RING, PILL, "tabular-nums", size)}>
+				<WaveformIcon aria-hidden weight="bold" className="size-4.5 text-primary" />
+				{t(now.state === "paused" ? "series.primary.paused" : "series.primary.playing", { unit })}
+				{now.positionS !== null && ` · ${clockText(now.positionS)}`}
+			</button>
+		);
+	}
+	if (target) {
+		const at = leftAt(next);
+		const wait = starting === target.fileId;
+		return (
+			<button type="button" aria-disabled={wait} onClick={(): void => play(target)} className={cn(FOCUS_RING, PRIMARY, "tabular-nums", size)}>
+				{wait ? (
+					<SpinnerGapIcon aria-hidden weight="bold" className="size-4.5 motion-safe:animate-spin" />
+				) : (
+					<PlayIcon aria-hidden weight="fill" className="size-4.5" />
+				)}
+				{at === null ? t("player.watch", { unit }) : t("player.resume", { unit, at: clockText(at) })}
+			</button>
+		);
+	}
 	if (file && !file.missing) {
 		return (
 			<button type="button" onClick={(): void => void revealFiles(file.path, t("series.file.gone"))} className={cn(FOCUS_RING, PRIMARY, size)}>

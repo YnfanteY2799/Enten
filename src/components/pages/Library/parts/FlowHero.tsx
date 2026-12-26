@@ -1,8 +1,10 @@
-import { CheckCircleIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
+import { CheckCircleIcon, MagnifyingGlassIcon, PlayIcon } from "@phosphor-icons/react";
 import { MOTION_EASE_OUT } from "@/components/ui/animated/shared/motion-presets.ts";
-import { countText, factsText, nextText, unitName, waitingText } from "../utils/words.ts";
+import { countText, factsText, nextText, unitName, waitingText, watchText } from "../utils/words.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { pickUp, findPath } from "../utils/shelf.ts";
+import usePlay from "@/components/session/utils/usePlay.ts";
+import { targetOfItem } from "../utils/play.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { usePointed } from "../utils/pointed.ts";
@@ -14,6 +16,11 @@ import { Link } from "react-router";
 import type { LibraryEdits } from "../utils/useLibraryEdits.ts";
 import type { LibraryItem } from "@/api/Library/index.ts";
 import type { ReactNode } from "react";
+
+const FILLED = cn(
+	FOCUS_RING,
+	"inline-flex h-10 items-center gap-2 rounded-full bg-primary px-5 text-[14.5px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90",
+);
 
 type FlowHeroProps = {
 	items: ReadonlyArray<LibraryItem>;
@@ -35,6 +42,7 @@ type FlowHeroProps = {
 export default function FlowHero({ items, edits, follows }: FlowHeroProps): ReactNode {
 	// Hooks
 	const words = useIntl();
+	const play = usePlay();
 	const reduce = Boolean(useReducedMotion());
 	const pointed = usePointed((state) => state.pointed);
 
@@ -45,6 +53,7 @@ export default function FlowHero({ items, edits, follows }: FlowHeroProps): Reac
 	if (!item) return null;
 	const { seriesId, title, titleNative, next, waiting, mode, genres, favorite } = item;
 	const facts = [genres.slice(0, 3).join(", "), factsText(item, t), countText(item)].filter(Boolean).join(" · ");
+	const target = targetOfItem(item);
 	const slide = reduce ? 0 : 10;
 
 	return (
@@ -84,14 +93,13 @@ export default function FlowHero({ items, edits, follows }: FlowHeroProps): Reac
 						{facts}
 					</p>
 					<div className="mt-2.5 flex flex-wrap items-center gap-2.5">
-						{next && next.fileId === null ? (
-							<Link
-								to={findPath(item)}
-								className={cn(
-									FOCUS_RING,
-									"inline-flex h-10 items-center gap-2 rounded-full bg-primary px-5 text-[14.5px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90",
-								)}
-							>
+						{target && next ? (
+							<button type="button" onClick={(): void => play(target)} className={cn(FILLED, "tabular-nums")}>
+								<PlayIcon aria-hidden weight="fill" className="size-4" />
+								{watchText(next, t)}
+							</button>
+						) : next && next.fileId === null ? (
+							<Link to={findPath(item)} className={FILLED}>
 								<MagnifyingGlassIcon aria-hidden weight="bold" className="size-4" />
 								{t("library.hero.find", { unit: unitName(next, t) })}
 							</Link>
