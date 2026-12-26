@@ -39,6 +39,7 @@ const HomeRoute = lazy(() => import("./Home/HomeRoute.tsx"));
 const SplashPage = lazy(() => import("./Splash/index.tsx"));
 const SearchPage = lazy(() => import("./Search/index.tsx"));
 const SetupPage = lazy(() => import("./Setup/index.tsx"));
+const SoonPage = lazy(() => import("./Soon/index.tsx"));
 
 /* Imports Pages */
 
@@ -46,7 +47,7 @@ const SetupPage = lazy(() => import("./Setup/index.tsx"));
  * The app's navigation, in sidebar order: main, the unlabeled `more` group, then Connections.
  * The sidebar and ⌘K both read this list. An item's `id` is its route (`pathForId`).
  * `flyout` picks the rail card body (`FLYOUT_SLOTS` or your own slot); `badge` may be a function of the live sidebar data.
- * ponytail: most routes past Sources do not exist yet; the router falls through until each screen lands.
+ * ponytail: some of these have no page yet; `SoonPage` stands in until each screen lands.
  */
 const APP_NAV: ReadonlyArray<NavItemDef> = [
 	{ id: "home", kanji: "家", labelKey: "nav.home", icon: HouseIcon, group: "main", descriptionKey: "nav.home.about" },
@@ -124,6 +125,7 @@ export const TOTAL_APP_ROUTES: Array<RouteObject> = [
 			{ path: "/Calendar", element: <CalendarPage /> },
 			{ path: "/Following", element: <FollowingPage /> },
 			{ path: "/Downloads", element: <DownloadsPage /> },
+			{ path: "*", element: <SoonPage /> },
 		],
 	},
 ];
