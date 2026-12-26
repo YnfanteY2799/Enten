@@ -72,10 +72,8 @@ export default function SideCard({ id, title, icon, mark, backdrop, frame, colla
 
 	// Functions
 	function toggle(): void {
-		setFolded((prev) => {
-			writeFolded(id, !prev);
-			return !prev;
-		});
+		setFolded(!folded);
+		writeFolded(id, !folded);
 	}
 
 	return (
