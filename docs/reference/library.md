@@ -119,12 +119,24 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 |---|---|---|
 | VLC | HTTP on `127.0.0.1`, a free port and a random password per launch, every 2 s | First: it is on the build machine |
 | mpv | JSON IPC over a named pipe / socket | Second; needs mpv installed to test |
-| MPC-HC / BE | Its web interface, which the user turns on once; Enten shows how | Third; same |
+| MPC-HC / BE | Its web interface, on a free port given at launch | Third; same |
 | IINA | mpv's IPC | Written, untested without a Mac |
 | PotPlayer, custom | Only knows when it closes | Asks *Finished episode 27?* |
 
 - Without a position, closing the player asks, pre-answered from the time it was open against the episode's length.
-- **Continue frames (F160):** the player takes the picture of the stop point (VLC's and mpv's snapshot commands), kept small in `<app data>/images/frames`, replaced each time, deleted once the unit is watched. No ffmpeg. **To prove first**; without a picture the row shows the banner. `home.continueFrames` turns it off.
+- **Continue frames (F160):** the player takes the picture of the stop point (VLC's and mpv's snapshot commands), kept small in `<app data>/images/frames`, replaced each time, deleted once the unit is watched. No ffmpeg. Proven with VLC. Without a picture the row shows the banner. `home.continueFrames` turns it off.
+
+*Built 26 Dec 2026 (`src-tauri/src/player/`, `src/components/session/parts/player/`).*
+
+- **What was tested:** VLC 3.0.24 on Windows, for real: resume, position, pause, the ending chapter, a file with two episodes, the picture, folders with accents. mpv, MPC-HC / BE, IINA and PotPlayer are written from their documentation and tested only against stand-ins, because the build machine has none of them.
+- **VLC serves one page of Enten's own** (`now.json`), not its web interface, on `127.0.0.1` behind a password made for each launch. Nothing in the user's VLC settings changes. It is started inside that page's folder, because VLC cannot serve a path with an accent in it.
+- **The picture** is taken every minute and on pause, with the user's own snapshot settings put back right after and VLC's text off for that moment.
+- **When it counts as watched:** at `player.watchedAt`, or when a chapter named as the ending starts in the second half, whichever is first. Then the position is cleared and every episode in the file is marked.
+- **What is written:** the position every 5 s and when the player closes. Closed within 5 s leaves no trace. History gets `started` once per sitting and `completed`, with the player's name.
+- **A player that cannot be followed** asks when it closes, unless it was open for less than a minute. The likely answer is the filled button; closing the question writes nothing.
+- **The same file twice** starts nothing: the dialog that says what plays comes back.
+- **The first *Watch*** shows the players found, *Another program...*, and where to get VLC when there is none. A program chosen by hand is recognized by its name. Settings › Playback has the same choice, its arguments (`{file}`, `{start}`, `{title}`), the percent and the pictures.
+- **Not yet:** the pictures are kept but not shown; Home's Continue row takes them with task 8.
 
 ## 6. Screens
 
@@ -150,7 +162,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 - **Keyboard:** the shelf is one tab stop. Arrows, Home and End move inside it.
 - **Unsorted** groups the files of one release, so one pick links them all.
 
-**Differs from the prototype until later:** no *Play* (task 6), so the hero names the next unit and says if it is on this computer, or offers *Find*, which opens the Series page on that unit; no *Read* (M10), no History link (M13), no franchises or Collections (M21). The hero shows facts in place of a synopsis: `library_list` has none.
+**Differs from the prototype until later:** the hero offers *Watch* or *Resume* when the next episode is on this computer, or *Find*, which opens the Series page on that unit. A manga only says that the chapter is here: no *Read* (M10), no History link (M13), no franchises or Collections (M21). The hero shows facts in place of a synopsis: `library_list` has none.
 
 ### 6.2 The Series page
 
@@ -160,7 +172,8 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 - **How you get there:** cards in the Library and on Home, the series over Search's results, a related series or adaptation. A series of the other mode switches the app over; switching mode by hand leaves for that mode's Library.
 - **Units:** `complete()` makes a row for every episode, chapter and volume AniList counts. It runs once for the whole library when the app starts, then for each series as its facts arrive. A rule for every reader of `units`: a row does not mean a file.
 - **AniList facts** are kept in `series.metadata_json.$.detail`. They are asked for again after 24 h, or when an episode has aired since. The page shows the old ones until then.
-- **Main button:** shows the next unit's file in its folder; without a file it gets the best release; while it downloads it opens Downloads. *Watch* takes its place with task 6.
+- **Main button:** *Watch E17*, or *Resume E17 at 12:30*; while it plays, where it is. Without a file it gets the best release; while it downloads it opens Downloads. A chapter that is here shows its folder, until *Read* (M10).
+- **Watching another episode:** the round button on its card, or *Watch*, *Resume* and *Watch from the start* in its menu. *More* has *Open this series with*, once a player is picked and there is another one.
 - **Release options** asks the sources with `search_query` for the picked unit and keeps what is this series and covers the unit. The best is the first: a single release before a batch, then your sources' order, trusted groups and seeders. The quality switch narrows it. *Get* goes through Safety and sends `seriesId`, so the file is filed here.
 - ***Get missing*** lists what is out and not on disk, in one batch or one by one from mostly the same group. Safety looks at each; what it doubts is asked at the end.
 - ***Mark up to here*** shows at once and is written when the undo toast ends.

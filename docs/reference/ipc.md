@@ -18,7 +18,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 
 ### What is registered today
 
-`src-tauri/src/lib.rs` is the list of what exists; [`../STATUS.md`](../STATUS.md) keeps the count (134 on 26 Dec 2026). Every registered command is described below. These parts are **specified, not built**: *Library, series, progress* (except `library_scan`, `library_unsorted`, `library_match`, `library_list`, `library_set`, `library_remove`, `favorite_set`, `share_create`, `series_open`, `series_get`, `progress_set` and `units_mark_upto`), *Rules*, *Sync*, *Reader*, *Player*, *Stats road and Recap*, *Library, Following and people*, and the v1.16 (RC-19) commands.
+`src-tauri/src/lib.rs` is the list of what exists; [`../STATUS.md`](../STATUS.md) keeps the count (137 on 26 Dec 2026). Every registered command is described below. These parts are **specified, not built**: *Library, series, progress* (except `library_scan`, `library_unsorted`, `library_match`, `library_list`, `library_set`, `library_remove`, `favorite_set`, `share_create`, `series_open`, `series_get`, `progress_set`, `units_mark_upto`, `player_detect`, `player_open` and `series_set_player`), *Rules*, *Sync*, *Reader*, the built-in *Player* (M18), *Stats road and Recap*, *Library, Following and people*, and the v1.16 (RC-19) commands.
 
 ## Commands
 
@@ -297,7 +297,7 @@ New `IpcError` variants: `Locked`, `WrongSecret { triesLeft: number }`, `Wait { 
 | `units_mark_upto` | `{ unitId: number }` | `{ changed: number }`: this unit and every earlier one of its kind. The page calls it when the undo toast ends | 08 (F163) |
 | `history_list` | `{ mode: Mode; cursor?: number }` | `HistoryPage` | 13 |
 | `player_detect` | none | `PlayerFound[]` (nothing is started) | 08 (F124) |
-| `player_open` | `{ fileId: number; startS?: number }` | `{ launched: true; player: PlayerKind }`. Without `startS` it resumes where the unit stopped | 08 |
+| `player_open` | `{ fileId: number; startS?: number }` | `{ launched: boolean; player: PlayerKind }`. Without `startS` it resumes where the unit stopped. `launched: false`: that file is open already, and nothing was started. Errors: `not_found`, `invalid_args` (not a video), `file_missing`, `file_unsafe`, `player_not_set`, `player_not_found`, `player_failed` | 08 |
 | `favorites_list` | `{ mode: Mode; kind: "series" }` | `number[]`, series ids in the user's order. Other kinds: [`favorites.md`](favorites.md), after M08 | 08 (F157) |
 | `favorite_set` | `{ mode: Mode; kind: "series"; ref: number; on: boolean }` | `null` | 08 (F157) |
 | `favorites_reorder` | `{ mode: Mode; kind: "series"; refs: number[] }` | `null` | 08 (F157) |
@@ -432,7 +432,7 @@ Listen with `listen(name, handler)` from `@tauri-apps/api/event`.
 | `enten:intake` | `{ item: IntakeItem }` | F3 · an item arrived, or was added or rejected |
 | `enten:download-completed` | `{ id: number; seriesId?: number; unitIds: number[] }` | once the files are in the library. `seriesId` is left out for `Unsorted` |
 | `enten:library-changed` | `{ mode: Mode; seriesIds: number[] }` (empty: ask for the whole library again) | 08 · after filing, a scan or a match; while matching, at most one a second. After `library_set`, `library_remove` and `favorite_set` too. After fresh AniList data: specified |
-| `enten:player` | `{ unitId: number; fileId: number; state: "opening" \| "playing" \| "ended"; positionS: number \| null; durationS: number \| null; ask: boolean }` | 08, specified · on change, and every 5 s while playing. `ask` with `ended`: the player gave no position, so ask whether it was finished |
+| `enten:player` | `{ fileId: number; unitId: number \| null; unitIds: number[]; seriesId: number \| null; title: string \| null; unit: { kind: UnitKind; number: number } \| null; player: PlayerKind; state: "opening" \| "playing" \| "paused" \| "ended"; positionS: number \| null; durationS: number \| null; ask: boolean; watched: boolean }` | 08 · on change, and about every 5 s while it is open. `unitIds` has every episode in the file. `ask` with `ended`: the player gave no position, so ask whether it was finished; `positionS` is then a guess from the time it was open. `watched`: it reached the mark in this sitting. While the app is locked nothing is sent, and `ended` waits for the unlock |
 | `enten:safety-status` | `SafetyReport` | after inspect, after scan, on policy skip |
 | `enten:search-results` | `{ handle: string; status: "partial" \| "done" \| "error"; items: SearchHit[]; errors?: IpcError[]; sources: SourceAnswer[] }` (`SourceAnswer = { id: string; state: "asking" \| "answered" \| "failed" \| "timeout" \| "waiting" \| "skipped"; ms: number \| null }`, one per source in the user's order; `ms` counts from the start of the search. The first event lists every source as `asking`, before any answers; in order, the line after its first source starts `waiting`, and the sources the line never reaches end `skipped`) | streaming |
 | `enten:source-health` | `{ id: string; ok: boolean; latencyMs: number \| null; error: string \| null; reason: FailReason \| null }` (`sources_health`) | after each probe |
