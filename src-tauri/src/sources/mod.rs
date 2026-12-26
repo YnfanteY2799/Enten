@@ -26,7 +26,7 @@ pub use types::{
 };
 
 use std::collections::{HashMap, VecDeque};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -307,6 +307,11 @@ impl SourceEngine {
     /// F88 export (no secrets).
     pub async fn export_sources(&self, db: &Db) -> Result<ExportedSources, IpcError> {
         share::export_list(db).await
+    }
+
+    /// F88 *Save as file*: the list as the user ticked it, at the path they chose.
+    pub async fn save_export(&self, data: &ExportedSources, path: &str) -> Result<(), IpcError> {
+        share::save_list(data, Path::new(path)).await
     }
 
     /// F88 import preview.

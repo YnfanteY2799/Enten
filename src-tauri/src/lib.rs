@@ -75,6 +75,7 @@ pub fn run() {
             commands::repos_refresh,
             commands::repos_set_auto_update,
             commands::sources_export,
+            commands::sources_export_save,
             commands::sources_import_read,
             commands::sources_import_apply,
             commands::sources_list,

@@ -1,6 +1,7 @@
 //! F88 share list: export / import-read / import-apply (no secrets).
 
 use std::collections::HashSet;
+use std::path::Path;
 
 use chrono::Utc;
 
@@ -63,6 +64,40 @@ pub async fn export_list(db: &Db) -> Result<ExportedSources, IpcError> {
             .collect(),
         sources: out_sources,
     })
+}
+
+/// Writes a list where the user chose to save it (the system's save dialog asks before replacing a file).
+///
+/// It goes to a neighbour first and is then moved into place, so a full disk never leaves half a list where a good one was.
+/// Only a `.json` path is taken: the path comes from the page, which has no business writing any other kind of file.
+pub async fn save_list(data: &ExportedSources, path: &Path) -> Result<(), IpcError> {
+    if data.format != "enten-sources" || data.version != 1 {
+        return Err(IpcError::new(
+            "import_invalid",
+            "That isn’t an Enten sources list.",
+        ));
+    }
+    let json = path
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("json"));
+    if !json || !path.is_absolute() {
+        return Err(IpcError::new(
+            "share_name",
+            "Give the file a name that ends in .json.",
+        ));
+    }
+    let text = serde_json::to_string_pretty(data)
+        .map_err(|e| IpcError::new("import_invalid", e.to_string()))?;
+    let part = path.with_extension("json.part");
+    let written = match tokio::fs::write(&part, text).await {
+        Ok(()) => tokio::fs::rename(&part, path).await,
+        Err(e) => Err(e),
+    };
+    if let Err(e) = written {
+        let _ = tokio::fs::remove_file(&part).await;
+        return Err(IpcError::new("disk_io", e.to_string()));
+    }
+    Ok(())
 }
 
 pub async fn import_read(db: &Db, text: &str) -> Result<ImportRead, IpcError> {
@@ -298,5 +333,67 @@ fn prefs_from_exported(source: &ExportedSource) -> SourcePrefs {
         min_seeders: source.min_seeders,
         categories: source.categories.clone(),
         category_choices: Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn list(name: &str) -> ExportedSources {
+        ExportedSources {
+            format: "enten-sources".into(),
+            version: 1,
+            exported: "2026-12-26".into(),
+            repos: vec![ExportedRepo {
+                url: "https://repo.example/index.min.json".into(),
+                name: name.into(),
+                signed: true,
+            }],
+            sources: Vec::new(),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_saved_list_reads_back_and_replaces_the_old_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("enten-sources.JSON");
+        save_list(&list("Old"), &path).await.unwrap();
+        save_list(&list("Répo"), &path).await.unwrap();
+        let (read, skipped) = parse_exported(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!((read.repos[0].name.as_str(), skipped), ("Répo", 0));
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[tokio::test]
+    async fn only_a_full_json_path_is_written() {
+        let dir = tempfile::tempdir().unwrap();
+        for path in [
+            dir.path().join("list.exe"),
+            dir.path().join("list"),
+            "list.json".into(),
+        ] {
+            let error = save_list(&list("Repo"), &path).await.unwrap_err();
+            assert_eq!(error.code, "share_name");
+        }
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[tokio::test]
+    async fn a_save_that_fails_keeps_what_was_there() {
+        let dir = tempfile::tempdir().unwrap();
+        // A folder with the file's name: the list is written beside it and then cannot take its place.
+        let path = dir.path().join("taken.json");
+        std::fs::create_dir(&path).unwrap();
+        std::fs::write(path.join("inside"), b"x").unwrap();
+        let error = save_list(&list("Repo"), &path).await.unwrap_err();
+        assert_eq!(error.code, "disk_io");
+        assert!(path.join("inside").exists());
+        assert!(!dir.path().join("taken.json.part").exists());
+        let missing = dir.path().join("nowhere").join("list.json");
+        assert_eq!(
+            save_list(&list("Repo"), &missing).await.unwrap_err().code,
+            "disk_io"
+        );
     }
 }

@@ -446,6 +446,19 @@ pub async fn sources_export(
     engine.export_sources(&db).await
 }
 
+/// F88 *Save as file*: writes the ticked list to the `.json` path the user chose.
+#[tauri::command]
+pub async fn sources_export_save(
+    engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
+    path: String,
+    data: ExportedSources,
+) -> Result<OkTrue, IpcError> {
+    lock.require_unlocked()?;
+    engine.save_export(&data, &path).await?;
+    Ok(OkTrue { ok: true })
+}
+
 #[tauri::command]
 pub async fn sources_import_read(
     db: State<'_, Db>,

@@ -266,6 +266,11 @@ export function sourcesExport(): Promise<ExportedSources> {
 	return invoke<ExportedSources>("sources_export");
 }
 
+/** F88 *Save as file*: writes the list to the `.json` path picked in the save dialog. */
+export function sourcesExportSave(path: string, data: ExportedSources): Promise<{ ok: true }> {
+	return invoke<{ ok: true }>("sources_export_save", { path, data });
+}
+
 export function sourcesImportRead(text: string): Promise<ImportRead> {
 	return invoke<ImportRead>("sources_import_read", { text });
 }
