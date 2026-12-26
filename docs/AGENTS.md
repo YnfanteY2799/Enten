@@ -41,7 +41,7 @@ MUST:
 
 ## 3. Current repo — start from this state
 
-**Read [`STATUS.md`](STATUS.md) before you plan anything**: it lists, per milestone, what exists in code and what does not. In short (25 Dec 2026): Milestones 00–07 are closed, with 04b, 06b and 06c; **08 (Library, Series, external playback) is next**. Library, Following, Calendar, History and Stats are empty pages until their milestones.
+**Read [`STATUS.md`](STATUS.md) before you plan anything**: it lists, per milestone, what exists in code and what does not. In short (26 Dec 2026): Milestones 00–07 are closed, with 04b, 06b and 06c; **08 (Library, Series, external playback) is in progress**. Following, Calendar, History and Stats are empty pages until their milestones.
 
 Traps:
 

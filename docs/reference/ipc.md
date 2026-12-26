@@ -18,7 +18,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 
 ### What is registered today
 
-`src-tauri/src/lib.rs` is the list of what exists; [`../STATUS.md`](../STATUS.md) keeps the count (128 on 26 Dec 2026). Every registered command is described below. These parts are **specified, not built**: *Library, series, progress* (except `library_scan`, `library_unsorted`, `library_match`, `library_list`, `library_set`, `library_remove`, `favorite_set` and `share_create`), *Rules*, *Sync*, *Reader*, *Player*, *Stats road and Recap*, *Library, Following and people*, and the v1.16 (RC-19) commands.
+`src-tauri/src/lib.rs` is the list of what exists; [`../STATUS.md`](../STATUS.md) keeps the count (134 on 26 Dec 2026). Every registered command is described below. These parts are **specified, not built**: *Library, series, progress* (except `library_scan`, `library_unsorted`, `library_match`, `library_list`, `library_set`, `library_remove`, `favorite_set`, `share_create`, `series_open`, `series_get`, `progress_set` and `units_mark_upto`), *Rules*, *Sync*, *Reader*, *Player*, *Stats road and Recap*, *Library, Following and people*, and the v1.16 (RC-19) commands.
 
 ## Commands
 
@@ -345,12 +345,15 @@ type LibraryItem = {
 type NextUnit = { unitId: number; kind: UnitKind; number: number; title: string | null; fileId: number | null; fraction: number; positionS: number | null; durationS: number | null };
 
 type SeriesDetail = {
+  mode: Mode;                         // a series belongs to one; the page switches the app over to it
   series: SeriesCard;                 // the same card Search uses
   inLibrary: LibraryItem | null;
   favorite: boolean;                  // a series can be one without being in the library
-  synopsis: string | null; synonyms: string[]; averageScore: number | null;
+  synopsis: string | null; author: string | null; synonyms: string[]; averageScore: number | null;
+  anilist: "fresh" | "asking" | "failed";   // asking: newer facts arrive with enten:library-changed
   folder: string | null; bytes: number;
   player: PlayerKind | null;
+  counted: UnitKind;                  // what progress is counted in: chapters, or volumes when only those are kept
   units: Unit[];
   extras: LibraryFile[];
   related: { relation: string; series: SeriesCard }[];      // same mode

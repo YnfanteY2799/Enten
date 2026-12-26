@@ -130,7 +130,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 
 - **Library:** three designs (F154), New first. Tabs: All · Watching / Reading · Finished · Up next (planned) · Favorites. Tabs, tags, sort and view are worked out in the page from one `library_list`. Card styles (F172), quick edit, badge and *aired* sort (F167). Franchise cards and Collections are not shown until M21.
   Built 26 Dec 2026: §6.1.
-- **Series** `#/Series/:id`: SPEC-technical §3.4. A series card anywhere calls `series_open` first, which gives a series its id without adding it to the library. Release options and *Get missing* use `search_query`; release comparison (F164) sets two or three of those results side by side, so neither needs a command.
+- **Series** `#/Series/:id`: SPEC-technical §3.4. A series card anywhere calls `series_open` first, which gives a series its id without adding it to the library. Built 26 Dec 2026: §6.2. Release options and *Get missing* use `search_query`; release comparison (F164) sets two or three of those results side by side, so neither needs a command.
 - **Not shown until they work:** *Read* (M10), *Follow* (M09). Manga can be opened in its folder and marked read.
 - **Previously (F162):** after 14 days away from a started series: where you stopped, when, and the titles of the last three units you finished. No plot recap: AniList has no episode summaries, and the prototype's text is mock.
 - **People (F149):** `#/People`, `#/People/:id`, reached from a series' credits. Initials and silhouettes, never portraits (AGENTS rule 10). Fetched when opened, cached 30 days. Following a person and alerts come with M09.
@@ -150,7 +150,28 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 - **Keyboard:** the shelf is one tab stop. Arrows, Home and End move inside it.
 - **Unsorted** groups the files of one release, so one pick links them all.
 
-**Differs from the prototype until later:** no *Play* (task 6), so the hero names the next unit and says if it is on this computer, or offers *Find*; a card opens Search until the Series page is there (task 5); no *Read* (M10), no History link (M13), no franchises or Collections (M21). The hero shows facts in place of a synopsis: `library_list` has none.
+**Differs from the prototype until later:** no *Play* (task 6), so the hero names the next unit and says if it is on this computer, or offers *Find*, which opens the Series page on that unit; no *Read* (M10), no History link (M13), no franchises or Collections (M21). The hero shows facts in place of a synopsis: `library_list` has none.
+
+### 6.2 The Series page
+
+*Built 26 Dec 2026 (`src/components/pages/Series/`, `library/detail.rs`, `progress.rs`, `series/detail.rs`, `units.rs`).*
+
+- **Address:** `#/Series/:id`, with `?u=28` (the unit the release picker is on), `&kind=volume` when it is not the counted kind, `?tab=volumes|specials|packs|extras` and `?compare=1`.
+- **How you get there:** cards in the Library and on Home, the series over Search's results, a related series or adaptation. A series of the other mode switches the app over; switching mode by hand leaves for that mode's Library.
+- **Units:** `complete()` makes a row for every episode, chapter and volume AniList counts. It runs once for the whole library when the app starts, then for each series as its facts arrive. A rule for every reader of `units`: a row does not mean a file.
+- **AniList facts** are kept in `series.metadata_json.$.detail`. They are asked for again after 24 h, or when an episode has aired since. The page shows the old ones until then.
+- **Main button:** shows the next unit's file in its folder; without a file it gets the best release; while it downloads it opens Downloads. *Watch* takes its place with task 6.
+- **Release options** asks the sources with `search_query` for the picked unit and keeps what is this series and covers the unit. The best is the first: a single release before a batch, then your sources' order, trusted groups and seeders. The quality switch narrows it. *Get* goes through Safety and sends `seriesId`, so the file is filed here.
+- ***Get missing*** lists what is out and not on disk, in one batch or one by one from mostly the same group. Safety looks at each; what it doubts is asked at the end.
+- ***Mark up to here*** shows at once and is written when the undo toast ends.
+- ***These files are another series*** moves the files to the right one with `library_match`, which remembers the names.
+- ***Share...*** says what it means first (Enten stays open, a port, not private), then makes the link.
+
+**Differs from the prototype on purpose:** *Plan* becomes the shelf menu (Watching, Up next, Finished...) once the series is in the library; your score is stars; an episode's date is under its title; *Get missing* asks how before it starts; a manga's backdrop is its cover out of focus, so the text stays readable.
+
+**Left out until later:** *Follow* (M09), *Read* (M10), trackers (M11), incognito (M13), credits (task 7), and watch order, Music, filler marks and SeaDex.
+
+**Known limit:** AniList has no chapter count for a manga that is still coming out. Its list has only what is on disk, and the picker shows everything the sources have.
 
 ## 7. Not in M08
 
