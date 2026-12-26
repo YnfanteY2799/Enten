@@ -1869,6 +1869,67 @@ pub async fn favorite_set(
     }
 }
 
+/// The favorite series of a mode, in the user's order.
+#[tauri::command]
+pub async fn favorites_list(
+    db: State<'_, Db>,
+    store: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    kind: FavoriteKind,
+) -> Result<Vec<i64>, IpcError> {
+    lock.require_unlocked()?;
+    match kind {
+        FavoriteKind::Series => library::favorites(&db, mode, store.get().await?.hide18()).await,
+    }
+}
+
+/// `refs` in their new order. One it leaves out goes last.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn favorites_reorder(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    kind: FavoriteKind,
+    refs: Vec<i64>,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    match kind {
+        FavoriteKind::Series => library.reorder_favorites(&app, &db, mode, refs).await,
+    }
+}
+
+/// Plan to Watch / Read (F67) in its new order. A series it leaves out goes last.
+#[tauri::command]
+pub async fn plan_reorder(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    series_ids: Vec<i64>,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    library.reorder_plan(&app, &db, mode, series_ids).await
+}
+
+/// The priority star of a planned series.
+#[tauri::command]
+pub async fn plan_star(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    series_id: i64,
+    starred: bool,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    library.star(&app, &db, series_id, starred).await
+}
+
 /// *Pick series*. The pick is remembered for the names of these files.
 #[tauri::command]
 pub async fn library_match(

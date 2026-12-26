@@ -15,6 +15,7 @@ use tokio::sync::{Mutex, Notify, mpsc};
 use super::detail::{self, SeriesDetail};
 use super::edit::{self, Change};
 use super::items::{self, LibraryItem};
+use super::order;
 use super::progress::{self, Progress, Step};
 use super::scan::{Report, Root, is_hidden, scan};
 use super::sorting::{Desk, Matched, UnsortedFile, unsorted};
@@ -178,6 +179,46 @@ impl Library {
     ) -> Result<(), IpcError> {
         edit::set_favorite(db, mode, series_id, on).await?;
         emit_changed(app, mode, &[series_id]);
+        Ok(())
+    }
+
+    /// `plan_reorder`.
+    pub async fn reorder_plan(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        mode: Mode,
+        series_ids: Vec<i64>,
+    ) -> Result<(), IpcError> {
+        order::reorder_plan(db, mode, series_ids.clone()).await?;
+        emit_changed(app, mode, &series_ids);
+        Ok(())
+    }
+
+    /// `plan_star`.
+    pub async fn star(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        series_id: i64,
+        starred: bool,
+    ) -> Result<(), IpcError> {
+        let mode = edit::mode_of(db, series_id).await?;
+        order::star(db, mode, series_id, starred).await?;
+        emit_changed(app, mode, &[series_id]);
+        Ok(())
+    }
+
+    /// `favorites_reorder`, for series.
+    pub async fn reorder_favorites(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        mode: Mode,
+        series_ids: Vec<i64>,
+    ) -> Result<(), IpcError> {
+        order::reorder_favorites(db, mode, series_ids.clone()).await?;
+        emit_changed(app, mode, &series_ids);
         Ok(())
     }
 
