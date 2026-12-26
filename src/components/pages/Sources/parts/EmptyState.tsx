@@ -1,6 +1,8 @@
-import { GlobeHemisphereEastIcon, LinkSimpleIcon } from "@phosphor-icons/react";
+import { GlobeHemisphereEastIcon, LinkSimpleIcon, ListPlusIcon } from "@phosphor-icons/react";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import LegalNote from "@/components/ui/LegalNote.tsx";
+import useUrlParams from "@/utils/hooks/useUrlParams.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
 import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
@@ -16,6 +18,10 @@ const BEADS = [60, 120, 180] as const;
  * ```
  */
 export default function EmptyState({ mode, onAddRepository, onPasteFeed }: { mode: Mode; onAddRepository: () => void; onPasteFeed: () => void }): ReactNode {
+	// Hooks
+	const t = useT();
+	const [, patchParams] = useUrlParams();
+
 	return (
 		<div className="relative overflow-hidden rounded-[28px] border border-dashed border-border px-10 py-14 text-center max-md:px-5">
 			<svg viewBox="0 0 240 70" className="mx-auto mb-6 h-17.5 w-60" aria-hidden>
@@ -41,9 +47,11 @@ export default function EmptyState({ mode, onAddRepository, onPasteFeed }: { mod
 					<LinkSimpleIcon className="size-4.5" />
 					Paste a feed
 				</Button>
+				<Button variant="outline" size="lg" className="h-11 rounded-full bg-transparent px-5" onClick={(): void => patchParams({ share: "import" })}>
+					<ListPlusIcon className="size-4.5" />
+					{t("sources.share.fromList")}
+				</Button>
 			</div>
-			{/* ponytail: Share your list (F88) needs sources_export / sources_import_* IPC. */}
-			<p className="mt-4 text-[13px] text-muted-foreground">Import a shared list lands with Share your list (F88).</p>
 			<LegalNote className="mx-auto mt-8 max-w-155 text-left" />
 		</div>
 	);

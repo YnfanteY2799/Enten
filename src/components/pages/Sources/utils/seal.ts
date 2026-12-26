@@ -8,12 +8,15 @@ type SealFrame = {
 	resting: boolean;
 	/** Any number that tells sources apart, so each seal wears in its own place. */
 	seed: number;
+	/** A small seal: a thinner frame and a clear field, or its letters drown in the ink. */
+	small?: boolean;
 };
 
 /** Corner radius of the seal, in cells. */
 const CORNER = 5;
 /** Thickness of the seal's frame, in cells. */
 const FRAME = 2.2;
+const SMALL_FRAME = 1.4;
 /** How much of the seal's field takes the ink. The letters stand on it, so it stays faint. */
 const FIELD = 0.12;
 
@@ -36,9 +39,10 @@ function edgeDistance(x: number, y: number, size: number): number {
  * paintSeal(image, { ink, answered: 0.4, resting: false, seed: 17 });
  * ```
  */
-export function paintSeal(image: ImageData, { ink, answered, resting, seed }: SealFrame): void {
+export function paintSeal(image: ImageData, { ink, answered, resting, seed, small = false }: SealFrame): void {
 	const { width: size } = image;
 	const health = answered ?? 1;
+	const thickness = small ? SMALL_FRAME : FRAME;
 
 	image.data.fill(0);
 	for (let y = 0; y < size; y++) {
@@ -46,7 +50,7 @@ export function paintSeal(image: ImageData, { ink, answered, resting, seed }: Se
 			const depth = -edgeDistance(x, y, size);
 			if (depth <= 0) continue;
 
-			const frame = depth < FRAME;
+			const frame = depth < thickness;
 			if (resting) {
 				if (frame && ditherAt(x, y) < 0.55) putCell(image, x, y, ink, 120);
 				continue;
@@ -59,7 +63,7 @@ export function paintSeal(image: ImageData, { ink, answered, resting, seed }: Se
 
 			if (frame) {
 				if (ditherAt(x, y) < 0.94) putCell(image, x, y, ink, 255);
-			} else if (ditherAt(x, y) < FIELD) {
+			} else if (!small && ditherAt(x, y) < FIELD) {
 				putCell(image, x, y, ink, 150);
 			}
 		}

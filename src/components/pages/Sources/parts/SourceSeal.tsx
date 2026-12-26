@@ -12,10 +12,15 @@ type SourceSealProps = {
 	tone: SourceTone;
 	/** Share of its checks it answered, 0 to 1; `null` before its first check. */
 	answered: number | null;
+	/** `md` in the Installed list; `sm` in a dialog's list. */
+	size?: "md" | "sm";
 };
 
-/** Cells across; at 2px a cell the seal is 44px. */
-const SIZE = 22;
+/** Cells across, and the type to match; at 2px a cell the seals are 44px and 32px. */
+const SIZES = {
+	md: { cells: 22, box: "size-11", letters: "text-[17px]" },
+	sm: { cells: 16, box: "size-8", letters: "text-[14px]" },
+} as const;
 const CELL = 2;
 
 /** The stamp's ink and its letters: the letters use the AA-checked reading colours, the frame a brighter ink. */
@@ -38,26 +43,27 @@ const LETTERS: Record<SourceTone, string> = {
  * <SourceSeal id="nyaa" label="Ny" tone="ok" answered={0.96} />
  * ```
  */
-export default function SourceSeal({ id, label, tone, answered }: SourceSealProps): ReactNode {
+export default function SourceSeal({ id, label, tone, answered, size = "md" }: SourceSealProps): ReactNode {
 	// Constants
 	const seed = sealSeed(id);
+	const { cells, box, letters } = SIZES[size];
 	const tilt = ((seed % 7) - 3) * 0.7;
 
 	// Hooks
 	const canvasRef = useDitherCanvas({
-		cols: SIZE,
-		rows: SIZE,
+		cols: cells,
+		rows: cells,
 		fps: 1,
 		still: true,
 		paint: (image, { canvas, rgb }) => {
-			paintSeal(image, { ink: rgb(getComputedStyle(canvas).color), answered, resting: tone === "off", seed });
+			paintSeal(image, { ink: rgb(getComputedStyle(canvas).color), answered, resting: tone === "off", seed, small: size === "sm" });
 		},
 	});
 
 	return (
-		<span aria-hidden className="relative grid size-11 shrink-0 place-items-center" style={{ transform: `rotate(${tilt}deg)` }}>
-			<canvas ref={canvasRef} className={cn("absolute inset-0 [image-rendering:pixelated]", INK[tone])} style={{ width: SIZE * CELL, height: SIZE * CELL }} />
-			<span className={cn("relative font-heading text-[17px] leading-none font-bold", LETTERS[tone])}>{label}</span>
+		<span aria-hidden className={cn("relative grid shrink-0 place-items-center", box)} style={{ transform: `rotate(${tilt}deg)` }}>
+			<canvas ref={canvasRef} className={cn("absolute inset-0 [image-rendering:pixelated]", INK[tone])} style={{ width: cells * CELL, height: cells * CELL }} />
+			<span className={cn("relative font-heading leading-none font-bold", letters, LETTERS[tone])}>{label}</span>
 		</span>
 	);
 }

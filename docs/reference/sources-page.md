@@ -137,6 +137,8 @@ Never included: API keys, passwords, cookies, extension packages or code, paths,
 
 **Import** (paste text or choose a file, then **Read it**): the text is validated (`format`, `version`, array shapes; unknown fields ignored; entries carrying a key-like field are skipped and counted). A preview says "n new sources, m already here, k new repositories" and lists each source with a check box (already-here ones are dimmed and only taken in *Replace*). **Add to my list** appends the ticked new ones and adds repositories only after the F85 look; **Replace my list** swaps the whole list for the ticked ones. Always with one Undo: the dialog closes and the change waits for the toast (*Adding 3 sources*, *Replacing your list with 5 sources*) to run out, like Remove, then a second toast says what came of it. Mihon backups are imported by F34, not here.
 
+As built (26 Dec 2026, `ShareListDialog`, `utils/shareList.ts`): **Export** shows the list, not the file: every source by mode, and the repositories, each ticked and with a tick per group; the file holds what is ticked, and its text is one fold away (*See the file's text*). A repository added from a folder is left out, and its sources go without it, because its address is a path. *Save as file* asks where with the system's save dialog and writes it with `sources_export_save`. **Import** also takes a list dropped on the dialog, and reads a paste or a file at once. Only what can be taken can be ticked, and every row says what it needs: *add its repository first*, *needs its own file*, *needs a later Enten*, *will ask for its key*. A repository the list names can be looked inside, trusted and added from the dialog (F85); its sources then join the ticked ones and are installed with `sources_install` before `sources_import_apply` gives them their settings. *Replace my list* names the sources it removes, of both modes, before it is pressed.
+
 ## 9. F89 · Comfort
 
 - **Filter** (name, address, language, type, repository) and chips *All / On / Resting / Needs a look*; **Sort** by my order, name, health (worst first) or speed. Empty result: "No sources match. Show all n".
@@ -175,6 +177,7 @@ How the app-wide values reach a source: `sources.rate` caps a source without its
 | `sources_install_package` (v1.9) | `{ path: string; pick?: string[]; acceptUnsigned?: boolean }` | `Source[]` |
 | `sources_match_titles` | `{ mode: Mode; from: string; to: string }` | `{ seriesId: number; title: string; found: boolean }[]` |
 | `sources_export` | `{}` | `Exported` |
+| `sources_export_save` | `{ path: string; data: Exported }` | `{ ok: true }` |
 | `sources_import_read` | `{ text: string }` | `ImportRead` |
 | `sources_import_apply` | `{ data: Exported; pick: string[]; replace: boolean }` | `{ added: number; updated: number; skipped: number }` |
 | `repos_trust_key` | `{ url: string; publicKey: string \| null }` | `Repo` (pins only the key the preview showed; `null` trusts it unsigned) |

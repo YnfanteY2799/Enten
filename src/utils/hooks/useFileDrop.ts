@@ -8,7 +8,9 @@ type UseFileDropArgs = {
 	/** Accepted extensions, lowercase and without the dot. */
 	extensions: ReadonlyArray<string>;
 	/** Gets a saved copy of the first accepted file, or with `multiple`, of each one in drop order. */
-	onDrop: (path: string) => void;
+	onDrop?: (path: string) => void;
+	/** Gets the first accepted file itself, for a caller that reads it in the page. Nothing is saved, and `onDrop` is not called. */
+	onFile?: (file: File) => void;
 	/** Take every accepted file of a drop, not only the first. Files of another kind are then reported with `details.skipped`. */
 	multiple?: boolean;
 	/** Gets dropped text (a magnet, a link). Leave it out to refuse text. */
@@ -126,7 +128,7 @@ function droppedText(data: DataTransfer): string {
  * const dragging = useFileDrop({ extensions: ["torrent"], onDrop: addTorrentFile, onText: setLink, enabled: open });
  * ```
  */
-export default function useFileDrop({ extensions, onDrop, multiple = false, onText, onError, enabled = true, busy = false }: UseFileDropArgs): boolean {
+export default function useFileDrop({ extensions, onDrop, onFile, multiple = false, onText, onError, enabled = true, busy = false }: UseFileDropArgs): boolean {
 	// Hooks
 	const id = useId();
 	const current = useSyncExternalStore(subscribe, (): DragKind => kind);
@@ -150,6 +152,10 @@ export default function useFileDrop({ extensions, onDrop, multiple = false, onTe
 			onError?.({ code: "drop_kind", message: "" });
 			return;
 		}
+		if (onFile) {
+			onFile(accepted[0]);
+			return;
+		}
 		if (!multiple) {
 			dropFile(accepted[0]).then(onDrop, (cause: unknown) => onError?.(cause));
 			return;
@@ -164,7 +170,7 @@ export default function useFileDrop({ extensions, onDrop, multiple = false, onTe
 	async function saveInOrder(files: ReadonlyArray<File>): Promise<void> {
 		for (const file of files) {
 			try {
-				onDrop(await dropFile(file));
+				onDrop?.(await dropFile(file));
 			} catch (cause) {
 				onError?.(cause);
 			}

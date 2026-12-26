@@ -71,6 +71,8 @@ export default function SourcesPage(): ReactNode {
 	const dragging = useFileDrop({
 		extensions: ["enten", "json"],
 		multiple: true,
+		// Share reads a dropped list itself. Opened by a link it registers before the page does, so the page has to step aside.
+		enabled: parseShareTab(searchParams.get("share")) === null,
 		onDrop: queueInstall,
 		onError: (cause): void => {
 			const skipped = (cause as { details?: { skipped?: number } }).details?.skipped;
