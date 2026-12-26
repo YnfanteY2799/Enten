@@ -8,7 +8,7 @@ import { cn } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useDragControls } from "motion/react";
 import { rowReading } from "../utils/rowReading.ts";
-import { READING_TONE } from "../utils/index.ts";
+import { isAsked, READING_TONE } from "../utils/index.ts";
 import SourceRowOrder, { type SourceTurn } from "./SourceRowOrder.tsx";
 import SourceRowName from "./SourceRowName.tsx";
 import RowBrings from "./RowBrings.tsx";
@@ -60,7 +60,7 @@ const LANE_ROWS = 14;
 
 function turnOf(source: Source, inOrder: boolean, askedFirst: boolean): SourceTurn | null {
 	if (askedFirst) return "askedFirst";
-	return inOrder && source.pinned && source.enabled ? "alwaysAsked" : null;
+	return inOrder && source.pinned && isAsked(source) ? "alwaysAsked" : null;
 }
 
 /**

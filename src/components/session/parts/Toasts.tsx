@@ -82,10 +82,13 @@ export default function Toasts(): ReactNode {
 						animate={{ opacity: 1, y: 0 }}
 						exit={{ opacity: 0, y: 8, transition: { duration: 0.15 } }}
 						transition={{ type: "spring", stiffness: 420, damping: 32 }}
-						className="pointer-events-auto relative flex max-w-[min(32rem,100%)] items-center gap-3 overflow-hidden rounded-full border border-border bg-card py-2 ps-3 pe-2 shadow-lg"
+						className={cn(
+							"pointer-events-auto relative flex max-w-[min(32rem,100%)] items-center gap-3 overflow-hidden border border-border bg-card py-2 ps-3 pe-2 shadow-lg",
+							toast.wrap ? "rounded-3xl" : "rounded-full",
+						)}
 					>
 						<ToneIcon tone={toast.tone} />
-						<p className="min-w-0 truncate text-[13.5px] text-foreground" title={toast.text}>
+						<p className={cn("min-w-0 text-[13.5px] text-foreground", toast.wrap ? "leading-snug text-pretty" : "truncate")} title={toast.text}>
 							{toast.text}
 						</p>
 						{toast.undo && (

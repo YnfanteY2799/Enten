@@ -61,7 +61,7 @@ export default function MoveTitlesDialog({ open, mode, sources, fromId, onOpenCh
 
 	// Memoized Constants
 	const fromSource = useMemo(() => sources.find((source) => source.id === from) ?? null, [sources, from]);
-	const targets = useMemo(() => sources.filter((source) => source.id !== from), [sources, from]);
+	const targets = useMemo(() => sources.filter((source) => source.id !== from && !source.ineligible), [sources, from]);
 	const candidates = useMemo(() => targets.filter((source) => source.enabled).slice(0, MAX_CANDIDATES), [targets]);
 
 	// Constants

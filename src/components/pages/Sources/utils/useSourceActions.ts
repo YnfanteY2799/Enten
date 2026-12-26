@@ -1,4 +1,4 @@
-import { sourcesListOptions, sourcesRemove, sourcesReorder, sourcesSetEnabled, type Source } from "@/api/Sources/index.ts";
+import { sourcesListOptions, sourcesPageOptions, sourcesRemove, sourcesReorder, sourcesSetEnabled, type Source } from "@/api/Sources/index.ts";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { removeLater } from "@/utils/functions/removeLater.ts";
 import { undoToast } from "@/stores/undoStore.ts";
@@ -67,7 +67,7 @@ export default function useSourceActions({ mode, sources, onRemoved, onMoveTitle
 		return runWithBusy(id, async () => {
 			if (isTauriRuntime()) await sourcesSetEnabled(id, enabled, untilItAnswers);
 			else {
-				queryClient.setQueryData(sourcesListOptions(mode).queryKey, (prev = []) => prev.map((source) => (source.id === id ? { ...source, enabled } : source)));
+				queryClient.setQueryData(sourcesPageOptions(mode).queryKey, (prev = []) => prev.map((source) => (source.id === id ? { ...source, enabled } : source)));
 			}
 			refreshSources();
 		});
@@ -80,7 +80,8 @@ export default function useSourceActions({ mode, sources, onRemoved, onMoveTitle
 	}
 
 	function forget(ids: ReadonlyArray<string>): void {
-		queryClient.setQueryData(sourcesListOptions(mode).queryKey, (prev) => prev?.filter((source) => !ids.includes(source.id)));
+		// Both lists of the mode: the page's, and the one every other screen reads.
+		queryClient.setQueriesData<Array<Source>>({ queryKey: sourcesListOptions(mode).queryKey }, (prev) => prev?.filter((source) => !ids.includes(source.id)));
 		refreshSources();
 	}
 

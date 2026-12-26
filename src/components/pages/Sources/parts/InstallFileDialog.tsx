@@ -5,6 +5,7 @@ import Button from "@/components/ui/animated/form/button/index.tsx";
 import { cn, ipcMessage } from "@/utils/functions/helpers.ts";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { showToast } from "@/stores/undoStore.ts";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import Chip from "@/components/ui/Chip.tsx";
 import { useEffect, useState, type ReactNode } from "react";
@@ -253,6 +254,7 @@ type EntryRowProps = { entry: InstallEntry; checked: boolean; onToggle: () => vo
 function EntryRow({ entry, checked, onToggle }: EntryRowProps): ReactNode {
 	// Hooks
 	const t = useT();
+	const { hide18 } = useSettingsSlice("security").value;
 
 	// Constants
 	const blocked = entry.blocked !== null;
@@ -279,6 +281,9 @@ function EntryRow({ entry, checked, onToggle }: EntryRowProps): ReactNode {
 			<p className="ps-7 text-[12.5px] text-muted-foreground">{facts.join(" · ")}</p>
 			{entry.hosts.length > 0 && (
 				<p className="ps-7 text-[12.5px] break-words text-foreground/80">{t("sources.file.hosts", { hosts: entry.hosts.join(", ") })}</p>
+			)}
+			{entry.nsfw && !blocked && (
+				<p className="ps-7 text-[12.5px] text-amber-700 dark:text-amber-400">{t(hide18 ? "sources.available.hide18" : "sources.available.notAllowed")}</p>
 			)}
 			{blocked && <p className="ps-7 text-[12.5px] font-medium text-amber-700 dark:text-amber-400">{t(`sources.file.blocked.${entry.blocked}`)}</p>}
 		</li>

@@ -21,6 +21,7 @@ import Key from "@/components/ui/Key.tsx";
 import { Reorder } from "motion/react-m";
 import HealthDot from "./HealthDot.tsx";
 import {
+	isAsked,
 	needsALook,
 	sortInstalled,
 	filterInstalled,
@@ -126,7 +127,7 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 	const orderIds = useMemo(() => sortInstalled(sources, "order").map((source) => source.id), [sources]);
 	const sourceById = useMemo(() => new Map(sources.map((source) => [source.id, source])), [sources]);
 	// In order, Search asks this one first (F84).
-	const firstAskedId = useMemo(() => sortInstalled(sources, "order").find((source) => source.enabled)?.id ?? null, [sources]);
+	const firstAskedId = useMemo(() => sortInstalled(sources, "order").find(isAsked)?.id ?? null, [sources]);
 	const lookCount = useMemo(() => sources.filter(needsALook).length, [sources]);
 	const selectedIds = useMemo(() => [...selected], [selected]);
 

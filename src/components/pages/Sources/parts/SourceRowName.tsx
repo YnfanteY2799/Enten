@@ -18,9 +18,9 @@ type SourceRowNameProps = {
 /** How it is doing, why when it is not answering, and its answer time while the list is too narrow for that column. */
 function StatusLine({ reading }: { reading: RowReading }): ReactNode {
 	// Constants
-	const { tone, resting, status, error, rawError, answer, needsKey } = reading;
+	const { tone, resting, status, error, rawError, answer, needsKey, ineligible } = reading;
 	const failing = tone === "failing";
-	const statusTone = needsKey ? "slow" : tone;
+	const statusTone = needsKey || ineligible ? "slow" : tone;
 
 	return (
 		<span className="mt-1 flex min-w-0 items-center text-[14px] leading-snug text-foreground/75">
@@ -80,12 +80,22 @@ export default function SourceRowName({ source, reading, onOpen }: SourceRowName
 					<Chip tone="outline" className="shrink-0 whitespace-nowrap @max-[26rem]:hidden">
 						{SOURCE_TYPE_LABEL[source.type]}
 						{source.lang && (
-							<span title={languageName(source.lang, locale) ?? t("sources.lang.multi")} data-test="row-lang">
+							<span
+								title={languageName(source.lang, locale) ?? t("sources.lang.multi")}
+								data-test="row-lang"
+								// Beside the lane, the name needs that room when the 18+ chip is there too.
+								className={cn(source.nsfw && "@min-[48rem]:hidden @min-[84rem]:inline")}
+							>
 								{" · "}
 								{languagePill(source.lang) ?? t("sources.lang.multiShort")}
 							</span>
 						)}
 					</Chip>
+					{source.nsfw && (
+						<Chip tone="warning" className="shrink-0">
+							18+
+						</Chip>
+					)}
 					{source.unsigned && <Chip tone="warning">{t("setup.sources.unsigned")}</Chip>}
 				</span>
 				<StatusLine reading={reading} />

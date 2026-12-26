@@ -47,8 +47,8 @@ export function summarize(sources: ReadonlyArray<SourceEntry>): SourcesSummary {
 	return { total: sources.length, on: enabled.length, resting: sources.length - enabled.length, failing, slow, answering: enabled.length - failing };
 }
 
-export function sourceTone(source: SourceEntry): SourceTone {
-	return source.enabled ? source.health : "off";
+export function sourceTone(source: SourceEntry & Partial<Pick<Source, "ineligible">>): SourceTone {
+	return source.enabled && !source.ineligible ? source.health : "off";
 }
 
 /** Reading colours, the AA-checked pair from the source rows. */
@@ -151,8 +151,13 @@ export function toSourceEntry(source: Source): SourceEntry {
 	return { id: source.id, name: source.name, enabled: source.enabled, health: source.health };
 }
 
+/** Whether Search asks it: switched on, and not kept out by the 18+ filter. */
+export function isAsked(source: Pick<Source, "enabled" | "ineligible">): boolean {
+	return source.enabled && !source.ineligible;
+}
+
 export function needsALook(source: Source): boolean {
-	return source.enabled && (source.health === "failing" || source.health === "slow" || lacksKey(source));
+	return isAsked(source) && (source.health === "failing" || source.health === "slow" || lacksKey(source));
 }
 
 /** It cannot work before the user gives it a key: one that came in a shared list, without its key. */
@@ -163,9 +168,9 @@ export function lacksKey(source: Pick<Source, "keys">): boolean {
 export function filterInstalled(sources: ReadonlyArray<Source>, filter: InstalledFilter): Array<Source> {
 	switch (filter) {
 		case "on":
-			return sources.filter((source) => source.enabled);
+			return sources.filter(isAsked);
 		case "resting":
-			return sources.filter((source) => !source.enabled);
+			return sources.filter((source) => !isAsked(source));
 		case "look":
 			return sources.filter(needsALook);
 		default:
@@ -191,7 +196,7 @@ export function sortInstalled(
 			// One not answering has no speed now, whatever its old answers were.
 			const speed = (source: Source): number =>
 				source.health === "failing" ? Number.POSITIVE_INFINITY : (healthById[source.id]?.medianMs ?? Number.POSITIVE_INFINITY);
-			return next.sort((a, b) => (a.enabled !== b.enabled ? (a.enabled ? -1 : 1) : speed(a) - speed(b) || a.priority - b.priority));
+			return next.sort((a, b) => (isAsked(a) !== isAsked(b) ? (isAsked(a) ? -1 : 1) : speed(a) - speed(b) || a.priority - b.priority));
 		}
 		case "found":
 			return next.sort((a, b) => b.foundCount - a.foundCount || a.priority - b.priority);
@@ -200,7 +205,9 @@ export function sortInstalled(
 		case "name":
 			return next.sort((a, b) => a.name.localeCompare(b.name));
 		case "health":
-			return next.sort((a, b) => (a.enabled !== b.enabled ? (a.enabled ? -1 : 1) : HEALTH_RANK[a.health] - HEALTH_RANK[b.health] || a.priority - b.priority));
+			return next.sort((a, b) =>
+				isAsked(a) !== isAsked(b) ? (isAsked(a) ? -1 : 1) : HEALTH_RANK[a.health] - HEALTH_RANK[b.health] || a.priority - b.priority,
+			);
 		default:
 			return next.sort((a, b) => a.priority - b.priority);
 	}

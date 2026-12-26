@@ -13,7 +13,9 @@ import SegmentedRow from "@/components/ui/settings/SegmentedRow.tsx";
 import SettingRow from "@/components/ui/settings/SettingRow.tsx";
 import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
 import { DEFAULT_LOCK_FLAGS, autoLockShort, readLockFlags, type LockFlags, type LockStatus, type PinFlow } from "../utils/securitySettings.ts";
-import { useSettingsSlice } from "@/stores/settingsStore.ts";
+import { saveSliceNow, useSettingsSlice } from "@/stores/settingsStore.ts";
+import { SOURCES_KEYS } from "@/api/Sources/index.ts";
+import { useQueryClient } from "@tanstack/react-query";
 
 type SecuritySectionProps = {
 	title: string;
@@ -44,6 +46,7 @@ export default function SecuritySection({ title }: SecuritySectionProps): ReactN
 	const t = useT();
 	const { value: privacy, ready: privacyReady, patch: patchPrivacy } = useSettingsSlice("security");
 	const lockNow = useSessionStore((state) => state.lock);
+	const queryClient = useQueryClient();
 	const incognito = useSessionStore((state) => state.incognito);
 	const setIncognito = useSessionStore((state) => state.setIncognito);
 
@@ -107,6 +110,12 @@ export default function SecuritySection({ title }: SecuritySectionProps): ReactN
 				start: flags.lockOnStart ? t("settings.security.statusStart") : t("settings.security.statusNoStart"),
 			})
 		: t("settings.security.statusOff");
+
+	/** Which sources are listed depends on it, so they are read again once it is written. */
+	async function setHide18(hide18: boolean): Promise<void> {
+		await saveSliceNow("security", { hide18 });
+		void queryClient.invalidateQueries({ queryKey: SOURCES_KEYS.list });
+	}
 
 	return (
 		<div className="flex min-w-0 flex-col gap-8">
@@ -220,7 +229,7 @@ export default function SecuritySection({ title }: SecuritySectionProps): ReactN
 					hint={t("settings.security.hide18Hint")}
 					disabled={!ready}
 					checked={privacy.hide18}
-					onChange={(next): void => patchPrivacy({ hide18: next })}
+					onChange={(next): void => void setHide18(next)}
 				/>
 				<div className="py-3.5">
 					<div className="text-[13.5px] font-medium text-foreground">{t("settings.security.how18")}</div>

@@ -7,7 +7,7 @@ import {
 	type SourceCheckResult,
 	type SourceHealthSnapshot,
 } from "@/api/Sources/index.ts";
-import { appendSparkHistory, HEALTH_RING, RECENT_CHECKS, softHealthFromCheck, sparkHeightFromCheck } from "./index.ts";
+import { appendSparkHistory, HEALTH_RING, RECENT_CHECKS, softHealthFromCheck, sparkHeightFromCheck, isAsked } from "./index.ts";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
@@ -122,7 +122,9 @@ export default function useSourceChecks(mode: Mode, sources: ReadonlyArray<Sourc
 			const next = withCheck(existing, row);
 			return existing ? prev.map((snap) => (snap === existing ? next : snap)) : [...prev, next];
 		});
-		queryClient.setQueryData(sourcesListOptions(mode).queryKey, (prev = []) => prev.map((source) => (source.id === row.id ? { ...source, health } : source)));
+		queryClient.setQueriesData<Array<Source>>({ queryKey: sourcesListOptions(mode).queryKey }, (prev) =>
+			prev?.map((source) => (source.id === row.id ? { ...source, health } : source)),
+		);
 	});
 
 	// Functions
@@ -145,7 +147,7 @@ export default function useSourceChecks(mode: Mode, sources: ReadonlyArray<Sourc
 		}
 	}
 
-	/** `request` goes to the backend, which reads an empty list as "every enabled source". */
+	/** `request` goes to the backend, which reads an empty list as "every source Search asks". */
 	async function runCheck(ids: ReadonlyArray<string>, request: ReadonlyArray<string>): Promise<void> {
 		if (ids.length === 0 || checkingIds.length > 0) return;
 		setCheckingIds([...ids]);
@@ -166,8 +168,8 @@ export default function useSourceChecks(mode: Mode, sources: ReadonlyArray<Sourc
 	}
 
 	function checkAll(): Promise<void> {
-		const enabled = sources.filter((source) => source.enabled).map((source) => source.id);
-		return runCheck(enabled, []);
+		const asked = sources.filter(isAsked).map((source) => source.id);
+		return runCheck(asked, []);
 	}
 
 	return { checkingIds, notes, checkedOnce, healthById, checkOne, checkAll, checkMany, progress };

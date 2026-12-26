@@ -6,6 +6,7 @@ import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import EmptyNote from "@/components/ui/EmptyNote.tsx";
 import FormError from "@/components/ui/FormError.tsx";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode } from "react";
@@ -127,6 +128,7 @@ type PluginGroupProps = {
 function PluginGroup({ title, plugins, busyId, action, held, onAction }: PluginGroupProps): ReactNode {
 	// Hooks
 	const t = useT();
+	const { hide18 } = useSettingsSlice("security").value;
 
 	return (
 		<section>
@@ -156,6 +158,11 @@ function PluginGroup({ title, plugins, busyId, action, held, onAction }: PluginG
 									{plugin.lang ? ` · ${plugin.lang}` : ""}
 								</p>
 								{plugin.deprecated && <p className="mt-1 text-[12px] text-amber-700 dark:text-amber-400">{plugin.deprecated}</p>}
+								{plugin.nsfw && !plugin.installed && (
+									<p className="mt-1.5 text-[12.5px] text-amber-700 dark:text-amber-400">
+										{t(hide18 ? "sources.available.hide18" : "sources.available.notAllowed")}
+									</p>
+								)}
 								{asksOk && <UpdateChanges plugin={plugin} />}
 							</div>
 							{action === "none" ? (

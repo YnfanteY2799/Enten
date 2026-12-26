@@ -7,6 +7,8 @@ export type ToastInput = {
 	/** A toast with the same key takes the old one's place: one toast per setting, so typing never stacks them. */
 	key: string;
 	text: string;
+	/** Wraps the text instead of cutting it at one line: for a notice that is no use without its end. */
+	wrap?: boolean;
 	tone?: ToastTone;
 	/** How long it stays. Default: `ui.undoSeconds` with an Undo, 5 s without one. `null` stays until replaced or closed. */
 	seconds?: number | null;

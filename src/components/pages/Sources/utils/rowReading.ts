@@ -24,11 +24,14 @@ export type RowReading = {
 	answered: number | null;
 	/** It cannot work before it is given its key. `status` says so. */
 	needsKey: boolean;
+	/** The 18+ filter keeps it out of Search. `status` says so. */
+	ineligible: boolean;
 	/** What it had that the other sources did not, over the searches they all answered. `null` while there are too few to tell. */
 	brings: { text: string; nothing: boolean } | null;
 };
 
 function statusOf(source: Source, tone: SourceTone, t: Translate): string {
+	if (source.ineligible) return t(`sources.row.status.${source.ineligible}`);
 	if (tone !== "off" && lacksKey(source)) return t("sources.row.status.needsKey");
 	if (tone === "off" && source.waitsToAnswer) return t("sources.row.status.waits");
 	switch (tone) {
@@ -50,7 +53,8 @@ function errorOf(health: SourceHealthSnapshot | undefined, testNote: string | nu
 	return testNote && !/^\d+ ms$/.test(testNote) ? testNote : "";
 }
 
-function answerOf(tone: SourceTone, checks: number, health: SourceHealthSnapshot | undefined, t: Translate): string {
+function answerOf(source: Source, tone: SourceTone, checks: number, health: SourceHealthSnapshot | undefined, t: Translate): string {
+	if (source.ineligible) return t("sources.lanes.reading.ineligible");
 	if (tone === "off") return t("sources.lanes.reading.resting");
 	if (checks === 0) return "—";
 	if (tone === "failing") return t("sources.lanes.reading.failing");
@@ -86,9 +90,10 @@ export function rowReading(source: Source, health: SourceHealthSnapshot | undefi
 		status: error || tone === "ok" || tone === "slow" ? status.replace(/\.$/, "") : status,
 		error,
 		rawError: (failing && health?.lastError?.trim()) || error,
-		answer: answerOf(tone, checks, health, t),
+		answer: answerOf(source, tone, checks, health, t),
 		when: checks === 0 ? t("sources.row.never") : t("sources.row.checked", { when: checkedWhen(health?.checkedAt, t) }),
 		needsKey,
+		ineligible: Boolean(source.ineligible),
 		brings: bringsOf(source, t),
 		answered: checks > 0 && health?.answeredPct !== undefined ? health.answeredPct / 100 : null,
 	};

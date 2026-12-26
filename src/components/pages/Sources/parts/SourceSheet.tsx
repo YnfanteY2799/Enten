@@ -16,6 +16,7 @@ import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import SourceMonogram from "./SourceMonogram.tsx";
 import SourceSheetQueue from "./SourceSheetQueue.tsx";
 import SourceSheetKey from "./SourceSheetKey.tsx";
+import SourceSheetIneligible from "./SourceSheetIneligible.tsx";
 import SourceSheetPermissions from "./SourceSheetPermissions.tsx";
 
 type SourceSheetProps = {
@@ -159,6 +160,14 @@ export default function SourceSheet(props: SourceSheetProps): ReactNode {
 							</div>
 						</Header>
 						<div className="flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-y-auto px-1 pt-2 pb-3">
+							{source.ineligible && (
+								<SourceSheetIneligible
+									reason={source.ineligible}
+									// Saving sends every preference, so it waits for the stored ones.
+									disabled={locked || (isTauriRuntime() && remotePrefs === undefined)}
+									onAllow={(): void => void savePrefs({ ...prefs, allowNsfw: true })}
+								/>
+							)}
 							<SourceSheetStatus source={source} busy={busy} health={health} onCheck={onTest} />
 
 							{source.keys.map((field) => (
@@ -176,7 +185,8 @@ export default function SourceSheet(props: SourceSheetProps): ReactNode {
 								/>
 							))}
 
-							<SourceSheetTrySearch sourceId={source.id} disabled={locked} />
+							{/* It would show what the filter hides; Rust refuses it as well. */}
+							{!source.ineligible && <SourceSheetTrySearch sourceId={source.id} disabled={locked} />}
 
 							<section data-test="sheet-found">
 								<div className="text-[14px] font-medium">{t("sources.sheet.found")}</div>

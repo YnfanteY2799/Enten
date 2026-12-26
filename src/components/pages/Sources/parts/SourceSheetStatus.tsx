@@ -27,6 +27,7 @@ function failed(source: Source, tone: SourceTone, health: SourceHealthSnapshot |
 }
 
 function statusSentence(source: Source, tone: SourceTone, health: SourceHealthSnapshot | null, t: Translate): string {
+	if (source.ineligible) return t(`sources.row.status.${source.ineligible}`);
 	if (!source.enabled || tone === "off") return t("sources.sheet.health.off");
 	if (!health || (health.checkCount ?? 0) === 0) return t(HEALTH_FALLBACK[tone]);
 	const pct = health.answeredPct ?? 0;

@@ -540,10 +540,13 @@ pub async fn sources_list(
     store: State<'_, SettingsStore>,
     lock: State<'_, LockService>,
     mode: Option<Mode>,
+    all: Option<bool>,
 ) -> Result<Vec<Source>, IpcError> {
     lock.require_unlocked()?;
     let hide18 = store.get().await?.hide18();
-    engine.sources_list_visible(&db, mode, hide18).await
+    engine
+        .sources_list_for(&db, mode, hide18, all.unwrap_or(false))
+        .await
 }
 
 #[tauri::command]
@@ -635,9 +638,13 @@ pub async fn sources_check(
     timeout_sec: Option<u32>,
 ) -> Result<Vec<SourceCheckResult>, IpcError> {
     lock.require_unlocked()?;
-    let timeout = match timeout_sec {
-        Some(n) => n.clamp(2, 30),
-        None => store.get().await?.sources.timeout,
+    let settings = store.get().await?;
+    let timeout = timeout_sec.map_or(settings.sources.timeout, |n| n.clamp(2, 30));
+    // No ids is *Check all*.
+    let ids = if ids.is_empty() {
+        engine.checkable_ids(&db, settings.hide18()).await?
+    } else {
+        ids
     };
     engine.check_sources(Some(&app), &db, &ids, timeout).await
 }
@@ -698,21 +705,22 @@ pub async fn sources_try_search(
     query: String,
 ) -> Result<TrySearchResult, IpcError> {
     lock.require_unlocked()?;
-    let timeout = store.get().await?.sources.timeout;
-    engine.try_search(&db, &id, &query, timeout).await
+    let settings = store.get().await?;
+    engine.require_eligible(&db, &id, settings.hide18()).await?;
+    engine
+        .try_search(&db, &id, &query, settings.sources.timeout)
+        .await
 }
 
 #[tauri::command]
 pub async fn sources_available(
     db: State<'_, Db>,
     engine: State<'_, SourceEngine>,
-    store: State<'_, SettingsStore>,
     lock: State<'_, LockService>,
     mode: Mode,
 ) -> Result<Vec<AvailablePlugin>, IpcError> {
     lock.require_unlocked()?;
-    let hide18 = store.get().await?.hide18();
-    engine.list_available(&db, mode, hide18).await
+    engine.list_available(&db, mode).await
 }
 
 /// F85 *Update all*: the pending updates of `mode`, by the auto-update rule.
@@ -720,13 +728,11 @@ pub async fn sources_available(
 pub async fn sources_update_all(
     db: State<'_, Db>,
     engine: State<'_, SourceEngine>,
-    store: State<'_, SettingsStore>,
     lock: State<'_, LockService>,
     mode: Mode,
 ) -> Result<crate::sources::UpdateAllResult, IpcError> {
     lock.require_unlocked()?;
-    let hide18 = store.get().await?.hide18();
-    engine.update_all(&db, mode, hide18).await
+    engine.update_all(&db, mode).await
 }
 
 /// F87: the followed titles that use `from`, and whether `to` finds each.
@@ -793,12 +799,10 @@ pub async fn sources_install_package(
 pub async fn repos_check_updates(
     db: State<'_, Db>,
     engine: State<'_, SourceEngine>,
-    store: State<'_, SettingsStore>,
     lock: State<'_, LockService>,
 ) -> Result<Vec<crate::sources::PendingUpdate>, IpcError> {
     lock.require_unlocked()?;
-    let hide18 = store.get().await?.hide18();
-    engine.check_updates(&db, hide18).await
+    engine.check_updates(&db).await
 }
 
 #[tauri::command]

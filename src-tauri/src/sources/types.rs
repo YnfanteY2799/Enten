@@ -190,6 +190,19 @@ pub struct Source {
     /// The keys it can be given. Never their values.
     #[serde(default)]
     pub keys: Vec<SourceKey>,
+    /// Why Search passes it over although it is installed. Only set by `SourceEngine::sources_list_for`.
+    #[serde(default)]
+    pub ineligible: Option<Ineligible>,
+}
+
+/// F33: what keeps an installed 18+ source out of Search. The Sources page says it; nowhere else lists the source.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Ineligible {
+    /// `security.hide18` is on.
+    Hide18,
+    /// The filter is off, but the source's own *Allow 18+ results* is not on yet.
+    NotAllowed,
 }
 
 /// A key a source asks the user for (a manifest setting of type `secret`).
@@ -713,15 +726,27 @@ pub enum Health {
     Failing,
 }
 
-/// F33: an 18+ source shows only when global hide18 is off **and** the source allows 18+.
-pub fn source_visible(source: &Source, hide18: bool) -> bool {
+/// F33: an 18+ source is only asked when global hide18 is off **and** the source allows 18+. `None` when it may be.
+pub fn ineligible(source: &Source, hide18: bool) -> Option<Ineligible> {
+    let allowed = || {
+        source
+            .settings
+            .get("allow18")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
+    };
     if !source.nsfw {
-        return true;
+        None
+    } else if hide18 {
+        Some(Ineligible::Hide18)
+    } else if !allowed() {
+        Some(Ineligible::NotAllowed)
+    } else {
+        None
     }
-    let allow = source
-        .settings
-        .get("allow18")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
-    !hide18 && allow
+}
+
+/// See [`ineligible`].
+pub fn source_visible(source: &Source, hide18: bool) -> bool {
+    ineligible(source, hide18).is_none()
 }

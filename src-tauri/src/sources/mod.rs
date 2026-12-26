@@ -152,18 +152,45 @@ impl SourceEngine {
         persist::list_sources(db, mode).await
     }
 
-    /// Same as `sources_list`, then drops 18+ sources the global hide18 / allow18 chain rejects.
-    pub async fn sources_list_visible(
+    /// Same as `sources_list`, without the 18+ sources the global hide18 / allow18 chain rejects. `all` keeps those and
+    /// says why in `Source.ineligible`: only for the Sources page, where every installed source has to be reachable.
+    pub async fn sources_list_for(
         &self,
         db: &Db,
         mode: Option<Mode>,
         hide18: bool,
+        all: bool,
     ) -> Result<Vec<Source>, IpcError> {
-        let list = self.sources_list(db, mode).await?;
+        let mut list = self.sources_list(db, mode).await?;
+        for source in &mut list {
+            source.ineligible = types::ineligible(source, hide18);
+        }
+        if !all {
+            list.retain(|source| source.ineligible.is_none());
+        }
+        Ok(list)
+    }
+
+    /// The sources *Check all* asks, of both modes: switched on, and not kept out by the 18+ filter.
+    pub async fn checkable_ids(&self, db: &Db, hide18: bool) -> Result<Vec<String>, IpcError> {
+        let list = self.sources_list_for(db, None, hide18, false).await?;
         Ok(list
             .into_iter()
-            .filter(|s| types::source_visible(s, hide18))
+            .filter(|source| source.enabled)
+            .map(|source| source.id)
             .collect())
+    }
+
+    /// Refuses a source the 18+ filter keeps out of Search, so no other search shows what it lists.
+    pub async fn require_eligible(&self, db: &Db, id: &str, hide18: bool) -> Result<(), IpcError> {
+        let source = persist::get_source(db, id).await?;
+        match types::ineligible(&source, hide18) {
+            None => Ok(()),
+            Some(_) => Err(IpcError::new(
+                "source_ineligible",
+                "this source is marked 18+ and the 18+ filter keeps it out of searches",
+            )),
+        }
     }
 
     pub async fn repos_list(&self, db: &Db) -> Result<Vec<Repo>, IpcError> {
@@ -386,19 +413,9 @@ impl SourceEngine {
         ids: &[String],
         timeout_sec: u32,
     ) -> Result<Vec<SourceCheckResult>, IpcError> {
-        let targets: Vec<String> = if ids.is_empty() {
-            persist::list_sources(db, None)
-                .await?
-                .into_iter()
-                .filter(|s| s.enabled)
-                .map(|s| s.id)
-                .collect()
-        } else {
-            ids.to_vec()
-        };
         let slots = Arc::new(tokio::sync::Semaphore::new(MAX_PARALLEL_CHECKS));
         let mut running = tokio::task::JoinSet::new();
-        for (index, id) in targets.into_iter().enumerate() {
+        for (index, id) in ids.iter().cloned().enumerate() {
             let (engine, app, db) = (self.clone(), app.cloned(), db.clone());
             let slots = Arc::clone(&slots);
             running.spawn(async move {
@@ -479,7 +496,9 @@ impl SourceEngine {
                 last = Instant::now();
                 let timeout = settings.sources.timeout;
                 // Out of sight, so a source that stops answering says so in a toast, once.
-                let (stopped, back) = engine.scheduled_checks(Some(&app), &db, timeout).await;
+                let (stopped, back) = engine
+                    .scheduled_checks(Some(&app), &db, timeout, settings.hide18())
+                    .await;
                 if !stopped.is_empty() {
                     let _ = app.emit("enten:sources-stopped", types::SourcesStopped { stopped });
                 }
@@ -497,6 +516,7 @@ impl SourceEngine {
         app: Option<&AppHandle>,
         db: &Db,
         timeout_sec: u32,
+        hide18: bool,
     ) -> (Vec<types::StoppedSource>, Vec<types::BackSource>) {
         let Ok(sources) = persist::list_sources(db, None).await else {
             return (Vec::new(), Vec::new());
@@ -505,6 +525,8 @@ impl SourceEngine {
         let (on, waiting): (Vec<&Source>, Vec<&Source>) = sources
             .iter()
             .filter(|source| source.enabled || source.waits_to_answer)
+            // One the 18+ filter keeps out serves nothing now, and its toast would name it on any page.
+            .filter(|source| types::source_visible(source, hide18))
             .partition(|source| source.enabled);
         let asked: Vec<String> = on.iter().chain(&waiting).map(|s| s.id.clone()).collect();
         if asked.is_empty() {
@@ -694,12 +716,12 @@ impl SourceEngine {
         }
     }
 
-    /// Catalogue rows from every added repo for the current mode (F85 Available).
+    /// Catalogue rows from every added repo for the current mode (F85 Available). 18+ ones too, marked `nsfw`: the filter
+    /// keeps a source out of Search, not from being installed.
     pub async fn list_available(
         &self,
         db: &Db,
         mode: Mode,
-        hide18: bool,
     ) -> Result<Vec<AvailablePlugin>, IpcError> {
         let repos = persist::list_repos(db).await?;
         let installed: HashMap<String, (Source, Manifest)> = persist::list_loaded(db, None)
@@ -716,9 +738,6 @@ impl SourceEngine {
             for plugin in index.plugins {
                 let plugin_mode = plugin.mode.to_lowercase();
                 if plugin_mode != "both" && plugin_mode != mode.as_str() {
-                    continue;
-                }
-                if hide18 && plugin.nsfw {
                     continue;
                 }
                 let installed_row = installed.get(&plugin.id);
@@ -1298,30 +1317,17 @@ impl SourceEngine {
         let Ok(installed) = persist::list_sources(db, None).await else {
             return;
         };
-        self.update_from_repo(db, &repo, &installed, |_| true, done)
-            .await;
+        self.update_from_repo(db, &repo, &installed, done).await;
     }
 
     /// F85 *Update all*: every source of `mode` whose repository's stored index lists a later
     /// version, by the same rule as auto-update (one that reaches further waits in Available).
-    /// 18+ sources the user hides are left alone, as Available does not show them.
-    pub async fn update_all(
-        &self,
-        db: &Db,
-        mode: Mode,
-        hide18: bool,
-    ) -> Result<UpdateAllResult, IpcError> {
+    pub async fn update_all(&self, db: &Db, mode: Mode) -> Result<UpdateAllResult, IpcError> {
         let installed = persist::list_sources(db, Some(mode)).await?;
         let mut done = UpdateAllResult::default();
         for repo in persist::list_repos(db).await? {
-            self.update_from_repo(
-                db,
-                &repo,
-                &installed,
-                |plugin| !(hide18 && plugin.nsfw),
-                &mut done,
-            )
-            .await;
+            self.update_from_repo(db, &repo, &installed, &mut done)
+                .await;
         }
         Ok(done)
     }
@@ -1408,12 +1414,8 @@ impl SourceEngine {
 
     /// F85 `repos_check_updates`: every installed source whose own repository's stored index lists
     /// another version, once per mode it serves. Reads the stored indexes only (`repos_refresh`
-    /// fetches them); 18+ sources the user hides are left out.
-    pub async fn check_updates(
-        &self,
-        db: &Db,
-        hide18: bool,
-    ) -> Result<Vec<PendingUpdate>, IpcError> {
+    /// fetches them).
+    pub async fn check_updates(&self, db: &Db) -> Result<Vec<PendingUpdate>, IpcError> {
         let installed = persist::list_sources(db, None).await?;
         let mut out = Vec::new();
         for repo in persist::list_repos(db).await? {
@@ -1421,9 +1423,6 @@ impl SourceEngine {
                 continue;
             };
             for (source, plugin) in pending_in(&index, &repo, &installed) {
-                if hide18 && plugin.nsfw {
-                    continue;
-                }
                 let modes: &[Mode] = match source.mode {
                     SourceMode::Anime => &[Mode::Anime],
                     SourceMode::Manga => &[Mode::Manga],
@@ -1449,7 +1448,6 @@ impl SourceEngine {
         db: &Db,
         repo: &Repo,
         installed: &[Source],
-        keep: impl Fn(&repo::RepoPlugin) -> bool,
         done: &mut UpdateAllResult,
     ) {
         // A folder may have changed since it was last read; a failure is noted on the repository.
@@ -1460,9 +1458,6 @@ impl SourceEngine {
             return;
         };
         for (source, plugin) in pending_in(&index, repo, installed) {
-            if !keep(plugin) {
-                continue;
-            }
             let outcome = if repo.local {
                 repo::update_from_local(db, &PathBuf::from(&repo.url), &source.id).await
             } else {
@@ -2525,10 +2520,10 @@ mod tests {
             .http()
             .set_fixture("https://repo.example/plugins/remote.c.json", b"{}".to_vec());
 
-        let manga = engine.update_all(&db, Mode::Manga, false).await.unwrap();
+        let manga = engine.update_all(&db, Mode::Manga).await.unwrap();
         assert_eq!(manga, UpdateAllResult::default());
 
-        let anime = engine.update_all(&db, Mode::Anime, false).await.unwrap();
+        let anime = engine.update_all(&db, Mode::Anime).await.unwrap();
         assert_eq!(anime.updated, 1);
         assert_eq!(anime.waiting_for_approval, vec!["remote.b".to_string()]);
         assert_eq!(anime.failed, vec!["remote.c".to_string()]);
@@ -2538,7 +2533,7 @@ mod tests {
         assert_eq!(version(&engine, &db, "remote.c").await, "1.0.0");
 
         // Nothing is pending twice.
-        let again = engine.update_all(&db, Mode::Anime, false).await.unwrap();
+        let again = engine.update_all(&db, Mode::Anime).await.unwrap();
         assert_eq!(again.updated, 0);
     }
 
@@ -2558,7 +2553,7 @@ mod tests {
                 .await
                 .unwrap();
         }
-        assert!(engine.check_updates(&db, false).await.unwrap().is_empty());
+        assert!(engine.check_updates(&db).await.unwrap().is_empty());
 
         // The index lists new versions: one as before, one that reaches a new host, one that
         // runs another way. Nothing installs (auto-update off).
@@ -2572,7 +2567,7 @@ mod tests {
         );
         engine.refresh_repos(&db, None, false).await.unwrap();
 
-        let mut pending = engine.check_updates(&db, false).await.unwrap();
+        let mut pending = engine.check_updates(&db).await.unwrap();
         pending.sort_by(|a, b| a.id.cmp(&b.id));
         let pending: Vec<_> = pending
             .iter()
@@ -2588,10 +2583,7 @@ mod tests {
         );
         assert_eq!(version(&engine, &db, "remote.a").await, "1.0.0");
 
-        let available = engine
-            .list_available(&db, Mode::Anime, false)
-            .await
-            .unwrap();
+        let available = engine.list_available(&db, Mode::Anime).await.unwrap();
         let row = |id: &str| available.iter().find(|p| p.id == id).unwrap();
         assert!(row("remote.a").new_hosts.is_empty());
         assert_eq!(row("remote.a").was_type, None);
@@ -2599,19 +2591,16 @@ mod tests {
         assert_eq!(row("remote.c").was_type, Some(SourceType::Rss));
 
         // Once installed, an update is no longer pending; the one with a new host still is.
-        engine.update_all(&db, Mode::Anime, false).await.unwrap();
-        let pending = engine.check_updates(&db, false).await.unwrap();
+        engine.update_all(&db, Mode::Anime).await.unwrap();
+        let pending = engine.check_updates(&db).await.unwrap();
         let ids: Vec<_> = pending.iter().map(|p| p.id.as_str()).collect();
         assert_eq!(ids, vec!["remote.b"]);
-        let available = engine
-            .list_available(&db, Mode::Anime, false)
-            .await
-            .unwrap();
+        let available = engine.list_available(&db, Mode::Anime).await.unwrap();
         let row = |id: &str| available.iter().find(|p| p.id == id).unwrap();
         assert_eq!(row("remote.c").was_type, None);
         assert_eq!(row("remote.b").new_hosts, vec!["extra.example".to_string()]);
 
-        // Hidden 18+ sources are left out.
+        // An 18+ source is offered its update like any other, whatever the filter.
         let mut index: serde_json::Value = serde_json::from_str(
             &persist::get_repo_pin(&db, repo_url)
                 .await
@@ -2625,8 +2614,9 @@ mod tests {
             .http()
             .set_fixture(repo_url, index.to_string().into_bytes());
         engine.refresh_repos(&db, None, false).await.unwrap();
-        assert!(engine.check_updates(&db, true).await.unwrap().is_empty());
-        assert_eq!(engine.check_updates(&db, false).await.unwrap().len(), 1);
+        assert_eq!(engine.check_updates(&db).await.unwrap().len(), 1);
+        let offered = engine.list_available(&db, Mode::Anime).await.unwrap();
+        assert!(offered.iter().any(|plugin| plugin.nsfw));
     }
 
     /// Writes `local.a` at `manifest` into `folder`'s plugins, and an unsigned index listing it at `listed`.
@@ -2663,33 +2653,24 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(version(&engine, &db, "local.a").await, "1.0.1");
-        assert!(engine.check_updates(&db, false).await.unwrap().is_empty());
-        let available = engine
-            .list_available(&db, Mode::Anime, false)
-            .await
-            .unwrap();
+        assert!(engine.check_updates(&db).await.unwrap().is_empty());
+        let available = engine.list_available(&db, Mode::Anime).await.unwrap();
         assert!(!available[0].update);
 
         // A later version in the folder shows once the folder is read again (Check for updates), and
         // Update all takes it and leaves nothing pending.
         write_folder(&folder, "1.2.0", "1.2.0");
-        assert!(engine.check_updates(&db, false).await.unwrap().is_empty());
+        assert!(engine.check_updates(&db).await.unwrap().is_empty());
         engine.refresh_repos(&db, Some(&url), false).await.unwrap();
-        let pending = engine.check_updates(&db, false).await.unwrap();
+        let pending = engine.check_updates(&db).await.unwrap();
         assert_eq!(
             (pending[0].from.as_str(), pending[0].to.as_str()),
             ("1.0.1", "1.2.0")
         );
-        assert!(
-            engine
-                .list_available(&db, Mode::Anime, false)
-                .await
-                .unwrap()[0]
-                .update
-        );
-        engine.update_all(&db, Mode::Anime, false).await.unwrap();
+        assert!(engine.list_available(&db, Mode::Anime).await.unwrap()[0].update);
+        engine.update_all(&db, Mode::Anime).await.unwrap();
         assert_eq!(version(&engine, &db, "local.a").await, "1.2.0");
-        assert!(engine.check_updates(&db, false).await.unwrap().is_empty());
+        assert!(engine.check_updates(&db).await.unwrap().is_empty());
     }
 
     #[tokio::test]
@@ -3701,7 +3682,7 @@ mod tests {
 
         // The third miss in a row: only the one that is on has stopped answering.
         answer("<a></b>");
-        let (stopped, back) = engine.scheduled_checks(None, &db, 5).await;
+        let (stopped, back) = engine.scheduled_checks(None, &db, 5, true).await;
         assert_eq!(
             stopped.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
             ["test.on"]
@@ -3710,10 +3691,10 @@ mod tests {
 
         answer(NYAA_RSS);
         for _ in 0..2 {
-            let (_, back) = engine.scheduled_checks(None, &db, 5).await;
+            let (_, back) = engine.scheduled_checks(None, &db, 5, true).await;
             assert!(back.is_empty(), "two answers could be luck");
         }
-        let (_, back) = engine.scheduled_checks(None, &db, 5).await;
+        let (_, back) = engine.scheduled_checks(None, &db, 5, true).await;
         assert_eq!(
             back.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
             ["test.waits"]
@@ -3795,6 +3776,73 @@ mod tests {
         let other = engine.try_search(&db, &feed.id, "bocchi", 5).await.unwrap();
         assert!(other.ok);
         assert_eq!((other.total, other.items.len()), (0, 0));
+    }
+
+    /// F33: the filter keeps an 18+ source out of everything but the Sources page, which says why.
+    #[tokio::test]
+    async fn an_18_plus_source_can_be_installed_and_is_ineligible_until_allowed() {
+        let (db, dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        for (id, nsfw) in [("test.adult", true), ("test.plain", false)] {
+            let base = format!("https://{id}.example");
+            let mut json: serde_json::Value =
+                serde_json::from_str(&fixture_manifest(id, &base)).unwrap();
+            json["nsfw"] = nsfw.into();
+            let path = dir.path().join(format!("{id}.json"));
+            std::fs::write(&path, json.to_string()).unwrap();
+            engine
+                .import_manifest(&db, path.to_str().unwrap(), None)
+                .await
+                .unwrap();
+            engine
+                .http()
+                .set_fixture(&format!("{base}/?page=rss"), NYAA_RSS.as_bytes());
+        }
+        let why = |list: Vec<Source>| {
+            let mut rows: Vec<_> = list.into_iter().map(|s| (s.id, s.ineligible)).collect();
+            rows.sort_by(|a, b| a.0.cmp(&b.0));
+            rows
+        };
+        let list = |hide18, all| engine.sources_list_for(&db, Some(Mode::Anime), hide18, all);
+        let plain = ("test.plain".to_string(), None);
+
+        for (hide18, reason) in [
+            (true, types::Ineligible::Hide18),
+            (false, types::Ineligible::NotAllowed),
+        ] {
+            let adult = ("test.adult".to_string(), Some(reason));
+            assert_eq!(
+                why(list(hide18, true).await.unwrap()),
+                [adult, plain.clone()]
+            );
+            assert_eq!(
+                why(list(hide18, false).await.unwrap()),
+                std::slice::from_ref(&plain)
+            );
+            assert_eq!(
+                engine.checkable_ids(&db, hide18).await.unwrap(),
+                ["test.plain"]
+            );
+            let refused = engine.require_eligible(&db, "test.adult", hide18).await;
+            assert_eq!(refused.unwrap_err().code, "source_ineligible");
+        }
+        // The schedule leaves it alone, so no toast names it.
+        engine.scheduled_checks(None, &db, 5, true).await;
+        let asked = health::snapshots(&db, ["test.adult".to_string()])
+            .await
+            .unwrap();
+        assert!(asked.iter().all(|row| row.checks.is_empty()));
+
+        let mut prefs = engine.get_prefs(&db, "test.adult").await.unwrap();
+        prefs.allow_nsfw = true;
+        engine.set_prefs(&db, "test.adult", prefs).await.unwrap();
+        assert_eq!(list(false, false).await.unwrap().len(), 2);
+        engine
+            .require_eligible(&db, "test.adult", false)
+            .await
+            .unwrap();
+        // Its own switch never beats the filter.
+        assert_eq!(why(list(true, false).await.unwrap()), [plain]);
     }
 
     #[test]

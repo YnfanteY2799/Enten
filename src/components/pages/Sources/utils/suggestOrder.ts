@@ -1,3 +1,5 @@
+import { isAsked } from "./index.ts";
+
 import type { Source, SourceHealthSnapshot } from "@/api/Sources/index.ts";
 
 /** Fewer checks than this say too little: such a source keeps its place. */
@@ -55,7 +57,7 @@ function sideOf(source: Source, health: SourceHealthSnapshot): SuggestedSide {
  */
 export function suggestOrder(sources: ReadonlyArray<Source>, healthById: Readonly<Record<string, SourceHealthSnapshot>>): OrderSuggestion | null {
 	const ordered = [...sources].sort((a, b) => a.priority - b.priority);
-	const judged = (source: Source): boolean => source.enabled && !source.pinned && (healthById[source.id]?.checkCount ?? 0) >= SUGGEST_MIN_CHECKS;
+	const judged = (source: Source): boolean => isAsked(source) && !source.pinned && (healthById[source.id]?.checkCount ?? 0) >= SUGGEST_MIN_CHECKS;
 	const slots = ordered.flatMap((source, index) => (judged(source) ? [index] : []));
 	if (slots.length < 2) return null;
 

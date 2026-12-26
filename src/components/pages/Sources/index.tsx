@@ -1,6 +1,6 @@
 import { parseAddKind, parseShareTab, parseSourcesTab, summarize, toSourceEntry, type AddKind, type SourcesTab } from "./utils/index.ts";
 import ShareListDialog from "./parts/ShareListDialog.tsx";
-import { reposListOptions, sourcesListOptions } from "@/api/Sources/index.ts";
+import { reposListOptions, sourcesPageOptions } from "@/api/Sources/index.ts";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import useSourcesRefresh from "./utils/useSourcesRefresh.ts";
@@ -26,6 +26,7 @@ import { dropMessage } from "@/utils/functions/helpers.ts";
 import SourcesSettingsSheet from "./parts/SourcesSettingsSheet.tsx";
 import StartGuide from "./parts/StartGuide.tsx";
 import AskAll from "./parts/AskAll.tsx";
+import useIneligibleNotice from "./utils/useIneligibleNotice.ts";
 
 import type { Repo, Source } from "@/api/Sources/index.ts";
 
@@ -63,10 +64,12 @@ export default function SourcesPage(): ReactNode {
 	const searchAsks = useSearchAsks();
 	const [searchParams, patchParams] = useUrlParams();
 	const { refreshSources, refreshRepos } = useSourcesRefresh(mode);
-	const { data: allSources = NO_SOURCES } = useQuery(sourcesListOptions(mode));
+	const { data: listed } = useQuery(sourcesPageOptions(mode));
+	const allSources = listed ?? NO_SOURCES;
 	const { data: allRepos = NO_REPOS } = useQuery(reposListOptions());
 	const hidden = useHiddenKeys();
 	useAmbientFocus(null, "calm");
+	useIneligibleNotice(mode, listed, setSheetId);
 
 	// §4a: source files dropped anywhere on the page open the install sheet, one file at a time. Dialogs of their own drop targets win.
 	const dragging = useFileDrop({
@@ -86,12 +89,15 @@ export default function SourcesPage(): ReactNode {
 	const sources = useMemo(() => allSources.filter((source) => !hidden.has(`source-${source.id}`)), [allSources, hidden]);
 	const repos = useMemo(() => allRepos.filter((repo) => !hidden.has(`repo-${repo.url}`)), [allRepos, hidden]);
 
+	/** As Search sees them, for the hero and *Ask them all*: one the 18+ filter keeps out counts as resting. */
+	const asSearched = useMemo(() => sources.map((source) => (source.ineligible ? { ...source, enabled: false } : source)), [sources]);
+
 	// Dependant Hooks
 	const checks = useSourceChecks(mode, sources);
 	const actions = useSourceActions({ mode, sources, onRemoved: closeSheetOf, onMoveTitles: openMoveTitles });
 
 	// Memoized Constants
-	const entries = useMemo(() => sources.map(toSourceEntry), [sources]);
+	const entries = useMemo(() => asSearched.map(toSourceEntry), [asSearched]);
 	const summary = useMemo(() => summarize(entries), [entries]);
 	/** Search's order, for Move titles' pickers and its own pick of *To*. */
 	const orderedSources = useMemo(() => [...sources].sort((a, b) => a.priority - b.priority), [sources]);
@@ -212,7 +218,7 @@ export default function SourcesPage(): ReactNode {
 			</PageShell.Item>
 			<PageShell.Item>
 				<SourcesHero
-					sources={sources}
+					sources={asSearched}
 					summary={summary}
 					healthById={checks.healthById}
 					checkingIds={actions.busyId === null ? checkingIds : [...checkingIds, actions.busyId]}

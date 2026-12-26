@@ -217,7 +217,7 @@ export default function ReposTab({ mode, repos, sources, onChanged, onOpenAvaila
 		}
 		// One repository failing does not stop the others from updating: count what happened either way.
 		try {
-			const [after, pending] = await Promise.all([sourcesList(mode), reposCheckUpdates()]);
+			const [after, pending] = await Promise.all([sourcesList(mode, true), reposCheckUpdates()]);
 			const updated = after.filter((source) => before.has(source.id) && before.get(source.id) !== source.version).length;
 			const waiting = new Set(pending.filter((one) => one.mode === mode).map((one) => one.id)).size;
 			if (!failed || updated > 0 || waiting > 0) {

@@ -52,7 +52,8 @@ export default function AskAll({ sources, onOpenSource }: AskAllProps): ReactNod
 	const { asking, ask, clear } = useAskAll();
 
 	// Memoized Constants
-	const ordered = useMemo(() => [...sources].sort((a, b) => a.priority - b.priority), [sources]);
+	// One the 18+ filter keeps out cannot be asked, not even with the resting ones.
+	const ordered = useMemo(() => sources.filter((source) => !source.ineligible).sort((a, b) => a.priority - b.priority), [sources]);
 	const rows = useMemo(
 		() =>
 			asking

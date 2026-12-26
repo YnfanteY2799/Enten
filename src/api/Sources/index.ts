@@ -237,6 +237,11 @@ export type Source = {
 	waitsToAnswer: boolean;
 	/** The keys it can be given. Never their values. */
 	keys: Array<SourceKey>;
+	/**
+	 * Why Search passes over an installed 18+ source: the 18+ filter is on (`hide18`), or it is off but the source's own *Allow 18+ results*
+	 * is not on (`notAllowed`). Only `sourcesPageOptions` lists such sources.
+	 */
+	ineligible: "hide18" | "notAllowed" | null;
 	name: string;
 	id: string;
 };
@@ -285,8 +290,9 @@ export type RepoProblem = {
 /** @deprecated Prefer `Repo` — kept for Setup panels that already import this name. */
 export type RepoAddResult = Repo;
 
-export function sourcesList(mode: Mode): Promise<Array<Source>> {
-	return invoke<Array<Source>>("sources_list", { mode });
+/** `all` also lists the 18+ sources the filter keeps out of Search (`Source.ineligible`): only for the Sources page. */
+export function sourcesList(mode: Mode, all = false): Promise<Array<Source>> {
+	return invoke<Array<Source>>("sources_list", { mode, all });
 }
 
 export function reposList(): Promise<Array<Repo>> {
@@ -512,6 +518,15 @@ export const SOURCES_KEYS = {
 
 export function sourcesListOptions(mode: Mode) {
 	return queryOptions({ queryKey: [...SOURCES_KEYS.list, mode] as const, queryFn: () => sourcesList(mode) });
+}
+
+/**
+ * Every installed source, ineligible 18+ ones too: for the Sources page only.
+ *
+ * Trap: its key starts with `sourcesListOptions`' key, so invalidating that one refreshes both.
+ */
+export function sourcesPageOptions(mode: Mode) {
+	return queryOptions({ queryKey: [...SOURCES_KEYS.list, mode, "all"] as const, queryFn: () => sourcesList(mode, true) });
 }
 
 export function sourcesHealthOptions(mode: Mode) {

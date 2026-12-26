@@ -954,6 +954,7 @@ async fn row_to_source(
         health,
         waits_to_answer: settings.get("waitsToAnswer") == Some(&serde_json::Value::Bool(true)),
         keys: source_keys(&manifest, &settings),
+        ineligible: None,
         settings,
         unsigned: flag(r, "unsigned_flag").unwrap_or(false),
         lang: manifest.lang.clone(),
