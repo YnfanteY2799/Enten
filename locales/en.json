@@ -196,6 +196,7 @@
 	"sources.status.checking": "Checking…",
 	"sources.row.check": "Check",
 	"sources.row.checking": "Checking…",
+	"sources.row.checkFailed": "The check failed.",
 	"sources.row.use": "Use {name}",
 	"sources.row.moveUp": "Move up",
 	"sources.row.moveDown": "Move down",

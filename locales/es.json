@@ -196,6 +196,7 @@
 	"sources.status.checking": "Comprobando…",
 	"sources.row.check": "Comprobar",
 	"sources.row.checking": "Comprobando…",
+	"sources.row.checkFailed": "La comprobación falló.",
 	"sources.row.use": "Usar {name}",
 	"sources.row.moveUp": "Subir",
 	"sources.row.moveDown": "Bajar",

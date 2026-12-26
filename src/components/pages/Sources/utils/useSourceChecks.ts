@@ -12,6 +12,7 @@ import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import useSourcesRefresh from "./useSourcesRefresh.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useMemo, useState } from "react";
 
 import type { Mode } from "@/types/common.ts";
@@ -33,9 +34,10 @@ export type SourceChecks = {
 	progress: { done: number; total: number } | null;
 };
 
+/** Empty when it failed without a reason: the row already says it is not answering. */
 function checkNote(row: SourceCheckResult): string {
 	if (row.ok) return `${row.latencyMs ?? 0} ms`;
-	return row.error?.trim() || "Did not answer";
+	return row.error?.trim() ?? "";
 }
 
 /** The middle answer time of the checks that answered, the way `sources/health.rs` takes it. */
@@ -95,6 +97,7 @@ export default function useSourceChecks(mode: Mode, sources: ReadonlyArray<Sourc
 	const [runTotal, setRunTotal] = useState<number>(0);
 
 	// Hooks
+	const t = useT();
 	const queryClient = useQueryClient();
 	const { refreshSources } = useSourcesRefresh(mode);
 	const { data: healthRows } = useQuery({ ...sourcesHealthOptions(mode), enabled: isTauriRuntime() });
@@ -132,12 +135,12 @@ export default function useSourceChecks(mode: Mode, sources: ReadonlyArray<Sourc
 			refreshSources();
 		} catch (cause) {
 			setCheckingIds((prev) => prev.filter((busy) => busy !== id));
-			setNote(id, ipcMessage(cause, "Check failed"));
+			setNote(id, ipcMessage(cause, t("sources.row.checkFailed")));
 		}
 	}
 
 	/** `request` goes to the backend, which reads an empty list as "every enabled source". */
-	async function runCheck(ids: ReadonlyArray<string>, request: ReadonlyArray<string>, failure: string): Promise<void> {
+	async function runCheck(ids: ReadonlyArray<string>, request: ReadonlyArray<string>): Promise<void> {
 		if (ids.length === 0 || checkingIds.length > 0) return;
 		setCheckingIds([...ids]);
 		setRunTotal(ids.length);
@@ -145,7 +148,7 @@ export default function useSourceChecks(mode: Mode, sources: ReadonlyArray<Sourc
 			await sourcesCheck(request);
 			refreshSources();
 		} catch (cause) {
-			setNote("*", ipcMessage(cause, failure));
+			setNote("*", ipcMessage(cause, t("sources.row.checkFailed")));
 		} finally {
 			setCheckingIds([]);
 			setRunTotal(0);
@@ -153,12 +156,12 @@ export default function useSourceChecks(mode: Mode, sources: ReadonlyArray<Sourc
 	}
 
 	function checkMany(ids: ReadonlyArray<string>): Promise<void> {
-		return runCheck(ids, ids, "Check failed");
+		return runCheck(ids, ids);
 	}
 
 	function checkAll(): Promise<void> {
 		const enabled = sources.filter((source) => source.enabled).map((source) => source.id);
-		return runCheck(enabled, [], "Check all failed");
+		return runCheck(enabled, []);
 	}
 
 	return { checkingIds, notes, checkedOnce, healthById, checkOne, checkAll, checkMany, progress };
