@@ -63,6 +63,7 @@ function preload(shelf: GenreShelf): void {
 	for (const series of shelf.series) {
 		if (series.cover === null) continue;
 		const image = new Image();
+		image.referrerPolicy = "no-referrer";
 		image.src = series.cover;
 	}
 }
@@ -88,6 +89,7 @@ function Cover({ series, onPick }: { series: SeriesCard; onPick: (query: string)
 							alt=""
 							loading="lazy"
 							decoding="async"
+							referrerPolicy="no-referrer"
 							src={series.cover}
 							className="size-full object-cover transition-transform duration-500 motion-safe:group-hover/cover:scale-[1.04]"
 						/>

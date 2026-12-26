@@ -39,7 +39,15 @@ export default function Cover({ item, wide = false, dot, className }: CoverProps
 			className={cn("relative block overflow-hidden bg-primary/12", className)}
 		>
 			{src && src !== broken ? (
-				<img src={src} alt="" loading="lazy" draggable={false} onError={(): void => setBroken(src)} className="size-full object-cover object-[50%_25%]" />
+				<img
+					referrerPolicy="no-referrer"
+					src={src}
+					alt=""
+					loading="lazy"
+					draggable={false}
+					onError={(): void => setBroken(src)}
+					className="size-full object-cover object-[50%_25%]"
+				/>
 			) : item.seriesId === undefined ? (
 				<Print id={printId(item)} dot={dot} className="size-full" />
 			) : (
