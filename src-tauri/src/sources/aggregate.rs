@@ -66,6 +66,35 @@ fn title_lang(tag: &str) -> Option<&'static str> {
     }
 }
 
+fn hash_of(r: &RawRelease) -> Option<String> {
+    r.infohash
+        .clone()
+        .or_else(|| infohash_from_magnet(r.magnet.as_deref()?).ok())
+        .map(|h| h.to_ascii_lowercase())
+}
+
+/// What tells two sources they list the same release: its infohash, and its name with only letters and digits kept, for a
+/// source that gives no infohash. One in common is enough.
+pub fn release_ids(r: &RawRelease) -> Vec<String> {
+    let name = words(&r.title).collect::<String>();
+    hash_of(r)
+        .into_iter()
+        .chain([format!("name:{name}")])
+        .collect()
+}
+
+/// Whether a title has every word of `query`, in any order. For a feed that cannot be searched.
+pub fn has_words(title: &str, query: &str) -> bool {
+    let title: Vec<String> = words(title).collect();
+    words(query).all(|wanted| title.contains(&wanted))
+}
+
+fn words(text: &str) -> impl Iterator<Item = String> + '_ {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+}
+
 /// Fold a new batch of raw hits into the running merge maps (no full re-clone of prior raw).
 /// Returns how many of them passed the source's rules and the filters, merged ones included.
 pub fn fold_into(
@@ -89,11 +118,7 @@ pub fn fold_into(
         kept += 1;
         let rank = rules.rank(&r.title, &parsed);
 
-        let hash = r
-            .infohash
-            .clone()
-            .or_else(|| infohash_from_magnet(r.magnet.as_deref()?).ok())
-            .map(|h| h.to_ascii_lowercase());
+        let hash = hash_of(&r);
 
         let hit = SearchHit {
             title: r.title,

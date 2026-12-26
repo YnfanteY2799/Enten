@@ -25,6 +25,7 @@ import useFileDrop from "@/utils/hooks/useFileDrop.ts";
 import { dropMessage } from "@/utils/functions/helpers.ts";
 import SourcesSettingsSheet from "./parts/SourcesSettingsSheet.tsx";
 import StartGuide from "./parts/StartGuide.tsx";
+import AskAll from "./parts/AskAll.tsx";
 
 import type { Repo, Source } from "@/api/Sources/index.ts";
 
@@ -238,6 +239,12 @@ export default function SourcesPage(): ReactNode {
 					/>
 				)}
 			</AnimatePresence>
+			{/* With one source there is nothing to compare: its sheet has a search of its own. */}
+			{sources.length > 1 && (
+				<PageShell.Item>
+					<AskAll key={mode} sources={sources} onOpenSource={setSheetId} />
+				</PageShell.Item>
+			)}
 			<PageShell.Item>
 				<div ref={listRef} className="scroll-mt-6">
 					<SourcesTabs

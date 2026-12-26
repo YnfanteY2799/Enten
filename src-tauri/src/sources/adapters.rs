@@ -156,6 +156,16 @@ fn parse_body(
     }
 }
 
+/// Whether a search can be asked of it. One without `{query}` in its address lists its newest whatever is asked.
+pub fn can_search(manifest: &Manifest) -> bool {
+    let endpoints = &manifest.endpoints;
+    endpoints
+        .search
+        .as_deref()
+        .or(endpoints.rss.as_deref())
+        .is_some_and(|url| url.contains("{query}"))
+}
+
 /// Derive a Torznab `t=caps` URL from a search URL by rewriting query pairs (no string surgery).
 pub(crate) fn search_url_to_caps(search: &str) -> Result<String, IpcError> {
     let mut url = url::Url::parse(search).map_err(|e| IpcError::new("bad_url", e.to_string()))?;

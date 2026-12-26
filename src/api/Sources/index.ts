@@ -90,7 +90,21 @@ export type SourcePermissions = {
 
 export type TrySearchItem = { name: string; group: string; quality: string; sizeBytes: number | null };
 
-export type TrySearchResult = { ms: number; ok: boolean; total: number; error?: string | null; items: Array<TrySearchItem> };
+export type TrySearchResult = {
+	ms: number;
+	ok: boolean;
+	total: number;
+	error?: string | null;
+	/** `error` sorted for the plain words. */
+	reason?: FailReason | null;
+	items: Array<TrySearchItem>;
+	/** Per release found, what another source would list it under: its infohash and its bare name. One in common makes it the same. */
+	releases: Array<Array<string>>;
+	/** The resolutions among them, highest first. */
+	resolutions: Array<string>;
+	/** It cannot be searched, so the title was looked for in its newest releases. */
+	newestOnly: boolean;
+};
 
 export type AvailablePlugin = {
 	id: string;

@@ -41,6 +41,8 @@ const SEARCH_SOURCE_DEFAULT_MS: u64 = 4_000;
 const SEARCH_OVERALL_BUDGET_MS: u64 = 6_000;
 /// Source checks that run at once. Requests to one host still wait for its rate limit.
 const MAX_PARALLEL_CHECKS: usize = 6;
+/// Releases a tried search shows by name.
+const TRY_ITEMS: usize = 5;
 /// How often the check schedule looks at the clock and at `sources.checkEvery`.
 const SCHEDULE_TICK: Duration = Duration::from_secs(60);
 /// F85: a repository that updates by itself is fetched again once its index is this old.
@@ -608,27 +610,39 @@ impl SourceEngine {
         };
         let ms = start.elapsed().as_millis() as u32;
         match result {
-            Ok(raw) => {
-                let total = raw.len() as u32;
-                let items: Vec<TrySearchItem> = raw
-                    .into_iter()
-                    .take(5)
-                    .map(|r| {
-                        let parsed = crate::parse::parse(&r.title, mode);
-                        TrySearchItem {
-                            name: r.title,
+            Ok(mut raw) => {
+                let newest_only = !adapters::can_search(&manifest);
+                if newest_only {
+                    raw.retain(|r| aggregate::has_words(&r.title, q));
+                }
+                let mut resolutions = Vec::new();
+                let mut items = Vec::new();
+                for r in &raw {
+                    let parsed = crate::parse::parse(&r.title, mode);
+                    let quality = parsed.resolution.unwrap_or_default();
+                    if !quality.is_empty() && !resolutions.contains(&quality) {
+                        resolutions.push(quality.clone());
+                    }
+                    if items.len() < TRY_ITEMS {
+                        items.push(TrySearchItem {
+                            name: r.title.clone(),
                             group: parsed.group.unwrap_or_default(),
-                            quality: parsed.resolution.unwrap_or_default(),
+                            quality,
                             size_bytes: r.size_bytes,
-                        }
-                    })
-                    .collect();
+                        });
+                    }
+                }
+                resolutions.sort_by_key(|name| std::cmp::Reverse(lines_of(name)));
                 Ok(TrySearchResult {
                     ok: true,
                     ms,
-                    total,
+                    total: raw.len() as u32,
                     items,
                     error: None,
+                    reason: None,
+                    releases: raw.iter().map(aggregate::release_ids).collect(),
+                    resolutions,
+                    newest_only,
                 })
             }
             Err(e) => Ok(TrySearchResult::failed(ms, e.message)),
@@ -1636,6 +1650,20 @@ async fn in_order<T: 'static>(running: tokio::task::JoinSet<(usize, T)>) -> Vec<
     let mut rows = running.join_all().await;
     rows.sort_by_key(|(index, _)| *index);
     rows.into_iter().map(|(_, row)| row).collect()
+}
+
+/// `1080p` as 1080, to put the sharpest first; `4K` stands above them.
+fn lines_of(resolution: &str) -> u32 {
+    let digits: String = resolution
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect();
+    let number = digits.parse().unwrap_or(0);
+    if resolution.to_ascii_lowercase().ends_with('k') {
+        number * 540
+    } else {
+        number
+    }
 }
 
 /// Id of a source the user added by URL. The same URL always gives the same source.
@@ -3417,5 +3445,55 @@ mod tests {
         let got: Vec<&String> = rows.iter().map(|row| &row.id).collect();
         assert_eq!(got, ids.iter().collect::<Vec<_>>());
         assert!(!rows[0].ok && rows[1..].iter().all(|row| row.ok));
+    }
+
+    #[tokio::test]
+    async fn a_tried_search_says_what_it_found_and_how() {
+        let (db, dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        line_of_three(&engine, &db, &dir).await;
+        let feed = engine
+            .add_feed(
+                &db,
+                "https://feed.example/rss",
+                "rss",
+                None,
+                Mode::Anime,
+                None,
+            )
+            .await
+            .unwrap();
+        engine
+            .http()
+            .set_fixture("https://feed.example/rss", NYAA_RSS.as_bytes());
+        engine
+            .http()
+            .set_fixture("https://b.example/?page=rss&q=frieren", NYAA_RSS.as_bytes());
+
+        let searched = engine
+            .try_search(&db, "test.b", "frieren", 5)
+            .await
+            .unwrap();
+        assert!(!searched.newest_only);
+        assert_eq!(searched.releases.len(), searched.total as usize);
+        assert_eq!(searched.resolutions, ["1080p"]);
+
+        // A feed that cannot be searched only counts what has the title, and lists it under the same ids.
+        let listed = engine
+            .try_search(&db, &feed.id, "Frieren sousou", 5)
+            .await
+            .unwrap();
+        assert!(listed.newest_only);
+        assert_eq!(listed.releases, searched.releases);
+        let other = engine.try_search(&db, &feed.id, "bocchi", 5).await.unwrap();
+        assert!(other.ok);
+        assert_eq!((other.total, other.items.len()), (0, 0));
+    }
+
+    #[test]
+    fn the_sharpest_resolution_comes_first() {
+        let mut names = ["720p", "4K", "1080p", "480p"];
+        names.sort_by_key(|name| std::cmp::Reverse(lines_of(name)));
+        assert_eq!(names, ["4K", "1080p", "720p", "480p"]);
     }
 }

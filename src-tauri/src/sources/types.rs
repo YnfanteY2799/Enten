@@ -407,16 +407,30 @@ pub struct TrySearchResult {
     pub total: u32,
     pub items: Vec<TrySearchItem>,
     pub error: Option<String>,
+    /// `error` sorted for the plain words.
+    pub reason: Option<FailReason>,
+    /// Per release found, what another source would list it under (`aggregate::release_ids`): *Ask them all* tells from them
+    /// what only one source has.
+    pub releases: Vec<Vec<String>>,
+    /// The resolutions among them, highest first.
+    pub resolutions: Vec<String>,
+    /// It cannot be searched, so the title was looked for in its newest releases.
+    pub newest_only: bool,
 }
 
 impl TrySearchResult {
     pub fn failed(ms: u32, error: impl Into<String>) -> Self {
+        let error = error.into();
         Self {
             ok: false,
             ms,
             total: 0,
             items: Vec::new(),
-            error: Some(error.into()),
+            reason: Some(super::fail::reason(&error)),
+            error: Some(error),
+            releases: Vec::new(),
+            resolutions: Vec::new(),
+            newest_only: false,
         }
     }
 }

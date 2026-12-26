@@ -1,7 +1,8 @@
 import { sourcesTrySearch, type TrySearchResult } from "@/api/Sources/index.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import Input from "@/components/ui/animated/form/input/index.tsx";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
+import { failWords, sentenceStart } from "../utils/index.ts";
 import { useState, type ReactNode } from "react";
 import { formatSizeBytes, ipcMessage } from "@/utils/functions/helpers.ts";
 
@@ -26,6 +27,7 @@ export default function SourceSheetTrySearch({ sourceId, disabled }: SourceSheet
 
 	// Hooks
 	const t = useT();
+	const { locale } = useIntl();
 
 	// Constants
 	const more = result !== null && result.ok ? Math.max(0, result.total - result.items.length) : 0;
@@ -38,7 +40,16 @@ export default function SourceSheetTrySearch({ sourceId, disabled }: SourceSheet
 		try {
 			setResult(await sourcesTrySearch(sourceId, q));
 		} catch (cause) {
-			setResult({ ok: false, ms: 0, total: 0, items: [], error: ipcMessage(cause, t("sources.sheet.try.error")) });
+			setResult({
+				ok: false,
+				ms: 0,
+				total: 0,
+				items: [],
+				releases: [],
+				resolutions: [],
+				newestOnly: false,
+				error: ipcMessage(cause, t("sources.sheet.try.error")),
+			});
 		} finally {
 			setBusy(false);
 		}
@@ -80,6 +91,7 @@ export default function SourceSheetTrySearch({ sourceId, disabled }: SourceSheet
 					{result.ok ? (
 						<>
 							<p className="text-[13px] font-semibold text-foreground">{t("sources.sheet.try.summary", { ms: result.ms, total: result.total })}</p>
+							{result.newestOnly && <p className="mt-1 text-[12.5px] text-muted-foreground">{t("sources.sheet.try.newestOnly")}</p>}
 							{result.items.length > 0 && (
 								<ul className="mt-2.5 min-w-0 space-y-2">
 									{result.items.slice(0, PREVIEW_LIMIT).map((item) => {
@@ -99,7 +111,9 @@ export default function SourceSheetTrySearch({ sourceId, disabled }: SourceSheet
 							{more > 0 && <p className="mt-2 text-[12.5px] text-muted-foreground">{t("sources.sheet.try.more", { n: more })}</p>}
 						</>
 					) : (
-						<p className="text-[13px] text-destructive">{result.error ?? t("sources.sheet.try.error")}</p>
+						<p title={result.error ?? undefined} className="text-[13px] text-destructive">
+							{sentenceStart(failWords(result.reason, result.error, t) ?? t("sources.sheet.try.error"), locale)}
+						</p>
 					)}
 				</div>
 			)}
