@@ -5,6 +5,7 @@ import { redirect } from "react-router";
 import { lazy } from "react";
 import {
 	BooksIcon,
+	HeartIcon,
 	HouseIcon,
 	SparkleIcon,
 	ChartBarIcon,
@@ -57,7 +58,10 @@ const APP_NAV: ReadonlyArray<NavItemDef> = [
 		icon: BooksIcon,
 		labelKey: "nav.library",
 		flyout: FLYOUT_SLOTS.library,
-		children: [{ id: "library-collections", to: "/Library/Collections", labelKey: "nav.collections", icon: MagnifyingGlassIcon }],
+		children: [
+			{ id: "library-all", to: "/Library", default: true, labelKey: "nav.library.all", icon: BooksIcon },
+			{ id: "library-favorites", to: "/Library?tab=favorites", labelKey: "nav.library.favorites", icon: HeartIcon },
+		],
 	},
 	{
 		kanji: "転送",

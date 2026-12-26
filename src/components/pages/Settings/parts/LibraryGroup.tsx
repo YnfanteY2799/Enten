@@ -1,0 +1,82 @@
+import { LIBRARY_CARDS, LIBRARY_DESIGNS, LIBRARY_LAYOUTS, LIBRARY_SORTS } from "@/components/pages/Library/utils/choices.ts";
+import SettingGroupTitle from "@/components/ui/settings/SettingGroupTitle.tsx";
+import SegmentedRow from "@/components/ui/settings/SegmentedRow.tsx";
+import SettingRow from "@/components/ui/settings/SettingRow.tsx";
+import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
+import { useLayout } from "@/utils/hooks/useLayout.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import Select from "@/components/ui/Select.tsx";
+
+import type { ReactNode } from "react";
+
+/**
+ * Settings → Appearance → Library: the same choices the page has, and the two it has no button for (F154, F155, F167, F172).
+ *
+ * Trap: the card style is the one of the mode the app is in; the other mode keeps its own.
+ *
+ * @example
+ * ```tsx
+ * <LibraryGroup />
+ * ```
+ */
+export default function LibraryGroup(): ReactNode {
+	// Hooks
+	const t = useT();
+	const { mode } = useLayout();
+	const { value: library, ready, patch } = useSettingsSlice("library");
+
+	return (
+		<>
+			<SettingGroupTitle>{t("settings.library.group")}</SettingGroupTitle>
+			<SegmentedRow
+				disabled={!ready}
+				value={library.design}
+				title={t("library.design")}
+				hint={t("settings.library.designHint")}
+				onChange={(design): void => patch({ design })}
+				options={LIBRARY_DESIGNS.map((value) => ({ value, label: t(`library.design.${value}`) }))}
+			/>
+			<SegmentedRow
+				disabled={!ready}
+				value={library.view}
+				title={t("library.view")}
+				hint={t("settings.library.viewHint")}
+				onChange={(view): void => patch({ view })}
+				options={LIBRARY_LAYOUTS.map((value) => ({ value, label: t(`library.view.${value}`) }))}
+			/>
+			<SettingRow title={t("library.card.title")} hint={t("settings.library.cardHint", { mode })}>
+				<Select
+					disabled={!ready}
+					value={library.cardStyle[mode]}
+					ariaLabel={t("library.card.title")}
+					onChange={(card): void => patch({ cardStyle: { ...library.cardStyle, [mode]: card } })}
+					options={LIBRARY_CARDS.map((value) => ({ value, label: t(`library.card.${value}`) }))}
+				/>
+			</SettingRow>
+			<SettingRow title={t("library.sort")} hint={t("settings.library.sortHint")}>
+				<Select
+					disabled={!ready}
+					value={library.sort}
+					ariaLabel={t("library.sort")}
+					onChange={(sort): void => patch({ sort })}
+					options={LIBRARY_SORTS.map((value) => ({ value, label: t(`library.sort.${value}`, { mode }) }))}
+				/>
+			</SettingRow>
+			<SwitchRow
+				disabled={!ready}
+				checked={library.hoverCard}
+				title={t("settings.library.hover")}
+				hint={t("settings.library.hoverHint")}
+				onChange={(hoverCard): void => patch({ hoverCard })}
+			/>
+			<SwitchRow
+				disabled={!ready}
+				checked={library.unwatchedBadge}
+				title={t("settings.library.badge", { mode })}
+				hint={t("settings.library.badgeHint", { mode })}
+				onChange={(unwatchedBadge): void => patch({ unwatchedBadge })}
+			/>
+		</>
+	);
+}

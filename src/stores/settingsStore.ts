@@ -140,7 +140,34 @@ export type BlurLevel = "small" | "medium" | "high";
 /** The blur keys of `theme`; base and palette are kept by the theme provider. */
 export type ThemeBlurPrefs = { blurEffects: BlurEffects; blurLevel: BlurLevel };
 
+export type LibraryLayout = "grid" | "list" | "compact";
+/** F154: *New*, *RC-18* and *Original*. */
+export type LibraryDesign = "flow" | "rc18" | "original";
+/** F172. */
+export type LibraryCard = "poster" | "spine" | "banner" | "info" | "minimal";
+export type LibrarySort = "recent" | "aired" | "title" | "score";
+
+/** The Library page (F114, F154, F155, F167, F172). */
+export type LibraryPrefs = {
+	view: LibraryLayout;
+	design: LibraryDesign;
+	/** Per mode: manga starts as a shelf of spines. */
+	cardStyle: { anime: LibraryCard; manga: LibraryCard };
+	/** The hero follows the card under the pointer or the focus. */
+	hoverCard: boolean;
+	sort: LibrarySort;
+	unwatchedBadge: boolean;
+};
+
+/** How the whole Home page looks (`utils/design.ts` there). */
+export type HomeDesign = "original" | "bento" | "magazine";
+
+/** The Home page. Each mode has its own Home, so each has its own design. */
+export type HomePrefs = { design: { anime: HomeDesign; manga: HomeDesign } };
+
 export type SliceMap = {
+	home: HomePrefs;
+	library: LibraryPrefs;
 	ui: UiPrefs;
 	theme: ThemeBlurPrefs;
 	intake: IntakePrefs;
@@ -164,6 +191,8 @@ export type SliceKey = keyof SliceMap;
 
 /** Mirrors `settings.rs` defaults so the pane renders sensibly before (or without) the backend. */
 const SLICE_DEFAULTS: SliceMap = {
+	library: { view: "grid", design: "flow", cardStyle: { anime: "poster", manga: "spine" }, hoverCard: true, sort: "recent", unwatchedBadge: true },
+	home: { design: { anime: "original", manga: "original" } },
 	ui: { undoSeconds: 8 },
 	theme: { blurEffects: "auto", blurLevel: "high" },
 	intake: { clipboard: false, dropAnywhere: true },

@@ -1,0 +1,50 @@
+import type { LibraryItem, NextUnit } from "@/api/Library/index.ts";
+import type { IntlState } from "@/utils/i18n/types.ts";
+import type { Mode } from "@/types/common.ts";
+
+type Words = Pick<IntlState, "t" | "intl">;
+
+/** `E28`, `Ch 172`, `Vol 3`: as the prototype writes units on the shelf. */
+export function unitName({ kind, number }: Pick<NextUnit, "kind" | "number">, t: IntlState["t"]): string {
+	return t(`library.unit.${kind}`, { n: number });
+}
+
+/** Where a series goes on: "Next · E28", "Start · E1", or why there is nothing to go on with. */
+export function nextText(item: LibraryItem, { t, intl }: Words): string {
+	const { next, nextAiring, done, totalUnits, mode, status } = item;
+	if (next) {
+		const unit = unitName(next, t);
+		if (status === "repeating") return t("library.next.again", { unit });
+		return t(done === 0 && next.fraction === 0 ? "library.next.start" : "library.next.next", { unit });
+	}
+	if (nextAiring) {
+		const near = nextAiring.at - Date.now() < 6 * 86_400_000;
+		const when = intl.formatDate(nextAiring.at, near ? { weekday: "long" } : { day: "numeric", month: "short" });
+		return t("library.next.airs", { unit: unitName({ kind: mode === "anime" ? "episode" : "chapter", number: nextAiring.unit }, t), when });
+	}
+	if (status === "completed" || (totalUnits !== null && done >= totalUnits)) return t("library.next.finished");
+	return totalUnits === null ? t("library.next.unknown") : t("library.next.length", { mode, count: totalUnits });
+}
+
+/** "27/28", or "27" while the length is not known. */
+export function countText({ done, totalUnits }: LibraryItem): string {
+	return totalUnits === null ? String(done) : `${done}/${totalUnits}`;
+}
+
+export function waitingText(count: number, mode: Mode, t: IntlState["t"]): string {
+	return t("library.waiting", { mode, count });
+}
+
+/** "2023 · TV". */
+export function factsText({ year, format }: LibraryItem, t: IntlState["t"]): string {
+	return [year, format && t("library.format", { format })].filter(Boolean).join(" · ");
+}
+
+/** Where you are, as *Original* says it: "Episode 18 of 24", "One left. Almost there". */
+export function placeText({ done, totalUnits, mode, status }: LibraryItem, t: IntlState["t"]): string {
+	const left = totalUnits === null ? null : totalUnits - done;
+	if (status === "completed" || (left !== null && left <= 0)) return t("library.next.finished");
+	if (done === 0) return t("library.place.unopened");
+	if (left === 1) return t("library.place.last");
+	return totalUnits === null ? t("library.place.at", { mode, n: done }) : t("library.place.of", { mode, n: done, total: totalUnits });
+}

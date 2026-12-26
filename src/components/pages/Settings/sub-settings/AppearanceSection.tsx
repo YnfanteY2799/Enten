@@ -13,6 +13,7 @@ import PaletteSwatches from "@/components/ui/theme/PaletteSwatches.tsx";
 import useResolvedDark from "@/components/ui/theme/useResolvedDark.ts";
 import { useTheme } from "@/components/providers/ThemeProvider.tsx";
 import SidebarStartRow from "../parts/SidebarStartRow.tsx";
+import LibraryGroup from "../parts/LibraryGroup.tsx";
 import SceneCards from "../parts/SceneCards.tsx";
 import SettingSection from "../parts/SettingSection.tsx";
 import MiniApp from "@/components/ui/theme/MiniApp.tsx";
@@ -204,6 +205,7 @@ export default function AppearanceSection({ title, mark }: AppearanceSectionProp
 					onChange={(next): void => patchA11y({ reduceTransparency: next })}
 				/>
 			</div>
+			<LibraryGroup />
 		</SettingSection>
 	);
 }
