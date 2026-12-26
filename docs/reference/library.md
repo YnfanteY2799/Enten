@@ -129,6 +129,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 ## 6. Screens
 
 - **Library:** three designs (F154), New first. Tabs: All · Watching / Reading · Finished · Up next (planned) · Favorites. Tabs, tags, sort and view are worked out in the page from one `library_list`. Card styles (F172), quick edit, badge and *aired* sort (F167). Franchise cards and Collections are not shown until M21.
+  Built 26 Dec 2026: §6.1.
 - **Series** `#/Series/:id`: SPEC-technical §3.4. A series card anywhere calls `series_open` first, which gives a series its id without adding it to the library. Release options and *Get missing* use `search_query`; release comparison (F164) sets two or three of those results side by side, so neither needs a command.
 - **Not shown until they work:** *Read* (M10), *Follow* (M09). Manga can be opened in its folder and marked read.
 - **Previously (F162):** after 14 days away from a started series: where you stopped, when, and the titles of the last three units you finished. No plot recap: AniList has no episode summaries, and the prototype's text is mock.
@@ -136,6 +137,20 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 - **Home:** Tonight (F161) picks one unwatched thing on disk for *half an hour*, *an hour or two* and *a long night*, from known lengths (anime) or page counts (manga). *Welcome back* names the unit. Series cards open the Series page.
 - **Search:** library matches first (F168, `search.libraryFirst`) and Plan to Watch / Read (F67).
 - **18+:** with `security.hide18` on, Rust leaves adult series out of every answer here. With it off, matching may also ask AniList for adult titles.
+
+### 6.1 The Library page
+
+*Built 26 Dec 2026 (`src/components/pages/Library/`, `library/items.rs`, `edit.rs`).*
+
+- **Address:** `?tab=`, `?tag=`, `?gallery=1` (the card styles) and `?unsorted=1`. View, design, sort, the badge and *Hero follows the card* are `library.*` settings; the card style is kept per mode. They are also in Settings › Appearance.
+- **What it counts:** episodes or chapters; volumes when a manga has no chapters. Specials never count. A file with two episodes counts for both. A missing file does not count.
+- **Quick edit:** status, score, heart, *Remove*. Status has Undo. *Remove* waits for the undo toast.
+- ***Delete files too*** asks first, then sends the files to the recycle bin and stops sharing them. When a drive has no bin or a file is in use, the series stays and the page says so. Nothing is ever deleted for good.
+- **Removing without deleting** keeps the files and the progress. Scans leave the series out until it is added again.
+- **Keyboard:** the shelf is one tab stop. Arrows, Home and End move inside it.
+- **Unsorted** groups the files of one release, so one pick links them all.
+
+**Differs from the prototype until later:** no *Play* (task 6), so the hero names the next unit and says if it is on this computer, or offers *Find*; a card opens Search until the Series page is there (task 5); no *Read* (M10), no History link (M13), no franchises or Collections (M21). The hero shows facts in place of a synopsis: `library_list` has none.
 
 ## 7. Not in M08
 

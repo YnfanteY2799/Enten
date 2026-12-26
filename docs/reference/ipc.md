@@ -18,7 +18,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 
 ### What is registered today
 
-`src-tauri/src/lib.rs` is the list of what exists; [`../STATUS.md`](../STATUS.md) keeps the count (124 on 26 Dec 2026). Every registered command is described below. These parts are **specified, not built**: *Library, series, progress* (except `library_scan`, `library_unsorted`, `library_match` and `share_create`), *Rules*, *Sync*, *Reader*, *Player*, *Stats road and Recap*, *Library, Following and people*, and the v1.16 (RC-19) commands.
+`src-tauri/src/lib.rs` is the list of what exists; [`../STATUS.md`](../STATUS.md) keeps the count (128 on 26 Dec 2026). Every registered command is described below. These parts are **specified, not built**: *Library, series, progress* (except `library_scan`, `library_unsorted`, `library_match`, `library_list`, `library_set`, `library_remove`, `favorite_set` and `share_create`), *Rules*, *Sync*, *Reader*, *Player*, *Stats road and Recap*, *Library, Following and people*, and the v1.16 (RC-19) commands.
 
 ## Commands
 
@@ -281,8 +281,8 @@ New `IpcError` variants: `Locked`, `WrongSecret { triesLeft: number }`, `Wait { 
 | `library_unsorted` | `{ mode: Mode }` | `UnsortedFile[]`. A chapter made of images is one entry: `path` and `name` are its folder, `id` its first page. `candidates` come from what AniList answered in the last 24 h and can be empty; `series_match` asks | 08 |
 | `library_match` | `{ mode: Mode; fileIds: number[]; anilistId: number }` | `{ seriesId: number; linked: number; filed: number }`. Remembers the pick for the parsed name. Only files a download brought are moved. Also corrects files that have another series. `linked` counts the pages and subtitles that went along. Errors: `not_found`, `anilist_*` | 08 |
 | `share_create` | `{ fileId: number }` | `ShareLink`: the file's original magnet, or a new torrent made from it, shared from the library until the user stops it. Errors: `share_private`, `share_needs_dht`, `file_missing`, `share_failed`, `guard_holding`, `not_found` | 08 (D-78) |
-| `library_set` | `{ seriesId: number; status?: ListStatus; score?: number \| null }` | `LibraryItem` (F167). Adds the series when it is not in the library, so *Plan* is `status: "planning"` | 08 |
-| `library_remove` | `{ seriesId: number; deleteFiles: boolean }` | `null`. Progress and history stay. `deleteFiles` sends its files to the OS trash and stops sharing them; without it they stay on disk and scans leave the series out | 08 |
+| `library_set` | `{ seriesId: number; status?: ListStatus; score?: number \| null }` | `LibraryItem` (F167). Adds the series when it is not in the library, so *Plan* is `status: "planning"`; without a status a new one is `current`. `score: null` takes the score away. Errors: `not_found`, `invalid_args` (a score outside 0–10) | 08 |
+| `library_remove` | `{ seriesId: number; deleteFiles: boolean }` | `null`. Progress and history stay. `deleteFiles` sends its files to the OS trash and stops sharing them; without it they stay on disk and scans leave the series out. Errors: `not_found`, `folder_offline` (nothing was touched), `trash_failed` (a file is in use, or its drive has no bin: the series stays with what is left; nothing is deleted for good) | 08 |
 | `plan_reorder` | `{ mode: Mode; seriesIds: number[] }` | `null` (F67) | 08 |
 | `plan_star` | `{ seriesId: number; starred: boolean }` | `null` (F67) | 08 |
 | `series_open` | `{ mode: Mode; anilistId: number }` | `{ id: number }`: the local series, made from AniList when there is none. It does not join the library | 08 |
@@ -332,10 +332,12 @@ type LibraryItem = {
   favorite: number | null;            // its place among the favorites; null = not one
   plan: { position: number; starred: boolean } | null;
   totalUnits: number | null;
+  // Main units only: episodes or chapters, or volumes when a manga has no chapters. Specials and missing files are not counted.
   done: number; onDisk: number; waiting: number;   // waiting: on disk and not watched / read (the badge)
   bytes: number;
   next: NextUnit | null;              // what Play opens: the unit in progress, else the first not done
   nextAiring: { at: number; unit: number } | null;
+  // The newest unit that is out, else the stored next airing once it has passed, else a week before it.
   lastAiredAt: number | null; lastActivityAt: number | null; addedAt: number;
 };
 type NextUnit = { unitId: number; kind: UnitKind; number: number; title: string | null; fileId: number | null; fraction: number; positionS: number | null; durationS: number | null };
@@ -381,7 +383,7 @@ type PersonDetail = {
 type TonightPick = { length: "half_hour" | "evening" | "long_night"; seriesId: number; title: string; cover: string | null; units: { unitId: number; fileId: number; number: number }[]; minutes: number };
 ```
 
-Error codes: `not_found`, `folder_offline` (the library folder cannot be reached), `filing_failed`, `file_missing`, `file_unsafe` (it failed the Safety Check), `player_not_set`, `player_not_found` (the saved path is gone), `player_failed`, `anilist_error`.
+Error codes: `not_found`, `folder_offline` (the library folder cannot be reached), `trash_failed`, `filing_failed`, `file_missing`, `file_unsafe` (it failed the Safety Check), `player_not_set`, `player_not_found` (the saved path is gone), `player_failed`, `anilist_error`.
 
 ### Rules
 
@@ -424,7 +426,7 @@ Listen with `listen(name, handler)` from `@tauri-apps/api/event`.
 | `enten:pause-all` | `{ paused: boolean }` | F82 · *Pause all* went on or off |
 | `enten:intake` | `{ item: IntakeItem }` | F3 · an item arrived, or was added or rejected |
 | `enten:download-completed` | `{ id: number; seriesId?: number; unitIds: number[] }` | once the files are in the library. `seriesId` is left out for `Unsorted` |
-| `enten:library-changed` | `{ mode: Mode; seriesIds: number[] }` (empty: ask for the whole library again) | 08 · after filing, a scan or a match; while matching, at most one a second. After an edit or fresh AniList data: specified |
+| `enten:library-changed` | `{ mode: Mode; seriesIds: number[] }` (empty: ask for the whole library again) | 08 · after filing, a scan or a match; while matching, at most one a second. After `library_set`, `library_remove` and `favorite_set` too. After fresh AniList data: specified |
 | `enten:player` | `{ unitId: number; fileId: number; state: "opening" \| "playing" \| "ended"; positionS: number \| null; durationS: number \| null; ask: boolean }` | 08, specified · on change, and every 5 s while playing. `ask` with `ended`: the player gave no position, so ask whether it was finished |
 | `enten:safety-status` | `SafetyReport` | after inspect, after scan, on policy skip |
 | `enten:search-results` | `{ handle: string; status: "partial" \| "done" \| "error"; items: SearchHit[]; errors?: IpcError[]; sources: SourceAnswer[] }` (`SourceAnswer = { id: string; state: "asking" \| "answered" \| "failed" \| "timeout" \| "waiting" \| "skipped"; ms: number \| null }`, one per source in the user's order; `ms` counts from the start of the search. The first event lists every source as `asking`, before any answers; in order, the line after its first source starts `waiting`, and the sources the line never reaches end `skipped`) | streaming |

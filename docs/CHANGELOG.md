@@ -17,6 +17,7 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 - **Settings schema:** `downloads.shareWhenDone` (replaces `stopWhenDone`), `player.watchedAt`.
 - **Built the same day:** tasks 1–2 of M08 (filing, sharing). Retrying a download that could not be filed is `torrent_resume` / `direct_resume`, so `library_file_download` was dropped. A release of season 2 or later only matches the AniList entry of its own season.
 - **Built 26 Dec 2026:** task 3 (the scan). `library.md` §3 now has how a file is named after its folders, when images are a chapter, when matching is tried, and the limits. The parser reads `Show - S02E03 [Group][1080p]`, `S01E01-E02`, `1x05`, `Episode 05` and names with dots, for downloads too.
+- **Built 26 Dec 2026:** task 4 (the Library page), with `library_list`, `library_set`, `library_remove` and `favorite_set`. `library.md` §6.1 has what the page counts, what *Remove* does with files, and what it leaves out until later. `library.*` is typed in `settings.rs`. New error `trash_failed`; `library_set` takes `score: null` to clear a score. The dead *Collections* link left the sidebar (M21).
 - **Dropped:** `release_compare`, and the `tab` / `filters` args of `library_list`: the page already has the data.
 
 ---
