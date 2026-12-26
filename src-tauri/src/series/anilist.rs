@@ -185,6 +185,21 @@ struct Page {
     media: Vec<AniMedia>,
 }
 
+/// The entries in an answer with one page.
+fn page_of(text: &str) -> Result<Vec<AniMedia>, IpcError> {
+    let envelope: Envelope = serde_json::from_str(text).map_err(|e| {
+        IpcError::new(
+            "anilist_error",
+            format!("AniList sent something unexpected: {e}"),
+        )
+    })?;
+    Ok(envelope
+        .data
+        .and_then(|data| data.page)
+        .map(|page| page.media)
+        .unwrap_or_default())
+}
+
 struct Cached {
     at: Instant,
     media: Vec<AniMedia>,
@@ -289,20 +304,38 @@ impl AniList {
             return Ok(hit);
         }
         let body = json!({ "query": QUERY, "variables": { "search": title, "type": media_type(mode), "perPage": PER_PAGE } });
-        let text = self.post(client, body).await?;
-        let envelope: Envelope = serde_json::from_str(&text).map_err(|e| {
-            IpcError::new(
-                "anilist_error",
-                format!("AniList sent something unexpected: {e}"),
-            )
-        })?;
-        let media = envelope
-            .data
-            .and_then(|data| data.page)
-            .map(|page| page.media)
-            .unwrap_or_default();
+        let media = page_of(&self.post(client, body).await?)?;
         self.remember(mode, key, media.clone());
         Ok(media)
+    }
+
+    /// One entry, when today's answers have it.
+    pub fn cached_id(&self, mode: Mode, id: i64) -> Option<AniMedia> {
+        let cache = self.cache.lock();
+        cache
+            .iter()
+            .filter(|((manga, _), hit)| {
+                *manga == (mode == Mode::Manga) && hit.at.elapsed() < CACHE_TTL
+            })
+            .flat_map(|(_, hit)| &hit.media)
+            .find(|media| media.id == id)
+            .cloned()
+    }
+
+    /// Asks AniList for one entry of `mode`. `None` when it has none with that id.
+    pub async fn by_id(
+        &self,
+        client: &reqwest::Client,
+        mode: Mode,
+        id: i64,
+    ) -> Result<Option<AniMedia>, IpcError> {
+        // A page of one: asking for the entry itself answers 404 when there is none.
+        let query = format!(
+            "query ($id: Int, $type: MediaType) {{ Page(perPage: 1) {{ media(id: $id, type: $type) {{ {MEDIA_FIELDS} }} }} }}"
+        );
+        let body = json!({ "query": query, "variables": { "id": id, "type": media_type(mode) } });
+        let found = page_of(&self.post(client, body).await?)?;
+        Ok(found.into_iter().next())
     }
 
     /// The most popular series of each genre in `mode`, in the order given. Asked in one request when any genre is not cached; each

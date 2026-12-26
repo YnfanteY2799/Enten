@@ -251,24 +251,44 @@ impl SeriesMatcher {
         mode: Mode,
         release: &str,
     ) -> Result<Option<i64>, IpcError> {
-        let Some((title, key)) = title_of(release, mode) else {
+        let Some((title, _)) = title_of(release, mode) else {
             return Ok(None);
         };
+        let season = parse::parse(release, mode).season;
+        match self
+            .resolve_title(db, Some(client), mode, &title, season)
+            .await
+        {
+            Err(e) if is_anilist(&e) => {
+                tracing::warn!(error = %e.message, "matching a release needs AniList");
+                Ok(None)
+            }
+            other => other,
+        }
+    }
+
+    /// [`Self::resolve`] for a title that is known already. An error of [`is_anilist`] means it could not be asked;
+    /// without a `client` only the picks and the answers of today count.
+    pub async fn resolve_title(
+        &self,
+        db: &Db,
+        client: Option<&reqwest::Client>,
+        mode: Mode,
+        title: &str,
+        season: Option<u32>,
+    ) -> Result<Option<i64>, IpcError> {
+        let key = normalize_title(title);
+        if key.is_empty() {
+            return Ok(None);
+        }
         // AniList has an entry per season, and the key has no season in it. A season that finds no entry of its own
         // is not sure: episode 12 of season 3 must not become episode 12 of season 1.
-        let season = parse::parse(release, mode).season.unwrap_or(1);
+        let season = season.unwrap_or(1);
         let fits = |titles: &mut dyn Iterator<Item = &str>| {
             let named = titles.filter_map(season_of).max().unwrap_or(1);
             named == season
         };
-        let (search_key, search_title) = if season > 1 {
-            (
-                format!("{key} season {season}"),
-                format!("{title} Season {season}"),
-            )
-        } else {
-            (key.clone(), title)
-        };
+        let search_key = season_key(&key, season);
         if season > 1
             && let Some(id) = picked_series(db, mode, &search_key)
                 .await?
@@ -285,16 +305,18 @@ impl SeriesMatcher {
                 return Ok(card.series_id);
             }
         }
-        let found = match self
-            .anilist
-            .search(client, mode, &search_key, &search_title)
-            .await
-        {
-            Ok(found) => found,
-            Err(e) => {
-                tracing::warn!(error = %e.message, "matching a release needs AniList");
-                return Ok(None);
+        let found = match client {
+            Some(client) => {
+                let search_title = if season > 1 {
+                    format!("{title} Season {season}")
+                } else {
+                    title.to_string()
+                };
+                self.anilist
+                    .search(client, mode, &search_key, &search_title)
+                    .await?
             }
+            None => self.anilist.cached(mode, &search_key).unwrap_or_default(),
         };
         let Some((media, confidence)) = rank(&key, &found)
             .into_iter()
@@ -305,12 +327,74 @@ impl SeriesMatcher {
         if confidence < AUTO_LINK {
             return Ok(None);
         }
+        self.store(db, mode, media).await.map(Some)
+    }
+
+    async fn store(&self, db: &Db, mode: Mode, media: AniMedia) -> Result<i64, IpcError> {
         let id = db
             .write(Priority::User, move |conn| {
                 Box::pin(async move { upsert_series(conn, mode, &media).await })
             })
             .await?;
-        Ok(Some(id))
+        Ok(id)
+    }
+
+    /// What AniList said today about a title, best first. Empty when it was not asked: this never waits for it.
+    pub fn guesses(&self, mode: Mode, title: &str, season: Option<u32>) -> Vec<SeriesCandidate> {
+        let key = normalize_title(title);
+        let found = self
+            .anilist
+            .cached(mode, &season_key(&key, season.unwrap_or(1)))
+            .unwrap_or_default();
+        candidates(&key, &found)
+    }
+
+    /// The local id of an AniList entry. One Enten does not know yet is asked for and stored.
+    pub async fn adopt(
+        &self,
+        db: &Db,
+        client: Option<&reqwest::Client>,
+        mode: Mode,
+        anilist_id: i64,
+    ) -> Result<i64, IpcError> {
+        let known: Option<i64> =
+            sqlx::query_scalar("SELECT id FROM series WHERE anilist_id = ?1 AND mode = ?2")
+                .bind(anilist_id)
+                .bind(mode.as_str())
+                .fetch_optional(&db.reader)
+                .await?;
+        if let Some(id) = known {
+            return Ok(id);
+        }
+        let media = match (self.anilist.cached_id(mode, anilist_id), client) {
+            (Some(media), _) => Some(media),
+            (None, Some(client)) => self.anilist.by_id(client, mode, anilist_id).await?,
+            (None, None) => None,
+        };
+        let media =
+            media.ok_or_else(|| IpcError::new("not_found", "AniList does not have that series"))?;
+        self.store(db, mode, media).await
+    }
+
+    /// Points the words of a file name at a series the user chose. A season above 1 is remembered apart.
+    pub async fn remember_pick(
+        &self,
+        db: &Db,
+        mode: Mode,
+        title: &str,
+        season: Option<u32>,
+        series_id: i64,
+    ) -> Result<(), IpcError> {
+        let key = normalize_title(title);
+        if key.is_empty() {
+            return Ok(());
+        }
+        let key = season_key(&key, season.unwrap_or(1));
+        db.write(Priority::User, move |conn| {
+            Box::pin(async move { point_at(conn, mode, &key, series_id).await })
+        })
+        .await?;
+        Ok(())
     }
 
     /// Keeps the user's choice for these words: stores the series and points the words at it.
@@ -336,13 +420,7 @@ impl SeriesMatcher {
             ));
         };
         let series_id = save_pick(db, mode, &key, &media).await?;
-        let candidates = rank(&key, &found)
-            .into_iter()
-            .map(|(media, confidence)| SeriesCandidate {
-                series: SeriesCard::from_media(&media, None),
-                confidence,
-            })
-            .collect();
+        let candidates = candidates(&key, &found);
         Ok(SeriesMatch {
             series: SeriesCard::from_media(&media, Some(series_id)),
             confidence: 1.0,
@@ -367,6 +445,30 @@ impl SeriesMatcher {
         .await
         .map_err(IpcError::from)
     }
+}
+
+/// True when an error says AniList did not answer, and asking again later may work.
+pub fn is_anilist(error: &IpcError) -> bool {
+    error.code.starts_with("anilist_")
+}
+
+/// The words a season is searched and remembered under. AniList has an entry per season.
+fn season_key(key: &str, season: u32) -> String {
+    if season > 1 {
+        format!("{key} season {season}")
+    } else {
+        key.to_string()
+    }
+}
+
+fn candidates(key: &str, found: &[AniMedia]) -> Vec<SeriesCandidate> {
+    rank(key, found)
+        .into_iter()
+        .map(|(media, confidence)| SeriesCandidate {
+            series: SeriesCard::from_media(&media, None),
+            confidence,
+        })
+        .collect()
 }
 
 async fn picked_series(db: &Db, mode: Mode, key: &str) -> Result<Option<SeriesCard>, IpcError> {
@@ -456,17 +558,27 @@ async fn save_pick(db: &Db, mode: Mode, key: &str, media: &AniMedia) -> Result<i
     db.write(Priority::User, move |conn| {
         Box::pin(async move {
             let series_id = upsert_series(conn, mode, &media).await?;
-            forget_pick(conn, mode.as_str(), &key).await?;
-            sqlx::query("INSERT OR REPLACE INTO series_aliases (normalized, series_id, source) VALUES (?, ?, 'user')")
-                .bind(&key)
-                .bind(series_id)
-                .execute(&mut *conn)
-                .await?;
+            point_at(conn, mode, &key, series_id).await?;
             Ok(series_id)
         })
     })
     .await
     .map_err(IpcError::from)
+}
+
+async fn point_at(
+    conn: &mut SqliteConnection,
+    mode: Mode,
+    key: &str,
+    series_id: i64,
+) -> Result<(), sqlx::Error> {
+    forget_pick(conn, mode.as_str(), key).await?;
+    sqlx::query("INSERT OR REPLACE INTO series_aliases (normalized, series_id, source) VALUES (?, ?, 'user')")
+        .bind(key)
+        .bind(series_id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
 }
 
 /// Stores what AniList says about a series, or refreshes it, and returns its local id.
