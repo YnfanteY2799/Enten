@@ -7,13 +7,14 @@ import type { SafetyReport } from "@/api/Safety/index.ts";
 import type { ReactNode } from "react";
 
 type GetConfirmDialogProps = {
-	open: boolean;
-	title: string;
+	/** The torrent waiting for an answer. The dialog is open while there is one. */
+	pending: { name: string; report: SafetyReport } | null;
+	/** Shown in place of the torrent's own name. */
+	title?: string;
 	busy: boolean;
 	error: string | null;
 	onConfirm: () => void;
-	report: SafetyReport | null;
-	onOpenChange: (open: boolean) => void;
+	onCancel: () => void;
 };
 
 /**
@@ -21,20 +22,27 @@ type GetConfirmDialogProps = {
  *
  * @example
  * ```tsx
- * <GetConfirmDialog open={!!pending} title={name} report={report} … />
+ * <GetConfirmDialog pending={add.pending} busy={add.busy} error={add.confirmError} onConfirm={add.confirm} onCancel={add.cancelPending} />
  * ```
  */
 export default function GetConfirmDialog(props: GetConfirmDialogProps): ReactNode {
 	// Props
-	const { open, title, report, busy, error, onOpenChange, onConfirm } = props;
+	const { pending, title = pending?.name, busy, error, onConfirm, onCancel } = props;
 
 	// Hooks
 	const t = useT();
 
 	// Constants
+	const open = pending !== null;
+	const report = pending?.report ?? null;
 	const deselected = report?.files.filter((file) => !file.selected || file.decision === "deselect" || file.decision === "block").length ?? 0;
 	const warnings = report?.warnings.length ?? 0;
 	const blocked = report?.blocked === true;
+
+	// Functions
+	function onOpenChange(next: boolean): void {
+		if (!next) onCancel();
+	}
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>

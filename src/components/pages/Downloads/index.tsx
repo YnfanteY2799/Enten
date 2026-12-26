@@ -228,19 +228,7 @@ export default function DownloadsPage(): ReactNode {
 				}}
 			/>
 			<QbImportDialog open={searchParams.get("qb") === "1"} knownHashes={queue.knownHashes} onOpenChange={setQbOpen} onImported={queue.refresh} />
-			<GetConfirmDialog
-				open={add.pending !== null}
-				title={add.pending?.name ?? ""}
-				report={add.pending?.report ?? null}
-				busy={add.busy}
-				error={add.confirmError}
-				onOpenChange={(open): void => {
-					if (!open) add.cancelPending();
-				}}
-				onConfirm={(): void => {
-					void add.confirm();
-				}}
-			/>
+			<GetConfirmDialog pending={add.pending} busy={add.busy} error={add.confirmError} onConfirm={add.confirm} onCancel={add.cancelPending} />
 		</PageShell>
 	);
 }

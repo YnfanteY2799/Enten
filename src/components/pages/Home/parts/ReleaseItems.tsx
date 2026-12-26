@@ -114,17 +114,7 @@ export default function ReleaseItems({ mode, name, layout, style, items }: Relea
 	return (
 		<>
 			{body()}
-			<GetConfirmDialog
-				open={get.pending !== null}
-				title={get.pending?.torrent.name ?? ""}
-				report={get.pending?.torrent.report ?? null}
-				busy={get.busy}
-				error={get.error}
-				onOpenChange={(open): void => {
-					if (!open) get.cancelPending();
-				}}
-				onConfirm={(): void => void get.confirm()}
-			/>
+			<GetConfirmDialog pending={get.pending?.torrent ?? null} busy={get.busy} error={get.error} onConfirm={get.confirm} onCancel={get.cancelPending} />
 		</>
 	);
 }

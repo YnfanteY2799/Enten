@@ -69,15 +69,11 @@ export default function ClipboardMagnetOffer(): ReactNode {
 				)}
 			</AnimatePresence>
 			<GetConfirmDialog
-				open={torrent.pending !== null}
-				title={torrent.pending?.name ?? ""}
-				report={torrent.pending?.report ?? null}
+				pending={torrent.pending}
 				busy={torrent.busy}
 				error={torrent.confirmError}
-				onOpenChange={(open): void => {
-					if (!open) torrent.cancelPending();
-				}}
-				onConfirm={(): void => void torrent.confirm()}
+				onConfirm={torrent.confirm}
+				onCancel={torrent.cancelPending}
 			/>
 		</>
 	);

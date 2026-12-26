@@ -105,17 +105,7 @@ export default function DropAnywhere(): ReactNode {
 					</m.div>
 				)}
 			</AnimatePresence>
-			<GetConfirmDialog
-				open={torrent.pending !== null}
-				title={torrent.pending?.name ?? ""}
-				report={torrent.pending?.report ?? null}
-				busy={torrent.busy}
-				error={torrent.confirmError}
-				onOpenChange={(open): void => {
-					if (!open) torrent.cancelPending();
-				}}
-				onConfirm={(): void => void confirmAdd()}
-			/>
+			<GetConfirmDialog pending={torrent.pending} busy={torrent.busy} error={torrent.confirmError} onConfirm={confirmAdd} onCancel={torrent.cancelPending} />
 		</>
 	);
 }

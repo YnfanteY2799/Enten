@@ -403,15 +403,12 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 				)}
 			</PageShell.Item>
 			<GetConfirmDialog
-				open={get.pending !== null}
-				title={get.pending?.hit.title ?? ""}
-				report={get.pending?.torrent.report ?? null}
+				title={get.pending?.hit.title}
+				pending={get.pending?.torrent ?? null}
 				busy={get.busy}
 				error={get.error}
-				onOpenChange={(open): void => {
-					if (!open) get.cancelPending();
-				}}
-				onConfirm={(): void => void get.confirm()}
+				onConfirm={get.confirm}
+				onCancel={get.cancelPending}
 			/>
 		</PageShell>
 	);
