@@ -1,4 +1,13 @@
-import { filtersFromParams, parseSort, parseSourceFilter, sameSavedFilters, summarizeReleases, writeFiltersToParams, type SearchSort } from "./utils/index.ts";
+import {
+	filtersFromParams,
+	libraryMatches,
+	parseSort,
+	parseSourceFilter,
+	sameSavedFilters,
+	summarizeReleases,
+	writeFiltersToParams,
+	type SearchSort,
+} from "./utils/index.ts";
 import { savedSearchesAdd, savedSearchesOptions, savedSearchesRemove, seriesByGenreOptions, seriesMatchOptions } from "@/api/Search/index.ts";
 import type { SavedSearch, SavedSearchFilters } from "@/api/Search/index.ts";
 import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
@@ -23,6 +32,8 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import NothingFound from "./parts/NothingFound.tsx";
 import SearchFailed from "./parts/SearchFailed.tsx";
 import useLibraryKeys from "./utils/useLibraryKeys.ts";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
+import InYourLibrary from "./parts/InYourLibrary.tsx";
 import SearchResults from "./parts/SearchResults.tsx";
 import PlanToWatch from "./parts/PlanToWatch.tsx";
 import SourceRulesNote from "./parts/SourceRulesNote.tsx";
@@ -38,6 +49,7 @@ import type { SearchFilters } from "@/api/Search/index.ts";
 import type { Mode } from "@/types/common.ts";
 
 const EMPTY_FILTERS: SearchFilters = {};
+const NO_RECENT: ReadonlyArray<string> = [];
 
 /** Filters that differ from the defaults, for *Reset (n)* (D-76). */
 function countActive(filters: SearchFilters, sort: SearchSort, sources: ReadonlyArray<string>): number {
@@ -83,7 +95,8 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 	});
 	const { kept } = arrival;
 	const search = useSearchRun(mode, kept);
-	const libraryKeys = useLibraryKeys(mode);
+	const { items: library, keys: libraryKeys } = useLibraryKeys(mode);
+	const { value: prefs } = useSettingsSlice("search");
 	const get = useSearchGet(mode);
 	const { data: sources = [], isLoading: sourcesLoading } = useQuery(sourcesListOptions(mode));
 	const { data: health = [] } = useQuery(sourcesHealthOptions(mode));
@@ -112,6 +125,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 	const shownSources = useMemo(() => sourceFilter.filter((id) => id in sourceNames), [sourceFilter, sourceNames]);
 	const parsedByKey = useParsedTitles(search.items, mode);
 	const releases = useMemo(() => summarizeReleases(search.items, parsedByKey, shownSources), [search.items, parsedByKey, shownSources]);
+	const mine = useMemo(() => libraryMatches(library, searchedQuery), [library, searchedQuery]);
 	const answers = useSourceAnswers({ sources, health, answers: search.answers, startedAt: search.startedAt, items: search.items });
 
 	// Queries
@@ -253,7 +267,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 					filters={filters}
 					sort={sort}
 					sourceFilter={sourceFilter}
-					recent={search.recent}
+					recent={prefs.recent ? search.recent : NO_RECENT}
 					answers={search.answers}
 					items={search.items}
 					activeFilters={activeFilters}
@@ -321,39 +335,41 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 										{/* Shielded: something mounting in the leaving state (Fresh answering mid-switch) must not hold the next one back. */}
 										<PresenceShield>
 											{searching ? (
-												<SearchResults
-													key={search.startedAt ?? 0}
-													runId={search.startedAt ?? 0}
-													resumed={kept !== null && search.startedAt === kept.startedAt}
-													query={searchedQuery}
-													mode={mode}
-													phase={phase}
-													items={search.items}
-													sort={sort}
-													sourceFilter={shownSources}
-													sourceNames={sourceNames}
-													libraryKeys={libraryKeys}
-													parsedByKey={parsedByKey}
-													// ponytail: library_list is M08 — torrent names stand in for "already on disk" until then.
-													libraryFirst
-													error={search.error}
-													getPhases={get.phases}
-													getErrors={get.errors}
-													getNotes={get.notes}
-													onGet={(hit, key): void => void get.start(hit, key)}
-													note={<SourceRulesNote sources={sources} />}
-													failed={<SearchFailed onRetry={(): void => runSearch(searchedQuery, filters)} />}
-													empty={
-														<NothingFound
-															mode={mode}
-															query={searchedQuery}
-															filtered={activeFilters > 0}
-															onLookInOther={lookInOtherMode}
-															onResetFilters={resetFilters}
-															onClear={clearQuery}
-														/>
-													}
-												/>
+												<>
+													{prefs.libraryFirst && <InYourLibrary items={mine} />}
+													<SearchResults
+														key={search.startedAt ?? 0}
+														runId={search.startedAt ?? 0}
+														resumed={kept !== null && search.startedAt === kept.startedAt}
+														query={searchedQuery}
+														mode={mode}
+														phase={phase}
+														items={search.items}
+														sort={sort}
+														sourceFilter={shownSources}
+														sourceNames={sourceNames}
+														libraryKeys={libraryKeys}
+														parsedByKey={parsedByKey}
+														libraryFirst={prefs.libraryFirst}
+														error={search.error}
+														getPhases={get.phases}
+														getErrors={get.errors}
+														getNotes={get.notes}
+														onGet={(hit, key): void => void get.start(hit, key)}
+														note={<SourceRulesNote sources={sources} />}
+														failed={<SearchFailed onRetry={(): void => runSearch(searchedQuery, filters)} />}
+														empty={
+															<NothingFound
+																mode={mode}
+																query={searchedQuery}
+																filtered={activeFilters > 0}
+																onLookInOther={lookInOtherMode}
+																onResetFilters={resetFilters}
+																onClear={clearQuery}
+															/>
+														}
+													/>
+												</>
 											) : (
 												// Level with the side card's title (its border and padding), so the two columns' titles read as one line.
 												<div className="flex flex-col gap-10 @min-[68rem]:pt-[21px]">
@@ -377,7 +393,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 								{/* Under the page, the two cards sit side by side once there is room for both. */}
 								<aside className="grid items-start gap-4 @max-[68rem]:pt-8 @min-[44rem]:@max-[68rem]:grid-cols-2 @min-[68rem]:sticky @min-[68rem]:top-6">
 									<SourceAnswers view={answers} />
-									<PlanToWatch mode={mode} onBrowse={canBrowse ? browseGenres : undefined} />
+									{prefs.showPlanList && <PlanToWatch mode={mode} compact={searching} onFind={pickRecent} onBrowse={canBrowse ? browseGenres : undefined} />}
 								</aside>
 							</div>
 						</div>

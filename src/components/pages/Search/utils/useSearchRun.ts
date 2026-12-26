@@ -1,6 +1,7 @@
 import { clearRecentSearches, DEMO_HITS, pushRecentSearch, readRecentSearches, removeRecentSearch, type SearchPhase } from "./index.ts";
 import { searchCancel, searchQuery, type SearchFilters, type SearchHit, type SearchResultsEvent, type SourceAnswer } from "@/api/Search/index.ts";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { currentSlice } from "@/stores/settingsStore.ts";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { forgetSearch, rememberSearch, type SearchSnapshot } from "./searchMemory.ts";
@@ -107,7 +108,8 @@ export default function useSearchRun(mode: Mode, kept: SearchSnapshot | null = n
 	}
 
 	async function run(query: string, filters: SearchFilters): Promise<void> {
-		setRecent(pushRecentSearch(mode, query));
+		// Switched off (`search.recent`), nothing new is kept; the ones from before stay until they are cleared.
+		if (currentSlice("search").recent) setRecent(pushRecentSearch(mode, query));
 		const turn = letGo();
 		forgetSearch(mode);
 

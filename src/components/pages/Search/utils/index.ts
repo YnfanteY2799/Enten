@@ -1,5 +1,6 @@
 import { AUDIO_FILTERS, SUBS_FILTERS, type SavedSearchFilters, type SearchFilters, type SearchHit } from "@/api/Search/index.ts";
 import type { NumRange, ParsedRelease } from "@/api/Parse/index.ts";
+import type { LibraryItem } from "@/api/Library/index.ts";
 
 export type SearchPhase = "idle" | "searching" | "partial" | "done" | "error";
 export type GetPhase = "idle" | "loading" | "confirm" | "queued" | "error";
@@ -271,37 +272,56 @@ export function sortHits(items: ReadonlyArray<SearchHit>, sort: SearchSort): Arr
 	return [...items].sort((a, b) => compareHits(a, b, sort));
 }
 
+/** A name as words alone: "Re:ZERO -Starting Life-" and "re zero starting life" are the same. */
 export function normalizeTitleKey(value: string): string {
 	return value
 		.toLowerCase()
-		.replace(/[[\](){}_.-]+/g, " ")
-		.replace(/\s+/g, " ")
+		.replace(/['’`]/g, "")
+		.replace(/[^\p{L}\p{N}]+/gu, " ")
 		.trim();
 }
 
-/** Strip episode/batch noise so torrent names can match search hits. */
-export function libraryTitleKey(raw: string, mode: "anime" | "manga"): string {
-	const parsed = demoParse(raw, mode);
-	const base = normalizeTitleKey(parsed.title || raw);
-	return base
+/** Under this, a name is a word that is in every other title. */
+const SHORTEST_KEY = 3;
+
+/** The words of a name without the episode it may end in. */
+function nameKey(value: string): string {
+	return normalizeTitleKey(value)
 		.replace(/\b(?:s\d+\s*)?e?\d{1,3}(?:\s*[-–]\s*\d{1,3})?\b/g, " ")
 		.replace(/\s+/g, " ")
 		.trim();
 }
 
+/** What a series of the library is called, as search rows are compared: one key for each of its names. */
+export function titleKeys({ title, titleRomaji, titleNative }: Pick<LibraryItem, "title" | "titleRomaji" | "titleNative">): Array<string> {
+	return [title, titleRomaji, titleNative ?? ""].map(nameKey).filter((key) => key.length >= SHORTEST_KEY);
+}
+
+/** One has the other in it, as whole words: *Air* is not in "Fairy Tail". */
+function sameName(a: string, b: string): boolean {
+	return ` ${a} `.includes(` ${b} `) || ` ${b} `.includes(` ${a} `);
+}
+
 export function hitInLibrary(hit: SearchHit, parsed: ParsedRelease | null | undefined, libraryKeys: ReadonlyArray<string>): boolean {
 	if (libraryKeys.length === 0) return false;
-	const candidates = [normalizeTitleKey(hit.title), parsed?.title ? normalizeTitleKey(parsed.title) : ""]
-		.filter(Boolean)
-		.map((key) =>
-			key
-				.replace(/\b(?:s\d+\s*)?e?\d{1,3}(?:\s*[-–]\s*\d{1,3})?\b/g, " ")
-				.replace(/\s+/g, " ")
-				.trim(),
-		)
-		.filter((key) => key.length >= 3);
-	if (candidates.length === 0) return false;
-	return libraryKeys.some((lib) => lib.length >= 3 && candidates.some((c) => c.includes(lib) || lib.includes(c)));
+	// The parsed name when there is one: the whole release name also has the group and the quality in it.
+	const key = nameKey(parsed?.title || hit.title);
+	return key.length >= SHORTEST_KEY && libraryKeys.some((name) => sameName(key, name));
+}
+
+/** The series of the library a search names, the closest name first. */
+export function libraryMatches(items: ReadonlyArray<LibraryItem>, query: string, most = 6): Array<LibraryItem> {
+	const asked = nameKey(query);
+	if (asked.length < SHORTEST_KEY) return [];
+	return items
+		.map((item) => {
+			const names = titleKeys(item).filter((name) => sameName(name, asked));
+			return { item, off: Math.min(...names.map((name) => Math.abs(name.length - asked.length))) };
+		})
+		.filter(({ off }) => Number.isFinite(off))
+		.sort((a, b) => a.off - b.off)
+		.slice(0, most)
+		.map(({ item }) => item);
 }
 
 type RecentMap = {

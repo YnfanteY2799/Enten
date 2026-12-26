@@ -178,8 +178,19 @@ export type HomePrefs = {
 	tonight: boolean;
 };
 
+/** The Search page. */
+export type SearchPrefs = {
+	/** F67: Plan to Watch / Read beside the results. */
+	showPlanList: boolean;
+	/** F168: past searches are kept and offered again. */
+	recent: boolean;
+	/** F168: what is in the library comes before the rest. */
+	libraryFirst: boolean;
+};
+
 export type SliceMap = {
 	home: HomePrefs;
+	search: SearchPrefs;
 	library: LibraryPrefs;
 	ui: UiPrefs;
 	theme: ThemeBlurPrefs;
@@ -208,6 +219,7 @@ export type SliceKey = keyof SliceMap;
 const SLICE_DEFAULTS: SliceMap = {
 	library: { view: "grid", design: "flow", cardStyle: { anime: "poster", manga: "spine" }, hoverCard: true, sort: "recent", unwatchedBadge: true },
 	home: { design: { anime: "original", manga: "original" }, continueFrames: true, tonight: true },
+	search: { showPlanList: true, recent: true, libraryFirst: true },
 	ui: { undoSeconds: 8 },
 	theme: { blurEffects: "auto", blurLevel: "high" },
 	intake: { clipboard: false, dropAnywhere: true },

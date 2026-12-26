@@ -207,6 +207,16 @@ export function shareCreate(fileId: number): Promise<ShareLink> {
 	return invoke<ShareLink>("share_create", { fileId });
 }
 
+/** F67: the order of Plan to Watch / Read. What is left out goes last. */
+export function planReorder(mode: Mode, seriesIds: ReadonlyArray<number>): Promise<null> {
+	return invoke<null>("plan_reorder", { mode, seriesIds });
+}
+
+/** The priority star of a planned series. */
+export function planStar(seriesId: number, starred: boolean): Promise<null> {
+	return invoke<null>("plan_star", { seriesId, starred });
+}
+
 export function favoriteSet(mode: Mode, seriesId: number, on: boolean): Promise<null> {
 	return invoke<null>("favorite_set", { mode, kind: "series", ref: seriesId, on });
 }

@@ -1,30 +1,27 @@
-import { torrentList } from "@/api/Torrents/index.ts";
+import { libraryListOptions, type LibraryItem } from "@/api/Library/index.ts";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useQuery } from "@tanstack/react-query";
-import { libraryTitleKey } from "./index.ts";
+import { titleKeys } from "./index.ts";
 import { useMemo } from "react";
 
 import type { Mode } from "@/types/common.ts";
 
+const NONE: ReadonlyArray<LibraryItem> = [];
+
 /**
- * Title keys of what this mode already has, to mark search rows as "In library".
+ * The library of a mode and the names it goes by, to mark the releases of what you have as "In library" and put them first.
  *
  * @example
  * ```ts
- * const libraryKeys = useLibraryKeys(mode);
+ * const { items, keys } = useLibraryKeys(mode);
  * ```
  */
-export default function useLibraryKeys(mode: Mode): Array<string> {
+export default function useLibraryKeys(mode: Mode): { items: ReadonlyArray<LibraryItem>; keys: Array<string> } {
 	// Hooks
-	const { data: torrents } = useQuery({
-		queryKey: ["torrents", "library-keys", mode],
-		queryFn: (): ReturnType<typeof torrentList> => torrentList(mode),
-		enabled: isTauriRuntime(),
-		staleTime: 60_000,
-	});
+	const { data: items = NONE } = useQuery({ ...libraryListOptions(mode), enabled: isTauriRuntime() });
 
-	return useMemo<Array<string>>(() => {
-		const keys = (torrents ?? []).map((torrent) => libraryTitleKey(torrent.name, mode)).filter(Boolean);
-		return [...new Set(keys)];
-	}, [torrents, mode]);
+	// Memoized Constants
+	const keys = useMemo(() => [...new Set(items.flatMap(titleKeys))], [items]);
+
+	return { items, keys };
 }

@@ -4,6 +4,7 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
 import type { ReactNode } from "react";
 
+import SearchGroup from "../parts/SearchGroup.tsx";
 import SettingSection from "../parts/SettingSection.tsx";
 import SettingRow from "@/components/ui/settings/SettingRow.tsx";
 import SettingGroupTitle from "@/components/ui/settings/SettingGroupTitle.tsx";
@@ -15,7 +16,7 @@ type SourcesSectionProps = {
 };
 
 /**
- * Links to Sources (and later Sync), then the six `sources.*` keys under *Also on the Sources page*: the same rows as that page's gear sheet.
+ * Links to Sources (and later Sync), what the Search page shows, then the six `sources.*` keys under *Also on the Sources page*: the same rows as that page's gear sheet.
  *
  * @example
  * ```tsx
@@ -40,6 +41,7 @@ export default function SourcesSection({ title, mark }: SourcesSectionProps): Re
 					{t("settings.sources.soon")}
 				</Button>
 			</SettingRow>
+			<SearchGroup />
 			<SettingGroupTitle>{t("settings.sources.alsoOnPage")}</SettingGroupTitle>
 			<SourceSettingRows show={["searchMode", "timeout", "checkEvery", "lang", "rate", "autoUpdate"]} />
 		</SettingSection>
