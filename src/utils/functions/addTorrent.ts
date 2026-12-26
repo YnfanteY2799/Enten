@@ -6,9 +6,9 @@ import type { Mode } from "@/types/common.ts";
 
 /**
  * Where a download comes from. `url` is a plain file on a host; the rest are torrents, `torrentUrl` being a source's `.torrent` link.
- * `sourceId` is the source whose search result it is, for that source's tally.
+ * `sourceId` is the source whose search result it is, for that source's tally. `seriesId` is the series it was got for.
  */
-export type TorrentSource = { magnet?: string; torrentPath?: string; torrentUrl?: string; url?: string; sourceId?: string };
+export type TorrentSource = { magnet?: string; torrentPath?: string; torrentUrl?: string; url?: string; sourceId?: string; seriesId?: number };
 
 /** An inspected torrent that Safety wants the user to confirm (or that it blocked). */
 export type PendingTorrent = TorrentSource & { name: string; report: SafetyReport };
@@ -24,9 +24,9 @@ function selectedFileIndexes(report: SafetyReport): Array<number> {
 }
 
 /** Add a torrent, or a file, whose report the user has accepted. */
-export async function addInspectedTorrent({ magnet, torrentPath, torrentUrl, url, sourceId, report }: PendingTorrent): Promise<void> {
-	if (url === undefined) await torrentAdd({ magnet, torrentPath, torrentUrl, sourceId, fileIndexes: selectedFileIndexes(report) });
-	else await directAdd(url, report.mode);
+export async function addInspectedTorrent({ magnet, torrentPath, torrentUrl, url, sourceId, seriesId, report }: PendingTorrent): Promise<void> {
+	if (url === undefined) await torrentAdd({ magnet, torrentPath, torrentUrl, sourceId, seriesId, fileIndexes: selectedFileIndexes(report) });
+	else await directAdd(url, report.mode, seriesId);
 }
 
 /** A link is one file. When Safety leaves that one out there is nothing left to add, so the whole link is blocked. */

@@ -1,4 +1,14 @@
-import { favoriteSet, libraryListOptions, libraryRemove, librarySet, type LibraryChange, type LibraryItem, type ListStatus } from "@/api/Library/index.ts";
+import {
+	LIBRARY_KEY,
+	favoriteSet,
+	libraryRemove,
+	librarySet,
+	libraryListOptions,
+	seriesDetailOptions,
+	type LibraryChange,
+	type LibraryItem,
+	type ListStatus,
+} from "@/api/Library/index.ts";
 import { dismissToast, showToast, undoToast } from "@/stores/undoStore.ts";
 import { ipcCode, ipcMessage } from "@/utils/functions/helpers.ts";
 import { removeLater } from "@/utils/functions/removeLater.ts";
@@ -13,7 +23,8 @@ export type LibraryEdits = {
 	setStatus: (item: LibraryItem, status: ListStatus) => void;
 	/** 0–10, or `null` for no score. */
 	setScore: (item: LibraryItem, score: number | null) => void;
-	setFavorite: (item: LibraryItem, on: boolean) => void;
+	/** Also for a series that is not in the library. */
+	setFavorite: (item: Pick<LibraryItem, "seriesId" | "title">, on: boolean) => void;
 	/** Out of the library once the undo toast ends. Its files stay, unless the toast's *Delete files too* is used. */
 	remove: (item: LibraryItem) => void;
 };
@@ -53,10 +64,13 @@ export default function useLibraryEdits(mode: Mode): UseLibraryEdits {
 
 		function show(seriesId: number, next: Partial<LibraryItem>): void {
 			client.setQueryData(queryKey, (prev) => prev?.map((item) => (item.seriesId === seriesId ? { ...item, ...next } : item)));
+			client.setQueryData(seriesDetailOptions(mode, seriesId).queryKey, (prev) =>
+				prev?.inLibrary ? { ...prev, inLibrary: { ...prev.inLibrary, ...next } } : prev,
+			);
 		}
 
 		function failed(name: string, cause: unknown): void {
-			void client.invalidateQueries({ queryKey });
+			void client.invalidateQueries({ queryKey: [LIBRARY_KEY, mode] });
 			showToast({ key: "library-edit", tone: "error", text: t("library.edit.failed", { name, error: ipcMessage(cause, t("undo.failed")) }) });
 		}
 
@@ -71,6 +85,7 @@ export default function useLibraryEdits(mode: Mode): UseLibraryEdits {
 
 		function forgetSeries(seriesId: number): void {
 			client.setQueryData(queryKey, (prev) => prev?.filter((item) => item.seriesId !== seriesId));
+			client.setQueryData(seriesDetailOptions(mode, seriesId).queryKey, (prev) => prev && { ...prev, inLibrary: null });
 		}
 
 		const actions: LibraryEdits = {
@@ -86,6 +101,7 @@ export default function useLibraryEdits(mode: Mode): UseLibraryEdits {
 			setScore: (item, score) => void change(item, { score }),
 			setFavorite: async (item, on) => {
 				show(item.seriesId, { favorite: on ? Number.MAX_SAFE_INTEGER : null });
+				client.setQueryData(seriesDetailOptions(mode, item.seriesId).queryKey, (prev) => prev && { ...prev, favorite: on });
 				try {
 					await favoriteSet(mode, item.seriesId, on);
 				} catch (cause) {

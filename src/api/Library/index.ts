@@ -1,7 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 
-import type { SeriesCandidate } from "@/api/Search/index.ts";
+import type { SeriesCandidate, SeriesCard } from "@/api/Search/index.ts";
 import type { ParsedRelease } from "@/api/Parse/index.ts";
 import type { Mode } from "@/types/common.ts";
 
@@ -72,6 +72,71 @@ export type LibraryFile = {
 /** A file whose series Enten is not sure of. A chapter made of images is one, named after its folder. */
 export type UnsortedFile = { file: LibraryFile; parsed: ParsedRelease; candidates: Array<SeriesCandidate> };
 
+export type Progress = {
+	unitId: number;
+	positionS: number | null;
+	page: number | null;
+	pages: number | null;
+	/** 0 to 1. */
+	fraction: number;
+	completed: boolean;
+	completedAt: number | null;
+	updatedAt: number;
+};
+
+export type UnitState = "watched" | "in_progress" | "on_disk" | "downloading" | "upcoming" | "missing";
+
+/** An episode, a chapter or a volume, whether it is here or not. */
+export type Unit = {
+	id: number;
+	kind: UnitKind;
+	number: number;
+	/** The volume a chapter is in, when a file said so. */
+	volume: number | null;
+	title: string | null;
+	airedAt: number | null;
+	durationS: number | null;
+	state: UnitState;
+	progress: Progress | null;
+	file: LibraryFile | null;
+	download: { kind: "torrent" | "direct"; id: number; fraction: number } | null;
+};
+
+/** `relation`: AniList's word, such as `SEQUEL`. */
+export type SeriesRelation = { relation: string; series: SeriesCard };
+
+export type SeriesDetail = {
+	mode: Mode;
+	series: SeriesCard;
+	inLibrary: LibraryItem | null;
+	/** A series can be one without being in the library. */
+	favorite: boolean;
+	synopsis: string | null;
+	author: string | null;
+	synonyms: Array<string>;
+	/** 0–100. */
+	averageScore: number | null;
+	/** `asking`: newer facts are on their way and arrive with `enten:library-changed`. `failed`: AniList did not answer. */
+	anilist: "fresh" | "asking" | "failed";
+	folder: string | null;
+	bytes: number;
+	player: string | null;
+	/** What its progress is counted in: chapters, or volumes when only those are kept. */
+	counted: UnitKind;
+	units: Array<Unit>;
+	/** Files that are no episode or chapter: openings, artbooks. */
+	extras: Array<LibraryFile>;
+	/** Same mode. */
+	related: Array<SeriesRelation>;
+	/** The other mode: opening one switches mode. */
+	adaptations: Array<SeriesRelation>;
+	/** Only after two weeks away. */
+	previously: { unit: { kind: UnitKind; number: number }; at: number; recent: Array<{ number: number; title: string | null }> } | null;
+};
+
+/** `original`: the magnet it came from. `new`: a torrent made from the file. */
+export type ShareLink = { magnet: string; torrentId: number; kind: "original" | "new" };
+
 /** `offline`: folders that could not be reached. Nothing in them was marked missing. */
 export type ScanSummary = { added: number; missing: number; unsorted: number; offline: Array<Mode> };
 
@@ -112,6 +177,34 @@ export function librarySet(seriesId: number, change: LibraryChange): Promise<Lib
 /** Progress and history stay. With `deleteFiles` its files go to the recycle bin and are not shared any more. */
 export function libraryRemove(seriesId: number, deleteFiles: boolean): Promise<null> {
 	return invoke<null>("library_remove", { seriesId, deleteFiles });
+}
+
+/** The local series for an AniList one, made when there is none. It does not join the library. */
+export function seriesOpen(mode: Mode, anilistId: number): Promise<{ id: number }> {
+	return invoke<{ id: number }>("series_open", { mode, anilistId });
+}
+
+export function seriesDetailOptions(mode: Mode, id: number) {
+	return queryOptions({
+		queryKey: [LIBRARY_KEY, mode, "series", id] as const,
+		queryFn: () => invoke<SeriesDetail>("series_get", { id }),
+		retry: false,
+	});
+}
+
+/** `completed: false` with `fraction: 0` marks it unwatched. */
+export function progressSet(unitId: number, step: { fraction: number; completed?: boolean; positionS?: number; page?: number }): Promise<Progress> {
+	return invoke<Progress>("progress_set", { unitId, ...step });
+}
+
+/** F163: this one and every earlier one of its kind. */
+export function unitsMarkUpto(unitId: number): Promise<{ changed: number }> {
+	return invoke<{ changed: number }>("units_mark_upto", { unitId });
+}
+
+/** D-78. The file is shared from the library until its row in Downloads is stopped. */
+export function shareCreate(fileId: number): Promise<ShareLink> {
+	return invoke<ShareLink>("share_create", { fileId });
 }
 
 export function favoriteSet(mode: Mode, seriesId: number, on: boolean): Promise<null> {

@@ -28,6 +28,7 @@ import type { LoaderFunctionArgs, RouteObject } from "react-router";
 /* Imports Pages */
 
 const StadisticsPage = lazy(() => import("./Stadistics/index.tsx"));
+const SeriesPage = lazy(() => import("./Series/index.tsx"));
 const DownloadsPage = lazy(() => import("./Downloads/index.tsx"));
 const FollowingPage = lazy(() => import("./Following/index.tsx"));
 const SettingsPage = lazy(() => import("./Settings/index.tsx"));
@@ -126,6 +127,7 @@ export const TOTAL_APP_ROUTES: Array<RouteObject> = [
 			{ path: "/Search", element: <SearchPage /> },
 			{ path: "/Sources", element: <SourcesPage /> },
 			{ path: "/Library", element: <LibraryPage /> },
+			{ path: "/Series/:id", element: <SeriesPage /> },
 			{ path: "/History", element: <HistoryPage /> },
 			{ path: "/Stats", element: <StadisticsPage /> },
 			{ path: "/Settings", element: <SettingsPage /> },

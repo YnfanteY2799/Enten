@@ -32,7 +32,7 @@ export type SearchGet = {
 };
 
 /** Errors where the other link may still add it: the `.torrent` fetch failed, or no peer sent the file list. */
-const FALLBACK_CODES: ReadonlySet<string> = new Set(["torrent_url", "torrent_metadata"]);
+export const FALLBACK_CODES: ReadonlySet<string> = new Set(["torrent_url", "torrent_metadata"]);
 
 /** The links to try, `downloads.getFrom` first. */
 export function getLinks(hit: Pick<SearchHit, "magnet" | "torrentUrl">, getFrom: GetFrom): Array<TorrentSource> {
@@ -60,10 +60,11 @@ function addOrder(links: ReadonlyArray<TorrentSource>, from: TorrentSource): Arr
  * @example
  * ```ts
  * const get = useSearchGet(mode);
+ * const get = useSearchGet(mode, seriesId); // on the Series page: its files are filed under that series
  * void get.start(hit, key);
  * ```
  */
-export default function useSearchGet(mode: Mode): SearchGet {
+export default function useSearchGet(mode: Mode, seriesId?: number): SearchGet {
 	// State
 	const [busy, setBusy] = useState<boolean>(false);
 	const [error, setError] = useState<string | null>(null);
@@ -142,7 +143,7 @@ export default function useSearchGet(mode: Mode): SearchGet {
 		const sources = addOrder(links, read.from);
 		for (const [index, source] of sources.entries()) {
 			try {
-				const torrent = await startReadTorrentAdd({ ...source, sourceId: hit.sourceId }, read.metadata, mode);
+				const torrent = await startReadTorrentAdd({ ...source, sourceId: hit.sourceId, seriesId }, read.metadata, mode);
 				if (torrent) setPending({ hit, key, torrent });
 				setRowPhase(key, torrent ? "confirm" : "queued");
 				return;

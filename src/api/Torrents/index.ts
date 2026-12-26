@@ -146,13 +146,17 @@ export function torrentInspect(args: { magnet?: string; torrentPath?: string; to
 	});
 }
 
-/** `sourceId`: the source whose search result this is, counted in its *Your downloads* once (the add does not depend on it). */
+/**
+ * `sourceId`: the source whose search result this is, counted in its *Your downloads* once (the add does not depend on it).
+ * `seriesId`: the series it was got for, so its files are filed there whatever their names say.
+ */
 export function torrentAdd(args: {
 	magnet?: string;
 	torrentPath?: string;
 	torrentUrl?: string;
 	fileIndexes?: Array<number>;
 	sourceId?: string;
+	seriesId?: number;
 }): Promise<Torrent> {
 	return invoke<Torrent>("torrent_add", {
 		magnet: args.magnet ?? null,
@@ -160,6 +164,7 @@ export function torrentAdd(args: {
 		torrentUrl: args.torrentUrl ?? null,
 		fileIndexes: args.fileIndexes ?? null,
 		sourceId: args.sourceId ?? null,
+		seriesId: args.seriesId ?? null,
 	});
 }
 

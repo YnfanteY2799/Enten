@@ -53,8 +53,9 @@ export function directInspect(url: string, mode: Mode): Promise<TorrentMetadata>
 	return invoke<TorrentMetadata>("direct_inspect", { mode, url });
 }
 
-export function directAdd(url: string, mode: Mode): Promise<DirectTransfer> {
-	return invoke<DirectTransfer>("direct_add", { mode, url });
+/** `seriesId`: the series it was got for, so its file is filed there whatever its name says. */
+export function directAdd(url: string, mode: Mode, seriesId?: number): Promise<DirectTransfer> {
+	return invoke<DirectTransfer>("direct_add", { mode, url, seriesId: seriesId ?? null });
 }
 
 export function directPause(id: number): Promise<DirectTransfer> {

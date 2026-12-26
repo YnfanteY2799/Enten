@@ -37,6 +37,27 @@ function pick(keyed: ReadonlyArray<Keyed>, cache: ReadonlyMap<string, ParsedRele
 }
 
 /**
+ * What each hit's name says, in the order of `items`, from the same cache as the rows. For a list that is put together before it shows.
+ *
+ * @example
+ * ```ts
+ * const parsed = await parseHits(hits, "anime");
+ * ```
+ */
+export async function parseHits(items: ReadonlyArray<SearchHit>, mode: Mode): Promise<Array<ParsedRelease>> {
+	const cache = cacheFor(mode);
+	return Promise.all(
+		keyedHits(items).map(async ({ hit, key }) => {
+			const known = cache.get(key);
+			if (known) return known;
+			const parsed = isTauriRuntime() ? await parseTitle(hit.title, mode).catch(() => demoParse(hit.title, mode)) : demoParse(hit.title, mode);
+			cache.set(key, parsed);
+			return parsed;
+		}),
+	);
+}
+
+/**
  * Parsed release info for each search hit, by `hitKey`. A row is parsed once: later updates of the same search only parse the new rows.
  *
  * Why the cache: results stream in, and every update used to parse every row again. Until the new set came back, rows had no `isBatch` and sat

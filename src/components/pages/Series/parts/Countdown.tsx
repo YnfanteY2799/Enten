@@ -1,0 +1,72 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
+import { whenText } from "../utils/words.ts";
+import { cn } from "@/utils/functions/helpers.ts";
+import { CARD, EYEBROW } from "./card.ts";
+
+import type { Mode } from "@/types/common.ts";
+
+type CountdownProps = { mode: Mode; at: number; unit: number; className?: string };
+
+/** How long is left, as days, hours, minutes and seconds. */
+function split(ms: number): Array<{ unit: "d" | "h" | "m" | "s"; value: number }> {
+	const seconds = Math.max(0, Math.floor(ms / 1000));
+	return [
+		{ unit: "d", value: Math.floor(seconds / 86_400) },
+		{ unit: "h", value: Math.floor(seconds / 3600) % 24 },
+		{ unit: "m", value: Math.floor(seconds / 60) % 60 },
+		{ unit: "s", value: seconds % 60 },
+	];
+}
+
+/**
+ * When the next episode or chapter comes out, counting down.
+ *
+ * Trap: a screen reader gets the date only. The digits change every second.
+ *
+ * @example
+ * ```tsx
+ * <Countdown mode="anime" at={nextAiring.at} unit={nextAiring.unit} />
+ * ```
+ */
+export default function Countdown({ mode, at, unit, className }: CountdownProps): ReactNode {
+	// State
+	const [now, setNow] = useState<number>(() => Date.now());
+
+	// Hooks
+	const words = useIntl();
+
+	// Constants
+	const { t } = words;
+
+	// Effects
+	useEffect(() => {
+		const id = window.setInterval(() => setNow(Date.now()), 1000);
+		return (): void => window.clearInterval(id);
+	}, []);
+
+	return (
+		<section aria-label={t("series.next.label", { mode })} className={cn(CARD, "p-4", className)}>
+			<h2 className={EYEBROW}>{t("series.next.label", { mode })}</h2>
+			<p className="mt-1 text-[14px] text-muted-foreground">
+				<span className="font-heading text-[16px] font-semibold text-foreground">
+					{t(`library.unit.${mode === "anime" ? "episode" : "chapter"}`, { n: unit })}
+				</span>
+				{" · "}
+				{whenText(at, words)}
+			</p>
+			{at > now ? (
+				<p aria-hidden className="mt-2.5 flex items-baseline gap-2.5 font-heading tabular-nums">
+					{split(at - now).map((part) => (
+						<span key={part.unit} className="flex items-baseline gap-1">
+							<span className="text-[32px] leading-none font-semibold">{part.unit === "d" ? part.value : String(part.value).padStart(2, "0")}</span>
+							<span className="font-sans text-[11.5px] font-medium text-muted-foreground uppercase">{t(`series.next.${part.unit}`)}</span>
+						</span>
+					))}
+				</p>
+			) : (
+				<p className="mt-2.5 text-[14px]">{t("series.next.now")}</p>
+			)}
+		</section>
+	);
+}

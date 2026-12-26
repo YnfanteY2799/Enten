@@ -1,0 +1,198 @@
+import { seriesDetailOptions, type LibraryFile, type SeriesDetail } from "@/api/Library/index.ts";
+import { ipcCode, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
+import GetConfirmDialog from "@/components/ui/safety/GetConfirmDialog.tsx";
+import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
+import BinDialog from "@/components/pages/Library/parts/BinDialog.tsx";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { FOCUS_RING } from "@/utils/consts/classes.ts";
+import KaomojiEmpty from "@/components/ui/KaomojiEmpty.tsx";
+import { Link, useNavigate, useParams } from "react-router";
+import useSeriesPage from "./utils/useSeriesPage.ts";
+import useComparison from "./utils/useComparison.ts";
+import { useLayout } from "@/utils/hooks/useLayout.ts";
+import PageShell from "@/components/ui/Shell/Page.tsx";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { ArrowLeftIcon } from "@phosphor-icons/react";
+import { cn } from "@/utils/functions/helpers.ts";
+import { useScroll } from "motion/react";
+
+import WrongSeriesDialog from "./parts/WrongSeriesDialog.tsx";
+import GetMissingDialog from "./parts/GetMissingDialog.tsx";
+import CompareReleases from "./parts/CompareReleases.tsx";
+import PreviouslyCard from "./parts/PreviouslyCard.tsx";
+import ReleaseOptions from "./parts/ReleaseOptions.tsx";
+import PrimaryAction from "./parts/PrimaryAction.tsx";
+import RelatedSeries from "./parts/RelatedSeries.tsx";
+import SeriesLoading from "./parts/SeriesLoading.tsx";
+import ShareDialog from "./parts/ShareDialog.tsx";
+import FactsStrip from "./parts/FactsStrip.tsx";
+import StatusMenu from "./parts/StatusMenu.tsx";
+import AnimeHero from "./parts/AnimeHero.tsx";
+import MangaHero from "./parts/MangaHero.tsx";
+import Countdown from "./parts/Countdown.tsx";
+import StickyBar from "./parts/StickyBar.tsx";
+import DiskCard from "./parts/DiskCard.tsx";
+import HeroMenu from "./parts/HeroMenu.tsx";
+import InfoList from "./parts/InfoList.tsx";
+import MarkUpto from "./parts/MarkUpto.tsx";
+import Synopsis from "./parts/Synopsis.tsx";
+import UnitTabs from "./parts/UnitTabs.tsx";
+import HeroArt from "./parts/HeroArt.tsx";
+
+const PILL_LINK = cn(
+	FOCUS_RING,
+	"inline-flex h-9 items-center gap-2 rounded-full border border-border/70 bg-card/80 px-4 text-[14px] font-semibold transition-colors hover:bg-foreground/8",
+);
+
+/** The page once the series is known. */
+function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
+	// Refs
+	const mainRef = useRef<HTMLElement | null>(document.getElementById("enten-main"));
+
+	// State
+	const [sharing, setSharing] = useState<LibraryFile | null>(null);
+	const [getting, setGetting] = useState<boolean>(false);
+	const [moving, setMoving] = useState<boolean>(false);
+
+	// Hooks
+	const page = useSeriesPage(detail);
+	const { scrollY } = useScroll({ container: mainRef });
+	const comparison = useComparison(page.releases, String(page.selected?.id ?? "all"));
+
+	// Constants
+	const { series, mode, previously, related, adaptations, extras, units } = detail;
+	const { nextAiring } = series;
+	const { get } = page;
+	const files = [...new Map([...units.flatMap((unit) => (unit.file ? [unit.file] : [])), ...extras].map((file) => [file.id, file])).values()];
+	const Hero = mode === "anime" ? AnimeHero : MangaHero;
+
+	return (
+		<>
+			<HeroArt series={series} scrollY={scrollY} soft={mode === "manga"} />
+			<StickyBar series={series} scrollY={scrollY}>
+				<PrimaryAction compact page={page} />
+			</StickyBar>
+			<PageShell.Item className="relative">
+				<Hero
+					page={page}
+					actions={
+						<>
+							<PrimaryAction page={page} />
+							<StatusMenu page={page} />
+							<HeroMenu page={page} onWrongSeries={(): void => setMoving(true)} />
+						</>
+					}
+				/>
+			</PageShell.Item>
+			<div className="relative mt-12 grid grid-cols-[minmax(0,1fr)_340px] items-start gap-10 max-xl:grid-cols-1 max-lg:mt-8 max-lg:gap-8">
+				<PageShell.Item className="flex min-w-0 flex-col gap-6">
+					{previously && <PreviouslyCard detail={detail} previously={previously} />}
+					<MarkUpto page={page} />
+					{page.releasesState !== "off" && <CompareReleases page={page} comparison={comparison} />}
+					<FactsStrip page={page} />
+					<Synopsis detail={detail} />
+					<UnitTabs page={page} onShare={setSharing} />
+				</PageShell.Item>
+				<PageShell.Item className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-19 xl:max-h-[calc(100dvh-6rem)] xl:overflow-y-auto xl:overscroll-contain xl:rounded-[26px]">
+					{mode === "manga" && nextAiring && <Countdown mode={mode} at={nextAiring.at} unit={nextAiring.unit} />}
+					<ReleaseOptions page={page} comparison={comparison} onShare={setSharing} />
+					<DiskCard page={page} onGetMissing={(): void => setGetting(true)} />
+					<InfoList page={page} />
+				</PageShell.Item>
+			</div>
+			<PageShell.Item className="relative mt-14 flex flex-col gap-12 empty:hidden">
+				<RelatedSeries mode={mode} items={related} />
+				<RelatedSeries other mode={mode === "anime" ? "manga" : "anime"} items={adaptations} />
+			</PageShell.Item>
+			<GetConfirmDialog
+				busy={get.busy}
+				error={get.error}
+				pending={get.pending?.torrent ?? null}
+				onCancel={get.cancelPending}
+				onConfirm={(): void => void get.confirm()}
+			/>
+			<GetMissingDialog page={page} open={getting} onClose={(): void => setGetting(false)} />
+			<WrongSeriesDialog detail={detail} files={files} open={moving} onClose={(): void => setMoving(false)} />
+			<ShareDialog file={sharing} onClose={(): void => setSharing(null)} />
+			<BinDialog item={page.binning} onClose={page.closeBin} onBin={(item): void => void page.bin(item)} />
+		</>
+	);
+}
+
+/**
+ * One series (`/Series/:id`, SPEC-technical §3.4): its key art, where you are, every episode, chapter and volume with where it stands, and
+ * the releases of the one you pick. Anime and manga have their own top and their own list.
+ *
+ * Trap: a series belongs to one mode. Opening one of the other mode (an adaptation, an old link) switches the app over; switching mode
+ * while a series is open leaves it for that mode's library.
+ *
+ * @example
+ * ```tsx
+ * <Route path="/Series/:id" element={<SeriesPage />} />
+ * ```
+ */
+export default function SeriesPage(): ReactNode {
+	// Refs
+	const alignedRef = useRef<boolean>(false);
+
+	// Hooks
+	const t = useT();
+	const navigate = useNavigate();
+	const { id: rawId } = useParams();
+	const { mode, setMode } = useLayout();
+	const id = Number(rawId);
+	const known = Number.isInteger(id) && id > 0;
+	const { data, error, isPending } = useQuery({ ...seriesDetailOptions(mode, id), enabled: known && isTauriRuntime(), placeholderData: keepPreviousData });
+	useAmbientFocus(known ? String(id) : null, "hero");
+
+	// Constants
+	const own = data?.mode;
+
+	// Effects
+	useEffect(() => {
+		if (!own) return;
+		if (own === mode) alignedRef.current = true;
+		else if (alignedRef.current) void navigate("/Library", { replace: true });
+		else setMode(own);
+	}, [own, mode, setMode, navigate]);
+
+	// Functions
+	function goBack(): void {
+		// The first entry of the window has nothing behind it.
+		if (window.history.state?.idx > 0) void navigate(-1);
+		else void navigate("/Library");
+	}
+
+	function renderBody(): ReactNode {
+		if (data) return <SeriesView detail={data} />;
+		if (known && isPending) return <SeriesLoading />;
+		const gone = !known || ipcCode(error) === "not_found";
+		return (
+			<KaomojiEmpty
+				kind="series-gone"
+				className="pt-28"
+				faces={["(・・ )?", "ʅ(°‿°)ʃ", "(⊙_⊙)"]}
+				line={t(gone ? "series.gone" : "series.error")}
+				hint={gone ? t("series.gone.hint") : ipcMessage(error, t("undo.failed"))}
+				action={
+					<Link to="/Library" className={PILL_LINK}>
+						{t("series.gone.library")}
+					</Link>
+				}
+			/>
+		);
+	}
+
+	return (
+		<PageShell className="relative min-h-dvh">
+			<div className="absolute top-6 z-20 max-md:top-3">
+				<button type="button" onClick={goBack} className={PILL_LINK}>
+					<ArrowLeftIcon aria-hidden weight="bold" className="size-4" />
+					{t("series.back")}
+				</button>
+			</div>
+			{renderBody()}
+		</PageShell>
+	);
+}
