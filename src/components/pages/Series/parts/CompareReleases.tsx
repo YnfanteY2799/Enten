@@ -40,7 +40,7 @@ export default function CompareReleases({ page, comparison }: CompareReleasesPro
 		{ name: "group", value: ({ parsed }) => parsed.group ?? nothing },
 		{
 			name: "holds",
-			value: (release) => (isPack(release) ? (formatUnitTag(release.parsed, mode) ?? t("series.releases.pack")) : t("series.compare.one", { mode })),
+			value: (release) => (isPack(release) ? (formatUnitTag(release.parsed, mode, t) ?? t("series.releases.pack")) : t("series.compare.one", { mode })),
 		},
 		{
 			name: "quality",

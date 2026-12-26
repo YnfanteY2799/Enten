@@ -86,7 +86,7 @@ function useFacts(parsed: ParsedRelease | null, mode: Mode): Array<Fact> {
 	};
 	add("group", parsed.group);
 	const unitKey = mode === "anime" ? "episodes" : parsed.chapters || parsed.isBatch ? "chapters" : "volumes";
-	add(unitKey, parsed.isBatch ? t("search.row.spec.batch") : formatUnitTag(parsed, mode));
+	add(unitKey, parsed.isBatch ? t("search.row.spec.batch") : formatUnitTag(parsed, mode, t));
 	add("resolution", parsed.resolution && (parsed.resolution.endsWith("p") ? parsed.resolution : `${parsed.resolution}p`));
 	add("video", parsed.videoCodec);
 	add("source", parsed.source);

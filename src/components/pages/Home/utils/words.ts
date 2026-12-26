@@ -1,4 +1,5 @@
 import { seriesPath } from "@/components/pages/Series/utils/paths.ts";
+import { genreName } from "@/utils/i18n/genre.ts";
 import { sectionKey } from "./catalog.ts";
 
 import type { HomeBlock, HomeBlockItem, HomeNote } from "@/api/Home/index.ts";
@@ -16,7 +17,8 @@ const ABOUT: ReadonlySet<HomeBlock["type"]> = new Set(["by_genre", "because_you"
 export function sectionTitle({ type, config, mode }: Pick<HomeBlock, "type" | "config" | "mode">, about: string | undefined, t: IntlState["t"]): string {
 	const own = config.title?.trim();
 	if (own) return own;
-	return about && ABOUT.has(type) ? t(`home.about.${type}`, { about }) : t(sectionKey("block", type, mode));
+	if (!about || !ABOUT.has(type)) return t(sectionKey("block", type, mode));
+	return t(`home.about.${type}`, { about: type === "by_genre" ? genreName(about, t) : about });
 }
 
 /** `E8` or `C8.5`, as Search writes units. */
@@ -97,7 +99,10 @@ export function noteText(note: HomeNote | undefined, mode: Mode, { t, intl }: Pi
 		case "missing":
 			return t("home.note.missing", { mode, count: note.count });
 		case "shares":
-			return note.genres.slice(0, 3).join(" · ");
+			return note.genres
+				.slice(0, 3)
+				.map((genre) => genreName(genre, t))
+				.join(" · ");
 	}
 }
 

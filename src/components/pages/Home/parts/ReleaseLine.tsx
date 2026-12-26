@@ -41,7 +41,7 @@ export default function ReleaseLine({ mode, item, get, onVersion }: ReleaseLineP
 
 	// Constants
 	const { release, parsed, torrentId, safetyBadge: badge, versions = [] } = item;
-	const unit = formatUnitTag(parsed, mode);
+	const unit = formatUnitTag(parsed, mode, t);
 	const [quality] = qualityTags(parsed);
 	const size = release ? release.sizeBytes : item.sizeBytes;
 	const age = release ? formatAge(release.publishedUnix, Math.floor(Date.now() / 1000)) : noteText(item.note, mode, words);

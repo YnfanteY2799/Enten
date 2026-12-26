@@ -77,7 +77,7 @@ export default function ReleaseRow({ mode, release, get, best = false, most, com
 	const age = formatAge(publishedUnix, Date.now() / 1000);
 	const note = get.errors[key] ?? get.notes[key];
 	const digital = mode === "manga" ? (/digital/i.test(title) ? "digital" : "scan") : null;
-	const range = formatUnitTag(parsed, mode);
+	const range = formatUnitTag(parsed, mode, t);
 
 	return (
 		<li data-release={key} className="flex flex-col gap-1.5 rounded-[18px] px-3 py-2.5 transition-colors hover:bg-foreground/4">
@@ -93,7 +93,7 @@ export default function ReleaseRow({ mode, release, get, best = false, most, com
 						)}
 					</p>
 					<div className="mt-1 flex flex-wrap gap-1">
-						{isPack(release) && <span className={cn(TAG, "bg-primary/12 text-primary")}>{range && range !== "Batch" ? range : t("series.releases.pack")}</span>}
+						{isPack(release) && <span className={cn(TAG, "bg-primary/12 text-primary")}>{range ?? t("series.releases.pack")}</span>}
 						{digital && <span className={TAG}>{t(`series.quality.${digital}`)}</span>}
 						{qualityTags(parsed).map((tag) => (
 							<span key={tag} className={TAG}>

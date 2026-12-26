@@ -3,6 +3,7 @@ import { factsText } from "@/components/pages/Library/utils/words.ts";
 import { shelfPath } from "@/components/pages/Library/utils/shelf.ts";
 import Cover from "@/components/pages/Home/parts/Cover.tsx";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
+import { genreName } from "@/utils/i18n/genre.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { Link } from "react-router";
@@ -76,7 +77,7 @@ export default function PlanRow({ item, lead, active, first, last, actions }: Pl
 	// Constants
 	const { title, mode, totalUnits, genres, cover, coverColor, seriesId, titleNative } = item;
 	const starred = item.plan?.starred ?? false;
-	const facts = [factsText(item, t), totalUnits === null ? null : t("library.next.length", { mode, count: totalUnits }), genres[0]];
+	const facts = [factsText(item, t), totalUnits === null ? null : t("library.next.length", { mode, count: totalUnits }), genres[0] && genreName(genres[0], t)];
 	const { move } = actions;
 
 	return (

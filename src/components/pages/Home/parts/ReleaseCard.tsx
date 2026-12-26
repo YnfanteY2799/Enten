@@ -63,7 +63,7 @@ export default function ReleaseCard({ mode, item, look, bare = false, dress, get
 	const row = look === "row";
 	const lead = look === "lead";
 	const poster = look === "poster";
-	const unit = formatUnitTag(parsed, mode);
+	const unit = formatUnitTag(parsed, mode, t);
 	const upright = poster || look === "minimal";
 
 	const paper = !row && !upright;

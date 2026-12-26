@@ -1,6 +1,7 @@
 import { AUDIO_FILTERS, SUBS_FILTERS, type SavedSearchFilters, type SearchFilters, type SearchHit } from "@/api/Search/index.ts";
 import type { NumRange, ParsedRelease } from "@/api/Parse/index.ts";
 import type { LibraryItem } from "@/api/Library/index.ts";
+import type { IntlState } from "@/utils/i18n/types.ts";
 
 export type SearchPhase = "idle" | "searching" | "partial" | "done" | "error";
 export type GetPhase = "idle" | "loading" | "confirm" | "queued" | "error";
@@ -397,10 +398,10 @@ export function formatNumRange(range: NumRange | undefined): string | null {
 	return range.start === range.end ? String(range.start) : `${range.start}–${range.end}`;
 }
 
-/** Compact unit label from a parse: E01, C12–14, V3, or Batch. */
-export function formatUnitTag(parsed: ParsedRelease | null | undefined, mode: "anime" | "manga"): string | null {
+/** Compact unit label from a parse: E01, C12–14, V3, or the word for a batch. */
+export function formatUnitTag(parsed: ParsedRelease | null | undefined, mode: "anime" | "manga", t: IntlState["t"]): string | null {
 	if (!parsed) return null;
-	if (parsed.isBatch) return "Batch";
+	if (parsed.isBatch) return t("series.releases.pack");
 	if (mode === "manga") {
 		const chapters = formatNumRange(parsed.chapters);
 		if (chapters) return `C${chapters}`;

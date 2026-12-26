@@ -1,4 +1,5 @@
 import { countText, factsText, nextText, waitingText } from "../../utils/words.ts";
+import { genreName } from "@/utils/i18n/genre.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { StarIcon } from "@phosphor-icons/react";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -35,7 +36,12 @@ export default function InfoFace({ item, compact }: FaceProps): ReactNode {
 								{genres.length > 0 && <span aria-hidden>·</span>}
 							</span>
 						)}
-						<span className="truncate">{genres.slice(0, 2).join(", ")}</span>
+						<span className="truncate">
+							{genres
+								.slice(0, 2)
+								.map((genre) => genreName(genre, t))
+								.join(", ")}
+						</span>
 					</span>
 				)}
 				<span className="mt-auto truncate pt-1.5 text-[12.5px] font-medium text-foreground tabular-nums">{nextText(item, words)}</span>

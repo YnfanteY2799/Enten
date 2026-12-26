@@ -105,7 +105,7 @@ function Lit({ mode, item }: { mode: Mode; item: HomeBlockItem }): ReactNode {
 	const note = noteText(item.note, mode, words);
 	const { torrentId, parsed, safetyBadge } = item;
 	const download = torrentId !== undefined;
-	const unit = item.unit ? unitTag(item.unit.number, mode) : formatUnitTag(parsed, mode);
+	const unit = item.unit ? unitTag(item.unit.number, mode) : formatUnitTag(parsed, mode, t);
 	const eyebrow = [t(eyebrowKey(item)), unit].filter(Boolean).join(" · ");
 	const facts = download ? [parsed?.group, qualityTags(parsed)[0], item.sizeBytes ? formatSizeBytes(item.sizeBytes) : null] : [item.native];
 	const line = [...facts, note].filter(Boolean).join(" · ");

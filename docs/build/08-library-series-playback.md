@@ -42,7 +42,7 @@ Finished, safe downloads are filed into the library, show up in Library and Seri
 - Switching mode shows the other library, never a mixed one. With *Hide 18+* on, no adult series is in any answer.
 - Every string is in English and Spanish. The grid is one tab stop.
 
-**Checked 26 Dec 2026** in the running app on Windows: a copy with its own data, a second copy as the second client over loopback, a virtual drive to unplug, and a portable VLC. All pass but one: in Spanish, *Batch* on a download's name and AniList's genre names (Series, Library, Home) are still in English. The check found *Recently downloaded* and the Home hero showing downloads of adult series with *Hide 18+* on; fixed. Not run: a move between two real drives, macOS and Linux.
+**Checked 26 Dec 2026** in the running app on Windows: a copy with its own data, a second copy as the second client over loopback, a virtual drive to unplug, and a portable VLC. All pass. Two things it found were fixed the same day: *Recently downloaded* and the Home hero showed downloads of adult series with *Hide 18+* on, and in Spanish *Batch* and AniList's genre names were in English (now `genreName` in `src/utils/i18n/genre.ts`, seen in the mocked preview). Not run: a move between two real drives, macOS and Linux.
 
 ## Tests
 

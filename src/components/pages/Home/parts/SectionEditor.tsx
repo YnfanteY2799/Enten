@@ -2,6 +2,7 @@ import { EyeIcon, EyeSlashIcon } from "@phosphor-icons/react";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { isWidget, layoutsFor, LIMIT, NOTE_MAX, sectionKey, sectionKind } from "../utils/catalog.ts";
 import { FIELD_CLASS, FOCUS_RING } from "@/utils/consts/classes.ts";
+import { genreName } from "@/utils/i18n/genre.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { sectionTitle } from "../utils/words.ts";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -110,7 +111,7 @@ function Rule({ filter, builder, total, onChange }: RuleProps): ReactNode {
 							ariaLabel={t("home.rule.genre")}
 							value={filter.genre ?? null}
 							empty={{ label: t("home.rule.genre.any"), onPick: () => set({ genre: undefined }) }}
-							options={genres.map((value) => ({ value, label: value }))}
+							options={genres.map((value) => ({ value, label: genreName(value, t) }))}
 							onChange={(genre): void => set({ genre })}
 						/>
 					)}
@@ -296,7 +297,7 @@ export default function SectionEditor({ block, about, total, sources, builder, o
 							ariaLabel={t("home.config.genre")}
 							value={config.genre ?? null}
 							empty={{ label: t("home.config.genre.auto"), onPick: () => onChange({ genre: undefined }) }}
-							options={genres.map((value) => ({ value, label: value }))}
+							options={genres.map((value) => ({ value, label: genreName(value, t) }))}
 							onChange={(genre): void => onChange({ genre })}
 						/>
 					)}

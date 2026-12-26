@@ -169,7 +169,7 @@ export default function SearchResultRow(props: SearchResultRowProps): ReactNode 
 
 	// Constants
 	const [primary = hit.sourceId, ...others] = hitSourceOrder(hit, sourceFilter).map((id) => sourceNames[id] ?? id);
-	const unit = formatUnitTag(parsed, mode);
+	const unit = formatUnitTag(parsed, mode, t);
 	const tags = qualityTags(parsed);
 	const age = formatAge(hit.publishedUnix, Math.floor(Date.now() / 1000));
 	const dead = hit.seeders === 0;

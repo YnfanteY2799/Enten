@@ -1,5 +1,6 @@
 import { HashIcon } from "@phosphor-icons/react";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
+import { genreName } from "@/utils/i18n/genre.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 
@@ -51,7 +52,7 @@ export default function TagChips({
 							active ? "bg-foreground text-background" : "bg-foreground/7 text-foreground/85 hover:bg-foreground/12",
 						)}
 					>
-						{tag}
+						{genreName(tag, t)}
 					</button>
 				);
 			})}

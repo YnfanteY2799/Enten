@@ -1,5 +1,6 @@
 import HeartButton from "@/components/pages/Library/parts/HeartButton.tsx";
 import { lengthText, usualMinutes } from "../utils/words.ts";
+import { genreName } from "@/utils/i18n/genre.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { StarIcon } from "@phosphor-icons/react";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -54,7 +55,7 @@ export default function HeroFacts({ page }: { page: SeriesPageModel }): ReactNod
 				<ul aria-label={t("series.genres")} className="m-0 flex list-none flex-wrap gap-1.5 p-0">
 					{genres.slice(0, MOST_GENRES).map((genre) => (
 						<li key={genre} className="inline-flex h-6.5 items-center rounded-full border border-border/80 px-3 text-[12.5px] font-medium">
-							{genre}
+							{genreName(genre, t)}
 						</li>
 					))}
 				</ul>

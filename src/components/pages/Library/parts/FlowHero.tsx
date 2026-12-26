@@ -6,6 +6,7 @@ import { pickUp, findPath } from "../utils/shelf.ts";
 import usePlay from "@/components/session/utils/usePlay.ts";
 import { targetOfItem } from "../utils/play.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
+import { genreName } from "@/utils/i18n/genre.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { usePointed } from "../utils/pointed.ts";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -52,7 +53,8 @@ export default function FlowHero({ items, edits, follows }: FlowHeroProps): Reac
 	const item = found ?? pickUp(items);
 	if (!item) return null;
 	const { seriesId, title, titleNative, next, waiting, mode, genres, favorite } = item;
-	const facts = [genres.slice(0, 3).join(", "), factsText(item, t), countText(item)].filter(Boolean).join(" · ");
+	const kinds = genres.slice(0, 3).map((genre) => genreName(genre, t));
+	const facts = [kinds.join(", "), factsText(item, t), countText(item)].filter(Boolean).join(" · ");
 	const target = targetOfItem(item);
 	const slide = reduce ? 0 : 10;
 
