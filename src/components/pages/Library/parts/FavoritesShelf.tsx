@@ -2,7 +2,7 @@ import { CaretRightIcon, HeartIcon } from "@phosphor-icons/react";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { usePointed } from "../utils/pointed.ts";
-import { shelfPath } from "../utils/shelf.ts";
+import { favoritesOf, shelfPath } from "../utils/shelf.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import ShelfPicture from "./ShelfPicture.tsx";
 import { Link } from "react-router";
@@ -14,7 +14,7 @@ import type { ReactNode } from "react";
 const MOST = 24;
 
 /**
- * The favorites as a row of small covers above the shelf, in the order they were given a heart. The hero follows them too.
+ * The favorites as a row of small covers above the shelf, in the order the user gave them. The hero follows them too.
  *
  * @example
  * ```tsx
@@ -27,7 +27,7 @@ export default function FavoritesShelf({ items, onSeeAll }: { items: ReadonlyArr
 	const point = usePointed((state) => state.point);
 
 	// Constants
-	const favorites = items.filter((item) => item.favorite !== null).sort((a, b) => (a.favorite ?? 0) - (b.favorite ?? 0));
+	const favorites = favoritesOf(items);
 	if (favorites.length === 0) return null;
 
 	return (

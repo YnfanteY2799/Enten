@@ -142,6 +142,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 
 - **Library:** three designs (F154), New first. Tabs: All · Watching / Reading · Finished · Up next (planned) · Favorites. Tabs, tags, sort and view are worked out in the page from one `library_list`. Card styles (F172), quick edit, badge and *aired* sort (F167). Franchise cards and Collections are not shown until M21.
   Built 26 Dec 2026: §6.1.
+- **Order of the favorites (F157):** the Favorites tab of *New* opens in *My order*. *Change order* makes it a list: drag by the handle, Space and the arrows, or the arrow buttons. The Favorites row above the shelf has the same order. *Original* and *RC-18* have no Favorites tab.
 - **Series** `#/Series/:id`: SPEC-technical §3.4. A series card anywhere calls `series_open` first, which gives a series its id without adding it to the library. Built 26 Dec 2026: §6.2. Release options and *Get missing* use `search_query`; release comparison (F164) sets two or three of those results side by side, so neither needs a command.
 - **Not shown until they work:** *Read* (M10), *Follow* (M09). Manga can be opened in its folder and marked read.
 - **Previously (F162):** after 14 days away from a started series: where you stopped, when, and the titles of the last three units you finished. No plot recap: AniList has no episode summaries, and the prototype's text is mock.
@@ -215,7 +216,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 - **Settings:** Settings › Playback has the pictures and Tonight. Settings › Sources & sync has the plan, library first and past searches (`search.*`).
 - **Home is asked again** when the library changes. Missing files do not count as on disk.
 - **qBittorrent import** with *Add them to the library*: each torrent's series is looked up after the import, one name every two seconds. When it is sure and the download is whole, its files join the library where they are (`origin` `import`); nothing is moved. When it is not sure, the torrent stays in Downloads only.
-- **Not here yet:** a manga in Tonight opens its series (the reader is M10). `favorites_list` and `favorites_reorder` work, but no page sets the order of favorites yet.
+- **Not here yet:** a manga in Tonight opens its series (the reader is M10).
 
 ## 7. Not in M08
 

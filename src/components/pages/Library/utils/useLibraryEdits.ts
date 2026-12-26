@@ -1,6 +1,7 @@
 import {
 	LIBRARY_KEY,
 	favoriteSet,
+	favoritesReorder,
 	libraryRemove,
 	librarySet,
 	libraryListOptions,
@@ -25,6 +26,8 @@ export type LibraryEdits = {
 	setScore: (item: LibraryItem, score: number | null) => void;
 	/** Also for a series that is not in the library. */
 	setFavorite: (item: Pick<LibraryItem, "seriesId" | "title">, on: boolean) => void;
+	/** Every favorite, in the new order. */
+	orderFavorites: (seriesIds: ReadonlyArray<number>) => void;
 	/** Out of the library once the undo toast ends. Its files stay, unless the toast's *Delete files too* is used. */
 	remove: (item: LibraryItem) => void;
 };
@@ -106,6 +109,15 @@ export default function useLibraryEdits(mode: Mode): UseLibraryEdits {
 					await favoriteSet(mode, item.seriesId, on);
 				} catch (cause) {
 					failed(item.title, cause);
+				}
+			},
+			orderFavorites: async (seriesIds) => {
+				const places = new Map(seriesIds.map((id, place) => [id, place]));
+				client.setQueryData(queryKey, (prev) => prev?.map((item) => ({ ...item, favorite: places.get(item.seriesId) ?? item.favorite })));
+				try {
+					await favoritesReorder(mode, seriesIds);
+				} catch (cause) {
+					failed(t("library.tab.favorites"), cause);
 				}
 			},
 			remove: (item) => {

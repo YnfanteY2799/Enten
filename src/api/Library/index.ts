@@ -219,6 +219,11 @@ export function planStar(seriesId: number, starred: boolean): Promise<null> {
 	return invoke<null>("plan_star", { seriesId, starred });
 }
 
+/** The hearted series in their new order. One it leaves out goes last. */
+export function favoritesReorder(mode: Mode, seriesIds: ReadonlyArray<number>): Promise<null> {
+	return invoke<null>("favorites_reorder", { mode, kind: "series", refs: seriesIds });
+}
+
 export function favoriteSet(mode: Mode, seriesId: number, on: boolean): Promise<null> {
 	return invoke<null>("favorite_set", { mode, kind: "series", ref: seriesId, on });
 }

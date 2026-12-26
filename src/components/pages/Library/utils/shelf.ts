@@ -51,6 +51,11 @@ const ORDERS: Record<LibrarySort | "size", (a: LibraryItem, b: LibraryItem) => n
 const byPlan = (a: LibraryItem, b: LibraryItem): number =>
 	Number(b.plan?.starred ?? false) - Number(a.plan?.starred ?? false) || (a.plan?.position ?? 0) - (b.plan?.position ?? 0);
 
+/** The favorites in the order the user gave them. A new heart goes last. */
+export function favoritesOf(items: ReadonlyArray<LibraryItem>): Array<LibraryItem> {
+	return items.filter((item) => item.favorite !== null).sort((a, b) => (a.favorite ?? 0) - (b.favorite ?? 0) || byTitle(a, b));
+}
+
 export function sortShelf(items: ReadonlyArray<LibraryItem>, sort: LibrarySort | "size", tab: ShelfTab): Array<LibraryItem> {
 	const order = tab === "planning" && sort === "recent" ? byPlan : ORDERS[sort];
 	return [...items].sort((a, b) => order(a, b) || byTitle(a, b));
