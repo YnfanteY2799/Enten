@@ -4,6 +4,16 @@ Home is a per-mode board of blocks. It is not a fixed marketing page. The user b
 
 See also: `schema-v3-home.sql`, `ipc.md` (`home_*`), `design-system.md` (Home), `docs/build/07-search-downloads.md` (MVP UI), M11 / M14 for tracker blocks.
 
+## Designs
+
+How the whole page looks (asked by the user on 26 Dec 2026; `utils/design.ts`, `DesignPicks`, `HomeTitle`, `HomeSectionTitle`). Picked on top of the builder, per mode, kept in the setting `home.design.{anime,manga}`. The sections, their order and their looks are the same in each. The live preview shows the picked one.
+
+| Design | What it is |
+|---|---|
+| `original` | The page as it was: the page header, and one section under the other on the open page. The default. |
+| `bento` | Everything lies in one lacquer tray, each section and widget in its own compartment, with small titles. The header is one line with the date. |
+| `magazine` | A masthead with the date, thick rules, square pictures, and the sections with a title numbered in the order of the page (`partOf`). |
+
 ## Block registry
 
 | `type` | MVP? | Provider | Default layout | Default limit | Notes |
@@ -28,8 +38,30 @@ See also: `schema-v3-home.sql`, `ipc.md` (`home_*`), `design-system.md` (Home), 
 | `finale_soon` | yes (F68, v1.5) | Local library + season/volume length | `list` | 4 | In progress, ≤ 3 units to the season (volume) end. Manga title "Volume ends soon". |
 | `ready_offline` | yes (F68, v1.5) | Local files | `grid` | 6 | Files on disk, not finished; most left first. |
 | `unread_volumes` | yes (F68, v1.5) | Local files | `carousel` | 5 | ≥ 9 unread chapters (≈ a volume) on disk; anime title "Unwatched batches" (≥ 6 episodes). |
+| `widget_*` (twelve) | yes (26 Dec 2026) | Local, see *Widgets* | `widget` | – | Small cards that share a row. |
 
-Layouts: `hero` (Spotlight only), and for the other sections `carousel`, `grid` and `list`, plus four that a section offers only where they say something (`layoutsFor` in `utils/catalog.ts`). The prototype has the plain three; the user asked for these on 25 Dec 2026.
+**Width** (`config.width`, asked by the user on 26 Dec 2026; `utils/width.ts`, `WidthPicks`): `full`, `two_thirds`, `half` or `third` of the page. Left out it is `full` for a section and `third` for a widget; Spotlight takes only the first two. Home lies in rows of six columns (`BOARD`): neighbours that fit share a row in their saved order, one that does not fit starts the next, and nothing is moved to fill a hole. Where Home itself is narrower than 768 px everything is full width. A layout follows the width of its section, not of the window (container queries), so a grid at a third has fewer columns. Free height is not saved: a row is as tall as its tallest, and widgets fill it.
+
+**Widgets** (asked by the user on 26 Dec 2026; `Widget`, `WidgetCard`): blocks with one look of their own, so no layout, card, items or animation to pick, only name, width and *Shown on Home*. They keep their place when there is nothing to show and say so in one sentence.
+
+| `type` | What it is | From |
+|---|---|---|
+| `widget_clock` | The time and date under this hour's sky, with the hour in Tokyo. | The clock |
+| `widget_next` | A countdown to the next episode or chapter, and the two after it. | Release dates of series you have or follow |
+| `widget_pick` | One series at random; *Another one* draws again. | Plan and in progress, shuffled in Rust, asked for once per visit |
+| `widget_downloads` | The speed, the first two by name and the last minute as a river. | `transfersStore`, live |
+| `widget_storage` | Room left on the downloads drive, as a tank, and what Enten keeps free. Red once that is reached. | `disk_status` |
+| `widget_numbers` | Series, finished, watched or read, on disk, and their size. | `HomeBlockPayload.numbers` |
+| `widget_search` | A search field and the saved searches of this mode. | `saved_searches_list` |
+| `widget_note` | A few words to yourself, written right on Home. Up to 1000 characters; there can be several. | `config.note` |
+| `widget_todo` | *Needs you*: files in quarantine, downloads that stopped, are stuck or have no room, files without a series, sources that do not answer. Each opens the page that settles it. | What those pages already ask for |
+| `widget_missing` | *Missing episodes* (chapters): what is out for the series in progress and is not here, by number, each with *Find*. What you saw, have or are downloading does not count, nor a hole before the last one you saw. | `home/missing.rs` |
+| `widget_add` | *Add a download*: paste a magnet or a link, or pick a .torrent. It goes through the Safety Check. | `torrent_add` and the direct downloads |
+| `widget_cleanup` | *Room to free*: what the series you finished still take on disk, the largest by name. It only tells, and leads to the Library. | `library_list` |
+
+A new kind of block needs no migration since 0019: the table no longer lists them, and `HomeBlockType::parse` refuses what it does not know.
+
+Layouts: `hero` (Spotlight only), and for the other sections `carousel`, `grid` and `list`, plus seven that a section offers only where they say something (`layoutsFor` in `utils/catalog.ts`). The prototype has the plain three; the user asked for these on 25 and 26 Dec 2026.
 
 | Layout | What it is | Offered by |
 |---|---|---|
@@ -37,8 +69,11 @@ Layouts: `hero` (Spotlight only), and for the other sections `carousel`, `grid` 
 | `compact` | Lines of text without pictures, down one column and then the other. | recently added, recently downloaded, source, genre, custom rule, ready offline, unread volumes, plan, tracker list |
 | `timeline` | By the hour, the day named at its first item: filled in when it is out, a ring when it is still to come. | airing today, followed (new, this week), recently added, recently downloaded, source |
 | `ranked` | The first three beside a numeral as tall as their cover, the others as numbered lines. | plan, because you liked, trending |
+| `week` | Seven days side by side, each release under its own, today lit: the seven that end today, or today in the middle when something is still to come. What falls outside them follows as lines. In a narrow window the days go under each other, without the empty ones. | followed (new, this week), recently added |
+| `deck` | One at a time, the next ones fanned out behind it. The arrows go round, and pressing one in the fan brings it to the front. Beside a release stands its own ticket, with *Get*. | every section except Spotlight |
+| `mosaic` | Covers edge to edge in even rows. The name comes up under the pointer or the focus, and stays up on touch. | every section except Spotlight, recently downloaded and source: a tile has no room for *Get* or for what the Safety Check found |
 
-**Card styles** (`config.card`, asked by the user on 25 Dec 2026): the Library's five (F172, D-71), chosen per section in the builder (`CardStyles`). `cardsFor` says which a section can take and `cardOf` which one it shows. Home does not follow `library.cardStyle`.
+**Card styles** (`config.card`, asked by the user on 25 Dec 2026): the Library's five (F172, D-71), and since 26 Dec 2026 *Obi*, *Stamp*, *Photo* and eight that move, chosen per section in the builder (`CardStyles`). `cardsFor` says which a section can take and `cardOf` which one it shows. Home does not follow `library.cardStyle`.
 
 | Style | What it is |
 |---|---|
@@ -47,17 +82,39 @@ Layouts: `hero` (Spotlight only), and for the other sections `carousel`, `grid` 
 | `banner` | The wide picture with the name on it. The default for Continue and Tonight. |
 | `info` | The cover beside both names, why it is here and the progress in numbers. For releases and downloads it is the ticket, their default. |
 | `minimal` | No picture: the names under a line in the cover's colour. |
+| `obi` | The cover in a paper band with its name, as a book in a shop (`SeriesObi`). |
+| `stamp` | A postage stamp with a perforated edge, and its date as the red seal of a post office (`StampPicture`). |
+| `photo` | An instant photo, a little crooked, with the name on its white border. It straightens under the pointer (`SeriesPhoto`). |
 
-Carousel, grid and list take a style; in a list it is what stands before the name. The other layouts draw their own cards. Releases and downloads have `info`, `poster` and `minimal` (a list: `info` and `minimal`): a spine has no room for *Get*, and words over a dithered print cannot be read. A style that no longer fits is kept in the config and comes back with a layout that takes it.
+**Animated cards** (asked by the user on 26 Dec 2026; `MOVING_CARDS`, `MovingCard`): the name stands still under the picture, and nothing is said only in what moves.
 
-`airing_today` offers no plain list: its list always was the timeline, and one saved as `list` is read as `timeline` (`persist.rs`). Resize of a block is Polished, not MVP.
+| Style | What moves | Reduced motion |
+|---|---|---|
+| `tilt` | The cover leans to the pointer, with a light that follows it (`useTilt`). | Stands still. |
+| `flip` | It turns over under the pointer or the focus: the original name, why it is here and the progress (`TurnPicture`). | One side fades into the other. |
+| `book` | The cover opens on the same facts, an anime from the left and a manga from the right (`TurnPicture`). | The cover fades. |
+| `tide` | Dithered ink in the cover's colour stands as high as you are far, and swells (`TidePicture`). | Stands still. |
+| `drift` | The wide picture pans slowly from side to side (`DriftPicture` in `WideCard`). | Stands in the middle. |
+| `foil` | A sheen in every colour, and a band of light now and then (`FoilPicture`). | Only the sheen. |
+| `shoji` | The cover is painted on two sliding doors, which open under the pointer or the focus on why it is here (`ShojiPicture`). | The doors fade. |
+| `season` | Petals, fireflies, leaves or snow fall over the cover in dither, by the date and your hemisphere (`SeasonPicture`). | They hang still. |
+
+Carousel, grid and list take a style. In a list it is what stands before the name, so a list has the Library's five only. The other layouts draw their own cards. Releases and downloads have `info`, `poster`, `minimal`, `stamp`, `photo`, `tilt`, `foil` and `season` (a list: `info` and `minimal`): a spine has no room for *Get*, and words over a dithered print cannot be read. A style that no longer fits is kept in the config and comes back with a layout that takes it.
+
+**Animation** (`config.entrance`, asked by the user on 26 Dec 2026; `EntrancePicks`, `Entrance`, `utils/entrance.ts`): how a section's items come in, one after another, the first time it is in sight, and again when its look or its animation changes. `rise`, `drop`, `slide` (from the left), `ripple` (from the middle outward), `deal` (thrown from the left like cards), `turn` (swung open like a page), `fade` or `none`. Left out (*Auto*) it is the layout's own: `slide` for a carousel and a deck, `drop` for a shelf of spines, `ripple` for a mosaic, a short step for lines of text, `rise` for the rest. Movement and opacity only (D-54); under reduced motion only the opacity. What a refresh adds comes in by itself. Spotlight has its own.
+
+`airing_today` offers no plain list: its list always was the timeline, and one saved as `list` is read as `timeline` (`persist.rs`). The width of a block is above; its height follows what is in it.
 
 `config` JSON:
 
 ```ts
 interface HomeBlockConfig {
   title?: string;          // empty → locale default ("Latest from {sourceName}")
-  layout: "hero" | "carousel" | "grid" | "list";
+  layout: "hero" | "carousel" | "grid" | "list" | "feature" | "compact" | "timeline" | "ranked" | "week" | "deck" | "mosaic" | "widget";
+  width?: "full" | "two_thirds" | "half" | "third"; // absent: full, a widget a third
+  note?: string;           // widget_note, up to 1000 characters
+  card?: HomeCard;         // absent: the one its type has (ipc.md)
+  entrance?: "rise" | "drop" | "slide" | "ripple" | "deal" | "turn" | "fade" | "none"; // absent: the layout's own
   limit: number;           // 1–24
   sourceId?: string;       // source_latest
   query?: string;          // optional extra search text
@@ -100,14 +157,12 @@ Do **not** auto-insert `source_latest` or tracker blocks. After the user adds th
 
 The RC-03.1 prototype may show a source block already, because the mock profile has sources. That is demo data, not the product first-run.
 
-## Edit mode
+## Arranging Home
 
-- Entry: "Customize" on Home (and ⌘/Ctrl+, is Settings — do not steal it). Deep link `#/home?edit=1`.
-- Reorder with LISS `Sortable` / `@dnd-kit` (already in LISS). Drag handle on each block.
-- Hide, remove (with Undo), settings and "Add a section". The last two open the section builder (below); there are no side sheets.
+- *Customize* on Home opens the section builder (below). It is the only place: the edit mode Home had in place (`?edit=1`) did the same again and is gone since 26 Dec 2026, asked by the user.
 - `hero` can only exist once. In the gallery, a section already on Home is ticked, and pressing it again takes it off.
 - Tracker types in the gallery are visible in MVP but labelled "Needs Sync" and, if no account is connected, the block renders the connect empty state. Filling them is Polished (M11+ / M14).
-- Reset, Done. Changes persist immediately via `home_save_layout` (no separate Save for reorder/remove).
+- Changes persist immediately via `home_save_layout`; there is no Save. *Start from* → *Default* is the reset, with Undo.
 - Anime and manga layouts never mix.
 
 ## Releases and downloads
@@ -132,19 +187,20 @@ See `ipc.md`. Commands: `home_list_blocks`, `home_save_layout`, `home_reset_layo
 
 ## Section builder (F68 · MVP · docs v1.1)
 
-A full-page editor at `#/Home/Sections` (button *Sections* on Home, next to *Customize*). It complements the in-place edit mode:
+A full-page editor at `#/Home/Sections`, titled *Customize Home* (button *Customize* on Home).
 
-Top to bottom, as in the prototype (RC-21):
+Top to bottom, as in the prototype (RC-21), with *Design* added:
 
 - **Header:** *Edit manga Home* / *Edit anime Home* (switches the mode) and *Open Home*.
+- **Design:** the three above, each drawn small.
 - **Start from** (presets), one pill each; the one Home still matches is lit: Default, Binge (continue, almost finished, airing today, plan), Collector (spotlight, recently added, by genre, custom “Finished, newest first”), Tonight (continue, tonight's 30 minutes, finale soon, new this week), Offline (continue as a list, ready offline, unread volumes), Minimal (continue + plan as lists). Applying one replaces this mode's layout, with Undo.
 - **Ready-made sections:** six cards (tonight's 30 minutes, almost finished, new this week, finale soon, ready offline, unread volumes), each with three covers it would show now and *Add to anime Home*; pressing it again takes the section off.
 - **Sections, top to bottom** (left): number (drag it to reorder), name (falls back to the locale default), type, layout, item count, and show/hide, move up/down, remove. Hidden blocks keep their config and are skipped when Home renders.
-- **Add a section** (left, under the list): every type as a chip, grouped as Your library / Smart sections / Following / Sources / Trackers. One already on Home is ticked. Tracker types are locked until Sync.
-- **Editor and live preview** (right, stays in sight while the left scrolls): name, layout, items (3–12), card style, *Shown on Home*, and per-type options (genre, *based on* series, source, or the custom filter rule with a live match count).
-- **Live preview** (`LivePreview`): a small window on Home itself, laid out at Home's real width and scaled down, so a grid has the columns it will have. *On your Home* shows every section with the one being set up lit in its place; *Close up* shows that section alone. Home is arranged right in it: press a section to pick it, drag it to move it (a line shows where it lands, Escape puts it back; arrow keys on the grip), press + between two to add one there, and use the tools at the foot for layout, items, hide and remove. The lit section is alive (rows scroll, Spotlight turns), but its links and *Get* rest: only controls marked `data-looks` work. The window follows a pick, a move or a change, and stays where the user scrolled it. A hidden section shows only while it is set up, tagged *Hidden from Home*.
+- **Add a section** (left, under the list): every type as a chip, grouped as Your library / Smart sections / Following / Sources / Widgets / Trackers. One already on Home is ticked. Tracker types are locked until Sync.
+- **Editor and live preview** (right, stays in sight while the left scrolls): name, width, layout, items (3–12), card style, *Shown on Home*, and per-type options (genre, *based on* series, source, or the custom filter rule with a live match count).
+- **Live preview** (`LivePreview`): a small window on Home itself, laid out at Home's real width and scaled down, so a grid has the columns it will have. *On your Home* shows every section with the one being set up lit in its place; *Close up* shows that section alone. Home is arranged right in it: press a section to pick it, drag it to move it (a line shows where it lands: across the page, or upright between two that share a row; Escape puts it back; arrow keys on the grip), press + between two to add one there, and use the tools at the foot for layout, width, items, hide and remove. Room left at the end of a row is drawn with a +, and what is added there gets the width that fills it. The lit section is alive (rows scroll, Spotlight turns), but its links and *Get* rest: only controls marked `data-looks` work. The window follows a pick, a move or a change, and stays where the user scrolled it. A hidden section shows only while it is set up, tagged *Hidden from Home*.
 - **Examples:** while the library has nothing for a section, its card and the preview show popular series (`series_by_genre`, the cached AniList list Search uses) and say *Example*. The *Examples* switch over the preview turns them off, to see Home as it is today. Home itself never shows them, and a custom rule that matches nothing in a library with series says so instead. Without AniList, the card says it is empty for now.
-- Per mode, always. Saved on change. Product persistence: `home_blocks` (type CHECK widened, see `schema-v5-sources-draft.sql`).
+- Per mode, always. Saved on change. Product persistence: `home_blocks` (migration 0019 took the list of types out of its CHECK).
 
 ## Prototype vs product
 

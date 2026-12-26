@@ -196,7 +196,7 @@ type DirectTransfer = {
 | `power_status` | — | `{ onBattery: boolean; batteryPct: number \| null; batterySaver: boolean; metered: boolean; applied: "none" \| "throttle" \| "pause"; reason: "gaming" \| "away" \| "metered" \| "battery" \| null; capKbps: number \| null; idleSupported: boolean; away: boolean }`. Also the `enten:power` event, sent when any field changes. `reason`/`capKbps`/`away` cover F82 Gaming mode and *Only download while idle* (`bandwidth.*`) | 04b, 07 |
 | `stalled_list` | — | `StalledOffer[]` (`{ torrentId; since; seeders: 0; candidate: SearchHit & { safety: SafetyReport } \| null }`) | 07 |
 | `stalled_swap` / `stalled_keep` | `{ torrentId }` | `Torrent` (swap = add the candidate, pause the stalled one until it finishes, then remove it, files kept) / `{ ok: true }` | 07 |
-| `disk_status` | `{ path?: string }` | `{ freeGb: number; reserveGb: number; waiting: number[] }` | 04b |
+| `disk_status` | `{ path?: string }` | `{ freeGb: number; totalGb: number; reserveGb: number; waiting: number[] }` | 04b |
 | `qb_detect` | — | `{ found: boolean; path: string \| null; version?: string }` (qBittorrent `BT_backup` folder: `%LOCALAPPDATA%\qBittorrent\BT_backup`, `~/Library/Application Support/qBittorrent/BT_backup`, `~/.local/share/qBittorrent/BT_backup`) | 07 |
 | `qb_scan` | `{ path?: string }` | `QbItem[]` (`{ infohash; name; savePath; sizeBytes; progress; state: "seeding" \| "done" \| "partial" \| "missing"; category?; tags[] }`) | 07 |
 | `qb_import` | `{ infohashes: string[]; keepSeeding: boolean; matchLibrary: boolean; path?: string }` (`path`: the folder given to `qb_scan`) | `{ imported: number; skipped: { infohash; reason }[] }` (adds with the existing `save_path` + fast-resume, then rechecks files in place; nothing is re-downloaded; existing infohashes are skipped) | 07 |
@@ -564,11 +564,26 @@ interface HomeBlock {
     | "unread_volumes"
     | "tracker_trending"
     | "tracker_seasonal"
-    | "tracker_list";
+    | "tracker_list"
+    | "widget_clock"
+    | "widget_next"
+    | "widget_pick"
+    | "widget_downloads"
+    | "widget_storage"
+    | "widget_numbers"
+    | "widget_search"
+    | "widget_note"
+    | "widget_todo"
+    | "widget_missing"
+    | "widget_add"
+    | "widget_cleanup";
   config: {
     title?: string;
-    layout: "hero" | "carousel" | "grid" | "list" | "feature" | "compact" | "timeline" | "ranked";
-    card?: "poster" | "spine" | "banner" | "info" | "minimal";  // absent: the one its type has
+    layout: "hero" | "carousel" | "grid" | "list" | "feature" | "compact" | "timeline" | "ranked" | "week" | "deck" | "mosaic" | "widget";  // a widget has only its own
+    width?: "full" | "two_thirds" | "half" | "third";  // absent: full, a widget a third
+    note?: string;         // widget_note; over 1000 characters is refused
+    card?: "poster" | "spine" | "banner" | "info" | "minimal" | "obi" | "tilt" | "flip" | "book" | "tide" | "drift" | "foil" | "stamp" | "photo" | "shoji" | "season";  // absent: the one its type has
+    entrance?: "rise" | "drop" | "slide" | "ripple" | "deal" | "turn" | "fade" | "none";  // absent: the one its layout has
     limit: number;
     sourceId?: string;
     query?: string;
@@ -595,6 +610,7 @@ interface HomeBlockPayload {
   items: HomeBlockItem[];
   total: number;   // how many match, before the limit
   about?: string;  // the genre, the seed's title or the source's name
+  numbers?: { series: number; finished: number; done: number; onDisk: number; bytes: number };  // widget_numbers
   emptyReason?: "no_source" | "source_off" | "no_items" | "no_tracker" | "error";
   error?: string;  // also beside items: they are from before (`stale`)
 }
@@ -618,7 +634,7 @@ interface HomeBlockItem {
   versions?: Array<{ release: SearchHit; parsed: ParsedRelease }>;  // the same release in each quality, the sharpest first; absent for one
 }
 
-// Tagged by `kind`: paused, tonight, left, finale, on_disk, unread, airs, released, added, downloaded, length, shares.
+// Tagged by `kind`: paused, tonight, left, finale, on_disk, unread, airs, released, added, downloaded, length, shares, missing.
 // The fields of each are in `src/api/Home/index.ts`.
 type HomeNote = { kind: string };
 

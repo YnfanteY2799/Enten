@@ -1,6 +1,6 @@
 # Library, Series and playback (M08) · docs v1.17
 
-> **Contract for Milestone 08, approved by Yassett on 25 Dec 2026.** Decisions: sharing, filing and `Unsorted` (**D-76**), scope (**D-77**), Share (**D-78**). Commands and types: [`ipc.md`](ipc.md) → *Library, series, progress*. Tables: [`schema-v11-library.sql`](schema-v11-library.sql) (migration 0018; it has shipped, so later changes go in 0019). Screens: [`library-following.md`](library-following.md), [`rc19-screens.md`](rc19-screens.md), SPEC-technical §3.4, §5.1, §10.
+> **Contract for Milestone 08, approved by Yassett on 25 Dec 2026.** Decisions: sharing, filing and `Unsorted` (**D-76**), scope (**D-77**), Share (**D-78**). Commands and types: [`ipc.md`](ipc.md) → *Library, series, progress*. Tables: [`schema-v11-library.sql`](schema-v11-library.sql) (migration 0018; it has shipped, so later changes go in the next free number: 0019 is Home's widgets). Screens: [`library-following.md`](library-following.md), [`rc19-screens.md`](rc19-screens.md), SPEC-technical §3.4, §5.1, §10.
 
 ## 1. Filing
 
