@@ -4,6 +4,17 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.19 · 26 Dec 2026 — 18+ sources on the Sources page
+
+**Why:** with the 18+ filter on, the Sources page left 18+ sources out without a word, so a repository looked as if nothing had been added to it.
+
+### What changed
+
+- **D-81:** the page lists and installs 18+ sources with the filter on, and marks them *Ineligible* (`sources-page.md` §6.5). Search, Home and the sidebar still leave them out.
+- **IPC:** `sources_list` takes `all`; `Source` gained `ineligible`; `sources_available`, `sources_update_all` and `repos_check_updates` include 18+ sources; `sources_try_search` refuses an ineligible one. No migration, no new command.
+
+---
+
 ## v1.18 · 26 Dec 2026 — One Library, and cards you can edit
 
 **Why:** three designs of the same page meant three sets of tabs and sorts, and none had everything. What a card says could not be chosen, and a series' tags, dates and title could not be changed at all.

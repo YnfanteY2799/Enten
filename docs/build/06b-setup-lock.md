@@ -33,7 +33,7 @@ Setup finishes with an optional app lock; the lock screen that already exists in
 - Next launch shows the lock when it is on and `lockOnStart`, then Home. Nothing else is asked: no "Who's watching".
 - Wrong PIN ×5 → "Wait 30 s"; the counter survives a restart; the right PIN resets it.
 - The lock screen shows the Enten mark and the pad, no name or avatar.
-- With *Hide 18+* on (Settings → Security) no 18+ title or source shows; the source sheet's *Allow 18+* is disabled with the reason.
+- With *Hide 18+* on (Settings → Security) no 18+ title shows and no 18+ source is searched; the Sources page still lists 18+ sources, marked *Ineligible* (D-81); the source sheet's *Allow 18+* is disabled with the reason.
 - No file, type, store field or route in the repo mentions a profile or a household.
 - No transition animates `filter: blur`, `scale` or shadow (D-54; D-46 superseded by D-59). The repo's `SETUP_STEP_VARIANTS` blur is still removed here; RC-17.1 (v1.14) may later add a *pre-blurred copy that fades out* (radius from `theme.blurLevel`, D-60) when `theme.blurEffects` allows it, as a small follow-up (F112). Never animate the radius. Only translate + `opacity` animate; reduced motion swaps slides for fades.
 - `bun run check` green (typecheck + contrast); `cargo test` green.

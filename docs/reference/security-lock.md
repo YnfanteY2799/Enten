@@ -75,7 +75,11 @@ A title or a source is shown only when **both** allow it:
 1. `security.hide18` is off. It is the one switch in **Settings → Security → 18+** (default on).
 2. The source allows 18+ (its manifest `contentWarning` / the source's *Allow 18+* switch in the per-source sheet, F86).
 
-18+ = AniList `isAdult`, MangaDex / AniList content rating erotica / pornographic, or the source's 18+ flag. The filter runs in Rust queries, so no screen can forget it. *How 18+ is decided* in Settings → Security shows this in plain words. There is no per-profile switch and no age limit.
+18+ = AniList `isAdult`, MangaDex / AniList content rating erotica / pornographic, or the source's 18+ flag. The filter runs in Rust queries, so no screen can forget it.
+
+**The Sources page is the exception, for sources only (D-81):** it lists every installed and available 18+ source and lets the user install one with the filter on. Such a source is marked *Ineligible* and is not searched (`sources-page.md` §6.5). A screen gets them only by asking for them (`sources_list` with `all: true`); 18+ titles have no exception.
+
+*How 18+ is decided* in Settings → Security shows this in plain words. There is no per-profile switch and no age limit.
 
 ### 2.2 Privacy card (Settings → Security)
 Incognito by default, hide in the app switcher (`secureScreen`), blur covers of incognito series. These are app-wide.
