@@ -37,6 +37,11 @@ export type Board = {
 /** One save after the other, whichever screen asks: an older layout must never land on a newer one. */
 let saving: Promise<unknown> = Promise.resolve();
 
+type Edit = (blocks: ReadonlyArray<HomeBlock>) => ReadonlyArray<HomeBlock>;
+
+/** Edits made while Rust puts the first-run layout back, by mode. They are made on that layout once it is here, never on the old one. */
+const held = new Map<Mode, Array<Edit>>();
+
 function placed(blocks: ReadonlyArray<HomeBlock>): Array<HomeBlock> {
 	return blocks.map((block, position) => ({ ...block, position }));
 }
@@ -101,14 +106,35 @@ export default function useBoard(mode: Mode): Board {
 		run(() => homeSaveLayout(mode, blocks), "home.error.save");
 	}
 
+	/** Every change goes through here, so one made during a reset waits for it. */
+	function edit(change: Edit): void {
+		const waiting = held.get(mode);
+		if (waiting) waiting.push(change);
+		else save(change(now()));
+	}
+
+	/** Rust owns the first-run layout. */
+	async function reset(): Promise<Array<HomeBlock>> {
+		try {
+			const blocks = await homeResetLayout(mode);
+			void client.cancelQueries({ queryKey });
+			client.setQueryData(queryKey, blocks);
+			return blocks;
+		} finally {
+			const waiting = held.get(mode) ?? [];
+			held.delete(mode);
+			if (waiting.length > 0) save(waiting.reduce<ReadonlyArray<HomeBlock>>((blocks, change) => change(blocks), now()));
+		}
+	}
+
 	function add(type: HomeBlockType, config?: Partial<HomeBlockConfig>, before?: string | null): string {
 		const block = newBlock(mode, type, config);
 		if (before !== undefined) {
-			save(putBefore(now(), block, before));
+			edit((blocks) => putBefore(blocks, block, before));
 			return block.id;
 		}
 		// Spotlight is the page's cover: it goes on top.
-		save(type === "hero" ? [block, ...now()] : [...now(), block]);
+		edit((blocks) => (type === "hero" ? [block, ...blocks] : [...blocks, block]));
 		return block.id;
 	}
 
@@ -117,25 +143,21 @@ export default function useBoard(mode: Mode): Board {
 		const index = before.findIndex((block) => block.id === id);
 		const block = before[index];
 		if (!block) return;
-		save(before.filter((other) => other.id !== id));
+		edit((blocks) => blocks.filter((other) => other.id !== id));
 		showToast({
 			key: `home-remove:${id}`,
 			text: t("home.removed", { name: sectionTitle(block, undefined, t) }),
-			undo: () => {
-				const current = now();
-				if (current.some((other) => other.id === id)) return;
-				save([...current.slice(0, index), block, ...current.slice(index)]);
-			},
+			undo: () => edit((blocks) => (blocks.some((other) => other.id === id) ? blocks : [...blocks.slice(0, index), block, ...blocks.slice(index)])),
 		});
 	}
 
 	function update(id: string, config: Partial<HomeBlockConfig>): void {
-		save(now().map((block) => (block.id === id ? { ...block, config: { ...block.config, ...config } } : block)));
+		edit((blocks) => blocks.map((block) => (block.id === id ? { ...block, config: { ...block.config, ...config } } : block)));
 	}
 
 	function reorder(ids: ReadonlyArray<string>): void {
 		const place = new Map(ids.map((id, index) => [id, index]));
-		save([...now()].sort((a, b) => (place.get(a.id) ?? ids.length) - (place.get(b.id) ?? ids.length)));
+		edit((blocks) => [...blocks].sort((a, b) => (place.get(a.id) ?? ids.length) - (place.get(b.id) ?? ids.length)));
 	}
 
 	function move(id: string, direction: -1 | 1): void {
@@ -149,20 +171,18 @@ export default function useBoard(mode: Mode): Board {
 
 	function place(id: string, before: string | null): void {
 		const block = now().find((other) => other.id === id);
-		if (block) save(putBefore(now(), block, before));
+		if (block) edit((blocks) => putBefore(blocks, block, before));
 	}
 
 	function start(preset: PresetId): void {
 		const before = now();
 		if (preset === "default" && isTauriRuntime()) {
-			// Rust owns the first-run layout.
-			run(async () => {
-				const blocks = await homeResetLayout(mode);
-				client.setQueryData(queryKey, blocks);
-				return blocks;
-			}, "home.error.reset");
-		} else save(presetBlocks(preset, mode));
-		showToast({ key: `home-start:${mode}`, tone: "done", text: t("home.started", { name: t(`home.preset.${preset}`) }), undo: () => save(before) });
+			const resetting = held.has(mode);
+			// Asked again while one is under way: what was changed since goes too.
+			held.set(mode, []);
+			if (!resetting) run(reset, "home.error.reset");
+		} else edit(() => presetBlocks(preset, mode));
+		showToast({ key: `home-start:${mode}`, tone: "done", text: t("home.started", { name: t(`home.preset.${preset}`) }), undo: () => edit(() => before) });
 	}
 
 	return {
