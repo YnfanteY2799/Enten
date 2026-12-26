@@ -12,6 +12,7 @@ import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import useSourcesRefresh from "./useSourcesRefresh.ts";
+import { showToast } from "@/stores/undoStore.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useMemo, useState } from "react";
 
@@ -20,7 +21,7 @@ import type { Mode } from "@/types/common.ts";
 export type SourceChecks = {
 	/** Sources that have not answered the running check yet. */
 	checkingIds: Array<string>;
-	/** Last check result by source id, in words. `*` holds a failure of the whole check. */
+	/** Last check result by source id, in words. */
 	notes: Record<string, string>;
 	/** Some source has been checked, now or in an earlier session. */
 	checkedOnce: boolean;
@@ -129,13 +130,18 @@ export default function useSourceChecks(mode: Mode, sources: ReadonlyArray<Sourc
 		setNotes((prev) => ({ ...prev, [id]: note }));
 	}
 
+	/** The check itself could not run, so no source has an answer to show. */
+	function sayFailed(cause: unknown): void {
+		showToast({ key: "sources-check", tone: "error", text: ipcMessage(cause, t("sources.row.checkFailed")) });
+	}
+
 	async function checkOne(id: string): Promise<void> {
 		try {
 			await sourcesCheck([id]);
 			refreshSources();
 		} catch (cause) {
 			setCheckingIds((prev) => prev.filter((busy) => busy !== id));
-			setNote(id, ipcMessage(cause, t("sources.row.checkFailed")));
+			sayFailed(cause);
 		}
 	}
 
@@ -148,7 +154,7 @@ export default function useSourceChecks(mode: Mode, sources: ReadonlyArray<Sourc
 			await sourcesCheck(request);
 			refreshSources();
 		} catch (cause) {
-			setNote("*", ipcMessage(cause, t("sources.row.checkFailed")));
+			sayFailed(cause);
 		} finally {
 			setCheckingIds([]);
 			setRunTotal(0);
