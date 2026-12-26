@@ -74,7 +74,9 @@ export default function StalledOffers({ focus, torrents }: StalledOffersProps): 
 		let cancelled = false;
 		void stalledList()
 			.then((rows) => {
-				if (!cancelled) setOffers(rows);
+				if (cancelled) return;
+				// An offer that came while the list was read is newer than the list.
+				setOffers((prev) => [...rows.filter((row) => !prev.some((offer) => offer.torrentId === row.torrentId)), ...prev]);
 			})
 			.catch(() => undefined);
 		return (): void => {
