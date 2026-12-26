@@ -10,6 +10,12 @@ import type { Mode } from "@/types/common.ts";
 
 const DEMO_HANDLE = "demo";
 
+/** Tells the backend to stop. One that already ended is fine. */
+function stopSearch(handle: string | null): void {
+	if (handle === null || handle === DEMO_HANDLE || !isTauriRuntime()) return;
+	void searchCancel(handle).catch(() => undefined);
+}
+
 export type SearchRun = {
 	phase: SearchPhase;
 	error: string | null;
@@ -33,7 +39,8 @@ export type SearchRun = {
  *
  * A finished search is kept for the session (`searchMemory.ts`). Given one as `kept`, the hook starts on it, done, without asking again.
  *
- * Trap: results arrive on `enten:search-results` keyed by handle, so events from an older search are ignored.
+ * Trap: results arrive on `enten:search-results` keyed by handle, so events from an older search are ignored. A search can end before
+ * `search_query` returns its handle, so events are held until it does. One that was replaced or cleared meanwhile is stopped, not shown.
  *
  * @example
  * ```ts
@@ -44,6 +51,10 @@ export type SearchRun = {
 export default function useSearchRun(mode: Mode, kept: SearchSnapshot | null = null): SearchRun {
 	// Refs
 	const handleRef = useRef<string | null>(null);
+	/** Goes up with every start and every clear: a handle that comes back to another number is for nobody. */
+	const turnRef = useRef<number>(0);
+	/** The newest event of each handle while a search is starting. `null` while none is. */
+	const heldRef = useRef<Map<string, SearchResultsEvent> | null>(null);
 	/** What the current run asked, kept with its rows once it is done. */
 	const askedRef = useRef<{ query: string; filters: SearchFilters; startedAt: number } | null>(null);
 
@@ -59,8 +70,13 @@ export default function useSearchRun(mode: Mode, kept: SearchSnapshot | null = n
 	const t = useT();
 
 	// Memoized Functions
-	useTauriEvent<SearchResultsEvent>("enten:search-results", (payload) => {
-		if (payload.handle !== handleRef.current) return;
+	const listeningRef = useTauriEvent<SearchResultsEvent>("enten:search-results", (payload) => {
+		if (heldRef.current !== null) heldRef.current.set(payload.handle, payload);
+		else if (payload.handle === handleRef.current) show(payload);
+	});
+
+	// Functions
+	function show(payload: SearchResultsEvent): void {
 		setItems(payload.items);
 		setAnswers(payload.sources ?? []);
 		// The opening event only names who is asked: the page stays on "Asking sources" until a row arrives.
@@ -70,17 +86,15 @@ export default function useSearchRun(mode: Mode, kept: SearchSnapshot | null = n
 			if (askedRef.current) rememberSearch(mode, { ...askedRef.current, items: payload.items, answers: payload.sources ?? [] });
 		}
 		if (payload.status === "error") setError(payload.errors?.[0]?.message ?? t("search.status.error"));
-	});
+	}
 
-	// Functions
-	async function cancelPrevious(): Promise<void> {
-		const previous = handleRef.current;
-		if (!previous || !isTauriRuntime()) return;
-		try {
-			await searchCancel(previous);
-		} catch {
-			/* stale cancel is fine */
-		}
+	/** Lets go of the current search, also one that is still starting. Returns the new turn. */
+	function letGo(): number {
+		stopSearch(handleRef.current);
+		handleRef.current = null;
+		heldRef.current = null;
+		turnRef.current += 1;
+		return turnRef.current;
 	}
 
 	function showDemo(): void {
@@ -94,7 +108,7 @@ export default function useSearchRun(mode: Mode, kept: SearchSnapshot | null = n
 
 	async function run(query: string, filters: SearchFilters): Promise<void> {
 		setRecent(pushRecentSearch(mode, query));
-		await cancelPrevious();
+		const turn = letGo();
 		forgetSearch(mode);
 
 		const now = performance.now();
@@ -110,21 +124,32 @@ export default function useSearchRun(mode: Mode, kept: SearchSnapshot | null = n
 			return;
 		}
 
+		const held = new Map<string, SearchResultsEvent>();
+		heldRef.current = held;
 		try {
+			await listeningRef.current;
+			if (turnRef.current !== turn) return;
 			const { handle } = await searchQuery(mode, query, filters);
+			if (turnRef.current !== turn) {
+				stopSearch(handle);
+				return;
+			}
 			handleRef.current = handle;
+			heldRef.current = null;
+			const early = held.get(handle);
+			if (early) show(early);
 		} catch (cause) {
-			handleRef.current = null;
+			if (turnRef.current !== turn) return;
+			heldRef.current = null;
 			setPhase("error");
 			setError(ipcMessage(cause, t("search.status.error")));
 		}
 	}
 
 	function reset(): void {
-		void cancelPrevious();
+		letGo();
 		forgetSearch(mode);
 		askedRef.current = null;
-		handleRef.current = null;
 		setPhase("idle");
 		setItems([]);
 		setAnswers([]);
@@ -139,8 +164,8 @@ export default function useSearchRun(mode: Mode, kept: SearchSnapshot | null = n
 
 	useEffect(() => {
 		return (): void => {
-			const handle = handleRef.current;
-			if (handle && handle !== DEMO_HANDLE) void searchCancel(handle).catch(() => undefined);
+			stopSearch(handleRef.current);
+			turnRef.current += 1;
 		};
 	}, []);
 
