@@ -124,6 +124,11 @@ export type HomeBlockItem = {
 	progress?: number;
 	/** Continue: the episode or chapter you are in the middle of. */
 	unit?: { kind: HomeUnitKind; number: number };
+	unitId?: number;
+	/** Continue: its file, while it is on this computer. */
+	fileId?: number;
+	/** Continue: the picture it was left at, as a `data:` URL. */
+	frame?: string;
 	note?: HomeNote;
 	/** A finished download. */
 	torrentId?: number;
@@ -161,6 +166,18 @@ export type HomeBlockPayload = HomeSection & {
 	blockId: string;
 	fetchedAt: number;
 	emptyReason?: HomeEmptyReason;
+};
+
+export type TonightUnit = { unitId: number; fileId: number; kind: HomeUnitKind; number: number };
+
+/** F161: one series that fits a length of evening, from the episode or chapter you are on. */
+export type TonightPick = {
+	length: "half_hour" | "evening" | "long_night";
+	seriesId: number;
+	title: string;
+	cover: string | null;
+	units: Array<TonightUnit>;
+	minutes: number;
 };
 
 /** What the section builder offers beside the layout (F68). */
@@ -204,4 +221,9 @@ export function homeBlockDataOptions(mode: Mode, blockId: string) {
 
 export function homeBuilderOptions(mode: Mode) {
 	return queryOptions({ queryKey: ["home-builder", mode] as const, queryFn: () => invoke<HomeBuilder>("home_builder", { mode }) });
+}
+
+/** At most one for each length. */
+export function homeTonightOptions(mode: Mode) {
+	return queryOptions({ queryKey: ["home-tonight", mode] as const, queryFn: () => invoke<Array<TonightPick>>("home_tonight", { mode }) });
 }

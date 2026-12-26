@@ -1,9 +1,13 @@
-import { FOCUS_RING } from "@/utils/consts/classes.ts";
-import { itemPath, noteText, unitTag } from "../utils/words.ts";
+import { itemPath, noteText, resumeLabel, unitTag } from "../utils/words.ts";
+import usePlay from "@/components/session/utils/usePlay.ts";
+import { usePlayerStore } from "@/stores/playerStore.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
+import { FOCUS_RING } from "@/utils/consts/classes.ts";
+import { targetOfCard } from "../utils/play.ts";
 import { cn } from "@/utils/functions/helpers.ts";
-import { Link } from "react-router";
 import DriftPicture from "./DriftPicture.tsx";
+import { Link } from "react-router";
+import PlayMark from "./PlayMark.tsx";
 import Cover from "./Cover.tsx";
 
 import type { HomeBlockItem } from "@/api/Home/index.ts";
@@ -25,6 +29,9 @@ type WideCardProps = {
 /**
  * A series you are in the middle of, on its wide picture: where you are, its name, and how much is left (Continue, Tonight).
  *
+ * An episode that is on this computer goes on where it was left with one click anywhere on the card (F160); its name still opens the series.
+ * Every other card is one link to the series.
+ *
  * Why its own dark edge and white words: they lie on artwork, so they cannot follow the theme.
  *
  * @example
@@ -35,21 +42,22 @@ type WideCardProps = {
 export default function WideCard({ mode, item, lead = false, place, drift, className }: WideCardProps): ReactNode {
 	// Hooks
 	const words = useIntl();
+	const play = usePlay();
+	const starting = usePlayerStore((state) => state.starting);
 
 	// Constants
+	const target = targetOfCard(item, mode);
+	const busy = target !== null && starting === target.fileId;
 	const note = noteText(item.note, mode, words);
 	const tag = place ?? (item.unit && unitTag(item.unit.number, mode));
-
-	return (
-		<Link
-			to={itemPath(item)}
-			className={cn(
-				FOCUS_RING,
-				"group/card relative isolate flex min-w-0 flex-col justify-end overflow-hidden rounded-(--pic,24px) shadow-[0_18px_36px_-24px_rgb(0_0_0/0.6)] ring-1 ring-foreground/10",
-				lead ? "h-full" : "aspect-16/9",
-				className,
-			)}
-		>
+	const name = cn("line-clamp-2 font-heading font-bold", lead ? "text-[26px] leading-tight text-balance" : "text-[17px] leading-snug");
+	const frame = cn(
+		"group/card relative isolate flex min-w-0 flex-col justify-end overflow-hidden rounded-(--pic,24px) shadow-[0_18px_36px_-24px_rgb(0_0_0/0.6)] ring-1 ring-foreground/10",
+		lead ? "h-full" : "aspect-16/9",
+		className,
+	);
+	const face = (
+		<>
 			{drift === undefined ? (
 				<Cover
 					wide
@@ -67,15 +75,36 @@ export default function WideCard({ mode, item, lead = false, place, drift, class
 					{tag}
 				</span>
 			)}
-			<span className={cn("flex items-end gap-5 text-white", lead ? "p-5 @3xl:p-6" : "px-4 pb-4")}>
-				{lead && item.banner && <Cover item={item} className="aspect-2/3 w-26 shrink-0 rounded-(--pic,14px) shadow-lg ring-1 ring-white/20" />}
+			{target && (
+				<button
+					type="button"
+					data-play
+					aria-disabled={busy}
+					aria-label={resumeLabel(item, mode, words.t)}
+					onClick={(): void => play(target)}
+					className="absolute inset-0 cursor-pointer outline-none"
+				/>
+			)}
+			{target && <PlayMark busy={busy} large={lead} />}
+			<span className={cn("flex items-end gap-5 text-white", target && "pointer-events-none relative", lead ? "p-5 @3xl:p-6" : "px-4 pb-4")}>
+				{lead && (item.frame ?? item.banner) && <Cover item={item} className="aspect-2/3 w-26 shrink-0 rounded-(--pic,14px) shadow-lg ring-1 ring-white/20" />}
 				<span className="min-w-0 pb-0.5">
-					<span
-						title={item.title}
-						className={cn("line-clamp-2 font-heading font-bold", lead ? "text-[26px] leading-tight text-balance" : "text-[17px] leading-snug")}
-					>
-						{item.title}
-					</span>
+					{target ? (
+						<Link
+							title={item.title}
+							to={itemPath(item)}
+							className={cn(
+								name,
+								"pointer-events-auto rounded-sm underline-offset-4 outline-none hover:underline focus-visible:outline-2 focus-visible:outline-white",
+							)}
+						>
+							{item.title}
+						</Link>
+					) : (
+						<span title={item.title} className={name}>
+							{item.title}
+						</span>
+					)}
 					{note && <span className={cn("mt-1 block truncate text-white/85 tabular-nums", lead ? "text-[14px]" : "text-[12.5px]")}>{note}</span>}
 				</span>
 			</span>
@@ -84,6 +113,22 @@ export default function WideCard({ mode, item, lead = false, place, drift, class
 					<span className="block h-full origin-left bg-primary" style={{ transform: `scaleX(${item.progress})` }} />
 				</span>
 			)}
+		</>
+	);
+
+	return target ? (
+		// The button fills the card, which cuts off a ring drawn round it: the card wears it instead.
+		<div
+			className={cn(
+				frame,
+				"has-[[data-play]:focus-visible]:outline-2 has-[[data-play]:focus-visible]:outline-offset-2 has-[[data-play]:focus-visible]:outline-ring",
+			)}
+		>
+			{face}
+		</div>
+	) : (
+		<Link to={itemPath(item)} className={cn(FOCUS_RING, frame)}>
+			{face}
 		</Link>
 	);
 }

@@ -197,6 +197,14 @@ export function needsLibrary(type: HomeBlockType): boolean {
 	return type !== "hero" && type !== "recently_downloaded" && group !== "sources" && group !== "trackers" && group !== "widgets";
 }
 
+/** Widgets that count or list what is in the library. *Tonight's pick* is not one: it would change under the hand. */
+const LIBRARY_WIDGETS: ReadonlySet<HomeBlockType> = new Set(["widget_next", "widget_numbers", "widget_missing", "widget_days"]);
+
+/** What it shows changes with the library: something watched, added, filed or scanned. */
+export function followsLibrary(type: HomeBlockType): boolean {
+	return type === "hero" || needsLibrary(type) || LIBRARY_WIDGETS.has(type);
+}
+
 export function sectionKind(type: HomeBlockType): SectionKind {
 	const kind = BY_TYPE.get(type);
 	if (!kind) throw new Error(`No Home section called ${type}`);

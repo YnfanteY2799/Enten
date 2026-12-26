@@ -1,6 +1,7 @@
 import { directTransfers, startTransfersSync, toTransfers, useTransfersStore } from "@/stores/transfersStore.ts";
 import { SOURCES_KEYS, sourcesHealthOptions, sourcesListOptions } from "@/api/Sources/index.ts";
 import { LIBRARY_KEY, libraryListOptions } from "@/api/Library/index.ts";
+import { homeBlocksDataKey, homeBuilderOptions, homeTonightOptions } from "@/api/Home/index.ts";
 import { countText, nextText } from "@/components/pages/Library/utils/words.ts";
 import { onTab, shelfProgress, sortShelf } from "@/components/pages/Library/utils/shelf.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
@@ -79,6 +80,10 @@ export default function useSidebarData(mode: Mode): SidebarData {
 
 	function refreshLibrary(changed: Mode): void {
 		void queryClient.invalidateQueries({ queryKey: [LIBRARY_KEY, changed] });
+		void queryClient.invalidateQueries({ queryKey: homeTonightOptions(changed).queryKey });
+		// Home asks again for what it shows. Closed, its sections are only marked, and ask when it opens.
+		for (const queryKey of [homeBlocksDataKey(changed), homeBuilderOptions(changed).queryKey])
+			void queryClient.invalidateQueries({ queryKey, refetchType: "none" });
 	}
 
 	// Memoized Functions

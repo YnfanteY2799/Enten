@@ -174,6 +174,8 @@ export type HomePrefs = {
 	design: { anime: HomeDesign; manga: HomeDesign };
 	/** F160: a picture of where an episode was left. */
 	continueFrames: boolean;
+	/** F161: one thing that fits the time you have, under *Continue*. */
+	tonight: boolean;
 };
 
 export type SliceMap = {
@@ -205,7 +207,7 @@ export type SliceKey = keyof SliceMap;
 /** Mirrors `settings.rs` defaults so the pane renders sensibly before (or without) the backend. */
 const SLICE_DEFAULTS: SliceMap = {
 	library: { view: "grid", design: "flow", cardStyle: { anime: "poster", manga: "spine" }, hoverCard: true, sort: "recent", unwatchedBadge: true },
-	home: { design: { anime: "original", manga: "original" }, continueFrames: true },
+	home: { design: { anime: "original", manga: "original" }, continueFrames: true, tonight: true },
 	ui: { undoSeconds: 8 },
 	theme: { blurEffects: "auto", blurLevel: "high" },
 	intake: { clipboard: false, dropAnywhere: true },

@@ -1,9 +1,12 @@
-import { itemPath, noteText, unitTag } from "../utils/words.ts";
+import { itemPath, noteText, resumeLabel, unitTag } from "../utils/words.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
-import { CaretRightIcon } from "@phosphor-icons/react";
+import { CaretRightIcon, PlayIcon, SpinnerGapIcon } from "@phosphor-icons/react";
+import usePlay from "@/components/session/utils/usePlay.ts";
+import { usePlayerStore } from "@/stores/playerStore.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import { Link } from "react-router";
+import { targetOfCard } from "../utils/play.ts";
 import { Arrive } from "./Entrance.tsx";
 import Cover from "./Cover.tsx";
 
@@ -41,7 +44,8 @@ function Pips({ count, finale }: { count: number; finale: boolean }): ReactNode 
 }
 
 /**
- * A series as one line of a list. *Almost finished* and *Finale soon* count down what is left in dots.
+ * A series as one line of a list. *Almost finished* and *Finale soon* count down what is left in dots, and an episode of *Continue* that is
+ * on this computer has its play button at the end.
  *
  * @example
  * ```tsx
@@ -51,17 +55,24 @@ function Pips({ count, finale }: { count: number; finale: boolean }): ReactNode 
 export default function SeriesRow({ mode, type, item, index, placed = type === "plan_list", style = "poster" }: SeriesRowProps): ReactNode {
 	// Hooks
 	const words = useIntl();
+	const play = usePlay();
+	const starting = usePlayerStore((state) => state.starting);
 
 	// Constants
+	const target = targetOfCard(item, mode);
+	const busy = target !== null && starting === target.fileId;
 	const note = noteText(item.note, mode, words);
 	const both = (style === "info" || style === "minimal") && item.native !== item.title;
 	const left = item.note?.kind === "left" || item.note?.kind === "finale" ? item.note.count : 0;
 
 	return (
-		<Arrive className="border-b border-border/50 last:border-b-0">
+		<Arrive className="flex items-center gap-1 border-b border-border/50 last:border-b-0">
 			<Link
 				to={itemPath(item)}
-				className={cn(FOCUS_RING, "group/row -mx-2 flex items-center gap-4 rounded-2xl px-2 py-2.5 transition-colors hover:bg-foreground/[0.035]")}
+				className={cn(
+					FOCUS_RING,
+					"group/row -mx-2 flex min-w-0 flex-1 items-center gap-4 rounded-2xl px-2 py-2.5 transition-colors hover:bg-foreground/[0.035]",
+				)}
 			>
 				{placed && (
 					<span aria-hidden className="w-6 shrink-0 text-center font-heading text-[17px] font-bold text-primary tabular-nums">
@@ -90,8 +101,29 @@ export default function SeriesRow({ mode, type, item, index, placed = type === "
 						</span>
 					)
 				)}
-				<CaretRightIcon aria-hidden weight="bold" className="size-3.5 shrink-0 text-muted-foreground transition-transform group-hover/row:translate-x-0.5" />
+				{!target && (
+					<CaretRightIcon aria-hidden weight="bold" className="size-3.5 shrink-0 text-muted-foreground transition-transform group-hover/row:translate-x-0.5" />
+				)}
 			</Link>
+			{target && (
+				<button
+					type="button"
+					aria-disabled={busy}
+					title={resumeLabel(item, mode, words.t)}
+					aria-label={resumeLabel(item, mode, words.t)}
+					onClick={(): void => play(target)}
+					className={cn(
+						FOCUS_RING,
+						"ml-2 grid size-9 shrink-0 cursor-pointer place-items-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/90",
+					)}
+				>
+					{busy ? (
+						<SpinnerGapIcon aria-hidden weight="bold" className="size-4 motion-safe:animate-spin" />
+					) : (
+						<PlayIcon aria-hidden weight="fill" className="size-4" />
+					)}
+				</button>
+			)}
 		</Arrive>
 	);
 }

@@ -19,6 +19,8 @@ import HomeWelcome from "./HomeWelcome.tsx";
 import Spotlight from "./Spotlight.tsx";
 import { Link } from "react-router";
 import Widget from "./Widget.tsx";
+import Tonight from "./Tonight.tsx";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
 
 type HomeSectionProps = {
 	block: HomeBlock;
@@ -54,6 +56,8 @@ export default function HomeSection(props: HomeSectionProps): ReactNode {
 /**
  * A section with its live data: its name, its items in the look it asks for, or why there are none.
  *
+ * *Continue* also has Tonight (F161) under its row.
+ *
  * Each section asks for its own data, so a slow source never holds the others back.
  *
  * @example
@@ -71,6 +75,7 @@ function ItemSection({ block, part = 0, quiet = false, hold = false, example }: 
 	const { t, intl } = words;
 	const client = useQueryClient();
 	const design = useHomeDesign();
+	const { value: looks } = useSettingsSlice("home");
 	const returned = useVisitStore((state) => state.returned);
 	const options = homeBlockDataOptions(mode, id);
 	const query = useQuery({ ...options, enabled: isTauriRuntime() });
@@ -93,6 +98,7 @@ function ItemSection({ block, part = 0, quiet = false, hold = false, example }: 
 	const items = own.length === 0 && reason === "no_items" ? (example ?? own) : own;
 	const more = quiet || items.length === 0 ? null : moreLink(block);
 	const source = type === "source_latest" && data !== undefined && reason !== "no_source" && reason !== "source_off";
+	const evening = type === "continue" && !quiet && looks.tonight;
 	const welcome = returned && !quiet && type === "continue" && items.length > 0;
 
 	// Functions
@@ -165,6 +171,7 @@ function ItemSection({ block, part = 0, quiet = false, hold = false, example }: 
 			) : (
 				<div className="@container">{body}</div>
 			)}
+			{evening && <Tonight mode={mode} />}
 		</section>
 	);
 }

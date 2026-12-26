@@ -16,7 +16,7 @@ type CoverProps = {
 };
 
 /**
- * A card's picture: the cover or banner, else the series' colour with its first letter. A download has no series yet, so it gets its dithered print.
+ * A card's picture: the cover, or where it is wide the picture an episode was left at or the banner, else the series' colour with its first letter. A download has no series yet, so it gets its dithered print.
  *
  * Trap: decorative. The title stands beside it.
  *
@@ -30,7 +30,7 @@ export default function Cover({ item, wide = false, dot, className }: CoverProps
 	const [broken, setBroken] = useState<string | null>(null);
 
 	// Constants
-	const src = wide ? (item.banner ?? item.poster) : item.poster;
+	const src = wide ? (item.frame ?? item.banner ?? item.poster) : item.poster;
 
 	return (
 		<span
@@ -46,7 +46,7 @@ export default function Cover({ item, wide = false, dot, className }: CoverProps
 					draggable={false}
 					referrerPolicy="no-referrer"
 					onError={(): void => setBroken(src)}
-					className="size-full object-cover object-[50%_25%]"
+					className={cn("size-full object-cover", src !== item.frame && "object-[50%_25%]")}
 				/>
 			) : item.seriesId === undefined ? (
 				<Print id={printId(item)} dot={dot} className="size-full" />

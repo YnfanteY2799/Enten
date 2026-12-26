@@ -13,7 +13,7 @@ import HomeSection from "./parts/HomeSection.tsx";
 import { homeBlockDataOptions, homeBuilderOptions } from "@/api/Home/index.ts";
 import { libraryEmpty, nothingYet } from "./utils/examples.ts";
 import WaitingSections from "./parts/WaitingSections.tsx";
-import { needsLibrary } from "./utils/catalog.ts";
+import { followsLibrary, needsLibrary } from "./utils/catalog.ts";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import HomeHeader from "./parts/HomeHeader.tsx";
 import { HOME_FACES } from "./utils/faces.ts";
@@ -24,6 +24,8 @@ import useBoard from "./utils/useBoard.ts";
 import { BOARD, COLUMNS, widthOf } from "./utils/width.ts";
 import { BOARDS, DESIGN_FLOW, DESIGN_ROOT, HomeDesignProvider, marker, partOf } from "./utils/design.ts";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
+
+import type { Mode } from "@/types/common.ts";
 
 /** The sections come in one after another, like the blocks of any page. */
 const PACE: Variants = { hidden: {}, visible: { transition: { staggerChildren: 0.05 } } };
@@ -56,6 +58,12 @@ export default function HomePage(): ReactNode {
 	useTauriEvent("enten:torrent-event", () => {
 		for (const { id, type } of board.blocks)
 			if (type === "hero" || type === "recently_downloaded") void client.invalidateQueries({ queryKey: homeBlockDataOptions(mode, id).queryKey });
+	});
+
+	// An episode watched, a file filed, a scan. `useSidebarData` marks the rest stale.
+	useTauriEvent<{ mode: Mode }>("enten:library-changed", ({ mode: changed }) => {
+		if (changed !== mode) return;
+		for (const { id, type } of board.blocks) if (followsLibrary(type)) void client.invalidateQueries({ queryKey: homeBlockDataOptions(mode, id).queryKey });
 	});
 
 	// State

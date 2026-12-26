@@ -1,4 +1,14 @@
-import { ArrowRightIcon, DownloadSimpleIcon, FolderOpenIcon, MagnifyingGlassIcon, PlugsConnectedIcon, SquaresFourIcon, type Icon } from "@phosphor-icons/react";
+import {
+	ArrowRightIcon,
+	DownloadSimpleIcon,
+	FolderOpenIcon,
+	MagnifyingGlassIcon,
+	PlayIcon,
+	PlugsConnectedIcon,
+	SpinnerGapIcon,
+	SquaresFourIcon,
+	type Icon,
+} from "@phosphor-icons/react";
 import { formatUnitTag, qualityTags } from "@/components/pages/Search/utils/index.ts";
 import { revealDownload } from "@/components/pages/Downloads/utils/revealFiles.ts";
 import SafetyBadgeChip from "@/components/ui/safety/SafetyBadgeChip.tsx";
@@ -16,6 +26,9 @@ import PondSky from "@/components/ui/dither/PondSky.tsx";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { cn, formatSizeBytes } from "@/utils/functions/helpers.ts";
 import { Link } from "react-router";
+import usePlay from "@/components/session/utils/usePlay.ts";
+import { usePlayerStore } from "@/stores/playerStore.ts";
+import { targetOfCard } from "../utils/play.ts";
 import Cover from "./Cover.tsx";
 
 import type { InkSky } from "@/components/ui/cards/ink/utils/types.ts";
@@ -84,8 +97,11 @@ function Lit({ mode, item }: { mode: Mode; item: HomeBlockItem }): ReactNode {
 	// Hooks
 	const words = useIntl();
 	const { t } = words;
+	const play = usePlay();
+	const starting = usePlayerStore((state) => state.starting);
 
 	// Constants
+	const target = targetOfCard(item, mode);
 	const note = noteText(item.note, mode, words);
 	const { torrentId, parsed, safetyBadge } = item;
 	const download = torrentId !== undefined;
@@ -113,19 +129,29 @@ function Lit({ mode, item }: { mode: Mode; item: HomeBlockItem }): ReactNode {
 				</div>
 			)}
 			<div className="mt-6 flex flex-wrap gap-3">
+				{target && (
+					<button type="button" onClick={(): void => play(target)} className={PRIMARY}>
+						{starting === target.fileId ? (
+							<SpinnerGapIcon aria-hidden weight="bold" className="size-4 motion-safe:animate-spin" />
+						) : (
+							<PlayIcon aria-hidden weight="fill" className="size-4" />
+						)}
+						{t((item.progress ?? 0) > 0 ? "home.play.resume" : "home.play.watch", { unit: unit ?? "" })}
+					</button>
+				)}
 				{folder !== null && (
 					<button type="button" onClick={(): void => void revealDownload(folder, t("downloads.folder.missing"))} className={PRIMARY}>
 						<FolderOpenIcon aria-hidden weight="bold" className="size-4" />
 						{t("downloads.menu.folder")}
 					</button>
 				)}
-				<Link to={itemPath(item)} className={folder === null ? PRIMARY : SECONDARY}>
+				<Link to={itemPath(item)} className={folder === null && !target ? PRIMARY : SECONDARY}>
 					{download ? (
 						<DownloadSimpleIcon aria-hidden weight="bold" className="size-4" />
 					) : (
-						<MagnifyingGlassIcon aria-hidden weight="bold" className="size-4" />
+						item.seriesId === undefined && <MagnifyingGlassIcon aria-hidden weight="bold" className="size-4" />
 					)}
-					{t(download ? "home.spot.open" : "home.spot.find")}
+					{t(download ? "home.spot.open" : item.seriesId === undefined ? "home.spot.find" : "home.spot.series")}
 					{!download && <ArrowRightIcon aria-hidden weight="bold" className="size-3.5" />}
 				</Link>
 			</div>

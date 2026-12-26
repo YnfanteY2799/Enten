@@ -111,6 +111,13 @@ export default function ExternalPlayerGroup(): ReactNode {
 				hint={t("settings.playback.frames.hint")}
 				onChange={(continueFrames): void => patchHome({ continueFrames })}
 			/>
+			<SwitchRow
+				disabled={!ready}
+				checked={home.tonight}
+				title={t("settings.playback.tonight")}
+				hint={t("settings.playback.tonight.hint")}
+				onChange={(tonight): void => patchHome({ tonight })}
+			/>
 		</>
 	);
 }

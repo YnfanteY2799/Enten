@@ -23,18 +23,21 @@ type SectionEmptyProps = {
 
 /** Filled by something you can go and find. */
 const FIND: ReadonlySet<HomeBlockType> = new Set(["continue", "tonight_30", "recently_added", "recently_downloaded", "ready_offline", "unread_volumes"]);
+/** Filled by what you do with the series you have. */
+const PLANNED: ReadonlySet<HomeBlockType> = new Set(["plan_list", "almost_done"]);
 /** Asks something you chose: another choice may find more. */
 const CHOSEN: ReadonlySet<HomeBlockType> = new Set(["by_genre", "because_you", "custom_filter", "source_latest"]);
 
 /**
  * Where a section with nothing to show sends you. None where the empty section is the answer, like a day on which nothing airs.
- * ponytail: `/Library`, `/Following` and `/Calendar` join in once those pages exist.
+ * ponytail: `/Following` and `/Calendar` join in once those pages exist.
  */
 function wayOut(block: HomeBlock, reason: HomeEmptyReason, hasSource: boolean): { to: string; key: string } | null {
 	const setup = `/Home/Sections?sel=${block.id}`;
 	if (reason === "no_source") return { to: setup, key: "home.empty.no_source.action" };
 	if (reason === "source_off") return { to: "/Sources", key: "home.empty.source_off.action" };
 	if (reason !== "no_items") return null;
+	if (PLANNED.has(block.type)) return { to: "/Library?tab=all", key: "home.empty.library" };
 	if (FIND.has(block.type)) return hasSource ? { to: "/Search", key: "home.empty.find" } : { to: "/Sources", key: "home.spot.empty.source" };
 	return CHOSEN.has(block.type) ? { to: setup, key: `home.empty.${block.type}.action` } : null;
 }

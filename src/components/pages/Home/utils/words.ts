@@ -24,6 +24,11 @@ export function unitTag(number: number, mode: Mode): string {
 	return `${mode === "anime" ? "E" : "C"}${number}`;
 }
 
+/** What the play button of a card does: "Resume E17 of Frieren", or "Watch" when it was not begun. */
+export function resumeLabel({ title, unit, progress }: HomeBlockItem, mode: Mode, t: IntlState["t"]): string {
+	return t((progress ?? 0) > 0 ? "home.play.resumeLabel" : "home.play.watchLabel", { unit: unit ? unitTag(unit.number, mode) : "", title });
+}
+
 /** "2 hours ago", "yesterday", "in 3 hours". */
 export function relative(at: number, intl: IntlState["intl"], now = Date.now()): string {
 	const delta = at - now;
