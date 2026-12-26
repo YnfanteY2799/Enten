@@ -310,6 +310,45 @@ mod tests {
         }
     }
 
+    /// *Share* on a file no torrent brought: a second client gets the same bytes from the torrent made of it.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_torrent_made_from_a_library_file_reaches_a_second_client() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("Frieren - S01E01.mkv");
+        std::fs::write(&file, bytes(7, 3_000_001)).unwrap();
+        let made = CreateTorrentOptions::default();
+        let torrent = create_torrent(&file, made, &BlockingSpawner::new(1))
+            .await
+            .unwrap();
+        let rig = Rig {
+            shared: SharedFiles::default(),
+            infohash: torrent.info_hash().as_string(),
+            torrent: torrent.as_bytes().unwrap().to_vec(),
+            dir,
+        };
+        let placed = Placed::from([(0, file.clone())]);
+        rig.shared
+            .0
+            .write()
+            .insert(rig.infohash.clone(), Arc::new(placed));
+
+        let seed = rig.session("seed", true).await;
+        let given = rig.add(&seed, "rest", None).await.unwrap();
+        tokio::time::timeout(WAIT, given.wait_until_initialized())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(given.stats().finished);
+        let other = rig.session("get", false).await;
+        let got = rig.add(&other, "got", Some(&seed)).await.unwrap();
+        tokio::time::timeout(WAIT, got.wait_until_completed())
+            .await
+            .unwrap()
+            .unwrap();
+        let copy = std::fs::read(rig.dir.path().join("got/Frieren - S01E01.mkv")).unwrap();
+        assert!(copy == std::fs::read(&file).unwrap());
+    }
+
     /// The whole of D-76 (c): a torrent with a file left out is shared from renamed library files, before and after a
     /// restart, while a player has one open.
     #[tokio::test(flavor = "multi_thread")]

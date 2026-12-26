@@ -265,6 +265,69 @@ mod tests {
     const INSERT: &str =
         "INSERT INTO repos (url, name, signed, added_at) VALUES ('https://r.example', 'R', 0, 1)";
 
+    /// Everything an older version kept is there after 0018, and the new columns are empty.
+    #[tokio::test]
+    async fn the_library_migration_keeps_what_was_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("enten.db");
+        let mut conn = SqliteConnectOptions::new()
+            .filename(&path)
+            .create_if_missing(true)
+            .foreign_keys(true)
+            .collation("ENTEN_PATH", path::cmp)
+            .connect()
+            .await
+            .unwrap();
+        let mut before = sqlx::migrate!("./migrations");
+        before.migrations.to_mut().retain(|one| one.version < 18);
+        before.run(&mut conn).await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO series (id, mode, title_romaji, created_at, updated_at) VALUES (1, 'anime', 'Frieren', 0, 0); \
+             INSERT INTO units (id, series_id, kind, number) VALUES (1, 1, 'episode', 1); \
+             INSERT INTO library_items (series_id, list_status, favourite, score, added_at, updated_at) VALUES (1, 'paused', 1, 9, 0, 0); \
+             INSERT INTO torrents (id, infohash, name, save_path, state, added_at) VALUES (1, 'aa', 'Frieren - 01', 'C:\\in', 'completed', 0); \
+             INSERT INTO torrent_files (id, torrent_id, index_in_torrent, relative_path, size_bytes) VALUES (1, 1, 0, '01.mkv', 10); \
+             INSERT INTO files (id, path, size_bytes, mtime, series_id, unit_id, torrent_id, seen_at) VALUES (1, 'C:\\in\\01.mkv', 10, 0, 1, 1, 1, 0); \
+             INSERT INTO progress (unit_id, position_s, fraction, updated_at) VALUES (1, 300, 0.25, 0); \
+             INSERT INTO http_transfers (mode, key, url, host, filename, state, added_at) VALUES ('manga', 'k', 'https://h.example/v01.cbz', 'h.example', 'v01.cbz', 'paused', 0);",
+        )
+        .execute(&mut conn)
+        .await
+        .unwrap();
+        conn.close().await.unwrap();
+
+        let db = open(&path).await.unwrap();
+        let kept: (String, f64, f64, String, String) = sqlx::query_as(
+            "SELECT l.list_status, l.score, p.position_s, t.name, h.filename \
+             FROM library_items l JOIN files f ON f.series_id = l.series_id JOIN progress p ON p.unit_id = f.unit_id \
+             JOIN torrents t ON t.id = f.torrent_id JOIN torrent_files tf ON tf.torrent_id = t.id, http_transfers h",
+        )
+        .fetch_one(&db.reader)
+        .await
+        .unwrap();
+        assert_eq!(
+            kept,
+            (
+                "paused".into(),
+                9.0,
+                300.0,
+                "Frieren - 01".into(),
+                "v01.cbz".into()
+            )
+        );
+        let new: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM files f, torrents t, progress p, http_transfers h \
+             WHERE f.missing_at IS NULL AND f.torrent_file_id IS NULL AND t.series_id IS NULL AND t.share IS NULL \
+             AND p.frame_path IS NULL AND h.series_id IS NULL AND h.file_id IS NULL",
+        )
+        .fetch_one(&db.reader)
+        .await
+        .unwrap();
+        assert_eq!(new, 1);
+        let broken = sqlx::query("PRAGMA foreign_key_check").fetch_all(&db.reader);
+        assert!(broken.await.unwrap().is_empty());
+    }
+
     #[tokio::test]
     async fn a_failed_or_panicking_write_leaves_nothing_behind() {
         let dir = tempfile::tempdir().unwrap();

@@ -457,9 +457,21 @@ pub(super) async fn move_file(
         }
     })
     .await?;
-    if !other_drive {
-        return Ok(());
+    if other_drive {
+        copy_over(source, target, root, storage, file_id).await
+    } else {
+        Ok(())
     }
+}
+
+/// The move to another drive: a copy, when there is room for it.
+async fn copy_over(
+    source: &Path,
+    target: &Path,
+    root: &Path,
+    storage: &Storage,
+    file_id: i64,
+) -> Result<(), IpcError> {
     let size = std::fs::metadata(source).map_err(reason)?.len();
     disk::check_space(root, size as i64, storage).map_err(|e| {
         if e.code == "disk_reserve" {
@@ -603,6 +615,25 @@ mod tests {
         copy_checked(&from, &part, &to).unwrap();
         assert_eq!(std::fs::read(&to).unwrap(), bytes);
         assert!(!from.exists() && !part.exists());
+    }
+
+    #[tokio::test]
+    async fn a_full_disk_keeps_the_source_and_says_why() {
+        let dir = tempfile::tempdir().unwrap();
+        let (from, to) = (dir.path().join("a.mkv"), dir.path().join("b.mkv"));
+        std::fs::write(&from, b"mine").unwrap();
+        // No drive has this much room to keep free.
+        let full = Storage {
+            reserve_gb: u32::MAX,
+            ..Storage::default()
+        };
+        let refused = copy_over(&from, &to, dir.path(), &full, 1).await;
+        assert_eq!(refused.unwrap_err().message, "disk_full");
+        assert_eq!(std::fs::read(&from).unwrap(), b"mine");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        // It filled up during the copy.
+        let filled = reason(ErrorKind::StorageFull.into());
+        assert_eq!(filled.message, "disk_full");
     }
 
     #[test]
