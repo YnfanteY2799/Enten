@@ -58,7 +58,8 @@ function TextField({ id, value, placeholder, onSave }: { id: string; value: stri
 			value={draft ?? value}
 			onChange={(event): void => setDraft(event.target.value)}
 			onKeyDown={(event): void => {
-				if (event.key === "Enter") event.currentTarget.blur();
+				// Enter also picks a word while Japanese is being typed: that one is not the end.
+				if (event.key === "Enter" && !event.nativeEvent.isComposing) event.currentTarget.blur();
 			}}
 			onBlur={(): void => {
 				if (draft !== null && draft.trim() !== value) onSave(draft.trim());

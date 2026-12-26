@@ -47,7 +47,8 @@ export default function TextField({ value, onCommit, ariaLabel, type = "text", p
 			onChange={(event): void => setDraft(event.target.value)}
 			onBlur={commit}
 			onKeyDown={(event): void => {
-				if (event.key === "Enter") event.currentTarget.blur();
+				// Enter also picks a word while Japanese is being typed: that one is not the end.
+				if (event.key === "Enter" && !event.nativeEvent.isComposing) event.currentTarget.blur();
 			}}
 		/>
 	);
