@@ -2,14 +2,18 @@ import { Content, Description, Dialog, Footer, Header, Title } from "@/component
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import { CheckIcon, CopyIcon, DownloadSimpleIcon } from "@phosphor-icons/react";
 import Button from "@/components/ui/animated/form/button/index.tsx";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
+import { VIEW_FADE, useShareReveal } from "../utils/shareMotion.ts";
 import { dropMessage, formatSizeBytes } from "@/utils/functions/helpers.ts";
 import useShareExport, { type ShareExport } from "../utils/useShareExport.ts";
 import useShareImport, { type ShareImport } from "../utils/useShareImport.ts";
+import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
 import FormError from "@/components/ui/FormError.tsx";
 import useFileDrop from "@/utils/hooks/useFileDrop.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import ShareExportPanel from "./ShareExportPanel.tsx";
 import ShareImportPanel from "./ShareImportPanel.tsx";
+import ShareStage from "./ShareStage.tsx";
 import RepoPreviewDialog from "./RepoPreviewDialog.tsx";
 import { useState, type ReactNode } from "react";
 
@@ -40,10 +44,14 @@ const FOOTER_BUTTON = "h-10 rounded-full px-5";
 export default function ShareListDialog({ open, onOpenChange, onApplied, initialTab = "export" }: ShareListDialogProps): ReactNode {
 	// State
 	const [tab, setTab] = useState<ShareTab>(initialTab);
+	/** The opening is over: a tab the user comes back to is simply there. */
+	const [switched, setSwitched] = useState<boolean>(false);
 
 	// Hooks
 	const t = useT();
+	const reduced = Boolean(useReducedMotion());
 	const list = useShareExport(open);
+	const { shown, landed } = useShareReveal(open, tab === "export" && list.loading);
 	const incoming = useShareImport({ mine: list.mine, onChanged: onApplied, onQueued: () => onOpenChange(false) });
 
 	// Dependant Hooks — a list dropped on either side is read; without this the page would open its install sheet over the dialog.
@@ -52,24 +60,33 @@ export default function ShareListDialog({ open, onOpenChange, onApplied, initial
 		enabled: open,
 		busy: incoming.look !== null,
 		onFile: (file): void => {
-			setTab("import");
+			changeTab("import");
 			void incoming.readFile(file);
 		},
 		onText: (text): void => {
-			setTab("import");
+			changeTab("import");
 			void incoming.readText(text);
 		},
 		onError: (cause): void => {
-			setTab("import");
+			changeTab("import");
 			incoming.fail(dropMessage(cause, t("sources.share.dropKind"), t("sources.file.readError")));
 		},
 	});
 
+	// Constants
+	const view = tab === "export" ? (list.loading ? "reading" : "export") : incoming.read ? "choice" : "text";
+
+	// Functions
+	function changeTab(next: ShareTab): void {
+		setSwitched(true);
+		setTab(next);
+	}
+
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
+		<Dialog open={shown} onOpenChange={onOpenChange}>
 			<Content
 				size="lg"
-				open={open}
+				open={shown}
 				dismissible
 				animation="lift"
 				backdrop="blur"
@@ -80,7 +97,9 @@ export default function ShareListDialog({ open, onOpenChange, onApplied, initial
 				<Header>
 					<Title className="font-heading text-[24px] font-bold tracking-tight">{t("sources.share.title")}</Title>
 					<Description className="text-[13.5px] leading-relaxed text-pretty text-muted-foreground">
-						{t(tab === "export" ? "sources.share.exportBody" : "sources.share.importBody")}
+						<m.span key={tab} className="block" variants={VIEW_FADE} initial={switched ? "hidden" : false} animate="shown">
+							{t(tab === "export" ? "sources.share.exportBody" : "sources.share.importBody")}
+						</m.span>
 					</Description>
 				</Header>
 
@@ -88,7 +107,7 @@ export default function ShareListDialog({ open, onOpenChange, onApplied, initial
 					<Segmented<ShareTab>
 						size="sm"
 						value={tab}
-						onValueChange={setTab}
+						onValueChange={changeTab}
 						aria-label={t("sources.share.title")}
 						className="shrink-0"
 						options={[
@@ -99,24 +118,32 @@ export default function ShareListDialog({ open, onOpenChange, onApplied, initial
 					{tab === "export" && <ExportSize list={list} />}
 				</div>
 
-				<div className="-mx-3 min-h-0 flex-1 [scrollbar-width:thin] [scrollbar-color:var(--border)_transparent] overflow-y-auto overscroll-contain">
+				<ShareStage view={view}>
 					{tab === "export" ? (
-						<ShareExportPanel list={list} />
+						<ShareExportPanel list={list} landed={landed} cascade={!switched && !reduced} />
 					) : (
 						<div className={incoming.read ? undefined : "px-3"}>
 							<ShareImportPanel incoming={incoming} dragging={dragging} />
 						</div>
 					)}
-				</div>
+				</ShareStage>
 
-				<FormError className="mt-3 text-[13px]">{tab === "export" ? list.error : incoming.error}</FormError>
+				<ErrorLine>{tab === "export" ? list.error : incoming.error}</ErrorLine>
 
-				<Footer className="items-center gap-2 pt-5">
-					{tab === "export" ? (
-						<ExportActions list={list} onClose={(): void => onOpenChange(false)} />
-					) : (
-						<ImportActions incoming={incoming} onClose={(): void => onOpenChange(false)} />
-					)}
+				<Footer className="pt-5">
+					<m.div
+						key={tab}
+						animate="shown"
+						variants={VIEW_FADE}
+						initial={switched ? "hidden" : false}
+						className="flex w-full flex-col-reverse items-center gap-2 sm:flex-row"
+					>
+						{tab === "export" ? (
+							<ExportActions list={list} onClose={(): void => onOpenChange(false)} />
+						) : (
+							<ImportActions incoming={incoming} onClose={(): void => onOpenChange(false)} />
+						)}
+					</m.div>
 				</Footer>
 
 				<RepoPreviewDialog
@@ -134,6 +161,25 @@ export default function ShareListDialog({ open, onOpenChange, onApplied, initial
 	);
 }
 
+/** The error of the tab that is open. It makes its own room instead of pushing the buttons down. */
+function ErrorLine({ children }: { children: string | null }): ReactNode {
+	return (
+		<AnimatePresence initial={false}>
+			{children && (
+				<m.div
+					exit={{ height: 0, opacity: 0 }}
+					initial={{ height: 0, opacity: 0 }}
+					animate={{ height: "auto", opacity: 1 }}
+					transition={{ duration: 0.22, ease: MOTION_EASE_SMOOTH }}
+					className="shrink-0 overflow-clip"
+				>
+					<FormError className="pt-3 text-[13px]">{children}</FormError>
+				</m.div>
+			)}
+		</AnimatePresence>
+	);
+}
+
 /** What the list holds as ticked, and how big the file is. */
 function ExportSize({ list }: { list: ShareExport }): ReactNode {
 	// Hooks
@@ -145,11 +191,11 @@ function ExportSize({ list }: { list: ShareExport }): ReactNode {
 	const { sourceCount, repoCount, text } = list;
 
 	return (
-		<p role="status" data-export-summary className="text-[13px] text-muted-foreground tabular-nums">
+		<m.p role="status" data-export-summary variants={VIEW_FADE} initial="hidden" animate="shown" className="text-[13px] text-muted-foreground tabular-nums">
 			{sourceCount + repoCount === 0
 				? t("sources.share.noneTicked")
 				: t("sources.share.size", { sources: sourceCount, repos: repoCount, size: formatSizeBytes(new Blob([text]).size) })}
-		</p>
+		</m.p>
 	);
 }
 

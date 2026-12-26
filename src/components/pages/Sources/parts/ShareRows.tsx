@@ -1,7 +1,9 @@
 import Checkbox from "@/components/ui/animated/form/checkbox/index.tsx";
 import { cn, sourceMonogram } from "@/utils/functions/helpers.ts";
 import { sourceFacts, type SharedSource } from "../utils/shareList.ts";
+import { ROW_RISE } from "../utils/shareMotion.ts";
 import SourceSeal from "./SourceSeal.tsx";
+import { m } from "motion/react";
 
 import type { ReactNode } from "react";
 
@@ -12,6 +14,8 @@ type ShareGroupProps = {
 	/** The group's own tick; `some` when only part of it is ticked. Leave out when nothing in it can be ticked. */
 	state?: "all" | "some" | "none";
 	onToggle?: (on: boolean) => void;
+	/** Its heading's place in the whole list, from 0; it comes in after what is above it. */
+	place: number;
 	children: ReactNode;
 };
 
@@ -20,13 +24,13 @@ type ShareGroupProps = {
  *
  * @example
  * ```tsx
- * <ShareGroup title="Anime" count="3 of 4" state="some" onToggle={(on) => include(ids, on)}>…</ShareGroup>
+ * <ShareGroup title="Anime" count="3 of 4" state="some" place={0} onToggle={(on) => include(ids, on)}>…</ShareGroup>
  * ```
  */
-export function ShareGroup({ title, count, state, onToggle, children }: ShareGroupProps): ReactNode {
+export function ShareGroup({ title, count, state, onToggle, place, children }: ShareGroupProps): ReactNode {
 	return (
 		<section aria-label={title}>
-			<div className="flex min-h-9 items-center gap-3 px-3">
+			<m.div custom={place} variants={ROW_RISE} className="flex min-h-9 items-center gap-3 px-3">
 				{state && onToggle ? (
 					<Checkbox
 						checked={state === "all"}
@@ -39,7 +43,7 @@ export function ShareGroup({ title, count, state, onToggle, children }: ShareGro
 					<span className="text-[13px] font-semibold">{title}</span>
 				)}
 				<span className="ms-auto text-[12.5px] text-muted-foreground tabular-nums">{count}</span>
-			</div>
+			</m.div>
 			<ul className="m-0 list-none p-0">{children}</ul>
 		</section>
 	);
@@ -53,12 +57,14 @@ type ShareSourceRowProps = SharePickProps & {
 	note?: string | null;
 	/** The note asks for something, rather than only saying where it stands. */
 	noteTone?: "quiet" | "warning";
+	/** Its place in the whole list, group headings counted. */
+	place: number;
 };
 
 /** One source of the list: its tick, its seal, its name, and what it needs. The whole row is the tick's label. */
-export function ShareSourceRow({ source, note, noteTone = "quiet", checked, disabled, onToggle }: ShareSourceRowProps): ReactNode {
+export function ShareSourceRow({ source, note, noteTone = "quiet", place, checked, disabled, onToggle }: ShareSourceRowProps): ReactNode {
 	return (
-		<li className="rounded-xl transition-colors hover:bg-foreground/[0.035]">
+		<m.li custom={place} variants={ROW_RISE} className="rounded-xl transition-colors hover:bg-foreground/[0.035]">
 			<Checkbox
 				checked={checked}
 				disabled={disabled}
@@ -86,8 +92,15 @@ export function ShareSourceRow({ source, note, noteTone = "quiet", checked, disa
 					</>
 				}
 			/>
-		</li>
+		</m.li>
 	);
+}
+
+/** Where each group's heading stands in the whole list, and last, where the next thing after them does. */
+export function groupPlaces(groups: ReadonlyArray<{ rows: ReadonlyArray<unknown> }>): Array<number> {
+	const places = [0];
+	for (const { rows } of groups) places.push(places[places.length - 1] + rows.length + 1);
+	return places;
 }
 
 /** All of `ids` ticked, some, or none. */

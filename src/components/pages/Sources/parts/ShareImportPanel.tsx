@@ -1,10 +1,11 @@
 import { byMode, canPick, needsKey, type ImportRow } from "../utils/shareList.ts";
-import { groupState, ShareGroup, ShareSourceRow } from "./ShareRows.tsx";
+import { groupPlaces, groupState, ShareGroup, ShareSourceRow } from "./ShareRows.tsx";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { FileArrowUpIcon } from "@phosphor-icons/react";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
+import { m, useReducedMotion } from "motion/react";
 import { useRef, type ReactNode } from "react";
 
 import type { ImportHow, ShareImport } from "../utils/useShareImport.ts";
@@ -95,10 +96,13 @@ function ImportText({ incoming, dragging }: ShareImportPanelProps): ReactNode {
 function ImportChoice({ incoming, dragging }: ShareImportPanelProps): ReactNode {
 	// Hooks
 	const { t, locale } = useIntl();
+	const reduced = Boolean(useReducedMotion());
 
 	// Constants
 	const { read, rows, picked, how, removed, repos } = incoming;
 	const replace = how === "replace";
+	const groups = byMode(rows, (row) => row.source);
+	const places = groupPlaces(groups);
 	const exported = read ? exportedOn(read.data.exported, locale) : null;
 	const named = removed.slice(0, NAMED).map((source) => source.name);
 	const more = removed.length - named.length;
@@ -121,7 +125,12 @@ function ImportChoice({ incoming, dragging }: ShareImportPanelProps): ReactNode 
 	}
 
 	return (
-		<div data-import-preview className={cn("flex flex-col gap-4 rounded-2xl transition-shadow", dragging && "ring-2 ring-primary")}>
+		<m.div
+			animate="shown"
+			data-import-preview
+			initial={reduced ? "shown" : "hidden"}
+			className={cn("flex flex-col gap-4 rounded-2xl transition-shadow", dragging && "ring-2 ring-primary")}
+		>
 			<div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3">
 				<p className="text-[14px] font-medium">
 					{t("sources.share.found", {
@@ -191,20 +200,22 @@ function ImportChoice({ incoming, dragging }: ShareImportPanelProps): ReactNode 
 				</section>
 			)}
 
-			{byMode(rows, (row) => row.source).map((group) => {
+			{groups.map((group, at) => {
 				const open = group.rows.filter((row) => canPick(row, replace)).map((row) => row.source.id);
 				return (
 					<ShareGroup
 						key={group.mode}
+						place={places[at]}
 						title={t(`sources.file.mode.${group.mode}`)}
 						count={t("sources.share.countOf", { n: open.filter((id) => picked.has(id)).length, total: group.rows.length })}
 						state={open.length > 0 ? groupState(open, (id) => picked.has(id)) : undefined}
 						onToggle={(on): void => incoming.include(open, on)}
 					>
-						{group.rows.map((row) => (
+						{group.rows.map((row, index) => (
 							<ShareSourceRow
 								key={row.source.id}
 								source={row.source}
+								place={places[at] + 1 + index}
 								checked={picked.has(row.source.id)}
 								disabled={!canPick(row, replace)}
 								onToggle={(on): void => incoming.include([row.source.id], on)}
@@ -218,7 +229,7 @@ function ImportChoice({ incoming, dragging }: ShareImportPanelProps): ReactNode 
 			{read && read.skippedSecrets > 0 && (
 				<p className="px-3 text-[13px] text-muted-foreground">{t("sources.share.skippedSecrets", { n: read.skippedSecrets })}</p>
 			)}
-		</div>
+		</m.div>
 	);
 }
 

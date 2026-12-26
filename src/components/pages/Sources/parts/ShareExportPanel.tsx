@@ -1,23 +1,33 @@
-import { groupState, ShareGroup, ShareSourceRow } from "./ShareRows.tsx";
+import { groupPlaces, groupState, ShareGroup, ShareSourceRow } from "./ShareRows.tsx";
 import { needsKey, repoKey, staysHere } from "../utils/shareList.ts";
 import Checkbox from "@/components/ui/animated/form/checkbox/index.tsx";
 import EmptyNote from "@/components/ui/EmptyNote.tsx";
 import { CaretRightIcon } from "@phosphor-icons/react";
+import { ROW_RISE } from "../utils/shareMotion.ts";
+import { m } from "motion/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
 import type { ShareExport } from "../utils/useShareExport.ts";
 import type { SharedSource } from "../utils/shareList.ts";
 import type { ReactNode } from "react";
 
+type ShareExportPanelProps = {
+	list: ShareExport;
+	/** The dialog is in place, so the rows can come in. */
+	landed: boolean;
+	/** The rows come in one after another. Off when the user is only coming back to this tab. */
+	cascade: boolean;
+};
+
 /**
  * Export (F88): what goes in the list, everything ticked, by mode. The file itself is one fold away.
  *
  * @example
  * ```tsx
- * <ShareExportPanel list={useShareExport(open)} />
+ * <ShareExportPanel list={useShareExport(open)} landed={landed} cascade />
  * ```
  */
-export default function ShareExportPanel({ list }: { list: ShareExport }): ReactNode {
+export default function ShareExportPanel({ list, landed, cascade }: ShareExportPanelProps): ReactNode {
 	// Hooks
 	const t = useT();
 
@@ -25,6 +35,8 @@ export default function ShareExportPanel({ list }: { list: ShareExport }): React
 	const { groups, repos, leftOut, include } = list;
 	const isOn = (key: string): boolean => !leftOut.has(key);
 	const repoKeys = repos.map((repo) => repoKey(repo.url));
+	const places = groupPlaces(groups);
+	const reposPlace = places[groups.length];
 
 	// Functions
 	function noteFor(source: SharedSource): string | null {
@@ -47,8 +59,8 @@ export default function ShareExportPanel({ list }: { list: ShareExport }): React
 	if (groups.length === 0 && repos.length === 0) return <EmptyNote>{t("sources.share.nothing")}</EmptyNote>;
 
 	return (
-		<div className="flex flex-col gap-3" data-share-export>
-			{groups.map(({ mode, rows }) => {
+		<m.div data-share-export className="flex flex-col gap-3" initial={cascade ? "hidden" : "shown"} animate={landed || !cascade ? "shown" : "hidden"}>
+			{groups.map(({ mode, rows }, group) => {
 				const ids = rows.map((source) => source.id);
 				return (
 					<ShareGroup
@@ -56,13 +68,15 @@ export default function ShareExportPanel({ list }: { list: ShareExport }): React
 						title={t(`sources.file.mode.${mode}`)}
 						count={countOf(ids)}
 						state={groupState(ids, isOn)}
+						place={places[group]}
 						onToggle={(on): void => include(ids, on)}
 					>
-						{rows.map((source) => (
+						{rows.map((source, row) => (
 							<ShareSourceRow
 								key={source.id}
 								source={source}
 								note={noteFor(source)}
+								place={places[group] + 1 + row}
 								checked={isOn(source.id)}
 								onToggle={(on): void => include([source.id], on)}
 							/>
@@ -71,9 +85,15 @@ export default function ShareExportPanel({ list }: { list: ShareExport }): React
 				);
 			})}
 			{repos.length > 0 && (
-				<ShareGroup title={t("sources.tabs.repos")} count={countOf(repoKeys)} state={groupState(repoKeys, isOn)} onToggle={(on): void => include(repoKeys, on)}>
-					{repos.map((repo) => (
-						<li key={repo.url} className="rounded-xl transition-colors hover:bg-foreground/[0.035]">
+				<ShareGroup
+					title={t("sources.tabs.repos")}
+					count={countOf(repoKeys)}
+					state={groupState(repoKeys, isOn)}
+					place={reposPlace}
+					onToggle={(on): void => include(repoKeys, on)}
+				>
+					{repos.map((repo, row) => (
+						<m.li key={repo.url} custom={reposPlace + 1 + row} variants={ROW_RISE} className="rounded-xl transition-colors hover:bg-foreground/[0.035]">
 							<Checkbox
 								checked={isOn(repoKey(repo.url))}
 								onCheckedChange={(next): void => include([repoKey(repo.url)], next === true)}
@@ -85,11 +105,11 @@ export default function ShareExportPanel({ list }: { list: ShareExport }): React
 									</span>
 								}
 							/>
-						</li>
+						</m.li>
 					))}
 				</ShareGroup>
 			)}
-			<details className="group mx-3 border-t border-border/60 pt-3">
+			<m.details custom={reposPlace + (repos.length > 0 ? repos.length + 1 : 0)} variants={ROW_RISE} className="group mx-3 border-t border-border/60 pt-3">
 				<summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 rounded-md text-[13px] font-medium text-foreground/80 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
 					<CaretRightIcon aria-hidden weight="bold" className="size-3 transition-transform group-open:rotate-90 motion-reduce:transition-none" />
 					{t("sources.share.seeText")}
@@ -102,7 +122,7 @@ export default function ShareExportPanel({ list }: { list: ShareExport }): React
 					onFocus={(event): void => event.currentTarget.select()}
 					className="mt-2.5 h-44 w-full resize-none [scrollbar-width:thin] rounded-2xl border border-border bg-foreground/[0.03] p-3 font-mono text-[11.5px] leading-relaxed text-foreground outline-none focus-visible:border-primary"
 				/>
-			</details>
-		</div>
+			</m.details>
+		</m.div>
 	);
 }
