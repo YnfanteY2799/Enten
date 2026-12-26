@@ -1,0 +1,515 @@
+//! When the library is scanned (`docs/reference/library.md` §3): at launch, on *Scan now*, and shortly after something
+//! changed in its folders.
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+use serde::Serialize;
+use tauri::{AppHandle, Manager};
+use tokio::sync::{Mutex, Notify, mpsc};
+
+use super::scan::{Report, Root, is_hidden, scan};
+use super::sorting::{Desk, Matched, UnsortedFile, unsorted};
+use super::{emit_changed, places, roots};
+use crate::db::Db;
+use crate::engine::TorrentEngine;
+use crate::error::IpcError;
+use crate::series::SeriesMatcher;
+use crate::settings::{Mode, Storage};
+use crate::sources::SourceEngine;
+
+/// A scan waits until the folders have been quiet for this long.
+const QUIET: Duration = Duration::from_secs(2);
+/// Unless they never are: a long copy still shows up now and then.
+const LONGEST_WAIT: Duration = Duration::from_secs(60);
+/// How often to look for a folder that was not there.
+const RETURN_CHECK: Duration = Duration::from_secs(30);
+/// *Scan now* answers after this long, even when AniList still has names to look at.
+const ANSWER_WITHIN: Duration = Duration::from_secs(10);
+/// A folder whose watcher keeps failing, a network share for example, is let go after this many times.
+const MOST_BREAKS: u32 = 5;
+/// `enten:library-changed` comes at most this often.
+const EVENT_EVERY: Duration = Duration::from_secs(1);
+
+/// `library_scan`.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanSummary {
+    pub added: usize,
+    pub missing: usize,
+    pub unsorted: usize,
+    /// Folders that could not be reached. Nothing in them was marked missing.
+    pub offline: Vec<Mode>,
+}
+
+/// The scans of the library, and what they wait for each other with.
+#[derive(Clone, Default)]
+pub struct Library(Arc<Inner>);
+
+#[derive(Default)]
+struct Inner {
+    scanning: Mutex<()>,
+    /// Two sorts at once would ask AniList the same things.
+    sorting: Mutex<()>,
+    folders_changed: Notify,
+}
+
+impl Library {
+    /// Scans now, and from then on whenever something changes.
+    pub fn start(&self, app: AppHandle, db: Db) {
+        let library = self.clone();
+        tauri::async_runtime::spawn(async move { library.follow(&app, &db).await });
+    }
+
+    /// The user chose another folder.
+    pub fn folders_changed(&self) {
+        self.0.folders_changed.notify_one();
+    }
+
+    /// *Scan now*. Files without a series are tried again.
+    pub async fn scan_now(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        mode: Option<Mode>,
+    ) -> Result<ScanSummary, IpcError> {
+        let report = self.look(app, db, mode, true).await?;
+        let sorting = {
+            let (library, app, db) = (self.clone(), app.clone(), db.clone());
+            tauri::async_runtime::spawn(async move { library.sort(&app, &db, None).await })
+        };
+        // It goes on by itself when it takes longer: AniList answers one name every two seconds.
+        if let Ok(done) = tokio::time::timeout(ANSWER_WITHIN, sorting).await {
+            done.map_err(|e| IpcError::new("internal", e.to_string()))??;
+        }
+        let mut unsorted = 0;
+        for wanted in [Mode::Anime, Mode::Manga] {
+            if mode.is_none_or(|mode| mode == wanted) {
+                unsorted += self.unsorted(app, db, wanted).await?.len();
+            }
+        }
+        Ok(ScanSummary {
+            added: report.added.len(),
+            missing: report.missing,
+            unsorted,
+            offline: report.offline,
+        })
+    }
+
+    /// `library_unsorted`.
+    pub async fn unsorted(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        mode: Mode,
+    ) -> Result<Vec<UnsortedFile>, IpcError> {
+        let (folders, _) = places(Some(app), Path::new("")).await?;
+        unsorted(db, &roots(&folders), mode, &app.state::<SeriesMatcher>()).await
+    }
+
+    /// `library_match`.
+    pub async fn pick(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        mode: Mode,
+        ids: &[i64],
+        anilist_id: i64,
+    ) -> Result<Matched, IpcError> {
+        let (folders, storage) = places(Some(app), Path::new("")).await?;
+        let matched = with_desk(app, db, &roots(&folders), &storage, async |desk| {
+            desk.pick(mode, ids, anilist_id).await
+        })
+        .await?;
+        // Sharing reads the files where they are now.
+        app.state::<TorrentEngine>()
+            .library_changed(Some(app), db, &[])
+            .await?;
+        let mut series = matched.left.clone();
+        series.push(matched.series_id);
+        emit_changed(app, mode, &series);
+        // Other files with that name have a series now too.
+        let (library, app, db) = (self.clone(), app.clone(), db.clone());
+        tauri::async_runtime::spawn(async move {
+            if let Err(e) = library.sort(&app, &db, None).await {
+                tracing::warn!(error = %e.message, "matching the library failed");
+            }
+        });
+        Ok(matched)
+    }
+
+    /// The first half of a scan: the disk.
+    async fn look(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        mode: Option<Mode>,
+        full: bool,
+    ) -> Result<Report, IpcError> {
+        let _scanning = self.0.scanning.lock().await;
+        let (folders, _) = places(Some(app), Path::new("")).await?;
+        let report = scan(db, &roots(&folders), mode, full).await?;
+        if report.changed() {
+            app.state::<TorrentEngine>()
+                .library_changed(Some(app), db, &report.lost)
+                .await?;
+            // Without ids: files without a series are part of the library too.
+            for changed in [Mode::Anime, Mode::Manga] {
+                if mode.is_none_or(|mode| mode == changed) {
+                    emit_changed(app, changed, &[]);
+                }
+            }
+        }
+        Ok(report)
+    }
+
+    /// The second half: a series for the files that have none, the ones in `only` or all.
+    async fn sort(&self, app: &AppHandle, db: &Db, only: Option<&[i64]>) -> Result<(), IpcError> {
+        let _sorting = self.0.sorting.lock().await;
+        let (folders, storage) = places(Some(app), Path::new("")).await?;
+        let mut news = Linked::new(app);
+        let sorted = with_desk(app, db, &roots(&folders), &storage, async |desk| {
+            desk.sort(only, |mode, id| news.add(mode, id)).await
+        })
+        .await;
+        let linked = news.any;
+        news.send();
+        if linked {
+            app.state::<TorrentEngine>()
+                .library_changed(Some(app), db, &[])
+                .await?;
+        }
+        sorted
+    }
+
+    async fn scan_and_sort(&self, app: &AppHandle, db: &Db, full: bool) -> Result<bool, IpcError> {
+        let report = self.look(app, db, None, full).await?;
+        let mut fresh = report.added;
+        fresh.extend(report.moved);
+        if full || !fresh.is_empty() {
+            let (library, app, db) = (self.clone(), app.clone(), db.clone());
+            // Not waited for: the folders are still watched while AniList is asked.
+            tauri::async_runtime::spawn(async move {
+                let only = (!full).then_some(fresh.as_slice());
+                if let Err(e) = library.sort(&app, &db, only).await {
+                    tracing::warn!(error = %e.message, "matching the library failed");
+                }
+            });
+        }
+        Ok(report.again)
+    }
+
+    async fn follow(&self, app: &AppHandle, db: &Db) {
+        // One place is enough: it only says that something changed.
+        let (tx, mut changes) = mpsc::channel(1);
+        let mut eyes = Eyes::new(tx);
+        let mut full = true;
+        eyes.update(app).await;
+        loop {
+            let again = match self.scan_and_sort(app, db, full).await {
+                Ok(again) => again,
+                Err(e) => {
+                    tracing::warn!(error = %e.message, "scanning the library failed");
+                    false
+                }
+            };
+            loop {
+                tokio::select! {
+                    Some(()) = changes.recv() => {
+                        wait_for_quiet(&mut changes, QUIET, LONGEST_WAIT).await;
+                        full = false;
+                        break;
+                    }
+                    () = self.0.folders_changed.notified() => {
+                        if let Some(news) = eyes.update(app).await {
+                            full = news == News::Folder;
+                            break;
+                        }
+                    }
+                    () = tokio::time::sleep(RETURN_CHECK) => {
+                        if let Some(news) = eyes.update(app).await {
+                            full = news == News::Folder;
+                            break;
+                        }
+                        if again {
+                            full = false;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+async fn wait_for_quiet(changes: &mut mpsc::Receiver<()>, quiet: Duration, longest: Duration) {
+    let from = Instant::now();
+    while from.elapsed() < longest
+        && matches!(
+            tokio::time::timeout(quiet, changes.recv()).await,
+            Ok(Some(()))
+        )
+    {}
+}
+
+async fn with_desk<T>(
+    app: &AppHandle,
+    db: &Db,
+    roots: &[Root],
+    storage: &Storage,
+    work: impl AsyncFnOnce(Desk<'_>) -> Result<T, IpcError>,
+) -> Result<T, IpcError> {
+    let client = app.state::<SourceEngine>().http().client();
+    let matcher = app.state::<SeriesMatcher>();
+    let engine = app.state::<TorrentEngine>();
+    work(Desk {
+        db,
+        roots,
+        storage,
+        matcher: &matcher,
+        client: Some(&client),
+        moving: engine.filing_lock(),
+    })
+    .await
+}
+
+/// Gathers the series that got files, so the page hears of many at once.
+struct Linked<'a> {
+    app: &'a AppHandle,
+    series: BTreeSet<(bool, i64)>,
+    sent: Instant,
+    any: bool,
+}
+
+impl<'a> Linked<'a> {
+    fn new(app: &'a AppHandle) -> Self {
+        Self {
+            app,
+            series: BTreeSet::new(),
+            sent: Instant::now(),
+            any: false,
+        }
+    }
+
+    fn add(&mut self, mode: Mode, id: i64) {
+        self.any = true;
+        self.series.insert((mode == Mode::Manga, id));
+        if self.sent.elapsed() >= EVENT_EVERY {
+            self.send();
+        }
+    }
+
+    fn send(&mut self) {
+        for mode in [Mode::Anime, Mode::Manga] {
+            let ids: Vec<i64> = self
+                .series
+                .iter()
+                .filter(|(manga, _)| *manga == (mode == Mode::Manga))
+                .map(|(_, id)| *id)
+                .collect();
+            if !ids.is_empty() {
+                emit_changed(self.app, mode, &ids);
+            }
+        }
+        self.series.clear();
+        self.sent = Instant::now();
+    }
+}
+
+/// Why the folders need a scan that no change asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum News {
+    /// The watcher stopped for a moment.
+    Gap,
+    /// The folder is new, or it is back.
+    Folder,
+}
+
+/// The watchers on the folders, one for each mode.
+struct Eyes {
+    tx: mpsc::Sender<()>,
+    on: Vec<Eye>,
+}
+
+struct Eye {
+    path: PathBuf,
+    /// Works for as long as it is kept. `None` for a folder that is not there, or that this system cannot watch.
+    _watcher: Option<RecommendedWatcher>,
+    there: bool,
+    /// The watcher said that it stopped working.
+    broken: Arc<AtomicBool>,
+    breaks: u32,
+}
+
+impl Eyes {
+    fn new(tx: mpsc::Sender<()>) -> Self {
+        Self { tx, on: Vec::new() }
+    }
+
+    async fn update(&mut self, app: &AppHandle) -> Option<News> {
+        match places(Some(app), Path::new("")).await {
+            Ok((folders, _)) => {
+                let paths = roots(&folders).map(|root| root.path);
+                self.watch(&paths)
+            }
+            Err(e) => {
+                tracing::warn!(error = %e.message, "the library folders are not known");
+                None
+            }
+        }
+    }
+
+    /// Follows the folders as they are now, and says when nobody saw what changed in one.
+    fn watch(&mut self, paths: &[PathBuf]) -> Option<News> {
+        let before = std::mem::take(&mut self.on);
+        let mut news = None;
+        let mut old = before;
+        for path in paths {
+            if self.on.iter().any(|eye| eye.path == *path) {
+                continue;
+            }
+            let there = path.is_dir();
+            let known = old
+                .iter()
+                .position(|eye| eye.path == *path)
+                .map(|at| old.swap_remove(at));
+            let eye = match known {
+                Some(eye) if eye.there == there => {
+                    let broken = eye.broken.load(Ordering::Relaxed);
+                    if broken && eye.breaks < MOST_BREAKS {
+                        news = news.max(Some(News::Gap));
+                        let breaks = eye.breaks + 1;
+                        drop(eye);
+                        self.open(path, there, breaks)
+                    } else {
+                        eye
+                    }
+                }
+                _ => {
+                    if there {
+                        news = Some(News::Folder);
+                    }
+                    self.open(path, there, 0)
+                }
+            };
+            self.on.push(eye);
+        }
+        news
+    }
+
+    fn open(&self, path: &Path, there: bool, breaks: u32) -> Eye {
+        let broken = Arc::new(AtomicBool::new(false));
+        let watcher = there.then(|| {
+            let (tx, broke, root) = (self.tx.clone(), broken.clone(), path.to_path_buf());
+            let mut watcher = notify::recommended_watcher(move |event| match event {
+                Ok(event) if matters(&event, &root) => {
+                    // A new folder with that name is not the one being watched.
+                    if matches!(event.kind, EventKind::Remove(_)) && event.paths.contains(&root) {
+                        broke.store(true, Ordering::Relaxed);
+                    }
+                    let _ = tx.try_send(());
+                }
+                Ok(_) => {}
+                Err(_) => broke.store(true, Ordering::Relaxed),
+            })?;
+            watcher.watch(path, RecursiveMode::Recursive)?;
+            Ok::<_, notify::Error>(watcher)
+        });
+        let watcher = watcher.and_then(|opened| {
+            opened
+                .inspect_err(|e| {
+                    // Launch and *Scan now* still find what changed.
+                    tracing::warn!(folder = %path.display(), error = %e, "a library folder is not watched");
+                })
+                .ok()
+        });
+        Eye {
+            path: path.to_path_buf(),
+            _watcher: watcher,
+            there,
+            broken,
+            breaks,
+        }
+    }
+}
+
+/// Reading a file, and what happens in hidden files, changes nothing here.
+fn matters(event: &notify::Event, root: &Path) -> bool {
+    if event.need_rescan() {
+        return true;
+    }
+    if matches!(event.kind, EventKind::Access(_)) {
+        return false;
+    }
+    event.paths.is_empty()
+        || event.paths.iter().any(|path| {
+            !path
+                .strip_prefix(root)
+                .unwrap_or(path)
+                .iter()
+                .any(|part| is_hidden(&part.to_string_lossy()))
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_change_in_the_folder_is_noticed_and_hidden_files_are_not() {
+        let dir = tempfile::tempdir().unwrap();
+        // The real path: macOS reports changes under /private.
+        let root = std::fs::canonicalize(dir.path()).unwrap().join("Anime");
+        let paths = [root.clone()];
+        let (tx, mut changes) = mpsc::channel(1);
+        let mut eyes = Eyes::new(tx);
+        assert_eq!(eyes.watch(&paths), None);
+        std::fs::create_dir(&root).unwrap();
+        assert_eq!(eyes.watch(&paths), Some(News::Folder));
+        assert_eq!(eyes.watch(&paths), None);
+
+        let wait = Duration::from_secs(5);
+        std::fs::write(root.join("01.mkv"), b"one").unwrap();
+        tokio::time::timeout(wait, changes.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        let quiet = Duration::from_millis(300);
+        wait_for_quiet(&mut changes, quiet, wait).await;
+        std::fs::write(root.join(".enten-1.part"), b"half").unwrap();
+        // The folder itself changes too on some systems, so only the name is checked there.
+        if cfg!(windows) {
+            assert!(tokio::time::timeout(quiet, changes.recv()).await.is_err());
+        }
+    }
+
+    #[test]
+    fn a_watcher_that_keeps_failing_is_let_go() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = [dir.path().to_path_buf()];
+        let (tx, _changes) = mpsc::channel(1);
+        let mut eyes = Eyes::new(tx);
+        eyes.watch(&paths);
+        for _ in 0..MOST_BREAKS {
+            eyes.on[0].broken.store(true, Ordering::Relaxed);
+            assert_eq!(eyes.watch(&paths), Some(News::Gap));
+        }
+        eyes.on[0].broken.store(true, Ordering::Relaxed);
+        assert_eq!(eyes.watch(&paths), None);
+    }
+
+    #[test]
+    fn reading_a_file_is_no_change() {
+        let root = Path::new("/a");
+        let event = |kind, path: &str| notify::Event::new(kind).add_path(PathBuf::from(path));
+        let read = EventKind::Access(notify::event::AccessKind::Read);
+        let made = EventKind::Create(notify::event::CreateKind::File);
+        assert!(!matters(&event(read, "/a/1.mkv"), root));
+        assert!(matters(&event(made, "/a/1.mkv"), root));
+        assert!(!matters(&event(made, "/a/.trash/1.mkv"), root));
+    }
+}

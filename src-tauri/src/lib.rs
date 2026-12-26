@@ -145,6 +145,9 @@ pub fn run() {
             commands::safety_evaluate,
             commands::safety_scan,
             commands::share_create,
+            commands::library_scan,
+            commands::library_unsorted,
+            commands::library_match,
             commands::safety_events,
             commands::home_list_blocks,
             commands::home_save_layout,
@@ -240,10 +243,13 @@ pub fn run() {
             app.manage(hints);
             app.manage(lock);
             app.manage(series::SeriesMatcher::default());
+            let library = library::Library::default();
+            app.manage(library.clone());
             // These finish what the last run left in the Safety Check, and filing asks the state above for the
             // folders and the series.
             torrent_engine.start_stats_loop(app.handle().clone(), db.clone());
-            direct_engine.start(app.handle().clone(), db);
+            direct_engine.start(app.handle().clone(), db.clone());
+            library.start(app.handle().clone(), db);
             lock_os::install(app.handle());
             desktop::install(app.handle());
             // F105: `--hidden` (autostart tray) starts with no window.

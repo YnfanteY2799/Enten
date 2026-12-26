@@ -18,7 +18,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 
 ### What is registered today
 
-`src-tauri/src/lib.rs` is the list of what exists; [`../STATUS.md`](../STATUS.md) keeps the count (119 on 25 Dec 2026). Every registered command is described below. These parts are **specified, not built**: *Library, series, progress*, *Rules*, *Sync*, *Reader*, *Player*, *Stats road and Recap*, *Library, Following and people*, and the v1.16 (RC-19) commands.
+`src-tauri/src/lib.rs` is the list of what exists; [`../STATUS.md`](../STATUS.md) keeps the count (124 on 26 Dec 2026). Every registered command is described below. These parts are **specified, not built**: *Library, series, progress* (except `library_scan`, `library_unsorted`, `library_match` and `share_create`), *Rules*, *Sync*, *Reader*, *Player*, *Stats road and Recap*, *Library, Following and people*, and the v1.16 (RC-19) commands.
 
 ## Commands
 
@@ -277,9 +277,9 @@ New `IpcError` variants: `Locked`, `WrongSecret { triesLeft: number }`, `Wait { 
 | Command | Args | Result | Milestone |
 |---|---|---|---|
 | `library_list` | `{ mode: Mode }` | `LibraryItem[]`, the whole library of the mode. Tabs, tags, sort and view are worked out in the page, so changing them asks nothing (this replaces the earlier `tab` / `filters` args) | 08 |
-| `library_scan` | `{ mode?: Mode }` | `{ added: number; missing: number; unsorted: number; offline: Mode[] }` (`offline`: folders that could not be reached; nothing in them was marked missing) | 08 |
-| `library_unsorted` | `{ mode: Mode }` | `UnsortedFile[]` | 08 |
-| `library_match` | `{ mode: Mode; fileIds: number[]; anilistId: number }` | `{ seriesId: number; linked: number; filed: number }`. Remembers the pick for the parsed name. Only files a download brought are moved | 08 |
+| `library_scan` | `{ mode?: Mode }` | `{ added: number; missing: number; unsorted: number; offline: Mode[] }` (`offline`: folders that could not be reached; nothing in them was marked missing). Answers within about 10 s of reading the disk; names AniList still has to answer arrive as `enten:library-changed`, and count as `unsorted` until then | 08 |
+| `library_unsorted` | `{ mode: Mode }` | `UnsortedFile[]`. A chapter made of images is one entry: `path` and `name` are its folder, `id` its first page. `candidates` come from what AniList answered in the last 24 h and can be empty; `series_match` asks | 08 |
+| `library_match` | `{ mode: Mode; fileIds: number[]; anilistId: number }` | `{ seriesId: number; linked: number; filed: number }`. Remembers the pick for the parsed name. Only files a download brought are moved. Also corrects files that have another series. `linked` counts the pages and subtitles that went along. Errors: `not_found`, `anilist_*` | 08 |
 | `share_create` | `{ fileId: number }` | `ShareLink`: the file's original magnet, or a new torrent made from it, shared from the library until the user stops it. Errors: `share_private`, `share_needs_dht`, `file_missing`, `share_failed`, `guard_holding`, `not_found` | 08 (D-78) |
 | `library_set` | `{ seriesId: number; status?: ListStatus; score?: number \| null }` | `LibraryItem` (F167). Adds the series when it is not in the library, so *Plan* is `status: "planning"` | 08 |
 | `library_remove` | `{ seriesId: number; deleteFiles: boolean }` | `null`. Progress and history stay. `deleteFiles` sends its files to the OS trash and stops sharing them; without it they stay on disk and scans leave the series out | 08 |
@@ -424,7 +424,7 @@ Listen with `listen(name, handler)` from `@tauri-apps/api/event`.
 | `enten:pause-all` | `{ paused: boolean }` | F82 · *Pause all* went on or off |
 | `enten:intake` | `{ item: IntakeItem }` | F3 · an item arrived, or was added or rejected |
 | `enten:download-completed` | `{ id: number; seriesId?: number; unitIds: number[] }` | once the files are in the library. `seriesId` is left out for `Unsorted` |
-| `enten:library-changed` | `{ mode: Mode; seriesIds: number[] }` (empty: ask for the whole library again) | 08, specified · after filing, a scan, a match, an edit or fresh AniList data; grouped to at most one a second |
+| `enten:library-changed` | `{ mode: Mode; seriesIds: number[] }` (empty: ask for the whole library again) | 08 · after filing, a scan or a match; while matching, at most one a second. After an edit or fresh AniList data: specified |
 | `enten:player` | `{ unitId: number; fileId: number; state: "opening" \| "playing" \| "ended"; positionS: number \| null; durationS: number \| null; ask: boolean }` | 08, specified · on change, and every 5 s while playing. `ask` with `ended`: the player gave no position, so ask whether it was finished |
 | `enten:safety-status` | `SafetyReport` | after inspect, after scan, on policy skip |
 | `enten:search-results` | `{ handle: string; status: "partial" \| "done" \| "error"; items: SearchHit[]; errors?: IpcError[]; sources: SourceAnswer[] }` (`SourceAnswer = { id: string; state: "asking" \| "answered" \| "failed" \| "timeout" \| "waiting" \| "skipped"; ms: number \| null }`, one per source in the user's order; `ms` counts from the start of the search. The first event lists every source as `asking`, before any answers; in order, the line after its first source starts `waiting`, and the sources the line never reaches end `skipped`) | streaming |

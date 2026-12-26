@@ -14,7 +14,7 @@ pub(crate) fn cmp(left: &str, right: &str) -> Ordering {
 /// ponytail: case fold is Unicode `to_lowercase`, not the NTFS upcase table.
 /// Ceiling: a few pairs (`ß` / `SS`) still compare unequal on Windows.
 /// Upgrade path: `CompareStringOrdinal` on Windows.
-fn storage_key(raw: &str) -> String {
+pub(crate) fn storage_key(raw: &str) -> String {
     if raw.contains("://") {
         return raw.to_owned();
     }

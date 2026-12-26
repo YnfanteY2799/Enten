@@ -1,0 +1,1160 @@
+//! Gives the files in the library a series (`docs/reference/library.md` §3): Enten's own guess after a scan, and
+//! *Pick series*. A file the user placed is only linked. One a download brought also moves to its series' folder.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+use sqlx::SqliteConnection;
+use tokio::sync::Mutex;
+
+use super::filing::{count_files, ensure_units, free_path, join_library, move_file};
+use super::layout::{
+    Place, SeriesName, UnitRef, base_of, folders_of, is_book, is_main, is_page, layout, mode_of,
+    only_unit, strip_ext,
+};
+use super::names::{Called, called};
+use super::scan::Root;
+use super::{remove_empty_parents, series_name};
+use crate::clock::now_ms;
+use crate::db::{Db, Priority, json_ids, path_key};
+use crate::error::IpcError;
+use crate::parse::{ParsedRelease, parse};
+use crate::series::{SeriesCandidate, SeriesMatcher, is_anilist, title_of};
+use crate::settings::{Mode, Storage};
+
+/// `LibraryFile` in `ipc.md`.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryFile {
+    pub id: i64,
+    pub path: String,
+    pub name: String,
+    pub bytes: i64,
+    pub missing: bool,
+    pub origin: String,
+    pub resolution: Option<String>,
+    pub group: Option<String>,
+    pub unit_to: Option<f64>,
+}
+
+/// One line of *files need a series*. A chapter that is a folder of images is one line, with the id of its first page.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnsortedFile {
+    pub file: LibraryFile,
+    pub parsed: ParsedRelease,
+    /// From what AniList answered today. Empty when it was not asked about this name yet.
+    pub candidates: Vec<SeriesCandidate>,
+}
+
+/// `library_match`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Matched {
+    pub series_id: i64,
+    pub linked: usize,
+    pub filed: usize,
+    /// The series these files had before.
+    #[serde(skip)]
+    pub left: Vec<i64>,
+}
+
+/// A row of `files` that is there, with the download that brought it.
+#[derive(Debug, Clone)]
+struct Item {
+    id: i64,
+    path: String,
+    size: i64,
+    origin: String,
+    series_id: Option<i64>,
+    mode: Mode,
+    /// Under the mode's folder, or its last folders when it is somewhere else.
+    below: String,
+    root: PathBuf,
+    brought: Option<Release>,
+}
+
+/// The download a file came with.
+#[derive(Debug, Clone)]
+struct Release {
+    key: String,
+    name: String,
+    /// The file's path inside it.
+    inner: String,
+}
+
+impl Item {
+    fn page(&self) -> bool {
+        self.mode == Mode::Manga && is_page(&self.path)
+    }
+
+    fn folder(&self) -> String {
+        let folder = Path::new(&self.path).parent();
+        path_key(&folder.unwrap_or(Path::new("")).to_string_lossy())
+    }
+
+    fn called(&self) -> Called {
+        match Path::new(&self.below).parent().filter(|_| self.page()) {
+            Some(folder) => called(self.mode, &folder.to_string_lossy()),
+            None => called(self.mode, &self.below),
+        }
+    }
+
+    /// Where filing leaves what it has no series for.
+    fn in_unsorted(&self) -> bool {
+        self.brought.is_some()
+            && folders_of(&self.below).first() == Some(&"Unsorted")
+            && folders_of(&self.below).len() > 1
+    }
+}
+
+/// Files that share a name, and so a series.
+struct Group {
+    title: String,
+    season: Option<u32>,
+    mode: Mode,
+    items: Vec<Item>,
+}
+
+/// What sorting works with. Without a `client` it only knows the user's picks and today's answers.
+pub(super) struct Desk<'a> {
+    pub db: &'a Db,
+    pub roots: &'a [Root],
+    pub storage: &'a Storage,
+    pub matcher: &'a SeriesMatcher,
+    pub client: Option<&'a reqwest::Client>,
+    /// Filing's own lock: two moves must not choose the same free name.
+    pub moving: &'a Mutex<()>,
+}
+
+impl Desk<'_> {
+    /// Tries to find a series for the files that have none: the ones in `only`, or all. `linked` hears of every
+    /// series that got files.
+    pub async fn sort(
+        &self,
+        only: Option<&[i64]>,
+        mut linked: impl FnMut(Mode, i64),
+    ) -> Result<(), IpcError> {
+        let only: Option<HashSet<i64>> = only.map(|ids| ids.iter().copied().collect());
+        let groups = groups(items(self.db, self.roots, false).await?);
+        let mut client = self.client;
+        for group in groups {
+            let asked = only
+                .as_ref()
+                .is_none_or(|only| group.items.iter().any(|item| only.contains(&item.id)));
+            if !asked {
+                continue;
+            }
+            let find = async |client| {
+                self.matcher
+                    .resolve_title(self.db, client, group.mode, &group.title, group.season)
+                    .await
+            };
+            let found = match find(client).await {
+                Err(e) if is_anilist(&e) => {
+                    // The next scan asks again. Picks still work.
+                    tracing::warn!(error = %e.message, "matching the library needs AniList");
+                    client = None;
+                    find(client).await?
+                }
+                other => other?,
+            };
+            let Some(id) = found else { continue };
+            let Some(series) = series_name(self.db, id).await? else {
+                continue;
+            };
+            let _moving = self.moving.lock().await;
+            let items = self.still_unsorted(group.items).await?;
+            if items.is_empty() {
+                continue;
+            }
+            let moves: Vec<bool> = items.iter().map(Item::in_unsorted).collect();
+            self.link(&series, &items, &moves, false).await?;
+            linked(group.mode, id);
+        }
+        Ok(())
+    }
+
+    /// AniList takes its time. What the user picked or moved meanwhile is left alone.
+    async fn still_unsorted(&self, mut items: Vec<Item>) -> Result<Vec<Item>, IpcError> {
+        let ids: Vec<i64> = items.iter().map(|item| item.id).collect();
+        let rows: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT id, path FROM files WHERE series_id IS NULL AND missing_at IS NULL \
+               AND id IN (SELECT value FROM json_each(?1))",
+        )
+        .bind(json_ids(&ids))
+        .fetch_all(&self.db.reader)
+        .await?;
+        let rows: HashMap<i64, String> = rows.into_iter().collect();
+        items.retain(|item| rows.get(&item.id) == Some(&item.path));
+        Ok(items)
+    }
+
+    /// *Pick series*: the user says which series these files are, for now and for the next ones with that name.
+    pub async fn pick(
+        &self,
+        mode: Mode,
+        ids: &[i64],
+        anilist_id: i64,
+    ) -> Result<Matched, IpcError> {
+        let series_id = self
+            .matcher
+            .adopt(self.db, self.client, mode, anilist_id)
+            .await?;
+        let series = series_name(self.db, series_id)
+            .await?
+            .ok_or_else(|| IpcError::new("not_found", "that series is not known"))?;
+        let _moving = self.moving.lock().await;
+        let all = items(self.db, self.roots, true).await?;
+        let chosen = with_companions(mode, ids, all);
+        if chosen.is_empty() {
+            return Err(IpcError::new(
+                "not_found",
+                "those files are not in the library",
+            ));
+        }
+        for (title, season) in names_of(&chosen) {
+            self.matcher
+                .remember_pick(self.db, mode, &title, season, series_id)
+                .await?;
+        }
+
+        let mut left: Vec<i64> = chosen.iter().filter_map(|item| item.series_id).collect();
+        left.sort_unstable();
+        left.dedup();
+        left.retain(|id| *id != series_id);
+        let mut moves = Vec::with_capacity(chosen.len());
+        for item in &chosen {
+            moves.push(self.filed_here(item).await?);
+        }
+        let filed = self.link(&series, &chosen, &moves, true).await?;
+        let old = left.clone();
+        self.db
+            .write(Priority::User, move |conn| {
+                Box::pin(async move {
+                    for id in old {
+                        leave_shelf(conn, id).await?;
+                    }
+                    Ok(())
+                })
+            })
+            .await?;
+        Ok(Matched {
+            series_id,
+            linked: chosen.len(),
+            filed,
+            left,
+        })
+    }
+
+    /// True when a download brought the file and it is still where Enten put it. One the user moved since is theirs.
+    async fn filed_here(&self, item: &Item) -> Result<bool, IpcError> {
+        let Some(release) = &item.brought else {
+            return Ok(false);
+        };
+        let Some(id) = item.series_id else {
+            return Ok(item.in_unsorted());
+        };
+        let Some(series) = series_name(self.db, id).await? else {
+            return Ok(false);
+        };
+        let inner = [release.inner.clone()];
+        let root_len = item.root.as_os_str().len();
+        let place = layout(item.mode, Some(&series), &release.name, &inner, root_len);
+        // A subtitle alone has no video to go beside, so only its folder says where it was put.
+        let put = item.root.join(&place[0].path);
+        let same = path_key(&put.to_string_lossy()) == path_key(&item.path);
+        let series_folder = item
+            .root
+            .join(place[0].path.iter().next().unwrap_or_default());
+        let companion = !is_main(item.mode, &item.path) && !item.page();
+        Ok(same
+            || companion
+                && super::scan::inside(
+                    &path_key(&item.path),
+                    &path_key(&series_folder.to_string_lossy()),
+                ))
+    }
+
+    /// Writes the series and the unit of each file, and moves those that `moves` says. Returns how many moved.
+    /// A file that cannot move, because a player has it open for example, is linked where it is.
+    async fn link(
+        &self,
+        series: &SeriesName,
+        items: &[Item],
+        moves: &[bool],
+        by_user: bool,
+    ) -> Result<usize, IpcError> {
+        // A film is one file. Its extras do not count, and two films in one series are not both number 1.
+        let films = items
+            .iter()
+            .filter(|item| is_main(item.mode, &item.path) && item.called().whole);
+        let single = series.single && films.count() == 1;
+        let mut places: Vec<Option<Place>> = vec![None; items.len()];
+        for (release, at) in releases(items, moves) {
+            let names: Vec<String> = at
+                .iter()
+                .filter_map(|&n| Some(items[n].brought.as_ref()?.inner.clone()))
+                .collect();
+            let first = &items[at[0]];
+            let root_len = first.root.as_os_str().len();
+            let found = layout(first.mode, Some(series), &release, &names, root_len);
+            for (n, place) in at.into_iter().zip(found) {
+                places[n] = Some(place);
+            }
+        }
+
+        let series_id = series.id;
+        let mut links = Vec::with_capacity(items.len());
+        for (item, place) in items.iter().zip(&places) {
+            links.push(match place {
+                Some(place) => Link {
+                    id: item.id,
+                    unit: place.unit,
+                    quality: place.quality.clone(),
+                },
+                None => {
+                    let called = item.called();
+                    let whole = called.whole && single && is_main(item.mode, &item.path);
+                    let known = is_main(item.mode, &item.path) || item.page();
+                    Link {
+                        id: item.id,
+                        unit: called
+                            .unit
+                            .or_else(|| whole.then(|| only_unit(item.mode)))
+                            .filter(|_| known),
+                        quality: (known && !item.page()).then_some(called.quality),
+                    }
+                }
+            });
+        }
+        self.db
+            .write(Priority::User, move |conn| {
+                Box::pin(async move { write_links(conn, series_id, links, by_user).await })
+            })
+            .await?;
+
+        let mut filed = 0;
+        for (item, place) in items.iter().zip(places) {
+            let Some(place) = place else { continue };
+            match self.relocate(item, &place.path).await {
+                Ok(moved) => filed += usize::from(moved),
+                Err(e) => {
+                    tracing::warn!(path = item.path, error = %e.message, "a sorted file stays where it is");
+                }
+            }
+        }
+        Ok(filed)
+    }
+
+    /// Moves one file. Its row says where it goes before it goes, and that it is not there yet: after a crash the
+    /// next scan finds the file by its bytes, wherever it is.
+    async fn relocate(&self, item: &Item, place: &Path) -> Result<bool, IpcError> {
+        let source = PathBuf::from(&item.path);
+        let wanted: PathBuf = item.root.join(place).components().collect();
+        if path_key(&wanted.to_string_lossy()) == path_key(&item.path) {
+            return Ok(false);
+        }
+        let target = free_path(wanted);
+        let to = target.to_string_lossy().into_owned();
+        self.point_row(item.id, to, true).await?;
+        if let Err(e) = move_file(&source, &target, &item.root, self.storage, item.id).await {
+            self.point_row(item.id, item.path.clone(), false).await?;
+            return Err(e);
+        }
+        let query = sqlx::query("UPDATE files SET missing_at = NULL WHERE id = ?1").bind(item.id);
+        self.db.execute(Priority::User, query).await?;
+        let roots: Vec<PathBuf> = self.roots.iter().map(|root| root.path.clone()).collect();
+        remove_empty_parents(&source, &roots);
+        Ok(true)
+    }
+
+    async fn point_row(&self, id: i64, path: String, moving: bool) -> Result<(), IpcError> {
+        let missing_at = moving.then(now_ms);
+        self.db
+            .write(Priority::User, move |conn| {
+                Box::pin(async move {
+                    // What was at that path once is gone from the disk: `free_path` looked.
+                    sqlx::query(
+                        "DELETE FROM files WHERE path = ?1 AND id <> ?2 AND missing_at IS NOT NULL",
+                    )
+                    .bind(&path)
+                    .bind(id)
+                    .execute(&mut *conn)
+                    .await?;
+                    sqlx::query("UPDATE files SET path = ?1, missing_at = ?2 WHERE id = ?3")
+                        .bind(path)
+                        .bind(missing_at)
+                        .bind(id)
+                        .execute(&mut *conn)
+                        .await?;
+                    Ok(())
+                })
+            })
+            .await?;
+        Ok(())
+    }
+}
+
+/// The items that move, by the release they came with.
+fn releases(items: &[Item], moves: &[bool]) -> Vec<(String, Vec<usize>)> {
+    let mut found: BTreeMap<&str, (String, Vec<usize>)> = BTreeMap::new();
+    for (n, item) in items.iter().enumerate() {
+        if let Some(release) = item.brought.as_ref().filter(|_| moves[n]) {
+            found
+                .entry(&release.key)
+                .or_insert_with(|| (release.name.clone(), Vec::new()))
+                .1
+                .push(n);
+        }
+    }
+    found.into_values().collect()
+}
+
+struct Link {
+    id: i64,
+    unit: Option<UnitRef>,
+    quality: Option<String>,
+}
+
+async fn write_links(
+    conn: &mut SqliteConnection,
+    series_id: i64,
+    links: Vec<Link>,
+    by_user: bool,
+) -> Result<(), sqlx::Error> {
+    for link in links {
+        let units = match &link.unit {
+            Some(unit) => ensure_units(conn, series_id, unit).await?,
+            None => Vec::new(),
+        };
+        // The user may have picked another series while Enten was asking AniList.
+        sqlx::query(
+            "UPDATE files SET series_id = ?2, unit_id = ?3, unit_to = ?4, quality = COALESCE(?5, quality) \
+             WHERE id = ?1 AND (series_id IS NULL OR ?6)",
+        )
+        .bind(link.id)
+        .bind(series_id)
+        .bind(units.first())
+        .bind(link.unit.and_then(|unit| unit.to))
+        .bind(link.quality)
+        .bind(by_user)
+        .execute(&mut *conn)
+        .await?;
+    }
+    // A series the user took out of the library stays out until they ask for it.
+    let removed: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM library_items WHERE series_id = ?1 AND deleted_at IS NOT NULL)",
+    )
+    .bind(series_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if removed && !by_user {
+        count_files(conn, series_id).await
+    } else {
+        join_library(conn, series_id).await
+    }
+}
+
+/// Takes a series off the shelf when nothing but the files that just left had put it there.
+async fn leave_shelf(conn: &mut SqliteConnection, series_id: i64) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "DELETE FROM library_items WHERE series_id = ?1 AND deleted_at IS NULL AND list_status = 'current' \
+           AND score IS NULL AND favourite = 0 AND tags = '[]' \
+           AND NOT EXISTS (SELECT 1 FROM files WHERE series_id = ?1) \
+           AND NOT EXISTS (SELECT 1 FROM progress p JOIN units u ON u.id = p.unit_id WHERE u.series_id = ?1) \
+           AND NOT EXISTS (SELECT 1 FROM favorites WHERE kind = 'series' AND ref = ?1)",
+    )
+    .bind(series_id)
+    .execute(&mut *conn)
+    .await?;
+    count_files(conn, series_id).await
+}
+
+/// The files that are there: the ones without a series, or all of them.
+async fn items(db: &Db, roots: &[Root], all: bool) -> Result<Vec<Item>, IpcError> {
+    type Raw = (
+        i64,
+        String,
+        i64,
+        String,
+        Option<i64>,
+        Option<i64>,
+        Option<String>,
+        Option<String>,
+        Option<i64>,
+        Option<String>,
+    );
+    let rows: Vec<Raw> = sqlx::query_as(
+        "SELECT f.id, f.path, f.size_bytes, f.origin, f.series_id, tf.torrent_id, tf.relative_path, t.name, h.id, h.filename \
+         FROM files f LEFT JOIN torrent_files tf ON tf.id = f.torrent_file_id \
+         LEFT JOIN torrents t ON t.id = tf.torrent_id LEFT JOIN http_transfers h ON h.file_id = f.id \
+         WHERE f.missing_at IS NULL AND (f.series_id IS NULL OR ?1) GROUP BY f.id ORDER BY f.path",
+    )
+    .bind(all)
+    .fetch_all(&db.reader)
+    .await?;
+    let mut items = Vec::with_capacity(rows.len());
+    for (id, path, size, origin, series_id, torrent, inner, name, transfer, direct) in rows {
+        let key = path_key(&path);
+        let root = roots
+            .iter()
+            .filter(|root| root.holds(&key))
+            // Both modes in one folder: the kind of file decides.
+            .max_by_key(|root| mode_of(&path) == Some(root.mode));
+        let Some(mode) = root.map(|root| root.mode).or_else(|| mode_of(&path)) else {
+            continue;
+        };
+        let below = match root {
+            Some(root) => {
+                let skip = root.path.components().count();
+                Path::new(&path).components().skip(skip).collect()
+            }
+            None => last_of(&path, 3),
+        };
+        let below: String = below.to_string_lossy().into_owned();
+        let brought = (origin == "download" && root.is_some()).then(|| {
+            let base = base_of(&path).to_string();
+            let folders = folders_of(&below);
+            match (torrent, inner, name, transfer, direct) {
+                (Some(id), Some(inner), Some(name), ..) => Release {
+                    key: format!("t{id}"),
+                    name,
+                    inner,
+                },
+                (_, _, _, Some(id), Some(name)) => Release {
+                    key: format!("h{id}"),
+                    name,
+                    inner: base,
+                },
+                // The download left the list, and its files stayed.
+                _ if folders.len() > 1 && folders[0] == "Unsorted" => {
+                    let mut inner = folders[2..].to_vec();
+                    inner.push(&base);
+                    Release {
+                        key: format!("u{}", folders[1].to_lowercase()),
+                        name: folders[1].to_string(),
+                        inner: inner.join("/"),
+                    }
+                }
+                _ => Release {
+                    key: format!("f{id}"),
+                    name: base.clone(),
+                    inner: base,
+                },
+            }
+        });
+        items.push(Item {
+            id,
+            path,
+            size,
+            origin,
+            series_id,
+            mode,
+            below,
+            root: root.map(|root| root.path.clone()).unwrap_or_default(),
+            brought,
+        });
+    }
+    Ok(items)
+}
+
+fn last_of(path: &str, count: usize) -> PathBuf {
+    let parts: Vec<_> = Path::new(path).components().collect();
+    parts[parts.len().saturating_sub(count).max(1).min(parts.len())..]
+        .iter()
+        .collect()
+}
+
+/// Leaves only what can have a series by itself: videos, books, and pages that are not the cover of a book.
+fn worth_sorting(items: &[Item]) -> Vec<bool> {
+    let books: HashSet<String> = items
+        .iter()
+        .filter(|item| is_book(&item.path))
+        .map(Item::folder)
+        .collect();
+    items
+        .iter()
+        .map(|item| {
+            is_main(item.mode, &item.path) || item.page() && !books.contains(&item.folder())
+        })
+        .collect()
+}
+
+/// The name of a release says more than the names of its files: "[Kira] Dandadan S2" with "01.mkv" in it.
+fn release_title(mode: Mode, name: &str) -> Option<(String, Option<u32>)> {
+    let (title, _) = title_of(name, mode)?;
+    let season = (mode == Mode::Anime).then(|| parse(name, mode).season);
+    Some((title, season.flatten()))
+}
+
+fn groups(items: Vec<Item>) -> Vec<Group> {
+    let worth = worth_sorting(&items);
+    // A whole release goes together, with its subtitles and the rest.
+    let releases: HashSet<String> = items
+        .iter()
+        .zip(&worth)
+        .filter(|(item, worth)| **worth && item.in_unsorted())
+        .filter_map(|(item, _)| Some(item.brought.as_ref()?.key.clone()))
+        .collect();
+    let mut groups: BTreeMap<String, Group> = BTreeMap::new();
+    for (item, worth) in items.into_iter().zip(worth) {
+        let release = item
+            .brought
+            .as_ref()
+            .filter(|release| item.in_unsorted() && releases.contains(&release.key));
+        let (key, named) = match release {
+            Some(release) => {
+                let named = release_title(item.mode, &release.name)
+                    .or_else(|| worth.then(|| item.called()).map(|c| (c.title, c.season)));
+                (format!("0{}", release.key), named)
+            }
+            None if worth => {
+                let called = item.called();
+                if called.key.is_empty() {
+                    continue;
+                }
+                let season = called.season.unwrap_or(1);
+                (
+                    format!("1{} {season} {}", item.mode.as_str(), called.key),
+                    Some((called.title, called.season)),
+                )
+            }
+            None => continue,
+        };
+        let group = groups.entry(key).or_insert_with(|| Group {
+            title: String::new(),
+            season: None,
+            mode: item.mode,
+            items: Vec::new(),
+        });
+        if group.title.is_empty()
+            && let Some((title, season)) = named
+        {
+            (group.title, group.season) = (title, season);
+        }
+        group.items.push(item);
+    }
+    groups.into_values().collect()
+}
+
+/// The files the user chose, with what goes along: the other pages of a chapter, the subtitles of an episode, and
+/// the rest of a release once all of its episodes are chosen.
+fn with_companions(mode: Mode, ids: &[i64], all: Vec<Item>) -> Vec<Item> {
+    let all: Vec<Item> = all.into_iter().filter(|item| item.mode == mode).collect();
+    let picked = |item: &Item| ids.contains(&item.id);
+    let folders: HashSet<String> = all
+        .iter()
+        .filter(|item| picked(item) && item.page())
+        .map(Item::folder)
+        .collect();
+    let release = |item: &Item| item.brought.as_ref().map(|r| r.key.clone());
+    let main = |item: &Item| is_main(item.mode, &item.path) || item.page();
+    let mut whole: HashSet<String> = all
+        .iter()
+        .filter(|item| picked(item))
+        .filter_map(release)
+        .collect();
+    for item in all.iter().filter(|item| main(item) && !picked(item)) {
+        if let Some(key) = release(item)
+            && !(item.page() && folders.contains(&item.folder()))
+        {
+            whole.remove(&key);
+        }
+    }
+    let stems: Vec<(String, String)> = all
+        .iter()
+        .filter(|item| picked(item) && is_main(item.mode, &item.path))
+        .map(|item| (item.folder(), stem_of(item)))
+        .collect();
+    let goes_along = |item: &Item| {
+        if item.page() && folders.contains(&item.folder()) {
+            return true;
+        }
+        if main(item) || item.brought.is_none() {
+            return false;
+        }
+        release(item).is_some_and(|key| whole.contains(&key))
+            || stems
+                .iter()
+                .any(|(folder, stem)| *folder == item.folder() && stem_of(item).starts_with(stem))
+    };
+    all.iter()
+        .filter(|item| picked(item) || goes_along(item))
+        .cloned()
+        .collect()
+}
+
+fn stem_of(item: &Item) -> String {
+    strip_ext(base_of(&item.path)).to_lowercase()
+}
+
+/// The names to remember a pick for: those of the files, and those of the releases they came with.
+fn names_of(items: &[Item]) -> Vec<(String, Option<u32>)> {
+    let mut names: BTreeMap<(String, u32), (String, Option<u32>)> = BTreeMap::new();
+    for item in items
+        .iter()
+        .filter(|item| is_main(item.mode, &item.path) || item.page())
+    {
+        let called = item.called();
+        let release = item
+            .brought
+            .as_ref()
+            .and_then(|release| release_title(item.mode, &release.name));
+        for (title, season) in [Some((called.title, called.season)), release]
+            .into_iter()
+            .flatten()
+        {
+            let key = crate::parse::normalize_title(&title);
+            names
+                .entry((key, season.unwrap_or(1)))
+                .or_insert((title, season));
+        }
+    }
+    names.into_values().collect()
+}
+
+/// The files of a mode that have no series, one line for each folder of images.
+pub(super) async fn unsorted(
+    db: &Db,
+    roots: &[Root],
+    mode: Mode,
+    matcher: &SeriesMatcher,
+) -> Result<Vec<UnsortedFile>, IpcError> {
+    let items = items(db, roots, false).await?;
+    let worth = worth_sorting(&items);
+    let mut lines: Vec<UnsortedFile> = Vec::new();
+    let mut folders: BTreeMap<String, usize> = BTreeMap::new();
+    for item in items
+        .into_iter()
+        .zip(worth)
+        .filter_map(|(item, worth)| (worth && item.mode == mode).then_some(item))
+    {
+        let path = if item.page() {
+            let folder = item.folder();
+            if let Some(&at) = folders.get(&folder) {
+                lines[at].file.bytes += item.size;
+                continue;
+            }
+            folders.insert(folder, lines.len());
+            let folder = Path::new(&item.path).parent().unwrap_or(Path::new(""));
+            folder.to_string_lossy().into_owned()
+        } else {
+            item.path.clone()
+        };
+        let called = item.called();
+        let name = base_of(&path).to_string();
+        let parsed = parse(&name, mode);
+        // As filing asks for it, so the answer it got is found again.
+        let (title, season) = item
+            .brought
+            .as_ref()
+            .filter(|_| item.in_unsorted())
+            .and_then(|release| release_title(mode, &release.name))
+            .unwrap_or((called.title, called.season));
+        lines.push(UnsortedFile {
+            candidates: matcher.guesses(mode, &title, season),
+            file: LibraryFile {
+                id: item.id,
+                name,
+                path,
+                bytes: item.size,
+                missing: false,
+                origin: item.origin,
+                resolution: parsed.resolution.clone(),
+                group: parsed.group.clone(),
+                unit_to: None,
+            },
+            parsed,
+        });
+    }
+    Ok(lines)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::scan::scan;
+    use super::*;
+    use crate::db;
+    use crate::series::anilist::{AniMedia, AniTitle};
+
+    struct Rig {
+        dir: tempfile::TempDir,
+        db: Db,
+        roots: [Root; 2],
+        storage: Storage,
+        matcher: SeriesMatcher,
+        moving: Mutex<()>,
+    }
+
+    fn media(id: i64, title: &str) -> AniMedia {
+        AniMedia {
+            id,
+            title: AniTitle {
+                english: Some(title.into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
+
+    impl Rig {
+        async fn new() -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            let db = db::open(&dir.path().join("enten.db")).await.unwrap();
+            let root = |mode, name: &str| {
+                let path = dir.path().join(name);
+                std::fs::create_dir_all(&path).unwrap();
+                Root::new(mode, &path.to_string_lossy())
+            };
+            let roots = [root(Mode::Anime, "Anime"), root(Mode::Manga, "Manga")];
+            Self {
+                dir,
+                db,
+                roots,
+                storage: Storage {
+                    reserve_gb: 5,
+                    ..Storage::default()
+                },
+                matcher: SeriesMatcher::default(),
+                moving: Mutex::new(()),
+            }
+        }
+
+        fn put(&self, path: &str) {
+            let path = self.dir.path().join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, path.to_string_lossy().as_bytes()).unwrap();
+        }
+
+        /// What AniList would answer for these words.
+        fn answer(&self, mode: Mode, key: &str, found: &[AniMedia]) {
+            self.matcher.anilist().remember(mode, key, found.to_vec());
+        }
+
+        fn desk(&self) -> Desk<'_> {
+            Desk {
+                db: &self.db,
+                roots: &self.roots,
+                storage: &self.storage,
+                matcher: &self.matcher,
+                client: None,
+                moving: &self.moving,
+            }
+        }
+
+        async fn scan(&self) {
+            scan(&self.db, &self.roots, None, true).await.unwrap();
+        }
+
+        async fn sort(&self) -> Vec<i64> {
+            let mut linked = Vec::new();
+            self.desk()
+                .sort(None, |_, id| linked.push(id))
+                .await
+                .unwrap();
+            linked
+        }
+
+        async fn run(&self, sql: &'static str) {
+            self.db
+                .write(Priority::User, move |conn| {
+                    Box::pin(async move {
+                        sqlx::raw_sql(sql).execute(&mut *conn).await?;
+                        Ok(())
+                    })
+                })
+                .await
+                .unwrap();
+        }
+
+        /// Path, AniList id and unit of every file that is there.
+        async fn files(&self) -> Vec<(String, Option<i64>, Option<f64>)> {
+            let rows: Vec<(String, Option<i64>, Option<f64>)> = sqlx::query_as(
+                "SELECT f.path, s.anilist_id, u.number FROM files f LEFT JOIN series s ON s.id = f.series_id \
+                 LEFT JOIN units u ON u.id = f.unit_id WHERE f.missing_at IS NULL ORDER BY f.path",
+            )
+            .fetch_all(&self.db.reader)
+            .await
+            .unwrap();
+            rows.into_iter()
+                .map(|(path, series, unit)| {
+                    let path = Path::new(&path);
+                    assert!(path.is_file(), "{path:?}");
+                    let below = path.strip_prefix(self.dir.path()).unwrap();
+                    let below = below.to_string_lossy().replace('\\', "/");
+                    (below, series, unit)
+                })
+                .collect()
+        }
+
+        /// AniList id, episodes on disk and whether it was removed, of every series on the shelf.
+        async fn shelf(&self) -> Vec<(i64, i64, bool)> {
+            sqlx::query_as(
+                "SELECT s.anilist_id, l.on_disk_units, l.deleted_at IS NOT NULL FROM library_items l \
+                 JOIN series s ON s.id = l.series_id ORDER BY s.anilist_id",
+            )
+            .fetch_all(&self.db.reader)
+            .await
+            .unwrap()
+        }
+
+        async fn ids(&self, like: &str) -> Vec<i64> {
+            sqlx::query_scalar("SELECT id FROM files WHERE path LIKE ?1 ORDER BY path")
+                .bind(like.to_string())
+                .fetch_all(&self.db.reader)
+                .await
+                .unwrap()
+        }
+
+        /// Marks what is under `Unsorted` as brought by a download that is not in the list any more.
+        async fn downloaded(&self) {
+            self.run("UPDATE files SET origin = 'download' WHERE path LIKE '%Unsorted%'")
+                .await;
+        }
+    }
+
+    fn at(path: &str, series: i64, unit: f64) -> (String, Option<i64>, Option<f64>) {
+        (path.to_string(), Some(series), Some(unit))
+    }
+
+    #[tokio::test]
+    async fn files_the_user_placed_are_linked_and_never_moved() {
+        let rig = Rig::new().await;
+        rig.put("Anime/My shows/Frieren/01 - The Journey's End.mkv");
+        rig.put("Anime/My shows/Frieren/02.mkv");
+        rig.put("Anime/Unknown thing - 01.mkv");
+        rig.put("Manga/Berserk/v07.cbz");
+        rig.put("Manga/Berserk/c012/1.jpg");
+        rig.put("Manga/Berserk/c012/2.jpg");
+        rig.scan().await;
+        rig.answer(Mode::Anime, "frieren", &[media(1, "Frieren")]);
+        rig.answer(Mode::Manga, "berserk", &[media(2, "Berserk")]);
+        rig.answer(Mode::Anime, "unknown thing", &[media(3, "Something else")]);
+        assert_eq!(rig.sort().await.len(), 2);
+        assert_eq!(
+            rig.files().await,
+            [
+                at("Anime/My shows/Frieren/01 - The Journey's End.mkv", 1, 1.0),
+                at("Anime/My shows/Frieren/02.mkv", 1, 2.0),
+                ("Anime/Unknown thing - 01.mkv".to_string(), None, None),
+                at("Manga/Berserk/c012/1.jpg", 2, 12.0),
+                at("Manga/Berserk/c012/2.jpg", 2, 12.0),
+                at("Manga/Berserk/v07.cbz", 2, 7.0),
+            ]
+        );
+        assert_eq!(rig.shelf().await, [(1, 2, false), (2, 2, false)]);
+        assert!(rig.sort().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_series_the_user_removed_is_not_brought_back() {
+        let rig = Rig::new().await;
+        rig.put("Anime/Frieren - 01.mkv");
+        rig.scan().await;
+        rig.answer(Mode::Anime, "frieren", &[media(1, "Frieren")]);
+        rig.sort().await;
+        rig.run("UPDATE library_items SET deleted_at = 5").await;
+        rig.put("Anime/Frieren - 02.mkv");
+        rig.scan().await;
+        rig.sort().await;
+        assert_eq!(rig.files().await[1], at("Anime/Frieren - 02.mkv", 1, 2.0));
+        assert_eq!(rig.shelf().await, [(1, 2, true)]);
+        // Picking it by hand is asking for it.
+        let ids = rig.ids("%02.mkv").await;
+        rig.desk().pick(Mode::Anime, &ids, 1).await.unwrap();
+        assert_eq!(rig.shelf().await, [(1, 2, false)]);
+    }
+
+    #[tokio::test]
+    async fn an_unsorted_download_is_filed_once_its_series_is_sure() {
+        let rig = Rig::new().await;
+        let folder = "Anime/Unsorted/[Kira] Sousou (1080p)";
+        for name in ["Sousou - 01.mkv", "Sousou - 02.mkv"] {
+            rig.put(&format!("{folder}/{name}"));
+        }
+        rig.scan().await;
+        rig.put(&format!("{folder}/Sousou - 01.en.ass"));
+        rig.put(&format!("{folder}/notes.txt"));
+        // Those two have rows because filing wrote them.
+        for name in ["Sousou - 01.en.ass", "notes.txt"] {
+            let path = rig.dir.path().join(folder).join(name);
+            let path: PathBuf = path.components().collect();
+            let insert = sqlx::query(
+                "INSERT INTO files (path, size_bytes, mtime, origin, seen_at) VALUES (?1, 1, 1, 'download', 1)",
+            )
+            .bind(path.to_string_lossy().into_owned());
+            rig.db.execute(Priority::User, insert).await.unwrap();
+        }
+        rig.downloaded().await;
+        rig.sort().await;
+        assert!(rig.files().await.iter().all(|file| file.1.is_none()));
+
+        rig.answer(Mode::Anime, "frieren", &[media(1, "Frieren")]);
+        let lines = unsorted(&rig.db, &rig.roots, Mode::Anime, &rig.matcher)
+            .await
+            .unwrap();
+        assert_eq!(lines.len(), 2);
+        let ids: Vec<i64> = lines.iter().map(|line| line.file.id).collect();
+        let done = rig.desk().pick(Mode::Anime, &ids, 1).await.unwrap();
+        assert_eq!((done.linked, done.filed), (4, 4));
+        assert_eq!(
+            rig.files().await,
+            [
+                ("Anime/Frieren/Extras/notes.txt".to_string(), Some(1), None),
+                (
+                    "Anime/Frieren/Season 01/Frieren - S01E01 [Kira][1080p].en.ass".to_string(),
+                    Some(1),
+                    None
+                ),
+                at(
+                    "Anime/Frieren/Season 01/Frieren - S01E01 [Kira][1080p].mkv",
+                    1,
+                    1.0
+                ),
+                at(
+                    "Anime/Frieren/Season 01/Frieren - S01E02 [Kira][1080p].mkv",
+                    1,
+                    2.0
+                ),
+            ]
+        );
+        assert!(!rig.roots[0].path.join("Unsorted").exists());
+        // The next one with that name needs nobody.
+        rig.put("Anime/Unsorted/[Kira] Sousou - 03 (1080p)/[Kira] Sousou - 03 (1080p).mkv");
+        rig.scan().await;
+        rig.downloaded().await;
+        rig.sort().await;
+        assert!(rig.files().await.contains(&at(
+            "Anime/Frieren/Season 01/Frieren - S01E03 [Kira][1080p].mkv",
+            1,
+            3.0
+        )));
+    }
+
+    #[tokio::test]
+    async fn a_wrong_series_can_be_corrected() {
+        let rig = Rig::new().await;
+        let name = "[Kira] One-Punch Man S3 - 12 (480p).mkv";
+        rig.put("Anime/One-Punch Man/Season 03/One-Punch Man - S03E12 [Kira][480p].mkv");
+        rig.put("Anime/Mine/One-Punch Man S3 - 01.mkv");
+        rig.scan().await;
+        rig.answer(
+            Mode::Anime,
+            "x",
+            &[
+                media(1, "One-Punch Man"),
+                media(3, "One-Punch Man Season 3"),
+            ],
+        );
+        // An older version took both for the first season.
+        let all = rig.ids("%").await;
+        rig.desk().pick(Mode::Anime, &all, 1).await.unwrap();
+        rig.run("DELETE FROM series_aliases").await;
+        rig.run(
+            "INSERT INTO torrents (id, infohash, name, magnet, save_path, state, added_at) \
+               VALUES (1, 'aa', '[Kira] One-Punch Man S3 - 12 (480p).mkv', '', '', 'completed', 1); \
+             INSERT INTO torrent_files (id, torrent_id, index_in_torrent, relative_path, size_bytes) \
+               VALUES (1, 1, 0, '[Kira] One-Punch Man S3 - 12 (480p).mkv', 5); \
+             UPDATE files SET torrent_file_id = 1, torrent_id = 1, origin = 'download' WHERE path LIKE '%S03E12%'",
+        )
+        .await;
+        assert_eq!(rig.shelf().await, [(1, 2, false)]);
+
+        let done = rig.desk().pick(Mode::Anime, &all, 3).await.unwrap();
+        assert_eq!((done.linked, done.filed, done.left.len()), (2, 1, 1));
+        assert_eq!(
+            rig.files().await,
+            [
+                at("Anime/Mine/One-Punch Man S3 - 01.mkv", 3, 1.0),
+                at(
+                    "Anime/One-Punch Man Season 3/Season 03/One-Punch Man Season 3 - S03E12 [Kira][480p].mkv",
+                    3,
+                    12.0
+                ),
+            ]
+        );
+        // Nothing else had put the first season on the shelf.
+        assert_eq!(rig.shelf().await, [(3, 2, false)]);
+        let client = reqwest::Client::new();
+        let next = rig
+            .matcher
+            .resolve(&rig.db, &client, Mode::Anime, name)
+            .await
+            .unwrap();
+        assert_eq!(next, Some(done.series_id));
+    }
+
+    #[tokio::test]
+    async fn a_download_the_user_moved_is_only_linked() {
+        let rig = Rig::new().await;
+        rig.put("Anime/Best of/Frieren - 01.mkv");
+        rig.scan().await;
+        rig.run("UPDATE files SET origin = 'download'").await;
+        rig.answer(Mode::Anime, "frieren", &[media(1, "Frieren")]);
+        rig.sort().await;
+        assert_eq!(
+            rig.files().await,
+            [at("Anime/Best of/Frieren - 01.mkv", 1, 1.0)]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_film_is_its_only_episode_and_an_extra_is_none() {
+        let rig = Rig::new().await;
+        rig.put("Anime/A Silent Voice (2016)/A Silent Voice (2016) [1080p].mkv");
+        rig.put("Anime/A Silent Voice (2016)/Extras/Interview.mkv");
+        rig.scan().await;
+        let film = AniMedia {
+            format: Some("MOVIE".into()),
+            episodes: Some(1),
+            ..media(1, "A Silent Voice")
+        };
+        rig.answer(Mode::Anime, "a silent voice", &[film]);
+        rig.sort().await;
+        let units: Vec<Option<f64>> = rig.files().await.into_iter().map(|f| f.2).collect();
+        assert_eq!(units, [Some(1.0), None]);
+    }
+
+    #[tokio::test]
+    async fn a_chapter_of_images_is_one_line_and_is_picked_whole() {
+        let rig = Rig::new().await;
+        for page in ["1.jpg", "2.jpg", "3.jpg"] {
+            rig.put(&format!("Manga/Obscure/c004/{page}"));
+        }
+        rig.put("Manga/Other v01.cbz");
+        rig.scan().await;
+        let lines = unsorted(&rig.db, &rig.roots, Mode::Manga, &rig.matcher)
+            .await
+            .unwrap();
+        let names: Vec<&str> = lines.iter().map(|line| line.file.name.as_str()).collect();
+        assert_eq!(names, ["c004", "Other v01.cbz"]);
+        assert!(
+            unsorted(&rig.db, &rig.roots, Mode::Anime, &rig.matcher)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        rig.answer(Mode::Manga, "y", &[media(9, "Obscure")]);
+        let done = rig
+            .desk()
+            .pick(Mode::Manga, &[lines[0].file.id], 9)
+            .await
+            .unwrap();
+        assert_eq!((done.linked, done.filed), (3, 0));
+        assert_eq!(rig.shelf().await, [(9, 1, false)]);
+    }
+
+    #[tokio::test]
+    async fn picking_nothing_or_an_unknown_series_is_an_error() {
+        let rig = Rig::new().await;
+        rig.answer(Mode::Anime, "x", &[media(1, "Frieren")]);
+        let code = async |ids: &[i64], id| {
+            let done = rig.desk().pick(Mode::Anime, ids, id).await;
+            done.unwrap_err().code
+        };
+        assert_eq!(code(&[7], 1).await, "not_found");
+        assert_eq!(code(&[7], 2).await, "not_found");
+    }
+}

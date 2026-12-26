@@ -65,13 +65,32 @@ Off by default. `downloads.shareWhenDone` (default `false`) replaces `downloads.
 
 ## 3. Scan
 
-- Runs at launch, on *Scan now*, and 2 s after the last file-system change in either folder.
-- New files are parsed and matched like downloads, but only **linked**. Without a sure match they are listed as *Unsorted* wherever they are.
-- A file that is gone gets `missing_at`; it is not forgotten. One that turns up elsewhere with the same hash keeps its row.
-- A folder that cannot be reached (drive unplugged) marks **nothing** missing; the scan names the mode in `offline`.
-- Playable: `mkv mp4 webm avi mov m2ts ts`. Readable: `cbz zip cbr pdf epub` and folders of images. Other files are ignored unless a download brought them.
+*Built 26 Dec 2026 (`library/scan.rs`, `names.rs`, `sorting.rs`, `service.rs`).*
 
-**Unsorted:** the Library shows a line, *3 files need a series*, that opens the list. *Pick series* (`library_match`) links them, remembers the pick for that name (`series_aliases`), and files those that came from a download. For files the user placed it only links.
+- Runs at launch, on *Scan now*, and 2 s after the last file-system change in either folder. While something keeps changing (a long copy) it runs once a minute.
+- New files are parsed and matched like downloads, but only **linked**: a scan never moves, renames or deletes a file the user placed. Without a sure match they are listed as *Unsorted* wherever they are.
+- A file that is gone gets `missing_at`; it is not forgotten. One that turns up elsewhere with the same hash keeps its row, with its series and unit.
+- A folder that cannot be reached (drive unplugged) marks **nothing** missing; the scan names the mode in `offline`. Enten looks for it again every 30 s and scans when it is back. The same goes for a single subfolder it may not read. On Linux and macOS a folder that is suddenly empty counts as a drive that is not mounted.
+- Playable: `mkv mp4 webm avi mov m2ts ts m4v`. Readable: `cbz zip cbr cb7 pdf epub` and folders of images. Other files are ignored unless a download brought them. Hidden files and folders (a dot in front) are skipped.
+- **A folder of images** is a chapter when no book is beside the images, and the folder has a number (`c012`, `Chapter 12`, `012`) or holds three images or more and no other folder. Anything else is a cover.
+- A series the user removed from the library stays out: its new files are linked to it, and it does not come back by itself.
+
+**What a file is called.** The file name decides. When it starts with its number (`01 - The Journey.mkv`, `S01E04.mkv`, `Episode 05.mkv`) or has no title, the nearest folder that names a series does. Folders that only sort are passed over: `Season 02` (which gives the season), `Chapters`, `v05`, `Movies`, `Downloads` and the like. What is in `Extras`, `Specials` or `Season 00` belongs to the series and is no episode.
+
+**When matching is tried.** Launch and *Scan now* try every file without a series; a change in the folder tries only the new and moved ones. AniList answers one name every two seconds, so *Scan now* answers after 10 s at most and the rest arrives through `enten:library-changed`. When AniList does not answer, the user's own picks still work and the next launch or *Scan now* asks again.
+
+**Unsorted:** the Library shows a line, *3 files need a series*, that opens the list. A chapter made of images is one line. *Pick series* (`library_match`) links the files, remembers the pick for their names (`series_aliases`; a season above 1 apart from the first), and files those that came from a download, with their subtitles. For files the user placed, or moved out of where Enten had put them, it only links. A file that is open in a player is linked and stays where it is.
+
+- It also **corrects** a file that has the wrong series. The old series leaves the library when nothing else had put it there: no other files, progress, score, tags or favourite.
+- An unsorted download is filed by itself once its series is sure.
+
+**Limits**
+
+- A shared file that was renamed **while Enten was closed** keeps its row, but its torrent stops sharing: librqbit opens it before the scan. *Share* starts it again.
+- Pages placed by hand have no hash. A moved page is found by its name, size and date.
+- Files that are only in the cloud (OneDrive) are not read, because reading one downloads it. They have no hash either.
+- While Enten runs, it holds the folders it watches. Windows may say that a USB drive with one of them is in use.
+- Some network drives do not report changes. Launch and *Scan now* find them.
 
 ## 4. Units and progress
 

@@ -1,0 +1,333 @@
+//! Which series and which episode, chapter or volume a file in the library folders is, from its name and the folders
+//! it is in (`docs/reference/library.md` §3). Pure functions.
+
+use std::sync::LazyLock;
+
+use regex::Regex;
+
+use super::layout::{
+    UnitKind, UnitRef, base_of, folders_of, is_bonus, quality_of, strip_ext, unit_of,
+};
+use crate::parse::{normalize_title, parse};
+use crate::series::title_of;
+use crate::settings::Mode;
+
+/// Folders people sort by. They name no series.
+const SORTING: [&str; 30] = [
+    "anime",
+    "manga",
+    "books",
+    "chapters",
+    "comics",
+    "complete",
+    "completed",
+    "download",
+    "downloads",
+    "film",
+    "films",
+    "finished",
+    "library",
+    "movie",
+    "movies",
+    "new folder",
+    "ona",
+    "onas",
+    "ova",
+    "ovas",
+    "reading",
+    "seasons",
+    "series",
+    "tv",
+    "tv series",
+    "tv shows",
+    "unsorted",
+    "video",
+    "videos",
+    "watching",
+];
+
+/// Folders for what comes with a series but is not one of its episodes.
+const EXTRAS: [&str; 15] = [
+    "bonus",
+    "bonuses",
+    "cd",
+    "cds",
+    "creditless",
+    "extra",
+    "extras",
+    "featurettes",
+    "menus",
+    "nc",
+    "ost",
+    "scans",
+    "sp",
+    "special",
+    "specials",
+];
+
+/// What a path says about its file.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Called {
+    pub title: String,
+    /// The normalized title. Empty when nothing names a series.
+    pub key: String,
+    pub season: Option<u32>,
+    pub unit: Option<UnitRef>,
+    /// The name has no number, and says nothing else either: the file can be a whole film.
+    pub whole: bool,
+    pub quality: String,
+}
+
+fn pattern(cell: &'static LazyLock<Option<Regex>>) -> Option<&'static Regex> {
+    cell.as_ref()
+}
+
+/// `Season 02`, `S2`.
+fn season_folder(name: &str) -> Option<u32> {
+    static SEASON: LazyLock<Option<Regex>> = LazyLock::new(|| {
+        Regex::new(r"(?i)^(?:season|saison|staffel|temporada|s)[ ._-]*(\d{1,2})$").ok()
+    });
+    pattern(&SEASON)?.captures(name.trim())?[1].parse().ok()
+}
+
+/// `012`, `c012`, `Volume 05`, `第12話`.
+fn numbered_folder(name: &str) -> bool {
+    static NUMBER: LazyLock<Option<Regex>> = LazyLock::new(|| {
+        Regex::new(
+            r"(?i)^(?:(?:chapter|chap|ch|c|volume|vol|v)[ ._-]*|第)?\d+(?:\.\d+)?(?:\s*-\s*\d+(?:\.\d+)?)?\s*[話巻]?$",
+        )
+        .ok()
+    });
+    pattern(&NUMBER).is_some_and(|number| number.is_match(name.trim()))
+}
+
+/// The number a name starts with: `01 - The Journey`, `S01E01 - …`, `Episode 05`.
+fn leading_number(name: &str) -> Option<f64> {
+    static LEADING: LazyLock<Option<Regex>> = LazyLock::new(|| {
+        Regex::new(
+            r"(?i)^\s*(?:\[[^\]]*\]\s*)?(?:s\d{1,2}[ ._-]*e|\d{1,2}x|episode|ep|e|chapter|chap|ch|c|volume|vol|v|第)?[ ._#-]*(\d{1,4}(?:\.\d)?)(?:v\d)?(?:$|[^\d\p{L}]|[話巻])",
+        )
+        .ok()
+    });
+    pattern(&LEADING)?.captures(name)?[1].parse().ok()
+}
+
+fn is_in(list: &[&str], name: &str) -> bool {
+    list.contains(&name.trim().to_lowercase().as_str())
+}
+
+/// The title a folder names, with its season. `None` for one that only sorts.
+fn folder_title(mode: Mode, name: &str) -> Option<(String, String, Option<u32>)> {
+    let sorts = is_in(&SORTING, name)
+        || is_in(&EXTRAS, name)
+        || season_folder(name).is_some()
+        || numbered_folder(name);
+    if sorts {
+        return None;
+    }
+    let (title, key) = title_of(name, mode)?;
+    Some((title, key, parse(name, mode).season))
+}
+
+/// `path` is under the mode's folder. For a chapter that is a folder of images it is the path of that folder.
+pub(super) fn called(mode: Mode, path: &str) -> Called {
+    let name = strip_ext(base_of(path));
+    let folders = folders_of(path);
+    let parsed = parse(base_of(path), mode);
+    // "012" is no title. "86 - 01" has one.
+    let own =
+        title_of(base_of(path), mode).filter(|_| name.contains('-') || !numbered_folder(name));
+    let extra = folders
+        .iter()
+        .any(|folder| is_in(&EXTRAS, folder) || season_folder(folder) == Some(0))
+        || parsed.season == Some(0);
+    let unit = unit_of(mode, name, &parsed).filter(|_| !extra);
+    let folder = folders
+        .iter()
+        .rev()
+        .find_map(|folder| folder_title(mode, folder).map(|found| (*folder, found)));
+
+    // "91 Days - 03" starts with a number too, but that one is its title.
+    let number = leading_number(name);
+    let number_is_title = unit.is_some()
+        && own
+            .as_ref()
+            .is_some_and(|(title, _)| title.starts_with(|c: char| c.is_ascii_digit()));
+    let from_folder = extra || own.is_none() || (number.is_some() && !number_is_title);
+
+    let season_above = folders
+        .iter()
+        .rev()
+        .find_map(|folder| season_folder(folder));
+    let whole = folder.as_ref().map(|(folder, _)| parse(folder, mode));
+    let quality = quality_of(&parsed, whole.as_ref().unwrap_or(&parsed));
+    let folder = folder.map(|(_, found)| found);
+    let (title, key, of_folder, used_folder) = match (folder, own) {
+        (Some((title, key, season)), _) if from_folder => (title, key, season, true),
+        (Some((_, key, season)), Some(own)) => {
+            let same = key == own.1;
+            (own.0, own.1, season.filter(|_| same), false)
+        }
+        (None, Some(own)) => (own.0, own.1, None, false),
+        // "86/Season 01/S01E03": the only name is a number.
+        (_, None) => {
+            let bare = folders
+                .iter()
+                .rev()
+                .find(|folder| mode == Mode::Anime && normalize_title(folder).len() > 1)
+                .filter(|folder| folder.trim().bytes().all(|byte| byte.is_ascii_digit()));
+            let title = bare.map(|folder| folder.trim().to_string());
+            let title = title.unwrap_or_default();
+            (title.clone(), title, None, false)
+        }
+    };
+    let season = match mode {
+        Mode::Anime => parsed.season.or(season_above).or(of_folder),
+        Mode::Manga => None,
+    };
+    // A year at the front is not an episode.
+    let counted = number.filter(|n| used_folder && !extra && !(1900.0..2100.0).contains(n));
+    let unit = unit.or_else(|| {
+        let number = counted.filter(|_| !is_bonus(name))?;
+        Some(UnitRef {
+            kind: match mode {
+                Mode::Anime => UnitKind::Episode,
+                Mode::Manga => UnitKind::Chapter,
+            },
+            number,
+            to: None,
+            volume: None,
+        })
+    });
+    Called {
+        title,
+        key,
+        season: season.filter(|season| *season > 0),
+        whole: unit.is_none() && !extra && !is_bonus(name),
+        unit,
+        quality,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Key, season and first unit.
+    fn anime(path: &str) -> (String, Option<u32>, Option<f64>) {
+        let called = called(Mode::Anime, path);
+        (called.key, called.season, called.unit.map(|u| u.number))
+    }
+
+    fn manga(path: &str) -> (String, Option<&'static str>, Option<f64>) {
+        let called = called(Mode::Manga, path);
+        (
+            called.key,
+            called.unit.map(|u| u.kind.as_str()),
+            called.unit.map(|u| u.number),
+        )
+    }
+
+    fn is(key: &str, season: Option<u32>, unit: Option<f64>) -> (String, Option<u32>, Option<f64>) {
+        (key.to_string(), season, unit)
+    }
+
+    #[test]
+    fn a_name_that_says_it_all_wins_over_its_folders() {
+        let kept = is("frieren", Some(2), Some(3.0));
+        assert_eq!(anime("Frieren - S02E03 [Kira][1080p].mkv"), kept);
+        assert_eq!(
+            anime("Frieren/Season 02/Frieren - S02E03 [Kira][1080p].mkv"),
+            kept
+        );
+        assert_eq!(anime("Downloads/2026/Frieren - S02E03.mkv"), kept);
+        assert_eq!(anime(r"Watching\Frieren\Frieren - S02E03.mkv"), kept);
+    }
+
+    #[test]
+    fn a_name_that_starts_with_its_number_asks_the_folder() {
+        assert_eq!(anime("Frieren/01.mkv"), is("frieren", None, Some(1.0)));
+        assert_eq!(
+            anime("Frieren/Season 02/03 - The Journey.mkv"),
+            is("frieren", Some(2), Some(3.0))
+        );
+        assert_eq!(
+            anime("Frieren/S01E04 - The Land Where Souls Rest.mkv"),
+            is("frieren", Some(1), Some(4.0))
+        );
+        assert_eq!(
+            anime("[Kira] Frieren (1080p)/Episode 05.mkv"),
+            is("frieren", None, Some(5.0))
+        );
+    }
+
+    #[test]
+    fn a_title_can_be_a_number() {
+        assert_eq!(anime("91 Days - 03.mkv").0, "91 days");
+        assert_eq!(anime("Downloads/91 Days - 03.mkv").0, "91 days");
+        assert_eq!(anime("91 Days/91 Days - 03.mkv").2, Some(3.0));
+        assert_eq!(anime("86/86 - 01.mkv"), is("86", None, Some(1.0)));
+        assert_eq!(
+            anime("86/Season 01/S01E03.mkv"),
+            is("86", Some(1), Some(3.0))
+        );
+    }
+
+    #[test]
+    fn the_season_of_the_folder_counts() {
+        assert_eq!(
+            anime("Dandadan S2/Dandadan - 01.mkv"),
+            is("dandadan", Some(2), Some(1.0))
+        );
+        assert_eq!(
+            anime("Dandadan/S2/Dandadan - 01.mkv"),
+            is("dandadan", Some(2), Some(1.0))
+        );
+    }
+
+    #[test]
+    fn extras_belong_to_the_series_and_are_no_episode() {
+        assert_eq!(
+            anime("Frieren/Extras/Interview 01.mkv"),
+            is("frieren", None, None)
+        );
+        assert_eq!(
+            anime("Frieren/Season 00/S00E01.mkv"),
+            is("frieren", None, None)
+        );
+        assert_eq!(anime("Frieren/Frieren - NCOP1.mkv").2, None);
+        assert!(!called(Mode::Anime, "Frieren/Extras/Interview.mkv").whole);
+        assert!(called(Mode::Anime, "A Silent Voice (2016) [1080p].mkv").whole);
+    }
+
+    #[test]
+    fn nothing_that_names_a_series_is_no_title() {
+        assert_eq!(anime("01.mkv").0, "");
+        assert_eq!(anime("Season 01/01.mkv").0, "");
+    }
+
+    #[test]
+    fn manga_files_and_folders_of_images() {
+        let of = |key: &str, kind: &'static str, number: f64| {
+            (key.to_string(), Some(kind), Some(number))
+        };
+        assert_eq!(
+            manga("Berserk/Berserk v07.cbz"),
+            of("berserk", "volume", 7.0)
+        );
+        assert_eq!(manga("Berserk/v07.cbz"), of("berserk", "volume", 7.0));
+        assert_eq!(
+            manga("Witch Hat/Chapters/c012"),
+            of("witch hat", "chapter", 12.0)
+        );
+        assert_eq!(
+            manga("Witch Hat/Chapters/Witch Hat c170.5.cbz"),
+            of("witch hat", "chapter", 170.5)
+        );
+        assert_eq!(
+            manga("Witch Hat/Chapter 012"),
+            of("witch hat", "chapter", 12.0)
+        );
+        assert_eq!(manga("Witch Hat/012"), of("witch hat", "chapter", 12.0));
+    }
+}

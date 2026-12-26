@@ -1,6 +1,6 @@
 mod path;
 
-pub(crate) use path::cmp as path_cmp;
+pub(crate) use path::{cmp as path_cmp, storage_key as path_key};
 
 use std::future::Future;
 use std::panic::{AssertUnwindSafe, catch_unwind};

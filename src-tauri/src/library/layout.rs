@@ -89,7 +89,7 @@ pub fn layout(
         Mode::Anime => VIDEO.contains(&ext),
         Mode::Manga => BOOK.contains(&ext),
     };
-    let alone = files.iter().filter(|file| main(&ext_of(file))).count() == 1;
+    let alone = files.iter().filter(|file| is_main(mode, file)).count() == 1;
     let ctx = Ctx {
         mode,
         title: &title,
@@ -131,6 +131,19 @@ pub fn mode_of(path: &str) -> Option<Mode> {
         return Some(Mode::Anime);
     }
     (BOOK.contains(&ext.as_str()) || is_page(path)).then_some(Mode::Manga)
+}
+
+/// True for a file that holds an episode, a chapter or a volume by itself.
+pub fn is_main(mode: Mode, path: &str) -> bool {
+    let ext = ext_of(path);
+    match mode {
+        Mode::Anime => VIDEO.contains(&ext.as_str()),
+        Mode::Manga => BOOK.contains(&ext.as_str()),
+    }
+}
+
+pub fn is_book(path: &str) -> bool {
+    BOOK.contains(&ext_of(path).as_str())
 }
 
 /// True for an image: one page of a chapter that is a folder.
@@ -187,17 +200,10 @@ impl Ctx<'_> {
         let folder = format!("{}{folder}", self.title);
         let room = MAX_PATH.saturating_sub(self.root_len + folder.len() + end.len() + 2);
         let title = cut(self.title, room.max(MIN_TITLE));
-        let quality = json!({
-            "res": res,
-            "codec": parsed.video_codec.as_ref().or(self.whole.video_codec.as_ref()),
-            "group": group,
-            "version": parsed.version,
-            "source": parsed.source.as_ref().or(self.whole.source.as_ref()),
-        });
         Some(Place {
             path: PathBuf::from(folder).join(format!("{title}{end}")),
             unit: Some(unit),
-            quality: Some(quality.to_string()),
+            quality: Some(quality_of(&parsed, self.whole)),
         })
     }
 
@@ -224,46 +230,61 @@ impl Ctx<'_> {
     }
 
     fn unit(&self, name: &str, parsed: &ParsedRelease) -> Option<UnitRef> {
-        let of = |kind, range: NumRange| UnitRef {
-            kind,
-            number: range.start,
-            to: (range.end > range.start).then_some(range.end),
-            volume: None,
-        };
-        match self.mode {
-            Mode::Anime => {
-                if is_bonus(name) {
-                    return None;
-                }
-                parsed
-                    .episodes
-                    .or_else(|| only_number(name))
-                    .map(|range| of(UnitKind::Episode, range))
-                    .or_else(|| self.single.then(|| first(UnitKind::Episode)))
-            }
-            Mode::Manga => match (parsed.volumes, parsed.chapters) {
-                // "v05 (c023-030)" is a volume that lists its chapters.
-                (Some(volume), Some(chapters)) if chapters.start == chapters.end => Some(UnitRef {
-                    volume: Some(volume.start as i64),
-                    ..of(UnitKind::Chapter, chapters)
-                }),
-                (Some(volume), _) => Some(of(UnitKind::Volume, volume)),
-                (None, Some(chapters)) => Some(of(UnitKind::Chapter, chapters)),
-                (None, None) => only_number(name)
-                    .map(|range| of(UnitKind::Chapter, range))
-                    .or_else(|| self.single.then(|| first(UnitKind::Chapter))),
-            },
-        }
+        unit_of(self.mode, name, parsed)
+            .or_else(|| (self.single && !is_bonus(name)).then(|| only_unit(self.mode)))
     }
 }
 
-fn first(kind: UnitKind) -> UnitRef {
-    UnitRef {
+/// The episode, chapter or volume a name says it holds. `name` has no extension.
+pub(super) fn unit_of(mode: Mode, name: &str, parsed: &ParsedRelease) -> Option<UnitRef> {
+    let of = |kind, range: NumRange| UnitRef {
         kind,
+        number: range.start,
+        to: (range.end > range.start).then_some(range.end),
+        volume: None,
+    };
+    match mode {
+        Mode::Anime if is_bonus(name) => None,
+        Mode::Anime => parsed
+            .episodes
+            .or_else(|| only_number(name))
+            .map(|range| of(UnitKind::Episode, range)),
+        Mode::Manga => match (parsed.volumes, parsed.chapters) {
+            // "v05 (c023-030)" is a volume that lists its chapters.
+            (Some(volume), Some(chapters)) if chapters.start == chapters.end => Some(UnitRef {
+                volume: Some(volume.start as i64),
+                ..of(UnitKind::Chapter, chapters)
+            }),
+            (Some(volume), _) => Some(of(UnitKind::Volume, volume)),
+            (None, Some(chapters)) => Some(of(UnitKind::Chapter, chapters)),
+            (None, None) => only_number(name).map(|range| of(UnitKind::Chapter, range)),
+        },
+    }
+}
+
+/// The one episode or chapter of a film or a one-shot.
+pub(super) fn only_unit(mode: Mode) -> UnitRef {
+    UnitRef {
+        kind: match mode {
+            Mode::Anime => UnitKind::Episode,
+            Mode::Manga => UnitKind::Chapter,
+        },
         number: 1.0,
         to: None,
         volume: None,
     }
+}
+
+/// `files.quality`: what the file name says, else what the release name says.
+pub(super) fn quality_of(parsed: &ParsedRelease, whole: &ParsedRelease) -> String {
+    json!({
+        "res": parsed.resolution.as_ref().or(whole.resolution.as_ref()),
+        "codec": parsed.video_codec.as_ref().or(whole.video_codec.as_ref()),
+        "group": parsed.group.as_ref().or(whole.group.as_ref()),
+        "version": parsed.version,
+        "source": parsed.source.as_ref().or(whole.source.as_ref()),
+    })
+    .to_string()
 }
 
 /// "07" or "07.5": a name that is nothing but its number.
@@ -278,7 +299,7 @@ fn only_number(name: &str) -> Option<NumRange> {
 }
 
 /// Openings, endings, menus and trailers carry numbers, but they are not episodes.
-fn is_bonus(name: &str) -> bool {
+pub(super) fn is_bonus(name: &str) -> bool {
     let lower = name.to_lowercase();
     lower
         .split(|c: char| !c.is_alphanumeric())
@@ -360,18 +381,18 @@ fn parts(path: &str) -> impl DoubleEndedIterator<Item = &str> {
         .filter(|part| !matches!(*part, "" | "." | ".."))
 }
 
-fn base_of(path: &str) -> &str {
+pub(super) fn base_of(path: &str) -> &str {
     parts(path).next_back().unwrap_or_default()
 }
 
-fn folders_of(path: &str) -> Vec<&str> {
+pub(super) fn folders_of(path: &str) -> Vec<&str> {
     let mut all: Vec<&str> = parts(path).collect();
     all.pop();
     all
 }
 
 /// Lower case, without the dot. Empty when what follows the last dot does not look like one.
-fn ext_of(path: &str) -> String {
+pub(super) fn ext_of(path: &str) -> String {
     let name = base_of(path);
     match name.rsplit_once('.') {
         Some((stem, ext))
@@ -386,7 +407,7 @@ fn ext_of(path: &str) -> String {
 }
 
 /// Without the extension of a file Enten knows: a release name can end in ".264" or ".5".
-fn strip_ext(name: &str) -> &str {
+pub(super) fn strip_ext(name: &str) -> &str {
     let ext = ext_of(name);
     let known = [&VIDEO[..], &BOOK[..], &IMAGE[..], &SUBTITLE[..]]
         .iter()

@@ -3,7 +3,7 @@
 //! Each file gets its `files` row, marked missing, before it moves, and loses the mark once it is there.
 //! A crash in between leaves enough to finish the move on the next start, and nothing that looks filed is not.
 
-use std::fs::File;
+use std::fs::{File, Metadata};
 use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -343,7 +343,7 @@ pub(super) async fn count_files(
 }
 
 /// `path`, or with ` (1)`, ` (2)` … when something is there already.
-fn free_path(path: PathBuf) -> PathBuf {
+pub(super) fn free_path(path: PathBuf) -> PathBuf {
     if !path.exists() {
         return path;
     }
@@ -361,7 +361,7 @@ fn free_path(path: PathBuf) -> PathBuf {
         .unwrap_or(path)
 }
 
-async fn move_file(
+pub(super) async fn move_file(
     source: &Path,
     target: &Path,
     root: &Path,
@@ -468,19 +468,22 @@ pub(super) fn look_at(path: &Path) -> std::io::Result<Seen> {
         hasher.update(&edge);
     }
     hasher.update(size.to_le_bytes());
-    let mtime = meta
-        .modified()
-        .ok()
-        .and_then(|at| at.duration_since(UNIX_EPOCH).ok())
-        .map_or(0, |since| since.as_millis() as i64);
     Ok(Seen {
         size: size as i64,
-        mtime,
+        mtime: mtime_of(&meta),
         hash: hex::encode(hasher.finalize()),
     })
 }
 
-async fn blocking<T: Send + 'static>(
+/// Unix milliseconds.
+pub(super) fn mtime_of(meta: &Metadata) -> i64 {
+    meta.modified()
+        .ok()
+        .and_then(|at| at.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |since| since.as_millis() as i64)
+}
+
+pub(super) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> std::io::Result<T> + Send + 'static,
 ) -> Result<T, IpcError> {
     tokio::task::spawn_blocking(work)

@@ -15,6 +15,7 @@ use crate::engine::{
 };
 use crate::error::IpcError;
 use crate::home::{self, HomeBlock, HomeBlockPayload, HomeBuilder, HomeSources};
+use crate::library::{Library, Matched, ScanSummary, UnsortedFile};
 use crate::lock::LockService;
 use crate::parse::{self, ParsedRelease};
 use crate::platform::{self, PlatformInfo};
@@ -53,6 +54,7 @@ pub async fn settings_set(
     let touches_desktop = patch.get("desktop").is_some();
     let touches_player = patch.get("player").is_some();
     let touches_sources = patch.get("sources").is_some();
+    let touches_folders = patch.get("folders").is_some();
     // Waits for a running blocklist edit: the session must not load lists older than the saved ones.
     let lists_guard = if touches_downloads || touches_network {
         Some(engine.blocklists().lock_edits().await)
@@ -82,6 +84,9 @@ pub async fn settings_set(
     if touches_sources {
         app.state::<crate::sources::SourceEngine>()
             .apply_defaults(&settings.sources);
+    }
+    if touches_folders {
+        app.state::<Library>().folders_changed();
     }
     if touches_power {
         let status = engine.power_step(Some(&app), &db, &settings).await;
@@ -1544,6 +1549,46 @@ pub async fn share_create(
     engine
         .share_file(Some(&app), &db, &loaded.downloads, file_id)
         .await
+}
+
+/// *Scan now*, for one mode or both. Files that still have no series are tried again.
+#[tauri::command]
+pub async fn library_scan(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    mode: Option<Mode>,
+) -> Result<ScanSummary, IpcError> {
+    lock.require_unlocked()?;
+    library.scan_now(&app, &db, mode).await
+}
+
+#[tauri::command]
+pub async fn library_unsorted(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<Vec<UnsortedFile>, IpcError> {
+    lock.require_unlocked()?;
+    library.unsorted(&app, &db, mode).await
+}
+
+/// *Pick series*. The pick is remembered for the names of these files.
+#[tauri::command]
+pub async fn library_match(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    file_ids: Vec<i64>,
+    anilist_id: i64,
+) -> Result<Matched, IpcError> {
+    lock.require_unlocked()?;
+    library.pick(&app, &db, mode, &file_ids, anilist_id).await
 }
 
 #[tauri::command]

@@ -3,6 +3,10 @@
 
 mod filing;
 mod layout;
+mod names;
+mod scan;
+mod service;
+mod sorting;
 
 use std::path::{Path, PathBuf};
 
@@ -11,6 +15,9 @@ use tauri::{AppHandle, Emitter, Manager};
 
 pub use self::filing::{Filed, From, Incoming, Release};
 use self::layout::SeriesName;
+use self::scan::Root;
+pub use self::service::{Library, ScanSummary};
+pub use self::sorting::{LibraryFile, Matched, UnsortedFile};
 use crate::db::{Db, Priority, json_ids};
 use crate::error::IpcError;
 use crate::lock::library_events_allowed;
@@ -44,6 +51,13 @@ pub async fn file_release(
         emit_changed(app, mode, filed.series_id.as_slice());
     }
     Ok(filed)
+}
+
+fn roots(folders: &Folders) -> [Root; 2] {
+    [
+        Root::new(Mode::Anime, &folders.anime),
+        Root::new(Mode::Manga, &folders.manga),
+    ]
 }
 
 async fn places(app: Option<&AppHandle>, app_data: &Path) -> Result<(Folders, Storage), IpcError> {
