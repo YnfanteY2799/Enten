@@ -139,7 +139,12 @@ export function toSourceEntry(source: Source): SourceEntry {
 }
 
 export function needsALook(source: Source): boolean {
-	return source.enabled && (source.health === "failing" || source.health === "slow");
+	return source.enabled && (source.health === "failing" || source.health === "slow" || lacksKey(source));
+}
+
+/** It cannot work before the user gives it a key: one that came in a shared list, without its key. */
+export function lacksKey(source: Pick<Source, "keys">): boolean {
+	return (source.keys ?? []).some((key) => key.required && !key.set);
 }
 
 export function filterInstalled(sources: ReadonlyArray<Source>, filter: InstalledFilter): Array<Source> {

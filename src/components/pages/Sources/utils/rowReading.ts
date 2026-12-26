@@ -1,4 +1,4 @@
-import { checkedWhen, failWords, latencyText, sourceTone, type SourceTone } from "./index.ts";
+import { checkedWhen, failWords, lacksKey, latencyText, sourceTone, type SourceTone } from "./index.ts";
 
 import type { Source, SourceHealthSnapshot } from "@/api/Sources/index.ts";
 import type { IntlState } from "@/utils/i18n/types.ts";
@@ -22,9 +22,12 @@ export type RowReading = {
 	when: string;
 	/** The part of its checks it answered, 0 to 1. `null` before the first check. */
 	answered: number | null;
+	/** It cannot work before it is given its key. `status` says so. */
+	needsKey: boolean;
 };
 
-function statusOf(tone: SourceTone, t: Translate): string {
+function statusOf(source: Source, tone: SourceTone, t: Translate): string {
+	if (tone !== "off" && lacksKey(source)) return t("sources.row.status.needsKey");
 	switch (tone) {
 		case "ok":
 			return t("sources.row.status.ok");
@@ -65,8 +68,9 @@ export function rowReading(source: Source, health: SourceHealthSnapshot | undefi
 	const tone = sourceTone(source);
 	const failing = tone === "failing";
 	const checks = health?.checkCount ?? health?.history.filter((height) => height > 0).length ?? 0;
-	const status = statusOf(tone, t);
-	const error = failing ? errorOf(health, testNote, t) : "";
+	const needsKey = tone !== "off" && lacksKey(source);
+	const status = statusOf(source, tone, t);
+	const error = failing && !needsKey ? errorOf(health, testNote, t) : "";
 	return {
 		tone,
 		resting: tone === "off",
@@ -75,6 +79,7 @@ export function rowReading(source: Source, health: SourceHealthSnapshot | undefi
 		rawError: (failing && health?.lastError?.trim()) || error,
 		answer: answerOf(tone, checks, health, t),
 		when: checks === 0 ? t("sources.row.never") : t("sources.row.checked", { when: checkedWhen(health?.checkedAt, t) }),
+		needsKey,
 		answered: checks > 0 && health?.answeredPct !== undefined ? health.answeredPct / 100 : null,
 	};
 }

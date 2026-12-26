@@ -1,4 +1,12 @@
-import { filterInstalled, matchesSourceQuery, parseInstalledFilter, sortInstalled, type InstalledFilter, type InstalledSort } from "../utils/index.ts";
+import {
+	needsALook,
+	sortInstalled,
+	filterInstalled,
+	matchesSourceQuery,
+	parseInstalledFilter,
+	type InstalledFilter,
+	type InstalledSort,
+} from "../utils/index.ts";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { GearSixIcon, ListNumbersIcon, MagnifyingGlassIcon, ShareNetworkIcon } from "@phosphor-icons/react";
 import SectionTitle from "@/components/ui/SectionTitle.tsx";
@@ -119,7 +127,7 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 	const sourceById = useMemo(() => new Map(sources.map((source) => [source.id, source])), [sources]);
 	// In order, Search asks this one first (F84).
 	const firstAskedId = useMemo(() => sortInstalled(sources, "order").find((source) => source.enabled)?.id ?? null, [sources]);
-	const lookCount = useMemo(() => sources.filter((source) => source.enabled && (source.health === "failing" || source.health === "slow")).length, [sources]);
+	const lookCount = useMemo(() => sources.filter(needsALook).length, [sources]);
 	const selectedIds = useMemo(() => [...selected], [selected]);
 
 	// Order

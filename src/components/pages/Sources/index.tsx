@@ -312,6 +312,7 @@ export default function SourcesPage(): ReactNode {
 					if (sheetSource) setEnabled(sheetSource.id, enabled);
 				}}
 				onPrefsSaved={refreshSources}
+				onKeyChanged={refreshSources}
 				onMoveTitles={(): void => {
 					if (sheetSource) openMoveTitles(sheetSource.id);
 				}}

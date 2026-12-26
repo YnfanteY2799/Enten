@@ -6,7 +6,7 @@ use sqlx::{Row, SqliteConnection};
 use super::health;
 use super::manifest::{Manifest, parse_manifest};
 use super::types::{
-    CategoryChoice, Health, Repo, RepoProblem, RepoProblemKind, Source, SourceMode,
+    CategoryChoice, Health, Repo, RepoProblem, RepoProblemKind, Source, SourceKey, SourceMode,
     SourcePermissions, SourcePrefs, SourceType,
 };
 use crate::clock::now_secs;
@@ -322,6 +322,77 @@ pub async fn set_enabled(db: &Db, id: &str, enabled: bool) -> Result<Source, Ipc
         "UPDATE sources SET enabled = ?1, updated_at = ?2 WHERE id = ?3 AND deleted_at IS NULL",
     )
     .bind(enabled)
+    .bind(now_secs())
+    .bind(id);
+    db.execute(Priority::User, query).await?;
+    get_source(db, id).await
+}
+
+/// A feed added in Enten as Torznab: it can always be given a key, whether or not one came with it.
+fn is_torznab_feed(manifest: &Manifest) -> bool {
+    manifest.type_ == SourceType::Torznab && manifest.id.starts_with("user.")
+}
+
+/// The keys `manifest` can be given and which of them it has.
+fn source_keys(manifest: &Manifest, settings: &serde_json::Value) -> Vec<SourceKey> {
+    let mut keys: Vec<SourceKey> = super::secrets::defs(manifest)
+        .map(|def| SourceKey {
+            key: def.key.clone(),
+            label: def.label.clone(),
+            set: super::secrets::is_given(settings, &def.key),
+            required: def.required,
+        })
+        .collect();
+    if keys.is_empty() && is_torznab_feed(manifest) {
+        // Added before Enten took a key out of the address: it may still stand there.
+        let written = manifest.endpoints.search.as_deref();
+        keys.push(SourceKey {
+            key: super::FEED_KEY.into(),
+            label: super::FEED_KEY_LABEL.into(),
+            set: written
+                .is_some_and(|url| super::adapters::torznab_template(url, false).1.is_some()),
+            required: false,
+        });
+    }
+    keys
+}
+
+/// Gives a source its key, or takes it away when `value` is empty. The other settings stay as they are.
+///
+/// A Torznab feed also gets a place for the key in its address: Enten used to keep the address as it was pasted, and a key
+/// typed beside a bare endpoint was never sent.
+pub async fn set_key(db: &Db, id: &str, key: &str, value: &str) -> Result<Source, IpcError> {
+    let row = sqlx::query(
+        "SELECT manifest_json, settings_json FROM sources WHERE id = ?1 AND deleted_at IS NULL",
+    )
+    .bind(id)
+    .fetch_optional(&db.reader)
+    .await?
+    .ok_or_else(|| source_not_found(id))?;
+    let mut text: String = row.try_get("manifest_json")?;
+    let mut manifest = parse_manifest(&text)?;
+    if key == super::FEED_KEY && is_torznab_feed(&manifest) {
+        text = super::with_feed_key(&text)?;
+        manifest = parse_manifest(&text)?;
+    }
+    if !super::secrets::defs(&manifest).any(|def| def.key == key) {
+        return Err(IpcError::new(
+            "no_such_key",
+            format!("this source has no key called `{key}`"),
+        ));
+    }
+    let mut settings = stored_settings(&row)?;
+    if let Some(all) = settings.as_object_mut() {
+        all.insert(key.to_string(), value.trim().into());
+    }
+    let sealed = super::secrets::seal(&manifest, id, settings).await?;
+    let query = sqlx::query(
+        "UPDATE sources SET manifest_json = ?1, manifest_sha = ?2, settings_json = ?3, updated_at = ?4 \
+         WHERE id = ?5 AND deleted_at IS NULL",
+    )
+    .bind(&text)
+    .bind(sha256_hex(text.as_bytes()))
+    .bind(sealed.to_string())
     .bind(now_secs())
     .bind(id);
     db.execute(Priority::User, query).await?;
@@ -850,6 +921,7 @@ async fn row_to_source(
         enabled: flag(r, "enabled")?,
         priority: r.try_get("priority")?,
         health,
+        keys: source_keys(&manifest, &settings),
         settings,
         unsigned: flag(r, "unsigned_flag").unwrap_or(false),
         lang: manifest.lang.clone(),

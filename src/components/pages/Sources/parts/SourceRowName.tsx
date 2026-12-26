@@ -17,13 +17,14 @@ type SourceRowNameProps = {
 /** How it is doing, why when it is not answering, and its answer time while the list is too narrow for that column. */
 function StatusLine({ reading }: { reading: RowReading }): ReactNode {
 	// Constants
-	const { tone, resting, status, error, rawError, answer } = reading;
+	const { tone, resting, status, error, rawError, answer, needsKey } = reading;
 	const failing = tone === "failing";
+	const statusTone = needsKey ? "slow" : tone;
 
 	return (
 		<span className="mt-1 flex min-w-0 items-center text-[14px] leading-snug text-foreground/75">
 			<span className="truncate">
-				<span className={cn((failing || tone === "slow") && cn("font-medium", READING_TONE[tone]))}>{status}</span>
+				<span className={cn((failing || statusTone === "slow") && cn("font-medium", READING_TONE[statusTone]))}>{status}</span>
 				{error && (
 					// On hover the row shows the raw text the plain words came from.
 					<span title={rawError} className="text-foreground/65">
@@ -31,7 +32,7 @@ function StatusLine({ reading }: { reading: RowReading }): ReactNode {
 						{error}
 					</span>
 				)}
-				<span className={cn("@3xl:hidden", (failing || resting) && "hidden")}>
+				<span className={cn("@3xl:hidden", (failing || resting || needsKey) && "hidden")}>
 					{" · "}
 					<span className={cn("tabular-nums", READING_TONE[tone])}>{answer}</span>
 				</span>

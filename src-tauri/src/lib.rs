@@ -100,6 +100,7 @@ pub fn run() {
             commands::sources_install_package,
             commands::sources_remove,
             commands::sources_set_enabled,
+            commands::sources_set_key,
             commands::sources_reorder,
             commands::sources_update_settings,
             commands::search_query,

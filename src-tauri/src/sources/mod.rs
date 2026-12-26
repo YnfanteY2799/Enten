@@ -43,6 +43,9 @@ const SEARCH_OVERALL_BUDGET_MS: u64 = 6_000;
 const MAX_PARALLEL_CHECKS: usize = 6;
 /// Releases a tried search shows by name.
 const TRY_ITEMS: usize = 5;
+/// Where a feed added in Enten keeps its key.
+const FEED_KEY: &str = "apikey";
+const FEED_KEY_LABEL: &str = "API key";
 /// How often the check schedule looks at the clock and at `sources.checkEvery`.
 const SCHEDULE_TICK: Duration = Duration::from_secs(60);
 /// F85: a repository that updates by itself is fetched again once its index is this old.
@@ -219,23 +222,23 @@ impl SourceEngine {
         let id = feed_id(type_, url);
         let parsed = url::Url::parse(url).map_err(|e| IpcError::new("bad_url", e.to_string()))?;
         let mut settings = serde_json::Map::new();
+        let (url, api_key) = feed_address(url, type_, api_key);
+        // A shared list has `{apikey}` where the key was: it cannot work until the user types theirs.
+        let left_out = api_key.is_none() && url.contains("{apikey}");
         if let Some(k) = api_key {
-            settings.insert("apikey".into(), serde_json::Value::String(k));
+            settings.insert(FEED_KEY.into(), serde_json::Value::String(k));
         }
         let name = display_name
             .map(|n| n.trim().to_string())
             .filter(|n| !n.is_empty())
             .unwrap_or_else(|| format!("Feed {}", host_key(&parsed)));
-        let mut manifest_json = feed_manifest(&id, &name, mode, type_, &parsed, url);
+        let mut manifest_json = feed_manifest(&id, &name, mode, type_, &parsed, &url);
         manifest_json["capabilities"] =
             serde_json::json!(["search", "rss", "infohash", "magnet", "seeders", "size"]);
         manifest_json["limits"] =
             serde_json::json!({ "rps": 1.0, "timeoutMs": 4000, "cacheSec": 60 });
-        // A shared list has `{apikey}` where the key was: give the user a field to type it into.
-        if settings.contains_key("apikey") || url.contains("{apikey}") {
-            manifest_json["settings"] = serde_json::json!([
-                { "key": "apikey", "label": "API key", "type": "secret" }
-            ]);
+        if settings.contains_key(FEED_KEY) || left_out {
+            manifest_json["settings"] = feed_key_settings(left_out);
         }
         let text = manifest_json.to_string();
         let manifest = parse_manifest(&text)?;
@@ -540,6 +543,16 @@ impl SourceEngine {
         persist::set_enabled(db, id, enabled).await
     }
 
+    pub async fn set_key(
+        &self,
+        db: &Db,
+        id: &str,
+        key: &str,
+        value: &str,
+    ) -> Result<Source, IpcError> {
+        persist::set_key(db, id, key, value).await
+    }
+
     pub async fn reorder(
         &self,
         db: &Db,
@@ -735,8 +748,10 @@ impl SourceEngine {
         let start = Instant::now();
         let parsed = url::Url::parse(url).map_err(|e| IpcError::new("bad_url", e.to_string()))?;
         let mut settings = serde_json::Map::new();
+        // As `add_feed` will ask it. The key goes in here, where the address is only used once.
+        let (url, api_key) = feed_address(url, type_, api_key);
         if let Some(k) = api_key {
-            settings.insert("apikey".into(), serde_json::Value::String(k));
+            settings.insert(FEED_KEY.into(), serde_json::Value::String(k));
         }
         let mut manifest_json = feed_manifest(
             "user.test.ephemeral",
@@ -744,11 +759,8 @@ impl SourceEngine {
             Mode::Anime,
             type_,
             &parsed,
-            url,
+            &url,
         );
-        if type_ == "torznab" {
-            manifest_json["endpoints"]["caps"] = adapters::search_url_to_caps(url)?.into();
-        }
         manifest_json["limits"] =
             serde_json::json!({ "rps": 1.0, "timeoutMs": 8000, "cacheSec": 0 });
         let manifest = parse_manifest(&manifest_json.to_string())?;
@@ -1650,6 +1662,38 @@ async fn in_order<T: 'static>(running: tokio::task::JoinSet<(usize, T)>) -> Vec<
     let mut rows = running.join_all().await;
     rows.sort_by_key(|(index, _)| *index);
     rows.into_iter().map(|(_, row)| row).collect()
+}
+
+/// How a feed's address is asked, and its key: the one the user typed, else the one written in a Torznab address.
+fn feed_address(url: &str, type_: &str, typed: Option<String>) -> (String, Option<String>) {
+    let typed = typed.filter(|key| !key.trim().is_empty());
+    if type_ != "torznab" {
+        return (url.to_string(), typed);
+    }
+    let (template, written) = adapters::torznab_template(url, typed.is_some());
+    (template, typed.or(written))
+}
+
+/// The field a feed keeps its key in. `required`: it cannot work before the user types one.
+fn feed_key_settings(required: bool) -> serde_json::Value {
+    serde_json::json!([
+        { "key": FEED_KEY, "label": FEED_KEY_LABEL, "type": "secret", "required": required }
+    ])
+}
+
+/// The manifest of a Torznab feed with a place for the key in its addresses and a field to keep it in.
+fn with_feed_key(manifest: &str) -> Result<String, IpcError> {
+    let mut manifest: serde_json::Value = serde_json::from_str(manifest)
+        .map_err(|e| IpcError::new("manifest_invalid", e.to_string()))?;
+    for endpoint in ["search", "rss"] {
+        if let Some(url) = manifest["endpoints"][endpoint].as_str() {
+            manifest["endpoints"][endpoint] = adapters::torznab_template(url, true).0.into();
+        }
+    }
+    if !manifest["settings"].is_array() {
+        manifest["settings"] = feed_key_settings(false);
+    }
+    Ok(manifest.to_string())
 }
 
 /// `1080p` as 1080, to put the sharpest first; `4K` stands above them.
@@ -3447,6 +3491,144 @@ mod tests {
         assert!(!rows[0].ok && rows[1..].iter().all(|row| row.ok));
     }
 
+    /// Jackett and Prowlarr give out the bare endpoint: the key typed beside it has to reach the server.
+    #[tokio::test]
+    async fn a_key_typed_for_a_bare_torznab_address_is_sent() {
+        let (db, _dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        let url = "http://127.0.0.1:9117/results/torznab";
+        engine.http().set_fixture(
+            "http://127.0.0.1:9117/results/torznab?t=search&q=frieren&apikey=first",
+            NYAA_RSS.as_bytes(),
+        );
+        engine.http().set_fixture(
+            "http://127.0.0.1:9117/results/torznab?t=search&q=frieren&apikey=second",
+            NYAA_RSS.as_bytes(),
+        );
+        let key = Some("first".to_string());
+        let source = engine
+            .add_feed(&db, url, "torznab", key, Mode::Anime, None)
+            .await
+            .unwrap();
+        assert!(source.keys[0].set);
+        assert!(!source.settings.to_string().contains("first"));
+        let found = engine
+            .try_search(&db, &source.id, "frieren", 5)
+            .await
+            .unwrap();
+        assert!(found.ok, "{:?}", found.error);
+
+        let source = engine
+            .set_key(&db, &source.id, "apikey", " second ")
+            .await
+            .unwrap();
+        assert!(source.keys[0].set);
+        let found = engine
+            .try_search(&db, &source.id, "frieren", 5)
+            .await
+            .unwrap();
+        assert!(found.ok, "{:?}", found.error);
+        // Taken away: nothing is left to send.
+        let source = engine.set_key(&db, &source.id, "apikey", "").await.unwrap();
+        assert!(!source.keys[0].set);
+    }
+
+    #[tokio::test]
+    async fn a_shared_source_asks_for_its_key_and_keeps_its_settings() {
+        let (db, _dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        let url = "https://t.example/api?t=search&apikey={apikey}&q={query}";
+        let source = engine
+            .add_feed(&db, url, "torznab", None, Mode::Anime, None)
+            .await
+            .unwrap();
+        assert!(source.keys[0].required && !source.keys[0].set);
+        let mut prefs = engine.get_prefs(&db, &source.id).await.unwrap();
+        prefs.min_seeders = 5;
+        engine.set_prefs(&db, &source.id, prefs).await.unwrap();
+
+        let source = engine
+            .set_key(&db, &source.id, "apikey", "s3cret")
+            .await
+            .unwrap();
+        assert!(source.keys[0].set);
+        assert_eq!(source.settings["minSeeders"], 5);
+        let (_, settings) = engine.load_for_request(&db, &source.id).await.unwrap();
+        assert_eq!(settings["apikey"], "s3cret");
+        let other = engine.set_key(&db, &source.id, "cookie", "x").await;
+        assert_eq!(other.unwrap_err().code, "no_such_key");
+    }
+
+    /// Added as it was before Enten kept keys apart: the key still stands in the stored address.
+    #[tokio::test]
+    async fn an_old_torznab_feed_can_be_given_another_key() {
+        let (db, _dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        let url = "https://t.example/api?t=search&q={query}&apikey=old";
+        let parsed = url::Url::parse(url).unwrap();
+        let mut json = feed_manifest(
+            "user.torznab.old",
+            "Old",
+            Mode::Anime,
+            "torznab",
+            &parsed,
+            url,
+        );
+        json["limits"] = serde_json::json!({ "rps": 5.0, "timeoutMs": 2000, "cacheSec": 0 });
+        let text = json.to_string();
+        let manifest = parse_manifest(&text).unwrap();
+        let source = persist::insert_source(&db, &manifest, &text, None, serde_json::json!({}))
+            .await
+            .unwrap();
+        assert!(source.keys[0].set);
+        engine
+            .set_key(&db, &source.id, "apikey", "new")
+            .await
+            .unwrap();
+        let stored: String = sqlx::query_scalar("SELECT manifest_json FROM sources")
+            .fetch_one(&db.reader)
+            .await
+            .unwrap();
+        assert!(
+            !stored.contains("old&") && !stored.contains("apikey=old"),
+            "{stored}"
+        );
+        engine.http().set_fixture(
+            "https://t.example/api?t=search&q=frieren&apikey=new",
+            NYAA_RSS.as_bytes(),
+        );
+        let found = engine
+            .try_search(&db, &source.id, "frieren", 5)
+            .await
+            .unwrap();
+        assert!(found.ok, "{:?}", found.error);
+    }
+
+    #[tokio::test]
+    async fn a_torznab_server_that_refuses_the_key_is_not_an_answer() {
+        let (db, _dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        let url = "https://t.example/api?t=search&q={query}&apikey=wrong";
+        let refused = r#"<?xml version="1.0"?><error code="100" description="Invalid API Key" />"#;
+        for asked in ["?t=caps&apikey=wrong", "?t=search&q=frieren&apikey=wrong"] {
+            engine
+                .http()
+                .set_fixture(&format!("https://t.example/api{asked}"), refused.as_bytes());
+        }
+        let source = engine
+            .add_feed(&db, url, "torznab", None, Mode::Anime, None)
+            .await
+            .unwrap();
+        let row = engine.check_source(None, &db, &source.id, 5).await.unwrap();
+        assert!(!row.ok);
+        assert_eq!(row.reason.unwrap().kind, fail::FailKind::BadKey);
+        let found = engine
+            .try_search(&db, &source.id, "frieren", 5)
+            .await
+            .unwrap();
+        assert_eq!(found.reason.unwrap().kind, fail::FailKind::BadKey);
+    }
+
     #[tokio::test]
     async fn a_tried_search_says_what_it_found_and_how() {
         let (db, dir) = temp_db().await;
@@ -3488,6 +3670,41 @@ mod tests {
         let other = engine.try_search(&db, &feed.id, "bocchi", 5).await.unwrap();
         assert!(other.ok);
         assert_eq!((other.total, other.items.len()), (0, 0));
+    }
+
+    #[test]
+    fn a_torznab_address_becomes_a_template() {
+        let cases = [
+            (
+                "http://h/torznab",
+                true,
+                "http://h/torznab?t=search&q={query}&apikey={apikey}",
+                None,
+            ),
+            (
+                "http://h/torznab",
+                false,
+                "http://h/torznab?t=search&q={query}",
+                None,
+            ),
+            (
+                "https://h/api?t=search&cat=5070&q=&APIKEY=a%2Bb",
+                false,
+                "https://h/api?t=search&cat=5070&q={query}&APIKEY={apikey}",
+                Some("a+b"),
+            ),
+            (
+                "https://h/api?t=tvsearch&apikey={apikey}&q={query}",
+                true,
+                "https://h/api?t=tvsearch&apikey={apikey}&q={query}",
+                None,
+            ),
+        ];
+        for (url, with_key, want, key) in cases {
+            let (template, inline) = adapters::torznab_template(url, with_key);
+            assert_eq!((template.as_str(), inline.as_deref()), (want, key));
+            assert_eq!(adapters::torznab_template(&template, with_key).0, template);
+        }
     }
 
     #[test]

@@ -839,6 +839,20 @@ pub async fn sources_set_enabled(
     engine.set_enabled(&db, &id, enabled).await
 }
 
+/// F86: gives a source its key, or takes it away (an empty `value`). It goes to the OS keychain.
+#[tauri::command]
+pub async fn sources_set_key(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
+    id: String,
+    key: String,
+    value: String,
+) -> Result<Source, IpcError> {
+    lock.require_unlocked()?;
+    engine.set_key(&db, &id, &key, &value).await
+}
+
 #[tauri::command]
 pub async fn sources_reorder(
     db: State<'_, Db>,

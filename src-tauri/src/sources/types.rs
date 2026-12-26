@@ -184,6 +184,21 @@ pub struct Source {
     /// Of those, the ones where it had a release no other source had (`source_prefs.added_count`).
     #[serde(default)]
     pub searches_added: u32,
+    /// The keys it can be given. Never their values.
+    #[serde(default)]
+    pub keys: Vec<SourceKey>,
+}
+
+/// A key a source asks the user for (a manifest setting of type `secret`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceKey {
+    pub key: String,
+    pub label: String,
+    /// One is stored. The value itself stays in the OS keychain.
+    pub set: bool,
+    /// It cannot work without one.
+    pub required: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

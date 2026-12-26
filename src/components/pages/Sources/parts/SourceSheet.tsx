@@ -15,6 +15,7 @@ import SourceSheetStatus from "./SourceSheetStatus.tsx";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import SourceMonogram from "./SourceMonogram.tsx";
 import SourceSheetQueue from "./SourceSheetQueue.tsx";
+import SourceSheetKey from "./SourceSheetKey.tsx";
 import SourceSheetPermissions from "./SourceSheetPermissions.tsx";
 
 type SourceSheetProps = {
@@ -26,6 +27,8 @@ type SourceSheetProps = {
 	onPrefsSaved?: () => void;
 	onOpenChange: (open: boolean) => void;
 	onEnabledChange: (enabled: boolean) => void;
+	/** A key was stored or taken away: the source has to be read again. */
+	onKeyChanged?: () => void;
 	/** F87: opens Move titles from this source. */
 	onMoveTitles?: () => void;
 	/** *In the queue*: its 1-based place in Search's order, of how many. Leave out to hide the section. */
@@ -70,7 +73,7 @@ function Chip({ children }: { children: ReactNode }): ReactNode {
  */
 export default function SourceSheet(props: SourceSheetProps): ReactNode {
 	// Props
-	const { source, busy, health, onOpenChange, onTest, onRemove, onEnabledChange, onPrefsSaved, onMoveTitles, queue, onAskFirst, onMove } = props;
+	const { source, busy, health, onOpenChange, onTest, onRemove, onEnabledChange, onPrefsSaved, onKeyChanged, onMoveTitles, queue, onAskFirst, onMove } = props;
 
 	// State
 	const [prefsBusy, setPrefsBusy] = useState<boolean>(false);
@@ -153,6 +156,21 @@ export default function SourceSheet(props: SourceSheetProps): ReactNode {
 						</Header>
 						<div className="flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-y-auto px-1 pt-2 pb-3">
 							<SourceSheetStatus source={source} busy={busy} health={health} onCheck={onTest} />
+
+							{source.keys.map((field) => (
+								<SourceSheetKey
+									key={field.key}
+									source={source}
+									field={field}
+									disabled={locked}
+									refused={field.set && health?.lastOk === false && health.lastReason?.kind === "badKey"}
+									onForgotten={(): void => onKeyChanged?.()}
+									onSaved={(): void => {
+										onKeyChanged?.();
+										onTest();
+									}}
+								/>
+							))}
 
 							<SourceSheetTrySearch sourceId={source.id} disabled={locked} />
 

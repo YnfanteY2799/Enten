@@ -13,6 +13,8 @@ pub enum FailKind {
     Timeout,
     /// The server answered with an error status (`status`).
     Http,
+    /// A Torznab server that did not take the key: missing, wrong or no longer allowed.
+    BadKey,
     /// The feed is not valid RSS (or Torznab's XML).
     BadFeed,
     /// The answer is not valid JSON.
@@ -72,7 +74,17 @@ pub fn reason(message: &str) -> FailReason {
             ..FailReason::of(FailKind::Http)
         };
     }
-    let kind = if lower.contains("not on the source allowlist") || lower.starts_with("scheme `") {
+    // Torznab's own codes: 100 wrong key, 101 account suspended, 102 not enough rights.
+    let kind = if [
+        "torznab error 100:",
+        "torznab error 101:",
+        "torznab error 102:",
+    ]
+    .iter()
+    .any(|refused| lower.starts_with(refused))
+    {
+        FailKind::BadKey
+    } else if lower.contains("not on the source allowlist") || lower.starts_with("scheme `") {
         FailKind::BlockedHost
     } else if lower.starts_with("response larger than") {
         FailKind::TooLarge

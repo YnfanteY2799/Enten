@@ -78,6 +78,7 @@ pub async fn fetch_caps(
         }
     };
     let body = fetch(http, manifest, &url).await?;
+    torznab_error(&body)?;
     parse_caps(&body)
 }
 
@@ -146,13 +147,49 @@ fn parse_body(
     page_url: &str,
 ) -> Result<Vec<RawRelease>, IpcError> {
     match manifest.type_ {
-        SourceType::Rss | SourceType::Torznab => parse_rss(manifest, body),
+        SourceType::Torznab => {
+            torznab_error(body)?;
+            parse_rss(manifest, body)
+        }
+        SourceType::Rss => parse_rss(manifest, body),
         SourceType::Json => parse_json(manifest, body),
         SourceType::Html => parse_html(manifest, body, page_url),
         SourceType::Wasm => Err(IpcError::new(
             "unsupported_source",
             "WASM sources are not supported yet (Milestone 17)",
         )),
+    }
+}
+
+/// Torznab says what went wrong in a document of its own, `<error code="100" description="Invalid API Key"/>`, and mostly
+/// with HTTP 200: without this, a source whose key is wrong looks like one that answers and finds nothing.
+fn torznab_error(body: &[u8]) -> Result<(), IpcError> {
+    let text = String::from_utf8_lossy(body);
+    let mut reader = Reader::from_str(&text);
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(e) | Event::Empty(e)) => {
+                if local_name(e.name().as_ref()) != "error" {
+                    return Ok(());
+                }
+                let attribute = |name: &str| {
+                    e.attributes()
+                        .flatten()
+                        .find(|a| local_name(a.key.as_ref()) == name)
+                        .map(|a| attr_value(&a))
+                        .unwrap_or_default()
+                };
+                let message = format!(
+                    "Torznab error {}: {}",
+                    attribute("code"),
+                    attribute("description")
+                );
+                return Err(IpcError::new("source", message));
+            }
+            // Not XML at all is for the parser that reads the document to say.
+            Ok(Event::Eof) | Err(_) => return Ok(()),
+            Ok(_) => {}
+        }
     }
 }
 
@@ -164,6 +201,59 @@ pub fn can_search(manifest: &Manifest) -> bool {
         .as_deref()
         .or(endpoints.rss.as_deref())
         .is_some_and(|url| url.contains("{query}"))
+}
+
+/// A pasted Torznab address as the template Enten asks: `t=search` and `q={query}` when it has neither, and, `with_key`, a
+/// place for the key. A key written in the address is taken out and returned, so it can go to the keychain.
+///
+/// Why: Jackett and Prowlarr give out the bare endpoint, and a key typed beside it has to be sent somewhere.
+/// Works on the text, because the address is a template and may hold `{query}`.
+pub(crate) fn torznab_template(url: &str, with_key: bool) -> (String, Option<String>) {
+    let (url, fragment) = url.split_once('#').unwrap_or((url, ""));
+    let (path, query) = url.split_once('?').unwrap_or((url, ""));
+    let mut inline = None;
+    let (mut has_type, mut has_query, mut has_key) = (false, false, false);
+    let mut pairs: Vec<String> = Vec::new();
+    for pair in query.split('&').filter(|pair| !pair.is_empty()) {
+        let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+        match name.to_ascii_lowercase().as_str() {
+            "t" => has_type = true,
+            "q" => {
+                has_query = true;
+                if value.is_empty() {
+                    pairs.push(format!("{name}={{query}}"));
+                    continue;
+                }
+            }
+            "apikey" => {
+                if !value.is_empty() && !value.starts_with('{') {
+                    inline = url::form_urlencoded::parse(pair.as_bytes())
+                        .next()
+                        .map(|(_, key)| key.into_owned());
+                }
+                has_key = true;
+                pairs.push(format!("{name}={{apikey}}"));
+                continue;
+            }
+            _ => {}
+        }
+        pairs.push(pair.to_string());
+    }
+    if !has_type {
+        pairs.insert(0, "t=search".into());
+    }
+    if !has_query {
+        pairs.push("q={query}".into());
+    }
+    if with_key && !has_key {
+        pairs.push("apikey={apikey}".into());
+    }
+    let mut out = format!("{path}?{}", pairs.join("&"));
+    if !fragment.is_empty() {
+        out.push('#');
+        out.push_str(fragment);
+    }
+    (out, inline)
 }
 
 /// Derive a Torznab `t=caps` URL from a search URL by rewriting query pairs (no string surgery).

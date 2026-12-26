@@ -13,7 +13,20 @@ export type SourcesTestResult = {
 
 /** Why a check got no answer, as `sources/fail.rs` sorts the raw error: the page puts it in plain words. */
 export type FailReason = {
-	kind: "timeout" | "http" | "badFeed" | "badJson" | "noHost" | "unreachable" | "tls" | "blockedHost" | "tooLarge" | "brokenSource" | "needsLater" | "other";
+	kind:
+		| "timeout"
+		| "http"
+		| "badKey"
+		| "badFeed"
+		| "badJson"
+		| "noHost"
+		| "unreachable"
+		| "tls"
+		| "blockedHost"
+		| "tooLarge"
+		| "brokenSource"
+		| "needsLater"
+		| "other";
 	/** The HTTP status, for `http`. */
 	status?: number;
 	/** How long it waited, for `timeout`. */
@@ -217,8 +230,20 @@ export type Source = {
 	searchesCompared: number;
 	/** Of those, the ones where it had a release no other source had. */
 	searchesAdded: number;
+	/** The keys it can be given. Never their values. */
+	keys: Array<SourceKey>;
 	name: string;
 	id: string;
+};
+
+/** A key a source asks the user for, such as Torznab's API key. */
+export type SourceKey = {
+	key: string;
+	label: string;
+	/** One is stored, in the OS keychain. */
+	set: boolean;
+	/** It cannot work without one. */
+	required: boolean;
 };
 
 export type Repo = {
@@ -460,6 +485,11 @@ export function sourcesRemove(id: string): Promise<{ ok: true }> {
 
 export function sourcesSetEnabled(id: string, enabled: boolean): Promise<Source> {
 	return invoke<Source>("sources_set_enabled", { id, enabled });
+}
+
+/** Gives a source its key (`SourceKey.key`), or takes it away with an empty `value`. */
+export function sourcesSetKey(id: string, key: string, value: string): Promise<Source> {
+	return invoke<Source>("sources_set_key", { id, key, value });
 }
 
 export function sourcesReorder(mode: Mode, ids: Array<string>): Promise<Array<Source>> {

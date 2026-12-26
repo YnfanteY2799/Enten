@@ -31,6 +31,21 @@ pub fn is_secret_value(manifest: &Manifest, key: &str, value: &Value) -> bool {
     ref_of(value).is_some() || is_secret(manifest, key)
 }
 
+/// True when the user (or the manifest) has given a value for `key`.
+pub fn is_given(settings: &Value, key: &str) -> bool {
+    settings.get(key).is_some_and(|value| {
+        ref_of(value).is_some() || value.as_str().is_some_and(|text| !text.is_empty())
+    })
+}
+
+/// The manifest's secret settings.
+pub fn defs(manifest: &Manifest) -> impl Iterator<Item = &super::manifest::SettingDef> {
+    manifest
+        .settings
+        .iter()
+        .filter(|setting| setting.type_ == "secret")
+}
+
 /// True when a secret key still holds the password in SQLite.
 pub fn has_plaintext(manifest: &Manifest, settings: &Value) -> bool {
     let Some(obj) = settings.as_object() else {
