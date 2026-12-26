@@ -1,0 +1,133 @@
+# Library, Series and playback (M08) · docs v1.17
+
+> **Contract for Milestone 08, approved by Yassett on 25 Dec 2026.** Decisions: sharing, filing and `Unsorted` (**D-76**), scope (**D-77**), Share (**D-78**). Commands and types: [`ipc.md`](ipc.md) → *Library, series, progress*. Tables: [`schema-v11-library.sql`](schema-v11-library.sql) (migration 0018; it has shipped, so later changes go in 0019). Screens: [`library-following.md`](library-following.md), [`rc19-screens.md`](rc19-screens.md), SPEC-technical §3.4, §5.1, §10.
+
+## 1. Filing
+
+A finished download goes from quarantine **straight into the library**. `<app data>/completed` is no longer used.
+
+1. The Safety Check passes. Until the files are filed the row stays `scanning`.
+2. **Which series:** the one the download was got for (`torrents.series_id` / `http_transfers.series_id`), else F2 matching on the release name. Confidence ≥ 0.85, or the user's own pick, counts as sure. AniList has an entry per season, so a release that names a season above 1 only matches an entry that names the same one; without it, the release goes to `Unsorted`.
+3. **Where:**
+
+| File | Goes to (under `folders.<mode>`) |
+|---|---|
+| Episode | `{Title}/Season {season:02}/{Title} - S{season:02}E{ep:02} [{group}][{res}].{ext}` |
+| Volume | `{Title}/{Title} v{vol:02}.{ext}` |
+| Chapter | `{Title}/Chapters/{Title} c{ch:03}.{ext}` (decimals kept: `c170.5`) |
+| Folder of images | `{Title}/Chapters/c{ch:03}/`, or `{Title}/{Title} v{vol:02}/` for a volume; file names kept. Each image has its own `files` row |
+| A film, or a series of one unit | `{Title}/{Title} [{group}][{res}].{ext}` |
+| Subtitles | Beside their video, with its new name |
+| Anything else in the torrent | `{Title}/Extras/`, relative path kept |
+| No sure series | `Unsorted/{release name}/`, names and folders kept |
+
+- `{Title}` is the name Enten shows: the user's own, else English, else romaji. Changing it later moves nothing.
+- `{season}` is the one in the release name, else the one in the series' own title (*Season 2*), else 1. The episode number stays as released; Enten does not guess at absolute numbering.
+- An empty tag leaves no brackets. Characters Windows refuses, trailing dots and spaces, and reserved names (`CON`, `NUL` …) are replaced on every OS. The title is shortened when the full path would pass 240 characters.
+- An existing file is never overwritten: the new one gets ` (1)`.
+4. **How:** a rename on the same drive. On another drive: copy to a temporary name beside the target, compare size and hash, rename, then delete the source. The disk guard (F102) is asked first.
+5. Each file gets its `files` row just **before** it moves, with `missing_at` set; the mark goes once the file is there. A crash halfway continues where it stopped, and only what is not filed yet is checked again.
+6. The series joins the library as *Watching / Reading* if it is not in it. A planned series becomes *Watching / Reading* when its first unit is **started**, not when it arrives.
+7. `enten:download-completed` then carries `seriesId` and `unitIds`.
+
+**If filing fails** (folder missing, disk full, no permission) the files stay in quarantine, the row becomes `error` as `filing: <reason>`, and *Try again* is `torrent_resume` / `direct_resume`: nothing is downloaded again, and the VPN guard does not hold it back.
+
+**Never moved or renamed:** files the user put in the folders, and files imported from qBittorrent. They are linked where they are.
+
+**Once, on the first start with M08:** everything in `<app data>/completed` is filed by these rules, then the empty folder is removed.
+
+## 2. Sharing
+
+Off by default. `downloads.shareWhenDone` (default `false`) replaces `downloads.stopWhenDone`, which is dropped when settings load, so existing installs stop sharing too.
+
+- **On**, or `share: true` for one download: the torrent is shared **from the library file**. No second copy, no link. `seedRatio`, `seedHours`, `seedAction` and *Share until* work as before.
+- **Off** means sharing ends when the download finishes. While it downloads, a torrent still uploads pieces: that is how BitTorrent works, and Settings says so.
+- **Private trackers** follow the same switch. The add sheet warns that the tracker counts the ratio and offers *Share this one*. `seedPrivate` still means: once shared, a private torrent ignores the goal.
+- **qBittorrent import** keeps its own choice: *Keep seeding* writes `share` for those torrents. Imported torrents already sharing when M08 first starts keep sharing.
+- A shared file that is deleted or changed stops that torrent's sharing. The rest of the library is untouched. A file renamed in the library keeps being shared: the next scan updates its path.
+
+**How (checked 25 Dec 2026 with librqbit 9.1.0 on Windows):** a session-wide storage factory maps each torrent file to `files.path` through `files.torrent_file_id`, and falls back to librqbit's own storage for a torrent that is not filed. Bits of a shared torrent that the library does not have (files left out, shared pieces) sit in `<app data>/shared/<infohash>`, and go when sharing ends. It opens files read-only. It must report itself as `FilesystemStorageFactory` in `is_type_id`, because the JSON session refuses any other storage. A two-file torrent, moved and renamed with its download folder deleted, was shared to a second client with identical bytes, after a restart, and after a rename while sharing. Also tested in the build: a torrent with only some files selected, and a file open in another program while shared. **Still to test:** padding files.
+
+### 2.1 Share a file (D-78)
+
+*Share* on a library file gives a magnet link to send to someone. `share_create` picks one of two ways:
+
+| The file | What Share does |
+|---|---|
+| Came from a torrent | Gives that torrent's **original** magnet and shares it from the library. The link joins people who already share it |
+| Placed by hand, a direct download, or its torrent left the list | Makes a **new** torrent of that file (or folder of images). A new torrent has nobody else in it: only this computer has the file until someone finishes it |
+
+- One file at a time. A new torrent has no tracker: people find it through DHT, so with `downloads.dht` off it answers `share_needs_dht`.
+- A file from a private tracker answers `share_private`: its magnet does not work outside the tracker. *Share after it finishes* still works for it.
+- It is shared until the user stops it (`seedUntil: "never"`), from Downloads › Sharing. Removing a **new** torrent never deletes the library file, even with *delete files*. The original torrent brought its files, so removing it with *delete files* deletes them.
+- Enten sends the link nowhere: no index site, no upload. Whoever has the link can download the file.
+- The dialog says, before it makes the link: Enten has to stay open; one of the two sides needs an open port; it is not private (others in the torrent see this computer's IP address, and DHT records it); the user is the one distributing the file.
+
+## 3. Scan
+
+- Runs at launch, on *Scan now*, and 2 s after the last file-system change in either folder.
+- New files are parsed and matched like downloads, but only **linked**. Without a sure match they are listed as *Unsorted* wherever they are.
+- A file that is gone gets `missing_at`; it is not forgotten. One that turns up elsewhere with the same hash keeps its row.
+- A folder that cannot be reached (drive unplugged) marks **nothing** missing; the scan names the mode in `offline`.
+- Playable: `mkv mp4 webm avi mov m2ts ts`. Readable: `cbz zip cbr pdf epub` and folders of images. Other files are ignored unless a download brought them.
+
+**Unsorted:** the Library shows a line, *3 files need a series*, that opens the list. *Pick series* (`library_match`) links them, remembers the pick for that name (`series_aliases`), and files those that came from a download. For files the user placed it only links.
+
+## 4. Units and progress
+
+| State | When |
+|---|---|
+| `watched` | completed (*read* in manga) |
+| `in_progress` | started, not completed |
+| `on_disk` | a file that is not missing |
+| `downloading` | a download that is not finished has it |
+| `upcoming` | not out yet |
+| `missing` | out, and none of the above |
+
+The first that fits wins, in this order: watched, in progress, on disk, downloading, upcoming, missing. `file` and `download` are sent too, so a watched episode still shows that it is on disk. *Available* is `missing` plus a release in the page's own search results; Rust does not send it.
+
+- Units come from AniList's count, the files on disk, and the next airing. A count AniList does not have (most ongoing manga) shows only what is known.
+- Watched at `player.watchedAt` (default 85 %), or where the ending starts when the file's chapters say so.
+- Progress is written at most every 5 s and once when the player closes. `history` gets `started` once per sitting and `completed` once.
+- *Mark watched / read up to here* (F163) and *Remove* wait for the undo toast, then run (`removeLater`).
+
+## 5. Player
+
+- `player.external.kind` is `none` until the user picks. The first *Watch* lists what `player_detect` found, and the choice is saved. *Open with* on a series saves one for that series.
+- Started directly by path with an argument list: never through a shell or the OS file association (D-64 c). Only a file that is in `files`, is not missing, and did not fail Safety.
+
+| Player | Follows playback | Order |
+|---|---|---|
+| VLC | HTTP on `127.0.0.1`, a free port and a random password per launch, every 2 s | First: it is on the build machine |
+| mpv | JSON IPC over a named pipe / socket | Second; needs mpv installed to test |
+| MPC-HC / BE | Its web interface, which the user turns on once; Enten shows how | Third; same |
+| IINA | mpv's IPC | Written, untested without a Mac |
+| PotPlayer, custom | Only knows when it closes | Asks *Finished episode 27?* |
+
+- Without a position, closing the player asks, pre-answered from the time it was open against the episode's length.
+- **Continue frames (F160):** the player takes the picture of the stop point (VLC's and mpv's snapshot commands), kept small in `<app data>/images/frames`, replaced each time, deleted once the unit is watched. No ffmpeg. **To prove first**; without a picture the row shows the banner. `home.continueFrames` turns it off.
+
+## 6. Screens
+
+- **Library:** three designs (F154), New first. Tabs: All · Watching / Reading · Finished · Up next (planned) · Favorites. Tabs, tags, sort and view are worked out in the page from one `library_list`. Card styles (F172), quick edit, badge and *aired* sort (F167). Franchise cards and Collections are not shown until M21.
+- **Series** `#/Series/:id`: SPEC-technical §3.4. A series card anywhere calls `series_open` first, which gives a series its id without adding it to the library. Release options and *Get missing* use `search_query`; release comparison (F164) sets two or three of those results side by side, so neither needs a command.
+- **Not shown until they work:** *Read* (M10), *Follow* (M09). Manga can be opened in its folder and marked read.
+- **Previously (F162):** after 14 days away from a started series: where you stopped, when, and the titles of the last three units you finished. No plot recap: AniList has no episode summaries, and the prototype's text is mock.
+- **People (F149):** `#/People`, `#/People/:id`, reached from a series' credits. Initials and silhouettes, never portraits (AGENTS rule 10). Fetched when opened, cached 30 days. Following a person and alerts come with M09.
+- **Home:** Tonight (F161) picks one unwatched thing on disk for *half an hour*, *an hour or two* and *a long night*, from known lengths (anime) or page counts (manga). *Welcome back* names the unit. Series cards open the Series page.
+- **Search:** library matches first (F168, `search.libraryFirst`) and Plan to Watch / Read (F67).
+- **18+:** with `security.hide18` on, Rust leaves adult series out of every answer here. With it off, matching may also ask AniList for adult titles.
+
+## 7. Not in M08
+
+| What | Waits for |
+|---|---|
+| *Watchable now* (F166), streaming (F120) | M18 / M10, after the first-piece checks (F121) |
+| Reader | M10 |
+| Follow, rules, people's alerts | M09 |
+| Tracker status, favourites sync | M11 |
+| Auto-delete, *Free up space* (F21), History page, incognito | M13 |
+| Franchise grouping (F115), Collections (F39) | M21 |
+| Mini-player (F165) | M18 |
+| `#/Favorites` with characters, studios, staff and music (rest of F157) | After M08; music needs F81 |
+| Hardlink / reflink filing (F61) | Post-MVP. Sharing no longer needs it |

@@ -80,7 +80,7 @@ cd src-tauri && cargo test
 
 Home, Sources, Search, and Downloads are usable end-to-end on desktop against fixtures or a user-added feed. Home layouts survive a restart and never mix modes.
 
-> **Closed 25 Dec 2026.** *Watchable now* (F166) and *library matches first* (F168) moved to M08; F164 waits for the Series page.
+> **Closed 25 Dec 2026.** *Library matches first* (F168) and F164 moved to M08; *watchable now* (F166) goes with streaming (F120, D-77).
 
 ## RC-19 additions (docs v1.16)
 

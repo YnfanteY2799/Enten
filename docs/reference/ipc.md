@@ -112,7 +112,7 @@ type SavedSearch = { id: number; mode: Mode; query: string; filters: Record<stri
 | Command | Args | Result | Milestone |
 |---|---|---|---|
 | `torrent_inspect` | `{ magnet?: string; torrentPath?: string; torrentUrl?: string }` | `TorrentMetadata` | 04 / 05 |
-| `torrent_add` | `{ magnet?: string; torrentPath?: string; torrentUrl?: string; sourceId?: string; fileIndexes?: number[] }` | `Torrent` (`save_path` from `folders.<mode>`; `DiskReserve { needGb, freeGb }` when the F102 preflight fails, using `storage.reserveGb`, default 15). `sourceId` (built 25 Dec 2026, sent by Search's *Get*): the source whose search result it is; once the torrent is added it is written to `torrents.source_id` if that is empty, and only then counted in `source_prefs.found_count` / `found_at` (migration 0015), so the same torrent added again counts once; an unknown source is ignored and never fails the add. M08 adds `seriesId?` and `unitIds?`, so filing knows what the download is; they are not accepted yet | 04 |
+| `torrent_add` | `{ magnet?: string; torrentPath?: string; torrentUrl?: string; sourceId?: string; fileIndexes?: number[] }` | `Torrent` (`save_path` from `folders.<mode>`; `DiskReserve { needGb, freeGb }` when the F102 preflight fails, using `storage.reserveGb`, default 15). `sourceId` (built 25 Dec 2026, sent by Search's *Get*): the source whose search result it is; once the torrent is added it is written to `torrents.source_id` if that is empty, and only then counted in `source_prefs.found_count` / `found_at` (migration 0015), so the same torrent added again counts once; an unknown source is ignored and never fails the add. Also takes `seriesId?` and `share?` (see *Library, series, progress*) | 04 |
 | `torrent_list` | `{ mode?: Mode }` | `Torrent[]` | 04 |
 | `torrent_pause` | `{ id: number }` | `Torrent` | 04 |
 | `torrent_resume` | `{ id: number }` | `Torrent` | 04 |
@@ -129,7 +129,7 @@ type SavedSearch = { id: number; mode: Mode; query: string; filters: Record<stri
 | `intake_confirm` | `{ id: number }` | `Torrent` (inspects + adds through the normal queue, marks the item `added`) | 04 |
 | `intake_reject` | `{ id: number }` | `IntakeItem` | 04 |
 
-`torrentUrl` is a source's `.torrent` link (`SearchHit.torrentUrl`), used only when neither `magnet` nor `torrentPath` is given. The backend fetches it through the source proxy (http or https, at most 8 MB, 20 s) into `<app data>/fetched/`, keeps it 30 minutes so inspect and add fetch it once, and reads it like a `torrentPath`; a failed fetch is `torrent_url`. Search's Get starts from the link `downloads.getFrom` names and tries the other on `torrent_url` or `torrent_metadata`. Every `.torrent` add keeps a copy at `torrents/<infohash>.torrent` so a restart can re-add it; `torrent_remove` deletes it.
+`torrentUrl` is a source's `.torrent` link (`SearchHit.torrentUrl`), used only when neither `magnet` nor `torrentPath` is given. The backend fetches it through the source proxy (http or https, at most 8 MB, 20 s) into `<app data>/fetched/`, keeps it 30 minutes so inspect and add fetch it once, and reads it like a `torrentPath`; a failed fetch is `torrent_url`. Search's Get starts from the link `downloads.getFrom` names and tries the other on `torrent_url` or `torrent_metadata`. Every torrent, from a magnet too, keeps a copy at `torrents/<infohash>.torrent` so a restart, or sharing, can re-add it; `torrent_remove` deletes it.
 
 `torrent_inspect` is metadata-only (`list_only`). The Safety Check runs on this result before `torrent_add` unless `settings.safety.level === "off"` (files are still never auto-executed).
 
@@ -138,6 +138,7 @@ type TransferOptions = {
   limitKbps: number | null; // KiB/s, under the global limit
   priority: "high" | "normal" | "low";
   seedUntil: "default" | "ratio1" | "ratio2" | "hours48" | "never"; // default = the goal in Settings
+  share: boolean | null; // share it once it is in the library; null follows downloads.shareWhenDone
 };
 type TorrentDetails = {
   magnet: string;
@@ -270,16 +271,116 @@ New `IpcError` variants: `Locked`, `WrongSecret { triesLeft: number }`, `Wait { 
 
 ### Library, series, progress
 
+**Specified for M08 (approved 25 Dec 2026), being built:** [`../STATUS.md`](../STATUS.md) says what exists. Behaviour: [`library.md`](library.md). Times are Unix milliseconds. With `security.hide18` on, adult series are left out in Rust.
+
 | Command | Args | Result | Milestone |
 |---|---|---|---|
-| `library_list` | `{ mode: Mode; tab?: LibraryTab; filters?: LibraryFilters }` | `LibraryItem[]` | 08 |
-| `library_scan` | `{ mode?: Mode }` | `{ added: number; missing: number }` | 08 |
-| `series_get` | `{ id: number }` | `SeriesDetail` | 08 |
-| `series_follow` | `{ id: number; follow: boolean }` | `SeriesDetail` | 08 / 09 |
+| `library_list` | `{ mode: Mode }` | `LibraryItem[]`, the whole library of the mode. Tabs, tags, sort and view are worked out in the page, so changing them asks nothing (this replaces the earlier `tab` / `filters` args) | 08 |
+| `library_scan` | `{ mode?: Mode }` | `{ added: number; missing: number; unsorted: number; offline: Mode[] }` (`offline`: folders that could not be reached; nothing in them was marked missing) | 08 |
+| `library_unsorted` | `{ mode: Mode }` | `UnsortedFile[]` | 08 |
+| `library_match` | `{ mode: Mode; fileIds: number[]; anilistId: number }` | `{ seriesId: number; linked: number; filed: number }`. Remembers the pick for the parsed name. Only files a download brought are moved | 08 |
+| `share_create` | `{ fileId: number }` | `ShareLink`: the file's original magnet, or a new torrent made from it, shared from the library until the user stops it. Errors: `share_private`, `share_needs_dht`, `file_missing`, `share_failed`, `guard_holding`, `not_found` | 08 (D-78) |
+| `library_set` | `{ seriesId: number; status?: ListStatus; score?: number \| null }` | `LibraryItem` (F167). Adds the series when it is not in the library, so *Plan* is `status: "planning"` | 08 |
+| `library_remove` | `{ seriesId: number; deleteFiles: boolean }` | `null`. Progress and history stay. `deleteFiles` sends its files to the OS trash and stops sharing them; without it they stay on disk and scans leave the series out | 08 |
+| `plan_reorder` | `{ mode: Mode; seriesIds: number[] }` | `null` (F67) | 08 |
+| `plan_star` | `{ seriesId: number; starred: boolean }` | `null` (F67) | 08 |
+| `series_open` | `{ mode: Mode; anilistId: number }` | `{ id: number }`: the local series, made from AniList when there is none. It does not join the library | 08 |
+| `series_get` | `{ id: number }` | `SeriesDetail`. Answers from the database; AniList data older than 24 h is asked for again and arrives as `enten:library-changed` | 08 |
+| `series_set_player` | `{ id: number; kind: PlayerKind \| null }` | `null` (F124 *Open with*; null follows `player.external`) | 08 |
+| `series_credits` | `{ seriesId: number }` | `SeriesCredit[]`, in AniList's order, cached 30 days | 08 (F149) |
+| `series_follow` | `{ id: number; follow: boolean }` | `SeriesDetail` | 09 |
 | `series_set_incognito` | `{ id: number; incognito: boolean }` | `SeriesDetail` | 13 |
-| `progress_set` | `{ unitId: number; positionS?: number; page?: number; fraction: number; completed?: boolean }` | `Progress` | 08 |
+| `progress_set` | `{ unitId: number; positionS?: number; page?: number; fraction: number; completed?: boolean }` | `Progress` (`completed: false` with `fraction: 0` marks it unwatched) | 08 |
+| `units_mark_upto` | `{ unitId: number }` | `{ changed: number }`: this unit and every earlier one of its kind. The page calls it when the undo toast ends | 08 (F163) |
 | `history_list` | `{ mode: Mode; cursor?: number }` | `HistoryPage` | 13 |
-| `player_open` | `{ fileId: number; startS?: number }` | `{ launched: true; player: string }` | 08 |
+| `player_detect` | none | `PlayerFound[]` (nothing is started) | 08 (F124) |
+| `player_open` | `{ fileId: number; startS?: number }` | `{ launched: true; player: PlayerKind }`. Without `startS` it resumes where the unit stopped | 08 |
+| `favorites_list` | `{ mode: Mode; kind: "series" }` | `number[]`, series ids in the user's order. Other kinds: [`favorites.md`](favorites.md), after M08 | 08 (F157) |
+| `favorite_set` | `{ mode: Mode; kind: "series"; ref: number; on: boolean }` | `null` | 08 (F157) |
+| `favorites_reorder` | `{ mode: Mode; kind: "series"; refs: number[] }` | `null` | 08 (F157) |
+| `people_list` | `{ mode: Mode; kind?: PersonKind; q?: string }` | `Person[]`, people credited in the user's library | 08 (F149) |
+| `people_get` | `{ id: number }` | `PersonDetail` | 08 (F149) |
+| `home_tonight` | `{ mode: Mode }` | `TonightPick[]`, at most one per length | 08 (F161) |
+
+Changed by M08:
+
+| Command | Change |
+|---|---|
+| `torrent_add` | gains `seriesId?` and `share?: boolean`. Units are read from each file's name, so there is no `unitIds` |
+| `direct_add` | gains `seriesId?` |
+| `torrent_inspect` | its result gains `private: boolean`, for the ratio warning |
+| `torrent_resume`, `direct_resume` | on a row that stopped with `filing: …`: files it again, without downloading |
+| `torrent_set_options` | `TransferOptions` gains `share: boolean \| null` (null follows `downloads.shareWhenDone`) |
+| `qb_import` | `matchLibrary` works; `keepSeeding` writes `share` |
+| `home_block_data` | `HomeBlockItem` gains `unitId?`, `fileId?` and `frame?` (F160) |
+
+```ts
+type ListStatus = "current" | "planning" | "completed" | "paused" | "dropped" | "repeating";
+type UnitKind = "episode" | "chapter" | "volume" | "special";
+type PlayerKind = "mpv" | "vlc" | "mpc-hc" | "potplayer" | "iina" | "custom";
+type ShareLink = { magnet: string; torrentId: number; kind: "original" | "new" };
+type PersonKind = "studio" | "staff" | "author" | "artist" | "character" | "va";
+
+type LibraryItem = {
+  seriesId: number; anilistId: number | null; mode: Mode;
+  title: string; titleRomaji: string; titleNative: string | null;
+  cover: string | null; coverColor: string | null; banner: string | null;
+  format: string | null; year: number | null; genres: string[]; tags: string[];
+  airing: string | null;              // AniList's status: RELEASING, FINISHED …
+  status: ListStatus; score: number | null;   // 0–10
+  favorite: number | null;            // its place among the favorites; null = not one
+  plan: { position: number; starred: boolean } | null;
+  totalUnits: number | null;
+  done: number; onDisk: number; waiting: number;   // waiting: on disk and not watched / read (the badge)
+  bytes: number;
+  next: NextUnit | null;              // what Play opens: the unit in progress, else the first not done
+  nextAiring: { at: number; unit: number } | null;
+  lastAiredAt: number | null; lastActivityAt: number | null; addedAt: number;
+};
+type NextUnit = { unitId: number; kind: UnitKind; number: number; title: string | null; fileId: number | null; fraction: number; positionS: number | null; durationS: number | null };
+
+type SeriesDetail = {
+  series: SeriesCard;                 // the same card Search uses
+  inLibrary: LibraryItem | null;
+  favorite: boolean;                  // a series can be one without being in the library
+  synopsis: string | null; synonyms: string[]; averageScore: number | null;
+  folder: string | null; bytes: number;
+  player: PlayerKind | null;
+  units: Unit[];
+  extras: LibraryFile[];
+  related: { relation: string; series: SeriesCard }[];      // same mode
+  adaptations: { relation: string; series: SeriesCard }[];  // the other mode: a link that switches mode
+  previously: { unit: { kind: UnitKind; number: number }; at: number; recent: { number: number; title: string | null }[] } | null;
+};
+type Unit = {
+  id: number; kind: UnitKind; number: number; volume: number | null;
+  title: string | null; airedAt: number | null; durationS: number | null;
+  state: "watched" | "in_progress" | "on_disk" | "downloading" | "upcoming" | "missing";
+  progress: Progress | null;
+  file: LibraryFile | null;
+  download: { kind: "torrent" | "direct"; id: number; fraction: number } | null;
+};
+type LibraryFile = {
+  id: number; path: string; name: string; bytes: number; missing: boolean;
+  origin: "download" | "manual" | "import";
+  resolution: string | null; group: string | null; unitTo: number | null;
+};
+type UnsortedFile = { file: LibraryFile; parsed: ParsedRelease; candidates: { series: SeriesCard; confidence: number }[] };
+type Progress = { unitId: number; positionS: number | null; page: number | null; pages: number | null; fraction: number; completed: boolean; completedAt: number | null; updatedAt: number };
+type PlayerFound = { kind: PlayerKind; name: string; path: string; follows: boolean };  // follows: Enten can read its position
+
+type Person = { id: number; mode: Mode; kind: PersonKind; name: string; nameNative: string | null; role: string | null; inLibrary: number };
+type SeriesCredit = { person: Person; role: string; character: Person | null };
+type PersonDetail = {
+  person: Person; bio: string | null;
+  works: { role: string; character: string | null; series: SeriesCard }[];   // newest first; seriesId tells which are local
+  upcoming: SeriesCard[];
+  workedWith: Person[];
+};
+type TonightPick = { length: "half_hour" | "evening" | "long_night"; seriesId: number; title: string; cover: string | null; units: { unitId: number; fileId: number; number: number }[]; minutes: number };
+```
+
+Error codes: `not_found`, `folder_offline` (the library folder cannot be reached), `filing_failed`, `file_missing`, `file_unsafe` (it failed the Safety Check), `player_not_set`, `player_not_found` (the saved path is gone), `player_failed`, `anilist_error`.
 
 ### Rules
 
@@ -321,7 +422,9 @@ Listen with `listen(name, handler)` from `@tauri-apps/api/event`.
 | `enten:direct-event` | `{ id: number }` (0 when it is not about one row) | the list of direct downloads changed: ask `direct_list` again |
 | `enten:pause-all` | `{ paused: boolean }` | F82 · *Pause all* went on or off |
 | `enten:intake` | `{ item: IntakeItem }` | F3 · an item arrived, or was added or rejected |
-| `enten:download-completed` | `{ id: number; seriesId?: number; unitIds: number[] }` | on completion after the Safety pass. Until M08 there is no library move, `unitIds` is always empty and `seriesId` is not sent |
+| `enten:download-completed` | `{ id: number; seriesId?: number; unitIds: number[] }` | once the files are in the library. `seriesId` is left out for `Unsorted` |
+| `enten:library-changed` | `{ mode: Mode; seriesIds: number[] }` (empty: ask for the whole library again) | 08, specified · after filing, a scan, a match, an edit or fresh AniList data; grouped to at most one a second |
+| `enten:player` | `{ unitId: number; fileId: number; state: "opening" \| "playing" \| "ended"; positionS: number \| null; durationS: number \| null; ask: boolean }` | 08, specified · on change, and every 5 s while playing. `ask` with `ended`: the player gave no position, so ask whether it was finished |
 | `enten:safety-status` | `SafetyReport` | after inspect, after scan, on policy skip |
 | `enten:search-results` | `{ handle: string; status: "partial" \| "done" \| "error"; items: SearchHit[]; errors?: IpcError[]; sources: SourceAnswer[] }` (`SourceAnswer = { id: string; state: "asking" \| "answered" \| "failed" \| "timeout" \| "waiting" \| "skipped"; ms: number \| null }`, one per source in the user's order; `ms` counts from the start of the search. The first event lists every source as `asking`, before any answers; in order, the line after its first source starts `waiting`, and the sources the line never reaches end `skipped`) | streaming |
 | `enten:source-health` | `{ id: string; ok: boolean; latencyMs: number \| null; error: string \| null; reason: FailReason \| null }` (`sources_health`) | after each probe |
@@ -566,13 +669,11 @@ type PersonFollow = { id: number; mode: Mode; kind: string; anilistId: number; n
 
 | Command | Args → result | F |
 |---|---|---|
-| `people_get` / `people_list` | `{ id }` / `{ mode, kind, q }` → person(s) | F149 |
-| `people_follow_set` | `{ id, on, alerts }` | F149 |
-| `series_credits` | `{ seriesId }` → credits | F149 |
+| `people_follow_set` | `{ id, on, alerts }` | F149, with M09 |
 | `journal_list` / `journal_upsert` | `{ mode }` / entry | F150 |
 | `party_create` / `party_join` / `party_command` / `party_chat` / `party_react` / `party_leave` | see `watch-party.md` | F151 |
-| `favorites_list` / `favorite_set` / `favorites_reorder` / `favorites_sync_now` | see `favorites.md` | F157 / F158 |
+| `favorites_sync_now`, and the other kinds of `favorites_*` | see `favorites.md` | F157 / F158 |
 | `inbox_list` / `inbox_mark` / `inbox_archive` | `{ mode }` | F169 |
-| `units_mark_upto` | `{ seriesId, unit }` (undoable) | F163 |
-| `release_compare` | `{ seriesId, unit }` → releases | F164 |
 | `settings_index` | → the build-time search index | F173 |
+
+`people_get`, `people_list`, `series_credits`, `units_mark_upto` and `favorites_*` for series moved to *Library, series, progress* (M08). `release_compare` is dropped: F164 compares results `search_query` already gave.

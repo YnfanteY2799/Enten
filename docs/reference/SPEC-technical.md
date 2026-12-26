@@ -388,7 +388,7 @@ Everything below is approved for the polished version (2 Dec 2026) but is **not*
 | F146 | **Cast to a TV**: DLNA / UPnP and Chromecast on the local network, verified media only, progress tracked like F20 | anime | Polished (18 follow-up (last); Phase 7) | M |
 | F147 | **Volume boost**: player volume above 100 % (up to 200 %) with a limiter so it doesn't clip | anime | Polished (18 follow-up (last); Phase 7) | XS |
 | F148 | **Small accessibility touches**: subtitle size / outline presets, larger player controls, novel font and spacing presets, captions on by default when the audio language isn't yours, screen-reader labels in the player and reader | both | Polished (15 follow-up (last); Phase 7) | S |
-| F149 | **People pages**: studio, director / staff, author / artist, character and voice-actor profiles with works, Coming next, worked with, voiced by; Follow + new-work alerts per person; reached from series credits, Following, search, Stats makers and #/People | per mode (anime: studios, staff, characters, VAs; manga: authors / artists, characters) | v1.x (Phase 3 (with F133)) | M |
+| F149 | **People pages**: studio, director / staff, author / artist, character and voice-actor profiles with works, Coming next, worked with, voiced by; Follow + new-work alerts per person; reached from series credits, Following, search, Stats makers and #/People | per mode (anime: studios, staff, characters, VAs; manga: authors / artists, characters) | MVP (Phase 1 (M08; follow in M09)) | M |
 | F150 | **Journal, filled**: timeline by month and a Ratings view, totals (entries, average, time, finished), tags, spoiler-hidden entries that reveal on tap, New entry; Preview the empty state toggle | per mode | v1.x (Phase 3 (with F131)) | S |
 | F151 | **Watch Party end to end**: create (same network or internet), invite code + link, join, host controls (pause for everyone, sync all to me, pass host, end), drift sync with per-member state, chat and reactions, missing-episode handling; Settings → Watch Party and a setup step | anime only | Polished (Phase 3) | M |
 | F152 | **Unified player**: one player for every agreed feature: watch while downloading with the safety gate and chip, skip intro / credits, next-up, subtitle tools, capture, spoiler shield, Anime4K, party, cast, volume boost, external players, info / formats, mini-player, heart | anime | v1.x (Phase 2 (with F120–F124)) | L |
@@ -396,22 +396,22 @@ Everything below is approved for the polished version (2 Dec 2026) but is **not*
 | F154 | **Design switcher**: Original / RC-18 / New on Library and Following, remembered per screen | both | MVP (Phase 1 (M08 / M09–10)) | S |
 | F155 | **Library, New design**: a hero that follows the hovered or focused card, Favorites shelf and tab, sort incl. Recently aired, layout and card-style controls | per mode | MVP (Phase 1 (M08)) | M |
 | F156 | **Following, New design**: a live countdown stage, new since your last visit, This week, in ink (a brush line to now, day focus, hover / focus previews), a list, and the people you follow | per mode | MVP (Phase 1 (M09–10)) | M |
-| F157 | **Favorites**: one heart for series, characters, studios, staff, authors and music themes; #/Favorites with tabs per mode (Music only in anime); Library filter and shelf; favourites are never auto-deleted | per mode | v1.x (Phase 3) | M |
+| F157 | **Favorites**: one heart for series, characters, studios, staff, authors and music themes; #/Favorites with tabs per mode (Music only in anime); Library filter and shelf; favourites are never auto-deleted | per mode | series: MVP (Phase 1 (M08)); the rest: v1.x (Phase 3) | M |
 | F158 | **Favourites sync**: two-way with AniList, pull-only option; MAL has no studio favourites (those stay local); union on conflict, a remote removal is always asked | both | v1.x (Phase 5 (with F138–F141)) | S |
 | F159 | **Setup: two more steps**: Watching & safety (stream while downloading, streaming safety, antivirus, parties, who can join) and Your screens (blur, layout, card style, Following view, favourites sync); Continue keeps the defaults | both | MVP (Phase 1 (M06b)) | S |
 | F160 | **Home Continue row with frames**: a frame from the exact stop point; one click resumes there | per mode | MVP (Phase 1 (M08)) | S |
-| F161 | **Tonight pick**: one suggestion that fits 30 min, 1–2 h or a long night, from what you already have | per mode | v1.x (Phase 3 (with F129)) | S |
-| F162 | **Previously… card**: a spoiler-safe catch-up when you have been away from a series for a while | per mode | v1.x (Phase 3) | S |
+| F161 | **Tonight pick**: one suggestion that fits 30 min, 1–2 h or a long night, from what you already have | per mode | MVP (Phase 1 (M08)) | S |
+| F162 | **Previously… card**: a spoiler-safe catch-up when you have been away from a series for a while | per mode | MVP (Phase 1 (M08)) | S |
 | F163 | **Mark watched / read up to here**: one tap marks every earlier episode or chapter, with undo | per mode | MVP (Phase 1 (M08)) | XS |
-| F164 | **Release comparison**: side by side: group, quality, size, codecs, subs, seeders, trust | both | v1.x (Phase 3) | S |
+| F164 | **Release comparison**: side by side: group, quality, size, codecs, subs, seeders, trust | both | MVP (Phase 1 (M08)) | S |
 | F165 | **Video mini-player**: keeps playing in a draggable corner while you browse; opens back into the player | anime | v1.x (Phase 2 (with F152)) | S |
-| F166 | **Downloads: ready-at, watchable, grouping, auto-priority**: Ready to watch at <time>, watchable now (enough pieces + checks passed), group by series, boost what's next | per mode | MVP (Phase 1 (M07)) | S |
+| F166 | **Downloads: ready-at, watchable, grouping, auto-priority**: Ready to watch at <time>, watchable now (enough pieces + checks passed), group by series, boost what's next | per mode | MVP (Phase 1 (M07; *watchable now* with F120)) | S |
 | F167 | **Library quick edit, badge, aired sort**: status, score, heart and remove (with undo) on hover / focus; unwatched / unread badge; Recently aired sort | per mode | MVP (Phase 1 (M08)) | S |
 | F168 | **Search: recent + your library first**: recent searches per mode; matches already in your library rank first | per mode | MVP (Phase 1 (M07)) | XS |
 | F169 | **In-app inbox**: per mode, unread state, ready / new work / party / sync / safety items behind the bell, 30-day retention | per mode | MVP (Phase 1 (M06)) | S |
 | F170 | **Undo toast**: after every delete or remove: 5 / 8 / 15 s | both | MVP (Phase 1 (M06)) | XS |
 | F171 | **Drop anywhere**: .torrent or magnet dropped anywhere on the window opens the add sheet | both | MVP (Phase 1 (M07)) | XS |
-| F172 | **Library card styles**: Poster, Spine, Wide banner, Info-rich, Minimal; each works with Grid / List / Compact; per mode; gallery with live preview on Library and in Settings | per mode | v1.x (Phase 3) | S |
+| F172 | **Library card styles**: Poster, Spine, Wide banner, Info-rich, Minimal; each works with Grid / List / Compact; per mode; gallery with live preview on Library and in Settings | per mode | MVP (Phase 1 (M08)) | S |
 | F173 | **Settings search**: names, descriptions and synonyms (dark → OLED, sleep → When downloads finish), keyboard, jumps to the group and highlights the row | both | MVP (Phase 1 (M06)) | S |
 | F174 | **Settings for every RC-18 and RC-19 feature**: new groups: Library & Following, Streaming & player, Watch Party, People & favourites, Everyday; all indexed by search | both | MVP (Phase 1 (M06)) | S |
 

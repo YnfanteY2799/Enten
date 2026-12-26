@@ -4,6 +4,21 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.17 · 25 Dec 2026 — M08 contracts: Library, Series, playback
+
+**Why:** M07 is closed and M08 had commands without types, no filing rules for sharing, and features labelled phase 3 by mistake.
+
+### What changed
+
+- **New contract** `reference/library.md` (approved the same day) and `reference/schema-v11-library.sql`, the proposed migration 0018. `ipc.md` has the types of every Library, Series, player, People and Tonight command.
+- **D-76:** sharing is off by default and reads the library file; `completed` is retired; `Unsorted` for what has no sure series.
+- **D-77:** M08 takes what belongs to it and depends on no other milestone. *Watchable now* moves to streaming (F120).
+- **D-78:** *Share* a library file as a magnet link (`share_create`).
+- **Settings schema:** `downloads.shareWhenDone` (replaces `stopWhenDone`), `player.watchedAt`.
+- **Dropped:** `release_compare`, and the `tab` / `filters` args of `library_list`: the page already has the data.
+
+---
+
 ## v1.16 · 13 Dec 2026 — RC-19: People, Journal, Watch Party, one player, Design switcher, Favorites, daily touches, card styles, Settings search
 
 **Why:** Yassett asked for these from t102u to t108u and gave the go-ahead (pt108u: "go ahead, if anything comes up, I think we will have the RC-20").

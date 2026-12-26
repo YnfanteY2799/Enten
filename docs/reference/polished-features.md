@@ -856,7 +856,7 @@ Approved by Yassett from t95u to t100u; ordered by `ROADMAP-PHASES.md` §7 (D-63
 
 Asked t102u–t108u, approved pt108u. Screen contract: **`rc19-screens.md`**; protocols: **`watch-party.md`**, **`people.md`**, **`favorites.md`**; tables: **`schema-v10-rc19-draft.sql`** (migration 0007). Every key below is in `settings.schema.json` with its Rust field. Phase placement: `ROADMAP-PHASES.md` §8 (D-65).
 
-#### F149 · People pages · v1.x · Phase 3 (with F133) · M
+#### F149 · People pages · MVP · Phase 1 (M08; follow and alerts in M09) · M
 - **What:** studio, director / staff, author / artist, character and voice-actor profiles with works, Coming next, worked with, voiced by; Follow + new-work alerts per person; reached from series credits, Following, search, Stats makers and #/People.
 - **Mode:** per mode (anime: studios, staff, characters, VAs; manga: authors / artists, characters). **Phase:** Phase 3. **Extends:** F119, F133, F55. **Asked:** t102u.
 
@@ -888,7 +888,7 @@ Asked t102u–t108u, approved pt108u. Screen contract: **`rc19-screens.md`**; pr
 - **What:** a live countdown stage, new since your last visit, This week, in ink (a brush line to now, day focus, hover / focus previews), a list, and the people you follow.
 - **Mode:** per mode. **Phase:** Phase 1. **Extends:** F116, F119. **Asked:** t105u.
 
-#### F157 · Favorites · v1.x · Phase 3 · M
+#### F157 · Favorites · series: MVP, Phase 1 (M08) · the rest: v1.x, Phase 3 · M
 - **What:** one heart for series, characters, studios, staff, authors and music themes; #/Favorites with tabs per mode (Music only in anime); Library filter and shelf; favourites are never auto-deleted.
 - **Mode:** per mode. **Phase:** Phase 3. **Extends:** F80, F81, storage.favourites. **Asked:** t106u.
 
@@ -904,11 +904,11 @@ Asked t102u–t108u, approved pt108u. Screen contract: **`rc19-screens.md`**; pr
 - **What:** a frame from the exact stop point; one click resumes there.
 - **Mode:** per mode. **Phase:** Phase 1. **Extends:** F32. **Asked:** t107u.
 
-#### F161 · Tonight pick · v1.x · Phase 3 (with F129) · S
+#### F161 · Tonight pick · MVP · Phase 1 (M08) · S
 - **What:** one suggestion that fits 30 min, 1–2 h or a long night, from what you already have.
 - **Mode:** per mode. **Phase:** Phase 3. **Extends:** F129. **Asked:** t107u.
 
-#### F162 · Previously… card · v1.x · Phase 3 · S
+#### F162 · Previously… card · MVP · Phase 1 (M08) · S
 - **What:** a spoiler-safe catch-up when you have been away from a series for a while.
 - **Mode:** per mode. **Phase:** Phase 3. **Extends:** F27, F46. **Asked:** t107u.
 
@@ -916,7 +916,7 @@ Asked t102u–t108u, approved pt108u. Screen contract: **`rc19-screens.md`**; pr
 - **What:** one tap marks every earlier episode or chapter, with undo.
 - **Mode:** per mode. **Phase:** Phase 1. **Extends:** F7. **Asked:** t107u.
 
-#### F164 · Release comparison · v1.x · Phase 3 · S
+#### F164 · Release comparison · MVP · Phase 1 (M08) · S
 - **What:** side by side: group, quality, size, codecs, subs, seeders, trust.
 - **Mode:** both. **Phase:** Phase 3. **Extends:** F20, F30. **Asked:** t107u.
 
@@ -924,7 +924,7 @@ Asked t102u–t108u, approved pt108u. Screen contract: **`rc19-screens.md`**; pr
 - **What:** keeps playing in a draggable corner while you browse; opens back into the player.
 - **Mode:** anime. **Phase:** Phase 2. **Extends:** F37. **Asked:** t107u.
 
-#### F166 · Downloads: ready-at, watchable, grouping, auto-priority · MVP · Phase 1 (M07) · S
+#### F166 · Downloads: ready-at, watchable, grouping, auto-priority · MVP · Phase 1 (M07; *watchable now* with F120) · S
 - **What:** Ready to watch at <time>, watchable now (enough pieces + checks passed), group by series, boost what's next.
 - **Mode:** per mode. **Phase:** Phase 1. **Extends:** F3, F82. **Asked:** t107u.
 
@@ -948,7 +948,7 @@ Asked t102u–t108u, approved pt108u. Screen contract: **`rc19-screens.md`**; pr
 - **What:** .torrent or magnet dropped anywhere on the window opens the add sheet.
 - **Mode:** both. **Phase:** Phase 1. **Extends:** F3. **Asked:** t107u.
 
-#### F172 · Library card styles · v1.x · Phase 3 · S
+#### F172 · Library card styles · MVP · Phase 1 (M08) · S
 - **What:** Poster, Spine, Wide banner, Info-rich, Minimal; each works with Grid / List / Compact; per mode; gallery with live preview on Library and in Settings.
 - **Mode:** per mode. **Phase:** Phase 3. **Extends:** F114. **Asked:** t108u.
 

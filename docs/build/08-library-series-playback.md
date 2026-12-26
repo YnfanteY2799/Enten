@@ -1,68 +1,63 @@
 # M08 — Library, Series, and external playback
 
+> Scope set by **D-77**, sharing and filing by **D-76**, Share by **D-78**. Contracts approved by Yassett on 25 Dec 2026.
+
 ## Goal
 
-Completed, safety-passed files are renamed into the library templates, show up in Library and Series, and can be opened in an external player with progress (F6, F7, F20). Filing also covers manga files (reader is M10).
+Finished, safe downloads are filed into the library, show up in Library and Series, and open in the user's own player with progress kept (F6, F7, F20). Manga is filed and tracked too; its reader is M10.
 
 ## Context
 
-- SPEC §5.1 (player table), §10 (templates), §3.4 (Series)
-- `docs/reference/design-system.md` Library, Series, player-launch
-- `docs/reference/ipc.md` library, series, progress, player_open
+- **`docs/reference/library.md`** — the contract. Read it first
+- `docs/reference/ipc.md` → *Library, series, progress*; `docs/reference/schema-v11-library.sql` (migration 0018)
+- SPEC-technical §3.4 (Series), §5.1 (players), §10 (templates)
+- `docs/reference/library-following.md` §3, `rc19-screens.md`, `people.md`, `favorites.md`; design RC-19
 
 ## Scope
 
-**In:** library scan (launch + 2 s debounce FS events), templates, Library UI, Series page (anime and manga layouts), player launch dialog, progress channels for mpv / IINA / VLC / MPC-HC as in §5.1 (implement the platforms you are building on; stub and document others), `enten:download-completed` → file + match units.
+**In:** filing, sharing from the library, Share a file (D-78), scan, Unsorted; Library in three designs (F114, F154, F155), card styles (F172), quick edit (F167); Series page (F7), mark up to here (F163), Previously (F162), release comparison (F164), credits and People pages (F149); player and progress (F20, F124); hearts on series (F157); Plan to Watch / Read (F67); Home: Continue frames (F160), Tonight (F161), real library data; Search: library first (F168); `qb_import`'s `matchLibrary`; the sidebar's Library card.
 
-**Out:** Built-in libmpv (M18), reader chrome (M10), follow rules (M09), incognito UI (M13).
+**Out:** see `library.md` §7. In short: *watchable now* and streaming, reader, Follow and rules, trackers, auto-delete, franchise grouping, Collections, mini-player.
 
 ## Tasks
 
-1. After Safety pass, move files from quarantine into:
-   - Anime: `{Anime}/{Title}/Season {season:02}/{Title} - S{season:02}E{ep:02} [{group}][{res}].{ext}`
-   - Manga volumes / chapters: SPEC §10.
-   Non-episode extras → `{Title}/Extras/`. Atomic replace on upgrade later (M09).
-2. `library_scan` walks the two roots, matches names via the parser, updates `files` / `library_items`. Hand-placed files are picked up, never moved without consent.
-3. Library UI: anime grid, manga shelf, tabs, filters, progress.
-4. Series page per §3.4 and the PNGs. Ambient hero. Episode/chapter states: watched / in progress / on disk / downloading / available / missing. "Get missing" reuses M07 Get.
-5. `player_open`: launch the configured player with a localhost-only control channel as §5.1. Debounce progress writes (5 s). Prompt fallback when no channel exists. Player-launch dialog copy matches the prototype.
-6. Bind progress to `progress` and `history` (`started` / `completed`).
+1. **Base.** Migration 0018. Typed `library`, `player`, `home` and `search` settings, `shareWhenDone`. Types in `src/api/Library`, `Series`, `Player`, `People`.
+2. **Filing and sharing.** Match, templates, move, `Unsorted`, retry; the librqbit storage factory; file what is in `completed`; then *Share* (`share_create`).
+3. **Scan.** Launch, folder watcher (2 s), missing and moved files, a folder that is offline.
+4. **Library page.** New design first, then RC-18 and Original.
+5. **Series page.** Both layouts, release options, *Get missing*, comparison, mark up to here, Previously.
+6. **Player.** VLC, then mpv, then MPC-HC / BE; IINA, PotPlayer and custom. Progress and history.
+7. **People.** Credits, index and profile.
+8. **What was waiting.** Home, Search, Plan, sidebar, qBittorrent matching, Tonight, then Continue frames.
 
 ## Acceptance criteria
 
-- A finished, clean episode appears in the correct folder and in Library after scan.
-- Series lists the unit as on disk and as in progress after a mocked playback position of 10%.
-- Hand-dropped file in the library root appears after scan without being renamed (until the user confirms a rename, which MAY be deferred if not in the prototype — do not rename silently).
-- Closing the player writes a final progress value.
-- Mode switch shows the other library, never a mixed grid.
+- A finished, clean episode is in the right folder and in the Library without a manual scan, and nothing is left in quarantine or `completed`.
+- With sharing off, a finished torrent is not in the session. With it on, a second client gets identical bytes from the renamed file, also after a restart.
+- *Share* on a file from a torrent gives its original magnet; on any other file it makes a torrent a second client can download with identical bytes.
+- A download with no sure series lands in `Unsorted`; picking the series files it.
+- A file dropped into the folder appears after the scan and is never renamed.
+- An unplugged drive marks nothing missing.
+- Closing VLC at 90 % marks the episode watched without asking; closing at 10 % leaves it in progress, and Watch resumes there.
+- Switching mode shows the other library, never a mixed one. With *Hide 18+* on, no adult series is in any answer.
+- Every string is in English and Spanish. The grid is one tab stop.
 
 ## Tests
 
-- Template rendering unit tests.
-- Scan of a temp folder with two synthetic files.
-- Progress debounce test.
+- Templates: seasons, decimals, missing tags, refused characters, long paths, a name already taken.
+- Filing: same drive, copy path, a crash between two files, full disk.
+- Sharing: a partial torrent, a file open elsewhere, a file deleted while shared; Share for an original, a new and a private torrent, and with DHT off.
+- Scan: new, missing, moved, offline folder.
+- Progress: the 5 s debounce, the watched threshold, the final write.
+- Migration 0018 over a database with data.
 
 ## Verification
 
 ```bash
-cd src-tauri && cargo test library::
-bun run typecheck
+cd src-tauri && cargo test && cargo clippy --all-targets -- -D warnings
+bun run check && bun run lint
 ```
 
 ## Done when
 
-Library and Series match RC-03 structure, and Watch opens the external player with progress stored.
-
-## RC-19 additions (docs v1.16)
-
-- **F154 Design switcher** (`library.design`, `following.design`; D-70), **F155 Library New** (hero follows hover / focus, Favorites shelf + tab, `library.sort` incl. *aired*), **F167** quick edit (status, score, heart, remove + undo), unwatched badge (`library.unwatchedBadge`), **F172** card styles (`library.cardStyle`, D-71).
-- Series page: **F162** Previously…, **F163** mark up to here, **F149** credits → People.
-- Home: **F160** Continue row with frames (`home.continueFrames`), **F161** Tonight (`home.tonight`).
-
-## Moved here from M07 (25 Dec 2026)
-
-- **F166** *watchable now* on Downloads: needs the player and the D-64 checks.
-- **F168** library matches first in Search (`search.libraryFirst`): needs the library.
-- Home waits on this milestone for library data, `plan_order`, the unit in *Welcome back*, and series cards that open the Series page (they open Search for now).
-- Finished downloads stay in `<app data>/completed` until task 1 files them.
-- `qb_import`'s `matchLibrary` and the sidebar's Library card are empty until the library exists.
+Library and Series match RC-19's structure, *Watch* opens the player and progress is kept, and the acceptance list passes in the running app.

@@ -33,7 +33,7 @@ This folder is the repo's `docs/`. Paths written like `docs/reference/ipc.md` ar
 | `MERGE-NOTES.md` | Detailed per-version notes (history; CHANGELOG is the short form) |
 | `build/00…22-*.md` | One file per milestone, in order (00–13 MVP, 14–22 Polished; plus 06b, 06c and 04b, done in the order 06b → 06c → 04b → 07) |
 | `human/` | Friendly SPEC, EXTENSIONS (sources + safety), ROADMAP-MVP, ROADMAP-PHASES, ROADMAP-POLISHED |
-| `reference/` | Contracts: `SPEC-technical.md`, `ipc.md`, `sources.md`, **`enten-package.md`** (new), `extensions-research.md` (background), `mihon-compat.md`, `safety.md`, `security-lock.md`, `stats-road-recap.md`, `sources-page.md`, `download-controls.md`, `music.md`, `home.md`, `sync.md`, `polished-features.md`, `design-system.md`, `globals.css`, `settings.schema.json`, SQL schemas and drafts |
+| `reference/` | Contracts: `SPEC-technical.md`, `ipc.md`, `sources.md`, **`enten-package.md`** (new), `extensions-research.md` (background), `mihon-compat.md`, `safety.md`, `security-lock.md`, `stats-road-recap.md`, `sources-page.md`, `download-controls.md`, `music.md`, `home.md`, **`library.md`** (M08), `sync.md`, `polished-features.md`, `design-system.md`, `globals.css`, `settings.schema.json`, SQL schemas and drafts |
 | `reference/schema/` | JSON Schemas (source manifest, repo index) and examples. **The app embeds `source-manifest.v1.json` at build time.** |
 | `proposals/` | Closed idea list mapped to feature numbers |
 

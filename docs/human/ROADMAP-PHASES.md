@@ -412,6 +412,8 @@ When almost everything else is done (Yassett, t100u).
 
 ## 8. RC-19 additions placed in the phases (v1.16, D-65)
 
+**Changed 25 Dec 2026 (D-77):** what belongs to M08 and needs no later milestone is built in M08, so F149, F161, F162, F164, F172 and the series part of F157 moved from phase 3 to phase 1.
+
 Asked t102u–t108u, go-ahead pt108u. Nothing jumps ahead of F121 (safety); phase 7 stays last. Anything new after this waits for RC-20.
 
 ### Phase 1 · RC-18 delta + RC-19 screen work
@@ -422,14 +424,20 @@ Asked t102u–t108u, go-ahead pt108u. Nothing jumps ahead of F121 (safety); phas
 | F155 | Library, New design | MVP | Phase 1 (M08) | ≈ 2.5 wk |
 | F156 | Following, New design | MVP | Phase 1 (M09–10) | ≈ 2.5 wk |
 | F159 | Setup: two more steps | MVP | Phase 1 (M06b) | ≈ 1 wk |
+| F149 | People pages | MVP | Phase 1 (M08; follow and alerts in M09) | ≈ 2.5 wk |
+| F157 | Favorites: hearts on series, shelf and tab | MVP | Phase 1 (M08) | part of F157 |
 | F160 | Home Continue row with frames | MVP | Phase 1 (M08) | ≈ 1 wk |
+| F161 | Tonight pick | MVP | Phase 1 (M08) | ≈ 1 wk |
+| F162 | Previously… card | MVP | Phase 1 (M08) | ≈ 1 wk |
 | F163 | Mark watched / read up to here | MVP | Phase 1 (M08) | ≈ 0.5–1 d |
-| F166 | Downloads: ready-at, watchable, grouping, auto-priority | MVP | Phase 1 (M07; *watchable now* in M08) | ≈ 1 wk |
+| F164 | Release comparison | MVP | Phase 1 (M08) | ≈ 1 wk |
+| F166 | Downloads: ready-at, watchable, grouping, auto-priority | MVP | Phase 1 (M07; *watchable now* with F120, Phase 2) | ≈ 1 wk |
 | F167 | Library quick edit, badge, aired sort | MVP | Phase 1 (M08) | ≈ 1 wk |
 | F168 | Search: recent + your library first | MVP | Phase 1 (M07; *library first* in M08) | ≈ 0.5–1 d |
 | F169 | In-app inbox | MVP | Phase 1 (M06) | ≈ 1 wk |
 | F170 | Undo toast | MVP | Phase 1 (M06) | ≈ 0.5–1 d |
 | F171 | Drop anywhere | MVP | Phase 1 (M07) | ≈ 0.5–1 d |
+| F172 | Library card styles | MVP | Phase 1 (M08) | ≈ 1 wk |
 | F173 | Settings search | MVP | Phase 1 (M06) | ≈ 1 wk |
 | F174 | Settings for every RC-18 and RC-19 feature | MVP | Phase 1 (M06) | ≈ 1 wk |
 
@@ -445,14 +453,9 @@ Asked t102u–t108u, go-ahead pt108u. Nothing jumps ahead of F121 (safety); phas
 
 | F | Feature | Phase label | Where | Size |
 |---|---|---|---|---|
-| F149 | People pages | v1.x | Phase 3 (with F133) | ≈ 2.5 wk |
 | F150 | Journal, filled | v1.x | Phase 3 (with F131) | ≈ 1 wk |
 | F151 | Watch Party end to end | Polished | Phase 3 | ≈ 2.5 wk |
-| F157 | Favorites | v1.x | Phase 3 | ≈ 2.5 wk |
-| F161 | Tonight pick | v1.x | Phase 3 (with F129) | ≈ 1 wk |
-| F162 | Previously… card | v1.x | Phase 3 | ≈ 1 wk |
-| F164 | Release comparison | v1.x | Phase 3 | ≈ 1 wk |
-| F172 | Library card styles | v1.x | Phase 3 | ≈ 1 wk |
+| F157 | Favorites: the page, people and music | v1.x | Phase 3 | ≈ 2.5 wk with the M08 part |
 
 ### Phase 5 · trackers, import and sync
 
