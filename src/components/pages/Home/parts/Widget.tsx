@@ -10,6 +10,8 @@ import WidgetTodo from "./WidgetTodo.tsx";
 import WidgetMissing from "./WidgetMissing.tsx";
 import WidgetAdd from "./WidgetAdd.tsx";
 import WidgetCleanup from "./WidgetCleanup.tsx";
+import WidgetDays from "./WidgetDays.tsx";
+import WidgetSeason from "./WidgetSeason.tsx";
 
 import type { HomeBlock } from "@/api/Home/index.ts";
 import type { ReactNode } from "react";
@@ -51,6 +53,10 @@ export default function Widget({ block, quiet = false }: { block: HomeBlock; qui
 			return <WidgetAdd block={block} quiet={quiet} />;
 		case "widget_cleanup":
 			return <WidgetCleanup block={block} />;
+		case "widget_days":
+			return <WidgetDays block={block} />;
+		case "widget_season":
+			return <WidgetSeason block={block} />;
 		default:
 			return null;
 	}

@@ -108,6 +108,7 @@ pub fn run() {
             commands::series_match_pick,
             commands::series_match_forget,
             commands::series_by_genre,
+            commands::series_season,
             commands::saved_searches_list,
             commands::saved_searches_add,
             commands::saved_searches_remove,

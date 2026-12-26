@@ -39,6 +39,12 @@ export const COMPACT_PAPER = cn(ROW_PAPER, "m-0 list-none py-2.5 @3xl:columns-2 
 /** The white border of an instant photo. It is paper in either theme, so what is written on it is always dark. */
 export const PHOTO_PAPER = "rounded-[3px] bg-[#faf8f2] text-[#26221c] shadow-[0_14px_26px_-16px_rgb(0_0_0/0.6)] ring-1 ring-black/10";
 
+/** The arrows of a widget you turn. */
+export const STEP_BUTTON = cn(
+	FOCUS_RING,
+	"grid size-8 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/8 hover:text-foreground disabled:pointer-events-none disabled:opacity-30",
+);
+
 /** The one button of a section with nothing to show. */
 export const EMPTY_ACTION = cn(
 	FOCUS_RING,

@@ -21,7 +21,7 @@ use crate::parse::{self, ParsedRelease};
 use crate::platform::{self, PlatformInfo};
 use crate::safety::{self, ReleaseHints, SafetyEvent, SafetyReport};
 use crate::saved_searches::{self, SavedSearch};
-use crate::series::{GenreShelf, SeriesMatch, SeriesMatcher};
+use crate::series::{AniSeason, GenreShelf, SeasonSeries, SeriesMatch, SeriesMatcher};
 use crate::settings::{
     BlocklistEntry, BlocklistSourceKind, Mode, QueueOrder, SearchMode, Settings, SettingsStore,
 };
@@ -947,6 +947,23 @@ pub async fn series_by_genre(
 ) -> Result<Vec<GenreShelf>, IpcError> {
     lock.require_unlocked()?;
     matcher.by_genre(&engine.http().client(), mode).await
+}
+
+/// F28: what starts in a season, from AniList. For *Season calendar* on Home.
+#[tauri::command]
+pub async fn series_season(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    matcher: State<'_, SeriesMatcher>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    season: AniSeason,
+    year: i32,
+) -> Result<Vec<SeasonSeries>, IpcError> {
+    lock.require_unlocked()?;
+    matcher
+        .season(&db, &engine.http().client(), mode, season, year)
+        .await
 }
 
 /// F2 Pick series: these words mean this AniList entry from now on.

@@ -1,6 +1,7 @@
 use sqlx::Row;
 use sqlx::sqlite::SqliteRow;
 
+use super::days::days;
 use super::missing::missing;
 use super::shelf::{self, unit_kind};
 use super::types::{
@@ -18,7 +19,7 @@ use crate::sources::{SearchFilters, SearchHit};
 /// How long a source's answer counts as fresh. Every other section reads this computer's own data, live.
 const SOURCE_TTL_MS: i64 = 15 * 60_000;
 
-const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+pub(super) const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
 /// Cards in a preview of the section builder.
 const PREVIEW_ITEMS: u32 = 3;
@@ -329,6 +330,10 @@ async fn local_section(
         HomeBlockType::AiringToday => airing_today(db, mode).await?,
         HomeBlockType::WidgetNext => airing(db, mode, (now_ms(), i64::MAX)).await?,
         HomeBlockType::WidgetMissing => missing(db, mode).await?,
+        HomeBlockType::WidgetDays => {
+            // The page turns through all of them, so none is cut.
+            return Ok(Section::cut(days(db, mode).await?, u32::MAX));
+        }
         HomeBlockType::WidgetNumbers => {
             return Ok(Section {
                 numbers: Some(numbers(db, mode).await?),
@@ -698,7 +703,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let db = crate::db::open(&dir.path().join("enten.db")).await.unwrap();
         let empty = builder(&db, Mode::Anime).await.unwrap();
-        assert_eq!(empty.previews.len(), HomeBlockType::ALL.len() - 16);
+        assert_eq!(empty.previews.len(), HomeBlockType::ALL.len() - 18);
         assert!(
             empty
                 .previews

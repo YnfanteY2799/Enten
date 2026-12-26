@@ -76,6 +76,7 @@ export function noteText(note: HomeNote | undefined, mode: Mode, { t, intl }: Pi
 				? t("home.note.unread", { mode, count: note.count })
 				: t("home.note.unreadVolumes", { count: note.count, volumes: note.volumes });
 		case "airs":
+		case "on_air":
 			return [note.unit === null ? null : unitTag(note.unit, mode), upcoming(note.at, intl)].filter(Boolean).join(" · ");
 		case "released":
 			return `${unitTag(note.unit, mode)} · ${relative(note.at, intl)}`;
@@ -85,6 +86,8 @@ export function noteText(note: HomeNote | undefined, mode: Mode, { t, intl }: Pi
 			return relative(note.at, intl);
 		case "length":
 			return [t("home.note.length", { mode, count: note.count }), note.year].filter(Boolean).join(" · ");
+		case "arrived":
+			return t("home.widget.days.arrived", { mode, count: note.count });
 		case "missing":
 			return t("home.note.missing", { mode, count: note.count });
 		case "shares":
@@ -99,6 +102,11 @@ export function noteText(note: HomeNote | undefined, mode: Mode, { t, intl }: Pi
 export function itemPath(item: HomeBlockItem): string {
 	if (item.torrentId !== undefined) return `/Downloads?t=${item.torrentId}`;
 	return `/Search?q=${encodeURIComponent(item.romaji ?? item.title)}`;
+}
+
+/** Looks up one episode or chapter of it, numbered as release groups do. */
+export function unitPath(item: HomeBlockItem, unit: number): string {
+	return `/Search?q=${encodeURIComponent(`${item.romaji ?? item.title} ${String(unit).padStart(2, "0")}`)}`;
 }
 
 /** What a card's dithered print is drawn for: a download has the one it has on Downloads, and a release keeps its own in every quality. */

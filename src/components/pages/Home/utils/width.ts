@@ -1,4 +1,4 @@
-import { isWidget } from "./catalog.ts";
+import { isWidget, sectionKind } from "./catalog.ts";
 
 import type { HomeBlock, HomeBlockType, HomeWidth } from "@/api/Home/index.ts";
 
@@ -31,7 +31,7 @@ export function widthsFor(type: HomeBlockType): ReadonlyArray<HomeWidth> {
 }
 
 export function widthOf({ type, config }: Pick<HomeBlock, "type" | "config">): HomeWidth {
-	return config.width ?? (isWidget(type) ? "third" : "full");
+	return config.width ?? sectionKind(type).width ?? (isWidget(type) ? "third" : "full");
 }
 
 /** The room left at the end of a row, after its last section, and what would fill it. */

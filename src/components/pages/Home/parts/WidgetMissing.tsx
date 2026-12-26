@@ -1,7 +1,7 @@
 import WidgetCard, { WidgetNothing } from "./WidgetCard.tsx";
 import { isTauriRuntime, cn } from "@/utils/functions/helpers.ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { itemKey, itemPath, unitTag } from "../utils/words.ts";
+import { itemKey, itemPath, unitTag, unitPath } from "../utils/words.ts";
 import { homeBlockDataOptions } from "@/api/Home/index.ts";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
@@ -17,7 +17,7 @@ import type { ReactNode } from "react";
 function findPath(item: HomeBlockItem, units: ReadonlyArray<number>, count: number): string {
 	const [unit] = units;
 	if (count !== 1 || unit === undefined) return itemPath(item);
-	return `/Search?q=${encodeURIComponent(`${item.romaji ?? item.title} ${String(unit).padStart(2, "0")}`)}`;
+	return unitPath(item, unit);
 }
 
 /**

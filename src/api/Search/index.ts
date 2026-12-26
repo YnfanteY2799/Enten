@@ -220,6 +220,28 @@ export function seriesByGenreOptions(mode: Mode) {
 	});
 }
 
+/** A date AniList may only know to the month or the year. */
+export type PartialDate = { year: number | null; month: number | null; day: number | null };
+
+export type AnimeSeason = "winter" | "spring" | "summer" | "fall";
+
+/** One series of a season's chart. `mine`: in the library or followed. */
+export type SeasonSeries = SeriesCard & { starts: PartialDate | null; ends: PartialDate | null; mine: boolean };
+
+/** What starts in a season (F28), the most awaited first. Manga: what starts in those three months. The backend caches a day. */
+export function seriesSeason(mode: Mode, season: AnimeSeason, year: number): Promise<Array<SeasonSeries>> {
+	return invoke<Array<SeasonSeries>>("series_season", { mode, season, year });
+}
+
+export function seriesSeasonOptions(mode: Mode, season: AnimeSeason, year: number) {
+	return queryOptions({
+		queryKey: ["series-season", mode, year, season] as const,
+		queryFn: () => seriesSeason(mode, season, year),
+		staleTime: 60 * 60_000,
+		retry: false,
+	});
+}
+
 export function seriesMatchOptions(mode: Mode, query: string) {
 	return queryOptions({
 		queryKey: ["series-match", mode, query] as const,

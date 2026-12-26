@@ -14,7 +14,8 @@ use serde::Serialize;
 use serde_json::json;
 use sqlx::{Row, SqliteConnection};
 
-use self::anilist::{AniList, AniMedia};
+pub use self::anilist::AniSeason;
+use self::anilist::{AniDate, AniList, AniMedia};
 use self::matching::{AUTO_LINK, OFFER, rank};
 use crate::clock::now_ms;
 use crate::db::{Db, Priority};
@@ -63,6 +64,19 @@ pub struct GenreShelf {
     /// AniList's own genre name ("Sci-Fi"). The page translates it.
     pub genre: String,
     pub series: Vec<SeriesCard>,
+}
+
+/// One series of a season's chart.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SeasonSeries {
+    #[serde(flatten)]
+    pub series: SeriesCard,
+    /// Either can be known only to the month or the year.
+    pub starts: Option<AniDate>,
+    pub ends: Option<AniDate>,
+    /// In your library or followed.
+    pub mine: bool,
 }
 
 /// The genres Search offers, in tile order. AniList genres only: torrent sources cannot search by genre, so a tile lists series to
@@ -181,6 +195,42 @@ impl SeriesMatcher {
                     .iter()
                     .map(|m| SeriesCard::from_media(m, None))
                     .collect(),
+            })
+            .collect())
+    }
+
+    /// What starts in a season, the most awaited first, from one cached AniList request. The ones that are yours say so.
+    pub async fn season(
+        &self,
+        db: &Db,
+        client: &reqwest::Client,
+        mode: Mode,
+        season: AniSeason,
+        year: i32,
+    ) -> Result<Vec<SeasonSeries>, IpcError> {
+        let media = self.anilist.season(client, mode, season, year).await?;
+        let mine: Vec<(i64, i64)> = sqlx::query_as(
+            "SELECT s.anilist_id, s.id FROM series s \
+             WHERE s.mode = ? AND s.anilist_id IS NOT NULL \
+               AND (EXISTS (SELECT 1 FROM library_items li WHERE li.series_id = s.id AND li.deleted_at IS NULL) \
+                    OR EXISTS (SELECT 1 FROM follow_rules fr WHERE fr.series_id = s.id AND fr.enabled = 1 AND fr.deleted_at IS NULL))",
+        )
+        .bind(mode.as_str())
+        .fetch_all(&db.reader)
+        .await?;
+        Ok(media
+            .iter()
+            .map(|one| {
+                let id = mine
+                    .iter()
+                    .find(|(anilist, _)| *anilist == one.id)
+                    .map(|&(_, id)| id);
+                SeasonSeries {
+                    series: SeriesCard::from_media(one, id),
+                    starts: one.start_date,
+                    ends: one.end_date,
+                    mine: id.is_some(),
+                }
             })
             .collect())
     }

@@ -93,6 +93,67 @@ fn parse_genres(body: &str, genres: &[&str]) -> Result<Vec<(String, Vec<AniMedia
         .collect())
 }
 
+/// A season's chart: what people wait for most, and no more than one request brings.
+const PER_SEASON: u32 = 30;
+
+/// A date AniList may only know in part.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AniDate {
+    pub year: Option<i32>,
+    pub month: Option<u32>,
+    pub day: Option<u32>,
+}
+
+/// The quarters the anime year is cut in. AniList files a series under the one it starts in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AniSeason {
+    Winter,
+    Spring,
+    Summer,
+    Fall,
+}
+
+impl AniSeason {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Winter => "WINTER",
+            Self::Spring => "SPRING",
+            Self::Summer => "SUMMER",
+            Self::Fall => "FALL",
+        }
+    }
+
+    fn first_month(self) -> i32 {
+        self as i32 * 3 + 1
+    }
+}
+
+/// What starts in a season, the most awaited first. Manga has no seasons on AniList, so it is what starts in those three months.
+fn season_body(mode: Mode, season: AniSeason, year: i32) -> serde_json::Value {
+    let (args, which) = match mode {
+        Mode::Anime => (
+            "$season: MediaSeason, $year: Int",
+            "season: $season, seasonYear: $year, type: ANIME, format_in: [TV, TV_SHORT, ONA]",
+        ),
+        Mode::Manga => (
+            "$from: FuzzyDateInt, $to: FuzzyDateInt",
+            "startDate_greater: $from, startDate_lesser: $to, type: MANGA, format_in: [MANGA]",
+        ),
+    };
+    let month = season.first_month();
+    json!({
+        "query": format!(
+            "query ({args}) {{\n  Page(perPage: {PER_SEASON}) {{ media({which}, sort: POPULARITY_DESC, isAdult: false) {{ {MEDIA_FIELDS}\n      startDate {{ year month day }} endDate {{ year month day }} }} }}\n}}"
+        ),
+        "variables": match mode {
+            Mode::Anime => json!({ "season": season.as_str(), "year": year }),
+            // 20270100 is January 2027 with no day, and has to be in.
+            Mode::Manga => json!({ "from": year * 10_000 + month * 100 - 1, "to": year * 10_000 + (month + 2) * 100 + 32 }),
+        },
+    })
+}
+
 fn genre_key(genre: &str) -> String {
     format!("\u{0}genre:{genre}")
 }
@@ -157,6 +218,11 @@ pub struct AniMedia {
     pub genres: Vec<String>,
     #[serde(default)]
     pub is_adult: bool,
+    /// Only a season's chart asks for these two.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_date: Option<AniDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_date: Option<AniDate>,
 }
 
 impl AniMedia {
@@ -367,6 +433,23 @@ impl AniList {
         }
         Ok(shelves)
     }
+
+    /// The chart of one season (`season_body`), cached like a title.
+    pub async fn season(
+        &self,
+        client: &reqwest::Client,
+        mode: Mode,
+        season: AniSeason,
+        year: i32,
+    ) -> Result<Vec<AniMedia>, IpcError> {
+        let key = format!("\u{0}season:{}:{year}", season.as_str());
+        if let Some(hit) = self.cached(mode, &key) {
+            return Ok(hit);
+        }
+        let media = page_of(&self.post(client, season_body(mode, season, year)).await?)?;
+        self.remember(mode, &key, media.clone());
+        Ok(media)
+    }
 }
 
 fn media_type(mode: Mode) -> &'static str {
@@ -386,6 +469,26 @@ mod tests {
         assert!(query.contains(r#"g0: Page(perPage: 6) { media(genre: "Fantasy", type: $type, sort: POPULARITY_DESC, isAdult: false)"#));
         assert!(query.contains(r#"g1: Page(perPage: 6) { media(genre: "Sci-Fi""#));
         assert!(query.starts_with("query ($type: MediaType) {"));
+    }
+
+    #[test]
+    fn a_season_is_three_months() {
+        let anime = season_body(Mode::Anime, AniSeason::Winter, 2027);
+        assert_eq!(
+            anime["variables"],
+            json!({ "season": "WINTER", "year": 2027 })
+        );
+        assert!(
+            anime["query"]
+                .as_str()
+                .unwrap()
+                .contains("startDate { year month day }")
+        );
+        let manga = season_body(Mode::Manga, AniSeason::Fall, 2026);
+        assert_eq!(
+            manga["variables"],
+            json!({ "from": 20_260_999, "to": 20_261_232 })
+        );
     }
 
     #[test]

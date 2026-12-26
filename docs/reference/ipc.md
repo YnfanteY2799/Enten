@@ -83,6 +83,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `series_match_pick` | `{ mode: Mode; query: string; anilistId: number }` | `SeriesMatch` (F2 *Pick series*; the id must be one of the query's candidates) | 07 |
 | `series_match_forget` | `{ mode: Mode; query: string }` | `null` (F2; drops the pick, Enten guesses again) | 07 |
 | `series_by_genre` | `{ mode: Mode }` | `GenreShelf[]` (Search's *Wander by genre*: eight AniList genres in tile order, each with its six most popular non-adult series in the mode) | 07 |
+| `series_season` | `{ mode: Mode; season: "winter" \| "spring" \| "summer" \| "fall"; year: number }` | `(SeriesCard & { starts: PartialDate \| null; ends: PartialDate \| null; mine: boolean })[]`, the most awaited first, at most 30 (F28, 26 Dec 2026: what starts in that season on AniList, no 18+; for manga, what starts in those three months; cached a day; `PartialDate` is `{ year; month; day }`, each `number \| null`; `mine` is in the library or followed) | 07 |
 | `saved_searches_list` | `{ mode: Mode }` | `SavedSearch[]` (F70, newest first) | 07 |
 | `saved_searches_add` | `{ mode: Mode; query: string; filters: object }` | `SavedSearch[]` (saving a saved query again replaces its filters and keeps its bell; at most 50 per mode) | 07 |
 | `saved_searches_remove` | `{ mode: Mode; id: number }` | `SavedSearch[]` | 07 |
@@ -578,11 +579,13 @@ interface HomeBlock {
     | "widget_todo"
     | "widget_missing"
     | "widget_add"
-    | "widget_cleanup";
+    | "widget_cleanup"
+    | "widget_days"
+    | "widget_season";
   config: {
     title?: string;
     layout: "hero" | "carousel" | "grid" | "list" | "feature" | "compact" | "timeline" | "ranked" | "week" | "deck" | "mosaic" | "widget";  // a widget has only its own
-    width?: "full" | "two_thirds" | "half" | "third";  // absent: full, a widget a third
+    width?: "full" | "two_thirds" | "half" | "third";  // absent: full, a widget a third (widget_season: half)
     note?: string;         // widget_note; over 1000 characters is refused
     card?: "poster" | "spine" | "banner" | "info" | "minimal" | "obi" | "tilt" | "flip" | "book" | "tide" | "drift" | "foil" | "stamp" | "photo" | "shoji" | "season";  // absent: the one its type has
     entrance?: "rise" | "drop" | "slide" | "ripple" | "deal" | "turn" | "fade" | "none";  // absent: the one its layout has
@@ -636,7 +639,7 @@ interface HomeBlockItem {
   versions?: Array<{ release: SearchHit; parsed: ParsedRelease }>;  // the same release in each quality, the sharpest first; absent for one
 }
 
-// Tagged by `kind`: paused, tonight, left, finale, on_disk, unread, airs, released, added, downloaded, length, shares, missing.
+// Tagged by `kind`: paused, tonight, left, finale, on_disk, unread, airs, released, added, downloaded, length, shares, missing, on_air, arrived.
 // The fields of each are in `src/api/Home/index.ts`.
 type HomeNote = { kind: string };
 

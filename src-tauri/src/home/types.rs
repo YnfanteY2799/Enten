@@ -41,10 +41,12 @@ pub enum HomeBlockType {
     WidgetMissing,
     WidgetAdd,
     WidgetCleanup,
+    WidgetDays,
+    WidgetSeason,
 }
 
 impl HomeBlockType {
-    pub const ALL: [Self; 32] = [
+    pub const ALL: [Self; 34] = [
         Self::Hero,
         Self::Continue,
         Self::FollowedNew,
@@ -76,6 +78,8 @@ impl HomeBlockType {
         Self::WidgetMissing,
         Self::WidgetAdd,
         Self::WidgetCleanup,
+        Self::WidgetDays,
+        Self::WidgetSeason,
         Self::WidgetNote,
     ];
 
@@ -114,6 +118,8 @@ impl HomeBlockType {
             Self::WidgetMissing => "widget_missing",
             Self::WidgetAdd => "widget_add",
             Self::WidgetCleanup => "widget_cleanup",
+            Self::WidgetDays => "widget_days",
+            Self::WidgetSeason => "widget_season",
         }
     }
 
@@ -143,6 +149,8 @@ impl HomeBlockType {
                 | Self::WidgetMissing
                 | Self::WidgetAdd
                 | Self::WidgetCleanup
+                | Self::WidgetDays
+                | Self::WidgetSeason
         )
     }
 
@@ -413,6 +421,19 @@ pub enum HomeNote {
     },
     /// Out at `at`.
     Airs {
+        unit: Option<f64>,
+        at: i64,
+    },
+    /// *Daily calendar*: out at `at`. `expected` when only the weekly rhythm says so, `here` when it is on this computer.
+    OnAir {
+        unit: Option<f64>,
+        at: i64,
+        expected: bool,
+        here: bool,
+    },
+    /// *Daily calendar*: how many landed on this computer that day, the last at `at`. `unit` when it is one.
+    Arrived {
+        count: u32,
         unit: Option<f64>,
         at: i64,
     },

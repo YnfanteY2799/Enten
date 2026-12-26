@@ -37,7 +37,9 @@ export type HomeBlockType =
 	| "widget_todo"
 	| "widget_missing"
 	| "widget_add"
-	| "widget_cleanup";
+	| "widget_cleanup"
+	| "widget_days"
+	| "widget_season";
 
 export type HomeLayout = "hero" | "carousel" | "grid" | "list" | "feature" | "compact" | "timeline" | "ranked" | "week" | "deck" | "mosaic" | "widget";
 
@@ -99,6 +101,10 @@ export type HomeNote =
 	| { kind: "released"; unit: number; at: number }
 	| { kind: "added"; at: number }
 	| { kind: "downloaded"; at: number }
+	/** *Daily calendar*: out at `at`. `expected` when only the weekly rhythm says so, `here` when it is on this computer. */
+	| { kind: "on_air"; unit: number | null; at: number; expected: boolean; here: boolean }
+	/** *Daily calendar*: how many landed on this computer that day. `unit` when it is one. */
+	| { kind: "arrived"; count: number; unit: number | null; at: number }
 	/** Out and not on this computer: how many, and the first few by number. */
 	| { kind: "missing"; count: number; units: Array<number> }
 	| { kind: "length"; count: number; year: number | null }

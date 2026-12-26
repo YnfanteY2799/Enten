@@ -31,12 +31,14 @@ import {
 	BroomIcon,
 	LinkSimpleIcon,
 	PuzzlePieceIcon,
+	CalendarBlankIcon,
+	LeafIcon,
 	type Icon,
 } from "@phosphor-icons/react";
 
 import { isWide } from "./looks.ts";
 
-import type { HomeBlock, HomeBlockConfig, HomeBlockType, HomeCard, HomeLayout } from "@/api/Home/index.ts";
+import type { HomeBlock, HomeBlockConfig, HomeBlockType, HomeCard, HomeLayout, HomeWidth } from "@/api/Home/index.ts";
 import type { Mode } from "@/types/common.ts";
 
 export type SectionGroup = "library" | "smart" | "following" | "sources" | "widgets" | "trackers";
@@ -49,6 +51,8 @@ export type SectionKind = {
 	mark: string;
 	layout: HomeLayout;
 	limit: number;
+	/** How wide it is until you pick, where that is not a third for a widget and all of the row for a section. */
+	width?: HomeWidth;
 	/** Has a choice of its own (a genre, a source…), so several on one Home make sense. */
 	many?: boolean;
 	/** Its name or sentence differs between anime and manga (`home.block.<type>.<mode>`). */
@@ -83,6 +87,8 @@ export const SECTIONS: ReadonlyArray<SectionKind> = [
 	{ type: "widget_add", group: "widgets", icon: LinkSimpleIcon, mark: "追加", layout: "widget", limit: 6 },
 	{ type: "widget_cleanup", group: "widgets", icon: BroomIcon, mark: "片付け", layout: "widget", limit: 6 },
 	{ type: "widget_clock", group: "widgets", icon: ClockIcon, mark: "時計", layout: "widget", limit: 6 },
+	{ type: "widget_days", group: "widgets", icon: CalendarBlankIcon, mark: "日めくり", layout: "widget", limit: 6 },
+	{ type: "widget_season", group: "widgets", icon: LeafIcon, mark: "季節", layout: "widget", limit: 6, width: "half", perMode: true },
 	{ type: "widget_next", group: "widgets", icon: HourglassIcon, mark: "次", layout: "widget", limit: 3, perMode: true },
 	{ type: "widget_pick", group: "widgets", icon: DiceFiveIcon, mark: "お任せ", layout: "widget", limit: 24 },
 	{ type: "widget_downloads", group: "widgets", icon: WaveSineIcon, mark: "流れ", layout: "widget", limit: 6 },
