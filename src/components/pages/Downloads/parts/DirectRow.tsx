@@ -141,7 +141,13 @@ export default function DirectRow({ transfer, stats, name, ahead, held, perHost,
 					<RoundButton icon={PauseIcon} name={title} busy={busy} onClick={(): void => commands.pause(id)} label={t("downloads.row.pause")} />
 				)}
 				{canResume(transfer, state) && (
-					<RoundButton icon={PlayIcon} name={title} busy={busy} onClick={(): void => commands.resume(id)} label={t("downloads.row.resume")} />
+					<RoundButton
+						icon={PlayIcon}
+						name={title}
+						busy={busy}
+						onClick={(): void => commands.resume(id)}
+						label={t(state === "error" ? "downloads.row.retry" : "downloads.row.resume")}
+					/>
 				)}
 				<MoreButton name={title} busy={busy}>
 					{items}

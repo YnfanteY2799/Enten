@@ -4,6 +4,7 @@ import { BYTES_PER_MB } from "@/utils/functions/helpers.ts";
 import type { FileReport, SafetyReport } from "@/api/Safety/index.ts";
 import type { DirectList } from "@/api/Direct/index.ts";
 import type { Torrent, TorrentState, TorrentStats, TransferPriority } from "@/api/Torrents/index.ts";
+import type { IntlState } from "@/utils/i18n/types.ts";
 
 export type DownloadsTab = "all" | "downloading" | "queued" | "paused" | "seeding" | "completed" | "direct" | "quarantine";
 
@@ -25,7 +26,7 @@ export const DEMO_TORRENTS: Array<Torrent> = [
 		doneBytes: 420_000_000,
 		error: null,
 		boosted: false,
-		options: { limitKbps: null, priority: "normal", seedUntil: "default" },
+		options: { limitKbps: null, priority: "normal", seedUntil: "default", share: null },
 		addedAt: Date.now() - 60_000,
 		completedAt: null,
 		files: [
@@ -44,7 +45,7 @@ export const DEMO_TORRENTS: Array<Torrent> = [
 		doneBytes: 0,
 		error: null,
 		boosted: false,
-		options: { limitKbps: null, priority: "normal", seedUntil: "default" },
+		options: { limitKbps: null, priority: "normal", seedUntil: "default", share: null },
 		addedAt: Date.now() - 120_000,
 		completedAt: null,
 		files: [{ index: 0, path: "S01.mkv", sizeBytes: 12_000_000_000, selected: true }],
@@ -60,7 +61,7 @@ export const DEMO_TORRENTS: Array<Torrent> = [
 		doneBytes: 800_000_000,
 		error: null,
 		boosted: false,
-		options: { limitKbps: null, priority: "normal", seedUntil: "default" },
+		options: { limitKbps: null, priority: "normal", seedUntil: "default", share: null },
 		addedAt: Date.now() - 86_400_000,
 		completedAt: Date.now() - 3_600_000,
 		files: [{ index: 0, path: "E12.mkv", sizeBytes: 800_000_000, selected: true }],
@@ -144,6 +145,20 @@ export type QueueRow = Pick<Torrent, "id" | "error" | "queuePos">;
 /** Stopped by the Safety Check. Its files stay locked in the quarantine folder, and it cannot be resumed. */
 export function isHeld(torrent: Pick<QueueRow, "error">, state: TorrentState): boolean {
 	return state === "error" && (torrent.error?.startsWith("safety:") ?? false);
+}
+
+/** Checked and fine, but it could not be moved to the library. Resume moves it again. */
+export function isUnfiled(torrent: Pick<QueueRow, "error">, state: TorrentState): boolean {
+	return state === "error" && (torrent.error?.startsWith("filing:") ?? false);
+}
+
+const FILING_REASONS = ["file_missing", "folder_missing", "no_permission", "disk_full", "removed"] as const;
+
+/** Why a download stopped: our words for the library's reasons, the engine's own for the rest. */
+export function errorText(error: string, t: IntlState["t"]): string {
+	const [, kind, detail = ""] = /^(?:(safety|filing):\s*)?(.*)$/s.exec(error) ?? [];
+	if (kind !== "filing") return detail.replace(/_/g, " ");
+	return t(`downloads.filing.${FILING_REASONS.find((reason) => reason === detail) ?? "other"}`);
 }
 
 /**

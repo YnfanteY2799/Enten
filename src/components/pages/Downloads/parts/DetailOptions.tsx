@@ -9,6 +9,13 @@ import type { ReactNode } from "react";
 
 type DetailOptionsProps = { options: TransferOptions; busy: boolean; onChange: (options: TransferOptions) => void };
 
+/** `TransferOptions.share` as a choice: `null` follows Settings. */
+const SHARE_CHOICES = [
+	{ value: "default", share: null },
+	{ value: "yes", share: true },
+	{ value: "no", share: false },
+] as const;
+
 const SEED_GOALS: ReadonlyArray<SeedUntil> = ["default", "ratio1", "ratio2", "hours48", "never"];
 
 /** The same track as the speed limit has. */
@@ -27,7 +34,7 @@ function OptionBlock({ title, hint, children }: { title: string; hint: string; c
 }
 
 /**
- * What can be set for one download only: its speed limit, its place in line, and how long it shares.
+ * What can be set for one download only: its speed limit, its place in line, if it shares, and until when.
  * The limit hides while `downloads.perTransferLimits` is off, unless this download already has one.
  *
  * @example
@@ -43,6 +50,8 @@ export default function DetailOptions({ options, busy, onChange }: DetailOptions
 	// Constants
 	// A limit set before the switch went off stays visible, so it can still be taken away.
 	const showLimit = downloads.perTransferLimits || options.limitKbps !== null;
+	const shares = options.share ?? downloads.shareWhenDone;
+	const shareDefault = t(downloads.shareWhenDone ? "downloads.options.share.defaultOn" : "downloads.options.share.defaultOff");
 
 	return (
 		<div className="@container divide-y divide-border/60 rounded-2xl border border-border/70 bg-card/60">
@@ -68,9 +77,19 @@ export default function DetailOptions({ options, busy, onChange }: DetailOptions
 					options={TRANSFER_PRIORITIES.map((value) => ({ value, label: t(`downloads.options.priority.${value}`) }))}
 				/>
 			</OptionBlock>
-			<OptionBlock title={t("downloads.options.seed")} hint={t("downloads.options.seedHint")}>
+			<OptionBlock title={t("downloads.options.share")} hint={t("downloads.options.shareHint")}>
 				<Segmented
 					disabled={busy}
+					className={TRACK}
+					aria-label={t("downloads.options.share")}
+					value={SHARE_CHOICES.find((choice) => choice.share === options.share)?.value ?? "default"}
+					onValueChange={(value): void => onChange({ ...options, share: SHARE_CHOICES.find((choice) => choice.value === value)?.share ?? null })}
+					options={SHARE_CHOICES.map(({ value }) => ({ value, label: value === "default" ? shareDefault : t(`downloads.options.share.${value}`) }))}
+				/>
+			</OptionBlock>
+			<OptionBlock title={t("downloads.options.seed")} hint={t("downloads.options.seedHint")}>
+				<Segmented
+					disabled={busy || !shares}
 					value={options.seedUntil}
 					className={TRACK}
 					aria-label={t("downloads.options.seed")}

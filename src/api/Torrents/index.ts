@@ -18,6 +18,8 @@ export type TorrentMetadata = {
 	name: string;
 	totalBytes: number;
 	files: Array<MetaFile>;
+	/** From a private tracker, which counts how much each user shares. A magnet never says so. */
+	private: boolean;
 };
 
 export type TransferPriority = "high" | "normal" | "low";
@@ -31,6 +33,8 @@ export type TransferOptions = {
 	limitKbps: number | null;
 	priority: TransferPriority;
 	seedUntil: SeedUntil;
+	/** Share it once it is in the library. `null` follows `downloads.shareWhenDone`. */
+	share: boolean | null;
 };
 
 /** Row of `torrent_list` (camelCase `Torrent`). */

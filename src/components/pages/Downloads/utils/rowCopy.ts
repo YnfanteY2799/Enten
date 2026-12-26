@@ -1,5 +1,5 @@
 import { formatSpeed, roughEta } from "@/utils/functions/helpers.ts";
-import { isHeld, liveState, progressOf } from "./index.ts";
+import { isHeld, isUnfiled, liveState, progressOf } from "./index.ts";
 import { isWaitingForSpace } from "./queueOrder.ts";
 
 import type { Torrent, TorrentStats } from "@/api/Torrents/index.ts";
@@ -87,7 +87,11 @@ export function rowCopy(input: RowCopyInput): RowCopy {
 		case "error":
 			return isHeld(torrent, state)
 				? { figure: null, sentence: t("downloads.row.held"), status: t("downloads.row.status.held") }
-				: { figure: null, sentence: t("downloads.row.error"), status: t("downloads.row.status.stopped") };
+				: {
+						figure: null,
+						status: t("downloads.row.status.stopped"),
+						sentence: t(isUnfiled(torrent, state) ? "downloads.row.unfiled" : "downloads.row.error"),
+					};
 		default: {
 			const _exhaustive: never = state;
 			return _exhaustive;

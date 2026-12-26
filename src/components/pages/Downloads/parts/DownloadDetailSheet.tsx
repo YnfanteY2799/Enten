@@ -1,5 +1,5 @@
 import { Content, Description, Dialog, Footer, Header, Title } from "@/components/ui/animated/overlay/dialog/index.tsx";
-import { canPause, canResume, isHeld, liveState, progressOf } from "../utils/index.ts";
+import { canPause, canResume, errorText, isHeld, liveState, progressOf } from "../utils/index.ts";
 import { FolderOpenIcon, PauseIcon, PlayIcon } from "@phosphor-icons/react";
 import { cn, formatSizeBytes, formatSpeed } from "@/utils/functions/helpers.ts";
 import Tabs from "@/components/ui/animated/layout/tabs/index.tsx";
@@ -184,7 +184,7 @@ export default function DownloadDetailSheet(props: DownloadDetailSheetProps): Re
 					<div className="flex min-h-0 flex-1 flex-col gap-5">
 						<DetailHead badge={badge} ahead={ahead} title={title} torrent={torrent} />
 						<DetailProgress stats={stats} ahead={ahead} title={title} torrent={torrent} />
-						<FormError>{error ?? (state === "error" ? torrent.error?.replace(/^safety:\s*/, "").replace(/_/g, " ") : null)}</FormError>
+						<FormError>{error ?? (state === "error" ? torrent.error && errorText(torrent.error, t) : null)}</FormError>
 						<Tabs
 							lazy
 							// The pill would spring from where the sheet was while it slides in, and land next to its tab.
@@ -249,7 +249,7 @@ export default function DownloadDetailSheet(props: DownloadDetailSheetProps): Re
 								{canResume(torrent, state) && (
 									<Button type="button" className={BUTTON} disabled={busy} onClick={(): void => commands.resume(torrent.id)}>
 										<PlayIcon weight="fill" />
-										{t("downloads.row.resume")}
+										{t(state === "error" ? "downloads.row.retry" : "downloads.row.resume")}
 									</Button>
 								)}
 							</div>

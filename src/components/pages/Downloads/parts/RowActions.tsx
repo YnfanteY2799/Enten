@@ -43,7 +43,13 @@ export default function RowActions({ torrent, state, name, busy, commands, child
 				<RoundButton icon={PauseIcon} name={name} busy={busy} onClick={(): void => commands.pause(id)} label={t("downloads.row.pause")} />
 			)}
 			{canResume(torrent, state) && (
-				<RoundButton icon={PlayIcon} name={name} busy={busy} onClick={(): void => commands.resume(id)} label={t("downloads.row.resume")} />
+				<RoundButton
+					icon={PlayIcon}
+					name={name}
+					busy={busy}
+					onClick={(): void => commands.resume(id)}
+					label={t(state === "error" ? "downloads.row.retry" : "downloads.row.resume")}
+				/>
 			)}
 			{children}
 		</div>

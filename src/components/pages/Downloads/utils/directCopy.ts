@@ -1,5 +1,5 @@
 import { formatSizeBytes, formatSpeed, roughEta } from "@/utils/functions/helpers.ts";
-import { isHeld } from "./index.ts";
+import { errorText, isHeld, isUnfiled } from "./index.ts";
 import { isWaitingForSpace } from "./queueOrder.ts";
 
 import type { DirectStats, DirectTransfer } from "@/api/Direct/index.ts";
@@ -44,7 +44,8 @@ function sentenceOf({ transfer, ahead, held, perHost, t }: DirectCopyInput, pct:
 		case "completed":
 			return t("downloads.row.done");
 		case "error":
-			return isHeld(transfer, transfer.state) ? t("downloads.row.held") : t("downloads.row.error");
+			if (isHeld(transfer, transfer.state)) return t("downloads.row.held");
+			return isUnfiled(transfer, transfer.state) ? t("downloads.row.unfiled") : t("downloads.row.error");
 		default:
 			return t("downloads.direct.row.arriving");
 	}
@@ -75,8 +76,8 @@ export function directCopy(input: DirectCopyInput): { sentence: string; facts: A
 			};
 		}
 		case "error":
-			// The engine's own words, after the sentence that says what they mean.
-			return { sentence, facts: [...size, ...(transfer.error ? [transfer.error.replace(/^safety:\s*/, "").replace(/_/g, " ")] : [])] };
+			// Why, after the sentence that says what it means.
+			return { sentence, facts: [...size, ...(transfer.error ? [errorText(transfer.error, t)] : [])] };
 		case "completed":
 		case "scanning":
 			return { sentence, facts: size };
