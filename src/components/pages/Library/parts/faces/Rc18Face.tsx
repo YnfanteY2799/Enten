@@ -12,7 +12,7 @@ export default function Rc18Face({ item, compact }: FaceProps): ReactNode {
 	const t = useT();
 
 	// Constants
-	const facts = [item.status === "completed" ? t("library.next.finished") : countText(item), factsText(item, t)].filter(Boolean).join(" · ");
+	const facts = [item.status === "completed" ? t("library.next.finished") : countText(item, t), factsText(item, t)].filter(Boolean).join(" · ");
 
 	return (
 		<>

@@ -47,7 +47,7 @@ export default function InfoFace({ item, compact }: FaceProps): ReactNode {
 				<span className="mt-auto truncate pt-1.5 text-[12.5px] font-medium text-foreground tabular-nums">{nextText(item, words)}</span>
 				<ShelfProgress item={item} className="mt-1 h-1 rounded-full bg-foreground/12" />
 				<span className="mt-1 truncate text-[12px] text-muted-foreground tabular-nums">
-					{[countText(item), waiting > 0 && waitingText(waiting, mode, t)].filter(Boolean).join(" · ")}
+					{[countText(item, t), waiting > 0 && waitingText(waiting, mode, t)].filter(Boolean).join(" · ")}
 				</span>
 			</span>
 		</span>

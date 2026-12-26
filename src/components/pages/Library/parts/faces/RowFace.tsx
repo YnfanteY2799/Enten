@@ -18,7 +18,7 @@ export default function RowFace({ item, look }: { item: LibraryItem; look: Shelf
 	const facts = [
 		look === "minimal" && titleNative !== title && titleNative,
 		nextText(item, words),
-		countText(item),
+		countText(item, words.t),
 		look === "info" && factsText(item, words.t),
 	];
 

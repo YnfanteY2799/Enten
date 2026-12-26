@@ -67,7 +67,7 @@ export default function useSidebarData(mode: Mode): SidebarData {
 			).map((item) => ({
 				id: String(item.seriesId),
 				title: item.title,
-				progress: item.totalUnits === null ? nextText(item, words) : countText(item),
+				progress: item.totalUnits === null ? nextText(item, words) : countText(item, words.t),
 				pct: Math.round((shelfProgress(item) ?? 0) * 100),
 			})),
 		[series, words],

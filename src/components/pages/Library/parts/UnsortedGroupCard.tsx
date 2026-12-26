@@ -40,6 +40,8 @@ export default function UnsortedGroupCard({ mode, group, busy, onPick }: Unsorte
 	// Constants
 	const { title, season, files } = group;
 	const candidates = asked === "" ? group.candidates : (found?.candidates ?? []);
+	// A name nothing could be read from is the title already.
+	const named = files.length === 1 && files[0]?.file.name === title;
 	const nothing = asked !== "" && !isFetching && candidates.length === 0;
 
 	// Functions
@@ -51,14 +53,16 @@ export default function UnsortedGroupCard({ mode, group, busy, onPick }: Unsorte
 	return (
 		<li data-unsorted={group.key} className="rounded-[18px] border border-border/70 bg-card/60 p-4">
 			<h3 className="text-[15px] font-semibold text-balance">{season !== null && season > 1 ? t("library.unsorted.season", { title, n: season }) : title}</h3>
-			<ul className="m-0 mt-1 list-none p-0 text-[12.5px] text-muted-foreground">
-				{files.slice(0, MOST_NAMES).map(({ file }) => (
-					<li key={file.id} title={file.path} className="truncate">
-						{file.name}
-					</li>
-				))}
-				{files.length > MOST_NAMES && <li>{t("library.unsorted.more", { count: files.length - MOST_NAMES })}</li>}
-			</ul>
+			{!named && (
+				<ul className="m-0 mt-1 list-none p-0 text-[12.5px] text-muted-foreground">
+					{files.slice(0, MOST_NAMES).map(({ file }) => (
+						<li key={file.id} title={file.path} className="truncate">
+							{file.name}
+						</li>
+					))}
+					{files.length > MOST_NAMES && <li>{t("library.unsorted.more", { count: files.length - MOST_NAMES })}</li>}
+				</ul>
+			)}
 			{candidates.length > 0 && (
 				<ul
 					aria-label={t("library.unsorted.candidates", { name: title })}

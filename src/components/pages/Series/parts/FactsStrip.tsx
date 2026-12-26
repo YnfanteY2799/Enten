@@ -39,7 +39,7 @@ export default function FactsStrip({ page }: { page: SeriesPageModel }): ReactNo
 	const part = total ? Math.min(1, done / total) : 0;
 
 	return (
-		<dl className={cn(CARD, "m-0 flex flex-wrap items-center justify-between gap-x-8 gap-y-5 px-7 py-5")}>
+		<dl className={cn(CARD, "m-0 flex flex-wrap items-center justify-between gap-x-5 gap-y-5 px-5 py-5")}>
 			{averageScore !== null && (
 				<Fact label={t("series.score")}>
 					{intl.formatNumber(averageScore / 10, { minimumFractionDigits: 1 })} <span className="font-sans text-[13px] text-muted-foreground">/ 10</span>

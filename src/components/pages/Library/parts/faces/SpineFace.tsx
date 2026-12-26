@@ -1,5 +1,6 @@
 import ShelfProgress from "../ShelfProgress.tsx";
-import { countText } from "../../utils/words.ts";
+import { countText, unitName } from "../../utils/words.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { spineColors } from "../../utils/shelf.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 
@@ -8,8 +9,14 @@ import type { ReactNode } from "react";
 
 /** *Spine*: the back of a book in the colour of its cover, its name written down it as on a Japanese shelf. */
 export default function SpineFace({ item, compact }: FaceProps): ReactNode {
+	// Hooks
+	const t = useT();
+
 	// Constants
+	const { done, mode, totalUnits } = item;
 	const { top, foot } = spineColors(item);
+	// Too narrow for "27 watched".
+	const count = totalUnits === null && done > 0 ? unitName({ kind: mode === "anime" ? "episode" : "chapter", number: done }, t) : countText(item, t);
 
 	return (
 		<span
@@ -28,7 +35,7 @@ export default function SpineFace({ item, compact }: FaceProps): ReactNode {
 			>
 				{item.titleNative ?? item.title}
 			</span>
-			{!compact && <span className="text-[10.5px] leading-none font-semibold text-white/85 tabular-nums">{countText(item)}</span>}
+			{!compact && <span className="text-[10.5px] leading-none font-semibold text-white/85 tabular-nums">{count}</span>}
 			<ShelfProgress item={item} className="absolute inset-x-0 bottom-0 h-1 bg-white/25" barClassName="bg-white" />
 		</span>
 	);

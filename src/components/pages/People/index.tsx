@@ -91,7 +91,7 @@ export default function PeoplePage(): ReactNode {
 							</Tabs.Trigger>
 						))}
 					</Tabs.List>
-					<Tabs.Content value={kind} className="pt-5">
+					<Tabs.Content tabStop={false} value={kind} className="pt-5">
 						{renderPeople()}
 					</Tabs.Content>
 				</Tabs>

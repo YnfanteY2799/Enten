@@ -33,7 +33,7 @@ export default function MarkUpto({ page }: { page: SeriesPageModel }): ReactNode
 	if (out.length < 2) return null;
 
 	return (
-		<section aria-labelledby="series-upto" className={cn(CARD, "p-4")}>
+		<section aria-labelledby="series-upto" className={cn(CARD, "@container p-4")}>
 			<p className="text-[14px] text-muted-foreground">
 				<strong id="series-upto" className="font-semibold text-foreground">
 					{t("series.upto", { mode })}
@@ -41,7 +41,7 @@ export default function MarkUpto({ page }: { page: SeriesPageModel }): ReactNode
 				{" · "}
 				{t("series.upto.hint")}
 			</p>
-			<div className="mt-2.5 flex flex-wrap gap-1.5">
+			<div className="mt-2.5 grid grid-cols-6 gap-1.5 @lg:grid-cols-12">
 				{shown.map((unit) => {
 					const watched = unit.state === "watched";
 					const label = unitLabel(unit, t);
@@ -56,7 +56,7 @@ export default function MarkUpto({ page }: { page: SeriesPageModel }): ReactNode
 							}}
 							className={cn(
 								FOCUS_RING,
-								"h-9 min-w-10 rounded-[14px] px-2.5 text-[14px] font-semibold tabular-nums transition-colors",
+								"h-9 min-w-0 rounded-[14px] px-1 text-[14px] font-semibold tabular-nums transition-colors",
 								watched ? "cursor-default bg-primary text-primary-foreground" : "bg-foreground/8 hover:bg-foreground/15",
 							)}
 						>

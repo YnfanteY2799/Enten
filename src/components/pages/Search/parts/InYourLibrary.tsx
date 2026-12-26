@@ -55,7 +55,7 @@ export default function InYourLibrary({ items }: { items: ReadonlyArray<LibraryI
 								<span className="block truncate text-[13.5px] font-semibold">{item.title}</span>
 								<span className="block truncate text-[12px] text-muted-foreground tabular-nums">
 									{[
-										item.status === "planning" && item.done === 0 ? t("search.library.planned") : countText(item),
+										item.status === "planning" && item.done === 0 ? t("search.library.planned") : countText(item, t),
 										item.onDisk > 0 && t("home.note.on_disk", { count: item.onDisk }),
 									]
 										.filter(Boolean)

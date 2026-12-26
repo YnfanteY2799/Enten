@@ -90,6 +90,14 @@ export default function CompareReleases({ page, comparison }: CompareReleasesPro
 		},
 	];
 
+	// Functions
+	/** Why there is no table: the picker is still asking, could not, found fewer than two, or fewer than two are picked. */
+	function why(): string {
+		if (page.releasesState === "asking") return t("series.releases.asking");
+		if (page.releasesState === "failed") return t("series.releases.failed");
+		return t(page.releases.length < 2 ? "series.compare.few" : "series.compare.pick");
+	}
+
 	return (
 		<div className="flex flex-col items-start gap-3">
 			<button
@@ -111,7 +119,9 @@ export default function CompareReleases({ page, comparison }: CompareReleasesPro
 						className={cn(CARD, "w-full overflow-x-auto px-4 py-2")}
 					>
 						{picked.length < 2 ? (
-							<p className="py-3 text-[14px] text-foreground/80">{t(page.releases.length < 2 ? "series.compare.few" : "series.compare.pick")}</p>
+							<p role="status" className="py-3 text-[14px] text-foreground/80">
+								{why()}
+							</p>
 						) : (
 							<table className="w-full border-collapse text-left text-[14px]">
 								<caption className="sr-only">{t("series.compare")}</caption>
@@ -120,7 +130,7 @@ export default function CompareReleases({ page, comparison }: CompareReleasesPro
 										<td />
 										{picked.map(({ key, hit }) => (
 											<th key={key} scope="col" className="min-w-36 px-3 py-2.5 align-top font-semibold">
-												<span title={hit.title} className="line-clamp-2 break-all">
+												<span title={hit.title} className="line-clamp-2 wrap-anywhere">
 													{hit.title}
 												</span>
 											</th>
@@ -144,7 +154,7 @@ export default function CompareReleases({ page, comparison }: CompareReleasesPro
 										<td />
 										{picked.map((release) => (
 											<td key={release.key} className="px-3 py-3">
-												<GetReleaseButton release={release} get={page.get} label={t("series.compare.get")} />
+												<GetReleaseButton release={release} get={page.get} label={t("search.row.get")} />
 											</td>
 										))}
 									</tr>

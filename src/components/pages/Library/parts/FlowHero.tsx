@@ -54,7 +54,7 @@ export default function FlowHero({ items, edits, follows }: FlowHeroProps): Reac
 	if (!item) return null;
 	const { seriesId, title, titleNative, next, waiting, mode, genres, favorite } = item;
 	const kinds = genres.slice(0, 3).map((genre) => genreName(genre, t));
-	const facts = [kinds.join(", "), factsText(item, t), countText(item)].filter(Boolean).join(" · ");
+	const facts = [kinds.join(", "), factsText(item, t), countText(item, t)].filter(Boolean).join(" · ");
 	const target = targetOfItem(item);
 	const slide = reduce ? 0 : 10;
 

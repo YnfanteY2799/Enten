@@ -86,13 +86,13 @@ export default function ReleaseRow({ mode, release, get, best = false, most, com
 					<p title={title} className="flex items-center gap-1.5 text-[14.5px] font-semibold">
 						<span className="truncate">{parsed.group ?? title}</span>
 						{trusted && <SealCheckIcon aria-label={t("search.row.trusted")} weight="fill" className="size-4 shrink-0 text-primary" />}
+					</p>
+					<div className="mt-1 flex flex-wrap items-center gap-1">
 						{best && (
-							<span className="shrink-0 rounded-full bg-primary/15 px-2 text-[10.5px] leading-4.5 font-bold tracking-wide text-primary uppercase">
+							<span className="shrink-0 rounded-full bg-primary/15 px-2 text-[10.5px] leading-5 font-bold tracking-wide text-primary uppercase">
 								{t("series.releases.best")}
 							</span>
 						)}
-					</p>
-					<div className="mt-1 flex flex-wrap gap-1">
 						{isPack(release) && <span className={cn(TAG, "bg-primary/12 text-primary")}>{range ?? t("series.releases.pack")}</span>}
 						{digital && <span className={TAG}>{t(`series.quality.${digital}`)}</span>}
 						{qualityTags(parsed).map((tag) => (

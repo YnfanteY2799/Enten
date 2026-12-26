@@ -54,7 +54,9 @@ export default function ShelfTabs({ mode, tab, tabs = SHELF_TABS, counts, onTab,
 				{filters}
 				<div className="ml-auto flex flex-wrap items-center gap-2">{tools}</div>
 			</div>
-			<Tabs.Content value={tab}>{children}</Tabs.Content>
+			<Tabs.Content tabStop={false} value={tab}>
+				{children}
+			</Tabs.Content>
 		</Tabs>
 	);
 }

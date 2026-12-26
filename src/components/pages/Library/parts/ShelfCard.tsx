@@ -183,7 +183,12 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 					<QuickEdit withActions item={item} edits={edits} heading={look === "minimal" ? undefined : `${title} · ${next}`} />
 				</div>
 			)}
-			{row && badge && <WaitingBadge item={item} />}
+			{row && badge && (
+				// Its room is kept on every line, so the progress lines stay under each other.
+				<span className="flex w-9 shrink-0 justify-center">
+					<WaitingBadge item={item} />
+				</span>
+			)}
 			{row && <ShelfRowTools item={item} edits={edits} shown={open} />}
 		</m.li>
 	);

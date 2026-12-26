@@ -66,7 +66,7 @@ export default function UnsortedDialog({ mode, open, onOpenChange }: { mode: Mod
 				</Header>
 				<FormError>{error ? ipcMessage(error, t("library.unsorted.failed")) : null}</FormError>
 				{groups.length > 0 ? (
-					<ul className="m-0 flex min-h-0 flex-1 list-none flex-col gap-3 overflow-y-auto p-0.5">
+					<ul className="m-0 mt-4 flex min-h-0 flex-1 list-none flex-col gap-3 overflow-y-auto p-0.5">
 						{groups.map((group) => (
 							<UnsortedGroupCard
 								key={group.key}

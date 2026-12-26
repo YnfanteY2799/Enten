@@ -96,7 +96,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 					<UnitTabs page={page} onShare={setSharing} />
 					<CreditsRow detail={detail} />
 				</PageShell.Item>
-				<PageShell.Item className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-19 xl:max-h-[calc(100dvh-6rem)] xl:overflow-y-auto xl:overscroll-contain xl:rounded-[26px]">
+				<PageShell.Item className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-19 xl:max-h-[calc(100dvh-6rem)] xl:[scrollbar-width:thin] xl:[scrollbar-color:var(--border)_transparent] xl:overflow-y-auto xl:overscroll-contain xl:rounded-[26px]">
 					{mode === "manga" && nextAiring && <Countdown mode={mode} at={nextAiring.at} unit={nextAiring.unit} />}
 					<ReleaseOptions page={page} comparison={comparison} onShare={setSharing} />
 					<DiskCard page={page} onGetMissing={(): void => setGetting(true)} />

@@ -123,7 +123,7 @@ export default function UnitTabs({ page, onShare }: UnitTabsProps): ReactNode {
 						</button>
 					)}
 				</div>
-				<Tabs.Content value="units" className="mt-5">
+				<Tabs.Content tabStop={false} value="units" className="mt-5">
 					{units.length > 0 ? (
 						<>
 							{renderUnits(shown, main)}
@@ -143,20 +143,20 @@ export default function UnitTabs({ page, onShare }: UnitTabsProps): ReactNode {
 						/>
 					)}
 				</Tabs.Content>
-				<Tabs.Content value="volumes" className="mt-6">
+				<Tabs.Content tabStop={false} value="volumes" className="mt-6">
 					<VolumeShelf page={page} units={volumes} onShare={onShare} />
 				</Tabs.Content>
-				<Tabs.Content value="specials" className="mt-5">
+				<Tabs.Content tabStop={false} value="specials" className="mt-5">
 					{renderUnits(specials, t("series.tab.specials"))}
 				</Tabs.Content>
-				<Tabs.Content value="packs" className="mt-3">
+				<Tabs.Content tabStop={false} value="packs" className="mt-3">
 					<ul aria-label={t("series.tab.packs")} className="m-0 flex list-none flex-col gap-1 p-0">
 						{packs.map((release) => (
 							<ReleaseRow key={release.key} mode={mode} most={most} release={release} get={page.get} />
 						))}
 					</ul>
 				</Tabs.Content>
-				<Tabs.Content value="extras" className="mt-3">
+				<Tabs.Content tabStop={false} value="extras" className="mt-3">
 					<ExtraFiles detail={page.detail} onShare={onShare} />
 				</Tabs.Content>
 			</Tabs>

@@ -34,9 +34,10 @@ export function nextText(item: LibraryItem, { t, intl }: Words): string {
 	return totalUnits === null ? t("library.next.unknown") : t("library.next.length", { mode, count: totalUnits });
 }
 
-/** "27/28", or "27" while the length is not known. */
-export function countText({ done, totalUnits }: LibraryItem): string {
-	return totalUnits === null ? String(done) : `${done}/${totalUnits}`;
+/** "27/28". While the length is not known, "27 watched", or nothing before the first one. */
+export function countText({ done, totalUnits, mode }: LibraryItem, t: IntlState["t"]): string {
+	if (totalUnits !== null) return `${done}/${totalUnits}`;
+	return done === 0 ? "" : t("library.count", { mode, count: done });
 }
 
 export function waitingText(count: number, mode: Mode, t: IntlState["t"]): string {

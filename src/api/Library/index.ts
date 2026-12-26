@@ -147,6 +147,8 @@ export function libraryListOptions(mode: Mode) {
 	return queryOptions({
 		queryKey: [LIBRARY_KEY, mode, "list"] as const,
 		queryFn: () => invoke<Array<LibraryItem>>("library_list", { mode }),
+		// It is a read on this computer: asking again changes nothing, and the page would wait seven seconds to say why.
+		retry: false,
 	});
 }
 
