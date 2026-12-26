@@ -2424,6 +2424,30 @@ mod tests {
         assert_eq!(follow.await.unwrap().state, TorrentState::Completed);
     }
 
+    #[tokio::test]
+    async fn a_lost_library_file_ends_the_sharing_of_its_torrent_and_a_moved_one_does_not() {
+        let (db, dir, mock, engine, row) =
+            added_for("Frieren", "Frieren - 01", &[("Frieren - 01.mkv", 10)]).await;
+        mock.remove(&row.infohash, false).await.unwrap();
+        persist::set_purpose(&db, row.id, None, Some(true))
+            .await
+            .unwrap();
+        arrive(&engine, &db, &row, &dir).await;
+        engine.library_changed(None, &db, &[]).await.unwrap();
+        assert_eq!(state_of(&db, &row).await, TorrentState::Seeding);
+
+        let lost: i64 = sqlx::query_scalar("SELECT torrent_file_id FROM files")
+            .fetch_one(&db.reader)
+            .await
+            .unwrap();
+        let gone = sqlx::query("UPDATE files SET missing_at = 1");
+        db.execute(crate::db::Priority::User, gone).await.unwrap();
+        engine.library_changed(None, &db, &[lost]).await.unwrap();
+        assert_eq!(state_of(&db, &row).await, TorrentState::Completed);
+        assert!(!mock.contains(&row.infohash));
+        assert!(!engine.shared.holds(&row.infohash));
+    }
+
     async fn file_id(db: &Db) -> i64 {
         sqlx::query_scalar("SELECT id FROM files")
             .fetch_one(&db.reader)

@@ -152,6 +152,32 @@ impl TorrentEngine {
         Ok(())
     }
 
+    /// Held while files go into the library, or from one place in it to another.
+    pub fn filing_lock(&self) -> &tokio::sync::Mutex<()> {
+        &self.filing
+    }
+
+    /// After files of the library moved, or were lost: sharing reads them where they are now, and ends for a torrent
+    /// that lost one. `lost` are `torrent_files` ids.
+    pub async fn library_changed(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        lost: &[i64],
+    ) -> Result<(), IpcError> {
+        self.shared.load(db).await?;
+        let torrents: Vec<i64> = sqlx::query_scalar(
+            "SELECT DISTINCT torrent_id FROM torrent_files WHERE id IN (SELECT value FROM json_each(?1))",
+        )
+        .bind(crate::db::json_ids(lost))
+        .fetch_all(&db.reader)
+        .await?;
+        for id in torrents {
+            self.stop_sharing(app, db, id).await?;
+        }
+        Ok(())
+    }
+
     /// Follows a new answer to *Share this one*. An error leaves the old answer in place.
     pub(super) async fn follow_share_option(
         &self,
