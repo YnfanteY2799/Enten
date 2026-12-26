@@ -1,6 +1,7 @@
 import MainAppProvider from "@/components/providers/MainAppProvider/index.tsx";
 import { FLYOUT_SLOTS } from "@/components/ui/sidebar/utils/flyoutSlots.ts";
 import NavBadge from "@/components/ui/sidebar/parts/NavBadge.tsx";
+import PageError from "@/components/session/parts/PageError.tsx";
 import { redirect } from "react-router";
 import { lazy } from "react";
 import {
@@ -106,10 +107,16 @@ function toHome({ request }: LoaderFunctionArgs): Response {
 	return redirect(`/${new URL(request.url).search}`);
 }
 
+/** Each page catches its own errors, so one that breaks does not take the sidebar and the other pages with it. */
+function guarded(route: RouteObject): RouteObject {
+	return { ...route, errorElement: <PageError /> };
+}
+
 export const TOTAL_APP_ROUTES: Array<RouteObject> = [
-	{ path: "/Setup", element: <SetupPage /> },
-	{ path: "/Splash", element: <SplashPage /> },
+	guarded({ path: "/Setup", element: <SetupPage /> }),
+	guarded({ path: "/Splash", element: <SplashPage /> }),
 	{
+		errorElement: <PageError />,
 		element: <MainAppProvider nav={APP_NAV} />,
 		children: [
 			{ path: "/", element: <HomeRoute /> },
@@ -126,6 +133,6 @@ export const TOTAL_APP_ROUTES: Array<RouteObject> = [
 			{ path: "/Following", element: <FollowingPage /> },
 			{ path: "/Downloads", element: <DownloadsPage /> },
 			{ path: "*", element: <SoonPage /> },
-		],
+		].map(guarded),
 	},
 ];

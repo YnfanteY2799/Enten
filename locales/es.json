@@ -2471,5 +2471,8 @@
 	"settings.library.hoverHint": "Si se apaga, se queda en la serie donde lo dejaste.",
 	"settings.library.badge": "{mode, select, manga {Insignia de sin leer} other {Insignia de sin ver}}",
 	"settings.library.badgeHint": "{mode, select, manga {Cuántos capítulos hay en este equipo sin leer.} other {Cuántos episodios hay en este equipo sin ver.}}",
+	"page.error": "Esta página tuvo un problema.",
+	"page.error.hint": "El resto de Enten sigue funcionando. Qué falló: {why}",
+	"page.error.retry": "Reintentar",
 	"dialog.close": "Cerrar"
 }

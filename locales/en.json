@@ -2471,5 +2471,8 @@
 	"settings.library.hoverHint": "Off, it stays on the series you left off at.",
 	"settings.library.badge": "{mode, select, manga {Unread badge} other {Unwatched badge}}",
 	"settings.library.badgeHint": "{mode, select, manga {How many chapters are on this computer and not read.} other {How many episodes are on this computer and not watched.}}",
+	"page.error": "This page hit a problem.",
+	"page.error.hint": "The rest of Enten keeps working. What went wrong: {why}",
+	"page.error.retry": "Try again",
 	"dialog.close": "Close"
 }
