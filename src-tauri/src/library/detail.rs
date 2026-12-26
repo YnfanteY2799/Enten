@@ -1,0 +1,773 @@
+//! `series_get`: one series with every episode, chapter or volume, where each one is, and what belongs to it.
+
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+use serde_json::Value;
+use sqlx::Row;
+
+use super::items::{self, LibraryItem, Released, counted_kind};
+use super::layout::{
+    SeriesName, UnitRef, base_of, is_main, is_page, is_subtitle, layout, strip_ext, unit_of,
+};
+use super::progress::Progress;
+use super::series_name;
+use super::sorting::LibraryFile;
+use crate::clock::now_ms;
+use crate::db::{Db, path_key};
+use crate::error::IpcError;
+use crate::parse::parse;
+use crate::series::detail::{Detail, Freshness};
+use crate::series::{NextAiring, SeriesCard, card_of, series_columns, title_key};
+use crate::settings::Mode;
+
+/// *Previously* shows after this long away.
+const AWAY_MS: i64 = 14 * 24 * 60 * 60 * 1000;
+/// Units *Previously* names.
+const RECENT: usize = 3;
+
+/// `SeriesDetail` in `ipc.md`.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SeriesDetail {
+    pub mode: Mode,
+    pub series: SeriesCard,
+    pub in_library: Option<LibraryItem>,
+    pub favorite: bool,
+    pub synopsis: Option<String>,
+    pub author: Option<String>,
+    pub synonyms: Vec<String>,
+    pub average_score: Option<i64>,
+    /// How new what AniList says is.
+    pub anilist: Freshness,
+    pub folder: Option<String>,
+    pub bytes: i64,
+    pub player: Option<String>,
+    /// The kind the series is counted in.
+    pub counted: String,
+    pub units: Vec<Unit>,
+    pub extras: Vec<LibraryFile>,
+    pub related: Vec<Relation>,
+    pub adaptations: Vec<Relation>,
+    pub previously: Option<Previously>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Relation {
+    pub relation: String,
+    pub series: SeriesCard,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UnitState {
+    Watched,
+    InProgress,
+    OnDisk,
+    Downloading,
+    Upcoming,
+    Missing,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Unit {
+    pub id: i64,
+    pub kind: String,
+    pub number: f64,
+    pub volume: Option<i64>,
+    pub title: Option<String>,
+    pub aired_at: Option<i64>,
+    pub duration_s: Option<i64>,
+    pub state: UnitState,
+    pub progress: Option<Progress>,
+    pub file: Option<LibraryFile>,
+    pub download: Option<Download>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Download {
+    pub kind: &'static str,
+    pub id: i64,
+    pub fraction: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Previously {
+    pub unit: UnitName,
+    pub at: i64,
+    pub recent: Vec<RecentUnit>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct UnitName {
+    pub kind: String,
+    pub number: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct RecentUnit {
+    pub number: f64,
+    pub title: Option<String>,
+}
+
+/// What `Library::detail` needs to ask AniList again.
+pub(super) struct Found {
+    pub page: SeriesDetail,
+    pub mode: Mode,
+    pub anilist_id: Option<i64>,
+    pub detail: Option<Detail>,
+    pub next_airing_at: Option<i64>,
+}
+
+fn not_found() -> IpcError {
+    IpcError::new("not_found", "that series is not known")
+}
+
+pub(super) async fn get(
+    db: &Db,
+    roots: &[PathBuf; 2],
+    id: i64,
+    hide18: bool,
+) -> Result<Found, IpcError> {
+    let row = sqlx::query(concat!(
+        "SELECT ",
+        series_columns!(),
+        ", s.synonyms, (SELECT player_kind FROM series_prefs WHERE series_id = s.id) AS player_kind, \
+           EXISTS (SELECT 1 FROM favorites f WHERE f.mode = s.mode AND f.kind = 'series' AND f.ref = s.id) AS favorite \
+         FROM series s WHERE s.id = ?1",
+    ))
+    .bind(id)
+    .fetch_optional(&db.reader)
+    .await?
+    .ok_or_else(not_found)?;
+    let mode = Mode::from_label(&row.try_get::<String, _>("mode")?);
+    let meta: Value = row
+        .try_get::<Option<String>, _>("metadata_json")?
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default();
+    if hide18 && meta.get("adult").and_then(Value::as_bool) == Some(true) {
+        return Err(not_found());
+    }
+    let detail: Option<Detail> = meta
+        .get("detail")
+        .and_then(|detail| serde_json::from_value(detail.clone()).ok());
+    let card = card_of(&row)?;
+    let name = series_name(db, id).await?.ok_or_else(not_found)?;
+    let now = now_ms();
+
+    let (mut units, dates) = units(db, id).await?;
+    let (files, extras, bytes) = files(db, mode, id).await?;
+    place_files(&mut units, files);
+    let coming = downloads(db, mode, &card, &name).await?;
+    let next_airing = card.next_airing.as_ref();
+    let counted = counted_kind(
+        mode,
+        units.iter().map(|unit| {
+            let used = unit.file.is_some() || unit.progress.is_some();
+            (unit.kind.as_str(), used)
+        }),
+    );
+    let released = Released::new(
+        card.status.as_deref(),
+        next_airing.map(|next| (next.at, next.unit as f64)),
+        dates
+            .iter()
+            .filter(|(kind, ..)| kind == counted)
+            .map(|(_, number, at)| (*number, *at)),
+        now,
+    );
+    for unit in &mut units {
+        unit.download = coming
+            .iter()
+            .find(|(held, _)| holds(held, unit))
+            .map(|(_, download)| *download);
+        unit.state = state(unit, &released);
+    }
+
+    let hidden = |media: &crate::series::anilist::AniMedia| hide18 && media.is_adult;
+    let (mut related, mut adaptations) = (Vec::new(), Vec::new());
+    let local = local_ids(db, detail.as_ref()).await?;
+    for one in detail.iter().flat_map(|detail| &detail.related) {
+        if hidden(&one.media) {
+            continue;
+        }
+        let relation = Relation {
+            relation: one.relation.clone(),
+            series: SeriesCard::from_media(&one.media, local.get(&one.media.id).copied()),
+        };
+        if one.mode == mode {
+            related.push(relation);
+        } else if !matches!(one.relation.as_str(), "CHARACTER" | "OTHER") {
+            adaptations.push(relation);
+        }
+    }
+    related.sort_by_key(|one| closeness(&one.relation));
+
+    let first = units
+        .iter()
+        .filter_map(|unit| unit.file.as_ref())
+        .chain(&extras)
+        .find(|file| !file.missing);
+    Ok(Found {
+        page: SeriesDetail {
+            mode,
+            in_library: items::one(db, id).await?,
+            favorite: row.try_get("favorite")?,
+            synopsis: detail.as_ref().and_then(|detail| detail.synopsis.clone()),
+            author: detail.as_ref().and_then(|detail| detail.author.clone()),
+            synonyms: serde_json::from_str(&row.try_get::<String, _>("synonyms")?)
+                .unwrap_or_default(),
+            average_score: detail.as_ref().and_then(|detail| detail.score),
+            anilist: Freshness::Fresh,
+            folder: first.map(|file| folder_of(&file.path, roots)),
+            bytes,
+            player: row.try_get("player_kind")?,
+            counted: counted.to_string(),
+            previously: previously(&units, now),
+            units,
+            extras,
+            related,
+            adaptations,
+            series: card.clone(),
+        },
+        mode,
+        anilist_id: row.try_get("anilist_id")?,
+        detail,
+        next_airing_at: next_airing.map(|next: &NextAiring| next.at),
+    })
+}
+
+type Dates = Vec<(String, f64, i64)>;
+
+async fn units(db: &Db, series_id: i64) -> Result<(Vec<Unit>, Dates), IpcError> {
+    let rows = sqlx::query(
+        "SELECT u.id, u.kind, u.number, u.volume, u.title, u.aired_at, u.duration_s, p.unit_id IS NOT NULL AS begun, \
+                p.position_s, p.page, p.pages, p.fraction, p.completed, p.completed_at, p.updated_at \
+         FROM units u LEFT JOIN progress p ON p.unit_id = u.id WHERE u.series_id = ?1 ORDER BY u.kind, u.number",
+    )
+    .bind(series_id)
+    .fetch_all(&db.reader)
+    .await?;
+    let mut dates = Vec::new();
+    let units = rows
+        .iter()
+        .map(|row| {
+            let id = row.try_get("id")?;
+            let begun: bool = row.try_get("begun")?;
+            let unit = Unit {
+                id,
+                kind: row.try_get("kind")?,
+                number: row.try_get("number")?,
+                volume: row.try_get("volume")?,
+                title: row.try_get("title")?,
+                aired_at: row.try_get("aired_at")?,
+                duration_s: row.try_get("duration_s")?,
+                state: UnitState::Missing,
+                progress: begun.then(|| Progress::of(id, row)).transpose()?,
+                file: None,
+                download: None,
+            };
+            if let Some(at) = unit.aired_at {
+                dates.push((unit.kind.clone(), unit.number, at));
+            }
+            Ok(unit)
+        })
+        .collect::<Result<_, sqlx::Error>>()?;
+    Ok((units, dates))
+}
+
+/// The files of the units, the best one of each unit first in line, then the files that are nobody's, and the bytes of
+/// what is on disk. A chapter of images is one file with the path of its folder.
+async fn files(
+    db: &Db,
+    mode: Mode,
+    series_id: i64,
+) -> Result<(HashMap<i64, LibraryFile>, Vec<LibraryFile>, i64), IpcError> {
+    // What is there comes first, and what was replaced last.
+    let rows = sqlx::query(
+        "SELECT id, path, size_bytes, missing_at IS NOT NULL AS missing, origin, unit_id, unit_to, \
+                json_extract(quality, '$.res') AS res, json_extract(quality, '$.group') AS grp \
+         FROM files WHERE series_id = ?1 ORDER BY missing, superseded_by IS NOT NULL, id",
+    )
+    .bind(series_id)
+    .fetch_all(&db.reader)
+    .await?;
+    let mut all: Vec<(Option<i64>, LibraryFile)> = Vec::new();
+    let mut folders: HashMap<(String, bool), usize> = HashMap::new();
+    let mut bytes = 0;
+    for row in &rows {
+        let path: String = row.try_get("path")?;
+        let size: i64 = row.try_get("size_bytes")?;
+        let missing: bool = row.try_get("missing")?;
+        if !missing {
+            bytes += size;
+        }
+        if is_subtitle(&path) {
+            continue;
+        }
+        let page = mode == Mode::Manga && is_page(&path);
+        let path = match Path::new(&path).parent().filter(|_| page) {
+            Some(folder) => folder.to_string_lossy().into_owned(),
+            None => path,
+        };
+        if page {
+            let key = (path_key(&path), missing);
+            if let Some(&at) = folders.get(&key) {
+                all[at].1.bytes += size;
+                continue;
+            }
+            folders.insert(key, all.len());
+        }
+        all.push((
+            row.try_get("unit_id")?,
+            LibraryFile {
+                id: row.try_get("id")?,
+                name: base_of(&path).to_string(),
+                path,
+                bytes: size,
+                missing,
+                origin: row.try_get("origin")?,
+                resolution: row.try_get("res")?,
+                group: row.try_get("grp")?,
+                unit_to: row.try_get("unit_to")?,
+            },
+        ));
+    }
+    let mut mine: HashMap<i64, LibraryFile> = HashMap::new();
+    let mut extras = Vec::new();
+    for (unit, file) in all {
+        match unit {
+            Some(unit) if !mine.contains_key(&unit) => {
+                mine.insert(unit, file);
+            }
+            // A file that is gone and has a copy in its place is no news.
+            _ if file.missing => {}
+            _ => extras.push(file),
+        }
+    }
+    Ok((mine, extras, bytes))
+}
+
+/// A file with several units is linked to the first. The others have it too.
+fn place_files(units: &mut [Unit], mut files: HashMap<i64, LibraryFile>) {
+    let mut spans = Vec::new();
+    for unit in units.iter_mut() {
+        unit.file = files.remove(&unit.id);
+        if let Some(file) = &unit.file
+            && let Some(to) = file.unit_to
+        {
+            spans.push((unit.kind.clone(), unit.number, to, file.clone()));
+        }
+    }
+    for (kind, from, to, file) in spans {
+        for unit in units.iter_mut() {
+            let inside = unit.kind == kind && unit.number > from && unit.number <= to;
+            if inside && unit.file.as_ref().is_none_or(|own| own.missing) {
+                unit.file = Some(file.clone());
+            }
+        }
+    }
+}
+
+fn holds(held: &UnitRef, unit: &Unit) -> bool {
+    unit.kind == held.kind.as_str()
+        && unit.number >= held.number
+        && unit.number <= held.to.unwrap_or(held.number)
+}
+
+/// What is on its way: the downloads that were got for this series, and the ones whose name says it is this one.
+async fn downloads(
+    db: &Db,
+    mode: Mode,
+    card: &SeriesCard,
+    series: &SeriesName,
+) -> Result<Vec<(UnitRef, Download)>, IpcError> {
+    type Row = (i64, Option<i64>, String, f64);
+    let torrents: Vec<Row> = sqlx::query_as(
+        "SELECT id, series_id, COALESCE(release_title, name), \
+                CASE WHEN size_bytes > 0 THEN min(1.0, CAST(done_bytes AS REAL) / size_bytes) ELSE 0.0 END \
+         FROM torrents WHERE mode = ?1 AND (series_id IS NULL OR series_id = ?2) \
+           AND state IN ('metadata', 'queued', 'downloading', 'scanning', 'paused')",
+    )
+    .bind(mode.as_str())
+    .bind(series.id)
+    .fetch_all(&db.reader)
+    .await?;
+    let direct: Vec<Row> = sqlx::query_as(
+        "SELECT id, series_id, filename, \
+                CASE WHEN size_bytes > 0 THEN min(1.0, CAST(done_bytes AS REAL) / size_bytes) ELSE 0.0 END \
+         FROM http_transfers WHERE mode = ?1 AND (series_id IS NULL OR series_id = ?2) \
+           AND state IN ('queued', 'downloading', 'scanning', 'paused')",
+    )
+    .bind(mode.as_str())
+    .bind(series.id)
+    .fetch_all(&db.reader)
+    .await?;
+    let titles: HashSet<_> = [Some(&card.title), card.title_romaji.as_ref()]
+        .into_iter()
+        .flatten()
+        .filter_map(|title| title_key(title, mode))
+        .collect();
+    let ours = |row: &Row| {
+        row.1.is_some() || title_key(&row.2, mode).is_some_and(|key| titles.contains(&key))
+    };
+
+    let mut out = Vec::new();
+    for (id, _, name, fraction) in torrents.iter().filter(|row| ours(row)) {
+        let download = Download {
+            kind: "torrent",
+            id: *id,
+            fraction: *fraction,
+        };
+        let inside: Vec<String> = sqlx::query_scalar(
+            "SELECT relative_path FROM torrent_files WHERE torrent_id = ?1 AND selected = 1 ORDER BY index_in_torrent",
+        )
+        .bind(id)
+        .fetch_all(&db.reader)
+        .await?;
+        if inside.is_empty() {
+            // Its list of files has not come yet.
+            out.extend(named(mode, name).map(|unit| (unit, download)));
+            continue;
+        }
+        let places = layout(mode, Some(series), name, &inside, 0);
+        out.extend(
+            places
+                .into_iter()
+                .zip(&inside)
+                .filter(|(_, file)| {
+                    is_main(mode, file) || (mode == Mode::Manga && is_page(file.as_str()))
+                })
+                .filter_map(|(place, _)| Some((place.unit?, download))),
+        );
+    }
+    for (id, _, name, fraction) in direct.iter().filter(|row| ours(row)) {
+        let places = layout(mode, Some(series), name, std::slice::from_ref(name), 0);
+        let unit = places.into_iter().next().and_then(|place| place.unit);
+        out.extend(unit.map(|unit| {
+            let download = Download {
+                kind: "direct",
+                id: *id,
+                fraction: *fraction,
+            };
+            (unit, download)
+        }));
+    }
+    Ok(out)
+}
+
+fn named(mode: Mode, release: &str) -> Option<UnitRef> {
+    unit_of(mode, strip_ext(release), &parse(release, mode))
+}
+
+fn state(unit: &Unit, released: &Released) -> UnitState {
+    let progress = unit.progress.as_ref();
+    if progress.is_some_and(|progress| progress.completed) {
+        UnitState::Watched
+    } else if progress.is_some_and(|progress| progress.fraction > 0.0) {
+        UnitState::InProgress
+    } else if unit.file.as_ref().is_some_and(|file| !file.missing) {
+        UnitState::OnDisk
+    } else if unit.download.is_some() {
+        UnitState::Downloading
+    } else if released.has(&unit.kind, unit.number, unit.aired_at) {
+        UnitState::Missing
+    } else {
+        UnitState::Upcoming
+    }
+}
+
+/// Where you stopped, after two weeks away and with something left.
+fn previously(units: &[Unit], now: i64) -> Option<Previously> {
+    let seen: Vec<(&Unit, &Progress)> = units
+        .iter()
+        .filter(|unit| matches!(unit.state, UnitState::Watched | UnitState::InProgress))
+        .filter_map(|unit| Some((unit, unit.progress.as_ref()?)))
+        .collect();
+    let at = seen.iter().map(|(_, progress)| progress.updated_at).max()?;
+    let (last, _) = seen.iter().max_by(|(a, x), (b, y)| {
+        // Many marked at once have one time: the furthest is where you are.
+        (x.updated_at, a.number)
+            .partial_cmp(&(y.updated_at, b.number))
+            .unwrap_or(std::cmp::Ordering::Equal)
+    })?;
+    let left = units.iter().any(|unit| {
+        unit.kind == last.kind && !matches!(unit.state, UnitState::Watched | UnitState::Upcoming)
+    });
+    if now - at < AWAY_MS || !left {
+        return None;
+    }
+    let mut done: Vec<&(&Unit, &Progress)> = seen
+        .iter()
+        .filter(|(unit, progress)| progress.completed && unit.kind == last.kind)
+        .collect();
+    done.sort_by(|(a, x), (b, y)| {
+        y.completed_at
+            .cmp(&x.completed_at)
+            .then(b.number.total_cmp(&a.number))
+    });
+    done.truncate(RECENT);
+    done.sort_by(|(a, _), (b, _)| a.number.total_cmp(&b.number));
+    Some(Previously {
+        unit: UnitName {
+            kind: last.kind.clone(),
+            number: last.number,
+        },
+        at,
+        recent: done
+            .into_iter()
+            .map(|(unit, _)| RecentUnit {
+                number: unit.number,
+                title: unit.title.clone(),
+            })
+            .collect(),
+    })
+}
+
+/// What comes before and after first, then what is beside it.
+fn closeness(relation: &str) -> u8 {
+    match relation {
+        "PREQUEL" => 0,
+        "SEQUEL" => 1,
+        "PARENT" => 2,
+        "SIDE_STORY" => 3,
+        "ALTERNATIVE" => 4,
+        "SPIN_OFF" => 5,
+        "SUMMARY" | "COMPILATION" | "CONTAINS" => 6,
+        "CHARACTER" | "OTHER" => 8,
+        _ => 7,
+    }
+}
+
+async fn local_ids(db: &Db, detail: Option<&Detail>) -> Result<HashMap<i64, i64>, IpcError> {
+    let ids: Vec<i64> = detail
+        .iter()
+        .flat_map(|detail| &detail.related)
+        .map(|one| one.media.id)
+        .collect();
+    let rows: Vec<(i64, i64)> = sqlx::query_as(
+        "SELECT anilist_id, id FROM series WHERE anilist_id IN (SELECT value FROM json_each(?1))",
+    )
+    .bind(crate::db::json_ids(&ids))
+    .fetch_all(&db.reader)
+    .await?;
+    Ok(rows.into_iter().collect())
+}
+
+/// The folder of the series: the first one under the library's own, or wherever the file is.
+fn folder_of(path: &str, roots: &[PathBuf; 2]) -> String {
+    let path = Path::new(path);
+    let inside = roots.iter().find_map(|root| {
+        let mut below = path.strip_prefix(root).ok()?.components();
+        let first = below.next()?;
+        below.next().map(|_| root.join(first))
+    });
+    inside
+        .or_else(|| path.parent().map(Path::to_path_buf))
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::{self, Priority};
+    use crate::series::anilist::{AniDetail, AniMedia, AniTitle};
+
+    async fn rig(sql: &[&'static str]) -> (tempfile::TempDir, Db) {
+        let dir = tempfile::tempdir().unwrap();
+        let db = db::open(&dir.path().join("enten.db")).await.unwrap();
+        for one in sql {
+            db.execute(Priority::User, sqlx::query(*one)).await.unwrap();
+        }
+        (dir, db)
+    }
+
+    fn roots() -> [PathBuf; 2] {
+        ["/lib/anime".into(), "/lib/manga".into()]
+    }
+
+    #[tokio::test]
+    async fn each_unit_says_where_it_is() {
+        let (_dir, db) = rig(&[
+            "INSERT INTO series (id, mode, anilist_id, title_romaji, total_units, status, next_airing_at, next_airing_unit, created_at, updated_at) VALUES \
+             (1, 'anime', 5, 'Frieren', 8, 'RELEASING', 9000000000000, 8, 0, 0)",
+            "INSERT INTO units (id, series_id, kind, number) VALUES (1, 1, 'episode', 1), (2, 1, 'episode', 2), (3, 1, 'episode', 3), \
+             (4, 1, 'episode', 4), (5, 1, 'episode', 5), (6, 1, 'episode', 6), (7, 1, 'episode', 7), (8, 1, 'episode', 8)",
+            "INSERT INTO progress (unit_id, fraction, completed, updated_at) VALUES (1, 1, 1, 50), (2, 0.4, 0, 60)",
+            "INSERT INTO files (id, path, size_bytes, mtime, series_id, unit_id, unit_to, seen_at, missing_at, quality) VALUES \
+             (1, '/lib/anime/Frieren/Season 01/a.mkv', 10, 0, 1, 1, NULL, 0, NULL, '{\"res\":\"1080p\",\"group\":\"SubsPlease\"}'), \
+             (2, '/lib/anime/Frieren/Season 01/b.mkv', 20, 0, 1, 3, 4, 0, NULL, NULL), \
+             (3, '/lib/anime/Frieren/Season 01/a2.mkv', 30, 0, 1, 1, NULL, 0, NULL, NULL), \
+             (4, '/lib/anime/Frieren/Season 01/b.ass', 1, 0, 1, 3, NULL, 0, NULL, NULL), \
+             (5, '/lib/anime/Frieren/Season 01/e.mkv', 40, 0, 1, 6, NULL, 0, 99, NULL), \
+             (6, '/lib/anime/Frieren/Extras/nced.mkv', 5, 0, 1, NULL, NULL, 0, NULL, NULL)",
+            "INSERT INTO torrents (id, infohash, name, save_path, state, size_bytes, done_bytes, added_at, mode) VALUES \
+             (1, 'x', '[Group] Frieren - 05 (1080p).mkv', 'p', 'downloading', 100, 25, 0, 'anime'), \
+             (2, 'y', '[Group] Other - 07 (1080p).mkv', 'p', 'downloading', 100, 25, 0, 'anime')",
+        ])
+        .await;
+        let found = get(&db, &roots(), 1, true).await.unwrap().page;
+        let states: Vec<UnitState> = found.units.iter().map(|unit| unit.state).collect();
+        assert_eq!(
+            states,
+            [
+                UnitState::Watched,
+                UnitState::InProgress,
+                UnitState::OnDisk,
+                UnitState::OnDisk,
+                UnitState::Downloading,
+                UnitState::Missing,
+                UnitState::Missing,
+                UnitState::Upcoming,
+            ]
+        );
+        let first = found.units[0].file.as_ref().unwrap();
+        assert_eq!(
+            (first.id, first.group.as_deref()),
+            (1, Some("SubsPlease")),
+            "a watched one is still on disk"
+        );
+        assert!(found.units[5].file.as_ref().unwrap().missing);
+        assert_eq!(found.units[4].download.unwrap().fraction, 0.25);
+        // The second copy and the ending are extras. The subtitle is not.
+        let extras: Vec<i64> = found.extras.iter().map(|file| file.id).collect();
+        assert_eq!((extras, found.bytes), (vec![3, 6], 66));
+        assert!(
+            found
+                .folder
+                .unwrap()
+                .replace('\\', "/")
+                .ends_with("/lib/anime/Frieren")
+        );
+        assert!(found.in_library.is_none() && !found.favorite);
+    }
+
+    #[tokio::test]
+    async fn a_chapter_of_images_is_one_file_and_volumes_are_counted() {
+        let (_dir, db) = rig(&[
+            "INSERT INTO series (id, mode, title_romaji, total_units, total_volumes, status, created_at, updated_at) VALUES \
+             (1, 'manga', 'Berserk', 2, 2, 'RELEASING', 0, 0)",
+            "INSERT INTO units (id, series_id, kind, number) VALUES (1, 1, 'chapter', 1), (2, 1, 'chapter', 2), (3, 1, 'volume', 1), (4, 1, 'volume', 2)",
+            "INSERT INTO files (id, path, size_bytes, mtime, series_id, unit_id, seen_at) VALUES \
+             (1, '/lib/manga/Berserk/Chapters/c001/1.png', 10, 0, 1, 1, 0), (2, '/lib/manga/Berserk/Chapters/c001/2.png', 20, 0, 1, 1, 0)",
+        ])
+        .await;
+        let found = get(&db, &roots(), 1, true).await.unwrap().page;
+        let file = found.units[0].file.as_ref().unwrap();
+        assert_eq!((file.name.as_str(), file.bytes), ("c001", 30));
+        assert!(found.extras.is_empty());
+        assert_eq!(found.counted, "chapter");
+        db.execute(
+            Priority::User,
+            sqlx::query("UPDATE files SET unit_id = 3 WHERE series_id = 1"),
+        )
+        .await
+        .unwrap();
+        let found = get(&db, &roots(), 1, true).await.unwrap().page;
+        assert_eq!(found.counted, "volume");
+    }
+
+    #[tokio::test]
+    async fn adult_series_stay_out_and_the_other_mode_is_an_adaptation() {
+        let media = |id, romaji: &str, is_adult| AniMedia {
+            id,
+            is_adult,
+            title: AniTitle {
+                romaji: Some(romaji.into()),
+                ..AniTitle::default()
+            },
+            ..AniMedia::default()
+        };
+        let (_dir, db) = rig(&[]).await;
+        let edge = |relation: &str, kind: &str, media: AniMedia| {
+            let media = serde_json::to_value(media).unwrap();
+            let mut node = media.as_object().unwrap().clone();
+            node.insert("type".into(), kind.into());
+            serde_json::json!({ "relationType": relation, "node": node })
+        };
+        let answer = serde_json::json!({
+            "id": 1, "title": { "romaji": "One" },
+            "relations": { "edges": [
+                edge("SEQUEL", "ANIME", media(2, "Two", false)),
+                edge("SIDE_STORY", "ANIME", media(3, "Adult", true)),
+                edge("PREQUEL", "ANIME", media(4, "Zero", false)),
+                edge("SOURCE", "MANGA", media(5, "The manga", false)),
+                edge("CHARACTER", "MANGA", media(6, "A cameo", false)),
+            ] },
+        });
+        let answer: AniDetail = serde_json::from_value(answer).unwrap();
+        let id = crate::series::detail::keep(&db, Mode::Anime, answer)
+            .await
+            .unwrap();
+        let names = |all: &[Relation]| -> Vec<String> {
+            all.iter().map(|one| one.series.title.clone()).collect()
+        };
+        let found = get(&db, &roots(), id, true).await.unwrap().page;
+        assert_eq!(names(&found.related), ["Zero", "Two"]);
+        assert_eq!(names(&found.adaptations), ["The manga"]);
+        let shown = get(&db, &roots(), id, false).await.unwrap().page;
+        assert_eq!(shown.related.len(), 3);
+
+        db.execute(
+            Priority::User,
+            sqlx::query("UPDATE series SET metadata_json = '{\"adult\":true}'"),
+        )
+        .await
+        .unwrap();
+        let hidden = get(&db, &roots(), id, true).await;
+        assert_eq!(hidden.err().map(|e| e.code).as_deref(), Some("not_found"));
+        assert!(get(&db, &roots(), id, false).await.is_ok());
+    }
+
+    fn seen(number: f64, completed: bool, at: i64) -> Unit {
+        Unit {
+            id: number as i64,
+            kind: "episode".into(),
+            number,
+            volume: None,
+            title: Some(format!("T{number}")),
+            aired_at: None,
+            duration_s: None,
+            state: if completed {
+                UnitState::Watched
+            } else {
+                UnitState::InProgress
+            },
+            progress: Some(Progress {
+                unit_id: number as i64,
+                position_s: None,
+                page: None,
+                pages: None,
+                fraction: if completed { 1.0 } else { 0.5 },
+                completed,
+                completed_at: completed.then_some(at),
+                updated_at: at,
+            }),
+            file: None,
+            download: None,
+        }
+    }
+
+    #[test]
+    fn previously_comes_after_two_weeks_with_something_left() {
+        let mut units: Vec<Unit> = (1..=4)
+            .map(|number| seen(f64::from(number), true, 100))
+            .collect();
+        units.push(seen(5.0, false, 200));
+        assert!(previously(&units, 200 + AWAY_MS - 1).is_none());
+        let found = previously(&units, 200 + AWAY_MS).unwrap();
+        assert_eq!((found.unit.number, found.at), (5.0, 200));
+        let recent: Vec<f64> = found.recent.iter().map(|one| one.number).collect();
+        assert_eq!(recent, [2.0, 3.0, 4.0]);
+        units.pop();
+        assert!(
+            previously(&units, 100 + AWAY_MS).is_none(),
+            "nothing is left"
+        );
+        assert!(previously(&[], AWAY_MS).is_none());
+    }
+}

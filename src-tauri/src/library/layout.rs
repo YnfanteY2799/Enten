@@ -146,6 +146,10 @@ pub fn is_book(path: &str) -> bool {
     BOOK.contains(&ext_of(path).as_str())
 }
 
+pub(super) fn is_subtitle(path: &str) -> bool {
+    SUBTITLE.contains(&ext_of(path).as_str())
+}
+
 /// True for an image: one page of a chapter that is a folder.
 pub fn is_page(path: &str) -> bool {
     IMAGE.contains(&ext_of(path).as_str())

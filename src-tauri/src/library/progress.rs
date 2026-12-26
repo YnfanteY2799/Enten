@@ -1,0 +1,350 @@
+//! How far along an episode, chapter or volume is, and what that means for its series (`docs/reference/library.md` §4).
+
+use serde::Serialize;
+use sqlx::sqlite::SqliteRow;
+use sqlx::{Row, SqliteConnection};
+
+use crate::clock::now_ms;
+use crate::db::{Db, Priority};
+use crate::error::IpcError;
+use crate::settings::Mode;
+
+/// `Progress` in `ipc.md`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Progress {
+    pub unit_id: i64,
+    pub position_s: Option<f64>,
+    pub page: Option<i64>,
+    pub pages: Option<i64>,
+    pub fraction: f64,
+    pub completed: bool,
+    pub completed_at: Option<i64>,
+    pub updated_at: i64,
+}
+
+impl Progress {
+    pub(super) fn of(unit_id: i64, row: &SqliteRow) -> Result<Self, sqlx::Error> {
+        Ok(Self {
+            unit_id,
+            position_s: row.try_get("position_s")?,
+            page: row.try_get("page")?,
+            pages: row.try_get("pages")?,
+            fraction: row.try_get("fraction")?,
+            completed: row.try_get("completed")?,
+            completed_at: row.try_get("completed_at")?,
+            updated_at: row.try_get("updated_at")?,
+        })
+    }
+}
+
+/// `progress_set`.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Step {
+    pub position_s: Option<f64>,
+    pub page: Option<i64>,
+    pub fraction: f64,
+    /// `None` keeps what it was. `Some(false)` with a fraction of 0 marks it unwatched.
+    pub completed: Option<bool>,
+}
+
+/// The series of a unit and its mode, or `not_found`.
+pub(super) async fn series_of(db: &Db, unit_id: i64) -> Result<(i64, Mode), IpcError> {
+    let row: Option<(i64, String)> = sqlx::query_as(
+        "SELECT s.id, s.mode FROM units u JOIN series s ON s.id = u.series_id WHERE u.id = ?1",
+    )
+    .bind(unit_id)
+    .fetch_optional(&db.reader)
+    .await?;
+    row.map(|(id, mode)| (id, Mode::from_label(&mode)))
+        .ok_or_else(|| IpcError::new("not_found", "that episode or chapter is not known"))
+}
+
+pub(super) async fn set(
+    db: &Db,
+    series_id: i64,
+    unit_id: i64,
+    step: Step,
+) -> Result<Progress, IpcError> {
+    let whole =
+        |number: Option<f64>| number.is_none_or(|number| number.is_finite() && number >= 0.0);
+    if !(0.0..=1.0).contains(&step.fraction)
+        || !whole(step.position_s)
+        || step.page.is_some_and(|page| page < 0)
+    {
+        return Err(IpcError::new(
+            "invalid_args",
+            "a fraction goes from 0 to 1, and a position is not negative",
+        ));
+    }
+    let progress = db
+        .write(Priority::User, move |conn| {
+            Box::pin(async move { write(conn, series_id, unit_id, step, now_ms()).await })
+        })
+        .await?;
+    Ok(progress)
+}
+
+async fn write(
+    conn: &mut SqliteConnection,
+    series_id: i64,
+    unit_id: i64,
+    step: Step,
+    now: i64,
+) -> Result<Progress, sqlx::Error> {
+    let before: Option<(f64, bool)> =
+        sqlx::query_as("SELECT fraction, completed FROM progress WHERE unit_id = ?1")
+            .bind(unit_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    let was_done = before.is_some_and(|(_, done)| done);
+    let was_begun = before.is_some_and(|(fraction, done)| done || fraction > 0.0);
+    let done = step.completed.unwrap_or(was_done);
+
+    if !done && step.fraction == 0.0 && step.completed == Some(false) {
+        // Never seen: no row, so it does not count as something you did today either.
+        sqlx::query("DELETE FROM progress WHERE unit_id = ?1")
+            .bind(unit_id)
+            .execute(&mut *conn)
+            .await?;
+        if was_done {
+            sqlx::query(
+                "UPDATE history SET deleted_at = ?2 WHERE unit_id = ?1 AND event = 'completed' AND deleted_at IS NULL",
+            )
+            .bind(unit_id)
+            .bind(now)
+            .execute(&mut *conn)
+            .await?;
+            reopen(conn, series_id, now).await?;
+        }
+        return Ok(Progress {
+            unit_id,
+            position_s: None,
+            page: None,
+            pages: None,
+            fraction: 0.0,
+            completed: false,
+            completed_at: None,
+            updated_at: now,
+        });
+    }
+
+    let row = sqlx::query(
+        "INSERT INTO progress (unit_id, position_s, page, fraction, completed, completed_at, updated_at) \
+         VALUES (?1, ?2, ?3, ?4, ?5, CASE WHEN ?5 THEN ?6 END, ?6) \
+         ON CONFLICT (unit_id) DO UPDATE SET position_s = excluded.position_s, page = excluded.page, fraction = excluded.fraction, \
+           completed = excluded.completed, completed_at = CASE WHEN excluded.completed THEN COALESCE(completed_at, ?6) END, \
+           updated_at = ?6 \
+         RETURNING position_s, page, pages, fraction, completed, completed_at, updated_at",
+    )
+    .bind(unit_id)
+    .bind(step.position_s)
+    .bind(step.page)
+    .bind(step.fraction)
+    .bind(done)
+    .bind(now)
+    .fetch_one(&mut *conn)
+    .await?;
+    let progress = Progress::of(unit_id, &row)?;
+    if done && !was_done {
+        note(conn, series_id, unit_id, "completed", now).await?;
+    } else if !was_begun && step.fraction > 0.0 {
+        note(conn, series_id, unit_id, "started", now).await?;
+    }
+    if done || step.fraction > 0.0 {
+        begin(conn, series_id, now).await?;
+    }
+    if done && !was_done {
+        finish(conn, series_id, now).await?;
+    }
+    Ok(progress)
+}
+
+async fn note(
+    conn: &mut SqliteConnection,
+    series_id: i64,
+    unit_id: i64,
+    event: &str,
+    now: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("INSERT INTO history (unit_id, series_id, event, at) VALUES (?1, ?2, ?3, ?4)")
+        .bind(unit_id)
+        .bind(series_id)
+        .bind(event)
+        .bind(now)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// *Mark watched / read up to here*: this unit and every earlier one of its kind. History hears nothing of it: they were
+/// not watched today. Returns how many changed.
+pub(super) async fn mark_upto(db: &Db, series_id: i64, unit_id: i64) -> Result<u64, IpcError> {
+    let changed = db
+        .write(Priority::User, move |conn| {
+            Box::pin(async move {
+                let now = now_ms();
+                // Earlier ones that have no row yet, a manga whose length nobody knows for example.
+                sqlx::query(
+                    "WITH RECURSIVE last(kind, number) AS (SELECT kind, number FROM units WHERE id = ?1), \
+                       n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i + 1 < (SELECT min(number, 5000) FROM last)) \
+                     INSERT INTO units (series_id, kind, number) SELECT ?2, last.kind, n.i FROM n, last WHERE n.i < last.number \
+                     ON CONFLICT (series_id, kind, number) DO NOTHING",
+                )
+                .bind(unit_id)
+                .bind(series_id)
+                .execute(&mut *conn)
+                .await?;
+                let changed = sqlx::query(
+                    "INSERT INTO progress (unit_id, fraction, completed, completed_at, updated_at) \
+                     SELECT u.id, 1, 1, ?3, ?3 FROM units u JOIN units last ON last.id = ?1 \
+                     WHERE u.series_id = ?2 AND u.kind = last.kind AND u.number <= last.number \
+                     ON CONFLICT (unit_id) DO UPDATE SET fraction = 1, completed = 1, completed_at = excluded.completed_at, \
+                       position_s = NULL, page = NULL, updated_at = excluded.updated_at WHERE completed = 0",
+                )
+                .bind(unit_id)
+                .bind(series_id)
+                .bind(now)
+                .execute(&mut *conn)
+                .await?
+                .rows_affected();
+                begin(conn, series_id, now).await?;
+                finish(conn, series_id, now).await?;
+                Ok(changed)
+            })
+        })
+        .await?;
+    Ok(changed)
+}
+
+/// A series someone started is being watched: it joins the library, and leaves the plan.
+async fn begin(conn: &mut SqliteConnection, series_id: i64, now: i64) -> Result<(), sqlx::Error> {
+    super::filing::join_library(conn, series_id).await?;
+    sqlx::query(
+        "UPDATE library_items SET list_status = CASE list_status WHEN 'planning' THEN 'current' ELSE list_status END, \
+           started_at = COALESCE(started_at, ?2) WHERE series_id = ?1",
+    )
+    .bind(series_id)
+    .bind(now)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// The last one of a series that has ended: the series is finished.
+async fn finish(conn: &mut SqliteConnection, series_id: i64, now: i64) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE library_items SET list_status = 'completed', completed_at = COALESCE(completed_at, ?2) \
+         WHERE series_id = ?1 AND list_status = 'current' AND EXISTS ( \
+           SELECT 1 FROM series s WHERE s.id = ?1 AND s.status = 'FINISHED' AND ( \
+             (s.total_units > 0 AND s.total_units <= (SELECT COUNT(*) FROM units u JOIN progress p ON p.unit_id = u.id \
+                WHERE u.series_id = ?1 AND p.completed = 1 AND u.number = CAST(u.number AS INTEGER) AND u.kind IN ('episode', 'chapter'))) \
+             OR (s.total_volumes > 0 AND s.total_volumes <= (SELECT COUNT(*) FROM units u JOIN progress p ON p.unit_id = u.id \
+                WHERE u.series_id = ?1 AND p.completed = 1 AND u.kind = 'volume'))))",
+    )
+    .bind(series_id)
+    .bind(now)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// One was marked unwatched: a finished series is not any more.
+async fn reopen(conn: &mut SqliteConnection, series_id: i64, now: i64) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE library_items SET list_status = 'current', completed_at = NULL, updated_at = ?2 \
+         WHERE series_id = ?1 AND list_status = 'completed' AND deleted_at IS NULL",
+    )
+    .bind(series_id)
+    .bind(now)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::items::one;
+    use super::*;
+    use crate::db;
+
+    async fn rig() -> (tempfile::TempDir, Db) {
+        let dir = tempfile::tempdir().unwrap();
+        let db = db::open(&dir.path().join("enten.db")).await.unwrap();
+        for sql in [
+            "INSERT INTO series (id, mode, title_romaji, total_units, status, created_at, updated_at) VALUES \
+             (1, 'anime', 'Ended', 3, 'FINISHED', 0, 0), (2, 'manga', 'Unknown length', NULL, 'RELEASING', 0, 0)",
+            "INSERT INTO units (id, series_id, kind, number) VALUES (1, 1, 'episode', 1), (2, 1, 'episode', 2), (3, 1, 'episode', 3), \
+             (4, 2, 'chapter', 4.5), (5, 2, 'volume', 1)",
+            "INSERT INTO library_items (series_id, list_status, added_at, updated_at) VALUES (1, 'planning', 0, 0)",
+        ] {
+            db.execute(Priority::User, sqlx::query(sql)).await.unwrap();
+        }
+        (dir, db)
+    }
+
+    async fn events(db: &Db) -> Vec<(i64, String)> {
+        sqlx::query_as("SELECT unit_id, event FROM history WHERE deleted_at IS NULL ORDER BY id")
+            .fetch_all(&db.reader)
+            .await
+            .unwrap()
+    }
+
+    fn step(fraction: f64, completed: Option<bool>) -> Step {
+        Step {
+            fraction,
+            completed,
+            ..Step::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn starting_leaves_the_plan_and_finishing_the_last_one_finishes_the_series() {
+        let (_dir, db) = rig().await;
+        set(&db, 1, 1, step(0.2, None)).await.unwrap();
+        set(&db, 1, 1, step(0.6, None)).await.unwrap();
+        assert_eq!(one(&db, 1).await.unwrap().unwrap().status, "current");
+        let done = set(&db, 1, 1, step(1.0, Some(true))).await.unwrap();
+        assert!(done.completed && done.completed_at.is_some());
+        // Watching it again does not take the mark away, nor write another event.
+        assert!(set(&db, 1, 1, step(0.1, None)).await.unwrap().completed);
+        let wrote = [(1, "started".to_string()), (1, "completed".to_string())];
+        assert_eq!(events(&db).await, wrote);
+
+        assert_eq!(mark_upto(&db, 1, 3).await.unwrap(), 2);
+        assert_eq!(events(&db).await, wrote, "a bulk mark is not history");
+        assert_eq!(one(&db, 1).await.unwrap().unwrap().status, "completed");
+
+        let undone = set(&db, 1, 1, step(0.0, Some(false))).await.unwrap();
+        assert!(!undone.completed);
+        let item = one(&db, 1).await.unwrap().unwrap();
+        assert_eq!((item.status.as_str(), item.done), ("current", 2));
+        assert_eq!(events(&db).await, wrote[..1]);
+    }
+
+    #[tokio::test]
+    async fn marking_up_to_a_chapter_makes_the_ones_before_it() {
+        let (_dir, db) = rig().await;
+        assert_eq!(mark_upto(&db, 2, 4).await.unwrap(), 5);
+        let numbers: Vec<f64> = sqlx::query_scalar(
+            "SELECT u.number FROM units u JOIN progress p ON p.unit_id = u.id WHERE u.series_id = 2 ORDER BY u.number",
+        )
+        .fetch_all(&db.reader)
+        .await
+        .unwrap();
+        assert_eq!(numbers, [1.0, 2.0, 3.0, 4.0, 4.5]);
+        let item = one(&db, 2).await.unwrap().unwrap();
+        assert_eq!((item.status.as_str(), item.done), ("current", 5));
+        assert_eq!(mark_upto(&db, 2, 4).await.unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn wrong_numbers_are_refused() {
+        let (_dir, db) = rig().await;
+        for bad in [step(1.5, None), step(f64::NAN, None)] {
+            let error = set(&db, 1, 1, bad).await.unwrap_err();
+            assert_eq!(error.code, "invalid_args");
+        }
+        assert_eq!(series_of(&db, 99).await.unwrap_err().code, "not_found");
+    }
+}

@@ -5,13 +5,18 @@
 //! rows the user chose.
 
 pub mod anilist;
+pub mod detail;
 pub mod matching;
+mod units;
+
+pub use self::units::complete_all as complete_units;
 
 use std::sync::LazyLock;
 
 use regex::Regex;
 use serde::Serialize;
 use serde_json::json;
+use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqliteConnection};
 
 pub use self::anilist::AniSeason;
@@ -114,7 +119,7 @@ pub struct SeriesMatch {
 }
 
 impl SeriesCard {
-    fn from_media(media: &AniMedia, series_id: Option<i64>) -> Self {
+    pub(crate) fn from_media(media: &AniMedia, series_id: Option<i64>) -> Self {
         let romaji = media.title.romaji.clone();
         Self {
             anilist_id: media.id,
@@ -169,9 +174,15 @@ fn season_of(title: &str) -> Option<u32> {
         .or_else(|| parse::parse(title, Mode::Anime).season)
 }
 
+/// What makes a release and a series the same: the words of the title, and the season it names.
+pub(crate) fn title_key(title: &str, mode: Mode) -> Option<(String, u32)> {
+    Some((title_of(title, mode)?.1, season_of(title).unwrap_or(1)))
+}
+
 #[derive(Default)]
 pub struct SeriesMatcher {
     anilist: AniList,
+    asked: detail::Asked,
 }
 
 impl SeriesMatcher {
@@ -521,46 +532,49 @@ fn candidates(key: &str, found: &[AniMedia]) -> Vec<SeriesCandidate> {
         .collect()
 }
 
-async fn picked_series(db: &Db, mode: Mode, key: &str) -> Result<Option<SeriesCard>, IpcError> {
-    let mut conn = db.reader.acquire().await?;
-    let row = sqlx::query(
-        "SELECT s.id, s.anilist_id, s.format, s.title_romaji, s.title_english, s.title_native, s.status, s.season, s.season_year, \
-                s.total_units, s.total_volumes, s.cover_url, s.cover_color, s.banner_url, s.next_airing_at, s.next_airing_unit, s.metadata_json \
-         FROM series_aliases a JOIN series s ON s.id = a.series_id \
-         WHERE a.normalized = ? AND a.source = 'user' AND s.mode = ? AND s.anilist_id IS NOT NULL \
-         LIMIT 1",
-    )
-    .bind(key)
-    .bind(mode.as_str())
-    .fetch_optional(&mut *conn)
-    .await?;
-    let Some(row) = row else {
-        return Ok(None);
+/// The columns `card_of` reads, of `series` as `s`.
+macro_rules! series_columns {
+    () => {
+        "s.id, s.mode, s.anilist_id, s.format, s.title_user, s.title_romaji, s.title_english, s.title_native, s.status, s.season, \
+         s.season_year, s.total_units, s.total_volumes, s.cover_url, s.cover_color, s.banner_url, s.next_airing_at, s.next_airing_unit, \
+         s.metadata_json"
     };
+}
+pub(crate) use series_columns;
+
+/// The card of a stored series, from a row with [`series_columns`].
+pub(crate) fn card_of(row: &SqliteRow) -> Result<SeriesCard, sqlx::Error> {
+    let mode = Mode::from_label(&row.try_get::<String, _>("mode")?);
     let meta: serde_json::Value = row
         .try_get::<Option<String>, _>("metadata_json")?
         .and_then(|raw| serde_json::from_str(&raw).ok())
         .unwrap_or_default();
     let romaji: Option<String> = row.try_get("title_romaji")?;
-    let english: Option<String> = row.try_get("title_english")?;
+    let title = [
+        row.try_get("title_user")?,
+        row.try_get("title_english")?,
+        romaji.clone(),
+    ]
+    .into_iter()
+    .flatten()
+    .find(|title: &String| !title.is_empty());
     let units: Option<i64> = row.try_get("total_units")?;
     let next_at: Option<i64> = row.try_get("next_airing_at")?;
     let next_unit: Option<f64> = row.try_get("next_airing_unit")?;
-    Ok(Some(SeriesCard {
-        anilist_id: row.try_get("anilist_id")?,
-        series_id: Some(row.try_get("id")?),
-        title: english
-            .clone()
-            .or_else(|| romaji.clone())
+    Ok(SeriesCard {
+        anilist_id: row
+            .try_get::<Option<i64>, _>("anilist_id")?
             .unwrap_or_default(),
+        series_id: Some(row.try_get("id")?),
+        title: title.unwrap_or_default(),
         title_romaji: romaji,
         title_native: row.try_get("title_native")?,
         format: row.try_get("format")?,
         status: row.try_get("status")?,
         season: row.try_get("season")?,
         year: row.try_get("season_year")?,
-        episodes: if mode == Mode::Anime { units } else { None },
-        chapters: if mode == Mode::Manga { units } else { None },
+        episodes: units.filter(|_| mode == Mode::Anime),
+        chapters: units.filter(|_| mode == Mode::Manga),
         volumes: row.try_get("total_volumes")?,
         cover: row.try_get("cover_url")?,
         cover_color: row.try_get("cover_color")?,
@@ -582,7 +596,22 @@ async fn picked_series(db: &Db, mode: Mode, key: &str) -> Result<Option<SeriesCa
             at,
             unit: unit as i64,
         }),
-    }))
+    })
+}
+
+async fn picked_series(db: &Db, mode: Mode, key: &str) -> Result<Option<SeriesCard>, IpcError> {
+    let row = sqlx::query(concat!(
+        "SELECT ",
+        series_columns!(),
+        " FROM series_aliases a JOIN series s ON s.id = a.series_id \
+         WHERE a.normalized = ? AND a.source = 'user' AND s.mode = ? AND s.anilist_id IS NOT NULL \
+         LIMIT 1",
+    ))
+    .bind(key)
+    .bind(mode.as_str())
+    .fetch_optional(&db.reader)
+    .await?;
+    Ok(row.as_ref().map(card_of).transpose()?)
 }
 
 async fn forget_pick(
@@ -645,8 +674,9 @@ async fn upsert_series(
     } else {
         media.chapters
     };
+    // Merged with what is there: a search must not take away what the Series page asked for (`detail`).
     let meta = json!({ "studio": card.studio, "genres": card.genres, "adult": media.is_adult });
-    sqlx::query_scalar(
+    let id = sqlx::query_scalar(
                 "INSERT INTO series (mode, anilist_id, mal_id, format, title_romaji, title_english, title_native, synonyms, status, season, \
                    season_year, total_units, total_volumes, cover_url, banner_url, cover_color, country, next_airing_at, next_airing_unit, \
                    metadata_json, metadata_at, created_at, updated_at) \
@@ -656,7 +686,7 @@ async fn upsert_series(
                    status = excluded.status, season = excluded.season, season_year = excluded.season_year, total_units = excluded.total_units, \
                    total_volumes = excluded.total_volumes, cover_url = excluded.cover_url, banner_url = excluded.banner_url, \
                    cover_color = excluded.cover_color, country = excluded.country, next_airing_at = excluded.next_airing_at, \
-                   next_airing_unit = excluded.next_airing_unit, metadata_json = excluded.metadata_json, metadata_at = excluded.metadata_at, \
+                   next_airing_unit = excluded.next_airing_unit, metadata_json = json_patch(COALESCE(series.metadata_json, '{}'), excluded.metadata_json), metadata_at = excluded.metadata_at, \
                    updated_at = excluded.updated_at \
                  RETURNING id",
             )
@@ -684,7 +714,9 @@ async fn upsert_series(
             .bind(now)
             .bind(now)
             .fetch_one(&mut *conn)
-            .await
+            .await?;
+    units::complete(conn, id).await?;
+    Ok(id)
 }
 
 #[cfg(test)]

@@ -15,7 +15,10 @@ use crate::engine::{
 };
 use crate::error::IpcError;
 use crate::home::{self, HomeBlock, HomeBlockPayload, HomeBuilder, HomeSources};
-use crate::library::{self, Library, LibraryItem, ListStatus, Matched, ScanSummary, UnsortedFile};
+use crate::library::{
+    self, Library, LibraryItem, ListStatus, Matched, Progress, ScanSummary, SeriesDetail, Step,
+    UnsortedFile,
+};
 use crate::lock::LockService;
 use crate::parse::{self, ParsedRelease};
 use crate::platform::{self, PlatformInfo};
@@ -1621,6 +1624,86 @@ pub async fn library_list(
     lock.require_unlocked()?;
     let hide18 = store.get().await?.hide18();
     library::list(&db, mode, hide18).await
+}
+
+/// What `series_open` answers.
+#[derive(serde::Serialize)]
+pub struct Opened {
+    id: i64,
+}
+
+/// The local series of an AniList entry, for the Series page. It does not join the library.
+#[tauri::command]
+pub async fn series_open(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    anilist_id: i64,
+) -> Result<Opened, IpcError> {
+    lock.require_unlocked()?;
+    let id = library.open(&app, &db, mode, anilist_id).await?;
+    Ok(Opened { id })
+}
+
+/// Everything the Series page shows. Adult series are `not_found` while `security.hide18` is on.
+#[tauri::command]
+pub async fn series_get(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    store: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    id: i64,
+) -> Result<SeriesDetail, IpcError> {
+    lock.require_unlocked()?;
+    let hide18 = store.get().await?.hide18();
+    library.detail(&app, &db, id, hide18).await
+}
+
+/// How far along an episode, chapter or volume is.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn progress_set(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    unit_id: i64,
+    position_s: Option<f64>,
+    page: Option<i64>,
+    fraction: f64,
+    completed: Option<bool>,
+) -> Result<Progress, IpcError> {
+    lock.require_unlocked()?;
+    let step = Step {
+        position_s,
+        page,
+        fraction,
+        completed,
+    };
+    library.set_progress(&app, &db, unit_id, step).await
+}
+
+/// What `units_mark_upto` answers.
+#[derive(serde::Serialize)]
+pub struct MarkedUpto {
+    changed: u64,
+}
+
+/// F163: this one and every earlier one of its kind are watched or read.
+#[tauri::command]
+pub async fn units_mark_upto(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    unit_id: i64,
+) -> Result<MarkedUpto, IpcError> {
+    lock.require_unlocked()?;
+    let changed = library.mark_upto(&app, &db, unit_id).await?;
+    Ok(MarkedUpto { changed })
 }
 
 /// F167: the status, the score, or both. Adds the series when it is not in the library.

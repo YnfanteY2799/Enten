@@ -51,6 +51,12 @@ const MEDIA_FIELDS: &str =
       nextAiringEpisode { airingAt episode }
       genres isAdult";
 
+/// What only the Series page needs, on top of [`MEDIA_FIELDS`]. Related series come with their own card.
+const DETAIL_FIELDS: &str = "description(asHtml: false) averageScore duration
+      streamingEpisodes { title }
+      airingSchedule(perPage: 50) { nodes { airingAt episode } }
+      staff(sort: RELEVANCE, perPage: 6) { edges { role node { name { full } } } }";
+
 /// One request for every genre: one aliased `Page` per genre (`g0`, `g1`…), each its most popular non-adult series.
 fn genre_query(genres: &[&str]) -> String {
     let pages: Vec<String> = genres
@@ -73,12 +79,7 @@ struct GenreEnvelope {
 
 /// Each genre with its series, in the order asked, from a `genre_query` answer. A missing page is an empty shelf.
 fn parse_genres(body: &str, genres: &[&str]) -> Result<Vec<(String, Vec<AniMedia>)>, IpcError> {
-    let envelope: GenreEnvelope = serde_json::from_str(body).map_err(|e| {
-        IpcError::new(
-            "anilist_error",
-            format!("AniList sent something unexpected: {e}"),
-        )
-    })?;
+    let envelope: GenreEnvelope = serde_json::from_str(body).map_err(unexpected)?;
     let mut pages = envelope.data.unwrap_or_default();
     Ok(genres
         .iter()
@@ -236,6 +237,102 @@ impl AniMedia {
     }
 }
 
+/// What the Series page asks for: the entry, and what [`DETAIL_FIELDS`] adds to it.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AniDetail {
+    #[serde(flatten)]
+    pub media: AniMedia,
+    pub description: Option<String>,
+    pub average_score: Option<i64>,
+    /// Minutes of one episode.
+    pub duration: Option<i64>,
+    pub streaming_episodes: Option<Vec<AniStreaming>>,
+    pub airing_schedule: Option<AniNodes<AniAiring>>,
+    pub staff: Option<AniEdges<AniStaff>>,
+    pub relations: Option<AniEdges<AniRelation>>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct AniStreaming {
+    /// "Episode 12 - A Real Hero".
+    pub title: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct AniNodes<T> {
+    pub nodes: Option<Vec<Option<T>>>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct AniEdges<T> {
+    pub edges: Option<Vec<Option<T>>>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct AniStaff {
+    pub role: Option<String>,
+    pub node: Option<AniPerson>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct AniPerson {
+    pub name: Option<AniPersonName>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct AniPersonName {
+    pub full: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AniRelation {
+    pub relation_type: Option<String>,
+    pub node: Option<AniRelated>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct AniRelated {
+    /// ANIME or MANGA.
+    #[serde(rename = "type")]
+    pub kind: Option<String>,
+    #[serde(flatten)]
+    pub media: AniMedia,
+}
+
+#[derive(Deserialize)]
+struct DetailEnvelope {
+    data: Option<DetailData>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct DetailData {
+    page: Option<DetailPage>,
+}
+
+#[derive(Deserialize)]
+struct DetailPage {
+    #[serde(default)]
+    media: Vec<AniDetail>,
+}
+
+fn detail_of(text: &str) -> Result<Option<AniDetail>, IpcError> {
+    let envelope: DetailEnvelope = serde_json::from_str(text).map_err(unexpected)?;
+    Ok(envelope
+        .data
+        .and_then(|data| data.page)
+        .and_then(|page| page.media.into_iter().next()))
+}
+
+fn unexpected(e: serde_json::Error) -> IpcError {
+    IpcError::new(
+        "anilist_error",
+        format!("AniList sent something unexpected: {e}"),
+    )
+}
+
 #[derive(Deserialize)]
 struct Envelope {
     data: Option<PageData>,
@@ -255,12 +352,7 @@ struct Page {
 
 /// The entries in an answer with one page.
 fn page_of(text: &str) -> Result<Vec<AniMedia>, IpcError> {
-    let envelope: Envelope = serde_json::from_str(text).map_err(|e| {
-        IpcError::new(
-            "anilist_error",
-            format!("AniList sent something unexpected: {e}"),
-        )
-    })?;
+    let envelope: Envelope = serde_json::from_str(text).map_err(unexpected)?;
     Ok(envelope
         .data
         .and_then(|data| data.page)
@@ -406,6 +498,21 @@ impl AniList {
         Ok(found.into_iter().next())
     }
 
+    /// Everything the Series page shows of one entry. `None` when AniList has none with that id.
+    pub async fn detail(
+        &self,
+        client: &reqwest::Client,
+        mode: Mode,
+        id: i64,
+    ) -> Result<Option<AniDetail>, IpcError> {
+        let query = format!(
+            "query ($id: Int, $type: MediaType) {{ Page(perPage: 1) {{ media(id: $id, type: $type) {{ {MEDIA_FIELDS} {DETAIL_FIELDS} \
+             relations {{ edges {{ relationType(version: 2) node {{ type {MEDIA_FIELDS} }} }} }} }} }} }}"
+        );
+        let body = json!({ "query": query, "variables": { "id": id, "type": media_type(mode) } });
+        detail_of(&self.post(client, body).await?)
+    }
+
     /// The most popular series of each genre in `mode`, in the order given. Asked in one request when any genre is not cached; each
     /// genre is then cached on its own, like a title.
     pub async fn by_genre(
@@ -548,6 +655,25 @@ mod tests {
         assert_eq!(media[0].id, 154587);
         assert_eq!(media[0].studios.as_ref().unwrap().nodes[0].name, "MADHOUSE");
         assert_eq!(media[0].titles().count(), 4);
+    }
+
+    #[test]
+    fn reads_the_details_of_a_series() {
+        let raw = r##"{"data":{"Page":{"media":[{"id":7,"title":{"romaji":"A"},"genres":[],"isAdult":false,"duration":24,
+            "description":"Hello","averageScore":90,"streamingEpisodes":[{"title":"Episode 1 - Start"}],
+            "airingSchedule":{"nodes":[{"airingAt":5,"episode":1}]},
+            "staff":{"edges":[{"role":"Story & Art","node":{"name":{"full":"Someone"}}}]},
+            "relations":{"edges":[{"relationType":"SOURCE","node":{"type":"MANGA","id":8,"title":{"romaji":"B"},"genres":[]}}]}}]}}}"##;
+        let found = detail_of(raw).unwrap().unwrap();
+        assert_eq!((found.media.id, found.average_score), (7, Some(90)));
+        let related = found.relations.unwrap().edges.unwrap().remove(0).unwrap();
+        let node = related.node.unwrap();
+        assert_eq!((node.media.id, node.kind.as_deref()), (8, Some("MANGA")));
+        assert!(
+            detail_of(r#"{"data":{"Page":{"media":[]}}}"#)
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[test]

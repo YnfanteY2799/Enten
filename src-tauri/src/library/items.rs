@@ -99,6 +99,75 @@ pub struct NextUnit {
     pub duration_s: Option<i64>,
 }
 
+/// What has come out of a series, from what AniList says about it.
+pub(super) struct Released {
+    now: i64,
+    ended: bool,
+    announced: bool,
+    next: Option<(i64, f64)>,
+    /// The last one whose date has passed.
+    dated: Option<f64>,
+}
+
+impl Released {
+    /// `dates` are the numbers and dates of the episodes or chapters.
+    pub fn new(
+        status: Option<&str>,
+        next: Option<(i64, f64)>,
+        dates: impl Iterator<Item = (f64, i64)>,
+        now: i64,
+    ) -> Self {
+        Self {
+            now,
+            ended: matches!(status, Some("FINISHED" | "CANCELLED")),
+            announced: status == Some("NOT_YET_RELEASED"),
+            next,
+            dated: dates
+                .filter(|(_, at)| *at <= now)
+                .map(|(number, _)| number)
+                .reduce(f64::max),
+        }
+    }
+
+    /// Whether a unit is out. One that nothing is known about counts as out: better to offer a search that finds
+    /// nothing than to hide it.
+    pub fn has(&self, kind: &str, number: f64, aired_at: Option<i64>) -> bool {
+        if let Some(at) = aired_at {
+            return at <= self.now;
+        }
+        if self.ended {
+            return true;
+        }
+        if kind == "volume" || kind == "special" {
+            return !self.announced;
+        }
+        match (self.next, self.dated) {
+            (Some((at, next)), _) => number < next || (number == next && at <= self.now),
+            (None, Some(dated)) => number <= dated,
+            (None, None) => !self.announced,
+        }
+    }
+}
+
+/// The kind a series is counted in. A manga is counted in volumes when it only has those, or when the user keeps
+/// volumes and no chapters. Specials are never part of the count.
+pub(super) fn counted_kind<'a>(
+    mode: Mode,
+    units: impl Iterator<Item = (&'a str, bool)> + Clone,
+) -> &'static str {
+    if mode == Mode::Anime {
+        return "episode";
+    }
+    let any = |kind: &str, used: bool| {
+        units
+            .clone()
+            .any(|(one, uses)| one == kind && (uses || !used))
+    };
+    let volumes = any("volume", false) && !any("chapter", false)
+        || any("volume", true) && !any("chapter", true);
+    if volumes { "volume" } else { "chapter" }
+}
+
 /// One episode, chapter or volume with what was seen of it.
 struct Unit {
     id: i64,
@@ -216,14 +285,14 @@ fn item(row: &SqliteRow, mut units: Vec<Unit>, now: i64) -> Result<LibraryItem, 
         .filter(|&at| at <= now)
         .max();
 
-    // Manga that only comes in volumes is counted in volumes. Specials are never part of the count.
-    let main = match mode {
-        Mode::Anime => "episode",
-        Mode::Manga => "chapter",
-    };
-    let volumes = mode == Mode::Manga && !units.iter().any(|unit| unit.kind == main);
-    let counted = if volumes { "volume" } else { main };
-    let total: Option<i64> = row.try_get(if volumes && !units.is_empty() {
+    let counted = counted_kind(
+        mode,
+        units.iter().map(|unit| {
+            let used = unit.file.is_some() || unit.completed || unit.fraction > 0.0;
+            (unit.kind.as_str(), used)
+        }),
+    );
+    let total: Option<i64> = row.try_get(if counted == "volume" {
         "total_volumes"
     } else {
         "total_units"
@@ -239,6 +308,16 @@ fn item(row: &SqliteRow, mut units: Vec<Unit>, now: i64) -> Result<LibraryItem, 
     let next_at: Option<i64> = row.try_get("next_airing_at")?;
     let next_unit: Option<f64> = row.try_get("next_airing_unit")?;
     let status: String = row.try_get("list_status")?;
+    let airing: Option<String> = row.try_get("status")?;
+    let released = Released::new(
+        airing.as_deref(),
+        next_at.zip(next_unit),
+        units
+            .iter()
+            .filter(|unit| unit.kind == counted)
+            .filter_map(|unit| Some((unit.number, unit.aired_at?))),
+        now,
+    );
     let plan: Option<i64> = row.try_get("plan_position")?;
     let seen: Option<i64> = row.try_get("seen_at")?;
     Ok(LibraryItem {
@@ -255,7 +334,7 @@ fn item(row: &SqliteRow, mut units: Vec<Unit>, now: i64) -> Result<LibraryItem, 
         year: row.try_get("season_year")?,
         genres: words(row.try_get("genres")?),
         tags: words(row.try_get("tags")?),
-        airing: row.try_get("status")?,
+        airing,
         score: row.try_get("score")?,
         favorite: row.try_get("favorite")?,
         plan: plan
@@ -280,7 +359,7 @@ fn item(row: &SqliteRow, mut units: Vec<Unit>, now: i64) -> Result<LibraryItem, 
         last_aired_at: aired.or_else(|| before(next_at?, next_unit, now)),
         last_activity_at: touched.max(seen),
         added_at: row.try_get("added_at")?,
-        next: next(units, counted),
+        next: next(units, counted, &released),
     })
 }
 
@@ -309,8 +388,8 @@ fn spread_files(units: &mut [Unit]) {
     }
 }
 
-/// What *Play* opens: the unit in progress, the last touched one first, else the first that is not done.
-fn next(units: Vec<Unit>, counted: &str) -> Option<NextUnit> {
+/// What *Play* opens: the unit in progress, the last touched one first, else the first that is out and not done.
+fn next(units: Vec<Unit>, counted: &str, released: &Released) -> Option<NextUnit> {
     let begun = |unit: &Unit| !unit.completed && unit.fraction > 0.0;
     let at = units
         .iter()
@@ -318,10 +397,11 @@ fn next(units: Vec<Unit>, counted: &str) -> Option<NextUnit> {
         .filter(|(_, unit)| begun(unit))
         .max_by_key(|(_, unit)| unit.touched_at)
         .or_else(|| {
-            units
-                .iter()
-                .enumerate()
-                .find(|(_, unit)| unit.kind == counted && !unit.completed)
+            units.iter().enumerate().find(|(_, unit)| {
+                unit.kind == counted
+                    && !unit.completed
+                    && (unit.file.is_some() || released.has(&unit.kind, unit.number, unit.aired_at))
+            })
         })?
         .0;
     units.into_iter().nth(at).map(|unit| NextUnit {
@@ -412,6 +492,51 @@ mod tests {
         assert_eq!(next, [3.0, 2.0]);
         assert_eq!((all[0].total_units, all[0].done), (Some(100), 0));
         assert_eq!((all[1].total_units, all[1].done), (Some(10), 1));
+    }
+
+    #[tokio::test]
+    async fn volumes_count_when_only_they_are_kept_and_what_is_not_out_is_not_next() {
+        let (_dir, db) = library(&[
+            "INSERT INTO series (id, mode, title_romaji, total_units, total_volumes, status, next_airing_at, next_airing_unit, created_at, updated_at) VALUES \
+             (1, 'manga', 'Kept in volumes', 100, 10, 'FINISHED', NULL, NULL, 0, 0), (2, 'manga', 'Nothing yet', 100, 10, 'FINISHED', NULL, NULL, 0, 0), \
+             (3, 'anime', 'Airing', 12, NULL, 'RELEASING', 9000000000000, 2, 0, 0)",
+            "INSERT INTO library_items (series_id, added_at, updated_at) VALUES (1, 5, 0), (2, 5, 0), (3, 5, 0)",
+            "INSERT INTO units (id, series_id, kind, number) VALUES (1, 1, 'chapter', 1), (2, 1, 'volume', 1), (3, 1, 'volume', 2), \
+             (4, 2, 'chapter', 1), (5, 2, 'volume', 1), (6, 3, 'episode', 1), (7, 3, 'episode', 2)",
+            "INSERT INTO progress (unit_id, fraction, completed, updated_at) VALUES (2, 1, 1, 80), (6, 1, 1, 80)",
+        ])
+        .await;
+        let all = list(&db, Mode::Manga, true).await.unwrap();
+        let next = |item: &LibraryItem| {
+            let next = item.next.as_ref()?;
+            Some((next.kind.clone(), next.number))
+        };
+        assert_eq!((all[0].total_units, all[0].done), (Some(10), 1));
+        assert_eq!(next(&all[0]), Some(("volume".to_string(), 2.0)));
+        assert_eq!(next(&all[1]), Some(("chapter".to_string(), 1.0)));
+        let airing = one(&db, 3).await.unwrap().unwrap();
+        assert_eq!(
+            (airing.done, next(&airing)),
+            (1, None),
+            "episode 2 is not out"
+        );
+    }
+
+    #[test]
+    fn what_is_out_follows_dates_then_the_next_one_then_the_status() {
+        let none = std::iter::empty;
+        let airing = Released::new(Some("RELEASING"), Some((200, 6.0)), none(), 100);
+        assert!(airing.has("episode", 5.0, None) && !airing.has("episode", 6.0, None));
+        assert!(!airing.has("episode", 3.0, Some(150)), "its own date wins");
+        let passed = Released::new(Some("RELEASING"), Some((50, 6.0)), none(), 100);
+        assert!(passed.has("episode", 6.0, None) && !passed.has("episode", 7.0, None));
+        let dated = [(3.0, 90), (4.0, 110)].into_iter();
+        let dated = Released::new(Some("RELEASING"), None, dated, 100);
+        assert!(dated.has("episode", 2.0, None) && !dated.has("episode", 5.0, None));
+        let coming = Released::new(Some("NOT_YET_RELEASED"), None, none(), 100);
+        assert!(!coming.has("episode", 1.0, None) && !coming.has("volume", 1.0, None));
+        let ended = Released::new(Some("FINISHED"), None, none(), 100);
+        assert!(ended.has("chapter", 700.0, None));
     }
 
     #[test]

@@ -12,8 +12,10 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager};
 use tokio::sync::{Mutex, Notify, mpsc};
 
+use super::detail::{self, SeriesDetail};
 use super::edit::{self, Change};
 use super::items::{self, LibraryItem};
+use super::progress::{self, Progress, Step};
 use super::scan::{Report, Root, is_hidden, scan};
 use super::sorting::{Desk, Matched, UnsortedFile, unsorted};
 use super::{emit_changed, places, roots};
@@ -64,7 +66,12 @@ impl Library {
     /// Scans now, and from then on whenever something changes.
     pub fn start(&self, app: AppHandle, db: Db) {
         let library = self.clone();
-        tauri::async_runtime::spawn(async move { library.follow(&app, &db).await });
+        tauri::async_runtime::spawn(async move {
+            if let Err(e) = crate::series::complete_units(&db).await {
+                tracing::warn!(error = %e.message, "listing the episodes of the library failed");
+            }
+            library.follow(&app, &db).await;
+        });
     }
 
     /// The user chose another folder.
@@ -204,6 +211,79 @@ impl Library {
         edit::remove(db, series_id).await?;
         emit_changed(app, mode, &[series_id]);
         Ok(())
+    }
+
+    /// `series_open`: the local id of an AniList entry, stored when it is new. It does not join the library.
+    pub async fn open(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        mode: Mode,
+        anilist_id: i64,
+    ) -> Result<i64, IpcError> {
+        let client = app.state::<SourceEngine>().http().client();
+        app.state::<SeriesMatcher>()
+            .adopt(db, Some(&client), mode, anilist_id)
+            .await
+    }
+
+    /// `series_get`. What AniList says is asked for again when it is a day old, without waiting for it.
+    pub async fn detail(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        id: i64,
+        hide18: bool,
+    ) -> Result<SeriesDetail, IpcError> {
+        let (folders, _) = places(Some(app), Path::new("")).await?;
+        let roots = [PathBuf::from(folders.anime), PathBuf::from(folders.manga)];
+        let found = detail::get(db, &roots, id, hide18).await?;
+        let mut page = found.page;
+        let Some(anilist_id) = found.anilist_id else {
+            return Ok(page);
+        };
+        let mode = found.mode;
+        let ask = || {
+            let (app, db) = (app.clone(), db.clone());
+            tauri::async_runtime::spawn(async move {
+                let client = app.state::<SourceEngine>().http().client();
+                let matcher = app.state::<SeriesMatcher>();
+                if let Err(e) = matcher.refresh(&db, &client, mode, id, anilist_id).await {
+                    tracing::warn!(error = %e.message, "asking AniList about a series failed");
+                }
+                // Also when it did not answer: the page says so.
+                emit_changed(&app, mode, &[id]);
+            });
+        };
+        page.anilist = app.state::<SeriesMatcher>().freshness(
+            id,
+            found.detail.as_ref(),
+            found.next_airing_at,
+            ask,
+        );
+        Ok(page)
+    }
+
+    /// `progress_set`.
+    pub async fn set_progress(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        unit_id: i64,
+        step: Step,
+    ) -> Result<Progress, IpcError> {
+        let (series_id, mode) = progress::series_of(db, unit_id).await?;
+        let progress = progress::set(db, series_id, unit_id, step).await?;
+        emit_changed(app, mode, &[series_id]);
+        Ok(progress)
+    }
+
+    /// `units_mark_upto`.
+    pub async fn mark_upto(&self, app: &AppHandle, db: &Db, unit_id: i64) -> Result<u64, IpcError> {
+        let (series_id, mode) = progress::series_of(db, unit_id).await?;
+        let changed = progress::mark_upto(db, series_id, unit_id).await?;
+        emit_changed(app, mode, &[series_id]);
+        Ok(changed)
     }
 
     /// The first half of a scan: the disk.

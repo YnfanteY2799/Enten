@@ -1,11 +1,13 @@
 //! The library (M08): where finished downloads go, what is in the folders, and which series it belongs to.
 //! Contract: `docs/reference/library.md`.
 
+mod detail;
 mod edit;
 mod filing;
 mod items;
 mod layout;
 mod names;
+mod progress;
 mod scan;
 mod service;
 mod sorting;
@@ -15,10 +17,12 @@ use std::path::{Path, PathBuf};
 use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager};
 
+pub use self::detail::SeriesDetail;
 pub use self::edit::Change;
 pub use self::filing::{Filed, From, Incoming, Release};
 pub use self::items::{LibraryItem, ListStatus};
 use self::layout::SeriesName;
+pub use self::progress::{Progress, Step};
 use self::scan::Root;
 pub use self::service::{Library, ScanSummary};
 pub use self::sorting::{LibraryFile, Matched, UnsortedFile};

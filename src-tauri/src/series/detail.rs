@@ -1,0 +1,478 @@
+//! What the Series page shows that a search does not ask for: the synopsis, the score, the related series, and the title
+//! and date of each episode. Kept in `series.metadata_json` under `detail`, and asked for again after a day.
+
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock};
+use std::time::{Duration, Instant};
+
+use parking_lot::Mutex;
+use regex::Regex;
+use serde::{Deserialize, Serialize};
+use sqlx::SqliteConnection;
+
+use super::anilist::{AniDetail, AniMedia};
+use super::{SeriesMatcher, upsert_series};
+use crate::clock::now_ms;
+use crate::db::{Db, Priority};
+use crate::error::IpcError;
+use crate::settings::Mode;
+
+/// AniList's data is a day old at most.
+const FRESH_MS: i64 = 24 * 60 * 60 * 1000;
+/// After AniList did not answer, it is left alone for this long.
+const RETRY: Duration = Duration::from_secs(60);
+
+/// Whether what the page shows of AniList is new.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Freshness {
+    Fresh,
+    /// It was asked, and `enten:library-changed` follows.
+    Asking,
+    /// It did not answer. What is shown is what it said before.
+    Failed,
+}
+
+/// `$.detail` in `series.metadata_json`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Detail {
+    /// When AniList said this.
+    pub at: i64,
+    pub synopsis: Option<String>,
+    pub score: Option<i64>,
+    pub author: Option<String>,
+    pub related: Vec<Related>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Related {
+    /// AniList's own word: `SEQUEL`, `ADAPTATION` …
+    pub relation: String,
+    pub mode: Mode,
+    pub media: AniMedia,
+}
+
+/// The series AniList is being asked about, and the ones it did not answer for.
+#[derive(Clone, Default)]
+pub struct Asked(Arc<Mutex<HashMap<i64, Option<Instant>>>>);
+
+impl Asked {
+    /// True when the caller is to ask now. `None` in the map is a question on its way.
+    fn begin(&self, series_id: i64) -> Result<(), Freshness> {
+        let mut asked = self.0.lock();
+        match asked.get(&series_id) {
+            Some(None) => Err(Freshness::Asking),
+            Some(Some(failed)) if failed.elapsed() < RETRY => Err(Freshness::Failed),
+            _ => {
+                asked.insert(series_id, None);
+                Ok(())
+            }
+        }
+    }
+
+    fn end(&self, series_id: i64, answered: bool) {
+        let mut asked = self.0.lock();
+        if answered {
+            asked.remove(&series_id);
+        } else {
+            asked.insert(series_id, Some(Instant::now()));
+        }
+    }
+}
+
+/// Ends a question when it is dropped too, so that a panic or a stop never leaves a series *asking* for ever.
+struct Question {
+    asked: Asked,
+    series_id: i64,
+    answered: bool,
+}
+
+impl Drop for Question {
+    fn drop(&mut self) {
+        self.asked.end(self.series_id, self.answered);
+    }
+}
+
+impl Detail {
+    /// Old, or an episode has aired since AniList said this.
+    fn is_stale(&self, next_airing_at: Option<i64>, now: i64) -> bool {
+        now - self.at > FRESH_MS || next_airing_at.is_some_and(|at| self.at < at && at <= now)
+    }
+}
+
+impl SeriesMatcher {
+    /// Says how new `detail` is. When it is old, `ask` is called: it has to run [`Self::refresh`].
+    pub fn freshness(
+        &self,
+        series_id: i64,
+        detail: Option<&Detail>,
+        next_airing_at: Option<i64>,
+        ask: impl FnOnce(),
+    ) -> Freshness {
+        if detail.is_some_and(|detail| !detail.is_stale(next_airing_at, now_ms())) {
+            return Freshness::Fresh;
+        }
+        match self.asked.begin(series_id) {
+            Ok(()) => {
+                ask();
+                Freshness::Asking
+            }
+            Err(state) => state,
+        }
+    }
+
+    /// Asks AniList about a series and keeps the answer. Call it from `freshness` only.
+    pub async fn refresh(
+        &self,
+        db: &Db,
+        client: &reqwest::Client,
+        mode: Mode,
+        series_id: i64,
+        anilist_id: i64,
+    ) -> Result<(), IpcError> {
+        let mut question = Question {
+            asked: self.asked.clone(),
+            series_id,
+            answered: false,
+        };
+        let found = self.anilist.detail(client, mode, anilist_id).await?;
+        let found =
+            found.ok_or_else(|| IpcError::new("not_found", "AniList does not have that series"))?;
+        keep(db, mode, found).await?;
+        question.answered = true;
+        Ok(())
+    }
+}
+
+/// Stores an answer: the series itself, `$.detail`, and what is known of each episode.
+pub(crate) async fn keep(db: &Db, mode: Mode, found: AniDetail) -> Result<i64, IpcError> {
+    let id = db
+        .write(Priority::User, move |conn| {
+            Box::pin(async move { write(conn, mode, &found).await })
+        })
+        .await?;
+    Ok(id)
+}
+
+async fn write(
+    conn: &mut SqliteConnection,
+    mode: Mode,
+    found: &AniDetail,
+) -> Result<i64, sqlx::Error> {
+    let id = upsert_series(conn, mode, &found.media).await?;
+    let detail = serde_json::to_string(&read(found)).unwrap_or_else(|_| "{}".into());
+    // Set and not merged: `json_patch` would keep a synopsis that AniList took away.
+    sqlx::query(
+        "UPDATE series SET metadata_json = json_set(COALESCE(metadata_json, '{}'), '$.detail', json(?2)) WHERE id = ?1",
+    )
+    .bind(id)
+    .bind(detail)
+    .execute(&mut *conn)
+    .await?;
+    if mode == Mode::Manga {
+        return Ok(id);
+    }
+    for airing in found
+        .airing_schedule
+        .iter()
+        .flat_map(|all| all.nodes.iter().flatten().flatten())
+    {
+        sqlx::query("UPDATE units SET aired_at = ?3 WHERE series_id = ?1 AND kind = 'episode' AND number = ?2")
+            .bind(id)
+            .bind(airing.episode as f64)
+            .bind(airing.airing_at * 1000)
+            .execute(&mut *conn)
+            .await?;
+    }
+    if let Some(minutes) = found.duration.filter(|&minutes| minutes > 0) {
+        // A file that was read knows better.
+        sqlx::query(
+            "UPDATE units SET duration_s = ?2 WHERE series_id = ?1 AND kind = 'episode' AND duration_s IS NULL",
+        )
+        .bind(id)
+        .bind(minutes * 60)
+        .execute(&mut *conn)
+        .await?;
+    }
+    let listed = found
+        .streaming_episodes
+        .iter()
+        .flatten()
+        .filter_map(|one| one.title.as_deref());
+    for (number, title) in episode_titles(listed, found.media.episodes) {
+        sqlx::query(
+            "UPDATE units SET title = ?3 WHERE series_id = ?1 AND kind = 'episode' AND number = ?2",
+        )
+        .bind(id)
+        .bind(number)
+        .bind(title)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(id)
+}
+
+fn read(found: &AniDetail) -> Detail {
+    let related = found
+        .relations
+        .iter()
+        .flat_map(|all| all.edges.iter().flatten().flatten())
+        .filter_map(|edge| {
+            let node = edge.node.as_ref()?;
+            Some(Related {
+                relation: edge.relation_type.clone()?,
+                mode: match node.kind.as_deref()? {
+                    "ANIME" => Mode::Anime,
+                    "MANGA" => Mode::Manga,
+                    _ => return None,
+                },
+                media: node.media.clone(),
+            })
+        })
+        .collect();
+    let staff = || {
+        found
+            .staff
+            .iter()
+            .flat_map(|all| all.edges.iter().flatten().flatten())
+            .filter_map(|edge| {
+                Some((
+                    edge.role.as_deref()?.to_lowercase(),
+                    edge.node.as_ref()?.name.as_ref()?.full.clone()?,
+                ))
+            })
+    };
+    Detail {
+        at: now_ms(),
+        synopsis: found
+            .description
+            .as_deref()
+            .map(plain)
+            .filter(|text| !text.is_empty()),
+        score: found.average_score,
+        // "Story & Art", "Story", "Original Creator": whoever the story is by.
+        author: staff()
+            .find(|(role, _)| role.starts_with("story"))
+            .or_else(|| staff().find(|(role, _)| role.starts_with("original")))
+            .map(|(_, name)| name),
+        related,
+    }
+}
+
+/// "Episode 12 - A Real Hero" as (12, "A Real Hero"). A later season that counts on from the first (29 to 38 of a
+/// season with ten) is counted from 1.
+fn episode_titles<'a>(
+    listed: impl Iterator<Item = &'a str>,
+    total: Option<i64>,
+) -> Vec<(f64, String)> {
+    static NAMED: LazyLock<Option<Regex>> = LazyLock::new(|| {
+        Regex::new(r"(?i)^\s*(?:episode|ep\.?)\s*(\d{1,4}(?:\.\d)?)\s*[-–—:]\s*(\S.*)$").ok()
+    });
+    let Some(named) = NAMED.as_ref() else {
+        return Vec::new();
+    };
+    let mut titles: Vec<(f64, String)> = listed
+        .filter_map(|text| {
+            let found = named.captures(text)?;
+            Some((found[1].parse().ok()?, plain(&found[2])))
+        })
+        .collect();
+    let first = titles
+        .iter()
+        .map(|(number, _)| *number)
+        .fold(f64::INFINITY, f64::min);
+    if let Some(total) = total
+        && first.is_finite()
+        && first > total as f64
+    {
+        for (number, _) in &mut titles {
+            *number -= first - 1.0;
+        }
+    }
+    titles
+}
+
+/// AniList's text without its HTML.
+fn plain(text: &str) -> String {
+    static BREAK: LazyLock<Option<Regex>> =
+        LazyLock::new(|| Regex::new(r"(?i)\s*<br\s*/?>\s*").ok());
+    static TAG: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"(?i)</?[a-z][^<>]*>").ok());
+    static LINES: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"\n{3,}").ok());
+    let swap = |rule: &Option<Regex>, text: &str, with: &str| match rule {
+        Some(rule) => rule.replace_all(text, with).into_owned(),
+        None => text.to_string(),
+    };
+    let text = swap(&BREAK, text, "\n");
+    let text = swap(&TAG, &text, "");
+    // `&amp;` last, or "&amp;lt;" would become a tag.
+    let text = [
+        ("&quot;", "\""),
+        ("&#039;", "'"),
+        ("&#39;", "'"),
+        ("&apos;", "'"),
+        ("&nbsp;", " "),
+        ("&mdash;", "—"),
+        ("&ndash;", "–"),
+        ("&hellip;", "…"),
+        ("&rsquo;", "’"),
+        ("&lt;", "<"),
+        ("&gt;", ">"),
+        ("&amp;", "&"),
+    ]
+    .into_iter()
+    .fold(text, |text, (code, sign)| text.replace(code, sign));
+    swap(&LINES, text.trim(), "\n\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::series::anilist::{
+        AniAiring, AniEdges, AniNodes, AniPerson, AniPersonName, AniRelated, AniRelation, AniStaff,
+        AniStreaming, AniTitle,
+    };
+
+    fn frieren() -> AniDetail {
+        let title = |romaji: &str| AniTitle {
+            romaji: Some(romaji.into()),
+            ..AniTitle::default()
+        };
+        let staff = |role: &str, name: &str| {
+            Some(AniStaff {
+                role: Some(role.into()),
+                node: Some(AniPerson {
+                    name: Some(AniPersonName {
+                        full: Some(name.into()),
+                    }),
+                }),
+            })
+        };
+        AniDetail {
+            media: AniMedia {
+                id: 9,
+                title: title("Frieren"),
+                episodes: Some(3),
+                ..AniMedia::default()
+            },
+            description: Some("<i>An elf</i> &amp; time.<br><br>\n(Source)".into()),
+            average_score: Some(90),
+            duration: Some(24),
+            streaming_episodes: Some(vec![AniStreaming {
+                title: Some("Episode 2 - Magic...".into()),
+            }]),
+            airing_schedule: Some(AniNodes {
+                nodes: Some(vec![Some(AniAiring {
+                    airing_at: 5,
+                    episode: 3,
+                })]),
+            }),
+            staff: Some(AniEdges {
+                edges: Some(vec![
+                    staff("Director", "Someone Else"),
+                    staff("Original Story", "The Author"),
+                ]),
+            }),
+            relations: Some(AniEdges {
+                edges: Some(vec![Some(AniRelation {
+                    relation_type: Some("SOURCE".into()),
+                    node: Some(AniRelated {
+                        kind: Some("MANGA".into()),
+                        media: AniMedia {
+                            id: 10,
+                            title: title("The manga"),
+                            ..AniMedia::default()
+                        },
+                    }),
+                })]),
+            }),
+        }
+    }
+
+    #[tokio::test]
+    async fn an_answer_is_kept_and_a_later_search_does_not_erase_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::db::open(&dir.path().join("enten.db")).await.unwrap();
+        let id = keep(&db, Mode::Anime, frieren()).await.unwrap();
+        db.write(Priority::User, move |conn| {
+            Box::pin(async move { upsert_series(conn, Mode::Anime, &frieren().media).await })
+        })
+        .await
+        .unwrap();
+        let raw: String = sqlx::query_scalar(
+            "SELECT json_extract(metadata_json, '$.detail') FROM series WHERE id = ?1",
+        )
+        .bind(id)
+        .fetch_one(&db.reader)
+        .await
+        .unwrap();
+        let detail: Detail = serde_json::from_str(&raw).unwrap();
+        assert_eq!(
+            detail.synopsis.as_deref(),
+            Some("An elf & time.\n\n(Source)")
+        );
+        assert_eq!(
+            (detail.score, detail.author.as_deref()),
+            (Some(90), Some("The Author"))
+        );
+        assert_eq!(
+            (detail.related[0].mode, detail.related[0].media.id),
+            (Mode::Manga, 10)
+        );
+        type Row = (f64, Option<String>, Option<i64>, Option<i64>);
+        let units: Vec<Row> = sqlx::query_as(
+            "SELECT number, title, aired_at, duration_s FROM units WHERE series_id = ?1 ORDER BY number",
+        )
+        .bind(id)
+        .fetch_all(&db.reader)
+        .await
+        .unwrap();
+        assert_eq!(
+            units,
+            [
+                (1.0, None, None, Some(1440)),
+                (2.0, Some("Magic...".into()), None, Some(1440)),
+                (3.0, None, Some(5000), Some(1440)),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_season_that_counts_on_starts_at_one() {
+        let titles = |list: &[&str], total| episode_titles(list.iter().copied(), total);
+        assert_eq!(
+            titles(&["Episode 30 - B", "Episode 29 - A", "Trailer"], Some(10)),
+            [(2.0, "B".to_string()), (1.0, "A".to_string())]
+        );
+        assert_eq!(
+            titles(&["Episode 4 - D"], Some(10)),
+            [(4.0, "D".to_string())]
+        );
+        assert_eq!(titles(&["Episode 4 - D"], None)[0].0, 4.0);
+    }
+
+    #[test]
+    fn a_series_is_asked_about_once_and_rests_after_a_failure() {
+        let matcher = SeriesMatcher::default();
+        let mut times = 0;
+        let mut look = |detail: Option<&Detail>, airs| {
+            let state = matcher.freshness(1, detail, airs, || times += 1);
+            (state, times)
+        };
+        let now = now_ms();
+        let new = Detail {
+            at: now - 1000,
+            ..Detail::default()
+        };
+        assert_eq!(look(Some(&new), Some(now + 5000)), (Freshness::Fresh, 0));
+        assert_eq!(look(None, None), (Freshness::Asking, 1));
+        assert_eq!(look(None, None), (Freshness::Asking, 1));
+        matcher.asked.end(1, false);
+        assert_eq!(look(None, None), (Freshness::Failed, 1));
+        matcher.asked.end(1, true);
+        // An episode aired since AniList was asked.
+        let mut again = 0;
+        let state = matcher.freshness(1, Some(&new), Some(now - 500), || again += 1);
+        assert_eq!((state, again), (Freshness::Asking, 1));
+    }
+}
