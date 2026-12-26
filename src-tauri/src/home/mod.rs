@@ -5,8 +5,10 @@ mod days;
 mod missing;
 mod persist;
 mod shelf;
+mod tonight;
 mod types;
 
+pub use tonight::TonightPick;
 pub use types::{HomeBlock, HomeBlockPayload, HomeBuilder};
 
 use crate::db::Db;
@@ -14,11 +16,13 @@ use crate::error::IpcError;
 use crate::settings::Mode;
 use crate::sources::SourceEngine;
 
-/// What *Latest from a source* needs to ask one.
-pub struct HomeSources<'a> {
-    pub engine: &'a SourceEngine,
-    /// `security.hide18`: an 18+ source shows nothing on Home either.
+/// What Home may show.
+#[derive(Debug, Clone, Copy)]
+pub struct Allowed {
+    /// `security.hide18`: no adult series, and nothing from an 18+ source.
     pub hide18: bool,
+    /// `home.continueFrames`.
+    pub frames: bool,
 }
 
 pub async fn list_blocks(db: &Db, mode: Mode) -> Result<Vec<HomeBlock>, IpcError> {
@@ -42,11 +46,17 @@ pub async fn block_data(
     mode: Mode,
     block_id: String,
     refresh: bool,
-    sources: HomeSources<'_>,
+    sources: &SourceEngine,
+    allowed: Allowed,
 ) -> Result<HomeBlockPayload, IpcError> {
-    data::block_data(db, mode, &block_id, refresh, &sources).await
+    data::block_data(db, mode, &block_id, refresh, sources, allowed).await
 }
 
-pub async fn builder(db: &Db, mode: Mode) -> Result<HomeBuilder, IpcError> {
-    data::builder(db, mode).await
+pub async fn builder(db: &Db, mode: Mode, allowed: Allowed) -> Result<HomeBuilder, IpcError> {
+    data::builder(db, mode, allowed).await
+}
+
+/// F161: what fits half an hour, an evening and a long night.
+pub async fn tonight(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<TonightPick>, IpcError> {
+    tonight::tonight(db, mode, hide18).await
 }

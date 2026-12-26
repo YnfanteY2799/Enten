@@ -89,6 +89,9 @@ pub struct Settings {
     /// The Home page (F160, F161) and its design. Only the UI reads them.
     #[serde(default)]
     pub home: HomeView,
+    /// The Search page (F67, F70, F168). Only the UI reads them.
+    #[serde(default)]
+    pub search: SearchView,
     /// F116 / F159.
     #[serde(default)]
     pub following: Map<String, Value>,
@@ -859,6 +862,29 @@ pub enum GamingAction {
     /// Slow downloads and uploads to `gamingLimitKbps`.
     Limit,
     Pause,
+}
+
+/// The Search page: what stands beside a search, and what it puts first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct SearchView {
+    pub show_plan_list: bool,
+    pub default_filters: Map<String, Value>,
+    pub saved_search_notify: bool,
+    pub recent: bool,
+    pub library_first: bool,
+}
+
+impl Default for SearchView {
+    fn default() -> Self {
+        Self {
+            show_plan_list: true,
+            default_filters: Map::new(),
+            saved_search_notify: true,
+            recent: true,
+            library_first: true,
+        }
+    }
 }
 
 /// How the Home page looks.

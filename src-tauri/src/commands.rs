@@ -14,7 +14,7 @@ use crate::engine::{
     TransferOptions, qb_detect_backup, qb_resolve_backup, qb_scan_backup,
 };
 use crate::error::IpcError;
-use crate::home::{self, HomeBlock, HomeBlockPayload, HomeBuilder, HomeSources};
+use crate::home::{self, Allowed, HomeBlock, HomeBlockPayload, HomeBuilder, TonightPick};
 use crate::library::{
     self, Library, LibraryItem, ListStatus, Matched, Progress, ScanSummary, SeriesDetail, Step,
     UnsortedFile,
@@ -1998,22 +1998,42 @@ pub async fn home_block_data(
     refresh: Option<bool>,
 ) -> Result<HomeBlockPayload, IpcError> {
     lock.require_unlocked()?;
-    let sources = HomeSources {
-        engine: &engine,
-        hide18: store.get().await?.hide18(),
-    };
-    home::block_data(&db, mode, block_id, refresh.unwrap_or(false), sources).await
+    let allowed = allowed(&store).await?;
+    let refresh = refresh.unwrap_or(false);
+    home::block_data(&db, mode, block_id, refresh, &engine, allowed).await
 }
 
 /// The section builder (F68): a preview of every local section, and the genres and series to pick from.
 #[tauri::command]
 pub async fn home_builder(
     db: State<'_, Db>,
+    store: State<'_, SettingsStore>,
     lock: State<'_, LockService>,
     mode: Mode,
 ) -> Result<HomeBuilder, IpcError> {
     lock.require_unlocked()?;
-    home::builder(&db, mode).await
+    home::builder(&db, mode, allowed(&store).await?).await
+}
+
+/// F161: at most one pick for each length.
+#[tauri::command]
+pub async fn home_tonight(
+    db: State<'_, Db>,
+    store: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<Vec<TonightPick>, IpcError> {
+    lock.require_unlocked()?;
+    home::tonight(&db, mode, store.get().await?.hide18()).await
+}
+
+/// What Home may show, by the settings of the moment.
+async fn allowed(store: &SettingsStore) -> Result<Allowed, IpcError> {
+    let settings = store.get().await?;
+    Ok(Allowed {
+        hide18: settings.hide18(),
+        frames: settings.home.continue_frames,
+    })
 }
 
 #[derive(serde::Serialize)]

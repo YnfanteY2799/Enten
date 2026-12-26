@@ -1,3 +1,7 @@
+use std::collections::HashSet;
+
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use sqlx::Row;
 use sqlx::sqlite::SqliteRow;
 
@@ -8,13 +12,13 @@ use super::types::{
     HomeBlockConfig, HomeBlockItem, HomeBlockPayload, HomeBlockType, HomeBuilder, HomeNote,
     HomeNumbers, HomePreview, HomeUnit, HomeVersion, Section,
 };
-use super::{HomeSources, persist};
+use super::{Allowed, persist};
 use crate::clock::now_ms;
 use crate::db::Db;
 use crate::error::IpcError;
 use crate::parse::ParsedRelease;
 use crate::settings::Mode;
-use crate::sources::{SearchFilters, SearchHit};
+use crate::sources::{SearchFilters, SearchHit, SourceEngine};
 
 /// How long a source's answer counts as fresh. Every other section reads this computer's own data, live.
 const SOURCE_TTL_MS: i64 = 15 * 60_000;
@@ -49,46 +53,86 @@ pub(super) fn series_item(row: &SqliteRow) -> Result<HomeBlockItem, sqlx::Error>
     })
 }
 
-async fn continue_items(db: &Db, mode: Mode) -> Result<Vec<HomeBlockItem>, IpcError> {
-    let mut conn = db.reader.acquire().await?;
+/// A larger picture is left out: the page waits for all of them in one answer.
+const FRAME_MOST: u64 = 2 * 1024 * 1024;
+
+/// The picture an episode was left at, for the page to show. The webview may not read files, so it goes along whole.
+async fn frame(path: Option<String>) -> Option<String> {
+    let path = path?;
+    let size = tokio::fs::metadata(&path).await.ok()?.len();
+    if size > FRAME_MOST {
+        return None;
+    }
+    let bytes = tokio::fs::read(&path).await.ok()?;
+    Some(format!("data:image/jpeg;base64,{}", BASE64.encode(bytes)))
+}
+
+/// What you are in the middle of, the last touched first. `frames` reads the pictures of the first that many.
+async fn continue_items(
+    db: &Db,
+    mode: Mode,
+    frames: usize,
+) -> Result<Vec<HomeBlockItem>, IpcError> {
     // One row per series. With a lone MAX, SQLite takes the other columns from the row that has it: the unit touched last.
+    // A file with several units is only linked to the first.
     let rows = sqlx::query(concat!(
-        "SELECT ",
+        "WITH last AS ( \
+           SELECT ",
         card_columns!(),
         ", \
-                p.fraction AS fraction, u.kind AS unit_kind, u.number AS unit_number, u.duration_s, \
+                p.fraction, p.frame_path, u.id AS unit_id, u.kind AS unit_kind, u.number AS unit_number, u.duration_s, \
                 MAX(p.updated_at) AS last_at \
          FROM library_items li \
          JOIN series s ON s.id = li.series_id \
          JOIN units u ON u.series_id = s.id \
          JOIN progress p ON p.unit_id = u.id \
-         WHERE s.mode = ? AND li.deleted_at IS NULL AND li.list_status = 'current' \
+         WHERE s.mode = ? AND li.deleted_at IS NULL AND li.list_status IN ('current', 'repeating') \
            AND p.completed = 0 AND p.fraction > 0 \
-         GROUP BY s.id \
-         ORDER BY last_at DESC",
+         GROUP BY s.id) \
+         SELECT last.*, ( \
+           SELECT MIN(f.id) FROM units h JOIN files f ON f.unit_id = h.id \
+           WHERE h.series_id = last.series_id AND h.kind = last.unit_kind AND h.number <= last.unit_number \
+             AND COALESCE(f.unit_to, h.number) >= last.unit_number AND f.missing_at IS NULL AND f.superseded_by IS NULL) AS file_id \
+         FROM last ORDER BY last_at DESC",
     ))
     .bind(mode.as_str())
-    .fetch_all(&mut *conn)
+    .fetch_all(&db.reader)
     .await?;
 
-    rows.iter()
-        .map(|row| {
-            let fraction: f64 = row.try_get("fraction")?;
-            let seconds: Option<i64> = row.try_get("duration_s")?;
-            let minutes = seconds
-                .filter(|&seconds| seconds > 0)
-                .map(|seconds| ((seconds as f64 * (1.0 - fraction) / 60.0).ceil() as u32).max(1));
-            Ok(HomeBlockItem {
-                progress: Some(fraction),
-                unit: Some(HomeUnit {
-                    kind: row.try_get("unit_kind")?,
-                    number: row.try_get("unit_number")?,
-                }),
-                note: Some(HomeNote::Paused { minutes }),
-                ..series_item(row)?
-            })
-        })
-        .collect()
+    let mut items = Vec::with_capacity(rows.len());
+    for (at, row) in rows.iter().enumerate() {
+        let fraction: f64 = row.try_get("fraction")?;
+        let seconds: Option<i64> = row.try_get("duration_s")?;
+        let minutes = seconds
+            .filter(|&seconds| seconds > 0)
+            .map(|seconds| ((seconds as f64 * (1.0 - fraction) / 60.0).ceil() as u32).max(1));
+        let path = row.try_get::<Option<String>, _>("frame_path")?;
+        items.push(HomeBlockItem {
+            progress: Some(fraction),
+            unit: Some(HomeUnit {
+                kind: row.try_get("unit_kind")?,
+                number: row.try_get("unit_number")?,
+            }),
+            unit_id: row.try_get("unit_id")?,
+            file_id: row.try_get("file_id")?,
+            frame: frame(path.filter(|_| at < frames)).await,
+            note: Some(HomeNote::Paused { minutes }),
+            ..series_item(row)?
+        });
+    }
+    Ok(items)
+}
+
+/// The adult series of a mode, to leave out while they are hidden.
+async fn adults(db: &Db, mode: Mode, allowed: Allowed) -> Result<HashSet<i64>, IpcError> {
+    let ids: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM series WHERE ?1 AND mode = ?2 AND COALESCE(json_extract(metadata_json, '$.adult'), 0)",
+    )
+    .bind(allowed.hide18)
+    .bind(mode.as_str())
+    .fetch_all(&db.reader)
+    .await?;
+    Ok(ids.into_iter().collect())
 }
 
 /// Downloads that finished and passed the Safety Check, newest first.
@@ -263,16 +307,17 @@ async fn airing_today(db: &Db, mode: Mode) -> Result<Vec<HomeBlockItem>, IpcErro
 }
 
 /// One mode's library, counted.
-async fn numbers(db: &Db, mode: Mode) -> Result<HomeNumbers, IpcError> {
+async fn numbers(db: &Db, mode: Mode, hide18: bool) -> Result<HomeNumbers, IpcError> {
     let mut conn = db.reader.acquire().await?;
     // A file that took another's place counts, the one it replaced does not.
     let (series, finished, done, on_disk, bytes): (i64, i64, i64, i64, i64) = sqlx::query_as(
         "WITH mine AS ( \
            SELECT li.series_id, li.list_status FROM library_items li JOIN series s ON s.id = li.series_id \
-           WHERE s.mode = ?1 AND li.deleted_at IS NULL), \
+           WHERE s.mode = ?1 AND li.deleted_at IS NULL \
+             AND NOT (?3 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0))), \
          held AS ( \
            SELECT f.unit_id, f.size_bytes FROM files f JOIN mine ON mine.series_id = f.series_id \
-           WHERE f.superseded_by IS NULL) \
+           WHERE f.superseded_by IS NULL AND f.missing_at IS NULL) \
          SELECT (SELECT COUNT(*) FROM mine), \
                 (SELECT COUNT(*) FROM mine WHERE list_status = 'completed'), \
                 (SELECT COUNT(*) FROM units u JOIN mine ON mine.series_id = u.series_id \
@@ -282,6 +327,7 @@ async fn numbers(db: &Db, mode: Mode) -> Result<HomeNumbers, IpcError> {
     )
     .bind(mode.as_str())
     .bind(unit_kind(mode))
+    .bind(hide18)
     .fetch_one(&mut *conn)
     .await?;
     let small = |n: i64| u32::try_from(n).unwrap_or(0);
@@ -295,12 +341,17 @@ async fn numbers(db: &Db, mode: Mode) -> Result<HomeNumbers, IpcError> {
 }
 
 /// Spotlight: what you are in the middle of, then what came out, what you added, and what finished downloading.
-async fn hero_items(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlockItem>, IpcError> {
-    let mut items = continue_items(db, mode).await?;
+async fn hero_items(
+    db: &Db,
+    mode: Mode,
+    limit: u32,
+    allowed: Allowed,
+) -> Result<Vec<HomeBlockItem>, IpcError> {
+    let mut items = continue_items(db, mode, 0).await?;
     if items.len() < limit as usize {
         items.extend(followed(db, mode, 14, false).await?);
         let added = HomeBlockConfig::for_type(HomeBlockType::RecentlyAdded);
-        let rows = shelf::load(db, mode).await?;
+        let rows = shelf::load(db, mode, allowed.hide18).await?;
         items.extend(
             shelf::section(&rows, HomeBlockType::RecentlyAdded, &added, mode)
                 .unwrap_or_default()
@@ -308,7 +359,7 @@ async fn hero_items(db: &Db, mode: Mode, limit: u32) -> Result<Vec<HomeBlockItem
         );
         items.extend(recently_downloaded(db, mode, limit).await?);
     }
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = HashSet::new();
     items.retain(|item| seen.insert(item.title.to_lowercase()));
     Ok(items)
 }
@@ -320,28 +371,30 @@ async fn local_section(
     kind: HomeBlockType,
     config: &HomeBlockConfig,
     rows: Option<&[shelf::ShelfRow]>,
+    allowed: Allowed,
 ) -> Result<Section, IpcError> {
     let limit = config.limit;
-    let items = match kind {
-        HomeBlockType::Hero => hero_items(db, mode, limit).await?,
-        HomeBlockType::Continue => continue_items(db, mode).await?,
+    let mut items = match kind {
+        HomeBlockType::Hero => hero_items(db, mode, limit, allowed).await?,
+        HomeBlockType::Continue => {
+            let frames = if allowed.frames { limit as usize } else { 0 };
+            continue_items(db, mode, frames).await?
+        }
         HomeBlockType::FollowedNew => followed(db, mode, 14, true).await?,
         HomeBlockType::FollowedWeek => followed(db, mode, 7, false).await?,
         HomeBlockType::AiringToday => airing_today(db, mode).await?,
         HomeBlockType::WidgetNext => airing(db, mode, (now_ms(), i64::MAX)).await?,
         HomeBlockType::WidgetMissing => missing(db, mode).await?,
-        HomeBlockType::WidgetDays => {
-            // The page turns through all of them, so none is cut.
-            return Ok(Section::cut(days(db, mode).await?, u32::MAX));
-        }
+        HomeBlockType::WidgetDays => days(db, mode).await?,
         HomeBlockType::WidgetNumbers => {
             return Ok(Section {
-                numbers: Some(numbers(db, mode).await?),
+                numbers: Some(numbers(db, mode, allowed.hide18).await?),
                 ..Section::default()
             });
         }
         HomeBlockType::WidgetPick => {
-            shelf::to_pick(&shelf::load(db, mode).await?, now_ms().unsigned_abs())
+            let rows = shelf::load(db, mode, allowed.hide18).await?;
+            shelf::to_pick(&rows, now_ms().unsigned_abs())
         }
         // The page has what the others show.
         _ if kind.is_widget() => return Ok(Section::default()),
@@ -351,14 +404,18 @@ async fn local_section(
             let rows = match rows {
                 Some(rows) => rows,
                 None => {
-                    loaded = shelf::load(db, mode).await?;
+                    loaded = shelf::load(db, mode, allowed.hide18).await?;
                     &loaded
                 }
             };
             return Ok(shelf::section(rows, kind, config, mode).unwrap_or_default());
         }
     };
-    Ok(Section::cut(items, limit))
+    let hidden = adults(db, mode, allowed).await?;
+    items.retain(|item| item.series_id.is_none_or(|id| !hidden.contains(&id)));
+    // The page turns through all the days, so none is cut.
+    let all = kind == HomeBlockType::WidgetDays;
+    Ok(Section::cut(items, if all { u32::MAX } else { limit }))
 }
 
 fn release_item(hit: SearchHit, mode: Mode) -> HomeBlockItem {
@@ -455,7 +512,8 @@ async fn source_latest(
     block_id: &str,
     config: &HomeBlockConfig,
     refresh: bool,
-    sources: &HomeSources<'_>,
+    sources: &SourceEngine,
+    hide18: bool,
 ) -> Result<HomeBlockPayload, IpcError> {
     let now = now_ms();
     let reason = |reason: &str| HomeBlockPayload {
@@ -465,11 +523,7 @@ async fn source_latest(
     let Some(source_id) = config.source_id.as_deref().filter(|id| !id.is_empty()) else {
         return Ok(reason("no_source"));
     };
-    let Some(asked) = sources
-        .engine
-        .searchable_one(db, mode, source_id, sources.hide18)
-        .await?
-    else {
+    let Some(asked) = sources.searchable_one(db, mode, source_id, hide18).await? else {
         // Removed, resting, 18+ while that is hidden, or not for this mode.
         return Ok(reason("source_off"));
     };
@@ -485,11 +539,7 @@ async fn source_latest(
     let name = asked.name().to_string();
     let filters: SearchFilters = config.filters.clone().unwrap_or_default();
     let query = config.query.as_deref().unwrap_or("").trim();
-    match sources
-        .engine
-        .latest_of(db, mode, asked, query, &filters)
-        .await
-    {
+    match sources.latest_of(db, mode, asked, query, &filters).await {
         Ok(hits) => {
             let items = fold_versions(
                 hits.into_iter()
@@ -537,7 +587,8 @@ pub async fn block_data(
     mode: Mode,
     block_id: &str,
     refresh: bool,
-    sources: &HomeSources<'_>,
+    sources: &SourceEngine,
+    allowed: Allowed,
 ) -> Result<HomeBlockPayload, IpcError> {
     let block = persist::get_block(db, mode, block_id).await?;
     let mut config = block.config;
@@ -549,15 +600,24 @@ pub async fn block_data(
         });
     }
     if block.type_ == HomeBlockType::SourceLatest {
-        return source_latest(db, mode, block_id, &config, refresh, sources).await;
+        return source_latest(
+            db,
+            mode,
+            block_id,
+            &config,
+            refresh,
+            sources,
+            allowed.hide18,
+        )
+        .await;
     }
-    let section = local_section(db, mode, block.type_, &config, None).await?;
+    let section = local_section(db, mode, block.type_, &config, None, allowed).await?;
     Ok(payload(block_id, section, now_ms()))
 }
 
 /// What the section builder shows beside the layout. It reads the library once and asks no source.
-pub async fn builder(db: &Db, mode: Mode) -> Result<HomeBuilder, IpcError> {
-    let rows = shelf::load(db, mode).await?;
+pub async fn builder(db: &Db, mode: Mode, allowed: Allowed) -> Result<HomeBuilder, IpcError> {
+    let rows = shelf::load(db, mode, allowed.hide18).await?;
     let mut previews = Vec::new();
     for type_ in HomeBlockType::ALL {
         if type_.is_tracker() || type_.is_widget() || type_ == HomeBlockType::SourceLatest {
@@ -567,7 +627,7 @@ pub async fn builder(db: &Db, mode: Mode) -> Result<HomeBuilder, IpcError> {
             limit: PREVIEW_ITEMS,
             ..HomeBlockConfig::for_type(type_)
         };
-        let section = local_section(db, mode, type_, &config, Some(&rows)).await?;
+        let section = local_section(db, mode, type_, &config, Some(&rows), allowed).await?;
         previews.push(HomePreview { type_, section });
     }
     Ok(HomeBuilder {
@@ -581,6 +641,11 @@ pub async fn builder(db: &Db, mode: Mode) -> Result<HomeBuilder, IpcError> {
 mod tests {
     use super::*;
     use crate::home::types::{HomeBlock, HomeCard, HomeEntrance, HomeLayout, HomeWidth};
+
+    const ALLOWED: Allowed = Allowed {
+        hide18: true,
+        frames: true,
+    };
 
     #[test]
     fn today_is_the_day_on_the_users_clock() {
@@ -702,7 +767,7 @@ mod tests {
     async fn the_builder_previews_every_local_section() {
         let dir = tempfile::tempdir().unwrap();
         let db = crate::db::open(&dir.path().join("enten.db")).await.unwrap();
-        let empty = builder(&db, Mode::Anime).await.unwrap();
+        let empty = builder(&db, Mode::Anime, ALLOWED).await.unwrap();
         assert_eq!(empty.previews.len(), HomeBlockType::ALL.len() - 18);
         assert!(
             empty
@@ -728,7 +793,7 @@ mod tests {
         })
         .await
         .unwrap();
-        let filled = builder(&db, Mode::Anime).await.unwrap();
+        let filled = builder(&db, Mode::Anime, ALLOWED).await.unwrap();
         for type_ in [HomeBlockType::RecentlyDownloaded, HomeBlockType::Hero] {
             let found = filled
                 .previews
@@ -860,13 +925,9 @@ mod tests {
         assert_eq!(json(&listed), json(&saved));
 
         let engine = crate::sources::SourceEngine::new().unwrap();
-        let sources = HomeSources {
-            engine: &engine,
-            hide18: true,
-        };
         let mut reasons = Vec::new();
         for block in &listed {
-            let data = block_data(&db, Mode::Anime, &block.id, true, &sources)
+            let data = block_data(&db, Mode::Anime, &block.id, true, &engine, ALLOWED)
                 .await
                 .unwrap();
             reasons.push(data.empty_reason.unwrap());
@@ -963,6 +1024,8 @@ mod tests {
                      (1, 1, 'episode', 3), (2, 2, 'episode', 6), (3, 2, 'episode', 7), (4, 2, 'episode', 8)",
                     "INSERT INTO progress (unit_id, fraction, completed, updated_at) VALUES \
                      (1, 0.5, 0, 100), (2, 0.9, 0, 200), (3, 0.4, 0, 400), (4, 0.1, 0, 300)",
+                    "INSERT INTO files (id, path, size_bytes, mtime, unit_id, unit_to, seen_at, missing_at) VALUES \
+                     (1, 'E03', 1, 0, 1, NULL, 0, 5), (2, 'E06-E07', 1, 0, 2, 7, 0, NULL)",
                 ] {
                     sqlx::query(sql).execute(&mut *conn).await?;
                 }
@@ -971,7 +1034,12 @@ mod tests {
         })
         .await
         .unwrap();
-        let items = continue_items(&db, Mode::Anime).await.unwrap();
+        let picture = dir.path().join("3.jpg");
+        std::fs::write(&picture, b"left here").unwrap();
+        let query = sqlx::query("UPDATE progress SET frame_path = ?1 WHERE unit_id IN (1, 3)")
+            .bind(picture.to_string_lossy().into_owned());
+        db.execute(crate::db::Priority::User, query).await.unwrap();
+        let items = continue_items(&db, Mode::Anime, 1).await.unwrap();
         let unit = |number| {
             Some(HomeUnit {
                 kind: "episode".into(),
@@ -983,6 +1051,57 @@ mod tests {
         assert_eq!(items[0].unit, unit(7.0));
         assert_eq!(items[0].progress, Some(0.4));
         assert_eq!(items[1].unit, unit(3.0));
+        // Episode 7 is in the file of episode 6. The file of the other one is gone.
+        assert_eq!((items[0].unit_id, items[0].file_id), (Some(3), Some(2)));
+        assert_eq!((items[1].unit_id, items[1].file_id), (Some(1), None));
+        assert_eq!(
+            items[0].frame.as_deref(),
+            Some("data:image/jpeg;base64,bGVmdCBoZXJl")
+        );
+        assert_eq!(items[1].frame, None);
+    }
+
+    /// With *Hide 18+* on, no section and no count has an adult series.
+    #[tokio::test]
+    async fn adult_series_are_nowhere_while_they_are_hidden() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::db::open(&dir.path().join("enten.db")).await.unwrap();
+        db.write(crate::db::Priority::User, move |conn| {
+            Box::pin(async move {
+                for sql in [
+                    "INSERT INTO series (id, mode, title_romaji, total_units, next_airing_at, next_airing_unit, metadata_json, created_at, updated_at) \
+                     VALUES (1, 'anime', 'Adult', 12, 9000000000000, 9, '{\"adult\":true,\"genres\":[\"Drama\"]}', 0, 0)",
+                    "INSERT INTO library_items (series_id, added_at, updated_at) VALUES (1, 0, 0)",
+                    "INSERT INTO units (id, series_id, kind, number) VALUES (1, 1, 'episode', 1), (2, 1, 'episode', 2)",
+                    "INSERT INTO progress (unit_id, fraction, completed, updated_at) VALUES (1, 0.5, 0, 1)",
+                    "INSERT INTO files (path, size_bytes, mtime, series_id, unit_id, seen_at) VALUES ('a', 1, 0, 1, 1, 0)",
+                ] {
+                    sqlx::query(sql).execute(&mut *conn).await?;
+                }
+                Ok(())
+            })
+        })
+        .await
+        .unwrap();
+        let shown = async |allowed: Allowed| {
+            let mut full = Vec::new();
+            for type_ in HomeBlockType::ALL {
+                let config = HomeBlockConfig::for_type(type_);
+                let section = local_section(&db, Mode::Anime, type_, &config, None, allowed)
+                    .await
+                    .unwrap();
+                if !section.items.is_empty() || section.numbers.is_some_and(|all| all.series > 0) {
+                    full.push(type_);
+                }
+            }
+            full
+        };
+        assert_eq!(shown(ALLOWED).await, []);
+        let open = Allowed {
+            hide18: false,
+            ..ALLOWED
+        };
+        assert!(shown(open).await.len() > 5);
     }
 
     /// A widget keeps its width and words, has only its own layout, and shares a row's worth of settings with any section.
@@ -1067,6 +1186,7 @@ mod tests {
                     kind,
                     &HomeBlockConfig::for_type(kind),
                     None,
+                    ALLOWED,
                 )
                 .await
                 .unwrap()

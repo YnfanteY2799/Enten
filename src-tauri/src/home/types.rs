@@ -489,6 +489,14 @@ pub struct HomeBlockItem {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unit: Option<HomeUnit>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub unit_id: Option<i64>,
+    /// Continue: the file to go on with. None when it is not on this computer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file_id: Option<i64>,
+    /// Continue: the picture it was left at (F160), as a `data:` URL.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frame: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<HomeNote>,
     /// A finished download.
     #[serde(skip_serializing_if = "Option::is_none")]

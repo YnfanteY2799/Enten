@@ -16,7 +16,7 @@ use crate::error::IpcError;
 use crate::settings::Mode;
 
 /// Minutes of one unit when nothing says how long it is.
-fn unit_minutes(mode: Mode) -> f64 {
+pub(super) fn unit_minutes(mode: Mode) -> f64 {
     match mode {
         Mode::Anime => 24.0,
         Mode::Manga => 7.0,
@@ -58,6 +58,8 @@ pub struct ShelfRow {
     pub added_at: i64,
     /// Last watched or read.
     pub touched_at: Option<i64>,
+    /// Its place in the plan (`plan_order`).
+    pub plan: Option<i64>,
 }
 
 impl ShelfRow {
@@ -125,14 +127,14 @@ fn words(raw: &str) -> Vec<String> {
     serde_json::from_str(raw).unwrap_or_default()
 }
 
-/// The library of one mode.
-pub async fn load(db: &Db, mode: Mode) -> Result<Vec<ShelfRow>, IpcError> {
+/// The library of one mode. `hide18` leaves adult series out.
+pub async fn load(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<ShelfRow>, IpcError> {
     let mut conn = db.reader.acquire().await?;
     let rows = sqlx::query(concat!(
         "SELECT ",
         card_columns!(),
         ", s.season_year, s.total_units, json_extract(s.metadata_json, '$.genres') AS genres, \
-           li.list_status, li.score, li.tags, li.added_at, \
+           li.list_status, li.score, li.tags, li.added_at, po.position AS plan, \
            u.known, u.done, u.started, u.on_disk, u.seconds, u.touched_at, \
            CASE WHEN ?1 = 'manga' THEN ( \
              SELECT COUNT(*) FROM units v LEFT JOIN progress q ON q.unit_id = v.id \
@@ -142,20 +144,23 @@ pub async fn load(db: &Db, mode: Mode) -> Result<Vec<ShelfRow>, IpcError> {
            ) END AS volume_left \
          FROM library_items li \
          JOIN series s ON s.id = li.series_id \
+         LEFT JOIN plan_order po ON po.series_id = s.id \
          LEFT JOIN ( \
            SELECT un.series_id, COUNT(*) AS known, SUM(COALESCE(p.completed, 0)) AS done, \
                   SUM(COALESCE(p.completed, 0) = 0 AND COALESCE(p.fraction, 0) > 0) AS started, \
                   SUM(COALESCE(p.completed, 0) = 0 AND EXISTS ( \
-                    SELECT 1 FROM files f WHERE f.unit_id = un.id AND f.superseded_by IS NULL)) AS on_disk, \
+                    SELECT 1 FROM files f WHERE f.unit_id = un.id AND f.superseded_by IS NULL AND f.missing_at IS NULL)) AS on_disk, \
                   AVG(un.duration_s) AS seconds, MAX(p.updated_at) AS touched_at \
            FROM units un JOIN series us ON us.id = un.series_id LEFT JOIN progress p ON p.unit_id = un.id \
            WHERE us.mode = ?1 AND un.kind = ?2 \
            GROUP BY un.series_id \
          ) u ON u.series_id = s.id \
-         WHERE s.mode = ?1 AND li.deleted_at IS NULL",
+         WHERE s.mode = ?1 AND li.deleted_at IS NULL \
+           AND NOT (?3 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0))",
     ))
     .bind(mode.as_str())
     .bind(unit_kind(mode))
+    .bind(hide18)
     .fetch_all(&mut *conn)
     .await?;
 
@@ -187,6 +192,7 @@ pub async fn load(db: &Db, mode: Mode) -> Result<Vec<ShelfRow>, IpcError> {
                     .map(|seconds| seconds / 60.0),
                 added_at: row.try_get("added_at")?,
                 touched_at: row.try_get("touched_at")?,
+                plan: row.try_get("plan")?,
             })
         })
         .collect()
@@ -378,11 +384,15 @@ pub fn section(
     mode: Mode,
 ) -> Option<Section> {
     let picked: Vec<HomeBlockItem> = match kind {
-        // The order things were planned in. `plan_order` (the user's own) comes with the Plan button in M08.
-        HomeBlockType::PlanList => sorted(rows, |row| row.status == "planning", |row| row.added_at)
-            .into_iter()
-            .map(|row| row.item(row.standing()))
-            .collect(),
+        // The user's order, the same as on Search. One without a place comes after, the first planned first.
+        HomeBlockType::PlanList => sorted(
+            rows,
+            |row| row.status == "planning",
+            |row| (row.plan.unwrap_or(i64::MAX), row.added_at),
+        )
+        .into_iter()
+        .map(|row| row.item(row.standing()))
+        .collect(),
         HomeBlockType::RecentlyAdded => sorted(rows, |_| true, |row| Reverse(row.added_at))
             .into_iter()
             .map(|row| row.item(Some(HomeNote::Added { at: row.added_at })))
@@ -576,6 +586,17 @@ mod tests {
     }
 
     #[test]
+    fn the_plan_is_in_the_users_order() {
+        let at = |id, plan| ShelfRow {
+            plan,
+            ..row(id, &format!("{id}"), "planning", 0, 12)
+        };
+        let rows = [at(1, None), at(2, Some(4)), at(3, Some(1)), at(4, None)];
+        let found = titles(show(&rows, HomeBlockType::PlanList, Mode::Anime));
+        assert_eq!(found, ["3", "2", "1", "4"]);
+    }
+
+    #[test]
     fn batches_and_volumes_need_enough_on_disk() {
         let on_disk = |id, title: &str, n| ShelfRow {
             on_disk: n,
@@ -712,9 +733,10 @@ mod tests {
                      (1, 'manga', 'Romaji', 'English', 30, '{\"genres\":[\"Drama\"]}', 0, 0), \
                      (2, 'manga', 'Bare', NULL, NULL, NULL, 0, 0), \
                      (3, 'anime', 'Other mode', NULL, 12, NULL, 0, 0), \
-                     (4, 'manga', 'Removed', NULL, 12, NULL, 0, 0)",
+                     (4, 'manga', 'Removed', NULL, 12, NULL, 0, 0), (5, 'manga', 'Adult', NULL, 12, '{\"adult\":true}', 0, 0)",
                     "INSERT INTO library_items (series_id, tags, added_at, updated_at, deleted_at) VALUES \
-                     (1, '[\"cosy\",\"drama\"]', 5, 0, NULL), (2, '[]', 6, 0, NULL), (3, '[]', 7, 0, NULL), (4, '[]', 8, 0, 9)",
+                     (1, '[\"cosy\",\"drama\"]', 5, 0, NULL), (2, '[]', 6, 0, NULL), (3, '[]', 7, 0, NULL), (4, '[]', 8, 0, 9), (5, '[]', 9, 0, NULL)",
+                    "INSERT INTO plan_order (series_id, position) VALUES (2, 3)",
                     "INSERT INTO units (id, series_id, kind, number, volume, duration_s) VALUES \
                      (1, 1, 'chapter', 1, 1, NULL), (2, 1, 'chapter', 2, 1, NULL), (3, 1, 'chapter', 3, 1, NULL), \
                      (4, 1, 'chapter', 4, 2, NULL), (5, 1, 'volume', 1, NULL, NULL)",
@@ -722,6 +744,7 @@ mod tests {
                     "INSERT INTO files (id, path, size_bytes, mtime, unit_id, seen_at) VALUES \
                      (1, 'a', 1, 0, 1, 0), (2, 'b', 1, 0, 2, 0), (3, 'c', 1, 0, 3, 0), (4, 'd', 1, 0, 3, 0)",
                     "UPDATE files SET superseded_by = 4 WHERE id = 3",
+                    "INSERT INTO files (id, path, size_bytes, mtime, unit_id, seen_at, missing_at) VALUES (5, 'gone', 1, 0, 4, 0, 1)",
                 ] {
                     sqlx::query(sql).execute(&mut *conn).await?;
                 }
@@ -731,7 +754,7 @@ mod tests {
         .await
         .unwrap();
 
-        let mut rows = load(&db, Mode::Manga).await.unwrap();
+        let mut rows = load(&db, Mode::Manga, true).await.unwrap();
         rows.sort_by_key(|row| row.card.series_id);
         assert_eq!(rows.len(), 2);
         let first = &rows[0];
@@ -744,6 +767,6 @@ mod tests {
         assert_eq!(first.touched_at, Some(200));
         let bare = &rows[1];
         assert_eq!((bare.total, bare.known, bare.volume_left), (None, 0, None));
-        assert_eq!(bare.touched_at, None);
+        assert_eq!((bare.touched_at, bare.plan), (None, Some(3)));
     }
 }
