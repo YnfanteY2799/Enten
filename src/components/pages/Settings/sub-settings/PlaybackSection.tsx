@@ -1,5 +1,4 @@
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
-
+import ExternalPlayerGroup from "../parts/ExternalPlayerGroup.tsx";
 import MediaKeysGroup from "../parts/MediaKeysGroup.tsx";
 import SettingSection from "../parts/SettingSection.tsx";
 
@@ -11,7 +10,7 @@ type PlaybackSectionProps = {
 };
 
 /**
- * Settings → Playback. Media keys (F99) ship with M06c; external player / threshold land later.
+ * Settings → Playback. The program episodes open in, when one counts as watched (M08), and media keys (F99).
  *
  * @example
  * ```tsx
@@ -19,13 +18,10 @@ type PlaybackSectionProps = {
  * ```
  */
 export default function PlaybackSection({ title, mark }: PlaybackSectionProps): ReactNode {
-	// Hooks
-	const t = useT();
-
 	return (
 		<SettingSection title={title} mark={mark}>
+			<ExternalPlayerGroup />
 			<MediaKeysGroup />
-			<p className="py-3 text-[12.5px] leading-relaxed text-muted-foreground">{t("settings.playback.stub")}</p>
 		</SettingSection>
 	);
 }
