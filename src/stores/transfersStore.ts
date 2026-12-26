@@ -109,6 +109,27 @@ export function hasActiveTransfers(transfers: ReadonlyArray<Transfer>): boolean 
 if (typeof window !== "undefined" && import.meta.env.DEV)
 	(window as unknown as { __entenTransfers: typeof useTransfersStore }).__entenTransfers = useTransfersStore;
 
+/**
+ * Reads a list again each time it is called and hands on the answer, unless one asked for later is already in: answers can cross.
+ * A failed read changes nothing.
+ */
+function readInOrder<T>(read: () => Promise<T>, accept: (value: T) => void): () => Promise<void> {
+	let asked = 0;
+	let accepted = 0;
+	return async (): Promise<void> => {
+		asked += 1;
+		const turn = asked;
+		try {
+			const value = await read();
+			if (turn < accepted) return;
+			accepted = turn;
+			accept(value);
+		} catch {
+			/* engine not ready: keep the last list */
+		}
+	};
+}
+
 let started = false;
 
 /**
@@ -121,27 +142,14 @@ export function startTransfersSync(): void {
 	/** When the torrents last reported. */
 	let torrentsAt = 0;
 
-	async function refresh(): Promise<void> {
-		try {
-			useTransfersStore.setState({ torrents: await torrentList() });
-		} catch {
-			/* engine not ready: keep the last list */
-		}
-	}
+	const refresh = readInOrder(torrentList, (torrents) => useTransfersStore.setState({ torrents }));
+	const refreshDirect = readInOrder(directList, ({ transfers }) => useTransfersStore.setState({ direct: transfers }));
 
 	void listen<TorrentEvent>("enten:torrent-event", ({ payload: { id, torrent } }) => {
 		// Its last stats still say "downloading". The row itself knows better now.
 		if (torrent.state !== "downloading" && torrent.state !== "seeding") useTransfersStore.setState(({ stats: { [id]: _stopped, ...stats } }) => ({ stats }));
 		void refresh();
 	});
-	async function refreshDirect(): Promise<void> {
-		try {
-			useTransfersStore.setState({ direct: (await directList()).transfers });
-		} catch {
-			/* engine not ready: keep the last list */
-		}
-	}
-
 	void listen("enten:direct-event", () => void refreshDirect());
 	void listen<{ locked: boolean }>("enten:lock-changed", (event) => {
 		if (!event.payload.locked) {
