@@ -4757,16 +4757,16 @@
     "input": "[ToonsHub] Agate S02E04-E06 1080p AMZN WEB-DL DDP2.0 H.264 (Japanese Dub)",
     "expect": {
       "kind": "anime",
-      "title": "Agate -E06",
+      "title": "Agate",
       "altTitles": [
         "Japanese Dub"
       ],
       "season": 2,
       "episodes": {
         "start": 4.0,
-        "end": 4.0
+        "end": 6.0
       },
-      "isBatch": false,
+      "isBatch": true,
       "resolution": "1080p",
       "videoCodec": "AVC",
       "source": "WEB",
@@ -6017,7 +6017,7 @@
     "input": "Futsutsuka.na.Akujo.de.wa.Gozaimasu.ga.Suuguu.Chouso.Torikae.Den.2026.S01E06.MULTI.1080p.BDRip.CUSTOM.x264.PCM-KuroNeko VF VOSTFR Though I Am an Inept Villainess ふつつかな悪女ではございますが ～雛宮蝶鼠とりかえ伝～",
     "expect": {
       "kind": "anime",
-      "title": "Futsutsuka.na.Akujo.de.wa.Gozaimasu.ga.Suuguu.Chouso.Torikae.Den.2026..MULTI.1080p.BDRip.CUSTOM.x264.PCM-KuroNeko VF VOSTFR Though I Am an Inept Villainess ふつつかな悪女ではございますが ～雛宮蝶鼠とりかえ伝～",
+      "title": "Futsutsuka.na.Akujo.de.wa.Gozaimasu.ga.Suuguu.Chouso.Torikae.Den.2026",
       "altTitles": [],
       "season": 1,
       "episodes": {
@@ -6034,7 +6034,9 @@
         ],
         "multiAudio": true
       },
-      "extras": []
+      "extras": [
+        ".MULTI.1080p.BDRip.CUSTOM.x264.PCM-KuroNeko VF VOSTFR Though I Am an Inept Villainess ふつつかな悪女ではございますが ～雛宮蝶鼠とりかえ伝～"
+      ]
     }
   },
   {
@@ -6269,7 +6271,7 @@
     "input": "Futsutsuka.na.Akujo.de.wa.Gozaimasu.ga.Suuguu.Chouso.Torikae.Den.2026.S01E05.MULTI.1080p.BDRip.CUSTOM.x264.PCM-KuroNeko VF VOSTFR Though I Am an Inept Villainess ふつつかな悪女ではございますが ～雛宮蝶鼠とりかえ伝～",
     "expect": {
       "kind": "anime",
-      "title": "Futsutsuka.na.Akujo.de.wa.Gozaimasu.ga.Suuguu.Chouso.Torikae.Den.2026..MULTI.1080p.BDRip.CUSTOM.x264.PCM-KuroNeko VF VOSTFR Though I Am an Inept Villainess ふつつかな悪女ではございますが ～雛宮蝶鼠とりかえ伝～",
+      "title": "Futsutsuka.na.Akujo.de.wa.Gozaimasu.ga.Suuguu.Chouso.Torikae.Den.2026",
       "altTitles": [],
       "season": 1,
       "episodes": {
@@ -6286,7 +6288,9 @@
         ],
         "multiAudio": true
       },
-      "extras": []
+      "extras": [
+        ".MULTI.1080p.BDRip.CUSTOM.x264.PCM-KuroNeko VF VOSTFR Though I Am an Inept Villainess ふつつかな悪女ではございますが ～雛宮蝶鼠とりかえ伝～"
+      ]
     }
   },
   {
@@ -6395,7 +6399,7 @@
     "input": "Futsutsuka.na.Akujo.de.wa.Gozaimasu.ga.Suuguu.Chouso.Torikae.Den.2026.S01E04.MULTI.1080p.BDRip.CUSTOM.x264.PCM-KuroNeko VF VOSTFR Though I Am an Inept Villainess ふつつかな悪女ではございますが ～雛宮蝶鼠とりかえ伝～",
     "expect": {
       "kind": "anime",
-      "title": "Futsutsuka.na.Akujo.de.wa.Gozaimasu.ga.Suuguu.Chouso.Torikae.Den.2026..MULTI.1080p.BDRip.CUSTOM.x264.PCM-KuroNeko VF VOSTFR Though I Am an Inept Villainess ふつつかな悪女ではございますが ～雛宮蝶鼠とりかえ伝～",
+      "title": "Futsutsuka.na.Akujo.de.wa.Gozaimasu.ga.Suuguu.Chouso.Torikae.Den.2026",
       "altTitles": [],
       "season": 1,
       "episodes": {
@@ -6412,7 +6416,9 @@
         ],
         "multiAudio": true
       },
-      "extras": []
+      "extras": [
+        ".MULTI.1080p.BDRip.CUSTOM.x264.PCM-KuroNeko VF VOSTFR Though I Am an Inept Villainess ふつつかな悪女ではございますが ～雛宮蝶鼠とりかえ伝～"
+      ]
     }
   },
   {
@@ -7208,10 +7214,12 @@
     "input": "Ganbare.Nakamura-kun!!.E07.Històries.de.Fantasmes.de.l&#039;Escola_.WEBRip.x264-H3AsO3",
     "expect": {
       "kind": "anime",
-      "title": "",
+      "title": "Ganbare Nakamura-kun!! E07 Històries de Fantasmes de l'Escola",
       "altTitles": [],
       "isBatch": false,
       "videoCodec": "AVC",
+      "source": "WEB",
+      "group": "H3AsO3",
       "extras": []
     }
   },
@@ -7242,10 +7250,12 @@
     "input": "Ganbare.Nakamura-kun!!.E06.Vull.Ser.Amic.Teu!.WEBRip.x264-H3AsO3",
     "expect": {
       "kind": "anime",
-      "title": "",
+      "title": "Ganbare Nakamura-kun!! E06 Vull Ser Amic Teu!",
       "altTitles": [],
       "isBatch": false,
       "videoCodec": "AVC",
+      "source": "WEB",
+      "group": "H3AsO3",
       "extras": []
     }
   },
@@ -7276,7 +7286,7 @@
     "input": "A Returners Magic Should Be Special S02E09 SUBFRENCH 720p CR WEB-DL AAC2.0 x264-Tsundere-Raws (VOSTFR, Kikansha no Mahou wa Tokubetsu desu 2nd Season, Gwihwanja ui Mabeop eun Teukbyeol haeya Hamnida)",
     "expect": {
       "kind": "anime",
-      "title": "A Returners Magic Should Be Special SUBFRENCH",
+      "title": "A Returners Magic Should Be Special",
       "altTitles": [
         "VOSTFR, Kikansha no Mahou wa Tokubetsu desu 2nd Season, Gwihwanja ui Mabeop eun Teukbyeol haeya Hamnida"
       ],
@@ -7295,7 +7305,9 @@
           "fr"
         ]
       },
-      "extras": []
+      "extras": [
+        "SUBFRENCH"
+      ]
     }
   },
   {
@@ -7325,7 +7337,7 @@
     "input": "A Returners Magic Should Be Special S02E09 SUBFRENCH 1080p CR WEB-DL AAC2.0 x264-Tsundere-Raws (VOSTFR, Kikansha no Mahou wa Tokubetsu desu 2nd Season, Gwihwanja ui Mabeop eun Teukbyeol haeya Hamnida)",
     "expect": {
       "kind": "anime",
-      "title": "A Returners Magic Should Be Special SUBFRENCH",
+      "title": "A Returners Magic Should Be Special",
       "altTitles": [
         "VOSTFR, Kikansha no Mahou wa Tokubetsu desu 2nd Season, Gwihwanja ui Mabeop eun Teukbyeol haeya Hamnida"
       ],
@@ -7344,7 +7356,9 @@
           "fr"
         ]
       },
-      "extras": []
+      "extras": [
+        "SUBFRENCH"
+      ]
     }
   },
   {
@@ -7367,7 +7381,7 @@
     "input": "The Prince of Tennis II S05E10 SUBFRENCH 1080p CR WEB-DL AAC2.0 H.264-Tsundere-Raws (VOSTFR, Shin Tennis no Oujisama U 17 World Cup Kesshou Member Ketteisen, The Prince of Tennis II U 17 World Cup Final Member Selection Match)",
     "expect": {
       "kind": "anime",
-      "title": "The Prince of Tennis II SUBFRENCH",
+      "title": "The Prince of Tennis II",
       "altTitles": [
         "VOSTFR, Shin Tennis no Oujisama U 17 World Cup Kesshou Member Ketteisen, The Prince of Tennis II U 17 World Cup Final Member Selection Match"
       ],
@@ -7386,7 +7400,9 @@
           "fr"
         ]
       },
-      "extras": []
+      "extras": [
+        "SUBFRENCH"
+      ]
     }
   },
   {
@@ -7409,7 +7425,7 @@
     "input": "The Prince of Tennis II S05E10 SUBFRENCH 720p CR WEB-DL AAC2.0 x264-Tsundere-Raws (VOSTFR, Shin Tennis no Oujisama U 17 World Cup Kesshou Member Ketteisen, The Prince of Tennis II U 17 World Cup Final Member Selection Match)",
     "expect": {
       "kind": "anime",
-      "title": "The Prince of Tennis II SUBFRENCH",
+      "title": "The Prince of Tennis II",
       "altTitles": [
         "VOSTFR, Shin Tennis no Oujisama U 17 World Cup Kesshou Member Ketteisen, The Prince of Tennis II U 17 World Cup Final Member Selection Match"
       ],
@@ -7428,7 +7444,9 @@
           "fr"
         ]
       },
-      "extras": []
+      "extras": [
+        "SUBFRENCH"
+      ]
     }
   },
   {
@@ -7458,7 +7476,7 @@
     "input": "Reincarnated as a Sword S02E10 SUBFRENCH 720p ADN WEB-DL AAC2.0 x264-Tsundere-Raws (VOSTFR, Multi Subs, Tensei shitara Ken deshita II, I became the sword by transmigrating 2nd Season, TenKen 2, Reincarnated as a Sword Season 2)",
     "expect": {
       "kind": "anime",
-      "title": "Reincarnated as a Sword SUBFRENCH",
+      "title": "Reincarnated as a Sword",
       "altTitles": [
         "VOSTFR",
         "Tensei shitara Ken deshita II",
@@ -7483,7 +7501,9 @@
         ],
         "multiSubs": true
       },
-      "extras": []
+      "extras": [
+        "SUBFRENCH"
+      ]
     }
   },
   {
@@ -7513,7 +7533,7 @@
     "input": "Reincarnated as a Sword S02E10 SUBFRENCH 1080p ADN WEB-DL AAC2.0 x264-Tsundere-Raws (VOSTFR, Multi Subs, Tensei shitara Ken deshita II, I became the sword by transmigrating 2nd Season, TenKen 2, Reincarnated as a Sword Season 2)",
     "expect": {
       "kind": "anime",
-      "title": "Reincarnated as a Sword SUBFRENCH",
+      "title": "Reincarnated as a Sword",
       "altTitles": [
         "VOSTFR",
         "Tensei shitara Ken deshita II",
@@ -7538,7 +7558,9 @@
         ],
         "multiSubs": true
       },
-      "extras": []
+      "extras": [
+        "SUBFRENCH"
+      ]
     }
   },
   {
@@ -7672,7 +7694,7 @@
     "input": "Magic Knight Rayearth (2026) S01E09 SUBFRENCH 720p CR WEB-DL AAC2.0 x264-Tsundere-Raws (VOSTFR, Mahou Kishi Rayearth)",
     "expect": {
       "kind": "anime",
-      "title": "Magic Knight Rayearth (2026) SUBFRENCH",
+      "title": "Magic Knight Rayearth (2026)",
       "altTitles": [
         "VOSTFR, Mahou Kishi Rayearth"
       ],
@@ -7691,7 +7713,9 @@
           "fr"
         ]
       },
-      "extras": []
+      "extras": [
+        "SUBFRENCH"
+      ]
     }
   },
   {

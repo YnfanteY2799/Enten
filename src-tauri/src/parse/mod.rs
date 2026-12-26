@@ -3,6 +3,9 @@
 mod lang;
 mod normalize;
 
+use std::sync::LazyLock;
+
+use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 pub use lang::{Languages, detect as detect_languages};
@@ -83,6 +86,9 @@ pub fn parse(title: &str, mode: Mode) -> ParsedRelease {
     let mut work = fold_fullwidth_digits(&decode_basic_entities(title.trim()));
     let extension = take_extension(&mut work);
     let crc = take_crc(&mut work);
+    if mode == Mode::Anime {
+        space_dotted_name(&mut work);
+    }
 
     let mut tags = TagBag::default();
     let mut version = None;
@@ -140,7 +146,8 @@ pub fn parse(title: &str, mode: Mode) -> ParsedRelease {
                 group = end_bracket.and_then(|token| take_end_bracket_group(&token, &mut tags));
             }
             if let Some(ep) = take_anime_episode(&mut work, &mut tags) {
-                episodes = Some(NumRange::single(ep.number));
+                episodes = Some(NumRange::span(ep.number, ep.to.unwrap_or(ep.number)));
+                tags.is_batch |= ep.to.is_some();
                 if let Some(v) = ep.version {
                     version = Some(v);
                 }
@@ -165,8 +172,10 @@ pub fn parse(title: &str, mode: Mode) -> ParsedRelease {
             if episodes.is_none() && tags.season.is_some() {
                 tags.is_batch = true;
             }
-            strip_trailing_media_words(&mut work, &mut tags);
-            strip_episode_tail_words(&mut work, &mut tags);
+            if !tags.title_done {
+                strip_trailing_media_words(&mut work, &mut tags);
+                strip_episode_tail_words(&mut work, &mut tags);
+            }
             // `Show S02 COMPLETE 1080p`: the season only ends the name once the tags after it are gone.
             if tags.season.is_none()
                 && let Some(season) = take_trailing_sxx(&mut work)
@@ -278,6 +287,8 @@ struct TagBag {
     /// Bracket/paren numeric bag — anime episodes or manga volumes after peel.
     num_bag: Option<NumRange>,
     group: Option<String>,
+    /// The title was cut off before `S02E03`: a last word like "Special" belongs to it.
+    title_done: bool,
 }
 
 fn take_extension(work: &mut String) -> Option<String> {
@@ -291,6 +302,38 @@ fn take_extension(work: &mut String) -> Option<String> {
     }
     *work = stem.trim().to_owned();
     Some(ext)
+}
+
+/// `Show.S02E03.1080p.H.264-GRP`: the dots of a scene name are spaces, except inside `5.1`, `170.5` and `H.264`.
+fn space_dotted_name(work: &mut String) {
+    if work.contains(char::is_whitespace) || work.matches('.').count() < 2 {
+        return;
+    }
+    let chars: Vec<char> = work.chars().collect();
+    let digit = |at: Option<usize>| {
+        at.and_then(|at| chars.get(at))
+            .is_some_and(char::is_ascii_digit)
+    };
+    let codec =
+        |at: usize| matches!(chars[at - 1], 'H' | 'h') && chars[at + 1..].starts_with(&['2', '6']);
+    *work = (0..chars.len())
+        .map(|at| {
+            let decimal = digit(at.checked_sub(1)) && digit(Some(at + 1)) && !digit(Some(at + 2));
+            if chars[at] != '.' || decimal || at > 0 && codec(at) {
+                chars[at]
+            } else {
+                ' '
+            }
+        })
+        .collect::<String>()
+        .trim()
+        .to_owned();
+    // "x264-GRP" is one word to the tag reader, and the group would go with it.
+    if let Some((head, last)) = work.rsplit_once('-')
+        && looks_like_scene_group(last)
+    {
+        *work = format!("{head} -{last}");
+    }
 }
 
 fn take_crc(work: &mut String) -> Option<String> {
@@ -541,13 +584,24 @@ fn strip_inline_media_brackets(work: &str, mode: Mode, tags: &mut TagBag) -> Str
 
 struct TakenEpisode {
     number: f64,
+    /// `S01E01-E02`: the last one in the file.
+    to: Option<f64>,
     version: Option<u32>,
 }
 
 fn take_anime_episode(work: &mut String, tags: &mut TagBag) -> Option<TakenEpisode> {
+    // `Episode 05`: a name can start with its number, as files in a series' own folder do.
+    let bare = work.to_ascii_lowercase();
+    if ["episode ", "ep", "e"].iter().any(|word| {
+        bare.strip_prefix(word)
+            .is_some_and(|rest| rest.trim_start().starts_with(|c: char| c.is_ascii_digit()))
+    }) {
+        work.insert(0, ' ');
+    }
     let patterns: &[(&str, bool)] = &[
         (" - ", false),
         (" episode ", false),
+        (" ep ", false),
         (" ep", true),
         (" e", true),
         (" #", false),
@@ -567,20 +621,15 @@ fn take_anime_episode(work: &mut String, tags: &mut TagBag) -> Option<TakenEpiso
                     *work = new_work;
                     return Some(TakenEpisode {
                         number: num,
+                        to: None,
                         version: ver,
                     });
                 }
             }
         }
     }
-    if let Some((ep, ver, season)) = find_sxxexx(work) {
-        if tags.season.is_none() {
-            tags.season = season;
-        }
-        return Some(TakenEpisode {
-            number: ep,
-            version: ver,
-        });
+    if let Some(taken) = find_sxxexx(work, tags).or_else(|| find_nxnn(work, tags)) {
+        return Some(taken);
     }
     if let Some((num, idx, len)) = find_japanese_episode(work) {
         let mut new_work = String::with_capacity(work.len() - len);
@@ -589,6 +638,7 @@ fn take_anime_episode(work: &mut String, tags: &mut TagBag) -> Option<TakenEpiso
         *work = new_work;
         return Some(TakenEpisode {
             number: num,
+            to: None,
             version: None,
         });
     }
@@ -728,7 +778,7 @@ fn read_int_prefix(s: &str) -> Option<(u32, usize)> {
     Some((n, len))
 }
 
-fn find_sxxexx(work: &mut String) -> Option<(f64, Option<u32>, Option<u32>)> {
+fn find_sxxexx(work: &mut String, tags: &mut TagBag) -> Option<TakenEpisode> {
     let lower = work.to_ascii_lowercase();
     for (i, ch) in lower.char_indices() {
         if ch != 's' {
@@ -755,6 +805,15 @@ fn find_sxxexx(work: &mut String) -> Option<(f64, Option<u32>, Option<u32>)> {
             ver = Some(v);
             end += 1 + v_len;
         }
+        let mut to = None;
+        if let Some(rest) = lower.get(end..)
+            && let Some(after) = rest.strip_prefix("-e").or_else(|| rest.strip_prefix('e'))
+            && let Some((last, len)) = read_int_prefix(after)
+            && last > ep
+        {
+            to = Some(last as f64);
+            end += rest.len() - after.len() + len;
+        }
         let ok_before = i == 0
             || !work[..i]
                 .chars()
@@ -763,13 +822,62 @@ fn find_sxxexx(work: &mut String) -> Option<(f64, Option<u32>, Option<u32>)> {
         if !ok_before {
             continue;
         }
-        let mut new_work = String::with_capacity(work.len() - (end - i));
-        new_work.push_str(&work[..i]);
-        new_work.push_str(&work[end..]);
-        *work = new_work;
-        return Some((ep as f64, ver, Some(season)));
+        end_title(work, i, end, tags);
+        tags.season.get_or_insert(season);
+        return Some(TakenEpisode {
+            number: ep as f64,
+            to,
+            version: ver,
+        });
     }
     None
+}
+
+/// `Show - 1x05`.
+fn find_nxnn(work: &mut String, tags: &mut TagBag) -> Option<TakenEpisode> {
+    static NXNN: LazyLock<Option<Regex>> =
+        LazyLock::new(|| Regex::new(r"(?i)(?:^|\s)(\d{1,2})x(\d{2,3})(?:\s|$)").ok());
+    let (season, episode, from, to) = {
+        let found = NXNN.as_ref()?.captures(work)?;
+        let whole = found.get(0)?;
+        (
+            found[1].parse().ok()?,
+            found[2].parse().ok()?,
+            whole.start(),
+            whole.end(),
+        )
+    };
+    end_title(work, from, to, tags);
+    tags.season.get_or_insert(season);
+    Some(TakenEpisode {
+        number: episode,
+        to: None,
+        version: None,
+    })
+}
+
+/// Takes `S02E03` out of the name. What follows it is the episode's own title, not the show's.
+fn end_title(work: &mut String, from: usize, to: usize, tags: &mut TagBag) {
+    let before = work[..from].trim_end().trim_end_matches('-').trim_end();
+    let mut after = work[to..].trim().to_owned();
+    if before.is_empty() {
+        *work = after.trim_start_matches('-').trim_start().to_owned();
+        return;
+    }
+    let before = before.to_owned();
+    // "S01E08 (WebRip) / 凶乱令嬢": other names of the show, not of the episode.
+    if after.contains('/') || after.starts_with('(') {
+        *work = format!("{before} - {after}");
+        return;
+    }
+    tags.title_done = true;
+    strip_trailing_media_words(&mut after, tags);
+    strip_episode_tail_words(&mut after, tags);
+    let after = after.trim_matches(|c: char| c == '-' || c.is_whitespace());
+    if !after.is_empty() {
+        tags.extras.push(after.to_owned());
+    }
+    *work = before;
 }
 
 fn find_japanese_episode(work: &str) -> Option<(f64, usize, usize)> {
@@ -1671,6 +1779,15 @@ fn looks_like_scene_group(token: &str) -> bool {
         && t.chars().all(|c| c.is_ascii_alphanumeric())
         && t.chars().any(|c| c.is_ascii_uppercase())
         && !absorb_media_word(t, &mut TagBag::default())
+        && !is_episode_number(t)
+}
+
+/// "Show - S02E03" and "S02E03-E04" end in an episode, not in a group.
+fn is_episode_number(token: &str) -> bool {
+    find_sxxexx(&mut token.to_owned(), &mut TagBag::default()).is_some()
+        || token
+            .strip_prefix(['E', 'e'])
+            .is_some_and(|rest| rest.chars().all(|c| c.is_ascii_digit()))
 }
 
 fn take_trailing_scene_group(work: &mut String, tags: &mut TagBag) -> Option<String> {
@@ -1974,6 +2091,51 @@ mod tests {
             "year span should not become volumes: {:?}",
             p
         );
+    }
+
+    /// How files in a library folder are named: Enten's own way, Plex's, and what people type.
+    #[test]
+    fn library_file_names() {
+        for (name, title, season, episode) in [
+            (
+                "Frieren - S02E03 [Kira][1080p].mkv",
+                "Frieren",
+                Some(2),
+                3.0,
+            ),
+            ("Frieren - S02E03.mkv", "Frieren", Some(2), 3.0),
+            ("Frieren - S01E05v2.mkv", "Frieren", Some(1), 5.0),
+            ("Frieren - S02E03 - The Title.mkv", "Frieren", Some(2), 3.0),
+            (
+                "Frieren.S02E03.1080p.WEB.x264-Kitsune.mkv",
+                "Frieren",
+                Some(2),
+                3.0,
+            ),
+            (
+                "Frieren.S01E03.Killing.Magic.DDP5.1.H.264-Kitsune.mkv",
+                "Frieren",
+                Some(1),
+                3.0,
+            ),
+            ("Frieren - 1x05.mkv", "Frieren", Some(1), 5.0),
+            ("Frieren Ep 05.mkv", "Frieren", None, 5.0),
+            ("S01E05.mkv", "", Some(1), 5.0),
+            ("Episode 05.mkv", "", None, 5.0),
+            ("E05.mkv", "", None, 5.0),
+        ] {
+            let p = parse(name, Mode::Anime);
+            assert_eq!(p.title, title, "{name}");
+            assert_eq!(p.season, season, "{name}");
+            assert_eq!(p.episodes, Some(NumRange::single(episode)), "{name}");
+        }
+        let scene = parse("Frieren.S02E03.1080p.WEB.x264-Kitsune.mkv", Mode::Anime);
+        assert_eq!(scene.group.as_deref(), Some("Kitsune"));
+        assert_eq!(parse("Eden.mkv", Mode::Anime).title, "Eden");
+        assert_eq!(parse("Re.Zero.mkv", Mode::Anime).title, "Re.Zero");
+        let two = parse("Frieren - S01E01-E02 [Kira].mkv", Mode::Anime);
+        assert_eq!(two.episodes, Some(NumRange::span(1.0, 2.0)));
+        assert_eq!(two.title, "Frieren");
     }
 
     #[test]
