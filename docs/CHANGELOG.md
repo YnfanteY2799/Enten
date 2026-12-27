@@ -14,6 +14,7 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 - `library_set_many` also has `remove`, so that removing several is all or nothing like the rest.
 - Own covers (F128) are built, with migration 0020 (`schema-v12-library-more.sql`). `LibraryItem` also has `anilistCover`, so that the page can show the old cover again before it is saved.
 - *Finish by a date* is built. `LibraryItem` also has `out`, for a series without a known end. Its rules for airing series, late dates and paused ones are in `library.md` §6.12-4.
+- *Lost files* (F60) are built. One file of a finished torrent can be fetched again, and `library.md` §6.12-6 says how. `lost_restore` has its errors in `ipc.md`.
 - *Duplicates* (F40) are built. Rules for favorites, files from qBittorrent, names without a resolution and subtitles are in `library.md` §6.12-5.
 - `library.md` §6.12-2: a volume counts as an hour, and a row of episodes ends where a number is left out.
 - Undo messages stand over sheets and dialogs. The lock screen and the privacy curtain stand over everything again, as `security-lock.md` §1 says: an open sheet covered them.

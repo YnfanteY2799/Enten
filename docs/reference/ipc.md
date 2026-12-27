@@ -291,9 +291,9 @@ New `IpcError` variants: `Locked`, `WrongSecret { triesLeft: number }`, `Wait { 
 | `duplicates_list` | `{ mode: Mode }` | `Duplicate[]`, only of series in the library. The ones the user keeps are in it, with `keepBoth` | 08 (F40, D-87) |
 | `duplicates_clean` | `{ fileIds: number[] }` | `{ removed: number; freed: number }`. To the recycle bin only. `fileIds` can be of several series. It stops sharing them. `freed` is what the bin holds of them. Errors: `last_copy` (the only file of an episode, one with several episodes, or the other copy is not there; nothing was touched), `folder_offline` (nothing was touched), `trash_failed` (what could not go is still there), `invalid_args` (none given) | 08 (F40, D-87) |
 | `duplicates_keep` | `{ unitId: number; keep: boolean }` | `null`. Errors: `not_found` | 08 (F40, D-87) |
-| `lost_list` | `{ mode: Mode }` | `LostFile[]` | 08 (F60, D-87) |
-| `lost_restore` | `{ fileIds: number[] }` | `{ started: number; search: number[] }`. `search`: the units that need *Get missing* | 08 (F60, D-87) |
-| `lost_forget` | `{ fileIds: number[] }` | `null` | 08 (F60, D-87) |
+| `lost_list` | `{ mode: Mode }` | `LostFile[]`, only of series in the library, without what is on its way back | 08 (F60, D-87) |
+| `lost_restore` | `{ fileIds: number[] }` | `{ started: number; search: number[] }`. `search`: the units that need *Get missing*. A file that is there again is passed over. Errors, when nothing could start: `disk_reserve`, `restore_busy` (its download is being checked), `torrent_add` | 08 (F60, D-87) |
+| `lost_forget` | `{ fileIds: number[] }` | `null`. Only files that are still gone | 08 (F60, D-87) |
 | `share_create_many` | `{ seriesId: number; fileIds: number[] }` | `ShareLink`. Errors: those of `share_create`, and `cancelled` | 08 (D-87) |
 | `share_cancel` | `{ seriesId: number }` | `null` | 08 (D-87) |
 | `plan_reorder` | `{ mode: Mode; seriesIds: number[] }` | `null` (F67) | 08 |
@@ -373,7 +373,7 @@ type LibraryShare = {
   fileIds: number[];                  // the files of this series in it
 };
 type Duplicate = { seriesId: number; unitId: number; kind: UnitKind; number: number; keep: number; keepBoth: boolean; files: (LibraryFile & { shared: boolean })[] };   // files: the best first, bytes with subtitles; keep: the file it proposes
-type LostFile = { seriesId: number; unitId: number | null; kind: UnitKind | null; number: number | null; file: LibraryFile; from: "torrent" | "search" };
+type LostFile = { seriesId: number; unitId: number | null; kind: UnitKind | null; number: number | null; file: LibraryFile; from: "torrent" | "search" };   // file.id: a chapter of images has the one of its first lost page
 type NextUnit = { unitId: number; kind: UnitKind; number: number; title: string | null; fileId: number | null; fraction: number; positionS: number | null; durationS: number | null };
 
 type SeriesDetail = {

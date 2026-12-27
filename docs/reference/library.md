@@ -526,12 +526,19 @@ No new setting or command. `library.mine` in the address gains `untagged`.
 
 *Built 27 Dec 2026* (`library/duplicates.rs`, `parts/duplicates/`, `utils/useDuplicates.ts`). Checked in the separate copy with made-up files, through the page: seven sent to the Windows bin, a v2 kept over the older file, a shared one whose sharing stopped, one held open by another program that stayed until it was free, one restored from the bin that was offered again, and *Keep both* after a restart. Refused with nothing touched: every file of an episode, the only one, and a copy taken away just before the press. Tests cover chapters of images, subtitles, a file with two episodes, links to the same file, a drive that is away and files that came from a torrent. In the mocked preview: each error, 800 duplicates, the keyboard alone, manga in Spanish and light at 900 px, reduced motion. A chapter folder was not sent to the real bin, and macOS and Linux were not checked.
 
-**6. Get lost files back.** When a scan finds files gone, a line says so: *3 episodes are not where they were*. It opens a list by series, and nothing starts by itself.
+**6. Get lost files back.** When a scan finds files gone, a line says so: *3 episodes are not where they were*. It opens a list (`?lost=1`) by series, and nothing starts by itself.
 
 - With the original torrent still known, *Get it back* downloads only those files again. They pass the Safety Check and are filed as any download.
-- Else it opens *Get missing* with only those numbers.
+- Else it opens *Get missing* with only those numbers (`#/Series/:id?get=<unit ids>`), also of episodes you have watched. With several series, each gets a button for it.
 - *I deleted them* takes them off the list. Files you send to the bin from Enten are never on it, and neither are files on a drive that is not connected.
-- **Not proven yet:** that the torrent engine can fetch one file again of a torrent it finished. That is tried first. If it cannot, all of them go through *Get missing*.
+- **How a torrent brings one back:** it returns to Downloads with only the lost files selected, into quarantine. It never opens the files that are still in the library. The first and last piece of a file also hold a bit of its neighbours; that bit arrives too and is thrown away. The file goes back to the path it had, and a torrent that was shared is shared again.
+- Taking that download away, also with its files, leaves the rest of the torrent in the library. The lost file is on the list again.
+- An episode that another file has is not lost. A chapter of images is one line, and is lost as soon as one of its pages is. A subtitle alone is not listed; it comes back with its video.
+- An episode that had two files, both lost, is one line: with the file its torrent can bring, else the larger one.
+- An opening or another extra can only come back with its torrent. Else it can only be taken off the list.
+- *I deleted them* waits for its undo. It forgets the files, not the episodes: they count as missing, and what you watched stays watched.
+
+*Built 27 Dec 2026* (`library/lost.rs`, `engine/again.rs`, `parts/lost/`, `utils/useLost.ts`). Checked in the separate copy with a real torrent on one computer (three made-up episodes), through the page: one deleted episode came back with the same bytes while its neighbours kept theirs and their dates, also after the app was closed halfway; one without a torrent opened *Get missing* with only its number; nobody sharing it, and that download then deleted with its files; *I deleted them*. In the mocked preview: each error, a part that is refused, Undo, several series, 800 files, the keyboard alone, manga in Spanish and light at 900 px, reduced motion. Tests cover a drive that is away, chapters of images and files that are back. Not tried for real: a torrent known only by its magnet, a private tracker, a torrent from qBittorrent, chapters of images, an unplugged drive, macOS and Linux.
 
 **7. Share a whole series.** *Share* gets *All of it* beside the list of files, and you can untick some.
 
