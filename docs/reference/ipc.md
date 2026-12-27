@@ -284,7 +284,7 @@ New `IpcError` variants: `Locked`, `WrongSecret { triesLeft: number }`, `Wait { 
 | `library_unsorted` | `{ mode: Mode }` | `UnsortedFile[]`. A chapter made of images is one entry: `path` and `name` are its folder, `id` its first page. `candidates` come from what AniList answered in the last 24 h and can be empty; `series_match` asks | 08 |
 | `library_match` | `{ mode: Mode; fileIds: number[]; anilistId: number }` | `{ seriesId: number; linked: number; filed: number }`. Remembers the pick for the parsed name. Only files a download brought are moved. Also corrects files that have another series. `linked` counts the pages and subtitles that went along. Errors: `not_found`, `anilist_*` | 08 |
 | `share_create` | `{ fileId: number }` | `ShareLink`: the file's original magnet, or a new torrent made from it, shared from the library until the user stops it. Errors: `share_private`, `share_needs_dht`, `file_missing`, `share_failed`, `guard_holding`, `not_found` | 08 (D-78) |
-| `library_set` | `{ seriesId: number; status?: ListStatus; score?: number \| null; title?: string \| null; tags?: string[]; startedAt?: number \| null; completedAt?: number \| null; finishBy?: number \| null }` | `LibraryItem` (F167, D-79). What is left out stays as it is. Adds the series when it is not in the library, so *Plan* is `status: "planning"`; without a status a new one is `current`. `score: null` takes the score away. `title` is the user's own and only for showing: 1–200 characters, `null` is AniList's again. `tags` are all of them: at most 20 of 1–40 characters, the same word once. Finished is not before started. Errors: `not_found`, `invalid_args` (a value outside these limits; nothing is changed) | 08 |
+| `library_set` | `{ seriesId: number; status?: ListStatus; score?: number \| null; title?: string \| null; tags?: string[]; startedAt?: number \| null; completedAt?: number \| null; finishBy?: number \| null }` | `LibraryItem` (F167, D-79). What is left out stays as it is. Adds the series when it is not in the library, so *Plan* is `status: "planning"`; without a status a new one is `current`. `score: null` takes the score away. `title` is the user's own and only for showing: 1–200 characters, `null` is AniList's again. `tags` are all of them: at most 20 of 1–40 characters, the same word once. Finished is not before started. Dates are from 1970 to 9999. Errors: `not_found`, `invalid_args` (a value outside these limits; nothing is changed) | 08 |
 | `library_set_many` | `{ seriesIds: number[]; status?: ListStatus; addTags?: string[]; removeTags?: string[]; favorite?: boolean; remove?: boolean }` | `LibraryItem[]`: the ones that are still in the library. 1 to 2000 series of one mode, all of them or none. New favorites and planned series go last, in the order given. `remove: true` takes them out as `library_remove` without `deleteFiles`. Errors: `not_found` (one is not in the library), `invalid_args` (such as a 21st tag) | 08 (F71, D-87) |
 | `library_remove` | `{ seriesId: number; deleteFiles: boolean }` | `null`. Progress and history stay. `deleteFiles` sends its files to the OS trash and stops sharing them; without it they stay on disk and scans leave the series out. Errors: `not_found`, `folder_offline` (nothing was touched), `trash_failed` (a file is in use, or its drive has no bin: the series stays with what is left; nothing is deleted for good) | 08 |
 | `series_cover_set` | `{ seriesId: number; image: string \| null; color?: string }` | `null`. `image`: a JPEG as base64, 400 KB at most; `null` brings AniList's back. Errors: `not_found`, `invalid_args` | 08 (F128, D-87) |
@@ -352,6 +352,7 @@ type LibraryItem = {
   plan: { position: number; starred: boolean } | null;
   totalUnits: number | null;
   // Main units only: episodes or chapters, or volumes when a manga has no chapters. Specials and missing files are not counted.
+  out: number;                        // how many of them are out, as far as Enten knows them (D-87, *Finish by*)
   done: number; onDisk: number; waiting: number;   // waiting: on disk and not watched / read (the badge)
   bytes: number;
   next: NextUnit | null;              // what Play opens: the unit in progress, else the first not done
@@ -362,7 +363,7 @@ type LibraryItem = {
   shares: LibraryShare[];             // what of it others can download from here now, the newest first (D-85)
   // D-87, each with its feature:
   ready: number;                      // how many can be watched or read one after another from `next` on; their numbers go up by one
-  finishBy: number | null;
+  finishBy: number | null;            // noon of the day, so that it stays on it in another time zone
   lost: number;                       // files that are gone and were not forgotten
 };
 // A finished torrent that is shared, or paused while shared. `torrent_set_options` with `share: false` stops it.

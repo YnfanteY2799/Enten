@@ -13,6 +13,7 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 - **D-87:** the contract of v1.25 is approved: select several, *How long do you have?*, own covers, finish by a date, duplicates, lost files and sharing a whole series (`library.md` §6.12). Its commands and types are in `ipc.md`.
 - `library_set_many` also has `remove`, so that removing several is all or nothing like the rest.
 - Own covers (F128) are built, with migration 0020 (`schema-v12-library-more.sql`). `LibraryItem` also has `anilistCover`, so that the page can show the old cover again before it is saved.
+- *Finish by a date* is built. `LibraryItem` also has `out`, for a series without a known end. Its rules for airing series, late dates and paused ones are in `library.md` §6.12-4.
 - `library.md` §6.12-2: a volume counts as an hour, and a row of episodes ends where a number is left out.
 - Undo messages stand over sheets and dialogs. The lock screen and the privacy curtain stand over everything again, as `security-lock.md` §1 says: an open sheet covered them.
 

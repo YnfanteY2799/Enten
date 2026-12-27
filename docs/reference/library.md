@@ -504,6 +504,12 @@ No new setting or command. `library.mine` in the address gains `untagged`.
 
 - It is counted from what is left today, so a day without watching raises it. A date that passed says so and offers another one.
 - A series without a known end counts what is out so far. It never downloads anything and sends no notice.
+- Fewer than one a day is *1 every 3 days*. More than a day has says so. While a series airs, only what is out by that day counts, with how many come later; AniList dates the next episode, and the others are taken a week apart.
+- Without a date, or once it has passed, it offers some: at one, two or three a day (more for a long series), or the day it ends.
+- A card says it in place of *Next*: *E17 · 2 a day*, or *E17 · was due 20 Dec*. A paused or dropped series keeps its date, and nothing says it meanwhile. A finished one has no field.
+- *This week* is there as soon as one series has a date. Its day in the water has the cover, the ones still running stand before the late ones.
+
+*Built 27 Dec 2026* (`utils/finish.ts`, `parts/editor/FinishField.tsx`). Checked in the separate copy with real data: saved, counted again after 14 episodes were marked, and there after a restart. The counting was checked over a missed day, midnight, a change of the clock and a new year, in three time zones. In the mocked preview: an airing series, no known end, a date that passed, a wrong date, a failed save, *With a date*, manga in Spanish and light at 900 px, the arrows inside the date in *A look inside*.
 
 **5. Duplicates.** In *Space*: *4.2 GB in duplicates*, when there are any. It opens a list by series: each episode with its files, their quality, group and size.
 
