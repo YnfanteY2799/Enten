@@ -76,7 +76,7 @@ Off by default. `downloads.shareWhenDone` (default `false`) replaces `downloads.
 - **A folder of images** is a chapter when no book is beside the images, and the folder has a number (`c012`, `Chapter 12`, `012`) or holds three images or more and no other folder. Anything else is a cover.
 - A series the user removed from the library stays out: its new files are linked to it, and it does not come back by itself.
 
-**What a file is called.** The file name decides. When it starts with its number (`01 - The Journey.mkv`, `S01E04.mkv`, `Episode 05.mkv`) or has no title, the nearest folder that names a series does. Folders that only sort are passed over: `Season 02` (which gives the season), `Chapters`, `v05`, `Movies`, `Downloads` and the like. What is in `Extras`, `Specials` or `Season 00` belongs to the series and is no episode.
+**What a file is called.** The file name decides. When it starts with its number (`01 - The Journey.mkv`, `S01E04.mkv`, `Episode 05.mkv`) or has no title, the nearest folder that names a series does. Folders that only sort are passed over: `Season 02` (which gives the season), `Chapters`, `v05`, `Movies`, `Downloads` and the like. What is in `Extras`, `Specials` or `Season 00` belongs to the series and is no episode. A name with a title that AniList is not sure of asks the folder too (§6.13-5).
 
 **When matching is tried.** Launch and *Scan now* try every file without a series; a change in the folder tries only the new and moved ones. AniList answers one name every two seconds, so *Scan now* answers after 10 s at most and the rest arrives through `enten:library-changed`. When AniList does not answer, the user's own picks still work and the next launch or *Scan now* asks again.
 
@@ -685,6 +685,12 @@ CREATE INDEX idx_shared_files_file ON shared_files(file_id);
 - The file's name is still tried first. When Enten is not sure, it tries the nearest folder that names a series, and takes only the number from the file.
 - When both are sure and differ, the file's name wins.
 - Without a number it stays *Unsorted*, with the folder's series as the first suggestion.
+- The folder is the nearest one with a title. `Season 2`, `v05`, `Winter 2026`, *Romance*, *Favorites* and the like have none, and the folder of the Library itself is never read.
+- AniList being sure of a folder's name is not enough, because people also call folders *Old* or *Rainy days*. It also has to be a title of the series (or one picked for it), or have a word in common with the file, or hold only files of that series. A folder with files of two other series is a collection.
+- When AniList cannot be asked about the file's name, the folder waits as well. A download in `Unsorted` goes by the name of its release, as before.
+- The file is linked and never moved or renamed. The list of *Unsorted* says the folder of each file.
+
+**Built 27 Dec 2026** (`library/names.rs`, `library/sorting.rs`). Tests cover the order, seasons, a chapter of images, folders that only sort or only sound like a series, stray files and collections. In the running app, with made-up names and the real AniList: *Vinland Saga / Season 2*, *Cowboy Bebop* and *Mushishi* gave their files a series and an episode, a file with a series of its own kept it, *Romance* and *Rainy evenings* gave none, and the ones without a number stayed with the right suggestion first. The list was checked in the mocked preview. A folder called like two series (*Berserk*) gets the one AniList puts first, as a file with that name does.
 
 **6. `ComicInfo.xml`.** Read from CBZ files when they are scanned or filed. Enten never writes in a file you own.
 

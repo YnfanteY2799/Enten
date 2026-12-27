@@ -15,6 +15,7 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 - *A note on a series* is built (`library.md` §6.13-2): on the Series page, in *Edit a series* and in *A look inside*, with a slip of paper on the card.
 - *More than one folder per mode* is built (`library.md` §6.13-3): `library_folders`, `library_folder_add`, `library_folder_remove` and `folders.more`. Settings has the group *Library* (`?g=library`).
 - *Change the Library folder* and *Move files to…* are built (`library.md` §6.13-4): `library_folder_set`, `library_move`, `library_job`, `library_job_stop`, `library_job_resume`. Added while building: `drive` in `disk_status`, `leftCount` in `LibraryJob`, and the rules for subtitles and missing files.
+- A file whose name says nothing gets the series of its folder (`library.md` §6.13-5). No new command.
 
 ---
 
