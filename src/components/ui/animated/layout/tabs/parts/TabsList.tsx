@@ -13,6 +13,8 @@ export default function TabsList(props: TabsListProps): ReactNode {
 
 	// State
 	const [box, setBox] = useState<IndicatorBox | null>(null);
+	/** How far the list is scrolled. The layer of the line scrolls along with the tabs, and `box` is measured from the edge that is in sight. */
+	const [scrolled, setScrolled] = useState<string>("none");
 	/** The tab `box` was measured on. */
 	const [boxOf, setBoxOf] = useState<string>(value);
 
@@ -31,6 +33,7 @@ export default function TabsList(props: TabsListProps): ReactNode {
 
 		const next = readIndicatorBox(host, measureEl, variant, orientation);
 		setBoxOf(value);
+		setScrolled(host.scrollLeft === 0 && host.scrollTop === 0 ? "none" : `translate(${host.scrollLeft}px, ${host.scrollTop}px)`);
 		setBox((prev) => (prev && prev.x === next.x && prev.y === next.y && prev.width === next.width && prev.height === next.height ? prev : next));
 	}
 
@@ -191,7 +194,7 @@ export default function TabsList(props: TabsListProps): ReactNode {
 			)}
 		>
 			{/* Clip the spring so mid-flight x/width can't inflate scrollWidth after a close. */}
-			<div className="pointer-events-none absolute inset-0 z-0 overflow-hidden" aria-hidden>
+			<div aria-hidden style={{ transform: scrolled }} className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
 				{box && stretches ? <StretchIndicator box={box} tab={boxOf} motionOn={motionOn} className={indicatorClassName} /> : null}
 				{box && !stretches ? <SlidingIndicator box={box} variant={variant} motionOn={motionOn} className={indicatorClassName} /> : null}
 			</div>
