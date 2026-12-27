@@ -14,9 +14,9 @@ export type Cells = { cols: number; rows: number; cell: number };
  * const { hostRef, cols, cell } = useCells(2);
  * ```
  */
-export default function useCells(size: number): Cells & { hostRef: RefObject<HTMLDivElement | null> } {
+export default function useCells<E extends HTMLElement = HTMLDivElement>(size: number): Cells & { hostRef: RefObject<E | null> } {
 	// Refs
-	const hostRef = useRef<HTMLDivElement>(null);
+	const hostRef = useRef<E>(null);
 
 	// State
 	const [cells, setCells] = useState<Cells>({ cols: 0, rows: 0, cell: size });

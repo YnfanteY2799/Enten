@@ -1,6 +1,7 @@
 import { isTabDisabled, listOrientationClass, readIndicatorBox, scrollTabIntoList, useTabs, type IndicatorBox, type TabsListProps } from "./utils.ts";
 import { useEffectEvent, useLayoutEffect, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
 import SlidingIndicator from "./SlidingIndicator.tsx";
+import StretchIndicator from "./StretchIndicator.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 
 export default function TabsList(props: TabsListProps): ReactNode {
@@ -12,6 +13,12 @@ export default function TabsList(props: TabsListProps): ReactNode {
 
 	// State
 	const [box, setBox] = useState<IndicatorBox | null>(null);
+	/** The tab `box` was measured on. */
+	const [boxOf, setBoxOf] = useState<string>(value);
+
+	// Constants
+	const stretches = variant === "underline" && orientation === "horizontal";
+	const motionOn = animate && !reduce;
 
 	// Functions
 	function measureList(): void {
@@ -23,6 +30,7 @@ export default function TabsList(props: TabsListProps): ReactNode {
 		const measureEl = (active.closest("[data-tabs-trigger-root]") as HTMLElement | null) ?? active;
 
 		const next = readIndicatorBox(host, measureEl, variant, orientation);
+		setBoxOf(value);
 		setBox((prev) => (prev && prev.x === next.x && prev.y === next.y && prev.width === next.width && prev.height === next.height ? prev : next));
 	}
 
@@ -184,7 +192,8 @@ export default function TabsList(props: TabsListProps): ReactNode {
 		>
 			{/* Clip the spring so mid-flight x/width can't inflate scrollWidth after a close. */}
 			<div className="pointer-events-none absolute inset-0 z-0 overflow-hidden" aria-hidden>
-				{box ? <SlidingIndicator box={box} variant={variant} motionOn={animate && !reduce} className={indicatorClassName} /> : null}
+				{box && stretches ? <StretchIndicator box={box} tab={boxOf} motionOn={motionOn} className={indicatorClassName} /> : null}
+				{box && !stretches ? <SlidingIndicator box={box} variant={variant} motionOn={motionOn} className={indicatorClassName} /> : null}
 			</div>
 			{children}
 		</div>

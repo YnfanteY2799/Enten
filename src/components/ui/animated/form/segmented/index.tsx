@@ -215,7 +215,7 @@ export default function Segmented<T extends string>(props: SegmentedProps<T>): R
 							"transition-colors duration-200 ease-out",
 							"focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
 							"data-disabled:cursor-not-allowed data-disabled:opacity-40",
-							active ? "text-background" : "text-foreground/55 hover:text-foreground",
+							active ? "text-background" : "text-foreground/70 hover:text-foreground",
 							metrics.item,
 						)}
 						render={(renderProps) => (
