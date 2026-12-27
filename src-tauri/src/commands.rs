@@ -2098,6 +2098,96 @@ pub async fn favorites_reorder(
     }
 }
 
+/// The categories of a mode (D-88), in the order of the tabs.
+#[tauri::command]
+pub async fn categories_list(
+    db: State<'_, Db>,
+    store: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<Vec<library::Category>, IpcError> {
+    lock.require_unlocked()?;
+    library::categories(&db, mode, store.get().await?.hide18()).await
+}
+
+/// Makes a category, or changes one when it has an `id`.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn category_save(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    id: Option<i64>,
+    mode: Mode,
+    name: String,
+    sort: Option<String>,
+    takes_new: Option<bool>,
+) -> Result<library::Category, IpcError> {
+    lock.require_unlocked()?;
+    let change = library::CategoryChange {
+        name,
+        sort,
+        takes_new,
+    };
+    library.save_category(&app, &db, id, mode, change).await
+}
+
+/// Its series stay in the library.
+#[tauri::command]
+pub async fn category_remove(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    id: i64,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    library.remove_category(&app, &db, id).await
+}
+
+#[tauri::command]
+pub async fn categories_reorder(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    ids: Vec<i64>,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    library.reorder_categories(&app, &db, mode, ids).await
+}
+
+/// Puts series in a category or takes them out: all of them, or none.
+#[tauri::command]
+pub async fn category_put(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    id: i64,
+    series_ids: Vec<i64>,
+    on: bool,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    library.put_in_category(&app, &db, id, series_ids, on).await
+}
+
+/// The user's own order of a category.
+#[tauri::command]
+pub async fn category_arrange(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    id: i64,
+    series_ids: Vec<i64>,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    library.arrange_category(&app, &db, id, series_ids).await
+}
+
 /// Plan to Watch / Read (F67) in its new order. A series it leaves out goes last.
 #[tauri::command]
 pub async fn plan_reorder(

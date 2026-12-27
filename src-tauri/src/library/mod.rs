@@ -1,6 +1,7 @@
 //! The library (M08): where finished downloads go, what is in the folders, and which series it belongs to.
 //! Contract: `docs/reference/library.md`.
 
+mod categories;
 mod detail;
 mod duplicates;
 mod edit;
@@ -22,6 +23,7 @@ use std::path::{Path, PathBuf};
 use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager};
 
+pub use self::categories::{Category, CategoryChange};
 pub use self::detail::SeriesDetail;
 pub use self::duplicates::{Cleaned, Duplicate};
 pub use self::edit::Change;
@@ -171,6 +173,11 @@ async fn series_name(db: &Db, id: i64) -> Result<Option<SeriesName>, IpcError> {
 /// `library_list`.
 pub async fn list(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<LibraryItem>, IpcError> {
     items::list(db, mode, hide18).await
+}
+
+/// `categories_list`.
+pub async fn categories(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<Category>, IpcError> {
+    categories::list(db, mode, hide18).await
 }
 
 /// `duplicates_list`.

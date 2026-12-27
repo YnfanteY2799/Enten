@@ -12,6 +12,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager};
 use tokio::sync::{Mutex, Notify, mpsc};
 
+use super::categories::{self, Category, CategoryChange};
 use super::detail::{self, SeriesDetail};
 use super::duplicates::{self, Cleaned};
 use super::edit::{self, Change};
@@ -210,6 +211,67 @@ impl Library {
     ) -> Result<(), IpcError> {
         edit::set_favorite(db, mode, series_id, on).await?;
         emit_changed(app, mode, &[series_id]);
+        Ok(())
+    }
+
+    /// `category_save`.
+    pub async fn save_category(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        id: Option<i64>,
+        mode: Mode,
+        change: CategoryChange,
+    ) -> Result<Category, IpcError> {
+        let saved = categories::save(db, id, mode, change).await?;
+        emit_changed(app, mode, &[]);
+        Ok(saved)
+    }
+
+    /// `category_remove`.
+    pub async fn remove_category(&self, app: &AppHandle, db: &Db, id: i64) -> Result<(), IpcError> {
+        let mode = categories::remove(db, id).await?;
+        emit_changed(app, mode, &[]);
+        Ok(())
+    }
+
+    /// `categories_reorder`.
+    pub async fn reorder_categories(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        mode: Mode,
+        ids: Vec<i64>,
+    ) -> Result<(), IpcError> {
+        categories::reorder(db, mode, ids).await?;
+        emit_changed(app, mode, &[]);
+        Ok(())
+    }
+
+    /// `category_put`.
+    pub async fn put_in_category(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        id: i64,
+        series_ids: Vec<i64>,
+        on: bool,
+    ) -> Result<(), IpcError> {
+        let mode = categories::put(db, id, series_ids.clone(), on).await?;
+        emit_changed(app, mode, &series_ids);
+        Ok(())
+    }
+
+    /// `category_arrange`.
+    pub async fn arrange_category(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        id: i64,
+        series_ids: Vec<i64>,
+    ) -> Result<(), IpcError> {
+        let mode = categories::arrange(db, id, series_ids.clone()).await?;
+        emit_changed(app, mode, &series_ids);
         Ok(())
     }
 

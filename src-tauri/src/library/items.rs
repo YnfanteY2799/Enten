@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use sqlx::sqlite::SqliteRow;
 
+use super::categories::{self, InCategory};
 use crate::clock::now_ms;
 use crate::db::Db;
 use crate::error::IpcError;
@@ -96,6 +97,8 @@ pub struct LibraryItem {
     pub finish_by: Option<i64>,
     /// What is shared of it now, or was when sharing was paused. The last one started first.
     pub shares: Vec<Share>,
+    /// The categories it is in, in the order of the tabs.
+    pub categories: Vec<InCategory>,
 }
 
 /// A torrent that shares files of a series from the library.
@@ -297,6 +300,7 @@ async fn read(
     .bind(only)
     .fetch_all(&mut *tx)
     .await?;
+    let mut categories = categories::by_series(&mut tx, mode, only).await?;
     tx.commit().await?;
 
     let mut by_series: HashMap<i64, Vec<Unit>> = HashMap::new();
@@ -314,6 +318,7 @@ async fn read(
             let units = by_series.remove(&id).unwrap_or_default();
             let mut item = item(row, units, now)?;
             item.shares = shares.remove(&id).unwrap_or_default();
+            item.categories = categories.remove(&id).unwrap_or_default();
             Ok(item)
         })
         .collect()
@@ -462,6 +467,7 @@ fn item(row: &SqliteRow, mut units: Vec<Unit>, now: i64) -> Result<LibraryItem, 
             .and_then(|at| units.into_iter().nth(at))
             .map(next_unit_of),
         shares: Vec::new(),
+        categories: Vec::new(),
     })
 }
 

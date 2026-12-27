@@ -10,7 +10,7 @@ use crate::settings::Mode;
 
 /// `have` in the order of `wanted`. What `wanted` leaves out keeps its order and goes last; what is not in `have` is
 /// skipped, so an answer the page kept too long cannot bring anything back.
-fn arranged(have: &[i64], wanted: &[i64]) -> Vec<i64> {
+pub(super) fn arranged(have: &[i64], wanted: &[i64]) -> Vec<i64> {
     let known: HashSet<i64> = have.iter().copied().collect();
     let mut placed = HashSet::new();
     wanted
