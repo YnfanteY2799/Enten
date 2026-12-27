@@ -1,3 +1,4 @@
+import { runningOf } from "./finish.ts";
 import { shelfProgress } from "./shelf.ts";
 
 import type { LibraryItem } from "@/api/Library/index.ts";
@@ -99,6 +100,8 @@ export const MINE = {
 	unscored: ({ score }) => score === null,
 	untagged: ({ tags }) => tags.length === 0,
 	airing: ({ airing }) => airing === "RELEASING",
+	/** A date to finish it by, which counts now. */
+	dated: (item) => runningOf(item) !== null,
 } as const satisfies Record<string, (item: LibraryItem) => boolean>;
 export type MineKey = keyof typeof MINE;
 

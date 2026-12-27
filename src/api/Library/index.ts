@@ -58,6 +58,8 @@ export type LibraryItem = {
 	favorite: number | null;
 	plan: { position: number; starred: boolean } | null;
 	totalUnits: number | null;
+	/** How many are out, as far as Enten knows them. */
+	out: number;
 	done: number;
 	onDisk: number;
 	/** On disk and not watched or read: the badge. */
@@ -72,6 +74,8 @@ export type LibraryItem = {
 	addedAt: number;
 	startedAt: number | null;
 	completedAt: number | null;
+	/** The day the user wants to be done by. */
+	finishBy: number | null;
 	/** What is shared of it, the last one started first. */
 	shares: Array<LibraryShare>;
 };
@@ -209,6 +213,7 @@ export type LibraryChange = {
 	tags?: ReadonlyArray<string>;
 	startedAt?: number | null;
 	completedAt?: number | null;
+	finishBy?: number | null;
 };
 
 export function librarySet(seriesId: number, change: LibraryChange): Promise<LibraryItem> {

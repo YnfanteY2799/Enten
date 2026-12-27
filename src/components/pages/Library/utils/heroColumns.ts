@@ -75,7 +75,7 @@ export function spaceColumns(
 	];
 }
 
-/** *This week*: what comes out on each day. */
+/** *This week*: what comes out, and what is to be finished, on each day. */
 export function weekColumns(
 	week: ReadonlyArray<WeekDay>,
 	picked: string | null,
@@ -83,18 +83,19 @@ export function weekColumns(
 	mode: Mode,
 	{ t, intl }: Pick<IntlState, "t" | "intl">,
 ): ReadonlyArray<TideColumn> {
-	const most = Math.max(1, ...week.map(({ arrivals }) => arrivals.length));
-	return week.map(({ key, at, arrivals }, index) => {
-		const count = arrivals.length;
+	const most = Math.max(1, ...week.map(({ arrivals, goals }) => arrivals.length + goals.length));
+	return week.map(({ key, at, arrivals, goals }, index) => {
+		const count = arrivals.length + goals.length;
 		return {
 			key,
 			figure: String(count),
 			empty: count === 0,
 			on: key === picked,
 			level: count / most,
-			items: arrivals.map(({ item }) => item),
+			// One series can be both.
+			items: [...new Set([...arrivals, ...goals].map(({ item }) => item))],
 			name: index === 0 ? t("library.week.today") : intl.formatDate(at, { weekday: "short" }),
-			label: t("library.week.show", { mode, count, when: intl.formatDate(at, { weekday: "long", day: "numeric" }) }),
+			label: t("library.week.show", { mode, count: arrivals.length, goals: goals.length, when: intl.formatDate(at, { weekday: "long", day: "numeric" }) }),
 			onPress: () => onPick(key === picked ? null : key),
 		};
 	});

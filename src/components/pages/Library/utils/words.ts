@@ -1,8 +1,10 @@
 import { clockText } from "@/components/session/utils/players.ts";
 import { genreName } from "@/utils/i18n/genre.ts";
+import { runningOf } from "./finish.ts";
 
 import type { LibraryItem, NextUnit } from "@/api/Library/index.ts";
 import type { Fit } from "./evening.ts";
+import type { Rate } from "./finish.ts";
 import type { IntlState } from "@/utils/i18n/types.ts";
 import type { Mode } from "@/types/common.ts";
 
@@ -19,11 +21,26 @@ export function watchText(next: NextUnit, t: IntlState["t"]): string {
 	return next.positionS !== null && next.positionS >= 5 ? t("player.resume", { unit, at: clockText(next.positionS) }) : t("player.watch", { unit });
 }
 
-/** Where a series goes on: "Next · E28", "Start · E1", or why there is nothing to go on with. */
+/** "48 min", "1 h 36 min". */
+export function longText(minutes: number, t: IntlState["t"]): string {
+	return minutes < 60 ? t("library.pick.fit.min", { minutes }) : t("library.pick.fit.hours", { hours: Math.floor(minutes / 60), minutes: minutes % 60 });
+}
+
+/** "2 a day", "one every 3 days", and on the last of its days "4 today". */
+export function rateText({ perDay, every }: Rate, days: number, t: IntlState["t"]): string {
+	if (days === 1) return t("library.finish.today", { count: perDay });
+	return every > 1 ? t("library.finish.every", { count: every }) : t("library.finish.daily", { count: perDay });
+}
+
+/** Where a series goes on: "Next · E28", "Start · E1", or why there is nothing to go on with. With a date to finish by, "E28 · 2 a day". */
 export function nextText(item: LibraryItem, { t, intl }: Words): string {
 	const { next, nextAiring, done, totalUnits, mode, status } = item;
 	if (next) {
 		const unit = unitName(next, t);
+		const finish = runningOf(item);
+		if (finish && finish.days <= 0)
+			return t("library.finish.card.late", { unit, when: intl.formatDate(item.finishBy ?? 0, { day: "numeric", month: "short" }) });
+		if (finish && finish.left > 0) return t("library.finish.card", { unit, rate: rateText(finish, finish.days, t) });
 		if (status === "repeating") return t("library.next.again", { unit });
 		return t(done === 0 && next.fraction === 0 ? "library.next.start" : "library.next.next", { unit });
 	}
@@ -40,8 +57,7 @@ export function nextText(item: LibraryItem, { t, intl }: Words): string {
 export function fitText({ next }: Pick<LibraryItem, "next">, { count, minutes }: Fit, t: IntlState["t"]): string {
 	if (!next) return "";
 	const [first, last] = [unitName(next, t), unitName({ kind: next.kind, number: next.number + count - 1 }, t)];
-	const long = minutes < 60 ? t("library.pick.fit.min", { minutes }) : t("library.pick.fit.hours", { hours: Math.floor(minutes / 60), minutes: minutes % 60 });
-	return t("library.pick.fit", { count, first, last, long });
+	return t("library.pick.fit", { count, first, last, long: longText(minutes, t) });
 }
 
 /** "27/28". While the length is not known, "27 watched", or nothing before the first one. */

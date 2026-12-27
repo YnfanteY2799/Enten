@@ -14,6 +14,7 @@ import DateFields from "./editor/DateFields.tsx";
 import TitleField from "./editor/TitleField.tsx";
 import CoverField from "./editor/CoverField.tsx";
 import DoneField from "./editor/DoneField.tsx";
+import FinishField from "./editor/FinishField.tsx";
 import TagField from "./editor/TagField.tsx";
 import ShelfPicture from "./ShelfPicture.tsx";
 import HeartButton from "./HeartButton.tsx";
@@ -67,6 +68,7 @@ function EditorBody({ item, edits }: { item: LibraryItem; edits: LibraryEdits })
 				</div>
 			</fieldset>
 			<DoneField item={item} onSave={(done): void => edits.setDone(item, done)} />
+			<FinishField item={item} onSave={(finishBy): void => edits.change(item, { finishBy })} />
 			<div className="flex flex-wrap items-center justify-between gap-3">
 				<p aria-hidden className="text-[13.5px] font-semibold">
 					{t("library.score.label")}

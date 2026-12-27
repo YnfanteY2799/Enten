@@ -15,6 +15,7 @@ import HeartButton from "./HeartButton.tsx";
 import GoOnButton from "./GoOnButton.tsx";
 import ShareButton from "./ShareButton.tsx";
 import EditButton from "./EditButton.tsx";
+import FinishField from "./editor/FinishField.tsx";
 import { LINK } from "./line/classes.ts";
 import { Link } from "react-router";
 
@@ -143,6 +144,8 @@ export default function LookInside({ item, shelf, edits, onLook }: LookInsidePro
 						data-look-inside={shown.seriesId}
 						onKeyDown={(event): void => {
 							if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+							// In a date they go from the day to the month.
+							if (event.target instanceof HTMLInputElement) return;
 							event.preventDefault();
 							step(event.key === "ArrowRight" ? 1 : -1);
 						}}
@@ -165,6 +168,7 @@ export default function LookInside({ item, shelf, edits, onLook }: LookInsidePro
 							</Description>
 							<p className="mt-0.5 text-[13.5px] font-medium tabular-nums">{standText(shown, words)}</p>
 							<LookBody key={shown.seriesId} item={shown} />
+							<FinishField key={`finish-${shown.seriesId}`} item={shown} onSave={(finishBy): void => edits.change(shown, { finishBy })} className="mt-5" />
 							<div className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-2">
 								<GoOnButton item={shown} onGo={(): void => onLook(null)} />
 								<Link to={shelfPath(shown)} className={cn(LINK, "inline-flex items-center")}>

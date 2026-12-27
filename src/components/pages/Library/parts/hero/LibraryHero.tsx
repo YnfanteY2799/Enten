@@ -12,6 +12,7 @@ import PondSky from "@/components/ui/dither/PondSky.tsx";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { arrivalsOf, weekOf } from "../../utils/week.ts";
+import { goalsOf } from "../../utils/finish.ts";
 import { usePointed } from "../../utils/pointed.ts";
 import { useMemo, useState, type ReactNode } from "react";
 import { sizeOf } from "../../utils/space.ts";
@@ -73,12 +74,17 @@ export default function LibraryHero({ mode, items, edits, follows, onSort, onSha
 	// Memoized Constants
 	const groups = useMemo(() => standGroups(items), [items]);
 	const arrivals = useMemo(() => arrivalsOf(items), [items]);
-	const week = useMemo(() => weekOf(arrivals), [arrivals]);
+	const goals = useMemo(() => goalsOf(items), [items]);
+	const week = useMemo(() => weekOf(arrivals, goals), [arrivals, goals]);
 
 	// Constants
 	const { t } = words;
 	const bytes = sizeOf(items);
-	const views: ReadonlyArray<HeroView> = ["progress", ...(bytes > 0 ? (["space"] as const) : []), ...(arrivals.length > 0 ? (["week"] as const) : [])];
+	const views: ReadonlyArray<HeroView> = [
+		"progress",
+		...(bytes > 0 ? (["space"] as const) : []),
+		...(arrivals.length + goals.length > 0 ? (["week"] as const) : []),
+	];
 	const view = views.find((one) => one === params.get("hero")) ?? "progress";
 	const shown = pointed !== null && (follows || held) ? items.find(({ seriesId }) => seriesId === pointed) : undefined;
 	const filtered = filterText(readFilter(params), params.get("tab"));
@@ -130,7 +136,7 @@ export default function LibraryHero({ mode, items, edits, follows, onSort, onSha
 
 	function renderWords(): ReactNode {
 		if (shown) return <HeroNow item={shown} edits={edits} space={view === "space"} onClose={(): void => point(null)} />;
-		if (view === "week") return <HeroWeek mode={mode} arrivals={arrivals} week={week} day={week.find(({ key }) => key === day) ?? null} />;
+		if (view === "week") return <HeroWeek mode={mode} arrivals={arrivals} goals={goals} week={week} day={week.find(({ key }) => key === day) ?? null} />;
 		if (view === "space")
 			return (
 				<HeroSpace

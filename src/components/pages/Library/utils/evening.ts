@@ -12,6 +12,12 @@ const EPISODE = 24;
 const CHAPTER = 7;
 const VOLUME = 60;
 
+/** How long one of them takes, in minutes. */
+export function usualMinutes({ next, mode, minutes }: Pick<LibraryItem, "next" | "mode" | "minutes">): number {
+	const kind = next?.kind ?? (mode === "anime" ? "episode" : "chapter");
+	return kind === "volume" ? VOLUME : kind === "chapter" ? CHAPTER : (minutes ?? EPISODE);
+}
+
 /**
  * How many of the next ones that are here fit in `time` minutes, one after another. `null`: not even the first. One that is begun counts for what
  * is left of it.
@@ -21,9 +27,10 @@ const VOLUME = 60;
  * fitting(item, 60); // { count: 2, minutes: 47 }
  * ```
  */
-export function fitting({ next, ready, minutes }: LibraryItem, time: number): Fit | null {
+export function fitting(item: LibraryItem, time: number): Fit | null {
+	const { next, ready } = item;
 	if (!next || ready === 0) return null;
-	const usual = next.kind === "volume" ? VOLUME : next.kind === "chapter" ? CHAPTER : (minutes ?? EPISODE);
+	const usual = usualMinutes(item);
 	const first = (next.durationS ? next.durationS / 60 : usual) * (1 - next.fraction);
 	if (first > time) return null;
 	const count = 1 + Math.min(ready - 1, Math.floor((time - first) / usual));
