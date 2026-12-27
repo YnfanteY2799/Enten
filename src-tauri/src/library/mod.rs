@@ -8,9 +8,11 @@ mod edit;
 mod filing;
 mod folders;
 mod items;
+mod job;
 mod layout;
 mod lost;
 mod many;
+mod moving;
 mod names;
 mod order;
 mod progress;
@@ -31,13 +33,14 @@ pub use self::edit::Change;
 pub use self::filing::{Filed, From, Incoming, Release};
 pub use self::folders::LibraryFolder;
 pub use self::items::{LibraryItem, ListStatus};
+pub use self::job::LibraryJob;
 use self::layout::SeriesName;
 pub use self::lost::{LostFile, Restored};
 pub use self::many::ManyChange;
 pub use self::order::favorites;
 pub use self::progress::{Progress, Step, keep_progress, units_in};
 use self::scan::Root;
-pub use self::service::{Library, ScanSummary};
+pub use self::service::{Library, OldFolder, ScanSummary};
 pub use self::sorting::{LibraryFile, Matched, UnsortedFile};
 pub use self::whole::{Whole, WholeFile, whole};
 use crate::db::{Db, Priority, json_ids, path_key};
@@ -66,7 +69,14 @@ pub async fn file_release(
         None => find_series(app, db, mode, release.name).await?,
     };
     let root = match &series {
-        Some(series) => folders::home(db, &roots(&folders), mode, series.id).await?,
+        Some(series) => {
+            let mut roots = roots(&folders);
+            // Nothing new goes into a folder that is being emptied.
+            if let Some(library) = app.and_then(|app| app.try_state::<Library>()) {
+                roots.retain(|root| !library.empties(root));
+            }
+            folders::home(db, &roots, mode, series.id).await?
+        }
         None => None,
     };
     let root = root.unwrap_or_else(|| PathBuf::from(folders.main(mode)));
@@ -277,7 +287,21 @@ pub async fn delete_files(
         let path = PathBuf::from(path);
         match std::fs::remove_file(&path) {
             Ok(()) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                // It may have moved to another folder since the rows were read.
+                let now: Option<String> =
+                    sqlx::query_scalar("SELECT path FROM files WHERE id = ?1")
+                        .bind(id)
+                        .fetch_optional(&db.reader)
+                        .await?;
+                if let Some(now) = now.map(PathBuf::from).filter(|now| *now != path) {
+                    if let Err(e) = std::fs::remove_file(&now) {
+                        tracing::warn!(path = %now.display(), error = %e, "deleting a library file failed");
+                        continue;
+                    }
+                    remove_empty_parents(&now, &roots);
+                }
+            }
             Err(e) => {
                 tracing::warn!(path = %path.display(), error = %e, "deleting a library file failed");
                 continue;

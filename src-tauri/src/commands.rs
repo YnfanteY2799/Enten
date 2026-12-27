@@ -329,8 +329,12 @@ pub async fn disk_status(
     db: State<'_, Db>,
     store: State<'_, SettingsStore>,
     engine: State<'_, TorrentEngine>,
+    path: Option<String>,
 ) -> Result<DiskStatus, IpcError> {
-    engine.disk_status(&db, &store.get().await?.storage).await
+    let path = path.map(PathBuf::from);
+    engine
+        .disk_status(&db, &store.get().await?.storage, path.as_deref())
+        .await
 }
 
 #[tauri::command]
@@ -1987,6 +1991,64 @@ pub async fn library_folder_remove(
 ) -> Result<Vec<library::LibraryFolder>, IpcError> {
     lock.require_unlocked()?;
     library.remove_folder(&app, &db, mode, &path).await
+}
+
+/// The main folder of a mode. With `move` the files follow, and `enten:library-job` says how far they are.
+#[tauri::command]
+pub async fn library_folder_set(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    path: String,
+    old: library::OldFolder,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    library.set_folder(&app, &db, mode, path, old).await
+}
+
+#[tauri::command]
+pub async fn library_move(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    series_ids: Vec<i64>,
+    to: String,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    library.move_series(&app, &db, series_ids, &to).await
+}
+
+#[tauri::command]
+pub async fn library_job(
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+) -> Result<Option<library::LibraryJob>, IpcError> {
+    lock.require_unlocked()?;
+    Ok(library.job())
+}
+
+#[tauri::command]
+pub async fn library_job_stop(
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    library.stop_job(&db).await
+}
+
+#[tauri::command]
+pub async fn library_job_resume(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    library.resume_job(&app, &db).await
 }
 
 #[tauri::command]

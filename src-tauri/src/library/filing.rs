@@ -485,18 +485,37 @@ async fn copy_over(
     let part = target.with_file_name(format!(".enten-{file_id}.part"));
     let (from, to) = (source.to_path_buf(), target.to_path_buf());
     blocking(move || {
-        let copied = copy_checked(&from, &part, &to);
-        if copied.is_err() {
-            let _ = std::fs::remove_file(&part);
-        }
-        copied
+        copy_whole(&from, &part, &to, &mut |_| true)?;
+        // Something has it open: one file, where it was.
+        std::fs::remove_file(&from).inspect_err(|_| {
+            let _ = std::fs::remove_file(&to);
+        })
     })
     .await
 }
 
-/// Copies to `part`, reads it back, and only then gives it its name and deletes the source.
-fn copy_checked(from: &Path, part: &Path, to: &Path) -> std::io::Result<()> {
+/// Copies to `part`, reads it back, and only then gives it its name. The source stays. Nothing is left behind when it
+/// fails. `on` hears of every piece, first written and then read back, and stops the copy with `false`.
+pub(super) fn copy_whole(
+    from: &Path,
+    part: &Path,
+    to: &Path,
+    on: &mut dyn FnMut(u64) -> bool,
+) -> std::io::Result<()> {
+    let copied = copy_checked(from, part, on).and_then(|()| std::fs::rename(part, to));
+    if copied.is_err() {
+        let _ = std::fs::remove_file(part);
+    }
+    copied
+}
+
+fn copy_checked(from: &Path, part: &Path, on: &mut dyn FnMut(u64) -> bool) -> std::io::Result<()> {
+    let mut heard = |n: usize| match on(n as u64) {
+        true => Ok(()),
+        false => Err(std::io::Error::new(ErrorKind::Interrupted, "stopped")),
+    };
     let mut source = File::open(from)?;
+    let before = source.metadata()?;
     let mut out = File::create(part)?;
     let mut sent = Sha256::new();
     let mut buf = vec![0u8; HASH_EDGE as usize];
@@ -507,8 +526,16 @@ fn copy_checked(from: &Path, part: &Path, to: &Path) -> std::io::Result<()> {
         }
         sent.update(&buf[..n]);
         out.write_all(&buf[..n])?;
+        heard(n)?;
     }
-    if let Ok(modified) = source.metadata().and_then(|meta| meta.modified()) {
+    let after = source.metadata()?;
+    if (before.len(), before.modified().ok()) != (after.len(), after.modified().ok()) {
+        return Err(std::io::Error::new(
+            ErrorKind::InvalidData,
+            "the file changed while it was copied",
+        ));
+    }
+    if let Ok(modified) = after.modified() {
         let _ = out.set_modified(modified);
     }
     out.sync_all()?;
@@ -521,17 +548,15 @@ fn copy_checked(from: &Path, part: &Path, to: &Path) -> std::io::Result<()> {
             break;
         }
         kept.update(&buf[..n]);
+        heard(n)?;
     }
-    drop(copy);
     if sent.finalize() != kept.finalize() {
         return Err(std::io::Error::new(
             ErrorKind::InvalidData,
             "the copy is different",
         ));
     }
-    std::fs::rename(part, to)?;
-    drop(source);
-    std::fs::remove_file(from)
+    Ok(())
 }
 
 pub(super) struct Seen {
@@ -585,12 +610,12 @@ pub(super) async fn blocking<T: Send + 'static>(
         .map_err(reason)
 }
 
-fn failed(reason: &str) -> IpcError {
+pub(super) fn failed(reason: &str) -> IpcError {
     IpcError::new("filing", reason)
 }
 
 /// Why a file did not move, in the words the row keeps after `filing: `.
-fn reason(e: std::io::Error) -> IpcError {
+pub(super) fn reason(e: std::io::Error) -> IpcError {
     match e.kind() {
         ErrorKind::NotFound => failed("folder_missing"),
         ErrorKind::PermissionDenied => failed("no_permission"),
@@ -614,9 +639,27 @@ mod tests {
         );
         let bytes: Vec<u8> = (0..3_000_000u32).map(|n| (n % 251) as u8).collect();
         std::fs::write(&from, &bytes).unwrap();
-        copy_checked(&from, &part, &to).unwrap();
+        copy_whole(&from, &part, &to, &mut |_| true).unwrap();
+        assert!(from.is_file(), "the source goes last");
         assert_eq!(std::fs::read(&to).unwrap(), bytes);
-        assert!(!from.exists() && !part.exists());
+        assert!(!part.exists());
+    }
+
+    #[test]
+    fn a_copy_that_is_stopped_leaves_nothing_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = |name: &str| dir.path().join(name);
+        std::fs::write(at("a.mkv"), vec![7; 3_000_000]).unwrap();
+        // While it is written, and while it is read back.
+        for pieces in [1, 4] {
+            let mut left = pieces;
+            let stopped = copy_whole(&at("a.mkv"), &at(".part"), &at("b.mkv"), &mut |_| {
+                left -= 1;
+                left > 0
+            });
+            assert_eq!(stopped.unwrap_err().kind(), ErrorKind::Interrupted);
+            assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        }
     }
 
     #[tokio::test]

@@ -8,10 +8,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
-use tauri::{AppHandle, Manager};
-use tokio::sync::{Mutex, Notify, mpsc};
+use tauri::{AppHandle, Emitter, Manager};
+use tokio::sync::{Mutex, Notify, OwnedMutexGuard, mpsc};
 
 use super::categories::{self, Category, CategoryChange};
 use super::detail::{self, SeriesDetail};
@@ -20,16 +20,19 @@ use super::edit::{self, Change};
 use super::filing::blocking;
 use super::folders::{self, LibraryFolder};
 use super::items::{self, LibraryItem};
+use super::job::{self, JOB, JobKind, JobState, LibraryJob, Meter};
 use super::lost::{self, Lost, LostFile, Restored};
 use super::many::{self, ManyChange};
+use super::moving::{self, Kept, Mover, What};
 use super::order;
 use super::progress::{self, Progress, Step};
 use super::scan::{Report, Root, is_hidden, scan};
 use super::sorting::{Desk, Matched, UnsortedFile, unsorted};
 use super::{emit_changed, modes_of, paths_of, places, roots};
 use crate::db::Db;
-use crate::engine::TorrentEngine;
+use crate::engine::{TorrentEngine, disk};
 use crate::error::IpcError;
+use crate::lock::library_events_allowed;
 use crate::series::{SeriesMatcher, covers};
 use crate::settings::{Mode, SettingsStore, Storage};
 use crate::sources::SourceEngine;
@@ -46,6 +49,18 @@ const ANSWER_WITHIN: Duration = Duration::from_secs(10);
 const MOST_BREAKS: u32 = 5;
 /// `enten:library-changed` comes at most this often.
 const EVENT_EVERY: Duration = Duration::from_secs(1);
+
+/// A scan can be asking whether a job runs at the same moment.
+const CLAIM_WITHIN: Duration = Duration::from_millis(500);
+
+/// What `library_folder_set` does with what is in the folder that was the main one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OldFolder {
+    Move,
+    /// It stays in the list, as one more folder.
+    Keep,
+}
 
 /// `library_scan`.
 #[derive(Debug, Clone, Serialize)]
@@ -70,6 +85,10 @@ struct Inner {
     folders_changed: Notify,
     /// One change of the list of folders at a time.
     folders: Mutex<()>,
+    /// Held by the one long job for as long as it runs.
+    working: Arc<Mutex<()>>,
+    /// The job that is running, or that did not get to its end.
+    job: parking_lot::Mutex<Option<(Kept, Arc<Meter>)>>,
 }
 
 impl Library {
@@ -79,6 +98,9 @@ impl Library {
         tauri::async_runtime::spawn(async move {
             if let Err(e) = crate::series::complete_units(&db).await {
                 tracing::warn!(error = %e.message, "listing the episodes of the library failed");
+            }
+            if let Err(e) = library.recover(&app, &db).await {
+                tracing::warn!(error = %e.message, "the file that was moving is not in order yet");
             }
             library.follow(&app, &db).await;
         });
@@ -149,6 +171,7 @@ impl Library {
         path: &str,
     ) -> Result<Vec<LibraryFolder>, IpcError> {
         {
+            let _idle = self.claim().await?;
             let _changing = self.0.folders.lock().await;
             let engine = app.state::<TorrentEngine>();
             // As in `remove`.
@@ -181,10 +204,335 @@ impl Library {
                 return Err(e);
             }
             tracing::info!(series = series.len(), "a folder left the library");
+            // Nothing goes on into, or out of, a folder that is not the library's.
+            let job = self.0.job.lock().as_ref().map(|(plan, _)| plan.clone());
+            if job.is_some_and(|plan| moving::concerns(&plan, &folder)) {
+                self.let_go(db).await?;
+            }
         }
         self.folders_changed();
         emit_changed(app, mode, &[]);
         self.folders(app, db, mode).await
+    }
+
+    /// `library_folder_set`. The other folders stay as they are, and the new one can be one of them.
+    pub async fn set_folder(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        mode: Mode,
+        path: String,
+        old: OldFolder,
+    ) -> Result<(), IpcError> {
+        let claim = self.claim().await?;
+        let (plan, empty) = {
+            let _changing = self.0.folders.lock().await;
+            let (now, storage) = places(Some(app), Path::new("")).await?;
+            let main = Root::new(mode, now.main(mode));
+            let wanted = Root::new(mode, path.trim());
+            if main.is(&wanted.path) {
+                return Ok(());
+            }
+            let app_data = app
+                .path()
+                .app_data_dir()
+                .map_err(|e| IpcError::new("internal", e.to_string()))?;
+            let all = roots(&now);
+            let there: Vec<Root> = all
+                .iter()
+                .filter(|root| !(root.mode == mode && root.is(&wanted.path)))
+                .cloned()
+                .collect();
+            let folder = blocking(move || {
+                Ok(folders::check(
+                    &path,
+                    &there,
+                    &folders::not_for_media(&app_data),
+                    false,
+                ))
+            })
+            .await??;
+            let mut more: Vec<String> = now
+                .more(mode)
+                .iter()
+                .filter(|one| !wanted.is(Path::new(one)))
+                .cloned()
+                .collect();
+            if old == OldFolder::Keep && more.len() >= folders::MOST {
+                return Err(IpcError::new(
+                    "invalid_args",
+                    format!("at most {} more folders", folders::MOST),
+                ));
+            }
+            let from = main.path.to_string_lossy().into_owned();
+            let to = folder.to_string_lossy().into_owned();
+            let plan = Kept {
+                job: LibraryJob::new(JobKind::Move, mode),
+                what: What::Folder(from.clone()),
+                to: to.clone(),
+            };
+            let mut empty = false;
+            if old == OldFolder::Move {
+                let todo = moving::todo(db, &all, &plan).await?;
+                empty = todo.is_empty();
+                fits(&main.path, &folder, todo.bytes(), &storage).await?;
+            }
+            // While its files move, the old one is still a folder of the library: whatever happens, nothing gets lost.
+            more.insert(0, from);
+            let patch =
+                json!({ "folders": { mode.as_str(): to, "more": { mode.as_str(): more } } });
+            app.state::<SettingsStore>().set(patch).await?;
+            (plan, empty)
+        };
+        self.folders_changed();
+        emit_changed(app, mode, &[]);
+        if old == OldFolder::Move {
+            let run = self
+                .clone()
+                .work(app.clone(), db.clone(), plan, claim, empty);
+            if empty {
+                run.await;
+            } else {
+                tauri::async_runtime::spawn(run);
+            }
+        }
+        Ok(())
+    }
+
+    /// `library_move`.
+    pub async fn move_series(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        series_ids: Vec<i64>,
+        to: &str,
+    ) -> Result<(), IpcError> {
+        let modes = modes_of(db, &series_ids).await?;
+        let [mode] = modes[..] else {
+            return Err(IpcError::new(
+                "invalid_args",
+                "pick series of one mode that are in the library",
+            ));
+        };
+        let claim = self.claim().await?;
+        let (folders, storage) = places(Some(app), Path::new("")).await?;
+        let roots = roots(&folders);
+        let known = |root: &&Root| root.mode == mode && root.is(&Root::new(mode, to).path);
+        let Some(target) = roots.iter().find(known) else {
+            return Err(IpcError::new(
+                "not_found",
+                "that is not a folder of the library",
+            ));
+        };
+        let plan = Kept {
+            job: LibraryJob::new(JobKind::Move, mode),
+            what: What::Series(series_ids),
+            to: target.path.to_string_lossy().into_owned(),
+        };
+        let todo = moving::todo(db, &roots, &plan).await?;
+        let path = target.path.clone();
+        blocking(move || Ok(std::fs::create_dir_all(path)))
+            .await?
+            .map_err(|_| IpcError::new("folder_offline", "that folder cannot be reached"))?;
+        for (from, bytes) in todo.by_folder() {
+            fits(&from, &target.path, bytes, &storage).await?;
+        }
+        tauri::async_runtime::spawn(
+            self.clone()
+                .work(app.clone(), db.clone(), plan, claim, false),
+        );
+        Ok(())
+    }
+
+    /// `library_job`.
+    pub fn job(&self) -> Option<LibraryJob> {
+        self.0.job.lock().as_ref().map(|(_, meter)| meter.job())
+    }
+
+    /// `library_job_stop`. One that is not running is let go: it is not offered again.
+    pub async fn stop_job(&self, db: &Db) -> Result<(), IpcError> {
+        let meter = self.0.job.lock().as_ref().map(|(_, meter)| meter.clone());
+        match meter {
+            Some(meter) if meter.job().state == JobState::Running => {
+                meter.stop();
+                Ok(())
+            }
+            Some(_) => self.let_go(db).await,
+            None => Ok(()),
+        }
+    }
+
+    /// `library_job_resume`.
+    pub async fn resume_job(&self, app: &AppHandle, db: &Db) -> Result<(), IpcError> {
+        let claim = self.claim().await?;
+        let held = self.0.job.lock().clone();
+        let Some((mut plan, meter)) = held else {
+            return Err(IpcError::new("not_found", "there is nothing to go on with"));
+        };
+        plan.job = meter.job();
+        let (folders, _) = places(Some(app), Path::new("")).await?;
+        let to = Root::new(plan.mode(), &plan.to);
+        let known = |root: &Root| root.mode == to.mode && root.is(&to.path);
+        if !roots(&folders).iter().any(known) {
+            self.let_go(db).await?;
+            return Err(IpcError::new(
+                "not_found",
+                "that is not a folder of the library any more",
+            ));
+        }
+        let run = self
+            .clone()
+            .work(app.clone(), db.clone(), plan, claim, false);
+        tauri::async_runtime::spawn(run);
+        Ok(())
+    }
+
+    /// True while a job takes everything out of this folder.
+    pub(super) fn empties(&self, folder: &Root) -> bool {
+        self.0.job.lock().as_ref().is_some_and(|(plan, meter)| {
+            meter.job().state == JobState::Running && moving::empties(plan, folder)
+        })
+    }
+
+    async fn let_go(&self, db: &Db) -> Result<(), IpcError> {
+        *self.0.job.lock() = None;
+        job::forget(db, JOB).await
+    }
+
+    /// One long job at a time.
+    async fn claim(&self) -> Result<OwnedMutexGuard<()>, IpcError> {
+        let working = self.0.working.clone().lock_owned();
+        tokio::time::timeout(CLAIM_WITHIN, working)
+            .await
+            .map_err(|_| IpcError::new("job_running", "the library is moving files"))
+    }
+
+    fn meter(app: &AppHandle, job: LibraryJob, quiet: bool) -> Arc<Meter> {
+        let app = app.clone();
+        Arc::new(Meter::new(job, move |job| {
+            if !quiet && library_events_allowed(&app) {
+                let _ = app.emit("enten:library-job", job);
+            }
+        }))
+    }
+
+    /// What Enten was doing when it ended. The file that was on its way is put in order now, before a scan looks at it;
+    /// the rest waits for the user.
+    async fn recover(&self, app: &AppHandle, db: &Db) -> Result<(), IpcError> {
+        moving::settle(db).await?;
+        let Some(mut plan) = job::kept::<Kept>(db, JOB).await? else {
+            return Ok(());
+        };
+        plan.job.state = JobState::Waiting;
+        plan.job.name = None;
+        let meter = Self::meter(app, plan.job.clone(), false);
+        *self.0.job.lock() = Some((plan, meter.clone()));
+        meter.say(|_| {});
+        Ok(())
+    }
+
+    /// Runs a job to its end. `quiet`: there is nothing to move, so nothing is said about it.
+    async fn work(
+        self,
+        app: AppHandle,
+        db: Db,
+        mut plan: Kept,
+        claim: OwnedMutexGuard<()>,
+        quiet: bool,
+    ) {
+        plan.job.state = JobState::Running;
+        plan.job.left.clear();
+        plan.job.left_count = 0;
+        let mode = plan.mode();
+        let meter = Self::meter(&app, plan.job.clone(), quiet);
+        *self.0.job.lock() = Some((plan.clone(), meter.clone()));
+        let end = self.run(&app, &db, &plan, &meter).await;
+        let state = match end {
+            Ok(state) => state,
+            Err(e) => {
+                tracing::warn!(error = %e.message, "moving the library ended early");
+                meter.count(|job| job.leave(&plan.to, &e.message));
+                JobState::Failed
+            }
+        };
+        plan.job = LibraryJob {
+            state,
+            ..meter.job()
+        };
+        let written = match state {
+            JobState::Done => self.let_go(&db).await,
+            _ => job::keep(&db, JOB, &plan).await,
+        };
+        if let Err(e) = written {
+            tracing::warn!(error = %e.message, "the library's job was not written down");
+        }
+        meter.say(|job| job.state = state);
+        drop(claim);
+        self.folders_changed();
+        emit_changed(&app, mode, &[]);
+    }
+
+    async fn run(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        plan: &Kept,
+        meter: &Arc<Meter>,
+    ) -> Result<JobState, IpcError> {
+        // A scan that is on its way has read the rows as they were. The next one waits for the end of this.
+        drop(self.0.scanning.lock().await);
+        moving::settle(db).await?;
+        job::keep(db, JOB, plan).await?;
+        meter.say(|_| {});
+        let engine = app.state::<TorrentEngine>();
+        let (folders, storage) = places(Some(app), Path::new("")).await?;
+        let roots = roots(&folders);
+        let mover = Mover::new(
+            db,
+            &storage,
+            &roots,
+            meter.clone(),
+            engine.filing_lock(),
+            Some((app, &engine)),
+        );
+        let end = mover.run(plan).await?;
+        if let (true, What::Folder(from)) = (end.empty, &plan.what) {
+            self.drop_old(app, plan.mode(), from).await?;
+        }
+        Ok(end.state)
+    }
+
+    /// The old main folder, when nothing of the library is in it.
+    async fn drop_old(&self, app: &AppHandle, mode: Mode, from: &str) -> Result<(), IpcError> {
+        let _changing = self.0.folders.lock().await;
+        let (now, _) = places(Some(app), Path::new("")).await?;
+        let old = Root::new(mode, from);
+        if old.is(&Root::new(mode, now.main(mode)).path) {
+            return Ok(());
+        }
+        let more = now.more(mode).iter();
+        let more = more
+            .filter(|one| !old.is(Path::new(one)))
+            .cloned()
+            .collect();
+        save_more(app, mode, more).await?;
+        let (now, _) = places(Some(app), Path::new("")).await?;
+        let mut keep = paths_of(&now);
+        let paths = app.path();
+        let own = [
+            paths.home_dir(),
+            paths.desktop_dir(),
+            paths.document_dir(),
+            paths.download_dir(),
+            paths.picture_dir(),
+            paths.video_dir(),
+        ];
+        keep.extend(own.into_iter().flatten());
+        blocking(move || {
+            moving::remove_if_empty(&old.path, &keep);
+            Ok(())
+        })
+        .await
     }
 
     /// *Scan now*. Files without a series are tried again.
@@ -194,6 +542,7 @@ impl Library {
         db: &Db,
         mode: Option<Mode>,
     ) -> Result<ScanSummary, IpcError> {
+        drop(self.claim().await?);
         let report = self.look(app, db, mode, true).await?;
         let sorting = {
             let (library, app, db) = (self.clone(), app.clone(), db.clone());
@@ -664,6 +1013,8 @@ impl Library {
         mode: Option<Mode>,
         full: bool,
     ) -> Result<Report, IpcError> {
+        // A job reads the same folders, and moves what is in them.
+        drop(self.0.working.lock().await);
         let _scanning = self.0.scanning.lock().await;
         let (folders, _) = places(Some(app), Path::new("")).await?;
         let roots = roots(&folders);
@@ -760,6 +1111,18 @@ impl Library {
             }
         }
     }
+}
+
+/// `disk_reserve` when a copy to another drive does not leave the free space the user wants to keep.
+async fn fits(from: &Path, to: &Path, bytes: u64, storage: &Storage) -> Result<(), IpcError> {
+    let (from, to, storage) = (from.to_path_buf(), to.to_path_buf(), storage.clone());
+    blocking(move || {
+        if disk::drive_of(&from) == disk::drive_of(&to) {
+            return Ok(Ok(()));
+        }
+        Ok(disk::check_space(&to, bytes as i64, &storage))
+    })
+    .await?
 }
 
 async fn save_more(app: &AppHandle, mode: Mode, more: Vec<String>) -> Result<(), IpcError> {

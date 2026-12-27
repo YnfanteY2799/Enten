@@ -7,24 +7,33 @@ use std::any::TypeId;
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use anyhow::{Context, bail, ensure};
 use librqbit::storage::filesystem::FilesystemStorageFactory;
 use librqbit::storage::{BoxStorageFactory, StorageFactory, StorageFactoryExt, TorrentStorage};
 use librqbit::{ManagedTorrentShared, TorrentMetadata};
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
 
 use crate::db::Db;
 use crate::error::IpcError;
 
 /// Torrent file index → library file.
 type Placed = HashMap<usize, PathBuf>;
+/// The same files, open, and where each was opened.
+type Open = RwLock<HashMap<usize, (PathBuf, Arc<File>)>>;
 
 /// Where the files of filed torrents are, by infohash. A copy of what `files` says: librqbit cannot wait for the
 /// database while it opens a torrent.
 #[derive(Clone, Default)]
-pub struct SharedFiles(Arc<RwLock<HashMap<String, Arc<Placed>>>>);
+pub struct SharedFiles(Arc<Inner>);
+
+#[derive(Default)]
+struct Inner {
+    placed: RwLock<HashMap<String, Arc<Placed>>>,
+    /// The torrents of the session that read from the library.
+    live: Mutex<Vec<(String, Weak<Open>)>>,
+}
 
 impl SharedFiles {
     /// Reads the table again. Called after anything that files, moves or forgets a file. A torrent that fetches a lost
@@ -47,13 +56,46 @@ impl SharedFiles {
                 .or_default()
                 .insert(index as usize, PathBuf::from(path));
         }
-        *self.0.write() = next.into_iter().map(|(k, v)| (k, Arc::new(v))).collect();
+        *self.0.placed.write() = next.into_iter().map(|(k, v)| (k, Arc::new(v))).collect();
+        self.follow();
         Ok(())
+    }
+
+    /// A torrent that is running goes on from where its files are now. The old ones are let go: on another drive, one
+    /// that was deleted takes its space until nobody has it open.
+    fn follow(&self) {
+        let mut live = self.0.live.lock();
+        live.retain(|(_, open)| open.strong_count() > 0);
+        for (infohash, open) in live.iter() {
+            let (Some(placed), Some(open)) = (self.of(infohash), open.upgrade()) else {
+                continue;
+            };
+            for (index, path) in placed.iter() {
+                let same = |held: &HashMap<usize, (PathBuf, Arc<File>)>| {
+                    held.get(index).is_none_or(|(at, _)| at == path)
+                };
+                if same(&open.read()) {
+                    continue;
+                }
+                match File::open(path) {
+                    Ok(file) => {
+                        open.write().insert(*index, (path.clone(), Arc::new(file)));
+                    }
+                    // The open one still reads.
+                    Err(e) => {
+                        tracing::warn!(path = %path.display(), error = %e, "a shared file did not open where it is now");
+                    }
+                }
+            }
+        }
     }
 
     /// True when the torrent's files are in the library.
     pub fn holds(&self, infohash: &str) -> bool {
-        self.0.read().contains_key(&infohash.to_ascii_lowercase())
+        self.0
+            .placed
+            .read()
+            .contains_key(&infohash.to_ascii_lowercase())
     }
 
     /// The files of a filed torrent that are here, by index.
@@ -62,7 +104,8 @@ impl SharedFiles {
     }
 
     fn of(&self, infohash: &str) -> Option<Arc<Placed>> {
-        self.0.read().get(&infohash.to_ascii_lowercase()).cloned()
+        let placed = self.0.placed.read();
+        placed.get(&infohash.to_ascii_lowercase()).cloned()
     }
 
     pub fn storage(&self) -> BoxStorageFactory {
@@ -81,12 +124,18 @@ impl StorageFactory for LibraryFactory {
         metadata: &TorrentMetadata,
     ) -> anyhow::Result<Self::Storage> {
         let own = FilesystemStorageFactory::default().create(shared, metadata)?;
-        Ok(match self.0.of(&shared.info_hash.as_string()) {
-            Some(placed) => Box::new(LibraryStorage {
-                placed,
-                open: HashMap::new(),
-                rest: Box::new(own),
-            }),
+        let infohash = shared.info_hash.as_string();
+        Ok(match self.0.of(&infohash) {
+            Some(placed) => {
+                let open = Arc::new(Open::default());
+                let live = (infohash, Arc::downgrade(&open));
+                self.0.0.live.lock().push(live);
+                Box::new(LibraryStorage {
+                    placed,
+                    open,
+                    rest: Box::new(own),
+                })
+            }
             None => Box::new(own),
         })
     }
@@ -106,8 +155,14 @@ impl StorageFactory for LibraryFactory {
 /// neighbours, and those pieces are whole only with a few bytes of it.
 struct LibraryStorage {
     placed: Arc<Placed>,
-    open: HashMap<usize, Arc<File>>,
+    open: Arc<Open>,
     rest: Box<dyn TorrentStorage>,
+}
+
+impl LibraryStorage {
+    fn file(&self, index: usize) -> Option<Arc<File>> {
+        self.open.read().get(&index).map(|(_, file)| file.clone())
+    }
 }
 
 impl TorrentStorage for LibraryStorage {
@@ -120,14 +175,15 @@ impl TorrentStorage for LibraryStorage {
             let info = metadata.file_infos.get(*index).context("no such file")?;
             let file = File::open(path).with_context(|| format!("opening {path:?}"))?;
             ensure!(file.metadata()?.len() == info.len, "{path:?} was changed");
-            self.open.insert(*index, Arc::new(file));
+            let held = (path.clone(), Arc::new(file));
+            self.open.write().insert(*index, held);
         }
         self.rest.init(shared, metadata)
     }
 
     fn pread_exact(&self, file_id: usize, offset: u64, buf: &mut [u8]) -> anyhow::Result<()> {
-        match self.open.get(&file_id) {
-            Some(file) => read_at(file, offset, buf),
+        match self.file(file_id) {
+            Some(file) => read_at(&file, offset, buf),
             None => self.rest.pread_exact(file_id, offset, buf),
         }
     }
@@ -135,11 +191,11 @@ impl TorrentStorage for LibraryStorage {
     /// A library file is never written. A piece that also covers a neighbour arrives whole, so the same bytes are
     /// fine; different ones mean the file was changed, and the torrent stops here.
     fn pwrite_all(&self, file_id: usize, offset: u64, buf: &[u8]) -> anyhow::Result<()> {
-        let Some(file) = self.open.get(&file_id) else {
+        let Some(file) = self.file(file_id) else {
             return self.rest.pwrite_all(file_id, offset, buf);
         };
         let mut have = vec![0; buf.len()];
-        read_at(file, offset, &mut have)?;
+        read_at(&file, offset, &mut have)?;
         if have != buf {
             bail!("a library file is not what the torrent expects");
         }
@@ -147,7 +203,7 @@ impl TorrentStorage for LibraryStorage {
     }
 
     fn ensure_file_length(&self, file_id: usize, length: u64) -> anyhow::Result<()> {
-        match self.open.get(&file_id) {
+        match self.file(file_id) {
             Some(file) => {
                 ensure!(file.metadata()?.len() == length, "the file was changed");
                 Ok(())
@@ -251,7 +307,11 @@ mod tests {
         }
         let infohash = torrent.info_hash().as_string();
         let shared = SharedFiles::default();
-        shared.0.write().insert(infohash.clone(), Arc::new(placed));
+        shared
+            .0
+            .placed
+            .write()
+            .insert(infohash.clone(), Arc::new(placed));
         Rig {
             shared,
             infohash,
@@ -339,6 +399,7 @@ mod tests {
         let placed = Placed::from([(0, file.clone())]);
         rig.shared
             .0
+            .placed
             .write()
             .insert(rig.infohash.clone(), Arc::new(placed));
 
@@ -413,6 +474,51 @@ mod tests {
         }
     }
 
+    /// The library moves to another folder while a torrent shares from it.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn sharing_goes_on_from_where_the_files_are_now() {
+        let rig = rig().await;
+        let rest = rig.dir.path().join("rest");
+        std::fs::create_dir_all(&rest).unwrap();
+        std::fs::copy(rig.dir.path().join("made/3.mkv"), rest.join("3.mkv")).unwrap();
+        let seed = rig.session("seed", true).await;
+        let handle = rig.add(&seed, "rest", None).await.unwrap();
+        tokio::time::timeout(WAIT, handle.wait_until_initialized())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(handle.stats().finished);
+        let there = rig.dir.path().join("elsewhere");
+        std::fs::create_dir_all(&there).unwrap();
+        let mut moved = Placed::new();
+        for (index, path) in rig.shared.of(&rig.infohash).unwrap().iter() {
+            let to = there.join(path.file_name().unwrap());
+            std::fs::copy(path, &to).unwrap();
+            moved.insert(*index, to);
+        }
+        let next = HashMap::from([(rig.infohash.clone(), Arc::new(moved))]);
+        *rig.shared.0.placed.write() = next;
+        rig.shared.follow();
+        // Nobody holds the old ones.
+        for (_, open) in rig.shared.0.live.lock().iter() {
+            let open = open.upgrade().unwrap();
+            let open = open.read();
+            assert_eq!(open.len(), 2);
+            assert!(open.values().all(|(path, _)| path.starts_with(&there)));
+        }
+        std::fs::remove_dir_all(rig.dir.path().join("library")).unwrap();
+        assert!(!rig.dir.path().join("library").exists());
+
+        let other = rig.session("get", false).await;
+        let got = rig.add(&other, "got", Some(&seed)).await.unwrap();
+        tokio::time::timeout(WAIT, got.wait_until_completed())
+            .await
+            .unwrap()
+            .unwrap();
+        let copy = std::fs::read(rig.dir.path().join("got/1.mkv")).unwrap();
+        assert!(copy == std::fs::read(rig.dir.path().join("made/1.mkv")).unwrap());
+    }
+
     /// *All of it*: files from different places, one of them empty of anything in common with the others, reach a second
     /// client in the folders of the link. Both sides read the note that spares the second reading.
     #[tokio::test(flavor = "multi_thread")]
@@ -442,6 +548,7 @@ mod tests {
         let shared = SharedFiles::default();
         shared
             .0
+            .placed
             .write()
             .insert(made.infohash.clone(), Arc::new(placed));
         let rig = Rig {

@@ -129,13 +129,19 @@ impl TorrentEngine {
         proxy::http_proxy_url(&settings.network.proxy, password.as_deref())
     }
 
-    pub async fn disk_status(&self, db: &Db, storage: &Storage) -> Result<DiskStatus, IpcError> {
+    /// The drive of Enten's own folder, or of `path`.
+    pub async fn disk_status(
+        &self,
+        db: &Db,
+        storage: &Storage,
+        path: Option<&std::path::Path>,
+    ) -> Result<DiskStatus, IpcError> {
         let waiting = persist::waiting_space(db)
             .await?
             .into_iter()
             .map(|(id, _)| id)
             .collect();
-        disk::status(&self.app_data, storage, waiting)
+        disk::status(path.unwrap_or(&self.app_data), storage, waiting)
     }
 
     /// Reloads the merged blocklist after a list was added, removed, toggled or refreshed.

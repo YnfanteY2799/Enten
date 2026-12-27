@@ -50,6 +50,24 @@ pub fn free_space(path: &Path) -> Result<u64, IpcError> {
     fs4::available_space(path).map_err(io)
 }
 
+/// Names the drive that holds `path`, or will: two paths with the same answer are on one drive. `None` when no part of
+/// the path is there.
+pub fn drive_of(path: &Path) -> Option<String> {
+    let there = path.ancestors().find(|folder| folder.is_dir())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        Some(std::fs::metadata(there).ok()?.dev().to_string())
+    }
+    #[cfg(not(unix))]
+    {
+        // The real path: a folder can be a link to another drive.
+        let real = std::fs::canonicalize(there).ok()?;
+        let first = real.components().next()?;
+        Some(first.as_os_str().to_string_lossy().to_uppercase())
+    }
+}
+
 pub fn reserve_bytes(storage: &Storage) -> u64 {
     u64::from(Storage::clamp_reserve(storage.reserve_gb)) * GIB
 }
@@ -98,15 +116,23 @@ pub struct DiskStatus {
     pub total_gb: f64,
     pub reserve_gb: u32,
     pub waiting: Vec<i64>,
+    /// The same for two paths on one drive. Only good for comparing.
+    pub drive: String,
 }
 
 pub fn status(path: &Path, storage: &Storage, waiting: Vec<i64>) -> Result<DiskStatus, IpcError> {
+    // The folder Enten proposes is only made when something is filed.
+    let path = path
+        .ancestors()
+        .find(|folder| folder.is_dir())
+        .ok_or_else(|| IpcError::new("folder_offline", "that folder cannot be reached"))?;
     let free = free_space(path)?;
     Ok(DiskStatus {
         free_gb: free as f64 / GIB as f64,
         total_gb: fs4::total_space(path).map_err(io)? as f64 / GIB as f64,
         reserve_gb: Storage::clamp_reserve(storage.reserve_gb),
         waiting,
+        drive: drive_of(path).unwrap_or_default(),
     })
 }
 
