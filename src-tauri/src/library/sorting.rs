@@ -9,6 +9,7 @@ use sqlx::SqliteConnection;
 use tokio::sync::Mutex;
 
 use super::filing::{count_files, ensure_units, free_path, join_library, move_file};
+use super::folders::home;
 use super::layout::{
     Place, SeriesName, UnitRef, base_of, folders_of, is_book, is_main, is_page, layout, mode_of,
     only_unit, strip_ext,
@@ -291,6 +292,15 @@ impl Desk<'_> {
             .iter()
             .filter(|item| is_main(item.mode, &item.path) && item.called().whole);
         let single = series.single && films.count() == 1;
+        // What waited in *Unsorted* goes beside the rest of its series.
+        let home = match items.first() {
+            Some(first) => home(self.db, self.roots, first.mode, series.id).await?,
+            None => None,
+        };
+        let root_of = |item: &Item| match &home {
+            Some(home) if item.in_unsorted() => home.clone(),
+            _ => item.root.clone(),
+        };
         let mut places: Vec<Option<Place>> = vec![None; items.len()];
         for (release, at) in releases(items, moves) {
             let names: Vec<String> = at
@@ -298,7 +308,7 @@ impl Desk<'_> {
                 .filter_map(|&n| Some(items[n].brought.as_ref()?.inner.clone()))
                 .collect();
             let first = &items[at[0]];
-            let root_len = first.root.as_os_str().len();
+            let root_len = root_of(first).as_os_str().len();
             let found = layout(first.mode, Some(series), &release, &names, root_len);
             for (n, place) in at.into_iter().zip(found) {
                 places[n] = Some(place);
@@ -338,7 +348,7 @@ impl Desk<'_> {
         let mut filed = 0;
         for (item, place) in items.iter().zip(places) {
             let Some(place) = place else { continue };
-            match self.relocate(item, &place.path).await {
+            match self.relocate(item, &root_of(item), &place.path).await {
                 Ok(moved) => filed += usize::from(moved),
                 Err(e) => {
                     tracing::warn!(path = item.path, error = %e.message, "a sorted file stays where it is");
@@ -350,16 +360,16 @@ impl Desk<'_> {
 
     /// Moves one file. Its row says where it goes before it goes, and that it is not there yet: after a crash the
     /// next scan finds the file by its bytes, wherever it is.
-    async fn relocate(&self, item: &Item, place: &Path) -> Result<bool, IpcError> {
+    async fn relocate(&self, item: &Item, root: &Path, place: &Path) -> Result<bool, IpcError> {
         let source = PathBuf::from(&item.path);
-        let wanted: PathBuf = item.root.join(place).components().collect();
+        let wanted: PathBuf = root.join(place).components().collect();
         if path_key(&wanted.to_string_lossy()) == path_key(&item.path) {
             return Ok(false);
         }
         let target = free_path(wanted);
         let to = target.to_string_lossy().into_owned();
         self.point_row(item.id, to, true).await?;
-        if let Err(e) = move_file(&source, &target, &item.root, self.storage, item.id).await {
+        if let Err(e) = move_file(&source, &target, root, self.storage, item.id).await {
             self.point_row(item.id, item.path.clone(), false).await?;
             return Err(e);
         }
@@ -443,9 +453,10 @@ async fn write_links(
         .execute(&mut *conn)
         .await?;
     }
-    // A series the user took out of the library stays out until they ask for it.
+    // A series the user took out of the library stays out until they ask for it. One that left with a folder does not.
     let removed: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM library_items WHERE series_id = ?1 AND deleted_at IS NOT NULL)",
+        "SELECT EXISTS (SELECT 1 FROM library_items WHERE series_id = ?1 AND deleted_at IS NOT NULL \
+           AND NOT EXISTS (SELECT 1 FROM app_state WHERE key LIKE 'folder:%' AND updated_at = deleted_at))",
     )
     .bind(series_id)
     .fetch_one(&mut *conn)
@@ -502,7 +513,10 @@ async fn items(db: &Db, roots: &[Root], all: bool) -> Result<Vec<Item>, IpcError
             .iter()
             .filter(|root| root.holds(&key))
             // Both modes in one folder: the kind of file decides.
-            .max_by_key(|root| mode_of(&path) == Some(root.mode));
+            .max_by_key(|root| {
+                let deep = root.path.components().count();
+                (mode_of(&path) == Some(root.mode), deep)
+            });
         let Some(mode) = root.map(|root| root.mode).or_else(|| mode_of(&path)) else {
             continue;
         };
@@ -782,7 +796,7 @@ mod tests {
     struct Rig {
         dir: tempfile::TempDir,
         db: Db,
-        roots: [Root; 2],
+        roots: Vec<Root>,
         storage: Storage,
         matcher: SeriesMatcher,
         moving: Mutex<()>,
@@ -808,7 +822,7 @@ mod tests {
                 std::fs::create_dir_all(&path).unwrap();
                 Root::new(mode, &path.to_string_lossy())
             };
-            let roots = [root(Mode::Anime, "Anime"), root(Mode::Manga, "Manga")];
+            let roots = vec![root(Mode::Anime, "Anime"), root(Mode::Manga, "Manga")];
             Self {
                 dir,
                 db,
@@ -917,6 +931,49 @@ mod tests {
 
     fn at(path: &str, series: i64, unit: f64) -> (String, Option<i64>, Option<f64>) {
         (path.to_string(), Some(series), Some(unit))
+    }
+
+    #[tokio::test]
+    async fn what_waited_in_unsorted_goes_beside_its_series_in_another_folder() {
+        let mut rig = Rig::new().await;
+        let more = rig.dir.path().join("More");
+        rig.roots
+            .push(Root::new(Mode::Anime, &more.to_string_lossy()));
+        rig.put("More/Frieren/Frieren - 01.mkv");
+        rig.scan().await;
+        rig.answer(Mode::Anime, "frieren", &[media(1, "Frieren")]);
+        rig.sort().await;
+        rig.run("UPDATE files SET origin = 'download'").await;
+        rig.put("Anime/Unsorted/Frieren - 02/Frieren - 02.mkv");
+        rig.scan().await;
+        rig.downloaded().await;
+        rig.sort().await;
+        let files = rig.files().await;
+        assert_eq!(files.len(), 2);
+        assert!(
+            files.iter().all(|(path, series, _)| {
+                path.starts_with("More/Frieren/") && *series == Some(1)
+            })
+        );
+        assert!(!rig.roots[0].path.join("Unsorted").exists());
+    }
+
+    #[tokio::test]
+    async fn a_series_that_left_with_a_folder_is_back_with_its_next_file() {
+        let rig = Rig::new().await;
+        rig.put("Anime/Frieren - 01.mkv");
+        rig.scan().await;
+        rig.answer(Mode::Anime, "frieren", &[media(1, "Frieren")]);
+        rig.sort().await;
+        rig.run(
+            "UPDATE library_items SET deleted_at = 5; \
+             INSERT INTO app_state (key, value, updated_at) VALUES ('folder:anime:x', '{}', 5);",
+        )
+        .await;
+        rig.put("Anime/Frieren - 02.mkv");
+        rig.scan().await;
+        rig.sort().await;
+        assert_eq!(rig.shelf().await, [(1, 2, false)]);
     }
 
     #[tokio::test]

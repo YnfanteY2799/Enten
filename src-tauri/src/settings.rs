@@ -213,6 +213,33 @@ pub enum Sidebar {
 pub struct Folders {
     pub anime: String,
     pub manga: String,
+    /// Read and watched like the main ones (D-88).
+    #[serde(default)]
+    pub more: MoreFolders,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+pub struct MoreFolders {
+    pub anime: Vec<String>,
+    pub manga: Vec<String>,
+}
+
+impl Folders {
+    /// The main folder of a mode: new series are filed there.
+    pub fn main(&self, mode: Mode) -> &str {
+        match mode {
+            Mode::Anime => &self.anime,
+            Mode::Manga => &self.manga,
+        }
+    }
+
+    pub fn more(&self, mode: Mode) -> &[String] {
+        match mode {
+            Mode::Anime => &self.more.anime,
+            Mode::Manga => &self.more.manga,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1454,6 +1481,7 @@ mod tests {
         let folders = Folders {
             anime: "a".into(),
             manga: "m".into(),
+            more: Default::default(),
         };
         let whole = serde_json::to_value(parse(defaults(&folders)).unwrap()).unwrap();
         for (page, count) in [("library", 14), ("home", 4)] {
@@ -1490,6 +1518,7 @@ mod tests {
         let folders = Folders {
             anime: "a".into(),
             manga: "m".into(),
+            more: Default::default(),
         };
         let mut value = defaults(&folders);
         assert_eq!(
@@ -1512,6 +1541,7 @@ mod tests {
         let folders = Folders {
             anime: "a".into(),
             manga: "m".into(),
+            more: Default::default(),
         };
         let mut settings: Settings = serde_json::from_value(defaults(&folders)).unwrap();
         assert_eq!(settings.bandwidth_rules(), BandwidthRules::default());
@@ -1538,6 +1568,7 @@ mod tests {
         let folders = Folders {
             anime: "a".into(),
             manga: "m".into(),
+            more: Default::default(),
         };
         let settings = parse(defaults(&folders)).unwrap();
         assert!(settings.downloads.dht && settings.downloads.per_transfer_limits);
@@ -1557,6 +1588,7 @@ mod tests {
         let folders = Folders {
             anime: "a".into(),
             manga: "m".into(),
+            more: Default::default(),
         };
         let settings = parse(defaults(&folders)).unwrap();
         assert_eq!(settings.sources.search_mode, SearchMode::All);
@@ -1581,6 +1613,7 @@ mod tests {
         let folders = Folders {
             anime: "a".into(),
             manga: "m".into(),
+            more: Default::default(),
         };
         let mut value = defaults(&folders);
         value["downloads"]["stopWhenDone"] = json!(false);
@@ -1600,6 +1633,7 @@ mod tests {
         let folders = Folders {
             anime: "a".into(),
             manga: "m".into(),
+            more: Default::default(),
         };
         let mut value = defaults(&folders);
         for design in ["original", "rc18", "flow"] {
@@ -1618,6 +1652,7 @@ mod tests {
         let folders = Folders {
             anime: "a".into(),
             manga: "m".into(),
+            more: Default::default(),
         };
         let mut value = defaults(&folders);
         for (old, now) in [
@@ -1644,6 +1679,7 @@ mod tests {
         let folders = Folders {
             anime: "a".into(),
             manga: "m".into(),
+            more: Default::default(),
         };
         let mut value = defaults(&folders);
         let shelf = |id: usize, mode: &str, name: &str| json!({ "id": id.to_string(), "mode": mode, "name": name, "filter": "len=short" });
@@ -1664,6 +1700,32 @@ mod tests {
             (kept[12].name.as_str(), kept[12].sort, kept[12].group),
             ("Manga", LibrarySort::Recent, LibraryGroup::None)
         );
+    }
+
+    #[tokio::test]
+    async fn more_folders_are_optional_and_stay_when_the_main_one_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let folders = Folders {
+            anime: "a".into(),
+            manga: "m".into(),
+            more: Default::default(),
+        };
+        // As a file from before D-88 has it.
+        let mut value = defaults(&folders);
+        value["folders"] = json!({ "anime": "a", "manga": "m" });
+        assert!(parse(value).unwrap().folders.more.anime.is_empty());
+        let store = SettingsStore::new(dir.path().join("settings.json"), folders);
+        store
+            .set(json!({ "folders": { "more": { "anime": ["b", "c"] } } }))
+            .await
+            .unwrap();
+        let now = store
+            .set(json!({ "folders": { "anime": "d" } }))
+            .await
+            .unwrap();
+        assert_eq!(now.folders.main(Mode::Anime), "d");
+        assert_eq!(now.folders.more(Mode::Anime), ["b", "c"]);
+        assert!(now.folders.more(Mode::Manga).is_empty());
     }
 
     #[test]

@@ -7,7 +7,7 @@ use std::path::{Component, Path, PathBuf};
 use tauri::AppHandle;
 
 use super::layout::{base_of, clean, is_page, is_subtitle};
-use super::places;
+use super::{paths_of, places};
 use crate::db::{Db, path_key};
 use crate::error::IpcError;
 use crate::settings::Mode;
@@ -80,7 +80,7 @@ pub async fn whole(
     }
 
     let (folders, _) = places(app, app_data).await?;
-    let roots = [PathBuf::from(folders.anime), PathBuf::from(folders.manga)];
+    let roots = paths_of(&folders);
     // Windows spells the same folder in more than one way.
     let mut names: HashMap<String, String> = HashMap::new();
     let mut taken: HashSet<String> = HashSet::new();
@@ -133,7 +133,7 @@ pub async fn whole(
 
 /// The series' folder in the library, and the path from there. A file from anywhere else only has its name, and a page
 /// its chapter: the folders of this computer are nobody's business.
-fn place(roots: &[PathBuf; 2], path: &str, mode: Mode) -> (Option<String>, Vec<String>) {
+fn place(roots: &[PathBuf], path: &str, mode: Mode) -> (Option<String>, Vec<String>) {
     let path_of = Path::new(path);
     let under = roots
         .iter()

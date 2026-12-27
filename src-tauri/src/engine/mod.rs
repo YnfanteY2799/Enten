@@ -3374,6 +3374,7 @@ mod tests {
             crate::settings::Folders {
                 anime: "a".into(),
                 manga: "m".into(),
+                more: Default::default(),
             },
         );
         let mut settings = Arc::unwrap_or_clone(store.get().await.unwrap());

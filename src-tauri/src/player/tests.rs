@@ -70,6 +70,7 @@ async fn settings(player: serde_json::Value) -> Settings {
     let folders = crate::settings::Folders {
         anime: folder.clone(),
         manga: folder,
+        more: Default::default(),
     };
     let store = SettingsStore::new(dir.path().join("settings.json"), folders);
     let mut settings = Settings::clone(&*store.get().await.unwrap());

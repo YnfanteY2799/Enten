@@ -122,6 +122,7 @@ impl Rig {
         let folders = Folders {
             anime: String::new(),
             manga: String::new(),
+            more: Default::default(),
         };
         let store = SettingsStore::new(dir.path().join("settings.json"), folders);
         let mut settings = std::sync::Arc::unwrap_or_clone(store.get().await.unwrap());

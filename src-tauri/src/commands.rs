@@ -1952,6 +1952,44 @@ pub async fn series_cover_set(
 }
 
 #[tauri::command]
+pub async fn library_folders(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<Vec<library::LibraryFolder>, IpcError> {
+    lock.require_unlocked()?;
+    library.folders(&app, &db, mode).await
+}
+
+#[tauri::command]
+pub async fn library_folder_add(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    path: String,
+) -> Result<Vec<library::LibraryFolder>, IpcError> {
+    lock.require_unlocked()?;
+    library.add_folder(&app, &db, mode, path).await
+}
+
+#[tauri::command]
+pub async fn library_folder_remove(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    path: String,
+) -> Result<Vec<library::LibraryFolder>, IpcError> {
+    lock.require_unlocked()?;
+    library.remove_folder(&app, &db, mode, &path).await
+}
+
+#[tauri::command]
 pub async fn library_remove(
     app: AppHandle,
     db: State<'_, Db>,

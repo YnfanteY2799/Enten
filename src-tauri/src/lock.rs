@@ -841,6 +841,7 @@ mod tests {
         let folders = crate::settings::Folders {
             anime: dir.path().join("a").to_string_lossy().into(),
             manga: dir.path().join("m").to_string_lossy().into(),
+            more: Default::default(),
         };
         let settings = SettingsStore::new(settings_path, folders);
         let _ = settings.get().await.expect("settings");

@@ -162,6 +162,9 @@ pub fn run() {
             commands::share_create_many,
             commands::share_cancel,
             commands::library_scan,
+            commands::library_folders,
+            commands::library_folder_add,
+            commands::library_folder_remove,
             commands::library_unsorted,
             commands::library_match,
             commands::library_list,
@@ -246,6 +249,7 @@ pub fn run() {
                 settings::Folders {
                     anime: default_media_folder(app.path().video_dir(), &dir, "Enten"),
                     manga: default_media_folder(app.path().document_dir(), &dir, "Enten Manga"),
+                    more: Default::default(),
                 },
             );
             let loaded = tauri::async_runtime::block_on(settings.get())?;

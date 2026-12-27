@@ -36,6 +36,10 @@ impl Root {
         }
     }
 
+    pub fn is(&self, path: &Path) -> bool {
+        path_key(&self.path.to_string_lossy()) == path_key(&path.to_string_lossy())
+    }
+
     pub fn holds(&self, key: &str) -> bool {
         inside(key, &path_key(&self.path.to_string_lossy()))
     }
@@ -250,6 +254,7 @@ fn look(roots: &[Root], rows: Vec<Row>, only: Option<Mode>) -> Looked {
     let mut files: BTreeMap<String, Found> = BTreeMap::new();
     let mut blind: Vec<String> = Vec::new();
     let mut offline = Vec::new();
+    let mut away: Vec<&Path> = Vec::new();
     let skipped = |root: &Root| only.is_some_and(|mode| mode != root.mode);
     for root in roots.iter().filter(|root| !skipped(root)) {
         let known = rows.iter().any(|row| !row.missing && root.holds(&row.key));
@@ -264,7 +269,12 @@ fn look(roots: &[Root], rows: Vec<Row>, only: Option<Mode>) -> Looked {
                         .or_insert(found);
                 }
             }
-            None => offline.push(root.mode),
+            None => {
+                away.push(&root.path);
+                if !offline.contains(&root.mode) {
+                    offline.push(root.mode);
+                }
+            }
         }
     }
 
@@ -282,7 +292,7 @@ fn look(roots: &[Root], rows: Vec<Row>, only: Option<Mode>) -> Looked {
             None if holders.is_empty() && only.is_some() => continue,
             None if holders
                 .iter()
-                .any(|root| skipped(root) || looked.offline.contains(&root.mode))
+                .any(|root| skipped(root) || away.contains(&root.path.as_path()))
                 || blind.iter().any(|folder| inside(&row.key, folder)) =>
             {
                 continue;
@@ -348,26 +358,28 @@ struct Walked {
     blind: Vec<String>,
 }
 
-/// `None` when the folder cannot be reached. `known` says that files were there before.
-fn walk(root: &Root, known: bool) -> Option<Walked> {
-    match std::fs::read_dir(&root.path) {
-        Ok(mut entries) => {
-            // A drive that is not mounted leaves an empty folder behind on Linux and macOS.
-            if cfg!(unix) && known && entries.next().is_none() {
-                return None;
-            }
-        }
+/// False when a library folder cannot be reached. `known` says that files were there before.
+pub(super) fn is_there(folder: &Path, known: bool) -> bool {
+    match std::fs::read_dir(folder) {
+        // A drive that is not mounted leaves an empty folder behind on Linux and macOS.
+        Ok(mut entries) => !(cfg!(unix) && known && entries.next().is_none()),
         // The folder Enten proposes is only made when something is filed.
         Err(e) if e.kind() == ErrorKind::NotFound && !known => {
-            return root
-                .path
-                .parent()
-                .is_some_and(Path::is_dir)
-                .then(Walked::default);
+            folder.parent().is_some_and(Path::is_dir)
         }
-        Err(_) => return None,
+        Err(_) => false,
+    }
+}
+
+/// `None` when the folder cannot be reached. `known` says that files were there before.
+fn walk(root: &Root, known: bool) -> Option<Walked> {
+    if !is_there(&root.path, known) {
+        return None;
     }
     let mut walked = Walked::default();
+    if !root.path.is_dir() {
+        return Some(walked);
+    }
     let mut linked: Vec<PathBuf> = std::fs::canonicalize(&root.path).into_iter().collect();
     let mut folders = vec![root.path.clone()];
     while let Some(folder) = folders.pop() {

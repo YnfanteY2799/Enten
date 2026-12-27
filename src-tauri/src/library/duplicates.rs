@@ -488,17 +488,23 @@ mod tests {
             plan.check().await?;
             let (files, cleaned) = plan.files();
             let roots = [self.at("Anime"), self.at("Manga")];
-            bin_files(&self.db, roots, plan.series.clone(), files, |paths| {
-                for path in paths {
-                    let gone = if path.is_dir() {
-                        std::fs::remove_dir_all(path)
-                    } else {
-                        std::fs::remove_file(path)
-                    };
-                    gone.map_err(|e| e.to_string())?;
-                }
-                Ok(())
-            })
+            bin_files(
+                &self.db,
+                roots.to_vec(),
+                plan.series.clone(),
+                files,
+                |paths| {
+                    for path in paths {
+                        let gone = if path.is_dir() {
+                            std::fs::remove_dir_all(path)
+                        } else {
+                            std::fs::remove_file(path)
+                        };
+                        gone.map_err(|e| e.to_string())?;
+                    }
+                    Ok(())
+                },
+            )
             .await?;
             Ok(cleaned)
         }

@@ -508,6 +508,7 @@ mod tests {
             crate::settings::Folders {
                 anime: "a".into(),
                 manga: "m".into(),
+                more: Default::default(),
             },
         );
         let store = BlocklistStore::new(dir.path());

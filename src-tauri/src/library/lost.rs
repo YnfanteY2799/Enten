@@ -72,7 +72,7 @@ struct Here {
 pub(super) async fn list(
     db: &Db,
     engine: &TorrentEngine,
-    roots: &[PathBuf; 2],
+    roots: &[PathBuf],
     mode: Option<Mode>,
     hide18: bool,
 ) -> Result<Vec<Lost>, IpcError> {
@@ -190,7 +190,7 @@ pub(super) async fn list(
     lost.retain(|one| {
         !is_here(one, &here) && one.shown.unit_id.is_none_or(|unit| !coming.contains(&unit))
     });
-    let roots = roots.clone();
+    let roots = roots.to_vec();
     let gone = blocking(move || Ok(really_gone(lost, &roots))).await?;
     Ok(one_each(gone))
 }
@@ -264,11 +264,8 @@ fn is_here(lost: &Lost, here: &HashMap<(i64, String), Vec<Here>>) -> bool {
 }
 
 /// Without what is there again, and what is on a drive or in a folder that cannot be reached now.
-fn really_gone(lost: Vec<Lost>, roots: &[PathBuf; 2]) -> Vec<Lost> {
-    let roots = roots.clone().map(|root| {
-        let there = root.is_dir();
-        (root, there)
-    });
+fn really_gone(lost: Vec<Lost>, roots: &[PathBuf]) -> Vec<Lost> {
+    let roots: Vec<(&PathBuf, bool)> = roots.iter().map(|root| (root, root.is_dir())).collect();
     let gone = |path: &PathBuf| {
         let reachable = match roots.iter().find(|(root, _)| path.starts_with(root)) {
             Some((_, there)) => *there,

@@ -127,7 +127,7 @@ fn not_found() -> IpcError {
 
 pub(super) async fn get(
     db: &Db,
-    roots: &[PathBuf; 2],
+    roots: &[PathBuf],
     id: i64,
     hide18: bool,
 ) -> Result<Found, IpcError> {
@@ -559,7 +559,7 @@ async fn local_ids(db: &Db, detail: Option<&Detail>) -> Result<HashMap<i64, i64>
 }
 
 /// The folder of the series: the first one under the library's own, or wherever the file is.
-fn folder_of(path: &str, roots: &[PathBuf; 2]) -> String {
+fn folder_of(path: &str, roots: &[PathBuf]) -> String {
     let path = Path::new(path);
     let inside = roots.iter().find_map(|root| {
         let mut below = path.strip_prefix(root).ok()?.components();

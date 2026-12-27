@@ -6,6 +6,7 @@ mod detail;
 mod duplicates;
 mod edit;
 mod filing;
+mod folders;
 mod items;
 mod layout;
 mod lost;
@@ -28,6 +29,7 @@ pub use self::detail::SeriesDetail;
 pub use self::duplicates::{Cleaned, Duplicate};
 pub use self::edit::Change;
 pub use self::filing::{Filed, From, Incoming, Release};
+pub use self::folders::LibraryFolder;
 pub use self::items::{LibraryItem, ListStatus};
 use self::layout::SeriesName;
 pub use self::lost::{LostFile, Restored};
@@ -38,7 +40,7 @@ use self::scan::Root;
 pub use self::service::{Library, ScanSummary};
 pub use self::sorting::{LibraryFile, Matched, UnsortedFile};
 pub use self::whole::{Whole, WholeFile, whole};
-use crate::db::{Db, Priority, json_ids};
+use crate::db::{Db, Priority, json_ids, path_key};
 use crate::engine::TorrentEngine;
 use crate::error::IpcError;
 use crate::lock::library_events_allowed;
@@ -59,14 +61,15 @@ pub async fn file_release(
 ) -> Result<Filed, IpcError> {
     let mode = release.mode;
     let (folders, storage) = places(app, app_data).await?;
-    let root = PathBuf::from(match mode {
-        Mode::Anime => &folders.anime,
-        Mode::Manga => &folders.manga,
-    });
     let series = match series_id {
         Some(id) => series_name(db, id).await?,
         None => find_series(app, db, mode, release.name).await?,
     };
+    let root = match &series {
+        Some(series) => folders::home(db, &roots(&folders), mode, series.id).await?,
+        None => None,
+    };
+    let root = root.unwrap_or_else(|| PathBuf::from(folders.main(mode)));
     let filed = filing::file(db, &root, &storage, series.as_ref(), release).await?;
     if let Some(app) = app {
         emit_changed(app, mode, filed.series_id.as_slice());
@@ -104,11 +107,26 @@ pub async fn link_release(
     Ok(filed)
 }
 
-fn roots(folders: &Folders) -> [Root; 2] {
-    [
-        Root::new(Mode::Anime, &folders.anime),
-        Root::new(Mode::Manga, &folders.manga),
-    ]
+/// Every folder of the library. The main one of a mode comes before its others.
+fn roots(folders: &Folders) -> Vec<Root> {
+    let mut roots: Vec<Root> = Vec::new();
+    for mode in [Mode::Anime, Mode::Manga] {
+        let more = folders.more(mode).iter().map(String::as_str);
+        for path in std::iter::once(folders.main(mode)).chain(more) {
+            let root = Root::new(mode, path);
+            if !roots
+                .iter()
+                .any(|one| one.mode == mode && one.is(&root.path))
+            {
+                roots.push(root);
+            }
+        }
+    }
+    roots
+}
+
+fn paths_of(folders: &Folders) -> Vec<PathBuf> {
+    roots(folders).into_iter().map(|root| root.path).collect()
 }
 
 async fn places(app: Option<&AppHandle>, app_data: &Path) -> Result<(Folders, Storage), IpcError> {
@@ -118,6 +136,7 @@ async fn places(app: Option<&AppHandle>, app_data: &Path) -> Result<(Folders, St
             Folders {
                 anime: folder("Anime"),
                 manga: folder("Manga"),
+                more: Default::default(),
             },
             Storage {
                 reserve_gb: 5,
@@ -251,7 +270,7 @@ pub async fn delete_files(
         engine.library_changed(Some(app), db, &files).await?;
     }
     let (folders, _) = places(app, app_data).await?;
-    let roots = [PathBuf::from(folders.anime), PathBuf::from(folders.manga)];
+    let roots = paths_of(&folders);
     let mut gone = Vec::new();
     let mut series: Vec<i64> = Vec::new();
     for (id, path, series_id) in rows {
@@ -355,7 +374,9 @@ pub async fn shareable(
         Some(mode) => Mode::from_label(&mode),
         None => {
             let (folders, _) = places(app, Path::new("")).await?;
-            if path.starts_with(folders.manga) {
+            let key = path_key(&path.to_string_lossy());
+            let manga = |root: &Root| root.mode == Mode::Manga && root.holds(&key);
+            if roots(&folders).iter().any(manga) {
                 Mode::Manga
             } else {
                 Mode::Anime

@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::Serialize;
+use serde_json::json;
 use tauri::{AppHandle, Manager};
 use tokio::sync::{Mutex, Notify, mpsc};
 
@@ -16,6 +17,8 @@ use super::categories::{self, Category, CategoryChange};
 use super::detail::{self, SeriesDetail};
 use super::duplicates::{self, Cleaned};
 use super::edit::{self, Change};
+use super::filing::blocking;
+use super::folders::{self, LibraryFolder};
 use super::items::{self, LibraryItem};
 use super::lost::{self, Lost, LostFile, Restored};
 use super::many::{self, ManyChange};
@@ -23,12 +26,12 @@ use super::order;
 use super::progress::{self, Progress, Step};
 use super::scan::{Report, Root, is_hidden, scan};
 use super::sorting::{Desk, Matched, UnsortedFile, unsorted};
-use super::{emit_changed, modes_of, places, roots};
+use super::{emit_changed, modes_of, paths_of, places, roots};
 use crate::db::Db;
 use crate::engine::TorrentEngine;
 use crate::error::IpcError;
 use crate::series::{SeriesMatcher, covers};
-use crate::settings::{Mode, Storage};
+use crate::settings::{Mode, SettingsStore, Storage};
 use crate::sources::SourceEngine;
 
 /// A scan waits until the folders have been quiet for this long.
@@ -65,6 +68,8 @@ struct Inner {
     /// Two sorts at once would ask AniList the same things.
     sorting: Mutex<()>,
     folders_changed: Notify,
+    /// One change of the list of folders at a time.
+    folders: Mutex<()>,
 }
 
 impl Library {
@@ -82,6 +87,104 @@ impl Library {
     /// The user chose another folder.
     pub fn folders_changed(&self) {
         self.0.folders_changed.notify_one();
+    }
+
+    /// `library_folders`.
+    pub async fn folders(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        mode: Mode,
+    ) -> Result<Vec<LibraryFolder>, IpcError> {
+        let (folders, _) = places(Some(app), Path::new("")).await?;
+        folders::list(db, &roots(&folders), mode).await
+    }
+
+    /// `library_folder_add`. The scan that follows finds what is in it.
+    pub async fn add_folder(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        mode: Mode,
+        path: String,
+    ) -> Result<Vec<LibraryFolder>, IpcError> {
+        {
+            let _changing = self.0.folders.lock().await;
+            let (now, _) = places(Some(app), Path::new("")).await?;
+            let mut more = now.more(mode).to_vec();
+            if more.len() >= folders::MOST {
+                return Err(IpcError::new(
+                    "invalid_args",
+                    format!("at most {} more folders", folders::MOST),
+                ));
+            }
+            let app_data = app
+                .path()
+                .app_data_dir()
+                .map_err(|e| IpcError::new("internal", e.to_string()))?;
+            let there = roots(&now);
+            let aside = folders::is_aside(db, mode, &path).await?;
+            let folder = blocking(move || {
+                Ok(folders::check(
+                    &path,
+                    &there,
+                    &folders::not_for_media(&app_data),
+                    aside,
+                ))
+            })
+            .await??;
+            more.push(folder.to_string_lossy().into_owned());
+            save_more(app, mode, more).await?;
+        }
+        self.folders_changed();
+        self.folders(app, db, mode).await
+    }
+
+    /// `library_folder_remove`. Nothing on the disk is touched.
+    pub async fn remove_folder(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        mode: Mode,
+        path: &str,
+    ) -> Result<Vec<LibraryFolder>, IpcError> {
+        {
+            let _changing = self.0.folders.lock().await;
+            let engine = app.state::<TorrentEngine>();
+            // As in `remove`.
+            let _scanning = self.0.scanning.lock().await;
+            let _moving = engine.filing_lock().lock().await;
+            let (now, _) = places(Some(app), Path::new("")).await?;
+            let folder = Root::new(mode, path);
+            let more = now.more(mode).to_vec();
+            let left: Vec<String> = more
+                .iter()
+                .filter(|one| !folder.is(Path::new(one)))
+                .cloned()
+                .collect();
+            if left.len() == more.len() {
+                return Err(IpcError::new(
+                    "not_found",
+                    "that is not one of the other folders of the library",
+                ));
+            }
+            let others: Vec<Root> = roots(&now)
+                .into_iter()
+                .filter(|root| !(root.mode == mode && root.is(&folder.path)))
+                .collect();
+            let files = folders::files_in(db, &folder, &others).await?;
+            engine.library_changed(Some(app), db, &files).await?;
+            // First the rows: a crash before the settings are saved brings them back.
+            let series = folders::put_aside(db, &folder, files).await?;
+            if let Err(e) = save_more(app, mode, left).await {
+                folders::bring_back(db, &roots(&now)).await?;
+                return Err(e);
+            }
+            tracing::info!(series = series.len(), "a folder left the library");
+        }
+        self.folders_changed();
+        emit_changed(app, mode, &[]);
+        self.folders(app, db, mode).await
     }
 
     /// *Scan now*. Files without a series are tried again.
@@ -332,7 +435,7 @@ impl Library {
             let (folders, _) = places(Some(app), Path::new("")).await?;
             let files = edit::files_of(db, series_id).await?;
             engine.library_changed(Some(app), db, &files.ids()).await?;
-            let roots = [PathBuf::from(folders.anime), PathBuf::from(folders.manga)];
+            let roots = paths_of(&folders);
             let binned = edit::bin_files(db, roots, vec![series_id], files, |paths| {
                 trash::delete_all(paths).map_err(|e| e.to_string())
             })
@@ -359,7 +462,7 @@ impl Library {
         let _scanning = self.0.scanning.lock().await;
         let _moving = engine.filing_lock().lock().await;
         let (folders, _) = places(Some(app), Path::new("")).await?;
-        let roots = [PathBuf::from(folders.anime), PathBuf::from(folders.manga)];
+        let roots = paths_of(&folders);
         let plan = duplicates::plan(db, file_ids).await?;
         // Before the sharing ends, and again: that can take a while.
         plan.check().await?;
@@ -399,7 +502,7 @@ impl Library {
         hide18: bool,
     ) -> Result<Vec<LostFile>, IpcError> {
         let (folders, _) = places(Some(app), Path::new("")).await?;
-        let roots = [PathBuf::from(folders.anime), PathBuf::from(folders.manga)];
+        let roots = paths_of(&folders);
         let engine = app.state::<TorrentEngine>();
         let lost = lost::list(db, &engine, &roots, Some(mode), hide18).await?;
         Ok(lost.into_iter().map(|one| one.shown).collect())
@@ -408,7 +511,7 @@ impl Library {
     /// The ones of these that are lost now. A file that came back meanwhile, or is on its way, is not.
     async fn still_lost(app: &AppHandle, db: &Db, file_ids: &[i64]) -> Result<Vec<Lost>, IpcError> {
         let (folders, _) = places(Some(app), Path::new("")).await?;
-        let roots = [PathBuf::from(folders.anime), PathBuf::from(folders.manga)];
+        let roots = paths_of(&folders);
         let engine = app.state::<TorrentEngine>();
         let mut lost = lost::list(db, &engine, &roots, None, false).await?;
         lost.retain(|one| file_ids.contains(&one.shown.file.id));
@@ -489,7 +592,7 @@ impl Library {
         hide18: bool,
     ) -> Result<SeriesDetail, IpcError> {
         let (folders, _) = places(Some(app), Path::new("")).await?;
-        let roots = [PathBuf::from(folders.anime), PathBuf::from(folders.manga)];
+        let roots = paths_of(&folders);
         let found = detail::get(db, &roots, id, hide18).await?;
         let mut page = found.page;
         let Some(anilist_id) = found.anilist_id else {
@@ -563,8 +666,10 @@ impl Library {
     ) -> Result<Report, IpcError> {
         let _scanning = self.0.scanning.lock().await;
         let (folders, _) = places(Some(app), Path::new("")).await?;
-        let report = scan(db, &roots(&folders), mode, full).await?;
-        if report.changed() {
+        let roots = roots(&folders);
+        let back = folders::bring_back(db, &roots).await?;
+        let report = scan(db, &roots, mode, full).await?;
+        if report.changed() || back {
             app.state::<TorrentEngine>()
                 .library_changed(Some(app), db, &report.lost)
                 .await?;
@@ -655,6 +760,13 @@ impl Library {
             }
         }
     }
+}
+
+async fn save_more(app: &AppHandle, mode: Mode, more: Vec<String>) -> Result<(), IpcError> {
+    let store = app.state::<SettingsStore>();
+    let patch = json!({ "folders": { "more": { mode.as_str(): more } } });
+    store.set(patch).await?;
+    Ok(())
 }
 
 async fn wait_for_quiet(changes: &mut mpsc::Receiver<()>, quiet: Duration, longest: Duration) {
@@ -764,7 +876,7 @@ impl Eyes {
     async fn update(&mut self, app: &AppHandle) -> Option<News> {
         match places(Some(app), Path::new("")).await {
             Ok((folders, _)) => {
-                let paths = roots(&folders).map(|root| root.path);
+                let paths = paths_of(&folders);
                 self.watch(&paths)
             }
             Err(e) => {
