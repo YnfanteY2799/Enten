@@ -113,7 +113,7 @@ gantt
 - [ ] Library scanner + naming templates + sidecars (F6)
 - [ ] Series detail, both layouts (F7). Home spotlight lives in F32 (already in Episode 2); keep it feeling like the RC-03.1 hero (F9 art direction)
 - [ ] Smart Up Next (F26) and History (F19, the RC-09 journal)
-- [ ] Watch progress via mpv IPC, VLC HTTP and the MPC-HC web interface (F20)
+- [ ] Watch progress via mpv IPC, VLC HTTP and MPC-HC's window messages (F20)
 - [ ] Storage management: usage per series, auto-delete rules, trash (F21)
 - [ ] Themed backgrounds (Ambient) from the series art
 

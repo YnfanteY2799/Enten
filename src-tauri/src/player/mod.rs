@@ -10,6 +10,8 @@ mod found;
 mod frames;
 mod launch;
 mod session;
+#[cfg(windows)]
+mod slave;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};

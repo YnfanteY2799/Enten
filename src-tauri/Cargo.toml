@@ -82,7 +82,7 @@ webkit2gtk-sys = "3.1"
 
 [target.'cfg(windows)'.dependencies]
 # Keep in lockstep with tauri/tao/librqbit (still on windows 0.62). Do not let ccu -i bump these alone.
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_RemoteDesktop", "Win32_Graphics_Gdi"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_DataExchange", "Win32_System_RemoteDesktop", "Win32_Graphics_Gdi"] }
 # UserConsentVerifier (Windows Hello) for lock unlock / Forgot PIN.
 windows = { version = "0.62", features = [
 	"Security_Credentials_UI",

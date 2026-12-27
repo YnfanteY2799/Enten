@@ -31,7 +31,7 @@ pub(super) fn start(launch: &Launch<'_>) -> Result<(Child, Control), IpcError> {
     let control = match launch.kind {
         PlayerKind::Vlc => Control::vlc(free_port()?, secret(), launch.dir).map_err(failed)?,
         PlayerKind::Mpv | PlayerKind::Iina => Control::mpv(control::mpv_address(&secret())),
-        PlayerKind::MpcHc => Control::mpc(free_port()?).map_err(failed)?,
+        PlayerKind::MpcHc => Control::mpc().map_err(failed)?,
         PlayerKind::Potplayer | PlayerKind::Custom => Control::None,
     };
     let mut command = Command::new(launch.program);
@@ -101,8 +101,15 @@ fn args(launch: &Launch<'_>, control: &Control) -> Vec<String> {
                 file,
             ]);
         }
-        (_, Control::Mpc(mpc)) => {
-            args.extend([file, "/new".into(), "/webport".into(), mpc.port.to_string()]);
+        // Not their web page (`/webport`): it answers the whole network, and shows the folders of the disk.
+        #[cfg(windows)]
+        (_, Control::Mpc(host)) => {
+            args.extend([
+                file,
+                "/new".into(),
+                "/slave".into(),
+                host.number().to_string(),
+            ]);
             if begins {
                 args.extend(["/start".into(), format!("{:.0}", start * 1000.0)]);
             }
@@ -241,9 +248,16 @@ mod tests {
     fn the_others_get_their_own_words_for_the_start() {
         let list = args(&launch(PlayerKind::Potplayer, 3723.9), &Control::None);
         assert_eq!(list[1..], ["/new", "/seek=01:02:03"]);
-        let control = Control::mpc(13579).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn mpc_is_not_asked_for_its_web_page() {
+        let control = Control::mpc().unwrap();
         let list = args(&launch(PlayerKind::MpcHc, 12.5), &control);
-        assert_eq!(list[1..], ["/new", "/webport", "13579", "/start", "12500"]);
+        assert_eq!(list[1..3], ["/new", "/slave"]);
+        assert!(list[3].parse::<i32>().is_ok_and(|window| window != 0));
+        assert_eq!(list[4..], ["/start", "12500"]);
     }
 
     #[test]

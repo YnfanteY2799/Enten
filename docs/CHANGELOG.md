@@ -21,6 +21,7 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 - Undo messages stand over sheets and dialogs. The lock screen and the privacy curtain stand over everything again, as `security-lock.md` §1 says: an open sheet covered them.
 - While Enten is locked, the keyboard stays on the lock screen: before, Tab and shortcuts such as Ctrl+K reached the page behind (`security-lock.md` §1.3).
 - `STATUS.md` no longer lists finished parts of M08 as not built.
+- MPC-HC and MPC-BE are followed over window messages and no longer over their web interface, which answered every computer in the network (`library.md` §5).
 
 ---
 

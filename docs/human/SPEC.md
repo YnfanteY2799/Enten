@@ -386,7 +386,7 @@ Title matching normalizes romanization (ou/ō/oo) and uses Jaro-Winkler against 
 |---|---|
 | **mpv** (recommended), IINA | mpv's IPC socket / named pipe: position, duration, chapters |
 | **VLC** | VLC's local HTTP interface, with a random password per launch |
-| **MPC-HC / MPC-BE** | Its web interface (Enten walks you through enabling it once) |
+| **MPC-HC / MPC-BE** | Messages between the two windows (nothing to turn on, nothing on the network) |
 | **Android players** (VLC, MX Player…) | Player intents; position comes back when the player supports it |
 | **Anything else** | Launch only, then a friendly "Finished E27?" pre-filled from elapsed time |
 

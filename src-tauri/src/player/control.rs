@@ -1,6 +1,8 @@
 //! How Enten asks each player where it is. Every way answers on this computer only.
 
 use std::path::{Path, PathBuf};
+#[cfg(windows)]
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -8,6 +10,8 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use url::Url;
 
+#[cfg(windows)]
+use super::slave::{Host, Told};
 use crate::db::path_key;
 
 /// A player that does not answer within this is asked again at the next turn.
@@ -18,7 +22,9 @@ pub(super) enum Control {
     Vlc(Vlc),
     /// mpv and IINA: the pipe or socket they listen on.
     Mpv(String),
-    Mpc(Mpc),
+    /// MPC-HC and MPC-BE: the window they talk to.
+    #[cfg(windows)]
+    Mpc(Arc<Host>),
     /// It cannot be asked.
     None,
 }
@@ -28,11 +34,6 @@ pub(super) struct Vlc {
     pub password: String,
     /// The folder VLC serves. It holds one page, so nothing else of VLC's own can be asked for.
     pub page: PathBuf,
-    client: reqwest::Client,
-}
-
-pub(super) struct Mpc {
-    pub port: u16,
     client: reqwest::Client,
 }
 
@@ -92,11 +93,15 @@ impl Control {
         Self::Mpv(address)
     }
 
-    pub fn mpc(port: u16) -> anyhow::Result<Self> {
-        Ok(Self::Mpc(Mpc {
-            port,
-            client: client()?,
-        }))
+    #[cfg(windows)]
+    pub fn mpc() -> std::io::Result<Self> {
+        Ok(Self::Mpc(Arc::new(Host::open()?)))
+    }
+
+    /// They are only for Windows.
+    #[cfg(not(windows))]
+    pub fn mpc() -> std::io::Result<Self> {
+        Ok(Self::None)
     }
 
     pub async fn look(&self, file: &Path) -> Seen {
@@ -115,9 +120,14 @@ impl Control {
                     _ => Seen::Silent,
                 }
             }
-            Self::Mpc(mpc) => {
-                let page = mpc.page().await;
-                page.map_or(Seen::Silent, |page| seen_by_mpc(&page, file))
+            #[cfg(windows)]
+            Self::Mpc(host) => {
+                let host = Arc::clone(host);
+                let told = tokio::task::spawn_blocking(move || host.ask()).await;
+                match told {
+                    Ok(Some(told)) => seen_by_mpc(&told, file),
+                    _ => Seen::Silent,
+                }
             }
             Self::None => Seen::Silent,
         }
@@ -141,7 +151,9 @@ impl Control {
                 };
                 tokio::time::timeout(PATIENCE, ask).await.ok()?.ok()?;
             }
-            Self::Mpc(_) | Self::None => return None,
+            #[cfg(windows)]
+            Self::Mpc(_) => return None,
+            Self::None => return None,
         }
         let folder = folder.to_path_buf();
         tokio::task::spawn_blocking(move || {
@@ -208,14 +220,6 @@ impl Vlc {
     }
 }
 
-impl Mpc {
-    async fn page(&self) -> Option<String> {
-        let url = format!("http://127.0.0.1:{}/variables.html", self.port);
-        let answer = self.client.get(url).send().await.ok()?;
-        answer.error_for_status().ok()?.text().await.ok()
-    }
-}
-
 /// VLC takes a `+` for a plus, not for a space.
 fn frame_query(folder: &Path) -> String {
     url::form_urlencoded::Serializer::new(String::new())
@@ -228,25 +232,15 @@ fn same(a: &Path, b: &Path) -> bool {
     path_key(&a.to_string_lossy()) == path_key(&b.to_string_lossy())
 }
 
-/// `<p id="position">1234</p>`, in milliseconds. State 1 is paused, 2 is playing.
-fn seen_by_mpc(page: &str, file: &Path) -> Seen {
-    let page = scraper::Html::parse_document(page);
-    let read = |id: &str| -> Option<String> {
-        let selector = scraper::Selector::parse(&format!("p#{id}")).ok()?;
-        Some(page.select(&selector).next()?.text().collect::<String>())
-    };
-    let number = |id: &str| read(id).and_then(|text| text.trim().parse::<f64>().ok());
-    let ours = read("filepath").is_some_and(|path| same(Path::new(path.trim()), file));
-    match (number("position"), number("duration"), number("state")) {
-        (Some(position), Some(duration), Some(state))
-            if ours && duration > 0.0 && (state == 1.0 || state == 2.0) =>
-        {
-            Seen::At(Now {
-                position_s: (position / 1000.0).clamp(0.0, duration / 1000.0),
-                duration_s: duration / 1000.0,
-                paused: state == 1.0,
-            })
-        }
+#[cfg(windows)]
+fn seen_by_mpc(told: &Told, file: &Path) -> Seen {
+    let ours = told.path.as_deref().is_some_and(|path| same(path, file));
+    match told.position_s {
+        Some(position) if ours && told.duration_s > 0.0 => Seen::At(Now {
+            position_s: position.clamp(0.0, told.duration_s),
+            duration_s: told.duration_s,
+            paused: told.paused,
+        }),
         _ => Seen::Elsewhere,
     }
 }
@@ -373,24 +367,26 @@ mod tests {
         assert_eq!(frame_query(Path::new("/ñ a+b")), "frame=%2F%C3%B1%20a%2Bb");
     }
 
+    #[cfg(windows)]
     #[test]
-    fn mpc_is_read_from_its_page() {
+    fn mpc_counts_only_while_it_is_on_the_file() {
         let file = Path::new(FILE);
-        let page = |state: u8| {
-            format!(
-                "<html><body><p id=\"filepath\">{}</p><p id=\"state\">{state}</p>\
-                 <p id=\"position\">61500</p><p id=\"duration\">120000</p></body></html>",
-                FILE.replace('&', "&amp;")
-            )
+        let told = |path: &str, position_s| {
+            let mut told = Told::default();
+            told.path = Some(path.into());
+            (told.duration_s, told.position_s, told.paused) = (120.0, position_s, true);
+            told
         };
-        assert_eq!(seen_by_mpc(&page(2), file), at(61.5, 120.0, false));
-        assert_eq!(seen_by_mpc(&page(1), file), at(61.5, 120.0, true));
-        assert_eq!(seen_by_mpc(&page(0), file), Seen::Elsewhere);
         assert_eq!(
-            seen_by_mpc(&page(2), Path::new("other.mkv")),
+            seen_by_mpc(&told(FILE, Some(61.5)), file),
+            at(61.5, 120.0, true)
+        );
+        assert_eq!(seen_by_mpc(&told(FILE, None), file), Seen::Elsewhere);
+        assert_eq!(
+            seen_by_mpc(&told("other.mkv", Some(1.0)), file),
             Seen::Elsewhere
         );
-        assert_eq!(seen_by_mpc("<html></html>", file), Seen::Elsewhere);
+        assert_eq!(seen_by_mpc(&Told::default(), file), Seen::Elsewhere);
     }
 
     /// A stand-in for mpv: it answers out of order, and says other things in between.
