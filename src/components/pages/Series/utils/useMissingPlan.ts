@@ -55,14 +55,15 @@ export function pickReleases(found: ReadonlyArray<{ unit: Unit; releases: Readon
 }
 
 /**
- * What *Get missing* would get: one release for each unit, or one pack. It looks only while the dialog is open.
+ * What *Get missing* would get: one release for each unit, or one pack. It looks only while the dialog is open. `only`: these units instead
+ * of all that is missing.
  *
  * @example
  * ```ts
  * const plan = useMissingPlan(page, open);
  * ```
  */
-export default function useMissingPlan(page: SeriesPageModel, open: boolean): MissingPlan {
+export default function useMissingPlan(page: SeriesPageModel, open: boolean, only: ReadonlyArray<Unit> | null = null): MissingPlan {
 	const { detail, missing, quality, seriesReleases } = page;
 
 	// State
@@ -103,7 +104,7 @@ export default function useMissingPlan(page: SeriesPageModel, open: boolean): Mi
 	// biome-ignore lint/correctness/useExhaustiveDependencies: see above.
 	useEffect(() => {
 		if (!open) return;
-		setUnits(missing);
+		setUnits(only ?? missing);
 		setFound(new Map());
 		setChosen(null);
 	}, [open]);

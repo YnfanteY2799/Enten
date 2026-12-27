@@ -22,6 +22,7 @@ import LibraryHeader from "./parts/LibraryHeader.tsx";
 import LibraryNotices from "./parts/LibraryNotices.tsx";
 import UnsortedDialog from "./parts/UnsortedDialog.tsx";
 import DuplicatesDialog from "./parts/duplicates/DuplicatesDialog.tsx";
+import LostDialog from "./parts/lost/LostDialog.tsx";
 import SharedDialog from "./parts/SharedDialog.tsx";
 import ShareSeries from "./parts/ShareSeries.tsx";
 import SeriesEditor from "./parts/SeriesEditor.tsx";
@@ -37,8 +38,8 @@ import type { LibraryItem } from "@/api/Library/index.ts";
  *
  * Trap: what is on the shelf lives in the address, so Back undoes it and other screens can link to it: the tab (`?tab=`, or `own-<id>` for a
  * shelf of the user's own), the filter (see `readFilter`), the order (`?sort= &group=`), the settings sheet (`?settings=1`), the series that is edited
- * (`?edit=<id>`), shared (`?share=<id>`) or looked into (`?look=<id>`), what the hero shows (`?hero=`), *What you share* (`?shared=1`), *Duplicates* (`?duplicates=1`) and
- * *Unsorted* (`?unsorted=1`). How the cards look is a setting.
+ * (`?edit=<id>`), shared (`?share=<id>`) or looked into (`?look=<id>`), what the hero shows (`?hero=`), *What you share* (`?shared=1`), *Duplicates* (`?duplicates=1`), the
+ * lost files (`?lost=1`) and *Unsorted* (`?unsorted=1`). How the cards look is a setting.
  *
  * @example
  * ```tsx
@@ -87,6 +88,10 @@ export default function LibraryPage(): ReactNode {
 		patchParams({ duplicates: "1" });
 	}
 
+	function openLost(): void {
+		patchParams({ lost: "1" });
+	}
+
 	function openUnsorted(): void {
 		patchParams({ unsorted: "1" });
 	}
@@ -112,7 +117,7 @@ export default function LibraryPage(): ReactNode {
 				<LibraryHeader mode={mode} onScan={scan} scanning={scanning} />
 			</PageShell.Item>
 			<PageShell.Item key={mode}>
-				<LibraryNotices mode={mode} offline={offline} onSort={hasHero ? null : openUnsorted} />
+				<LibraryNotices mode={mode} offline={offline} onSort={hasHero ? null : openUnsorted} onLost={openLost} />
 				{hasHero && (
 					<LibraryHero
 						mode={mode}
@@ -135,6 +140,7 @@ export default function LibraryPage(): ReactNode {
 				open={params.get("duplicates") === "1"}
 				onOpenChange={(open): void => patchParams({ duplicates: open ? "1" : null })}
 			/>
+			<LostDialog mode={mode} items={items} open={params.get("lost") === "1"} onOpenChange={(open): void => patchParams({ lost: open ? "1" : null })} />
 			<ShareSeries item={named("share")} onClose={closeShare} />
 			<BinDialog item={binning} onClose={closeBin} onBin={(item): void => void bin(item)} />
 		</PageShell>

@@ -9,6 +9,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import KaomojiEmpty from "@/components/ui/KaomojiEmpty.tsx";
 import { Link, useNavigate, useParams } from "react-router";
+import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import useSeriesPage from "./utils/useSeriesPage.ts";
 import { shareFiles } from "./utils/share.ts";
 import { PILL } from "./parts/card.ts";
@@ -65,6 +66,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 	const t = useT();
 	const page = useSeriesPage(detail);
 	const { scrollY } = useScroll({ container: mainRef });
+	const [params, patchParams] = useUrlParams();
 	const comparison = useComparison(page.releases, String(page.selected?.id ?? "all"));
 
 	// Constants
@@ -80,8 +82,16 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 		shared.find(({ file }) => file.id === page.selected?.file?.id) ??
 		shared[0];
 	const Hero = mode === "anime" ? AnimeHero : MangaHero;
+	// The Library sends here for files that are gone (F60).
+	const wanted = params.get("get")?.split(",");
+	const only = wanted ? units.filter(({ id }) => wanted.includes(String(id))).sort((a, b) => a.number - b.number) : null;
 
 	// Functions
+	function closeGetting(): void {
+		setGetting(false);
+		if (wanted) patchParams({ get: null });
+	}
+
 	function onShare({ id }: LibraryFile): void {
 		setSharing(id);
 	}
@@ -138,7 +148,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 				onCancel={get.cancelPending}
 				onConfirm={(): void => void get.confirm()}
 			/>
-			<GetMissingDialog page={page} open={getting} onClose={(): void => setGetting(false)} />
+			<GetMissingDialog page={page} only={only} open={getting || (only?.length ?? 0) > 0} onClose={closeGetting} />
 			<WrongSeriesDialog detail={detail} files={files} open={moving} onClose={(): void => setMoving(false)} />
 			<ShareDialog name={series.title} files={shared} shares={shares} first={sharing} onClose={(): void => setSharing(null)} />
 			<SeriesEditor item={page.editing ? page.item : null} edits={page.edits} onClose={page.closeEditor} />

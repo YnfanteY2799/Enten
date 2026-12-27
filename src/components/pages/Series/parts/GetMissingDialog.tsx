@@ -17,8 +17,15 @@ import { unitLabel } from "../utils/words.ts";
 
 import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
 import type { Release } from "../utils/releases.ts";
+import type { Unit } from "@/api/Library/index.ts";
 
-type GetMissingDialogProps = { page: SeriesPageModel; open: boolean; onClose: () => void };
+type GetMissingDialogProps = {
+	page: SeriesPageModel;
+	open: boolean;
+	/** Only these, whatever else is missing: files that were lost (F60). */
+	only?: ReadonlyArray<Unit> | null;
+	onClose: () => void;
+};
 type Outcome = "adding" | "added" | "failed" | "look";
 
 /**
@@ -30,7 +37,7 @@ type Outcome = "adding" | "added" | "failed" | "look";
  * <GetMissingDialog page={page} open={getting} onClose={() => setGetting(false)} />
  * ```
  */
-export default function GetMissingDialog({ page, open, onClose }: GetMissingDialogProps): ReactNode {
+export default function GetMissingDialog({ page, open, only = null, onClose }: GetMissingDialogProps): ReactNode {
 	const { detail } = page;
 	const { mode, series, counted } = detail;
 
@@ -46,7 +53,7 @@ export default function GetMissingDialog({ page, open, onClose }: GetMissingDial
 
 	// Hooks
 	const t = useT();
-	const plan = useMissingPlan(page, open);
+	const plan = useMissingPlan(page, open, only);
 	const { value: downloads } = useSettingsSlice("downloads");
 
 	// Constants
@@ -118,6 +125,7 @@ export default function GetMissingDialog({ page, open, onClose }: GetMissingDial
 	}
 
 	function lead(): string {
+		if (page.releasesState === "off") return t("series.releases.off", { mode });
 		if (way === "pack" && pack) return t("series.missing.pack", { kind: counted, count: pack.holds, total });
 		if (looking) return t("series.missing.looking", { done: rows.length, total });
 		return t("series.missing.found", { kind: counted, count: singles.length, total });

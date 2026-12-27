@@ -120,6 +120,17 @@ export type Duplicate = {
 	files: Array<DuplicateFile>;
 };
 
+/** A file that is not where it was (F60). `from`: the download that brought it, or a release that has to be found. */
+export type LostFile = {
+	seriesId: number;
+	/** `null` for a file that is no episode, chapter or volume. */
+	unitId: number | null;
+	kind: UnitKind | null;
+	number: number | null;
+	file: LibraryFile;
+	from: "torrent" | "search";
+};
+
 /** `freed`: what the bin holds of them now. */
 export type Cleaned = { removed: number; freed: number };
 
@@ -229,6 +240,26 @@ export function duplicatesClean(fileIds: ReadonlyArray<number>): Promise<Cleaned
 /** *Keep both*: its files are not offered again. */
 export function duplicatesKeep(unitId: number, keep: boolean): Promise<null> {
 	return invoke<null>("duplicates_keep", { unitId, keep });
+}
+
+export function lostOptions(mode: Mode) {
+	return queryOptions({
+		queryKey: [LIBRARY_KEY, mode, "lost"] as const,
+		queryFn: () => invoke<Array<LostFile>>("lost_list", { mode }),
+		retry: false,
+		// A download that was getting one back can be taken away on another screen, and then it is lost again.
+		refetchOnMount: "always",
+	});
+}
+
+/** Downloads these files again from the torrents that brought them. `search`: the units that need *Get missing*. */
+export function lostRestore(fileIds: ReadonlyArray<number>): Promise<{ started: number; search: Array<number> }> {
+	return invoke("lost_restore", { fileIds });
+}
+
+/** *I deleted them*: off the list. */
+export function lostForget(fileIds: ReadonlyArray<number>): Promise<null> {
+	return invoke<null>("lost_forget", { fileIds });
 }
 
 /** *Scan now*. It answers within about ten seconds; names AniList still has to answer arrive later, as `enten:library-changed`. */
