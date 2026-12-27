@@ -12,6 +12,7 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 - **D-88:** the contract of `library.md` §6.13 is approved. Commands and types are in `ipc.md` → *Library, sixteen more*; six keys in `settings.schema.json`; migration 0022 in `schema-v14-library-sixteen.sql`.
 - *Categories* are built (`library.md` §6.13-1). Their order is changed as the one of the favorites, and *New series go here* is a trigger of migration 0022.
+- *A note on a series* is built (`library.md` §6.13-2): on the Series page, in *Edit a series* and in *A look inside*, with a slip of paper on the card.
 
 ---
 

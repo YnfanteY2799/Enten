@@ -643,6 +643,12 @@ CREATE INDEX idx_shared_files_file ON shared_files(file_id);
 
 **2. A note on a series.** One private note, up to 2000 characters, plain text: *stopped at the festival arc*. It is on the Series page, in *Edit a series* and in *A look inside*. A small mark on the card says there is one, and *Find* looks in it. It is saved as you type and never leaves this computer. Notes per episode and reviews are the Journal (F52).
 
+- The mark is a slip of paper at the top of the card, a ribbon out of the book on *Spine*, and a small note beside the title in the List. Resting on it shows the first lines. Screen readers hear *Has a note*.
+- It is saved 0.6 s after the last letter, and at once when you leave the field or close what it is in. It keeps its lines, and the space at its end is dropped. The last 200 characters are counted down.
+- A series that leaves the library and comes back has its note again.
+
+**Built 27 Dec 2026** (`library/edit.rs`, `parts/NoteField.tsx`, `parts/faces/NoteSlip.tsx`, `Series/parts/NoteCard.tsx`). In the mocked preview: all twelve card styles and the List, a note at the limit, an empty one, the arrows and Esc while typing, manga, Spanish and light at 900 px, reduced motion. In the running app: written in all three places, left at once after typing, found with *Find*, over the limit, there after a restart, and back with a series that had left.
+
 **3. More than one folder per mode.** Settings › Library › *Folders* lists them with files, size and free space, and says which one is not connected.
 
 - One is the **main** folder: new series are filed there. The others are read and watched like it (§3). At most 8 more a mode.
