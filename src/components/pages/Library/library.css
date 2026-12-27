@@ -83,6 +83,49 @@
 	box-shadow: 0 2px 8px #0006;
 }
 
+/* Kintsugi: the gold seam of a favorite. */
+.lib-gold {
+	position: absolute;
+	left: 0;
+	top: 0;
+	z-index: 3;
+	width: min(48%, 88px);
+	aspect-ratio: 1;
+	pointer-events: none;
+	filter: drop-shadow(0 1px 1px #0008);
+	stroke-linejoin: round;
+	stroke-linecap: round;
+}
+.lib-spine .lib-gold {
+	width: min(100%, 52px);
+}
+.lib-gold-piece {
+	fill: #f0cf7a;
+	fill-opacity: 0.2;
+}
+.lib-gold-bed {
+	stroke: #5a3d0c;
+	stroke-width: 4.6;
+	stroke-opacity: 0.55;
+}
+.lib-gold-line {
+	stroke: #e9bf5f;
+	stroke-width: 3;
+}
+.lib-gold-thin {
+	stroke-width: 1.7;
+}
+.lib-gold-light {
+	stroke: #fff6d8;
+	stroke-width: 2;
+	stroke-dasharray: 14 200;
+	stroke-dashoffset: 16;
+	transition: stroke-dashoffset 0.7s ease-out;
+}
+:is(a:hover, a:focus-visible) .lib-gold-light {
+	stroke-dashoffset: -102;
+}
+
 /* Poster */
 .lib-k-poster img {
 	transition: transform 0.5s ease-out;

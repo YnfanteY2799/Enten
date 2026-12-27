@@ -135,7 +135,14 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 	const row = layout === "list";
 	const over = look === "poster" && layout === "grid" && size !== "small";
 	const nameless = look === "spine" || layout === "compact";
-	const spoken = [title, nextText(item, words), item.waiting > 0 && waitingText(item.waiting, item.mode, words.t)].filter(Boolean).join(", ");
+	const spoken = [
+		title,
+		item.favorite !== null && words.t("library.favorite.is"),
+		nextText(item, words),
+		item.waiting > 0 && waitingText(item.waiting, item.mode, words.t),
+	]
+		.filter(Boolean)
+		.join(", ");
 
 	// Functions
 	function rest(card: HTMLElement, wait: number): void {

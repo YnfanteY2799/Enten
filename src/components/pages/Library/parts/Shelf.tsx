@@ -11,6 +11,7 @@ import { dealBetween, type Deal } from "../utils/deal.ts";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { groupShelf } from "../utils/grouping.ts";
+import FavoritesAlcove, { IN_ALCOVE } from "./FavoritesAlcove.tsx";
 import FavoritesOrder from "./FavoritesOrder.tsx";
 import ShelfLine from "./line/ShelfLine.tsx";
 import LibrarySettingsSheet from "./settings/LibrarySettingsSheet.tsx";
@@ -86,7 +87,8 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 		return sort === "mine" ? favoritesOf(listed) : sortShelf(listed, sort, tab);
 	}, [found, tab, sort]);
 	const filtered = isFiltered(filter);
-	const groups = useMemo(() => groupShelf(shown, group), [shown, group]);
+	const alcove = favorites && sort === "mine" && group === "none" && !filtered && !ordering;
+	const groups = useMemo(() => groupShelf(alcove ? shown.slice(IN_ALCOVE) : shown, group), [shown, group, alcove]);
 	const ids = useMemo(() => new Set(shown.map(({ seriesId }) => seriesId)), [shown]);
 	/** The choices of the filter as text, without what is typed. */
 	const picks = filterText({ ...settled, query: "" }, null);
@@ -165,10 +167,11 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 					onSettings={(): void => setSettings(true)}
 				/>
 				<div className="pt-6.5">
+					{alcove && shown.length > 0 && <FavoritesAlcove items={shown.slice(0, IN_ALCOVE)} edits={edits} />}
 					<ShelfWave filter={picks} size={countPicks(settled)} ids={ids} deal={last.deal}>
 						{reordering ? (
 							<FavoritesOrder items={items} onReorder={edits.orderFavorites} />
-						) : shown.length > 0 ? (
+						) : shown.length > (alcove ? IN_ALCOVE : 0) ? (
 							<ShelfGrid
 								by={group}
 								mode={mode}
@@ -182,9 +185,9 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 								show={cardShow[mode]}
 								badge={unwatchedBadge}
 							/>
-						) : (
+						) : shown.length === 0 ? (
 							<ShelfEmpty mode={mode} tab={tab} bare={false} onClear={filtered ? clear : undefined} />
-						)}
+						) : null}
 					</ShelfWave>
 				</div>
 			</div>
