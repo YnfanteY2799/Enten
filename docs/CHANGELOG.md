@@ -4,6 +4,16 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.27 · 27 Dec 2026 — Sixteen more things for the Library
+
+**Why:** what the SPEC gave M08 and was not built (name templates, *Rebuild*, info files), and what Mihon and Kavita have that a library needs, categories first.
+
+### What changed
+
+- **D-88:** the contract of `library.md` §6.13 is approved. Commands and types are in `ipc.md` → *Library, sixteen more*; six keys in `settings.schema.json`; migration 0022 in `schema-v14-library-sixteen.sql`.
+
+---
+
 ## v1.26 · 27 Dec 2026 — Seven more things for the Library
 
 **Why:** M08 is meant to be complete when it closes, and changing fifty series one by one, or finding two copies of an episode, had no answer.

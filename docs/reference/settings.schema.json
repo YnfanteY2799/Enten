@@ -128,6 +128,15 @@
     },
     "manga": {
      "type": "string"
+    },
+    "more": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "D-88: more folders of each mode, read and watched like the main one. New series are filed in the main one. Rust: Folders.more.",
+     "properties": {
+      "anime": { "type": "array", "maxItems": 8, "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "default": [] },
+      "manga": { "type": "array", "maxItems": 8, "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "default": [] }
+     }
     }
    },
    "description": "Library folders per mode. App-wide (single user, D-55): resolved when a torrent is added and written to torrents.save_path; changing it never moves files already saved."
@@ -2251,6 +2260,20 @@
      "default": true,
      "description": "F167. Rust: Library.unwatched_badge: bool."
     },
+    "names": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "D-88: how filed files are named. Pieces: {title} {season} {ep} {vol} {ch} {unit} {group} {res} {year}; {ep:03} for three digits; / for a folder. Rust: LibraryView.names.",
+     "properties": {
+      "episode": { "type": "string", "default": "{title}/Season {season:02}/{title} - S{season:02}E{ep:02} [{group}][{res}]" },
+      "film": { "type": "string", "default": "{title}/{title} [{group}][{res}]" },
+      "volume": { "type": "string", "default": "{title}/{title} v{vol:02}" },
+      "chapter": { "type": "string", "default": "{title}/Chapters/{title} c{ch:03}" }
+     }
+    },
+    "seriesFile": { "type": "boolean", "default": true, "description": "D-88: .enten/series.json in the folder of each series. Rust: LibraryView.series_file." },
+    "packCbz": { "type": "boolean", "default": false, "description": "D-88: a chapter that arrives as images is filed as one CBZ. Rust: LibraryView.pack_cbz." },
+    "preferVolumes": { "type": "boolean", "default": false, "description": "D-88: chapters that a new volume has inside go to the recycle bin. Rust: LibraryView.prefer_volumes." },
     "group": {
      "type": "object",
      "additionalProperties": false,

@@ -428,6 +428,55 @@ type TonightPick = { length: "half_hour" | "evening" | "long_night"; seriesId: n
 
 Error codes: `not_found`, `folder_offline` (the library folder cannot be reached), `trash_failed`, `filing_failed`, `file_missing`, `file_unsafe` (it failed the Safety Check), `player_not_set`, `player_not_found` (the saved path is gone), `player_failed`, `anilist_error`.
 
+### Library, sixteen more (D-88)
+
+**Approved 27 Dec 2026, being built:** [`library.md`](library.md) §6.13 says which are there. `{ mode }` is `{ mode: Mode }`.
+
+| Command | Args | Result |
+|---|---|---|
+| `categories_list` | `{ mode }` | `Category[]`, in order |
+| `category_save` | `{ id?: number; mode; name; sort?: string; takesNew?: boolean }` | `Category`. Errors: `name_taken`, `invalid_args` (name, or a 41st) |
+| `category_remove` | `{ id }` | `null` |
+| `categories_reorder` | `{ mode; ids: number[] }` | `null` |
+| `category_put` | `{ id; seriesIds: number[]; on: boolean }` | `null`. All of them or none, one mode |
+| `category_arrange` | `{ id; seriesIds: number[] }` | `null` (its own order) |
+| `library_folders` | `{ mode }` | `LibraryFolder[]`, the main one first |
+| `library_folder_add` | `{ mode; path }` | `LibraryFolder[]`. Errors: `folder_overlaps`, `folder_refused`, `folder_offline` |
+| `library_folder_remove` | `{ mode; path }` | `LibraryFolder[]`. Never the main one |
+| `library_folder_set` | `{ mode; path; old: "move" \| "keep" }` | `null`, when it is set. With `move` the job goes on. Errors: those of `library_folder_add`, `disk_reserve`, `job_running` |
+| `library_move` | `{ seriesIds: number[]; to: string }` | `null`, when it has started. Same errors |
+| `library_job` | none | `LibraryJob \| null`: the one running, or one a crash left half done |
+| `library_job_stop` | none | `null` |
+| `library_job_resume` | none | `null` |
+| `library_rebuild` | `{ mode }` | `null`, when it has started. `job_running` |
+| `library_names_preview` | `{ names: LibraryNames }` | `NamePreview[]` |
+| `tidy_list` | `{ mode; seriesIds?: number[] }` | `TidyFile[]`, only names that would change |
+| `tidy_run` | `{ fileIds: number[] }` | `null`, when it has started. Reads each name again first |
+| `tidy_undo` | none | `{ restored: number; left: number }` |
+| `library_add_look` | `{ mode; paths: string[] }` | `AddGroup[]` |
+| `library_add` | `{ mode; groups: { paths: string[]; anilistId: number \| null }[]; how: "copy" \| "move" }` | `null`, when it has started |
+| `franchise_groups` | `{ mode }` | `{ id: number; title: string; seriesIds: number[] }[]`, two series or more each |
+| `franchise_set` | `{ seriesId; apart?: boolean; order?: number[] \| null }` | `null`. `order`: AniList numbers; `null` is by date again |
+
+`library_set` gains `note?: string | null`. `LibraryItem` gains `note` and `categories: { id: number; position: number }[]`. `SeriesDetail` gains `story: StoryPart[]`. `Duplicate` gains `within: number | null`: the volume that has this chapter. `Torrent.uploadedBytes` is the total.
+
+```ts
+type Category = { id: number; mode: Mode; name: string; sort: string; takesNew: boolean; count: number };
+type LibraryFolder = { mode: Mode; path: string; main: boolean; online: boolean; files: number; series: number; bytes: number; freeBytes: number | null };
+type LibraryNames = { episode: string; film: string; volume: string; chapter: string };
+type NamePreview = { kind: keyof LibraryNames; paths: string[]; error: "no_title" | "no_number" | "bad_path" | "not_read_back" | "unknown_piece" | null };
+type TidyFile = { fileId: number; seriesId: number; from: string; to: string; ticked: boolean; locked: "qbittorrent" | null };
+type AddGroup = { paths: string[]; inLibrary: boolean; guess: SeriesCard | null; units: { kind: UnitKind; number: number }[]; bytes: number; refused: string[] };
+type StoryPart = { relation: string; series: SeriesCard; apart: boolean };
+type LibraryJob = {
+  kind: "move" | "tidy" | "add" | "rebuild"; mode: Mode; state: "running" | "done" | "stopped" | "failed" | "waiting";   // waiting: left half done by a crash
+  done: number; total: number; bytes: number; totalBytes: number; name: string | null;
+  left: { path: string; reason: string }[];                    // what could not go, at most 200
+};
+```
+
+One event: `enten:library-job` with a `LibraryJob`, at most twice a second. New error codes: `name_taken`, `folder_overlaps`, `folder_refused`, `job_running`.
+
 ### Rules
 
 | Command | Args | Result | Milestone |

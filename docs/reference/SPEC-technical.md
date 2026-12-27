@@ -278,7 +278,7 @@ Everything below is approved for the polished version (2 Dec 2026) but is **not*
 |---|---|---|---|---|
 | F37 | **Built-in player (libmpv)**: tracks, shaders, same progress pipeline as F20 | anime | v1.x | L |
 | F38 | **Statistics + yearly recap** with a locally rendered shareable card (v1.13: the road is F109, the recap story F110, the image F111) | both | v1.x | M |
-| F39 | **Collections, tags, custom lists** (optional AniList custom-list mapping) | both | v1.x | M |
+| F39 | **Collections, tags, custom lists** (optional AniList custom-list mapping) | both | Tags and hand-filled categories in M08 (D-88); the rest v1.x | M |
 | F40 | **Duplicate & quality cleanup** (works with F21, F25) | both | MVP (M08, D-87) | M |
 | F41 | **Mobile remote over LAN** (QR pairing, Noise, no relay) | both | v1.x | L |
 | F42 | **Skip intro & credits**: file chapters, user markers, AniSkip (opt-in), local detection | anime | Polished 1.0 | M |
@@ -293,7 +293,7 @@ Everything below is approved for the polished version (2 Dec 2026) but is **not*
 | F51 | **Time estimates & catch-up plan** (includes manga read-time) | both | Polished 1.0; *Finish by a date* in M08 (D-87) | S |
 | F52 | **Journal: ratings & reviews** (optional tracker notes sync) | both | Polished 1.0 | M |
 | F53 | **Anime ↔ manga link-up** ("continue from chapter X"; libraries never mix) | both | Polished 1.0 | M |
-| F54 | **Relation map** in watch order | both | Polished 1.0 | M |
+| F54 | **Relation map** in watch order | both | MVP (M08, D-88) | M |
 | F55 | **Characters & voice actors** (initials + silhouette per AGENTS rule 10) | both | Polished 1.0 | M |
 | F56 | **Discover from screenshot / panel** (trace.moe; manga experimental) | both | Polished 1.0 | M |
 | F57 | **Local recommendations** | both | Polished 1.0 | M |
@@ -314,7 +314,7 @@ Everything below is approved for the polished version (2 Dec 2026) but is **not*
 | F72 | **History filters + CSV export** | both | v1.x (Arc 7) | S |
 | F73 | **SeaDex best-release picks** (opt-in, off by default; badges in Search/Series, prefer for batches, upgrade suggestions; `releases.moe`, cached 7 d) | anime | v1.x (Arc 7) | S |
 | F74 | **Season planner** (extends F28: keep/maybe/skip → Plan to Watch, auto-follow on premiere, end-of-season recap) | anime | Polished 1.0 (Arc 11) | M |
-| F75 | **Franchise watch order** (extends F54: release/chronological, optional entries, cross-entry progress, plan the rest) | both | Polished 1.0 (Arc 11) | S |
+| F75 | **Franchise watch order** (extends F54: release/chronological, optional entries, cross-entry progress, plan the rest) | both | MVP (M08, D-88) | S |
 | F76 | **Filler / canon guide** (extends F27: per-episode badges, skip filler in queue + auto-download; user marks + community lists) | anime | Polished 1.0 (Arc 12); badges v1.x | S |
 | F77 | **Calendar views** (extends F28: week/month/season, local zone, filters, countdowns, group delays, `.ics`, manga schedule) | both | v1.x (Arc 7); week view stays MVP | M |
 | F78 | **Stats profile** (extends F38: local + AniList/MAL/Kitsu merged, charts, discrepancies with fixes, favourites, milestones) | both | v1.x (Arc 7) | M |
@@ -354,7 +354,7 @@ Everything below is approved for the polished version (2 Dec 2026) but is **not*
 | F112 | **Blur effects**: Settings → Appearance, Auto / On / Off; small 2–6 px pre-blurred fade-in on Windows / macOS, opt-in on Linux; off with reduced motion (D-59) | both | v1.x (follow-up to M06) | XS |
 | F113 | **Blur strength**: Small 4 px / Medium 8 px / High 14 px (default High) next to Blur effects; always a pre-blurred still layer, only its opacity animates; High may also soften hero / backdrop art; Linux stays opt-in, reduced motion = no blur | both | v1.x (06 follow-up; Phase 1) | XS |
 | F114 | **Library, redesigned**: hover- and focus-aware cover cards with progress and next-up, Grid / List / Compact, collection and tag chips, layout motion on filter and view changes, arrow-key grid navigation with one tab stop, anime and manga apart | both | MVP (08 (with F6); Phase 1) | S |
-| F115 | **Franchise grouping**: seasons, films and side stories of one franchise collapse into one card that opens to its parts in order; switch to turn grouping off | both | v1.x (21 (with F39); Phase 1) | S |
+| F115 | **Franchise grouping**: seasons, films and side stories of one franchise collapse into one card that opens to its parts in order; switch to turn grouping off | both | MVP (M08, D-88) | S |
 | F116 | **Following, redesigned**: live airing countdowns, a 'new since your last visit' highlight with Mark as seen, Upcoming / Week / Month views, hover and focus previews | both | MVP (09–10 (with F5); Phase 1) | S |
 | F117 | **Kaomoji empty states**: one face and one plain line per empty place and per mode (empty collection, nothing followed, no downloads, no search results, empty journal, empty tag, filters with no match, empty history, no music, no people); the face is aria-hidden, the line is the accessible text | both | MVP (06 (shell kit) + each screen; Phase 1) | XS |
 | F118 | **Sidebar sub-menus**: a chevron on Library (All, Collections, Tags, History, Journal) and Stats (Road, Recap) opens inline sub-items on the expanded sidebar; the collapsed rail flyout carries the same links; open state remembered; arrow keys, aria-expanded / aria-controls, 44 px targets; phones get a strip | desktop (strip on phones) | MVP (06 (shell); Phase 1) | XS |
@@ -662,7 +662,7 @@ save_template, seed_ratio/seed_hours override
 - Chapters: `{Manga}/{Title}/Chapters/{Title} c{ch:03}.cbz` (decimals kept: `c170.5`)
 - Image-folder releases are kept as `{Title}/Chapters/c{ch:03}/` with images inside. An optional setting packs them into CBZ.
 - PDFs are kept as-is: `{Title} v{vol:02}.pdf`.
-- When a volume containing chapters you already have arrives and "prefer volumes" is on, move those chapter files to `.replaced/` (purged after 7 days).
+- When a volume containing chapters you already have arrives and "prefer volumes" is on, those chapter files go to the recycle bin (D-88).
 
 **Metadata sidecars:** `.enten/series.json` per series folder (AniList id, chosen title, rule id, overrides). For CBZ, read `ComicInfo.xml` when present. The library index lives in the single local database (`enten.db`, §17.3); its file tables can always be rebuilt from disk + sidecars, while progress, history and rules are authoritative and never rebuilt.
 

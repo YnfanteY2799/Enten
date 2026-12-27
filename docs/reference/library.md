@@ -1,6 +1,6 @@
 # Library, Series and playback (M08) · docs v1.17
 
-> **Contract for Milestone 08, approved by Yassett on 25 Dec 2026.** Decisions: sharing, filing and `Unsorted` (**D-76**), scope (**D-77**), Share (**D-78**), one Library (**D-79**, **D-80**, **D-82**, **D-83**, **D-84**, **D-85**, **D-86**), seven more things for it (**D-87**). Commands and types: [`ipc.md`](ipc.md) → *Library, series, progress*. Tables: [`schema-v11-library.sql`](schema-v11-library.sql) (migration 0018; it has shipped, so later changes go in the next free number: 0019 is Home's widgets). Screens: [`library-following.md`](library-following.md), [`rc19-screens.md`](rc19-screens.md), SPEC-technical §3.4, §5.1, §10.
+> **Contract for Milestone 08, approved by Yassett on 25 Dec 2026.** Decisions: sharing, filing and `Unsorted` (**D-76**), scope (**D-77**), Share (**D-78**), one Library (**D-79**, **D-80**, **D-82**, **D-83**, **D-84**, **D-85**, **D-86**), seven more things for it (**D-87**), sixteen more (**D-88**). Commands and types: [`ipc.md`](ipc.md) → *Library, series, progress*. Tables: [`schema-v11-library.sql`](schema-v11-library.sql) (migration 0018; it has shipped, so later changes go in the next free number: 0019 is Home's widgets). Screens: [`library-following.md`](library-following.md), [`rc19-screens.md`](rc19-screens.md), SPEC-technical §3.4, §5.1, §10.
 
 ## 1. Filing
 
@@ -599,6 +599,233 @@ CREATE INDEX idx_shared_files_file ON shared_files(file_id);
 7. A second client downloads a whole series with identical bytes from the link.
 8. All of it with the keyboard alone, in both languages and modes, at 900 px, with 2 and with 500 series.
 
+### 6.13 Sixteen more things for the Library (D-88)
+
+> **Approved by Yassett on 27 Dec 2026 (D-88).** Commands and types: [`ipc.md`](ipc.md). They are built one after the other; a line under each says when it was, and how it was checked.
+
+**In the order they are built:**
+
+| # | What | Comes from |
+|---|---|---|
+| 1 | Categories | F39, the part you fill by hand (was M21) |
+| 2 | A note on a series | new |
+| 3 | More than one folder per mode | new |
+| 4 | Change the Library folder, move a series | new |
+| 5 | Use the folder's name to recognize a file | new |
+| 6 | `ComicInfo.xml` | SPEC-technical §10 |
+| 7 | An info file in each series folder | SPEC-technical §10 |
+| 8 | Rebuild library | SPEC-technical §10 |
+| 9 | Choose how files are named | SPEC-technical §10 |
+| 10 | Tidy names | new |
+| 11 | Drop videos and manga to add them | extends F171 |
+| 12 | Pack image folders, prefer volumes | SPEC-technical §10 |
+| 13 | Covers that work offline | new |
+| 14 | Remember how much you shared | F103 |
+| 15 | Play from the keyboard | `library-following.md` §3 |
+| 16 | Seasons as one card, and the watch order | F115 (was M21), F54 and F75 (were Polished) |
+
+**Settings gets its own group, *Library* (書庫, `?g=library`)**, as in RC-19: folders, names, manga, upkeep. What the shelf looks like stays under *Appearance*, with a link between the two.
+
+**One long job at a time.** Moving, tidying, adding and rebuilding show how far they are in a message that stays while you use the app, and can be stopped. Scans wait until the job ends. Downloads go on, and are filed in the new folder.
+
+**1. Categories.** Shelves you fill yourself: *Comfort rewatch*, *With friends*. They are tabs after the Library's own ones and before your own shelves, which fill themselves from a filter.
+
+- *New category* is at the end of the tabs. Rename, move, order and remove are in its menu. A name has 1 to 40 characters and is used once per mode. At most 40 a mode; the ones that do not fit on the line go in *More*.
+- A series can be in several, or in none. You put it in from quick edit, *Edit a series*, the Series page and *Select several*, each with *New category* in the list.
+- Its order is yours: drag, or Alt + arrows. Any other order can be picked, and each category remembers its own.
+- *New series go here* can be on for one category of each mode.
+- *Category* is also a drawer of the filter, with *with* and *without*, so a shelf that fills itself can use it. *Ctrl + K* opens a category by its name.
+- Removing a category removes no series, and has Undo. A series that leaves the library and comes back is in its categories again.
+- They are in the backup. They download nothing: rules per category are M09.
+
+**2. A note on a series.** One private note, up to 2000 characters, plain text: *stopped at the festival arc*. It is on the Series page, in *Edit a series* and in *A look inside*. A small mark on the card says there is one, and *Find* looks in it. It is saved as you type and never leaves this computer. Notes per episode and reviews are the Journal (F52).
+
+**3. More than one folder per mode.** Settings › Library › *Folders* lists them with files, size and free space, and says which one is not connected.
+
+- One is the **main** folder: new series are filed there. The others are read and watched like it (§3). At most 8 more a mode.
+- A new episode of a series that Enten filed in another folder goes there, beside the rest. While that drive is away, it goes to the main one.
+- Refused: a folder that holds another library folder or is inside one, one of the other mode, Enten's own data, the Windows folder.
+- Taking a folder away deletes nothing on the disk. It says how many series and files leave the Library, and that sharing them stops. Progress, notes and categories stay. Adding it again brings the files back.
+
+**4. Change the Library folder.** *Change* on the main folder of a mode asks what to do with what is in the old one:
+
+| Choice | What happens |
+|---|---|
+| **Move it** | The files of the Library go to the new folder, in the same folders and with the same names |
+| **Leave it there** | The old folder stays in the list as one more folder, so everything still works |
+
+- Before it starts, it says how many files and GB, whether they fit (`storage.reserveGb` counts), and whether it is quick (same drive) or a copy.
+- Each file moves as in §1-4: copied to a temporary name, compared, renamed, and only then deleted from the old place. A file is always whole in one place, and the database knows which. *Stop* and a crash leave it so, and the next start offers to go on.
+- Sharing goes on from the new place. A file that is open in a player is tried again at the end.
+- **What stays behind:** files Enten does not know, and files qBittorrent may still use. It says how many. If any file of the Library stays, the old folder stays in the list. An empty old folder is removed.
+- *Run setup again* asks the same question. Today it changes the folder and stops watching the old one without saying so.
+- **Move a series:** with two folders or more, the menu of a series and *Select several* have *Move to…*, by the same rules.
+
+**5. The folder's name.** Today `Odd Taxi/my own NAME odd taxi - 08.mkv` is *Unsorted*, because the file has a name of its own and nothing matches it.
+
+- The file's name is still tried first. When Enten is not sure, it tries the nearest folder that names a series, and takes only the number from the file.
+- When both are sure and differ, the file's name wins.
+- Without a number it stays *Unsorted*, with the folder's series as the first suggestion.
+
+**6. `ComicInfo.xml`.** Read from CBZ files when they are scanned or filed. Enten never writes in a file you own.
+
+- The file name decides; `ComicInfo` fills in what it does not say: series, volume, chapter, title of the chapter. A `Web` address of AniList names the series for sure.
+- At most 1 MB of it is read, and a broken one is ignored. CBR and CB7 are not opened.
+
+**7. An info file.** `.enten/series.json` in the folder of each series: the AniList number, the mode, and your own title if it has one. No progress, notes or anything about you, because folders get copied and shared.
+
+- With it, a library is recognized again without asking AniList: on another computer, after *Rebuild*, or after a folder comes back.
+- Only in folders that hold one series, and never in one that came from qBittorrent. It is never part of a link you share, and one that comes inside a download is thrown away.
+- `library.seriesFile` turns it off, and offers to delete the ones there are.
+
+**8. Rebuild library.** Reads every file of the mode again as if it were new: name, `ComicInfo`, info file, series and episode. For when the Library does not say what is on the disk.
+
+- **Kept:** progress, history, status, score, tags, notes, categories, favorites, covers, your own picks of a series, and which torrent brought a file.
+- It is all or nothing: a stop or an error leaves the Library as it was. A folder that is not connected is left alone.
+- At the end: *412 files, 29 series. 3 files moved to another episode, 2 need a series*, with the list.
+
+**9. How files are named.** Four templates, in Settings › Library › *Names*: episode, film, volume, chapter. The ones of §1 are the default, and *Back to Enten's* brings them back.
+
+- Pieces: `{title}` `{season}` `{ep}` `{vol}` `{ch}` `{unit}` (its title) `{group}` `{res}` `{year}`; `{ep:03}` for three digits; `/` for a folder. They are buttons, so nobody has to type them.
+- The preview is made by the same code that files, with files of your own library: a long title, a decimal chapter, no group.
+- Refused, with the reason: without `{title}`, without the number of its kind, a path that leaves the folder, and one Enten could not read back to the same episode.
+- It counts for what is filed from then on. For the rest there is *Tidy names*.
+
+**10. Tidy names.** Renames files that are there, with the templates of 9. It works on one series, several, or all of a mode.
+
+- First a list of every file with its old and new name. You can untick some. Nothing changes before you press *Rename 24 files*.
+- Files stay in the library folder they are in. Subtitles go with their video. Nothing is ever overwritten, and folders left empty go.
+- Files Enten did not file are not ticked by itself: they are yours. Files qBittorrent may still use cannot be ticked, and it says why.
+- *Undo* puts every name back. It is there until the next time you tidy, also after a restart.
+
+**11. Drop to add.** Drop videos, manga or whole folders on the window. A dialog groups them by series, with Enten's guess, and you can pick another.
+
+- *Copy* or *Move*: it starts on *Copy*, so what you dropped stays where it was.
+- They pass the same checks as a download, and are filed and named like one. What is not a video, manga or subtitle is left out and listed.
+- Files that are already in a library folder are not copied: only their series is asked.
+- *Add files…* in the Library does the same with a picker, for the keyboard. A torrent in the same drop goes to Downloads, as before.
+- **To be proven first:** today the page gets the content of a dropped file and not its place, which is no good for 2 GB. On Windows, WebView2 can say the place (`ICoreWebView2File::Path`). On Linux the drop says it. On macOS only *Add files…* will work.
+
+**12. Manga files.**
+
+- **Pack image folders** (`library.packCbz`, off): a chapter that arrives as a folder of images is filed as one CBZ. Only what Enten files, never folders you placed. A download that is going to be shared is not packed, because its torrent needs the images as they were.
+- **Prefer volumes** (`library.preferVolumes`, off): when a volume arrives, the loose chapters it has inside go to the recycle bin. Which ones it has is read from the volume itself (`c041` in the names of its pages, or `ComicInfo`). If it does not say, nothing goes.
+- It keeps chapters of a favorite (D-67), one you are in the middle of, and shared ones. What you read stays read.
+- With the setting off, *Duplicates* lists those chapters, and you decide.
+- **Changed from the SPEC:** the recycle bin in place of a `.replaced` folder that is deleted after 7 days. Nothing is deleted for good by itself, as in *Duplicates*.
+
+**13. Covers that work offline.** The covers and wide pictures of the series in your library are kept in `<app data>/images/series`, and the page gets them from the app's own address, as your own covers (§6.12-3).
+
+- They are fetched once in the background, two at a time, and again only when AniList changes one. They go through the proxy (F100); today the page asks for them past it.
+- Series that are not in the library still come from AniList. A picture of a series that left goes after 30 days.
+- They are not in the backup: Enten can fetch them again. Settings says how much room they take.
+- While Enten is locked, the address answers nothing.
+
+**14. How much you shared.** The count goes on after a restart, in `torrents.uploaded_bytes`, written every 30 s and when Enten closes. *Stop sharing at 1.0* then means what it says. Today it starts from zero each time, so a torrent can share for ever.
+
+- When you share a torrent again after it reached its goal, the goal counts from there, and remembers that too.
+- *What you share* and Downloads say the total: *4.2 GB, 1.3 times its size*. What was shared before this is not known and counts as zero.
+
+**15. Play from the keyboard.** `P` on a card, focused or under the pointer, does what its button does: *Watch E12*, or *Find E12* when it is not here. Manga that is here opens its Series page until the reader exists (M10).
+
+- **Changed from the docs:** they also give *Space* to it. *Space* already opens *A look inside* (§6.6), and stays so. The note on the shortcuts says both.
+
+**16. Seasons as one card, and the watch order.** Both use AniList's relations.
+
+- **One card:** the parts of one story in the Library (seasons, films, side stories, recaps) share a card with a stack behind it and *3 parts*. It shows the part you would go on with. A press opens it in place (`?franchise=<id>`), in order.
+- Only parts that the tab and the filter show are in it. One part alone is a normal card. Counts, the hero and *All* still count series.
+- *Keep it apart* takes a series out of its group, for when AniList joins too much. `library.groupFranchises` turns it all off (default on, as in the SPEC).
+- Spin-offs and other versions of the same story keep their own card, and anime and manga never share one.
+- **Watch order** (*Reading order* for manga) on the Series page: the whole story as a line, by date of release, with format, year, how far you are, and whether it is in the Library. A part that is not has *Plan*. *Plan the rest* puts all the missing ones in *Planned*, in that order.
+- *My order* lets you drag them, and is kept. Films and extras can be hidden. Spin-offs and other versions are shown apart. It takes the place of *Related* for the parts it has.
+- AniList has no order by story, so Enten does not claim one.
+- Relations are asked 50 series at a time, up to three steps away, and kept 7 days. Without internet, what is known is used.
+
+**Commands and types** (23 commands, one event): [`ipc.md`](ipc.md) → *Library, sixteen more*.
+
+**Settings** (6 new keys; `library.groupFranchises` is already in the schema):
+
+| Key | Default |
+|---|---|
+| `folders.more.anime`, `folders.more.manga` | `[]` |
+| `library.names` | the four templates of §1 |
+| `library.seriesFile` | `true` |
+| `library.packCbz` | `false` |
+| `library.preferVolumes` | `false` |
+
+**Migration 0022** (`schema-v14-library-sixteen.sql`), all of it at once:
+
+```sql
+CREATE TABLE collections (               -- 1. The app says "category". M21 adds the ones that fill themselves
+  id         INTEGER PRIMARY KEY,
+  mode       TEXT NOT NULL CHECK (mode IN ('anime','manga')),
+  name       TEXT NOT NULL COLLATE NOCASE,
+  position   INTEGER NOT NULL,
+  sort       TEXT NOT NULL DEFAULT 'mine',
+  takes_new  INTEGER NOT NULL DEFAULT 0 CHECK (takes_new IN (0, 1)),
+  created_at INTEGER NOT NULL,
+  UNIQUE (mode, name)
+) STRICT;
+CREATE UNIQUE INDEX collections_takes_new ON collections(mode) WHERE takes_new = 1;
+CREATE TABLE collection_items (
+  collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+  series_id     INTEGER NOT NULL REFERENCES series(id) ON DELETE CASCADE,
+  position      INTEGER NOT NULL,
+  PRIMARY KEY (collection_id, series_id)
+) STRICT;
+CREATE INDEX collection_items_series ON collection_items(series_id);
+
+ALTER TABLE library_items ADD COLUMN note TEXT;                                -- 2
+ALTER TABLE files ADD COLUMN inside TEXT CHECK (inside IS NULL OR json_valid(inside));   -- 6, 12: what ComicInfo and the pages say
+ALTER TABLE torrents ADD COLUMN seed_from INTEGER NOT NULL DEFAULT 0;          -- 14: uploaded_bytes when it was last shared again
+
+CREATE TABLE picture_cache (             -- 13. Can be fetched again
+  series_id  INTEGER NOT NULL REFERENCES series(id) ON DELETE CASCADE,
+  kind       TEXT NOT NULL CHECK (kind IN ('cover','banner')),
+  url        TEXT NOT NULL,              -- the AniList address it came from
+  bytes      INTEGER NOT NULL,
+  fetched_at INTEGER NOT NULL,
+  PRIMARY KEY (series_id, kind)
+) STRICT;
+
+CREATE TABLE relation_nodes (            -- 16. AniList's facts of each part, also of ones that are not in the library
+  anilist_id INTEGER PRIMARY KEY,
+  mode       TEXT NOT NULL CHECK (mode IN ('anime','manga')),
+  media      TEXT NOT NULL CHECK (json_valid(media)),
+  asked_at   INTEGER                     -- NULL: only seen beside another one, its own relations are not known
+) STRICT;
+CREATE TABLE relation_edges (
+  from_anilist_id INTEGER NOT NULL REFERENCES relation_nodes(anilist_id) ON DELETE CASCADE,
+  to_anilist_id   INTEGER NOT NULL REFERENCES relation_nodes(anilist_id) ON DELETE CASCADE,
+  relation_type   TEXT NOT NULL,
+  PRIMARY KEY (from_anilist_id, to_anilist_id, relation_type)
+) STRICT;
+CREATE INDEX relation_edges_to ON relation_edges(to_anilist_id);
+CREATE TABLE franchise_prefs (           -- the user's own: kept when AniList is asked again
+  anilist_id INTEGER PRIMARY KEY,
+  position   INTEGER,                    -- "My order"
+  apart      INTEGER NOT NULL DEFAULT 0 CHECK (apart IN (0, 1))
+) STRICT;
+```
+
+The job that is running and the last tidy are kept in `app_state`, which is there already.
+
+**Not in this:** categories that fill themselves by a rule and AniList's custom lists (F132, F140), downloads per category (M09), `.nfo` files for media servers, hardlinks (F61), an order by story, writing `ComicInfo`, noticing what you play outside Enten.
+
+**Done when:**
+
+1. A series is in two categories, each in its own order, after a restart and after restoring a backup.
+2. A library moves to another drive while one file is shared and another is playing; it is stopped halfway, the app is killed halfway, and no file is lost, doubled or cut.
+3. *Leave it there* changes nothing on the disk, and every episode still plays.
+4. With an empty database, *Rebuild* over folders with info files brings every series back without asking AniList who they are. With a full one, progress, notes and picks are the same before and after.
+5. Every name the templates make is read back to the same episode, and *Undo* of a tidy gives every old name back.
+6. A dropped 2 GB video is filed without its content passing through the page.
+7. *Prefer volumes* sends nothing when the volume does not say what it has, and never the last copy of a chapter.
+8. Without internet, every cover of the Library is there after a restart.
+9. A torrent that shared 0.6 of its size shares 0.4 more after a restart, and then stops.
+10. Two seasons and a film are one card, and three with grouping off. *Keep it apart* stays after AniList is asked again.
+11. All of it with the keyboard alone, in both languages and modes, at 900 px, with 2 and with 500 series.
+
 ## 7. Not in M08
 
 | What | Waits for |
@@ -608,7 +835,7 @@ CREATE INDEX idx_shared_files_file ON shared_files(file_id);
 | Follow, rules, people's alerts | M09 |
 | Tracker status, favourites sync | M11 |
 | Auto-delete, *Free up space* (F21), History page, incognito | M13 |
-| Franchise grouping (F115), Collections (F39) | M21 |
+| Collections that fill themselves by a rule, and the ones of trackers (rest of F39, F132, F140) | M21, M11 |
 | Mini-player (F165) | M18 |
 | `#/Favorites` with characters, studios, staff and music (rest of F157) | After M08; music needs F81 |
 | Hardlink / reflink filing (F61) | Post-MVP. Sharing no longer needs it |

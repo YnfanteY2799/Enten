@@ -17,7 +17,9 @@ Finished, safe downloads are filed into the library, show up in Library and Seri
 
 **In:** filing, sharing from the library, Share a file (D-78), scan, Unsorted; Library in one design (F114, F155, D-79), card styles you can edit (F172), quick edit (F167) and an editor for each series; Series page (F7), mark up to here (F163), Previously (F162), release comparison (F164), credits and People pages (F149); player and progress (F20, F124); hearts on series (F157); Plan to Watch / Read (F67); Home: Continue frames (F160), Tonight (F161), real library data; Search: library first (F168); `qb_import`'s `matchLibrary`; the sidebar's Library card.
 
-**Out:** see `library.md` §7. In short: *watchable now* and streaming, reader, Follow and rules, trackers, auto-delete, franchise grouping, Collections, mini-player.
+**Added 27 Dec 2026 (D-88):** the sixteen things of `library.md` §6.13, with categories, more folders, name templates and the watch order.
+
+**Out:** see `library.md` §7. In short: *watchable now* and streaming, reader, Follow and rules, trackers, auto-delete, collections that fill themselves by a rule, mini-player.
 
 ## Tasks
 

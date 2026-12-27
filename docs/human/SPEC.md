@@ -370,7 +370,7 @@ Title matching normalizes romanization (ou/ō/oo) and uses Jaro-Winkler against 
 <details><summary>The nerdy details</summary>
 
 - Templates are editable with a live preview. Batches are extracted and renamed; extras go to `Extras/`.
-- When a volume arrives that contains chapters you already have, the chapters move to `.replaced/` and are purged after 7 days.
+- When a volume arrives that contains chapters you already have, the chapters go to the recycle bin, if you turned *Prefer volumes* on.
 - A `.enten/series.json` sidecar per series folder lets the library be rebuilt from disk at any time.
 - "Rebuild library" never touches progress or history.
 - Technical: §10, F19, F21.
