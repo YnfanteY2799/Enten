@@ -1,11 +1,11 @@
 import { homeBlockDataOptions, type HomeBlock, type HomeBlockItem } from "@/api/Home/index.ts";
-import WidgetCard, { WidgetNothing } from "./WidgetCard.tsx";
 import { itemKey, itemPath, unitTag, upcoming } from "../utils/words.ts";
 import { isTauriRuntime, cn } from "@/utils/functions/helpers.ts";
-import { FOCUS_RING } from "@/utils/consts/classes.ts";
+import WidgetCard, { WidgetNothing } from "./WidgetCard.tsx";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
-import { useQuery } from "@tanstack/react-query";
+import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useEffect, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import useNow from "../utils/useNow.ts";
 import { Link } from "react-router";
 import Cover from "./Cover.tsx";
@@ -16,15 +16,16 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
+const parts = [
+	{ size: DAY, unit: "day" },
+	{ size: HOUR, unit: "hour" },
+	{ size: MINUTE, unit: "minute" },
+] as const;
+
 type Upcoming = { item: HomeBlockItem; at: number; unit: number | null };
 
 /** The two largest parts of what is left: days and hours, hours and minutes, or minutes. */
 function countdown(left: number, intl: IntlState["intl"]): Array<{ value: string; unit: string }> {
-	const parts = [
-		{ size: DAY, unit: "day" },
-		{ size: HOUR, unit: "hour" },
-		{ size: MINUTE, unit: "minute" },
-	] as const;
 	const first = Math.max(
 		0,
 		parts.findIndex(({ size }) => left >= size),
@@ -72,11 +73,9 @@ export default function WidgetNext({ block }: { block: HomeBlock }): ReactNode {
 		if (passed) void refetch();
 	}, [passed, refetch]);
 
-	if (!first) {
-		return <WidgetCard block={block}>{data && <WidgetNothing>{t("home.widget.next.none", { mode })}</WidgetNothing>}</WidgetCard>;
-	}
-
-	return (
+	return !first ? (
+		<WidgetCard block={block}>{data && <WidgetNothing>{t("home.widget.next.none", { mode })}</WidgetNothing>}</WidgetCard>
+	) : (
 		<WidgetCard
 			block={block}
 			backdrop={

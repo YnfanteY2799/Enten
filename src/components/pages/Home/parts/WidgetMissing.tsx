@@ -1,9 +1,9 @@
-import WidgetCard, { WidgetNothing } from "./WidgetCard.tsx";
+import { itemKey, itemPath, unitTag, unitPath } from "../utils/words.ts";
 import { isTauriRuntime, cn } from "@/utils/functions/helpers.ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { itemKey, itemPath, unitTag, unitPath } from "../utils/words.ts";
-import { homeBlockDataOptions } from "@/api/Home/index.ts";
+import WidgetCard, { WidgetNothing } from "./WidgetCard.tsx";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
+import { homeBlockDataOptions } from "@/api/Home/index.ts";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { EMPTY_ACTION } from "../utils/looks.ts";
@@ -16,8 +16,7 @@ import type { ReactNode } from "react";
 /** Looks up the one that is missing, as release groups number it. Several are found under the name alone. */
 function findPath(item: HomeBlockItem, units: ReadonlyArray<number>, count: number): string {
 	const [unit] = units;
-	if (count !== 1 || unit === undefined) return itemPath(item);
-	return unitPath(item, unit);
+	return count !== 1 || unit === undefined ? itemPath(item) : unitPath(item, unit);
 }
 
 /**
@@ -38,6 +37,7 @@ export default function WidgetMissing({ block }: { block: HomeBlock }): ReactNod
 	const client = useQueryClient();
 	const options = homeBlockDataOptions(mode, id);
 	const { data } = useQuery({ ...options, enabled: isTauriRuntime() });
+
 	const again = (): void => void client.invalidateQueries({ queryKey: options.queryKey });
 	useTauriEvent("enten:library-changed", again);
 	useTauriEvent("enten:torrent-event", again);
