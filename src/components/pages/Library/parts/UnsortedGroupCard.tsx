@@ -1,12 +1,12 @@
 import { seriesMatchOptions, type SeriesCard } from "@/api/Search/index.ts";
 import { FIELD_CLASS, FOCUS_RING } from "@/utils/consts/classes.ts";
+import { folderOf, type UnsortedGroup } from "../utils/unsorted.ts";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { useState, type ReactNode, type SubmitEvent } from "react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { useQuery } from "@tanstack/react-query";
 
-import type { UnsortedGroup } from "../utils/unsorted.ts";
 import type { Mode } from "@/types/common.ts";
 
 type UnsortedGroupCardProps = {
@@ -57,7 +57,7 @@ export default function UnsortedGroupCard({ mode, group, busy, onPick }: Unsorte
 				<ul className="m-0 mt-1 list-none p-0 text-[12.5px] text-muted-foreground">
 					{files.slice(0, MOST_NAMES).map(({ file }) => (
 						<li key={file.id} title={file.path} className="truncate">
-							{file.name}
+							{folderOf(file.path)} / {file.name}
 						</li>
 					))}
 					{files.length > MOST_NAMES && <li>{t("library.unsorted.more", { count: files.length - MOST_NAMES })}</li>}
