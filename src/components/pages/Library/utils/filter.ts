@@ -224,12 +224,6 @@ export function countWords(words: ReadonlyArray<string>): Array<{ value: string;
 	return [...seen.values()].sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
 }
 
-/** The first and the last year of the library. */
-export function yearsOf(items: ReadonlyArray<LibraryItem>): readonly [number, number] | null {
-	const years = items.map(({ year }) => year).filter((year) => year !== null);
-	return years.length === 0 ? null : [Math.min(...years), Math.max(...years)];
-}
-
 // In the address
 
 /** A comma in a tag must not make two of it, and a minus at its start is not *without*. */

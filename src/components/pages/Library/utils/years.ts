@@ -1,31 +1,23 @@
-export type YearSpan = readonly [from: number, to: number];
+import { sortShelf } from "./shelf.ts";
 
-/** The most years written under the chart. */
-const MOST_TICKS = 8;
+import type { LibraryItem } from "@/api/Library/index.ts";
+
+/** A year that has a series, with the one whose cover stands for it. */
+export type YearEntry = { year: number; item: LibraryItem };
+export type Decade = { from: number; to: number; years: ReadonlyArray<YearEntry> };
 
 /**
- * The decades that have a series, with how many. The newest first: that is where most of a library is.
+ * The years of the shelf by decade, the newest first. Only years and decades that have a series: an empty one is nothing to choose.
  *
  * @example
  * ```ts
- * decadesOf([1998, 2026], [1998, 2011, 2023]); // [{ from: 2020, to: 2029, count: 1 }, …]
+ * decadesOf(items); // [{ from: 2020, to: 2029, years: [{ year: 2026, item }, { year: 2023, item }] }]
  * ```
  */
-export function decadesOf([first, last]: YearSpan, years: ReadonlyArray<number>): ReadonlyArray<{ from: number; to: number; count: number }> {
-	const start = Math.floor(first / 10) * 10;
-	return Array.from({ length: Math.floor((last - start) / 10) + 1 }, (_, index) => {
-		const from = start + index * 10;
-		return { from, to: from + 9, count: years.filter((year) => year >= from && year <= from + 9).length };
-	})
-		.filter(({ count }) => count > 0)
-		.reverse();
-}
-
-/** The years to write under the chart: round ones, and the first and the last. */
-export function ticksOf([first, last]: YearSpan): ReadonlyArray<number> {
-	const step = [1, 2, 5, 10, 20, 50].find((size) => (last - first) / size <= MOST_TICKS) ?? 100;
-	const round = Array.from({ length: Math.floor(last / step) - Math.ceil(first / step) + 1 }, (_, index) => (Math.ceil(first / step) + index) * step);
-	// One right beside an end would run into it.
-	const apart = step * 0.6;
-	return [...new Set([first, ...round.filter((year) => year - first >= apart && last - year >= apart), last])];
+export function decadesOf(items: ReadonlyArray<LibraryItem>): ReadonlyArray<Decade> {
+	const found = new Map<number, LibraryItem>();
+	for (const item of sortShelf(items, "recent", "all")) if (item.year !== null && !found.has(item.year)) found.set(item.year, item);
+	const years = [...found].map(([year, item]) => ({ year, item })).sort((a, b) => b.year - a.year);
+	const starts = [...new Set(years.map(({ year }) => Math.floor(year / 10) * 10))];
+	return starts.map((from) => ({ from, to: from + 9, years: years.filter(({ year }) => year >= from && year <= from + 9) }));
 }

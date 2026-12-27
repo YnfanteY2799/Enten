@@ -1,9 +1,9 @@
-import { countWords, filterShelf, SEASONS, yearsOf, type DrawerKey, type PickKey, type ShelfFilter } from "../../utils/filter.ts";
+import { countWords, filterShelf, SEASONS, type DrawerKey, type PickKey, type ShelfFilter } from "../../utils/filter.ts";
 import { FlowerIcon, LeafIcon, SnowflakeIcon, SunIcon } from "@phosphor-icons/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import MakerPicks from "./MakerPicks.tsx";
-import YearRange from "./YearRange.tsx";
+import YearPicks from "./YearPicks.tsx";
 import DrawPick from "./DrawPick.tsx";
 import AtLeast from "./AtLeast.tsx";
 import Chips from "./Chips.tsx";
@@ -101,21 +101,15 @@ export default function Tray({ drawer, ...props }: TrayProps & { drawer: DrawerK
 			);
 		}
 		case "year": {
-			const span = yearsOf(items);
-			const years = filterShelf(items, filter, "years")
-				.map(({ year }) => year)
-				.filter((year) => year !== null);
+			// With one year there is only a sentence, and the seasons take the room.
+			const one = new Set(items.map(({ year }) => year).filter((year) => year !== null)).size < 2;
 			return (
 				<>
-					<Facet title={t("library.facet.year")} className={cn(mode === "anime" ? "col-span-8 max-xl:col-span-12" : "col-span-12")}>
-						{span ? (
-							<YearRange span={span} years={years} value={filter.years} onChange={(next): void => onChange({ years: next })} />
-						) : (
-							<p className="text-[13.5px] text-muted-foreground">{t("library.facet.noYears")}</p>
-						)}
+					<Facet title={t("library.facet.year")} className={mode === "manga" ? "col-span-12" : one ? "col-span-4" : "col-span-8 max-xl:col-span-12"}>
+						<YearPicks items={items} left={filterShelf(items, filter, "years")} value={filter.years} onChange={(years): void => onChange({ years })} />
 					</Facet>
 					{mode === "anime" && (
-						<Facet title={t("library.facet.season")} className="col-span-4 max-xl:col-span-12">
+						<Facet title={t("library.facet.season")} className={one ? "col-span-8" : "col-span-4 max-xl:col-span-12"}>
 							<DrawPick
 								low
 								{...props}
