@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { libraryUnsortedOptions } from "@/api/Library/index.ts";
 import { FileDashedIcon, PlugsIcon, StackIcon } from "@phosphor-icons/react";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
@@ -45,10 +46,13 @@ export default function LibraryNotices({ mode, offline, onSort, onLost }: Librar
 	return (
 		<>
 			{offline && (
-				<p role="status" className={cn(LINE, "py-3.5")}>
+				<div role="status" className={LINE}>
 					<PlugsIcon aria-hidden weight="duotone" className="size-5 text-amber-700 dark:text-amber-400" />
-					{t("library.scan.offline", { mode })}
-				</p>
+					<p className="min-w-0 flex-1">{t("library.scan.offline", { mode })}</p>
+					<Link to="/Settings?g=library" className={cn(PRESS, "inline-flex items-center")}>
+						{t("settings.folders.open")}
+					</Link>
+				</div>
 			)}
 			{lost.length > 0 && (
 				<div data-lost-line className={LINE}>

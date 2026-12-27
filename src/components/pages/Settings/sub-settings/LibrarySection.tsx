@@ -1,0 +1,35 @@
+import SettingGroupTitle from "@/components/ui/settings/SettingGroupTitle.tsx";
+import SettingRow from "@/components/ui/settings/SettingRow.tsx";
+import FoldersGroup from "../parts/library/FoldersGroup.tsx";
+import SettingSection from "../parts/SettingSection.tsx";
+import { useLayout } from "@/utils/hooks/useLayout.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import PillLink from "../parts/PillLink.tsx";
+
+import type { ReactNode } from "react";
+
+type LibrarySectionProps = { title: string; mark: string };
+
+/**
+ * Settings → Library (D-88): where the files are. How the shelf looks stays under Appearance.
+ *
+ * @example
+ * ```tsx
+ * <LibrarySection title="Library" mark="書庫" />
+ * ```
+ */
+export default function LibrarySection({ title, mark }: LibrarySectionProps): ReactNode {
+	// Hooks
+	const t = useT();
+	const { mode } = useLayout();
+
+	return (
+		<SettingSection title={title} mark={mark}>
+			<FoldersGroup key={mode} mode={mode} />
+			<SettingGroupTitle>{t("settings.library.shelf")}</SettingGroupTitle>
+			<SettingRow title={t("settings.library.looks")} hint={t("settings.library.looksHint")}>
+				<PillLink to="/Settings?g=appearance">{t("settings.library.looksOpen")}</PillLink>
+			</SettingRow>
+		</SettingSection>
+	);
+}

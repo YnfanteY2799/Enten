@@ -5,6 +5,7 @@ import type { Icon } from "@phosphor-icons/react";
 import type { Variants } from "motion/react";
 import {
 	InfoIcon,
+	BooksIcon,
 	PaletteIcon,
 	GearSixIcon,
 	BookOpenIcon,
@@ -19,7 +20,7 @@ import {
 
 /** Settings groups shown in the sticky index (`#/Settings?g=<id>`). */
 export type SettingsGroupId =
-	"general" | "appearance" | "sources" | "downloads" | "network" | "safety" | "security" | "devices" | "playback" | "reader" | "about";
+	"general" | "appearance" | "sources" | "downloads" | "library" | "network" | "safety" | "security" | "devices" | "playback" | "reader" | "about";
 
 export type SettingsGroup = {
 	id: SettingsGroupId;
@@ -39,6 +40,7 @@ export const SETTINGS_GROUPS: ReadonlyArray<SettingsGroup> = [
 	{ id: "appearance", labelKey: "settings.nav.appearance", titleKey: "settings.appearance.title", mark: "外見", icon: PaletteIcon },
 	{ id: "sources", labelKey: "settings.nav.sources", titleKey: "settings.sources.title", mark: "源", icon: PlugsConnectedIcon },
 	{ id: "downloads", labelKey: "settings.nav.downloads", titleKey: "settings.downloads.title", mark: "取得", icon: HardDrivesIcon },
+	{ id: "library", labelKey: "settings.nav.library", titleKey: "settings.nav.library", mark: "書庫", icon: BooksIcon },
 	{ id: "network", labelKey: "settings.nav.network", titleKey: "settings.network.title", mark: "接", icon: GlobeHemisphereEastIcon },
 	{ id: "safety", labelKey: "settings.nav.safety", titleKey: "settings.safety.title", mark: "安全", icon: ShieldCheckIcon },
 	{ id: "security", labelKey: "settings.nav.security", titleKey: "settings.security.title", mark: "鍵", icon: LockKeyIcon },

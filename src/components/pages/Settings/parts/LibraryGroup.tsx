@@ -6,10 +6,8 @@ import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { FOCUS_RING } from "@/utils/consts/classes.ts";
-import { cn } from "@/utils/functions/helpers.ts";
 import Select from "@/components/ui/Select.tsx";
-import { Link } from "react-router";
+import PillLink from "./PillLink.tsx";
 
 import type { ReactNode } from "react";
 
@@ -58,12 +56,7 @@ export default function LibraryGroup(): ReactNode {
 				options={LIBRARY_SIZES.map((value) => ({ value, label: t(`library.cards.size.${value}`) }))}
 			/>
 			<SettingRow title={t("library.cards.show")} hint={t("settings.library.showHint")}>
-				<Link
-					to="/Library?settings=1"
-					className={cn(FOCUS_RING, "inline-flex h-8 items-center rounded-full border border-border px-4 text-[13px] font-medium hover:bg-foreground/5")}
-				>
-					{t("library.settings.open")}
-				</Link>
+				<PillLink to="/Library?settings=1">{t("library.settings.open")}</PillLink>
 			</SettingRow>
 			<SettingRow title={t("library.sort")} hint={t("settings.library.sortHint")}>
 				<Select
@@ -88,6 +81,9 @@ export default function LibraryGroup(): ReactNode {
 				hint={t("settings.library.badgeHint", { mode })}
 				onChange={(unwatchedBadge): void => patch({ unwatchedBadge })}
 			/>
+			<SettingRow title={t("settings.folders.short")} hint={t("settings.folders.shortHint")}>
+				<PillLink to="/Settings?g=library">{t("settings.folders.open")}</PillLink>
+			</SettingRow>
 		</>
 	);
 }

@@ -223,6 +223,20 @@ export type ShareLink = { magnet: string; torrentId: number; kind: "original" | 
 /** `enten:share-progress`: bytes read while a link for a whole series is made. */
 export type ShareProgress = { seriesId: number; done: number; total: number };
 
+/** A folder of the library (D-88). `main`: new series are filed there. `online`: false while its drive is away. */
+export type LibraryFolder = {
+	mode: Mode;
+	path: string;
+	main: boolean;
+	online: boolean;
+	/** A chapter made of images counts as one. */
+	files: number;
+	/** The series that have files here. */
+	series: number;
+	bytes: number;
+	freeBytes: number | null;
+};
+
 /** `offline`: folders that could not be reached. Nothing in them was marked missing. */
 export type ScanSummary = { added: number; missing: number; unsorted: number; offline: Array<Mode> };
 
@@ -249,6 +263,14 @@ export function duplicatesOptions(mode: Mode) {
 	return queryOptions({
 		queryKey: [LIBRARY_KEY, mode, "duplicates"] as const,
 		queryFn: () => invoke<Array<Duplicate>>("duplicates_list", { mode }),
+		retry: false,
+	});
+}
+
+export function libraryFoldersOptions(mode: Mode) {
+	return queryOptions({
+		queryKey: [LIBRARY_KEY, mode, "folders"] as const,
+		queryFn: () => invoke<Array<LibraryFolder>>("library_folders", { mode }),
 		retry: false,
 	});
 }
@@ -313,6 +335,16 @@ export function lostRestore(fileIds: ReadonlyArray<number>): Promise<{ started: 
 /** *I deleted them*: off the list. */
 export function lostForget(fileIds: ReadonlyArray<number>): Promise<null> {
 	return invoke<null>("lost_forget", { fileIds });
+}
+
+/** What is in it is found by the scan that follows. Answers with every folder of the mode. */
+export function libraryFolderAdd(mode: Mode, path: string): Promise<Array<LibraryFolder>> {
+	return invoke<Array<LibraryFolder>>("library_folder_add", { mode, path });
+}
+
+/** Deletes nothing on the disk. Adding the folder again brings its series back as they were. */
+export function libraryFolderRemove(mode: Mode, path: string): Promise<Array<LibraryFolder>> {
+	return invoke<Array<LibraryFolder>>("library_folder_remove", { mode, path });
 }
 
 /** *Scan now*. It answers within about ten seconds; names AniList still has to answer arrive later, as `enten:library-changed`. */

@@ -12,6 +12,7 @@ import PlaceholderSection from "./parts/PlaceholderSection.tsx";
 
 import AppearanceSection from "./sub-settings/AppearanceSection.tsx";
 import DownloadsSection from "./sub-settings/DownloadsSection.tsx";
+import LibrarySection from "./sub-settings/LibrarySection.tsx";
 import NetworkSection from "./sub-settings/NetworkSection.tsx";
 import SourcesSection from "./sub-settings/SourcesSection.tsx";
 import GeneralSection from "./sub-settings/GeneralSection.tsx";
@@ -87,13 +88,14 @@ export default function SettingsPage(): ReactNode {
 					<SettingsNav groups={groups} active={group} onSelect={selectGroup} />
 				</div>
 
-				<div className="min-w-0 flex-1 overflow-x-clip">
+				<div className="min-w-0 flex-1 overflow-x-clip max-lg:w-full">
 					<AnimatePresence mode="wait" custom={directionRef.current} initial={false}>
 						<m.div key={group} role="region" aria-label={title} custom={directionRef.current} variants={variants} initial="enter" animate="center" exit="exit">
 							{group === "general" ? <GeneralSection title={title} mark={mark} /> : null}
 							{group === "appearance" ? <AppearanceSection title={title} mark={mark} /> : null}
 							{group === "sources" ? <SourcesSection title={title} mark={mark} /> : null}
 							{group === "downloads" ? <DownloadsSection title={title} mark={mark} /> : null}
+							{group === "library" ? <LibrarySection title={title} mark={mark} /> : null}
 							{group === "network" ? <NetworkSection title={title} mark={mark} /> : null}
 							{group === "safety" ? <SafetySection title={title} mark={mark} /> : null}
 							{group === "security" ? <SecuritySection title={title} mark={mark} /> : null}
