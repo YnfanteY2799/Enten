@@ -456,6 +456,119 @@ No new setting or command. `library.mine` in the address gains `untagged`.
 
 **Checked 27 Dec 2026** in the mocked preview: a filter on, *without* and off, four presses in a row, Back, with something typed, with 18 and 500 series, and with reduced motion; the alcove with 1, 2 and 3 favorites, in both modes, light and dark, at 900 px in Spanish and at 1700 px; the seam in all twelve card styles and in Compact. Not looked at: the built app.
 
+### 6.12 Seven more things for the Library (proposed)
+
+> **Proposed on 27 Dec 2026, waiting for Yassett's approval. Nothing here is built.** Yassett asked for all seven. They need new commands, tables or fields, so they are written down first. Once approved, this becomes D-87, the types move to `ipc.md`, and F71, F128, F40, F60 and a part of F51 move into M08.
+
+**In the order they would be built:**
+
+| # | What | New command | Stored |
+|---|---|---|---|
+| 1 | Select several (F71) | `library_set_many` | – |
+| 2 | *How long do you have?* | – | – |
+| 3 | Your own covers (F128) | `series_cover_set` | table `series_covers` |
+| 4 | Finish by a date (part of F51) | – | column `library_items.finish_by` |
+| 5 | Duplicates (F40) | `duplicates_list`, `duplicates_clean`, `duplicates_keep` | table `cleanup_keep` |
+| 6 | Get lost files back (F60) | `lost_list`, `lost_restore`, `lost_forget` | – |
+| 7 | Share a whole series | `share_create_many`, `share_cancel` | – |
+
+**1. Select several.** *Select* on the line over the shelf, or Ctrl + click on a card. A press then picks a card instead of opening it, Shift picks up to it, and *Esc* ends it. A bar at the foot says how many and has *All shown*, status, *Add a tag*, *Take a tag away*, the heart and *Remove*.
+
+- It works on what the filter shows, so *Tag: finished* then *All shown* is two presses. The alcove gives its three back to the shelf meanwhile.
+- One undo for all of it. It shows at once and is saved when the toast ends, as *Remove* does today. All of it is saved, or none.
+- *Remove* keeps the files. Several series are never sent to the bin at once.
+- *Finished* changes the status, as in quick edit. It does not mark episodes watched.
+
+**2. How long do you have?** *Pick for me* gets a row on top: *Any*, *20 min*, *40 min*, *1 h*, *2 h*. The box then holds only series whose next episode is on this computer and fits, and the slip says what: *E17 and E18, 47 min*. An episode you are in the middle of counts for what is left. A chapter counts as seven minutes, as elsewhere. When nothing fits, it says so and offers the next longer time.
+
+**3. Your own covers.** In *Edit a series*: *Choose a picture*, or paste or drop one. You place it in a 2:3 frame; *AniList's cover* brings the old one back, and there is Undo.
+
+- The page cuts and shrinks it to 600 × 900 and sends only that. Rust takes a JPEG of at most 400 KB and refuses anything else.
+- It is kept in the database, so a backup has it. It never leaves this computer, and it shows wherever the series has a cover.
+- The page gets it through an address of the app's own (`enten-cover:`), which `img-src` in the content policy has to allow. As text inside `library_list`, five hundred covers would weigh too much.
+- A picture from an episode or a page of a chapter waits for Enten's own player and reader (M18, M10).
+
+**4. Finish by a date.** In *Edit a series* and *A look inside*: *Finish by*, with a date. Enten says what that takes: *2 a day, about 48 min*. The card and *This week* in the hero say it while it runs, and *Yours* gains *With a date*.
+
+- It is counted from what is left today, so a day without watching raises it. A date that passed says so and offers another one.
+- A series without a known end counts what is out so far. It never downloads anything and sends no notice.
+
+**5. Duplicates.** In *Space*: *4.2 GB in duplicates*, when there are any. It opens a list by series: each episode with its files, their quality, group and size.
+
+- **What is a duplicate:** two or more files of the same episode, chapter or volume that are here. A file with several episodes is not a duplicate of one of them, nor a volume of its chapters.
+- **What it proposes to keep:** the highest resolution, then the newer version (v2), then the larger file. You can pick another, or *Keep both*, which is remembered.
+- **Nothing goes before you press** *Send 6 files to the bin*. They go to the recycle bin, never for good. Rust checks again that one file of each stays, and refuses otherwise.
+- A file that is being shared is not marked, and says that removing it stops the sharing.
+
+**6. Get lost files back.** When a scan finds files gone, a line says so: *3 episodes are not where they were*. It opens a list by series, and nothing starts by itself.
+
+- With the original torrent still known, *Get it back* downloads only those files again. They pass the Safety Check and are filed as any download.
+- Else it opens *Get missing* with only those numbers.
+- *I deleted them* takes them off the list. Files you send to the bin from Enten are never on it, and neither are files on a drive that is not connected.
+- **Not proven yet:** that the torrent engine can fetch one file again of a torrent it finished. That is tried first. If it cannot, all of them go through *Get missing*.
+
+**7. Share a whole series.** *Share* gets *All of it* beside the list of files, and you can untick some.
+
+- When all of them came from one torrent, you get its original link. Else Enten makes a new torrent of the chosen files, in the folders they have in the library. It copies and moves nothing.
+- Making it means reading every file once: minutes for a large series. It shows how far it is, and can be stopped.
+- The rules of §2.1 hold: off until you press it, the same warnings, *Stop sharing* in the same list. Files from a private tracker are left out, and it says how many.
+- The link has what was in it that day. Episodes that come later need a new link.
+
+**Types:**
+
+```ts
+library_set_many({ seriesIds: number[]; status?: ListStatus; addTags?: string[]; removeTags?: string[]; favorite?: boolean }): LibraryItem[]   // 1–2000 ids, all or none. Errors: not_found, invalid_args (such as a 21st tag)
+series_cover_set({ seriesId: number; image: string | null; color?: string }): null   // base64 JPEG; null = AniList's. Errors: not_found, invalid_args
+library_set   gains   finishBy?: number | null
+duplicates_list({ mode: Mode }): Duplicate[]
+duplicates_clean({ fileIds: number[] }): { removed: number; freed: number }   // Errors: last_copy (nothing was touched), folder_offline, trash_failed
+duplicates_keep({ unitId: number; keep: boolean }): null
+lost_list({ mode: Mode }): LostFile[]
+lost_restore({ fileIds: number[] }): { started: number; search: number[] }    // search: the units that need Get missing
+lost_forget({ fileIds: number[] }): null
+share_create_many({ seriesId: number; fileIds: number[] }): ShareLink         // Errors: those of share_create, and cancelled
+share_cancel({ seriesId: number }): null
+event enten:share-progress { seriesId: number; done: number; total: number }  // bytes read, at most twice a second
+
+type Duplicate = { seriesId: number; unitId: number; kind: UnitKind; number: number; keep: number; keepBoth: boolean; files: (LibraryFile & { shared: boolean })[] };
+type LostFile = { seriesId: number; unitId: number | null; kind: UnitKind | null; number: number | null; file: LibraryFile; from: "torrent" | "search" };
+// LibraryItem gains
+ready: number;             // how many of the next ones are here in a row
+finishBy: number | null;
+lost: number;
+```
+
+**Migration 0020:**
+
+```sql
+CREATE TABLE series_covers (            -- F128
+  series_id  INTEGER PRIMARY KEY REFERENCES series(id) ON DELETE CASCADE,
+  image      BLOB NOT NULL,             -- JPEG, 600 x 900 at most
+  color      TEXT,                      -- for spines and backgrounds, as cover_color
+  updated_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE cleanup_keep (             -- F40 "Keep both"
+  unit_id    INTEGER PRIMARY KEY REFERENCES units(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL
+) STRICT;
+ALTER TABLE library_items ADD COLUMN finish_by INTEGER;
+```
+
+No new setting.
+
+**Not in this:** bin after watching by itself and *Free up space* (F21, M13), release preferences for what to keep (F25, M09), a plan over many series with hours a week (the rest of F51), Collections (M21).
+
+**Done when:**
+
+1. Fifty series change status with one undo, and a failed save changes none of them.
+2. *40 min* never offers something that is not here or does not fit.
+3. An own cover is there after a restart and after restoring a backup, and on every page.
+4. A date gives the right number a day with a known end, without one, and once it has passed.
+5. Cleaning never leaves an episode without a file, also when a file goes missing between the list and the press.
+6. A deleted episode comes back without touching the others, and an unplugged drive puts nothing on the list.
+7. A second client downloads a whole series with identical bytes from the link.
+8. All of it with the keyboard alone, in both languages and modes, at 900 px, with 2 and with 500 series.
+
 ## 7. Not in M08
 
 | What | Waits for |

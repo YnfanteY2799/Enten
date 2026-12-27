@@ -11,6 +11,7 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 ### What changed
 
 - **D-86:** the wave takes cards apart and prints new ones, and the shelf is in sight while you filter; *Tag* is a filter of its own; a gold seam and an alcove for favorites (`library.md` §6.11).
+- **Proposed, waiting for approval:** select several, *How long do you have?*, own covers, finish by a date, duplicates, lost files and sharing a whole series (`library.md` §6.12).
 
 ---
 
