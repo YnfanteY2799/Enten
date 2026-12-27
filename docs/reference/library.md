@@ -493,8 +493,12 @@ No new setting or command. `library.mine` in the address gains `untagged`.
 
 - The page cuts and shrinks it to 600 × 900 and sends only that. Rust takes a JPEG of at most 400 KB and refuses anything else.
 - It is kept in the database, so a backup has it. It never leaves this computer, and it shows wherever the series has a cover.
-- The page gets it through an address of the app's own (`enten-cover:`), which `img-src` in the content policy has to allow. As text inside `library_list`, five hundred covers would weigh too much.
+- The page gets it through an address of the app's own, which `img-src` in the content policy allows: `http://enten-cover.localhost/<seriesId>?v=<updated_at>` on Windows and Android, `enten-cover://localhost/…` elsewhere. A new picture is a new address. As text inside `library_list`, five hundred covers would weigh too much.
+- While Enten is locked, that address answers nothing (403).
+- *Escape* while placing puts only the picture away. A file that is not a picture says so, and SVG is not taken.
 - A picture from an episode or a page of a chapter waits for Enten's own player and reader (M18, M10).
+
+*Built 27 Dec 2026* (migration 0020, `series/covers.rs`, `utils/picture.ts`, `parts/editor/`). Checked in the separate copy: an older database moved to 0020, the cover on Library, Series and Home and in the printed card style, in the answer Search uses, after a restart, and back from a backup. Search itself was not seen with one: the copy has no sources. In the mocked preview: choose, paste, drop, drag, arrows, size, wrong files, Undo, a failed save, manga in Spanish and light at 900 px, reduced motion. The lock is covered by a test. Not checked on macOS and Linux.
 
 **4. Finish by a date.** In *Edit a series* and *A look inside*: *Finish by*, with a date. Enten says what that takes: *2 a day, about 48 min*. The card and *This week* in the hero say it while it runs, and *Yours* gains *With a date*.
 
@@ -524,7 +528,7 @@ No new setting or command. `library.mine` in the address gains `untagged`.
 
 **Types:** in [`ipc.md`](ipc.md) → *Library, series, progress*.
 
-**Migration 0020:**
+**Migration 0020** (`schema-v12-library-more.sql`), with all three parts at once:
 
 ```sql
 CREATE TABLE series_covers (            -- F128

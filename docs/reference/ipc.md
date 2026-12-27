@@ -340,7 +340,8 @@ type LibraryItem = {
   seriesId: number; anilistId: number | null; mode: Mode;
   title: string;                      // the user's own, else AniList's
   titleUser: string | null; titleEnglish: string | null; titleRomaji: string; titleNative: string | null;
-  cover: string | null; coverColor: string | null; banner: string | null;
+  cover: string | null; coverColor: string | null; banner: string | null;   // cover: the user's own, else AniList's
+  anilistCover: string | null;        // F128: what *Use AniList's* brings back
   format: string | null; year: number | null; genres: string[]; tags: string[];
   // For the drawers of the filter (D-80). null = not known: AniList is asked for the missing ones in the background.
   studio: string | null;              // the author for manga
