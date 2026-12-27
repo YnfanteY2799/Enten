@@ -5,6 +5,7 @@ import Button from "@/components/ui/animated/form/button/index.tsx";
 import { useCallback, useEffect, useMemo, type ReactNode } from "react";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { waitingDone, withDone } from "./utils/shelf.ts";
+import DitherMist from "@/components/ui/dither/DitherMist.tsx";
 import useLibraryEdits from "./utils/useLibraryEdits.ts";
 import useLibraryScan from "./utils/useLibraryScan.ts";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
@@ -30,7 +31,7 @@ import Shelf from "./parts/Shelf.tsx";
 import type { LibraryItem } from "@/api/Library/index.ts";
 
 /**
- * Library: every series of one mode (D-79, D-80, D-82).
+ * Library: every series of one mode (D-79, D-80, D-82, D-84).
  *
  * Trap: what is on the shelf lives in the address, so Back undoes it and other screens can link to it: the tab (`?tab=`, or `own-<id>` for a
  * shelf of the user's own), the filter (see `readFilter`), the order (`?sort= &group=`), the settings sheet (`?settings=1`), the series that is edited
@@ -92,7 +93,8 @@ export default function LibraryPage(): ReactNode {
 	}
 
 	return (
-		<PageShell>
+		<PageShell className="isolate">
+			<DitherMist />
 			<PageShell.Item>
 				<LibraryHeader mode={mode} onScan={scan} scanning={scanning} />
 			</PageShell.Item>

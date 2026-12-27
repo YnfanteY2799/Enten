@@ -74,7 +74,7 @@ function newest(a: number | null, b: number | null): number {
 const byTitle = (a: LibraryItem, b: LibraryItem): number => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: "base" });
 
 /** What is left of it. One that is not begun, is over, or has no known end is not close to it. */
-function leftOf({ done, totalUnits, status }: LibraryItem): number {
+export function leftOf({ done, totalUnits, status }: LibraryItem): number {
 	const left = (totalUnits ?? Number.POSITIVE_INFINITY) - done;
 	return done === 0 || left <= 0 || status === "completed" ? Number.POSITIVE_INFINITY : left;
 }
@@ -144,11 +144,10 @@ export function pickUp(items: ReadonlyArray<LibraryItem>): LibraryItem | undefin
 	return going.find((item) => item.lastActivityAt !== null && item.next) ?? going.find((item) => item.waiting > 0) ?? going[0] ?? recent[0];
 }
 
-/** The series you are on besides the one in the hero, the last touched first: as many as fit beside its cover. */
-export function standing(items: ReadonlyArray<LibraryItem>, shown: number): ReadonlyArray<LibraryItem> {
-	return sortShelf(items, "recent", "all")
-		.filter(({ seriesId, status, next }) => seriesId !== shown && (status === "current" || status === "repeating") && next !== null)
-		.slice(0, 3);
+/** The series you are on with the least left of it. `null` when none has a known end. */
+export function closest(items: ReadonlyArray<LibraryItem>): LibraryItem | null {
+	const going = items.filter(({ status }) => status === "current" || status === "repeating");
+	return sortShelf(going, "nearest", "all").find((item) => Number.isFinite(leftOf(item))) ?? null;
 }
 
 /** Where a card goes. */

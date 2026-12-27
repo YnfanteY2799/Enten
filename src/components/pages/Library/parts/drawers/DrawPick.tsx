@@ -9,12 +9,14 @@ import type { TrayProps } from "./Tray.tsx";
 import type { ReactNode } from "react";
 
 type DrawPickProps = TrayProps & {
-	pick: "len" | "far";
+	pick: "len" | "far" | "season";
 	choices: ReadonlyArray<{ value: string; drawing: ReactNode; hint?: string }>;
+	/** Lower, for small drawings. */
+	low?: boolean;
 };
 
 /** Choices that are better seen than read: a drawing each, with its name and what it would leave under it. */
-export default function DrawPick({ pick, choices, mode, filter, left, onChange }: DrawPickProps): ReactNode {
+export default function DrawPick({ pick, choices, low = false, mode, filter, left, onChange }: DrawPickProps): ReactNode {
 	// Hooks
 	const t = useT();
 
@@ -34,12 +36,13 @@ export default function DrawPick({ pick, choices, mode, filter, left, onChange }
 						onClick={(): void => onChange({ [pick]: pressed(filter[pick], value) })}
 						className={cn(
 							FOCUS_RING,
-							"min-w-28 flex-1 rounded-[16px] border px-3 pt-4 pb-3 text-center text-[13.5px] transition-colors",
+							"min-w-24 flex-1 rounded-[16px] border px-3 text-center text-[13.5px] transition-colors",
 							state === null ? "border-border/70 hover:border-foreground/40 hover:bg-foreground/5" : "border-primary",
 							state === true && "bg-primary/12",
+							low ? "pt-3 pb-2.5" : "pt-4 pb-3",
 						)}
 					>
-						<span aria-hidden className={cn("mb-3 flex h-12 items-end justify-center", state === null && count === 0 && "opacity-45")}>
+						<span aria-hidden className={cn("flex items-end justify-center", low ? "mb-1.5 h-9" : "mb-3 h-12", state === null && count === 0 && "opacity-45")}>
 							{drawing}
 						</span>
 						<span className={cn("block font-semibold", state !== null && "text-primary", state === false && "line-through decoration-2")}>{name}</span>

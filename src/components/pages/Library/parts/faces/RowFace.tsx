@@ -49,7 +49,7 @@ export default function RowFace({ item, look, show }: { item: LibraryItem; look:
 			</span>
 			{show.includes("progress") && (
 				<span className="w-28 shrink-0 max-md:hidden">
-					<ShelfProgress item={item} className="h-1 rounded-full bg-foreground/12" />
+					<ShelfProgress item={item} />
 				</span>
 			)}
 		</span>

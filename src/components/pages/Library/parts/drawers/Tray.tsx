@@ -1,8 +1,9 @@
 import { countWords, filterShelf, SEASONS, yearsOf, type DrawerKey, type PickKey, type ShelfFilter } from "../../utils/filter.ts";
+import { FlowerIcon, LeafIcon, SnowflakeIcon, SunIcon } from "@phosphor-icons/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import MakerPicks from "./MakerPicks.tsx";
-import YearChart from "./YearChart.tsx";
+import YearRange from "./YearRange.tsx";
 import DrawPick from "./DrawPick.tsx";
 import AtLeast from "./AtLeast.tsx";
 import Chips from "./Chips.tsx";
@@ -40,6 +41,8 @@ const COVERS = [
 	{ value: "done", along: 1 },
 	{ value: "cold", along: 0.45, cold: true },
 ] as const;
+
+const SEASON_ICONS = { WINTER: SnowflakeIcon, SPRING: FlowerIcon, SUMMER: SunIcon, FALL: LeafIcon } as const;
 
 function Books({ count }: { count: number }): ReactNode {
 	return (
@@ -104,16 +107,24 @@ export default function Tray({ drawer, ...props }: TrayProps & { drawer: DrawerK
 				.filter((year) => year !== null);
 			return (
 				<>
-					<Facet title={t("library.facet.year")} className={mode === "anime" ? "col-span-8" : "col-span-12"}>
+					<Facet title={t("library.facet.year")} className={cn(mode === "anime" ? "col-span-8 max-xl:col-span-12" : "col-span-12")}>
 						{span ? (
-							<YearChart span={span} years={years} value={filter.years} onChange={(next): void => onChange({ years: next })} />
+							<YearRange span={span} years={years} value={filter.years} onChange={(next): void => onChange({ years: next })} />
 						) : (
 							<p className="text-[13.5px] text-muted-foreground">{t("library.facet.noYears")}</p>
 						)}
 					</Facet>
 					{mode === "anime" && (
-						<Facet title={t("library.facet.season")} className="col-span-4">
-							<Chips {...props} pick="season" values={SEASONS} />
+						<Facet title={t("library.facet.season")} className="col-span-4 max-xl:col-span-12">
+							<DrawPick
+								low
+								{...props}
+								pick="season"
+								choices={SEASONS.map((value) => {
+									const Icon = SEASON_ICONS[value];
+									return { value, drawing: <Icon weight="duotone" className="size-8 self-center text-primary" /> };
+								})}
+							/>
 						</Facet>
 					)}
 				</>

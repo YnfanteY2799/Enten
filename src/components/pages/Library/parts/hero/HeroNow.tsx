@@ -20,16 +20,16 @@ import type { ReactNode } from "react";
 const ROUND = "size-10 border border-border/70 bg-card/85 hover:bg-card";
 
 /**
- * The series in the hero, in words: where you are, how far that is, and the button that goes on.
+ * The series you point at, in the hero, in words: where you are, how far that is, and the button that goes on.
  *
  * Why it does not tell screen readers which card is pointed at: the card with the focus was just read out, and this repeats it.
  *
  * @example
  * ```tsx
- * <HeroNow item={item} pointed={false} edits={edits} />
+ * <HeroNow item={item} edits={edits} />
  * ```
  */
-export default function HeroNow({ item, pointed, edits }: { item: LibraryItem; pointed: boolean; edits: LibraryEdits }): ReactNode {
+export default function HeroNow({ item, edits }: { item: LibraryItem; edits: LibraryEdits }): ReactNode {
 	// Hooks
 	const words = useIntl();
 	const reduce = Boolean(useReducedMotion());
@@ -40,7 +40,7 @@ export default function HeroNow({ item, pointed, edits }: { item: LibraryItem; p
 	const along = shelfProgress(item);
 
 	return (
-		<section data-library-left={seriesId} aria-label={t("library.hero.label")}>
+		<section data-library-left={seriesId} aria-label={t("library.hero.pointing")}>
 			<AnimatePresence mode="wait" initial={false}>
 				<m.div
 					key={seriesId}
@@ -52,7 +52,7 @@ export default function HeroNow({ item, pointed, edits }: { item: LibraryItem; p
 					<InkHeroCopy
 						titleAs="h2"
 						descriptionOnMobile
-						eyebrow={t(pointed ? "library.hero.pointing" : "library.hero.pickUp")}
+						eyebrow={t("library.hero.pointing")}
 						title={
 							<Link to={shelfPath(item)} title={title} className={cn(FOCUS_RING, "line-clamp-2 rounded-md pb-1")}>
 								{title}

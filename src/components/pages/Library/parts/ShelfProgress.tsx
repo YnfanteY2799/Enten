@@ -1,32 +1,20 @@
-import { cn } from "@/utils/functions/helpers.ts";
 import { shelfProgress } from "../utils/shelf.ts";
 
 import type { LibraryItem } from "@/api/Library/index.ts";
-import type { ReactNode } from "react";
-
-type ShelfProgressProps = {
-	item: LibraryItem;
-	/** The groove: its place, height and colour. */
-	className?: string;
-	barClassName?: string;
-};
+import type { CSSProperties, ReactNode } from "react";
 
 /**
- * How far along a series is, as a line. Nothing while its length is not known. Decorative: the count stands beside it.
+ * How far along a series is, as a line of dithered ink. Nothing while its length is not known. Decorative: the count stands beside it.
  *
  * @example
  * ```tsx
- * <ShelfProgress item={item} className="h-1 rounded-full bg-foreground/12" />
+ * <ShelfProgress item={item} />
  * ```
  */
-export default function ShelfProgress({ item, className, barClassName }: ShelfProgressProps): ReactNode {
+export default function ShelfProgress({ item }: { item: LibraryItem }): ReactNode {
 	// Constants
 	const progress = shelfProgress(item);
 	if (progress === null) return null;
 
-	return (
-		<span aria-hidden className={cn("block overflow-hidden", className)}>
-			<span className={cn("block h-full origin-left bg-primary", barClassName)} style={{ transform: `scaleX(${progress})` }} />
-		</span>
-	);
+	return <span aria-hidden className="lib-track mt-0!" style={{ "--p": progress } as CSSProperties} />;
 }

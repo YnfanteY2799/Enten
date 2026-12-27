@@ -1,16 +1,19 @@
-import { pickUp, standing, waitingMinutes } from "../../utils/shelf.ts";
 import { InkTextWash } from "@/components/ui/cards/ink/index.tsx";
+import { READY, isJust, justThis, standFilter, standGroups, standOf, STANDS } from "../../utils/stand.ts";
+import { NO_FILTER, filterText, readFilter, type ShelfFilter } from "../../utils/filter.ts";
 import { SMALL_TEXT_WASH } from "@/components/ui/cards/ink/utils/textWash.ts";
+import { cn, formatSizeBytes } from "@/utils/functions/helpers.ts";
 import useSkyStage from "@/components/ui/dither/useSkyStage.ts";
 import InkCard from "@/components/ui/cards/ink/InkCard.tsx";
 import PondSky from "@/components/ui/dither/PondSky.tsx";
+import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { usePointed } from "../../utils/pointed.ts";
-import { cn } from "@/utils/functions/helpers.ts";
+import { useMemo, type ReactNode } from "react";
 import UnsortedPill from "./UnsortedPill.tsx";
-import HeroCovers from "./HeroCovers.tsx";
+import HeroOverview from "./HeroOverview.tsx";
+import StandChart from "./StandChart.tsx";
 import HeroNow from "./HeroNow.tsx";
-import { useState, type ReactNode } from "react";
 
 import type { InkSky } from "@/components/ui/cards/ink/utils/types.ts";
 import type { LibraryEdits } from "../../utils/useLibraryEdits.ts";
@@ -32,8 +35,10 @@ type LibraryHeroProps = {
 const KOI_OVER = 20;
 
 /**
- * The hero of the Library (D-82): one series on the pond, the one you left off at, with the others you are on standing beside it. Pressing one
- * of those, or pointing at a card of the shelf, brings it forward.
+ * The hero of the Library (D-84): what is ready to watch or read here, and where every series stands, as one dithered water. *Show them* and each
+ * part of the water filter the shelf under it. Pointing at a card of the shelf shows that series in place of the sentence.
+ *
+ * Why not the series you left off at, large: that is Home's. Here it is one small button.
  *
  * Trap: one height whatever it holds, so the shelf under it does not move while you point along it.
  *
@@ -43,28 +48,28 @@ const KOI_OVER = 20;
  * ```
  */
 export default function LibraryHero({ mode, items, edits, follows, onSort }: LibraryHeroProps): ReactNode {
-	// State
-	const [chosen, setChosen] = useState<number | null>(null);
-
 	// Hooks
 	const t = useT();
+	const [params, patchParams] = useUrlParams();
 	const { anchorRef, stage } = useSkyStage();
-	const { pointed, point } = usePointed();
+	const pointed = usePointed((state) => state.pointed);
+
+	// Memoized Constants
+	const groups = useMemo(() => standGroups(items), [items]);
 
 	// Constants
-	const by = (seriesId: number | null): LibraryItem | undefined => (seriesId === null ? undefined : items.find((item) => item.seriesId === seriesId));
-	const found = follows ? by(pointed) : undefined;
-	const shown = found ?? by(chosen) ?? pickUp(items);
-	const open = items.filter((item) => item.status === "current" || item.status === "repeating").length;
-	const waiting = items.reduce((sum, item) => sum + item.waiting, 0);
-	const hours = Math.round(waitingMinutes(items) / 60);
-	const facts = [
-		t("library.hero.series", { count: items.length }),
-		t("library.hero.open", { count: open }),
-		t("library.hero.waiting", { mode, count: waiting }),
-	];
+	const shown = follows && pointed !== null ? items.find(({ seriesId }) => seriesId === pointed) : undefined;
+	const filtered = filterText(readFilter(params), params.get("tab"));
+	const anyCold = groups.some(({ stand, items: cold }) => stand === "cold" && cold.length > 0);
+	const picked = STANDS.find((stand) => isJust(filtered, standFilter(stand, anyCold))) ?? null;
+	const bytes = items.reduce((sum, item) => sum + item.bytes, 0);
 
 	// Functions
+	/** Leaves only these on the shelf. The same press again takes the filter away. */
+	function toggle(filter: ShelfFilter): void {
+		patchParams(justThis(isJust(filtered, filter) ? NO_FILTER : filter), { push: true });
+	}
+
 	function renderSky({ sky, dark }: { sky: InkSky; dark: boolean }): ReactNode {
 		return stage === null ? null : <PondSky sky={sky} dark={dark} stage={stage} />;
 	}
@@ -83,27 +88,31 @@ export default function LibraryHero({ mode, items, edits, follows, onSort }: Lib
 			<div data-library-hero className="relative px-6 pt-5 pb-6 max-md:px-4">
 				<div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1">
 					<p className={cn(SMALL_TEXT_WASH, "text-[14px] text-muted-foreground tabular-nums")}>
-						<b className="mr-2.5 text-[15px] font-semibold text-foreground">{t("library.hero.shelf")}</b>
-						{facts.join(" · ")}
-						{hours > 0 && <span className="@max-[42rem]:hidden">{` · ${t("library.hero.hours", { count: hours })}`}</span>}
+						<b className="mr-2.5 text-[15px] font-semibold text-foreground">{t("library.hero.label")}</b>
+						{t("library.hero.series", { count: items.length })}
+						{bytes > 0 && ` · ${t("library.hero.size", { size: formatSizeBytes(bytes) })}`}
 					</p>
 					<UnsortedPill mode={mode} onSort={onSort} />
 				</div>
-				{shown && (
-					<div className="mt-3 flex h-68 items-center justify-between gap-8 max-md:h-60">
-						<div ref={anchorRef} className="w-full max-w-lg min-w-0 @max-[42rem]:max-w-md">
-							<HeroNow item={shown} edits={edits} pointed={found !== undefined} />
+				<div className="mt-3 flex gap-8 @max-[50rem]:flex-col @max-[50rem]:gap-3">
+					<div ref={anchorRef} className="flex h-68 w-full max-w-[24.5rem] min-w-0 shrink-0 items-center @max-[50rem]:h-60 @max-[50rem]:max-w-96">
+						<div className="w-full min-w-0">
+							{shown ? (
+								<HeroNow item={shown} edits={edits} />
+							) : (
+								<HeroOverview mode={mode} items={items} filtered={filtered} onReady={(): void => toggle(READY)} />
+							)}
 						</div>
-						<HeroCovers
-							shown={shown}
-							others={standing(items, shown.seriesId)}
-							onPick={(seriesId): void => {
-								setChosen(seriesId);
-								point(null);
-							}}
+					</div>
+					<div className="h-68 min-w-0 flex-1 @max-[50rem]:h-60 @max-[50rem]:flex-none">
+						<StandChart
+							groups={groups}
+							picked={picked}
+							onPick={(stand): void => toggle(standFilter(stand, anyCold))}
+							pointed={shown ? { item: shown, stand: standOf(shown) } : null}
 						/>
 					</div>
-				)}
+				</div>
 			</div>
 		</InkCard>
 	);
