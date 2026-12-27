@@ -59,6 +59,9 @@ const DETAIL_FIELDS: &str = "description(asHtml: false) averageScore duration
       airingSchedule(perPage: 50) { nodes { airingAt episode } }
       staff(sort: RELEVANCE, perPage: 6) { edges { role node { name { full } } } }";
 
+/// What only the Library's filters need (`super::facts`).
+const FACT_FIELDS: &str = "id averageScore duration staff(sort: RELEVANCE, perPage: 6) { edges { role node { name { full } } } }";
+
 /// One request for every genre: one aliased `Page` per genre (`g0`, `g1`…), each its most popular non-adult series.
 fn genre_query(genres: &[&str]) -> String {
     let pages: Vec<String> = genres
@@ -255,6 +258,17 @@ pub struct AniDetail {
     pub relations: Option<AniEdges<AniRelation>>,
 }
 
+/// What [`FACT_FIELDS`] brings of one entry.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AniFacts {
+    pub id: i64,
+    pub average_score: Option<i64>,
+    /// Minutes of one episode.
+    pub duration: Option<i64>,
+    pub staff: Option<AniEdges<AniStaff>>,
+}
+
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct AniStreaming {
     /// "Episode 12 - A Real Hero".
@@ -304,28 +318,33 @@ pub struct AniRelated {
 }
 
 #[derive(Deserialize)]
-struct DetailEnvelope {
-    data: Option<DetailData>,
+struct AnswerEnvelope<T> {
+    data: Option<AnswerData<T>>,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
-struct DetailData {
-    page: Option<DetailPage>,
+struct AnswerData<T> {
+    page: Option<AnswerPage<T>>,
 }
 
 #[derive(Deserialize)]
-struct DetailPage {
-    #[serde(default)]
-    media: Vec<AniDetail>,
+struct AnswerPage<T> {
+    media: Option<Vec<T>>,
 }
 
-fn detail_of(text: &str) -> Result<Option<AniDetail>, IpcError> {
-    let envelope: DetailEnvelope = serde_json::from_str(text).map_err(unexpected)?;
+/// The entries in an answer with one page, whatever was asked of each.
+fn entries<T: serde::de::DeserializeOwned>(text: &str) -> Result<Vec<T>, IpcError> {
+    let envelope: AnswerEnvelope<T> = serde_json::from_str(text).map_err(unexpected)?;
     Ok(envelope
         .data
         .and_then(|data| data.page)
-        .and_then(|page| page.media.into_iter().next()))
+        .and_then(|page| page.media)
+        .unwrap_or_default())
+}
+
+fn detail_of(text: &str) -> Result<Option<AniDetail>, IpcError> {
+    Ok(entries(text)?.into_iter().next())
 }
 
 fn unexpected(e: serde_json::Error) -> IpcError {
@@ -515,6 +534,20 @@ impl AniList {
         detail_of(&self.post(client, body).await?)
     }
 
+    /// The score, the minutes and the staff of up to fifty entries, in one request. The ones AniList does not have are not in it.
+    pub async fn facts(
+        &self,
+        client: &reqwest::Client,
+        mode: Mode,
+        ids: &[i64],
+    ) -> Result<Vec<AniFacts>, IpcError> {
+        let query = format!(
+            "query ($ids: [Int], $type: MediaType) {{ Page(perPage: 50) {{ media(id_in: $ids, type: $type) {{ {FACT_FIELDS} }} }} }}"
+        );
+        let body = json!({ "query": query, "variables": { "ids": ids, "type": media_type(mode) } });
+        entries(&self.post(client, body).await?)
+    }
+
     /// The most popular series of each genre in `mode`, in the order given. Asked in one request when any genre is not cached; each
     /// genre is then cached on its own, like a title.
     pub async fn by_genre(
@@ -676,6 +709,16 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+    }
+
+    #[test]
+    fn reads_the_facts_of_many() {
+        let raw = r##"{"data":{"Page":{"media":[{"id":7,"averageScore":90,"duration":24,"staff":{"edges":[]}},
+            {"id":8,"averageScore":null,"duration":null,"staff":null}]}}}"##;
+        let found: Vec<AniFacts> = entries(raw).unwrap();
+        assert_eq!((found[0].id, found[0].average_score), (7, Some(90)));
+        assert_eq!((found[1].id, found[1].average_score), (8, None));
+        assert!(entries::<AniFacts>(r#"{"data":null}"#).unwrap().is_empty());
     }
 
     #[test]

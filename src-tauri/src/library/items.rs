@@ -56,6 +56,14 @@ pub struct LibraryItem {
     pub banner: Option<String>,
     pub format: Option<String>,
     pub year: Option<i64>,
+    /// AniList's word: `WINTER`, `SPRING` …
+    pub season: Option<String>,
+    /// Who made it: the studio of an anime, the author of a manga.
+    pub studio: Option<String>,
+    /// AniList's, out of 100. `None` until it was asked for.
+    pub average_score: Option<i64>,
+    /// How long an episode is.
+    pub minutes: Option<i64>,
     pub genres: Vec<String>,
     pub tags: Vec<String>,
     /// AniList's status.
@@ -212,9 +220,12 @@ async fn read(
     let rows = sqlx::query(
         "SELECT s.id, s.anilist_id, s.mode, \
                 COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji) AS title, \
-                s.title_romaji, s.title_native, NULLIF(s.title_user, '') AS title_user, NULLIF(s.title_english, '') AS title_english, s.cover_url, s.cover_color, s.banner_url, s.format, s.season_year, s.status, \
+                s.title_romaji, s.title_native, NULLIF(s.title_user, '') AS title_user, NULLIF(s.title_english, '') AS title_english, s.cover_url, s.cover_color, s.banner_url, s.format, s.season_year, s.season, s.status, \
                 s.total_units, s.total_volumes, s.next_airing_at, s.next_airing_unit, \
                 json_extract(s.metadata_json, '$.genres') AS genres, \
+                CASE s.mode WHEN 'manga' THEN COALESCE(json_extract(s.metadata_json, '$.detail.author'), json_extract(s.metadata_json, '$.facts.author')) \
+                    ELSE json_extract(s.metadata_json, '$.studio') END AS studio, \
+                COALESCE(json_extract(s.metadata_json, '$.detail.score'), json_extract(s.metadata_json, '$.facts.score')) AS average_score, \
                 li.list_status, li.score, li.tags, li.on_disk_bytes, li.added_at, li.started_at, li.completed_at, \
                 (SELECT f.position FROM favorites f WHERE f.mode = s.mode AND f.kind = 'series' AND f.ref = s.id) AS favorite, \
                 po.position AS plan_position, po.starred, \
@@ -339,6 +350,10 @@ fn item(row: &SqliteRow, mut units: Vec<Unit>, now: i64) -> Result<LibraryItem, 
         banner: row.try_get("banner_url")?,
         format: row.try_get("format")?,
         year: row.try_get("season_year")?,
+        season: row.try_get("season")?,
+        studio: row.try_get("studio")?,
+        average_score: row.try_get("average_score")?,
+        minutes: minutes(&units, counted),
         genres: words(row.try_get("genres")?),
         tags: words(row.try_get("tags")?),
         airing,
@@ -370,6 +385,18 @@ fn item(row: &SqliteRow, mut units: Vec<Unit>, now: i64) -> Result<LibraryItem, 
         completed_at: row.try_get("completed_at")?,
         next: next(units, counted, &released),
     })
+}
+
+/// How long an episode is, in whole minutes: the middle one, so a long first episode does not count for the rest.
+fn minutes(units: &[Unit], counted: &str) -> Option<i64> {
+    let mut lengths: Vec<i64> = units
+        .iter()
+        .filter(|unit| unit.kind == counted)
+        .filter_map(|unit| unit.duration_s)
+        .collect();
+    lengths.sort_unstable();
+    let middle = lengths.get(lengths.len() / 2)?;
+    Some(((middle + 30) / 60).max(1))
 }
 
 /// When the last episode aired, from the date AniList gave for the next one. That date may have passed since.
@@ -455,7 +482,7 @@ mod tests {
     async fn the_list_counts_units_files_and_what_is_next() {
         let (_dir, db) = library(&[
             "INSERT INTO series (id, mode, title_romaji, title_english, total_units, metadata_json, created_at, updated_at) VALUES \
-             (1, 'anime', 'Romaji', 'Frieren', 12, '{\"genres\":[\"Drama\"]}', 0, 0), \
+             (1, 'anime', 'Romaji', 'Frieren', 12, '{\"genres\":[\"Drama\"],\"studio\":\"Madhouse\",\"facts\":{\"score\":90,\"author\":\"Someone\"}}', 0, 0), \
              (2, 'anime', 'Adult', NULL, 1, '{\"adult\":true}', 0, 0), \
              (3, 'anime', 'Removed', NULL, 1, NULL, 0, 0), (4, 'manga', 'Other mode', NULL, 1, NULL, 0, 0)",
             "INSERT INTO library_items (series_id, tags, on_disk_bytes, added_at, updated_at, deleted_at) VALUES \
@@ -474,6 +501,11 @@ mod tests {
         let one = &all[0];
         assert_eq!(one.title, "Frieren");
         assert_eq!((one.genres.len(), one.tags.len()), (1, 1));
+        assert_eq!(
+            (one.studio.as_deref(), one.average_score, one.minutes),
+            (Some("Madhouse"), Some(90), Some(24)),
+            "an anime is by its studio"
+        );
         // Episode 3 is in the file of episode 2. Episode 4 is missing, and a special does not count.
         assert_eq!((one.done, one.on_disk, one.waiting), (1, 3, 2));
         assert_eq!((one.favorite, one.last_activity_at), (Some(3), Some(100)));
@@ -487,6 +519,7 @@ mod tests {
         let (_dir, db) = library(&[
             "INSERT INTO series (id, mode, title_romaji, total_units, total_volumes, created_at, updated_at) VALUES \
              (1, 'manga', 'Chapters', 100, 10, 0, 0), (2, 'manga', 'Volumes', 100, 10, 0, 0)",
+            "UPDATE series SET metadata_json = '{\"detail\":{\"score\":80,\"author\":\"From the page\"},\"facts\":{\"score\":70,\"author\":\"From the list\"}}' WHERE id = 1",
             "INSERT INTO library_items (series_id, added_at, updated_at) VALUES (1, 5, 0), (2, 5, 0)",
             "INSERT INTO units (id, series_id, kind, number) VALUES (1, 1, 'chapter', 1), (2, 1, 'chapter', 2), (3, 1, 'chapter', 3), \
              (4, 2, 'volume', 1), (5, 2, 'volume', 2)",
@@ -499,6 +532,14 @@ mod tests {
             .map(|one| one.next.as_ref().unwrap().number)
             .collect();
         assert_eq!(next, [3.0, 2.0]);
+        assert_eq!(
+            (
+                all[0].studio.as_deref(),
+                all[0].average_score,
+                all[0].minutes
+            ),
+            (Some("From the page"), Some(80), None)
+        );
         assert_eq!((all[0].total_units, all[0].done), (Some(100), 0));
         assert_eq!((all[1].total_units, all[1].done), (Some(10), 1));
     }

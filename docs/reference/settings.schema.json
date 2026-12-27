@@ -2119,15 +2119,20 @@
     "cardStyle": {
      "type": "object",
      "additionalProperties": false,
-     "description": "F172 (D-71), per mode. Rust: Library.card_style: PerMode<CardStyle> (#[serde(default)]).",
+     "description": "F172 (D-71), per mode. Rust: Library.card_style: PerMode<CardStyle> (#[serde(default)]). D-80: eleven styles; banner, info and minimal are read as ticket, catalogue and upright.",
      "properties": {
       "anime": {
        "enum": [
         "poster",
+        "obi",
         "spine",
-        "banner",
-        "info",
-        "minimal",
+        "ticket",
+        "catalogue",
+        "upright",
+        "print",
+        "depth",
+        "foil",
+        "waterline",
         "book"
        ],
        "default": "poster"
@@ -2135,10 +2140,15 @@
       "manga": {
        "enum": [
         "poster",
+        "obi",
         "spine",
-        "banner",
-        "info",
-        "minimal",
+        "ticket",
+        "catalogue",
+        "upright",
+        "print",
+        "depth",
+        "foil",
+        "waterline",
         "book"
        ],
        "default": "spine"
@@ -2225,7 +2235,11 @@
       "aired",
       "title",
       "score",
-      "size"
+      "size",
+      "year",
+      "nearest",
+      "short",
+      "anilist"
      ],
      "default": "recent",
      "description": "F167, with added and size from D-79. Rust: LibraryView.sort."
@@ -2234,6 +2248,94 @@
      "type": "boolean",
      "default": true,
      "description": "F167. Rust: Library.unwatched_badge: bool."
+    },
+    "group": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "D-80, per mode: what each plank of the shelf holds. Rust: LibraryView.group.",
+     "properties": {
+      "anime": {
+       "enum": [
+        "none",
+        "genre",
+        "decade",
+        "maker",
+        "stage"
+       ],
+       "default": "none"
+      },
+      "manga": {
+       "enum": [
+        "none",
+        "genre",
+        "decade",
+        "maker",
+        "stage"
+       ],
+       "default": "none"
+      }
+     }
+    },
+    "shelves": {
+     "type": "array",
+     "description": "D-80: the user's own shelves, in their order. At most 12 a mode; what is over is left out. Rust: LibraryView.shelves.",
+     "default": [],
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "id",
+       "mode",
+       "name",
+       "filter"
+      ],
+      "properties": {
+       "id": {
+        "type": "string",
+        "minLength": 1
+       },
+       "mode": {
+        "enum": [
+         "anime",
+         "manga"
+        ]
+       },
+       "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40
+       },
+       "filter": {
+        "type": "string",
+        "description": "As in the address of the page: genre=Drama&len=short"
+       },
+       "sort": {
+        "enum": [
+         "recent",
+         "added",
+         "aired",
+         "title",
+         "score",
+         "size",
+         "year",
+         "nearest",
+         "short",
+         "anilist"
+        ],
+        "default": "recent"
+       },
+       "group": {
+        "enum": [
+         "none",
+         "genre",
+         "decade",
+         "maker",
+         "stage"
+        ],
+        "default": "none"
+       }
+      }
+     }
     }
    }
   },

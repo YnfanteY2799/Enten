@@ -10,7 +10,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use sqlx::SqliteConnection;
 
-use super::anilist::{AniDetail, AniMedia};
+use super::anilist::{AniDetail, AniEdges, AniMedia, AniStaff};
 use super::{SeriesMatcher, upsert_series};
 use crate::clock::now_ms;
 use crate::db::{Db, Priority};
@@ -231,9 +231,23 @@ fn read(found: &AniDetail) -> Detail {
             })
         })
         .collect();
-    let staff = || {
-        found
-            .staff
+    Detail {
+        at: now_ms(),
+        synopsis: found
+            .description
+            .as_deref()
+            .map(plain)
+            .filter(|text| !text.is_empty()),
+        score: found.average_score,
+        author: author_of(found.staff.as_ref()),
+        related,
+    }
+}
+
+/// "Story & Art", "Story", "Original Creator": whoever the story is by.
+pub(super) fn author_of(staff: Option<&AniEdges<AniStaff>>) -> Option<String> {
+    let named = || {
+        staff
             .iter()
             .flat_map(|all| all.edges.iter().flatten().flatten())
             .filter_map(|edge| {
@@ -243,21 +257,10 @@ fn read(found: &AniDetail) -> Detail {
                 ))
             })
     };
-    Detail {
-        at: now_ms(),
-        synopsis: found
-            .description
-            .as_deref()
-            .map(plain)
-            .filter(|text| !text.is_empty()),
-        score: found.average_score,
-        // "Story & Art", "Story", "Original Creator": whoever the story is by.
-        author: staff()
-            .find(|(role, _)| role.starts_with("story"))
-            .or_else(|| staff().find(|(role, _)| role.starts_with("original")))
-            .map(|(_, name)| name),
-        related,
-    }
+    named()
+        .find(|(role, _)| role.starts_with("story"))
+        .or_else(|| named().find(|(role, _)| role.starts_with("original")))
+        .map(|(_, name)| name)
 }
 
 /// "Episode 12 - A Real Hero" as (12, "A Real Hero"). A later season that counts on from the first (29 to 38 of a

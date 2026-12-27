@@ -1622,14 +1622,18 @@ pub async fn library_unsorted(
 /// The whole library of a mode. Adult series stay out while `security.hide18` is on.
 #[tauri::command]
 pub async fn library_list(
+    app: AppHandle,
     db: State<'_, Db>,
+    library: State<'_, Library>,
     store: State<'_, SettingsStore>,
     lock: State<'_, LockService>,
     mode: Mode,
 ) -> Result<Vec<LibraryItem>, IpcError> {
     lock.require_unlocked()?;
     let hide18 = store.get().await?.hide18();
-    library::list(&db, mode, hide18).await
+    let items = library::list(&db, mode, hide18).await?;
+    library.fill_facts(&app, &db, mode);
+    Ok(items)
 }
 
 /// What `series_open` answers.

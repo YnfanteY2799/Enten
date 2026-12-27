@@ -254,6 +254,19 @@ impl Library {
         Ok(())
     }
 
+    /// The Library filters by what AniList says of each series. What is not known yet is asked for, without waiting for it.
+    pub fn fill_facts(&self, app: &AppHandle, db: &Db, mode: Mode) {
+        let (app, db) = (app.clone(), db.clone());
+        tauri::async_runtime::spawn(async move {
+            let client = app.state::<SourceEngine>().http().client();
+            let matcher = app.state::<SeriesMatcher>();
+            let told = |ids: &[i64]| emit_changed(&app, mode, ids);
+            if let Err(e) = matcher.fill_facts(&db, &client, mode, told).await {
+                tracing::warn!(error = %e.message, "asking AniList about the library failed");
+            }
+        });
+    }
+
     /// `series_open`: the local id of an AniList entry, stored when it is new. It does not join the library.
     pub async fn open(
         &self,

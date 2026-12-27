@@ -925,6 +925,9 @@ pub enum HomeDesign {
     Magazine,
 }
 
+/// More shelves of one's own than this in a mode do not fit on the bar.
+const MOST_SHELVES: usize = 12;
+
 /// How the Library page looks. The card style is kept per mode: manga starts as a shelf of spines.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields, default)]
@@ -936,6 +939,9 @@ pub struct LibraryView {
     /// The hero follows the card under the pointer or the focus.
     pub hover_card: bool,
     pub sort: LibrarySort,
+    pub group: LibraryGroups,
+    /// The user's own shelves (D-80), in their order.
+    pub shelves: Vec<LibraryShelf>,
     pub unwatched_badge: bool,
     /// F115, with franchises (M21).
     pub group_franchises: bool,
@@ -950,6 +956,8 @@ impl Default for LibraryView {
             card_show: LibraryShows::default(),
             hover_card: true,
             sort: LibrarySort::Recent,
+            group: LibraryGroups::default(),
+            shelves: Vec::new(),
             unwatched_badge: true,
             group_franchises: true,
         }
@@ -1031,10 +1039,15 @@ pub enum LibraryShow {
 #[serde(rename_all = "lowercase")]
 pub enum LibraryCard {
     Poster,
+    Obi,
     Spine,
-    Banner,
-    Info,
-    Minimal,
+    Ticket,
+    Catalogue,
+    Upright,
+    Print,
+    Depth,
+    Foil,
+    Waterline,
     Book,
 }
 
@@ -1047,6 +1060,70 @@ pub enum LibrarySort {
     Title,
     Score,
     Size,
+    Year,
+    /// The one with the least left to watch or read first.
+    Nearest,
+    Short,
+    Anilist,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct LibraryGroups {
+    pub anime: LibraryGroup,
+    pub manga: LibraryGroup,
+}
+
+/// What each plank of the shelf holds.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LibraryGroup {
+    #[default]
+    None,
+    Genre,
+    Decade,
+    Maker,
+    Stage,
+}
+
+/// A filter with a name, which has a tab of its own and fills itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LibraryShelf {
+    pub id: String,
+    pub mode: Mode,
+    pub name: String,
+    /// As it stands in the address of the page: `genre=Drama&len=short`.
+    pub filter: String,
+    #[serde(default = "LibraryShelf::first_sort")]
+    pub sort: LibrarySort,
+    #[serde(default)]
+    pub group: LibraryGroup,
+}
+
+impl LibraryShelf {
+    fn first_sort() -> LibrarySort {
+        LibrarySort::Recent
+    }
+}
+
+/// A shelf without a name, a second one with the same id and what is over the limit are left out. The rest of the file is good.
+fn tidy_shelves(shelves: &mut Vec<LibraryShelf>) {
+    let mut seen: Vec<String> = Vec::new();
+    let mut many = [0_usize; 2];
+    shelves.retain_mut(|shelf| {
+        shelf.name = shelf.name.trim().chars().take(40).collect();
+        let count = &mut many[usize::from(shelf.mode == Mode::Manga)];
+        let keep = !shelf.name.is_empty()
+            && !shelf.id.is_empty()
+            && !seen.contains(&shelf.id)
+            && *count < MOST_SHELVES;
+        if keep {
+            *count += 1;
+            seen.push(shelf.id.clone());
+        }
+        keep
+    });
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1254,17 +1331,34 @@ fn parse(value: Value) -> Result<Settings, IpcError> {
     settings.power.throttle_pct = settings.power.throttle_pct.clamp(5, 90);
     settings.sources.timeout = settings.sources.timeout.clamp(2, 30);
     settings.sources.rate = settings.sources.rate.clamp(1, 10);
+    tidy_shelves(&mut settings.library.shelves);
     Ok(settings)
 }
 
 /// D-76: `downloads.stopWhenDone` is gone. Sharing is off until `shareWhenDone` turns it on, so the old answer
 /// is not carried over. D-79: the Library has one design, so `library.design` is gone.
+/// D-80: three card styles are drawn again under another name.
 fn drop_retired(mut value: Value) -> Value {
     if let Some(downloads) = value.get_mut("downloads").and_then(Value::as_object_mut) {
         downloads.remove("stopWhenDone");
     }
     if let Some(library) = value.get_mut("library").and_then(Value::as_object_mut) {
         library.remove("design");
+        for mode in ["anime", "manga"] {
+            let Some(card) = library
+                .get_mut("cardStyle")
+                .and_then(|cards| cards.get_mut(mode))
+            else {
+                continue;
+            };
+            let now = match card.as_str() {
+                Some("banner") => "ticket",
+                Some("info") => "catalogue",
+                Some("minimal") => "upright",
+                _ => continue,
+            };
+            *card = json!(now);
+        }
     }
     value
 }
@@ -1361,7 +1455,7 @@ mod tests {
             manga: "m".into(),
         };
         let whole = serde_json::to_value(parse(defaults(&folders)).unwrap()).unwrap();
-        for (page, count) in [("library", 11), ("home", 4)] {
+        for (page, count) in [("library", 14), ("home", 4)] {
             let saved = &whole[page];
             let properties = &schema["properties"][page]["properties"];
             let mut fields: Vec<(String, &Value)> = Vec::new();
@@ -1512,10 +1606,62 @@ mod tests {
             let settings = parse(value.clone()).unwrap();
             assert_eq!(settings.library.view, LibraryLayout::List);
             assert_eq!(settings.library.sort, LibrarySort::Title);
-            assert_eq!(settings.library.card_style.manga, LibraryCard::Info);
+            assert_eq!(settings.library.card_style.manga, LibraryCard::Catalogue);
             let saved = serde_json::to_value(&settings).unwrap();
             assert!(saved["library"].get("design").is_none());
         }
+    }
+
+    #[test]
+    fn card_styles_that_were_drawn_again_keep_their_place() {
+        let folders = Folders {
+            anime: "a".into(),
+            manga: "m".into(),
+        };
+        let mut value = defaults(&folders);
+        for (old, now) in [
+            ("poster", LibraryCard::Poster),
+            ("spine", LibraryCard::Spine),
+            ("banner", LibraryCard::Ticket),
+            ("info", LibraryCard::Catalogue),
+            ("minimal", LibraryCard::Upright),
+            ("book", LibraryCard::Book),
+            ("waterline", LibraryCard::Waterline),
+        ] {
+            value["library"] = json!({ "cardStyle": { "anime": old } });
+            let settings = parse(value.clone()).unwrap();
+            assert_eq!(settings.library.card_style.anime, now);
+            assert_eq!(settings.library.card_style.manga, LibraryCard::Spine);
+        }
+        value["library"] = json!({ "cardStyle": { "anime": "stained-glass" } });
+        assert!(parse(value).is_err());
+    }
+
+    #[test]
+    fn own_shelves_are_kept_in_order_and_up_to_twelve_a_mode() {
+        let folders = Folders {
+            anime: "a".into(),
+            manga: "m".into(),
+        };
+        let mut value = defaults(&folders);
+        let shelf = |id: usize, mode: &str, name: &str| json!({ "id": id.to_string(), "mode": mode, "name": name, "filter": "len=short" });
+        let mut shelves: Vec<Value> = (0..14)
+            .map(|id| shelf(id, "anime", &format!("Shelf {id}")))
+            .collect();
+        shelves.push(shelf(20, "manga", "  Manga  "));
+        shelves.push(shelf(20, "manga", "The same id"));
+        shelves.push(shelf(21, "manga", "   "));
+        value["library"] = json!({ "shelves": shelves });
+        let kept = parse(value).unwrap().library.shelves;
+        assert_eq!(kept.len(), 13);
+        assert_eq!(
+            (kept[0].name.as_str(), kept[11].name.as_str()),
+            ("Shelf 0", "Shelf 11")
+        );
+        assert_eq!(
+            (kept[12].name.as_str(), kept[12].sort, kept[12].group),
+            ("Manga", LibrarySort::Recent, LibraryGroup::None)
+        );
     }
 
     #[test]
