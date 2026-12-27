@@ -56,6 +56,7 @@ export default function SetupPage(): ReactNode {
 
 	// State
 	const [lockReady, setLockReady] = useState<boolean>(true);
+	const [foldersReady, setFoldersReady] = useState<boolean>(true);
 	const [finishing, setFinishing] = useState<boolean>(false);
 
 	// Hooks
@@ -69,7 +70,7 @@ export default function SetupPage(): ReactNode {
 	const sourcesChoice = parseSourcesChoice(searchParams.get("src"));
 	const variants = reduce ? SETUP_STEP_REDUCED : SETUP_STEP_VARIANTS;
 	const isLast = step >= SETUP_LAST_STEP;
-	const continueBlocked = (step === SETUP_LOCK_STEP && !lockReady) || finishing;
+	const continueBlocked = (step === SETUP_LOCK_STEP && !lockReady) || (step === SETUP_FOLDERS_STEP && !foldersReady) || finishing;
 
 	// Memoized Functions
 	const finish = useCallback((): void => {
@@ -203,6 +204,7 @@ export default function SetupPage(): ReactNode {
 									onRestored={finish}
 									onImportList={jumpToSourcesImport}
 									onRegisterFoldersCommit={registerFoldersCommit}
+									onFoldersReadyChange={setFoldersReady}
 									onLockReadyChange={setLockReady}
 									onJump={setStep}
 								/>

@@ -16,8 +16,15 @@ type FolderRowProps = {
 	fresh: boolean;
 	busy: boolean;
 	onRemove: (folder: LibraryFolder) => Promise<void>;
+	/** Picks another folder. Only the main one. */
+	onChange: () => void;
+	/** What is asked about that change, below the row. */
+	children?: ReactNode;
 };
 
+/** Longer than this, a path may not fit on its line. */
+const LONG = 40;
+const FRONT = 14;
 const ICON_BUTTON = cn(
 	FOCUS_RING,
 	"grid size-9 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/6 hover:text-foreground disabled:opacity-40",
@@ -27,14 +34,14 @@ const PILL = cn(FOCUS_RING, "h-8 rounded-full px-4 text-[13px] font-medium trans
 /**
  * One folder of the library: where it is, what is in it, and whether it can be reached. Taking it away first says what leaves with it.
  *
- * Trap: the main one has no such button. It can be changed, never taken away.
+ * Trap: the main one has no such button. It has *Change*, and is never taken away.
  *
  * @example
  * ```tsx
- * <FolderRow folder={folder} alone={false} fresh={false} busy={false} onRemove={remove} />
+ * <FolderRow folder={folder} alone={false} fresh={false} busy={false} onRemove={remove} onChange={pick} />
  * ```
  */
-export default function FolderRow({ folder, alone, fresh, busy, onRemove }: FolderRowProps): ReactNode {
+export default function FolderRow({ folder, alone, fresh, busy, onRemove, onChange, children }: FolderRowProps): ReactNode {
 	// Refs
 	const removeRef = useRef<HTMLButtonElement>(null);
 	const keepRef = useRef<HTMLButtonElement>(null);
@@ -49,6 +56,8 @@ export default function FolderRow({ folder, alone, fresh, busy, onRemove }: Fold
 	const { path, main, online, files, series, bytes, freeBytes } = folder;
 	/** A long path is cut in the middle: the end of it is the name of the folder. */
 	const cut = Math.max(path.lastIndexOf("\\"), path.lastIndexOf("/"), 0);
+	/** The front takes no room worth sharing: then all the rest is for the name. */
+	const short = cut <= FRONT;
 	const Icon = online ? HardDriveIcon : PlugsIcon;
 	const inside =
 		files === 0
@@ -86,8 +95,8 @@ export default function FolderRow({ folder, alone, fresh, busy, onRemove }: Fold
 				<div className="min-w-0 flex-1">
 					<div className="flex items-center gap-2.5">
 						<span title={path} className="flex min-w-0 text-[14px] font-medium">
-							<span className="truncate whitespace-pre">{path.slice(0, cut)}</span>
-							<span className="max-w-[70%] shrink-0 truncate whitespace-pre">{path.slice(cut)}</span>
+							<span className={cn("truncate whitespace-pre", short && "shrink-0")}>{path.slice(0, cut)}</span>
+							<span className={cn("truncate whitespace-pre", !short && "shrink-0", !short && path.length > LONG && "max-w-[70%]")}>{path.slice(cut)}</span>
 						</span>
 						{main && !alone && <span className="shrink-0 text-[12.5px] font-semibold text-primary">{t("settings.folders.main")}</span>}
 					</div>
@@ -105,6 +114,18 @@ export default function FolderRow({ folder, alone, fresh, busy, onRemove }: Fold
 					>
 						<FolderOpenIcon aria-hidden weight="bold" className="size-4" />
 					</button>
+					{main && (
+						<button
+							type="button"
+							disabled={busy}
+							onClick={onChange}
+							data-change-folder
+							aria-label={t("settings.folders.changeLabel", { path })}
+							className={cn(PILL, "ml-1 border border-border hover:bg-foreground/5")}
+						>
+							{t("settings.folders.change")}
+						</button>
+					)}
 					{!main && (
 						<button
 							type="button"
@@ -150,6 +171,7 @@ export default function FolderRow({ folder, alone, fresh, busy, onRemove }: Fold
 					</div>
 				</m.div>
 			)}
+			{children && <div className="pb-4 pl-9.5">{children}</div>}
 		</m.li>
 	);
 }

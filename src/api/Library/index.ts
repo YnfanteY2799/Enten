@@ -240,6 +240,24 @@ export type LibraryFolder = {
 /** `offline`: folders that could not be reached. Nothing in them was marked missing. */
 export type ScanSummary = { added: number; missing: number; unsorted: number; offline: Array<Mode> };
 
+/** `LibraryJob` in `src-tauri/src/library/job.rs`: the one long job of the library (D-88). */
+export type LibraryJob = {
+	kind: "move";
+	mode: Mode;
+	/** `waiting`: Enten ended before it did. */
+	state: "running" | "done" | "stopped" | "failed" | "waiting";
+	/** A chapter made of images counts as one. */
+	done: number;
+	total: number;
+	bytes: number;
+	totalBytes: number;
+	/** The file it is at. */
+	name: string | null;
+	/** What could not go: the first 200 of them. */
+	left: Array<{ path: string; reason: string }>;
+	leftCount: number;
+};
+
 /** Everything the library answers is under this key, by mode. `enten:library-changed` makes it stale. */
 export const LIBRARY_KEY = "library";
 
@@ -345,6 +363,30 @@ export function libraryFolderAdd(mode: Mode, path: string): Promise<Array<Librar
 /** Deletes nothing on the disk. Adding the folder again brings its series back as they were. */
 export function libraryFolderRemove(mode: Mode, path: string): Promise<Array<LibraryFolder>> {
 	return invoke<Array<LibraryFolder>>("library_folder_remove", { mode, path });
+}
+
+/** The main folder of a mode. `move`: its files follow, and `enten:library-job` says how far they are. `keep`: the old one stays as one more folder. */
+export function libraryFolderSet(mode: Mode, path: string, old: "move" | "keep"): Promise<null> {
+	return invoke<null>("library_folder_set", { mode, path, old });
+}
+
+/** Moves the files of these series to another folder of the library. It answers when it has started. */
+export function libraryMove(seriesIds: ReadonlyArray<number>, to: string): Promise<null> {
+	return invoke<null>("library_move", { seriesIds, to });
+}
+
+/** The job that is running, or one that did not get to its end. */
+export function libraryJob(): Promise<LibraryJob | null> {
+	return invoke<LibraryJob | null>("library_job");
+}
+
+/** One that is not running any more is let go: it is not offered again. */
+export function libraryJobStop(): Promise<null> {
+	return invoke<null>("library_job_stop");
+}
+
+export function libraryJobResume(): Promise<null> {
+	return invoke<null>("library_job_resume");
 }
 
 /** *Scan now*. It answers within about ten seconds; names AniList still has to answer arrive later, as `enten:library-changed`. */

@@ -22,6 +22,7 @@ import type { ReactNode } from "react";
 type SetupStepBodyProps = {
 	onRegisterFoldersCommit: (commit: () => void) => void;
 	sourcesChoice: SetupSourcesChoice | undefined;
+	onFoldersReadyChange: (ready: boolean) => void;
 	onLockReadyChange: (ready: boolean) => void;
 	onJump: (step: number) => void;
 	onImportList: () => void;
@@ -34,7 +35,7 @@ type SetupStepBodyProps = {
  */
 export default function SetupStepBody(props: SetupStepBodyProps): ReactNode {
 	// Props
-	const { step, sourcesChoice, onRestored, onImportList, onRegisterFoldersCommit, onLockReadyChange, onJump } = props;
+	const { step, sourcesChoice, onRestored, onImportList, onRegisterFoldersCommit, onFoldersReadyChange, onLockReadyChange, onJump } = props;
 
 	// Hooks
 	const t = useT();
@@ -45,7 +46,7 @@ export default function SetupStepBody(props: SetupStepBodyProps): ReactNode {
 		case 1:
 			return <ModeStep />;
 		case 2:
-			return <FoldersStep onRegisterCommit={onRegisterFoldersCommit} />;
+			return <FoldersStep onRegisterCommit={onRegisterFoldersCommit} onReadyChange={onFoldersReadyChange} />;
 		case 3:
 			return <LookStep />;
 		case 4:

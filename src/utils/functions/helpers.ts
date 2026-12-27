@@ -158,6 +158,11 @@ export function idFromPath(pathname: string): string {
 	return part.toLowerCase();
 }
 
+/** A path to read in more than one line: it breaks after a separator, not in the middle of a name. Not for a value or a `title`. */
+export function breakablePath(path: string): string {
+	return path.replace(/[\\/]+/g, "$&\u200b");
+}
+
 /** Window event that opens the shell command palette. Single source of truth for its name. */
 export const OPEN_PALETTE_EVENT = "enten:palette";
 

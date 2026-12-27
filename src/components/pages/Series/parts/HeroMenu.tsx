@@ -4,6 +4,7 @@ import {
 	CheckIcon,
 	DotsThreeCircleIcon,
 	FolderOpenIcon,
+	FolderSimpleIcon,
 	MagnifyingGlassIcon,
 	PencilSimpleIcon,
 } from "@phosphor-icons/react";
@@ -18,8 +19,11 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { cn, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { showToast } from "@/stores/undoStore.ts";
 import { useQuery } from "@tanstack/react-query";
+import MoveDialog from "@/components/pages/Library/parts/MoveDialog.tsx";
+import { libraryFoldersOptions } from "@/api/Library/index.ts";
 import { Menu } from "@base-ui/react/menu";
 import { useNavigate } from "react-router";
+import { useState } from "react";
 import { PILL } from "./card.ts";
 
 /** The choice for "the usual one". */
@@ -29,7 +33,7 @@ import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
 import type { ReactNode } from "react";
 
 /**
- * *More*: *Edit*, its folder, a search of your own, its AniList page, the player this series opens in (F124), and *These files are another series*.
+ * *More*: *Edit*, its folder, *Move to…* (D-88, with two folders or more), a search of your own, its AniList page, the player this series opens in (F124), and *These files are another series*.
  *
  * @example
  * ```tsx
@@ -37,12 +41,16 @@ import type { ReactNode } from "react";
  * ```
  */
 export default function HeroMenu({ page, onWrongSeries }: { page: SeriesPageModel; onWrongSeries: () => void }): ReactNode {
+	// State
+	const [moving, setMoving] = useState<boolean>(false);
+
 	// Hooks
 	const t = useT();
 	const navigate = useNavigate();
 
 	const { value: external } = useSettingsSlice("player.external");
 	const { data: found } = useQuery({ ...playerDetectOptions, enabled: page.detail.mode === "anime" && isTauriRuntime() });
+	const { data: folders = [] } = useQuery({ ...libraryFoldersOptions(page.detail.mode), enabled: isTauriRuntime() });
 
 	// Constants
 	const { player } = page.detail;
@@ -61,65 +69,76 @@ export default function HeroMenu({ page, onWrongSeries }: { page: SeriesPageMode
 	}
 
 	return (
-		<Menu.Root modal={false}>
-			<Menu.Trigger className={cn(FOCUS_RING, PILL)}>
-				<DotsThreeCircleIcon aria-hidden weight="bold" className="size-4.5" />
-				{t("series.more")}
-			</Menu.Trigger>
-			<Menu.Portal>
-				<Menu.Positioner align="start" sideOffset={6} className="z-50 outline-none">
-					<Menu.Popup className={MENU_POPUP}>
-						{page.item && (
-							<MenuItem icon={PencilSimpleIcon} onClick={(): void => page.edits.open(page.item?.seriesId ?? 0)}>
-								{t("library.editor.action")}
-							</MenuItem>
-						)}
-						{file && (
-							<MenuItem icon={FolderOpenIcon} onClick={(): void => void revealFiles(file.path, t("series.file.gone"))}>
-								{t("series.more.folder")}
-							</MenuItem>
-						)}
-						<MenuItem icon={MagnifyingGlassIcon} onClick={(): void => void navigate(`/Search?q=${encodeURIComponent(titleRomaji ?? title)}`)}>
-							{t("series.more.search")}
-						</MenuItem>
-						{anilistId > 0 && (
-							<MenuItem icon={ArrowSquareOutIcon} onClick={(): void => void openUrl(`https://anilist.co/${mode}/${String(anilistId)}`).catch(() => undefined)}>
-								{t("series.more.anilist")}
-							</MenuItem>
-						)}
-						{external.kind !== "none" && (others.length > 0 || player !== null) && (
-							<>
-								<MenuRule />
-								<Menu.RadioGroup aria-label={t("series.openWith")} value={player ?? USUAL} onValueChange={openWith}>
-									<p aria-hidden className="px-2.5 pt-1 pb-0.5 text-[12px] font-semibold text-muted-foreground">
-										{t("series.openWith")}
-									</p>
-									{[USUAL, ...others.map(({ kind }) => kind)].map((choice) => (
-										<Menu.RadioItem key={choice} value={choice} closeOnClick className={MENU_ITEM}>
-											<span className="grid size-4 shrink-0 place-items-center">
-												<Menu.RadioItemIndicator>
-													<CheckIcon aria-hidden weight="bold" className="size-3.5 text-primary" />
-												</Menu.RadioItemIndicator>
-											</span>
-											{choice === USUAL
-												? t("series.openWith.usual", { player: playerName(external.kind as PlayerKind, t) })
-												: (found?.find(({ kind }) => kind === choice)?.name ?? choice)}
-										</Menu.RadioItem>
-									))}
-								</Menu.RadioGroup>
-							</>
-						)}
-						{file && (
-							<>
-								<MenuRule />
-								<MenuItem icon={ArrowsLeftRightIcon} onClick={onWrongSeries}>
-									{t("series.more.wrong")}
+		<>
+			<Menu.Root modal={false}>
+				<Menu.Trigger className={cn(FOCUS_RING, PILL)}>
+					<DotsThreeCircleIcon aria-hidden weight="bold" className="size-4.5" />
+					{t("series.more")}
+				</Menu.Trigger>
+				<Menu.Portal>
+					<Menu.Positioner align="start" sideOffset={6} className="z-50 outline-none">
+						<Menu.Popup className={MENU_POPUP}>
+							{page.item && (
+								<MenuItem icon={PencilSimpleIcon} onClick={(): void => page.edits.open(page.item?.seriesId ?? 0)}>
+									{t("library.editor.action")}
 								</MenuItem>
-							</>
-						)}
-					</Menu.Popup>
-				</Menu.Positioner>
-			</Menu.Portal>
-		</Menu.Root>
+							)}
+							{file && (
+								<MenuItem icon={FolderOpenIcon} onClick={(): void => void revealFiles(file.path, t("series.file.gone"))}>
+									{t("series.more.folder")}
+								</MenuItem>
+							)}
+							{file && page.item && folders.length > 1 && (
+								<MenuItem icon={FolderSimpleIcon} onClick={(): void => setMoving(true)}>
+									{t("library.move.action")}
+								</MenuItem>
+							)}
+							<MenuItem icon={MagnifyingGlassIcon} onClick={(): void => void navigate(`/Search?q=${encodeURIComponent(titleRomaji ?? title)}`)}>
+								{t("series.more.search")}
+							</MenuItem>
+							{anilistId > 0 && (
+								<MenuItem
+									icon={ArrowSquareOutIcon}
+									onClick={(): void => void openUrl(`https://anilist.co/${mode}/${String(anilistId)}`).catch(() => undefined)}
+								>
+									{t("series.more.anilist")}
+								</MenuItem>
+							)}
+							{external.kind !== "none" && (others.length > 0 || player !== null) && (
+								<>
+									<MenuRule />
+									<Menu.RadioGroup aria-label={t("series.openWith")} value={player ?? USUAL} onValueChange={openWith}>
+										<p aria-hidden className="px-2.5 pt-1 pb-0.5 text-[12px] font-semibold text-muted-foreground">
+											{t("series.openWith")}
+										</p>
+										{[USUAL, ...others.map(({ kind }) => kind)].map((choice) => (
+											<Menu.RadioItem key={choice} value={choice} closeOnClick className={MENU_ITEM}>
+												<span className="grid size-4 shrink-0 place-items-center">
+													<Menu.RadioItemIndicator>
+														<CheckIcon aria-hidden weight="bold" className="size-3.5 text-primary" />
+													</Menu.RadioItemIndicator>
+												</span>
+												{choice === USUAL
+													? t("series.openWith.usual", { player: playerName(external.kind as PlayerKind, t) })
+													: (found?.find(({ kind }) => kind === choice)?.name ?? choice)}
+											</Menu.RadioItem>
+										))}
+									</Menu.RadioGroup>
+								</>
+							)}
+							{file && (
+								<>
+									<MenuRule />
+									<MenuItem icon={ArrowsLeftRightIcon} onClick={onWrongSeries}>
+										{t("series.more.wrong")}
+									</MenuItem>
+								</>
+							)}
+						</Menu.Popup>
+					</Menu.Positioner>
+				</Menu.Portal>
+			</Menu.Root>
+			<MoveDialog mode={mode} folder={file?.path ?? null} items={moving && page.item ? [page.item] : null} onClose={(): void => setMoving(false)} />
+		</>
 	);
 }

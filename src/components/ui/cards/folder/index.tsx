@@ -18,6 +18,8 @@ export type FolderCardProps = {
 	onBrowse: () => void;
 	ink: "anime" | "manga";
 	onChange: (value: string) => void;
+	/** What is asked about the folder, below its path. */
+	children?: ReactNode;
 };
 
 /**
@@ -30,7 +32,7 @@ export type FolderCardProps = {
  */
 export default function FolderCard(props: FolderCardProps): ReactNode {
 	// Props
-	const { mark, title, body, value, placeholder, empty, emptyHint, browseLabel, Icon, ink, onChange, onBrowse } = props;
+	const { mark, title, body, value, placeholder, empty, emptyHint, browseLabel, Icon, ink, onChange, onBrowse, children } = props;
 
 	// Constants
 	const inkVar = ink === "anime" ? "var(--anime)" : "var(--manga)";
@@ -82,6 +84,7 @@ export default function FolderCard(props: FolderCardProps): ReactNode {
 					</p>
 				)}
 			</div>
+			{children && <div className="relative">{children}</div>}
 		</div>
 	);
 }

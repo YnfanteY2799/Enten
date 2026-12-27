@@ -96,6 +96,8 @@ export type SetupDraft = {
 	folders?: SetupFolders;
 	/** Defaults from `settings_get` / first paint — used when a field is left empty. */
 	folderDefaults?: SetupFolders;
+	/** These have files in them already: they change with the question about those files, and never with the rest of Setup (D-88). */
+	foldersInUse?: ReadonlyArray<keyof SetupFolders>;
 	look?: SetupLook;
 	lockMethod?: SetupLockMethod;
 	sourcesChoice?: SetupSourcesChoice;
@@ -166,6 +168,13 @@ export function clearSetupDraft(): void {
 	}
 }
 
+/** Saves the folders that have nothing in them yet. */
+export function syncSetupFolders(folders: SetupFolders): void {
+	const inUse = readSetupDraft().foldersInUse ?? [];
+	const free = Object.entries(folders).filter(([kind]) => !inUse.some((used) => used === kind));
+	if (free.length > 0) syncSettingsPatch({ folders: Object.fromEntries(free) });
+}
+
 /** Empty fields fall back to the captured defaults, then persist. */
 export function commitSetupFolders(): SetupFolders | null {
 	const draft = readSetupDraft();
@@ -176,7 +185,7 @@ export function commitSetupFolders(): SetupFolders | null {
 		manga: draft.folders?.manga.trim() || defaults.manga,
 	};
 	writeSetupDraft({ folders });
-	syncSettingsPatch({ folders });
+	syncSetupFolders(folders);
 	return folders;
 }
 

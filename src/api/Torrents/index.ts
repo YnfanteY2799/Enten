@@ -217,8 +217,20 @@ export function downloadsPauseAllStatus(): Promise<PauseAllStatus> {
 }
 
 /** `DiskStatus` in `src-tauri/src/engine/disk.rs`: the drive downloads land on, and the rows waiting for room on it. */
-export type DiskStatus = { freeGb: number; totalGb: number; reserveGb: number; waiting: Array<number> };
+export type DiskStatus = {
+	freeGb: number;
+	totalGb: number;
+	reserveGb: number;
+	waiting: Array<number>;
+	/** The same for two paths on one drive. Only good for comparing. */
+	drive: string;
+};
 
 export function diskStatus(): Promise<DiskStatus> {
 	return invoke<DiskStatus>("disk_status");
+}
+
+/** The same for the drive that holds `path`. Fails with `folder_offline` when it is not there. */
+export function driveStatus(path: string): Promise<DiskStatus> {
+	return invoke<DiskStatus>("disk_status", { path });
 }

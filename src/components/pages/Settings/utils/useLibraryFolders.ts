@@ -1,6 +1,7 @@
-import { libraryFolderAdd, libraryFolderRemove, libraryFoldersOptions, type LibraryFolder } from "@/api/Library/index.ts";
+import { libraryFolderAdd, libraryFolderRemove, libraryFolderSet, libraryFoldersOptions, type LibraryFolder } from "@/api/Library/index.ts";
 import { ipcCode, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLibraryBusy } from "@/stores/libraryJobStore.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { showToast } from "@/stores/undoStore.ts";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -20,10 +21,16 @@ type UseLibraryFolders = {
 	add: () => Promise<void>;
 	/** Takes one away now, with an Undo that adds it again. */
 	remove: (folder: LibraryFolder) => Promise<void>;
+	/** Files are moving: until then nothing here can change. */
+	moving: boolean;
+	/** Asks for a folder. `null`: none was picked. */
+	pick: () => Promise<string | null>;
+	/** Another main folder. The files of the old one move, or it stays as one more. False when it did not work. */
+	setMain: (path: string, old: "move" | "keep") => Promise<boolean>;
 };
 
-/** What `library_folder_add` can say no with, and has words for. */
-const ERRORS: ReadonlySet<string> = new Set(["folder_overlaps", "folder_refused", "folder_offline"]);
+/** What `library_folder_add` and `library_folder_set` can say no with, and has words for. */
+const ERRORS: ReadonlySet<string> = new Set(["folder_overlaps", "folder_refused", "folder_offline", "job_running", "disk_reserve"]);
 /** A drive that comes back shows by itself. */
 const LOOK_AGAIN_MS = 15_000;
 
@@ -42,6 +49,7 @@ export default function useLibraryFolders(mode: Mode): UseLibraryFolders {
 
 	// Hooks
 	const t = useT();
+	const moving = useLibraryBusy();
 	const client = useQueryClient();
 	const { queryKey } = libraryFoldersOptions(mode);
 	const { data, error } = useQuery({ ...libraryFoldersOptions(mode), enabled: isTauriRuntime(), refetchInterval: LOOK_AGAIN_MS });
@@ -50,7 +58,17 @@ export default function useLibraryFolders(mode: Mode): UseLibraryFolders {
 		onSuccess: (folders) => client.setQueryData(queryKey, folders),
 	});
 
+	const main = useMutation({
+		mutationFn: ({ path, old }: { path: string; old: "move" | "keep" }) => libraryFolderSet(mode, path, old),
+		onSuccess: () => client.invalidateQueries({ queryKey }),
+	});
+
 	// Functions
+	function words(cause: unknown): string {
+		const code = ipcCode(cause);
+		return code !== null && ERRORS.has(code) ? t(`settings.folders.${code}`) : ipcMessage(cause, t("undo.failed"));
+	}
+
 	async function change(path: string, on: boolean, undoing = false): Promise<boolean> {
 		setProblem(null);
 		try {
@@ -58,8 +76,7 @@ export default function useLibraryFolders(mode: Mode): UseLibraryFolders {
 			setFresh(on ? path : null);
 			return true;
 		} catch (cause) {
-			const code = ipcCode(cause);
-			const why = code !== null && ERRORS.has(code) ? t(`settings.folders.${code}`) : ipcMessage(cause, t("undo.failed"));
+			const why = words(cause);
 			setProblem(why);
 			// *Undo* can be pressed from another page.
 			if (undoing) showToast({ key: "library-folder", tone: "error", text: why });
@@ -67,10 +84,26 @@ export default function useLibraryFolders(mode: Mode): UseLibraryFolders {
 		}
 	}
 
-	async function add(): Promise<void> {
+	async function pick(): Promise<string | null> {
 		setProblem(null);
 		const path = await open({ directory: true, multiple: false, defaultPath: data?.[0]?.path, title: t("settings.folders.pick", { mode }) }).catch(() => null);
-		if (typeof path === "string" && path !== "") await change(path, true);
+		return typeof path === "string" && path !== "" ? path : null;
+	}
+
+	async function add(): Promise<void> {
+		const path = await pick();
+		if (path !== null) await change(path, true);
+	}
+
+	async function setMain(path: string, old: "move" | "keep"): Promise<boolean> {
+		setProblem(null);
+		try {
+			await main.mutateAsync({ path, old });
+			return true;
+		} catch (cause) {
+			setProblem(words(cause));
+			return false;
+		}
 	}
 
 	async function remove({ path }: LibraryFolder): Promise<void> {
@@ -78,5 +111,15 @@ export default function useLibraryFolders(mode: Mode): UseLibraryFolders {
 		showToast({ key: "library-folder", tone: "done", text: t("settings.folders.gone", { path }), undo: () => void change(path, true, true) });
 	}
 
-	return { folders: data, problem: problem ?? (error ? ipcMessage(error, t("undo.failed")) : null), fresh, busy: isPending, add, remove };
+	return {
+		folders: data,
+		problem: problem ?? (error ? ipcMessage(error, t("undo.failed")) : null),
+		fresh,
+		busy: isPending || main.isPending,
+		moving,
+		add,
+		remove,
+		pick,
+		setMain,
+	};
 }
