@@ -13,7 +13,19 @@ const RARE_TABS: ReadonlyArray<ShelfTab> = ["paused", "dropped"];
 const MINUTES_A_CHAPTER = 7;
 
 /** The statuses quick edit offers. The other two are in the editor of a series, and here while a series has them. */
-export const QUICK_STATUSES: ReadonlyArray<ListStatus> = ["current", "completed", "planning", "dropped"];
+const QUICK_STATUSES: ReadonlyArray<ListStatus> = ["current", "completed", "planning", "dropped"];
+
+/**
+ * The shelves to move a series to in one press. *Paused* and *Rewatching* only while it is on one of them.
+ *
+ * @example
+ * ```ts
+ * quickChoices("paused"); // ["paused", "current", "completed", "planning", "dropped"]
+ * ```
+ */
+export function quickChoices(status: ListStatus): ReadonlyArray<ListStatus> {
+	return QUICK_STATUSES.includes(status) ? QUICK_STATUSES : [status, ...QUICK_STATUSES];
+}
 
 /** The address of one of the user's own shelves: `?tab=own-3f2a`. */
 const OWN = "own-";

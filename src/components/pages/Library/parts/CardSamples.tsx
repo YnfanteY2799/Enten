@@ -38,8 +38,8 @@ export default function CardSamples({ sample, look, onLook }: { sample: LibraryI
 		<div className="flex flex-col gap-4">
 			{KINDS.map(({ kind, cards }) => (
 				<section key={kind} aria-label={t(`library.cards.${kind}`)}>
-					<h3 className="mb-2.25 text-[13px] font-semibold text-muted-foreground">{t(`library.cards.${kind}`)}</h3>
-					<div className="grid grid-cols-6 gap-2.5 max-md:grid-cols-3">
+					<h3 className="mb-2.25 px-1 text-[12.5px] font-semibold text-muted-foreground">{t(`library.cards.${kind}`)}</h3>
+					<div className="grid grid-cols-4 gap-2 max-sm:grid-cols-3">
 						{cards.map((card) => (
 							<button
 								key={card}

@@ -1,5 +1,6 @@
 import { Content, Description, Dialog, Footer, Header, Title } from "@/components/ui/animated/overlay/dialog/index.tsx";
 import SourceSettingRows, { type SourceSetting } from "@/components/ui/settings/SourceSettingRows.tsx";
+import SheetGroup from "@/components/ui/settings/SheetGroup.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useEffect, type ReactNode } from "react";
 import { Link } from "react-router";
@@ -58,15 +59,14 @@ export default function SourcesSettingsSheet({ open, onOpenChange }: SourcesSett
 				</Header>
 				<div className="-mx-2 mt-4 flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto px-2 pt-2 pb-6">
 					{GROUPS.map((group) => (
-						<section key={group.id} id={`src-settings-${group.id}`} aria-labelledby={`src-settings-${group.id}-title`}>
-							<h3 id={`src-settings-${group.id}-title`} className="px-1 font-heading text-[16px] leading-snug font-bold tracking-tight">
-								{t(`sources.settings.group.${group.id}`)}
-							</h3>
-							<p className="mt-0.5 mb-2.5 px-1 text-[12.5px] leading-snug text-muted-foreground">{t(`sources.settings.summary.${group.id}`)}</p>
-							<div className="rounded-2xl border border-border/70 bg-card/60 px-4.5">
-								<SourceSettingRows undoable show={group.rows} />
-							</div>
-						</section>
+						<SheetGroup
+							key={group.id}
+							id={`src-settings-${group.id}`}
+							title={t(`sources.settings.group.${group.id}`)}
+							summary={t(`sources.settings.summary.${group.id}`)}
+						>
+							<SourceSettingRows undoable show={group.rows} />
+						</SheetGroup>
 					))}
 				</div>
 				<Footer>

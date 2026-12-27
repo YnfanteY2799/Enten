@@ -59,10 +59,10 @@ export default function LibraryGroup(): ReactNode {
 			/>
 			<SettingRow title={t("library.cards.show")} hint={t("settings.library.showHint")}>
 				<Link
-					to="/Library?cards=1"
+					to="/Library?settings=1"
 					className={cn(FOCUS_RING, "inline-flex h-8 items-center rounded-full border border-border px-4 text-[13px] font-medium hover:bg-foreground/5")}
 				>
-					{t("library.cards.title")}
+					{t("library.settings.open")}
 				</Link>
 			</SettingRow>
 			<SettingRow title={t("library.sort")} hint={t("settings.library.sortHint")}>

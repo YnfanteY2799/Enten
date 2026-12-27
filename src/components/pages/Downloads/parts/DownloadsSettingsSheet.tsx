@@ -2,6 +2,7 @@ import { Content, Description, Dialog, Footer, Header, Title } from "@/component
 import DownloadSettingRows from "@/components/ui/settings/DownloadSettingRows.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import SettingRow from "@/components/ui/settings/SettingRow.tsx";
+import SheetGroup from "@/components/ui/settings/SheetGroup.tsx";
 import StepperRow from "@/components/ui/settings/StepperRow.tsx";
 import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
 import useUndoableSlice from "@/utils/hooks/useUndoableSlice.ts";
@@ -21,21 +22,6 @@ type DownloadsSettingsSheetProps = {
 	group: string | null;
 	onOpenChange: (open: boolean) => void;
 };
-
-type SheetGroupProps = { id: string; title: string; summary: string; children: ReactNode };
-
-/** One kind of setting: a heading, one sentence on what it is for, and its rows on a card of their own. */
-function SheetGroup({ id, title, summary, children }: SheetGroupProps): ReactNode {
-	return (
-		<section id={`dl-settings-${id}`} aria-labelledby={`dl-settings-${id}-title`} className="scroll-mt-2">
-			<h3 id={`dl-settings-${id}-title`} className="px-1 font-heading text-[16px] leading-snug font-bold tracking-tight">
-				{title}
-			</h3>
-			<p className="mt-0.5 mb-2.5 px-1 text-[12.5px] leading-snug text-muted-foreground">{summary}</p>
-			<div className="rounded-2xl border border-border/70 bg-card/60 px-4.5">{children}</div>
-		</section>
-	);
-}
 
 /** The small round button of a row that opens something. */
 const ROW_BUTTON = "h-8.5 rounded-full bg-transparent px-4 text-[13px]";
@@ -104,11 +90,11 @@ export default function DownloadsSettingsSheet({ compact, open, group, onOpenCha
 				</Header>
 				<div className="-mx-2 mt-4 flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto px-2 pt-2 pb-6">
 					{compact && (
-						<SheetGroup id="speed" title={t("downloads.settings.group.speed")} summary={t("downloads.settings.summary.speed")}>
+						<SheetGroup id="dl-settings-speed" title={t("downloads.settings.group.speed")} summary={t("downloads.settings.summary.speed")}>
 							<DownloadsControls layout="sheet" />
 						</SheetGroup>
 					)}
-					<SheetGroup id="transfers" title={t("downloads.settings.group.transfers")} summary={t("downloads.settings.summary.transfers")}>
+					<SheetGroup id="dl-settings-transfers" title={t("downloads.settings.group.transfers")} summary={t("downloads.settings.summary.transfers")}>
 						<StepperRow
 							min={1}
 							max={99}
@@ -129,19 +115,19 @@ export default function DownloadsSettingsSheet({ compact, open, group, onOpenCha
 						/>
 						<DownloadSettingRows undoable show={["perTransferLimits"]} />
 					</SheetGroup>
-					<SheetGroup id="seeding" title={t("downloads.settings.group.seeding")} summary={t("downloads.settings.summary.seeding")}>
+					<SheetGroup id="dl-settings-seeding" title={t("downloads.settings.group.seeding")} summary={t("downloads.settings.summary.seeding")}>
 						<DownloadSettingRows undoable show={["shareWhenDone", "seedRatio", "seedHours", "seedAction", "seedPrivate"]} />
 					</SheetGroup>
-					<SheetGroup id="stalled" title={t("settings.downloads.group.stalled")} summary={t("downloads.settings.summary.stalled")}>
+					<SheetGroup id="dl-settings-stalled" title={t("settings.downloads.group.stalled")} summary={t("downloads.settings.summary.stalled")}>
 						<DownloadSettingRows undoable show={["stalledAfter", "stalledAction"]} />
 					</SheetGroup>
-					<SheetGroup id="direct" title={t("settings.downloads.group.direct")} summary={t("downloads.settings.summary.direct")}>
+					<SheetGroup id="dl-settings-direct" title={t("settings.downloads.group.direct")} summary={t("downloads.settings.summary.direct")}>
 						<DownloadSettingRows undoable show={["directParallel", "directPerHost"]} />
 					</SheetGroup>
-					<SheetGroup id="disk" title={t("downloads.settings.group.disk")} summary={t("downloads.settings.summary.disk")}>
+					<SheetGroup id="dl-settings-disk" title={t("downloads.settings.group.disk")} summary={t("downloads.settings.summary.disk")}>
 						<DownloadSettingRows undoable show={["reserveGb", "alertBelowGb", "pauseWhenLow", "preflight"]} />
 					</SheetGroup>
-					<SheetGroup id="safety" title={t("downloads.settings.group.safety")} summary={t("downloads.settings.summary.safety")}>
+					<SheetGroup id="dl-settings-safety" title={t("downloads.settings.group.safety")} summary={t("downloads.settings.summary.safety")}>
 						<DownloadSettingRows undoable show={["safetyLevel"]} />
 						<SettingRow title={t("downloads.settings.quarantine")} hint={t("downloads.settings.quarantineHint")}>
 							<Button type="button" variant="outline" className={ROW_BUTTON} onClick={(): void => void openQuarantine()}>
@@ -149,10 +135,10 @@ export default function DownloadsSettingsSheet({ compact, open, group, onOpenCha
 							</Button>
 						</SettingRow>
 					</SheetGroup>
-					<SheetGroup id="finished" title={t("downloads.settings.group.finished")} summary={t("downloads.settings.summary.finished")}>
+					<SheetGroup id="dl-settings-finished" title={t("downloads.settings.group.finished")} summary={t("downloads.settings.summary.finished")}>
 						<DownloadSettingRows undoable show={["notifyFinished"]} />
 					</SheetGroup>
-					<SheetGroup id="connection" title={t("downloads.settings.group.connection")} summary={t("downloads.settings.summary.connection")}>
+					<SheetGroup id="dl-settings-connection" title={t("downloads.settings.group.connection")} summary={t("downloads.settings.summary.connection")}>
 						<DownloadSettingRows undoable show={["port", "upnp", "dht", "maxPeers", "bindInterface", "killSwitch"]} />
 						<SettingRow title={t("downloads.settings.moreNetwork")} hint={t("downloads.settings.moreNetworkHint")}>
 							<Link to="/Settings?g=network" className="text-[13px] font-medium text-primary underline-offset-4 hover:underline">
@@ -160,7 +146,7 @@ export default function DownloadsSettingsSheet({ compact, open, group, onOpenCha
 							</Link>
 						</SettingRow>
 					</SheetGroup>
-					<SheetGroup id="import" title={t("downloads.settings.group.import")} summary={t("downloads.settings.summary.import")}>
+					<SheetGroup id="dl-settings-import" title={t("downloads.settings.group.import")} summary={t("downloads.settings.summary.import")}>
 						<SettingRow title={t("downloads.qb.fromApp")} hint={t("downloads.qb.fromAppHint")}>
 							<Button type="button" variant="outline" className={ROW_BUTTON} onClick={(): void => patchParams({ settings: null, group: null, qb: "1" })}>
 								{t("downloads.qb.fromAppAction")}

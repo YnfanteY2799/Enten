@@ -1,4 +1,4 @@
-import { QUICK_STATUSES } from "../utils/shelf.ts";
+import { quickChoices } from "../utils/shelf.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -8,7 +8,7 @@ import HeartButton from "./HeartButton.tsx";
 import ShareButton from "./ShareButton.tsx";
 import EditButton from "./EditButton.tsx";
 
-import type { LibraryItem, ListStatus } from "@/api/Library/index.ts";
+import type { LibraryItem } from "@/api/Library/index.ts";
 import type { LibraryEdits } from "../utils/useLibraryEdits.ts";
 import type { ReactNode } from "react";
 
@@ -26,7 +26,7 @@ export default function ShelfRowTools({ item, edits, shown }: { item: LibraryIte
 
 	// Constants
 	const { status, title, mode, favorite } = item;
-	const choices: ReadonlyArray<ListStatus> = QUICK_STATUSES.includes(status) ? QUICK_STATUSES : [status, ...QUICK_STATUSES];
+	const choices = quickChoices(status);
 
 	return (
 		<div data-quick-edit className={cn("flex shrink-0 items-center gap-1", !shown && "invisible")}>

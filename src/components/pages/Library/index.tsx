@@ -33,7 +33,7 @@ import type { LibraryItem } from "@/api/Library/index.ts";
  * Library: every series of one mode (D-79, D-80, D-82).
  *
  * Trap: what is on the shelf lives in the address, so Back undoes it and other screens can link to it: the tab (`?tab=`, or `own-<id>` for a
- * shelf of the user's own), the filter (see `readFilter`), the order (`?sort= &group=`), *Edit cards* (`?cards=1`), the series that is edited
+ * shelf of the user's own), the filter (see `readFilter`), the order (`?sort= &group=`), the settings sheet (`?settings=1`), the series that is edited
  * (`?edit=<id>`), shared (`?share=<id>`) or looked into (`?look=<id>`), and *Unsorted* (`?unsorted=1`). How the cards look is a setting.
  *
  * @example

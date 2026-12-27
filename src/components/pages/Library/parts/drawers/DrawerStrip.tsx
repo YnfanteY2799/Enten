@@ -5,7 +5,6 @@ import { countLeft } from "../../utils/counts.ts";
 import { useMemo, useRef, type ReactNode } from "react";
 import DrawerPill from "./DrawerPill.tsx";
 import FindField from "../FindField.tsx";
-import { cn } from "@/utils/functions/helpers.ts";
 import Tray from "./Tray.tsx";
 
 import type { LibraryItem } from "@/api/Library/index.ts";
@@ -19,8 +18,6 @@ type DrawerStripProps = {
 	onChange: (next: Partial<ShelfFilter>) => void;
 	open: DrawerKey | null;
 	onOpen: (drawer: DrawerKey | null) => void;
-	/** At the top of the window, over the shelf: lower. */
-	stuck: boolean;
 };
 
 /**
@@ -29,10 +26,10 @@ type DrawerStripProps = {
  *
  * @example
  * ```tsx
- * <DrawerStrip mode="anime" items={items} filter={filter} onChange={change} open={open} onOpen={setOpen} stuck={false} />
+ * <DrawerStrip mode="anime" items={items} filter={filter} onChange={change} open={open} onOpen={setOpen} />
  * ```
  */
-export default function DrawerStrip({ mode, items, filter, onChange, open, onOpen, stuck }: DrawerStripProps): ReactNode {
+export default function DrawerStrip({ mode, items, filter, onChange, open, onOpen }: DrawerStripProps): ReactNode {
 	// Refs
 	const rootRef = useRef<HTMLDivElement>(null);
 	/** The one that was open before, for the side the next one comes from. */
@@ -66,7 +63,7 @@ export default function DrawerStrip({ mode, items, filter, onChange, open, onOpe
 				show(null);
 			}}
 		>
-			<div className={cn("flex flex-wrap items-center gap-1.5", stuck ? "mt-1.5" : "mt-4")}>
+			<div className="flex flex-wrap items-center gap-1.5">
 				<FindField value={filter.query} onChange={(query): void => onChange({ query })} className="mr-1.5 w-60 max-lg:mr-0 max-lg:w-full" />
 				{DRAWER_KEYS.map((drawer) => (
 					<DrawerPill

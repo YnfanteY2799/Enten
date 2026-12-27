@@ -32,6 +32,7 @@ export default function HeartButton({ title, on, onChange, onArt = false, classN
 		<button
 			type="button"
 			aria-pressed={on}
+			title={t("library.editor.favorite")}
 			aria-label={t("library.favorite", { name: title })}
 			onClick={(): void => onChange(!on)}
 			className={cn(

@@ -1,6 +1,6 @@
 import { countTabs, favoritesOf, onTab, ownTab, parseTab, pickUp, sortShelf, tabsOf } from "../utils/shelf.ts";
 import { countUnscored, filterShelf, isFiltered, readFilter, type DrawerKey } from "../utils/filter.ts";
-import ShelfTabs, { type TabEntry } from "./ShelfTabs.tsx";
+import ShelfTabs, { SHIFT, type TabEntry } from "./ShelfTabs.tsx";
 import { useDeferredValue, useMemo, useState, type ReactNode } from "react";
 import DrawerStrip from "./drawers/DrawerStrip.tsx";
 import useShelfFilter from "../utils/useShelfFilter.ts";
@@ -11,9 +11,8 @@ import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { groupShelf } from "../utils/grouping.ts";
 import FavoritesOrder from "./FavoritesOrder.tsx";
-import CardsMenu from "./line/CardsMenu.tsx";
 import ShelfLine from "./line/ShelfLine.tsx";
-import CardEditor from "./CardEditor.tsx";
+import LibrarySettingsSheet from "./settings/LibrarySettingsSheet.tsx";
 import ShelfEmpty from "./ShelfEmpty.tsx";
 import LookInside from "./LookInside.tsx";
 import ShelfGrid from "./ShelfGrid.tsx";
@@ -42,7 +41,7 @@ function onOwn(items: ReadonlyArray<LibraryItem>, { filter }: LibraryShelf): Rea
 }
 
 /**
- * The Library once it is read (D-80): the tabs, the drawers, the line and the shelf.
+ * The Library once it is read (D-80): the filter, the tabs, the line and the shelf.
  *
  * Trap: the counts on the tabs are the ones of the filter, so a tab never promises more than it shows. Which tabs there are does not depend
  * on it, so the bar does not change under the pointer. A shelf of one's own has its own filter, and always counts by that.
@@ -108,15 +107,14 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 	const filtered = isFiltered(filter);
 	const sample = pickUp(items);
 	const pool = shown.filter((item) => item.next !== null);
-	const editing = params.get("cards") === "1";
 	// Only the whole row can be ordered.
 	const canOrder = favorites && !filtered && everything.favorites > 1;
 	const reordering = canOrder && ordering;
 	const label = own?.name ?? t(`library.tab.${tab}`, { mode });
 
 	// Functions
-	function setEditing(on: boolean): void {
-		patchParams({ cards: on ? "1" : null });
+	function setSettings(on: boolean): void {
+		patchParams({ settings: on ? "1" : null });
 	}
 
 	return (
@@ -124,12 +122,11 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 			tab={place}
 			tabs={tabs}
 			onTab={open}
-			drawers={(stuck): ReactNode => (
-				<DrawerStrip mode={mode} open={drawer} stuck={stuck} items={onTabNow} filter={filter} onChange={change} onOpen={setDrawer} />
-			)}
+			drawer={drawer}
+			drawers={<DrawerStrip mode={mode} open={drawer} items={onTabNow} filter={filter} onChange={change} onOpen={setDrawer} />}
 		>
 			{/* An open drawer pushes the shelf down in one move, not a frame at a time. */}
-			<m.div layout="position" layoutDependency={drawer} transition={{ duration: 0.34, ease: [0.2, 0.9, 0.2, 1] }}>
+			<m.div layout="position" layoutDependency={drawer} transition={SHIFT}>
 				<ShelfLine
 					key={place}
 					mode={mode}
@@ -139,7 +136,7 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 					total={onTabNow.length}
 					unknown={countUnscored(onTabNow, settled)}
 					onPick={pool.length > 0 ? (): void => setPicking(true) : null}
-					order={{ sort, group, onChange: order.change }}
+					order={{ sort, onChange: (next): void => order.change({ sort: next }) }}
 					keep={
 						filtered && !own && !full
 							? {
@@ -169,9 +166,8 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 								}
 							: null
 					}
-					cards={sample && <CardsMenu mode={mode} sample={sample} prefs={prefs} onPrefs={onPrefs} onEdit={(): void => setEditing(true)} />}
+					onSettings={(): void => setSettings(true)}
 				/>
-				{editing && sample && <CardEditor mode={mode} prefs={prefs} sample={sample} onPrefs={onPrefs} onClose={(): void => setEditing(false)} />}
 				<div className="pt-6.5">
 					{reordering ? (
 						<FavoritesOrder items={items} onReorder={edits.orderFavorites} />
@@ -195,6 +191,16 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 				</div>
 			</m.div>
 			<PickBox mode={mode} pool={pool} open={picking} onClose={(): void => setPicking(false)} />
+			{sample && (
+				<LibrarySettingsSheet
+					mode={mode}
+					group={group}
+					sample={sample}
+					onOpenChange={setSettings}
+					open={params.get("settings") === "1"}
+					onGroup={(next): void => order.change({ group: next })}
+				/>
+			)}
 			<LookInside
 				edits={edits}
 				shelf={shown}
