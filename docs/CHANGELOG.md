@@ -10,7 +10,7 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ### What changed
 
-- **D-85:** *What you share*, with *Stop sharing*; Progress, Space and This week in the Library's hero; a wave when a filter changes; the card style *Enso*; a larger *Find* (`library.md` §6.10). `ipc.md`: `LibraryItem.shares`. `settings.schema.json`: `enso`.
+- **D-85:** *What you share*, with *Stop sharing*; Progress, Space and This week in the Library's hero; a wave when a filter changes; the card style *Enso*; a larger *Find*; the filter opens and closes in one motion, and the mist behind the page is gone (`library.md` §6.10). `ipc.md`: `LibraryItem.shares`. `settings.schema.json`: `enso`.
 
 ---
 

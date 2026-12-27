@@ -411,11 +411,11 @@ No setting or command changes.
 3. **Pointing at a card** (*The hero follows the card*) shows that series on the left as before, and lights its part on the right.
 4. **The line on top:** how many series, and how much room they take. *Files need a series* stays beside it.
 5. **Year** lists the years the open tab has, each with a cover and how many series, by decade. A press shows that year, or the whole decade; another press takes it off. *From* and *to* are for anything between, from three years on. With one year there is nothing to choose, and it says so ("Everything on this shelf is from 2026"). The seasons have a drawing each. A chart of the years was tried first and dropped the same day: with one year it was one large bar that said nothing.
-6. **Dither on the page:** mist and still water in the palette's ink behind everything (`ui/dither/DitherMist`), painted once and still; how far you are is a line of dithered ink on every card and in the List.
+6. **Dither on the page:** how far you are is a line of dithered ink on every card and in the List.
 
 No setting, command or address changes.
 
-**Checked 27 Dec 2026** in the mocked preview: both modes, light, dark and black, English, and Spanish at 900 px, 1920 px, 1, 18 and 500 series, nothing on this computer, reduced motion; each press and Back; the parts of the water and the years from the keyboard; *Year* with 1, 4 and 16 years; text contrast. Scrolling 500 series costs the same with the mist as without. The line of progress was looked at in *Poster*, *Spine*, *Print*, *Depth*, *Foil* and *Upright* and in the List. Not looked at: the built app.
+**Checked 27 Dec 2026** in the mocked preview: both modes, light, dark and black, English, and Spanish at 900 px, 1920 px, 1, 18 and 500 series, nothing on this computer, reduced motion; each press and Back; the parts of the water and the years from the keyboard; *Year* with 1, 4 and 16 years; text contrast. The line of progress was looked at in *Poster*, *Spine*, *Print*, *Depth*, *Foil* and *Upright* and in the List. Not looked at: the built app.
 
 ### 6.10 Stop sharing, a hero with three views, a wave and Enso (D-85)
 
@@ -434,6 +434,8 @@ No setting, command or address changes.
 4. **A wave.** Each time a choice of the filter changes, a dithered wave runs over the shelf from where you pressed, and the cards bob as it comes by. Taking a choice off lets it run home. Typing sends none, and neither does reduced motion.
 5. ***Enso* 円**, a twelfth card style and the first of the moving ones: the cover through a round window in a wall of its colour, and around it the circle of a brush, which closes as you get to the end. A koi swims where you are. Pointing at it opens the window over the whole card. The defaults do not change (*Poster*, *Spine*).
 6. ***Find*** has a row of its own over the pills, as wide as the page and larger.
+7. **No dither behind the page.** D-84 put mist there; Yassett had it removed the same day. The hero, the wave, the cards and the lines of progress keep theirs.
+8. **The filter opens and closes in one motion.** The card with the choices follows the height of what is in it when it opens, when another filter takes its place and when it closes, and the tabs and the shelf move with it. Before, they jumped once it was gone. The pills glide when one beside them changes width. With reduced motion it is there and gone at once.
 
 New: the value `enso` of `library.cardStyle`, and `LibraryItem.shares` (`ipc.md`). No new command.
 
