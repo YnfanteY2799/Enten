@@ -24,7 +24,7 @@ use super::{emit_changed, places, roots};
 use crate::db::Db;
 use crate::engine::TorrentEngine;
 use crate::error::IpcError;
-use crate::series::SeriesMatcher;
+use crate::series::{SeriesMatcher, covers};
 use crate::settings::{Mode, Storage};
 use crate::sources::SourceEngine;
 
@@ -180,6 +180,21 @@ impl Library {
         let mode = many::set_many(db, series_ids.clone(), change).await?;
         emit_changed(app, mode, &series_ids);
         many::these(db, mode, &series_ids).await
+    }
+
+    /// `series_cover_set`.
+    pub async fn set_cover(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        series_id: i64,
+        image: Option<&str>,
+        color: Option<String>,
+    ) -> Result<(), IpcError> {
+        let mode = edit::mode_of(db, series_id).await?;
+        covers::set(db, series_id, image, color).await?;
+        emit_changed(app, mode, &[series_id]);
+        Ok(())
     }
 
     /// `favorite_set`, for a series.

@@ -19,7 +19,7 @@ use crate::db::{Db, path_key};
 use crate::error::IpcError;
 use crate::parse::parse;
 use crate::series::detail::{Detail, Freshness};
-use crate::series::{NextAiring, SeriesCard, card_of, series_columns, title_key};
+use crate::series::{NextAiring, SeriesCard, card_of, covers, series_columns, title_key};
 use crate::settings::Mode;
 
 /// *Previously* shows after this long away.
@@ -204,6 +204,8 @@ pub(super) async fn get(
         }
     }
     related.sort_by_key(|one| closeness(&one.relation));
+    let others = related.iter_mut().chain(&mut adaptations);
+    covers::dress(db, others.map(|one| &mut one.series)).await?;
 
     let first = units
         .iter()

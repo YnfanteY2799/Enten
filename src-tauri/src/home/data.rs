@@ -31,10 +31,15 @@ const PREVIEW_ITEMS: u32 = 3;
 /// What `series_item` reads, from `series s`. The title you gave it wins.
 macro_rules! card_columns {
     () => {
-        "s.id AS series_id, \
-         COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji) AS title, \
-         s.title_romaji AS romaji, s.title_native AS native, \
-         s.cover_url AS poster, s.banner_url AS banner, s.cover_color AS color"
+        concat!(
+            "s.id AS series_id, \
+             COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji) AS title, \
+             s.title_romaji AS romaji, s.title_native AS native, s.banner_url AS banner, ",
+            $crate::series::covers::cover_sql!(),
+            " AS poster, ",
+            $crate::series::covers::cover_color_sql!(),
+            " AS color"
+        )
     };
 }
 pub(super) use card_columns;
@@ -1268,14 +1273,12 @@ mod tests {
         .await
         .unwrap();
         sqlx::migrate!("./migrations").run(&mut conn).await.unwrap();
-        assert_eq!(
+        assert!(
             conn.list_applied_migrations("_sqlx_migrations")
                 .await
                 .unwrap()
-                .last()
-                .unwrap()
-                .version,
-            19
+                .iter()
+                .any(|one| one.version == 19)
         );
         drop(conn);
 

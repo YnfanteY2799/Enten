@@ -59,6 +59,17 @@ pub fn run() {
         }));
     }
 
+    // F128: the user's own covers. Only the page of this app can ask under this scheme.
+    builder = builder.register_asynchronous_uri_scheme_protocol(
+        series::covers::SCHEME,
+        |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            tauri::async_runtime::spawn(async move {
+                responder.respond(series::covers::answer(&app, request.uri().path()).await);
+            });
+        },
+    );
+
     builder
         .invoke_handler(tauri::generate_handler![
             commands::settings_get,
@@ -154,6 +165,7 @@ pub fn run() {
             commands::library_list,
             commands::library_set,
             commands::library_set_many,
+            commands::series_cover_set,
             commands::library_remove,
             commands::favorite_set,
             commands::favorites_list,

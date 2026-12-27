@@ -9,6 +9,7 @@ use sqlx::sqlite::SqliteRow;
 use crate::clock::now_ms;
 use crate::db::Db;
 use crate::error::IpcError;
+use crate::series::covers::{cover_color_sql, cover_sql};
 use crate::settings::Mode;
 
 /// AniList only says when the next episode airs. The one before it aired a week earlier.
@@ -51,7 +52,9 @@ pub struct LibraryItem {
     /// The title the user gave it, which is what `title` is then.
     pub title_user: Option<String>,
     pub title_english: Option<String>,
+    /// The user's own, else AniList's.
     pub cover: Option<String>,
+    pub anilist_cover: Option<String>,
     pub cover_color: Option<String>,
     pub banner: Option<String>,
     pub format: Option<String>,
@@ -234,10 +237,14 @@ async fn read(
     // One transaction, so that a file that lands in between is in both answers or in none.
     let mut tx = db.reader.begin().await?;
     let mode = mode.map(Mode::as_str);
-    let rows = sqlx::query(
+    let rows = sqlx::query(concat!(
         "SELECT s.id, s.anilist_id, s.mode, \
                 COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji) AS title, \
-                s.title_romaji, s.title_native, NULLIF(s.title_user, '') AS title_user, NULLIF(s.title_english, '') AS title_english, s.cover_url, s.cover_color, s.banner_url, s.format, s.season_year, s.season, s.status, \
+                s.title_romaji, s.title_native, NULLIF(s.title_user, '') AS title_user, NULLIF(s.title_english, '') AS title_english, s.cover_url AS anilist_cover, ",
+        cover_sql!(),
+        " AS cover_url, ",
+        cover_color_sql!(),
+        " AS cover_color, s.banner_url, s.format, s.season_year, s.season, s.status, \
                 s.total_units, s.total_volumes, s.next_airing_at, s.next_airing_unit, \
                 json_extract(s.metadata_json, '$.genres') AS genres, \
                 CASE s.mode WHEN 'manga' THEN COALESCE(json_extract(s.metadata_json, '$.detail.author'), json_extract(s.metadata_json, '$.facts.author')) \
@@ -251,7 +258,7 @@ async fn read(
          WHERE li.deleted_at IS NULL AND (?1 IS NULL OR s.mode = ?1) AND (?2 IS NULL OR s.id = ?2) \
            AND NOT (?3 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) \
          ORDER BY title COLLATE NOCASE, s.id",
-    )
+    )    )
     .bind(mode)
     .bind(only)
     .bind(hide18)
@@ -400,6 +407,7 @@ fn item(row: &SqliteRow, mut units: Vec<Unit>, now: i64) -> Result<LibraryItem, 
         title_user: row.try_get("title_user")?,
         title_english: row.try_get("title_english")?,
         cover: row.try_get("cover_url")?,
+        anilist_cover: row.try_get("anilist_cover")?,
         cover_color: row.try_get("cover_color")?,
         banner: row.try_get("banner_url")?,
         format: row.try_get("format")?,

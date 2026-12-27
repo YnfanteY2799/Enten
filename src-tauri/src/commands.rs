@@ -26,7 +26,7 @@ use crate::player::{self, Launched, PlayerFound, PlayerKind, Players};
 use crate::safety::{self, ReleaseHints, SafetyEvent, SafetyReport};
 use crate::saved_searches::{self, SavedSearch};
 use crate::series::people::{self, Person, PersonDetail, PersonKind, SeriesCredit};
-use crate::series::{AniSeason, GenreShelf, SeasonSeries, SeriesMatch, SeriesMatcher};
+use crate::series::{AniSeason, GenreShelf, SeasonSeries, SeriesMatch, SeriesMatcher, covers};
 use crate::settings::{
     BlocklistEntry, BlocklistSourceKind, Mode, QueueOrder, SearchMode, Settings, SettingsStore,
 };
@@ -940,22 +940,27 @@ pub async fn series_match(
     query: String,
 ) -> Result<Option<SeriesMatch>, IpcError> {
     lock.require_unlocked()?;
-    matcher
+    let mut found = matcher
         .find(&db, &engine.http().client(), mode, &query)
-        .await
+        .await?;
+    covers::dress(&db, found.iter_mut().flat_map(SeriesMatch::cards_mut)).await?;
+    Ok(found)
 }
 
 /// Search's *Wander by genre*: eight AniList genres, each with its most popular series in the mode. Sources cannot search by genre, so
 /// a tile offers series to search for.
 #[tauri::command]
 pub async fn series_by_genre(
+    db: State<'_, Db>,
     engine: State<'_, SourceEngine>,
     matcher: State<'_, SeriesMatcher>,
     lock: State<'_, LockService>,
     mode: Mode,
 ) -> Result<Vec<GenreShelf>, IpcError> {
     lock.require_unlocked()?;
-    matcher.by_genre(&engine.http().client(), mode).await
+    let mut shelves = matcher.by_genre(&engine.http().client(), mode).await?;
+    covers::dress(&db, shelves.iter_mut().flat_map(|shelf| &mut shelf.series)).await?;
+    Ok(shelves)
 }
 
 /// F28: what starts in a season, from AniList. For *Season calendar* on Home.
@@ -970,9 +975,11 @@ pub async fn series_season(
     year: i32,
 ) -> Result<Vec<SeasonSeries>, IpcError> {
     lock.require_unlocked()?;
-    matcher
+    let mut found = matcher
         .season(&db, &engine.http().client(), mode, season, year)
-        .await
+        .await?;
+    covers::dress(&db, found.iter_mut().map(|one| &mut one.series)).await?;
+    Ok(found)
 }
 
 /// F2 Pick series: these words mean this AniList entry from now on.
@@ -987,9 +994,11 @@ pub async fn series_match_pick(
     anilist_id: i64,
 ) -> Result<SeriesMatch, IpcError> {
     lock.require_unlocked()?;
-    matcher
+    let mut picked = matcher
         .pick(&db, &engine.http().client(), mode, &query, anilist_id)
-        .await
+        .await?;
+    covers::dress(&db, picked.cards_mut()).await?;
+    Ok(picked)
 }
 
 /// F2: forgets a pick, so Enten guesses again for these words.
@@ -1616,7 +1625,10 @@ pub async fn library_unsorted(
     mode: Mode,
 ) -> Result<Vec<UnsortedFile>, IpcError> {
     lock.require_unlocked()?;
-    library.unsorted(&app, &db, mode).await
+    let mut files = library.unsorted(&app, &db, mode).await?;
+    let candidates = files.iter_mut().flat_map(|one| &mut one.candidates);
+    covers::dress(&db, candidates.map(|one| &mut one.series)).await?;
+    Ok(files)
 }
 
 /// The whole library of a mode. Adult series stay out while `security.hide18` is on.
@@ -1889,6 +1901,23 @@ pub async fn library_set_many(
         remove: remove.unwrap_or(false),
     };
     library.set_many(&app, &db, series_ids, change).await
+}
+
+/// F128: the user's own cover, or AniList's again.
+#[tauri::command]
+pub async fn series_cover_set(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    series_id: i64,
+    image: Option<String>,
+    color: Option<String>,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    library
+        .set_cover(&app, &db, series_id, image.as_deref(), color)
+        .await
 }
 
 #[tauri::command]

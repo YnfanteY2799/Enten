@@ -5,6 +5,7 @@
 //! rows the user chose.
 
 pub mod anilist;
+pub mod covers;
 pub mod detail;
 mod facts;
 pub mod matching;
@@ -119,6 +120,13 @@ pub struct SeriesMatch {
     pub picked: bool,
     /// AniList's top five, best first, for Pick series. Empty when AniList could not be asked.
     pub candidates: Vec<SeriesCandidate>,
+}
+
+impl SeriesMatch {
+    pub fn cards_mut(&mut self) -> impl Iterator<Item = &mut SeriesCard> {
+        let candidates = self.candidates.iter_mut().map(|one| &mut one.series);
+        std::iter::once(&mut self.series).chain(candidates)
+    }
 }
 
 impl SeriesCard {
@@ -541,9 +549,14 @@ fn candidates(key: &str, found: &[AniMedia]) -> Vec<SeriesCandidate> {
 /// The columns `card_of` reads, of `series` as `s`.
 macro_rules! series_columns {
     () => {
-        "s.id, s.mode, s.anilist_id, s.format, s.title_user, s.title_romaji, s.title_english, s.title_native, s.status, s.season, \
-         s.season_year, s.total_units, s.total_volumes, s.cover_url, s.cover_color, s.banner_url, s.next_airing_at, s.next_airing_unit, \
-         s.metadata_json"
+        concat!(
+            "s.id, s.mode, s.anilist_id, s.format, s.title_user, s.title_romaji, s.title_english, s.title_native, s.status, s.season, \
+             s.season_year, s.total_units, s.total_volumes, s.banner_url, s.next_airing_at, s.next_airing_unit, s.metadata_json, ",
+            $crate::series::covers::cover_sql!(),
+            " AS cover_url, ",
+            $crate::series::covers::cover_color_sql!(),
+            " AS cover_color"
+        )
     };
 }
 pub(crate) use series_columns;

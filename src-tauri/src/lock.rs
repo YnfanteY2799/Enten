@@ -236,6 +236,12 @@ impl LockService {
         }
     }
 
+    /// One that is locked, or not, for the tests of what it guards.
+    #[cfg(test)]
+    pub(crate) fn held(locked: bool) -> Self {
+        Self::with(PathBuf::new(), LockFile::default(), locked, locked)
+    }
+
     pub fn require_unlocked(&self) -> Result<(), IpcError> {
         let inner = self.inner.lock().expect("lock poisoned");
         if inner.locked {

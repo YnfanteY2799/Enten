@@ -9,6 +9,7 @@ use sqlx::Row;
 use super::shelf::unit_minutes;
 use crate::db::Db;
 use crate::error::IpcError;
+use crate::series::covers::cover_sql;
 use crate::settings::Mode;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -174,12 +175,13 @@ pub(super) async fn tonight(
     hide18: bool,
 ) -> Result<Vec<TonightPick>, IpcError> {
     // Images are the pages of a chapter, one row each. A book is one file, and how many pages it has is not known.
-    let rows = sqlx::query(
+    let rows = sqlx::query(concat!(
         "WITH held AS ( \
            SELECT unit_id, MIN(id) AS file_id, MAX(unit_to) AS unit_to, COUNT(*) AS files FROM files \
            WHERE unit_id IS NOT NULL AND missing_at IS NULL AND superseded_by IS NULL GROUP BY unit_id) \
-         SELECT s.id AS series_id, COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji) AS title, \
-                s.cover_url, li.list_status, po.position, COALESCE(po.starred, 0) AS starred, \
+         SELECT s.id AS series_id, COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji) AS title, ",
+        cover_sql!(),
+        " AS cover_url, li.list_status, po.position, COALESCE(po.starred, 0) AS starred, \
                 u.id, u.kind, u.number, u.duration_s, COALESCE(p.fraction, 0.0) AS fraction, COALESCE(p.completed, 0) AS completed, \
                 p.updated_at, COALESCE(p.pages, CASE WHEN held.files > 2 THEN held.files END) AS pages, held.file_id, held.unit_to \
          FROM library_items li JOIN series s ON s.id = li.series_id JOIN units u ON u.series_id = s.id \
@@ -188,7 +190,7 @@ pub(super) async fn tonight(
            AND EXISTS (SELECT 1 FROM files f WHERE f.series_id = s.id AND f.unit_id IS NOT NULL AND f.missing_at IS NULL) \
            AND NOT (?2 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) \
          ORDER BY s.id, u.kind, u.number",
-    )
+    )    )
     .bind(mode.as_str())
     .bind(hide18)
     .fetch_all(&db.reader)
