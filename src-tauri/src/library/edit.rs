@@ -14,7 +14,7 @@ use crate::db::{Db, Priority, json_ids, path_key};
 use crate::error::IpcError;
 use crate::settings::Mode;
 
-/// What `library_set` changes. What is `None` stays as it is; `Some(None)` takes the score, the title or the date away.
+/// What `library_set` changes. What is `None` stays as it is; `Some(None)` takes the score, the title, the date or the note away.
 #[derive(Debug, Clone, Default)]
 pub struct Change {
     pub status: Option<ListStatus>,
@@ -26,12 +26,15 @@ pub struct Change {
     pub completed_at: Option<Option<i64>>,
     /// The day the user wants to be done by.
     pub finish_by: Option<Option<i64>>,
+    /// The user's private note. It never leaves this computer.
+    pub note: Option<Option<String>>,
 }
 
 /// The last moment of the year 9999. A page cannot write a later one.
 const LAST_DATE: i64 = 253_402_300_799_999;
 
 const MAX_TITLE: usize = 200;
+const MAX_NOTE: usize = 2000;
 pub(super) const MAX_TAGS: usize = 20;
 const MAX_TAG: usize = 40;
 
@@ -45,6 +48,16 @@ fn clean_title(title: &str) -> Result<String, IpcError> {
         return Err(wrong("a title has 1 to 200 characters"));
     }
     Ok(title.to_string())
+}
+
+/// The note as it is kept: its lines stay, and one of only space is none.
+fn clean_note(note: &str) -> Result<Option<String>, IpcError> {
+    let note = note.replace("\r\n", "\n");
+    let note = note.trim_end();
+    if note.chars().count() > MAX_NOTE {
+        return Err(wrong("a note has at most 2000 characters"));
+    }
+    Ok((!note.trim_start().is_empty()).then(|| note.to_string()))
 }
 
 /// The tags as they are kept: without space around them, and the same word once whatever its capitals.
@@ -86,6 +99,7 @@ pub(super) async fn set(db: &Db, series_id: i64, change: Change) -> Result<(), I
         started_at,
         completed_at,
         finish_by,
+        note,
     } = change;
     if score
         .flatten()
@@ -104,6 +118,10 @@ pub(super) async fn set(db: &Db, series_id: i64, change: Change) -> Result<(), I
     let title = title
         .map(|title| title.as_deref().map(clean_title).transpose())
         .transpose()?;
+    let note = note
+        .map(|note| note.as_deref().map(clean_note).transpose())
+        .transpose()?
+        .map(Option::flatten);
     let tags = tags
         .as_deref()
         .map(clean_tags)
@@ -158,6 +176,13 @@ pub(super) async fn set(db: &Db, series_id: i64, change: Change) -> Result<(), I
                 sqlx::query("UPDATE library_items SET tags = ?2 WHERE series_id = ?1")
                     .bind(series_id)
                     .bind(tags)
+                    .execute(&mut *conn)
+                    .await?;
+            }
+            if let Some(note) = note {
+                sqlx::query("UPDATE library_items SET note = ?2 WHERE series_id = ?1")
+                    .bind(series_id)
+                    .bind(note)
                     .execute(&mut *conn)
                     .await?;
             }
@@ -504,6 +529,45 @@ mod tests {
         assert_eq!(one(&db, 1).await.unwrap().unwrap().finish_by, Some(500));
         set(&db, 1, by(None)).await.unwrap();
         assert_eq!(one(&db, 1).await.unwrap().unwrap().finish_by, None);
+    }
+
+    #[tokio::test]
+    async fn a_note_keeps_its_lines_and_comes_back_with_the_series() {
+        let (_dir, db) = open().await;
+        let note = |text: Option<&str>| Change {
+            note: Some(text.map(str::to_string)),
+            ..Change::default()
+        };
+        let saved = async || one(&db, 1).await.unwrap().unwrap().note;
+        set(&db, 1, note(Some("stopped at\r\n\r\nthe festival arc \n")))
+            .await
+            .unwrap();
+        assert_eq!(
+            saved().await.as_deref(),
+            Some("stopped at\n\nthe festival arc")
+        );
+        set(&db, 1, status(ListStatus::Paused)).await.unwrap();
+        assert!(saved().await.is_some(), "another change leaves it");
+
+        let most = "字".repeat(MAX_NOTE);
+        set(&db, 1, note(Some(&most))).await.unwrap();
+        let error = set(&db, 1, note(Some(&format!("{most}!"))))
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "invalid_args");
+        assert_eq!(saved().await, Some(most.clone()));
+
+        db.execute(
+            Priority::User,
+            sqlx::query("UPDATE library_items SET deleted_at = 1 WHERE series_id = 1"),
+        )
+        .await
+        .unwrap();
+        set(&db, 1, Change::default()).await.unwrap();
+        assert_eq!(saved().await, Some(most), "it was only out of the library");
+
+        set(&db, 1, note(Some(" \n "))).await.unwrap();
+        assert_eq!(saved().await, None);
     }
 
     #[tokio::test]

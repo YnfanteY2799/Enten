@@ -1903,6 +1903,7 @@ pub async fn library_set(
         started_at: nullable(&request, "startedAt")?,
         completed_at: nullable(&request, "completedAt")?,
         finish_by: nullable(&request, "finishBy")?,
+        note: nullable(&request, "note")?,
     };
     library.set(&app, &db, series_id, change).await
 }
