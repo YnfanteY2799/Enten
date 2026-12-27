@@ -1,14 +1,11 @@
 import { DRAWER_KEYS, emptied, isDrawerSet, type DrawerKey, type ShelfFilter } from "../../utils/filter.ts";
 import { MOTION_EASE_OUT } from "@/components/ui/animated/shared/motion-presets.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
-import { drawerWords } from "../../utils/drawerWords.ts";
-import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { countLeft } from "../../utils/counts.ts";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { cn } from "@/utils/functions/helpers.ts";
 import { useMemo, useRef, type ReactNode } from "react";
-import { XIcon } from "@phosphor-icons/react";
+import DrawerPill from "./DrawerPill.tsx";
 import FindField from "../FindField.tsx";
+import { cn } from "@/utils/functions/helpers.ts";
 import Tray from "./Tray.tsx";
 
 import type { LibraryItem } from "@/api/Library/index.ts";
@@ -27,8 +24,8 @@ type DrawerStripProps = {
 };
 
 /**
- * The filter as the drawers of a catalogue cabinet (D-80): *find*, then one for each thing to look by. A drawer that is set says to what, in
- * ink. Esc closes the open one.
+ * The filter (D-80, D-82): *find*, then a pill for each thing to look by. One that is set says to what. A press opens its choices in a card
+ * under the pills. Esc closes it.
  *
  * @example
  * ```tsx
@@ -38,11 +35,10 @@ type DrawerStripProps = {
 export default function DrawerStrip({ mode, items, filter, onChange, open, onOpen, stuck }: DrawerStripProps): ReactNode {
 	// Refs
 	const rootRef = useRef<HTMLDivElement>(null);
-	/** The drawer that was open before, for the side the next one comes from. */
+	/** The one that was open before, for the side the next one comes from. */
 	const lastRef = useRef<DrawerKey | null>(open);
 
 	// Hooks
-	const t = useT();
 	const reduce = Boolean(useReducedMotion());
 
 	// Memoized Constants
@@ -59,7 +55,7 @@ export default function DrawerStrip({ mode, items, filter, onChange, open, onOpe
 	}
 
 	return (
-		// biome-ignore lint/a11y/noStaticElementInteractions: Esc closes the drawer from any control in it.
+		// biome-ignore lint/a11y/noStaticElementInteractions: Esc closes the choices from any control in them.
 		<div
 			ref={rootRef}
 			data-drawers
@@ -70,94 +66,38 @@ export default function DrawerStrip({ mode, items, filter, onChange, open, onOpe
 				show(null);
 			}}
 		>
-			<div className={cn("flex rounded-[6px] border border-border bg-card max-lg:flex-col", stuck ? "mt-2 h-11 max-lg:h-auto" : "mt-4 h-15.5 max-lg:h-auto")}>
-				<FindField
-					value={filter.query}
-					onChange={(query): void => onChange({ query })}
-					className="w-44 shrink-0 max-lg:h-11 max-lg:w-full max-lg:border-b max-lg:border-border"
-				/>
-				<div className={cn("grid min-w-0 flex-1 grid-cols-7", stuck ? "max-lg:h-11" : "max-lg:h-14")}>
-					{DRAWER_KEYS.map((drawer) => {
-						const words = isDrawerSet(filter, drawer) ? drawerWords(drawer, filter, mode, t) : [];
-						const name = t(`library.drawer.${drawer}`);
-						const set = words.length > 0;
-						return (
-							<div
-								key={drawer}
-								data-set={set}
-								data-open={drawer === open}
-								className="lib-cell relative min-w-0 border-l border-border hover:bg-foreground/5 data-[open=true]:bg-foreground/9 max-lg:first:border-l-0"
-							>
-								<button
-									type="button"
-									data-drawer={drawer}
-									title={words.join(", ")}
-									aria-expanded={drawer === open}
-									aria-label={set ? `${name}: ${words.join(", ")}` : name}
-									onClick={(): void => show(drawer === open ? null : drawer)}
-									className={cn(FOCUS_RING, "relative flex size-full min-w-0 flex-col justify-center pr-2.5 pb-2 pl-3.5 text-left max-lg:pr-1 max-lg:pl-2")}
-								>
-									{!(set && stuck) && (
-										<span
-											className={cn(
-												"truncate leading-tight",
-												set ? "text-[12.5px] text-muted-foreground" : "font-heading text-[16px] font-semibold",
-												stuck && "text-[15px]",
-												!set && "max-lg:text-[13.5px]",
-											)}
-										>
-											{name}
-										</span>
-									)}
-									{set && (
-										<span className={cn("truncate text-[13.5px] leading-snug font-bold text-primary", stuck && "pr-4")}>
-											{words.length > 1 ? `${words[0]} +${words.length - 1}` : words[0]}
-										</span>
-									)}
-									<span
-										aria-hidden
-										className={cn(
-											"lib-pull absolute left-1/2 -ml-3.25 w-6.5 rounded-t-[2px] rounded-b-[7px]",
-											stuck ? "bottom-0.75 h-1 max-lg:hidden" : "bottom-1.5 h-1.5",
-											set && "max-lg:hidden",
-										)}
-									/>
-								</button>
-								{set && (
-									<button
-										type="button"
-										aria-label={t("library.drawer.clear", { name })}
-										onClick={(): void => onChange(emptied(drawer))}
-										className={cn(
-											FOCUS_RING,
-											"absolute right-0.75 grid size-6.5 place-items-center rounded-[5px] text-muted-foreground hover:bg-foreground/12 hover:text-foreground",
-											stuck ? "top-1.5" : "top-0.75",
-										)}
-									>
-										<XIcon aria-hidden weight="bold" className="size-3.5" />
-									</button>
-								)}
-							</div>
-						);
-					})}
-				</div>
+			<div className={cn("flex flex-wrap items-center gap-1.5", stuck ? "mt-1.5" : "mt-4")}>
+				<FindField value={filter.query} onChange={(query): void => onChange({ query })} className="mr-1.5 w-60 max-lg:mr-0 max-lg:w-full" />
+				{DRAWER_KEYS.map((drawer) => (
+					<DrawerPill
+						key={drawer}
+						mode={mode}
+						drawer={drawer}
+						filter={filter}
+						open={drawer === open}
+						set={isDrawerSet(filter, drawer)}
+						onClear={(): void => onChange(emptied(drawer))}
+						onPress={(): void => show(drawer === open ? null : drawer)}
+					/>
+				))}
 			</div>
 			<AnimatePresence initial={false}>
 				{open && (
 					<m.div
 						key="tray"
-						animate={{ clipPath: "inset(0% 0% 0% 0%)" }}
-						initial={reduce ? false : { clipPath: "inset(0% 0% 100% 0%)" }}
-						transition={{ duration: 0.34, ease: MOTION_EASE_OUT }}
-						className="max-h-[55vh] overflow-x-hidden overflow-y-auto"
+						animate={{ opacity: 1, y: 0 }}
+						exit={{ opacity: 0, transition: { duration: 0.1 } }}
+						initial={reduce ? false : { opacity: 0, y: -8 }}
+						transition={{ duration: 0.24, ease: MOTION_EASE_OUT }}
+						className="mt-3 max-h-[55vh] overflow-x-hidden overflow-y-auto rounded-[20px] border border-border/70 bg-card"
 					>
 						<m.div
 							key={open}
 							data-tray={open}
-							animate={{ opacity: 1, x: 0, y: 0 }}
-							transition={{ duration: 0.32, ease: MOTION_EASE_OUT }}
-							initial={reduce ? false : { opacity: 0, x: side * 44, y: side === 0 ? -12 : 0 }}
-							className="grid min-h-43 grid-cols-12 content-start gap-x-10 gap-y-5 px-0.5 pt-5 pb-5.5 max-md:*:col-span-12"
+							animate={{ opacity: 1, x: 0 }}
+							initial={reduce ? false : { opacity: 0, x: side * 28 }}
+							transition={{ duration: 0.28, ease: MOTION_EASE_OUT }}
+							className="grid grid-cols-12 content-start gap-x-10 gap-y-5 p-5 max-md:*:col-span-12"
 						>
 							<Tray drawer={open} mode={mode} items={items} filter={filter} left={left} onChange={onChange} />
 						</m.div>

@@ -34,12 +34,12 @@ export default function DrawPick({ pick, choices, mode, filter, left, onChange }
 						onClick={(): void => onChange({ [pick]: pressed(filter[pick], value) })}
 						className={cn(
 							FOCUS_RING,
-							"min-w-24 flex-1 rounded-[6px] border px-2 pt-3 pb-2.75 text-center transition-[border-color,transform] duration-200 hover:-translate-y-0.75 motion-reduce:transform-none",
-							state === null ? "border-border hover:border-foreground" : "border-primary",
-							state === true && "bg-primary/14",
+							"min-w-28 flex-1 rounded-[16px] border px-3 pt-4 pb-3 text-center text-[13.5px] transition-colors",
+							state === null ? "border-border/70 hover:border-foreground/40 hover:bg-foreground/5" : "border-primary",
+							state === true && "bg-primary/12",
 						)}
 					>
-						<span aria-hidden className={cn("mb-2.25 flex h-19 items-end justify-center", state === null && count === 0 && "opacity-45")}>
+						<span aria-hidden className={cn("mb-3 flex h-12 items-end justify-center", state === null && count === 0 && "opacity-45")}>
 							{drawing}
 						</span>
 						<span className={cn("block font-semibold", state !== null && "text-primary", state === false && "line-through decoration-2")}>{name}</span>

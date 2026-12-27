@@ -13,16 +13,13 @@ export default function Chips({ pick, values, mode, filter, left, onChange }: Tr
 
 	// Constants
 	const picks = filter[pick];
-	const counts = values.map((value) => left(pick, value));
-	const most = Math.max(1, ...counts);
 
 	return (
-		<div className="flex flex-wrap gap-1.75">
-			{values.map((value, index) => (
+		<div className="flex flex-wrap gap-1.5">
+			{values.map((value) => (
 				<PickChip
 					key={value}
-					most={most}
-					count={counts[index] ?? 0}
+					count={left(pick, value)}
 					state={pickState(picks, value)}
 					name={pickName(pick, value, mode, t)}
 					onPress={(): void => onChange({ [pick]: pressed(picks, value) })}

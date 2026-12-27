@@ -2,7 +2,7 @@ import { drawnProgress } from "../../utils/shelf.ts";
 import ShelfPicture from "../ShelfPicture.tsx";
 import CountFlag from "./CountFlag.tsx";
 import FaceLabel from "./FaceLabel.tsx";
-import Plank from "./Plank.tsx";
+import Track from "./Track.tsx";
 
 import type { FaceProps } from "../ShelfFace.tsx";
 import type { CSSProperties, ReactNode } from "react";
@@ -19,7 +19,7 @@ export default function FoilFace({ item, compact, show, badge }: FaceProps): Rea
 					<CountFlag item={item} badge={badge} />
 				</span>
 			</span>
-			<Plank progress={show.includes("progress")} />
+			<Track progress={show.includes("progress")} />
 			{!compact && <FaceLabel item={item} show={show} />}
 		</>
 	);

@@ -2,7 +2,7 @@ import { LIBRARY_GROUPS, LIBRARY_SORTS } from "../../utils/choices.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
-import { LINK, NAMED, PICKED } from "./classes.ts";
+import { LINK, NAME, NAMED, PICKED } from "./classes.ts";
 import ShelfMenu from "./ShelfMenu.tsx";
 import NameForm from "./NameForm.tsx";
 import { useState, type ReactNode } from "react";
@@ -43,7 +43,7 @@ function BoxIcon(): ReactNode {
 			strokeWidth="2"
 			stroke="currentColor"
 			strokeLinecap="round"
-			className="size-4.5 transition-transform duration-300 group-hover/box:rotate-12 motion-reduce:transform-none"
+			className="size-4 transition-transform duration-300 group-hover/box:rotate-12 motion-reduce:transform-none"
 		>
 			<path d="M6 11h12l-1 10H7zM9 11 7.5 3M12 11V2M15 11l2-7" />
 		</svg>
@@ -72,9 +72,9 @@ export default function ShelfLine(props: ShelfLineProps): ReactNode {
 	const sorts: ReadonlyArray<ShelfSort> = ordering || order.sort === "mine" ? ["mine", ...LIBRARY_SORTS] : LIBRARY_SORTS;
 
 	return (
-		<div data-shelf-line className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-3.5 text-[14px]">
+		<div data-shelf-line data-filtered={filtered} className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-4 text-[13.5px]">
 			<p role="status" className="text-muted-foreground">
-				<b className="text-[16px] text-foreground tabular-nums">{intl.formatNumber(shown)}</b>{" "}
+				<b className="font-semibold text-foreground tabular-nums">{intl.formatNumber(shown)}</b>{" "}
 				{t(filtered ? "library.line.of" : "library.line.count", { count: shown, total })}
 			</p>
 			{filtered && (
@@ -108,19 +108,19 @@ export default function ShelfLine(props: ShelfLineProps): ReactNode {
 				/>
 			)}
 			{unknown > 0 && <p className="text-[13px] text-muted-foreground">{t("library.line.unknown", { count: unknown })}</p>}
-			<div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1.5">
+			<div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2">
 				{ordering && (
 					<button
 						type="button"
 						aria-pressed={ordering.on}
 						onClick={(): void => ordering.onChange(!ordering.on)}
-						className={cn(LINK, ordering.on && "border-primary text-primary")}
+						className={cn(LINK, ordering.on && "text-primary decoration-primary")}
 					>
 						{t("library.favorites.order")}
 					</button>
 				)}
 				<label className={NAMED}>
-					{t("library.sort")}
+					<span className={NAME}>{t("library.sort")}</span>
 					<select
 						name="sort"
 						value={order.sort}
@@ -135,7 +135,7 @@ export default function ShelfLine(props: ShelfLineProps): ReactNode {
 					</select>
 				</label>
 				<label className={NAMED}>
-					{t("library.group")}
+					<span className={NAME}>{t("library.group")}</span>
 					<select
 						name="group"
 						value={order.group}
@@ -158,7 +158,7 @@ export default function ShelfLine(props: ShelfLineProps): ReactNode {
 					title={onPick === null ? t("library.pick.nothing") : undefined}
 					className={cn(
 						FOCUS_RING,
-						"group/box inline-flex h-9.5 items-center gap-2 rounded-full bg-foreground px-3.75 text-[14px] font-bold text-background transition-opacity hover:opacity-88 disabled:opacity-40",
+						"group/box inline-flex h-9 items-center gap-2 rounded-full bg-foreground px-4 text-[13.5px] font-semibold text-background transition-opacity hover:opacity-88 disabled:opacity-40",
 					)}
 				>
 					<BoxIcon />

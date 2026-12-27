@@ -132,6 +132,13 @@ export function pickUp(items: ReadonlyArray<LibraryItem>): LibraryItem | undefin
 	return going.find((item) => item.lastActivityAt !== null && item.next) ?? going.find((item) => item.waiting > 0) ?? going[0] ?? recent[0];
 }
 
+/** The series you are on besides the one in the hero, the last touched first: as many as fit beside its cover. */
+export function standing(items: ReadonlyArray<LibraryItem>, shown: number): ReadonlyArray<LibraryItem> {
+	return sortShelf(items, "recent", "all")
+		.filter(({ seriesId, status, next }) => seriesId !== shown && (status === "current" || status === "repeating") && next !== null)
+		.slice(0, 3);
+}
+
 /** Where a card goes. */
 export function shelfPath(item: LibraryItem): string {
 	return seriesPath(item.seriesId);

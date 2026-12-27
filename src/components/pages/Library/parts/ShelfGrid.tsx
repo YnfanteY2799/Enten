@@ -72,7 +72,7 @@ export default function ShelfGrid({ mode, groups, by, look, layout, size, show, 
 		return (
 			<section key={key ?? "-"} aria-label={name ?? undefined}>
 				{name !== null && (
-					<h2 className="mb-5 flex items-baseline gap-3 font-heading text-[25px] leading-tight font-bold">
+					<h2 className="mb-4 flex items-baseline gap-2.5 font-heading text-[22px] leading-tight font-bold">
 						{name} <span className="font-sans text-[13px] font-medium text-muted-foreground tabular-nums">{items.length}</span>
 					</h2>
 				)}

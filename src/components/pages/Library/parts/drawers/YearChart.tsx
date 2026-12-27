@@ -83,7 +83,7 @@ export default function YearChart({ span, years, value, onChange }: YearChartPro
 				onKeyDown={(event: KeyboardEvent): void => {
 					if (event.key === "Enter") save();
 				}}
-				className={cn(FOCUS_RING, "h-8 w-17.5 rounded-[5px] border border-border bg-transparent text-center text-[13.5px] tabular-nums")}
+				className={cn(FOCUS_RING, "h-8 w-17.5 rounded-full border border-border/70 bg-transparent text-center text-[13.5px] tabular-nums")}
 			/>
 		);
 	}

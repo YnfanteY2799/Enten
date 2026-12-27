@@ -39,7 +39,7 @@ export default function MakerPicks(props: TrayProps): ReactNode {
 					onChange={(event): void => setQuery(event.target.value)}
 					className={cn(
 						FOCUS_RING,
-						"mb-3 h-9 w-full max-w-72 rounded-[5px] border border-border bg-transparent px-3 text-[14px] placeholder:text-muted-foreground",
+						"mb-3 h-9 w-full max-w-72 rounded-full border border-border/70 bg-foreground/3 px-3.5 text-[13.5px] placeholder:text-muted-foreground",
 					)}
 				/>
 			)}

@@ -5,11 +5,11 @@ import { gridClass } from "../utils/grids.ts";
 import type { LibraryCard, LibrarySize } from "@/stores/settingsStore.ts";
 import type { ReactNode } from "react";
 
-const COVER = "rounded-[3px]";
+const COVER = "rounded-[16px]";
 const SHAPE: Partial<Record<LibraryCard, string>> = {
-	spine: "aspect-auto h-58 w-12 rounded-[3px]",
-	ticket: "aspect-auto h-41 rounded-[4px]",
-	catalogue: "aspect-auto h-49 rounded-[4px]",
+	spine: "aspect-auto h-58 w-12 rounded-[4px]",
+	ticket: "aspect-auto h-41 rounded-[16px]",
+	catalogue: "aspect-auto h-49 rounded-[16px]",
 };
 
 /**

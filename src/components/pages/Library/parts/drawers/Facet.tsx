@@ -8,7 +8,7 @@ export default function Facet({ title, className, children }: { title: string; c
 
 	return (
 		<fieldset aria-labelledby={id} className={cn("m-0 min-w-0 border-0 p-0", className)}>
-			<h3 id={id} className="mb-3 text-[13.5px] font-semibold text-muted-foreground">
+			<h3 id={id} className="mb-3 text-[13px] font-medium text-muted-foreground">
 				{title}
 			</h3>
 			{children}

@@ -23,7 +23,7 @@ type CardEditorProps = {
 };
 
 const TOGGLE =
-	"inline-flex h-8.5 cursor-pointer items-center rounded-[5px] border px-3.5 text-[13px] font-medium transition-colors has-focus-visible:ring-2 has-focus-visible:ring-ring has-disabled:cursor-default has-disabled:border-dashed has-disabled:opacity-50";
+	"inline-flex h-8 cursor-pointer items-center rounded-full border px-3.5 text-[13px] font-medium transition-colors has-focus-visible:ring-2 has-focus-visible:ring-ring has-disabled:cursor-default has-disabled:border-dashed has-disabled:opacity-50";
 
 /**
  * *Edit cards* (D-79, D-80): the style, the size and what a card says, drawn with one of your own series. The shelf under it changes with each
@@ -94,7 +94,7 @@ export default function CardEditor({ mode, sample, prefs, onPrefs, onClose }: Ca
 			data-card-editor
 			aria-labelledby={`${id}-title`}
 			ref={rootRef}
-			className="relative mt-4 flex scroll-mt-36 flex-col gap-5 rounded-[6px] border border-border bg-card p-5"
+			className="relative mt-4 flex scroll-mt-36 flex-col gap-5 rounded-[20px] border border-border/70 bg-card p-5"
 		>
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-1 pr-10">
 				<h2 id={`${id}-title`} className="text-[15px] font-semibold">

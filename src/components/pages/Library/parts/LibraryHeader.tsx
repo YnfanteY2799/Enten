@@ -1,0 +1,30 @@
+import Button from "@/components/ui/animated/form/button/index.tsx";
+import { ArrowsClockwiseIcon } from "@phosphor-icons/react";
+import PageHeader from "@/components/ui/Shell/PageHeader.tsx";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { cn } from "@/utils/functions/helpers.ts";
+
+import type { Mode } from "@/types/common.ts";
+import type { ReactNode } from "react";
+
+/**
+ * Page title row: "Library 書庫" and *Scan now*.
+ *
+ * @example
+ * ```tsx
+ * <LibraryHeader mode="anime" scanning={false} onScan={scan} />
+ * ```
+ */
+export default function LibraryHeader({ mode, scanning, onScan }: { mode: Mode; scanning: boolean; onScan: () => void }): ReactNode {
+	// Hooks
+	const t = useT();
+
+	return (
+		<PageHeader title={t("nav.library")} mark="書庫" eyebrow={t("library.eyebrow", { mode })}>
+			<Button size="lg" variant="ghost" onClick={onScan} disabled={scanning} className="h-10 shrink-0 rounded-full border border-border px-4 text-[13.5px]">
+				<ArrowsClockwiseIcon weight="bold" className={cn(scanning && "motion-safe:animate-spin")} />
+				{t(scanning ? "library.scan.busy" : "library.scan.now")}
+			</Button>
+		</PageHeader>
+	);
+}

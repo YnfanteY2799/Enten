@@ -1,7 +1,7 @@
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { drawnProgress, shelfName } from "../../utils/shelf.ts";
 import { cn } from "@/utils/functions/helpers.ts";
-import Plank from "./Plank.tsx";
+import Track from "./Track.tsx";
 
 import type { FaceProps } from "../ShelfFace.tsx";
 import type { ReactNode } from "react";
@@ -38,7 +38,7 @@ export default function SpineFace({ item, compact, show, badge }: FaceProps): Re
 					count !== "" && count !== "0" && <span className="lib-foot">{count}</span>
 				)}
 			</span>
-			<Plank progress={show.includes("progress")} />
+			<Track progress={show.includes("progress")} />
 		</>
 	);
 }

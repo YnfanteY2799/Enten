@@ -1,7 +1,7 @@
 import ShelfPicture from "../ShelfPicture.tsx";
 import CountFlag from "./CountFlag.tsx";
 import FaceLabel from "./FaceLabel.tsx";
-import Plank from "./Plank.tsx";
+import Track from "./Track.tsx";
 
 import type { FaceProps } from "../ShelfFace.tsx";
 import type { ReactNode } from "react";
@@ -24,7 +24,7 @@ export default function DepthFace({ item, compact, show, badge }: FaceProps): Re
 					</span>
 				</span>
 			</span>
-			<Plank progress={show.includes("progress")} />
+			<Track progress={show.includes("progress")} />
 			{!compact && <FaceLabel bare item={item} show={show} />}
 		</>
 	);

@@ -56,7 +56,7 @@ export default function NameForm({ first, label, action, onSave, onClose }: Name
 				aria-label={label}
 				maxLength={SHELF_NAME_MAX}
 				onChange={(event): void => setName(event.target.value)}
-				className={cn(FOCUS_RING, "h-8.5 w-56 rounded-[5px] border border-border bg-transparent px-2.5 text-[14px] font-medium")}
+				className={cn(FOCUS_RING, "h-8 w-56 rounded-full border border-border/70 bg-foreground/3 px-3.5 text-[13px] font-medium")}
 			/>
 			<button type="submit" disabled={name.trim() === ""} className={LINK}>
 				{action}

@@ -26,7 +26,7 @@ export default function ShelfMenu({ name, place, count, onRename, onMove, onRemo
 		<Menu.Root modal={false}>
 			<Menu.Trigger aria-label={t("library.own.menu", { name })} className={cn(PICKED, "inline-flex items-center gap-1.5")}>
 				{t("library.own.edit")}
-				<CaretDownIcon aria-hidden weight="bold" className="size-3.5" />
+				<CaretDownIcon aria-hidden weight="bold" className="size-3" />
 			</Menu.Trigger>
 			<Menu.Portal>
 				<Menu.Positioner align="start" sideOffset={6} className="z-50 outline-none">

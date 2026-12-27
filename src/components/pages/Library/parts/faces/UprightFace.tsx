@@ -2,7 +2,7 @@ import { isLatin, lengthOf, posterName } from "../../utils/face.ts";
 import ShelfPicture from "../ShelfPicture.tsx";
 import CountFlag from "./CountFlag.tsx";
 import FaceLabel from "./FaceLabel.tsx";
-import Plank from "./Plank.tsx";
+import Track from "./Track.tsx";
 
 import type { FaceProps } from "../ShelfFace.tsx";
 import type { CSSProperties, ReactNode } from "react";
@@ -22,7 +22,7 @@ export default function UprightFace({ item, compact, show, badge }: FaceProps): 
 				</b>
 				<CountFlag item={item} badge={badge} />
 			</span>
-			<Plank progress={show.includes("progress")} />
+			<Track progress={show.includes("progress")} />
 			{!compact && <FaceLabel item={item} show={show} />}
 		</>
 	);

@@ -49,11 +49,11 @@ export default function CardSamples({ sample, look, onLook }: { sample: LibraryI
 								onClick={(): void => onLook(card)}
 								className={cn(
 									FOCUS_RING,
-									"overflow-hidden rounded-[6px] border px-1 pt-2 pb-2 text-center transition-colors",
-									card === look ? "border-primary shadow-[inset_0_0_0_1px_var(--primary)]" : "border-border hover:border-foreground",
+									"overflow-hidden rounded-[14px] border px-1 pt-2 pb-2 text-center transition-colors",
+									card === look ? "border-primary shadow-[inset_0_0_0_1px_var(--primary)]" : "border-border/70 hover:border-foreground/40",
 								)}
 							>
-								<span aria-hidden inert className="pointer-events-none relative block h-26 overflow-hidden [&_.lib-plank]:hidden">
+								<span aria-hidden inert className="pointer-events-none relative block h-26 overflow-hidden [&_.lib-track]:hidden">
 									<span className={cn("absolute left-1/2 block origin-top", SHAPE[card] ?? COVER)}>
 										<ShelfFace item={sample} look={card} layout="grid" show={SHOW} badge={false} />
 									</span>

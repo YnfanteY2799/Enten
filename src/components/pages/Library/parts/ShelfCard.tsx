@@ -211,7 +211,7 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 					onKeyDown={onKeyDown}
 					aria-keyshortcuts="E Space"
 					tabIndex={tabbable ? 0 : -1}
-					className={cn(FOCUS_RING, "block w-full min-w-0 scroll-mt-36 scroll-mb-8 rounded-[4px] text-left", row && "flex")}
+					className={cn(FOCUS_RING, "block w-full min-w-0 scroll-mt-36 scroll-mb-8 rounded-[14px] text-left", row && "flex")}
 				>
 					<ShelfFace item={item} look={look} layout={layout} show={show} badge={badge} />
 				</Link>

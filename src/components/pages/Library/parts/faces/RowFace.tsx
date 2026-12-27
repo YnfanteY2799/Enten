@@ -12,22 +12,22 @@ import type { ReactNode } from "react";
 
 /** What stands in front of the name: a small piece of the card style. */
 function RowMark({ item, look }: { item: LibraryItem; look: LibraryCard }): ReactNode {
-	if (look === "spine") return <span aria-hidden style={{ background: spineColors(item).top }} className="h-14 w-3 shrink-0 rounded-[2px]" />;
-	if (look === "ticket") return <ShelfPicture wide item={item} className="h-14 w-25 shrink-0 rounded-[2px]" />;
+	if (look === "spine") return <span aria-hidden style={{ background: spineColors(item).top }} className="h-14 w-3 shrink-0 rounded-[3px]" />;
+	if (look === "ticket") return <ShelfPicture wide item={item} className="h-14 w-25 shrink-0 rounded-[8px]" />;
 	if (look === "print")
 		return (
-			<span className="relative h-15 w-10 shrink-0 overflow-hidden rounded-[2px]">
+			<span className="relative h-15 w-10 shrink-0 overflow-hidden rounded-[8px]">
 				<InkCover item={item} />
 			</span>
 		);
 	if (look === "waterline" && drawnProgress(item) < 1)
 		return (
-			<span className="relative isolate h-15 w-10 shrink-0 overflow-hidden rounded-[2px]">
+			<span className="relative isolate h-15 w-10 shrink-0 overflow-hidden rounded-[8px]">
 				<ShelfPicture item={item} className="size-full" />
 				<Sea item={item} />
 			</span>
 		);
-	return <ShelfPicture item={item} className="h-15 w-10 shrink-0 rounded-[2px]" />;
+	return <ShelfPicture item={item} className="h-15 w-10 shrink-0 rounded-[8px]" />;
 }
 
 /** A line of the *List* layout. */
@@ -49,7 +49,7 @@ export default function RowFace({ item, look, show }: { item: LibraryItem; look:
 			</span>
 			{show.includes("progress") && (
 				<span className="w-28 shrink-0 max-md:hidden">
-					<ShelfProgress item={item} className="h-1 bg-foreground/12" />
+					<ShelfProgress item={item} className="h-1 rounded-full bg-foreground/12" />
 				</span>
 			)}
 		</span>

@@ -1,5 +1,6 @@
 import { countWords, filterShelf, SEASONS, yearsOf, type DrawerKey, type PickKey, type ShelfFilter } from "../../utils/filter.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { cn } from "@/utils/functions/helpers.ts";
 import MakerPicks from "./MakerPicks.tsx";
 import YearChart from "./YearChart.tsx";
 import DrawPick from "./DrawPick.tsx";
@@ -9,7 +10,7 @@ import Facet from "./Facet.tsx";
 
 import type { LibraryItem } from "@/api/Library/index.ts";
 import type { Mode } from "@/types/common.ts";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 
 export type TrayProps = {
 	mode: Mode;
@@ -24,43 +25,38 @@ export type TrayProps = {
 const YOURS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 const ANILIST = [50, 55, 60, 65, 70, 75, 80, 85, 90] as const;
 
-/** Thicker when longer, as on the shelf. */
+/** More books when longer. */
 const BOOKS = [
-	{ value: "short", count: 5, width: 7 },
-	{ value: "season", count: 4, width: 12 },
-	{ value: "long", count: 3, width: 20 },
-	{ value: "epic", count: 2, width: 34 },
+	{ value: "short", count: 1 },
+	{ value: "season", count: 2 },
+	{ value: "long", count: 4 },
+	{ value: "epic", count: 7 },
 ] as const;
 
-const GLASSES = [
-	{ value: "fresh", along: 0, mark: "" },
-	{ value: "going", along: 0.45, mark: "" },
-	{ value: "near", along: 0.86, mark: "" },
-	{ value: "done", along: 1, mark: "済" },
-	{ value: "cold", along: 0.45, mark: "…" },
+const COVERS = [
+	{ value: "fresh", along: 0 },
+	{ value: "going", along: 0.45 },
+	{ value: "near", along: 0.86 },
+	{ value: "done", along: 1 },
+	{ value: "cold", along: 0.45, cold: true },
 ] as const;
 
-function Books({ count, width }: { count: number; width: number }): ReactNode {
+function Books({ count }: { count: number }): ReactNode {
 	return (
-		<span className="lib-books lib-floor relative flex items-end gap-0.5 border-t-0! border-b-2 border-foreground/45 px-2 after:hidden">
+		<span className="flex items-end gap-[3px]">
 			{Array.from({ length: count }, (_, index) => (
 				// biome-ignore lint/suspicious/noArrayIndexKey: a drawing
-				<q key={index} style={{ width, height: 56 + ((index * 7) % 4) * 5 }} />
+				<span key={index} style={{ height: 32 + ((index * 5) % 4) * 4 }} className="block w-2 rounded-[2px] bg-primary" />
 			))}
 		</span>
 	);
 }
 
-function Glass({ along, mark }: { along: number; mark: string }): ReactNode {
+/** A cover, filled as far as you are. `cold`: left there. */
+function Along({ along, cold }: { along: number; cold: boolean }): ReactNode {
 	return (
-		<span className="lib-glass" style={{ "--l": `${(1 - along) * 100}%` } as CSSProperties}>
-			<span className="lib-dither absolute inset-0 -z-10" />
-			<span
-				lang="ja"
-				className="relative z-10 font-heading text-[22px] font-bold text-foreground [text-shadow:0_0_5px_var(--background),0_0_3px_var(--background)]"
-			>
-				{mark}
-			</span>
+		<span className={cn("relative block h-12 w-8 overflow-hidden rounded-[6px] border-[1.5px] border-foreground/35", cold && "border-dashed")}>
+			<span style={{ height: `${along * 100}%` }} className={cn("absolute inset-x-0 bottom-0", cold ? "bg-foreground/25" : "bg-primary")} />
 		</span>
 	);
 }
@@ -129,14 +125,18 @@ export default function Tray({ drawer, ...props }: TrayProps & { drawer: DrawerK
 					<DrawPick
 						{...props}
 						pick="len"
-						choices={BOOKS.map(({ value, count, width }) => ({ value, hint: t(`library.len.${value}.hint`), drawing: <Books count={count} width={width} /> }))}
+						choices={BOOKS.map(({ value, count }) => ({ value, hint: t(`library.len.${value}.hint`), drawing: <Books count={count} /> }))}
 					/>
 				</Facet>
 			);
 		case "stage":
 			return (
-				<Facet title={t("library.facet.stage", { mode })} className="col-span-12">
-					<DrawPick {...props} pick="far" choices={GLASSES.map(({ value, along, mark }) => ({ value, drawing: <Glass along={along} mark={mark} /> }))} />
+				<Facet title={t("library.facet.stage")} className="col-span-12">
+					<DrawPick
+						{...props}
+						pick="far"
+						choices={COVERS.map(({ value, along, ...rest }) => ({ value, drawing: <Along along={along} cold={"cold" in rest} /> }))}
+					/>
 				</Facet>
 			);
 		case "mine":

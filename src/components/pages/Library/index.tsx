@@ -16,7 +16,8 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { usePointed } from "./utils/pointed.ts";
 import { useQuery } from "@tanstack/react-query";
 
-import LibraryStage from "./parts/stage/LibraryStage.tsx";
+import LibraryHero from "./parts/hero/LibraryHero.tsx";
+import LibraryHeader from "./parts/LibraryHeader.tsx";
 import LibraryNotices from "./parts/LibraryNotices.tsx";
 import UnsortedDialog from "./parts/UnsortedDialog.tsx";
 import ShareSeries from "./parts/ShareSeries.tsx";
@@ -29,7 +30,7 @@ import Shelf from "./parts/Shelf.tsx";
 import type { LibraryItem } from "@/api/Library/index.ts";
 
 /**
- * Library: every series of one mode (D-79, D-80).
+ * Library: every series of one mode (D-79, D-80, D-82).
  *
  * Trap: what is on the shelf lives in the address, so Back undoes it and other screens can link to it: the tab (`?tab=`, or `own-<id>` for a
  * shelf of the user's own), the filter (see `readFilter`), the order (`?sort= &group=`), *Edit cards* (`?cards=1`), the series that is edited
@@ -63,13 +64,18 @@ export default function LibraryPage(): ReactNode {
 	const closeShare = useCallback((): void => patchParams({ share: null }), [patchParams]);
 
 	// Constants
+	const hasHero = items.length > 0;
 	const named = (key: string): LibraryItem | null => items.find((item) => String(item.seriesId) === params.get(key)) ?? null;
 
 	// Effects
-	// The stage must not open on a series of the other mode, or on what was pointed at an hour ago.
+	// The hero must not open on a series of the other mode, or on what was pointed at an hour ago.
 	useEffect(() => (): void => point(null), [point]);
 
 	// Functions
+	function openUnsorted(): void {
+		patchParams({ unsorted: "1" });
+	}
+
 	function renderShelf(): ReactNode {
 		if (error && !data)
 			return (
@@ -86,12 +92,13 @@ export default function LibraryPage(): ReactNode {
 	}
 
 	return (
-		<PageShell className="pt-0 max-md:pt-0">
+		<PageShell>
 			<PageShell.Item>
-				<LibraryStage mode={mode} edits={edits} onScan={scan} scanning={scanning} follows={prefs.hoverCard} items={data ? items : null} />
+				<LibraryHeader mode={mode} onScan={scan} scanning={scanning} />
 			</PageShell.Item>
-			<PageShell.Item key={mode} className="relative -mt-8.5">
-				<LibraryNotices mode={mode} offline={offline} onSort={(): void => patchParams({ unsorted: "1" })} />
+			<PageShell.Item key={mode}>
+				<LibraryNotices mode={mode} offline={offline} onSort={hasHero ? null : openUnsorted} />
+				{hasHero && <LibraryHero mode={mode} items={items} edits={edits} onSort={openUnsorted} follows={prefs.hoverCard} />}
 				{renderShelf()}
 			</PageShell.Item>
 			<UnsortedDialog mode={mode} open={params.get("unsorted") === "1"} onOpenChange={(open): void => patchParams({ unsorted: open ? "1" : null })} />

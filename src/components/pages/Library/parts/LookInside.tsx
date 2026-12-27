@@ -52,7 +52,7 @@ function LookBody({ item }: { item: LibraryItem }): ReactNode {
 	if (isPending || (data && !data.synopsis && data.anilist === "asking"))
 		return (
 			<div role="status" aria-label={t("series.asking")} className="mt-5">
-				<DitherCard className="aspect-auto h-36 rounded-[6px]" />
+				<DitherCard className="aspect-auto h-36 rounded-[24px]" />
 			</div>
 		);
 	return (
@@ -146,10 +146,10 @@ export default function LookInside({ item, shelf, edits, onLook }: LookInsidePro
 							event.preventDefault();
 							step(event.key === "ArrowRight" ? 1 : -1);
 						}}
-						className="grid grid-cols-[11rem_minmax(0,1fr)] gap-7 max-sm:grid-cols-1"
+						className="grid grid-cols-[11rem_minmax(0,1fr)] gap-6 max-sm:grid-cols-1"
 					>
 						<div className="flex flex-col gap-3 max-sm:order-last">
-							<ShelfPicture item={shown} className="aspect-2/3 w-full rounded-[4px] max-sm:hidden" />
+							<ShelfPicture item={shown} className="aspect-2/3 w-full rounded-[10px] max-sm:hidden" />
 							{shelf.length > 1 && place >= 0 && (
 								<div className="flex items-center justify-between text-[13px] text-muted-foreground tabular-nums">
 									{renderStep(-1)}
@@ -165,19 +165,16 @@ export default function LookInside({ item, shelf, edits, onLook }: LookInsidePro
 							</Description>
 							<p className="mt-0.5 text-[13.5px] font-medium tabular-nums">{standText(shown, words)}</p>
 							<LookBody key={shown.seriesId} item={shown} />
-							<div className="mt-6 flex flex-wrap items-center gap-2">
+							<div className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-2">
 								<GoOnButton item={shown} onGo={(): void => onLook(null)} />
 								<Link to={shelfPath(shown)} className={cn(LINK, "inline-flex items-center")}>
 									{t("library.look.open")}
 								</Link>
-								<HeartButton
-									title={shown.title}
-									on={shown.favorite !== null}
-									onChange={(on): void => edits.setFavorite(shown, on)}
-									className="ml-auto size-9"
-								/>
-								<EditButton title={shown.title} onClick={(): void => edits.open(shown.seriesId)} className="size-9" />
-								<ShareButton item={shown} onClick={(): void => edits.share(shown.seriesId)} className="size-9" />
+								<span className="ml-auto flex">
+									<HeartButton title={shown.title} on={shown.favorite !== null} onChange={(on): void => edits.setFavorite(shown, on)} className="size-8" />
+									<EditButton title={shown.title} onClick={(): void => edits.open(shown.seriesId)} className="size-8" />
+									<ShareButton item={shown} onClick={(): void => edits.share(shown.seriesId)} className="size-8" />
+								</span>
 							</div>
 						</div>
 					</div>
