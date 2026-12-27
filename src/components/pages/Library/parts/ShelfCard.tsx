@@ -112,7 +112,6 @@ function spotFor(card: HTMLElement, width: number, height: number): Spot {
  * While *Select* is on (F71), a press picks it and quick edit stays away. Ctrl and a press turns it on.
  *
  * Trap: the scroll margin keeps the card with the focus from under the bar.
- *
  * Trap: `memo`. The shelf can hold hundreds, so everything it is given has to stay the same object while nothing changes.
  *
  * @example
@@ -148,6 +147,7 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 	const spoken = [
 		title,
 		item.favorite !== null && words.t("library.favorite.is"),
+		item.note !== null && words.t("library.note.is"),
 		nextText(item, words),
 		item.waiting > 0 && waitingText(item.waiting, item.mode, words.t),
 	]

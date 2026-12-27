@@ -1,3 +1,4 @@
+import { NoteIcon } from "@phosphor-icons/react";
 import { drawnProgress, spineColors } from "../../utils/shelf.ts";
 import ShelfProgress from "../ShelfProgress.tsx";
 import ShelfPicture from "../ShelfPicture.tsx";
@@ -34,7 +35,7 @@ function RowMark({ item, look }: { item: LibraryItem; look: LibraryCard }): Reac
 /** A line of the *List* layout. */
 export default function RowFace({ item, look, show }: { item: LibraryItem; look: LibraryCard; show: ReadonlyArray<LibraryShow> }): ReactNode {
 	// Constants
-	const { title } = item;
+	const { title, note } = item;
 
 	return (
 		<span className="flex min-w-0 flex-1 items-center gap-4">
@@ -44,6 +45,11 @@ export default function RowFace({ item, look, show }: { item: LibraryItem; look:
 					<span title={title} className="truncate text-[14.5px] font-semibold text-foreground">
 						{title}
 					</span>
+					{note !== null && (
+						<span title={note} className="shrink-0 self-center text-primary">
+							<NoteIcon aria-hidden weight="fill" className="size-4" />
+						</span>
+					)}
 					{show.includes("native") && <NativeTitle item={item} className="min-w-0 shrink-[3]" />}
 				</span>
 				<CardFacts line item={item} show={show} />

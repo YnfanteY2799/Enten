@@ -20,6 +20,7 @@ import TagField from "./editor/TagField.tsx";
 import ShelfPicture from "./ShelfPicture.tsx";
 import HeartButton from "./HeartButton.tsx";
 import StarScore from "./StarScore.tsx";
+import NoteField from "./NoteField.tsx";
 
 import type { LibraryEdits } from "../utils/useLibraryEdits.ts";
 
@@ -96,6 +97,7 @@ function EditorBody({ item, edits }: { item: LibraryItem; edits: LibraryEdits })
 				<CategoryPicks mode={mode} items={[item]} edits={edits} />
 			</div>
 			<TagField tags={item.tags} known={known} onSave={(tags): void => edits.change(item, { tags })} />
+			<NoteField titled hint note={item.note} onSave={(note): void => edits.change(item, { note })} />
 			<DateFields item={item} onSave={(change): void => edits.change(item, change)} />
 		</div>
 	);

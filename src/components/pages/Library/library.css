@@ -82,6 +82,53 @@
 	text-align: center;
 	box-shadow: 0 2px 8px #0006;
 }
+/* A slip of ruled paper, tucked in at the top. Beside the count when there is one. */
+.lib-note {
+	position: absolute;
+	right: 12px;
+	top: -6px;
+	z-index: 3;
+	width: 17px;
+	height: 29px;
+	border-radius: 0 0 2px 2px;
+	background:
+		repeating-linear-gradient(#0000 0 3px, #9a3b2455 3px 4px) center 10px / 9px 12px no-repeat,
+		linear-gradient(#fdf1cf, #f1dda6);
+	clip-path: polygon(0 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%);
+	filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.45));
+	rotate: 3deg;
+	transition: translate 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+.lib-count ~ .lib-note {
+	right: 52px;
+}
+/* A ribbon that stands out of the book, clear of the title. */
+.lib-spine > .lib-note {
+	right: 6px;
+	top: -13px;
+	width: 13px;
+	height: 14px;
+	border-radius: 2px 2px 0 0;
+	background: linear-gradient(#fdf1cf, #f1dda6);
+	clip-path: none;
+	rotate: none;
+}
+/* On the picture, clear of the lettering. */
+.lib-upright .lib-note {
+	right: 60%;
+}
+a:hover > .lib-card .lib-note,
+a:focus-visible > .lib-card .lib-note {
+	translate: 0 5px;
+}
+a:is(:hover, :focus-visible) > .lib-card .lib-spine > .lib-note {
+	translate: none;
+}
+@media (prefers-reduced-motion: reduce) {
+	.lib-note {
+		transition: none;
+	}
+}
 
 /* Kintsugi: the gold seam of a favorite. */
 .lib-gold {

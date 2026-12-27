@@ -2,6 +2,7 @@ import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { drawnProgress, shelfName } from "../../utils/shelf.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import GoldSeam from "./GoldSeam.tsx";
+import NoteSlip from "./NoteSlip.tsx";
 import Track from "./Track.tsx";
 
 import type { FaceProps } from "../ShelfFace.tsx";
@@ -21,6 +22,7 @@ export default function SpineFace({ item, compact, show, badge }: FaceProps): Re
 		<>
 			<span className="lib-spine">
 				<GoldSeam on={item.favorite !== null} />
+				<NoteSlip note={item.note} />
 				<b lang="ja" className={cn(compact && "text-[11.5px]!")}>
 					{shelfName(item)}
 				</b>

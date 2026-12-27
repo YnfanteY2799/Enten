@@ -11,7 +11,7 @@ export const PICK_KEYS = ["genre", "tag", "cat", "season", "len", "far", "mine",
 export type PickKey = (typeof PICK_KEYS)[number];
 
 export type ShelfFilter = Readonly<Record<PickKey, Picks>> & {
-	/** What is typed in *Title or tag*. */
+	/** What is typed in *Find*: a title, a tag or something in a note. */
 	query: string;
 	/** From and to, both in. */
 	years: readonly [from: number, to: number] | null;
@@ -151,11 +151,11 @@ function fitsPicks(item: LibraryItem, key: PickKey, picks: Picks): boolean {
 	return wanted.length === 0 || (EVERY.has(key) ? wanted.every(has) : wanted.some(has));
 }
 
-/** Every word has to be somewhere in its titles or in the user's tags. */
+/** Every word has to be somewhere in its titles, or in the user's tags or note. */
 function names(item: LibraryItem, query: string): boolean {
 	if (query.trim() === "") return true;
-	const { title, titleUser, titleEnglish, titleRomaji, titleNative, tags } = item;
-	const all = plain([title, titleUser, titleEnglish, titleRomaji, titleNative, ...tags].filter(Boolean).join("\n"));
+	const { title, titleUser, titleEnglish, titleRomaji, titleNative, tags, note } = item;
+	const all = plain([title, titleUser, titleEnglish, titleRomaji, titleNative, note, ...tags].filter(Boolean).join("\n"));
 	return plain(query)
 		.split(/\s+/)
 		.every((word) => all.includes(word));

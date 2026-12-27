@@ -40,6 +40,7 @@ import MangaHero from "./parts/MangaHero.tsx";
 import Countdown from "./parts/Countdown.tsx";
 import StickyBar from "./parts/StickyBar.tsx";
 import DiskCard from "./parts/DiskCard.tsx";
+import NoteCard from "./parts/NoteCard.tsx";
 import HeroMenu from "./parts/HeroMenu.tsx";
 import InfoList from "./parts/InfoList.tsx";
 import MarkUpto from "./parts/MarkUpto.tsx";
@@ -136,6 +137,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 					{mode === "manga" && nextAiring && <Countdown mode={mode} at={nextAiring.at} unit={nextAiring.unit} />}
 					<ReleaseOptions page={page} comparison={comparison} onShare={onShare} />
 					<DiskCard page={page} onGetMissing={(): void => setGetting(true)} />
+					<NoteCard page={page} />
 					<InfoList page={page} />
 				</PageShell.Item>
 			</div>

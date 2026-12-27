@@ -78,6 +78,8 @@ export type LibraryItem = {
 	completedAt: number | null;
 	/** The day the user wants to be done by. */
 	finishBy: number | null;
+	/** The user's private note. */
+	note: string | null;
 	/** What is shared of it, the last one started first. */
 	shares: Array<LibraryShare>;
 };
@@ -323,7 +325,7 @@ export function libraryMatch(mode: Mode, fileIds: ReadonlyArray<number>, anilist
 	return invoke("library_match", { mode, fileIds, anilistId });
 }
 
-/** What is left out stays as it is. `null` takes the score, the user's own title or the date away. */
+/** What is left out stays as it is. `null` takes the score, the user's own title, the date or the note away. */
 export type LibraryChange = {
 	status?: ListStatus;
 	score?: number | null;
@@ -334,6 +336,8 @@ export type LibraryChange = {
 	startedAt?: number | null;
 	completedAt?: number | null;
 	finishBy?: number | null;
+	/** Up to 2000 characters. */
+	note?: string | null;
 };
 
 export function librarySet(seriesId: number, change: LibraryChange): Promise<LibraryItem> {
