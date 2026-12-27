@@ -12,7 +12,7 @@ These files are normative for a coding agent. The friendly docs in `docs/human/`
 | [watch-party.md](watch-party.md) | Watch Party protocol, settings, IPC (F151, D-68) |
 | [people.md](people.md) | People pages, follows, new-work alerts (F149, D-66) |
 | [favorites.md](favorites.md) | Favorites, Music tab, sync (F157 / F158, D-67) |
-| [schema-v10-rc19-draft.sql](schema-v10-rc19-draft.sql) | Proposed tables, for migration 0018 or later: people, people_credits, people_follows, favorites, inbox columns |
+| [schema-v10-rc19-draft.sql](schema-v10-rc19-draft.sql) | Proposed tables, for migration 0022 or later: people, people_credits, people_follows, favorites, inbox columns |
 | [polished-features.md](polished-features.md) | Contracts for F35–F89 and the extensions to F3–F29: value, acceptance, data, external APIs, privacy, network ledger (§3) |
 | [design-system.md](design-system.md) | Screens, LISS component map, motion, PNG index (the PNGs and HTML are in the docs zip, not the repo) |
 | [globals.css](globals.css) | The theme tokens the app started from; the live ones are in `src/css/app.css` |

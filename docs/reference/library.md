@@ -398,7 +398,7 @@ No setting, command or address changes.
 
 No setting or command changes.
 
-**Checked 27 Dec 2026** in the mocked preview: the panel in *Poster*, *Waterline*, *Spine*, *Ticket* and *Foil* in Compact, with four and five shelves, on a finished series, in both themes and in black, both modes, English and Spanish, at 900 px; from the keyboard; the sheet opened, used, undone with Ctrl+Z and closed; text contrast. **Known:** in a narrow window the sheet covers part of the undo toast, as the sheet of Downloads does; Ctrl+Z works. Not looked at: the built app.
+**Checked 27 Dec 2026** in the mocked preview: the panel in *Poster*, *Waterline*, *Spine*, *Ticket* and *Foil* in Compact, with four and five shelves, on a finished series, in both themes and in black, both modes, English and Spanish, at 900 px; from the keyboard; the sheet opened, used, undone with Ctrl+Z and closed; text contrast. In a narrow window the sheet covered part of the undo toast; since 27 Dec 2026 undo toasts stand over sheets. Not looked at: the built app.
 
 ### 6.9 A hero about the library, the years and more dither (D-84)
 

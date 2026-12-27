@@ -19,6 +19,8 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 - *Duplicates* (F40) are built. Rules for favorites, files from qBittorrent, names without a resolution and subtitles are in `library.md` §6.12-5.
 - `library.md` §6.12-2: a volume counts as an hour, and a row of episodes ends where a number is left out.
 - Undo messages stand over sheets and dialogs. The lock screen and the privacy curtain stand over everything again, as `security-lock.md` §1 says: an open sheet covered them.
+- While Enten is locked, the keyboard stays on the lock screen: before, Tab and shortcuts such as Ctrl+K reached the page behind (`security-lock.md` §1.3).
+- `STATUS.md` no longer lists finished parts of M08 as not built.
 
 ---
 

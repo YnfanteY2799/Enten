@@ -30,7 +30,7 @@ Finished, safe downloads are filed into the library, show up in Library and Seri
 7. **People.** Credits, index and profile. *(Built 26 Dec 2026: `library.md` §6.3.)*
 8. **What was waiting.** Home, Search, Plan, sidebar, qBittorrent matching, Tonight, then Continue frames. *(Built 26 Dec 2026: `library.md` §6.4.)*
 
-9. **Seven more things** (D-87, `library.md` §6.12): select several, *How long do you have?*, own covers, finish by a date, duplicates, lost files, sharing a whole series.
+9. **Seven more things** (D-87, `library.md` §6.12): select several, *How long do you have?*, own covers, finish by a date, duplicates, lost files, sharing a whole series. *(Built 27 Dec 2026.)*
 
 ## Acceptance criteria
 
