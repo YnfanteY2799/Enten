@@ -414,6 +414,15 @@ impl SeriesMatcher {
         Ok(id)
     }
 
+    /// The series the user picked for this title, when they did. Without a season: manga has none.
+    pub async fn picked(&self, db: &Db, mode: Mode, title: &str) -> Result<Option<i64>, IpcError> {
+        if mode != Mode::Manga {
+            return Ok(None);
+        }
+        let card = picked_series(db, mode, &normalize_title(title)).await?;
+        Ok(card.and_then(|card| card.series_id))
+    }
+
     /// AniList answered today about this title, whatever it said.
     pub fn was_asked(&self, mode: Mode, title: &str, season: Option<u32>) -> bool {
         let key = season_key(&normalize_title(title), season.unwrap_or(1));

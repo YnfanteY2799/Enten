@@ -11,7 +11,8 @@ use std::time::UNIX_EPOCH;
 use sha2::{Digest, Sha256};
 use sqlx::SqliteConnection;
 
-use super::layout::{Place, SeriesName, UnitRef, layout};
+use super::inside::{self, Inside};
+use super::layout::{Place, SeriesName, UnitRef, layout_told};
 use crate::clock::now_ms;
 use crate::db::{Db, Priority};
 use crate::engine::disk;
@@ -52,17 +53,18 @@ pub struct Filed {
 }
 
 /// Files a whole release under `root`, the mode's folder. Files that are in the library already are left alone,
-/// so calling it again finishes what an earlier call started.
+/// so calling it again finishes what an earlier call started. `told` is what each file says about itself.
 pub(super) async fn file(
     db: &Db,
     root: &Path,
     storage: &Storage,
     series: Option<&SeriesName>,
     release: Release<'_>,
+    told: &[Option<Inside>],
 ) -> Result<Filed, IpcError> {
     let names: Vec<String> = release.files.iter().map(|file| file.path.clone()).collect();
     let root_len = root.as_os_str().len();
-    let places = layout(release.mode, series, release.name, &names, root_len);
+    let places = layout_told(release.mode, series, release.name, &names, told, root_len);
     let mut unit_ids = Vec::new();
     for (incoming, place) in release.files.iter().zip(places) {
         let source = crate::safety::contained_path(release.folder, &incoming.path)
@@ -102,9 +104,10 @@ pub(super) async fn link(
     db: &Db,
     series: &SeriesName,
     release: Release<'_>,
+    told: &[Option<Inside>],
 ) -> Result<Filed, IpcError> {
     let names: Vec<String> = release.files.iter().map(|file| file.path.clone()).collect();
-    let places = layout(release.mode, Some(series), release.name, &names, 0);
+    let places = layout_told(release.mode, Some(series), release.name, &names, told, 0);
     let mut paths = Vec::with_capacity(names.len());
     for name in &names {
         let path = crate::safety::contained_path(release.folder, name)
@@ -130,16 +133,17 @@ pub(super) async fn link(
         .map(|((file, place), (seen, path))| (file.torrent_file_id, place, seen, path))
         .collect();
     let series_id = series.id;
-    let unit_ids = db
+    let (ids, unit_ids) = db
         .write(Priority::User, move |conn| {
             Box::pin(async move {
                 let mut all = Vec::new();
+                let mut ids: Vec<i64> = Vec::new();
                 for (torrent_file_id, place, seen, path) in rows {
                     let units = match &place.unit {
                         Some(unit) => ensure_units(conn, series_id, unit).await?,
                         None => Vec::new(),
                     };
-                    sqlx::query(
+                    let id = sqlx::query_scalar(
                         "INSERT INTO files (path, size_bytes, mtime, hash, series_id, unit_id, unit_to, torrent_id, torrent_file_id, \
                                             quality, origin, seen_at) \
                          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, (SELECT id FROM torrents WHERE id = ?8), \
@@ -148,7 +152,8 @@ pub(super) async fn link(
                            unit_id = CASE WHEN series_id IS NULL THEN excluded.unit_id ELSE unit_id END, \
                            unit_to = CASE WHEN series_id IS NULL THEN excluded.unit_to ELSE unit_to END, \
                            series_id = COALESCE(series_id, excluded.series_id), quality = COALESCE(quality, excluded.quality), \
-                           torrent_id = excluded.torrent_id, torrent_file_id = excluded.torrent_file_id, missing_at = NULL",
+                           torrent_id = excluded.torrent_id, torrent_file_id = excluded.torrent_file_id, missing_at = NULL \
+                         RETURNING id",
                     )
                     .bind(path.to_string_lossy().into_owned())
                     .bind(seen.size)
@@ -161,15 +166,17 @@ pub(super) async fn link(
                     .bind(torrent_file_id)
                     .bind(place.quality)
                     .bind(now_ms())
-                    .execute(&mut *conn)
+                    .fetch_one(&mut *conn)
                     .await?;
+                    ids.push(id);
                     all.extend(units);
                 }
                 join_library(conn, series_id).await?;
-                Ok(all)
+                Ok((ids, all))
             })
         })
         .await?;
+    inside::read(db, Some(&ids)).await?;
     Ok(Filed {
         series_id: Some(series_id),
         unit_ids,
@@ -313,7 +320,7 @@ async fn reserve(
                             origin, seen_at, missing_at) \
          VALUES (?1, 0, 0, ?2, ?3, ?4, (SELECT id FROM torrents WHERE id = ?5), \
                  (SELECT id FROM torrent_files WHERE id = ?6), ?7, 'download', ?8, ?8) \
-         ON CONFLICT (path) DO UPDATE SET hash = NULL, series_id = excluded.series_id, unit_id = excluded.unit_id, \
+         ON CONFLICT (path) DO UPDATE SET hash = NULL, inside = NULL, series_id = excluded.series_id, unit_id = excluded.unit_id, \
            unit_to = excluded.unit_to, torrent_id = excluded.torrent_id, torrent_file_id = excluded.torrent_file_id, \
            quality = excluded.quality, superseded_by = NULL, origin = 'download', missing_at = excluded.missing_at \
          RETURNING id",
@@ -384,7 +391,11 @@ async fn arrived(db: &Db, file_id: i64, target: &Path) -> Result<bool, IpcError>
     .bind(seen.mtime)
     .bind(seen.hash)
     .bind(now_ms());
-    Ok(db.execute(Priority::User, query).await?.rows_affected() > 0)
+    let there = db.execute(Priority::User, query).await?.rows_affected() > 0;
+    if there {
+        inside::read(db, Some(&[file_id])).await?;
+    }
+    Ok(there)
 }
 
 /// Puts a series on the shelf as *Watching* / *Reading* unless it has a place already, and counts its files again.
@@ -626,6 +637,7 @@ pub(super) fn reason(e: std::io::Error) -> IpcError {
 
 #[cfg(test)]
 mod tests {
+    use super::super::inside::tests::cbz;
     use super::*;
     use crate::db;
 
@@ -720,7 +732,9 @@ mod tests {
                     torrent_file_id: None,
                 }],
             };
-            file(&db, &root, &storage, None, release).await.unwrap();
+            file(&db, &root, &storage, None, release, &[])
+                .await
+                .unwrap();
         };
         let unsorted = root.join("Unsorted/a");
         std::fs::create_dir_all(&unsorted).unwrap();
@@ -742,5 +756,60 @@ mod tests {
             .await
             .unwrap();
         assert!(!cfg!(windows) || !path.contains('/'), "{path}");
+    }
+
+    #[tokio::test]
+    async fn a_comic_is_filed_by_the_chapter_it_says() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = db::open(&dir.path().join("enten.db")).await.unwrap();
+        db.write(Priority::User, |conn| {
+            Box::pin(async move {
+                sqlx::raw_sql(
+                    "INSERT INTO series (id, mode, title_romaji, created_at, updated_at) VALUES (1, 'manga', 'Berserk', 1, 1)",
+                )
+                .execute(&mut *conn)
+                .await?;
+                Ok(())
+            })
+        })
+        .await
+        .unwrap();
+        let folder = dir.path().join("in");
+        cbz(
+            &folder.join("x9.cbz"),
+            "<Number>21</Number><Volume>3</Volume><Title>Ch. 21: The Brand</Title>",
+        );
+        let told = inside::of_release(Mode::Manga, &folder, ["x9.cbz"].into_iter()).await;
+        let series = SeriesName {
+            id: 1,
+            title: "Berserk".into(),
+            single: false,
+        };
+        let release = Release {
+            mode: Mode::Manga,
+            name: "x9",
+            from: From::Nowhere,
+            folder: &folder,
+            files: vec![Incoming {
+                path: "x9.cbz".into(),
+                torrent_file_id: None,
+            }],
+        };
+        let storage = Storage {
+            reserve_gb: 5,
+            ..Storage::default()
+        };
+        let root = dir.path().join("Manga");
+        file(&db, &root, &storage, Some(&series), release, &told)
+            .await
+            .unwrap();
+        let (path, number, title): (String, f64, String) = sqlx::query_as(
+            "SELECT f.path, u.number, u.title FROM files f JOIN units u ON u.id = f.unit_id",
+        )
+        .fetch_one(&db.reader)
+        .await
+        .unwrap();
+        assert!(path.ends_with("Berserk c021.cbz"), "{path}");
+        assert_eq!((number, title.as_str()), (21.0, "The Brand"));
     }
 }

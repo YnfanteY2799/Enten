@@ -468,7 +468,7 @@ fn seen_file(path: String, meta: &Metadata, wanted: bool, page: bool) -> Found {
 }
 
 #[cfg(windows)]
-fn is_away(meta: &Metadata) -> bool {
+pub(super) fn is_away(meta: &Metadata) -> bool {
     use std::os::windows::fs::MetadataExt;
     const OFFLINE: u32 = 0x1000;
     const RECALL_ON_OPEN: u32 = 0x4_0000;
@@ -477,7 +477,7 @@ fn is_away(meta: &Metadata) -> bool {
 }
 
 #[cfg(not(windows))]
-fn is_away(_: &Metadata) -> bool {
+pub(super) fn is_away(_: &Metadata) -> bool {
     false
 }
 
@@ -597,7 +597,7 @@ async fn add(conn: &mut SqliteConnection, seen: Seen) -> Result<Option<i64>, sql
 async fn place(conn: &mut SqliteConnection, id: i64, seen: Seen) -> Result<bool, sqlx::Error> {
     let done = sqlx::query(
         "UPDATE OR IGNORE files SET path = ?2, size_bytes = ?3, mtime = ?4, hash = COALESCE(?5, hash), seen_at = ?6, \
-                missing_at = NULL WHERE id = ?1",
+                inside = CASE WHEN size_bytes = ?3 AND (?5 IS NULL OR hash IS ?5) THEN inside END, missing_at = NULL WHERE id = ?1",
     )
     .bind(id)
     .bind(seen.path)

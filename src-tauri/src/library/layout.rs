@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use serde_json::json;
 
+use super::inside::Inside;
 use crate::parse::{NumRange, ParsedRelease, parse};
 use crate::settings::Mode;
 
@@ -76,6 +77,18 @@ pub fn layout(
     files: &[String],
     root_len: usize,
 ) -> Vec<Place> {
+    layout_told(mode, series, release, files, &[], root_len)
+}
+
+/// [`layout`], with what the files say about themselves, in the same order. It may be shorter.
+pub fn layout_told(
+    mode: Mode,
+    series: Option<&SeriesName>,
+    release: &str,
+    files: &[String],
+    told: &[Option<Inside>],
+    root_len: usize,
+) -> Vec<Place> {
     let Some(series) = series else {
         let folder = format!("Unsorted/{}", cut(&clean(strip_ext(release)), MAX_FOLDER));
         return files
@@ -100,10 +113,11 @@ pub fn layout(
     };
     let mut places: Vec<Option<Place>> = files
         .iter()
-        .map(|file| {
+        .enumerate()
+        .map(|(n, file)| {
             let ext = ext_of(file);
             if main(&ext) {
-                ctx.main_file(file, &ext)
+                ctx.main_file(file, &ext, told.get(n).and_then(Option::as_ref))
             } else if mode == Mode::Manga && IMAGE.contains(&ext.as_str()) {
                 ctx.page(file, release, alone)
             } else {
@@ -166,10 +180,10 @@ struct Ctx<'a> {
 
 impl Ctx<'_> {
     /// An episode, a volume or a chapter in one file.
-    fn main_file(&self, file: &str, ext: &str) -> Option<Place> {
+    fn main_file(&self, file: &str, ext: &str, told: Option<&Inside>) -> Option<Place> {
         let name = base_of(file);
         let parsed = parse(name, self.mode);
-        let unit = self.unit(strip_ext(name), &parsed)?;
+        let unit = self.unit(strip_ext(name), &parsed, told)?;
         let group = parsed.group.as_ref().or(self.whole.group.as_ref());
         let res = parsed
             .resolution
@@ -219,7 +233,7 @@ impl Ctx<'_> {
             None if beside_a_book => return None,
             None => release,
         };
-        let unit = self.unit(named, &parse(named, self.mode))?;
+        let unit = self.unit(named, &parse(named, self.mode), None)?;
         let folder = match unit.kind {
             UnitKind::Volume => format!("{} {}", self.title, span("v", &unit, 2)),
             _ => format!("Chapters/{}", span("c", &unit, 3)),
@@ -233,8 +247,9 @@ impl Ctx<'_> {
         })
     }
 
-    fn unit(&self, name: &str, parsed: &ParsedRelease) -> Option<UnitRef> {
-        unit_of(self.mode, name, parsed)
+    fn unit(&self, name: &str, parsed: &ParsedRelease, told: Option<&Inside>) -> Option<UnitRef> {
+        let named = unit_of(self.mode, name, parsed);
+        told.map_or(named, |inside| inside.complete(named))
             .or_else(|| (self.single && !is_bonus(name)).then(|| only_unit(self.mode)))
     }
 }

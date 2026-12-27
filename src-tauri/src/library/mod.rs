@@ -7,6 +7,7 @@ mod duplicates;
 mod edit;
 mod filing;
 mod folders;
+mod inside;
 mod items;
 mod job;
 mod layout;
@@ -32,6 +33,7 @@ pub use self::duplicates::{Cleaned, Duplicate};
 pub use self::edit::Change;
 pub use self::filing::{Filed, From, Incoming, Release};
 pub use self::folders::LibraryFolder;
+use self::inside::Inside;
 pub use self::items::{LibraryItem, ListStatus};
 pub use self::job::LibraryJob;
 use self::layout::SeriesName;
@@ -47,7 +49,7 @@ use crate::db::{Db, Priority, json_ids, path_key};
 use crate::engine::TorrentEngine;
 use crate::error::IpcError;
 use crate::lock::library_events_allowed;
-use crate::series::SeriesMatcher;
+use crate::series::{SeriesMatcher, is_anilist, title_of};
 use crate::settings::{Folders, Mode, SettingsStore, Storage};
 use crate::sources::SourceEngine;
 
@@ -64,9 +66,10 @@ pub async fn file_release(
 ) -> Result<Filed, IpcError> {
     let mode = release.mode;
     let (folders, storage) = places(app, app_data).await?;
+    let told = told_by(&release).await;
     let series = match series_id {
         Some(id) => series_name(db, id).await?,
-        None => find_series(app, db, mode, release.name).await?,
+        None => find_series(app, db, mode, release.name, &told).await?,
     };
     let root = match &series {
         Some(series) => {
@@ -80,7 +83,7 @@ pub async fn file_release(
         None => None,
     };
     let root = root.unwrap_or_else(|| PathBuf::from(folders.main(mode)));
-    let filed = filing::file(db, &root, &storage, series.as_ref(), release).await?;
+    let filed = filing::file(db, &root, &storage, series.as_ref(), release, &told).await?;
     if let Some(app) = app {
         emit_changed(app, mode, filed.series_id.as_slice());
     }
@@ -94,7 +97,7 @@ pub async fn guess(
     mode: Mode,
     release: &str,
 ) -> Result<Option<i64>, IpcError> {
-    let found = find_series(Some(app), db, mode, release).await?;
+    let found = find_series(Some(app), db, mode, release, &[]).await?;
     Ok(found.map(|series| series.id))
 }
 
@@ -110,11 +113,17 @@ pub async fn link_release(
     let series = series_name(db, series_id)
         .await?
         .ok_or_else(|| IpcError::new("not_found", "that series is not known"))?;
-    let filed = filing::link(db, &series, release).await?;
+    let told = told_by(&release).await;
+    let filed = filing::link(db, &series, release, &told).await?;
     if let Some(app) = app {
         emit_changed(app, mode, filed.series_id.as_slice());
     }
     Ok(filed)
+}
+
+async fn told_by(release: &Release<'_>) -> Vec<Option<Inside>> {
+    let files = release.files.iter().map(|file| file.path.as_str());
+    inside::of_release(release.mode, release.folder, files).await
 }
 
 /// Every folder of the library. The main one of a mode comes before its others.
@@ -161,12 +170,14 @@ async fn places(app: Option<&AppHandle>, app_data: &Path) -> Result<(Folders, St
     Ok((settings.folders.clone(), settings.storage.clone()))
 }
 
-/// Enten's own guess, or the user's earlier pick for the same words. `None` when it is not sure.
+/// Enten's own guess, or the user's earlier pick for the same words. `told` is what the files say about themselves.
+/// `None` when it is not sure.
 async fn find_series(
     app: Option<&AppHandle>,
     db: &Db,
     mode: Mode,
     release: &str,
+    told: &[Option<Inside>],
 ) -> Result<Option<SeriesName>, IpcError> {
     let Some((matcher, sources)) = app.and_then(|app| {
         Some((
@@ -177,9 +188,34 @@ async fn find_series(
         return Ok(None);
     };
     let client = sources.http().client();
-    match matcher.resolve(db, &client, mode, release).await? {
+    let told = || told.iter().flatten();
+    let title = title_of(release, mode).map(|(title, _)| title);
+    let picked = matcher.picked(db, mode, title.as_deref().unwrap_or_default());
+    let mut found = picked.await?;
+    if let Some(id) = inside::only_id(told()).filter(|_| found.is_none()) {
+        found = answered(matcher.adopt(db, Some(&client), mode, id).await.map(Some))?;
+    }
+    if found.is_none() {
+        found = matcher.resolve(db, &client, mode, release).await?;
+    }
+    if let Some(series) = inside::only_series(told()).filter(|_| found.is_none()) {
+        let asked = matcher.resolve_title(db, Some(&client), mode, &series, None);
+        found = answered(asked.await)?;
+    }
+    match found {
         Some(id) => series_name(db, id).await,
         None => Ok(None),
+    }
+}
+
+/// `None` when AniList does not answer, or has no such entry.
+fn answered(found: Result<Option<i64>, IpcError>) -> Result<Option<i64>, IpcError> {
+    match found {
+        Err(e) if is_anilist(&e) || e.code == "not_found" => {
+            tracing::warn!(error = %e.message, "a file names a series AniList did not answer for");
+            Ok(None)
+        }
+        other => other,
     }
 }
 

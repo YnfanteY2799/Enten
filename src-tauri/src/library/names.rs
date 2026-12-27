@@ -130,6 +130,41 @@ const EXTRAS: [&str; 15] = [
     "specials",
 ];
 
+/// What people and scanners call a file when they do not say what it is. The folder knows better.
+const PLAIN: [&str; 31] = [
+    "archive",
+    "book",
+    "capitulo",
+    "capítulo",
+    "chapter",
+    "comic",
+    "document",
+    "episode",
+    "episodio",
+    "file",
+    "film",
+    "image",
+    "images",
+    "manga",
+    "movie",
+    "new",
+    "page",
+    "pages",
+    "pelicula",
+    "película",
+    "raw",
+    "release",
+    "scan",
+    "scans",
+    "tomo",
+    "unknown",
+    "untitled",
+    "video",
+    "vol",
+    "volume",
+    "volumen",
+];
+
 /// What a path says about its file.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Called {
@@ -140,7 +175,11 @@ pub(super) struct Called {
     pub unit: Option<UnitRef>,
     /// The name has no number, and says nothing else either: the file can be a whole film.
     pub whole: bool,
+    /// It comes with the series and is no episode or chapter of it.
+    pub extra: bool,
     pub quality: String,
+    /// The title is that of a folder: the file's own name has none.
+    pub borrowed: bool,
     /// The nearest folder with a title, when the file has another one of its own.
     pub above: Option<Above>,
 }
@@ -253,6 +292,7 @@ pub(super) fn called(mode: Mode, path: &str) -> Called {
         });
     let depth = named.as_ref().map(|(depth, ..)| *depth);
     let folder = named.map(|(_, folder, found)| (folder, found));
+    let own = own.filter(|(_, key)| folder.is_none() || !is_in(&PLAIN, key));
 
     // "91 Days - 03" starts with a number too, but that one is its title.
     let number = leading_number(name);
@@ -324,7 +364,9 @@ pub(super) fn called(mode: Mode, path: &str) -> Called {
         season: season.filter(|season| *season > 0),
         whole: unit.is_none() && !extra && !is_bonus(name),
         unit,
+        extra,
         quality,
+        borrowed: used_folder,
         above,
     }
 }
