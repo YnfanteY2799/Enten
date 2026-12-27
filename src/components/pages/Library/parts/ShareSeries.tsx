@@ -26,11 +26,13 @@ function ShareOf({ item, onClose }: { item: LibraryItem; onClose: () => void }):
 		onClose();
 	}, [error, onClose, t]);
 
-	return <ShareDialog name={item.title} files={files} shares={item.shares} first={data ? (first?.file.id ?? 0) : null} onClose={onClose} />;
+	return (
+		<ShareDialog seriesId={item.seriesId} name={item.title} files={files} shares={item.shares} first={data ? (first?.file.id ?? 0) : null} onClose={onClose} />
+	);
 }
 
 /**
- * *Share* from the shelf (D-78): one file of the series, the next one first.
+ * *Share* from the shelf (D-78): one file of the series, the next one first, or all of it (D-87).
  *
  * @example
  * ```tsx

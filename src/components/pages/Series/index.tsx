@@ -150,7 +150,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 			/>
 			<GetMissingDialog page={page} only={only} open={getting || (only?.length ?? 0) > 0} onClose={closeGetting} />
 			<WrongSeriesDialog detail={detail} files={files} open={moving} onClose={(): void => setMoving(false)} />
-			<ShareDialog name={series.title} files={shared} shares={shares} first={sharing} onClose={(): void => setSharing(null)} />
+			<ShareDialog seriesId={series.seriesId ?? 0} name={series.title} files={shared} shares={shares} first={sharing} onClose={(): void => setSharing(null)} />
 			<SeriesEditor item={page.editing ? page.item : null} edits={page.edits} onClose={page.closeEditor} />
 			<BinDialog item={page.binning} onClose={page.closeBin} onBin={(item): void => void page.bin(item)} />
 		</>

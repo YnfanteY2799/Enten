@@ -199,8 +199,11 @@ export type SeriesDetail = {
 	previously: { unit: { kind: UnitKind; number: number }; at: number; recent: Array<{ number: number; title: string | null }> } | null;
 };
 
-/** `original`: the magnet it came from. `new`: a torrent made from the file. */
-export type ShareLink = { magnet: string; torrentId: number; kind: "original" | "new" };
+/** `original`: the magnet it came from. `new`: a torrent made from the file. `leftOut`: files of a private tracker that are not in it. */
+export type ShareLink = { magnet: string; torrentId: number; kind: "original" | "new"; leftOut: number };
+
+/** `enten:share-progress`: bytes read while a link for a whole series is made. */
+export type ShareProgress = { seriesId: number; done: number; total: number };
 
 /** `offline`: folders that could not be reached. Nothing in them was marked missing. */
 export type ScanSummary = { added: number; missing: number; unsorted: number; offline: Array<Mode> };
@@ -345,6 +348,16 @@ export function unitsSetDone(seriesId: number, done: number): Promise<{ changed:
 /** D-78. The file is shared from the library until the user stops it. */
 export function shareCreate(fileId: number): Promise<ShareLink> {
 	return invoke<ShareLink>("share_create", { fileId });
+}
+
+/** D-87. One link for these files of a series. It can take minutes: `enten:share-progress` says how far it is. */
+export function shareCreateMany(seriesId: number, fileIds: ReadonlyArray<number>): Promise<ShareLink> {
+	return invoke<ShareLink>("share_create_many", { seriesId, fileIds });
+}
+
+/** Then `shareCreateMany` fails with `cancelled`. */
+export function shareCancel(seriesId: number): Promise<null> {
+	return invoke<null>("share_cancel", { seriesId });
 }
 
 /** F67: the order of Plan to Watch / Read. What is left out goes last. */
