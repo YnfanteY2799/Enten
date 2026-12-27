@@ -13,6 +13,7 @@ use tauri::{AppHandle, Manager};
 use tokio::sync::{Mutex, Notify, mpsc};
 
 use super::detail::{self, SeriesDetail};
+use super::duplicates::{self, Cleaned};
 use super::edit::{self, Change};
 use super::items::{self, LibraryItem};
 use super::many::{self, ManyChange};
@@ -20,7 +21,7 @@ use super::order;
 use super::progress::{self, Progress, Step};
 use super::scan::{Report, Root, is_hidden, scan};
 use super::sorting::{Desk, Matched, UnsortedFile, unsorted};
-use super::{emit_changed, places, roots};
+use super::{emit_changed, modes_of, places, roots};
 use crate::db::Db;
 use crate::engine::TorrentEngine;
 use crate::error::IpcError;
@@ -269,7 +270,7 @@ impl Library {
             let files = edit::files_of(db, series_id).await?;
             engine.library_changed(Some(app), db, &files.shared).await?;
             let roots = [PathBuf::from(folders.anime), PathBuf::from(folders.manga)];
-            let binned = edit::bin_files(db, roots, series_id, files, |paths| {
+            let binned = edit::bin_files(db, roots, vec![series_id], files, |paths| {
                 trash::delete_all(paths).map_err(|e| e.to_string())
             })
             .await;
@@ -279,6 +280,51 @@ impl Library {
             }
         }
         edit::remove(db, series_id).await?;
+        emit_changed(app, mode, &[series_id]);
+        Ok(())
+    }
+
+    /// `duplicates_clean`. All of them, or none: one file of each episode has to stay. A file that cannot go stays too.
+    pub async fn clean_duplicates(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        file_ids: &[i64],
+    ) -> Result<Cleaned, IpcError> {
+        let engine = app.state::<TorrentEngine>();
+        // As in `remove`.
+        let _scanning = self.0.scanning.lock().await;
+        let _moving = engine.filing_lock().lock().await;
+        let (folders, _) = places(Some(app), Path::new("")).await?;
+        let roots = [PathBuf::from(folders.anime), PathBuf::from(folders.manga)];
+        let plan = duplicates::plan(db, file_ids).await?;
+        // Before the sharing ends, and again: that can take a while.
+        plan.check().await?;
+        engine
+            .library_changed(Some(app), db, &plan.shared())
+            .await?;
+        plan.check().await?;
+        let (files, cleaned) = plan.files();
+        let binned = edit::bin_files(db, roots, plan.series.clone(), files, |paths| {
+            trash::delete_all(paths).map_err(|e| e.to_string())
+        })
+        .await;
+        for mode in modes_of(db, &plan.series).await? {
+            emit_changed(app, mode, &plan.series);
+        }
+        binned.map(|()| cleaned)
+    }
+
+    /// `duplicates_keep`.
+    pub async fn keep_duplicates(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        unit_id: i64,
+        keep: bool,
+    ) -> Result<(), IpcError> {
+        let (series_id, mode) = progress::series_of(db, unit_id).await?;
+        duplicates::keep(db, unit_id, keep).await?;
         emit_changed(app, mode, &[series_id]);
         Ok(())
     }

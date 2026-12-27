@@ -1934,6 +1934,43 @@ pub async fn library_remove(
     library.remove(&app, &db, series_id, delete_files).await
 }
 
+#[tauri::command]
+pub async fn duplicates_list(
+    db: State<'_, Db>,
+    store: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<Vec<library::Duplicate>, IpcError> {
+    lock.require_unlocked()?;
+    let hide18 = store.get().await?.hide18();
+    library::duplicates(&db, mode, hide18).await
+}
+
+#[tauri::command]
+pub async fn duplicates_clean(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    file_ids: Vec<i64>,
+) -> Result<library::Cleaned, IpcError> {
+    lock.require_unlocked()?;
+    library.clean_duplicates(&app, &db, &file_ids).await
+}
+
+#[tauri::command]
+pub async fn duplicates_keep(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    unit_id: i64,
+    keep: bool,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    library.keep_duplicates(&app, &db, unit_id, keep).await
+}
+
 /// What can be a favorite. Characters, studios, staff and authors come with the rest of F157.
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "lowercase")]

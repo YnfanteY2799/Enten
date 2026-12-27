@@ -266,12 +266,18 @@ pub(super) async fn put_favorite(
     Ok(())
 }
 
-/// The files of a series, as they go to the bin.
+/// Files, as they go to the bin.
 #[derive(Debug, Default)]
 pub(super) struct Files {
     rows: Vec<(i64, PathBuf)>,
     /// `torrent_files` that cannot be shared once these are gone.
     pub shared: Vec<i64>,
+}
+
+impl Files {
+    pub fn new(rows: Vec<(i64, PathBuf)>, shared: Vec<i64>) -> Self {
+        Self { rows, shared }
+    }
 }
 
 pub(super) async fn files_of(db: &Db, series_id: i64) -> Result<Files, IpcError> {
@@ -289,13 +295,13 @@ pub(super) async fn files_of(db: &Db, series_id: i64) -> Result<Files, IpcError>
     })
 }
 
-/// Sends the files of a series to the bin and forgets the ones that went. `bin` takes paths and says why it could not.
+/// Sends files of these series to the bin and forgets the ones that went. `bin` takes paths and says why it could not.
 ///
 /// Nothing is ever deleted for good: a drive without a bin is an error, and its files stay.
 pub(super) async fn bin_files(
     db: &Db,
     roots: [PathBuf; 2],
-    series_id: i64,
+    series_ids: Vec<i64>,
     files: Files,
     bin: impl FnOnce(&[PathBuf]) -> Result<(), String> + Send + 'static,
 ) -> Result<(), IpcError> {
@@ -339,7 +345,10 @@ pub(super) async fn bin_files(
                 .bind(json_ids(&gone))
                 .execute(&mut *conn)
                 .await?;
-            count_files(conn, series_id).await
+            for id in series_ids {
+                count_files(conn, id).await?;
+            }
+            Ok(())
         })
     })
     .await?;
@@ -641,7 +650,7 @@ mod tests {
         let files = files_of(&db, 3).await.unwrap();
         let sent = std::sync::Arc::new(parking_lot::Mutex::new(Vec::new()));
         let seen = sent.clone();
-        bin_files(&db, roots.clone(), 3, files, move |paths| {
+        bin_files(&db, roots.clone(), vec![3], files, move |paths| {
             seen.lock().extend(paths.to_vec());
             delete(paths)
         })
@@ -658,7 +667,7 @@ mod tests {
         let (dir, db) = open().await;
         let roots = with_files(dir.path(), &db).await;
         let files = files_of(&db, 3).await.unwrap();
-        let failed = bin_files(&db, roots, 3, files, |paths| {
+        let failed = bin_files(&db, roots, vec![3], files, |paths| {
             let folder: Vec<PathBuf> = paths.iter().filter(|path| path.is_dir()).cloned().collect();
             delete(&folder)?;
             Err("in use".into())
@@ -675,7 +684,9 @@ mod tests {
         let roots = with_files(dir.path(), &db).await;
         std::fs::rename(&roots[1], dir.path().join("away")).unwrap();
         let files = files_of(&db, 3).await.unwrap();
-        let failed = bin_files(&db, roots, 3, files, delete).await.unwrap_err();
+        let failed = bin_files(&db, roots, vec![3], files, delete)
+            .await
+            .unwrap_err();
         assert_eq!(failed.code, "folder_offline");
         assert_eq!(rows(&db).await, 3);
     }

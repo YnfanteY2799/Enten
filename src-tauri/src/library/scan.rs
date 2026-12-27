@@ -330,7 +330,7 @@ fn look(roots: &[Root], rows: Vec<Row>, only: Option<Mode>) -> Looked {
 }
 
 /// False for a path on a drive that is not plugged in.
-fn drive_is_there(path: &Path) -> bool {
+pub(super) fn drive_is_there(path: &Path) -> bool {
     if cfg!(windows) {
         path.ancestors().last().is_some_and(Path::exists)
     } else {

@@ -2,6 +2,7 @@
 //! Contract: `docs/reference/library.md`.
 
 mod detail;
+mod duplicates;
 mod edit;
 mod filing;
 mod items;
@@ -20,6 +21,7 @@ use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager};
 
 pub use self::detail::SeriesDetail;
+pub use self::duplicates::{Cleaned, Duplicate};
 pub use self::edit::Change;
 pub use self::filing::{Filed, From, Incoming, Release};
 pub use self::items::{LibraryItem, ListStatus};
@@ -164,6 +166,11 @@ async fn series_name(db: &Db, id: i64) -> Result<Option<SeriesName>, IpcError> {
 /// `library_list`.
 pub async fn list(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<LibraryItem>, IpcError> {
     items::list(db, mode, hide18).await
+}
+
+/// `duplicates_list`.
+pub async fn duplicates(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<Duplicate>, IpcError> {
+    duplicates::list(db, mode, hide18).await
 }
 
 /// `enten:library-changed`. No ids: ask for the whole library again.
