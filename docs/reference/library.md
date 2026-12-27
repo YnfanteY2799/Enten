@@ -630,13 +630,16 @@ CREATE INDEX idx_shared_files_file ON shared_files(file_id);
 
 **1. Categories.** Shelves you fill yourself: *Comfort rewatch*, *With friends*. They are tabs after the Library's own ones and before your own shelves, which fill themselves from a filter.
 
-- *New category* is at the end of the tabs. Rename, move, order and remove are in its menu. A name has 1 to 40 characters and is used once per mode. At most 40 a mode; the ones that do not fit on the line go in *More*.
+- *New category* is at the end of the tabs, a plus once there is one. Rename, move, order and remove are in its menu. A name has 1 to 40 characters and is used once per mode. At most 40 a mode; the ones that do not fit on the line go in *More*.
 - A series can be in several, or in none. You put it in from quick edit, *Edit a series*, the Series page and *Select several*, each with *New category* in the list.
-- Its order is yours: drag, or Alt + arrows. Any other order can be picked, and each category remembers its own.
+- Its order is yours, with *Change order*: drag, or Space and the arrows, as for the favorites. Any other order can be picked, and each category remembers its own.
 - *New series go here* can be on for one category of each mode.
 - *Category* is also a drawer of the filter, with *with* and *without*, so a shelf that fills itself can use it. *Ctrl + K* opens a category by its name.
 - Removing a category removes no series, and has Undo. A series that leaves the library and comes back is in its categories again.
 - They are in the backup. They download nothing: rules per category are M09.
+- The address of one is `?tab=cat-<id>`. The filter narrows it like any tab, and *Keep as a shelf* there keeps the category in the filter, by its id, so a new name changes nothing.
+
+**Built 27 Dec 2026.** Commands with tests; the page in the mocked preview (dark and light, English and Spanish, manga, 900 px, reduced motion, keyboard, 500 series) and in the running app (making, filling, ordering and removing one, a new series, one that left and came back, the backup).
 
 **2. A note on a series.** One private note, up to 2000 characters, plain text: *stopped at the festival arc*. It is on the Series page, in *Edit a series* and in *A look inside*. A small mark on the card says there is one, and *Find* looks in it. It is saved as you type and never leaves this computer. Notes per episode and reviews are the Journal (F52).
 

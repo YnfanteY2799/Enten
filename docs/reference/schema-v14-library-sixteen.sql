@@ -19,6 +19,13 @@ CREATE TABLE collection_items (
   PRIMARY KEY (collection_id, series_id)
 ) STRICT;
 CREATE INDEX collection_items_series ON collection_items(series_id);
+-- "New series go here". A series that comes back is not new: it is still in its categories
+CREATE TRIGGER library_items_category AFTER INSERT ON library_items
+BEGIN
+  INSERT OR IGNORE INTO collection_items (collection_id, series_id, position)
+  SELECT c.id, NEW.series_id, (SELECT COALESCE(MAX(position) + 1, 0) FROM collection_items WHERE collection_id = c.id)
+  FROM collections c JOIN series s ON s.mode = c.mode WHERE c.takes_new = 1 AND s.id = NEW.series_id;
+END;
 
 ALTER TABLE library_items ADD COLUMN note TEXT;                                -- 2
 ALTER TABLE files ADD COLUMN inside TEXT CHECK (inside IS NULL OR json_valid(inside));   -- 6, 12: what ComicInfo and the pages say
