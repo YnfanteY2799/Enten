@@ -12,6 +12,7 @@ import { cn } from "@/utils/functions/helpers.ts";
 import { countWords } from "../utils/filter.ts";
 import DateFields from "./editor/DateFields.tsx";
 import TitleField from "./editor/TitleField.tsx";
+import CoverField from "./editor/CoverField.tsx";
 import DoneField from "./editor/DoneField.tsx";
 import TagField from "./editor/TagField.tsx";
 import ShelfPicture from "./ShelfPicture.tsx";
@@ -43,6 +44,7 @@ function EditorBody({ item, edits }: { item: LibraryItem; edits: LibraryEdits })
 
 	return (
 		<div className="flex flex-col gap-6">
+			<CoverField item={item} onSave={(cover): void => edits.setCover(item, cover)} />
 			<TitleField item={item} onSave={(next): void => edits.change(item, { title: next })} />
 			<fieldset className="m-0 min-w-0 border-0 p-0">
 				<legend className="mb-1.5 text-[13.5px] font-semibold">{t("library.editor.status")}</legend>

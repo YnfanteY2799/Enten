@@ -5,6 +5,7 @@ import {
 	libraryRemove,
 	librarySet,
 	librarySetMany,
+	seriesCoverSet,
 	libraryListOptions,
 	seriesDetailOptions,
 	unitsSetDone,
@@ -13,7 +14,7 @@ import {
 	type ListStatus,
 	type ManyChange,
 } from "@/api/Library/index.ts";
-import { dismissToast, showToast, undoToast } from "@/stores/undoStore.ts";
+import { dismissToast, showToast, undoToast, type ToastInput } from "@/stores/undoStore.ts";
 import { ipcCode, ipcMessage } from "@/utils/functions/helpers.ts";
 import { removeLater } from "@/utils/functions/removeLater.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
@@ -23,6 +24,7 @@ import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { anilistTitle, doneKey } from "./shelf.ts";
 import { addWaiting, dropWaiting, settle, type Waiting } from "./several.ts";
 
+import type { OwnCover } from "./picture.ts";
 import type { Mode } from "@/types/common.ts";
 
 export type LibraryEdits = {
@@ -32,6 +34,8 @@ export type LibraryEdits = {
 	change: (item: LibraryItem, next: LibraryChange) => void;
 	/** How far along it is, up or down. Shows now, and is saved once the undo toast ends, because it changes many at once. */
 	setDone: (item: LibraryItem, done: number) => void;
+	/** The user's own cover, or `null` for AniList's (F128). Shows now, and is saved once the undo toast ends. */
+	setCover: (item: LibraryItem, cover: OwnCover | null) => void;
 	/** Opens *Edit* for this series (`?edit=`). */
 	open: (seriesId: number) => void;
 	/** Opens *Share* for one of its files (`?share=`). */
@@ -125,6 +129,21 @@ export default function useLibraryEdits(mode: Mode): UseLibraryEdits {
 			client.setQueryData(seriesDetailOptions(mode, seriesId).queryKey, (prev) => prev && { ...prev, inLibrary: null });
 		}
 
+		/** Shows a change now and saves it when its toast ends. The toast's Undo drops it, and then nothing was ever sent. */
+		function wait({ ids, change: next }: Pick<Waiting, "ids" | "change">, toast: Pick<ToastInput, "key" | "text" | "hides">, save: () => Promise<void>): void {
+			let end = (): void => undefined;
+			const done = new Promise<void>((resolve) => {
+				end = resolve;
+			});
+			function over(): void {
+				dropWaiting(one);
+				end();
+			}
+			const id = showToast({ ...toast, undo: over, commit: () => save().finally(over) });
+			const one: Waiting = { ids, change: next, toast: id, done };
+			addWaiting(one);
+		}
+
 		const actions: LibraryEdits = {
 			setStatus: (item, status) => {
 				if (item.status === status) return;
@@ -147,6 +166,18 @@ export default function useLibraryEdits(mode: Mode): UseLibraryEdits {
 						await unitsSetDone(seriesId, done).catch((cause: unknown) => failed(title, cause));
 						await client.invalidateQueries({ queryKey: [LIBRARY_KEY, mode] });
 					},
+				});
+			},
+			setCover: (item, cover) => {
+				const { seriesId, title } = item;
+				const text = t(cover ? "library.cover.saved" : "library.cover.returned", { name: title });
+				wait({ ids: new Set([seriesId]), change: { cover } }, { key: `cover-${seriesId}`, text }, async () => {
+					try {
+						await seriesCoverSet(seriesId, cover?.image ?? null, cover?.color);
+						await client.invalidateQueries({ queryKey: [LIBRARY_KEY, mode] });
+					} catch (cause) {
+						failed(title, cause);
+					}
 				});
 			},
 			open: (seriesId) => patchRef.current?.({ edit: String(seriesId), look: null }),
@@ -193,35 +224,18 @@ export default function useLibraryEdits(mode: Mode): UseLibraryEdits {
 							: undefined,
 				});
 			},
-			several: (items, change, text) => {
+			several: (items, next, text) => {
 				const ids = items.map(({ seriesId }) => seriesId);
-				let end = (): void => undefined;
-				const done = new Promise<void>((resolve) => {
-					end = resolve;
+				const hides = next.remove ? ids.map((id) => `series-${id}`) : [];
+				wait({ ids: new Set(ids), change: next }, { key: "library-several", text, hides }, async () => {
+					try {
+						const saved = await librarySetMany(ids, next);
+						if (next.remove) for (const id of ids) forgetSeries(id);
+						else for (const item of saved) show(item.seriesId, item);
+					} catch (cause) {
+						failed(t("library.several.count", { count: ids.length }), cause);
+					}
 				});
-				function over(): void {
-					dropWaiting(one);
-					end();
-				}
-				const toast = showToast({
-					key: "library-several",
-					text,
-					hides: change.remove ? ids.map((id) => `series-${id}`) : [],
-					undo: over,
-					commit: async () => {
-						try {
-							const saved = new Map((await librarySetMany(ids, change)).map((item) => [item.seriesId, item]));
-							if (change.remove) for (const id of ids) forgetSeries(id);
-							else for (const [id, item] of saved) show(id, item);
-						} catch (cause) {
-							failed(t("library.several.count", { count: ids.length }), cause);
-						} finally {
-							over();
-						}
-					},
-				});
-				const one: Waiting = { ids: new Set(ids), change, toast, done };
-				addWaiting(one);
 			},
 		};
 		return { edits: actions, forget: forgetSeries };

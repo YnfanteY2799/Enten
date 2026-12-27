@@ -15,6 +15,7 @@ import { PILL } from "./parts/card.ts";
 import useComparison from "./utils/useComparison.ts";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
 import PageShell from "@/components/ui/Shell/Page.tsx";
+import { useSeveral, withCover } from "@/components/pages/Library/utils/several.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { ArrowLeftIcon, ShareNetworkIcon } from "@phosphor-icons/react";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -170,6 +171,7 @@ export default function SeriesPage(): ReactNode {
 	const id = Number(rawId);
 	const known = Number.isInteger(id) && id > 0;
 	const { data, error, isPending } = useQuery({ ...seriesDetailOptions(mode, id), enabled: known && isTauriRuntime(), placeholderData: keepPreviousData });
+	const waiting = useSeveral((state) => state.waiting);
 	useAmbientFocus(known ? String(id) : null, "hero");
 
 	// Constants
@@ -191,7 +193,7 @@ export default function SeriesPage(): ReactNode {
 	}
 
 	function renderBody(): ReactNode {
-		if (data) return <SeriesView detail={data} />;
+		if (data) return <SeriesView detail={withCover(data, waiting)} />;
 		if (known && isPending) return <SeriesLoading />;
 		const gone = !known || ipcCode(error) === "not_found";
 		return (

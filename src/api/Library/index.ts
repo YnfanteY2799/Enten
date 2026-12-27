@@ -32,7 +32,9 @@ export type LibraryItem = {
 	/** The title the user gave it, which is what `title` is then. */
 	titleUser: string | null;
 	titleEnglish: string | null;
+	/** The user's own, else AniList's. */
 	cover: string | null;
+	anilistCover: string | null;
 	coverColor: string | null;
 	banner: string | null;
 	format: string | null;
@@ -226,6 +228,11 @@ export type ManyChange = {
 /** All of them or none. It answers with the ones that are still in the library. */
 export function librarySetMany(seriesIds: ReadonlyArray<number>, change: ManyChange): Promise<Array<LibraryItem>> {
 	return invoke<Array<LibraryItem>>("library_set_many", { seriesIds, ...change });
+}
+
+/** F128: the user's own cover, a JPEG as base64 of at most 600 × 900 and 400 KB, with its colour. `null` brings AniList's back. */
+export function seriesCoverSet(seriesId: number, image: string | null, color?: string): Promise<null> {
+	return invoke<null>("series_cover_set", { seriesId, image, color });
 }
 
 /** Progress and history stay. With `deleteFiles` its files go to the recycle bin and are not shared any more. */
