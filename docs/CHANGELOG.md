@@ -4,6 +4,16 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.25 · 27 Dec 2026 — A wave that changes the shelf, tags and gold
+
+**Why:** the shelf had already changed when the wave came, tags were hidden under *Genre*, and favorites looked like the rest.
+
+### What changed
+
+- **D-86:** the wave takes cards apart and prints new ones, and the shelf is in sight while you filter; *Tag* is a filter of its own; a gold seam and an alcove for favorites (`library.md` §6.11).
+
+---
+
 ## v1.24 · 27 Dec 2026 — Stop sharing from the Library
 
 **Why:** what you share could only be stopped in Downloads, and the words under the hero's water were hard to read.

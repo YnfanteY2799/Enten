@@ -1,6 +1,6 @@
 # Library, Series and playback (M08) · docs v1.17
 
-> **Contract for Milestone 08, approved by Yassett on 25 Dec 2026.** Decisions: sharing, filing and `Unsorted` (**D-76**), scope (**D-77**), Share (**D-78**), one Library (**D-79**, **D-80**, **D-82**, **D-83**, **D-84**, **D-85**). Commands and types: [`ipc.md`](ipc.md) → *Library, series, progress*. Tables: [`schema-v11-library.sql`](schema-v11-library.sql) (migration 0018; it has shipped, so later changes go in the next free number: 0019 is Home's widgets). Screens: [`library-following.md`](library-following.md), [`rc19-screens.md`](rc19-screens.md), SPEC-technical §3.4, §5.1, §10.
+> **Contract for Milestone 08, approved by Yassett on 25 Dec 2026.** Decisions: sharing, filing and `Unsorted` (**D-76**), scope (**D-77**), Share (**D-78**), one Library (**D-79**, **D-80**, **D-82**, **D-83**, **D-84**, **D-85**, **D-86**). Commands and types: [`ipc.md`](ipc.md) → *Library, series, progress*. Tables: [`schema-v11-library.sql`](schema-v11-library.sql) (migration 0018; it has shipped, so later changes go in the next free number: 0019 is Home's widgets). Screens: [`library-following.md`](library-following.md), [`rc19-screens.md`](rc19-screens.md), SPEC-technical §3.4, §5.1, §10.
 
 ## 1. Filing
 
@@ -142,7 +142,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 ## 6. Screens
 
 - **Library:** one design, with cards you can edit (D-79, instead of the three of F154). Tabs, find, filter, sort and view are worked out in the page from one `library_list`. Card styles (F172), quick edit, badge and *aired* sort (F167). Franchise cards and Collections are not shown until M21.
-  Built 26 Dec 2026: §6.1, §6.5 and, how it looks now, §6.6 (D-80) §6.7 (D-82), §6.8 (D-83), §6.9 (D-84) and §6.10 (D-85).
+  Built 26 Dec 2026: §6.1, §6.5 and, how it looks now, §6.6 (D-80) §6.7 (D-82), §6.8 (D-83), §6.9 (D-84), §6.10 (D-85) and §6.11 (D-86).
 - **Order of the favorites (F157):** the Favorites tab opens in *My order*. *Change order* makes it a list: drag by the handle, Space and the arrows, or the arrow buttons.
 - **Series** `#/Series/:id`: SPEC-technical §3.4. A series card anywhere calls `series_open` first, which gives a series its id without adding it to the library. Built 26 Dec 2026: §6.2. Release options and *Get missing* use `search_query`; release comparison (F164) sets two or three of those results side by side, so neither needs a command.
 - **Not shown until they work:** *Read* (M10), *Follow* (M09). Manga can be opened in its folder and marked read.
@@ -440,6 +440,21 @@ No setting, command or address changes.
 New: the value `enso` of `library.cardStyle`, and `LibraryItem.shares` (`ipc.md`). No new command.
 
 **Checked 27 Dec 2026** in the mocked preview: the three views with 2 and 18 series, in both modes, light, dark and black, and Spanish; nothing shared and nothing airing; stopping one, *Share again*, *Stop all*, and the same from a series; the wave out and home, and with reduced motion; *Enso* in Grid, Compact and List, medium and large; the hero and the dialogs from the keyboard; text contrast. With 500 series, scrolling without a graphics card, the middle frame takes about 13 ms in *Enso*, 17 ms in *Waterline* and 8 ms in *Poster*. Not looked at: the built app, and stopping a real share from these buttons (the engine's part has its own tests).
+
+### 6.11 The wave changes the shelf, tags on their own, and gold for favorites (D-86)
+
+*Asked for by Yassett on 27 Dec 2026. Where it differs from §6.7 to §6.10, this one holds.*
+
+1. **The wave does the work.** Before, the shelf had already changed when the wave ran over it. Now each card changes as the wave comes by: one that leaves falls apart into dots, a new one is printed out of them, and one that stays glides along its row. A card that goes to another row is printed there instead of flying over the others. The wave is thinner and takes 0.8 s, so the names under it can be read. A tab keeps its own way of changing.
+2. **The shelf is in sight.** Opening a filter brings the strip to the top of the window when there is little room under it; before, the shelf was often below the window. The wheel stops it. Closing the filter does not scroll.
+3. **A press counts at once.** The chip and the shelf no longer wait for the address, so quick presses are not lost. Back still undoes one step at a time.
+4. ***Tag*** is a filter of its own, beside *Genre*. The address (`?tag=`) and saved shelves stay as they were. *Yours* gains *No tags yet*.
+5. **Favorites are mended with gold** (金継ぎ, *kintsugi*). In the Grid and in Compact, a favorite has a gold seam over the corner of its cover, in every card style; pressing the heart draws it. In the List the heart is the mark, as before. Screen readers hear *Favorite* after the title.
+6. **The alcove** (床の間) opens the Favorites tab: your first three, in your order, the first one large with its score, where you are, since when you have it and *Watch* or *Find*. The rest follow on the shelf. It is there in *My order*, without a filter and without *Shelves*. One favorite takes all of it.
+
+No new setting or command. `library.mine` in the address gains `untagged`.
+
+**Checked 27 Dec 2026** in the mocked preview: a filter on, *without* and off, four presses in a row, Back, with something typed, with 18 and 500 series, and with reduced motion; the alcove with 1, 2 and 3 favorites, in both modes, light and dark, at 900 px in Spanish and at 1700 px; the seam in all twelve card styles and in Compact. Not looked at: the built app.
 
 ## 7. Not in M08
 

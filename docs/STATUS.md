@@ -1,6 +1,6 @@
 # Where the app is (repo status)
 
-**Updated 27 Dec 2026 (America/Santo_Domingo).** Docs through **v1.24**. Milestones through **07** (with **04b**, **06b** and **06c**) are closed in code; **08** (Library, Series, playback) is in progress. F99 player wiring remains M18. Update this file whenever a milestone closes; it is the only place that says what exists in code.
+**Updated 27 Dec 2026 (America/Santo_Domingo).** Docs through **v1.25**. Milestones through **07** (with **04b**, **06b** and **06c**) are closed in code; **08** (Library, Series, playback) is in progress. F99 player wiring remains M18. Update this file whenever a milestone closes; it is the only place that says what exists in code.
 
 ## Milestones (see `AGENTS.md` §9)
 
