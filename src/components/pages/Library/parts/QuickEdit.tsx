@@ -3,6 +3,7 @@ import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import HeartButton from "./HeartButton.tsx";
+import ShareButton from "./ShareButton.tsx";
 import EditButton from "./EditButton.tsx";
 import StarScore from "./StarScore.tsx";
 import { EyeIcon, TrashIcon } from "@phosphor-icons/react";
@@ -21,7 +22,7 @@ type QuickEditProps = {
 	className?: string;
 };
 
-/** The heart, the eye, the pencil and the bin, side by side. */
+/** The heart, the eye, the pencil, *Share* and the bin, side by side. */
 export function QuickActions({ item, edits, className }: Pick<QuickEditProps, "item" | "edits" | "className">): ReactNode {
 	// Hooks
 	const t = useT();
@@ -39,6 +40,7 @@ export function QuickActions({ item, edits, className }: Pick<QuickEditProps, "i
 				<EyeIcon aria-hidden weight="bold" className="size-4" />
 			</button>
 			<EditButton onArt title={item.title} onClick={(): void => edits.open(item.seriesId)} />
+			<ShareButton onArt item={item} onClick={(): void => edits.share(item.seriesId)} />
 			<button
 				type="button"
 				title={t("library.remove.action")}

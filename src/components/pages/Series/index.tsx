@@ -10,11 +10,13 @@ import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import KaomojiEmpty from "@/components/ui/KaomojiEmpty.tsx";
 import { Link, useNavigate, useParams } from "react-router";
 import useSeriesPage from "./utils/useSeriesPage.ts";
+import { shareFiles } from "./utils/share.ts";
+import { PILL } from "./parts/card.ts";
 import useComparison from "./utils/useComparison.ts";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { ArrowLeftIcon } from "@phosphor-icons/react";
+import { ArrowLeftIcon, ShareNetworkIcon } from "@phosphor-icons/react";
 import { cn } from "@/utils/functions/helpers.ts";
 import { useScroll } from "motion/react";
 
@@ -53,11 +55,13 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 	const mainRef = useRef<HTMLElement | null>(document.getElementById("enten-main"));
 
 	// State
-	const [sharing, setSharing] = useState<LibraryFile | null>(null);
+	/** The file *Share* opens with. */
+	const [sharing, setSharing] = useState<number | null>(null);
 	const [getting, setGetting] = useState<boolean>(false);
 	const [moving, setMoving] = useState<boolean>(false);
 
 	// Hooks
+	const t = useT();
 	const page = useSeriesPage(detail);
 	const { scrollY } = useScroll({ container: mainRef });
 	const comparison = useComparison(page.releases, String(page.selected?.id ?? "all"));
@@ -67,7 +71,14 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 	const { nextAiring } = series;
 	const { get } = page;
 	const files = [...new Map([...units.flatMap((unit) => (unit.file ? [unit.file] : [])), ...extras].map((file) => [file.id, file])).values()];
+	const shared = shareFiles(detail, t);
+	const firstShared = shared.find(({ file }) => file.id === page.selected?.file?.id) ?? shared[0];
 	const Hero = mode === "anime" ? AnimeHero : MangaHero;
+
+	// Functions
+	function onShare({ id }: LibraryFile): void {
+		setSharing(id);
+	}
 
 	return (
 		<>
@@ -82,6 +93,12 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 						<>
 							<PrimaryAction page={page} />
 							<StatusMenu page={page} />
+							{firstShared && (
+								<button type="button" data-share onClick={(): void => onShare(firstShared.file)} className={cn(FOCUS_RING, PILL)}>
+									<ShareNetworkIcon aria-hidden weight="bold" className="size-4.5" />
+									{t("series.share.action")}
+								</button>
+							)}
 							<HeroMenu page={page} onWrongSeries={(): void => setMoving(true)} />
 						</>
 					}
@@ -94,12 +111,12 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 					{page.releasesState !== "off" && <CompareReleases page={page} comparison={comparison} />}
 					<FactsStrip page={page} />
 					<Synopsis detail={detail} />
-					<UnitTabs page={page} onShare={setSharing} />
+					<UnitTabs page={page} onShare={onShare} />
 					<CreditsRow detail={detail} />
 				</PageShell.Item>
 				<PageShell.Item className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-19 xl:max-h-[calc(100dvh-6rem)] xl:[scrollbar-width:thin] xl:[scrollbar-color:var(--border)_transparent] xl:overflow-y-auto xl:overscroll-contain xl:rounded-[26px]">
 					{mode === "manga" && nextAiring && <Countdown mode={mode} at={nextAiring.at} unit={nextAiring.unit} />}
-					<ReleaseOptions page={page} comparison={comparison} onShare={setSharing} />
+					<ReleaseOptions page={page} comparison={comparison} onShare={onShare} />
 					<DiskCard page={page} onGetMissing={(): void => setGetting(true)} />
 					<InfoList page={page} />
 				</PageShell.Item>
@@ -117,7 +134,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 			/>
 			<GetMissingDialog page={page} open={getting} onClose={(): void => setGetting(false)} />
 			<WrongSeriesDialog detail={detail} files={files} open={moving} onClose={(): void => setMoving(false)} />
-			<ShareDialog file={sharing} onClose={(): void => setSharing(null)} />
+			<ShareDialog files={shared} first={sharing} onClose={(): void => setSharing(null)} />
 			<SeriesEditor item={page.editing ? page.item : null} edits={page.edits} onClose={page.closeEditor} />
 			<BinDialog item={page.binning} onClose={page.closeBin} onBin={(item): void => void page.bin(item)} />
 		</>

@@ -13,6 +13,7 @@ import ShelfPicture from "./ShelfPicture.tsx";
 import { useState, type ReactNode } from "react";
 import HeartButton from "./HeartButton.tsx";
 import GoOnButton from "./GoOnButton.tsx";
+import ShareButton from "./ShareButton.tsx";
 import EditButton from "./EditButton.tsx";
 import { LINK } from "./line/classes.ts";
 import { Link } from "react-router";
@@ -176,6 +177,7 @@ export default function LookInside({ item, shelf, edits, onLook }: LookInsidePro
 									className="ml-auto size-9"
 								/>
 								<EditButton title={shown.title} onClick={(): void => edits.open(shown.seriesId)} className="size-9" />
+								<ShareButton item={shown} onClick={(): void => edits.share(shown.seriesId)} className="size-9" />
 							</div>
 						</div>
 					</div>

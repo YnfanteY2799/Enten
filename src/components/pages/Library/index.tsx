@@ -2,7 +2,7 @@ import { libraryListOptions } from "@/api/Library/index.ts";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, type ReactNode } from "react";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { waitingDone, withDone } from "./utils/shelf.ts";
 import useLibraryEdits from "./utils/useLibraryEdits.ts";
@@ -19,6 +19,7 @@ import { useQuery } from "@tanstack/react-query";
 import LibraryStage from "./parts/stage/LibraryStage.tsx";
 import LibraryNotices from "./parts/LibraryNotices.tsx";
 import UnsortedDialog from "./parts/UnsortedDialog.tsx";
+import ShareSeries from "./parts/ShareSeries.tsx";
 import SeriesEditor from "./parts/SeriesEditor.tsx";
 import ShelfLoading from "./parts/ShelfLoading.tsx";
 import ShelfEmpty from "./parts/ShelfEmpty.tsx";
@@ -32,7 +33,7 @@ import type { LibraryItem } from "@/api/Library/index.ts";
  *
  * Trap: what is on the shelf lives in the address, so Back undoes it and other screens can link to it: the tab (`?tab=`, or `own-<id>` for a
  * shelf of the user's own), the filter (see `readFilter`), the order (`?sort= &group=`), *Edit cards* (`?cards=1`), the series that is edited
- * (`?edit=<id>`) or looked into (`?look=<id>`), and *Unsorted* (`?unsorted=1`). How the cards look is a setting.
+ * (`?edit=<id>`), shared (`?share=<id>`) or looked into (`?look=<id>`), and *Unsorted* (`?unsorted=1`). How the cards look is a setting.
  *
  * @example
  * ```tsx
@@ -57,6 +58,9 @@ export default function LibraryPage(): ReactNode {
 		const waiting = waitingDone(hidden);
 		return (data ?? []).filter((item) => !hidden.has(`series-${item.seriesId}`)).map((item) => withDone(item, waiting.get(item.seriesId)));
 	}, [data, hidden]);
+
+	// Memoized Functions
+	const closeShare = useCallback((): void => patchParams({ share: null }), [patchParams]);
 
 	// Constants
 	const named = (key: string): LibraryItem | null => items.find((item) => String(item.seriesId) === params.get(key)) ?? null;
@@ -92,6 +96,7 @@ export default function LibraryPage(): ReactNode {
 			</PageShell.Item>
 			<UnsortedDialog mode={mode} open={params.get("unsorted") === "1"} onOpenChange={(open): void => patchParams({ unsorted: open ? "1" : null })} />
 			<SeriesEditor item={named("edit")} edits={edits} onClose={(): void => patchParams({ edit: null })} />
+			<ShareSeries item={named("share")} onClose={closeShare} />
 			<BinDialog item={binning} onClose={closeBin} onBin={(item): void => void bin(item)} />
 		</PageShell>
 	);

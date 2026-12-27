@@ -5,6 +5,7 @@ import { cn } from "@/utils/functions/helpers.ts";
 import { EyeIcon, TrashIcon } from "@phosphor-icons/react";
 import Select from "@/components/ui/Select.tsx";
 import HeartButton from "./HeartButton.tsx";
+import ShareButton from "./ShareButton.tsx";
 import EditButton from "./EditButton.tsx";
 
 import type { LibraryItem, ListStatus } from "@/api/Library/index.ts";
@@ -12,7 +13,7 @@ import type { LibraryEdits } from "../utils/useLibraryEdits.ts";
 import type { ReactNode } from "react";
 
 /**
- * Quick edit on a line of the *List*: the shelf it is on, the heart, the eye, the pencil and the bin. They keep their room while hidden, so nothing moves.
+ * Quick edit on a line of the *List*: the shelf it is on, the heart, the eye, the pencil, *Share* and the bin. They keep their room while hidden, so nothing moves.
  *
  * @example
  * ```tsx
@@ -50,6 +51,7 @@ export default function ShelfRowTools({ item, edits, shown }: { item: LibraryIte
 				<EyeIcon aria-hidden weight="bold" className="size-4" />
 			</button>
 			<EditButton title={title} onClick={(): void => edits.open(item.seriesId)} />
+			<ShareButton item={item} onClick={(): void => edits.share(item.seriesId)} />
 			{/* Its room is kept, so the buttons stand under each other. */}
 			{item.onDisk === 0 && <span aria-hidden className="size-8 shrink-0" />}
 			<button
