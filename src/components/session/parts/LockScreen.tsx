@@ -6,6 +6,7 @@ import { EASE_OUT_STRONG } from "@/utils/consts/ease.ts";
 import { lockClearBypass } from "@/api/Lock/index.ts";
 import { useSessionStore } from "@/stores/sessionStore.ts";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
+import useSoleLayer from "@/utils/hooks/useSoleLayer.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import LockAuthSheet from "./LockAuthSheet.tsx";
 import LockMark from "./LockMark.tsx";
@@ -47,6 +48,7 @@ const FADE_UP_PLAIN = {
  */
 export default function LockScreen(): ReactNode {
 	// Refs
+	const layerRef = useRef<HTMLDivElement>(null);
 	const markRef = useRef<HTMLDivElement>(null);
 
 	// State
@@ -72,6 +74,8 @@ export default function LockScreen(): ReactNode {
 	const open = locked || hold;
 	const errored = mood === "error";
 	const hint = waitS > 0 ? t("session.lock.wait", { seconds: waitS }) : wrongTries >= 3 ? t("session.lock.hintForgot") : t("session.lock.hint");
+
+	useSoleLayer(layerRef, open);
 
 	// Functions
 	function playLogoClick(): void {
@@ -158,13 +162,15 @@ export default function LockScreen(): ReactNode {
 			{open && (
 				<m.div
 					key="lock"
+					ref={layerRef}
+					tabIndex={-1}
 					role="dialog"
 					aria-modal="true"
 					initial={{ opacity: 0 }}
 					aria-label={t("session.lock.aria")}
 					exit={{ opacity: 0, transition: { duration: 0.22, ease: EASE_OUT_STRONG } }}
 					animate={{ opacity: 1, transition: { duration: 0.3, ease: EASE_OUT_STRONG } }}
-					className="fixed inset-0 z-400 grid place-items-center overflow-hidden bg-[#07090e] text-foreground"
+					className="fixed inset-0 z-400 grid place-items-center overflow-hidden bg-[#07090e] text-foreground outline-none"
 				>
 					<div className="pointer-events-none absolute inset-0 z-0 overflow-hidden" aria-hidden>
 						<AsciiSharks
