@@ -673,7 +673,12 @@ CREATE INDEX idx_shared_files_file ON shared_files(file_id);
 - Sharing goes on from the new place. A file that is open in a player is tried again at the end.
 - **What stays behind:** files Enten does not know, and files qBittorrent may still use. It says how many. If any file of the Library stays, the old folder stays in the list. An empty old folder is removed.
 - *Run setup again* asks the same question. Today it changes the folder and stops watching the old one without saying so.
-- **Move a series:** with two folders or more, the menu of a series and *Select several* have *Move to…*, by the same rules.
+- **Move a series:** with two folders or more, the menu of a series and *Select several* have *Move files to…*, by the same rules.
+- A subtitle with the name of its video goes with it, also when Enten has no row for it. Files that are marked missing point to the new folder, so they are found when they come back there.
+- The new main folder may be one of the others in the list. With nothing in the old one there is no question, and a folder like *Videos* or *Downloads* itself is never removed. Hidden and system files are left alone and not listed.
+- The settings change first, so both folders are part of the library until the old one is empty. One file at a time is written down before it moves (`library:step`), and that one is finished or undone before anything is read after a crash.
+
+**Built 27 Dec 2026** (`library/moving.rs`, `library/job.rs`, `ui/cards/folder/MoveQuestion.tsx`, `session/parts/library/`, `Library/parts/MoveDialog.tsx`). Tests stop it at every point of a rename and of a copy. In the running app, with 42 made-up files (890 MB) whose contents were compared after each step: to a network path and back (a real copy), ended by force in the middle of a 700 MB file, *Go on* after the restart, *Stop* in the middle of a file, a file held open by another program, no room at the start and in the middle, the same drive from Settings, *Leave them there* from Setup, one series from its page, and a series that another program was downloading from Enten while it was moved twice. In the mocked preview: each state of the message, the refusals, nine folders, Spanish and light, 900 px, the keyboard, reduced motion. Not tried for real: two physical drives, one that is unplugged during a copy (tests only), qBittorrent's own files (tests only), a chapter of images (tests only), macOS and Linux.
 
 **5. The folder's name.** Today `Odd Taxi/my own NAME odd taxi - 08.mkv` is *Unsorted*, because the file has a name of its own and nothing matches it.
 

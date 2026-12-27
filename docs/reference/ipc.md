@@ -199,7 +199,7 @@ type DirectTransfer = {
 | `power_status` | — | `{ onBattery: boolean; batteryPct: number \| null; batterySaver: boolean; metered: boolean; applied: "none" \| "throttle" \| "pause"; reason: "gaming" \| "away" \| "metered" \| "battery" \| null; capKbps: number \| null; idleSupported: boolean; away: boolean }`. Also the `enten:power` event, sent when any field changes. `reason`/`capKbps`/`away` cover F82 Gaming mode and *Only download while idle* (`bandwidth.*`) | 04b, 07 |
 | `stalled_list` | — | `StalledOffer[]` (`{ torrentId; since; seeders: 0; candidate: SearchHit & { safety: SafetyReport } \| null }`) | 07 |
 | `stalled_swap` / `stalled_keep` | `{ torrentId }` | `Torrent` (swap = add the candidate, pause the stalled one until it finishes, then remove it, files kept) / `{ ok: true }` | 07 |
-| `disk_status` | `{ path?: string }` | `{ freeGb: number; totalGb: number; reserveGb: number; waiting: number[] }` | 04b |
+| `disk_status` | `{ path?: string }` | `{ freeGb: number; totalGb: number; reserveGb: number; waiting: number[]; drive: string }` (`path`: that folder, or the nearest one above it that is there; without it, the download folder. `drive` is the same for two folders when a move between them needs no copy) | 04b |
 | `qb_detect` | — | `{ found: boolean; path: string \| null; version?: string }` (qBittorrent `BT_backup` folder: `%LOCALAPPDATA%\qBittorrent\BT_backup`, `~/Library/Application Support/qBittorrent/BT_backup`, `~/.local/share/qBittorrent/BT_backup`) | 07 |
 | `qb_scan` | `{ path?: string }` | `QbItem[]` (`{ infohash; name; savePath; sizeBytes; progress; state: "seeding" \| "done" \| "partial" \| "missing"; category?; tags[] }`) | 07 |
 | `qb_import` | `{ infohashes: string[]; keepSeeding: boolean; matchLibrary: boolean; path?: string }` (`path`: the folder given to `qb_scan`) | `{ imported: number; skipped: { infohash; reason }[] }` (adds with the existing `save_path` + fast-resume, then rechecks files in place; nothing is re-downloaded; existing infohashes are skipped) | 07 |
@@ -280,7 +280,7 @@ New `IpcError` variants: `Locked`, `WrongSecret { triesLeft: number }`, `Wait { 
 | Command | Args | Result | Milestone |
 |---|---|---|---|
 | `library_list` | `{ mode: Mode }` | `LibraryItem[]`, the whole library of the mode. Tabs, tags, sort and view are worked out in the page, so changing them asks nothing (this replaces the earlier `tab` / `filters` args). It also starts asking AniList for the score, minutes and author of series that lack them; `enten:library-changed` follows when they are in (D-80) | 08 |
-| `library_scan` | `{ mode?: Mode }` | `{ added: number; missing: number; unsorted: number; offline: Mode[] }` (`offline`: folders that could not be reached; nothing in them was marked missing). Answers within about 10 s of reading the disk; names AniList still has to answer arrive as `enten:library-changed`, and count as `unsorted` until then | 08 |
+| `library_scan` | `{ mode?: Mode }` | `{ added: number; missing: number; unsorted: number; offline: Mode[] }` (`offline`: folders that could not be reached; nothing in them was marked missing). While a job of the library runs: `job_running`. Answers within about 10 s of reading the disk; names AniList still has to answer arrive as `enten:library-changed`, and count as `unsorted` until then | 08 |
 | `library_unsorted` | `{ mode: Mode }` | `UnsortedFile[]`. A chapter made of images is one entry: `path` and `name` are its folder, `id` its first page. `candidates` come from what AniList answered in the last 24 h and can be empty; `series_match` asks | 08 |
 | `library_match` | `{ mode: Mode; fileIds: number[]; anilistId: number }` | `{ seriesId: number; linked: number; filed: number }`. Remembers the pick for the parsed name. Only files a download brought are moved. Also corrects files that have another series. `linked` counts the pages and subtitles that went along. Errors: `not_found`, `anilist_*` | 08 |
 | `share_create` | `{ fileId: number }` | `ShareLink`: the file's original magnet, or a new torrent made from it, shared from the library until the user stops it. Errors: `share_private`, `share_needs_dht`, `file_missing`, `share_failed`, `guard_holding`, `not_found` | 08 (D-78) |
@@ -442,11 +442,11 @@ Error codes: `not_found`, `folder_offline` (the library folder cannot be reached
 | `category_arrange` | `{ id; seriesIds: number[] }` | `null` (its own order) |
 | `library_folders` | `{ mode }` | `LibraryFolder[]`, the main one first |
 | `library_folder_add` | `{ mode; path }` | `LibraryFolder[]`. Errors: `folder_overlaps`, `folder_refused`, `folder_offline` |
-| `library_folder_remove` | `{ mode; path }` | `LibraryFolder[]`. Never the main one |
+| `library_folder_remove` | `{ mode; path }` | `LibraryFolder[]`. Never the main one. Also `job_running` |
 | `library_folder_set` | `{ mode; path; old: "move" \| "keep" }` | `null`, when it is set. With `move` the job goes on. Errors: those of `library_folder_add`, `disk_reserve`, `job_running` |
-| `library_move` | `{ seriesIds: number[]; to: string }` | `null`, when it has started. Same errors |
-| `library_job` | none | `LibraryJob \| null`: the one running, or one a crash left half done |
-| `library_job_stop` | none | `null` |
+| `library_move` | `{ seriesIds: number[]; to: string }` | `null`, when it has started. Same errors, and `not_found` |
+| `library_job` | none | `LibraryJob \| null`: the one running, or one that was stopped, failed, or was left half done by a crash. One that is done is only in the event |
+| `library_job_stop` | none | `null`. One that is not running is let go: it is not offered again |
 | `library_job_resume` | none | `null` |
 | `library_rebuild` | `{ mode }` | `null`, when it has started. `job_running` |
 | `library_names_preview` | `{ names: LibraryNames }` | `NamePreview[]` |
@@ -472,10 +472,11 @@ type LibraryJob = {
   kind: "move" | "tidy" | "add" | "rebuild"; mode: Mode; state: "running" | "done" | "stopped" | "failed" | "waiting";   // waiting: left half done by a crash
   done: number; total: number; bytes: number; totalBytes: number; name: string | null;
   left: { path: string; reason: string }[];                    // what could not go, at most 200
+  leftCount: number;                                           // all of it
 };
 ```
 
-One event: `enten:library-job` with a `LibraryJob`, at most twice a second. New error codes: `name_taken`, `folder_overlaps`, `folder_refused`, `job_running`.
+One event: `enten:library-job` with a `LibraryJob`, at most twice a second. `reason` is `in_use`, `changed`, `no_permission`, `disk_full`, `folder_offline`, `qbittorrent`, `unknown` (not of the library), or what the system said. New error codes: `name_taken`, `folder_overlaps`, `folder_refused`, `job_running`.
 
 ### Rules
 
