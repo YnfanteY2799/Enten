@@ -34,7 +34,7 @@ const QUERY: &str = "query ($search: String, $type: MediaType, $perPage: Int) {
       bannerImage
       studios(isMain: true) { nodes { name } }
       nextAiringEpisode { airingAt episode }
-      genres
+      genres popularity
     }
   }
 }";
@@ -51,7 +51,7 @@ const MEDIA_FIELDS: &str =
       bannerImage
       studios(isMain: true) { nodes { name } }
       nextAiringEpisode { airingAt episode }
-      genres isAdult";
+      genres isAdult popularity";
 
 /// What only the Series page needs, on top of [`MEDIA_FIELDS`]. Related series come with their own card.
 const DETAIL_FIELDS: &str = "description(asHtml: false) averageScore duration
@@ -224,6 +224,9 @@ pub struct AniMedia {
     pub genres: Vec<String>,
     #[serde(default)]
     pub is_adult: bool,
+    /// How many people have it in a list. Two entries can have the same title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub popularity: Option<i64>,
     /// Only a season's chart asks for these two.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start_date: Option<AniDate>,

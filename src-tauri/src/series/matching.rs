@@ -119,8 +119,11 @@ pub fn rank(query: &str, media: &[AniMedia]) -> Vec<(AniMedia, f64)> {
             )
         })
         .collect();
-    // Stable: equal scores keep AniList's order.
-    ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
+    // "Trigun" is also a prototype that AniList lists first. Stable: with nothing between them, AniList's order.
+    ranked.sort_by(|a, b| {
+        b.1.total_cmp(&a.1)
+            .then_with(|| b.0.popularity.cmp(&a.0.popularity))
+    });
     ranked
 }
 
@@ -156,6 +159,25 @@ mod tests {
         let ranked = rank(&normalize_title("frieren"), &found);
         assert_eq!(ranked[0].0.id, 1);
         assert!(ranked[0].1 >= AUTO_LINK, "{}", ranked[0].1);
+    }
+
+    #[test]
+    fn of_two_with_the_same_title_the_more_read_one_goes_first() {
+        let read_by = |media: AniMedia, popularity: i64| AniMedia {
+            popularity: Some(popularity),
+            ..media
+        };
+        let found = [
+            read_by(media(1, "Bio Luminescence", None, &["Mushishi"]), 657),
+            read_by(media(2, "Mushishi", None, &[]), 3),
+            read_by(media(3, "Mushishi", Some("Mushishi"), &[]), 30_226),
+            read_by(media(4, "Mushishi Gaitanshuu", None, &[]), 90_000),
+        ];
+        let ids: Vec<i64> = rank("mushishi", &found)
+            .iter()
+            .map(|one| one.0.id)
+            .collect();
+        assert_eq!(ids, [3, 1, 2, 4]);
     }
 
     #[test]
