@@ -26,7 +26,7 @@ Finished, safe downloads are filed into the library, show up in Library and Seri
 3. **Scan.** Launch, folder watcher (2 s), missing and moved files, a folder that is offline. With `library_scan`, `library_unsorted` and `library_match`; their buttons come with task 4. *(Built 26 Dec 2026.)*
 4. **Library page.** *(Built 26 Dec 2026 in three designs, made one the same day: D-79, `library.md` §6.5; then its look: D-80, §6.6, D-82, §6.7, D-83, §6.8, D-84, §6.9, D-85, §6.10, and D-86, §6.11.)*
 5. **Series page.** Both layouts, release options, *Get missing*, comparison, mark up to here, Previously. *(Built 26 Dec 2026: `library.md` §6.2.)*
-6. **Player.** VLC, then mpv, then MPC-HC / BE; IINA, PotPlayer and custom. Progress and history. *(Built 26 Dec 2026: `library.md` §5. Only VLC was tested for real.)*
+6. **Player.** VLC, then mpv, then MPC-HC / BE; IINA, PotPlayer and custom. Progress and history. *(Built 26 Dec 2026: `library.md` §5. VLC, mpv and MPC-HC were tested for real.)*
 7. **People.** Credits, index and profile. *(Built 26 Dec 2026: `library.md` §6.3.)*
 8. **What was waiting.** Home, Search, Plan, sidebar, qBittorrent matching, Tonight, then Continue frames. *(Built 26 Dec 2026: `library.md` §6.4.)*
 
@@ -46,6 +46,8 @@ Finished, safe downloads are filed into the library, show up in Library and Seri
 - The eight points under *Done when* in `library.md` §6.12.
 
 **Checked 26 Dec 2026** in the running app on Windows: a copy with its own data, a second copy as the second client over loopback, a virtual drive to unplug, and a portable VLC. All pass. Two things it found were fixed the same day: *Recently downloaded* and the Home hero showed downloads of adult series with *Hide 18+* on, and in Spanish *Batch* and AniList's genre names were in English (now `genreName` in `src/utils/i18n/genre.ts`, seen in the mocked preview). Not run: a move between two real drives, macOS and Linux.
+
+**Checked again 27 Dec 2026** with everything of D-79 to D-87, in the running app on Windows with made-up files: filing, *Unsorted* and picking, a dropped file, sharing off and on with a second client also after a restart, *Share* for an original and a whole series (eight files, identical), a virtual drive unplugged and back, playing with mpv closed at 9 % and past 90 %, both modes, *Hide 18+*, several series at once with one wrong one in it, an own cover after a restart, the last copy refused in *Duplicates*. The water hero, *Enso*, the alcove and *Stop sharing* were seen there too. All pass. Not run this time: a cleaned duplicate and a lost file coming back (checked the same day when they were built), 500 series, the lock with a real PIN, two real drives, macOS and Linux.
 
 ## Tests
 

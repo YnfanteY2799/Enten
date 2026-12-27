@@ -119,7 +119,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 | Player | Follows playback | Order |
 |---|---|---|
 | VLC | HTTP on `127.0.0.1`, a free port and a random password per launch, every 2 s | First: it is on the build machine |
-| mpv | JSON IPC over a named pipe / socket | Second; needs mpv installed to test |
+| mpv | JSON IPC over a named pipe / socket | Second |
 | MPC-HC / BE | Its web interface, on a free port given at launch | Third; same |
 | IINA | mpv's IPC | Written, untested without a Mac |
 | PotPlayer, custom | Only knows when it closes | Asks *Finished episode 27?* |
@@ -129,7 +129,8 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 
 *Built 26 Dec 2026 (`src-tauri/src/player/`, `src/components/session/parts/player/`).*
 
-- **What was tested:** VLC 3.0.24 on Windows, for real: resume, position, pause, the ending chapter, a file with two episodes, the picture, folders with accents. mpv, MPC-HC / BE, IINA and PotPlayer are written from their documentation and tested only against stand-ins, because the build machine has none of them.
+- **What was tested:** VLC 3.0.24 on Windows, for real: resume, position, pause, the ending chapter, a file with two episodes, the picture, folders with accents. mpv (10 Dec 2026 build) and MPC-HC 2.8.7 the same way on 27 Dec 2026, with portable copies; MPC-HC gives no picture. MPC-BE, IINA and PotPlayer are written from their documentation and tested only against stand-ins.
+- **Known, MPC-HC:** its web page answers the whole network, not only this computer, unless the user ticks *Allow access from localhost only* in its options (`WebServerLocalhostOnly`, off by default). It shows folders of the disk too. Windows Firewall asks first. Enten starts it with `/webport`, and there is no argument that limits it. Not solved yet.
 - **VLC serves one page of Enten's own** (`now.json`), not its web interface, on `127.0.0.1` behind a password made for each launch. Nothing in the user's VLC settings changes. It is started inside that page's folder, because VLC cannot serve a path with an accent in it.
 - **The picture** is taken every minute and on pause, with the user's own snapshot settings put back right after and VLC's text off for that moment.
 - **When it counts as watched:** at `player.watchedAt`, or when a chapter named as the ending starts in the second half, whichever is first. Then the position is cleared and every episode in the file is marked.
