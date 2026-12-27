@@ -655,6 +655,11 @@ CREATE INDEX idx_shared_files_file ON shared_files(file_id);
 - A new episode of a series that Enten filed in another folder goes there, beside the rest. While that drive is away, it goes to the main one.
 - Refused: a folder that holds another library folder or is inside one, one of the other mode, Enten's own data, the Windows folder.
 - Taking a folder away deletes nothing on the disk. It says how many series and files leave the Library, and that sharing them stops. Progress, notes and categories stay. Adding it again brings the files back.
+- What was known of its files (series, episode, quality, the download they came with) is kept in `app_state` under `folder:<mode>:<path>`, and comes back as it was, also while its drive is away. A series leaves the shelf when it has no file in another folder. *Undo* adds the folder again.
+- *Enten filed it there* is a file that came with a download. With as many in two folders, the main one. What waited in `Unsorted` goes to the same place once it has a series.
+- A folder that is away marks nothing missing, and the other folders are scanned as always.
+
+**Built 27 Dec 2026** (`library/folders.rs`, `Settings/sub-settings/LibrarySection.tsx`, `Settings/parts/library/`). Tests cover what is kept and comes back, where new episodes go, what is refused and a folder that is away. In the running app, with made-up files: added and read, taken out with the files untouched, back with *Undo* (status, note and a series picked by hand), away while the app ran, there and watched after a restart. In the mocked preview: each error, nine folders, the keyboard alone, manga in Spanish and light at 1000 px, 900 px, reduced motion. Not tried for real: a download filed in another folder, a drive that is unplugged (the folder was renamed instead), a network share, macOS and Linux.
 
 **4. Change the Library folder.** *Change* on the main folder of a mode asks what to do with what is in the old one:
 
