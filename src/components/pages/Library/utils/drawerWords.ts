@@ -31,7 +31,9 @@ export function drawerWords(drawer: DrawerKey, filter: ShelfFilter, mode: Mode, 
 	const { years, yours, score } = filter;
 	switch (drawer) {
 		case "genre":
-			return picked(filter, ["genre", "tag"], mode, t);
+			return picked(filter, ["genre"], mode, t);
+		case "tag":
+			return picked(filter, ["tag"], mode, t);
 		case "year":
 			return [...(years ? [years[0] === years[1] ? String(years[0]) : years.join("–")] : []), ...picked(filter, ["season"], mode, t)];
 		case "length":

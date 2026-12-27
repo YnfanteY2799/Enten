@@ -82,22 +82,22 @@ export default function Tray({ drawer, ...props }: TrayProps & { drawer: DrawerK
 	const t = useT();
 
 	switch (drawer) {
-		case "genre": {
+		case "genre":
+			return (
+				<Facet title={t("library.facet.genre")} className="col-span-12">
+					<Chips {...props} pick="genre" values={countWords(items.flatMap(({ genres }) => genres)).map(({ value }) => value)} />
+					<p className="mt-3 text-[12.5px] text-muted-foreground">{t("library.pick.hint")}</p>
+				</Facet>
+			);
+		case "tag": {
 			const tags = countWords(items.flatMap((item) => item.tags)).map(({ value }) => value);
 			return (
-				<>
-					<Facet title={t("library.facet.genre")} className="col-span-8">
-						<Chips {...props} pick="genre" values={countWords(items.flatMap(({ genres }) => genres)).map(({ value }) => value)} />
-					</Facet>
-					<Facet title={t("library.facet.tag")} className="col-span-4">
-						{tags.length > 0 ? (
-							<Chips {...props} pick="tag" values={tags} />
-						) : (
-							<p className="text-[13.5px] text-muted-foreground">{t("library.facet.noTags")}</p>
-						)}
-						<p className="mt-3 text-[12.5px] text-muted-foreground">{t("library.pick.hint")}</p>
-					</Facet>
-				</>
+				<Facet title={t("library.facet.tag")} className="col-span-12">
+					{tags.length > 0 && <Chips {...props} pick="tag" values={tags} />}
+					<p className={tags.length > 0 ? "mt-3 text-[12.5px] text-muted-foreground" : "text-[13.5px] text-muted-foreground"}>
+						{t(tags.length > 0 ? "library.pick.hint" : "library.facet.noTags")}
+					</p>
+				</Facet>
 			);
 		}
 		case "year": {
@@ -151,7 +151,7 @@ export default function Tray({ drawer, ...props }: TrayProps & { drawer: DrawerK
 						<Chips {...props} pick="mine" values={["unwatched", "seen", "here", "nothing", "shared"]} />
 					</Facet>
 					<Facet title={t("library.facet.you")} className="col-span-6">
-						<Chips {...props} pick="mine" values={["favorite", "unscored", "airing"]} />
+						<Chips {...props} pick="mine" values={["favorite", "airing", "unscored", "untagged"]} />
 					</Facet>
 				</>
 			);

@@ -22,7 +22,8 @@ export type ShelfFilter = Readonly<Record<PickKey, Picks>> & {
 
 /** The drawers of the strip, in their order, with what each one holds. */
 export const DRAWERS = {
-	genre: ["genre", "tag"],
+	genre: ["genre"],
+	tag: ["tag"],
 	year: ["years", "season"],
 	length: ["len"],
 	stage: ["far"],
@@ -96,6 +97,7 @@ export const MINE = {
 	shared: ({ shares }) => shares.length > 0,
 	favorite: ({ favorite }) => favorite !== null,
 	unscored: ({ score }) => score === null,
+	untagged: ({ tags }) => tags.length === 0,
 	airing: ({ airing }) => airing === "RELEASING",
 } as const satisfies Record<string, (item: LibraryItem) => boolean>;
 export type MineKey = keyof typeof MINE;
