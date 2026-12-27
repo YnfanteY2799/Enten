@@ -1049,6 +1049,7 @@ pub enum LibraryCard {
     Foil,
     Waterline,
     Book,
+    Enso,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1627,6 +1628,7 @@ mod tests {
             ("minimal", LibraryCard::Upright),
             ("book", LibraryCard::Book),
             ("waterline", LibraryCard::Waterline),
+            ("enso", LibraryCard::Enso),
         ] {
             value["library"] = json!({ "cardStyle": { "anime": old } });
             let settings = parse(value.clone()).unwrap();

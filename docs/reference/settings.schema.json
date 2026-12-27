@@ -2133,6 +2133,7 @@
         "depth",
         "foil",
         "waterline",
+        "enso",
         "book"
        ],
        "default": "poster"
@@ -2149,6 +2150,7 @@
         "depth",
         "foil",
         "waterline",
+        "enso",
         "book"
        ],
        "default": "spine"

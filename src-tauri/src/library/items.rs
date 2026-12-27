@@ -85,6 +85,21 @@ pub struct LibraryItem {
     pub added_at: i64,
     pub started_at: Option<i64>,
     pub completed_at: Option<i64>,
+    /// What is shared of it now, or was when sharing was paused. The last one started first.
+    pub shares: Vec<Share>,
+}
+
+/// A torrent that shares files of a series from the library.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Share {
+    pub torrent_id: i64,
+    pub name: String,
+    pub paused: bool,
+    /// Made with *Share* from a file here, not the torrent that brought it.
+    pub made: bool,
+    /// The library files in it.
+    pub file_ids: Vec<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -254,6 +269,19 @@ async fn read(
     .bind(only)
     .fetch_all(&mut *tx)
     .await?;
+    // The same rule as `is_shared` in the engine.
+    let shared: Vec<(i64, i64, String, bool, bool, i64)> = sqlx::query_as(
+        "SELECT f.series_id, t.id, t.name, t.state = 'paused', f.torrent_id IS NULL, f.id \
+         FROM files f JOIN torrent_files tf ON tf.id = f.torrent_file_id JOIN torrents t ON t.id = tf.torrent_id \
+         JOIN series s ON s.id = f.series_id \
+         WHERE f.missing_at IS NULL AND (t.state = 'seeding' OR (t.state = 'paused' AND t.completed_at IS NOT NULL)) \
+           AND (?1 IS NULL OR s.mode = ?1) AND (?2 IS NULL OR s.id = ?2) \
+         ORDER BY t.id DESC, tf.index_in_torrent",
+    )
+    .bind(mode)
+    .bind(only)
+    .fetch_all(&mut *tx)
+    .await?;
     tx.commit().await?;
 
     let mut by_series: HashMap<i64, Vec<Unit>> = HashMap::new();
@@ -263,13 +291,36 @@ async fn read(
             .or_default()
             .push(unit(row)?);
     }
+    let mut shares = shares_by_series(shared);
     let now = now_ms();
     rows.iter()
         .map(|row| {
-            let units = by_series.remove(&row.try_get("id")?).unwrap_or_default();
-            item(row, units, now).map_err(IpcError::from)
+            let id: i64 = row.try_get("id")?;
+            let units = by_series.remove(&id).unwrap_or_default();
+            let mut item = item(row, units, now)?;
+            item.shares = shares.remove(&id).unwrap_or_default();
+            Ok(item)
         })
         .collect()
+}
+
+/// Rows of one torrent follow each other.
+fn shares_by_series(rows: Vec<(i64, i64, String, bool, bool, i64)>) -> HashMap<i64, Vec<Share>> {
+    let mut out: HashMap<i64, Vec<Share>> = HashMap::new();
+    for (series_id, torrent_id, name, paused, made, file_id) in rows {
+        let shares = out.entry(series_id).or_default();
+        match shares.last_mut().filter(|one| one.torrent_id == torrent_id) {
+            Some(share) => share.file_ids.push(file_id),
+            None => shares.push(Share {
+                torrent_id,
+                name,
+                paused,
+                made,
+                file_ids: vec![file_id],
+            }),
+        }
+    }
+    out
 }
 
 fn unit(row: &SqliteRow) -> Result<Unit, sqlx::Error> {
@@ -384,6 +435,7 @@ fn item(row: &SqliteRow, mut units: Vec<Unit>, now: i64) -> Result<LibraryItem, 
         started_at: row.try_get("started_at")?,
         completed_at: row.try_get("completed_at")?,
         next: next(units, counted, &released),
+        shares: Vec::new(),
     })
 }
 
@@ -512,6 +564,43 @@ mod tests {
         let next = one.next.as_ref().unwrap();
         assert_eq!((next.number, next.file_id), (2.0, Some(2)));
         assert_eq!(list(&db, Mode::Anime, false).await.unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_series_says_what_is_shared_of_it() {
+        let (_dir, db) = library(&[
+            "INSERT INTO series (id, mode, title_romaji, created_at, updated_at) VALUES (1, 'anime', 'Shared', 0, 0), (2, 'anime', 'Not shared', 0, 0)",
+            "INSERT INTO library_items (series_id, added_at, updated_at) VALUES (1, 5, 0), (2, 5, 0)",
+            "INSERT INTO torrents (id, infohash, name, mode, state, save_path, added_at, completed_at) VALUES \
+             (1, 'a', 'Batch', 'anime', 'seeding', '', 0, 1), (2, 'b', 'Episode 3', 'anime', 'paused', '', 0, 1), \
+             (3, 'c', 'Stopped', 'anime', 'completed', '', 0, 1), (4, 'd', 'Half', 'anime', 'paused', '', 0, NULL)",
+            "INSERT INTO torrent_files (id, torrent_id, relative_path, size_bytes, index_in_torrent) VALUES \
+             (1, 1, 'x', 1, 0), (2, 1, 'y', 1, 1), (3, 2, 'z', 1, 0), (4, 3, 'v', 1, 0), (5, 4, 'w', 1, 0), (6, 1, 'gone', 1, 2)",
+            "INSERT INTO files (id, path, size_bytes, mtime, series_id, seen_at, missing_at, torrent_id, torrent_file_id) VALUES \
+             (1, 'x', 1, 0, 1, 0, NULL, 1, 1), (2, 'y', 1, 0, 1, 0, NULL, 1, 2), (3, 'z', 1, 0, 1, 0, NULL, NULL, 3), \
+             (4, 'v', 1, 0, 2, 0, NULL, 3, 4), (5, 'w', 1, 0, 2, 0, NULL, 4, 5), (6, 'gone', 1, 0, 1, 0, 9, 1, 6)",
+        ])
+        .await;
+        let shares = one(&db, 1).await.unwrap().unwrap().shares;
+        let share = |torrent_id, name: &str, paused, made, file_ids: &[i64]| Share {
+            torrent_id,
+            name: name.into(),
+            paused,
+            made,
+            file_ids: file_ids.to_vec(),
+        };
+        assert_eq!(
+            shares,
+            [
+                share(2, "Episode 3", true, true, &[3]),
+                share(1, "Batch", false, false, &[1, 2])
+            ]
+        );
+        let all = list(&db, Mode::Anime, true).await.unwrap();
+        assert!(
+            all.iter()
+                .any(|one| one.series_id == 2 && one.shares.is_empty())
+        );
     }
 
     #[tokio::test]
