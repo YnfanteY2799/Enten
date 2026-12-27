@@ -12,7 +12,7 @@
 ## Rules
 
 - One heart everywhere (series page, card quick edit, person page, music rows). Toggling shows the undo toast (F170).
-- `storage.favourites` (default true): auto-delete, *Free up space* and cleanup (F21) skip hearted series and the files of liked themes.
+- `storage.favourites` (default true): auto-delete, *Free up space* and cleanup (F21) skip hearted series and the files of liked themes. *Duplicates* (F40) lists them and marks nothing by itself.
 - Order: drag to reorder inside a tab (`position`).
 
 ## Sync (F158)

@@ -511,12 +511,20 @@ No new setting or command. `library.mine` in the address gains `untagged`.
 
 *Built 27 Dec 2026* (`utils/finish.ts`, `parts/editor/FinishField.tsx`). Checked in the separate copy with real data: saved, counted again after 14 episodes were marked, and there after a restart. The counting was checked over a missed day, midnight, a change of the clock and a new year, in three time zones. In the mocked preview: an airing series, no known end, a date that passed, a wrong date, a failed save, *With a date*, manga in Spanish and light at 900 px, the arrows inside the date in *A look inside*.
 
-**5. Duplicates.** In *Space*: *4.2 GB in duplicates*, when there are any. It opens a list by series: each episode with its files, their quality, group and size.
+**5. Duplicates.** In *Space*: *4.2 GB in duplicates*, when there are any. It opens a list (`?duplicates=1`) by series: each episode with its files, their quality, group and size.
 
 - **What is a duplicate:** two or more files of the same episode, chapter or volume that are here. A file with several episodes is not a duplicate of one of them, nor a volume of its chapters.
 - **What it proposes to keep:** the highest resolution, then the newer version (v2), then the larger file. You can pick another, or *Keep both*, which is remembered.
 - **Nothing goes before you press** *Send 6 files to the bin*. They go to the recycle bin, never for good. Rust checks again that one file of each stays, and refuses otherwise.
-- A file that is being shared is not marked, and says that removing it stops the sharing.
+- A file that is being shared is not marked, and says that removing it stops the sharing. One that came from qBittorrent is not marked either: qBittorrent may still use it.
+- Of a favorite nothing is marked by itself while `storage.favourites` is on (D-67). *Mark the others* does it in one press.
+- A name without a resolution cannot be compared by it. Such a file counts as the best when it is larger than the best one with a resolution, and else as the lowest.
+- The file that stays has to be on the disk with the size it had, and be another file than the one that goes, also when a link leads to it. If not, nothing is sent and the folder is scanned again. All of it is checked before the first file goes.
+- Subtitles Enten filed with a video go with it, unless two videos share their name. A chapter of images counts as one file and goes with its folder.
+- The bin gives the room back when it is emptied, and the message says so.
+- With only *Keep both* left, *Space* says *Duplicates you keep: 3*, and that opens the same list.
+
+*Built 27 Dec 2026* (`library/duplicates.rs`, `parts/duplicates/`, `utils/useDuplicates.ts`). Checked in the separate copy with made-up files, through the page: seven sent to the Windows bin, a v2 kept over the older file, a shared one whose sharing stopped, one held open by another program that stayed until it was free, one restored from the bin that was offered again, and *Keep both* after a restart. Refused with nothing touched: every file of an episode, the only one, and a copy taken away just before the press. Tests cover chapters of images, subtitles, a file with two episodes, links to the same file, a drive that is away and files that came from a torrent. In the mocked preview: each error, 800 duplicates, the keyboard alone, manga in Spanish and light at 900 px, reduced motion. A chapter folder was not sent to the real bin, and macOS and Linux were not checked.
 
 **6. Get lost files back.** When a scan finds files gone, a line says so: *3 episodes are not where they were*. It opens a list by series, and nothing starts by itself.
 
