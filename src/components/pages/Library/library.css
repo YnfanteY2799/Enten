@@ -281,7 +281,7 @@
 	min-width: 0;
 	padding: calc(13px * var(--k, 1)) 16px calc(11px * var(--k, 1));
 }
-.lib-ticket .lib-body > b {
+:where(.lib-ticket) .lib-body > b {
 	font:
 		700 calc(18px * var(--k, 1)) / 1.2 "Shippori Mincho",
 		serif;
@@ -509,7 +509,7 @@
 	overflow: hidden;
 	border-radius: var(--lib-round);
 }
-.lib-depth .lib-far > * {
+:where(.lib-depth) .lib-far > * {
 	position: absolute;
 	inset: -6% -9%;
 	filter: brightness(0.55) saturate(1.1);

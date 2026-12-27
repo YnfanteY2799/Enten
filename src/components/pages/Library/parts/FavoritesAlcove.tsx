@@ -84,7 +84,7 @@ function First({ item, edits, place }: AlcoveItemProps): ReactNode {
 			<ShelfPicture
 				wide
 				item={item}
-				className="absolute! inset-y-0 right-0 hidden w-[42%] [mask-image:linear-gradient(90deg,transparent,#000_55%)] @3xl:block"
+				className="absolute! inset-y-0 right-0 hidden w-[42%] [mask-image:linear-gradient(90deg,transparent,#000_55%)] @3xl:block dark:opacity-60"
 			/>
 			<Cover item={item} className="h-60" />
 			<div className="relative min-w-0 flex-1 @3xl:max-w-[calc(58%-12rem)]">
