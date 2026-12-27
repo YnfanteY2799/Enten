@@ -1,6 +1,6 @@
 # Library, Series and playback (M08) · docs v1.17
 
-> **Contract for Milestone 08, approved by Yassett on 25 Dec 2026.** Decisions: sharing, filing and `Unsorted` (**D-76**), scope (**D-77**), Share (**D-78**), one Library (**D-79**, **D-80**, **D-82**, **D-83**). Commands and types: [`ipc.md`](ipc.md) → *Library, series, progress*. Tables: [`schema-v11-library.sql`](schema-v11-library.sql) (migration 0018; it has shipped, so later changes go in the next free number: 0019 is Home's widgets). Screens: [`library-following.md`](library-following.md), [`rc19-screens.md`](rc19-screens.md), SPEC-technical §3.4, §5.1, §10.
+> **Contract for Milestone 08, approved by Yassett on 25 Dec 2026.** Decisions: sharing, filing and `Unsorted` (**D-76**), scope (**D-77**), Share (**D-78**), one Library (**D-79**, **D-80**, **D-82**, **D-83**, **D-84**). Commands and types: [`ipc.md`](ipc.md) → *Library, series, progress*. Tables: [`schema-v11-library.sql`](schema-v11-library.sql) (migration 0018; it has shipped, so later changes go in the next free number: 0019 is Home's widgets). Screens: [`library-following.md`](library-following.md), [`rc19-screens.md`](rc19-screens.md), SPEC-technical §3.4, §5.1, §10.
 
 ## 1. Filing
 
@@ -142,7 +142,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 ## 6. Screens
 
 - **Library:** one design, with cards you can edit (D-79, instead of the three of F154). Tabs, find, filter, sort and view are worked out in the page from one `library_list`. Card styles (F172), quick edit, badge and *aired* sort (F167). Franchise cards and Collections are not shown until M21.
-  Built 26 Dec 2026: §6.1, §6.5 and, how it looks now, §6.6 (D-80) §6.7 (D-82) and §6.8 (D-83).
+  Built 26 Dec 2026: §6.1, §6.5 and, how it looks now, §6.6 (D-80) §6.7 (D-82), §6.8 (D-83) and §6.9 (D-84).
 - **Order of the favorites (F157):** the Favorites tab opens in *My order*. *Change order* makes it a list: drag by the handle, Space and the arrows, or the arrow buttons.
 - **Series** `#/Series/:id`: SPEC-technical §3.4. A series card anywhere calls `series_open` first, which gives a series its id without adding it to the library. Built 26 Dec 2026: §6.2. Release options and *Get missing* use `search_query`; release comparison (F164) sets two or three of those results side by side, so neither needs a command.
 - **Not shown until they work:** *Read* (M10), *Follow* (M09). Manga can be opened in its folder and marked read.
@@ -165,7 +165,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 - **Keyboard:** the shelf is one tab stop. Arrows, Home and End move inside it, *E* edits the series. The hero stays with the card that has the focus until the mouse really moves.
 - **Unsorted** groups the files of one release, so one pick links them all.
 
-**Differs from the prototype until later:** the hero offers *Watch* or *Resume* when the next episode is on this computer, or *Find*, which opens the Series page on that unit. A manga only says that the chapter is here: no *Read* (M10), no History link (M13), no franchises or Collections (M21). The hero shows facts in place of a synopsis: `library_list` has none.
+**Differs from the prototype until later:** the hero (now §6.9) offers *Watch* or *Resume* when the next episode is on this computer, or *Find*, which opens the Series page on that unit. A manga only says that the chapter is here: no *Read* (M10), no History link (M13), no franchises or Collections (M21). The hero shows facts in place of a synopsis: `library_list` has none.
 
 ### 6.2 The Series page
 
@@ -399,6 +399,23 @@ No setting, command or address changes.
 No setting or command changes.
 
 **Checked 27 Dec 2026** in the mocked preview: the panel in *Poster*, *Waterline*, *Spine*, *Ticket* and *Foil* in Compact, with four and five shelves, on a finished series, in both themes and in black, both modes, English and Spanish, at 900 px; from the keyboard; the sheet opened, used, undone with Ctrl+Z and closed; text contrast. **Known:** in a narrow window the sheet covers part of the undo toast, as the sheet of Downloads does; Ctrl+Z works. Not looked at: the built app.
+
+### 6.9 A hero about the library, the years and more dither (D-84)
+
+*Asked for by Yassett on 27 Dec 2026: "I want each screen hero to be useful according to the screen we are in". Where it differs from §6.7 and §6.8, this one holds.*
+
+**Why:** the hero showed the series you left off at, large, with *Resume*. Home does that already. In the Library the question is what you have and what you can watch now.
+
+1. **The hero, left:** what is ready on this computer and about how long it takes ("39 episodes here, about 21 hours"), in how many series, and the series closest to its end. *Show them* leaves only those on the shelf; the same button shows everything again. Beside it, one small button goes on with the series you were on last. With nothing on this computer it says how many series there are and how many are in progress, and that small button becomes the main one.
+2. **The hero, right:** where every series stands, as one dithered water: *Not started*, *Started*, *Nearly done*, *Finished*, *Left alone* (untouched for 3 months). It is higher where there are more, with up to three covers afloat, the last touched in front. Each series is in one part only, so the five add up to the library. A press shows exactly those on the shelf, on *All*, in place of any other filter; a second press shows everything. It is in the address (`?far=`), so Back undoes it.
+3. **Pointing at a card** (*The hero follows the card*) shows that series on the left as before, and lights its part on the right.
+4. **The line on top:** how many series, and how much room they take. *Files need a series* stays beside it.
+5. **Year** starts with one press each: *Any year*, the decades the library has with their counts, *Last 5 years*. Under them a column for each year, to press or drag over, with the years written below; a line with two ends to trim it, which also works with the arrow keys; and the chosen years with their count, live while you drag. It is saved when you let go. The two fields to type a year in are gone. The seasons have a drawing each.
+6. **Dither on the page:** mist and still water in the palette's ink behind everything (`ui/dither/DitherMist`), painted once and still; how far you are is a line of dithered ink on every card and in the List.
+
+No setting, command or address changes.
+
+**Checked 27 Dec 2026** in the mocked preview: both modes, light, dark and black, English, and Spanish at 900 px, 1920 px, 1, 18 and 500 series, nothing on this computer, reduced motion; each press and Back; the parts of the water and the years from the keyboard; dragging with the pointer; text contrast. Scrolling 500 series costs the same with the mist as without. The line of progress was looked at in *Poster*, *Spine*, *Print*, *Depth*, *Foil* and *Upright* and in the List. Not looked at: the built app.
 
 ## 7. Not in M08
 

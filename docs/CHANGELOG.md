@@ -4,6 +4,16 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.23 · 27 Dec 2026 — A hero for each screen
+
+**Why:** the Library's hero showed the same as Home's.
+
+### What changed
+
+- **D-84:** each hero answers the question of its own screen (`design-system.md`, *What each hero is for*). The Library's says what is ready here and where every series stands, and both filter the shelf; *Year* is redrawn; more dither on the page (`library.md` §6.9).
+
+---
+
 ## v1.22 · 27 Dec 2026 — The Library's filter, panel and gear
 
 **Why:** Yassett asked for a better panel on the cards, the filter above the tabs, and a settings sheet as on the other screens.

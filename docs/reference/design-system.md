@@ -99,6 +99,22 @@ Motion: opacity + transform only; reduced motion = fades. **Blur (D-59, RC-17.1,
 
 **Icon (D-47):** Enten v7.1 koi from `enten-icon-release/` — `tauri/` (all Tauri sizes), `web/` favicons for light and dark, `react/EntenIcon` (props `intro`, `animateInView`, `clickAnimation`, `title`). The ukiyo-e variants (`tauri-ukiyoe/`, `web-ukiyoe/`) are optional alternates.
 
+## What each hero is for (D-84)
+
+A hero answers the question someone opens that screen with, from real data, and what it shows can be acted on there. It does not repeat the hero of another screen. A screen without such a question has none.
+
+| Screen | Its question | What the hero does |
+|---|---|---|
+| Home | Where was I? | Goes on with what you are in the middle of |
+| Search | Where is it? | Takes the words, the filters and the sources to ask |
+| Library | What do I have, and what is ready now? | Says what is on this computer, shows where every series stands, and filters the shelf |
+| Downloads | How is it going? | Shows the speed, and sets the limits |
+| Sources | Do they answer? | Shows who answers and how fast, and checks them |
+| Series, People | What is this one? | Is about that one alone, with its own actions |
+| Settings | – | None |
+
+Not built yet; each one follows its design: Following, what comes next and when (F5). Calendar, what airs today. History, how the week went and where to resume (F19). Stats, the story of the numbers (F78). For you, one pick and why (F57). Music, what plays (F80).
+
 ## RC-14 screen index
 
 Paths relative to `design/rc-14/png/` (desktop 1440 wide, mobile 390 wide). Routes and test hooks: `security-lock.md` (RC-16: §5).
