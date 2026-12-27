@@ -24,7 +24,7 @@ Finished, safe downloads are filed into the library, show up in Library and Seri
 1. **Base.** Migration 0018. Typed `library`, `player`, `home` and `search` settings, `shareWhenDone`. Types in `src/api/Library`, `Series`, `Player`, `People`.
 2. **Filing and sharing.** Match, templates, move, `Unsorted`, retry; the librqbit storage factory; file what is in `completed`; then *Share* (`share_create`).
 3. **Scan.** Launch, folder watcher (2 s), missing and moved files, a folder that is offline. With `library_scan`, `library_unsorted` and `library_match`; their buttons come with task 4. *(Built 26 Dec 2026.)*
-4. **Library page.** *(Built 26 Dec 2026 in three designs, made one the same day: D-79, `library.md` §6.5; then its look: D-80, §6.6, and D-82, §6.7.)*
+4. **Library page.** *(Built 26 Dec 2026 in three designs, made one the same day: D-79, `library.md` §6.5; then its look: D-80, §6.6, D-82, §6.7, and D-83, §6.8.)*
 5. **Series page.** Both layouts, release options, *Get missing*, comparison, mark up to here, Previously. *(Built 26 Dec 2026: `library.md` §6.2.)*
 6. **Player.** VLC, then mpv, then MPC-HC / BE; IINA, PotPlayer and custom. Progress and history. *(Built 26 Dec 2026: `library.md` §5. Only VLC was tested for real.)*
 7. **People.** Credits, index and profile. *(Built 26 Dec 2026: `library.md` §6.3.)*

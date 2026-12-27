@@ -4,6 +4,16 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.22 · 27 Dec 2026 — The Library's filter, panel and gear
+
+**Why:** Yassett asked for a better panel on the cards, the filter above the tabs, and a settings sheet as on the other screens.
+
+### What changed
+
+- **D-83:** the filter stands above the tabs, a gear opens *Library settings* with Layout, *Shelves* and the cards, and quick edit starts with *Watch* or *Find* (`library.md` §6.8).
+
+---
+
 ## v1.21 · 27 Dec 2026 — The Library in the app's own design
 
 **Why:** the Library had a look of its own, far from the clean one of the other screens.

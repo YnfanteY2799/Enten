@@ -1,6 +1,6 @@
 # Library, Series and playback (M08) · docs v1.17
 
-> **Contract for Milestone 08, approved by Yassett on 25 Dec 2026.** Decisions: sharing, filing and `Unsorted` (**D-76**), scope (**D-77**), Share (**D-78**), one Library (**D-79**, **D-80**, **D-82**). Commands and types: [`ipc.md`](ipc.md) → *Library, series, progress*. Tables: [`schema-v11-library.sql`](schema-v11-library.sql) (migration 0018; it has shipped, so later changes go in the next free number: 0019 is Home's widgets). Screens: [`library-following.md`](library-following.md), [`rc19-screens.md`](rc19-screens.md), SPEC-technical §3.4, §5.1, §10.
+> **Contract for Milestone 08, approved by Yassett on 25 Dec 2026.** Decisions: sharing, filing and `Unsorted` (**D-76**), scope (**D-77**), Share (**D-78**), one Library (**D-79**, **D-80**, **D-82**, **D-83**). Commands and types: [`ipc.md`](ipc.md) → *Library, series, progress*. Tables: [`schema-v11-library.sql`](schema-v11-library.sql) (migration 0018; it has shipped, so later changes go in the next free number: 0019 is Home's widgets). Screens: [`library-following.md`](library-following.md), [`rc19-screens.md`](rc19-screens.md), SPEC-technical §3.4, §5.1, §10.
 
 ## 1. Filing
 
@@ -142,7 +142,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 ## 6. Screens
 
 - **Library:** one design, with cards you can edit (D-79, instead of the three of F154). Tabs, find, filter, sort and view are worked out in the page from one `library_list`. Card styles (F172), quick edit, badge and *aired* sort (F167). Franchise cards and Collections are not shown until M21.
-  Built 26 Dec 2026: §6.1, §6.5 and, how it looks now, §6.6 (D-80) and §6.7 (D-82).
+  Built 26 Dec 2026: §6.1, §6.5 and, how it looks now, §6.6 (D-80) §6.7 (D-82) and §6.8 (D-83).
 - **Order of the favorites (F157):** the Favorites tab opens in *My order*. *Change order* makes it a list: drag by the handle, Space and the arrows, or the arrow buttons.
 - **Series** `#/Series/:id`: SPEC-technical §3.4. A series card anywhere calls `series_open` first, which gives a series its id without adding it to the library. Built 26 Dec 2026: §6.2. Release options and *Get missing* use `search_query`; release comparison (F164) sets two or three of those results side by side, so neither needs a command.
 - **Not shown until they work:** *Read* (M10), *Follow* (M09). Manga can be opened in its folder and marked read.
@@ -157,7 +157,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 
 *Built 26 Dec 2026 (`src/components/pages/Library/`, `library/items.rs`, `edit.rs`).*
 
-- **Address:** `?tab=`, `?q=`, `?show=`, `?format=`, `?tag=`, `?cards=1` (*Edit cards*), `?edit=<seriesId>` and `?unsorted=1`. View, sort, the badge and *The hero follows the card* are `library.*` settings; style, size and what a card shows are kept per mode. They are also in Settings › Appearance.
+- **Address:** `?tab=`, `?q=`, `?show=`, `?format=`, `?tag=`, `?settings=1` (the gear, §6.8), `?edit=<seriesId>` and `?unsorted=1`. View, sort, the badge and *The hero follows the card* are `library.*` settings; style, size and what a card shows are kept per mode. They are also in Settings › Appearance.
 - **What it counts:** episodes or chapters; volumes when a manga has no chapters. Specials never count. A file with two episodes counts for both. A missing file does not count.
 - **Quick edit:** status, score, heart, *Remove*. Status has Undo. *Remove* waits for the undo toast.
 - ***Delete files too*** asks first, then sends the files to the recycle bin and stops sharing them. When a drive has no bin or a file is in use, the series stays and the page says so. Nothing is ever deleted for good.
@@ -244,7 +244,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 - **Filter:** unwatched, on this computer, still airing, format, genres and your tags. What is on stands beside the toolbar as chips you can take away, with *Clear all*.
 - **Sort:** as now, plus *Recently added* and *Size on disk*.
 
-**Edit cards** (`?cards=1`) opens over the shelf, and the shelf changes as you choose. Saved for anime and manga apart:
+**Edit cards** (now in the gear's sheet, §6.8) opens over the shelf, and the shelf changes as you choose. Saved for anime and manga apart:
 
 - **Style:** Poster, Spine, Banner, Info, Minimal, Book. Each is drawn with one of your own series.
 - **Size:** small, medium or large, for the Grid view.
@@ -385,6 +385,20 @@ Within a drawer, choices of the same kind add up (*TV or film*); genres and tags
 No setting, command or address changes.
 
 **Checked 27 Dec 2026** in the mocked preview with real covers: all eleven styles in Grid, a List, both themes, both modes, Spanish at 900 px, an empty library, nothing found; pointing, the arrows, *Esc*, Back; text contrast. With 500 series, scrolling without a graphics card, the middle frame takes about 8.5 ms in *Poster* and *Spine* and 17 ms in *Waterline*. *Waterline* was at 8.6 before in a 1280 px window: five covers fit in a row there now instead of four, so more water moves at once. With as many covers in a row it costs the same as before. Not looked at again: every style in every size and in Compact, and the page in the built app.
+
+### 6.8 The filter, the panel of a card and the gear (D-83)
+
+*Asked for by Yassett on 27 Dec 2026. Where it differs from §6.6 and §6.7, this one holds.*
+
+1. **The filter stands above the tabs.** Its open choices push the tabs and the shelf down. The counts on the tabs still follow the filter.
+2. **The panel of a card** (quick edit, F167) starts with what you most likely want: *Watch* or *Find*, or *A look inside* when nothing is next, with the heart beside it. Under it the shelf the series is on, as one strip with a drawing and a word for each, and a line with your stars, *A look inside*, the pencil, *Share* and the bin. It has the colours of the theme. It says the name only where the card does not (*Spine* and *Compact*). It moves up when there is no room under the card. On a *Poster* of medium or large size the same stands at the foot of the cover, white on dark, with drawings alone.
+3. **The line** has *Order*, *Pick for me* and a gear.
+4. **The gear** opens *Library settings* (`?settings=1`), a sheet as on Downloads and Sources. *The shelf*: Layout, *Shelves*, and whether the hero follows the card. *Cards*: the eleven styles drawn with one of your own series, the size, what cards show, the badge, and *Reset*. It takes the place of the *Cards* menu and of *Edit cards* (`?cards=1`). The shelf behind it is not blurred, because it changes as you choose. Each change has an undo toast; *Shelves* is a step in the address, so Back undoes it.
+5. *Waterline* is a little clearer under water, so the cover of a series you have not started can be made out.
+
+No setting or command changes.
+
+**Checked 27 Dec 2026** in the mocked preview: the panel in *Poster*, *Waterline*, *Spine*, *Ticket* and *Foil* in Compact, with four and five shelves, on a finished series, in both themes and in black, both modes, English and Spanish, at 900 px; from the keyboard; the sheet opened, used, undone with Ctrl+Z and closed; text contrast. **Known:** in a narrow window the sheet covers part of the undo toast, as the sheet of Downloads does; Ctrl+Z works. Not looked at: the built app.
 
 ## 7. Not in M08
 
