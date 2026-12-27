@@ -18,6 +18,8 @@ export type TrayProps = {
 	/** What is on the open tab, whatever is filtered. */
 	items: ReadonlyArray<LibraryItem>;
 	filter: ShelfFilter;
+	/** What categories are called, by their id, in the order of the tabs. */
+	names: ReadonlyMap<string, string>;
 	/** How many series a choice would leave. */
 	left: (key: PickKey, value: string) => number;
 	onChange: (next: Partial<ShelfFilter>) => void;
@@ -71,12 +73,12 @@ function Along({ along, cold }: { along: number; cold: boolean }): ReactNode {
  *
  * @example
  * ```tsx
- * <Tray drawer="genre" mode="anime" items={items} filter={filter} left={left} onChange={change} />
+ * <Tray drawer="genre" mode="anime" items={items} filter={filter} names={names} left={left} onChange={change} />
  * ```
  */
 export default function Tray({ drawer, ...props }: TrayProps & { drawer: DrawerKey }): ReactNode {
 	// Props
-	const { mode, items, filter, onChange } = props;
+	const { mode, items, filter, names, onChange } = props;
 
 	// Hooks
 	const t = useT();
@@ -100,6 +102,15 @@ export default function Tray({ drawer, ...props }: TrayProps & { drawer: DrawerK
 				</Facet>
 			);
 		}
+		case "cat":
+			return (
+				<Facet title={t("library.facet.cat")} className="col-span-12">
+					{names.size > 0 && <Chips {...props} pick="cat" values={[...names.keys()]} />}
+					<p className={names.size > 0 ? "mt-3 text-[12.5px] text-muted-foreground" : "text-[13.5px] text-muted-foreground"}>
+						{t(names.size > 0 ? "library.pick.hint" : "library.facet.noCats")}
+					</p>
+				</Facet>
+			);
 		case "year": {
 			// With one year there is only a sentence, and the seasons take the room.
 			const one = new Set(items.map(({ year }) => year).filter((year) => year !== null)).size < 2;

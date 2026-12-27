@@ -49,6 +49,8 @@ export type LibraryItem = {
 	minutes: number | null;
 	genres: Array<string>;
 	tags: Array<string>;
+	/** The categories it is in (D-88), and its place in each. */
+	categories: Array<InCategory>;
 	/** AniList's status: `RELEASING`, `FINISHED`… */
 	airing: string | null;
 	status: ListStatus;
@@ -78,6 +80,20 @@ export type LibraryItem = {
 	finishBy: number | null;
 	/** What is shared of it, the last one started first. */
 	shares: Array<LibraryShare>;
+};
+
+export type InCategory = { id: number; position: number };
+
+/** A shelf the user fills by hand (D-88). */
+export type Category = {
+	id: number;
+	mode: Mode;
+	name: string;
+	/** `mine`, or one of `library.sort`. */
+	sort: string;
+	/** A series that joins the library goes in it. One a mode. */
+	takesNew: boolean;
+	count: number;
 };
 
 /** A torrent that shares files of a series from the library. */
@@ -233,6 +249,38 @@ export function duplicatesOptions(mode: Mode) {
 		queryFn: () => invoke<Array<Duplicate>>("duplicates_list", { mode }),
 		retry: false,
 	});
+}
+
+export function categoriesOptions(mode: Mode) {
+	return queryOptions({
+		queryKey: [LIBRARY_KEY, mode, "categories"] as const,
+		queryFn: () => invoke<Array<Category>>("categories_list", { mode }),
+		retry: false,
+	});
+}
+
+/** Makes a category, or changes the one with this `id`. Errors: `name_taken`. */
+export function categorySave(change: { id?: number; mode: Mode; name: string; sort?: string; takesNew?: boolean }): Promise<Category> {
+	return invoke<Category>("category_save", change);
+}
+
+/** Its series stay in the library. */
+export function categoryRemove(id: number): Promise<null> {
+	return invoke<null>("category_remove", { id });
+}
+
+export function categoriesReorder(mode: Mode, ids: ReadonlyArray<number>): Promise<null> {
+	return invoke<null>("categories_reorder", { mode, ids });
+}
+
+/** Puts series in it, at the end, or takes them out. All of them or none. */
+export function categoryPut(id: number, seriesIds: ReadonlyArray<number>, on: boolean): Promise<null> {
+	return invoke<null>("category_put", { id, seriesIds, on });
+}
+
+/** The order the user gave it. */
+export function categoryArrange(id: number, seriesIds: ReadonlyArray<number>): Promise<null> {
+	return invoke<null>("category_arrange", { id, seriesIds });
 }
 
 /** To the recycle bin only, and all of them or none: one file of each episode always stays. */

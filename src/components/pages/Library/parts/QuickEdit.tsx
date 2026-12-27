@@ -1,4 +1,5 @@
-import { EyeIcon, TrashIcon, type Icon } from "@phosphor-icons/react";
+import CategoryPopover from "./categories/CategoryPopover.tsx";
+import { BooksIcon, EyeIcon, TrashIcon, type Icon } from "@phosphor-icons/react";
 import { MOTION_EASE_OUT } from "@/components/ui/animated/shared/motion-presets.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -22,11 +23,13 @@ type QuickEditProps = {
 	onArt?: boolean;
 	/** Said on top where the card itself does not: a spine, a small cover. */
 	heading?: string;
+	/** The list of categories it had open is gone. `from`: its button. */
+	onListClosed?: (from: HTMLElement) => void;
 	className?: string;
 };
 
-/** On a cover there is less room. */
-const ART_BUTTON = "size-7.5 bg-transparent hover:bg-white/18";
+/** On a cover the six share its width, however narrow it is. */
+const ART_BUTTON = "h-7.5 w-auto min-w-0 flex-1 shrink rounded-[10px] bg-transparent hover:bg-white/18";
 
 /** What stands first when nothing is next. */
 const LOOK = cn(
@@ -34,29 +37,28 @@ const LOOK = cn(
 	"inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-full border border-border/70 text-[13.5px] font-semibold transition-colors hover:bg-foreground/6",
 );
 
+/** One of the small actions. */
+const roundClass = (onArt: boolean, className?: string): string =>
+	cn(
+		FOCUS_RING,
+		"grid size-8 shrink-0 place-items-center rounded-full transition-colors",
+		onArt ? cn("text-white", ART_BUTTON) : "text-muted-foreground hover:bg-foreground/8 hover:text-foreground",
+		className,
+	);
+
 type RoundProps = { icon: Icon; name: string; label: string; onArt: boolean; onClick: () => void; className?: string };
 
 function Round({ icon: Glyph, name, label, onArt, onClick, className }: RoundProps): ReactNode {
 	return (
-		<button
-			type="button"
-			title={name}
-			onClick={onClick}
-			aria-label={label}
-			className={cn(
-				FOCUS_RING,
-				"grid size-8 shrink-0 place-items-center rounded-full transition-colors",
-				onArt ? cn("text-white", ART_BUTTON) : "text-muted-foreground hover:bg-foreground/8 hover:text-foreground",
-				className,
-			)}
-		>
+		<button type="button" title={name} onClick={onClick} aria-label={label} className={roundClass(onArt, className)}>
 			<Glyph aria-hidden weight="bold" className="size-4" />
 		</button>
 	);
 }
 
 /**
- * Quick edit (F167, D-82): go on with a series, the shelf it is on, its score, and the heart, the eye, the pencil, *Share* and the bin. A panel
+ * Quick edit (F167, D-82): go on with a series, the shelf it is on, its score, and the heart, the eye, its categories, the pencil,
+ * *Share* and the bin. A panel
  * in the colours of the theme, or white on dark at the foot of a cover.
  *
  * @example
@@ -64,12 +66,12 @@ function Round({ icon: Glyph, name, label, onArt, onClick, className }: RoundPro
  * <QuickEdit item={item} edits={edits} />
  * ```
  */
-export default function QuickEdit({ item, edits, onArt = false, heading, className }: QuickEditProps): ReactNode {
+export default function QuickEdit({ item, edits, onArt = false, heading, onListClosed, className }: QuickEditProps): ReactNode {
 	// Hooks
 	const t = useT();
 
 	// Constants
-	const { title, score, seriesId, favorite } = item;
+	const { title, score, seriesId, favorite, mode, categories } = item;
 	const button = onArt ? ART_BUTTON : undefined;
 	const lookLabel = t("library.look.label", { name: title });
 
@@ -89,6 +91,16 @@ export default function QuickEdit({ item, edits, onArt = false, heading, classNa
 			<div className={cn("flex items-center", onArt && "justify-between")}>
 				{onArt && renderHeart()}
 				{(onArt || item.next) && <Round icon={EyeIcon} onArt={onArt} name={t("library.look.action")} label={lookLabel} onClick={look} />}
+				<CategoryPopover
+					mode={mode}
+					edits={edits}
+					items={[item]}
+					onClosed={onListClosed}
+					label={t("library.cat.label", { name: title })}
+					className={roundClass(onArt, cn(categories.length > 0 && !onArt && "text-primary hover:text-primary"))}
+				>
+					<BooksIcon aria-hidden weight={categories.length > 0 ? "fill" : "bold"} className="size-4" />
+				</CategoryPopover>
 				<EditButton onArt={onArt} title={title} onClick={(): void => edits.open(seriesId)} className={button} />
 				<ShareButton onArt={onArt} item={item} onClick={(): void => edits.share(seriesId)} className={button} />
 				<Round

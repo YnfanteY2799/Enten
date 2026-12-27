@@ -79,6 +79,9 @@ const DEAL: Variants = {
 /** Behind the wave, so a place is free before the next card takes it. */
 const GLIDE = { type: "spring", stiffness: 210, damping: 28, delay: 0.14 } as const;
 
+/** A list of quick edit is open over the page. The pointer and the focus are in it, and it goes with quick edit. */
+const listOpen = (card: HTMLElement): boolean => card.querySelector("[data-popup-open]") !== null;
+
 function follow(card: HTMLElement, event: PointerEvent<HTMLElement>): void {
 	const box = card.getBoundingClientRect();
 	const x = (event.clientX - box.left) / box.width;
@@ -165,7 +168,7 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 		window.clearTimeout(timerRef.current);
 		for (const name of ["--px", "--py", "--rx", "--ry"]) card.querySelector<HTMLElement>(".lib-card")?.style.removeProperty(name);
 		// The pointer can leave while the keyboard is still in quick edit.
-		if (!card.contains(document.activeElement)) setSpot(null);
+		if (!card.contains(document.activeElement) && !listOpen(card)) setSpot(null);
 	}
 
 	function onPointerEnter(event: PointerEvent<HTMLElement>): void {
@@ -192,7 +195,12 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 	function onBlur(event: FocusEvent<HTMLElement>): void {
 		if (event.currentTarget.contains(event.relatedTarget)) return;
 		window.clearTimeout(timerRef.current);
-		if (!event.currentTarget.matches(":hover")) setSpot(null);
+		if (!event.currentTarget.matches(":hover") && !listOpen(event.currentTarget)) setSpot(null);
+	}
+
+	function settle(from: HTMLElement): void {
+		const card = from.closest("li");
+		if (card && !card.matches(":hover") && !card.querySelector(":focus-visible")) setSpot(null);
 	}
 
 	function onClick(event: MouseEvent<HTMLAnchorElement>): void {
@@ -268,14 +276,14 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 				</Link>
 				{open && over && (
 					<div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex aspect-2/3 flex-col justify-end">
-						<QuickEdit onArt item={item} edits={edits} className="pointer-events-auto" />
+						<QuickEdit onArt item={item} edits={edits} onListClosed={settle} className="pointer-events-auto" />
 					</div>
 				)}
 			</div>
 			{open && !over && !row && (
 				// Padding, not a margin: the pointer must not leave the card on its way down.
 				<div style={{ width: panelWidth(item), marginTop: -spot.lift }} className={cn("absolute top-full z-20 pt-2", SIDE_CLASS[spot.side])}>
-					<QuickEdit item={item} edits={edits} heading={nameless ? title : undefined} />
+					<QuickEdit item={item} edits={edits} onListClosed={settle} heading={nameless ? title : undefined} />
 				</div>
 			)}
 			{row && badge && (
@@ -284,7 +292,7 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 					<WaitingBadge item={item} />
 				</span>
 			)}
-			{row && <ShelfRowTools item={item} edits={edits} shown={open} />}
+			{row && <ShelfRowTools item={item} edits={edits} shown={open} onListClosed={settle} />}
 		</m.li>
 	);
 }

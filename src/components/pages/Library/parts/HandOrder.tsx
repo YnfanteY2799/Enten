@@ -4,7 +4,6 @@ import useDropOrder from "@/utils/hooks/useDropOrder.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { useMemo, type ReactNode } from "react";
-import { favoritesOf } from "../utils/shelf.ts";
 import { factsText } from "../utils/words.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import ShelfPicture from "./ShelfPicture.tsx";
@@ -12,9 +11,10 @@ import { Reorder } from "motion/react-m";
 
 import type { LibraryItem } from "@/api/Library/index.ts";
 
-type FavoritesOrderProps = {
+type HandOrderProps = {
+	/** The favorites, or a whole category, in the order they are in now. */
 	items: ReadonlyArray<LibraryItem>;
-	/** Every favorite, in the new order. */
+	/** All of them, in the new order. */
 	onReorder: (seriesIds: ReadonlyArray<number>) => void;
 };
 
@@ -24,21 +24,20 @@ const MOVES = [
 ] as const;
 
 /**
- * The favorites as a list to put in order (F157): drag a line by its handle, or focus it and press Space, the arrows and Space again. The
+ * The favorites or a category as a list to put in order (F157, D-88): drag a line by its handle, or focus it and press Space, the arrows and Space again. The
  * arrows on each line do the same with one click. Each change is saved.
  *
  * @example
  * ```tsx
- * <FavoritesOrder items={items} onReorder={edits.orderFavorites} />
+ * <HandOrder items={favoritesOf(items)} onReorder={edits.orderFavorites} />
  * ```
  */
-export default function FavoritesOrder({ items, onReorder }: FavoritesOrderProps): ReactNode {
+export default function HandOrder({ items, onReorder }: HandOrderProps): ReactNode {
 	// Hooks
 	const { t, intl } = useIntl();
 
 	// Memoized Constants
-	const favorites = useMemo(() => favoritesOf(items), [items]);
-	const saved = favorites.map(({ seriesId }) => seriesId).join(",");
+	const saved = items.map(({ seriesId }) => seriesId).join(",");
 	// The library is asked again often. Only another order may take the place of the one being dragged.
 	const orderIds = useMemo(() => saved.split(","), [saved]);
 
@@ -66,7 +65,7 @@ export default function FavoritesOrder({ items, onReorder }: FavoritesOrderProps
 				{...order.groupProps}
 			>
 				{order.ids.map((id, index) => {
-					const item = favorites.find(({ seriesId }) => String(seriesId) === id);
+					const item = items.find(({ seriesId }) => String(seriesId) === id);
 					if (!item) return null;
 					const { title } = item;
 					return (

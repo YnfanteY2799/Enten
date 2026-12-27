@@ -9,6 +9,9 @@ import {
 	libraryListOptions,
 	seriesDetailOptions,
 	unitsSetDone,
+	categoryArrange,
+	categoryPut,
+	type Category,
 	type LibraryChange,
 	type LibraryItem,
 	type ListStatus,
@@ -22,6 +25,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { anilistTitle, doneKey } from "./shelf.ts";
+import { inCategory, isIn, placed } from "./categories.ts";
 import { addWaiting, dropWaiting, settle, type Waiting } from "./several.ts";
 
 import type { OwnCover } from "./picture.ts";
@@ -48,6 +52,10 @@ export type LibraryEdits = {
 	setFavorite: (item: Pick<LibraryItem, "seriesId" | "title">, on: boolean) => void;
 	/** Every favorite, in the new order. */
 	orderFavorites: (seriesIds: ReadonlyArray<number>) => void;
+	/** In a category or out of it, now. Taking out has an Undo that puts them back in their places; so does putting in several. */
+	putIn: (items: ReadonlyArray<LibraryItem>, category: Pick<Category, "id" | "name">, on: boolean) => void;
+	/** A category in its new order. */
+	arrange: (category: Pick<Category, "id" | "name">, seriesIds: ReadonlyArray<number>) => void;
 	/** Out of the library once the undo toast ends. Its files stay, unless the toast's *Delete files too* is used. */
 	remove: (item: LibraryItem) => void;
 	/** The same change for several (F71): shows now, one Undo for all, and is saved once the toast ends. All of them or none. */
@@ -102,6 +110,17 @@ export default function useLibraryEdits(mode: Mode): UseLibraryEdits {
 			client.setQueryData(seriesDetailOptions(mode, seriesId).queryKey, (prev) =>
 				prev?.inLibrary ? { ...prev, series: { ...prev.series, title: next.title ?? prev.series.title }, inLibrary: { ...prev.inLibrary, ...next } } : prev,
 			);
+		}
+
+		/** Shows series in a category at these places, or out of it (`null`). */
+		function showPlaces(id: number, places: ReadonlyMap<number, number | null>): void {
+			function lay(item: LibraryItem): LibraryItem {
+				const place = places.get(item.seriesId);
+				return place === undefined ? item : placed(item, id, place);
+			}
+			client.setQueryData(queryKey, (prev) => prev?.map(lay));
+			for (const seriesId of places.keys())
+				client.setQueryData(seriesDetailOptions(mode, seriesId).queryKey, (prev) => (prev?.inLibrary ? { ...prev, inLibrary: lay(prev.inLibrary) } : prev));
 		}
 
 		function failed(name: string, cause: unknown): void {
@@ -202,6 +221,32 @@ export default function useLibraryEdits(mode: Mode): UseLibraryEdits {
 				} catch (cause) {
 					failed(t("library.tab.favorites"), cause);
 				}
+			},
+			putIn: (items, { id, name }, on) => {
+				const touched = items.filter((item) => isIn(item, id) !== on);
+				const ids = touched.map(({ seriesId }) => seriesId);
+				const [first] = touched;
+				if (!first) return;
+				// Undo gives back the places too.
+				const before = inCategory(client.getQueryData(queryKey) ?? [], id).map(({ seriesId }) => seriesId);
+				const key = `category-put-${id}-${ids.join("-")}`;
+				const save = (now: boolean): Promise<unknown> => {
+					showPlaces(id, new Map(ids.map((one, place) => [one, now ? Number.MAX_SAFE_INTEGER - ids.length + place : null])));
+					return categoryPut(id, ids, now);
+				};
+				const lost = (cause: unknown): void => failed(name, cause);
+				dismissToast(key);
+				save(on).catch(lost);
+				if (on && touched.length === 1) return;
+				showToast({
+					key,
+					text: t(on ? "library.cat.put" : "library.cat.out", { count: touched.length, title: first.title, name }),
+					undo: () => void (on ? save(false) : save(true).then(() => categoryArrange(id, before))).catch(lost),
+				});
+			},
+			arrange: ({ id, name }, seriesIds) => {
+				showPlaces(id, new Map(seriesIds.map((one, place) => [one, place])));
+				categoryArrange(id, seriesIds).catch((cause: unknown) => failed(name, cause));
 			},
 			remove: (item) => {
 				const name = item.title;

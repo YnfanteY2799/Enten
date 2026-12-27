@@ -2,7 +2,8 @@ import { quickChoices } from "../utils/shelf.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
-import { EyeIcon, TrashIcon } from "@phosphor-icons/react";
+import CategoryPopover from "./categories/CategoryPopover.tsx";
+import { BooksIcon, EyeIcon, TrashIcon } from "@phosphor-icons/react";
 import Select from "@/components/ui/Select.tsx";
 import HeartButton from "./HeartButton.tsx";
 import ShareButton from "./ShareButton.tsx";
@@ -12,20 +13,28 @@ import type { LibraryItem } from "@/api/Library/index.ts";
 import type { LibraryEdits } from "../utils/useLibraryEdits.ts";
 import type { ReactNode } from "react";
 
+type ShelfRowToolsProps = {
+	item: LibraryItem;
+	edits: LibraryEdits;
+	shown: boolean;
+	/** The list of categories it had open is gone. `from`: its button. */
+	onListClosed: (from: HTMLElement) => void;
+};
+
 /**
- * Quick edit on a line of the *List*: the shelf it is on, the heart, the eye, the pencil, *Share* and the bin. They keep their room while hidden, so nothing moves.
+ * Quick edit on a line of the *List*: the shelf it is on, the heart, the eye, its categories, the pencil, *Share* and the bin. They keep their room while hidden, so nothing moves.
  *
  * @example
  * ```tsx
- * <ShelfRowTools item={item} edits={edits} shown={open} />
+ * <ShelfRowTools item={item} edits={edits} shown={open} onListClosed={settle} />
  * ```
  */
-export default function ShelfRowTools({ item, edits, shown }: { item: LibraryItem; edits: LibraryEdits; shown: boolean }): ReactNode {
+export default function ShelfRowTools({ item, edits, shown, onListClosed }: ShelfRowToolsProps): ReactNode {
 	// Hooks
 	const t = useT();
 
 	// Constants
-	const { status, title, mode, favorite } = item;
+	const { status, title, mode, favorite, categories } = item;
 	const choices = quickChoices(status);
 
 	return (
@@ -50,6 +59,20 @@ export default function ShelfRowTools({ item, edits, shown }: { item: LibraryIte
 			>
 				<EyeIcon aria-hidden weight="bold" className="size-4" />
 			</button>
+			<CategoryPopover
+				mode={mode}
+				edits={edits}
+				items={[item]}
+				onClosed={onListClosed}
+				label={t("library.cat.label", { name: title })}
+				className={cn(
+					FOCUS_RING,
+					"grid size-8 place-items-center rounded-full transition-colors hover:bg-foreground/8",
+					categories.length > 0 ? "text-primary" : "text-muted-foreground hover:text-foreground",
+				)}
+			>
+				<BooksIcon aria-hidden weight={categories.length > 0 ? "fill" : "bold"} className="size-4" />
+			</CategoryPopover>
 			<EditButton title={title} onClick={(): void => edits.open(item.seriesId)} />
 			<ShareButton item={item} onClick={(): void => edits.share(item.seriesId)} />
 			{/* Its room is kept, so the buttons stand under each other. */}

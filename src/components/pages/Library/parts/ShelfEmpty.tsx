@@ -1,5 +1,5 @@
 import KaomojiEmpty from "@/components/ui/KaomojiEmpty.tsx";
-import { MagnifyingGlassIcon } from "@phosphor-icons/react";
+import { CheckSquareIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -12,6 +12,8 @@ import type { ReactNode } from "react";
 type ShelfEmptyProps = {
 	mode: Mode;
 	tab: ShelfTab;
+	/** The category that is open. Its *Choose series* goes to the whole shelf with *Select* on. */
+	category?: { name: string; onChoose: () => void } | null;
 	/** The library has nothing at all, whatever the tab. */
 	bare: boolean;
 	/** Set while the filter hides what the tab has. */
@@ -23,7 +25,7 @@ const ACTION = cn(
 	"inline-flex h-10 items-center gap-2 rounded-full border border-border px-5 text-[13.5px] font-medium transition-colors hover:bg-foreground/5",
 );
 
-const FACES: Record<ShelfTab | "filtered", ReadonlyArray<string>> = {
+const FACES: Record<ShelfTab | "filtered" | "category", ReadonlyArray<string>> = {
 	all: ["(・_・ヾ", "( ˘･з･)"],
 	current: ["(｡•̀ᴗ-)✧", "(・∀・)ノ", "( •_•)>⌐■-■"],
 	completed: ["(ง •̀_•́)ง", "ᕙ(⇀‸↼‶)ᕗ", "(•̀o•́)ง"],
@@ -31,6 +33,7 @@ const FACES: Record<ShelfTab | "filtered", ReadonlyArray<string>> = {
 	favorites: ["(♡˙︶˙♡)", "( ˘ ³˘)♥", "(｡♥‿♥｡)"],
 	paused: ["(－_－) zzZ", "( ˘ω˘ )", "(´-ω-`)"],
 	dropped: ["(・_・)", "( ´_ゝ`)", "(￣ー￣)"],
+	category: ["(・∀・)つ□", "( ˘▽˘)っ□", "(つ✧ω✧)つ"],
 	filtered: ["(⊙_⊙)?", "┐('～`;)┌", "(・・;)ゞ"],
 };
 
@@ -42,7 +45,7 @@ const FACES: Record<ShelfTab | "filtered", ReadonlyArray<string>> = {
  * <ShelfEmpty mode="anime" tab="completed" bare={false} />
  * ```
  */
-export default function ShelfEmpty({ mode, tab, bare, onClear }: ShelfEmptyProps): ReactNode {
+export default function ShelfEmpty({ mode, tab, category, bare, onClear }: ShelfEmptyProps): ReactNode {
 	// Hooks
 	const t = useT();
 
@@ -64,19 +67,26 @@ export default function ShelfEmpty({ mode, tab, bare, onClear }: ShelfEmptyProps
 		);
 	}
 
-	const kind = onClear ? "filtered" : tab;
+	const kind = onClear ? "filtered" : category ? "category" : tab;
 	return (
 		<KaomojiEmpty
 			key={`${mode}-${kind}`}
 			kind={`library-${kind}`}
 			faces={FACES[kind]}
-			line={t(`library.empty.${kind}`, { mode })}
+			line={t(`library.empty.${kind}`, { mode, name: category?.name ?? "" })}
 			hint={kind === "all" ? undefined : t(`library.empty.${kind}.hint`, { mode })}
 			action={
-				onClear && (
+				onClear ? (
 					<button type="button" onClick={onClear} className={ACTION}>
 						{t("library.empty.clear")}
 					</button>
+				) : (
+					category && (
+						<button type="button" data-choose-series onClick={category.onChoose} className={ACTION}>
+							<CheckSquareIcon aria-hidden weight="bold" className="size-3.5" />
+							{t("library.empty.category.choose")}
+						</button>
+					)
 				)
 			}
 		/>

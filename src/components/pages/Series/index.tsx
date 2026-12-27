@@ -33,6 +33,7 @@ import SeriesLoading from "./parts/SeriesLoading.tsx";
 import ShareDialog from "./parts/ShareDialog.tsx";
 import CreditsRow from "./parts/CreditsRow.tsx";
 import FactsStrip from "./parts/FactsStrip.tsx";
+import CategoriesButton from "./parts/CategoriesButton.tsx";
 import StatusMenu from "./parts/StatusMenu.tsx";
 import AnimeHero from "./parts/AnimeHero.tsx";
 import MangaHero from "./parts/MangaHero.tsx";
@@ -109,6 +110,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 						<>
 							<PrimaryAction page={page} />
 							<StatusMenu page={page} />
+							<CategoriesButton page={page} />
 							{firstShared && (
 								<button type="button" data-share onClick={(): void => onShare(firstShared.file)} className={cn(FOCUS_RING, PILL)}>
 									<ShareNetworkIcon aria-hidden weight={sharesNow ? "fill" : "bold"} className={cn("size-4.5", sharesNow && "text-primary")} />

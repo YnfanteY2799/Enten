@@ -10,12 +10,13 @@ type NameFormProps = {
 	/** What the field is, for screen readers. */
 	label: string;
 	action: string;
-	onSave: (name: string) => void;
+	/** What it answers with is why it did not work, and keeps the form open. */
+	onSave: (name: string) => Promise<string | null> | null;
 	onClose: () => void;
 };
 
 /**
- * A name for one of your own shelves, on the line. Enter saves it, Esc does not.
+ * A name for a category or for one of your own shelves, on the line. Enter saves it, Esc does not.
  *
  * @example
  * ```tsx
@@ -29,18 +30,26 @@ export default function NameForm({ first, label, action, onSave, onClose }: Name
 	// State
 	const [name, setName] = useState<string>(first.slice(0, SHELF_NAME_MAX));
 
+	const [problem, setProblem] = useState<string | null>(null);
+
+	// Functions
+	async function save(): Promise<void> {
+		if (name.trim() === "") return;
+		const answer = await onSave(name.trim());
+		if (answer === null) onClose();
+		else setProblem(answer);
+	}
+
 	// Effects
 	useEffect(() => inputRef.current?.select(), []);
 
 	return (
 		<form
 			data-shelf-name
-			className="flex items-center gap-2.5"
+			className="flex flex-wrap items-center gap-2.5"
 			onSubmit={(event): void => {
 				event.preventDefault();
-				if (name.trim() === "") return;
-				onSave(name.trim());
-				onClose();
+				void save();
 			}}
 			onKeyDown={(event): void => {
 				if (event.key !== "Escape") return;
@@ -55,12 +64,20 @@ export default function NameForm({ first, label, action, onSave, onClose }: Name
 				autoComplete="off"
 				aria-label={label}
 				maxLength={SHELF_NAME_MAX}
-				onChange={(event): void => setName(event.target.value)}
+				onChange={(event): void => {
+					setName(event.target.value);
+					setProblem(null);
+				}}
 				className={cn(FOCUS_RING, "h-8 w-56 rounded-full border border-border/70 bg-foreground/3 px-3.5 text-[13px] font-medium")}
 			/>
 			<button type="submit" disabled={name.trim() === ""} className={LINK}>
 				{action}
 			</button>
+			{problem && (
+				<p role="alert" className="text-[12.5px] text-destructive">
+					{problem}
+				</p>
+			)}
 		</form>
 	);
 }

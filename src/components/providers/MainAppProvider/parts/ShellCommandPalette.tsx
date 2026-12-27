@@ -1,6 +1,7 @@
 import {
 	BellSimpleIcon,
 	BookOpenTextIcon,
+	BooksIcon,
 	DesktopIcon,
 	EyeSlashIcon,
 	GearSixIcon,
@@ -12,6 +13,8 @@ import {
 	TelevisionSimpleIcon,
 } from "@phosphor-icons/react";
 import { CommandPalette } from "@/components/ui/animated/overlay/palette/index.tsx";
+import useCategories from "@/components/pages/Library/utils/useCategories.ts";
+import { catTab } from "@/components/pages/Library/utils/categories.ts";
 import { groupsForMode } from "@/components/pages/Settings/utils/index.ts";
 import { useSidebarStore } from "@/stores/sidebarStore.ts";
 import { useSessionStore } from "@/stores/sessionStore.ts";
@@ -36,7 +39,7 @@ const APPEARANCE_BASES: ReadonlyArray<{ id: Theme; labelKey: string; icon: Comma
 ];
 
 /**
- * The shell's command palette: go to a page (incl. Settings groups via `?g=`), switch mode,
+ * The shell's command palette: go to a page (incl. Settings groups via `?g=`) or to a category of the Library, switch mode,
  * set appearance base and palette, collapse the sidebar, and session actions.
  *
  * Pages come from the app nav (`useLayout().nav`), the same list the sidebar draws; children appear as "Parent: Child".
@@ -57,6 +60,7 @@ export default function ShellCommandPalette(): ReactNode {
 	const { mode, setMode, theme, setTheme, palette, setPalette, toggleCollapsed, nav } = useLayout();
 	// Only the open palette shows this, so a toggle with it closed changes nothing here
 	const collapsed = useSidebarStore((state) => open && state.collapsed);
+	const { categories } = useCategories(mode, open);
 	const incognito = useSessionStore((state) => state.incognito);
 
 	// Memoized Constants
@@ -90,6 +94,16 @@ export default function ShellCommandPalette(): ReactNode {
 					}),
 				),
 			],
+		);
+		const shelves = categories.map(
+			({ id, name }): CommandItem => ({
+				id: catTab(id),
+				icon: BooksIcon,
+				group: t("library.cat.title"),
+				label: name,
+				keywords: [t("library.cat.title"), t("nav.library")],
+				onSelect: (): void => void navigate(`${pathForId("library")}?tab=${catTab(id)}`),
+			}),
 		);
 		const settings: CommandItem = {
 			id: "settings",
@@ -172,8 +186,8 @@ export default function ShellCommandPalette(): ReactNode {
 				onSelect: session.lock,
 			},
 		];
-		return [...pages, settings, ...settingsGroups, ...actions, ...appearance];
-	}, [nav, navigate, mode, setMode, theme, setTheme, palette, setPalette, collapsed, toggleCollapsed, incognito, t]);
+		return [...pages, ...shelves, settings, ...settingsGroups, ...actions, ...appearance];
+	}, [nav, navigate, mode, setMode, theme, setTheme, palette, setPalette, collapsed, toggleCollapsed, incognito, categories, t]);
 
 	// Functions
 	function bindOpenEvent(): () => void {

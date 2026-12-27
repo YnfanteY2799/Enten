@@ -1,5 +1,5 @@
-import { MENU_POPUP, MenuItem, MenuRule } from "@/components/pages/Downloads/parts/RowMenuKit.tsx";
-import { ArrowLeftIcon, ArrowRightIcon, CaretDownIcon, PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react";
+import { MENU_ITEM, MENU_POPUP, MenuItem, MenuRule } from "@/components/pages/Downloads/parts/RowMenuKit.tsx";
+import { ArrowLeftIcon, ArrowRightIcon, CaretDownIcon, CheckIcon, PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { Menu } from "@base-ui/react/menu";
@@ -7,25 +7,31 @@ import { PICKED } from "./classes.ts";
 
 import type { ReactNode } from "react";
 
-type ShelfMenuProps = {
+export type ShelfMenuProps = {
+	/** Filled by hand, or by a filter. */
+	kind: "category" | "own";
 	name: string;
-	/** Its place among the user's shelves, and how many there are. */
+	/** Its place among the ones of its kind, and how many there are. */
 	place: number;
 	count: number;
 	onRename: () => void;
 	onMove: (step: 1 | -1) => void;
 	onRemove: () => void;
+	/** *New series go here*, for a category. */
+	takesNew: { on: boolean; onChange: (on: boolean) => void } | null;
 };
 
-/** What can be done with one of your own shelves: rename, move, remove. */
-export default function ShelfMenu({ name, place, count, onRename, onMove, onRemove }: ShelfMenuProps): ReactNode {
+const WORDS = { category: "library.cat", own: "library.own" } as const;
+
+/** What can be done with a category or with one of your own shelves: rename, move, remove. */
+export default function ShelfMenu({ kind, name, place, count, onRename, onMove, onRemove, takesNew }: ShelfMenuProps): ReactNode {
 	// Hooks
 	const t = useT();
 
 	return (
 		<Menu.Root modal={false}>
-			<Menu.Trigger aria-label={t("library.own.menu", { name })} className={cn(PICKED, "inline-flex items-center gap-1.5")}>
-				{t("library.own.edit")}
+			<Menu.Trigger aria-label={t(`${WORDS[kind]}.menu`, { name })} className={cn(PICKED, "inline-flex items-center gap-1.5")}>
+				{t(`${WORDS[kind]}.edit`)}
 				<CaretDownIcon aria-hidden weight="bold" className="size-3" />
 			</Menu.Trigger>
 			<Menu.Portal>
@@ -44,9 +50,22 @@ export default function ShelfMenu({ name, place, count, onRename, onMove, onRemo
 								{t("library.own.right")}
 							</MenuItem>
 						)}
+						{takesNew && (
+							<>
+								<MenuRule />
+								<Menu.CheckboxItem checked={takesNew.on} onCheckedChange={takesNew.onChange} closeOnClick className={MENU_ITEM}>
+									<span className="grid size-4 shrink-0 place-items-center">
+										<Menu.CheckboxItemIndicator>
+											<CheckIcon aria-hidden weight="bold" className="size-3.5 text-primary" />
+										</Menu.CheckboxItemIndicator>
+									</span>
+									{t("library.cat.takesNew")}
+								</Menu.CheckboxItem>
+							</>
+						)}
 						<MenuRule />
 						<MenuItem icon={TrashIcon} onClick={onRemove}>
-							{t("library.own.remove")}
+							{t(`${WORDS[kind]}.remove`)}
 						</MenuItem>
 					</Menu.Popup>
 				</Menu.Positioner>

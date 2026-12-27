@@ -1,6 +1,7 @@
-import { countTabs, favoritesOf, onTab, ownTab, parseTab, pickUp, sortShelf, tabsOf } from "../utils/shelf.ts";
-import { countPicks, countUnscored, filterShelf, filterText, isFiltered, readFilter } from "../utils/filter.ts";
-import ShelfTabs, { type TabEntry } from "./ShelfTabs.tsx";
+import { countTabs, favoritesOf, onTab, ownTab, parseTab, pickUp, sortShelf } from "../utils/shelf.ts";
+import { countPicks, countUnscored, filterShelf, filterText, isFiltered } from "../utils/filter.ts";
+import ShelfTabs from "./ShelfTabs.tsx";
+import useShelfTabs from "../utils/useShelfTabs.ts";
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import DrawerStrip from "./drawers/DrawerStrip.tsx";
 import useShelfFilter from "../utils/useShelfFilter.ts";
@@ -14,7 +15,9 @@ import { useShallow } from "zustand/react/shallow";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { groupShelf } from "../utils/grouping.ts";
 import FavoritesAlcove, { IN_ALCOVE } from "./FavoritesAlcove.tsx";
-import FavoritesOrder from "./FavoritesOrder.tsx";
+import HandOrder from "./HandOrder.tsx";
+import useCategories from "../utils/useCategories.ts";
+import { catIdOf, catTab, inCategory, isIn, MOST_CATEGORIES, namesOf, withCat } from "../utils/categories.ts";
 import ShelfLine from "./line/ShelfLine.tsx";
 import LibrarySettingsSheet from "./settings/LibrarySettingsSheet.tsx";
 import ShelfEmpty from "./ShelfEmpty.tsx";
@@ -26,7 +29,7 @@ import { usePicked } from "../utils/picked.ts";
 import SelectBar from "./several/SelectBar.tsx";
 import { AnimatePresence, useReducedMotion } from "motion/react";
 
-import type { LibraryPrefs, LibraryShelf } from "@/stores/settingsStore.ts";
+import type { LibraryPrefs } from "@/stores/settingsStore.ts";
 import type { LibraryEdits } from "../utils/useLibraryEdits.ts";
 import type { LibraryItem } from "@/api/Library/index.ts";
 import type { Mode } from "@/types/common.ts";
@@ -39,13 +42,6 @@ type ShelfProps = {
 	onPrefs: (next: Partial<LibraryPrefs>) => void;
 	edits: LibraryEdits;
 };
-
-/** What is on one of the user's own shelves. */
-function onOwn(items: ReadonlyArray<LibraryItem>, { filter }: LibraryShelf): ReadonlyArray<LibraryItem> {
-	const params = new URLSearchParams(filter);
-	const tab = parseTab(params.get("tab"));
-	return filterShelf(items, readFilter(params)).filter((item) => onTab(item, tab));
-}
 
 /**
  * The Library once it is read (D-80): the filter, the tabs, the line and the shelf.
@@ -73,6 +69,7 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 	const reduce = Boolean(useReducedMotion());
 	const [params, patchParams] = useUrlParams();
 	const { own, shelves, full, open, keep, rename, move, remove } = useOwnShelves(mode, prefs);
+	const cats = useCategories(mode);
 	const { filter, change, clear } = useShelfFilter(own);
 	const { on: selecting, start, stop, lay } = usePicked(useShallow(({ on, start, stop, lay }) => ({ on, start, stop, lay })));
 	// Typing stays quick while a large shelf follows.
@@ -80,35 +77,34 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 
 	// Constants
 	const tab = parseTab(own ? new URLSearchParams(own.filter).get("tab") : params.get("tab"));
-	const place = own ? ownTab(own.id) : tab;
+	const category = cats.categories.find(({ id }) => id === catIdOf(params.get("tab"))) ?? null;
+	const catId = category?.id ?? null;
+	const place = own ? ownTab(own.id) : catId !== null ? catTab(catId) : tab;
 	const favorites = tab === "favorites" && own === null;
 
 	// Dependant Hooks
-	const order = useShelfOrder({ mode, prefs, own, favorites, onPrefs });
+	const order = useShelfOrder({ mode, prefs, own, favorites, category, onPrefs, onSort: (one, sort) => cats.change(one, { sort }) });
 
 	// Memoized Constants
 	const everything = useMemo(() => countTabs(items), [items]);
-	const onTabNow = useMemo(() => items.filter((item) => onTab(item, tab)), [items, tab]);
+	const names = useMemo(() => namesOf(cats.categories), [cats.categories]);
+	const onTabNow = useMemo(() => items.filter((item) => onTab(item, tab) && (catId === null || isIn(item, catId))), [items, tab, catId]);
 	const found = useMemo(() => filterShelf(items, settled), [items, settled]);
-	const counts = useMemo(() => countTabs(own ? items : found), [items, found, own]);
 	const { sort, group } = order;
 	const shown = useMemo(() => {
-		const listed = found.filter((item) => onTab(item, tab));
-		return sort === "mine" ? favoritesOf(listed) : sortShelf(listed, sort, tab);
-	}, [found, tab, sort]);
+		const listed = found.filter((item) => onTab(item, tab) && (catId === null || isIn(item, catId)));
+		if (sort === "mine") return catId === null ? favoritesOf(listed) : inCategory(listed, catId);
+		return sortShelf(listed, sort, tab);
+	}, [found, tab, catId, sort]);
 	const filtered = isFiltered(filter);
 	const alcove = favorites && sort === "mine" && group === "none" && !filtered && !ordering && !selecting;
 	const groups = useMemo(() => groupShelf(alcove ? shown.slice(IN_ALCOVE) : shown, group), [shown, group, alcove]);
 	const ids = useMemo(() => new Set(shown.map(({ seriesId }) => seriesId)), [shown]);
 	/** The choices of the filter as text, without what is typed. */
 	const picks = filterText({ ...settled, query: "" }, null);
-	const tabs = useMemo(
-		(): ReadonlyArray<TabEntry> => [
-			...tabsOf(everything, tab).map((value) => ({ value, label: t(`library.tab.${value}`, { mode }), count: counts[value], own: false })),
-			...shelves.map((shelf) => ({ value: ownTab(shelf.id), label: shelf.name, count: onOwn(items, shelf).length, own: true })),
-		],
-		[everything, tab, t, mode, counts, shelves, items],
-	);
+
+	// Dependant Hooks
+	const tabs = useShelfTabs({ mode, items, found, tab, own, shelves, categories: cats.categories, everything });
 
 	// State
 	/** How the cards that are new come: from the side of the tab you went to, out of the wave of a filter, or up from below. */
@@ -123,9 +119,9 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 	const sample = pickUp(items);
 	const pool = shown.filter((item) => item.next !== null);
 	// Only the whole row can be ordered.
-	const canOrder = favorites && !filtered && everything.favorites > 1;
+	const canOrder = (favorites || category !== null) && !filtered && onTabNow.length > 1;
 	const reordering = canOrder && ordering;
-	const label = own?.name ?? t(`library.tab.${tab}`, { mode });
+	const label = own?.name ?? category?.name ?? t(`library.tab.${tab}`, { mode });
 
 	// Effects
 	// Shift picks along the shelf as it is drawn. A series in two genres is on it twice, and counts where it is first.
@@ -134,12 +130,30 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 	useEffect(() => stop, [stop]);
 
 	// Functions
+	async function newCategory(name: string): Promise<string | null> {
+		const made = await cats.create(name);
+		if (typeof made === "string") return made;
+		open(catTab(made.id));
+		return null;
+	}
+
+	function choose(): void {
+		open("all");
+		start();
+	}
+
 	function setSettings(on: boolean): void {
 		patchParams({ settings: on ? "1" : null });
 	}
 
 	return (
-		<ShelfTabs tab={place} tabs={tabs} onTab={open} drawers={<DrawerStrip mode={mode} items={onTabNow} filter={filter} onChange={change} />}>
+		<ShelfTabs
+			tab={place}
+			tabs={tabs}
+			onTab={open}
+			onNewCategory={cats.categories.length < MOST_CATEGORIES ? newCategory : null}
+			drawers={<DrawerStrip mode={mode} items={onTabNow} filter={filter} names={names} onChange={change} />}
+		>
 			<div ref={rootRef}>
 				<ShelfLine
 					key={place}
@@ -154,20 +168,42 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 					keep={
 						filtered && !own && !full
 							? {
-									first: filterName(filter, mode, t),
-									onKeep: (name): void => keep(name, { filter, tab, group, sort: sort === "mine" ? prefs.sort : sort }),
+									first: filterName(filter, mode, t, names),
+									// A shelf of one's own has no category under it: what narrows it is all in its filter.
+									onKeep: (name): void => keep(name, { filter: withCat(filter, catId), tab, group, sort: sort === "mine" ? prefs.sort : sort }),
 								}
 							: null
 					}
 					own={
-						own && {
-							shelf: own,
-							count: shelves.length,
-							place: shelves.indexOf(own),
-							onMove: (step): void => move(own, step),
-							onRemove: (): void => remove(own),
-							onRename: (name): void => rename(own, name),
-						}
+						own
+							? {
+									id: own.id,
+									kind: "own",
+									name: own.name,
+									takesNew: null,
+									count: shelves.length,
+									place: shelves.indexOf(own),
+									onMove: (step): void => move(own, step),
+									onRemove: (): void => remove(own),
+									onRename: (name) => {
+										rename(own, name);
+										return null;
+									},
+								}
+							: category && {
+									id: place,
+									kind: "category",
+									name: category.name,
+									count: cats.categories.length,
+									place: cats.categories.indexOf(category),
+									onMove: (step): void => cats.move(category, step),
+									onRename: (name) => cats.rename(category, name),
+									onRemove: (): void => {
+										open("all");
+										cats.remove(category);
+									},
+									takesNew: { on: category.takesNew, onChange: (takesNew): void => cats.change(category, { takesNew }) },
+								}
 					}
 					ordering={
 						canOrder
@@ -199,7 +235,10 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 					{alcove && shown.length > 0 && <FavoritesAlcove items={shown.slice(0, IN_ALCOVE)} edits={edits} />}
 					<ShelfWave filter={picks} size={countPicks(settled)} ids={ids} deal={last.deal}>
 						{reordering ? (
-							<FavoritesOrder items={items} onReorder={edits.orderFavorites} />
+							<HandOrder
+								items={category ? inCategory(items, category.id) : favoritesOf(items)}
+								onReorder={category ? (ids): void => edits.arrange(category, ids) : edits.orderFavorites}
+							/>
 						) : shown.length > (alcove ? IN_ALCOVE : 0) ? (
 							<ShelfGrid
 								by={group}
@@ -215,7 +254,13 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 								badge={unwatchedBadge}
 							/>
 						) : shown.length === 0 ? (
-							<ShelfEmpty mode={mode} tab={tab} bare={false} onClear={filtered ? clear : undefined} />
+							<ShelfEmpty
+								mode={mode}
+								tab={tab}
+								bare={false}
+								category={category && { name: category.name, onChoose: choose }}
+								onClear={filtered ? clear : undefined}
+							/>
 						) : null}
 					</ShelfWave>
 				</div>

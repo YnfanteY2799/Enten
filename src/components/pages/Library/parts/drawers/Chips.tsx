@@ -7,7 +7,7 @@ import type { TrayProps } from "./Tray.tsx";
 import type { ReactNode } from "react";
 
 /** The choices of one kind as chips, each with what it would leave. */
-export default function Chips({ pick, values, mode, filter, left, onChange }: TrayProps & { pick: PickKey; values: ReadonlyArray<string> }): ReactNode {
+export default function Chips({ pick, values, mode, filter, names, left, onChange }: TrayProps & { pick: PickKey; values: ReadonlyArray<string> }): ReactNode {
 	// Hooks
 	const t = useT();
 
@@ -21,7 +21,7 @@ export default function Chips({ pick, values, mode, filter, left, onChange }: Tr
 					key={value}
 					count={left(pick, value)}
 					state={pickState(picks, value)}
-					name={pickName(pick, value, mode, t)}
+					name={pickName(pick, value, mode, t, names)}
 					onPress={(): void => onChange({ [pick]: pressed(picks, value) })}
 				/>
 			))}

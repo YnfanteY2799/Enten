@@ -1,4 +1,4 @@
-import { filterShelf, hasPick, type PickKey, type ShelfFilter } from "./filter.ts";
+import { filterShelf, hasPick, isWithOthers, type PickKey, type ShelfFilter } from "./filter.ts";
 
 import type { LibraryItem } from "@/api/Library/index.ts";
 
@@ -17,7 +17,7 @@ export function countLeft(items: ReadonlyArray<LibraryItem>, filter: ShelfFilter
 		let base = bases.get(key);
 		if (!base) {
 			// Genres narrow each other, so a genre counts with the ones that are on. Of a format there is only one: the others do not matter.
-			base = filterShelf(items, filter, key === "genre" || key === "tag" || key === "mine" ? undefined : key);
+			base = filterShelf(items, filter, isWithOthers(key) ? undefined : key);
 			bases.set(key, base);
 		}
 		return base.filter((item) => hasPick(item, key, value)).length;

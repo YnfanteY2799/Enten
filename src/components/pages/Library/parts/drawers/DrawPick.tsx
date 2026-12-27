@@ -16,7 +16,7 @@ type DrawPickProps = TrayProps & {
 };
 
 /** Choices that are better seen than read: a drawing each, with its name and what it would leave under it. */
-export default function DrawPick({ pick, choices, low = false, mode, filter, left, onChange }: DrawPickProps): ReactNode {
+export default function DrawPick({ pick, choices, low = false, mode, filter, names, left, onChange }: DrawPickProps): ReactNode {
 	// Hooks
 	const t = useT();
 
@@ -25,7 +25,7 @@ export default function DrawPick({ pick, choices, low = false, mode, filter, lef
 			{choices.map(({ value, drawing, hint }) => {
 				const state = pickState(filter[pick], value);
 				const count = left(pick, value);
-				const name = pickName(pick, value, mode, t);
+				const name = pickName(pick, value, mode, t, names);
 				return (
 					<button
 						key={value}

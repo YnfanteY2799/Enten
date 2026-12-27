@@ -14,6 +14,8 @@ type DrawerPillProps = {
 	mode: Mode;
 	drawer: DrawerKey;
 	filter: ShelfFilter;
+	/** What categories are called, by their id. */
+	names: ReadonlyMap<string, string>;
 	/** It narrows the shelf. */
 	set: boolean;
 	open: boolean;
@@ -26,16 +28,16 @@ type DrawerPillProps = {
  *
  * @example
  * ```tsx
- * <DrawerPill drawer="genre" mode="anime" filter={filter} set={false} open={false} onPress={open} onClear={clear} />
+ * <DrawerPill drawer="genre" mode="anime" filter={filter} names={names} set={false} open={false} onPress={open} onClear={clear} />
  * ```
  */
-export default function DrawerPill({ mode, drawer, filter, set, open, onPress, onClear }: DrawerPillProps): ReactNode {
+export default function DrawerPill({ mode, drawer, filter, names, set, open, onPress, onClear }: DrawerPillProps): ReactNode {
 	// Hooks
 	const t = useT();
 	const reduce = Boolean(useReducedMotion());
 
 	// Constants
-	const words = set ? drawerWords(drawer, filter, mode, t) : [];
+	const words = set ? drawerWords(drawer, filter, mode, t, names) : [];
 	const name = t(`library.drawer.${drawer}`);
 	const told = words.length > 0;
 

@@ -1,4 +1,4 @@
-import { libraryListOptions } from "@/api/Library/index.ts";
+import { categoriesOptions, libraryListOptions } from "@/api/Library/index.ts";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
@@ -36,8 +36,8 @@ import type { LibraryItem } from "@/api/Library/index.ts";
 /**
  * Library: every series of one mode (D-79, D-80, D-82, D-84, D-85).
  *
- * Trap: what is on the shelf lives in the address, so Back undoes it and other screens can link to it: the tab (`?tab=`, or `own-<id>` for a
- * shelf of the user's own), the filter (see `readFilter`), the order (`?sort= &group=`), the settings sheet (`?settings=1`), the series that is edited
+ * Trap: what is on the shelf lives in the address, so Back undoes it and other screens can link to it: the tab (`?tab=`, `cat-<id>` for a
+ * category, or `own-<id>` for a shelf of the user's own), the filter (see `readFilter`), the order (`?sort= &group=`), the settings sheet (`?settings=1`), the series that is edited
  * (`?edit=<id>`), shared (`?share=<id>`) or looked into (`?look=<id>`), what the hero shows (`?hero=`), *What you share* (`?shared=1`), *Duplicates* (`?duplicates=1`), the
  * lost files (`?lost=1`) and *Unsorted* (`?unsorted=1`). How the cards look is a setting.
  *
@@ -58,6 +58,8 @@ export default function LibraryPage(): ReactNode {
 	const point = usePointed((state) => state.point);
 	const several = useSeveral((state) => state.waiting);
 	const { data, error, isPending, refetch } = useQuery({ ...libraryListOptions(mode), enabled: isTauriRuntime() });
+	// Only that they were asked for: without them, the tab in the address would open *All* for a moment.
+	const { isPending: naming } = useQuery({ ...categoriesOptions(mode), enabled: isTauriRuntime() });
 	useAmbientFocus(null, "calm");
 
 	// Memoized Constants
@@ -106,7 +108,7 @@ export default function LibraryPage(): ReactNode {
 					</Button>
 				</div>
 			);
-		if (isPending) return <ShelfLoading look={prefs.cardStyle[mode]} size={prefs.cardSize[mode]} />;
+		if (isPending || naming) return <ShelfLoading look={prefs.cardStyle[mode]} size={prefs.cardSize[mode]} />;
 		if (items.length === 0) return <ShelfEmpty bare mode={mode} tab="all" />;
 		return <Shelf mode={mode} items={items} edits={edits} prefs={prefs} onPrefs={patch} />;
 	}

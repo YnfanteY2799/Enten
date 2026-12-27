@@ -15,6 +15,7 @@ import TitleField from "./editor/TitleField.tsx";
 import CoverField from "./editor/CoverField.tsx";
 import DoneField from "./editor/DoneField.tsx";
 import FinishField from "./editor/FinishField.tsx";
+import CategoryPicks from "./categories/CategoryPicks.tsx";
 import TagField from "./editor/TagField.tsx";
 import ShelfPicture from "./ShelfPicture.tsx";
 import HeartButton from "./HeartButton.tsx";
@@ -87,6 +88,12 @@ function EditorBody({ item, edits }: { item: LibraryItem; edits: LibraryEdits })
 						/>
 					)}
 				</div>
+			</div>
+			<div>
+				<p aria-hidden className="mb-1.5 text-[13.5px] font-semibold">
+					{t("library.cat.title")}
+				</p>
+				<CategoryPicks mode={mode} items={[item]} edits={edits} />
 			</div>
 			<TagField tags={item.tags} known={known} onSave={(tags): void => edits.change(item, { tags })} />
 			<DateFields item={item} onSave={(change): void => edits.change(item, change)} />

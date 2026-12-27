@@ -7,7 +7,7 @@ import type { LibraryItem } from "@/api/Library/index.ts";
 export type Picks = Readonly<Record<string, boolean>>;
 
 /** The filters that are made of choices, by their name in the address. */
-export const PICK_KEYS = ["genre", "tag", "season", "len", "far", "mine", "format", "by"] as const;
+export const PICK_KEYS = ["genre", "tag", "cat", "season", "len", "far", "mine", "format", "by"] as const;
 export type PickKey = (typeof PICK_KEYS)[number];
 
 export type ShelfFilter = Readonly<Record<PickKey, Picks>> & {
@@ -25,6 +25,8 @@ export type ShelfFilter = Readonly<Record<PickKey, Picks>> & {
 export const DRAWERS = {
 	genre: ["genre"],
 	tag: ["tag"],
+	/** By the id of a category, so a shelf keeps it when its name changes. */
+	cat: ["cat"],
 	year: ["years", "season"],
 	length: ["len"],
 	stage: ["far"],
@@ -39,6 +41,7 @@ export const NO_FILTER: ShelfFilter = {
 	query: "",
 	genre: {},
 	tag: {},
+	cat: {},
 	years: null,
 	season: {},
 	len: {},
@@ -118,6 +121,7 @@ function plain(text: string): string {
 const HAS: Record<PickKey, (item: LibraryItem, value: string) => boolean> = {
 	genre: (item, value) => item.genres.some((genre) => same(genre, value)),
 	tag: (item, value) => item.tags.some((tag) => same(tag, value)),
+	cat: (item, value) => item.categories.some(({ id }) => String(id) === value),
 	season: (item, value) => item.season === value,
 	len: (item, value) => LENGTHS[value as LengthKey]?.(item) ?? false,
 	far: (item, value) => STAGES[value as keyof typeof STAGES]?.(item) ?? false,
@@ -131,7 +135,12 @@ export function hasPick(item: LibraryItem, key: PickKey, value: string): boolean
 }
 
 /** All of these have to fit. Of the other kinds one is enough: nothing is a film and a series at once. */
-const EVERY: ReadonlySet<PickKey> = new Set(["genre", "tag", "mine"]);
+const EVERY: ReadonlySet<PickKey> = new Set(["genre", "tag", "cat", "mine"]);
+
+/** Whether a series can have several of these at once. */
+export function isWithOthers(key: PickKey): boolean {
+	return EVERY.has(key);
+}
 
 function fitsPicks(item: LibraryItem, key: PickKey, picks: Picks): boolean {
 	const entries = Object.entries(picks);
@@ -280,7 +289,7 @@ function readYears(raw: string | null): ShelfFilter["years"] {
 	return [Math.min(from, to), Math.max(from, to)];
 }
 
-/** The filter in the address, or in one of the user's own shelves: `?q= &genre=Drama,-Horror &year=2010-2019 &len=short &score=80`. */
+/** The filter in the address, or in one of the user's own shelves: `?q= &genre=Drama,-Horror &cat=3 &year=2010-2019 &len=short &score=80`. */
 export function readFilter(params: URLSearchParams): ShelfFilter {
 	const picks = Object.fromEntries(PICK_KEYS.map((key) => [key, readPicks(params.get(key), key)])) as Record<PickKey, Picks>;
 	return {

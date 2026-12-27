@@ -4,6 +4,7 @@ import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { showToast } from "@/stores/undoStore.ts";
 import { ownIdOf, ownTab, type ShelfTab } from "./shelf.ts";
+import { catIdOf } from "./categories.ts";
 import { MOST_SHELVES } from "./choices.ts";
 
 import type { Mode } from "@/types/common.ts";
@@ -15,7 +16,7 @@ type UseOwnShelves = {
 	own: LibraryShelf | null;
 	/** There is no room for one more. */
 	full: boolean;
-	/** Opens a shelf: one of the seven (`all`), or one of the user's (`own-3f2a`). */
+	/** Opens a shelf: one of the seven (`all`), a category (`cat-3`), or one of the user's (`own-3f2a`). */
 	open: (tab: string) => void;
 	keep: (name: string, what: { filter: ShelfFilter; tab: ShelfTab } & Pick<LibraryShelf, "sort" | "group">) => void;
 	rename: (shelf: LibraryShelf, name: string) => void;
@@ -56,7 +57,9 @@ export default function useOwnShelves(mode: Mode, prefs: LibraryPrefs): UseOwnSh
 	function open(tab: string): void {
 		// A shelf of one's own has its filter and its order with it, and takes them along when it closes.
 		const fresh = own !== null || ownIdOf(tab) !== null;
-		patchParams({ tab: tab === "all" ? null : tab, ...(fresh && { ...writeFilter(NO_FILTER), ...NO_ORDER }) }, { push: true });
+		// A category only has its order. The filter narrows it, as it does the others.
+		const ordered = fresh || catIdOf(raw) !== null || catIdOf(tab) !== null;
+		patchParams({ tab: tab === "all" ? null : tab, ...(fresh && writeFilter(NO_FILTER)), ...(ordered && NO_ORDER) }, { push: true });
 	}
 
 	function keep(name: string, { filter, tab, sort, group }: Parameters<UseOwnShelves["keep"]>[1]): void {

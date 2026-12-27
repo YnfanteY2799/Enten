@@ -1,5 +1,6 @@
 import { MENU_ITEM, MENU_POPUP, MenuItem, MenuRule } from "@/components/pages/Downloads/parts/RowMenuKit.tsx";
-import { ArrowBendUpRightIcon, HeartIcon, TagSimpleIcon, TrashIcon } from "@phosphor-icons/react";
+import CategoryPopover from "../categories/CategoryPopover.tsx";
+import { ArrowBendUpRightIcon, BooksIcon, HeartIcon, TagSimpleIcon, TrashIcon } from "@phosphor-icons/react";
 import { MOTION_EASE_OUT } from "@/components/ui/animated/shared/motion-presets.ts";
 import { GLYPHS } from "../StatusPicks.tsx";
 import { usePicked } from "../../utils/picked.ts";
@@ -31,6 +32,8 @@ const MOVES: ReadonlyArray<ReadonlyArray<ListStatus>> = [
 	["current", "completed", "planning", "dropped"],
 	["paused", "repeating"],
 ];
+/** The undo toasts stand over the bar by this much, and over the list of categories while it is open. */
+const LIFT = "4.5rem";
 /** As many tags as a series can have. */
 const MOST_TAGS = 20;
 
@@ -100,6 +103,10 @@ export default function SelectBar({ mode, items, shown, edits }: SelectBarProps)
 		);
 	}
 
+	function lift(by: string): void {
+		document.documentElement.style.setProperty("--toast-lift", by);
+	}
+
 	function remove(): void {
 		run({ remove: true }, picked, (count) => t("library.several.removed", { count }));
 		stop();
@@ -107,7 +114,7 @@ export default function SelectBar({ mode, items, shown, edits }: SelectBarProps)
 
 	// Effects
 	useEffect(() => {
-		document.documentElement.style.setProperty("--toast-lift", "4.5rem");
+		document.documentElement.style.setProperty("--toast-lift", LIFT);
 		return (): void => void document.documentElement.style.removeProperty("--toast-lift");
 	}, []);
 
@@ -159,6 +166,23 @@ export default function SelectBar({ mode, items, shown, edits }: SelectBarProps)
 					</Menu.Positioner>
 				</Menu.Portal>
 			</Menu.Root>
+			<CategoryPopover
+				side="top"
+				mode={mode}
+				items={picked}
+				edits={edits}
+				disabled={none}
+				label={t("library.cat.title")}
+				onOpened={(list): void => lift(`calc(${LIFT} + ${list.offsetHeight}px + 2rem)`)}
+				onClosed={(from): void => {
+					// The bar can be gone by now, and has put this away.
+					if (from.isConnected) lift(LIFT);
+				}}
+				className={BAR_BUTTON}
+			>
+				<BooksIcon aria-hidden weight="bold" className="size-4" />
+				<span className={BAR_WORDS}>{t("library.cat.title")}</span>
+			</CategoryPopover>
 			<AddTag disabled={none} known={known} onAdd={addTag} />
 			<Menu.Root modal={false}>
 				<Menu.Trigger disabled={worn.length === 0} title={t("library.several.tag.take")} className={BAR_BUTTON}>

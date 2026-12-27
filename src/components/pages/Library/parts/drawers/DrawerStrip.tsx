@@ -20,6 +20,8 @@ type DrawerStripProps = {
 	/** What is on the open tab, whatever is filtered. */
 	items: ReadonlyArray<LibraryItem>;
 	filter: ShelfFilter;
+	/** What categories are called, by their id. */
+	names: ReadonlyMap<string, string>;
 	onChange: (next: Partial<ShelfFilter>) => void;
 };
 
@@ -32,10 +34,10 @@ type DrawerStripProps = {
  *
  * @example
  * ```tsx
- * <DrawerStrip mode="anime" items={items} filter={filter} onChange={change} />
+ * <DrawerStrip mode="anime" items={items} filter={filter} names={names} onChange={change} />
  * ```
  */
-export default function DrawerStrip({ mode, items, filter, onChange }: DrawerStripProps): ReactNode {
+export default function DrawerStrip({ mode, items, filter, names, onChange }: DrawerStripProps): ReactNode {
 	// Refs
 	const rootRef = useRef<HTMLDivElement>(null);
 	/** The one that was open before, for the side the next one comes from. */
@@ -80,6 +82,7 @@ export default function DrawerStrip({ mode, items, filter, onChange }: DrawerStr
 						key={drawer}
 						mode={mode}
 						drawer={drawer}
+						names={names}
 						filter={filter}
 						open={drawer === open}
 						set={isDrawerSet(filter, drawer)}
@@ -102,7 +105,7 @@ export default function DrawerStrip({ mode, items, filter, onChange }: DrawerStr
 									transition={{ duration: 0.28, ease: MOTION_EASE_OUT }}
 									className="grid grid-cols-12 content-start gap-x-10 gap-y-5 p-5 max-md:*:col-span-12"
 								>
-									<Tray drawer={open} mode={mode} items={items} filter={filter} left={left} onChange={onChange} />
+									<Tray drawer={open} mode={mode} items={items} filter={filter} names={names} left={left} onChange={onChange} />
 								</m.div>
 							</div>
 						</div>
