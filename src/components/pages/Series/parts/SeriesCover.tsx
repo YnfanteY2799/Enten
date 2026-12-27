@@ -15,7 +15,8 @@ import type { SeriesCard } from "@/api/Search/index.ts";
  */
 export default function SeriesCover({ series, className }: { series: SeriesCard; className?: string }): ReactNode {
 	// State
-	const [broken, setBroken] = useState<boolean>(false);
+	/** The address that failed: another cover gets its own try. */
+	const [broken, setBroken] = useState<string | null>(null);
 
 	// Constants
 	const { cover, coverColor, title, titleNative } = series;
@@ -26,14 +27,14 @@ export default function SeriesCover({ series, className }: { series: SeriesCard;
 			style={{ backgroundColor: coverColor ? `color-mix(in oklab, ${coverColor} 45%, var(--card))` : undefined }}
 			className={cn("relative block shrink-0 overflow-hidden bg-primary/12 shadow-[0_24px_48px_-24px_rgb(0_0_0/0.65)] ring-1 ring-foreground/10", className)}
 		>
-			{cover && !broken ? (
+			{cover && cover !== broken ? (
 				<img
 					src={cover}
 					alt=""
 					decoding="async"
 					draggable={false}
 					referrerPolicy="no-referrer"
-					onError={(): void => setBroken(true)}
+					onError={(): void => setBroken(cover)}
 					className="size-full object-cover"
 				/>
 			) : (
