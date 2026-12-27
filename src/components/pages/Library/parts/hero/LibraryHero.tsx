@@ -39,6 +39,8 @@ type LibraryHeroProps = {
 	onSort: () => void;
 	/** Opens *What you share*. */
 	onShared: () => void;
+	/** Opens *Duplicates*. */
+	onDuplicates: () => void;
 };
 
 /** What the water shows. */
@@ -58,10 +60,10 @@ const KOI_OVER = 20;
  *
  * @example
  * ```tsx
- * <LibraryHero mode="anime" items={items} edits={edits} follows onSort={openUnsorted} onShared={openShared} />
+ * <LibraryHero mode="anime" items={items} edits={edits} follows onSort={openUnsorted} onShared={openShared} onDuplicates={openDuplicates} />
  * ```
  */
-export default function LibraryHero({ mode, items, edits, follows, onSort, onShared }: LibraryHeroProps): ReactNode {
+export default function LibraryHero({ mode, items, edits, follows, onSort, onShared, onDuplicates }: LibraryHeroProps): ReactNode {
 	// State
 	const [day, setDay] = useState<string | null>(null);
 
@@ -144,6 +146,7 @@ export default function LibraryHero({ mode, items, edits, follows, onSort, onSha
 					items={items}
 					filtered={filtered}
 					bySize={largest}
+					onDuplicates={onDuplicates}
 					onSeen={(): void => toggle(SEEN)}
 					onBySize={(): void => sortBySize(!largest)}
 				/>

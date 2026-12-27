@@ -103,6 +103,26 @@ export type LibraryFile = {
 	unitTo: number | null;
 };
 
+/** A file of an episode that is here more than once. `shared`: now, or when sharing was paused. */
+export type DuplicateFile = LibraryFile & { shared: boolean };
+
+/** An episode, a chapter or a volume with more than one file (F40). */
+export type Duplicate = {
+	seriesId: number;
+	unitId: number;
+	kind: UnitKind;
+	number: number;
+	/** The file it proposes to keep. */
+	keep: number;
+	/** The user said that all of them stay. */
+	keepBoth: boolean;
+	/** The best first. */
+	files: Array<DuplicateFile>;
+};
+
+/** `freed`: what the bin holds of them now. */
+export type Cleaned = { removed: number; freed: number };
+
 /** A file whose series Enten is not sure of. A chapter made of images is one, named after its folder. */
 export type UnsortedFile = { file: LibraryFile; parsed: ParsedRelease; candidates: Array<SeriesCandidate> };
 
@@ -191,6 +211,24 @@ export function libraryUnsortedOptions(mode: Mode) {
 		queryKey: [LIBRARY_KEY, mode, "unsorted"] as const,
 		queryFn: () => invoke<Array<UnsortedFile>>("library_unsorted", { mode }),
 	});
+}
+
+export function duplicatesOptions(mode: Mode) {
+	return queryOptions({
+		queryKey: [LIBRARY_KEY, mode, "duplicates"] as const,
+		queryFn: () => invoke<Array<Duplicate>>("duplicates_list", { mode }),
+		retry: false,
+	});
+}
+
+/** To the recycle bin only, and all of them or none: one file of each episode always stays. */
+export function duplicatesClean(fileIds: ReadonlyArray<number>): Promise<Cleaned> {
+	return invoke<Cleaned>("duplicates_clean", { fileIds });
+}
+
+/** *Keep both*: its files are not offered again. */
+export function duplicatesKeep(unitId: number, keep: boolean): Promise<null> {
+	return invoke<null>("duplicates_keep", { unitId, keep });
 }
 
 /** *Scan now*. It answers within about ten seconds; names AniList still has to answer arrive later, as `enten:library-changed`. */

@@ -21,6 +21,7 @@ import LibraryHero from "./parts/hero/LibraryHero.tsx";
 import LibraryHeader from "./parts/LibraryHeader.tsx";
 import LibraryNotices from "./parts/LibraryNotices.tsx";
 import UnsortedDialog from "./parts/UnsortedDialog.tsx";
+import DuplicatesDialog from "./parts/duplicates/DuplicatesDialog.tsx";
 import SharedDialog from "./parts/SharedDialog.tsx";
 import ShareSeries from "./parts/ShareSeries.tsx";
 import SeriesEditor from "./parts/SeriesEditor.tsx";
@@ -36,7 +37,8 @@ import type { LibraryItem } from "@/api/Library/index.ts";
  *
  * Trap: what is on the shelf lives in the address, so Back undoes it and other screens can link to it: the tab (`?tab=`, or `own-<id>` for a
  * shelf of the user's own), the filter (see `readFilter`), the order (`?sort= &group=`), the settings sheet (`?settings=1`), the series that is edited
- * (`?edit=<id>`), shared (`?share=<id>`) or looked into (`?look=<id>`), what the hero shows (`?hero=`), *What you share* (`?shared=1`) and *Unsorted* (`?unsorted=1`). How the cards look is a setting.
+ * (`?edit=<id>`), shared (`?share=<id>`) or looked into (`?look=<id>`), what the hero shows (`?hero=`), *What you share* (`?shared=1`), *Duplicates* (`?duplicates=1`) and
+ * *Unsorted* (`?unsorted=1`). How the cards look is a setting.
  *
  * @example
  * ```tsx
@@ -81,6 +83,10 @@ export default function LibraryPage(): ReactNode {
 		patchParams({ shared: "1" });
 	}
 
+	function openDuplicates(): void {
+		patchParams({ duplicates: "1" });
+	}
+
 	function openUnsorted(): void {
 		patchParams({ unsorted: "1" });
 	}
@@ -107,12 +113,28 @@ export default function LibraryPage(): ReactNode {
 			</PageShell.Item>
 			<PageShell.Item key={mode}>
 				<LibraryNotices mode={mode} offline={offline} onSort={hasHero ? null : openUnsorted} />
-				{hasHero && <LibraryHero mode={mode} items={items} edits={edits} onSort={openUnsorted} onShared={openShared} follows={prefs.hoverCard} />}
+				{hasHero && (
+					<LibraryHero
+						mode={mode}
+						items={items}
+						edits={edits}
+						onSort={openUnsorted}
+						onShared={openShared}
+						follows={prefs.hoverCard}
+						onDuplicates={openDuplicates}
+					/>
+				)}
 				{renderShelf()}
 			</PageShell.Item>
 			<UnsortedDialog mode={mode} open={params.get("unsorted") === "1"} onOpenChange={(open): void => patchParams({ unsorted: open ? "1" : null })} />
 			<SeriesEditor item={named("edit")} edits={edits} onClose={(): void => patchParams({ edit: null })} />
 			<SharedDialog items={items} open={params.get("shared") === "1"} onOpenChange={(open): void => patchParams({ shared: open ? "1" : null })} />
+			<DuplicatesDialog
+				mode={mode}
+				items={items}
+				open={params.get("duplicates") === "1"}
+				onOpenChange={(open): void => patchParams({ duplicates: open ? "1" : null })}
+			/>
 			<ShareSeries item={named("share")} onClose={closeShare} />
 			<BinDialog item={binning} onClose={closeBin} onBin={(item): void => void bin(item)} />
 		</PageShell>

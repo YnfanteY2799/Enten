@@ -5,10 +5,13 @@ import { InkAccent } from "@/components/ui/cards/ink/index.tsx";
 import { cn, formatSizeBytes, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { seenBytes, seenLine, sizeOf } from "../../utils/space.ts";
 import { diskStatus } from "@/api/Torrents/index.ts";
+import { duplicatesOptions } from "@/api/Library/index.ts";
+import { extraBytes } from "../../utils/duplicates.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { isJust, SEEN } from "../../utils/stand.ts";
 import { useQuery } from "@tanstack/react-query";
 import { MAIN_PILL, QUIET_PILL } from "./classes.ts";
+import { FOCUS_RING } from "@/utils/consts/classes.ts";
 
 import type { LibraryItem } from "@/api/Library/index.ts";
 import type { Mode } from "@/types/common.ts";
@@ -24,36 +27,44 @@ type HeroSpaceProps = {
 	/** The shelf goes from the largest to the smallest. */
 	bySize: boolean;
 	onBySize: () => void;
+	/** Opens *Duplicates*. */
+	onDuplicates: () => void;
 };
 
 const REFRESH_MS = 60_000;
 const GB = 1024 ** 3;
+
+const TEXT_LINK = `${FOCUS_RING} rounded-sm font-medium text-foreground underline decoration-foreground/40 underline-offset-4 hover:decoration-primary`;
 
 /**
  * *Space* in words: how much the library takes, how much of that you watched already, and how full the drive is.
  *
  * @example
  * ```tsx
- * <HeroSpace mode="anime" items={items} filtered="" onSeen={toggle} bySize={false} onBySize={sort} />
+ * <HeroSpace mode="anime" items={items} filtered="" onSeen={toggle} bySize={false} onBySize={sort} onDuplicates={openDuplicates} />
  * ```
  */
-export default function HeroSpace({ mode, items, filtered, onSeen, bySize, onBySize }: HeroSpaceProps): ReactNode {
+export default function HeroSpace({ mode, items, filtered, onSeen, bySize, onBySize, onDuplicates }: HeroSpaceProps): ReactNode {
 	// Hooks
 	const t = useT();
 	// The same answer Downloads and Home keep.
 	const { data: disk } = useQuery({ queryKey: ["disk-status"], queryFn: diskStatus, enabled: isTauriRuntime(), refetchInterval: REFRESH_MS });
+	const { data: duplicates } = useQuery({ ...duplicatesOptions(mode), enabled: isTauriRuntime() });
 
 	// Constants
 	const here = items.filter(({ bytes }) => bytes > 0);
 	const seen = sizeOf(here, seenBytes);
 	const only = isJust(filtered, SEEN);
+	const extra = extraBytes(duplicates ?? []);
+	const twice = duplicates?.length ?? 0;
 
 	return (
 		<section aria-label={t("library.hero.view.space")}>
 			<InkHeroCopy
 				titleAs="h2"
 				descriptionOnMobile
-				eyebrow={t("library.hero.view.space")}
+				// The words have one height: a line more needs the place of this one, and the switch says it too.
+				eyebrow={twice > 0 ? undefined : t("library.hero.view.space")}
 				title={
 					<>
 						<span className="block">{t("library.space.size", { mode, size: formatSizeBytes(sizeOf(here)) })}</span>
@@ -62,6 +73,14 @@ export default function HeroSpace({ mode, items, filtered, onSeen, bySize, onByS
 				}
 			>
 				{seenLine(seen, sizeOf(here), mode, t)}
+				{twice > 0 && (
+					<>
+						{" "}
+						<button type="button" data-duplicates onClick={onDuplicates} className={TEXT_LINK}>
+							{extra > 0 ? t("library.duplicates.line", { size: formatSizeBytes(extra) }) : t("library.duplicates.onPurpose", { count: twice })}
+						</button>
+					</>
+				)}
 			</InkHeroCopy>
 			{disk && disk.totalGb > 0 && (
 				<div className={cn(SMALL_TEXT_WASH, "mt-3 w-full max-w-sm text-[13px] font-medium text-foreground/85 tabular-nums")}>
