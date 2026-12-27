@@ -21,6 +21,8 @@ pub struct ShareLink {
     pub magnet: String,
     pub torrent_id: i64,
     pub kind: ShareKind,
+    /// *All of it*: how many files are not in it, because they came from a private tracker.
+    pub left_out: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -210,6 +212,16 @@ impl TorrentEngine {
         id: i64,
     ) -> Result<(), IpcError> {
         let _gate = self.gate.lock().await;
+        self.stop_sharing_locked(app, db, id).await
+    }
+
+    /// Caller holds `gate`.
+    async fn stop_sharing_locked(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        id: i64,
+    ) -> Result<(), IpcError> {
         let torrent = persist::get(db, id).await?;
         if !is_shared(&torrent) {
             return Ok(());
@@ -228,7 +240,7 @@ impl TorrentEngine {
     }
 
     /// After files of the library moved, or were lost: sharing reads them where they are now, and ends for a torrent
-    /// that lost one. `lost` are `torrent_files` ids.
+    /// that lost one. `lost` are ids of `files`.
     pub async fn library_changed(
         &self,
         app: Option<&AppHandle>,
@@ -236,14 +248,28 @@ impl TorrentEngine {
         lost: &[i64],
     ) -> Result<(), IpcError> {
         self.shared.load(db).await?;
-        let torrents: Vec<i64> = sqlx::query_scalar(
-            "SELECT DISTINCT torrent_id FROM torrent_files WHERE id IN (SELECT value FROM json_each(?1))",
-        )
-        .bind(crate::db::json_ids(lost))
-        .fetch_all(&db.reader)
-        .await?;
-        for id in torrents {
+        for id in persist::sharers_of(db, lost).await? {
             self.stop_sharing(app, db, id).await?;
+        }
+        Ok(())
+    }
+
+    /// Before the files this torrent brought are deleted: a link for the whole series may have them too. Caller holds
+    /// `gate`.
+    pub(super) async fn stop_links_with(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        brought_by: i64,
+    ) -> Result<(), IpcError> {
+        let files: Vec<i64> = sqlx::query_scalar("SELECT id FROM files WHERE torrent_id = ?1")
+            .bind(brought_by)
+            .fetch_all(&db.reader)
+            .await?;
+        for id in persist::sharers_of(db, &files).await? {
+            if id != brought_by {
+                self.stop_sharing_locked(app, db, id).await?;
+            }
         }
         Ok(())
     }
@@ -412,11 +438,26 @@ impl TorrentEngine {
                 (torrent, ShareKind::New, made)
             }
         };
-        match self.share_now(app, db, downloads, &torrent).await {
+        self.share_or_forget(app, db, downloads, &torrent, kind, made)
+            .await
+    }
+
+    /// `made`: just now, for this link.
+    pub(super) async fn share_or_forget(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        downloads: &Downloads,
+        torrent: &Torrent,
+        kind: ShareKind,
+        made: bool,
+    ) -> Result<ShareLink, IpcError> {
+        match self.share_now(app, db, downloads, torrent).await {
             Ok(magnet) => Ok(ShareLink {
                 magnet,
                 torrent_id: torrent.id,
                 kind,
+                left_out: 0,
             }),
             Err(e) => {
                 if made {
@@ -428,6 +469,25 @@ impl TorrentEngine {
                 Err(e)
             }
         }
+    }
+
+    /// True for a torrent that only works inside its tracker.
+    pub(super) async fn is_from_private(
+        &self,
+        db: &Db,
+        torrent: &Torrent,
+    ) -> Result<bool, IpcError> {
+        let magnet = persist::magnet(db, torrent.id).await?;
+        match super::readd_source(&self.app_data, &torrent.infohash, magnet) {
+            Some(source) => self.is_private(&torrent.infohash, &source).await,
+            None => Ok(self.backend.is_private(&torrent.infohash)),
+        }
+    }
+
+    async fn is_private(&self, infohash: &str, source: &AddSource) -> Result<bool, IpcError> {
+        Ok(self.backend.is_private(infohash)
+            || matches!(source, AddSource::TorrentFile(_))
+                && self.backend.inspect(source).await?.private)
     }
 
     async fn share_now(
@@ -445,10 +505,7 @@ impl TorrentEngine {
                     "The torrent of this file is not here any more.",
                 )
             })?;
-        let private = self.backend.is_private(&torrent.infohash)
-            || matches!(&source, AddSource::TorrentFile(_))
-                && self.backend.inspect(&source).await?.private;
-        if private {
+        if self.is_private(&torrent.infohash, &source).await? {
             return Err(IpcError::new(
                 "share_private",
                 "This file is from a private tracker. Its link does not work outside it.",

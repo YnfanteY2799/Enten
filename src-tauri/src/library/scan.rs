@@ -53,7 +53,7 @@ pub(super) struct Report {
     pub offline: Vec<Mode>,
     /// The series that have files among these.
     pub series: Vec<i64>,
-    /// `torrent_files` whose bytes are gone or not the same. They cannot be shared any more.
+    /// Files that are gone, or not the same any more. They cannot be shared any more.
     pub lost: Vec<i64>,
     /// A file could not be opened: something is still writing it.
     pub again: bool,
@@ -74,7 +74,6 @@ struct Row {
     hash: Option<String>,
     missing: bool,
     series_id: Option<i64>,
-    torrent_file_id: Option<i64>,
 }
 
 #[derive(Debug, Clone)]
@@ -122,7 +121,7 @@ pub(super) async fn scan(
             let Some(seen) = seen else { continue };
             let other = row.hash.is_some() && seen.hash.is_some() && row.hash != seen.hash;
             if other {
-                report.lost.extend(row.torrent_file_id);
+                report.lost.push(row.id);
             }
             report.series.extend(row.series_id);
             report.refreshed += 1;
@@ -160,7 +159,7 @@ pub(super) async fn scan(
     report.missing = lost.len();
     for row in &lost {
         report.series.extend(row.series_id);
-        report.lost.extend(row.torrent_file_id);
+        report.lost.push(row.id);
     }
     report.series.sort_unstable();
     report.series.dedup();
@@ -216,28 +215,24 @@ async fn rows(db: &Db) -> Result<Vec<Row>, IpcError> {
         Option<String>,
         Option<i64>,
         Option<i64>,
-        Option<i64>,
     );
     let rows: Vec<Raw> = sqlx::query_as(
-        "SELECT id, path, size_bytes, mtime, hash, missing_at, series_id, torrent_file_id FROM files ORDER BY id",
+        "SELECT id, path, size_bytes, mtime, hash, missing_at, series_id FROM files ORDER BY id",
     )
     .fetch_all(&db.reader)
     .await?;
     Ok(rows
         .into_iter()
-        .map(
-            |(id, path, size, mtime, hash, missing_at, series_id, torrent_file_id)| Row {
-                id,
-                key: path_key(&path),
-                path,
-                size,
-                mtime,
-                hash,
-                missing: missing_at.is_some(),
-                series_id,
-                torrent_file_id,
-            },
-        )
+        .map(|(id, path, size, mtime, hash, missing_at, series_id)| Row {
+            id,
+            key: path_key(&path),
+            path,
+            size,
+            mtime,
+            hash,
+            missing: missing_at.is_some(),
+            series_id,
+        })
         .collect())
 }
 

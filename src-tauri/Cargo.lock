@@ -1588,6 +1588,7 @@ dependencies = [
  "serde_json",
  "serde_json_canonicalizer",
  "serde_json_path",
+ "sha1",
  "sha2",
  "souvlaki",
  "sqlx",

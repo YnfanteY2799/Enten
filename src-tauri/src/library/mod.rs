@@ -15,6 +15,7 @@ mod progress;
 mod scan;
 mod service;
 mod sorting;
+mod whole;
 
 use std::path::{Path, PathBuf};
 
@@ -34,7 +35,9 @@ pub use self::progress::{Progress, Step, keep_progress, units_in};
 use self::scan::Root;
 pub use self::service::{Library, ScanSummary};
 pub use self::sorting::{LibraryFile, Matched, UnsortedFile};
+pub use self::whole::{Whole, WholeFile, whole};
 use crate::db::{Db, Priority, json_ids};
+use crate::engine::TorrentEngine;
 use crate::error::IpcError;
 use crate::lock::library_events_allowed;
 use crate::series::SeriesMatcher;
@@ -190,10 +193,11 @@ pub fn mode_of_file(path: &str) -> Option<Mode> {
     layout::mode_of(path)
 }
 
-/// The first file a torrent brought, for "Show in folder".
+/// The first file a torrent brought or shares, for "Show in folder".
 pub async fn first_file(db: &Db, torrent_id: i64) -> Result<Option<String>, IpcError> {
     let path = sqlx::query_scalar(
         "SELECT f.path FROM files f JOIN torrent_files tf ON tf.id = f.torrent_file_id \
+             OR tf.id IN (SELECT torrent_file_id FROM shared_files WHERE file_id = f.id) \
          WHERE tf.torrent_id = ?1 AND f.missing_at IS NULL ORDER BY f.path LIMIT 1",
     )
     .bind(torrent_id)
@@ -231,6 +235,13 @@ pub async fn delete_files(
         sqlx::query_as(query).bind(id).fetch_all(&db.reader).await?;
     if rows.is_empty() {
         return Ok(());
+    }
+    // A torrent does this itself, before it comes here.
+    if let (Brought::ByDirect(_), Some(app)) = (brought, app)
+        && let Some(engine) = app.try_state::<TorrentEngine>()
+    {
+        let files: Vec<i64> = rows.iter().map(|row| row.0).collect();
+        engine.library_changed(Some(app), db, &files).await?;
     }
     let (folders, _) = places(app, app_data).await?;
     let roots = [PathBuf::from(folders.anime), PathBuf::from(folders.manga)];

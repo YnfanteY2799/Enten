@@ -454,6 +454,33 @@ pub async fn set_completed(db: &Db, id: i64, done_bytes: i64) -> Result<(), IpcE
     Ok(())
 }
 
+/// The torrents that have one of these files of the library, and the links that lost one of theirs.
+pub async fn sharers_of(db: &Db, files: &[i64]) -> Result<Vec<i64>, IpcError> {
+    let torrents = sqlx::query_scalar(
+        "SELECT tf.torrent_id FROM files f JOIN torrent_files tf ON tf.id = f.torrent_file_id \
+         WHERE f.id IN (SELECT value FROM json_each(?1)) \
+         UNION SELECT tf.torrent_id FROM shared_files sf JOIN torrent_files tf ON tf.id = sf.torrent_file_id \
+         WHERE sf.file_id IS NULL OR sf.file_id IN (SELECT value FROM json_each(?1))",
+    )
+    .bind(json_ids(files))
+    .fetch_all(&db.reader)
+    .await?;
+    Ok(torrents)
+}
+
+/// True for a link for several files that is not whole any more. Nobody else has what is gone.
+pub async fn lacks_a_file(db: &Db, id: i64) -> Result<bool, IpcError> {
+    let lacks = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM shared_files sf JOIN torrent_files tf ON tf.id = sf.torrent_file_id \
+                        LEFT JOIN files f ON f.id = sf.file_id \
+                        WHERE tf.torrent_id = ?1 AND (f.id IS NULL OR f.missing_at IS NOT NULL))",
+    )
+    .bind(id)
+    .fetch_one(&db.reader)
+    .await?;
+    Ok(lacks)
+}
+
 /// Sharing ended. When it finished stays the same.
 pub async fn set_shared_no_more(db: &Db, id: i64) -> Result<(), IpcError> {
     let query = sqlx::query(

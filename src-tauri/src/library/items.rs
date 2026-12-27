@@ -284,8 +284,10 @@ async fn read(
     .await?;
     // The same rule as `is_shared` in the engine.
     let shared: Vec<(i64, i64, String, bool, bool, i64)> = sqlx::query_as(
-        "SELECT f.series_id, t.id, t.name, t.state = 'paused', f.torrent_id IS NULL, f.id \
-         FROM files f JOIN torrent_files tf ON tf.id = f.torrent_file_id JOIN torrents t ON t.id = tf.torrent_id \
+        "SELECT f.series_id, t.id, t.name, t.state = 'paused', held.made OR f.torrent_id IS NULL, f.id \
+         FROM (SELECT torrent_file_id, id AS file_id, 0 AS made FROM files WHERE torrent_file_id IS NOT NULL \
+               UNION ALL SELECT torrent_file_id, file_id, 1 FROM shared_files) held JOIN files f ON f.id = held.file_id \
+         JOIN torrent_files tf ON tf.id = held.torrent_file_id JOIN torrents t ON t.id = tf.torrent_id \
          JOIN series s ON s.id = f.series_id \
          WHERE f.missing_at IS NULL AND (t.state = 'seeding' OR (t.state = 'paused' AND t.completed_at IS NOT NULL)) \
            AND (?1 IS NULL OR s.mode = ?1) AND (?2 IS NULL OR s.id = ?2) \

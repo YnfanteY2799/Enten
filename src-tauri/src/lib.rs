@@ -159,6 +159,8 @@ pub fn run() {
             commands::safety_evaluate,
             commands::safety_scan,
             commands::share_create,
+            commands::share_create_many,
+            commands::share_cancel,
             commands::library_scan,
             commands::library_unsorted,
             commands::library_match,

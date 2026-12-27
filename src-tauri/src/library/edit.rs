@@ -270,27 +270,28 @@ pub(super) async fn put_favorite(
 #[derive(Debug, Default)]
 pub(super) struct Files {
     rows: Vec<(i64, PathBuf)>,
-    /// `torrent_files` that cannot be shared once these are gone.
-    pub shared: Vec<i64>,
 }
 
 impl Files {
-    pub fn new(rows: Vec<(i64, PathBuf)>, shared: Vec<i64>) -> Self {
-        Self { rows, shared }
+    pub fn new(rows: Vec<(i64, PathBuf)>) -> Self {
+        Self { rows }
+    }
+
+    pub fn ids(&self) -> Vec<i64> {
+        self.rows.iter().map(|row| row.0).collect()
     }
 }
 
 pub(super) async fn files_of(db: &Db, series_id: i64) -> Result<Files, IpcError> {
-    let rows: Vec<(i64, String, Option<i64>)> =
-        sqlx::query_as("SELECT id, path, torrent_file_id FROM files WHERE series_id = ?1")
+    let rows: Vec<(i64, String)> =
+        sqlx::query_as("SELECT id, path FROM files WHERE series_id = ?1")
             .bind(series_id)
             .fetch_all(&db.reader)
             .await?;
     Ok(Files {
-        shared: rows.iter().filter_map(|row| row.2).collect(),
         rows: rows
             .into_iter()
-            .map(|(id, path, _)| (id, PathBuf::from(path)))
+            .map(|(id, path)| (id, PathBuf::from(path)))
             .collect(),
     })
 }

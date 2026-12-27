@@ -666,6 +666,22 @@ impl LiveBackend {
         })
     }
 
+    /// Leaves the note librqbit leaves itself once it checked a torrent: every piece is here. It still tries some of
+    /// them, at least one of each file, and reads everything when one is wrong or it cannot use the note.
+    pub fn trust(&self, infohash: &str, pieces: usize) {
+        let mut bits = vec![0xff_u8; pieces.div_ceil(8)];
+        if let Some(last) = bits.last_mut().filter(|_| !pieces.is_multiple_of(8)) {
+            *last = 0xff << (8 - pieces % 8);
+        }
+        let note = self
+            .app_data
+            .join("session")
+            .join(format!("{infohash}.bitv"));
+        if let Err(e) = std::fs::write(note, bits) {
+            tracing::debug!(error = %e, "a new torrent will be read again");
+        }
+    }
+
     pub fn is_private(&self, infohash: &str) -> bool {
         self.handle(infohash)
             .ok()

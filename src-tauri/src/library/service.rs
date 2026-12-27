@@ -269,7 +269,7 @@ impl Library {
             let _moving = engine.filing_lock().lock().await;
             let (folders, _) = places(Some(app), Path::new("")).await?;
             let files = edit::files_of(db, series_id).await?;
-            engine.library_changed(Some(app), db, &files.shared).await?;
+            engine.library_changed(Some(app), db, &files.ids()).await?;
             let roots = [PathBuf::from(folders.anime), PathBuf::from(folders.manga)];
             let binned = edit::bin_files(db, roots, vec![series_id], files, |paths| {
                 trash::delete_all(paths).map_err(|e| e.to_string())
@@ -301,9 +301,7 @@ impl Library {
         let plan = duplicates::plan(db, file_ids).await?;
         // Before the sharing ends, and again: that can take a while.
         plan.check().await?;
-        engine
-            .library_changed(Some(app), db, &plan.shared())
-            .await?;
+        engine.library_changed(Some(app), db, &plan.ids()).await?;
         plan.check().await?;
         let (files, cleaned) = plan.files();
         let binned = edit::bin_files(db, roots, plan.series.clone(), files, |paths| {

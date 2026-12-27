@@ -154,6 +154,8 @@ async fn recently_downloaded(
                 COALESCE(SUM(f.safety_decision = 'deselect' OR f.selected = 0), 0) AS skipped \
          FROM torrents t LEFT JOIN torrent_files f ON f.torrent_id = t.id \
          WHERE t.mode = ?1 AND t.state IN ('completed', 'seeding') \
+           AND NOT EXISTS (SELECT 1 FROM shared_files sf JOIN torrent_files mine ON mine.id = sf.torrent_file_id \
+                           WHERE mine.torrent_id = t.id) \
            AND NOT (?3 AND EXISTS ( \
              SELECT 1 FROM series s WHERE COALESCE(json_extract(s.metadata_json, '$.adult'), 0) \
                AND (s.id = t.series_id OR s.id IN ( \

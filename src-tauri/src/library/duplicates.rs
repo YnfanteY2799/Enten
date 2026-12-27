@@ -56,7 +56,6 @@ struct Part {
     id: i64,
     path: PathBuf,
     size: i64,
-    torrent_file: Option<i64>,
 }
 
 /// A whole episode, chapter or volume: a file, or all the pages in one folder.
@@ -136,11 +135,12 @@ async fn held(db: &Db, which: Which) -> Result<Vec<Held>, IpcError> {
     };
     // Shared: the same rule as `is_shared` in the engine.
     let rows = sqlx::query(
-        "SELECT f.id, f.path, f.size_bytes, f.origin, f.unit_id, f.unit_to, f.torrent_file_id, u.series_id, u.kind, u.number, s.mode, \
+        "SELECT f.id, f.path, f.size_bytes, f.origin, f.unit_id, f.unit_to, u.series_id, u.kind, u.number, s.mode, \
                 json_extract(f.quality, '$.res') AS res, json_extract(f.quality, '$.group') AS grp, \
                 COALESCE(json_extract(f.quality, '$.version'), 1) AS version, \
                 EXISTS (SELECT 1 FROM cleanup_keep k WHERE k.unit_id = u.id) AS keep_both, \
-                EXISTS (SELECT 1 FROM torrent_files tf JOIN torrents t ON t.id = tf.torrent_id WHERE tf.id = f.torrent_file_id \
+                EXISTS (SELECT 1 FROM torrent_files tf JOIN torrents t ON t.id = tf.torrent_id \
+                        WHERE (tf.id = f.torrent_file_id OR tf.id IN (SELECT torrent_file_id FROM shared_files WHERE file_id = f.id)) \
                         AND (t.state = 'seeding' OR (t.state = 'paused' AND t.completed_at IS NOT NULL))) AS shared \
          FROM files f JOIN units u ON u.id = f.unit_id JOIN series s ON s.id = u.series_id \
          WHERE f.missing_at IS NULL AND CASE WHEN ?3 IS NOT NULL THEN f.unit_id IN (SELECT value FROM json_each(?3)) ELSE \
@@ -184,7 +184,6 @@ async fn held(db: &Db, which: Which) -> Result<Vec<Held>, IpcError> {
             id: row.try_get("id")?,
             path: PathBuf::from(&path),
             size: row.try_get("size_bytes")?,
-            torrent_file: row.try_get("torrent_file_id")?,
         };
         if is_subtitle(&path) {
             subtitles.push(part);
@@ -389,9 +388,9 @@ impl Plan {
         Ok(())
     }
 
-    /// `torrent_files` that cannot be shared once these are gone.
-    pub fn shared(&self) -> Vec<i64> {
-        self.parts().filter_map(|part| part.torrent_file).collect()
+    /// Every file that goes.
+    pub fn ids(&self) -> Vec<i64> {
+        self.parts().map(|part| part.id).collect()
     }
 
     fn parts(&self) -> impl Iterator<Item = &Part> {
@@ -408,7 +407,7 @@ impl Plan {
             removed: self.gone.len(),
             freed: there.map(|part| part.size).sum(),
         };
-        (Files::new(rows.collect(), self.shared()), cleaned)
+        (Files::new(rows.collect()), cleaned)
     }
 }
 
@@ -742,9 +741,18 @@ mod tests {
             found[0].files.iter().map(|file| file.shared).collect()
         };
         assert_eq!(shared().await, [false, true]);
-        assert_eq!(plan(&rig.db, &[1]).await.unwrap().shared(), [7]);
+        assert_eq!(plan(&rig.db, &[1]).await.unwrap().ids(), [1]);
         rig.run("UPDATE torrents SET state = 'completed'").await;
         assert_eq!(shared().await, [false, false]);
+        // A link for the whole series has the other one.
+        for sql in [
+            "INSERT INTO torrents (id, infohash, name, save_path, state, added_at, completed_at) VALUES (2, 'b', 'b', '', 'seeding', 0, 1)",
+            "INSERT INTO torrent_files (id, torrent_id, index_in_torrent, relative_path, size_bytes) VALUES (8, 2, 0, 'b.mkv', 100)",
+            "INSERT INTO shared_files (torrent_file_id, file_id) VALUES (8, 2)",
+        ] {
+            rig.run(sql).await;
+        }
+        assert_eq!(shared().await, [true, false]);
 
         for on in [true, true, false] {
             keep(&rig.db, 1, on).await.unwrap();

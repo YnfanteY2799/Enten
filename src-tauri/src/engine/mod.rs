@@ -25,6 +25,7 @@ mod qb;
 mod shared;
 mod stalled;
 mod types;
+mod whole;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -219,6 +220,15 @@ impl Backend {
         }
     }
 
+    /// The next `add` of this torrent does not read all of its files first: Enten just did.
+    fn trust(&self, infohash: &str, pieces: usize) {
+        match self {
+            Backend::Live(b) => b.trust(infohash, pieces),
+            #[cfg(test)]
+            Backend::Mock(_) => {}
+        }
+    }
+
     fn blocked_peers(&self) -> u64 {
         match self {
             Backend::Live(b) => b.blocked_peers(),
@@ -378,6 +388,8 @@ pub struct TorrentEngine {
     shared: SharedFiles,
     /// One release is filed at a time, so two cannot pick the same name.
     filing: Arc<Mutex<()>>,
+    /// Links for a whole series that are being made.
+    making: whole::Making,
 }
 
 impl TorrentEngine {
@@ -444,6 +456,7 @@ impl TorrentEngine {
             inbound: Arc::default(),
             shared,
             filing: Arc::default(),
+            making: whole::Making::default(),
         }
     }
 
@@ -567,6 +580,11 @@ impl TorrentEngine {
         output: &Path,
         paused: bool,
     ) -> Result<(), IpcError> {
+        // Sharing a finished torrent never downloads again what the library lost or the user deleted since.
+        let here = self
+            .shared
+            .here(&torrent.infohash)
+            .filter(|_| torrent.completed_at.is_some());
         // Named even when it is every file: a magnet can carry a selection of its own.
         let only_files = (!torrent.files.is_empty()).then(|| {
             torrent
@@ -574,6 +592,7 @@ impl TorrentEngine {
                 .iter()
                 .filter(|f| f.selected)
                 .map(|f| f.index as usize)
+                .filter(|index| here.as_ref().is_none_or(|here| here.contains(index)))
                 .collect()
         });
         let meta = TorrentMetadata {
@@ -1116,6 +1135,7 @@ impl TorrentEngine {
         let _ = self.backend.remove(&current.infohash, delete_files).await;
         if delete_files {
             if !self.only_fetches_lost(db, &current).await? {
+                self.stop_links_with(app, db, id).await?;
                 let brought = library::Brought::ByTorrent(id);
                 library::delete_files(app, db, &self.app_data, brought).await?;
             }
@@ -2517,7 +2537,7 @@ mod tests {
         engine.library_changed(None, &db, &[]).await.unwrap();
         assert_eq!(state_of(&db, &row).await, TorrentState::Seeding);
 
-        let lost: i64 = sqlx::query_scalar("SELECT torrent_file_id FROM files")
+        let lost: i64 = sqlx::query_scalar("SELECT id FROM files")
             .fetch_one(&db.reader)
             .await
             .unwrap();
@@ -2561,7 +2581,7 @@ mod tests {
     async fn lose(engine: &TorrentEngine, db: &Db, dir: &tempfile::TempDir, number: u32) {
         std::fs::remove_file(episode(dir, number)).unwrap();
         let name = format!("%E0{number}.mkv");
-        let lost: i64 = sqlx::query_scalar("SELECT torrent_file_id FROM files WHERE path LIKE ?1")
+        let lost: i64 = sqlx::query_scalar("SELECT id FROM files WHERE path LIKE ?1")
             .bind(&name)
             .fetch_one(&db.reader)
             .await
@@ -2886,6 +2906,179 @@ mod tests {
             .unwrap();
         assert!(file.is_file(), "a new torrent did not bring the file");
         assert_eq!(file_id(&db).await, id);
+    }
+
+    /// Three episodes of one torrent, in the library.
+    async fn pack() -> (Db, tempfile::TempDir, MockBackend, TorrentEngine, Torrent) {
+        let files = [
+            ("Frieren - 01.mkv", 10),
+            ("Frieren - 02.mkv", 10),
+            ("Frieren - 03.mkv", 10),
+        ];
+        let (db, dir, mock, engine, row) = added_for("Frieren", "Frieren - 01-03", &files).await;
+        mock.remove(&row.infohash, false).await.unwrap();
+        arrive(&engine, &db, &row, &dir).await;
+        (db, dir, mock, engine, row)
+    }
+
+    async fn share_all(
+        engine: &TorrentEngine,
+        db: &Db,
+        dht: bool,
+        files: &[i64],
+    ) -> Result<ShareLink, IpcError> {
+        engine.share_series(None, db, &sharing(dht), 1, files).await
+    }
+
+    /// The mock only reads torrents it knows, so make the same one first.
+    async fn expect_link(mock: &MockBackend, db: &Db, dir: &tempfile::TempDir, files: &[i64]) {
+        let whole = library::whole(None, db, dir.path(), 1, files)
+            .await
+            .unwrap();
+        let entry = |file: &library::WholeFile| whole::Part {
+            path: file.path.clone(),
+            inside: file.inside.clone(),
+        };
+        let entries: Vec<whole::Part> = whole.files.iter().map(entry).collect();
+        let made = whole::make(&whole.name, &entries, &AtomicBool::new(false), |_, _| {}).unwrap();
+        let inside: Vec<String> = whole.files.iter().map(|f| f.inside.join("/")).collect();
+        let sizes: Vec<(&str, i64)> = inside.iter().map(|path| (path.as_str(), 10)).collect();
+        mock.add_fixture(
+            &AddSource::TorrentFile(qb::torrent_copy_path(dir.path(), &made.infohash)),
+            meta(&made.infohash, &sizes),
+        );
+    }
+
+    #[tokio::test]
+    async fn a_series_of_one_torrent_is_shared_with_its_own_link() {
+        let (db, dir, mock, engine, row) = pack().await;
+        let link = share_all(&engine, &db, false, &[1, 2, 3]).await.unwrap();
+        assert_eq!(
+            (link.torrent_id, link.kind),
+            (row.id, filed::ShareKind::Original)
+        );
+        assert!(link.magnet.contains(&row.infohash) && link.left_out == 0);
+
+        // One is gone: the rest can still be shared, and the lost one is not downloaded in secret.
+        lose(&engine, &db, &dir, 2).await;
+        assert_eq!(state_of(&db, &row).await, TorrentState::Completed);
+        let link = share_all(&engine, &db, false, &[1, 3]).await.unwrap();
+        assert_eq!(link.torrent_id, row.id);
+        assert_eq!(mock.only_files(&row.infohash), Some(vec![0, 2]));
+        let gone = share_all(&engine, &db, false, &[1, 2, 3]).await;
+        assert_eq!(gone.err().unwrap().code, "file_missing");
+    }
+
+    #[tokio::test]
+    async fn some_of_a_torrent_get_a_new_link_and_keep_the_old_one() {
+        let (db, dir, mock, engine, row) = pack().await;
+        let refused = share_all(&engine, &db, false, &[1, 2]).await;
+        assert_eq!(refused.err().unwrap().code, "share_needs_dht");
+        expect_link(&mock, &db, &dir, &[1, 2]).await;
+        let link = share_all(&engine, &db, true, &[1, 2]).await.unwrap();
+        assert_eq!(link.kind, filed::ShareKind::New);
+        let made = persist::get(&db, link.torrent_id).await.unwrap();
+        assert_ne!(made.id, row.id);
+        assert_eq!(made.state, TorrentState::Seeding);
+        assert_eq!(mock.only_files(&made.infohash), Some(vec![0, 1]));
+        assert_eq!(state_of(&db, &row).await, TorrentState::Completed);
+        // Episode 1 still knows where it came from.
+        let own = engine.share_file(None, &db, &sharing(false), 1).await;
+        assert_eq!(own.unwrap().torrent_id, row.id);
+
+        // Asked for again, it is the same one: nothing is read or made.
+        engine
+            .stop_sharing(None, &db, link.torrent_id)
+            .await
+            .unwrap();
+        let again = share_all(&engine, &db, true, &[2, 1]).await.unwrap();
+        assert_eq!(again.torrent_id, link.torrent_id);
+
+        // A lost file ends it, and it does not start without that file.
+        lose(&engine, &db, &dir, 2).await;
+        assert_eq!(state_of(&db, &made).await, TorrentState::Completed);
+        let options = TransferOptions {
+            share: Some(false),
+            ..again_options(&db, made.id).await
+        };
+        engine
+            .set_options(None, &db, 3, made.id, options)
+            .await
+            .unwrap();
+        let options = TransferOptions {
+            share: Some(true),
+            ..options
+        };
+        let refused = engine.set_options(None, &db, 3, made.id, options).await;
+        assert_eq!(refused.err().unwrap().code, "share_failed");
+    }
+
+    async fn again_options(db: &Db, id: i64) -> TransferOptions {
+        persist::get(db, id).await.unwrap().options
+    }
+
+    #[tokio::test]
+    async fn removing_a_download_with_its_files_ends_the_link_that_has_them() {
+        let (db, dir, mock, engine, row) = pack().await;
+        expect_link(&mock, &db, &dir, &[1, 2]).await;
+        let link = share_all(&engine, &db, true, &[1, 2]).await.unwrap();
+        let made = persist::get(&db, link.torrent_id).await.unwrap();
+        engine.remove(None, &db, 3, row.id, true).await.unwrap();
+        assert!(!episode(&dir, 1).exists() && !episode(&dir, 3).exists());
+        assert_eq!(state_of(&db, &made).await, TorrentState::Completed);
+        assert!(!mock.contains(&made.infohash));
+    }
+
+    #[tokio::test]
+    async fn removing_the_link_with_files_leaves_the_library_alone() {
+        let (db, dir, mock, engine, _row) = pack().await;
+        expect_link(&mock, &db, &dir, &[1, 3]).await;
+        let link = share_all(&engine, &db, true, &[1, 3]).await.unwrap();
+        engine
+            .remove(None, &db, 3, link.torrent_id, true)
+            .await
+            .unwrap();
+        assert!((1..=3).all(|number| episode(&dir, number).is_file()));
+        let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM shared_files")
+            .fetch_one(&db.reader)
+            .await
+            .unwrap();
+        assert_eq!(left, 0);
+    }
+
+    #[tokio::test]
+    async fn files_of_a_private_tracker_are_left_out_and_counted() {
+        let (db, dir, mock, engine, row) = pack().await;
+        let copy = qb::torrent_copy_path(dir.path(), &row.infohash);
+        std::fs::create_dir_all(copy.parent().unwrap()).unwrap();
+        std::fs::write(&copy, b"d").unwrap();
+        let private = TorrentMetadata {
+            private: true,
+            ..meta(&row.infohash, &[])
+        };
+        mock.add_fixture(&AddSource::TorrentFile(copy), private);
+        let refused = share_all(&engine, &db, true, &[1, 2, 3]).await;
+        assert_eq!(refused.err().unwrap().code, "share_private");
+
+        // Two that were put there by hand.
+        for number in [4, 5] {
+            std::fs::write(episode(&dir, number), format!("by hand {number}!")).unwrap();
+            let add = sqlx::query(
+                "INSERT INTO files (id, path, size_bytes, mtime, series_id, origin, seen_at) VALUES (?1, ?2, 10, 0, 1, 'manual', 0)",
+            )
+            .bind(i64::from(number))
+            .bind(episode(&dir, number).to_string_lossy().into_owned());
+            db.execute(crate::db::Priority::User, add).await.unwrap();
+        }
+        expect_link(&mock, &db, &dir, &[4, 5]).await;
+        let link = share_all(&engine, &db, true, &[1, 2, 3, 4, 5])
+            .await
+            .unwrap();
+        assert_eq!((link.kind, link.left_out), (filed::ShareKind::New, 3));
+        let made = persist::get(&db, link.torrent_id).await.unwrap();
+        assert_eq!(made.files.len(), 2);
+        assert_eq!(state_of(&db, &row).await, TorrentState::Completed);
+        assert!(!mock.contains(&row.infohash));
     }
 
     #[tokio::test]

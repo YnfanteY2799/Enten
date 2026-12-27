@@ -4,7 +4,7 @@
 //! torrent that was filed, and with librqbit's own storage for every other one.
 
 use std::any::TypeId;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -31,8 +31,10 @@ impl SharedFiles {
     /// file again (F60) is not in it: that is a download like any other, and it leaves the library alone.
     pub async fn load(&self, db: &Db) -> Result<(), IpcError> {
         let rows: Vec<(String, i64, String)> = sqlx::query_as(
-            "SELECT lower(t.infohash), tf.index_in_torrent, f.path FROM files f \
-             JOIN torrent_files tf ON tf.id = f.torrent_file_id JOIN torrents t ON t.id = tf.torrent_id \
+            "SELECT lower(t.infohash), tf.index_in_torrent, f.path \
+             FROM (SELECT torrent_file_id, id AS file_id FROM files WHERE torrent_file_id IS NOT NULL \
+                   UNION SELECT torrent_file_id, file_id FROM shared_files) held JOIN files f ON f.id = held.file_id \
+             JOIN torrent_files tf ON tf.id = held.torrent_file_id JOIN torrents t ON t.id = tf.torrent_id \
              WHERE f.missing_at IS NULL AND NOT (t.state IN ('downloading', 'queued', 'paused') AND EXISTS ( \
                  SELECT 1 FROM torrent_files lost JOIN files gone ON gone.torrent_file_id = lost.id \
                  WHERE lost.torrent_id = t.id AND lost.selected = 1 AND gone.missing_at IS NOT NULL))",
@@ -52,6 +54,11 @@ impl SharedFiles {
     /// True when the torrent's files are in the library.
     pub fn holds(&self, infohash: &str) -> bool {
         self.0.read().contains_key(&infohash.to_ascii_lowercase())
+    }
+
+    /// The files of a filed torrent that are here, by index.
+    pub fn here(&self, infohash: &str) -> Option<HashSet<usize>> {
+        Some(self.of(infohash)?.keys().copied().collect())
     }
 
     fn of(&self, infohash: &str) -> Option<Arc<Placed>> {
@@ -403,6 +410,63 @@ mod tests {
                 copy == std::fs::read(rig.dir.path().join("made").join(name)).unwrap(),
                 "{name}"
             );
+        }
+    }
+
+    /// *All of it*: files from different places, one of them empty of anything in common with the others, reach a second
+    /// client in the folders of the link. Both sides read the note that spares the second reading.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_link_for_a_whole_series_reaches_a_second_client() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut entries = Vec::new();
+        for (name, inside, seed, len) in [
+            ("a/E01.mkv", "Season 01/E01.mkv", 7, 3_000_001),
+            ("a/E01.ass", "Season 01/E01.ass", 5, 1_200),
+            ("elsewhere/x é.mkv", "x é.mkv", 11, 4_194_304),
+        ] {
+            let path = dir.path().join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, bytes(seed, len)).unwrap();
+            entries.push(super::super::whole::Part {
+                path,
+                inside: inside.split('/').map(String::from).collect(),
+            });
+        }
+        let go = std::sync::atomic::AtomicBool::new(false);
+        let made = super::super::whole::make("Frieren", &entries, &go, |_, _| {}).unwrap();
+        let placed: Placed = entries
+            .iter()
+            .map(|entry| entry.path.clone())
+            .enumerate()
+            .collect();
+        let shared = SharedFiles::default();
+        shared
+            .0
+            .write()
+            .insert(made.infohash.clone(), Arc::new(placed));
+        let rig = Rig {
+            shared,
+            infohash: made.infohash,
+            torrent: made.torrent,
+            dir,
+        };
+        let seed = rig.session("seed", true).await;
+        let given = rig.add(&seed, "rest", None).await.unwrap();
+        tokio::time::timeout(WAIT, given.wait_until_initialized())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(given.stats().finished);
+        assert_eq!(given.info_hash().as_string(), rig.infohash);
+        let other = rig.session("get", false).await;
+        let got = rig.add(&other, "got", Some(&seed)).await.unwrap();
+        tokio::time::timeout(WAIT, got.wait_until_completed())
+            .await
+            .unwrap()
+            .unwrap();
+        for entry in &entries {
+            let copy = rig.dir.path().join("got").join(entry.inside.join("/"));
+            assert!(std::fs::read(copy).unwrap() == std::fs::read(&entry.path).unwrap());
         }
     }
 

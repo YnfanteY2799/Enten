@@ -596,6 +596,9 @@ impl TorrentEngine {
         if self.guard.lock().await.is_holding() || self.power_paused() {
             return false;
         }
+        if persist::lacks_a_file(db, torrent.id).await.unwrap_or(true) {
+            return false;
+        }
         let saved = PathBuf::from(&torrent.save_path);
         // The files are in the library, and the folder is only for what the library does not have. An import never
         // moved: it shares from where qBittorrent had it.

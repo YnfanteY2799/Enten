@@ -1603,6 +1603,35 @@ pub async fn share_create(
         .await
 }
 
+/// D-87: one link for a series, or for some of its files.
+#[tauri::command]
+pub async fn share_create_many(
+    app: AppHandle,
+    db: State<'_, Db>,
+    engine: State<'_, TorrentEngine>,
+    settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    series_id: i64,
+    file_ids: Vec<i64>,
+) -> Result<ShareLink, IpcError> {
+    lock.require_unlocked()?;
+    let loaded = settings.get().await?;
+    engine
+        .share_series(Some(&app), &db, &loaded.downloads, series_id, &file_ids)
+        .await
+}
+
+#[tauri::command]
+pub async fn share_cancel(
+    engine: State<'_, TorrentEngine>,
+    lock: State<'_, LockService>,
+    series_id: i64,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    engine.cancel_share(series_id);
+    Ok(())
+}
+
 /// *Scan now*, for one mode or both. Files that still have no series are tried again.
 #[tauri::command]
 pub async fn library_scan(
