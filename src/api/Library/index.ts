@@ -62,6 +62,8 @@ export type LibraryItem = {
 	waiting: number;
 	bytes: number;
 	next: NextUnit | null;
+	/** How many can be watched or read one after another from `next` on. Their numbers follow each other. */
+	ready: number;
 	nextAiring: { at: number; unit: number } | null;
 	lastAiredAt: number | null;
 	lastActivityAt: number | null;

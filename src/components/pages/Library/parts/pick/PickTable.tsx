@@ -9,6 +9,7 @@ import PickSlip from "./PickSlip.tsx";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import type { LibraryItem } from "@/api/Library/index.ts";
+import type { Time } from "../../utils/evening.ts";
 import type { Mode } from "@/types/common.ts";
 
 type PickTableProps = {
@@ -17,6 +18,8 @@ type PickTableProps = {
 	sticks: ReadonlyArray<LibraryItem>;
 	/** How many the box was filled from. */
 	from: number;
+	/** What the box was filled for. */
+	time: Time;
 	/** The scene is drawn this much smaller, to fit the window. */
 	scale: number;
 	/** This series came out. */
@@ -26,7 +29,7 @@ type PickTableProps = {
 };
 
 /** One round with the box of sticks. A new round is a new one of these. */
-export default function PickTable({ mode, sticks, from, scale, onTaken, onBack, onClose }: PickTableProps): ReactNode {
+export default function PickTable({ mode, sticks, from, time, scale, onTaken, onBack, onClose }: PickTableProps): ReactNode {
 	// Refs
 	const shakeRef = useRef<HTMLButtonElement>(null);
 
@@ -46,7 +49,10 @@ export default function PickTable({ mode, sticks, from, scale, onTaken, onBack, 
 	const busy = phase === "shaking" || phase === "out";
 
 	// Effects
-	useEffect(() => shakeRef.current?.focus({ preventScroll: true }), []);
+	useEffect(() => {
+		// Whoever goes through the times with the arrows stays there.
+		if (!document.activeElement?.closest("[data-pick-time]")) shakeRef.current?.focus({ preventScroll: true });
+	}, []);
 
 	useEffect(() => {
 		if (picked) onTaken(picked.seriesId);
@@ -68,7 +74,7 @@ export default function PickTable({ mode, sticks, from, scale, onTaken, onBack, 
 				<div className="lib-floor absolute inset-0" />
 			</div>
 			{picked && taken !== null ? (
-				<PickSlip item={picked} number={taken + 1} onBack={onBack} onClose={onClose} />
+				<PickSlip time={time} item={picked} number={taken + 1} onBack={onBack} onClose={onClose} />
 			) : (
 				<>
 					<div ref={sinkRef}>
@@ -117,7 +123,12 @@ export default function PickTable({ mode, sticks, from, scale, onTaken, onBack, 
 						<Dialog.Description className="mb-5.5 text-[15px] text-muted-foreground">
 							{phase === "out"
 								? t("library.pick.out")
-								: t(from > sticks.length ? "library.pick.some" : "library.pick.body", { mode, count: from, sticks: sticks.length })}
+								: t(from > sticks.length ? "library.pick.some" : "library.pick.body", {
+										mode,
+										count: from,
+										sticks: sticks.length,
+										fits: time === null ? "no" : "yes",
+									})}
 						</Dialog.Description>
 						<div className="flex flex-wrap items-center gap-4">
 							<button

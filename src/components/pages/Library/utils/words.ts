@@ -2,6 +2,7 @@ import { clockText } from "@/components/session/utils/players.ts";
 import { genreName } from "@/utils/i18n/genre.ts";
 
 import type { LibraryItem, NextUnit } from "@/api/Library/index.ts";
+import type { Fit } from "./evening.ts";
 import type { IntlState } from "@/utils/i18n/types.ts";
 import type { Mode } from "@/types/common.ts";
 
@@ -33,6 +34,14 @@ export function nextText(item: LibraryItem, { t, intl }: Words): string {
 	}
 	if (status === "completed" || (totalUnits !== null && done >= totalUnits)) return t("library.next.finished");
 	return totalUnits === null ? t("library.next.unknown") : t("library.next.length", { mode, count: totalUnits });
+}
+
+/** What fits in the time there is: "E17 and E18, 47 min", "E17 to E20, 1 h 36 min". */
+export function fitText({ next }: Pick<LibraryItem, "next">, { count, minutes }: Fit, t: IntlState["t"]): string {
+	if (!next) return "";
+	const [first, last] = [unitName(next, t), unitName({ kind: next.kind, number: next.number + count - 1 }, t)];
+	const long = minutes < 60 ? t("library.pick.fit.min", { minutes }) : t("library.pick.fit.hours", { hours: Math.floor(minutes / 60), minutes: minutes % 60 });
+	return t("library.pick.fit", { count, first, last, long });
 }
 
 /** "27/28". While the length is not known, "27 watched", or nothing before the first one. */

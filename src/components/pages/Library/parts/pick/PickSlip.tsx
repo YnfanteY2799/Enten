@@ -1,4 +1,5 @@
-import { factsText, nextText, waitingText } from "../../utils/words.ts";
+import { factsText, fitText, nextText, waitingText } from "../../utils/words.ts";
+import { fitting, type Time } from "../../utils/evening.ts";
 import { kanjiNumber } from "../../utils/sticks.ts";
 import { isLatin, posterName } from "../../utils/face.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
@@ -15,12 +16,14 @@ type PickSlipProps = {
 	item: LibraryItem;
 	/** The number on the stick, from 1. */
 	number: number;
+	/** How long the user has. The slip then says what fits. */
+	time: Time;
 	onBack: () => void;
 	onClose: () => void;
 };
 
 /** The stick that came out, opened: the name on a paper slip beside its cover, and what to do with it. */
-export default function PickSlip({ item, number, onBack, onClose }: PickSlipProps): ReactNode {
+export default function PickSlip({ item, number, time, onBack, onClose }: PickSlipProps): ReactNode {
 	// Refs
 	const toldRef = useRef<HTMLDivElement>(null);
 
@@ -31,6 +34,7 @@ export default function PickSlip({ item, number, onBack, onClose }: PickSlipProp
 	// Constants
 	const { t } = words;
 	const name = posterName(item);
+	const fit = time === null ? null : fitting(item, time);
 	const size = Math.min(36, Math.floor(420 / Math.max(1, name.length * (isLatin(name) ? 0.58 : 1))));
 
 	// Effects
@@ -69,7 +73,11 @@ export default function PickSlip({ item, number, onBack, onClose }: PickSlipProp
 				<div role="status">
 					<h2 className="mb-2.5 line-clamp-4 font-heading text-[34px] leading-[1.15] font-bold text-balance">{item.title}</h2>
 					<p className="mb-5.5 text-[15px] text-muted-foreground">
-						{[nextText(item, words), factsText(item, t), item.waiting > 0 ? waitingText(item.waiting, item.mode, t) : t("library.pick.away")]
+						{[
+							fit ? fitText(item, fit, t) : nextText(item, words),
+							factsText(item, t),
+							item.waiting > 0 ? waitingText(item.waiting, item.mode, t) : t("library.pick.away"),
+						]
 							.filter(Boolean)
 							.join(" · ")}
 					</p>

@@ -79,6 +79,8 @@ pub struct LibraryItem {
     pub waiting: u32,
     pub bytes: i64,
     pub next: Option<NextUnit>,
+    /// How many can be watched or read one after another from `next` on.
+    pub ready: u32,
     pub next_airing: Option<Airing>,
     pub last_aired_at: Option<i64>,
     pub last_activity_at: Option<i64>,
@@ -387,6 +389,7 @@ fn item(row: &SqliteRow, mut units: Vec<Unit>, now: i64) -> Result<LibraryItem, 
     );
     let plan: Option<i64> = row.try_get("plan_position")?;
     let seen: Option<i64> = row.try_get("seen_at")?;
+    let at = next(&units, counted, &released);
     Ok(LibraryItem {
         series_id: row.try_get("id")?,
         anilist_id: row.try_get("anilist_id")?,
@@ -434,7 +437,10 @@ fn item(row: &SqliteRow, mut units: Vec<Unit>, now: i64) -> Result<LibraryItem, 
         added_at: row.try_get("added_at")?,
         started_at: row.try_get("started_at")?,
         completed_at: row.try_get("completed_at")?,
-        next: next(units, counted, &released),
+        ready: at.map_or(0, |at| ready(&units[at..])),
+        next: at
+            .and_then(|at| units.into_iter().nth(at))
+            .map(next_unit_of),
         shares: Vec::new(),
     })
 }
@@ -476,10 +482,10 @@ fn spread_files(units: &mut [Unit]) {
     }
 }
 
-/// What *Play* opens: the unit in progress, the last touched one first, else the first that is out and not done.
-fn next(units: Vec<Unit>, counted: &str, released: &Released) -> Option<NextUnit> {
+/// Which one *Play* opens: the unit in progress, the last touched one first, else the first that is out and not done.
+fn next(units: &[Unit], counted: &str, released: &Released) -> Option<usize> {
     let begun = |unit: &Unit| !unit.completed && unit.fraction > 0.0;
-    let at = units
+    units
         .iter()
         .enumerate()
         .filter(|(_, unit)| begun(unit))
@@ -490,9 +496,29 @@ fn next(units: Vec<Unit>, counted: &str, released: &Released) -> Option<NextUnit
                     && !unit.completed
                     && (unit.file.is_some() || released.has(&unit.kind, unit.number, unit.aired_at))
             })
-        })?
-        .0;
-    units.into_iter().nth(at).map(|unit| NextUnit {
+        })
+        .map(|(at, _)| at)
+}
+
+/// How many from the first one on are here and not done. It ends where a number is left out, so that the last one is
+/// always the first one plus the rest.
+fn ready(units: &[Unit]) -> u32 {
+    let Some(first) = units.first() else {
+        return 0;
+    };
+    (0u32..)
+        .zip(units)
+        .take_while(|(step, unit)| {
+            unit.kind == first.kind
+                && unit.number == first.number + f64::from(*step)
+                && !unit.completed
+                && unit.file.is_some()
+        })
+        .fold(0, |count, _| count + 1)
+}
+
+fn next_unit_of(unit: Unit) -> NextUnit {
+    NextUnit {
         unit_id: unit.id,
         kind: unit.kind,
         number: unit.number,
@@ -501,7 +527,7 @@ fn next(units: Vec<Unit>, counted: &str, released: &Released) -> Option<NextUnit
         fraction: unit.fraction,
         position_s: unit.position_s,
         duration_s: unit.duration_s,
-    })
+    }
 }
 
 pub(super) fn words(raw: Option<String>) -> Vec<String> {
@@ -563,6 +589,7 @@ mod tests {
         assert_eq!((one.favorite, one.last_activity_at), (Some(3), Some(100)));
         let next = one.next.as_ref().unwrap();
         assert_eq!((next.number, next.file_id), (2.0, Some(2)));
+        assert_eq!(one.ready, 2, "episodes 2 and 3 are in one file");
         assert_eq!(list(&db, Mode::Anime, false).await.unwrap().len(), 2);
     }
 
@@ -659,6 +686,34 @@ mod tests {
             (1, None),
             "episode 2 is not out"
         );
+    }
+
+    #[test]
+    fn ready_counts_the_next_ones_that_are_here_in_a_row() {
+        let unit = |number: f64, file: bool, completed: bool| Unit {
+            id: 0,
+            kind: "chapter".into(),
+            number,
+            title: None,
+            duration_s: None,
+            aired_at: None,
+            fraction: 0.0,
+            completed,
+            position_s: None,
+            touched_at: None,
+            file: file.then_some(1),
+            file_to: None,
+        };
+        let here = |number| unit(number, true, false);
+        assert_eq!(ready(&[]), 0);
+        assert_eq!(ready(&[unit(1.0, false, false), here(2.0)]), 0);
+        assert_eq!(ready(&[here(1.0), here(2.0), unit(3.0, false, false)]), 2);
+        assert_eq!(ready(&[here(1.0), unit(2.0, true, true), here(3.0)]), 1);
+        assert_eq!(ready(&[here(10.0), here(10.5), here(11.0)]), 1);
+        assert_eq!(ready(&[here(1.0), here(3.0)]), 1, "chapter 2 is not known");
+        let mut special = here(2.0);
+        special.kind = "special".into();
+        assert_eq!(ready(&[here(1.0), special]), 1);
     }
 
     #[test]
