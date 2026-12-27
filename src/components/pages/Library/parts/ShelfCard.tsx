@@ -9,6 +9,8 @@ import { cn } from "@/utils/functions/helpers.ts";
 import ShelfRowTools from "./ShelfRowTools.tsx";
 import WaitingBadge from "./WaitingBadge.tsx";
 import ShelfFace from "./ShelfFace.tsx";
+import { sideOf, type Deal } from "../utils/deal.ts";
+import { WAVE_SECONDS } from "../utils/wave.ts";
 import { Link } from "react-router";
 import { m, type Variants } from "motion/react";
 
@@ -31,8 +33,8 @@ type ShelfCardProps = {
 	badge: boolean;
 	/** Cards glide to their new place, and come and go. Off on a large shelf and under reduced motion. */
 	moves: boolean;
-	/** Where it is dealt from: -1 left, 1 right, 0 below. */
-	from: number;
+	/** How it comes and goes. */
+	deal: Deal;
 	/** How many are dealt before it. */
 	turn: number;
 	/** One of very many: it is only drawn near the window. */
@@ -59,12 +61,21 @@ const panelWidth = ({ status }: LibraryItem): number => (quickChoices(status).le
 /** These follow the pointer. */
 const FOLLOWING: ReadonlySet<LibraryCard> = new Set(["print", "depth", "foil"]);
 
-/** Dealt from the side of the tab you went to, or up from below. A card that leaves drops off the shelf. */
+/**
+ * Dealt from the side of the tab you went to, or up from below. A card that leaves drops off the shelf. With a wave it stays where it is: the wave
+ * takes it apart or prints it (`ShelfWave`), and it only goes once that is over.
+ */
 const DEAL: Variants = {
-	away: (from: number) => ({ opacity: 0, x: from * 70, y: from === 0 ? 34 : 0, rotate: from * 4 }),
+	away: (deal: Deal) => (deal === "wave" ? { opacity: 1 } : { opacity: 0, x: sideOf(deal) * 70, y: deal === "below" ? 34 : 0, rotate: sideOf(deal) * 4 }),
 	here: { opacity: 1, x: 0, y: 0, rotate: 0 },
-	gone: (from: number) => ({ opacity: 0, x: from * -26, y: 46, rotate: from * -3, transition: { duration: 0.26, ease: [0.5, 0, 0.9, 0.5] } }),
+	gone: (deal: Deal) =>
+		deal === "wave"
+			? { opacity: 0, transition: { delay: WAVE_SECONDS + 0.25, duration: 0.01 } }
+			: { opacity: 0, x: sideOf(deal) * -26, y: 46, rotate: sideOf(deal) * -3, transition: { duration: 0.26, ease: [0.5, 0, 0.9, 0.5] } },
 };
+
+/** Behind the wave, so a place is free before the next card takes it. */
+const GLIDE = { type: "spring", stiffness: 210, damping: 28, delay: 0.14 } as const;
 
 function follow(card: HTMLElement, event: PointerEvent<HTMLElement>): void {
 	const box = card.getBoundingClientRect();
@@ -99,12 +110,12 @@ function spotFor(card: HTMLElement, width: number, height: number): Spot {
  *
  * @example
  * ```tsx
- * <ShelfCard item={item} look="poster" layout="grid" size="medium" show={show} index={0} tabbable badge moves from={0} turn={0} large={false} edits={edits} onStop={setStop} onPoint={point} />
+ * <ShelfCard item={item} look="poster" layout="grid" size="medium" show={show} index={0} tabbable badge moves deal="below" turn={0} large={false} edits={edits} onStop={setStop} onPoint={point} />
  * ```
  */
 function ShelfCard(props: ShelfCardProps): ReactNode {
 	// Props
-	const { ref, item, look, layout, size, show, index, tabbable, badge, moves, from, turn, large, edits, onStop, onPoint } = props;
+	const { ref, item, look, layout, size, show, index, tabbable, badge, moves, deal, turn, large, edits, onStop, onPoint } = props;
 
 	// Refs
 	const timerRef = useRef<number | undefined>(undefined);
@@ -184,7 +195,7 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 	return (
 		<m.li
 			ref={ref}
-			custom={from}
+			custom={deal}
 			variants={DEAL}
 			data-card-style={look}
 			data-flow-card={seriesId}
@@ -196,7 +207,7 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 			transition={{
 				default: { type: "spring", stiffness: 300, damping: 24, delay: 0.06 + turn * 0.028 },
 				opacity: { duration: 0.2, delay: 0.06 + turn * 0.028 },
-				layout: { type: "spring", stiffness: 420, damping: 38 },
+				layout: deal === "wave" ? GLIDE : { type: "spring", stiffness: 420, damping: 38 },
 			}}
 			onPointerMove={onPointerMove}
 			onPointerEnter={onPointerEnter}

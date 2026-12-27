@@ -1,7 +1,7 @@
 import { ditherAt, putCell, type Rgb } from "@/components/ui/dither/dither.ts";
 
 /** How long a wave takes over the shelf, in seconds. */
-export const WAVE_SECONDS = 1.05;
+export const WAVE_SECONDS = 0.8;
 
 /** Where a wave starts, and how far it goes, in CSS pixels. `back`: it runs home, as when a choice is taken off. */
 export type WaveRun = { x: number; y: number; far: number; back: boolean };
@@ -16,8 +16,8 @@ export function waveDelay(x: number, y: number, { x: fromX, y: fromY, far, back 
 }
 
 /**
- * Paints a wave that goes out over the shelf from the choice you pressed, in ordered dither: a line of foam, ink behind it that thins out, and a
- * second, smaller ring.
+ * Paints a wave that goes out over the shelf from the choice you pressed, in ordered dither: a broken line of foam, and a little ink behind it.
+ * It is thin, because the names under it have to stay readable.
  *
  * @example
  * ```ts
@@ -35,13 +35,12 @@ export function paintWave(image: ImageData, { share, cell, run, ink, foam }: { s
 			const [dx, dy] = [col - x, row - y];
 			const distance = Math.hypot(dx, dy);
 			const behind = (front + Math.sin(dx * 0.09 + dy * 0.05) * 2.2 - distance) * (run.back ? -1 : 1);
-			if (behind < 0 || behind > 62) continue;
-			if (behind < 1.6) {
-				if (fade > ditherAt(col, row)) putCell(image, col, row, foam, 230);
+			if (behind < 0 || behind > 26) continue;
+			if (behind < 1.4) {
+				if (0.72 * fade > ditherAt(col, row)) putCell(image, col, row, foam, 215);
 				continue;
 			}
-			const trail = 0.86 * Math.exp(-behind / 11) + (behind > 24 ? 0.4 * Math.exp(-(behind - 24) / 6) : 0);
-			if (trail * fade > ditherAt(col, row)) putCell(image, col, row, ink, 225);
+			if (0.66 * Math.exp(-behind / 6) * fade > ditherAt(col, row)) putCell(image, col, row, ink, 215);
 		}
 	}
 }

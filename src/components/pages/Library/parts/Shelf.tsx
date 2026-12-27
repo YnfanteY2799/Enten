@@ -7,6 +7,7 @@ import useShelfFilter from "../utils/useShelfFilter.ts";
 import useOwnShelves from "../utils/useOwnShelves.ts";
 import useShelfOrder from "../utils/useShelfOrder.ts";
 import { filterName } from "../utils/drawerWords.ts";
+import { dealBetween, type Deal } from "../utils/deal.ts";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { groupShelf } from "../utils/grouping.ts";
@@ -84,7 +85,11 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 		const listed = found.filter((item) => onTab(item, tab));
 		return sort === "mine" ? favoritesOf(listed) : sortShelf(listed, sort, tab);
 	}, [found, tab, sort]);
+	const filtered = isFiltered(filter);
 	const groups = useMemo(() => groupShelf(shown, group), [shown, group]);
+	const ids = useMemo(() => new Set(shown.map(({ seriesId }) => seriesId)), [shown]);
+	/** The choices of the filter as text, without what is typed. */
+	const picks = filterText({ ...settled, query: "" }, null);
 	const tabs = useMemo(
 		(): ReadonlyArray<TabEntry> => [
 			...tabsOf(everything, tab).map((value) => ({ value, label: t(`library.tab.${value}`, { mode }), count: counts[value], own: false })),
@@ -94,16 +99,15 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 	);
 
 	// State
-	/** Where the cards that are new come from: the side of the tab you went to, or below when only the filter changed. */
-	const [last, setLast] = useState<{ place: string; shown: ReadonlyArray<LibraryItem>; from: number }>({ place, shown, from: 0 });
-	if (last.shown !== shown || last.place !== place) {
+	/** How the cards that are new come: from the side of the tab you went to, out of the wave of a filter, or up from below. */
+	const [last, setLast] = useState<{ place: string; picks: string; shown: ReadonlyArray<LibraryItem>; deal: Deal }>({ place, picks, shown, deal: "below" });
+	if (last.shown !== shown || last.place !== place || last.picks !== picks) {
 		const at = (value: string): number => tabs.findIndex((one) => one.value === value);
-		setLast({ place, shown, from: last.place === place ? 0 : Math.sign(at(place) - at(last.place)) });
+		setLast({ place, picks, shown, deal: last.place !== place ? dealBetween(at(last.place), at(place)) : last.picks !== picks ? "wave" : "below" });
 	}
 
 	// Constants
 	const { view, cardStyle, cardSize, cardShow, unwatchedBadge } = prefs;
-	const filtered = isFiltered(filter);
 	const sample = pickUp(items);
 	const pool = shown.filter((item) => item.next !== null);
 	// Only the whole row can be ordered.
@@ -161,7 +165,7 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 					onSettings={(): void => setSettings(true)}
 				/>
 				<div className="pt-6.5">
-					<ShelfWave filter={filterText({ ...settled, query: "" }, null)} size={countPicks(settled)}>
+					<ShelfWave filter={picks} size={countPicks(settled)} ids={ids} deal={last.deal}>
 						{reordering ? (
 							<FavoritesOrder items={items} onReorder={edits.orderFavorites} />
 						) : shown.length > 0 ? (
@@ -172,7 +176,7 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 								label={label}
 								layout={view}
 								groups={groups}
-								from={last.from}
+								deal={last.deal}
 								look={cardStyle[mode]}
 								size={cardSize[mode]}
 								show={cardShow[mode]}

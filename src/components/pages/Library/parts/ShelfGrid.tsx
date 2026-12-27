@@ -9,6 +9,7 @@ import ShelfCard from "./ShelfCard.tsx";
 import type { LibraryCard, LibraryGroup, LibraryLayout, LibraryShow, LibrarySize } from "@/stores/settingsStore.ts";
 import type { LibraryEdits } from "../utils/useLibraryEdits.ts";
 import type { ShelfGroup } from "../utils/grouping.ts";
+import type { Deal } from "../utils/deal.ts";
 import type { IntlState } from "@/utils/i18n/types.ts";
 import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
@@ -25,8 +26,8 @@ type ShelfGridProps = {
 	show: ReadonlyArray<LibraryShow>;
 	badge: boolean;
 	edits: LibraryEdits;
-	/** Where new cards are dealt from: -1 left, 1 right, 0 below. */
-	from: number;
+	/** How cards come and go. */
+	deal: Deal;
 	/** What the list is, for screen readers. */
 	label: string;
 };
@@ -48,10 +49,10 @@ function groupName(key: string | null, by: LibraryGroup, mode: Mode, t: IntlStat
  *
  * @example
  * ```tsx
- * <ShelfGrid mode="anime" groups={groups} by="none" look="poster" layout="grid" size="medium" show={["next"]} badge edits={edits} from={0} label="Watching" />
+ * <ShelfGrid mode="anime" groups={groups} by="none" look="poster" layout="grid" size="medium" show={["next"]} badge edits={edits} deal="below" label="Watching" />
  * ```
  */
-export default function ShelfGrid({ mode, groups, by, look, layout, size, show, badge, edits, from, label }: ShelfGridProps): ReactNode {
+export default function ShelfGrid({ mode, groups, by, look, layout, size, show, badge, edits, deal, label }: ShelfGridProps): ReactNode {
 	// Constants
 	const count = groups.reduce((sum, { items }) => sum + items.length, 0);
 	const starts = groups.map((_, place) => groups.slice(0, place).reduce((sum, { items }) => sum + items.length, 0));
@@ -77,7 +78,7 @@ export default function ShelfGrid({ mode, groups, by, look, layout, size, show, 
 					</h2>
 				)}
 				<ul data-flow-grid={layout} data-style={look} aria-label={name ?? label} className={`relative m-0 list-none p-0 ${gridClass(look, layout, size)}`}>
-					<AnimatePresence mode="popLayout" custom={from}>
+					<AnimatePresence mode="popLayout" custom={deal}>
 						{items.map((item, index) => (
 							<ShelfCard
 								key={item.seriesId}
@@ -85,7 +86,7 @@ export default function ShelfGrid({ mode, groups, by, look, layout, size, show, 
 								look={look}
 								size={size}
 								show={show}
-								from={from}
+								deal={deal}
 								badge={badge}
 								edits={edits}
 								large={large}

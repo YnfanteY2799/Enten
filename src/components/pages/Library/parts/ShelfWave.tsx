@@ -2,12 +2,19 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import useDitherCanvas from "@/components/ui/dither/useDitherCanvas.ts";
 import { paintWave, waveDelay, WAVE_SECONDS, type WaveRun } from "../utils/wave.ts";
 import { animate, useReducedMotion } from "motion/react";
+import { dissolve } from "../utils/dissolve.ts";
+
+import type { Deal } from "../utils/deal.ts";
 
 type ShelfWaveProps = {
 	/** The filter as text. Another one sends a wave. */
 	filter: string;
 	/** How many choices are in it: with fewer than before, the wave runs home. */
 	size: number;
+	/** The series on the shelf. A card that is not one of them is on its way out. */
+	ids: ReadonlySet<number>;
+	/** Only a shelf that changed by the filter gets a wave: a tab has a way of its own. */
+	deal: Deal;
 	children: ReactNode;
 };
 
@@ -18,8 +25,14 @@ type Wave = { id: number; top: number; width: number; height: number; run: WaveR
 const CELL = 4;
 /** It comes in at the edge of the shelf, however far above it the choice is. Else it would be half over before you see it. */
 const EDGE = 28;
-/** Cards bob on it up to this many. */
+/** It moves up to this many cards. */
 const MOST = 60;
+/** How long a card takes to fall apart, and to be printed, in seconds. A new one waits until the old one is thin. */
+const OUT_SECONDS = 0.24;
+const IN_SECONDS = 0.36;
+const IN_WAIT = 0.12;
+/** A card that goes to another row is there by now. */
+const MOVED_SECONDS = 0.42;
 
 /** What was pressed: the choice, or the strip of the filter when the choice is gone with the press. */
 function sourceOf(): DOMRect | undefined {
@@ -28,19 +41,39 @@ function sourceOf(): DOMRect | undefined {
 	return from?.getBoundingClientRect();
 }
 
-function bob(host: HTMLElement, box: DOMRect, run: WaveRun, top: number): void {
-	const cards = [...host.querySelectorAll<HTMLElement>("[data-flow-card]")].filter((card) => {
-		const { top: high, bottom } = card.getBoundingClientRect();
-		return bottom > 0 && high < window.innerHeight;
-	});
-	for (const card of cards.slice(0, MOST)) {
+/** The row every card of the shelf stands in, whatever is moving it. One on its way out has none: it may come back before it is gone. */
+function rowsOf(host: HTMLElement, ids: ReadonlySet<number>): ReadonlyMap<number, number> {
+	const cards = [...host.querySelectorAll<HTMLElement>("[data-flow-card]")].filter((card) => ids.has(Number(card.dataset.flowCard)));
+	return new Map(cards.map((card) => [Number(card.dataset.flowCard), card.offsetTop + (card.parentElement?.offsetTop ?? 0)]));
+}
+
+/**
+ * What the wave does to the cards in the window as it comes by: the ones that leave fall apart into dots, the new ones are printed out of them, and
+ * the ones that stay bob. One that goes to another row is printed there too: it would fly over the others on its way.
+ */
+function wash(
+	host: HTMLElement,
+	wave: Omit<Wave, "id">,
+	box: DOMRect,
+	ids: ReadonlySet<number>,
+	before: ReadonlyMap<number, number>,
+	now: ReadonlyMap<number, number>,
+): void {
+	const { run, top } = wave;
+	const cards = [...host.querySelectorAll<HTMLElement>("[data-flow-card]")]
+		.map((card) => ({ card, id: Number(card.dataset.flowCard), at: card.getBoundingClientRect() }))
+		.filter(({ at }) => at.bottom > 0 && at.top < window.innerHeight);
+	for (const { card, id, at } of cards.slice(0, MOST)) {
+		const [x, y] = [at.left - box.left + at.width / 2, at.top - box.top - top + at.height / 2];
+		const delay = waveDelay(x, y, run);
+		const stays = ids.has(id);
+		// One that is on its way out must not take a press.
+		card.style.pointerEvents = stays ? "" : "none";
+		if (!stays) dissolve(card, { to: "gone", delay, seconds: OUT_SECONDS });
+		else if (!before.has(id)) dissolve(card, { to: "here", delay: delay + IN_WAIT, seconds: IN_SECONDS });
+		else if (before.get(id) !== now.get(id)) dissolve(card, { to: "here", from: "gone", delay: Math.max(delay + IN_WAIT, MOVED_SECONDS), seconds: IN_SECONDS });
 		// Its place on the shelf is Motion's already, so what is in it moves.
-		const inside = card.firstElementChild;
-		if (!inside) continue;
-		const { left, top: high, width, height } = card.getBoundingClientRect();
-		const [x, y] = [left - box.left + width / 2, high - box.top - top + height / 2];
-		const lean = Math.sign(x - run.x) * (run.back ? -1.6 : 1.6);
-		animate(inside, { y: [0, -13, 4, 0], rotate: [0, lean, lean * -0.35, 0] }, { duration: 0.62, delay: waveDelay(x, y, run), ease: "easeInOut" });
+		else if (card.firstElementChild) animate(card.firstElementChild, { y: [0, -7, 2, 0] }, { duration: 0.5, delay, ease: "easeInOut" });
 	}
 }
 
@@ -78,18 +111,18 @@ function Water({ wave, onEnd }: { wave: Wave; onEnd: (id: number) => void }): Re
 }
 
 /**
- * Sends a wave over the shelf each time a choice of the filter changes (D-85): it goes out from what you pressed, and the cards bob as it comes by.
- * Taking a choice off lets it run home. Typing in *Find* sends none, and neither does reduced motion.
+ * Sends a wave over the shelf each time a choice of the filter changes (D-85, D-86): it goes out from what you pressed, and the shelf changes where
+ * it comes by. Taking a choice off lets it run home. Typing in *Find* sends none, and neither does reduced motion.
  *
  * @example
  * ```tsx
- * <ShelfWave filter="genre=Drama" size={1}><ShelfGrid … /></ShelfWave>
+ * <ShelfWave filter="genre=Drama" size={1} ids={ids} deal="wave"><ShelfGrid … /></ShelfWave>
  * ```
  */
-export default function ShelfWave({ filter, size, children }: ShelfWaveProps): ReactNode {
+export default function ShelfWave({ filter, size, ids, deal, children }: ShelfWaveProps): ReactNode {
 	// Refs
 	const hostRef = useRef<HTMLDivElement>(null);
-	const lastRef = useRef({ filter, size });
+	const lastRef = useRef<{ filter: string; size: number; rows: ReadonlyMap<number, number> }>({ filter, size, rows: new Map() });
 
 	// State
 	const [wave, setWave] = useState<Wave | null>(null);
@@ -101,10 +134,10 @@ export default function ShelfWave({ filter, size, children }: ShelfWaveProps): R
 	// Before the paint, so the wave starts with the new shelf and not a frame after it.
 	useLayoutEffect(() => {
 		const last = lastRef.current;
-		if (last.filter === filter) return;
-		lastRef.current = { filter, size };
 		const host = hostRef.current;
-		if (!host || reduce) return;
+		const rows = host ? rowsOf(host, ids) : new Map<number, number>();
+		lastRef.current = { filter, size, rows };
+		if (last.filter === filter || deal !== "wave" || !host || reduce) return;
 		const box = host.getBoundingClientRect();
 		const top = Math.max(0, -box.top);
 		// An empty shelf is low, and the wave needs some room.
@@ -115,9 +148,10 @@ export default function ShelfWave({ filter, size, children }: ShelfWaveProps): R
 		const y = Math.max(-EDGE, from ? from.top - box.top - top + from.height / 2 : 0);
 		const far = Math.hypot(Math.max(x, box.width - x), Math.max(Math.abs(y), Math.abs(height - y)));
 		const run: WaveRun = { x, y, far, back: size < last.size };
-		setWave((now) => ({ id: (now?.id ?? 0) + 1, top, width: box.width, height, run }));
-		bob(host, box, run, top);
-	}, [filter, size, reduce]);
+		const next = { top, width: box.width, height, run };
+		setWave((now) => ({ id: (now?.id ?? 0) + 1, ...next }));
+		wash(host, next, box, ids, last.rows, rows);
+	}, [filter, size, ids, deal, reduce]);
 
 	return (
 		<div ref={hostRef} className="relative">

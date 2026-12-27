@@ -3,6 +3,7 @@ import { MOTION_EASE_EXIT, MOTION_EASE_OUT } from "@/components/ui/animated/shar
 import FollowHeight from "@/components/pages/Search/parts/FollowHeight.tsx";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { countLeft } from "../../utils/counts.ts";
+import { bringUp } from "../../utils/bringUp.ts";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import DrawerPill from "./DrawerPill.tsx";
 import FindField from "../FindField.tsx";
@@ -24,7 +25,8 @@ type DrawerStripProps = {
 
 /**
  * The filter (D-80, D-82): *find*, then a pill for each thing to look by. One that is set says to what. A press opens its choices in a card
- * under the pills, which follows the height of what is in it, so the tabs and the shelf move with it. Esc closes it.
+ * under the pills, which follows the height of what is in it, so the tabs and the shelf move with it. The strip goes to the top of the window
+ * then, so that the shelf is in sight. Esc closes it.
  *
  * Why it keeps which one is open itself: the shelf has nothing to do with it, and drawing a large one again held the first frame back.
  *
@@ -56,6 +58,7 @@ export default function DrawerStrip({ mode, items, filter, onChange }: DrawerStr
 	function show(drawer: DrawerKey | null): void {
 		lastRef.current = open;
 		setOpen(drawer);
+		if (open === null && drawer !== null && rootRef.current) bringUp(rootRef.current, reduce ? { duration: 0 } : ROOM);
 	}
 
 	return (
