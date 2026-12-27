@@ -193,17 +193,14 @@ async fn pictures_go_once_the_episode_was_watched() {
     frames::sweep(&rig.db, &rig.dir.path().join("nowhere")).await;
 }
 
-/// With the real VLC: `ENTEN_TEST_VLC` is its program and `ENTEN_TEST_CLIP` a two minute video with a chapter named
-/// *Ending* at 1:30. Use a portable copy, so the user's own VLC is left alone.
-#[tokio::test]
-#[ignore = "opens VLC"]
-async fn vlc_is_followed_from_where_it_was_left_to_the_ending() {
-    let (Ok(vlc), Ok(clip)) = (
-        std::env::var("ENTEN_TEST_VLC"),
-        std::env::var("ENTEN_TEST_CLIP"),
-    ) else {
-        panic!("set ENTEN_TEST_VLC and ENTEN_TEST_CLIP");
+/// With the real player: `program` names the variable with its program, and `ENTEN_TEST_CLIP` is a two minute video with
+/// a chapter named *Ending* at 1:30. Use portable copies, so the user's own players are left alone.
+async fn followed_from_where_it_was_left_to_the_ending(kind: PlayerKind, program: &str) {
+    let (Ok(program), Ok(clip)) = (std::env::var(program), std::env::var("ENTEN_TEST_CLIP")) else {
+        panic!("set {program} and ENTEN_TEST_CLIP");
     };
+    // MPC-HC gives no picture.
+    let pictured = kind != PlayerKind::MpcHc;
     let rig = Rig::new().await;
     let bytes = std::fs::read(&clip).unwrap();
     let path = rig
@@ -223,8 +220,8 @@ async fn vlc_is_followed_from_where_it_was_left_to_the_ending() {
         let found = item(&rig.db, 1, true).await.unwrap();
         let folder = rig.dir.path().join("ñ frames");
         let launch = Launch {
-            kind: PlayerKind::Vlc,
-            program: Path::new(&vlc),
+            kind,
+            program: Path::new(&program),
             file: &path,
             title: "x",
             start_s: start,
@@ -232,7 +229,7 @@ async fn vlc_is_followed_from_where_it_was_left_to_the_ending() {
             dir: &rig.dir.path().join("ñ player"),
         };
         let (child, control) = launch::start(&launch).unwrap();
-        assert!(matches!(control, Control::Vlc(_)));
+        assert!(!matches!(control, Control::None));
         let id = child.id().unwrap();
         let killer = tokio::spawn(async move {
             tokio::time::sleep(Duration::from_secs(seconds)).await;
@@ -247,7 +244,7 @@ async fn vlc_is_followed_from_where_it_was_left_to_the_ending() {
         let sitting = Sitting {
             db: rig.db.clone(),
             item: found,
-            kind: PlayerKind::Vlc,
+            kind,
             start_s: start,
             watched_at: 0.85,
             frames: Some(folder.clone()),
@@ -268,7 +265,8 @@ async fn vlc_is_followed_from_where_it_was_left_to_the_ending() {
             let (position, fraction, done) = rig.progress(2).await.unwrap();
             assert!(!done && position.unwrap() > 36.0 && fraction < 0.4);
             assert_eq!(rig.progress(3).await, None);
-            assert!(std::fs::metadata(folder.join("2.jpg")).unwrap().len() > 1000);
+            let picture = std::fs::metadata(folder.join("2.jpg"));
+            assert_eq!(picture.is_ok_and(|file| file.len() > 1000), pictured);
             assert_eq!(
                 start_of(&item(&rig.db, 1, true).await.unwrap(), 0.85),
                 position.unwrap()
@@ -287,4 +285,22 @@ async fn vlc_is_followed_from_where_it_was_left_to_the_ending() {
             .await
             .unwrap();
     println!("{history:?}");
+}
+
+#[tokio::test]
+#[ignore = "opens VLC"]
+async fn vlc_is_followed() {
+    followed_from_where_it_was_left_to_the_ending(PlayerKind::Vlc, "ENTEN_TEST_VLC").await;
+}
+
+#[tokio::test]
+#[ignore = "opens mpv"]
+async fn mpv_is_followed() {
+    followed_from_where_it_was_left_to_the_ending(PlayerKind::Mpv, "ENTEN_TEST_MPV").await;
+}
+
+#[tokio::test]
+#[ignore = "opens MPC-HC"]
+async fn mpc_is_followed() {
+    followed_from_where_it_was_left_to_the_ending(PlayerKind::MpcHc, "ENTEN_TEST_MPC").await;
 }
