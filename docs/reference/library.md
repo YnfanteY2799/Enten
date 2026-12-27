@@ -76,7 +76,7 @@ Off by default. `downloads.shareWhenDone` (default `false`) replaces `downloads.
 - **A folder of images** is a chapter when no book is beside the images, and the folder has a number (`c012`, `Chapter 12`, `012`) or holds three images or more and no other folder. Anything else is a cover.
 - A series the user removed from the library stays out: its new files are linked to it, and it does not come back by itself.
 
-**What a file is called.** The file name decides. When it starts with its number (`01 - The Journey.mkv`, `S01E04.mkv`, `Episode 05.mkv`) or has no title, the nearest folder that names a series does. Folders that only sort are passed over: `Season 02` (which gives the season), `Chapters`, `v05`, `Movies`, `Downloads` and the like. What is in `Extras`, `Specials` or `Season 00` belongs to the series and is no episode. A name with a title that AniList is not sure of asks the folder too (§6.13-5).
+**What a file is called.** The file name decides. When it starts with its number (`01 - The Journey.mkv`, `S01E04.mkv`, `Episode 05.mkv`) or has no title, the nearest folder that names a series does. Folders that only sort are passed over: `Season 02` (which gives the season), `Chapters`, `v05`, `Movies`, `Downloads` and the like. What is in `Extras`, `Specials` or `Season 00` belongs to the series and is no episode. A name with a title that AniList is not sure of asks the folder too (§6.13-5), and a CBZ can say its series, chapter and title itself (§6.13-6).
 
 **When matching is tried.** Launch and *Scan now* try every file without a series; a change in the folder tries only the new and moved ones. AniList answers one name every two seconds, so *Scan now* answers after 10 s at most and the rest arrives through `enten:library-changed`. When AniList does not answer, the user's own picks still work and the next launch or *Scan now* asks again.
 
@@ -696,6 +696,14 @@ CREATE INDEX idx_shared_files_file ON shared_files(file_id);
 
 - The file name decides; `ComicInfo` fills in what it does not say: series, volume, chapter, title of the chapter. A `Web` address of AniList names the series for sure.
 - At most 1 MB of it is read, and a broken one is ignored. CBR and CB7 are not opened.
+- **Which series**, in this order: the user's own pick, the AniList address, the file name (for a download, the name of its release), `Series`, the folder. A file whose name is only a number or a word like *book* or *scan* has no name of its own.
+- **Which chapter:** the name, then `Number`, then `Volume`. A `Volume` of 1000 or more is a year, as some comics write it, and is ignored. A chapter that has no volume in its name takes it from `Volume`.
+- **The title** is filled in where the chapter has none, without its number (`Vol.1 Ch.2 - A Rainy Lesson` is *A Rainy Lesson*). When a file goes to another series, the title it brought goes with it.
+- It is read once and kept in `files.inside`; a file that changed is read again. A file that is only in the cloud is not opened. Folders of images have none.
+
+**Built 27 Dec 2026** (`library/inside.rs`). Tests cover the order, broken and too large files, UTF-16, several addresses, a changed file, and filing. In the running app, with made-up CBZ files and the real AniList: files called `scan_0001`, `012` and `zz page dump` got their series, chapter and title, two downloads were filed by what they say, and the Series page shows the titles. Not tried: files made by real programs (Komga, ComicTagger, Kavita).
+
+**Found while building:** two entries of AniList can match a name equally well, and Enten took the first: *Trigun* went to a prototype, and *Mushishi* to a book that has it as another name. Now the one more people have in their lists goes first (`series/matching.rs`). This is for every match, downloads too. Files that already have a series keep it; *These files are another series* corrects them.
 
 **7. An info file.** `.enten/series.json` in the folder of each series: the AniList number, the mode, and your own title if it has one. No progress, notes or anything about you, because folders get copied and shared.
 
