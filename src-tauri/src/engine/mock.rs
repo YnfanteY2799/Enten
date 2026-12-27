@@ -29,6 +29,7 @@ struct MockInner {
     /// Speed limits by infohash, in KiB/s.
     limits: HashMap<String, u32>,
     /// While set, `add` waits for it, like a magnet that is still looking for peers.
+    refuses: bool,
     add_wait: Option<Arc<tokio::sync::Notify>>,
 }
 
@@ -60,6 +61,16 @@ impl MockBackend {
         let wait = Arc::new(tokio::sync::Notify::new());
         self.inner.lock().add_wait = Some(Arc::clone(&wait));
         wait
+    }
+
+    /// Every later `add` fails.
+    pub fn refuse_adds(&self) {
+        self.inner.lock().refuses = true;
+    }
+
+    /// What a torrent it holds was told to get.
+    pub fn only_files(&self, infohash: &str) -> Option<Vec<usize>> {
+        self.inner.lock().torrents.get(infohash)?.only_files.clone()
     }
 
     /// The `(infohash, delete_files)` of every `remove` call, in order.
@@ -112,6 +123,9 @@ impl MockBackend {
         let wait = self.inner.lock().add_wait.clone();
         if let Some(wait) = wait {
             wait.notified().await;
+        }
+        if self.inner.lock().refuses {
+            return Err(IpcError::new("torrent_add", "refused"));
         }
         self.inner.lock().torrents.insert(
             meta.infohash.clone(),

@@ -1971,6 +1971,46 @@ pub async fn duplicates_keep(
     library.keep_duplicates(&app, &db, unit_id, keep).await
 }
 
+#[tauri::command]
+pub async fn lost_list(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    store: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<Vec<library::LostFile>, IpcError> {
+    lock.require_unlocked()?;
+    let hide18 = store.get().await?.hide18();
+    library.lost(&app, &db, mode, hide18).await
+}
+
+#[tauri::command]
+pub async fn lost_restore(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    file_ids: Vec<i64>,
+) -> Result<library::Restored, IpcError> {
+    lock.require_unlocked()?;
+    let max_active = max_active(&settings).await?;
+    library.restore_lost(&app, &db, max_active, &file_ids).await
+}
+
+#[tauri::command]
+pub async fn lost_forget(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    file_ids: Vec<i64>,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    library.forget_lost(&app, &db, &file_ids).await
+}
+
 /// What can be a favorite. Characters, studios, staff and authors come with the rest of F157.
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "lowercase")]

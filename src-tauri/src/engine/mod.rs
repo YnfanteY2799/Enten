@@ -4,6 +4,7 @@
 //! Open-in-Enten and the drop folder enter through `intake` and then `add`.
 //! `add` runs Safety Check before anything is downloaded.
 
+mod again;
 mod blocklist;
 mod boost;
 mod check;
@@ -51,6 +52,7 @@ use self::persist::{ActiveRef, SessionSlot};
 use self::shared::SharedFiles;
 use self::types::{AddSource, BackendStats};
 
+pub use self::again::Wanted;
 pub use self::blocklist::{Blocklist, BlocklistStats, BlocklistStore};
 pub use self::direct::{DirectEngine, DirectList, DirectTransfer};
 pub use self::disk::DiskStatus;
@@ -1113,7 +1115,10 @@ impl TorrentEngine {
         // Best-effort: the torrent may already be gone from the backend.
         let _ = self.backend.remove(&current.infohash, delete_files).await;
         if delete_files {
-            library::delete_files(app, db, &self.app_data, library::Brought::ByTorrent(id)).await?;
+            if !self.only_fetches_lost(db, &current).await? {
+                let brought = library::Brought::ByTorrent(id);
+                library::delete_files(app, db, &self.app_data, brought).await?;
+            }
             disk::remove_files(&self.app_data, &current.infohash);
         }
         let _ = std::fs::remove_dir_all(disk::rest_dir(&self.app_data, &current.infohash));
@@ -1458,7 +1463,9 @@ impl TorrentEngine {
                         Filed::default()
                     })
                 };
-                let done = if torrent.done_bytes > 0 {
+                let done = if let Some(whole) = persist::whole_again(db, torrent.id).await? {
+                    whole
+                } else if torrent.done_bytes > 0 {
                     torrent.done_bytes
                 } else {
                     torrent.size_bytes.unwrap_or(0)
@@ -1763,6 +1770,12 @@ impl TorrentEngine {
                 },
             );
         }
+    }
+
+    /// For tests of what is around the engine.
+    #[cfg(test)]
+    pub fn quiet(app_data: PathBuf) -> Self {
+        Self::with_mock(mock::MockBackend::default(), app_data)
     }
 
     #[cfg(test)]
@@ -2514,6 +2527,246 @@ mod tests {
         assert_eq!(state_of(&db, &row).await, TorrentState::Completed);
         assert!(!mock.contains(&row.infohash));
         assert!(!engine.shared.holds(&row.infohash));
+    }
+
+    /// A pack of three episodes that was filed, and lost the second one.
+    async fn pack_without_the_second()
+    -> (Db, tempfile::TempDir, MockBackend, TorrentEngine, Torrent) {
+        let files = [
+            ("Frieren - 01.mkv", 10),
+            ("Frieren - 02.mkv", 10),
+            ("Frieren - 03.mkv", 10),
+        ];
+        let (db, dir, mock, engine, row) = added_for("Frieren", "Frieren - 01-03", &files).await;
+        mock.remove(&row.infohash, false).await.unwrap();
+        arrive(&engine, &db, &row, &dir).await;
+        // The torrent file, so that it joins again at once.
+        let copy = qb::torrent_copy_path(dir.path(), &row.infohash);
+        std::fs::create_dir_all(copy.parent().unwrap()).unwrap();
+        std::fs::write(&copy, b"d").unwrap();
+        // Whatever the user did with the others since then: it has to stay.
+        for number in [1, 3] {
+            std::fs::write(episode(&dir, number), format!("mine {number}")).unwrap();
+        }
+        lose(&engine, &db, &dir, 2).await;
+        (db, dir, mock, engine, row)
+    }
+
+    fn episode(dir: &tempfile::TempDir, number: u32) -> PathBuf {
+        let season = dir.path().join("Anime/Frieren/Season 01");
+        season.join(format!("Frieren - S01E0{number}.mkv"))
+    }
+
+    /// As when a scan finds it gone.
+    async fn lose(engine: &TorrentEngine, db: &Db, dir: &tempfile::TempDir, number: u32) {
+        std::fs::remove_file(episode(dir, number)).unwrap();
+        let name = format!("%E0{number}.mkv");
+        let lost: i64 = sqlx::query_scalar("SELECT torrent_file_id FROM files WHERE path LIKE ?1")
+            .bind(&name)
+            .fetch_one(&db.reader)
+            .await
+            .unwrap();
+        let gone = sqlx::query("UPDATE files SET missing_at = 1 WHERE path LIKE ?1").bind(name);
+        db.execute(crate::db::Priority::User, gone).await.unwrap();
+        engine.library_changed(None, db, &[lost]).await.unwrap();
+    }
+
+    async fn again(
+        engine: &TorrentEngine,
+        db: &Db,
+        max: u32,
+        id: i64,
+        files: &[u32],
+    ) -> Result<Vec<i64>, IpcError> {
+        let wanted = Wanted {
+            torrent_id: id,
+            files: files.to_vec(),
+        };
+        engine.fetch_again(None, db, max, vec![wanted]).await
+    }
+
+    fn selected(torrent: &Torrent) -> Vec<u32> {
+        let files = torrent.files.iter().filter(|file| file.selected);
+        files.map(|file| file.index).collect()
+    }
+
+    /// The lost file is in quarantine, with the bits of its neighbours its pieces have.
+    async fn comes_back(engine: &TorrentEngine, db: &Db, row: &Torrent, dir: &tempfile::TempDir) {
+        let folder = disk::quarantine_dir(dir.path(), &row.infohash);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("Frieren - 02.mkv"), MKV).unwrap();
+        std::fs::write(folder.join("Frieren - 01.mkv"), b"bits").unwrap();
+        std::fs::write(folder.join("Frieren - 03.mkv"), b"bits").unwrap();
+        persist::set_scanning(db, row.id, 14).await.unwrap();
+        engine
+            .scan_torrent(None, db, row.id, &unscanned())
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_lost_file_comes_back_where_it_was_without_touching_the_others() {
+        let (db, dir, mock, engine, row) = pack_without_the_second().await;
+        let started = again(&engine, &db, 3, row.id, &[1]).await.unwrap();
+        assert_eq!(started, vec![row.id]);
+        let now = persist::get(&db, row.id).await.unwrap();
+        assert_eq!((now.state, now.done_bytes), (TorrentState::Downloading, 0));
+        assert_eq!(selected(&now), vec![1]);
+        assert_eq!(mock.only_files(&row.infohash), Some(vec![1]));
+        assert_eq!(mock.is_paused(&row.infohash), Some(false));
+        assert!(!engine.shared.holds(&row.infohash), "it reads the library");
+
+        // After a restart it goes on with that file only.
+        mock.remove(&row.infohash, false).await.unwrap();
+        let slot = SessionSlot {
+            id: row.id,
+            infohash: row.infohash.clone(),
+            magnet: None,
+        };
+        engine.readd(None, &db, 3, slot).await;
+        assert_eq!(mock.only_files(&row.infohash), Some(vec![1]));
+
+        mock.remove(&row.infohash, false).await.unwrap();
+        comes_back(&engine, &db, &row, &dir).await;
+        assert_eq!(std::fs::read(episode(&dir, 2)).unwrap(), MKV);
+        for number in [1, 3] {
+            let mine = std::fs::read_to_string(episode(&dir, number)).unwrap();
+            assert_eq!(mine, format!("mine {number}"));
+        }
+        let now = persist::get(&db, row.id).await.unwrap();
+        assert_eq!(now.state, TorrentState::Completed);
+        assert_eq!((selected(&now), now.done_bytes), (vec![0, 1, 2], 30));
+        assert!(!disk::quarantine_dir(dir.path(), &row.infohash).exists());
+        assert!(engine.shared.holds(&row.infohash));
+        let rows: (i64, i64) = sqlx::query_as("SELECT COUNT(*), COUNT(missing_at) FROM files")
+            .fetch_one(&db.reader)
+            .await
+            .unwrap();
+        assert_eq!(rows, (3, 0));
+    }
+
+    #[tokio::test]
+    async fn a_torrent_that_was_shared_is_shared_again_once_the_lost_file_is_back() {
+        let (db, dir, mock, engine, row) = pack_without_the_second().await;
+        persist::set_purpose(&db, row.id, None, Some(true))
+            .await
+            .unwrap();
+        again(&engine, &db, 3, row.id, &[1]).await.unwrap();
+        mock.remove(&row.infohash, false).await.unwrap();
+        comes_back(&engine, &db, &row, &dir).await;
+        assert_eq!(state_of(&db, &row).await, TorrentState::Seeding);
+        assert_eq!(mock.only_files(&row.infohash), Some(vec![0, 1, 2]));
+    }
+
+    #[tokio::test]
+    async fn deleting_a_download_that_gets_a_file_back_leaves_the_library_alone() {
+        // While it downloads, while it is paused, and after the Safety Check said no.
+        for stop in ["downloading", "paused", "error"] {
+            let (db, dir, _mock, engine, row) = pack_without_the_second().await;
+            again(&engine, &db, 3, row.id, &[1]).await.unwrap();
+            match stop {
+                "paused" => drop(engine.pause(None, &db, 3, row.id).await.unwrap()),
+                "error" => {
+                    let why = Some("safety: no".to_string());
+                    persist::update_state(&db, row.id, TorrentState::Error, why)
+                        .await
+                        .unwrap();
+                }
+                _ => {}
+            }
+            engine.remove(None, &db, 3, row.id, true).await.unwrap();
+            assert!(episode(&dir, 1).is_file(), "{stop}");
+            assert!(episode(&dir, 3).is_file(), "{stop}");
+            let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM files")
+                .fetch_one(&db.reader)
+                .await
+                .unwrap();
+            assert_eq!(rows, 3, "{stop}");
+        }
+    }
+
+    /// Two were lost and one is back. *Delete with files* means what it says again.
+    #[tokio::test]
+    async fn deleting_it_once_the_lost_file_is_back_deletes_from_the_library() {
+        let (db, dir, mock, engine, row) = pack_without_the_second().await;
+        lose(&engine, &db, &dir, 3).await;
+        again(&engine, &db, 3, row.id, &[1]).await.unwrap();
+        mock.remove(&row.infohash, false).await.unwrap();
+        comes_back(&engine, &db, &row, &dir).await;
+        let now = persist::get(&db, row.id).await.unwrap();
+        assert_eq!(selected(&now), vec![0, 1], "the third is still lost");
+        engine.remove(None, &db, 3, row.id, true).await.unwrap();
+        assert!(!episode(&dir, 1).exists() && !episode(&dir, 2).exists());
+    }
+
+    #[tokio::test]
+    async fn more_lost_files_join_the_ones_that_are_on_their_way() {
+        let (db, dir, mock, engine, row) = pack_without_the_second().await;
+        lose(&engine, &db, &dir, 3).await;
+        again(&engine, &db, 3, row.id, &[1]).await.unwrap();
+        engine.pause(None, &db, 3, row.id).await.unwrap();
+        again(&engine, &db, 3, row.id, &[2]).await.unwrap();
+        assert_eq!(mock.only_files(&row.infohash), Some(vec![1, 2]));
+        let now = persist::get(&db, row.id).await.unwrap();
+        assert_eq!(selected(&now), vec![1, 2]);
+        assert_eq!(now.state, TorrentState::Downloading, "it goes on");
+
+        persist::set_scanning(&db, row.id, 10).await.unwrap();
+        let busy = again(&engine, &db, 3, row.id, &[1]).await;
+        assert_eq!(busy.err().unwrap().code, "restore_busy");
+    }
+
+    #[tokio::test]
+    async fn a_lost_file_waits_in_line_and_a_refused_one_changes_nothing() {
+        let (db, _dir, mock, engine, row) = pack_without_the_second().await;
+        again(&engine, &db, 0, row.id, &[1]).await.unwrap();
+        let now = persist::get(&db, row.id).await.unwrap();
+        assert_eq!((now.state, now.queue_pos), (TorrentState::Queued, Some(0)));
+        assert_eq!(mock.is_paused(&row.infohash), Some(true));
+
+        let (db, _dir, mock, engine, row) = pack_without_the_second().await;
+        let before = persist::get(&db, row.id).await.unwrap();
+        mock.refuse_adds();
+        let refused = again(&engine, &db, 3, row.id, &[1]).await;
+        assert_eq!(refused.err().unwrap().code, "torrent_add");
+        let now = persist::get(&db, row.id).await.unwrap();
+        assert_eq!(
+            serde_json::to_value(&now).unwrap(),
+            serde_json::to_value(&before).unwrap()
+        );
+        assert!(engine.shared.holds(&row.infohash));
+    }
+
+    /// The drive is full or the folder is in the way: it stays lost, and *Try again* files it.
+    #[tokio::test]
+    async fn a_lost_file_that_cannot_be_filed_is_still_known() {
+        let (db, dir, mock, engine, row) = pack_without_the_second().await;
+        again(&engine, &db, 3, row.id, &[1]).await.unwrap();
+        mock.remove(&row.infohash, false).await.unwrap();
+        std::fs::create_dir_all(episode(&dir, 2).join("in the way")).unwrap();
+        comes_back(&engine, &db, &row, &dir).await;
+        let now = persist::get(&db, row.id).await.unwrap();
+        assert!(
+            filed::is_unfiled(now.state, now.error.as_deref()),
+            "{:?}",
+            now.error
+        );
+        let known: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM files WHERE missing_at NOT NULL")
+            .fetch_one(&db.reader)
+            .await
+            .unwrap();
+        assert_eq!(known, 1);
+
+        std::fs::remove_dir_all(episode(&dir, 2)).unwrap();
+        engine.resume(None, &db, 3, row.id).await.unwrap();
+        engine
+            .scan_torrent(None, &db, row.id, &unscanned())
+            .await
+            .unwrap();
+        assert_eq!(std::fs::read(episode(&dir, 2)).unwrap(), MKV);
+        let now = persist::get(&db, row.id).await.unwrap();
+        assert_eq!(now.state, TorrentState::Completed);
+        assert_eq!(selected(&now), vec![0, 1, 2]);
     }
 
     async fn file_id(db: &Db) -> i64 {

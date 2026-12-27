@@ -213,8 +213,10 @@ async fn file_one(
     };
     if here {
         if let Err(e) = move_file(source, &target, root, storage, file_id).await {
-            // Still in quarantine: the library must not list it.
-            let query = sqlx::query("DELETE FROM files WHERE id = ?1").bind(file_id);
+            // Still in quarantine: the library must not list it. A lost file that comes back stays known as lost.
+            let query = sqlx::query("DELETE FROM files WHERE id = ?1 AND (?2 OR size_bytes = 0)")
+                .bind(file_id)
+                .bind(unit_ids.is_some());
             db.execute(Priority::User, query).await?;
             return Err(e);
         }
@@ -269,7 +271,7 @@ async fn started(
     }))
 }
 
-async fn units_of(db: &Db, file_id: i64) -> Result<Vec<i64>, IpcError> {
+pub(super) async fn units_of(db: &Db, file_id: i64) -> Result<Vec<i64>, IpcError> {
     let ids = sqlx::query_scalar(
         "SELECT u.id FROM files f JOIN units first ON first.id = f.unit_id \
          JOIN units u ON u.series_id = first.series_id AND u.kind = first.kind \

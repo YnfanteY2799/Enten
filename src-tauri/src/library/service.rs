@@ -16,6 +16,7 @@ use super::detail::{self, SeriesDetail};
 use super::duplicates::{self, Cleaned};
 use super::edit::{self, Change};
 use super::items::{self, LibraryItem};
+use super::lost::{self, Lost, LostFile, Restored};
 use super::many::{self, ManyChange};
 use super::order;
 use super::progress::{self, Progress, Step};
@@ -326,6 +327,69 @@ impl Library {
         let (series_id, mode) = progress::series_of(db, unit_id).await?;
         duplicates::keep(db, unit_id, keep).await?;
         emit_changed(app, mode, &[series_id]);
+        Ok(())
+    }
+
+    /// `lost_list`.
+    pub async fn lost(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        mode: Mode,
+        hide18: bool,
+    ) -> Result<Vec<LostFile>, IpcError> {
+        let (folders, _) = places(Some(app), Path::new("")).await?;
+        let roots = [PathBuf::from(folders.anime), PathBuf::from(folders.manga)];
+        let engine = app.state::<TorrentEngine>();
+        let lost = lost::list(db, &engine, &roots, Some(mode), hide18).await?;
+        Ok(lost.into_iter().map(|one| one.shown).collect())
+    }
+
+    /// The ones of these that are lost now. A file that came back meanwhile, or is on its way, is not.
+    async fn still_lost(app: &AppHandle, db: &Db, file_ids: &[i64]) -> Result<Vec<Lost>, IpcError> {
+        let (folders, _) = places(Some(app), Path::new("")).await?;
+        let roots = [PathBuf::from(folders.anime), PathBuf::from(folders.manga)];
+        let engine = app.state::<TorrentEngine>();
+        let mut lost = lost::list(db, &engine, &roots, None, false).await?;
+        lost.retain(|one| file_ids.contains(&one.shown.file.id));
+        Ok(lost)
+    }
+
+    /// `lost_restore`.
+    pub async fn restore_lost(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        max_active: u32,
+        file_ids: &[i64],
+    ) -> Result<Restored, IpcError> {
+        let lost = Self::still_lost(app, db, file_ids).await?;
+        let engine = app.state::<TorrentEngine>();
+        let restored = lost::restore(Some(app), db, &engine, max_active, &lost).await;
+        Self::tell(app, db, &lost).await?;
+        restored
+    }
+
+    /// `lost_forget`.
+    pub async fn forget_lost(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        file_ids: &[i64],
+    ) -> Result<(), IpcError> {
+        // A scan that is on its way has read these rows, and would write them back.
+        let _scanning = self.0.scanning.lock().await;
+        let lost = Self::still_lost(app, db, file_ids).await?;
+        lost::forget(db, &lost).await?;
+        Self::tell(app, db, &lost).await
+    }
+
+    async fn tell(app: &AppHandle, db: &Db, lost: &[Lost]) -> Result<(), IpcError> {
+        let mut series: Vec<i64> = lost.iter().map(|one| one.shown.series_id).collect();
+        series.dedup();
+        for mode in modes_of(db, &series).await? {
+            emit_changed(app, mode, &series);
+        }
         Ok(())
     }
 

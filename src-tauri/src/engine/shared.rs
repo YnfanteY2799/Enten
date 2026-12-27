@@ -27,12 +27,15 @@ type Placed = HashMap<usize, PathBuf>;
 pub struct SharedFiles(Arc<RwLock<HashMap<String, Arc<Placed>>>>);
 
 impl SharedFiles {
-    /// Reads the table again. Called after anything that files, moves or forgets a file.
+    /// Reads the table again. Called after anything that files, moves or forgets a file. A torrent that fetches a lost
+    /// file again (F60) is not in it: that is a download like any other, and it leaves the library alone.
     pub async fn load(&self, db: &Db) -> Result<(), IpcError> {
         let rows: Vec<(String, i64, String)> = sqlx::query_as(
             "SELECT lower(t.infohash), tf.index_in_torrent, f.path FROM files f \
              JOIN torrent_files tf ON tf.id = f.torrent_file_id JOIN torrents t ON t.id = tf.torrent_id \
-             WHERE f.missing_at IS NULL",
+             WHERE f.missing_at IS NULL AND NOT (t.state IN ('downloading', 'queued', 'paused') AND EXISTS ( \
+                 SELECT 1 FROM torrent_files lost JOIN files gone ON gone.torrent_file_id = lost.id \
+                 WHERE lost.torrent_id = t.id AND lost.selected = 1 AND gone.missing_at IS NOT NULL))",
         )
         .fetch_all(&db.reader)
         .await?;
@@ -401,6 +404,71 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    /// *Get it back* (F60): a torrent that was finished and left the session fetches one file again. The others stay as
+    /// they are, even the ones that share a piece with it.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn one_file_of_a_finished_torrent_can_be_fetched_again() {
+        let rig = rig().await;
+        let seed = rig.session("seed", true).await;
+        std::fs::create_dir_all(rig.dir.path().join("rest")).unwrap();
+        std::fs::copy(
+            rig.dir.path().join("made/3.mkv"),
+            rig.dir.path().join("rest/3.mkv"),
+        )
+        .unwrap();
+        let given = rig.add(&seed, "rest", None).await.unwrap();
+        tokio::time::timeout(WAIT, given.wait_until_initialized())
+            .await
+            .unwrap()
+            .unwrap();
+
+        let other = rig.session("get", false).await;
+        let first = rig.add(&other, "first", Some(&seed)).await.unwrap();
+        tokio::time::timeout(WAIT, first.wait_until_completed())
+            .await
+            .unwrap()
+            .unwrap();
+        let id = first.id();
+        drop(first);
+        other.delete(id.into(), false).await.unwrap();
+
+        let lost = rig.wanted()[0];
+        let again = other
+            .add_torrent(
+                AddTorrent::from_bytes(rig.torrent.clone()),
+                Some(AddTorrentOptions {
+                    overwrite: true,
+                    output_folder: Some(
+                        rig.dir.path().join("again").to_string_lossy().into_owned(),
+                    ),
+                    only_files: Some(vec![lost]),
+                    initial_peers: Some(vec![
+                        ([127, 0, 0, 1], seed.listen_addr().unwrap().port()).into(),
+                    ]),
+                    ..Default::default()
+                }),
+            )
+            .await
+            .unwrap()
+            .into_handle()
+            .unwrap();
+        tokio::time::timeout(WAIT, again.wait_until_completed())
+            .await
+            .unwrap()
+            .unwrap();
+        let stats = again.stats();
+        let library = rig.shared.of(&rig.infohash).unwrap()[&lost].clone();
+        let whole = std::fs::read(library).unwrap();
+        let name = ["1.mkv", "2.mkv"]
+            .into_iter()
+            .find(|name| std::fs::read(rig.dir.path().join("made").join(name)).unwrap() == whole)
+            .unwrap();
+        assert!(std::fs::read(rig.dir.path().join("again").join(name)).unwrap() == whole);
+        // The file, and what its first and last piece hold of its neighbours.
+        let two_pieces = 2 * 2 * 1024 * 1024;
+        assert!(stats.total_bytes <= whole.len() as u64 + two_pieces);
     }
 
     /// A changed or missing file ends the share. It is never repaired: that would write into the library.

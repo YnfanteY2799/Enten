@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::path::Path;
 
 use sqlx::{Row, sqlite::SqliteRow};
 
@@ -506,6 +507,106 @@ pub async fn set_files_selected(
     .bind(json_ids(&selected));
     db.execute(Priority::User, query).await?;
     Ok(())
+}
+
+/// A finished torrent that downloads some of its files once more. Nothing else of it is selected meanwhile.
+pub async fn fetch_again(
+    db: &Db,
+    id: i64,
+    files: &[u32],
+    folder: &Path,
+    state: TorrentState,
+    pos: Option<i64>,
+    error: Option<&'static str>,
+) -> Result<(), IpcError> {
+    let files: Vec<i64> = files.iter().map(|index| i64::from(*index)).collect();
+    let folder = folder.to_string_lossy().into_owned();
+    db.write(Priority::User, move |conn| {
+        Box::pin(async move {
+            sqlx::query(
+                "UPDATE torrent_files SET selected = index_in_torrent IN (SELECT value FROM json_each(?2)) \
+                 WHERE torrent_id = ?1",
+            )
+            .bind(id)
+            .bind(json_ids(&files))
+            .execute(&mut *conn)
+            .await?;
+            sqlx::query(
+                "UPDATE torrents SET state = ?2, queue_pos = ?3, error = ?4, save_path = ?5, done_bytes = 0, \
+                        completed_at = NULL WHERE id = ?1",
+            )
+            .bind(id)
+            .bind(state.as_str())
+            .bind(pos)
+            .bind(error)
+            .bind(folder)
+            .execute(&mut *conn)
+            .await?;
+            Ok(())
+        })
+    })
+    .await?;
+    Ok(())
+}
+
+/// `fetch_again` could not start: the row is as it was. Sharing has ended.
+pub async fn put_back(db: &Db, before: &Torrent) -> Result<(), IpcError> {
+    let selected: Vec<usize> = before
+        .files
+        .iter()
+        .filter(|file| file.selected)
+        .map(|file| file.index as usize)
+        .collect();
+    set_files_selected(db, before.id, &selected).await?;
+    let state = match before.state {
+        TorrentState::Error => TorrentState::Error,
+        _ => TorrentState::Completed,
+    };
+    let query = sqlx::query(
+        "UPDATE torrents SET state = ?2, queue_pos = NULL, error = ?3, save_path = ?4, done_bytes = ?5, \
+                completed_at = ?6 WHERE id = ?1",
+    )
+    .bind(before.id)
+    .bind(state.as_str())
+    .bind(&before.error)
+    .bind(&before.save_path)
+    .bind(before.done_bytes)
+    .bind(before.completed_at);
+    db.execute(Priority::User, query).await?;
+    Ok(())
+}
+
+/// True when a torrent that stopped was fetching lost files: the library knows files of it that it did not want now, or
+/// that are gone.
+pub async fn was_fetching_lost(db: &Db, id: i64) -> Result<bool, IpcError> {
+    let found = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM torrent_files tf JOIN files f ON f.torrent_file_id = tf.id \
+                        WHERE tf.torrent_id = ?1 AND (tf.selected = 0 OR f.missing_at IS NOT NULL))",
+    )
+    .bind(id)
+    .fetch_one(&db.reader)
+    .await?;
+    Ok(found)
+}
+
+/// After the lost files arrived, the torrent is all of its files that are in the library again. Answers with how much
+/// that is, and with `None` for one that had nothing else.
+pub async fn whole_again(db: &Db, id: i64) -> Result<Option<i64>, IpcError> {
+    let query = sqlx::query(
+        "UPDATE torrent_files SET selected = 1 WHERE torrent_id = ?1 AND selected = 0 \
+           AND EXISTS (SELECT 1 FROM files f WHERE f.torrent_file_id = torrent_files.id AND f.missing_at IS NULL)",
+    )
+    .bind(id);
+    if db.execute(Priority::User, query).await?.rows_affected() == 0 {
+        return Ok(None);
+    }
+    let bytes = sqlx::query_scalar(
+        "SELECT SUM(size_bytes) FROM torrent_files WHERE torrent_id = ?1 AND selected = 1",
+    )
+    .bind(id)
+    .fetch_one(&db.reader)
+    .await?;
+    Ok(bytes)
 }
 
 /// Hard delete (torrents has no tombstone). `torrent_files` cascades.
