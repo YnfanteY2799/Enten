@@ -72,7 +72,12 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 	const { get } = page;
 	const files = [...new Map([...units.flatMap((unit) => (unit.file ? [unit.file] : [])), ...extras].map((file) => [file.id, file])).values()];
 	const shared = shareFiles(detail, t);
-	const firstShared = shared.find(({ file }) => file.id === page.selected?.file?.id) ?? shared[0];
+	const shares = detail.inLibrary?.shares ?? [];
+	const sharesNow = shares.length > 0;
+	const firstShared =
+		(sharesNow ? shared.find(({ file }) => shares.some(({ fileIds }) => fileIds.includes(file.id))) : undefined) ??
+		shared.find(({ file }) => file.id === page.selected?.file?.id) ??
+		shared[0];
 	const Hero = mode === "anime" ? AnimeHero : MangaHero;
 
 	// Functions
@@ -95,8 +100,8 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 							<StatusMenu page={page} />
 							{firstShared && (
 								<button type="button" data-share onClick={(): void => onShare(firstShared.file)} className={cn(FOCUS_RING, PILL)}>
-									<ShareNetworkIcon aria-hidden weight="bold" className="size-4.5" />
-									{t("series.share.action")}
+									<ShareNetworkIcon aria-hidden weight={sharesNow ? "fill" : "bold"} className={cn("size-4.5", sharesNow && "text-primary")} />
+									{t(sharesNow ? "series.share.now" : "series.share.action")}
 								</button>
 							)}
 							<HeroMenu page={page} onWrongSeries={(): void => setMoving(true)} />
@@ -134,7 +139,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 			/>
 			<GetMissingDialog page={page} open={getting} onClose={(): void => setGetting(false)} />
 			<WrongSeriesDialog detail={detail} files={files} open={moving} onClose={(): void => setMoving(false)} />
-			<ShareDialog files={shared} first={sharing} onClose={(): void => setSharing(null)} />
+			<ShareDialog name={series.title} files={shared} shares={shares} first={sharing} onClose={(): void => setSharing(null)} />
 			<SeriesEditor item={page.editing ? page.item : null} edits={page.edits} onClose={page.closeEditor} />
 			<BinDialog item={page.binning} onClose={page.closeBin} onBin={(item): void => void page.bin(item)} />
 		</>

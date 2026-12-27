@@ -10,7 +10,7 @@ type TideFrame = {
 	right: number;
 	/** How high it stands left of the first part, where it meets the pond. */
 	shore: number;
-	/** The cells at the foot where the words stand. The ink is thin there. */
+	/** The cells at the foot where the words stand. No ink goes there. */
 	foot: number;
 	/** The part that is lit, and how far it is, 0 to 1. */
 	lit: ReadonlyArray<number>;
@@ -68,17 +68,17 @@ export function paintStandTide(image: ImageData, frame: TideFrame): Array<number
 		const near = smoothstep(0, Math.max(1, left * 0.9), x);
 		const light = lit[Math.floor((x - left) / wide)] ?? 0;
 		const top = floor - levelAt(x, frame) + swell(x, time);
-		for (let y = Math.max(0, Math.floor(top)); y < rows; y++) {
+		for (let y = Math.max(0, Math.floor(top)); y < floor; y++) {
 			const depth = y - top;
 			if (depth < 1.1) {
 				if (near > ditherAt(x, y)) putCell(image, x, y, foam, 150 + 90 * light);
 				continue;
 			}
 			// Dense under the surface, thin at the foot. Two slow bands run through it, so it reads as water.
-			const deep = y < floor ? 0.78 - 0.34 * (depth / Math.max(1, floor - top)) : 0.4 - 0.3 * smoothstep(0, foot * 0.6, y - floor);
+			const deep = 0.78 - 0.34 * (depth / Math.max(1, floor - top));
 			const band = 0.1 * Math.sin(y * 0.5 + x * 0.05 + time * 0.7) + 0.06 * Math.sin(y * 0.23 - x * 0.09 - time * 0.4);
-			const strength = (deep + band + light * (y < floor ? 0.3 : 0.12)) * near;
-			if (strength > ditherAt(x, y)) putCell(image, x, y, ink, y < floor ? 215 : 120);
+			const strength = (deep + band + light * 0.3) * near;
+			if (strength > ditherAt(x, y)) putCell(image, x, y, ink, 215);
 		}
 	}
 	return levels.map((level, index) => floor - level + swell(left + wide * (index + 0.5), time));

@@ -1,18 +1,25 @@
-import { InkTextWash } from "@/components/ui/cards/ink/index.tsx";
-import { READY, isJust, justThis, standFilter, standGroups, standOf, STANDS } from "../../utils/stand.ts";
+import { READY, SEEN, isJust, justThis, standFilter, standGroups, standOf, STANDS } from "../../utils/stand.ts";
 import { NO_FILTER, filterText, readFilter, type ShelfFilter } from "../../utils/filter.ts";
+import { spaceColumns, standColumns, weekColumns } from "../../utils/heroColumns.ts";
 import { SMALL_TEXT_WASH } from "@/components/ui/cards/ink/utils/textWash.ts";
+import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
+import { InkTextWash } from "@/components/ui/cards/ink/index.tsx";
 import { cn, formatSizeBytes } from "@/utils/functions/helpers.ts";
 import useSkyStage from "@/components/ui/dither/useSkyStage.ts";
+import TideChart, { type TideColumn } from "./TideChart.tsx";
 import InkCard from "@/components/ui/cards/ink/InkCard.tsx";
 import PondSky from "@/components/ui/dither/PondSky.tsx";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
+import { arrivalsOf, weekOf } from "../../utils/week.ts";
 import { usePointed } from "../../utils/pointed.ts";
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
+import { sizeOf } from "../../utils/space.ts";
 import UnsortedPill from "./UnsortedPill.tsx";
 import HeroOverview from "./HeroOverview.tsx";
-import StandChart from "./StandChart.tsx";
+import SharingPill from "./SharingPill.tsx";
+import HeroSpace from "./HeroSpace.tsx";
+import HeroWeek from "./HeroWeek.tsx";
 import HeroNow from "./HeroNow.tsx";
 
 import type { InkSky } from "@/components/ui/cards/ink/utils/types.ts";
@@ -29,14 +36,20 @@ type LibraryHeroProps = {
 	follows: boolean;
 	/** Opens *Unsorted*. */
 	onSort: () => void;
+	/** Opens *What you share*. */
+	onShared: () => void;
 };
+
+/** What the water shows. */
+type HeroView = "progress" | "space" | "week";
 
 /** The koi's water starts a little over the surface, so a back can break it. */
 const KOI_OVER = 20;
 
 /**
- * The hero of the Library (D-84): what is ready to watch or read here, and where every series stands, as one dithered water. *Show them* and each
- * part of the water filter the shelf under it. Pointing at a card of the shelf shows that series in place of the sentence.
+ * The hero of the Library (D-84, D-85): what is in it, in words on the left and as one dithered water on the right. The switch goes from where the
+ * series stand to the room they take and to what comes out this week (`?hero=`). Pointing at a card of the shelf shows that series in place of
+ * the words.
  *
  * Why not the series you left off at, large: that is Home's. Here it is one small button.
  *
@@ -44,30 +57,92 @@ const KOI_OVER = 20;
  *
  * @example
  * ```tsx
- * <LibraryHero mode="anime" items={items} edits={edits} follows onSort={openUnsorted} />
+ * <LibraryHero mode="anime" items={items} edits={edits} follows onSort={openUnsorted} onShared={openShared} />
  * ```
  */
-export default function LibraryHero({ mode, items, edits, follows, onSort }: LibraryHeroProps): ReactNode {
+export default function LibraryHero({ mode, items, edits, follows, onSort, onShared }: LibraryHeroProps): ReactNode {
+	// State
+	const [day, setDay] = useState<string | null>(null);
+
 	// Hooks
-	const t = useT();
+	const words = useIntl();
 	const [params, patchParams] = useUrlParams();
 	const { anchorRef, stage } = useSkyStage();
-	const pointed = usePointed((state) => state.pointed);
+	const { pointed, held, point } = usePointed();
 
 	// Memoized Constants
 	const groups = useMemo(() => standGroups(items), [items]);
+	const arrivals = useMemo(() => arrivalsOf(items), [items]);
+	const week = useMemo(() => weekOf(arrivals), [arrivals]);
 
 	// Constants
-	const shown = follows && pointed !== null ? items.find(({ seriesId }) => seriesId === pointed) : undefined;
+	const { t } = words;
+	const bytes = sizeOf(items);
+	const views: ReadonlyArray<HeroView> = ["progress", ...(bytes > 0 ? (["space"] as const) : []), ...(arrivals.length > 0 ? (["week"] as const) : [])];
+	const view = views.find((one) => one === params.get("hero")) ?? "progress";
+	const shown = pointed !== null && (follows || held) ? items.find(({ seriesId }) => seriesId === pointed) : undefined;
 	const filtered = filterText(readFilter(params), params.get("tab"));
 	const anyCold = groups.some(({ stand, items: cold }) => stand === "cold" && cold.length > 0);
 	const picked = STANDS.find((stand) => isJust(filtered, standFilter(stand, anyCold))) ?? null;
-	const bytes = items.reduce((sum, item) => sum + item.bytes, 0);
+	const largest = params.get("sort") === "size";
+	const sharing = new Set(items.flatMap(({ shares }) => shares.map(({ torrentId }) => torrentId))).size;
+	const columns = columnsOf(view);
+	const under = shown && columns.find((column) => (view === "progress" ? column.key === standOf(shown) : column.items.includes(shown)));
 
 	// Functions
 	/** Leaves only these on the shelf. The same press again takes the filter away. */
 	function toggle(filter: ShelfFilter): void {
 		patchParams(justThis(isJust(filtered, filter) ? NO_FILTER : filter), { push: true });
+	}
+
+	function sortBySize(on: boolean): void {
+		patchParams({ sort: on ? "size" : null }, { push: true });
+	}
+
+	function setView(next: HeroView): void {
+		point(null);
+		setDay(null);
+		patchParams({ hero: next === "progress" ? null : next });
+	}
+
+	function columnsOf(one: HeroView): ReadonlyArray<TideColumn> {
+		if (one === "progress") return standColumns(groups, picked, (stand) => toggle(standFilter(stand, anyCold)), t);
+		if (one === "week") {
+			return weekColumns(
+				week,
+				day,
+				(next) => {
+					point(null);
+					setDay(next);
+				},
+				mode,
+				words,
+			);
+		}
+		return spaceColumns(
+			items,
+			held ? pointed : null,
+			(seriesId) => point(seriesId, true),
+			() => sortBySize(true),
+			t,
+		);
+	}
+
+	function renderWords(): ReactNode {
+		if (shown) return <HeroNow item={shown} edits={edits} space={view === "space"} onClose={(): void => point(null)} />;
+		if (view === "week") return <HeroWeek mode={mode} arrivals={arrivals} week={week} day={week.find(({ key }) => key === day) ?? null} />;
+		if (view === "space")
+			return (
+				<HeroSpace
+					mode={mode}
+					items={items}
+					filtered={filtered}
+					bySize={largest}
+					onSeen={(): void => toggle(SEEN)}
+					onBySize={(): void => sortBySize(!largest)}
+				/>
+			);
+		return <HeroOverview mode={mode} items={items} filtered={filtered} onReady={(): void => toggle(READY)} />;
 	}
 
 	function renderSky({ sky, dark }: { sky: InkSky; dark: boolean }): ReactNode {
@@ -85,32 +160,31 @@ export default function LibraryHero({ mode, items, edits, follows, onSort }: Lib
 			pond={stage === null ? undefined : { top: stage.horizon - KOI_OVER, height: stage.height - stage.horizon + KOI_OVER, surface: KOI_OVER }}
 		>
 			<InkTextWash />
-			<div data-library-hero className="relative px-6 pt-5 pb-6 max-md:px-4">
-				<div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1">
-					<p className={cn(SMALL_TEXT_WASH, "text-[14px] text-muted-foreground tabular-nums")}>
+			<div data-library-hero={view} className="relative px-6 pt-5 pb-6 max-md:px-4">
+				<div className="flex min-h-8 flex-wrap items-center gap-x-2.5 gap-y-1.5">
+					<p className={cn(SMALL_TEXT_WASH, "mr-auto text-[14px] text-muted-foreground tabular-nums")}>
 						<b className="mr-2.5 text-[15px] font-semibold text-foreground">{t("library.hero.label")}</b>
 						{t("library.hero.series", { count: items.length })}
 						{bytes > 0 && ` · ${t("library.hero.size", { size: formatSizeBytes(bytes) })}`}
 					</p>
+					<SharingPill count={sharing} onOpen={onShared} />
 					<UnsortedPill mode={mode} onSort={onSort} />
+					{views.length > 1 && (
+						<Segmented
+							size="xs"
+							value={view}
+							onValueChange={setView}
+							aria-label={t("library.hero.view")}
+							options={views.map((value) => ({ value, label: t(`library.hero.view.${value}`) }))}
+						/>
+					)}
 				</div>
 				<div className="mt-3 flex gap-8 @max-[50rem]:flex-col @max-[50rem]:gap-3">
-					<div ref={anchorRef} className="flex h-68 w-full max-w-[24.5rem] min-w-0 shrink-0 items-center @max-[50rem]:h-60 @max-[50rem]:max-w-96">
-						<div className="w-full min-w-0">
-							{shown ? (
-								<HeroNow item={shown} edits={edits} />
-							) : (
-								<HeroOverview mode={mode} items={items} filtered={filtered} onReady={(): void => toggle(READY)} />
-							)}
-						</div>
+					<div ref={anchorRef} className="relative z-20 flex h-68 w-full max-w-[24.5rem] min-w-0 shrink-0 items-center @max-[50rem]:h-62 @max-[50rem]:max-w-96">
+						<div className="w-full min-w-0">{renderWords()}</div>
 					</div>
 					<div className="h-68 min-w-0 flex-1 @max-[50rem]:h-60 @max-[50rem]:flex-none">
-						<StandChart
-							groups={groups}
-							picked={picked}
-							onPick={(stand): void => toggle(standFilter(stand, anyCold))}
-							pointed={shown ? { item: shown, stand: standOf(shown) } : null}
-						/>
+						<TideChart label={t(`library.hero.water.${view}`)} columns={columns} pointed={shown && under ? { item: shown, key: under.key } : null} />
 					</div>
 				</div>
 			</div>

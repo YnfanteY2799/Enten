@@ -10,6 +10,7 @@ import TicketFace from "./faces/TicketFace.tsx";
 import DepthFace from "./faces/DepthFace.tsx";
 import PrintFace from "./faces/PrintFace.tsx";
 import SpineFace from "./faces/SpineFace.tsx";
+import EnsoFace from "./faces/EnsoFace.tsx";
 import BookFace from "./faces/BookFace.tsx";
 import FoilFace from "./faces/FoilFace.tsx";
 import ObiFace from "./faces/ObiFace.tsx";
@@ -36,6 +37,7 @@ const FACES: Record<LibraryCard, ComponentType<FaceProps>> = {
 	foil: FoilFace,
 	waterline: WaterlineFace,
 	book: BookFace,
+	enso: EnsoFace,
 };
 
 /**

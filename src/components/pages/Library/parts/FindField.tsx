@@ -5,7 +5,7 @@ import { cn } from "@/utils/functions/helpers.ts";
 import { useRef, type ReactNode } from "react";
 
 /**
- * *Find in your library*, before the filters: by any title of a series, or by the user's own tags. Escape empties it.
+ * *Find in your library*, over the filters: by any title of a series, or by the user's own tags. Escape empties it.
  *
  * @example
  * ```tsx
@@ -28,11 +28,11 @@ export default function FindField({ value, onChange, className }: { value: strin
 	return (
 		<search
 			className={cn(
-				"relative flex h-9 items-center gap-2 rounded-full border border-border/70 bg-card/75 pr-1.5 pl-3.5 transition-colors focus-within:border-primary hover:border-foreground/30",
+				"relative flex h-12 items-center gap-3 rounded-full border border-border/70 bg-card/85 pr-2.5 pl-5 transition-colors focus-within:border-primary hover:border-foreground/30",
 				className,
 			)}
 		>
-			<MagnifyingGlassIcon aria-hidden weight="bold" className="size-4 shrink-0 text-muted-foreground" />
+			<MagnifyingGlassIcon aria-hidden weight="bold" className="size-5 shrink-0 text-muted-foreground" />
 			<input
 				type="text"
 				ref={inputRef}
@@ -50,16 +50,16 @@ export default function FindField({ value, onChange, className }: { value: strin
 					event.stopPropagation();
 					empty();
 				}}
-				className="h-full w-full min-w-0 bg-transparent text-[13.5px] outline-none placeholder:text-muted-foreground"
+				className="h-full w-full min-w-0 bg-transparent text-[15.5px] outline-none placeholder:text-muted-foreground"
 			/>
 			{value !== "" && (
 				<button
 					type="button"
 					onClick={empty}
 					aria-label={t("library.find.clear")}
-					className={cn(FOCUS_RING, "grid size-6 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-foreground/12 hover:text-foreground")}
+					className={cn(FOCUS_RING, "grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-foreground/12 hover:text-foreground")}
 				>
-					<XIcon aria-hidden weight="bold" className="size-3" />
+					<XIcon aria-hidden weight="bold" className="size-3.5" />
 				</button>
 			)}
 		</search>

@@ -91,6 +91,9 @@ export const MINE = {
 	unwatched: ({ waiting }) => waiting > 0,
 	here: ({ onDisk }) => onDisk > 0,
 	nothing: ({ onDisk }) => onDisk === 0,
+	/** Watched or read, and its file still here. */
+	seen: ({ onDisk, waiting }) => onDisk > waiting,
+	shared: ({ shares }) => shares.length > 0,
 	favorite: ({ favorite }) => favorite !== null,
 	unscored: ({ score }) => score === null,
 	airing: ({ airing }) => airing === "RELEASING",
@@ -177,6 +180,12 @@ function isOn(filter: ShelfFilter, key: keyof ShelfFilter): boolean {
 
 export function isFiltered(filter: ShelfFilter): boolean {
 	return PARTS.some((key) => isOn(filter, key));
+}
+
+/** How many choices are in it, without the words of *Find*. */
+export function countPicks(filter: ShelfFilter): number {
+	const picks = PICK_KEYS.reduce((sum, key) => sum + Object.keys(filter[key]).length, 0);
+	return picks + Number(filter.years !== null) + Number(filter.yours > 0) + Number(filter.score > 0);
 }
 
 /** Whether a drawer is set to something. */

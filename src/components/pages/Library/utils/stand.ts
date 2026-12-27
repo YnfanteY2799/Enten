@@ -31,6 +31,9 @@ export function standFilter(stand: Stand, anyCold: boolean): ShelfFilter {
 /** What is on this computer and not watched or read. */
 export const READY: ShelfFilter = { ...NO_FILTER, mine: { unwatched: true } };
 
+/** What you watched or read and still have here. */
+export const SEEN: ShelfFilter = { ...NO_FILTER, mine: { seen: true } };
+
 /** Whether the shelf shows just this filter, on *All*. `text`: the filter in the address, from `filterText`. */
 export function isJust(text: string, filter: ShelfFilter): boolean {
 	return text === filterText(filter, null);

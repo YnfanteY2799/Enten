@@ -15,7 +15,9 @@ function ShareOf({ item, onClose }: { item: LibraryItem; onClose: () => void }):
 
 	// Constants
 	const files = data ? shareFiles(data, t) : [];
-	const first = files.find(({ file }) => file.id === item.next?.fileId) ?? files[0];
+	// What is shared comes first, so that it can be stopped.
+	const given = new Set(item.shares.flatMap(({ fileIds }) => fileIds));
+	const first = files.find(({ file }) => given.has(file.id)) ?? files.find(({ file }) => file.id === item.next?.fileId) ?? files[0];
 
 	// Effects
 	useEffect(() => {
@@ -24,7 +26,7 @@ function ShareOf({ item, onClose }: { item: LibraryItem; onClose: () => void }):
 		onClose();
 	}, [error, onClose, t]);
 
-	return <ShareDialog files={files} first={data ? (first?.file.id ?? 0) : null} onClose={onClose} />;
+	return <ShareDialog name={item.title} files={files} shares={item.shares} first={data ? (first?.file.id ?? 0) : null} onClose={onClose} />;
 }
 
 /**

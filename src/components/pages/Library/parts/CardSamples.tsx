@@ -23,7 +23,7 @@ const KINDS = [
 ] as const;
 
 /**
- * The eleven card styles as small real cards of one of your own series (D-80).
+ * The card styles as small real cards of one of your own series (D-80).
  *
  * @example
  * ```tsx

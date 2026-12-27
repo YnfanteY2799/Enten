@@ -1,5 +1,5 @@
 import { countTabs, favoritesOf, onTab, ownTab, parseTab, pickUp, sortShelf, tabsOf } from "../utils/shelf.ts";
-import { countUnscored, filterShelf, isFiltered, readFilter, type DrawerKey } from "../utils/filter.ts";
+import { countPicks, countUnscored, filterShelf, filterText, isFiltered, readFilter, type DrawerKey } from "../utils/filter.ts";
 import ShelfTabs, { SHIFT, type TabEntry } from "./ShelfTabs.tsx";
 import { useDeferredValue, useMemo, useState, type ReactNode } from "react";
 import DrawerStrip from "./drawers/DrawerStrip.tsx";
@@ -15,6 +15,7 @@ import ShelfLine from "./line/ShelfLine.tsx";
 import LibrarySettingsSheet from "./settings/LibrarySettingsSheet.tsx";
 import ShelfEmpty from "./ShelfEmpty.tsx";
 import LookInside from "./LookInside.tsx";
+import ShelfWave from "./ShelfWave.tsx";
 import ShelfGrid from "./ShelfGrid.tsx";
 import PickBox from "./pick/PickBox.tsx";
 import { m } from "motion/react";
@@ -169,25 +170,27 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 					onSettings={(): void => setSettings(true)}
 				/>
 				<div className="pt-6.5">
-					{reordering ? (
-						<FavoritesOrder items={items} onReorder={edits.orderFavorites} />
-					) : shown.length > 0 ? (
-						<ShelfGrid
-							by={group}
-							mode={mode}
-							edits={edits}
-							label={label}
-							layout={view}
-							groups={groups}
-							from={last.from}
-							look={cardStyle[mode]}
-							size={cardSize[mode]}
-							show={cardShow[mode]}
-							badge={unwatchedBadge}
-						/>
-					) : (
-						<ShelfEmpty mode={mode} tab={tab} bare={false} onClear={filtered ? clear : undefined} />
-					)}
+					<ShelfWave filter={filterText({ ...settled, query: "" }, null)} size={countPicks(settled)}>
+						{reordering ? (
+							<FavoritesOrder items={items} onReorder={edits.orderFavorites} />
+						) : shown.length > 0 ? (
+							<ShelfGrid
+								by={group}
+								mode={mode}
+								edits={edits}
+								label={label}
+								layout={view}
+								groups={groups}
+								from={last.from}
+								look={cardStyle[mode]}
+								size={cardSize[mode]}
+								show={cardShow[mode]}
+								badge={unwatchedBadge}
+							/>
+						) : (
+							<ShelfEmpty mode={mode} tab={tab} bare={false} onClear={filtered ? clear : undefined} />
+						)}
+					</ShelfWave>
 				</div>
 			</m.div>
 			<PickBox mode={mode} pool={pool} open={picking} onClose={(): void => setPicking(false)} />

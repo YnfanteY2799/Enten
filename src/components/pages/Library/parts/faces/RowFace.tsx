@@ -27,6 +27,7 @@ function RowMark({ item, look }: { item: LibraryItem; look: LibraryCard }): Reac
 				<Sea item={item} />
 			</span>
 		);
+	if (look === "enso") return <ShelfPicture item={item} className="mx-0.5 size-14 shrink-0 rounded-full" />;
 	return <ShelfPicture item={item} className="h-15 w-10 shrink-0 rounded-[8px]" />;
 }
 

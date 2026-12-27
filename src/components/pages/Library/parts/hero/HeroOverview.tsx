@@ -6,6 +6,7 @@ import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { Link } from "react-router";
+import { MAIN_PILL } from "./classes.ts";
 import LastOn from "./LastOn.tsx";
 
 import type { LibraryItem } from "@/api/Library/index.ts";
@@ -82,16 +83,7 @@ export default function HeroOverview({ mode, items, filtered, onReady }: HeroOve
 			</InkHeroCopy>
 			<div className="mt-5 flex min-w-0 flex-wrap items-center gap-2">
 				{count > 0 && (
-					<button
-						type="button"
-						data-ready
-						onClick={onReady}
-						aria-pressed={only}
-						className={cn(
-							FOCUS_RING,
-							"inline-flex h-10 shrink-0 items-center rounded-full bg-primary px-4.5 text-[14px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90",
-						)}
-					>
+					<button type="button" data-ready onClick={onReady} aria-pressed={only} className={MAIN_PILL}>
 						{t(only ? "library.hero.showAll" : "library.hero.showReady")}
 					</button>
 				)}

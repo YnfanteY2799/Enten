@@ -3,7 +3,9 @@ import { create } from "zustand";
 type PointedState = {
 	/** The series under the pointer or the focus, or the last one that was. `null` until the user points at one. */
 	pointed: number | null;
-	point: (seriesId: number | null) => void;
+	/** Picked in the hero itself, so it shows whatever the setting says. */
+	held: boolean;
+	point: (seriesId: number | null, held?: boolean) => void;
 };
 
 /**
@@ -14,4 +16,4 @@ type PointedState = {
  * const pointed = usePointed((state) => state.pointed);
  * ```
  */
-export const usePointed = create<PointedState>((set) => ({ pointed: null, point: (pointed) => set({ pointed }) }));
+export const usePointed = create<PointedState>((set) => ({ pointed: null, held: false, point: (pointed, held = false) => set({ pointed, held }) }));

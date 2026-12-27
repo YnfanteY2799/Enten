@@ -9,7 +9,7 @@ import type { ReactNode } from "react";
 type ShareButtonProps = { item: LibraryItem; onClick: () => void; onArt?: boolean; className?: string };
 
 /**
- * Opens *Share* for a series. Nothing when none of its files are here.
+ * Opens *Share* for a series, in ink while some of it is shared. Nothing when none of its files are here.
  *
  * @example
  * ```tsx
@@ -20,21 +20,27 @@ export default function ShareButton({ item, onClick, onArt = false, className }:
 	// Hooks
 	const t = useT();
 
-	if (item.onDisk === 0) return null;
+	// Constants
+	const { shares, title } = item;
+	const on = shares.length > 0;
+
+	if (item.onDisk === 0 && !on) return null;
 	return (
 		<button
 			type="button"
 			onClick={onClick}
-			title={t("library.share.action")}
-			aria-label={t("library.share.label", { name: item.title })}
+			data-sharing={on}
+			title={t(on ? "library.share.on" : "library.share.action")}
+			aria-label={t(on ? "library.share.onLabel" : "library.share.label", { name: title })}
 			className={cn(
 				FOCUS_RING,
 				"grid size-8 shrink-0 place-items-center rounded-full transition-colors",
 				onArt ? "bg-black/65 text-white hover:bg-black/80" : "text-muted-foreground hover:bg-foreground/8 hover:text-foreground",
+				on && !onArt && "text-primary hover:text-primary",
 				className,
 			)}
 		>
-			<ShareNetworkIcon aria-hidden weight="bold" className="size-4" />
+			<ShareNetworkIcon aria-hidden weight={on ? "fill" : "bold"} className="size-4" />
 		</button>
 	);
 }

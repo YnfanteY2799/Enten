@@ -3,20 +3,25 @@ import { ClockIcon, CopyIcon, CheckIcon, EyeIcon, PlugsIcon, UserIcon } from "@p
 import useCopied from "@/components/pages/Search/utils/useCopied.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { ipcCode, ipcMessage } from "@/utils/functions/helpers.ts";
-import { shareCreate } from "@/api/Library/index.ts";
+import { LIBRARY_KEY, shareCreate, type LibraryShare } from "@/api/Library/index.ts";
 import FormError from "@/components/ui/FormError.tsx";
 import { FIELD_CLASS } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { useMutation } from "@tanstack/react-query";
+import useSharing from "@/components/pages/Library/utils/useSharing.ts";
+import CopyLink from "@/components/pages/Library/parts/CopyLink.tsx";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { cn } from "@/utils/functions/helpers.ts";
 import Select from "@/components/ui/Select.tsx";
 import { useState, type ReactNode } from "react";
-import { Link } from "react-router";
 
 import type { Icon } from "@phosphor-icons/react";
 import type { ShareFile } from "../utils/share.ts";
 
 type ShareDialogProps = {
+	/** The series. */
+	name: string;
+	/** What of it is shared now. */
+	shares: ReadonlyArray<LibraryShare>;
 	/** Every file of the series that is here. */
 	files: ReadonlyArray<ShareFile>;
 	/** The id of the file it opens with. `null` closes it. */
@@ -35,17 +40,25 @@ const POINTS: ReadonlyArray<{ name: string; icon: Icon }> = [
 const KNOWN: ReadonlySet<string> = new Set(["share_private", "share_needs_dht", "file_missing", "share_failed", "guard_holding"]);
 
 /** Which file, what to know, and then the link. */
-function ShareBody({ files, first, onClose }: Omit<ShareDialogProps, "first"> & { first: number }): ReactNode {
+function ShareBody({ name, files, shares, first }: Omit<ShareDialogProps, "first" | "onClose"> & { first: number }): ReactNode {
 	// State
 	const [picked, setPicked] = useState<number>(first);
 
 	// Hooks
 	const t = useT();
 	const [copied, copy] = useCopied();
-	const { mutate, data, error, isPending, reset } = useMutation({ mutationFn: (fileId: number) => shareCreate(fileId) });
+	const client = useQueryClient();
+	const { setShared, busy, problem: stuck } = useSharing();
+	const { mutate, data, error, isPending, reset } = useMutation({
+		mutationFn: (fileId: number) => shareCreate(fileId),
+		onSuccess: () => client.invalidateQueries({ queryKey: [LIBRARY_KEY] }),
+	});
 
 	// Constants
 	const file = (files.find((one) => one.file.id === picked) ?? files[0])?.file ?? null;
+	/** It is shared already, from before this dialog. */
+	const given = !data && file ? shares.find(({ fileIds }) => fileIds.includes(file.id)) : undefined;
+	const torrentId = data?.torrentId ?? given?.torrentId ?? null;
 	const code = error ? ipcCode(error) : null;
 	const problem = error ? (code && KNOWN.has(code) ? t(`series.share.${code}`) : ipcMessage(error, t("series.share.share_failed"))) : null;
 
@@ -55,10 +68,17 @@ function ShareBody({ files, first, onClose }: Omit<ShareDialogProps, "first"> & 
 		reset();
 	}
 
+	async function onStop(id: number): Promise<void> {
+		await setShared([id], false);
+		reset();
+	}
+
 	return (
 		<div className="flex flex-col gap-5">
 			<Header className="gap-0">
-				<Title className="font-heading text-[23px] leading-tight font-bold tracking-tight">{t(data ? "series.share.ready" : "series.share.title")}</Title>
+				<Title className="font-heading text-[23px] leading-tight font-bold tracking-tight">
+					{t(data ? "series.share.ready" : given ? "series.share.given" : "series.share.title")}
+				</Title>
 				<Description className="mt-2.5 text-[14px] leading-relaxed text-muted-foreground">
 					{data ? t(`series.share.${data.kind}`) : <span className="break-all">{file?.name}</span>}
 				</Description>
@@ -90,6 +110,10 @@ function ShareBody({ files, first, onClose }: Omit<ShareDialogProps, "first"> & 
 						{t(copied ? "series.share.copied" : "series.share.copy")}
 					</Button>
 				</div>
+			) : given ? (
+				<p className="text-[14px] leading-relaxed">
+					{t(given.paused ? "series.share.givenPaused" : "series.share.givenBody", { count: given.fileIds.length })}
+				</p>
 			) : (
 				<ul className="m-0 flex list-none flex-col gap-3 p-0 text-[14px] leading-relaxed">
 					{POINTS.map(({ name, icon: Glyph }) => (
@@ -100,17 +124,21 @@ function ShareBody({ files, first, onClose }: Omit<ShareDialogProps, "first"> & 
 					))}
 				</ul>
 			)}
-			<FormError>{problem ?? (file ? null : t("series.share.file_missing"))}</FormError>
+			<FormError>{problem ?? stuck ?? (file ? null : t("series.share.file_missing"))}</FormError>
 			<Footer className="items-center justify-end gap-2">
-				{data && (
-					<Link
-						to="/Downloads?tab=seeding"
-						onClick={onClose}
-						className="mr-auto text-[13.5px] font-medium underline decoration-foreground/40 underline-offset-4 hover:decoration-primary"
+				{torrentId !== null && (
+					<Button
+						type="button"
+						data-stop-share
+						disabled={busy}
+						variant={data ? "ghost" : "default"}
+						onClick={(): void => void onStop(torrentId)}
+						className={cn("mr-auto h-9 rounded-full px-4 text-[13px]", data && "border border-border/70")}
 					>
-						{t("series.share.stop")}
-					</Link>
+						{t("library.shared.stop")}
+					</Button>
 				)}
+				{given && <CopyLink torrentId={given.torrentId} name={name} />}
 				{data && files.length > 1 && (
 					<Button type="button" variant="ghost" className="h-9 rounded-full px-4 text-[13px]" onClick={reset}>
 						{t("series.share.another")}
@@ -123,7 +151,7 @@ function ShareBody({ files, first, onClose }: Omit<ShareDialogProps, "first"> & 
 						</Button>
 					}
 				/>
-				{!data && (
+				{!data && !given && (
 					<Button type="button" disabled={isPending || !file} className="h-9 rounded-full px-5 text-[13px]" onClick={(): void => file && mutate(file.id)}>
 						{t(isPending ? "series.share.making" : "series.share.make")}
 					</Button>
@@ -134,14 +162,15 @@ function ShareBody({ files, first, onClose }: Omit<ShareDialogProps, "first"> & 
 }
 
 /**
- * *Share* (D-78): which file of the series, what sharing it means, then a magnet link for it. Enten sends the link nowhere.
+ * *Share* (D-78): which file of the series, what sharing it means, then a magnet link for it. Enten sends the link nowhere. A file that is
+ * shared already has its link again, and *Stop sharing* (D-85).
  *
  * @example
  * ```tsx
- * <ShareDialog files={shareFiles(detail, t)} first={sharing} onClose={() => setSharing(null)} />
+ * <ShareDialog name={title} files={shareFiles(detail, t)} shares={shares} first={sharing} onClose={() => setSharing(null)} />
  * ```
  */
-export default function ShareDialog({ files, first, onClose }: ShareDialogProps): ReactNode {
+export default function ShareDialog({ name, files, shares, first, onClose }: ShareDialogProps): ReactNode {
 	// Constants
 	const open = first !== null;
 
@@ -153,7 +182,8 @@ export default function ShareDialog({ files, first, onClose }: ShareDialogProps)
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<Content open={open} onOpenChange={onOpenChange} position="center" size="lg" dismissible backdrop="blur">
-				{first !== null && <ShareBody key={first} files={files} first={first} onClose={onClose} />}
+				{/* No key: what is stopped here must not move the dialog to another file. */}
+				{first !== null && <ShareBody name={name} files={files} shares={shares} first={first} />}
 			</Content>
 		</Dialog>
 	);

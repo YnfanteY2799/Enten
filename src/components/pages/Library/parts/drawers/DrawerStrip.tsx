@@ -63,8 +63,8 @@ export default function DrawerStrip({ mode, items, filter, onChange, open, onOpe
 				show(null);
 			}}
 		>
-			<div className="flex flex-wrap items-center gap-1.5">
-				<FindField value={filter.query} onChange={(query): void => onChange({ query })} className="mr-1.5 w-60 max-lg:mr-0 max-lg:w-full" />
+			<FindField value={filter.query} onChange={(query): void => onChange({ query })} className="w-full" />
+			<div className="mt-2.5 flex flex-wrap items-center gap-1.5">
 				{DRAWER_KEYS.map((drawer) => (
 					<DrawerPill
 						key={drawer}

@@ -695,6 +695,98 @@
 	transform: translateZ(calc(var(--th) / 2)) rotateY(-128deg);
 }
 
+/* Enso: a round window in a dark wall, and the ink around it (see `ensoInk`). The window opens over the whole card. */
+.lib-enso {
+	--wall: color-mix(in oklab, var(--deep) 62%, #0b0909);
+	--tint: color-mix(in oklab, var(--deep) 34%, #ffe9d2);
+	background: var(--wall);
+	color: #fff;
+}
+.lib-moon {
+	position: absolute;
+	inset: 0;
+	clip-path: circle(36.5cqw at 50% 58.5cqw);
+	transition: clip-path 0.55s cubic-bezier(0.3, 0.8, 0.2, 1);
+}
+.lib-moon::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(transparent 48%, #000000d9 78%);
+	opacity: 0;
+	transition: opacity 0.4s;
+}
+.lib-enso-ink {
+	position: absolute;
+	inset: 0;
+	color: var(--tint);
+	transition:
+		opacity 0.3s,
+		transform 0.55s cubic-bezier(0.3, 0.8, 0.2, 1);
+	transform-origin: 50% 39%;
+}
+.lib-enso-ink canvas {
+	position: absolute;
+	top: 0;
+	left: 0;
+	image-rendering: pixelated;
+}
+.lib-enso-count {
+	position: absolute;
+	left: 10px;
+	top: 9px;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	font-weight: 700;
+	font-size: clamp(11px, 7.4cqw, 15px);
+	line-height: 1.2;
+	font-variant-numeric: tabular-nums;
+	text-shadow:
+		0 0 5px var(--wall),
+		0 0 5px var(--wall),
+		0 1px 3px #000;
+}
+.lib-enso-words {
+	position: absolute;
+	inset: auto 0 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 0 6.5cqw 5.5cqw;
+	font-weight: 500;
+	font-size: clamp(11px, 7cqw, 14px);
+	line-height: 1.3;
+	color: #fffd;
+}
+.lib-enso-words b {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	color: #fff;
+	font-weight: 700;
+	font-size: clamp(12px, 8cqw, 17px);
+	line-height: 1.22;
+}
+@container (max-width: 145px) {
+	.lib-enso-words b {
+		display: block;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+}
+:is(a:hover, a:focus-visible) > .lib-k-enso .lib-moon {
+	clip-path: circle(135cqw at 50% 58.5cqw);
+}
+:is(a:hover, a:focus-visible) > .lib-k-enso .lib-moon::after {
+	opacity: 1;
+}
+:is(a:hover, a:focus-visible) > .lib-k-enso .lib-enso-ink {
+	opacity: 0;
+	transform: scale(1.35);
+}
+
 /* The box of sticks */
 .lib-floor {
 	border-top: 2px solid color-mix(in oklab, var(--foreground) 45%, var(--background));

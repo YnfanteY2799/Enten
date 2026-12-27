@@ -4,7 +4,7 @@ import type { Mode } from "@/types/common.ts";
 /** What the page and Settings offer, in the order they show it. Apart from the components, so Settings does not load the page. */
 export const LIBRARY_LAYOUTS = ["grid", "list", "compact"] as const satisfies ReadonlyArray<LibraryLayout>;
 export const STILL_CARDS = ["poster", "obi", "spine", "ticket", "catalogue", "upright"] as const satisfies ReadonlyArray<LibraryCard>;
-export const MOVING_CARDS = ["print", "depth", "foil", "waterline", "book"] as const satisfies ReadonlyArray<LibraryCard>;
+export const MOVING_CARDS = ["enso", "print", "depth", "foil", "waterline", "book"] as const satisfies ReadonlyArray<LibraryCard>;
 export const LIBRARY_CARDS: ReadonlyArray<LibraryCard> = [...STILL_CARDS, ...MOVING_CARDS];
 export const LIBRARY_SIZES = ["small", "medium", "large"] as const satisfies ReadonlyArray<LibrarySize>;
 export const LIBRARY_SHOWS = ["next", "progress", "count", "facts", "genres", "score", "native"] as const satisfies ReadonlyArray<LibraryShow>;
@@ -44,6 +44,7 @@ const ROOM: Record<LibraryCard, { grid: ReadonlyArray<LibraryShow>; compact: Rea
 	obi: { grid: ["next", "progress", "count", "native"], compact: ["progress", "native"] },
 	spine: { grid: ["progress", "count"], compact: ["progress"] },
 	ticket: { grid: LIBRARY_SHOWS, compact: ["next", "progress"] },
+	enso: { grid: ["next", "progress", "count", "score"], compact: ["progress", "count"] },
 	catalogue: { grid: LIBRARY_SHOWS, compact: ["next", "progress", "count", "facts"] },
 };
 

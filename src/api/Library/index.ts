@@ -68,6 +68,19 @@ export type LibraryItem = {
 	addedAt: number;
 	startedAt: number | null;
 	completedAt: number | null;
+	/** What is shared of it, the last one started first. */
+	shares: Array<LibraryShare>;
+};
+
+/** A torrent that shares files of a series from the library. */
+export type LibraryShare = {
+	torrentId: number;
+	name: string;
+	paused: boolean;
+	/** Made with *Share* from a file here. Else it is the torrent that brought the files. */
+	made: boolean;
+	/** The library files in it. */
+	fileIds: Array<number>;
 };
 
 export type LibraryFile = {
@@ -231,7 +244,7 @@ export function unitsSetDone(seriesId: number, done: number): Promise<{ changed:
 	return invoke<{ changed: number }>("units_set_done", { seriesId, done });
 }
 
-/** D-78. The file is shared from the library until its row in Downloads is stopped. */
+/** D-78. The file is shared from the library until the user stops it. */
 export function shareCreate(fileId: number): Promise<ShareLink> {
 	return invoke<ShareLink>("share_create", { fileId });
 }
