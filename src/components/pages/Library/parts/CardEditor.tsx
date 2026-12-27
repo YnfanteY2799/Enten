@@ -1,4 +1,4 @@
-import { firstCards, LIBRARY_CARDS, LIBRARY_SHOWS, LIBRARY_SIZES, roomFor, writesNative } from "../utils/choices.ts";
+import { firstCards, LIBRARY_SHOWS, LIBRARY_SIZES, roomFor, writesNative } from "../utils/choices.ts";
 import { ArrowCounterClockwiseIcon, XIcon } from "@phosphor-icons/react";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import { currentSlice, saveSlice } from "@/stores/settingsStore.ts";
@@ -7,9 +7,9 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { showToast } from "@/stores/undoStore.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import { useEffect, useId, useRef, type ReactNode } from "react";
-import ShelfFace from "./ShelfFace.tsx";
+import CardSamples from "./CardSamples.tsx";
 
-import type { LibraryCard, LibraryPrefs, LibraryShow } from "@/stores/settingsStore.ts";
+import type { LibraryPrefs, LibraryShow } from "@/stores/settingsStore.ts";
 import type { LibraryItem } from "@/api/Library/index.ts";
 import type { Mode } from "@/types/common.ts";
 
@@ -22,21 +22,11 @@ type CardEditorProps = {
 	onClose: () => void;
 };
 
-/** How wide a preview is, so each style keeps its own shape and has room for every line there is. The wide ones are drawn smaller, to have the room they have on the shelf. */
-const WIDTH: Record<LibraryCard, string> = {
-	poster: "w-19",
-	book: "w-21",
-	spine: "w-10 [--spine:10rem]",
-	banner: "w-full [zoom:0.75]",
-	info: "w-full [--info-cover:4.5rem] [zoom:0.75]",
-	minimal: "w-full [zoom:0.85]",
-};
-
 const TOGGLE =
-	"inline-flex h-8.5 cursor-pointer items-center rounded-full border px-3.5 text-[13px] font-medium transition-colors has-focus-visible:ring-2 has-focus-visible:ring-ring has-disabled:cursor-default has-disabled:border-dashed has-disabled:opacity-50";
+	"inline-flex h-8.5 cursor-pointer items-center rounded-[5px] border px-3.5 text-[13px] font-medium transition-colors has-focus-visible:ring-2 has-focus-visible:ring-ring has-disabled:cursor-default has-disabled:border-dashed has-disabled:opacity-50";
 
 /**
- * *Edit cards* (D-79): the style, the size and what a card says, drawn with one of your own series. The shelf under it changes with each
+ * *Edit cards* (D-79, D-80): the style, the size and what a card says, drawn with one of your own series. The shelf under it changes with each
  * press. All of it is of this mode, but for the unwatched badge.
  *
  * @example
@@ -104,9 +94,9 @@ export default function CardEditor({ mode, sample, prefs, onPrefs, onClose }: Ca
 			data-card-editor
 			aria-labelledby={`${id}-title`}
 			ref={rootRef}
-			className="@container flex scroll-mt-42 flex-col gap-4 rounded-[20px] border border-border/70 bg-card/80 p-4"
+			className="relative mt-4 flex scroll-mt-36 flex-col gap-5 rounded-[6px] border border-border bg-card p-5"
 		>
-			<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+			<div className="flex flex-wrap items-center gap-x-3 gap-y-1 pr-10">
 				<h2 id={`${id}-title`} className="text-[15px] font-semibold">
 					{t("library.cards.title")}
 				</h2>
@@ -123,45 +113,15 @@ export default function CardEditor({ mode, sample, prefs, onPrefs, onClose }: Ca
 					type="button"
 					onClick={onClose}
 					aria-label={t("library.cards.close")}
-					className={cn(FOCUS_RING, "grid size-9 place-items-center rounded-full text-muted-foreground hover:bg-foreground/8 hover:text-foreground")}
+					className={cn(
+						FOCUS_RING,
+						"absolute top-5 right-4 grid size-9 place-items-center rounded-full text-muted-foreground hover:bg-foreground/8 hover:text-foreground",
+					)}
 				>
 					<XIcon aria-hidden weight="bold" className="size-4" />
 				</button>
 			</div>
-			<fieldset className="m-0 grid min-w-0 grid-cols-3 gap-2 border-0 p-0 @max-md:grid-cols-2 @min-[50rem]:grid-cols-[1fr_1fr_0.7fr_1.75fr_1.75fr_1.15fr]">
-				<legend className="sr-only">{t("library.card.title")}</legend>
-				{LIBRARY_CARDS.map((card) => (
-					<label
-						key={card}
-						data-card-option={card}
-						className={cn(
-							"flex min-w-0 cursor-pointer flex-col gap-2 rounded-[16px] border p-2.5 transition-colors has-focus-visible:ring-2 has-focus-visible:ring-ring",
-							card === look ? "border-primary bg-primary/8" : "border-border/70 bg-card hover:border-foreground/30",
-						)}
-					>
-						<input
-							type="radio"
-							value={card}
-							name={`${id}-style`}
-							className="sr-only"
-							checked={card === look}
-							onChange={(): void => onPrefs({ cardStyle: { ...cardStyle, [mode]: card } })}
-						/>
-						<span
-							aria-hidden
-							className={cn(
-								"pointer-events-none grid grid-cols-[minmax(0,1fr)] place-items-center overflow-hidden",
-								view === "list" ? "h-18" : "h-57 [&_.line-clamp-2]:line-clamp-1",
-							)}
-						>
-							<span className={view === "list" ? "flex w-full" : cn("block max-w-full", WIDTH[card])}>
-								<ShelfFace item={sample} look={card} layout={view} show={show} />
-							</span>
-						</span>
-						<span className="text-center text-[13.5px] font-semibold text-foreground">{t(`library.card.${card}`)}</span>
-					</label>
-				))}
-			</fieldset>
+			<CardSamples look={look} sample={sample} onLook={(card): void => onPrefs({ cardStyle: { ...cardStyle, [mode]: card } })} />
 			<div className="flex flex-wrap items-start gap-x-8 gap-y-4">
 				<div>
 					<p id={`${id}-size`} className="mb-2 text-[13px] font-semibold">

@@ -5,6 +5,7 @@ import { create } from "zustand";
 import type { WhenDoneAction } from "@/api/Desktop/index.ts";
 import type { SafetyPrefs } from "@/api/Settings/index.ts";
 import type { PlayerKind } from "@/api/Player/index.ts";
+import type { Mode } from "@/types/common.ts";
 
 /** Only the keys the Settings panes edit; the backend owns the rest of each object. */
 export type SeedAction = "pause" | "remove";
@@ -149,13 +150,18 @@ export type ThemeBlurPrefs = { blurEffects: BlurEffects; blurLevel: BlurLevel };
 
 export type LibraryLayout = "grid" | "list" | "compact";
 /** F172. */
-export type LibraryCard = "poster" | "spine" | "banner" | "info" | "minimal" | "book";
+export type LibraryCard = "poster" | "obi" | "spine" | "ticket" | "catalogue" | "upright" | "print" | "depth" | "foil" | "waterline" | "book";
 export type LibrarySize = "small" | "medium" | "large";
 /** What a card says about its series besides the title (D-79). */
 export type LibraryShow = "next" | "progress" | "count" | "facts" | "genres" | "score" | "native";
-export type LibrarySort = "recent" | "added" | "aired" | "title" | "score" | "size";
+export type LibrarySort = "recent" | "added" | "aired" | "title" | "score" | "size" | "year" | "nearest" | "short" | "anilist";
+/** What each plank of the shelf holds (D-80). */
+export type LibraryGroup = "none" | "genre" | "decade" | "maker" | "stage";
 
-/** The Library page (F114, F155, F167, F172, D-79). */
+/** A shelf of the user's own: a filter with a name (D-80). `filter` is the text of the address. */
+export type LibraryShelf = { id: string; mode: Mode; name: string; filter: string; sort: LibrarySort; group: LibraryGroup };
+
+/** The Library page (F114, F155, F167, F172, D-79, D-80). */
 export type LibraryPrefs = {
 	view: LibraryLayout;
 	/** Per mode: manga starts as a shelf of spines. */
@@ -166,6 +172,9 @@ export type LibraryPrefs = {
 	/** The hero follows the card under the pointer or the focus. */
 	hoverCard: boolean;
 	sort: LibrarySort;
+	group: { anime: LibraryGroup; manga: LibraryGroup };
+	/** Of both modes, in the user's order. */
+	shelves: ReadonlyArray<LibraryShelf>;
 	unwatchedBadge: boolean;
 };
 
@@ -227,6 +236,8 @@ const SLICE_DEFAULTS: SliceMap = {
 		cardShow: { anime: ["next", "progress"], manga: ["next", "progress"] },
 		hoverCard: true,
 		sort: "recent",
+		group: { anime: "none", manga: "none" },
+		shelves: [],
 		unwatchedBadge: true,
 	},
 	home: { design: { anime: "original", manga: "original" }, continueFrames: true, tonight: true },

@@ -3,6 +3,7 @@ import { syncSettingsPatch, writeSetupDone } from "@/utils/uiPrefs.ts";
 import { lockSetPin } from "@/api/Lock/index.ts";
 
 import type { EntenPalette } from "@/utils/consts/palettes.ts";
+import type { LibraryCard } from "@/stores/settingsStore.ts";
 import type { Theme } from "@/types/index.ts";
 import type { Variants } from "motion/react";
 
@@ -65,8 +66,6 @@ export type SetupBlurLevel = "small" | "medium" | "high";
 
 export type SetupLibraryView = "grid" | "list" | "compact";
 
-export type SetupCardStyle = "poster" | "book" | "spine" | "banner" | "info" | "minimal";
-
 export type SetupFollowingView = "upcoming" | "week" | "month";
 
 /** Schema defaults for Your screens — Continue with no edits keeps these. */
@@ -74,7 +73,7 @@ export type SetupScreens = {
 	blurLevel: SetupBlurLevel;
 	libraryView: SetupLibraryView;
 	/** Card style for the active mode; the other mode keeps its schema default. */
-	cardStyle: SetupCardStyle;
+	cardStyle: LibraryCard;
 	followingView: SetupFollowingView;
 	syncAniList: boolean;
 };

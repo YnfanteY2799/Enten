@@ -37,6 +37,14 @@ export type LibraryItem = {
 	banner: string | null;
 	format: string | null;
 	year: number | null;
+	/** AniList's word: `WINTER`, `SPRING`… */
+	season: string | null;
+	/** Who made it: the studio of an anime, the author of a manga. */
+	studio: string | null;
+	/** AniList's, 0–100. `null` until it was asked for. */
+	averageScore: number | null;
+	/** How long an episode is. */
+	minutes: number | null;
 	genres: Array<string>;
 	tags: Array<string>;
 	/** AniList's status: `RELEASING`, `FINISHED`… */

@@ -1,11 +1,11 @@
 import { MagnifyingGlassIcon, XIcon } from "@phosphor-icons/react";
-import { FIELD_CLASS, FOCUS_RING } from "@/utils/consts/classes.ts";
+import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { useRef, type ReactNode } from "react";
 
 /**
- * *Find in your library*: by any title of a series, or by the user's own tags. Escape empties it.
+ * *Find in your library*, before the drawers: by any title of a series, or by the user's own tags. Escape empties it.
  *
  * @example
  * ```tsx
@@ -26,8 +26,10 @@ export default function FindField({ value, onChange, className }: { value: strin
 	}
 
 	return (
-		<search className={cn("relative block", className)}>
-			<MagnifyingGlassIcon aria-hidden weight="bold" className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
+		<search
+			className={cn("relative flex items-center gap-2.25 rounded-l-[5px] pr-1.5 pl-3.5 focus-within:shadow-[inset_0_0_0_2px_var(--foreground)]", className)}
+		>
+			<MagnifyingGlassIcon aria-hidden weight="bold" className="size-4.25 shrink-0 text-muted-foreground" />
 			<input
 				type="text"
 				ref={inputRef}
@@ -37,7 +39,7 @@ export default function FindField({ value, onChange, className }: { value: strin
 				spellCheck={false}
 				enterKeyHint="search"
 				aria-label={t("library.find")}
-				placeholder={t("library.find")}
+				placeholder={t("library.find.short")}
 				onChange={(event): void => onChange(event.target.value)}
 				onKeyDown={(event): void => {
 					if (event.key !== "Escape" || value === "") return;
@@ -45,7 +47,7 @@ export default function FindField({ value, onChange, className }: { value: strin
 					event.stopPropagation();
 					empty();
 				}}
-				className={cn(FIELD_CLASS, "h-9.5 w-full px-10 text-[13.5px]")}
+				className="h-full w-full min-w-0 bg-transparent font-heading text-[16px] font-semibold outline-none placeholder:text-foreground"
 			/>
 			{value !== "" && (
 				<button
@@ -54,7 +56,7 @@ export default function FindField({ value, onChange, className }: { value: strin
 					aria-label={t("library.find.clear")}
 					className={cn(
 						FOCUS_RING,
-						"absolute top-1/2 right-1.5 grid size-7 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:bg-foreground/8 hover:text-foreground",
+						"grid size-6.5 shrink-0 place-items-center rounded-[5px] text-muted-foreground hover:bg-foreground/12 hover:text-foreground",
 					)}
 				>
 					<XIcon aria-hidden weight="bold" className="size-3.5" />

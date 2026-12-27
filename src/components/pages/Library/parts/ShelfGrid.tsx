@@ -1,15 +1,23 @@
+import { AnimatePresence, useReducedMotion } from "motion/react";
 import useShelfKeys from "../utils/useShelfKeys.ts";
-import { useReducedMotion } from "motion/react";
+import { genreName } from "@/utils/i18n/genre.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { usePointed } from "../utils/pointed.ts";
+import { gridClass } from "../utils/grids.ts";
 import ShelfCard from "./ShelfCard.tsx";
 
-import type { LibraryCard, LibraryLayout, LibraryShow, LibrarySize } from "@/stores/settingsStore.ts";
+import type { LibraryCard, LibraryGroup, LibraryLayout, LibraryShow, LibrarySize } from "@/stores/settingsStore.ts";
 import type { LibraryEdits } from "../utils/useLibraryEdits.ts";
-import type { LibraryItem } from "@/api/Library/index.ts";
+import type { ShelfGroup } from "../utils/grouping.ts";
+import type { IntlState } from "@/utils/i18n/types.ts";
+import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
 
 type ShelfGridProps = {
-	items: ReadonlyArray<LibraryItem>;
+	mode: Mode;
+	/** One shelf, or one for each genre, decade, maker or stage. */
+	groups: ReadonlyArray<ShelfGroup>;
+	by: LibraryGroup;
 	look: LibraryCard;
 	layout: LibraryLayout;
 	/** For the grid. */
@@ -17,104 +25,89 @@ type ShelfGridProps = {
 	show: ReadonlyArray<LibraryShow>;
 	badge: boolean;
 	edits: LibraryEdits;
+	/** Where new cards are dealt from: -1 left, 1 right, 0 below. */
+	from: number;
 	/** What the list is, for screen readers. */
 	label: string;
 };
 
-/** Cards glide to their new place up to this many: measuring more of them costs more than it shows. */
-const MOST_GLIDING = 80;
+/** Cards glide, drop and are dealt up to this many: measuring more of them costs more than it shows. */
+const MOST_MOVING = 80;
+/** Only the first ones come one after the other. */
+const DEALT = 14;
 
-const COVERS: Record<LibrarySize, string> = {
-	small: "gap-x-4 gap-y-6 grid-cols-[repeat(auto-fill,minmax(min(8.5rem,30%),1fr))]",
-	medium: "gap-x-5 gap-y-7 grid-cols-[repeat(auto-fill,minmax(min(11.5rem,30%),1fr))]",
-	large: "gap-x-6 gap-y-8 grid-cols-[repeat(auto-fill,minmax(min(15.5rem,44%),1fr))]",
-};
-
-/** Columns by what a card needs, so a wide window gets more of them and not larger ones. */
-const GRID: Record<LibraryCard, Record<LibrarySize, string>> = {
-	book: COVERS,
-	poster: COVERS,
-	spine: {
-		small: "gap-x-2.5 gap-y-6 [--spine:11rem] grid-cols-[repeat(auto-fill,minmax(2.75rem,1fr))]",
-		medium: "gap-x-3 gap-y-7 [--spine:14.5rem] grid-cols-[repeat(auto-fill,minmax(3.25rem,1fr))]",
-		large: "gap-x-3.5 gap-y-8 [--spine:18.5rem] grid-cols-[repeat(auto-fill,minmax(4.25rem,1fr))]",
-	},
-	banner: {
-		small: "gap-4 grid-cols-[repeat(auto-fill,minmax(min(19rem,100%),1fr))]",
-		medium: "gap-5 grid-cols-[repeat(auto-fill,minmax(min(26rem,100%),1fr))]",
-		large: "gap-6 grid-cols-[repeat(auto-fill,minmax(min(36rem,100%),1fr))]",
-	},
-	info: {
-		small: "gap-3 [--info-cover:4.5rem] grid-cols-[repeat(auto-fill,minmax(min(17rem,100%),1fr))]",
-		medium: "gap-4 [--info-cover:5.75rem] grid-cols-[repeat(auto-fill,minmax(min(21rem,100%),1fr))]",
-		large: "gap-5 [--info-cover:8rem] grid-cols-[repeat(auto-fill,minmax(min(27rem,100%),1fr))]",
-	},
-	minimal: {
-		small: "gap-x-5 gap-y-6 grid-cols-[repeat(auto-fill,minmax(min(9.5rem,44%),1fr))]",
-		medium: "gap-x-6 gap-y-7 grid-cols-[repeat(auto-fill,minmax(min(12rem,44%),1fr))]",
-		large: "gap-x-8 gap-y-8 grid-cols-[repeat(auto-fill,minmax(min(17rem,100%),1fr))]",
-	},
-};
-
-const COVERS_SMALL = "gap-3 grid-cols-[repeat(auto-fill,minmax(7rem,1fr))]";
-
-const COMPACT: Record<LibraryCard, string> = {
-	book: COVERS_SMALL,
-	poster: COVERS_SMALL,
-	spine: "gap-x-2 gap-y-5 grid-cols-[repeat(auto-fill,minmax(2.25rem,1fr))]",
-	banner: "gap-3 grid-cols-[repeat(auto-fill,minmax(13rem,1fr))]",
-	info: "gap-3 grid-cols-[repeat(auto-fill,minmax(14rem,1fr))]",
-	minimal: "gap-x-5 gap-y-5 grid-cols-[repeat(auto-fill,minmax(9rem,1fr))]",
-};
-
-export function gridClass(look: LibraryCard, layout: LibraryLayout, size: LibrarySize): string {
-	if (layout === "list") return "rounded-[20px] border border-border/70 bg-card/60 px-4 py-1";
-	return `grid ${layout === "compact" ? COMPACT[look] : GRID[look][size]}`;
+function groupName(key: string | null, by: LibraryGroup, mode: Mode, t: IntlState["t"]): string {
+	if (key === null) return t(`library.group.unknown.${by}`, { mode });
+	if (by === "genre") return genreName(key, t);
+	if (by === "decade") return t("library.group.years", { year: key });
+	return by === "stage" ? t(`library.far.${key}`, { mode }) : key;
 }
 
 /**
- * The shelf: every series in the chosen card style and layout. One tab stop, then the arrows.
+ * The shelf: every series in the chosen card style and layout. One tab stop, then the arrows, also from one shelf to the next.
  *
  * @example
  * ```tsx
- * <ShelfGrid items={items} look="poster" layout="grid" size="medium" show={["next"]} badge edits={edits} label="Watching" />
+ * <ShelfGrid mode="anime" groups={groups} by="none" look="poster" layout="grid" size="medium" show={["next"]} badge edits={edits} from={0} label="Watching" />
  * ```
  */
-export default function ShelfGrid({ items, look, layout, size, show, badge, edits, label }: ShelfGridProps): ReactNode {
+export default function ShelfGrid({ mode, groups, by, look, layout, size, show, badge, edits, from, label }: ShelfGridProps): ReactNode {
+	// Constants
+	const count = groups.reduce((sum, { items }) => sum + items.length, 0);
+	const starts = groups.map((_, place) => groups.slice(0, place).reduce((sum, { items }) => sum + items.length, 0));
+
 	// Hooks
+	const t = useT();
 	const reduce = Boolean(useReducedMotion());
 	const point = usePointed((state) => state.point);
-	const { ref, stop, onKeyDown, onStop } = useShelfKeys(items.length);
+	const { ref, stop, onKeyDown, onStop } = useShelfKeys<HTMLDivElement>(count);
 
 	// Constants
-	const glides = !reduce && items.length <= MOST_GLIDING;
+	const large = count > MOST_MOVING;
+	const moves = !reduce && !large;
+
+	// Functions
+	function renderShelf({ key, items }: ShelfGroup, start: number): ReactNode {
+		const name = by === "none" ? null : groupName(key, by, mode, t);
+		return (
+			<section key={key ?? "-"} aria-label={name ?? undefined}>
+				{name !== null && (
+					<h2 className="mb-5 flex items-baseline gap-3 font-heading text-[25px] leading-tight font-bold">
+						{name} <span className="font-sans text-[13px] font-medium text-muted-foreground tabular-nums">{items.length}</span>
+					</h2>
+				)}
+				<ul data-flow-grid={layout} data-style={look} aria-label={name ?? label} className={`relative m-0 list-none p-0 ${gridClass(look, layout, size)}`}>
+					<AnimatePresence mode="popLayout" custom={from}>
+						{items.map((item, index) => (
+							<ShelfCard
+								key={item.seriesId}
+								item={item}
+								look={look}
+								size={size}
+								show={show}
+								from={from}
+								badge={badge}
+								edits={edits}
+								large={large}
+								moves={moves}
+								layout={layout}
+								onStop={onStop}
+								onPoint={point}
+								index={start + index}
+								tabbable={start + index === stop}
+								turn={Math.min(start + index, DEALT)}
+							/>
+						))}
+					</AnimatePresence>
+				</ul>
+			</section>
+		);
+	}
 
 	return (
-		<ul
-			ref={ref}
-			aria-label={label}
-			data-flow-grid={layout}
-			data-style={look}
-			onKeyDown={onKeyDown}
-			className={`m-0 list-none p-0 ${gridClass(look, layout, size)}`}
-		>
-			{items.map((item, index) => (
-				<ShelfCard
-					key={item.seriesId}
-					item={item}
-					look={look}
-					size={size}
-					show={show}
-					index={index}
-					badge={badge}
-					edits={edits}
-					layout={layout}
-					glides={glides}
-					onStop={onStop}
-					onPoint={point}
-					tabbable={index === stop}
-				/>
-			))}
-		</ul>
+		// biome-ignore lint/a11y/noStaticElementInteractions: the arrows go from card to card, which are links.
+		<div ref={ref} onKeyDown={onKeyDown} className="flex flex-col gap-10">
+			{groups.map((group, place) => renderShelf(group, starts[place] ?? 0))}
+		</div>
 	);
 }

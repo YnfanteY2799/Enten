@@ -31,6 +31,8 @@ export type LibraryEdits = {
 	setDone: (item: LibraryItem, done: number) => void;
 	/** Opens *Edit* for this series (`?edit=`). */
 	open: (seriesId: number) => void;
+	/** Opens *A look inside* (`?look=`). */
+	look: (seriesId: number) => void;
 	/** 0–10, or `null` for no score. */
 	setScore: (item: LibraryItem, score: number | null) => void;
 	/** Also for a series that is not in the library. */
@@ -139,7 +141,8 @@ export default function useLibraryEdits(mode: Mode): UseLibraryEdits {
 					},
 				});
 			},
-			open: (seriesId) => patchRef.current?.({ edit: String(seriesId) }),
+			open: (seriesId) => patchRef.current?.({ edit: String(seriesId), look: null }),
+			look: (seriesId) => patchRef.current?.({ look: String(seriesId) }),
 			setScore: (item, score) => void change(item, { score }),
 			setFavorite: async (item, on) => {
 				show(item.seriesId, { favorite: on ? Number.MAX_SAFE_INTEGER : null });

@@ -46,7 +46,7 @@ export default function CardFacts({ item, show, onArt = false, line = false, cla
 		return (
 			<>
 				{star && (
-					<span className={cn("inline-flex shrink-0 items-center gap-1 font-medium", onArt ? "text-white" : "text-foreground")}>
+					<span className={cn("inline-flex shrink-0 items-center gap-1 font-medium", onArt ? "text-white" : "text-(--facts,var(--foreground))")}>
 						<StarIcon aria-hidden weight="fill" className={cn("size-3", onArt ? "text-amber-300" : "text-amber-500")} />
 						<span className="sr-only">{t("library.score.label")}</span>
 						{intl.formatNumber(score)}

@@ -9,8 +9,22 @@ export type ShelfTab = (typeof SHELF_TABS)[number];
 /** These two stand on the bar only while they have something. */
 const RARE_TABS: ReadonlyArray<ShelfTab> = ["paused", "dropped"];
 
+/** Nobody counts how long a chapter takes. */
+const MINUTES_A_CHAPTER = 7;
+
 /** The statuses quick edit offers. The other two are in the editor of a series, and here while a series has them. */
 export const QUICK_STATUSES: ReadonlyArray<ListStatus> = ["current", "completed", "planning", "dropped"];
+
+/** The address of one of the user's own shelves: `?tab=own-3f2a`. */
+const OWN = "own-";
+
+export function ownTab(id: string): string {
+	return `${OWN}${id}`;
+}
+
+export function ownIdOf(raw: string | null): string | null {
+	return raw?.startsWith(OWN) ? raw.slice(OWN.length) : null;
+}
 
 export function parseTab(raw: string | null): ShelfTab {
 	return SHELF_TABS.find((tab) => tab === raw) ?? "all";
@@ -47,6 +61,22 @@ function newest(a: number | null, b: number | null): number {
 
 const byTitle = (a: LibraryItem, b: LibraryItem): number => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: "base" });
 
+/** What is left of it. One that is not begun, is over, or has no known end is not close to it. */
+function leftOf({ done, totalUnits, status }: LibraryItem): number {
+	const left = (totalUnits ?? Number.POSITIVE_INFINITY) - done;
+	return done === 0 || left <= 0 || status === "completed" ? Number.POSITIVE_INFINITY : left;
+}
+
+/** How long all of it takes, in minutes. A chapter takes about seven. */
+function hoursOf({ totalUnits, minutes, mode }: LibraryItem): number {
+	return (totalUnits ?? Number.POSITIVE_INFINITY) * (minutes ?? (mode === "anime" ? 24 : MINUTES_A_CHAPTER));
+}
+
+/** Nothing before nothing: two without an end are the same. */
+function least(a: number, b: number): number {
+	return a === b ? 0 : a - b;
+}
+
 const ORDERS: Record<LibrarySort, (a: LibraryItem, b: LibraryItem) => number> = {
 	recent: (a, b) => newest(a.lastActivityAt, b.lastActivityAt) || newest(a.addedAt, b.addedAt),
 	added: (a, b) => newest(a.addedAt, b.addedAt),
@@ -54,6 +84,10 @@ const ORDERS: Record<LibrarySort, (a: LibraryItem, b: LibraryItem) => number> = 
 	score: (a, b) => newest(a.score, b.score),
 	size: (a, b) => b.bytes - a.bytes,
 	title: byTitle,
+	year: (a, b) => newest(a.year, b.year),
+	nearest: (a, b) => least(leftOf(a), leftOf(b)),
+	short: (a, b) => least(hoursOf(a), hoursOf(b)),
+	anilist: (a, b) => newest(a.averageScore, b.averageScore),
 };
 
 /** The plan has an order of its own: nothing in it was watched yet, so *Recently watched* shows that one there. */
@@ -74,6 +108,21 @@ export function sortShelf(items: ReadonlyArray<LibraryItem>, sort: LibrarySort, 
 export function shelfProgress({ done, totalUnits, next }: LibraryItem): number | null {
 	if (!totalUnits) return null;
 	return Math.min(1, (done + (next?.fraction ?? 0)) / totalUnits);
+}
+
+/** How far along it is, for what is drawn by it. Without a known end, what is out so far is the end; when nobody knows that either, it is half way. */
+export function drawnProgress(item: LibraryItem): number {
+	const { status, done, nextAiring } = item;
+	if (status === "completed") return 1;
+	const along = shelfProgress(item);
+	if (along !== null || done === 0) return along ?? 0;
+	const out = nextAiring ? Math.ceil(nextAiring.unit) - 1 : 0;
+	return out > 0 ? Math.min(1, done / out) : 0.5;
+}
+
+/** The minutes of what is on this computer and not watched or read. */
+export function waitingMinutes(items: ReadonlyArray<LibraryItem>): number {
+	return items.reduce((sum, { waiting, minutes, mode }) => sum + waiting * (minutes ?? (mode === "anime" ? 24 : MINUTES_A_CHAPTER)), 0);
 }
 
 /** The series the hero opens on: the one watched last that has something next, else the newest with a file waiting, else the first. */

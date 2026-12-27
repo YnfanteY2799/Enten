@@ -58,6 +58,13 @@ export function genresText({ genres }: LibraryItem, t: IntlState["t"]): string {
 		.join(", ");
 }
 
+/** Both, for a line of its own: "Next · E15 · Episode 14 of 25". A finished one says so once. */
+export function standText(item: LibraryItem, words: Words): string {
+	const next = nextText(item, words);
+	const place = placeText(item, words.t);
+	return next === place ? next : `${next} · ${place}`;
+}
+
 /** Where you are, in words: "Episode 18 of 24", "One left. Almost there". */
 export function placeText({ done, totalUnits, mode, status }: LibraryItem, t: IntlState["t"]): string {
 	const left = totalUnits === null ? null : totalUnits - done;

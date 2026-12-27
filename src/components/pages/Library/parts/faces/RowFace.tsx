@@ -1,25 +1,43 @@
-import { spineColors } from "../../utils/shelf.ts";
+import { drawnProgress, spineColors } from "../../utils/shelf.ts";
 import ShelfProgress from "../ShelfProgress.tsx";
 import ShelfPicture from "../ShelfPicture.tsx";
 import NativeTitle from "../NativeTitle.tsx";
+import { Sea } from "./WaterlineFace.tsx";
 import CardFacts from "../CardFacts.tsx";
+import InkCover from "./InkCover.tsx";
 
 import type { LibraryCard, LibraryShow } from "@/stores/settingsStore.ts";
 import type { LibraryItem } from "@/api/Library/index.ts";
 import type { ReactNode } from "react";
 
-/** A line of the *List* layout. The card style decides what stands in front of the name. */
+/** What stands in front of the name: a small piece of the card style. */
+function RowMark({ item, look }: { item: LibraryItem; look: LibraryCard }): ReactNode {
+	if (look === "spine") return <span aria-hidden style={{ background: spineColors(item).top }} className="h-14 w-3 shrink-0 rounded-[2px]" />;
+	if (look === "ticket") return <ShelfPicture wide item={item} className="h-14 w-25 shrink-0 rounded-[2px]" />;
+	if (look === "print")
+		return (
+			<span className="relative h-15 w-10 shrink-0 overflow-hidden rounded-[2px]">
+				<InkCover item={item} />
+			</span>
+		);
+	if (look === "waterline" && drawnProgress(item) < 1)
+		return (
+			<span className="relative isolate h-15 w-10 shrink-0 overflow-hidden rounded-[2px]">
+				<ShelfPicture item={item} className="size-full" />
+				<Sea item={item} />
+			</span>
+		);
+	return <ShelfPicture item={item} className="h-15 w-10 shrink-0 rounded-[2px]" />;
+}
+
+/** A line of the *List* layout. */
 export default function RowFace({ item, look, show }: { item: LibraryItem; look: LibraryCard; show: ReadonlyArray<LibraryShow> }): ReactNode {
 	// Constants
 	const { title } = item;
 
 	return (
 		<span className="flex min-w-0 flex-1 items-center gap-4">
-			{look === "spine" && <span aria-hidden style={{ background: spineColors(item).top }} className="h-12 w-3 shrink-0 rounded-[3px]" />}
-			{look === "banner" && <ShelfPicture wide item={item} className="h-12 w-24 shrink-0 rounded-[9px] ring-1 ring-foreground/10" />}
-			{look !== "spine" && look !== "banner" && look !== "minimal" && (
-				<ShelfPicture item={item} className="h-14 w-10 shrink-0 rounded-[7px] ring-1 ring-foreground/10" />
-			)}
+			<RowMark item={item} look={look} />
 			<span className="min-w-0 flex-1">
 				<span className="flex min-w-0 items-baseline gap-2.5">
 					<span title={title} className="truncate text-[14.5px] font-semibold text-foreground">
@@ -31,7 +49,7 @@ export default function RowFace({ item, look, show }: { item: LibraryItem; look:
 			</span>
 			{show.includes("progress") && (
 				<span className="w-28 shrink-0 max-md:hidden">
-					<ShelfProgress item={item} className="h-1 rounded-full bg-foreground/12" />
+					<ShelfProgress item={item} className="h-1 bg-foreground/12" />
 				</span>
 			)}
 		</span>

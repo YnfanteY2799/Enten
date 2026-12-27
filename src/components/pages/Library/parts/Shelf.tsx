@@ -1,20 +1,27 @@
-import { countTabs, favoritesOf, onTab, pickUp, sortShelf, tabsOf, type ShelfTab } from "../utils/shelf.ts";
-import { filterShelf, isFiltered } from "../utils/filter.ts";
+import { countTabs, favoritesOf, onTab, ownTab, parseTab, pickUp, sortShelf, tabsOf } from "../utils/shelf.ts";
+import { countUnscored, filterShelf, isFiltered, readFilter, type DrawerKey } from "../utils/filter.ts";
+import ShelfTabs, { type TabEntry } from "./ShelfTabs.tsx";
 import { useDeferredValue, useMemo, useState, type ReactNode } from "react";
+import DrawerStrip from "./drawers/DrawerStrip.tsx";
 import useShelfFilter from "../utils/useShelfFilter.ts";
+import useOwnShelves from "../utils/useOwnShelves.ts";
+import useShelfOrder from "../utils/useShelfOrder.ts";
+import { filterName } from "../utils/drawerWords.ts";
+import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import FavoritesShelf from "./FavoritesShelf.tsx";
+import { groupShelf } from "../utils/grouping.ts";
 import FavoritesOrder from "./FavoritesOrder.tsx";
-import LibraryHero from "./LibraryHero.tsx";
-import FilterLine from "./FilterLine.tsx";
+import CardsMenu from "./line/CardsMenu.tsx";
+import ShelfLine from "./line/ShelfLine.tsx";
 import CardEditor from "./CardEditor.tsx";
-import ShelfTools from "./ShelfTools.tsx";
 import ShelfEmpty from "./ShelfEmpty.tsx";
-import ShelfTabs from "./ShelfTabs.tsx";
+import LookInside from "./LookInside.tsx";
 import ShelfGrid from "./ShelfGrid.tsx";
+import PickBox from "./pick/PickBox.tsx";
+import { m } from "motion/react";
 
+import type { LibraryPrefs, LibraryShelf } from "@/stores/settingsStore.ts";
 import type { LibraryEdits } from "../utils/useLibraryEdits.ts";
-import type { LibraryPrefs } from "@/stores/settingsStore.ts";
 import type { LibraryItem } from "@/api/Library/index.ts";
 import type { Mode } from "@/types/common.ts";
 
@@ -22,112 +29,178 @@ type ShelfProps = {
 	mode: Mode;
 	/** The whole library of the mode, in no order. Never empty. */
 	items: ReadonlyArray<LibraryItem>;
-	tab: ShelfTab;
-	onTab: (tab: ShelfTab) => void;
 	prefs: LibraryPrefs;
 	onPrefs: (next: Partial<LibraryPrefs>) => void;
 	edits: LibraryEdits;
-	/** *Edit cards*. */
-	editing: boolean;
-	onEditing: (open: boolean) => void;
 };
 
+/** What is on one of the user's own shelves. */
+function onOwn(items: ReadonlyArray<LibraryItem>, { filter }: LibraryShelf): ReadonlyArray<LibraryItem> {
+	const params = new URLSearchParams(filter);
+	const tab = parseTab(params.get("tab"));
+	return filterShelf(items, readFilter(params)).filter((item) => onTab(item, tab));
+}
+
 /**
- * The Library once it is read (D-79): the hero, the favorites, and the shelf with its tabs, filter, order and card style.
+ * The Library once it is read (D-80): the tabs, the drawers, the line and the shelf.
  *
  * Trap: the counts on the tabs are the ones of the filter, so a tab never promises more than it shows. Which tabs there are does not depend
- * on it, so the bar does not change under the pointer.
+ * on it, so the bar does not change under the pointer. A shelf of one's own has its own filter, and always counts by that.
+ *
+ * Trap: *A look inside* walks along the shelf as it is now, so it is in here and not on the page.
  *
  * @example
  * ```tsx
- * <Shelf mode="anime" items={items} tab="all" onTab={setTab} prefs={prefs} onPrefs={patch} edits={edits} editing={false} onEditing={setEditing} />
+ * <Shelf mode="anime" items={items} prefs={prefs} onPrefs={patch} edits={edits} />
  * ```
  */
-export default function Shelf({ mode, items, tab, onTab: setTab, prefs, onPrefs, edits, editing, onEditing }: ShelfProps): ReactNode {
+export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps): ReactNode {
 	// State
-	/** The favorites are in the user's order until another one is picked. */
-	const [own, setOwn] = useState<boolean>(true);
+	const [drawer, setDrawer] = useState<DrawerKey | null>(null);
 	const [ordering, setOrdering] = useState<boolean>(false);
+	const [picking, setPicking] = useState<boolean>(false);
 
 	// Hooks
 	const t = useT();
-	const { filter, change, clear } = useShelfFilter();
+	const [params, patchParams] = useUrlParams();
+	const { own, shelves, full, open, keep, rename, move, remove } = useOwnShelves(mode, prefs);
+	const { filter, change, clear } = useShelfFilter(own);
 	// Typing stays quick while a large shelf follows.
 	const settled = useDeferredValue(filter);
 
+	// Constants
+	const tab = parseTab(own ? new URLSearchParams(own.filter).get("tab") : params.get("tab"));
+	const place = own ? ownTab(own.id) : tab;
+	const favorites = tab === "favorites" && own === null;
+
+	// Dependant Hooks
+	const order = useShelfOrder({ mode, prefs, own, favorites, onPrefs });
+
 	// Memoized Constants
 	const everything = useMemo(() => countTabs(items), [items]);
+	const onTabNow = useMemo(() => items.filter((item) => onTab(item, tab)), [items, tab]);
 	const found = useMemo(() => filterShelf(items, settled), [items, settled]);
-	const counts = useMemo(() => countTabs(found), [found]);
-	const mine = tab === "favorites" && own;
+	const counts = useMemo(() => countTabs(own ? items : found), [items, found, own]);
+	const { sort, group } = order;
 	const shown = useMemo(() => {
 		const listed = found.filter((item) => onTab(item, tab));
-		return mine ? favoritesOf(listed) : sortShelf(listed, prefs.sort, tab);
-	}, [found, tab, prefs.sort, mine]);
+		return sort === "mine" ? favoritesOf(listed) : sortShelf(listed, sort, tab);
+	}, [found, tab, sort]);
+	const groups = useMemo(() => groupShelf(shown, group), [shown, group]);
+	const tabs = useMemo(
+		(): ReadonlyArray<TabEntry> => [
+			...tabsOf(everything, tab).map((value) => ({ value, label: t(`library.tab.${value}`, { mode }), count: counts[value], own: false })),
+			...shelves.map((shelf) => ({ value: ownTab(shelf.id), label: shelf.name, count: onOwn(items, shelf).length, own: true })),
+		],
+		[everything, tab, t, mode, counts, shelves, items],
+	);
+
+	// State
+	/** Where the cards that are new come from: the side of the tab you went to, or below when only the filter changed. */
+	const [last, setLast] = useState<{ place: string; shown: ReadonlyArray<LibraryItem>; from: number }>({ place, shown, from: 0 });
+	if (last.shown !== shown || last.place !== place) {
+		const at = (value: string): number => tabs.findIndex((one) => one.value === value);
+		setLast({ place, shown, from: last.place === place ? 0 : Math.sign(at(place) - at(last.place)) });
+	}
 
 	// Constants
-	const { view, cardStyle, cardSize, cardShow, hoverCard, unwatchedBadge } = prefs;
+	const { view, cardStyle, cardSize, cardShow, unwatchedBadge } = prefs;
 	const filtered = isFiltered(filter);
 	const sample = pickUp(items);
+	const pool = shown.filter((item) => item.next !== null);
+	const editing = params.get("cards") === "1";
 	// Only the whole row can be ordered.
-	const canOrder = tab === "favorites" && !filtered && everything.favorites > 1;
+	const canOrder = favorites && !filtered && everything.favorites > 1;
 	const reordering = canOrder && ordering;
+	const label = own?.name ?? t(`library.tab.${tab}`, { mode });
+
+	// Functions
+	function setEditing(on: boolean): void {
+		patchParams({ cards: on ? "1" : null });
+	}
 
 	return (
-		<div className="flex flex-col gap-7">
-			<LibraryHero mode={mode} items={items} edits={edits} follows={hoverCard} />
-			{tab !== "favorites" && !filtered && <FavoritesShelf items={items} onSeeAll={(): void => setTab("favorites")} />}
-			<ShelfTabs
-				tab={tab}
-				mode={mode}
-				counts={counts}
-				onTab={setTab}
-				tabs={tabsOf(everything, tab)}
-				tools={
-					<ShelfTools
-						mode={mode}
-						items={items}
-						prefs={prefs}
-						filter={filter}
-						onPrefs={onPrefs}
-						onFilter={change}
-						cards={{ open: editing, onChange: onEditing }}
-						own={tab === "favorites" ? { on: own, onChange: setOwn } : null}
-						ordering={
-							canOrder
-								? {
-										on: reordering,
-										onChange: (on): void => {
-											setOrdering(on);
-											setOwn(true);
-										},
-									}
-								: null
+		<ShelfTabs
+			tab={place}
+			tabs={tabs}
+			onTab={open}
+			drawers={(stuck): ReactNode => (
+				<DrawerStrip mode={mode} open={drawer} stuck={stuck} items={onTabNow} filter={filter} onChange={change} onOpen={setDrawer} />
+			)}
+		>
+			{/* An open drawer pushes the shelf down in one move, not a frame at a time. */}
+			<m.div layout="position" layoutDependency={drawer} transition={{ duration: 0.34, ease: [0.2, 0.9, 0.2, 1] }}>
+				<ShelfLine
+					key={place}
+					mode={mode}
+					onClear={clear}
+					shown={shown.length}
+					filtered={filtered}
+					total={onTabNow.length}
+					unknown={countUnscored(onTabNow, settled)}
+					onPick={pool.length > 0 ? (): void => setPicking(true) : null}
+					order={{ sort, group, onChange: order.change }}
+					keep={
+						filtered && !own && !full
+							? {
+									first: filterName(filter, mode, t),
+									onKeep: (name): void => keep(name, { filter, tab, group, sort: sort === "mine" ? prefs.sort : sort }),
+								}
+							: null
+					}
+					own={
+						own && {
+							shelf: own,
+							count: shelves.length,
+							place: shelves.indexOf(own),
+							onMove: (step): void => move(own, step),
+							onRemove: (): void => remove(own),
+							onRename: (name): void => rename(own, name),
 						}
-					/>
-				}
-			>
-				<div className="flex flex-col gap-5">
-					{editing && sample && <CardEditor mode={mode} prefs={prefs} sample={sample} onPrefs={onPrefs} onClose={(): void => onEditing(false)} />}
-					{filtered && <FilterLine mode={mode} filter={filter} shown={shown.length} total={everything[tab]} onChange={change} onClear={clear} />}
+					}
+					ordering={
+						canOrder
+							? {
+									on: reordering,
+									onChange: (on): void => {
+										setOrdering(on);
+										if (on && sort !== "mine") order.change({ sort: "mine" });
+									},
+								}
+							: null
+					}
+					cards={sample && <CardsMenu mode={mode} sample={sample} prefs={prefs} onPrefs={onPrefs} onEdit={(): void => setEditing(true)} />}
+				/>
+				{editing && sample && <CardEditor mode={mode} prefs={prefs} sample={sample} onPrefs={onPrefs} onClose={(): void => setEditing(false)} />}
+				<div className="pt-6.5">
 					{reordering ? (
 						<FavoritesOrder items={items} onReorder={edits.orderFavorites} />
 					) : shown.length > 0 ? (
 						<ShelfGrid
-							items={shown}
+							by={group}
+							mode={mode}
 							edits={edits}
+							label={label}
 							layout={view}
+							groups={groups}
+							from={last.from}
 							look={cardStyle[mode]}
 							size={cardSize[mode]}
 							show={cardShow[mode]}
 							badge={unwatchedBadge}
-							label={t(`library.tab.${tab}`, { mode })}
 						/>
 					) : (
 						<ShelfEmpty mode={mode} tab={tab} bare={false} onClear={filtered ? clear : undefined} />
 					)}
 				</div>
-			</ShelfTabs>
-		</div>
+			</m.div>
+			<PickBox mode={mode} pool={pool} open={picking} onClose={(): void => setPicking(false)} />
+			<LookInside
+				edits={edits}
+				shelf={shown}
+				item={items.find((item) => String(item.seriesId) === params.get("look")) ?? null}
+				onLook={(seriesId): void => patchParams({ look: seriesId === null ? null : String(seriesId) })}
+			/>
+		</ShelfTabs>
 	);
 }

@@ -1,57 +1,76 @@
 import Tabs from "@/components/ui/animated/layout/tabs/index.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import useStuck from "../utils/useStuck.ts";
+import { cn } from "@/utils/functions/helpers.ts";
 
-import type { ShelfTab } from "../utils/shelf.ts";
-import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
 
+/** One of the shelves on the bar: `value` is its place in the address. */
+export type TabEntry = { value: string; label: string; count: number; own: boolean };
+
 type ShelfTabsProps = {
-	mode: Mode;
-	tab: ShelfTab;
-	tabs: ReadonlyArray<ShelfTab>;
-	/** With the filter that is on. */
-	counts: Record<ShelfTab, number>;
-	onTab: (tab: ShelfTab) => void;
-	/** The second line of the bar: find, filter, sort, layout, cards. */
-	tools: ReactNode;
+	tabs: ReadonlyArray<TabEntry>;
+	tab: string;
+	onTab: (tab: string) => void;
+	/** The strip of drawers. `stuck`: the bar is at the top of the window. */
+	drawers: (stuck: boolean) => ReactNode;
 	/** The shelf. */
 	children: ReactNode;
 };
 
 /**
- * The bar over the shelf, with the shelf under it: tabs with their counts, and the tools. It stays at the top while the shelf scrolls.
+ * The bar over the shelf (D-80): the shelves as words, with their counts, and the drawers under them. It stays at the top while the shelf
+ * scrolls, and gets lower there.
+ *
+ * Trap: what the bar gets lower by is a margin under it then, so the shelf does not jump.
+ *
+ * Trap: the word that is open is larger by `transform`, and it stands in the room it has when it is large. The others do not move.
  *
  * @example
  * ```tsx
- * <ShelfTabs mode="anime" tab={tab} tabs={tabs} counts={counts} onTab={setTab} tools={<ShelfTools … />}><ShelfGrid … /></ShelfTabs>
+ * <ShelfTabs tabs={tabs} tab="all" onTab={setTab} drawers={(stuck) => <DrawerStrip … />}><ShelfGrid … /></ShelfTabs>
  * ```
  */
-export default function ShelfTabs({ mode, tab, tabs, counts, onTab, tools, children }: ShelfTabsProps): ReactNode {
+export default function ShelfTabs({ tabs, tab, onTab, drawers, children }: ShelfTabsProps): ReactNode {
 	// Hooks
 	const t = useT();
+	const { ref, stuck } = useStuck();
 
 	return (
-		<Tabs lazy size="sm" value={tab} variant="underline" onValueChange={(next): void => onTab(tabs.find((one) => one === next) ?? tab)}>
+		<Tabs lazy value={tab} variant="underline" onValueChange={onTab}>
+			<div ref={ref} aria-hidden className="h-px" />
 			<div
 				data-lib-toolbar
-				className="sticky top-2 z-30 -mx-2 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[22px] border border-border/60 bg-background/90 px-3 py-2 backdrop-blur-md max-lg:static"
+				data-stuck={stuck}
+				className={cn(
+					"sticky top-0 z-30 -mx-10 border-b bg-background px-10 pt-1.5 max-lg:static max-md:-mx-4 max-md:px-4 2xl:-mx-14 2xl:px-14",
+					stuck ? "border-border pb-2 lg:mb-4.5" : "border-transparent",
+				)}
 			>
-				<Tabs.List overflow aria-label={t("library.tabs")} className="gap-1 border-b-0">
-					{tabs.map((value) => (
+				<Tabs.List overflow aria-label={t("library.tabs")} className="flex w-full scrollbar-none items-end gap-4 [&::-webkit-scrollbar]:hidden">
+					{tabs.map(({ value, label, count, own }) => (
 						<Tabs.Trigger
 							key={value}
 							value={value}
-							indicatorClassName="h-[3px] rounded-full bg-primary"
-							className="px-3 py-1.5 text-[14px] font-medium aria-selected:font-semibold"
+							indicatorClassName="lib-brush bg-transparent"
+							className="group/tab px-1 pt-2 pb-3 font-heading text-[21px] leading-none font-semibold"
 						>
-							{t(`library.tab.${value}`, { mode })}
-							<span className="ms-1.5 text-[12px] tabular-nums opacity-75">{counts[value]}</span>
+							<span
+								className={cn(
+									"flex origin-bottom-left items-start gap-1.5 transition-transform duration-350 ease-[cubic-bezier(0.2,1.4,0.4,1)] motion-reduce:transition-none",
+									value !== tab && "scale-85",
+								)}
+							>
+								{own && <span aria-hidden className="mt-1.5 size-2 rotate-45 rounded-[2px] bg-primary" />}
+								<span className="max-w-56 truncate pb-0.5">{label}</span>
+								<span className="font-sans text-[12px] font-semibold tabular-nums">{count}</span>
+							</span>
 						</Tabs.Trigger>
 					))}
 				</Tabs.List>
-				{tools}
+				{drawers(stuck)}
 			</div>
-			<Tabs.Content tabStop={false} value={tab}>
+			<Tabs.Content tabStop={false} value={tab} className="mt-0">
 				{children}
 			</Tabs.Content>
 		</Tabs>

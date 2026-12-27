@@ -9,7 +9,7 @@ import { TrashIcon } from "@phosphor-icons/react";
 import { anilistTitle } from "../utils/shelf.ts";
 import { useQuery } from "@tanstack/react-query";
 import { cn } from "@/utils/functions/helpers.ts";
-import { tagsOf } from "../utils/filter.ts";
+import { countWords } from "../utils/filter.ts";
 import DateFields from "./editor/DateFields.tsx";
 import TitleField from "./editor/TitleField.tsx";
 import DoneField from "./editor/DoneField.tsx";
@@ -36,7 +36,7 @@ function EditorBody({ item, edits }: { item: LibraryItem; edits: LibraryEdits })
 	const { data } = useQuery({ ...libraryListOptions(item.mode), enabled: false });
 
 	// Memoized Constants
-	const known = useMemo(() => tagsOf(data ?? []).map(({ value }) => value), [data]);
+	const known = useMemo(() => countWords((data ?? []).flatMap(({ tags }) => tags)).map(({ value }) => value), [data]);
 
 	// Constants
 	const { mode, status, title, score } = item;

@@ -2,7 +2,7 @@ import { QUICK_STATUSES } from "../utils/shelf.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
-import { TrashIcon } from "@phosphor-icons/react";
+import { EyeIcon, TrashIcon } from "@phosphor-icons/react";
 import Select from "@/components/ui/Select.tsx";
 import HeartButton from "./HeartButton.tsx";
 import EditButton from "./EditButton.tsx";
@@ -12,7 +12,7 @@ import type { LibraryEdits } from "../utils/useLibraryEdits.ts";
 import type { ReactNode } from "react";
 
 /**
- * Quick edit on a line of the *List*: the shelf it is on, the heart, the pencil and the bin. They keep their room while hidden, so nothing moves.
+ * Quick edit on a line of the *List*: the shelf it is on, the heart, the eye, the pencil and the bin. They keep their room while hidden, so nothing moves.
  *
  * @example
  * ```tsx
@@ -37,7 +37,21 @@ export default function ShelfRowTools({ item, edits, shown }: { item: LibraryIte
 				className="max-md:hidden"
 			/>
 			<HeartButton title={title} on={favorite !== null} onChange={(on): void => edits.setFavorite(item, on)} className={cn(favorite !== null && "visible")} />
+			<button
+				type="button"
+				title={t("library.look.action")}
+				aria-label={t("library.look.label", { name: title })}
+				onClick={(): void => edits.look(item.seriesId)}
+				className={cn(
+					FOCUS_RING,
+					"grid size-8 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/8 hover:text-foreground",
+				)}
+			>
+				<EyeIcon aria-hidden weight="bold" className="size-4" />
+			</button>
 			<EditButton title={title} onClick={(): void => edits.open(item.seriesId)} />
+			{/* Its room is kept, so the buttons stand under each other. */}
+			{item.onDisk === 0 && <span aria-hidden className="size-8 shrink-0" />}
 			<button
 				type="button"
 				title={t("library.remove.action")}

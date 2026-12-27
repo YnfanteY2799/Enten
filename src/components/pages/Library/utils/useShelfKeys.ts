@@ -1,7 +1,8 @@
 import { useCallback, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 
-type ShelfKeys = {
-	ref: RefObject<HTMLUListElement | null>;
+type ShelfKeys<E extends HTMLElement> = {
+	/** The list, or what holds several of them. */
+	ref: RefObject<E | null>;
 	/** The card Tab lands on. The others are reached with the arrows. */
 	stop: number;
 	onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
@@ -62,9 +63,9 @@ function target(key: string, links: ReadonlyArray<HTMLElement>, from: number): n
  * <ul ref={keys.ref} onKeyDown={keys.onKeyDown}>{items.map((item, index) => <Card tabbable={index === keys.stop} onFocus={() => keys.onStop(index)} />)}</ul>
  * ```
  */
-export default function useShelfKeys(count: number): ShelfKeys {
+export default function useShelfKeys<E extends HTMLElement = HTMLUListElement>(count: number): ShelfKeys<E> {
 	// Refs
-	const ref = useRef<HTMLUListElement>(null);
+	const ref = useRef<E>(null);
 
 	// State
 	const [stop, setStop] = useState<number>(0);

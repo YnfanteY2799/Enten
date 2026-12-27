@@ -94,7 +94,7 @@ function buildRows(draft: SetupDraft, locale: string, t: Translate): Array<Summa
 			value: t("setup.ready.screensValue", {
 				blur: t(`setup.screens.blur.${screens.blurLevel}`),
 				library: t(`setup.screens.library.${screens.libraryView}`),
-				card: t(`setup.screens.card.${screens.cardStyle}`),
+				card: t(`library.card.${screens.cardStyle}`),
 				following: t(`setup.screens.following.${screens.followingView}`),
 				sync: screens.syncAniList ? t("setup.ready.syncOn") : t("setup.ready.syncOff"),
 			}),

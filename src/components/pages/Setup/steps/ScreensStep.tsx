@@ -1,12 +1,16 @@
 import { SETUP_SCREENS_DEFAULTS, readSetupDraft, writeSetupDraft } from "@/components/pages/Setup/utils/setup.ts";
 import SetupStepHeader from "@/components/pages/Setup/parts/SetupStepHeader.tsx";
 import { readMode, fetchSettings, syncSettingsPatch } from "@/utils/uiPrefs.ts";
+import { LIBRARY_CARDS } from "@/components/pages/Library/utils/choices.ts";
 import SegmentedRow from "@/components/ui/settings/SegmentedRow.tsx";
+import SettingRow from "@/components/ui/settings/SettingRow.tsx";
 import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
+import Select from "@/components/ui/Select.tsx";
 import { useEffect, useState, type ReactNode } from "react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
-import type { SetupScreens, SetupCardStyle, SetupBlurLevel, SetupLibraryView, SetupFollowingView } from "@/components/pages/Setup/utils/setup.ts";
+import type { LibraryCard } from "@/stores/settingsStore.ts";
+import type { SetupScreens, SetupBlurLevel, SetupLibraryView, SetupFollowingView } from "@/components/pages/Setup/utils/setup.ts";
 
 function isBlurLevel(value: unknown): value is SetupBlurLevel {
 	return value === "small" || value === "medium" || value === "high";
@@ -16,15 +20,15 @@ function isLibraryView(value: unknown): value is SetupLibraryView {
 	return value === "grid" || value === "list" || value === "compact";
 }
 
-function isCardStyle(value: unknown): value is SetupCardStyle {
-	return value === "poster" || value === "spine" || value === "banner" || value === "info" || value === "minimal";
+function isCardStyle(value: unknown): value is LibraryCard {
+	return LIBRARY_CARDS.some((card) => card === value);
 }
 
 function isFollowingView(value: unknown): value is SetupFollowingView {
 	return value === "upcoming" || value === "week" || value === "month";
 }
 
-function defaultCardForMode(mode: "anime" | "manga"): SetupCardStyle {
+function defaultCardForMode(mode: "anime" | "manga"): LibraryCard {
 	return mode === "manga" ? "spine" : "poster";
 }
 
@@ -141,21 +145,15 @@ export default function ScreensStep(): ReactNode {
 					]}
 				/>
 
-				<SegmentedRow
-					title={t("setup.screens.card")}
-					hint={t("setup.screens.cardHint")}
-					disabled={!ready}
-					value={screens.cardStyle}
-					onChange={(next): void => persist({ cardStyle: next })}
-					options={[
-						{ value: "info", label: t("setup.screens.card.info") },
-						{ value: "spine", label: t("setup.screens.card.spine") },
-						{ value: "banner", label: t("setup.screens.card.banner") },
-						{ value: "poster", label: t("setup.screens.card.poster") },
-						{ value: "book", label: t("setup.screens.card.book") },
-						{ value: "minimal", label: t("setup.screens.card.minimal") },
-					]}
-				/>
+				<SettingRow title={t("setup.screens.card")} hint={t("setup.screens.cardHint")}>
+					<Select
+						disabled={!ready}
+						value={screens.cardStyle}
+						ariaLabel={t("setup.screens.card")}
+						onChange={(next): void => persist({ cardStyle: next })}
+						options={LIBRARY_CARDS.map((value) => ({ value, label: t(`library.card.${value}`) }))}
+					/>
+				</SettingRow>
 
 				<SegmentedRow
 					title={t("setup.screens.following")}

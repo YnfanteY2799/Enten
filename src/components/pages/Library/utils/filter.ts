@@ -1,26 +1,101 @@
+import { shelfProgress } from "./shelf.ts";
+
 import type { LibraryItem } from "@/api/Library/index.ts";
 
-/** The questions with a yes or a no, in the order the filter asks them. */
-export const FILTER_FLAGS = ["unwatched", "here", "airing"] as const;
-export type FilterFlag = (typeof FILTER_FLAGS)[number];
+/** Choices of one kind: `true` is *with*, `false` is *without*. What is not in it does not matter. */
+export type Picks = Readonly<Record<string, boolean>>;
 
-export type ShelfFilter = {
-	/** What is typed in *Find in your library*. */
+/** The filters that are made of choices, by their name in the address. */
+export const PICK_KEYS = ["genre", "tag", "season", "len", "far", "mine", "format", "by"] as const;
+export type PickKey = (typeof PICK_KEYS)[number];
+
+export type ShelfFilter = Readonly<Record<PickKey, Picks>> & {
+	/** What is typed in *Title or tag*. */
 	query: string;
-	flags: ReadonlyArray<FilterFlag>;
-	/** One of these. */
-	formats: ReadonlyArray<string>;
-	/** Genres and the user's own tags: all of these. */
-	tags: ReadonlyArray<string>;
+	/** From and to, both in. */
+	years: readonly [from: number, to: number] | null;
+	/** Yours, out of 10: at least this. 0 is off. */
+	yours: number;
+	/** AniList's, out of 100: at least this. 0 is off. */
+	score: number;
 };
 
-export type FilterOption = { value: string; count: number };
+/** The drawers of the strip, in their order, with what each one holds. */
+export const DRAWERS = {
+	genre: ["genre", "tag"],
+	year: ["years", "season"],
+	length: ["len"],
+	stage: ["far"],
+	mine: ["mine"],
+	maker: ["format", "by"],
+	score: ["yours", "score"],
+} as const satisfies Record<string, ReadonlyArray<keyof ShelfFilter>>;
+export type DrawerKey = keyof typeof DRAWERS;
+export const DRAWER_KEYS = Object.keys(DRAWERS) as ReadonlyArray<DrawerKey>;
 
-const FLAG: Record<FilterFlag, (item: LibraryItem) => boolean> = {
-	unwatched: (item) => item.waiting > 0,
-	here: (item) => item.onDisk > 0,
-	airing: (item) => item.airing === "RELEASING",
+export const NO_FILTER: ShelfFilter = {
+	query: "",
+	genre: {},
+	tag: {},
+	years: null,
+	season: {},
+	len: {},
+	far: {},
+	mine: {},
+	format: {},
+	by: {},
+	yours: 0,
+	score: 0,
 };
+
+export const SEASONS = ["WINTER", "SPRING", "SUMMER", "FALL"] as const;
+
+/** Longer than this without opening it, and it is cold. */
+const COLD_MS = 90 * 86_400_000;
+/** From here on a series is *nearly done*. */
+export const NEARLY = 0.85;
+
+/** How long a series is. One without a known length has no end yet. */
+export const LENGTHS = {
+	short: ({ totalUnits }) => totalUnits !== null && totalUnits <= 13,
+	season: ({ totalUnits }) => totalUnits !== null && totalUnits > 13 && totalUnits <= 26,
+	long: ({ totalUnits }) => totalUnits !== null && totalUnits > 26 && totalUnits <= 100,
+	epic: ({ totalUnits }) => totalUnits === null || totalUnits > 100,
+} as const satisfies Record<string, (item: LibraryItem) => boolean>;
+export type LengthKey = keyof typeof LENGTHS;
+
+/** Where in it you are. Every series is on one of the first four. */
+export type StageKey = "fresh" | "going" | "near" | "done";
+
+export function stageOf(item: LibraryItem): StageKey {
+	const along = shelfProgress(item);
+	if (item.status === "completed" || along === 1) return "done";
+	if (item.done === 0 && !item.next?.fraction) return "fresh";
+	return along !== null && along >= NEARLY ? "near" : "going";
+}
+
+function isCold(item: LibraryItem): boolean {
+	const stage = stageOf(item);
+	return stage !== "done" && stage !== "fresh" && Date.now() - (item.lastActivityAt ?? item.addedAt) > COLD_MS;
+}
+
+export const STAGES = {
+	fresh: (item) => stageOf(item) === "fresh",
+	going: (item) => stageOf(item) === "going",
+	near: (item) => stageOf(item) === "near",
+	done: (item) => stageOf(item) === "done",
+	cold: isCold,
+} as const satisfies Record<string, (item: LibraryItem) => boolean>;
+
+export const MINE = {
+	unwatched: ({ waiting }) => waiting > 0,
+	here: ({ onDisk }) => onDisk > 0,
+	nothing: ({ onDisk }) => onDisk === 0,
+	favorite: ({ favorite }) => favorite !== null,
+	unscored: ({ score }) => score === null,
+	airing: ({ airing }) => airing === "RELEASING",
+} as const satisfies Record<string, (item: LibraryItem) => boolean>;
+export type MineKey = keyof typeof MINE;
 
 function same(a: string, b: string): boolean {
 	return a.toLowerCase() === b.toLowerCase();
@@ -31,58 +106,37 @@ function plain(text: string): string {
 	return text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 }
 
-function readList(raw: string | null): Array<string> {
-	return (raw ?? "")
-		.split(",")
-		.map((part) => {
-			try {
-				return decodeURIComponent(part);
-			} catch {
-				return part;
-			}
-		})
-		.filter(Boolean);
+/** Whether a series has one choice. */
+const HAS: Record<PickKey, (item: LibraryItem, value: string) => boolean> = {
+	genre: (item, value) => item.genres.some((genre) => same(genre, value)),
+	tag: (item, value) => item.tags.some((tag) => same(tag, value)),
+	season: (item, value) => item.season === value,
+	len: (item, value) => LENGTHS[value as LengthKey]?.(item) ?? false,
+	far: (item, value) => STAGES[value as keyof typeof STAGES]?.(item) ?? false,
+	mine: (item, value) => MINE[value as MineKey]?.(item) ?? false,
+	format: (item, value) => item.format === value,
+	by: (item, value) => item.studio !== null && same(item.studio, value),
+};
+
+export function hasPick(item: LibraryItem, key: PickKey, value: string): boolean {
+	return HAS[key](item, value);
 }
 
-/** A comma in a tag must not make two of it. */
-function writeList(values: ReadonlyArray<string>): string | null {
-	return values.length === 0 ? null : values.map((value) => value.replace(/%/g, "%25").replace(/,/g, "%2C")).join(",");
-}
+/** All of these have to fit. Of the other kinds one is enough: nothing is a film and a series at once. */
+const EVERY: ReadonlySet<PickKey> = new Set(["genre", "tag", "mine"]);
 
-/** The filter in the address: `?q= &show=unwatched,here &format=TV &tag=Drama`. */
-export function readFilter(params: URLSearchParams): ShelfFilter {
-	const shown = readList(params.get("show"));
-	return {
-		query: params.get("q") ?? "",
-		flags: FILTER_FLAGS.filter((flag) => shown.includes(flag)),
-		formats: readList(params.get("format")),
-		tags: readList(params.get("tag")),
-	};
-}
-
-/** What of the filter changes, as address parameters. */
-export function writeFilter({ query, flags, formats, tags }: Partial<ShelfFilter>): Record<string, string | null> {
-	return {
-		...(query !== undefined && { q: query === "" ? null : query }),
-		...(flags && { show: writeList(flags) }),
-		...(formats && { format: writeList(formats) }),
-		...(tags && { tag: writeList(tags) }),
-	};
-}
-
-export const NO_FILTER: ShelfFilter = { query: "", flags: [], formats: [], tags: [] };
-
-/** How many choices are on, without the words. */
-export function countFilter({ flags, formats, tags }: ShelfFilter): number {
-	return flags.length + formats.length + tags.length;
-}
-
-export function isFiltered(filter: ShelfFilter): boolean {
-	return filter.query.trim() !== "" || countFilter(filter) > 0;
+function fitsPicks(item: LibraryItem, key: PickKey, picks: Picks): boolean {
+	const entries = Object.entries(picks);
+	if (entries.length === 0) return true;
+	const wanted = entries.filter(([, on]) => on);
+	if (entries.some(([value, on]) => !on && HAS[key](item, value))) return false;
+	const has = ([value]: [string, boolean]): boolean => HAS[key](item, value);
+	return wanted.length === 0 || (EVERY.has(key) ? wanted.every(has) : wanted.some(has));
 }
 
 /** Every word has to be somewhere in its titles or in the user's tags. */
 function names(item: LibraryItem, query: string): boolean {
+	if (query.trim() === "") return true;
 	const { title, titleUser, titleEnglish, titleRomaji, titleNative, tags } = item;
 	const all = plain([title, titleUser, titleEnglish, titleRomaji, titleNative, ...tags].filter(Boolean).join("\n"));
 	return plain(query)
@@ -90,51 +144,164 @@ function names(item: LibraryItem, query: string): boolean {
 		.every((word) => all.includes(word));
 }
 
-export function filterShelf(items: ReadonlyArray<LibraryItem>, filter: ShelfFilter): ReadonlyArray<LibraryItem> {
-	if (!isFiltered(filter)) return items;
-	const { query, flags, formats, tags } = filter;
-	return items.filter(
-		(item) =>
-			flags.every((flag) => FLAG[flag](item)) &&
-			(formats.length === 0 || formats.some((format) => format === item.format)) &&
-			tags.every((tag) => [...item.genres, ...item.tags].some((word) => same(word, tag))) &&
-			names(item, query),
-	);
+function fits(item: LibraryItem, filter: ShelfFilter, key: keyof ShelfFilter): boolean {
+	switch (key) {
+		case "query":
+			return names(item, filter.query);
+		case "years":
+			return filter.years === null || (item.year !== null && item.year >= filter.years[0] && item.year <= filter.years[1]);
+		case "yours":
+			return filter.yours === 0 || (item.score ?? 0) >= filter.yours;
+		case "score":
+			return filter.score === 0 || (item.averageScore ?? 0) >= filter.score;
+		default:
+			return fitsPicks(item, key, filter[key]);
+	}
 }
 
-/** Puts a choice in the list, or takes it out. */
-export function toggled<T extends string>(values: ReadonlyArray<T>, value: T): Array<T> {
-	return values.some((one) => same(one, value)) ? values.filter((one) => !same(one, value)) : [...values, value];
+const PARTS = Object.keys(NO_FILTER) as ReadonlyArray<keyof ShelfFilter>;
+
+function isOn(filter: ShelfFilter, key: keyof ShelfFilter): boolean {
+	switch (key) {
+		case "query":
+			return filter.query.trim() !== "";
+		case "years":
+			return filter.years !== null;
+		case "yours":
+		case "score":
+			return filter[key] > 0;
+		default:
+			return Object.keys(filter[key]).length > 0;
+	}
 }
 
-function counted(words: ReadonlyArray<string>): Array<FilterOption> {
-	const seen = new Map<string, FilterOption>();
+export function isFiltered(filter: ShelfFilter): boolean {
+	return PARTS.some((key) => isOn(filter, key));
+}
+
+/** Whether a drawer is set to something. */
+export function isDrawerSet(filter: ShelfFilter, drawer: DrawerKey): boolean {
+	return DRAWERS[drawer].some((key) => isOn(filter, key));
+}
+
+/** The filter with one drawer emptied. */
+export function emptied(drawer: DrawerKey): Partial<ShelfFilter> {
+	return Object.fromEntries(DRAWERS[drawer].map((key) => [key, NO_FILTER[key]]));
+}
+
+/** `skip`: a filter that does not count, so that its own choices can say what each would leave. */
+export function filterShelf(items: ReadonlyArray<LibraryItem>, filter: ShelfFilter, skip?: keyof ShelfFilter): ReadonlyArray<LibraryItem> {
+	const on = PARTS.filter((key) => key !== skip && isOn(filter, key));
+	return on.length === 0 ? items : items.filter((item) => on.every((key) => fits(item, filter, key)));
+}
+
+/** Left out by *AniList's score* only because AniList was not asked yet, or has no score. */
+export function countUnscored(items: ReadonlyArray<LibraryItem>, filter: ShelfFilter): number {
+	return filter.score === 0 ? 0 : filterShelf(items, filter, "score").filter(({ averageScore }) => averageScore === null).length;
+}
+
+/** With, then without, then nothing. */
+export function pressed(picks: Picks, value: string): Picks {
+	const key = Object.keys(picks).find((one) => same(one, value)) ?? value;
+	const { [key]: now, ...rest } = picks;
+	if (now === undefined) return { ...picks, [value]: true };
+	return now ? { ...picks, [key]: false } : rest;
+}
+
+export function pickState(picks: Picks, value: string): boolean | null {
+	const key = Object.keys(picks).find((one) => same(one, value));
+	return key === undefined ? null : (picks[key] ?? null);
+}
+
+/** Every word there is in the library, the most used first. Two that only differ in capitals are one. */
+export function countWords(words: ReadonlyArray<string>): Array<{ value: string; count: number }> {
+	const seen = new Map<string, { value: string; count: number }>();
 	for (const word of words) {
-		const key = word.toLowerCase();
-		const entry = seen.get(key);
+		const entry = seen.get(word.toLowerCase());
 		if (entry) entry.count += 1;
-		else seen.set(key, { value: word, count: 1 });
+		else seen.set(word.toLowerCase(), { value: word, count: 1 });
 	}
 	return [...seen.values()].sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
 }
 
-/** The user's own tags in the library, the most used first. */
-export function tagsOf(items: ReadonlyArray<LibraryItem>): Array<FilterOption> {
-	return counted(items.flatMap((item) => item.tags));
+/** The first and the last year of the library. */
+export function yearsOf(items: ReadonlyArray<LibraryItem>): readonly [number, number] | null {
+	const years = items.map(({ year }) => year).filter((year) => year !== null);
+	return years.length === 0 ? null : [Math.min(...years), Math.max(...years)];
 }
 
-/** What there is to choose, with how many series have it. */
-export function filterOptions(items: ReadonlyArray<LibraryItem>): {
-	flags: Record<FilterFlag, number>;
-	formats: Array<FilterOption>;
-	genres: Array<FilterOption>;
-	tags: Array<FilterOption>;
-} {
-	const many = (flag: FilterFlag): number => items.filter(FLAG[flag]).length;
+// In the address
+
+/** A comma in a tag must not make two of it, and a minus at its start is not *without*. */
+function encode(value: string): string {
+	return value.replace(/%/g, "%25").replace(/,/g, "%2C").replace(/^-/, "%2D");
+}
+
+function decode(value: string): string {
+	try {
+		return decodeURIComponent(value);
+	} catch {
+		return value;
+	}
+}
+
+/** Choices with a name of their own. An address can say anything, and these have to be one of them. */
+const KNOWN: Partial<Record<PickKey, ReadonlyArray<string>>> = {
+	season: SEASONS,
+	len: Object.keys(LENGTHS),
+	far: Object.keys(STAGES),
+	mine: Object.keys(MINE),
+};
+
+function readPicks(raw: string | null, key: PickKey): Picks {
+	const words = (raw ?? "").split(",").filter((word) => word !== "" && word !== "-");
+	const picks = words.map((word): [string, boolean] => (word.startsWith("-") ? [decode(word.slice(1)), false] : [decode(word), true]));
+	const known = KNOWN[key];
+	return Object.fromEntries(known ? picks.filter(([value]) => known.includes(value)) : picks);
+}
+
+function readNumber(raw: string | null, most: number): number {
+	const value = Number(raw);
+	return Number.isInteger(value) && value > 0 && value <= most ? value : 0;
+}
+
+function readYears(raw: string | null): ShelfFilter["years"] {
+	const found = /^(\d{4})(?:-(\d{4}))?$/.exec(raw ?? "");
+	if (!found) return null;
+	const [from, to] = [Number(found[1]), Number(found[2] ?? found[1])];
+	return [Math.min(from, to), Math.max(from, to)];
+}
+
+/** The filter in the address, or in one of the user's own shelves: `?q= &genre=Drama,-Horror &year=2010-2019 &len=short &score=80`. */
+export function readFilter(params: URLSearchParams): ShelfFilter {
+	const picks = Object.fromEntries(PICK_KEYS.map((key) => [key, readPicks(params.get(key), key)])) as Record<PickKey, Picks>;
 	return {
-		flags: { unwatched: many("unwatched"), here: many("here"), airing: many("airing") },
-		formats: counted(items.flatMap((item) => item.format ?? [])),
-		genres: counted(items.flatMap((item) => item.genres)),
-		tags: tagsOf(items),
+		...picks,
+		query: params.get("q") ?? "",
+		years: readYears(params.get("year")),
+		yours: readNumber(params.get("yours"), 10),
+		score: readNumber(params.get("score"), 100),
 	};
+}
+
+/** What of the filter changes, as address parameters. */
+export function writeFilter(next: Partial<ShelfFilter>): Record<string, string | null> {
+	const out: Record<string, string | null> = {};
+	if (next.query !== undefined) out.q = next.query.trim() === "" ? null : next.query;
+	if (next.years !== undefined) out.year = next.years && (next.years[0] === next.years[1] ? String(next.years[0]) : next.years.join("-"));
+	if (next.yours !== undefined) out.yours = next.yours > 0 ? String(next.yours) : null;
+	if (next.score !== undefined) out.score = next.score > 0 ? String(next.score) : null;
+	for (const key of PICK_KEYS) {
+		const picks = next[key];
+		if (!picks) continue;
+		const words = Object.entries(picks).map(([value, on]) => `${on ? "" : "-"}${encode(value)}`);
+		out[key] = words.length === 0 ? null : words.join(",");
+	}
+	return out;
+}
+
+/** The whole filter as one text, for a shelf of one's own. `tab`: the shelf it narrows, when that is not *All*. */
+export function filterText(filter: ShelfFilter, tab: string | null): string {
+	const entries = Object.entries({ tab, ...writeFilter(filter) }).filter((entry): entry is [string, string] => entry[1] !== null);
+	return new URLSearchParams(entries).toString();
 }

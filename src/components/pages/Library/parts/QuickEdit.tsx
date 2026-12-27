@@ -5,7 +5,7 @@ import { cn } from "@/utils/functions/helpers.ts";
 import HeartButton from "./HeartButton.tsx";
 import EditButton from "./EditButton.tsx";
 import StarScore from "./StarScore.tsx";
-import { TrashIcon } from "@phosphor-icons/react";
+import { EyeIcon, TrashIcon } from "@phosphor-icons/react";
 
 import type { LibraryEdits } from "../utils/useLibraryEdits.ts";
 import type { LibraryItem } from "@/api/Library/index.ts";
@@ -21,7 +21,7 @@ type QuickEditProps = {
 	className?: string;
 };
 
-/** The heart, the pencil and the bin, side by side. */
+/** The heart, the eye, the pencil and the bin, side by side. */
 export function QuickActions({ item, edits, className }: Pick<QuickEditProps, "item" | "edits" | "className">): ReactNode {
 	// Hooks
 	const t = useT();
@@ -29,6 +29,15 @@ export function QuickActions({ item, edits, className }: Pick<QuickEditProps, "i
 	return (
 		<span className={cn("flex gap-1", className)}>
 			<HeartButton onArt title={item.title} on={item.favorite !== null} onChange={(on): void => edits.setFavorite(item, on)} />
+			<button
+				type="button"
+				title={t("library.look.action")}
+				aria-label={t("library.look.label", { name: item.title })}
+				onClick={(): void => edits.look(item.seriesId)}
+				className={cn(FOCUS_RING, "grid size-8 shrink-0 place-items-center rounded-full bg-black/65 text-white transition-colors hover:bg-black/80")}
+			>
+				<EyeIcon aria-hidden weight="bold" className="size-4" />
+			</button>
 			<EditButton onArt title={item.title} onClick={(): void => edits.open(item.seriesId)} />
 			<button
 				type="button"
@@ -80,9 +89,9 @@ export default function QuickEdit({ item, edits, withActions = false, heading, c
 					</button>
 				))}
 			</fieldset>
-			<div className="flex items-center gap-1">
-				<StarScore title={title} score={score} onChange={(next): void => edits.setScore(item, next)} className="flex-1" />
-				{withActions && <QuickActions item={item} edits={edits} />}
+			<div className="flex flex-col gap-1">
+				<StarScore title={title} score={score} onChange={(next): void => edits.setScore(item, next)} />
+				{withActions && <QuickActions item={item} edits={edits} className="justify-between" />}
 			</div>
 		</div>
 	);

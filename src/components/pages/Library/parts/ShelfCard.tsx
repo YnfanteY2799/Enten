@@ -1,22 +1,24 @@
-import { memo, useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { spineRoom } from "../utils/face.ts";
+import { memo, useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent, type ReactNode, type Ref } from "react";
 import QuickEdit, { QuickActions } from "./QuickEdit.tsx";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
-import { nextText } from "../utils/words.ts";
+import { nextText, waitingText } from "../utils/words.ts";
 import { shelfPath } from "../utils/shelf.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import ShelfRowTools from "./ShelfRowTools.tsx";
 import WaitingBadge from "./WaitingBadge.tsx";
-import ReadyBadge from "./ReadyBadge.tsx";
 import ShelfFace from "./ShelfFace.tsx";
 import { Link } from "react-router";
-import { m } from "motion/react";
+import { m, type Variants } from "motion/react";
 
 import type { LibraryCard, LibraryLayout, LibraryShow, LibrarySize } from "@/stores/settingsStore.ts";
 import type { LibraryEdits } from "../utils/useLibraryEdits.ts";
 import type { LibraryItem } from "@/api/Library/index.ts";
 
 type ShelfCardProps = {
+	/** `popLayout` measures a card that leaves by it. */
+	ref?: Ref<HTMLLIElement>;
 	item: LibraryItem;
 	look: LibraryCard;
 	layout: LibraryLayout;
@@ -27,8 +29,14 @@ type ShelfCardProps = {
 	/** The one Tab lands on. */
 	tabbable: boolean;
 	badge: boolean;
-	/** Cards glide to their new place when the shelf changes. Off on a large shelf and under reduced motion. */
-	glides: boolean;
+	/** Cards glide to their new place, and come and go. Off on a large shelf and under reduced motion. */
+	moves: boolean;
+	/** Where it is dealt from: -1 left, 1 right, 0 below. */
+	from: number;
+	/** How many are dealt before it. */
+	turn: number;
+	/** One of very many: it is only drawn near the window. */
+	large: boolean;
 	edits: LibraryEdits;
 	onStop: (index: number) => void;
 	/** The pointer or the focus rests on it. */
@@ -41,7 +49,27 @@ const REST_MS = 110;
 /** A quick edit under the card, moved to the side when it would leave the shelf. */
 type Side = "start" | "center" | "end";
 const SIDE_CLASS: Record<Side, string> = { start: "left-0", center: "left-1/2 -translate-x-1/2", end: "right-0" };
-const PANEL_WIDTH = 232;
+const PANEL_WIDTH = 264;
+
+/** These follow the pointer. */
+const FOLLOWING: ReadonlySet<LibraryCard> = new Set(["print", "depth", "foil"]);
+
+/** Dealt from the side of the tab you went to, or up from below. A card that leaves drops off the shelf. */
+const DEAL: Variants = {
+	away: (from: number) => ({ opacity: 0, x: from * 70, y: from === 0 ? 34 : 0, rotate: from * 4 }),
+	here: { opacity: 1, x: 0, y: 0, rotate: 0 },
+	gone: (from: number) => ({ opacity: 0, x: from * -26, y: 46, rotate: from * -3, transition: { duration: 0.26, ease: [0.5, 0, 0.9, 0.5] } }),
+};
+
+function follow(card: HTMLElement, event: PointerEvent<HTMLElement>): void {
+	const box = card.getBoundingClientRect();
+	const x = (event.clientX - box.left) / box.width;
+	const y = (event.clientY - box.top) / box.height;
+	card.style.setProperty("--px", `${x * 100}%`);
+	card.style.setProperty("--py", `${y * 100}%`);
+	card.style.setProperty("--ry", String((x - 0.5) * 26));
+	card.style.setProperty("--rx", String((0.5 - y) * 18));
+}
 
 function sideOf(card: HTMLElement): Side {
 	const box = card.getBoundingClientRect();
@@ -52,24 +80,24 @@ function sideOf(card: HTMLElement): Side {
 }
 
 /**
- * A series on the shelf: its face, the badge, and quick edit while the pointer rests on it or the focus is in it (F155, F167, F172). *E* opens
- * the editor of the series.
+ * A series on the shelf: its face, and quick edit while the pointer rests on it or the focus is in it (F155, F167, F172). *E* opens the editor
+ * of the series and the space bar *A look inside*.
  *
- * Where quick edit goes: over the picture where there is room (poster, banner, info), else under the card with the name on top, because a
- * spine or a small cover does not say it.
+ * Where quick edit goes: over the picture of a *Poster* that is large enough, else under the card with the name on top. The other styles have
+ * something to show under the pointer.
  *
- * Trap: the scroll margin keeps the card with the focus from under the bar, which is three lines high in a narrow window.
+ * Trap: the scroll margin keeps the card with the focus from under the bar.
  *
  * Trap: `memo`. The shelf can hold hundreds, so everything it is given has to stay the same object while nothing changes.
  *
  * @example
  * ```tsx
- * <ShelfCard item={item} look="poster" layout="grid" size="medium" show={show} index={0} tabbable badge glides edits={edits} onStop={setStop} onPoint={point} />
+ * <ShelfCard item={item} look="poster" layout="grid" size="medium" show={show} index={0} tabbable badge moves from={0} turn={0} large={false} edits={edits} onStop={setStop} onPoint={point} />
  * ```
  */
 function ShelfCard(props: ShelfCardProps): ReactNode {
 	// Props
-	const { item, look, layout, size, show, index, tabbable, badge, glides, edits, onStop, onPoint } = props;
+	const { ref, item, look, layout, size, show, index, tabbable, badge, moves, from, turn, large, edits, onStop, onPoint } = props;
 
 	// Refs
 	const timerRef = useRef<number | undefined>(undefined);
@@ -86,10 +114,9 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 	const { seriesId, title } = item;
 	const open = side !== null;
 	const row = layout === "list";
-	const cover = look === "poster" || look === "book";
-	// A small cover is narrower than quick edit.
-	const under = !row && (layout === "compact" || look === "spine" || look === "minimal" || (cover && size === "small"));
+	const over = look === "poster" && layout === "grid" && size !== "small";
 	const next = nextText(item, words);
+	const spoken = [title, next, item.waiting > 0 && waitingText(item.waiting, item.mode, words.t)].filter(Boolean).join(", ");
 
 	// Functions
 	function rest(card: HTMLElement, wait: number): void {
@@ -103,6 +130,7 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 	function leave(card: HTMLElement): void {
 		stillRef.current = false;
 		window.clearTimeout(timerRef.current);
+		for (const name of ["--px", "--py", "--rx", "--ry"]) card.querySelector<HTMLElement>(".lib-card")?.style.removeProperty(name);
 		// The pointer can leave while the keyboard is still in quick edit.
 		if (!card.contains(document.activeElement)) setSide(null);
 	}
@@ -116,6 +144,8 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 	}
 
 	function onPointerMove(event: PointerEvent<HTMLElement>): void {
+		const face = FOLLOWING.has(look) && event.pointerType === "mouse" ? event.currentTarget.querySelector<HTMLElement>(".lib-card") : null;
+		if (face) follow(face, event);
 		if (!stillRef.current) return;
 		stillRef.current = false;
 		rest(event.currentTarget, REST_MS);
@@ -133,9 +163,11 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 	}
 
 	function onKeyDown(event: KeyboardEvent<HTMLAnchorElement>): void {
-		if (event.key.toLowerCase() !== "e" || event.ctrlKey || event.metaKey || event.altKey) return;
+		if (event.ctrlKey || event.metaKey || event.altKey) return;
+		const run = event.key === " " ? edits.look : event.key.toLowerCase() === "e" ? edits.open : null;
+		if (!run) return;
 		event.preventDefault();
-		edits.open(seriesId);
+		run(seriesId);
 	}
 
 	// Effects
@@ -143,64 +175,57 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 
 	return (
 		<m.li
+			ref={ref}
+			custom={from}
+			variants={DEAL}
 			data-card-style={look}
 			data-flow-card={seriesId}
-			layout={glides ? "position" : false}
-			transition={{ layout: { type: "spring", stiffness: 420, damping: 38 } }}
+			style={look === "spine" && !row ? spineRoom(item) : undefined}
+			animate="here"
+			exit={moves ? "gone" : undefined}
+			initial={moves ? "away" : false}
+			layout={moves ? "position" : false}
+			transition={{
+				default: { type: "spring", stiffness: 300, damping: 24, delay: 0.06 + turn * 0.028 },
+				opacity: { duration: 0.2, delay: 0.06 + turn * 0.028 },
+				layout: { type: "spring", stiffness: 420, damping: 38 },
+			}}
 			onPointerMove={onPointerMove}
 			onPointerEnter={onPointerEnter}
 			onPointerLeave={(event): void => leave(event.currentTarget)}
 			onFocus={onFocus}
 			onBlur={onBlur}
-			className={cn("group/shelf relative min-w-0", open && "z-20", row && "flex items-center gap-3 border-b border-border/60 py-2.5 last:border-0")}
+			className={cn(
+				"group/shelf relative min-w-0",
+				open && "z-20",
+				large && !open && "[contain-intrinsic-size:auto_18rem] [content-visibility:auto] [overflow-clip-margin:28px]",
+				row && "flex items-center gap-3 border-b border-border/60 py-2.5 last:border-0",
+			)}
 		>
-			<div
-				className={cn(
-					"relative",
-					row ? "flex min-w-0 flex-1" : "h-full transition-transform duration-300 ease-out motion-reduce:transition-none",
-					!row && open && "motion-safe:-translate-y-1",
-				)}
-			>
+			<div className={cn("relative", row && "flex min-w-0 flex-1")}>
 				<Link
 					data-shelf-link
 					to={shelfPath(item)}
 					draggable={false}
+					aria-label={spoken}
 					onKeyDown={onKeyDown}
-					aria-keyshortcuts="E"
+					aria-keyshortcuts="E Space"
 					tabIndex={tabbable ? 0 : -1}
-					aria-label={`${title}, ${next}`}
-					className={cn(FOCUS_RING, "block w-full min-w-0 scroll-mt-42 scroll-mb-8 text-left", row ? "flex rounded-lg" : "h-full rounded-[16px]")}
+					className={cn(FOCUS_RING, "block w-full min-w-0 scroll-mt-36 scroll-mb-8 rounded-[4px] text-left", row && "flex")}
 				>
-					<ShelfFace item={item} look={look} layout={layout} show={show} />
+					<ShelfFace item={item} look={look} layout={layout} show={show} badge={badge} />
 				</Link>
-				{badge && !row && look === "book" && (
-					<ReadyBadge item={item} className={cn("pointer-events-none absolute top-2 right-2 bg-black/75 text-white", open && !under && "invisible")} />
-				)}
-				{badge && !row && look !== "book" && (
-					<WaitingBadge
-						item={item}
-						className={cn("pointer-events-none absolute", look === "minimal" ? "top-2.5 right-0" : look === "spine" ? "-top-2 -right-1.5" : "top-2 left-2")}
-					/>
-				)}
-				{open && !under && !row && (
-					<div
-						className={cn(
-							"pointer-events-none absolute z-10 flex flex-col p-2",
-							cover && "inset-x-0 top-0 justify-between",
-							cover && (look === "book" ? "aspect-3/4" : "aspect-2/3"),
-							look === "banner" && "top-0 right-0 w-62",
-							look === "info" && "right-0 bottom-0 w-62",
-						)}
-					>
-						{cover && <QuickActions item={item} edits={edits} className="pointer-events-auto self-end" />}
-						<QuickEdit item={item} edits={edits} withActions={!cover} className="pointer-events-auto" />
+				{open && over && (
+					<div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex aspect-2/3 flex-col justify-between p-2">
+						<QuickActions item={item} edits={edits} className="pointer-events-auto self-end" />
+						<QuickEdit item={item} edits={edits} className="pointer-events-auto" />
 					</div>
 				)}
 			</div>
-			{open && under && (
+			{open && !over && !row && (
 				// Padding, not a margin: the pointer must not leave the card on its way down.
-				<div className={cn("absolute top-full z-20 w-58 pt-2", SIDE_CLASS[side])}>
-					<QuickEdit withActions item={item} edits={edits} heading={look === "minimal" ? undefined : `${title} · ${next}`} />
+				<div className={cn("absolute top-full z-20 w-66 pt-2", SIDE_CLASS[side])}>
+					<QuickEdit withActions item={item} edits={edits} heading={`${title} · ${next}`} />
 				</div>
 			)}
 			{row && badge && (
