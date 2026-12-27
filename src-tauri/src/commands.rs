@@ -1865,6 +1865,32 @@ pub async fn library_set(
     library.set(&app, &db, series_id, change).await
 }
 
+/// F71: one change for several series, all of them or none.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn library_set_many(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    series_ids: Vec<i64>,
+    status: Option<ListStatus>,
+    add_tags: Option<Vec<String>>,
+    remove_tags: Option<Vec<String>>,
+    favorite: Option<bool>,
+    remove: Option<bool>,
+) -> Result<Vec<LibraryItem>, IpcError> {
+    lock.require_unlocked()?;
+    let change = library::ManyChange {
+        status,
+        add_tags: add_tags.unwrap_or_default(),
+        remove_tags: remove_tags.unwrap_or_default(),
+        favorite,
+        remove: remove.unwrap_or(false),
+    };
+    library.set_many(&app, &db, series_ids, change).await
+}
+
 #[tauri::command]
 pub async fn library_remove(
     app: AppHandle,

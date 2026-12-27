@@ -504,7 +504,7 @@ fn next(units: Vec<Unit>, counted: &str, released: &Released) -> Option<NextUnit
     })
 }
 
-fn words(raw: Option<String>) -> Vec<String> {
+pub(super) fn words(raw: Option<String>) -> Vec<String> {
     raw.and_then(|raw| serde_json::from_str(&raw).ok())
         .unwrap_or_default()
 }

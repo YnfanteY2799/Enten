@@ -15,6 +15,7 @@ use tokio::sync::{Mutex, Notify, mpsc};
 use super::detail::{self, SeriesDetail};
 use super::edit::{self, Change};
 use super::items::{self, LibraryItem};
+use super::many::{self, ManyChange};
 use super::order;
 use super::progress::{self, Progress, Step};
 use super::scan::{Report, Root, is_hidden, scan};
@@ -166,6 +167,19 @@ impl Library {
         items::one(db, series_id)
             .await?
             .ok_or_else(|| IpcError::new("not_found", "that series is not in the library"))
+    }
+
+    /// `library_set_many`. Answers with the ones that are still in the library.
+    pub async fn set_many(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        series_ids: Vec<i64>,
+        change: ManyChange,
+    ) -> Result<Vec<LibraryItem>, IpcError> {
+        let mode = many::set_many(db, series_ids.clone(), change).await?;
+        emit_changed(app, mode, &series_ids);
+        many::these(db, mode, &series_ids).await
     }
 
     /// `favorite_set`, for a series.

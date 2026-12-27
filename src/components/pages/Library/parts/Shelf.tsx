@@ -1,14 +1,16 @@
 import { countTabs, favoritesOf, onTab, ownTab, parseTab, pickUp, sortShelf, tabsOf } from "../utils/shelf.ts";
 import { countPicks, countUnscored, filterShelf, filterText, isFiltered, readFilter } from "../utils/filter.ts";
 import ShelfTabs, { type TabEntry } from "./ShelfTabs.tsx";
-import { useDeferredValue, useMemo, useState, type ReactNode } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import DrawerStrip from "./drawers/DrawerStrip.tsx";
 import useShelfFilter from "../utils/useShelfFilter.ts";
 import useOwnShelves from "../utils/useOwnShelves.ts";
 import useShelfOrder from "../utils/useShelfOrder.ts";
 import { filterName } from "../utils/drawerWords.ts";
 import { dealBetween, type Deal } from "../utils/deal.ts";
+import { bringUp } from "../utils/bringUp.ts";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
+import { useShallow } from "zustand/react/shallow";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { groupShelf } from "../utils/grouping.ts";
 import FavoritesAlcove, { IN_ALCOVE } from "./FavoritesAlcove.tsx";
@@ -20,6 +22,9 @@ import LookInside from "./LookInside.tsx";
 import ShelfWave from "./ShelfWave.tsx";
 import ShelfGrid from "./ShelfGrid.tsx";
 import PickBox from "./pick/PickBox.tsx";
+import { usePicked } from "../utils/picked.ts";
+import SelectBar from "./several/SelectBar.tsx";
+import { AnimatePresence, useReducedMotion } from "motion/react";
 
 import type { LibraryPrefs, LibraryShelf } from "@/stores/settingsStore.ts";
 import type { LibraryEdits } from "../utils/useLibraryEdits.ts";
@@ -56,15 +61,20 @@ function onOwn(items: ReadonlyArray<LibraryItem>, { filter }: LibraryShelf): Rea
  * ```
  */
 export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps): ReactNode {
+	// Refs
+	const rootRef = useRef<HTMLDivElement>(null);
+
 	// State
 	const [ordering, setOrdering] = useState<boolean>(false);
 	const [picking, setPicking] = useState<boolean>(false);
 
 	// Hooks
 	const t = useT();
+	const reduce = Boolean(useReducedMotion());
 	const [params, patchParams] = useUrlParams();
 	const { own, shelves, full, open, keep, rename, move, remove } = useOwnShelves(mode, prefs);
 	const { filter, change, clear } = useShelfFilter(own);
+	const { on: selecting, start, stop, lay } = usePicked(useShallow(({ on, start, stop, lay }) => ({ on, start, stop, lay })));
 	// Typing stays quick while a large shelf follows.
 	const settled = useDeferredValue(filter);
 
@@ -87,7 +97,7 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 		return sort === "mine" ? favoritesOf(listed) : sortShelf(listed, sort, tab);
 	}, [found, tab, sort]);
 	const filtered = isFiltered(filter);
-	const alcove = favorites && sort === "mine" && group === "none" && !filtered && !ordering;
+	const alcove = favorites && sort === "mine" && group === "none" && !filtered && !ordering && !selecting;
 	const groups = useMemo(() => groupShelf(alcove ? shown.slice(IN_ALCOVE) : shown, group), [shown, group, alcove]);
 	const ids = useMemo(() => new Set(shown.map(({ seriesId }) => seriesId)), [shown]);
 	/** The choices of the filter as text, without what is typed. */
@@ -117,6 +127,12 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 	const reordering = canOrder && ordering;
 	const label = own?.name ?? t(`library.tab.${tab}`, { mode });
 
+	// Effects
+	// Shift picks along the shelf as it is drawn. A series in two genres is on it twice, and counts where it is first.
+	useEffect(() => lay([...new Set(groups.flatMap((one) => one.items.map(({ seriesId }) => seriesId)))]), [groups, lay]);
+
+	useEffect(() => stop, [stop]);
+
 	// Functions
 	function setSettings(on: boolean): void {
 		patchParams({ settings: on ? "1" : null });
@@ -124,7 +140,7 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 
 	return (
 		<ShelfTabs tab={place} tabs={tabs} onTab={open} drawers={<DrawerStrip mode={mode} items={onTabNow} filter={filter} onChange={change} />}>
-			<div>
+			<div ref={rootRef}>
 				<ShelfLine
 					key={place}
 					mode={mode}
@@ -159,12 +175,25 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 									on: reordering,
 									onChange: (on): void => {
 										setOrdering(on);
+										if (on) stop();
 										if (on && sort !== "mine") order.change({ sort: "mine" });
 									},
 								}
 							: null
 					}
 					onSettings={(): void => setSettings(true)}
+					selecting={{
+						on: selecting,
+						onChange: (on): void => {
+							setOrdering(false);
+							if (!on) {
+								stop();
+								return;
+							}
+							start();
+							if (rootRef.current) bringUp(rootRef.current, { duration: reduce ? 0 : 0.36 });
+						},
+					}}
 				/>
 				<div className="pt-6.5">
 					{alcove && shown.length > 0 && <FavoritesAlcove items={shown.slice(0, IN_ALCOVE)} edits={edits} />}
@@ -190,6 +219,7 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 						) : null}
 					</ShelfWave>
 				</div>
+				<AnimatePresence>{selecting && <SelectBar mode={mode} items={items} shown={shown} edits={edits} />}</AnimatePresence>
 			</div>
 			<PickBox mode={mode} pool={pool} open={picking} onClose={(): void => setPicking(false)} />
 			{sample && (

@@ -153,6 +153,7 @@ pub fn run() {
             commands::library_match,
             commands::library_list,
             commands::library_set,
+            commands::library_set_many,
             commands::library_remove,
             commands::favorite_set,
             commands::favorites_list,

@@ -211,6 +211,21 @@ export function librarySet(seriesId: number, change: LibraryChange): Promise<Lib
 	return invoke<LibraryItem>("library_set", { seriesId, ...change });
 }
 
+/** What `library_set_many` changes in each of them (F71). A tag that is there already, or is not, is left alone. */
+export type ManyChange = {
+	status?: ListStatus;
+	addTags?: ReadonlyArray<string>;
+	removeTags?: ReadonlyArray<string>;
+	favorite?: boolean;
+	/** Out of the library. Files, progress and history stay. */
+	remove?: boolean;
+};
+
+/** All of them or none. It answers with the ones that are still in the library. */
+export function librarySetMany(seriesIds: ReadonlyArray<number>, change: ManyChange): Promise<Array<LibraryItem>> {
+	return invoke<Array<LibraryItem>>("library_set_many", { seriesIds, ...change });
+}
+
 /** Progress and history stay. With `deleteFiles` its files go to the recycle bin and are not shared any more. */
 export function libraryRemove(seriesId: number, deleteFiles: boolean): Promise<null> {
 	return invoke<null>("library_remove", { seriesId, deleteFiles });

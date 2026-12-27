@@ -1,5 +1,5 @@
 import { spineRoom } from "../utils/face.ts";
-import { memo, useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent, type ReactNode, type Ref } from "react";
+import { memo, useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type Ref } from "react";
 import QuickEdit from "./QuickEdit.tsx";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
@@ -8,6 +8,8 @@ import { quickChoices, shelfPath } from "../utils/shelf.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import ShelfRowTools from "./ShelfRowTools.tsx";
 import WaitingBadge from "./WaitingBadge.tsx";
+import { usePicked } from "../utils/picked.ts";
+import PickMark from "./several/PickMark.tsx";
 import ShelfFace from "./ShelfFace.tsx";
 import { sideOf, type Deal } from "../utils/deal.ts";
 import { WAVE_SECONDS } from "../utils/wave.ts";
@@ -104,6 +106,8 @@ function spotFor(card: HTMLElement, width: number, height: number): Spot {
  * Where quick edit goes: at the foot of the picture of a *Poster* that is large enough, else in a panel under the card. The other styles have
  * something to show under the pointer. The panel says the name only where the card does not.
  *
+ * While *Select* is on (F71), a press picks it and quick edit stays away. Ctrl and a press turns it on.
+ *
  * Trap: the scroll margin keeps the card with the focus from under the bar.
  *
  * Trap: `memo`. The shelf can hold hundreds, so everything it is given has to stay the same object while nothing changes.
@@ -128,10 +132,13 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 
 	// Hooks
 	const words = useIntl();
+	const selecting = usePicked((state) => state.on);
+	const picked = usePicked((state) => state.on && state.ids.has(item.seriesId));
+	const press = usePicked((state) => state.press);
 
 	// Constants
 	const { seriesId, title } = item;
-	const open = spot !== null;
+	const open = spot !== null && !selecting;
 	const row = layout === "list";
 	const over = look === "poster" && layout === "grid" && size !== "small";
 	const nameless = look === "spine" || layout === "compact";
@@ -188,8 +195,20 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 		if (!event.currentTarget.matches(":hover")) setSpot(null);
 	}
 
+	function onClick(event: MouseEvent<HTMLAnchorElement>): void {
+		if (!selecting && !event.ctrlKey && !event.metaKey) return;
+		event.preventDefault();
+		press(seriesId, event.shiftKey);
+	}
+
 	function onKeyDown(event: KeyboardEvent<HTMLAnchorElement>): void {
 		if (event.ctrlKey || event.metaKey || event.altKey) return;
+		if (selecting) {
+			if (event.key !== " ") return;
+			event.preventDefault();
+			press(seriesId, event.shiftKey);
+			return;
+		}
 		const run = event.key === " " ? edits.look : event.key.toLowerCase() === "e" ? edits.open : null;
 		if (!run) return;
 		event.preventDefault();
@@ -224,20 +243,26 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 			className={cn(
 				"group/shelf relative min-w-0",
 				open && "z-20",
+				selecting && "isolate select-none",
+				selecting && row && "ps-12",
 				large && !open && "[contain-intrinsic-size:auto_18rem] [content-visibility:auto] [overflow-clip-margin:28px]",
 				row && "flex items-center gap-3 border-b border-border/60 py-2.5 last:border-0",
 			)}
 		>
+			{selecting && <PickMark on={picked} row={row} />}
 			<div className={cn("relative", row && "flex min-w-0 flex-1")}>
 				<Link
 					data-shelf-link
 					to={shelfPath(item)}
 					draggable={false}
 					aria-label={spoken}
+					onClick={onClick}
 					onKeyDown={onKeyDown}
-					aria-keyshortcuts="E Space"
+					role={selecting ? "checkbox" : undefined}
+					aria-checked={selecting ? picked : undefined}
+					aria-keyshortcuts={selecting ? undefined : "E Space"}
 					tabIndex={tabbable ? 0 : -1}
-					className={cn(FOCUS_RING, "block w-full min-w-0 scroll-mt-36 scroll-mb-8 rounded-[14px] text-left", row && "flex")}
+					className={cn(FOCUS_RING, "block w-full min-w-0 scroll-mt-36 rounded-[14px] text-left", selecting ? "scroll-mb-28" : "scroll-mb-8", row && "flex")}
 				>
 					<ShelfFace item={item} look={look} layout={layout} show={show} badge={badge} />
 				</Link>

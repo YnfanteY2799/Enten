@@ -14,7 +14,8 @@ type StatusPicksProps = {
 	onArt?: boolean;
 };
 
-const GLYPHS: Record<ListStatus, Icon> = {
+/** The drawing of each status. */
+export const GLYPHS: Record<ListStatus, Icon> = {
 	current: PlayIcon,
 	completed: CheckCircleIcon,
 	planning: BookmarkSimpleIcon,

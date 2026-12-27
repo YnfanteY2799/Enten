@@ -14,6 +14,7 @@ import PageShell from "@/components/ui/Shell/Page.tsx";
 import FormError from "@/components/ui/FormError.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { usePointed } from "./utils/pointed.ts";
+import { useSeveral, withSeveral } from "./utils/several.ts";
 import { useQuery } from "@tanstack/react-query";
 
 import LibraryHero from "./parts/hero/LibraryHero.tsx";
@@ -52,14 +53,17 @@ export default function LibraryPage(): ReactNode {
 	const { edits, binning, closeBin, bin } = useLibraryEdits(mode);
 	const { scan, scanning, offline } = useLibraryScan(mode);
 	const point = usePointed((state) => state.point);
+	const several = useSeveral((state) => state.waiting);
 	const { data, error, isPending, refetch } = useQuery({ ...libraryListOptions(mode), enabled: isTauriRuntime() });
 	useAmbientFocus(null, "calm");
 
 	// Memoized Constants
 	const items = useMemo(() => {
 		const waiting = waitingDone(hidden);
-		return (data ?? []).filter((item) => !hidden.has(`series-${item.seriesId}`)).map((item) => withDone(item, waiting.get(item.seriesId)));
-	}, [data, hidden]);
+		return (data ?? [])
+			.filter((item) => !hidden.has(`series-${item.seriesId}`))
+			.map((item) => withSeveral(withDone(item, waiting.get(item.seriesId)), several));
+	}, [data, hidden, several]);
 
 	// Memoized Functions
 	const closeShare = useCallback((): void => patchParams({ share: null }), [patchParams]);

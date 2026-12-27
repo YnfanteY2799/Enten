@@ -4,12 +4,14 @@ import {
 	favoritesReorder,
 	libraryRemove,
 	librarySet,
+	librarySetMany,
 	libraryListOptions,
 	seriesDetailOptions,
 	unitsSetDone,
 	type LibraryChange,
 	type LibraryItem,
 	type ListStatus,
+	type ManyChange,
 } from "@/api/Library/index.ts";
 import { dismissToast, showToast, undoToast } from "@/stores/undoStore.ts";
 import { ipcCode, ipcMessage } from "@/utils/functions/helpers.ts";
@@ -19,6 +21,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { anilistTitle, doneKey } from "./shelf.ts";
+import { addWaiting, dropWaiting, settle, type Waiting } from "./several.ts";
 
 import type { Mode } from "@/types/common.ts";
 
@@ -43,6 +46,8 @@ export type LibraryEdits = {
 	orderFavorites: (seriesIds: ReadonlyArray<number>) => void;
 	/** Out of the library once the undo toast ends. Its files stay, unless the toast's *Delete files too* is used. */
 	remove: (item: LibraryItem) => void;
+	/** The same change for several (F71): shows now, one Undo for all, and is saved once the toast ends. All of them or none. */
+	several: (items: ReadonlyArray<LibraryItem>, change: ManyChange, text: string) => void;
 };
 
 type UseLibraryEdits = {
@@ -108,6 +113,7 @@ export default function useLibraryEdits(mode: Mode): UseLibraryEdits {
 				...(title !== undefined && { titleUser: title, title: title ?? anilistTitle(item) }),
 			});
 			try {
+				await settle(item.seriesId);
 				show(item.seriesId, await librarySet(item.seriesId, next));
 			} catch (cause) {
 				failed(item.title, cause);
@@ -151,6 +157,7 @@ export default function useLibraryEdits(mode: Mode): UseLibraryEdits {
 				show(item.seriesId, { favorite: on ? Number.MAX_SAFE_INTEGER : null });
 				client.setQueryData(seriesDetailOptions(mode, item.seriesId).queryKey, (prev) => prev && { ...prev, favorite: on });
 				try {
+					await settle(item.seriesId);
 					await favoriteSet(mode, item.seriesId, on);
 				} catch (cause) {
 					failed(item.title, cause);
@@ -185,6 +192,36 @@ export default function useLibraryEdits(mode: Mode): UseLibraryEdits {
 								}
 							: undefined,
 				});
+			},
+			several: (items, change, text) => {
+				const ids = items.map(({ seriesId }) => seriesId);
+				let end = (): void => undefined;
+				const done = new Promise<void>((resolve) => {
+					end = resolve;
+				});
+				function over(): void {
+					dropWaiting(one);
+					end();
+				}
+				const toast = showToast({
+					key: "library-several",
+					text,
+					hides: change.remove ? ids.map((id) => `series-${id}`) : [],
+					undo: over,
+					commit: async () => {
+						try {
+							const saved = new Map((await librarySetMany(ids, change)).map((item) => [item.seriesId, item]));
+							if (change.remove) for (const id of ids) forgetSeries(id);
+							else for (const [id, item] of saved) show(id, item);
+						} catch (cause) {
+							failed(t("library.several.count", { count: ids.length }), cause);
+						} finally {
+							over();
+						}
+					},
+				});
+				const one: Waiting = { ids: new Set(ids), change, toast, done };
+				addWaiting(one);
 			},
 		};
 		return { edits: actions, forget: forgetSeries };

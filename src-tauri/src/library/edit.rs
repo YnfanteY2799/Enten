@@ -27,10 +27,10 @@ pub struct Change {
 }
 
 const MAX_TITLE: usize = 200;
-const MAX_TAGS: usize = 20;
+pub(super) const MAX_TAGS: usize = 20;
 const MAX_TAG: usize = 40;
 
-fn wrong(message: &str) -> IpcError {
+pub(super) fn wrong(message: &str) -> IpcError {
     IpcError::new("invalid_args", message)
 }
 
@@ -43,7 +43,7 @@ fn clean_title(title: &str) -> Result<String, IpcError> {
 }
 
 /// The tags as they are kept: without space around them, and the same word once whatever its capitals.
-fn clean_tags(tags: &[String]) -> Result<Vec<String>, IpcError> {
+pub(super) fn clean_tags(tags: &[String]) -> Result<Vec<String>, IpcError> {
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     for tag in tags {
@@ -131,20 +131,7 @@ pub(super) async fn set(db: &Db, series_id: i64, change: Change) -> Result<(), I
             .execute(&mut *conn)
             .await?;
             if let Some(status) = status {
-                sqlx::query(
-                    "UPDATE library_items SET list_status = ?2, \
-                       started_at = CASE WHEN ?2 IN ('current','repeating') THEN COALESCE(started_at, ?3) ELSE started_at END, \
-                       completed_at = CASE WHEN ?2 = 'completed' THEN COALESCE(completed_at, ?3) ELSE completed_at END \
-                     WHERE series_id = ?1",
-                )
-                .bind(series_id)
-                .bind(status.as_str())
-                .bind(now)
-                .execute(&mut *conn)
-                .await?;
-                if status == ListStatus::Planning {
-                    plan_last(conn, series_id).await?;
-                }
+                put_status(conn, series_id, status, now).await?;
             }
             if let Some(score) = score {
                 sqlx::query("UPDATE library_items SET score = ?2 WHERE series_id = ?1")
@@ -188,6 +175,30 @@ pub(super) async fn set(db: &Db, series_id: i64, change: Change) -> Result<(), I
     Ok(())
 }
 
+/// The status, with the date it was started or finished when it has none.
+pub(super) async fn put_status(
+    conn: &mut SqliteConnection,
+    series_id: i64,
+    status: ListStatus,
+    now: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE library_items SET list_status = ?2, \
+           started_at = CASE WHEN ?2 IN ('current','repeating') THEN COALESCE(started_at, ?3) ELSE started_at END, \
+           completed_at = CASE WHEN ?2 = 'completed' THEN COALESCE(completed_at, ?3) ELSE completed_at END \
+         WHERE series_id = ?1",
+    )
+    .bind(series_id)
+    .bind(status.as_str())
+    .bind(now)
+    .execute(&mut *conn)
+    .await?;
+    if status == ListStatus::Planning {
+        plan_last(conn, series_id).await?;
+    }
+    Ok(())
+}
+
 /// A planned series goes to the end of the plan, unless it has a place from before.
 async fn plan_last(conn: &mut SqliteConnection, series_id: i64) -> Result<(), sqlx::Error> {
     sqlx::query(
@@ -215,6 +226,19 @@ pub(super) async fn set_favorite(
             "that series is in the other mode",
         ));
     }
+    db.write(Priority::User, move |conn| {
+        Box::pin(put_favorite(conn, mode, series_id, on))
+    })
+    .await?;
+    Ok(())
+}
+
+pub(super) async fn put_favorite(
+    conn: &mut SqliteConnection,
+    mode: Mode,
+    series_id: i64,
+    on: bool,
+) -> Result<(), sqlx::Error> {
     let query = if on {
         sqlx::query(
             "INSERT INTO favorites (mode, kind, ref, position, created_at) \
@@ -229,7 +253,7 @@ pub(super) async fn set_favorite(
             .bind(mode.as_str())
             .bind(series_id)
     };
-    db.execute(Priority::User, query).await?;
+    query.execute(&mut *conn).await?;
     Ok(())
 }
 
@@ -355,22 +379,28 @@ fn whole_folders(paths: Vec<PathBuf>) -> Vec<PathBuf> {
 /// Takes a series out of the library. Progress, history and the heart stay, and scans leave it out from now on.
 pub(super) async fn remove(db: &Db, series_id: i64) -> Result<(), IpcError> {
     db.write(Priority::User, move |conn| {
-        Box::pin(async move {
-            sqlx::query(
-                "UPDATE library_items SET deleted_at = ?2, updated_at = ?2 WHERE series_id = ?1 AND deleted_at IS NULL",
-            )
-            .bind(series_id)
-            .bind(now_ms())
-            .execute(&mut *conn)
-            .await?;
-            sqlx::query("DELETE FROM plan_order WHERE series_id = ?1")
-                .bind(series_id)
-                .execute(&mut *conn)
-                .await?;
-            Ok(())
-        })
+        Box::pin(take_out(conn, series_id, now_ms()))
     })
     .await?;
+    Ok(())
+}
+
+pub(super) async fn take_out(
+    conn: &mut SqliteConnection,
+    series_id: i64,
+    now: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE library_items SET deleted_at = ?2, updated_at = ?2 WHERE series_id = ?1 AND deleted_at IS NULL",
+    )
+    .bind(series_id)
+    .bind(now)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query("DELETE FROM plan_order WHERE series_id = ?1")
+        .bind(series_id)
+        .execute(&mut *conn)
+        .await?;
     Ok(())
 }
 

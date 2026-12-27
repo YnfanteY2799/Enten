@@ -28,6 +28,8 @@ type ShelfLineProps = {
 	order: { sort: ShelfSort; onChange: (sort: ShelfSort) => void };
 	/** *Change order* of the favorites, while there is something to order. */
 	ordering: { on: boolean; onChange: (on: boolean) => void } | null;
+	/** *Select* (F71). */
+	selecting: { on: boolean; onChange: (on: boolean) => void };
 	/** `null`: nothing unfinished to pick from. */
 	onPick: (() => void) | null;
 	/** The gear. */
@@ -56,12 +58,12 @@ function BoxIcon(): ReactNode {
  *
  * @example
  * ```tsx
- * <ShelfLine mode="anime" shown={6} total={29} unknown={0} filtered onClear={clear} keep={keep} own={null} order={order} ordering={null} onPick={pick} onSettings={openSettings} />
+ * <ShelfLine mode="anime" shown={6} total={29} unknown={0} filtered onClear={clear} keep={keep} own={null} order={order} ordering={null} selecting={selecting} onPick={pick} onSettings={openSettings} />
  * ```
  */
 export default function ShelfLine(props: ShelfLineProps): ReactNode {
 	// Props
-	const { mode, shown, total, unknown, filtered, onClear, keep, own, order, ordering, onPick, onSettings } = props;
+	const { mode, shown, total, unknown, filtered, onClear, keep, own, order, ordering, selecting, onPick, onSettings } = props;
 
 	// State
 	const [naming, setNaming] = useState<boolean>(false);
@@ -120,6 +122,16 @@ export default function ShelfLine(props: ShelfLineProps): ReactNode {
 						{t("library.favorites.order")}
 					</button>
 				)}
+				<button
+					type="button"
+					data-select-several
+					aria-pressed={selecting.on}
+					title={t("library.several.hint")}
+					onClick={(): void => selecting.onChange(!selecting.on)}
+					className={cn(LINK, selecting.on && "text-primary decoration-primary")}
+				>
+					{t("library.several")}
+				</button>
 				<label className={NAMED}>
 					<span>{t("library.sort")}</span>
 					<select
