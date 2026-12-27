@@ -5,7 +5,6 @@ import Button from "@/components/ui/animated/form/button/index.tsx";
 import { useCallback, useEffect, useMemo, type ReactNode } from "react";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { waitingDone, withDone } from "./utils/shelf.ts";
-import DitherMist from "@/components/ui/dither/DitherMist.tsx";
 import useLibraryEdits from "./utils/useLibraryEdits.ts";
 import useLibraryScan from "./utils/useLibraryScan.ts";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
@@ -98,8 +97,7 @@ export default function LibraryPage(): ReactNode {
 	}
 
 	return (
-		<PageShell className="isolate">
-			<DitherMist />
+		<PageShell>
 			<PageShell.Item>
 				<LibraryHeader mode={mode} onScan={scan} scanning={scanning} />
 			</PageShell.Item>

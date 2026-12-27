@@ -1,5 +1,5 @@
 import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
-import { m, useReducedMotion } from "motion/react";
+import { m, useReducedMotion, type Transition } from "motion/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/utils/functions/helpers.ts";
 
@@ -8,8 +8,12 @@ type FollowHeightProps = {
 	/** Opens from nothing when it mounts (a row's details). Off for a block that is already there and only grows (Fresh's list). */
 	appear?: boolean;
 	className?: string;
+	/** Another curve than the quick one of a row, for something that moves half the page. */
+	transition?: Transition;
 	children: ReactNode;
 };
+
+const FOLLOW: Transition = { duration: 0.32, ease: MOTION_EASE_SMOOTH };
 
 /**
  * A block that follows its content's height on one curve: a row's details as the file list replaces the placeholder lines, Fresh's
@@ -22,7 +26,7 @@ type FollowHeightProps = {
  * <AnimatePresence>{open && <FollowHeight key="details" id={id}><Details /></FollowHeight>}</AnimatePresence>
  * ```
  */
-export default function FollowHeight({ id, appear = true, className, children }: FollowHeightProps): ReactNode {
+export default function FollowHeight({ id, appear = true, className, transition = FOLLOW, children }: FollowHeightProps): ReactNode {
 	// Refs
 	const innerRef = useRef<HTMLDivElement>(null);
 
@@ -48,7 +52,7 @@ export default function FollowHeight({ id, appear = true, className, children }:
 			exit={{ height: 0, opacity: 0 }}
 			className={cn("overflow-clip", className)}
 			initial={appear ? { height: 0, opacity: 0 } : false}
-			transition={reduced ? { duration: 0 } : { duration: 0.32, ease: MOTION_EASE_SMOOTH }}
+			transition={reduced ? { duration: 0 } : transition}
 		>
 			<div ref={innerRef}>{children}</div>
 		</m.div>

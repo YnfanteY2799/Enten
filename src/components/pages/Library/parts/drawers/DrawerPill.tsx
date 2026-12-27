@@ -1,3 +1,5 @@
+import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
+import { m, useReducedMotion } from "motion/react";
 import { CaretDownIcon, XIcon } from "@phosphor-icons/react";
 import { drawerWords } from "../../utils/drawerWords.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
@@ -20,7 +22,7 @@ type DrawerPillProps = {
 };
 
 /**
- * One thing to filter by. Its name, or what it is set to with a × that clears it.
+ * One thing to filter by. Its name, or what it is set to with a × that clears it. It glides when one beside it gets wider or narrower.
  *
  * @example
  * ```tsx
@@ -30,6 +32,7 @@ type DrawerPillProps = {
 export default function DrawerPill({ mode, drawer, filter, set, open, onPress, onClear }: DrawerPillProps): ReactNode {
 	// Hooks
 	const t = useT();
+	const reduce = Boolean(useReducedMotion());
 
 	// Constants
 	const words = set ? drawerWords(drawer, filter, mode, t) : [];
@@ -37,7 +40,10 @@ export default function DrawerPill({ mode, drawer, filter, set, open, onPress, o
 	const told = words.length > 0;
 
 	return (
-		<span
+		<m.span
+			layoutDependency={filter}
+			layout={reduce ? false : "position"}
+			transition={{ duration: 0.28, ease: MOTION_EASE_SMOOTH }}
 			data-set={told}
 			data-open={open}
 			className={cn(
@@ -80,6 +86,6 @@ export default function DrawerPill({ mode, drawer, filter, set, open, onPress, o
 					<XIcon aria-hidden weight="bold" className="size-3" />
 				</button>
 			)}
-		</span>
+		</m.span>
 	);
 }

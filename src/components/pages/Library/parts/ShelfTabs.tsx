@@ -3,16 +3,11 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { BookmarkSimpleIcon } from "@phosphor-icons/react";
 import useStuck from "../utils/useStuck.ts";
 import { cn } from "@/utils/functions/helpers.ts";
-import { m, type Transition } from "motion/react";
 
-import type { DrawerKey } from "../utils/filter.ts";
 import type { ReactNode } from "react";
 
 /** One of the shelves on the bar: `value` is its place in the address. */
 export type TabEntry = { value: string; label: string; count: number; own: boolean };
-
-/** How the tabs and the shelf make room for the choices of the filter. */
-export const SHIFT: Transition = { duration: 0.34, ease: [0.2, 0.9, 0.2, 1] };
 
 type ShelfTabsProps = {
 	tabs: ReadonlyArray<TabEntry>;
@@ -20,8 +15,6 @@ type ShelfTabsProps = {
 	onTab: (tab: string) => void;
 	/** The filter. */
 	drawers: ReactNode;
-	/** Which choices of the filter are open: they push the tabs down. */
-	drawer: DrawerKey | null;
 	/** The shelf. */
 	children: ReactNode;
 };
@@ -34,10 +27,10 @@ type ShelfTabsProps = {
  *
  * @example
  * ```tsx
- * <ShelfTabs tabs={tabs} tab="all" onTab={setTab} drawer={drawer} drawers={<DrawerStrip … />}><ShelfGrid … /></ShelfTabs>
+ * <ShelfTabs tabs={tabs} tab="all" onTab={setTab} drawers={<DrawerStrip … />}><ShelfGrid … /></ShelfTabs>
  * ```
  */
-export default function ShelfTabs({ tabs, tab, onTab, drawers, drawer, children }: ShelfTabsProps): ReactNode {
+export default function ShelfTabs({ tabs, tab, onTab, drawers, children }: ShelfTabsProps): ReactNode {
 	// Hooks
 	const t = useT();
 	const { ref, stuck } = useStuck();
@@ -54,8 +47,7 @@ export default function ShelfTabs({ tabs, tab, onTab, drawers, drawer, children 
 				)}
 			>
 				{drawers}
-				{/* In one move with the shelf, not a frame at a time. */}
-				<m.div layout="position" layoutDependency={drawer} transition={SHIFT} className="mt-3">
+				<div className="mt-3">
 					<Tabs.List overflow aria-label={t("library.tabs")} className="scrollbar-none gap-1 border-b-0 [&::-webkit-scrollbar]:hidden">
 						{tabs.map(({ value, label, count, own }) => (
 							<Tabs.Trigger
@@ -70,7 +62,7 @@ export default function ShelfTabs({ tabs, tab, onTab, drawers, drawer, children 
 							</Tabs.Trigger>
 						))}
 					</Tabs.List>
-				</m.div>
+				</div>
 			</div>
 			<Tabs.Content tabStop={false} value={tab} className="mt-0">
 				{children}

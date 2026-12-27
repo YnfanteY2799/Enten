@@ -1,6 +1,6 @@
 import { countTabs, favoritesOf, onTab, ownTab, parseTab, pickUp, sortShelf, tabsOf } from "../utils/shelf.ts";
-import { countPicks, countUnscored, filterShelf, filterText, isFiltered, readFilter, type DrawerKey } from "../utils/filter.ts";
-import ShelfTabs, { SHIFT, type TabEntry } from "./ShelfTabs.tsx";
+import { countPicks, countUnscored, filterShelf, filterText, isFiltered, readFilter } from "../utils/filter.ts";
+import ShelfTabs, { type TabEntry } from "./ShelfTabs.tsx";
 import { useDeferredValue, useMemo, useState, type ReactNode } from "react";
 import DrawerStrip from "./drawers/DrawerStrip.tsx";
 import useShelfFilter from "../utils/useShelfFilter.ts";
@@ -18,7 +18,6 @@ import LookInside from "./LookInside.tsx";
 import ShelfWave from "./ShelfWave.tsx";
 import ShelfGrid from "./ShelfGrid.tsx";
 import PickBox from "./pick/PickBox.tsx";
-import { m } from "motion/react";
 
 import type { LibraryPrefs, LibraryShelf } from "@/stores/settingsStore.ts";
 import type { LibraryEdits } from "../utils/useLibraryEdits.ts";
@@ -56,7 +55,6 @@ function onOwn(items: ReadonlyArray<LibraryItem>, { filter }: LibraryShelf): Rea
  */
 export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps): ReactNode {
 	// State
-	const [drawer, setDrawer] = useState<DrawerKey | null>(null);
 	const [ordering, setOrdering] = useState<boolean>(false);
 	const [picking, setPicking] = useState<boolean>(false);
 
@@ -119,15 +117,8 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 	}
 
 	return (
-		<ShelfTabs
-			tab={place}
-			tabs={tabs}
-			onTab={open}
-			drawer={drawer}
-			drawers={<DrawerStrip mode={mode} open={drawer} items={onTabNow} filter={filter} onChange={change} onOpen={setDrawer} />}
-		>
-			{/* An open drawer pushes the shelf down in one move, not a frame at a time. */}
-			<m.div layout="position" layoutDependency={drawer} transition={SHIFT}>
+		<ShelfTabs tab={place} tabs={tabs} onTab={open} drawers={<DrawerStrip mode={mode} items={onTabNow} filter={filter} onChange={change} />}>
+			<div>
 				<ShelfLine
 					key={place}
 					mode={mode}
@@ -192,7 +183,7 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 						)}
 					</ShelfWave>
 				</div>
-			</m.div>
+			</div>
 			<PickBox mode={mode} pool={pool} open={picking} onClose={(): void => setPicking(false)} />
 			{sample && (
 				<LibrarySettingsSheet
