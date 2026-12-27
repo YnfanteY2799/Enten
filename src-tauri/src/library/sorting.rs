@@ -14,13 +14,14 @@ use super::layout::{
     Place, SeriesName, UnitRef, base_of, folders_of, is_book, is_main, is_page, layout, mode_of,
     only_unit, strip_ext,
 };
-use super::names::{Called, called};
-use super::scan::Root;
+use super::names::{Above, Called, called, share_a_word};
+use super::scan::{Root, inside};
 use super::{remove_empty_parents, series_name};
 use crate::clock::now_ms;
 use crate::db::{Db, Priority, json_ids, path_key};
 use crate::error::IpcError;
 use crate::parse::{ParsedRelease, parse};
+use crate::series::matching::AUTO_LINK;
 use crate::series::{SeriesCandidate, SeriesMatcher, is_anilist, title_of};
 use crate::settings::{Mode, Storage};
 
@@ -102,6 +103,21 @@ impl Item {
         }
     }
 
+    /// The folder that can say the series when the name does not, and its key.
+    fn above(&self) -> Option<(Above, String)> {
+        // One that a download brought is asked for by the name of its release.
+        if self.root.as_os_str().is_empty() || self.in_unsorted() {
+            return None;
+        }
+        let above = self.called().above?;
+        let below: PathBuf = Path::new(&self.below)
+            .components()
+            .take(above.depth)
+            .collect();
+        let folder = path_key(&self.root.join(below).to_string_lossy());
+        Some((above, folder))
+    }
+
     /// Where filing leaves what it has no series for.
     fn in_unsorted(&self) -> bool {
         self.brought.is_some()
@@ -114,6 +130,15 @@ impl Item {
 struct Group {
     title: String,
     season: Option<u32>,
+    mode: Mode,
+    items: Vec<Item>,
+}
+
+/// Files in one folder whose own names say nothing AniList knows.
+struct Shelf {
+    above: Above,
+    /// `path_key` of the folder.
+    folder: String,
     mode: Mode,
     items: Vec<Item>,
 }
@@ -140,6 +165,7 @@ impl Desk<'_> {
         let only: Option<HashSet<i64>> = only.map(|ids| ids.iter().copied().collect());
         let groups = groups(items(self.db, self.roots, false).await?);
         let mut client = self.client;
+        let mut unknown: Vec<Item> = Vec::new();
         for group in groups {
             let asked = only
                 .as_ref()
@@ -147,34 +173,131 @@ impl Desk<'_> {
             if !asked {
                 continue;
             }
-            let find = async |client| {
-                self.matcher
-                    .resolve_title(self.db, client, group.mode, &group.title, group.season)
-                    .await
-            };
-            let found = match find(client).await {
-                Err(e) if is_anilist(&e) => {
-                    // The next scan asks again. Picks still work.
-                    tracing::warn!(error = %e.message, "matching the library needs AniList");
-                    client = None;
-                    find(client).await?
+            let Group {
+                title,
+                season,
+                mode,
+                items,
+            } = group;
+            match self.find(&mut client, mode, &title, season).await? {
+                Some(id) => {
+                    if self.give(id, items).await? {
+                        linked(mode, id);
+                    }
                 }
-                other => other?,
-            };
+                // The file's name goes first, so without an answer for it the folder has to wait too.
+                None if self.matcher.was_asked(mode, &title, season) => unknown.extend(items),
+                None => {}
+            }
+        }
+        if unknown.is_empty() {
+            return Ok(());
+        }
+
+        let mut known = self.known().await?;
+        for shelf in shelves(unknown) {
+            let Above { title, season, .. } = &shelf.above;
+            let found = self.find(&mut client, shelf.mode, title, *season).await?;
             let Some(id) = found else { continue };
-            let Some(series) = series_name(self.db, id).await? else {
-                continue;
-            };
-            let _moving = self.moving.lock().await;
-            let items = self.still_unsorted(group.items).await?;
-            if items.is_empty() {
+            let sure = self.sure_of(&shelf, id, &known).await?;
+            if sure.is_empty() {
                 continue;
             }
-            let moves: Vec<bool> = items.iter().map(Item::in_unsorted).collect();
-            self.link(&series, &items, &moves, false).await?;
-            linked(group.mode, id);
+            let paths: Vec<String> = sure.iter().map(|item| path_key(&item.path)).collect();
+            if self.give(id, sure).await? {
+                known.extend(paths.into_iter().map(|path| (path, id)));
+                linked(shelf.mode, id);
+            }
         }
         Ok(())
+    }
+
+    /// `client` is gone once AniList does not answer. The next scan asks again, and picks still work.
+    async fn find(
+        &self,
+        client: &mut Option<&reqwest::Client>,
+        mode: Mode,
+        title: &str,
+        season: Option<u32>,
+    ) -> Result<Option<i64>, IpcError> {
+        let find = async |client| {
+            self.matcher
+                .resolve_title(self.db, client, mode, title, season)
+                .await
+        };
+        match find(*client).await {
+            Err(e) if is_anilist(&e) => {
+                tracing::warn!(error = %e.message, "matching the library needs AniList");
+                *client = None;
+                find(None).await
+            }
+            other => other,
+        }
+    }
+
+    /// False when nothing was left to give the series to.
+    async fn give(&self, series_id: i64, items: Vec<Item>) -> Result<bool, IpcError> {
+        let Some(series) = series_name(self.db, series_id).await? else {
+            return Ok(false);
+        };
+        let _moving = self.moving.lock().await;
+        let items = self.still_unsorted(items).await?;
+        if items.is_empty() {
+            return Ok(false);
+        }
+        let moves: Vec<bool> = items.iter().map(Item::in_unsorted).collect();
+        self.link(&series, &items, &moves, false).await?;
+        Ok(true)
+    }
+
+    /// Path and series of every file that has one.
+    async fn known(&self) -> Result<Vec<(String, i64)>, IpcError> {
+        let rows: Vec<(String, i64)> =
+            sqlx::query_as("SELECT path, series_id FROM files WHERE series_id IS NOT NULL")
+                .fetch_all(&self.db.reader)
+                .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(path, id)| (path_key(&path), id))
+            .collect())
+    }
+
+    /// The files of a folder that are of the series it names. AniList being sure of a folder's name is not enough:
+    /// people also call folders "Old" or "Rainy days". It has to be a title of the series, or have a word in common
+    /// with the file, or hold only that series; and never when it holds two others and none of that one.
+    async fn sure_of(
+        &self,
+        shelf: &Shelf,
+        series_id: i64,
+        known: &[(String, i64)],
+    ) -> Result<Vec<Item>, IpcError> {
+        let beside: HashSet<i64> = known
+            .iter()
+            .filter(|(path, _)| inside(path, &shelf.folder))
+            .map(|(_, id)| *id)
+            .collect();
+        let Above {
+            title, season, key, ..
+        } = &shelf.above;
+        // One stray file says little. Another season beside it is no surprise when the folder says which one this is.
+        if season.is_none() && beside.len() > 1 && !beside.contains(&series_id) {
+            return Ok(Vec::new());
+        }
+        let all = beside.iter().eq([&series_id])
+            || self
+                .matcher
+                .is_a_title_of(self.db, title, *season, series_id)
+                .await?;
+        Ok(shelf
+            .items
+            .iter()
+            .filter(|item| {
+                let called = item.called();
+                // Without a number nobody knows which episode it is, or that it is one.
+                called.unit.is_some() && (all || share_a_word(&called.key, key))
+            })
+            .cloned()
+            .collect())
     }
 
     /// AniList takes its time. What the user picked or moved meanwhile is left alone.
@@ -272,7 +395,7 @@ impl Desk<'_> {
         let companion = !is_main(item.mode, &item.path) && !item.page();
         Ok(same
             || companion
-                && super::scan::inside(
+                && inside(
                     &path_key(&item.path),
                     &path_key(&series_folder.to_string_lossy()),
                 ))
@@ -653,6 +776,50 @@ fn groups(items: Vec<Item>) -> Vec<Group> {
     groups.into_values().collect()
 }
 
+/// By the folder that names a series.
+fn shelves(items: Vec<Item>) -> Vec<Shelf> {
+    let mut shelves: BTreeMap<(String, u32), Shelf> = BTreeMap::new();
+    for item in items {
+        let Some((above, folder)) = item.above() else {
+            continue;
+        };
+        shelves
+            .entry((folder.clone(), above.season.unwrap_or(1)))
+            .or_insert_with(|| Shelf {
+                above,
+                folder,
+                mode: item.mode,
+                items: Vec::new(),
+            })
+            .items
+            .push(item);
+    }
+    shelves.into_values().collect()
+}
+
+/// What AniList said about the name of a file, with the series of its folder in front when that one is sure.
+fn offers(
+    matcher: &SeriesMatcher,
+    item: &Item,
+    mut own: Vec<SeriesCandidate>,
+) -> Vec<SeriesCandidate> {
+    let Some((above, _)) = item.above() else {
+        return own;
+    };
+    let of_folder = matcher.guesses(item.mode, &above.title, above.season);
+    if own.is_empty() {
+        return of_folder;
+    }
+    let Some(first) = of_folder.into_iter().next() else {
+        return own;
+    };
+    if first.confidence >= AUTO_LINK {
+        own.retain(|other| other.series.anilist_id != first.series.anilist_id);
+        own.insert(0, first);
+    }
+    own
+}
+
 /// The files the user chose, with what goes along: the other pages of a chapter, the subtitles of an episode, and
 /// the rest of a release once all of its episodes are chosen.
 fn with_companions(mode: Mode, ids: &[i64], all: Vec<Item>) -> Vec<Item> {
@@ -768,7 +935,7 @@ pub(super) async fn unsorted(
             .and_then(|release| release_title(mode, &release.name))
             .unwrap_or((called.title, called.season));
         lines.push(UnsortedFile {
-            candidates: matcher.guesses(mode, &title, season),
+            candidates: offers(matcher, &item, matcher.guesses(mode, &title, season)),
             file: LibraryFile {
                 id: item.id,
                 name,
@@ -1003,6 +1170,97 @@ mod tests {
         );
         assert_eq!(rig.shelf().await, [(1, 2, false), (2, 2, false)]);
         assert!(rig.sort().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_folder_says_the_series_when_the_name_does_not() {
+        let rig = Rig::new().await;
+        let weird = "Anime/Mine/Odd Taxi/my own NAME - 08.mkv";
+        rig.put(weird);
+        rig.put("Anime/Mine/Odd Taxi/my own NAME.mkv");
+        rig.put("Anime/Mine/Odd Taxi/Frieren - 02.mkv");
+        rig.put("Anime/Mine/Odd Taxi/Odd Taxi - 01.mkv");
+        rig.put("Anime/Odd Taxi/Season 2/my own NAME - 03.mkv");
+        rig.put("Manga/Berserk/my scans 12/1.jpg");
+        rig.put("Manga/Berserk/my scans 12/2.jpg");
+        rig.scan().await;
+        rig.answer(Mode::Anime, "odd taxi", &[media(1, "ODDTAXI")]);
+        rig.answer(
+            Mode::Anime,
+            "odd taxi season 2",
+            &[media(4, "Odd Taxi Season 2")],
+        );
+        rig.answer(Mode::Anime, "frieren", &[media(2, "Frieren")]);
+        rig.answer(Mode::Manga, "berserk", &[media(3, "Berserk")]);
+        // The file's own name was not asked about yet: the folder waits.
+        rig.sort().await;
+        assert!(rig.files().await.contains(&(weird.into(), None, None)));
+
+        rig.answer(Mode::Anime, "my own name", &[media(9, "Something else")]);
+        rig.answer(Mode::Anime, "my own name season 2", &[]);
+        rig.answer(Mode::Manga, "my scans", &[]);
+        rig.sort().await;
+        assert_eq!(
+            rig.files().await,
+            [
+                at("Anime/Mine/Odd Taxi/Frieren - 02.mkv", 2, 2.0),
+                at(weird, 1, 8.0),
+                ("Anime/Mine/Odd Taxi/my own NAME.mkv".into(), None, None),
+                at("Anime/Mine/Odd Taxi/Odd Taxi - 01.mkv", 1, 1.0),
+                at("Anime/Odd Taxi/Season 2/my own NAME - 03.mkv", 4, 3.0),
+                at("Manga/Berserk/my scans 12/1.jpg", 3, 12.0),
+                at("Manga/Berserk/my scans 12/2.jpg", 3, 12.0),
+            ]
+        );
+        // The one without a number has the folder's series first, and AniList's own idea after it.
+        let lines = unsorted(&rig.db, &rig.roots, Mode::Anime, &rig.matcher)
+            .await
+            .unwrap();
+        let offered: Vec<i64> = lines[0]
+            .candidates
+            .iter()
+            .map(|one| one.series.anilist_id)
+            .collect();
+        assert_eq!((lines.len(), offered), (1, vec![1, 9]));
+    }
+
+    #[tokio::test]
+    async fn a_folder_that_only_sounds_like_a_series_needs_more() {
+        let rig = Rig::new().await;
+        rig.put("Anime/Rainy/my own NAME - 08.mkv");
+        rig.scan().await;
+        rig.answer(Mode::Anime, "my own name", &[]);
+        rig.answer(Mode::Anime, "rainy", &[media(1, "Rainy Boy")]);
+        rig.answer(Mode::Anime, "frieren", &[media(2, "Frieren")]);
+        assert!(rig.sort().await.is_empty());
+        // A word in common.
+        rig.put("Anime/Rainy/a rainy thing - 03.mkv");
+        rig.scan().await;
+        rig.answer(Mode::Anime, "a rainy thing", &[]);
+        assert_eq!(rig.sort().await.len(), 1);
+        // And now the files beside it say so.
+        assert_eq!(rig.sort().await.len(), 1);
+        assert_eq!(
+            rig.files().await,
+            [
+                at("Anime/Rainy/a rainy thing - 03.mkv", 1, 3.0),
+                at("Anime/Rainy/my own NAME - 08.mkv", 1, 8.0),
+            ]
+        );
+        // A title of the series, with one stray file; and a collection that is called like a series.
+        rig.put("Anime/Berserk/Frieren - 01.mkv");
+        rig.put("Anime/Berserk/my own NAME - 05.mkv");
+        rig.put("Anime/Another/Frieren - 02.mkv");
+        rig.put("Anime/Another/Trigun - 01.mkv");
+        rig.put("Anime/Another/my own NAME - 05.mkv");
+        rig.scan().await;
+        rig.answer(Mode::Anime, "berserk", &[media(5, "Berserk")]);
+        rig.answer(Mode::Anime, "trigun", &[media(6, "Trigun")]);
+        rig.answer(Mode::Anime, "another", &[media(7, "Another")]);
+        rig.sort().await;
+        let files = rig.files().await;
+        assert!(files.contains(&at("Anime/Berserk/my own NAME - 05.mkv", 5, 5.0)));
+        assert!(files.contains(&("Anime/Another/my own NAME - 05.mkv".into(), None, None)));
     }
 
     #[tokio::test]

@@ -414,6 +414,51 @@ impl SeriesMatcher {
         Ok(id)
     }
 
+    /// AniList answered today about this title, whatever it said.
+    pub fn was_asked(&self, mode: Mode, title: &str, season: Option<u32>) -> bool {
+        let key = season_key(&normalize_title(title), season.unwrap_or(1));
+        self.anilist.cached(mode, &key).is_some()
+    }
+
+    /// `title` is one of the series' own, or one the user picked it for. A guess can be sure with less.
+    pub async fn is_a_title_of(
+        &self,
+        db: &Db,
+        title: &str,
+        season: Option<u32>,
+        series_id: i64,
+    ) -> Result<bool, IpcError> {
+        let key = normalize_title(title);
+        let picked: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM series_aliases WHERE series_id = ?1 AND source = 'user' AND normalized IN (?2, ?3))",
+        )
+        .bind(series_id)
+        .bind(&key)
+        .bind(season_key(&key, season.unwrap_or(1)))
+        .fetch_one(&db.reader)
+        .await?;
+        if picked {
+            return Ok(true);
+        }
+        type Titles = (Option<String>, Option<String>, Option<String>, String);
+        let titles: Option<Titles> = sqlx::query_as(
+            "SELECT title_romaji, title_english, title_native, COALESCE(synonyms, '[]') FROM series WHERE id = ?1",
+        )
+        .bind(series_id)
+        .fetch_optional(&db.reader)
+        .await?;
+        let Some((romaji, english, native, synonyms)) = titles else {
+            return Ok(false);
+        };
+        let synonyms: Vec<String> = serde_json::from_str(&synonyms).unwrap_or_default();
+        let bare = |key: &str| key.replace(' ', "");
+        Ok([romaji, english, native]
+            .into_iter()
+            .flatten()
+            .chain(synonyms)
+            .any(|title| bare(&normalize_title(&title)) == bare(&key)))
+    }
+
     /// What AniList said today about a title, best first. Empty when it was not asked: this never waits for it.
     pub fn guesses(&self, mode: Mode, title: &str, season: Option<u32>) -> Vec<SeriesCandidate> {
         let key = normalize_title(title);

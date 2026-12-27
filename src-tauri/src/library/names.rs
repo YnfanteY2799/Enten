@@ -13,36 +13,101 @@ use crate::series::title_of;
 use crate::settings::Mode;
 
 /// Folders people sort by. They name no series.
-const SORTING: [&str; 30] = [
+const SORTING: [&str; 95] = [
+    "action",
+    "adventure",
+    "airing",
     "anime",
-    "manga",
+    "animes",
+    "bd",
+    "bluray",
     "books",
     "chapters",
+    "comedy",
     "comics",
+    "completados",
     "complete",
     "completed",
+    "completos",
+    "current",
+    "descargas",
     "download",
     "downloads",
+    "drama",
+    "dropped",
+    "dub",
+    "dubbed",
+    "fantasy",
+    "favorites",
+    "favoritos",
+    "favourites",
     "film",
     "films",
     "finished",
+    "horror",
+    "isekai",
+    "josei",
     "library",
+    "manga",
+    "mangas",
+    "mecha",
+    "media",
+    "misc",
     "movie",
     "movies",
+    "music",
+    "mystery",
+    "new",
     "new folder",
+    "nueva carpeta",
+    "old",
+    "on hold",
     "ona",
     "onas",
+    "other",
+    "others",
+    "otros",
     "ova",
     "ovas",
+    "paused",
+    "peliculas",
+    "películas",
+    "pendientes",
+    "plan to read",
+    "plan to watch",
+    "planning",
+    "psychological",
+    "read",
     "reading",
+    "romance",
+    "sci-fi",
     "seasons",
+    "seinen",
     "series",
+    "shojo",
+    "shonen",
+    "shoujo",
+    "shounen",
+    "slice of life",
+    "sports",
+    "sub",
+    "subbed",
+    "temp",
+    "terminados",
+    "thriller",
+    "tmp",
+    "to read",
+    "to watch",
+    "torrents",
     "tv",
     "tv series",
     "tv shows",
     "unsorted",
     "video",
     "videos",
+    "viendo",
+    "vistos",
+    "watched",
     "watching",
 ];
 
@@ -76,6 +141,18 @@ pub(super) struct Called {
     /// The name has no number, and says nothing else either: the file can be a whole film.
     pub whole: bool,
     pub quality: String,
+    /// The nearest folder with a title, when the file has another one of its own.
+    pub above: Option<Above>,
+}
+
+/// The series a folder names.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Above {
+    pub title: String,
+    pub key: String,
+    pub season: Option<u32>,
+    /// The folder is this many below the mode's folder.
+    pub depth: usize,
 }
 
 fn pattern(cell: &'static LazyLock<Option<Regex>>) -> Option<&'static Regex> {
@@ -88,6 +165,18 @@ fn season_folder(name: &str) -> Option<u32> {
         Regex::new(r"(?i)^(?:season|saison|staffel|temporada|s)[ ._-]*(\d{1,2})$").ok()
     });
     pattern(&SEASON)?.captures(name.trim())?[1].parse().ok()
+}
+
+/// `Winter 2026`, `2026 Fall`: a season of the year.
+fn season_of_the_year(name: &str) -> bool {
+    static YEARLY: LazyLock<Option<Regex>> = LazyLock::new(|| {
+        let season = "(?:winter|spring|summer|fall|autumn|invierno|primavera|verano|otoño)";
+        Regex::new(&format!(
+            r"(?i)^(?:{season}[ ._-]*(?:\d{{4}})?|\d{{4}}[ ._-]*{season})$"
+        ))
+        .ok()
+    });
+    pattern(&YEARLY).is_some_and(|yearly| yearly.is_match(name.trim()))
 }
 
 /// `012`, `c012`, `Volume 05`, `第12話`.
@@ -121,12 +210,28 @@ fn folder_title(mode: Mode, name: &str) -> Option<(String, String, Option<u32>)>
     let sorts = is_in(&SORTING, name)
         || is_in(&EXTRAS, name)
         || season_folder(name).is_some()
+        || season_of_the_year(name)
         || numbered_folder(name);
     if sorts {
         return None;
     }
     let (title, key) = title_of(name, mode)?;
     Some((title, key, parse(name, mode).season))
+}
+
+/// Both name the same thing in part: "my own odd taxi" and "odd taxi". Short words say nothing.
+pub(super) fn share_a_word(a: &str, b: &str) -> bool {
+    let words = |key: &str| -> Vec<String> {
+        key.split(' ')
+            .filter(|word| word.len() > 3)
+            .map(String::from)
+            .collect()
+    };
+    let (a_words, b_words) = (words(a), words(b));
+    a_words.iter().any(|word| b_words.contains(word)) || {
+        let (a, b) = (a.replace(' ', ""), b.replace(' ', ""));
+        b.len() > 3 && a.contains(&b)
+    }
 }
 
 /// `path` is under the mode's folder. For a chapter that is a folder of images it is the path of that folder.
@@ -142,10 +247,12 @@ pub(super) fn called(mode: Mode, path: &str) -> Called {
         .any(|folder| is_in(&EXTRAS, folder) || season_folder(folder) == Some(0))
         || parsed.season == Some(0);
     let unit = unit_of(mode, name, &parsed).filter(|_| !extra);
-    let folder = folders
-        .iter()
-        .rev()
-        .find_map(|folder| folder_title(mode, folder).map(|found| (*folder, found)));
+    let named =
+        folders.iter().enumerate().rev().find_map(|(at, folder)| {
+            folder_title(mode, folder).map(|found| (at + 1, *folder, found))
+        });
+    let depth = named.as_ref().map(|(depth, ..)| *depth);
+    let folder = named.map(|(_, folder, found)| (folder, found));
 
     // "91 Days - 03" starts with a number too, but that one is its title.
     let number = leading_number(name);
@@ -162,6 +269,7 @@ pub(super) fn called(mode: Mode, path: &str) -> Called {
     let whole = folder.as_ref().map(|(folder, _)| parse(folder, mode));
     let quality = quality_of(&parsed, whole.as_ref().unwrap_or(&parsed));
     let folder = folder.map(|(_, found)| found);
+    let above = folder.clone().zip(depth);
     let (title, key, of_folder, used_folder) = match (folder, own) {
         (Some((title, key, season)), _) if from_folder => (title, key, season, true),
         (Some((_, key, season)), Some(own)) => {
@@ -185,6 +293,17 @@ pub(super) fn called(mode: Mode, path: &str) -> Called {
         Mode::Anime => parsed.season.or(season_above).or(of_folder),
         Mode::Manga => None,
     };
+    let above = above
+        .filter(|((_, other, _), _)| !used_folder && *other != key)
+        .map(|((title, key, of_folder), depth)| Above {
+            title,
+            key,
+            season: match mode {
+                Mode::Anime => parsed.season.or(season_above).or(of_folder),
+                Mode::Manga => None,
+            },
+            depth,
+        });
     // A year at the front is not an episode.
     let counted = number.filter(|n| used_folder && !extra && !(1900.0..2100.0).contains(n));
     let unit = unit.or_else(|| {
@@ -206,6 +325,7 @@ pub(super) fn called(mode: Mode, path: &str) -> Called {
         whole: unit.is_none() && !extra && !is_bonus(name),
         unit,
         quality,
+        above,
     }
 }
 
@@ -298,6 +418,38 @@ mod tests {
         assert_eq!(anime("Frieren/Frieren - NCOP1.mkv").2, None);
         assert!(!called(Mode::Anime, "Frieren/Extras/Interview.mkv").whole);
         assert!(called(Mode::Anime, "A Silent Voice (2016) [1080p].mkv").whole);
+    }
+
+    #[test]
+    fn a_folder_that_says_something_else_is_kept_beside_the_title() {
+        let above = |path: &str| {
+            let above = called(Mode::Anime, path).above?;
+            Some((above.key, above.season, above.depth))
+        };
+        let is = |key: &str, season, depth| Some((key.to_string(), season, depth));
+        assert_eq!(
+            above("Odd Taxi/my own NAME - 08.mkv"),
+            is("odd taxi", None, 1)
+        );
+        assert_eq!(
+            above("Mine/Odd Taxi/Season 2/my own NAME - 08.mkv"),
+            is("odd taxi", Some(2), 2)
+        );
+        // The same title, no title of its own, or a folder that only sorts.
+        assert_eq!(above("Odd Taxi/Odd Taxi - 08.mkv"), None);
+        assert_eq!(above("Odd Taxi/08.mkv"), None);
+        assert_eq!(above("my own NAME - 08.mkv"), None);
+        for sorts in ["Romance", "Winter 2026", "2026 Fall", "Favorites", "Vistos"] {
+            assert_eq!(above(&format!("{sorts}/my own NAME - 08.mkv")), None);
+        }
+    }
+
+    #[test]
+    fn words_in_common() {
+        assert!(share_a_word("my own name odd taxi", "odd taxi"));
+        assert!(share_a_word("oddtaxi mine", "odd taxi"));
+        assert!(!share_a_word("my own name", "odd taxi"));
+        assert!(!share_a_word("one of the two", "one the"));
     }
 
     #[test]
