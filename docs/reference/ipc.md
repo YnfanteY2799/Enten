@@ -18,7 +18,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 
 ### What is registered today
 
-`src-tauri/src/lib.rs` is the list of what exists; [`../STATUS.md`](../STATUS.md) keeps the count (146 on 26 Dec 2026). Every registered command is described below. These parts are **specified, not built**: *Library, series, progress* (except `library_scan`, `library_unsorted`, `library_match`, `library_list`, `library_set`, `library_remove`, `favorite_set`, `share_create`, `series_open`, `series_get`, `progress_set`, `units_mark_upto`, `units_set_done`, `player_detect`, `player_open`, `series_set_player`, `series_credits`, `people_list`, `people_get`, `plan_reorder`, `plan_star`, `favorites_list`, `favorites_reorder` and `home_tonight`), *Rules*, *Sync*, *Reader*, the built-in *Player* (M18), *Stats road and Recap*, *Library, Following and people*, and the v1.16 (RC-19) commands.
+`src-tauri/src/lib.rs` is the list of what exists; [`../STATUS.md`](../STATUS.md) keeps the count (156 on 27 Dec 2026). Every registered command is described below. These parts are **specified, not built**: `series_follow`, `series_set_incognito` and `history_list` of *Library, series, progress*, *Rules*, *Sync*, *Reader*, the built-in *Player* (M18), *Stats road and Recap*, *Library, Following and people*, and the v1.16 (RC-19) commands.
 
 ## Commands
 
@@ -294,8 +294,8 @@ New `IpcError` variants: `Locked`, `WrongSecret { triesLeft: number }`, `Wait { 
 | `lost_list` | `{ mode: Mode }` | `LostFile[]`, only of series in the library, without what is on its way back | 08 (F60, D-87) |
 | `lost_restore` | `{ fileIds: number[] }` | `{ started: number; search: number[] }`. `search`: the units that need *Get missing*. A file that is there again is passed over. Errors, when nothing could start: `disk_reserve`, `restore_busy` (its download is being checked), `torrent_add` | 08 (F60, D-87) |
 | `lost_forget` | `{ fileIds: number[] }` | `null`. Only files that are still gone | 08 (F60, D-87) |
-| `share_create_many` | `{ seriesId: number; fileIds: number[] }` | `ShareLink`. Errors: those of `share_create`, and `cancelled` | 08 (D-87) |
-| `share_cancel` | `{ seriesId: number }` | `null` | 08 (D-87) |
+| `share_create_many` | `{ seriesId: number; fileIds: number[] }` | `ShareLink`, once every file was read. `fileIds` as `series_get` gives them. Errors: those of `share_create`, and `cancelled`. `share_private` only when all of them are | 08 (D-87) |
+| `share_cancel` | `{ seriesId: number }` | `null`. `share_create_many` then answers `cancelled` | 08 (D-87) |
 | `plan_reorder` | `{ mode: Mode; seriesIds: number[] }` | `null` (F67) | 08 |
 | `plan_star` | `{ seriesId: number; starred: boolean }` | `null` (F67) | 08 |
 | `series_open` | `{ mode: Mode; anilistId: number }` | `{ id: number }`: the local series, made from AniList when there is none. It does not join the library | 08 |
@@ -333,7 +333,7 @@ Changed by M08:
 type ListStatus = "current" | "planning" | "completed" | "paused" | "dropped" | "repeating";
 type UnitKind = "episode" | "chapter" | "volume" | "special";
 type PlayerKind = "mpv" | "vlc" | "mpc-hc" | "potplayer" | "iina" | "custom";
-type ShareLink = { magnet: string; torrentId: number; kind: "original" | "new" };
+type ShareLink = { magnet: string; torrentId: number; kind: "original" | "new"; leftOut: number };   // leftOut: ticked files of a private tracker that are not in it
 type PersonKind = "studio" | "staff" | "author" | "artist" | "character" | "va";
 
 type LibraryItem = {

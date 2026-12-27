@@ -542,10 +542,18 @@ No new setting or command. `library.mine` in the address gains `untagged`.
 
 **7. Share a whole series.** *Share* gets *All of it* beside the list of files, and you can untick some.
 
-- When all of them came from one torrent, you get its original link. Else Enten makes a new torrent of the chosen files, in the folders they have in the library. It copies and moves nothing.
+- When all of them came from one torrent, and you left out nothing of it, you get its original link. Else Enten makes a new torrent of the chosen files, in the folders they have in the library. It copies and moves nothing.
 - Making it means reading every file once: minutes for a large series. It shows how far it is, and can be stopped.
 - The rules of §2.1 hold: off until you press it, the same warnings, *Stop sharing* in the same list. Files from a private tracker are left out, and it says how many.
 - The link has what was in it that day. Episodes that come later need a new link.
+- **What is in it:** the ticked files, with the subtitles that came with their episodes and every page of their chapters. The torrent has the name of the series' folder and the paths from there. A file from anywhere else in the computer goes in with its name only: a link never says where things are here.
+- Each file keeps the torrent that brought it, so its own link and *Get it back* work as before. What is in the new link is in `shared_files`.
+- Closing the dialog does not stop the reading. A message says when the link is ready, with *Copy*, and the dialog finds it again. *Stop making it* leaves nothing behind.
+- The same files again give the same link, without reading them again unless one changed.
+- When a file of a new link goes, or changes, its sharing ends: nobody else has that part. Make a new one for the rest. An original torrent can still be shared with what is left of it, and what is gone is not downloaded again in secret.
+- One ticked file is the same as *One file*.
+
+*Built 27 Dec 2026* (`library/whole.rs`, `engine/whole.rs`, `parts/ShareAll.tsx`, `utils/useShareAll.ts`). Checked in the separate copy with 16 made-up files (3.4 GB), through the page: stopped halfway, made with the dialog closed, downloaded by a second client on the same computer with identical bytes and folders, stopped and made again in 0.2 s, shared again after a restart, ended when an episode was deleted outside Enten, and a series removed with its files while its link was shared. In the mocked preview: errors, files left out, the original link, the keyboard alone, manga in Spanish and light at 900 px, reduced motion. Tests cover chapters of images, private trackers, files from other folders and a series of one torrent. DHT was off in that copy, so a link found by someone over the internet was not tried. Neither were a real private tracker, macOS and Linux.
 
 **Types:** in [`ipc.md`](ipc.md) → *Library, series, progress*.
 
@@ -566,6 +574,16 @@ ALTER TABLE library_items ADD COLUMN finish_by INTEGER;
 ```
 
 No new setting.
+
+**Migration 0021** (`schema-v13-shared-files.sql`, approved by Yassett on 27 Dec 2026), for *Share a whole series*. `files.torrent_file_id` can only name one torrent, and that stays the one that brought the file:
+
+```sql
+CREATE TABLE shared_files (
+  torrent_file_id INTEGER PRIMARY KEY REFERENCES torrent_files(id) ON DELETE CASCADE,
+  file_id         INTEGER REFERENCES files(id) ON DELETE SET NULL   -- NULL: the library forgot it, the link is not whole
+) STRICT;
+CREATE INDEX idx_shared_files_file ON shared_files(file_id);
+```
 
 **Not in this:** bin after watching by itself and *Free up space* (F21, M13), release preferences for what to keep (F25, M09), a plan over many series with hours a week (the rest of F51), Collections (M21).
 
