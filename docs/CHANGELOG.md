@@ -4,6 +4,19 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.20 · 26 Dec 2026 — The Library as a shelf over the water
+
+**Why:** the Library worked, but it looked like any media app, three yes/no filters were not enough to find something in a large library, and *Share* was hidden in a menu.
+
+### What changed
+
+- **D-80:** a stage from edge to edge, tabs as words, seven drawers to filter by, shelves of your own, eleven card styles (one in 3D), *Pick for me* and *A look inside* (`library.md` §6.6).
+- **D-78:** *Share* has a button on the Series page and in the Library, and its dialog lets you pick which file.
+- **Settings schema:** `library.group` and `library.shelves` added; `cardStyle` has eleven values and the old ones are changed over; `sort` gained `year`, `nearest`, `short` and `anilist`. Old files and backups still open.
+- **IPC:** `LibraryItem` gained `studio`, `season`, `averageScore` and `minutes`. No new command, no migration.
+
+---
+
 ## v1.19 · 26 Dec 2026 — 18+ sources on the Sources page
 
 **Why:** with the 18+ filter on, the Sources page left 18+ sources out without a word, so a repository looked as if nothing had been added to it.

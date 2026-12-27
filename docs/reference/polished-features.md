@@ -881,7 +881,7 @@ Asked t102u–t108u, approved pt108u. Screen contract: **`rc19-screens.md`**; pr
 - **Mode:** both. **Phase:** Phase 1. **Extends:** F114, F116. **Asked:** t105u.
 
 #### F155 · Library, New design · MVP · Phase 1 (M08) · M
-- **What:** the one design of the Library (D-79): the pond with the hovered or focused series beside it, Favorites shelf and tab, find and filter, sort incl. Recently aired, layout and card controls.
+- **What:** the one design of the Library (D-79, D-80): a stage with the hovered or focused series and the whole library in its water, tabs, seven filter drawers, shelves of your own, sort incl. Recently aired, *Pick for me*, *A look inside*, layout and card controls.
 - **Mode:** per mode. **Phase:** Phase 1. **Extends:** F114, F115. **Asked:** t105u.
 
 #### F156 · Following, New design · MVP · Phase 1 (M09–10) · M
@@ -949,7 +949,7 @@ Asked t102u–t108u, approved pt108u. Screen contract: **`rc19-screens.md`**; pr
 - **Mode:** both. **Phase:** Phase 1. **Extends:** F3. **Asked:** t107u.
 
 #### F172 · Library card styles · MVP · Phase 1 (M08) · S
-- **What:** Poster, Spine, Wide banner, Info-rich, Minimal, Book; each works with Grid / List / Compact; size and what a card shows; per mode. *Edit cards* on the Library shows each with one of your own series (D-79).
+- **What:** Poster, Obi, Spine, Ticket, Catalogue, Upright, and moving: Print, Depth, Foil, Waterline, Book (3D). Each works with Grid / List / Compact; size and what a card shows; per mode. *Cards* on the Library shows each with one of your own series (D-79, D-80).
 - **Mode:** per mode. **Phase:** Phase 3. **Extends:** F114. **Asked:** t108u.
 
 #### F173 · Settings search · MVP · Phase 1 (M06) · S

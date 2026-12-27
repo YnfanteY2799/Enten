@@ -279,7 +279,7 @@ New `IpcError` variants: `Locked`, `WrongSecret { triesLeft: number }`, `Wait { 
 
 | Command | Args | Result | Milestone |
 |---|---|---|---|
-| `library_list` | `{ mode: Mode }` | `LibraryItem[]`, the whole library of the mode. Tabs, tags, sort and view are worked out in the page, so changing them asks nothing (this replaces the earlier `tab` / `filters` args) | 08 |
+| `library_list` | `{ mode: Mode }` | `LibraryItem[]`, the whole library of the mode. Tabs, tags, sort and view are worked out in the page, so changing them asks nothing (this replaces the earlier `tab` / `filters` args). It also starts asking AniList for the score, minutes and author of series that lack them; `enten:library-changed` follows when they are in (D-80) | 08 |
 | `library_scan` | `{ mode?: Mode }` | `{ added: number; missing: number; unsorted: number; offline: Mode[] }` (`offline`: folders that could not be reached; nothing in them was marked missing). Answers within about 10 s of reading the disk; names AniList still has to answer arrive as `enten:library-changed`, and count as `unsorted` until then | 08 |
 | `library_unsorted` | `{ mode: Mode }` | `UnsortedFile[]`. A chapter made of images is one entry: `path` and `name` are its folder, `id` its first page. `candidates` come from what AniList answered in the last 24 h and can be empty; `series_match` asks | 08 |
 | `library_match` | `{ mode: Mode; fileIds: number[]; anilistId: number }` | `{ seriesId: number; linked: number; filed: number }`. Remembers the pick for the parsed name. Only files a download brought are moved. Also corrects files that have another series. `linked` counts the pages and subtitles that went along. Errors: `not_found`, `anilist_*` | 08 |
@@ -332,6 +332,9 @@ type LibraryItem = {
   titleUser: string | null; titleEnglish: string | null; titleRomaji: string; titleNative: string | null;
   cover: string | null; coverColor: string | null; banner: string | null;
   format: string | null; year: number | null; genres: string[]; tags: string[];
+  // For the drawers of the filter (D-80). null = not known: AniList is asked for the missing ones in the background.
+  studio: string | null;              // the author for manga
+  season: string | null; averageScore: number | null; minutes: number | null;
   airing: string | null;              // AniList's status: RELEASING, FINISHED …
   status: ListStatus; score: number | null;   // 0–10
   favorite: number | null;            // its place among the favorites; null = not one

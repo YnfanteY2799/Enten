@@ -1,6 +1,6 @@
 # Library, Series and playback (M08) · docs v1.17
 
-> **Contract for Milestone 08, approved by Yassett on 25 Dec 2026.** Decisions: sharing, filing and `Unsorted` (**D-76**), scope (**D-77**), Share (**D-78**), one Library (**D-79**). Commands and types: [`ipc.md`](ipc.md) → *Library, series, progress*. Tables: [`schema-v11-library.sql`](schema-v11-library.sql) (migration 0018; it has shipped, so later changes go in the next free number: 0019 is Home's widgets). Screens: [`library-following.md`](library-following.md), [`rc19-screens.md`](rc19-screens.md), SPEC-technical §3.4, §5.1, §10.
+> **Contract for Milestone 08, approved by Yassett on 25 Dec 2026.** Decisions: sharing, filing and `Unsorted` (**D-76**), scope (**D-77**), Share (**D-78**), one Library (**D-79**, **D-80**). Commands and types: [`ipc.md`](ipc.md) → *Library, series, progress*. Tables: [`schema-v11-library.sql`](schema-v11-library.sql) (migration 0018; it has shipped, so later changes go in the next free number: 0019 is Home's widgets). Screens: [`library-following.md`](library-following.md), [`rc19-screens.md`](rc19-screens.md), SPEC-technical §3.4, §5.1, §10.
 
 ## 1. Filing
 
@@ -57,6 +57,7 @@ Off by default. `downloads.shareWhenDone` (default `false`) replaces `downloads.
 | Came from a torrent | Gives that torrent's **original** magnet and shares it from the library. The link joins people who already share it |
 | Placed by hand, a direct download, or its torrent left the list | Makes a **new** torrent of that file (or folder of images). A new torrent has nobody else in it: only this computer has the file until someone finishes it |
 
+- **Where:** *Share* beside *Watch* on the Series page, in the menu of an episode, chapter, volume or extra file, and in the Library in quick edit, on a line of the List and in *A look inside*. It is there when a file of the series is here. The dialog has a list to pick which file; it starts with the next one, or the one its menu was opened on.
 - One file at a time. A new torrent has no tracker: people find it through DHT, so with `downloads.dht` off it answers `share_needs_dht`.
 - A file from a private tracker answers `share_private`: its magnet does not work outside the tracker. *Share after it finishes* still works for it.
 - It is shared until the user stops it (`seedUntil: "never"`), from Downloads › Sharing. Removing a **new** torrent never deletes the library file, even with *delete files*. The original torrent brought its files, so removing it with *delete files* deletes them.
@@ -141,8 +142,8 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 ## 6. Screens
 
 - **Library:** one design, with cards you can edit (D-79, instead of the three of F154). Tabs, find, filter, sort and view are worked out in the page from one `library_list`. Card styles (F172), quick edit, badge and *aired* sort (F167). Franchise cards and Collections are not shown until M21.
-  Built 26 Dec 2026: §6.1 and §6.5.
-- **Order of the favorites (F157):** the Favorites tab opens in *My order*. *Change order* makes it a list: drag by the handle, Space and the arrows, or the arrow buttons. The Favorites row above the shelf has the same order.
+  Built 26 Dec 2026: §6.1, §6.5 and, how it looks now, §6.6 (D-80).
+- **Order of the favorites (F157):** the Favorites tab opens in *My order*. *Change order* makes it a list: drag by the handle, Space and the arrows, or the arrow buttons.
 - **Series** `#/Series/:id`: SPEC-technical §3.4. A series card anywhere calls `series_open` first, which gives a series its id without adding it to the library. Built 26 Dec 2026: §6.2. Release options and *Get missing* use `search_query`; release comparison (F164) sets two or three of those results side by side, so neither needs a command.
 - **Not shown until they work:** *Read* (M10), *Follow* (M09). Manga can be opened in its folder and marked read.
 - **Previously (F162):** after 14 days away from a started series: where you stopped, when, and the titles of the last three units you finished. No plot recap: AniList has no episode summaries, and the prototype's text is mock.
@@ -283,6 +284,84 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 6. All of it works with the keyboard alone, in both themes, both languages, at 900 px and with reduced motion.
 
 **Checked 26 Dec 2026.** 1, 3 and 5 in a copy of the app with its own data and an old settings file, before and after a restart; the failed save of 5 in the mocked preview. 4 by a unit test for the folder name, not with a real download. 2 and 6 in the mocked preview, with real keys and pointer. Not run: macOS and Linux.
+
+### 6.6 The shelf over the water (D-80)
+
+*Approved by Yassett and built on 26 Dec 2026 (`src/components/pages/Library/`, `series/facts.rs`, `settings.rs`). A clickable proposal with real series went with it; it is not part of the repo. It takes the place of the pond, the bar and the card styles of §6.5; *Edit a series* stays as it is there.*
+
+**Why:** the page works, but it looks like any media app: a card in a card, a box of pills, the same poster in every slot. And three yes/no filters are not enough to find something in a large library.
+
+**The page, from the top:**
+
+1. **The stage** goes to the edges of the page instead of sitting in a card. The picture of the series you left off at, or point at, is printed in the mode's ink, gets its colour to the right, and lies upside down in the water. In the water stands every series, as tall as it is far along; the one shown is lit. With more series than fit, one column stands for several.
+2. **The tabs** are words in Mincho on the page, not in a box, with their counts. Your own shelves come after them.
+3. **The drawers** are the filter: one strip like a catalogue cabinet, with *find* first and then a drawer each for *Genre*, *Year*, *Length*, *How far*, *Yours*, *Made by* and *Score*. A drawer that is set says what it is set to, in ink, with a × to clear it. Pressing one opens it under the strip; the next one slides in from its side. *Esc* closes it. While the shelf scrolls the strip stays, lower.
+4. **What came out:** how many series, *Clear*, *Keep as a shelf*; then *Order*, *Shelves*, *Cards* and *Pick for me*. *Cards* opens the eleven styles as small real cards, with the layout and *Edit cards* under them.
+5. **The shelf.** Covers stand on a plank of ink. Its bright part is how far along the series is.
+
+**Changing tab:** the brush line stretches from the old word to the new one and lets go, and the new word grows. Cards that leave drop off the shelf, cards that stay glide to their new place, new ones are dealt from the side of the tab you went to. About half a second. A second press does not wait for the first. With reduced motion everything is simply there. The stretching line goes into the shared `Tabs`, so every page with an underline has it; the cards are the Library's.
+
+**Filters:** each choice has the count it would leave. A press is *with*, a second one *without*, a third one takes it away.
+
+| Drawer | What is in it |
+|---|---|
+| Genre | genres and your tags, each with a line for how much of the shelf has it |
+| Year | a chart of the library by year: drag over it, or type two years. For anime the season too |
+| Length | drawn as books, thicker when longer: 13 or fewer, 14 to 26, 27 to 100, over 100 or no end yet |
+| How far | drawn as covers in water: not started, started, nearly done, finished, untouched for 3 months |
+| Yours | something unwatched here, on this computer, nothing here, favorites, no score yet, still coming out |
+| Made by | format, and studio or author with a field to find one |
+| Score | two charts, yours and AniList's: press a bar for *at least* |
+
+Within a drawer, choices of the same kind add up (*TV or film*); genres and tags all have to fit; drawers narrow each other.
+
+**Order**, besides the six there are: newest, closest to the end, shortest, AniList's score. **Shelves:** one, or one per genre, decade, studio or author, stage.
+
+**Also new:**
+
+- **Your own shelves.** *Keep as a shelf* gives a filter a name and a tab. It fills itself. Rename, move and remove from its menu, with Undo. At most 12 a mode. Collections you fill by hand stay in M21.
+- **Pick for me** is a box of sticks, as at a shrine: one for each unfinished series on the shelf now, at most 15 at a time, picked at random. Three ways: *Shake the box*, grab the box and shake it yourself, or pull a stick out. The sticks rattle as the box moves, one works itself out, leaps, turns in the air and clatters on the floor (a small simulation, not a film, so no two are the same). Then it stands up, turns and opens as a paper slip with the series' name beside its cover, with *Watch* or *Find*, and *Put it back*. Never the same one twice in a row. The arrows go along the sticks and *Enter* takes one; with reduced motion the slip is simply there. Screen readers hear the name when it is out.
+- **A look inside:** *Space* on a card opens a small sheet with the synopsis, the next episodes and *Watch*, without leaving the shelf. The arrows go to the next series while it is open.
+- ***Share*** a file of a series without opening its page (§2.1).
+- **What waits:** the hours of unwatched episodes that are on this computer.
+
+**Card styles.** Eleven, instead of six. All show the same facts (*Edit cards*), keyboard focus does what the pointer does, and with reduced motion the moving ones stand still in their finished state.
+
+| Still | |
+|---|---|
+| **Poster** | the plain one: the cover on the plank |
+| **Obi** 帯 | the cover with a Japanese book's paper band: title, name in Japanese, next and progress |
+| **Spine** 背 | as wide as the series is long, heights that differ, a band when something is unwatched, 済 when finished |
+| **Ticket** 券 | a cinema ticket: the wide art, a bar code whose dark bars are what you watched, the next episode on the stub |
+| **Catalogue** 目 | a library card: facts on ruled paper, the cover clipped on, a stamp per episode |
+| **Upright** 縦 | the Japanese name as a poster, beside a strip of the cover |
+
+| Moving | |
+|---|---|
+| **Print** 版 | the cover in two inks; its colour spreads from where you point |
+| **Depth** 奥 | art, cover and title at three distances, which shift as you move |
+| **Foil** 箔 | a trading card that tilts, with waves of foil in the light; a gold edge when finished |
+| **Waterline** 水 | what you watched is above the water, the rest is under it. The water always moves: waves, light and bubbles, more when you point at it |
+| **Book** 本 | in **3D**: as thick as the series is long; it turns and opens on a page with the next episode |
+
+- *Banner*, *Info*, *Minimal* and the old *Book* go. Saved choices become *Ticket*, *Catalogue*, *Upright* and *Book*. Home keeps its own card styles.
+- The 3D is the browser's own, so there is no new library and nothing for the graphics card at rest. Only the card you point at moves, except *Waterline*, whose water moves on every card in view by transform and opacity alone. *Print* and *Waterline* draw a cover once and keep it. Goal: 500 series scroll without dropped frames.
+
+**Settings** (`library.*`): `cardStyle` is one of `poster`, `obi`, `spine`, `ticket`, `catalogue`, `upright`, `print`, `depth`, `foil`, `waterline`, `book`; old values are changed when the file is read. `sort` gains `year`, `nearest`, `short`, `anilist`. New: `group.anime` and `.manga` (`none` · `genre` · `decade` · `maker` · `stage`, default `none`), and `shelves`, a list of `{ id, mode, name, filter, sort, group }` in your order, where `filter` is the text of the address.
+
+**Types:** `LibraryItem` gains `studio: string | null` (the author for manga), `season: string | null`, `averageScore: number | null`, `minutes: number | null`. No new command and no migration: they are in `series` and its `metadata_json`. AniList's score and minutes are only known today for a series whose page was opened, so the Library asks for the missing ones in the background, many in one request, and keeps them. Until then a series counts as *not known* and is not left out in silence: the filter says how many.
+
+**Not in this:** your own cover picture (F128), changing several at once (F71), collections and franchises (M21).
+
+**Done when:**
+
+1. Every filter, order and shelf above works together, is in the address, and Back undoes one step.
+2. Your own shelves are there after a restart and in a backup, and old settings files still open with their card style changed over.
+3. Each of the eleven styles works in Grid, List and Compact, in three sizes, both themes and both modes, with long names, no cover and no known length.
+4. 500 series: typing, changing tab and scrolling stay smooth.
+5. All of it with the keyboard alone, in both languages, at 900 px and with reduced motion.
+
+**Checked 26 Dec 2026.** 2 in a copy of the app with its own data: an old settings file, a restart, and a backup taken and restored; there too, a link made by *Share* from *A look inside*, and AniList's scores coming in by themselves. 1, 3, 4 and 5 in the mocked preview with real covers, keys and pointer: 3 not in every combination of style, layout, size, theme and mode; 5 with samples of each. With 500 series the middle frame takes 8.5 ms in every style; *Spine*, *Book* and *Waterline* have single frames of 40 to 75 ms, measured without a graphics card. The other person's download from a link was tested with the engine, not on this screen. Not run: macOS and Linux.
 
 ## 7. Not in M08
 
