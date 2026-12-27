@@ -30,6 +30,8 @@ Finished, safe downloads are filed into the library, show up in Library and Seri
 7. **People.** Credits, index and profile. *(Built 26 Dec 2026: `library.md` §6.3.)*
 8. **What was waiting.** Home, Search, Plan, sidebar, qBittorrent matching, Tonight, then Continue frames. *(Built 26 Dec 2026: `library.md` §6.4.)*
 
+9. **Seven more things** (D-87, `library.md` §6.12): select several, *How long do you have?*, own covers, finish by a date, duplicates, lost files, sharing a whole series.
+
 ## Acceptance criteria
 
 - A finished, clean episode is in the right folder and in the Library without a manual scan, and nothing is left in quarantine or `completed`.
@@ -41,6 +43,7 @@ Finished, safe downloads are filed into the library, show up in Library and Seri
 - Closing VLC at 90 % marks the episode watched without asking; closing at 10 % leaves it in progress, and Watch resumes there.
 - Switching mode shows the other library, never a mixed one. With *Hide 18+* on, no adult series is in any answer.
 - Every string is in English and Spanish. The grid is one tab stop.
+- The eight points under *Done when* in `library.md` §6.12.
 
 **Checked 26 Dec 2026** in the running app on Windows: a copy with its own data, a second copy as the second client over loopback, a virtual drive to unplug, and a portable VLC. All pass. Two things it found were fixed the same day: *Recently downloaded* and the Home hero showed downloads of adult series with *Hide 18+* on, and in Spanish *Batch* and AniList's genre names were in English (now `genreName` in `src/utils/i18n/genre.ts`, seen in the mocked preview). Not run: a move between two real drives, macOS and Linux.
 

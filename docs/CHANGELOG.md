@@ -4,6 +4,19 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.26 · 27 Dec 2026 — Seven more things for the Library
+
+**Why:** M08 is meant to be complete when it closes, and changing fifty series one by one, or finding two copies of an episode, had no answer.
+
+### What changed
+
+- **D-87:** the contract of v1.25 is approved: select several, *How long do you have?*, own covers, finish by a date, duplicates, lost files and sharing a whole series (`library.md` §6.12). Its commands and types are in `ipc.md`.
+- `library_set_many` also has `remove`, so that removing several is all or nothing like the rest.
+- `library.md` §6.12-2: a volume counts as an hour, and a row of episodes ends where a number is left out.
+- Undo messages stand over sheets and dialogs. The lock screen and the privacy curtain stand over everything again, as `security-lock.md` §1 says: an open sheet covered them.
+
+---
+
 ## v1.25 · 27 Dec 2026 — A wave that changes the shelf, tags and gold
 
 **Why:** the shelf had already changed when the wave came, tags were hidden under *Genre*, and favorites looked like the rest.

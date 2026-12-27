@@ -1,6 +1,6 @@
 # Library, Series and playback (M08) · docs v1.17
 
-> **Contract for Milestone 08, approved by Yassett on 25 Dec 2026.** Decisions: sharing, filing and `Unsorted` (**D-76**), scope (**D-77**), Share (**D-78**), one Library (**D-79**, **D-80**, **D-82**, **D-83**, **D-84**, **D-85**, **D-86**). Commands and types: [`ipc.md`](ipc.md) → *Library, series, progress*. Tables: [`schema-v11-library.sql`](schema-v11-library.sql) (migration 0018; it has shipped, so later changes go in the next free number: 0019 is Home's widgets). Screens: [`library-following.md`](library-following.md), [`rc19-screens.md`](rc19-screens.md), SPEC-technical §3.4, §5.1, §10.
+> **Contract for Milestone 08, approved by Yassett on 25 Dec 2026.** Decisions: sharing, filing and `Unsorted` (**D-76**), scope (**D-77**), Share (**D-78**), one Library (**D-79**, **D-80**, **D-82**, **D-83**, **D-84**, **D-85**, **D-86**), seven more things for it (**D-87**). Commands and types: [`ipc.md`](ipc.md) → *Library, series, progress*. Tables: [`schema-v11-library.sql`](schema-v11-library.sql) (migration 0018; it has shipped, so later changes go in the next free number: 0019 is Home's widgets). Screens: [`library-following.md`](library-following.md), [`rc19-screens.md`](rc19-screens.md), SPEC-technical §3.4, §5.1, §10.
 
 ## 1. Filing
 
@@ -456,11 +456,11 @@ No new setting or command. `library.mine` in the address gains `untagged`.
 
 **Checked 27 Dec 2026** in the mocked preview: a filter on, *without* and off, four presses in a row, Back, with something typed, with 18 and 500 series, and with reduced motion; the alcove with 1, 2 and 3 favorites, in both modes, light and dark, at 900 px in Spanish and at 1700 px; the seam in all twelve card styles and in Compact. Not looked at: the built app.
 
-### 6.12 Seven more things for the Library (proposed)
+### 6.12 Seven more things for the Library (D-87)
 
-> **Proposed on 27 Dec 2026, waiting for Yassett's approval. Nothing here is built.** Yassett asked for all seven. They need new commands, tables or fields, so they are written down first. Once approved, this becomes D-87, the types move to `ipc.md`, and F71, F128, F40, F60 and a part of F51 move into M08.
+> **Approved by Yassett on 27 Dec 2026 (D-87).** Commands and types: [`ipc.md`](ipc.md). They are built one after the other; a line under each says when it was, and how it was checked.
 
-**In the order they would be built:**
+**In the order they are built:**
 
 | # | What | New command | Stored |
 |---|---|---|---|
@@ -478,8 +478,16 @@ No new setting or command. `library.mine` in the address gains `untagged`.
 - One undo for all of it. It shows at once and is saved when the toast ends, as *Remove* does today. All of it is saved, or none.
 - *Remove* keeps the files. Several series are never sent to the bin at once.
 - *Finished* changes the status, as in quick edit. It does not mark episodes watched.
+- The undo messages stand over the bar, and over an open sheet or dialog (they were hidden behind it before). The lock screen and the privacy curtain stand over everything.
 
-**2. How long do you have?** *Pick for me* gets a row on top: *Any*, *20 min*, *40 min*, *1 h*, *2 h*. The box then holds only series whose next episode is on this computer and fits, and the slip says what: *E17 and E18, 47 min*. An episode you are in the middle of counts for what is left. A chapter counts as seven minutes, as elsewhere. When nothing fits, it says so and offers the next longer time.
+*Built 27 Dec 2026* (`library/many.rs`, `parts/several/`). Checked in a separate copy of the app with real data: status, heart and *Remove* with Undo, saved when the message ends, and nothing changed when one series is refused. With 500 series, *All* takes 0.25 s. In the mocked preview: a failed save, Shift, the keyboard alone, manga, the List, 900 px in Spanish, reduced motion.
+
+**2. How long do you have?** *Pick for me* gets a row on top: *Any*, *20 min*, *40 min*, *1 h*, *2 h*. The box then holds only series whose next episode is on this computer and fits, and the slip says what: *E17 and E18, 47 min*. An episode you are in the middle of counts for what is left. A chapter counts as seven minutes, as elsewhere. When nothing fits, it says so and offers the next longer time that something fits in.
+
+- *Any* is as before: every unfinished series on the shelf. The time is kept while the page is open and is not a setting.
+- A volume counts as an hour, as in *Tonight*. The row of episodes ends where one is missing, is done, or a number is left out (chapter 10.5), so *E17 to E20* is always true.
+
+*Built 27 Dec 2026* (`ready` in `library/items.rs`, `utils/evening.ts`, `PickTime`, `PickNone`). Checked in the same copy (*1 h*: *E1 and E2, 48 min*), and in the mocked preview: an episode in progress, nothing that fits, nothing here at all, Spanish and light, reduced motion.
 
 **3. Your own covers.** In *Edit a series*: *Choose a picture*, or paste or drop one. You place it in a 2:3 frame; *AniList's cover* brings the old one back, and there is Undo.
 
@@ -514,29 +522,7 @@ No new setting or command. `library.mine` in the address gains `untagged`.
 - The rules of §2.1 hold: off until you press it, the same warnings, *Stop sharing* in the same list. Files from a private tracker are left out, and it says how many.
 - The link has what was in it that day. Episodes that come later need a new link.
 
-**Types:**
-
-```ts
-library_set_many({ seriesIds: number[]; status?: ListStatus; addTags?: string[]; removeTags?: string[]; favorite?: boolean }): LibraryItem[]   // 1–2000 ids, all or none. Errors: not_found, invalid_args (such as a 21st tag)
-series_cover_set({ seriesId: number; image: string | null; color?: string }): null   // base64 JPEG; null = AniList's. Errors: not_found, invalid_args
-library_set   gains   finishBy?: number | null
-duplicates_list({ mode: Mode }): Duplicate[]
-duplicates_clean({ fileIds: number[] }): { removed: number; freed: number }   // Errors: last_copy (nothing was touched), folder_offline, trash_failed
-duplicates_keep({ unitId: number; keep: boolean }): null
-lost_list({ mode: Mode }): LostFile[]
-lost_restore({ fileIds: number[] }): { started: number; search: number[] }    // search: the units that need Get missing
-lost_forget({ fileIds: number[] }): null
-share_create_many({ seriesId: number; fileIds: number[] }): ShareLink         // Errors: those of share_create, and cancelled
-share_cancel({ seriesId: number }): null
-event enten:share-progress { seriesId: number; done: number; total: number }  // bytes read, at most twice a second
-
-type Duplicate = { seriesId: number; unitId: number; kind: UnitKind; number: number; keep: number; keepBoth: boolean; files: (LibraryFile & { shared: boolean })[] };
-type LostFile = { seriesId: number; unitId: number | null; kind: UnitKind | null; number: number | null; file: LibraryFile; from: "torrent" | "search" };
-// LibraryItem gains
-ready: number;             // how many of the next ones are here in a row
-finishBy: number | null;
-lost: number;
-```
+**Types:** in [`ipc.md`](ipc.md) → *Library, series, progress*.
 
 **Migration 0020:**
 

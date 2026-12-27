@@ -279,7 +279,7 @@ Everything below is approved for the polished version (2 Dec 2026) but is **not*
 | F37 | **Built-in player (libmpv)**: tracks, shaders, same progress pipeline as F20 | anime | v1.x | L |
 | F38 | **Statistics + yearly recap** with a locally rendered shareable card (v1.13: the road is F109, the recap story F110, the image F111) | both | v1.x | M |
 | F39 | **Collections, tags, custom lists** (optional AniList custom-list mapping) | both | v1.x | M |
-| F40 | **Duplicate & quality cleanup** (works with F21, F25) | both | v1.x | M |
+| F40 | **Duplicate & quality cleanup** (works with F21, F25) | both | MVP (M08, D-87) | M |
 | F41 | **Mobile remote over LAN** (QR pairing, Noise, no relay) | both | v1.x | L |
 | F42 | **Skip intro & credits**: file chapters, user markers, AniSkip (opt-in), local detection | anime | Polished 1.0 | M |
 | F43 | **Next-up: auto-play + pre-fetch** of the next episodes/chapters | both | Polished 1.0 | M |
@@ -290,7 +290,7 @@ Everything below is approved for the polished version (2 Dec 2026) but is **not*
 | F48 | **New season & movie alerts** | both | Polished 1.0 | S |
 | F49 | **Reader image tools**: border crop, letterbox, sharpen/upscale, night invert | manga | Polished 1.0 | M |
 | F50 | **Bookmarks & panel notes** gallery | manga | Polished 1.0 | M |
-| F51 | **Time estimates & catch-up plan** (includes manga read-time) | both | Polished 1.0 | S |
+| F51 | **Time estimates & catch-up plan** (includes manga read-time) | both | Polished 1.0; *Finish by a date* in M08 (D-87) | S |
 | F52 | **Journal: ratings & reviews** (optional tracker notes sync) | both | Polished 1.0 | M |
 | F53 | **Anime ↔ manga link-up** ("continue from chapter X"; libraries never mix) | both | Polished 1.0 | M |
 | F54 | **Relation map** in watch order | both | Polished 1.0 | M |
@@ -299,7 +299,7 @@ Everything below is approved for the polished version (2 Dec 2026) but is **not*
 | F57 | **Local recommendations** | both | Polished 1.0 | M |
 | F58 | **Create Source builder** (declarative, AI-free, last wave) | both | Polished 1.0 | L |
 | F59 | **Travel / offline pack** | both | Polished 1.0 | M |
-| F60 | **Repair missing files** | both | Polished 1.0 | S |
+| F60 | **Repair missing files** | both | MVP (M08, D-87) | S |
 | F61 | **Efficient filing** (hardlink / reflink) | both | Polished 1.0 | M |
 | F62 | **Remote engine / seedbox** (qBittorrent, Transmission, headless daemon) | both | Polished 1.0 | L |
 | ~~F63~~ | ~~Household profiles~~ **Withdrawn in v1.12 (D-55)** | n/a | n/a | n/a |
@@ -310,7 +310,7 @@ Everything below is approved for the polished version (2 Dec 2026) but is **not*
 | F68 | **Home section builder** (extends F32: smart section types, hide/rename/reorder, presets incl. Tonight / Offline, five ready-made types since v1.5; tracker types stay Polished) | both (per mode) | **MVP** | S |
 | F69 | **OLED / true black** (extends F12) | both | **MVP** | S |
 | F70 | **Search filters** (MVP) + **saved searches with notify** (v1.x) | both | MVP / v1.x | S |
-| F71 | **Library list view + bulk actions** | both | v1.x (Arc 8) | S |
+| F71 | **Library list view + bulk actions** | both | MVP (M08, D-87) | S |
 | F72 | **History filters + CSV export** | both | v1.x (Arc 7) | S |
 | F73 | **SeaDex best-release picks** (opt-in, off by default; badges in Search/Series, prefer for batches, upgrade suggestions; `releases.moe`, cached 7 d) | anime | v1.x (Arc 7) | S |
 | F74 | **Season planner** (extends F28: keep/maybe/skip → Plan to Watch, auto-follow on premiere, end-of-season recap) | anime | Polished 1.0 (Arc 11) | M |
@@ -367,7 +367,7 @@ Everything below is approved for the polished version (2 Dec 2026) but is **not*
 | F125 | **Reader auto-scroll and auto page turn**: long strip scrolls at a chosen speed; paged mode turns every N seconds; pause on touch / key, speed per series | manga | v1.x (Arc 13 (reader); Phase 2) | S |
 | F126 | **Skip duplicate chapters**: when two groups release the same chapter, keep the preferred group and hide the rest in reading order; the choice is per series | manga | v1.x (10; Phase 2) | S |
 | F127 | **Light novels (EPUB)**: EPUB reader inside manga mode (kind 'novel'): paginated or scroll, font, size, line height, margins, sepia / dark, progress by location, F20 progress and tracker sync as volumes / chapters | manga | v1.x (10b; Phase 2) | M |
-| F128 | **Custom covers**: pick a local image or a frame / page as a series cover; stored in app data, kept in backups, never uploaded | both | v1.x (08; Phase 2) | XS |
+| F128 | **Custom covers**: pick a local image or a frame / page as a series cover; stored in app data, kept in backups, never uploaded | both | MVP (M08, D-87) | XS |
 | F129 | **Home blocks**: hero carousel on a pre-blurred backdrop (F113 High), airing-today countdown strip, continue row with 'x min left', seasonal widget, 'this day last year' from the journal, time-of-day greeting, subtle ink ambient, now-playing music strip, milestones; all optional blocks | both | v1.x (07 follow-up; Phase 3) | M |
 | F130 | **Music, redesigned, with a global strip**: Music page with a now-playing hero, season carousel and theme cards with the episode clip frame, per-season playlists, 'now playing in this episode' chip in the player; a global mini strip that keeps playing across every screen (and survives mode switches) | anime | Polished (Arc 11 (with F80 / F81); Phase 3) | M |
 | F131 | **Journal screen**: the home for F52: timeline by day per mode, rating spread, notes per episode / chapter, FTS5 search, filters (series, rating, date, has review, synced), Markdown / JSON export, 'on this day' memories; review sync is F138 | both | Polished (Arc 11 (with F52, moved earlier); Phase 3) | S |
