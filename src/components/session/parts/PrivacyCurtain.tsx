@@ -29,7 +29,7 @@ export default function PrivacyCurtain(): ReactNode {
 					key="curtain"
 					data-privacy-curtain=""
 					initial={reduce ? false : { opacity: 0 }}
-					className="fixed inset-0 z-80 bg-[#07090e]"
+					className="fixed inset-0 z-390 bg-[#07090e]"
 					exit={{ opacity: 0, transition: { duration: reduce ? 0 : 0.1, ease: EASE_OUT_STRONG } }}
 					animate={{ opacity: 1, transition: { duration: reduce ? 0 : 0.12, ease: EASE_OUT_STRONG } }}
 				/>

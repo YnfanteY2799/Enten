@@ -5,6 +5,7 @@ import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { m, AnimatePresence } from "motion/react";
 import { useEffect, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 /** More than this and the oldest wait out of sight; their timers still run. */
 const VISIBLE = 3;
@@ -30,6 +31,12 @@ function ToneIcon({ tone }: { tone: Toast["tone"] }): ReactNode {
  *
  * Pointing at the stack or focusing it stops every countdown. Ctrl+Z (⌘Z) undoes the newest, outside text fields.
  * Leaving the page runs what is still waiting, so a delete is never lost half-way.
+ *
+ * They stand over sheets and dialogs (up to `z-231`), which offer an undo too, and under menus (`z-240`). A bar at the foot of a page lifts them
+ * with `--toast-lift`.
+ *
+ * Trap: they are drawn in the body. Inside the window's frame, which is a layer of its own, every sheet covers them whatever their `z` is. An open
+ * dialog hides the rest of the body from screen readers, except what has `aria-live`.
  *
  * @example
  * ```tsx
@@ -60,10 +67,11 @@ export default function Toasts(): ReactNode {
 		};
 	}, []);
 
-	return (
+	return createPortal(
 		<section
+			aria-live="polite"
 			aria-label={t("toast.region")}
-			className="pointer-events-none fixed inset-x-0 bottom-5 z-[60] flex flex-col items-center gap-2 px-4"
+			className="pointer-events-none fixed inset-x-0 bottom-[calc(1.25rem+var(--toast-lift,0px))] z-235 flex flex-col items-center gap-2 px-4 transition-[bottom] duration-200"
 			onPointerEnter={(): void => holdToasts(true)}
 			onPointerLeave={(): void => holdToasts(false)}
 			onFocus={(): void => holdToasts(true)}
@@ -133,6 +141,7 @@ export default function Toasts(): ReactNode {
 					</m.div>
 				))}
 			</AnimatePresence>
-		</section>
+		</section>,
+		document.body,
 	);
 }

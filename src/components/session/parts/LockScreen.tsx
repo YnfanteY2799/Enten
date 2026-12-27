@@ -164,7 +164,7 @@ export default function LockScreen(): ReactNode {
 					aria-label={t("session.lock.aria")}
 					exit={{ opacity: 0, transition: { duration: 0.22, ease: EASE_OUT_STRONG } }}
 					animate={{ opacity: 1, transition: { duration: 0.3, ease: EASE_OUT_STRONG } }}
-					className="fixed inset-0 z-90 grid place-items-center overflow-hidden bg-[#07090e] text-foreground"
+					className="fixed inset-0 z-400 grid place-items-center overflow-hidden bg-[#07090e] text-foreground"
 				>
 					<div className="pointer-events-none absolute inset-0 z-0 overflow-hidden" aria-hidden>
 						<AsciiSharks
