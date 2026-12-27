@@ -107,7 +107,7 @@ A hero answers the question someone opens that screen with, from real data, and 
 |---|---|---|
 | Home | Where was I? | Goes on with what you are in the middle of |
 | Search | Where is it? | Takes the words, the filters and the sources to ask |
-| Library | What do I have, and what is ready now? | Says what is on this computer, shows where every series stands, and filters the shelf |
+| Library | What do I have, and what is ready now? | Says what is on this computer, shows where every series stands, the room they take and what comes out this week, and filters the shelf |
 | Downloads | How is it going? | Shows the speed, and sets the limits |
 | Sources | Do they answer? | Shows who answers and how fast, and checks them |
 | Series, People | What is this one? | Is about that one alone, with its own actions |

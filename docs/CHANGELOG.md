@@ -4,6 +4,16 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.24 · 27 Dec 2026 — Stop sharing from the Library
+
+**Why:** what you share could only be stopped in Downloads, and the words under the hero's water were hard to read.
+
+### What changed
+
+- **D-85:** *What you share*, with *Stop sharing*; Progress, Space and This week in the Library's hero; a wave when a filter changes; the card style *Enso*; a larger *Find* (`library.md` §6.10). `ipc.md`: `LibraryItem.shares`. `settings.schema.json`: `enso`.
+
+---
+
 ## v1.23 · 27 Dec 2026 — A hero for each screen
 
 **Why:** the Library's hero showed the same as Home's.

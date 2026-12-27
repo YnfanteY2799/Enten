@@ -348,6 +348,13 @@ type LibraryItem = {
   // The newest unit that is out, else the stored next airing once it has passed, else a week before it.
   lastAiredAt: number | null; lastActivityAt: number | null; addedAt: number;
   startedAt: number | null; completedAt: number | null;
+  shares: LibraryShare[];             // what of it others can download from here now, the newest first (D-85)
+};
+// A finished torrent that is shared, or paused while shared. `torrent_set_options` with `share: false` stops it.
+type LibraryShare = {
+  torrentId: number; name: string; paused: boolean;
+  made: boolean;                      // a torrent Enten made with Share, not the one the files came from
+  fileIds: number[];                  // the files of this series in it
 };
 type NextUnit = { unitId: number; kind: UnitKind; number: number; title: string | null; fileId: number | null; fraction: number; positionS: number | null; durationS: number | null };
 

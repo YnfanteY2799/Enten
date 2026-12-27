@@ -1,6 +1,6 @@
 # Library, Series and playback (M08) · docs v1.17
 
-> **Contract for Milestone 08, approved by Yassett on 25 Dec 2026.** Decisions: sharing, filing and `Unsorted` (**D-76**), scope (**D-77**), Share (**D-78**), one Library (**D-79**, **D-80**, **D-82**, **D-83**, **D-84**). Commands and types: [`ipc.md`](ipc.md) → *Library, series, progress*. Tables: [`schema-v11-library.sql`](schema-v11-library.sql) (migration 0018; it has shipped, so later changes go in the next free number: 0019 is Home's widgets). Screens: [`library-following.md`](library-following.md), [`rc19-screens.md`](rc19-screens.md), SPEC-technical §3.4, §5.1, §10.
+> **Contract for Milestone 08, approved by Yassett on 25 Dec 2026.** Decisions: sharing, filing and `Unsorted` (**D-76**), scope (**D-77**), Share (**D-78**), one Library (**D-79**, **D-80**, **D-82**, **D-83**, **D-84**, **D-85**). Commands and types: [`ipc.md`](ipc.md) → *Library, series, progress*. Tables: [`schema-v11-library.sql`](schema-v11-library.sql) (migration 0018; it has shipped, so later changes go in the next free number: 0019 is Home's widgets). Screens: [`library-following.md`](library-following.md), [`rc19-screens.md`](rc19-screens.md), SPEC-technical §3.4, §5.1, §10.
 
 ## 1. Filing
 
@@ -60,7 +60,7 @@ Off by default. `downloads.shareWhenDone` (default `false`) replaces `downloads.
 - **Where:** *Share* beside *Watch* on the Series page, in the menu of an episode, chapter, volume or extra file, and in the Library in quick edit, on a line of the List and in *A look inside*. It is there when a file of the series is here. The dialog has a list to pick which file; it starts with the next one, or the one its menu was opened on.
 - One file at a time. A new torrent has no tracker: people find it through DHT, so with `downloads.dht` off it answers `share_needs_dht`.
 - A file from a private tracker answers `share_private`: its magnet does not work outside the tracker. *Share after it finishes* still works for it.
-- It is shared until the user stops it (`seedUntil: "never"`), from Downloads › Sharing. Removing a **new** torrent never deletes the library file, even with *delete files*. The original torrent brought its files, so removing it with *delete files* deletes them.
+- It is shared until the user stops it (`seedUntil: "never"`): from *What you share* in the Library, from *Share* on that file, or from Downloads › Sharing (§6.10). Removing a **new** torrent never deletes the library file, even with *delete files*. The original torrent brought its files, so removing it with *delete files* deletes them.
 - Enten sends the link nowhere: no index site, no upload. Whoever has the link can download the file.
 - The dialog says, before it makes the link: Enten has to stay open; one of the two sides needs an open port; it is not private (others in the torrent see this computer's IP address, and DHT records it); the user is the one distributing the file.
 
@@ -142,7 +142,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 ## 6. Screens
 
 - **Library:** one design, with cards you can edit (D-79, instead of the three of F154). Tabs, find, filter, sort and view are worked out in the page from one `library_list`. Card styles (F172), quick edit, badge and *aired* sort (F167). Franchise cards and Collections are not shown until M21.
-  Built 26 Dec 2026: §6.1, §6.5 and, how it looks now, §6.6 (D-80) §6.7 (D-82), §6.8 (D-83) and §6.9 (D-84).
+  Built 26 Dec 2026: §6.1, §6.5 and, how it looks now, §6.6 (D-80) §6.7 (D-82), §6.8 (D-83), §6.9 (D-84) and §6.10 (D-85).
 - **Order of the favorites (F157):** the Favorites tab opens in *My order*. *Change order* makes it a list: drag by the handle, Space and the arrows, or the arrow buttons.
 - **Series** `#/Series/:id`: SPEC-technical §3.4. A series card anywhere calls `series_open` first, which gives a series its id without adding it to the library. Built 26 Dec 2026: §6.2. Release options and *Get missing* use `search_query`; release comparison (F164) sets two or three of those results side by side, so neither needs a command.
 - **Not shown until they work:** *Read* (M10), *Follow* (M09). Manga can be opened in its folder and marked read.
@@ -416,6 +416,28 @@ No setting or command changes.
 No setting, command or address changes.
 
 **Checked 27 Dec 2026** in the mocked preview: both modes, light, dark and black, English, and Spanish at 900 px, 1920 px, 1, 18 and 500 series, nothing on this computer, reduced motion; each press and Back; the parts of the water and the years from the keyboard; *Year* with 1, 4 and 16 years; text contrast. Scrolling 500 series costs the same with the mist as without. The line of progress was looked at in *Poster*, *Spine*, *Print*, *Depth*, *Foil* and *Upright* and in the List. Not looked at: the built app.
+
+### 6.10 Stop sharing, a hero with three views, a wave and Enso (D-85)
+
+*Asked for by Yassett on 27 Dec 2026. Where it differs from §6.7 to §6.9, this one holds.*
+
+1. **What you share.** A pill in the hero, *Sharing 2*, is there while something of the open library is shared. It opens a list (`?shared=1`): the series, the file or torrent, whether it is your own link or the original torrent, how many are connected and what was sent; *Copy link*, *Stop sharing*, and *Stop all*. *Share* on a card is lit when something of that series is shared, and *Yours › Shared* in the filter leaves only those.
+   - Stopping works at once: it writes `share: false` with `torrent_set_options`, and the files stay. It does not wait for an undo toast, which a dialog would cover. The row stays until the list closes, with *Share again*, which gives the same link.
+   - *Share* on a file that is shared already (Library and Series page) shows its state, *Copy link* and *Stop sharing* instead of offering to make the link again. The button on the Series page says *Sharing*.
+   - A torrent of several files stops as a whole, and the dialog says how many files that is.
+2. **The hero has three views**, with a switch (`?hero=space`, `?hero=week`), as one water that walks to its new heights:
+   - *Progress*: what §6.9 describes.
+   - *Space*: how much the library takes, about how much of that you have watched, and how full the drive is that downloads use. The water shows the four largest series and the rest; a press on one shows it with the bin, *Share* and a way back. *Show what I watched* filters the shelf (*Yours › Something watched here*), and *Largest first* sorts it. What you watched is an estimate: the files of a series are taken as equally large.
+   - *This week*: what comes out in the next seven days, day by day, with the next three by name. A press on a day shows only that day.
+   - *Space* is there when something is on this computer, and *This week* when a series has a date.
+3. **The words under the water** stand on solid ground, larger and in full contrast. The part that is picked is filled.
+4. **A wave.** Each time a choice of the filter changes, a dithered wave runs over the shelf from where you pressed, and the cards bob as it comes by. Taking a choice off lets it run home. Typing sends none, and neither does reduced motion.
+5. ***Enso* 円**, a twelfth card style and the first of the moving ones: the cover through a round window in a wall of its colour, and around it the circle of a brush, which closes as you get to the end. A koi swims where you are. Pointing at it opens the window over the whole card. The defaults do not change (*Poster*, *Spine*).
+6. ***Find*** has a row of its own over the pills, as wide as the page and larger.
+
+New: the value `enso` of `library.cardStyle`, and `LibraryItem.shares` (`ipc.md`). No new command.
+
+**Checked 27 Dec 2026** in the mocked preview: the three views with 2 and 18 series, in both modes, light, dark and black, and Spanish; nothing shared and nothing airing; stopping one, *Share again*, *Stop all*, and the same from a series; the wave out and home, and with reduced motion; *Enso* in Grid, Compact and List, medium and large; the hero and the dialogs from the keyboard; text contrast. With 500 series, scrolling without a graphics card, the middle frame takes about 13 ms in *Enso*, 17 ms in *Waterline* and 8 ms in *Poster*. Not looked at: the built app, and stopping a real share from these buttons (the engine's part has its own tests).
 
 ## 7. Not in M08
 
