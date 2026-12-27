@@ -1,6 +1,6 @@
 # Library, Series and playback (M08) · docs v1.17
 
-> **Contract for Milestone 08, approved by Yassett on 25 Dec 2026.** Decisions: sharing, filing and `Unsorted` (**D-76**), scope (**D-77**), Share (**D-78**), one Library (**D-79**, **D-80**). Commands and types: [`ipc.md`](ipc.md) → *Library, series, progress*. Tables: [`schema-v11-library.sql`](schema-v11-library.sql) (migration 0018; it has shipped, so later changes go in the next free number: 0019 is Home's widgets). Screens: [`library-following.md`](library-following.md), [`rc19-screens.md`](rc19-screens.md), SPEC-technical §3.4, §5.1, §10.
+> **Contract for Milestone 08, approved by Yassett on 25 Dec 2026.** Decisions: sharing, filing and `Unsorted` (**D-76**), scope (**D-77**), Share (**D-78**), one Library (**D-79**, **D-80**, **D-82**). Commands and types: [`ipc.md`](ipc.md) → *Library, series, progress*. Tables: [`schema-v11-library.sql`](schema-v11-library.sql) (migration 0018; it has shipped, so later changes go in the next free number: 0019 is Home's widgets). Screens: [`library-following.md`](library-following.md), [`rc19-screens.md`](rc19-screens.md), SPEC-technical §3.4, §5.1, §10.
 
 ## 1. Filing
 
@@ -142,7 +142,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 ## 6. Screens
 
 - **Library:** one design, with cards you can edit (D-79, instead of the three of F154). Tabs, find, filter, sort and view are worked out in the page from one `library_list`. Card styles (F172), quick edit, badge and *aired* sort (F167). Franchise cards and Collections are not shown until M21.
-  Built 26 Dec 2026: §6.1, §6.5 and, how it looks now, §6.6 (D-80).
+  Built 26 Dec 2026: §6.1, §6.5 and, how it looks now, §6.6 (D-80) and §6.7 (D-82).
 - **Order of the favorites (F157):** the Favorites tab opens in *My order*. *Change order* makes it a list: drag by the handle, Space and the arrows, or the arrow buttons.
 - **Series** `#/Series/:id`: SPEC-technical §3.4. A series card anywhere calls `series_open` first, which gives a series its id without adding it to the library. Built 26 Dec 2026: §6.2. Release options and *Get missing* use `search_query`; release comparison (F164) sets two or three of those results side by side, so neither needs a command.
 - **Not shown until they work:** *Read* (M10), *Follow* (M09). Manga can be opened in its folder and marked read.
@@ -287,6 +287,8 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 
 ### 6.6 The shelf over the water (D-80)
 
+> **How it looks changed on 27 Dec 2026: §6.7.** What it can do is still this.
+
 *Approved by Yassett and built on 26 Dec 2026 (`src/components/pages/Library/`, `series/facts.rs`, `settings.rs`). A clickable proposal with real series went with it; it is not part of the repo. It takes the place of the pond, the bar and the card styles of §6.5; *Edit a series* stays as it is there.*
 
 **Why:** the page works, but it looks like any media app: a card in a card, a box of pills, the same poster in every slot. And three yes/no filters are not enough to find something in a large library.
@@ -362,6 +364,27 @@ Within a drawer, choices of the same kind add up (*TV or film*); genres and tags
 5. All of it with the keyboard alone, in both languages, at 900 px and with reduced motion.
 
 **Checked 26 Dec 2026.** 2 in a copy of the app with its own data: an old settings file, a restart, and a backup taken and restored; there too, a link made by *Share* from *A look inside*, and AniList's scores coming in by themselves. 1, 3, 4 and 5 in the mocked preview with real covers, keys and pointer: 3 not in every combination of style, layout, size, theme and mode; 5 with samples of each. With 500 series the middle frame takes 8.5 ms in every style; *Spine*, *Book* and *Waterline* have single frames of 40 to 75 ms, measured without a graphics card. The other person's download from a link was tested with the engine, not on this screen. Not run: macOS and Linux.
+
+### 6.7 The Library in the app's own design (D-82)
+
+*Asked for by Yassett on 27 Dec 2026, after feedback that the page "does not look good enough" and "goes far away from the clean design of other screens". Everything §6.6 can do stays. Where the two differ in looks, this one holds.*
+
+**Why:** Home, Search, Sources and Downloads share one language: a title row, one rounded card on the pond, quiet tabs, round pills, pictures with round corners. The Library had its own: a picture from edge to edge, a chart without a legend, tabs in Mincho, a cabinet with brass handles and square covers.
+
+**The page, from the top:**
+
+1. **Title row**, as on every page: *Library* 書庫 with *Scan now*.
+2. **The hero** is the Koi Ink card with one series in it: the one you left off at, or the one you point at, with where you are, how far that is in dithered ink, and *Watch* or *Find*. Its cover is on the right. Up to three others you are on stand beside it, smaller; pressing one brings it forward. The line on top says how many series there are, how many are in progress and how much waits here. *Files need a series* is a pill beside it. The card keeps one height, so the shelf does not move while you point along it.
+3. **Tabs** as on Downloads, with counts. The line still stretches from one to the next. Your own shelves have a bookmark.
+4. **The filter** is *Find* and seven pills. One that is set says to what and has a ×. A press opens its choices in a card under the pills. *Length* and *How far* are drawn plainly: more books, and a cover filled as far as you are. *Esc* closes it.
+5. **The line:** the count, *Clear* and *Keep as a shelf*; *Order*, *Shelves*, *Cards* and *Pick for me*. In a narrow window a filtered line leaves out the three words in front of the choices, so it stays one row.
+6. **The shelf.** The eleven styles stay, with the app's round corners. Progress is a thin line under the cover instead of a plank, and what waits is a round count.
+
+**Gone:** the stage and its columns, the drawer cabinet, the plank, the paper flag.
+
+No setting, command or address changes.
+
+**Checked 27 Dec 2026** in the mocked preview with real covers: all eleven styles in Grid, a List, both themes, both modes, Spanish at 900 px, an empty library, nothing found; pointing, the arrows, *Esc*, Back; text contrast. With 500 series, scrolling without a graphics card, the middle frame takes about 8.5 ms in *Poster* and *Spine* and 17 ms in *Waterline*. *Waterline* was at 8.6 before in a 1280 px window: five covers fit in a row there now instead of four, so more water moves at once. With as many covers in a row it costs the same as before. Not looked at again: every style in every size and in Compact, and the page in the built app.
 
 ## 7. Not in M08
 

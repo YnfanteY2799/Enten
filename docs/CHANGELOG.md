@@ -4,6 +4,16 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.21 · 27 Dec 2026 — The Library in the app's own design
+
+**Why:** the Library had a look of its own, far from the clean one of the other screens.
+
+### What changed
+
+- **D-82:** the usual title row, one card on the pond with the series you left off at, quiet tabs, filter pills, and round corners on every card style (`library.md` §6.7). It can do the same as before.
+
+---
+
 ## v1.20 · 26 Dec 2026 — The Library as a shelf over the water
 
 **Why:** the Library worked, but it looked like any media app, three yes/no filters were not enough to find something in a large library, and *Share* was hidden in a menu.
