@@ -1873,6 +1873,7 @@ pub async fn library_set(
         tags: nullable::<Vec<String>>(&request, "tags")?.flatten(),
         started_at: nullable(&request, "startedAt")?,
         completed_at: nullable(&request, "completedAt")?,
+        finish_by: nullable(&request, "finishBy")?,
     };
     library.set(&app, &db, series_id, change).await
 }

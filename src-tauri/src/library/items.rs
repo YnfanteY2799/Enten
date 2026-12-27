@@ -76,6 +76,8 @@ pub struct LibraryItem {
     pub favorite: Option<i64>,
     pub plan: Option<Plan>,
     pub total_units: Option<i64>,
+    /// How many of the ones that are counted are out, as far as Enten knows them.
+    pub out: u32,
     pub done: u32,
     pub on_disk: u32,
     /// On disk and not watched or read.
@@ -90,6 +92,8 @@ pub struct LibraryItem {
     pub added_at: i64,
     pub started_at: Option<i64>,
     pub completed_at: Option<i64>,
+    /// The day the user wants to be done by.
+    pub finish_by: Option<i64>,
     /// What is shared of it now, or was when sharing was paused. The last one started first.
     pub shares: Vec<Share>,
 }
@@ -250,7 +254,7 @@ async fn read(
                 CASE s.mode WHEN 'manga' THEN COALESCE(json_extract(s.metadata_json, '$.detail.author'), json_extract(s.metadata_json, '$.facts.author')) \
                     ELSE json_extract(s.metadata_json, '$.studio') END AS studio, \
                 COALESCE(json_extract(s.metadata_json, '$.detail.score'), json_extract(s.metadata_json, '$.facts.score')) AS average_score, \
-                li.list_status, li.score, li.tags, li.on_disk_bytes, li.added_at, li.started_at, li.completed_at, \
+                li.list_status, li.score, li.tags, li.on_disk_bytes, li.added_at, li.started_at, li.completed_at, li.finish_by, \
                 (SELECT f.position FROM favorites f WHERE f.mode = s.mode AND f.kind = 'series' AND f.ref = s.id) AS favorite, \
                 po.position AS plan_position, po.starred, \
                 (SELECT MAX(h.at) FROM history h WHERE h.series_id = s.id AND h.deleted_at IS NULL AND h.event IN ('started','completed')) AS seen_at \
@@ -394,6 +398,10 @@ fn item(row: &SqliteRow, mut units: Vec<Unit>, now: i64) -> Result<LibraryItem, 
             .filter_map(|unit| Some((unit.number, unit.aired_at?))),
         now,
     );
+    let out = count(&|unit| {
+        unit.kind == counted
+            && (unit.completed || released.has(&unit.kind, unit.number, unit.aired_at))
+    });
     let plan: Option<i64> = row.try_get("plan_position")?;
     let seen: Option<i64> = row.try_get("seen_at")?;
     let at = next(&units, counted, &released);
@@ -432,6 +440,7 @@ fn item(row: &SqliteRow, mut units: Vec<Unit>, now: i64) -> Result<LibraryItem, 
             .transpose()?,
         status,
         total_units: total.filter(|&total| total > 0),
+        out,
         done,
         on_disk,
         waiting,
@@ -445,6 +454,7 @@ fn item(row: &SqliteRow, mut units: Vec<Unit>, now: i64) -> Result<LibraryItem, 
         added_at: row.try_get("added_at")?,
         started_at: row.try_get("started_at")?,
         completed_at: row.try_get("completed_at")?,
+        finish_by: row.try_get("finish_by")?,
         ready: at.map_or(0, |at| ready(&units[at..])),
         next: at
             .and_then(|at| units.into_iter().nth(at))
@@ -594,6 +604,7 @@ mod tests {
         );
         // Episode 3 is in the file of episode 2. Episode 4 is missing, and a special does not count.
         assert_eq!((one.done, one.on_disk, one.waiting), (1, 3, 2));
+        assert_eq!(one.out, 4, "the special is not counted");
         assert_eq!((one.favorite, one.last_activity_at), (Some(3), Some(100)));
         let next = one.next.as_ref().unwrap();
         assert_eq!((next.number, next.file_id), (2.0, Some(2)));
@@ -690,8 +701,8 @@ mod tests {
         assert_eq!(next(&all[1]), Some(("chapter".to_string(), 1.0)));
         let airing = one(&db, 3).await.unwrap().unwrap();
         assert_eq!(
-            (airing.done, next(&airing)),
-            (1, None),
+            (airing.done, airing.out, next(&airing)),
+            (1, 1, None),
             "episode 2 is not out"
         );
     }

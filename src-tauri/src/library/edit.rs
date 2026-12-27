@@ -24,7 +24,12 @@ pub struct Change {
     pub tags: Option<Vec<String>>,
     pub started_at: Option<Option<i64>>,
     pub completed_at: Option<Option<i64>>,
+    /// The day the user wants to be done by.
+    pub finish_by: Option<Option<i64>>,
 }
+
+/// The last moment of the year 9999. A page cannot write a later one.
+const LAST_DATE: i64 = 253_402_300_799_999;
 
 const MAX_TITLE: usize = 200;
 pub(super) const MAX_TAGS: usize = 20;
@@ -80,6 +85,7 @@ pub(super) async fn set(db: &Db, series_id: i64, change: Change) -> Result<(), I
         tags,
         started_at,
         completed_at,
+        finish_by,
     } = change;
     if score
         .flatten()
@@ -87,13 +93,13 @@ pub(super) async fn set(db: &Db, series_id: i64, change: Change) -> Result<(), I
     {
         return Err(wrong("a score goes from 0 to 10"));
     }
-    if [started_at, completed_at]
+    if [started_at, completed_at, finish_by]
         .into_iter()
         .flatten()
         .flatten()
-        .any(|at| at < 0)
+        .any(|at| !(0..=LAST_DATE).contains(&at))
     {
-        return Err(wrong("a date is not before 1970"));
+        return Err(wrong("a date is from 1970 to 9999"));
     }
     let title = title
         .map(|title| title.as_deref().map(clean_title).transpose())
@@ -158,14 +164,17 @@ pub(super) async fn set(db: &Db, series_id: i64, change: Change) -> Result<(), I
             // After the status, which dates a series by itself.
             sqlx::query(
                 "UPDATE library_items SET started_at = CASE WHEN ?2 THEN ?3 ELSE started_at END, \
-                   completed_at = CASE WHEN ?4 THEN ?5 ELSE completed_at END \
-                 WHERE series_id = ?1 AND (?2 OR ?4)",
+                   completed_at = CASE WHEN ?4 THEN ?5 ELSE completed_at END, \
+                   finish_by = CASE WHEN ?6 THEN ?7 ELSE finish_by END \
+                 WHERE series_id = ?1 AND (?2 OR ?4 OR ?6)",
             )
             .bind(series_id)
             .bind(started_at.is_some())
             .bind(started_at.flatten())
             .bind(completed_at.is_some())
             .bind(completed_at.flatten())
+            .bind(finish_by.is_some())
+            .bind(finish_by.flatten())
             .execute(&mut *conn)
             .await?;
             count_files(conn, series_id).await
@@ -463,6 +472,28 @@ mod tests {
             set(&db, 1, score(Some(11.0))).await.unwrap_err().code,
             "invalid_args"
         );
+    }
+
+    #[tokio::test]
+    async fn the_day_to_be_done_by_changes_alone() {
+        let (_dir, db) = open().await;
+        let by = |at| Change {
+            finish_by: Some(at),
+            ..Change::default()
+        };
+        set(&db, 1, by(Some(500))).await.unwrap();
+        set(&db, 1, status(ListStatus::Paused)).await.unwrap();
+        let item = one(&db, 1).await.unwrap().unwrap();
+        assert_eq!((item.finish_by, item.completed_at), (Some(500), None));
+        for wrong in [-1, LAST_DATE + 1, i64::MAX] {
+            assert_eq!(
+                set(&db, 1, by(Some(wrong))).await.unwrap_err().code,
+                "invalid_args"
+            );
+        }
+        assert_eq!(one(&db, 1).await.unwrap().unwrap().finish_by, Some(500));
+        set(&db, 1, by(None)).await.unwrap();
+        assert_eq!(one(&db, 1).await.unwrap().unwrap().finish_by, None);
     }
 
     #[tokio::test]
