@@ -180,10 +180,22 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 - **Watching another episode:** the round button on its card, or *Watch*, *Resume* and *Watch from the start* in its menu. *More* has *Open this series with*, once a player is picked and there is another one.
 - **Release options** asks the sources with `search_query` for the picked unit and keeps what is this series and covers the unit. The best is the first: a single release before a batch, then your sources' order, trusted groups and seeders. The quality switch narrows it. *Get* goes through Safety and sends `seriesId`, so the file is filed here.
 - ***Get missing*** lists what is out and not on disk, in one batch or one by one from mostly the same group. Safety looks at each; what it doubts is asked at the end.
-- ***Mark up to here*** shows at once and is written when the undo toast ends.
+- ***Mark up to here*** is in the menu of an episode or chapter. It shows at once and is written when the undo toast ends.
 - ***These files are another series*** moves the files to the right one with `library_match`, which remembers the names.
 - **Credits:** one row under the units: studio, staff, characters and their voices. Someone with two parts is there once. Each opens a profile (§6.3).
 - ***Share...*** says what it means first (Enten stays open, a port, not private), then makes the link.
+
+**Second round (D-89), built 27 Dec 2026:**
+
+- **Your progress** is a card with the count, the time left, AniList's score, yours, and a track with one mark per episode: watched, on disk, coming down, not out yet. Resting on a mark names it, pressing it picks that episode. − and + change the count by one, and pressing the number lets you type another. It is one change with one Undo once the pressing stops. A count higher than before marks the next ones; a lower one unmarks the last ones.
+- ***Edit progress*** is a window with the shelf, the count, your score and the two dates, saved together with one Undo. What follows by itself is shown before saving, with the rules of `library/progress.rs`: the first one moves *Up next* to *Watching* and sets the start date, the last one of a series that has ended finishes it, and one fewer opens it again. A series that is not in the Library joins it. Marking an episode, or watching it to the end, still does all of this alone.
+- **The bar at the top** has the name (press it to go up), the parts of the page, the count, *Edit progress*, the shelf, the heart, *More* and the main button, with your progress as a line under them. What does not fit goes away; the name, the count and the main button stay.
+- **A release you already have** is marked *You have it* and has *Play* where the others have *Get*; *Show* for a chapter, until *Read* (M10); its percent while it comes down. It is found by the torrent that brought the file (`LibraryFile.infohash`), else by its name, or by group, resolution and size together. The comparison does the same.
+- **Asking the sources again** empties the list and shows Kaeru going through the drawers until they answer.
+- **The column beside** folds card by card, or whole into a strip of icons while the page widens. What you fold is kept on this device, for every series. In a narrow window the cards are under each other and only fold one by one.
+- ***Detailed info*** is one card for what was *On disk* and the list of facts: size and files, how many of those that are out, quality, group, folder and *Get missing*; studio or author, season, status, dates, next one, format, length, genres and other names; when you added, started and finished it and last watched it. A row without an answer is left out.
+- **Episode cards** have a round check, *Play* or *Get* and *More* on the card. One that is not here is printed in dots, and fills in as it comes down. The next one says so.
+- ***Synopsis*** is a section of its own, as wide as the page.
 
 **Differs from the prototype on purpose:** *Plan* becomes the shelf menu (Watching, Up next, Finished...) once the series is in the library; your score is stars; an episode's date is under its title; *Get missing* asks how before it starts; a manga's backdrop is its cover out of focus, so the text stays readable.
 

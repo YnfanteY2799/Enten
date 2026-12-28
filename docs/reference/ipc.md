@@ -404,6 +404,7 @@ type LibraryFile = {
   id: number; path: string; name: string; bytes: number; missing: boolean;
   origin: "download" | "manual" | "import";
   resolution: string | null; group: string | null; unitTo: number | null;
+  infohash: string | null;            // of the torrent that brought it; only from series_get, null elsewhere
 };
 type UnsortedFile = { file: LibraryFile; parsed: ParsedRelease; candidates: { series: SeriesCard; confidence: number }[] };
 type Progress = { unitId: number; positionS: number | null; page: number | null; pages: number | null; fraction: number; completed: boolean; completedAt: number | null; updatedAt: number };

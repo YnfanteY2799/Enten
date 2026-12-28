@@ -4,6 +4,17 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.28 · 27 Dec 2026 — The Series page, second round
+
+**Why:** Yassett used the page and asked for nine changes.
+
+### What changed
+
+- **D-89:** *Edit progress* and a quick count take the place of the strip *Mark as watched up to here*; a release you have says *Play*; the side column folds; *On disk* and the facts are one card, *Detailed info*; new episode cards, facts and top bar; *Synopsis* is a section. The rules are in `library.md` §6.2, *Second round*.
+- `LibraryFile` has `infohash`, filled in by `series_get` only.
+
+---
+
 ## v1.27 · 27 Dec 2026 — Sixteen more things for the Library
 
 **Why:** what the SPEC gave M08 and was not built (name templates, *Rebuild*, info files), and what Mihon and Kavita have that a library needs, categories first.
