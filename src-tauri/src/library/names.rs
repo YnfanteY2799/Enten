@@ -258,6 +258,16 @@ fn folder_title(mode: Mode, name: &str) -> Option<(String, String, Option<u32>)>
     Some((title, key, parse(name, mode).season))
 }
 
+/// The folder has a title of its own, and does not only sort.
+pub(super) fn names_a_series(mode: Mode, folder: &str) -> bool {
+    folder_title(mode, folder).is_some()
+}
+
+/// `Season 02`, `v05`: a part of the series the folder above is of.
+pub(super) fn is_a_part(folder: &str) -> bool {
+    season_folder(folder).is_some() || numbered_folder(folder)
+}
+
 /// Both name the same thing in part: "my own odd taxi" and "odd taxi". Short words say nothing.
 pub(super) fn share_a_word(a: &str, b: &str) -> bool {
     let words = |key: &str| -> Vec<String> {

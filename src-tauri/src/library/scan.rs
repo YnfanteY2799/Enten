@@ -43,6 +43,14 @@ impl Root {
     pub fn holds(&self, key: &str) -> bool {
         inside(key, &path_key(&self.path.to_string_lossy()))
     }
+
+    /// The folder of the library a file is in. With both modes in one folder, `kind` decides: that of the file.
+    pub fn of<'a>(roots: &'a [Self], key: &str, kind: Option<Mode>) -> Option<&'a Self> {
+        roots
+            .iter()
+            .filter(|root| root.holds(key))
+            .max_by_key(|root| (kind == Some(root.mode), root.path.components().count()))
+    }
 }
 
 /// What a scan found, by `files.id`.

@@ -551,6 +551,20 @@ impl AniList {
         entries(&self.post(client, body).await?)
     }
 
+    /// Up to 50 entries at once. The ones AniList does not have are left out.
+    pub async fn by_ids(
+        &self,
+        client: &reqwest::Client,
+        mode: Mode,
+        ids: &[i64],
+    ) -> Result<Vec<AniMedia>, IpcError> {
+        let query = format!(
+            "query ($ids: [Int], $type: MediaType) {{ Page(perPage: 50) {{ media(id_in: $ids, type: $type) {{ {MEDIA_FIELDS} }} }} }}"
+        );
+        let body = json!({ "query": query, "variables": { "ids": ids, "type": media_type(mode) } });
+        page_of(&self.post(client, body).await?)
+    }
+
     /// The most popular series of each genre in `mode`, in the order given. Asked in one request when any genre is not cached; each
     /// genre is then cached on its own, like a title.
     pub async fn by_genre(

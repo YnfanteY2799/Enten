@@ -17,7 +17,7 @@ use crate::error::IpcError;
 use crate::settings::Mode;
 
 /// AniList gives a page of this many at most.
-const PER_REQUEST: usize = 50;
+pub(super) const PER_REQUEST: usize = 50;
 /// A score moves slowly.
 const FRESH_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 /// After AniList did not answer, it is left alone for this long.

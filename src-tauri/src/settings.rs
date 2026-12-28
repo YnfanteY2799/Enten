@@ -106,7 +106,7 @@ pub struct Settings {
     pub ui: Map<String, Value>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Mode {
     Anime,
@@ -972,6 +972,8 @@ pub struct LibraryView {
     pub unwatched_badge: bool,
     /// F115, with franchises (M21).
     pub group_franchises: bool,
+    /// D-88: `.enten/series.json` in the folder of each series.
+    pub series_file: bool,
 }
 
 impl Default for LibraryView {
@@ -987,6 +989,7 @@ impl Default for LibraryView {
             shelves: Vec::new(),
             unwatched_badge: true,
             group_franchises: true,
+            series_file: true,
         }
     }
 }

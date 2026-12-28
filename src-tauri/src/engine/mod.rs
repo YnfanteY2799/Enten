@@ -2429,6 +2429,44 @@ mod tests {
         assert!(folder.ends_with("Frieren - S01E01 [Kira][1080p].mkv"));
     }
 
+    /// The info file of somebody else's library, with a series of its own. The ones who share it still need its piece.
+    #[tokio::test]
+    async fn an_info_file_inside_a_torrent_does_not_reach_the_library() {
+        for shared in [false, true] {
+            let files = [("Frieren - 01.mkv", 10), (".enten/series.json", 10)];
+            let (db, dir, mock, engine, row) = added_for("Frieren", "Frieren - 01", &files).await;
+            mock.remove(&row.infohash, false).await.unwrap();
+            let series = sqlx::query_scalar("SELECT id FROM series")
+                .fetch_one(&db.reader)
+                .await
+                .unwrap();
+            persist::set_purpose(&db, row.id, Some(series), Some(shared))
+                .await
+                .unwrap();
+            arrive(&engine, &db, &row, &dir).await;
+
+            let expected = if shared {
+                TorrentState::Seeding
+            } else {
+                TorrentState::Completed
+            };
+            assert_eq!(state_of(&db, &row).await, expected);
+            assert_eq!(mock.contains(&row.infohash), shared);
+            let home = dir.path().join("Anime/Frieren");
+            assert!(home.join("Season 01").is_dir());
+            for folder in [home.clone(), home.join("Season 01")] {
+                assert!(!folder.join(".enten").exists());
+            }
+            let paths: Vec<String> = sqlx::query_scalar("SELECT path FROM files")
+                .fetch_all(&db.reader)
+                .await
+                .unwrap();
+            assert_eq!(paths.len(), 1, "{paths:?}");
+            let rest = disk::rest_dir(dir.path(), &row.infohash);
+            assert_eq!(rest.join(".enten/series.json").is_file(), shared);
+        }
+    }
+
     /// What qBittorrent had joins the library where it lies, whether it was whole or finishes here.
     #[tokio::test]
     async fn an_import_with_a_series_is_listed_and_never_moved() {

@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use sqlx::SqliteConnection;
 
 use super::filing::count_files;
+use super::info::is_its_folder;
 use super::items::ListStatus;
 use super::layout::is_page;
 use super::remove_empty_parents;
@@ -411,7 +412,10 @@ fn whole_folders(paths: Vec<PathBuf>) -> Vec<PathBuf> {
         }
         let all = std::fs::read_dir(&folder).is_ok_and(|mut entries| {
             entries.all(|entry| {
-                entry.is_ok_and(|entry| ours.contains(&path_key(&entry.path().to_string_lossy())))
+                entry.is_ok_and(|entry| {
+                    is_its_folder(&entry.file_name())
+                        || ours.contains(&path_key(&entry.path().to_string_lossy()))
+                })
             })
         });
         out.push(if all { folder.clone() } else { path });

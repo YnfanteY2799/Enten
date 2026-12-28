@@ -19,6 +19,7 @@ use super::duplicates::{self, Cleaned};
 use super::edit::{self, Change};
 use super::filing::blocking;
 use super::folders::{self, LibraryFolder};
+use super::info::{self, Cleared};
 use super::items::{self, LibraryItem};
 use super::job::{self, JOB, JobKind, JobState, LibraryJob, Meter};
 use super::lost::{self, Lost, LostFile, Restored};
@@ -49,6 +50,8 @@ const ANSWER_WITHIN: Duration = Duration::from_secs(10);
 const MOST_BREAKS: u32 = 5;
 /// `enten:library-changed` comes at most this often.
 const EVENT_EVERY: Duration = Duration::from_secs(1);
+/// After the last change, before the info files follow.
+const INFOS_AFTER: Duration = Duration::from_secs(3);
 
 /// A scan can be asking whether a job runs at the same moment.
 const CLAIM_WITHIN: Duration = Duration::from_millis(500);
@@ -89,6 +92,9 @@ struct Inner {
     working: Arc<Mutex<()>>,
     /// The job that is running, or that did not get to its end.
     job: parking_lot::Mutex<Option<(Kept, Arc<Meter>)>>,
+    /// The info files as they were left the last time.
+    infos: Mutex<info::Kept>,
+    infos_due: Notify,
 }
 
 impl Library {
@@ -102,8 +108,53 @@ impl Library {
             if let Err(e) = library.recover(&app, &db).await {
                 tracing::warn!(error = %e.message, "the file that was moving is not in order yet");
             }
+            let (keeper, app_too, db_too) = (library.clone(), app.clone(), db.clone());
+            tauri::async_runtime::spawn(async move { keeper.keep_infos(&app_too, &db_too).await });
             library.follow(&app, &db).await;
         });
+    }
+
+    /// Something in the library changed: an info file may have to follow.
+    pub fn infos_due(&self) {
+        self.0.infos_due.notify_one();
+    }
+
+    async fn keep_infos(&self, app: &AppHandle, db: &Db) {
+        loop {
+            self.0.infos_due.notified().await;
+            // Changes come in groups.
+            tokio::time::sleep(INFOS_AFTER).await;
+            if let Err(e) = self.settle_infos(app, db).await {
+                tracing::warn!(error = %e.message, "the info files were not kept");
+            }
+        }
+    }
+
+    async fn settle_infos(&self, app: &AppHandle, db: &Db) -> Result<(), IpcError> {
+        // Not while a job empties the same folders, and not between the halves of a scan.
+        drop(self.0.working.lock().await);
+        let _scanning = self.0.scanning.lock().await;
+        let mut kept = self.0.infos.lock().await;
+        if !has_infos(app).await? {
+            kept.forget();
+            return Ok(());
+        }
+        let (folders, _) = places(Some(app), Path::new("")).await?;
+        let (written, removed) = info::settle(db, roots(&folders), &mut kept).await?;
+        if written + removed > 0 {
+            tracing::debug!(written, removed, "info files");
+        }
+        Ok(())
+    }
+
+    /// `library_info_clear`.
+    pub async fn clear_infos(&self, app: &AppHandle, db: &Db) -> Result<Cleared, IpcError> {
+        let _claim = self.claim().await?;
+        let _scanning = self.0.scanning.lock().await;
+        let mut kept = self.0.infos.lock().await;
+        kept.forget();
+        let (folders, _) = places(Some(app), Path::new("")).await?;
+        info::clear(db, roots(&folders)).await
     }
 
     /// The user chose another folder.
@@ -467,6 +518,7 @@ impl Library {
             tracing::warn!(error = %e.message, "the library's job was not written down");
         }
         meter.say(|job| job.state = state);
+        self.0.infos.lock().await.forget();
         drop(claim);
         self.folders_changed();
         emit_changed(&app, mode, &[]);
@@ -1045,6 +1097,9 @@ impl Library {
         .await;
         let linked = news.any;
         news.send();
+        if linked || only.is_none() {
+            Self::complete_told(app, db);
+        }
         if linked {
             app.state::<TorrentEngine>()
                 .library_changed(Some(app), db, &[])
@@ -1053,8 +1108,26 @@ impl Library {
         sorted
     }
 
+    /// Asks AniList about what an info file said, without waiting for it.
+    fn complete_told(app: &AppHandle, db: &Db) {
+        let (app, db) = (app.clone(), db.clone());
+        tauri::async_runtime::spawn(async move {
+            let client = app.state::<SourceEngine>().http().client();
+            let matcher = app.state::<SeriesMatcher>();
+            for mode in [Mode::Anime, Mode::Manga] {
+                let told = |ids: &[i64]| emit_changed(&app, mode, ids);
+                if let Err(e) = matcher.complete_told(&db, &client, mode, told).await {
+                    tracing::warn!(error = %e.message, "asking AniList about the info files failed");
+                }
+            }
+        });
+    }
+
     async fn scan_and_sort(&self, app: &AppHandle, db: &Db, full: bool) -> Result<bool, IpcError> {
         let report = self.look(app, db, None, full).await?;
+        if full {
+            self.infos_due();
+        }
         let mut fresh = report.added;
         fresh.extend(report.moved);
         if full || !fresh.is_empty() {
@@ -1142,6 +1215,16 @@ async fn wait_for_quiet(changes: &mut mpsc::Receiver<()>, quiet: Duration, longe
     {}
 }
 
+/// `library.seriesFile`.
+async fn has_infos(app: &AppHandle) -> Result<bool, IpcError> {
+    Ok(app
+        .state::<SettingsStore>()
+        .get()
+        .await?
+        .library
+        .series_file)
+}
+
 async fn with_desk<T>(
     app: &AppHandle,
     db: &Db,
@@ -1152,12 +1235,14 @@ async fn with_desk<T>(
     let client = app.state::<SourceEngine>().http().client();
     let matcher = app.state::<SeriesMatcher>();
     let engine = app.state::<TorrentEngine>();
+    let infos = has_infos(app).await?;
     work(Desk {
         db,
         roots,
         storage,
         matcher: &matcher,
         client: Some(&client),
+        infos,
         moving: engine.filing_lock(),
     })
     .await

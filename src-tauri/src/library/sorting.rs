@@ -8,8 +8,9 @@ use serde::Serialize;
 use sqlx::SqliteConnection;
 use tokio::sync::Mutex;
 
-use super::filing::{count_files, ensure_units, free_path, join_library, move_file};
+use super::filing::{blocking, count_files, ensure_units, free_path, join_library, move_file};
 use super::folders::home;
+use super::info::{Claim, Info, Shelves};
 use super::inside::{self, Inside};
 use super::layout::{
     Place, SeriesName, UnitRef, base_of, folders_of, is_book, is_main, is_page, layout_told,
@@ -77,6 +78,8 @@ struct Item {
     root: PathBuf,
     brought: Option<Release>,
     inside: Option<Inside>,
+    /// The info file above it. Only for a file the user placed that has no series.
+    info: Option<Info>,
 }
 
 /// The download a file came with.
@@ -110,6 +113,11 @@ impl Item {
         called
     }
 
+    fn claim(&self, called: &Called) -> Claim {
+        let info = self.info.as_ref();
+        info.map_or(Claim::No, |info| info.claim(called, self.inside.as_ref()))
+    }
+
     /// The folder that can say the series when the name does not, and its key.
     fn above(&self) -> Option<(Above, String)> {
         // One that a download brought is asked for by the name of its release.
@@ -139,6 +147,8 @@ struct Group {
     season: Option<u32>,
     /// The AniList entry the files name themselves.
     anilist: Option<i64>,
+    /// The info file of their folder, when it knows their name.
+    info: Option<Info>,
     /// The series the files say inside, when `title` is only that of their folder.
     told: Option<String>,
     mode: Mode,
@@ -168,6 +178,8 @@ pub(super) struct Desk<'a> {
     pub storage: &'a Storage,
     pub matcher: &'a SeriesMatcher,
     pub client: Option<&'a reqwest::Client>,
+    /// The info files are read (`library.seriesFile`).
+    pub infos: bool,
     /// Filing's own lock: two moves must not choose the same free name.
     pub moving: &'a Mutex<()>,
 }
@@ -184,7 +196,11 @@ impl Desk<'_> {
             linked(Mode::Manga, id);
         }
         let only: Option<HashSet<i64>> = only.map(|ids| ids.iter().copied().collect());
-        let groups = groups(items(self.db, self.roots, false).await?);
+        let mut waiting = items(self.db, self.roots, false).await?;
+        if self.infos {
+            waiting = with_infos(waiting).await?;
+        }
+        let groups = groups(waiting);
         let mut client = self.client;
         let mut unknown: Vec<Item> = Vec::new();
         for group in groups {
@@ -198,13 +214,17 @@ impl Desk<'_> {
                 title,
                 season,
                 anilist,
+                info,
                 told,
                 mode,
                 items,
             } = group;
-            let mut found = self.matcher.picked(self.db, mode, &title).await?;
+            let mut found = self.matcher.picked(self.db, mode, &title, season).await?;
             if let Some(id) = anilist.filter(|_| found.is_none()) {
                 found = self.adopt(&mut client, mode, id).await?;
+            }
+            if let Some(info) = info.filter(|_| found.is_none()) {
+                found = self.known_by(&mut client, &info).await?;
             }
             if let Some(series) = told.filter(|_| found.is_none()) {
                 found = self.find(&mut client, mode, &series, None).await?;
@@ -244,6 +264,19 @@ impl Desk<'_> {
                 }
                 None if self.matcher.was_asked(mode, &series, None) => unknown.extend(items),
                 None => {}
+            }
+        }
+
+        let (claimed, rest) = claimed(unknown);
+        unknown = rest;
+        for (info, items) in claimed {
+            match self.known_by(&mut client, &info).await? {
+                Some(id) => {
+                    if self.give(id, items).await? {
+                        linked(info.mode, id);
+                    }
+                }
+                None => unknown.extend(items),
             }
         }
         if unknown.is_empty() {
@@ -291,6 +324,21 @@ impl Desk<'_> {
         }
     }
 
+    /// The series an info file is of. What it says is enough without AniList.
+    async fn known_by(
+        &self,
+        client: &mut Option<&reqwest::Client>,
+        info: &Info,
+    ) -> Result<Option<i64>, IpcError> {
+        match info.media() {
+            Some(media) => {
+                let id = self.matcher.adopt_told(self.db, info.mode, media).await?;
+                Ok(Some(id))
+            }
+            None => self.adopt(client, info.mode, info.anilist).await,
+        }
+    }
+
     /// The series of an AniList entry. `None` when there is no such entry, or nobody to ask.
     async fn adopt(
         &self,
@@ -319,9 +367,28 @@ impl Desk<'_> {
         if items.is_empty() {
             return Ok(false);
         }
+        for info in items.iter().filter_map(|item| item.info.as_ref()) {
+            if info.title.is_some() {
+                self.title_back(series_id, info).await?;
+                break;
+            }
+        }
         let moves: Vec<bool> = items.iter().map(Item::in_unsorted).collect();
         self.link(&series, &items, &moves, false).await?;
         Ok(true)
+    }
+
+    /// The user's own title, for a series that was never in this library. Later the library knows better.
+    async fn title_back(&self, series_id: i64, info: &Info) -> Result<(), IpcError> {
+        let query = sqlx::query(
+            "UPDATE series SET title_user = ?2 WHERE id = ?1 AND anilist_id = ?3 AND title_user IS NULL \
+               AND NOT EXISTS (SELECT 1 FROM library_items WHERE series_id = ?1)",
+        )
+        .bind(series_id)
+        .bind(info.title.clone())
+        .bind(info.anilist);
+        self.db.execute(Priority::User, query).await?;
+        Ok(())
     }
 
     /// Path and series of every file that has one.
@@ -729,14 +796,7 @@ async fn items(db: &Db, roots: &[Root], all: bool) -> Result<Vec<Item>, IpcError
     for (id, path, size, origin, series_id, torrent, inner, name, transfer, direct, inside) in rows
     {
         let key = path_key(&path);
-        let root = roots
-            .iter()
-            .filter(|root| root.holds(&key))
-            // Both modes in one folder: the kind of file decides.
-            .max_by_key(|root| {
-                let deep = root.path.components().count();
-                (mode_of(&path) == Some(root.mode), deep)
-            });
+        let root = Root::of(roots, &key, mode_of(&path));
         let Some(mode) = root.map(|root| root.mode).or_else(|| mode_of(&path)) else {
             continue;
         };
@@ -790,9 +850,52 @@ async fn items(db: &Db, roots: &[Root], all: bool) -> Result<Vec<Item>, IpcError
             root: root.map(|root| root.path.clone()).unwrap_or_default(),
             brought,
             inside: inside.and_then(|inside| serde_json::from_str(&inside).ok()),
+            info: None,
         });
     }
     Ok(items)
+}
+
+/// Reads the info files above the files the user placed. What qBittorrent has is not looked at.
+async fn with_infos(mut items: Vec<Item>) -> Result<Vec<Item>, IpcError> {
+    blocking(move || {
+        let mut shelves = Shelves::default();
+        for item in &mut items {
+            let placed = !item.root.as_os_str().is_empty()
+                && item.origin != "import"
+                && folders_of(&item.below).first() != Some(&"Unsorted");
+            if placed {
+                let path = item.root.join(&item.below);
+                item.info = shelves.above(&path, &item.root, item.mode);
+            }
+        }
+        Ok(items)
+    })
+    .await
+}
+
+/// The files a folder's info file can answer for, now that nothing else did, and the rest. Without a number nobody
+/// knows which episode it is.
+fn claimed(items: Vec<Item>) -> (Vec<(Info, Vec<Item>)>, Vec<Item>) {
+    let mut claimed: BTreeMap<(i64, bool), (Info, Vec<Item>)> = BTreeMap::new();
+    let mut rest = Vec::new();
+    for item in items {
+        let called = item.called();
+        let info = item
+            .info
+            .clone()
+            .filter(|_| item.claim(&called) == Claim::Maybe && called.unit.is_some());
+        let Some(info) = info else {
+            rest.push(item);
+            continue;
+        };
+        claimed
+            .entry((info.anilist, info.mode == Mode::Manga))
+            .or_insert_with(|| (info, Vec::new()))
+            .1
+            .push(item);
+    }
+    (claimed.into_values().collect(), rest)
 }
 
 fn last_of(path: &str, count: usize) -> PathBuf {
@@ -840,6 +943,7 @@ fn groups(items: Vec<Item>) -> Vec<Group> {
             .as_ref()
             .filter(|release| item.in_unsorted() && releases.contains(&release.key));
         let mut told = None;
+        let mut info = None;
         let (key, named) = match release {
             Some(release) => {
                 let named = release_title(item.mode, &release.name)
@@ -853,7 +957,11 @@ fn groups(items: Vec<Item>) -> Vec<Group> {
                     .inside
                     .as_ref()
                     .and_then(|inside| inside.series.clone());
-                let speaks = anilist.is_some() || series.is_some();
+                info = item
+                    .info
+                    .clone()
+                    .filter(|_| item.claim(&called) == Claim::Sure);
+                let speaks = anilist.is_some() || series.is_some() || info.is_some();
                 if called.key.is_empty() && !speaks {
                     continue;
                 }
@@ -863,9 +971,10 @@ fn groups(items: Vec<Item>) -> Vec<Group> {
                 let inside = told.as_deref().map(normalize_title).unwrap_or_default();
                 (
                     format!(
-                        "1{} {season} {} {anilist} {inside}",
+                        "1{} {season} {} {anilist} {} {inside}",
                         item.mode.as_str(),
-                        called.key
+                        called.key,
+                        info.as_ref().map(|info| info.anilist).unwrap_or_default()
                     ),
                     Some((called.title, called.season)),
                 )
@@ -876,6 +985,7 @@ fn groups(items: Vec<Item>) -> Vec<Group> {
             title: String::new(),
             season: None,
             anilist: None,
+            info,
             told,
             mode: item.mode,
             items: Vec::new(),
@@ -1208,6 +1318,7 @@ mod tests {
                 storage: &self.storage,
                 matcher: &self.matcher,
                 client: None,
+                infos: true,
                 moving: &self.moving,
             }
         }
@@ -1548,6 +1659,88 @@ mod tests {
         rig.scan().await;
         rig.sort().await;
         assert_eq!(rig.files().await[1], at("Manga/x/Odd c002.cbz", 1, 2.0));
+    }
+
+    #[tokio::test]
+    async fn an_info_file_says_the_series_without_asking_anybody() {
+        let rig = Rig::new().await;
+        let info = |folder: &str, json: &str| {
+            let home = rig.dir.path().join(folder).join(".enten");
+            std::fs::create_dir_all(&home).unwrap();
+            std::fs::write(home.join("series.json"), json).unwrap();
+        };
+        // "Berserk" was corrected by hand on another computer.
+        info(
+            "Manga/Berserk",
+            r#"{"enten":1,"mode":"manga","anilist":22,"title":"The other one",
+                "series":{"romaji":"Boushoku no Berserk","format":"MANGA","adult":true},"names":[{"name":"berserk"}]}"#,
+        );
+        info(
+            "Anime/Vinland Saga",
+            r#"{"enten":1,"mode":"anime","anilist":31,"series":{"romaji":"Vinland Saga"},"names":[{"name":"vinland saga"}]}"#,
+        );
+        // Of the other mode.
+        info(
+            "Anime/Pluto",
+            r#"{"enten":1,"mode":"manga","anilist":9,"series":{"romaji":"Pluto"}}"#,
+        );
+        rig.put("Manga/Berserk/Berserk v01.cbz");
+        rig.put("Manga/Berserk/012.cbz");
+        rig.put("Manga/Berserk/Pluto v02.cbz");
+        rig.put("Manga/Berserk/my scans c003.cbz");
+        // One of its names, and nobody knows which chapter.
+        rig.put("Manga/Berserk/Berserk.cbz");
+        rig.put("Anime/Vinland Saga/Vinland Saga - 01.mkv");
+        rig.put("Anime/Vinland Saga/Vinland Saga S02E01.mkv");
+        rig.put("Anime/Pluto/Pluto - 01.mkv");
+        rig.scan().await;
+        rig.sort().await;
+        let mut wanted = vec![
+            ("Anime/Pluto/Pluto - 01.mkv".to_string(), None, None),
+            at("Anime/Vinland Saga/Vinland Saga - 01.mkv", 31, 1.0),
+            (
+                "Anime/Vinland Saga/Vinland Saga S02E01.mkv".to_string(),
+                None,
+                None,
+            ),
+            at("Manga/Berserk/012.cbz", 22, 12.0),
+            at("Manga/Berserk/Berserk v01.cbz", 22, 1.0),
+            ("Manga/Berserk/Berserk.cbz".to_string(), None, None),
+            ("Manga/Berserk/my scans c003.cbz".to_string(), None, None),
+            ("Manga/Berserk/Pluto v02.cbz".to_string(), None, None),
+        ];
+        assert_eq!(rig.files().await, wanted);
+        // The title is back, and it hides what is for adults before AniList is asked.
+        let row: (String, String, i64, i64) = sqlx::query_as(
+            "SELECT title_user, format, json_extract(metadata_json, '$.adult'), json_extract(metadata_json, '$.told') FROM series WHERE anilist_id = 22",
+        )
+        .fetch_one(&rig.db.reader)
+        .await
+        .unwrap();
+        assert_eq!(row, ("The other one".into(), "MANGA".into(), 1, 1));
+
+        // The names it does not know are asked about first.
+        rig.answer(Mode::Manga, "pluto", &[media(9, "Pluto")]);
+        rig.answer(Mode::Manga, "my scans", &[]);
+        rig.sort().await;
+        wanted[6] = at("Manga/Berserk/my scans c003.cbz", 22, 3.0);
+        wanted[7] = at("Manga/Berserk/Pluto v02.cbz", 9, 2.0);
+        assert_eq!(rig.files().await, wanted);
+        // What the user picks here goes before it. A title the user takes away does not come back.
+        let ids = rig.ids("%Berserk v01.cbz").await;
+        rig.desk().pick(Mode::Manga, &ids, 9).await.unwrap();
+        rig.run("UPDATE series SET title_user = NULL").await;
+        rig.put("Manga/Berserk/Berserk v02.cbz");
+        rig.put("Manga/Berserk/013.cbz");
+        rig.scan().await;
+        rig.sort().await;
+        let files = rig.files().await;
+        assert!(files.contains(&at("Manga/Berserk/Berserk v02.cbz", 9, 2.0)));
+        let titles: i64 = sqlx::query_scalar("SELECT COUNT(title_user) FROM series")
+            .fetch_one(&rig.db.reader)
+            .await
+            .unwrap();
+        assert_eq!(titles, 0);
     }
 
     #[tokio::test]

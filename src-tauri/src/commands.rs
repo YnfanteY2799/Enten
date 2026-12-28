@@ -60,6 +60,7 @@ pub async fn settings_set(
     let touches_player = patch.get("player").is_some();
     let touches_sources = patch.get("sources").is_some();
     let touches_folders = patch.get("folders").is_some();
+    let touches_library = patch.get("library").is_some();
     // Waits for a running blocklist edit: the session must not load lists older than the saved ones.
     let lists_guard = if touches_downloads || touches_network {
         Some(engine.blocklists().lock_edits().await)
@@ -92,6 +93,9 @@ pub async fn settings_set(
     }
     if touches_folders {
         app.state::<Library>().folders_changed();
+    }
+    if touches_library {
+        app.state::<Library>().infos_due();
     }
     if touches_power {
         let status = engine.power_step(Some(&app), &db, &settings).await;
@@ -1978,6 +1982,17 @@ pub async fn library_folder_add(
 ) -> Result<Vec<library::LibraryFolder>, IpcError> {
     lock.require_unlocked()?;
     library.add_folder(&app, &db, mode, path).await
+}
+
+#[tauri::command]
+pub async fn library_info_clear(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+) -> Result<library::Cleared, IpcError> {
+    lock.require_unlocked()?;
+    library.clear_infos(&app, &db).await
 }
 
 #[tauri::command]

@@ -7,6 +7,7 @@ mod duplicates;
 mod edit;
 mod filing;
 mod folders;
+mod info;
 mod inside;
 mod items;
 mod job;
@@ -33,6 +34,7 @@ pub use self::duplicates::{Cleaned, Duplicate};
 pub use self::edit::Change;
 pub use self::filing::{Filed, From, Incoming, Release};
 pub use self::folders::LibraryFolder;
+pub use self::info::Cleared;
 use self::inside::Inside;
 pub use self::items::{LibraryItem, ListStatus};
 pub use self::job::LibraryJob;
@@ -49,6 +51,7 @@ use crate::db::{Db, Priority, json_ids, path_key};
 use crate::engine::TorrentEngine;
 use crate::error::IpcError;
 use crate::lock::library_events_allowed;
+use crate::parse::parse;
 use crate::series::{SeriesMatcher, is_anilist, title_of};
 use crate::settings::{Folders, Mode, SettingsStore, Storage};
 use crate::sources::SourceEngine;
@@ -62,9 +65,10 @@ pub async fn file_release(
     db: &Db,
     app_data: &Path,
     series_id: Option<i64>,
-    release: Release<'_>,
+    mut release: Release<'_>,
 ) -> Result<Filed, IpcError> {
     let mode = release.mode;
+    leave_infos(&mut release, true);
     let (folders, storage) = places(app, app_data).await?;
     let told = told_by(&release).await;
     let series = match series_id {
@@ -107,9 +111,10 @@ pub async fn link_release(
     app: Option<&AppHandle>,
     db: &Db,
     series_id: i64,
-    release: Release<'_>,
+    mut release: Release<'_>,
 ) -> Result<Filed, IpcError> {
     let mode = release.mode;
+    leave_infos(&mut release, false);
     let series = series_name(db, series_id)
         .await?
         .ok_or_else(|| IpcError::new("not_found", "that series is not known"))?;
@@ -119,6 +124,23 @@ pub async fn link_release(
         emit_changed(app, mode, filed.series_id.as_slice());
     }
     Ok(filed)
+}
+
+/// An info file that comes inside a download is somebody else's: it does not go into the library. What is left of a
+/// torrent has its own rules, because the ones that share it need every piece.
+fn leave_infos(release: &mut Release<'_>, delete: bool) {
+    let delete = delete && !matches!(release.from, From::Torrent(_));
+    let folder = release.folder;
+    release.files.retain(|file| {
+        let ours = !info::is_info(&file.path);
+        if !ours
+            && delete
+            && let Some(path) = crate::safety::contained_path(folder, &file.path)
+        {
+            let _ = std::fs::remove_file(path);
+        }
+        ours
+    });
 }
 
 async fn told_by(release: &Release<'_>) -> Vec<Option<Inside>> {
@@ -190,7 +212,8 @@ async fn find_series(
     let client = sources.http().client();
     let told = || told.iter().flatten();
     let title = title_of(release, mode).map(|(title, _)| title);
-    let picked = matcher.picked(db, mode, title.as_deref().unwrap_or_default());
+    let season = parse(release, mode).season;
+    let picked = matcher.picked(db, mode, title.as_deref().unwrap_or_default(), season);
     let mut found = picked.await?;
     if let Some(id) = inside::only_id(told()).filter(|_| found.is_none()) {
         found = answered(matcher.adopt(db, Some(&client), mode, id).await.map(Some))?;
@@ -257,6 +280,9 @@ pub fn emit_changed(app: &AppHandle, mode: Mode, series_ids: &[i64]) {
             "enten:library-changed",
             json!({ "mode": mode, "seriesIds": series_ids }),
         );
+    }
+    if let Some(library) = app.try_state::<Library>() {
+        library.infos_due();
     }
 }
 
@@ -383,7 +409,14 @@ fn remove_empty_parents(path: &Path, roots: &[PathBuf]) {
             return;
         }
         // One that is not there went to the bin whole: its parents may be empty now.
-        match std::fs::remove_dir(folder) {
+        let removed = std::fs::remove_dir(folder).or_else(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                return Err(e);
+            }
+            info::let_go(folder);
+            std::fs::remove_dir(folder)
+        });
+        match removed {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return,
             _ => {}
         }

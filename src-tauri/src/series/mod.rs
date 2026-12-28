@@ -26,7 +26,7 @@ pub use self::anilist::AniSeason;
 use self::anilist::{AniDate, AniList, AniMedia};
 use self::matching::{AUTO_LINK, OFFER, rank};
 use crate::clock::now_ms;
-use crate::db::{Db, Priority};
+use crate::db::{Db, Priority, json_ids};
 use crate::error::IpcError;
 use crate::parse::{self, normalize_title};
 use crate::settings::Mode;
@@ -184,6 +184,11 @@ fn season_of(title: &str) -> Option<u32> {
         .and_then(|nth| nth.captures(title))
         .and_then(|found| found[1].parse().ok())
         .or_else(|| parse::parse(title, Mode::Anime).season)
+}
+
+/// AniList has an entry per season. One that names none is the first.
+fn names_season(titles: &mut dyn Iterator<Item = &str>, season: u32) -> bool {
+    titles.filter_map(season_of).max().unwrap_or(1) == season
 }
 
 /// What makes a release and a series the same: the words of the title, and the season it names.
@@ -359,26 +364,9 @@ impl SeriesMatcher {
         // AniList has an entry per season, and the key has no season in it. A season that finds no entry of its own
         // is not sure: episode 12 of season 3 must not become episode 12 of season 1.
         let season = season.unwrap_or(1);
-        let fits = |titles: &mut dyn Iterator<Item = &str>| {
-            let named = titles.filter_map(season_of).max().unwrap_or(1);
-            named == season
-        };
         let search_key = season_key(&key, season);
-        if season > 1
-            && let Some(id) = picked_series(db, mode, &search_key)
-                .await?
-                .and_then(|card| card.series_id)
-        {
+        if let Some(id) = self.picked(db, mode, title, Some(season)).await? {
             return Ok(Some(id));
-        }
-        if let Some(card) = picked_series(db, mode, &key).await? {
-            let mut titles = [Some(card.title.as_str()), card.title_romaji.as_deref()]
-                .into_iter()
-                .flatten();
-            // Someone who picked a series for a name without a season meant that series.
-            if season == 1 || fits(&mut titles) {
-                return Ok(card.series_id);
-            }
         }
         let found = match client {
             Some(client) => {
@@ -395,7 +383,7 @@ impl SeriesMatcher {
         };
         let Some((media, confidence)) = rank(&key, &found)
             .into_iter()
-            .find(|(media, _)| fits(&mut media.titles()))
+            .find(|(media, _)| names_season(&mut media.titles(), season))
         else {
             return Ok(None);
         };
@@ -414,13 +402,98 @@ impl SeriesMatcher {
         Ok(id)
     }
 
-    /// The series the user picked for this title, when they did. Without a season: manga has none.
-    pub async fn picked(&self, db: &Db, mode: Mode, title: &str) -> Result<Option<i64>, IpcError> {
-        if mode != Mode::Manga {
-            return Ok(None);
+    /// The series the user picked for this title, when they did.
+    pub async fn picked(
+        &self,
+        db: &Db,
+        mode: Mode,
+        title: &str,
+        season: Option<u32>,
+    ) -> Result<Option<i64>, IpcError> {
+        let key = normalize_title(title);
+        let season = season.unwrap_or(1);
+        if season > 1
+            && let Some(id) = picked_series(db, mode, &season_key(&key, season))
+                .await?
+                .and_then(|card| card.series_id)
+        {
+            return Ok(Some(id));
         }
-        let card = picked_series(db, mode, &normalize_title(title)).await?;
-        Ok(card.and_then(|card| card.series_id))
+        let Some(card) = picked_series(db, mode, &key).await? else {
+            return Ok(None);
+        };
+        let mut titles = [Some(card.title.as_str()), card.title_romaji.as_deref()]
+            .into_iter()
+            .flatten();
+        // Someone who picked a series for a name without a season meant that series.
+        let meant = season == 1 || names_season(&mut titles, season);
+        Ok(card.series_id.filter(|_| meant))
+    }
+
+    /// The local id of an entry that an info file names. One Enten does not know yet is stored with what the file says,
+    /// and [`Self::complete_told`] asks AniList about it later.
+    pub async fn adopt_told(&self, db: &Db, mode: Mode, media: AniMedia) -> Result<i64, IpcError> {
+        let known: Option<i64> =
+            sqlx::query_scalar("SELECT id FROM series WHERE anilist_id = ?1 AND mode = ?2")
+                .bind(media.id)
+                .bind(mode.as_str())
+                .fetch_optional(&db.reader)
+                .await?;
+        if let Some(id) = known {
+            return Ok(id);
+        }
+        let id = db
+            .write(Priority::User, move |conn| {
+                Box::pin(async move {
+                    let id = upsert_series(conn, mode, &media).await?;
+                    sqlx::query("UPDATE series SET metadata_json = json_set(COALESCE(metadata_json, '{}'), '$.told', json('true')) WHERE id = ?1")
+                        .bind(id)
+                        .execute(&mut *conn)
+                        .await?;
+                    Ok(id)
+                })
+            })
+            .await?;
+        Ok(id)
+    }
+
+    /// Asks AniList about the series that were only known from an info file, many at once. `each` is called with the
+    /// ones of every answer.
+    pub async fn complete_told(
+        &self,
+        db: &Db,
+        client: &reqwest::Client,
+        mode: Mode,
+        each: impl Fn(&[i64]),
+    ) -> Result<(), IpcError> {
+        let told: Vec<(i64, i64)> = sqlx::query_as(
+            "SELECT id, anilist_id FROM series WHERE mode = ?1 AND anilist_id IS NOT NULL AND json_extract(metadata_json, '$.told') = 1 ORDER BY id",
+        )
+        .bind(mode.as_str())
+        .fetch_all(&db.reader)
+        .await?;
+        for some in told.chunks(facts::PER_REQUEST) {
+            let asked: Vec<i64> = some.iter().map(|&(_, anilist_id)| anilist_id).collect();
+            let found = self.anilist.by_ids(client, mode, &asked).await?;
+            let ids: Vec<i64> = some.iter().map(|&(id, _)| id).collect();
+            let all = json_ids(&ids);
+            db.write(Priority::Background, move |conn| {
+                Box::pin(async move {
+                    for media in &found {
+                        upsert_series(conn, mode, media).await?;
+                    }
+                    // Also the ones AniList does not have, so that they are not asked for again and again.
+                    sqlx::query("UPDATE series SET metadata_json = json_remove(metadata_json, '$.told') WHERE id IN (SELECT value FROM json_each(?1))")
+                        .bind(all)
+                        .execute(&mut *conn)
+                        .await?;
+                    Ok(())
+                })
+            })
+            .await?;
+            each(&ids);
+        }
+        Ok(())
     }
 
     /// AniList answered today about this title, whatever it said.
@@ -746,7 +819,7 @@ async fn upsert_series(
         media.chapters
     };
     // Merged with what is there: a search must not take away what the Series page asked for (`detail`).
-    let meta = json!({ "studio": card.studio, "genres": card.genres, "adult": media.is_adult });
+    let meta = json!({ "studio": card.studio, "genres": card.genres, "adult": media.is_adult, "told": null });
     let id = sqlx::query_scalar(
                 "INSERT INTO series (mode, anilist_id, mal_id, format, title_romaji, title_english, title_native, synonyms, status, season, \
                    season_year, total_units, total_volumes, cover_url, banner_url, cover_color, country, next_airing_at, next_airing_unit, \
