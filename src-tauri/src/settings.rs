@@ -1475,6 +1475,9 @@ mod tests {
         }
     }
 
+    /// Approved, in the schema, and not built yet (D-88). One that is built leaves this list.
+    const TO_BUILD: [&str; 3] = ["names", "packCbz", "preferVolumes"];
+
     /// What the schema offers, and what it starts with, is what Rust reads and writes.
     #[test]
     fn the_page_settings_are_the_ones_of_the_schema() {
@@ -1487,11 +1490,15 @@ mod tests {
             more: Default::default(),
         };
         let whole = serde_json::to_value(parse(defaults(&folders)).unwrap()).unwrap();
-        for (page, count) in [("library", 14), ("home", 4)] {
+        for (page, count) in [("library", 15), ("home", 4)] {
             let saved = &whole[page];
             let properties = &schema["properties"][page]["properties"];
             let mut fields: Vec<(String, &Value)> = Vec::new();
             for (key, field) in properties.as_object().unwrap() {
+                if TO_BUILD.contains(&key.as_str()) {
+                    assert_eq!(saved.get(key), None, "{key} is built");
+                    continue;
+                }
                 match field["properties"].as_object() {
                     Some(modes) => fields.extend(
                         modes
