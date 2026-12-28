@@ -1,4 +1,5 @@
 use super::super::job::JobKind;
+use super::super::naming::Naming;
 use super::super::scan::scan;
 use super::*;
 use crate::db;
@@ -110,6 +111,7 @@ impl Rig {
             meter,
             &self.filing,
             None,
+            Naming::default().homes(Mode::Anime),
         )
     }
 

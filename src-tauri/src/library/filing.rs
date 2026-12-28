@@ -13,6 +13,7 @@ use sqlx::SqliteConnection;
 
 use super::inside::{self, Inside};
 use super::layout::{Place, SeriesName, UnitRef, layout_told};
+use super::naming::Names;
 use crate::clock::now_ms;
 use crate::db::{Db, Priority};
 use crate::engine::disk;
@@ -61,10 +62,19 @@ pub(super) async fn file(
     series: Option<&SeriesName>,
     release: Release<'_>,
     told: &[Option<Inside>],
+    names: &Names,
 ) -> Result<Filed, IpcError> {
-    let names: Vec<String> = release.files.iter().map(|file| file.path.clone()).collect();
+    let files: Vec<String> = release.files.iter().map(|file| file.path.clone()).collect();
     let root_len = root.as_os_str().len();
-    let places = layout_told(release.mode, series, release.name, &names, told, root_len);
+    let places = layout_told(
+        release.mode,
+        series,
+        release.name,
+        &files,
+        told,
+        names,
+        root_len,
+    );
     let mut unit_ids = Vec::new();
     for (incoming, place) in release.files.iter().zip(places) {
         let source = crate::safety::contained_path(release.folder, &incoming.path)
@@ -107,7 +117,16 @@ pub(super) async fn link(
     told: &[Option<Inside>],
 ) -> Result<Filed, IpcError> {
     let names: Vec<String> = release.files.iter().map(|file| file.path.clone()).collect();
-    let places = layout_told(release.mode, Some(series), release.name, &names, told, 0);
+    // Only the units are read: these files stay where they are.
+    let places = layout_told(
+        release.mode,
+        Some(series),
+        release.name,
+        &names,
+        told,
+        &Names::default(),
+        0,
+    );
     let mut paths = Vec::with_capacity(names.len());
     for name in &names {
         let path = crate::safety::contained_path(release.folder, name)
@@ -732,7 +751,7 @@ mod tests {
                     torrent_file_id: None,
                 }],
             };
-            file(&db, &root, &storage, None, release, &[])
+            file(&db, &root, &storage, None, release, &[], &Names::default())
                 .await
                 .unwrap();
         };
@@ -783,7 +802,7 @@ mod tests {
         let series = SeriesName {
             id: 1,
             title: "Berserk".into(),
-            single: false,
+            ..SeriesName::default()
         };
         let release = Release {
             mode: Mode::Manga,
@@ -800,9 +819,17 @@ mod tests {
             ..Storage::default()
         };
         let root = dir.path().join("Manga");
-        file(&db, &root, &storage, Some(&series), release, &told)
-            .await
-            .unwrap();
+        file(
+            &db,
+            &root,
+            &storage,
+            Some(&series),
+            release,
+            &told,
+            &Names::default(),
+        )
+        .await
+        .unwrap();
         let (path, number, title): (String, f64, String) = sqlx::query_as(
             "SELECT f.path, u.number, u.title FROM files f JOIN units u ON u.id = f.unit_id",
         )

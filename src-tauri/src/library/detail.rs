@@ -11,6 +11,7 @@ use super::items::{self, LibraryItem, Released, counted_kind};
 use super::layout::{
     SeriesName, UnitRef, base_of, is_main, is_page, is_subtitle, layout, strip_ext, unit_of,
 };
+use super::naming::{Homes, Naming};
 use super::progress::Progress;
 use super::series_name;
 use super::sorting::LibraryFile;
@@ -143,6 +144,7 @@ fn not_found() -> IpcError {
 pub(super) async fn get(
     db: &Db,
     roots: &[PathBuf],
+    naming: &Naming,
     id: i64,
     hide18: bool,
 ) -> Result<Found, IpcError> {
@@ -267,7 +269,7 @@ pub(super) async fn get(
                 .unwrap_or_default(),
             average_score: detail.as_ref().and_then(|detail| detail.score),
             anilist: Freshness::Fresh,
-            folder: first.map(|file| folder_of(&file.path, roots)),
+            folder: first.map(|file| folder_of(&file.path, roots, &naming.homes(mode))),
             bytes,
             player: row.try_get("player_kind")?,
             counted: counted.to_string(),
@@ -481,7 +483,7 @@ async fn downloads(
             out.extend(named(mode, name).map(|unit| (unit, download)));
             continue;
         }
-        let places = layout(mode, Some(series), name, &inside, 0);
+        let places = layout(mode, Some(series), name, &inside);
         out.extend(
             places
                 .into_iter()
@@ -493,7 +495,7 @@ async fn downloads(
         );
     }
     for (id, _, name, fraction) in direct.iter().filter(|row| ours(row)) {
-        let places = layout(mode, Some(series), name, std::slice::from_ref(name), 0);
+        let places = layout(mode, Some(series), name, std::slice::from_ref(name));
         let unit = places.into_iter().next().and_then(|place| place.unit);
         out.extend(unit.map(|unit| {
             let download = Download {
@@ -616,14 +618,10 @@ async fn local_ids(
         .collect())
 }
 
-/// The folder of the series: the first one under the library's own, or wherever the file is.
-fn folder_of(path: &str, roots: &[PathBuf]) -> String {
+/// The folder of the series, or wherever the file is.
+fn folder_of(path: &str, roots: &[PathBuf], homes: &Homes) -> String {
     let path = Path::new(path);
-    let inside = roots.iter().find_map(|root| {
-        let mut below = path.strip_prefix(root).ok()?.components();
-        let first = below.next()?;
-        below.next().map(|_| root.join(first))
-    });
+    let inside = roots.iter().find_map(|root| homes.of(path, root));
     inside
         .or_else(|| path.parent().map(Path::to_path_buf))
         .unwrap_or_default()
@@ -671,7 +669,10 @@ mod tests {
             "UPDATE files SET torrent_id = 2 WHERE id = 1",
         ])
         .await;
-        let found = get(&db, &roots(), 1, true).await.unwrap().page;
+        let found = get(&db, &roots(), &Naming::default(), 1, true)
+            .await
+            .unwrap()
+            .page;
         let states: Vec<UnitState> = found.units.iter().map(|unit| unit.state).collect();
         assert_eq!(
             states,
@@ -723,7 +724,10 @@ mod tests {
              (1, '/lib/manga/Berserk/Chapters/c001/1.png', 10, 0, 1, 1, 0), (2, '/lib/manga/Berserk/Chapters/c001/2.png', 20, 0, 1, 1, 0)",
         ])
         .await;
-        let found = get(&db, &roots(), 1, true).await.unwrap().page;
+        let found = get(&db, &roots(), &Naming::default(), 1, true)
+            .await
+            .unwrap()
+            .page;
         let file = found.units[0].file.as_ref().unwrap();
         assert_eq!((file.name.as_str(), file.bytes), ("c001", 30));
         assert!(found.extras.is_empty());
@@ -734,7 +738,10 @@ mod tests {
         )
         .await
         .unwrap();
-        let found = get(&db, &roots(), 1, true).await.unwrap().page;
+        let found = get(&db, &roots(), &Naming::default(), 1, true)
+            .await
+            .unwrap()
+            .page;
         assert_eq!(found.counted, "volume");
     }
 
@@ -789,7 +796,10 @@ mod tests {
         let names = |all: &[Relation]| -> Vec<String> {
             all.iter().map(|one| one.series.title.clone()).collect()
         };
-        let found = get(&db, &roots(), id, true).await.unwrap().page;
+        let found = get(&db, &roots(), &Naming::default(), id, true)
+            .await
+            .unwrap()
+            .page;
         assert_eq!(names(&found.related), ["Zero", "Two"]);
         assert_eq!(names(&found.adaptations), ["The manga"]);
         let next: Vec<_> = found
@@ -799,7 +809,10 @@ mod tests {
             .collect();
         assert_eq!(next, [(7, 8, None), (10, 5, Some("planning"))]);
         assert_eq!(found.recommended[1].series.series_id, Some(21));
-        let shown = get(&db, &roots(), id, false).await.unwrap().page;
+        let shown = get(&db, &roots(), &Naming::default(), id, false)
+            .await
+            .unwrap()
+            .page;
         assert_eq!(shown.related.len(), 3);
         assert_eq!(shown.recommended.len(), 3);
 
@@ -809,9 +822,13 @@ mod tests {
         )
         .await
         .unwrap();
-        let hidden = get(&db, &roots(), id, true).await;
+        let hidden = get(&db, &roots(), &Naming::default(), id, true).await;
         assert_eq!(hidden.err().map(|e| e.code).as_deref(), Some("not_found"));
-        assert!(get(&db, &roots(), id, false).await.is_ok());
+        assert!(
+            get(&db, &roots(), &Naming::default(), id, false)
+                .await
+                .is_ok()
+        );
     }
 
     fn seen(number: f64, completed: bool, at: i64) -> Unit {

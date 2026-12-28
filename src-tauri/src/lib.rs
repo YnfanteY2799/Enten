@@ -167,6 +167,7 @@ pub fn run() {
             commands::library_folder_remove,
             commands::library_info_clear,
             commands::library_rebuild,
+            commands::library_names_preview,
             commands::library_folder_set,
             commands::library_move,
             commands::library_job,

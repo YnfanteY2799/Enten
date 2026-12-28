@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use serde_json::json;
 
 use super::inside::Inside;
+use super::naming::{Facts, Named, Names};
 use crate::parse::{NumRange, ParsedRelease, parse};
 use crate::settings::Mode;
 
@@ -15,11 +16,11 @@ const IMAGE: [&str; 6] = ["png", "jpg", "jpeg", "webp", "avif", "gif"];
 const SUBTITLE: [&str; 8] = ["srt", "ass", "ssa", "sub", "idx", "mks", "vtt", "sup"];
 
 /// A full path stays under this many bytes. Windows counts UTF-16 units, never more than the UTF-8 bytes.
-const MAX_PATH: usize = 240;
+pub(super) const MAX_PATH: usize = 240;
 /// The series folder, so every file of a series lands in the same one.
-const MAX_FOLDER: usize = 100;
+pub(super) const MAX_FOLDER: usize = 100;
 /// A shortened title keeps at least this much, even when the path then passes [`MAX_PATH`].
-const MIN_TITLE: usize = 16;
+pub(super) const MIN_TITLE: usize = 16;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UnitKind {
@@ -50,13 +51,16 @@ pub struct UnitRef {
 }
 
 /// What filing needs to know about a series.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct SeriesName {
     pub id: i64,
     /// The name Enten shows.
     pub title: String,
     /// A film, a one-shot, or anything else with a single episode or chapter: its file needs no number.
     pub single: bool,
+    pub year: Option<i64>,
+    /// The episodes and chapters that have a title.
+    pub unit_titles: Vec<(UnitKind, f64, String)>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -69,24 +73,25 @@ pub struct Place {
 }
 
 /// One place per file, in the order of `files`. Those are paths inside the release, as the torrent has them.
-/// `root_len` is the length of the mode's folder, for the path limit.
+/// Enten's own names, for when only the units matter.
 pub fn layout(
     mode: Mode,
     series: Option<&SeriesName>,
     release: &str,
     files: &[String],
-    root_len: usize,
 ) -> Vec<Place> {
-    layout_told(mode, series, release, files, &[], root_len)
+    layout_told(mode, series, release, files, &[], &Names::default(), 0)
 }
 
-/// [`layout`], with what the files say about themselves, in the same order. It may be shorter.
+/// [`layout`], with what the files say about themselves, in the same order. It may be shorter. `root_len` is the length
+/// of the mode's folder, for the path limit.
 pub fn layout_told(
     mode: Mode,
     series: Option<&SeriesName>,
     release: &str,
     files: &[String],
     told: &[Option<Inside>],
+    names: &Names,
     root_len: usize,
 ) -> Vec<Place> {
     let Some(series) = series else {
@@ -105,6 +110,8 @@ pub fn layout_told(
     let alone = files.iter().filter(|file| is_main(mode, file)).count() == 1;
     let ctx = Ctx {
         mode,
+        names,
+        series,
         title: &title,
         whole: &whole,
         season: whole.season.or_else(|| parse(&series.title, mode).season),
@@ -130,7 +137,7 @@ pub fn layout_told(
             places[index] = beside_its_video(file, files, &places);
         }
     }
-    let extras = format!("{title}/Extras");
+    let extras = ctx.extras(&places);
     places
         .into_iter()
         .zip(files)
@@ -171,6 +178,8 @@ pub fn is_page(path: &str) -> bool {
 
 struct Ctx<'a> {
     mode: Mode,
+    names: &'a Names,
+    series: &'a SeriesName,
     title: &'a str,
     whole: &'a ParsedRelease,
     season: Option<u32>,
@@ -184,42 +193,10 @@ impl Ctx<'_> {
         let name = base_of(file);
         let parsed = parse(name, self.mode);
         let unit = self.unit(strip_ext(name), &parsed, told)?;
-        let group = parsed.group.as_ref().or(self.whole.group.as_ref());
-        let res = parsed
-            .resolution
-            .as_ref()
-            .or(self.whole.resolution.as_ref());
-        let tags: String = [group, res]
-            .into_iter()
-            .flatten()
-            .map(|tag| format!("[{}]", clean(tag)))
-            .collect();
-        let tags = if tags.is_empty() {
-            tags
-        } else {
-            format!(" {tags}")
-        };
-        let (folder, end) = match unit.kind {
-            UnitKind::Episode if self.single => (String::new(), format!("{tags}.{ext}")),
-            UnitKind::Episode => {
-                let season = parsed.season.or(self.season).unwrap_or(1);
-                let number = span("E", &unit, 2);
-                (
-                    format!("/Season {season:02}"),
-                    format!(" - S{season:02}{number}{tags}.{ext}"),
-                )
-            }
-            UnitKind::Volume => (String::new(), format!(" {}.{ext}", span("v", &unit, 2))),
-            UnitKind::Chapter => (
-                "/Chapters".to_string(),
-                format!(" {}.{ext}", span("c", &unit, 3)),
-            ),
-        };
-        let folder = format!("{}{folder}", self.title);
-        let room = MAX_PATH.saturating_sub(self.root_len + folder.len() + end.len() + 2);
-        let title = cut(self.title, room.max(MIN_TITLE));
+        let kind = self.named(&unit);
+        let facts = self.facts(Some(&unit), Some(&parsed), told);
         Some(Place {
-            path: PathBuf::from(folder).join(format!("{title}{end}")),
+            path: self.names.file(kind, &facts, ext, self.root_len),
             unit: Some(unit),
             quality: Some(quality_of(&parsed, self.whole)),
         })
@@ -233,18 +210,72 @@ impl Ctx<'_> {
             None if beside_a_book => return None,
             None => release,
         };
-        let unit = self.unit(named, &parse(named, self.mode), None)?;
-        let folder = match unit.kind {
-            UnitKind::Volume => format!("{} {}", self.title, span("v", &unit, 2)),
-            _ => format!("Chapters/{}", span("c", &unit, 3)),
-        };
+        let parsed = parse(named, self.mode);
+        let unit = self.unit(named, &parsed, None)?;
+        let facts = self.facts(Some(&unit), Some(&parsed), None);
+        let folder = self.names.folder(self.named(&unit), &facts, self.root_len);
         Some(Place {
-            path: PathBuf::from(self.title)
-                .join(folder)
-                .join(clean(base_of(file))),
+            path: folder.join(clean(base_of(file))),
             unit: Some(unit),
             quality: None,
         })
+    }
+
+    fn named(&self, unit: &UnitRef) -> Named {
+        match unit.kind {
+            UnitKind::Episode if self.single => Named::Film,
+            UnitKind::Episode => Named::Episode,
+            UnitKind::Volume => Named::Volume,
+            UnitKind::Chapter => Named::Chapter,
+        }
+    }
+
+    fn facts<'b>(
+        &'b self,
+        unit: Option<&'b UnitRef>,
+        parsed: Option<&'b ParsedRelease>,
+        told: Option<&'b Inside>,
+    ) -> Facts<'b> {
+        let group = parsed.and_then(|parsed| parsed.group.as_ref());
+        let res = parsed.and_then(|parsed| parsed.resolution.as_ref());
+        let season = parsed.and_then(|parsed| parsed.season);
+        Facts {
+            title: self.title,
+            year: self.series.year,
+            season: season.or(self.season).unwrap_or(1),
+            unit,
+            unit_title: unit.and_then(|unit| self.unit_title(unit, told)),
+            group: group.or(self.whole.group.as_ref()).map(String::as_str),
+            res: res.or(self.whole.resolution.as_ref()).map(String::as_str),
+        }
+    }
+
+    /// The title of one episode or chapter: the one Enten shows, else what the file says.
+    fn unit_title<'b>(&'b self, unit: &UnitRef, told: Option<&'b Inside>) -> Option<&'b str> {
+        if unit.to.is_some() {
+            return None;
+        }
+        let known = self
+            .series
+            .unit_titles
+            .iter()
+            .find(|(kind, number, _)| *kind == unit.kind && *number == unit.number)
+            .map(|(.., title)| title);
+        let told = told.filter(|_| unit.kind == UnitKind::Chapter);
+        known.or_else(|| told?.title.as_ref()).map(String::as_str)
+    }
+
+    /// Where what is no episode or chapter goes, beside those of its release.
+    fn extras(&self, places: &[Option<Place>]) -> String {
+        let main = places.iter().flatten().find_map(|place| place.unit);
+        let kind = match (main, self.mode) {
+            (Some(unit), _) => self.named(&unit),
+            (None, Mode::Anime) if self.single => Named::Film,
+            (None, Mode::Anime) => Named::Episode,
+            (None, Mode::Manga) => Named::Chapter,
+        };
+        let home = self.names.home(kind, &self.facts(None, None, None));
+        format!("{}/Extras", home.to_string_lossy())
     }
 
     fn unit(&self, name: &str, parsed: &ParsedRelease, told: Option<&Inside>) -> Option<UnitRef> {
@@ -379,17 +410,8 @@ fn kept(folder: &str, file: &str, root_len: usize) -> Place {
     }
 }
 
-/// `E01`, `E01-E02`, `v01-03`, `c170.5`.
-fn span(letter: &str, unit: &UnitRef, width: usize) -> String {
-    let start = padded(unit.number, width);
-    match unit.to {
-        Some(to) if letter == "E" => format!("E{start}-E{}", padded(to, width)),
-        Some(to) => format!("{letter}{start}-{}", padded(to, width)),
-        None => format!("{letter}{start}"),
-    }
-}
-
-fn padded(number: f64, width: usize) -> String {
+/// `05`, `170.5`.
+pub(super) fn padded(number: f64, width: usize) -> String {
     let text = number.to_string();
     let whole = text.split('.').next().unwrap_or_default().len();
     format!("{}{text}", "0".repeat(width.saturating_sub(whole)))
@@ -480,7 +502,7 @@ fn clean_tail(text: &str) -> String {
 }
 
 /// At most `max` bytes, never in the middle of a character, and no space or dot at the end.
-fn cut(text: &str, max: usize) -> &str {
+pub(super) fn cut(text: &str, max: usize) -> &str {
     if text.len() <= max {
         return text;
     }
@@ -499,7 +521,7 @@ mod tests {
         SeriesName {
             id: 1,
             title: title.into(),
-            single: false,
+            ..SeriesName::default()
         }
     }
 
@@ -510,7 +532,7 @@ mod tests {
         files: &[&str],
     ) -> Vec<String> {
         let files: Vec<String> = files.iter().map(ToString::to_string).collect();
-        layout(mode, series, release, &files, 20)
+        layout_told(mode, series, release, &files, &[], &Names::default(), 20)
             .into_iter()
             .map(|place| place.path.to_string_lossy().replace('\\', "/"))
             .collect()
@@ -559,7 +581,7 @@ mod tests {
     #[test]
     fn a_double_episode_keeps_both_numbers() {
         let files = ["Show - 01-02 (720p).mkv".to_string()];
-        let place = layout(Mode::Anime, Some(&series("Show")), "Show", &files, 20).remove(0);
+        let place = layout(Mode::Anime, Some(&series("Show")), "Show", &files).remove(0);
         assert_eq!(
             place.path,
             PathBuf::from("Show/Season 01").join("Show - S01E01-E02 [720p].mkv")
@@ -597,7 +619,7 @@ mod tests {
             ..series("A Silent Voice")
         };
         let files = ["[Kira] Koe no Katachi (1080p).mkv".to_string()];
-        let place = layout(Mode::Anime, Some(&film), &files[0], &files, 20).remove(0);
+        let place = layout(Mode::Anime, Some(&film), &files[0], &files).remove(0);
         assert_eq!(
             place.path,
             PathBuf::from("A Silent Voice").join("A Silent Voice [Kira][1080p].mkv")
@@ -624,7 +646,7 @@ mod tests {
     #[test]
     fn a_folder_of_images_is_one_chapter() {
         let files = ["Chapter 012/001.jpg", "Chapter 012/002.jpg"].map(String::from);
-        let places = layout(Mode::Manga, Some(&series("Show")), "Show", &files, 20);
+        let places = layout(Mode::Manga, Some(&series("Show")), "Show", &files);
         assert_eq!(
             places[1].path,
             PathBuf::from("Show").join("Chapters/c012").join("002.jpg")
@@ -671,7 +693,19 @@ mod tests {
     fn long_titles_are_shortened_to_fit() {
         let title = "あ".repeat(120);
         let files = ["[Kira] Show - 01 (1080p).mkv".to_string()];
-        let place = layout(Mode::Anime, Some(&series(&title)), "Show", &files, 60).remove(0);
+        let place = {
+            let series = series(&title);
+            layout_told(
+                Mode::Anime,
+                Some(&series),
+                "Show",
+                &files,
+                &[],
+                &Names::default(),
+                60,
+            )
+        }
+        .remove(0);
         assert!(60 + place.path.as_os_str().len() < MAX_PATH);
         assert!(
             place

@@ -974,6 +974,29 @@ pub struct LibraryView {
     pub group_franchises: bool,
     /// D-88: `.enten/series.json` in the folder of each series.
     pub series_file: bool,
+    pub names: LibraryNames,
+}
+
+/// D-88: how filed files are named (`library/naming.rs`). One that does not hold is not used.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct LibraryNames {
+    pub episode: String,
+    pub film: String,
+    pub volume: String,
+    pub chapter: String,
+}
+
+impl Default for LibraryNames {
+    fn default() -> Self {
+        Self {
+            episode: "{title}/Season {season:02}/{title} - S{season:02}E{ep:02} [{group}][{res}]"
+                .into(),
+            film: "{title}/{title} [{group}][{res}]".into(),
+            volume: "{title}/{title} v{vol:02}".into(),
+            chapter: "{title}/Chapters/{title} c{ch:03}".into(),
+        }
+    }
 }
 
 impl Default for LibraryView {
@@ -990,6 +1013,7 @@ impl Default for LibraryView {
             unwatched_badge: true,
             group_franchises: true,
             series_file: true,
+            names: LibraryNames::default(),
         }
     }
 }
@@ -1476,7 +1500,7 @@ mod tests {
     }
 
     /// Approved, in the schema, and not built yet (D-88). One that is built leaves this list.
-    const TO_BUILD: [&str; 3] = ["names", "packCbz", "preferVolumes"];
+    const TO_BUILD: [&str; 2] = ["packCbz", "preferVolumes"];
 
     /// What the schema offers, and what it starts with, is what Rust reads and writes.
     #[test]
@@ -1490,7 +1514,7 @@ mod tests {
             more: Default::default(),
         };
         let whole = serde_json::to_value(parse(defaults(&folders)).unwrap()).unwrap();
-        for (page, count) in [("library", 15), ("home", 4)] {
+        for (page, count) in [("library", 19), ("home", 4)] {
             let saved = &whole[page];
             let properties = &schema["properties"][page]["properties"];
             let mut fields: Vec<(String, &Value)> = Vec::new();

@@ -16,6 +16,7 @@ mod lost;
 mod many;
 mod moving;
 mod names;
+mod naming;
 mod order;
 mod progress;
 mod scan;
@@ -38,9 +39,11 @@ pub use self::info::Cleared;
 use self::inside::Inside;
 pub use self::items::{LibraryItem, ListStatus};
 pub use self::job::LibraryJob;
-use self::layout::SeriesName;
+use self::layout::{SeriesName, UnitKind};
 pub use self::lost::{LostFile, Restored};
 pub use self::many::ManyChange;
+pub use self::naming::NamePreview;
+use self::naming::Naming;
 pub use self::order::favorites;
 pub use self::progress::{Progress, Step, keep_progress, units_in};
 use self::scan::Root;
@@ -53,7 +56,7 @@ use crate::error::IpcError;
 use crate::lock::library_events_allowed;
 use crate::parse::parse;
 use crate::series::{SeriesMatcher, is_anilist, title_of};
-use crate::settings::{Folders, Mode, SettingsStore, Storage};
+use crate::settings::{Folders, LibraryNames, Mode, SettingsStore, Storage};
 use crate::sources::SourceEngine;
 
 /// Files a finished, checked download: finds its series, moves its files, and tells the app.
@@ -87,7 +90,8 @@ pub async fn file_release(
         None => None,
     };
     let root = root.unwrap_or_else(|| PathBuf::from(folders.main(mode)));
-    let filed = filing::file(db, &root, &storage, series.as_ref(), release, &told).await?;
+    let names = names_to_file(app, db).await?.now;
+    let filed = filing::file(db, &root, &storage, series.as_ref(), release, &told, &names).await?;
     if let Some(app) = app {
         emit_changed(app, mode, filed.series_id.as_slice());
     }
@@ -192,6 +196,34 @@ async fn places(app: Option<&AppHandle>, app_data: &Path) -> Result<(Folders, St
     Ok((settings.folders.clone(), settings.storage.clone()))
 }
 
+/// How files are named (`library.names`), now and before.
+async fn naming(app: Option<&AppHandle>, db: &Db) -> Result<Naming, IpcError> {
+    Naming::load(db, &saved_names(app).await?).await
+}
+
+/// [`naming`], for something that is about to file.
+async fn names_to_file(app: Option<&AppHandle>, db: &Db) -> Result<Naming, IpcError> {
+    let names = saved_names(app).await?;
+    naming::remember(db, &names).await?;
+    Naming::load(db, &names).await
+}
+
+async fn saved_names(app: Option<&AppHandle>) -> Result<LibraryNames, IpcError> {
+    let Some(store) = app.and_then(|app| app.try_state::<SettingsStore>()) else {
+        return Ok(LibraryNames::default());
+    };
+    Ok(store.get().await?.library.names.clone())
+}
+
+/// `library_names_preview`. Nothing is saved.
+pub async fn preview_names(
+    db: &Db,
+    names: &LibraryNames,
+    hide18: bool,
+) -> Result<Vec<NamePreview>, IpcError> {
+    naming::preview(db, names, hide18).await
+}
+
 /// Enten's own guess, or the user's earlier pick for the same words. `told` is what the files say about themselves.
 /// `None` when it is not sure.
 async fn find_series(
@@ -244,17 +276,38 @@ fn answered(found: Result<Option<i64>, IpcError>) -> Result<Option<i64>, IpcErro
 
 /// What a series is called on disk and in release names. Never the user's own title, which is only for showing.
 async fn series_name(db: &Db, id: i64) -> Result<Option<SeriesName>, IpcError> {
-    let row: Option<(String, Option<String>, Option<i64>)> = sqlx::query_as(
-        "SELECT COALESCE(NULLIF(title_english, ''), title_romaji), format, total_units FROM series WHERE id = ?1",
+    type Row = (String, Option<String>, Option<i64>, Option<i64>);
+    let row: Option<Row> = sqlx::query_as(
+        "SELECT COALESCE(NULLIF(title_english, ''), title_romaji), format, total_units, season_year FROM series WHERE id = ?1",
     )
     .bind(id)
     .fetch_optional(&db.reader)
     .await?;
-    Ok(row.map(|(title, format, units)| SeriesName {
+    let Some((title, format, units, year)) = row else {
+        return Ok(None);
+    };
+    let titles: Vec<(String, f64, String)> = sqlx::query_as(
+        "SELECT kind, number, title FROM units WHERE series_id = ?1 AND kind IN ('episode', 'chapter', 'volume') \
+           AND title <> ''",
+    )
+    .bind(id)
+    .fetch_all(&db.reader)
+    .await?;
+    let kind = |kind: &str| match kind {
+        "episode" => UnitKind::Episode,
+        "volume" => UnitKind::Volume,
+        _ => UnitKind::Chapter,
+    };
+    Ok(Some(SeriesName {
         id,
         title,
         single: units == Some(1)
             || matches!(format.as_deref(), Some("MOVIE" | "ONE_SHOT")) && units.is_none(),
+        year,
+        unit_titles: titles
+            .into_iter()
+            .map(|(named, number, title)| (kind(&named), number, title))
+            .collect(),
     }))
 }
 

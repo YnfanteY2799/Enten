@@ -193,7 +193,7 @@ impl Desk<'_> {
                 .into_iter()
                 .any(|name| remembered.contains(&(name, id)));
             let place = match (&item.brought, names.of(self.db, id).await?) {
-                (Some(release), Some(series)) => placed(item, release, series),
+                (Some(release), Some(series)) => placed(item, release, series, self.naming),
                 _ => None,
             };
             let filed = place.is_some();

@@ -16,8 +16,8 @@ use crate::engine::{
 use crate::error::IpcError;
 use crate::home::{self, Allowed, HomeBlock, HomeBlockPayload, HomeBuilder, TonightPick};
 use crate::library::{
-    self, Library, LibraryItem, ListStatus, Matched, Progress, ScanSummary, SeriesDetail, Step,
-    UnsortedFile,
+    self, Library, LibraryItem, ListStatus, Matched, NamePreview, Progress, ScanSummary,
+    SeriesDetail, Step, UnsortedFile,
 };
 use crate::lock::LockService;
 use crate::parse::{self, ParsedRelease};
@@ -28,7 +28,8 @@ use crate::saved_searches::{self, SavedSearch};
 use crate::series::people::{self, Person, PersonDetail, PersonKind, SeriesCredit};
 use crate::series::{AniSeason, GenreShelf, SeasonSeries, SeriesMatch, SeriesMatcher, covers};
 use crate::settings::{
-    BlocklistEntry, BlocklistSourceKind, Mode, QueueOrder, SearchMode, Settings, SettingsStore,
+    BlocklistEntry, BlocklistSourceKind, LibraryNames, Mode, QueueOrder, SearchMode, Settings,
+    SettingsStore,
 };
 use crate::sources::{
     Asks, AvailablePlugin, ExportedSources, ImportApplyResult, ImportRead, Repo, RepoPreview,
@@ -2005,6 +2006,18 @@ pub async fn library_rebuild(
 ) -> Result<(), IpcError> {
     lock.require_unlocked()?;
     library.rebuild(&app, &db, mode).await
+}
+
+#[tauri::command]
+pub async fn library_names_preview(
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+    store: State<'_, SettingsStore>,
+    names: LibraryNames,
+) -> Result<Vec<NamePreview>, IpcError> {
+    lock.require_unlocked()?;
+    let hide18 = store.get().await?.hide18();
+    library::preview_names(&db, &names, hide18).await
 }
 
 #[tauri::command]

@@ -7,7 +7,8 @@ use std::path::{Component, Path, PathBuf};
 use tauri::AppHandle;
 
 use super::layout::{base_of, clean, is_page, is_subtitle};
-use super::{paths_of, places};
+use super::naming::Homes;
+use super::{naming, paths_of, places};
 use crate::db::{Db, path_key};
 use crate::error::IpcError;
 use crate::settings::Mode;
@@ -81,6 +82,7 @@ pub async fn whole(
 
     let (folders, _) = places(app, app_data).await?;
     let roots = paths_of(&folders);
+    let homes = naming(app, db).await?.homes(mode);
     // Windows spells the same folder in more than one way.
     let mut names: HashMap<String, String> = HashMap::new();
     let mut taken: HashSet<String> = HashSet::new();
@@ -97,7 +99,7 @@ pub async fn whole(
             partial.extend(torrent_id.filter(|_| !subtitle));
             continue;
         }
-        let (series_folder, inside) = place(&roots, &path, mode);
+        let (series_folder, inside) = place(&roots, &homes, &path, mode);
         if let Some(folder) = series_folder {
             names.entry(path_key(&folder)).or_insert(folder);
         }
@@ -133,7 +135,12 @@ pub async fn whole(
 
 /// The series' folder in the library, and the path from there. A file from anywhere else only has its name, and a page
 /// its chapter: the folders of this computer are nobody's business.
-fn place(roots: &[PathBuf], path: &str, mode: Mode) -> (Option<String>, Vec<String>) {
+fn place(
+    roots: &[PathBuf],
+    homes: &Homes,
+    path: &str,
+    mode: Mode,
+) -> (Option<String>, Vec<String>) {
     let path_of = Path::new(path);
     let under = roots
         .iter()
@@ -149,8 +156,12 @@ fn place(roots: &[PathBuf], path: &str, mode: Mode) -> (Option<String>, Vec<Stri
             })
             .collect();
         if parts.len() > 1 && !parts[0].eq_ignore_ascii_case("Unsorted") {
-            let folder = parts.remove(0);
-            return (Some(folder), parts);
+            let folders: Vec<&str> = parts[..parts.len() - 1]
+                .iter()
+                .map(String::as_str)
+                .collect();
+            let inside = parts.split_off(homes.depth(&folders));
+            return (parts.pop(), inside);
         }
     }
     let name = base_of(path).to_string();

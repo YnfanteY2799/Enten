@@ -17,6 +17,7 @@ use tokio::sync::Mutex;
 use super::filing::{blocking, copy_whole, free_path, mtime_of};
 use super::job::{JOB, JobState, LibraryJob, Meter, STEP, forget, keep, kept};
 use super::layout::{base_of, is_page, is_subtitle, mode_of, strip_ext};
+use super::naming::Homes;
 use super::remove_empty_parents;
 use super::scan::{Root, inside, is_hidden, is_there};
 use crate::clock::now_ms;
@@ -150,6 +151,7 @@ pub(super) struct Mover<'a> {
     pub filing: &'a Mutex<()>,
     /// Sharing goes on from the new place.
     pub engine: Option<(&'a AppHandle, &'a TorrentEngine)>,
+    pub homes: Homes,
     #[cfg(test)]
     copies: bool,
     #[cfg(test)]
@@ -164,6 +166,7 @@ impl<'a> Mover<'a> {
         meter: Arc<Meter>,
         filing: &'a Mutex<()>,
         engine: Option<(&'a AppHandle, &'a TorrentEngine)>,
+        homes: Homes,
     ) -> Self {
         Self {
             db,
@@ -172,6 +175,7 @@ impl<'a> Mover<'a> {
             meter,
             filing,
             engine,
+            homes,
             #[cfg(test)]
             copies: false,
             #[cfg(test)]
@@ -255,7 +259,7 @@ impl<'a> Mover<'a> {
                 match self.carry(&item, &to, drive.as_deref()).await {
                     Ok(()) => {
                         went.insert(item.id);
-                        folders.extend(top_of(&item));
+                        folders.extend(self.homes.of(&item.path, &item.root));
                         let rest = left.entry(item.thing.clone()).or_default();
                         *rest = rest.saturating_sub(1);
                         if *rest == 0 && done.insert(item.thing.clone()) {
@@ -633,15 +637,6 @@ fn made_by_system(name: &str) -> bool {
     ["desktop.ini", "Thumbs.db"]
         .iter()
         .any(|one| name.eq_ignore_ascii_case(one))
-}
-
-/// The folder right below the library's one that a file was in.
-fn top_of(item: &Item) -> Option<PathBuf> {
-    let below = below(&item.path, &item.root);
-    let mut parts = below.components();
-    let first = parts.next()?;
-    parts.next()?;
-    Some(item.root.join(first))
 }
 
 /// The part of `path` after `root`, which holds it.

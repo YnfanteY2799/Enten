@@ -19,6 +19,7 @@ use super::layout::{
     mode_of, only_unit, strip_ext,
 };
 use super::names::{Above, Called, called, share_a_word};
+use super::naming::Naming;
 use super::scan::{Root, inside};
 use super::{remove_empty_parents, series_name};
 use crate::clock::now_ms;
@@ -249,6 +250,8 @@ pub(super) struct Desk<'a> {
     pub infos: bool,
     /// Filing's own lock: two moves must not choose the same free name.
     pub moving: &'a Mutex<()>,
+    /// How files are named, now and before.
+    pub naming: &'a Naming,
 }
 
 impl Desk<'_> {
@@ -607,7 +610,7 @@ impl Desk<'_> {
         let Some(series) = series_name(self.db, id).await? else {
             return Ok(false);
         };
-        Ok(placed(item, release, &series).is_some())
+        Ok(placed(item, release, &series, self.naming).is_some())
     }
 
     /// Writes the series and the unit of each file, and moves those that `moves` says. Returns how many moved.
@@ -642,7 +645,15 @@ impl Desk<'_> {
             let told: Vec<Option<Inside>> = at.iter().map(|&n| items[n].inside.clone()).collect();
             let first = &items[at[0]];
             let root_len = root_of(first).as_os_str().len();
-            let found = layout_told(first.mode, Some(series), &release, &names, &told, root_len);
+            let found = layout_told(
+                first.mode,
+                Some(series),
+                &release,
+                &names,
+                &told,
+                &self.naming.now,
+                root_len,
+            );
             for (n, place) in at.into_iter().zip(found) {
                 places[n] = Some(place);
             }
@@ -740,27 +751,68 @@ impl Desk<'_> {
     }
 }
 
-/// Where Enten put a file that a download brought, when it is still there. `None` for one the user moved since.
-fn placed(item: &Item, release: &Release, series: &SeriesName) -> Option<Place> {
+/// Where Enten put a file that a download brought, when it is still there. `None` for one the user moved since. The
+/// names may have changed since then, and the title of an episode is often known only later.
+fn placed(item: &Item, release: &Release, series: &SeriesName, naming: &Naming) -> Option<Place> {
     let inner = [release.inner.clone()];
     let root_len = item.root.as_os_str().len();
     let told = [item.inside.clone()];
-    let mut places = layout_told(
-        item.mode,
-        Some(series),
-        &release.name,
-        &inner,
-        &told,
-        root_len,
-    );
-    let place = places.pop()?;
-    let put = item.root.join(&place.path);
-    let same = path_key(&put.to_string_lossy()) == path_key(&item.path);
+    let here = path_key(&item.path);
     // A subtitle alone has no video to go beside, so only its folder says where it was put.
-    let folder = item.root.join(place.path.iter().next().unwrap_or_default());
     let companion = !is_main(item.mode, &item.path) && !item.page();
-    let folder = path_key(&folder.to_string_lossy());
-    (same || companion && inside(&path_key(&item.path), &folder)).then_some(place)
+    let untitled = SeriesName {
+        unit_titles: Vec::new(),
+        ..series.clone()
+    };
+    let known: &[&SeriesName] = if series.unit_titles.is_empty() {
+        &[&untitled]
+    } else {
+        &[series, &untitled]
+    };
+    for names in naming.all() {
+        for series in known {
+            let name = &release.name;
+            let mut places = layout_told(
+                item.mode,
+                Some(series),
+                name,
+                &inner,
+                &told,
+                names,
+                root_len,
+            );
+            let place = places.pop()?;
+            let put = item.root.join(&place.path);
+            let beside = || {
+                let home = home_of_extra(&place.path);
+                let home = path_key(&item.root.join(home).to_string_lossy());
+                let shared = || {
+                    let mut folders = names.shared(item.mode).into_iter();
+                    folders.any(|folder| {
+                        let folder: PathBuf = item.root.join(folder).components().collect();
+                        path_key(&folder.to_string_lossy()) == item.folder()
+                    })
+                };
+                inside(&here, &home) || shared()
+            };
+            if path_key(&put.to_string_lossy()) == here || companion && beside() {
+                return Some(place);
+            }
+        }
+    }
+    None
+}
+
+/// The folder of the series, of a file in its `Extras`.
+fn home_of_extra(place: &Path) -> PathBuf {
+    let parts: Vec<_> = place.components().collect();
+    let extras = parts
+        .iter()
+        .skip(1)
+        .position(|part| part.as_os_str() == "Extras");
+    parts[..extras.map_or(1, |at| at + 1).min(parts.len())]
+        .iter()
+        .collect()
 }
 
 /// The items that move, by the release they came with.
@@ -1345,6 +1397,7 @@ mod tests {
         pub roots: Vec<Root>,
         storage: Storage,
         pub matcher: SeriesMatcher,
+        pub naming: Naming,
         moving: Mutex<()>,
     }
 
@@ -1378,6 +1431,7 @@ mod tests {
                     ..Storage::default()
                 },
                 matcher: SeriesMatcher::default(),
+                naming: Naming::default(),
                 moving: Mutex::new(()),
             }
         }
@@ -1427,6 +1481,7 @@ mod tests {
                 client: None,
                 infos: true,
                 moving: &self.moving,
+                naming: &self.naming,
             }
         }
 

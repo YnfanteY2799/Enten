@@ -2,6 +2,8 @@ use super::super::super::info;
 use super::super::super::job::{JobKind, LibraryJob};
 use super::super::tests::{Rig, at, media};
 use super::*;
+use crate::library::naming::Names;
+use crate::settings::LibraryNames;
 
 fn meter() -> Meter {
     Meter::new(LibraryJob::new(JobKind::Rebuild, Mode::Anime), |_| {})
@@ -421,5 +423,51 @@ async fn what_waits_in_unsorted_is_for_the_sorting_after_it() {
             .iter()
             .all(|(path, series, _)| !path.contains("Unsorted") && series.is_some()),
         "{filed:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_download_named_by_an_earlier_template_is_still_where_enten_put_it() {
+    let names = |episode: &str| {
+        Names::of(&LibraryNames {
+            episode: episode.into(),
+            ..LibraryNames::default()
+        })
+    };
+    let mut rig = Rig::new().await;
+    rig.naming.now = names("Shows/{title}/{ep:02} - {unit}");
+    rig.answer(Mode::Anime, "frieren", &[media(1, "Frieren")]);
+    rig.answer(Mode::Anime, "odd taxi", &[media(2, "Odd Taxi")]);
+    rig.put("Anime/Unsorted/[Kira] Frieren - 01/[Kira] Frieren - 01.mkv");
+    rig.put("Anime/Unsorted/[Kira] Frieren - 01/[Kira] Frieren - 01.ass");
+    // A series AniList knows, for the pick below.
+    rig.put("Anime/Odd Taxi - 05.mkv");
+    rig.scan().await;
+    rig.downloaded().await;
+    rig.sort().await;
+    let here: Vec<String> = rig.files().await.into_iter().map(|file| file.0).collect();
+    assert!(
+        here.iter()
+            .any(|path| path.ends_with("Shows/Frieren/01.mkv")),
+        "{here:?}"
+    );
+
+    // The title of the episode came later, and the names were changed twice.
+    rig.run("UPDATE units SET title = 'The Journey' WHERE series_id = 1")
+        .await;
+    let old = rig.naming.now.clone();
+    rig.naming = Naming {
+        now: names("{title} - {ep:02}"),
+        before: vec![names("{title}/{title} - {ep:03}"), old, Names::default()],
+    };
+    assert_eq!(rebuild(&rig, Mode::Anime).await, (vec![], vec![]));
+    let ids = rig.ids("%01%").await;
+    let matched = rig.desk().pick(Mode::Anime, &ids, 2).await.unwrap();
+    assert_eq!(matched.filed, ids.len());
+    let here: Vec<String> = rig.files().await.into_iter().map(|file| file.0).collect();
+    assert!(
+        here.iter()
+            .any(|path| path.ends_with("Anime/Odd Taxi - 01.mkv")),
+        "{here:?}"
     );
 }

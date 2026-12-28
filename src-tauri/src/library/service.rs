@@ -29,7 +29,7 @@ use super::order;
 use super::progress::{self, Progress, Step};
 use super::scan::{Report, Root, is_hidden, scan};
 use super::sorting::{Desk, Matched, UnsortedFile, unsorted};
-use super::{emit_changed, modes_of, paths_of, places, roots};
+use super::{emit_changed, modes_of, names_to_file, naming, paths_of, places, roots};
 use crate::db::Db;
 use crate::engine::{TorrentEngine, disk};
 use crate::error::IpcError;
@@ -571,6 +571,7 @@ impl Library {
             meter.clone(),
             engine.filing_lock(),
             Some((app, &engine)),
+            naming(Some(app), db).await?.homes(plan.mode()),
         );
         let end = mover.run(plan).await?;
         if let (true, What::Folder(from)) = (end.empty, &plan.what) {
@@ -1162,7 +1163,8 @@ impl Library {
     ) -> Result<SeriesDetail, IpcError> {
         let (folders, _) = places(Some(app), Path::new("")).await?;
         let roots = paths_of(&folders);
-        let found = detail::get(db, &roots, id, hide18).await?;
+        let naming = naming(Some(app), db).await?;
+        let found = detail::get(db, &roots, &naming, id, hide18).await?;
         let mut page = found.page;
         let Some(anilist_id) = found.anilist_id else {
             return Ok(page);
@@ -1415,6 +1417,7 @@ async fn with_desk<T>(
     let matcher = app.state::<SeriesMatcher>();
     let engine = app.state::<TorrentEngine>();
     let infos = has_infos(app).await?;
+    let naming = names_to_file(Some(app), db).await?;
     work(Desk {
         db,
         roots,
@@ -1423,6 +1426,7 @@ async fn with_desk<T>(
         client: Some(&client),
         infos,
         moving: engine.filing_lock(),
+        naming: &naming,
     })
     .await
 }
