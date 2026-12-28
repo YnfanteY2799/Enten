@@ -7,9 +7,18 @@ import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
+import useEdges from "../utils/useEdges.ts";
 import { CARD } from "./card.ts";
 
 import type { SideCardId, SideColumn } from "../utils/useSideColumn.ts";
+
+/** Taller than the window it scrolls on its own, without a scrollbar: the edge that has more behind it fades. */
+const SCROLLS = cn(
+	"xl:max-h-[calc(100dvh-6rem)] xl:w-85 xl:scrollbar-none xl:overflow-y-auto xl:overscroll-contain xl:rounded-[26px] xl:[&::-webkit-scrollbar]:hidden",
+	"xl:data-[more=below]:mask-[linear-gradient(to_bottom,#000_calc(100%-2.5rem),transparent)]",
+	"xl:data-[more=above]:mask-[linear-gradient(to_bottom,transparent,#000_2.5rem)]",
+	"xl:data-[more=both]:mask-[linear-gradient(to_bottom,transparent,#000_2.5rem,#000_calc(100%-2.5rem),transparent)]",
+);
 
 /** `xl`: under it the column goes below the page, where there is no width to win. */
 const WIDE = "(min-width: 80rem)";
@@ -39,6 +48,7 @@ export default function SeriesColumns({ side, cards, aside, children }: SeriesCo
 
 	// Refs
 	const gridRef = useRef<HTMLDivElement>(null);
+	const cardsRef = useRef<HTMLDivElement>(null);
 
 	// Hooks
 	const t = useT();
@@ -50,6 +60,7 @@ export default function SeriesColumns({ side, cards, aside, children }: SeriesCo
 
 	// Constants
 	const whole = open || !wide;
+	useEdges(cardsRef, whole);
 	const toggleText = t(open ? "series.side.hide" : "series.side.show");
 
 	// Functions
@@ -92,12 +103,13 @@ export default function SeriesColumns({ side, cards, aside, children }: SeriesCo
 						{whole ? (
 							<m.div
 								key="cards"
+								ref={cardsRef}
 								data-side-cards
 								animate={{ opacity: 1, x: 0 }}
 								exit={{ opacity: 0, x: reduce ? 0 : 24, transition: { duration: 0.16 } }}
 								initial={{ opacity: 0, x: reduce ? 0 : 24 }}
 								transition={{ duration: 0.34, ease: MOTION_EASE_SMOOTH }}
-								className="flex min-w-0 flex-col gap-4 xl:max-h-[calc(100dvh-6rem)] xl:w-85 xl:[scrollbar-width:thin] xl:[scrollbar-color:var(--border)_transparent] xl:overflow-y-auto xl:overscroll-contain xl:rounded-[26px]"
+								className={cn("flex min-w-0 flex-col gap-4", SCROLLS)}
 							>
 								{aside}
 							</m.div>
