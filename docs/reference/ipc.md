@@ -451,7 +451,7 @@ Error codes: `not_found`, `folder_offline` (the library folder cannot be reached
 | `library_job_stop` | none | `null`. One that is not running is let go: it is not offered again |
 | `library_job_resume` | none | `null` |
 | `library_info_clear` | none | `{ removed: number; left: number; offline: number }`: deletes the `.enten/series.json` files Enten wrote, in both modes. `left`: could not be deleted; `offline`: folders that are not connected. `job_running` |
-| `library_rebuild` | `{ mode }` | `null`, when it has started. `job_running` |
+| `library_rebuild` | `{ mode }` | `null`, when it has started. `job_running`, also while a move waits to go on |
 | `library_names_preview` | `{ names: LibraryNames }` | `NamePreview[]` |
 | `tidy_list` | `{ mode; seriesIds?: number[] }` | `TidyFile[]`, only names that would change |
 | `tidy_run` | `{ fileIds: number[] }` | `null`, when it has started. Reads each name again first |
@@ -474,12 +474,14 @@ type StoryPart = { relation: string; series: SeriesCard; apart: boolean };
 type LibraryJob = {
   kind: "move" | "tidy" | "add" | "rebuild"; mode: Mode; state: "running" | "done" | "stopped" | "failed" | "waiting";   // waiting: left half done by a crash
   done: number; total: number; bytes: number; totalBytes: number; name: string | null;
-  left: { path: string; reason: string }[];                    // what could not go, at most 200
+  left: { path: string; reason: string; was?: JobSpot; now?: JobSpot }[];   // what could not go, or what a rebuild has to say; at most 200
   leftCount: number;                                           // all of it
+  found: { files: number; series: number; moved: number; unsorted: number; kept: number } | null;   // only of a rebuild that is done
 };
+type JobSpot = { series: string; kind: UnitKind | null; number: number | null; to: number | null };   // of a file with another series or episode now
 ```
 
-One event: `enten:library-job` with a `LibraryJob`, at most twice a second. `reason` is `in_use`, `changed`, `no_permission`, `disk_full`, `folder_offline`, `qbittorrent`, `unknown` (not of the library), or what the system said. New error codes: `name_taken`, `folder_overlaps`, `folder_refused`, `job_running`.
+One event: `enten:library-job` with a `LibraryJob`, at most twice a second. `reason` is `in_use`, `changed`, `no_permission`, `disk_full`, `folder_offline`, `qbittorrent`, `unknown` (not of the library), or what the system said. A rebuild has its own: `other_series`, `other_episode`, `needs_series`, `folder_offline`, `unsure` (nothing says its series, so it kept the one it had), `not_asked` (AniList did not answer, so it kept it). New error codes: `name_taken`, `folder_overlaps`, `folder_refused`, `job_running`.
 
 ### Rules
 

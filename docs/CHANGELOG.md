@@ -29,6 +29,7 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 - *Change the Library folder* and *Move files to…* are built (`library.md` §6.13-4): `library_folder_set`, `library_move`, `library_job`, `library_job_stop`, `library_job_resume`. Added while building: `drive` in `disk_status`, `leftCount` in `LibraryJob`, and the rules for subtitles and missing files.
 - A file whose name says nothing gets the series of its folder (`library.md` §6.13-5). No new command.
 - `ComicInfo.xml` is read from CBZ files (`library.md` §6.13-6). No new command. Between two AniList entries that match a name equally well, the one more people have in their lists goes first.
+- *Rebuild library* is built (`library.md` §6.13-8): `library_rebuild`. `LibraryJob` has `found`, and its list says what a file was and is now. `series_aliases.source` also has `before` and `told`. *Pick series* no longer takes a series off the shelf that has a note, a date, a cover or a title of yours.
 - The info file `.enten/series.json` is written and read (`library.md` §6.13-7). Approved additions: it also has AniList's facts of the series and the names of the files, and the command `library_info_clear` deletes them.
 
 ---

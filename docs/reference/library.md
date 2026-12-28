@@ -757,6 +757,19 @@ CREATE INDEX idx_shared_files_file ON shared_files(file_id);
 - It is all or nothing: a stop or an error leaves the Library as it was. A folder that is not connected is left alone.
 - At the end: *412 files, 29 series. 3 files moved to another episode, 2 need a series*, with the list.
 
+How it is told (added while building):
+
+- **Where:** Settings › Library › *Upkeep*, for the mode you are in. It says first what stays and what can change. Pressing *Rebuild now* starts it, and the message of §6.13's long job says how far it is.
+- **What counts:** the name, what is inside a comic, the folder, and what AniList says. What the Library already says does not, and neither does the info file Enten wrote from it: an old mistake would hold itself up. An info file that says *another* series counts.
+- **Your own picks stay**, also when you later picked another series for the same name, and so does a series that came from an info file on an empty Library. A download that is still where Enten filed it keeps its series. For this `series_aliases.source` also has `before` (a pick that another one replaced) and `told` (an info file said it).
+- **When nothing says a series**, a file keeps the one it had, with its new number if its name has one. The list says whether its name says nothing or AniList did not answer. A file whose name has lost its number keeps the episode.
+- No file is moved, renamed or deleted. Only what waits in *Unsorted* goes to its series, as after any scan. *Tidy names* is for the rest.
+- Subtitles go with their video. An episode that only a wrong name had made goes away, unless you watched it.
+- A series that is left without files leaves the shelf only when nothing of yours is on it: a status, score, note, tag, date, own title or cover, a favorite, progress, or a category you fill by hand. *Pick series* does the same.
+- It is not kept across a restart: it has changed nothing until the very end. While a move waits to go on, it does not start (`job_running`).
+
+**Built 27 Dec 2026** (`library/sorting/rebuild.rs`, `library/job.rs`, `Settings/parts/library/RebuildRow.tsx`, `session/parts/library/`). Tests cover what is kept, renamed files, picks and info files, names that say nothing, AniList not answering, a folder that is away, files in *Unsorted* and what is left on the shelf. In the running app, with made-up files and the real AniList: two renamed files went to their right series and episode, four that an older version had filed wrongly were corrected, and progress, history, notes, picks, covers and favorites stayed the same; *Stop*, and ending the app by force at file 25 of 49, changed nothing; a second rebuild found nothing to change; a drive that is away was left alone. In the mocked preview: the question in Settings, running, the list at the end, an error, manga in light, English, 900 px. Not tried for real: an empty database, files waiting in *Unsorted* (tests only), macOS and Linux.
+
 **9. How files are named.** Four templates, in Settings › Library › *Names*: episode, film, volume, chapter. The ones of §1 are the default, and *Back to Enten's* brings them back.
 
 - Pieces: `{title}` `{season}` `{ep}` `{vol}` `{ch}` `{unit}` (its title) `{group}` `{res}` `{year}`; `{ep:03}` for three digits; `/` for a folder. They are buttons, so nobody has to type them.
