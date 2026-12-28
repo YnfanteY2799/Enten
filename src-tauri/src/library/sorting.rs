@@ -759,7 +759,12 @@ async fn write_links(
 async fn leave_shelf(conn: &mut SqliteConnection, series_id: i64) -> Result<(), sqlx::Error> {
     sqlx::query(
         "DELETE FROM library_items WHERE series_id = ?1 AND deleted_at IS NULL AND list_status = 'current' \
-           AND score IS NULL AND favourite = 0 AND tags = '[]' \
+           AND score IS NULL AND favourite = 0 AND tags = '[]' AND started_at IS NULL AND completed_at IS NULL \
+           AND finish_by IS NULL AND COALESCE(note, '') = '' \
+           AND NOT EXISTS (SELECT 1 FROM series WHERE id = ?1 AND COALESCE(title_user, '') <> '') \
+           AND NOT EXISTS (SELECT 1 FROM series_covers WHERE series_id = ?1) \
+           AND NOT EXISTS (SELECT 1 FROM collection_items i JOIN collections c ON c.id = i.collection_id \
+             WHERE i.series_id = ?1 AND c.takes_new = 0) \
            AND NOT EXISTS (SELECT 1 FROM files WHERE series_id = ?1) \
            AND NOT EXISTS (SELECT 1 FROM progress p JOIN units u ON u.id = p.unit_id WHERE u.series_id = ?1) \
            AND NOT EXISTS (SELECT 1 FROM favorites WHERE kind = 'series' AND ref = ?1)",
