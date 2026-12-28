@@ -76,7 +76,7 @@ Off by default. `downloads.shareWhenDone` (default `false`) replaces `downloads.
 - **A folder of images** is a chapter when no book is beside the images, and the folder has a number (`c012`, `Chapter 12`, `012`) or holds three images or more and no other folder. Anything else is a cover.
 - A series the user removed from the library stays out: its new files are linked to it, and it does not come back by itself.
 
-**What a file is called.** The file name decides. When it starts with its number (`01 - The Journey.mkv`, `S01E04.mkv`, `Episode 05.mkv`) or has no title, the nearest folder that names a series does. Folders that only sort are passed over: `Season 02` (which gives the season), `Chapters`, `v05`, `Movies`, `Downloads` and the like. What is in `Extras`, `Specials` or `Season 00` belongs to the series and is no episode. A name with a title that AniList is not sure of asks the folder too (§6.13-5), and a CBZ can say its series, chapter and title itself (§6.13-6).
+**What a file is called.** The file name decides. When it starts with its number (`01 - The Journey.mkv`, `S01E04.mkv`, `Episode 05.mkv`) or has no title, the nearest folder that names a series does. Folders that only sort are passed over: `Season 02` (which gives the season), `Chapters`, `v05`, `Movies`, `Downloads` and the like. What is in `Extras`, `Specials` or `Season 00` belongs to the series and is no episode. A name with a title that AniList is not sure of asks the folder too (§6.13-5), and a CBZ can say its series, chapter and title itself (§6.13-6). A folder can have an info file that names its series without AniList (§6.13-7).
 
 **When matching is tried.** Launch and *Scan now* try every file without a series; a change in the folder tries only the new and moved ones. AniList answers one name every two seconds, so *Scan now* answers after 10 s at most and the rest arrives through `enten:library-changed`. When AniList does not answer, the user's own picks still work and the next launch or *Scan now* asks again.
 
@@ -705,11 +705,33 @@ CREATE INDEX idx_shared_files_file ON shared_files(file_id);
 
 **Found while building:** two entries of AniList can match a name equally well, and Enten took the first: *Trigun* went to a prototype, and *Mushishi* to a book that has it as another name. Now the one more people have in their lists goes first (`series/matching.rs`). This is for every match, downloads too. Files that already have a series keep it; *These files are another series* corrects them.
 
-**7. An info file.** `.enten/series.json` in the folder of each series: the AniList number, the mode, and your own title if it has one. No progress, notes or anything about you, because folders get copied and shared.
+**7. An info file.** `.enten/series.json` in the folder of each series: the AniList number, the mode, and your own title if it has one. Also what AniList says of the series (titles, format, year, how many episodes) and the names of the files there, as Enten reads them. No progress, notes or anything about you, because folders get copied and shared.
 
 - With it, a library is recognized again without asking AniList: on another computer, after *Rebuild*, or after a folder comes back.
 - Only in folders that hold one series, and never in one that came from qBittorrent. It is never part of a link you share, and one that comes inside a download is thrown away.
-- `library.seriesFile` turns it off, and offers to delete the ones there are.
+- `library.seriesFile` turns it off, and offers to delete the ones there are (`library_info_clear`: only files Enten wrote, and it says how many went).
+
+```json
+{
+  "enten": 1,
+  "mode": "anime",
+  "anilist": 154587,
+  "title": "Frieren",
+  "series": { "romaji": "Sousou no Frieren", "english": "Frieren: Beyond Journey’s End", "native": "葬送のフリーレン", "synonyms": ["Frieren at the Funeral"], "format": "TV", "year": 2023, "units": 28 },
+  "names": [{ "name": "sousou no frieren" }, { "name": "sousou no frieren", "season": 2 }]
+}
+```
+
+- **What it decides.** A file whose name is in it, or that only has a number, gets its series at once. A name it does not know is asked to AniList first, and the info file is used when AniList is not sure. The user's own pick and an AniList address in `ComicInfo.xml` go before it.
+- A file without a number is only taken when its name is a title of the series, or when the series is one film. A season that no name in the file has is not taken.
+- **Where it is.** In the folder that has the title, above `Season 01` or `Chapters`. A folder with files of two series, one that only sorts (*Romance*), `Unsorted` and the folder of the Library itself have none. When a series moves, its info file goes along, and a folder with nothing else in it is removed.
+- It is written 3 s after the Library changes, and only when something in it is new. Names of files that went stay in it. On Windows its folder is hidden.
+- **What it says is not trusted.** At most 64 KB is read, each value is checked, and one that Enten cannot read, or that a later version wrote, is left as it is. A link to another place is not followed.
+- Your own title comes back only for a series that was never in this Library. After that, the Library knows better.
+- Without internet the series is shown with what the file has. The cover and the rest are asked when AniList answers.
+- A folder that is not connected gets its file when it is back. Deleting them says how many folders were away.
+
+**Built 27 Dec 2026** (`library/info.rs`, `Settings/parts/library/InfoFilesRow.tsx`). Tests cover where it goes, folders of qBittorrent, a drive that is away, files that make no sense, and one inside a torrent, shared or not. In the running app, with made-up files: an empty Enten without internet gave 34 files their series and episode in 9 s, with a title given by hand; covers came once it had internet; a series was moved with its file; all were deleted from the running app and written again. In the mocked preview: the question in Settings, some that could not be deleted, a folder away, Spanish and light at 760 px, the keyboard. Not tried: a real download with one inside, a real import from qBittorrent, macOS and Linux.
 
 **8. Rebuild library.** Reads every file of the mode again as if it were new: name, `ComicInfo`, info file, series and episode. For when the Library does not say what is on the disk.
 
@@ -774,7 +796,7 @@ CREATE INDEX idx_shared_files_file ON shared_files(file_id);
 - AniList has no order by story, so Enten does not claim one.
 - Relations are asked 50 series at a time, up to three steps away, and kept 7 days. Without internet, what is known is used.
 
-**Commands and types** (23 commands, one event): [`ipc.md`](ipc.md) → *Library, sixteen more*.
+**Commands and types** (24 commands, one event): [`ipc.md`](ipc.md) → *Library, sixteen more*.
 
 **Settings** (6 new keys; `library.groupFranchises` is already in the schema):
 

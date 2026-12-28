@@ -664,7 +664,7 @@ save_template, seed_ratio/seed_hours override
 - PDFs are kept as-is: `{Title} v{vol:02}.pdf`.
 - When a volume containing chapters you already have arrives and "prefer volumes" is on, those chapter files go to the recycle bin (D-88).
 
-**Metadata sidecars:** `.enten/series.json` per series folder (AniList id, chosen title, rule id, overrides). For CBZ, read `ComicInfo.xml` when present. The library index lives in the single local database (`enten.db`, §17.3); its file tables can always be rebuilt from disk + sidecars, while progress, history and rules are authoritative and never rebuilt.
+**Metadata sidecars:** `.enten/series.json` per series folder (AniList id, chosen title, AniList's facts, names of the files; D-88, [`library.md`](library.md) §6.13-7). For CBZ, read `ComicInfo.xml` when present. The library index lives in the single local database (`enten.db`, §17.3); its file tables can always be rebuilt from disk + sidecars, while progress, history and rules are authoritative and never rebuilt.
 
 **Acceptance:** Settings → Library → "Rebuild library" (which truncates the rebuildable tables) restores the same library with all progress and history intact; renaming never overwrites an existing file (append ` (1)`).
 

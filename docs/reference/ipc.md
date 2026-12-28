@@ -448,6 +448,7 @@ Error codes: `not_found`, `folder_offline` (the library folder cannot be reached
 | `library_job` | none | `LibraryJob \| null`: the one running, or one that was stopped, failed, or was left half done by a crash. One that is done is only in the event |
 | `library_job_stop` | none | `null`. One that is not running is let go: it is not offered again |
 | `library_job_resume` | none | `null` |
+| `library_info_clear` | none | `{ removed: number; left: number; offline: number }`: deletes the `.enten/series.json` files Enten wrote, in both modes. `left`: could not be deleted; `offline`: folders that are not connected. `job_running` |
 | `library_rebuild` | `{ mode }` | `null`, when it has started. `job_running` |
 | `library_names_preview` | `{ names: LibraryNames }` | `NamePreview[]` |
 | `tidy_list` | `{ mode; seriesIds?: number[] }` | `TidyFile[]`, only names that would change |
