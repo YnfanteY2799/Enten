@@ -1,10 +1,9 @@
-import { ArrowUpIcon, CheckIcon, ColumnsPlusRightIcon, SealCheckIcon } from "@phosphor-icons/react";
+import { ArrowUpIcon, CheckIcon, SealCheckIcon } from "@phosphor-icons/react";
 import { formatAge, formatUnitTag, qualityTags } from "@/components/pages/Search/utils/index.ts";
 import LanguageBadges from "@/components/pages/Search/parts/LanguageBadges.tsx";
 import { cn, formatSizeBytes } from "@/utils/functions/helpers.ts";
 import { isPack, type Release } from "../utils/releases.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
-import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import ReleaseAction from "./ReleaseAction.tsx";
 
 import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
@@ -20,8 +19,6 @@ type ReleaseRowProps = {
 	best?: boolean;
 	/** The most seeders in the list: the bars are measured against it. */
 	most: number;
-	/** Set while releases are being compared: whether this one is in the table. */
-	comparing?: { on: boolean; toggle: () => void };
 };
 
 const TAG = "inline-flex h-5 items-center rounded-md bg-foreground/8 px-1.5 text-[11.5px] font-medium text-foreground/85";
@@ -34,7 +31,7 @@ const TAG = "inline-flex h-5 items-center rounded-md bg-foreground/8 px-1.5 text
  * <ReleaseRow page={page} release={release} file={mine.get(release.key)} most={1840} best />
  * ```
  */
-export default function ReleaseRow({ page, release, file, best = false, most, comparing }: ReleaseRowProps): ReactNode {
+export default function ReleaseRow({ page, release, file, best = false, most }: ReleaseRowProps): ReactNode {
 	// Hooks
 	const { t, intl } = useIntl();
 
@@ -85,22 +82,6 @@ export default function ReleaseRow({ page, release, file, best = false, most, co
 						<LanguageBadges languages={parsed.languages} />
 					</div>
 				</div>
-				{comparing && (
-					<button
-						type="button"
-						aria-pressed={comparing.on}
-						aria-label={t("series.compare.toggle", { name: title })}
-						title={t(comparing.on ? "series.compare.out" : "series.compare.in")}
-						onClick={comparing.toggle}
-						className={cn(
-							FOCUS_RING,
-							"grid size-9 shrink-0 place-items-center rounded-full",
-							comparing.on ? "bg-primary/15 text-primary" : "text-muted-foreground hover:bg-foreground/8",
-						)}
-					>
-						<ColumnsPlusRightIcon aria-hidden weight={comparing.on ? "fill" : "bold"} className="size-4.5" />
-					</button>
-				)}
 				<ReleaseAction page={page} release={release} file={file} />
 			</div>
 			<div className="flex items-center gap-3 text-[12.5px] text-muted-foreground tabular-nums">

@@ -50,7 +50,7 @@ function GetButton({ release, get }: { release: Release; get: SearchGet }): Reac
 }
 
 /** *Play* for the release that is here. A chapter shows its folder until the reader is in (M10). */
-function MineButton({ page, release, file }: { page: SeriesPageModel; release: Release; file: LibraryFile }): ReactNode {
+export function MineButton({ page, name, file }: { page: SeriesPageModel; name: string; file: LibraryFile }): ReactNode {
 	// Hooks
 	const t = useT();
 	const play = usePlay();
@@ -67,7 +67,7 @@ function MineButton({ page, release, file }: { page: SeriesPageModel; release: R
 			type="button"
 			data-release-play
 			aria-disabled={starting}
-			aria-label={`${label}: ${release.hit.title}`}
+			aria-label={`${label}: ${name}`}
 			onClick={(): void => (target ? play(target) : void revealFiles(file.path, t("series.file.gone")))}
 			className={cn(FOCUS_RING, BUTTON, "bg-primary text-primary-foreground hover:bg-primary/90")}
 		>
@@ -90,7 +90,7 @@ export default function ReleaseAction({ page, release, file }: { page: SeriesPag
 	const t = useT();
 	const coming = useOnDisk(release.hit);
 
-	if (file) return <MineButton page={page} release={release} file={file} />;
+	if (file) return <MineButton page={page} name={release.hit.title} file={file} />;
 	if (coming && coming.state !== "here" && coming.state !== "stopped" && coming.pct < 100) {
 		return (
 			<Link

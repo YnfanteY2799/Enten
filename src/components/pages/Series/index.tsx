@@ -26,7 +26,7 @@ import { useScroll } from "motion/react";
 
 import WrongSeriesDialog from "./parts/WrongSeriesDialog.tsx";
 import GetMissingDialog from "./parts/GetMissingDialog.tsx";
-import CompareReleases from "./parts/CompareReleases.tsx";
+import CompareDialog from "./parts/CompareDialog.tsx";
 import PreviouslyCard from "./parts/PreviouslyCard.tsx";
 import ReleaseOptions from "./parts/ReleaseOptions.tsx";
 import PrimaryAction from "./parts/PrimaryAction.tsx";
@@ -75,7 +75,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 	const page = useSeriesPage(detail, () => side.reveal("releases"));
 	const { scrollY } = useScroll({ container: mainRef });
 	const [params, patchParams] = useUrlParams();
-	const comparison = useComparison(page.releases, String(page.selected?.id ?? "all"));
+	const comparison = useComparison(page);
 
 	// Constants
 	const { t } = words;
@@ -146,7 +146,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 								<CountdownBody mode={mode} at={soon.at} unit={soon.unit} />
 							</FoldCard>
 						)}
-						<ReleaseOptions page={page} side={side} comparison={comparison} onShare={onShare} />
+						<ReleaseOptions page={page} side={side} onShare={onShare} />
 						<NoteCard page={page} side={side} />
 						<DetailCard page={page} side={side} onGetMissing={(): void => setGetting(true)} />
 					</>
@@ -154,7 +154,6 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 			>
 				{previously && <PreviouslyCard detail={detail} previously={previously} />}
 				<FactsStrip page={page} onEdit={(): void => setTracking(true)} />
-				{page.releasesState !== "off" && <CompareReleases page={page} comparison={comparison} />}
 				<Synopsis detail={detail} />
 				<UnitTabs page={page} onShare={onShare} />
 				<CreditsRow detail={detail} />
@@ -171,6 +170,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 				onConfirm={(): void => void get.confirm()}
 			/>
 			<GetMissingDialog page={page} only={only} open={getting || (only?.length ?? 0) > 0} onClose={closeGetting} />
+			<CompareDialog page={page} comparison={comparison} />
 			<ProgressDialog page={page} open={tracking} onClose={(): void => setTracking(false)} />
 			<WrongSeriesDialog detail={detail} files={files} open={moving} onClose={(): void => setMoving(false)} />
 			<ShareDialog seriesId={series.seriesId ?? 0} name={series.title} files={shared} shares={shares} first={sharing} onClose={(): void => setSharing(null)} />

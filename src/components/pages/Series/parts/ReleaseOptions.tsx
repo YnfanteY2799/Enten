@@ -1,4 +1,4 @@
-import { ArrowClockwiseIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, ArrowsLeftRightIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { MoreButton } from "@/components/pages/Downloads/parts/RowMenuKit.tsx";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import { QUALITIES, type ReleaseQuality } from "../utils/releases.ts";
@@ -17,10 +17,9 @@ import { Link } from "react-router";
 
 import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
 import type { LibraryFile } from "@/api/Library/index.ts";
-import type { Comparison } from "../utils/useComparison.ts";
 import type { SideColumn } from "../utils/useSideColumn.ts";
 
-type ReleaseOptionsProps = { page: SeriesPageModel; side: SideColumn; comparison: Comparison; onShare: (file: LibraryFile) => void };
+type ReleaseOptionsProps = { page: SeriesPageModel; side: SideColumn; onShare: (file: LibraryFile) => void };
 
 /** Rows before *Show all*. */
 const SHOWN = 5;
@@ -36,11 +35,11 @@ const LINK = cn(
  *
  * @example
  * ```tsx
- * <ReleaseOptions page={page} side={side} comparison={comparison} onShare={setSharing} />
+ * <ReleaseOptions page={page} side={side} onShare={setSharing} />
  * ```
  */
-export default function ReleaseOptions({ page, side, comparison, onShare }: ReleaseOptionsProps): ReactNode {
-	const { detail, selected, releases, allReleases, releasesState, quality, setQuality, askAgain, mine } = page;
+export default function ReleaseOptions({ page, side, onShare }: ReleaseOptionsProps): ReactNode {
+	const { detail, selected, releases, allReleases, releasesState, quality, setQuality, askAgain, mine, compare } = page;
 	const { mode, series } = detail;
 
 	// State
@@ -88,7 +87,6 @@ export default function ReleaseOptions({ page, side, comparison, onShare }: Rele
 									release={release}
 									file={mine.get(release.key)}
 									best={release === best && releases.length > 1 && (release.hit.seeders ?? 0) > 0}
-									comparing={comparison.open ? { on: comparison.has(release), toggle: () => comparison.toggle(release) } : undefined}
 								/>
 							))}
 						</ul>
@@ -170,6 +168,20 @@ export default function ReleaseOptions({ page, side, comparison, onShare }: Rele
 							className={cn(FOCUS_RING, "mt-1 h-9 w-full rounded-[14px] text-[13.5px] font-semibold text-primary hover:bg-foreground/5")}
 						>
 							{all ? t("series.releases.fewer") : t("series.releases.all", { count: releases.length })}
+						</button>
+					)}
+					{selected && releasesState === "ready" && allReleases.length + (selected.file && mine.size === 0 ? 1 : 0) > 1 && (
+						<button
+							type="button"
+							data-compare
+							onClick={(): void => compare(selected)}
+							className={cn(
+								FOCUS_RING,
+								"mt-1 flex h-10 w-full items-center justify-center gap-2 rounded-[18px] border border-border/70 text-[13.5px] font-semibold transition-colors hover:bg-foreground/5",
+							)}
+						>
+							<ArrowsLeftRightIcon aria-hidden weight="bold" className="size-4" />
+							{t(selected.file && !selected.file.missing ? "series.compare.withBest" : "series.compare")}
 						</button>
 					)}
 				</div>

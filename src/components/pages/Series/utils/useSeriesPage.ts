@@ -69,6 +69,8 @@ export type SeriesPageModel = {
 	releasesState: "off" | "asking" | "failed" | "ready";
 	askAgain: () => void;
 	get: SearchGet;
+	/** Picks a unit and puts its releases side by side (F164). */
+	compare: (unit: Unit) => void;
 	/** Finds the best release of a unit and gets it. */
 	getUnit: (unit: Unit) => Promise<void>;
 	/** The unit `getUnit` is asking the sources about. */
@@ -192,6 +194,10 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 		const picker = document.getElementById("series-releases");
 		const box = picker?.getBoundingClientRect();
 		if (picker && box && (box.top < 0 || box.top > window.innerHeight * 0.7)) picker.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" });
+	}
+
+	function compare(unit: Unit): void {
+		patchParams({ u: String(unit.number), kind: unit.kind === counted ? null : unit.kind, compare: "1" });
 	}
 
 	async function askAgain(): Promise<void> {
@@ -358,6 +364,7 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 		releases: allReleases.filter((release) => hasQuality(release, quality)),
 		releasesState: !asks ? "off" : asking ? "asking" : found.isError ? "failed" : found.isPending ? "asking" : "ready",
 		get,
+		compare,
 		getUnit,
 		finding,
 		setWatched,

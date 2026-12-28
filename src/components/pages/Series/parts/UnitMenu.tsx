@@ -1,4 +1,14 @@
-import { CheckCircleIcon, CircleIcon, DownloadSimpleIcon, FolderOpenIcon, ListChecksIcon, PlayIcon, RewindIcon, ShareNetworkIcon } from "@phosphor-icons/react";
+import {
+	ArrowsLeftRightIcon,
+	CheckCircleIcon,
+	CircleIcon,
+	DownloadSimpleIcon,
+	FolderOpenIcon,
+	ListChecksIcon,
+	PlayIcon,
+	RewindIcon,
+	ShareNetworkIcon,
+} from "@phosphor-icons/react";
 import { MenuItem, MenuRule } from "@/components/pages/Downloads/parts/RowMenuKit.tsx";
 import revealFiles from "@/components/pages/Downloads/utils/revealFiles.ts";
 import { clockText } from "@/components/session/utils/players.ts";
@@ -26,7 +36,7 @@ export default function UnitMenu({ page, unit, onShare }: UnitMenuProps): ReactN
 	const play = usePlay();
 
 	// Constants
-	const { setWatched, markUpto, getUnit, detail } = page;
+	const { setWatched, markUpto, getUnit, compare, releasesState, detail } = page;
 	const { mode } = detail;
 	const { state, file } = unit;
 	const here = file && !file.missing ? file : null;
@@ -50,6 +60,11 @@ export default function UnitMenu({ page, unit, onShare }: UnitMenuProps): ReactN
 			{!here && !unit.download && state !== "upcoming" && (
 				<MenuItem icon={DownloadSimpleIcon} onClick={(): void => void getUnit(unit)}>
 					{t("series.menu.get")}
+				</MenuItem>
+			)}
+			{releasesState !== "off" && state !== "upcoming" && (
+				<MenuItem icon={ArrowsLeftRightIcon} onClick={(): void => compare(unit)}>
+					{t(here ? "series.compare.withBest" : "series.compare")}
 				</MenuItem>
 			)}
 			<MenuItem icon={watched ? CircleIcon : CheckCircleIcon} onClick={(): void => setWatched(unit, !watched)}>
