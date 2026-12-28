@@ -211,14 +211,14 @@ pub fn parse(title: &str, mode: Mode) -> ParsedRelease {
                 volumes = Some(range);
                 tags.is_batch = range.start != range.end;
             }
-            if let Some((ch, ver)) = take_chapter(&mut work) {
+            if let Some(range) = take_chapter_range(&mut work) {
+                chapters = Some(range);
+                tags.is_batch = true;
+            } else if let Some((ch, ver)) = take_chapter(&mut work) {
                 chapters = Some(NumRange::single(ch));
                 if let Some(v) = ver {
                     version = Some(v);
                 }
-            } else if let Some(range) = take_chapter_range(&mut work) {
-                chapters = Some(range);
-                tags.is_batch = true;
             } else if chapters.is_none() && volumes.is_none() {
                 if let Some(range) = take_trailing_bare_range(&mut work) {
                     volumes = Some(range);
@@ -429,18 +429,22 @@ const NOT_GROUPS: [&str; 18] = [
 /// The closing bracket as the group, when it was set aside as an unknown word and looks like a name.
 fn take_end_bracket_group(token: &str, tags: &mut TagBag) -> Option<String> {
     let t = token.trim();
-    let named = (2..=16).contains(&t.len())
+    if !can_be_group(t) {
+        return None;
+    }
+    let at = tags.extras.iter().rposition(|extra| extra == t)?;
+    Some(tags.extras.remove(at))
+}
+
+/// What is in a bracket looks like the name of a group. `HEVC` does too: that is for the tags.
+pub(crate) fn can_be_group(t: &str) -> bool {
+    (2..=16).contains(&t.len())
         && t.chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
         && t.chars().next().is_some_and(|c| c.is_ascii_alphanumeric())
         && t.chars().any(|c| c.is_ascii_uppercase())
         && !NOT_GROUPS.contains(&t.to_ascii_lowercase().as_str())
-        && looks_like_group_name(t);
-    if !named {
-        return None;
-    }
-    let at = tags.extras.iter().rposition(|extra| extra == t)?;
-    Some(tags.extras.remove(at))
+        && looks_like_group_name(t)
 }
 
 fn take_trailing_group_name(work: &mut String) -> Option<String> {
@@ -993,7 +997,7 @@ fn is_year_f64(n: f64) -> bool {
 fn take_volume_range(work: &mut String) -> Option<NumRange> {
     let lower = work.to_ascii_lowercase();
     // v01-41, v01, vol. 1, volume 01
-    for marker in ["volume ", "vol. ", "vol ", "v"] {
+    for marker in ["volume ", "vol. ", "vol ", "vol.", "vol", "v"] {
         if let Some(idx) = find_marker_before_digit(&lower, marker) {
             let after = &lower[idx + marker.len()..];
             if let Some((a, a_len)) = read_int_prefix(after) {
@@ -1017,7 +1021,7 @@ fn take_volume_range(work: &mut String) -> Option<NumRange> {
 
 fn take_chapter(work: &mut String) -> Option<(f64, Option<u32>)> {
     let lower = work.to_ascii_lowercase();
-    for marker in ["chapter ", "ch. ", "ch ", "c", "#"] {
+    for marker in ["chapter ", "ch. ", "ch ", "ch.", "ch", "c", "#"] {
         if let Some(idx) = find_marker_before_digit(&lower, marker) {
             let after = &work[idx + marker.len()..];
             if let Some((num, ver, consumed)) = read_number_version(after) {
@@ -1039,21 +1043,26 @@ fn take_chapter(work: &mut String) -> Option<(f64, Option<u32>)> {
 fn take_chapter_range(work: &mut String) -> Option<NumRange> {
     let lower = work.to_ascii_lowercase();
     for marker in ["c", "ch", "ch.", "chapter "] {
-        if let Some(idx) = find_marker_before_digit(&lower, marker) {
+        // Of "c14-c15" the first marker starts the range.
+        for idx in markers_before_digit(&lower, marker) {
             let after = &lower[idx + marker.len()..];
             if let Some((a, a_len)) = read_int_prefix(after) {
-                let rest = &after[a_len..];
+                let rest = after[a_len..].trim_start();
+                let spaced = rest.len() < after.len() - a_len;
                 if rest.starts_with('-') || rest.starts_with('~') {
-                    let rest2 = rest[1..]
-                        .trim_start_matches(|c: char| matches!(c, 'c') || c.is_ascii_whitespace());
+                    let second = rest[1..].trim_start();
                     // strip optional second marker
-                    let rest2 = rest2
+                    let rest2 = second
                         .strip_prefix("chapter ")
-                        .or_else(|| rest2.strip_prefix("ch."))
-                        .or_else(|| rest2.strip_prefix("ch"))
-                        .or_else(|| rest2.strip_prefix('c'))
-                        .unwrap_or(rest2);
-                    if let Some((b, b_len)) = read_int_prefix(rest2) {
+                        .or_else(|| second.strip_prefix("ch."))
+                        .or_else(|| second.strip_prefix("ch"))
+                        .or_else(|| second.strip_prefix('c'))
+                        .unwrap_or(second);
+                    // "c014 - 100 Enemies" is one chapter, "c014 - c015" are two.
+                    if spaced && rest2.len() == second.len() {
+                        continue;
+                    }
+                    if let Some((b, b_len)) = read_int_prefix(rest2).filter(|(b, _)| *b > a) {
                         let sep_and_prefix = after.len() - rest2.len() - a_len;
                         let end = idx + marker.len() + a_len + sep_and_prefix + b_len;
                         remove_span(work, idx, end);
@@ -1067,29 +1076,33 @@ fn take_chapter_range(work: &mut String) -> Option<NumRange> {
 }
 
 fn find_marker_before_digit(lower: &str, marker: &str) -> Option<usize> {
+    markers_before_digit(lower, marker).pop()
+}
+
+fn markers_before_digit(lower: &str, marker: &str) -> Vec<usize> {
     let mut search = 0;
-    let mut last = None;
+    let mut found = Vec::new();
     while let Some(rel) = lower[search..].find(marker) {
         let idx = search + rel;
         let after = &lower[idx + marker.len()..];
         if after.chars().next().is_some_and(|c| c.is_ascii_digit()) {
-            // word boundary for single-letter markers
-            if marker.len() == 1 {
+            // "Mach2" is no chapter 2.
+            if marker.len() == 1 || matches!(marker, "ch" | "ch." | "vol" | "vol.") {
                 let ok_before = idx == 0
                     || lower
                         .as_bytes()
                         .get(idx - 1)
                         .is_some_and(|b| !b.is_ascii_alphanumeric());
                 if ok_before {
-                    last = Some(idx);
+                    found.push(idx);
                 }
             } else {
-                last = Some(idx);
+                found.push(idx);
             }
         }
         search = idx + marker.len();
     }
-    last
+    found
 }
 
 fn remove_span(work: &mut String, start: usize, end: usize) {
@@ -2010,6 +2023,27 @@ mod tests {
         assert_eq!(p.group, None);
         let p = parse("[Leading] Some Show - 01 [1080p] [SEV]", Mode::Anime);
         assert_eq!(p.group.as_deref(), Some("Leading"));
+    }
+
+    #[test]
+    fn a_chapter_marker_without_a_space() {
+        for name in ["Vagabond Vol.02 Ch.014", "Vagabond v02 ch14"] {
+            let p = parse(name, Mode::Manga);
+            assert_eq!(p.title, "Vagabond", "{name}");
+            assert_eq!(p.volumes, Some(NumRange::single(2.0)), "{name}");
+            assert_eq!(p.chapters, Some(NumRange::single(14.0)), "{name}");
+        }
+        assert_eq!(parse("Mach2", Mode::Manga).title, "Mach2");
+        let range = Some(NumRange::span(14.0, 15.0));
+        for name in [
+            "Vagabond ch14-15",
+            "Vagabond c14-15",
+            "Vagabond c14-c15",
+            "Vagabond Ch.14-Ch.15",
+            "Vagabond c14 - c15",
+        ] {
+            assert_eq!(parse(name, Mode::Manga).chapters, range, "{name}");
+        }
     }
 
     #[test]

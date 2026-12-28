@@ -8,7 +8,7 @@ use regex::Regex;
 use super::layout::{
     UnitKind, UnitRef, base_of, folders_of, is_bonus, quality_of, strip_ext, unit_of,
 };
-use crate::parse::{normalize_title, parse};
+use crate::parse::{can_be_group, normalize_title, parse};
 use crate::series::title_of;
 use crate::settings::Mode;
 
@@ -263,6 +263,19 @@ pub(super) fn names_a_series(mode: Mode, folder: &str) -> bool {
     folder_title(mode, folder).is_some()
 }
 
+/// How many of the folders can name the series: `Extras/NCOP` holds extras, and is no series called *NCOP*.
+pub(super) fn above_extras<T: AsRef<str>>(folders: &[T]) -> usize {
+    folders
+        .iter()
+        .position(|folder| holds_extras(folder.as_ref()))
+        .filter(|at| *at > 0)
+        .unwrap_or(folders.len())
+}
+
+fn holds_extras(folder: &str) -> bool {
+    is_in(&EXTRAS, folder) || season_folder(folder) == Some(0)
+}
+
 /// `Season 02`, `v05`: a part of the series the folder above is of.
 pub(super) fn is_a_part(folder: &str) -> bool {
     season_folder(folder).is_some() || numbered_folder(folder)
@@ -283,23 +296,89 @@ pub(super) fn share_a_word(a: &str, b: &str) -> bool {
     }
 }
 
+/// `Frieren - 03 - A Real Hero [Kira]` as `Frieren - 03 [Kira]`. A single digit can be part of a title (*Film - 2 - The
+/// Return*), so then a folder has to name the series the same.
+fn without_unit_title(name: &str, folders: &[&str]) -> Option<String> {
+    static TITLED: LazyLock<Option<Regex>> = LazyLock::new(|| {
+        Regex::new(r"^(.*\S)\s+[-–—]\s+(\d{1,4}(?:\.\d)?)(v\d)?\s+[-–—]\s+([^\[(]*)(.*)$").ok()
+    });
+    let found = pattern(&TITLED)?.captures(name)?;
+    let (title, number) = (&found[1], &found[2]);
+    let key = |name: &str| title_of(name, Mode::Anime).map(|(_, key)| key);
+    let same = || folders.iter().any(|folder| key(folder) == key(title));
+    (number.len() > 1 || same()).then(|| {
+        let version = found.get(3).map_or("", |version| version.as_str());
+        format!("{title} - {number}{version} {}", &found[5])
+    })
+}
+
+/// `Vagabond v02 c014 - The Duel (Digital)` as `Vagabond v02 c014 (Digital)`. With nothing before the number, a folder has
+/// to name the series: the words after it could be the title.
+fn without_chapter_title(name: &str, folders: &[&str]) -> Option<String> {
+    static TITLED: LazyLock<Option<Regex>> = LazyLock::new(|| {
+        let number = r"(?:volume|vol\.?|v|chapter|ch\.?|c)\s?\d+(?:\.\d+)?";
+        Regex::new(&format!(
+            r"(?i)^((?:.*?\S\s+)??)({number}(?:\s+{number})*)\s+[-–—]\s+([^\[(]*)(.*)$"
+        ))
+        .ok()
+    });
+    let found = pattern(&TITLED)?.captures(name)?;
+    let (before, number, title) = (&found[1], &found[2], found[3].trim());
+    // "c014 - 015" and "c014 - c015" are two chapters.
+    let range = title
+        .trim_start_matches(|c: char| c.is_ascii_alphabetic() || c == '.')
+        .trim_start();
+    let range = !range.is_empty() && range.bytes().all(|b| b.is_ascii_digit() || b == b'.');
+    let known = !before.is_empty()
+        || folders
+            .iter()
+            .any(|folder| names_a_series(Mode::Manga, folder));
+    (known && !range).then(|| format!("{before}{number} {}", &found[4]))
+}
+
+/// The group of `… [Kira][1080p]`, which is how Enten names a file.
+fn group_before_quality(name: &str, mode: Mode) -> Option<String> {
+    let (rest, last) = name.trim_end().strip_suffix(']')?.rsplit_once('[')?;
+    let lines = last.strip_suffix('p')?;
+    let quality = lines.len() >= 3 && lines.bytes().all(|byte| byte.is_ascii_digit());
+    let (_, group) = rest.trim_end().strip_suffix(']')?.rsplit_once('[')?;
+    let group = group.trim();
+    if !quality || !can_be_group(group) {
+        return None;
+    }
+    let tag = parse(&format!("Title - 01 [{group}]"), mode);
+    let known = tag.video_codec.is_some() || tag.source.is_some() || tag.audio.is_some();
+    (!known).then(|| group.to_string())
+}
+
 /// `path` is under the mode's folder. For a chapter that is a folder of images it is the path of that folder.
 pub(super) fn called(mode: Mode, path: &str) -> Called {
     let name = strip_ext(base_of(path));
     let folders = folders_of(path);
     let parsed = parse(base_of(path), mode);
+    let titled = match mode {
+        Mode::Anime if parsed.episodes.is_some() => None,
+        Mode::Anime => without_unit_title(name, &folders),
+        Mode::Manga => without_chapter_title(name, &folders),
+    };
+    let (name, parsed) = match &titled {
+        Some(name) => (name.as_str(), parse(name, mode)),
+        None => (name, parsed),
+    };
+    let mut parsed = parsed;
+    if parsed.group.is_none() {
+        parsed.group = group_before_quality(name, mode);
+    }
+    let full = titled.as_deref().unwrap_or(base_of(path));
     // "012" is no title. "86 - 01" has one.
-    let own =
-        title_of(base_of(path), mode).filter(|_| name.contains('-') || !numbered_folder(name));
-    let extra = folders
-        .iter()
-        .any(|folder| is_in(&EXTRAS, folder) || season_folder(folder) == Some(0))
-        || parsed.season == Some(0);
+    let own = title_of(full, mode).filter(|_| name.contains('-') || !numbered_folder(name));
+    let extra = folders.iter().any(|folder| holds_extras(folder)) || parsed.season == Some(0);
     let unit = unit_of(mode, name, &parsed).filter(|_| !extra);
-    let named =
-        folders.iter().enumerate().rev().find_map(|(at, folder)| {
-            folder_title(mode, folder).map(|found| (at + 1, *folder, found))
-        });
+    let named = folders[..above_extras(&folders)]
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(at, folder)| folder_title(mode, folder).map(|found| (at + 1, *folder, found)));
     let depth = named.as_ref().map(|(depth, ..)| *depth);
     let folder = named.map(|(_, folder, found)| (folder, found));
     let own = own.filter(|(_, key)| folder.is_none() || !is_in(&PLAIN, key));
@@ -417,6 +496,52 @@ mod tests {
     }
 
     #[test]
+    fn the_title_of_the_episode_is_not_part_of_the_series() {
+        let third = is("frieren", None, Some(3.0));
+        assert_eq!(anime("Frieren - 03 - A Real Hero.mkv"), third);
+        assert_eq!(
+            anime("Frieren/Frieren - 03v2 - A Real Hero [Kira][1080p].mkv"),
+            third
+        );
+        assert_eq!(anime("Frieren/Frieren - 3 - A Real Hero.mkv"), third);
+        assert_eq!(
+            anime("91 Days/91 Days - 03 - A Real Hero.mkv"),
+            is("91 days", None, Some(3.0))
+        );
+        let called = called(Mode::Anime, "Frieren - 03 - A Real Hero [Kira][1080p].mkv");
+        assert!(called.quality.contains("Kira"), "{}", called.quality);
+        let quality = |name: &str| super::called(Mode::Anime, name).quality;
+        assert!(quality("Frieren - S01E03 [Kira][1080p].mkv").contains("Kira"));
+        assert!(!quality("Frieren - S01E03 [HEVC][1080p].mkv").contains("group\":\"HEVC"));
+        assert!(!quality("Frieren - S01E03 [Uncensored][1080p].mkv").contains("Uncensored"));
+        // The second film of something, not its second episode.
+        assert_eq!(anime("Rebuild - 2 - You Can Not Advance.mkv").2, None);
+    }
+
+    #[test]
+    fn the_title_of_the_chapter_is_not_part_of_the_series() {
+        let is = |name: &str| {
+            let called = called(Mode::Manga, name);
+            let unit = called.unit.map(|unit| (unit.number, unit.to));
+            (called.key, unit)
+        };
+        let duel = ("vagabond".to_string(), Some((14.0, None)));
+        for name in [
+            "Vagabond c014 - The Duel - at Dawn.cbz",
+            "Vagabond/v02/Vagabond c014 - The Duel - at Dawn.cbz",
+            "Vagabond/Vagabond v02 c014 - The Duel (Digital).cbz",
+            "Vagabond/Vol.02 Ch.014 - The Duel.cbz",
+            "Vagabond/Chapter 14 - 100 Enemies.cbz",
+        ] {
+            assert_eq!(is(name), duel, "{name}");
+        }
+        // Without a folder the words after the number can be the title.
+        assert_eq!(is("v02 - Vagabond.cbz").0, "vagabond");
+        let two = is("Vagabond c014 - c015.cbz");
+        assert_eq!(two, is("Vagabond c014-c015.cbz"));
+    }
+
+    #[test]
     fn a_name_that_starts_with_its_number_asks_the_folder() {
         assert_eq!(anime("Frieren/01.mkv"), is("frieren", None, Some(1.0)));
         assert_eq!(
@@ -468,6 +593,14 @@ mod tests {
             is("frieren", None, None)
         );
         assert_eq!(anime("Frieren/Frieren - NCOP1.mkv").2, None);
+        // What is in Extras has folders of its own.
+        for name in [
+            "Frieren/Extras/NCOP/01.mkv",
+            "Frieren/Specials/Making of/02.mkv",
+        ] {
+            assert_eq!(anime(name), is("frieren", None, None), "{name}");
+        }
+        assert_eq!(anime("Extras/Frieren/01.mkv"), is("frieren", None, None));
         assert!(!called(Mode::Anime, "Frieren/Extras/Interview.mkv").whole);
         assert!(called(Mode::Anime, "A Silent Voice (2016) [1080p].mkv").whole);
     }

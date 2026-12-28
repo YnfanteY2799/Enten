@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use super::filing::blocking;
 use super::inside::Inside;
 use super::layout::{is_main, is_page, mode_of};
-use super::names::{Called, called, is_a_part, names_a_series};
+use super::names::{Called, above_extras, called, is_a_part, names_a_series};
 use super::scan::{Root, is_away};
 use crate::db::{Db, path_key};
 use crate::error::IpcError;
@@ -572,8 +572,10 @@ fn home_of(top: &str, files: &[&Placed]) -> Option<PathBuf> {
     let within = (1..=shared)
         .rev()
         .take_while(|depth| key_of(&first.folder(*depth)).len() >= top.len());
+    let series = above_extras(&first.below);
     let titled = within
         .clone()
+        .filter(|depth| *depth <= series)
         .find(|depth| names_a_series(mode, &first.below[depth - 1]));
     let part = || {
         within

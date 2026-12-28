@@ -180,6 +180,15 @@ async fn a_folder_that_holds_two_series_has_none() {
 }
 
 #[tokio::test]
+async fn one_with_only_extras_left_keeps_it_in_its_own_folder() {
+    let mut rig = Rig::new().await;
+    rig.put(&[("Anime/Frieren/Extras/NCOP/Frieren - NCOP1.mkv", 1)])
+        .await;
+    rig.settle().await;
+    assert_eq!(rig.infos(), [is("Anime/Frieren", 101)]);
+}
+
+#[tokio::test]
 async fn a_folder_of_qbittorrent_is_left_as_it_is() {
     let mut rig = Rig::new().await;
     rig.put(&[
