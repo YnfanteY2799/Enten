@@ -76,7 +76,7 @@ Off by default. `downloads.shareWhenDone` (default `false`) replaces `downloads.
 - **A folder of images** is a chapter when no book is beside the images, and the folder has a number (`c012`, `Chapter 12`, `012`) or holds three images or more and no other folder. Anything else is a cover.
 - A series the user removed from the library stays out: its new files are linked to it, and it does not come back by itself.
 
-**What a file is called.** The file name decides. When it starts with its number (`01 - The Journey.mkv`, `S01E04.mkv`, `Episode 05.mkv`) or has no title, the nearest folder that names a series does. Folders that only sort are passed over: `Season 02` (which gives the season), `Chapters`, `v05`, `Movies`, `Downloads` and the like. What is in `Extras`, `Specials` or `Season 00` belongs to the series and is no episode. A name with a title that AniList is not sure of asks the folder too (§6.13-5), and a CBZ can say its series, chapter and title itself (§6.13-6). A folder can have an info file that names its series without AniList (§6.13-7).
+**What a file is called.** The file name decides. When it starts with its number (`01 - The Journey.mkv`, `S01E04.mkv`, `Episode 05.mkv`) or has no title, the nearest folder that names a series does. Folders that only sort are passed over: `Season 02` (which gives the season), `Chapters`, `v05`, `Movies`, `Downloads` and the like. What is in `Extras`, `Specials` or `Season 00` belongs to the series and is no episode, and the folders inside it (`Extras/NCOP`) name no series. The title of an episode or a chapter after its number is not part of the series (`Frieren - 03 - A Real Hero`, `Vagabond c014 - The Duel`). A name with a title that AniList is not sure of asks the folder too (§6.13-5), and a CBZ can say its series, chapter and title itself (§6.13-6). A folder can have an info file that names its series without AniList (§6.13-7).
 
 **When matching is tried.** Launch and *Scan now* try every file without a series; a change in the folder tries only the new and moved ones. AniList answers one name every two seconds, so *Scan now* answers after 10 s at most and the rest arrives through `enten:library-changed`. When AniList does not answer, the user's own picks still work and the next launch or *Scan now* asks again.
 
@@ -776,6 +776,20 @@ How it is told (added while building):
 - The preview is made by the same code that files, with files of your own library: a long title, a decimal chapter, no group.
 - Refused, with the reason: without `{title}`, without the number of its kind, a path that leaves the folder, and one Enten could not read back to the same episode.
 - It counts for what is filed from then on. For the rest there is *Tidy names*.
+
+How it is told (added while building):
+
+- **Where:** Settings › Library › *Names*, the two templates of the mode you are in. *Change* opens the field with the pieces that fit that kind, up to three files of your library with their new names, and *Save*. *Save* is off while there is something to correct. Enter saves, Esc closes.
+- **Which pieces:** `{season}` and `{ep}` only for episodes, `{vol}` for manga, `{ch}` for chapters, `{res}` for anime, `{unit}` for all but films, the rest for all. At most 200 characters and 6 folders.
+- **A piece without an answer is left out**, with its brackets, its dash or the letter before it: `{title} - {ep:02} - {unit} [{group}]` is *Berserk - 07* when nobody gave the episode a title. A folder that would be empty is left out too. `{unit}` is the title AniList or `ComicInfo.xml` has.
+- **Read back:** `{title} {ep}` is refused, because *Mob Psycho 100 05* does not say where the title ends. `Unsorted`, hidden folders, `..`, a drive and `\` are a path that leaves the folder.
+- **A path that is too long** loses the title of the episode first, then part of the series' title.
+- **Folders of images** are named as the file would be. With Enten's own template a chapter stays `Chapters/c012`, as in §1.
+- **Extras** go to `Extras` in the folder of the series, wherever the template has it. A template with no folder for the series (`Films/{title}`) gives them `{Title}/Extras`, and has no info file.
+- **What was filed before keeps its name**, and is still known as filed by Enten: *Pick series* moves it, and an *Unsorted* download goes to its place. For this the last 12 sets that named a file are kept in `app_state` (`library:names`).
+- A template that does not hold, in a `settings.json` changed by hand, is replaced by Enten's own.
+
+**Built 27 Dec 2026** (`library/naming.rs`, `library/naming/preview.rs`, `Settings/parts/library/NamesGroup.tsx`, `NameEditor.tsx`). Tests cover each piece with and without an answer, what is refused and why, long paths, folders of images, extras, and files named by an earlier template. In the running app, with made-up downloads and the real AniList: an episode went to `Shows/Frieren - Beyond Journey’s End (2023)/` with its title, its subtitle beside it and its opening in `Extras`; a film to `Films/`; a chapter got the title in its `ComicInfo.xml`; after the template was changed the next episode followed the new one, *Pick series* still moved the earlier one with its subtitle, and a rebuild kept every series and episode. In the mocked preview: each error, the pieces, the keyboard alone, Spanish and light at 900 px, manga. Not tried for real: sharing a whole series from a folder like `Shows/…` (tests only), macOS and Linux.
 
 **10. Tidy names.** Renames files that are there, with the templates of 9. It works on one series, several, or all of a mode.
 
