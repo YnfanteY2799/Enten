@@ -365,6 +365,19 @@ export function libraryFolderRemove(mode: Mode, path: string): Promise<Array<Lib
 	return invoke<Array<LibraryFolder>>("library_folder_remove", { mode, path });
 }
 
+export type InfoCleared = {
+	removed: number;
+	/** Could not be deleted. */
+	left: number;
+	/** Folders of the library that are not connected. */
+	offline: number;
+};
+
+/** Deletes the `.enten/series.json` that Enten wrote, of both modes. Nothing else. Errors: `job_running`. */
+export function libraryInfoClear(): Promise<InfoCleared> {
+	return invoke<InfoCleared>("library_info_clear");
+}
+
 /** The main folder of a mode. `move`: its files follow, and `enten:library-job` says how far they are. `keep`: the old one stays as one more folder. */
 export function libraryFolderSet(mode: Mode, path: string, old: "move" | "keep"): Promise<null> {
 	return invoke<null>("library_folder_set", { mode, path, old });

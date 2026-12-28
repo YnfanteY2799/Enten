@@ -183,6 +183,8 @@ export type LibraryPrefs = {
 	/** Of both modes, in the user's order. */
 	shelves: ReadonlyArray<LibraryShelf>;
 	unwatchedBadge: boolean;
+	/** D-88: `.enten/series.json` in the folder of each series. Of both modes. */
+	seriesFile: boolean;
 };
 
 /** How the whole Home page looks (`utils/design.ts` there). */
@@ -246,6 +248,7 @@ const SLICE_DEFAULTS: SliceMap = {
 		group: { anime: "none", manga: "none" },
 		shelves: [],
 		unwatchedBadge: true,
+		seriesFile: true,
 	},
 	home: { design: { anime: "original", manga: "original" }, continueFrames: true, tonight: true },
 	search: { showPlanList: true, recent: true, libraryFirst: true },

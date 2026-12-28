@@ -1,6 +1,7 @@
 import SettingGroupTitle from "@/components/ui/settings/SettingGroupTitle.tsx";
 import SettingRow from "@/components/ui/settings/SettingRow.tsx";
 import FoldersGroup from "../parts/library/FoldersGroup.tsx";
+import InfoFilesRow from "../parts/library/InfoFilesRow.tsx";
 import SettingSection from "../parts/SettingSection.tsx";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -11,7 +12,7 @@ import type { ReactNode } from "react";
 type LibrarySectionProps = { title: string; mark: string };
 
 /**
- * Settings → Library (D-88): where the files are. How the shelf looks stays under Appearance.
+ * Settings → Library (D-88): where the files are, and what Enten writes beside them. How the shelf looks stays under Appearance.
  *
  * @example
  * ```tsx
@@ -26,6 +27,8 @@ export default function LibrarySection({ title, mark }: LibrarySectionProps): Re
 	return (
 		<SettingSection title={title} mark={mark}>
 			<FoldersGroup key={mode} mode={mode} />
+			<SettingGroupTitle>{t("settings.info.group")}</SettingGroupTitle>
+			<InfoFilesRow />
 			<SettingGroupTitle>{t("settings.library.shelf")}</SettingGroupTitle>
 			<SettingRow title={t("settings.library.looks")} hint={t("settings.library.looksHint")}>
 				<PillLink to="/Settings?g=appearance">{t("settings.library.looksOpen")}</PillLink>
