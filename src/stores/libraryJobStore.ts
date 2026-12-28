@@ -5,7 +5,7 @@ import { create } from "zustand";
 export const useLibraryJobStore = create<{ job: LibraryJob | null }>(() => ({ job: null }));
 
 /**
- * True while files of the library are moving: until then no other folder can be changed.
+ * True while a job of the library runs, a move or a rebuild: until it ends no folder can be changed.
  *
  * @example
  * ```ts

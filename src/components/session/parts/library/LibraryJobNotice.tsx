@@ -1,16 +1,14 @@
 import { libraryJob, libraryJobResume, libraryJobStop, type LibraryJob } from "@/api/Library/index.ts";
-import { cn, formatSizeBytes, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { cn, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { jobDetail, jobPart, jobTitle } from "./jobWords.ts";
 import { useLibraryJobStore } from "@/stores/libraryJobStore.ts";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { showToast } from "@/stores/undoStore.ts";
 import { m, AnimatePresence } from "motion/react";
 import { useEffect, useState, type ReactNode } from "react";
 import LeftBehind from "./LeftBehind.tsx";
-
-/** Why a job ended that has words of its own. */
-const ENDS: ReadonlySet<string> = new Set(["disk_full", "folder_offline"]);
 
 /** Reads the job again. A failed read changes nothing. */
 async function ask(): Promise<void> {
@@ -25,7 +23,7 @@ const QUIET = cn(PILL, "text-muted-foreground hover:bg-foreground/6 hover:text-f
 
 /**
  * The one long job of the library (D-88), at the corner of the window while the app is used: how far it is, and *Stop*. One that was stopped, that could
- * not go on or that Enten was closed in the middle of offers to go on. What stayed behind is said at the end.
+ * not go on or that Enten was closed in the middle of offers to go on. What stayed behind, or what a rebuild changed, is said at the end.
  *
  * Trap: the shell's overlays let the pointer through, so this takes it back.
  * Trap: while Enten is locked nothing is told to the page, so it asks again after.
@@ -41,7 +39,7 @@ export default function LibraryJobNotice(): ReactNode {
 	const [listed, setListed] = useState<LibraryJob | null>(null);
 
 	// Hooks
-	const t = useT();
+	const { t, intl } = useIntl();
 	const job = useLibraryJobStore((state) => state.job);
 
 	useTauriEvent<LibraryJob>("enten:library-job", hear);
@@ -52,9 +50,10 @@ export default function LibraryJobNotice(): ReactNode {
 	// Functions
 	function hear(next: LibraryJob): void {
 		setBusy(false);
-		const plain = next.state === "done" && next.leftCount === 0;
+		// A rebuild that was stopped changed nothing, so there is nothing to go on with.
+		const plain = (next.state === "done" && next.leftCount === 0) || (next.state === "stopped" && next.kind === "rebuild");
 		useLibraryJobStore.setState({ job: plain ? null : next });
-		if (plain) showToast({ key: "library-job", tone: "done", text: t("library.job.done", { count: next.done }) });
+		if (plain) showToast({ key: "library-job", tone: "done", text: jobTitle(next, { t, intl }) });
 	}
 
 	async function run(work: () => Promise<null>): Promise<boolean> {
@@ -81,28 +80,24 @@ export default function LibraryJobNotice(): ReactNode {
 		void ask();
 	}, []);
 
-	function body({ state, mode, done, total, bytes, totalBytes, name, left, leftCount }: LibraryJob): ReactNode {
+	function body(shown: LibraryJob): ReactNode {
+		const { state, name } = shown;
 		const running = state === "running";
-		const part = totalBytes > 0 ? Math.min(1, bytes / totalBytes) : 0;
-		const why = state === "failed" ? left[left.length - 1] : undefined;
+		const part = jobPart(shown);
+		const title = jobTitle(shown, { t, intl });
+		const detail = jobDetail(shown, { t, intl });
 		return (
 			<>
-				<p className="text-[14px] leading-snug font-semibold text-pretty">
-					{running ? t("library.job.move", { mode }) : state === "done" ? t("library.job.done", { count: done }) : t(`library.job.${state}`)}
-				</p>
+				<p className="text-[14px] leading-snug font-semibold text-pretty">{title}</p>
 				{running && (
 					<>
-						<p className="mt-1 text-[12.5px] leading-snug text-muted-foreground tabular-nums">
-							{total === 0
-								? t("library.job.looking")
-								: t("library.job.count", { done, total, size: formatSizeBytes(bytes), whole: formatSizeBytes(totalBytes) })}
-						</p>
+						<p className="mt-1 text-[12.5px] leading-snug text-muted-foreground tabular-nums">{detail}</p>
 						<div
 							role="progressbar"
 							aria-valuemin={0}
 							aria-valuemax={100}
 							aria-valuenow={Math.round(part * 100)}
-							aria-label={t("library.job.move", { mode })}
+							aria-label={title}
 							className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-foreground/10"
 						>
 							<m.div
@@ -117,13 +112,7 @@ export default function LibraryJobNotice(): ReactNode {
 						</p>
 					</>
 				)}
-				{(state === "stopped" || state === "waiting" || state === "failed") && (
-					<p className="mt-1 text-[13px] leading-relaxed text-pretty text-muted-foreground">
-						{why && `${ENDS.has(why.reason) ? t(`library.job.end.${why.reason}`) : t("library.job.end.other", { why: why.reason })} `}
-						{total > 0 && t("library.job.rest", { done, total })}
-					</p>
-				)}
-				{state === "done" && <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">{t("library.job.left", { count: leftCount })}</p>}
+				{!running && detail && <p className="mt-1 text-[13px] leading-relaxed text-pretty text-muted-foreground">{detail}</p>}
 				<div className="mt-3 flex flex-wrap justify-end gap-1.5">
 					{running && (
 						<button
@@ -143,12 +132,12 @@ export default function LibraryJobNotice(): ReactNode {
 					)}
 					{state === "done" && (
 						<button type="button" data-job-see onClick={(): void => setListed(job)} className={MAIN}>
-							{t("library.job.see")}
+							{t(shown.kind === "rebuild" ? "library.rebuild.see" : "library.job.see")}
 						</button>
 					)}
 					{!running && state !== "done" && (
 						<button type="button" data-job-resume disabled={busy} onClick={(): void => void run(libraryJobResume)} className={MAIN}>
-							{t("library.job.goOn")}
+							{t(shown.kind === "rebuild" ? "library.rebuild.again" : "library.job.goOn")}
 						</button>
 					)}
 				</div>
@@ -162,7 +151,7 @@ export default function LibraryJobNotice(): ReactNode {
 				{job && (
 					<m.section
 						data-library-job={job.state}
-						aria-label={t("library.job.label")}
+						aria-label={t(job.kind === "rebuild" ? "library.rebuild.label" : "library.job.label")}
 						initial={{ opacity: 0, y: 16 }}
 						animate={{ opacity: 1, y: 0 }}
 						exit={{ opacity: 0, y: 12 }}
@@ -175,12 +164,7 @@ export default function LibraryJobNotice(): ReactNode {
 			</AnimatePresence>
 			{/* Once per change, not twice a second. */}
 			<p aria-live="polite" className="sr-only">
-				{job &&
-					(job.state === "running"
-						? t("library.job.move", { mode: job.mode })
-						: job.state === "done"
-							? t("library.job.left", { count: job.leftCount })
-							: t(`library.job.${job.state}`))}
+				{job && (job.state === "done" ? `${jobTitle(job, { t, intl })}. ${jobDetail(job, { t, intl })}` : jobTitle(job, { t, intl }))}
 			</p>
 			<LeftBehind job={listed} onClose={(): void => setListed(null)} />
 		</>

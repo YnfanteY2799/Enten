@@ -249,9 +249,9 @@ export type ScanSummary = { added: number; missing: number; unsorted: number; of
 
 /** `LibraryJob` in `src-tauri/src/library/job.rs`: the one long job of the library (D-88). */
 export type LibraryJob = {
-	kind: "move";
+	kind: "move" | "rebuild";
 	mode: Mode;
-	/** `waiting`: Enten ended before it did. */
+	/** `waiting`: Enten ended before it did. Never a rebuild: that is all or nothing. */
 	state: "running" | "done" | "stopped" | "failed" | "waiting";
 	/** A chapter made of images counts as one. */
 	done: number;
@@ -260,10 +260,20 @@ export type LibraryJob = {
 	totalBytes: number;
 	/** The file it is at. */
 	name: string | null;
-	/** What could not go: the first 200 of them. */
-	left: Array<{ path: string; reason: string }>;
+	/** What could not go, or what a rebuild has to say: the first 200 of them. */
+	left: Array<JobLeft>;
 	leftCount: number;
+	/** Only of a rebuild that is done. */
+	found?: JobFound | null;
 };
+
+/** `was` and `now`: only of a file that a rebuild gave another series or episode. */
+export type JobLeft = { path: string; reason: string; was?: JobSpot; now?: JobSpot };
+
+export type JobSpot = { series: string; kind: UnitKind | null; number: number | null; to: number | null };
+
+/** `moved`: of another series or episode now. `kept`: nothing said their series again, so they have the one they had. */
+export type JobFound = { files: number; series: number; moved: number; unsorted: number; kept: number };
 
 /** Everything the library answers is under this key, by mode. `enten:library-changed` makes it stale. */
 export const LIBRARY_KEY = "library";
@@ -383,6 +393,11 @@ export type InfoCleared = {
 /** Deletes the `.enten/series.json` that Enten wrote, of both modes. Nothing else. Errors: `job_running`. */
 export function libraryInfoClear(): Promise<InfoCleared> {
 	return invoke<InfoCleared>("library_info_clear");
+}
+
+/** Reads every file of a mode again as if it were new. It answers when it has started. Errors: `job_running`, also while a move waits to go on. */
+export function libraryRebuild(mode: Mode): Promise<null> {
+	return invoke<null>("library_rebuild", { mode });
 }
 
 /** The main folder of a mode. `move`: its files follow, and `enten:library-job` says how far they are. `keep`: the old one stays as one more folder. */
