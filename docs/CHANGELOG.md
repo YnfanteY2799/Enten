@@ -12,6 +12,7 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 - **D-89:** *Edit progress* and a quick count take the place of the strip *Mark as watched up to here*; a release you have says *Play*; the side column folds; *On disk* and the facts are one card, *Detailed info*; new episode cards, facts and top bar; *Synopsis* is a section. The rules are in `library.md` §6.2, *Second round*.
 - `LibraryFile` has `infohash`, filled in by `series_get` only.
+- **D-90:** the side column has no scrollbar, comparing releases is a window opened from the card and from the menu of an episode, and *If you liked this, you would like* is a new row. `SeriesDetail` has `recommended`. The rules are in `library.md` §6.2, *After the second round*.
 
 ---
 

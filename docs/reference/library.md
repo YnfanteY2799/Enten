@@ -197,6 +197,12 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 - **Episode cards** have a round check, *Play* or *Get* and *More* on the card. One that is not here is printed in dots, and fills in as it comes down. The next one says so.
 - ***Synopsis*** is a section of its own, as wide as the page.
 
+**After the second round (D-90), built 27 Dec 2026:**
+
+- **The column beside has no scrollbar.** It still scrolls when it is taller than the window, and its edge fades where there is more.
+- **Comparing is a window**, *Compare: Episode 17*. It opens from the card *Release options*, from the menu of an episode (*Compare with the best release*, or *Compare the releases* when you have none) and with `?compare=1`. The first column is your own file, also when no source lists it any more. A line on top says whether what you have is the best one; the same group and quality count as the same release. Up to three at a time, the best value of a row in green, and a row nobody has an answer for is left out. Each column has *Play* or *Get*.
+- ***If you liked this, you would like*** is a row under *Before and after it*, at most 12 series: what people on AniList recommend for this one, the most votes first. Only the same mode and one entry per franchise, the earliest. Left out: what is already in *Before and after it*, what you finished or dropped, and 18+ when it is hidden. A card has its votes, the genres both share, its shelf when it has one, and *+* to put it in *Up next*, with Undo. It comes with the same request as the rest of the series, so there is none more; a series asked before this is asked once again. It is not F57, which is about your whole library and comes later.
+
 **Differs from the prototype on purpose:** *Plan* becomes the shelf menu (Watching, Up next, Finished...) once the series is in the library; your score is stars; an episode's date is under its title; *Get missing* asks how before it starts; a manga's backdrop is its cover out of focus, so the text stays readable.
 
 **Left out until later:** *Follow* (M09), *Read* (M10), trackers (M11), incognito (M13), and watch order, Music, filler marks and SeaDex.

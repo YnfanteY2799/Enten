@@ -390,6 +390,7 @@ type SeriesDetail = {
   extras: LibraryFile[];
   related: { relation: string; series: SeriesCard }[];      // same mode
   adaptations: { relation: string; series: SeriesCard }[];  // the other mode: a link that switches mode
+  recommended: { votes: number; status: ListStatus | null; series: SeriesCard }[];   // D-90: AniList's, same mode, at most 12, the most votes first
   previously: { unit: { kind: UnitKind; number: number }; at: number; recent: { number: number; title: string | null }[] } | null;
 };
 type Unit = {
