@@ -21,7 +21,7 @@ use super::filing::blocking;
 use super::folders::{self, LibraryFolder};
 use super::info::{self, Cleared};
 use super::items::{self, LibraryItem};
-use super::job::{self, JOB, JobKind, JobState, LibraryJob, Meter};
+use super::job::{self, Found, JOB, JobKind, JobState, LibraryJob, Meter};
 use super::lost::{self, Lost, LostFile, Restored};
 use super::many::{self, ManyChange};
 use super::moving::{self, Kept, Mover, What};
@@ -91,10 +91,18 @@ struct Inner {
     /// Held by the one long job for as long as it runs.
     working: Arc<Mutex<()>>,
     /// The job that is running, or that did not get to its end.
-    job: parking_lot::Mutex<Option<(Kept, Arc<Meter>)>>,
+    job: parking_lot::Mutex<Option<Held>>,
     /// The info files as they were left the last time.
     infos: Mutex<info::Kept>,
     infos_due: Notify,
+}
+
+/// The one long job, as this keeps it.
+#[derive(Clone)]
+struct Held {
+    /// `None` for a rebuild. It is all or nothing, so there is nothing to go on with after a crash.
+    plan: Option<Kept>,
+    meter: Arc<Meter>,
 }
 
 impl Library {
@@ -256,7 +264,12 @@ impl Library {
             }
             tracing::info!(series = series.len(), "a folder left the library");
             // Nothing goes on into, or out of, a folder that is not the library's.
-            let job = self.0.job.lock().as_ref().map(|(plan, _)| plan.clone());
+            let job = self
+                .0
+                .job
+                .lock()
+                .as_ref()
+                .and_then(|held| held.plan.clone());
             if job.is_some_and(|plan| moving::concerns(&plan, &folder)) {
                 self.let_go(db).await?;
             }
@@ -397,12 +410,12 @@ impl Library {
 
     /// `library_job`.
     pub fn job(&self) -> Option<LibraryJob> {
-        self.0.job.lock().as_ref().map(|(_, meter)| meter.job())
+        self.0.job.lock().as_ref().map(|held| held.meter.job())
     }
 
     /// `library_job_stop`. One that is not running is let go: it is not offered again.
     pub async fn stop_job(&self, db: &Db) -> Result<(), IpcError> {
-        let meter = self.0.job.lock().as_ref().map(|(_, meter)| meter.clone());
+        let meter = self.0.job.lock().as_ref().map(|held| held.meter.clone());
         match meter {
             Some(meter) if meter.job().state == JobState::Running => {
                 meter.stop();
@@ -417,8 +430,12 @@ impl Library {
     pub async fn resume_job(&self, app: &AppHandle, db: &Db) -> Result<(), IpcError> {
         let claim = self.claim().await?;
         let held = self.0.job.lock().clone();
-        let Some((mut plan, meter)) = held else {
+        let Some(Held { plan, meter }) = held else {
             return Err(IpcError::new("not_found", "there is nothing to go on with"));
+        };
+        let Some(mut plan) = plan else {
+            self.start_rebuild(app, db, meter.job().mode, claim);
+            return Ok(());
         };
         plan.job = meter.job();
         let (folders, _) = places(Some(app), Path::new("")).await?;
@@ -440,8 +457,10 @@ impl Library {
 
     /// True while a job takes everything out of this folder.
     pub(super) fn empties(&self, folder: &Root) -> bool {
-        self.0.job.lock().as_ref().is_some_and(|(plan, meter)| {
-            meter.job().state == JobState::Running && moving::empties(plan, folder)
+        self.0.job.lock().as_ref().is_some_and(|held| {
+            let plan = held.plan.as_ref();
+            held.meter.job().state == JobState::Running
+                && plan.is_some_and(|plan| moving::empties(plan, folder))
         })
     }
 
@@ -455,7 +474,7 @@ impl Library {
         let working = self.0.working.clone().lock_owned();
         tokio::time::timeout(CLAIM_WITHIN, working)
             .await
-            .map_err(|_| IpcError::new("job_running", "the library is moving files"))
+            .map_err(|_| IpcError::new("job_running", "the library is busy with another job"))
     }
 
     fn meter(app: &AppHandle, job: LibraryJob, quiet: bool) -> Arc<Meter> {
@@ -477,7 +496,10 @@ impl Library {
         plan.job.state = JobState::Waiting;
         plan.job.name = None;
         let meter = Self::meter(app, plan.job.clone(), false);
-        *self.0.job.lock() = Some((plan, meter.clone()));
+        *self.0.job.lock() = Some(Held {
+            plan: Some(plan),
+            meter: meter.clone(),
+        });
         meter.say(|_| {});
         Ok(())
     }
@@ -496,7 +518,10 @@ impl Library {
         plan.job.left_count = 0;
         let mode = plan.mode();
         let meter = Self::meter(&app, plan.job.clone(), quiet);
-        *self.0.job.lock() = Some((plan.clone(), meter.clone()));
+        *self.0.job.lock() = Some(Held {
+            plan: Some(plan.clone()),
+            meter: meter.clone(),
+        });
         let end = self.run(&app, &db, &plan, &meter).await;
         let state = match end {
             Ok(state) => state,
@@ -552,6 +577,149 @@ impl Library {
             self.drop_old(app, plan.mode(), from).await?;
         }
         Ok(end.state)
+    }
+
+    /// `library_rebuild`. Not while a move waits to go on: its files are in two folders.
+    pub async fn rebuild(&self, app: &AppHandle, db: &Db, mode: Mode) -> Result<(), IpcError> {
+        let claim = self.claim().await?;
+        let moving = self
+            .0
+            .job
+            .lock()
+            .as_ref()
+            .is_some_and(|held| held.plan.is_some());
+        if moving {
+            return Err(IpcError::new(
+                "job_running",
+                "a move of the library is not finished",
+            ));
+        }
+        self.start_rebuild(app, db, mode, claim);
+        Ok(())
+    }
+
+    fn start_rebuild(&self, app: &AppHandle, db: &Db, mode: Mode, claim: OwnedMutexGuard<()>) {
+        let meter = Self::meter(app, LibraryJob::new(JobKind::Rebuild, mode), false);
+        *self.0.job.lock() = Some(Held {
+            plan: None,
+            meter: meter.clone(),
+        });
+        meter.say(|_| {});
+        let (library, app, db) = (self.clone(), app.clone(), db.clone());
+        tauri::async_runtime::spawn(async move {
+            let state = match library.run_rebuild(&app, &db, mode, &meter).await {
+                Ok(state) => state,
+                Err(e) => {
+                    tracing::warn!(error = %e.message, "rebuilding the library ended early");
+                    let reason = if e.code == "folder_offline" {
+                        e.code
+                    } else {
+                        e.message
+                    };
+                    meter.count(|job| job.leave("", &reason));
+                    JobState::Failed
+                }
+            };
+            // One that failed can be tried again. The others are over: a stopped one changed nothing.
+            if state != JobState::Failed {
+                *library.0.job.lock() = None;
+            }
+            meter.say(|job| {
+                job.state = state;
+                job.name = None;
+            });
+            library.0.infos.lock().await.forget();
+            drop(claim);
+            library.infos_due();
+            library.folders_changed();
+            emit_changed(&app, mode, &[]);
+        });
+    }
+
+    async fn run_rebuild(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        mode: Mode,
+        meter: &Arc<Meter>,
+    ) -> Result<JobState, IpcError> {
+        self.look_now(app, db, Some(mode), true).await?;
+        let (folders, storage) = places(Some(app), Path::new("")).await?;
+        let roots = roots(&folders);
+        let (moved, kept, away) = {
+            // Otherwise both would ask AniList the same things.
+            let sorting = self.0.sorting.lock();
+            let work = with_desk(app, db, &roots, &storage, async |desk| {
+                let _sorting = sorting.await;
+                let plan = tokio::select! {
+                    plan = desk.plan_rebuild(mode, meter) => plan?,
+                    () = meter.stopped() => return Ok(None),
+                };
+                if meter.stopping() {
+                    return Ok(None);
+                }
+                // From here it is one write. There is nothing left to stop.
+                let (kept, away) = (plan.kept.clone(), plan.away.clone());
+                Ok(Some((desk.write_rebuild(plan).await?, kept, away)))
+            });
+            match work.await? {
+                Some(done) => done,
+                None => return Ok(JobState::Stopped),
+            }
+        };
+        // It is written. Whatever happens now, the library is not as it was.
+        let engine = app.state::<TorrentEngine>();
+        if let Err(e) = engine.library_changed(Some(app), db, &[]).await {
+            tracing::warn!(error = %e.message, "sharing did not follow the rebuild");
+        }
+
+        // What waits in *Unsorted* is tried as after a scan. It goes on by itself when nobody waits for it.
+        let sorting = {
+            let (library, app, db) = (self.clone(), app.clone(), db.clone());
+            tauri::async_runtime::spawn(async move { library.sort(&app, &db, None).await })
+        };
+        tokio::select! {
+            done = sorting => {
+                if let Ok(Err(e)) = done {
+                    tracing::warn!(error = %e.message, "matching the library failed");
+                }
+            }
+            () = meter.stopped() => {}
+        }
+        let counted = async {
+            let count = async |desk: Desk<'_>| desk.count(mode).await;
+            let counted = with_desk(app, db, &roots, &storage, count).await?;
+            Ok::<_, IpcError>((self.unsorted(app, db, mode).await?, counted))
+        };
+        let (unsorted, counted) = match counted.await {
+            Ok(done) => done,
+            Err(e) => {
+                tracing::warn!(error = %e.message, "the rebuilt library was not counted");
+                return Ok(JobState::Done);
+            }
+        };
+        meter.count(|job| {
+            job.found = Some(Found {
+                moved: moved.len(),
+                unsorted: unsorted.len(),
+                kept: kept.len(),
+                ..counted
+            });
+            for left in moved {
+                job.name(left);
+            }
+            for line in unsorted {
+                job.leave(&line.file.path, "needs_series");
+            }
+            for folder in away {
+                job.leave(&folder.to_string_lossy(), "folder_offline");
+            }
+            for left in kept {
+                job.name(left);
+            }
+            job.done = job.total;
+        });
+        Ok(JobState::Done)
     }
 
     /// The old main folder, when nothing of the library is in it.
@@ -1067,6 +1235,17 @@ impl Library {
     ) -> Result<Report, IpcError> {
         // A job reads the same folders, and moves what is in them.
         drop(self.0.working.lock().await);
+        self.look_now(app, db, mode, full).await
+    }
+
+    /// [`Self::look`] for the job itself.
+    async fn look_now(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        mode: Option<Mode>,
+        full: bool,
+    ) -> Result<Report, IpcError> {
         let _scanning = self.0.scanning.lock().await;
         let (folders, _) = places(Some(app), Path::new("")).await?;
         let roots = roots(&folders);

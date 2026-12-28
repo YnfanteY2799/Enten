@@ -203,7 +203,7 @@ fn is_zip(path: &str) -> bool {
 }
 
 /// `None` when it cannot be opened now, or reading it would download it.
-fn look_inside(path: &Path) -> Option<Inside> {
+pub(super) fn look_inside(path: &Path) -> Option<Inside> {
     if !is_zip(&path.to_string_lossy()) || is_away(&std::fs::metadata(path).ok()?) {
         return None;
     }

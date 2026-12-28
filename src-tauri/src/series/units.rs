@@ -11,7 +11,7 @@ const MOST: i64 = 5000;
 
 /// Adds the rows a series lacks, up to AniList's count or the next one to air. Rows past the count go when nothing is
 /// known of them: AniList corrects its counts.
-pub(super) async fn complete(
+pub(crate) async fn complete(
     conn: &mut SqliteConnection,
     series_id: i64,
 ) -> Result<(), sqlx::Error> {

@@ -1,6 +1,8 @@
 //! Gives the files in the library a series (`docs/reference/library.md` §3): Enten's own guess after a scan, and
 //! *Pick series*. A file the user placed is only linked. One a download brought also moves to its series' folder.
 
+mod rebuild;
+
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -24,7 +26,9 @@ use crate::db::{Db, Priority, json_ids, path_key};
 use crate::error::IpcError;
 use crate::parse::{ParsedRelease, normalize_title, parse};
 use crate::series::matching::AUTO_LINK;
-use crate::series::{SeriesCandidate, SeriesMatcher, is_anilist, title_of};
+use crate::series::{
+    SeriesCandidate, SeriesMatcher, is_anilist, remember_told, season_key, title_of,
+};
 use crate::settings::{Mode, Storage};
 
 /// `LibraryFile` in `ipc.md`.
@@ -173,6 +177,67 @@ struct Shelf {
     items: Vec<Item>,
 }
 
+/// The user's own title from an info file, for a series that was never in this library.
+const TITLE_BACK: &str = "UPDATE series SET title_user = ?2 WHERE id = ?1 AND anilist_id = ?3 AND title_user IS NULL \
+   AND NOT EXISTS (SELECT 1 FROM library_items WHERE series_id = ?1)";
+
+/// What becomes of the files that [`Desk::recognize`] knows.
+trait Take {
+    /// It is at these files now.
+    fn at(&mut self, _items: &[Item]) {}
+
+    /// `told`: an info file said it, and nothing else.
+    async fn take(
+        &mut self,
+        mode: Mode,
+        series_id: i64,
+        items: Vec<Item>,
+        told: bool,
+    ) -> Result<(), IpcError>;
+
+    /// AniList did not answer about these.
+    fn unanswered(&mut self, _items: Vec<Item>) {}
+
+    /// Path and series of every file that has one.
+    async fn known(&mut self) -> Result<&[(String, i64)], IpcError>;
+}
+
+/// Writes each series as it is found.
+struct Give<'a, F> {
+    desk: &'a Desk<'a>,
+    linked: F,
+    /// Read when the first folder asks.
+    known: Option<Vec<(String, i64)>>,
+}
+
+impl<F: FnMut(Mode, i64)> Take for Give<'_, F> {
+    async fn take(
+        &mut self,
+        mode: Mode,
+        series_id: i64,
+        items: Vec<Item>,
+        told: bool,
+    ) -> Result<(), IpcError> {
+        let names = if told { keys_of(&items) } else { Vec::new() };
+        let paths: Vec<String> = items.iter().map(|item| path_key(&item.path)).collect();
+        if self.desk.give(series_id, items).await? {
+            if let Some(known) = &mut self.known {
+                known.extend(paths.into_iter().map(|path| (path, series_id)));
+            }
+            (self.linked)(mode, series_id);
+            self.desk.remember(series_id, names).await?;
+        }
+        Ok(())
+    }
+
+    async fn known(&mut self) -> Result<&[(String, i64)], IpcError> {
+        if self.known.is_none() {
+            self.known = Some(self.desk.known().await?);
+        }
+        Ok(self.known.as_deref().unwrap_or_default())
+    }
+}
+
 /// What sorting works with. Without a `client` it only knows the user's picks and today's answers.
 pub(super) struct Desk<'a> {
     pub db: &'a Db,
@@ -202,13 +267,26 @@ impl Desk<'_> {
         if self.infos {
             waiting = with_infos(waiting).await?;
         }
-        let groups = groups(waiting);
+        let mut give = Give {
+            desk: self,
+            linked,
+            known: None,
+        };
+        self.recognize(waiting, only.as_ref(), &mut give).await
+    }
+
+    /// Which series each of these is of, best evidence first. `take` hears of the ones that are sure.
+    async fn recognize(
+        &self,
+        waiting: Vec<Item>,
+        only: Option<&HashSet<i64>>,
+        take: &mut impl Take,
+    ) -> Result<(), IpcError> {
         let mut client = self.client;
         let mut unknown: Vec<Item> = Vec::new();
-        for group in groups {
-            let asked = only
-                .as_ref()
-                .is_none_or(|only| group.items.iter().any(|item| only.contains(&item.id)));
+        for group in groups(waiting) {
+            let asked =
+                only.is_none_or(|only| group.items.iter().any(|item| only.contains(&item.id)));
             if !asked {
                 continue;
             }
@@ -221,16 +299,20 @@ impl Desk<'_> {
                 mode,
                 items,
             } = group;
+            take.at(&items);
             let mut found = self.matcher.picked(self.db, mode, &title, season).await?;
             if let Some(id) = anilist.filter(|_| found.is_none()) {
                 found = self.adopt(&mut client, mode, id).await?;
             }
+            let mut by_info = false;
             if let Some(info) = info.filter(|_| found.is_none()) {
                 found = self.known_by(&mut client, &info).await?;
+                by_info = found.is_some();
             }
             if let Some(series) = told.filter(|_| found.is_none()) {
                 found = self.find(&mut client, mode, &series, None).await?;
                 if found.is_none() && !self.matcher.was_asked(mode, &series, None) {
+                    take.unanswered(items);
                     continue;
                 }
             }
@@ -238,16 +320,12 @@ impl Desk<'_> {
                 found = self.find(&mut client, mode, &title, season).await?;
             }
             match found {
-                Some(id) => {
-                    if self.give(id, items).await? {
-                        linked(mode, id);
-                    }
-                }
+                Some(id) => take.take(mode, id, items, by_info).await?,
                 // The file's name goes first, so without an answer for it the folder has to wait too.
                 None if title.is_empty() || self.matcher.was_asked(mode, &title, season) => {
                     unknown.extend(items);
                 }
-                None => {}
+                None => take.unanswered(items),
             }
         }
 
@@ -259,13 +337,9 @@ impl Desk<'_> {
         } in told
         {
             match self.find(&mut client, mode, &series, None).await? {
-                Some(id) => {
-                    if self.give(id, items).await? {
-                        linked(mode, id);
-                    }
-                }
+                Some(id) => take.take(mode, id, items, false).await?,
                 None if self.matcher.was_asked(mode, &series, None) => unknown.extend(items),
-                None => {}
+                None => take.unanswered(items),
             }
         }
 
@@ -273,31 +347,23 @@ impl Desk<'_> {
         unknown = rest;
         for (info, items) in claimed {
             match self.known_by(&mut client, &info).await? {
-                Some(id) => {
-                    if self.give(id, items).await? {
-                        linked(info.mode, id);
-                    }
-                }
+                Some(id) => take.take(info.mode, id, items, true).await?,
                 None => unknown.extend(items),
             }
         }
-        if unknown.is_empty() {
-            return Ok(());
-        }
 
-        let mut known = self.known().await?;
         for shelf in shelves(unknown) {
             let Above { title, season, .. } = &shelf.above;
             let found = self.find(&mut client, shelf.mode, title, *season).await?;
-            let Some(id) = found else { continue };
-            let sure = self.sure_of(&shelf, id, &known).await?;
-            if sure.is_empty() {
+            let Some(id) = found else {
+                if !self.matcher.was_asked(shelf.mode, title, *season) {
+                    take.unanswered(shelf.items);
+                }
                 continue;
-            }
-            let paths: Vec<String> = sure.iter().map(|item| path_key(&item.path)).collect();
-            if self.give(id, sure).await? {
-                known.extend(paths.into_iter().map(|path| (path, id)));
-                linked(shelf.mode, id);
+            };
+            let sure = self.sure_of(&shelf, id, take.known().await?).await?;
+            if !sure.is_empty() {
+                take.take(shelf.mode, id, sure, false).await?;
             }
         }
         Ok(())
@@ -382,14 +448,29 @@ impl Desk<'_> {
 
     /// The user's own title, for a series that was never in this library. Later the library knows better.
     async fn title_back(&self, series_id: i64, info: &Info) -> Result<(), IpcError> {
-        let query = sqlx::query(
-            "UPDATE series SET title_user = ?2 WHERE id = ?1 AND anilist_id = ?3 AND title_user IS NULL \
-               AND NOT EXISTS (SELECT 1 FROM library_items WHERE series_id = ?1)",
-        )
-        .bind(series_id)
-        .bind(info.title.clone())
-        .bind(info.anilist);
+        let query = sqlx::query(TITLE_BACK)
+            .bind(series_id)
+            .bind(info.title.clone())
+            .bind(info.anilist);
         self.db.execute(Priority::User, query).await?;
+        Ok(())
+    }
+
+    /// The names a series was given for by an info file. A guess would not find them again.
+    async fn remember(&self, series_id: i64, names: Vec<String>) -> Result<(), IpcError> {
+        if names.is_empty() {
+            return Ok(());
+        }
+        self.db
+            .write(Priority::User, move |conn| {
+                Box::pin(async move {
+                    for name in names {
+                        remember_told(conn, &name, series_id).await?;
+                    }
+                    Ok(())
+                })
+            })
+            .await?;
         Ok(())
     }
 
@@ -526,30 +607,7 @@ impl Desk<'_> {
         let Some(series) = series_name(self.db, id).await? else {
             return Ok(false);
         };
-        let inner = [release.inner.clone()];
-        let root_len = item.root.as_os_str().len();
-        let told = [item.inside.clone()];
-        let place = layout_told(
-            item.mode,
-            Some(&series),
-            &release.name,
-            &inner,
-            &told,
-            root_len,
-        );
-        // A subtitle alone has no video to go beside, so only its folder says where it was put.
-        let put = item.root.join(&place[0].path);
-        let same = path_key(&put.to_string_lossy()) == path_key(&item.path);
-        let series_folder = item
-            .root
-            .join(place[0].path.iter().next().unwrap_or_default());
-        let companion = !is_main(item.mode, &item.path) && !item.page();
-        Ok(same
-            || companion
-                && inside(
-                    &path_key(&item.path),
-                    &path_key(&series_folder.to_string_lossy()),
-                ))
+        Ok(placed(item, release, &series).is_some())
     }
 
     /// Writes the series and the unit of each file, and moves those that `moves` says. Returns how many moved.
@@ -682,6 +740,29 @@ impl Desk<'_> {
     }
 }
 
+/// Where Enten put a file that a download brought, when it is still there. `None` for one the user moved since.
+fn placed(item: &Item, release: &Release, series: &SeriesName) -> Option<Place> {
+    let inner = [release.inner.clone()];
+    let root_len = item.root.as_os_str().len();
+    let told = [item.inside.clone()];
+    let mut places = layout_told(
+        item.mode,
+        Some(series),
+        &release.name,
+        &inner,
+        &told,
+        root_len,
+    );
+    let place = places.pop()?;
+    let put = item.root.join(&place.path);
+    let same = path_key(&put.to_string_lossy()) == path_key(&item.path);
+    // A subtitle alone has no video to go beside, so only its folder says where it was put.
+    let folder = item.root.join(place.path.iter().next().unwrap_or_default());
+    let companion = !is_main(item.mode, &item.path) && !item.page();
+    let folder = path_key(&folder.to_string_lossy());
+    (same || companion && inside(&path_key(&item.path), &folder)).then_some(place)
+}
+
 /// The items that move, by the release they came with.
 fn releases(items: &[Item], moves: &[bool]) -> Vec<(String, Vec<usize>)> {
     let mut found: BTreeMap<&str, (String, Vec<usize>)> = BTreeMap::new();
@@ -740,7 +821,16 @@ async fn write_links(
         .await?;
     }
     inside::name_chapters(conn, &ids).await?;
-    // A series the user took out of the library stays out until they ask for it. One that left with a folder does not.
+    shelve(conn, series_id, by_user).await
+}
+
+/// Puts a series with files on the shelf. One the user took out of the library stays out until they ask for it. One that
+/// left with a folder does not.
+async fn shelve(
+    conn: &mut SqliteConnection,
+    series_id: i64,
+    by_user: bool,
+) -> Result<(), sqlx::Error> {
     let removed: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM library_items WHERE series_id = ?1 AND deleted_at IS NOT NULL \
            AND NOT EXISTS (SELECT 1 FROM app_state WHERE key LIKE 'folder:%' AND updated_at = deleted_at))",
@@ -1174,6 +1264,15 @@ fn names_of(items: &[Item]) -> Vec<(String, Option<u32>)> {
     names.into_values().collect()
 }
 
+/// [`names_of`], as they are remembered.
+fn keys_of(items: &[Item]) -> Vec<String> {
+    let names = names_of(items).into_iter();
+    names
+        .map(|(title, season)| season_key(&normalize_title(&title), season.unwrap_or(1)))
+        .filter(|key| !key.is_empty())
+        .collect()
+}
+
 /// The files of a mode that have no series, one line for each folder of images.
 pub(super) async fn unsorted(
     db: &Db,
@@ -1240,16 +1339,16 @@ mod tests {
     use crate::db;
     use crate::series::anilist::{AniMedia, AniTitle};
 
-    struct Rig {
-        dir: tempfile::TempDir,
-        db: Db,
-        roots: Vec<Root>,
+    pub(in crate::library::sorting) struct Rig {
+        pub dir: tempfile::TempDir,
+        pub db: Db,
+        pub roots: Vec<Root>,
         storage: Storage,
-        matcher: SeriesMatcher,
+        pub matcher: SeriesMatcher,
         moving: Mutex<()>,
     }
 
-    fn media(id: i64, title: &str) -> AniMedia {
+    pub(in crate::library::sorting) fn media(id: i64, title: &str) -> AniMedia {
         AniMedia {
             id,
             title: AniTitle {
@@ -1261,7 +1360,7 @@ mod tests {
     }
 
     impl Rig {
-        async fn new() -> Self {
+        pub async fn new() -> Self {
             let dir = tempfile::tempdir().unwrap();
             let db = db::open(&dir.path().join("enten.db")).await.unwrap();
             let root = |mode, name: &str| {
@@ -1283,19 +1382,19 @@ mod tests {
             }
         }
 
-        fn put(&self, path: &str) {
+        pub fn put(&self, path: &str) {
             let path = self.dir.path().join(path);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(&path, path.to_string_lossy().as_bytes()).unwrap();
         }
 
         /// A CBZ with this in its `ComicInfo.xml`.
-        fn comic(&self, path: &str, info: &str) {
+        pub fn comic(&self, path: &str, info: &str) {
             cbz(&self.dir.path().join(path), info);
         }
 
         /// The titles of the chapters, by file name.
-        async fn titles(&self) -> Vec<(String, Option<String>)> {
+        pub async fn titles(&self) -> Vec<(String, Option<String>)> {
             let rows: Vec<(String, Option<String>)> = sqlx::query_as(
                 "SELECT f.path, u.title FROM files f JOIN units u ON u.id = f.unit_id ORDER BY f.path",
             )
@@ -1315,11 +1414,11 @@ mod tests {
         }
 
         /// What AniList would answer for these words.
-        fn answer(&self, mode: Mode, key: &str, found: &[AniMedia]) {
+        pub fn answer(&self, mode: Mode, key: &str, found: &[AniMedia]) {
             self.matcher.anilist().remember(mode, key, found.to_vec());
         }
 
-        fn desk(&self) -> Desk<'_> {
+        pub fn desk(&self) -> Desk<'_> {
             Desk {
                 db: &self.db,
                 roots: &self.roots,
@@ -1331,11 +1430,11 @@ mod tests {
             }
         }
 
-        async fn scan(&self) {
+        pub async fn scan(&self) {
             scan(&self.db, &self.roots, None, true).await.unwrap();
         }
 
-        async fn sort(&self) -> Vec<i64> {
+        pub async fn sort(&self) -> Vec<i64> {
             let mut linked = Vec::new();
             self.desk()
                 .sort(None, |_, id| linked.push(id))
@@ -1344,7 +1443,7 @@ mod tests {
             linked
         }
 
-        async fn run(&self, sql: &'static str) {
+        pub async fn run(&self, sql: &'static str) {
             self.db
                 .write(Priority::User, move |conn| {
                     Box::pin(async move {
@@ -1357,7 +1456,7 @@ mod tests {
         }
 
         /// Path, AniList id and unit of every file that is there.
-        async fn files(&self) -> Vec<(String, Option<i64>, Option<f64>)> {
+        pub async fn files(&self) -> Vec<(String, Option<i64>, Option<f64>)> {
             let rows: Vec<(String, Option<i64>, Option<f64>)> = sqlx::query_as(
                 "SELECT f.path, s.anilist_id, u.number FROM files f LEFT JOIN series s ON s.id = f.series_id \
                  LEFT JOIN units u ON u.id = f.unit_id WHERE f.missing_at IS NULL ORDER BY f.path",
@@ -1377,7 +1476,7 @@ mod tests {
         }
 
         /// AniList id, episodes on disk and whether it was removed, of every series on the shelf.
-        async fn shelf(&self) -> Vec<(i64, i64, bool)> {
+        pub async fn shelf(&self) -> Vec<(i64, i64, bool)> {
             sqlx::query_as(
                 "SELECT s.anilist_id, l.on_disk_units, l.deleted_at IS NOT NULL FROM library_items l \
                  JOIN series s ON s.id = l.series_id ORDER BY s.anilist_id",
@@ -1387,7 +1486,7 @@ mod tests {
             .unwrap()
         }
 
-        async fn ids(&self, like: &str) -> Vec<i64> {
+        pub async fn ids(&self, like: &str) -> Vec<i64> {
             sqlx::query_scalar("SELECT id FROM files WHERE path LIKE ?1 ORDER BY path")
                 .bind(like.to_string())
                 .fetch_all(&self.db.reader)
@@ -1396,13 +1495,17 @@ mod tests {
         }
 
         /// Marks what is under `Unsorted` as brought by a download that is not in the list any more.
-        async fn downloaded(&self) {
+        pub async fn downloaded(&self) {
             self.run("UPDATE files SET origin = 'download' WHERE path LIKE '%Unsorted%'")
                 .await;
         }
     }
 
-    fn at(path: &str, series: i64, unit: f64) -> (String, Option<i64>, Option<f64>) {
+    pub(in crate::library::sorting) fn at(
+        path: &str,
+        series: i64,
+        unit: f64,
+    ) -> (String, Option<i64>, Option<f64>) {
         (path.to_string(), Some(series), Some(unit))
     }
 

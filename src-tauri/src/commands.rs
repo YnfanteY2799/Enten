@@ -1996,6 +1996,18 @@ pub async fn library_info_clear(
 }
 
 #[tauri::command]
+pub async fn library_rebuild(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    library.rebuild(&app, &db, mode).await
+}
+
+#[tauri::command]
 pub async fn library_folder_remove(
     app: AppHandle,
     db: State<'_, Db>,

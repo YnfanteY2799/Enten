@@ -15,6 +15,8 @@ use crate::settings::Mode;
 
 /// `enten:library-job` comes at most this often while it runs.
 const EVENT_EVERY: Duration = Duration::from_millis(500);
+/// How soon *Stop* is noticed.
+const STOP_CHECK: Duration = Duration::from_millis(150);
 /// Of what could not go, this many are named.
 const MOST_NAMED: usize = 200;
 
@@ -27,6 +29,7 @@ pub(super) const STEP: &str = "library:step";
 #[serde(rename_all = "lowercase")]
 pub enum JobKind {
     Move,
+    Rebuild,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -42,14 +45,44 @@ pub enum JobState {
     Waiting,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Left {
     pub path: String,
     pub reason: String,
+    /// What a rebuild changed, before and after.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub was: Option<Spot>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub now: Option<Spot>,
+}
+
+/// What a file is: of which series, and which episode, chapter or volume.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Spot {
+    pub series: String,
+    pub kind: Option<String>,
+    pub number: Option<f64>,
+    /// The last one, when it holds several.
+    pub to: Option<f64>,
+}
+
+/// What a rebuild ended with.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Found {
+    /// With a series. A chapter made of images counts as one.
+    pub files: usize,
+    pub series: usize,
+    /// Of another series or another episode now.
+    pub moved: usize,
+    pub unsorted: usize,
+    /// Nothing said their series again, so they have the one they had.
+    pub kept: usize,
 }
 
 /// `library_job` and `enten:library-job`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryJob {
     pub kind: JobKind,
@@ -65,6 +98,9 @@ pub struct LibraryJob {
     /// What could not go. The first ones.
     pub left: Vec<Left>,
     pub left_count: usize,
+    /// Only of a rebuild that is done.
+    #[serde(default)]
+    pub found: Option<Found>,
 }
 
 impl LibraryJob {
@@ -80,16 +116,23 @@ impl LibraryJob {
             name: None,
             left: Vec::new(),
             left_count: 0,
+            found: None,
         }
     }
 
     pub(super) fn leave(&mut self, path: &str, reason: &str) {
+        self.name(Left {
+            path: path.to_string(),
+            reason: reason.to_string(),
+            was: None,
+            now: None,
+        });
+    }
+
+    pub(super) fn name(&mut self, left: Left) {
         self.left_count += 1;
         if self.left.len() < MOST_NAMED {
-            self.left.push(Left {
-                path: path.to_string(),
-                reason: reason.to_string(),
-            });
+            self.left.push(left);
         }
     }
 }
@@ -141,6 +184,13 @@ impl Meter {
 
     pub fn stopping(&self) -> bool {
         self.stop.load(Ordering::Relaxed)
+    }
+
+    /// Ends when the user stops it.
+    pub async fn stopped(&self) {
+        while !self.stopping() {
+            tokio::time::sleep(STOP_CHECK).await;
+        }
     }
 }
 

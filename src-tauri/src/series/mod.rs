@@ -12,8 +12,10 @@ pub mod matching;
 pub mod people;
 mod units;
 
+pub(crate) use self::units::complete as complete_units_of;
 pub use self::units::complete_all as complete_units;
 
+use std::collections::HashSet;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -599,6 +601,22 @@ impl SeriesMatcher {
         Ok(())
     }
 
+    /// The words of names that a series was given for by the user, now or before another pick for the same words, or by
+    /// an info file. A guess is not among them.
+    pub(crate) async fn remembered(
+        db: &Db,
+        mode: Mode,
+    ) -> Result<HashSet<(String, i64)>, IpcError> {
+        let rows: Vec<(String, i64)> = sqlx::query_as(
+            "SELECT a.normalized, a.series_id FROM series_aliases a JOIN series s ON s.id = a.series_id \
+             WHERE s.mode = ?1 AND a.source IN ('user', 'before', 'told')",
+        )
+        .bind(mode.as_str())
+        .fetch_all(&db.reader)
+        .await?;
+        Ok(rows.into_iter().collect())
+    }
+
     /// Keeps the user's choice for these words: stores the series and points the words at it.
     pub async fn pick(
         &self,
@@ -654,8 +672,25 @@ pub fn is_anilist(error: &IpcError) -> bool {
     error.code.starts_with("anilist_")
 }
 
+/// Remembers that an info file said the series of these words ([`season_key`]). It is no pick: other files with that
+/// name are still asked about.
+pub(crate) async fn remember_told(
+    conn: &mut SqliteConnection,
+    key: &str,
+    series_id: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO series_aliases (normalized, series_id, source) VALUES (?1, ?2, 'told') ON CONFLICT DO NOTHING",
+    )
+    .bind(key)
+    .bind(series_id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 /// The words a season is searched and remembered under. AniList has an entry per season.
-fn season_key(key: &str, season: u32) -> String {
+pub(crate) fn season_key(key: &str, season: u32) -> String {
     if season > 1 {
         format!("{key} season {season}")
     } else {
@@ -764,7 +799,7 @@ async fn forget_pick(
     key: &str,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "DELETE FROM series_aliases WHERE normalized = ? AND source = 'user' \
+        "DELETE FROM series_aliases WHERE normalized = ? AND source IN ('user', 'before') \
          AND series_id IN (SELECT id FROM series WHERE mode = ?)",
     )
     .bind(key)
@@ -795,7 +830,15 @@ async fn point_at(
     key: &str,
     series_id: i64,
 ) -> Result<(), sqlx::Error> {
-    forget_pick(conn, mode.as_str(), key).await?;
+    // What the user said before still holds for the files that have it.
+    sqlx::query(
+        "UPDATE series_aliases SET source = 'before' WHERE normalized = ? AND source = 'user' \
+         AND series_id IN (SELECT id FROM series WHERE mode = ?)",
+    )
+    .bind(key)
+    .bind(mode.as_str())
+    .execute(&mut *conn)
+    .await?;
     sqlx::query("INSERT OR REPLACE INTO series_aliases (normalized, series_id, source) VALUES (?, ?, 'user')")
         .bind(key)
         .bind(series_id)
