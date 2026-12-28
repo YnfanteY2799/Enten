@@ -10,7 +10,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use sqlx::SqliteConnection;
 
-use super::anilist::{AniDetail, AniEdges, AniMedia, AniStaff};
+use super::anilist::{AniDetail, AniEdges, AniMedia, AniNodes, AniRecommendation, AniStaff};
 use super::{SeriesMatcher, upsert_series};
 use crate::clock::now_ms;
 use crate::db::{Db, Priority};
@@ -21,6 +21,8 @@ use crate::settings::Mode;
 const FRESH_MS: i64 = 24 * 60 * 60 * 1000;
 /// After AniList did not answer, it is left alone for this long.
 const RETRY: Duration = Duration::from_secs(60);
+/// Series to try next that are kept. The page shows fewer: some may be finished, or hidden.
+const RECOMMENDED: usize = 18;
 
 /// Whether what the page shows of AniList is new.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -43,6 +45,8 @@ pub struct Detail {
     pub score: Option<i64>,
     pub author: Option<String>,
     pub related: Vec<Related>,
+    /// `None`: it was asked before Enten knew this question.
+    pub recommended: Option<Vec<Recommended>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -50,6 +54,13 @@ pub struct Related {
     /// AniList's own word: `SEQUEL`, `ADAPTATION` …
     pub relation: String,
     pub mode: Mode,
+    pub media: AniMedia,
+}
+
+/// What people who liked the series say to try next. Always of its own mode.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Recommended {
+    pub votes: i64,
     pub media: AniMedia,
 }
 
@@ -95,9 +106,11 @@ impl Drop for Question {
 }
 
 impl Detail {
-    /// Old, or an episode has aired since AniList said this.
+    /// Old, without something the page asks for now, or an episode has aired since AniList said this.
     fn is_stale(&self, next_airing_at: Option<i64>, now: i64) -> bool {
-        now - self.at > FRESH_MS || next_airing_at.is_some_and(|at| self.at < at && at <= now)
+        now - self.at > FRESH_MS
+            || self.recommended.is_none()
+            || next_airing_at.is_some_and(|at| self.at < at && at <= now)
     }
 }
 
@@ -161,7 +174,7 @@ async fn write(
     found: &AniDetail,
 ) -> Result<i64, sqlx::Error> {
     let id = upsert_series(conn, mode, &found.media).await?;
-    let detail = serde_json::to_string(&read(found)).unwrap_or_else(|_| "{}".into());
+    let detail = serde_json::to_string(&read(found, mode)).unwrap_or_else(|_| "{}".into());
     // Set and not merged: `json_patch` would keep a synopsis that AniList took away.
     sqlx::query(
         "UPDATE series SET metadata_json = json_set(COALESCE(metadata_json, '{}'), '$.detail', json(?2)) WHERE id = ?1",
@@ -213,7 +226,7 @@ async fn write(
     Ok(id)
 }
 
-fn read(found: &AniDetail) -> Detail {
+fn read(found: &AniDetail, mode: Mode) -> Detail {
     let related = found
         .relations
         .iter()
@@ -241,7 +254,64 @@ fn read(found: &AniDetail) -> Detail {
         score: found.average_score,
         author: author_of(found.staff.as_ref()),
         related,
+        recommended: Some(recommended(found.recommendations.as_ref(), mode)),
     }
+}
+
+/// The best liked first. AniList has an entry for each season, and people vote for all of them: of one franchise only the
+/// earliest is kept, in the place of the best liked one.
+fn recommended(all: Option<&AniNodes<AniRecommendation>>, mode: Mode) -> Vec<Recommended> {
+    let kind = if mode == Mode::Manga {
+        "MANGA"
+    } else {
+        "ANIME"
+    };
+    let mut kept: Vec<(String, Recommended)> = Vec::new();
+    for one in all
+        .iter()
+        .flat_map(|all| all.nodes.iter().flatten().flatten())
+    {
+        let votes = one.rating.unwrap_or(0);
+        let Some(next) = one
+            .media_recommendation
+            .as_ref()
+            .filter(|next| votes > 0 && next.kind.as_deref() == Some(kind))
+        else {
+            continue;
+        };
+        let media = &next.media;
+        let name = media.title.romaji.as_ref().or(media.title.english.as_ref());
+        let franchise = franchise(name.map(String::as_str).unwrap_or_default());
+        let year = |media: &AniMedia| (media.season_year.unwrap_or(i64::MAX), media.id);
+        if let Some((_, first)) = kept.iter_mut().find(|(named, _)| *named == franchise) {
+            if year(media) < year(&first.media) {
+                first.media = media.clone();
+            }
+        } else {
+            let media = media.clone();
+            kept.push((franchise, Recommended { votes, media }));
+        }
+    }
+    kept.truncate(RECOMMENDED);
+    kept.into_iter()
+        .map(|(_, mut one)| {
+            // Only for matching file names.
+            one.media.synonyms.clear();
+            one
+        })
+        .collect()
+}
+
+/// "Mushoku Tensei II: Isekai Ittara Honki Dasu" as "mushoku tensei": the name without its subtitle and its season.
+fn franchise(title: &str) -> String {
+    static SEASON: LazyLock<Option<Regex>> = LazyLock::new(|| {
+        Regex::new(r"(?i)\s+(?:(?:the\s+)?(?:\d+(?:st|nd|rd|th)|final)\s+season|(?:season|part|cour)\s+\d+|II|III|IV|V|VI|\d)$").ok()
+    });
+    let mut name = title.split(": ").next().unwrap_or(title).trim();
+    while let Some(found) = SEASON.as_ref().and_then(|season| season.find(name)) {
+        name = name[..found.start()].trim_end();
+    }
+    name.to_lowercase()
 }
 
 /// "Story & Art", "Story", "Original Creator": whoever the story is by.
@@ -389,7 +459,37 @@ mod tests {
                     }),
                 })]),
             }),
+            recommendations: None,
         }
+    }
+
+    #[test]
+    fn what_to_try_next_has_one_of_each_franchise_and_only_its_own_mode() {
+        let node = |votes: i64, kind: &str, id: i64, romaji: &str, year: i64| {
+            serde_json::json!({ "rating": votes, "mediaRecommendation":
+                { "type": kind, "id": id, "seasonYear": year, "title": { "romaji": romaji }, "synonyms": ["x"] } })
+        };
+        let answer = serde_json::json!({ "nodes": [
+            node(9, "ANIME", 1, "Violet Evergarden", 2018),
+            node(8, "ANIME", 3, "Mushoku Tensei II: Isekai Ittara Honki Dasu", 2023),
+            node(7, "ANIME", 2, "Mushoku Tensei: Isekai Ittara Honki Dasu", 2021),
+            node(6, "MANGA", 4, "A manga", 2000),
+            { "rating": 5, "mediaRecommendation": null },
+            node(4, "ANIME", 5, "Shingeki no Kyojin 3rd Season Part 2", 2019),
+            node(3, "ANIME", 6, "Shingeki no Kyojin", 2013),
+            node(2, "ANIME", 7, "86", 2021),
+            node(-1, "ANIME", 8, "Nobody likes it", 2021),
+        ] });
+        let answer: AniNodes<AniRecommendation> = serde_json::from_value(answer).unwrap();
+        let found = recommended(Some(&answer), Mode::Anime);
+        let ids: Vec<_> = found.iter().map(|one| (one.media.id, one.votes)).collect();
+        assert_eq!(ids, [(1, 9), (2, 8), (6, 4), (7, 2)]);
+        assert!(found[0].media.synonyms.is_empty());
+        assert!(recommended(None, Mode::Anime).is_empty());
+        assert_eq!(
+            franchise("Re:Zero kara Hajimeru II"),
+            "re:zero kara hajimeru"
+        );
     }
 
     #[tokio::test]
@@ -465,6 +565,7 @@ mod tests {
         let now = now_ms();
         let new = Detail {
             at: now - 1000,
+            recommended: Some(Vec::new()),
             ..Detail::default()
         };
         assert_eq!(look(Some(&new), Some(now + 5000)), (Freshness::Fresh, 0));
@@ -477,5 +578,11 @@ mod tests {
         let mut again = 0;
         let state = matcher.freshness(1, Some(&new), Some(now - 500), || again += 1);
         assert_eq!((state, again), (Freshness::Asking, 1));
+        // From before there was anything to try next.
+        let old = Detail {
+            recommended: None,
+            ..new
+        };
+        assert!(old.is_stale(None, now));
     }
 }

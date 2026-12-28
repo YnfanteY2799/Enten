@@ -18,6 +18,7 @@ use crate::clock::now_ms;
 use crate::db::{Db, path_key};
 use crate::error::IpcError;
 use crate::parse::parse;
+use crate::series::anilist::AniMedia;
 use crate::series::detail::{Detail, Freshness};
 use crate::series::{NextAiring, SeriesCard, card_of, covers, series_columns, title_key};
 use crate::settings::Mode;
@@ -26,6 +27,8 @@ use crate::settings::Mode;
 const AWAY_MS: i64 = 14 * 24 * 60 * 60 * 1000;
 /// Units *Previously* names.
 const RECENT: usize = 3;
+/// Series to try next: two rows of covers in a wide window.
+const TRY_NEXT: usize = 12;
 
 /// `SeriesDetail` in `ipc.md`.
 #[derive(Debug, Clone, Serialize)]
@@ -50,12 +53,24 @@ pub struct SeriesDetail {
     pub extras: Vec<LibraryFile>,
     pub related: Vec<Relation>,
     pub adaptations: Vec<Relation>,
+    pub recommended: Vec<TryNext>,
     pub previously: Option<Previously>,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Relation {
     pub relation: String,
+    pub series: SeriesCard,
+}
+
+/// A series that people who liked this one say to try.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TryNext {
+    /// How many more say yes than no, on AniList.
+    pub votes: i64,
+    /// Where it is on the shelf, when it is there.
+    pub status: Option<String>,
     pub series: SeriesCard,
 }
 
@@ -186,16 +201,17 @@ pub(super) async fn get(
         unit.state = state(unit, &released);
     }
 
-    let hidden = |media: &crate::series::anilist::AniMedia| hide18 && media.is_adult;
+    let hidden = |media: &AniMedia| hide18 && media.is_adult;
     let (mut related, mut adaptations) = (Vec::new(), Vec::new());
     let local = local_ids(db, detail.as_ref()).await?;
+    let id_of = |media: &AniMedia| local.get(&media.id).map(|(id, _)| *id);
     for one in detail.iter().flat_map(|detail| &detail.related) {
         if hidden(&one.media) {
             continue;
         }
         let relation = Relation {
             relation: one.relation.clone(),
-            series: SeriesCard::from_media(&one.media, local.get(&one.media.id).copied()),
+            series: SeriesCard::from_media(&one.media, id_of(&one.media)),
         };
         if one.mode == mode {
             related.push(relation);
@@ -204,8 +220,36 @@ pub(super) async fn get(
         }
     }
     related.sort_by_key(|one| closeness(&one.relation));
+    let mut recommended: Vec<TryNext> = detail
+        .iter()
+        .flat_map(|detail| detail.recommended.iter().flatten())
+        .filter(|one| !hidden(&one.media) && one.media.id != card.anilist_id)
+        // Its own seasons have their place already.
+        .filter(|one| {
+            related
+                .iter()
+                .all(|near| near.series.anilist_id != one.media.id)
+        })
+        .map(|one| TryNext {
+            votes: one.votes,
+            status: local
+                .get(&one.media.id)
+                .and_then(|(_, status)| status.clone()),
+            series: SeriesCard::from_media(&one.media, id_of(&one.media)),
+        })
+        // What was finished or left is no news.
+        .filter(|one| {
+            !matches!(
+                one.status.as_deref(),
+                Some("completed" | "dropped" | "repeating")
+            )
+        })
+        .take(TRY_NEXT)
+        .collect();
     let others = related.iter_mut().chain(&mut adaptations);
-    covers::dress(db, others.map(|one| &mut one.series)).await?;
+    let others = others.map(|one| &mut one.series);
+    let next = recommended.iter_mut().map(|one| &mut one.series);
+    covers::dress(db, others.chain(next)).await?;
 
     let first = units
         .iter()
@@ -232,6 +276,7 @@ pub(super) async fn get(
             extras,
             related,
             adaptations,
+            recommended,
             series: card.clone(),
         },
         mode,
@@ -545,19 +590,30 @@ fn closeness(relation: &str) -> u8 {
     }
 }
 
-async fn local_ids(db: &Db, detail: Option<&Detail>) -> Result<HashMap<i64, i64>, IpcError> {
+/// The series AniList names that are known here, by their id there: the local id, and the shelf when it is in the library.
+async fn local_ids(
+    db: &Db,
+    detail: Option<&Detail>,
+) -> Result<HashMap<i64, (i64, Option<String>)>, IpcError> {
     let ids: Vec<i64> = detail
         .iter()
-        .flat_map(|detail| &detail.related)
-        .map(|one| one.media.id)
+        .flat_map(|detail| {
+            let related = detail.related.iter().map(|one| one.media.id);
+            related.chain(detail.recommended.iter().flatten().map(|one| one.media.id))
+        })
         .collect();
-    let rows: Vec<(i64, i64)> = sqlx::query_as(
-        "SELECT anilist_id, id FROM series WHERE anilist_id IN (SELECT value FROM json_each(?1))",
+    let rows: Vec<(i64, i64, Option<String>)> = sqlx::query_as(
+        "SELECT s.anilist_id, s.id, l.list_status FROM series s \
+         LEFT JOIN library_items l ON l.series_id = s.id AND l.deleted_at IS NULL \
+         WHERE s.anilist_id IN (SELECT value FROM json_each(?1))",
     )
     .bind(crate::db::json_ids(&ids))
     .fetch_all(&db.reader)
     .await?;
-    Ok(rows.into_iter().collect())
+    let known = rows.into_iter();
+    Ok(known
+        .map(|(there, id, status)| (there, (id, status)))
+        .collect())
 }
 
 /// The folder of the series: the first one under the library's own, or wherever the file is.
@@ -693,12 +749,21 @@ mod tests {
             },
             ..AniMedia::default()
         };
-        let (_dir, db) = rig(&[]).await;
+        let (_dir, db) = rig(&[
+            "INSERT INTO series (id, mode, anilist_id, title_romaji, created_at, updated_at) VALUES \
+             (20, 'anime', 9, 'Seen', 0, 0), (21, 'anime', 10, 'Planned', 0, 0)",
+            "INSERT INTO library_items (series_id, list_status, added_at, updated_at) VALUES (20, 'completed', 0, 0), (21, 'planning', 0, 0)",
+        ])
+        .await;
         let edge = |relation: &str, kind: &str, media: AniMedia| {
             let media = serde_json::to_value(media).unwrap();
             let mut node = media.as_object().unwrap().clone();
             node.insert("type".into(), kind.into());
             serde_json::json!({ "relationType": relation, "node": node })
+        };
+        let liked = |votes: i64, media: AniMedia| {
+            let node = edge("", "ANIME", media)["node"].clone();
+            serde_json::json!({ "rating": votes, "mediaRecommendation": node })
         };
         let answer = serde_json::json!({
             "id": 1, "title": { "romaji": "One" },
@@ -708,6 +773,13 @@ mod tests {
                 edge("PREQUEL", "ANIME", media(4, "Zero", false)),
                 edge("SOURCE", "MANGA", media(5, "The manga", false)),
                 edge("CHARACTER", "MANGA", media(6, "A cameo", false)),
+            ] },
+            "recommendations": { "nodes": [
+                liked(9, media(2, "Two", false)),
+                liked(8, media(7, "Next", false)),
+                liked(7, media(8, "Adult too", true)),
+                liked(6, media(9, "Seen", false)),
+                liked(5, media(10, "Planned", false)),
             ] },
         });
         let answer: AniDetail = serde_json::from_value(answer).unwrap();
@@ -720,8 +792,16 @@ mod tests {
         let found = get(&db, &roots(), id, true).await.unwrap().page;
         assert_eq!(names(&found.related), ["Zero", "Two"]);
         assert_eq!(names(&found.adaptations), ["The manga"]);
+        let next: Vec<_> = found
+            .recommended
+            .iter()
+            .map(|one| (one.series.anilist_id, one.votes, one.status.as_deref()))
+            .collect();
+        assert_eq!(next, [(7, 8, None), (10, 5, Some("planning"))]);
+        assert_eq!(found.recommended[1].series.series_id, Some(21));
         let shown = get(&db, &roots(), id, false).await.unwrap().page;
         assert_eq!(shown.related.len(), 3);
+        assert_eq!(shown.recommended.len(), 3);
 
         db.execute(
             Priority::User,

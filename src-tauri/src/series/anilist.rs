@@ -259,6 +259,7 @@ pub struct AniDetail {
     pub airing_schedule: Option<AniNodes<AniAiring>>,
     pub staff: Option<AniEdges<AniStaff>>,
     pub relations: Option<AniEdges<AniRelation>>,
+    pub recommendations: Option<AniNodes<AniRecommendation>>,
 }
 
 /// What [`FACT_FIELDS`] brings of one entry.
@@ -309,6 +310,16 @@ pub struct AniPersonName {
 pub struct AniRelation {
     pub relation_type: Option<String>,
     pub node: Option<AniRelated>,
+}
+
+/// What people who liked an entry say to try next.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AniRecommendation {
+    /// Votes for it, less the ones against.
+    pub rating: Option<i64>,
+    /// `None` when AniList took the entry away.
+    pub media_recommendation: Option<AniRelated>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -531,7 +542,8 @@ impl AniList {
     ) -> Result<Option<AniDetail>, IpcError> {
         let query = format!(
             "query ($id: Int, $type: MediaType) {{ Page(perPage: 1) {{ media(id: $id, type: $type) {{ {MEDIA_FIELDS} {DETAIL_FIELDS} \
-             relations {{ edges {{ relationType(version: 2) node {{ type {MEDIA_FIELDS} }} }} }} }} }} }}"
+             relations {{ edges {{ relationType(version: 2) node {{ type {MEDIA_FIELDS} }} }} }} \
+             recommendations(sort: RATING_DESC, perPage: 25) {{ nodes {{ rating mediaRecommendation {{ type {MEDIA_FIELDS} }} }} }} }} }} }}"
         );
         let body = json!({ "query": query, "variables": { "id": id, "type": media_type(mode) } });
         detail_of(&self.post(client, body).await?)
@@ -715,12 +727,19 @@ mod tests {
             "description":"Hello","averageScore":90,"streamingEpisodes":[{"title":"Episode 1 - Start"}],
             "airingSchedule":{"nodes":[{"airingAt":5,"episode":1}]},
             "staff":{"edges":[{"role":"Story & Art","node":{"name":{"full":"Someone"}}}]},
-            "relations":{"edges":[{"relationType":"SOURCE","node":{"type":"MANGA","id":8,"title":{"romaji":"B"},"genres":[]}}]}}]}}}"##;
+            "relations":{"edges":[{"relationType":"SOURCE","node":{"type":"MANGA","id":8,"title":{"romaji":"B"},"genres":[]}}]},
+            "recommendations":{"nodes":[{"rating":5,"mediaRecommendation":{"type":"ANIME","id":9,"title":{"romaji":"C"},"genres":[]}},
+                {"rating":2,"mediaRecommendation":null}]}}]}}}"##;
         let found = detail_of(raw).unwrap().unwrap();
         assert_eq!((found.media.id, found.average_score), (7, Some(90)));
         let related = found.relations.unwrap().edges.unwrap().remove(0).unwrap();
         let node = related.node.unwrap();
         assert_eq!((node.media.id, node.kind.as_deref()), (8, Some("MANGA")));
+        let next = found.recommendations.unwrap().nodes.unwrap();
+        let first = next[0].as_ref().unwrap();
+        assert_eq!(first.rating, Some(5));
+        assert_eq!(first.media_recommendation.as_ref().unwrap().media.id, 9);
+        assert!(next[1].as_ref().unwrap().media_recommendation.is_none());
         assert!(
             detail_of(r#"{"data":{"Page":{"media":[]}}}"#)
                 .unwrap()
