@@ -20,17 +20,18 @@ const STATUSES: ReadonlyArray<ListStatus> = ["current", "planning", "completed",
  * <StatusMenu page={page} />
  * ```
  */
-export default function StatusMenu({ page }: { page: SeriesPageModel }): ReactNode {
+export default function StatusMenu({ page, compact = false }: { page: SeriesPageModel; compact?: boolean }): ReactNode {
 	// Hooks
 	const t = useT();
 
 	// Constants
 	const { item, edits, setStatus, detail } = page;
 	const { mode, series } = detail;
+	const size = compact && "h-9 px-4 text-[13.5px]";
 
 	if (!item) {
 		return (
-			<button type="button" title={t("series.plan.hint")} onClick={(): void => setStatus("planning")} className={cn(FOCUS_RING, PILL)}>
+			<button type="button" title={t("series.plan.hint")} onClick={(): void => setStatus("planning")} className={cn(FOCUS_RING, PILL, size)}>
 				<BookmarkSimpleIcon aria-hidden weight="bold" className="size-4" />
 				{t("series.plan")}
 			</button>
@@ -39,7 +40,7 @@ export default function StatusMenu({ page }: { page: SeriesPageModel }): ReactNo
 
 	return (
 		<Menu.Root modal={false}>
-			<Menu.Trigger aria-label={t("series.status.change", { status: t(`library.status.${item.status}`, { mode }) })} className={cn(FOCUS_RING, PILL)}>
+			<Menu.Trigger aria-label={t("series.status.change", { status: t(`library.status.${item.status}`, { mode }) })} className={cn(FOCUS_RING, PILL, size)}>
 				<BookmarkSimpleIcon aria-hidden weight="fill" className="size-4 text-primary" />
 				{t(`library.status.${item.status}`, { mode })}
 				<CaretDownIcon aria-hidden weight="bold" className="size-3 opacity-70" />

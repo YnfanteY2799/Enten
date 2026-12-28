@@ -1,4 +1,13 @@
-import { LIBRARY_KEY, librarySet, progressSet, seriesDetailOptions, unitsMarkUpto, type ListStatus, type LibraryItem } from "@/api/Library/index.ts";
+import {
+	LIBRARY_KEY,
+	librarySet,
+	progressSet,
+	seriesDetailOptions,
+	unitsMarkUpto,
+	unitsSetDone,
+	type ListStatus,
+	type LibraryItem,
+} from "@/api/Library/index.ts";
 import { hasQuality, seriesReleasesOptions, unitReleasesOptions, type Release, type ReleaseQuality } from "./releases.ts";
 import useLibraryEdits, { type LibraryEdits } from "@/components/pages/Library/utils/useLibraryEdits.ts";
 import useSearchGet, { type SearchGet } from "@/components/pages/Search/utils/useSearchGet.ts";
@@ -12,9 +21,11 @@ import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { waitingDone, withDone } from "@/components/pages/Library/utils/shelf.ts";
 import { unitLabel } from "./words.ts";
+import { ownedOf } from "./owned.ts";
 import { useReducedMotion } from "motion/react";
 
-import type { SeriesDetail, Unit, UnitKind, UnitState } from "@/api/Library/index.ts";
+import type { ProgressChange } from "@/components/pages/Library/utils/several.ts";
+import type { LibraryFile, SeriesDetail, Unit, UnitKind, UnitState } from "@/api/Library/index.ts";
 
 /** Everything the parts of the Series page share. */
 export type SeriesPageModel = {
@@ -53,6 +64,8 @@ export type SeriesPageModel = {
 	releases: ReadonlyArray<Release>;
 	/** Before the quality filter. */
 	allReleases: ReadonlyArray<Release>;
+	/** The ones of the picker that are here, by release key. */
+	mine: ReadonlyMap<string, LibraryFile>;
 	releasesState: "off" | "asking" | "failed" | "ready";
 	askAgain: () => void;
 	get: SearchGet;
@@ -61,8 +74,16 @@ export type SeriesPageModel = {
 	/** The unit `getUnit` is asking the sources about. */
 	finding: number | null;
 	setWatched: (unit: Unit, watched: boolean) => void;
+	/** How many there are in all, as far as anyone knows. */
+	total: number | null;
+	/** *Edit progress*: also for a series that is not in the library yet. */
+	saveProgress: (next: ProgressChange) => void;
+	/** Another count. The next ones are marked, or the last ones are not any more. */
+	setDone: (done: number) => void;
 	markUpto: (unit: Unit) => void;
 };
+
+const LEAST_ASKING_MS = 900;
 
 const byNumber = (a: Unit, b: Unit): number => a.number - b.number;
 
@@ -78,7 +99,8 @@ function backTo({ file, airedAt }: Unit): UnitState {
 }
 
 /**
- * The state of the Series page: the units, which one is picked, its releases, and what can be done with them.
+ * The state of the Series page: the units, which one is picked, its releases, and what can be done with them. `reveal` brings the picker in
+ * sight when it is folded away.
  *
  * The picked unit lives in the address (`?u=28`, and `&kind=volume` when it is not what the series is counted in), so other screens can link
  * to it.
@@ -88,7 +110,7 @@ function backTo({ file, airedAt }: Unit): UnitState {
  * const page = useSeriesPage(detail);
  * ```
  */
-export default function useSeriesPage(detail: SeriesDetail): SeriesPageModel {
+export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void): SeriesPageModel {
 	const { mode, counted, series, inLibrary } = detail;
 	const seriesId = series.seriesId ?? 0;
 
@@ -98,6 +120,7 @@ export default function useSeriesPage(detail: SeriesDetail): SeriesPageModel {
 	// State
 	const [quality, setQuality] = useState<ReleaseQuality>("all");
 	const [finding, setFinding] = useState<number | null>(null);
+	const [asking, setAsking] = useState<boolean>(false);
 
 	// Hooks
 	const { t } = useIntl();
@@ -132,7 +155,11 @@ export default function useSeriesPage(detail: SeriesDetail): SeriesPageModel {
 	}, [detail.units, hidden, counted, seriesId]);
 
 	// Constants
-	const item = hidden.has(`series-${seriesId}`) || inLibrary === null ? null : withDone(inLibrary, waitingDone(hidden).get(seriesId));
+	const waits = waitingDone(hidden).get(seriesId);
+	// More than the page has rows for: a manga whose length nobody knows.
+	const done = waits ?? units.filter((unit) => unit.state === "watched").length;
+	const total = (counted === "volume" ? series.volumes : (series.episodes ?? series.chapters)) ?? (mode === "anime" && units.length > 0 ? units.length : null);
+	const item = hidden.has(`series-${seriesId}`) || inLibrary === null ? null : withDone(inLibrary, waits);
 	const next = units.find((unit) => unit.state !== "watched" && unit.state !== "upcoming") ?? null;
 	const missing = units.filter((unit) => unit.state === "missing");
 	const kind = params.get("kind") ?? counted;
@@ -148,6 +175,7 @@ export default function useSeriesPage(detail: SeriesDetail): SeriesPageModel {
 	const forSeries = useQuery({ ...seriesReleasesOptions(detail), enabled: asks });
 	const found = selected === null ? forSeries : forUnit;
 	const allReleases = found.data ?? [];
+	const mine = ownedOf(allReleases, [...(selected?.file ? [selected.file] : []), ...detail.extras]);
 
 	// Effects
 	useEffect(() => {
@@ -160,13 +188,23 @@ export default function useSeriesPage(detail: SeriesDetail): SeriesPageModel {
 	function select(unit: Unit, show = false): void {
 		patchParams({ u: String(unit.number), kind: unit.kind === counted ? null : unit.kind });
 		if (!show) return;
+		reveal?.();
 		const picker = document.getElementById("series-releases");
 		const box = picker?.getBoundingClientRect();
 		if (picker && box && (box.top < 0 || box.top > window.innerHeight * 0.7)) picker.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" });
 	}
 
-	function askAgain(): void {
-		void forSeries.refetch().then(() => (selected === null ? undefined : forUnit.refetch()));
+	async function askAgain(): Promise<void> {
+		if (asking) return;
+		setAsking(true);
+		// Shorter than this it would be a flash, and nobody would know that it asked.
+		const least = new Promise((resolve) => {
+			window.setTimeout(resolve, LEAST_ASKING_MS);
+		});
+		await forSeries.refetch();
+		if (selected !== null) await forUnit.refetch();
+		await least;
+		setAsking(false);
 	}
 
 	function failed(cause: unknown): void {
@@ -220,11 +258,21 @@ export default function useSeriesPage(detail: SeriesDetail): SeriesPageModel {
 		}
 	}
 
-	async function saveWatched(unit: Unit, watched: boolean): Promise<void> {
-		const state: UnitState = watched ? "watched" : backTo(unit);
-		client.setQueryData(queryKey, (prev) => prev && { ...prev, units: prev.units.map((one) => (one.id === unit.id ? { ...one, state } : one)) });
+	async function saveWatched(marked: ReadonlyArray<Unit>, watched: boolean): Promise<void> {
+		const ids = new Set(marked.map(({ id }) => id));
+		const now = (unit: Unit): Unit => (ids.has(unit.id) ? { ...unit, state: watched ? "watched" : backTo(unit) } : unit);
+		client.setQueryData(queryKey, (prev) => prev && { ...prev, units: prev.units.map(now) });
 		try {
-			await progressSet(unit.id, watched ? { fraction: 1, completed: true } : { fraction: 0, completed: false });
+			for (const { id } of marked) await progressSet(id, watched ? { fraction: 1, completed: true } : { fraction: 0, completed: false });
+		} catch (cause) {
+			failed(cause);
+		}
+		await reload();
+	}
+
+	async function putBack(marked: ReadonlyArray<Unit>): Promise<void> {
+		try {
+			for (const { id, progress } of marked) await progressSet(id, { fraction: progress?.fraction ?? 0, completed: progress?.completed ?? false });
 		} catch (cause) {
 			failed(cause);
 		}
@@ -232,17 +280,43 @@ export default function useSeriesPage(detail: SeriesDetail): SeriesPageModel {
 	}
 
 	function setWatched(unit: Unit, watched: boolean): void {
-		void saveWatched(unit, watched);
-		const { progress } = unit;
+		void saveWatched([unit], watched);
 		showToast({
 			key: `unit-${unit.id}`,
 			text: t(watched ? "series.mark.did" : "series.mark.undid", { mode, unit: unitLabel(unit, t) }),
-			undo: () =>
-				void progressSet(unit.id, progress ? { fraction: progress.fraction, completed: progress.completed } : { fraction: 0, completed: false }).then(
-					reload,
-					failed,
-				),
+			undo: () => void putBack([unit]),
 		});
+	}
+
+	async function addWithProgress({ done: count, ...next }: ProgressChange): Promise<void> {
+		try {
+			if (count !== done) await unitsSetDone(seriesId, count);
+			await librarySet(seriesId, next);
+			showToast({ key: `done-${seriesId}`, tone: "done", text: t("series.progress.saved", { name: series.title }) });
+		} catch (cause) {
+			failed(cause);
+		}
+		await reload();
+	}
+
+	function saveProgress(next: ProgressChange): void {
+		if (item) edits.setProgress(item, next);
+		else void addWithProgress(next);
+	}
+
+	function setDone(count: number): void {
+		const left = units.filter((unit) => unit.state !== "watched");
+		const more = count - done;
+		// With one left out on the way, "the first 6" would take back the 9th. The next ones are marked instead.
+		const gap = units.findIndex((unit) => unit.state !== "watched");
+		const gaps = gap >= 0 && units.slice(gap).some((unit) => unit.state === "watched");
+		if (more <= 0 || !gaps || left.length < more) {
+			edits.setDone({ seriesId, title: series.title }, count);
+			return;
+		}
+		const marked = left.slice(0, more);
+		void saveWatched(marked, true);
+		showToast({ key: `done-${seriesId}`, text: t("library.edit.done", { mode, name: series.title, count }), undo: () => void putBack(marked) });
 	}
 
 	function markUpto(unit: Unit): void {
@@ -277,16 +351,20 @@ export default function useSeriesPage(detail: SeriesDetail): SeriesPageModel {
 		select,
 		quality,
 		setQuality,
-		askAgain,
+		askAgain: () => void askAgain(),
 		allReleases,
+		mine,
 		seriesReleases: forSeries.data ?? [],
 		releases: allReleases.filter((release) => hasQuality(release, quality)),
-		releasesState: !asks ? "off" : found.isError ? "failed" : found.isPending ? "asking" : "ready",
+		releasesState: !asks ? "off" : asking ? "asking" : found.isError ? "failed" : found.isPending ? "asking" : "ready",
 		get,
 		getUnit,
 		finding,
 		setWatched,
 		markUpto,
-		done: units.filter((unit) => unit.state === "watched").length,
+		done,
+		total,
+		setDone,
+		saveProgress,
 	};
 }

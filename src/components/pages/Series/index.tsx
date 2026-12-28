@@ -11,14 +11,16 @@ import KaomojiEmpty from "@/components/ui/KaomojiEmpty.tsx";
 import { Link, useNavigate, useParams } from "react-router";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import useSeriesPage from "./utils/useSeriesPage.ts";
+import useSideColumn from "./utils/useSideColumn.ts";
 import { shareFiles } from "./utils/share.ts";
 import { PILL } from "./parts/card.ts";
 import useComparison from "./utils/useComparison.ts";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
 import PageShell from "@/components/ui/Shell/Page.tsx";
-import { useSeveral, withCover } from "@/components/pages/Library/utils/several.ts";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { ArrowLeftIcon, ShareNetworkIcon } from "@phosphor-icons/react";
+import { useSeveral, withWaiting } from "@/components/pages/Library/utils/several.ts";
+import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
+import { whenText } from "./utils/words.ts";
+import { ArrowLeftIcon, CalendarBlankIcon, ShareNetworkIcon } from "@phosphor-icons/react";
 import { cn } from "@/utils/functions/helpers.ts";
 import { useScroll } from "motion/react";
 
@@ -37,13 +39,14 @@ import CategoriesButton from "./parts/CategoriesButton.tsx";
 import StatusMenu from "./parts/StatusMenu.tsx";
 import AnimeHero from "./parts/AnimeHero.tsx";
 import MangaHero from "./parts/MangaHero.tsx";
-import Countdown from "./parts/Countdown.tsx";
+import { CountdownBody } from "./parts/Countdown.tsx";
 import StickyBar from "./parts/StickyBar.tsx";
-import DiskCard from "./parts/DiskCard.tsx";
+import DetailCard from "./parts/DetailCard.tsx";
+import SeriesColumns from "./parts/SeriesColumns.tsx";
+import ProgressDialog from "./parts/ProgressDialog.tsx";
+import FoldCard from "./parts/FoldCard.tsx";
 import NoteCard from "./parts/NoteCard.tsx";
 import HeroMenu from "./parts/HeroMenu.tsx";
-import InfoList from "./parts/InfoList.tsx";
-import MarkUpto from "./parts/MarkUpto.tsx";
 import Synopsis from "./parts/Synopsis.tsx";
 import UnitTabs from "./parts/UnitTabs.tsx";
 import HeroArt from "./parts/HeroArt.tsx";
@@ -63,18 +66,23 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 	const [sharing, setSharing] = useState<number | null>(null);
 	const [getting, setGetting] = useState<boolean>(false);
 	const [moving, setMoving] = useState<boolean>(false);
+	/** *Edit progress* is open. */
+	const [tracking, setTracking] = useState<boolean>(false);
 
 	// Hooks
-	const t = useT();
-	const page = useSeriesPage(detail);
+	const words = useIntl();
+	const side = useSideColumn();
+	const page = useSeriesPage(detail, () => side.reveal("releases"));
 	const { scrollY } = useScroll({ container: mainRef });
 	const [params, patchParams] = useUrlParams();
 	const comparison = useComparison(page.releases, String(page.selected?.id ?? "all"));
 
 	// Constants
+	const { t } = words;
 	const { series, mode, previously, related, adaptations, extras, units } = detail;
 	const { nextAiring } = series;
 	const { get } = page;
+	const soon = mode === "manga" ? nextAiring : null;
 	const files = [...new Map([...units.flatMap((unit) => (unit.file ? [unit.file] : [])), ...extras].map((file) => [file.id, file])).values()];
 	const shared = shareFiles(detail, t);
 	const shares = detail.inLibrary?.shares ?? [];
@@ -101,8 +109,8 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 	return (
 		<>
 			<HeroArt series={series} scrollY={scrollY} soft={mode === "manga"} />
-			<StickyBar series={series} scrollY={scrollY}>
-				<PrimaryAction compact page={page} />
+			<StickyBar page={page} scrollY={scrollY} onEdit={(): void => setTracking(true)}>
+				<HeroMenu compact page={page} onWrongSeries={(): void => setMoving(true)} />
 			</StickyBar>
 			<PageShell.Item className="relative">
 				<Hero
@@ -123,24 +131,34 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 					}
 				/>
 			</PageShell.Item>
-			<div className="relative mt-12 grid grid-cols-[minmax(0,1fr)_340px] items-start gap-10 max-xl:grid-cols-1 max-lg:mt-8 max-lg:gap-8">
-				<PageShell.Item className="flex min-w-0 flex-col gap-6">
-					{previously && <PreviouslyCard detail={detail} previously={previously} />}
-					<MarkUpto page={page} />
-					{page.releasesState !== "off" && <CompareReleases page={page} comparison={comparison} />}
-					<FactsStrip page={page} />
-					<Synopsis detail={detail} />
-					<UnitTabs page={page} onShare={onShare} />
-					<CreditsRow detail={detail} />
-				</PageShell.Item>
-				<PageShell.Item className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-19 xl:max-h-[calc(100dvh-6rem)] xl:[scrollbar-width:thin] xl:[scrollbar-color:var(--border)_transparent] xl:overflow-y-auto xl:overscroll-contain xl:rounded-[26px]">
-					{mode === "manga" && nextAiring && <Countdown mode={mode} at={nextAiring.at} unit={nextAiring.unit} />}
-					<ReleaseOptions page={page} comparison={comparison} onShare={onShare} />
-					<DiskCard page={page} onGetMissing={(): void => setGetting(true)} />
-					<NoteCard page={page} />
-					<InfoList page={page} />
-				</PageShell.Item>
-			</div>
+			<SeriesColumns
+				side={side}
+				cards={[
+					...(soon ? [{ id: "next" as const, name: t("series.next.label", { mode }) }] : []),
+					{ id: "releases", name: t("series.releases") },
+					...(page.item ? [{ id: "note" as const, name: t("library.note.title") }] : []),
+					{ id: "details", name: t("series.info") },
+				]}
+				aside={
+					<>
+						{soon && (
+							<FoldCard id="next" side={side} icon={CalendarBlankIcon} title={t("series.next.label", { mode })} summary={whenText(soon.at, words)}>
+								<CountdownBody mode={mode} at={soon.at} unit={soon.unit} />
+							</FoldCard>
+						)}
+						<ReleaseOptions page={page} side={side} comparison={comparison} onShare={onShare} />
+						<NoteCard page={page} side={side} />
+						<DetailCard page={page} side={side} onGetMissing={(): void => setGetting(true)} />
+					</>
+				}
+			>
+				{previously && <PreviouslyCard detail={detail} previously={previously} />}
+				<FactsStrip page={page} onEdit={(): void => setTracking(true)} />
+				{page.releasesState !== "off" && <CompareReleases page={page} comparison={comparison} />}
+				<Synopsis detail={detail} />
+				<UnitTabs page={page} onShare={onShare} />
+				<CreditsRow detail={detail} />
+			</SeriesColumns>
 			<PageShell.Item className="relative mt-14 flex flex-col gap-12 empty:hidden">
 				<RelatedSeries mode={mode} items={related} />
 				<RelatedSeries other mode={mode === "anime" ? "manga" : "anime"} items={adaptations} />
@@ -153,6 +171,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 				onConfirm={(): void => void get.confirm()}
 			/>
 			<GetMissingDialog page={page} only={only} open={getting || (only?.length ?? 0) > 0} onClose={closeGetting} />
+			<ProgressDialog page={page} open={tracking} onClose={(): void => setTracking(false)} />
 			<WrongSeriesDialog detail={detail} files={files} open={moving} onClose={(): void => setMoving(false)} />
 			<ShareDialog seriesId={series.seriesId ?? 0} name={series.title} files={shared} shares={shares} first={sharing} onClose={(): void => setSharing(null)} />
 			<SeriesEditor item={page.editing ? page.item : null} edits={page.edits} onClose={page.closeEditor} />
@@ -207,7 +226,7 @@ export default function SeriesPage(): ReactNode {
 	}
 
 	function renderBody(): ReactNode {
-		if (data) return <SeriesView detail={withCover(data, waiting)} />;
+		if (data) return <SeriesView detail={withWaiting(data, waiting)} />;
 		if (known && isPending) return <SeriesLoading />;
 		const gone = !known || ipcCode(error) === "not_found";
 		return (

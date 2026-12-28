@@ -19,17 +19,8 @@ function split(ms: number): Array<{ unit: "d" | "h" | "m" | "s"; value: number }
 	];
 }
 
-/**
- * When the next episode or chapter comes out, counting down.
- *
- * Trap: a screen reader gets the date only. The digits change every second.
- *
- * @example
- * ```tsx
- * <Countdown mode="anime" at={nextAiring.at} unit={nextAiring.unit} />
- * ```
- */
-export default function Countdown({ mode, at, unit, className }: CountdownProps): ReactNode {
+/** The unit, its date and the digits, without a card around them. */
+export function CountdownBody({ mode, at, unit }: Omit<CountdownProps, "className">): ReactNode {
 	// State
 	const [now, setNow] = useState<number>(() => Date.now());
 
@@ -46,9 +37,8 @@ export default function Countdown({ mode, at, unit, className }: CountdownProps)
 	}, []);
 
 	return (
-		<section aria-label={t("series.next.label", { mode })} className={cn(CARD, "p-4", className)}>
-			<h2 className={EYEBROW}>{t("series.next.label", { mode })}</h2>
-			<p className="mt-1 text-[14px] text-muted-foreground">
+		<>
+			<p className="text-[14px] text-muted-foreground">
 				<span className="font-heading text-[16px] font-semibold text-foreground">
 					{t(`library.unit.${mode === "anime" ? "episode" : "chapter"}`, { n: unit })}
 				</span>
@@ -67,6 +57,27 @@ export default function Countdown({ mode, at, unit, className }: CountdownProps)
 			) : (
 				<p className="mt-2.5 text-[14px]">{t("series.next.now")}</p>
 			)}
+		</>
+	);
+}
+
+/**
+ * When the next episode or chapter comes out, counting down. In the column beside the series it goes in a card that folds (`CountdownBody`).
+ *
+ * Trap: a screen reader gets the date only. The digits change every second.
+ *
+ * @example
+ * ```tsx
+ * <Countdown mode="anime" at={nextAiring.at} unit={nextAiring.unit} />
+ * ```
+ */
+export default function Countdown({ className, ...rest }: CountdownProps): ReactNode {
+	const { t } = useIntl();
+	const label = t("series.next.label", { mode: rest.mode });
+	return (
+		<section aria-label={label} className={cn(CARD, "p-4", className)}>
+			<h2 className={cn(EYEBROW, "mb-1")}>{label}</h2>
+			<CountdownBody {...rest} />
 		</section>
 	);
 }

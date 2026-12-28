@@ -1,11 +1,12 @@
 import { DownloadSimpleIcon, SpinnerGapIcon } from "@phosphor-icons/react";
-import { RightClickMenu } from "@/components/pages/Downloads/parts/RowMenuKit.tsx";
+import { MoreButton, RightClickMenu } from "@/components/pages/Downloads/parts/RowMenuKit.tsx";
 import useShelfKeys from "@/components/pages/Library/utils/useShelfKeys.ts";
 import { unitFacts, unitLabel } from "../utils/words.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import UnitBadge from "./UnitBadge.tsx";
+import UnitCheck from "./UnitCheck.tsx";
 import UnitMenu from "./UnitMenu.tsx";
 import { EYEBROW } from "./card.ts";
 
@@ -35,7 +36,7 @@ export default function ChapterRows({ page, units, label, onShare }: ChapterRows
 
 	// Constants
 	const { t } = words;
-	const { detail, selected, select, finding, getUnit } = page;
+	const { detail, selected, select, finding, getUnit, next } = page;
 	const { mode } = detail;
 	// Only a file's name says which volume a chapter is in, so without one there is nothing to put above the rows.
 	const inVolumes = page.units.some((unit) => unit.volume !== null);
@@ -57,7 +58,7 @@ export default function ChapterRows({ page, units, label, onShare }: ChapterRows
 						)}
 						<div
 							className={cn(
-								"flex items-center gap-3 rounded-[18px] pr-3 transition-colors hover:bg-foreground/5",
+								"group/row flex items-center gap-1.5 rounded-[18px] pr-3 transition-colors hover:bg-foreground/5",
 								current && "bg-primary/10 hover:bg-primary/12",
 							)}
 						>
@@ -88,7 +89,15 @@ export default function ChapterRows({ page, units, label, onShare }: ChapterRows
 										</span>
 									)}
 								</span>
-								<UnitBadge unit={unit} mode={mode} />
+								{next?.id === id && state !== "in_progress" ? (
+									<span className="inline-flex h-6 items-center rounded-full bg-primary px-2.5 text-[12px] font-semibold text-primary-foreground">
+										{t("series.state.next")}
+									</span>
+								) : (
+									// The mark at the end of the row says that it is read.
+									state !== "watched" && <UnitBadge unit={unit} mode={mode} />
+								)}
+								<span className="sr-only">{t(`series.state.${state}`, { mode })}</span>
 							</button>
 							{state === "missing" && (
 								<button
@@ -110,6 +119,12 @@ export default function ChapterRows({ page, units, label, onShare }: ChapterRows
 									{t("search.row.get")}
 								</button>
 							)}
+							<span className="opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 has-data-popup-open:opacity-100">
+								<MoreButton name={name} busy={false} tabIndex={index === keys.stop ? 0 : -1}>
+									<UnitMenu page={page} unit={unit} onShare={onShare} />
+								</MoreButton>
+							</span>
+							{state !== "upcoming" && <UnitCheck page={page} unit={unit} tabIndex={index === keys.stop ? 0 : -1} />}
 						</div>
 					</RightClickMenu>
 				);

@@ -6,6 +6,7 @@ import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { byBest, isPack } from "../utils/releases.ts";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { ownedOf } from "../utils/owned.ts";
 import { useState, type ReactNode } from "react";
 import { useReducedMotion } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -59,6 +60,10 @@ export default function UnitTabs({ page, onShare }: UnitTabsProps): ReactNode {
 	const at = Math.min(turned ?? home, pages - 1);
 	const shown = list.slice(at * PAGE_SIZE, (at + 1) * PAGE_SIZE);
 	const packs = seriesReleases.filter(isPack).sort(byBest);
+	const owned = ownedOf(
+		packs,
+		[page.next, ...units].flatMap((unit) => (unit?.file ? [unit.file] : [])),
+	);
 	const most = packs.reduce((top, { hit }) => Math.max(top, hit.seeders ?? 0), 0);
 	const main = t(`series.tab.${counted === "volume" ? "volumes" : mode === "anime" ? "episodes" : "chapters"}`);
 	const tabs: ReadonlyArray<{ value: Tab; label: string; count: number }> = [
@@ -152,7 +157,7 @@ export default function UnitTabs({ page, onShare }: UnitTabsProps): ReactNode {
 				<Tabs.Content tabStop={false} value="packs" className="mt-3">
 					<ul aria-label={t("series.tab.packs")} className="m-0 flex list-none flex-col gap-1 p-0">
 						{packs.map((release) => (
-							<ReleaseRow key={release.key} mode={mode} most={most} release={release} get={page.get} />
+							<ReleaseRow key={release.key} page={page} most={most} release={release} file={owned.get(release.key)} />
 						))}
 					</ul>
 				</Tabs.Content>

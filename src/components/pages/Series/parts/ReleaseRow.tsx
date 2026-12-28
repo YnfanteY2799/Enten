@@ -1,19 +1,21 @@
-import { ArrowUpIcon, ColumnsPlusRightIcon, DownloadSimpleIcon, SealCheckIcon, SpinnerGapIcon } from "@phosphor-icons/react";
+import { ArrowUpIcon, CheckIcon, ColumnsPlusRightIcon, SealCheckIcon } from "@phosphor-icons/react";
 import { formatAge, formatUnitTag, qualityTags } from "@/components/pages/Search/utils/index.ts";
 import LanguageBadges from "@/components/pages/Search/parts/LanguageBadges.tsx";
 import { cn, formatSizeBytes } from "@/utils/functions/helpers.ts";
 import { isPack, type Release } from "../utils/releases.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
+import ReleaseAction from "./ReleaseAction.tsx";
 
-import type { SearchGet } from "@/components/pages/Search/utils/useSearchGet.ts";
-import type { Mode } from "@/types/common.ts";
+import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
+import type { LibraryFile } from "@/api/Library/index.ts";
 import type { ReactNode } from "react";
 
 type ReleaseRowProps = {
-	mode: Mode;
+	page: SeriesPageModel;
 	release: Release;
-	get: SearchGet;
+	/** The file of it that is here. The row stands out then, and says *Play*. */
+	file: LibraryFile | undefined;
 	/** The first of the list. */
 	best?: boolean;
 	/** The most seeders in the list: the bars are measured against it. */
@@ -24,54 +26,21 @@ type ReleaseRowProps = {
 
 const TAG = "inline-flex h-5 items-center rounded-md bg-foreground/8 px-1.5 text-[11.5px] font-medium text-foreground/85";
 
-/** Get, and what became of it. */
-export function GetReleaseButton({ release, get, label, className }: { release: Release; get: SearchGet; label: string; className?: string }): ReactNode {
-	// Hooks
-	const { t } = useIntl();
-
-	// Constants
-	const { key, hit } = release;
-	const phase = get.phases[key] ?? "idle";
-	const still = phase === "loading" || phase === "queued";
-
-	return (
-		<button
-			type="button"
-			aria-disabled={still}
-			aria-label={`${t(phase === "queued" ? "search.row.queued" : phase === "error" ? "search.row.retry" : "search.row.get")}: ${hit.title}`}
-			onClick={(): void => {
-				if (!still) void get.start(hit, key);
-			}}
-			className={cn(
-				FOCUS_RING,
-				"inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-4 text-[13.5px] font-semibold transition-colors",
-				phase === "queued" ? "bg-primary/12 text-primary" : "bg-foreground/8 hover:bg-foreground/15",
-				className,
-			)}
-		>
-			{phase === "loading" ? (
-				<SpinnerGapIcon aria-hidden weight="bold" className="size-4 motion-safe:animate-spin" />
-			) : (
-				phase !== "queued" && <DownloadSimpleIcon aria-hidden weight="bold" className="size-4" />
-			)}
-			{phase === "loading" ? t("search.row.getting") : phase === "queued" ? t("search.row.queued") : phase === "error" ? t("search.row.retry") : label}
-		</button>
-	);
-}
-
 /**
- * One release in the picker: its group, what it is, its size, how many share it, and *Get*.
+ * One release in the picker: its group, what it is, its size, how many share it, and *Get* or, when it is here, *Play*.
  *
  * @example
  * ```tsx
- * <ReleaseRow mode="anime" release={release} get={page.get} most={1840} best />
+ * <ReleaseRow page={page} release={release} file={mine.get(release.key)} most={1840} best />
  * ```
  */
-export default function ReleaseRow({ mode, release, get, best = false, most, comparing }: ReleaseRowProps): ReactNode {
+export default function ReleaseRow({ page, release, file, best = false, most, comparing }: ReleaseRowProps): ReactNode {
 	// Hooks
 	const { t, intl } = useIntl();
 
 	// Constants
+	const { get, detail } = page;
+	const { mode } = detail;
 	const { hit, parsed, key } = release;
 	const { seeders, sizeBytes, trusted, publishedUnix, title } = hit;
 	const age = formatAge(publishedUnix, Date.now() / 1000);
@@ -80,7 +49,14 @@ export default function ReleaseRow({ mode, release, get, best = false, most, com
 	const range = formatUnitTag(parsed, mode, t);
 
 	return (
-		<li data-release={key} className="flex flex-col gap-1.5 rounded-[18px] px-3 py-2.5 transition-colors hover:bg-foreground/4">
+		<li
+			data-release={key}
+			data-mine={file ? "" : undefined}
+			className={cn(
+				"flex flex-col gap-1.5 rounded-[18px] px-3 py-2.5 transition-colors",
+				file ? "bg-primary/10 ring-1 ring-primary/45 ring-inset hover:bg-primary/14" : "hover:bg-foreground/4",
+			)}
+		>
 			<div className="flex items-center gap-2">
 				<div className="min-w-0 flex-1">
 					<p title={title} className="flex items-center gap-1.5 text-[14.5px] font-semibold">
@@ -88,6 +64,12 @@ export default function ReleaseRow({ mode, release, get, best = false, most, com
 						{trusted && <SealCheckIcon aria-label={t("search.row.trusted")} weight="fill" className="size-4 shrink-0 text-primary" />}
 					</p>
 					<div className="mt-1 flex flex-wrap items-center gap-1">
+						{file && (
+							<span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary px-2 text-[10.5px] leading-5 font-bold tracking-wide text-primary-foreground uppercase">
+								<CheckIcon aria-hidden weight="bold" className="size-2.5" />
+								{t("series.releases.mine")}
+							</span>
+						)}
 						{best && (
 							<span className="shrink-0 rounded-full bg-primary/15 px-2 text-[10.5px] leading-5 font-bold tracking-wide text-primary uppercase">
 								{t("series.releases.best")}
@@ -119,7 +101,7 @@ export default function ReleaseRow({ mode, release, get, best = false, most, com
 						<ColumnsPlusRightIcon aria-hidden weight={comparing.on ? "fill" : "bold"} className="size-4.5" />
 					</button>
 				)}
-				<GetReleaseButton release={release} get={get} label={t("search.row.get")} />
+				<ReleaseAction page={page} release={release} file={file} />
 			</div>
 			<div className="flex items-center gap-3 text-[12.5px] text-muted-foreground tabular-nums">
 				<span className="w-16 shrink-0">{sizeBytes === null ? "–" : formatSizeBytes(sizeBytes)}</span>

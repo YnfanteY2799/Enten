@@ -6,7 +6,7 @@ import { MOTION_EASE_OUT } from "@/components/ui/animated/shared/motion-presets.
 import { formatSizeBytes, cn } from "@/utils/functions/helpers.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
-import { GetReleaseButton } from "./ReleaseRow.tsx";
+import ReleaseAction from "./ReleaseAction.tsx";
 import { isPack } from "../utils/releases.ts";
 import { CARD, PILL } from "./card.ts";
 
@@ -154,7 +154,7 @@ export default function CompareReleases({ page, comparison }: CompareReleasesPro
 										<td />
 										{picked.map((release) => (
 											<td key={release.key} className="px-3 py-3">
-												<GetReleaseButton release={release} get={page.get} label={t("search.row.get")} />
+												<ReleaseAction page={page} release={release} file={page.mine.get(release.key)} />
 											</td>
 										))}
 									</tr>

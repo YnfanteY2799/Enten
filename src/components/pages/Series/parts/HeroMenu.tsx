@@ -40,7 +40,7 @@ import type { ReactNode } from "react";
  * <HeroMenu page={page} onWrongSeries={() => setMoving(files)} />
  * ```
  */
-export default function HeroMenu({ page, onWrongSeries }: { page: SeriesPageModel; onWrongSeries: () => void }): ReactNode {
+export default function HeroMenu({ page, compact = false, onWrongSeries }: { page: SeriesPageModel; compact?: boolean; onWrongSeries: () => void }): ReactNode {
 	// State
 	const [moving, setMoving] = useState<boolean>(false);
 
@@ -71,9 +71,15 @@ export default function HeroMenu({ page, onWrongSeries }: { page: SeriesPageMode
 	return (
 		<>
 			<Menu.Root modal={false}>
-				<Menu.Trigger className={cn(FOCUS_RING, PILL)}>
+				<Menu.Trigger
+					aria-label={compact ? t("series.more") : undefined}
+					className={cn(
+						FOCUS_RING,
+						compact ? "grid size-9 place-items-center rounded-full text-foreground/70 hover:bg-foreground/8 hover:text-foreground" : PILL,
+					)}
+				>
 					<DotsThreeCircleIcon aria-hidden weight="bold" className="size-4.5" />
-					{t("series.more")}
+					{!compact && t("series.more")}
 				</Menu.Trigger>
 				<Menu.Portal>
 					<Menu.Positioner align="start" sideOffset={6} className="z-50 outline-none">
