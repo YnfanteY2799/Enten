@@ -169,6 +169,7 @@ pub(super) async fn list(
                     resolution: row.try_get("res")?,
                     group: row.try_get("grp")?,
                     unit_to: row.try_get("unit_to")?,
+                    infohash: None,
                 },
             },
             rows: vec![id],

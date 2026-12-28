@@ -40,6 +40,8 @@ pub struct LibraryFile {
     pub resolution: Option<String>,
     pub group: Option<String>,
     pub unit_to: Option<f64>,
+    /// Of the torrent that brought it, so its release can be told among the others. Only on the page of a series.
+    pub infohash: Option<String>,
 }
 
 /// One line of *files need a series*. A chapter that is a folder of images is one line, with the id of its first page.
@@ -1217,6 +1219,7 @@ pub(super) async fn unsorted(
                 resolution: parsed.resolution.clone(),
                 group: parsed.group.clone(),
                 unit_to: None,
+                infohash: None,
             },
             parsed,
         });

@@ -119,6 +119,8 @@ export type LibraryFile = {
 	resolution: string | null;
 	group: string | null;
 	unitTo: number | null;
+	/** Of the torrent that brought it. Only on the page of a series. */
+	infohash: string | null;
 };
 
 /** A file of an episode that is here more than once. `shared`: now, or when sharing was paused. */

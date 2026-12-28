@@ -224,6 +224,7 @@ async fn held(db: &Db, which: Which) -> Result<Vec<Held>, IpcError> {
                 resolution,
                 group: row.try_get("grp")?,
                 unit_to,
+                infohash: None,
             },
             parts: vec![part],
             along: Vec::new(),

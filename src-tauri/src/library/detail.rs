@@ -289,9 +289,10 @@ async fn files(
 ) -> Result<(HashMap<i64, LibraryFile>, Vec<LibraryFile>, i64), IpcError> {
     // What is there comes first, and what was replaced last.
     let rows = sqlx::query(
-        "SELECT id, path, size_bytes, missing_at IS NOT NULL AS missing, origin, unit_id, unit_to, \
-                json_extract(quality, '$.res') AS res, json_extract(quality, '$.group') AS grp \
-         FROM files WHERE series_id = ?1 ORDER BY missing, superseded_by IS NOT NULL, id",
+        "SELECT f.id, f.path, f.size_bytes, f.missing_at IS NOT NULL AS missing, f.origin, f.unit_id, f.unit_to, t.infohash, \
+                json_extract(f.quality, '$.res') AS res, json_extract(f.quality, '$.group') AS grp \
+         FROM files f LEFT JOIN torrents t ON t.id = f.torrent_id \
+         WHERE f.series_id = ?1 ORDER BY missing, f.superseded_by IS NOT NULL, f.id",
     )
     .bind(series_id)
     .fetch_all(&db.reader)
@@ -334,6 +335,7 @@ async fn files(
                 resolution: row.try_get("res")?,
                 group: row.try_get("grp")?,
                 unit_to: row.try_get("unit_to")?,
+                infohash: row.try_get("infohash")?,
             },
         ));
     }
@@ -610,6 +612,7 @@ mod tests {
             "INSERT INTO torrents (id, infohash, name, save_path, state, size_bytes, done_bytes, added_at, mode) VALUES \
              (1, 'x', '[Group] Frieren - 05 (1080p).mkv', 'p', 'downloading', 100, 25, 0, 'anime'), \
              (2, 'y', '[Group] Other - 07 (1080p).mkv', 'p', 'downloading', 100, 25, 0, 'anime')",
+            "UPDATE files SET torrent_id = 2 WHERE id = 1",
         ])
         .await;
         let found = get(&db, &roots(), 1, true).await.unwrap().page;
@@ -633,6 +636,12 @@ mod tests {
             (1, Some("SubsPlease")),
             "a watched one is still on disk"
         );
+        assert_eq!(
+            first.infohash.as_deref(),
+            Some("y"),
+            "the torrent that brought it"
+        );
+        assert_eq!(found.units[2].file.as_ref().unwrap().infohash, None);
         assert!(found.units[5].file.as_ref().unwrap().missing);
         assert_eq!(found.units[4].download.unwrap().fraction, 0.25);
         // The second copy and the ending are extras. The subtitle is not.
