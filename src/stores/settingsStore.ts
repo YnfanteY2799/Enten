@@ -185,6 +185,18 @@ export type LibraryPrefs = {
 	unwatchedBadge: boolean;
 	/** D-88: `.enten/series.json` in the folder of each series. Of both modes. */
 	seriesFile: boolean;
+	names: LibraryNames;
+};
+
+/** How the files Enten files are called (D-88): a template for each kind. `library/naming.rs` knows the pieces. */
+export type LibraryNames = { episode: string; film: string; volume: string; chapter: string };
+
+/** Enten's own. Rust: `LibraryNames`. */
+export const NAMES: LibraryNames = {
+	episode: "{title}/Season {season:02}/{title} - S{season:02}E{ep:02} [{group}][{res}]",
+	film: "{title}/{title} [{group}][{res}]",
+	volume: "{title}/{title} v{vol:02}",
+	chapter: "{title}/Chapters/{title} c{ch:03}",
 };
 
 /** How the whole Home page looks (`utils/design.ts` there). */
@@ -249,6 +261,7 @@ const SLICE_DEFAULTS: SliceMap = {
 		shelves: [],
 		unwatchedBadge: true,
 		seriesFile: true,
+		names: NAMES,
 	},
 	home: { design: { anime: "original", manga: "original" }, continueFrames: true, tonight: true },
 	search: { showPlanList: true, recent: true, libraryFirst: true },

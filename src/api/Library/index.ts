@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 
+import type { LibraryNames } from "@/stores/settingsStore.ts";
 import type { SeriesCandidate, SeriesCard } from "@/api/Search/index.ts";
 import type { ParsedRelease } from "@/api/Parse/index.ts";
 import type { Mode } from "@/types/common.ts";
@@ -398,6 +399,18 @@ export function libraryInfoClear(): Promise<InfoCleared> {
 /** Reads every file of a mode again as if it were new. It answers when it has started. Errors: `job_running`, also while a move waits to go on. */
 export function libraryRebuild(mode: Mode): Promise<null> {
 	return invoke<null>("library_rebuild", { mode });
+}
+
+/** How files would be called. `paths` are below the library folder: files of this library, or an example while there are none. `error`: why it cannot be used. */
+export type NamePreview = {
+	kind: keyof LibraryNames;
+	paths: ReadonlyArray<string>;
+	error: "no_title" | "no_number" | "bad_path" | "not_read_back" | "unknown_piece" | null;
+};
+
+/** Saves nothing. */
+export function libraryNamesPreview(names: LibraryNames): Promise<ReadonlyArray<NamePreview>> {
+	return invoke<ReadonlyArray<NamePreview>>("library_names_preview", { names });
 }
 
 /** The main folder of a mode. `move`: its files follow, and `enten:library-job` says how far they are. `keep`: the old one stays as one more folder. */
