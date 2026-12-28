@@ -1,11 +1,15 @@
 import { closeToast } from "@/stores/undoStore.ts";
 import { create } from "zustand";
+import { withDone } from "./shelf.ts";
 
-import type { LibraryItem, ManyChange, SeriesDetail } from "@/api/Library/index.ts";
+import type { LibraryChange, LibraryItem, ManyChange, SeriesDetail } from "@/api/Library/index.ts";
 import type { OwnCover } from "./picture.ts";
 
-/** `cover`: only ever for one series (F128). `null` is AniList's. */
-type WaitingChange = ManyChange & { cover?: Pick<OwnCover, "url" | "color"> | null };
+/** What *Edit progress* saves, all of it at once. */
+export type ProgressChange = { done: number } & Required<Pick<LibraryChange, "status" | "score" | "startedAt" | "completedAt">>;
+
+/** `cover` and `progress`: only ever for one series (F128). A `cover` of `null` is AniList's. */
+type WaitingChange = ManyChange & { cover?: Pick<OwnCover, "url" | "color"> | null; progress?: ProgressChange };
 
 /** A change that shows already and is saved when its undo toast ends. */
 export type Waiting = { ids: ReadonlySet<number>; change: WaitingChange; toast: number; done: Promise<void> };
@@ -42,7 +46,9 @@ export function settle(seriesId: number): Promise<unknown> | null {
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
 /** A series as the change leaves it. */
-export function changed(item: LibraryItem, { status, addTags = [], removeTags = [], favorite, cover }: WaitingChange): LibraryItem {
+export function changed(before: LibraryItem, { status, addTags = [], removeTags = [], favorite, cover, progress }: WaitingChange): LibraryItem {
+	const { done, ...rest } = progress ?? {};
+	const item = { ...withDone(before, done), ...rest };
 	const left = item.tags.filter((tag) => !removeTags.some((one) => same(one, tag)));
 	return {
 		...item,
@@ -58,11 +64,11 @@ export function withSeveral(item: LibraryItem, waiting: ReadonlyArray<Waiting>):
 	return waiting.reduce((now, { ids, change }) => (ids.has(item.seriesId) ? changed(now, change) : now), item);
 }
 
-/** The same for the page of a series, which only shows a cover that waits. */
-export function withCover(detail: SeriesDetail, waiting: ReadonlyArray<Waiting>): SeriesDetail {
+/** The same for the page of a series, which only shows a cover or a progress that waits. */
+export function withWaiting(detail: SeriesDetail, waiting: ReadonlyArray<Waiting>): SeriesDetail {
 	const { inLibrary, series } = detail;
-	const covers = waiting.filter(({ ids, change }) => change.cover !== undefined && ids.has(series.seriesId ?? 0));
-	if (!inLibrary || covers.length === 0) return detail;
-	const item = withSeveral(inLibrary, covers);
+	const own = waiting.filter(({ ids, change }) => (change.cover !== undefined || change.progress !== undefined) && ids.has(series.seriesId ?? 0));
+	if (!inLibrary || own.length === 0) return detail;
+	const item = withSeveral(inLibrary, own);
 	return { ...detail, inLibrary: item, series: { ...series, cover: item.cover, coverColor: item.coverColor } };
 }

@@ -6,7 +6,7 @@ import type { SearchHit } from "@/api/Search/index.ts";
 export type OnDisk = { torrentId: number; state: "here" | "arriving" | "waiting" | "paused" | "checking" | "stopped"; pct: number };
 
 /** The hash in the link stands in for sources that do not list it. */
-function hashOf(release: SearchHit | undefined): string | null {
+export function hashOf(release: SearchHit | undefined): string | null {
 	const hash = release?.infohash ?? release?.magnet?.match(/btih:([0-9a-f]{40})/i)?.[1];
 	return hash?.toLowerCase() ?? null;
 }

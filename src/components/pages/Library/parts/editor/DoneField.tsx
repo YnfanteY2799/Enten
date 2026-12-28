@@ -1,13 +1,12 @@
 import NumberStepper from "@/components/ui/settings/NumberStepper.tsx";
-import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
+import useCountDraft from "../../utils/useCountDraft.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { useId, type ReactNode } from "react";
 
 import type { LibraryItem } from "@/api/Library/index.ts";
 
 /** As `units_set_done` takes it, for a series whose length nobody knows. */
-const MOST_UNITS = 5000;
-/** Pressing + five times is one change. */
-const SETTLE_MS = 900;
+export const MOST_UNITS = 5000;
 
 /**
  * How many episodes, chapters or volumes are watched or read, up or down. It is one change once the pressing stops or the field is left, so
@@ -19,36 +18,15 @@ const SETTLE_MS = 900;
  * ```
  */
 export default function DoneField({ item, onSave }: { item: LibraryItem; onSave: (done: number) => void }): ReactNode {
-	// Refs
-	const timerRef = useRef<number | undefined>(undefined);
-
-	// State
-	const [draft, setDraft] = useState<number | null>(null);
-
 	// Hooks
 	const t = useT();
 	const id = useId();
+	const { value, setDraft, save } = useCountDraft(item.done, onSave);
 
 	// Constants
 	const { done, totalUnits, mode, next } = item;
 	const kind = mode === "anime" ? "episode" : next?.kind === "volume" ? "volume" : "chapter";
 	const label = t(`library.editor.done.${kind}`);
-
-	// Functions
-	function save(): void {
-		window.clearTimeout(timerRef.current);
-		if (draft === null) return;
-		setDraft(null);
-		if (draft !== done) onSave(draft);
-	}
-
-	// Effects
-	const settle = useEffectEvent(save);
-	useEffect(() => {
-		if (draft === null) return undefined;
-		timerRef.current = window.setTimeout(() => settle(), SETTLE_MS);
-		return (): void => window.clearTimeout(timerRef.current);
-	}, [draft]);
 
 	return (
 		<fieldset
@@ -62,7 +40,7 @@ export default function DoneField({ item, onSave }: { item: LibraryItem; onSave:
 				{label}
 			</p>
 			<div className="flex items-center gap-2.5">
-				<NumberStepper min={0} step={1} ariaLabel={label} value={draft ?? done} max={Math.max(done, totalUnits ?? MOST_UNITS)} onChange={setDraft} />
+				<NumberStepper min={0} step={1} ariaLabel={label} value={value} max={Math.max(done, totalUnits ?? MOST_UNITS)} onChange={setDraft} />
 				{totalUnits !== null && <span className="text-[13.5px] text-muted-foreground tabular-nums">{t("library.editor.done.of", { count: totalUnits })}</span>}
 			</div>
 		</fieldset>

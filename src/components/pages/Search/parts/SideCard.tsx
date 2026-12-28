@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
 import { CaretDownIcon } from "@phosphor-icons/react";
+import { readFlag, writeFlag } from "@/utils/functions/flags.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import SectionTitle from "@/components/ui/SectionTitle.tsx";
 import Fold from "./Fold.tsx";
@@ -26,23 +27,6 @@ type SideCardProps = {
 
 const FOLDED_KEY = "enten.search.folded.";
 
-function readFolded(id: string): boolean {
-	try {
-		return window.localStorage.getItem(FOLDED_KEY + id) === "1";
-	} catch {
-		return false;
-	}
-}
-
-function writeFolded(id: string, folded: boolean): void {
-	try {
-		if (folded) window.localStorage.setItem(FOLDED_KEY + id, "1");
-		else window.localStorage.removeItem(FOLDED_KEY + id);
-	} catch {
-		// A webview with storage turned off still folds, for this visit.
-	}
-}
-
 /**
  * A card in the column beside Search (How your sources answer, Plan to Watch). When it holds something, its title folds the body away
  * and back; the choice is kept on this device, per card.
@@ -62,7 +46,7 @@ function writeFolded(id: string, folded: boolean): void {
  */
 export default function SideCard({ id, title, icon, mark, backdrop, frame, collapsible, action, children }: SideCardProps): ReactNode {
 	// State
-	const [folded, setFolded] = useState<boolean>(() => readFolded(id));
+	const [folded, setFolded] = useState<boolean>(() => readFlag(FOLDED_KEY + id));
 
 	// Hooks
 	const bodyId = useId();
@@ -73,7 +57,7 @@ export default function SideCard({ id, title, icon, mark, backdrop, frame, colla
 	// Functions
 	function toggle(): void {
 		setFolded(!folded);
-		writeFolded(id, !folded);
+		writeFlag(FOLDED_KEY + id, !folded);
 	}
 
 	return (

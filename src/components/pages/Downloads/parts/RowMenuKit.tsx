@@ -48,7 +48,7 @@ export function MenuRule(): ReactNode {
  * <MoreButton name="Dandadan · E20" busy={false}>{items}</MoreButton>
  * ```
  */
-export function MoreButton({ name, busy, children }: { name: string; busy: boolean; children: ReactNode }): ReactNode {
+export function MoreButton({ name, busy, tabIndex, children }: { name: string; busy: boolean; tabIndex?: number; children: ReactNode }): ReactNode {
 	// Hooks
 	const t = useT();
 
@@ -56,6 +56,7 @@ export function MoreButton({ name, busy, children }: { name: string; busy: boole
 		<Menu.Root modal={false}>
 			<Menu.Trigger
 				disabled={busy}
+				tabIndex={tabIndex}
 				aria-label={t("downloads.menu.more", { name })}
 				className={cn(
 					FOCUS_RING,

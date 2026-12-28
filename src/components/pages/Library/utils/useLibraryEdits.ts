@@ -26,7 +26,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { anilistTitle, doneKey } from "./shelf.ts";
 import { inCategory, isIn, placed } from "./categories.ts";
-import { addWaiting, dropWaiting, settle, type Waiting } from "./several.ts";
+import { addWaiting, dropWaiting, settle, type ProgressChange, type Waiting } from "./several.ts";
 
 import type { OwnCover } from "./picture.ts";
 import type { Mode } from "@/types/common.ts";
@@ -37,7 +37,9 @@ export type LibraryEdits = {
 	/** Any of its details, at once. */
 	change: (item: LibraryItem, next: LibraryChange) => void;
 	/** How far along it is, up or down. Shows now, and is saved once the undo toast ends, because it changes many at once. */
-	setDone: (item: LibraryItem, done: number) => void;
+	setDone: (item: Pick<LibraryItem, "seriesId" | "title">, done: number) => void;
+	/** *Edit progress*: the count with the shelf, the score and the dates. Shows now, and is saved once the undo toast ends. */
+	setProgress: (item: LibraryItem, next: ProgressChange) => void;
 	/** The user's own cover, or `null` for AniList's (F128). Shows now, and is saved once the undo toast ends. */
 	setCover: (item: LibraryItem, cover: OwnCover | null) => void;
 	/** Opens *Edit* for this series (`?edit=`). */
@@ -185,6 +187,21 @@ export default function useLibraryEdits(mode: Mode): UseLibraryEdits {
 						await unitsSetDone(seriesId, done).catch((cause: unknown) => failed(title, cause));
 						await client.invalidateQueries({ queryKey: [LIBRARY_KEY, mode] });
 					},
+				});
+			},
+			setProgress: (item, { done, ...next }) => {
+				const { seriesId, title } = item;
+				const counted = done !== item.done;
+				const toast = { key: `done-${seriesId}`, text: t("series.progress.saved", { name: title }), hides: counted ? [doneKey(seriesId, done)] : [] };
+				wait({ ids: new Set([seriesId]), change: { progress: { done, ...next } } }, toast, async () => {
+					try {
+						// The count first: it moves the shelf and the dates by itself, and what the window said about them comes after.
+						if (counted) await unitsSetDone(seriesId, done);
+						await librarySet(seriesId, next);
+					} catch (cause) {
+						failed(title, cause);
+					}
+					await client.invalidateQueries({ queryKey: [LIBRARY_KEY, mode] });
 				});
 			},
 			setCover: (item, cover) => {
