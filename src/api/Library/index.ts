@@ -190,6 +190,9 @@ export type Unit = {
 /** `relation`: AniList's word, such as `SEQUEL`. */
 export type SeriesRelation = { relation: string; series: SeriesCard };
 
+/** What people who liked a series say to try. `votes`: how many more say yes than no. `status`: where it is on the shelf already. */
+export type TryNext = { votes: number; status: ListStatus | null; series: SeriesCard };
+
 export type SeriesDetail = {
 	mode: Mode;
 	series: SeriesCard;
@@ -215,6 +218,8 @@ export type SeriesDetail = {
 	related: Array<SeriesRelation>;
 	/** The other mode: opening one switches mode. */
 	adaptations: Array<SeriesRelation>;
+	/** Same mode, the most votes first. Nothing you finished or dropped. */
+	recommended: Array<TryNext>;
 	/** Only after two weeks away. */
 	previously: { unit: { kind: UnitKind; number: number }; at: number; recent: Array<{ number: number; title: string | null }> } | null;
 };

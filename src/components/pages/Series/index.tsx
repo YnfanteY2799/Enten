@@ -27,6 +27,7 @@ import { useScroll } from "motion/react";
 import WrongSeriesDialog from "./parts/WrongSeriesDialog.tsx";
 import GetMissingDialog from "./parts/GetMissingDialog.tsx";
 import CompareDialog from "./parts/CompareDialog.tsx";
+import TryNextRow from "./parts/TryNextRow.tsx";
 import PreviouslyCard from "./parts/PreviouslyCard.tsx";
 import ReleaseOptions from "./parts/ReleaseOptions.tsx";
 import PrimaryAction from "./parts/PrimaryAction.tsx";
@@ -160,6 +161,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 			</SeriesColumns>
 			<PageShell.Item className="relative mt-14 flex flex-col gap-12 empty:hidden">
 				<RelatedSeries mode={mode} items={related} />
+				<TryNextRow detail={detail} />
 				<RelatedSeries other mode={mode === "anime" ? "manga" : "anime"} items={adaptations} />
 			</PageShell.Item>
 			<GetConfirmDialog

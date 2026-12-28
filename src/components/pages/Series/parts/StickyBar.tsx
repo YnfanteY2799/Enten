@@ -18,7 +18,7 @@ import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
 const SHOW_PX = 430;
 
 /** The parts of the page that can be jumped to, by their id. */
-const PARTS = ["series-units", "series-credits", "series-related", "series-adaptations"];
+const PARTS = ["series-units", "series-credits", "series-related", "series-recommended", "series-adaptations"];
 
 type StickyBarProps = {
 	page: SeriesPageModel;
@@ -60,6 +60,7 @@ export default function StickyBar({ page, scrollY, onEdit, children }: StickyBar
 		"series-units": t(`series.tab.${counted === "volume" ? "volumes" : mode === "anime" ? "episodes" : "chapters"}`),
 		"series-credits": t("people.credits"),
 		"series-related": t("series.related", { mode }),
+		"series-recommended": t("series.recommended.short"),
 		"series-adaptations": t("series.adaptations", { mode: mode === "anime" ? "manga" : "anime" }),
 	};
 

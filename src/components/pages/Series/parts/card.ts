@@ -10,3 +10,6 @@ export const PILL =
 
 export const PRIMARY =
 	"inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-full bg-primary px-5 text-[15px] font-semibold max-lg:px-4 max-lg:text-[14px] text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-70";
+
+/** The rows of covers at the foot of the page. */
+export const TILES = "m-0 mt-4 grid list-none grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-5 gap-y-6 p-0";
