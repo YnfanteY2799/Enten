@@ -845,6 +845,20 @@ How it is told (added while building):
 - With the setting off, *Duplicates* lists those chapters, and you decide.
 - **Changed from the SPEC:** the recycle bin in place of a `.replaced` folder that is deleted after 7 days. Nothing is deleted for good by itself, as in *Duplicates*.
 
+How it is told (added while building):
+
+- **Where:** Settings › Library › *Manga files*, in manga only. Both count for what arrives from then on.
+- **What is packed:** a folder of images whose name has a chapter or a volume, and the only folder of images of a release without books when it has three or more. Pictures beside a book, covers and art stay as they are. *Drop to add* packs what you add too.
+- **How:** the images go in as they are, not compressed again, and a `ComicInfo.xml` beside them goes in too. The file is read back and compared with the images before they go. The same images always make the same file, so a chapter that is here already is known. When packing fails, the images are filed as they came.
+- **Sharing a packed chapter** makes a new torrent, because the one it came from needs the images. One that came from a private tracker cannot be shared.
+- **A volume says its chapters** with at least three pages of each. The bookmarks of a `ComicInfo.xml` count when they say a chapter. A volume after the first that says it has chapter 1 counts its own chapters again, and is not believed. Neither is one with more than 100.
+- **What stays when a volume comes**, besides the above: what you chose to keep in *Duplicates* or *Finish by a date*, a file with more than one chapter, one of qBittorrent, and one outside your folders. Favorites follow `storage.favourites`.
+- **A message** says the series, the volume and how many chapters went. They can be brought back from the recycle bin, and the next scan finds them.
+- **In *Duplicates*** the chapter says *Volume 5 has it*, and all of its loose files can go. *Keep both* keeps them.
+- **Volumes that were here before** are read once more for their chapters, in the first scan after the update (`app_state`, `library:chapters`).
+
+**Built 29 Dec 2026** (`library/packing.rs`, `library/volumes.rs`, `library/duplicates.rs`, `library/service.rs`; `Settings/parts/library/MangaFilesGroup.tsx`, `components/session/parts/library/VolumeNotice.tsx`). Tests cover what is packed and what is not, the same images twice, a stop and a crash in the middle, how a volume says its chapters, and each thing that stays. In the running app, with made-up files and the real recycle bin: two folders dropped on the window became CBZ files with their `ComicInfo.xml`; with *Prefer volumes* off, a new volume took nothing and *Duplicates* offered its two chapters; with it on, the chapters of a volume went, and the one being read, one the volume does not have, those of a favorite and those of a volume that says nothing stayed; of three downloads, the shared one stayed as images, and the others, one of them a volume made of images, were packed. In the mocked preview: dark and light, English and Spanish, 900 px. Not tried for real: sharing a packed file with DHT on, a private tracker, macOS and Linux.
+
 **13. Covers that work offline.** The covers and wide pictures of the series in your library are kept in `<app data>/images/series`, and the page gets them from the app's own address, as your own covers (§6.12-3).
 
 - They are fetched once in the background, two at a time, and again only when AniList changes one. They go through the proxy (F100); today the page asks for them past it.
