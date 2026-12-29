@@ -1,6 +1,6 @@
 import { MENU_ITEM, MENU_POPUP, MenuItem, MenuRule } from "@/components/pages/Downloads/parts/RowMenuKit.tsx";
 import CategoryPopover from "../categories/CategoryPopover.tsx";
-import { ArrowBendUpRightIcon, BooksIcon, FolderSimpleIcon, HeartIcon, TagSimpleIcon, TrashIcon } from "@phosphor-icons/react";
+import { ArrowBendUpRightIcon, BooksIcon, FolderSimpleIcon, HeartIcon, TagSimpleIcon, TextAaIcon, TrashIcon } from "@phosphor-icons/react";
 import { MOTION_EASE_OUT } from "@/components/ui/animated/shared/motion-presets.ts";
 import { GLYPHS } from "../StatusPicks.tsx";
 import { usePicked } from "../../utils/picked.ts";
@@ -10,6 +10,7 @@ import { libraryFoldersOptions } from "@/api/Library/index.ts";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import MoveDialog from "../MoveDialog.tsx";
+import TidyDialog from "../tidy/TidyDialog.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { showToast } from "@/stores/undoStore.ts";
 import { cn, isTauriRuntime } from "@/utils/functions/helpers.ts";
@@ -56,6 +57,8 @@ const has = ({ tags }: LibraryItem, tag: string): boolean => tags.some((one) => 
 export default function SelectBar({ mode, items, shown, edits }: SelectBarProps): ReactNode {
 	// State
 	const [moving, setMoving] = useState<boolean>(false);
+	/** The series whose names are looked at. */
+	const [tidying, setTidying] = useState<ReadonlyArray<number> | null>(null);
 
 	// Hooks
 	const t = useT();
@@ -220,6 +223,18 @@ export default function SelectBar({ mode, items, shown, edits }: SelectBarProps)
 					<span className={BAR_WORDS}>{t("library.move.action")}</span>
 				</button>
 			)}
+			<button
+				type="button"
+				data-tidy-names
+				disabled={!onDisk}
+				title={t("library.tidy.title")}
+				onClick={(): void => setTidying(picked.map(({ seriesId }) => seriesId))}
+				className={BAR_BUTTON}
+			>
+				<TextAaIcon aria-hidden weight="bold" className="size-4" />
+				<span className={BAR_WORDS}>{t("library.tidy.title")}</span>
+			</button>
+			<TidyDialog mode={mode} open={tidying !== null} seriesIds={tidying ?? []} onClose={(): void => setTidying(null)} />
 			<MoveDialog mode={mode} items={moving ? picked : null} onClose={(): void => setMoving(false)} />
 			<button
 				type="button"

@@ -14,11 +14,13 @@ import type { JobSpot, LibraryJob } from "@/api/Library/index.ts";
 /** What stayed for one of these has a heading of its own, in this order. Anything else is the last one. */
 const REASONS = {
 	move: ["in_use", "changed", "no_permission", "qbittorrent", "unknown"],
+	tidy: ["in_use", "taken", "changed", "no_permission", "folder_offline"],
 	rebuild: ["other_series", "other_episode", "needs_series", "folder_offline", "unsure", "not_asked"],
 } as const;
+const WORDS = { move: "library.left", tidy: "library.untidied", rebuild: "library.rebuilt" } as const;
 
 /**
- * *See which* (D-88): the files that a move left where they were, or what a rebuild changed and could not tell, by why.
+ * *See which* (D-88): the files that a move left where they were, that *Tidy names* could not rename, or what a rebuild changed and could not tell, by why.
  *
  * @example
  * ```tsx
@@ -39,8 +41,7 @@ export default function LeftBehind({ job, onClose }: { job: LibraryJob | null; o
 	const shown = job ?? last;
 	if (job !== null && job !== last) setLast(job);
 	const left = shown?.left ?? [];
-	const rebuild = shown?.kind === "rebuild";
-	const words = rebuild ? "library.rebuilt" : "library.left";
+	const words = WORDS[shown?.kind ?? "move"];
 	const reasons: ReadonlyArray<string> = REASONS[shown?.kind ?? "move"];
 	const groups = [...reasons, "other"].map((reason) => ({
 		reason,

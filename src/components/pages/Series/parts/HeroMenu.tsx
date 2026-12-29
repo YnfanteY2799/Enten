@@ -7,6 +7,7 @@ import {
 	FolderSimpleIcon,
 	MagnifyingGlassIcon,
 	PencilSimpleIcon,
+	TextAaIcon,
 } from "@phosphor-icons/react";
 import { MENU_ITEM, MENU_POPUP, MenuItem, MenuRule } from "@/components/pages/Downloads/parts/RowMenuKit.tsx";
 import revealFiles from "@/components/pages/Downloads/utils/revealFiles.ts";
@@ -20,6 +21,7 @@ import { cn, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { showToast } from "@/stores/undoStore.ts";
 import { useQuery } from "@tanstack/react-query";
 import MoveDialog from "@/components/pages/Library/parts/MoveDialog.tsx";
+import TidyDialog from "@/components/pages/Library/parts/tidy/TidyDialog.tsx";
 import { libraryFoldersOptions } from "@/api/Library/index.ts";
 import { Menu } from "@base-ui/react/menu";
 import { useNavigate } from "react-router";
@@ -33,7 +35,7 @@ import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
 import type { ReactNode } from "react";
 
 /**
- * *More*: *Edit*, its folder, *Move to…* (D-88, with two folders or more), a search of your own, its AniList page, the player this series opens in (F124), and *These files are another series*.
+ * *More*: *Edit*, its folder, *Tidy names* and *Move to…* (D-88, with two folders or more), a search of your own, its AniList page, the player this series opens in (F124), and *These files are another series*.
  *
  * @example
  * ```tsx
@@ -43,6 +45,7 @@ import type { ReactNode } from "react";
 export default function HeroMenu({ page, compact = false, onWrongSeries }: { page: SeriesPageModel; compact?: boolean; onWrongSeries: () => void }): ReactNode {
 	// State
 	const [moving, setMoving] = useState<boolean>(false);
+	const [tidying, setTidying] = useState<boolean>(false);
 
 	// Hooks
 	const t = useT();
@@ -92,6 +95,11 @@ export default function HeroMenu({ page, compact = false, onWrongSeries }: { pag
 							{file && (
 								<MenuItem icon={FolderOpenIcon} onClick={(): void => void revealFiles(file.path, t("series.file.gone"))}>
 									{t("series.more.folder")}
+								</MenuItem>
+							)}
+							{file && series.seriesId && (
+								<MenuItem icon={TextAaIcon} onClick={(): void => setTidying(true)}>
+									{t("library.tidy.title")}
 								</MenuItem>
 							)}
 							{file && page.item && folders.length > 1 && (
@@ -144,6 +152,7 @@ export default function HeroMenu({ page, compact = false, onWrongSeries }: { pag
 					</Menu.Positioner>
 				</Menu.Portal>
 			</Menu.Root>
+			{series.seriesId && <TidyDialog mode={mode} open={tidying} seriesIds={[series.seriesId]} onClose={(): void => setTidying(false)} />}
 			<MoveDialog mode={mode} folder={file?.path ?? null} items={moving && page.item ? [page.item] : null} onClose={(): void => setMoving(false)} />
 		</>
 	);

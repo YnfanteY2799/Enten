@@ -4,12 +4,13 @@ import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { KINDS, type NameKind } from "../../utils/namePieces.ts";
 import { useState, type ReactNode } from "react";
+import TidyNamesRow from "./TidyNamesRow.tsx";
 import NameRow from "./NameRow.tsx";
 
 import type { Mode } from "@/types/common.ts";
 
 /**
- * *Names* (D-88): how the files Enten files are called, a template for each kind of the mode. One is edited at a time.
+ * *Names* (D-88): how the files Enten files are called, a template for each kind of the mode. One is edited at a time. Below them, *Tidy names* gives them to the files that are there.
  *
  * @example
  * ```tsx
@@ -41,6 +42,7 @@ export default function NamesGroup({ mode }: { mode: Mode }): ReactNode {
 					onSave={(template): void => patch({ names: { ...library.names, [kind]: template } })}
 				/>
 			))}
+			<TidyNamesRow mode={mode} />
 		</>
 	);
 }

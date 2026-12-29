@@ -250,7 +250,7 @@ export type ScanSummary = { added: number; missing: number; unsorted: number; of
 
 /** `LibraryJob` in `src-tauri/src/library/job.rs`: the one long job of the library (D-88). */
 export type LibraryJob = {
-	kind: "move" | "rebuild";
+	kind: "move" | "rebuild" | "tidy";
 	mode: Mode;
 	/** `waiting`: Enten ended before it did. Never a rebuild: that is all or nothing. */
 	state: "running" | "done" | "stopped" | "failed" | "waiting";
@@ -411,6 +411,50 @@ export type NamePreview = {
 /** Saves nothing. */
 export function libraryNamesPreview(names: LibraryNames): Promise<ReadonlyArray<NamePreview>> {
 	return invoke<ReadonlyArray<NamePreview>>("library_names_preview", { names });
+}
+
+/** A line of *Tidy names*: something the templates would call something else. */
+export type TidyFile = {
+	/** The file, the first page of a chapter made of images, or the first of the extras of a series: those are one line. */
+	fileId: number;
+	seriesId: number;
+	title: string;
+	/** Below the library folder, with `/`. */
+	from: string;
+	to: string;
+	/** Enten put it where it is. The others are the user's. */
+	ticked: boolean;
+	/** Why it cannot be renamed: qBittorrent may still use it, or its folder is not connected. */
+	locked: "qbittorrent" | "folder_offline" | null;
+	/** Subtitles that go with it. */
+	along: number;
+	/** More than one only for extras. */
+	count: number;
+};
+
+/** The last *Tidy names*, while there is something of it to put back. */
+export type TidyUndo = { files: number; mode: Mode; at: number };
+
+/** `seriesIds`: only these. `null`: the whole mode. */
+export function tidyOptions(mode: Mode, seriesIds: ReadonlyArray<number> | null) {
+	return queryOptions({
+		queryKey: [LIBRARY_KEY, mode, "tidy", seriesIds] as const,
+		queryFn: () => invoke<{ files: Array<TidyFile>; undo: TidyUndo | null }>("tidy_list", { mode, seriesIds }),
+		retry: false,
+		gcTime: 0,
+		// The templates can have changed, and other screens rename and move files.
+		refetchOnMount: "always",
+	});
+}
+
+/** Gives these lines their new names. It answers when it has started. Errors: `job_running`, also while a move waits to go on. */
+export function tidyRun(fileIds: ReadonlyArray<number>): Promise<null> {
+	return invoke<null>("tidy_run", { fileIds });
+}
+
+/** Every old name back. It answers when it is done. `left`: could not go back now, and can be tried again. */
+export function tidyUndo(): Promise<{ restored: number; left: number }> {
+	return invoke("tidy_undo");
 }
 
 /** The main folder of a mode. `move`: its files follow, and `enten:library-job` says how far they are. `keep`: the old one stays as one more folder. */

@@ -6,7 +6,7 @@ import useNamePreview from "../../utils/useNamePreview.ts";
 import { WarningIcon } from "@phosphor-icons/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
-import NamePath from "./NamePath.tsx";
+import NamePath from "@/components/ui/cards/folder/NamePath.tsx";
 
 const PILL = cn(FOCUS_RING, "h-8 rounded-full px-4 text-[13px] font-medium transition-colors aria-disabled:pointer-events-none aria-disabled:opacity-45");
 

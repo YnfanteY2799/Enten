@@ -5,7 +5,7 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useRef, type ReactNode } from "react";
 import { cn } from "@/utils/functions/helpers.ts";
 import NameEditor from "./NameEditor.tsx";
-import NamePath from "./NamePath.tsx";
+import NamePath from "@/components/ui/cards/folder/NamePath.tsx";
 
 import type { NameKind } from "../../utils/namePieces.ts";
 
