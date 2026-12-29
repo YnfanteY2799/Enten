@@ -23,6 +23,7 @@ import { around, playable, type Playable } from "./utils/episodes.ts";
 import useHold from "./utils/useHold.ts";
 import useWatchKeys from "./utils/useWatchKeys.ts";
 import { DIALOGUE, chapterBeside, delayText, speedAfter } from "./utils/words.ts";
+import useNext from "./utils/useNext.ts";
 import useSkip from "./utils/useSkip.ts";
 
 import Anime4kPanel from "./parts/panels/Anime4kPanel.tsx";
@@ -104,7 +105,8 @@ export default function WatchPage(): ReactNode {
 	// Constants
 	const units = playable(detail);
 	const unit = units.find(({ id }) => id === state?.unitId) ?? null;
-	const { previous, next } = around(units, state?.fileId ?? null);
+	const { previous } = around(units, state?.fileId ?? null);
+	const next = useNext(units, state?.fileId ?? null);
 	const title = detail?.series.title ?? asked?.series ?? state?.name ?? "";
 	const subtitle = unit ? [unitLabel(unit, t), unit.title].filter(Boolean).join(" · ") : asked?.unit ? unitLabel(asked.unit, t) : null;
 	const cover = detail?.series.cover ?? asked?.cover ?? null;
