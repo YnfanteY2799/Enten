@@ -1,8 +1,8 @@
 import { Close, Content, Description, Dialog, Footer, Header, Title } from "@/components/ui/animated/overlay/dialog/index.tsx";
 import { ArrowSquareOutIcon, CaretRightIcon, FilmSlateIcon, FolderOpenIcon } from "@phosphor-icons/react";
 import { playerDetectOptions, seriesSetPlayer } from "@/api/Player/index.ts";
-import { saveSliceNow, type ExternalPlayerPrefs } from "@/stores/settingsStore.ts";
-import { chooseProgram, tellsPosition } from "../../utils/players.ts";
+import { saveSliceNow, useSettingsSlice, type ExternalPlayerPrefs } from "@/stores/settingsStore.ts";
+import { chooseProgram, tellsPosition, withProgram } from "../../utils/players.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import DitherCard from "@/components/ui/dither/DitherCard.tsx";
 import { usePlayerStore } from "@/stores/playerStore.ts";
@@ -37,6 +37,7 @@ export default function PickDialog({ picking }: { picking: Picking }): ReactNode
 	// Hooks
 	const t = useT();
 	const play = usePlay();
+	const { value: prefs } = useSettingsSlice("player.external");
 	const { data: found, isPending } = useQuery({ ...playerDetectOptions, enabled: open });
 
 	// Functions
@@ -46,7 +47,7 @@ export default function PickDialog({ picking }: { picking: Picking }): ReactNode
 		usePlayerStore.setState({ picking: null });
 	}
 
-	async function use(external: Pick<ExternalPlayerPrefs, "kind" | "path">): Promise<void> {
+	async function use(external: Partial<ExternalPlayerPrefs>): Promise<void> {
 		if (!picking) return;
 		const { target, lost } = picking;
 		if (external.kind === "enten") await saveSliceNow("player", { builtin: true });
@@ -63,7 +64,7 @@ export default function PickDialog({ picking }: { picking: Picking }): ReactNode
 	async function choose(): Promise<void> {
 		try {
 			const program = await chooseProgram(t);
-			if (program) await use(program);
+			if (program) await use(withProgram(prefs, program));
 		} catch (cause) {
 			setProblem(ipcMessage(cause, t("player.error.player_failed")));
 		}
