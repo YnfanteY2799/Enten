@@ -4,6 +4,16 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.30 · 29 Dec 2026 — What the player was waited for
+
+**Why:** Yassett asked for the features that only waited for Enten's own player.
+
+### What changed
+
+- **F123, player extras:** `player.md` §3 *Extras*, migration 0024, the command `player_pip`, the setting `player.holdSpeed`.
+
+---
+
 ## v1.29 · 29 Dec 2026 — Enten's own player
 
 **Why:** Yassett asked for M18 before the milestones in between, and for a player that takes any video on the computer (D-91, D-92).

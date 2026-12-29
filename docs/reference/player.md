@@ -82,15 +82,26 @@ The library also says that it plays H.264, HEVC, AV1, VP9, VC-1 and MPEG-2, and 
 - **Skip intro and ending:** from the file's chapters, else from marks the user sets in the player. Setting marks needs an episode of the Library. A mark also counts for later episodes of the series without their own. `player.skip.mode` and `types` decide between a button, automatic with Undo, and off. It never goes past the end.
 - **Anime4K:** Off, Fast, Balanced, Quality; `Ctrl+4`. Off on battery and for HDR or 4K. When frames keep dropping it goes one preset down, then off, and says so; the first 2 s after a switch do not count. Integrated graphics get Fast at most. Off when Enten starts with reduced motion.
 - **Media keys (F99):** play, pause, next, previous and stop work, and the system panel shows the episode.
-- **Keys:** Space, ← → 10 s, ↑ ↓ volume, F, M, C, N next, Esc. Every control has a name and a focus ring.
+- **Keys:** Space, ← → 10 s, ↑ ↓ volume, F, M, C, N next, Esc, and those under *Extras*. Every control has a name and a focus ring.
 - **Lock:** playback pauses and the video is hidden. While a video plays, the idle time of `security.autoLock` does not run: nobody touches anything during an episode. It starts once the video is paused or over.
 - **When libmpv hangs,** as when the graphics driver goes away: nothing asks it from the main thread or holds up a shared one, so Enten goes on. After about 15 s without an answer the video is closed without it, and the page says *The video stopped* with *Try again*, which goes on from the last place written down (every 5 s). What it was in the middle of stays in memory until Enten closes. Locking hides the video before it pauses it.
 - **Secure screen:** with `security.secureScreen` on, the curtain also covers a playing video when the window loses focus. That is what the setting is for; whoever watches beside other work turns it off.
 - **The shell behind it** stops while Watch is open (`<Activity>` in `ShellFrame`), so nothing hidden costs the video its time.
 
+### Extras (F123)
+
+- **Speed:** 0.5× to 3× in the panel *Playback*, or `+` and `−`. The series keeps it, a video outside the Library keeps its own, and 1× means that nothing is kept.
+- **Hold to go faster:** Space or the picture, longer than 350 ms. It plays at `player.holdSpeed` (2×) and goes back to the speed from before. The series does not keep that one. Because of this Space does its work when it is let go, not when it goes down.
+- **Repeat a part (A-B):** `L` marks where it begins, where it ends, and stops it. When the end is marked it goes back at once. It is not remembered.
+- **One picture at a time:** `,` back and `.` on. The video stands still after that.
+- **Chapters** of the file are on the seek bar and in *Playback*. Page Up goes to the next one, Page Down back.
+- **Delays:** sound in the panel *Sound* (50 ms a press), subtitles under *Subtitles & audio* (`player.subtitles.stepMs`, 100 ms) or with `Z` earlier and `X` later. Kept like the speed.
+- **Picture in picture:** `P` makes Enten's window small (its longer side 480 px), without a frame and over all others, at the bottom right of its screen. The picture moves it and its edges change its size. It goes on with the next episode. The window is put back with `P`, when the video is closed, when Enten locks and when something goes wrong.
+- **Not built:** Discord Rich Presence.
+
 ### After M18
 
-1. **Subtitle tools (F44):** size, font, position, and timing remembered per series.
+1. **Subtitle tools (F44):** size, font and position.
 2. The countdown to the next episode (F43), clips (F45), the mini-player (F165), streaming (F120), AniSkip and detection (F42), watch party, casting and volume boost.
 
 **Not planned:** Blu-ray and DVD in any form other than an ordinary video file, `.iso` files, and a Library for films and series that are not anime. Enten is built around two modes and AniList, so that last one is a decision of its own. macOS and Linux keep external players until someone can test there.
@@ -103,6 +114,7 @@ The library also says that it plays H.264, HEVC, AV1, VP9, VC-1 and MPEG-2, and 
 | `player_state` | none | `WatchState \| null` |
 | `player_do` | `{ action: PlayerAction }` | `null`. `not_playing` |
 | `player_stop` | none | `null`, once the position is written |
+| `player_pip` | `{ on: boolean }` | `null`. `not_playing` |
 | `player_audio_devices` | none | `{ id: string; name: string }[]` |
 | `player_opened_with` | none | `string \| null`: the video Windows started Enten with. Answers once |
 | `player_forget_opened` | none | `null` |
@@ -116,7 +128,10 @@ type PlayerAction =
   | { do: "seek"; toS: number }
   | { do: "volume"; percent: number }        // 0–100
   | { do: "mute"; on: boolean }
-  | { do: "speed"; rate: number }            // 0.5–2
+  | { do: "speed"; rate: number; once?: boolean }                     // 0.25–4. once: the series does not keep it
+  | { do: "delay"; of: "audio" | "subs"; ms: number }                 // more: later than the picture; at most a minute
+  | { do: "frame"; forward: boolean }
+  | { do: "loop"; fromS: number | null; toS: number | null }          // both null: off. invalid_args under 0.2 s
   | { do: "audio" | "subs"; track: number | null }
   | { do: "device"; id: string };            // "" is the usual one
 type SkipMark = { type: "op" | "ed" | "recap"; startS: number; endS: number; origin: "chapters" | "user" };
@@ -126,7 +141,10 @@ type WatchState = {
   paused: boolean; positionS: number; durationS: number | null;
   volume: number; muted: boolean; speed: number;
   tracks: { id: number; kind: "audio" | "subs"; lang: string | null; title: string | null; selected: boolean }[];
+  delays: { audio: number; subs: number };
+  loop: { fromS: number | null; toS: number | null };
   marks: SkipMark[];
+  chapters: { title: string; startS: number }[];   // title is empty when it has none
   anime4k: "off" | "fast" | "balanced" | "quality";
   video: { width: number; height: number; codec: string; hardware: boolean; hdr: boolean } | null;
   sound: { device: string; untouched: boolean };
@@ -163,7 +181,9 @@ CREATE TABLE opened_videos (  -- videos outside the Library; only the 200 opened
 ) STRICT;
 ```
 
-**Five new settings**
+**Migration 0024** (F123): `series_prefs` and `opened_videos` gain `speed` (0.25 to 4), `audio_delay_ms` and `sub_delay_ms`. `NULL` is as usual.
+
+**New settings**
 
 | Key | Values | Default |
 |---|---|---|
@@ -172,8 +192,9 @@ CREATE TABLE opened_videos (  -- videos outside the Library; only the 200 opened
 | `player.audioDevice` | an id, empty for the usual one | empty |
 | `player.audioUntouched` | on, off | off |
 | `player.openWith` | on, off | off |
+| `player.holdSpeed` | 1.25–4 | 2 |
 
-The others exist in `settings.schema.json`: `player.builtin`, `skip.mode`, `skip.types`, `subtitles.preferAudio`, `subtitles.preferSubs`, `anime4k.*`, `mediaControls.*`.
+The others exist in `settings.schema.json`: `player.builtin`, `skip.mode`, `skip.types`, `subtitles.preferAudio`, `subtitles.preferSubs`, `subtitles.stepMs`, `anime4k.*`, `mediaControls.*`.
 
 ## 6. How it is checked
 

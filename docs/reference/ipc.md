@@ -228,6 +228,7 @@ Contract, `PlayerAction`, `SkipMark` and `WatchState`: `player.md` §4. Windows 
 | `player_state` | none | `WatchState \| null` | 18 |
 | `player_do` | `{ action: PlayerAction }` | `null`. Error: `not_playing` | 18 |
 | `player_stop` | none | `null`, once the position is written | 18 |
+| `player_pip` | `{ on: boolean }` | `null`. Enten's window becomes small, without a frame and over the others, and is put back. `player_stop` and the lock put it back too. Error: `not_playing` | 18 (F123) |
 | `player_audio_devices` | none | `{ id: string; name: string }[]` | 18 |
 | `player_opened_with` | none | `string \| null`: the video Windows started Enten with. Answers once | 18 |
 | `player_forget_opened` | none | `null` | 18 |
