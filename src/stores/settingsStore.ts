@@ -118,6 +118,19 @@ export type PlayerPrefs = {
 /** F43. `stillWatchingAfter`: episodes in a row that nobody touched, 0 for never. */
 export type AutoPlayPrefs = { enabled: boolean; countdownSec: number; stillWatchingAfter: number };
 
+/** F45. The shape of a GIF is a slice of its own. */
+export type CapturePrefs = {
+	/** Empty: *Enten* in the user's pictures. */
+	folder: string;
+	stillFormat: "png" | "jpg" | "webp";
+	/** `window`: as large as it is on the screen. Clips and GIFs only ask whether the subtitles are on it. */
+	stillSource: "video" | "subtitles" | "window";
+	copyToClipboard: boolean;
+	clipFormat: "mp4" | "webm";
+};
+
+export type GifPrefs = { format: "gif" | "webp"; maxSeconds: number; width: number; fps: number };
+
 export type SkipPrefs = { mode: "off" | "button" | "auto"; types: Array<string> };
 
 export type TrackPrefs = SubtitleStyle & {
@@ -292,6 +305,8 @@ export type SliceMap = {
 	player: PlayerPrefs;
 	"player.skip": SkipPrefs;
 	"player.autoplay": AutoPlayPrefs;
+	"player.capture": CapturePrefs;
+	"player.capture.gif": GifPrefs;
 	"player.subtitles": TrackPrefs;
 	"player.anime4k": Anime4kPrefs;
 	"player.external": ExternalPlayerPrefs;
@@ -360,6 +375,8 @@ const SLICE_DEFAULTS: SliceMap = {
 		miniPlayer: true,
 	},
 	"player.skip": { mode: "button", types: ["op", "ed", "recap"] },
+	"player.capture": { folder: "", stillFormat: "png", stillSource: "subtitles", copyToClipboard: true, clipFormat: "mp4" },
+	"player.capture.gif": { format: "gif", maxSeconds: 8, width: 480, fps: 15 },
 	"player.autoplay": { enabled: true, countdownSec: 8, stillWatchingAfter: 4 },
 	"player.subtitles": {
 		size: 100,
