@@ -42,9 +42,106 @@ export const playerDetectOptions = queryOptions({
 	staleTime: 60_000,
 });
 
-/** Without `startS` it goes on where the episode was left. `launched: false`: that file is open already. */
-export function playerOpen(fileId: number, startS?: number): Promise<{ launched: boolean; player: PlayerKind }> {
-	return invoke("player_open", { fileId, startS });
+/**
+ * Without `startS` it goes on where the episode was left. `launched: false`: that file is open already. `player`: in this one, only now.
+ *
+ * Trap: with `enten` nothing plays yet. The Watch page starts it.
+ */
+export function playerOpen(fileId: number, startS?: number, player?: PlayerKind): Promise<{ launched: boolean; player: PlayerKind }> {
+	return invoke("player_open", { fileId, startS, player });
+}
+
+export type Anime4kPreset = "off" | "fast" | "balanced" | "quality";
+export type MarkType = "op" | "ed" | "recap";
+
+/** Where the opening, the ending or the recap is, in seconds. */
+export type SkipMark = { type: MarkType; startS: number; endS: number; origin: "chapters" | "user" };
+
+export type WatchTrack = { id: number; kind: "audio" | "subs"; lang: string | null; title: string | null; selected: boolean };
+
+/** What Enten's own player shows and plays (`docs/reference/player.md` §4). */
+export type WatchState = {
+	/** `null`: a video outside the Library. */
+	fileId: number | null;
+	name: string;
+	unitId: number | null;
+	seriesId: number | null;
+	paused: boolean;
+	positionS: number;
+	durationS: number | null;
+	volume: number;
+	muted: boolean;
+	speed: number;
+	tracks: Array<WatchTrack>;
+	marks: Array<SkipMark>;
+	anime4k: Anime4kPreset;
+	video: { width: number; height: number; codec: string; hardware: boolean; hdr: boolean } | null;
+	/** `device` is empty for the usual one. `untouched`: the receiver decodes it. */
+	sound: { device: string; untouched: boolean };
+};
+
+/**
+ * `enten:watch`. All of it when something changed, only `positionS` four times a second, and `reason` when Enten did something by itself.
+ * `null`: nothing plays any more.
+ */
+export type WatchEvent =
+	WatchState | { positionS: number } | { anime4k: Anime4kPreset; reason: "battery" | "drops" } | { reason: "device" | "untouched" } | null;
+
+export type PlayerAction =
+	| { do: "play" | "pause" }
+	| { do: "seek"; toS: number }
+	| { do: "volume"; percent: number }
+	| { do: "mute"; on: boolean }
+	| { do: "speed"; rate: number }
+	| { do: "audio" | "subs"; track: number | null }
+	| { do: "device"; id: string };
+
+export type AudioDevice = { id: string; name: string };
+
+/** Plays a file of the Library, or any video by its path. It closes what was playing. */
+export function playerStart(target: { fileId: number; startS?: number } | { path: string; startS?: number }): Promise<WatchState> {
+	return invoke<WatchState>("player_start", target);
+}
+
+export function playerState(): Promise<WatchState | null> {
+	return invoke<WatchState | null>("player_state");
+}
+
+export function playerDo(action: PlayerAction): Promise<null> {
+	return invoke<null>("player_do", { action });
+}
+
+/** Settles once the position is written. */
+export function playerStop(): Promise<null> {
+	return invoke<null>("player_stop");
+}
+
+export const audioDevicesOptions = queryOptions({
+	queryKey: ["player", "devices"] as const,
+	queryFn: () => invoke<Array<AudioDevice>>("player_audio_devices"),
+	staleTime: 0,
+});
+
+export function playerAnime4k(preset: Anime4kPreset): Promise<{ applied: Anime4kPreset; reason?: "battery" | "drops" | "unsupported" }> {
+	return invoke("player_anime4k", { preset });
+}
+
+/** The video Windows opened with Enten. Answers once. */
+export function playerOpenedWith(): Promise<string | null> {
+	return invoke<string | null>("player_opened_with");
+}
+
+/** Forgets where videos outside the Library were left. */
+export function playerForgetOpened(): Promise<null> {
+	return invoke<null>("player_forget_opened");
+}
+
+export function skipMarkSet(unitId: number, type: "op" | "ed", startS: number, endS: number): Promise<Array<SkipMark>> {
+	return invoke<Array<SkipMark>>("skip_mark_set", { unitId, type, startS, endS });
+}
+
+export function skipMarkClear(unitId: number, type: "op" | "ed"): Promise<Array<SkipMark>> {
+	return invoke<Array<SkipMark>>("skip_mark_clear", { unitId, type });
 }
 
 /** *Open with* for one series. `null` goes back to the usual player. */
