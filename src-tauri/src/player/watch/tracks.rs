@@ -170,7 +170,7 @@ fn best<'a>(tracks: &[&'a Track], full: bool) -> Option<&'a Track> {
 }
 
 /// `jpn`, `ja` and `ja-JP` are one language.
-fn language(tag: &str) -> String {
+pub(crate) fn language(tag: &str) -> String {
     let primary = tag
         .split(['-', '_'])
         .next()

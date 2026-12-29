@@ -979,6 +979,8 @@ pub struct LibraryView {
     pub pack_cbz: bool,
     /// D-88: loose chapters that a new volume has inside go to the recycle bin.
     pub prefer_volumes: bool,
+    /// D-93: files are looked at in the background, once each.
+    pub check_files: bool,
 }
 
 /// D-88: how filed files are named (`library/naming.rs`). One that does not hold is not used.
@@ -1020,6 +1022,7 @@ impl Default for LibraryView {
             names: LibraryNames::default(),
             pack_cbz: false,
             prefer_volumes: false,
+            check_files: true,
         }
     }
 }

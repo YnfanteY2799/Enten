@@ -445,6 +445,30 @@ type TonightPick = { length: "half_hour" | "evening" | "long_night"; seriesId: n
 
 Error codes: `not_found`, `folder_offline` (the library folder cannot be reached), `trash_failed`, `filing_failed`, `file_missing`, `file_unsafe` (it failed the Safety Check), `player_not_set`, `player_not_found` (the saved path is gone), `player_failed`, `anilist_error`.
 
+### Library, twelve more (D-93)
+
+[`library.md`](library.md) §6.14.
+
+| Command | Args | Result |
+|---|---|---|
+| `health_list` | `{ mode }` | `Health` |
+| `health_check` | `{ mode }` | `null`. Looks at every file again; `health_list` says how far it is |
+| `health_fine` | `{ fileIds: number[]; fine: boolean }` | `null` |
+| `files_bin` | `{ fileIds: number[] }` | `{ removed: number; freed: number }`: to the recycle bin, with their subtitles. Errors: `folder_offline`, `trash_failed` |
+<!--rows-->
+
+```ts
+// LibraryFile gains `marks: string[]` and `problem: "broken" | "cut" | "holes" | null` (from series_get and health_list), LibraryItem gains `marks: string[]`.
+type Health = { checked: number; total: number; running: boolean; able: boolean; files: HealthFile[] };   // able: this copy of Enten can look into them
+type HealthFile = {
+  seriesId: number; unitId: number | null; kind: UnitKind | null; number: number | null; file: LibraryFile;
+  problems: { kind: "broken" | "cut" | "holes" | "short" | "long" | "silent" | "audio" | "subs"; detail: string | null }[];
+  durationS: number | null; expectedS: number | null; audio: string[]; subs: string[];   // languages, as "ja"
+  fine: boolean;
+};
+<!--types-->
+```
+
 ### Library, sixteen more (D-88)
 
 **Approved 27 Dec 2026, built 29 Dec 2026:** [`library.md`](library.md) §6.13. `{ mode }` is `{ mode: Mode }`.

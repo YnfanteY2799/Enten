@@ -10,6 +10,7 @@ mod marks;
 mod mpv;
 mod opened;
 mod pip;
+pub(crate) mod probe;
 mod sound;
 mod style;
 #[cfg_attr(not(windows), path = "surface_none.rs")]

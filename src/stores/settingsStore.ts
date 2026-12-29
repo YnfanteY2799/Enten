@@ -228,6 +228,8 @@ export type LibraryPrefs = {
 	packCbz: boolean;
 	/** Loose chapters that a new volume has inside go to the recycle bin. */
 	preferVolumes: boolean;
+	/** D-93: files are looked at in the background, once each. */
+	checkFiles: boolean;
 	names: LibraryNames;
 };
 
@@ -311,6 +313,7 @@ const SLICE_DEFAULTS: SliceMap = {
 		seriesFile: true,
 		packCbz: false,
 		preferVolumes: false,
+		checkFiles: true,
 		names: NAMES,
 	},
 	home: { design: { anime: "original", manga: "original" }, continueFrames: true, tonight: true },

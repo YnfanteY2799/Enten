@@ -12,6 +12,8 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 - The contract is `library.md` §6.14, written as each one is built.
 - *Missing episode gaps*: `LibraryItem` has `counted` and `gaps`.
+- *Check files*: migration 0026 (`file_media`), `health_list`, `health_check`, `health_fine`, `files_bin`, and `library.checkFiles`.
+<!--log-->
 
 ---
 

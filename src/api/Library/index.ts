@@ -63,6 +63,8 @@ export type LibraryItem = {
 	totalUnits: number | null;
 	/** What it is counted in. */
 	counted: UnitKind;
+	/** What most of its videos are (D-93): `1080p`, `dual` … */
+	marks: ReadonlyArray<string>;
 	/** Numbers left out between the first and the last one that is here or done (D-93). */
 	gaps: ReadonlyArray<number>;
 	/** How many are out, as far as Enten knows them. */
@@ -128,7 +130,33 @@ export type LibraryFile = {
 	unitTo: number | null;
 	/** Of the torrent that brought it. Only on the page of a series. */
 	infohash: string | null;
+	/** What it speaks and how it looks (D-93): `1080p`, `dual` … Empty until it was looked at. */
+	marks: ReadonlyArray<string>;
+	/** What stops it from playing to its end. */
+	problem: "broken" | "cut" | "holes" | null;
 };
+
+/** What the check of the files can say of one (D-93). */
+export type ProblemKind = "broken" | "cut" | "holes" | "short" | "long" | "silent" | "audio" | "subs";
+
+export type HealthFile = {
+	seriesId: number;
+	unitId: number | null;
+	kind: UnitKind | null;
+	number: number | null;
+	file: LibraryFile;
+	problems: ReadonlyArray<{ kind: ProblemKind; detail: string | null }>;
+	durationS: number | null;
+	expectedS: number | null;
+	/** Languages, as `ja`. */
+	audio: ReadonlyArray<string>;
+	subs: ReadonlyArray<string>;
+	/** The user said that it is fine. */
+	fine: boolean;
+};
+
+/** `able`: false when this copy of Enten cannot look into videos. */
+export type Health = { checked: number; total: number; running: boolean; able: boolean; files: ReadonlyArray<HealthFile> };
 
 /** A file of an episode that is here more than once. `shared`: now, or when sharing was paused. */
 export type DuplicateFile = LibraryFile & { shared: boolean };
@@ -410,6 +438,30 @@ export function duplicatesClean(fileIds: ReadonlyArray<number>): Promise<Cleaned
 /** *Keep both*: its files are not offered again. */
 export function duplicatesKeep(unitId: number, keep: boolean): Promise<null> {
 	return invoke<null>("duplicates_keep", { unitId, keep });
+}
+
+/** Looks again while files are being checked. */
+export function healthOptions(mode: Mode) {
+	return queryOptions({
+		queryKey: [LIBRARY_KEY, mode, "health"] as const,
+		queryFn: () => invoke<Health>("health_list", { mode }),
+		retry: false,
+		refetchInterval: ({ state }) => (state.data?.running ? 2_000 : false),
+	});
+}
+
+/** Looks at every file of a mode again. */
+export function healthCheck(mode: Mode): Promise<null> {
+	return invoke<null>("health_check", { mode });
+}
+
+export function healthFine(fileIds: ReadonlyArray<number>, fine: boolean): Promise<null> {
+	return invoke<null>("health_fine", { fileIds, fine });
+}
+
+/** Files to the recycle bin, with their subtitles. What was watched stays watched. */
+export function filesBin(fileIds: ReadonlyArray<number>): Promise<Cleaned> {
+	return invoke<Cleaned>("files_bin", { fileIds });
 }
 
 export function lostOptions(mode: Mode) {

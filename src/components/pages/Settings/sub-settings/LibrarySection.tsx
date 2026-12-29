@@ -5,6 +5,7 @@ import MangaFilesGroup from "../parts/library/MangaFilesGroup.tsx";
 import InfoFilesRow from "../parts/library/InfoFilesRow.tsx";
 import PicturesRow from "../parts/library/PicturesRow.tsx";
 import NamesGroup from "../parts/library/NamesGroup.tsx";
+import HealthRow from "../parts/library/HealthRow.tsx";
 import RebuildRow from "../parts/library/RebuildRow.tsx";
 import SettingSection from "../parts/SettingSection.tsx";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
@@ -36,6 +37,7 @@ export default function LibrarySection({ title, mark }: LibrarySectionProps): Re
 			<SettingGroupTitle>{t("settings.info.group")}</SettingGroupTitle>
 			<InfoFilesRow />
 			<SettingGroupTitle>{t("settings.rebuild.group")}</SettingGroupTitle>
+			<HealthRow key={`health-${mode}`} mode={mode} />
 			<RebuildRow key={`rebuild-${mode}`} mode={mode} />
 			<PicturesRow />
 			<SettingGroupTitle>{t("settings.library.shelf")}</SettingGroupTitle>

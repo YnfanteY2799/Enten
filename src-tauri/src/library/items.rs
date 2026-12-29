@@ -7,6 +7,7 @@ use sqlx::Row;
 use sqlx::sqlite::SqliteRow;
 
 use super::categories::{self, InCategory};
+use super::media;
 use crate::clock::now_ms;
 use crate::db::Db;
 use crate::error::IpcError;
@@ -106,6 +107,8 @@ pub struct LibraryItem {
     pub apart: bool,
     /// What is shared of it now, or was when sharing was paused. The last one started first.
     pub shares: Vec<Share>,
+    /// What most of its videos are (D-93): `1080p`, `dual` …
+    pub marks: Vec<&'static str>,
     /// The categories it is in, in the order of the tabs.
     pub categories: Vec<InCategory>,
 }
@@ -317,6 +320,7 @@ async fn read(
     .fetch_all(&mut *tx)
     .await?;
     let mut categories = categories::by_series(&mut tx, mode, only).await?;
+    let mut marks = media::marks_by_series(&mut tx, only).await?;
     let coming: Vec<(i64, String)> = sqlx::query_as(
         "SELECT t.series_id, t.name FROM torrents t JOIN series s ON s.id = t.series_id \
          WHERE t.state IN ('metadata', 'queued', 'downloading', 'scanning', 'paused') AND t.completed_at IS NULL \
@@ -344,6 +348,7 @@ async fn read(
             let mut item = item(row, units, now)?;
             item.shares = shares.remove(&id).unwrap_or_default();
             item.categories = categories.remove(&id).unwrap_or_default();
+            item.marks = marks.remove(&id).unwrap_or_default();
             if !item.gaps.is_empty() {
                 let names = coming.iter().filter(|(series, _)| *series == id);
                 leave_coming(&mut item, names.map(|(_, name)| name.as_str()));
@@ -517,6 +522,7 @@ fn item(row: &SqliteRow, mut units: Vec<Unit>, now: i64) -> Result<LibraryItem, 
             .and_then(|at| units.into_iter().nth(at))
             .map(next_unit_of),
         shares: Vec::new(),
+        marks: Vec::new(),
         categories: Vec::new(),
     })
 }

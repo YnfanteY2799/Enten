@@ -159,7 +159,7 @@ export default function Tray({ drawer, ...props }: TrayProps & { drawer: DrawerK
 			return (
 				<>
 					<Facet title={t("library.facet.here")} className="col-span-6">
-						<Chips {...props} pick="mine" values={["unwatched", "seen", "here", "nothing", "shared"]} />
+						<Chips {...props} pick="mine" values={["unwatched", "seen", "here", "nothing", "gaps", "shared"]} />
 					</Facet>
 					<Facet title={t("library.facet.you")} className="col-span-6">
 						<Chips {...props} pick="mine" values={["favorite", "airing", "unscored", "untagged"]} />

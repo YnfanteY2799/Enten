@@ -53,6 +53,10 @@ pub struct LibraryFile {
     pub unit_to: Option<f64>,
     /// Of the torrent that brought it, so its release can be told among the others. Only on the page of a series.
     pub infohash: Option<String>,
+    /// What it speaks and how it looks (D-93), as far as it was looked at. On the page of a series and in the check.
+    pub marks: Vec<&'static str>,
+    /// `broken`, `cut` or `holes`.
+    pub problem: Option<&'static str>,
 }
 
 /// One line of *files need a series*. A chapter that is a folder of images is one line, with the id of its first page.
@@ -1414,6 +1418,8 @@ pub(super) async fn unsorted(
                 group: parsed.group.clone(),
                 unit_to: None,
                 infohash: None,
+                marks: Vec::new(),
+                problem: None,
             },
             parsed,
         });

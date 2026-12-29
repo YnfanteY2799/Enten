@@ -2343,6 +2343,56 @@ pub async fn duplicates_clean(
 }
 
 #[tauri::command]
+pub async fn health_list(
+    app: AppHandle,
+    db: State<'_, Db>,
+    store: State<'_, SettingsStore>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<library::Health, IpcError> {
+    lock.require_unlocked()?;
+    let hide18 = store.get().await?.hide18();
+    library.health(&app, &db, mode, hide18).await
+}
+
+#[tauri::command]
+pub async fn health_check(
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    library.check_health(&db, mode).await
+}
+
+#[tauri::command]
+pub async fn health_fine(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    file_ids: Vec<i64>,
+    fine: bool,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    library.call_fine(&app, &db, &file_ids, fine).await
+}
+
+#[tauri::command]
+pub async fn files_bin(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    file_ids: Vec<i64>,
+) -> Result<library::Cleaned, IpcError> {
+    lock.require_unlocked()?;
+    library.bin_files(&app, &db, &file_ids).await
+}
+
+#[tauri::command]
 pub async fn duplicates_keep(
     app: AppHandle,
     db: State<'_, Db>,

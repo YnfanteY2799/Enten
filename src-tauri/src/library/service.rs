@@ -2,6 +2,7 @@
 //! changed in its folders.
 
 mod adding;
+mod health;
 
 use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
@@ -113,6 +114,11 @@ struct Inner {
     /// The info files as they were left the last time.
     infos: Mutex<info::Kept>,
     infos_due: Notify,
+    /// Files may have come that were not looked at yet (D-93).
+    media_due: Notify,
+    /// They are being looked at, and by whose wish.
+    looking: AtomicBool,
+    asked: AtomicBool,
     /// The folders that the last look of *Drop to add* was at.
     dropped: parking_lot::Mutex<Vec<PathBuf>>,
     /// The last look at a drop. An earlier one stops.
@@ -143,6 +149,8 @@ impl Library {
             }
             let (keeper, app_too, db_too) = (library.clone(), app.clone(), db.clone());
             tauri::async_runtime::spawn(async move { keeper.keep_infos(&app_too, &db_too).await });
+            let (looker, app_too, db_too) = (library.clone(), app.clone(), db.clone());
+            tauri::async_runtime::spawn(async move { looker.keep_media(&app_too, &db_too).await });
             library.follow(&app, &db).await;
         });
     }
@@ -150,6 +158,7 @@ impl Library {
     /// Something in the library changed: an info file may have to follow.
     pub fn infos_due(&self) {
         self.0.infos_due.notify_one();
+        self.0.media_due.notify_one();
     }
 
     async fn keep_infos(&self, app: &AppHandle, db: &Db) {
@@ -1598,6 +1607,7 @@ impl Library {
                     false
                 }
             };
+            self.0.media_due.notify_one();
             loop {
                 tokio::select! {
                     Some(()) = changes.recv() => {

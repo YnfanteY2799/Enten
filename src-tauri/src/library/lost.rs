@@ -170,6 +170,8 @@ pub(super) async fn list(
                     group: row.try_get("grp")?,
                     unit_to: row.try_get("unit_to")?,
                     infohash: None,
+                    marks: Vec::new(),
+                    problem: None,
                 },
             },
             rows: vec![id],

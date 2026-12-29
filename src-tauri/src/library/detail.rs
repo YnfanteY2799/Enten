@@ -12,6 +12,7 @@ use super::items::{self, LibraryItem, Released, counted_kind};
 use super::layout::{
     SeriesName, UnitRef, base_of, is_main, is_page, is_subtitle, layout, strip_ext, unit_of,
 };
+use super::media::{self, Media, media_columns, media_join};
 use super::naming::{Homes, Naming};
 use super::progress::Progress;
 use super::series_name;
@@ -346,12 +347,14 @@ async fn files(
     series_id: i64,
 ) -> Result<(HashMap<i64, LibraryFile>, Vec<LibraryFile>, i64), IpcError> {
     // What is there comes first, and what was replaced last.
-    let rows = sqlx::query(
+    let rows = sqlx::query(concat!(
         "SELECT f.id, f.path, f.size_bytes, f.missing_at IS NOT NULL AS missing, f.origin, f.unit_id, f.unit_to, t.infohash, \
-                json_extract(f.quality, '$.res') AS res, json_extract(f.quality, '$.group') AS grp \
-         FROM files f LEFT JOIN torrents t ON t.id = f.torrent_id \
-         WHERE f.series_id = ?1 ORDER BY missing, f.superseded_by IS NOT NULL, f.id",
-    )
+                json_extract(f.quality, '$.res') AS res, json_extract(f.quality, '$.group') AS grp, ",
+        media_columns!(),
+        " FROM files f LEFT JOIN torrents t ON t.id = f.torrent_id ",
+        media_join!(),
+        "WHERE f.series_id = ?1 ORDER BY missing, f.superseded_by IS NOT NULL, f.id",
+    ))
     .bind(series_id)
     .fetch_all(&db.reader)
     .await?;
@@ -381,6 +384,7 @@ async fn files(
             }
             folders.insert(key, all.len());
         }
+        let (marks, problem) = media::told(Media::read(row)?.as_ref());
         all.push((
             row.try_get("unit_id")?,
             LibraryFile {
@@ -394,6 +398,8 @@ async fn files(
                 group: row.try_get("grp")?,
                 unit_to: row.try_get("unit_to")?,
                 infohash: row.try_get("infohash")?,
+                marks,
+                problem,
             },
         ));
     }

@@ -1049,6 +1049,27 @@ The job that is running and the last tidy are kept in `app_state`, which is ther
 
 **Built 29 Dec 2026** (`library/items.rs`, `series/units.rs`, `Library/parts/GapsLink.tsx`, `Series/parts/GapStrip.tsx`). Tests, and the pages in the mocked preview.
 
+**2. File health check.** Settings › Library › *Upkeep* › *Check files*. Enten looks at each file once, in the background, and again when its size or date changes. The list says by series what is wrong, and *Find another*, *It is fine* and *Recycle bin* are what can be done.
+
+| It says | When |
+|---|---|
+| Does not open | libmpv, or the ZIP of a book, cannot read it, or there is no picture or page in it |
+| Ends too early | going near its end comes out far before that: a download that was cut off |
+| Damaged in the middle | going to 20, 40, 60 or 80 % comes out somewhere else, or some pages do not add up |
+| So long, and it should be about so long | less than 60 % or more than 2.6 times AniList's length, when that is 5 minutes or more. Not for a file with several episodes |
+| No sound in it | no audio track |
+| Not in your language, Subtitles only in … | none of *Languages you hear* or *read* (Settings › Playback), and all its tracks say their language. No subtitle track is not a problem: they may be in the picture. A video you can hear in your own language needs none |
+
+- One file at a time, 0.3 s apart, about 0.15 s each. Never while the built-in player plays. A file that is only in the cloud is not read, and nothing is kept open.
+- *Look at new files by itself* (`library.checkFiles`, on) stops it. *Check all again* looks at once at every file of the mode.
+- Books are read to their end: each page has to add up. Only CBZ and ZIP; a PDF, an EPUB or a RAR is left out.
+- *It is fine* keeps a file off the list until its size changes. *1 you called fine* shows those.
+- What goes to the recycle bin takes its subtitles, or the other pages of its chapter, with it. What was watched stays watched, and sharing ends first.
+- Videos need the libmpv that comes with Enten, so for now only on Windows. Elsewhere the list says so.
+- On the Series page a file has its badges (11), and one that does not play to its end says so.
+
+**Built 29 Dec 2026** (`library/media.rs`, `library/service/health.rs`, `player/watch/probe.rs`, `Library/parts/health/`, `Settings/parts/library/HealthRow.tsx`; migration 0026). The probe was run on real files: a good one, one cut in half (MKV and MP4), one with zeros in the middle, one of only zeros, one in HDR.
+
 ## 7. Not in M08
 
 | What | Waits for |

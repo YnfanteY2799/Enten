@@ -268,6 +268,8 @@ pub(super) async fn held(db: &Db, which: Which) -> Result<Vec<Held>, IpcError> {
                 group: row.try_get("grp")?,
                 unit_to,
                 infohash: None,
+                marks: Vec::new(),
+                problem: None,
             },
             parts: vec![part],
             along: Vec::new(),
