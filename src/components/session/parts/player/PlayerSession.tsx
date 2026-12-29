@@ -8,16 +8,21 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useQueryClient } from "@tanstack/react-query";
 import { showToast } from "@/stores/undoStore.ts";
 import usePlay from "../../utils/usePlay.ts";
+import useOpenVideo from "../../utils/useOpenVideo.ts";
+import { useSessionStore } from "@/stores/sessionStore.ts";
+import { isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { useEffect, useEffectEvent } from "react";
 
 import FinishedDialog from "./FinishedDialog.tsx";
 import LaunchDialog from "./LaunchDialog.tsx";
 import PickDialog from "./PickDialog.tsx";
 
-import type { PlayerEvent } from "@/api/Player/index.ts";
+import { playerOpenedWith, type PlayerEvent } from "@/api/Player/index.ts";
 import type { ReactNode } from "react";
 
 /**
  * Everything the app says about the user's player, wherever they are: that it opens, which one to use, whether they finished, and what is next.
+ * A video that Windows opened with Enten goes to the Watch page from here, after the unlock when Enten is locked.
  *
  * @example
  * ```tsx
@@ -28,6 +33,8 @@ export default function PlayerSession(): ReactNode {
 	// Hooks
 	const t = useT();
 	const play = usePlay();
+	const video = useOpenVideo();
+	const locked = useSessionStore((state) => state.locked);
 	const client = useQueryClient();
 	const launch = usePlayerStore((state) => state.launch);
 	const picking = usePlayerStore((state) => state.picking);
@@ -37,8 +44,20 @@ export default function PlayerSession(): ReactNode {
 		notePlayer(event);
 		if (event.state !== "ended") return;
 		void client.invalidateQueries({ queryKey: [LIBRARY_KEY, "anime"] });
-		if (event.watched) void sayWatched(event);
+		// On the Watch page the next one is a button, or plays already.
+		if (event.watched && !window.location.hash.startsWith("#/Watch")) void sayWatched(event);
 	});
+
+	const openWaiting = useEffectEvent(async (): Promise<void> => {
+		const path = await playerOpenedWith().catch(() => null);
+		if (path) video.play(path);
+	});
+
+	// Windows opened a video with Enten: at the start, or while it runs.
+	useTauriEvent("enten:open-video", () => void openWaiting());
+	useEffect(() => {
+		if (!locked && isTauriRuntime()) void openWaiting();
+	}, [locked]);
 
 	// Functions
 	async function sayWatched({ seriesId, title, unit }: PlayerEvent): Promise<void> {
