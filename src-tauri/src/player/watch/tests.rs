@@ -57,6 +57,7 @@ fn the_page_and_rust_use_the_same_words() {
         position_s: 1.0,
         duration_s: Some(2.0),
         volume: 100.0,
+        loudest: 150.0,
         muted: false,
         speed: 1.0,
         delays: Delays::default(),

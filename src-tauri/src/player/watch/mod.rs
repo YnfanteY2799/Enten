@@ -10,6 +10,7 @@ mod marks;
 mod mpv;
 mod opened;
 mod pip;
+mod sound;
 #[cfg_attr(not(windows), path = "surface_none.rs")]
 mod surface;
 mod tracks;
@@ -74,7 +75,10 @@ pub struct WatchState {
     pub paused: bool,
     pub position_s: f64,
     pub duration_s: Option<f64>,
+    /// Over 100: louder than the file.
     pub volume: f64,
+    /// How far it goes.
+    pub loudest: f64,
     pub muted: bool,
     pub speed: f64,
     pub delays: Delays,
@@ -203,6 +207,7 @@ struct Session {
     item: Option<Item>,
     marks: Mutex<Vec<SkipMark>>,
     anime4k: Mutex<Upscale>,
+    loud: Mutex<Loud>,
     rules: Rules,
     /// `true` once it should end.
     end: watch::Sender<bool>,
@@ -221,6 +226,14 @@ struct Upscale {
     drops: Drops,
 }
 
+/// What is done to the sound beside mpv's own volume.
+struct Loud {
+    /// Over 100 mpv is at 100, and the rest is done by a filter.
+    percent: f64,
+    /// The filters mpv has.
+    filters: String,
+}
+
 #[derive(Debug, Clone, Copy)]
 struct Rules {
     off_on_battery: bool,
@@ -228,6 +241,8 @@ struct Rules {
     integrated: bool,
     /// Sound should go to the receiver as it is.
     untouched: bool,
+    /// How loud it may get, in percent.
+    loudest: f64,
 }
 
 fn flag(settings: &Settings, path: &str, default: bool) -> bool {
@@ -261,16 +276,30 @@ fn languages(settings: &Settings, path: &str, default: &str) -> Vec<String> {
     }
 }
 
+/// How loud it may get. 100: not louder than the file.
+fn loudest(settings: &Settings) -> f64 {
+    let most = word(settings, "volumeBoostMax").parse().unwrap_or(150.0);
+    if flag(settings, "audioUntouched", false) {
+        100.0
+    } else {
+        f64::clamp(most, 100.0, sound::LOUDEST)
+    }
+}
+
+fn volume_of(settings: &Settings) -> f64 {
+    look(settings, "volume")
+        .and_then(Value::as_f64)
+        .unwrap_or(100.0)
+        .clamp(0.0, loudest(settings))
+}
+
 fn seconds(ms: i64) -> String {
     format!("{:.3}", ms as f64 / 1000.0)
 }
 
 /// The options mpv starts with, without the window it draws in.
 fn options(settings: &Settings) -> Vec<(&'static str, String)> {
-    let volume = look(settings, "volume")
-        .and_then(Value::as_f64)
-        .unwrap_or(100.0)
-        .clamp(0.0, 100.0);
+    let volume = volume_of(settings).min(100.0);
     let hint = if word(settings, "hdr") == "sdr" {
         "no"
     } else {
@@ -545,11 +574,16 @@ impl Watching {
                 applied: Preset::Off,
                 drops: Drops::new(Instant::now()),
             }),
+            loud: Mutex::new(Loud {
+                percent: volume_of(&settings),
+                filters: String::new(),
+            }),
             rules: Rules {
                 off_on_battery: flag(&settings, "anime4k/offOnBattery", true),
                 off_on_drops: flag(&settings, "anime4k/offOnDrops", true),
                 integrated: gpu::is_integrated(),
                 untouched: flag(&settings, "audioUntouched", false),
+                loudest: loudest(&settings),
             },
             end: watch::Sender::new(false),
             over: watch::Sender::new(false),
@@ -565,6 +599,7 @@ impl Watching {
             &prefer("subtitles/preferSubs", "en"),
         );
         session.read_marks().await;
+        session.shape_sound();
         session.upscale(asked);
         *self.0.now.lock() = Some(Arc::clone(&session));
         self.run(&session, signals, &settings, mark, start);
@@ -651,7 +686,10 @@ impl Watching {
                 let end = mpv.number("duration").unwrap_or(f64::MAX);
                 mpv.command(&["seek", &sane(to_s, 0.0, end)?, "absolute+exact"])
             }
-            PlayerAction::Volume { percent } => mpv.set("volume", &sane(percent, 0.0, 100.0)?),
+            PlayerAction::Volume { percent } => {
+                let percent = sane(percent, 0.0, session.rules.loudest)?;
+                session.set_volume(percent.parse().unwrap_or(100.0))
+            }
             PlayerAction::Mute { on } => mpv.set("mute", if on { "yes" } else { "no" }),
             PlayerAction::Speed { rate, once } => {
                 let rate = sane(rate, SLOWEST, FASTEST)?;
@@ -939,7 +977,8 @@ impl Session {
             paused: mpv.is("pause"),
             position_s: number("time-pos").unwrap_or(0.0).max(0.0),
             duration_s: number("duration"),
-            volume: number("volume").unwrap_or(100.0),
+            volume: self.loud.lock().percent,
+            loudest: self.rules.loudest,
             muted: mpv.is("mute"),
             speed: number("speed").unwrap_or(1.0),
             delays: Delays {
@@ -1070,6 +1109,40 @@ impl Session {
             }) => opened::habit_of_series(&self.db, *series, habit).await,
             Some(_) => Ok(()),
             None => opened::habit(&self.db, &self.path, habit).await,
+        }
+    }
+
+    fn set_volume(&self, percent: f64) -> Result<(), IpcError> {
+        let louder = {
+            let mut loud = self.loud.lock();
+            let louder = loud.percent > 100.0;
+            loud.percent = percent;
+            louder && percent > 100.0
+        };
+        self.mpv.set("volume", &percent.min(100.0).to_string())?;
+        if louder {
+            // The filter is there already: only its number changes, so nothing is heard of it.
+            let gain = format!("{:.4}", sound::gain(percent));
+            let words = ["af-command", sound::LABEL, "volume", &gain, sound::GAIN];
+            self.mpv.command(&words)?;
+            self.loud.lock().filters = sound::filters(percent);
+        } else {
+            self.shape_sound();
+        }
+        self.changed.store(true, Ordering::Relaxed);
+        Ok(())
+    }
+
+    /// Gives mpv the filters the sound needs, when it has others.
+    fn shape_sound(&self) {
+        let mut loud = self.loud.lock();
+        let filters = sound::filters(loud.percent);
+        if filters == loud.filters {
+            return;
+        }
+        match self.mpv.set("af", &filters) {
+            Ok(()) => loud.filters = filters,
+            Err(e) => tracing::warn!(error = %e.message, "shaping the sound failed"),
         }
     }
 
