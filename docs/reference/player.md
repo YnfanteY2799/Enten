@@ -64,6 +64,8 @@ The library also says that it plays H.264, HEVC, AV1, VP9, VC-1 and MPEG-2, and 
 - **Dropping:** *Drop to add* (D-88) gives the real path of a dropped file, so a whole film plays from where it is.
 - **What it remembers:** where it was left, and its audio and subtitles, for the 200 opened last. *Forget opened videos* in Settings → Playback deletes that.
 - **Kinds:** `mkv mp4 m4v mov webm avi m2ts mts ts wmv flv mpg mpeg vob ogv ogm 3gp`, also on a network share. The Safety Check of the file type runs first. While Enten is locked nothing opens; it waits for the unlock.
+- **What plays:** H.264, HEVC and AV1, also in 10 bits and HDR10, VP8, VP9, VVC, MPEG-1, 2 and 4, Xvid and DivX 3, WMV, H.263, Theora, ProRes, MJPEG and FFV1, with AAC, AC-3, E-AC-3, DTS, TrueHD, FLAC, ALAC, Opus, Vorbis, MP3, MP2, WMA and PCM.
+- **Jumps in a recording** (`.ts`, `.mts`, `.m2ts`): mpv can come out at the next whole picture, seconds too late. Enten looks where it came out and goes again from further back (`Aim`).
 
 ### Picture and sound at home
 
@@ -268,4 +270,5 @@ The others exist in `settings.schema.json`: `player.builtin`, `skip.mode`, `skip
 - The real app beside Yassett's, with its own data and on the second monitor.
 - The CPU comparison again, with the real page.
 - That Enten goes on when libmpv hangs: its decoding threads held in the real app, then *Try again*, the lock, and closing Enten.
+- One made-up video for each kind in §3 and each codec there, 42 in all, on 29 Dec 2026: each one opened on the page, jumped to a moment and went on, had its sound, and the window was measured to show its picture. VC-1 and RealVideo could not be made here and were not tried.
 - By people, not by a test: a receiver.
