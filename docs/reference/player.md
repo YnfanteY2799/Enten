@@ -131,9 +131,19 @@ The library also says that it plays H.264, HEVC, AV1, VP9, VC-1 and MPEG-2, and 
 - **Where:** drag it to any corner, or use its button. It keeps the corner until Enten closes.
 - It closes when nothing follows and when another player opens. Closing picture in picture closes the video and leaves no mini-player.
 
+### Capture (F45)
+
+- **`S` takes a still** of the picture on the screen, in the size of the video, with its subtitles (`stillSource`: also without them, or as large as the window with Anime4K). It is saved and copied, so it can be pasted at once.
+- **A clip** is the last 15 s, a **GIF** the last 5 s, or the part between `I` and `O`: at most 120 s, and `gif.maxSeconds` for a GIF. They are in the panel *Capture*.
+- **How:** a second libmpv writes the file while the video goes on (`encode.rs`), from a safe copy of the settings of the first: the same track, subtitles and look. HDR becomes SDR. One at a time. A 15 s clip of a 720p episode took 1.5 s, a 5 s GIF 4 s.
+- **Where:** a folder for each series, in `Pictures/Enten` or a folder of the user's: `Frieren - E05 - 14m32s.png`. Nothing is uploaded and nothing about the computer is written into the file.
+- **The gallery** *Captures* on the Series page has them all, with a note, *Watch from here* and *Remove*. Removing sends the file to the recycle bin after the undo.
+- A video outside the Library can be captured too; it has no gallery.
+- **Not built:** finding out what anime a still is from (F56).
+
 ### After M18
 
-Clips (F45), streaming (F120), AniSkip and detection (F42), watch party and casting.
+Streaming (F120), AniSkip and detection (F42), watch party and casting.
 
 **Not planned:** Blu-ray and DVD in any form other than an ordinary video file, `.iso` files, and a Library for films and series that are not anime. Enten is built around two modes and AniList, so that last one is a decision of its own. macOS and Linux keep external players until someone can test there.
 
@@ -147,6 +157,11 @@ Clips (F45), streaming (F120), AniSkip and detection (F42), watch party and cast
 | `player_stop` | none | `null`, once the position is written |
 | `player_pip` | `{ on: boolean }` | `null`. `not_playing` |
 | `player_place` | `{ part: { x: number; y: number; width: number; height: number } \| null }` | `null`. In pixels of the window; `invalid_args` for a side under 16. `null` is the whole window. It holds for the next video too, until `player_stop` |
+| `capture_still` | none | `Capture`. Saved, and copied when `copyToClipboard` is on. Errors: `not_playing`, `capture_failed` |
+| `capture_clip` | `{ gif: boolean; fromS: number; toS: number }` | `Capture`, when it is written. Errors: `not_playing`, `invalid_args` (under 0.2 s), `capture_busy` (one is on its way), `capture_failed` |
+| `captures_list` | `{ seriesId: number }` | `Capture[]`, the newest first |
+| `capture_note` | `{ id: number; note: string }` | `null`. At most 2000 characters; empty takes it away. `not_found`, `invalid_args` |
+| `capture_remove` | `{ id: number }` | `null`. Its file goes to the recycle bin. `not_found`, `capture_failed` |
 | `player_audio_devices` | none | `{ id: string; name: string }[]` |
 | `player_opened_with` | none | `string \| null`: the video Windows started Enten with. Answers once |
 | `player_forget_opened` | none | `null` |
@@ -170,6 +185,15 @@ type PlayerAction =
   | { do: "style"; style: { size: number; position: number; font: string; outline: boolean; background: boolean; forceStyle: boolean } }
   | { do: "device"; id: string };            // "" is the usual one
 type SkipMark = { type: "op" | "ed" | "recap"; startS: number; endS: number; origin: "chapters" | "user" };
+type Capture = {
+  id: number | null; seriesId: number | null;             // null: of a video outside the Library, it is in no gallery
+  unit: { kind: string; number: number } | null;
+  kind: "still" | "clip" | "gif";
+  path: string; positionS: number; durationS: number | null;   // null: a still
+  note: string | null; createdAt: number;
+  missing: boolean;                                       // its file is not there any more
+  picture: string | null;                                 // a small one; with /whole after it the still or the GIF itself
+};
 type WatchState = {
   fileId: number | null;                     // null: a video outside the Library
   name: string; unitId: number | null; seriesId: number | null;
@@ -218,6 +242,8 @@ CREATE TABLE opened_videos (  -- videos outside the Library; only the 200 opened
 
 **Migration 0024** (F123): `series_prefs` and `opened_videos` gain `speed` (0.25 to 4), `audio_delay_ms` and `sub_delay_ms`. `NULL` is as usual.
 
+**Migration 0025** (F45): `captures`: `series_id`, `unit_id`, `kind`, `path`, `position_s`, `duration_s`, `note`, `created_at`. The files belong to the user, so a series that is removed leaves them alone.
+
 **New settings**
 
 | Key | Values | Default |
@@ -231,7 +257,7 @@ CREATE TABLE opened_videos (  -- videos outside the Library; only the 200 opened
 | `player.openWith` | on, off | off |
 | `player.holdSpeed` | 1.25–4 | 2 |
 
-The others exist in `settings.schema.json`: `player.builtin`, `skip.mode`, `skip.types`, `subtitles.preferAudio`, `subtitles.*`, `autoplay.*` (not `canonOnly`), `anime4k.*`, `mediaControls.*`.
+The others exist in `settings.schema.json`: `player.builtin`, `skip.mode`, `skip.types`, `subtitles.preferAudio`, `subtitles.*`, `autoplay.*` (not `canonOnly`), `anime4k.*`, `capture.*`, `mediaControls.*`. New under `capture`: `clipFormat` (`mp4`, `webm`) and `gif.format` (`gif`, `webp`).
 
 ## 6. How it is checked
 

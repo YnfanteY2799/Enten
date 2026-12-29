@@ -230,6 +230,11 @@ Contract, `PlayerAction`, `SkipMark` and `WatchState`: `player.md` §4. Windows 
 | `player_stop` | none | `null`, once the position is written | 18 |
 | `player_pip` | `{ on: boolean }` | `null`. Enten's window becomes small, without a frame and over the others, and is put back. `player_stop` and the lock put it back too. Error: `not_playing` | 18 (F123) |
 | `player_place` | `{ part: { x: number; y: number; width: number; height: number } \| null }` | `null`. The video is drawn in a part of the window (the mini-player), or in all of it. Error: `invalid_args` | 18 (F165) |
+| `capture_still` | none | `Capture` (`player.md` §4). Errors: `not_playing`, `capture_failed` | 18 (F45) |
+| `capture_clip` | `{ gif: boolean; fromS: number; toS: number }` | `Capture`, when it is written. Errors: `not_playing`, `invalid_args`, `capture_busy`, `capture_failed` | 18 (F45) |
+| `captures_list` | `{ seriesId: number }` | `Capture[]`, the newest first | 18 (F45) |
+| `capture_note` | `{ id: number; note: string }` | `null`. Errors: `not_found`, `invalid_args` | 18 (F45) |
+| `capture_remove` | `{ id: number }` | `null`. Its file goes to the recycle bin. Errors: `not_found`, `capture_failed` | 18 (F45) |
 | `player_audio_devices` | none | `{ id: string; name: string }[]` | 18 |
 | `player_opened_with` | none | `string \| null`: the video Windows started Enten with. Answers once | 18 |
 | `player_forget_opened` | none | `null` | 18 |
