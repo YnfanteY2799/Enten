@@ -67,6 +67,14 @@ export default function OwnPlayerGroup(): ReactNode {
 			{language("preferSubs")}
 			<SegmentedRow
 				disabled={!ready}
+				value={tracks.preferFull ? "full" : "signs"}
+				title={t("settings.playback.own.preferFull")}
+				hint={t(`settings.playback.own.preferFull.${tracks.preferFull ? "full" : "signs"}Hint`)}
+				onChange={(first): void => patchTracks({ preferFull: first === "full" })}
+				options={(["full", "signs"] as const).map((value) => ({ value, label: t(`settings.playback.own.preferFull.${value}`) }))}
+			/>
+			<SegmentedRow
+				disabled={!ready}
 				value={skip.mode}
 				title={t("settings.playback.own.skip")}
 				hint={t(`settings.playback.own.skip.${skip.mode}Hint`)}
