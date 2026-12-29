@@ -453,9 +453,9 @@ Error codes: `not_found`, `folder_offline` (the library folder cannot be reached
 | `library_info_clear` | none | `{ removed: number; left: number; offline: number }`: deletes the `.enten/series.json` files Enten wrote, in both modes. `left`: could not be deleted; `offline`: folders that are not connected. `job_running` |
 | `library_rebuild` | `{ mode }` | `null`, when it has started. `job_running`, also while a move waits to go on |
 | `library_names_preview` | `{ names: LibraryNames }` | `NamePreview[]`, one per kind of both modes. Saves nothing. `paths`: below the library folder, up to 3 files of your library, or an example when there is none; empty when a piece is unknown or the path cannot be used |
-| `tidy_list` | `{ mode; seriesIds?: number[] }` | `TidyFile[]`, only names that would change |
-| `tidy_run` | `{ fileIds: number[] }` | `null`, when it has started. Reads each name again first |
-| `tidy_undo` | none | `{ restored: number; left: number }` |
+| `tidy_list` | `{ mode; seriesIds?: number[] }` | `{ files: TidyFile[]; undo: { files: number; mode: Mode; at: number } \| null }`: only names that would change, and the last tidy while something of it can be put back |
+| `tidy_run` | `{ fileIds: number[] }` | `null`, when it has started. Reads each name again first. Files of one mode. `job_running`, also while a move waits to go on |
+| `tidy_undo` | none | `{ restored: number; left: number }`, when it is done. `left`: could not go back now, and can be tried again. `job_running` |
 | `library_add_look` | `{ mode; paths: string[] }` | `AddGroup[]` |
 | `library_add` | `{ mode; groups: { paths: string[]; anilistId: number \| null }[]; how: "copy" \| "move" }` | `null`, when it has started |
 | `franchise_groups` | `{ mode }` | `{ id: number; title: string; seriesIds: number[] }[]`, two series or more each |
@@ -468,7 +468,7 @@ type Category = { id: number; mode: Mode; name: string; sort: string; takesNew: 
 type LibraryFolder = { mode: Mode; path: string; main: boolean; online: boolean; files: number; series: number; bytes: number; freeBytes: number | null };
 type LibraryNames = { episode: string; film: string; volume: string; chapter: string };
 type NamePreview = { kind: keyof LibraryNames; paths: string[]; error: "no_title" | "no_number" | "bad_path" | "not_read_back" | "unknown_piece" | null };
-type TidyFile = { fileId: number; seriesId: number; from: string; to: string; ticked: boolean; locked: "qbittorrent" | null };
+type TidyFile = { fileId: number; seriesId: number; title: string; from: string; to: string; ticked: boolean; locked: "qbittorrent" | "folder_offline" | null; along: number; count: number };   // from, to: below the library folder; along: its subtitles; count: more than 1 for the extras of a series, which are one line
 type AddGroup = { paths: string[]; inLibrary: boolean; guess: SeriesCard | null; units: { kind: UnitKind; number: number }[]; bytes: number; refused: string[] };
 type StoryPart = { relation: string; series: SeriesCard; apart: boolean };
 type LibraryJob = {
@@ -481,7 +481,7 @@ type LibraryJob = {
 type JobSpot = { series: string; kind: UnitKind | null; number: number | null; to: number | null };   // of a file with another series or episode now
 ```
 
-One event: `enten:library-job` with a `LibraryJob`, at most twice a second. `reason` is `in_use`, `changed`, `no_permission`, `disk_full`, `folder_offline`, `qbittorrent`, `unknown` (not of the library), or what the system said. A rebuild has its own: `other_series`, `other_episode`, `needs_series`, `folder_offline`, `unsure` (nothing says its series, so it kept the one it had), `not_asked` (AniList did not answer, so it kept it). New error codes: `name_taken`, `folder_overlaps`, `folder_refused`, `job_running`.
+One event: `enten:library-job` with a `LibraryJob`, at most twice a second. `reason` is `in_use`, `changed`, `no_permission`, `disk_full`, `folder_offline`, `qbittorrent`, `unknown` (not of the library), or what the system said. *Tidy names* also has `taken` (something else has that name). A rebuild has its own: `other_series`, `other_episode`, `needs_series`, `folder_offline`, `unsure` (nothing says its series, so it kept the one it had), `not_asked` (AniList did not answer, so it kept it). New error codes: `name_taken`, `folder_overlaps`, `folder_refused`, `job_running`.
 
 ### Rules
 

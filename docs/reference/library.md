@@ -21,7 +21,7 @@ A finished download goes from quarantine **straight into the library**. `<app da
 | Anything else in the torrent | `{Title}/Extras/`, relative path kept |
 | No sure series | `Unsorted/{release name}/`, names and folders kept |
 
-- `{Title}` is the name Enten shows: the user's own, else English, else romaji. Changing it later moves nothing.
+- `{Title}` is AniList's English title, else the romaji one. A title of the user's own is only for showing (§6.5): no file is named by it.
 - `{season}` is the one in the release name, else the one in the series' own title (*Season 2*), else 1. The episode number stays as released; Enten does not guess at absolute numbering.
 - An empty tag leaves no brackets. Characters Windows refuses, trailing dots and spaces, and reserved names (`CON`, `NUL` …) are replaced on every OS. The title is shortened when the full path would pass 240 characters.
 - An existing file is never overwritten: the new one gets ` (1)`.
@@ -797,6 +797,21 @@ How it is told (added while building):
 - Files stay in the library folder they are in. Subtitles go with their video. Nothing is ever overwritten, and folders left empty go.
 - Files Enten did not file are not ticked by itself: they are yours. Files qBittorrent may still use cannot be ticked, and it says why.
 - *Undo* puts every name back. It is there until the next time you tidy, also after a restart.
+
+How it is told (added while building):
+
+- **Where:** Settings › Library › *Names*, for a whole mode; *Select several* in the Library; *More* on the Series page. All three open the same dialog.
+- **The dialog** lists the files by series, each with its old and new name. With several series each shows its first lines, and *Show 20 more* the rest. *Tick all* works on one series, *Tick every file* on the whole list.
+- **The new name is made from what the library knows of a file**: its series, its episode, group and resolution. The old name does not matter, so it is also for files with a name of another program.
+- **Extras** keep their own names. When the folder of their series is another one now, they are one line, and go together.
+- **A chapter made of images** is renamed as a folder, with everything in it.
+- **Two files that want the same name:** the second gets ` (1)`. Two that have each other's name swap them.
+- **A folder that is not connected:** its files are in the list, cannot be ticked, and it says why. The others go.
+- **It runs as the one long job**, with *Stop* and *Go on*. A file that is open is tried once more at the end. What kept its name is listed with the reason.
+- ***Undo*** is in the message at the end, and in the dialog with the date. A file you moved or renamed since is left alone. One that cannot go back now, because it is open or its old name is taken, stays in *Undo* for another try. When nothing got a new name, the *Undo* of the time before stays.
+- *Pick series* still moves a file that was tidied. When its release does not say the episode, the file is only linked, and stays where it is.
+
+**Built 28 Dec 2026** (`library/sorting/tidy.rs`, `library/tidying.rs`, `Library/parts/tidy/`, `Settings/parts/library/TidyNamesRow.tsx`). Tests cover episodes with subtitles, films, volumes, folders of images, extras, names that are taken, files that swap names, a file that is open, a drive that is away, a stop, *Undo* in parts, and *Pick series* after it. In the running app, with made-up files: 35 anime files were renamed and the one another program had open kept its name; after a restart *Undo* put every file back, with progress, history and lists as they were; the app was ended by force at file 29 of 40, *Go on* did the rest and *Undo* put all 40 back; 12 manga files the same from the message, with one drive away. In the mocked preview: the three places it opens from, 4000 files, errors, the keyboard, Spanish and light at 900 px, manga. Not tried for real: a file that is being shared, macOS and Linux.
 
 **11. Drop to add.** Drop videos, manga or whole folders on the window. A dialog groups them by series, with Enten's guess, and you can pick another.
 
