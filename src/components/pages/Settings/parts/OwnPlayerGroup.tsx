@@ -74,6 +74,14 @@ export default function OwnPlayerGroup(): ReactNode {
 				options={(["off", "button", "auto"] as const).map((value) => ({ value, label: t(`settings.playback.own.skip.${value}`) }))}
 			/>
 			<SegmentedRow
+				disabled={!ready}
+				value={String(player.holdSpeed)}
+				title={t("settings.playback.own.hold")}
+				hint={t("settings.playback.own.hold.hint")}
+				options={["1.5", "2", "3"].map((value) => ({ value, label: `${value}×` }))}
+				onChange={(rate): void => patch({ holdSpeed: Number(rate) })}
+			/>
+			<SegmentedRow
 				title="Anime4K"
 				disabled={!ready}
 				value={upscale.preset}

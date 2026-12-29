@@ -3636,6 +3636,8 @@
 	"settings.playback.own.hdr.auto": "Auto",
 	"settings.playback.own.hdr.sdr": "Always convert",
 	"settings.playback.own.untouched": "Send surround sound to a receiver as it is",
+	"settings.playback.own.hold": "Hold to go faster",
+	"settings.playback.own.hold.hint": "While you hold Space or the picture. Let go and it plays as before.",
 	"settings.playback.own.untouched.hint": "Dolby and DTS. No other program can use that device meanwhile. Not tested yet on a real one.",
 	"settings.playback.own.openWith": "Offer Enten in “Open with” in Windows",
 	"settings.playback.own.openWith.hint": "For video files. Your default program stays the same.",

@@ -3636,6 +3636,8 @@
 	"settings.playback.own.hdr.auto": "Automático",
 	"settings.playback.own.hdr.sdr": "Convertir siempre",
 	"settings.playback.own.untouched": "Enviar el sonido envolvente a un receptor tal cual",
+	"settings.playback.own.hold": "Mantén para ir más rápido",
+	"settings.playback.own.hold.hint": "Mientras mantienes la barra espaciadora o la imagen. Al soltar sigue como antes.",
 	"settings.playback.own.untouched.hint": "Dolby y DTS. Mientras tanto ningún otro programa puede usar ese dispositivo. Aún no se ha probado en uno real.",
 	"settings.playback.own.openWith": "Ofrecer Enten en «Abrir con» en Windows",
 	"settings.playback.own.openWith.hint": "Para archivos de vídeo. Tu programa predeterminado no cambia.",
