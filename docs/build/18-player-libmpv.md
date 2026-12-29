@@ -1,5 +1,7 @@
 # M18 — Built-in player ("Silver Screen", v1.4)
 
+> **Built for Windows, 29 Dec 2026.** The contract is [`../reference/player.md`](../reference/player.md); where it differs from this file, it wins. What is in the code is in [`../STATUS.md`](../STATUS.md).
+
 ## Goal
 
 Watch inside Enten via libmpv, with per-series audio/subtitle memory, intro skip, optional Anime4K, same progress pipeline as F20. External players remain supported. **Check libmpv build licensing (LGPL vs GPL) before shipping.**

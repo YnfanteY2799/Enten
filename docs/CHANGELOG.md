@@ -4,6 +4,18 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.29 · 29 Dec 2026 — Enten's own player
+
+**Why:** Yassett asked for M18 before the milestones in between, and for a player that takes any video on the computer (D-91, D-92).
+
+### What changed
+
+- `reference/player.md` is new: the contract of M18, what the test showed, and what Enten does not do for legal reasons.
+- Migration 0023 (`schema-v15-player.sql`), ten commands and two events in `ipc.md`, five keys under `player` in `settings.schema.json`. `player_open` takes an optional `player`, for *Open in another player*.
+- The idle time of the lock does not run while a video plays (`player.md` §3).
+
+---
+
 ## v1.28 · 27 Dec 2026 — The Series page, second round
 
 **Why:** Yassett used the page and asked for nine changes.
