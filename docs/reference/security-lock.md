@@ -41,7 +41,7 @@ Nothing in Rust has to be removed because no profile code exists there.
 
 | setting | values | default | what it does |
 |---|---|---|---|
-| `security.autoLock` | `30s` · `1` · `5` · `15` · `never` | `5` | idle time without pointer, key, wheel or touch input |
+| `security.autoLock` | `30s` · `1` · `5` · `15` · `never` | `5` | idle time without pointer, key, wheel or touch input. It waits while Enten's own player plays (M18) |
 | `security.lockOnStart` | on / off | on | lock at every launch |
 | `security.lockOnMinimize` | on / off | off | lock when the window is minimised or hidden to the tray |
 | `security.lockOnSystemLock` | on / off | on | lock when the OS session locks or the device sleeps (`WTS_SESSION_LOCK`, `NSWorkspaceScreensDidSleep`, Android screen off) |

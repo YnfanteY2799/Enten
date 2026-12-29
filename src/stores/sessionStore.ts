@@ -1,6 +1,7 @@
 import { lockCheck, lockNow, lockOsVerify, lockStatus, type AutoLock, type LockFlags } from "@/api/Lock/index.ts";
 import { defaultSchedule } from "@/utils/functions/schedule.ts";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { usePlayerStore } from "@/stores/playerStore.ts";
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
 
@@ -182,7 +183,8 @@ export function bindLockSessionEvents(): () => void {
 		if (cancelled) return;
 		const { lockEnabled, locked, autoLock } = useSessionStore.getState();
 		const ms = autoLockMs(autoLock);
-		if (!lockEnabled || locked || ms === null) return;
+		// Nobody touches anything while a video plays. The time starts once it is paused or over.
+		if (!lockEnabled || locked || ms === null || usePlayerStore.getState().playing) return;
 		idleTimer = window.setTimeout((): void => {
 			useSessionStore.getState().lock();
 		}, ms);
@@ -239,10 +241,15 @@ export function bindLockSessionEvents(): () => void {
 		armIdle();
 	});
 
+	const unsubPlayer = usePlayerStore.subscribe(({ playing }, prev) => {
+		if (playing !== prev.playing) armIdle();
+	});
+
 	return (): void => {
 		cancelled = true;
 		clearIdle();
 		unsubStore();
+		unsubPlayer();
 		for (const name of activityEvents) {
 			window.removeEventListener(name, onActivity, activityOpts);
 		}
