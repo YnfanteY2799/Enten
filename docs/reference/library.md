@@ -899,6 +899,16 @@ How it works (added while building):
 
 - **Changed from the docs:** they also give *Space* to it. *Space* already opens *A look inside* (§6.6), and stays so. The note on the shortcuts says both.
 
+How it works (added while building):
+
+- **Which card:** the one under the pointer or the one with the focus, whichever was reached last. The large favorites at the top of *Favorites* count too.
+- **In *A look inside*** `P` does what the button there does.
+- **Nothing next:** a message says so, as *Nothing to watch next in Demon Slayer.*
+- **It stays out** while you type, while a list, a menu or a window is open, while *Select* is on, and with Ctrl, Alt or ⌘.
+- **The note** is a line under the shelf with all its keys: the arrows, Enter, `P`, Space and `E`; with *Select* on, the arrows and Space. It is not there on narrow windows and touch screens. The tooltip of *Watch E12* on a card names the key.
+
+**Built 29 Dec 2026** (`Library/utils/usePlayKey.ts`, `useGoOn.ts`, `play.ts`; `Library/parts/ShelfKeys.tsx`, `GoOnButton.tsx`, `LookInside.tsx`). The button and the key ask the same function what comes next. Tried in the running app with real key presses: an episode that is here (it asks which player, as none was picked), one that is not, a card under the pointer, and a chapter that is here. In the mocked preview also: nothing next, the favorites, *A look inside*, the pointer after the keyboard and the other way round, the search field, an open window, *Select*, a drop-down list, Ctrl, dark and light, English and Spanish.
+
 **16. Seasons as one card, and the watch order.** Both use AniList's relations.
 
 - **One card:** the parts of one story in the Library (seasons, films, side stories, recaps) share a card with a stack behind it and *3 parts*. It shows the part you would go on with. A press opens it in place (`?franchise=<id>`), in order.

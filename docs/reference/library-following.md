@@ -32,7 +32,7 @@
 - **Cards (grid):** cover 2:3, progress bar at the bottom edge at rest, *N new* badge for unwatched releases. Hover or focus: the card lifts (translate −4 px), the cover zooms slightly (decorative scale, D-57 d), next-up text slides in (*Next · E28 / Ch 172*, units left, length), a 40–44 px play button appears. Phones: play button always shown, no hover.
 - **List:** cover, title + native title, ink progress, next-up, play. **Compact:** dense cover grid with the title on the cover.
 - **Chips:** Collections (with count, tracker badge for imported categories, F140) and Tags (from genres + user tags). Toggling a chip filters; an empty result shows a kaomoji with *Clear filters*.
-- **Keyboard:** the grid is one tab stop; ←/→/↑/↓ move by the real column count, Home / End, Enter opens the series, P or Space plays the next unit.
+- **Keyboard:** the grid is one tab stop; ←/→/↑/↓ move by the real column count, Home / End, Enter opens the series, P plays or finds the next unit, Space opens *A look inside* (`library.md` §6.13-15).
 - **Motion:** items use layout (FLIP) transitions on filter changes; view switch crossfades; reduced motion = no lift, no zoom, no slide.
 - **Settings:** `library.view` (grid · list · compact, default grid), `library.groupFranchises` (default true).
 
