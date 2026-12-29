@@ -140,6 +140,17 @@ export default function WatchPage(): ReactNode {
 		if (there.title) showToast({ key: "watch-value", tone: "info", seconds: 2, text: there.title });
 	}
 
+	function loopNext(): void {
+		if (!state) return;
+		const now = position.get();
+		const { fromS, toS } = state.loop;
+		if (fromS === null) act({ do: "loop", fromS: now, toS: null });
+		else if (toS !== null) act({ do: "loop", fromS: null, toS: null });
+		else if (Math.abs(now - fromS) < 0.5) showToast({ key: "watch-value", tone: "error", text: t("watch.loop.short") });
+		// Gone back meanwhile: then this is A.
+		else act({ do: "loop", fromS: Math.min(fromS, now), toS: Math.max(fromS, now) });
+	}
+
 	function subtitles(): void {
 		const subs = state?.tracks.filter(({ kind }) => kind === "subs") ?? [];
 		const now = subs.find(({ selected }) => selected);
@@ -250,6 +261,7 @@ export default function WatchPage(): ReactNode {
 		anime4k: toggleAnime4k,
 		faster: changeSpeed,
 		chapter: goToChapter,
+		loop: loopNext,
 		escape: leave,
 		wake,
 	});
@@ -404,7 +416,7 @@ export default function WatchPage(): ReactNode {
 						)}
 						{panel === "subs" && <TracksPanel tracks={state.tracks} inSeries={state.seriesId !== null} act={act} />}
 						{panel === "sound" && <SoundPanel state={state} act={act} onVolume={setVolume} />}
-						{panel === "playback" && <PlaybackPanel act={act} state={state} onSeek={seek} position={position} />}
+						{panel === "playback" && <PlaybackPanel act={act} state={state} onSeek={seek} onLoop={loopNext} position={position} />}
 						{panel === "anime4k" && <Anime4kPanel preset={state.anime4k} onPick={setAnime4k} />}
 						{panel === "elsewhere" && <ElsewherePanel onOpen={(kind): void => void openIn(kind)} />}
 						{panel === "safety" && <SafetyPanel />}

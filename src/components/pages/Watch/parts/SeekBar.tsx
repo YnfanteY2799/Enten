@@ -4,13 +4,15 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useRef, type ReactNode } from "react";
 import { MARK_SHORT } from "../utils/words.ts";
 
-import type { Chapter, SkipMark } from "@/api/Player/index.ts";
+import type { Chapter, SkipMark, WatchState } from "@/api/Player/index.ts";
 
 type SeekBarProps = {
 	position: MotionValue<number>;
 	durationS: number;
 	marks: ReadonlyArray<SkipMark>;
 	chapters: ReadonlyArray<Chapter>;
+	/** The part that plays again and again. */
+	loop: WatchState["loop"];
 	onSeek: (toS: number) => void;
 };
 
@@ -21,10 +23,10 @@ type SeekBarProps = {
  *
  * @example
  * ```tsx
- * <SeekBar position={position} durationS={1440} marks={marks} chapters={chapters} onSeek={seek} />
+ * <SeekBar position={position} durationS={1440} marks={marks} chapters={chapters} loop={loop} onSeek={seek} />
  * ```
  */
-export default function SeekBar({ position, durationS, marks, chapters, onSeek }: SeekBarProps): ReactNode {
+export default function SeekBar({ position, durationS, marks, chapters, loop, onSeek }: SeekBarProps): ReactNode {
 	// Refs
 	const inputRef = useRef<HTMLInputElement>(null);
 
@@ -73,6 +75,14 @@ export default function SeekBar({ position, durationS, marks, chapters, onSeek }
 					</span>
 				</div>
 			))}
+			{loop.fromS !== null && (
+				<div
+					data-loop
+					aria-hidden
+					style={{ left: `${String((loop.fromS / durationS) * 100)}%`, width: `${String((((loop.toS ?? loop.fromS) - loop.fromS) / durationS) * 100)}%` }}
+					className="absolute top-1/2 h-4 min-w-0.5 -translate-y-1/2 border-x-2 border-white bg-white/25"
+				/>
+			)}
 			<m.div
 				style={{ left }}
 				className="pointer-events-none absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow group-focus-within/seek:ring-2 group-focus-within/seek:ring-white group-focus-within/seek:ring-offset-2 group-focus-within/seek:ring-offset-black"

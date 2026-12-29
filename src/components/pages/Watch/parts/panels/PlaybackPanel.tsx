@@ -1,5 +1,6 @@
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import ChapterList from "./ChapterList.tsx";
+import LoopRow from "./LoopRow.tsx";
 import { PanelTitle } from "../WatchPanel.tsx";
 import { SPEEDS } from "../../utils/words.ts";
 import { RING } from "../RoundButton.tsx";
@@ -13,6 +14,7 @@ type PlaybackPanelProps = {
 	act: (action: PlayerAction) => void;
 	position: MotionValue<number>;
 	onSeek: (toS: number) => void;
+	onLoop: () => void;
 };
 
 /**
@@ -20,10 +22,10 @@ type PlaybackPanelProps = {
  *
  * @example
  * ```tsx
- * <PlaybackPanel state={state} act={act} position={position} onSeek={seek} />
+ * <PlaybackPanel state={state} act={act} position={position} onSeek={seek} onLoop={loop} />
  * ```
  */
-export default function PlaybackPanel({ state, act, position, onSeek }: PlaybackPanelProps): ReactNode {
+export default function PlaybackPanel({ state, act, position, onSeek, onLoop }: PlaybackPanelProps): ReactNode {
 	const { speed, sound, seriesId, chapters } = state;
 
 	// Hooks
@@ -49,6 +51,7 @@ export default function PlaybackPanel({ state, act, position, onSeek }: Playback
 			<p className="mt-2 mb-0 text-[12.5px] text-pretty text-white/70">
 				{t(sound.untouched ? "watch.speed.untouched" : seriesId === null ? "watch.speed.video" : "watch.speed.series")}
 			</p>
+			<LoopRow loop={state.loop} onNext={onLoop} />
 			{chapters.length > 1 && <ChapterList chapters={chapters} position={position} onSeek={onSeek} />}
 		</>
 	);

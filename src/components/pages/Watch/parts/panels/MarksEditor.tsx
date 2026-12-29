@@ -5,7 +5,7 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { showToast } from "@/stores/undoStore.ts";
 import { PanelTitle } from "../WatchPanel.tsx";
 import { useState, type ReactNode } from "react";
-import { RING } from "../RoundButton.tsx";
+import { PILL } from "../RoundButton.tsx";
 
 import type { MotionValue } from "motion/react";
 
@@ -14,8 +14,6 @@ type MarksEditorProps = {
 	marks: ReadonlyArray<SkipMark>;
 	position: MotionValue<number>;
 };
-
-const PILL = `${RING} h-8 shrink-0 rounded-full border border-white/20 px-3 text-[12.5px] font-medium hover:bg-white/10`;
 
 /**
  * Where the opening and the ending are, for files that do not say it (F42): two presses while it plays. It then counts for the later episodes too.
