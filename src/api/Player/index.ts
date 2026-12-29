@@ -160,6 +160,14 @@ export function playerPip(on: boolean): Promise<null> {
 	return invoke<null>("player_pip", { on });
 }
 
+/** A part of the window, in its own pixels: CSS pixels times `devicePixelRatio`. */
+export type PlayerPlace = { x: number; y: number; width: number; height: number };
+
+/** The mini-player (F165). `null`: the video has the whole window. It stays like that for the next video, until `playerStop`. */
+export function playerPlace(part: PlayerPlace | null): Promise<null> {
+	return invoke<null>("player_place", { part });
+}
+
 export const audioDevicesOptions = queryOptions({
 	queryKey: ["player", "devices"] as const,
 	queryFn: () => invoke<Array<AudioDevice>>("player_audio_devices"),
