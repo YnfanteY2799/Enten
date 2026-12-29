@@ -70,6 +70,7 @@ fn the_page_and_rust_use_the_same_words() {
         sound: Sound {
             device: String::new(),
             untouched: false,
+            dialogue: Dialogue::Off,
         },
     };
     let sent = serde_json::to_value(state).unwrap();

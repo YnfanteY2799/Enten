@@ -33,6 +33,7 @@ pub use self::kinds::{KINDS as VIDEO_KINDS, is_video_name};
 pub use self::marks::{Chapter, MarkType, SkipMark};
 use self::mpv::{Mpv, Signal};
 use self::opened::{Habit, Picks};
+pub use self::sound::Dialogue;
 use self::surface::Surface;
 use self::tracks::{Choice, Pick};
 pub use self::tracks::{Track, TrackKind};
@@ -121,6 +122,7 @@ pub struct Sound {
     pub device: String,
     /// It goes to the receiver as it is in the file.
     pub untouched: bool,
+    pub dialogue: Dialogue,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -142,6 +144,10 @@ pub enum PlayerAction {
     },
     Mute {
         on: bool,
+    },
+    /// Voices stand out from music and effects.
+    Dialogue {
+        level: Dialogue,
     },
     /// `once`: only for now, as while a key is held. Otherwise the series keeps it.
     Speed {
@@ -230,6 +236,7 @@ struct Upscale {
 struct Loud {
     /// Over 100 mpv is at 100, and the rest is done by a filter.
     percent: f64,
+    dialogue: Dialogue,
     /// The filters mpv has.
     filters: String,
 }
@@ -576,6 +583,9 @@ impl Watching {
             }),
             loud: Mutex::new(Loud {
                 percent: volume_of(&settings),
+                dialogue: look(&settings, "dialogue")
+                    .and_then(|level| Dialogue::deserialize(level).ok())
+                    .unwrap_or_default(),
                 filters: String::new(),
             }),
             rules: Rules {
@@ -689,6 +699,12 @@ impl Watching {
             PlayerAction::Volume { percent } => {
                 let percent = sane(percent, 0.0, session.rules.loudest)?;
                 session.set_volume(percent.parse().unwrap_or(100.0))
+            }
+            PlayerAction::Dialogue { level } => {
+                session.loud.lock().dialogue = level;
+                session.shape_sound();
+                session.changed.store(true, Ordering::Relaxed);
+                Ok(())
             }
             PlayerAction::Mute { on } => mpv.set("mute", if on { "yes" } else { "no" }),
             PlayerAction::Speed { rate, once } => {
@@ -1010,6 +1026,7 @@ impl Session {
                 untouched: mpv
                     .get("audio-out-params/format")
                     .is_some_and(|format| format.starts_with("spdif")),
+                dialogue: self.loud.lock().dialogue,
             },
         }
     }
@@ -1113,19 +1130,20 @@ impl Session {
     }
 
     fn set_volume(&self, percent: f64) -> Result<(), IpcError> {
-        let louder = {
+        let there = {
             let mut loud = self.loud.lock();
-            let louder = loud.percent > 100.0;
             loud.percent = percent;
-            louder && percent > 100.0
+            let now = sound::filters(percent, loud.dialogue);
+            !now.is_empty() && !loud.filters.is_empty()
         };
         self.mpv.set("volume", &percent.min(100.0).to_string())?;
-        if louder {
+        if there {
             // The filter is there already: only its number changes, so nothing is heard of it.
             let gain = format!("{:.4}", sound::gain(percent));
             let words = ["af-command", sound::LABEL, "volume", &gain, sound::GAIN];
             self.mpv.command(&words)?;
-            self.loud.lock().filters = sound::filters(percent);
+            let mut loud = self.loud.lock();
+            loud.filters = sound::filters(percent, loud.dialogue);
         } else {
             self.shape_sound();
         }
@@ -1135,8 +1153,12 @@ impl Session {
 
     /// Gives mpv the filters the sound needs, when it has others.
     fn shape_sound(&self) {
+        // What goes to a receiver as it is cannot be shaped.
+        if self.rules.untouched {
+            return;
+        }
         let mut loud = self.loud.lock();
-        let filters = sound::filters(loud.percent);
+        let filters = sound::filters(loud.percent, loud.dialogue);
         if filters == loud.filters {
             return;
         }
