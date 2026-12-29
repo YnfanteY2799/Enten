@@ -49,6 +49,8 @@ ed25519-dalek = { version = "3.0.0", features = ["rand_core"] }
 base64 = "0.23.1"
 serde_json_canonicalizer = "0.4.1"
 jsonschema = "0.68.0"
+# M18: libmpv is loaded from its own file, never linked (LGPL).
+libloading = "0.9"
 regex = "1"
 librqbit = "9.1.0"
 # The error type of librqbit's storage traits.

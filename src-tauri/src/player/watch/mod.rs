@@ -4,6 +4,7 @@ mod anime4k;
 mod gpu;
 mod kinds;
 mod marks;
+mod mpv;
 mod opened;
 #[cfg_attr(not(windows), path = "surface_none.rs")]
 mod surface;
