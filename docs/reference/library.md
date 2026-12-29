@@ -122,14 +122,18 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 | mpv | JSON IPC over a named pipe / socket | Second |
 | MPC-HC / BE | Window messages (`/slave`), Windows only | Third; same |
 | IINA | mpv's IPC | Written, untested without a Mac |
-| PotPlayer, custom | Only knows when it closes | Asks *Finished episode 27?* |
+| PotPlayer | Its window is asked where it is (`WM_USER`, `player/pot.rs`), Windows only | Fourth; tested with a stand-in only |
+| custom | Only knows when it closes | Asks *Finished episode 27?* |
 
+- **PotPlayer** has no official words for this; Enten uses the numbers that remote controls for it use: `0x5002` the length, `0x5004` where it is, `0x5006` whether it plays. It counts only while its title has the name of the file, or, when the user changed what the title shows, while the length is the same: by itself PotPlayer goes on to the next file of the folder. When it does not answer, the user is asked, as with *custom*.
+- **Where the programs are:** the usual folders, and then what Windows knows (`App Paths` and `Applications` in the registry). A program the user shows Enten is kept for its player (`player.external.paths`), so a series can have mpv while everything else opens in VLC, each from anywhere.
+- **Options of your own** for each player (`player.external.options`), such as `--fullscreen`. Enten's come after them, so the place is still kept.
 - Without a position, closing the player asks, pre-answered from the time it was open against the episode's length.
-- **Continue frames (F160):** the player takes the picture of the stop point (VLC's and mpv's snapshot commands), kept in `<app data>/images/frames`, replaced each time, deleted once the unit is watched. No ffmpeg. Proven with VLC. Without a picture the row shows the banner. `home.continueFrames` turns it off.
+- **Continue frames (F160):** the player takes the picture of the stop point (VLC's and mpv's snapshot commands), kept in `<app data>/images/frames`, replaced each time, deleted once the unit is watched. No ffmpeg. Proven with VLC. For MPC-HC, MPC-BE and PotPlayer, which give none, Enten takes it from the file with its own libmpv (Windows). Without a picture the row shows the banner. `home.continueFrames` turns it off.
 
 *Built 26 Dec 2026 (`src-tauri/src/player/`, `src/components/session/parts/player/`).*
 
-- **What was tested:** VLC 3.0.24 on Windows, for real: resume, position, pause, the ending chapter, a file with two episodes, the picture, folders with accents. mpv (10 Dec 2026 build) and MPC-HC 2.8.7 the same way on 27 Dec 2026, with portable copies; MPC-HC gives no picture. MPC-BE, IINA and PotPlayer are written from their documentation and tested only against stand-ins.
+- **What was tested:** VLC 3.0.24 on Windows, for real: resume, position, pause, the ending chapter, a file with two episodes, the picture, folders with accents. mpv (10 Dec 2026 build) and MPC-HC 2.8.7 the same way on 27 Dec 2026, with portable copies; MPC-HC gives no picture. PotPlayer is not on the build machine: `player::tests::potplayer_is_followed` (`ENTEN_TEST_POT`) ran on 29 Dec 2026 against a small program that answers like it. MPC-BE, IINA and PotPlayer are written from their documentation and tested only against stand-ins.
 - **MPC-HC / BE talk to a window of Enten's** that is never shown (`player/slave.rs`), so they open no port and Windows Firewall has nothing to ask. Only the first player that connects to it is heard. Their web interface is not used: by default it answers the whole network and lists folders of the disk.
 - **VLC serves one page of Enten's own** (`now.json`), not its web interface, on `127.0.0.1` behind a password made for each launch. Nothing in the user's VLC settings changes. It is started inside that page's folder, because VLC cannot serve a path with an accent in it.
 - **The picture** is taken every minute and on pause, with the user's own snapshot settings put back right after and VLC's text off for that moment.

@@ -38,6 +38,7 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 - **F43, the next episode:** the keys of `player.autoplay` work, all but `canonOnly`. Downloading ahead (`prefetch`) is not part of it.
 - **F165, the mini-player:** the command `player_place`; `player.miniPlayer` works.
 - **F45, capture:** stills, clips and GIFs, and a gallery on the Series page. Migration 0025 (`captures`), `capture_still`, `capture_clip`, `captures_list`, `capture_note`, `capture_remove`; `player.capture` works and has `clipFormat` and `gif.format`. `stillSource` starts at `subtitles`. No FFmpeg program is needed: libmpv writes them.
+- **F124, external players:** PotPlayer is followed too, players are found wherever Windows says they are, `player.external` has `paths` and `options`, and MPC-HC, MPC-BE and PotPlayer get a picture of where they were left (`library.md` §5).
 
 ---
 
