@@ -3,7 +3,8 @@ import { COLLAPSED_WIDTH, EXPANDED_WIDTH } from "@/components/ui/sidebar/utils/c
 import { m, useMotionValue, useTransform } from "motion/react";
 import { useSidebarStore } from "@/stores/sidebarStore.ts";
 import Ambient from "@/components/ui/Ambient/Ambient.tsx";
-import { useMemo, type ReactNode, type RefObject } from "react";
+import { Activity, useMemo, type ReactNode, type RefObject } from "react";
+import { useMatch } from "react-router";
 
 import type { CollapsePreset } from "@/components/ui/sidebar/utils/collapse.ts";
 import type { CollapseMotion } from "../utils/types.ts";
@@ -44,6 +45,8 @@ export default function ShellFrame(props: ShellFrameProps): ReactNode {
 
 	// Hooks
 	const storeCollapsed = useSidebarStore((s) => s.collapsed);
+	/** The player covers all of it (M18). What moves back here would cost the video its time. */
+	const aside = useMatch("/Watch/*") ? "hidden" : "visible";
 	const collapsed = forceCollapsed || storeCollapsed;
 	const width = useMotionValue<number>(collapsed ? COLLAPSED_WIDTH : EXPANDED_WIDTH);
 	const progress = useCollapseProgress(width);
@@ -67,12 +70,16 @@ export default function ShellFrame(props: ShellFrameProps): ReactNode {
 				data-collapsed={collapsed || undefined}
 				className="group/shell relative h-svh w-full overflow-hidden bg-background text-foreground"
 			>
-				<div className="absolute inset-y-0 left-0 z-20">{sidebar}</div>
+				<div className="absolute inset-y-0 left-0 z-20">
+					<Activity mode={aside}>{sidebar}</Activity>
+				</div>
 				<m.div
 					style={{ x: width, width: `calc(100% - ${String(COLLAPSED_WIDTH)}px)` }}
 					className="pointer-events-none absolute inset-y-0 left-0 z-0 will-change-transform"
 				>
-					<Ambient />
+					<Activity mode={aside}>
+						<Ambient />
+					</Activity>
 				</m.div>
 				<m.div style={{ x: width, width: mainWidth }} className="absolute inset-y-0 left-0 z-0 min-h-0 overflow-hidden will-change-transform">
 					<main ref={mainRef} id="enten-main" className="relative z-10 h-full min-h-0 overflow-x-hidden overflow-y-auto bg-transparent">
@@ -80,7 +87,7 @@ export default function ShellFrame(props: ShellFrameProps): ReactNode {
 					</main>
 				</m.div>
 				<m.div style={{ x: width, width: mainWidth }} className="pointer-events-none absolute inset-y-0 left-0 z-30 overflow-hidden">
-					{tide}
+					<Activity mode={aside}>{tide}</Activity>
 				</m.div>
 				<div className="pointer-events-none absolute inset-0 z-40">{overlays}</div>
 			</div>
