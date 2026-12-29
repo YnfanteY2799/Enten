@@ -3,6 +3,7 @@
 pub mod autostart;
 pub mod clipboard;
 pub mod media_session;
+pub mod open_with;
 pub mod shortcuts;
 pub mod when_done;
 
@@ -210,6 +211,7 @@ pub fn apply_settings_side_effects(app: &AppHandle, settings: &crate::settings::
     }
     let (media_on, _) = media_session::media_controls_prefs(settings);
     media_session::sync_enabled(app, media_on);
+    open_with::sync(settings);
 }
 
 /// Closes what plays, then Enten.

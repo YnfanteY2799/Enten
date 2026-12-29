@@ -112,6 +112,7 @@ windows = { version = "0.62", features = [
 ] }
 # The place of a dropped file (`drop_paths.rs`). Same crate and version wry already pulls in.
 webview2-com = "0.39"
+windows-registry = "0.101" # M18: the entry for Open with
 windows-future = "0.3" # IAsyncOperation::join for UserConsentVerifier
 
 [dev-dependencies]
