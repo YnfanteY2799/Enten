@@ -64,6 +64,7 @@ export default function WatchPage(): ReactNode {
 	const restRef = useRef<number | null>(null);
 	const lastSubs = useRef<number | null>(null);
 	const saveRef = useRef<number | null>(null);
+	const saidRef = useRef<number | null>(null);
 	/** The volume that was asked for last. */
 	const asLoud = useRef<{ percent: number; at: number }>({ percent: 0, at: 0 });
 
@@ -72,6 +73,7 @@ export default function WatchPage(): ReactNode {
 	const [fileId] = useState<number | null>(() => (params.fileId ? Number(params.fileId) : null));
 	const [panel, setPanel] = useState<PanelId | null>(null);
 	const [fullscreen, setFullscreen] = useState<boolean>(false);
+	const [said, setSaid] = useState<string | null>(null);
 	const [awake, setAwake] = useState<boolean>(true);
 
 	// Hooks
@@ -123,6 +125,13 @@ export default function WatchPage(): ReactNode {
 		if (hold.release()) toggle();
 	}
 
+	/** What a key changed, for a moment at the top: it covers no button. */
+	function say(text: string): void {
+		setSaid(text);
+		if (saidRef.current !== null) window.clearTimeout(saidRef.current);
+		saidRef.current = window.setTimeout(() => setSaid(null), 1600);
+	}
+
 	function jump(by: number): void {
 		if (state) seek(position.get() + by);
 	}
@@ -158,28 +167,28 @@ export default function WatchPage(): ReactNode {
 		if (!state || state.sound.untouched) return;
 		const level = DIALOGUE[(DIALOGUE.indexOf(state.sound.dialogue) + 1) % DIALOGUE.length] ?? "off";
 		setDialogue(level);
-		showToast({ key: "watch-value", tone: "info", seconds: 2, text: t("watch.dialogue.now", { level: t(`watch.dialogue.${level}`) }) });
+		say(t("watch.dialogue.now", { level: t(`watch.dialogue.${level}`) }));
 	}
 
 	function changeSpeed(faster: boolean): void {
 		if (!state || state.sound.untouched) return;
 		const rate = speedAfter(state.speed, faster);
 		act({ do: "speed", rate });
-		showToast({ key: "watch-value", tone: "info", seconds: 2, text: t("watch.speed.now", { rate }) });
+		say(t("watch.speed.now", { rate }));
 	}
 
 	function moveSubtitles(later: boolean): void {
 		if (!state?.tracks.some(({ kind, selected }) => kind === "subs" && selected)) return;
 		const ms = state.delays.subs + (later ? subsPrefs.stepMs : -subsPrefs.stepMs);
 		act({ do: "delay", of: "subs", ms });
-		showToast({ key: "watch-value", tone: "info", seconds: 2, text: t("watch.delay.subs.now", { by: delayText(ms, locale) }) });
+		say(t("watch.delay.subs.now", { by: delayText(ms, locale) }));
 	}
 
 	function goToChapter(forward: boolean): void {
 		const there = state && chapterBeside(state.chapters, position.get(), forward);
 		if (!there) return;
 		seek(there.startS);
-		if (there.title) showToast({ key: "watch-value", tone: "info", seconds: 2, text: there.title });
+		if (there.title) say(there.title);
 	}
 
 	function loopNext(): void {
@@ -356,6 +365,7 @@ export default function WatchPage(): ReactNode {
 				.catch(() => undefined);
 		return (): void => {
 			if (restRef.current !== null) window.clearTimeout(restRef.current);
+			if (saidRef.current !== null) window.clearTimeout(saidRef.current);
 		};
 	}, []);
 
@@ -475,16 +485,17 @@ export default function WatchPage(): ReactNode {
 					</div>
 				)}
 			</m.div>
-			{hold.on && (
-				<p
-					role="status"
-					data-watch-hold
-					className="pointer-events-none absolute top-20 left-1/2 z-10 m-0 inline-flex h-9 -translate-x-1/2 items-center gap-1.5 rounded-full bg-black/75 px-4 text-[14px] font-semibold tabular-nums"
-				>
-					<FastForwardIcon aria-hidden weight="fill" className="size-4" />
-					{hold.rate}×
-				</p>
-			)}
+			<div role="status" className="pointer-events-none absolute inset-x-4 top-20 z-10 flex justify-center">
+				{(hold.on || said) && (
+					<p
+						data-watch-said
+						className="m-0 inline-flex min-h-9 items-center gap-1.5 rounded-full bg-black/80 px-4 py-1.5 text-[14px] font-semibold tabular-nums"
+					>
+						{hold.on && <FastForwardIcon aria-hidden weight="fill" className="size-4" />}
+						{hold.on ? `${String(hold.rate)}×` : said}
+					</p>
+				)}
+			</div>
 			<AnimatePresence>
 				{mark && !pip && (
 					<m.div
