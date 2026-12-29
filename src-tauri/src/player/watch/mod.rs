@@ -693,7 +693,13 @@ impl Watching {
                     return Err(IpcError::new("invalid_args", "B comes after A"));
                 }
                 mpv.set("ab-loop-a", &from)?;
-                mpv.set("ab-loop-b", &to)
+                mpv.set("ab-loop-b", &to)?;
+                // mpv only goes back as it passes B, and B is mostly where it is now.
+                let past = mpv.number("time-pos").is_some_and(|now| Some(now) >= to_s);
+                if from_s.is_some() && to_s.is_some() && past {
+                    return mpv.command(&["seek", &from, "absolute+exact"]);
+                }
+                Ok(())
             }
             PlayerAction::Audio { track } => session.pick(TrackKind::Audio, track).await,
             PlayerAction::Subs { track } => session.pick(TrackKind::Subs, track).await,
