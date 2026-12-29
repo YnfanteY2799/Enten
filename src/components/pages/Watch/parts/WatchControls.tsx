@@ -1,5 +1,6 @@
 import { clockText } from "@/components/session/utils/players.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { cn } from "@/utils/functions/helpers.ts";
 import RoundButton, { RING } from "./RoundButton.tsx";
 import { m, useTransform } from "motion/react";
 import SeekBar from "./SeekBar.tsx";
@@ -108,7 +109,7 @@ export default function WatchControls(props: WatchControlsProps): ReactNode {
 					className={`${RING} ms-2 inline-flex h-10 items-center gap-1.5 rounded-full px-2.5 hover:bg-white/15 ${panel === "sound" ? "bg-white/20" : ""}`}
 				>
 					{silent ? <SpeakerXIcon aria-hidden className="size-5" /> : <SpeakerHighIcon aria-hidden className="size-5" />}
-					<span aria-hidden className="font-mono text-[12.5px] tabular-nums">
+					<span aria-hidden className={cn("font-mono text-[12.5px] tabular-nums", !muted && volume > 100 && "font-semibold text-amber-300")}>
 						{muted ? 0 : Math.round(volume)}%
 					</span>
 				</button>
