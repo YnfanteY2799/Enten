@@ -3,6 +3,7 @@ import { CheckSquareIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
+import AddFilesMenu from "./AddFilesMenu.tsx";
 import { Link } from "react-router";
 
 import type { ShelfTab } from "../utils/shelf.ts";
@@ -58,10 +59,13 @@ export default function ShelfEmpty({ mode, tab, category, bare, onClear }: Shelf
 				line={t("library.empty.line")}
 				hint={t("library.empty.hint", { mode })}
 				action={
-					<Link to="/Search" className={ACTION}>
-						<MagnifyingGlassIcon aria-hidden weight="bold" className="size-3.5" />
-						{t("library.empty.search")}
-					</Link>
+					<div className="flex flex-wrap justify-center gap-2">
+						<Link to="/Search" className={ACTION}>
+							<MagnifyingGlassIcon aria-hidden weight="bold" className="size-3.5" />
+							{t("library.empty.search")}
+						</Link>
+						<AddFilesMenu className={ACTION} />
+					</div>
 				}
 			/>
 		);

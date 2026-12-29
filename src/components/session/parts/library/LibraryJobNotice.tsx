@@ -18,7 +18,7 @@ async function ask(): Promise<void> {
 	if (now !== undefined) useLibraryJobStore.setState({ job: now });
 }
 
-const LABELS = { move: "library.job.label", tidy: "library.tidy.label", rebuild: "library.rebuild.label" } as const;
+const LABELS = { move: "library.job.label", tidy: "library.tidy.label", rebuild: "library.rebuild.label", add: "library.adding.label" } as const;
 const PILL = cn(FOCUS_RING, "h-8 shrink-0 rounded-full px-3.5 text-[13px] font-semibold transition-colors disabled:opacity-50");
 const MAIN = cn(PILL, "bg-foreground text-background hover:bg-foreground/85");
 const QUIET = cn(PILL, "text-muted-foreground hover:bg-foreground/6 hover:text-foreground");

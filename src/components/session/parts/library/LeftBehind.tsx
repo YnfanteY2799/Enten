@@ -16,11 +16,12 @@ const REASONS = {
 	move: ["in_use", "changed", "no_permission", "qbittorrent", "unknown"],
 	tidy: ["in_use", "taken", "changed", "no_permission", "folder_offline"],
 	rebuild: ["other_series", "other_episode", "needs_series", "folder_offline", "unsure", "not_asked"],
+	add: ["threat", "type_mismatch", "not_checked", "already_there", "not_deleted", "in_use", "no_permission", "file_missing", "changed"],
 } as const;
-const WORDS = { move: "library.left", tidy: "library.untidied", rebuild: "library.rebuilt" } as const;
+const WORDS = { move: "library.left", tidy: "library.untidied", rebuild: "library.rebuilt", add: "library.unadded" } as const;
 
 /**
- * *See which* (D-88): the files that a move left where they were, that *Tidy names* could not rename, or what a rebuild changed and could not tell, by why.
+ * *See which* (D-88): the files that a move left where they were, that *Tidy names* could not rename, that did not come in, or what a rebuild changed and could not tell, by why.
  *
  * @example
  * ```tsx

@@ -13,6 +13,7 @@ import SourcesStoppedToast from "@/components/session/parts/SourcesStoppedToast.
 import SourcesBackToast from "@/components/session/parts/SourcesBackToast.tsx";
 import SourcesUpdatedToast from "@/components/session/parts/SourcesUpdatedToast.tsx";
 import PlayerSession from "@/components/session/parts/player/PlayerSession.tsx";
+import AddToLibrary from "@/components/session/parts/add/AddToLibrary.tsx";
 import LibraryJobNotice from "@/components/session/parts/library/LibraryJobNotice.tsx";
 import Toasts from "@/components/session/parts/Toasts.tsx";
 import PageTransition from "./parts/PageTransition.tsx";
@@ -40,6 +41,7 @@ const OVERLAYS: ReactNode = (
 		<WhenDoneBanner />
 		<ClipboardMagnetOffer />
 		<DropAnywhere />
+		<AddToLibrary />
 		<SourcesUpdatedToast />
 		<SourcesStoppedToast />
 		<SourcesBackToast />

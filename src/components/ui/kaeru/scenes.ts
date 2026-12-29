@@ -4,6 +4,7 @@ import { scatter } from "@/components/ui/dither/dither.ts";
 import { unboxing } from "./stories/unboxing.ts";
 import { shelving } from "./stories/shelving.ts";
 import { seeking } from "./stories/seeking.ts";
+import { sorting } from "./stories/sorting.ts";
 import { guarding } from "./stories/guarding.ts";
 import { planting } from "./stories/planting.ts";
 import { fishing } from "./stories/fishing.ts";
@@ -26,9 +27,10 @@ import type { Flight } from "./useFlight.ts";
  * idle: says hello and passes the time. hunting: something small in the air. fishing: a bite, and what is it? waiting: a timer runs.
  * asleep: nightcap and dreams. planting: grows a flower. unboxing: a box with something in it. planes: something in the sky.
  * guarding: a hat and a pole. dizzy: flat on the floor. shelving: books, and an empty bookcase. seeking: a card index and a magnifying glass.
+ * sorting: a heap of tapes and books, and two boxes.
  */
 export type KaeruScene =
-	"idle" | "hunting" | "fishing" | "waiting" | "asleep" | "planting" | "unboxing" | "planes" | "guarding" | "dizzy" | "shelving" | "seeking";
+	"idle" | "hunting" | "fishing" | "waiting" | "asleep" | "planting" | "unboxing" | "planes" | "guarding" | "dizzy" | "shelving" | "seeking" | "sorting";
 
 /** One blink every 22 frames, never on the beat, now and then a double one. */
 function blinks({ frame, seed }: Stage): boolean {
@@ -64,7 +66,7 @@ const base = (stage: Stage): SceneFrame => ({
 	loose: 0,
 });
 
-const SCENES: Record<KaeruScene, Scene> = { idle, hunting, fishing, waiting, asleep, planting, unboxing, planes, guarding, dizzy, shelving, seeking };
+const SCENES: Record<KaeruScene, Scene> = { idle, hunting, fishing, waiting, asleep, planting, unboxing, planes, guarding, dizzy, shelving, seeking, sorting };
 
 /** The frame each scene opens on, and the only one shown with reduced motion: it has to say what the scene is. */
 export const FIRST_FRAME: Record<KaeruScene, number> = {
@@ -80,6 +82,7 @@ export const FIRST_FRAME: Record<KaeruScene, number> = {
 	dizzy: 2,
 	shelving: 66,
 	seeking: 8,
+	sorting: 12,
 };
 
 /** He takes a breath of this many frames between two acts. */

@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useId, useSyncExternalStore } from "react";
+import { filesInLinks, placesOf } from "@/utils/functions/dropPlaces.ts";
 import { dropFile } from "@/api/Desktop/index.ts";
 
 /** What is being dragged over the window, as far as the page can tell before the drop. */
@@ -13,6 +14,11 @@ type UseFileDropArgs = {
 	onFile?: (file: File) => void;
 	/** Take every accepted file of a drop, not only the first. Files of another kind are then reported with `details.skipped`. */
 	multiple?: boolean;
+	/**
+	 * Gets the places of every other file and folder of the drop, so none of them is an error any more. What the webview does not know the place of
+	 * is reported with the code `drop_place`.
+	 */
+	onPlaces?: (paths: ReadonlyArray<string>) => void;
 	/** Gets dropped text (a magnet, a link). Leave it out to refuse text. */
 	onText?: (text: string) => void;
 	/** The drop could not be used: a file of another kind (code `drop_kind`, as `drop_file` also says), or a save that failed. */
@@ -128,7 +134,17 @@ function droppedText(data: DataTransfer): string {
  * const dragging = useFileDrop({ extensions: ["torrent"], onDrop: addTorrentFile, onText: setLink, enabled: open });
  * ```
  */
-export default function useFileDrop({ extensions, onDrop, onFile, multiple = false, onText, onError, enabled = true, busy = false }: UseFileDropArgs): boolean {
+export default function useFileDrop({
+	extensions,
+	onDrop,
+	onFile,
+	multiple = false,
+	onPlaces,
+	onText,
+	onError,
+	enabled = true,
+	busy = false,
+}: UseFileDropArgs): boolean {
 	// Hooks
 	const id = useId();
 	const current = useSyncExternalStore(subscribe, (): DragKind => kind);
@@ -142,12 +158,21 @@ export default function useFileDrop({ extensions, onDrop, onFile, multiple = fal
 
 	const take = useEffectEvent((data: DataTransfer): void => {
 		const files = Array.from(data.files);
-		if (files.length === 0) {
+		// Before anything is waited for: after the drop it is empty.
+		const linked = onPlaces ? filesInLinks(data) : [];
+		if (files.length === 0 && linked.length === 0) {
 			const text = droppedText(data);
 			if (text) onText?.(text);
 			return;
 		}
-		const accepted = files.filter((one) => extensions.some((extension) => one.name.toLowerCase().endsWith(`.${extension}`)));
+		const accepted = files.filter(({ name }) => isAccepted(name));
+		if (onPlaces && accepted.length < Math.max(files.length, linked.length)) {
+			void findPlaces(
+				files.filter((one) => !accepted.includes(one)),
+				linked.filter((path) => !isAccepted(path)),
+			);
+			if (accepted.length === 0) return;
+		}
 		if (accepted.length === 0) {
 			onError?.({ code: "drop_kind", message: "" });
 			return;
@@ -161,11 +186,21 @@ export default function useFileDrop({ extensions, onDrop, onFile, multiple = fal
 			return;
 		}
 		const skipped = files.length - accepted.length;
-		if (skipped > 0) onError?.({ code: "drop_kind", message: "", details: { skipped } });
+		if (skipped > 0 && !onPlaces) onError?.({ code: "drop_kind", message: "", details: { skipped } });
 		saveInOrder(accepted);
 	});
 
 	// Functions
+	function isAccepted(name: string): boolean {
+		return extensions.some((extension) => name.toLowerCase().endsWith(`.${extension}`));
+	}
+
+	async function findPlaces(files: ReadonlyArray<File>, linked: ReadonlyArray<string>): Promise<void> {
+		const paths = linked.length > 0 ? linked : await placesOf(files).catch(() => []);
+		if (paths.length > 0) onPlaces?.(paths);
+		else onError?.({ code: "drop_place", message: "" });
+	}
+
 	/** One at a time, so each path arrives in the order the files were dropped, and the first one is not kept waiting. */
 	async function saveInOrder(files: ReadonlyArray<File>): Promise<void> {
 		for (const file of files) {

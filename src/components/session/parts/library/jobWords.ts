@@ -24,11 +24,20 @@ function tidyTitle({ state, mode, done }: LibraryJob, { t }: Words): string {
 	return state === "done" ? t("library.tidy.done", { count: done }) : t(`library.tidy.${state}`);
 }
 
+function addTitle({ state, mode, done }: LibraryJob, { t }: Words): string {
+	if (state === "running") return t("library.adding.running", { mode });
+	return state === "done" ? t("library.adding.done", { count: done }) : t(`library.adding.${state}`);
+}
+
+/** What a job calls what it does. */
+const NAMES = { move: "library.job", tidy: "library.tidy", rebuild: "library.rebuild", add: "library.adding" } as const;
+
 /** The line in bold: what it is doing, or how it ended. */
 export function jobTitle(job: LibraryJob, words: Words): string {
 	const { kind, state, mode, done, leftCount, found } = job;
 	const { t } = words;
 	if (kind === "tidy") return tidyTitle(job, words);
+	if (kind === "add") return addTitle(job, words);
 	if (kind === "rebuild") {
 		if (state === "running") return t("library.rebuild.running", { mode });
 		if (state === "done") {
@@ -46,22 +55,22 @@ export function jobDetail(job: LibraryJob, words: Words): string {
 	const { kind, state, done, total, bytes, totalBytes, left, leftCount } = job;
 	const { t } = words;
 	const rebuild = kind === "rebuild";
-	const tidy = kind === "tidy";
+	const own = NAMES[kind];
 	if (state === "running") {
-		if (total === 0) return t(rebuild ? "library.rebuild.looking" : tidy ? "library.tidy.looking" : "library.job.looking");
-		return rebuild || tidy
+		if (total === 0) return t(`${own}.looking`);
+		return rebuild || kind === "tidy"
 			? t("library.rebuild.count", { done, total })
 			: t("library.job.count", { done, total, size: formatSizeBytes(bytes), whole: formatSizeBytes(totalBytes) });
 	}
-	if (state === "done") return rebuild ? news(job, words) : t(tidy ? "library.tidy.left" : "library.job.left", { count: leftCount });
+	if (state === "done") return rebuild ? news(job, words) : t(`${own}.left`, { count: leftCount });
 	const why = state === "failed" ? left[left.length - 1] : undefined;
 	const said = why && (ENDS.has(why.reason) ? t(`library.job.end.${why.reason}`) : t("library.job.end.other", { why: why.reason }));
-	const rest = rebuild ? t("library.rebuild.asBefore") : total > 0 && t(tidy ? "library.tidy.rest" : "library.job.rest", { done, total });
+	const rest = rebuild ? t("library.rebuild.asBefore") : total > 0 && t(`${own}.rest`, { done, total });
 	return [said, rest].filter(Boolean).join(" ");
 }
 
 /** How much of it is done, from 0 to 1. */
 export function jobPart({ kind, done, total, bytes, totalBytes }: LibraryJob): number {
-	const [at, whole] = kind === "move" ? [bytes, totalBytes] : [done, total];
+	const [at, whole] = kind === "move" || kind === "add" ? [bytes, totalBytes] : [done, total];
 	return whole > 0 ? Math.min(1, at / whole) : 0;
 }

@@ -248,9 +248,31 @@ export type LibraryFolder = {
 /** `offline`: folders that could not be reached. Nothing in them was marked missing. */
 export type ScanSummary = { added: number; missing: number; unsorted: number; offline: Array<Mode> };
 
+/** Files that are about to come into the library, of one series or with one name. `AddGroup` in `src-tauri/src/library/adding.rs`. */
+export type AddGroup = {
+	/** The files, a chapter made of images as its folder, and the subtitles that go along. */
+	paths: Array<string>;
+	/** Without the subtitles. */
+	files: number;
+	/** They are in a folder of the library: only their series can change. */
+	inLibrary: boolean;
+	/** The name the files say. */
+	title: string;
+	guess: SeriesCard | null;
+	candidates: Array<SeriesCandidate>;
+	units: Array<{ kind: UnitKind; number: number; have: boolean }>;
+	bytes: number;
+};
+
+/** What was dropped. `refused` has the first ones of what does not go in, and `otherMode` counts those that are of the other mode. */
+export type AddLook = { groups: Array<AddGroup>; refused: Array<{ path: string; reason: string }>; refusedCount: number; otherMode: number };
+
+/** `anilistId: null`: they wait in *Unsorted*. */
+export type AddPick = { paths: ReadonlyArray<string>; anilistId: number | null };
+
 /** `LibraryJob` in `src-tauri/src/library/job.rs`: the one long job of the library (D-88). */
 export type LibraryJob = {
-	kind: "move" | "rebuild" | "tidy";
+	kind: "move" | "rebuild" | "tidy" | "add";
 	mode: Mode;
 	/** `waiting`: Enten ended before it did. Never a rebuild: that is all or nothing. */
 	state: "running" | "done" | "stopped" | "failed" | "waiting";
@@ -468,6 +490,16 @@ export function libraryMove(seriesIds: ReadonlyArray<number>, to: string): Promi
 }
 
 /** The job that is running, or one that did not get to its end. */
+/** What was dropped, by series. Nothing is changed. `enten:add-look` says how far it is. Without paths it only ends the look before. */
+export function libraryAddLook(mode: Mode, paths: ReadonlyArray<string>): Promise<AddLook> {
+	return invoke<AddLook>("library_add_look", { mode, paths });
+}
+
+/** It answers when it has started: `enten:library-job` says how it goes. Files that are in the library already only get their series, without a job. */
+export function libraryAdd(mode: Mode, groups: ReadonlyArray<AddPick>, how: "copy" | "move"): Promise<null> {
+	return invoke<null>("library_add", { mode, groups, how });
+}
+
 export function libraryJob(): Promise<LibraryJob | null> {
 	return invoke<LibraryJob | null>("library_job");
 }

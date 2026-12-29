@@ -1,10 +1,12 @@
-import { dropMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { dropMessage, ipcCode, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import GetConfirmDialog from "@/components/ui/safety/GetConfirmDialog.tsx";
 import { dismissToast, showToast } from "@/stores/undoStore.ts";
+import { useSessionStore } from "@/stores/sessionStore.ts";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { TrayArrowDownIcon } from "@phosphor-icons/react";
 import useTorrentAdd from "@/utils/hooks/useTorrentAdd.ts";
 import useFileDrop from "@/utils/hooks/useFileDrop.ts";
+import { addToLibrary } from "@/stores/addStore.ts";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { m, AnimatePresence } from "motion/react";
@@ -19,9 +21,10 @@ const MAGNET = /^magnet:\?/i;
 const TOAST = "drop";
 
 /**
- * Drop a .torrent or a magnet anywhere on the window to add it (F171, `intake.dropAnywhere`).
+ * Drop something anywhere on the window to add it (F171, `intake.dropAnywhere`): a .torrent or a magnet goes to Downloads, and any other file or
+ * folder to the dialog that brings it into the library (D-88).
  *
- * The drop goes through Safety like any other add: a report with warnings or skipped files opens the confirm dialog.
+ * A torrent goes through Safety like any other add: a report with warnings or skipped files opens the confirm dialog.
  * An open dialog that takes drops (Add magnet) wins over this one. What happened shows in the shared toasts.
  *
  * @example
@@ -41,11 +44,14 @@ export default function DropAnywhere(): ReactNode {
 		enabled: intake.dropAnywhere,
 		busy: torrent.busy,
 		onDrop: (path): void => void add({ torrentPath: path }),
+		onPlaces: (paths): void => {
+			if (!useSessionStore.getState().locked) addToLibrary(paths);
+		},
 		onText: (text): void => {
 			if (MAGNET.test(text)) void add({ magnet: text });
 			else fail(t("drop.notMagnet"));
 		},
-		onError: (cause): void => fail(dropMessage(cause, t("drop.wrongTorrent"), t("drop.error"))),
+		onError: (cause): void => fail(ipcCode(cause) === "drop_place" ? t("drop.noPlace") : dropMessage(cause, t("drop.wrongTorrent"), t("drop.error"))),
 	});
 
 	// Functions
