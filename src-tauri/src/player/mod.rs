@@ -12,6 +12,7 @@ mod launch;
 mod session;
 #[cfg(windows)]
 mod slave;
+pub mod watch;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
