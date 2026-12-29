@@ -53,6 +53,20 @@ export function nextText(item: LibraryItem, { t, intl }: Words): string {
 	return totalUnits === null ? t("library.next.unknown") : t("library.next.length", { mode, count: totalUnits });
 }
 
+/** "E7, E10", "E7–9, E12 and 5 more". Numbers in a row are one. */
+export function gapsText({ gaps, counted }: Pick<LibraryItem, "gaps" | "counted">, t: IntlState["t"], most = 3): string {
+	const runs: Array<[from: number, to: number]> = [];
+	for (const number of gaps) {
+		const last = runs[runs.length - 1];
+		if (last && last[1] === number - 1) last[1] = number;
+		else runs.push([number, number]);
+	}
+	const shown = runs.slice(0, most);
+	const named = shown.reduce((sum, [from, to]) => sum + to - from + 1, 0);
+	const list = shown.map(([from, to]) => `${unitName({ kind: counted, number: from }, t)}${to > from ? `–${to}` : ""}`).join(", ");
+	return named < gaps.length ? t("library.gaps.more", { list, count: gaps.length - named }) : list;
+}
+
 /** What fits in the time there is: "E17 and E18, 47 min", "E17 to E20, 1 h 36 min". */
 export function fitText({ next }: Pick<LibraryItem, "next">, { count, minutes }: Fit, t: IntlState["t"]): string {
 	if (!next) return "";

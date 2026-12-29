@@ -17,6 +17,7 @@ import EditButton from "./EditButton.tsx";
 import NoteField from "./NoteField.tsx";
 import FinishField from "./editor/FinishField.tsx";
 import useGoOn from "../utils/useGoOn.ts";
+import GapsLink from "./GapsLink.tsx";
 import { LINK } from "./line/classes.ts";
 import { Link } from "react-router";
 
@@ -174,6 +175,7 @@ export default function LookInside({ item, shelf, edits, onLook }: LookInsidePro
 								{[factsText(shown, t), shown.studio, genresText(shown, t)].filter(Boolean).join(" · ")}
 							</Description>
 							<p className="mt-0.5 text-[13.5px] font-medium tabular-nums">{standText(shown, words)}</p>
+							<GapsLink item={shown} className="mt-3" />
 							<LookBody key={shown.seriesId} item={shown} />
 							<NoteField titled key={`note-${shown.seriesId}`} note={shown.note} onSave={(note): void => edits.change(shown, { note })} className="mt-5" />
 							<FinishField key={`finish-${shown.seriesId}`} item={shown} onSave={(finishBy): void => edits.change(shown, { finishBy })} className="mt-5" />

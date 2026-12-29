@@ -1,4 +1,4 @@
-import { countText, factsText, genresText, nextText } from "../utils/words.ts";
+import { countText, factsText, gapsText, genresText, nextText } from "../utils/words.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { StarIcon } from "@phosphor-icons/react";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -39,6 +39,8 @@ export default function CardFacts({ item, show, onArt = false, line = false, cla
 	const genres = show.includes("genres") ? genresText(item, t) : "";
 	const where = [next, count].filter(Boolean).join(" · ");
 	const star = show.includes("score") && score !== null;
+	const gaps = item.gaps.length > 0 ? t("library.gaps.card", { list: gapsText(item, t) }) : "";
+	const gapsTone = onArt ? "text-amber-200" : "text-(--facts,var(--color-amber-700)) dark:text-(--facts,var(--color-amber-300))";
 	const tone = onArt ? "text-white/85" : "text-muted-foreground";
 
 	// Functions
@@ -61,6 +63,7 @@ export default function CardFacts({ item, show, onArt = false, line = false, cla
 		return (
 			<span className={cn("flex min-w-0 items-center gap-2.5 text-[12.5px] tabular-nums", tone, className)}>
 				{where && <span className="shrink-0">{where}</span>}
+				{gaps && <span className={cn("shrink-0", gapsTone)}>{gaps}</span>}
 				{renderAbout([facts, genres].filter(Boolean).join(" · "))}
 			</span>
 		);
@@ -68,6 +71,11 @@ export default function CardFacts({ item, show, onArt = false, line = false, cla
 	return (
 		<span className={cn("block min-w-0 text-[12.5px] leading-snug tabular-nums empty:hidden", tone, className)}>
 			{where && <span className="block truncate">{where}</span>}
+			{gaps && (
+				<span title={gaps} className={cn("block truncate", gapsTone)}>
+					{gaps}
+				</span>
+			)}
 			{(star || facts) && <span className="flex min-w-0 items-center gap-2">{renderAbout(facts)}</span>}
 			{genres && <span className="block truncate">{genres}</span>}
 		</span>

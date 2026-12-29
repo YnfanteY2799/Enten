@@ -34,6 +34,11 @@ export function lostBySeries(files: ReadonlyArray<LostFile>, items: ReadonlyArra
 	});
 }
 
+/** The address that opens *Get missing* with the numbers left out in the middle only (D-93). */
+export function gapsPath(seriesId: number): string {
+	return `/Series/${seriesId}?get=gaps`;
+}
+
 /** The address of a series that opens *Get missing* with these units only. */
 export function findPath(seriesId: number, unitIds: ReadonlyArray<number>): string {
 	return `/Series/${seriesId}?get=${unitIds.join(",")}`;

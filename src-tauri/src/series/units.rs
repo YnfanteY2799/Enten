@@ -63,6 +63,51 @@ pub(crate) async fn complete(
     Ok(())
 }
 
+/// A bigger hole than this comes from a number that was read wrong.
+const HOLE: i64 = 400;
+
+/// Rows for the numbers left out between the files of a series AniList has no count of, so that they can be missed.
+pub(crate) async fn fill_holes(
+    conn: &mut SqliteConnection,
+    series_id: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "WITH RECURSIVE held(kind, number, next) AS ( \
+           SELECT u.kind, u.number, LEAD(u.number) OVER (PARTITION BY u.kind ORDER BY u.number) FROM units u \
+           WHERE u.series_id = ?1 AND u.kind IN ('episode', 'chapter') AND u.number = CAST(u.number AS INTEGER) \
+             AND (EXISTS (SELECT 1 FROM files f WHERE f.unit_id = u.id) OR EXISTS (SELECT 1 FROM progress p WHERE p.unit_id = u.id))), \
+         n(kind, i, next) AS (SELECT kind, CAST(number AS INTEGER) + 1, next FROM held WHERE next - number BETWEEN 2 AND ?2 \
+           UNION ALL SELECT kind, i + 1, next FROM n WHERE i + 1 < next) \
+         INSERT INTO units (series_id, kind, number) SELECT ?1, kind, i FROM n \
+           WHERE (SELECT total_units FROM series WHERE id = ?1) IS NULL \
+         ON CONFLICT (series_id, kind, number) DO NOTHING",
+    )
+    .bind(series_id)
+    .bind(HOLE)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// [`fill_holes`] for the files that were here before Enten did that.
+pub async fn fill_all(db: &Db) -> Result<(), IpcError> {
+    db.write(Priority::Background, move |conn| {
+        Box::pin(async move {
+            let ids: Vec<i64> = sqlx::query_scalar(
+                "SELECT DISTINCT f.series_id FROM files f JOIN series s ON s.id = f.series_id WHERE s.total_units IS NULL",
+            )
+            .fetch_all(&mut *conn)
+            .await?;
+            for id in ids {
+                fill_holes(conn, id).await?;
+            }
+            Ok(())
+        })
+    })
+    .await?;
+    Ok(())
+}
+
 /// [`complete`] for every series that was stored before Enten kept these rows.
 pub async fn complete_all(db: &Db) -> Result<(), IpcError> {
     let ids: Vec<i64> = sqlx::query_scalar(

@@ -16,6 +16,8 @@ mod units;
 
 pub(crate) use self::units::complete as complete_units_of;
 pub use self::units::complete_all as complete_units;
+pub use self::units::fill_all as fill_unit_holes;
+pub(crate) use self::units::fill_holes;
 
 use std::collections::HashSet;
 use std::sync::LazyLock;

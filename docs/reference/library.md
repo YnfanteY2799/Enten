@@ -1021,6 +1021,34 @@ The job that is running and the last tidy are kept in `app_state`, which is ther
 10. Two seasons and a film are one card, and three with grouping off. *Keep it apart* stays after AniList is asked again.
 11. All of it with the keyboard alone, in both languages and modes, at 900 px, with 2 and with 500 series.
 
+### 6.14 Twelve more things for the Library (D-93)
+
+> **Asked for by Yassett on 29 Dec 2026 (D-93).** The list was the approval; the details below were decided while building. Commands and types: [`ipc.md`](ipc.md).
+
+| # | What |
+|---|---|
+| 1 | Missing episode gaps |
+| 2 | File health check |
+| 3 | Merge and split entries |
+| 4 | Export and import |
+| 5 | Hidden categories behind the lock |
+| 6 | Free up space |
+| 7 | Rewatch count and episode history |
+| 8 | Where specials and OVAs go |
+| 9 | Cleanup rules |
+| 10 | Episode thumbnails and seek previews |
+| 11 | Language and quality badges and filters |
+| 12 | Play queue across series |
+
+**1. Missing episode gaps.** A card says *E7, E10 missing*; numbers in a row are one, *E7–9*. The Series page says it above the episodes, quick edit and *A look inside* under the title. *Find* opens *Get missing* with only those numbers (`/Series/:id?get=gaps`). *Yours* in the filter has *Gaps in the middle*.
+
+- A gap is a whole number that is out, not here, not watched and not on its way, **between** the first and the last one that is here or watched. What comes after the last one is *Get missing*, as before; what comes before the first one was never wanted. Halves and specials are never a gap.
+- A dropped series has none.
+- A chapter that is in a volume you have is not missing. While Enten does not know which volume a chapter is in, and you have volumes, it does not say it is missing.
+- AniList has no count for most manga that still come out. Then the numbers between two files are added when they are filed. More than 400 at once is a number that was read wrong, and adds nothing.
+
+**Built 29 Dec 2026** (`library/items.rs`, `series/units.rs`, `Library/parts/GapsLink.tsx`, `Series/parts/GapStrip.tsx`). Tests, and the pages in the mocked preview.
+
 ## 7. Not in M08
 
 | What | Waits for |

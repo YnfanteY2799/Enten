@@ -10,6 +10,7 @@ import StatusPicks from "./StatusPicks.tsx";
 import EditButton from "./EditButton.tsx";
 import GoOnButton from "./GoOnButton.tsx";
 import StarScore from "./StarScore.tsx";
+import GapsLink from "./GapsLink.tsx";
 import { m } from "motion/react";
 
 import type { LibraryEdits } from "../utils/useLibraryEdits.ts";
@@ -155,6 +156,7 @@ export default function QuickEdit({ item, edits, onArt = false, heading, onListC
 					{!onArt && renderHeart()}
 				</div>
 			)}
+			<GapsLink item={item} onArt={onArt} />
 			<StatusPicks item={item} onArt={onArt} onChange={(status): void => edits.setStatus(item, status)} />
 			{onArt ? (
 				<>

@@ -96,6 +96,8 @@ export const MINE = {
 	unwatched: ({ waiting }) => waiting > 0,
 	here: ({ onDisk }) => onDisk > 0,
 	nothing: ({ onDisk }) => onDisk === 0,
+	/** Numbers left out in the middle (D-93). */
+	gaps: ({ gaps }) => gaps.length > 0,
 	/** Watched or read, and its file still here. */
 	seen: ({ onDisk, waiting }) => onDisk > waiting,
 	shared: ({ shares }) => shares.length > 0,

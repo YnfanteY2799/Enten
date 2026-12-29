@@ -4,6 +4,17 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.31 · 29 Dec 2026 — Twelve more things for the Library
+
+**Why:** Yassett asked for twelve additions to M08 (D-93).
+
+### What changed
+
+- The contract is `library.md` §6.14, written as each one is built.
+- *Missing episode gaps*: `LibraryItem` has `counted` and `gaps`.
+
+---
+
 ## v1.30 · 29 Dec 2026 — What the player was waited for
 
 **Why:** Yassett asked for the features that only waited for Enten's own player.

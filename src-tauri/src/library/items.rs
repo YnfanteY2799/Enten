@@ -78,6 +78,10 @@ pub struct LibraryItem {
     pub favorite: Option<i64>,
     pub plan: Option<Plan>,
     pub total_units: Option<i64>,
+    /// What it is counted in: episodes, chapters or volumes.
+    pub counted: &'static str,
+    /// The numbers left out between the first and the last one that is here or done (D-93). None of a series that was dropped.
+    pub gaps: Vec<i64>,
     /// How many of the ones that are counted are out, as far as Enten knows them.
     pub out: u32,
     pub done: u32,
@@ -218,6 +222,8 @@ struct Unit {
     id: i64,
     kind: String,
     number: f64,
+    /// The volume a chapter is in, when that is known.
+    volume: Option<f64>,
     title: Option<String>,
     duration_s: Option<i64>,
     aired_at: Option<i64>,
@@ -282,7 +288,7 @@ async fn read(
     .fetch_all(&mut *tx)
     .await?;
     let units = sqlx::query(
-        "SELECT u.id, u.series_id, u.kind, u.number, u.title, u.duration_s, u.aired_at, \
+        "SELECT u.id, u.series_id, u.kind, u.number, CAST(u.volume AS REAL) AS volume, u.title, u.duration_s, u.aired_at, \
                 p.fraction, p.completed, p.position_s, p.updated_at, f.file_id, f.unit_to \
          FROM library_items li JOIN series s ON s.id = li.series_id JOIN units u ON u.series_id = s.id \
          LEFT JOIN progress p ON p.unit_id = u.id \
@@ -311,6 +317,15 @@ async fn read(
     .fetch_all(&mut *tx)
     .await?;
     let mut categories = categories::by_series(&mut tx, mode, only).await?;
+    let coming: Vec<(i64, String)> = sqlx::query_as(
+        "SELECT t.series_id, t.name FROM torrents t JOIN series s ON s.id = t.series_id \
+         WHERE t.state IN ('metadata', 'queued', 'downloading', 'scanning', 'paused') AND t.completed_at IS NULL \
+           AND (?1 IS NULL OR s.mode = ?1) AND (?2 IS NULL OR s.id = ?2)",
+    )
+    .bind(mode)
+    .bind(only)
+    .fetch_all(&mut *tx)
+    .await?;
     tx.commit().await?;
 
     let mut by_series: HashMap<i64, Vec<Unit>> = HashMap::new();
@@ -329,9 +344,24 @@ async fn read(
             let mut item = item(row, units, now)?;
             item.shares = shares.remove(&id).unwrap_or_default();
             item.categories = categories.remove(&id).unwrap_or_default();
+            if !item.gaps.is_empty() {
+                let names = coming.iter().filter(|(series, _)| *series == id);
+                leave_coming(&mut item, names.map(|(_, name)| name.as_str()));
+            }
             Ok(item)
         })
         .collect()
+}
+
+/// What is being downloaded is not missing any more.
+fn leave_coming<'a>(item: &mut LibraryItem, names: impl Iterator<Item = &'a str>) {
+    for unit in names.filter_map(|name| super::detail::named(item.mode, name)) {
+        if unit.kind.as_str() == item.counted {
+            let (from, to) = (unit.number, unit.to.unwrap_or(unit.number));
+            item.gaps
+                .retain(|&number| !(from..=to).contains(&(number as f64)));
+        }
+    }
 }
 
 /// Rows of one torrent follow each other.
@@ -358,6 +388,7 @@ fn unit(row: &SqliteRow) -> Result<Unit, sqlx::Error> {
         id: row.try_get("id")?,
         kind: row.try_get("kind")?,
         number: row.try_get("number")?,
+        volume: row.try_get("volume")?,
         title: row.try_get("title")?,
         duration_s: row.try_get("duration_s")?,
         aired_at: row.try_get("aired_at")?,
@@ -422,6 +453,11 @@ fn item(row: &SqliteRow, mut units: Vec<Unit>, now: i64) -> Result<LibraryItem, 
     let plan: Option<i64> = row.try_get("plan_position")?;
     let seen: Option<i64> = row.try_get("seen_at")?;
     let at = next(&units, counted, &released);
+    let gaps = if status == ListStatus::Dropped.as_str() {
+        Vec::new()
+    } else {
+        gaps(&units, counted, &released)
+    };
     Ok(LibraryItem {
         series_id: row.try_get("id")?,
         anilist_id: row.try_get("anilist_id")?,
@@ -457,6 +493,8 @@ fn item(row: &SqliteRow, mut units: Vec<Unit>, now: i64) -> Result<LibraryItem, 
             .transpose()?,
         status,
         total_units: total.filter(|&total| total > 0),
+        counted,
+        gaps,
         out,
         done,
         on_disk,
@@ -518,6 +556,41 @@ fn spread_files(units: &mut [Unit]) {
             }
         }
     }
+}
+
+/// The whole numbers that are out and neither here nor done, between the first and the last one that is. What comes after
+/// the last one is just not there yet, and what comes before the first one was never wanted.
+fn gaps(units: &[Unit], counted: &str, released: &Released) -> Vec<i64> {
+    let volumes: Vec<f64> = units
+        .iter()
+        .filter(|unit| unit.kind == "volume" && unit.file.is_some())
+        .map(|unit| unit.number)
+        .collect();
+    // Which chapters a volume has is not always known. One that may be in a volume that is here is not missing.
+    let bound = |unit: &Unit| {
+        counted == "chapter"
+            && match unit.volume {
+                Some(volume) => volumes.contains(&volume),
+                None => !volumes.is_empty(),
+            }
+    };
+    let held = |unit: &Unit| unit.file.is_some() || unit.completed;
+    let main: Vec<&Unit> = units
+        .iter()
+        .filter(|unit| unit.kind == counted && unit.number.fract() == 0.0)
+        .collect();
+    let first = main.iter().position(|unit| held(unit));
+    let last = main.iter().rposition(|unit| held(unit));
+    let Some((first, last)) = first.zip(last) else {
+        return Vec::new();
+    };
+    main[first..=last]
+        .iter()
+        .filter(|unit| {
+            !held(unit) && !bound(unit) && released.has(&unit.kind, unit.number, unit.aired_at)
+        })
+        .map(|unit| unit.number as i64)
+        .collect()
 }
 
 /// Which one *Play* opens: the unit in progress, the last touched one first, else the first that is out and not done.
@@ -733,6 +806,7 @@ mod tests {
             id: 0,
             kind: "chapter".into(),
             number,
+            volume: None,
             title: None,
             duration_s: None,
             aired_at: None,
@@ -753,6 +827,35 @@ mod tests {
         let mut special = here(2.0);
         special.kind = "special".into();
         assert_eq!(ready(&[here(1.0), special]), 1);
+    }
+
+    #[tokio::test]
+    async fn gaps_lie_between_what_is_here_or_done() {
+        let (_dir, db) = library(&[
+            "INSERT INTO series (id, mode, title_romaji, status, created_at, updated_at) VALUES (1, 'anime', 'Holes', 'FINISHED', 0, 0), \
+             (2, 'manga', 'In volumes', 'FINISHED', 0, 0), (3, 'anime', 'Dropped', 'FINISHED', 0, 0)",
+            "INSERT INTO library_items (series_id, list_status, added_at, updated_at) VALUES (1, 'current', 5, 0), (2, 'current', 5, 0), (3, 'dropped', 5, 0)",
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 12) \
+             INSERT INTO units (id, series_id, kind, number) SELECT i, 1, 'episode', i FROM n UNION ALL SELECT 50 + i, 3, 'episode', i FROM n",
+            "INSERT INTO units (id, series_id, kind, number) VALUES (13, 1, 'episode', 6.5)",
+            "INSERT INTO units (id, series_id, kind, number, volume) VALUES (20, 2, 'chapter', 1, NULL), (21, 2, 'chapter', 2, 1), \
+             (22, 2, 'chapter', 3, 2), (23, 2, 'chapter', 4, NULL), (24, 2, 'chapter', 5, NULL), (25, 2, 'volume', 1, NULL)",
+            "INSERT INTO progress (unit_id, fraction, completed, updated_at) VALUES (2, 1, 1, 100), (20, 1, 1, 100)",
+            "INSERT INTO files (path, size_bytes, mtime, series_id, unit_id, unit_to, seen_at, missing_at) VALUES \
+             ('a', 1, 0, 1, 4, 5, 0, NULL), ('b', 1, 0, 1, 7, NULL, 0, 9), ('c', 1, 0, 1, 10, NULL, 0, NULL), \
+             ('d', 1, 0, 2, 25, NULL, 0, NULL), ('e', 1, 0, 2, 24, NULL, 0, NULL), ('f', 1, 0, 3, 51, NULL, 0, NULL), ('g', 1, 0, 3, 60, NULL, 0, NULL)",
+            "INSERT INTO torrents (infohash, name, mode, state, save_path, added_at, series_id) VALUES ('x', '[Group] Holes - 08 (1080p).mkv', 'anime', 'downloading', 'p', 0, 1)",
+        ])
+        .await;
+        let of = async |id| one(&db, id).await.unwrap().unwrap().gaps;
+        // 1 and 11 are outside, 5 is in the file of 4, 7 is lost and 8 is on its way.
+        assert_eq!(of(1).await, [3, 6, 7, 9]);
+        // Chapter 2 is in volume 1, and of chapter 4 nobody knows it.
+        assert_eq!(of(2).await, [3]);
+        assert!(
+            of(3).await.is_empty(),
+            "nothing is missing of a dropped one"
+        );
     }
 
     #[test]

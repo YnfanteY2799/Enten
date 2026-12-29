@@ -364,6 +364,8 @@ type LibraryItem = {
   favorite: number | null;            // its place among the favorites; null = not one
   plan: { position: number; starred: boolean } | null;
   totalUnits: number | null;
+  counted: UnitKind;                  // what it is counted in
+  gaps: number[];                     // D-93: numbers left out between the first and the last one that is here or done
   // Main units only: episodes or chapters, or volumes when a manga has no chapters. Specials and missing files are not counted.
   out: number;                        // how many of them are out, as far as Enten knows them (D-87, *Finish by*)
   done: number; onDisk: number; waiting: number;   // waiting: on disk and not watched / read (the badge)

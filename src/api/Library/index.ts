@@ -61,6 +61,10 @@ export type LibraryItem = {
 	favorite: number | null;
 	plan: { position: number; starred: boolean } | null;
 	totalUnits: number | null;
+	/** What it is counted in. */
+	counted: UnitKind;
+	/** Numbers left out between the first and the last one that is here or done (D-93). */
+	gaps: ReadonlyArray<number>;
 	/** How many are out, as far as Enten knows them. */
 	out: number;
 	done: number;

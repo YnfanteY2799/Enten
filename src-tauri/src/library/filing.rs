@@ -521,6 +521,7 @@ pub(super) async fn join_library(
     .bind(now_ms())
     .execute(&mut *conn)
     .await?;
+    crate::series::fill_holes(conn, series_id).await?;
     count_files(conn, series_id).await
 }
 

@@ -132,6 +132,9 @@ impl Library {
     pub fn start(&self, app: AppHandle, db: Db) {
         let library = self.clone();
         tauri::async_runtime::spawn(async move {
+            if let Err(e) = crate::series::fill_unit_holes(&db).await {
+                tracing::warn!(error = %e, "the numbers left out between files were not added");
+            }
             if let Err(e) = crate::series::complete_units(&db).await {
                 tracing::warn!(error = %e.message, "listing the episodes of the library failed");
             }

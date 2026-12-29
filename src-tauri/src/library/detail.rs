@@ -520,7 +520,7 @@ async fn downloads(
     Ok(out)
 }
 
-fn named(mode: Mode, release: &str) -> Option<UnitRef> {
+pub(super) fn named(mode: Mode, release: &str) -> Option<UnitRef> {
     unit_of(mode, strip_ext(release), &parse(release, mode))
 }
 

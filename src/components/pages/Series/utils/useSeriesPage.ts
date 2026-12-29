@@ -52,6 +52,8 @@ export type SeriesPageModel = {
 	next: Unit | null;
 	/** Out, not watched, not here, not on its way. */
 	missing: ReadonlyArray<Unit>;
+	/** The missing ones between the first and the last that is here or done (D-93). */
+	gaps: ReadonlyArray<Unit>;
 	/** The one the release picker is about. */
 	selected: Unit | null;
 	/** `show` scrolls the picker into view when it is not. */
@@ -164,6 +166,7 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 	const item = hidden.has(`series-${seriesId}`) || inLibrary === null ? null : withDone(inLibrary, waits);
 	const next = units.find((unit) => unit.state !== "watched" && unit.state !== "upcoming") ?? null;
 	const missing = units.filter((unit) => unit.state === "missing");
+	const gaps = missing.filter((unit) => inLibrary?.gaps.includes(unit.number));
 	const kind = params.get("kind") ?? counted;
 	const number = params.get("u");
 	const picked = number === null ? undefined : [...units, ...volumes, ...specials].find((unit) => unit.kind === kind && unit.number === Number(number));
@@ -353,6 +356,7 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 		specials,
 		next,
 		missing,
+		gaps,
 		selected,
 		select,
 		quality,
