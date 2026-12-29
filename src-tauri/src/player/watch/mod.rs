@@ -21,7 +21,7 @@ use std::time::Duration;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Listener, Manager};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::watch;
 
@@ -242,6 +242,23 @@ async fn in_library(db: &Db, path: &Path) -> Result<Option<i64>, IpcError> {
 }
 
 impl Watching {
+    /// Pauses and hides the video when Enten locks.
+    pub fn install(&self, app: &AppHandle) {
+        let (own, handle) = (self.clone(), app.clone());
+        app.listen("enten:lock-changed", move |event| {
+            let locked = serde_json::from_str::<Value>(event.payload())
+                .is_ok_and(|payload| payload["locked"] == Value::Bool(true));
+            let Some(session) = own.current() else { return };
+            let app = handle.clone();
+            tauri::async_runtime::spawn(async move {
+                if locked {
+                    let _ = session.mpv.set("pause", "yes");
+                }
+                session.surface.show(&app, !locked).await;
+            });
+        });
+    }
+
     fn current(&self) -> Option<Arc<Session>> {
         self.0.now.lock().clone()
     }

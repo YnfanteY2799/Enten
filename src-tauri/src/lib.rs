@@ -323,7 +323,9 @@ pub fn run() {
                 drop_paths::listen(&window);
             }
             app.manage(player::Players::default());
-            app.manage(player::watch::Watching::default());
+            let watching = player::watch::Watching::default();
+            app.manage(watching.clone());
+            watching.install(app.handle());
             // These finish what the last run left in the Safety Check, and filing asks the state above for the
             // folders and the series.
             torrent_engine.start_stats_loop(app.handle().clone(), db.clone());
