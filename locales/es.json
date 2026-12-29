@@ -3477,6 +3477,8 @@
 	"player.finished.no": "No, guardar {at}",
 	"player.finished.notYet": "Todavía no",
 	"player.finished.yes": "Sí, lo terminé",
+	"watch.back": "Volver (Esc)",
+	"watch.checked": "Revisado",
 	"watch.play": "Reproducir (Espacio)",
 	"watch.pause": "Pausar (Espacio)",
 	"watch.jump.back": "Retroceder 10 segundos (←)",

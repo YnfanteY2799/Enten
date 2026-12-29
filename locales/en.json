@@ -3477,6 +3477,8 @@
 	"player.finished.no": "No, keep {at}",
 	"player.finished.notYet": "Not yet",
 	"player.finished.yes": "Yes, I finished it",
+	"watch.back": "Back (Esc)",
+	"watch.checked": "Checked",
 	"watch.play": "Play (Space)",
 	"watch.pause": "Pause (Space)",
 	"watch.jump.back": "Back 10 seconds (←)",
