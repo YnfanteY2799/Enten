@@ -11,6 +11,7 @@ macro_rules! shared_sql {
 }
 
 mod adding;
+mod again;
 mod categories;
 mod detail;
 mod duplicates;
@@ -49,6 +50,7 @@ use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager};
 
 pub use self::adding::{AddHow, AddLook, AddPick};
+pub use self::again::{SeriesHistory, history as series_history};
 pub use self::categories::{Category, CategoryChange};
 pub use self::detail::SeriesDetail;
 pub use self::duplicates::{Cleaned, Duplicate};

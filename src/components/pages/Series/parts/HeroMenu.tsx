@@ -1,6 +1,8 @@
 import {
 	ArrowsLeftRightIcon,
 	ArrowSquareOutIcon,
+	ArrowCounterClockwiseIcon,
+	ClockCounterClockwiseIcon,
 	CheckIcon,
 	DotsThreeCircleIcon,
 	IntersectIcon,
@@ -29,6 +31,7 @@ import { Menu } from "@base-ui/react/menu";
 import { useNavigate } from "react-router";
 import { useState } from "react";
 import { PILL } from "./card.ts";
+import HistoryDialog from "./HistoryDialog.tsx";
 import PartDialog, { type PartKind } from "./joining/PartDialog.tsx";
 
 /** The choice for "the usual one". */
@@ -49,6 +52,7 @@ export default function HeroMenu({ page, compact = false, onWrongSeries }: { pag
 	// State
 	const [moving, setMoving] = useState<boolean>(false);
 	const [tidying, setTidying] = useState<boolean>(false);
+	const [looking, setLooking] = useState<boolean>(false);
 	const [parting, setParting] = useState<PartKind | null>(null);
 
 	// Hooks
@@ -99,6 +103,16 @@ export default function HeroMenu({ page, compact = false, onWrongSeries }: { pag
 								<MenuItem icon={PencilSimpleIcon} onClick={(): void => page.edits.open(page.item?.seriesId ?? 0)}>
 									{t("library.editor.action")}
 								</MenuItem>
+							)}
+							{page.item && (page.item.againSince !== null || page.item.done > 0) && (
+								<>
+									<MenuItem icon={ArrowCounterClockwiseIcon} onClick={(): void => page.setStatus(page.item?.againSince === null ? "repeating" : "completed")}>
+										{t(page.item.againSince === null ? "series.again.start" : "series.again.stop", { mode })}
+									</MenuItem>
+									<MenuItem icon={ClockCounterClockwiseIcon} onClick={(): void => setLooking(true)}>
+										{t("series.history.action", { mode })}
+									</MenuItem>
+								</>
 							)}
 							{file && (
 								<MenuItem icon={FolderOpenIcon} onClick={(): void => void revealFiles(file.path, t("series.file.gone"))}>
@@ -169,6 +183,7 @@ export default function HeroMenu({ page, compact = false, onWrongSeries }: { pag
 				</Menu.Portal>
 			</Menu.Root>
 			{series.seriesId && <TidyDialog mode={mode} open={tidying} seriesIds={[series.seriesId]} onClose={(): void => setTidying(false)} />}
+			{series.seriesId && <HistoryDialog mode={mode} title={title} open={looking} seriesId={series.seriesId} onOpenChange={setLooking} />}
 			<PartDialog page={page} kind={parting} onClose={(): void => setParting(null)} />
 			<MoveDialog mode={mode} folder={file?.path ?? null} items={moving && page.item ? [page.item] : null} onClose={(): void => setMoving(false)} />
 		</>

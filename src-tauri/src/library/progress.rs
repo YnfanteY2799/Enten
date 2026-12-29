@@ -4,6 +4,7 @@ use serde::Serialize;
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqliteConnection};
 
+use super::again;
 use super::items::counted_kind;
 use crate::clock::now_ms;
 use crate::db::{Db, Priority};
@@ -135,10 +136,13 @@ async fn write(
             .await?;
         if was_done {
             sqlx::query(
-                "UPDATE history SET deleted_at = ?2 WHERE unit_id = ?1 AND event = 'completed' AND deleted_at IS NULL",
+                // Not the ones of before it was begun again.
+                "UPDATE history SET deleted_at = ?2 WHERE unit_id = ?1 AND event = 'completed' AND deleted_at IS NULL \
+                   AND at >= COALESCE((SELECT started_at FROM rewatches WHERE series_id = ?3 ORDER BY started_at DESC, id DESC LIMIT 1), 0)",
             )
             .bind(unit_id)
             .bind(now)
+            .bind(series_id)
             .execute(&mut *conn)
             .await?;
             reopen(conn, series_id, now).await?;
@@ -172,7 +176,11 @@ async fn write(
     .fetch_one(&mut *conn)
     .await?;
     let progress = Progress::of(unit_id, &row)?;
-    if done && !was_done {
+    let again = !(done && !was_done)
+        && step.completed == Some(true)
+        && step.player.is_some()
+        && was_begun_again(conn, unit_id).await?;
+    if (done && !was_done) || again {
         note(conn, series_id, unit_id, "completed", step.player, now).await?;
     } else if step.begins || (!was_begun && step.fraction > 0.0) {
         note(conn, series_id, unit_id, "started", step.player, now).await?;
@@ -184,6 +192,18 @@ async fn write(
         finish(conn, series_id, now).await?;
     }
     Ok(progress)
+}
+
+/// It was done before, and played since: a player that says it is done says so for the second time.
+async fn was_begun_again(conn: &mut SqliteConnection, unit_id: i64) -> Result<bool, sqlx::Error> {
+    let last: Option<String> = sqlx::query_scalar(
+        "SELECT event FROM history WHERE unit_id = ?1 AND event IN ('started','completed') AND deleted_at IS NULL \
+         ORDER BY at DESC, id DESC LIMIT 1",
+    )
+    .bind(unit_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(last.is_some_and(|event| event == "started"))
 }
 
 async fn note(
@@ -360,9 +380,16 @@ pub(super) async fn finish(
     series_id: i64,
     now: i64,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query(
+    let again: Option<bool> = sqlx::query_scalar(
+        "SELECT list_status = 'repeating' OR EXISTS (SELECT 1 FROM rewatches WHERE series_id = ?1 AND finished_at IS NULL) \
+         FROM library_items WHERE series_id = ?1",
+    )
+    .bind(series_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let finished = sqlx::query(
         "UPDATE library_items SET list_status = 'completed', completed_at = COALESCE(completed_at, ?2) \
-         WHERE series_id = ?1 AND list_status = 'current' AND EXISTS ( \
+         WHERE series_id = ?1 AND list_status IN ('current', 'repeating') AND EXISTS ( \
            SELECT 1 FROM series s WHERE s.id = ?1 AND s.status = 'FINISHED' AND ( \
              (s.total_units > 0 AND s.total_units <= (SELECT COUNT(*) FROM units u JOIN progress p ON p.unit_id = u.id \
                 WHERE u.series_id = ?1 AND p.completed = 1 AND u.number = CAST(u.number AS INTEGER) AND u.kind IN ('episode', 'chapter'))) \
@@ -372,12 +399,33 @@ pub(super) async fn finish(
     .bind(series_id)
     .bind(now)
     .execute(&mut *conn)
-    .await?;
+    .await?
+    .rows_affected();
+    if finished > 0 && again == Some(true) {
+        again::count(conn, series_id, now).await?;
+    }
     Ok(())
 }
 
-/// One was marked unwatched: a finished series is not any more.
+/// One was marked unwatched: a finished series is not any more, and neither is the last time it was seen again.
 async fn reopen(conn: &mut SqliteConnection, series_id: i64, now: i64) -> Result<(), sqlx::Error> {
+    let finished: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM library_items WHERE series_id = ?1 AND list_status = 'completed' AND deleted_at IS NULL)",
+    )
+    .bind(series_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if !finished {
+        return Ok(());
+    }
+    if again::resume(conn, series_id, 0).await? {
+        sqlx::query("UPDATE library_items SET list_status = 'repeating', updated_at = ?2 WHERE series_id = ?1")
+            .bind(series_id)
+            .bind(now)
+            .execute(&mut *conn)
+            .await?;
+        return Ok(());
+    }
     sqlx::query(
         "UPDATE library_items SET list_status = 'current', completed_at = NULL, updated_at = ?2 \
          WHERE series_id = ?1 AND list_status = 'completed' AND deleted_at IS NULL",

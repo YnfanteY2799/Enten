@@ -99,6 +99,8 @@ export default function DetailCard({ page, side, onGetMissing }: DetailCardProps
 				["started", day(item.startedAt)],
 				["finished", day(item.completedAt)],
 				["last", day(item.lastActivityAt)],
+				["repeats", item.repeats > 0 ? t("series.info.repeats.times", { count: item.repeats }) : null],
+				["again", day(item.againSince)],
 			]
 		: [];
 

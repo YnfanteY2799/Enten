@@ -339,7 +339,8 @@ async fn numbers(db: &Db, mode: Mode, hide18: bool) -> Result<HomeNumbers, IpcEr
          SELECT (SELECT COUNT(*) FROM mine), \
                 (SELECT COUNT(*) FROM mine WHERE list_status = 'completed'), \
                 (SELECT COUNT(*) FROM units u JOIN mine ON mine.series_id = u.series_id \
-                   JOIN progress p ON p.unit_id = u.id WHERE u.kind = ?2 AND p.completed = 1), \
+                   LEFT JOIN progress p ON p.unit_id = u.id \
+                   WHERE u.kind = ?2 AND (p.completed = 1 OR u.id IN (SELECT unit_id FROM done_before))), \
                 (SELECT COUNT(DISTINCT held.unit_id) FROM held JOIN units u ON u.id = held.unit_id WHERE u.kind = ?2), \
                 (SELECT COALESCE(SUM(size_bytes), 0) FROM held)",
     )

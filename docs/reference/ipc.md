@@ -465,6 +465,7 @@ Error codes: `not_found`, `folder_offline` (the library folder cannot be reached
 | `hidden_show` | `{ pin: string \| null }` | `null`. Without a `pin`, Windows Hello asks. Errors: `invalid_pin`, `wrong_secret`, `wait`, `not_verified` |
 | `hidden_hide` | none | `null` |
 | `space_list` | `{ mode }` | `SeenFiles[]`, the most bytes first. `files_bin` and `library_move` do the rest |
+| `series_history` | `{ seriesId }` | `SeriesHistory` |
 <!--rows-->
 
 ```ts
@@ -486,6 +487,9 @@ type ListImported = { added: number; changed: number; kept: number; left: string
 type HiddenStatus = { shown: boolean; pin: boolean; passkey: boolean; count: number | null };
 // Category also has `hidden: boolean`, and category_save takes `hidden?: boolean`.
 type SeenFiles = { seriesId: number; fileIds: number[]; bytes: number; at: number | null; shared: number };
+type SeenAt = { kind: UnitKind; number: number; at: number; marked: boolean; player: string | null };
+type SeriesHistory = { rewatches: { startedAt: number; finishedAt: number | null }[]; seen: SeenAt[] };
+// LibraryItem also has `repeats: number` and `againSince: number | null`. library_set takes `repeats?: number`, 0 to 999.
 <!--types-->
 ```
 

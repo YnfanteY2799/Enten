@@ -201,6 +201,7 @@ pub fn run() {
             commands::health_list,
             commands::health_check,
             commands::space_list,
+            commands::series_history,
             commands::health_fine,
             commands::files_bin,
             commands::lost_list,

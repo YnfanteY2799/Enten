@@ -12,12 +12,14 @@ use chrono::{Local, NaiveDate, TimeZone};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
+use super::again;
 use super::items::{self, LibraryItem, ListStatus};
 use super::merging;
 use crate::clock::now_ms;
 use crate::db::Db;
 use crate::error::IpcError;
 use crate::series::anilist::{AniMedia, AniTitle};
+use crate::series::parts::Rule;
 use crate::settings::Mode;
 
 pub(super) use self::put::{Placed, in_library, place, put};
@@ -65,6 +67,9 @@ pub(super) struct Entry {
     /// Every one that was watched or read, and when.
     #[serde(default)]
     pub watched: Vec<Watched>,
+    /// Every time one was done, also the ones of before it was begun again.
+    #[serde(default)]
+    pub times: Vec<Watched>,
     #[serde(default)]
     pub started_at: Option<i64>,
     #[serde(default)]
@@ -110,6 +115,7 @@ impl Entry {
             done: 0,
             done_volumes: 0,
             watched: Vec::new(),
+            times: Vec::new(),
             started_at: None,
             completed_at: None,
             finish_by: None,
@@ -292,8 +298,9 @@ pub(super) async fn gather(db: &Db, modes: &[Mode]) -> Result<Vec<Entry>, IpcErr
     .await?;
     let facts: HashMap<i64, Facts> = facts.into_iter().map(|one| (one.id, one)).collect();
     let rows: Vec<(i64, String, f64, Option<i64>)> = sqlx::query_as(
-        "SELECT u.series_id, u.kind, u.number, p.completed_at FROM progress p JOIN units u ON u.id = p.unit_id \
-         WHERE p.completed = 1 ORDER BY u.series_id, u.kind, u.number",
+        "SELECT u.series_id, u.kind, u.number, MIN(done.at) FROM ( \
+           SELECT unit_id, completed_at AS at FROM progress WHERE completed = 1 UNION ALL SELECT unit_id, completed_at FROM done_before) done \
+         JOIN units u ON u.id = done.unit_id GROUP BY u.id ORDER BY u.series_id, u.kind, u.number",
     )
     .fetch_all(&db.reader)
     .await?;
@@ -302,6 +309,7 @@ pub(super) async fn gather(db: &Db, modes: &[Mode]) -> Result<Vec<Entry>, IpcErr
         let one = Watched { kind, number, at };
         watched.entry(series).or_default().push(one);
     }
+    let mut times = again::moments(db).await?;
     let rules = merging::rules(db).await?;
     let names: Vec<(i64, String)> = sqlx::query_as("SELECT id, name FROM collections")
         .fetch_all(&db.reader)
@@ -312,6 +320,12 @@ pub(super) async fn gather(db: &Db, modes: &[Mode]) -> Result<Vec<Entry>, IpcErr
         for item in items::list(db, *mode, false).await? {
             let from = out.len();
             let mut mine = watched.remove(&item.series_id).unwrap_or_default();
+            let mut always: Vec<Watched> = times
+                .remove(&item.series_id)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(kind, number, at)| Watched { kind, number, at })
+                .collect();
             // The last part first, so that each takes what begins with it.
             let mut parts: Vec<_> = rules
                 .parts_of(item.series_id)
@@ -320,20 +334,14 @@ pub(super) async fn gather(db: &Db, modes: &[Mode]) -> Result<Vec<Entry>, IpcErr
             parts.reverse();
             let joined = !parts.is_empty();
             for rule in parts {
-                let (there, here): (Vec<Watched>, Vec<Watched>) = mine
-                    .into_iter()
-                    .partition(|one| one.kind == rule.unit && one.number >= rule.first);
-                mine = here;
-                let there = there.into_iter().map(|one| Watched {
-                    number: one.number - rule.shift as f64,
-                    ..one
-                });
+                let there = take(&mut mine, rule);
+                let then = take(&mut always, rule);
                 if let Some(facts) = facts.get(&rule.from_id) {
-                    out.push(entry(&item, facts, there.collect(), true));
+                    out.push(entry(&item, facts, (there, then), true));
                 }
             }
             if let Some(facts) = facts.get(&item.series_id) {
-                out.push(entry(&item, facts, mine, joined));
+                out.push(entry(&item, facts, (mine, always), joined));
             }
             for one in &mut out[from..] {
                 let names = item.categories.iter().filter_map(|one| names.get(&one.id));
@@ -344,8 +352,26 @@ pub(super) async fn gather(db: &Db, modes: &[Mode]) -> Result<Vec<Entry>, IpcErr
     Ok(out)
 }
 
+/// The ones that belong to a joined part, counted as it counts. The others stay.
+fn take(all: &mut Vec<Watched>, rule: &Rule) -> Vec<Watched> {
+    let (there, here) = std::mem::take(all)
+        .into_iter()
+        .partition::<Vec<Watched>, _>(|one| one.kind == rule.unit && one.number >= rule.first);
+    *all = here;
+    let count = |one: Watched| Watched {
+        number: one.number - rule.shift as f64,
+        ..one
+    };
+    there.into_iter().map(count).collect()
+}
+
 /// `apart`: only a part of what the library has as one, so its shelf is worked out from its own count.
-fn entry(item: &LibraryItem, facts: &Facts, watched: Vec<Watched>, apart: bool) -> Entry {
+fn entry(
+    item: &LibraryItem,
+    facts: &Facts,
+    (watched, times): (Vec<Watched>, Vec<Watched>),
+    apart: bool,
+) -> Entry {
     let count = |kind: &str| watched.iter().filter(|one| one.kind == kind).count() as u32;
     let done = count("episode") + count("chapter");
     let total = facts
@@ -378,6 +404,7 @@ fn entry(item: &LibraryItem, facts: &Facts, watched: Vec<Watched>, apart: bool) 
         done,
         done_volumes: count("volume"),
         watched,
+        times,
         started_at: item.started_at,
         completed_at: item
             .completed_at

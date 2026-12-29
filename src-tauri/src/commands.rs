@@ -2059,6 +2059,7 @@ pub async fn library_set(
         completed_at: nullable(&request, "completedAt")?,
         finish_by: nullable(&request, "finishBy")?,
         note: nullable(&request, "note")?,
+        repeats: nullable::<i64>(&request, "repeats")?.flatten(),
     };
     library.set(&app, &db, series_id, change).await
 }
@@ -2435,6 +2436,17 @@ pub async fn health_list(
     lock.require_unlocked()?;
     let hide18 = store.get().await?.hide18();
     library.health(&app, &db, mode, hide18).await
+}
+
+/// Every time something of a series was watched or read.
+#[tauri::command]
+pub async fn series_history(
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+    series_id: i64,
+) -> Result<library::SeriesHistory, IpcError> {
+    lock.require_unlocked()?;
+    library::series_history(&db, series_id).await
 }
 
 #[tauri::command]

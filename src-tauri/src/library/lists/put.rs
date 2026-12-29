@@ -274,5 +274,23 @@ async fn put_units(
         .execute(&mut *conn)
         .await?;
     }
+    for one in &entry.times {
+        let Some(at) = one.at.filter(|at| (0..=now).contains(at)) else {
+            continue;
+        };
+        // One that is not known was not watched here either, and a time that is there is not a second one.
+        let (series_id, shift) = rules.land(series_id, Some((&one.kind, one.number)));
+        sqlx::query(
+            "INSERT INTO history (unit_id, series_id, event, at) SELECT u.id, u.series_id, 'completed', ?4 FROM units u \
+             WHERE u.series_id = ?1 AND u.kind = ?2 AND u.number = ?3 AND NOT EXISTS ( \
+               SELECT 1 FROM history h WHERE h.unit_id = u.id AND h.event = 'completed' AND h.at = ?4 AND h.deleted_at IS NULL)",
+        )
+        .bind(series_id)
+        .bind(&one.kind)
+        .bind(one.number + shift as f64)
+        .bind(at)
+        .execute(&mut *conn)
+        .await?;
+    }
     Ok(())
 }

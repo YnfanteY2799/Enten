@@ -18,6 +18,7 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 - **Export and import.** Your list as JSON, CSV or the XML of MyAnimeList, and back. `library_export`, `library_import_look`, `library_import`, `enten:list-progress`.
 - **Hidden categories.** Out of sight with their series until the PIN or Windows Hello. Migration 0028 (`collections.hidden`, the view `veiled`), `hidden_status`, `hidden_show`, `hidden_hide`.
 - **Free up space.** What is watched and still here, by size, to another folder or the recycle bin. `space_list`.
+- **Watched again.** *Rewatching* starts from nothing, counts at the end and gives everything back when it is left. *When you watched it* has every date. Migration 0029 (`rewatches`, the view `done_before`), `series_history`, `repeats`.
 <!--log-->
 
 ---

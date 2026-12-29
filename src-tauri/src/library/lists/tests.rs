@@ -33,6 +33,37 @@ async fn json_comes_back_as_it_went() {
 }
 
 #[tokio::test]
+async fn one_that_is_seen_again_is_done_and_keeps_every_time() {
+    let (_dir, db) = rig().await;
+    for sql in [
+        "UPDATE library_items SET list_status = 'repeating' WHERE series_id = 1",
+        "DELETE FROM progress",
+        "INSERT INTO rewatches (series_id, started_at, before) VALUES (1, 900, '{\"status\":\"completed\",\"units\":[ \
+         {\"unit\":1,\"completed\":1,\"completedAt\":777},{\"unit\":2,\"completed\":0,\"completedAt\":null}]}')",
+        "INSERT INTO history (unit_id, series_id, event, at) VALUES (1, 1, 'completed', 777), (1, 1, 'completed', 950), (1, 1, 'started', 940)",
+        "INSERT INTO progress (unit_id, fraction, completed, completed_at, updated_at) VALUES (1, 1, 1, 950, 950)",
+    ] {
+        db.execute(Priority::User, sqlx::query(sql)).await.unwrap();
+    }
+    let all = gather(&db, &[Mode::Anime]).await.unwrap();
+    let of = |at| Watched {
+        kind: "episode".into(),
+        number: 1.0,
+        at: Some(at),
+    };
+    assert_eq!((all[0].status, all[0].done), (ListStatus::Repeating, 1));
+    assert_eq!(all[0].watched, [of(777)]);
+    assert_eq!(all[0].times, [of(777), of(950)]);
+    // Read back over itself, nothing is there twice.
+    let placed = vec![Placed {
+        series_id: 1,
+        entry: all[0].clone(),
+    }];
+    put(&db, placed, true, |_| ()).await.unwrap();
+    assert_eq!(gather(&db, &[Mode::Anime]).await.unwrap(), all);
+}
+
+#[tokio::test]
 async fn csv_keeps_what_a_table_can_and_runs_no_formula() {
     let (_dir, db) = rig().await;
     let all = gather(&db, &BOTH).await.unwrap();

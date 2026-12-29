@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use sqlx::SqliteConnection;
 
+use super::again;
 use super::filing::count_files;
 use super::info::is_its_folder;
 use super::items::ListStatus;
@@ -29,11 +30,14 @@ pub struct Change {
     pub finish_by: Option<Option<i64>>,
     /// The user's private note. It never leaves this computer.
     pub note: Option<Option<String>>,
+    /// How often it was seen again to the end.
+    pub repeats: Option<i64>,
 }
 
 /// The last moment of the year 9999. A page cannot write a later one.
 const LAST_DATE: i64 = 253_402_300_799_999;
 
+const MOST_REPEATS: i64 = 999;
 const MAX_TITLE: usize = 200;
 const MAX_NOTE: usize = 2000;
 pub(super) const MAX_TAGS: usize = 20;
@@ -101,7 +105,11 @@ pub(super) async fn set(db: &Db, series_id: i64, change: Change) -> Result<(), I
         completed_at,
         finish_by,
         note,
+        repeats,
     } = change;
+    if repeats.is_some_and(|repeats| !(0..=MOST_REPEATS).contains(&repeats)) {
+        return Err(wrong("seen again 0 to 999 times"));
+    }
     if score
         .flatten()
         .is_some_and(|score| !(0.0..=10.0).contains(&score))
@@ -187,6 +195,13 @@ pub(super) async fn set(db: &Db, series_id: i64, change: Change) -> Result<(), I
                     .execute(&mut *conn)
                     .await?;
             }
+            if let Some(repeats) = repeats {
+                sqlx::query("UPDATE library_items SET repeat_count = ?2 WHERE series_id = ?1")
+                    .bind(series_id)
+                    .bind(repeats)
+                    .execute(&mut *conn)
+                    .await?;
+            }
             // After the status, which dates a series by itself.
             sqlx::query(
                 "UPDATE library_items SET started_at = CASE WHEN ?2 THEN ?3 ELSE started_at END, \
@@ -210,13 +225,25 @@ pub(super) async fn set(db: &Db, series_id: i64, change: Change) -> Result<(), I
     Ok(())
 }
 
-/// The status, with the date it was started or finished when it has none.
+/// The status, with the date it was started or finished when it has none. *Watching again* begins from nothing (`again.rs`).
 pub(super) async fn put_status(
     conn: &mut SqliteConnection,
     series_id: i64,
     status: ListStatus,
     now: i64,
 ) -> Result<(), sqlx::Error> {
+    let was: Option<String> =
+        sqlx::query_scalar("SELECT list_status FROM library_items WHERE series_id = ?1")
+            .bind(series_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    if let Some(was) = was.filter(|was| was != status.as_str()) {
+        if status == ListStatus::Repeating {
+            again::start(conn, series_id, &was, now).await?;
+        } else {
+            again::leave(conn, series_id, status, now).await?;
+        }
+    }
     sqlx::query(
         "UPDATE library_items SET list_status = ?2, \
            started_at = CASE WHEN ?2 IN ('current','repeating') THEN COALESCE(started_at, ?3) ELSE started_at END, \

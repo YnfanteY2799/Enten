@@ -60,6 +60,10 @@ export type LibraryItem = {
 	/** Its place among the favorites. `null`: not one. */
 	favorite: number | null;
 	plan: { position: number; starred: boolean } | null;
+	/** How often it was watched or read again to the end (D-93). */
+	repeats: number;
+	/** It is being watched or read again since then. */
+	againSince: number | null;
 	totalUnits: number | null;
 	/** What it is counted in. */
 	counted: UnitKind;
@@ -485,6 +489,20 @@ export function duplicatesKeep(unitId: number, keep: boolean): Promise<null> {
 }
 
 /** Looks again while files are being checked. */
+/** One time something was done. `marked`: by hand, with others, so `at` is when it was marked. */
+export type SeenAt = { kind: UnitKind; number: number; at: number; marked: boolean; player: string | null };
+
+/** The first of `rewatches` is the second time. `seen`: the last one first. */
+export type SeriesHistory = { rewatches: ReadonlyArray<{ startedAt: number; finishedAt: number | null }>; seen: ReadonlyArray<SeenAt> };
+
+export function seriesHistoryOptions(mode: Mode, seriesId: number) {
+	return queryOptions({
+		queryKey: [LIBRARY_KEY, mode, "history", seriesId] as const,
+		queryFn: () => invoke<SeriesHistory>("series_history", { seriesId }),
+		retry: false,
+	});
+}
+
 /** What is watched or read of a series and still on this computer. `at`: the last time. `shared`: how many of the files are shared now. */
 export type SeenFiles = { seriesId: number; fileIds: ReadonlyArray<number>; bytes: number; at: number | null; shared: number };
 
@@ -720,6 +738,8 @@ export type LibraryChange = {
 	finishBy?: number | null;
 	/** Up to 2000 characters. */
 	note?: string | null;
+	/** 0–999. */
+	repeats?: number;
 };
 
 export function librarySet(seriesId: number, change: LibraryChange): Promise<LibraryItem> {

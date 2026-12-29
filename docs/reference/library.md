@@ -1126,6 +1126,17 @@ Settings → Library → *Your list as a file*.
 - **Move to another folder…** is the move of §6.13 and takes the whole series. With a single folder there is a link to add one.
 - Nothing is marked to begin with. *Mark all but favourites* does what it says; a favourite can still be marked by hand.
 
+### 7. Watched again, and when
+
+- **Watch it again** (*More* on the Series page, or the status *Rewatching* anywhere) begins the series from nothing: the progress goes to the side in `rewatches.before`, and the history stays. Up next starts at the first episode.
+- **It counts by itself.** When the last episode is watched again the series is *Watched*, `repeat_count` goes up by one, and the date it was first finished stays. *Watched* set by hand counts too, if everything that was done before was seen again.
+- **Leaving it before the end** (*Stop watching it again*, or back to the status it had) puts everything back as it was and counts nothing. Paused or dropped, it waits. So Undo in the toast loses nothing.
+- Unmarking an episode of a series that was just finished again goes on with that time. It takes away only the dates of that time.
+- What was done before still counts in the numbers of Home and in an export while a rewatch goes on.
+- **When you watched it…** lists every episode or chapter with its day, apart for each time through the series. What was marked by hand says so: that is when it was marked. A player that finishes an episode that was done already writes the new date down.
+- *Times watched again* in *Edit* is for the times before Enten. *Detailed info* shows it.
+- The JSON of §6.14.4 has every date (`times`), and an import puts back the ones that are not there.
+
 ## 7. Not in M08
 
 | What | Waits for |
