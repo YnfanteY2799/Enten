@@ -12,6 +12,7 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 - **F123, player extras:** `player.md` §3 *Extras*, migration 0024, the command `player_pip`, the setting `player.holdSpeed`.
 - **F147, volume boost and clearer voices:** `player.volume` goes to 200, `player.volumeBoostMax` works, `player.dialogue` is new.
+- **F44, subtitle tools:** the keys of `player.subtitles` work, `player.subtitles.position` is new.
 
 ---
 

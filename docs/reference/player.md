@@ -106,10 +106,17 @@ The library also says that it plays H.264, HEVC, AV1, VP9, VC-1 and MPEG-2, and 
 - **Clearer voices:** off, more, most, with `D` or in the panel *Sound*; `player.dialogue`, for everything that is watched. Stereo: less rumble, more of 2 to 4 kHz, and quiet and loud closer together. Measured on a real episode, 30 s: a loudness range of 7.1 LU became 5.5 and 4.3. Surround sound: its middle channel, where the voices are, goes up and the others down.
 - Nothing of it works on sound that goes to a receiver untouched. The volume stops at 100 % then, and the panel says why.
 
+### Subtitles as you like them (F44)
+
+- **Size** 50 to 250 %, **height** (100 % is at the bottom), a **font** that every Windows has, an **outline**, and a **dark box** behind the lines. In the panel *Subtitles & audio*, where the video shows it at once, and in Settings → Playback with a line to see it on. It counts for everything that is watched.
+- **Styled subtitles** (`ass`, most anime) are drawn whole, with the fonts in the file. Of the above only size and height change them. *Also for styled subtitles* (`forceStyle`) puts font, outline and box over their dialogue too; signs that are placed on the picture stay.
+- **Two kinds in one language:** all the dialogue comes first, or only signs and songs (`preferFull`), for who understands what is said. It only decides the first episode; after that the series goes by what was picked.
+- **Timing** is under *Extras*. It is kept for the series, not for one episode.
+- Subtitle files beside the video with its name play too.
+
 ### After M18
 
-1. **Subtitle tools (F44):** size, font and position.
-2. The countdown to the next episode (F43), clips (F45), the mini-player (F165), streaming (F120), AniSkip and detection (F42), watch party and casting.
+The countdown to the next episode (F43), clips (F45), the mini-player (F165), streaming (F120), AniSkip and detection (F42), watch party and casting.
 
 **Not planned:** Blu-ray and DVD in any form other than an ordinary video file, `.iso` files, and a Library for films and series that are not anime. Enten is built around two modes and AniList, so that last one is a decision of its own. macOS and Linux keep external players until someone can test there.
 
@@ -141,6 +148,7 @@ type PlayerAction =
   | { do: "frame"; forward: boolean }
   | { do: "loop"; fromS: number | null; toS: number | null }          // both null: off. invalid_args under 0.2 s
   | { do: "audio" | "subs"; track: number | null }
+  | { do: "style"; style: { size: number; position: number; font: string; outline: boolean; background: boolean; forceStyle: boolean } }
   | { do: "device"; id: string };            // "" is the usual one
 type SkipMark = { type: "op" | "ed" | "recap"; startS: number; endS: number; origin: "chapters" | "user" };
 type WatchState = {
@@ -204,7 +212,7 @@ CREATE TABLE opened_videos (  -- videos outside the Library; only the 200 opened
 | `player.openWith` | on, off | off |
 | `player.holdSpeed` | 1.25–4 | 2 |
 
-The others exist in `settings.schema.json`: `player.builtin`, `skip.mode`, `skip.types`, `subtitles.preferAudio`, `subtitles.preferSubs`, `subtitles.stepMs`, `anime4k.*`, `mediaControls.*`.
+The others exist in `settings.schema.json`: `player.builtin`, `skip.mode`, `skip.types`, `subtitles.preferAudio`, `subtitles.*`, `anime4k.*`, `mediaControls.*`.
 
 ## 6. How it is checked
 
