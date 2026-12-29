@@ -1,0 +1,3 @@
+# 104 MB, and not ours. `bun run fetch-mpv` puts it here.
+*.dll
+*.part
