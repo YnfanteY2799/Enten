@@ -11,6 +11,7 @@ mod mpv;
 mod opened;
 mod pip;
 mod sound;
+mod style;
 #[cfg_attr(not(windows), path = "surface_none.rs")]
 mod surface;
 mod tracks;
@@ -34,6 +35,7 @@ pub use self::marks::{Chapter, MarkType, SkipMark};
 use self::mpv::{Mpv, Signal};
 use self::opened::{Habit, Picks};
 pub use self::sound::Dialogue;
+pub use self::style::Style;
 use self::surface::Surface;
 use self::tracks::{Choice, Pick};
 pub use self::tracks::{Track, TrackKind};
@@ -174,6 +176,10 @@ pub enum PlayerAction {
     },
     Subs {
         track: Option<i64>,
+    },
+    /// How the subtitles look. The page keeps it in the settings.
+    Style {
+        style: Style,
     },
     Device {
         id: String,
@@ -334,6 +340,9 @@ fn options(settings: &Settings) -> Vec<(&'static str, String)> {
         ("audio-fallback-to-null", "yes".into()),
         ("audio-client-name", "Enten".into()),
     ];
+    let style = settings.player.get("subtitles");
+    let style = style.and_then(|style| Style::deserialize(style).ok());
+    options.extend(style.unwrap_or_default().options());
     if flag(settings, "audioUntouched", false) {
         options.push(("audio-spdif", UNTOUCHED.into()));
         options.push(("audio-exclusive", "yes".into()));
@@ -757,6 +766,10 @@ impl Watching {
             }
             PlayerAction::Audio { track } => session.pick(TrackKind::Audio, track).await,
             PlayerAction::Subs { track } => session.pick(TrackKind::Subs, track).await,
+            PlayerAction::Style { style } => style
+                .options()
+                .iter()
+                .try_for_each(|(name, value)| mpv.set(name, value)),
             PlayerAction::Device { id } => {
                 mpv.set("audio-device", if id.is_empty() { "auto" } else { &id })
             }
