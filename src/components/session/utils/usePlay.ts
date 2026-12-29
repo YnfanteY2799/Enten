@@ -3,12 +3,13 @@ import { ipcCode, ipcMessage } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { playerOpen } from "@/api/Player/index.ts";
 import { showToast } from "@/stores/undoStore.ts";
+import { useNavigate } from "react-router";
 
 /** What stops an episode from opening, in the app's own words. */
 const KNOWN: ReadonlySet<string> = new Set(["file_missing", "file_unsafe", "player_failed"]);
 
 /**
- * *Watch*: opens a file of the library in the user's player, and asks which one when none is picked or it is gone.
+ * *Watch*: opens a file of the library in the user's player, or on the Watch page when that is Enten itself, and asks which one when none is picked or it is gone.
  *
  * Trap: opening the same file twice starts nothing; the dialog that says what plays comes back instead.
  *
@@ -21,6 +22,7 @@ const KNOWN: ReadonlySet<string> = new Set(["file_missing", "file_unsafe", "play
 export default function usePlay(): (target: PlayTarget) => void {
 	// Hooks
 	const t = useT();
+	const navigate = useNavigate();
 
 	// Functions
 	async function start(target: PlayTarget): Promise<void> {
@@ -28,7 +30,10 @@ export default function usePlay(): (target: PlayTarget) => void {
 		usePlayerStore.setState({ starting: target.fileId });
 		try {
 			const { player } = await playerOpen(target.fileId, target.startS);
-			usePlayerStore.setState({ launch: { target, player } });
+			if (player === "enten") {
+				usePlayerStore.setState({ watching: target });
+				void navigate(`/Watch/${String(target.fileId)}`);
+			} else usePlayerStore.setState({ launch: { target, player } });
 		} catch (cause) {
 			const code = ipcCode(cause);
 			if (code === "player_not_set" || code === "player_not_found") usePlayerStore.setState({ picking: { target, lost: code === "player_not_found" } });
