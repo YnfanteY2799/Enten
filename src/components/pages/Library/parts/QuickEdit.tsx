@@ -145,7 +145,7 @@ export default function QuickEdit({ item, edits, onArt = false, heading, onListC
 			{(item.next || !onArt) && (
 				<div className="flex items-center gap-2">
 					{item.next ? (
-						<GoOnButton short={onArt} item={item} className={cn("h-9 flex-1 justify-center text-[13.5px]", onArt && "px-3 text-[13px]")} />
+						<GoOnButton keyed short={onArt} item={item} className={cn("h-9 flex-1 justify-center text-[13.5px]", onArt && "px-3 text-[13px]")} />
 					) : (
 						<button type="button" onClick={look} aria-label={lookLabel} className={LOOK}>
 							<EyeIcon aria-hidden weight="bold" className="size-4" />

@@ -2,16 +2,25 @@ import { CheckCircleIcon, MagnifyingGlassIcon, PlayIcon } from "@phosphor-icons/
 import usePlay from "@/components/session/utils/usePlay.ts";
 import { unitName, watchText } from "../utils/words.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
-import { targetOfItem } from "../utils/play.ts";
+import { goOnOf } from "../utils/play.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
-import { findPath } from "../utils/shelf.ts";
 import { Link } from "react-router";
 
 import type { LibraryItem } from "@/api/Library/index.ts";
 import type { ReactNode, Ref } from "react";
 
-type GoOnButtonProps = { item: LibraryItem; onGo?: () => void; short?: boolean; className?: string; ref?: Ref<HTMLElement> };
+type GoOnButtonProps = {
+	item: LibraryItem;
+	/** Also run when it plays, to close what it stands in. */
+	onGo?: () => void;
+	/** In fewer words, for the dark foot of a cover. */
+	short?: boolean;
+	/** The key P does the same where it stands: the tooltip says so. */
+	keyed?: boolean;
+	className?: string;
+	ref?: Ref<HTMLElement>;
+};
 
 const FILLED = cn(
 	FOCUS_RING,
@@ -22,32 +31,33 @@ const FILLED = cn(
  * Goes on with a series: *Watch E12* when the episode is here, *Find E12* when it is not. A chapter that is here says so: reading is M10.
  * Nothing when there is nothing next.
  *
- * `onGo`: also run when it is pressed, to close what it stands in. `short`: in fewer words, for the dark foot of a cover.
- *
  * @example
  * ```tsx
  * <GoOnButton item={item} />
  * ```
  */
-export default function GoOnButton({ item, onGo, short = false, className, ref }: GoOnButtonProps): ReactNode {
+export default function GoOnButton({ item, onGo, short = false, keyed = false, className, ref }: GoOnButtonProps): ReactNode {
 	// Hooks
 	const t = useT();
 	const play = usePlay();
 
 	// Constants
 	const { next } = item;
-	const target = targetOfItem(item);
-	if (!next) return null;
+	const way = goOnOf(item);
+	if (!next || !way) return null;
 	const unit = unitName(next, t);
+	const keys = keyed ? "P" : undefined;
+	const hint = (text: string): string => (keyed ? t("library.keys.hint", { text, key: "P" }) : text);
 
-	if (target)
+	if (way.kind === "play")
 		return (
 			<button
 				type="button"
 				ref={ref as Ref<HTMLButtonElement>}
-				title={short ? watchText(next, t) : undefined}
+				aria-keyshortcuts={keys}
+				title={short || keyed ? hint(watchText(next, t)) : undefined}
 				onClick={(): void => {
-					play(target);
+					play(way.target);
 					onGo?.();
 				}}
 				className={cn(FILLED, className)}
@@ -56,9 +66,15 @@ export default function GoOnButton({ item, onGo, short = false, className, ref }
 				<span className="truncate">{short ? t("player.watch", { unit }) : watchText(next, t)}</span>
 			</button>
 		);
-	if (next.fileId === null)
+	if (way.kind === "find")
 		return (
-			<Link ref={ref as Ref<HTMLAnchorElement>} to={findPath(item)} className={cn(FILLED, className)}>
+			<Link
+				to={way.path}
+				aria-keyshortcuts={keys}
+				className={cn(FILLED, className)}
+				ref={ref as Ref<HTMLAnchorElement>}
+				title={keyed ? hint(t("library.hero.find", { unit })) : undefined}
+			>
 				<MagnifyingGlassIcon aria-hidden weight="bold" className="size-4 shrink-0" />
 				<span className="truncate">{t("library.hero.find", { unit })}</span>
 			</Link>

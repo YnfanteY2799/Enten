@@ -103,11 +103,10 @@ function spotFor(card: HTMLElement, width: number, height: number): Spot {
 }
 
 /**
- * A series on the shelf: its face, and quick edit while the pointer rests on it or the focus is in it (F155, F167, F172). *E* opens the editor
- * of the series and the space bar *A look inside*.
+ * A series on the shelf: its face, and quick edit while the pointer rests on it or the focus is in it (F155, F167, F172). *E* opens the editor and
+ * the space bar *A look inside*. *P* goes on with it: `usePlayKey`, for the whole shelf.
  *
- * Where quick edit goes: at the foot of the picture of a *Poster* that is large enough, else in a panel under the card. The other styles have
- * something to show under the pointer. The panel says the name only where the card does not.
+ * Quick edit is at the foot of the picture of a large enough *Poster*, else in a panel under the card, with the name where the card has none.
  *
  * While *Select* is on (F71), a press picks it and quick edit stays away. Ctrl and a press turns it on.
  *
@@ -233,6 +232,7 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 			variants={DEAL}
 			data-card-style={look}
 			data-flow-card={seriesId}
+			data-play-card={seriesId}
 			style={look === "spine" && !row ? spineRoom(item) : undefined}
 			animate="here"
 			exit={moves ? "gone" : undefined}
@@ -268,7 +268,7 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 					onKeyDown={onKeyDown}
 					role={selecting ? "checkbox" : undefined}
 					aria-checked={selecting ? picked : undefined}
-					aria-keyshortcuts={selecting ? undefined : "E Space"}
+					aria-keyshortcuts={selecting ? undefined : "E P Space"}
 					tabIndex={tabbable ? 0 : -1}
 					className={cn(FOCUS_RING, "block w-full min-w-0 scroll-mt-36 rounded-[14px] text-left", selecting ? "scroll-mb-28" : "scroll-mb-8", row && "flex")}
 				>

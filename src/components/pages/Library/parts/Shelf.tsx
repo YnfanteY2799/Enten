@@ -27,6 +27,8 @@ import ShelfGrid from "./ShelfGrid.tsx";
 import PickBox from "./pick/PickBox.tsx";
 import { usePicked } from "../utils/picked.ts";
 import SelectBar from "./several/SelectBar.tsx";
+import usePlayKey from "../utils/usePlayKey.ts";
+import ShelfKeys from "./ShelfKeys.tsx";
 import { AnimatePresence, useReducedMotion } from "motion/react";
 
 import type { LibraryPrefs } from "@/stores/settingsStore.ts";
@@ -104,6 +106,7 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 	const picks = filterText({ ...settled, query: "" }, null);
 
 	// Dependant Hooks
+	usePlayKey(shown);
 	const tabs = useShelfTabs({ mode, items, found, tab, own, shelves, categories: cats.categories, everything });
 
 	// State
@@ -263,6 +266,7 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 							/>
 						) : null}
 					</ShelfWave>
+					{!reordering && shown.length > 0 && <ShelfKeys mode={mode} selecting={selecting} />}
 				</div>
 				<AnimatePresence>{selecting && <SelectBar mode={mode} items={items} shown={shown} edits={edits} />}</AnimatePresence>
 			</div>

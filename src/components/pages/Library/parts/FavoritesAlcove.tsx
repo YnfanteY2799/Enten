@@ -80,7 +80,7 @@ function First({ item, edits, place }: AlcoveItemProps): ReactNode {
 	const { title, score, addedAt, studio } = item;
 
 	return (
-		<li className="@container relative flex min-h-72 items-center gap-7 overflow-hidden p-6">
+		<li data-play-card={item.seriesId} className="@container relative flex min-h-72 items-center gap-7 overflow-hidden p-6">
 			<ShelfPicture
 				wide
 				item={item}
@@ -124,7 +124,7 @@ function Next({ item, edits, place, className }: AlcoveItemProps): ReactNode {
 	const words = useIntl();
 
 	return (
-		<li className="flex min-h-0 flex-1 items-center gap-4 p-4 not-first:border-t not-first:border-border/60">
+		<li data-play-card={item.seriesId} className="flex min-h-0 flex-1 items-center gap-4 p-4 not-first:border-t not-first:border-border/60">
 			<Cover item={item} className={className} />
 			<div className="min-w-0 flex-1">
 				<Numeral place={place} className="size-6 rounded-[5px] text-[14px]" />

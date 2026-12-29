@@ -3,12 +3,11 @@ import { Content, Description, Dialog, Title } from "@/components/ui/animated/ov
 import { ArrowLeftIcon, ArrowRightIcon, CheckCircleIcon } from "@phosphor-icons/react";
 import { factsText, genresText, standText, unitName } from "../utils/words.ts";
 import DitherCard from "@/components/ui/dither/DitherCard.tsx";
-import { isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { cn, isTauriRuntime, isTypingTarget } from "@/utils/functions/helpers.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { useQuery } from "@tanstack/react-query";
 import { shelfPath } from "../utils/shelf.ts";
-import { cn } from "@/utils/functions/helpers.ts";
 import ShelfPicture from "./ShelfPicture.tsx";
 import { useState, type ReactNode } from "react";
 import HeartButton from "./HeartButton.tsx";
@@ -17,6 +16,7 @@ import ShareButton from "./ShareButton.tsx";
 import EditButton from "./EditButton.tsx";
 import NoteField from "./NoteField.tsx";
 import FinishField from "./editor/FinishField.tsx";
+import useGoOn from "../utils/useGoOn.ts";
 import { LINK } from "./line/classes.ts";
 import { Link } from "react-router";
 
@@ -85,7 +85,7 @@ function LookBody({ item }: { item: LibraryItem }): ReactNode {
 }
 
 /**
- * *A look inside* (D-80): what a series is about, its next episodes and *Watch*, without leaving the shelf. The arrows go to the next one.
+ * *A look inside* (D-80): what a series is about, its next episodes and *Watch*, without leaving the shelf. The arrows go to the next one, and *P* does what its button does.
  *
  * Trap: the arrows belong to a field or a list of the dialog while the focus is in it.
  *
@@ -101,6 +101,7 @@ export default function LookInside({ item, shelf, edits, onLook }: LookInsidePro
 
 	// Hooks
 	const words = useIntl();
+	const goOn = useGoOn();
 
 	// Constants
 	const { t } = words;
@@ -144,9 +145,14 @@ export default function LookInside({ item, shelf, edits, onLook }: LookInsidePro
 					<div
 						data-look-inside={shown.seriesId}
 						onKeyDown={(event): void => {
+							// In a date the arrows go from the day to the month, and in a note from letter to letter.
+							if (isTypingTarget(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;
+							if (event.key.toLowerCase() === "p" && !event.repeat) {
+								event.preventDefault();
+								if (goOn(shown)) onLook(null);
+								return;
+							}
 							if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-							// In a date they go from the day to the month, and in a note from letter to letter.
-							if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
 							event.preventDefault();
 							step(event.key === "ArrowRight" ? 1 : -1);
 						}}
@@ -172,7 +178,7 @@ export default function LookInside({ item, shelf, edits, onLook }: LookInsidePro
 							<NoteField titled key={`note-${shown.seriesId}`} note={shown.note} onSave={(note): void => edits.change(shown, { note })} className="mt-5" />
 							<FinishField key={`finish-${shown.seriesId}`} item={shown} onSave={(finishBy): void => edits.change(shown, { finishBy })} className="mt-5" />
 							<div className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-2">
-								<GoOnButton item={shown} onGo={(): void => onLook(null)} />
+								<GoOnButton keyed item={shown} onGo={(): void => onLook(null)} />
 								<Link to={shelfPath(shown)} className={cn(LINK, "inline-flex items-center")}>
 									{t("library.look.open")}
 								</Link>
