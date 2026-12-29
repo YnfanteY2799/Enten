@@ -2,8 +2,9 @@
 
 use std::path::Path;
 
-use sqlx::sqlite::SqliteRow;
-use sqlx::{AssertSqlSafe, Row};
+use sqlx::query::Query;
+use sqlx::sqlite::{SqliteArguments, SqliteRow};
+use sqlx::{AssertSqlSafe, Row, Sqlite};
 
 use super::tracks::{Pick, TrackKind};
 use crate::db::{Db, Priority, path_key};
@@ -17,6 +18,8 @@ pub(super) struct Picks {
     pub audio: Option<Pick>,
     pub subs: Option<Pick>,
     pub speed: Option<f64>,
+    pub audio_delay_ms: Option<i64>,
+    pub sub_delay_ms: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -29,30 +32,39 @@ pub(super) struct Left {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum Habit {
     Speed(f64),
+    /// In milliseconds. More: later.
+    Delay(TrackKind, i64),
 }
 
 impl Habit {
     fn column(self) -> &'static str {
         match self {
             Self::Speed(_) => "speed",
+            Self::Delay(TrackKind::Audio, _) => "audio_delay_ms",
+            Self::Delay(TrackKind::Subs, _) => "sub_delay_ms",
         }
     }
 
-    /// `None`: as usual, so nothing is kept.
-    fn value(self) -> Option<f64> {
+    /// Its place is `?2`. As usual means that nothing is kept.
+    fn bind(self, query: Bound) -> Bound {
         match self {
-            Self::Speed(rate) => Some(rate).filter(|rate| (rate - 1.0).abs() > 0.001),
+            Self::Speed(rate) => query.bind(Some(rate).filter(|rate| (rate - 1.0).abs() > 0.001)),
+            Self::Delay(_, ms) => query.bind(Some(ms).filter(|ms| *ms != 0)),
         }
     }
 }
 
-const PICKS: &str = "audio_track, sub_track, speed";
+type Bound = Query<'static, Sqlite, SqliteArguments>;
+
+const PICKS: &str = "audio_track, sub_track, speed, audio_delay_ms, sub_delay_ms";
 
 fn picks(row: &SqliteRow) -> Result<Picks, sqlx::Error> {
     Ok(Picks {
         audio: read(row.try_get("audio_track")?),
         subs: read(row.try_get("sub_track")?),
         speed: row.try_get("speed")?,
+        audio_delay_ms: row.try_get("audio_delay_ms")?,
+        sub_delay_ms: row.try_get("sub_delay_ms")?,
     })
 }
 
@@ -166,9 +178,7 @@ pub(super) async fn habit(db: &Db, path: &Path, habit: Habit) -> Result<(), IpcE
         "UPDATE opened_videos SET {} = ?2 WHERE path_key = ?1",
         habit.column()
     );
-    let query = sqlx::query(AssertSqlSafe(sql))
-        .bind(key(path))
-        .bind(habit.value());
+    let query = habit.bind(sqlx::query(AssertSqlSafe(sql)).bind(key(path)));
     db.execute(Priority::User, query).await?;
     Ok(())
 }
@@ -179,9 +189,8 @@ pub(super) async fn habit_of_series(db: &Db, series_id: i64, habit: Habit) -> Re
         "INSERT INTO series_prefs (series_id, {column}, updated_at) VALUES (?1, ?2, ?3) \
          ON CONFLICT (series_id) DO UPDATE SET {column} = excluded.{column}, updated_at = excluded.updated_at"
     );
-    let query = sqlx::query(AssertSqlSafe(sql))
-        .bind(series_id)
-        .bind(habit.value())
+    let query = habit
+        .bind(sqlx::query(AssertSqlSafe(sql)).bind(series_id))
         .bind(crate::clock::now_ms());
     db.execute(Priority::User, query).await?;
     Ok(())
@@ -273,6 +282,14 @@ mod tests {
             habit_of_series(&db, 1, Habit::Speed(rate)).await.unwrap();
             assert_eq!(open(&db, &film).await.unwrap().picks.speed, kept);
             assert_eq!(of_series(&db, 1).await.unwrap().speed, kept);
+        }
+        for (ms, kept) in [(-250, Some(-250)), (0, None)] {
+            let late = Habit::Delay(TrackKind::Subs, ms);
+            habit(&db, &film, late).await.unwrap();
+            habit_of_series(&db, 1, late).await.unwrap();
+            let left = open(&db, &film).await.unwrap().picks;
+            assert_eq!((left.sub_delay_ms, left.audio_delay_ms), (kept, None));
+            assert_eq!(of_series(&db, 1).await.unwrap().sub_delay_ms, kept);
         }
     }
 

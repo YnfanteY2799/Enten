@@ -56,6 +56,8 @@ const ANSWERS_WITHIN: Duration = Duration::from_secs(3);
 const MISSES: u32 = 5;
 const SLOWEST: f64 = 0.25;
 const FASTEST: f64 = 4.0;
+/// Sound and subtitles go this far ahead or behind.
+const LATEST_MS: i64 = 60_000;
 /// What a receiver can decode itself.
 const UNTOUCHED: &str = "ac3,eac3,dts,dts-hd,truehd";
 
@@ -72,11 +74,19 @@ pub struct WatchState {
     pub volume: f64,
     pub muted: bool,
     pub speed: f64,
+    pub delays: Delays,
     pub tracks: Vec<Track>,
     pub marks: Vec<SkipMark>,
     pub anime4k: Preset,
     pub video: Option<Video>,
     pub sound: Sound,
+}
+
+/// In milliseconds. More: later than the picture.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct Delays {
+    pub audio: i64,
+    pub subs: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -121,6 +131,11 @@ pub enum PlayerAction {
         rate: f64,
         #[serde(default)]
         once: bool,
+    },
+    /// More: later than the picture.
+    Delay {
+        of: TrackKind,
+        ms: i64,
     },
     Audio {
         track: Option<i64>,
@@ -220,6 +235,10 @@ fn languages(settings: &Settings, path: &str, default: &str) -> Vec<String> {
             .collect(),
         None => vec![default.to_owned()],
     }
+}
+
+fn seconds(ms: i64) -> String {
+    format!("{:.3}", ms as f64 / 1000.0)
 }
 
 /// The options mpv starts with, without the window it draws in.
@@ -453,6 +472,8 @@ impl Watching {
             ("gpu-context", "d3d11".into()),
             ("start", format!("{start:.3}")),
             ("speed", picks.speed.unwrap_or(1.0).to_string()),
+            ("audio-delay", seconds(picks.audio_delay_ms.unwrap_or(0))),
+            ("sub-delay", seconds(picks.sub_delay_ms.unwrap_or(0))),
         ]);
         // Loading the library the first time takes a moment.
         let made = tokio::task::spawn_blocking(move || Mpv::new(&library, &options)).await;
@@ -612,6 +633,15 @@ impl Watching {
                     Ok(rate) if !once => session.habit(Habit::Speed(rate)).await,
                     _ => Ok(()),
                 }
+            }
+            PlayerAction::Delay { of, ms } => {
+                let ms = ms.clamp(-LATEST_MS, LATEST_MS);
+                let property = match of {
+                    TrackKind::Audio => "audio-delay",
+                    TrackKind::Subs => "sub-delay",
+                };
+                mpv.set(property, &seconds(ms))?;
+                session.habit(Habit::Delay(of, ms)).await
             }
             PlayerAction::Audio { track } => session.pick(TrackKind::Audio, track).await,
             PlayerAction::Subs { track } => session.pick(TrackKind::Subs, track).await,
@@ -794,6 +824,7 @@ impl Session {
     fn state(&self) -> WatchState {
         let mpv = &self.mpv;
         let number = |name| mpv.number(name);
+        let ms = |seconds: Option<f64>| (seconds.unwrap_or(0.0) * 1000.0).round() as i64;
         let size = number("video-params/w").zip(number("video-params/h"));
         WatchState {
             file_id: self.item.as_ref().map(|item| item.file_id),
@@ -806,6 +837,10 @@ impl Session {
             volume: number("volume").unwrap_or(100.0),
             muted: mpv.is("mute"),
             speed: number("speed").unwrap_or(1.0),
+            delays: Delays {
+                audio: ms(number("audio-delay")),
+                subs: ms(number("sub-delay")),
+            },
             tracks: self.tracks(),
             marks: self.marks.lock().clone(),
             anime4k: self.anime4k.lock().applied,

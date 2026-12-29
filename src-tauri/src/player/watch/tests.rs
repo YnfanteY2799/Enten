@@ -18,6 +18,13 @@ fn the_page_and_rust_use_the_same_words() {
         Ok(PlayerAction::Subs { track: None })
     ));
     assert!(matches!(read(r#"{"do":"play"}"#), Ok(PlayerAction::Play)));
+    assert!(matches!(
+        read(r#"{"do":"delay","of":"subs","ms":-250}"#),
+        Ok(PlayerAction::Delay {
+            of: TrackKind::Subs,
+            ms: -250
+        })
+    ));
     // Kept, unless it says that it is only for now.
     assert!(matches!(
         read(r#"{"do":"speed","rate":1.5}"#),
@@ -41,6 +48,7 @@ fn the_page_and_rust_use_the_same_words() {
         volume: 100.0,
         muted: false,
         speed: 1.0,
+        delays: Delays::default(),
         tracks: vec![],
         marks: vec![],
         anime4k: Preset::Off,
