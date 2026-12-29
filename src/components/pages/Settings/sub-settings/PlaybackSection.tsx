@@ -1,6 +1,7 @@
 import ExternalPlayerGroup from "../parts/ExternalPlayerGroup.tsx";
 import OwnPlayerGroup from "../parts/OwnPlayerGroup.tsx";
 import MediaKeysGroup from "../parts/MediaKeysGroup.tsx";
+import AutoPlayGroup from "../parts/AutoPlayGroup.tsx";
 import SubtitleGroup from "../parts/SubtitleGroup.tsx";
 import SettingSection from "../parts/SettingSection.tsx";
 
@@ -24,6 +25,7 @@ export default function PlaybackSection({ title, mark }: PlaybackSectionProps): 
 		<SettingSection title={title} mark={mark}>
 			<ExternalPlayerGroup />
 			<OwnPlayerGroup />
+			<AutoPlayGroup />
 			<SubtitleGroup />
 			<MediaKeysGroup />
 		</SettingSection>
