@@ -3,6 +3,7 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import RoundButton, { RING } from "./RoundButton.tsx";
 import { m, useTransform } from "motion/react";
+import { useEffect, type ReactNode } from "react";
 import SeekBar from "./SeekBar.tsx";
 import {
 	ArrowClockwiseIcon,
@@ -30,7 +31,6 @@ import {
 import type { Part } from "../utils/useCapture.ts";
 import type { WatchState } from "@/api/Player/index.ts";
 import type { MotionValue } from "motion/react";
-import type { ReactNode } from "react";
 
 export type PanelId = "episodes" | "subs" | "sound" | "playback" | "capture" | "anime4k" | "elsewhere" | "safety" | "info";
 
@@ -45,6 +45,9 @@ const TOOLS: ReadonlyArray<[PanelId, Icon]> = [
 	["safety", ShieldCheckIcon],
 	["info", InfoIcon],
 ];
+
+/** The toasts stand over the seek bar, not on the buttons. */
+const TOAST_LIFT = "5.25rem";
 
 type WatchControlsProps = {
 	state: WatchState;
@@ -86,6 +89,12 @@ export default function WatchControls(props: WatchControlsProps): ReactNode {
 	const silent = muted || volume === 0;
 	const tools = TOOLS.filter(([id]) => (id === "episodes" ? seriesId !== null : id === "elsewhere" ? fileId !== null : true));
 
+	// Effects
+	useEffect(() => {
+		document.documentElement.style.setProperty("--toast-lift", TOAST_LIFT);
+		return (): void => void document.documentElement.style.removeProperty("--toast-lift");
+	}, []);
+
 	return (
 		<div className="px-6 pt-10 pb-5">
 			{durationS !== null && durationS > 0 && (
@@ -105,7 +114,8 @@ export default function WatchControls(props: WatchControlsProps): ReactNode {
 				<RoundButton icon={ArrowClockwiseIcon} label={t("watch.jump.on")} onClick={(): void => onJump(10)} />
 				{durationS !== null && (
 					<span className="ms-1 font-mono text-[13px] whitespace-nowrap tabular-nums">
-						<m.span>{clock}</m.span> / {clockText(durationS)}
+						<m.span>{clock}</m.span>
+						<span className="max-[900px]:hidden"> / {clockText(durationS)}</span>
 					</span>
 				)}
 				<button
@@ -123,7 +133,15 @@ export default function WatchControls(props: WatchControlsProps): ReactNode {
 				</button>
 				<span className="flex-1" />
 				{tools.map(([id, icon]) => (
-					<RoundButton key={id} icon={icon} label={t(`watch.panel.${id}`)} pressed={panel === id} onClick={(): void => onPanel(id)} />
+					<RoundButton
+						key={id}
+						icon={icon}
+						pressed={panel === id}
+						label={t(`watch.panel.${id}`)}
+						onClick={(): void => onPanel(id)}
+						// In a small window the badge at the top is enough.
+						className={id === "safety" ? "max-[900px]:hidden" : undefined}
+					/>
 				))}
 				{seriesId !== null && <RoundButton icon={SkipForwardIcon} label={t("watch.next")} disabled={onNext === null} onClick={(): void => onNext?.()} />}
 				<RoundButton icon={ArrowLineDownRightIcon} label={t("watch.mini")} onClick={onMini} />
