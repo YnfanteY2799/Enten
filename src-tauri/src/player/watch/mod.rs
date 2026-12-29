@@ -251,6 +251,15 @@ impl Watching {
             .ok_or_else(|| IpcError::new("not_playing", "nothing plays"))
     }
 
+    /// The main window has a new size. On the main thread.
+    pub fn resized(&self, width: u32, height: u32) {
+        if let Some(session) = self.current()
+            && let (Ok(width), Ok(height)) = (width.try_into(), height.try_into())
+        {
+            session.surface.fit(width, height);
+        }
+    }
+
     pub async fn start(
         &self,
         app: &AppHandle,

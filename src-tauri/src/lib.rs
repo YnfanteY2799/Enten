@@ -343,6 +343,11 @@ pub fn run() {
         .on_window_event(|window, event| {
             lock_os::handle_window_event(window, event);
             desktop::handle_window_event(window, event);
+            if let tauri::WindowEvent::Resized(size) = event
+                && let Some(watching) = window.try_state::<player::watch::Watching>()
+            {
+                watching.resized(size.width, size.height);
+            }
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
