@@ -18,6 +18,15 @@ fn the_page_and_rust_use_the_same_words() {
         Ok(PlayerAction::Subs { track: None })
     ));
     assert!(matches!(read(r#"{"do":"play"}"#), Ok(PlayerAction::Play)));
+    // Kept, unless it says that it is only for now.
+    assert!(matches!(
+        read(r#"{"do":"speed","rate":1.5}"#),
+        Ok(PlayerAction::Speed { once: false, .. })
+    ));
+    assert!(matches!(
+        read(r#"{"do":"speed","rate":2,"once":true}"#),
+        Ok(PlayerAction::Speed { once: true, .. })
+    ));
     // No way to give mpv a command of its own.
     assert!(read(r#"{"do":"command","words":["run","calc"]}"#).is_err());
 
@@ -256,7 +265,7 @@ async fn the_next_episode_gets_the_same_tracks_and_marks() {
 
     let next = item(&rig.db, 2, true).await.unwrap().path;
     let (mpv, _signals) = opened(&next, 0.0).await;
-    let (audio, subs) = opened::of_series(&rig.db, 1).await.unwrap();
+    let Picks { audio, subs, .. } = opened::of_series(&rig.db, 1).await.unwrap();
     let tracks = tracks::read(&mpv.get("track-list").unwrap());
     let prefer = ["ja".to_owned()];
     assert_eq!(audio, None);

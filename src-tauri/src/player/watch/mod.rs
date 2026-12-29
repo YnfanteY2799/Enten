@@ -30,6 +30,7 @@ use self::anime4k::{Drops, Facts};
 pub use self::kinds::{KINDS as VIDEO_KINDS, is_video_name};
 pub use self::marks::{MarkType, SkipMark};
 use self::mpv::{Mpv, Signal};
+use self::opened::{Habit, Picks};
 use self::surface::Surface;
 use self::tracks::{Choice, Pick};
 pub use self::tracks::{Track, TrackKind};
@@ -53,6 +54,8 @@ const SAVE_EVERY: Duration = Duration::from_secs(5);
 /// the computer may have slept in between.
 const ANSWERS_WITHIN: Duration = Duration::from_secs(3);
 const MISSES: u32 = 5;
+const SLOWEST: f64 = 0.25;
+const FASTEST: f64 = 4.0;
 /// What a receiver can decode itself.
 const UNTOUCHED: &str = "ac3,eac3,dts,dts-hd,truehd";
 
@@ -104,13 +107,30 @@ pub struct AudioDevice {
 pub enum PlayerAction {
     Play,
     Pause,
-    Seek { to_s: f64 },
-    Volume { percent: f64 },
-    Mute { on: bool },
-    Speed { rate: f64 },
-    Audio { track: Option<i64> },
-    Subs { track: Option<i64> },
-    Device { id: String },
+    Seek {
+        to_s: f64,
+    },
+    Volume {
+        percent: f64,
+    },
+    Mute {
+        on: bool,
+    },
+    /// `once`: only for now, as while a key is held. Otherwise the series keeps it.
+    Speed {
+        rate: f64,
+        #[serde(default)]
+        once: bool,
+    },
+    Audio {
+        track: Option<i64>,
+    },
+    Subs {
+        track: Option<i64>,
+    },
+    Device {
+        id: String,
+    },
 }
 
 /// What to play: a file of the Library, or any video by its path.
@@ -408,17 +428,17 @@ impl Watching {
             (None, Target::File(_)) => return Err(IpcError::new("not_found", "no such file")),
         };
         let mark = watched_at(&settings);
-        let (left_at, audio, subs) = match &item {
+        let (left_at, picks) = match &item {
             Some(item) => {
-                let (audio, subs) = match item.series_id {
+                let picks = match item.series_id {
                     Some(series) => opened::of_series(db, series).await?,
-                    None => (None, None),
+                    None => Picks::default(),
                 };
-                (start_of(item, mark), audio, subs)
+                (start_of(item, mark), picks)
             }
             None => {
                 let left = opened::open(db, &path).await?;
-                (left.position_s, left.audio, left.subs)
+                (left.position_s, left.picks)
             }
         };
         let start = start_s
@@ -432,6 +452,7 @@ impl Watching {
             ("vo", "gpu-next".into()),
             ("gpu-context", "d3d11".into()),
             ("start", format!("{start:.3}")),
+            ("speed", picks.speed.unwrap_or(1.0).to_string()),
         ]);
         // Loading the library the first time takes a moment.
         let made = tokio::task::spawn_blocking(move || Mpv::new(&library, &options)).await;
@@ -491,8 +512,8 @@ impl Watching {
         });
         let prefer = |path, default| languages(&settings, path, default);
         session.pick_tracks(
-            audio.as_ref(),
-            subs.as_ref(),
+            picks.audio.as_ref(),
+            picks.subs.as_ref(),
             &prefer("subtitles/preferAudio", "ja"),
             &prefer("subtitles/preferSubs", "en"),
         );
@@ -584,7 +605,14 @@ impl Watching {
             }
             PlayerAction::Volume { percent } => mpv.set("volume", &sane(percent, 0.0, 100.0)?),
             PlayerAction::Mute { on } => mpv.set("mute", if on { "yes" } else { "no" }),
-            PlayerAction::Speed { rate } => mpv.set("speed", &sane(rate, 0.5, 2.0)?),
+            PlayerAction::Speed { rate, once } => {
+                let rate = sane(rate, SLOWEST, FASTEST)?;
+                mpv.set("speed", &rate)?;
+                match rate.parse() {
+                    Ok(rate) if !once => session.habit(Habit::Speed(rate)).await,
+                    _ => Ok(()),
+                }
+            }
             PlayerAction::Audio { track } => session.pick(TrackKind::Audio, track).await,
             PlayerAction::Subs { track } => session.pick(TrackKind::Subs, track).await,
             PlayerAction::Device { id } => {
@@ -881,6 +909,18 @@ impl Session {
             }) => opened::picked_for_series(&self.db, *series, kind, &pick).await,
             Some(_) => Ok(()),
             None => opened::picked(&self.db, &self.path, kind, &pick).await,
+        }
+    }
+
+    /// The next episode is watched the same way.
+    async fn habit(&self, habit: Habit) -> Result<(), IpcError> {
+        match &self.item {
+            Some(Item {
+                series_id: Some(series),
+                ..
+            }) => opened::habit_of_series(&self.db, *series, habit).await,
+            Some(_) => Ok(()),
+            None => opened::habit(&self.db, &self.path, habit).await,
         }
     }
 

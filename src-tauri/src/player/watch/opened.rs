@@ -2,7 +2,8 @@
 
 use std::path::Path;
 
-use sqlx::Row;
+use sqlx::sqlite::SqliteRow;
+use sqlx::{AssertSqlSafe, Row};
 
 use super::tracks::{Pick, TrackKind};
 use crate::db::{Db, Priority, path_key};
@@ -10,11 +11,49 @@ use crate::error::IpcError;
 
 const KEPT: i64 = 200;
 
+/// What was picked for a series, or for a video outside the Library. `None`: as usual.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(super) struct Picks {
+    pub audio: Option<Pick>,
+    pub subs: Option<Pick>,
+    pub speed: Option<f64>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(super) struct Left {
     pub position_s: f64,
-    pub audio: Option<Pick>,
-    pub subs: Option<Pick>,
+    pub picks: Picks,
+}
+
+/// How something is watched, beside its tracks (F123).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Habit {
+    Speed(f64),
+}
+
+impl Habit {
+    fn column(self) -> &'static str {
+        match self {
+            Self::Speed(_) => "speed",
+        }
+    }
+
+    /// `None`: as usual, so nothing is kept.
+    fn value(self) -> Option<f64> {
+        match self {
+            Self::Speed(rate) => Some(rate).filter(|rate| (rate - 1.0).abs() > 0.001),
+        }
+    }
+}
+
+const PICKS: &str = "audio_track, sub_track, speed";
+
+fn picks(row: &SqliteRow) -> Result<Picks, sqlx::Error> {
+    Ok(Picks {
+        audio: read(row.try_get("audio_track")?),
+        subs: read(row.try_get("sub_track")?),
+        speed: row.try_get("speed")?,
+    })
 }
 
 fn key(path: &Path) -> String {
@@ -24,17 +63,16 @@ fn key(path: &Path) -> String {
 /// Notes that it was opened, and says where it was left.
 pub(super) async fn open(db: &Db, path: &Path) -> Result<Left, IpcError> {
     let (key, now) = (key(path), crate::clock::now_ms());
-    let row = sqlx::query(
-        "SELECT position_s, audio_track, sub_track FROM opened_videos WHERE path_key = ?1",
-    )
+    let row = sqlx::query(AssertSqlSafe(format!(
+        "SELECT position_s, {PICKS} FROM opened_videos WHERE path_key = ?1"
+    )))
     .bind(key.clone())
     .fetch_optional(&db.reader)
     .await?;
     let left = match row {
         Some(row) => Left {
             position_s: row.try_get("position_s")?,
-            audio: read(row.try_get("audio_track")?),
-            subs: read(row.try_get("sub_track")?),
+            picks: picks(&row)?,
         },
         None => Left::default(),
     };
@@ -113,21 +151,40 @@ pub(super) async fn forget(db: &Db) -> Result<(), IpcError> {
 }
 
 /// What was picked for a series.
-pub(super) async fn of_series(
-    db: &Db,
-    series_id: i64,
-) -> Result<(Option<Pick>, Option<Pick>), IpcError> {
-    let row = sqlx::query("SELECT audio_track, sub_track FROM series_prefs WHERE series_id = ?1")
+pub(super) async fn of_series(db: &Db, series_id: i64) -> Result<Picks, IpcError> {
+    let row = sqlx::query(AssertSqlSafe(format!(
+        "SELECT {PICKS} FROM series_prefs WHERE series_id = ?1"
+    )))
+    .bind(series_id)
+    .fetch_optional(&db.reader)
+    .await?;
+    Ok(row.as_ref().map(picks).transpose()?.unwrap_or_default())
+}
+
+pub(super) async fn habit(db: &Db, path: &Path, habit: Habit) -> Result<(), IpcError> {
+    let sql = format!(
+        "UPDATE opened_videos SET {} = ?2 WHERE path_key = ?1",
+        habit.column()
+    );
+    let query = sqlx::query(AssertSqlSafe(sql))
+        .bind(key(path))
+        .bind(habit.value());
+    db.execute(Priority::User, query).await?;
+    Ok(())
+}
+
+pub(super) async fn habit_of_series(db: &Db, series_id: i64, habit: Habit) -> Result<(), IpcError> {
+    let column = habit.column();
+    let sql = format!(
+        "INSERT INTO series_prefs (series_id, {column}, updated_at) VALUES (?1, ?2, ?3) \
+         ON CONFLICT (series_id) DO UPDATE SET {column} = excluded.{column}, updated_at = excluded.updated_at"
+    );
+    let query = sqlx::query(AssertSqlSafe(sql))
         .bind(series_id)
-        .fetch_optional(&db.reader)
-        .await?;
-    Ok(match row {
-        Some(row) => (
-            read(row.try_get("audio_track")?),
-            read(row.try_get("sub_track")?),
-        ),
-        None => (None, None),
-    })
+        .bind(habit.value())
+        .bind(crate::clock::now_ms());
+    db.execute(Priority::User, query).await?;
+    Ok(())
 }
 
 pub(super) async fn picked_for_series(
@@ -181,7 +238,7 @@ mod tests {
         picked(&db, &film, TrackKind::Subs, &off).await.unwrap();
         let left = open(&db, &film).await.unwrap();
         assert_eq!(
-            (left.position_s, left.audio, left.subs),
+            (left.position_s, left.picks.audio, left.picks.subs),
             (600.0, None, Some(off))
         );
         // The end, and a glance.
@@ -196,6 +253,27 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(kept, 0);
+    }
+
+    #[tokio::test]
+    async fn how_it_is_watched_is_kept_until_it_is_as_usual() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = db::open(&dir.path().join("enten.db")).await.unwrap();
+        let film = dir.path().join("Film.mkv");
+        open(&db, &film).await.unwrap();
+        db.execute(
+            Priority::User,
+            sqlx::query("INSERT INTO series (id, mode, title_romaji, created_at, updated_at) VALUES (1, 'anime', 'A', 0, 0)"),
+        )
+        .await
+        .unwrap();
+        assert_eq!(of_series(&db, 1).await.unwrap(), Picks::default());
+        for (rate, kept) in [(1.25, Some(1.25)), (1.0, None)] {
+            habit(&db, &film, Habit::Speed(rate)).await.unwrap();
+            habit_of_series(&db, 1, Habit::Speed(rate)).await.unwrap();
+            assert_eq!(open(&db, &film).await.unwrap().picks.speed, kept);
+            assert_eq!(of_series(&db, 1).await.unwrap().speed, kept);
+        }
     }
 
     #[tokio::test]
