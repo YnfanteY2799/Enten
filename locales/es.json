@@ -3489,6 +3489,7 @@
 	"watch.open": "Abrir un vídeo…",
 	"watch.open.title": "Abrir un vídeo",
 	"watch.open.kind": "Vídeos",
+	"watch.open.only": "Solo reproducirlo",
 	"watch.opening": "Abriendo…",
 	"watch.nothing": "No hay ningún vídeo abierto.",
 	"watch.again": "Reintentar",

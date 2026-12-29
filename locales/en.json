@@ -3489,6 +3489,7 @@
 	"watch.open": "Open a video…",
 	"watch.open.title": "Open a video",
 	"watch.open.kind": "Videos",
+	"watch.open.only": "Only play it",
 	"watch.opening": "Opening…",
 	"watch.nothing": "No video is open.",
 	"watch.again": "Try again",

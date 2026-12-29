@@ -11,7 +11,11 @@ import AddGroupCard from "./AddGroupCard.tsx";
 import AddLeftOut from "./AddLeftOut.tsx";
 import AddLooking from "./AddLooking.tsx";
 import useAdding from "./useAdding.ts";
+import useOpenVideo from "../../utils/useOpenVideo.ts";
+import { WINDOWS } from "../../utils/players.ts";
+import { isVideoPath } from "@/utils/consts/video.ts";
 
+import { PlayIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 
 const LINK = `${FOCUS_RING} rounded-sm font-medium text-foreground underline decoration-foreground/40 underline-offset-4 hover:decoration-primary`;
@@ -21,6 +25,8 @@ function AddBody(): ReactNode {
 	// Hooks
 	const t = useT();
 	const adding = useAdding(closeAdding);
+	const video = useOpenVideo();
+	const dropped = useAddStore(({ paths }) => paths);
 
 	// Constants
 	const { mode, look, loading, unread, how, files, bytes, changed, busy, problem } = adding;
@@ -28,6 +34,8 @@ function AddBody(): ReactNode {
 	const ready = loading ? null : look;
 	const fresh = ready?.groups.filter(({ inLibrary }) => !inLibrary) ?? [];
 	const here = ready?.groups.filter(({ inLibrary }) => inLibrary) ?? [];
+	/** One video alone may only be meant to be watched. */
+	const alone = WINDOWS && dropped.length === 1 && isVideoPath(dropped[0]) ? dropped[0] : null;
 	const none = ready !== null && ready.groups.length === 0;
 
 	// Functions
@@ -106,6 +114,22 @@ function AddBody(): ReactNode {
 				</div>
 			)}
 			<Footer className="shrink-0 items-center justify-end gap-2">
+				{alone && (
+					<Button
+						type="button"
+						data-add-play
+						variant="ghost"
+						disabled={busy}
+						className="me-auto h-9 rounded-full px-4 text-[13px]"
+						onClick={(): void => {
+							closeAdding();
+							video.play(alone);
+						}}
+					>
+						<PlayIcon aria-hidden weight="fill" className="size-3.5" />
+						{t("watch.open.only")}
+					</Button>
+				)}
 				<Close
 					render={
 						<Button type="button" variant="ghost" className="h-9 rounded-full px-4 text-[13px]">
