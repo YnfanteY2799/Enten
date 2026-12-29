@@ -11,6 +11,8 @@ pub struct Style {
     pub size: f64,
     /// Percent of the height of the picture. 100: at the bottom.
     pub position: f64,
+    /// Empty: mpv's own.
+    pub font: String,
 }
 
 impl Default for Style {
@@ -18,6 +20,7 @@ impl Default for Style {
         Self {
             size: 100.0,
             position: 100.0,
+            font: String::new(),
         }
     }
 }
@@ -32,6 +35,8 @@ impl Style {
                 100.0
             }
         };
+        let font = self.font.trim();
+        let font = if font.is_empty() { "sans-serif" } else { font };
         let size = within(self.size, 50.0, 250.0) / 100.0;
         vec![
             ("sub-scale", format!("{size:.2}")),
@@ -39,6 +44,7 @@ impl Style {
                 "sub-pos",
                 format!("{:.0}", within(self.position, 0.0, 100.0)),
             ),
+            ("sub-font", font.into()),
         ]
     }
 }
@@ -63,5 +69,7 @@ mod tests {
         assert!(has(&usual, "sub-scale", "1.00") && has(&usual, "sub-pos", "100"));
         let far = read(r#"{"size":9000,"position":-5}"#);
         assert!(has(&far, "sub-scale", "2.50") && has(&far, "sub-pos", "0"));
+        assert!(has(&usual, "sub-font", "sans-serif"));
+        assert!(has(&read(r#"{"font":" Georgia "}"#), "sub-font", "Georgia"));
     }
 }
