@@ -113,7 +113,7 @@ pub(super) struct Mpv {
 }
 
 /// What the page is told about when it changes.
-const WATCHED: [&str; 18] = [
+const WATCHED: [&str; 19] = [
     "pause",
     "volume",
     "mute",
@@ -131,6 +131,7 @@ const WATCHED: [&str; 18] = [
     "audio-device",
     "current-ao",
     "audio-out-params",
+    "audio-params",
     "hwdec-current",
 ];
 

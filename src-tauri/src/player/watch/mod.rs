@@ -1130,10 +1130,11 @@ impl Session {
     }
 
     fn set_volume(&self, percent: f64) -> Result<(), IpcError> {
+        let layout = self.layout();
         let there = {
             let mut loud = self.loud.lock();
             loud.percent = percent;
-            let now = sound::filters(percent, loud.dialogue);
+            let now = sound::filters(percent, loud.dialogue, &layout);
             !now.is_empty() && !loud.filters.is_empty()
         };
         self.mpv.set("volume", &percent.min(100.0).to_string())?;
@@ -1143,12 +1144,17 @@ impl Session {
             let words = ["af-command", sound::LABEL, "volume", &gain, sound::GAIN];
             self.mpv.command(&words)?;
             let mut loud = self.loud.lock();
-            loud.filters = sound::filters(percent, loud.dialogue);
+            loud.filters = sound::filters(percent, loud.dialogue, &layout);
         } else {
             self.shape_sound();
         }
         self.changed.store(true, Ordering::Relaxed);
         Ok(())
+    }
+
+    /// The channels of the file: "stereo", "5.1(side)".
+    fn layout(&self) -> String {
+        self.mpv.get("audio-params/channels").unwrap_or_default()
     }
 
     /// Gives mpv the filters the sound needs, when it has others.
@@ -1158,7 +1164,7 @@ impl Session {
             return;
         }
         let mut loud = self.loud.lock();
-        let filters = sound::filters(loud.percent, loud.dialogue);
+        let filters = sound::filters(loud.percent, loud.dialogue, &self.layout());
         if filters == loud.filters {
             return;
         }
@@ -1303,6 +1309,8 @@ impl Session {
 
     /// The device went away, or does not take the sound as it is. mpv then plays to nothing, or decodes it itself.
     fn keep_sound(&self) {
+        // Another track can have other channels.
+        self.shape_sound();
         let picked = self.mpv.get("audio-device").is_some_and(|id| id != "auto");
         if picked && self.mpv.get("current-ao").as_deref() == Some("null") {
             let _ = self.mpv.set("audio-device", "auto");

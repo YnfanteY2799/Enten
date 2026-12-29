@@ -16,6 +16,21 @@ pub enum Dialogue {
 }
 
 impl Dialogue {
+    /// Films keep voices in the channel in the middle, so there it is enough to turn the others down.
+    fn middle(self, layout: &str) -> Option<String> {
+        let (_, channels) = MIDDLES.iter().find(|(name, _)| *name == layout)?;
+        let (middle, others) = match self {
+            Self::Off => return None,
+            Self::More => (1.25, 0.75),
+            Self::Most => (1.5, 0.5),
+        };
+        let parts = (0..*channels).map(|at| {
+            let gain = if at == 2 { middle } else { others };
+            format!("|c{at}={gain}*c{at}")
+        });
+        Some(format!("pan={layout}{}", parts.collect::<String>()))
+    }
+
     /// Less rumble and more of what makes speech clear (2 to 4 kHz), then quiet and loud closer together.
     fn steps(self) -> &'static [&'static str] {
         match self {
@@ -36,6 +51,18 @@ impl Dialogue {
     }
 }
 
+/// The layouts with a middle, which is their third channel, and how many channels they have.
+const MIDDLES: [(&str, usize); 8] = [
+    ("3.0", 3),
+    ("3.1", 4),
+    ("5.0", 5),
+    ("5.0(side)", 5),
+    ("5.1", 6),
+    ("5.1(side)", 6),
+    ("7.0", 7),
+    ("7.1", 8),
+];
+
 /// The name of the filter in mpv.
 pub(super) const LABEL: &str = "enten";
 /// The part of it that changes with every step of the volume.
@@ -49,12 +76,15 @@ pub(super) fn gain(percent: f64) -> f64 {
     (percent.clamp(100.0, LOUDEST) / 100.0).powi(2)
 }
 
-/// `af` of mpv. Empty: the sound is left as it is.
-pub(super) fn filters(percent: f64, dialogue: Dialogue) -> String {
+/// `af` of mpv, for a sound with these channels (`audio-params/channels`). Empty: the sound is left as it is.
+pub(super) fn filters(percent: f64, dialogue: Dialogue, layout: &str) -> String {
     if percent <= 100.0 && dialogue == Dialogue::Off {
         return String::new();
     }
-    let mut steps: Vec<String> = dialogue.steps().iter().map(|&step| step.into()).collect();
+    let mut steps: Vec<String> = match dialogue.middle(layout) {
+        Some(middle) => vec![middle],
+        None => dialogue.steps().iter().map(|&step| step.into()).collect(),
+    };
     steps.push(format!("{GAIN}={:.4}", gain(percent)));
     steps.push(LIMITER.into());
     format!("@{LABEL}:lavfi=[{}]", steps.join(","))
@@ -66,9 +96,9 @@ mod tests {
 
     #[test]
     fn only_what_is_louder_than_the_file_goes_through_a_filter() {
-        assert_eq!(filters(0.0, Dialogue::Off), "");
-        assert_eq!(filters(100.0, Dialogue::Off), "");
-        let louder = filters(150.0, Dialogue::Off);
+        assert_eq!(filters(0.0, Dialogue::Off, "stereo"), "");
+        assert_eq!(filters(100.0, Dialogue::Off, "5.1"), "");
+        let louder = filters(150.0, Dialogue::Off, "stereo");
         assert!(louder.starts_with("@enten:lavfi=[volume@gain=2.2500,alimiter="));
         assert_eq!(gain(200.0), 4.0);
         assert_eq!(gain(900.0), 4.0);
@@ -78,11 +108,15 @@ mod tests {
     #[test]
     fn voices_come_before_the_volume_and_the_limiter_is_last() {
         for level in [Dialogue::More, Dialogue::Most] {
-            let both = filters(120.0, level);
+            let both = filters(120.0, level, "stereo");
             let voices = both.find("acompressor").unwrap();
             let gain = both.find(GAIN).unwrap();
             assert!(voices < gain && gain < both.find("alimiter").unwrap());
-            assert!(filters(50.0, level).contains("volume@gain=1.0000"));
+            // A film: only the other channels go down.
+            let film = filters(100.0, level, "5.1(side)");
+            assert!(film.contains("lavfi=[pan=5.1(side)|c0=") && !film.contains("acompressor"));
+            assert!(film.contains("|c5=") && !film.contains("|c6="));
+            assert!(filters(50.0, level, "mono").contains("volume@gain=1.0000"));
         }
     }
 }
