@@ -3552,6 +3552,7 @@
 	"watch.tracks.series": "The next episodes get the same.",
 	"watch.tracks.video": "Enten remembers it for this video.",
 	"watch.volume": "Volume",
+	"watch.volume.boost": "Louder than the file. The loudest parts are held back, so nothing crackles.",
 	"watch.speed": "Speed",
 	"watch.speed.now": "Speed {rate}×",
 	"watch.speed.series": "The series keeps it. + and − change it too.",

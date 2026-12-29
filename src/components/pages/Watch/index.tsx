@@ -127,12 +127,20 @@ export default function WatchPage(): ReactNode {
 
 	function setVolume(percent: number): void {
 		if (!state || state.sound.untouched) return;
-		const volume = Math.min(100, Math.max(0, percent));
+		const volume = Math.min(state.loudest, Math.max(0, percent));
 		if (state.muted && volume > 0) act({ do: "mute", on: false });
 		act({ do: "volume", percent: volume });
 		// Once it rests: the settings are a file.
 		if (saveRef.current !== null) window.clearTimeout(saveRef.current);
 		saveRef.current = window.setTimeout(() => saveSlice("player", { volume: Math.round(volume) }), 600);
+	}
+
+	/** Past 100 % only on purpose: a held key stops there. */
+	function louder(by: number, held: boolean): void {
+		if (!state) return;
+		const next = state.volume + by;
+		const stops = state.volume < 100 || held;
+		setVolume(next > 100 && state.volume <= 100 && stops ? 100 : next);
 	}
 
 	function changeSpeed(faster: boolean): void {
@@ -286,7 +294,7 @@ export default function WatchPage(): ReactNode {
 		press: hold.press,
 		release: letGo,
 		jump,
-		louder: (by) => setVolume((state?.volume ?? 100) + by),
+		louder,
 		mute: () => state && act({ do: "mute", on: !state.muted }),
 		subtitles,
 		fullscreen: () => void setFull(!fullscreen),

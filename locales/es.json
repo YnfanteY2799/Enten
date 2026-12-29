@@ -3552,6 +3552,7 @@
 	"watch.tracks.series": "Los siguientes episodios usarán lo mismo.",
 	"watch.tracks.video": "Enten lo recuerda para este vídeo.",
 	"watch.volume": "Volumen",
+	"watch.volume.boost": "Más alto que el archivo. Las partes más fuertes se contienen, así que nada distorsiona.",
 	"watch.speed": "Velocidad",
 	"watch.speed.now": "Velocidad {rate}×",
 	"watch.speed.series": "La serie la conserva. + y − también la cambian.",

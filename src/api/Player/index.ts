@@ -60,6 +60,9 @@ export type SkipMark = { type: MarkType; startS: number; endS: number; origin: "
 /** `title` is empty when it has none. */
 export type Chapter = { title: string; startS: number };
 
+/** How much voices stand out from music and effects. */
+export type Dialogue = "off" | "more" | "most";
+
 export type WatchTrack = { id: number; kind: "audio" | "subs"; lang: string | null; title: string | null; selected: boolean };
 
 /** What Enten's own player shows and plays (`docs/reference/player.md` §4). */
@@ -72,7 +75,10 @@ export type WatchState = {
 	paused: boolean;
 	positionS: number;
 	durationS: number | null;
+	/** Over 100: louder than the file. */
 	volume: number;
+	/** How far it goes. */
+	loudest: number;
 	muted: boolean;
 	speed: number;
 	/** In milliseconds. More: later than the picture. */
@@ -85,7 +91,7 @@ export type WatchState = {
 	anime4k: Anime4kPreset;
 	video: { width: number; height: number; codec: string; hardware: boolean; hdr: boolean } | null;
 	/** `device` is empty for the usual one. `untouched`: the receiver decodes it. */
-	sound: { device: string; untouched: boolean };
+	sound: { device: string; untouched: boolean; dialogue: Dialogue };
 };
 
 /**
@@ -100,6 +106,7 @@ export type PlayerAction =
 	| { do: "seek"; toS: number }
 	| { do: "volume"; percent: number }
 	| { do: "mute"; on: boolean }
+	| { do: "dialogue"; level: Dialogue }
 	/** `once`: only for now, as while a key is held. Otherwise the series keeps it. */
 	| { do: "speed"; rate: number; once?: boolean }
 	| { do: "delay"; of: "audio" | "subs"; ms: number }

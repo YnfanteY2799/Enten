@@ -7,7 +7,8 @@ export type WatchKeys = {
 	release: () => void;
 	/** Seconds, forward or back. */
 	jump: (by: number) => void;
-	louder: (by: number) => void;
+	/** `held`: the key repeats. */
+	louder: (by: number, held: boolean) => void;
 	mute: () => void;
 	subtitles: () => void;
 	fullscreen: () => void;
@@ -81,9 +82,9 @@ export default function useWatchKeys(keys: WatchKeys): void {
 			case "ArrowRight":
 				return () => keys.jump(10);
 			case "ArrowUp":
-				return () => keys.louder(5);
+				return () => keys.louder(5, event.repeat);
 			case "ArrowDown":
-				return () => keys.louder(-5);
+				return () => keys.louder(-5, event.repeat);
 			case "PageUp":
 				return () => keys.chapter(true);
 			case "PageDown":

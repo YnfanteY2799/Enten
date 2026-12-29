@@ -474,9 +474,9 @@
     "volume": {
      "type": "integer",
      "minimum": 0,
-     "maximum": 100,
+     "maximum": 200,
      "default": 100,
-     "description": "F37 (M18). Volume of the built-in player."
+     "description": "F37 (M18), F147. Volume of the built-in player. Over 100 it is louder than the file, up to volumeBoostMax."
     },
     "hdr": {
      "enum": [
