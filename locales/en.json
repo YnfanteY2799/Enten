@@ -3549,6 +3549,8 @@
 	"watch.look": "How they look",
 	"watch.look.size": "Size",
 	"watch.look.height": "Height",
+	"watch.look.font": "Font",
+	"watch.look.font.usual": "The usual one",
 	"watch.audio": "Audio",
 	"watch.audio.none": "This file has no sound.",
 	"watch.track": "Track {n}",

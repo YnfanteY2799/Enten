@@ -3549,6 +3549,8 @@
 	"watch.look": "Cómo se ven",
 	"watch.look.size": "Tamaño",
 	"watch.look.height": "Altura",
+	"watch.look.font": "Letra",
+	"watch.look.font.usual": "La de siempre",
 	"watch.audio": "Audio",
 	"watch.audio.none": "Este archivo no tiene sonido.",
 	"watch.track": "Pista {n}",
