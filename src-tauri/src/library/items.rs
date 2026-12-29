@@ -98,6 +98,8 @@ pub struct LibraryItem {
     pub finish_by: Option<i64>,
     /// The user's private note.
     pub note: Option<String>,
+    /// The user keeps it out of the card of its story.
+    pub apart: bool,
     /// What is shared of it now, or was when sharing was paused. The last one started first.
     pub shares: Vec<Share>,
     /// The categories it is in, in the order of the tabs.
@@ -265,6 +267,7 @@ async fn read(
                     ELSE json_extract(s.metadata_json, '$.studio') END AS studio, \
                 COALESCE(json_extract(s.metadata_json, '$.detail.score'), json_extract(s.metadata_json, '$.facts.score')) AS average_score, \
                 li.list_status, li.score, li.tags, li.on_disk_bytes, li.added_at, li.started_at, li.completed_at, li.finish_by, li.note, \
+                EXISTS (SELECT 1 FROM franchise_prefs fp WHERE fp.anilist_id = s.anilist_id AND fp.apart = 1) AS apart, \
                 (SELECT f.position FROM favorites f WHERE f.mode = s.mode AND f.kind = 'series' AND f.ref = s.id) AS favorite, \
                 po.position AS plan_position, po.starred, \
                 (SELECT MAX(h.at) FROM history h WHERE h.series_id = s.id AND h.deleted_at IS NULL AND h.event IN ('started','completed')) AS seen_at \
@@ -470,6 +473,7 @@ fn item(row: &SqliteRow, mut units: Vec<Unit>, now: i64) -> Result<LibraryItem, 
         completed_at: row.try_get("completed_at")?,
         finish_by: row.try_get("finish_by")?,
         note: row.try_get("note")?,
+        apart: row.try_get("apart")?,
         ready: at.map_or(0, |at| ready(&units[at..])),
         next: at
             .and_then(|at| units.into_iter().nth(at))

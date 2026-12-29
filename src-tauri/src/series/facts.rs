@@ -42,6 +42,15 @@ struct Turn {
 pub struct Turns(Mutex<[Turn; 2]>);
 
 impl Turns {
+    /// `None` while it is asking already, or shortly after AniList did not answer.
+    pub(super) fn turn(&self, mode: Mode) -> Option<Asking<'_>> {
+        self.begin(mode).then_some(Asking {
+            turns: self,
+            mode,
+            answered: false,
+        })
+    }
+
     fn begin(&self, mode: Mode) -> bool {
         let mut turns = self.0.lock();
         let turn = &mut turns[usize::from(mode == Mode::Manga)];
@@ -61,10 +70,16 @@ impl Turns {
 }
 
 /// Ends the turn when it is dropped too, so that a stop halfway never leaves a mode busy for ever.
-struct Asking<'a> {
+pub(super) struct Asking<'a> {
     turns: &'a Turns,
     mode: Mode,
     answered: bool,
+}
+
+impl Asking<'_> {
+    pub(super) fn answered(&mut self) {
+        self.answered = true;
+    }
 }
 
 impl Drop for Asking<'_> {
@@ -83,13 +98,8 @@ impl SeriesMatcher {
         mode: Mode,
         each: impl Fn(&[i64]),
     ) -> Result<(), IpcError> {
-        if !self.facts.begin(mode) {
+        let Some(mut asking) = self.facts.turn(mode) else {
             return Ok(());
-        }
-        let mut asking = Asking {
-            turns: &self.facts,
-            mode,
-            answered: false,
         };
         for some in missing(db, mode, now_ms()).await?.chunks(PER_REQUEST) {
             let ids: Vec<i64> = some.iter().map(|&(_, anilist_id)| anilist_id).collect();
@@ -98,7 +108,7 @@ impl SeriesMatcher {
             let changed: Vec<i64> = some.iter().map(|&(id, _)| id).collect();
             each(&changed);
         }
-        asking.answered = true;
+        asking.answered();
         Ok(())
     }
 }

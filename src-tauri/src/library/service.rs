@@ -22,6 +22,7 @@ use super::duplicates::{self, Cleaned};
 use super::edit::{self, Change};
 use super::filing::blocking;
 use super::folders::{self, LibraryFolder};
+use super::franchise::{self, StoryChange};
 use super::info::{self, Cleared};
 use super::items::{self, LibraryItem};
 use super::job::{self, Found, JOB, JobKind, JobState, LibraryJob, Meter};
@@ -43,6 +44,7 @@ use crate::db::{Db, json_ids};
 use crate::engine::{TorrentEngine, disk};
 use crate::error::IpcError;
 use crate::lock::library_events_allowed;
+use crate::series::detail::Freshness;
 use crate::series::{SeriesMatcher, covers};
 use crate::settings::{Mode, SettingsStore, Storage};
 use crate::sources::SourceEngine;
@@ -1353,6 +1355,33 @@ impl Library {
         });
     }
 
+    /// The parts of the stories in the library. What is not known, or old, is asked for without waiting for it.
+    pub fn fill_stories(&self, app: &AppHandle, db: &Db, mode: Mode) {
+        let (app, db) = (app.clone(), db.clone());
+        tauri::async_runtime::spawn(async move {
+            let client = app.state::<SourceEngine>().http().client();
+            let matcher = app.state::<SeriesMatcher>();
+            let told = || emit_changed(&app, mode, &[]);
+            if let Err(e) = matcher.fill_stories(&db, &client, mode, told).await {
+                tracing::warn!(error = %e.message, "asking AniList how the library belongs together failed");
+            }
+        });
+    }
+
+    /// `franchise_set`.
+    pub async fn set_story(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        series_id: i64,
+        change: StoryChange,
+    ) -> Result<(), IpcError> {
+        let mode = franchise::set(db, series_id, change).await?;
+        // Every part has it on its page.
+        emit_changed(app, mode, &[]);
+        Ok(())
+    }
+
     /// `series_open`: the local id of an AniList entry, stored when it is new. It does not join the library.
     pub async fn open(
         &self,
@@ -1389,6 +1418,7 @@ impl Library {
             tauri::async_runtime::spawn(async move {
                 let client = app.state::<SourceEngine>().http().client();
                 let matcher = app.state::<SeriesMatcher>();
+                // It says what is next to the series too. The page asks for the rest of the story when this is there.
                 if let Err(e) = matcher.refresh(&db, &client, mode, id, anilist_id).await {
                     tracing::warn!(error = %e.message, "asking AniList about a series failed");
                 }
@@ -1396,12 +1426,23 @@ impl Library {
                 emit_changed(&app, mode, &[id]);
             });
         };
-        page.anilist = app.state::<SeriesMatcher>().freshness(
-            id,
-            found.detail.as_ref(),
-            found.next_airing_at,
-            ask,
-        );
+        let matcher = app.state::<SeriesMatcher>();
+        page.anilist = matcher.freshness(id, found.detail.as_ref(), found.next_airing_at, ask);
+        if page.anilist != Freshness::Asking {
+            let ask = || {
+                let (app, db) = (app.clone(), db.clone());
+                tauri::async_runtime::spawn(async move {
+                    let client = app.state::<SourceEngine>().http().client();
+                    let matcher = app.state::<SeriesMatcher>();
+                    let told = || emit_changed(&app, mode, &[id]);
+                    let asked = matcher.fill_story(&db, &client, mode, (id, anilist_id), told);
+                    if let Err(e) = asked.await {
+                        tracing::warn!(error = %e.message, "asking AniList about a story failed");
+                    }
+                });
+            };
+            matcher.story_due(db, mode, (id, anilist_id), ask).await?;
+        }
         Ok(page)
     }
 

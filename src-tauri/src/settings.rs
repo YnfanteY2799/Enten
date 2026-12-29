@@ -970,7 +970,7 @@ pub struct LibraryView {
     /// The user's own shelves (D-80), in their order.
     pub shelves: Vec<LibraryShelf>,
     pub unwatched_badge: bool,
-    /// F115, with franchises (M21).
+    /// F115 (D-88): the parts of one story share a card.
     pub group_franchises: bool,
     /// D-88: `.enten/series.json` in the folder of each series.
     pub series_file: bool,

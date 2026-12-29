@@ -59,6 +59,9 @@ const DETAIL_FIELDS: &str = "description(asHtml: false) averageScore duration
       airingSchedule(perPage: 50) { nodes { airingAt episode } }
       staff(sort: RELEVANCE, perPage: 6) { edges { role node { name { full } } } }";
 
+/// The day an entry came out, which orders the parts of a story.
+const START_FIELD: &str = "startDate { year month day }";
+
 /// What only the Library's filters need (`super::facts`).
 const FACT_FIELDS: &str = "id averageScore duration staff(sort: RELEVANCE, perPage: 6) { edges { role node { name { full } } } }";
 
@@ -227,7 +230,7 @@ pub struct AniMedia {
     /// How many people have it in a list. Two entries can have the same title.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub popularity: Option<i64>,
-    /// Only a season's chart asks for these two.
+    /// Only a season's chart, the Series page and the parts of a story ask for this one, and only the first for `end_date`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start_date: Option<AniDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -260,6 +263,14 @@ pub struct AniDetail {
     pub staff: Option<AniEdges<AniStaff>>,
     pub relations: Option<AniEdges<AniRelation>>,
     pub recommendations: Option<AniNodes<AniRecommendation>>,
+}
+
+/// An entry and the ones next to it.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct AniStory {
+    #[serde(flatten)]
+    pub media: AniMedia,
+    pub relations: Option<AniEdges<AniRelation>>,
 }
 
 /// What [`FACT_FIELDS`] brings of one entry.
@@ -541,8 +552,8 @@ impl AniList {
         id: i64,
     ) -> Result<Option<AniDetail>, IpcError> {
         let query = format!(
-            "query ($id: Int, $type: MediaType) {{ Page(perPage: 1) {{ media(id: $id, type: $type) {{ {MEDIA_FIELDS} {DETAIL_FIELDS} \
-             relations {{ edges {{ relationType(version: 2) node {{ type {MEDIA_FIELDS} }} }} }} \
+            "query ($id: Int, $type: MediaType) {{ Page(perPage: 1) {{ media(id: $id, type: $type) {{ {MEDIA_FIELDS} {START_FIELD} {DETAIL_FIELDS} \
+             relations {{ edges {{ relationType(version: 2) node {{ type {MEDIA_FIELDS} {START_FIELD} }} }} }} \
              recommendations(sort: RATING_DESC, perPage: 25) {{ nodes {{ rating mediaRecommendation {{ type {MEDIA_FIELDS} }} }} }} }} }} }}"
         );
         let body = json!({ "query": query, "variables": { "id": id, "type": media_type(mode) } });
@@ -558,6 +569,21 @@ impl AniList {
     ) -> Result<Vec<AniFacts>, IpcError> {
         let query = format!(
             "query ($ids: [Int], $type: MediaType) {{ Page(perPage: 50) {{ media(id_in: $ids, type: $type) {{ {FACT_FIELDS} }} }} }}"
+        );
+        let body = json!({ "query": query, "variables": { "ids": ids, "type": media_type(mode) } });
+        entries(&self.post(client, body).await?)
+    }
+
+    /// What is next to each of up to fifty entries, in one request. The ones AniList does not have are left out.
+    pub async fn relations(
+        &self,
+        client: &reqwest::Client,
+        mode: Mode,
+        ids: &[i64],
+    ) -> Result<Vec<AniStory>, IpcError> {
+        let query = format!(
+            "query ($ids: [Int], $type: MediaType) {{ Page(perPage: 50) {{ media(id_in: $ids, type: $type) {{ {MEDIA_FIELDS} {START_FIELD} \
+             relations {{ edges {{ relationType(version: 2) node {{ type {MEDIA_FIELDS} {START_FIELD} }} }} }} }} }} }}"
         );
         let body = json!({ "query": query, "variables": { "ids": ids, "type": media_type(mode) } });
         entries(&self.post(client, body).await?)

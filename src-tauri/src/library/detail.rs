@@ -7,6 +7,7 @@ use serde::Serialize;
 use serde_json::Value;
 use sqlx::Row;
 
+use super::franchise::{self, StoryPart};
 use super::items::{self, LibraryItem, Released, counted_kind};
 use super::layout::{
     SeriesName, UnitRef, base_of, is_main, is_page, is_subtitle, layout, strip_ext, unit_of,
@@ -52,6 +53,8 @@ pub struct SeriesDetail {
     pub counted: String,
     pub units: Vec<Unit>,
     pub extras: Vec<LibraryFile>,
+    /// The parts of its story, in the order to watch or read them.
+    pub story: Vec<StoryPart>,
     pub related: Vec<Relation>,
     pub adaptations: Vec<Relation>,
     pub recommended: Vec<TryNext>,
@@ -222,6 +225,11 @@ pub(super) async fn get(
         }
     }
     related.sort_by_key(|one| closeness(&one.relation));
+    let anilist_id: Option<i64> = row.try_get("anilist_id")?;
+    let story = match anilist_id {
+        Some(anilist_id) => franchise::story(db, mode, anilist_id, hide18).await?,
+        None => Vec::new(),
+    };
     let mut recommended: Vec<TryNext> = detail
         .iter()
         .flat_map(|detail| detail.recommended.iter().flatten())
@@ -230,7 +238,9 @@ pub(super) async fn get(
         .filter(|one| {
             related
                 .iter()
-                .all(|near| near.series.anilist_id != one.media.id)
+                .map(|near| &near.series)
+                .chain(story.iter().map(|part| &part.series))
+                .all(|near| near.anilist_id != one.media.id)
         })
         .map(|one| TryNext {
             votes: one.votes,
@@ -276,13 +286,14 @@ pub(super) async fn get(
             previously: previously(&units, now),
             units,
             extras,
+            story,
             related,
             adaptations,
             recommended,
             series: card.clone(),
         },
         mode,
-        anilist_id: row.try_get("anilist_id")?,
+        anilist_id,
         detail,
         next_airing_at: next_airing.map(|next: &NextAiring| next.at),
     })

@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::SqliteConnection;
 
 use super::anilist::{AniDetail, AniEdges, AniMedia, AniNodes, AniRecommendation, AniStaff};
-use super::{SeriesMatcher, upsert_series};
+use super::{SeriesMatcher, relations, upsert_series};
 use crate::clock::now_ms;
 use crate::db::{Db, Priority};
 use crate::error::IpcError;
@@ -70,7 +70,7 @@ pub struct Asked(Arc<Mutex<HashMap<i64, Option<Instant>>>>);
 
 impl Asked {
     /// True when the caller is to ask now. `None` in the map is a question on its way.
-    fn begin(&self, series_id: i64) -> Result<(), Freshness> {
+    pub(super) fn begin(&self, series_id: i64) -> Result<(), Freshness> {
         let mut asked = self.0.lock();
         match asked.get(&series_id) {
             Some(None) => Err(Freshness::Asking),
@@ -79,6 +79,15 @@ impl Asked {
                 asked.insert(series_id, None);
                 Ok(())
             }
+        }
+    }
+
+    /// Ends what [`Self::begin`] began, when it is dropped.
+    pub(super) fn question(&self, series_id: i64) -> Question {
+        Question {
+            asked: self.clone(),
+            series_id,
+            answered: false,
         }
     }
 
@@ -93,10 +102,10 @@ impl Asked {
 }
 
 /// Ends a question when it is dropped too, so that a panic or a stop never leaves a series *asking* for ever.
-struct Question {
+pub(super) struct Question {
     asked: Asked,
     series_id: i64,
-    answered: bool,
+    pub(super) answered: bool,
 }
 
 impl Drop for Question {
@@ -144,11 +153,7 @@ impl SeriesMatcher {
         series_id: i64,
         anilist_id: i64,
     ) -> Result<(), IpcError> {
-        let mut question = Question {
-            asked: self.asked.clone(),
-            series_id,
-            answered: false,
-        };
+        let mut question = self.asked.question(series_id);
         let found = self.anilist.detail(client, mode, anilist_id).await?;
         let found =
             found.ok_or_else(|| IpcError::new("not_found", "AniList does not have that series"))?;
@@ -183,6 +188,9 @@ async fn write(
     .bind(detail)
     .execute(&mut *conn)
     .await?;
+    if let Some(all) = &found.relations {
+        relations::keep(conn, mode, &found.media, Some(all), now_ms()).await?;
+    }
     if mode == Mode::Manga {
         return Ok(id);
     }

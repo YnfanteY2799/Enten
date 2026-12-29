@@ -2429,6 +2429,43 @@ pub async fn favorites_reorder(
     }
 }
 
+/// The series of the library that are one story (D-88), each with its parts in order. What AniList has not said yet is
+/// asked for in the background, and `enten:library-changed` says when there is more.
+#[tauri::command]
+pub async fn franchise_groups(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    store: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<Vec<library::Franchise>, IpcError> {
+    lock.require_unlocked()?;
+    let hide18 = store.get().await?.hide18();
+    let groups = library::franchises(&db, mode, hide18).await?;
+    library.fill_stories(&app, &db, mode);
+    Ok(groups)
+}
+
+/// Takes a series out of its group or puts it back, or gives its story the user's own order.
+#[tauri::command]
+pub async fn franchise_set(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    series_id: i64,
+    apart: Option<bool>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    let change = library::StoryChange {
+        apart,
+        order: nullable(&request, "order")?,
+    };
+    library.set_story(&app, &db, series_id, change).await
+}
+
 /// The categories of a mode (D-88), in the order of the tabs.
 #[tauri::command]
 pub async fn categories_list(

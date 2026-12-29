@@ -8,6 +8,7 @@ mod duplicates;
 mod edit;
 mod filing;
 mod folders;
+mod franchise;
 mod info;
 mod inside;
 mod items;
@@ -40,6 +41,7 @@ pub use self::duplicates::{Cleaned, Duplicate};
 pub use self::edit::Change;
 pub use self::filing::{Filed, From, Incoming, Release};
 pub use self::folders::LibraryFolder;
+pub use self::franchise::{Franchise, StoryChange, StoryPart};
 pub use self::info::Cleared;
 use self::inside::Inside;
 pub use self::items::{LibraryItem, ListStatus};
@@ -346,6 +348,11 @@ pub async fn list(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<LibraryItem>,
 /// `categories_list`.
 pub async fn categories(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<Category>, IpcError> {
     categories::list(db, mode, hide18).await
+}
+
+/// `franchise_groups`.
+pub async fn franchises(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<Franchise>, IpcError> {
+    franchise::groups(db, mode, hide18).await
 }
 
 /// `duplicates_list`.

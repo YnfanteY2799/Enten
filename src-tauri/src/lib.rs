@@ -198,6 +198,8 @@ pub fn run() {
             commands::favorite_set,
             commands::favorites_list,
             commands::favorites_reorder,
+            commands::franchise_groups,
+            commands::franchise_set,
             commands::categories_list,
             commands::category_save,
             commands::category_remove,

@@ -11,6 +11,7 @@ mod facts;
 pub mod matching;
 pub mod people;
 pub mod pictures;
+pub(crate) mod relations;
 mod units;
 
 pub(crate) use self::units::complete as complete_units_of;
@@ -204,6 +205,9 @@ pub struct SeriesMatcher {
     anilist: AniList,
     asked: detail::Asked,
     facts: facts::Turns,
+    /// The stories of the library, and the one of an open Series page.
+    stories: facts::Turns,
+    story_asked: detail::Asked,
     people: people::Questions,
 }
 
@@ -571,10 +575,21 @@ impl SeriesMatcher {
         if let Some(id) = known {
             return Ok(id);
         }
-        let media = match (self.anilist.cached_id(mode, anilist_id), client) {
+        let known = match self.anilist.cached_id(mode, anilist_id) {
+            Some(media) => Some(media),
+            None => relations::seen(db, mode, anilist_id, false).await?,
+        };
+        let media = match (known, client) {
             (Some(media), _) => Some(media),
-            (None, Some(client)) => self.anilist.by_id(client, mode, anilist_id).await?,
             (None, None) => None,
+            (None, Some(client)) => match self.anilist.by_id(client, mode, anilist_id).await {
+                Ok(media) => media,
+                // AniList does not answer: what it said once will do.
+                Err(error) => match relations::seen(db, mode, anilist_id, true).await? {
+                    Some(media) => Some(media),
+                    None => return Err(error),
+                },
+            },
         };
         let media =
             media.ok_or_else(|| IpcError::new("not_found", "AniList does not have that series"))?;
