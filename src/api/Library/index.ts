@@ -104,8 +104,13 @@ export type Category = {
 	sort: string;
 	/** A series that joins the library goes in it. One a mode. */
 	takesNew: boolean;
+	/** Out of sight, with its series, until the PIN or Windows Hello (D-93). */
+	hidden: boolean;
 	count: number;
 };
+
+/** `count`: hidden categories of the mode, `null` while they are out of sight. Without a `pin` they are always `shown`. */
+export type HiddenStatus = { shown: boolean; pin: boolean; passkey: boolean; count: number | null };
 
 /** A torrent that shares files of a series from the library. */
 export type LibraryShare = {
@@ -429,8 +434,25 @@ export function franchiseSet(seriesId: number, change: { apart?: boolean; order?
 }
 
 /** Makes a category, or changes the one with this `id`. Errors: `name_taken`. */
-export function categorySave(change: { id?: number; mode: Mode; name: string; sort?: string; takesNew?: boolean }): Promise<Category> {
+export function categorySave(change: { id?: number; mode: Mode; name: string; sort?: string; takesNew?: boolean; hidden?: boolean }): Promise<Category> {
 	return invoke<Category>("category_save", change);
+}
+
+export function hiddenOptions(mode: Mode) {
+	return queryOptions({
+		queryKey: [LIBRARY_KEY, mode, "hidden"] as const,
+		queryFn: () => invoke<HiddenStatus>("hidden_status", { mode }),
+		retry: false,
+	});
+}
+
+/** Shows the hidden categories until Enten locks. `null`: Windows Hello asks. Errors: `wrong_secret`, `wait`, `not_verified`. */
+export function hiddenShow(pin: string | null): Promise<null> {
+	return invoke<null>("hidden_show", { pin });
+}
+
+export function hiddenHide(): Promise<null> {
+	return invoke<null>("hidden_hide");
 }
 
 /** Its series stay in the library. */

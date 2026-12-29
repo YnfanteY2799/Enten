@@ -179,7 +179,7 @@ async fn samples(db: &Db, hide18: bool) -> Result<Vec<Sample>, IpcError> {
            u.kind, u.number, f.unit_to, u.volume, u.title, json_extract(f.quality, '$.group'), json_extract(f.quality, '$.res') \
          FROM files f JOIN units u ON u.id = f.unit_id JOIN series s ON s.id = f.series_id \
          WHERE f.missing_at IS NULL AND f.superseded_by IS NULL \
-           AND NOT (?1 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) \
+           AND NOT (?1 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) AND s.id NOT IN (SELECT series_id FROM veiled) \
          ORDER BY f.id DESC LIMIT ?2",
     )
     .bind(hide18)

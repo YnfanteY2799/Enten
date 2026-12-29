@@ -9,6 +9,7 @@ mod edit;
 mod filing;
 mod folders;
 mod franchise;
+mod hidden;
 mod info;
 mod inside;
 mod items;
@@ -45,6 +46,10 @@ pub use self::edit::Change;
 pub use self::filing::{Filed, From, Incoming, Release};
 pub use self::folders::LibraryFolder;
 pub use self::franchise::{Franchise, StoryChange, StoryPart};
+pub use self::hidden::{
+    HiddenStatus, settle as settle_hidden, settle_now as settle_hidden_now,
+    settle_soon as settle_hidden_soon, status as hidden_status,
+};
 pub use self::info::Cleared;
 use self::inside::Inside;
 pub use self::items::{LibraryItem, ListStatus};

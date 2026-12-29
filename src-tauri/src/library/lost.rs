@@ -84,7 +84,7 @@ pub(super) async fn list(
          FROM files f JOIN series s ON s.id = f.series_id LEFT JOIN units u ON u.id = f.unit_id \
          LEFT JOIN torrent_files tf ON tf.id = f.torrent_file_id AND tf.torrent_id = f.torrent_id \
          WHERE f.missing_at IS NOT NULL AND f.superseded_by IS NULL AND f.size_bytes > 0 AND (?1 IS NULL OR s.mode = ?1) \
-           AND NOT (?2 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) \
+           AND NOT (?2 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) AND s.id NOT IN (SELECT series_id FROM veiled) \
            AND EXISTS (SELECT 1 FROM library_items li WHERE li.series_id = s.id AND li.deleted_at IS NULL) \
          ORDER BY f.series_id, u.kind, u.number, f.path",
     )

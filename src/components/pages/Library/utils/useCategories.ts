@@ -16,7 +16,7 @@ type UseCategories = {
 	create: (name: string) => Promise<Category | string>;
 	/** `null`, or why it kept its name. */
 	rename: (category: Category, name: string) => Promise<string | null>;
-	change: (category: Category, next: Partial<Pick<Category, "sort" | "takesNew">>) => void;
+	change: (category: Category, next: Partial<Pick<Category, "sort" | "takesNew" | "hidden">>) => Promise<void>;
 	/** One place to the left (-1) or to the right (1). */
 	move: (category: Category, step: 1 | -1) => void;
 	/** Off the bar now, and removed once the undo toast ends. Its series stay. */
@@ -81,10 +81,10 @@ export default function useCategories(mode: Mode, open = true): UseCategories {
 		}
 	}
 
-	function change({ id, name }: Category, next: Partial<Pick<Category, "sort" | "takesNew">>): void {
+	async function change({ id, name }: Category, next: Partial<Pick<Category, "sort" | "takesNew" | "hidden">>): Promise<void> {
 		// Only one of them takes the new ones.
 		show((all) => all.map((one) => (one.id === id ? { ...one, ...next } : next.takesNew ? { ...one, takesNew: false } : one)));
-		categorySave({ id, mode, name, ...next }).catch(failed);
+		await categorySave({ id, mode, name, ...next }).catch(failed);
 	}
 
 	function move({ id }: Category, step: 1 | -1): void {

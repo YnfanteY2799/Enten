@@ -156,7 +156,7 @@ pub async fn load(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<ShelfRow>, Ip
            GROUP BY un.series_id \
          ) u ON u.series_id = s.id \
          WHERE s.mode = ?1 AND li.deleted_at IS NULL \
-           AND NOT (?3 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0))",
+           AND NOT (?3 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) AND s.id NOT IN (SELECT series_id FROM veiled)",
     ))
     .bind(mode.as_str())
     .bind(unit_kind(mode))

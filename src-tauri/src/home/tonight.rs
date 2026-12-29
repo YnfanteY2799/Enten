@@ -188,7 +188,7 @@ pub(super) async fn tonight(
          LEFT JOIN plan_order po ON po.series_id = s.id LEFT JOIN progress p ON p.unit_id = u.id LEFT JOIN held ON held.unit_id = u.id \
          WHERE s.mode = ?1 AND li.deleted_at IS NULL AND li.list_status IN ('current', 'repeating', 'planning') AND u.kind <> 'special' \
            AND EXISTS (SELECT 1 FROM files f WHERE f.series_id = s.id AND f.unit_id IS NOT NULL AND f.missing_at IS NULL) \
-           AND NOT (?2 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) \
+           AND NOT (?2 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) AND s.id NOT IN (SELECT series_id FROM veiled) \
          ORDER BY s.id, u.kind, u.number",
     )    )
     .bind(mode.as_str())

@@ -8,6 +8,7 @@ import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useEffect, type ReactNode } from "react";
 import CardSettings from "./CardSettings.tsx";
+import HiddenRow from "./HiddenRow.tsx";
 import Select from "@/components/ui/Select.tsx";
 import { Link } from "react-router";
 
@@ -106,6 +107,9 @@ export default function LibrarySettingsSheet({ mode, sample, open, onOpenChange,
 						/>
 					</SheetGroup>
 					<CardSettings id="lib-settings-cards" mode={mode} sample={sample} />
+					<SheetGroup id="lib-settings-hidden" title={t("library.hidden.group")} summary={t("library.hidden.summary")}>
+						<HiddenRow mode={mode} />
+					</SheetGroup>
 				</div>
 				<Footer>
 					<Link to="/Settings?g=appearance" className="text-[13px] font-medium text-primary underline-offset-4 hover:underline">

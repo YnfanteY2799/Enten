@@ -87,7 +87,7 @@ pub(super) async fn star(
 
 const FAVORITES: &str = "SELECT f.ref FROM favorites f JOIN series s ON s.id = f.ref \
      WHERE f.mode = ?1 AND f.kind = 'series' \
-       AND NOT (?2 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) \
+       AND NOT (?2 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) AND s.id NOT IN (SELECT series_id FROM veiled) \
      ORDER BY f.position, f.created_at, f.ref";
 
 /// `favorites_list`, for series.

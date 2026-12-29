@@ -461,6 +461,9 @@ Error codes: `not_found`, `folder_offline` (the library folder cannot be reached
 | `library_export` | `{ path: string; format: ListFormat; modes: Mode[] }` | `ListExported`. `path` is where the user said, ending in `.json`, `.csv` or `.xml`. `mal` takes one mode |
 | `library_import_look` | `{ path }` | `ListLook`. Changes nothing. Error: `list_unreadable` |
 | `library_import` | `{ path, replace: boolean }` | `ListImported`. Emits `enten:list-progress` `{ done, total }` |
+| `hidden_status` | `{ mode }` | `HiddenStatus` |
+| `hidden_show` | `{ pin: string \| null }` | `null`. Without a `pin`, Windows Hello asks. Errors: `invalid_pin`, `wrong_secret`, `wait`, `not_verified` |
+| `hidden_hide` | none | `null` |
 <!--rows-->
 
 ```ts
@@ -479,6 +482,8 @@ type ListFormat = "json" | "csv" | "mal";
 type ListExported = { path: string; series: number; left: string[] };
 type ListLook = { format: ListFormat; total: number; anime: number; manga: number; known: number; toAsk: number; nameless: string[] };
 type ListImported = { added: number; changed: number; kept: number; left: string[]; before: string | null };
+type HiddenStatus = { shown: boolean; pin: boolean; passkey: boolean; count: number | null };
+// Category also has `hidden: boolean`, and category_save takes `hidden?: boolean`.
 <!--types-->
 ```
 

@@ -284,7 +284,7 @@ async fn read(
                 (SELECT MAX(h.at) FROM history h WHERE h.series_id = s.id AND h.deleted_at IS NULL AND h.event IN ('started','completed')) AS seen_at \
          FROM library_items li JOIN series s ON s.id = li.series_id LEFT JOIN plan_order po ON po.series_id = s.id \
          WHERE li.deleted_at IS NULL AND (?1 IS NULL OR s.mode = ?1) AND (?2 IS NULL OR s.id = ?2) \
-           AND NOT (?3 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) \
+           AND NOT (?3 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) AND (?2 IS NOT NULL OR s.id NOT IN (SELECT series_id FROM veiled)) \
          ORDER BY title COLLATE NOCASE, s.id",
     )    )
     .bind(mode)

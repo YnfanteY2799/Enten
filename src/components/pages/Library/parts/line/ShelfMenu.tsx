@@ -19,14 +19,22 @@ export type ShelfMenuProps = {
 	onRemove: () => void;
 	/** *New series go here*, for a category. */
 	takesNew: { on: boolean; onChange: (on: boolean) => void } | null;
+	/** *Hidden*, for a category. A hidden one takes no new series: they would vanish as they arrive. */
+	hidden: { on: boolean; onChange: (on: boolean) => void } | null;
 };
 
 const WORDS = { category: "library.cat", own: "library.own" } as const;
 
 /** What can be done with a category or with one of your own shelves: rename, move, remove. */
-export default function ShelfMenu({ kind, name, place, count, onRename, onMove, onRemove, takesNew }: ShelfMenuProps): ReactNode {
+export default function ShelfMenu({ kind, name, place, count, onRename, onMove, onRemove, takesNew, hidden }: ShelfMenuProps): ReactNode {
 	// Hooks
 	const t = useT();
+
+	// Constants
+	const checks = [
+		...(takesNew && !hidden?.on ? [{ key: "library.cat.takesNew", ...takesNew }] : []),
+		...(hidden ? [{ key: "library.cat.hidden", ...hidden }] : []),
+	];
 
 	return (
 		<Menu.Root modal={false}>
@@ -50,19 +58,17 @@ export default function ShelfMenu({ kind, name, place, count, onRename, onMove, 
 								{t("library.own.right")}
 							</MenuItem>
 						)}
-						{takesNew && (
-							<>
-								<MenuRule />
-								<Menu.CheckboxItem checked={takesNew.on} onCheckedChange={takesNew.onChange} closeOnClick className={MENU_ITEM}>
-									<span className="grid size-4 shrink-0 place-items-center">
-										<Menu.CheckboxItemIndicator>
-											<CheckIcon aria-hidden weight="bold" className="size-3.5 text-primary" />
-										</Menu.CheckboxItemIndicator>
-									</span>
-									{t("library.cat.takesNew")}
-								</Menu.CheckboxItem>
-							</>
-						)}
+						{checks.length > 0 && <MenuRule />}
+						{checks.map(({ key, on, onChange }) => (
+							<Menu.CheckboxItem key={key} checked={on} onCheckedChange={onChange} closeOnClick className={MENU_ITEM}>
+								<span className="grid size-4 shrink-0 place-items-center">
+									<Menu.CheckboxItemIndicator>
+										<CheckIcon aria-hidden weight="bold" className="size-3.5 text-primary" />
+									</Menu.CheckboxItemIndicator>
+								</span>
+								{t(key)}
+							</Menu.CheckboxItem>
+						))}
 						<MenuRule />
 						<MenuItem icon={TrashIcon} onClick={onRemove}>
 							{t(`${WORDS[kind]}.remove`)}

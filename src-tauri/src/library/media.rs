@@ -402,7 +402,7 @@ pub(super) async fn list(
         media_columns!(),
         " FROM files f JOIN series s ON s.id = f.series_id LEFT JOIN units u ON u.id = f.unit_id ",
         media_join!(),
-        "WHERE s.mode = ?1 AND f.missing_at IS NULL AND NOT (?2 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) \
+        "WHERE s.mode = ?1 AND f.missing_at IS NULL AND NOT (?2 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) AND s.id NOT IN (SELECT series_id FROM veiled) \
            AND EXISTS (SELECT 1 FROM library_items li WHERE li.series_id = s.id AND li.deleted_at IS NULL) \
          ORDER BY f.series_id, u.kind, u.number, f.path",
     ))

@@ -17,6 +17,7 @@ import { groupShelf } from "../utils/grouping.ts";
 import FavoritesAlcove, { IN_ALCOVE } from "./FavoritesAlcove.tsx";
 import HandOrder from "./HandOrder.tsx";
 import useCategories from "../utils/useCategories.ts";
+import useVeil from "../utils/useVeil.ts";
 import { catIdOf, catTab, inCategory, isIn, MOST_CATEGORIES, namesOf, withCat } from "../utils/categories.ts";
 import ShelfLine from "./line/ShelfLine.tsx";
 import LibrarySettingsSheet from "./settings/LibrarySettingsSheet.tsx";
@@ -88,7 +89,8 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 	const favorites = tab === "favorites" && own === null;
 
 	// Dependant Hooks
-	const order = useShelfOrder({ mode, prefs, own, favorites, category, onPrefs, onSort: (one, sort) => cats.change(one, { sort }) });
+	const order = useShelfOrder({ mode, prefs, own, favorites, category, onPrefs, onSort: (one, sort) => void cats.change(one, { sort }) });
+	const veil = useVeil(mode, cats.change, () => open("all"));
 
 	// Memoized Constants
 	const everything = useMemo(() => countTabs(items), [items]);
@@ -187,6 +189,7 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 									kind: "own",
 									name: own.name,
 									takesNew: null,
+									hidden: null,
 									count: shelves.length,
 									place: shelves.indexOf(own),
 									onMove: (step): void => move(own, step),
@@ -208,7 +211,8 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 										open("all");
 										cats.remove(category);
 									},
-									takesNew: { on: category.takesNew, onChange: (takesNew): void => cats.change(category, { takesNew }) },
+									takesNew: { on: category.takesNew, onChange: (takesNew): void => void cats.change(category, { takesNew }) },
+									hidden: { on: category.hidden, onChange: (on): void => void veil(category, on) },
 								}
 					}
 					ordering={

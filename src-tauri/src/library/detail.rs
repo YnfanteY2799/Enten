@@ -160,7 +160,7 @@ pub(super) async fn get(
         series_columns!(),
         ", s.synonyms, (SELECT player_kind FROM series_prefs WHERE series_id = s.id) AS player_kind, \
            EXISTS (SELECT 1 FROM favorites f WHERE f.mode = s.mode AND f.kind = 'series' AND f.ref = s.id) AS favorite \
-         FROM series s WHERE s.id = ?1",
+         FROM series s WHERE s.id = ?1 AND s.id NOT IN (SELECT series_id FROM veiled)",
     ))
     .bind(id)
     .fetch_optional(&db.reader)
@@ -665,7 +665,7 @@ async fn local_ids(
     let rows: Vec<(i64, i64, Option<String>)> = sqlx::query_as(
         "SELECT s.anilist_id, s.id, l.list_status FROM series s \
          LEFT JOIN library_items l ON l.series_id = s.id AND l.deleted_at IS NULL \
-         WHERE s.anilist_id IN (SELECT value FROM json_each(?1))",
+         WHERE s.anilist_id IN (SELECT value FROM json_each(?1)) AND s.id NOT IN (SELECT series_id FROM veiled)",
     )
     .bind(crate::db::json_ids(&ids))
     .fetch_all(&db.reader)

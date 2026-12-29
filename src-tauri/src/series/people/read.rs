@@ -20,7 +20,7 @@ macro_rules! shelf {
     () => {
         "WITH shelf AS (SELECT s.id, s.mode, COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji) AS title \
          FROM library_items li JOIN series s ON s.id = li.series_id \
-         WHERE li.deleted_at IS NULL AND NOT (?1 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0))) "
+         WHERE li.deleted_at IS NULL AND NOT (?1 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) AND s.id NOT IN (SELECT series_id FROM veiled)) "
     };
 }
 
@@ -195,7 +195,7 @@ pub(super) async fn profile(
         series_columns!(),
         ", c.role AS part, voiced.name AS voiced \
          FROM people_credits c JOIN series s ON s.id = c.series_id LEFT JOIN people voiced ON voiced.id = c.character_id \
-         WHERE c.person_id = ?1 AND s.mode = ?2 AND NOT (?3 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) \
+         WHERE c.person_id = ?1 AND s.mode = ?2 AND NOT (?3 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) AND s.id NOT IN (SELECT series_id FROM veiled) \
          ORDER BY c.position",
     ))
     .bind(id)

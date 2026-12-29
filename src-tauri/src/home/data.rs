@@ -130,10 +130,11 @@ async fn continue_items(
     Ok(items)
 }
 
-/// The adult series of a mode, to leave out while they are hidden.
+/// The series of a mode to leave out: adult ones while those are hidden, and the ones in hidden categories.
 async fn adults(db: &Db, mode: Mode, allowed: Allowed) -> Result<HashSet<i64>, IpcError> {
     let ids: Vec<i64> = sqlx::query_scalar(
-        "SELECT id FROM series WHERE ?1 AND mode = ?2 AND COALESCE(json_extract(metadata_json, '$.adult'), 0)",
+        "SELECT id FROM series WHERE mode = ?2 \
+           AND (?1 AND COALESCE(json_extract(metadata_json, '$.adult'), 0) OR id IN (SELECT series_id FROM veiled))",
     )
     .bind(allowed.hide18)
     .bind(mode.as_str())
@@ -158,11 +159,12 @@ async fn recently_downloaded(
          WHERE t.mode = ?1 AND t.state IN ('completed', 'seeding') \
            AND NOT EXISTS (SELECT 1 FROM shared_files sf JOIN torrent_files mine ON mine.id = sf.torrent_file_id \
                            WHERE mine.torrent_id = t.id) \
-           AND NOT (?3 AND EXISTS ( \
-             SELECT 1 FROM series s WHERE COALESCE(json_extract(s.metadata_json, '$.adult'), 0) \
+           AND NOT EXISTS ( \
+             SELECT 1 FROM series s \
+             WHERE (?3 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0) OR s.id IN (SELECT series_id FROM veiled)) \
                AND (s.id = t.series_id OR s.id IN ( \
                  SELECT held.series_id FROM files held LEFT JOIN torrent_files tf ON tf.id = held.torrent_file_id \
-                 WHERE held.torrent_id = t.id OR tf.torrent_id = t.id)))) \
+                 WHERE held.torrent_id = t.id OR tf.torrent_id = t.id))) \
          GROUP BY t.id \
          ORDER BY at DESC \
          LIMIT ?2",
@@ -330,7 +332,7 @@ async fn numbers(db: &Db, mode: Mode, hide18: bool) -> Result<HomeNumbers, IpcEr
         "WITH mine AS ( \
            SELECT li.series_id, li.list_status FROM library_items li JOIN series s ON s.id = li.series_id \
            WHERE s.mode = ?1 AND li.deleted_at IS NULL \
-             AND NOT (?3 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0))), \
+             AND NOT (?3 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) AND s.id NOT IN (SELECT series_id FROM veiled)), \
          held AS ( \
            SELECT f.unit_id, f.size_bytes FROM files f JOIN mine ON mine.series_id = f.series_id \
            WHERE f.superseded_by IS NULL AND f.missing_at IS NULL) \

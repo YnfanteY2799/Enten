@@ -98,6 +98,7 @@ export default function ShelfLine(props: ShelfLineProps): ReactNode {
 					count={own.count}
 					onMove={own.onMove}
 					takesNew={own.takesNew}
+					hidden={own.hidden}
 					onRemove={own.onRemove}
 					onRename={(): void => setNaming("rename")}
 				/>

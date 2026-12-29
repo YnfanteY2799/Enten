@@ -46,7 +46,7 @@ pub(super) async fn groups(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<Fran
         "SELECT s.anilist_id, s.id, COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji) \
          FROM library_items li JOIN series s ON s.id = li.series_id \
          WHERE li.deleted_at IS NULL AND s.mode = ?1 AND s.anilist_id IS NOT NULL \
-           AND NOT (?2 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) ORDER BY s.id",
+           AND NOT (?2 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) AND s.id NOT IN (SELECT series_id FROM veiled) ORDER BY s.id",
     )
     .bind(mode.as_str())
     .bind(hide18)

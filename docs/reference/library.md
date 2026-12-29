@@ -1104,6 +1104,18 @@ Settings → Library → *Your list as a file*.
 - Before an import that changes what is there, the library is written to `<app data>/lists/library-<date>.json`, and the dialog says where.
 - A CSV cell that would start a formula in a spreadsheet gets a `'` before it, and loses it again when read back.
 
+### 5. Hidden categories
+
+*Hidden behind the lock* is in the menu of a category. The gear of the Library has *Hidden categories*, which shows them and hides them again.
+
+- **With a PIN**, a hidden category and every series in it are out of sight from the start of the app: Home, the Library with its counts, tabs and filters, favourites, stories, duplicates, lost files, *Check files*, *Tidy names*, people, the season list and the Series page (`not_found`). An export leaves them out too.
+- **They are shown** with the PIN or Windows Hello, and stay until Enten locks or closes, or until *Hide again*. Unlocking Enten does not show them. A wrong PIN counts as one on the lock screen, with the same pauses.
+- **Without a PIN** nothing is hidden, since nothing could show it again. The row links to Settings → Security. Taking the PIN away, or recovering from a forgotten one, brings them back into sight.
+- While they are hidden the row does not say how many there are.
+- A series that is also in a category in sight is still hidden.
+- A hidden category does not take the new series.
+- **Not hidden**: Downloads, notifications, the files and folders on disk, and what a player shows. This keeps eyes off the shelf. It encrypts nothing.
+
 ## 7. Not in M08
 
 | What | Waits for |

@@ -186,6 +186,8 @@ struct Inner {
     file: LockFile,
     /// Forgot recovery: `lock_set_pin` may replace the PIN until this instant.
     os_bypass_until_ms: Option<u64>,
+    /// The hidden categories are shown (D-93). Unlocking does not show them, and locking takes them away again.
+    revealed: bool,
 }
 
 /// Process-wide lock state. PIN hash lives in the keychain; try counter in `lock.json`.
@@ -231,6 +233,7 @@ impl LockService {
                 enabled,
                 file,
                 os_bypass_until_ms: None,
+                revealed: false,
             }),
             verify: Arc::new(tokio::sync::Mutex::new(())),
         }
@@ -248,6 +251,70 @@ impl LockService {
             return Err(IpcError::new("locked", "Enten is locked"));
         }
         Ok(())
+    }
+
+    pub fn has_pin(&self) -> bool {
+        self.inner.lock().expect("lock poisoned").enabled
+    }
+
+    /// Windows Hello can be asked in place of the PIN.
+    pub async fn asks_hello(&self, settings: &SettingsStore) -> Result<bool, IpcError> {
+        Ok(flags_from_settings(settings).await?.passkey)
+    }
+
+    /// The hidden categories are out of sight. Never without a PIN: nothing could show them again.
+    pub fn veils(&self) -> bool {
+        let inner = self.inner.lock().expect("lock poisoned");
+        inner.enabled && (inner.locked || !inner.revealed)
+    }
+
+    /// Shows the hidden categories, with the PIN or, without one here, Windows Hello. A wrong PIN counts as it does on the lock screen.
+    pub async fn reveal(
+        &self,
+        app: &AppHandle,
+        settings: &SettingsStore,
+        pin: Option<&str>,
+    ) -> Result<(), IpcError> {
+        if !self.has_pin() {
+            return Ok(());
+        }
+        let _flight = if let Some(pin) = pin {
+            validate_pin(pin)?;
+            let flight = self.verify.clone().lock_owned().await;
+            self.verify_while_held(pin).await?;
+            flight
+        } else {
+            if !self.asks_hello(settings).await? {
+                return Err(IpcError::new(
+                    "not_verified",
+                    "Windows Hello is turned off in Settings.",
+                ));
+            }
+            let app = app.clone();
+            let asked = tauri::async_runtime::spawn_blocking(move || {
+                crate::lock_os::verify_user(&app, "Show the hidden categories", false)
+            });
+            match asked.await {
+                Ok(crate::lock_os::VerifyOutcome::Verified) => {}
+                Ok(crate::lock_os::VerifyOutcome::Failed(reason)) => {
+                    return Err(IpcError::new("not_verified", reason));
+                }
+                Err(_) => return Err(IpcError::new("not_verified", "OS verify worker failed.")),
+            }
+            self.verify.clone().lock_owned().await
+        };
+        self.write_cleared_tries().await?;
+        let mut inner = self.inner.lock().expect("lock poisoned");
+        // It can have locked while Hello asked.
+        if inner.locked {
+            return Err(IpcError::new("locked", "Enten is locked"));
+        }
+        inner.revealed = true;
+        Ok(())
+    }
+
+    pub fn conceal(&self) {
+        self.inner.lock().expect("lock poisoned").revealed = false;
     }
 
     /// Drop a Forgot bypass. Holds `verify` so it cannot land between `set_pin`'s check and its write.
@@ -303,6 +370,7 @@ impl LockService {
 
     fn emit_changed(app: &AppHandle, locked: bool) {
         let _ = app.emit(EVENT_CHANGED, LockChanged { locked });
+        crate::library::settle_hidden_soon(app);
     }
 
     fn wait_remaining_s(file: &LockFile) -> u32 {
@@ -399,6 +467,7 @@ impl LockService {
             inner.enabled = true;
             // Setup / Forgot must not lock the session.
             inner.locked = false;
+            inner.revealed = false;
         }
         let _ = settings.set(json!({ "security": { "lock": true } })).await;
         Self::emit_changed(app, false);
@@ -497,6 +566,7 @@ impl LockService {
                 false
             } else {
                 inner.locked = true;
+                inner.revealed = false;
                 true
             }
         };
@@ -853,6 +923,7 @@ mod tests {
                 enabled: true,
                 file: LockFile::default(),
                 os_bypass_until_ms: None,
+                revealed: false,
             }),
             verify: Arc::new(tokio::sync::Mutex::new(())),
         };
@@ -863,5 +934,23 @@ mod tests {
         assert!(lock.verify_while_held("4242").await.is_ok());
         assert!(lock.verify_while_held("0000").await.is_err());
         keychain::delete(KEYCHAIN_REF).await.expect("delete");
+    }
+
+    #[test]
+    fn hidden_categories_follow_the_lock() {
+        // No PIN: nothing could show them again, so they are never hidden.
+        assert!(!LockService::held(false).veils());
+        let lock = LockService::held(true);
+        assert!(lock.veils());
+        // Unlocking is not showing.
+        lock.inner.lock().unwrap().locked = false;
+        assert!(lock.veils());
+        lock.inner.lock().unwrap().revealed = true;
+        assert!(!lock.veils());
+        lock.inner.lock().unwrap().locked = true;
+        assert!(lock.veils());
+        lock.inner.lock().unwrap().locked = false;
+        lock.conceal();
+        assert!(lock.veils());
     }
 }

@@ -30,6 +30,8 @@ pub struct Category {
     pub sort: String,
     /// A series that joins the library goes in it.
     pub takes_new: bool,
+    /// Out of sight, with its series, until the PIN or Windows Hello (`hidden.rs`).
+    pub hidden: bool,
     /// Series of the library in it.
     pub count: i64,
 }
@@ -47,30 +49,46 @@ pub struct CategoryChange {
     pub name: String,
     pub sort: Option<String>,
     pub takes_new: Option<bool>,
+    pub hidden: Option<bool>,
 }
 
 fn not_found() -> IpcError {
     IpcError::new("not_found", "that category is not there")
 }
 
+/// The categories of a mode, without the hidden ones while they are out of sight.
 pub(super) async fn list(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<Category>, IpcError> {
-    let rows: Vec<(i64, String, String, bool, i64)> = sqlx::query_as(
-        "SELECT c.id, c.name, c.sort, c.takes_new, \
+    read(db, mode, hide18, None).await
+}
+
+async fn read(
+    db: &Db,
+    mode: Mode,
+    hide18: bool,
+    only: Option<i64>,
+) -> Result<Vec<Category>, IpcError> {
+    let rows: Vec<(i64, String, String, bool, bool, i64)> = sqlx::query_as(
+        "SELECT c.id, c.name, c.sort, c.takes_new, c.hidden, \
                 (SELECT COUNT(*) FROM collection_items ci JOIN library_items li ON li.series_id = ci.series_id JOIN series s ON s.id = ci.series_id \
                  WHERE ci.collection_id = c.id AND li.deleted_at IS NULL \
-                   AND NOT (?2 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0))) AS count \
-         FROM collections c WHERE c.mode = ?1 ORDER BY c.position, c.id",
+                   AND NOT (?2 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) AND s.id NOT IN (SELECT series_id FROM veiled)) AS count \
+         FROM collections c WHERE c.mode = ?1 \
+           AND CASE WHEN ?3 IS NOT NULL THEN c.id = ?3 \
+                    ELSE c.hidden = 0 OR NOT EXISTS (SELECT 1 FROM app_state WHERE key = 'veil' AND value = '1') END \
+         ORDER BY c.position, c.id",
     )
     .bind(mode.as_str())
     .bind(hide18)
+    .bind(only)
     .fetch_all(&db.reader)
     .await?;
-    let read = |(id, name, sort, takes_new, count)| Category {
+    let read = |(id, name, sort, takes_new, hidden, count)| Category {
         id,
         mode,
         name,
         sort,
         takes_new,
+        hidden,
         count,
     };
     Ok(rows.into_iter().map(read).collect())
@@ -168,22 +186,23 @@ pub(super) async fn save(
                         .await?;
                 }
                 sqlx::query(
-                    "UPDATE collections SET name = ?2, sort = COALESCE(?3, sort), takes_new = COALESCE(?4, takes_new) WHERE id = ?1",
+                    "UPDATE collections SET name = ?2, sort = COALESCE(?3, sort), hidden = COALESCE(?5, hidden), \
+                       takes_new = CASE WHEN COALESCE(?5, hidden) THEN 0 ELSE COALESCE(?4, takes_new) END WHERE id = ?1",
                 )
                 .bind(id)
                 .bind(&name)
                 .bind(change.sort)
                 .bind(change.takes_new)
+                .bind(change.hidden)
                 .execute(&mut *conn)
                 .await?;
                 Ok(Ok(id))
             })
         })
         .await??;
-    list(db, mode, false)
+    read(db, mode, false, Some(saved))
         .await?
-        .into_iter()
-        .find(|one| one.id == saved)
+        .pop()
         .ok_or_else(not_found)
 }
 

@@ -212,6 +212,9 @@ pub fn run() {
             commands::franchise_set,
             commands::categories_list,
             commands::category_save,
+            commands::hidden_status,
+            commands::hidden_show,
+            commands::hidden_hide,
             commands::category_remove,
             commands::categories_reorder,
             commands::category_put,
@@ -330,6 +333,8 @@ pub fn run() {
                 &settings,
             ))
             .map_err(|e| std::io::Error::other(e.message))?;
+            tauri::async_runtime::block_on(library::settle_hidden(&db, &lock))
+                .map_err(|e| std::io::Error::other(e.message))?;
             app.manage(db.clone());
             app.manage(settings);
             app.manage(engine);

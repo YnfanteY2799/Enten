@@ -678,7 +678,7 @@ impl Library {
         let naming = naming(Some(app), db).await?;
         let lines = tidy(db, &roots(&folders), &naming, mode, series_ids, None).await?;
         let hidden: Vec<i64> = sqlx::query_scalar(
-            "SELECT id FROM series WHERE ?1 AND COALESCE(json_extract(metadata_json, '$.adult'), 0)",
+            "SELECT id FROM series WHERE ?1 AND COALESCE(json_extract(metadata_json, '$.adult'), 0) OR id IN (SELECT series_id FROM veiled)",
         )
         .bind(hide18)
         .fetch_all(&db.reader)

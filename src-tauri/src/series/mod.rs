@@ -250,7 +250,7 @@ impl SeriesMatcher {
         let media = self.anilist.season(client, mode, season, year).await?;
         let mine: Vec<(i64, i64)> = sqlx::query_as(
             "SELECT s.anilist_id, s.id FROM series s \
-             WHERE s.mode = ? AND s.anilist_id IS NOT NULL \
+             WHERE s.mode = ? AND s.anilist_id IS NOT NULL AND s.id NOT IN (SELECT series_id FROM veiled) \
                AND (EXISTS (SELECT 1 FROM library_items li WHERE li.series_id = s.id AND li.deleted_at IS NULL) \
                     OR EXISTS (SELECT 1 FROM follow_rules fr WHERE fr.series_id = s.id AND fr.enabled = 1 AND fr.deleted_at IS NULL))",
         )

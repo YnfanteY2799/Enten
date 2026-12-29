@@ -146,7 +146,7 @@ pub(super) async fn list(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<Duplic
 /// The loose chapters of the library that a volume has too.
 async fn within(db: &Db, hide18: bool) -> Result<HashMap<i64, Within>, IpcError> {
     let series: Vec<i64> = sqlx::query_scalar(
-        "SELECT s.id FROM series s WHERE s.mode = 'manga' AND NOT (?1 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) \
+        "SELECT s.id FROM series s WHERE s.mode = 'manga' AND NOT (?1 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) AND s.id NOT IN (SELECT series_id FROM veiled) \
            AND EXISTS (SELECT 1 FROM library_items li WHERE li.series_id = s.id AND li.deleted_at IS NULL) \
            AND EXISTS (SELECT 1 FROM units u JOIN files f ON f.unit_id = u.id \
                        WHERE u.series_id = s.id AND u.kind = 'volume' AND f.missing_at IS NULL)",
@@ -176,8 +176,7 @@ pub(super) async fn held(db: &Db, which: Which) -> Result<Vec<Held>, IpcError> {
         Which::Several { mode, hide18 } => (Some(mode.as_str()), hide18, None),
         Which::Units(ids) => (None, false, Some(json_ids(&ids))),
     };
-    // Shared: the same rule as `is_shared` in the engine.
-    let rows = sqlx::query(
+    let rows = sqlx::query(concat!(
         "SELECT f.id, f.path, f.size_bytes, f.origin, f.unit_id, f.unit_to, u.series_id, u.kind, u.number, s.mode, \
                 json_extract(f.quality, '$.res') AS res, json_extract(f.quality, '$.group') AS grp, \
                 COALESCE(json_extract(f.quality, '$.version'), 1) AS version, \
@@ -187,12 +186,12 @@ pub(super) async fn held(db: &Db, which: Which) -> Result<Vec<Held>, IpcError> {
                         AND (t.state = 'seeding' OR (t.state = 'paused' AND t.completed_at IS NOT NULL))) AS shared \
          FROM files f JOIN units u ON u.id = f.unit_id JOIN series s ON s.id = u.series_id \
          WHERE f.missing_at IS NULL AND CASE WHEN ?3 IS NOT NULL THEN f.unit_id IN (SELECT value FROM json_each(?3)) ELSE \
-             s.mode = ?1 AND NOT (?2 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) \
+             s.mode = ?1 AND NOT (?2 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) AND s.id NOT IN (SELECT series_id FROM veiled) \
              AND EXISTS (SELECT 1 FROM library_items li WHERE li.series_id = s.id AND li.deleted_at IS NULL) \
              AND f.unit_id IN (SELECT unit_id FROM files WHERE unit_id IS NOT NULL AND missing_at IS NULL \
                                GROUP BY unit_id HAVING COUNT(*) > 1) END \
          ORDER BY u.series_id, u.kind, u.number, f.id",
-    )
+    ))
     .bind(mode)
     .bind(hide18)
     .bind(only)

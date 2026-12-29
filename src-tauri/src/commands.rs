@@ -2646,14 +2646,53 @@ pub async fn category_save(
     name: String,
     sort: Option<String>,
     takes_new: Option<bool>,
+    hidden: Option<bool>,
 ) -> Result<library::Category, IpcError> {
     lock.require_unlocked()?;
     let change = library::CategoryChange {
         name,
         sort,
         takes_new,
+        hidden,
     };
     library.save_category(&app, &db, id, mode, change).await
+}
+
+#[tauri::command]
+pub async fn hidden_status(
+    db: State<'_, Db>,
+    settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<library::HiddenStatus, IpcError> {
+    lock.require_unlocked()?;
+    let passkey = lock.asks_hello(&settings).await?;
+    library::hidden_status(&db, &lock, mode, passkey).await
+}
+
+/// No `pin`: Windows Hello asks.
+#[tauri::command]
+pub async fn hidden_show(
+    app: AppHandle,
+    db: State<'_, Db>,
+    settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    pin: Option<String>,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    lock.reveal(&app, &settings, pin.as_deref()).await?;
+    library::settle_hidden_now(&app, &db, &lock).await
+}
+
+#[tauri::command]
+pub async fn hidden_hide(
+    app: AppHandle,
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    lock.conceal();
+    library::settle_hidden_now(&app, &db, &lock).await
 }
 
 /// Its series stay in the library.
