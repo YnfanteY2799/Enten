@@ -400,6 +400,32 @@ mod tests {
         assert!(broken.await.unwrap().is_empty());
     }
 
+    /// 0024: how a series is watched starts as usual, and nothing out of reach gets in.
+    #[tokio::test]
+    async fn the_way_a_series_is_watched_starts_as_usual() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = open(&dir.path().join("enten.db")).await.unwrap();
+        let write = |sql| db.execute(Priority::User, sqlx::query(sql));
+        for sql in [
+            "INSERT INTO series (id, mode, title_romaji, created_at, updated_at) VALUES (1, 'anime', 'A', 0, 0)",
+            "INSERT INTO series_prefs (series_id, updated_at) VALUES (1, 0)",
+            "INSERT INTO opened_videos (path_key, opened_at) VALUES ('a', 0)",
+        ] {
+            write(sql).await.unwrap();
+        }
+        type Row = (Option<f64>, Option<i64>, Option<i64>);
+        for sql in [
+            "SELECT speed, audio_delay_ms, sub_delay_ms FROM series_prefs",
+            "SELECT speed, audio_delay_ms, sub_delay_ms FROM opened_videos",
+        ] {
+            let row: Row = sqlx::query_as(sql).fetch_one(&db.reader).await.unwrap();
+            assert_eq!(row, (None, None, None));
+        }
+        assert!(write("UPDATE series_prefs SET speed = 1.25").await.is_ok());
+        assert!(write("UPDATE series_prefs SET speed = 40").await.is_err());
+        assert!(write("UPDATE opened_videos SET speed = 0").await.is_err());
+    }
+
     #[tokio::test]
     async fn a_failed_or_panicking_write_leaves_nothing_behind() {
         let dir = tempfile::tempdir().unwrap();
